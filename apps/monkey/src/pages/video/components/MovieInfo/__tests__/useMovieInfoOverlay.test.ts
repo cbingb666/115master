@@ -217,6 +217,39 @@ describe('movie info overlay gestures', () => {
     expect(overlay.visualProgress.value).toBe(0)
   })
 
+  it.each([
+    { closePath: 'immediate', closeDeltas: [-240], settleMs: 0, tailDeltas: [-80, -40, -24, -12, -4], pauseMs: 16 },
+    { closePath: 'timeout', closeDeltas: [-130], settleMs: 80, tailDeltas: [-18, -12, -12, -4, -1], pauseMs: 460 },
+    { closePath: 'deceleration', closeDeltas: [-80, -30, -18, -9], settleMs: 0, tailDeltas: [-6, -3, -1], pauseMs: 16 },
+    { closePath: 'before the wheel peak', closeDeltas: [-20, -32, -48, -72, -96], settleMs: 0, tailDeltas: [-136, -232, -260, -196, -95, -40, -8], pauseMs: 16 },
+  ])('shields player zoom from inertia after $closePath closing and allows a new wheel gesture', ({ closeDeltas, settleMs, tailDeltas, pauseMs }) => {
+    const { overlay, scroll, video } = mountOverlay()
+    const zoomInputs: number[] = []
+    video.addEventListener('wheel', (event) => {
+      if (!event.defaultPrevented)
+        zoomInputs.push(event.deltaY)
+    })
+    overlay.open()
+    settleSpring()
+
+    for (const delta of closeDeltas) {
+      vi.advanceTimersByTime(16)
+      expect(wheel(scroll, delta)).toBe(true)
+    }
+    vi.advanceTimersByTime(settleMs)
+    expect(overlay.phase.value.kind).toBe('closed')
+
+    for (const [index, delta] of tailDeltas.entries()) {
+      vi.advanceTimersByTime(16)
+      wheel(video, delta, { cancelable: index !== 1 })
+    }
+    expect(zoomInputs).toEqual([])
+
+    vi.advanceTimersByTime(pauseMs)
+    wheel(video, -90)
+    expect(zoomInputs).toEqual([-90])
+  })
+
   it('commits a fast sub-threshold flick via velocity projection', () => {
     const { overlay, control } = mountOverlay()
     expect(wheel(control, 20)).toBe(true)

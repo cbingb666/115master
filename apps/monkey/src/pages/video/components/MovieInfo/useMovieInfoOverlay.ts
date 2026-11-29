@@ -227,17 +227,22 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
 
     const dtSec = Math.max(dtMs / 1000, minSampleDtSec)
     const speed = absDelta / dtSec
+    const deltaChange = absDelta - barrier.lastAbsDelta
+    const isClosingTail = phase.value.kind === 'closed'
+    const canUnlockOnAcceleration = !isClosingTail || (barrier.coastingTicks > 0 && deltaChange >= 0)
+    const sharpAccelBaseSpeed = isClosingTail ? barrier.lastSpeed : barrier.valleySpeed
 
     if (
-      speed >= barrier.valleySpeed * sharpAccelRatio
-      && speed - barrier.valleySpeed >= sharpAccelMinGainPxPerSec
+      canUnlockOnAcceleration
+      && speed >= sharpAccelBaseSpeed * sharpAccelRatio
+      && speed - sharpAccelBaseSpeed >= sharpAccelMinGainPxPerSec
       && absDelta >= sharpAccelMinDeltaPx
     ) {
       stageBarrier = null
       return false
     }
 
-    if (speed > barrier.lastSpeed * smoothAccelStepRatio && speed > barrier.valleySpeed * smoothAccelValleyRatio) {
+    if (canUnlockOnAcceleration && speed > barrier.lastSpeed * smoothAccelStepRatio && speed > barrier.valleySpeed * smoothAccelValleyRatio) {
       barrier.acceleratingTicks += 1
       barrier.lastSpeed = speed
       barrier.lastAbsDelta = absDelta
@@ -253,7 +258,7 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
     }
 
     barrier.acceleratingTicks = 0
-    if (speed < barrier.lastSpeed * decelSpeedRatio || absDelta < barrier.lastAbsDelta)
+    if (deltaChange < 0 || (speed < barrier.lastSpeed * decelSpeedRatio && (!isClosingTail || deltaChange === 0)))
       barrier.coastingTicks += 1
     barrier.valleySpeed = Math.min(barrier.valleySpeed, speed)
     barrier.lastSpeed = speed
@@ -347,9 +352,9 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
     ensureSpringRunning()
   }
 
-  function commitClose(injectedVelocity = 0) {
+  function commitClose(injectedVelocity = 0, barrier: StageBarrier | null = null) {
     clearSnapTimer()
-    stageBarrier = null
+    stageBarrier = barrier
     gestureOrigin = 'closed'
     resetLiftKinematics()
     pendingScrollReset = true
@@ -431,6 +436,13 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
     return gestureVelocity < 0 ? gestureVelocity * 0.35 : 0
   }
 
+  function closeFromWheel(coastingTicks = liftDecelTicks) {
+    const barrier = lastWheelDirection === -1
+      ? createBarrier(-1, lastWheelTime, lastWheelAbsDelta, lastWheelSpeed, coastingTicks)
+      : null
+    commitClose(closeBoost(), barrier)
+  }
+
   function lift(nextProgress: number, delta: number, now: number, speed: number) {
     const value = clamp(nextProgress, 0, 1)
     const absDelta = Math.abs(delta)
@@ -442,7 +454,7 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
     }
 
     if (value <= 0 && delta < 0) {
-      commitClose(closeBoost())
+      closeFromWheel()
       return
     }
 
@@ -457,7 +469,7 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
     }
 
     if (isDecayedCoast && gestureOrigin === 'open' && delta < 0 && value <= closeCommitProgress) {
-      commitClose(closeBoost())
+      closeFromWheel(Math.max(liftDecelTicks, coastConfirmTicks))
       return
     }
 
@@ -480,7 +492,7 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
         commitOpen(openBoost(), createBarrier(1, barrierTime, barrierDelta, barrierSpeed, liftDecelTicks))
       }
       else {
-        commitClose(closeBoost())
+        closeFromWheel()
       }
     }, snapDelayMs)
   }
@@ -494,7 +506,11 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
     lift(base + pullDelta / travelPx, pullDelta, now, speed)
   }
 
-  function handleWheel(event: WheelEvent) {
+  function handleWheel(event: WheelEvent, capture = false) {
+    const current = phase.value
+    if (capture && (current.kind !== 'closed' || !stageBarrier))
+      return
+
     const { target } = event
     const stage = stageRef.value
     const scroll = scrollRef.value
@@ -509,7 +525,13 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
       return
 
     const now = performance.now()
-    const current = phase.value
+    if (capture) {
+      if (shouldBlockAtStageBarrier(delta > 0 ? 1 : -1, Math.abs(delta), now)) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+      return
+    }
 
     switch (current.kind) {
       case 'closed': {
@@ -570,6 +592,7 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
     }
   }
 
+  useEventListener(stageRef, 'wheel', event => handleWheel(event, true), { capture: true, passive: false })
   useEventListener(stageRef, 'wheel', handleWheel, { passive: false })
   useEventListener(scrollRef, 'scroll', syncScrollCover, { passive: true })
   useEventListener(window, 'keydown', (event) => {
