@@ -351,7 +351,7 @@ export default defineComponent({
                   class={[
                     'rounded-selector relative cursor-pointer px-3 py-1.5 text-left text-sm whitespace-nowrap transition-colors duration-150 ease-[var(--ui-ease-standard)] focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none',
                     active
-                      ? 'bg-base-content/10 text-base-content after:bg-base-content font-medium after:absolute after:top-1.5 after:-right-[13px] after:bottom-1.5 after:w-0.5 after:rounded-full'
+                      ? 'bg-base-content/10 text-base-content after:bg-base-content font-medium after:absolute after:top-1.5 after:right-[-13px] after:bottom-1.5 after:w-0.5 after:rounded-full'
                       : 'text-base-content/55 hover:text-base-content/90 hover:bg-(--ui-state-hover)',
                   ]}
                   onClick={() => activeSourceIndex.value = index}
