@@ -12,6 +12,28 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
+it('shows a tooltip inside the modal that contains its trigger', async () => {
+  const container = document.createElement('div')
+  document.body.append(container)
+  const app = createApp({
+    render: () => h(PopupHost, null, {
+      default: () => h('dialog', { 'data-ui-modal-root': '', 'open': true }, [
+        h(Tooltip, { content: 'Refresh' }, {
+          default: () => h('button', { type: 'button' }, 'Trigger'),
+        }),
+      ]),
+    }),
+  })
+  apps.push(app)
+  app.mount(container)
+
+  const trigger = container.querySelector<HTMLButtonElement>('button')!
+  trigger.click()
+  await nextTick()
+
+  expect(container.querySelector('[data-ui-modal-root] [role="tooltip"]')?.textContent).toBe('Refresh')
+})
+
 describe('tooltip dismissal', () => {
   it('closes on Escape when opened by clicking an enabled trigger', async () => {
     const container = document.createElement('div')

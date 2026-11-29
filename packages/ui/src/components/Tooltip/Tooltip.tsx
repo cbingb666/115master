@@ -95,14 +95,12 @@ export const Tooltip = defineComponent({
       return props.content.trim() || undefined
     })
     const content = computed(() => contents.value !== undefined)
-    const target = computed(() => {
+    const target = computed<TooltipTarget | undefined>(() => {
       if (props.to)
         return props.to
-      if (host.target.value)
-        return host.target.value
-      if (!mounted.value)
-        return undefined
-      return document.body
+      return reference.value?.closest<HTMLElement>('[data-ui-modal-root]')
+        ?? host.target.value
+        ?? (mounted.value ? document.body : undefined)
     })
     const middleware = computed(() => [
       offset(8),
