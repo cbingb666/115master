@@ -1,16 +1,10 @@
-import type {
-  Action,
-  ActionMap,
-} from './shortcuts.types'
+import type { ShortcutHandler } from './shortcuts.runtime.types'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import type { ColorGradingKey } from '@/components/XPlayer/videoColor'
-import { COLOR_GRADING_SPECS } from '@/components/XPlayer/videoColor'
-import {
-  ACTION_GROUPS,
-  ENHANCE_OFFSET,
-  VOLUME_OFFSET,
-} from './shortcuts.const'
-import { withGroup } from './shortcuts.utils'
+import type { DefaultActionKey } from '@/preferences/shortcuts/shortcuts.const'
+import { mapColorGradingShortcuts } from '@/preferences/shortcuts/shortcuts.catalog'
+
+const ENHANCE_OFFSET = 10
+const VOLUME_OFFSET = 5
 
 /** 获取快进秒数 (从偏好设置读取) */
 function getSeekSeconds(ctx: PlayerContext): number {
@@ -26,23 +20,14 @@ function getHighSeekSeconds(ctx: PlayerContext): number {
   return Math.max(1, Math.min(300, seconds))
 }
 
-/** 播放/进度动作 */
-const PLAY_ACTION_MAP = withGroup({
-  /**
-   * 播放/暂停
-   */
+export const DEFAULT_SHORTCUT_HANDLERS = {
   togglePlay: {
-    name: '播放/暂停',
     keydown: (ctx) => {
       ctx.playerCore.value?.togglePlay()
     },
   },
 
-  /**
-   * 快进
-   */
   fastForward: {
-    name: '快进',
     allowRepeat: true,
     keydown: async (ctx, event) => {
       if (event.repeat) {
@@ -65,11 +50,7 @@ const PLAY_ACTION_MAP = withGroup({
     },
   },
 
-  /**
-   * 后退
-   */
   fastBackward: {
-    name: '后退',
     allowRepeat: true,
     keydown: (ctx) => {
       const value = -getSeekSeconds(ctx)
@@ -78,11 +59,7 @@ const PLAY_ACTION_MAP = withGroup({
     },
   },
 
-  /**
-   * 高速快进
-   */
   highFastForward: {
-    name: '高速快进',
     allowRepeat: true,
     keydown: (ctx) => {
       const value = getHighSeekSeconds(ctx)
@@ -91,11 +68,7 @@ const PLAY_ACTION_MAP = withGroup({
     },
   },
 
-  /**
-   * 高速后退
-   */
   highFastBackward: {
-    name: '高速后退',
     allowRepeat: true,
     keydown: (ctx) => {
       const value = -getHighSeekSeconds(ctx)
@@ -104,11 +77,7 @@ const PLAY_ACTION_MAP = withGroup({
     },
   },
 
-  /**
-   * 百分比快进
-   */
   percentageFastForward: {
-    name: '百分比快进',
     allowRepeat: true,
     keydown: (ctx) => {
       const percentage = ctx.rootPropsVm.percentageSeek.value
@@ -120,11 +89,7 @@ const PLAY_ACTION_MAP = withGroup({
     },
   },
 
-  /**
-   * 百分比后退
-   */
   percentageFastBackward: {
-    name: '百分比后退',
     allowRepeat: true,
     keydown: (ctx) => {
       const percentage = ctx.rootPropsVm.percentageSeek.value
@@ -136,13 +101,7 @@ const PLAY_ACTION_MAP = withGroup({
     },
   },
 
-  /**
-   * 跳转
-   */
   progress: {
-    name: '0-90% 跳转',
-    maxShortcuts: 10,
-    bindingSlots: ['0%', '10%', '20%', '30%', '40%', '50%', '60%', '70%', '80%', '90%'],
     keydown: (ctx, _event, action) => {
       const index = action.index
       const percentage = index / 10
@@ -154,11 +113,7 @@ const PLAY_ACTION_MAP = withGroup({
     },
   },
 
-  /**
-   * 倍速增大
-   */
   playbackRateUp: {
-    name: '倍速 +',
     allowRepeat: true,
     keydown: async (ctx) => {
       ctx.playbackRate?.up()
@@ -166,11 +121,7 @@ const PLAY_ACTION_MAP = withGroup({
     },
   },
 
-  /**
-   * 倍速减小
-   */
   playbackRateDown: {
-    name: '倍速 -',
     allowRepeat: true,
     keydown: (ctx, event) => {
       if (event.repeat) {
@@ -183,41 +134,8 @@ const PLAY_ACTION_MAP = withGroup({
       }
     },
   },
-} satisfies ActionMap, ACTION_GROUPS.PLAY)
 
-/** 窗口动作 */
-const WINDOW_ACTION_MAP = withGroup({
-  /**
-   * 切换全屏
-   */
-  toggleFullscreen: {
-    name: '切换全屏',
-    allowInModal: true,
-    keydown: (ctx) => {
-      ctx.fullscreen?.toggleFullscreen()
-    },
-  },
-
-  /**
-   * 切换画中画
-   */
-  togglePictureInPicture: {
-    name: '切换画中画',
-    keydown: (ctx) => {
-      if (!ctx.pictureInPicture?.canToggle.value)
-        return
-      void ctx.pictureInPicture.toggle()
-    },
-  },
-} satisfies ActionMap, ACTION_GROUPS.WINDOW)
-
-/** 声音动作 */
-const SOUND_ACTION_MAP = withGroup({
-  /**
-   * 音量增大
-   */
   volumeUp: {
-    name: '音量 +',
     allowRepeat: true,
     keydown: (ctx) => {
       ctx.playerCore.value?.adjustVolume(VOLUME_OFFSET)
@@ -225,11 +143,7 @@ const SOUND_ACTION_MAP = withGroup({
     },
   },
 
-  /**
-   * 音量减小
-   */
   volumeDown: {
-    name: '音量 -',
     allowRepeat: true,
     keydown: (ctx) => {
       ctx.playerCore.value?.adjustVolume(-VOLUME_OFFSET)
@@ -237,92 +151,30 @@ const SOUND_ACTION_MAP = withGroup({
     },
   },
 
-  /**
-   * 静音
-   */
   toggleMute: {
-    name: '静音',
     keydown: ctx => ctx.audio.toggleMute(true),
   },
-}, ACTION_GROUPS.SOUND)
 
-const SUBTITLE_ACTION_MAP = withGroup({
-  /**
-   * 字幕
-   */
-  toggleSubtitle: {
-    name: '字幕',
-    keydown: (ctx) => {
-      if (ctx.subtitles?.loading.value || !ctx.subtitles?.ready.value) {
-        return
-      }
-      ctx.subtitles?.toggleEnabled()
-    },
-  },
-
-  /**
-   * 下一个字幕
-   */
-  nextSubtitle: {
-    name: '下一个字幕',
-    keydown: (ctx) => {
-      if (ctx.subtitles?.loading.value || !ctx.subtitles?.ready.value) {
-        return
-      }
-      ctx.subtitles?.next()
-    },
-  },
-
-  /**
-   * 上一个字幕
-   */
-  prevSubtitle: {
-    name: '上一个字幕',
-    keydown: (ctx) => {
-      if (ctx.subtitles?.loading.value || !ctx.subtitles?.ready.value) {
-        return
-      }
-      ctx.subtitles?.prev()
-    },
-  },
-} satisfies ActionMap, ACTION_GROUPS.SUBTITLE)
-
-/** 播放列表/画质动作 */
-const EPISODE_ACTION_MAP = withGroup({
-  /**
-   * 播放列表
-   */
   toggleShowSider: {
-    name: '播放列表',
     allowInModal: true,
     keydown: (ctx) => {
       ctx.fullscreen?.toggleShowSider()
     },
   },
-  /**
-   * 播放上一集
-   */
+
   playPrevious: {
-    name: '播放上一集',
     keydown: (ctx) => {
       ctx.rootEmit('playPrevious', ctx)
     },
   },
-  /**
-   * 播放下一集
-   */
+
   playNext: {
-    name: '播放下一集',
     keydown: (ctx) => {
       ctx.rootEmit('playNext', ctx)
     },
   },
 
-  /**
-   * 画质降低
-   */
   qualityDown: {
-    name: '切换画质',
     keydown: (ctx) => {
       ctx.source?.cycleQualityDown()
       ctx.hud?.show({
@@ -333,102 +185,88 @@ const EPISODE_ACTION_MAP = withGroup({
       })
     },
   },
-} satisfies ActionMap, ACTION_GROUPS.EPISODE)
 
-/** 画面变换动作 */
-const TRANSFORM_ACTION_MAP = withGroup({
-  /**
-   * 向左旋转
-   */
+  toggleSubtitle: {
+    keydown: (ctx) => {
+      if (ctx.subtitles?.loading.value || !ctx.subtitles?.ready.value) {
+        return
+      }
+      ctx.subtitles?.toggleEnabled()
+    },
+  },
+
+  nextSubtitle: {
+    keydown: (ctx) => {
+      if (ctx.subtitles?.loading.value || !ctx.subtitles?.ready.value) {
+        return
+      }
+      ctx.subtitles?.next()
+    },
+  },
+
+  prevSubtitle: {
+    keydown: (ctx) => {
+      if (ctx.subtitles?.loading.value || !ctx.subtitles?.ready.value) {
+        return
+      }
+      ctx.subtitles?.prev()
+    },
+  },
+
+  toggleFullscreen: {
+    allowInModal: true,
+    keydown: (ctx) => {
+      ctx.fullscreen?.toggleFullscreen()
+    },
+  },
+
+  togglePictureInPicture: {
+    keydown: (ctx) => {
+      if (!ctx.pictureInPicture?.canToggle.value)
+        return
+      void ctx.pictureInPicture.toggle()
+    },
+  },
+
   rotateLeft: {
-    name: '向左旋转',
     keydown: (ctx) => {
       ctx.transform?.left()
     },
   },
 
-  /**
-   * 向右旋转
-   */
   rotateRight: {
-    name: '向右旋转',
     keydown: (ctx) => {
       ctx.transform?.right()
     },
   },
 
-  /**
-   * 重置旋转
-   */
   resetRotation: {
-    name: '重置旋转',
     keydown: (ctx) => {
       ctx.transform?.normal()
     },
   },
 
-  /**
-   * 水平翻转
-   */
   toggleFlipX: {
-    name: '水平翻转',
     keydown: (ctx) => {
       ctx.transform?.toggleFlipX()
     },
   },
 
-  /**
-   * 垂直翻转
-   */
   toggleFlipY: {
-    name: '垂直翻转',
     keydown: (ctx) => {
       ctx.transform?.toggleFlipY()
     },
   },
-} satisfies ActionMap, ACTION_GROUPS.TRANSFORM)
 
-/** 基础颜色增强动作 */
-type _BaseEnhanceActionMap = Record<
-  (
-    | `${ColorGradingKey}Up`
-    | `${ColorGradingKey}Down`
-  ),
-  Action
->
-const _BASE_ENHANCE_COLOR_ACTION_MAP = Object.entries(COLOR_GRADING_SPECS)
-  .reduce<_BaseEnhanceActionMap>
-  ((acc, [key, config]) => {
-    const { name } = config
-    const paramKey = key as ColorGradingKey
-    return {
-      ...acc,
-      [`${paramKey}Up`]: {
-        name: `${name} +`,
-        allowRepeat: true,
-        keydown: (ctx) => {
-          const value = ctx.videoColor.nudgeGrading(paramKey, ENHANCE_OFFSET)
-          ctx.hud?.show({ key: `color:${paramKey}`, title: name, value })
-        },
-      } satisfies Action,
-      [`${paramKey}Down`]: {
-        name: `${name} -`,
-        allowRepeat: true,
-        keydown: (ctx) => {
-          const value = ctx.videoColor.nudgeGrading(paramKey, -ENHANCE_OFFSET)
-          ctx.hud?.show({ key: `color:${paramKey}`, title: name, value })
-        },
-      } satisfies Action,
-    }
-  }, {} as _BaseEnhanceActionMap)
+  ...mapColorGradingShortcuts<ShortcutHandler>((key, name, direction) => ({
+    allowRepeat: true,
+    keydown: (ctx) => {
+      const value = ctx.videoColor.nudgeGrading(key, direction * ENHANCE_OFFSET)
+      ctx.hud?.show({ key: `color:${key}`, title: name, value })
+    },
+  })),
 
-/** 颜色增强动作 */
-const ENHANCE_COLOR_ACTION_MAP = withGroup({
-  ..._BASE_ENHANCE_COLOR_ACTION_MAP,
-
-  /** 重置视频色彩 */
   resetVideoEnhance: {
-    name: '重置视频色彩',
     keydown: (ctx) => {
       ctx.videoColor.reset()
       ctx.hud?.show({
@@ -438,49 +276,22 @@ const ENHANCE_COLOR_ACTION_MAP = withGroup({
     },
   },
 
-  /**
-   * 禁用HDR
-   */
   hdr: {
-    name: '禁用HDR',
     keydown: (ctx) => {
       ctx.videoColor.toggleDisabledHDR()
     },
   },
-} satisfies ActionMap, ACTION_GROUPS.ENHANCE)
 
-/** 其他动作 */
-const OTHER_ACTION_MAP = withGroup({
-  /**
-   * 快捷键设置
-   */
   shortcuts: {
-    name: '快捷键设置',
     keydown: (ctx) => {
       ctx.contextMenu.openSettings('shortcuts')
     },
   },
 
-  /**
-   * 播放信息
-   */
   playbackInfo: {
-    name: '播放信息',
     keydown: (ctx) => {
       ctx.playbackInfo.visible.value
         = !ctx.playbackInfo.visible.value
     },
   },
-} satisfies ActionMap, ACTION_GROUPS.OTHER)
-
-/** 默认动作 */
-export const DEFAULT_ACTION_MAP = {
-  ...PLAY_ACTION_MAP,
-  ...SOUND_ACTION_MAP,
-  ...EPISODE_ACTION_MAP,
-  ...SUBTITLE_ACTION_MAP,
-  ...WINDOW_ACTION_MAP,
-  ...TRANSFORM_ACTION_MAP,
-  ...ENHANCE_COLOR_ACTION_MAP,
-  ...OTHER_ACTION_MAP,
-} satisfies ActionMap
+} satisfies Record<DefaultActionKey, ShortcutHandler>

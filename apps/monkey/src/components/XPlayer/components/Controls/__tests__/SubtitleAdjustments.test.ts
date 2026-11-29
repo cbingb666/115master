@@ -6,7 +6,7 @@ import { getByRole, within } from '@testing-library/dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, reactive, ref } from 'vue'
 import { PlayerSymbol } from '@/components/XPlayer/hooks/usePlayerProvide'
-import { DEFAULT_SUBTITLE_APPEARANCE } from '@/components/XPlayer/subtitleAppearance'
+import { DEFAULT_SUBTITLE_APPEARANCE } from '@/preferences/subtitleAppearance'
 import SubtitleAdjustments from '../SubtitleAdjustments'
 
 const sampleSubtitle: Subtitle = {

@@ -2,7 +2,7 @@
 
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
-import { useRecordState } from '../../shortcuts.hooks'
+import { useRecordState } from '@/preferences/shortcuts/useShortcutsModel'
 import KeyRecorder from '../KeyRecorder'
 
 let app: ReturnType<typeof createApp> | undefined

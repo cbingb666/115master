@@ -1,7 +1,3 @@
-import type { RequireAtLeastOne } from 'type-fest'
-import type { DEFAULT_ACTION_MAP } from './shortcuts.actions'
-import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-
 // ======================= 绑定键 =======================
 
 /**
@@ -36,8 +32,6 @@ export type DisplayKeyNameMap = Record<string, string>
 
 // ======================= 动作 =======================
 
-export type DefaultActionKey = keyof typeof DEFAULT_ACTION_MAP
-
 /** 动作键 */
 export type ActionKey = string
 
@@ -71,14 +65,6 @@ export interface ActionMetadata {
    */
   group?: ActionGroup
   /**
-   * 是否重复
-   * @description 长按按键是否会触发重复动作
-   * @default false
-   */
-  allowRepeat?: boolean
-  /** 允许动作在显式接入 XPlayer 快捷键的原生模态表面内执行。 */
-  allowInModal?: boolean
-  /**
    * 最大快捷键数量
    * @description 用于限制单个动作可以绑定的快捷键数量
    * @default undefined 无限制
@@ -93,27 +79,6 @@ export interface ActionMetadata {
   tip?: string
 }
 
-/** 播放器运行时动作。 */
-export type Action = ActionMetadata & RequireAtLeastOne<{
-  /** 按键按下时触发的事件。 */
-  keydown?: (
-    ctx: PlayerContext,
-    event: KeyboardEvent,
-    action: ActionMatch,
-  ) => void
-  /** 按键抬起时触发的事件。 */
-  keyup?: (
-    ctx: PlayerContext,
-    event: KeyboardEvent,
-    action: ActionMatch,
-  ) => void
-}, 'keydown' | 'keyup'>
-
-/**
- * 动作 Maps
- */
-export type ActionMap = Record<ActionKey, Action>
-
 /** 无需播放器运行时即可展示的动作目录。 */
 export type ActionCatalog = Record<ActionKey, ActionMetadata>
 
@@ -126,7 +91,7 @@ export type ActionKeyBindings = Record<ActionKey, KeyBindings>
 /**
  * 匹配动作
  */
-export interface ActionMatch {
+export interface ActionMatch<T> {
   /** 动作键。 */
   actionKey: ActionKey
   /**
@@ -136,7 +101,7 @@ export interface ActionMatch {
   /**
    * 动作
    */
-  action: Action
+  action: T
   /**
    * 快捷键在映射数组中的索引
    */
@@ -157,11 +122,6 @@ export interface ShortcutsCatalog {
    * 动作映射表
    */
   actionKeyBindings?: ActionKeyBindings
-}
-
-/** 带有运行时处理器的外部快捷键配置。 */
-export interface ShortcutsExt extends ShortcutsCatalog {
-  actionMap: ActionMap
 }
 
 /**

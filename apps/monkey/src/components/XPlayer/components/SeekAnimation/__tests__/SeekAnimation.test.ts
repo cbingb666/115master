@@ -3,12 +3,13 @@
 import type { PlayerContext } from '../../../hooks/usePlayerProvide'
 import { afterEach, expect, it, vi } from 'vitest'
 import { computed, createApp, h, nextTick, ref } from 'vue'
+import { DEFAULT_ACTION_KEY_BINDINGS } from '@/preferences/shortcuts/shortcuts.const'
+import { useRecordState } from '@/preferences/shortcuts/useShortcutsModel'
 import { useHud } from '../../../hooks/useHud'
 import { usePlaybackRate } from '../../../hooks/usePlaybackRate'
 import { useSeekFeedback } from '../../../hooks/useSeekFeedback'
-import { DEFAULT_ACTION_MAP } from '../../Shortcuts/shortcuts.actions'
-import { DEFAULT_ACTION_KEY_BINDINGS } from '../../Shortcuts/shortcuts.const'
-import { useRecordState, useShortcutsActionListener } from '../../Shortcuts/shortcuts.hooks'
+import { DEFAULT_SHORTCUT_HANDLERS } from '../../Shortcuts/shortcuts.actions'
+import { useShortcutsActionListener } from '../../Shortcuts/shortcuts.hooks'
 import SeekAnimation from '../index'
 
 let app: ReturnType<typeof createApp> | undefined
@@ -35,7 +36,7 @@ function mount() {
       ctx.hud = useHud(ctx)
       ctx.playbackRate = usePlaybackRate(ctx)
       ctx.seekFeedback = useSeekFeedback()
-      useShortcutsActionListener(ctx, useRecordState(), computed(() => DEFAULT_ACTION_MAP), computed(() => ({
+      useShortcutsActionListener(ctx, useRecordState(), computed(() => DEFAULT_SHORTCUT_HANDLERS), computed(() => ({
         ...DEFAULT_ACTION_KEY_BINDINGS,
         percentageFastForward: ['e'],
         percentageFastBackward: ['q'],

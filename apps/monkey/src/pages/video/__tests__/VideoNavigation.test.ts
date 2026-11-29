@@ -227,6 +227,7 @@ it('倒计时中跳转进度后不会自动切换', async () => {
     data: ['A', 'B'].map(pc => ({ pc, fid: pc, n: `${pc}.mp4`, s: '100', play_long: 300, current_time: 0, sha: pc })),
   })
   const root = await mount()
+  await vi.waitFor(() => expect(root.querySelector('video')?.src).toBe('https://video.example/A.mp4'))
   await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('button[title^="下一集"]')?.disabled).toBe(false))
   vi.useFakeTimers()
   const video = root.querySelector('video')!
@@ -244,6 +245,7 @@ it('倒计时可以取消或立即播放，取消后的计时器不会再切换'
     data: ['A', 'B'].map(pc => ({ pc, fid: pc, n: `${pc}.mp4`, s: '100', play_long: 300, current_time: 0, sha: pc })),
   })
   const root = await mount()
+  await vi.waitFor(() => expect(root.querySelector('video')?.src).toBe('https://video.example/A.mp4'))
   await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('button[title^="下一集"]')?.disabled).toBe(false))
   vi.useFakeTimers()
   root.querySelector('video')!.dispatchEvent(new Event('ended'))

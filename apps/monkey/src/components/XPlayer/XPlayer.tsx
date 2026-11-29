@@ -4,6 +4,7 @@ import type { PlayerContext } from './hooks/usePlayerProvide'
 import type { ProgressCuePresentation, XPlayerEmit, XPlayerProps } from './types'
 import { ActionMenu, Button, PopupHost } from '@115master/ui'
 import { computed, defineComponent, shallowRef, Teleport, watch } from 'vue'
+import { DEFAULT_SUBTITLE_APPEARANCE } from '@/preferences/subtitleAppearance'
 import ControlsBar from './components/Controls/ControlBar'
 import ControlsHeader from './components/Controls/ControlHeader'
 import ControlsMask from './components/Controls/ControlMask'
@@ -19,11 +20,9 @@ import PlaybackInfo from './components/PlaybackInfo/index'
 import PlayerErrorFeedback from './components/PlayerErrorFeedback'
 import PlayerViewport from './components/PlayerViewport'
 import SeekAnimation from './components/SeekAnimation/index'
-import { FAST_JUMP_OFFSET, HIGH_FAST_JUMP_OFFSET } from './components/Shortcuts/shortcuts.const'
 import Subtitle from './components/Subtitle/index'
 import VideoColorDebugOverlay from './components/VideoColorDebugOverlay'
 import { usePlayerProvide } from './hooks/usePlayerProvide'
-import { DEFAULT_SUBTITLE_APPEARANCE } from './subtitleAppearance'
 import './player-backdrop.css'
 
 type PlayerCore = NonNullable<PlayerContext['playerCore']['value']>
@@ -70,8 +69,8 @@ export default defineComponent({
     thumbnailsSamplingInterval: { type: Number, required: true },
     shortcutsPreference: { type: Object as PropType<XPlayerProps['shortcutsPreference']>, required: true },
     longPressPlaybackRate: { type: Number, required: true, default: 15 },
-    seekSeconds: { type: Number, required: true, default: FAST_JUMP_OFFSET },
-    highSpeedSeekSeconds: { type: Number, required: true, default: HIGH_FAST_JUMP_OFFSET },
+    seekSeconds: { type: Number, required: true, default: 5 },
+    highSpeedSeekSeconds: { type: Number, required: true, default: 30 },
     percentageSeek: { type: Number, required: true, default: 10 },
     hasPrevious: Boolean,
     hasNext: Boolean,

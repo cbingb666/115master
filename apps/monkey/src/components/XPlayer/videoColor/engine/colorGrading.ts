@@ -1,6 +1,6 @@
-import type { ColorGradingValues } from './colorParams'
 import type { Mat3ColumnMajor } from './whiteBalance'
-import { clampGradingValue } from './colorParams'
+import type { ColorGradingValues } from '@/utils/videoColorParams'
+import { clampGradingValue } from '@/utils/videoColorParams'
 import { compileWhiteBalanceMatrix, IDENTITY_MAT3 } from './whiteBalance'
 
 export type { Mat3ColumnMajor } from './whiteBalance'

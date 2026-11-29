@@ -1,30 +1,31 @@
+import type { ShortcutHandlers } from '../Shortcuts/shortcuts.runtime.types'
 import { useEventListener } from '@vueuse/core'
 import { computed, defineComponent, onScopeDispose, shallowRef, watch } from 'vue'
+import { matchAction } from '@/preferences/shortcuts/shortcuts.utils'
 import { usePipProgress } from '../../hooks/pictureInPicture/usePipProgress'
 import { usePlayerContext } from '../../hooks/usePlayerProvide'
 import ControlBar from '../Controls/ControlBar'
 import { playEpisode } from '../Controls/EpisodeButton'
 import { togglePlayback } from '../Controls/PlayButton'
-import { DEFAULT_ACTION_MAP } from '../Shortcuts/shortcuts.actions'
-import { matchAction } from '../Shortcuts/shortcuts.utils'
+import { DEFAULT_SHORTCUT_HANDLERS } from '../Shortcuts/shortcuts.actions'
 
 const IDLE_DELAY_MS = 2200
 const PLAY_CLICK_DELAY_MS = 300
 const COMPACT_WIDTH_PX = 360
 const DEFAULT_PIP_WIDTH_PX = 480
 
-const PIP_ACTIONS = {
-  togglePlay: DEFAULT_ACTION_MAP.togglePlay,
-  fastForward: { ...DEFAULT_ACTION_MAP.fastForward, allowRepeat: false },
-  fastBackward: DEFAULT_ACTION_MAP.fastBackward,
-  highFastForward: DEFAULT_ACTION_MAP.highFastForward,
-  highFastBackward: DEFAULT_ACTION_MAP.highFastBackward,
-  volumeUp: DEFAULT_ACTION_MAP.volumeUp,
-  volumeDown: DEFAULT_ACTION_MAP.volumeDown,
-  toggleMute: DEFAULT_ACTION_MAP.toggleMute,
-  playPrevious: DEFAULT_ACTION_MAP.playPrevious,
-  playNext: DEFAULT_ACTION_MAP.playNext,
-  togglePictureInPicture: DEFAULT_ACTION_MAP.togglePictureInPicture,
+const PIP_ACTIONS: ShortcutHandlers = {
+  togglePlay: DEFAULT_SHORTCUT_HANDLERS.togglePlay,
+  fastForward: { ...DEFAULT_SHORTCUT_HANDLERS.fastForward, allowRepeat: false },
+  fastBackward: DEFAULT_SHORTCUT_HANDLERS.fastBackward,
+  highFastForward: DEFAULT_SHORTCUT_HANDLERS.highFastForward,
+  highFastBackward: DEFAULT_SHORTCUT_HANDLERS.highFastBackward,
+  volumeUp: DEFAULT_SHORTCUT_HANDLERS.volumeUp,
+  volumeDown: DEFAULT_SHORTCUT_HANDLERS.volumeDown,
+  toggleMute: DEFAULT_SHORTCUT_HANDLERS.toggleMute,
+  playPrevious: DEFAULT_SHORTCUT_HANDLERS.playPrevious,
+  playNext: DEFAULT_SHORTCUT_HANDLERS.playNext,
+  togglePictureInPicture: DEFAULT_SHORTCUT_HANDLERS.togglePictureInPicture,
 }
 
 function containsTarget(container: EventTarget | null, target: EventTarget | null): boolean {

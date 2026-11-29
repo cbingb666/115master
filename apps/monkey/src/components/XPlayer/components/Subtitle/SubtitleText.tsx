@@ -1,7 +1,7 @@
 import type { PropType } from 'vue'
-import type { SubtitleAppearance } from '../../types'
+import type { SubtitleAppearance } from '@/preferences/subtitleAppearance'
 import { computed, defineComponent } from 'vue'
-import { DEFAULT_SUBTITLE_APPEARANCE, subtitleOutlineEnabled, subtitleOutlineStyle, subtitleTextStyle } from '../../subtitleAppearance'
+import { DEFAULT_SUBTITLE_APPEARANCE, subtitleOutlineEnabled, subtitleOutlineStyle, subtitleTextStyle } from '@/preferences/subtitleAppearance'
 import styles from './SubtitleText.module.css'
 
 export default defineComponent({

@@ -2,8 +2,8 @@ import type { ShortcutsCatalog, ShortcutsPreference } from '../shortcuts.types'
 import { describe, expect, it } from 'vitest'
 import { ref } from 'vue'
 import { normalizePlayerPreferences } from '@/utils/playerPreferences'
-import { useShortcutsModel } from '../shortcuts.hooks'
 import { normalizeShortcutsPreference, parseShortcutsPreference } from '../shortcuts.preference'
+import { useShortcutsModel } from '../useShortcutsModel'
 
 describe('shortcuts preference boundary', () => {
   it('prunes retired skinRange bindings while keeping whitening and extension bindings across storage and import', () => {

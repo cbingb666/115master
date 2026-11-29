@@ -1,13 +1,13 @@
 import type { PropType } from 'vue'
-import type { useRecordState } from '@/components/XPlayer/components/Shortcuts/shortcuts.hooks'
-import type { KeyBindingStr } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
+import type { KeyBindingStr } from '@/preferences/shortcuts/shortcuts.types'
+import type { ShortcutRecordingState } from '@/preferences/shortcuts/useShortcutsModel'
 import { computed, defineComponent, nextTick, onBeforeUnmount, shallowRef, useId } from 'vue'
+import { I, Icon } from '@/icons'
 import {
   formatKeyDisplay,
   getKeyBindingStringFromEvent,
   isOnlyModifier,
-} from '@/components/XPlayer/components/Shortcuts/shortcuts.utils'
-import { I, Icon } from '@/icons'
+} from '@/preferences/shortcuts/shortcuts.utils'
 import scopedStyles from './KeyRecorder.module.css'
 
 export interface KeyRecorderHandle {
@@ -22,7 +22,7 @@ export default defineComponent({
     error: { type: Boolean, default: false },
     label: { type: String, default: '快捷键' },
     iconOnly: { type: Boolean, default: false },
-    recordState: { type: Object as PropType<ReturnType<typeof useRecordState>>, required: true },
+    recordState: { type: Object as PropType<ShortcutRecordingState>, required: true },
   },
 
   emits: {

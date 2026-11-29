@@ -6,18 +6,6 @@ export {
   compileColorGrade,
   NEUTRAL_COLOR_GRADE,
 } from './colorGrading'
-export type {
-  ColorGradingKey,
-  ColorGradingParamSpec,
-  ColorGradingValues,
-} from './colorParams'
-export {
-  clampGradingValue,
-  COLOR_GRADING_SPECS,
-  DEFAULT_COLOR_GRADING,
-  isGradingModified,
-  PICTURE_GRADING_KEYS,
-} from './colorParams'
 export { createVideoColorRenderer } from './renderer'
 export type {
   BeautyPassInput,
@@ -27,3 +15,15 @@ export type {
   SkinMaskInput,
   VideoColorRenderer,
 } from './types'
+export type {
+  ColorGradingKey,
+  ColorGradingParamSpec,
+  ColorGradingValues,
+} from '@/utils/videoColorParams'
+export {
+  clampGradingValue,
+  COLOR_GRADING_SPECS,
+  DEFAULT_COLOR_GRADING,
+  isGradingModified,
+  PICTURE_GRADING_KEYS,
+} from '@/utils/videoColorParams'

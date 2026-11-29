@@ -8,7 +8,6 @@
 
 import type {
   ActionGroup,
-  DefaultActionKey,
   DisplayKeyNameMap,
   KeyBindings,
   Platform,
@@ -19,18 +18,6 @@ export const EXPORT_FILE_PREFIX = `xplayer-shortcuts-config`
 
 /** 绑定键分隔符 */
 export const KEY_BINDING_SEPARATOR = '+'
-
-/** 视频色彩偏移 */
-export const ENHANCE_OFFSET = 10
-
-/** 快进 / 后退偏移 */
-export const FAST_JUMP_OFFSET = 5
-
-/** 高速快进 / 后退偏移 */
-export const HIGH_FAST_JUMP_OFFSET = 30
-
-/** 音量调整偏移 */
-export const VOLUME_OFFSET = 5
 
 /** 多层按键映射表 */
 export const MULTI_LAYER_KEYS: Record<string, string> = {
@@ -177,4 +164,6 @@ export const DEFAULT_ACTION_KEY_BINDINGS = {
   // other
   shortcuts: ['Shift+k'],
   playbackInfo: ['Shift+s'],
-} satisfies Record<DefaultActionKey, KeyBindings>
+} satisfies Record<string, KeyBindings>
+
+export type DefaultActionKey = keyof typeof DEFAULT_ACTION_KEY_BINDINGS

@@ -1,11 +1,9 @@
 import type {
-  Action,
   ActionGroup,
   ActionKey,
   ActionKeyBindings,
   ActionMatch,
   ActionMetadata,
-  DefaultActionKey,
   DisplayKeyNameMap,
   KeyBinding,
   KeyBindingArr,
@@ -29,20 +27,20 @@ import {
 /**
  * 为配置对象的所有 action 添加相同的 group
  */
-export function withGroup<T extends Record<string, Action>>(
+export function withGroup<T extends Record<string, ActionMetadata>>(
   actionMap: T,
   group: ActionGroup,
-): Record<keyof T, Action & { group: ActionGroup }> {
+): Record<keyof T, ActionMetadata & { group: ActionGroup }> {
   return Object.fromEntries(
     Object.entries(actionMap)
       .map(([key, action]) => [
-        key as keyof T,
+        key,
         {
           ...action,
           group,
         },
       ]),
-  ) as Record<keyof T, Action & { group: ActionGroup }>
+  ) as Record<keyof T, ActionMetadata & { group: ActionGroup }>
 }
 
 // ======================= Key =======================
@@ -394,7 +392,7 @@ export function calculateAllConflicts(
  * @returns 快捷键提示文本，如果没有配置则返回空字符串
  */
 export function getShortcutsTip(
-  actionKeys: (DefaultActionKey | ActionKey)[],
+  actionKeys: ActionKey[],
   actionKeyBindings: ActionKeyBindings,
 ): string {
   if (!actionKeyBindings)
@@ -419,14 +417,14 @@ export function getShortcutsTip(
  * @param actionMap 动作配置
  * @returns 匹配的动作
  */
-export function matchAction(
+export function matchAction<T>(
   event: KeyboardEvent,
   actionKeyBindings: ActionKeyBindings,
-  actionMap: Record<string, Action>,
-): ActionMatch | null {
+  actionMap: Record<ActionKey, T>,
+): ActionMatch<T> | null {
   const eventKeyBinding = getKeyBindingArrFromEvent(event)
 
-  for (const actionKey of Object.keys(actionMap) as ActionKey[]) {
+  for (const actionKey of Object.keys(actionMap)) {
     const keyBindings = getKeyBindings(actionKey, actionKeyBindings)
     const action = actionMap[actionKey]
 

@@ -1,20 +1,15 @@
 import type { ComponentPublicInstance, PropType } from 'vue'
 import type { KeyRecorderHandle } from './KeyRecorder'
-import type { useShortcutsModel } from '@/components/XPlayer/components/Shortcuts/shortcuts.hooks'
-/**
- * 组件: 快捷键 Item
- * @description 用于显示快捷键项
- */
-
-import type { ActionMetadata, KeyBindings, KeyBindingStr } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
+import type { ActionMetadata, KeyBindings, KeyBindingStr } from '@/preferences/shortcuts/shortcuts.types'
+import type { ShortcutsModel } from '@/preferences/shortcuts/useShortcutsModel'
 import { Button } from '@115master/ui'
 import { computed, defineComponent, nextTick, shallowRef, useId } from 'vue'
+import { I, Icon } from '@/icons'
 import {
   hasEmptyKeybindings,
   isMaxKeybindings,
   isSameKeyBindings,
-} from '@/components/XPlayer/components/Shortcuts/shortcuts.utils'
-import { I, Icon } from '@/icons'
+} from '@/preferences/shortcuts/shortcuts.utils'
 import KeyRecorder from './KeyRecorder'
 
 export default defineComponent({
@@ -24,7 +19,7 @@ export default defineComponent({
     actionKey: { type: String, required: true },
     action: { type: Object as PropType<ActionMetadata>, required: true },
     keyBindings: { type: Array as PropType<KeyBindingStr[]>, required: true },
-    model: { type: Object as PropType<ReturnType<typeof useShortcutsModel>>, required: true },
+    model: { type: Object as PropType<ShortcutsModel>, required: true },
   },
 
   emits: {

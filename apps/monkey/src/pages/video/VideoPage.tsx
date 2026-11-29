@@ -3,16 +3,12 @@ import type { ActionMenuGroup } from '@115master/ui'
 import type { NextEpisodeInfo } from './components/NextEpisodeCountdown'
 import type { FileAction } from './fileActions'
 import type { DriveRating } from '@/app/driveRatings'
-import type {
-  ActionKey,
-  ActionKeyBindings,
-  ActionMap,
-  ShortcutsExt,
-} from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
+import type { ShortcutsExt } from '@/components/XPlayer/components/Shortcuts/shortcuts.runtime.types'
 import type { SettingsTab } from '@/components/XPlayer/hooks/useContextMenu'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import type { ProgressCuePresentation, Subtitle, ThumbnailPreview, ThumbnailRequest } from '@/components/XPlayer/types'
 import type { XPlayerExposed } from '@/components/XPlayer/XPlayer'
+import type { ActionKey } from '@/preferences/shortcuts/shortcuts.types'
 import type { FileScore } from '@/utils/fileScore'
 import { Button, Drawer } from '@115master/ui'
 import { movieCode } from '@115master/utils'
@@ -539,31 +535,23 @@ export default defineComponent({
       return groups
     }
 
-    /** 动作映射 */
-    const ACTION_MAP: ActionMap = {
-      toggleFavorite: {
-        ...VIDEO_SHORTCUTS.actionMap.toggleFavorite,
-        keydown: handleMarkWithFeedback,
-      },
-
-      playWithIINA: {
-        ...VIDEO_SHORTCUTS.actionMap.playWithIINA,
-        keydown: (ctx) => {
-          handleLocalPlay('iina')
-          ctx.hud?.show({
-            key: 'external-player',
-            title: 'IINA 播放',
-          })
+    const extShortcuts = {
+      catalog: VIDEO_SHORTCUTS,
+      handlers: {
+        toggleFavorite: {
+          keydown: handleMarkWithFeedback,
+        },
+        playWithIINA: {
+          keydown: (ctx) => {
+            handleLocalPlay('iina')
+            ctx.hud?.show({
+              key: 'external-player',
+              title: 'IINA 播放',
+            })
+          },
         },
       },
-    } satisfies ActionMap
-    /** 动作键绑定 */
-    const ACTION_KEY_BINDINGS = VIDEO_SHORTCUTS.actionKeyBindings satisfies ActionKeyBindings
-    /** 外部动作配置 */
-    const extShortcuts = {
-      actionMap: ACTION_MAP,
-      actionKeyBindings: ACTION_KEY_BINDINGS,
-    } satisfies ShortcutsExt
+    } satisfies ShortcutsExt<typeof VIDEO_SHORTCUTS>
 
     /** 处理字幕变化 */
     async function handleSubtitleChange(subtitle: Subtitle | null) {

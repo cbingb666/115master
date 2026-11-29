@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
-import type { ShortcutsPreference } from '../../shortcuts.types'
+import type { ShortcutsPreference } from '@/preferences/shortcuts/shortcuts.types'
 import { afterEach, expect, it } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
-import { useShortcutsModel } from '../../shortcuts.hooks'
+import { useShortcutsModel } from '@/preferences/shortcuts/useShortcutsModel'
 import ShortcutsItem from '../ShortcutsItem'
 
 let app: ReturnType<typeof createApp> | undefined

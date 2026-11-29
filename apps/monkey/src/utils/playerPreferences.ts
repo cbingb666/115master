@@ -1,12 +1,12 @@
-import type { ShortcutsPreference } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
-import type { PreferredPlayerCore } from '@/components/XPlayer/hooks/playerCore/types'
-import type { ThumbnailQuality } from '@/components/XPlayer/thumbnailQuality'
-import type { SubtitleAppearance } from '@/components/XPlayer/types'
+import type { PreferredPlayerCore } from '@/preferences/playerCore'
+import type { ShortcutsPreference } from '@/preferences/shortcuts/shortcuts.types'
+import type { SubtitleAppearance } from '@/preferences/subtitleAppearance'
+import type { ThumbnailQuality } from '@/preferences/thumbnailQuality'
 import { isPlainObject, merge, pick } from 'lodash'
-import { normalizeShortcutsPreference } from '@/components/XPlayer/components/Shortcuts/shortcuts.preference'
-import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
-import { DEFAULT_SUBTITLE_APPEARANCE, subtitleOutlineStyle } from '@/components/XPlayer/subtitleAppearance'
-import { normalizeThumbnailQuality } from '@/components/XPlayer/thumbnailQuality'
+import { PlayerCoreType } from '@/preferences/playerCore'
+import { normalizeShortcutsPreference } from '@/preferences/shortcuts/shortcuts.preference'
+import { DEFAULT_SUBTITLE_APPEARANCE, subtitleOutlineStyle } from '@/preferences/subtitleAppearance'
+import { normalizeThumbnailQuality } from '@/preferences/thumbnailQuality'
 
 /** 用户播放器偏好。 */
 export interface PlayerPreferences {

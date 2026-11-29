@@ -4,10 +4,14 @@ import type { HlsConfig } from 'hls.js'
 import type { RequireAtLeastOne } from 'type-fest'
 import type { Ref } from 'vue'
 import type { PlayerWarning } from '@/components/XPlayer/components/Controls/SourceWarning'
-import type { ShortcutsExt, ShortcutsPreference } from '@/components/XPlayer/components/Shortcuts/shortcuts.types'
+import type { ShortcutsExt } from '@/components/XPlayer/components/Shortcuts/shortcuts.runtime.types'
 import type { PreferredPlayerCore } from '@/components/XPlayer/hooks/playerCore/types'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import type { VIDEO_SOURCE_EXTENSION } from '@/components/XPlayer/index.const'
+import type { VIDEO_SOURCE_EXTENSION } from '@/constants/videoSource'
+import type { ShortcutsPreference } from '@/preferences/shortcuts/shortcuts.types'
+import type { SubtitleAppearance } from '@/preferences/subtitleAppearance'
+
+export type { SubtitleAppearance } from '@/preferences/subtitleAppearance'
 
 /**
  * 缩略图帧
@@ -148,23 +152,6 @@ export type Subtitle = RequireAtLeastOne<SubtitleBase, 'url' | 'raw'>
 export interface SubtitleSearchResult {
   subtitles: Subtitle[]
   failedSources: string[]
-}
-
-/** 字幕外观；ASS / SSA 默认保留文件内的排版。 */
-export interface SubtitleAppearance {
-  /** 为所有字幕使用播放器统一样式，默认开启。 */
-  unifiedStyle?: boolean
-  size: number
-  position: number
-  /** 旧版互斥样式，用于兼容已保存的设置。 */
-  style: 'background' | 'outline'
-  backgroundEnabled?: boolean
-  outlineEnabled?: boolean
-  outlineStyle?: 'classic' | 'soft' | 'comic' | 'raised'
-  /** 底色透明度：0 为不透明，100 为完全透明。 */
-  backgroundTransparency?: number
-  textColor?: string
-  backgroundColor?: string
 }
 
 /**

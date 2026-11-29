@@ -32,5 +32,3 @@ export type {
   UseToastOptions,
 } from './Toast'
 export { UploadTest } from './UploadTest'
-export { XPlayer } from './XPlayer'
-export type { VideoSource, XPlayerExposed } from './XPlayer'

@@ -2,7 +2,7 @@ import type { VideoSource } from '../../types'
 import type { PreferredPlayerCore } from './types'
 import Hls from 'hls.js'
 import MP4Plugin from 'xgplayer-mp4'
-import { AVPLAYER_ENABLED_EXTENSIONS } from '../../index.const'
+import { AVPLAYER_ENABLED_EXTENSIONS } from '@/constants/videoSource'
 import { PlayerCoreType } from './types'
 
 export interface PlayerCandidate {
