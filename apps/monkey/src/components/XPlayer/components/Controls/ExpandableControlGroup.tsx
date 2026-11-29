@@ -61,7 +61,11 @@ const ExpandableControlGroup = defineComponent({
       const { pip } = props
       const isExpanded = expanded.value
       const panelContent = pip
-        ? <div class="flex flex-col items-center gap-1 pt-1">{slots.expanded?.()}</div>
+        ? (
+            <div class="min-h-0 overflow-hidden">
+              <div class="flex flex-col items-center gap-1 pt-1">{slots.expanded?.()}</div>
+            </div>
+          )
         : (
             <PlayerControlSurface toolbar class="mb-(--x-player-control-panel-gap) w-full justify-center">
               {slots.expanded?.()}
@@ -70,14 +74,18 @@ const ExpandableControlGroup = defineComponent({
       const panel = (
         <div
           class={[
-            'grid w-full transition-[grid-template-rows,opacity] duration-200 ease-[var(--ui-ease-move)] motion-reduce:transition-none',
-            isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0',
-            pip ? 'order-1' : 'absolute inset-x-0 bottom-full',
+            'grid w-full duration-200 ease-[var(--ui-ease-move)] motion-reduce:transition-none',
+            isExpanded ? 'opacity-100' : 'opacity-0',
+            pip
+              ? 'order-1 transition-[grid-template-rows,opacity]'
+              : 'absolute inset-x-0 bottom-full origin-bottom transition-[opacity,scale]',
+            pip && (isExpanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'),
+            !pip && !isExpanded && 'scale-y-0 motion-reduce:scale-y-100',
           ]}
           inert={isExpanded ? undefined : true}
           aria-hidden={!isExpanded}
         >
-          <div class="min-h-0 overflow-hidden">{panelContent}</div>
+          {panelContent}
         </div>
       )
       const groupContent = pip
