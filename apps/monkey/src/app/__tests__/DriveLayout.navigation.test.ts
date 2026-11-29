@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { getByRole } from '@testing-library/dom'
 import { expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { appModal } from '@/app/modal'
@@ -19,6 +20,7 @@ const api = vi.hoisted(() => ({
   getFilesIndexInfo: vi.fn(),
   topFiles: vi.fn(),
   starFiles: vi.fn(),
+  scoreFiles: vi.fn(),
   getFilesWithFallback: vi.fn(),
   getFiles: vi.fn(),
   account: vi.fn(),
@@ -269,6 +271,56 @@ it('从子目录后退时直接显示原列表节点和滚动位置，不重新�
   expect(view.querySelector('[data-app-drive-scroll]')).toBe(scroll)
   expect(scroll.scrollTop).toBe(120)
   expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
+})
+
+it.each([false, true])('更新目录评分后返回原列表会重新读取评分，首次读取尚未完成=%s', async (delayInitialRead) => {
+  let score = 2
+  const home = { cid: '0', name: '根目录' }
+  const folder = { fc: 0, cid: '42', pid: '0', n: '子目录', s: 0, t: 0 }
+  const list = (cid: string, value: number) => ({
+    state: true,
+    data: cid === '0' ? [{ ...folder, score: value }] : [],
+    count: cid === '0' ? 1 : 0,
+    path: cid === '0' ? [home] : [home, { cid: folder.cid, name: folder.n }],
+  })
+  let finishInitialRead: (data: ReturnType<typeof list>) => void = () => {}
+  const firstRead = new Promise<ReturnType<typeof list>>((resolve) => {
+    finishInitialRead = resolve
+  })
+  let initialReadStarted = false
+  api.getFilesWithFallback.mockImplementation(async ({ cid }) => {
+    if (delayInitialRead && cid === '0' && !initialReadStarted) {
+      initialReadStarted = true
+      return firstRead
+    }
+    return list(cid, score)
+  })
+  api.scoreFiles.mockImplementation(async (params) => {
+    score = params.score
+    return { state: true }
+  })
+
+  const root = await mount('/drive/0')
+  const original = '[data-app-drive-active="true"] [aria-label="评分 2 星，满分 5 星"]'
+  if (delayInitialRead)
+    await vi.waitFor(() => expect(initialReadStarted).toBe(true))
+  else
+    await vi.waitFor(() => expect(root.querySelector(original)).not.toBeNull())
+  await router.push('/drive/42')
+  const target = await vi.waitFor(() => getByRole(root, 'button', { name: '查看路径，当前：子目录' }))
+  const menu = await contextmenu(target, '文件操作')
+  const action = await vi.waitFor(() => getByRole(menu, 'menuitem', { name: '评分' }))
+  action.click()
+  const dialog = await vi.waitFor(() => getByRole(document.body, 'dialog', { name: '评分' }))
+  expect(getByRole<HTMLInputElement>(dialog, 'radio', { name: '2 星' }).checked).toBe(true)
+  getByRole(dialog, 'radio', { name: '5 星' }).click()
+  getByRole(dialog, 'button', { name: '保存' }).click()
+  await vi.waitFor(() => expect(api.scoreFiles).toHaveBeenCalledExactlyOnceWith({ file_id: '42', score: 5 }))
+  if (delayInitialRead)
+    finishInitialRead(list('0', 2))
+  await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="false"] [aria-label="评分 2 星，满分 5 星"]')).not.toBeNull())
+  router.back()
+  await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"] [aria-label="评分 5 星，满分 5 星"]')).not.toBeNull())
 })
 
 it('目录失活与恢复时保留重命名按钮节点，失活期间阻止触发重命名', async () => {

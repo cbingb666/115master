@@ -1,16 +1,19 @@
 import type { Share } from '@115master/drive115'
+import type { DriveRating } from '@/app/driveRatings'
 import type { RenameFormHandle } from '@/components/RenameForm/RenameForm'
 import { Api } from '@115master/drive115'
-import { ref, shallowRef } from 'vue'
+import { hasInjectionContext, inject, ref, shallowRef } from 'vue'
+import { driveRatingKey } from '@/app/driveRatings'
 import { useAppModal } from '@/app/modal'
+import FileRating from '@/components/FileRating/FileRating'
 import RenameForm from '@/components/RenameForm/RenameForm'
 import { drive115 } from '@/utils/drive115Instance'
 import { getFilesItemId } from '@/utils/filesItem'
 import { composeRenamedName, getFileIds, splitRenameName } from './helpers'
 
-/** 文件基础操作（置顶、星标、重命名、新建文件夹） */
 export function useFileAction({ keepPreviousVisible = false } = {}) {
   const modal = useAppModal()
+  const publishRating = hasInjectionContext() ? inject(driveRatingKey, undefined) : undefined
 
   /** 置顶批量 */
   async function topBatch(items: Share.Entity.FilesItem[]): Promise<boolean> {
@@ -54,6 +57,58 @@ export function useFileAction({ keepPreviousVisible = false } = {}) {
     }
 
     return Promise.resolve(false)
+  }
+
+  async function rateFile({ id, name, score }: DriveRating & { name: string }, onSaved?: (rating: DriveRating) => void): Promise<void> {
+    const draft = ref(score)
+    const error = ref('')
+    const busy = ref(false)
+
+    function edit(value: DriveRating['score']) {
+      draft.value = value
+      error.value = ''
+    }
+
+    const dialog = modal.open({
+      title: '评分',
+      size: 'sm',
+      keepPreviousVisible,
+      immersive: false,
+      confirmText: '保存',
+      confirmOnEnter: false,
+      initialFocus: `[data-file-rating] input[value="${score || 1}"]`,
+      content: () => (
+        <div class="flex min-w-0 flex-col items-center gap-2">
+          <p class="ui-text-muted max-w-full truncate text-sm" title={name}>{name}</p>
+          <FileRating editable score={draft.value} size="lg" disabled={busy.value} onChange={edit} />
+          {error.value && <p class="text-error text-sm" role="alert">{error.value}</p>}
+        </div>
+      ),
+      onConfirm: async () => {
+        if (draft.value === score)
+          return
+        const rating = { id, score: draft.value }
+        busy.value = true
+        error.value = ''
+        try {
+          const res = await drive115.file.scoreFiles({ file_id: id, score: rating.score })
+          if (!res.state) {
+            error.value = res.message || '保存评分失败，请重试。'
+            return false
+          }
+        }
+        catch {
+          error.value = '保存评分失败，请重试。'
+          return false
+        }
+        finally {
+          busy.value = false
+        }
+        onSaved?.(rating)
+        void publishRating?.(rating)
+      },
+    })
+    await dialog.closed
   }
 
   /** 重命名；成功返回新文件名，失败/取消返回 false */
@@ -189,6 +244,7 @@ export function useFileAction({ keepPreviousVisible = false } = {}) {
   return {
     topBatch,
     starBatch,
+    rateFile,
     renameItem,
     newFolder,
   }

@@ -12,7 +12,7 @@ import { useTranscodeAction } from './useTranscodeAction'
 
 /** 操作 */
 export function useDriveAction() {
-  const { topBatch, starBatch, renameItem, newFolder } = useFileAction()
+  const { topBatch, starBatch, rateFile, renameItem, newFolder } = useFileAction()
   const { moveBatch, dragMove, improve } = useMoveAction()
   const { deleteBatch } = useDeleteAction()
   const { cloudDownload } = useCloudDownloadAction()
@@ -27,6 +27,7 @@ export function useDriveAction() {
   return {
     topBatch,
     starBatch,
+    rateFile,
     moveBatch,
     dragMove,
     improve,

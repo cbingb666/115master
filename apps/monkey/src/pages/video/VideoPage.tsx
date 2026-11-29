@@ -43,6 +43,7 @@ import { uploads } from '@/uploads/runtime'
 import { actionIcon } from '@/utils/action'
 import { subtitlePreference } from '@/utils/cache/subtitlePreference'
 import { drive115 } from '@/utils/drive115Instance'
+import { normalizeFileScore } from '@/utils/fileScore'
 import { appLogger } from '@/utils/logger'
 import { isMac } from '@/utils/platform'
 import { goToPlayer } from '@/utils/route'
@@ -58,6 +59,7 @@ import { useMovieInfoOverlay } from './components/MovieInfo/useMovieInfoOverlay'
 import NextEpisodeCountdown from './components/NextEpisodeCountdown'
 import Playlist from './components/Playlist'
 import { useDataFileInfo } from './data/useDataFileInfo'
+import { useDataFileScore } from './data/useDataFileScore'
 import { useDataHistory } from './data/useDataHistory'
 import { useMark } from './data/useDataMark'
 import { useDataMovieInfo } from './data/useDataMovieInfo'
@@ -197,6 +199,10 @@ export default defineComponent({
     const fileReady = computed(() => DataFileInfo.isReady
       && !!DataFileInfo.state.file_id
       && DataFileInfo.state.pick_code === params.pickCode.value)
+    const fileId = computed(() => fileReady.value ? DataFileInfo.state.file_id : undefined)
+    const fileScore = useDataFileScore(fileId)
+    const canRate = computed(() => !!fileId.value && !fileScore.loading.value)
+    const rating = computed(() => fileScore.score.value ?? normalizeFileScore(currentItem.value?.score))
     const thumbnailUnsupported = computed(() => DataThumbnails.availability.value.kind === 'unsupported')
     const transcode = useVideoTranscode({
       fileInfo: DataFileInfo,
@@ -278,6 +284,18 @@ export default defineComponent({
       if (playlistReady.value && currentItem.value)
         await tagAction.tagBatch([currentItem.value])
     }
+
+    const rateCurrentFile = useLockFn(async () => {
+      const id = fileId.value
+      if (!id || !canRate.value)
+        return
+
+      const { file_name: name, pick_code: pickCode } = DataFileInfo.state
+      await fileAction.rateFile({ id, name, score: rating.value }, (confirmed) => {
+        DataPlaylist.updateItemScore(pickCode, confirmed.score)
+        fileScore.apply(confirmed)
+      })
+    })
 
     /**
      * 文件动作配置
@@ -420,6 +438,14 @@ export default defineComponent({
         },
       },
       {
+        id: 'rating',
+        disabled: !canRate.value,
+        disabledReason: fileReady.value ? '正在读取评分' : '文件信息未就绪',
+        label: '评分',
+        icon: I.RATING,
+        onAction: rateCurrentFile,
+      },
+      {
         id: 'tag',
         disabled: !playlistReady.value,
         label: '打标签',
@@ -456,7 +482,7 @@ export default defineComponent({
     const FileActionGroups = computed(() => groupFileActions(
       FileActions.value.map(action => ({
         ...action,
-        disabledReason: action.disabled ? (fileReady.value ? '播放列表未就绪' : '文件信息未就绪') : undefined,
+        disabledReason: action.disabled ? (action.disabledReason ?? (fileReady.value ? '播放列表未就绪' : '文件信息未就绪')) : undefined,
       })),
       (DataPlaylist.state?.path.length ?? 0) > 1,
     ))
@@ -942,8 +968,11 @@ export default defineComponent({
                   canRename={playlistReady.value}
                   canStar={fileReady.value}
                   starred={!!DataMark.isMark.value}
+                  canRate={canRate.value}
+                  score={rating.value}
                   menuOpen={ctx.contextMenu.visible.value}
                   onStar={handleMark}
+                  onRate={rateCurrentFile}
                   onMore={ctx.contextMenu.openAt}
                   onRename={renameCurrentFile}
                 />

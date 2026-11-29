@@ -25,6 +25,8 @@ const state = vi.hoisted(() => ({
   sourceErrorAction: undefined as XPlayerProps['sourceErrorAction'],
   thumbnailWarning: undefined as XPlayerProps['thumbnailWarning'],
   rename: vi.fn(),
+  rateFile: vi.fn(),
+  getFileInfo: vi.fn(),
   updateItemName: vi.fn(),
   tagBatch: vi.fn(),
   toggleMark: vi.fn(),
@@ -52,6 +54,8 @@ beforeEach(() => {
   state.sourceErrorAction = undefined
   state.thumbnailWarning = undefined
   state.rename.mockReset()
+  state.rateFile.mockReset()
+  state.getFileInfo.mockReset().mockResolvedValue({ state: true, data: { score: 0 } })
   state.updateItemName.mockReset()
   state.tagBatch.mockReset()
   state.toggleMark.mockReset()
@@ -157,7 +161,7 @@ vi.mock('@/utils/platform', () => ({
 vi.mock('@/uploads/runtime', () => ({ uploads: { tasks: { value: [] }, scanning: { value: null }, open: { value: false } } }))
 vi.mock('@/utils/action', () => ({ actionIcon: vi.fn() }))
 vi.mock('@/utils/cache/subtitlePreference', () => ({ subtitlePreference: { savePreference: vi.fn() } }))
-vi.mock('@/utils/drive115Instance', () => ({ drive115: { video: { getFileDownloadUrl: vi.fn() } } }))
+vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: { getFileInfo: state.getFileInfo }, video: { getFileDownloadUrl: vi.fn() } } }))
 vi.mock('@/components/Preferences', () => ({ usePlayerPreferencesDialog: () => vi.fn() }))
 vi.mock('@/hooks/usePlayerPreferences', async () => {
   const { ref } = await import('vue')
@@ -183,7 +187,7 @@ vi.mock('@/hooks/usePlayerPreferences', async () => {
     }),
   }
 })
-vi.mock('@/hooks/useDriveAction/useFileAction', () => ({ useFileAction: () => ({ topBatch: vi.fn(), renameItem: state.rename }) }))
+vi.mock('@/hooks/useDriveAction/useFileAction', () => ({ useFileAction: () => ({ topBatch: vi.fn(), renameItem: state.rename, rateFile: state.rateFile }) }))
 vi.mock('@/hooks/useDriveAction/useMoveAction', () => ({ useMoveAction: () => ({ moveBatch: vi.fn(), improve: vi.fn() }) }))
 vi.mock('@/hooks/useDriveAction/useDeleteAction', () => ({ useDeleteAction: () => ({ deleteBatch: vi.fn() }) }))
 vi.mock('@/hooks/useDriveAction/useTagAction', () => ({ useTagAction: () => ({ tagBatch: state.tagBatch }) }))
@@ -268,6 +272,7 @@ vi.mock('../data/useDataPlaylist', () => ({
     execute: vi.fn(),
     updateItemTime: vi.fn(),
     updateItemMark: vi.fn(),
+    updateItemScore: vi.fn(),
     updateItemTop: vi.fn(),
     updateItemName: state.updateItemName,
   }),
@@ -339,13 +344,13 @@ it('切回同一视频后，旧的播放地址重试不再重置缩略图', asyn
   }
 })
 
-it.each([false, true])('头部保留精简操作并在文件信息就绪后显示星标和更多：%s', async (ready) => {
+it.each([false, true])('头部在文件信息就绪后显示评分、星标和更多：%s', async (ready) => {
   state.file = ready
   const root = document.createElement('div')
   root.innerHTML = await render()
   const buttons = [...root.querySelectorAll<HTMLButtonElement>('header button')]
   expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual([
-    ...(ready ? ['星标', '更多文件操作'] : []),
+    ...(ready ? ['评分', '星标', '更多文件操作'] : []),
     '编辑标签：精选',
     '搜索',
     'IINA 播放',
@@ -396,6 +401,7 @@ it('移除顶部文件操作栏并保留完整右键文件操作', async () => {
   root.innerHTML = await render()
 
   expect([...root.querySelectorAll('header button')].map(button => button.getAttribute('aria-label'))).toEqual([
+    '评分',
     '星标',
     '更多文件操作',
     '编辑标签：精选',
@@ -405,12 +411,36 @@ it('移除顶部文件操作栏并保留完整右键文件操作', async () => {
   ])
   const groups = state.contextMenuGroups!({} as PlayerContext)
   expect(groups.map(group => group.map(action => action.label))).toEqual([
-    ['置顶', '星标', '打标签'],
+    ['置顶', '星标', '评分', '打标签'],
     ['移动', '提到上级', '重命名'],
     ['下载', '文件信息'],
     ['反馈错误'],
     ['删除'],
   ])
+})
+
+it('播放列表缺少当前文件时仍读取并可更新播放器标题中的评分', async () => {
+  state.playlist = false
+  state.getFileInfo.mockResolvedValue({ state: true, data: { score: 4 } })
+  state.rateFile.mockImplementation(async ({ id }, onSaved) => onSaved({ id, score: 2 }))
+  const root = document.createElement('div')
+  const app = createApp({ render: renderPage() })
+  app.mount(root)
+  try {
+    const headerRating = await vi.waitFor(() => {
+      const button = root.querySelector<HTMLButtonElement>('header button[aria-label="评分，当前 4 星，满分 5 星"]')
+      expect(button?.disabled).toBe(false)
+      return button!
+    })
+    expect(state.getFileInfo).toHaveBeenCalledExactlyOnceWith({ cid: '1' }, expect.any(AbortSignal))
+    headerRating.click()
+    expect(state.rateFile).toHaveBeenCalledExactlyOnceWith({ id: '1', name: '视频.mp4', score: 4 }, expect.any(Function))
+    await vi.waitFor(() => expect(headerRating.getAttribute('aria-label')).toBe('评分，当前 2 星，满分 5 星'))
+    expect(state.toggleMark).not.toHaveBeenCalled()
+  }
+  finally {
+    app.unmount()
+  }
 })
 
 it('播放器搜索入口打开全局搜索', async () => {
@@ -585,7 +615,7 @@ it('未转码视频在右键菜单、预览图警告与播放错误兜底中提�
     const ctx = { hud: { show: hudShow } } as unknown as PlayerContext
     const groups = state.contextMenuGroups!(ctx)
     expect(groups.map(group => group.map(action => action.label))).toEqual([
-      ['置顶', '星标', '打标签'],
+      ['置顶', '星标', '评分', '打标签'],
       ['移动', '提到上级', '重命名'],
       ['下载', '加速转码', '文件信息'],
       ['反馈错误'],

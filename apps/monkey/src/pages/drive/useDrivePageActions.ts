@@ -9,6 +9,7 @@ import { useLockFn } from '@/hooks/useLockFn'
 import { I } from '@/icons'
 import { isUntranscodedVideo } from '@/transcode'
 import { actionIcon } from '@/utils/action'
+import { normalizeFileScore } from '@/utils/fileScore'
 import { getFilesItemId, getFilesItemParent, isExtractable } from '@/utils/filesItem'
 
 type DriveAction = ReturnType<typeof useDriveAction>
@@ -153,6 +154,11 @@ export function useDrivePageActions(
 
   const topActive = computed(() => values.value.some(item => item.is_top))
   const starActive = computed(() => values.value.some(item => Number(item.m) === 1))
+  const ratingItem = computed(() => {
+    const [item] = values.value
+    if (values.value.length === 1 && item && getFilesItemId(item) !== '0')
+      return item
+  })
   const shortcutItem = computed(() => values.value.length === 1 && values.value[0]?.fc === 0
     ? values.value[0]
     : undefined)
@@ -257,12 +263,12 @@ export function useDrivePageActions(
     },
   } satisfies Record<string, ActionMenuItem>
 
+  const manageGroup = [atoms.top, atoms.star, atoms.tag, atoms.shortcut]
   const commonGroups: ActionMenuGroup[] = [
-    [atoms.top, atoms.star, atoms.tag, atoms.shortcut],
     [atoms.extract, atoms.accelerate, atoms.move, atoms.improve, atoms.rename],
     [atoms.download, atoms.info],
   ]
-  const groups: ActionMenuGroup[] = [...commonGroups, [atoms.delete]]
+  const groups: ActionMenuGroup[] = [manageGroup, ...commonGroups, [atoms.delete]]
 
   const menuGroups: ActionMenuGroup[] = [
     [{
@@ -278,6 +284,17 @@ export function useDrivePageActions(
           void router.push({ name: 'drive', params: { cid: cid === '0' ? '' : cid } })
       },
     }],
+    [atoms.top, atoms.star, {
+      id: 'rating',
+      label: '评分',
+      leading: actionIcon(I.RATING),
+      visible: computed(() => ratingItem.value !== undefined),
+      onSelect: () => {
+        const item = ratingItem.value
+        if (item)
+          return action.rateFile({ id: getFilesItemId(item), name: item.n, score: normalizeFileScore(item.score) })
+      },
+    }, atoms.tag, atoms.shortcut],
     ...commonGroups,
     [{
       id: 'feedback',

@@ -138,6 +138,7 @@ export const I = {
   QA: 'ion:help-circle',
   STAR_FILL: 'ion:star',
   STAR: 'ion:star-outline',
+  RATING: 'ion:star-half-outline',
 
   // === 排序 ===
   SORT_CREATED: 'ion:time-outline',

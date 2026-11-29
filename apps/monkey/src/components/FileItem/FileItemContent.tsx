@@ -7,8 +7,10 @@ import { computed, defineComponent, inject } from 'vue'
 import { routerKey } from 'vue-router'
 import { router as applicationRouter } from '@/app/router'
 import FileName from '@/components/FileName'
+import FileRating from '@/components/FileRating/FileRating'
 import { FileTag } from '@/components/FileTag'
 import { I, Icon } from '@/icons'
+import { normalizeFileScore } from '@/utils/fileScore'
 import { decodeTagIds, encodeTagIds } from '@/utils/tagFilter'
 import AvNumberDebug from './AvNumberDebug'
 
@@ -111,6 +113,7 @@ const FileItemContent = defineComponent({
       props.data.m === 1 || props.data.m === '1',
     )
     const isTop = computed(() => props.data.is_top === 1)
+    const score = computed(() => normalizeFileScore(props.data.score))
     const created = computed(() => format.dateTime(props.data.t))
 
     function tags(status?: VNodeChild) {
@@ -132,6 +135,7 @@ const FileItemContent = defineComponent({
               )}
             </span>
           )}
+          {score.value > 0 && <FileRating score={score.value} size="xs" />}
           <span class={['flex flex-wrap items-center gap-x-3 gap-y-0.5', !props.search && 'group-data-[view-type=list]:contents']} v-show={(props.data.fl?.length ?? 0) > 0}>
             {props.data.fl?.map(tag => props.pathSelect
               ? <FileTag key={tag.id} color={tag.color}>{tag.name}</FileTag>
@@ -207,7 +211,7 @@ const FileItemContent = defineComponent({
       const statusContent = slots.status?.()
       const hasStatus = Array.isArray(statusContent) ? statusContent.some(Boolean) : Boolean(statusContent)
       const hasTags = isTop.value || isStarred.value || (props.data.fl?.length ?? 0) > 0
-      const hasMetadata = hasTags || hasStatus
+      const hasMetadata = hasTags || hasStatus || score.value > 0
 
       if (props.search) {
         return props.viewType === 'list'

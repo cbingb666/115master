@@ -17,7 +17,7 @@ export interface FileAction {
 /** 播放器文件操作的顺序和可用性。 */
 export function groupFileActions(actions: FileAction[], canImprove: boolean): FileAction[][] {
   return [
-    ['top', 'star', 'tag'],
+    ['top', 'star', 'rating', 'tag'],
     ['move', 'improve', 'rename'],
     ['download', 'accelerate', 'info'],
     ['delete'],

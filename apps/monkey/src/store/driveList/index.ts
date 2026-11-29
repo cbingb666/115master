@@ -2,6 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { InjectionKey, Ref } from 'vue'
 import type { Router } from 'vue-router'
 import type { DriveEntry } from '@/app/driveHistory'
+import type { DriveRating } from '@/app/driveRatings'
 import { useStorage } from '@vueuse/core'
 import { useRouteQuery } from '@vueuse/router'
 import { defineStore } from 'pinia'
@@ -14,6 +15,7 @@ import { usePathNav } from '@/hooks/useDriveNav'
 import { useDriveSelection } from '@/hooks/useDriveSelection'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { useTagStore } from '@/store/tagList'
+import { getFilesItemId } from '@/utils/filesItem'
 import { appLogger } from '@/utils/logger'
 import { decodeTagIds, encodeTagIds } from '@/utils/tagFilter'
 
@@ -223,6 +225,11 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     }
   }
 
+  function applyRating({ id, score }: DriveRating) {
+    if (loading.value || refreshing.value || loadingMore.value || items.value.some(item => getFilesItemId(item) === id))
+      return list.beginMutation()([{ id, patch: { score } }])
+  }
+
   function afterAction() {
     selection.clear()
     return refresh()
@@ -295,6 +302,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     changeStar,
     clearFilters,
     beginMutation,
+    applyRating,
     applyMove: list.applyMove,
     afterAction,
   }

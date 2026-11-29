@@ -8,6 +8,7 @@ import { appLogger } from '@/utils/logger'
 import { createDriveHistory, driveHistoryKey } from './driveHistory'
 import DriveLayout from './DriveLayout'
 import { driveMoveKey } from './driveMoves'
+import { driveRatingKey } from './driveRatings'
 
 const Drive = defineAsyncComponent(() => import('@/pages/drive/drive'))
 
@@ -61,6 +62,11 @@ export default defineComponent({
         if (result.status === 'rejected')
           appLogger.warn('移动结果同步失败')
       })
+    })
+    provide(driveRatingKey, async (rating) => {
+      const results = await Promise.allSettled([...stores.values()].map(store => store.applyRating(rating)))
+      if (results.some(result => result.status === 'rejected'))
+        appLogger.warn('文件评分同步失败')
     })
     provide(driveStoreKey, facade)
     const shell = computed(() => ['drive', 'tags', 'trash'].includes(String(router.currentRoute.value.name)))

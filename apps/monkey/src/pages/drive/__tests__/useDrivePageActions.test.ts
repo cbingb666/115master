@@ -40,6 +40,7 @@ function setup() {
     newFolder: vi.fn(() => Promise.resolve(true)),
     topBatch: vi.fn(() => Promise.resolve(true)),
     starBatch: vi.fn(() => Promise.resolve(true)),
+    rateFile: vi.fn(() => Promise.resolve()),
     moveBatch: vi.fn(() => Promise.resolve({ success: true, pid: '20' })),
     dragMove: vi.fn((_cid: string, _items: Share.Entity.FilesItem[], onConfirm?: () => void) => {
       onConfirm?.()
@@ -69,6 +70,23 @@ function setup() {
 }
 
 describe('useDrivePageActions', () => {
+  it('单项评分紧跟星标，保存目标来自调用时的选项', async () => {
+    const { actions, mocks, selected } = setup()
+    selected[0] = item({ fc: 0, cid: 'folder', n: '旅行', score: 4 })
+    const menu = actions.menuGroups.flat()
+    const rating = menu[menu.findIndex(item => item.id === 'star') + 1]!
+    expect(rating.id).toBe('rating')
+    expect(toValue(rating.visible)).toBe(true)
+    const opened = rating.onSelect()
+    selected.splice(0)
+    await opened
+    expect(mocks.rateFile).toHaveBeenCalledExactlyOnceWith({ id: 'folder', name: '旅行', score: 4 })
+    expect(toValue(rating.visible)).toBe(false)
+    selected.push(item({ fc: 0, cid: '0' }))
+    expect(toValue(rating.visible)).toBe(false)
+    selected.push(item())
+    expect(toValue(rating.visible)).toBe(false)
+  })
   it.each([1, 0] as const)('为单选文件或文件夹提供反馈菜单，传递当前名称：fc=%s', (fc) => {
     const { actions, mocks, selected } = setup()
     selected[0] = item({ fc, fid: 'file', cid: 'folder', n: '示例 IPX-853' })

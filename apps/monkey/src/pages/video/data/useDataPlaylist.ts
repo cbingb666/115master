@@ -43,6 +43,10 @@ export function useDataPlaylist() {
     updateItem(pickCode, { m: mark ? 1 : 0 })
   }
 
+  const updateItemScore = (pickCode: string, score: Share.Entity.FileItem['score']) => {
+    updateItem(pickCode, { score })
+  }
+
   /** 更新播放列表项置顶状态 */
   const updateItemTop = (pickCode: string, top: boolean) => {
     updateItem(pickCode, { is_top: top ? 1 : 0 })
@@ -57,6 +61,7 @@ export function useDataPlaylist() {
     ...playlist,
     updateItemTime,
     updateItemMark,
+    updateItemScore,
     updateItemTop,
     updateItemName,
   })

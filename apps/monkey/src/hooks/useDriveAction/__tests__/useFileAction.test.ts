@@ -5,11 +5,12 @@ import { within } from '@testing-library/dom'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, ref } from 'vue'
+import { driveRatingKey } from '@/app/driveRatings'
 import FileItem from '@/components/FileItem/FileItem'
 import { ToastContainer } from '@/components/Toast'
 import { useFileAction } from '../useFileAction'
 
-const api = vi.hoisted(() => ({ batchRenameFiles: vi.fn() }))
+const api = vi.hoisted(() => ({ batchRenameFiles: vi.fn(), scoreFiles: vi.fn() }))
 vi.hoisted(() => vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null))
 vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: api } }))
 vi.mock('$', async original => ({
@@ -43,6 +44,7 @@ function mount(viewType: 'list' | 'card' = 'list', item = { fc: 1, fid: 'file-a'
     messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
     onError: (error) => { throw error },
   })
+  const publishRating = vi.fn(async () => {})
   const child = defineComponent({
     setup() {
       const action = useFileAction()
@@ -54,6 +56,7 @@ function mount(viewType: 'list' | 'card' = 'list', item = { fc: 1, fid: 'file-a'
           if (name)
             data.value.n = name
         } }, '重命名文件'),
+        h('button', { onClick: () => action.rateFile({ id: 'file-a', name: 'file-a.txt', score: 3 }) }, '评分文件'),
         data.value.fc === 0 ? h('span', data.value.n) : h(FileItem, { data: data.value, viewType, selectMode: true, checked: checked.value, onChecked: value => checked.value = value }),
       ])
     },
@@ -63,11 +66,50 @@ function mount(viewType: 'list' | 'card' = 'list', item = { fc: 1, fid: 'file-a'
   const app = createApp({ render: () => h(PopupHost, null, { default: () => h(ToastContainer, null, {
     default: () => h(ModalHost, { service }, { default: () => h(DndRoot, null, { default: () => h(child) }) }),
   }) }) })
+  app.provide(driveRatingKey, publishRating)
   app.use(createPinia())
   app.mount(root)
   apps.push(app)
-  return within(document.body)
+  return { ...within(document.body), publishRating }
 }
+
+it('评分保留已选星数，提交失败可重试，清除后保存 0', async () => {
+  let finish!: (result: { state: boolean, message: string }) => void
+  const response = new Promise((resolve) => {
+    finish = resolve
+  })
+  api.scoreFiles.mockReturnValueOnce(response).mockResolvedValueOnce({ state: true })
+  const screen = mount()
+  screen.getByRole('button', { name: '评分文件' }).click()
+  const selected = await screen.findByRole<HTMLInputElement>('radio', { name: '3 星' })
+  expect(selected.checked).toBe(true)
+  expect(screen.queryByText('3 / 5')).toBeNull()
+  expect(screen.queryByRole('button', { name: '清除评分' })).toBeNull()
+  await vi.waitFor(() => expect(document.activeElement).toBe(selected))
+  const five = screen.getByRole<HTMLInputElement>('radio', { name: '5 星' })
+  five.click()
+  const save = screen.getByRole<HTMLButtonElement>('button', { name: '保存' })
+  save.click()
+  save.click()
+  expect(api.scoreFiles).toHaveBeenCalledExactlyOnceWith({ file_id: 'file-a', score: 5 })
+  expect(screen.publishRating).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(five.matches(':disabled')).toBe(true))
+  finish({ state: false, message: '本次评分未保存' })
+  expect((await screen.findByRole('alert')).textContent).toBe('本次评分未保存')
+  expect(five.checked).toBe(true)
+  expect(screen.publishRating).not.toHaveBeenCalled()
+
+  five.focus()
+  five.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }))
+  const unrated = screen.getByRole<HTMLInputElement>('radio', { name: '未评分' })
+  await vi.waitFor(() => expect(unrated.checked).toBe(true))
+  expect(five.checked).toBe(false)
+  expect(api.scoreFiles).toHaveBeenCalledOnce()
+  save.click()
+  await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: '评分' })).toBeNull())
+  expect(api.scoreFiles).toHaveBeenLastCalledWith({ file_id: 'file-a', score: 0 })
+  expect(screen.publishRating).toHaveBeenCalledExactlyOnceWith({ id: 'file-a', score: 0 })
+})
 
 it.each(['', '   '])('空文件名 %j 保留表单并提示，改正后可以重命名', async (value) => {
   const screen = mount()

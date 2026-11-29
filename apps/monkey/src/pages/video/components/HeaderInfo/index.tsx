@@ -1,10 +1,12 @@
 import type { PropType } from 'vue'
 import type { useDataFileInfo } from '@/pages/video/data/useDataFileInfo'
 import type { useDataPlaylist } from '@/pages/video/data/useDataPlaylist'
+import type { FileScore } from '@/utils/fileScore'
 import { Button, Skeleton } from '@115master/ui'
 import { format } from '@115master/utils'
 import { computed, defineComponent, toDisplayString } from 'vue'
 import FileName from '@/components/FileName'
+import FileRating from '@/components/FileRating/FileRating'
 import { I, Icon } from '@/icons'
 import { isRenamePointer, playRenameRipple } from '@/utils/renameGesture'
 
@@ -16,11 +18,14 @@ export default defineComponent({
     canRename: Boolean,
     canStar: Boolean,
     starred: Boolean,
+    canRate: Boolean,
+    score: { type: Number as PropType<FileScore>, default: 0 },
     menuOpen: Boolean,
   },
   emits: {
     rename: () => true,
     star: () => true,
+    rate: () => true,
     more: (_position: { x: number, y: number }) => true,
   },
   setup(props, { emit }) {
@@ -105,11 +110,11 @@ export default defineComponent({
           class="col-span-full grid min-w-0 flex-1 grid-cols-[var(--x-player-header-columns,1.25rem_minmax(0,1fr))] gap-x-2"
         >
           <div class="col-span-full grid min-w-0 grid-cols-subgrid gap-x-2 gap-y-1">
-            <div class="col-span-full grid min-h-8 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 sm:flex">
+            <div class="col-span-full flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 sm:flex-nowrap">
               <h2
                 data-app-video-title=""
                 aria-label={name.value}
-                class={['col-span-full flex min-w-0 items-center text-base leading-7 font-semibold text-inherit sm:text-lg', props.canRename && 'relative cursor-pointer select-none']}
+                class={['flex min-w-0 basis-full items-center text-base leading-7 font-semibold text-inherit sm:basis-auto sm:text-lg', props.canRename && 'relative cursor-pointer select-none']}
                 title={name.value}
                 onDblclick={rename}
               >
@@ -117,6 +122,33 @@ export default defineComponent({
                 <FileName name={fileName.value} title={false} />
               </h2>
               <span class="ui-text-muted shrink-0 text-xs leading-5 whitespace-nowrap">{format.fileSize(Number(props.fileInfo.state?.file_size))}</span>
+              <Button
+                variant="ghost"
+                size="sm"
+                class="shrink-0 text-inherit max-sm:px-1.5 pointer-coarse:min-h-11"
+                aria-label={props.score ? `评分，当前 ${props.score} 星，满分 5 星` : '评分'}
+                aria-haspopup="dialog"
+                title="评分"
+                disabled={!props.canRate}
+                onClick={() => emit('rate')}
+              >
+                {props.score
+                  ? (
+                      <>
+                        <FileRating score={props.score} size="sm" class="max-sm:hidden" aria-hidden="true" />
+                        <span class="inline-flex items-center gap-1 text-xs tabular-nums sm:hidden" aria-hidden="true">
+                          <Icon name={I.STAR_FILL} size="xs" class="text-warning" />
+                          {`${props.score}/5`}
+                        </span>
+                      </>
+                    )
+                  : (
+                      <span class="inline-flex items-center gap-1 text-xs">
+                        <Icon name={I.RATING} size="sm" aria-hidden="true" />
+                        评分
+                      </span>
+                    )}
+              </Button>
               <Button
                 variant="ghost"
                 shape="circle"
