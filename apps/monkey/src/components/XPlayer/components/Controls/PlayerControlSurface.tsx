@@ -19,7 +19,7 @@ const PlayerControlSurface = defineComponent({
     return () => (
       <Pill
         as="div"
-        variant={props.toolbar ? 'overlay' : 'plain'}
+        variant={props.toolbar ? 'floating' : 'plain'}
         size={props.size}
         class={[
           'x-player-control-surface relative h-auto gap-0',

@@ -988,7 +988,7 @@ export default defineComponent({
                         title="搜索"
                         onClick={search.open}
                       >
-                        <Icon name={I.SEARCH} class="size-7" />
+                        <Icon name={I.SEARCH} />
                       </Button>
                     </PlayerControlSurface>
                   )}
@@ -1003,7 +1003,7 @@ export default defineComponent({
                         title={getActionNameTip(ctx, 'IINA 播放', 'playWithIINA')}
                         onClick={() => handleLocalPlay('iina')}
                       >
-                        <img class="size-7 contrast-200 grayscale invert" src={iinaIcon} alt="IINA" />
+                        <img class="contrast-200 grayscale [[data-theme=dark]_&]:invert" src={iinaIcon} alt="IINA" />
                       </Button>
                     </PlayerControlSurface>
                   )}
@@ -1016,7 +1016,7 @@ export default defineComponent({
                       title={getActionNameTip(ctx, '播放列表', 'toggleShowSider')}
                       onClick={togglePlaylist}
                     >
-                      <Icon name={I.PLAYLIST} class="size-7" />
+                      <Icon name={I.PLAYLIST} />
                     </Button>
                   </PlayerControlSurface>
                 </div>

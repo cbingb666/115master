@@ -15,7 +15,7 @@
   --ui-navigation-stack-content-fade-size: 1rem;
 }
 
-[data-theme='light'] .x-player-control-surface:not(.x-player-toolbar),
+[data-theme='light'] .x-player-control-surface,
 [data-theme='light'] .x-player-settings-surface {
   --x-player-reset-bg: color-mix(in oklab, var(--color-primary) 22%, var(--color-base-100));
   --x-player-reset-hover: color-mix(in oklab, var(--color-primary) 30%, var(--color-base-100));
@@ -43,7 +43,6 @@
 
 .x-player-toolbar {
   --x-player-control-button-size: 2.5rem;
-  --x-player-range-thumb: currentcolor;
 }
 
 .x-player-control-surface-sm {
@@ -204,6 +203,7 @@
 }
 
 .x-player-toolbar .range {
+  --range-thumb: currentcolor;
   --range-bg: color-mix(in oklab, currentcolor 20%, transparent);
 
   color: inherit;
