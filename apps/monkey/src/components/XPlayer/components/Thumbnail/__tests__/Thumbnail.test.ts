@@ -6,6 +6,7 @@ import { setMotionPreference } from '@115master/ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, reactive, shallowRef } from 'vue'
 import { PlayerSymbol } from '../../../hooks/usePlayerProvide'
+import { useVideoZoom } from '../../../hooks/useVideoZoom'
 import Thumbnail from '../index'
 
 let app: ReturnType<typeof createApp> | undefined
@@ -37,8 +38,8 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-function frame(time: number): NonNullable<ThumbnailFrame> {
-  return { img: { width: 320, height: 180 } as ImageBitmap, seekTime: time, seekBlurTime: time, frameTime: time, consumedTime: 0 }
+function frame(time: number, height = 180): NonNullable<ThumbnailFrame> {
+  return { img: { width: 320, height } as ImageBitmap, seekTime: time, seekBlurTime: time, frameTime: time, consumedTime: 0 }
 }
 
 function mount(onThumbnailRequest?: ThumbnailRequest) {
@@ -50,6 +51,14 @@ function mount(onThumbnailRequest?: ThumbnailRequest) {
   const previewRevision = shallowRef(0)
   const renderSource = vi.fn((img: ImageBitmap) => img as CanvasImageSource)
   const subtitles = { current: shallowRef<Subtitle | null>(null), delay: shallowRef(0) }
+  const transform = {
+    geometry: shallowRef<PlayerContext['transform']['geometry']['value']>(null),
+    rotate: shallowRef(0),
+    flipX: shallowRef(false),
+    flipY: shallowRef(false),
+  }
+  const zoom = useVideoZoom(transform.geometry)
+  const pictureInPicture = { isPip: shallowRef(false) }
   const thumbnail = shallowRef<{ getCurrentFrameTime: () => number | null }>()
   const host = document.createElement('div')
   document.body.append(host)
@@ -61,7 +70,17 @@ function mount(onThumbnailRequest?: ThumbnailRequest) {
   vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1064, 600))
   vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(32, 500, 1000, 24))
   app = createApp({ render: () => h(Thumbnail, { ...props, ref: thumbnail }) })
-  app.provide(PlayerSymbol, { refs: { rootRef: shallowRef(host) }, progressBar: { progressBarWrapperRef: shallowRef(track), isDragging, isSeeking }, rootProps, subtitles, source: { list: sources }, videoColor: { preview: { revision: previewRevision, renderSource } } } as unknown as PlayerContext)
+  app.provide(PlayerSymbol, {
+    refs: { rootRef: shallowRef(host) },
+    progressBar: { progressBarWrapperRef: shallowRef(track), isDragging, isSeeking },
+    rootProps,
+    subtitles,
+    source: { list: sources },
+    videoColor: { preview: { revision: previewRevision, renderSource } },
+    transform,
+    zoom,
+    pictureInPicture,
+  } as unknown as PlayerContext)
   app.mount(track)
   async function hover(time: number) {
     Object.assign(props, { visible: true, position: time, time })
@@ -69,8 +88,52 @@ function mount(onThumbnailRequest?: ThumbnailRequest) {
     await Promise.resolve()
     await nextTick()
   }
-  return { props, rootProps, host, hover, sources, subtitles, isDragging, isSeeking, thumbnail, previewRevision, renderSource }
+  return { props, rootProps, host, hover, sources, subtitles, isDragging, isSeeking, thumbnail, previewRevision, renderSource, transform, zoom, pictureInPicture }
 }
+
+it('悬停、拖动和跳转交接都沿用当前画面的裁切、旋转和翻转', async () => {
+  const cached = frame(10, 240)
+  const { hover, host, isDragging, isSeeking, transform, zoom, pictureInPicture } = mount(async () => cached)
+  transform.geometry.value = { viewportWidth: 800, viewportHeight: 600, fittedWidth: 450, fittedHeight: 600, rotationScale: 0.75 }
+  transform.rotate.value = 90
+  transform.flipX.value = true
+  zoom.adjust({ wheelPixels: -Math.log(2) / 0.002, anchor: { x: 40, y: -150 } })
+
+  function expectCrop(canvas: HTMLCanvasElement | null) {
+    expect(canvas?.style).toMatchObject({
+      position: 'absolute',
+      left: '45%',
+      top: '75%',
+      width: '75%',
+      height: '75%',
+      transform: 'translate(-50%, -50%) rotate(90deg) scale(-2, 2)',
+    })
+  }
+
+  await hover(10)
+  const hoverCanvas = host.querySelector<HTMLCanvasElement>('[data-app-player-thumbnail] canvas')
+  expectCrop(hoverCanvas)
+  expect(hoverCanvas?.parentElement?.style).toMatchObject({ width: '187.5px', height: '140.625px' })
+  expect(drawImage).toHaveBeenLastCalledWith(cached.img, 0, 0, 250, 140)
+
+  isDragging.value = true
+  await nextTick()
+  const dragCanvas = host.querySelector<HTMLCanvasElement>('[data-app-player-scrub-preview] canvas')
+  expectCrop(dragCanvas)
+  expect(drawImage).toHaveBeenLastCalledWith(cached.img, 0, 0, 320, 240)
+
+  isSeeking.value = true
+  isDragging.value = false
+  await nextTick()
+  expect(host.querySelector('[data-app-player-scrub-preview] canvas')).toBe(dragCanvas)
+  expectCrop(dragCanvas)
+  expectCrop(hoverCanvas)
+
+  pictureInPicture.isPip.value = true
+  await nextTick()
+  expect(hoverCanvas?.style.transform).toBe('')
+  expect(dragCanvas?.style.transform).toBe('')
+})
 
 it.each([false, true])('新图尚未就绪时，画面时间与松手目标仍保留已绘制帧，就绪后当帧立即绘制（拖动：%s）', async (dragging) => {
   const release = vi.fn()
@@ -176,7 +239,7 @@ it('松手对齐实际帧时间后立即复用画面，同时恢复前景预览�
   await hover(10)
   const videoCanvas = host.querySelector<HTMLCanvasElement>('[data-app-player-scrub-preview] canvas')!
   const hoverCanvas = host.querySelector<HTMLCanvasElement>('[data-app-player-thumbnail] canvas')!
-  expect(hoverCanvas.parentElement?.style.display).toBe('none')
+  expect(hoverCanvas.parentElement?.parentElement?.style.display).toBe('none')
   drawImage.mockClear()
   request.mockClear()
 
@@ -185,7 +248,7 @@ it('松手对齐实际帧时间后立即复用画面，同时恢复前景预览�
   props.time = 9.9
   await nextTick()
 
-  expect(hoverCanvas.parentElement?.style.display).toBe('')
+  expect(hoverCanvas.parentElement?.parentElement?.style.display).toBe('')
   expect(hoverCanvas.style.display).toBe('')
   expect(drawImage).toHaveBeenCalledExactlyOnceWith(releaseFrame.img, expect.any(Number), expect.any(Number), expect.any(Number), expect.any(Number))
   expect(thumbnail.value?.getCurrentFrameTime()).toBe(9.9)
@@ -197,7 +260,7 @@ it('松手对齐实际帧时间后立即复用画面，同时恢复前景预览�
   isSeeking.value = false
   await nextTick()
   expect(host.querySelector('[data-app-player-scrub-preview]')).toBeNull()
-  expect(hoverCanvas.parentElement?.style.display).toBe('')
+  expect(hoverCanvas.parentElement?.parentElement?.style.display).toBe('')
 })
 
 it('交接期间悬停到新位置后再次按下拖动，沿用当前悬停帧而不回退到旧交接帧', async () => {
@@ -276,7 +339,7 @@ it('拖到未缓存位置后松手对齐交接帧时间，前景直接复用交�
 
   const hoverBox = host.querySelector('[data-app-player-thumbnail]')!
   const hoverCanvas = hoverBox.querySelector<HTMLCanvasElement>('canvas')!
-  expect(hoverCanvas.parentElement?.style.display).toBe('')
+  expect(hoverCanvas.parentElement?.parentElement?.style.display).toBe('')
   expect(hoverCanvas.style.display).toBe('')
   expect(hoverBox.querySelector('[role="status"]')).toBeNull()
   expect(drawImage).toHaveBeenCalledWith(retained.img, 0, 0, 320, 180)
@@ -428,7 +491,7 @@ it('松手离开进度条后在最后预览上叠加加载提示，视频画面�
   await nextTick()
   expect(canvas.style.display).not.toBe('none')
   expect(hoverBox.style.width).toBe('max-content')
-  expect(hoverBox.querySelector('canvas')?.parentElement?.style.display).toBe('none')
+  expect(hoverBox.querySelector('canvas')?.parentElement?.parentElement?.style.display).toBe('none')
   const loading = host.querySelectorAll('[data-app-player-scrub-preview] [role="status"]')
   expect(loading).toHaveLength(1)
   expect(loading[0]?.getAttribute('aria-label')).toBe('预览加载中')

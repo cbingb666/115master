@@ -1,6 +1,7 @@
 import type { PropType, SlotsType, VNodeChild } from 'vue'
 import type { usePipProgress } from '@/components/XPlayer/hooks/pictureInPicture/usePipProgress'
 import type { ProgressCuePresentation } from '@/components/XPlayer/types'
+import { Button } from '@115master/ui'
 import { computed, defineComponent, onMounted, onUnmounted, shallowRef, Transition } from 'vue'
 import { useControlsMouseDetection } from '@/components/XPlayer/hooks/useControlsMouseDetection'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
@@ -27,6 +28,7 @@ export default defineComponent({
   props: {
     pip: Object as PropType<PipControls>,
     hideProgressCue: Boolean,
+    resetZoom: Function as PropType<() => void>,
   },
 
   slots: Object as SlotsType<{
@@ -36,6 +38,11 @@ export default defineComponent({
 
   setup(props, { slots }) {
     const { controls, progressBar } = usePlayerContext()
+
+    function stopResetShortcut(event: KeyboardEvent) {
+      if (event.key === 'Enter' || event.key === ' ')
+        event.stopPropagation()
+    }
 
     function renderTransport(pip?: PipControls) {
       const size = pip ? 'sm' : 'md'
@@ -112,6 +119,15 @@ export default defineComponent({
                         : 'pb-6 @max-[48rem]/player:pb-3',
                     ]}
                   >
+                    {props.resetZoom && (
+                      <div ref={controls.zoomResetRef} class="pointer-events-none absolute inset-x-0 bottom-full flex justify-center pb-(--x-player-control-panel-gap)">
+                        <PlayerControlSurface size="sm" toolbar class="pointer-events-auto">
+                          <Button size="sm" variant="ghost" onClick={props.resetZoom} {...{ onKeydown: stopResetShortcut, onKeyup: stopResetShortcut }}>
+                            重置画面
+                          </Button>
+                        </PlayerControlSurface>
+                      </div>
+                    )}
                     {slots.actions && (
                       <div role="group" aria-label="文件任务操作" class="flex justify-end">
                         {slots.actions()}

@@ -406,6 +406,10 @@ export function useAvPlayerCore(ctx: PlayerContext) {
       stream => stream.id === videoStreamId.value,
     )
   })
+  const displayAspectRatio = computed(() => {
+    const stream = currentVideoStream.value
+    return stream ? getDisplayRatio(stream) : undefined
+  })
   /** 是否第一次播放 */
   const isFirstPlay = ref(true)
   /** 上次播放时间 */
@@ -425,7 +429,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     }
     const stage = containerRef.value
     if (stage) {
-      const ratio = stream && !playerRef.value?.isMSE() ? getDisplayRatio(stream) : undefined
+      const ratio = playerRef.value?.isMSE() ? undefined : displayAspectRatio.value
       stage.style.width = ratio === undefined ? '' : `min(100cqw, calc(100cqh * ${ratio}))`
       stage.style.height = ratio === undefined ? '' : `min(100cqh, calc(100cqw / ${ratio}))`
     }
@@ -1326,6 +1330,7 @@ export function useAvPlayerCore(ctx: PlayerContext) {
     streams,
     audioStreams,
     videoStreams,
+    displayAspectRatio,
     audioStreamId,
     audioWarning,
     videoStreamId,

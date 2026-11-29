@@ -5,9 +5,11 @@ import type { AvPlayerRuntimeInfo } from '../playerCore/avPlayerRuntimeInfo'
 import type { Stream } from '../playerCore/useAvPlayerCore'
 import type { PlayerContext } from '../usePlayerProvide'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { effectScope, nextTick } from 'vue'
+import { effectScope, nextTick, reactive, shallowRef } from 'vue'
 import { EventMitt, EVENTS } from '../../events'
 import { xPlayerLogger } from '../../utils/logger'
+import { useTransform } from '../useTransform'
+import { useVideoZoom } from '../useVideoZoom'
 
 let useAvPlayerCore: typeof import('../playerCore/useAvPlayerCore').useAvPlayerCore
 const scopes: ReturnType<typeof effectScope>[] = []
@@ -145,7 +147,7 @@ function setup() {
   cores.push(core)
   const container = document.createElement('div')
   document.body.append(container)
-  return { core, container, eventMitt }
+  return { core, container, eventMitt, scope }
 }
 
 function deferred() {
@@ -648,6 +650,38 @@ it('存在可用视频流时不受其他不支持的流影响', async () => {
   playerOptions!.getWasm!('decoder', 0, 0)
 
   await expect(core.load('https://media.example.test/video.avi', undefined, false)).resolves.toBeUndefined()
+})
+
+it.each([
+  { format: '非方形像素', sampleAspectRatio: { num: 64, den: 45 }, metadata: {}, limit: { x: 400, y: 150 } },
+  { format: '旋转元数据', sampleAspectRatio: { num: 1, den: 1 }, metadata: { matrix: [0, -1, 0, 1] }, limit: { x: 80, y: 300 } },
+])('拖拽缩放画面时按$format确定边界', async ({ sampleAspectRatio, metadata, limit }) => {
+  load.mockResolvedValue(undefined)
+  getStreams.mockResolvedValue([{
+    id: 0,
+    mediaType: 'Video',
+    codecparProxy: { codecId: 27, width: 720, height: 576, sampleAspectRatio },
+    metadata,
+  } as Stream])
+  const { core, container, scope } = setup()
+  Object.defineProperties(container, {
+    offsetWidth: { value: 800 },
+    offsetHeight: { value: 600 },
+  })
+  const zoom = scope.run(() => {
+    const transform = useTransform({
+      playerCore: shallowRef(reactive(core)),
+      refs: { playerElementRef: shallowRef(container) },
+    } as unknown as PlayerContext)
+    return useVideoZoom(transform.geometry)
+  })!
+
+  await initCore(core, container)
+  await core.load('/zoom.mp4')
+  zoom.adjust({ wheelPixels: -Math.log(2) / 0.002, anchor: { x: 0, y: 0 } })
+  zoom.pan({ x: 1000, y: 1000 })
+
+  expect(zoom.view.value).toEqual({ scale: 2, ...limit })
 })
 
 it.each([false, true])('关闭自动播放时静音准备首帧并响应播放，提前点击为 %s', async (playWhilePreparing) => {

@@ -15,9 +15,12 @@ const LOCK_CONTROLS_TIMEOUT = 1000
 export function useControls(ctx: PlayerContext) {
   const visible = shallowRef(true)
   const mainRef = shallowRef<HTMLDivElement | null>(null)
+  const zoomResetRef = shallowRef<HTMLDivElement | null>(null)
   const headerRef = shallowRef<HTMLDivElement | null>(null)
   const progressCueRef = shallowRef<HTMLDivElement | null>(null)
   const { height: headerHeight } = useElementSize(headerRef, undefined, { box: 'border-box' })
+  const { height: mainHeight } = useElementSize(mainRef, undefined, { box: 'border-box' })
+  const { height: zoomResetHeight } = useElementSize(zoomResetRef, undefined, { box: 'border-box' })
   /** 包含向上展开的胶囊及键盘操作，避免移出控制栏矩形后自动隐藏。 */
   const hovered = useElementHover(mainRef)
   const progressCueHovered = useElementHover(progressCueRef, { triggerOnRemoval: true })
@@ -77,9 +80,13 @@ export function useControls(ctx: PlayerContext) {
   /** 控制栏离开隐藏锁定计时器 */
   let hideControlsLeaveLockTimer: number | null = null
 
-  /** 控制栏高度 */
-  const controlsMainHeight = computed(() => {
-    return mainRef.value?.offsetHeight
+  const bottomControlsHeight = computed(() => {
+    const element = mainRef.value
+    if (!element)
+      return 0
+    const zoomReset = zoomResetRef.value
+    const resetHeight = zoomReset ? zoomResetHeight.value || zoomReset.offsetHeight : 0
+    return (mainHeight.value || element.offsetHeight) + resetHeight
   })
 
   /** 是否显示遮罩层 */
@@ -185,13 +192,13 @@ export function useControls(ctx: PlayerContext) {
     hide()
   }, ROOT_MOUSE_LEAVE_DEBOUNCE_TIME)
 
-  watch([visible, controlsMainHeight, () => ctx.rootProps?.controlsDisabled], () => {
+  watch([visible, bottomControlsHeight, () => ctx.rootProps?.controlsDisabled], () => {
     if (!ctx.cssVar) {
       return
     }
 
     if (visible.value && !ctx.rootProps?.controlsDisabled) {
-      ctx.cssVar.safeAreaBottom.value = `${controlsMainHeight.value ?? 0}px`
+      ctx.cssVar.safeAreaBottom.value = `${bottomControlsHeight.value}px`
     }
     else {
       ctx.cssVar.safeAreaBottom.value = '0px'
@@ -244,6 +251,7 @@ export function useControls(ctx: PlayerContext) {
     fullyHidden,
     setLayerVisible,
     mainRef,
+    zoomResetRef,
     headerRef,
     progressCueRef,
     active,

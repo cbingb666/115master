@@ -1,4 +1,4 @@
-import type { Ref } from 'vue'
+import type { CSSProperties, Ref } from 'vue'
 import type { SubtitlePreviewCue } from '@/components/SubtitlePreview/parseSubtitlePreview'
 import type { ThumbnailFrame } from '@/components/XPlayer/types'
 import { StatusFeedback, useReducedMotion } from '@115master/ui'
@@ -27,7 +27,7 @@ export default defineComponent({
     const DEFAULT_WIDTH = 250
     const DEFAULT_HEIGHT = ratioHeight(DEFAULT_WIDTH, 16, 9)
 
-    const { rootProps, source, refs, progressBar, subtitles, videoColor } = usePlayerContext()
+    const { rootProps, source, refs, progressBar, subtitles, videoColor, transform, zoom, pictureInPicture } = usePlayerContext()
     const hasThumbnailRequest = computed(() => Boolean(rootProps.onThumbnailRequest))
 
     const thumbnailCanvas = shallowRef<HTMLCanvasElement | null>(null)
@@ -43,6 +43,33 @@ export default defineComponent({
     })
 
     const { previewTransform, thumbnailContainerSize } = usePreviewContainer()
+    const zoomedPreview = computed(() => {
+      if (!hasThumbnailRequest.value || pictureInPicture.isPip.value)
+        return
+      const { scale, x, y } = zoom.view.value
+      const geometry = transform.geometry.value
+      if (scale <= 1 || !geometry)
+        return
+
+      const { viewportWidth, viewportHeight, fittedWidth, fittedHeight } = geometry
+      const rotation = transform.rotate.value
+      const sideways = Math.abs(rotation) % 180 === 90
+      const scaleX = transform.flipX.value ? -scale : scale
+      const scaleY = transform.flipY.value ? -scale : scale
+      const frameStyle: CSSProperties = {
+        position: 'absolute',
+        left: `${50 + x / viewportWidth * 100}%`,
+        top: `${50 + y / viewportHeight * 100}%`,
+        width: `${(sideways ? fittedHeight : fittedWidth) / viewportWidth * 100}%`,
+        height: `${(sideways ? fittedWidth : fittedHeight) / viewportHeight * 100}%`,
+        objectFit: 'fill',
+        transform: `translate(-50%, -50%) rotate(${rotation}deg) scale(${scaleX}, ${scaleY})`,
+      }
+      const { width, height } = thumbnailContainerSize.value
+      const fit = Math.min(width / viewportWidth, height / viewportHeight)
+      const hoverViewportStyle = { width: `${viewportWidth * fit}px`, height: `${viewportHeight * fit}px` }
+      return { frameStyle, hoverViewportStyle }
+    })
     const thumb = useThumb()
 
     const boxVisible = computed(() => props.visible && previewTransform.value !== undefined)
@@ -78,6 +105,7 @@ export default defineComponent({
       currentImage,
       isLoadingPreview,
       isCheckingCache,
+      computed(() => zoomedPreview.value !== undefined),
     )
     const videoFrame = useRenderThumbnail(videoCanvas, videoPreviewVisible, videoImage, videoLoading, videoCheckingCache)
     const previewFrame = computed(() => progressBar.isDragging.value ? dragPresentedFrame.value : hoverFrame.value)
@@ -312,21 +340,18 @@ export default defineComponent({
       image: Ref<ThumbnailFrame>,
       loading: Ref<boolean>,
       pending: Ref<boolean>,
+      fillCanvas?: Readonly<Ref<boolean>>,
     ) {
       const presentedFrame = shallowRef<ThumbnailFrame>()
-      let renderedKind: 'empty' | 'image' = 'empty'
-      let renderedImage: ImageBitmap | undefined
-      let renderedRevision = 0
+      let paintedFrame: { bitmap: ImageBitmap, colorRevision: number, fullFrame: boolean } | undefined
 
       const ctx = computed(() => thumbnailCanvas.value?.getContext('2d'))
 
       function clearCanvas() {
         const canvas = thumbnailCanvas.value
-        if (renderedKind !== 'empty' && canvas)
+        if (paintedFrame && canvas)
           ctx.value?.clearRect(0, 0, canvas.width, canvas.height)
-        renderedKind = 'empty'
-        renderedImage = undefined
-        renderedRevision = 0
+        paintedFrame = undefined
         presentedFrame.value = undefined
       }
 
@@ -342,55 +367,42 @@ export default defineComponent({
           return
         }
 
-        const renderImage = image.value
+        const fullFrame = fillCanvas?.value ?? false
+        const renderImage = image.value ?? (
+          pending.value && paintedFrame && fullFrame !== paintedFrame.fullFrame ? presentedFrame.value : undefined
+        )
         const colorRevision = videoColor?.preview.revision.value ?? 0
+        if (!renderImage) {
+          if (!pending.value)
+            clearCanvas()
+          return
+        }
 
-        if (renderImage) {
-          if (renderedKind === 'image' && renderedImage === renderImage.img && renderedRevision === colorRevision) {
-            presentedFrame.value = renderImage
-            return
-          }
-          const stylizedSource = videoColor ? videoColor.preview.renderSource(renderImage.img) : renderImage.img
-          context.clearRect(0, 0, width, height)
-          const imgWidth = renderImage.img.width
-          const imgHeight = renderImage.img.height
-          const { width: resizeWidth, height: resizeHeight } = imageUtil.resize(
-            imgWidth,
-            imgHeight,
-            width,
-            height,
-          )
-          const dx = (width - resizeWidth) / 2
-          const dy = (height - resizeHeight) / 2
-          context.drawImage(
-            stylizedSource,
-            dx,
-            dy,
-            resizeWidth,
-            resizeHeight,
-          )
-          renderedKind = 'image'
-          renderedImage = renderImage.img
-          renderedRevision = colorRevision
+        const { img: bitmap } = renderImage
+        if (paintedFrame?.bitmap === bitmap && paintedFrame.colorRevision === colorRevision && paintedFrame.fullFrame === fullFrame) {
           presentedFrame.value = renderImage
           return
         }
 
-        if (pending.value)
-          return
-
-        clearCanvas()
+        const stylizedSource = videoColor ? videoColor.preview.renderSource(bitmap) : bitmap
+        context.clearRect(0, 0, width, height)
+        const { width: resizeWidth, height: resizeHeight } = fullFrame
+          ? { width, height }
+          : imageUtil.resize(bitmap.width, bitmap.height, width, height)
+        const dx = (width - resizeWidth) / 2
+        const dy = (height - resizeHeight) / 2
+        context.drawImage(stylizedSource, dx, dy, resizeWidth, resizeHeight)
+        paintedFrame = { bitmap, colorRevision, fullFrame }
+        presentedFrame.value = renderImage
       }
 
       watch(thumbnailCanvas, () => {
-        renderedKind = 'empty'
-        renderedImage = undefined
-        renderedRevision = 0
+        paintedFrame = undefined
         presentedFrame.value = undefined
       }, { flush: 'sync' })
 
       watch(
-        [thumbnailCanvas, visible, image, loading, pending, () => videoColor?.preview.revision.value ?? 0],
+        [thumbnailCanvas, visible, image, loading, pending, () => fillCanvas?.value, () => videoColor?.preview.revision.value ?? 0],
         renderThumbnail,
         { flush: 'post', immediate: true },
       )
@@ -517,11 +529,12 @@ export default defineComponent({
       <>
         {videoPreviewHost.value && videoPreviewVisible.value && (
           <Teleport to={videoPreviewHost.value}>
-            <div data-app-player-scrub-preview="" class={['pointer-events-none absolute inset-0 flex items-center justify-center', videoLoading.value ? 'bg-black' : 'bg-black/60']}>
+            <div data-app-player-scrub-preview="" class={['pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden', videoLoading.value ? 'bg-black' : 'bg-black/60']}>
               <canvas
                 ref={videoCanvas}
                 v-show={!videoLoading.value}
                 class="h-full w-full object-contain"
+                style={zoomedPreview.value?.frameStyle}
                 width={videoImage.value?.img.width ?? DEFAULT_WIDTH}
                 height={videoImage.value?.img.height ?? DEFAULT_HEIGHT}
                 role="img"
@@ -535,7 +548,9 @@ export default defineComponent({
           <div ref={motionElement} data-app-player-thumbnail="" class="origin-bottom" style={{ width: captionOnly.value ? 'max-content' : `${thumbnailContainerSize.value.outerWidth}px`, maxWidth: `${thumbnailContainerSize.value.outerWidth}px` }}>
             {hasThumbnailRequest.value && (
               <div v-show={hoverImageVisible.value} data-theme="dark" class="relative mb-2 box-content flex items-center justify-center overflow-hidden rounded-2xl border-4 border-white bg-black" style={{ width: `${thumbnailContainerSize.value.width}px`, height: `${thumbnailContainerSize.value.height}px` }}>
-                <canvas ref={thumbnailCanvas} v-show={!isLoadingPreview.value} class="h-full w-full" width={DEFAULT_WIDTH} height={DEFAULT_HEIGHT} />
+                <div class="relative h-full w-full overflow-hidden" style={zoomedPreview.value?.hoverViewportStyle}>
+                  <canvas ref={thumbnailCanvas} v-show={!isLoadingPreview.value} class="h-full w-full" style={zoomedPreview.value?.frameStyle} width={DEFAULT_WIDTH} height={DEFAULT_HEIGHT} />
+                </div>
                 {hoverImageVisible.value && isLoadingPreview.value && <Loading label="预览加载中" showBandwidth={false} />}
                 <Transition enterActiveClass="transition-all duration-300 ease-[var(--ui-ease-enter)]" leaveActiveClass="transition-all duration-60 ease-[var(--ui-ease-exit)]" enterFromClass="opacity-0 scale-0" leaveToClass="opacity-0 scale-0">
                   {withDirectives(<div class="absolute inset-0 flex items-center justify-center"><StatusFeedback status="error" layout="compact" message={formatError(thumb.error.value)} padded={false} /></div>, [[vShow, thumb.error.value]])}

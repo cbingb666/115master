@@ -104,6 +104,7 @@ async function mount(initial: SubtitleTrack | null = null, pictureInPicture?: {
         cssVar: { safeAreaBottom: shallowRef('0px') },
         progressBar,
         pictureInPicture,
+        transform: { mediaFrameSize: shallowRef({ width: 0, height: 0 }) },
         eventMitt: new EventMitt(),
         logger,
       } as unknown as PlayerContext

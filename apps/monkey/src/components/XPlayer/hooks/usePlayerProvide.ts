@@ -38,6 +38,7 @@ import { useSubtitles } from './useSubtitles'
 import { useSubtitleSearch } from './useSubtitleSearch'
 import { useThumbnailSettings } from './useThumbnailSettings'
 import { useTransform } from './useTransform'
+import { useVideoZoom } from './useVideoZoom'
 
 /**
  * 播放器引用
@@ -84,6 +85,7 @@ export interface PlayerContext {
   shortcuts: ReturnType<typeof useShortcuts>
   /** 画面转换 */
   transform: ReturnType<typeof useTransform>
+  zoom: ReturnType<typeof useVideoZoom>
   /** 预览图设置 */
   thumbnailSettings: ReturnType<typeof useThumbnailSettings>
   /** HUD显示 */
@@ -185,10 +187,6 @@ export function usePlayerProvide(
   const controls = useControls(context)
   context.controls = controls
 
-  /** 热键设置 */
-  const shortcuts = useShortcuts(context)
-  context.shortcuts = shortcuts
-
   /** 画中画 */
   const pictureInPicture = usePictureInPicture(context)
   context.pictureInPicture = pictureInPicture
@@ -196,6 +194,8 @@ export function usePlayerProvide(
   /** 画面转换 */
   const transform = useTransform(context)
   context.transform = transform
+  context.zoom = useVideoZoom(transform.geometry)
+  context.shortcuts = useShortcuts(context)
 
   /** 预览图设置 */
   const thumbnailSettings = useThumbnailSettings(context)

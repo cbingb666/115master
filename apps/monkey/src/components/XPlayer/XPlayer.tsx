@@ -3,7 +3,7 @@ import type { PlayerWarning } from './components/Controls/SourceWarning'
 import type { PlayerContext } from './hooks/usePlayerProvide'
 import type { ProgressCuePresentation, XPlayerEmit, XPlayerProps } from './types'
 import { ActionMenu, Button, PopupHost } from '@115master/ui'
-import { computed, defineComponent, shallowRef, Teleport } from 'vue'
+import { computed, defineComponent, shallowRef, Teleport, watch } from 'vue'
 import ControlsBar from './components/Controls/ControlBar'
 import ControlsHeader from './components/Controls/ControlHeader'
 import ControlsMask from './components/Controls/ControlMask'
@@ -133,6 +133,7 @@ export default defineComponent({
     const rootRef = shallowRef<HTMLElement | null>(null)
     /** 原生视频元素 */
     const playerElementRef = shallowRef<HTMLDivElement | null>(null)
+    const mediaViewportRef = shallowRef<HTMLDivElement | null>(null)
     /** 视频播放器上下文 */
     const ctx = usePlayerProvide(
       {
@@ -148,6 +149,7 @@ export default defineComponent({
       pictureInPicture,
       source,
       transform,
+      zoom,
       playerCore,
       controls,
       contextMenu,
@@ -191,6 +193,53 @@ export default defineComponent({
         || contextMenu.visible.value || ctx.popupActive.value || ctx.modal.active.value || !!slots.overlay
     }
 
+    function isZoomBlocked() {
+      const core = playerCore.value
+      return props.controlsDisabled || hasOpenOverlay() || ctx.playbackInfo.visible.value
+        || pictureInPicture.isPip.value || source.isInterrupt.value || source.isSwitching.value
+        || source.fatalError.value !== undefined || source.recovery.value?.kind === 'switching' || !source.current.value
+        || !transform.geometry.value || !(core?.canplay || core?.manualStart === 'ready')
+        || ctx.progressBar.isDragging.value || ctx.progressBar.isSeeking.value
+    }
+
+    watch(() => props.sources.value, zoom.reset, { flush: 'sync' })
+
+    function handleZoomWheel(event: WheelEvent) {
+      const mode = event.deltaMode
+      if (event.defaultPrevented || event.ctrlKey || !Number.isFinite(event.deltaY) || !event.deltaY
+        || event.target !== event.currentTarget || isZoomBlocked()) {
+        return
+      }
+
+      const bounds = mediaViewportRef.value?.getBoundingClientRect()
+      if (!bounds?.width || !bounds.height)
+        return
+
+      event.preventDefault()
+      let wheelPixels = event.deltaY
+      if (mode === 1)
+        wheelPixels *= 16
+      else if (mode === 2)
+        wheelPixels *= bounds.height
+
+      zoom.adjust({
+        wheelPixels,
+        anchor: {
+          x: event.clientX - bounds.left - bounds.width / 2,
+          y: event.clientY - bounds.top - bounds.height / 2,
+        },
+      })
+      controls.wake()
+    }
+
+    const isZoomApplied = computed(() => zoom.isZoomed.value && !pictureInPicture.isPip.value)
+    const zoomStyle = computed(() => {
+      if (isZoomApplied.value) {
+        const { scale, x, y } = zoom.view.value
+        return { transform: `translate(${x}px, ${y}px) scale(${scale})` }
+      }
+    })
+
     expose({
       togglePlay: playerCore.value?.togglePlay,
       interruptSource: source.interruptSource,
@@ -206,10 +255,11 @@ export default defineComponent({
       const details = slots.headerDetails
       const controlActions = slots.controlActions
       const progressCue = slots.progressCue
+      const showControls = !props.controlsDisabled
 
       return (
         <>
-          {!props.controlsDisabled && (
+          {showControls && (
             <>
               <ControlsHeader
                 v-slots={{
@@ -224,14 +274,15 @@ export default defineComponent({
                   ),
                 }}
               />
-              <ControlsMask />
+              <ControlsMask canPan={isZoomApplied.value && !isZoomBlocked()} onWheel={handleZoomWheel} />
               {pictureInPicture.mode.value !== 'document' && !slots.overlay && !source.isInterrupt.value && source.fatalError.value === undefined && source.recovery.value?.kind !== 'switching' && <PlayAnimation />}
             </>
           )}
           <Subtitle />
-          {!props.controlsDisabled && (
+          {showControls && (
             <ControlsBar
               hideProgressCue={hasOpenOverlay()}
+              resetZoom={isZoomApplied.value ? zoom.reset : undefined}
               v-slots={{
                 ...(controlActions && { actions: () => controlActions({ ctx }) }),
                 ...(progressCue && { progressCue }),
@@ -266,12 +317,16 @@ export default defineComponent({
       const overlayHost = pictureInPicture.overlayHost.value
       return (
         <>
-          <div
-            ref={playerElementRef}
-            data-app-player-media-host=""
-            class="relative flex h-full w-full items-center justify-center"
-            style={transform.transformStyle.value}
-          />
+          <div ref={mediaViewportRef} class="relative h-full w-full overflow-hidden">
+            <div class="h-full w-full" style={zoomStyle.value}>
+              <div
+                ref={playerElementRef}
+                data-app-player-media-host=""
+                class="relative flex h-full w-full items-center justify-center"
+                style={transform.transformStyle.value}
+              />
+            </div>
+          </div>
 
           <SeekAnimation feedback={ctx.seekFeedback.message.value} />
           <div data-app-player-scrub-preview-host="" class="pointer-events-none absolute inset-0" />

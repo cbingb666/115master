@@ -2,66 +2,10 @@ import type { CSSProperties } from 'vue'
 import type { PlayerContext } from './usePlayerProvide'
 import { useElementSize } from '@vueuse/core'
 import { computed, shallowRef } from 'vue'
-
-/**
- * 计算旋转视频后的缩放比例，使视频在容器中保持原始比例且不超出容器
- * @param videoWidth 视频宽度
- * @param videoHeight 视频高度
- * @param containerWidth 容器宽度
- * @param containerHeight 容器高度
- * @param angle 旋转角度（度）
- * @returns 缩放比例
- */
-function calculateScale(videoWidth: number, videoHeight: number, containerWidth: number, containerHeight: number, angle: number) {
-  /** 如果视频尺寸或容器尺寸无效，返回默认缩放 */
-  if (!videoWidth || !videoHeight || !containerWidth || !containerHeight) {
-    return 1
-  }
-
-  /** 当角度为 0 或 180 的倍数时，不需要额外缩放，objectFit: contain 会自动处理 */
-  const normalizedAngle = Math.abs(angle) % 180
-  if (normalizedAngle === 0) {
-    return 1
-  }
-
-  /** 角度转弧度 */
-  const radians = (angle * Math.PI) / 180
-  /** 绝对值处理镜像情况 */
-  const cos = Math.abs(Math.cos(radians))
-  const sin = Math.abs(Math.sin(radians))
-
-  /** 计算视频在容器中 contain 模式下的实际显示尺寸 */
-  const videoRatio = videoWidth / videoHeight
-  const containerRatio = containerWidth / containerHeight
-
-  let actualVideoWidth: number
-  let actualVideoHeight: number
-
-  if (videoRatio > containerRatio) {
-    // 视频更宽，以容器宽度为准
-    actualVideoWidth = containerWidth
-    actualVideoHeight = containerWidth / videoRatio
-  }
-  else {
-    // 视频更高，以容器高度为准
-    actualVideoHeight = containerHeight
-    actualVideoWidth = containerHeight * videoRatio
-  }
-
-  /** 计算旋转后视频的包围盒尺寸 */
-  const rotatedWidth = actualVideoWidth * cos + actualVideoHeight * sin
-  const rotatedHeight = actualVideoWidth * sin + actualVideoHeight * cos
-
-  /** 计算缩放比例，确保旋转后的视频完整显示在容器内 */
-  const scaleW = containerWidth / rotatedWidth
-  const scaleH = containerHeight / rotatedHeight
-  const scale = Math.min(scaleW, scaleH)
-
-  return scale
-}
+import { PlayerCoreType } from './playerCore/types'
 
 /** 画面转换 */
-export function useTransform(_ctx: PlayerContext) {
+export function useTransform(ctx: PlayerContext) {
   /** 旋转角度 */
   const ROTATE_ANGLE = 90
   /** 最大旋转角度 */
@@ -73,21 +17,39 @@ export function useTransform(_ctx: PlayerContext) {
   /** 垂直翻转 */
   const flipY = shallowRef(false)
   /** 播放器元素尺寸 */
-  const playerSize = useElementSize(_ctx.refs.playerElementRef)
-  /** 缩放比例 */
-  const scale = computed(() => {
-    if (!_ctx.playerCore.value) {
-      return 1
-    }
+  const playerSize = useElementSize(ctx.refs.playerElementRef)
+  const rotatedSideways = computed(() => Math.abs(rotate.value) % 180 === 90)
+  const geometry = computed(() => {
+    const core = ctx.playerCore.value
+    const viewportWidth = playerSize.width.value
+    const viewportHeight = playerSize.height.value
+    if (!core || !viewportWidth || !viewportHeight)
+      return null
 
-    const { videoWidth, videoHeight } = _ctx.playerCore.value
-    return calculateScale(
-      videoWidth,
-      videoHeight,
-      playerSize.width.value,
-      playerSize.height.value,
-      rotate.value,
-    )
+    const displayAspectRatio = core.type === PlayerCoreType.AvPlayer ? core.displayAspectRatio : undefined
+    const aspectRatio = displayAspectRatio ?? core.videoWidth / core.videoHeight
+    if (!Number.isFinite(aspectRatio) || aspectRatio <= 0)
+      return null
+
+    const width = rotatedSideways.value ? 1 : aspectRatio
+    const height = rotatedSideways.value ? aspectRatio : 1
+    const sourceFit = Math.min(viewportWidth / aspectRatio, viewportHeight)
+    const rotatedFit = Math.min(viewportWidth / width, viewportHeight / height)
+    return {
+      viewportWidth,
+      viewportHeight,
+      fittedWidth: width * rotatedFit,
+      fittedHeight: height * rotatedFit,
+      rotationScale: rotatedFit / sourceFit,
+    }
+  })
+  const scale = computed(() => geometry.value?.rotationScale ?? 1)
+  const mediaFrameSize = computed(() => {
+    const width = playerSize.width.value
+    const height = playerSize.height.value
+    return rotatedSideways.value
+      ? { width: height * scale.value, height: width * scale.value }
+      : { width, height }
   })
   /** 样式 */
   const style = computed((): CSSProperties => {
@@ -164,6 +126,8 @@ export function useTransform(_ctx: PlayerContext) {
     toggleFlipY,
     isLeftDisabled,
     isRightDisabled,
+    geometry,
+    mediaFrameSize,
     transformStyle: style,
   }
 }

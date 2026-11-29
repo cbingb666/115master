@@ -1,5 +1,4 @@
 import { time as timeUtils } from '@115master/utils'
-import { useElementBounding } from '@vueuse/core'
 import { computed, defineComponent, shallowRef, Teleport, watch } from 'vue'
 import { parseSubtitlePreview } from '@/components/SubtitlePreview/parseSubtitlePreview'
 import { EVENTS } from '@/components/XPlayer/events'
@@ -12,12 +11,11 @@ import SubtitleText from './SubtitleText'
 
 export default defineComponent({
   setup() {
-    const { subtitles, cssVar, refs, playerCore, logger, rootProps, eventMitt, progressBar, pictureInPicture } = usePlayerContext()
+    const { subtitles, cssVar, transform, playerCore, logger, rootProps, eventMitt, progressBar, pictureInPicture } = usePlayerContext()
     const safeAreaBottom = computed(() => cssVar.safeAreaBottom.value)
-    const playerElementBounding = useElementBounding(refs.playerElementRef)
     const appearance = computed(() => (rootProps.subtitleAppearance?.unifiedStyle ?? DEFAULT_SUBTITLE_APPEARANCE.unifiedStyle) ? (rootProps.subtitleAppearance ?? DEFAULT_SUBTITLE_APPEARANCE) : DEFAULT_SUBTITLE_APPEARANCE)
     const position = computed(() => appearance.value.position)
-    const fontSize = computed(() => `${playerElementBounding.height.value * 0.044 * appearance.value.size / 100}px`)
+    const fontSize = computed(() => `${transform.mediaFrameSize.value.height * 0.044 * appearance.value.size / 100}px`)
     const loaded = shallowRef<{ id: string, format: string, text: string } | null>(null)
 
     function openTimeline() {
@@ -37,8 +35,7 @@ export default defineComponent({
     const usesOriginalStyle = computed(() => authoredFormat.value && !(rootProps.subtitleAppearance?.unifiedStyle ?? DEFAULT_SUBTITLE_APPEARANCE.unifiedStyle))
     const subtitleHost = computed(() => pictureInPicture?.mode.value === 'document' ? pictureInPicture.subtitleHost.value : null)
     const pipFontSize = computed(() => {
-      const height = playerElementBounding.height.value
-      const width = playerElementBounding.width.value
+      const { height, width } = transform.mediaFrameSize.value
       const ratio = pictureInPicture?.videoAspectRatio?.value
       const effectiveHeight = width > 0 && height > 0 && ratio
         ? Math.min(height, width / ratio)
