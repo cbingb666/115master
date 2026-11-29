@@ -7,6 +7,7 @@ import { createApp, h } from 'vue'
 import { RouterView } from 'vue-router'
 import { appModal } from '@/app/modal'
 import { router } from '@/app/router'
+import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import VideoPage from '../VideoPage'
 
@@ -81,7 +82,7 @@ beforeEach(() => {
   router.addRoute({ name: 'video', path: '/video/:pickCode', component: VideoPage })
   document.title = 'video-test'
   localStorage.clear()
-  Object.assign(usePlayerPreferences().value, { autoPlay: false, autoPlayNext: true, autoPlayNextCountdownSeconds: 5, autoLoadThumbnails: false })
+  Object.assign(usePlayerPreferences().value, { preferredCore: PlayerCoreType.Native, autoPlay: false, autoPlayNext: true, autoPlayNextCountdownSeconds: 5, autoLoadThumbnails: false })
   vi.stubGlobal('scrollTo', vi.fn())
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })

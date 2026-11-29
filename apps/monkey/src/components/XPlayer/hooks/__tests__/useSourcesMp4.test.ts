@@ -92,10 +92,10 @@ async function loaded(cores: ReturnType<typeof makeCore>[], count: number) {
   await nextTick()
 }
 
-it.each(['mp4', 'MP4', 'mov', 'MOV'])('源的 %s 扩展名默认使用 MP4 核心', async (extension) => {
+it.each(['mp4', 'MP4', 'mov', 'MOV'])('源的 %s 扩展名默认使用 AvPlayer 核心', async (extension) => {
   const { ctx, cores } = setup([{ ...original, extension }, hls])
   await loaded(cores, 1)
-  expect(ctx.driver.switchDriver).toHaveBeenCalledWith(PlayerCoreType.Mp4)
+  expect(ctx.driver.switchDriver).toHaveBeenCalledWith(PlayerCoreType.AvPlayer)
   expect(cores[0].load).toHaveBeenCalledWith('/original', 5)
 })
 
@@ -123,14 +123,15 @@ it.each([
   ['mp4', VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS],
   ['mp4', VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED],
   ['mov', new Error('MOV 编码不支持')],
-] as const)('源的 %s 失败依次回退同 URL AvPlayer、Native，再尝试 HLS，每个候选仅尝试一次：%s', async (extension, error) => {
+] as const)('源的 %s 失败依次回退同 URL MP4、Native，再尝试 HLS，每个候选仅尝试一次：%s', async (extension, error) => {
   const { ctx, cores, source } = setup([{ ...original, extension }, hls])
   await loaded(cores, 1)
+  expect(cores[0].type).toBe(PlayerCoreType.AvPlayer)
   cores[0].currentTime = 42
   ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
   ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
   await loaded(cores, 2)
-  expect(cores[1].type).toBe(PlayerCoreType.AvPlayer)
+  expect(cores[1].type).toBe(PlayerCoreType.Mp4)
   expect(cores[1].load).toHaveBeenCalledWith('/original', 42, false)
   ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
   await loaded(cores, 3)
@@ -151,7 +152,7 @@ it.each([
 })
 
 it.each([true, false])('原画 MP4 缓冲区满后从当前位置缩短缓冲重试一次，暂停状态：%s', async (paused) => {
-  const { ctx, cores, source } = setup()
+  const { ctx, cores, source } = setup(undefined, false, PlayerCoreType.Mp4)
   await loaded(cores, 1)
   cores[0].currentTime = 42
   cores[0].paused = paused
@@ -171,13 +172,14 @@ it.each([true, false])('原画 MP4 缓冲区满后从当前位置缩短缓冲重
   expect(cores[2].load).toHaveBeenCalledWith('/original', 42, !paused)
 })
 
-it('没有 HLS 时仍尝试 AvPlayer 和 Native，失败后保留错误并停止 loading', async () => {
+it('没有 HLS 时仍尝试 MP4 和 Native，失败后保留错误并停止 loading', async () => {
   const { ctx, cores, source } = setup([original])
   await loaded(cores, 1)
-  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new Error('MP4 失败')])
-  await loaded(cores, 2)
-  expect(cores[1].type).toBe(PlayerCoreType.AvPlayer)
+  expect(cores[0].type).toBe(PlayerCoreType.AvPlayer)
   ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new Error('AvPlayer 失败')])
+  await loaded(cores, 2)
+  expect(cores[1].type).toBe(PlayerCoreType.Mp4)
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new Error('MP4 失败')])
   await loaded(cores, 3)
   expect(cores[2].type).toBe(PlayerCoreType.Native)
   const error = new Error('Native 失败')
@@ -203,7 +205,7 @@ it.each([true, false])('回退核心完成加载且可播放后才显示恢复�
     }))
   })
 
-  const error = new Error('MP4 无法解码')
+  const error = new Error('AvPlayer 无法解码')
   ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
   await loaded(cores, 2)
   const fallback = cores[1]
@@ -327,7 +329,7 @@ it('播放失败重试从请求的画质开始，保留时间和暂停状态', a
   expect(source.canRetry.value).toBe(true)
 
   await source.retry()
-  expect(cores[4].type).toBe(PlayerCoreType.Mp4)
+  expect(cores[4].type).toBe(PlayerCoreType.AvPlayer)
   expect(cores[4].load).toHaveBeenCalledWith('/original', 37, false)
   expect(source.fatalError.value).toBeUndefined()
   expect(source.recovery.value).toBeUndefined()
@@ -366,9 +368,9 @@ it.each(['clear', 'replace'])('重置视频源后忽略上一集迟到的加载�
 
 it.each([
   {
-    name: 'MP4 → AvPlayer → 原生 → HLS → 原生 HLS，最后接手成功',
+    name: 'AvPlayer → MP4 → 原生 → HLS → 原生 HLS，最后接手成功',
     sources: [original, hls],
-    chain: [PlayerCoreType.Mp4, PlayerCoreType.AvPlayer, PlayerCoreType.Native, PlayerCoreType.Hls, PlayerCoreType.Native],
+    chain: [PlayerCoreType.AvPlayer, PlayerCoreType.Mp4, PlayerCoreType.Native, PlayerCoreType.Hls, PlayerCoreType.Native],
     exhausted: false,
   },
   {
@@ -435,25 +437,25 @@ it.each([true, false])('回退和手动换源保留用户实际暂停状态 %s�
   await loaded(cores, 1)
   cores[0].paused = paused
   cores[0].currentTime = 42
-  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new Error('MP4 失败')])
+  ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new Error('AvPlayer 失败')])
   await loaded(cores, 2)
   expect(cores[1].paused).toBe(paused)
   expect(cores[1].currentTime).toBe(42)
   expect(ctx.rootPropsVm.autoPlay.value).toBe(true)
   await source.changeQuality(original)
-  expect(cores[2].type).toBe(PlayerCoreType.Mp4)
+  expect(cores[2].type).toBe(PlayerCoreType.AvPlayer)
   expect(cores[2].paused).toBe(paused)
   expect(cores[2].currentTime).toBe(42)
   expect(ctx.rootPropsVm.autoPlay.value).toBe(true)
 })
 
-it('同一次加载的 error 事件和 reject 不会跳过 AvPlayer', async () => {
+it('同一次加载的 error 事件和 reject 不会跳过 MP4', async () => {
   const { ctx, cores, source } = setup()
   await loaded(cores, 1)
   const switchDriver = ctx.driver.switchDriver
   ctx.driver.switchDriver = async (type) => {
     await switchDriver(type)
-    if (type === PlayerCoreType.Mp4) {
+    if (type === PlayerCoreType.AvPlayer) {
       cores[cores.length - 1].load.mockImplementationOnce(async () => {
         const error = new Error('加载失败')
         ctx.eventMitt.emit(EVENTS.ERROR, [ctx, error])
@@ -463,39 +465,39 @@ it('同一次加载的 error 事件和 reject 不会跳过 AvPlayer', async () =
   }
   await source.changeQuality(original)
   await loaded(cores, 3)
-  expect(cores.map(core => core.type)).toEqual([PlayerCoreType.Mp4, PlayerCoreType.Mp4, PlayerCoreType.AvPlayer])
+  expect(cores.map(core => core.type)).toEqual([PlayerCoreType.AvPlayer, PlayerCoreType.AvPlayer, PlayerCoreType.Mp4])
   expect(cores[2].load).toHaveBeenCalledWith('/original', 5, false)
 })
 
-it('初始化失败也会回退，手动换源重新尝试默认 MP4 核心', async () => {
+it('初始化失败也会回退，手动换源重新尝试默认 AvPlayer 核心', async () => {
   const { ctx, cores, source } = setup()
   await loaded(cores, 1)
   const switchDriver = ctx.driver.switchDriver
   ctx.driver.switchDriver = async (type) => {
     await switchDriver(type)
-    if (type === PlayerCoreType.Mp4)
+    if (type === PlayerCoreType.AvPlayer)
       cores[cores.length - 1].init.mockRejectedValueOnce(new Error('初始化失败'))
   }
   await source.changeQuality(original)
   await loaded(cores, 3)
-  expect(cores[2].type).toBe(PlayerCoreType.AvPlayer)
+  expect(cores[2].type).toBe(PlayerCoreType.Mp4)
   ctx.driver.switchDriver = switchDriver
   await source.changeQuality(original)
-  expect(cores[cores.length - 1].type).toBe(PlayerCoreType.Mp4)
+  expect(cores[cores.length - 1].type).toBe(PlayerCoreType.AvPlayer)
 })
 
-it('load 单独拒绝时回退 AvPlayer，仍保留请求的起播位置', async () => {
+it('load 单独拒绝时回退 MP4，仍保留请求的起播位置', async () => {
   const { ctx, cores, source } = setup()
   await loaded(cores, 1)
   cores[0].currentTime = 42
   const switchDriver = ctx.driver.switchDriver
   ctx.driver.switchDriver = async (type) => {
     await switchDriver(type)
-    if (type === PlayerCoreType.Mp4)
+    if (type === PlayerCoreType.AvPlayer)
       cores[cores.length - 1].load.mockRejectedValueOnce(new Error('加载失败'))
   }
   await source.changeQuality(original)
-  expect(cores[cores.length - 1].type).toBe(PlayerCoreType.AvPlayer)
+  expect(cores[cores.length - 1].type).toBe(PlayerCoreType.Mp4)
   expect(cores[cores.length - 1].load).toHaveBeenCalledWith('/original', 42, false)
 })
 
@@ -555,6 +557,8 @@ it.each([
   ['MP4', PlayerCoreType.Native, PlayerCoreType.Native],
   ['MOV', PlayerCoreType.Native, PlayerCoreType.Native],
   ['MKV', PlayerCoreType.Native, PlayerCoreType.Native],
+  ['mp4', PlayerCoreType.Mp4, PlayerCoreType.Mp4],
+  ['MOV', PlayerCoreType.Mp4, PlayerCoreType.Mp4],
   ['AVI', PlayerCoreType.Mp4, PlayerCoreType.AvPlayer],
   ['mp4', PlayerCoreType.AvPlayer, PlayerCoreType.AvPlayer],
   ['MP4', PlayerCoreType.AvPlayer, PlayerCoreType.AvPlayer],
@@ -568,40 +572,28 @@ it.each([
   expect(cores[0].type).toBe(expected)
 })
 
-it.each(['mp4', 'MOV'])('avPlayer 首选的 %s 失败后依次尝试 MP4、Native、HLS，保留进度和暂停', async (extension) => {
-  const { ctx, cores } = setup([{ ...original, extension }, hls], true, PlayerCoreType.AvPlayer)
+it.each([
+  [PlayerCoreType.Mp4, 'mp4', [PlayerCoreType.Mp4, PlayerCoreType.AvPlayer, PlayerCoreType.Native, PlayerCoreType.Hls]],
+  [PlayerCoreType.Mp4, 'MOV', [PlayerCoreType.Mp4, PlayerCoreType.AvPlayer, PlayerCoreType.Native, PlayerCoreType.Hls]],
+  [PlayerCoreType.AvPlayer, 'mp4', [PlayerCoreType.AvPlayer, PlayerCoreType.Mp4, PlayerCoreType.Native, PlayerCoreType.Hls]],
+  [PlayerCoreType.AvPlayer, 'MOV', [PlayerCoreType.AvPlayer, PlayerCoreType.Mp4, PlayerCoreType.Native, PlayerCoreType.Hls]],
+  [PlayerCoreType.Native, 'MP4', [PlayerCoreType.Native, PlayerCoreType.AvPlayer, PlayerCoreType.Mp4, PlayerCoreType.Hls]],
+] as const)('首选 %s 的 %s 失败后按顺序回退，保留进度和暂停', async (preferred, extension, chain) => {
+  const { ctx, cores } = setup([{ ...original, extension }, hls], true, preferred)
   await loaded(cores, 1)
-  expect(cores[0].type).toBe(PlayerCoreType.AvPlayer)
+  expect(cores[0].type).toBe(preferred)
   cores[0].currentTime = 37
   cores[0].paused = true
 
-  for (let count = 2; count <= 4; count++) {
+  for (let count = 2; count <= chain.length; count++) {
     ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new Error('终止性错误')])
     await loaded(cores, count)
-    expect(cores[count - 1].load).toHaveBeenCalledWith(count === 4 ? '/hls' : '/original', 37, false)
-  }
-  expect(cores.map(core => core.type)).toEqual([
-    PlayerCoreType.AvPlayer,
-    PlayerCoreType.Mp4,
-    PlayerCoreType.Native,
-    PlayerCoreType.Hls,
-  ])
-  expect(ctx.rootPropsVm.autoPlay.value).toBe(true)
-})
-
-it('native 首选的 MP4 依次尝试 Native、MP4、AvPlayer、HLS，保留进度和暂停', async () => {
-  const { ctx, cores } = setup(undefined, true, PlayerCoreType.Native)
-  await loaded(cores, 1)
-  expect(cores[0].type).toBe(PlayerCoreType.Native)
-  cores[0].currentTime = 37
-  cores[0].paused = true
-  for (let count = 2; count <= 4; count++) {
-    ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new Error('终止性错误')])
-    await loaded(cores, count)
+    expect(cores[count - 1].load).toHaveBeenCalledWith(count === chain.length ? '/hls' : '/original', 37, false)
     expect(cores[count - 1].currentTime).toBe(37)
     expect(cores[count - 1].paused).toBe(true)
   }
-  expect(cores.map(core => core.type)).toEqual([PlayerCoreType.Native, PlayerCoreType.Mp4, PlayerCoreType.AvPlayer, PlayerCoreType.Hls])
+  expect(cores.map(core => core.type)).toEqual(chain)
+  expect(ctx.rootPropsVm.autoPlay.value).toBe(true)
 })
 
 it('native 首选的 MKV 失败后尝试 AvPlayer', async () => {
@@ -615,20 +607,21 @@ it('native 首选的 MKV 失败后尝试 AvPlayer', async () => {
 it('修改偏好不重载、不改当前候选链，下次手动加载才应用', async () => {
   const { ctx, cores, preference, source } = setup(undefined, false, PlayerCoreType.Native)
   await loaded(cores, 1)
-  preference.value = 'auto'
+  preference.value = PlayerCoreType.Mp4
   await nextTick()
   expect(cores).toHaveLength(1)
   ctx.eventMitt.emit(EVENTS.ERROR, [ctx, new Error('Native 失败')])
   await loaded(cores, 2)
-  expect(cores[1].type).toBe(PlayerCoreType.Mp4)
+  expect(cores[1].type).toBe(PlayerCoreType.AvPlayer)
   await source.changeQuality(original)
   expect(cores[2].type).toBe(PlayerCoreType.Mp4)
 })
 
 it.each([
-  ['auto', [PlayerCoreType.Native, PlayerCoreType.Hls]],
-  [PlayerCoreType.Mp4, [PlayerCoreType.Native, PlayerCoreType.Hls]],
+  ['auto', [PlayerCoreType.AvPlayer, PlayerCoreType.Native, PlayerCoreType.Hls]],
+  [PlayerCoreType.Mp4, [PlayerCoreType.AvPlayer, PlayerCoreType.Native, PlayerCoreType.Hls]],
   [PlayerCoreType.AvPlayer, [PlayerCoreType.AvPlayer, PlayerCoreType.Native, PlayerCoreType.Hls]],
+  [PlayerCoreType.Native, [PlayerCoreType.Native, PlayerCoreType.AvPlayer, PlayerCoreType.Hls]],
 ] as const)('mP4 核心不受支持时保留 %s 偏好并继续回退', async (preferred, chain) => {
   support.mp4 = false
   const { ctx, cores, preference } = setup(undefined, false, preferred)

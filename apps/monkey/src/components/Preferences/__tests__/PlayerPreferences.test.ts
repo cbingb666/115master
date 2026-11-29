@@ -238,4 +238,46 @@ describe('player preferences', () => {
     expect(control.value).toBe('12')
     expect(control.getAttribute('aria-invalid')).toBeNull()
   })
+
+  it('orders preferred core options with AvPlayer after auto and updates help text per selected core', async () => {
+    const root = mountPlayerPreferences('play')
+    const { control } = getControlByLabel<HTMLSelectElement>(root, '首选播放核心')
+
+    expect([...control.options].map(option => ({
+      value: option.value,
+      label: option.textContent?.trim(),
+    }))).toEqual([
+      { value: 'auto', label: '自动（推荐）' },
+      { value: PlayerCoreType.AvPlayer, label: 'AvPlayer' },
+      { value: PlayerCoreType.Mp4, label: 'xgplayer-mp4' },
+      { value: PlayerCoreType.Native, label: 'Native' },
+    ])
+
+    const helpButton = root.querySelector<HTMLButtonElement>('button[aria-label="播放核心帮助"]')
+    expect(helpButton).not.toBeNull()
+    helpButton!.click()
+    await nextTick()
+
+    async function selectCore(value: PlayerCoreType) {
+      control.value = value
+      control.dispatchEvent(new Event('change', { bubbles: true }))
+      await nextTick()
+    }
+
+    const dialog = () => document.querySelector('[role="dialog"][aria-label="播放核心帮助"]')?.textContent ?? ''
+    expect(dialog()).toContain('优先使用所选核心，不适用或播放失败时自动切换。下次加载视频时生效。')
+    expect(dialog()).toContain('默认优先使用 AvPlayer（MP4、MOV、MKV、AVI、RM、RMVB、WMV、ASF、ISO），其余格式使用浏览器原生播放。')
+
+    await selectCore(PlayerCoreType.Mp4)
+    expect(dialog()).toContain('适用于 MP4 和部分 MOV 文件。')
+    expect(dialog()).not.toContain('默认优先使用 AvPlayer')
+
+    await selectCore(PlayerCoreType.AvPlayer)
+    expect(dialog()).toContain('目前适用于 MP4、MOV、MKV、AVI、RM、RMVB、WMV、ASF、ISO；ISO 支持未加密蓝光/DVD 的默认标题播放，不支持光盘菜单。')
+
+    await selectCore(PlayerCoreType.Native)
+    expect(dialog()).toContain('优先使用所选核心，不适用或播放失败时自动切换。下次加载视频时生效。')
+    expect(dialog()).not.toContain('目前适用于')
+    expect(dialog()).not.toContain('默认优先使用 AvPlayer')
+  })
 })

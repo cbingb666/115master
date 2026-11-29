@@ -6,6 +6,7 @@ import type { ThumbnailQuality } from '@/components/XPlayer/thumbnailQuality'
 import { FieldGroup, FieldRow, Input, Select, Switch } from '@115master/ui'
 import { defineComponent, ref } from 'vue'
 import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
+import { AVPLAYER_ENABLED_EXTENSIONS } from '@/components/XPlayer/index.const'
 import { THUMBNAIL_QUALITY_OPTIONS } from '@/components/XPlayer/thumbnailQuality'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { AUTO_PLAY_NEXT_COUNTDOWN } from '@/utils/playerPreferences'
@@ -43,10 +44,18 @@ const NUMBERS: Array<{
 
 const PREFERRED_CORE_OPTIONS: readonly SelectOption<PreferredPlayerCore>[] = [
   { value: 'auto', label: '自动（推荐）' },
+  { value: PlayerCoreType.AvPlayer, label: 'AvPlayer' },
   { value: PlayerCoreType.Mp4, label: 'xgplayer-mp4' },
   { value: PlayerCoreType.Native, label: 'Native' },
-  { value: PlayerCoreType.AvPlayer, label: 'AvPlayer' },
 ]
+
+const AVPLAYER_FORMATS = AVPLAYER_ENABLED_EXTENSIONS.map(ext => ext.toUpperCase()).join('、')
+
+const PREFERRED_CORE_HINT: Partial<Record<PreferredPlayerCore, string>> = {
+  auto: `默认优先使用 AvPlayer（${AVPLAYER_FORMATS}），其余格式使用浏览器原生播放。`,
+  [PlayerCoreType.Mp4]: '适用于 MP4 和部分 MOV 文件。',
+  [PlayerCoreType.AvPlayer]: `目前适用于 ${AVPLAYER_FORMATS}；ISO 支持未加密蓝光/DVD 的默认标题播放，不支持光盘菜单。`,
+}
 
 const THUMBNAIL_SAMPLING_INTERVAL_OPTIONS: readonly SelectOption<number>[] = [30, 60, 120].map(value => ({
   value,
@@ -186,8 +195,9 @@ const PlayerPreferences = defineComponent({
                     <PreferenceHelp title="播放核心帮助">
                       <div class="ui-text-muted space-y-2 p-3 text-sm sm:max-w-72">
                         <p>优先使用所选核心，不适用或播放失败时自动切换。下次加载视频时生效。</p>
-                        {preferences.value.preferredCore === PlayerCoreType.Mp4 && <p>适用于 MP4 和部分 MOV 文件</p>}
-                        {preferences.value.preferredCore === PlayerCoreType.AvPlayer && <p>目前适用于 MP4、MOV、MKV、AVI、RM、RMVB、WMV、ASF、ISO；ISO 支持未加密蓝光/DVD 的默认标题播放，不支持光盘菜单。</p>}
+                        {PREFERRED_CORE_HINT[preferences.value.preferredCore] && (
+                          <p>{PREFERRED_CORE_HINT[preferences.value.preferredCore]}</p>
+                        )}
                       </div>
                     </PreferenceHelp>
                   ),
