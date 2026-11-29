@@ -4,11 +4,13 @@ import type { useDataPlaylist } from '@/pages/video/data/useDataPlaylist'
 import type { FileScore } from '@/utils/fileScore'
 import { Button, Skeleton } from '@115master/ui'
 import { format } from '@115master/utils'
-import { computed, defineComponent, toDisplayString } from 'vue'
+import { onClickOutside } from '@vueuse/core'
+import { computed, defineComponent, nextTick, ref, toDisplayString } from 'vue'
 import FileName from '@/components/FileName'
 import FileRating from '@/components/FileRating/FileRating'
 import { I, Icon } from '@/icons'
 import { isRenamePointer, playRenameRipple } from '@/utils/renameGesture'
+import styles from './HeaderInfo.module.css'
 
 export default defineComponent({
   name: 'HeaderInfo',
@@ -19,16 +21,38 @@ export default defineComponent({
     canStar: Boolean,
     starred: Boolean,
     canRate: Boolean,
+    ratingBusy: Boolean,
     score: { type: Number as PropType<FileScore>, default: 0 },
     menuOpen: Boolean,
   },
   emits: {
     rename: () => true,
     star: () => true,
-    rate: () => true,
+    rate: (_score: FileScore) => true,
     more: (_position: { x: number, y: number }) => true,
   },
   setup(props, { emit }) {
+    const ratingOpen = ref(false)
+    const ratingControl = ref<HTMLDivElement>()
+
+    function closeRating() {
+      if (!ratingOpen.value)
+        return
+
+      ratingControl.value?.querySelector<HTMLInputElement>('input:focus')?.blur()
+      ratingOpen.value = false
+    }
+
+    onClickOutside(ratingControl, closeRating)
+
+    async function openRating(event: MouseEvent) {
+      if (event.currentTarget instanceof HTMLButtonElement)
+        event.currentTarget.blur()
+      ratingOpen.value = true
+      await nextTick()
+      ratingControl.value?.querySelector<HTMLInputElement>('input:checked')?.focus({ preventScroll: true })
+    }
+
     async function rename(event: MouseEvent) {
       if (!props.canRename || !isRenamePointer(event))
         return
@@ -69,6 +93,23 @@ export default defineComponent({
     const name = computed(() => {
       return position.value ? `(${position.value})${fileName.value}` : fileName.value
     })
+
+    function keepRatingActivation(event: KeyboardEvent) {
+      if (event.key === ' ' || event.key === 'Enter')
+        event.stopPropagation()
+    }
+
+    async function handleRatingKeydown(event: KeyboardEvent) {
+      keepRatingActivation(event)
+      if (!ratingOpen.value || event.key !== 'Escape')
+        return
+
+      event.preventDefault()
+      event.stopPropagation()
+      closeRating()
+      await nextTick()
+      ratingControl.value?.querySelector('button')?.focus({ preventScroll: true })
+    }
 
     function openMore(event: MouseEvent) {
       if (event.currentTarget instanceof HTMLElement) {
@@ -111,11 +152,11 @@ export default defineComponent({
           class="col-span-full grid min-w-0 flex-1 grid-cols-[var(--x-player-header-columns,1.25rem_minmax(0,1fr))] gap-x-2"
         >
           <div class="col-span-full grid min-w-0 grid-cols-subgrid gap-x-2 gap-y-1">
-            <div class="col-span-full flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 sm:flex-nowrap">
+            <div class="col-span-full flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 @min-[40rem]/player:flex-nowrap">
               <h2
                 data-app-video-title=""
                 aria-label={name.value}
-                class={['flex min-w-0 basis-full items-center text-base leading-7 font-semibold text-inherit sm:basis-auto sm:text-lg', props.canRename && 'relative cursor-pointer select-none']}
+                class={['flex min-w-0 basis-full items-center text-base leading-7 font-semibold text-inherit sm:text-lg @min-[40rem]/player:basis-auto', props.canRename && 'relative cursor-pointer select-none']}
                 title={name.value}
                 onDblclick={rename}
               >
@@ -123,33 +164,48 @@ export default defineComponent({
                 <FileName name={fileName.value} title={false} />
               </h2>
               <span class="ui-text-muted shrink-0 text-xs leading-5 whitespace-nowrap">{format.fileSize(Number(props.fileInfo.state?.file_size))}</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                class="shrink-0 text-inherit max-sm:px-1.5 pointer-coarse:min-h-11"
-                aria-label={props.score ? `评分，当前 ${props.score} 星，满分 5 星` : '评分'}
-                aria-haspopup="dialog"
-                title="评分"
-                disabled={!props.canRate}
-                onClick={() => emit('rate')}
-              >
-                {props.score
-                  ? (
-                      <>
-                        <FileRating score={props.score} size="sm" class="max-sm:hidden" aria-hidden="true" />
-                        <span class="inline-flex items-center gap-1 text-xs tabular-nums sm:hidden" aria-hidden="true">
-                          <Icon name={I.STAR_FILL} size="xs" class="text-warning" />
-                          {`${props.score}/5`}
-                        </span>
-                      </>
-                    )
-                  : (
-                      <span class="inline-flex items-center gap-1 text-xs">
-                        <Icon name={I.RATING} size="sm" aria-hidden="true" />
-                        评分
-                      </span>
-                    )}
-              </Button>
+              <div class={styles.ratingSlot}>
+                <div
+                  ref={ratingControl}
+                  class={styles.ratingControl}
+                  data-open={ratingOpen.value ? '' : undefined}
+                  onKeydown={handleRatingKeydown}
+                  onKeyup={keepRatingActivation}
+                >
+                  <div
+                    class={styles.ratingTrigger}
+                    inert={ratingOpen.value || undefined}
+                    aria-hidden={ratingOpen.value || undefined}
+                  >
+                    <Button
+                      variant="ghost"
+                      shape="circle"
+                      size="sm"
+                      class={['pointer-coarse:size-11', props.score ? 'text-warning' : 'text-inherit']}
+                      aria-label={props.score ? `评分，当前 ${props.score} 星，满分 5 星` : '评分'}
+                      aria-expanded={ratingOpen.value}
+                      title="评分"
+                      disabled={!props.canRate}
+                      onClick={openRating}
+                    >
+                      <Icon name={I.RATING} aria-hidden="true" />
+                    </Button>
+                  </div>
+                  <div
+                    class={styles.ratingEditor}
+                    inert={!ratingOpen.value || undefined}
+                    aria-hidden={!ratingOpen.value || undefined}
+                  >
+                    <FileRating
+                      editable
+                      score={props.score}
+                      disabled={!props.canRate}
+                      busy={props.ratingBusy}
+                      onChange={score => emit('rate', score)}
+                    />
+                  </div>
+                </div>
+              </div>
               <Button
                 variant="ghost"
                 shape="circle"

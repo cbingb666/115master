@@ -2,6 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup } from '@115master/ui'
 import type { NextEpisodeInfo } from './components/NextEpisodeCountdown'
 import type { FileAction } from './fileActions'
+import type { DriveRating } from '@/app/driveRatings'
 import type {
   ActionKey,
   ActionKeyBindings,
@@ -12,16 +13,18 @@ import type { SettingsTab } from '@/components/XPlayer/hooks/useContextMenu'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import type { ProgressCuePresentation, Subtitle, ThumbnailPreview, ThumbnailRequest } from '@/components/XPlayer/types'
 import type { XPlayerExposed } from '@/components/XPlayer/XPlayer'
+import type { FileScore } from '@/utils/fileScore'
 import { Button, Drawer } from '@115master/ui'
 import { movieCode } from '@115master/utils'
 import { useTitle } from '@vueuse/core'
 import { cloneDeep } from 'lodash'
-import { computed, defineComponent, onMounted, onScopeDispose, ref, shallowRef, useId, watch } from 'vue'
+import { computed, defineComponent, onMounted, onScopeDispose, ref, shallowReactive, shallowRef, useId, watch } from 'vue'
 import { router } from '@/app/router'
 import iinaIcon from '@/assets/icons/iina-icon.png'
 import OfflineTaskButton from '@/components/OfflineTasks/OfflineTaskButton'
 import { offlineActiveCount, openOfflineTasks } from '@/components/OfflineTasks/runtime'
 import { usePlayerPreferencesDialog } from '@/components/Preferences'
+import { useToast } from '@/components/Toast'
 import UploadButton from '@/components/Uploads/UploadButton'
 import PlayerControlSurface from '@/components/XPlayer/components/Controls/PlayerControlSurface'
 import XPlayer from '@/components/XPlayer/XPlayer'
@@ -146,6 +149,7 @@ export default defineComponent({
     const DataMark = useMark(DataFileInfo)
     /** 文件基础操作 */
     const fileAction = useFileAction()
+    const toast = useToast()
     const { showInfo } = useFileInfoAction()
     const { showFeedback } = useFileFeedbackAction()
     const { downloadBatch } = useDownloadAction()
@@ -202,6 +206,15 @@ export default defineComponent({
     const fileId = computed(() => fileReady.value ? DataFileInfo.state.file_id : undefined)
     const fileScore = useDataFileScore(fileId)
     const canRate = computed(() => !!fileId.value && !fileScore.loading.value)
+    const ratingInProgress = shallowReactive(new Set<string>())
+    const ratingBusy = computed(() => fileId.value !== undefined && ratingInProgress.has(fileId.value))
+    const ratingDisabledReason = computed(() => {
+      if (ratingBusy.value)
+        return '评分操作进行中'
+      if (canRate.value)
+        return undefined
+      return fileReady.value ? '正在读取评分' : '文件信息未就绪'
+    })
     const rating = computed(() => fileScore.score.value ?? normalizeFileScore(currentItem.value?.score))
     const thumbnailUnsupported = computed(() => DataThumbnails.availability.value.kind === 'unsupported')
     const transcode = useVideoTranscode({
@@ -285,17 +298,38 @@ export default defineComponent({
         await tagAction.tagBatch([currentItem.value])
     }
 
-    const rateCurrentFile = useLockFn(async () => {
+    function applyRating(pickCode: string, confirmed: DriveRating) {
+      DataPlaylist.updateItemScore(pickCode, confirmed.score)
+      fileScore.apply(confirmed)
+    }
+
+    async function rateCurrentFile(requestedScore?: FileScore): Promise<void> {
       const id = fileId.value
-      if (!id || !canRate.value)
+      if (!id || !canRate.value || ratingInProgress.has(id))
+        return
+
+      if (requestedScore !== undefined && requestedScore === rating.value)
         return
 
       const { file_name: name, pick_code: pickCode } = DataFileInfo.state
-      await fileAction.rateFile({ id, name, score: rating.value }, (confirmed) => {
-        DataPlaylist.updateItemScore(pickCode, confirmed.score)
-        fileScore.apply(confirmed)
-      })
-    })
+      ratingInProgress.add(id)
+      try {
+        if (requestedScore === undefined) {
+          await fileAction.rateFile({ id, name, score: rating.value }, confirmed => applyRating(pickCode, confirmed))
+          return
+        }
+
+        const nextRating = { id, score: requestedScore }
+        const result = await fileAction.saveRating(nextRating)
+        if (result.success)
+          applyRating(pickCode, nextRating)
+        else if (fileId.value === id)
+          toast.error(result.message)
+      }
+      finally {
+        ratingInProgress.delete(id)
+      }
+    }
 
     /**
      * 文件动作配置
@@ -428,11 +462,11 @@ export default defineComponent({
       },
       {
         id: 'rating',
-        disabled: !canRate.value,
-        disabledReason: fileReady.value ? '正在读取评分' : '文件信息未就绪',
+        disabled: ratingDisabledReason.value !== undefined,
+        disabledReason: ratingDisabledReason.value,
         label: '评分',
         icon: I.RATING,
-        onAction: rateCurrentFile,
+        onAction: () => rateCurrentFile(),
       },
       {
         id: 'tag',
@@ -950,12 +984,14 @@ export default defineComponent({
               ),
               headerLeft: ({ ctx }: { ctx: PlayerContext }) => (
                 <HeaderInfo
+                  key={params.pickCode.value}
                   fileInfo={DataFileInfo}
                   playlist={DataPlaylist}
                   canRename={playlistReady.value}
                   canStar={fileReady.value}
                   starred={!!DataMark.isMark.value}
                   canRate={canRate.value}
+                  ratingBusy={ratingBusy.value}
                   score={rating.value}
                   menuOpen={ctx.contextMenu.visible.value}
                   onStar={handleMark}

@@ -1,6 +1,6 @@
 import type { PropType } from 'vue'
 import type { FileScore } from '@/utils/fileScore'
-import { defineComponent, useId } from 'vue'
+import { computed, defineComponent, ref, useId, watch } from 'vue'
 import { I, Icon } from '@/icons'
 import { fileScoreStars } from '@/utils/fileScore'
 
@@ -13,6 +13,7 @@ export default defineComponent({
     size: { type: String as PropType<'xs' | 'sm' | 'lg'>, default: 'sm' },
     editable: Boolean,
     disabled: Boolean,
+    busy: Boolean,
   },
   emits: {
     change: (_score: FileScore) => true,
@@ -20,105 +21,143 @@ export default defineComponent({
   setup(props, { emit }) {
     const radioGroupName = useId()
     const instructionsId = `${radioGroupName}-instructions`
-    let drag: {
+    const unavailable = computed(() => props.disabled || props.busy)
+    const hoverScore = ref<FileScore>()
+    const drag = ref<{
       pointerId: number
-      startScore: FileScore
       score: FileScore
-      repeatClickOrigin: { x: number, y: number } | undefined
-    } | undefined
+      repeatClickOrigin: { x: number, y: number, score: FileScore } | undefined
+    }>()
+    const displayedScore = computed(() => unavailable.value ? props.score : drag.value?.score ?? hoverScore.value ?? props.score)
     let suppressPointerClick = false
+
+    function clearHover() {
+      hoverScore.value = undefined
+    }
+
+    watch(unavailable, clearHover)
+
+    function previewHover(event: PointerEvent, score: FileScore) {
+      if (event.pointerType === 'mouse' && event.buttons === 0 && !drag.value && !unavailable.value)
+        hoverScore.value = score
+    }
+
+    function commitScore(score: FileScore) {
+      clearHover()
+      if (!unavailable.value && score !== props.score)
+        emit('change', score)
+    }
+
+    function selectRadio(event: Event, score: FileScore) {
+      if (!(event.currentTarget instanceof HTMLInputElement))
+        return
+
+      const selected = event.currentTarget.closest('fieldset')
+        ?.querySelector<HTMLInputElement>(`input[value="${props.score}"]`)
+      if (selected)
+        selected.checked = true
+      commitScore(score)
+    }
 
     function updateDrag(event: PointerEvent) {
       const row = event.currentTarget
-      if (drag?.pointerId !== event.pointerId || props.disabled || !(row instanceof HTMLElement))
+      const gesture = drag.value
+      if (gesture?.pointerId !== event.pointerId || unavailable.value || !(row instanceof HTMLElement))
         return
       const { left, right, top, bottom, width } = row.getBoundingClientRect()
       if (width === 0) {
-        drag.repeatClickOrigin = undefined
+        gesture.repeatClickOrigin = undefined
         return
       }
       const { clientX, clientY } = event
       const index = Math.floor((clientX - left) / (width / fileScoreStars.length))
       const score = fileScoreStars[Math.min(index, fileScoreStars.length - 1)] ?? 0
-      const origin = drag.repeatClickOrigin
+      const origin = gesture.repeatClickOrigin
       if (origin) {
-        const onSelectedStar = score === drag.startScore && clientX < right && clientY >= top && clientY < bottom
+        const onSelectedStar = score === origin.score && clientX < right && clientY >= top && clientY < bottom
         const stillClick = onSelectedStar && Math.hypot(clientX - origin.x, clientY - origin.y) < clickTolerance
         if (!stillClick)
-          drag.repeatClickOrigin = undefined
+          gesture.repeatClickOrigin = undefined
       }
-      if (score !== drag.score) {
-        drag.score = score
-        emit('change', score)
-      }
+      gesture.score = score
     }
 
     function startDrag(event: PointerEvent) {
-      if (drag)
+      clearHover()
+      if (drag.value)
         return
       suppressPointerClick = false
       const row = event.currentTarget
-      if (props.disabled || !event.isPrimary || event.button !== 0 || !(row instanceof HTMLElement) || !row.setPointerCapture)
+      if (unavailable.value || !event.isPrimary || event.button !== 0 || !(row instanceof HTMLElement) || !row.setPointerCapture)
         return
       row.setPointerCapture(event.pointerId)
       event.preventDefault()
       suppressPointerClick = true
-      drag = {
+      const score = props.score
+      drag.value = {
         pointerId: event.pointerId,
-        startScore: props.score,
-        score: props.score,
-        repeatClickOrigin: props.score > 0 ? { x: event.clientX, y: event.clientY } : undefined,
+        score,
+        repeatClickOrigin: score > 0 ? { x: event.clientX, y: event.clientY, score } : undefined,
       }
       updateDrag(event)
     }
 
     function finishDrag(event: PointerEvent) {
-      const gesture = drag
+      const gesture = drag.value
       if (gesture?.pointerId !== event.pointerId)
         return
       updateDrag(event)
-      drag = undefined
+      drag.value = undefined
       const row = event.currentTarget
-      if (props.disabled || !(row instanceof HTMLElement))
+      if (unavailable.value || !(row instanceof HTMLElement))
         return
-      if (gesture.repeatClickOrigin)
-        emit('change', 0)
       row.querySelector<HTMLInputElement>(`input[value="${gesture.score || 1}"]`)?.focus({ preventScroll: true })
+      commitScore(gesture.repeatClickOrigin ? 0 : gesture.score)
     }
 
     function cancelDrag(event: PointerEvent) {
-      if (drag?.pointerId !== event.pointerId)
-        return
-      const { score, startScore } = drag
-      drag = undefined
-      if (!props.disabled && score !== startScore)
-        emit('change', startScore)
+      if (drag.value?.pointerId === event.pointerId)
+        drag.value = undefined
     }
 
     function handleClick(event: MouseEvent) {
-      if (suppressPointerClick && event.detail !== 0) {
+      if (unavailable.value || (suppressPointerClick && event.detail !== 0)) {
         suppressPointerClick = false
         event.preventDefault()
         return
       }
       const input = event.target
-      if (!props.disabled && input instanceof HTMLInputElement && input.value === String(props.score)) {
+      if (input instanceof HTMLInputElement && input.value === String(props.score)) {
         event.preventDefault()
-        emit('change', 0)
+        commitScore(0)
         input.focus({ preventScroll: true })
       }
     }
 
     function clearOnDelete(event: KeyboardEvent) {
-      if (event.key !== 'Delete' || props.disabled)
+      if (event.key !== 'Delete')
         return
       event.preventDefault()
-      emit('change', 0)
+      commitScore(0)
     }
 
     function star(value: FileScore) {
-      const filled = value <= props.score
+      const filled = value <= displayedScore.value
       return <Icon name={filled ? I.STAR_FILL : I.STAR} size={props.size} class={filled ? 'text-warning' : 'opacity-45'} aria-hidden="true" />
+    }
+
+    function renderRadio(score: FileScore) {
+      return (
+        <input
+          class="peer sr-only"
+          type="radio"
+          name={radioGroupName}
+          value={score}
+          checked={score === props.score}
+          aria-label={score === 0 ? '未评分' : `${score} 星`}
+          onChange={event => selectRadio(event, score)}
+        />
+      )
     }
 
     return () => {
@@ -134,25 +173,20 @@ export default defineComponent({
         <fieldset
           data-file-rating=""
           disabled={props.disabled}
+          aria-disabled={props.busy || undefined}
+          aria-busy={props.busy || undefined}
           aria-describedby={instructionsId}
-          class="w-full max-w-55 min-w-0 disabled:opacity-60"
+          class="w-full max-w-55 min-w-0 disabled:opacity-60 aria-disabled:opacity-60"
           onKeydown={clearOnDelete}
         >
           <legend class="sr-only">文件评分</legend>
           <span id={instructionsId} class="sr-only">再次点击已选星级、向左滑出星星区域或按 Delete 键可清除评分。</span>
-          <input
-            class="peer sr-only"
-            type="radio"
-            name={radioGroupName}
-            value={0}
-            checked={props.score === 0}
-            aria-label="未评分"
-            onChange={() => emit('change', 0)}
-          />
+          {renderRadio(0)}
           <div
             class="peer-focus-visible:outline-primary flex touch-pan-y select-none peer-focus-visible:outline-2"
             onPointerdown={startDrag}
             onPointermove={updateDrag}
+            onPointerleave={clearHover}
             onPointerup={finishDrag}
             onPointercancel={cancelDrag}
             onLostpointercapture={(event) => {
@@ -162,17 +196,13 @@ export default defineComponent({
             onClick={handleClick}
           >
             {fileScoreStars.map(value => (
-              <label key={value} class="min-w-0 flex-1 cursor-pointer has-[:disabled]:cursor-default">
-                <input
-                  class="peer sr-only"
-                  type="radio"
-                  name={radioGroupName}
-                  value={value}
-                  checked={value === props.score}
-                  aria-label={`${value} 星`}
-                  onChange={() => emit('change', value)}
-                />
-                <span class="rounded-field hover:bg-base-content/5 peer-focus-visible:outline-primary flex h-11 items-center justify-center peer-focus-visible:outline-2 peer-disabled:bg-transparent">
+              <label
+                key={value}
+                class={['min-w-0 flex-1', unavailable.value ? 'cursor-default' : 'cursor-pointer']}
+                onPointermove={event => previewHover(event, value)}
+              >
+                {renderRadio(value)}
+                <span class="rounded-field peer-focus-visible:outline-primary flex h-[var(--app-file-rating-target-height,2.75rem)] items-center justify-center peer-focus-visible:outline-2 [&_svg]:max-w-full">
                   {star(value)}
                 </span>
               </label>

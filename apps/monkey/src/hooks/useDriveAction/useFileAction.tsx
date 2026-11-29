@@ -58,6 +58,21 @@ export function useFileAction({ keepPreviousVisible = false } = {}) {
     return Promise.resolve(false)
   }
 
+  async function saveRating(rating: DriveRating): Promise<{ success: true } | { success: false, message: string }> {
+    const fallbackMessage = '保存评分失败，请重试。'
+    try {
+      const res = await drive115.file.scoreFiles({ file_id: rating.id, score: rating.score })
+      if (!res.state)
+        return { success: false, message: res.message || fallbackMessage }
+    }
+    catch {
+      return { success: false, message: fallbackMessage }
+    }
+
+    void publishRating?.(rating)
+    return { success: true }
+  }
+
   async function rateFile({ id, name, score }: DriveRating & { name: string }, onSaved?: (rating: DriveRating) => void): Promise<void> {
     const draft = ref(score)
     const error = ref('')
@@ -90,21 +105,16 @@ export function useFileAction({ keepPreviousVisible = false } = {}) {
         busy.value = true
         error.value = ''
         try {
-          const res = await drive115.file.scoreFiles({ file_id: id, score: rating.score })
-          if (!res.state) {
-            error.value = res.message || '保存评分失败，请重试。'
+          const result = await saveRating(rating)
+          if (!result.success) {
+            error.value = result.message
             return false
           }
-        }
-        catch {
-          error.value = '保存评分失败，请重试。'
-          return false
+          onSaved?.(rating)
         }
         finally {
           busy.value = false
         }
-        onSaved?.(rating)
-        void publishRating?.(rating)
       },
     })
     await dialog.closed
@@ -244,6 +254,7 @@ export function useFileAction({ keepPreviousVisible = false } = {}) {
     topBatch,
     starBatch,
     rateFile,
+    saveRating,
     renameItem,
     newFolder,
   }

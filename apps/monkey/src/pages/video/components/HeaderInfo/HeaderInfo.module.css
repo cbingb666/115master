@@ -1,0 +1,71 @@
+@reference '@115master/ui/styles.css';
+
+.ratingSlot {
+  --rating-target-size: 2rem;
+  --rating-editor-width: calc(5 * var(--rating-target-size));
+
+  order: 1;
+  flex: 1 0 var(--rating-target-size);
+  min-inline-size: 0;
+  container-type: inline-size;
+}
+
+@media (pointer: coarse) {
+  .ratingSlot {
+    --rating-target-size: 2.75rem;
+  }
+}
+
+.ratingControl {
+  --rating-open-width: min(100cqw, var(--rating-editor-width));
+
+  position: relative;
+  inline-size: var(--rating-target-size);
+  block-size: var(--rating-target-size);
+  overflow: clip;
+  overflow-clip-margin: 2px;
+  transition: inline-size 200ms var(--ui-ease-standard);
+}
+
+.ratingControl[data-open] {
+  inline-size: var(--rating-open-width);
+}
+
+.ratingTrigger,
+.ratingEditor {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  transition: opacity 140ms var(--ui-ease-standard);
+}
+
+.ratingTrigger[inert],
+.ratingEditor[inert] {
+  opacity: 0;
+}
+
+.ratingEditor {
+  --app-file-rating-target-height: var(--rating-target-size);
+
+  inline-size: var(--rating-open-width);
+}
+
+@container player (width >= 40rem) {
+  .ratingSlot {
+    order: 0;
+    flex: none;
+    container-type: normal;
+  }
+
+  .ratingControl {
+    --rating-open-width: var(--rating-editor-width);
+  }
+}
+
+@variant motion-reduce {
+  .ratingControl,
+  .ratingTrigger,
+  .ratingEditor {
+    transition: none;
+  }
+}

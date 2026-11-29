@@ -3,9 +3,11 @@
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import type { VideoSource, XPlayerProps } from '@/components/XPlayer/types'
 import { ActionMenu, createModalService, ModalHost, PopupHost } from '@115master/ui'
+import { within } from '@testing-library/dom'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createApp, createSSRApp, h, nextTick, reactive } from 'vue'
 import { renderToString } from 'vue/server-renderer'
+import { driveRatingKey } from '@/app/driveRatings'
 import { useGlobalSearch } from '@/hooks/useGlobalSearch'
 
 const state = vi.hoisted(() => ({
@@ -25,13 +27,15 @@ const state = vi.hoisted(() => ({
   sourceErrorAction: undefined as XPlayerProps['sourceErrorAction'],
   thumbnailWarning: undefined as XPlayerProps['thumbnailWarning'],
   rename: vi.fn(),
-  rateFile: vi.fn(),
   getFileInfo: vi.fn(),
+  scoreFiles: vi.fn(),
   updateItemName: vi.fn(),
+  updateItemScore: vi.fn(),
   tagBatch: vi.fn(),
   toggleMark: vi.fn(),
   accelerateVideo: vi.fn(),
   toastSuccess: vi.fn(),
+  toastError: vi.fn(),
   switchVideo: (_pickCode?: string) => {},
   fetchVideoSources: vi.fn<(pickCode: string) => Promise<VideoSource[] | Error>>(),
   initializeThumbnails: vi.fn(),
@@ -54,13 +58,15 @@ beforeEach(() => {
   state.sourceErrorAction = undefined
   state.thumbnailWarning = undefined
   state.rename.mockReset()
-  state.rateFile.mockReset()
+  state.scoreFiles.mockReset()
   state.getFileInfo.mockReset().mockResolvedValue({ state: true, data: { score: 0 } })
   state.updateItemName.mockReset()
+  state.updateItemScore.mockReset()
   state.tagBatch.mockReset()
   state.toggleMark.mockReset()
   state.accelerateVideo.mockReset().mockResolvedValue({ submitted: false })
   state.toastSuccess.mockReset()
+  state.toastError.mockReset()
   state.fetchVideoSources.mockReset().mockResolvedValue([])
   state.initializeThumbnails.mockReset()
 })
@@ -161,7 +167,7 @@ vi.mock('@/utils/platform', () => ({
 vi.mock('@/uploads/runtime', () => ({ uploads: { tasks: { value: [] }, scanning: { value: null }, open: { value: false } } }))
 vi.mock('@/utils/action', () => ({ actionIcon: vi.fn() }))
 vi.mock('@/utils/cache/subtitlePreference', () => ({ subtitlePreference: { savePreference: vi.fn() } }))
-vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: { getFileInfo: state.getFileInfo }, video: { getFileDownloadUrl: vi.fn() } } }))
+vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: { getFileInfo: state.getFileInfo, scoreFiles: state.scoreFiles }, video: { getFileDownloadUrl: vi.fn() } } }))
 vi.mock('@/components/Preferences', () => ({ usePlayerPreferencesDialog: () => vi.fn() }))
 vi.mock('@/hooks/usePlayerPreferences', async () => {
   const { ref } = await import('vue')
@@ -187,12 +193,15 @@ vi.mock('@/hooks/usePlayerPreferences', async () => {
     }),
   }
 })
-vi.mock('@/hooks/useDriveAction/useFileAction', () => ({ useFileAction: () => ({ topBatch: vi.fn(), renameItem: state.rename, rateFile: state.rateFile }) }))
+vi.mock('@/hooks/useDriveAction/useFileAction', async (original) => {
+  const { useFileAction } = await original<typeof import('@/hooks/useDriveAction/useFileAction')>()
+  return { useFileAction: () => ({ ...useFileAction(), renameItem: state.rename }) }
+})
 vi.mock('@/hooks/useDriveAction/useMoveAction', () => ({ useMoveAction: () => ({ moveBatch: vi.fn(), improve: vi.fn() }) }))
 vi.mock('@/hooks/useDriveAction/useDeleteAction', () => ({ useDeleteAction: () => ({ deleteBatch: vi.fn() }) }))
 vi.mock('@/hooks/useDriveAction/useTagAction', () => ({ useTagAction: () => ({ tagBatch: state.tagBatch }) }))
 vi.mock('@/hooks/useDriveAction/useTranscodeAction', () => ({ useTranscodeAction: () => ({ accelerateItem: vi.fn(), accelerateVideo: state.accelerateVideo }) }))
-vi.mock('@/components/Toast', () => ({ useToast: () => ({ success: state.toastSuccess, error: vi.fn(), warning: vi.fn(), info: vi.fn(), create: vi.fn(), clear: vi.fn() }) }))
+vi.mock('@/components/Toast', () => ({ useToast: () => ({ success: state.toastSuccess, error: state.toastError, warning: vi.fn(), info: vi.fn(), create: vi.fn(), clear: vi.fn() }) }))
 vi.mock('@/utils/logger', () => ({ appLogger: { warn: vi.fn(), sub: () => ({ info: vi.fn(), error: vi.fn() }) } }))
 
 vi.mock('../data/useParamsVideoPage', async () => {
@@ -272,7 +281,7 @@ vi.mock('../data/useDataPlaylist', () => ({
     execute: vi.fn(),
     updateItemTime: vi.fn(),
     updateItemMark: vi.fn(),
-    updateItemScore: vi.fn(),
+    updateItemScore: state.updateItemScore,
     updateItemTop: vi.fn(),
     updateItemName: state.updateItemName,
   }),
@@ -419,27 +428,126 @@ it('移除顶部文件操作栏并保留完整右键文件操作', async () => {
   ])
 })
 
-it('播放列表缺少当前文件时仍读取并可更新播放器标题中的评分', async () => {
+it('播放列表缺少当前文件时也能行内查看和保存评分，失败后可重试', async () => {
   state.playlist = false
   state.getFileInfo.mockResolvedValue({ state: true, data: { score: 4 } })
-  state.rateFile.mockImplementation(async ({ id }, onSaved) => onSaved({ id, score: 2 }))
+  let failSave: (result: { state: false, message: string }) => void = () => {}
+  const pendingSave = new Promise((resolve) => {
+    failSave = resolve
+  })
+  state.scoreFiles.mockReturnValueOnce(pendingSave).mockResolvedValueOnce({ state: true })
+
   const root = document.createElement('div')
+  document.body.append(root)
   const app = createApp({ render: renderPage() })
+  const publishRating = vi.fn(async () => {})
+  app.provide(driveRatingKey, publishRating)
   app.mount(root)
   try {
-    const headerRating = await vi.waitFor(() => {
-      const button = root.querySelector<HTMLButtonElement>('header button[aria-label="评分，当前 4 星，满分 5 星"]')
-      expect(button?.disabled).toBe(false)
-      return button!
-    })
+    const header = within(root.querySelector('header')!)
+    const button = await header.findByRole<HTMLButtonElement>('button', { name: '评分，当前 4 星，满分 5 星' })
+    expect(button.disabled).toBe(false)
+    expect(button.textContent).toBe('')
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(header.queryByRole('group', { name: '文件评分' })).toBeNull()
     expect(state.getFileInfo).toHaveBeenCalledExactlyOnceWith({ cid: '1' }, expect.any(AbortSignal))
-    headerRating.click()
-    expect(state.rateFile).toHaveBeenCalledExactlyOnceWith({ id: '1', name: '视频.mp4', score: 4 }, expect.any(Function))
-    await vi.waitFor(() => expect(headerRating.getAttribute('aria-label')).toBe('评分，当前 2 星，满分 5 星'))
+
+    button.focus()
+    button.click()
+    const group = await header.findByRole('group', { name: '文件评分' })
+    const rating = within(group)
+    expect(header.queryByRole('button', { name: /^评分/ })).toBeNull()
+    expect(rating.getAllByRole('radio', { name: /^[1-5] 星$/ })).toHaveLength(5)
+    const four = rating.getByRole<HTMLInputElement>('radio', { name: '4 星' })
+    const two = rating.getByRole<HTMLInputElement>('radio', { name: '2 星' })
+    expect(four.checked).toBe(true)
+    expect(document.activeElement).toBe(four)
+    expect(state.scoreFiles).not.toHaveBeenCalled()
+    expect(within(document.body).queryByRole('dialog')).toBeNull()
+
+    two.click()
+    rating.getByRole('radio', { name: '3 星' }).click()
+    expect(state.scoreFiles).toHaveBeenCalledExactlyOnceWith({ file_id: '1', score: 2 })
+    expect(four.checked).toBe(true)
+    expect(publishRating).not.toHaveBeenCalled()
+    failSave({ state: false, message: '本次评分未保存' })
+    await vi.waitFor(() => expect(state.toastError).toHaveBeenCalledExactlyOnceWith('本次评分未保存'))
+    expect(four.checked).toBe(true)
+    expect(two.checked).toBe(false)
+
+    two.click()
+    await vi.waitFor(() => expect(two.checked).toBe(true))
+    expect(publishRating).toHaveBeenCalledExactlyOnceWith({ id: '1', score: 2 })
+    expect(state.updateItemScore).toHaveBeenCalledExactlyOnceWith('video', 2)
+    expect(within(document.body).queryByRole('dialog')).toBeNull()
+
+    two.focus()
+    two.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    const savedRatingLabel = '评分，当前 2 星，满分 5 星'
+    const collapsed = await header.findByRole('button', { name: savedRatingLabel })
+    expect(header.queryByRole('group', { name: '文件评分' })).toBeNull()
+    expect(collapsed.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(collapsed)
+
+    collapsed.click()
+    await header.findByRole('group', { name: '文件评分' })
+    // VueUse groups click events from the same task.
+    await new Promise(resolve => setTimeout(resolve, 0))
+    root.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }))
+    root.dispatchEvent(new PointerEvent('click', { bubbles: true, pointerType: 'touch', detail: 1 }))
+    await vi.waitFor(() => expect(header.queryByRole('group', { name: '文件评分' })).toBeNull())
+
+    header.getByRole('button', { name: savedRatingLabel }).click()
+    await header.findByRole('group', { name: '文件评分' })
+    state.switchVideo()
+    await vi.waitFor(() => expect(header.queryByRole('group', { name: '文件评分' })).toBeNull())
     expect(state.toggleMark).not.toHaveBeenCalled()
   }
   finally {
     app.unmount()
+    root.remove()
+  }
+})
+
+it('评分滑动手势仅在放开时保存，取消手势会保留原评分', async () => {
+  state.scoreFiles.mockResolvedValue({ state: true })
+  const root = document.createElement('div')
+  document.body.append(root)
+  const app = createApp({ render: renderPage() })
+  app.mount(root)
+  try {
+    const header = within(root.querySelector('header')!)
+    const button = await header.findByRole<HTMLButtonElement>('button', { name: '评分' })
+    await vi.waitFor(() => expect(button.disabled).toBe(false))
+    button.click()
+    const rating = within(await header.findByRole('group', { name: '文件评分' }))
+    const unrated = rating.getByRole<HTMLInputElement>('radio', { name: '未评分' })
+    expect(document.activeElement).toBe(unrated)
+    const first = rating.getByRole<HTMLInputElement>('radio', { name: '1 星' })
+    const row = first.closest('label')!.parentElement!
+    row.setPointerCapture = vi.fn()
+    vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: 0, y: 0, width: 100, height: 44 }))
+    function pointer(type: string, clientX: number) {
+      row.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, clientX, clientY: 22 }))
+    }
+
+    pointer('pointerdown', 10)
+    pointer('pointermove', 90)
+    pointer('pointercancel', 90)
+    expect(state.scoreFiles).not.toHaveBeenCalled()
+    expect(unrated.checked).toBe(true)
+
+    pointer('pointerdown', 10)
+    pointer('pointermove', 90)
+    expect(state.scoreFiles).not.toHaveBeenCalled()
+    pointer('pointerup', 70)
+
+    expect(state.scoreFiles).toHaveBeenCalledExactlyOnceWith({ file_id: '1', score: 4 })
+    await vi.waitFor(() => expect(rating.getByRole<HTMLInputElement>('radio', { name: '4 星' }).checked).toBe(true))
+  }
+  finally {
+    app.unmount()
+    root.remove()
   }
 })
 
