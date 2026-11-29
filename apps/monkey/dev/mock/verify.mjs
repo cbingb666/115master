@@ -207,6 +207,120 @@ async function verifyPreferences(page, origin, capture) {
   process.stdout.write('偏好设置显示与浏览开关、帮助文案及刷新持久化通过。\n')
 }
 
+const MARQUEE_EDGES = ['left', 'top', 'right', 'bottom']
+
+async function scrollDrive(page, target) {
+  return page.evaluate(async (position) => {
+    const scroller = document.querySelector('[data-app-drive-active="true"] [data-app-drive-scroll]')
+    if (!(scroller instanceof HTMLElement))
+      throw new Error('未找到当前目录滚动容器')
+    const maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+    scroller.scrollTop = position === 'bottom' ? maxTop : position
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const { left, top, width } = scroller.getBoundingClientRect()
+    return {
+      scrollTop: scroller.scrollTop,
+      scrollHeight: scroller.scrollHeight,
+      clientHeight: scroller.clientHeight,
+      bounds: { left, top, width },
+    }
+  }, target)
+}
+
+async function switchDriveView(page, nextView) {
+  const from = nextView === 'list' ? '卡片' : '列表'
+  const to = nextView === 'list' ? '列表' : '卡片'
+  await page.getByRole('button', { name: `切换布局，当前${from}`, exact: true }).click()
+  await page.getByRole('button', { name: `切换布局，当前${to}`, exact: true }).waitFor()
+  await page.locator(`[data-app-drive-active="true"] [data-view-type="${nextView}"]`).first().waitFor()
+}
+
+async function verifyMarqueeAt(page, { label, topOffset }) {
+  const metrics = await scrollDrive(page, 'bottom')
+  assert.ok(
+    metrics.scrollTop >= metrics.clientHeight - 80,
+    `${label} 应能滚动超过单屏高度，实际 scrollTop=${metrics.scrollTop}（scrollHeight=${metrics.scrollHeight}, clientHeight=${metrics.clientHeight}）`,
+  )
+
+  const rect = {
+    left: Math.round(metrics.bounds.left + 6),
+    top: Math.round(metrics.bounds.top + topOffset),
+    right: Math.round(metrics.bounds.left + Math.min(444, metrics.bounds.width - 16)),
+    bottom: Math.round(metrics.bounds.top + topOffset + 250),
+  }
+
+  let snapshot
+  await page.mouse.move(rect.left, rect.top)
+  await page.mouse.down()
+  try {
+    await page.mouse.move(rect.right, rect.bottom, { steps: 10 })
+    snapshot = await page.evaluate(async (target) => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const root = document.querySelector('[data-app-drive-active="true"]')
+      const box = root?.querySelector('.ui-collection-selection-box')
+      const visibleBox = box instanceof HTMLElement && getComputedStyle(box).display !== 'none'
+        ? box.getBoundingClientRect()
+        : null
+      const expectedKeys = [...new Set(
+        [...(root?.querySelectorAll('[data-ui-collection-selection-key]') ?? [])]
+          .filter((node) => {
+            const bounds = node.getBoundingClientRect()
+            return bounds.left <= target.right
+              && bounds.right >= target.left
+              && bounds.top <= target.bottom
+              && bounds.bottom >= target.top
+          })
+          .map(node => node.getAttribute('data-ui-collection-selection-key'))
+          .filter(Boolean),
+      )].sort()
+      return {
+        box: visibleBox
+          ? {
+              left: visibleBox.left,
+              top: visibleBox.top,
+              right: visibleBox.right,
+              bottom: visibleBox.bottom,
+            }
+          : null,
+        expectedKeys,
+      }
+    }, rect)
+  }
+  finally {
+    await page.mouse.up()
+  }
+
+  const selectedKeys = await page.evaluate(async () => {
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    return [...new Set(
+      [...document.querySelectorAll('[data-app-drive-active="true"] [data-ui-collection-selection-key][data-checked="true"]')]
+        .map(node => node.getAttribute('data-ui-collection-selection-key'))
+        .filter(Boolean),
+    )].sort()
+  })
+
+  const { box, expectedKeys } = snapshot
+  assert.ok(box, `${label} 拖拽时应显示框选区域`)
+  assert.ok(
+    MARQUEE_EDGES.every(edge => Math.abs(box[edge] - rect[edge]) <= 4),
+    `${label} 框选区域应匹配拖拽边界 [${MARQUEE_EDGES.map(edge => rect[edge]).join(', ')}]，实际 [${MARQUEE_EDGES.map(edge => box[edge]).join(', ')}]`,
+  )
+  assert.ok(expectedKeys.length > 0, `${label} 拖拽区域内应至少有一个可见文件`)
+  assert.deepEqual(selectedKeys, expectedKeys, `${label} 滚动后框选命中的文件应与拖拽矩形相交的可见项一致`)
+
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => document.querySelectorAll('[data-app-drive-active="true"] [data-ui-collection-selection-key][data-checked="true"]').length === 0)
+}
+
+async function verifyScrolledMarquee(page) {
+  await verifyMarqueeAt(page, { label: '卡片视图', topOffset: 250 })
+  await switchDriveView(page, 'list')
+  await verifyMarqueeAt(page, { label: '列表视图', topOffset: 200 })
+  await switchDriveView(page, 'card')
+  await scrollDrive(page, 0)
+  process.stdout.write('卡片和列表视图滚动后框选通过。\n')
+}
+
 async function verifyAll(page, context, origin, capture) {
   await verifyOrganizeFiles(page, origin, capture)
   await verifyPreferences(page, origin, capture)
@@ -278,6 +392,7 @@ async function verifyAll(page, context, origin, capture) {
   await page.getByText('示例文档 001.txt', { exact: true }).waitFor()
   await page.reload()
   await page.getByText('示例文档 001.txt', { exact: true }).waitFor()
+  await verifyScrolledMarquee(page)
 
   await page.getByRole('button', { name: '下一页', exact: true }).click()
   await page.getByRole('link', { name: '示例文档 031.txt', exact: true }).waitFor()

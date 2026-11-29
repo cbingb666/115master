@@ -1239,7 +1239,7 @@ const Drive = defineComponent({
                 class="drive-page__scroll flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain"
                 style={scrollStyle.value}
               >
-                <div ref={contentRef} class="drive-page__body relative flex min-h-full flex-col">
+                <div ref={contentRef} class="drive-page__body relative flex shrink-0 grow flex-col">
                   {renderFilters()}
                   <section class="flex flex-1 flex-col" aria-label="文件内容" aria-busy={store.loading || store.refreshing} onContextmenu={handleBlankContextmenu}>
                     {renderList(store.active && active)}

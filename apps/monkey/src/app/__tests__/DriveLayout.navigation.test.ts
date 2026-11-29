@@ -414,3 +414,11 @@ it('文件列表点击重命名按钮后保存新文件名', async () => {
   await vi.waitFor(() => expect(root.querySelector('[title="新文件.txt"]')).not.toBeNull())
   expect(api.batchRenameFiles).toHaveBeenCalledExactlyOnceWith({ 'files_new_name[file]': '新文件.txt' })
 })
+
+it('滚动容器内的框选宿主随内容撑开且不收缩', async () => {
+  const root = await mount('/drive/0')
+  const body = root.querySelector<HTMLElement>('[data-app-drive-active="true"] [data-app-drive-scroll] > .drive-page__body')
+  expect(body).not.toBeNull()
+  expect([...body!.classList]).toEqual(expect.arrayContaining(['flex-col', 'grow', 'shrink-0']))
+  expect(body!.classList.contains('min-h-full')).toBe(false)
+})
