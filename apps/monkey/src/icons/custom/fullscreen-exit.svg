@@ -1,0 +1,8 @@
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <path d="
+    M 3.5 9 H 7 A 2 2 0 0 0 9 7 V 3.5
+    M 15 3.5 V 7 A 2 2 0 0 0 17 9 H 20.5
+    M 20.5 15 H 17 A 2 2 0 0 0 15 17 V 20.5
+    M 9 20.5 V 17 A 2 2 0 0 0 7 15 H 3.5
+  " />
+</svg>
