@@ -15,7 +15,7 @@
   --ui-navigation-stack-content-fade-size: 1rem;
 }
 
-[data-theme='light'] .x-player-control-surface,
+[data-theme='light'] .x-player-control-surface:not(.x-player-toolbar),
 [data-theme='light'] .x-player-settings-surface {
   --x-player-reset-bg: color-mix(in oklab, var(--color-primary) 22%, var(--color-base-100));
   --x-player-reset-hover: color-mix(in oklab, var(--color-primary) 30%, var(--color-base-100));
@@ -41,14 +41,37 @@
     opacity 150ms var(--ui-ease-standard);
 }
 
-.x-player-control-surface .btn {
-  min-width: 3rem;
-  min-height: 2.75rem;
+.x-player-toolbar {
+  --x-player-control-button-size: 2.5rem;
+  --x-player-range-thumb: currentcolor;
 }
 
-.x-player-control-surface-sm .btn {
-  min-width: 2rem;
-  min-height: 2rem;
+.x-player-control-surface-sm {
+  --x-player-control-button-size: 2rem;
+}
+
+.x-player-control-surface .btn {
+  min-width: var(--x-player-control-button-size, 3rem);
+  min-height: var(--x-player-control-button-size, 2.75rem);
+}
+
+.x-player-toolbar .btn {
+  color: inherit;
+}
+
+.x-player-toolbar .btn-circle > :is(svg, img) {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.x-player-toolbar .btn:focus-visible {
+  outline: 2px solid currentcolor;
+  outline-offset: -2px;
+}
+
+.x-player-toolbar [data-task-badge] {
+  color: inherit;
+  background-color: color-mix(in oklab, currentcolor 16%, var(--ui-surface-bg));
 }
 
 .x-player-transport-icon {
@@ -84,6 +107,10 @@
   color: color-mix(in oklab, var(--color-base-content) 45%, var(--color-base-300));
 }
 
+.x-player-toolbar .btn:disabled {
+  color: color-mix(in oklab, currentcolor 42%, transparent);
+}
+
 .x-player-transform-settings .btn {
   background-color: color-mix(in oklab, var(--color-base-content) 5%, transparent);
 }
@@ -94,7 +121,7 @@
     .btn:hover:not(:disabled, [aria-disabled='true']) {
     --btn-bg: transparent;
 
-    background-color: color-mix(in oklab, currentcolor 10%, transparent);
+    background-color: var(--ui-state-hover);
   }
 }
 
@@ -115,7 +142,7 @@
   .btn:active:not(:disabled, [aria-disabled='true']) {
   --btn-bg: transparent;
 
-  background-color: color-mix(in oklab, currentcolor 16%, transparent);
+  background-color: var(--ui-state-pressed);
 }
 
 .x-player-settings-surface .btn.btn-active:active:not(:disabled) {
@@ -174,6 +201,12 @@
   --range-fill: 0;
   --range-thumb: var(--x-player-range-thumb);
   --range-bg: color-mix(in oklab, var(--color-base-content) 20%, transparent);
+}
+
+.x-player-toolbar .range {
+  --range-bg: color-mix(in oklab, currentcolor 20%, transparent);
+
+  color: inherit;
 }
 
 .x-player-control-surface .range-vertical {

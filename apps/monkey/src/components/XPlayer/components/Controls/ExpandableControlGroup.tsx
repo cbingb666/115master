@@ -4,7 +4,6 @@ import { computed, defineComponent, shallowRef, watch } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import PlayerControlSurface from './PlayerControlSurface'
 
-/** 固定底部锚点，让同一胶囊向上扩展；展开内容不参与控制栏布局。 */
 const ExpandableControlGroup = defineComponent({
   name: 'ExpandableControlGroup',
 
@@ -58,37 +57,59 @@ const ExpandableControlGroup = defineComponent({
       closing.start()
     })
 
-    return () => (
-      <div
-        ref={root}
-        role="group"
-        aria-label={props.label}
-        class={[
-          'ui-z-raised relative shrink-0',
-          props.pip ? 'size-[calc(var(--x-player-pip-control-size)+2*var(--border))]' : 'h-[calc(2.75rem+2*var(--border))] w-[calc(3rem+2*var(--border))]',
-        ]}
-      >
-        <div class="absolute bottom-0 left-0 flex w-full">
-          <PlayerControlSurface size={props.pip ? 'sm' : 'md'} class="w-full flex-col">
-            <div class="order-2 shrink-0">{slots.default?.()}</div>
-            <div
-              class={[
-                'order-1 grid w-full transition-[grid-template-rows,opacity] duration-200 ease-[var(--ui-ease-move)] motion-reduce:transition-none',
-                expanded.value ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0',
-              ]}
-              inert={expanded.value ? undefined : true}
-              aria-hidden={!expanded.value}
-            >
-              <div class="min-h-0 overflow-hidden">
-                <div class="flex flex-col items-center gap-1 pt-1">
-                  {slots.expanded?.()}
-                </div>
-              </div>
-            </div>
-          </PlayerControlSurface>
+    return () => {
+      const { pip } = props
+      const isExpanded = expanded.value
+      const panelContent = pip
+        ? <div class="flex flex-col items-center gap-1 pt-1">{slots.expanded?.()}</div>
+        : (
+            <PlayerControlSurface toolbar class="mb-2 w-full justify-center">
+              {slots.expanded?.()}
+            </PlayerControlSurface>
+          )
+      const panel = (
+        <div
+          class={[
+            'grid w-full transition-[grid-template-rows,opacity] duration-200 ease-[var(--ui-ease-move)] motion-reduce:transition-none',
+            isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0',
+            pip ? 'order-1' : 'absolute inset-x-0 bottom-full',
+          ]}
+          inert={isExpanded ? undefined : true}
+          aria-hidden={!isExpanded}
+        >
+          <div class="min-h-0 overflow-hidden">{panelContent}</div>
         </div>
-      </div>
-    )
+      )
+      const groupContent = pip
+        ? (
+            <div class="absolute inset-x-0 bottom-0 flex">
+              <PlayerControlSurface size="sm" class="w-full flex-col">
+                <div class="order-2 shrink-0">{slots.default?.()}</div>
+                {panel}
+              </PlayerControlSurface>
+            </div>
+          )
+        : (
+            <>
+              <PlayerControlSurface toolbar>{slots.default?.()}</PlayerControlSurface>
+              {panel}
+            </>
+          )
+
+      return (
+        <div
+          ref={root}
+          role="group"
+          aria-label={props.label}
+          class={[
+            'ui-z-raised relative flex shrink-0',
+            pip && 'size-[calc(var(--x-player-pip-control-size)+2*var(--border))]',
+          ]}
+        >
+          {groupContent}
+        </div>
+      )
+    }
   },
 })
 

@@ -39,15 +39,16 @@ export default defineComponent({
 
     function renderTransport(pip?: PipControls) {
       const size = pip ? 'sm' : 'md'
+      const pipGap = pip?.compact ? 'gap-1' : 'gap-1.5'
       return (
-        <div class={['flex items-center', pip ? (pip.compact ? 'gap-1' : 'gap-1.5') : 'gap-2']}>
-          <PlayerControlSurface size={size}>
+        <div class={['flex items-center', pip ? pipGap : 'gap-2']}>
+          <PlayerControlSurface size={size} toolbar={!pip}>
             <EpisodeButton type="playPrevious" />
             <PlayButton />
             <EpisodeButton type="playNext" />
           </PlayerControlSurface>
           <VolumeControl pip={!!pip} dragging={pip ? pip.timeline.dragging.value : progressBar.isDragging.value} />
-          <PlayerControlSurface size={size} class={pip ? '' : 'hidden lg:flex @max-[48rem]/player:hidden!'}>
+          <PlayerControlSurface size={size} toolbar={!pip} class={pip ? '' : 'hidden lg:flex @max-[48rem]/player:hidden!'}>
             <TimeDisplay
               pip={pip && {
                 compact: pip.compact,
@@ -121,13 +122,13 @@ export default defineComponent({
                         <ProgressBar data-app-player-progress="" />
                       </div>
                       <div class="flex items-center gap-2">
-                        <PlayerControlSurface>
+                        <PlayerControlSurface toolbar>
                           <QualityButton />
                         </PlayerControlSurface>
-                        <PlayerControlSurface>
+                        <PlayerControlSurface toolbar>
                           <MoreButton />
                         </PlayerControlSurface>
-                        <PlayerControlSurface>
+                        <PlayerControlSurface toolbar>
                           <PipButton />
                           <FullscreenButton />
                         </PlayerControlSurface>

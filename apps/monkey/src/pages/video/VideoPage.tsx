@@ -980,7 +980,7 @@ export default defineComponent({
               headerRight: ({ ctx }: { ctx: PlayerContext }) => (
                 <div class="flex items-center gap-2">
                   {preferences.value.showSearch && (
-                    <PlayerControlSurface>
+                    <PlayerControlSurface toolbar>
                       <Button
                         variant="ghost"
                         shape="circle"
@@ -993,8 +993,7 @@ export default defineComponent({
                     </PlayerControlSurface>
                   )}
                   {isMac && (
-                    <PlayerControlSurface>
-                      {/* IINA 播放按钮 */}
+                    <PlayerControlSurface toolbar>
                       <Button
                         variant="ghost"
                         shape="circle"
@@ -1008,8 +1007,7 @@ export default defineComponent({
                       </Button>
                     </PlayerControlSurface>
                   )}
-                  <PlayerControlSurface>
-                    {/* 播放列表切换按钮 */}
+                  <PlayerControlSurface toolbar>
                     <Button
                       variant="ghost"
                       shape="circle"
@@ -1025,15 +1023,15 @@ export default defineComponent({
               ),
               ...((preferences.value.showMagnetDownload || preferences.value.showUploadTasks) && {
                 controlActions: () => (
-                  <PlayerControlSurface size="sm">
+                  <PlayerControlSurface toolbar size="sm">
                     {preferences.value.showMagnetDownload && (
-                      <MagnetDownload
-                        cid={fileReady.value ? DataFileInfo.state.parent_id : undefined}
-                        path={DataPlaylist.isReady ? DataPlaylist.state?.path ?? [] : []}
-                      />
-                    )}
-                    {preferences.value.showMagnetDownload && (
-                      <OfflineTaskButton player activeCount={offlineActiveCount.value} onOpen={openOfflineTasks} />
+                      <>
+                        <MagnetDownload
+                          cid={fileReady.value ? DataFileInfo.state.parent_id : undefined}
+                          path={DataPlaylist.isReady ? DataPlaylist.state?.path ?? [] : []}
+                        />
+                        <OfflineTaskButton player activeCount={offlineActiveCount.value} onOpen={openOfflineTasks} />
+                      </>
                     )}
                     {preferences.value.showUploadTasks && (
                       <UploadButton
