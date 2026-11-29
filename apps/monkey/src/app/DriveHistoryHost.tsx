@@ -3,6 +3,7 @@ import type { DriveEntry } from './driveHistory'
 import type { DriveStore } from '@/store/driveList'
 import { computed, defineAsyncComponent, defineComponent, onScopeDispose, provide, shallowReactive, watch } from 'vue'
 import { RouterView, useRouter } from 'vue-router'
+import { useRootFileScroll } from '@/hooks/useRootFileScroll'
 import { createDriveSession, driveStoreKey } from '@/store/driveList'
 import { appLogger } from '@/utils/logger'
 import { createDriveHistory, driveHistoryKey } from './driveHistory'
@@ -49,6 +50,7 @@ export default defineComponent({
   setup() {
     const router = useRouter()
     const history = createDriveHistory(router)
+    useRootFileScroll(() => history.current.value?.active.value === true)
     const stores = shallowReactive(new Map<number, DriveStore>())
     const fallback = createDriveSession(undefined, router)
     const current = computed(() => history.current.value ? stores.get(history.current.value.id) : undefined)

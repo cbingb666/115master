@@ -10,6 +10,7 @@ import {
   contextmenu,
   mount,
   setupDriveLayoutHooks,
+  unmountLastDriveLayoutApp,
 } from './driveLayoutHarness'
 
 const api = vi.hoisted(() => ({
@@ -226,12 +227,14 @@ it('打开网盘字幕选择器后，同一目录只加载一次，并可进入�
     },
   })
   const root = await mount('/drive/trash', h(Opener))
+  expect(document.documentElement.hasAttribute('data-app-file-scroll-active')).toBe(false)
   ;[...root.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '选择网盘字幕')!.click()
   try {
     await vi.waitFor(() => expect(api.getFilesWithFallback).toHaveBeenCalled())
     await new Promise(resolve => setTimeout(resolve, 50))
     expect(api.getFilesWithFallback).toHaveBeenCalledTimes(1)
     await vi.waitFor(() => expect(document.querySelector('[data-app-file-browser-active="true"] [role="listitem"]')?.textContent).toContain('字幕目录'))
+    expect(document.documentElement.hasAttribute('data-app-file-scroll-active')).toBe(true)
     const first = document.querySelector<HTMLElement>('[data-app-file-browser-active="true"]')!
     first.querySelector<HTMLButtonElement>('[role="listitem"] button')!.click()
     await vi.waitFor(() => expect(document.querySelector('[data-app-file-browser-active="true"] [role="listitem"]')?.textContent).toContain('中文字幕.srt'))
@@ -244,6 +247,7 @@ it('打开网盘字幕选择器后，同一目录只加载一次，并可进入�
     appModal.closeAll()
     await nextTick()
   }
+  expect(document.documentElement.hasAttribute('data-app-file-scroll-active')).toBe(false)
 })
 
 it.each(['upload', 'save'] as const)('%s 位置弹窗后退后确认使用恢复目录的路径，关闭后清理弹窗历史', async (intent) => {
@@ -607,6 +611,7 @@ it('文件列表与文件浏览器恢复纵向弹性滚动且页头位于滚动�
   const root = await mount('/drive/0')
   await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('示例目录'))
 
+  expect(document.documentElement.hasAttribute('data-app-file-scroll-active')).toBe(true)
   const driveVisit = root.querySelector<HTMLElement>('[data-app-drive-active="true"]')!
   const driveHeader = driveVisit.querySelector<HTMLElement>('[data-ui-header]')!
   const driveScroll = driveVisit.querySelector<HTMLElement>('[data-app-drive-scroll]')!
@@ -626,6 +631,7 @@ it('文件列表与文件浏览器恢复纵向弹性滚动且页头位于滚动�
   const browserLocations = browserView.querySelector<HTMLElement>('aside [class*="overflow-y-auto"]')!
   const dialog = browserView.closest('dialog')!
   try {
+    expect(document.documentElement.hasAttribute('data-app-file-scroll-active')).toBe(true)
     expect(browserScroll.classList.contains('overscroll-y-contain')).toBe(true)
     expect(browserScroll.classList.contains('overscroll-y-none')).toBe(false)
     expect(browserScroll.contains(browserHeader)).toBe(false)
@@ -637,4 +643,13 @@ it('文件列表与文件浏览器恢复纵向弹性滚动且页头位于滚动�
     ;[...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '取消')!.click()
     await vi.waitFor(() => expect(document.body.contains(browserView)).toBe(false))
   }
+  expect(document.documentElement.hasAttribute('data-app-file-scroll-active')).toBe(true)
+  await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/drive/0'))
+  await router.push('/drive/trash')
+  expect(document.documentElement.hasAttribute('data-app-file-scroll-active')).toBe(false)
+
+  await router.push('/drive/0')
+  expect(document.documentElement.hasAttribute('data-app-file-scroll-active')).toBe(true)
+  unmountLastDriveLayoutApp()
+  expect(document.documentElement.hasAttribute('data-app-file-scroll-active')).toBe(false)
 })

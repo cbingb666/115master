@@ -8,6 +8,7 @@ import { computed, defineComponent, ref, shallowReactive, shallowRef, watch, wat
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useStackNav } from '@/hooks/useDriveNav'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
+import { useRootFileScroll } from '@/hooks/useRootFileScroll'
 import FileBrowserView from './FileBrowserView'
 
 /** 弹窗的每次目录访问保留独立视图；外部确认目标与分页只跟随当前访问。 */
@@ -61,6 +62,7 @@ export default defineComponent({
       })
     }, { immediate: true, flush: 'sync' })
     const current = computed(() => nav.current.value && visits.get(nav.current.value.id))
+    useRootFileScroll(() => current.value?.entry.active.value === true)
     let syncing = false
     watch(() => props.page?.value, (value) => {
       if (!syncing && value !== undefined && current.value)

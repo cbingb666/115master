@@ -5,12 +5,12 @@ body {
 
 /* Chromium 会将根文档的 overscroll-behavior-y: none 透传到非根滚动容器并禁用弹性回弹。
    仅在文件列表或文件浏览器处于激活态时放开根级局部回弹语义，同时锁住根纵向滚动防止页头和外框跟着回弹。 */
-html:has([data-app-drive-active='true'], [data-app-file-browser-active='true']) {
+html[data-app-file-scroll-active] {
   overflow-y: hidden;
 }
 
-html:has([data-app-drive-active='true'], [data-app-file-browser-active='true']),
-html:has([data-app-drive-active='true'], [data-app-file-browser-active='true']) body {
+html[data-app-file-scroll-active],
+html[data-app-file-scroll-active] body {
   overscroll-behavior-y: contain;
 }
 
