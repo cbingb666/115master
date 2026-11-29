@@ -394,12 +394,6 @@ const Drive = defineComponent({
       return actions.dragMove(cid, originItems, exitSelectMode)
     }
 
-    function handleRenameItem(item: Share.Entity.FilesItem) {
-      if (!store.active)
-        return
-      return actions.renameItem(item)
-    }
-
     useSiderFileActions({
       move: handleDragMove,
       addTag: (tagId, files) => action.addTag(files, tagId),
@@ -1149,7 +1143,6 @@ const Drive = defineComponent({
                 order={store.order}
                 asc={store.asc}
                 {...itemProps(item, dragging)}
-                onRename={handleRenameItem}
                 onPreview={() => preview(item)}
                 onSubtitlePreview={subtitlePreview.open}
                 onExtract={actions.extract}

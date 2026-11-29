@@ -78,7 +78,7 @@ vi.mock('assjs', () => ({ default: vi.fn() }))
 
 setupDriveLayoutHooks(api, databases)
 
-it.each(['list', 'card'])('文件浏览器 %s 更多菜单与重命名按钮不导航，返回上级恢复目录位置', async (view) => {
+it.each(['list', 'card'])('文件浏览器 %s 从更多菜单重命名时保留当前目录，返回上级恢复目录位置', async (view) => {
   localStorage.setItem('115Master_file_browser_view_type', view)
   api.getMoveTargets.mockResolvedValue({ state: true, data: { list: [] } })
   api.getFilesWithFallback.mockImplementation(params => Promise.resolve({
@@ -98,6 +98,7 @@ it.each(['list', 'card'])('文件浏览器 %s 更多菜单与重命名按钮不�
   const dialog = scroll.closest('dialog')!
   try {
     const row = scroll.querySelector('[role="listitem"]')!
+    expect(row.querySelector('button[aria-label="重命名：弹窗子目录"]')).toBeNull()
     const button = row.querySelector<HTMLButtonElement>('button[aria-label="更多操作：弹窗子目录"]')!
     const path = router.currentRoute.value.fullPath
     button.click()
@@ -108,7 +109,9 @@ it.each(['list', 'card'])('文件浏览器 %s 更多菜单与重命名按钮不�
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await vi.waitFor(() => expect(button.getAttribute('aria-expanded')).toBe('false'))
     expect(document.activeElement).toBe(button)
-    row.querySelector<HTMLButtonElement>('button[aria-label="重命名：弹窗子目录"]')!.click()
+    button.click()
+    await vi.waitFor(() => expect(button.getAttribute('aria-expanded')).toBe('true'))
+    document.querySelector<HTMLButtonElement>('[role="menu"] [data-ui-action-menu-item="rename"]')!.click()
     await vi.waitFor(() => expect(document.querySelector('dialog[aria-label="重命名文件夹"][open] textarea')).not.toBeNull())
     expect(router.currentRoute.value.fullPath).toBe(path)
     const rename = document.querySelector('dialog[aria-label="重命名文件夹"][open]')!

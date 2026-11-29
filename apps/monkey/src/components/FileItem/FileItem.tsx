@@ -82,7 +82,6 @@ const FileItem = defineComponent({
       type: Function as PropType<(event: MouseEvent) => void>,
       default: () => {},
     },
-    onRename: Function as PropType<(item: Share.Entity.FilesItem) => void | Promise<void>>,
     onChecked: {
       type: Function as PropType<(checked: boolean) => void>,
       default: () => {},
@@ -176,7 +175,6 @@ const FileItem = defineComponent({
     const actionProps = computed(() => props.pathSelect
       ? { type: 'button' as const, disabled: props.disabled }
       : link.value)
-    const canRename = computed(() => !!props.onRename && !props.selectMode && !props.disabled)
     const canHover = useMediaQuery('(hover: hover)')
     const hoverSelect = computed(() => props.viewType === 'list' && !props.pathSelect && canHover.value)
     const reserveCheckboxSpace = computed(() => props.viewType === 'list' && !props.pathSelect && (props.selectMode || hoverSelect.value))
@@ -201,14 +199,6 @@ const FileItem = defineComponent({
     function handleActionClick(event: MouseEvent) {
       event.preventDefault()
       handleClick(event)
-    }
-
-    async function rename(event: MouseEvent) {
-      event.preventDefault()
-      event.stopPropagation()
-      const item = props.data
-      if (canRename.value)
-        await props.onRename?.(item)
     }
 
     function stopPropagation(event: Event): void {
@@ -297,43 +287,19 @@ const FileItem = defineComponent({
       )
     }
 
-    function renameButton() {
-      return props.onRename && !props.disabled && (
-        <Button
-          variant="ghost"
-          size="xs"
-          shape="circle"
-          class={[
-            'shrink-0 transition-opacity group-data-[view-type=card]:-mt-0.5 group-data-[view-type=card]:self-start motion-reduce:transition-none max-sm:hidden [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:pointer-events-auto [@media(hover:hover)]:focus-visible:opacity-100 [@media(hover:none)]:hidden',
-            props.selectMode && 'invisible',
-          ]}
-          disabled={props.selectMode}
-          aria-hidden={props.selectMode || undefined}
-          aria-label={`重命名：${props.data.n}`}
-          title="重命名"
-          onClick={rename}
-        >
-          <Icon name={I.RENAME} size="xs" aria-hidden="true" />
-        </Button>
-      )
-    }
-
-    function filenameAction(content: VNodeChild) {
+    function filenameAction({ content }: { content: VNodeChild }) {
       return (
-        <span class="flex w-fit max-w-full min-w-0 items-center gap-0.5 group-data-[view-type=card]:items-start group-data-[view-type=list]:gap-2">
-          <ItemAction.value
-            class={[
-              props.search && 'file-search-link',
-              'focus-visible:outline-primary min-w-0 cursor-default group-data-[select-mode=true]:cursor-pointer focus:outline-none focus-visible:outline-2',
-            ]}
-            {...actionProps.value}
-            draggable={false}
-            onClickCapture={handleActionClick}
-          >
-            {content}
-          </ItemAction.value>
-          {renameButton()}
-        </span>
+        <ItemAction.value
+          class={[
+            'focus-visible:outline-primary block w-fit max-w-full min-w-0 cursor-default group-data-[select-mode=true]:cursor-pointer focus:outline-none focus-visible:outline-2',
+            props.search && 'file-search-link',
+          ]}
+          {...actionProps.value}
+          draggable={false}
+          onClickCapture={handleActionClick}
+        >
+          {content}
+        </ItemAction.value>
       )
     }
 
@@ -460,7 +426,7 @@ const FileItem = defineComponent({
                       pathSelect={props.pathSelect}
                     >
                       {{
-                        name: ({ content }: { content: VNodeChild }) => filenameAction(content),
+                        name: filenameAction,
                         status: renderTranscodeStatus,
                         location: () => (
                           parent.value
@@ -531,7 +497,7 @@ const FileItem = defineComponent({
                       pathSelect={props.pathSelect}
                     >
                       {{
-                        name: ({ content }: { content: VNodeChild }) => filenameAction(content),
+                        name: filenameAction,
                         status: renderTranscodeStatus,
                       }}
                     </FileItemContent>

@@ -319,6 +319,5 @@ export function useDrivePageActions(
     cloudDownload,
     dragMove,
     extract,
-    renameItem,
   }
 }

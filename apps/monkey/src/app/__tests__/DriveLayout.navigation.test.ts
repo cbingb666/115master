@@ -323,7 +323,7 @@ it.each([false, true])('更新目录评分后返回原列表会重新读取评�
   await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"] [aria-label="评分 5 星，满分 5 星"]')).not.toBeNull())
 })
 
-it('目录失活与恢复时保留重命名按钮节点，失活期间阻止触发重命名', async () => {
+it('切换目录时关闭文件操作菜单，返回后保留原入口并可重命名', async () => {
   api.getFilesWithFallback.mockImplementation(params => Promise.resolve({
     state: true,
     data: [{ fc: 0, cid: params.cid === '0' ? '42' : '99', pid: params.cid, n: params.cid === '0' ? '原目录' : '子目录', s: 0, t: 0 }],
@@ -333,26 +333,28 @@ it('目录失活与恢复时保留重命名按钮节点，失活期间阻止触�
   const root = await mount('/drive/0')
   await vi.waitFor(() => expect(root.querySelector('[role="listitem"]')?.textContent).toContain('原目录'))
   const scroll = root.querySelector<HTMLElement>('[data-app-drive-active="true"]')!
-  const item = scroll.querySelector('[role="listitem"]')!
-  const renameButton = item.querySelector<HTMLButtonElement>('button[aria-label="重命名：原目录"]')!
-  expect(renameButton).not.toBeNull()
+  const item = scroll.querySelector<HTMLElement>('[role="listitem"]')!
+  const more = getByRole(item, 'button', { name: '更多操作：原目录' })
+  more.click()
+  await vi.waitFor(() => expect(more.getAttribute('aria-expanded')).toBe('true'))
 
   await router.push('/drive/42')
   await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"]')?.textContent).toContain('子目录'))
   expect(scroll.getAttribute('data-app-drive-active')).toBe('false')
-  expect(item.querySelector('button[aria-label="重命名：原目录"]')).toBe(renameButton)
-
-  renameButton.click()
-  await nextTick()
-  expect(document.querySelector('dialog[aria-label^="重命名"][open]')).toBeNull()
+  expect(scroll.hasAttribute('inert')).toBe(true)
+  expect(more.getAttribute('aria-expanded')).toBe('false')
+  expect(document.querySelector('[role="menu"][aria-label="文件操作"]')).toBeNull()
 
   router.back()
   await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/0'))
   await nextTick()
   expect(scroll.getAttribute('data-app-drive-active')).toBe('true')
-  expect(item.querySelector('button[aria-label="重命名：原目录"]')).toBe(renameButton)
+  expect(scroll.querySelector('[role="listitem"]')).toBe(item)
+  expect(getByRole(item, 'button', { name: '更多操作：原目录' })).toBe(more)
 
-  renameButton.click()
+  more.click()
+  const rename = await vi.waitFor(() => getByRole(document.body, 'menuitem', { name: '重命名' }))
+  rename.click()
   await vi.waitFor(() => expect(document.querySelector('dialog[aria-label="重命名文件夹"][open]')).not.toBeNull())
   appModal.closeAll()
   await nextTick()
@@ -445,7 +447,8 @@ it('移动成功但父目录分页校正失败时仍移除源文件，后退保�
   expect(api.getFilesWithFallback).toHaveBeenCalledTimes(requested)
 })
 
-it('文件列表点击重命名按钮后保存新文件名', async () => {
+it.each(['list', 'card'])('网盘 %s 视图通过文件操作菜单重命名并保存', async (view) => {
+  localStorage.setItem('115Master_drive_view_type', view)
   api.getFilesWithFallback.mockResolvedValue({
     state: true,
     data: [{ fc: 1, fid: 'file', cid: '42', n: '旧文件.txt', ico: 'txt', s: 1, t: 0 }],
@@ -454,8 +457,12 @@ it('文件列表点击重命名按钮后保存新文件名', async () => {
   })
   api.batchRenameFiles.mockResolvedValue({ state: true })
   const root = await mount('/drive/42')
-  await vi.waitFor(() => expect(root.querySelector('[title="旧文件.txt"]')).not.toBeNull())
-  root.querySelector<HTMLButtonElement>('button[aria-label="重命名：旧文件.txt"]')!.click()
+  const list = await vi.waitFor(() => getByRole(root, 'list', { name: '文件列表' }))
+  const item = getByRole(list, 'listitem')
+  expect(item.getAttribute('data-view-type')).toBe(view)
+  expect(item.querySelector('button[aria-label="重命名：旧文件.txt"]')).toBeNull()
+  const menu = await contextmenu(item, '文件操作')
+  getByRole(menu, 'menuitem', { name: '重命名' }).click()
   await vi.waitFor(() => expect(document.querySelector('dialog[aria-label="重命名"][open] textarea')).not.toBeNull())
   const dialog = document.querySelector('dialog[aria-label="重命名"][open]')!
   const editor = dialog.querySelector('textarea')!

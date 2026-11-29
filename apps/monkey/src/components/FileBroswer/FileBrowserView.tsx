@@ -815,7 +815,6 @@ const FileBrowserView = defineComponent({
                     order={explorer.order.value}
                     asc={explorer.asc.value}
                     onClick={() => handleClickItem(item)}
-                    onRename={!props.onPickFile ? handleRename : undefined}
                     onContextmenu={(e: MouseEvent) => {
                       if (!disabledFile(item))
                         handleContextmenu(item, e)

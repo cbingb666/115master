@@ -90,7 +90,6 @@ function mountItem(options: {
   onMore?: (position: { x: number, y: number }) => void
   onVisible?: () => void
   onClick?: (event: MouseEvent) => void
-  onRename?: (item: Share.Entity.FilesItem) => void
   checked?: boolean
   dragPayload?: () => Share.Entity.FilesItem[]
   onChecked?: (checked: boolean) => void
@@ -143,38 +142,15 @@ describe('fileItem', () => {
     ['普通卡片', false, 'card'],
     ['搜索列表', true, 'list'],
     ['搜索卡片', true, 'card'],
-  ] as const)('%s 通过文件名后的按钮重命名，单击立即打开且双击不重命名', (_, search, viewType) => {
+  ] as const)('%s 单击文件名或缩略图各激活文件一次', (_, search, viewType) => {
     const activate = vi.fn()
-    const rename = vi.fn()
-    const root = mountItem({ search, viewType, onClick: activate, onRename: rename })
+    const root = mountItem({ search, viewType, onClick: activate })
     const name = root.querySelector<HTMLElement>('[title="file-a.txt"]')!
-    const edit = root.querySelector<HTMLButtonElement>('[aria-label="重命名：file-a.txt"]')!
 
     name.closest<HTMLElement>('a, button')!.click()
     expect(activate).toHaveBeenCalledOnce()
-    expect(rename).not.toHaveBeenCalled()
-    name.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2 }))
-    expect(rename).not.toHaveBeenCalled()
-    edit.click()
-    expect(rename).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ fid: 'file-a' }))
-    expect(activate).toHaveBeenCalledOnce()
     root.querySelector<HTMLElement>('#thumbnail')!.click()
     expect(activate).toHaveBeenCalledTimes(2)
-  })
-
-  it('多选模式的重命名按钮不可操作且不暴露给辅助技术', () => {
-    const rename = vi.fn()
-    const root = mountItem({ selectMode: true, onRename: rename })
-    const edit = root.querySelector<HTMLButtonElement>('[aria-label="重命名：file-a.txt"]')!
-    expect(edit.disabled).toBe(true)
-    expect(edit.getAttribute('aria-hidden')).toBe('true')
-    edit.click()
-    expect(rename).not.toHaveBeenCalled()
-  })
-
-  it('禁用状态不显示重命名按钮', () => {
-    const root = mountItem({ disabled: true, onRename: vi.fn() })
-    expect(root.querySelector('[aria-label="重命名：file-a.txt"]')).toBeNull()
   })
 
   it('路径选择使用可聚焦按钮，中键不会选择或留下原文件链接', () => {
