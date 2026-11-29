@@ -142,10 +142,8 @@ export default defineComponent({
     }
 
     function star(value: FileScore) {
-      const score = displayedScore.value
-      const highlighted = value <= score
-      const solid = highlighted || (props.editable && score > 0)
-      return <Icon name={solid ? I.STAR_FILL : I.STAR} size={props.size} class={highlighted ? 'text-primary' : 'opacity-45'} aria-hidden="true" />
+      const highlighted = value <= displayedScore.value
+      return <Icon name={I.STAR_FILL} size={props.size} class={highlighted ? 'text-primary' : 'opacity-45'} aria-hidden="true" />
     }
 
     function renderRadio(score: FileScore) {
