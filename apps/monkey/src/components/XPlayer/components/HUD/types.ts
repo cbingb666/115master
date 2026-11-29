@@ -15,7 +15,7 @@ export interface HudMessage {
   key?: string /** 消息类别 */
   title?: string | VNode /** 标题 */
   value?: number | string | boolean | VNode /** 值 - 支持 JSX/VNode */
-  icon?: IconValue /** 图标 */
+  icon?: IconValue | VNode /** 图标 */
   iconClass?: string /** 图标类名 */
   progress?: HudMessageProgress /** 数据 */
   duration?: number /** 持续时间（毫秒）, 默认1500ms */

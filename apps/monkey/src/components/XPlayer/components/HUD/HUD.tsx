@@ -1,19 +1,20 @@
 import type { HudMessage } from './types'
 import { FloatingDock } from '@115master/ui'
-import { defineComponent, isVNode, toDisplayString } from 'vue'
+import { cloneVNode, defineComponent, isVNode, toDisplayString } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { Icon } from '@/icons'
 
 function renderMessage(message: HudMessage) {
   const title = isVNode(message.title) ? message.title : toDisplayString(message.title)
   const value = isVNode(message.value) ? message.value : toDisplayString(message.value)
-  const { progress } = message
+  const { icon, progress } = message
+  const iconClass = ['size-4.5 shrink-0', message.iconClass]
   const { min = 0, max = 100, value: current = min } = progress ?? {}
   const percentage = max > min ? Math.min(100, Math.max(0, (current - min) * 100 / (max - min))) : 0
 
   return (
     <div class="flex h-10 max-w-[calc(100cqi-2px)] items-center gap-2 px-4 text-sm leading-none font-semibold whitespace-nowrap text-white">
-      {message.icon && <Icon class={['size-4.5 shrink-0', message.iconClass]} name={message.icon} />}
+      {isVNode(icon) ? cloneVNode(icon, { class: iconClass }) : icon && <Icon class={iconClass} name={icon} />}
       {title && <span class="min-w-0 shrink truncate">{title}</span>}
       {progress
         ? (

@@ -2,8 +2,8 @@ import { Button, Tooltip } from '@115master/ui'
 import { useThrottleFn } from '@vueuse/core'
 import { computed, defineComponent } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
+import VolumeIcon from '../VolumeIcon'
 import ExpandableControlGroup from './ExpandableControlGroup'
-import VolumeIcon from './VolumeIcon'
 
 export default defineComponent({
   name: 'VolumeControl',

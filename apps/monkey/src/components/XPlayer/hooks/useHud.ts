@@ -1,7 +1,7 @@
 import type { PlayerContext } from './usePlayerProvide'
 import type { HudMessage } from '@/components/XPlayer/components/HUD/index'
-import { computed, onUnmounted, shallowRef, watch } from 'vue'
-import { getVolumeIcon } from '@/components/XPlayer/utils/icon'
+import { computed, h, onUnmounted, shallowRef, watch } from 'vue'
+import VolumeIcon from '@/components/XPlayer/components/VolumeIcon'
 import { I } from '@/icons'
 
 /** 消息持续时间选项 */
@@ -87,18 +87,22 @@ export function useHud(ctx: PlayerContext) {
     })
   }
 
+  function getVolumeSnapshot() {
+    const { volume = 0, muted = false } = ctx.playerCore.value ?? {}
+    return { volume, muted, icon: h(VolumeIcon, { volume, muted }) }
+  }
+
   /** 显示音量 */
   const showVolume = () => {
-    const value = ctx.playerCore.value?.volume ?? 0
-    const icon = getVolumeIcon(value, ctx.playerCore.value?.muted ?? false)
+    const { volume, icon } = getVolumeSnapshot()
 
     show({
       key: 'volume',
       title: '音量',
       icon,
-      value: `${value}%`,
+      value: `${volume}%`,
       progress: {
-        value,
+        value: volume,
         max: 100,
         min: 0,
       },
@@ -107,11 +111,7 @@ export function useHud(ctx: PlayerContext) {
 
   /** 显示静音 */
   const showMute = () => {
-    const muted = ctx.playerCore.value?.muted
-    const icon = getVolumeIcon(
-      ctx.playerCore.value?.volume ?? 0,
-      muted ?? false,
-    )
+    const { muted, icon } = getVolumeSnapshot()
     show({
       key: 'mute',
       icon,
@@ -121,10 +121,7 @@ export function useHud(ctx: PlayerContext) {
 
   /** 显示恢复音频 */
   const showResumeSuspended = () => {
-    const icon = getVolumeIcon(
-      ctx.playerCore.value?.volume ?? 0,
-      ctx.playerCore.value?.muted ?? false,
-    )
+    const { icon } = getVolumeSnapshot()
     show({
       key: 'audio-resume',
       icon,

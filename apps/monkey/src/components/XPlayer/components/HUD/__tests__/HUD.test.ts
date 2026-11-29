@@ -78,21 +78,34 @@ it('announces messages separately from the non-interactive visual overlay dock',
   expectProgress(surface!, 25)
 })
 
-it('updates the volume fill in place and keeps status announcements free of leaving content', async () => {
+it('updates the volume icon and fill in place and keeps status announcements free of leaving content', async () => {
   const { root, hud, player } = mount()
   const status = getByRole(root, 'status')
   hud.showVolume()
   await nextTick()
   const surface = root.querySelector<HTMLElement>(surfaceSelector)!
   const volume = surface.querySelector(contentSelector)
+  const volumeIcon = volume?.querySelector('svg')
+  const waves = volumeIcon?.querySelector('[data-wave-count]')
+  expect(volumeIcon?.classList.contains('size-4.5')).toBe(true)
+  expect(waves?.getAttribute('data-wave-count')).toBe('1')
 
   player.volume = 55
   hud.showVolume()
   await nextTick()
   expect(root.querySelector(surfaceSelector)).toBe(surface)
   expect(surface.querySelector(contentSelector)).toBe(volume)
+  expect(volume?.querySelector('svg')).toBe(volumeIcon)
+  expect(waves?.getAttribute('data-wave-count')).toBe('2')
   expect(status.textContent).toBe('音量 55%')
   expectProgress(surface, 55)
+
+  player.volume = 0
+  hud.showVolume()
+  await nextTick()
+  expect(volume?.querySelector('svg')).toBe(volumeIcon)
+  expect(waves?.getAttribute('data-wave-count')).toBe('0')
+  expectProgress(surface, 0)
 
   player.muted = true
   hud.showMute()
@@ -104,8 +117,17 @@ it('updates the volume fill in place and keeps status announcements free of leav
   expect(root.querySelector(surfaceSelector)).toBe(surface)
   expect(root.contains(volume ?? null)).toBe(false)
   const mute = getByText(surface, '已静音').closest(contentSelector)
+  const muteIcon = mute?.querySelector('svg')
   expect(mute).not.toBe(volume)
+  expect(muteIcon?.getAttribute('data-muted')).toBe('true')
   expect(surface.querySelector(progressSelector)).toBeNull()
+
+  player.muted = false
+  hud.showMute()
+  await nextTick()
+  expect(status.textContent).toBe('取消静音')
+  expect(mute?.querySelector('svg')).toBe(muteIcon)
+  expect(muteIcon?.getAttribute('data-muted')).toBe('false')
 
   hud.showPlaybackRate()
   await nextTick()
@@ -114,6 +136,21 @@ it('updates the volume fill in place and keeps status announcements free of leav
   expect(root.querySelector(surfaceSelector)).toBe(surface)
   expect(getByText(surface, '倍速').closest(contentSelector)).not.toBe(mute)
   expect(getByText(surface, '1.5×')).toBeTruthy()
+})
+
+it('uses the captured speaker state for audio resume feedback', async () => {
+  const { root, hud, player } = mount()
+  player.volume = 75
+  hud.showResumeSuspended()
+  player.volume = 0
+  player.muted = true
+  await nextTick()
+
+  expect(getByRole(root, 'status').textContent).toBe('音频已恢复')
+  const icon = root.querySelector(`${surfaceSelector} svg`)
+  expect(icon?.getAttribute('data-muted')).toBe('false')
+  expect(icon?.querySelector('[data-wave-count]')?.getAttribute('data-wave-count')).toBe('2')
+  expect(root.querySelector(progressSelector)).toBeNull()
 })
 
 it('keeps text-only messages and zero-valued metrics readable', async () => {
