@@ -3,7 +3,7 @@ import type { UploadTask } from '@/uploads/queue'
 import { Button, Pill, Tooltip } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
 import { I, Icon } from '@/icons'
-import { current, summarize } from '@/uploads/presentation'
+import { summarize } from '@/uploads/presentation'
 
 export default defineComponent({
   name: 'UploadButton',
@@ -16,24 +16,11 @@ export default defineComponent({
     open: () => true,
   },
   setup(props, { emit }) {
-    const totals = computed(() => summarize(props.tasks))
-    const count = computed(() => totals.value.pending)
-    const summary = computed(() => {
-      if (props.scanning)
-        return `正在读取 ${props.scanning.files} 个文件 ${props.scanning.folders} 个文件夹`
-      if (!props.tasks.length)
-        return '上传文件与管理任务'
-      return [
-        totals.value.pending && `进行中 ${totals.value.pending} ${summarize(current(props.tasks)).percent}%`,
-        props.tasks.some(task => task.status === 'paused') && `已暂停 ${props.tasks.filter(task => task.status === 'paused').length}`,
-        totals.value.issues && `待处理 ${totals.value.issues}`,
-        `已完成 ${totals.value.completed}`,
-      ].filter(Boolean).join(' ')
-    })
+    const count = computed(() => summarize(props.tasks).pending)
 
     return () => {
       const button = (
-        <Tooltip content={summary.value} placement={props.player ? 'top' : 'left'}>
+        <Tooltip content="上传任务" placement={props.player ? 'top' : 'left'}>
           <Button variant="ghost" size={props.player ? 'sm' : 'lg'} shape="circle" class="relative" aria-label="打开上传任务" onClick={() => emit('open')}>
             <Icon name={I.FILE_UPLOAD} class={props.player ? 'size-5' : 'text-xl'} aria-hidden="true" />
             {(count.value > 0 || !!props.scanning) && (

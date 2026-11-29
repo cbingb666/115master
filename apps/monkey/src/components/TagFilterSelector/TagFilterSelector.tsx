@@ -40,7 +40,7 @@ const TagFilterSelector = defineComponent({
       <ResponsivePanel title="标签筛选">
         {{
           target: (trigger: ResponsivePanelTrigger) => (
-            <Tooltip content={label.value}>
+            <Tooltip content="标签筛选">
               <Button
                 {...{ ...trigger, onClick: () => !props.disabledReason && trigger.onClick() }}
                 aria-label={label.value}

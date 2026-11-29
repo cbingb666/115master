@@ -1,5 +1,5 @@
 import type { PropType } from 'vue'
-import { Button } from '@115master/ui'
+import { Button, Tooltip } from '@115master/ui'
 import { defineComponent } from 'vue'
 import { usePreferencesDialog } from '@/components/Preferences'
 import { I, Icon } from '@/icons'
@@ -21,16 +21,17 @@ const SiderMenuButton = defineComponent({
     }
 
     return () => (
-      <Button
-        variant="ghost"
-        size="sm"
-        aria-label="偏好设置"
-        title="偏好设置"
-        class="ui-text-muted gap-1 px-2 text-xs [@media(pointer:coarse)]:min-h-11"
-        onClick={show}
-      >
-        <Icon name={I.SETTINGS} size="sm" aria-hidden="true" />
-      </Button>
+      <Tooltip content="偏好设置" placement="top">
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label="偏好设置"
+          class="ui-text-muted gap-1 px-2 text-xs [@media(pointer:coarse)]:min-h-11"
+          onClick={show}
+        >
+          <Icon name={I.SETTINGS} size="sm" aria-hidden="true" />
+        </Button>
+      </Tooltip>
     )
   },
 })

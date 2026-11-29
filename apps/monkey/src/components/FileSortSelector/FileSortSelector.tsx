@@ -59,7 +59,7 @@ const FileSortSelector = defineComponent({
       <ResponsivePanel title="请选择排序方式">
         {{
           target: (trigger: ResponsivePanelTrigger) => (
-            <Tooltip content={`当前排序：${sortLabel.value}${props.fc_mix === 0 ? '（目录置顶）' : ''}`}>
+            <Tooltip content="排序">
               <Button
                 {...trigger}
                 variant={props.variant}

@@ -34,7 +34,7 @@ const FileFilterSelector = defineComponent({
       <ResponsivePanel title="筛选">
         {{
           target: (trigger: ResponsivePanelTrigger) => (
-            <Tooltip content={label.value}>
+            <Tooltip content="筛选">
               <Button
                 {...trigger}
                 aria-label={label.value}

@@ -3,7 +3,7 @@ import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } 
 import type { FileListHandle } from '@/components/FileList/FileList'
 import type { SubtitlePreviewItem } from '@/components/SubtitlePreview'
 import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Drawer, Empty, FieldGroup, FieldRow, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
-import { breakpointsTailwind, useBreakpoints, useMediaQuery } from '@vueuse/core'
+import { useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, inject, onBeforeMount, onUnmounted, ref, shallowRef, Teleport, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { driveHistoryKey } from '@/app/driveHistory'
@@ -180,11 +180,9 @@ const Drive = defineComponent({
       inlineSearch.command.value = entry
       inlineSearch.show.value = true
     }
-    const bp = useBreakpoints(breakpointsTailwind)
-    const desktop = bp.greater('sm')
     const compact = useMediaQuery('(width < 40rem), ((pointer: coarse) and (height <= 30rem))')
     const short = useMediaQuery('(max-height: 500px)')
-    const searchTooltip = computed(() => desktop.value ? `搜索 (${navigator.platform.includes('Mac') ? '⌘K' : 'Ctrl+K'})` : '搜索')
+    const searchTooltip = `搜索 (${navigator.platform.includes('Mac') ? '⌘K' : 'Ctrl+K'})`
     const viewType = computed({
       get: () => store.viewType,
       set: (value: 'list' | 'card') => store.viewType = value,
@@ -855,7 +853,7 @@ const Drive = defineComponent({
 
     function renderSearchButton() {
       return (
-        <Tooltip content={searchTooltip.value}>
+        <Tooltip content={searchTooltip}>
           <Button aria-label="搜索" variant="ghost" shape="circle" class="app-compact:size-11 pointer-coarse:size-11" onClick={search.open}>
             <Icon class="text-xl" name={I.SEARCH} />
           </Button>

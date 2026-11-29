@@ -23,7 +23,7 @@ const FileNewFolderButton = defineComponent({
     }
 
     return () => (
-      <Tooltip content="新建">
+      <Tooltip content="新建文件夹">
         <Button aria-label="新建文件夹" variant={props.variant} size={props.size} shape="circle" class="app-compact:size-11 pointer-coarse:size-11" onClick={handleClick}>
           <Icon class="text-xl" name={I.NEW_FOLDER} />
         </Button>

@@ -11,11 +11,10 @@ export default defineComponent({
   emits: { open: () => true },
   setup(props, { emit }) {
     const count = computed(() => Number.isFinite(props.activeCount) ? Math.max(0, Math.floor(props.activeCount)) : 0)
-    const summary = computed(() => count.value > 0 ? `离线任务 进行中 ${count.value}` : '离线任务')
 
     return () => {
       const button = (
-        <Tooltip content={summary.value} placement={props.player ? 'top' : 'left'}>
+        <Tooltip content="离线任务" placement={props.player ? 'top' : 'left'}>
           <Button variant="ghost" size={props.player ? 'sm' : 'lg'} shape="circle" class="relative" aria-label="打开离线任务" data-offline-task-button="" onClick={() => emit('open')}>
             <Icon name={I.LINK} class={props.player ? 'size-5' : 'text-xl'} aria-hidden="true" />
             {count.value > 0 && (
