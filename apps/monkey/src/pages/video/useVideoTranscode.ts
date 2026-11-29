@@ -1,7 +1,7 @@
 import type { Share } from '@115master/drive115'
+import type { PlayerHudNotice } from '@115master/player-ui'
 import type { ComputedRef, Ref } from 'vue'
 import type { useDataFileInfo } from './data/useDataFileInfo'
-import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { computed } from 'vue'
 import { useToast } from '@/components/Toast'
 import { useTranscodeAction } from '@/hooks/useDriveAction/useTranscodeAction'
@@ -33,7 +33,7 @@ export function useVideoTranscode(options: UseVideoTranscodeOptions) {
 
   const actionLabel = computed(() => pushing.value ? '查看加速转码' : '加速转码')
 
-  async function accelerate(ctx?: PlayerContext) {
+  async function accelerate(notify?: (notice: PlayerHudNotice) => void) {
     if (!options.fileReady.value)
       return
 
@@ -56,8 +56,8 @@ export function useVideoTranscode(options: UseVideoTranscodeOptions) {
       options.fileInfo.state.video_push_state = true
 
     const message = '已提交加速转码'
-    if (ctx?.hud) {
-      ctx.hud.show({
+    if (notify) {
+      notify({
         key: 'transcode',
         title: message,
         icon: I.TRANSCODE,
@@ -71,6 +71,7 @@ export function useVideoTranscode(options: UseVideoTranscodeOptions) {
   const sourceErrorAction = computed(() => untranscoded.value
     ? {
         label: actionLabel.value,
+        description: '视频尚未转码，加速转码后可切换转码流播放。',
         onClick: () => void accelerate(),
       }
     : undefined)

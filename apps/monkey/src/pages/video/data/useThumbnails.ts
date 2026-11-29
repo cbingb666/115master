@@ -1,13 +1,13 @@
-import type { Ref } from 'vue'
-import type { PredictionRegion } from './thumbnailPrediction'
 import type {
   ThumbnailDebugSnapshot,
   ThumbnailFrame,
   ThumbnailPreview,
   ThumbnailRequest,
   ThumbnailSampleState,
-  VideoSource,
-} from '@/components/XPlayer/types'
+} from '@115master/player-features'
+import type { VideoSource } from '@115master/player-session'
+import type { Ref } from 'vue'
+import type { PredictionRegion } from './thumbnailPrediction'
 import type { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import type { FrameData } from '@/utils/clipper/DecoderFlow'
 import { tryOnUnmounted, useWindowSize } from '@vueuse/core'

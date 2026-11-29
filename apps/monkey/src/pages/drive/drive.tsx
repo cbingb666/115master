@@ -1,8 +1,9 @@
 import type { Share } from '@115master/drive115'
+import type { SubtitlePreviewItem } from '@115master/player-features'
 import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import type { FileListHandle } from '@/components/FileList/FileList'
-import type { SubtitlePreviewItem } from '@/components/SubtitlePreview'
-import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Drawer, Empty, FieldGroup, FieldRow, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
+import { SubtitlePreview } from '@115master/player-ui'
+import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Drawer, Empty, errorFeedback, FieldGroup, FieldRow, FileName, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, inject, onBeforeMount, onUnmounted, ref, shallowRef, Teleport, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -29,12 +30,10 @@ import {
   VIEW_TYPE_OPTIONS,
 } from '@/components'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
-import FileName from '@/components/FileName'
 import FilePageSizeField from '@/components/FilePageSizeField'
 import { FAVORITE_ONLY_LABEL, getFileFilterPresentation } from '@/components/FileSortSelector/config'
 import SearchPalette from '@/components/GlobalSearch/SearchPalette'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
-import { SubtitlePreview } from '@/components/SubtitlePreview'
 import UploadDropzone from '@/components/Uploads/UploadDropzone'
 import { ALL_FILES_LABEL, PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
@@ -43,13 +42,14 @@ import { useDriveFolderNames } from '@/hooks/useDriveFolderNames'
 import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
 import { createSearch, useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { I, Icon } from '@/icons'
+import { subtitleSourceLabel } from '@/pages/video/data/subtitleSourceLabel'
 import { useDriveStore } from '@/store/driveList'
 import { useShortcutStore } from '@/store/shortcutList'
 import { isActivelyTranscoding } from '@/transcode'
 import { dropped } from '@/uploads/entries'
 import { uploads } from '@/uploads/runtime'
 import { actionIcon } from '@/utils/action'
-import { errorFeedback } from '@/utils/errorFeedback'
+import { decodeSubtitleText } from '@/utils/encoding'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { openFilesItem } from '@/utils/openFilesItem'
 import { searchFilters, searchIssue } from '@/utils/searchFilters'
@@ -1283,6 +1283,8 @@ const Drive = defineComponent({
                 >
                   {displayedSubtitlePreview.value && (
                     <SubtitlePreview
+                      decodeSubtitleText={decodeSubtitleText}
+                      subtitleSourceLabel={subtitleSourceLabel}
                       items={displayedSubtitlePreview.value.items}
                       previewId={displayedSubtitlePreview.value.id}
                       load={subtitlePreview.load}

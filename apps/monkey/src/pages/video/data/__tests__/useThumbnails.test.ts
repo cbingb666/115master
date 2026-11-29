@@ -1,5 +1,5 @@
+import type { VideoSource } from '@115master/player-session'
 import type { ShallowRef } from 'vue'
-import type { VideoSource } from '@/components/XPlayer/types'
 import type { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { effectScope, shallowRef } from 'vue'

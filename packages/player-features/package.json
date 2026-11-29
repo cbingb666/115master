@@ -1,0 +1,57 @@
+{
+  "name": "@115master/player-features",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@9.15.9",
+  "description": "Reusable progress, subtitle, picture-in-picture and video color features",
+  "author": "cbingb666",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cbingb666/115master.git",
+    "directory": "/packages/player-features"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "type-check": "tsc --noEmit",
+    "lint": "eslint --cache --cache-location node_modules/.cache/eslint/.eslintcache",
+    "lint:fix": "eslint --fix",
+    "test": "vitest run",
+    "test:watch": "vitest --watch",
+    "test:coverage": "vitest run --coverage",
+    "clean": "rm -rf dist node_modules/.tmp/tsconfig.tsbuildinfo"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.13"
+  },
+  "dependencies": {
+    "@115master/player-session": "workspace:*",
+    "@115master/utils": "workspace:*",
+    "@mediapipe/tasks-vision": "1.2.3",
+    "@vueuse/core": "^14.1.0",
+    "chardet": "2.2.0",
+    "lodash": "^4.17.21",
+    "type-fest": "^5.3.1"
+  },
+  "devDependencies": {
+    "@115master/eslint-config": "workspace:*",
+    "@115master/tsconfig": "workspace:*",
+    "@types/lodash": "^4.17.15",
+    "@vitest/coverage-v8": "^4.1.10",
+    "jsdom": "^29.1.1",
+    "typescript": "^5.7.3",
+    "vite": "8.3.6",
+    "vitest": "^4.1.10",
+    "vue": "^3.5.13"
+  }
+}

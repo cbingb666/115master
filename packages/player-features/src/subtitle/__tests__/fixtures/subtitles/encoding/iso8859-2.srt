@@ -1,0 +1,7 @@
+1
+00:00:01,000 --> 00:00:04,000
+To s± fikcyjne napisy, czytamy ka¿d± liniê wyra¼nie i zachowujemy podzia³ tekstu.
+
+2
+00:00:06,000 --> 00:00:09,000
+Papierowa ³ódka p³ynie po spokojnej rzece, a d¼wiêk dzwonu przypomina o porze wyp³yniêcia.

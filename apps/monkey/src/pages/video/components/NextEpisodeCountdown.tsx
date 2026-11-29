@@ -1,7 +1,6 @@
 import type { PropType } from 'vue'
-import { Button } from '@115master/ui'
+import { Button, FileName } from '@115master/ui'
 import { defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
-import FileName from '@/components/FileName'
 import { I, Icon } from '@/icons'
 import countdownStyles from './NextEpisodeCountdown.module.css'
 

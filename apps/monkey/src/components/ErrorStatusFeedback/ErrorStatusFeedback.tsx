@@ -6,11 +6,10 @@ import type {
   ExtractPublicPropTypes,
   PropType,
 } from 'vue'
-import { StatusFeedback } from '@115master/ui'
+import { formatError, StatusFeedback } from '@115master/ui'
 import { computed, defineComponent, mergeProps } from 'vue'
 import { useAppModal } from '@/app/modal'
 import { I, Icon } from '@/icons'
-import { formatError } from '@/utils/errorFeedback'
 
 const props = {
   error: {

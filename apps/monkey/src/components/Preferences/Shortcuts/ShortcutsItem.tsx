@@ -1,15 +1,14 @@
+import type { ActionMetadata, KeyBindings, KeyBindingStr, ShortcutsModel } from '@115master/player-features'
 import type { ComponentPublicInstance, PropType } from 'vue'
 import type { KeyRecorderHandle } from './KeyRecorder'
-import type { ActionMetadata, KeyBindings, KeyBindingStr } from '@/preferences/shortcuts/shortcuts.types'
-import type { ShortcutsModel } from '@/preferences/shortcuts/useShortcutsModel'
-import { Button } from '@115master/ui'
-import { computed, defineComponent, nextTick, shallowRef, useId } from 'vue'
-import { I, Icon } from '@/icons'
 import {
   hasEmptyKeybindings,
   isMaxKeybindings,
   isSameKeyBindings,
-} from '@/preferences/shortcuts/shortcuts.utils'
+} from '@115master/player-features'
+import { Button } from '@115master/ui'
+import { computed, defineComponent, nextTick, shallowRef, useId } from 'vue'
+import { I, Icon } from '@/icons'
 import KeyRecorder from './KeyRecorder'
 
 export default defineComponent({

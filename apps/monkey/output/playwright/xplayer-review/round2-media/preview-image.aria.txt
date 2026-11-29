@@ -1,0 +1,117 @@
+- button "打开离线任务"
+- button "打开上传任务"
+- img "115Master"
+- button "离线下载"
+- navigation "文件导航":
+  - list:
+    - listitem:
+      - link "全部文件":
+        - /url: "#/drive"
+    - listitem:
+      - link "收藏":
+        - /url: "#/drive/star"
+    - listitem:
+      - link "回收站":
+        - /url: "#/drive/trash"
+- region "快捷入口和标签":
+  - navigation "快捷入口":
+    - heading "快捷入口" [level=2]:
+      - button "快捷入口" [expanded]
+    - list:
+      - listitem:
+        - button "拖动排序：视频与字幕"
+        - link "视频与字幕":
+          - /url: "#/drive/100"
+          - text: 视频 与字幕
+        - button "更多操作：视频与字幕"
+  - navigation "标签":
+    - heading "标签" [level=2]:
+      - button "标签" [expanded]
+    - list:
+      - listitem:
+        - link "演示素材":
+          - /url: "#/drive?tags=1"
+        - button "更多操作：演示素材"
+      - listitem:
+        - link "待整理":
+          - /url: "#/drive?tags=2"
+        - button "更多操作：待整理"
+    - button "新建标签"
+- group "存储空间":
+  - text: 已用 1 GB 共 1 TB
+  - progressbar "容量使用情况"
+- link "返回 115 官方页面":
+  - /url: https://115.com/?cid=0&offset=0&mode=wangpan
+- button "偏好设置"
+- region "文件上传拖放区域":
+  - group "目录导航":
+    - button "返回上级目录"
+    - button "查看路径，当前：图片": 图片 全 部文件
+    - button "刷新"
+  - button "搜索"
+  - button "新建文件夹":
+    - img
+  - button "筛选标签，未选择"
+  - button "筛选，当前全部"
+  - button "当前排序：名称 A–Z"
+  - button "切换布局，当前卡片"
+  - region "文件内容":
+    - list "文件列表":
+      - listitem:
+        - checkbox "选择 风景比例.webp"
+        - text: 风景比例.webp
+        - button "更多操作：风景比例.webp"
+      - listitem:
+        - checkbox "选择 横向图片.jpg"
+        - text: 横向图片.jpg
+        - button "更多操作：横向图片.jpg"
+      - listitem:
+        - checkbox "选择 透明竖图.png"
+        - text: 透明竖图.png
+        - button "更多操作：透明竖图.png"
+      - listitem:
+        - checkbox "选择 循环动画.gif"
+        - text: 循环动画.gif
+        - button "更多操作：循环动画.gif"
+      - listitem:
+        - checkbox "选择 演示图片.svg"
+        - text: 演示图片.svg
+        - button "筛选标签：演示素材": 演示素材
+        - button "筛选标签：待整理": 待整理
+        - button "更多操作：演示图片.svg"
+  - button "上一页" [disabled]
+  - button "1"
+  - button "下一页" [disabled]
+  - combobox "每页数量":
+    - option "30 / 页" [selected]
+    - option "50 / 页"
+    - option "100 / 页"
+    - option "200 / 页"
+    - option "500 / 页"
+    - option "1000 / 页"
+- dialog:
+  - status:
+    - img "正在加载原图"
+    - button "演示图片.svg": 演 示图片.svg
+    - text: 5/5
+  - button "Toggle thumbnails":
+    - img
+  - button "Download":
+    - img
+  - button "Toggle full-screen mode":
+    - img
+  - button "Close":
+    - img
+  - img "演示图片.svg"
+  - 'button "Slide to #1"':
+    - 'img "Thumbnail #1"'
+  - 'button "Slide to #2"':
+    - 'img "Thumbnail #2"'
+  - 'button "Slide to #3"':
+    - 'img "Thumbnail #3"'
+  - 'button "Slide to #4"':
+    - 'img "Thumbnail #4"'
+  - 'button "Slide to #5"':
+    - 'img "Thumbnail #5"'
+  - button "上一张"
+  - button "下一张" [disabled]

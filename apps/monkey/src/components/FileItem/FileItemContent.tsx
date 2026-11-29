@@ -1,12 +1,12 @@
 import type { Share } from '@115master/drive115'
+import type { FileNamePart } from '@115master/ui'
 import type { PropType, VNodeChild } from 'vue'
-import type { FileNamePart } from '@/components/FileName'
+import { FileName } from '@115master/ui'
 import { format } from '@115master/utils'
 import { escapeRegExp } from 'lodash'
 import { computed, defineComponent, inject } from 'vue'
 import { routerKey } from 'vue-router'
 import { router as applicationRouter } from '@/app/router'
-import FileName from '@/components/FileName'
 import FileRating from '@/components/FileRating/FileRating'
 import { FileTag } from '@/components/FileTag'
 import { I, Icon } from '@/icons'
@@ -208,7 +208,7 @@ const FileItemContent = defineComponent({
     function timestamp(className: string) {
       return (
         <span
-          class={['app-font-time ui-text-muted min-w-0', className]}
+          class={['ui-font-time ui-text-muted min-w-0', className]}
           data-tip="创建时间"
           title={created.value ? `创建时间：${created.value}` : undefined}
           aria-label={created.value ? `创建时间：${created.value}` : undefined}

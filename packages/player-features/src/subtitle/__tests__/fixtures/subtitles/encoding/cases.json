@@ -1,0 +1,216 @@
+[
+  {
+    "encoding": "gbk",
+    "file": "gbk.srt",
+    "contentType": "text/plain",
+    "dialogue": "中文字幕测试：你好，欢迎来到这里。我们正在检查字幕编码是否正确。",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\n中文字幕测试：你好，欢迎来到这里。我们正在检查字幕编码是否正确。\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\n纸船沿着清澈的河水慢慢前行，岸边的钟声提醒大家准时出发。\r\n"
+  },
+  {
+    "encoding": "big5",
+    "file": "big5.srt",
+    "contentType": "text/plain",
+    "dialogue": "中文字幕測試：你好，歡迎來到這裡。我們正在檢查字幕編碼是否正確。",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\n中文字幕測試：你好，歡迎來到這裡。我們正在檢查字幕編碼是否正確。\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\n紙船沿著清澈的河水慢慢前行，岸邊的鐘聲提醒大家準時出發。\r\n"
+  },
+  {
+    "encoding": "ascii",
+    "file": "ascii.srt",
+    "contentType": "text/plain",
+    "bom": "",
+    "dialogue": "This is a fictional subtitle, and every line should remain readable.",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\nThis is a fictional subtitle, and every line should remain readable.\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\nA paper boat moves along the river as the bell announces our departure.\r\n"
+  },
+  {
+    "encoding": "utf-8",
+    "file": "utf8.srt",
+    "contentType": "text/plain",
+    "bom": "",
+    "dialogue": "虚构字幕测试：中文、日本語、한국어、العربية、עברית，还有纸船😀。",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\n虚构字幕测试：中文、日本語、한국어、العربية、עברית，还有纸船😀。\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\n小船沿河前行，大家听见钟声。文字与换行保持原样，星光照着水面🌟。\r\n"
+  },
+  {
+    "encoding": "utf-8",
+    "file": "utf8-bom.srt",
+    "contentType": "text/plain",
+    "bom": "efbbbf",
+    "dialogue": "虚构字幕测试：中文、日本語、한국어、العربية、עברית，还有纸船😀。",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\n虚构字幕测试：中文、日本語、한국어、العربية、עברית，还有纸船😀。\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\n小船沿河前行，大家听见钟声。文字与换行保持原样，星光照着水面🌟。\r\n"
+  },
+  {
+    "encoding": "utf-16-le",
+    "file": "utf16le.srt",
+    "contentType": "text/plain",
+    "bom": "",
+    "dialogue": "虚构字幕测试：中文、日本語、한국어、العربية、עברית，还有纸船😀。",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\n虚构字幕测试：中文、日本語、한국어、العربية、עברית，还有纸船😀。\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\n小船沿河前行，大家听见钟声。文字与换行保持原样，星光照着水面🌟。\r\n"
+  },
+  {
+    "encoding": "utf-16-be",
+    "file": "utf16be.srt",
+    "contentType": "text/plain",
+    "bom": "",
+    "dialogue": "虚构字幕测试：中文、日本語、한국어、العربية、עברית，还有纸船😀。",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\n虚构字幕测试：中文、日本語、한국어、العربية、עברית，还有纸船😀。\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\n小船沿河前行，大家听见钟声。文字与换行保持原样，星光照着水面🌟。\r\n"
+  },
+  {
+    "encoding": "utf-16-le",
+    "file": "utf16le-bom.srt",
+    "contentType": "text/plain",
+    "bom": "fffe",
+    "dialogue": "虚构字幕测试：中文、日本語、한국어、العربية、עברית，还有纸船😀。",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\n虚构字幕测试：中文、日本語、한국어、العربية、עברית，还有纸船😀。\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\n小船沿河前行，大家听见钟声。文字与换行保持原样，星光照着水面🌟。\r\n"
+  },
+  {
+    "encoding": "utf-16-be",
+    "file": "utf16be-bom.srt",
+    "contentType": "text/plain",
+    "bom": "feff",
+    "dialogue": "虚构字幕测试：中文、日本語、한국어、العربية、עברית，还有纸船😀。",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\n虚构字幕测试：中文、日本語、한국어、العربية、עברית，还有纸船😀。\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\n小船沿河前行，大家听见钟声。文字与换行保持原样，星光照着水面🌟。\r\n"
+  },
+  {
+    "encoding": "utf-32-le",
+    "file": "utf32le-bom.srt",
+    "contentType": "text/plain",
+    "bom": "fffe0000",
+    "dialogue": "虚构字幕测试：中文、日本語、한국어、العربية、עברית，还有纸船😀。",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\n虚构字幕测试：中文、日本語、한국어、العربية、עברית，还有纸船😀。\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\n小船沿河前行，大家听见钟声。文字与换行保持原样，星光照着水面🌟。\r\n"
+  },
+  {
+    "encoding": "utf-32-be",
+    "file": "utf32be-bom.srt",
+    "contentType": "text/plain",
+    "bom": "0000feff",
+    "dialogue": "虚构字幕测试：中文、日本語、한국어、العربية、עברית，还有纸船😀。",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\n虚构字幕测试：中文、日本語、한국어、العربية、עברית，还有纸船😀。\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\n小船沿河前行，大家听见钟声。文字与换行保持原样，星光照着水面🌟。\r\n"
+  },
+  {
+    "encoding": "gb18030",
+    "file": "gb18030.srt",
+    "contentType": "text/plain",
+    "bom": "",
+    "dialogue": "这是一份虚构字幕，纸船😀沿着清澈的河水前行，大家逐行检查文字。",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\n这是一份虚构字幕，纸船😀沿着清澈的河水前行，大家逐行检查文字。\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\n岸边的钟声提醒我们准时出发，夜空中的星光🌟映在水面上。\r\n"
+  },
+  {
+    "encoding": "shift_jis",
+    "file": "shift-jis.srt",
+    "contentType": "text/plain",
+    "bom": "",
+    "dialogue": "これは架空の字幕です。文字と改行が正しく読めることを確かめています。",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\nこれは架空の字幕です。文字と改行が正しく読めることを確かめています。\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\n紙の船が静かな川を進み、岸辺の鐘が出発の時刻を知らせます。\r\n"
+  },
+  {
+    "encoding": "euc_jp",
+    "file": "euc-jp.srt",
+    "contentType": "text/plain",
+    "bom": "",
+    "dialogue": "これは架空の字幕です。文字と改行が正しく読めることを確かめています。",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\nこれは架空の字幕です。文字と改行が正しく読めることを確かめています。\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\n紙の船が静かな川を進み、岸辺の鐘が出発の時刻を知らせます。\r\n"
+  },
+  {
+    "encoding": "iso2022_jp",
+    "file": "iso2022-jp.srt",
+    "contentType": "text/plain",
+    "bom": "",
+    "dialogue": "これは架空の字幕です。文字と改行が正しく読めることを確かめています。",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\nこれは架空の字幕です。文字と改行が正しく読めることを確かめています。\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\n紙の船が静かな川を進み、岸辺の鐘が出発の時刻を知らせます。\r\n"
+  },
+  {
+    "encoding": "euc_kr",
+    "file": "euc-kr.srt",
+    "contentType": "text/plain",
+    "bom": "",
+    "dialogue": "이것은 가상의 자막입니다. 글자와 줄바꿈이 올바르게 보이는지 확인합니다.",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\n이것은 가상의 자막입니다. 글자와 줄바꿈이 올바르게 보이는지 확인합니다.\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\n종이배가 맑은 강을 천천히 지나고 강가의 종소리가 출발 시간을 알려 줍니다.\r\n"
+  },
+  {
+    "encoding": "cp1251",
+    "file": "windows-1251.srt",
+    "contentType": "text/plain",
+    "bom": "",
+    "dialogue": "Это вымышленные субтитры, мы проверяем каждую строку и сохраняем переносы.",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\nЭто вымышленные субтитры, мы проверяем каждую строку и сохраняем переносы.\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\nБумажный кораблик плывёт по тихой реке, а звон колокола сообщает время отправления.\r\n"
+  },
+  {
+    "encoding": "koi8_r",
+    "file": "koi8-r.srt",
+    "contentType": "text/plain",
+    "bom": "",
+    "dialogue": "Это вымышленные субтитры, мы проверяем каждую строку и сохраняем переносы.",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\nЭто вымышленные субтитры, мы проверяем каждую строку и сохраняем переносы.\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\nБумажный кораблик плывёт по тихой реке, а звон колокола сообщает время отправления.\r\n"
+  },
+  {
+    "encoding": "cp1252",
+    "file": "windows-1252.srt",
+    "contentType": "text/plain",
+    "bom": "",
+    "dialogue": "Voici des sous-titres fictifs : « Le café coûte 3 € », dit la petite horloge.",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\nVoici des sous-titres fictifs : « Le café coûte 3 € », dit la petite horloge.\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\nUn bateau de papier avance près de la rivière, puis la cloche annonce le départ à huit heures.\r\n"
+  },
+  {
+    "encoding": "cp1250",
+    "file": "windows-1250.srt",
+    "contentType": "text/plain",
+    "bom": "",
+    "dialogue": "To są fikcyjne napisy, czytamy każdą linię wyraźnie i zachowujemy podział tekstu.",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\nTo są fikcyjne napisy, czytamy każdą linię wyraźnie i zachowujemy podział tekstu.\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\nPapierowa łódka płynie po spokojnej rzece, a dźwięk dzwonu przypomina o porze wypłynięcia.\r\n"
+  },
+  {
+    "encoding": "iso8859_2",
+    "file": "iso8859-2.srt",
+    "contentType": "text/plain",
+    "bom": "",
+    "dialogue": "To są fikcyjne napisy, czytamy każdą linię wyraźnie i zachowujemy podział tekstu.",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\nTo są fikcyjne napisy, czytamy każdą linię wyraźnie i zachowujemy podział tekstu.\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\nPapierowa łódka płynie po spokojnej rzece, a dźwięk dzwonu przypomina o porze wypłynięcia.\r\n"
+  },
+  {
+    "encoding": "cp1253",
+    "file": "windows-1253.srt",
+    "contentType": "text/plain",
+    "bom": "",
+    "dialogue": "Αυτοί είναι φανταστικοί υπότιτλοι, διαβάζουμε καθαρά κάθε γραμμή του κειμένου.",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\nΑυτοί είναι φανταστικοί υπότιτλοι, διαβάζουμε καθαρά κάθε γραμμή του κειμένου.\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\nΤο χάρτινο καράβι ταξιδεύει στο ήρεμο ποτάμι και η καμπάνα αναγγέλλει την ώρα αναχώρησης.\r\n"
+  },
+  {
+    "encoding": "cp1254",
+    "file": "windows-1254.srt",
+    "contentType": "text/plain",
+    "bom": "",
+    "dialogue": "Bunlar kurmaca altyazılardır, her satırı açıkça okuyor ve satır sonlarını koruyoruz.",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\nBunlar kurmaca altyazılardır, her satırı açıkça okuyor ve satır sonlarını koruyoruz.\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\nKâğıttan yapılmış küçük tekne sessiz nehirde ilerlerken kıyıdaki çan hareket saatini bildiriyor.\r\n"
+  },
+  {
+    "encoding": "cp1255",
+    "file": "windows-1255.srt",
+    "contentType": "text/plain",
+    "bom": "",
+    "dialogue": "זֶהוּ כִּתּוּב נִסְיוֹנִי, אָנוּ קוֹרְאִים כָּל שׁוּרָה בְּבֵרוּר.",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\nזֶהוּ כִּתּוּב נִסְיוֹנִי, אָנוּ קוֹרְאִים כָּל שׁוּרָה בְּבֵרוּר.\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\nסִירַת נְיָר שָׁטָה בַּנָּהָר הַשָּׁקֵט, וְצִלְצוּל הַפַּעֲמוֹן מַכְרִיז עַל שְׁעַת הַיְּצִיאָה.\r\n"
+  },
+  {
+    "encoding": "cp1256",
+    "file": "windows-1256.srt",
+    "contentType": "text/plain",
+    "bom": "",
+    "dialogue": "هذه ترجمة خيالية، نقرأ كل سطر بوضوح ونحتفظ بفواصل الأسطر كما هي.",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\nهذه ترجمة خيالية، نقرأ كل سطر بوضوح ونحتفظ بفواصل الأسطر كما هي.\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\nيسير القارب الورقي ببطء على النهر الهادئ ويعلن صوت الجرس موعد الانطلاق.\r\n"
+  },
+  {
+    "encoding": "cp874",
+    "file": "windows-874.srt",
+    "contentType": "text/plain",
+    "bom": "",
+    "dialogue": "นี่คือคำบรรยายสมมติ เราตรวจสอบตัวอักษรและเก็บการขึ้นบรรทัดใหม่ไว้ตามเดิม",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\nนี่คือคำบรรยายสมมติ เราตรวจสอบตัวอักษรและเก็บการขึ้นบรรทัดใหม่ไว้ตามเดิม\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\nเรือกระดาษลอยไปตามแม่น้ำอย่างช้า ๆ และเสียงระฆังบอกเวลาออกเดินทาง\r\n"
+  },
+  {
+    "encoding": "cp1258",
+    "file": "windows-1258.srt",
+    "contentType": "text/plain",
+    "bom": "",
+    "dialogue": "Đây là phụ đề thử nghiệm, chúng ta đọc rõ từng dòng.",
+    "text": "1\r\n00:00:01,000 --> 00:00:04,000\r\nĐây là phụ đề thử nghiệm, chúng ta đọc rõ từng dòng.\r\n\r\n2\r\n00:00:06,000 --> 00:00:09,000\r\nChiếc thuyền giấy trôi chậm trên sông, tiếng chuông báo giờ khởi hành.\r\n"
+  }
+]

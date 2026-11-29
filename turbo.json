@@ -95,13 +95,20 @@
       "cache": false,
       "persistent": true
     },
+    "@115master/player-drivers#test:watch:compiled": {
+      "dependsOn": ["build"],
+      "with": ["@115master/player-drivers#dev"],
+      "cache": false,
+      "persistent": true
+    },
     "@115master/ui#test:watch": {
       "dependsOn": ["build"],
       "cache": false,
       "persistent": true
     },
-    "test:ui": {
+    "@115master/monkey#test:ui": {
       "dependsOn": ["^build"],
+      "with": ["@115master/player-drivers#dev"],
       "cache": false,
       "persistent": true
     },

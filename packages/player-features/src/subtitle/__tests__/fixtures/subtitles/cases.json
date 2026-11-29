@@ -1,0 +1,3808 @@
+[
+  {
+    "file": "subtitleedit/test.srt",
+    "format": "srt",
+    "source": "https://github.com/SubtitleEdit/subtitleedit/blob/439b85eb17059b31339d92fca2fde33e781a6b86/tests/seconv/Fixtures/test.srt",
+    "sha256": "a7f24bf17a3b99f9f6101b0223fa915cac138cf7b6a2288ca0aa11c37414ffbb",
+    "expected": [
+      {
+        "startSeconds": 1,
+        "endSeconds": 4,
+        "text": "Hello, World!"
+      },
+      {
+        "startSeconds": 5,
+        "endSeconds": 8,
+        "text": "This is a test subtitle."
+      },
+      {
+        "startSeconds": 10,
+        "endSeconds": 13,
+        "text": "Testing SeConv subtitle converter."
+      }
+    ]
+  },
+  {
+    "file": "subtitleedit/test2.srt",
+    "format": "srt",
+    "source": "https://github.com/SubtitleEdit/subtitleedit/blob/439b85eb17059b31339d92fca2fde33e781a6b86/tests/seconv/Fixtures/test2.srt",
+    "sha256": "243d5c7a2741bc161a8db99d42d5fb335e64e410659f782dea38e561eb178562",
+    "expected": [
+      {
+        "startSeconds": 1.5,
+        "endSeconds": 3.5,
+        "text": "Second test file"
+      },
+      {
+        "startSeconds": 5,
+        "endSeconds": 7,
+        "text": "Another subtitle line"
+      }
+    ]
+  },
+  {
+    "file": "subtitleedit/test.vtt",
+    "format": "vtt",
+    "source": "https://github.com/SubtitleEdit/subtitleedit/blob/439b85eb17059b31339d92fca2fde33e781a6b86/tests/seconv/Fixtures/test.vtt",
+    "sha256": "01ca275676ce3619db1dbf034050b6ebf8609ae42d645c4dfd99040177f81f0b",
+    "expected": [
+      {
+        "startSeconds": 1,
+        "endSeconds": 4,
+        "text": "Hello, World!"
+      },
+      {
+        "startSeconds": 5,
+        "endSeconds": 8,
+        "text": "This is a test subtitle."
+      },
+      {
+        "startSeconds": 10,
+        "endSeconds": 13,
+        "text": "Testing SeConv subtitle converter."
+      }
+    ]
+  },
+  {
+    "file": "subtitleedit/test2.vtt",
+    "format": "vtt",
+    "source": "https://github.com/SubtitleEdit/subtitleedit/blob/439b85eb17059b31339d92fca2fde33e781a6b86/tests/seconv/Fixtures/test2.vtt",
+    "sha256": "67d35a0d64a0f670c3ccf5f0652a246b6dc1a20031b9fe2bd3f72ff06705c377",
+    "expected": [
+      {
+        "startSeconds": 1.5,
+        "endSeconds": 3.5,
+        "text": "Second test file"
+      },
+      {
+        "startSeconds": 5,
+        "endSeconds": 7,
+        "text": "Another subtitle line"
+      }
+    ]
+  },
+  {
+    "file": "subtitleedit/test.ass",
+    "format": "ass",
+    "source": "https://github.com/SubtitleEdit/subtitleedit/blob/439b85eb17059b31339d92fca2fde33e781a6b86/tests/seconv/Fixtures/test.ass",
+    "sha256": "42c18dafea95a781f458a6ac4fb17dc6d3700bbebfc7bd3aa6d7e5c8683f9e4f",
+    "expected": [
+      {
+        "startSeconds": 1,
+        "endSeconds": 4,
+        "text": "Hello, World!"
+      },
+      {
+        "startSeconds": 5,
+        "endSeconds": 8,
+        "text": "This is a test subtitle."
+      },
+      {
+        "startSeconds": 10,
+        "endSeconds": 13,
+        "text": "Testing SeConv subtitle converter."
+      }
+    ]
+  },
+  {
+    "file": "subtitleedit/test.ssa",
+    "format": "ssa",
+    "source": "https://github.com/SubtitleEdit/subtitleedit/blob/439b85eb17059b31339d92fca2fde33e781a6b86/tests/seconv/Fixtures/test.ssa",
+    "sha256": "94247af76488696e29c067021aa341365a82b71ab3771eb45aea9aed536598fe",
+    "expected": [
+      {
+        "startSeconds": 1,
+        "endSeconds": 4,
+        "text": "Hello, World!"
+      },
+      {
+        "startSeconds": 5,
+        "endSeconds": 8,
+        "text": "This is a test subtitle."
+      },
+      {
+        "startSeconds": 10,
+        "endSeconds": 13,
+        "text": "Testing SeConv subtitle converter."
+      }
+    ]
+  },
+  {
+    "file": "libass/sub1.ass",
+    "format": "ass",
+    "source": "https://github.com/libass/libass/blob/21b5a54fceff49c126c201d4b51c6445287a5072/compare/test/sub1.ass",
+    "sha256": "97251429c2cb3384ed38439e85dce94859fbb2148f866224fbb2be1a8c4dc557",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 4,
+        "text": "A"
+      }
+    ]
+  },
+  {
+    "file": "libass/sub2.ass",
+    "format": "ass",
+    "source": "https://github.com/libass/libass/blob/21b5a54fceff49c126c201d4b51c6445287a5072/compare/test/sub2.ass",
+    "sha256": "87892447d044f9e84c768a4eefde6b3216466894711b42a3130925a78d07c26a",
+    "expected": [
+      {
+        "startSeconds": 150,
+        "endSeconds": 155,
+        "text": "Test_"
+      }
+    ]
+  },
+  {
+    "file": "wpt/arrows.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/arrows.vtt",
+    "sha256": "8cf28c41682efcd1470248e959c517083e4a24d2b074d89d99dbdc4a0cc209b7",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text0"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text1"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text2"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text3"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text4"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text5"
+      }
+    ]
+  },
+  {
+    "file": "wpt/comment-in-cue-text.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/comment-in-cue-text.vtt",
+    "sha256": "8ba23469de21e451275329f5d4568e10b0373230acd9776806849e7e41eb7221",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "NOTE text"
+      },
+      {
+        "startSeconds": 1,
+        "endSeconds": 2,
+        "text": "NOTE text\nNOTE text2"
+      }
+    ]
+  },
+  {
+    "file": "wpt/ids.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/ids.vtt",
+    "sha256": "af9040ec8589177021cfdba56f55d920ecb6ada1dbe2dd7ef2baa9a34b3c34a3",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text0"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text1"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text2"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text3"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text4"
+      }
+    ]
+  },
+  {
+    "file": "wpt/ids-across-style-block.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/ids-across-style-block.vtt",
+    "sha256": "1d994ad9b1e28a67a117bff7f24f810e3ab8267174b658a6bb58057bc3a35edc",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text"
+      }
+    ]
+  },
+  {
+    "file": "wpt/newlines.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/newlines.vtt",
+    "sha256": "c99059ca0224d191bd1bc02cd30979b633ae6c32959c49b71b61d400297122fa",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text0"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text1"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text2"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text3"
+      }
+    ]
+  },
+  {
+    "file": "wpt/stylesheets.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/stylesheets.vtt",
+    "sha256": "ff52da95521e9d348f9b13cb343fe328fe6c882af270f0a62c4b4384604c9b98",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text"
+      }
+    ]
+  },
+  {
+    "file": "wpt/timings-omitted-hours.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/timings-omitted-hours.vtt",
+    "sha256": "5ded133d08ae7deb7dee8a502e24121c22596bf851a247d06f0ff5029d46b296",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text0"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text1"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text2"
+      }
+    ]
+  },
+  {
+    "file": "wpt/timings-60.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/timings-60.vtt",
+    "sha256": "0fb1a3b757fc1198efd2d62abb22425b049ab9999b748539251138bb6596e436",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 216001,
+        "text": "text1"
+      },
+      {
+        "startSeconds": 216000,
+        "endSeconds": 216001,
+        "text": "text2"
+      }
+    ]
+  },
+  {
+    "file": "wpt/timings-too-short.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/timings-too-short.vtt",
+    "sha256": "112d1d8df5ad03ae3ed963e257264077d0db6bc1ef68aebb7067ae85c91ef3ee",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text0"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text1"
+      }
+    ]
+  },
+  {
+    "file": "wpt/timings-too-long.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/timings-too-long.vtt",
+    "sha256": "ec14d07563b60f55b4e6eed6d3875361afcf9289d22039d306bc86ad0169172d",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text0"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text1"
+      }
+    ]
+  },
+  {
+    "file": "wpt/whitespace-chars.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/whitespace-chars.vtt",
+    "sha256": "288513e45488ac3081148655468a127d6b3b0c96d29d0a6ad210f8a89d1b952d",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text0"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text1"
+      },
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text2"
+      }
+    ]
+  },
+  {
+    "file": "wpt/header-timings.vtt",
+    "format": "vtt",
+    "source": "https://github.com/web-platform-tests/wpt/blob/52fda41f4244f2c224df0dd253d12c5f9bcdedab/webvtt/parsing/file-parsing/tests/support/header-timings.vtt",
+    "sha256": "120478aac00b3f183655aabdd19a4b5f5630c9f68bfd7f1a66d8f6cfc9d6412e",
+    "expected": [
+      {
+        "startSeconds": 0,
+        "endSeconds": 1,
+        "text": "text"
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_en.srt",
+    "format": "srt",
+    "source": "https://media.xiph.org/sintel/subtitles/sintel_en.srt",
+    "sha256": "4ed7e1f1bc5ff69fe33606960e4c048ba6766237bf33b132fef76e1a92cb64b2",
+    "encoding": "utf-8",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "This blade has a dark past."
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "It has shed much innocent blood."
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "You're a fool for traveling alone,\nso completely unprepared."
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "You're lucky your blood's still flowing."
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "Thank you."
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "So..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "What brings you to\nthe land of the gatekeepers?"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "I'm searching for someone."
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "Someone very dear?\nA kindred spirit?"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "A dragon."
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "A dangerous quest for a lone hunter."
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "I've been alone for\nas long as I can remember."
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "We're almost done. Shhh..."
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "Hey, sit still."
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "Good night, Scales."
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "Get him, Scales! Come on!"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "Scales?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "Yeah! Come on!"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "Scales!"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "I have failed."
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "You've only failed to see..."
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "These are dragon lands, Sintel."
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "You are closer than you know."
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "Scales!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "Scales?"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "Scales..."
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_chs.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_chs.srt",
+    "sha256": "459c14dfd101dee30cb8271e2b68667c657c5dc976bba73a4259d9794efa45dd",
+    "encoding": "gbk",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "这把刀有段黑暗的过去"
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "它沾染了太多无辜者的鲜血"
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "你竟然愚蠢到独自旅行，并且毫无准备"
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "你应该对自己还活着感到幸运"
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "谢谢"
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "那么..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "你为何要来到守门人的领地？"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "我在寻找一个人"
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "某人，一个很亲的人吗？很好的人？"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "一只龙"
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "一名孤独猎手的危险任务"
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "我从记事起就是独自一人了"
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "我们快好了。嘘……"
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "嗨，坐好"
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "晚安，史科尔斯"
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "抓住它，史科尔斯！加油！"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "史科尔斯?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "好样的！加油！"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "史科尔斯！"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "我已经失败了"
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "你只是没有看到……"
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "这是龙的领地，辛特尔"
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "比你想的还要接近"
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "史科尔斯！"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "史科尔斯？"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "史科尔斯……"
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_cn.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_cn.srt",
+    "sha256": "6eebcbf9a42cf4f8db0daee8dee1d2eaced18a2f74d1c33772b5ec8ac577a2d0",
+    "encoding": "utf-16le",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "这把刀有一段黑暗的历史"
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "它沾满了太多无辜者的鲜血"
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "你毫无准备就孤身前来，真是蠢到家了"
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "你还活着已经算是很走运了"
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "谢谢"
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "那么......"
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "是什么指引你来到了这片守护者之地？"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "为了找人"
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "那人一定很重要吧？你的真情知己？"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "她是一条龙"
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "孤身一人前往寻找可是很危险的"
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "这种孤独伴随我多久早已记不清了"
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "就快弄好了，嘘......"
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "嗨，坐那别动"
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "晚安啦，小麟"
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "追上它，小麟！加油哦！"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "小麟？"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "不错哦！加油！"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "小麟！"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "我失败了"
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "你只是败在盲目得去寻觅"
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "这里其实就是龙的国度了，辛泰奥"
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "你只是没有发觉离她有多近了"
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "小麟！"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "小麟？"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "小麟......"
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_zh.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_zh.srt",
+    "sha256": "9f8365c9d780bd5d69c217e680ee1be60cc10b621e1f304f0716a3c215966da5",
+    "encoding": "utf-8",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "這把刀有著一段黑暗的過去"
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "上面沾滿了太多無辜的鮮血"
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "毫無準備地一個人來到這裡  真是愚蠢"
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "你該慶幸你的心臟還在跳"
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "謝謝"
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "那麼..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "是什麼風把你吹到這守門人之地?"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "我在找人"
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "很親近的人?\n知心的朋友?"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "是一條龍"
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "對一個孤單的獵人來說  這是個危險的任務"
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "從我還有印象以來\n我一直都是一個人"
+      },
+      {
+        "startSeconds": 206.25,
+        "endSeconds": 210.5,
+        "text": "嘘...  就快好了"
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "嘿  別亂動"
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "晚安  小鱗"
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "抓住他  小鱗!  快呀!"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "小鱗?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "耶!  飛呀!"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "小鱗!"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "我沒能成功"
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "你只是沒能看見..."
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "這裡是龍的國度  辛特爾"
+      },
+      {
+        "startSeconds": 460.65,
+        "endSeconds": 464.0,
+        "text": "你比你認為的還接近"
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "小鱗!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "小鱗?"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "小鱗..."
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_ar.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_ar.srt",
+    "sha256": "7d94f3f9030ea523fcd579774e026fb2f18948edbb3d2f22bf440e152e9d4c19",
+    "language": "阿拉伯语",
+    "encoding": "windows-1256",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "هذا النصل يملك ماضى مظلم"
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "لقد سفكت العديد من دماء الأبرياء."
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "أنت أحمق لسفرك لوحدك\nغير مستعد بالمره ."
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "انت محظوظ ان دمك مازال يتدفق"
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "شكرا لك"
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "أذا ..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "ما الذى أحضرك إلى\nأرض حراس البوابة ؟"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "أنا أبحث عن شخص ما."
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "شخص عزيز للغاية\nروح قريبة ؟"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "تنين."
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "مطلب خطير لصياد وحيد ."
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "لقد كنت وحيد\nطالما أتذكر."
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "لقد أوشكنا على الانتهاء . شششش ...."
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "أنت , أبق ثابتاً"
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "ليله سعيده , سكالس"
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "انقض عليه , سكالس , هيا"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "سكالس"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "هيا ! هلم بنا"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "سكالس !"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "لقد فشلت ."
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "؟انت فشلت فقط فى رؤية"
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "هذه هى أراضى التنين , سنتيل"
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "انت أقرب مما تعلم."
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "سكالس!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "سكالس؟"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "سكالس..."
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_he.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_he.srt",
+    "sha256": "d0c6818ceb2ef5935199d5ac29cb2f29fb390ea707c81445276d1543735a0d5b",
+    "language": "希伯来语",
+    "encoding": "windows-1255",
+    "expected": [
+      {
+        "startSeconds": 3.0,
+        "endSeconds": 7.0,
+        "text": "מוסד בלנדר מציג"
+      },
+      {
+        "startSeconds": 8.0,
+        "endSeconds": 13.0,
+        "text": "מיזם דוּרִיאָן לסרטים פתוחים"
+      },
+      {
+        "startSeconds": 13.0,
+        "endSeconds": 17.0,
+        "text": "הפקה של קרן בלנדר"
+      },
+      {
+        "startSeconds": 18.0,
+        "endSeconds": 23.0,
+        "text": "סרט זה הופק בתמיכתה של\nעמותת הסרטים ההולנדית"
+      },
+      {
+        "startSeconds": 24.0,
+        "endSeconds": 32.0,
+        "text": "תרגום לעברית: ירון שהרבני"
+      },
+      {
+        "startSeconds": 91.0,
+        "endSeconds": 97.0,
+        "text": "סינטל"
+      },
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": ".ללהב הזה יש עבר אפל"
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": ".הוא שפך כמויות רבות של דם חף מפשע"
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "לטייל כאן לבד ללא שום הכנות מראש\n.זו משאלת מוות"
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": ".יש לך מזל שעדיין זורם דם בעורקיך"
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": ".תודה לך"
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "...ובכן"
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "מה מביא אותך\n?לארץ שומרי הסף"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": ".אני מחפשת מישהו"
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "?מישהו יקר ללבך\n?נפש תאומה"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": ".דרקון"
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": ".משימה מסוכנת לציידת בודדה"
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "אני לבד מאז שאני מכירה\n.את עצמי"
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "...כמעט סיימנו. ששש"
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": ".הי, תפסיק לזוז"
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": ".לילה טוב סקיילס"
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "!תפוס אותו סקיילס! קדימה, תפוס אותו"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "?סקיילס"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "!כן! כל הכבוד"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "!סקיילס"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": ".זו הייתה טעות שלי"
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "...הטעות היא שלא הצלחת להבחין"
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": ".אלו אדמות של דרקונים, סינטל"
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": ".את קרובה יותר משנדמה לך"
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "!סקיילס"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "?סקיילס"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "...סקיילס"
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_ru.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_ru.srt",
+    "sha256": "8e6f8d3416971add6698cc1c3938504752e0f812711f1ac366e4a2ab3b305ba4",
+    "language": "俄语",
+    "encoding": "utf-8",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "О! Это копьё с темным прошлым."
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "Его лезвие выпило немало невинной крови."
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "Только глупец путешествует в одиночку,\nда еще без оружия."
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "Тебе повезло, что осталась жива."
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "Спасибо."
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "Раскажи,"
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "что привело тебя в страну\nхранителей?"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "Я ищу кое кого."
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "Кого-то очень дорогого?\nРодственную душу?"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "Дракона."
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "Опасное занятие для одиночки."
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "Сколько себя помню, \nя всегда была одна."
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "Уже почти всё. Шшшш..."
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "Спокойно!"
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "Спокойной ночи, Чешуйчик."
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "Взять, Чешуйчик! Давай!"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "Чешуйчик?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "Да! Давай!"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "Чешуйчик!"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "У меня ничего не получилось."
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "Не получилось только понять,"
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "что ты дошла до земли драконов, Синтэль."
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "И теперь ближе к цели,\nчем ты думаешь."
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "Чешуйчик!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "Чешуйчик?"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "Чешуйчик..."
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_fr.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_fr.srt",
+    "sha256": "9a15ca906821342af2b34aa324130272aec911733bd0465c619b95474753062a",
+    "language": "法语",
+    "encoding": "utf-8",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "Cette lame a un sombre passé."
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "Elle a fait couler bien du sang innocent."
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "Tu es bien idiote de voyager seule\nsans la moindre préparation."
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "Tu as de la chance que ton sang coule encore\ndans tes veines."
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "Merci."
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "Alors..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "Qu'est-ce qui t'amène\nsur la terre des gardiens ?"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "Je recherche quelqu'un."
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "Quelqu'un de très cher ?\nUne âme sœur ?"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "Un dragon."
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "Une quête dangereuse pour une chasseresse solitaire."
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "J'ai été seule\naussi longtemps que je m'en souvienne."
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "C'est bientôt fini. Chut..."
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "Ne bouge pas !"
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "Bonne nuit, Scales."
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "Attrape-la, Scales ! Vas-y !"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "Scales?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "Ouais ! Vas-y !"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "Scales !"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "J'ai échoué."
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "Tu n'as juste pas su ouvrir les yeux..."
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "Ce sont des terres à dragons, Sintel."
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "Tu es plus proche que tu ne le crois."
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "Scales!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "Scales?"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "Scales..."
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_jp.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_jp.srt",
+    "sha256": "865182d78d9d5df40192df19a1d0d91addcab91567bce08f7736bd9cd4086f0a",
+    "language": "日语",
+    "encoding": "utf-8",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "この剣には暗い過去が"
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "多くの罪なき人の血で汚れている"
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "そんな頼りないのに\n一人旅とは無茶なことを"
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "生きているのが不思議な位じゃ"
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "ありがとう"
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "で…"
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "なぜ「門番の地」に来たのかね？"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "探しているんです"
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "大切な人？\n親類かい？"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "ドラゴンを"
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "ハンター一人だと危険じゃな"
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "私は物心ついた時からずっと一人でした"
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "もう大丈夫だから…よしよし…"
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "ここに座って…"
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "おやすみ、スケール"
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "スケール！ 待ちなさい！"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "スケール？"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "ここよ！"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "スケール！"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "もうダメかも"
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "案ずるなシンテル"
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "ここは「ドラゴンの地」じゃ"
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "お前さんが思うよりずっと近い"
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "スケール！"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "スケール？"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "スケール…"
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_ko.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_ko.srt",
+    "sha256": "241f05979875655eaadf7ed98f5ae98cbb712845d33c80bc2fc540b349a61391",
+    "language": "韩语",
+    "encoding": "utf-8",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "이 칼날에는 어두운 과거가 있다."
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "많은 무고한 피가 서려 있군."
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "아무런 준비도 없이 혼자 다니다니, 바보같군."
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "여태 살아있는 게 행운이네."
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "감사합니다."
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "그런데..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "문지기들의 땅에는\n무슨 일로 찾아왔나?"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "찾는 게 있어서요."
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "아주 소중한 것인가 보군?\n가까운 친구인가?"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "용이요."
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "홀로 다니는 사냥꾼에게는 위험한 일이군."
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "저는 언제나 외톨이였어요."
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "거의 다 됐다. 쉿..."
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "가만히 있어."
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "잘 자, 비늘아."
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "잡아, 비늘아! 빨리!"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "비늘아?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "좋았어!"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "비늘아!"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "난 찾지 못했어요."
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "보지 못했을 뿐이겠지..."
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "여기는 용의 땅이란다, 신텔."
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "생각했던 것보다 가까이 있다."
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "비늘아!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "비늘이니?"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "비늘아..."
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_th.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_th.srt",
+    "sha256": "6e623af6fbe42d6d6ec89a6a65b3a8c3c98dc9ae0f78ff17afb6f98cbdbeadd4",
+    "language": "泰语",
+    "encoding": "windows-874",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "มีดเล่มนี้มีอดีตอันมืดมน"
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "มันหลั่งเลือดผู้บริสุทธิ์มามากมาย"
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "เจ้าโง่มากที่เดินทางโดยลำพัง\nช่างไม่รู้จักเตรียมตัว"
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "ยังโชคดีที่เลือดเจ้ายังไหลเวียนอยู่ในร่าง"
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "ขอบคุณ"
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "ว่าแต่..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "สิ่งใดนำเจ้ามาสู่ดินแดนแห่ง\nผู้ปกป้องประตู"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "ข้ากำลังตามหาคนๆหนึ่ง"
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "คนสำคัญรึ?\nญาติพี่น้อง?"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "มังกร"
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "ช่างเป็นภารกิจที่อันตรายนัก\nสำหรับนักล่าผู้โดดเดี่ยว"
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "ข้าอยู่อย่างโดดเดี่ยวมาตั้งแต่\nข้าจำความได้"
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "เราใกล้เสร็จแล้ว ชู่ววว..."
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "นี่ นั่งนิ่งๆสิ"
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "หลับฝันดีนะ สเกลส์"
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "จัดการมันเลย สเกลส์! เอาเลย!"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "สเกลส์?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "หยั่งงั้น! เอาเลย!"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "สเกลส์!"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "ข้าล้มเหลว"
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "เจ้าเพียงแค่ล้มเหลวที่จะประจักษ์แจ้ง"
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "ที่นี่คือดินแดนมังกร ซินเทล"
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "เจ้าเข้าใกล้กว่าที่เจ้ารู้"
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "สเกลส์!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "สเกลส์?"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "สเกลส์..."
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_bn.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_bn.srt",
+    "sha256": "a8bd9d5ab3311252982f39212c17c31c62c1a5ce8e30b38488f29a9d4d22c1f4",
+    "language": "孟加拉语",
+    "encoding": "utf-8",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "এই তরবারির অনেক কালিমালিপ্ত প্রাচীন কাহিনী আছে।"
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "নিরীহ অনেক রক্ত ক্ষয় হয়েছে এই তরবারির হাতে।"
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "এইভাবে অপ্রস্তুত অবস্থায়,\nএকা বেরিয়ে পড়া অত্যন্ত বোকামি হয়েছে তোমার।"
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "তুমি যে এখনো জীবিত আছো, এই তোমার সৌভাগ্য।"
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "ধন্যবাদ।"
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "তাহলে..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "প্রহরীদের দেশে কী উদ্দেশ্যে এসেছো?"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "আমি একজনকে খুঁজতে বেরিয়েছি"
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "খুব কাছের লোক?\nআপনজন?"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "একটি ড্র্যাগন।"
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "নিঃসঙ্গ সন্ধানীর পক্ষে অত্যন্ত দুর্গম এই অভিযান"
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "আমি কখন নিঃসঙ্গ ছিলাম না,\nতা এখন আর আমার মনে নেই।"
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "হয়ে গেছে তো। আর একটু..."
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "শান্ত থাকো, নড়বে না।"
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "শুভরাত্রী, স্কেইলস।"
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "স্কেইলস, ওকে ধরো! তাড়াতাড়ি!"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "স্কেইলস?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "হ্যাঁ হ্যাঁ! চলো!"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "স্কেইলস!"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "আমি ব্যর্থ হয়ে গেলাম।"
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "তুমি শুধুমাত্র দেখতে ব্যর্থ হয়েছ..."
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "এই দেশে ড্র্যাগনদের বশবাস, সিন্টেল।"
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "তুমি জানো না তুমি ওদের কত কাছে পৌছে গেছ।"
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "স্কেইলস!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "স্কেইলস?"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "স্কেইলস..."
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_ml.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_ml.srt",
+    "sha256": "e41eb29f8c7cfea4a2ca4ac452c382ce989cd795e25a6ea97c1ba0d83b46dcbf",
+    "language": "马拉雅拉姆语",
+    "encoding": "utf-8",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "ഈ ആയുധത്തിന് ഒരു ഇരുളടഞ്ഞ ഭൂതകാലമുണ്ട്.."
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "നിരവധി നിരപരാധികളുടെ ചോര ചിന്തിയ ആയുധം.."
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "ഈ തണുപ്പത്ത് ഏകനായി യാത്ര ചെയ്ത നീ തീര്‍ച്ചയായും ഒരു വിഡ്ഢിയാണ്.."
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "എങ്കിലും ഭാഗ്യം ഇപ്പോഴും കൂടെയുണ്ട്.. ചോരയുറയാതെ ജീവനോടെയിരിക്കുന്നത് അതു കൊണ്ട് മാത്രമാണ്"
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "നന്ദി...."
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "അതിരിക്കട്ടെ...."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "നിങ്ങള്‍ ഈ സ്ഥലത്ത് എങ്ങിനെ വന്നു പെട്ടു? എന്താണ് ഇവിടെയെത്താന്‍ കാരണം?"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "ഒരാളെ അന്വേഷിച്ചെത്തിയതാണിവിടെ.."
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "നിങ്ങള്‍ക്ക് വളരെ അടുപ്പമുള്ള ആരെങ്കിലും ആണോ? നിങ്ങളെപ്പോലെ തന്നെ ചിന്തിക്കുന്ന ഒരാള്‍?"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "ഒരു വ്യാളിയെ..."
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "എകനായ ഒരു വേട്ടക്കാരനെ സംബന്ധിച്ചിടത്തോളം അപകടകരമായ ഒരു ഉദ്യമം തന്നെ.."
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "ഓര്‍മ്മ വച്ച നാള്‍ മുതല്‍ ഞാന്‍ ഏകനായിരുന്നു.."
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "ഹേയ്.. അല്പം കൂടിയേ ഉള്ളൂ.."
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "അനങ്ങാതിരിക്കൂ.. സുഹൃത്തേ..."
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "ഗുഡ് നൈറ്റ് , സ്കേല്‍സ്"
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "വേഗമാകട്ടെ സ്കേല്‍സ്, അതിനെ പിടിക്കൂ.. വേഗം.."
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "സ്കേല്‍സ്..?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "ഹേയ്......"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "സ്കേല്‍സ്..!"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "ഞാന്‍ തോറ്റു.."
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "നീ അതിനെ കണ്ടിട്ടില്ല എന്ന് മാത്രമേയുള്ളൂ."
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "ഇത് വ്യാളിയുടെ സ്ഥലമാണ്,  സിന്റല്‍.."
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "നിനക്കറിയാവുന്നതിനേക്കള്‍ നീ അടുത്തെത്തിയിരിക്കുന്നു."
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "സ്കേല്‍സ്..!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "സ്കേല്‍സ്..?"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "സ്കേല്‍സ്..."
+      },
+      {
+        "startSeconds": 746.2,
+        "endSeconds": 750.8,
+        "text": "സംവിധാനം : കോളിന്‍ ലെവി"
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_pa.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_pa.srt",
+    "sha256": "3a54bf9b8b5f12b4ab780cddbf081c56a2a86327f60300a66f97e64d925a5dfb",
+    "language": "旁遮普语",
+    "encoding": "utf-8",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "ਇਹ ਬਲੇਡ ਦਾ ਅਤੀਤ ਭੈੜਾ ਹੈ।"
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "ਇਸ ਨੇ ਕਈ ਬੇਗੁਨਾਹਾਂ ਦਾ ਲਹੂ ਵਹਾਇਆ ਹੈ।"
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "ਤੂੰ ਬਿਲਕੁਲ ਮੂਰਖ ਹੈਂ, ਜੋ ਇੱਕਲੀ ਸਫ਼ਰ ਦੀ ਤਿਆਰ ਕਰ ਰਹੀ ਹੈ,\nਉਹ ਵੀ ਪੂਰੀ ਤਰ੍ਹਾਂ ਬਿਨਾਂ ਤਿਆਰ ਦੇ।"
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "ਤੇਰੀ ਚੰਗੀ ਕਿਸਮਤ ਹੈ ਕਿ ਜਿਹੜੀ ਹਾਲੇ ਤੱਕ ਜਿਉਂਦਾ ਹੈਂ।"
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "ਧੰਨਵਾਦ"
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "ਤਾਂ..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "ਚੌਂਕੀਦਾਰਾਂ ਦੀ ਦੁਨਿਆਂ ਵਿੱਚ\nਤੈਨੂੰ ਕੀ ਖਿੱਚ ਲੈ ਆਇਆ ਹੈ?"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "ਮੈਂ ਕਿਸੇ ਨੂੰ ਲੱਭ ਰਹੀ ਹਾਂ।"
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "ਕੋਈ ਬਹੁਤ ਹੀ ਪਿਆਰਾ?\nਕੋਈ ਦਿਆਲੂ ਆਤਮਾ?"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "ਇੱਕ ਦੈਂਤ।"
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "ਇੱਕਲੇ ਸ਼ਿਕਾਰੀ ਲਈ ਖਤਰਨਾਕ ਤਲਾਸ਼ ਹੈਐ।"
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "ਮੈਂ ਜਦੋਂ ਤੋਂ ਹੋਸ਼ ਸੰਭਾਲੀ ਹੈ,\nਮੈਂ ਇੱਕਲੀ ਹੀ ਹਾਂ।"
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "ਆਹ... ਅਸੀਂ ਬੱਸ ਨਿਬੇੜ ਹੀ ਲਿਆ।"
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "ਓਏ, ਚੁੱਪ ਬੈਠ।"
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "ਸਕੇਲਸ, ਗੁੱਡ ਨਾਈਟ।"
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "ਉਸ ਨੂੰ ਫੜੋ, ਸਕੇਲਸ! ਚੱਲ!"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "ਸਕੇਲਸ?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "ਹਾਂ ਬਿਲਕੁਲ! ਆ ਵੀ ਜਾ!"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "ਸਕੇਲਸ!"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "ਮੈਂ ਫੇਲ੍ਹ ਹੋ ਗਈ।"
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "ਤੂੰ ਸਿਰਫ਼ ਵੇਖਣ ਲਈ ਹੀ ਫੇਲ੍ਹ ਹੋਈ ਏ..."
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "ਸਿਗਟੇਲ, ਇਹ ਦੈਂਤਾਂ ਦੀ ਧਰਤੀ ਹੈ।"
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "ਜਿੰਨਾ ਤੂੰ ਜਾਣਦੀ ਹੈ, ਉਸ ਤੋਂ ਵੱਧ ਨੇੜੇ ਹੈ।"
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "ਸਕੇਲਸ!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "ਸਕੇਲਸ?"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "ਸਕੇਲਸ..."
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_fa.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_fa.srt",
+    "sha256": "8a5cd99a4032438f8aff3b30523494a243b9f4919425ebf2c2a34a9241347a64",
+    "language": "波斯语",
+    "encoding": "utf-8",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "این شمشیر گذشته تاریکی دارد."
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "خون های بسیاری ریخته؛"
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "تو برای تنها سفر کردن نادانی،\nخامی رو تو وجودت حس می کنم."
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "تو خوش شانسی که خونت هنوز جریان داره."
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "متشکرم."
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "بنابراین..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "سرزمین دروازه بان ها چه چیزی برای تو به ارمغان آورده ؟"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "من دنبال کسی می گردم."
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "یک شخص بسیار عزیز ؟\nروح یک خویشاوند ؟"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "یک اژدها."
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "یک تلاش خطرناک برای شکارچی تنها."
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "من تا زمانی که به یاد دارم تنها بودم."
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "ما تقریباً انجامش دادیم. ششش..."
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "هی، هنوز بشین."
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "شب بخیر, اسکالز."
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "بگیرش, اسکالز! بیا!"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "اسکالز؟"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "آره! بیا!"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "اسکالز!"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "من شکست خورم."
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "تو فقط در دیدن شکست خوردی..."
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "این سرزمین اژدها هاست، سینتل."
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "تو نزدیک تر از اونی که بدونی."
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "اسکالز!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "اسکالز?"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "اسکالز..."
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_vi.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_vi.srt",
+    "sha256": "68f75c34f25a78faddfccb02798b599286b45b8bc4a1e121fa41ae0cc4fb798e",
+    "language": "越南语",
+    "encoding": "utf-8",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "Thanh đao này có một quá khứ đen tối."
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "Nó đã nhuốm máu nhiều người vô tội."
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "Cô thật điên khi khi một mình như thế,\nhoàn toàn thiếu chuẩn bị."
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "Thật may là máu cô còn chảy."
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "Cám ơn ông."
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "Cho nên..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "Điều gì khiến cô đi đến mảnh đất\ncủa Người Gác Cổng này?"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "Tôi đang tìm một người."
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "Một người rất yêu thương?\nMột linh hồn đồng điệu?"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "Một con rồng."
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "Cuộc tìm kiếm gian truân của một thợ săn đơn độc."
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "Tôi luôn nhớ là mình chỉ có một mình ."
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "Chúng ta sắp xong rồi. Suỵt..."
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "Này, ngồi yên."
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "Ngủ ngon, Scales."
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "Bắt lấy nó, Scales! Bay đi!"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "Scales?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "Yeah! Tiếp nào!"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "Scales!"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "Tôi đã thất bại."
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "Cô chỉ thất bại để thấy..."
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "Đây là mảnh đất của rồng, Sintel."
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "Cô gần hơn cô tưởng."
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "Scales!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "Scales?"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "Scales..."
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_tr.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_tr.srt",
+    "sha256": "a84acadf72415cc5275667876e98c629fa36c446615d63b1e816e84aef09d0da",
+    "language": "土耳其语",
+    "encoding": "utf-8",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "Bu bıçağın karanlık bir geçmişi var."
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "Çok fazla masum kan döktü."
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "Bu kadar hazırlıksız ve yalnız başına\nseyahat etmekle aptallık ediyorsun."
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "Damarlarındaki kan hala aktığı için şanslısın."
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "Teşekkür ederim."
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "Pekala..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "Seni bekçilerinin diyarına \ngetiren nedir?"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "Birini arıyorum."
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "Çok sevdiğin birini?\nSana yakın bir ruh?"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "Bir ejderha."
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "Yalnız bir avcı için tehlikeli bir arayış."
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "Kendimi bildim bileli\nhep yalnız oldum."
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "Neredeyse bitti. Shhh..."
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "Hey, kımıldama."
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "İyi geceler, Scales."
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "Yakala onu, Scales! Haydi!"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "Scales?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "Evet! Haydi!"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "Scales!"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "Başarısız oldum."
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "Yalnızca görmeyi başaramadın..."
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "Burası ejdarhalar diyarı, Sintel."
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "Sandığından daha yakınsın."
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "Scales!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "Scales?"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "Scales..."
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_gr.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_gr.srt",
+    "sha256": "efe5d14b0b02f5cbd6a0274ff9ffb8937f728e52ba55e6f928f62830d3384703",
+    "language": "希腊语",
+    "encoding": "utf-8",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "Αυτή η λεπίδα έχει σκοτεινό παρελθόν."
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "Έχει χύσει πολύ αίμα αθώων."
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "Ανοησία σου να ταξιδεύεις μόνη,\nεντελώς απροετοίμαστη."
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "Είσαι τυχερή που ακόμη ρέει αίμα στις φλέβες σου."
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "Σε ευχαριστώ."
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "Λοιπόν..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "Τι σε φέρνει στη γη \nτων προστατών των πυλών;"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "Αναζητώ κάποιον."
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "Κάποιον πολύ αγαπημένο;\nΜια αδερφή ψυχή;"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "Ένα δράκο."
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "Επικίνδυνη αναζήτηση για μία μοναχική κυνηγό."
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "Είμαι μόνη από όταν\nθυμάμαι τον εαυτό μου."
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "Σχεδόν τελειώσαμε."
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "Έι, κάτσε ακίνητος."
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "Καληνύχτα, Σκέιλς."
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "Πιάσ' τον, Σκέιλς! Έλα!"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "Σκέιλς;"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "Ναι! Έλα!"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "Σκέιλς!"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "Απέτυχα."
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "Απέτυχες μόνο να δεις..."
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "Αυτή είναι η γη των δράκων, Σίντελ."
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "Είσαι πιο κοντά απ' όσο νομίζεις."
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "Σκέιλς!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "Σκέιλς;"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "Σκέιλς..."
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_pl.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_pl.srt",
+    "sha256": "6ae63dc9638ecd4e416d7ce130b57ffef58818078ff5749d0e1b2ffb6996ba19",
+    "language": "波兰语",
+    "encoding": "windows-1250",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "To ostrze ma mroczą przeszłość."
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "Wytoczyło wiele niewinnej krwi."
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "Jesteś szalona podróżując samotnie bez najmniejszego przygotowania."
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "Masz szczęście, że jeszcze żyjesz."
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "Dziękuję."
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "No więc..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "Co cię przywiodło do krainy Wartowników?"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "Poszukuję kogoś."
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "Kogoś bliskiego?\nBratnia dusza?"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "Smok."
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "Niebezpieczna to wyprawa dla samotnego łowcy."
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "Byłam samotna jak tylko sięgam pamięcią."
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "Już prawie skończyłam, ciiiii...."
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "Ej, siedź spokojnie."
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "Dobranoc, Scales."
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "Bierz ją Scales! Dalej!"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "Scales?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "Tak! Dobrze!"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "Scales!"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "Zawiodłam."
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "Zawiódł Cię tylko twój wzrok..."
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "To jest Smocza Włócznia..."
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "..jesteś bliżej niż myślisz."
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "Scales!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "Scales?"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "Scales..."
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_uk.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_uk.srt",
+    "sha256": "ae504d1b79f752f5853586517fb06ccb59666679c146167a7fa51b72b9e693fa",
+    "language": "乌克兰语",
+    "encoding": "utf-8",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "Це лезо має темне минуле."
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "Воно пролило багато невинної крові."
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "Ти нерозсудлива, подорожуючи наодинці,\nбез жодної підготовки."
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "Тобі пощастило, що твоя кров ще не застигла."
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "Дякую."
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "Тож..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "Що ж тебе привело\nдо землі вартових?"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "Я шукаю декого."
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "Когось дуже дорогого?\nДругу половинку?"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "Дракона."
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "Небезпечне завдання, як для відлюного мисливця."
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "Скільки себе пам'ятаю,\nстільки я сама."
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "Майже закінчила. Тссс…"
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "Ну, сиди тихіше."
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "На добраніч, Скалесе."
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "Узяти його, Скалесе! За ним!"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "Скалесе?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "Так! Нумо!"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "Скалесе!"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "Я не змогла."
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "Ти не змогла лише побачити…"
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "Це землі драконів, Сайнтело."
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "Ти ближче, ніж ти гадаєш."
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "Скалесе!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "Скалесе?"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "Скалесе…"
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_bg.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_bg.srt",
+    "sha256": "040eff3406a1bfabb87ad812ee02fef0dc225e84a0ef1afecf7f2d5f37e17647",
+    "language": "保加利亚语",
+    "encoding": "windows-1251",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "Това острие има тъмно минало."
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "Проляло е много невинна кръв."
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "Глупаво е да пътуваш\nсама и неподготвена."
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "Имаш късмет, че си жива."
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "Благодаря."
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "Та..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "Какво те води в земите\nна пазачите на портата?"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "Търся някого."
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "Някой много скъп?\nСродна душа?"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "Един дракон."
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "Опасно начинание за самотен ловец."
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "Винаги съм била сама."
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "Почти свършихме. Шшшш..."
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "Хей, стой мирен."
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "Лека нощ, Скейлс."
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "Хвани го, Скейлс!\nДавай!"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "Скейлс?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "Да, давай!"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "Скейлс!"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "Провалих се."
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "Единствено не си успяла да видиш..."
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "Това са земи на дракони, Синтел."
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "По-близо си, отколкото си мислиш."
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "Скейлс!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "Скейлс?"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "Скейлс..."
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_hu.srt",
+    "format": "srt",
+    "source": "https://download.blender.org/durian/subs/sintel_hu.srt",
+    "sha256": "a6b5890e5b1af7a80e923e5ba5efa2d4f67b1207acbe87b9c19d40581c510b27",
+    "language": "匈牙利语",
+    "encoding": "windows-1250",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "Sötét a múltja ennek a pengének."
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "Oly sok ártatlan vért ontott."
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "Őrültség így egyedül kószálni, \nteljesen felkészületlenül."
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "Szerencsés vagy, hogy a \nvéred még a testedben kering."
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "Köszönöm."
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "Nos..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "Mi szél hozott az őrzők földjére?"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "Keresek valakit."
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "Valakit, aki nagyon kedves számodra?\nEgy rokon lelket?"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "Egy sárkányt."
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "Veszélyes küldetés ez egy magányos harcosnak."
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "Egyedül vagyok, amióta \ncsak az eszemet tudom."
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "Már majdnem kész.\nShhh..."
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "Hé, maradj nyugton."
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "Jó éjt, Scales."
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "Kapd el, Scales!\nGyerünk!"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "Scales?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "Ez az! \nHajrá!"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "Scales!"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "Kudarcot vallottam."
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "Csak abban, hogy \nnem vetted észre..."
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "Ezek már sárkány földek, Sintel."
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "Közelebb vagy, mint ahogy hiszed."
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "Scales!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "Scales?"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "Scales..."
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_de.srt",
+    "format": "srt",
+    "source": "https://media.xiph.org/sintel/subtitles/sintel_de.srt",
+    "sha256": "47ddffc47bc38611d9e546b4c6b0ebcdb6c38ae6ccbf726168ad9fe2972c6732",
+    "language": "德语",
+    "encoding": "utf-8",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "Diese Klinge birgt eine finstere\nVergangenheit."
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "Durch sie wurde viel unschuldiges Blut\nvergossen."
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "Es ist töricht, so ganz allein und\nunvorbereitet zu reisen!"
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "Du kannst von Glück sagen, dass dein\nBlut noch in deinen Adern fließt."
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "Danke."
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "Also..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "...was führt dich in die Lande der\nTorwaechter?"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "Ich suche jemanden."
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "Ein teurer Freund?\nEine verwandte Seele?"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "Ein Drache."
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "Ein gefährliches Unterfangen für eine\neinsame Jägerin."
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "Ich bin einsam, solange ich mich\nerinnern kann."
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "Wir sind fast fertig. Ruhig..."
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "He, halt still."
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "Gute Nacht, Scales."
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "Los, hol ihn dir, Scales! Komm schon!"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "Scales?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "Ja! Vorwärts!"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "Scales!"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "Ich habe versagt."
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "Du hast es nur nicht vermocht, genauer\nhinzusehen."
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "Dies ist das Reich der Drachen, Sintel."
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "Du bist näher, als du ahnst."
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "Scales!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "Scales?"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "Scales..."
+      }
+    ]
+  },
+  {
+    "file": "sintel/sintel_es.srt",
+    "format": "srt",
+    "source": "https://media.xiph.org/sintel/subtitles/sintel_es.srt",
+    "sha256": "02672e534f02321121ea2b8cc7fdac634112b6689021d1f8ed01ed26adc0e639",
+    "language": "西班牙语",
+    "encoding": "utf-8",
+    "expected": [
+      {
+        "startSeconds": 107.25,
+        "endSeconds": 110.5,
+        "text": "Esta hoja tiene un pasado oscuro."
+      },
+      {
+        "startSeconds": 111.8,
+        "endSeconds": 115.8,
+        "text": "Ha derramado mucha sangre inocente."
+      },
+      {
+        "startSeconds": 118.0,
+        "endSeconds": 121.45,
+        "text": "Eres una tonta por viajar sola,\nsin ninguna preparación."
+      },
+      {
+        "startSeconds": 121.75,
+        "endSeconds": 124.8,
+        "text": "Tienes suerte de que aún\ncorra sangre por tus venas."
+      },
+      {
+        "startSeconds": 125.25,
+        "endSeconds": 126.3,
+        "text": "Gracias."
+      },
+      {
+        "startSeconds": 127.5,
+        "endSeconds": 129.0,
+        "text": "Entonces..."
+      },
+      {
+        "startSeconds": 129.4,
+        "endSeconds": 133.8,
+        "text": "Qué te trae a la tierra\nde los guardianes?"
+      },
+      {
+        "startSeconds": 135.0,
+        "endSeconds": 137.5,
+        "text": "Estoy buscando a alguien."
+      },
+      {
+        "startSeconds": 138.0,
+        "endSeconds": 142.2,
+        "text": "Alguien muy querido?\nUn alma gemela?"
+      },
+      {
+        "startSeconds": 143.4,
+        "endSeconds": 145.0,
+        "text": "Un dragón."
+      },
+      {
+        "startSeconds": 148.85,
+        "endSeconds": 151.75,
+        "text": "Una aventura peligrosa\npara una cazadora solitaria."
+      },
+      {
+        "startSeconds": 152.95,
+        "endSeconds": 155.87,
+        "text": "He estado sola desde\nque tengo memoria."
+      },
+      {
+        "startSeconds": 207.25,
+        "endSeconds": 210.5,
+        "text": "Ya casi terminamos. Shhh..."
+      },
+      {
+        "startSeconds": 210.75,
+        "endSeconds": 213.5,
+        "text": "Hey, quédate quieto."
+      },
+      {
+        "startSeconds": 228.25,
+        "endSeconds": 232.25,
+        "text": "Buenas noches, Scales."
+      },
+      {
+        "startSeconds": 250.35,
+        "endSeconds": 253.85,
+        "text": "Atrápalo, Scales! Vamos!"
+      },
+      {
+        "startSeconds": 265.25,
+        "endSeconds": 268.25,
+        "text": "Scales?"
+      },
+      {
+        "startSeconds": 304.0,
+        "endSeconds": 307.5,
+        "text": "Si! Vamos!"
+      },
+      {
+        "startSeconds": 338.75,
+        "endSeconds": 342.0,
+        "text": "Scales!"
+      },
+      {
+        "startSeconds": 445.85,
+        "endSeconds": 447.5,
+        "text": "He fallado."
+      },
+      {
+        "startSeconds": 452.8,
+        "endSeconds": 456.5,
+        "text": "Sólo fallaste en ver..."
+      },
+      {
+        "startSeconds": 457.8,
+        "endSeconds": 460.5,
+        "text": "Éstas son tierras de dragones, Sintel."
+      },
+      {
+        "startSeconds": 460.85,
+        "endSeconds": 464.0,
+        "text": "Estás más cerca de lo que crees."
+      },
+      {
+        "startSeconds": 557.6,
+        "endSeconds": 559.5,
+        "text": "Scales!"
+      },
+      {
+        "startSeconds": 621.6,
+        "endSeconds": 624.0,
+        "text": "Scales?"
+      },
+      {
+        "startSeconds": 626.2,
+        "endSeconds": 629.8,
+        "text": "Scales..."
+      }
+    ]
+  }
+]

@@ -16,6 +16,7 @@ import {
   DrawerTitle,
   FieldGroup,
   FieldRow,
+  formatError,
   Input,
   scrollbar,
   SegmentedControl,
@@ -50,7 +51,6 @@ import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
 import { useLockFn } from '@/hooks/useLockFn'
 import { I, Icon } from '@/icons'
 import { actionIcon } from '@/utils/action'
-import { formatError } from '@/utils/errorFeedback'
 import { getFilesItemId } from '@/utils/filesItem'
 import { canPickFile } from './fileSelection'
 import FileBrowserLocations from './locations/FileBrowserLocations'

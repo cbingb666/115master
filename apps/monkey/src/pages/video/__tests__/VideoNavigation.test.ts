@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { PlayerCoreType } from '@115master/player-session'
 import { DndRoot, ModalHost, PopupHost } from '@115master/ui'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -7,7 +8,6 @@ import { createApp, h } from 'vue'
 import { RouterView } from 'vue-router'
 import { appModal } from '@/app/modal'
 import { router } from '@/app/router'
-import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import VideoPage from '../VideoPage'
 

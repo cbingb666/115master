@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
 import type { PropType } from 'vue'
-import { Button, Image } from '@115master/ui'
+import { Button, FileName, Image } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useMediaQuery } from '@vueuse/core'
 import dayjs from 'dayjs'
@@ -8,7 +8,6 @@ import { computed, defineComponent, shallowRef } from 'vue'
 import FileIcon from '@/components/FileIcon/FileIcon'
 import { appearance, cardMoreButtonHover } from '@/components/FileItem/appearance'
 import FileItemCheckbox from '@/components/FileItem/FileItemCheckbox'
-import FileName from '@/components/FileName'
 import { ALL_FILES_LABEL } from '@/constants'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { I, Icon } from '@/icons'
@@ -135,7 +134,7 @@ export default defineComponent({
     function renderTime(className: string) {
       return (
         <time
-          class={['app-font-time ui-text-muted min-w-0', className]}
+          class={['ui-font-time ui-text-muted min-w-0', className]}
           datetime={deletedIso.value}
           title={deletedFull.value ? `删除时间：${deletedFull.value}` : undefined}
           aria-label={deletedFull.value ? `删除时间：${deletedFull.value}` : undefined}

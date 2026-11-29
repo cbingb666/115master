@@ -220,7 +220,7 @@ export function useFileAction({ keepPreviousVisible = false } = {}) {
       size: 'sm',
       keepPreviousVisible,
       inputLabel: '文件夹名称',
-      inputClass: 'app-field-soft',
+      inputClass: 'ui-field-soft',
       defaultValue,
       placeholder: '请输入文件夹名称',
       inputType: 'text',

@@ -1,14 +1,12 @@
+import type { ActionKey, ShortcutsPreference } from '@115master/player-features'
 import type { InputHandle } from '@115master/ui'
-import type { ActionKey, ShortcutsPreference } from '@/preferences/shortcuts/shortcuts.types'
+import { ACTION_GROUPS, EXPORT_FILE_PREFIX, formatKeyDisplay, useShortcutsModel } from '@115master/player-features'
 import { Button, FieldGroup, Input } from '@115master/ui'
 import { computed, defineComponent, inject, nextTick, shallowRef, Teleport, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { I, Icon } from '@/icons'
 import { VIDEO_SHORTCUTS } from '@/preferences/playerShortcuts'
-import { ACTION_GROUPS, EXPORT_FILE_PREFIX } from '@/preferences/shortcuts/shortcuts.const'
-import { formatKeyDisplay } from '@/preferences/shortcuts/shortcuts.utils'
-import { useShortcutsModel } from '@/preferences/shortcuts/useShortcutsModel'
 import { PreferencesSearchTargetKey } from './searchTarget'
 import ShortcutsItem from './Shortcuts/ShortcutsItem'
 import './PlayerShortcutsPreferences.css'
@@ -127,7 +125,7 @@ export default defineComponent({
               modelValue={searchQuery.value}
               onUpdate:modelValue={value => searchQuery.value = String(value)}
               size="sm"
-              class="app-field-soft"
+              class="ui-field-soft"
               aria-label="搜索快捷键"
               placeholder="搜索"
               v-slots={{

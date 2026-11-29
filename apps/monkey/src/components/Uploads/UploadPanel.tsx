@@ -3,11 +3,10 @@ import type { PropType } from 'vue'
 import type { TaskStatusTone } from '@/components/TaskStatusBadge'
 import type { UploadFeedback } from '@/uploads/presentation'
 import type { ClearableTaskStatus, TaskStatus, UploadTask } from '@/uploads/queue'
-import { ActionMenu, Button, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerTitle, Empty, Pagination, Popup, scrollbar, Tooltip, useModal } from '@115master/ui'
+import { ActionMenu, Button, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerTitle, Empty, FileName, Pagination, Popup, scrollbar, Tooltip, useModal } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, nextTick, ref, useId, watch } from 'vue'
-import FileName from '@/components/FileName'
 import FilePathSummary from '@/components/FilePath/FilePathSummary'
 import { TASK_ITEM_ACTION_BUTTON_CLASS, TaskItem, TaskItemDestination, TaskItemProgress } from '@/components/TaskItem'
 import TaskStatusBadge from '@/components/TaskStatusBadge'
@@ -553,7 +552,7 @@ const UploadPanel = defineComponent({
                         time: () => group.createdAt !== undefined
                           ? (
                               <time
-                                class="app-font-time shrink-0 whitespace-nowrap"
+                                class="ui-font-time shrink-0 whitespace-nowrap"
                                 datetime={new Date(group.createdAt).toISOString()}
                                 title={`创建时间：${format.dateTime(group.createdAt)}`}
                               >

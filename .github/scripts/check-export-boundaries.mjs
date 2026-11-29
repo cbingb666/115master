@@ -59,7 +59,7 @@ export {
 
 export {
   EventMitt,
-} from './mitt'
+} from '@115master/player-session'
 `
 /** fb7bc9d8^:apps/monkey/src/utils/cache/index.ts；f357dbbf7 引入。 */
 const historicalCache = `export { actressFaceCache, ActressFaceData } from './actressFaceCache'
@@ -73,7 +73,7 @@ export { videoCoverCache } from './videoCoverCache'
 `
 
 for (const [filePath, source, lines] of [
-  ['apps/monkey/src/components/XPlayer/events/index.ts', historicalEvents, [5]],
+  ['packages/player-ui/src/events/index.ts', historicalEvents, [5]],
   ['apps/monkey/src/utils/cache/index.ts', historicalCache, [1, 3, 7]],
 ]) {
   const errors = await messages(eslint, source, filePath, typeRule)

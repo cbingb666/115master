@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
 import type { PlayerPreferenceSection } from '../sections'
+import { PlayerCoreType } from '@115master/player-session'
 import { PopupHost } from '@115master/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
-import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
 import { userSettings } from '@/utils/userSettings'
 import PlayerPreferences from '../PlayerPreferences'
 

@@ -1,0 +1,63 @@
+- button "返回"
+- heading "(1/3)本地演示.MP4" [level=2]: (1/3) 本 地演示.MP4
+- text: 17.9 KB
+- button "评分"
+- button "取消收藏" [pressed]
+- button "更多文件操作"
+- navigation "目录":
+  - list:
+    - listitem:
+      - link "视频与字幕":
+        - /url: "#/drive/100"
+        - text: 视频 与字幕
+- group "文件标签":
+  - button "编辑标签：演示素材": 演示素材
+- group "当前字幕":
+  - button "查看字幕：本地演示" [expanded]:
+    - img "字幕"
+    - text: 本 地演示
+- group "播放器快捷操作":
+  - button "查看播放警告"
+  - button "搜索"
+  - button "播放列表"
+- status "播放状态": 正在播放
+- button "查看字幕时间轴": 这是本地生成的演示视频。
+- group "文件任务操作":
+  - button "磁力下载":
+    - img
+  - button "打开离线任务"
+  - button "打开上传任务"
+- button "上一集" [disabled]
+- button "暂停"
+- button "下一集"
+- group "音量控制":
+  - button "取消静音"
+- text: 00:01 / 00:03
+- button "Ultra"
+- button "更多"
+- button "画中画"
+- button "全屏F"
+- status
+- dialog "字幕":
+  - complementary "字幕预览":
+    - button "返回"
+    - heading "字幕内容" [level=2]
+    - button "复制下载链接"
+    - button "设置"
+    - button "关闭字幕内容面板"
+    - heading "本地演示" [level=3]
+    - text: SRT 网盘字幕
+    - button "搜索台词"
+    - button "显示原文"
+    - region "字幕正文":
+      - list:
+        - listitem:
+          - text: 00:00:00.000 → 00:00:01.500 这是本地生成的演示视频。
+          - button "从 00:00:00.000 播放"
+        - listitem:
+          - text: 00:00:01.500 → 00:00:03.000 字幕、媒体和文件操作都在浏览器本地运行。
+          - button "从 00:00:01.500 播放"
+    - button "定位当前"
+    - button "下载"
+    - button "使用中" [disabled]
+    - status

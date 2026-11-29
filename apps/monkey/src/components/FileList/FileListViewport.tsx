@@ -1,11 +1,10 @@
 import type { CollectionSelectionRect, EmptyLayout } from '@115master/ui'
 import type { Range } from '@tanstack/vue-virtual'
 import type { ComponentPublicInstance, PropType, SlotsType, StyleValue, VNodeChild } from 'vue'
-import { Empty, Loading, Skeleton, StatusFeedback } from '@115master/ui'
+import { Empty, errorFeedback, Loading, Skeleton, StatusFeedback } from '@115master/ui'
 import { defaultRangeExtractor, useVirtualizer, useWindowVirtualizer } from '@tanstack/vue-virtual'
 import { useEventListener, useResizeObserver, useThrottleFn } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onMounted, onUpdated, ref, shallowRef, watch } from 'vue'
-import { errorFeedback } from '@/utils/errorFeedback'
 import { group } from './layout'
 
 export type FileListViewportItem = object

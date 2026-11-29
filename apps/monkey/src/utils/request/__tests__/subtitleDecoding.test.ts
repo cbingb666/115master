@@ -1,10 +1,9 @@
 import type { GmResponseEvent, GmXmlhttpRequestOption } from 'vite-plugin-monkey/dist/client'
 import { Buffer } from 'node:buffer'
+import { parseSubtitlePreview, useSubtitlePreviewContent } from '@115master/player-features'
 import { subtitleSource } from '@115master/subtitle-source'
 import { describe, expect, it, vi } from 'vitest'
 import { effectScope, shallowRef } from 'vue'
-import { parseSubtitlePreview } from '@/components/SubtitlePreview/parseSubtitlePreview'
-import { useSubtitlePreviewContent } from '@/components/SubtitlePreview/useSubtitlePreviewContent'
 import { decodeSubtitleText } from '@/utils/encoding'
 import { GMRequest } from '../gmRequest'
 

@@ -1,0 +1,16 @@
+{
+  "extends": "@115master/tsconfig/base.json",
+  "compilerOptions": {
+    "composite": true,
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.tsbuildinfo",
+    "lib": ["ES2020", "ES2022.Intl", "DOM"],
+    "rootDir": "./src",
+    "types": ["vite/client"],
+    "declaration": true,
+    "declarationMap": true,
+    "outDir": "./dist",
+    "sourceMap": true
+  },
+  "include": ["src/**/*", "package.json"],
+  "exclude": ["src/**/__tests__"]
+}

@@ -75,6 +75,9 @@ export { FieldGroup } from './components/FieldGroup/FieldGroup'
 export type { FieldGroupElement, FieldGroupProps } from './components/FieldGroup/FieldGroup'
 export { FieldRow } from './components/FieldRow/FieldRow'
 export type { FieldRowAlign, FieldRowProps, FieldRowSlotProps } from './components/FieldRow/FieldRow'
+export { default as FileName } from './components/FileName'
+export type { FileNameMatchRange, FileNamePart } from './components/FileName'
+export { formatFileNameListSummary, renderFileNameToElement } from './components/FileName/fileName'
 export { FloatingDock } from './components/FloatingDock/FloatingDock'
 export type {
   FloatingDockContentKey,
@@ -202,6 +205,7 @@ export { Skeleton } from './components/Skeleton/Skeleton'
 export type { SkeletonProps, SkeletonShape } from './components/Skeleton/Skeleton'
 export { SliderRow } from './components/SliderRow/SliderRow'
 export type { SliderRowProps } from './components/SliderRow/SliderRow'
+export { errorFeedback, formatError } from './components/StatusFeedback/errorFeedback'
 export { StatusFeedback } from './components/StatusFeedback/StatusFeedback'
 export type {
   StatusFeedbackLayout,
@@ -225,6 +229,7 @@ export type {
   WatermarkOffset,
   WatermarkProps,
 } from './components/Watermark/Watermark'
+
 export { flyBadge, resolveDialogOrigin } from './flyBadge'
 export type { FlyBadgeColor, FlyBadgeOptions, FlyBadgePoint } from './flyBadge'
 export { bindMotionRoot, setMotionPreference, useReducedMotion } from './motion'

@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
+import type { Subtitle } from '@115master/player-features'
 import type { MaybeRefOrGetter } from 'vue'
-import type { Subtitle } from '@/components/XPlayer/types'
 import { onScopeDispose, shallowRef, toValue } from 'vue'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
 import { getFilesItemId, getSubtitleFileFormat } from '@/utils/filesItem'

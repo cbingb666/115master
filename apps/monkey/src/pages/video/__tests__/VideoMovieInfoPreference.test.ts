@@ -54,14 +54,16 @@ vi.mock('@115master/ui', async (original) => {
   }
 })
 
-vi.mock('@/components/XPlayer/XPlayer', async () => {
+vi.mock('@115master/player-ui', async () => {
   const { defineComponent, h } = await import('vue')
   return {
-    default: defineComponent({
+    PlayerControlSurface: defineComponent({ setup: (_, { slots }) => () => slots.default?.() }),
+    XPlayer: defineComponent({
       props: ['controlsDisabled', 'showPlaylist'],
       setup(props, { expose, slots }) {
         expose({
           wakeControls: () => { playerControlsVisible.value = true },
+          getShortcutTip: () => '',
           get hasOpenOverlay() {
             return props.showPlaylist
           },

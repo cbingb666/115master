@@ -22,34 +22,9 @@
   }
 }
 
-@utility app-font-time {
-  font-feature-settings: 'case' 1;
-  font-variant-numeric: tabular-nums;
-}
-
 @utility app-font-file-size {
   font-feature-settings: 'case' 1;
   font-variant-numeric: tabular-nums;
-}
-
-@utility app-file-name-wrap {
-  overflow-wrap: anywhere;
-  word-break: normal;
-  white-space: pre-wrap;
-  tab-size: 4;
-}
-
-@utility app-file-name-join {
-  &::before {
-    /* Keep adjacent filename parts together without adding to the name. */
-    content: '\2060';
-  }
-}
-
-/* Quiet fields retain the shared theme surface without a second frame. */
-@utility app-field-soft {
-  --ui-field-border: transparent;
-  --ui-field-border-hover: transparent;
 }
 
 @utility app-dialog-sider {
@@ -223,19 +198,6 @@
 }
 
 @layer components {
-  .app-file-name {
-    max-inline-size: 100%;
-    min-inline-size: 0;
-  }
-
-  .app-file-name-tail {
-    max-inline-size: 100%;
-    flex-shrink: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .app-sider-shortcut-icon {
     opacity: 0;
   }

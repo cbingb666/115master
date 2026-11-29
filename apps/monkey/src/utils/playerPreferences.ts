@@ -1,11 +1,9 @@
-import type { PreferredPlayerCore } from '@/preferences/playerCore'
-import type { ShortcutsPreference } from '@/preferences/shortcuts/shortcuts.types'
-import type { SubtitleAppearance } from '@/preferences/subtitleAppearance'
+import type { ShortcutsPreference, SubtitleAppearance } from '@115master/player-features'
+import type { PreferredPlayerCore } from '@115master/player-session'
 import type { ThumbnailQuality } from '@/preferences/thumbnailQuality'
+import { DEFAULT_SUBTITLE_APPEARANCE, normalizeShortcutsPreference, subtitleOutlineStyle } from '@115master/player-features'
+import { PlayerCoreType } from '@115master/player-session'
 import { isPlainObject, merge, pick } from 'lodash'
-import { PlayerCoreType } from '@/preferences/playerCore'
-import { normalizeShortcutsPreference } from '@/preferences/shortcuts/shortcuts.preference'
-import { DEFAULT_SUBTITLE_APPEARANCE, subtitleOutlineStyle } from '@/preferences/subtitleAppearance'
 import { normalizeThumbnailQuality } from '@/preferences/thumbnailQuality'
 
 /** 用户播放器偏好。 */

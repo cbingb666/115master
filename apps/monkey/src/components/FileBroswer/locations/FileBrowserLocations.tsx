@@ -1,8 +1,7 @@
 import type { PropType } from 'vue'
 import type { LocationGroup, LocationItem } from './locationCatalog'
-import { Loading } from '@115master/ui'
+import { FileName, Loading } from '@115master/ui'
 import { computed, defineComponent, ref } from 'vue'
-import FileName from '@/components/FileName'
 import LocationIcon from '@/components/LocationIcon/LocationIcon'
 import { I, Icon } from '@/icons'
 

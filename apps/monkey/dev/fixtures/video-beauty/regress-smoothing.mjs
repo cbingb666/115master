@@ -9,7 +9,7 @@ import { build } from 'vite'
 async function main() {
   const entry = process.argv[2]
     ? resolve(process.argv[2])
-    : fileURLToPath(new URL('../../../src/components/XPlayer/videoColor/engine/index.ts', import.meta.url))
+    : fileURLToPath(new URL('../../../../../packages/player-features/src/videoColor/engine/index.ts', import.meta.url))
   const built = await build({
     configFile: false,
     logLevel: 'error',

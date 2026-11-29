@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
+import type { SubtitlePreviewItem } from '@115master/player-features'
 import type { MaybeRefOrGetter } from 'vue'
-import type { SubtitlePreviewItem } from '@/components/SubtitlePreview'
 import { computed, onScopeDispose, shallowRef, toValue, watch } from 'vue'
 import { drive115 } from '@/utils/drive115Instance'
 import { getFilesItemId, getSubtitleFileFormat } from '@/utils/filesItem'

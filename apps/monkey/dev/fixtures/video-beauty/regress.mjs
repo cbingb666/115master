@@ -14,7 +14,7 @@ import { summarize } from './regress-summary.mjs'
 const fixtureDir = dirname(fileURLToPath(import.meta.url))
 const app = resolve(fixtureDir, '../../..')
 const dataDir = join(fixtureDir, 'data.local')
-const videoColorRoot = join(app, 'src/components/XPlayer/videoColor')
+const videoColorRoot = resolve(app, '../../packages/player-features/src/videoColor')
 const engineDir = join(videoColorRoot, 'engine')
 const beautyDir = join(videoColorRoot, 'beauty')
 const visionBundle = fileURLToPath(import.meta.resolve('@mediapipe/tasks-vision'))
@@ -195,7 +195,6 @@ async function bundle(entry, format, plugins = []) {
     configFile: false,
     logLevel: 'warn',
     plugins,
-    resolve: { alias: { '@': join(app, 'src') } },
     build: { write: false, lib: { entry, formats: [format], name: 'BeautyFixture' } },
   })
   return result.output.find(chunk => chunk.isEntry).code

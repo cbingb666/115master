@@ -1,15 +1,14 @@
 import type { Share } from '@115master/drive115'
+import type { ActionKey, Subtitle, ThumbnailPreview, ThumbnailRequest } from '@115master/player-features'
+import type { PlaybackEvent } from '@115master/player-session'
+import type { PlayerHeaderMenu, PlayerHudNotice, ProgressCuePresentation, SettingsTab, ShortcutsExt, XPlayerExposed, XPlayerProps } from '@115master/player-ui'
 import type { ActionMenuGroup } from '@115master/ui'
 import type { NextEpisodeInfo } from './components/NextEpisodeCountdown'
 import type { FileAction } from './fileActions'
 import type { DriveRating } from '@/app/driveRatings'
-import type { ShortcutsExt } from '@/components/XPlayer/components/Shortcuts/shortcuts.runtime.types'
-import type { SettingsTab } from '@/components/XPlayer/hooks/useContextMenu'
-import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import type { ProgressCuePresentation, Subtitle, ThumbnailPreview, ThumbnailRequest } from '@/components/XPlayer/types'
-import type { XPlayerExposed } from '@/components/XPlayer/XPlayer'
-import type { ActionKey } from '@/preferences/shortcuts/shortcuts.types'
 import type { FileScore } from '@/utils/fileScore'
+import { unsafeWindow } from '$'
+import { PlayerControlSurface, XPlayer } from '@115master/player-ui'
 import { Button, Drawer } from '@115master/ui'
 import { movieCode } from '@115master/utils'
 import { useTitle } from '@vueuse/core'
@@ -23,8 +22,6 @@ import { offlineActiveCount, openOfflineTasks } from '@/components/OfflineTasks/
 import { usePlayerPreferencesDialog } from '@/components/Preferences'
 import { useToast } from '@/components/Toast'
 import UploadButton from '@/components/Uploads/UploadButton'
-import PlayerControlSurface from '@/components/XPlayer/components/Controls/PlayerControlSurface'
-import XPlayer from '@/components/XPlayer/XPlayer'
 import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { useDebugMode } from '@/hooks/useDebugMode'
 import { useDeleteAction } from '@/hooks/useDriveAction/useDeleteAction'
@@ -43,7 +40,9 @@ import { uploads } from '@/uploads/runtime'
 import { actionIcon } from '@/utils/action'
 import { subtitlePreference } from '@/utils/cache/subtitlePreference'
 import { drive115 } from '@/utils/drive115Instance'
+import { decodeSubtitleText } from '@/utils/encoding'
 import { normalizeFileScore } from '@/utils/fileScore'
+import { loadESM } from '@/utils/loadESM'
 import { appLogger } from '@/utils/logger'
 import { isMac } from '@/utils/platform'
 import { goToPlayer } from '@/utils/route'
@@ -58,6 +57,7 @@ import { MovieInfoScrollCue } from './components/MovieInfo/MovieInfoScrollCue'
 import { useMovieInfoOverlay } from './components/MovieInfo/useMovieInfoOverlay'
 import NextEpisodeCountdown from './components/NextEpisodeCountdown'
 import Playlist from './components/Playlist'
+import { subtitleSourceLabel } from './data/subtitleSourceLabel'
 import { useDataFileInfo } from './data/useDataFileInfo'
 import { useDataFileScore } from './data/useDataFileScore'
 import { useDataHistory } from './data/useDataHistory'
@@ -72,6 +72,17 @@ import { groupFileActions } from './fileActions'
 import { useSubtitleImport } from './useSubtitleImport'
 import { useVideoTranscode } from './useVideoTranscode'
 
+const driverOptions = {
+  loadModule: loadESM,
+  requestCredentials: 'include',
+  libmediaBaseUrl: import.meta.env.VITE_LIBMEDIA_BASE_URL,
+  wasmBaseUrl: import.meta.env.VITE_MEDIA_WASM_BASE_URL,
+} satisfies XPlayerProps['driverOptions']
+
+function playerThemeElement() {
+  return document.getElementById('my-app')
+}
+
 export default defineComponent({
   name: 'VideoPage',
   setup() {
@@ -82,6 +93,10 @@ export default defineComponent({
     /** 播放器 Ref */
     const xplayerRef = ref<XPlayerExposed>()
     const preferences = usePlayerPreferences()
+
+    function showHud(notice: PlayerHudNotice) {
+      xplayerRef.value?.showHud(notice)
+    }
     const { showPlayerMovieInfo } = useBrowsingPreferences()
     const showPreferences = usePlayerPreferencesDialog()
 
@@ -358,7 +373,7 @@ export default defineComponent({
           label: transcode.actionLabel.value,
           leading: actionIcon(I.TRANSCODE),
           disabled: !fileReady.value,
-          onAction: ctx => transcode.accelerate(ctx),
+          onAction: () => transcode.accelerate(showHud),
         } satisfies FileAction]
         : []),
       {
@@ -384,17 +399,17 @@ export default defineComponent({
         label: currentItem.value?.is_top ? '取消置顶' : '置顶',
         leading: actionIcon(currentItem.value?.is_top ? I.TOP_SOLID : I.TOP),
         tone: currentItem.value?.is_top ? 'primary' : undefined,
-        onAction: async (ctx) => {
+        onAction: async () => {
           if (!currentItem.value || !params.pickCode.value)
             return
           const top = !currentItem.value.is_top
           if (!await fileAction.topBatch([currentItem.value]))
             return
           DataPlaylist.updateItemTop(params.pickCode.value, top)
-          ctx.hud?.show({
+          showHud({
             key: 'top',
             title: top ? '已置顶' : '取消置顶',
-            icon: top ? I.TOP_SOLID : I.TOP,
+            icon: <Icon name={top ? I.TOP_SOLID : I.TOP} />,
             iconClass: top ? 'text-primary' : '',
           })
         },
@@ -404,7 +419,7 @@ export default defineComponent({
         disabled: !fileReady.value,
         label: '移动',
         leading: actionIcon(I.MOVE),
-        onAction: async (ctx) => {
+        onAction: async () => {
           // 检查文件信息是否可用
           if (!DataFileInfo.state?.file_id) {
             logger.error('File info not ready')
@@ -429,10 +444,10 @@ export default defineComponent({
           await refreshFile()
 
           /** 显示成功提示 */
-          ctx.hud?.show({
+          showHud({
             key: 'move',
             title: '移动成功',
-            icon: I.MOVE,
+            icon: <Icon name={I.MOVE} />,
           })
         },
       },
@@ -441,7 +456,7 @@ export default defineComponent({
         disabled: !playlistReady.value,
         label: '提到上级',
         leading: actionIcon(I.FILE_IMPROVE),
-        onAction: async (ctx) => {
+        onAction: async () => {
           const path = DataPlaylist.state?.path ?? []
           const prev = path[path.length - 2]
           if (!currentItem.value || !prev)
@@ -450,7 +465,7 @@ export default defineComponent({
           if (!result.success)
             return
           await refreshFile()
-          ctx.hud?.show({ key: 'improve', title: '已提到上级', icon: I.FILE_IMPROVE })
+          showHud({ key: 'improve', title: '已提到上级', icon: <Icon name={I.FILE_IMPROVE} /> })
         },
       },
       {
@@ -512,14 +527,14 @@ export default defineComponent({
       (DataPlaylist.state?.path.length ?? 0) > 1,
     ))
 
-    function contextActions(ctx: PlayerContext): ActionMenuGroup[] {
+    function contextActions(): ActionMenuGroup[] {
       const groups: ActionMenuGroup[] = FileActionGroups.value.map(group => group.map(action => ({
         id: action.id,
         label: action.label,
         disabled: action.disabled,
         leading: action.leading,
         tone: action.tone,
-        onSelect: () => action.onAction(ctx),
+        onSelect: action.onAction,
       })))
       const deleteGroupIndex = groups.findIndex(group => group.some(action => action.id === 'delete'))
       groups.splice(deleteGroupIndex, 0, [{
@@ -542,9 +557,9 @@ export default defineComponent({
           keydown: handleMarkWithFeedback,
         },
         playWithIINA: {
-          keydown: (ctx) => {
+          keydown: () => {
             handleLocalPlay('iina')
-            ctx.hud?.show({
+            showHud({
               key: 'external-player',
               title: 'IINA 播放',
             })
@@ -592,34 +607,34 @@ export default defineComponent({
     const handleChangeVideo = useLockFn(changeVideo)
 
     /** 开始全片后台预加载 */
-    function handleStartAutoBuffer() {
-      DataThumbnails.autoBuffer(params.pickCode.value ?? '')
+    function handleStartAutoBuffer(event: PlaybackEvent) {
+      if (event.mediaId === params.pickCode.value)
+        DataThumbnails.autoBuffer(event.mediaId)
     }
 
     /** 处理时间更新 */
-    function handleTimeupdate(ctx: PlayerContext) {
-      if (changeing.value) {
+    function handleTimeupdate(event: PlaybackEvent) {
+      if (changeing.value || event.mediaId !== params.pickCode.value) {
         return
       }
       if (!DataHistory.isinit.value) {
         return
       }
-      const time = ctx.playerCore.value?.currentTime ?? 0
+      const time = event.seconds
 
       if (time <= 0) {
         return
       }
       DataHistory.handleTimeupdate(time)
-      if (!params.pickCode.value) {
-        throw new Error('pickCode is required')
-      }
-      DataPlaylist.updateItemTime(params.pickCode.value, time)
+      DataPlaylist.updateItemTime(event.mediaId, time)
     }
 
     /** 处理跳转 */
-    function handleSeek(ctx: PlayerContext) {
+    function handleSeek(event: PlaybackEvent) {
+      if (event.mediaId !== params.pickCode.value)
+        return
       cancelCountdown()
-      const time = ctx.playerCore.value?.currentTime ?? 0
+      const time = event.seconds
       DataHistory.handleSeek(time)
     }
 
@@ -744,10 +759,10 @@ export default defineComponent({
       )
     }
 
-    async function handleMarkWithFeedback(ctx: PlayerContext): Promise<void> {
+    async function handleMarkWithFeedback(): Promise<void> {
       await handleMark()
       const marked = DataMark.isMark.value
-      ctx.hud?.show({
+      showHud({
         key: 'favorite',
         title: marked ? '已收藏' : '取消收藏',
         icon: marked ? I.BOOKMARK_FILL : I.BOOKMARK,
@@ -757,10 +772,9 @@ export default defineComponent({
 
     /**
      * 播放上一集或下一集
-     * @param ctx
      * @param dir 方向 -1: 上一集 1: 下一集
      */
-    async function playPreviousOrNext(ctx: PlayerContext, dir: number) {
+    async function playPreviousOrNext(dir: number) {
       cancelCountdown()
       if (!DataPlaylist.state || !params.pickCode.value) {
         return
@@ -776,7 +790,7 @@ export default defineComponent({
         return
       }
 
-      ctx.hud?.show({
+      showHud({
         key: 'playlist-end',
         title: '没有更多了',
         icon: I.PLAYLIST,
@@ -784,47 +798,43 @@ export default defineComponent({
     }
 
     /** 播放上一集 */
-    async function playPrevious(ctx: PlayerContext) {
-      playPreviousOrNext(ctx, -1)
+    async function playPrevious() {
+      playPreviousOrNext(-1)
     }
 
     /** 播放下一集 */
-    async function playNext(ctx: PlayerContext) {
-      playPreviousOrNext(ctx, 1)
+    async function playNext() {
+      playPreviousOrNext(1)
     }
 
     const countdownRemaining = ref<number | null>(null)
     const countdownDuration = ref(5)
     let countdownTimer: ReturnType<typeof setInterval> | undefined
-    let countdownContext: PlayerContext | undefined
     let stopPlaybackWatch: (() => void) | undefined
 
     function cancelCountdown() {
       clearInterval(countdownTimer)
       countdownTimer = undefined
       countdownRemaining.value = null
-      countdownContext = undefined
       stopPlaybackWatch?.()
       stopPlaybackWatch = undefined
     }
 
     function playCountdownNext() {
-      const ctx = countdownContext
       cancelCountdown()
-      if (ctx && hasNext.value)
-        void playNext(ctx)
+      if (hasNext.value)
+        void playNext()
     }
 
     /** 处理视频播放结束 */
-    function handleVideoEnded(ctx: PlayerContext) {
-      if (!preferences.value.autoPlayNext || !hasNext.value || changeing.value || countdownRemaining.value !== null)
+    function handleVideoEnded(event: PlaybackEvent) {
+      if (event.mediaId !== params.pickCode.value || !preferences.value.autoPlayNext || !hasNext.value || changeing.value || countdownRemaining.value !== null)
         return
       overlay.reset()
-      countdownContext = ctx
       countdownDuration.value = preferences.value.autoPlayNextCountdownSeconds
       countdownRemaining.value = countdownDuration.value
       const deadline = Date.now() + countdownDuration.value * 1000
-      stopPlaybackWatch = watch(() => [ctx.playerCore.value?.paused, ctx.source.isInterrupt.value], ([paused, interrupted]) => {
+      stopPlaybackWatch = watch(() => [xplayerRef.value?.isPaused, xplayerRef.value?.isInterrupted], ([paused, interrupted]) => {
         if (paused === false || interrupted)
           cancelCountdown()
       }, { flush: 'sync' })
@@ -839,11 +849,10 @@ export default defineComponent({
     onScopeDispose(cancelCountdown)
 
     function getActionNameTip(
-      ctx: PlayerContext,
       name: string,
       actionKey: ActionKey,
     ) {
-      const tip = ctx.shortcuts.getShortcutsTip(actionKey)
+      const tip = xplayerRef.value?.getShortcutTip(actionKey) ?? ''
       return `${name}${tip}`
     }
 
@@ -895,6 +904,13 @@ export default defineComponent({
         >
           <XPlayer
             ref={xplayerRef}
+            mediaId={params.pickCode.value ?? ''}
+            hostWindow={unsafeWindow}
+            themeElement={playerThemeElement}
+            decodeSubtitleText={decodeSubtitleText}
+            subtitleSourceLabel={subtitleSourceLabel}
+            progressBarLayout={preferences.value.progressBarLayout}
+            driverOptions={driverOptions}
             controlsDisabled={overlay.isEngaged.value}
             showPlaylist={preferences.value.showPlaylist}
             onUpdate:showPlaylist={value => preferences.value.showPlaylist = value}
@@ -942,9 +958,10 @@ export default defineComponent({
             subtitlesFailedSources={DataSubtitles.failedSources}
             onSubtitleRetry={DataSubtitles.retry}
             onSubtitlePick={subtitleImport.pick}
+            subtitlePickLabel="网盘文件"
+            subtitlePickAriaLabel="从网盘选择"
             onSubtitleSearch={searchOnlineSubtitles}
             subtitleSearchKeyword={DataFileInfo.state.file_name?.replace(/\.[^.]+$/, '')}
-            subtitleSearchKey={params.pickCode.value}
             shortcutsExt={extShortcuts}
             contextMenuGroups={contextActions}
             hasPrevious={hasPrevious.value}
@@ -976,7 +993,7 @@ export default defineComponent({
               headerLeading: () => (
                 <BackButton cid={DataFileInfo.isReady ? DataFileInfo.state.parent_id : undefined} />
               ),
-              headerLeft: ({ ctx }: { ctx: PlayerContext }) => (
+              headerLeft: ({ menuOpen, openMenu }: PlayerHeaderMenu) => (
                 <HeaderInfo
                   key={params.pickCode.value}
                   fileInfo={DataFileInfo}
@@ -987,14 +1004,14 @@ export default defineComponent({
                   canRate={canRate.value}
                   ratingBusy={ratingBusy.value}
                   score={rating.value}
-                  menuOpen={ctx.contextMenu.visible.value}
+                  menuOpen={menuOpen}
                   onStar={handleMark}
                   onRate={rateCurrentFile}
-                  onMore={ctx.contextMenu.openAt}
+                  onMore={openMenu}
                   onRename={renameCurrentFile}
                 />
               ),
-              headerRight: ({ ctx }: { ctx: PlayerContext }) => (
+              headerRight: () => (
                 <div class="flex items-center gap-2">
                   {preferences.value.showSearch && (
                     <PlayerControlSurface toolbar>
@@ -1017,7 +1034,7 @@ export default defineComponent({
                         aria-label="IINA 播放"
                         class="disabled:opacity-20"
                         disabled={!fileReady.value}
-                        title={getActionNameTip(ctx, 'IINA 播放', 'playWithIINA')}
+                        title={getActionNameTip('IINA 播放', 'playWithIINA')}
                         onClick={() => handleLocalPlay('iina')}
                       >
                         <img class="contrast-200 grayscale [[data-theme=dark]_&]:invert" src={iinaIcon} alt="IINA" />
@@ -1030,7 +1047,7 @@ export default defineComponent({
                       shape="circle"
                       aria-label="播放列表"
                       data-app-playlist-trigger=""
-                      title={getActionNameTip(ctx, '播放列表', 'toggleShowSider')}
+                      title={getActionNameTip('播放列表', 'toggleShowSider')}
                       onClick={togglePlaylist}
                     >
                       <Icon name={I.PLAYLIST} />

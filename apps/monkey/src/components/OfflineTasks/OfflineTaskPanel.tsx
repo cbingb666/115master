@@ -2,11 +2,10 @@ import type { ActionMenuGroup } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { OfflineCategory, OfflineMutation, OfflinePage, OfflineRead, OfflineTask } from './useOfflineTasks'
 import type { TaskStatusTone } from '@/components/TaskStatusBadge'
-import { ActionMenu, Button, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, Empty, Pagination, scrollbar, Skeleton, Tooltip, useModal } from '@115master/ui'
+import { ActionMenu, Button, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, Empty, FileName, Pagination, scrollbar, Skeleton, Tooltip, useModal } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, ref, useId, watch } from 'vue'
-import FileName from '@/components/FileName'
 import { TASK_ITEM_ACTION_BUTTON_CLASS, TaskItem, TaskItemDestination, TaskItemProgress } from '@/components/TaskItem'
 import TaskStatusBadge from '@/components/TaskStatusBadge'
 import { useToast } from '@/components/Toast'
@@ -352,7 +351,7 @@ const OfflineTaskPanel = defineComponent({
             ),
             time: () => added && (
               <time
-                class="app-font-time shrink-0 whitespace-nowrap"
+                class="ui-font-time shrink-0 whitespace-nowrap"
                 datetime={added.iso}
                 title={`添加时间：${added.full}`}
                 aria-label={`添加时间：${added.full}`}

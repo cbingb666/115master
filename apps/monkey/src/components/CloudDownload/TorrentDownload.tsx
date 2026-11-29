@@ -1,12 +1,11 @@
 import type { PropType } from 'vue'
 import type { TorrentDownloadState } from '@/hooks/useDriveAction/useTorrentDownload'
-import { Button, Input, Loading } from '@115master/ui'
+import { Button, FileName, Input, Loading } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useElementSize } from '@vueuse/core'
 import { computed, defineComponent, ref, watchEffect } from 'vue'
 import FileIcon from '@/components/FileIcon/FileIcon'
 import { appearance } from '@/components/FileItem/appearance'
-import FileName from '@/components/FileName'
 import FilePathSummary from '@/components/FilePath/FilePathSummary'
 import { I, Icon } from '@/icons'
 
@@ -94,7 +93,7 @@ const TorrentDownload = defineComponent({
                 {!!props.state.files.length && (
                   <label class="flex flex-col gap-2">
                     <span class="font-medium">下载文件夹名称</span>
-                    <Input class="app-field-soft w-full" value={props.state.savepath} disabled={props.disabled || props.state.phase === 'submitting'} onInput={event => emit('name', (event.target as HTMLInputElement).value)} />
+                    <Input class="ui-field-soft w-full" value={props.state.savepath} disabled={props.disabled || props.state.phase === 'submitting'} onInput={event => emit('name', (event.target as HTMLInputElement).value)} />
                   </label>
                 )}
               </div>

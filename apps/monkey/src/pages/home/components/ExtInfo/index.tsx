@@ -1,8 +1,7 @@
-import { Empty, Image, StatusFeedback } from '@115master/ui'
+import { Empty, errorFeedback, Image, StatusFeedback } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useAsyncState, useElementVisibility } from '@vueuse/core'
 import { computed, defineComponent, onScopeDispose, ref, watch } from 'vue'
-import { errorFeedback } from '@/utils/errorFeedback'
 import { createGMImageLoader } from '@/utils/imageLoader'
 import { Jav, JavBus, JavDB } from '@/utils/jav'
 

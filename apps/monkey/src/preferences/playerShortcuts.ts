@@ -1,5 +1,5 @@
-import type { ShortcutsCatalog } from '@/preferences/shortcuts/shortcuts.types'
-import { ACTION_GROUPS } from '@/preferences/shortcuts/shortcuts.const'
+import type { ShortcutsCatalog } from '@115master/player-features'
+import { ACTION_GROUPS } from '@115master/player-features'
 
 /** Monkey 视频页为播放器扩展的快捷键目录。 */
 export const VIDEO_SHORTCUTS = {

@@ -1,5 +1,5 @@
+import type { Subtitle } from '@115master/player-features'
 import type { ProcessedSubtitle } from '@115master/subtitle-source'
-import type { Subtitle } from '@/components/XPlayer/types'
 import { FetchRequest } from '@115master/shared'
 import { subtitleSource } from '@115master/subtitle-source'
 import { shallowRef } from 'vue'

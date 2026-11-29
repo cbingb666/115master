@@ -1,0 +1,113 @@
+- button "打开离线任务"
+- button "打开上传任务"
+- img "115Master"
+- button "离线下载"
+- navigation "文件导航":
+  - list:
+    - listitem:
+      - link "全部文件":
+        - /url: "#/drive"
+    - listitem:
+      - link "收藏":
+        - /url: "#/drive/star"
+    - listitem:
+      - link "回收站":
+        - /url: "#/drive/trash"
+- region "快捷入口和标签":
+  - navigation "快捷入口":
+    - heading "快捷入口" [level=2]:
+      - button "快捷入口" [expanded]
+    - list:
+      - listitem:
+        - button "拖动排序：视频与字幕"
+        - link "视频与字幕":
+          - /url: "#/drive/100"
+          - text: 视频 与字幕
+        - button "更多操作：视频与字幕"
+  - navigation "标签":
+    - heading "标签" [level=2]:
+      - button "标签" [expanded]
+    - list:
+      - listitem:
+        - link "演示素材":
+          - /url: "#/drive?tags=1"
+        - button "更多操作：演示素材"
+      - listitem:
+        - link "待整理":
+          - /url: "#/drive?tags=2"
+        - button "更多操作：待整理"
+    - button "新建标签"
+- group "存储空间":
+  - text: 已用 1 GB 共 1 TB
+  - progressbar "容量使用情况"
+- link "返回 115 官方页面":
+  - /url: https://115.com/?cid=0&offset=0&mode=wangpan
+- button "偏好设置"
+- region "文件上传拖放区域":
+  - group "目录导航":
+    - button "返回上级目录"
+    - button "查看路径，当前：视频与字幕": 视频 与字幕 全 部文件
+    - button "刷新"
+  - button "搜索"
+  - button "新建文件夹":
+    - img
+  - button "筛选标签，未选择"
+  - button "筛选，当前全部"
+  - button "当前排序：名称 A–Z"
+  - button "切换布局，当前卡片"
+  - region "文件内容":
+    - list "文件列表":
+      - listitem:
+        - checkbox "选择 多格式样例"
+        - img
+        - link "多格式样例":
+          - /url: "#/drive/103"
+        - button "更多操作：多格式样例"
+      - listitem:
+        - checkbox "选择 本地演示.mp4"
+        - link "本地演示.mp4":
+          - /url: "#/video/mock-video"
+        - text: 已收藏
+        - button "筛选标签：演示素材": 演示素材
+        - button "加速转码：本地演示.mp4": 加速转码
+        - button "更多操作：本地演示.mp4"
+      - listitem:
+        - checkbox "选择 本地演示.srt"
+        - text: 本地演示.srt
+        - button "更多操作：本地演示.srt"
+      - listitem:
+        - checkbox "选择 液态频谱.mp4"
+        - img "液态频谱.mp4 视频封面"
+        - link "液态频谱.mp4":
+          - /url: "#/video/mock-liquid-spectrum"
+        - button "更多操作：液态频谱.mp4"
+      - listitem:
+        - checkbox "选择 DEMO-001 影片信息演示.mp4"
+        - link "DEMO-001 影片信息演示.mp4":
+          - /url: "#/video/mock-movie-video"
+        - button "加速转码：DEMO-001 影片信息演示.mp4": 加速转码
+        - button "更多操作：DEMO-001 影片信息演示.mp4"
+  - button "上一页" [disabled]
+  - button "1"
+  - button "下一页" [disabled]
+  - combobox "每页数量":
+    - option "30 / 页" [selected]
+    - option "50 / 页"
+    - option "100 / 页"
+    - option "200 / 页"
+    - option "500 / 页"
+    - option "1000 / 页"
+- dialog "字幕预览":
+  - complementary "字幕预览":
+    - heading "字幕预览" [level=2]
+    - button "关闭字幕预览"
+    - heading "本地演示.srt" [level=3]
+    - text: SRT 115
+    - button "搜索台词"
+    - button "显示原文"
+    - region "字幕正文":
+      - list:
+        - listitem: 00:00:00.000 → 00:00:01.500 这是本地生成的演示视频。
+        - listitem: 00:00:01.500 → 00:00:03.000 字幕、媒体和文件操作都在浏览器本地运行。
+    - button "下载"
+    - status

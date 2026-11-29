@@ -1,4 +1,4 @@
-import type { Subtitle } from '@/components/XPlayer/types'
+import type { Subtitle } from '@115master/player-features'
 import { CacheCore } from '@115master/shared'
 import { appLogger } from '@/utils/logger'
 import { STORE_NAME } from './const'

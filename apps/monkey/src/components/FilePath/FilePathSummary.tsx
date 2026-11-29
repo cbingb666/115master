@@ -1,6 +1,6 @@
 import type { PropType } from 'vue'
+import { FileName } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
-import FileName from '@/components/FileName'
 
 export default defineComponent({
   name: 'FilePathSummary',

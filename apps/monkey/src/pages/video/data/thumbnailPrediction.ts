@@ -1,4 +1,4 @@
-import type { ThumbnailPreview } from '@/components/XPlayer/types'
+import type { ThumbnailPreview } from '@115master/player-features'
 
 type Observation = Extract<ThumbnailPreview, { kind: 'observe' }>
 

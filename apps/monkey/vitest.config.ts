@@ -1,15 +1,15 @@
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
+import { playerCoreMetadataPlugin } from '@115master/player-drivers/vite'
 import tailwindcss from '@tailwindcss/vite'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import svgLoader from 'vite-svg-loader'
 import { defineConfig } from 'vitest/config'
 import { sharedVitestTestConfig } from '../../vitest.shared.ts'
-import { inlineConstEnums } from './plugins/constEnums.ts'
-import { playerCoreMetadataPlugin } from './plugins/playerCoreMetadata.ts'
 
 const require = createRequire(import.meta.url)
-const mp4Entry = resolve(dirname(require.resolve('xgplayer-mp4/package.json')), 'es/index.js')
+const driverRequire = createRequire(require.resolve('@115master/player-drivers'))
+const mp4Entry = resolve(dirname(driverRequire.resolve('xgplayer-mp4/package.json')), 'es/index.js')
 const mp4LoaderEntry = resolve(dirname(createRequire(mp4Entry).resolve('xgplayer-mp4-loader/package.json')), 'es/index.js')
 
 export default defineConfig({
@@ -25,7 +25,6 @@ export default defineConfig({
   },
   plugins: [
     playerCoreMetadataPlugin(),
-    inlineConstEnums(),
     vueJsx(),
     tailwindcss(),
     svgLoader(),
@@ -54,6 +53,10 @@ export default defineConfig({
           },
         },
       },
+      '../../packages/player-drivers/vitest.config.ts',
+      '../../packages/player-features/vitest.config.ts',
+      '../../packages/player-session/vitest.config.ts',
+      '../../packages/player-ui/vitest.config.ts',
     ],
   },
 })

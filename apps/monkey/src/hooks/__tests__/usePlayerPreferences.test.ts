@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
+import { PlayerCoreType } from '@115master/player-session'
 import { afterEach, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { PlayerCoreType } from '@/components/XPlayer/hooks/playerCore/types'
 
 afterEach(() => {
   localStorage.clear()

@@ -9,7 +9,7 @@ import { build } from 'vite'
 async function main() {
   const renderer = process.argv[2]
     ? resolve(process.argv[2])
-    : fileURLToPath(new URL('../../../src/components/XPlayer/videoColor/engine/index.ts', import.meta.url))
+    : fileURLToPath(new URL('../../../../../packages/player-features/src/videoColor/engine/index.ts', import.meta.url))
   const result = await build({
     configFile: false,
     logLevel: 'error',
@@ -114,7 +114,7 @@ async function main() {
     assert.equal(report.softwareError, 0, '软件解码帧被应用了原生叠加校正')
     assert.equal(report.pqError, 0, 'PQ 帧被应用了 SDR 叠加校正')
 
-    const viewportStyles = await readFile(new URL('../../../src/components/XPlayer/components/PlayerViewport.css', import.meta.url), 'utf8')
+    const viewportStyles = await readFile(new URL('../../../../../packages/player-ui/src/components/PlayerViewport.css', import.meta.url), 'utf8')
     await page.setContent(`
       <!doctype html>
       <title>Video beauty display regression</title>

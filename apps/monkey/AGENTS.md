@@ -9,7 +9,7 @@ Vue 3 + Vite + `vite-plugin-monkey` 用户脚本。代码使用 Vue SFC 与 TSX�
 | 页面注入与用户脚本配置 | `src/main.ts`、`src/pages/home/`、`vite.config.ts` |
 | 网盘导航、文件列表、会话与文件操作 | `src/app/`、`src/store/driveList/`、`src/hooks/useDrive*` |
 | 115 API 调用与异常处理 | `src/utils/drive115Instance.ts` |
-| 视频播放、字幕与快捷键 | `src/components/XPlayer/`、`src/pages/video/` |
+| 视频播放、字幕与快捷键 | `src/pages/video/`、`packages/player-*/` |
 | Dialog、Drawer、导航与页面布局 | `src/components/`、`packages/ui/src/components/` 的相关实现与 Stories |
 | 开发服务、构建与环境问题 | `plugins/dev.ts`、`vite.config.ts` |
 

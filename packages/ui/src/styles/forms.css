@@ -83,3 +83,8 @@
     }
   }
 }
+
+@utility ui-field-soft {
+  --ui-field-border: transparent;
+  --ui-field-border-hover: transparent;
+}

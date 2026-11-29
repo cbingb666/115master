@@ -1,5 +1,5 @@
+import { parseSubtitlePreview } from '@115master/player-features'
 import { describe, expect, it } from 'vitest'
-import { parseSubtitlePreview } from '@/components/SubtitlePreview/parseSubtitlePreview'
 import cases from './fixtures/subtitles/recovery.json'
 
 describe('recoverable subtitle syntax from upstream tests', () => {

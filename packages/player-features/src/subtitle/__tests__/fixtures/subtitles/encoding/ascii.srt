@@ -1,0 +1,7 @@
+1
+00:00:01,000 --> 00:00:04,000
+This is a fictional subtitle, and every line should remain readable.
+
+2
+00:00:06,000 --> 00:00:09,000
+A paper boat moves along the river as the bell announces our departure.

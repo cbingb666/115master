@@ -34,11 +34,12 @@ pnpm clean:artifacts               # 按需清理 .audit/、output/playwright/�
 
 ## 包边界与文档入口
 
-依赖方向：`monkey → ui, drive115, subtitle-source, shared, utils`；`drive115 / subtitle-source → shared, utils`。UI Foundation 不持有应用业务逻辑。
+依赖方向：`monkey → player-ui, player-features, player-session, ui, drive115, subtitle-source, shared, utils`。播放器由 `player-ui → player-features, player-drivers, player-session` 组装，功能和内核适配各自依赖 `player-session`。115 片源、历史、偏好存储和用户脚本能力由 Monkey 接入。构建通过 `player-drivers/vite` 读取内核版本。UI Foundation 不持有应用业务逻辑。
 
 | 改动区域 | 指引或按需查阅的上下文 |
 | --- | --- |
 | `apps/monkey`：Vue 用户脚本、网盘 SPA、播放器 | [AGENTS.md](apps/monkey/AGENTS.md) |
+| `packages/player-*`：XPlayer 界面、功能、内核适配与会话 | 各包 `src/index.ts` 和 [播放页接入](apps/monkey/src/pages/video/VideoPage.tsx) |
 | `packages/ui`：公共主题、组件、浮层与 Storybook | [公开导出](packages/ui/src/index.ts)、相关组件源码与 Stories |
 | `packages/drive115`：115 API 门面 | [AGENTS.md](packages/drive115/AGENTS.md) |
 | `packages/shared`：错误、缓存、日志与 HTTP | [AGENTS.md](packages/shared/AGENTS.md) |

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import type { VideoSource, XPlayerProps } from '@/components/XPlayer/types'
+import type { VideoSource } from '@115master/player-session'
+import type { XPlayerProps } from '@115master/player-ui'
 import { ActionMenu, createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { within } from '@testing-library/dom'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -35,6 +35,7 @@ const state = vi.hoisted(() => ({
   toggleMark: vi.fn(),
   accelerateVideo: vi.fn(),
   toastSuccess: vi.fn(),
+  showHud: vi.fn(),
   toastError: vi.fn(),
   switchVideo: (_pickCode?: string) => {},
   fetchVideoSources: vi.fn<(pickCode: string) => Promise<VideoSource[] | Error>>(),
@@ -66,6 +67,7 @@ beforeEach(() => {
   state.toggleMark.mockReset()
   state.accelerateVideo.mockReset().mockResolvedValue({ submitted: false })
   state.toastSuccess.mockReset()
+  state.showHud.mockReset()
   state.toastError.mockReset()
   state.fetchVideoSources.mockReset().mockResolvedValue([])
   state.initializeThumbnails.mockReset()
@@ -79,43 +81,32 @@ vi.mock('@115master/ui', async (original) => {
   }
 })
 
-vi.mock('@/components/XPlayer/XPlayer', async () => {
-  const { defineComponent, h } = await import('vue')
-  const { useContextMenu } = await import('@/components/XPlayer/hooks/useContextMenu')
+vi.mock('@115master/player-ui', async () => {
+  const { defineComponent, h, ref } = await import('vue')
   return {
-    default: defineComponent({
+    XPlayer: defineComponent({
       props: ['contextMenuGroups', 'sourceError', 'onSourceRetry', 'sourceErrorAction', 'thumbnailWarning'],
       setup(props, { slots, expose }) {
-        expose({ wakeControls: vi.fn() })
+        const menuOpen = ref(false)
+        expose({ wakeControls: vi.fn(), showHud: state.showHud, getShortcutTip: () => '' })
         state.contextMenuGroups = props.contextMenuGroups
-        const base = {
-          rootProps: props,
-          shortcuts: { getShortcutsTip: () => '' },
-          playbackInfo: { toggleVisible: vi.fn() },
-        }
-        const menu = useContextMenu(base as unknown as PlayerContext)
-        const ctx = { ...base, contextMenu: menu }
         return () => {
           state.sourceErrorAction = props.sourceErrorAction
           state.thumbnailWarning = props.thumbnailWarning
           return h(PopupHost, null, { default: () => [
             h('header', [
-              slots.headerLeft?.({ ctx }),
-              slots.headerDetails?.({ ctx }),
-              slots.headerRight?.({ ctx }),
+              slots.headerLeft?.({ menuOpen: menuOpen.value, openMenu: () => menuOpen.value = true }),
+              slots.headerDetails?.(),
+              slots.headerRight?.(),
             ]),
-            slots.controlActions ? h('footer', slots.controlActions({ ctx })) : null,
+            slots.controlActions ? h('footer', slots.controlActions()) : null,
             props.sourceError ? h('button', { onClick: props.onSourceRetry }, '重试加载视频') : null,
           ] })
         }
       },
     }),
+    PlayerControlSurface: defineComponent({ props: ['size'], setup: (_, { slots }) => () => slots.default?.() }),
   }
-})
-
-vi.mock('@/components/XPlayer/components/Controls/PlayerControlSurface', async () => {
-  const { defineComponent } = await import('vue')
-  return { default: defineComponent({ props: ['size'], setup: (_, { slots }) => () => slots.default?.() }) }
 })
 
 vi.mock('@/components/OfflineTasks/OfflineTaskButton', async () => {
@@ -378,7 +369,7 @@ it.each([
   state.path = []
   await render()
   expect(state.contextMenuGroups).toBeTypeOf('function')
-  const groups = state.contextMenuGroups!({} as PlayerContext)
+  const groups = state.contextMenuGroups!()
   const root = document.createElement('div')
   document.body.append(root)
   const app = createApp({
@@ -418,7 +409,7 @@ it('移除顶部文件操作栏并保留完整右键文件操作', async () => {
     'IINA 播放',
     '播放列表',
   ])
-  const groups = state.contextMenuGroups!({} as PlayerContext)
+  const groups = state.contextMenuGroups!()
   expect(groups.map(group => group.map(action => action.label))).toEqual([
     ['置顶', '收藏', '评分', '打标签'],
     ['移动', '提到上级', '重命名'],
@@ -602,7 +593,7 @@ it('keeps improve visible but disabled at the root directory', async () => {
   state.path = [{ cid: '0', name: '根目录' }]
   const root = document.createElement('div')
   root.innerHTML = await render()
-  const improve = state.contextMenuGroups!({} as PlayerContext).flat().find(action => action.id === 'improve')!
+  const improve = state.contextMenuGroups!().flat().find(action => action.id === 'improve')!
   expect(improve.disabled).toBe(true)
 })
 
@@ -705,7 +696,7 @@ it('头部更多打开同一个右键菜单，标签按钮打开当前文件打�
     const more = root.querySelector<HTMLButtonElement>('button[aria-label="更多文件操作"]')!
     more.click()
     await vi.waitFor(() => expect(more.getAttribute('aria-expanded')).toBe('true'))
-    expect(state.contextMenuGroups!({} as PlayerContext).flat().map(action => action.id)).toContain('tag')
+    expect(state.contextMenuGroups!().flat().map(action => action.id)).toContain('tag')
   }
   finally {
     app.unmount()
@@ -722,9 +713,7 @@ it('未转码视频在右键菜单、预览图警告与播放错误兜底中提�
   const app = createApp({ render: renderPage() })
   app.mount(root)
   try {
-    const hudShow = vi.fn()
-    const ctx = { hud: { show: hudShow } } as unknown as PlayerContext
-    const groups = state.contextMenuGroups!(ctx)
+    const groups = state.contextMenuGroups!()
     expect(groups.map(group => group.map(action => action.label))).toEqual([
       ['置顶', '收藏', '评分', '打标签'],
       ['移动', '提到上级', '重命名'],
@@ -733,6 +722,7 @@ it('未转码视频在右键菜单、预览图警告与播放错误兜底中提�
       ['删除'],
     ])
     expect(state.sourceErrorAction?.label).toBe('加速转码')
+    expect(state.sourceErrorAction?.description).toContain('视频尚未转码')
     expect(state.thumbnailWarning?.message).toBe('视频未转码，不支持悬停与拖拽预览图')
     expect(state.thumbnailWarning?.action?.label).toBe('加速转码')
 
@@ -748,11 +738,11 @@ it('未转码视频在右键菜单、预览图警告与播放错误兜底中提�
       alreadyPushing: false,
       alreadyTranscoded: false,
     })
-    expect(hudShow).toHaveBeenCalledWith(expect.objectContaining({
+    expect(state.showHud).toHaveBeenCalledWith(expect.objectContaining({
       key: 'transcode',
       title: '已提交加速转码',
     }))
-    expect(state.contextMenuGroups!(ctx).flat().find(action => action.id === 'accelerate')?.label).toBe('查看加速转码')
+    expect(state.contextMenuGroups!().flat().find(action => action.id === 'accelerate')?.label).toBe('查看加速转码')
     expect(state.sourceErrorAction?.label).toBe('查看加速转码')
     expect(state.thumbnailWarning?.action?.label).toBe('查看加速转码')
   }

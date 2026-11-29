@@ -1,0 +1,39 @@
+{
+  "name": "@115master/player-session",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch --preserveWatchOutput",
+    "type-check": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "eslint . --cache --cache-location node_modules/.cache/eslint/.eslintcache",
+    "lint:fix": "eslint --fix",
+    "test:watch": "vitest --watch",
+    "test:coverage": "vitest run --coverage",
+    "clean": "rm -rf dist"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.13"
+  },
+  "dependencies": {
+    "@115master/shared": "workspace:*",
+    "@vueuse/core": "^14.1.0",
+    "mitt": "^3.0.1"
+  },
+  "devDependencies": {
+    "@115master/tsconfig": "workspace:*",
+    "@vitest/coverage-v8": "^4.1.10",
+    "happy-dom": "^20.10.3",
+    "typescript": "^5.7.3",
+    "vitest": "^4.1.10",
+    "vue": "^3.5.13"
+  }
+}

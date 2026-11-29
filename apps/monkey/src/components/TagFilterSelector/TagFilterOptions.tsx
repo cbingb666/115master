@@ -1,14 +1,13 @@
 import type { ActionMenuGroup, ContextMenuPosition } from '@115master/ui'
 import type { PropType, SlotsType, VNodeChild } from 'vue'
 import { Api } from '@115master/drive115'
-import { ActionMenu, Button, Empty, Input, Loading, scrollbar, StatusFeedback } from '@115master/ui'
+import { ActionMenu, Button, Empty, errorFeedback, Input, Loading, scrollbar, StatusFeedback } from '@115master/ui'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, onMounted, ref, shallowRef, watch } from 'vue'
 import { useTagManagement } from '@/hooks/useTagManagement'
 import { I, Icon } from '@/icons'
 import { useTagStore } from '@/store/tagList'
 import { actionIcon } from '@/utils/action'
-import { errorFeedback } from '@/utils/errorFeedback'
 import { sameSet } from '@/utils/fileTag'
 import './TagFilterOptions.css'
 
@@ -209,7 +208,7 @@ const TagFilterOptions = defineComponent({
           {store.tags.length > 0 && (
             <Input
               size="sm"
-              class="app-field-soft min-w-0 flex-1"
+              class="ui-field-soft min-w-0 flex-1"
               value={keyword.value}
               placeholder="搜索标签"
               aria-label="搜索标签"

@@ -1,9 +1,8 @@
 import type { SegmentedControlOption } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { TranscodePaymentMode, TranscodeSingleState } from '@/transcode'
-import { Button, SegmentedControl } from '@115master/ui'
+import { Button, FileName, SegmentedControl } from '@115master/ui'
 import { defineComponent } from 'vue'
-import FileName from '@/components/FileName'
 import { MAPLE_COIN_COST, MAPLE_COIN_RECHARGE_URL } from '@/transcode'
 
 const MODE_OPTIONS = [

@@ -1,0 +1,64 @@
+{
+  "name": "@115master/player-ui",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./styles.css": "./dist/styles.css"
+  },
+  "scripts": {
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "type-check": "tsc --noEmit",
+    "dev": "pnpm --filter . run --parallel \"/^dev:(bundle|types)$/\"",
+    "dev:bundle": "vite build --watch --emptyOutDir=false",
+    "dev:types": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "test": "vitest run",
+    "lint": "eslint . --cache --cache-location node_modules/.cache/eslint/.eslintcache",
+    "lint:fix": "eslint --fix",
+    "test:watch": "vitest --watch",
+    "test:coverage": "vitest run --coverage",
+    "clean": "rm -rf dist"
+  },
+  "peerDependencies": {
+    "daisyui": "^5.6.16",
+    "tailwindcss": "4.3.1",
+    "vue": "^3.5.13"
+  },
+  "dependencies": {
+    "@115master/player-drivers": "workspace:*",
+    "@115master/player-features": "workspace:*",
+    "@115master/player-session": "workspace:*",
+    "@115master/shared": "workspace:*",
+    "@115master/ui": "workspace:*",
+    "@115master/utils": "workspace:*",
+    "@iconify/vue": "^5.0.0",
+    "@tanstack/vue-virtual": "^3.13.35",
+    "@vueuse/core": "^14.1.0",
+    "@vueuse/math": "^14.1.0",
+    "assjs": "0.1.4"
+  },
+  "devDependencies": {
+    "@115master/tsconfig": "workspace:*",
+    "@tailwindcss/vite": "4.3.1",
+    "@testing-library/dom": "^10.4.1",
+    "@types/node": "^25.2.2",
+    "@vitejs/plugin-vue-jsx": "5.1.6",
+    "@vitest/coverage-v8": "^4.1.10",
+    "daisyui": "^5.6.16",
+    "jsdom": "^29.1.1",
+    "tailwindcss": "4.3.1",
+    "type-fest": "^5.3.1",
+    "typescript": "^5.7.3",
+    "vite": "8.3.6",
+    "vite-svg-loader": "^5.1.0",
+    "vitest": "^4.1.10",
+    "vue": "^3.5.13"
+  }
+}

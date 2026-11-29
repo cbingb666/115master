@@ -1,5 +1,4 @@
 import type { ActionMenuItem, ActionMenuTone } from '@115master/ui'
-import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { ALL_FILES_LABEL } from '@/constants'
 
 export interface FileAction {
@@ -9,7 +8,7 @@ export interface FileAction {
   tone?: ActionMenuTone
   disabled?: boolean
   disabledReason?: string
-  onAction: (ctx: PlayerContext) => void | Promise<void>
+  onAction: () => void | Promise<void>
 }
 
 /** 播放器文件操作的顺序和可用性。 */

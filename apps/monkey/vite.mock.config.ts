@@ -1,17 +1,16 @@
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import { resolve, sep } from 'node:path'
+import { dirname, resolve, sep } from 'node:path'
+import { playerCoreMetadataPlugin, resolveLibmediaEntry } from '@115master/player-drivers/vite'
 import tailwindcss from '@tailwindcss/vite'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { defineConfig } from 'vite'
 import svgLoader from 'vite-svg-loader'
-import { inlineConstEnums } from './plugins/constEnums.ts'
-import { playerCoreMetadataPlugin } from './plugins/playerCoreMetadata.ts'
 import { CDN_BASE_URL } from './src/constants/index.ts'
 
 const mock = resolve(import.meta.dirname, 'dev/mock')
-const libmedia = resolve(import.meta.dirname, 'node_modules/@cbingb666/libmedia')
-const avPlayerEntry = resolve(libmedia, 'avplayer.js')
+const avPlayerEntry = resolveLibmediaEntry()
+const libmedia = dirname(avPlayerEntry)
 const wasm = resolve(libmedia, 'wasm')
 const libmediaBaseUrl = '/mock-libmedia'
 
@@ -77,7 +76,6 @@ export default defineConfig({
       },
     },
     playerCoreMetadataPlugin(),
-    inlineConstEnums(),
     vueJsx(),
     tailwindcss(),
     svgLoader(),

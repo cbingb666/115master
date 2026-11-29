@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { playerCoreMetadataPlugin } from '@115master/player-drivers/vite'
 import tailwindcss from '@tailwindcss/vite'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { visualizer } from 'rollup-plugin-visualizer'
@@ -7,9 +8,7 @@ import { defineConfig } from 'vite'
 import monkey, { cdn, util } from 'vite-plugin-monkey'
 import svgLoader from 'vite-svg-loader'
 import PKG from './package.json' with { type: 'json' }
-import { inlineConstEnums } from './plugins/constEnums.ts'
 import { devConfig } from './plugins/dev.ts'
-import { playerCoreMetadataPlugin } from './plugins/playerCoreMetadata.ts'
 
 // eslint-disable-next-line node/prefer-global/process
 const env = process.env
@@ -38,7 +37,6 @@ export default defineConfig({
   server: dev?.server,
   plugins: [
     playerCoreMetadataPlugin(),
-    inlineConstEnums(),
     vueJsx(),
     tailwindcss(),
     svgLoader(),

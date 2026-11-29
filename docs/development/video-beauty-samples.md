@@ -47,7 +47,7 @@ pnpm --filter @115master/monkey exec playwright install chromium
 node apps/monkey/dev/fixtures/video-beauty/regress.mjs --split development
 ```
 
-修改算法前，将 `apps/monkey/src/components/XPlayer/videoColor/engine/`（以及 `videoColor/beauty/` 中对应的分析模块）复制到 `data.local/baseline/`；比较脚本同时兼容旧版冻结的 `renderBeauty.ts` 基线。比较时，两版渲染器使用同一张输入和同一张生产分割遮罩。默认比较磨皮为零和满强度时的实际 WebGL 输出。可用 `--strength 0.5` 验证中等强度。
+修改算法前，将 `packages/player-features/src/videoColor/engine/` 和同级 `beauty/` 目录中对应的分析模块复制到 `data.local/baseline/`。用 `--baseline` 指定副本中的 `engine/index.ts`。对比时默认从 `data.local/baseline/renderBeauty.ts` 读取旧版冻结的基线。两版渲染器使用同一张输入和同一张生产分割遮罩。默认比较磨皮为零和满强度时的实际 WebGL 输出。可用 `--strength 0.5` 验证中等强度。
 
 ```sh
 node apps/monkey/dev/fixtures/video-beauty/regress.mjs \
@@ -63,7 +63,7 @@ node apps/monkey/dev/fixtures/video-beauty/regress.mjs \
 
 ## 验证美颜开关前后的显示亮度
 
-运行以下命令检查统一 WebGL2 色彩引擎（`apps/monkey/src/components/XPlayer/videoColor/engine/`）与人像美颜的实际输出。脚本在浏览器中生成视频帧和遮罩，直接调用生产渲染器。
+运行以下命令检查统一 WebGL2 色彩引擎与人像美颜的实际输出。脚本在浏览器中生成视频帧和遮罩，直接调用 `packages/player-features/src/videoColor/engine/` 中的生产渲染器。
 
 ```sh
 pnpm --filter @115master/monkey exec playwright install --only-shell chromium

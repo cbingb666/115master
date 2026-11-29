@@ -5,7 +5,7 @@ import { chromium } from 'playwright'
 import { build } from 'vite'
 
 async function main() {
-  const entry = fileURLToPath(new URL('../../../src/components/XPlayer/videoColor/engine/index.ts', import.meta.url))
+  const entry = fileURLToPath(new URL('../../../../../packages/player-features/src/videoColor/engine/index.ts', import.meta.url))
   const built = await build({
     configFile: false,
     logLevel: 'error',

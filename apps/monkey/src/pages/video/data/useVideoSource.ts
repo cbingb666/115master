@@ -1,12 +1,12 @@
-import type { VideoSource } from '@/components/XPlayer'
+import type { VideoSource } from '@115master/player-session'
 import { Api } from '@115master/drive115'
 
+import { VIDEO_SOURCE_EXTENSION } from '@115master/player-session'
+import { formatError } from '@115master/ui'
 import { file } from '@115master/utils'
 import { tryOnScopeDispose } from '@vueuse/core'
 import { ref, shallowRef } from 'vue'
-import { VIDEO_SOURCE_EXTENSION } from '@/constants/videoSource'
 import { drive115 } from '@/utils/drive115Instance'
-import { formatError } from '@/utils/errorFeedback'
 import { appLogger } from '@/utils/logger'
 import { setVideoCookie } from '..'
 

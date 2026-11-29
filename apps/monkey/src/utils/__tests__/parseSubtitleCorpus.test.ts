@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { parseSubtitlePreview } from '@115master/player-features'
 import { describe, expect, it } from 'vitest'
-import { parseSubtitlePreview } from '@/components/SubtitlePreview/parseSubtitlePreview'
 import { convertToUtf8Blob } from '@/utils/encoding'
 import cases from './fixtures/subtitles/cases.json'
 

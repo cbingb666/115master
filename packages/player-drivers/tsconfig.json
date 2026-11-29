@@ -1,0 +1,69 @@
+{
+  "extends": "@115master/tsconfig/base.json",
+  "compilerOptions": {
+    "composite": true,
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.tsbuildinfo",
+    "lib": [
+      "ES2020",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "baseUrl": ".",
+    "rootDir": "./src",
+    "paths": {
+      "@libmedia/common/*": [
+        "node_modules/@libmedia/common/dist/esm/*"
+      ],
+      "@libmedia/cheap/*": [
+        "node_modules/@libmedia/cheap/dist/esm/*"
+      ],
+      "@libmedia/avplayer/*": [
+        "node_modules/@libmedia/avplayer/dist/esm/*"
+      ],
+      "@libmedia/avprotocol/*": [
+        "node_modules/@libmedia/avprotocol/dist/esm/*"
+      ],
+      "@libmedia/avrender/*": [
+        "node_modules/@libmedia/avrender/dist/esm/*"
+      ],
+      "@libmedia/audiostretchpitch/*": [
+        "node_modules/@libmedia/audiostretchpitch/dist/esm/*"
+      ],
+      "@libmedia/audioresample/*": [
+        "node_modules/@libmedia/audioresample/dist/esm/*"
+      ],
+      "@libmedia/avpipeline/*": [
+        "node_modules/@libmedia/avpipeline/dist/esm/*"
+      ],
+      "@libmedia/avtranscode/*": [
+        "node_modules/@libmedia/avtranscode/dist/esm/*"
+      ],
+      "@libmedia/avutil/*": [
+        "node_modules/@libmedia/avutil/dist/esm/*"
+      ],
+      "@libmedia/videoscale/*": [
+        "node_modules/@libmedia/videoscale/dist/esm/*"
+      ],
+      "@libmedia/avfilter/*": [
+        "node_modules/@libmedia/avfilter/dist/esm/*"
+      ]
+    },
+    "declaration": true,
+    "declarationMap": true,
+    "noEmit": false,
+    "outDir": "./dist",
+    "sourceMap": true,
+    "rewriteRelativeImportExtensions": true
+  },
+  "files": [
+    "node_modules/@libmedia/cheap/dist/esm/cheapdef.d.ts"
+  ],
+  "include": [
+    "src/**/*"
+  ],
+  "exclude": [
+    "dist",
+    "node_modules",
+    "src/**/*.test.ts"
+  ]
+}
