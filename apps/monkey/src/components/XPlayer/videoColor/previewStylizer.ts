@@ -1,12 +1,10 @@
-import type { BeautySmoothingMode, GanInferenceClient, SemanticSkin } from './beauty'
+import type { SemanticSkin } from './beauty'
 import type { SkinFrame, SkinResult } from './beauty/skin.worker'
 import type {
   BeautyPassInput,
   CompiledColorGrade,
-  GanResidualInput,
   VideoColorRenderer,
 } from './engine'
-import { createGanInference } from './beauty/ganInference'
 import SkinWorker from './beauty/skin.worker?worker&inline'
 import { createVideoColorRenderer, NEUTRAL_COLOR_GRADE } from './engine'
 import { CONTEXT_LOSS_WINDOW_MS, IDLE_DISPOSE_DELAY_MS, MAX_CONTEXT_LOSSES_IN_WINDOW } from './pipeline'
@@ -20,7 +18,6 @@ export interface PreviewStylizerConfig {
   readonly panelOpen: boolean
   readonly beauty: {
     readonly supported: boolean
-    readonly mode: BeautySmoothingMode
     readonly smoothing: number
   }
 }
@@ -36,7 +33,6 @@ export interface PreviewSkinWorkerLike {
 export interface PreviewStylizerDependencies {
   readonly createRenderer?: (canvas: HTMLCanvasElement) => VideoColorRenderer
   readonly createSkinWorker?: () => PreviewSkinWorkerLike
-  readonly createGanClient?: () => GanInferenceClient
   readonly createCanvas?: () => HTMLCanvasElement
   readonly scaleForSkin?: (image: ImageBitmap, maxDimension: number) => ImageBitmap | undefined
   readonly now?: () => number
@@ -65,7 +61,6 @@ interface PreviewSurface {
 
 interface PreviewBeautyEntry {
   skin?: SemanticSkin | null
-  gan?: GanResidualInput | null
 }
 
 function isInvalidImageStateError(error: unknown): boolean {
@@ -105,7 +100,6 @@ export function createPreviewStylizer(
 ): PreviewStylizer {
   const createRenderer = deps.createRenderer ?? createVideoColorRenderer
   const createSkin = deps.createSkinWorker ?? (() => new SkinWorker() as unknown as PreviewSkinWorkerLike)
-  const createGan = deps.createGanClient ?? createGanInference
   const createCanvas = deps.createCanvas ?? (() => document.createElement('canvas'))
   const scaleForSkin = deps.scaleForSkin ?? createDefaultSkinScaler()
   const getNow = deps.now ?? (() => performance.now())
@@ -117,7 +111,6 @@ export function createPreviewStylizer(
     panelOpen: false,
     beauty: {
       supported: false,
-      mode: 'guided',
       smoothing: 0,
     },
   }
@@ -135,11 +128,6 @@ export function createPreviewStylizer(
   let skinFailed = false
   let skinInFlight: { readonly image: ImageBitmap, readonly epoch: number } | undefined
   let skinQueued: { readonly image: ImageBitmap, readonly epoch: number } | undefined
-
-  let ganClient: GanInferenceClient | undefined
-  let ganFailed = false
-  let ganInFlight: { readonly image: ImageBitmap, readonly skin: SemanticSkin, readonly epoch: number } | undefined
-  let ganQueued: { readonly image: ImageBitmap, readonly skin: SemanticSkin, readonly epoch: number } | undefined
 
   function wantsBeauty(): boolean {
     return Boolean(
@@ -200,20 +188,9 @@ export function createPreviewStylizer(
     active.terminate()
   }
 
-  function disposeGanClient() {
-    ganQueued = undefined
-    ganInFlight = undefined
-    const active = ganClient
-    if (!active)
-      return
-    ganClient = undefined
-    active.dispose()
-  }
-
   function clearCacheEntries() {
     cacheEpoch += 1
     skinQueued = undefined
-    ganQueued = undefined
     for (const entry of cache.values())
       entry.skin?.mask.close()
     cache.clear()
@@ -236,7 +213,7 @@ export function createPreviewStylizer(
       for (const [key, value] of cache) {
         if (cache.size <= MAX_PREVIEW_BEAUTY_CACHE)
           break
-        if (skinInFlight?.image === key || ganInFlight?.image === key)
+        if (skinInFlight?.image === key)
           continue
         cache.delete(key)
         if (surface?.lastUploadedSkin && surface.lastUploadedSkin === value.skin) {
@@ -325,18 +302,8 @@ export function createPreviewStylizer(
     if (disposed || skinFailed)
       return
     skinFailed = true
-    disposeGanClient()
     disposeSkinWorker()
     sinks.logWarn?.('预览图人像分割不可用，已保持色彩处理', error)
-    sinks.onInvalidate?.()
-  }
-
-  function handleGanFailure(error: unknown) {
-    if (disposed || ganFailed)
-      return
-    ganFailed = true
-    disposeGanClient()
-    sinks.logWarn?.('预览图 GAN 磨皮不可用，已改用引导滤波', error)
     sinks.onInvalidate?.()
   }
 
@@ -372,12 +339,8 @@ export function createPreviewStylizer(
         const entry = touchCacheEntry(finished.image)
         entry.skin?.mask.close()
         entry.skin = data.skin ?? null
-        entry.gan = undefined
-        if (data.skin) {
-          if (desired.beauty.mode === 'gan' && !ganFailed)
-            scheduleGan(finished.image, data.skin, finished.epoch)
+        if (data.skin)
           sinks.onInvalidate?.()
-        }
         pumpSkin()
       }
       worker.onerror = event => handleSkinFailure(new Error(event.message || '无法运行预览图分割 Worker'))
@@ -444,115 +407,18 @@ export function createPreviewStylizer(
     pumpSkin()
   }
 
-  function pumpGan() {
-    if (
-      disposed
-      || ganInFlight
-      || !ganQueued
-      || !wantsBeauty()
-      || desired.beauty.mode !== 'gan'
-      || ganFailed
-    ) {
-      return
-    }
-
-    let activeClient = ganClient
-    if (!activeClient) {
-      try {
-        activeClient = createGan()
-        ganClient = activeClient
-      }
-      catch (error) {
-        handleGanFailure(error)
-        return
-      }
-    }
-
-    while (ganQueued && !ganInFlight) {
-      const job = ganQueued
-      ganQueued = undefined
-      if (job.epoch !== cacheEpoch || job.image.width <= 0 || job.image.height <= 0)
-        continue
-
-      ganInFlight = job
-      let predictionPromise: Promise<Awaited<ReturnType<GanInferenceClient['predict']>>>
-      try {
-        predictionPromise = activeClient.predict(
-          job.image,
-          job.image.width,
-          job.image.height,
-          job.skin.bounds,
-        )
-      }
-      catch (error) {
-        ganInFlight = undefined
-        if (isInvalidImageStateError(error))
-          continue
-        handleGanFailure(error)
-        return
-      }
-
-      void (async () => {
-        try {
-          const prediction = await predictionPromise
-          if (disposed || ganFailed || ganClient !== activeClient || job.epoch !== cacheEpoch)
-            return
-          const entry = cache.get(job.image)
-          if (!entry || entry.skin !== job.skin)
-            return
-          entry.gan = {
-            roi: prediction.roi,
-            rgbDeltas: prediction.rgbDeltas,
-            size: prediction.size,
-          }
-          sinks.onInvalidate?.()
-        }
-        catch (error) {
-          if (disposed || ganClient !== activeClient)
-            return
-          if (isInvalidImageStateError(error))
-            return
-          handleGanFailure(error)
-        }
-        finally {
-          if (ganInFlight === job)
-            ganInFlight = undefined
-          pumpGan()
-        }
-      })()
-    }
-  }
-
-  function scheduleGan(image: ImageBitmap, skin: SemanticSkin, epoch = cacheEpoch) {
-    if (disposed || !wantsBeauty() || desired.beauty.mode !== 'gan' || ganFailed)
-      return
-    if (ganInFlight?.image === image && ganInFlight.skin === skin)
-      return
-    ganQueued = { image, skin, epoch }
-    pumpGan()
-  }
-
   return {
     reconcile(next) {
       if (disposed)
         return
       const prev = desired
-      if (next.beauty.smoothing <= 0 || !next.beauty.supported) {
+      if (next.beauty.smoothing <= 0 || !next.beauty.supported)
         skinFailed = false
-        ganFailed = false
-      }
-      if (next.beauty.mode !== 'gan')
-        ganFailed = false
 
       desired = next
 
-      if (!wantsBeauty()) {
-        disposeGanClient()
+      if (!wantsBeauty())
         disposeSkinWorker()
-      }
-      else if (next.beauty.mode !== 'gan') {
-        disposeGanClient()
-      }
 
       if (!wantsWebGL()) {
         if (surface && !surface.contextLost) {
@@ -574,7 +440,6 @@ export function createPreviewStylizer(
       const visualChanged = prev.colorGrade !== next.colorGrade
         || prev.disabledHDR !== next.disabledHDR
         || prev.beauty.supported !== next.beauty.supported
-        || prev.beauty.mode !== next.beauty.mode
         || prev.beauty.smoothing !== next.beauty.smoothing
       if (visualChanged)
         sinks.onInvalidate?.()
@@ -607,20 +472,7 @@ export function createPreviewStylizer(
             activeSurface.renderer.setSkin(entry.skin)
             activeSurface.lastUploadedSkin = entry.skin
           }
-          const strength = desired.beauty.smoothing
-          if (desired.beauty.mode === 'gan' && !ganFailed) {
-            if (entry.gan) {
-              beautyPass = { kind: 'gan', strength, residual: entry.gan }
-            }
-            else {
-              if (entry.gan === undefined)
-                scheduleGan(image, entry.skin)
-              beautyPass = { kind: 'guided', strength }
-            }
-          }
-          else {
-            beautyPass = { kind: 'guided', strength }
-          }
+          beautyPass = { kind: 'guided', strength: desired.beauty.smoothing }
         }
       }
 
@@ -652,7 +504,6 @@ export function createPreviewStylizer(
       if (disposed)
         return
       disposed = true
-      disposeGanClient()
       disposeSkinWorker()
       clearCacheEntries()
       disposeSurface()

@@ -50,8 +50,7 @@ export interface SkinTracker {
   isReady: () => boolean
   needsPausedSample: (mediaTime: number, maskPresentationTime?: number, width?: number, height?: number) => boolean
   isSyncedForMediaTime: (mediaTime: number, maskPresentationTime?: number, width?: number, height?: number) => boolean
-  getRevision: () => number
-  invalidate: () => number
+  invalidate: () => void
   dispose: () => void
 }
 
@@ -302,7 +301,7 @@ export function createSkinTracker(callbacks: SkinTrackerCallbacks): SkinTracker 
   }
 
   function invalidate() {
-    const nextRevision = state.invalidate()
+    state.invalidate()
     needsReset = true
     lastSampleAt = -Infinity
     sampledMediaTime = undefined
@@ -312,7 +311,6 @@ export function createSkinTracker(callbacks: SkinTrackerCallbacks): SkinTracker 
     sampledSkin = false
     sampledDebug = false
     sampleSizes.clear()
-    return nextRevision
   }
 
   return {
@@ -322,7 +320,6 @@ export function createSkinTracker(callbacks: SkinTrackerCallbacks): SkinTracker 
     isReady: () => !disposed && ready,
     needsPausedSample,
     isSyncedForMediaTime,
-    getRevision: () => state.getRevision(),
     invalidate,
     dispose,
   }

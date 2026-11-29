@@ -324,25 +324,6 @@ void main() {
   color = vec4(applyPostColor(rgb, source), 1.0);
 }`
 
-export const ganSource = `${fragmentHeader}${postColorShader}
-uniform sampler2D videoFrame;
-uniform sampler2D skinMask;
-uniform sampler2D residual;
-uniform vec4 roi;
-uniform float strength;
-
-void main() {
-  vec2 xy = vec2(uv.x, 1.0 - uv.y);
-  vec3 source = texture(videoFrame, xy).rgb;
-  vec3 rgb = source;
-  if (texture(skinMask, xy).a > 0.5) {
-    vec2 face = (xy - roi.xy) / roi.zw;
-    vec3 delta = texture(residual, face).rgb;
-    rgb = clamp(rgb + strength * delta, 0.0, 1.0);
-  }
-  color = vec4(applyPostColor(rgb, source), 1.0);
-}`
-
 export const sharpenSource = `${fragmentHeader}
 /*
  * Adapted from AMD FidelityFX FSR 1 RCAS.

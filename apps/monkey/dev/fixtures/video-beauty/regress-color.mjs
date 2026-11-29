@@ -933,48 +933,11 @@ async function main() {
         const guidedCombinedFbos = liveFbos.size
         const guidedRgba8Targets = [...liveRgba8Textures.values()]
 
-        const ganSize = 64
-        const ganPixels = new Float32Array(ganSize * ganSize * 3)
-        for (let i = 0; i < ganSize * ganSize; i++) {
-          ganPixels[i * 3] = 0.12
-          ganPixels[i * 3 + 1] = -0.06
-          ganPixels[i * 3 + 2] = 0.08
-        }
-        const ganCombined = renderAndRead({
-          source: nv12,
-          width,
-          height,
-          colorGrade: combinedGrade,
-          matchMacVideoOverlay: true,
-          beauty: {
-            kind: 'gan',
-            strength: 1,
-            residual: {
-              roi: [faceRegion.x, faceRegion.y, Math.max(faceRegion.width, faceRegion.height)],
-              rgbDeltas: ganPixels,
-              size: ganSize,
-            },
-          },
-        })
-        const ganCombinedFbos = liveFbos.size
-
         const flatSkin = makeBitmap(width, height, () => [190, 162, 150])
         const flatSkinFrame = { source: flatSkin.bmp, width, height, colorGrade: fullWhiteningGrade }
         const flatSkinOutputs = [
           renderAndRead(flatSkinFrame),
           renderAndRead({ ...flatSkinFrame, beauty: { kind: 'guided', strength: 1 } }),
-          renderAndRead({
-            ...flatSkinFrame,
-            beauty: {
-              kind: 'gan',
-              strength: 1,
-              residual: {
-                roi: [faceRegion.x, faceRegion.y, faceRegion.width],
-                rgbDeltas: new Float32Array(ganPixels.length),
-                size: ganSize,
-              },
-            },
-          }),
         ]
         const whiteningWithBeauty = flatSkinOutputs.map(output => ({
           inside: output.rgbAt(128, 55),
@@ -1001,9 +964,6 @@ async function main() {
           }
           return { maxInsideDelta, maxOutsideError }
         }
-
-        const ganCenterBase = baselineCombined.rgbAt(128, 55)
-        const ganCenterAfter = ganCombined.rgbAt(128, 55)
 
         renderer.trimMemory()
         const afterTrimFbos = liveFbos.size
@@ -1070,12 +1030,6 @@ async function main() {
           },
           combined: {
             guided: { ...compareRegions(baselineCombined, guidedCombined), liveFbos: guidedCombinedFbos, rgba8Targets: guidedRgba8Targets },
-            gan: {
-              ...compareRegions(baselineCombined, ganCombined),
-              liveFbos: ganCombinedFbos,
-              centerRedDelta: ganCenterAfter[0] - ganCenterBase[0],
-              centerGreenDelta: ganCenterAfter[1] - ganCenterBase[1],
-            },
             afterTrimFbos,
             afterTrimRgba8Textures,
             beforeRestoreFbos,
@@ -1356,16 +1310,11 @@ async function main() {
     assert.deepEqual(rcas.flatEndpoints, [[0, 0, 0], [255, 255, 255]], '锐化改变了边界的纯黑或纯白区域')
     assert(rcas.isolatedPeak.every(value => Math.abs(value - 160) <= 1), `最大锐化下的孤立亮点应按 RCAS 噪声权重减弱增益 (${rcas.isolatedPeak})`)
 
-    const { guided, gan, restoreError, restoreWhiteningError } = report.combined
+    const { guided, restoreError, restoreWhiteningError } = report.combined
     assert.equal(guided.liveFbos, 4, '引导滤波美颜、锐化、美白共使用 2 个网格 FBO、1 个锐化 FBO 和 1 个光源估计 FBO')
     assert.deepEqual(guided.rgba8Targets, [[1, 1], [256, 128]], '美白与锐化叠加时只增加 1×1 美白纹理')
     assert(guided.maxInsideDelta > 0, '引导滤波美颜叠加调色与锐化后未在肤色区生效')
     assert.equal(guided.maxOutsideError, 0, '引导滤波美颜叠加调色与锐化影响了肤色遮罩外像素')
-
-    assert.equal(gan.liveFbos, 2, '切换到 GAN 后应保留锐化和光源估计 FBO')
-    assert(gan.maxInsideDelta > 0, 'GAN 残差叠加调色与锐化后未在肤色区生效')
-    assert.equal(gan.maxOutsideError, 0, 'GAN 残差叠加调色与锐化影响了肤色遮罩外像素')
-    assert(gan.centerRedDelta > 0 && gan.centerGreenDelta < 0, 'GAN 合成残差方向不符合预期')
 
     assert.equal(report.combined.beforeRestoreFbos, 1, 'restore 前必须已有美白 FBO，才能验证其释放')
     for (const step of ['afterTrim', 'afterRestore', 'afterDispose']) {

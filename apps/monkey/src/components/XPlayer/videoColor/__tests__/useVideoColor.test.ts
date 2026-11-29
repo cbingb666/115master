@@ -28,30 +28,24 @@ it('accepts and preserves beauty settings before a source supports smoothing and
   try {
     const { beauty, isModified, reset } = scope.run(() => useVideoColor(context))!
     expect(beauty.supported.value).toBe(false)
-    expect(beauty.mode.value).toBe('guided')
     expect(beauty.smoothing.value).toBe(0)
     expect(isModified.value).toBe(false)
 
     beauty.setSmoothing(0.4)
-    beauty.setMode('gan')
     expect(beauty.smoothing.value).toBe(0.4)
-    expect(beauty.mode.value).toBe('gan')
     expect(isModified.value).toBe(true)
 
     host.append(canvas)
     await nextTick()
     expect(beauty.supported.value).toBe(false)
     expect(beauty.smoothing.value).toBe(0.4)
-    expect(beauty.mode.value).toBe('gan')
 
     core.runtimeInfo = { mode: 'custom', videoRenderer: 'webgpu', workers: { videoRenderer: true } }
     await nextTick()
     expect(beauty.supported.value).toBe(true)
     expect(beauty.smoothing.value).toBe(0.4)
-    expect(beauty.mode.value).toBe('gan')
 
     reset()
-    expect(beauty.mode.value).toBe('guided')
     expect(beauty.smoothing.value).toBe(0)
     expect(isModified.value).toBe(false)
 
@@ -111,7 +105,6 @@ it('按分组追踪修改状态并支持单项、分组与全部重置（含调�
 
     videoColor.setGrading('skinWhitening', 45)
     videoColor.beauty.setSmoothing(0.6)
-    videoColor.beauty.setMode('gan')
     expect(videoColor.groupModified.value).toEqual({
       picture: true,
       portrait: true,
@@ -121,7 +114,6 @@ it('按分组追踪修改状态并支持单项、分组与全部重置（含调�
     videoColor.beauty.resetSmoothing()
     expect(videoColor.beauty.smoothing.value).toBe(0)
     expect(videoColor.grading.skinWhitening).toBe(45)
-    expect(videoColor.beauty.mode.value).toBe('gan')
     expect(videoColor.groupModified.value.portrait).toBe(true)
 
     videoColor.debug.setVisible(true)
@@ -145,7 +137,6 @@ it('按分组追踪修改状态并支持单项、分组与全部重置（含调�
     videoColor.resetGroup('portrait')
     expect(videoColor.grading.skinWhitening).toBe(0)
     expect(videoColor.beauty.smoothing.value).toBe(0)
-    expect(videoColor.beauty.mode.value).toBe('guided')
     expect(videoColor.groupModified.value).toEqual({
       picture: false,
       portrait: false,
@@ -167,7 +158,6 @@ it('按分组追踪修改状态并支持单项、分组与全部重置（含调�
     videoColor.setGrading('contrast', 20)
     videoColor.setGrading('skinWhitening', 35)
     videoColor.beauty.setSmoothing(0.4)
-    videoColor.beauty.setMode('gan')
     videoColor.setDisabledHDR(true)
     videoColor.debug.setVisible(true)
     expect(videoColor.isModified.value).toBe(true)
@@ -176,7 +166,6 @@ it('按分组追踪修改状态并支持单项、分组与全部重置（含调�
     expect(videoColor.grading.contrast).toBe(0)
     expect(videoColor.grading.skinWhitening).toBe(0)
     expect(videoColor.beauty.smoothing.value).toBe(0)
-    expect(videoColor.beauty.mode.value).toBe('guided')
     expect(videoColor.disabledHDR.value).toBe(false)
     expect(videoColor.debug.visible.value).toBe(false)
     expect(videoColor.groupModified.value).toEqual({

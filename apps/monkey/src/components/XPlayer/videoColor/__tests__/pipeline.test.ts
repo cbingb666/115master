@@ -1,12 +1,7 @@
 // @vitest-environment jsdom
 import type {
   BeautyDelegate,
-  BeautyGanStatus,
-  BeautySmoothingMode,
   BeautyStatus,
-  GanResolveInput,
-  GanSession,
-  GanSessionCallbacks,
   SkinEvaluation,
   SkinHandle,
   SkinSampleInput,
@@ -14,7 +9,7 @@ import type {
   SkinTrackerCallbacks,
   SkinTrackerOptions,
 } from '../beauty'
-import type { GanResidualInput, RenderFrameInput, SkinMaskInput, VideoColorRenderer } from '../engine'
+import type { RenderFrameInput, SkinMaskInput, VideoColorRenderer } from '../engine'
 import type { CapturedFrame, FrameSourceCapabilities, FrameSourceHandlers, FrameTick, VideoFrameSource } from '../frameSource'
 import type { VideoColorMonitor } from '../monitor'
 import type { PipelineDesiredConfig, PipelineEventSinks } from '../pipeline'
@@ -48,26 +43,13 @@ interface FakeSkinTrackerController {
   readonly samples: SkinSampleInput[]
   readonly optionsHistory: SkinTrackerOptions[]
   readonly dispose: ReturnType<typeof vi.fn<() => void>>
-  readonly invalidate: ReturnType<typeof vi.fn<() => number>>
+  readonly invalidate: ReturnType<typeof vi.fn<() => void>>
   ready: boolean
   syncedMediaTime?: number
   evaluation: SkinEvaluation
-  revision: number
   emitReady: () => void
   emitMask: (hasFace: boolean, mediaTime: number, elapsedMs?: number) => void
   emitError: (error: Error) => void
-}
-
-interface FakeGanSessionController {
-  readonly session: GanSession
-  readonly callbacks: GanSessionCallbacks
-  readonly resolveCalls: GanResolveInput[]
-  readonly dispose: ReturnType<typeof vi.fn<() => void>>
-  status: BeautyGanStatus
-  nextResidual?: GanResidualInput
-  setReady: () => void
-  emitPausedReady: () => void
-  emitFallback: (error: unknown) => void
 }
 
 interface FakeSourceController {
@@ -101,16 +83,6 @@ function createFakeSkinHandle(version = 1, mediaTime = 1, sourceWidth?: number, 
     version,
     sourceWidth,
     sourceHeight,
-    retain: vi.fn(),
-    release: vi.fn(),
-  }
-}
-
-function createFakeResidual(): GanResidualInput {
-  return {
-    roi: [10, 20, 256],
-    rgbDeltas: new Float32Array(4 * 4 * 3),
-    size: 4,
   }
 }
 
@@ -257,12 +229,10 @@ function createHarness() {
   let now = 1000
   const renderers: FakeRendererController[] = []
   const trackers: FakeSkinTrackerController[] = []
-  const ganSessions: FakeGanSessionController[] = []
   const monitors: Array<{ dispose: ReturnType<typeof vi.fn<() => void>>, recordDraw: ReturnType<typeof vi.fn<() => void>> }> = []
 
   const statuses: VideoColorStatus[] = []
   const beautyStatuses: BeautyStatus[] = []
-  const ganStatuses: BeautyGanStatus[] = []
   const delegates: Array<BeautyDelegate | undefined> = []
   const telemetries: Array<VideoColorTelemetry | undefined> = []
   const warnings: string[] = []
@@ -270,7 +240,6 @@ function createHarness() {
   const sinks: PipelineEventSinks = {
     onStatusChange: status => statuses.push(status),
     onBeautyStatusChange: status => beautyStatuses.push(status),
-    onGanStatusChange: status => ganStatuses.push(status),
     onDelegateChange: delegate => delegates.push(delegate),
     onTelemetry: stats => telemetries.push(stats),
     logWarn: message => warnings.push(message),
@@ -334,15 +303,12 @@ function createHarness() {
         ready: false,
         syncedMediaTime: undefined as number | undefined,
         evaluation: { gain: 0 } as SkinEvaluation,
-        revision: 0,
       }
       const samples: SkinSampleInput[] = []
       const optionsHistory: SkinTrackerOptions[] = []
       const dispose = vi.fn<() => void>()
-      const invalidate = vi.fn<() => number>(() => {
-        state.revision += 1
+      const invalidate = vi.fn<() => void>(() => {
         state.syncedMediaTime = undefined
-        return state.revision
       })
       const tracker: SkinTracker = {
         setOptions(options) {
@@ -356,7 +322,6 @@ function createHarness() {
         isReady: () => state.ready,
         needsPausedSample: mediaTime => state.ready && state.syncedMediaTime !== mediaTime,
         isSyncedForMediaTime: mediaTime => state.syncedMediaTime === mediaTime,
-        getRevision: () => state.revision,
         invalidate,
         dispose,
       }
@@ -385,12 +350,6 @@ function createHarness() {
         set evaluation(value: SkinEvaluation) {
           state.evaluation = value
         },
-        get revision() {
-          return state.revision
-        },
-        set revision(value: number) {
-          state.revision = value
-        },
         emitReady() {
           state.ready = true
           callbacks.onReady?.()
@@ -414,56 +373,6 @@ function createHarness() {
       trackers.push(ctrl)
       return tracker
     },
-    createGanSession(callbacks) {
-      const state = {
-        status: 'loading' as BeautyGanStatus,
-        nextResidual: undefined as GanResidualInput | undefined,
-      }
-      const resolveCalls: GanResolveInput[] = []
-      const dispose = vi.fn<() => void>()
-      const session: GanSession = {
-        getStatus: () => state.status,
-        resolveOrSchedule(input) {
-          resolveCalls.push(input)
-          return state.nextResidual
-        },
-        invalidate: vi.fn(),
-        dispose,
-      }
-      const ctrl: FakeGanSessionController = {
-        session,
-        callbacks,
-        resolveCalls,
-        dispose,
-        get status() {
-          return state.status
-        },
-        set status(value: BeautyGanStatus) {
-          state.status = value
-        },
-        get nextResidual() {
-          return state.nextResidual
-        },
-        set nextResidual(value: GanResidualInput | undefined) {
-          state.nextResidual = value
-        },
-        setReady() {
-          state.status = 'ready'
-          callbacks.onStatus('ready')
-        },
-        emitPausedReady() {
-          callbacks.onPausedReady?.()
-        },
-        emitFallback(error) {
-          state.status = 'fallback'
-          callbacks.onStatus('fallback')
-          callbacks.onFallback(error)
-        },
-      }
-      callbacks.onStatus('loading')
-      ganSessions.push(ctrl)
-      return session
-    },
     createMonitor(_source, publish) {
       const dispose = vi.fn<() => void>()
       const recordDraw = vi.fn<() => void>()
@@ -474,7 +383,6 @@ function createHarness() {
         recordDraw,
         recordDuration: vi.fn(),
         onPlaybackEvent: vi.fn(),
-        reset: vi.fn(),
         dispose,
       }
       return monitor
@@ -486,7 +394,6 @@ function createHarness() {
     skinWhitening?: number
     disabledHDR?: boolean
     panelOpen?: boolean
-    beautyMode?: BeautySmoothingMode
     beautySmoothing?: number
     debugVisible?: boolean
   } = {}): PipelineDesiredConfig {
@@ -499,7 +406,6 @@ function createHarness() {
       disabledHDR: overrides.disabledHDR ?? false,
       panelOpen: overrides.panelOpen ?? false,
       beauty: {
-        mode: overrides.beautyMode ?? 'guided',
         smoothing: overrides.beautySmoothing ?? 0,
       },
       debugVisible: overrides.debugVisible ?? false,
@@ -511,11 +417,9 @@ function createHarness() {
     pipeline,
     renderers,
     trackers,
-    ganSessions,
     monitors,
     statuses,
     beautyStatuses,
-    ganStatuses,
     delegates,
     telemetries,
     warnings,
@@ -549,7 +453,6 @@ describe('videoColorPipeline', () => {
 
     expect(h.renderers).toHaveLength(0)
     expect(h.trackers).toHaveLength(0)
-    expect(h.ganSessions).toHaveLength(0)
     expect(h.monitors).toHaveLength(0)
     expect(src.subscribeCount).toBe(0)
     expect(h.host.querySelectorAll('canvas')).toHaveLength(0)
@@ -773,56 +676,6 @@ describe('videoColorPipeline', () => {
     h.cleanup()
   })
 
-  it('keeps playback smooth with guided fallback on cold GAN frames and holds GAN presentation across pause until onPausedReady', () => {
-    const h = createHarness()
-    const src = createFakeSource({ paused: false, mediaTime: 1.0 })
-    const skinHandle = createFakeSkinHandle(1, 1.0)
-    const residual = createFakeResidual()
-
-    h.pipeline.attach(src.source, h.host)
-    h.pipeline.reconcile(h.desiredConfig({ beautyMode: 'gan', beautySmoothing: 0.6 }))
-
-    const tracker = h.trackers[0]
-    const renderer = h.renderers[0]
-    const gan = h.ganSessions[0]
-    tracker.emitReady()
-    tracker.evaluation = { handle: skinHandle, gain: 1 }
-    gan.setReady()
-
-    gan.nextResidual = undefined
-    src.emitFrame({ now: 100, mediaTime: 1.0, presentedFrames: 1 })
-    expect(last(renderer.draws)?.beauty).toEqual({ kind: 'guided', strength: 0.6 })
-    expect(last(h.statuses)).toEqual({ kind: 'active', mode: 'beauty-guided' })
-    expect(gan.resolveCalls).toHaveLength(1)
-
-    gan.nextResidual = residual
-    src.emitFrame({ now: 133, mediaTime: 1.03, presentedFrames: 2 })
-    expect(last(renderer.draws)?.beauty).toEqual({ kind: 'gan', strength: 0.6, residual })
-    expect(last(h.statuses)).toEqual({ kind: 'active', mode: 'beauty-gan' })
-
-    src.paused = true
-    src.mediaTime = 3.0
-    gan.nextResidual = undefined
-    const drawsBeforePause = renderer.draws.length
-    src.activeHandlers?.onPause()
-    expect(renderer.draws).toHaveLength(drawsBeforePause)
-
-    gan.nextResidual = residual
-    gan.emitPausedReady()
-    expect(renderer.draws).toHaveLength(drawsBeforePause + 1)
-    expect(last(renderer.draws)?.beauty).toEqual({ kind: 'gan', strength: 0.6, residual })
-    expect(last(h.statuses)).toEqual({ kind: 'active', mode: 'beauty-gan' })
-
-    h.pipeline.reconcile(h.desiredConfig({ beautyMode: 'gan', beautySmoothing: 0 }))
-    expect(gan.dispose).toHaveBeenCalledTimes(1)
-    expect(tracker.dispose).toHaveBeenCalledTimes(1)
-    expect(last(h.ganStatuses)).toBe('idle')
-    expect(last(h.beautyStatuses)).toBe('off')
-    expect(renderer.canvas.hidden).toBe(true)
-
-    h.cleanup()
-  })
-
   it.each(['video', 'canvas'] as const)('smooths AvPlayer %s frames without holding the seek', (tag) => {
     const h = createHarness()
     const src = createFakeSource({
@@ -869,32 +722,6 @@ describe('videoColorPipeline', () => {
     h.cleanup()
   })
 
-  it('loads and renders GAN smoothing on an AvPlayer canvas source', () => {
-    const canvas = document.createElement('canvas')
-    const h = createHarness()
-    const src = createFakeSource({
-      coreType: PlayerCoreType.AvPlayer,
-      canvas,
-    })
-    const residual = createFakeResidual()
-    h.pipeline.attach(src.source, h.host)
-    h.pipeline.reconcile(h.desiredConfig({ beautyMode: 'gan', beautySmoothing: 0.5 }))
-    expect(h.ganSessions).toHaveLength(1)
-    const tracker = h.trackers[0]
-    const renderer = h.renderers[0]
-    const gan = h.ganSessions[0]
-    tracker.emitReady()
-    tracker.evaluation = { handle: createFakeSkinHandle(), gain: 1 }
-    gan.setReady()
-    gan.nextResidual = residual
-    src.emitFrame()
-    expect(last(h.ganStatuses)).toBe('ready')
-    expect(last(gan.resolveCalls)).toMatchObject({ source: canvas, videoFrame: undefined })
-    expect(last(renderer.draws)).toMatchObject({ source: canvas, beauty: { kind: 'gan', strength: 0.5, residual } })
-    expect(last(h.statuses)).toEqual({ kind: 'active', mode: 'beauty-gan' })
-    h.cleanup()
-  })
-
   it.each([PlayerCoreType.Hls, PlayerCoreType.Mp4])(
     'runs skinWhitening on %s through WebGL without instantiating MediaPipe or blocking seek',
     (coreType) => {
@@ -910,7 +737,6 @@ describe('videoColorPipeline', () => {
 
       expect(h.renderers).toHaveLength(1)
       expect(h.trackers).toHaveLength(0)
-      expect(h.ganSessions).toHaveLength(0)
 
       const renderer = h.renderers[0]
       expect(renderer.canvas.hidden).toBe(false)
@@ -923,7 +749,6 @@ describe('videoColorPipeline', () => {
       expect(draw?.colorGrade.hasLinearGrade).toBe(false)
       expect(draw?.beauty).toBeUndefined()
       expect(h.trackers).toHaveLength(0)
-      expect(h.ganSessions).toHaveLength(0)
 
       h.cleanup()
     },
@@ -944,7 +769,6 @@ describe('videoColorPipeline', () => {
 
       expect(h.renderers).toHaveLength(1)
       expect(h.trackers).toHaveLength(0)
-      expect(h.ganSessions).toHaveLength(0)
 
       const renderer = h.renderers[0]
       expect(renderer.canvas.hidden).toBe(false)
@@ -1038,33 +862,27 @@ describe('videoColorPipeline', () => {
     })
 
     h.pipeline.attach(src.source, h.host)
-    h.pipeline.reconcile(h.desiredConfig({ beautyMode: 'gan', beautySmoothing: 0.65 }))
+    h.pipeline.reconcile(h.desiredConfig({ beautySmoothing: 0.65 }))
     expect(h.renderers).toHaveLength(0)
     expect(h.trackers).toHaveLength(0)
-    expect(h.ganSessions).toHaveLength(0)
     expect(h.beautyStatuses).toEqual([])
 
     ;(src.source.capabilities as { portraitBeauty: boolean }).portraitBeauty = true
-    h.pipeline.reconcile(h.desiredConfig({ beautyMode: 'gan', beautySmoothing: 0.65 }))
+    h.pipeline.reconcile(h.desiredConfig({ beautySmoothing: 0.65 }))
     expect(h.renderers).toHaveLength(1)
     expect(h.trackers).toHaveLength(1)
-    expect(h.ganSessions).toHaveLength(1)
     expect(last(h.beautyStatuses)).toBe('loading')
 
     const tracker = h.trackers[0]
-    const gan = h.ganSessions[0]
     const renderer = h.renderers[0]
-    const residual = createFakeResidual()
     tracker.emitReady()
-    gan.setReady()
-    gan.nextResidual = residual
     tracker.evaluation = { handle: createFakeSkinHandle(1, 1.5), gain: 1 }
     tracker.emitMask(true, 1.5)
-    expect(last(renderer.draws)?.beauty).toEqual({ kind: 'gan', strength: 0.65, residual })
-    expect(last(h.statuses)).toEqual({ kind: 'active', mode: 'beauty-gan' })
+    expect(last(renderer.draws)?.beauty).toEqual({ kind: 'guided', strength: 0.65 })
+    expect(last(h.statuses)).toEqual({ kind: 'active', mode: 'beauty-guided' })
 
     ;(src.source.capabilities as { portraitBeauty: boolean }).portraitBeauty = false
-    h.pipeline.reconcile(h.desiredConfig({ beautyMode: 'gan', beautySmoothing: 0.65 }))
+    h.pipeline.reconcile(h.desiredConfig({ beautySmoothing: 0.65 }))
     expect(last(h.beautyStatuses)).toBe('off')
     expect(last(h.statuses)).toEqual({ kind: 'passthrough' })
     expect(renderer.canvas.hidden).toBe(true)

@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import type { GanInferenceClient, GanPrediction } from '../beauty'
 import type { SkinFrame, SkinResult } from '../beauty/skin.worker'
 import type { RenderFrameInput, SkinMaskInput, VideoColorRenderer } from '../engine'
 import type { PreviewSkinWorkerLike, PreviewStylizerConfig } from '../previewStylizer'
@@ -24,7 +23,6 @@ function createConfig(overrides: {
   disabledHDR?: boolean
   panelOpen?: boolean
   beautySupported?: boolean
-  beautyMode?: 'guided' | 'gan'
   beautySmoothing?: number
 } = {}): PreviewStylizerConfig {
   const grade = compileColorGrade({
@@ -39,7 +37,6 @@ function createConfig(overrides: {
     panelOpen: overrides.panelOpen ?? false,
     beauty: {
       supported: overrides.beautySupported ?? true,
-      mode: overrides.beautyMode ?? 'guided',
       smoothing: overrides.beautySmoothing ?? 0,
     },
   }
@@ -57,11 +54,10 @@ describe('createPreviewStylizer', () => {
   it('returns the original bitmap with zero WebGL or worker allocations when effects are neutral', () => {
     const createRenderer = vi.fn()
     const createSkinWorker = vi.fn()
-    const createGanClient = vi.fn()
     const onInvalidate = vi.fn()
     const stylizer = createPreviewStylizer(
       { onInvalidate },
-      { createRenderer, createSkinWorker, createGanClient },
+      { createRenderer, createSkinWorker },
     )
 
     stylizer.reconcile(createConfig({ beautySupported: true }))
@@ -69,7 +65,6 @@ describe('createPreviewStylizer', () => {
     expect(stylizer.renderSource(img)).toBe(img)
     expect(createRenderer).not.toHaveBeenCalled()
     expect(createSkinWorker).not.toHaveBeenCalled()
-    expect(createGanClient).not.toHaveBeenCalled()
 
     stylizer.dispose()
   })
@@ -130,15 +125,11 @@ describe('createPreviewStylizer', () => {
     stylizer.dispose()
   })
 
-  it('coalesces rapid scrubbing, upgrades previews from color to guided to GAN, and evicts LRU masks cleanly', async () => {
+  it('coalesces rapid scrubbing, applies guided smoothing when a mask arrives, and evicts LRU masks cleanly', () => {
     const draws: RenderFrameInput[] = []
     const setSkinCalls: Array<SkinMaskInput | undefined> = []
     const skinMessages: SkinFrame[] = []
     let workerInstance: PreviewSkinWorkerLike | undefined
-    const ganCalls: Array<{
-      image: CanvasImageSource
-      resolve: (prediction: GanPrediction) => void
-    }> = []
     let invalidations = 0
 
     const stylizer = createPreviewStylizer(
@@ -171,21 +162,10 @@ describe('createPreviewStylizer', () => {
           }
           return workerInstance
         },
-        createGanClient() {
-          return {
-            load: vi.fn(async () => {}),
-            predict: vi.fn((image) => {
-              return new Promise<GanPrediction>((resolve) => {
-                ganCalls.push({ image, resolve })
-              })
-            }),
-            dispose: vi.fn(),
-          } satisfies GanInferenceClient
-        },
       },
     )
 
-    stylizer.reconcile(createConfig({ brightness: 20, beautyMode: 'gan', beautySmoothing: 0.7 }))
+    stylizer.reconcile(createConfig({ brightness: 20, beautySmoothing: 0.7 }))
 
     const img1 = createBitmap(1)
     const img2 = createBitmap(2)
@@ -203,8 +183,6 @@ describe('createPreviewStylizer', () => {
     }))
 
     expect(skinMessages).toHaveLength(2)
-    expect(ganCalls).toHaveLength(1)
-    expect(ganCalls[0].image).toBe(img1)
 
     const mask3 = createBitmap(103, 128, 128)
     const invalidationsBeforeMask3 = invalidations
@@ -215,36 +193,12 @@ describe('createPreviewStylizer', () => {
 
     stylizer.renderSource(img3)
     expect(draws[draws.length - 1]?.beauty).toEqual({ kind: 'guided', strength: 0.7 })
+    expect(setSkinCalls[setSkinCalls.length - 1]?.mask).toBe(mask3)
 
-    const residual1: GanPrediction = { roi: [10, 10, 120], rgbDeltas: new Float32Array(12), size: 2, inferenceMs: 5 }
-    ganCalls[0].resolve(residual1)
-    await Promise.resolve()
-    await Promise.resolve()
-
-    expect(ganCalls).toHaveLength(2)
-    expect(ganCalls[1].image).toBe(img3)
-
-    const residual3: GanPrediction = { roi: [20, 20, 140], rgbDeltas: new Float32Array(12), size: 2, inferenceMs: 6 }
-    const invalidationsBeforeGan3 = invalidations
-    ganCalls[1].resolve(residual3)
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(invalidations).toBeGreaterThan(invalidationsBeforeGan3)
-
+    stylizer.reconcile(createConfig({ brightness: 35, beautySmoothing: 0.9 }))
     stylizer.renderSource(img3)
-    expect(draws[draws.length - 1]?.beauty).toEqual({
-      kind: 'gan',
-      strength: 0.7,
-      residual: { roi: residual3.roi, rgbDeltas: residual3.rgbDeltas, size: residual3.size },
-    })
-
-    stylizer.reconcile(createConfig({ brightness: 35, beautyMode: 'gan', beautySmoothing: 0.9 }))
-    stylizer.renderSource(img3)
-    expect(draws[draws.length - 1]?.beauty).toEqual({
-      kind: 'gan',
-      strength: 0.9,
-      residual: { roi: residual3.roi, rgbDeltas: residual3.rgbDeltas, size: residual3.size },
-    })
+    expect(draws[draws.length - 1]?.beauty).toEqual({ kind: 'guided', strength: 0.9 })
+    expect(skinMessages).toHaveLength(2)
 
     for (let i = 0; i < MAX_PREVIEW_BEAUTY_CACHE + 2; i++) {
       const extra = createBitmap(500 + i)
@@ -259,14 +213,10 @@ describe('createPreviewStylizer', () => {
     expect(mask3.close).toHaveBeenCalledTimes(1)
   })
 
-  it('skips closed zero-sized queued thumbnails without disabling beauty for subsequent valid thumbnails', async () => {
+  it('skips closed zero-sized queued thumbnails without disabling beauty for subsequent valid thumbnails', () => {
     const draws: RenderFrameInput[] = []
     let workerInstance: PreviewSkinWorkerLike | undefined
     const skinMessages: SkinFrame[] = []
-    const ganCalls: Array<{
-      image: CanvasImageSource
-      resolve: (prediction: GanPrediction) => void
-    }> = []
     const logWarn = vi.fn()
 
     const stylizer = createPreviewStylizer(
@@ -299,17 +249,10 @@ describe('createPreviewStylizer', () => {
           }
           return workerInstance
         },
-        createGanClient: (): GanInferenceClient => ({
-          load: () => Promise.resolve(),
-          predict: image => new Promise<GanPrediction>((resolve) => {
-            ganCalls.push({ image, resolve })
-          }),
-          dispose: vi.fn(),
-        }),
       },
     )
 
-    stylizer.reconcile(createConfig({ beautyMode: 'gan', beautySmoothing: 0.8 }))
+    stylizer.reconcile(createConfig({ beautySmoothing: 0.8 }))
 
     const inFlightImg = createBitmap(1)
     const evictedSkinImg = createBitmap(2)
@@ -325,38 +268,15 @@ describe('createPreviewStylizer', () => {
     expect(logWarn).not.toHaveBeenCalled()
     expect(skinMessages).toHaveLength(1)
 
-    const evictedGanImg = createBitmap(3)
-    stylizer.renderSource(evictedGanImg)
-    expect(skinMessages).toHaveLength(2)
-    const mask3 = createBitmap(103, 128, 128)
-    workerInstance!.onmessage?.(new MessageEvent<SkinResult>('message', {
-      data: { kind: 'mask', skin: { mask: mask3, bounds: [0.2, 0.2, 0.8, 0.8] } },
-    }))
-    ;(evictedGanImg as { width: number, height: number }).width = 0
-    ;(evictedGanImg as { width: number, height: number }).height = 0
-
-    ganCalls[0].resolve({ roi: [10, 10, 100], rgbDeltas: new Float32Array(12), size: 2, inferenceMs: 4 })
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(logWarn).not.toHaveBeenCalled()
-    expect(ganCalls).toHaveLength(1)
-
     const validImg = createBitmap(4)
     stylizer.renderSource(validImg)
-    expect(skinMessages).toHaveLength(3)
+    expect(skinMessages).toHaveLength(2)
     const mask4 = createBitmap(104, 128, 128)
     workerInstance!.onmessage?.(new MessageEvent<SkinResult>('message', {
       data: { kind: 'mask', skin: { mask: mask4, bounds: [0.25, 0.25, 0.75, 0.75] } },
     }))
-    expect(ganCalls).toHaveLength(2)
-    expect(ganCalls[1].image).toBe(validImg)
-
-    ganCalls[1].resolve({ roi: [12, 12, 96], rgbDeltas: new Float32Array(12), size: 2, inferenceMs: 5 })
-    await Promise.resolve()
-    await Promise.resolve()
-
     stylizer.renderSource(validImg)
-    expect(draws[draws.length - 1]?.beauty?.kind).toBe('gan')
+    expect(draws[draws.length - 1]?.beauty).toEqual({ kind: 'guided', strength: 0.8 })
     expect(logWarn).not.toHaveBeenCalled()
 
     stylizer.dispose()

@@ -7,15 +7,10 @@ export interface SkinMaskInput {
   readonly bounds: NormalizedBounds
 }
 
-export interface GanResidualInput {
-  readonly roi: readonly [x: number, y: number, edge: number]
-  readonly rgbDeltas: Float32Array
-  readonly size: number
+export interface BeautyPassInput {
+  readonly kind: 'guided'
+  readonly strength: number
 }
-
-export type BeautyPassInput
-  = | { readonly kind: 'guided', readonly strength: number }
-    | { readonly kind: 'gan', readonly strength: number, readonly residual: GanResidualInput }
 
 export interface RenderFrameInput {
   readonly source: CanvasImageSource

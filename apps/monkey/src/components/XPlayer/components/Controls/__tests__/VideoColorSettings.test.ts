@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import type {
-  BeautySmoothingMode,
   ColorGradingKey,
   VideoColorGroup,
   VideoColorStatus,
@@ -15,15 +14,13 @@ const grading = reactive<Record<ColorGradingKey, number>>({ ...DEFAULT_COLOR_GRA
 const disabledHDR = ref(false)
 const status = shallowRef<VideoColorStatus>({ kind: 'passthrough' })
 const beautySupported = ref(true)
-const beautyMode = ref<BeautySmoothingMode>('guided')
 const beautySmoothing = ref(0)
 const debugVisible = ref(false)
 
 const groupModified = computed(() => ({
   picture: PICTURE_GRADING_KEYS.some(key => grading[key] !== COLOR_GRADING_SPECS[key].defaultValue),
   portrait: grading.skinWhitening !== DEFAULT_COLOR_GRADING.skinWhitening
-    || beautySmoothing.value !== 0
-    || beautyMode.value !== 'guided',
+    || beautySmoothing.value !== 0,
   display: disabledHDR.value || debugVisible.value,
 }))
 
@@ -40,9 +37,6 @@ const resetGrading = vi.fn((key: ColorGradingKey) => {
 })
 const setDisabledHDR = vi.fn((enabled: boolean) => {
   disabledHDR.value = enabled
-})
-const setBeautyMode = vi.fn((mode: BeautySmoothingMode) => {
-  beautyMode.value = mode
 })
 const setBeautySmoothing = vi.fn((smoothing: number) => {
   beautySmoothing.value = smoothing
@@ -62,7 +56,6 @@ const resetGroup = vi.fn((group: VideoColorGroup) => {
   }
   if (group === 'portrait') {
     grading.skinWhitening = DEFAULT_COLOR_GRADING.skinWhitening
-    beautyMode.value = 'guided'
     beautySmoothing.value = 0
     return
   }
@@ -88,9 +81,7 @@ const mockVideoColor = {
   reset,
   beauty: {
     supported: beautySupported,
-    mode: beautyMode,
     smoothing: beautySmoothing,
-    setMode: setBeautyMode,
     setSmoothing: setBeautySmoothing,
     resetSmoothing: resetBeautySmoothing,
   },
@@ -113,7 +104,6 @@ afterEach(() => {
   disabledHDR.value = false
   status.value = { kind: 'passthrough' }
   beautySupported.value = true
-  beautyMode.value = 'guided'
   beautySmoothing.value = 0
   debugVisible.value = false
   vi.clearAllMocks()
@@ -157,19 +147,13 @@ it('展示 WebGL 异常与恢复反馈，按分组展示画面调节、人像与
 
     const whitening = within(portraitSection).getByLabelText<HTMLInputElement>('美白')
     const smoothing = within(portraitSection).getByLabelText<HTMLInputElement>('磨皮')
-    const select = portraitSection.querySelector<HTMLSelectElement>('select')!
     expect(whitening.matches(':disabled')).toBe(false)
     expect(smoothing.matches(':disabled')).toBe(false)
     expect(smoothing.value).toBe('0')
-    expect(select.matches(':disabled')).toBe(false)
 
     whitening.value = '40'
     whitening.dispatchEvent(new Event('input'))
     expect(setGrading).toHaveBeenCalledWith('skinWhitening', 40)
-
-    select.value = 'gan'
-    select.dispatchEvent(new Event('change'))
-    expect(setBeautyMode).toHaveBeenCalledWith('gan')
 
     smoothing.value = '55'
     smoothing.dispatchEvent(new Event('input'))
@@ -207,7 +191,6 @@ it('展示 WebGL 异常与恢复反馈，按分组展示画面调节、人像与
     expect(recoveringAlert.textContent).toContain('正在恢复 WebGL2 色彩渲染')
     expect(recoveringAlert.compareDocumentPosition(pictureSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(portraitSection).getByLabelText<HTMLInputElement>('磨皮').matches(':disabled')).toBe(false)
-    expect(portraitSection.querySelector<HTMLSelectElement>('select')!.matches(':disabled')).toBe(false)
 
     status.value = {
       kind: 'unavailable',
@@ -219,7 +202,6 @@ it('展示 WebGL 异常与恢复反馈，按分组展示画面调节、人像与
     expect(unavailableAlert.textContent).toContain('当前浏览器不支持 WebGL2，无法应用色彩处理，已恢复原画')
     expect(unavailableAlert.compareDocumentPosition(pictureSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(portraitSection).getByLabelText<HTMLInputElement>('磨皮').matches(':disabled')).toBe(false)
-    expect(portraitSection.querySelector<HTMLSelectElement>('select')!.matches(':disabled')).toBe(false)
   }
   finally {
     app.unmount()
@@ -227,7 +209,7 @@ it('展示 WebGL 异常与恢复反馈，按分组展示画面调节、人像与
   }
 })
 
-it('支持美颜的内核在人像分组直接展示可用磨皮与模式控件，无美颜开关和运行状态文案', () => {
+it('支持美颜的内核在人像分组直接展示可用磨皮控件，无美颜开关和运行状态文案', () => {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const app = createApp({ setup: () => () => h(VideoColorSettings) })
@@ -239,9 +221,7 @@ it('支持美颜的内核在人像分组直接展示可用磨皮与模式控件�
     expect(portraitSection.querySelector('[role="status"]')).toBeNull()
 
     const whitening = within(portraitSection).getByLabelText<HTMLInputElement>('美白')
-    const select = portraitSection.querySelector<HTMLSelectElement>('select')!
     const smoothing = within(portraitSection).getByLabelText<HTMLInputElement>('磨皮')
-    expect(select.matches(':disabled')).toBe(false)
     expect(smoothing.matches(':disabled')).toBe(false)
     expect(smoothing.value).toBe('0')
     expect(whitening.matches(':disabled')).toBe(false)
@@ -249,10 +229,6 @@ it('支持美颜的内核在人像分组直接展示可用磨皮与模式控件�
     whitening.value = '30'
     whitening.dispatchEvent(new Event('input'))
     expect(setGrading).toHaveBeenCalledWith('skinWhitening', 30)
-
-    select.value = 'gan'
-    select.dispatchEvent(new Event('change'))
-    expect(setBeautyMode).toHaveBeenCalledWith('gan')
 
     smoothing.value = '75'
     smoothing.dispatchEvent(new Event('input'))
@@ -296,10 +272,6 @@ it('所有表单控件通过 label/output 与对应 id 关联，并同步展示�
     await nextTick()
     expect(smoothingOutput?.textContent).toBe('60')
 
-    const modeSelect = within(portraitSection).getByLabelText<HTMLSelectElement>('磨皮模式')
-    expect(modeSelect.id).toBeTruthy()
-    expect(portraitSection.querySelector(`label[for="${modeSelect.id}"]`)?.textContent).toContain('磨皮模式')
-
     const hdrGroup = within(displaySection).getByRole('group', { name: 'HDR设置' })
     const hdrToggle = within(hdrGroup).getByLabelText<HTMLInputElement>('禁用HDR')
     expect(hdrToggle.id).toBeTruthy()
@@ -334,7 +306,7 @@ it('支持分组重置按钮状态联动与按分组独立重置', async () => {
     expect(displayReset.disabled).toBe(true)
 
     grading.brightness = 30
-    beautyMode.value = 'gan'
+    beautySmoothing.value = 0.45
     debugVisible.value = true
     await nextTick()
 

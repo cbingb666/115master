@@ -3,7 +3,7 @@ import { stat } from 'node:fs/promises'
 import { resolve, sep } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import vueJsx from '@vitejs/plugin-vue-jsx'
-import { defaultClientConditions, defineConfig } from 'vite'
+import { defineConfig } from 'vite'
 import svgLoader from 'vite-svg-loader'
 import { inlineConstEnums } from './plugins/constEnums.ts'
 import { playerCoreMetadataPlugin } from './plugins/playerCoreMetadata.ts'
@@ -21,7 +21,6 @@ export default defineConfig({
   cacheDir: resolve(import.meta.dirname, 'node_modules/.vite-mock'),
   define: { 'import.meta.env.VITE_LIBMEDIA_BASE_URL': JSON.stringify(libmediaBaseUrl) },
   resolve: {
-    conditions: ['onnxruntime-web-use-extern-wasm', ...defaultClientConditions],
     alias: [
       { find: '@/utils/drive115Instance', replacement: resolve(mock, 'drive115Instance.ts') },
       { find: '@/utils/actressFaceDB', replacement: resolve(mock, 'actressFaceDB.ts') },

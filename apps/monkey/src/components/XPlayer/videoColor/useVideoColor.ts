@@ -2,8 +2,6 @@ import type { ComputedRef, Ref, ShallowRef } from 'vue'
 import type { PlayerContext } from '../hooks/usePlayerProvide'
 import type {
   BeautyDelegate,
-  BeautyGanStatus,
-  BeautySmoothingMode,
   BeautyStatus,
   RawSegmentation,
   SegmentationDebugInfo,
@@ -26,18 +24,14 @@ import { createPreviewStylizer } from './previewStylizer'
 
 export type VideoColorGroup = 'picture' | 'portrait' | 'display'
 
-const DEFAULT_BEAUTY_MODE: BeautySmoothingMode = 'guided'
 const DEFAULT_BEAUTY_SMOOTHING = 0
 const SEGMENTATION_OVERLAY_ALPHA = 0.46
 
 export interface VideoColorBeautyHandle {
   readonly supported: ComputedRef<boolean>
   readonly status: Readonly<Ref<BeautyStatus>>
-  readonly mode: Readonly<Ref<BeautySmoothingMode>>
-  readonly ganStatus: Readonly<Ref<BeautyGanStatus>>
   readonly smoothing: Readonly<Ref<number>>
   readonly delegate: Readonly<Ref<BeautyDelegate | undefined>>
-  setMode: (mode: BeautySmoothingMode) => void
   setSmoothing: (smoothing: number) => number
   resetSmoothing: () => void
 }
@@ -95,8 +89,6 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
   const status = shallowRef<VideoColorStatus>({ kind: 'passthrough' })
 
   const beautyStatus = shallowRef<BeautyStatus>('off')
-  const beautyMode = shallowRef<BeautySmoothingMode>(DEFAULT_BEAUTY_MODE)
-  const beautyGanStatus = shallowRef<BeautyGanStatus>('idle')
   const beautySmoothing = shallowRef(DEFAULT_BEAUTY_SMOOTHING)
   const beautyDelegate = shallowRef<BeautyDelegate | undefined>(undefined)
   const attachedSource = shallowRef<VideoFrameSource>()
@@ -111,8 +103,7 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
   const groupModified = computed<Readonly<Record<VideoColorGroup, boolean>>>(() => ({
     picture: PICTURE_GRADING_KEYS.some(key => gradingState[key] !== COLOR_GRADING_SPECS[key].defaultValue),
     portrait: gradingState.skinWhitening !== DEFAULT_COLOR_GRADING.skinWhitening
-      || beautySmoothing.value !== DEFAULT_BEAUTY_SMOOTHING
-      || beautyMode.value !== DEFAULT_BEAUTY_MODE,
+      || beautySmoothing.value !== DEFAULT_BEAUTY_SMOOTHING,
     display: disabledHDR.value || debugVisible.value,
   }))
 
@@ -146,9 +137,6 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
     onBeautyStatusChange(next) {
       beautyStatus.value = next
     },
-    onGanStatusChange(next) {
-      beautyGanStatus.value = next
-    },
     onDelegateChange(next) {
       beautyDelegate.value = next
     },
@@ -171,14 +159,13 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
   })
 
   watch(
-    [compiledGrade, disabledHDR, panelOpen, beautyMode, beautySmoothing, debugVisible, beautySupported],
-    ([colorGrade, hdrDisabled, isPanelOpen, mode, smoothing, isDebugVisible, isBeautySupported]) => {
+    [compiledGrade, disabledHDR, panelOpen, beautySmoothing, debugVisible, beautySupported],
+    ([colorGrade, hdrDisabled, isPanelOpen, smoothing, isDebugVisible, isBeautySupported]) => {
       pipeline.reconcile({
         colorGrade,
         disabledHDR: hdrDisabled,
         panelOpen: isPanelOpen,
         beauty: {
-          mode,
           smoothing,
         },
         debugVisible: isDebugVisible,
@@ -189,7 +176,6 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
         panelOpen: isPanelOpen,
         beauty: {
           supported: isBeautySupported,
-          mode,
           smoothing,
         },
       })
@@ -306,7 +292,6 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
     }
     if (group === 'portrait') {
       gradingState.skinWhitening = DEFAULT_COLOR_GRADING.skinWhitening
-      beautyMode.value = DEFAULT_BEAUTY_MODE
       beautySmoothing.value = DEFAULT_BEAUTY_SMOOTHING
       return
     }
@@ -343,13 +328,8 @@ export function useVideoColor(ctx: PlayerContext): VideoColorContext {
     beauty: {
       supported: beautySupported,
       status: readonly(beautyStatus),
-      mode: readonly(beautyMode),
-      ganStatus: readonly(beautyGanStatus),
       smoothing: readonly(beautySmoothing),
       delegate: readonly(beautyDelegate),
-      setMode(mode: BeautySmoothingMode) {
-        beautyMode.value = mode
-      },
       setSmoothing(value: number) {
         const clamped = clampSmoothing(value)
         beautySmoothing.value = clamped

@@ -12,8 +12,6 @@ export interface SkinHandle {
   readonly version: number
   readonly sourceWidth?: number
   readonly sourceHeight?: number
-  retain: () => void
-  release: () => void
 }
 
 export interface SkinSourceSize {
@@ -48,7 +46,7 @@ export interface SkinMaskState {
     sourceSize?: SkinSourceSize,
   ) => SkinInstallResult
   evaluate: (presentTime: number, paused: boolean, continueSmoothing?: boolean) => SkinEvaluation
-  invalidate: () => number
+  invalidate: () => void
   dispose: () => void
 }
 
@@ -69,34 +67,6 @@ function maskFade(progress: number) {
   return t * t * (3 - 2 * t)
 }
 
-function createSkinHandle(
-  source: SkinMaskInput,
-  mediaTime: number,
-  version: number,
-  sourceSize?: SkinSourceSize,
-): SkinHandle {
-  let refCount = 1
-  return {
-    source,
-    mediaTime,
-    version,
-    sourceWidth: sourceSize?.width,
-    sourceHeight: sourceSize?.height,
-    retain() {
-      if (refCount <= 0)
-        return
-      refCount += 1
-    },
-    release() {
-      if (refCount <= 0)
-        return
-      refCount -= 1
-      if (refCount === 0)
-        source.mask.close()
-    },
-  }
-}
-
 export function createSkinMaskState(): SkinMaskState {
   let revision = 0
   let lastSequence = -1
@@ -106,7 +76,7 @@ export function createSkinMaskState(): SkinMaskState {
   function releaseActive() {
     const previous = active
     active = undefined
-    previous?.handle.release()
+    previous?.handle.source.mask.close()
   }
 
   function install(
@@ -174,7 +144,13 @@ export function createSkinMaskState(): SkinMaskState {
         : { from: playbackGain }
 
     const version = ++nextVersion
-    const handle = createSkinHandle(skin, mediaTime, version, sourceSize)
+    const handle: SkinHandle = {
+      source: skin,
+      mediaTime,
+      version,
+      sourceWidth: sourceSize?.width,
+      sourceHeight: sourceSize?.height,
+    }
     releaseActive()
     active = { handle, maskPresentationTime, playbackGain, appearance }
     return {
@@ -235,7 +211,6 @@ export function createSkinMaskState(): SkinMaskState {
     revision += 1
     lastSequence = -1
     releaseActive()
-    return revision
   }
 
   function dispose() {

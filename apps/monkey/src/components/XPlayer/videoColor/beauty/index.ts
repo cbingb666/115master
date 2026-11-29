@@ -1,14 +1,4 @@
 export { segmentationMaskColors } from './debugMaskColors'
-export type { GanInferenceClient, GanPrediction } from './ganInference'
-export type {
-  GanResolveInput,
-  GanSession,
-  GanSessionCallbacks,
-} from './ganSession'
-export {
-  createGanSession,
-  GAN_RESIDUAL_LIFETIME_SEC,
-} from './ganSession'
 export type {
   SkinEvaluation,
   SkinHandle,
@@ -34,8 +24,6 @@ export type {
   BeautyDelegate,
   BeautyFrame,
   BeautyFrameIdentity,
-  BeautyGanStatus,
-  BeautySmoothingMode,
   BeautyStatus,
   RawSegmentation,
   SegmentationDebugInfo,

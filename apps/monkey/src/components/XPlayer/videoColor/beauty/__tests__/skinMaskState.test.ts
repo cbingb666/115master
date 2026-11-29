@@ -18,7 +18,7 @@ function createFakeSkin(bounds: readonly [number, number, number, number] = [0.2
 }
 
 describe('skinMaskState', () => {
-  it('closes replaced masks once when unretained and defers close while retained', () => {
+  it('closes each replaced or disposed mask once', () => {
     const state = createSkinMaskState()
     const first = createFakeSkin()
     const second = createFakeSkin()
@@ -30,18 +30,10 @@ describe('skinMaskState', () => {
     expect(handle1?.mediaTime).toBe(1.0)
     expect(handle1?.version).toBe(1)
 
-    handle1!.retain()
     const r2 = state.install(second.skin, 1.2, 1.2, true, 2)
     expect(r2).toEqual({ accepted: true, changed: true, hasFace: true, version: 2 })
-    expect(first.close).not.toHaveBeenCalled()
+    expect(first.close).toHaveBeenCalledTimes(1)
     expect(second.close).not.toHaveBeenCalled()
-
-    handle1!.release()
-    expect(first.close).toHaveBeenCalledTimes(1)
-
-    handle1!.release()
-    handle1!.release()
-    expect(first.close).toHaveBeenCalledTimes(1)
 
     state.dispose()
     state.dispose()
@@ -79,8 +71,7 @@ describe('skinMaskState', () => {
     expect(state.getCurrent()?.source).toBe(first.skin)
     expect(expired.close).not.toHaveBeenCalled()
 
-    const nextRevision = state.invalidate()
-    expect(nextRevision).toBe(1)
+    state.invalidate()
     expect(state.getRevision()).toBe(1)
     expect(state.getLastSequence()).toBe(-1)
     expect(state.getCurrent()).toBeUndefined()

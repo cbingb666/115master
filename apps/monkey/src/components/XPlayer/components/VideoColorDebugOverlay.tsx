@@ -1,9 +1,4 @@
-import type {
-  ActiveRenderMode,
-  BeautyGanStatus,
-  BeautySmoothingMode,
-  VideoColorStatus,
-} from '../videoColor'
+import type { ActiveRenderMode, VideoColorStatus } from '../videoColor'
 import { defineComponent } from 'vue'
 import { usePlayerContext } from '../hooks/usePlayerProvide'
 import { segmentationMaskColors } from '../videoColor'
@@ -15,7 +10,6 @@ const activeModeLabels: Record<ActiveRenderMode, string> = {
   'sdr-passthrough': 'SDR 直通',
   'color-grading': '色彩调色',
   'beauty-guided': '引导滤波',
-  'beauty-gan': 'GAN',
 }
 
 function formatNumber(value: number | undefined) {
@@ -48,19 +42,9 @@ function resolveModeLabel(
   status: VideoColorStatus,
   beautySupported: boolean,
   beautyRequested: boolean,
-  beautyMode: BeautySmoothingMode,
-  ganStatus: BeautyGanStatus,
 ): string {
-  if (beautySupported && beautyRequested) {
-    if (beautyMode === 'gan') {
-      if (ganStatus === 'loading')
-        return 'GAN 加载中'
-      if (ganStatus === 'fallback')
-        return '引导滤波 回退'
-      return 'GAN'
-    }
-    return '引导滤波'
-  }
+  if (beautySupported && beautyRequested)
+    return activeModeLabels['beauty-guided']
   if (status.kind === 'active')
     return activeModeLabels[status.mode]
   return beautySupported ? '仅分割' : '原画直通'
@@ -82,16 +66,13 @@ export default defineComponent({
       const status = videoColor.status.value
       const beautySupported = beauty.supported.value
       const beautyRequested = beauty.smoothing.value > 0
-      const beautyMode = beauty.mode.value
-      const ganStatus = beauty.ganStatus.value
       const delegate = beauty.delegate.value
       const beautyUnavailable = beautySupported && beauty.status.value === 'unavailable'
       const webglUnavailable = status.kind === 'unavailable'
       const recovering = status.kind === 'recovering'
       const statusUnavailable = webglUnavailable || (beautyRequested && beautyUnavailable)
-      const showGanMetrics = beautySupported && beautyRequested && beautyMode === 'gan' && ganStatus !== 'fallback'
 
-      const modeLabel = resolveModeLabel(status, beautySupported, beautyRequested, beautyMode, ganStatus)
+      const modeLabel = resolveModeLabel(status, beautySupported, beautyRequested)
 
       const statusMeta = statusUnavailable
         ? { label: '不可用', pillClass: 'bg-error/15 text-error' }
@@ -120,12 +101,6 @@ export default defineComponent({
       const timings: Array<{ label: string, value: number | undefined }> = [
         ...(beautySupported ? [{ label: '皮肤分割', value: stats?.segmentationMs ?? segmentation?.elapsedMs }] : []),
         { label: '渲染提交', value: stats?.submissionMs },
-        ...(showGanMetrics
-          ? [
-              { label: 'GAN 推理', value: stats?.ganInferenceMs },
-              { label: 'GAN 取帧至提交', value: stats?.ganFrameMs },
-            ]
-          : []),
       ]
 
       const resolution = stats?.width && stats?.height ? `${stats.width} × ${stats.height}` : '—'

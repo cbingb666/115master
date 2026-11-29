@@ -39,21 +39,9 @@ export function createRendererAdapter(rendererModule, canvas) {
       renderer,
       prepare(skin) {
         renderer.setSkin(skin)
-        return (video, { smoothing }, { image, matchMacVideoOverlay, skinGain = 1, ganCorrection }) => {
+        return (video, { smoothing }, { image, matchMacVideoOverlay, skinGain = 1 }) => {
           const strength = smoothing * skinGain
-          const beauty = strength > 0
-            ? (ganCorrection
-                ? {
-                    kind: 'gan',
-                    strength,
-                    residual: {
-                      roi: ganCorrection.roi,
-                      pixels: ganCorrection.pixels,
-                      size: ganCorrection.size ?? Math.round(Math.sqrt(ganCorrection.pixels.length / 3)),
-                    },
-                  }
-                : { kind: 'guided', strength })
-            : undefined
+          const beauty = strength > 0 ? { kind: 'guided', strength } : undefined
           return renderer.draw({
             source: image,
             width: video.videoWidth,

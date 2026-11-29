@@ -107,7 +107,7 @@ function setup(mode: 'worker' | 'mse' | 'mp4' | 'hls') {
         colorGrade: NEUTRAL_COLOR_GRADE,
         disabledHDR: false,
         panelOpen: false,
-        beauty: { mode: 'guided', smoothing },
+        beauty: { smoothing },
         debugVisible: false,
       })
     },
@@ -583,9 +583,6 @@ describe('portrait smoothing time on AvPlayer', () => {
     vi.stubGlobal('VideoFrame', class {
       timestamp = frameTimestampUs
       close = vi.fn()
-      clone() {
-        return { close: vi.fn() }
-      }
     })
     const h = setup(mode)
     try {

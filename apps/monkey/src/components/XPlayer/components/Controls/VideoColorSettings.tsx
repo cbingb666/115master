@@ -1,15 +1,10 @@
 import type { FieldRowSlotProps } from '@115master/ui'
-import type { BeautySmoothingMode, ColorGradingKey } from '@/components/XPlayer/videoColor'
-import { FieldGroup, FieldRow, Select, SliderRow, Switch } from '@115master/ui'
+import type { ColorGradingKey } from '@/components/XPlayer/videoColor'
+import { FieldGroup, FieldRow, SliderRow, Switch } from '@115master/ui'
 import { defineComponent } from 'vue'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
 import { COLOR_GRADING_SPECS, PICTURE_GRADING_KEYS } from '@/components/XPlayer/videoColor'
 import { I, Icon } from '@/icons'
-
-const BEAUTY_MODE_OPTIONS = [
-  { value: 'guided', label: '引导滤波' },
-  { value: 'gan', label: 'GAN（实验）' },
-] as const
 
 const groupResetIcon = {
   resetIcon: () => <Icon name={I.RESET} size="sm" aria-hidden="true" />,
@@ -88,21 +83,6 @@ export default defineComponent({
               onReset={beauty.resetSmoothing}
               v-slots={sliderResetIcon}
             />
-            <FieldRow label="磨皮模式">
-              {{
-                default: ({ id }: FieldRowSlotProps) => (
-                  <Select<BeautySmoothingMode>
-                    id={id}
-                    aria-label="磨皮模式"
-                    size="sm"
-                    class="w-40 max-w-3/5 shrink-0"
-                    modelValue={beauty.mode.value}
-                    options={BEAUTY_MODE_OPTIONS}
-                    onUpdate:modelValue={beauty.setMode}
-                  />
-                ),
-              }}
-            </FieldRow>
           </FieldGroup>
           <FieldGroup
             title="显示与调试"

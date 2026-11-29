@@ -21,7 +21,6 @@ export {
 export { createVideoColorRenderer } from './renderer'
 export type {
   BeautyPassInput,
-  GanResidualInput,
   NormalizedBounds,
   RenderFrameInput,
   RenderViewport,

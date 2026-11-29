@@ -1,10 +1,6 @@
 import type {
   BeautyDelegate,
-  BeautyGanStatus,
-  BeautySmoothingMode,
   BeautyStatus,
-  GanSession,
-  GanSessionCallbacks,
   RawSegmentation,
   SegmentationDebugInfo,
   SkinTracker,
@@ -24,7 +20,7 @@ import type {
   VideoColorTelemetry,
   VideoColorUnavailableReason,
 } from './types'
-import { createGanSession, createSkinTracker } from './beauty'
+import { createSkinTracker } from './beauty'
 import { createVideoColorRenderer, NEUTRAL_COLOR_GRADE } from './engine'
 import { createVideoColorMonitor } from './monitor'
 import { VIDEO_COLOR_LAYER_ATTR } from './types'
@@ -49,7 +45,6 @@ export interface PipelineDesiredConfig {
   readonly disabledHDR: boolean
   readonly panelOpen: boolean
   readonly beauty: {
-    readonly mode: BeautySmoothingMode
     readonly smoothing: number
   }
   readonly debugVisible: boolean
@@ -58,7 +53,6 @@ export interface PipelineDesiredConfig {
 export interface PipelineDependencies {
   readonly createRenderer?: (canvas: HTMLCanvasElement) => VideoColorRenderer
   readonly createSkinTracker?: (callbacks: SkinTrackerCallbacks) => SkinTracker
-  readonly createGanSession?: (callbacks: GanSessionCallbacks) => GanSession
   readonly createMonitor?: (source: VideoFrameSource, publish: (stats: VideoColorTelemetry) => void) => VideoColorMonitor
   readonly createCanvas?: () => HTMLCanvasElement
   readonly now?: () => number
@@ -67,7 +61,6 @@ export interface PipelineDependencies {
 export interface PipelineEventSinks {
   readonly onStatusChange?: (status: VideoColorStatus) => void
   readonly onBeautyStatusChange?: (status: BeautyStatus) => void
-  readonly onGanStatusChange?: (status: BeautyGanStatus) => void
   readonly onDelegateChange?: (delegate: BeautyDelegate | undefined) => void
   readonly onTelemetry?: (stats: VideoColorTelemetry | undefined) => void
   readonly onSegmentationPreview?: (segmentation: RawSegmentation, info: SegmentationDebugInfo) => void
@@ -89,6 +82,7 @@ interface SurfaceState {
   readonly onContextRestored: () => void
   contextLost: boolean
   lastUploadedSkinVersion: number
+  hasBeautyPass: boolean
 }
 
 type PresentationPhase = 'preparing' | 'seeking' | 'sampling'
@@ -97,7 +91,6 @@ type PresentationOrigin = 'pause' | 'seek' | 'resize'
 interface PresentationHandoff {
   phase: PresentationPhase
   origin: PresentationOrigin
-  readonly heldMode: BeautySmoothingMode
   readonly timeout: ReturnType<typeof setTimeout>
 }
 
@@ -150,7 +143,6 @@ export function createVideoColorPipeline(
 ): VideoColorPipeline {
   const createRenderer = deps.createRenderer ?? createVideoColorRenderer
   const createTracker = deps.createSkinTracker ?? createSkinTracker
-  const createGan = deps.createGanSession ?? createGanSession
   const createMonitor = deps.createMonitor ?? createVideoColorMonitor
   const createCanvas = deps.createCanvas ?? (() => document.createElement('canvas'))
   const getNow = deps.now ?? (() => performance.now())
@@ -163,7 +155,6 @@ export function createVideoColorPipeline(
     disabledHDR: false,
     panelOpen: false,
     beauty: {
-      mode: 'guided',
       smoothing: 0,
     },
     debugVisible: false,
@@ -177,8 +168,6 @@ export function createVideoColorPipeline(
 
   let skinTracker: SkinTracker | undefined
   let beautyFailed = false
-  let ganSession: GanSession | undefined
-  let ganFallback = false
 
   let monitor: VideoColorMonitor | undefined
   let unsubscribeSource: (() => void) | undefined
@@ -189,7 +178,6 @@ export function createVideoColorPipeline(
 
   let emittedStatus: VideoColorStatus = { kind: 'passthrough' }
   let emittedBeautyStatus: BeautyStatus = 'off'
-  let emittedGanStatus: BeautyGanStatus = 'idle'
 
   function emitStatus(next: VideoColorStatus) {
     if (isSameStatus(emittedStatus, next))
@@ -203,13 +191,6 @@ export function createVideoColorPipeline(
       return
     emittedBeautyStatus = next
     sinks.onBeautyStatusChange?.(next)
-  }
-
-  function emitGanStatus(next: BeautyGanStatus) {
-    if (emittedGanStatus === next)
-      return
-    emittedGanStatus = next
-    sinks.onGanStatusChange?.(next)
   }
 
   function wantsBeauty(): boolean {
@@ -233,9 +214,7 @@ export function createVideoColorPipeline(
   }
 
   function deriveActiveMode(beautyPass?: BeautyPassInput): ActiveRenderMode {
-    if (beautyPass?.kind === 'gan')
-      return 'beauty-gan'
-    if (beautyPass?.kind === 'guided')
+    if (beautyPass)
       return 'beauty-guided'
     if (desired.colorGrade.isEffective)
       return 'color-grading'
@@ -278,28 +257,17 @@ export function createVideoColorPipeline(
   }
 
   function holdPresentation(phase: PresentationPhase, origin: PresentationOrigin) {
-    const canvas = surface?.canvas
-    const currentMode = canvas?.dataset.beautySmoothing
-    if (
-      !source
-      || !wantsBeauty()
-      || !canvas
-      || canvas.hidden
-      || (currentMode !== 'guided' && currentMode !== 'gan')
-    ) {
+    if (!source || !wantsBeauty() || !surface?.hasBeautyPass || surface.canvas.hidden)
       return false
-    }
 
     const nextPhase = phase === 'sampling' && presentationHandoff && presentationHandoff.phase !== 'sampling'
       ? presentationHandoff.phase
       : phase
     const nextOrigin = presentationHandoff?.origin === 'seek' ? 'seek' : origin
-    const heldMode = presentationHandoff?.heldMode ?? currentMode
     clearPresentation()
     presentationHandoff = {
       phase: nextPhase,
       origin: nextOrigin,
-      heldMode,
       timeout: globalThis.setTimeout(releasePresentation, PRESENTATION_HANDOFF_TIMEOUT_MS),
     }
     return true
@@ -408,6 +376,7 @@ export function createVideoColorPipeline(
       onContextRestored,
       contextLost: false,
       lastUploadedSkinVersion: -1,
+      hasBeautyPass: false,
     }
     return true
   }
@@ -417,11 +386,6 @@ export function createVideoColorPipeline(
       return
     beautyFailed = true
     cancelPendingSeek()
-    if (ganSession) {
-      ganSession.dispose()
-      ganSession = undefined
-    }
-    emitGanStatus('idle')
     if (skinTracker) {
       skinTracker.dispose()
       skinTracker = undefined
@@ -432,25 +396,10 @@ export function createVideoColorPipeline(
     reconcileInternal(true)
   }
 
-  function handleGanFallback(error: unknown) {
-    if (disposed || ganFallback)
-      return
-    ganFallback = true
-    if (ganSession) {
-      ganSession.dispose()
-      ganSession = undefined
-    }
-    emitGanStatus('fallback')
-    sinks.logWarn?.('GAN 磨皮不可用，已改用引导滤波', error)
-    if (source?.isPaused())
-      presentPausedFrame()
-  }
-
   function invalidateFrameState() {
     displayedMediaTime = undefined
     lastRenderedGeometry = undefined
     skinTracker?.invalidate()
-    ganSession?.invalidate()
     if (surface && !surface.contextLost) {
       surface.renderer.setSkin(undefined)
       surface.lastUploadedSkinVersion = 0
@@ -517,25 +466,7 @@ export function createVideoColorPipeline(
               activeSurface.renderer.setSkin(evaluation.handle.source)
               activeSurface.lastUploadedSkinVersion = evaluation.handle.version
             }
-            if (desired.beauty.mode === 'gan' && ganSession && ganSession.getStatus() === 'ready') {
-              const residual = ganSession.resolveOrSchedule({
-                source: captured.image,
-                videoFrame: captured.videoFrame,
-                width: captured.width,
-                height: captured.height,
-                mediaTime,
-                maskPresentationTime: captured.maskPresentationTime,
-                skinHandle: evaluation.handle,
-                revision: skinTracker.getRevision(),
-                paused,
-              })
-              beautyPass = residual
-                ? { kind: 'gan', strength, residual }
-                : { kind: 'guided', strength }
-            }
-            else {
-              beautyPass = { kind: 'guided', strength }
-            }
+            beautyPass = { kind: 'guided', strength }
           }
         }
       }
@@ -544,20 +475,8 @@ export function createVideoColorPipeline(
         activeSurface.lastUploadedSkinVersion = 0
       }
 
-      if (presentation) {
-        if (!beautyPass && (paused || presentation.origin !== 'pause'))
-          return false
-        if (
-          paused
-          && presentation.heldMode === 'gan'
-          && desired.beauty.mode === 'gan'
-          && ganSession?.getStatus() === 'ready'
-          && !ganFallback
-          && beautyPass?.kind !== 'gan'
-        ) {
-          return false
-        }
-      }
+      if (presentation && !beautyPass && (paused || presentation.origin !== 'pause'))
+        return false
 
       const startedAt = monitor ? getNow() : 0
       activeSurface.renderer.draw({
@@ -575,10 +494,7 @@ export function createVideoColorPipeline(
       lastRenderedGeometry = { width: captured.width, height: captured.height }
       clearPresentation()
       activeSurface.canvas.hidden = false
-      if (beautyPass)
-        activeSurface.canvas.dataset.beautySmoothing = beautyPass.kind
-      else
-        delete activeSurface.canvas.dataset.beautySmoothing
+      activeSurface.hasBeautyPass = beautyPass !== undefined
 
       if (beautyActive) {
         if (beautyPass)
@@ -811,7 +727,7 @@ export function createVideoColorPipeline(
     }
   }
 
-  function reconcileMonitor(resetForModeChange: boolean) {
+  function reconcileMonitor() {
     const needsMonitor = Boolean(source && desired.debugVisible)
     if (needsMonitor && !monitor && source) {
       monitor = createMonitor(source, stats => sinks.onTelemetry?.(stats))
@@ -820,9 +736,6 @@ export function createVideoColorPipeline(
       monitor.dispose()
       monitor = undefined
       sinks.onTelemetry?.(undefined)
-    }
-    else if (resetForModeChange && monitor) {
-      monitor.reset()
     }
   }
 
@@ -914,46 +827,6 @@ export function createVideoColorPipeline(
     }
   }
 
-  function reconcileGanSession() {
-    const ganRequested = wantsBeauty() && desired.beauty.mode === 'gan'
-    if (ganRequested && !ganFallback) {
-      if (!ganSession) {
-        try {
-          ganSession = createGan({
-            onStatus(status) {
-              if (disposed)
-                return
-              emitGanStatus(status)
-              if (status === 'ready' && source?.isPaused())
-                presentPausedFrame()
-            },
-            onFallback: handleGanFallback,
-            onTimings(inferenceMs, frameMs) {
-              if (disposed)
-                return
-              monitor?.recordDuration('ganInferenceMs', inferenceMs)
-              monitor?.recordDuration('ganFrameMs', frameMs)
-            },
-            onPausedReady() {
-              if (!disposed && source?.isPaused())
-                presentPausedFrame()
-            },
-          })
-        }
-        catch (error) {
-          handleGanFallback(error)
-        }
-      }
-      return
-    }
-
-    if (ganSession) {
-      ganSession.dispose()
-      ganSession = undefined
-    }
-    emitGanStatus(ganRequested && ganFallback ? 'fallback' : 'idle')
-  }
-
   function reconcileSurface(visualChanged: boolean) {
     const needsWebGL = wantsWebGL()
     if (!needsWebGL) {
@@ -1005,7 +878,7 @@ export function createVideoColorPipeline(
     }
 
     if (presentationHandoff) {
-      if (visualChanged && source.isPaused() && desired.beauty.mode === 'guided')
+      if (visualChanged && source.isPaused())
         presentPausedFrame()
       return
     }
@@ -1027,12 +900,11 @@ export function createVideoColorPipeline(
     }
   }
 
-  function reconcileInternal(visualChanged: boolean, resetMonitorForModeChange = false) {
+  function reconcileInternal(visualChanged: boolean) {
     if (!wantsBeauty())
       cancelPresentation()
-    reconcileMonitor(resetMonitorForModeChange)
+    reconcileMonitor()
     reconcileSkinTracker()
-    reconcileGanSession()
     reconcileSurface(visualChanged)
     reconcileFrameSubscription()
     if (source?.isPaused() && skinTracker && wantsSegmentation())
@@ -1052,11 +924,6 @@ export function createVideoColorPipeline(
       monitor = undefined
       sinks.onTelemetry?.(undefined)
     }
-    if (ganSession) {
-      ganSession.dispose()
-      ganSession = undefined
-      emitGanStatus('idle')
-    }
     if (skinTracker) {
       skinTracker.dispose()
       skinTracker = undefined
@@ -1066,7 +933,6 @@ export function createVideoColorPipeline(
     surfaceUnavailable = undefined
     contextLossTimestamps = []
     beautyFailed = false
-    ganFallback = false
     displayedMediaTime = undefined
     lastRenderedGeometry = undefined
   }
@@ -1093,21 +959,15 @@ export function createVideoColorPipeline(
       if (disposed)
         return
       const prevDesired = desired
-      if (nextDesired.beauty.smoothing <= 0) {
+      if (nextDesired.beauty.smoothing <= 0)
         beautyFailed = false
-        ganFallback = false
-      }
-      if (nextDesired.beauty.mode !== 'gan')
-        ganFallback = false
 
       desired = nextDesired
       const visualChanged = prevDesired.colorGrade !== nextDesired.colorGrade
         || prevDesired.disabledHDR !== nextDesired.disabledHDR
-        || prevDesired.beauty.mode !== nextDesired.beauty.mode
         || prevDesired.beauty.smoothing !== nextDesired.beauty.smoothing
-      const modeChanged = prevDesired.beauty.mode !== nextDesired.beauty.mode
 
-      reconcileInternal(visualChanged, modeChanged)
+      reconcileInternal(visualChanged)
     },
 
     holdSeekPresentation() {

@@ -3,9 +3,7 @@ import type { SkinMaskInput } from '../engine/types'
 export const SKIN_MASK_LIFETIME_SEC = 0.52
 
 export type BeautyDelegate = 'GPU' | 'CPU'
-export type BeautySmoothingMode = 'guided' | 'gan'
 export type BeautyStatus = 'off' | 'loading' | 'searching' | 'active' | 'unavailable'
-export type BeautyGanStatus = 'idle' | 'loading' | 'ready' | 'fallback'
 
 export interface BeautyFrameIdentity {
   id: number

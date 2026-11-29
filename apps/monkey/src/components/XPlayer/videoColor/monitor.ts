@@ -9,7 +9,6 @@ export interface VideoColorMonitor {
   recordDraw: () => void
   recordDuration: (stage: TelemetryStage, ms: number) => void
   onPlaybackEvent: (kind: 'reset' | 'pause') => void
-  reset: () => void
   dispose: () => void
 }
 
@@ -20,8 +19,6 @@ export function createVideoColorMonitor(
   const stages: Record<TelemetryStage, { count: number, total: number }> = {
     submissionMs: { count: 0, total: 0 },
     segmentationMs: { count: 0, total: 0 },
-    ganInferenceMs: { count: 0, total: 0 },
-    ganFrameMs: { count: 0, total: 0 },
   }
 
   let disposed = false
@@ -77,8 +74,6 @@ export function createVideoColorMonitor(
         : undefined,
       submissionMs: average('submissionMs', paused),
       segmentationMs: average('segmentationMs', paused),
-      ganInferenceMs: average('ganInferenceMs', paused),
-      ganFrameMs: average('ganFrameMs', paused),
     }
     previous = stats
     clearWindow(now, dropped)
@@ -124,7 +119,6 @@ export function createVideoColorMonitor(
       else
         refresh(false)
     },
-    reset,
     dispose() {
       if (disposed)
         return

@@ -13,7 +13,6 @@ export type ActiveRenderMode
   = | 'sdr-passthrough'
     | 'color-grading'
     | 'beauty-guided'
-    | 'beauty-gan'
 
 export type VideoColorStatus
   = | { readonly kind: 'passthrough' }
@@ -21,7 +20,7 @@ export type VideoColorStatus
     | { readonly kind: 'recovering' }
     | { readonly kind: 'unavailable', readonly reason: VideoColorUnavailableReason, readonly message: string }
 
-export type TelemetryStage = 'submissionMs' | 'segmentationMs' | 'ganInferenceMs' | 'ganFrameMs'
+export type TelemetryStage = 'submissionMs' | 'segmentationMs'
 
 export interface VideoColorTelemetry {
   readonly width: number
@@ -32,6 +31,4 @@ export interface VideoColorTelemetry {
   readonly droppedFrames?: number
   readonly submissionMs?: number
   readonly segmentationMs?: number
-  readonly ganInferenceMs?: number
-  readonly ganFrameMs?: number
 }

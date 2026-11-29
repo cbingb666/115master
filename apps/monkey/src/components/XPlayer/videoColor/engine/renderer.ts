@@ -1,7 +1,6 @@
 import type { CompiledColorGrade } from './colorGrading'
 import type {
   BeautyPassInput,
-  GanResidualInput,
   NormalizedBounds,
   RenderFrameInput,
   RenderViewport,
@@ -15,7 +14,6 @@ import {
   verticalSupportAverageSource,
 } from './guidedFilterShaders'
 import {
-  ganSource,
   guidedSmoothingSource,
   illuminantSource,
   presentationSource,
@@ -60,15 +58,6 @@ interface GuidedResources {
   compositeStrength: WebGLUniformLocation | null
   compositeStep: WebGLUniformLocation | null
   compositeBounds: WebGLUniformLocation | null
-}
-
-interface GanResources {
-  program: WebGLProgram
-  postColor: PostColorUniforms
-  strength: WebGLUniformLocation | null
-  roi: WebGLUniformLocation | null
-  texture: WebGLTexture | undefined
-  textureSize: number
 }
 
 interface SharpenResources {
@@ -269,7 +258,6 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
     throw new Error('当前浏览器无法创建 WebGL2 上下文')
   const gl = context
 
-  const residualUnit = gl.TEXTURE0 + firstGridUnit
   const sharpenUnit = gl.TEXTURE0 + sharpenUnitOffset
   const illuminantUnit = gl.TEXTURE0 + illuminantUnitOffset
   const whiteBalanceMatrixBuffer = new Float32Array(9)
@@ -279,7 +267,6 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
   let maskTexture!: WebGLTexture
   let maxTextureSize = 0
   let guided: GuidedResources | undefined
-  let gan: GanResources | undefined
   let sharpen: SharpenResources | undefined
   let illuminant: IlluminantResources | undefined
   let gridTargets: GridTargets | undefined
@@ -335,12 +322,6 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
       gl.deleteProgram(guided.fit)
       gl.deleteProgram(guided.composite)
       guided = undefined
-    }
-    if (gan) {
-      if (gan.texture)
-        gl.deleteTexture(gan.texture)
-      gl.deleteProgram(gan.program)
-      gan = undefined
     }
     if (sharpen) {
       gl.deleteProgram(sharpen.program)
@@ -442,44 +423,6 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
     finally {
       gl.deleteShader(vertex)
     }
-  }
-
-  function ensureGanResources(size: number): GanResources {
-    if (!gan) {
-      const vertex = compileShader(gl, gl.VERTEX_SHADER, vertexSource)
-      try {
-        const program = makeProgram(gl, vertex, ganSource, [...skinSamplers, 'residual'])
-        gan = {
-          program,
-          postColor: setupPostColorUniforms(gl, program),
-          strength: gl.getUniformLocation(program, 'strength'),
-          roi: gl.getUniformLocation(program, 'roi'),
-          texture: undefined,
-          textureSize: 0,
-        }
-      }
-      finally {
-        gl.deleteShader(vertex)
-      }
-    }
-
-    if (!gan.texture || gan.textureSize !== size) {
-      if (gan.texture) {
-        gl.deleteTexture(gan.texture)
-        gan.texture = undefined
-        gan.textureSize = 0
-      }
-      const texture = createTexture(gl, residualUnit, gl.LINEAR)
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGB16F, size, size)
-      if (gl.getError() !== gl.NO_ERROR) {
-        gl.deleteTexture(texture)
-        throw new Error('无法分配 GAN 残差纹理')
-      }
-      gan.texture = texture
-      gan.textureSize = size
-    }
-
-    return gan
   }
 
   function ensureSharpenResources(): SharpenResources {
@@ -710,33 +653,6 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
     }
   }
 
-  function compositeGan(
-    targetFramebuffer: WebGLFramebuffer | null,
-    width: number,
-    height: number,
-    residual: GanResidualInput,
-    strength: number,
-    display709: boolean,
-    colorGrade: CompiledColorGrade,
-  ) {
-    const { size, rgbDeltas, roi: [x, y, edge] } = residual
-    if (!(size > 0 && Number.isInteger(size) && size <= maxTextureSize))
-      throw new Error('无效的 GAN 残差尺寸')
-    if (rgbDeltas.length < size * size * 3)
-      throw new Error('GAN 残差像素数据不足')
-
-    const resources = ensureGanResources(size)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, targetFramebuffer)
-    gl.viewport(0, 0, width, height)
-    bindTexture(gl, residualUnit, resources.texture!)
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, size, size, gl.RGB, gl.FLOAT, rgbDeltas)
-    gl.useProgram(resources.program)
-    applyPostColorUniforms(resources.postColor, display709, colorGrade)
-    gl.uniform1f(resources.strength, strength)
-    gl.uniform4f(resources.roi, x / width, y / height, edge / width, edge / height)
-    gl.drawArrays(gl.TRIANGLES, 0, 3)
-  }
-
   function drawColorAndBeauty(
     targetFramebuffer: WebGLFramebuffer | null,
     width: number,
@@ -745,18 +661,13 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
     colorGrade: CompiledColorGrade,
     beauty: BeautyPassInput | undefined,
   ) {
-    if (beauty?.kind === 'gan' && bounds && beauty.strength > 0) {
-      compositeGan(targetFramebuffer, width, height, beauty.residual, beauty.strength, display709, colorGrade)
-      return
-    }
-
     gl.bindFramebuffer(gl.FRAMEBUFFER, targetFramebuffer)
     gl.viewport(0, 0, width, height)
     gl.useProgram(presentation.program)
     applyPostColorUniforms(presentation.postColor, display709, colorGrade)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
 
-    if (beauty?.kind === 'guided' && bounds && beauty.strength > 0)
+    if (beauty && bounds)
       smoothSkin(targetFramebuffer, width, height, bounds, beauty.strength, display709, colorGrade)
   }
 
@@ -835,12 +746,10 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
       else
         resetIlluminantTarget()
 
-      const useGuided = Boolean(bounds && beauty?.kind === 'guided' && beauty.strength > 0)
-      const useGan = Boolean(bounds && beauty?.kind === 'gan' && beauty.strength > 0)
-      if (!useGuided)
+      const activeBeauty = bounds && beauty && beauty.strength > 0 ? beauty : undefined
+      if (!activeBeauty)
         releaseGridTargets()
 
-      const activeBeauty = useGuided || useGan ? beauty : undefined
       if (colorGrade.sharpnessAmount === 0) {
         releaseSharpnessTarget()
         drawColorAndBeauty(null, width, height, display709, colorGrade, activeBeauty)

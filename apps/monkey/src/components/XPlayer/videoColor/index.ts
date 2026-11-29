@@ -1,8 +1,6 @@
 export { segmentationMaskColors } from './beauty'
 export type {
   BeautyDelegate,
-  BeautyGanStatus,
-  BeautySmoothingMode,
   BeautyStatus,
   SegmentationDebugInfo,
 } from './beauty'

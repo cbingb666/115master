@@ -2,8 +2,6 @@
 
 import type {
   BeautyDelegate,
-  BeautyGanStatus,
-  BeautySmoothingMode,
   BeautyStatus,
   SegmentationDebugInfo,
   VideoColorStatus,
@@ -18,8 +16,6 @@ const mockVideoColor = {
     supported: ref(true),
     smoothing: ref(0),
     status: ref<BeautyStatus>('off'),
-    mode: ref<BeautySmoothingMode>('guided'),
-    ganStatus: ref<BeautyGanStatus>('idle'),
     delegate: shallowRef<BeautyDelegate | undefined>(),
   },
   debug: {
@@ -43,8 +39,6 @@ afterEach(() => {
   mockVideoColor.beauty.supported.value = true
   mockVideoColor.beauty.smoothing.value = 0
   mockVideoColor.beauty.status.value = 'off'
-  mockVideoColor.beauty.mode.value = 'guided'
-  mockVideoColor.beauty.ganStatus.value = 'idle'
   mockVideoColor.beauty.delegate.value = undefined
   mockVideoColor.debug.visible.value = false
   mockVideoColor.debug.snapshot.value = undefined
@@ -64,7 +58,7 @@ it('关闭调试面板时不渲染', () => {
   }
 })
 
-it('支持人像美颜的内核按状态展示分割预览、引导滤波、GAN 指标与告警', async () => {
+it('支持人像美颜的内核按状态展示分割预览、引导滤波、性能指标与告警', async () => {
   mockVideoColor.debug.visible.value = true
   const host = document.createElement('div')
   const app = createApp({ setup: () => () => h(VideoColorDebugOverlay) })
@@ -107,11 +101,7 @@ it('支持人像美颜的内核按状态展示分割预览、引导滤波、GAN 
     expect(panel?.textContent).toContain('6.4 ms')
     expect(panel?.textContent).toContain('渲染提交')
     expect(panel?.textContent).toContain('0.4 ms')
-    expect(panel?.textContent).not.toContain('GAN 推理')
 
-    mockVideoColor.status.value = { kind: 'active', mode: 'beauty-gan' }
-    mockVideoColor.beauty.mode.value = 'gan'
-    mockVideoColor.beauty.ganStatus.value = 'ready'
     mockVideoColor.beauty.delegate.value = 'CPU'
     mockVideoColor.debug.snapshot.value = {
       width: 3840,
@@ -122,16 +112,9 @@ it('支持人像美颜的内核按状态展示分割预览、引导滤波、GAN 
       droppedFrames: 6,
       segmentationMs: 20.5,
       submissionMs: 4.2,
-      ganInferenceMs: 38.0,
-      ganFrameMs: 45.2,
     }
     await nextTick()
 
-    expect(panel?.textContent).toContain('GAN')
-    expect(panel?.textContent).toContain('GAN 推理')
-    expect(panel?.textContent).toContain('38.0 ms')
-    expect(panel?.textContent).toContain('GAN 取帧至提交')
-    expect(panel?.textContent).toContain('45.2 ms')
     expect(panel?.querySelector('.text-error')?.textContent).toContain('15.0')
     expect(panel?.querySelector('.text-warning')?.textContent).toContain('CPU')
 
