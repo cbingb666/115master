@@ -1,7 +1,9 @@
 import type { PropType, SlotsType, VNodeChild } from 'vue'
 import { Pill } from '@115master/ui'
-import { defineComponent } from 'vue'
+import { computed, defineComponent, shallowRef } from 'vue'
 import './PlayerControlSurface.css'
+
+export const PLAYER_CONTROL_PANEL_GAP = 8
 
 const PlayerControlSurface = defineComponent({
   name: 'PlayerControlSurface',
@@ -32,5 +34,15 @@ const PlayerControlSurface = defineComponent({
     )
   },
 })
+
+export function usePlayerControlSurfaceAnchor() {
+  const surface = shallowRef<InstanceType<typeof PlayerControlSurface>>()
+  const anchor = computed(() => {
+    const element: unknown = surface.value?.$el
+    return element instanceof HTMLElement ? element : undefined
+  })
+
+  return { surface, anchor }
+}
 
 export default PlayerControlSurface

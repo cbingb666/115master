@@ -10,7 +10,7 @@ import FullscreenButton from './FullscreenButton'
 import MoreButton from './MoreButton'
 import PipButton from './PipButton'
 import PlayButton from './PlayButton'
-import PlayerControlSurface from './PlayerControlSurface'
+import PlayerControlSurface, { PLAYER_CONTROL_PANEL_GAP } from './PlayerControlSurface'
 import ProgressBar, { PipProgressBar } from './ProgressBar'
 import QualityButton from './QualityButton'
 import TimeDisplay from './TimeDisplay'
@@ -104,8 +104,9 @@ export default defineComponent({
                 <div ref={controlBarRef} data-app-player-control-bar="" class="ui-z-elevated pointer-events-auto relative transform-gpu">
                   <div
                     ref={controls.mainRef}
+                    style={{ '--x-player-control-panel-gap': `${PLAYER_CONTROL_PANEL_GAP}px` }}
                     class={[
-                      'relative flex flex-col gap-y-2 px-6 @max-[48rem]/player:px-3',
+                      'relative flex flex-col gap-y-(--x-player-control-panel-gap) px-6 @max-[48rem]/player:px-3',
                       slots.progressCue
                         ? 'pb-[calc(24px+env(safe-area-inset-bottom,0px))] @max-[48rem]/player:pb-[calc(32px+env(safe-area-inset-bottom,0px))]'
                         : 'pb-6 @max-[48rem]/player:pb-3',
@@ -122,12 +123,8 @@ export default defineComponent({
                         <ProgressBar data-app-player-progress="" />
                       </div>
                       <div class="flex items-center gap-2">
-                        <PlayerControlSurface toolbar>
-                          <QualityButton />
-                        </PlayerControlSurface>
-                        <PlayerControlSurface toolbar>
-                          <MoreButton />
-                        </PlayerControlSurface>
+                        <QualityButton />
+                        <MoreButton />
                         <PlayerControlSurface toolbar>
                           <PipButton />
                           <FullscreenButton />

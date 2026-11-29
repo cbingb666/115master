@@ -8,15 +8,15 @@ import { I, Icon } from '@/icons'
 import { canSwitchAudioTrack } from './audioTrack'
 import AudioTrackSettings from './AudioTrackSettings'
 import PlaybackRateSettings from './PlaybackRateSettings'
+import PlayerControlSurface, { PLAYER_CONTROL_PANEL_GAP, usePlayerControlSurfaceAnchor } from './PlayerControlSurface'
 import TransformSettings from './TransformSettings'
-import './PlayerControlSurface.css'
 
 export default defineComponent({
   name: 'MoreButton',
 
   setup() {
     const ctx = usePlayerContext()
-    const anchor = shallowRef<HTMLElement>()
+    const { surface, anchor } = usePlayerControlSurfaceAnchor()
     const content = shallowRef<HTMLElement>()
     const open = shallowRef(false)
     const id = useId()
@@ -32,11 +32,15 @@ export default defineComponent({
     const title = computed(() => page.value === 'more' ? '更多' : options.value[page.value].label)
     const bounds = useElementBounding(anchor)
     const viewport = useWindowSize()
-    const above = computed(() => Math.max(0, bounds.top.value - 18))
-    const below = computed(() => Math.max(0, viewport.height.value - bounds.bottom.value - 18))
+    const viewportClearance = PLAYER_CONTROL_PANEL_GAP + 10
     /** 各层共用同一锚点和可用高度，长内容滚动，避免切页时翻到控制栏另一侧。 */
-    const placement = computed<PopupPlacement>(() => above.value >= 160 || above.value >= below.value ? 'top-end' : 'bottom-end')
-    const height = computed(() => Math.min(480, placement.value === 'top-end' ? above.value : below.value))
+    const popupLayout = computed(() => {
+      const above = Math.max(0, bounds.top.value - viewportClearance)
+      const below = Math.max(0, viewport.height.value - bounds.bottom.value - viewportClearance)
+      const placement: PopupPlacement = above >= 160 || above >= below ? 'top-end' : 'bottom-end'
+      const maxHeight = Math.min(480, placement === 'top-end' ? above : below)
+      return { placement, maxHeight }
+    })
     let pendingPanel: 'subtitle' | 'color' | 'preferences' | undefined
 
     async function openPendingPanel() {
@@ -182,7 +186,7 @@ export default defineComponent({
 
     return () => (
       <>
-        <span ref={anchor} class="inline-flex">
+        <PlayerControlSurface ref={surface} toolbar>
           <Button
             variant="ghost"
             shape="circle"
@@ -199,17 +203,18 @@ export default defineComponent({
               aria-hidden="true"
             />
           </Button>
-        </span>
+        </PlayerControlSurface>
         <Popup
           {...{ id }}
           open={open.value}
           onUpdate:open={value => open.value = value}
           anchor={anchor.value}
-          placement={placement.value}
+          placement={popupLayout.value.placement}
+          gap={PLAYER_CONTROL_PANEL_GAP}
           aria-label="播放器更多设置"
           material="none"
           class="flex w-64 max-w-[calc(100vw-1.25rem)]"
-          style={{ maxHeight: `${height.value}px` }}
+          style={{ maxHeight: `${popupLayout.value.maxHeight}px` }}
           onClosed={openPendingPanel}
         >
           <div

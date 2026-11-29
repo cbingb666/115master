@@ -63,7 +63,7 @@ const ExpandableControlGroup = defineComponent({
       const panelContent = pip
         ? <div class="flex flex-col items-center gap-1 pt-1">{slots.expanded?.()}</div>
         : (
-            <PlayerControlSurface toolbar class="mb-2 w-full justify-center">
+            <PlayerControlSurface toolbar class="mb-(--x-player-control-panel-gap) w-full justify-center">
               {slots.expanded?.()}
             </PlayerControlSurface>
           )

@@ -3,7 +3,7 @@ import { Button, Popup } from '@115master/ui'
 import { computed, defineComponent, shallowRef, useId } from 'vue'
 import UltraWordmark from '@/assets/ultra-wordmark.svg?component'
 import { usePlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import './PlayerControlSurface.css'
+import PlayerControlSurface, { PLAYER_CONTROL_PANEL_GAP, usePlayerControlSurfaceAnchor } from './PlayerControlSurface'
 
 export default defineComponent({
   name: 'QualityButton',
@@ -11,17 +11,14 @@ export default defineComponent({
   setup() {
     const { source, shortcuts } = usePlayerContext()
     const menuVisible = shallowRef(false)
-    const buttonRef = shallowRef<HTMLElement>()
+    const { surface, anchor } = usePlayerControlSurfaceAnchor()
     const id = useId()
 
     const NAME = '画质'
 
     const currentQuality = computed(() => {
-      if (!source.current.value)
-        return '自动'
-      const quality
-        = source.current.value.displayQuality || source.current.value.quality
-      return typeof quality === 'number' ? `${quality}P` : quality
+      const current = source.current.value
+      return current ? getDisplayQuality(current) : '自动'
     })
 
     const qualityTip = computed(() => {
@@ -56,26 +53,28 @@ export default defineComponent({
 
     return () => (
       <>
-        <Button
-          ref={buttonRef}
-          variant="ghost"
-          size="sm"
-          class="w-20 shrink-0 rounded-full px-2 text-base font-semibold no-underline hover:no-underline!"
-          title={qualityTip.value}
-          aria-haspopup="menu"
-          aria-expanded={menuVisible.value}
-          aria-controls={id}
-          onClick={toggleMenu}
-        >
-          {renderQualityLabel(currentQuality.value)}
-        </Button>
+        <PlayerControlSurface ref={surface} toolbar>
+          <Button
+            variant="ghost"
+            size="sm"
+            class="w-20 shrink-0 rounded-full px-2 text-base font-semibold no-underline hover:no-underline!"
+            title={qualityTip.value}
+            aria-haspopup="menu"
+            aria-expanded={menuVisible.value}
+            aria-controls={id}
+            onClick={toggleMenu}
+          >
+            {renderQualityLabel(currentQuality.value)}
+          </Button>
+        </PlayerControlSurface>
         <Popup
           {...{ id, role: 'menu' }}
           open={menuVisible.value}
           onUpdate:open={value => menuVisible.value = value}
-          anchor={buttonRef.value}
+          anchor={anchor.value}
           placement="top"
-          aria-label="画质"
+          gap={PLAYER_CONTROL_PANEL_GAP}
+          aria-label={NAME}
           class="x-player-settings-surface rounded-2xl"
         >
           <ul class="flex min-w-32 flex-col gap-0.5 p-2" role="none">
