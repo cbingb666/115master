@@ -344,33 +344,78 @@ void main() {
 }`
 
 export const sharpenSource = `${fragmentHeader}
-uniform sampler2D sourceFrame;
+/*
+ * Adapted from AMD FidelityFX FSR 1 RCAS.
+ * https://github.com/GPUOpen-Effects/FidelityFX-FSR/blob/master/ffx-fsr/ffx_fsr1.h
+ *
+ * Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+uniform highp sampler2D sourceFrame;
 uniform bool uFlipY;
 uniform float uSharpnessAmount;
 
+const float RCAS_MAX_NEIGHBOR_WEIGHT = 3.0 / 16.0;
+const vec3 RCAS_LUMA_WEIGHTS = vec3(0.25, 0.5, 0.25);
+
+vec3 fetchPixel(ivec2 pixel, ivec2 lastPixel) {
+  return texelFetch(sourceFrame, clamp(pixel, ivec2(0), lastPixel), 0).rgb;
+}
+
+vec3 rcasClippingLimit(vec3 headroom, vec3 range) {
+  bvec3 hasRange = greaterThan(range, vec3(0.0));
+  vec3 safeRange = mix(vec3(1.0), range, hasRange);
+  return mix(vec3(RCAS_MAX_NEIGHBOR_WEIGHT), headroom / (4.0 * safeRange), hasRange);
+}
+
 void main() {
-  const float GAUSSIAN_SIGMA1_CENTER_WEIGHT = 0.40262;
-  const float GAUSSIAN_SIGMA1_PAIR_WEIGHT = 0.29869;
-  const float GAUSSIAN_SIGMA1_PAIR_OFFSET = 1.18243;
+  ivec2 lastPixel = textureSize(sourceFrame, 0) - 1;
+  ivec2 pixel = ivec2(gl_FragCoord.xy);
+  if (uFlipY)
+    pixel.y = lastPixel.y - pixel.y;
 
-  vec2 texel = 1.0 / vec2(textureSize(sourceFrame, 0));
-  vec2 sampleUv = uFlipY ? vec2(uv.x, 1.0 - uv.y) : uv;
-  vec2 d = texel * GAUSSIAN_SIGMA1_PAIR_OFFSET;
+  vec3 center = fetchPixel(pixel, lastPixel);
+  vec3 left = fetchPixel(pixel - ivec2(1, 0), lastPixel);
+  vec3 right = fetchPixel(pixel + ivec2(1, 0), lastPixel);
+  vec3 above = fetchPixel(pixel - ivec2(0, 1), lastPixel);
+  vec3 below = fetchPixel(pixel + ivec2(0, 1), lastPixel);
 
-  vec3 center = texture(sourceFrame, sampleUv).rgb;
-  vec3 blur = center * (GAUSSIAN_SIGMA1_CENTER_WEIGHT * GAUSSIAN_SIGMA1_CENTER_WEIGHT)
-    + (
-      texture(sourceFrame, sampleUv + vec2(d.x, 0.0)).rgb
-      + texture(sourceFrame, sampleUv - vec2(d.x, 0.0)).rgb
-      + texture(sourceFrame, sampleUv + vec2(0.0, d.y)).rgb
-      + texture(sourceFrame, sampleUv - vec2(0.0, d.y)).rgb
-    ) * (GAUSSIAN_SIGMA1_CENTER_WEIGHT * GAUSSIAN_SIGMA1_PAIR_WEIGHT)
-    + (
-      texture(sourceFrame, sampleUv + vec2(d.x, d.y)).rgb
-      + texture(sourceFrame, sampleUv + vec2(-d.x, d.y)).rgb
-      + texture(sourceFrame, sampleUv + vec2(d.x, -d.y)).rgb
-      + texture(sourceFrame, sampleUv + vec2(-d.x, -d.y)).rgb
-    ) * (GAUSSIAN_SIGMA1_PAIR_WEIGHT * GAUSSIAN_SIGMA1_PAIR_WEIGHT);
+  vec3 ringMin = min(min(left, right), min(above, below));
+  vec3 ringMax = max(max(left, right), max(above, below));
+  vec3 blackLimit = rcasClippingLimit(min(ringMin, center), ringMax);
+  vec3 whiteLimit = rcasClippingLimit(1.0 - max(ringMax, center), 1.0 - ringMin);
+  vec3 channelLimit = min(blackLimit, whiteLimit);
+  float neighborWeightLimit = min(RCAS_MAX_NEIGHBOR_WEIGHT, min(channelLimit.r, min(channelLimit.g, channelLimit.b)));
 
-  color = vec4(clamp(center + uSharpnessAmount * (center - blur), 0.0, 1.0), 1.0);
+  float centerLuma = dot(center, RCAS_LUMA_WEIGHTS);
+  float leftLuma = dot(left, RCAS_LUMA_WEIGHTS);
+  float rightLuma = dot(right, RCAS_LUMA_WEIGHTS);
+  float aboveLuma = dot(above, RCAS_LUMA_WEIGHTS);
+  float belowLuma = dot(below, RCAS_LUMA_WEIGHTS);
+  float minLuma = min(centerLuma, min(min(leftLuma, rightLuma), min(aboveLuma, belowLuma)));
+  float maxLuma = max(centerLuma, max(max(leftLuma, rightLuma), max(aboveLuma, belowLuma)));
+  float lumaRange = maxLuma - minLuma;
+  float lumaResidual = abs(0.25 * (leftLuma + rightLuma + aboveLuma + belowLuma) - centerLuma);
+  float normalizedLumaResidual = lumaRange > 0.0 ? clamp(lumaResidual / lumaRange, 0.0, 1.0) : 0.0;
+
+  float neighborWeight = -neighborWeightLimit * uSharpnessAmount * (1.0 - 0.5 * normalizedLumaResidual);
+  vec3 sharpened = (center + neighborWeight * (left + right + above + below)) / (1.0 + 4.0 * neighborWeight);
+  color = vec4(clamp(sharpened, 0.0, 1.0), 1.0);
 }`

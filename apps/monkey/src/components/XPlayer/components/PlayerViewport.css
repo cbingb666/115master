@@ -14,8 +14,7 @@
     height var(--x-player-drawer-duration) var(--ui-ease-exit);
 }
 
-.x-player-viewport :has(> [data-avplayer-stage]),
-[data-app-player-media-host]:has(> [data-avplayer-stage]) {
+.x-player-viewport :has(> [data-avplayer-stage]) {
   container-type: size;
 }
 
@@ -23,6 +22,23 @@
   width: 100%;
   height: 100%;
   flex: none;
+}
+
+[data-app-player-media-host]:has(> [data-avplayer-stage]) {
+  container-type: size;
+  display: grid;
+  grid-template-areas: 'stage';
+  place-content: center;
+}
+
+[data-app-player-media-host] > [data-avplayer-stage] {
+  width: 100cqw;
+  height: 100cqh;
+}
+
+[data-app-player-media-host] > [data-avplayer-stage],
+[data-app-player-media-host]:has(> [data-avplayer-stage]) > [data-video-color-layer='output'] {
+  grid-area: stage;
 }
 
 [data-avplayer-stage] > :is(.avplayer-canvas, .avplayer-video) {

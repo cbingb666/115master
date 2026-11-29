@@ -324,7 +324,7 @@ describe('compileColorGrade', () => {
     expect(withSharpness.hasLinearGrade).toBe(false)
     expect(withSharpness.isEffective).toBe(true)
     expect(withSharpness.skinWhiteningAmount).toBeCloseTo(0.5, 6)
-    expect(withSharpness.sharpnessAmount).toBeCloseTo(1.0, 6)
+    expect(withSharpness.sharpnessAmount).toBe(0.5)
   })
 
   it('compiles sharpness separately from point grading', () => {
@@ -333,9 +333,9 @@ describe('compileColorGrade', () => {
     expect(sharpenOnly.hasLinearGrade).toBe(false)
     expect(sharpenOnly.hasWhiteBalance).toBe(false)
     expect(sharpenOnly.isEffective).toBe(true)
-    expect(sharpenOnly.sharpnessAmount).toBeCloseTo(1.0, 6)
+    expect(sharpenOnly.sharpnessAmount).toBe(0.5)
 
     const maxSharpness = compileColorGrade({ ...DEFAULT_COLOR_GRADING, sharpness: 100 })
-    expect(maxSharpness.sharpnessAmount).toBeCloseTo(2.0, 6)
+    expect(maxSharpness.sharpnessAmount).toBe(1)
   })
 })

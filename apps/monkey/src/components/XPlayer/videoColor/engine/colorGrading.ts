@@ -78,7 +78,7 @@ export function compileColorGrade(values: ColorGradingValues): CompiledColorGrad
     || saturation !== 0
   const skinWhiteningAmount = skinWhitening > 0 ? skinWhitening / 100 : 0
   const hasPointGrade = hasLinearGrade || skinWhiteningAmount > 0
-  const sharpnessAmount = sharpness > 0 ? (sharpness / 100) * 2.0 : 0
+  const sharpnessAmount = sharpness / 100
 
   if (!hasPointGrade && sharpnessAmount === 0)
     return NEUTRAL_COLOR_GRADE

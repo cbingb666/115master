@@ -113,6 +113,46 @@ async function main() {
     assert(report.smoothingDifference > 0, '测试未覆盖实际磨皮')
     assert.equal(report.softwareError, 0, '软件解码帧被应用了原生叠加校正')
     assert.equal(report.pqError, 0, 'PQ 帧被应用了 SDR 叠加校正')
+
+    const viewportStyles = await readFile(new URL('../../../src/components/XPlayer/components/PlayerViewport.css', import.meta.url), 'utf8')
+    await page.setContent(`
+      <!doctype html>
+      <title>Video beauty display regression</title>
+      <div class="fixture-media-host" data-app-player-media-host style="position: relative; width: 928px; height: 900px;">
+        <div data-avplayer-stage>
+          <canvas class="avplayer-canvas" width="1440" height="810" style="width: 100%; height: 100%;"></canvas>
+        </div>
+        <canvas data-video-color-layer="output" width="1440" height="810" hidden
+          style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;"></canvas>
+      </div>
+    `)
+    await page.addStyleTag({ content: `
+      @layer utilities {
+        .fixture-media-host { display: flex; align-items: center; justify-content: center; }
+      }
+      ${viewportStyles}
+    ` })
+    const geometry = await page.evaluate(() => {
+      const host = document.querySelector('[data-app-player-media-host]')
+      const stage = host.querySelector('[data-avplayer-stage]')
+      const source = stage.querySelector('.avplayer-canvas')
+      const output = host.querySelector('[data-video-color-layer="output"]')
+
+      function bounds(element) {
+        const { x, y, width, height } = element.getBoundingClientRect()
+        return { x, y, width, height }
+      }
+
+      const fullStage = bounds(stage)
+      stage.style.width = 'min(100cqw, 50cqh)'
+      stage.style.height = 'min(100cqh, 200cqw)'
+      const original = bounds(source)
+      output.hidden = false
+      return { host: bounds(host), fullStage, original, processed: bounds(output) }
+    })
+    assert.deepEqual(geometry.fullStage, geometry.host, '未指定显示比例时 AVPlayer 舞台应填满播放器')
+    assert(geometry.original.width < geometry.host.width, '测试必须覆盖舞台收窄而帧缓冲尚未更新')
+    assert.deepEqual(geometry.processed, geometry.original, 'AVPlayer 的原画面与视频色彩画布应占用相同的显示区域')
   }
   finally {
     await browser.close()

@@ -746,6 +746,35 @@ async function main() {
         })
         const afterReleaseSharpenFbos = liveFbos.size
 
+        const rcasEdgeColumn = 64
+        const isolatedPeakRow = 112
+        function grayPixel(level) {
+          return [level, level, level]
+        }
+
+        const { bmp: rcasImage } = makeBitmap(edgeSize, edgeSize, (x, y) => {
+          const leftOfEdge = x < rcasEdgeColumn
+          if (y < 32)
+            return grayPixel(leftOfEdge ? 200 : 244)
+          if (y < 64)
+            return grayPixel(leftOfEdge ? 11 : 55)
+          if (y < 96)
+            return [leftOfEdge ? 100 : 140, 0, 255]
+          if (x < 24)
+            return grayPixel(0)
+          if (x >= 104)
+            return grayPixel(255)
+
+          const isIsolatedPeak = x === rcasEdgeColumn && y === isolatedPeakRow
+          return grayPixel(isIsolatedPeak ? 148 : 128)
+        })
+        const rcasOut = renderAndRead({
+          source: rcasImage,
+          width: edgeSize,
+          height: edgeSize,
+          colorGrade: compileColorGrade({ ...DEFAULT_COLOR_GRADING, sharpness: 100 }),
+        })
+
         const flatError = (out, expectedTopLeft, expectedBottomRight) => {
           const tl = out.rgbAt(20, 20)
           const br = out.rgbAt(108, 108)
@@ -1031,6 +1060,13 @@ async function main() {
               flatError: flatError(brightSharpenOut, brightOnlyOut.rgbAt(20, 20), brightOnlyOut.rgbAt(108, 108)),
               edge: edgeStats(brightOnlyOut.rgbAt(63, 20)[0], brightOnlyOut.rgbAt(64, 20)[0], brightSharpenOut),
             },
+            rcas: {
+              highlightEdge: [rcasOut.rgbAt(rcasEdgeColumn - 1, 16)[0], rcasOut.rgbAt(rcasEdgeColumn, 16)[0]],
+              shadowEdge: [rcasOut.rgbAt(rcasEdgeColumn - 1, 48)[0], rcasOut.rgbAt(rcasEdgeColumn, 48)[0]],
+              saturatedEdge: [rcasOut.rgbAt(rcasEdgeColumn - 1, 80), rcasOut.rgbAt(rcasEdgeColumn, 80)],
+              flatEndpoints: [rcasOut.rgbAt(0, isolatedPeakRow), rcasOut.rgbAt(edgeSize - 1, isolatedPeakRow)],
+              isolatedPeak: rcasOut.rgbAt(rcasEdgeColumn, isolatedPeakRow),
+            },
           },
           combined: {
             guided: { ...compareRegions(baselineCombined, guidedCombined), liveFbos: guidedCombinedFbos, rgba8Targets: guidedRgba8Targets },
@@ -1298,7 +1334,7 @@ async function main() {
       '白平衡后保留高光余量时，降低高光应恢复 240 到 255 之间的红通道层次',
     )
 
-    const { fastPath, fboPath } = report.sharpness
+    const { fastPath, fboPath, rcas } = report.sharpness
     assert.equal(fastPath.liveFbos, 0, '纯锐化快速路径不应分配 FBO')
     assert(fastPath.flatError <= 1, '纯锐化快速路径改变了均匀纯色区域')
     assert(fastPath.edge.contrast > fastPath.edge.baseContrast, '纯锐化快速路径未增强边缘对比度')
@@ -1311,6 +1347,14 @@ async function main() {
     assert(fboPath.edge.contrast > fboPath.edge.baseContrast, 'FBO 锐化路径未增强边缘对比度')
     assert(fboPath.edge.leftDrop > 0 && fboPath.edge.rightRise > 0 && fboPath.edge.asymmetry <= 1, 'FBO 锐化路径边缘增强不对称')
     assert(fboPath.edge.topLeft[0] > fboPath.edge.topLeft[2] + 80 && fboPath.edge.bottomLeft[2] > fboPath.edge.bottomLeft[0] + 80, 'FBO 锐化路径垂直方向翻转错误')
+
+    assert(rcas.highlightEdge[0] < 200 && rcas.highlightEdge[1] > 244 && rcas.highlightEdge[1] < 255, `最大锐化应增强高光边缘并避免截断 (${rcas.highlightEdge})`)
+    assert(rcas.shadowEdge[0] > 0 && rcas.shadowEdge[0] < 11 && rcas.shadowEdge[1] > 55, `最大锐化应增强暗部边缘并避免截断 (${rcas.shadowEdge})`)
+    const [saturatedLeft, saturatedRight] = rcas.saturatedEdge
+    assert(saturatedLeft[0] < 100 && saturatedRight[0] > 140, `邻域恒定的饱和通道不应阻止其他通道锐化 (${rcas.saturatedEdge})`)
+    assert(rcas.saturatedEdge.every(([, green, blue]) => green === 0 && blue === 255), '锐化改变了恒定的饱和通道')
+    assert.deepEqual(rcas.flatEndpoints, [[0, 0, 0], [255, 255, 255]], '锐化改变了边界的纯黑或纯白区域')
+    assert(rcas.isolatedPeak.every(value => Math.abs(value - 160) <= 1), `最大锐化下的孤立亮点应按 RCAS 噪声权重减弱增益 (${rcas.isolatedPeak})`)
 
     const { guided, gan, restoreError, restoreWhiteningError } = report.combined
     assert.equal(guided.liveFbos, 4, '引导滤波美颜、锐化、美白共使用 2 个网格 FBO、1 个锐化 FBO 和 1 个光源估计 FBO')
