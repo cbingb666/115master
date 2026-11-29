@@ -21,6 +21,7 @@ import { cloneDeep } from 'lodash'
 import { computed, defineComponent, onMounted, onScopeDispose, ref, shallowReactive, shallowRef, useId, watch } from 'vue'
 import { router } from '@/app/router'
 import iinaIcon from '@/assets/icons/iina-icon.png'
+import FileRatingIcon from '@/components/FileRating/FileRatingIcon'
 import OfflineTaskButton from '@/components/OfflineTasks/OfflineTaskButton'
 import { offlineActiveCount, openOfflineTasks } from '@/components/OfflineTasks/runtime'
 import { usePlayerPreferencesDialog } from '@/components/Preferences'
@@ -206,7 +207,7 @@ export default defineComponent({
     const fileId = computed(() => fileReady.value ? DataFileInfo.state.file_id : undefined)
     const fileScore = useDataFileScore(fileId)
     const canRate = computed(() => !!fileId.value && !fileScore.loading.value)
-    const ratingInProgress = shallowReactive(new Set<string>())
+    const ratingInProgress = shallowReactive(new Map<string, FileScore | undefined>())
     const ratingBusy = computed(() => fileId.value !== undefined && ratingInProgress.has(fileId.value))
     const ratingDisabledReason = computed(() => {
       if (ratingBusy.value)
@@ -215,7 +216,11 @@ export default defineComponent({
         return undefined
       return fileReady.value ? '正在读取评分' : '文件信息未就绪'
     })
-    const rating = computed(() => fileScore.score.value ?? normalizeFileScore(currentItem.value?.score))
+    const rating = computed(() => {
+      const id = fileId.value
+      const pendingScore = id === undefined ? undefined : ratingInProgress.get(id)
+      return pendingScore ?? fileScore.score.value ?? normalizeFileScore(currentItem.value?.score)
+    })
     const thumbnailUnsupported = computed(() => DataThumbnails.availability.value.kind === 'unsupported')
     const transcode = useVideoTranscode({
       fileInfo: DataFileInfo,
@@ -312,7 +317,7 @@ export default defineComponent({
         return
 
       const { file_name: name, pick_code: pickCode } = DataFileInfo.state
-      ratingInProgress.add(id)
+      ratingInProgress.set(id, requestedScore)
       try {
         if (requestedScore === undefined) {
           await fileAction.rateFile({ id, name, score: rating.value }, confirmed => applyRating(pickCode, confirmed))
@@ -338,7 +343,7 @@ export default defineComponent({
       {
         id: 'download',
         label: '下载',
-        icon: I.DOWNLOAD,
+        leading: actionIcon(I.DOWNLOAD),
         disabled: !fileReady.value,
         onAction: () => {
           if (!fileReady.value)
@@ -355,7 +360,7 @@ export default defineComponent({
         ? [{
           id: 'accelerate',
           label: transcode.actionLabel.value,
-          icon: I.TRANSCODE,
+          leading: actionIcon(I.TRANSCODE),
           disabled: !fileReady.value,
           onAction: ctx => transcode.accelerate(ctx),
         } satisfies FileAction]
@@ -363,7 +368,7 @@ export default defineComponent({
       {
         id: 'info',
         label: '文件信息',
-        icon: I.FILE_INFO,
+        leading: actionIcon(I.FILE_INFO),
         disabled: !fileReady.value,
         onAction: () => {
           if (fileReady.value) {
@@ -381,8 +386,8 @@ export default defineComponent({
         id: 'top',
         disabled: !playlistReady.value,
         label: currentItem.value?.is_top ? '取消置顶' : '置顶',
-        icon: currentItem.value?.is_top ? I.TOP_SOLID : I.TOP,
-        iconColor: currentItem.value?.is_top ? 'text-primary' : undefined,
+        leading: actionIcon(currentItem.value?.is_top ? I.TOP_SOLID : I.TOP),
+        tone: currentItem.value?.is_top ? 'primary' : undefined,
         onAction: async (ctx) => {
           if (!currentItem.value || !params.pickCode.value)
             return
@@ -402,7 +407,7 @@ export default defineComponent({
         id: 'move',
         disabled: !fileReady.value,
         label: '移动',
-        icon: I.MOVE,
+        leading: actionIcon(I.MOVE),
         onAction: async (ctx) => {
           // 检查文件信息是否可用
           if (!DataFileInfo.state?.file_id) {
@@ -439,7 +444,7 @@ export default defineComponent({
         id: 'improve',
         disabled: !playlistReady.value,
         label: '提到上级',
-        icon: I.FILE_IMPROVE,
+        leading: actionIcon(I.FILE_IMPROVE),
         onAction: async (ctx) => {
           const path = DataPlaylist.state?.path ?? []
           const prev = path[path.length - 2]
@@ -456,8 +461,8 @@ export default defineComponent({
         id: 'star',
         disabled: !fileReady.value,
         label: DataMark.isMark.value ? '取消收藏' : '收藏',
-        icon: DataMark.isMark.value ? I.BOOKMARK_FILL : I.BOOKMARK,
-        iconColor: DataMark.isMark.value ? 'text-primary' : undefined,
+        leading: actionIcon(DataMark.isMark.value ? I.BOOKMARK_FILL : I.BOOKMARK),
+        tone: DataMark.isMark.value ? 'primary' : undefined,
         onAction: handleMarkWithFeedback,
       },
       {
@@ -465,28 +470,29 @@ export default defineComponent({
         disabled: ratingDisabledReason.value !== undefined,
         disabledReason: ratingDisabledReason.value,
         label: '评分',
-        icon: I.RATING,
+        leading: () => <FileRatingIcon score={rating.value} />,
+        tone: rating.value ? 'primary' : undefined,
         onAction: () => rateCurrentFile(),
       },
       {
         id: 'tag',
         disabled: !playlistReady.value,
         label: '打标签',
-        icon: I.TAG,
+        leading: actionIcon(I.TAG),
         onAction: editCurrentTags,
       },
       {
         id: 'rename',
         disabled: !playlistReady.value,
         label: '重命名',
-        icon: I.RENAME,
+        leading: actionIcon(I.RENAME),
         onAction: renameCurrentFile,
       },
       {
         id: 'delete',
         disabled: !playlistReady.value,
         label: '删除',
-        icon: I.DELETE,
+        leading: actionIcon(I.DELETE),
         tone: 'destructive',
         onAction: async () => {
           if (!currentItem.value)
@@ -515,8 +521,8 @@ export default defineComponent({
         id: action.id,
         label: action.label,
         disabled: action.disabled,
-        leading: actionIcon(action.icon),
-        tone: action.tone ?? (action.iconColor ? 'primary' : 'default'),
+        leading: action.leading,
+        tone: action.tone,
         onSelect: () => action.onAction(ctx),
       })))
       const deleteGroupIndex = groups.findIndex(group => group.some(action => action.id === 'delete'))

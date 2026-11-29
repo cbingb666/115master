@@ -1,13 +1,11 @@
-import type { ActionMenuTone } from '@115master/ui'
+import type { ActionMenuItem, ActionMenuTone } from '@115master/ui'
 import type { PlayerContext } from '@/components/XPlayer/hooks/usePlayerProvide'
-import type { IconValue } from '@/icons'
 import { ALL_FILES_LABEL } from '@/constants'
 
 export interface FileAction {
   id: string
   label: string
-  icon: IconValue
-  iconColor?: string
+  leading: NonNullable<ActionMenuItem['leading']>
   tone?: ActionMenuTone
   disabled?: boolean
   disabledReason?: string

@@ -142,8 +142,10 @@ export default defineComponent({
     }
 
     function star(value: FileScore) {
-      const filled = value <= displayedScore.value
-      return <Icon name={filled ? I.STAR_FILL : I.STAR} size={props.size} class={filled ? 'text-warning' : 'opacity-45'} aria-hidden="true" />
+      const score = displayedScore.value
+      const highlighted = value <= score
+      const solid = highlighted || (props.editable && score > 0)
+      return <Icon name={solid ? I.STAR_FILL : I.STAR} size={props.size} class={highlighted ? 'text-primary' : 'opacity-45'} aria-hidden="true" />
     }
 
     function renderRadio(score: FileScore) {
@@ -176,7 +178,7 @@ export default defineComponent({
           aria-disabled={props.busy || undefined}
           aria-busy={props.busy || undefined}
           aria-describedby={instructionsId}
-          class="w-full max-w-55 min-w-0 disabled:opacity-60 aria-disabled:opacity-60"
+          class="w-full max-w-55 min-w-0 disabled:opacity-60"
           onKeydown={clearOnDelete}
         >
           <legend class="sr-only">文件评分</legend>

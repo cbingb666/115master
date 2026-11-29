@@ -3,8 +3,9 @@ import type { ActionMenuGroup, ActionMenuItem } from '@115master/ui'
 import type { useDriveAction } from '@/hooks/useDriveAction'
 import type { useDriveStore } from '@/store/driveList'
 import type { useShortcutStore } from '@/store/shortcutList'
-import { computed } from 'vue'
+import { computed, h } from 'vue'
 import { router } from '@/app/router'
+import FileRatingIcon from '@/components/FileRating/FileRatingIcon'
 import { useLockFn } from '@/hooks/useLockFn'
 import { I } from '@/icons'
 import { isUntranscodedVideo } from '@/transcode'
@@ -159,6 +160,7 @@ export function useDrivePageActions(
     if (values.value.length === 1 && item && getFilesItemId(item) !== '0')
       return item
   })
+  const ratingScore = computed(() => normalizeFileScore(ratingItem.value?.score))
   const shortcutItem = computed(() => values.value.length === 1 && values.value[0]?.fc === 0
     ? values.value[0]
     : undefined)
@@ -287,12 +289,13 @@ export function useDrivePageActions(
     [atoms.top, atoms.star, {
       id: 'rating',
       label: '评分',
-      leading: actionIcon(I.RATING),
+      leading: () => h(FileRatingIcon, { score: ratingScore.value }),
+      tone: () => ratingScore.value ? 'primary' : 'default',
       visible: computed(() => ratingItem.value !== undefined),
       onSelect: () => {
         const item = ratingItem.value
         if (item)
-          return action.rateFile({ id: getFilesItemId(item), name: item.n, score: normalizeFileScore(item.score) })
+          return action.rateFile({ id: getFilesItemId(item), name: item.n, score: ratingScore.value })
       },
     }, atoms.tag, atoms.shortcut],
     ...commonGroups,

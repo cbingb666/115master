@@ -428,7 +428,7 @@ it('移除顶部文件操作栏并保留完整右键文件操作', async () => {
   ])
 })
 
-it('播放列表缺少当前文件时也能行内查看和保存评分，失败后可重试', async () => {
+it('播放列表缺少当前文件时也能行内评分，保存时保持选中，失败后恢复并可重试', async () => {
   state.playlist = false
   state.getFileInfo.mockResolvedValue({ state: true, data: { score: 4 } })
   let failSave: (result: { state: false, message: string }) => void = () => {}
@@ -467,13 +467,16 @@ it('播放列表缺少当前文件时也能行内查看和保存评分，失败�
 
     two.click()
     rating.getByRole('radio', { name: '3 星' }).click()
+    await nextTick()
     expect(state.scoreFiles).toHaveBeenCalledExactlyOnceWith({ file_id: '1', score: 2 })
-    expect(four.checked).toBe(true)
+    expect(two.checked).toBe(true)
+    expect(group.getAttribute('aria-busy')).toBe('true')
     expect(publishRating).not.toHaveBeenCalled()
     failSave({ state: false, message: '本次评分未保存' })
     await vi.waitFor(() => expect(state.toastError).toHaveBeenCalledExactlyOnceWith('本次评分未保存'))
     expect(four.checked).toBe(true)
     expect(two.checked).toBe(false)
+    expect(group.hasAttribute('aria-busy')).toBe(false)
 
     two.click()
     await vi.waitFor(() => expect(two.checked).toBe(true))

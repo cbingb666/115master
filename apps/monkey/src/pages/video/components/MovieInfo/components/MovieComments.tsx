@@ -124,7 +124,7 @@ export default defineComponent({
                   {comment.score > 0 && (
                     <div class="rating rating-xs" role="img" aria-label={`评分 ${comment.score} 星，满分 ${RATING_STARS.length} 星`}>
                       {RATING_STARS.map(star => (
-                        <div key={star} class="mask mask-star-2 bg-warning" aria-current={star === comment.score ? 'true' : undefined} />
+                        <div key={star} class="mask mask-star-2 bg-primary" aria-current={star === comment.score ? 'true' : undefined} />
                       ))}
                     </div>
                   )}

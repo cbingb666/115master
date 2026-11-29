@@ -8,6 +8,7 @@ import { onClickOutside } from '@vueuse/core'
 import { computed, defineComponent, nextTick, ref, toDisplayString } from 'vue'
 import FileName from '@/components/FileName'
 import FileRating from '@/components/FileRating/FileRating'
+import FileRatingIcon from '@/components/FileRating/FileRatingIcon'
 import { I, Icon } from '@/icons'
 import { isRenamePointer, playRenameRipple } from '@/utils/renameGesture'
 import styles from './HeaderInfo.module.css'
@@ -181,14 +182,14 @@ export default defineComponent({
                       variant="ghost"
                       shape="circle"
                       size="sm"
-                      class={['pointer-coarse:size-11', props.score ? 'text-warning' : 'text-inherit']}
+                      class={['pointer-coarse:size-11', props.score ? 'text-primary' : 'text-inherit']}
                       aria-label={props.score ? `评分，当前 ${props.score} 星，满分 5 星` : '评分'}
                       aria-expanded={ratingOpen.value}
                       title="评分"
                       disabled={!props.canRate}
                       onClick={openRating}
                     >
-                      <Icon name={I.RATING} aria-hidden="true" />
+                      <FileRatingIcon score={props.score} />
                     </Button>
                   </div>
                   <div
