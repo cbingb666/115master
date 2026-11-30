@@ -168,7 +168,7 @@ vi.mock('../data/useParamsVideoPage', async () => {
   const pickCode = ref('pc-a')
   stateHolder.pickCodeRef = pickCode
   return {
-    useParamsVideoPage: () => ({ pickCode, cid: ref('42') }),
+    useParamsVideoPage: () => ({ pickCode, cid: ref('42'), startTime: ref<number>() }),
   }
 })
 

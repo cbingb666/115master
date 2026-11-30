@@ -163,7 +163,7 @@ afterEach(() => {
   })
 })
 
-async function mount() {
+async function mount(path = '/video/A') {
   const root = document.createElement('div')
   document.body.append(root)
   const app = createApp({
@@ -174,7 +174,7 @@ async function mount() {
   app.use(createPinia())
   app.use(router)
   apps.push(app)
-  await router.push('/video/A')
+  await router.push(path)
   await router.isReady()
   app.mount(root)
   return root
@@ -219,6 +219,27 @@ it('关闭自动播放下一集时停留当前视频，重新开启后播完切�
   await vi.advanceTimersByTimeAsync(100)
   vi.useRealTimers()
   await vi.waitFor(() => expect(root.querySelector('video')?.src).toBe('https://video.example/B.mp4'))
+})
+
+it.each([
+  ['65', 65],
+  ['0', 0],
+  ['invalid', 80],
+])('播放器收到快览定位 %s 时从 %i 秒开始', async (time, expectedTime) => {
+  api.history.mockResolvedValue({ data: { time: 80 } })
+  const root = await mount(`/video/A?t=${time}`)
+  await vi.waitFor(() => {
+    const media = root.querySelector('video')
+    expect(media?.src).toBe('https://video.example/A.mp4')
+    expect(media?.currentTime).toBeCloseTo(expectedTime, 3)
+  })
+
+  await router.push('/video/B')
+  await vi.waitFor(() => {
+    const media = root.querySelector('video')
+    expect(media?.src).toBe('https://video.example/B.mp4')
+    expect(media?.currentTime).toBeCloseTo(80, 3)
+  })
 })
 
 it('倒计时中跳转进度后不会自动切换', async () => {

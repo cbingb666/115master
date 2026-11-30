@@ -202,7 +202,7 @@ vi.mock('../data/useParamsVideoPage', async () => {
     state.switchVideo = (next = 'other') => {
       pickCode.value = next
     }
-    return { pickCode, cid: ref('42') }
+    return { pickCode, cid: ref('42'), startTime: ref<number>() }
   } }
 })
 vi.mock('../data/useVideoSource', async () => {

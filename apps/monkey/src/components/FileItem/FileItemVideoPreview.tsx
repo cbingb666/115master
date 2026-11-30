@@ -5,10 +5,12 @@ import { defineComponent, nextTick, onBeforeUnmount, shallowRef, watch } from 'v
 import { I, Icon } from '@/icons'
 import { forgetVideoPreviewSource, getVideoPreviewSource, loadVideoPreview, supportsVideoPreview } from './videoPreviewSource'
 
-const HOVER_SOURCE_DELAY_MS = 180
-const HOVER_PLAY_DELAY_MS = 380
+const HOVER_SOURCE_DELAY_MS = 250
+const HOVER_PLAY_DELAY_MS = 550
 const START_TIMEOUT_MS = 10_000
 const SCRUB_SEEK_INTERVAL_MS = 160
+const previewButton = 'ui-surface-overlay absolute pointer-events-auto focus-visible:outline-current pointer-coarse:size-11'
+const timeBadge = 'ui-surface-overlay pointer-events-none absolute rounded-sm px-1.5 py-0.5 text-xs leading-tight tabular-nums'
 
 type PreviewMode = 'hover' | 'manual'
 
@@ -61,6 +63,11 @@ function stopPropagation(event: Event) {
   event.stopPropagation()
 }
 
+function containsPointer(bounds: DOMRect, event: PointerEvent) {
+  return event.clientX >= bounds.left && event.clientX <= bounds.right
+    && event.clientY >= bounds.top && event.clientY <= bounds.bottom
+}
+
 const FileItemVideoPreview = defineComponent({
   name: 'FileItemVideoPreview',
   props: {
@@ -69,15 +76,21 @@ const FileItemVideoPreview = defineComponent({
     enabled: Boolean,
     scope: String,
   },
+  emits: {
+    openAt: (_seconds: number) => true,
+  },
   slots: Object as SlotsType<{ default?: () => VNodeChild }>,
-  setup(props, { slots }) {
+  setup(props, { emit, slots }) {
     const reducedMotion = useReducedMotion()
     const state = shallowRef<PreviewState>({ kind: 'idle' })
     const video = shallowRef<HTMLVideoElement>()
     const cover = shallowRef<HTMLSpanElement>()
     const time = shallowRef(0)
     const duration = shallowRef(0)
+    const targetTime = shallowRef<number>()
+    const audible = shallowRef(false)
     let scrub: Scrub | undefined
+    let positionChosen = false
 
     function close(next: PreviewState = { kind: 'idle' }) {
       const current = state.value
@@ -94,6 +107,9 @@ const FileItemVideoPreview = defineComponent({
         current.session.controller.abort()
       time.value = 0
       duration.value = 0
+      targetTime.value = undefined
+      audible.value = false
+      positionChosen = false
     }
 
     function fail(session: Session) {
@@ -178,6 +194,20 @@ const FileItemVideoPreview = defineComponent({
         void start('manual', performance.now())
     }
 
+    function openAtPreviewPosition(event: MouseEvent) {
+      if (!positionChosen || state.value.kind !== 'ready' || !props.enabled
+        || event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+        return
+      }
+      if (event.target instanceof Element && event.target.closest('a, button, input, label'))
+        return
+      const seconds = video.value?.currentTime
+      if (seconds === undefined || !Number.isFinite(seconds))
+        return
+      event.preventDefault()
+      emit('openAt', Math.floor(seconds))
+    }
+
     function updateTime() {
       const media = video.value
       if (media && !scrub)
@@ -196,16 +226,16 @@ const FileItemVideoPreview = defineComponent({
         media.currentTime = seconds
     }
 
-    function scrubAt(event: PointerEvent, commit = false) {
-      const current = scrub
-      if (!current || event.pointerId !== current.pointerId)
-        return
-      const bounds = current.track.getBoundingClientRect()
+    function timeAt(track: HTMLInputElement, event: PointerEvent) {
+      const bounds = track.getBoundingClientRect()
       if (!bounds.width)
-        return
+        return time.value
       const fraction = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width))
-      time.value = fraction * duration.value
+      return fraction * duration.value
+    }
 
+    function scrubAt(current: Scrub, seconds: number, commit = false) {
+      time.value = seconds
       const remaining = SCRUB_SEEK_INTERVAL_MS - (performance.now() - current.lastSeek)
       const flush = () => {
         clearTimeout(current.timer)
@@ -219,6 +249,19 @@ const FileItemVideoPreview = defineComponent({
         current.timer ??= setTimeout(flush, remaining)
     }
 
+    function moveOnTimeline(event: PointerEvent) {
+      if (!(event.currentTarget instanceof HTMLInputElement))
+        return
+      if (scrub && event.pointerId !== scrub.pointerId)
+        return
+      if (!scrub && (event.pointerType === 'touch' || event.buttons))
+        return
+      const seconds = timeAt(event.currentTarget, event)
+      targetTime.value = seconds
+      if (scrub)
+        scrubAt(scrub, seconds)
+    }
+
     function startScrub(event: PointerEvent) {
       stopPropagation(event)
       const track = event.currentTarget
@@ -229,7 +272,9 @@ const FileItemVideoPreview = defineComponent({
       track.setPointerCapture(event.pointerId)
       scrub = { pointerId: event.pointerId, track, lastSeek: -Infinity, timer: undefined }
       video.value.pause()
-      scrubAt(event)
+      const seconds = timeAt(track, event)
+      targetTime.value = seconds
+      scrubAt(scrub, seconds)
     }
 
     function clearScrub() {
@@ -243,19 +288,26 @@ const FileItemVideoPreview = defineComponent({
     }
 
     function finishScrub(event: PointerEvent) {
-      if (!scrub || event.pointerId !== scrub.pointerId)
+      const current = scrub
+      if (!current || event.pointerId !== current.pointerId)
         return
       stopPropagation(event)
-      if (event.type === 'pointerup')
-        scrubAt(event, true)
-      else
+      if (event.type === 'pointerup') {
+        const seconds = timeAt(current.track, event)
+        scrubAt(current, seconds, true)
+        positionChosen = true
+        targetTime.value = event.pointerType !== 'touch' && containsPointer(current.track.getBoundingClientRect(), event)
+          ? seconds
+          : undefined
+      }
+      else {
         seek(time.value)
+        targetTime.value = undefined
+      }
       clearScrub()
 
       const bounds = cover.value?.getBoundingClientRect()
-      const inside = bounds && event.clientX >= bounds.left && event.clientX <= bounds.right
-        && event.clientY >= bounds.top && event.clientY <= bounds.bottom
-      if (isHoverPreview(state.value) && !inside)
+      if (isHoverPreview(state.value) && (!bounds || !containsPointer(bounds, event)))
         close()
       else
         void video.value?.play().catch(() => {})
@@ -265,6 +317,7 @@ const FileItemVideoPreview = defineComponent({
       stopPropagation(event)
       if (!scrub && event.currentTarget instanceof HTMLInputElement) {
         seek(event.currentTarget.valueAsNumber)
+        positionChosen = true
         void video.value?.play().catch(() => {})
       }
     }
@@ -289,19 +342,27 @@ const FileItemVideoPreview = defineComponent({
       const ready = current.kind === 'ready'
       const showMedia = ready || current.kind === 'starting'
       const active = 'session' in current
-      const manualFailure = current.kind === 'unavailable' && current.mode === 'manual'
+      const manual = active ? current.session.mode === 'manual' : current.kind === 'unavailable' && current.mode === 'manual'
       const label = active ? '结束视频快览' : '播放视频快览'
-      const elapsed = ready ? format.durationFromSeconds(time.value) : ''
-      const total = ready && duration.value > 0 ? format.durationFromSeconds(duration.value) : ''
+      const hasTimeline = ready && duration.value > 0
+      const fraction = hasTimeline ? Math.min(1, time.value / duration.value) : 0
+      const target = targetTime.value
 
       return (
         <span
           ref={cover}
           data-video-quick-preview={current.kind}
-          class="isolate data-[video-quick-preview=ready]:[&_[data-video-cover-error]]:invisible"
+          class={[
+            'isolate data-[video-quick-preview=ready]:[&_[data-video-cover-error]]:invisible',
+            props.enabled && '[&_[data-video-cover]>img]:scale-100',
+          ]}
+          onClick={openAtPreviewPosition}
           onPointerenter={enter}
           onPointerleave={leave}
-          onPointerdown={() => close()}
+          onPointerdown={() => {
+            if (state.value.kind !== 'ready')
+              close()
+          }}
         >
           {slots.default?.()}
           {showMedia && (
@@ -309,7 +370,7 @@ const FileItemVideoPreview = defineComponent({
               ref={video}
               class={['ui-z-cover pointer-events-none absolute inset-0 size-full bg-black object-contain', !ready && 'invisible']}
               aria-hidden="true"
-              muted
+              muted={!audible.value}
               playsinline
               disablePictureInPicture
               disableRemotePlayback
@@ -324,12 +385,7 @@ const FileItemVideoPreview = defineComponent({
           )}
           {props.enabled && (
             <span
-              class={[
-                'ui-surface-overlay ui-z-cover pointer-events-none absolute bottom-2 left-2 inline-flex min-w-0 items-center gap-1 rounded-lg p-0.5',
-                active || manualFailure
-                  ? 'right-2'
-                  : '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100',
-              ]}
+              class="ui-z-cover pointer-events-none absolute inset-0"
               onClick={stopPropagation}
               onContextmenu={stopPropagation}
               onKeydown={handleControlKey}
@@ -341,7 +397,11 @@ const FileItemVideoPreview = defineComponent({
                 variant="ghost"
                 size="xs"
                 shape="circle"
-                class="pointer-events-auto shrink-0 text-current focus-visible:outline-current pointer-coarse:size-11"
+                class={[
+                  previewButton,
+                  'bottom-7 left-2 pointer-coarse:bottom-9',
+                  !manual && !reducedMotion.value && '[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus-visible:pointer-events-auto [@media(hover:hover)]:focus-visible:opacity-100',
+                ]}
                 data-video-preview-control=""
                 aria-label={`${label}：${props.filename}`}
                 title={label}
@@ -349,31 +409,88 @@ const FileItemVideoPreview = defineComponent({
               >
                 <Icon name={active ? I.CLOSE : I.PLAY} size="xs" aria-hidden="true" />
               </Button>
-              {active && !ready && <span role="status" class="text-xs">正在加载快览</span>}
-              {manualFailure && <span role="status" class="text-xs">快览暂不可用</span>}
+              {manual && !ready && (
+                <span role="status" class={[timeBadge, 'bottom-8 left-10 pointer-coarse:bottom-12 pointer-coarse:left-14']}>
+                  {active ? '正在加载快览' : '快览暂不可用'}
+                </span>
+              )}
               {ready && (
-                <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-1">
-                  <span class="text-xs leading-tight tabular-nums" aria-hidden="true">
-                    {total ? `${elapsed} / ${total}` : elapsed}
-                  </span>
-                  {total && (
-                    <input
-                      type="range"
-                      class="pointer-events-auto h-6 min-w-[min(3rem,100%)] flex-1 cursor-pointer touch-none accent-current focus-visible:outline-current pointer-coarse:h-9"
-                      aria-label={`快览进度：${props.filename}`}
-                      aria-valuetext={`${elapsed} / ${total}`}
-                      min={0}
-                      max={duration.value}
-                      step="any"
-                      value={time.value}
-                      onInput={handleSeekInput}
-                      onPointerdown={startScrub}
-                      onPointermove={event => scrubAt(event)}
-                      onPointerup={finishScrub}
-                      onPointercancel={finishScrub}
-                      onLostpointercapture={finishScrub}
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  shape="circle"
+                  class={[previewButton, 'top-2 right-10 pointer-coarse:right-14']}
+                  aria-label="快览声音"
+                  aria-pressed={audible.value}
+                  title={audible.value ? '关闭快览声音' : '开启快览声音'}
+                  onClick={() => { audible.value = !audible.value }}
+                >
+                  <Icon name={audible.value ? I.VOLUME_UP : I.VOLUME_MUTE} size="xs" aria-hidden="true" />
+                </Button>
+              )}
+              {hasTimeline && (
+                <span
+                  class={[
+                    'group/seek pointer-events-auto absolute inset-x-0 bottom-0 h-7 touch-none text-white pointer-coarse:h-9',
+                    'has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-current',
+                  ]}
+                  onPointerleave={() => {
+                    if (!scrub)
+                      targetTime.value = undefined
+                  }}
+                >
+                  <span aria-hidden="true" class="pointer-events-none absolute inset-0 bg-linear-to-t from-black/50" />
+                  <span
+                    aria-hidden="true"
+                    class={[
+                      'pointer-events-none absolute inset-x-0 bg-white/35',
+                      target === undefined
+                        ? 'bottom-0 h-0.5 group-has-[:focus-visible]/seek:bottom-2 group-has-[:focus-visible]/seek:h-1'
+                        : 'bottom-2 h-1',
+                    ]}
+                  >
+                    <span class="bg-primary absolute inset-0 origin-left" style={{ transform: `scaleX(${fraction})` }} />
+                    <span
+                      class={[
+                        'absolute top-1/2 size-2.5 -translate-1/2 rounded-full bg-current',
+                        target === undefined && 'invisible group-has-[:focus-visible]/seek:visible',
+                      ]}
+                      style={{ left: `clamp(0.375rem, ${fraction * 100}%, 100% - 0.375rem)` }}
                     />
-                  )}
+                  </span>
+                  {target === undefined
+                    ? (
+                        <span aria-hidden="true" class={[timeBadge, 'right-2 bottom-2']}>
+                          {format.durationFromSeconds(Math.ceil(Math.max(0, duration.value - time.value)))}
+                        </span>
+                      )
+                    : (
+                        <span
+                          aria-hidden="true"
+                          data-video-preview-target-time=""
+                          class={[timeBadge, 'bottom-7 -translate-x-1/2 pointer-coarse:bottom-9']}
+                          style={{ left: `clamp(2rem, ${target / duration.value * 100}%, 100% - 2rem)` }}
+                        >
+                          {format.durationFromSeconds(target)}
+                        </span>
+                      )}
+                  <input
+                    type="range"
+                    class="absolute inset-0 size-full cursor-pointer touch-none opacity-0"
+                    aria-label={`快览进度：${props.filename}`}
+                    aria-valuetext={`${format.durationFromSeconds(time.value)} / ${format.durationFromSeconds(duration.value)}`}
+                    min={0}
+                    max={duration.value}
+                    step="any"
+                    value={time.value}
+                    onInput={handleSeekInput}
+                    onPointerdown={startScrub}
+                    onPointerenter={moveOnTimeline}
+                    onPointermove={moveOnTimeline}
+                    onPointerup={finishScrub}
+                    onPointercancel={finishScrub}
+                    onLostpointercapture={finishScrub}
+                  />
                 </span>
               )}
             </span>

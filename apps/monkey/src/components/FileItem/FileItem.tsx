@@ -374,6 +374,7 @@ const FileItem = defineComponent({
                 filename={props.data.n}
                 scope={props.videoPreviewScope}
                 enabled={props.videoPreview && inViewport.value && !props.disabled && !props.selectMode && !props.dragging && !props.menuOpen}
+                onOpenAt={seconds => void router.push({ name: 'video', params: { pickCode }, query: { t: seconds } })}
               >
                 {{ default: cover }}
               </FileItemVideoPreview>

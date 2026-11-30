@@ -952,7 +952,7 @@ export default defineComponent({
             onSourceRetry={retryVideoSources}
             sourceErrorAction={transcode.sourceErrorAction.value}
             subtitles={DataSubtitles.state}
-            lastTime={DataHistory.lastTime.value}
+            lastTime={params.startTime.value ?? DataHistory.lastTime.value}
             subtitlesLoading={DataSubtitles.isLoading}
             subtitlesReady={DataSubtitles.isReady}
             subtitlesFailedSources={DataSubtitles.failedSources}
