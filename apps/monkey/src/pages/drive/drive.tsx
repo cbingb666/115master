@@ -37,6 +37,7 @@ import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import UploadDropzone from '@/components/Uploads/UploadDropzone'
 import { ALL_FILES_LABEL, PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
+import { useAppCompact } from '@/hooks/useAppCompact'
 import { useDriveAction } from '@/hooks/useDriveAction'
 import { useDriveFolderNames } from '@/hooks/useDriveFolderNames'
 import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
@@ -181,7 +182,7 @@ const Drive = defineComponent({
       inlineSearch.command.value = entry
       inlineSearch.show.value = true
     }
-    const compact = useMediaQuery('(width < 40rem), ((pointer: coarse) and (height <= 30rem))')
+    const compact = useAppCompact()
     const short = useMediaQuery('(max-height: 500px)')
     const searchTooltip = `搜索 (${navigator.platform.includes('Mac') ? '⌘K' : 'Ctrl+K'})`
     const viewType = computed({
@@ -927,7 +928,7 @@ const Drive = defineComponent({
       const { option } = filter.value
       return (
         <div
-          class="flex gap-2 overflow-x-auto px-(--main-content-gutter) pb-2 whitespace-nowrap min-[480px]:hidden"
+          class="not-app-compact:min-[480px]:hidden flex gap-2 overflow-x-auto px-(--main-content-gutter) pb-2 whitespace-nowrap"
           aria-label="已应用筛选"
         >
           {directoryStar.value && (

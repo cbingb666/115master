@@ -1,10 +1,10 @@
 import { Button, Drawer, DrawerHeader, DrawerTitle, Pill } from '@115master/ui'
-import { useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, ref, useId, watch } from 'vue'
 import { backgroundTasks } from '@/backgroundTasks'
 import OfflineTaskButton from '@/components/OfflineTasks/OfflineTaskButton'
 import { offlineActiveCount, offlineTasksOpen, openOfflineTasks } from '@/components/OfflineTasks/runtime'
 import UploadButton from '@/components/Uploads/UploadButton'
+import { useAppCompact } from '@/hooks/useAppCompact'
 import { I, Icon } from '@/icons'
 import { summarize } from '@/uploads/presentation'
 import { uploads } from '@/uploads/runtime'
@@ -12,7 +12,7 @@ import { uploads } from '@/uploads/runtime'
 export default defineComponent({
   name: 'TaskEntryDock',
   setup() {
-    const compact = useMediaQuery('(width < 40rem), ((pointer: coarse) and (height <= 30rem))')
+    const compact = useAppCompact()
     const activeCount = computed(() => offlineActiveCount.value + summarize(uploads.tasks.value).pending)
     const hiddenByBackgroundTray = computed(() => !compact.value && backgroundTasks.visibleTasks.value.length > 0 && backgroundTasks.expanded.value)
     const pickerId = useId()

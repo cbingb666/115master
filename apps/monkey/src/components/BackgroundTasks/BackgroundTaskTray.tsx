@@ -1,11 +1,12 @@
 import type { PropType } from 'vue'
 import type { BackgroundTaskItem, BackgroundTaskKind, BackgroundTaskStore } from '@/backgroundTasks'
 import { Button, Drawer, DrawerHeader, DrawerTitle, Pill, scrollbar } from '@115master/ui'
-import { useEventListener, useMediaQuery } from '@vueuse/core'
+import { useEventListener } from '@vueuse/core'
 import { computed, defineComponent, hasInjectionContext, inject, onBeforeUnmount, ref, shallowRef, Transition, watch } from 'vue'
 import { routeLocationKey } from 'vue-router'
 import { backgroundTasks } from '@/backgroundTasks'
 import { offlineTasksOpen } from '@/components/OfflineTasks/runtime'
+import { useAppCompact } from '@/hooks/useAppCompact'
 import { I, Icon } from '@/icons'
 import { uploads } from '@/uploads/runtime'
 import BackgroundTaskRow from './BackgroundTaskRow'
@@ -54,7 +55,7 @@ export default defineComponent({
 
   setup(props) {
     const route = hasInjectionContext() ? inject(routeLocationKey, undefined) : undefined
-    const compact = useMediaQuery('(width < 40rem), ((pointer: coarse) and (height <= 30rem))')
+    const compact = useAppCompact()
     const drawerOpen = ref(false)
     const hovered = ref(false)
     const now = ref(Date.now())

@@ -2,13 +2,14 @@ import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, CollectionSelectionBatch, InputHandle, ResponsiveMenuTrigger } from '@115master/ui'
 import type { FileListViewportHandle, FileListViewportItem } from '@/components/FileList/FileListViewport'
 import { ActionMenu, Button, Dialog, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Loading, Pagination, ResponsiveMenu, SelectionHeader, StatusFeedback, Tooltip, useCollectionSelection, useModalMonitor } from '@115master/ui'
-import { useMediaQuery, useStorage } from '@vueuse/core'
+import { useStorage } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, triggerRef, useId, watch } from 'vue'
 import ActionBar from '@/components/ActionBar/ActionBar'
 import FileListViewport from '@/components/FileList/FileListViewport'
 import FileViewType from '@/components/FileViewType/FileViewType'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
+import { useAppCompact } from '@/hooks/useAppCompact'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { I, Icon } from '@/icons'
@@ -27,7 +28,7 @@ const TrashContent = defineComponent({
     const size = ref(preference.value)
     const mode = useDriveListMode()
     const paginated = computed(() => mode.value === 'pagination')
-    const compact = useMediaQuery('(width < 40rem), ((pointer: coarse) and (height <= 30rem))')
+    const compact = useAppCompact()
     const view = useStorage<'list' | 'card'>('115Master_drive_view_type', 'card')
     const loading = ref(true)
     const error = ref('')

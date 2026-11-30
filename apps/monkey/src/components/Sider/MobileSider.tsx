@@ -3,6 +3,7 @@ import { Button, Drawer, Pill, scrollbar } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { defineComponent, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { useAppCompact } from '@/hooks/useAppCompact'
 import { I, Icon } from '@/icons'
 import SiderFooter from './SiderFooter'
 
@@ -35,7 +36,7 @@ const MobileSider = defineComponent({
 
     const route = useRoute()
     watch(() => route.fullPath, close)
-    const compact = useMediaQuery('(width < 40rem), ((pointer: coarse) and (height <= 30rem))')
+    const compact = useAppCompact()
     const collapsed = useMediaQuery('(width < 56rem), ((pointer: coarse) and (height <= 30rem))')
     watch(collapsed, (value) => {
       if (!value)

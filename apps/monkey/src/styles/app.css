@@ -1,5 +1,5 @@
 @custom-variant app-compact {
-  @media (width < 40rem), ((pointer: coarse) and (height <= 30rem)) {
+  @media ((width < 40rem) or ((width < 56rem) and (orientation: portrait)) or ((pointer: coarse) and (height <= 30rem))) {
     @slot;
   }
 }
@@ -13,11 +13,11 @@
 @utility app-sider-space {
   --sider-width: 16rem;
 
-  @media (width < 56rem) {
+  @variant app-sider-collapsed {
     --sider-width: 4rem;
   }
 
-  @media (width < 40rem), ((pointer: coarse) and (height <= 30rem)) {
+  @variant app-compact {
     --sider-width: 0px;
   }
 }

@@ -1,3 +1,5 @@
+@reference '../../styles/app.css';
+
 .drive-page {
   --main-content-gutter: max(calc(var(--spacing) * 4), env(safe-area-inset-left), env(safe-area-inset-right));
   --ui-header-offset: 0px;
@@ -180,12 +182,6 @@
   }
 }
 
-@media (width < 40rem), ((pointer: coarse) and (height <= 30rem)) {
-  .drive-header [data-ui-header-content]::before {
-    left: 0;
-  }
-}
-
 @media (pointer: coarse) and (height <= 30rem) {
   .drive-search-conditions {
     flex-wrap: nowrap;
@@ -242,7 +238,7 @@
   );
 }
 
-@media (width >= 40rem) and (pointer: fine), (width >= 40rem) and (height > 30rem) {
+@variant not-app-compact {
   .drive-bottom-dock {
     width: fit-content;
     max-width: var(--drive-dock-width);
