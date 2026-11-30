@@ -1,3 +1,5 @@
+import './player-theme.css'
+
 export { default as PlayerControlSurface } from './components/Controls/PlayerControlSurface'
 export { SubtitlePreview } from './components/SubtitlePreview/SubtitlePreview'
 export type { SubtitlePreviewHandle } from './components/SubtitlePreview/SubtitlePreview'

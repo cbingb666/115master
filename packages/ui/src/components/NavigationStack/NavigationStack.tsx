@@ -47,6 +47,10 @@ const props = {
     type: Boolean,
     default: false,
   },
+  contentLayout: {
+    type: String as PropType<'scroll' | 'page'>,
+    default: 'scroll',
+  },
   size: {
     type: String as PropType<'sm' | 'md'>,
     default: 'md',
@@ -114,7 +118,7 @@ export const NavigationStack = defineComponent({
 
     function measure() {
       const element = content.value
-      if (!element || !props.edgeFade)
+      if (!element || !props.edgeFade || props.contentLayout !== 'scroll')
         return
 
       /** 直接同步遮罩端点，首次定位及滚动边界变化无需等待额外渲染帧。 */
@@ -127,7 +131,7 @@ export const NavigationStack = defineComponent({
     onUpdated(measure)
 
     function bottom() {
-      return !!content.value?.closest(
+      return props.contentLayout === 'scroll' && !!content.value?.closest(
         '[data-ui-drawer-placement="bottom"], [data-ui-dialog-placement="bottom"]',
       )
     }
@@ -176,6 +180,7 @@ export const NavigationStack = defineComponent({
     )
 
     onBeforeUnmount(resized)
+    watch(() => props.contentLayout, resized, { flush: 'sync' })
 
     return () => {
       const title = props.title.trim()
@@ -196,7 +201,8 @@ export const NavigationStack = defineComponent({
           class={[
             'ui-navigation-stack',
             props.size === 'sm' && 'ui-navigation-stack--sm',
-            props.edgeFade && 'ui-navigation-stack--edge-fade',
+            props.contentLayout === 'page' && 'ui-navigation-stack--page',
+            props.edgeFade && props.contentLayout === 'scroll' && 'ui-navigation-stack--edge-fade',
             props.fill && 'ui-navigation-stack--fill',
             props.immersive && props.showHeader && 'ui-navigation-stack--immersive',
           ]}
@@ -255,7 +261,7 @@ export const NavigationStack = defineComponent({
           )}
 
           {slots.default && (
-            <div ref={content} class={['ui-navigation-stack__content', ...scrollbar()]} onScroll={measure}>
+            <div ref={content} class={['ui-navigation-stack__content', props.contentLayout === 'scroll' && scrollbar()]} onScroll={measure}>
               <Transition
                 name={`ui-navigation-stack-page-${direction.value}`}
                 onBeforeEnter={resize}

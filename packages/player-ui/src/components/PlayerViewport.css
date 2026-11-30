@@ -56,11 +56,6 @@
   --ui-drawer-size: var(--x-player-drawer-height);
 }
 
-/* Use reversible transitions so a close interrupted by reopening does not jump. */
-.x-player-side-drawer .ui-drawer__panel {
-  animation: none;
-}
-
 @media (width < 40rem) and (height >= 32rem) {
   .x-player-viewport-layout {
     --x-player-drawer-height: clamp(

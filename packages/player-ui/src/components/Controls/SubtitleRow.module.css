@@ -1,0 +1,10 @@
+@media (hover: hover) {
+  .apply {
+    opacity: 0;
+  }
+
+  .row:hover .apply,
+  .row:has(:focus-visible) .apply {
+    opacity: 1;
+  }
+}

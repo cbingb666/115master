@@ -47,7 +47,7 @@ export default defineComponent({
             ref={anchor}
             variant="ghost"
             shape="circle"
-            class="text-warning"
+            class="text-warning min-h-11 min-w-12"
             aria-label="查看播放警告"
             title="播放警告"
             aria-expanded={open.value}

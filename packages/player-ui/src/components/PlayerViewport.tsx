@@ -127,7 +127,7 @@ export default defineComponent({
           onUpdate:open={open => !open && videoColor.closePanel()}
           onClosed={restoreFallbackFocus}
         >
-          <div class="x-player-settings-surface x-player-color-surface flex h-full min-h-0 w-full flex-col overflow-hidden">
+          <div class="flex h-full min-h-0 w-full flex-col overflow-hidden">
             <DrawerHeader separator="divider">
               <DrawerHeaderStart>
                 <DrawerTitle title="视频色彩">视频色彩</DrawerTitle>
@@ -136,7 +136,7 @@ export default defineComponent({
                     size="sm"
                     shape="circle"
                     variant="ghost"
-                    class="pointer-events-auto shrink-0"
+                    class="pointer-events-auto shrink-0 focus-visible:-outline-offset-2 aria-disabled:cursor-default aria-disabled:translate-none"
                     aria-label="全部重置"
                     aria-disabled={!videoColor.isModified.value || undefined}
                     onClick={() => {

@@ -3,7 +3,7 @@ import type { Subtitle } from '../types'
 import type { SubtitleImportHandle } from './Controls/SubtitleImport'
 import type { SubtitleSettingsHandle } from './Controls/SubtitleSettings'
 import type { SubtitlePreviewHandle } from './SubtitlePreview/SubtitlePreview'
-import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, FileName, NavigationStack, Switch } from '@115master/ui'
+import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, FileName, NavigationStack, scrollbar, Switch } from '@115master/ui'
 import { computed, defineComponent, nextTick, onMounted, onScopeDispose, shallowRef } from 'vue'
 import { EVENTS } from '../events'
 import { usePlayerContext } from '../hooks/usePlayerProvide'
@@ -14,7 +14,6 @@ import SubtitleSearch from './Controls/SubtitleSearch'
 import SubtitleSettings from './Controls/SubtitleSettings'
 import SubtitleSourceWarning from './Controls/SubtitleSourceWarning'
 import { SubtitlePreview } from './SubtitlePreview/SubtitlePreview'
-import './Controls/PlayerControlSurface.css'
 
 export default defineComponent({
   setup() {
@@ -33,6 +32,7 @@ export default defineComponent({
     const previewVisible = computed(() => !!subtitles.previewed.value && page.value !== 'adjust')
     const navigationPage = computed(() => previewVisible.value ? 'preview' : page.value === 'list' ? 'main' : page.value)
     const pageTitle = computed(() => ({ list: '字幕', adjust: '字幕设置', search: '在线搜索' }[page.value]))
+    const centerEmptyState = computed(() => page.value === 'list' && !subtitles.hasSubtitles.value && !subtitles.loading.value && subtitles.ready.value && !subtitles.pending.value)
     const failedSources = computed(() => ctx.rootProps.subtitlesFailedSources?.value ?? [])
     const retryLabel = computed(() => failedSources.value.length ? '重试查找' : '重新查找')
     const canRetrySearch = computed(() => !!ctx.rootProps.onSubtitleRetry && subtitles.ready.value && !subtitles.loading.value)
@@ -74,19 +74,12 @@ export default defineComponent({
       if (previewVisible.value)
         previewView = preview.value?.captureView()
       else
-        listScrollTop = scrollContainer()?.scrollTop ?? 0
+        listScrollTop = content.value?.scrollTop ?? 0
       page.value = destination
       await nextTick()
       if (page.value === destination) {
-        scrollContainer()?.scrollTo({ top: 0, behavior: 'instant' })
+        content.value?.scrollTo({ top: 0, behavior: 'instant' })
         content.value?.focus({ preventScroll: true })
-      }
-    }
-
-    function scrollContainer() {
-      for (let container = content.value?.parentElement; container; container = container.parentElement) {
-        if (['auto', 'scroll'].includes(getComputedStyle(container).overflowY))
-          return container
       }
     }
 
@@ -125,7 +118,7 @@ export default defineComponent({
         previewOptionsButton.value?.$el.focus({ preventScroll: true })
         return
       }
-      scrollContainer()?.scrollTo({ top: listScrollTop, behavior: 'instant' })
+      content.value?.scrollTo({ top: listScrollTop, behavior: 'instant' })
       if (origin === 'adjust')
         optionsButton.value?.$el.focus({ preventScroll: true })
       else
@@ -195,7 +188,7 @@ export default defineComponent({
     return () => (
       <aside
         aria-label={previewVisible.value ? '字幕预览' : '字幕'}
-        class="x-player-settings-surface x-player-subtitle-surface flex h-full min-h-0 w-full flex-col overflow-hidden"
+        class="flex h-full min-h-0 w-full flex-col overflow-hidden"
         onCompositionstartCapture={() => { composing = true }}
         onCompositionendCapture={() => { composing = false }}
         onKeydown={(event) => {
@@ -212,7 +205,7 @@ export default defineComponent({
             event.stopPropagation()
         }}
       >
-        <NavigationStack size="sm" fill showHeader={false} title={previewVisible.value ? '字幕内容' : pageTitle.value} pageKey={navigationPage.value} depth={navigationPage.value === 'main' ? 0 : page.value === 'adjust' && subtitles.previewed.value ? 2 : 1} closeLabel="关闭字幕面板" class="x-player-subtitle-navigation min-h-0 w-full">
+        <NavigationStack size="sm" contentLayout="page" fill showHeader={false} title={previewVisible.value ? '字幕内容' : pageTitle.value} pageKey={navigationPage.value} depth={navigationPage.value === 'main' ? 0 : page.value === 'adjust' && subtitles.previewed.value ? 2 : 1} closeLabel="关闭字幕面板" class="min-h-0 w-full">
           {previewVisible.value && subtitles.previewed.value
             ? (
                 <SubtitlePreview decodeSubtitleText={ctx.rootProps.decodeSubtitleText} subtitleSourceLabel={ctx.rootProps.subtitleSourceLabel} ref={preview} {...{ 'role': 'presentation', 'aria-label': undefined }} items={subtitles.list.value} previewId={subtitles.previewed.value.id} currentId={subtitles.current.value?.id} currentTime={playerCore.value?.canplay ? playerCore.value.currentTime - subtitles.getDelay(subtitles.previewed.value.id) : undefined} playing={Boolean(playerCore.value?.canplay && !playerCore.value.paused && !playerCore.value.isLoading)} playbackRate={playerCore.value?.playbackRate ?? 1} canApply canSeek canReturn seekDisabled={seekDisabled.value} applyPending={subtitles.pending.value?.id === subtitles.previewed.value.id} applyError={subtitles.failedSubtitle.value?.id === subtitles.previewed.value.id ? subtitles.loadError.value : null} load={subtitles.loadPreview} initialView={previewView} onBack={() => ctx.eventMitt.emit(EVENTS.OPEN_SUBTITLE_SETTINGS, undefined)} onClose={subtitles.closePanel} onApply={subtitles.applyPreview} onSeek={subtitles.seekPreview} v-slots={{ actions: () => <Button ref={previewOptionsButton} size="sm" shape="square" variant="ghost" class="ui-text-muted shrink-0" aria-label="设置" title="设置" onClick={() => navigate('adjust')}><Icon name={I.SETTINGS} size="sm" aria-hidden="true" /></Button> }} />
@@ -263,9 +256,17 @@ export default defineComponent({
                         )
                       : null}
                     <div class="relative isolate flex min-h-0 flex-1 flex-col">
-                      <NavigationStack size="sm" fill showHeader={false} title={pageTitle.value} pageKey={page.value} closeLabel="关闭字幕面板" class={['min-h-0 w-full', { 'x-player-subtitle-empty': page.value === 'list' && !subtitles.hasSubtitles.value && !subtitles.loading.value && subtitles.ready.value && !subtitles.pending.value }]}>
-                        <div ref={content} tabindex="-1" role="region" aria-label={pageTitle.value} class="outline-none">
-                          {page.value === 'list' ? <div class="py-1"><SubtitleSettings ref={settings} onPreview={previewSubtitle} /></div> : <SubtitleAdjustments />}
+                      <NavigationStack size="sm" contentLayout="page" fill showHeader={false} title={pageTitle.value} pageKey={page.value} closeLabel="关闭字幕面板" class="min-h-0 w-full">
+                        <div ref={content} tabindex="-1" role="region" aria-label={pageTitle.value} class={[scrollbar(), 'h-full min-h-0 overflow-x-hidden overflow-y-auto overscroll-x-contain overscroll-y-none outline-none']}>
+                          <div
+                            class={[
+                              'min-h-full pt-2 pr-[max(1rem,env(safe-area-inset-right))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))]',
+                              centerEmptyState.value && 'grid content-center',
+                            ]}
+                            data-app-subtitle-empty={centerEmptyState.value ? '' : undefined}
+                          >
+                            {page.value === 'list' ? <div class="py-1"><SubtitleSettings ref={settings} onPreview={previewSubtitle} /></div> : <SubtitleAdjustments />}
+                          </div>
                         </div>
                       </NavigationStack>
                     </div>

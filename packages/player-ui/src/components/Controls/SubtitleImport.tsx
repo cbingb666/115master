@@ -59,7 +59,7 @@ export default defineComponent({
               color="primary"
               variant="solid"
               size="sm"
-              class="x-player-subtitle-import col-span-2 min-w-0 rounded-full px-2 whitespace-nowrap @min-[18rem]:col-span-1 pointer-coarse:min-h-11"
+              class="focus-visible:-outline-offset-2 col-span-2 min-w-0 rounded-full px-2 whitespace-nowrap @min-[18rem]:col-span-1 pointer-coarse:min-h-11"
               data-app-subtitle-search=""
               disabled={props.busy || props.picking}
               onClick={() => emit('search')}
@@ -71,7 +71,7 @@ export default defineComponent({
             color="neutral"
             variant="solid"
             size="sm"
-            class="x-player-subtitle-import min-w-0 rounded-full px-2 whitespace-nowrap pointer-coarse:min-h-11"
+            class="focus-visible:-outline-offset-2 min-w-0 rounded-full px-2 whitespace-nowrap pointer-coarse:min-h-11"
             aria-label="从本地选择"
             title="支持 SRT、VTT、ASS、SSA，最大 5 MB"
             data-app-subtitle-local=""
@@ -95,7 +95,7 @@ export default defineComponent({
               color="neutral"
               variant="solid"
               size="sm"
-              class="x-player-subtitle-import min-w-0 rounded-full px-2 whitespace-nowrap pointer-coarse:min-h-11"
+              class="focus-visible:-outline-offset-2 min-w-0 rounded-full px-2 whitespace-nowrap pointer-coarse:min-h-11"
               aria-label={props.pickAriaLabel}
               data-app-subtitle-external=""
               disabled={props.busy || props.picking}

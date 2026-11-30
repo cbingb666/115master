@@ -1018,11 +1018,12 @@ export default defineComponent({
                       <Button
                         variant="ghost"
                         shape="circle"
+                        class="x-player-toolbar-button"
                         aria-label="搜索"
                         title="搜索"
                         onClick={search.open}
                       >
-                        <Icon name={I.SEARCH} />
+                        <Icon class="x-player-toolbar-icon" name={I.SEARCH} />
                       </Button>
                     </PlayerControlSurface>
                   )}
@@ -1032,12 +1033,12 @@ export default defineComponent({
                         variant="ghost"
                         shape="circle"
                         aria-label="IINA 播放"
-                        class="disabled:opacity-20"
+                        class="x-player-toolbar-button disabled:opacity-20"
                         disabled={!fileReady.value}
                         title={getActionNameTip('IINA 播放', 'playWithIINA')}
                         onClick={() => handleLocalPlay('iina')}
                       >
-                        <img class="contrast-200 grayscale [[data-theme=dark]_&]:invert" src={iinaIcon} alt="IINA" />
+                        <img class="x-player-toolbar-icon contrast-200 grayscale [[data-theme=dark]_&]:invert" src={iinaIcon} alt="IINA" />
                       </Button>
                     </PlayerControlSurface>
                   )}
@@ -1045,12 +1046,13 @@ export default defineComponent({
                     <Button
                       variant="ghost"
                       shape="circle"
+                      class="x-player-toolbar-button"
                       aria-label="播放列表"
                       data-app-playlist-trigger=""
                       title={getActionNameTip('播放列表', 'toggleShowSider')}
                       onClick={togglePlaylist}
                     >
-                      <Icon name={I.PLAYLIST} />
+                      <Icon class="x-player-toolbar-icon" name={I.PLAYLIST} />
                     </Button>
                   </PlayerControlSurface>
                 </div>

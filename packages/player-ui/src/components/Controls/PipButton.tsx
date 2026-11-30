@@ -28,12 +28,13 @@ export default defineComponent({
       <Button
         variant="ghost"
         shape="circle"
+        class="x-player-toolbar-button"
         aria-label={label.value}
         title={pipTip.value}
         disabled={!props.returnToMain && !pictureInPicture.canToggle.value}
         onClick={props.returnToMain ? pictureInPicture.close : pictureInPicture.toggle}
       >
-        <Icon name={props.returnToMain || pictureInPicture.isPip.value ? I.PIP_EXIT : I.PIP} size="custom" class="x-player-transport-icon" />
+        <Icon name={props.returnToMain || pictureInPicture.isPip.value ? I.PIP_EXIT : I.PIP} size="custom" class="x-player-toolbar-icon" />
       </Button>
     )
   },

@@ -57,7 +57,7 @@ export default defineComponent({
           <Button
             variant="ghost"
             size="sm"
-            class="w-20 shrink-0 rounded-full px-2 text-base font-semibold no-underline hover:no-underline!"
+            class="x-player-toolbar-button w-20 shrink-0 rounded-full px-2 text-base font-semibold no-underline hover:no-underline!"
             title={qualityTip.value}
             aria-haspopup="menu"
             aria-expanded={menuVisible.value}
@@ -75,25 +75,29 @@ export default defineComponent({
           placement="top"
           gap={PLAYER_CONTROL_PANEL_GAP}
           aria-label={NAME}
-          class="x-player-settings-surface rounded-2xl"
+          class="rounded-2xl"
         >
           <ul class="flex min-w-32 flex-col gap-0.5 p-2" role="none">
-            {source.list.value.map(item => (
-              <li key={item.quality} role="none">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  block
-                  {...{ role: 'menuitemradio' }}
-                  class="min-h-9 justify-start rounded-lg border-0 px-2"
-                  active={item.quality === source.current.value?.quality}
-                  aria-checked={item.quality === source.current.value?.quality}
-                  onClick={() => handleQualityChange(item)}
-                >
-                  {renderQualityLabel(getDisplayQuality(item))}
-                </Button>
-              </li>
-            ))}
+            {source.list.value.map((item) => {
+              const selected = item.quality === source.current.value?.quality
+              return (
+                <li key={item.quality} role="none">
+                  <Button
+                    variant={selected ? 'solid' : 'ghost'}
+                    color={selected ? 'primary' : 'default'}
+                    size="sm"
+                    block
+                    {...{ role: 'menuitemradio' }}
+                    class="min-h-9 justify-start rounded-lg border-0 px-2 focus-visible:-outline-offset-2"
+                    active={selected}
+                    aria-checked={selected}
+                    onClick={() => handleQualityChange(item)}
+                  >
+                    {renderQualityLabel(getDisplayQuality(item))}
+                  </Button>
+                </li>
+              )
+            })}
           </ul>
         </Popup>
       </>

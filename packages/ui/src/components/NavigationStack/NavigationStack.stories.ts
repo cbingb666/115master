@@ -23,6 +23,7 @@ const meta = preview.meta({
     canGoBack: { control: 'boolean' },
     showHeader: { control: 'boolean' },
     edgeFade: { control: 'boolean' },
+    contentLayout: { control: 'select', options: ['scroll', 'page'] },
     size: { control: 'select', options: ['sm', 'md'] },
     fill: { control: 'boolean' },
     immersive: { control: 'boolean' },
@@ -55,6 +56,53 @@ const meta = preview.meta({
 
 export const Default = meta.story({
   name: '默认',
+})
+
+export const ContentLayouts = meta.story({
+  name: '正文滚动与整页布局',
+  render: () => ({
+    components: { NavigationStack },
+    template: `
+      <main class="grid gap-4 p-4 sm:grid-cols-2">
+        <section aria-label="Stack scrolling" class="ui-surface-panel flex h-48 min-w-0 flex-col">
+          <NavigationStack title="Stack scrolling" page-key="stack" close-label="Close stack" :show-header="false">
+            <div class="h-96"><button type="button">Scrollable stack content</button></div>
+          </NavigationStack>
+        </section>
+        <section aria-label="Page layout" class="ui-surface-panel flex h-48 min-w-0 flex-col">
+          <NavigationStack title="Page layout" page-key="page" close-label="Close page" content-layout="page" :show-header="false">
+            <div role="region" aria-label="Page scrolling" tabindex="0" class="h-full overflow-y-auto">
+              <div class="h-96">Scrollable page content</div>
+            </div>
+          </NavigationStack>
+        </section>
+      </main>
+    `,
+  }),
+})
+
+ContentLayouts.test('keeps scrolling with the selected content owner', async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const stack = canvas.getByRole('region', { name: 'Stack scrolling' })
+  const stackBody = stack.querySelector<HTMLElement>('.ui-navigation-stack__content')
+  if (!stackBody)
+    throw new Error('NavigationStack did not render its scroll container')
+
+  await expect(getComputedStyle(stackBody).overflowY).toBe('auto')
+  stackBody.scrollTop = 48
+  await expect(stackBody.scrollTop).toBe(48)
+
+  const page = canvas.getByRole('region', { name: 'Page layout' })
+  const pageBody = within(page).getByRole('region', { name: 'Page scrolling' })
+  const pageViewport = page.querySelector<HTMLElement>('.ui-navigation-stack__content')
+  if (!pageViewport)
+    throw new Error('NavigationStack did not render its page viewport')
+
+  await expect(pageBody.clientHeight).toBe(page.clientHeight)
+  await expect(getComputedStyle(pageViewport).overflowY).toBe('hidden')
+  pageBody.scrollTop = 48
+  await expect(pageBody.scrollTop).toBe(48)
+  await expect(pageViewport.scrollTop).toBe(0)
 })
 
 export const Composition = meta.story({

@@ -1,0 +1,33 @@
+:root,
+[data-theme='dark'] {
+  --x-player-reset-bg: color-mix(in oklab, var(--color-primary) 45%, var(--color-base-300));
+  --x-player-reset-hover: color-mix(in oklab, var(--color-primary) 55%, var(--color-base-300));
+  --x-player-reset-pressed: color-mix(in oklab, var(--color-primary) 65%, var(--color-base-300));
+  --x-player-range-thumb: var(--color-base-content);
+  --x-player-warning-fg: var(--color-warning);
+  --x-player-warning-fill: 10%;
+}
+
+:root,
+[data-theme='light'] {
+  --x-player-subtitle-row-hover: color-mix(in oklab, var(--color-base-content) 5%, transparent);
+}
+
+[data-theme='light'] {
+  --x-player-reset-bg: color-mix(in oklab, var(--color-primary) 22%, var(--color-base-100));
+  --x-player-reset-hover: color-mix(in oklab, var(--color-primary) 30%, var(--color-base-100));
+  --x-player-reset-pressed: color-mix(in oklab, var(--color-primary) 38%, var(--color-base-100));
+  --x-player-range-thumb: var(--color-primary);
+  --x-player-warning-fg: color-mix(in oklab, var(--color-warning) 50%, var(--color-warning-content));
+  --x-player-warning-fill: 26%;
+}
+
+[data-theme='dark'] {
+  --x-player-subtitle-row-hover: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --x-player-subtitle-row-hover: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+  }
+}

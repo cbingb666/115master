@@ -1,46 +1,5 @@
 @reference '@115master/ui/styles.css';
 
-.x-player-control-surface,
-.x-player-settings-surface {
-  --x-player-reset-bg: color-mix(in oklab, var(--color-primary) 45%, var(--color-base-300));
-  --x-player-reset-hover: color-mix(in oklab, var(--color-primary) 55%, var(--color-base-300));
-  --x-player-reset-pressed: color-mix(in oklab, var(--color-primary) 65%, var(--color-base-300));
-  --x-player-range-thumb: var(--color-base-content);
-  --x-player-warning-fg: var(--color-warning);
-  --x-player-warning-fill: 10%;
-}
-
-.x-player-settings-detail {
-  --ui-navigation-stack-content-inset-block: 0.5rem;
-  --ui-navigation-stack-content-fade-size: 1rem;
-}
-
-[data-theme='light'] .x-player-control-surface,
-[data-theme='light'] .x-player-settings-surface {
-  --x-player-reset-bg: color-mix(in oklab, var(--color-primary) 22%, var(--color-base-100));
-  --x-player-reset-hover: color-mix(in oklab, var(--color-primary) 30%, var(--color-base-100));
-  --x-player-reset-pressed: color-mix(in oklab, var(--color-primary) 38%, var(--color-base-100));
-  --x-player-range-thumb: var(--color-primary);
-  --x-player-warning-fg: color-mix(in oklab, var(--color-warning) 50%, var(--color-warning-content));
-  --x-player-warning-fill: 26%;
-}
-
-.x-player-control-surface .btn,
-.x-player-settings-surface:where(:not(.x-player-subtitle-surface, .x-player-color-surface)) .btn {
-  --btn-bg: transparent;
-  --btn-border: transparent;
-  --btn-inset: 0 0 oklch(0% 0 0 / 0);
-  --btn-shadow: none;
-
-  background-color: transparent;
-  border-color: transparent;
-  box-shadow: none;
-  transition:
-    background-color 150ms var(--ui-ease-standard),
-    color 150ms var(--ui-ease-standard),
-    opacity 150ms var(--ui-ease-standard);
-}
-
 .x-player-toolbar,
 .x-player-pip-control-bar,
 .x-player-expandable-control {
@@ -63,33 +22,33 @@
   --x-player-control-icon-size: 1.375rem;
 }
 
-.x-player-control-surface .btn {
-  min-width: var(--x-player-control-button-size, 3rem);
-  min-height: var(--x-player-control-button-size, 2.75rem);
-}
-
-.x-player-toolbar .btn {
+.x-player-toolbar-button {
+  min-width: var(--x-player-pip-control-size, var(--x-player-control-button-size));
+  min-height: var(--x-player-pip-control-size, var(--x-player-control-button-size));
   color: inherit;
+  transition:
+    background-color 150ms var(--ui-ease-standard),
+    color 150ms var(--ui-ease-standard),
+    opacity 150ms var(--ui-ease-standard);
 }
 
-.x-player-toolbar .btn-circle > :is(svg, img) {
-  width: var(--x-player-control-icon-size);
-  height: var(--x-player-control-icon-size);
-}
-
-.x-player-toolbar .btn:focus-visible {
+.x-player-toolbar-button:focus-visible {
   outline: 2px solid currentcolor;
   outline-offset: -2px;
 }
 
-.x-player-toolbar [data-task-badge] {
-  color: inherit;
-  background-color: color-mix(in oklab, currentcolor 16%, var(--ui-surface-bg));
+.x-player-toolbar-button:disabled {
+  color: color-mix(in oklab, currentcolor 42%, transparent);
 }
 
-.x-player-transport-icon {
-  width: 1.75rem;
-  height: 1.75rem;
+.x-player-toolbar-icon {
+  width: var(--x-player-control-icon-size);
+  height: var(--x-player-control-icon-size);
+}
+
+.x-player-toolbar-badge {
+  color: inherit;
+  background-color: color-mix(in oklab, currentcolor 16%, var(--ui-surface-bg));
 }
 
 .x-player-pip-control-bar {
@@ -106,184 +65,62 @@
   min-height: var(--x-player-control-surface-size);
 }
 
-.x-player-pip-control-bar .btn {
-  min-width: var(--x-player-pip-control-size);
-  min-height: var(--x-player-pip-control-size);
+.x-player-pip-control-bar .x-player-toolbar-button {
   width: var(--x-player-pip-control-size);
   height: var(--x-player-pip-control-size);
 }
 
-.x-player-control-surface .btn:disabled,
-.x-player-settings-surface .btn:is(:disabled, [aria-disabled='true']) {
-  color: color-mix(in oklab, var(--color-base-content) 45%, var(--color-base-300));
-}
-
-.x-player-toolbar .btn:disabled {
-  color: color-mix(in oklab, currentcolor 42%, transparent);
-}
-
-.x-player-transform-settings .btn {
-  background-color: color-mix(in oklab, var(--color-base-content) 5%, transparent);
-}
-
-@media (hover: hover) {
-  .x-player-control-surface .btn:hover:not(:disabled),
-  .x-player-settings-surface:where(:not(.x-player-subtitle-surface, .x-player-color-surface))
-    .btn:hover:not(:disabled, [aria-disabled='true']) {
-    --btn-bg: transparent;
-
-    background-color: var(--ui-state-hover);
-  }
-}
-
-/* 用主题主色区分持续选择与短暂悬停。 */
-.x-player-settings-surface .btn.btn-active:not(:disabled) {
-  color: var(--color-primary-content);
-  background-color: var(--color-primary);
-}
-
-@media (hover: hover) {
-  .x-player-settings-surface .btn.btn-active:hover:not(:disabled) {
-    background-color: color-mix(in oklab, var(--color-primary) 90%, black);
-  }
-}
-
-.x-player-control-surface .btn:active:not(:disabled),
-.x-player-settings-surface:where(:not(.x-player-subtitle-surface, .x-player-color-surface))
-  .btn:active:not(:disabled, [aria-disabled='true']) {
-  --btn-bg: transparent;
-
-  background-color: var(--ui-state-pressed);
-}
-
-.x-player-settings-surface .btn.btn-active:active:not(:disabled) {
-  background-color: color-mix(in oklab, var(--color-primary) 80%, black);
-}
-
-/* 鼠标悬停或键盘进入行时展示操作；触屏始终保留入口。 */
-@media (hover: hover) {
-  .x-player-subtitle-use {
-    opacity: 0;
-  }
-
-  .x-player-subtitle-row:hover .x-player-subtitle-use,
-  .x-player-subtitle-row:has(:focus-visible) .x-player-subtitle-use {
-    opacity: 1;
-  }
-
-  .x-player-subtitle-select:hover:not(:disabled) {
-    color: var(--color-primary);
-    text-decoration: underline;
-  }
-}
-
-.x-player-subtitle-select:focus-visible {
-  color: var(--color-primary);
-  text-decoration: underline;
-}
-
-/* 字幕行统一承载悬停底色，选择按钮不再叠出截断的悬停色块。 */
-.x-player-settings-surface .x-player-subtitle-row .x-player-subtitle-select:is(:hover, :active),
-.x-player-settings-surface .x-player-more-subtitle .btn:is(:hover, :active) {
-  background-color: transparent;
-}
-
-.x-player-settings-surface .x-player-settings-reset {
+.x-player-settings-reset {
   color: var(--color-base-content);
   background-color: var(--x-player-reset-bg);
 }
 
 @media (hover: hover) {
-  .x-player-settings-surface .x-player-settings-reset:hover:not(:disabled) {
+  .x-player-settings-reset:hover:not(:disabled) {
     background-color: var(--x-player-reset-hover);
   }
 }
 
-.x-player-settings-surface .x-player-settings-reset:active:not(:disabled) {
+.x-player-settings-reset:active:not(:disabled) {
   background-color: var(--x-player-reset-pressed);
 }
 
-.x-player-settings-surface .x-player-settings-reset:disabled {
+.x-player-settings-reset:disabled {
+  color: color-mix(in oklab, var(--color-base-content) 45%, var(--color-base-300));
   background-color: color-mix(in oklab, var(--color-base-content) 6%, var(--color-base-300));
 }
 
-.x-player-control-surface .range,
-.x-player-settings-surface .range {
+.x-player-playback-rate-range {
   --range-fill: 0;
   --range-thumb: var(--x-player-range-thumb);
   --range-bg: color-mix(in oklab, var(--color-base-content) 20%, transparent);
 }
 
-.x-player-toolbar .range {
+.x-player-volume-range {
+  --range-fill: 1;
   --range-thumb: currentcolor;
   --range-bg: color-mix(in oklab, currentcolor 20%, transparent);
 
   color: inherit;
 }
 
-.x-player-control-surface .range-vertical {
-  --range-fill: 1;
-}
-
-.x-player-settings-surface .btn:focus-visible {
-  outline-offset: -2px;
-}
-
-.x-player-settings-surface .btn[aria-disabled='true'] {
-  cursor: default;
-  translate: none;
-}
-
-.x-player-settings-surface .x-player-subtitle-use[aria-pressed='true'] {
-  color: var(--color-primary-content);
-  background-color: var(--color-primary);
-}
-
-.x-player-control-surface .x-player-volume-resume {
+.x-player-volume-resume {
   color: var(--x-player-warning-fg);
   background-color: color-mix(in oklab, var(--color-warning) var(--x-player-warning-fill), transparent);
 }
 
 @media (hover: hover) {
-  .x-player-control-surface .x-player-volume-resume:hover:not(:disabled) {
+  .x-player-volume-resume:hover:not(:disabled) {
     background-color: color-mix(in oklab, var(--color-warning) calc(var(--x-player-warning-fill) + 6%), transparent);
   }
 }
 
-.x-player-control-surface .x-player-volume-resume:active:not(:disabled) {
+.x-player-volume-resume:active:not(:disabled) {
   background-color: color-mix(in oklab, var(--color-warning) calc(var(--x-player-warning-fill) + 12%), transparent);
 }
 
 @variant motion-reduce {
-  .x-player-control-surface .btn,
-  .x-player-settings-surface .btn {
+  .x-player-toolbar-button {
     transition: none;
   }
-}
-
-/* 字幕管理使用一致的设置控件几何，保留图标按钮自身形状。 */
-.x-player-subtitle-surface .btn:not(.btn-square, .btn-circle, .x-player-subtitle-use) {
-  font-weight: 500;
-}
-
-.x-player-subtitle-surface .btn:not(.btn-square, .btn-circle, .x-player-subtitle-use, .x-player-subtitle-import) {
-  border-radius: 0.5rem;
-}
-
-/* 整页转场覆盖页头与正文，各页内部继续持有自己的滚动区域。 */
-.x-player-subtitle-navigation > .ui-navigation-stack__content {
-  margin-block: 0;
-  overflow: hidden;
-}
-
-.x-player-subtitle-navigation > .ui-navigation-stack__content > .ui-navigation-stack__page {
-  height: 100%;
-  min-height: 0;
-  padding: 0;
-}
-
-/* 空列表反馈在可用内容区居中；内容超高时仍由原滚动容器承载。 */
-.x-player-subtitle-empty > .ui-navigation-stack__content > .ui-navigation-stack__page {
-  display: grid;
-  align-items: center;
 }

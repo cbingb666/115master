@@ -212,10 +212,12 @@ export default defineComponent({
 
         isPresented.value = true
         if (!animation) {
+          const style = element.ownerDocument.defaultView?.getComputedStyle(element)
+          const easing = style?.getPropertyValue('--ui-ease-enter').trim() || 'ease-out'
           animation = element.animate([
             { opacity: 0, transform: 'translateY(6px) scale(0.9)' },
             { opacity: 1, transform: 'translateY(0) scale(1)' },
-          ], { duration, fill: 'both', easing: 'cubic-bezier(0.2, 0, 0, 1)' })
+          ], { duration, fill: 'both', easing })
           animation.pause()
           animation.currentTime = visible ? 0 : duration
         }
@@ -550,7 +552,12 @@ export default defineComponent({
                   <canvas ref={thumbnailCanvas} v-show={!isLoadingPreview.value} class="h-full w-full" style={zoomedPreview.value?.frameStyle} width={DEFAULT_WIDTH} height={DEFAULT_HEIGHT} />
                 </div>
                 {hoverImageVisible.value && isLoadingPreview.value && <Loading label="预览加载中" showBandwidth={false} />}
-                <Transition enterActiveClass="transition-all duration-300 ease-[var(--ui-ease-enter)]" leaveActiveClass="transition-all duration-60 ease-[var(--ui-ease-exit)]" enterFromClass="opacity-0 scale-0" leaveToClass="opacity-0 scale-0">
+                <Transition
+                  enterActiveClass="transition-[opacity,scale] duration-300 ease-[var(--ui-ease-enter)] motion-reduce:transition-none"
+                  leaveActiveClass="transition-[opacity,scale] duration-60 ease-[var(--ui-ease-exit)] motion-reduce:transition-none"
+                  enterFromClass="opacity-0 motion-safe:scale-0"
+                  leaveToClass="opacity-0 motion-safe:scale-0"
+                >
                   {withDirectives(<div class="absolute inset-0 flex items-center justify-center"><StatusFeedback status="error" layout="compact" message={formatError(thumb.error.value)} padded={false} /></div>, [[vShow, thumb.error.value]])}
                 </Transition>
               </div>

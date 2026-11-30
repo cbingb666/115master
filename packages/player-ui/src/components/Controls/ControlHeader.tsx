@@ -31,8 +31,8 @@ export default defineComponent({
       <Transition
         onBeforeEnter={() => controls.setLayerVisible('header', true)}
         onAfterLeave={() => controls.setLayerVisible('header', false)}
-        enterActiveClass="transition-all duration-300 ease-[var(--ui-ease-enter)]"
-        leaveActiveClass="transition-all duration-300 ease-[var(--ui-ease-exit)]"
+        enterActiveClass="transition-opacity duration-300 ease-[var(--ui-ease-enter)] motion-reduce:transition-none"
+        leaveActiveClass="transition-opacity duration-300 ease-[var(--ui-ease-exit)] motion-reduce:transition-none"
         enterFromClass="opacity-0"
         leaveToClass="opacity-0"
         v-slots={{

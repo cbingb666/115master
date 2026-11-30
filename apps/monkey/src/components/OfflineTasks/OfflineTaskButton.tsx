@@ -15,16 +15,15 @@ export default defineComponent({
     return () => {
       const button = (
         <Tooltip content="离线任务" placement={props.player ? 'top' : 'left'}>
-          <Button variant="ghost" size={props.player ? 'sm' : 'lg'} shape="circle" class="relative" aria-label="打开离线任务" data-offline-task-button="" onClick={() => emit('open')}>
-            <Icon name={I.LINK} class={props.player ? 'size-5' : 'text-xl'} aria-hidden="true" />
+          <Button variant="ghost" size={props.player ? 'sm' : 'lg'} shape="circle" class={['relative', props.player && 'x-player-toolbar-button']} aria-label="打开离线任务" data-offline-task-button="" onClick={() => emit('open')}>
+            <Icon name={I.LINK} class={props.player ? 'x-player-toolbar-icon' : 'text-xl'} aria-hidden="true" />
             {count.value > 0 && (
               <span
                 aria-hidden="true"
                 data-task-badge=""
                 class={[
                   'badge pointer-events-none absolute -top-1 border-0 px-1 tabular-nums',
-                  props.player ? 'badge-xs -right-0.5 min-w-4' : 'badge-sm -right-1 min-w-5',
-                  props.player ? 'bg-base-content/15 text-base-content' : 'badge-primary',
+                  props.player ? 'x-player-toolbar-badge badge-xs -right-0.5 min-w-4' : 'badge-primary badge-sm -right-1 min-w-5',
                 ]}
               >
                 {count.value > 99 ? '99+' : count.value}

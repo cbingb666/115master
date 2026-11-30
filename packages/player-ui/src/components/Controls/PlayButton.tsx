@@ -27,12 +27,13 @@ export default defineComponent({
       <Button
         variant="ghost"
         shape="circle"
+        class="x-player-toolbar-button"
         disabled={!playerCore.value?.canplay && playerCore.value?.manualStart !== 'ready'}
         aria-label={paused.value ? '播放' : '暂停'}
         title={playTip.value}
         onClick={() => togglePlayback(ctx)}
       >
-        <PlayIcon paused={paused.value} class="x-player-transport-icon" />
+        <PlayIcon paused={paused.value} class="x-player-toolbar-icon" />
       </Button>
     )
   },

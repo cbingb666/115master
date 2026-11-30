@@ -33,7 +33,7 @@ export default defineComponent({
         <input
           id={id}
           type="range"
-          class="range range-xs range-primary w-full"
+          class="x-player-playback-rate-range range range-xs range-primary w-full"
           min="0"
           max={playbackRate.rateOptions.value.length - 1}
           step="1"
@@ -56,7 +56,7 @@ export default defineComponent({
           variant="solid"
           size="sm"
           block
-          class="x-player-settings-reset h-8 rounded-lg border-0"
+          class="x-player-settings-reset h-8 rounded-lg border-0 focus-visible:-outline-offset-2"
           aria-label="重置倍速"
           disabled={!playerCore.value?.canplay || playbackRate.current.value === playbackRate.NORMAL_RATE}
           onClick={() => playbackRate.set(playbackRate.NORMAL_RATE)}

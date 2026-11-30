@@ -3,6 +3,7 @@ import type { Subtitle } from '../../types'
 import { Button, FileName } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
 import { usePlayerContext } from '../../hooks/usePlayerProvide'
+import styles from './SubtitleRow.module.css'
 import SubtitleUnavailableWarning from './SubtitleUnavailableWarning'
 
 export default defineComponent({
@@ -34,8 +35,9 @@ export default defineComponent({
           aria-setsize={props.total}
           style={{ transform: `translateY(${props.offset}px)` }}
           class={[
-            'x-player-subtitle-row absolute top-0 left-0 grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-1 pr-4',
-            selected.value ? 'bg-primary/15 hover:bg-primary/20' : 'hover:bg-base-content/5 dark:hover:bg-base-content/10',
+            styles.row,
+            'absolute top-0 left-0 grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-1 pr-4',
+            selected.value ? 'bg-primary/15 hover:bg-primary/20' : 'hover:bg-(--x-player-subtitle-row-hover)',
             index % 2 === 1 && !selected.value && 'bg-base-content/[0.03]',
           ]}
           data-selected={selected.value}
@@ -45,7 +47,7 @@ export default defineComponent({
               <div class="flex min-w-0 items-center gap-1.5">
                 <button
                   type="button"
-                  class={['focus-visible:outline-primary max-w-full min-w-0 text-sm leading-5 font-normal focus-visible:outline-2', selected.value && 'text-primary', 'x-player-subtitle-select x-player-subtitle-label text-left']}
+                  class={['max-w-full min-w-0 text-left text-sm leading-5 font-normal enabled:hover:text-primary enabled:hover:underline focus-visible:text-primary focus-visible:underline focus-visible:outline-2 focus-visible:outline-primary', selected.value && 'text-primary']}
                   title={item.label}
                   aria-label={`查看 ${item.label}`}
                   disabled={!search && !item.raw && !item.url}
@@ -68,7 +70,7 @@ export default defineComponent({
               size="sm"
               color="primary"
               variant="solid"
-              class="x-player-subtitle-use shrink-0 rounded-full"
+              class={[styles.apply, 'shrink-0 rounded-full focus-visible:-outline-offset-2 aria-disabled:cursor-default aria-disabled:translate-none']}
               aria-label={`使用 ${item.label}`}
               data-app-search-apply={search ? item.id : undefined}
               aria-pressed={selected.value}
@@ -85,6 +87,7 @@ export default defineComponent({
               <Button
                 size="sm"
                 variant="ghost"
+                class="rounded-lg focus-visible:-outline-offset-2"
                 aria-label={`重试使用 ${item.label}`}
                 onClick={() => emit('retry')}
               >

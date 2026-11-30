@@ -24,12 +24,10 @@ export default defineComponent({
       const subtitle = currentSubtitle.value
       return (
         <Transition
-          enterActiveClass="transition-all duration-200 ease-[var(--ui-ease-enter)]"
-          leaveActiveClass="transition-all duration-200 ease-[var(--ui-ease-exit)]"
-          enterFromClass="opacity-0 -translate-y-1"
-          enterToClass="opacity-100 translate-y-0"
-          leaveFromClass="opacity-100 translate-y-0"
-          leaveToClass="opacity-0 -translate-y-1"
+          enterActiveClass="transition-[opacity,translate] duration-200 ease-[var(--ui-ease-enter)] motion-reduce:transition-none"
+          leaveActiveClass="transition-[opacity,translate] duration-200 ease-[var(--ui-ease-exit)] motion-reduce:transition-none"
+          enterFromClass="opacity-0 motion-safe:-translate-y-1"
+          leaveToClass="opacity-0 motion-safe:-translate-y-1"
           v-slots={{
             default: () => (
               (subtitle && (

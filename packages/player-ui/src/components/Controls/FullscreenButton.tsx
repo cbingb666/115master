@@ -26,12 +26,12 @@ export default defineComponent({
       <Button
         variant="ghost"
         shape="circle"
-        class={{ 'swap-active': !fullscreen.isFullscreen.value }}
+        class={['x-player-toolbar-button', { 'swap-active': !fullscreen.isFullscreen.value }]}
         aria-label={label.value}
         title={fullscreenTip.value}
         onClick={fullscreen.toggleFullscreen}
       >
-        <Icon class="size-7" name={icon.value} />
+        <Icon class="x-player-toolbar-icon" size="custom" name={icon.value} />
       </Button>
     )
   },

@@ -95,12 +95,12 @@ export default defineComponent({
       return (
         <div class="-mx-2 flex flex-col gap-0.5">
           <div
-            class="x-player-more-subtitle hover:bg-base-content/10 flex min-h-9 items-center rounded-lg"
+            class="hover:bg-base-content/10 flex min-h-9 items-center rounded-lg"
           >
             <Button
               variant="ghost"
               size="sm"
-              class="min-w-0 flex-1 justify-start gap-2 rounded-lg border-0 px-2"
+              class="min-w-0 flex-1 justify-start gap-2 rounded-lg border-0 px-2 hover:bg-transparent active:bg-transparent focus-visible:-outline-offset-2"
               aria-label="字幕"
               data-app-player-setting="subtitle"
               onClick={() => navigate('subtitle')}
@@ -134,7 +134,7 @@ export default defineComponent({
               variant="ghost"
               size="sm"
               shape="square"
-              class="shrink-0 rounded-lg"
+              class="shrink-0 rounded-lg hover:bg-transparent active:bg-transparent focus-visible:-outline-offset-2"
               aria-label="打开字幕列表"
               onClick={() => navigate('subtitle')}
             >
@@ -151,7 +151,7 @@ export default defineComponent({
               key={key}
               variant="ghost"
               size="sm"
-              class="group min-h-9 w-full justify-start gap-2 rounded-lg border-0 px-2"
+              class="group min-h-9 w-full justify-start gap-2 rounded-lg border-0 px-2 focus-visible:-outline-offset-2"
               aria-label={item.label}
               data-app-player-setting={key}
               disabled={item.disabled}
@@ -190,6 +190,7 @@ export default defineComponent({
           <Button
             variant="ghost"
             shape="circle"
+            class="x-player-toolbar-button"
             title="更多"
             aria-label="更多"
             aria-haspopup="dialog"
@@ -199,7 +200,8 @@ export default defineComponent({
           >
             <Icon
               name={I.MORE}
-              class="size-7"
+              size="custom"
+              class="x-player-toolbar-icon"
               aria-hidden="true"
             />
           </Button>
@@ -218,7 +220,7 @@ export default defineComponent({
           onClosed={openPendingPanel}
         >
           <div
-            class={['x-player-settings-surface ui-surface-floating flex min-h-0 w-full overflow-hidden rounded-2xl', page.value !== 'more' && 'x-player-settings-detail']}
+            class="ui-surface-floating flex min-h-0 w-full overflow-hidden rounded-2xl"
           >
             <NavigationStack
               size="sm"
@@ -227,6 +229,7 @@ export default defineComponent({
               title={title.value}
               pageKey={page.value}
               depth={page.value === 'more' ? 0 : 1}
+              class={page.value !== 'more' && '[--ui-navigation-stack-content-inset-block:0.5rem]'}
               canGoBack={page.value !== 'more'}
               backLabel="返回"
               closeLabel="关闭更多设置"

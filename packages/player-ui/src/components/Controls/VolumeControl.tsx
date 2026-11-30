@@ -39,7 +39,7 @@ export default defineComponent({
         <Button
           variant="ghost"
           shape="circle"
-          class={{ 'x-player-volume-resume': suspended }}
+          class={['x-player-toolbar-button', { 'x-player-volume-resume': suspended }]}
           aria-label={suspended ? '恢复音频' : muteLabel.value}
           title={suspended ? (props.pip ? recoveryTip.value : undefined) : muteTip.value}
           disabled={!playerCore.value?.canplay && !suspended}
@@ -47,7 +47,7 @@ export default defineComponent({
           onClick={() => toggleMute()}
         >
           <VolumeIcon
-            class="x-player-transport-icon"
+            class="x-player-toolbar-icon"
             volume={playerCore.value?.volume ?? 0}
             muted={!!playerCore.value?.muted || !!suspended}
           />
@@ -76,7 +76,7 @@ export default defineComponent({
                   type="range"
                   aria-label="音量"
                   aria-orientation="vertical"
-                  class={['range range-vertical range-xs range-primary', props.pip ? 'h-16' : 'h-28']}
+                  class={['x-player-volume-range range range-vertical range-xs range-primary', props.pip ? 'h-16' : 'h-28']}
                   min="0"
                   max="100"
                   value={playerCore.value?.volume ?? 0}

@@ -178,7 +178,7 @@ it('字幕面板加载期间不渲染进度条且不垂直居中空态，无结�
   app.mount(host)
 
   expect(host.querySelector('[data-ui-progress]')).toBeNull()
-  expect(host.querySelector('.x-player-subtitle-empty')).toBeNull()
+  expect(host.querySelector('[data-app-subtitle-empty]')).toBeNull()
   expect(host.querySelectorAll('[data-ui-skeleton]')).toHaveLength(15)
 
   loading.value = false
@@ -187,5 +187,5 @@ it('字幕面板加载期间不渲染进度条且不垂直居中空态，无结�
 
   expect(host.querySelector('[data-ui-progress]')).toBeNull()
   expect(host.querySelectorAll('[data-ui-skeleton]')).toHaveLength(0)
-  expect(host.querySelector('.x-player-subtitle-empty')).not.toBeNull()
+  expect(host.querySelector('[data-app-subtitle-empty]')).not.toBeNull()
 })

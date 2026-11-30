@@ -54,12 +54,13 @@ export default defineComponent({
       <Button
         variant="ghost"
         shape="circle"
+        class="x-player-toolbar-button"
         title={tip.value}
         aria-label={LABELS[props.type]}
         disabled={!hasEpisode(ctx, props.type)}
         onClick={() => playEpisode(ctx, props.type)}
       >
-        <Icon class="x-player-transport-icon" size="custom" name={icon.value} />
+        <Icon class="x-player-toolbar-icon" size="custom" name={icon.value} />
       </Button>
     )
   },

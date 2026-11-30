@@ -95,8 +95,8 @@ export default defineComponent({
       <Transition
         onBeforeEnter={() => controls.setLayerVisible('bar', true)}
         onAfterLeave={() => controls.setLayerVisible('bar', false)}
-        enterActiveClass="transition-all duration-300 ease-[var(--ui-ease-enter)]"
-        leaveActiveClass="transition-all duration-300 ease-[var(--ui-ease-exit)]"
+        enterActiveClass="transition-opacity duration-300 ease-[var(--ui-ease-enter)] motion-reduce:transition-none"
+        leaveActiveClass="transition-opacity duration-300 ease-[var(--ui-ease-exit)] motion-reduce:transition-none"
         enterFromClass="opacity-0"
         leaveToClass="opacity-0"
         v-slots={{
@@ -116,7 +116,7 @@ export default defineComponent({
                   {props.resetZoom && (
                     <div ref={controls.zoomResetRef} class="pointer-events-none absolute inset-x-0 bottom-full flex justify-center pb-(--x-player-control-panel-gap)">
                       <PlayerControlSurface size="sm" toolbar class="pointer-events-auto">
-                        <Button size="sm" variant="ghost" onClick={props.resetZoom} {...{ onKeydown: stopResetShortcut, onKeyup: stopResetShortcut }}>
+                        <Button size="sm" variant="ghost" class="x-player-toolbar-button" onClick={props.resetZoom} {...{ onKeydown: stopResetShortcut, onKeyup: stopResetShortcut }}>
                           重置画面
                         </Button>
                       </PlayerControlSurface>

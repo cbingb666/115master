@@ -26,12 +26,13 @@ export default defineComponent({
         variant="ghost"
         shape="circle"
         size="sm"
+        class="x-player-toolbar-button"
         aria-label="磁力下载"
         title="磁力下载"
         disabled={!props.cid || props.path[props.path.length - 1]?.cid !== props.cid}
         onClick={download}
       >
-        <Icon name={I.ADD_LINK} class="size-5" />
+        <Icon name={I.ADD_LINK} class="x-player-toolbar-icon" />
       </Button>
     )
   },
