@@ -21,6 +21,7 @@ import { appearance, cardMoreButtonHover } from './appearance'
 import FileItemCheckbox from './FileItemCheckbox'
 import FileItemContent from './FileItemContent'
 import FileItemThumbnail from './FileItemThumbnail'
+import FileItemVideoPreview from './FileItemVideoPreview'
 import { useFileItem } from './useFileItem'
 import './search.css'
 
@@ -77,6 +78,11 @@ const FileItem = defineComponent({
       type: Boolean,
       default: false,
     },
+    videoPreview: {
+      type: Boolean,
+      default: undefined,
+    },
+    videoPreviewScope: String,
     onClick: {
       type: Function as PropType<(event: MouseEvent) => void>,
       default: () => {},
@@ -313,52 +319,66 @@ const FileItem = defineComponent({
           items={() => props.dragPayload?.() ?? [props.data]}
           disabled={disabled}
         >
-          {{ default: ({ sourceProps }: { sourceProps: FileDndSourceBindings }) => (
-            <span
-              class={[`
+          {{ default: ({ sourceProps }: { sourceProps: FileDndSourceBindings }) => {
+            const coverAttrs = {
+              class: [`
                   group-data-[view-type=card]:bg-base-content/10 flex items-center
                   justify-center group-data-[select-mode=true]:touch-none
                   group-data-[view-type=card]:relative group-data-[view-type=card]:aspect-video
                   group-data-[view-type=card]:w-full
                   group-data-[view-type=list]:relative
                   group-data-[view-type=list]:size-[var(--file-thumbnail-size,3.5rem)]
-                `, props.search && 'file-search-thumbnail']}
-              onMousedown={stopPropagation}
-              {...sourceProps}
-            >
-              {slots.thumbnail?.({
-                data: props.data,
-                isFolder: isFolder.value,
-                isVideo: isVideo.value,
-                actressUrl: actressUrl.value,
-                videoCover: hasVideoCover.value ? videoCoverResult?.videoCover.state[0] : undefined,
-                videoCoverLoading: isVideoCoverLoading.value,
-                videoCoverError: videoCoverResult?.videoCover.error,
-                onVideoCoverRetry: videoCoverResult?.retry,
-                hasImagePreview: hasImagePreview.value,
-                onMouseDown: stopPropagation,
-                transcoding: props.transcoding,
-                selectMode: props.selectMode,
-                hideUntranscodedError,
-              }) ?? (
-                <FileItemThumbnail
-                  data={props.data}
-                  isFolder={isFolder.value}
-                  isVideo={isVideo.value}
-                  actressUrl={actressUrl.value}
-                  videoCover={hasVideoCover.value ? videoCoverResult?.videoCover.state[0] : undefined}
-                  videoCoverLoading={isVideoCoverLoading.value}
-                  videoCoverError={videoCoverResult?.videoCover.error}
-                  onVideoCoverRetry={videoCoverResult?.retry}
-                  hasImagePreview={hasImagePreview.value}
-                  onMouseDown={stopPropagation}
-                  transcoding={props.transcoding}
-                  selectMode={props.selectMode}
-                  hideUntranscodedError={hideUntranscodedError}
-                />
-              )}
-            </span>
-          ) }}
+                `, props.search && 'file-search-thumbnail'],
+              onMousedown: stopPropagation,
+              ...sourceProps,
+            }
+            const cover = () => slots.thumbnail?.({
+              data: props.data,
+              isFolder: isFolder.value,
+              isVideo: isVideo.value,
+              actressUrl: actressUrl.value,
+              videoCover: hasVideoCover.value ? videoCoverResult?.videoCover.state[0] : undefined,
+              videoCoverLoading: isVideoCoverLoading.value,
+              videoCoverError: videoCoverResult?.videoCover.error,
+              onVideoCoverRetry: videoCoverResult?.retry,
+              hasImagePreview: hasImagePreview.value,
+              onMouseDown: stopPropagation,
+              transcoding: props.transcoding,
+              selectMode: props.selectMode,
+              hideUntranscodedError,
+            }) ?? (
+              <FileItemThumbnail
+                data={props.data}
+                isFolder={isFolder.value}
+                isVideo={isVideo.value}
+                actressUrl={actressUrl.value}
+                videoCover={hasVideoCover.value ? videoCoverResult?.videoCover.state[0] : undefined}
+                videoCoverLoading={isVideoCoverLoading.value}
+                videoCoverError={videoCoverResult?.videoCover.error}
+                onVideoCoverRetry={videoCoverResult?.retry}
+                hasImagePreview={hasImagePreview.value}
+                onMouseDown={stopPropagation}
+                transcoding={props.transcoding}
+                selectMode={props.selectMode}
+                hideUntranscodedError={hideUntranscodedError}
+              />
+            )
+            const pickCode = props.data.pc
+            if (props.videoPreview === undefined || props.viewType !== 'card' || !isVideo.value || !pickCode || props.pathSelect)
+              return <span {...coverAttrs}>{cover()}</span>
+
+            return (
+              <FileItemVideoPreview
+                {...coverAttrs}
+                pickCode={pickCode}
+                filename={props.data.n}
+                scope={props.videoPreviewScope}
+                enabled={props.videoPreview && inViewport.value && !props.disabled && !props.selectMode && !props.dragging && !props.menuOpen}
+              >
+                {{ default: cover }}
+              </FileItemVideoPreview>
+            )
+          } }}
         </FileDndSource>
       )
     }

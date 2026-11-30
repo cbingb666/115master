@@ -3,7 +3,7 @@ import type { SubtitlePreviewItem } from '@115master/player-features'
 import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import type { FileListHandle } from '@/components/FileList/FileList'
 import { SubtitlePreview } from '@115master/player-ui'
-import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Drawer, Empty, errorFeedback, FieldGroup, FieldRow, FileName, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip } from '@115master/ui'
+import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Drawer, Empty, errorFeedback, FieldGroup, FieldRow, FileName, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip, useModalMonitor } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, inject, onBeforeMount, onUnmounted, ref, shallowRef, Teleport, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -160,6 +160,7 @@ const Drive = defineComponent({
 
     const shortcuts = useShortcutStore()
     const modal = useAppModal()
+    const { active: modalActive } = useModalMonitor()
     const search = useGlobalSearch(router)
     const inlineSearch = createSearch(router)
     watch([() => store.active, () => store.route.fullPath], () => inlineSearch.close())
@@ -1102,6 +1103,9 @@ const Drive = defineComponent({
 
     function renderList(dragging: boolean) {
       const searchRecovery = isSearch.value && (store.error || (!store.loading && store.total === 0))
+      const videoPreview = store.active && !store.loading && !dragging && !modalActive.value
+        && !contextmenuShow.value && !pathMenuShow.value && !blankMenu.value && !moreOpen.value
+        && !search.show.value && !inlineSearch.show.value && !subtitlePreview.previewId.value
       return (
         <FileList
           ref={listRef}
@@ -1133,6 +1137,8 @@ const Drive = defineComponent({
                 setsize={items.value.length}
                 viewType={viewType.value}
                 selectMode={selectMode.value}
+                videoPreview={videoPreview}
+                videoPreviewScope={store.route.fullPath}
                 keyword={store.isSearch || store.query.tags ? store.query.keyword : ''}
                 search={isSearch.value}
                 location={locations.folders.get(getFilesItemParent(item))}
