@@ -31,3 +31,7 @@
     --x-player-subtitle-row-hover: color-mix(in oklab, var(--color-base-content) 10%, transparent);
   }
 }
+
+@utility x-player-bg-subtitle-row-hover {
+  background-color: var(--x-player-subtitle-row-hover);
+}

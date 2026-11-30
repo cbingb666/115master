@@ -113,7 +113,7 @@ export default defineComponent({
     }
     return () => (
       <div class="x-player-viewport-layout min-h-0 min-w-0" {...{ onPointerdownCapture: pointerDown, onPointermoveCapture: pointerMove, onPointerupCapture: pointerUp, onPointercancelCapture: cancelPointer, onClickCapture: outsideClick }}>
-        <div ref={viewport} class="x-player-viewport @container/player relative min-h-0 min-w-0" data-app-player-viewport="">{slots.default?.()}</div>
+        <div ref={viewport} class="x-player-viewport @container/player relative size-full min-h-0 min-w-0" data-app-player-viewport="">{slots.default?.()}</div>
         <Drawer open={subtitles.panelOpen.value} modal={false} label="字幕" class="x-player-side-drawer" data-app-xplayer-shortcuts="" onUpdate:open={open => !open && subtitles.closePanel()} onClosed={restoreFallbackFocus}>
           <SubtitlePanel {...{ onKeydown: (event: KeyboardEvent) => event.stopPropagation(), onKeyup: (event: KeyboardEvent) => event.stopPropagation() }} />
         </Drawer>

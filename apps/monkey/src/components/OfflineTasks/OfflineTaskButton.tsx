@@ -16,7 +16,7 @@ export default defineComponent({
       const button = (
         <Tooltip content="离线任务" placement={props.player ? 'top' : 'left'}>
           <Button variant="ghost" size={props.player ? 'sm' : 'lg'} shape="circle" class={['relative', props.player && 'x-player-toolbar-button']} aria-label="打开离线任务" data-offline-task-button="" onClick={() => emit('open')}>
-            <Icon name={I.LINK} class={props.player ? 'x-player-toolbar-icon' : 'text-xl'} aria-hidden="true" />
+            <Icon name={I.LINK} size={props.player ? 'custom' : undefined} class={props.player ? 'x-player-toolbar-icon' : 'text-xl'} aria-hidden="true" />
             {count.value > 0 && (
               <span
                 aria-hidden="true"

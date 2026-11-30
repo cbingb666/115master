@@ -4,14 +4,53 @@
   --x-player-drawer-duration: 300ms;
   --x-player-drawer-width: min(32rem, 45vw);
   --x-player-drawer-height: min(32rem, 60dvh);
+
+  @variant motion-reduce {
+    --x-player-drawer-duration: 0ms;
+  }
+
+  @media (width < 40rem) and (height >= 32rem) {
+    --x-player-drawer-height: clamp(
+      15rem,
+      calc(100dvh - var(--x-player-safe-area-top, 0px) - var(--x-player-safe-area-bottom, 0px)),
+      min(32rem, 60dvh)
+    );
+  }
+
+  &:has(.x-player-side-drawer[data-ui-drawer-state='open']) {
+    & .x-player-viewport {
+      height: max(0px, calc(100% - var(--x-player-drawer-height)));
+      transition-timing-function: var(--ui-ease-enter);
+
+      @media (min-width: 40rem) {
+        width: max(0px, calc(100% - var(--x-player-drawer-width)));
+        height: 100%;
+      }
+    }
+
+    @media (width < 40rem) and (height >= 32rem) {
+      & [data-app-player-control-header] {
+        max-block-size: max(0px, calc(100dvh - var(--x-player-drawer-height) - var(--x-player-safe-area-bottom, 0px)));
+        overflow-y: auto;
+        overscroll-behavior-y: contain;
+      }
+    }
+  }
 }
 
 .x-player-viewport {
-  width: 100%;
-  height: 100%;
   transition:
     width var(--x-player-drawer-duration) var(--ui-ease-exit),
     height var(--x-player-drawer-duration) var(--ui-ease-exit);
+}
+
+.x-player-side-drawer {
+  --ui-drawer-duration: var(--x-player-drawer-duration);
+  --ui-drawer-size: var(--x-player-drawer-height);
+
+  @media (min-width: 40rem) {
+    --ui-drawer-size: var(--x-player-drawer-width);
+  }
 }
 
 .x-player-viewport :has(> [data-avplayer-stage]) {
@@ -44,47 +83,4 @@
 [data-avplayer-stage] > :is(.avplayer-canvas, .avplayer-video) {
   display: block;
   object-fit: contain;
-}
-
-.x-player-viewport-layout:has(.x-player-side-drawer[data-ui-drawer-state='open']) .x-player-viewport {
-  height: max(0px, calc(100% - var(--x-player-drawer-height)));
-  transition-timing-function: var(--ui-ease-enter);
-}
-
-.x-player-side-drawer {
-  --ui-drawer-duration: var(--x-player-drawer-duration);
-  --ui-drawer-size: var(--x-player-drawer-height);
-}
-
-@media (width < 40rem) and (height >= 32rem) {
-  .x-player-viewport-layout {
-    --x-player-drawer-height: clamp(
-      15rem,
-      calc(100dvh - var(--x-player-safe-area-top, 0px) - var(--x-player-safe-area-bottom, 0px)),
-      min(32rem, 60dvh)
-    );
-  }
-
-  .x-player-viewport-layout:has(.x-player-side-drawer[data-ui-drawer-state='open']) [data-app-player-control-header] {
-    max-block-size: max(0px, calc(100dvh - var(--x-player-drawer-height) - var(--x-player-safe-area-bottom, 0px)));
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
-  }
-}
-
-@media (min-width: 40rem) {
-  .x-player-side-drawer {
-    --ui-drawer-size: var(--x-player-drawer-width);
-  }
-
-  .x-player-viewport-layout:has(.x-player-side-drawer[data-ui-drawer-state='open']) .x-player-viewport {
-    width: max(0px, calc(100% - var(--x-player-drawer-width)));
-    height: 100%;
-  }
-}
-
-@variant motion-reduce {
-  .x-player-viewport-layout {
-    --x-player-drawer-duration: 0ms;
-  }
 }

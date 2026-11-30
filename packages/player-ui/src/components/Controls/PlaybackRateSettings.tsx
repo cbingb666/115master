@@ -56,7 +56,7 @@ export default defineComponent({
           variant="solid"
           size="sm"
           block
-          class="x-player-settings-reset h-8 rounded-lg border-0 focus-visible:-outline-offset-2"
+          class="x-player-settings-reset"
           aria-label="重置倍速"
           disabled={!playerCore.value?.canplay || playbackRate.current.value === playbackRate.NORMAL_RATE}
           onClick={() => playbackRate.set(playbackRate.NORMAL_RATE)}

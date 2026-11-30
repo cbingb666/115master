@@ -37,7 +37,7 @@ export default defineComponent({
           class={[
             styles.row,
             'absolute top-0 left-0 grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-1 pr-4',
-            selected.value ? 'bg-primary/15 hover:bg-primary/20' : 'hover:bg-(--x-player-subtitle-row-hover)',
+            selected.value ? 'bg-primary/15 hover:bg-primary/20' : 'hover:x-player-bg-subtitle-row-hover',
             index % 2 === 1 && !selected.value && 'bg-base-content/[0.03]',
           ]}
           data-selected={selected.value}

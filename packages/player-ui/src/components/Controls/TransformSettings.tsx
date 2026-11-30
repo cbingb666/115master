@@ -78,7 +78,7 @@ export default defineComponent({
           variant="solid"
           size="sm"
           block
-          class="x-player-settings-reset h-8 rounded-lg border-0 focus-visible:-outline-offset-2"
+          class="x-player-settings-reset"
           aria-label="重置画面变换"
           disabled={transform.rotate.value === 0 && !transform.flipX.value && !transform.flipY.value}
           onClick={transform.normal}

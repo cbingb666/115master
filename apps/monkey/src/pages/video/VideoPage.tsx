@@ -1023,7 +1023,7 @@ export default defineComponent({
                         title="搜索"
                         onClick={search.open}
                       >
-                        <Icon class="x-player-toolbar-icon" name={I.SEARCH} />
+                        <Icon class="x-player-toolbar-icon" name={I.SEARCH} size="custom" />
                       </Button>
                     </PlayerControlSurface>
                   )}
@@ -1052,7 +1052,7 @@ export default defineComponent({
                       title={getActionNameTip('播放列表', 'toggleShowSider')}
                       onClick={togglePlaylist}
                     >
-                      <Icon class="x-player-toolbar-icon" name={I.PLAYLIST} />
+                      <Icon class="x-player-toolbar-icon" name={I.PLAYLIST} size="custom" />
                     </Button>
                   </PlayerControlSurface>
                 </div>

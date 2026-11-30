@@ -32,7 +32,7 @@ export default defineComponent({
         disabled={!props.cid || props.path[props.path.length - 1]?.cid !== props.cid}
         onClick={download}
       >
-        <Icon name={I.ADD_LINK} class="x-player-toolbar-icon" />
+        <Icon name={I.ADD_LINK} size="custom" class="x-player-toolbar-icon" />
       </Button>
     )
   },
