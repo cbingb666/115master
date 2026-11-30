@@ -430,10 +430,7 @@ const FileItemVideoPreview = defineComponent({
               )}
               {hasTimeline && (
                 <span
-                  class={[
-                    'group/seek pointer-events-auto absolute inset-x-0 bottom-0 h-7 touch-none text-white pointer-coarse:h-9',
-                    'has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-current',
-                  ]}
+                  class="group/seek pointer-events-auto absolute inset-x-0 bottom-0 h-7 touch-none text-white pointer-coarse:h-9"
                   onPointerleave={() => {
                     if (!scrub)
                       targetTime.value = undefined
@@ -453,9 +450,10 @@ const FileItemVideoPreview = defineComponent({
                     <span
                       class={[
                         'absolute top-1/2 size-2.5 -translate-1/2 rounded-full bg-current',
+                        'group-has-[:focus-visible]/seek:outline-2 group-has-[:focus-visible]/seek:outline-offset-1 group-has-[:focus-visible]/seek:outline-current',
                         target === undefined && 'invisible group-has-[:focus-visible]/seek:visible',
                       ]}
-                      style={{ left: `clamp(0.375rem, ${fraction * 100}%, 100% - 0.375rem)` }}
+                      style={{ left: `clamp(0.5rem, ${fraction * 100}%, 100% - 0.5rem)` }}
                     />
                   </span>
                   {target === undefined
