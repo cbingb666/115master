@@ -57,6 +57,7 @@ export default defineComponent({
     subtitleSourceLabel: Function as PropType<XPlayerProps['subtitleSourceLabel']>,
     progressBarLayout: String as PropType<XPlayerProps['progressBarLayout']>,
     driverOptions: Object as PropType<XPlayerProps['driverOptions']>,
+    preparedPlayback: Object as PropType<XPlayerProps['preparedPlayback']>,
     sources: { type: Object as PropType<XPlayerProps['sources']>, required: true },
     sourceError: Error,
     onSourceRetry: Function as PropType<XPlayerProps['onSourceRetry']>,

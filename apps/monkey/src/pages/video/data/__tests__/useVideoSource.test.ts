@@ -14,7 +14,7 @@ vi.mock('@/utils/drive115Instance', () => ({
 // 浏览器/油猴跨域 cookie 桥是本测试的外部边界。
 vi.mock('../../index', () => ({ setVideoCookie: api.cookie }))
 
-const { useDataVideoSources } = await import('../useVideoSource')
+const { loadVideoSources, useDataVideoSources } = await import('../useVideoSource')
 
 const scopes: ReturnType<typeof effectScope>[] = []
 
@@ -120,4 +120,19 @@ it.each(['download', 'hls'] as const)('当前视频的 $0 请求失败时，仍�
   expect(sources.list.value.map(source => source.url)).toEqual([
     failed === 'download' ? 'https://video.example/A.m3u8' : 'https://video.example/A.mp4',
   ])
+})
+
+it('播放器发布快览的完整片源，无需重新取原画或转码地址', async () => {
+  api.download.mockResolvedValue({ url: { url: 'https://video.example/movie.mp4' } })
+  api.hls.mockResolvedValue([
+    { name: '1080P', quality: 1080, url: 'https://video.example/hd.m3u8' },
+    { name: '360P', quality: 360, url: 'https://video.example/preview.m3u8' },
+  ])
+  const { sources } = setup()
+  const catalog = await loadVideoSources('A', new AbortController().signal)
+  sources.useCatalog(catalog.list)
+
+  expect(api.download).toHaveBeenCalledOnce()
+  expect(api.hls).toHaveBeenCalledOnce()
+  expect(sources.list.value.map(source => source.quality)).toEqual([99999, 1080, 360])
 })

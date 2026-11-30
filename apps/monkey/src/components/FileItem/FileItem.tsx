@@ -2,6 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { MaybeElement } from '@vueuse/core'
 import type { PropType, VNodeChild } from 'vue'
 import type { FileDndSourceBindings, FileDndTargetBindings } from '../FileDnd'
+import type { FileItemVideoPreviewHandle } from './FileItemVideoPreview'
 import { Button, FileName } from '@115master/ui'
 import { unrefElement, useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, inject, shallowRef, watch } from 'vue'
@@ -13,6 +14,7 @@ import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { isVideoCoverNotTranscodedError } from '@/hooks/useVideoCover'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { I, Icon } from '@/icons'
+import { openVideoFromPreview } from '@/pages/video/data/videoPreviewHandoff'
 import { isUntranscodedVideo } from '@/transcode'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { FileDndSource, FileDndTarget } from '../FileDnd'
@@ -180,7 +182,10 @@ const FileItem = defineComponent({
     const actionProps = computed(() => props.pathSelect
       ? { type: 'button' as const, disabled: props.disabled }
       : link.value)
+    const previewPlaybackActive = shallowRef(false)
+    const hideCardActions = computed(() => props.viewType === 'card' && previewPlaybackActive.value)
     const canHover = useMediaQuery('(hover: hover)')
+    const videoPreviewRef = shallowRef<FileItemVideoPreviewHandle>()
     const hoverSelect = computed(() => props.viewType === 'list' && !props.pathSelect && canHover.value)
     const reserveCheckboxSpace = computed(() => props.viewType === 'list' && !props.pathSelect && (props.selectMode || hoverSelect.value))
 
@@ -197,6 +202,15 @@ const FileItem = defineComponent({
       if (event.target instanceof Element && event.target.closest('[data-file-tag], button[data-video-cover-error]')) {
         event.preventDefault()
         return
+      }
+      if (!props.selectMode && !props.pathSelect && event.button === 0
+        && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        const preview = videoPreviewRef.value?.takePlayback()
+        if (preview) {
+          event.preventDefault()
+          void openVideoFromPreview(router, preview)
+          return
+        }
       }
       props.onClick(event)
     }
@@ -370,11 +384,12 @@ const FileItem = defineComponent({
             return (
               <FileItemVideoPreview
                 {...coverAttrs}
+                ref={videoPreviewRef}
                 pickCode={pickCode}
                 filename={props.data.n}
                 scope={props.videoPreviewScope}
                 enabled={props.videoPreview && inViewport.value && !props.disabled && !props.selectMode && !props.dragging && !props.menuOpen}
-                onOpenAt={seconds => void router.push({ name: 'video', params: { pickCode }, query: { t: seconds } })}
+                onPlaybackActiveChange={(active) => { previewPlaybackActive.value = active }}
               >
                 {{ default: cover }}
               </FileItemVideoPreview>
@@ -415,6 +430,7 @@ const FileItem = defineComponent({
             aria-posinset={props.index + 1}
             aria-setsize={props.setsize || undefined}
             role="listitem"
+            onPointerleave={() => videoPreviewRef.value?.leave()}
             onClick={(event) => {
               if (event.defaultPrevented)
                 return
@@ -424,19 +440,20 @@ const FileItem = defineComponent({
             }}
             onContextmenu={props.onContextmenu}
           >
-            {/* 复选框 */}
-            <FileItemCheckbox
-              key={props.viewType}
-              viewType={props.viewType}
-              name={props.data.n}
-              checked={props.checked}
-              animate={inViewport.value}
-              hoverSelect={hoverSelect.value}
-              pathSelect={props.pathSelect}
-              selectMode={props.selectMode}
-              onChecked={props.onChecked}
-              onEnter={open}
-            />
+            {!hideCardActions.value && (
+              <FileItemCheckbox
+                key={props.viewType}
+                viewType={props.viewType}
+                name={props.data.n}
+                checked={props.checked}
+                animate={inViewport.value}
+                hoverSelect={hoverSelect.value}
+                pathSelect={props.pathSelect}
+                selectMode={props.selectMode}
+                onChecked={props.onChecked}
+                onEnter={open}
+              />
+            )}
 
             {props.search
               ? (
@@ -527,7 +544,7 @@ const FileItem = defineComponent({
                     </FileItemContent>
                   </div>
                 )}
-            {more()}
+            {!hideCardActions.value && more()}
           </div>
         ) }}
       </FileDndTarget>

@@ -229,17 +229,17 @@ vi.mock('../data/useVideoSource', async () => {
     return { list, error, fetch, clear }
   } }
 })
-vi.mock('../data/useThumbnails', async () => {
+vi.mock('@/hooks/videoThumbnails/useVideoThumbnails', async () => {
   const { computed, shallowRef } = await import('vue')
   return {
-    useDataThumbnails: () => ({
+    useVideoThumbnails: () => ({
       debug: shallowRef(undefined),
       availability: computed(() => state.thumbnailUnsupported ? { kind: 'unsupported' } : { kind: 'idle' }),
       initialize: state.initializeThumbnails,
       autoBuffer: vi.fn(),
       observePreview: vi.fn(),
       onThumbnailRequest: vi.fn(),
-      destory: vi.fn(),
+      destroy: vi.fn(),
     }),
   }
 })

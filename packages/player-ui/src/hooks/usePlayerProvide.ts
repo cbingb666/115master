@@ -122,6 +122,8 @@ export function usePlayerProvide(
     startTime: () => rootProps.lastTime ?? 0,
     preferredCore: () => rootProps.preferredCore,
     playerElement: refs.playerElementRef,
+    preparedPlayback: () => rootProps.preparedPlayback,
+    isDiagnosticsVisible: () => playbackInfo.visible.value,
     preferences: {
       volume: rootPropsVm.volume,
       muted: rootPropsVm.muted,
@@ -136,11 +138,11 @@ export function usePlayerProvide(
       }),
     },
     support: { supportsHls, supportsMp4, supportsNativeHls },
-    createDriver: (type, environment, options) => createPlayerDriver(type, {
-      ...environment,
-      ...rootProps.driverOptions,
-      isDiagnosticsVisible: () => playbackInfo.visible.value,
-    }, options),
+    createDriver: (type, environment, { reducedMp4Buffer }) => createPlayerDriver(
+      type,
+      { ...environment, ...rootProps.driverOptions },
+      { reducedMp4Buffer },
+    ),
     onEvent(event) {
       switch (event.kind) {
         case EVENTS.CANPLAY:

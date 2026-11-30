@@ -7,11 +7,12 @@ import { computed, onUnmounted, shallowRef, watch } from 'vue'
 
 export interface ProgressBarOptions {
   playerCore: Readonly<Ref<Pick<PlaybackCore, 'currentTime' | 'duration' | 'paused' | 'pause' | 'play' | 'seek' | 'getRenderElement'> | undefined>>
-  sources: Readonly<Ref<readonly VideoSource[]>>
+  sources?: Readonly<Ref<readonly VideoSource[]>>
   getThumbnailPreview: () => ((preview: ThumbnailPreview) => void) | undefined
-  setDragging: (dragging: boolean) => void
-  setDisabledHideOnMouseLeave: (disabled: boolean) => void
+  setDragging?: (dragging: boolean) => void
+  setDisabledHideOnMouseLeave?: (disabled: boolean) => void
   holdSeekPresentation?: () => void
+  onDragEnd?: (event: PointerEvent) => void
 }
 
 export function useProgressBar(options: ProgressBarOptions) {
@@ -73,10 +74,12 @@ export function useProgressBar(options: ProgressBarOptions) {
     options.getThumbnailPreview()?.({ kind: 'leave' })
   })
 
-  watch(options.sources, () => {
-    cancelPointerFrame()
-    options.getThumbnailPreview()?.({ kind: 'leave' })
-  }, { flush: 'sync' })
+  if (options.sources) {
+    watch(options.sources, () => {
+      cancelPointerFrame()
+      options.getThumbnailPreview()?.({ kind: 'leave' })
+    }, { flush: 'sync' })
+  }
 
   function cancelPointerFrame() {
     if (pointerFrame !== undefined)
@@ -113,6 +116,8 @@ export function useProgressBar(options: ProgressBarOptions) {
   /** 计算指针位置对应的进度 */
   function calculatePosition(event: PointerEvent, element: HTMLElement) {
     const rect = element.getBoundingClientRect()
+    if (rect.width <= 0)
+      return 0
     const position = (event.clientX - rect.left) / rect.width
     return Math.min(Math.max(position, 0), 1)
   }
@@ -136,8 +141,8 @@ export function useProgressBar(options: ProgressBarOptions) {
     playback = core
       ? { core, resume: !!resume, paused: Promise.all([previousPause, core.pause()]).then(() => {}, error => xPlayerLogger.warn('拖动时暂停失败', error)) }
       : undefined
-    options.setDragging(true)
-    options.setDisabledHideOnMouseLeave(true)
+    options.setDragging?.(true)
+    options.setDisabledHideOnMouseLeave?.(true)
     dragPointerId.value = pointerId
     originalProgress.value = progressValue.value
     dragProgress.value = position * 100
@@ -145,7 +150,7 @@ export function useProgressBar(options: ProgressBarOptions) {
     options.getThumbnailPreview()?.({ kind: 'observe', time: previewTime.value, observedAt: performance.now() })
     document.addEventListener('pointermove', handleGlobalPointerMove)
     document.addEventListener('pointerup', handleGlobalPointerUp)
-    document.addEventListener('pointercancel', handleGlobalPointerCancel)
+    document.addEventListener('pointercancel', cancelDrag)
   }
 
   /** 更新拖拽 */
@@ -158,11 +163,11 @@ export function useProgressBar(options: ProgressBarOptions) {
 
   function finishDragging() {
     dragPointerId.value = undefined
-    options.setDragging(false)
-    options.setDisabledHideOnMouseLeave(false)
+    options.setDragging?.(false)
+    options.setDisabledHideOnMouseLeave?.(false)
     document.removeEventListener('pointermove', handleGlobalPointerMove)
     document.removeEventListener('pointerup', handleGlobalPointerUp)
-    document.removeEventListener('pointercancel', handleGlobalPointerCancel)
+    document.removeEventListener('pointercancel', cancelDrag)
   }
 
   async function settlePlayback(session: NonNullable<typeof playback>, time?: number) {
@@ -283,9 +288,10 @@ export function useProgressBar(options: ProgressBarOptions) {
     finishDragging()
     if (!isInProgressBar.value)
       hidePreview()
+    options.onDragEnd?.(event)
   }
 
-  function handleGlobalPointerCancel(event: PointerEvent) {
+  function cancelDrag(event: PointerEvent) {
     if (event.pointerId !== dragPointerId.value)
       return
 
@@ -294,6 +300,7 @@ export function useProgressBar(options: ProgressBarOptions) {
     hidePreview()
     if (playback)
       void settlePlayback(playback)
+    options.onDragEnd?.(event)
   }
 
   /** 设置缩略图组件引用 */
@@ -333,6 +340,7 @@ export function useProgressBar(options: ProgressBarOptions) {
     handleBarWrapperPointerEnter,
     handleBarWrapperPointerMove,
     handleBarWrapperPointerLeave,
+    cancelDrag,
     setThumbnailRef,
   }
 }

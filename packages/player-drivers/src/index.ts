@@ -53,7 +53,7 @@ export type PlayerDriver
 export function createPlayerDriver(
   type: PlayerCoreType,
   environment: PlayerDriverEnvironment,
-  options?: { reducedMp4Buffer?: boolean },
+  options?: { reducedMp4Buffer?: boolean, preview?: boolean },
 ): PlayerDriver {
   const scope = effectScope(true)
   function create(): PlayerDriver {
@@ -61,11 +61,16 @@ export function createPlayerDriver(
       case PlayerCoreType.Native:
         return exposeMediaDriver(useNativePlayerCore(environment))
       case PlayerCoreType.Hls:
-        return exposeMediaDriver(useHlsPlayerCore(environment))
+        return exposeMediaDriver(useHlsPlayerCore(environment, options?.preview))
       case PlayerCoreType.Mp4:
-        return exposeMediaDriver(useMp4PlayerCore(environment, options?.reducedMp4Buffer))
+        return exposeMediaDriver(useMp4PlayerCore(environment, options?.reducedMp4Buffer, options?.preview))
       case PlayerCoreType.AvPlayer:
-        return useAvPlayerCore(environment)
+        return useAvPlayerCore(options?.preview
+          ? {
+              ...environment,
+              avPlayerConfig: { ...environment.avPlayerConfig, preLoadTime: 8 },
+            }
+          : environment)
     }
   }
 

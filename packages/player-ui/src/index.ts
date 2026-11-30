@@ -1,6 +1,8 @@
 export { default as PlayerControlSurface } from './components/Controls/PlayerControlSurface'
 export { SubtitlePreview } from './components/SubtitlePreview/SubtitlePreview'
 export type { SubtitlePreviewHandle } from './components/SubtitlePreview/SubtitlePreview'
+export { TimelinePreview } from './components/Thumbnail/TimelinePreview'
+export type { TimelinePreviewHandle } from './components/Thumbnail/TimelinePreview'
 export type { SettingsTab } from './hooks/useContextMenu'
 export type { DriverOptions, ProgressCuePresentation, XPlayerProps } from './types'
 export { default as XPlayer } from './XPlayer'

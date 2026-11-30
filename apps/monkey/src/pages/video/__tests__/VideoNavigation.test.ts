@@ -347,7 +347,7 @@ it('旧历史查询迟到后，新视频仍从自己的续播位置开始', asyn
   api.download.mockReturnValueOnce(download.promise)
   const root = await mount()
   await router.push('/video/B')
-  await vi.waitFor(() => expect(api.download).toHaveBeenCalledWith('B'))
+  await vi.waitFor(() => expect(api.download).toHaveBeenCalledWith('B', expect.any(AbortSignal)))
 
   history.resolve({ data: { time: 200 } })
   await history.promise

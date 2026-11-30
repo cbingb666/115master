@@ -1,4 +1,4 @@
-import type { DriverEnvironment, PlaybackEvent, PlayerCoreAdapter, PlayerCoreType, PreferredPlayerCore, VideoSource } from '../index.js'
+import type { DriverEnvironment, PlaybackEvent, PlayerCoreAdapter, PlayerCoreType, PreferredPlayerCore, PreparedPlayback, VideoSource } from '../index.js'
 import { afterEach, expect, vi } from 'vitest'
 import { effectScope, nextTick, ref, shallowRef } from 'vue'
 import { usePlaybackSession, usePlayerCoreState } from '../index.js'
@@ -8,6 +8,7 @@ export const hls: VideoSource = { name: '转码', url: '/hls', type: 'hls', exte
 
 function createAdapter(type: PlayerCoreType) {
   const state = usePlayerCoreState()
+  const renderer = document.createElement('video')
   const play = vi.fn(async () => {
     state.paused.value = false
   })
@@ -26,8 +27,8 @@ function createAdapter(type: PlayerCoreType) {
     setAutoPlay: (value: boolean) => { state.autoPlay.value = value },
     setPlaybackRate: vi.fn((value: number) => { state.playbackRate.value = value }),
     resumeSuspended: async () => {},
-    getRenderElement: () => null,
-    init: vi.fn<PlayerCoreAdapter['init']>(async () => {}),
+    getRenderElement: () => renderer,
+    init: vi.fn<PlayerCoreAdapter['init']>(async (host) => { host.append(renderer) }),
     load: vi.fn<PlayerCoreAdapter['load']>(async (_url, time = 0, autoPlay = state.autoPlay.value) => {
       state.currentTime.value = time
       state.paused.value = !autoPlay
@@ -36,19 +37,22 @@ function createAdapter(type: PlayerCoreType) {
       state.isLoading.value = false
     }),
     seek: vi.fn<PlayerCoreAdapter['seek']>(async () => {}),
-    destroy: vi.fn<PlayerCoreAdapter['destroy']>(async () => {}),
+    destroy: vi.fn<PlayerCoreAdapter['destroy']>(async () => { renderer.remove() }),
   } satisfies PlayerCoreAdapter
 }
 
 interface DriverFixture {
   adapter: ReturnType<typeof createAdapter>
   events: DriverEnvironment['events']
+  diagnosticsVisible: DriverEnvironment['isDiagnosticsVisible']
   reducedMp4Buffer: boolean
 }
 
 interface TestSessionOptions {
   sources?: VideoSource[]
   autoPlay?: boolean
+  preparedPlayback?: PreparedPlayback<ReturnType<typeof createAdapter>>
+  isDiagnosticsVisible?: () => boolean
   preferredCore?: PreferredPlayerCore
   quality?: number
   support?: { mp4?: boolean, hls?: boolean, nativeHls?: boolean }
@@ -67,6 +71,8 @@ afterEach(async () => {
 export function setup({
   sources: initialSources = [original, hls],
   autoPlay = false,
+  preparedPlayback,
+  isDiagnosticsVisible,
   preferredCore = 'auto',
   quality,
   support = {},
@@ -80,21 +86,24 @@ export function setup({
   const configureNextDriver = vi.fn<(driver: DriverFixture) => void>()
   const onEvent = vi.fn<(event: PlaybackEvent) => void>()
   const scope = effectScope()
+  const host = document.createElement('div')
   const session = scope.run(() => usePlaybackSession({
     mediaId: () => mediaId.value,
     sources: () => sources.value,
     sourceError: () => sourceError.value,
     startTime: () => 5,
     preferredCore: () => preferred.value,
-    playerElement: shallowRef(document.createElement('div')),
+    playerElement: shallowRef(host),
+    preparedPlayback: () => preparedPlayback,
+    isDiagnosticsVisible,
     preferences,
     support: {
       supportsHls: () => support.hls ?? true,
       supportsMp4: () => support.mp4 ?? true,
       supportsNativeHls: () => support.nativeHls ?? false,
     },
-    createDriver(type, { events }, { reducedMp4Buffer }) {
-      const driver = { adapter: createAdapter(type), events, reducedMp4Buffer }
+    createDriver(type, { events, isDiagnosticsVisible: diagnosticsVisible }, { reducedMp4Buffer }) {
+      const driver = { adapter: createAdapter(type), events, diagnosticsVisible, reducedMp4Buffer }
       drivers.push(driver)
       configureNextDriver(driver)
       return driver.adapter
@@ -105,7 +114,7 @@ export function setup({
     scope.stop()
     await session.dispose()
   })
-  return { session, scope, drivers, sources, mediaId, sourceError, preferred, preferences, configureNextDriver, onEvent }
+  return { session, scope, host, drivers, sources, mediaId, sourceError, preferred, preferences, configureNextDriver, onEvent }
 }
 
 export async function loaded(drivers: DriverFixture[], count: number) {

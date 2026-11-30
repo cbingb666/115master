@@ -1,5 +1,6 @@
 import type { Logger } from '@115master/shared'
-import type { Ref } from 'vue'
+import type { WildcardHandler } from 'mitt'
+import type { Ref, ShallowRef } from 'vue'
 import type { DriverSupport, PlayerCandidate } from './candidates.js'
 import type { PreferredPlayerCore } from './coreType.js'
 import type { ActivePlayerCore } from './coreView.js'
@@ -30,10 +31,16 @@ interface PlaybackSessionOptions<T extends PlayerCoreAdapter> {
   sourceError: () => Error | undefined
   startTime: () => number
   preferredCore: () => PreferredPlayerCore | undefined
-  playerElement: Readonly<Ref<HTMLDivElement | null>>
+  playerElement: Readonly<Ref<HTMLElement | null>>
   preferences: PlaybackPreferences
+  preparedPlayback?: () => PreparedPlayback<T> | undefined
+  isDiagnosticsVisible?: () => boolean
   support: DriverSupport
-  createDriver: (type: PlayerCoreType, environment: DriverEnvironment, options: { reducedMp4Buffer: boolean }) => T
+  createDriver: (
+    type: PlayerCoreType,
+    environment: DriverEnvironment,
+    options: { mediaId: string, source: VideoSource, reducedMp4Buffer: boolean },
+  ) => T
   onEvent?: (event: PlaybackEvent) => void
   logger?: Logger
 }
@@ -51,6 +58,33 @@ interface Selection {
   lastTime: number
   paused?: boolean
   expectVideoTrack?: boolean
+}
+
+interface DriverPlayback<T extends PlayerCoreAdapter> {
+  adapter: T
+  events: EventMitt<MediaEvents>
+  diagnosticsVisible: ShallowRef<(() => boolean) | undefined>
+  destroy: () => Promise<void>
+}
+
+interface ReadyPlayback<T extends PlayerCoreAdapter> {
+  driver: DriverPlayback<T>
+  renderer: Element
+  selection: Selection
+  candidates: PlayerCandidate[]
+  index: number
+  reducedMp4Buffer?: boolean
+  recovery?: SourceRecovery
+}
+
+export interface PreparedPlayback<T extends PlayerCoreAdapter> {
+  take: (mediaId: string, sources: VideoSource[]) => ReadyPlayback<T> | undefined
+  dispose: () => void
+}
+
+function sameSource(source: VideoSource, target: VideoSource) {
+  return source.url === target.url && source.type === target.type
+    && source.quality === target.quality && source.extension === target.extension
 }
 
 function isMp4BufferFull(error: unknown) {
@@ -99,8 +133,8 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
     adapter: T
     view: Core
     controller: AbortController
-    events: EventMitt<MediaEvents>
-    stop: () => void
+    driver: DriverPlayback<T>
+    unbind: () => void
     initialized: boolean
   }
 
@@ -140,64 +174,106 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
       binding.adapter.playbackRate.value = rate
   }, { flush: 'sync' })
 
-  function bindCore(attempt: Attempt, candidate: PlayerCandidate): CoreBinding {
+  function createDriver(attempt: Attempt, candidate: PlayerCandidate): DriverPlayback<T> {
     const driverEvents = new EventMitt<MediaEvents>()
-    const controller = new AbortController()
+    const diagnosticsVisible = shallowRef(options.isDiagnosticsVisible)
     const scope = effectScope(true)
-    const stop = () => {
-      controller.abort()
-      scope.stop()
-      driverEvents.emitter.all.clear()
-    }
-
     try {
-      const binding = scope.run(() => {
-        const environment: DriverEnvironment = { events: driverEvents, logger }
-        if (candidate.type === PlayerCoreType.Native && attempt.expectVideoTrack)
-          environment.expectVideoTrack = true
-        const adapter = options.createDriver(candidate.type, environment, {
+      const adapter = scope.run(() => {
+        const environment: DriverEnvironment = {
+          events: driverEvents,
+          logger,
+          isDiagnosticsVisible: () => diagnosticsVisible.value?.() ?? false,
+          expectVideoTrack: candidate.type === PlayerCoreType.Native && attempt.expectVideoTrack,
+        }
+        return options.createDriver(candidate.type, environment, {
+          mediaId: attempt.mediaId,
+          source: candidate.source,
           reducedMp4Buffer: attempt.reducedMp4Buffer ?? false,
         })
-        const { muted, volume, autoPlay, playbackRate } = options.preferences
-        syncRef(muted, adapter.muted)
-        syncRef(volume, adapter.volume)
-        syncRef(autoPlay, adapter.autoPlay)
-        adapter.playbackRate.value = effectiveRate.value
-        const view = createCoreView({
-          adapter,
-          signal: controller.signal,
-          playbackRate,
-          onSeekError: cause => logger.warn('跳转失败', cause),
-        })
-        return { source: candidate.source, adapter, view, controller, events: driverEvents, stop, initialized: false }
       })
-      if (!binding)
+      if (!adapter)
         throw new Error('播放器内核作用域已停止')
-
-      driverEvents.emitter.on('*', (event, payload) => {
-        if (event === EVENTS.RENDER_HOST_CHANGE || !isActive(attempt) || active.value !== binding)
-          return
-        events.emit(event, payload)
-        const data = { mediaId: attempt.mediaId, seconds: binding.view.currentTime }
-        if (event === EVENTS.ERROR) {
-          options.onEvent?.({ ...data, kind: event, cause: payload })
-          void failAttempt(attempt, payload)
-          return
-        }
-        options.onEvent?.({ ...data, kind: event })
-        if (event === EVENTS.CANPLAY)
-          markRecovered(attempt)
-      })
-      return binding
+      return {
+        adapter,
+        events: driverEvents,
+        diagnosticsVisible,
+        async destroy() {
+          scope.stop()
+          try {
+            await adapter.destroy()
+          }
+          finally {
+            driverEvents.emitter.all.clear()
+          }
+        },
+      }
     }
     catch (cause) {
-      stop()
+      scope.stop()
+      driverEvents.emitter.all.clear()
       throw cause
     }
   }
 
+  function bindCore(attempt: Attempt, driver: DriverPlayback<T>, initialized = false): CoreBinding {
+    const { adapter, events: driverEvents } = driver
+    const controller = new AbortController()
+    const scope = effectScope(true)
+    const { muted, volume, autoPlay, playbackRate } = options.preferences
+    driver.diagnosticsVisible.value = options.isDiagnosticsVisible
+    scope.run(() => {
+      syncRef(muted, adapter.muted)
+      syncRef(volume, adapter.volume)
+      syncRef(autoPlay, adapter.autoPlay)
+    })
+    if (!initialized)
+      adapter.playbackRate.value = effectiveRate.value
+    const view = createCoreView({
+      adapter,
+      signal: controller.signal,
+      playbackRate,
+      onSeekError: cause => logger.warn('跳转失败', cause),
+    })
+    const binding: CoreBinding = {
+      source: attempt.candidates[attempt.index]!.source,
+      adapter,
+      view,
+      controller,
+      driver,
+      initialized,
+      unbind() {
+        controller.abort()
+        scope.stop()
+        unbindEvents()
+        driver.diagnosticsVisible.value = undefined
+      },
+    }
+
+    const handleEvent: WildcardHandler<MediaEvents> = (event, payload) => {
+      if (event === EVENTS.RENDER_HOST_CHANGE || !isActive(attempt) || active.value !== binding)
+        return
+      events.emit(event, payload)
+      const data = { mediaId: attempt.mediaId, seconds: binding.view.currentTime }
+      if (event === EVENTS.ERROR) {
+        options.onEvent?.({ ...data, kind: event, cause: payload })
+        void failAttempt(attempt, payload)
+        return
+      }
+      options.onEvent?.({ ...data, kind: event })
+      if (event === EVENTS.CANPLAY)
+        markRecovered(attempt)
+    }
+    function unbindEvents() {
+      driverEvents.emitter.off('*', handleEvent)
+    }
+
+    driverEvents.emitter.on('*', handleEvent)
+    return binding
+  }
+
   function renderHostChanged(host: Window) {
-    active.value?.events.emit(EVENTS.RENDER_HOST_CHANGE, host)
+    active.value?.driver.events.emit(EVENTS.RENDER_HOST_CHANGE, host)
   }
   events.on(EVENTS.RENDER_HOST_CHANGE, renderHostChanged)
 
@@ -209,14 +285,14 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
       const previous = active.value
       active.value = undefined
       if (previous) {
-        previous.stop()
-        await previous.adapter.destroy()
+        previous.unbind()
+        await previous.driver.destroy()
       }
       await nextTick()
       if (!attempt || !isActive(attempt))
         return
       const candidate = attempt.candidates[attempt.index]!
-      const binding = bindCore(attempt, candidate)
+      const binding = bindCore(attempt, createDriver(attempt, candidate))
       attempt.core = binding
       active.value = binding
       return binding
@@ -502,6 +578,108 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
   /** 使用防抖的切换播放器核心方法 */
   const switchPlayerCore = useDebounceFn(switchPlayerCoreImpl, 300)
 
+  function releasePlayback(): PreparedPlayback<T> | undefined {
+    const binding = active.value
+    const attempt = activeAttempt
+    if (!binding || !attempt?.loaded || !selection || !isActive(attempt)
+      || !hasPlayableMedia(binding.view)) {
+      return
+    }
+    const host = options.playerElement.value
+    let renderer: Element | null = binding.adapter.getRenderElement()
+    while (renderer && renderer.parentElement !== host)
+      renderer = renderer.parentElement
+    if (!host || !renderer)
+      return
+
+    let prepared: ReadyPlayback<T> | undefined = {
+      driver: binding.driver,
+      renderer,
+      selection,
+      candidates: attempt.candidates,
+      index: attempt.index,
+      reducedMp4Buffer: attempt.reducedMp4Buffer,
+      recovery: recovery.value,
+    }
+    const mediaId = attempt.mediaId
+    revision++
+    activeAttempt = undefined
+    active.value = undefined
+    binding.unbind()
+
+    function dispose() {
+      const playback = prepared
+      prepared = undefined
+      void playback?.driver.destroy().catch(error => logger.error('销毁播放器失败', error))
+    }
+
+    return {
+      take(targetId, sources) {
+        const playback = prepared
+        if (playback && targetId === mediaId && !playback.driver.adapter.loadError.value
+          && playback.candidates.every(({ source }) => sources.some(target => sameSource(source, target)))) {
+          prepared = undefined
+          return playback
+        }
+        dispose()
+      },
+      dispose,
+    }
+  }
+
+  async function adoptPlayback(prepared: PreparedPlayback<T>, target: Selection, mediaId: string) {
+    const request = ++revision
+    await transition(request)
+    if (disposed || request !== revision || mediaId !== options.mediaId())
+      return
+
+    const element = options.playerElement.value
+    const ready = element && prepared.take(mediaId, list.value)
+    if (!element || !ready) {
+      prepared.dispose()
+      await initializeVideo(target)
+      return
+    }
+
+    const { driver, renderer, candidates, index, reducedMp4Buffer } = ready
+    const attempt: Attempt = {
+      request,
+      mediaId,
+      candidates,
+      index,
+      reducedMp4Buffer,
+      lastTime: driver.adapter.currentTime.value,
+      loaded: true,
+      failed: false,
+    }
+    selection = ready.selection
+    feedback.value = ready.recovery
+    activeAttempt = attempt
+    const binding = bindCore(attempt, driver, true)
+    attempt.core = binding
+    selectionSource.value = binding.source
+    element.append(renderer)
+    active.value = binding
+    const adapter = binding.adapter
+    const autoPlay = options.preferences.autoPlay.value
+    adapter.promotePlayback?.(autoPlay)
+    adapter.setAutoPlay(autoPlay)
+    adapter.setVolume(options.preferences.volume.value)
+    adapter.setMute(options.preferences.muted.value)
+    adapter.setPlaybackRate(effectiveRate.value)
+    const ownerWindow = element.ownerDocument.defaultView
+    if (ownerWindow)
+      renderHostChanged(ownerWindow)
+
+    if (autoPlay) {
+      if (adapter.paused.value)
+        await adapter.play()
+    }
+    else {
+      await adapter.pause()
+    }
+  }
+
   const stopSources = watch([list, options.mediaId], ([sources, mediaId], previous) => {
     if (mediaId !== previous?.[1])
       setTemporaryPlaybackRate()
@@ -509,7 +687,12 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
     const preferredQuality = options.preferences.quality.value
     const targetSource = preferredQuality ? findClosestSourceByQuality(sources, preferredQuality) : sources[0]
     if (targetSource) {
-      void initializeVideo({ source: targetSource, lastTime: options.startTime() })
+      const target = { source: targetSource, lastTime: options.startTime() }
+      const prepared = options.preparedPlayback?.()
+      if (prepared)
+        void adoptPlayback(prepared, target, mediaId).catch(error => logger.error('接管播放器失败', error))
+      else
+        void initializeVideo(target)
       return
     }
     selectionSource.value = null
@@ -539,6 +722,7 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
     playerCore,
     events,
     dispose,
+    releasePlayback,
     setTemporaryPlaybackRate,
     list,
     current,

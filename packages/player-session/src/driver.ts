@@ -8,6 +8,7 @@ export interface DriverEnvironment {
   logger: Logger
   events: EventMitt<MediaEvents>
   expectVideoTrack?: boolean
+  isDiagnosticsVisible?: () => boolean
 }
 
 /**
@@ -15,7 +16,7 @@ export interface DriverEnvironment {
  */
 export interface PlayerCoreMethods {
   /** 初始化 */
-  init: (container: HTMLDivElement) => Promise<void>
+  init: (container: HTMLElement) => Promise<void>
   /** 加载 */
   load: (
   // 视频源
@@ -52,6 +53,8 @@ export interface PlayerCoreMethods {
   seek: (time: number) => Promise<void>
   /** 获取渲染元素 */
   getRenderElement: () => HTMLVideoElement | HTMLCanvasElement | null
+  /** 播放页接管后恢复常规播放设置。 */
+  promotePlayback?: (autoPlay: boolean) => void
   /** 销毁 */
   destroy: () => Promise<void>
 }

@@ -6,14 +6,13 @@ import type {
   ThumbnailSampleState,
 } from '@115master/player-features'
 import type { VideoSource } from '@115master/player-session'
-import type { Ref } from 'vue'
+import type { MaybeRefOrGetter } from 'vue'
 import type { PredictionRegion } from './thumbnailPrediction'
-import type { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
+import type { ThumbnailProfile } from '@/preferences/thumbnailQuality'
 import type { FrameData } from '@/utils/clipper/DecoderFlow'
-import { tryOnUnmounted, useWindowSize } from '@vueuse/core'
+import { tryOnScopeDispose } from '@vueuse/core'
 import { chain } from 'lodash'
-import { computed, shallowRef, watch } from 'vue'
-import { resolveThumbnailProfile } from '@/preferences/thumbnailQuality'
+import { computed, shallowRef, toValue, watch } from 'vue'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
 import { appLogger } from '@/utils/logger'
 import { getPredictionRegion, nextPredictionIndex, predictPreviewTime } from './thumbnailPrediction'
@@ -23,7 +22,17 @@ export type ThumbnailAvailability
     | { kind: 'available' }
     | { kind: 'unsupported', reason: 'untranscoded' }
 
-const BUFFER_CONCURRENCY = 3
+type ThumbnailSource = Pick<VideoSource, 'type' | 'url' | 'quality'>
+
+interface VideoThumbnailOptions {
+  profile: MaybeRefOrGetter<ThumbnailProfile>
+  autoLoad?: MaybeRefOrGetter<boolean>
+  debugEnabled?: MaybeRefOrGetter<boolean>
+  bufferConcurrency?: number
+  finishPrefetchOnMove?: boolean
+}
+
+const DEFAULT_BUFFER_CONCURRENCY = 3
 const MAX_BATCH_SAMPLES = 4
 
 /** 默认最大采样间隔 */
@@ -39,13 +48,13 @@ const MIN_SAMPLING_COUNT = 160
 const MAX_SAMPLING_COUNT = 300
 
 /** 日志名称 */
-const LOGGER_NAME = 'useDataThumbnails'
+const LOGGER_NAME = 'useVideoThumbnails'
 
 /** 日志 */
 const logger = appLogger.sub(LOGGER_NAME)
 
 /** 使用缓存 */
-function useCache(profile: () => ReturnType<typeof resolveThumbnailProfile>) {
+function useCache(profile: () => ThumbnailProfile) {
   /** 缓存缩略图 */
   const cache = new Map<number, { frame: NonNullable<ThumbnailFrame>, bytes: number, release: () => void }>()
   let cacheBytes = 0
@@ -145,16 +154,14 @@ function useCache(profile: () => ReturnType<typeof resolveThumbnailProfile>) {
   }
 }
 
-/**
- * 缩略图生成
- * @param preferences 偏好设置
- */
-export function useDataThumbnails(
-  preferences: ReturnType<typeof usePlayerPreferences>,
-  debugEnabled?: Ref<boolean>,
-) {
-  const { width: windowWidth } = useWindowSize({ initialWidth: 1280 })
-  const previewProfile = computed(() => resolveThumbnailProfile(preferences.value.thumbnailQuality, windowWidth.value))
+export function useVideoThumbnails({
+  profile,
+  autoLoad,
+  debugEnabled,
+  bufferConcurrency = DEFAULT_BUFFER_CONCURRENCY,
+  finishPrefetchOnMove = false,
+}: VideoThumbnailOptions) {
+  const previewProfile = computed(() => toValue(profile))
   const currentId = shallowRef<string | undefined>(undefined)
   let lastInitialization: Parameters<typeof initializeImpl> | undefined
 
@@ -179,7 +186,7 @@ export function useDataThumbnails(
   const debugRevision = shallowRef(0)
 
   function touchDebug() {
-    if (debugEnabled?.value)
+    if (toValue(debugEnabled))
       debugRevision.value++
   }
   let hoverTime: number | undefined
@@ -232,7 +239,7 @@ export function useDataThumbnails(
   } = useCache(() => previewProfile.value)
 
   const debug = computed<ThumbnailDebugSnapshot | undefined>(() => {
-    if (!debugEnabled?.value || !isInited.value)
+    if (!toValue(debugEnabled) || !isInited.value)
       return
     void debugRevision.value
     const region = preview.kind === 'active' ? preview.region : undefined
@@ -274,7 +281,7 @@ export function useDataThumbnails(
   })
 
   /** 优先满足预览分辨率，缺少足够画质时使用最高可用的 HLS 源。 */
-  const findPreviewHLS = (sources: VideoSource[]): VideoSource | null => {
+  const findPreviewHLS = (sources: readonly ThumbnailSource[]): ThumbnailSource | null => {
     const hls = sources.filter(source => source.type === 'hls').sort((a, b) => a.quality - b.quality)
     return hls.find(source => source.quality >= previewProfile.value.maxHeight) ?? hls[hls.length - 1] ?? null
   }
@@ -304,8 +311,8 @@ export function useDataThumbnails(
    * @param sources 视频源
    * @param interval 缩略图最大采样间隔
    */
-  const initializeImpl = async (id: string, sources: VideoSource[], interval: number) => {
-    destory()
+  const initializeImpl = async (id: string, sources: readonly ThumbnailSource[], interval?: number) => {
+    destroy()
     currentId.value = id
     const session = generation
     state.value.error = undefined
@@ -375,7 +382,7 @@ export function useDataThumbnails(
     time: number,
     resultPromise: Promise<FrameData | undefined>,
     task: { controller: AbortController, session: number, reservedBytes: number },
-    dimensions: ReturnType<typeof resolveThumbnailProfile>,
+    dimensions: ThumbnailProfile,
   ): Promise<ThumbnailFrame> {
     const signal = task.controller.signal
     let frame: VideoFrame | undefined
@@ -481,6 +488,10 @@ export function useDataThumbnails(
       && time >= sampleTimes[preview.region.first]! && time <= sampleTimes[preview.region.last]!
   }
 
+  function shouldFinishPrefetch(time: number) {
+    return finishPrefetchOnMove && preview.kind === 'active' && pending.get(time)?.kind === 'background'
+  }
+
   function updatePrediction(observation: Extract<ThumbnailPreview, { kind: 'observe' }>) {
     const previous = preview.kind === 'active' ? preview.observation : undefined
     const predictedTime = predictPreviewTime({ observation, previous, samplingInterval: samplingInterval.value, sampleCount: sampleTimes.length, duration: clipper.hlsIo.duration })
@@ -488,7 +499,7 @@ export function useDataThumbnails(
     const sameRegion = preview.kind === 'active' && preview.region?.center === region?.center
     const failed = sameRegion && preview.kind === 'active' ? preview.failed : new Set<number>()
     preview = { kind: 'active', observation, region, failed }
-    cancelOtherTasks(time => time === hoverTime || isPredictionTime(time))
+    cancelOtherTasks(time => time === hoverTime || isPredictionTime(time) || shouldFinishPrefetch(time))
   }
 
   function observePreview(id: string, observation: ThumbnailPreview) {
@@ -526,7 +537,7 @@ export function useDataThumbnails(
   function hasPrefetchDemand(time: number) {
     return preview.kind === 'active'
       ? isPredictionTime(time)
-      : preferences.value.autoLoadThumbnails && bufferQueue.includes(time)
+      : toValue(autoLoad) && bufferQueue.includes(time)
   }
 
   function pumpBuffer() {
@@ -536,9 +547,9 @@ export function useDataThumbnails(
       const foreground = hoverTime === undefined ? undefined : pending.get(hoverTime)
       if (hoverTime !== undefined && (!foreground || foreground.controller.signal.aborted || foreground.session !== generation))
         return
-      if (preview.kind === 'idle' && (hoverTime !== undefined || !preferences.value.autoLoadThumbnails))
+      if (preview.kind === 'idle' && (hoverTime !== undefined || !toValue(autoLoad)))
         return
-      while ([...jobs].filter(job => job.kind === 'background').length < BUFFER_CONCURRENCY) {
+      while ([...jobs].filter(job => job.kind === 'background').length < bufferConcurrency) {
         const time = preview.kind === 'active'
           ? nextPredictionTime()
           : bufferQueue.find(time => !hasCache(time) && !pending.has(time) && !failedBackground.has(time))
@@ -585,10 +596,10 @@ export function useDataThumbnails(
     hoverRevision++
     hoverTime = time
     for (const [target, task] of pending) {
-      if ((target === previous && !hasPrefetchDemand(target))
-        || (time !== undefined && target !== time && task.kind === 'foreground')) {
+      const demandEnded = target === previous && !hasPrefetchDemand(target) && !shouldFinishPrefetch(target)
+      const foregroundSuperseded = time !== undefined && target !== time && task.kind === 'foreground'
+      if (demandEnded || foregroundSuperseded)
         task.controller.abort()
-      }
     }
     touchDebug()
     wakeScheduler()
@@ -710,13 +721,13 @@ export function useDataThumbnails(
     })
   }, { flush: 'sync' })
 
-  watch(() => preferences.value.autoLoadThumbnails, (enabled) => {
+  watch(() => toValue(autoLoad), (enabled) => {
     if (!enabled && preview.kind === 'idle')
       cancelOtherTasks(time => time === hoverTime)
     pumpBuffer()
   }, { flush: 'sync' })
 
-  function destory() {
+  function destroy() {
     generation++
     lastInitialization = undefined
     currentId.value = undefined
@@ -739,9 +750,7 @@ export function useDataThumbnails(
     wakeScheduler()
   }
 
-  tryOnUnmounted(() => {
-    destory()
-  })
+  tryOnScopeDispose(destroy)
 
   return {
     debug,
@@ -752,6 +761,6 @@ export function useDataThumbnails(
     autoBuffer,
     observePreview,
     onThumbnailRequest,
-    destory,
+    destroy,
   }
 }

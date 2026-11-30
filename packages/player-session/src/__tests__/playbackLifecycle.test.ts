@@ -294,3 +294,88 @@ it('新跳转替换尚未完成的目标时，只有最新命令报告成功', a
   await expect(current).resolves.toBe('completed')
   expect(adapter.seek.mock.calls).toEqual([[30], [45]])
 })
+
+it.each([
+  { quality: undefined, core: PlayerCoreType.AvPlayer },
+  { quality: 79, core: PlayerCoreType.Hls },
+])('接管使用共享画质规则启动的 $core 内核，无需重新初始化、加载或跳转', async ({ quality, core }) => {
+  const card = setup({ quality, autoPlay: true })
+  const { adapter, events, diagnosticsVisible } = await loaded(card.drivers, 1)
+  expect(adapter.type).toBe(core)
+  adapter.currentTime.value = 42.75
+  const renderer = adapter.getRenderElement()
+  const renderHostChange = vi.fn()
+  events.on(EVENTS.RENDER_HOST_CHANGE, renderHostChange)
+  const preparedPlayback = card.session.releasePlayback()
+  expect(preparedPlayback).toBeDefined()
+  await card.session.dispose()
+  expect(card.host.firstChild).toBe(renderer)
+  expect(adapter.destroy).not.toHaveBeenCalled()
+
+  const page = setup({ preparedPlayback, isDiagnosticsVisible: () => true })
+  page.preferences.volume.value = 30
+  page.preferences.muted.value = true
+  page.preferences.playbackRate.value = 1.5
+  await expect.poll(() => page.session.playerCore.value?.paused, { interval: 1 }).toBe(true)
+
+  expect(page.host.firstChild).toBe(renderer)
+  expect(page.session.playerCore.value?.currentTime).toBe(42.75)
+  expect(page.drivers).toHaveLength(0)
+  expect(adapter.init).toHaveBeenCalledOnce()
+  expect(adapter.load).toHaveBeenCalledOnce()
+  expect(adapter.seek).not.toHaveBeenCalled()
+  expect(adapter.volume.value).toBe(30)
+  expect(adapter.muted.value).toBe(true)
+  expect(adapter.playbackRate.value).toBe(1.5)
+  expect(renderHostChange).toHaveBeenCalledOnce()
+  expect(diagnosticsVisible?.()).toBe(true)
+  events.emit(EVENTS.TIMEUPDATE, undefined)
+  expect(card.onEvent).not.toHaveBeenCalled()
+  expect(page.onEvent).toHaveBeenCalledExactlyOnceWith({ kind: EVENTS.TIMEUPDATE, mediaId: 'episode-1', seconds: 42.75 })
+  preparedPlayback?.dispose()
+  expect(adapter.destroy).not.toHaveBeenCalled()
+  await page.session.dispose()
+  expect(adapter.destroy).toHaveBeenCalledOnce()
+})
+
+it('取消待转移的会话时只销毁一次内核', async () => {
+  const card = setup({ autoPlay: true })
+  const { adapter } = await loaded(card.drivers, 1)
+  const prepared = card.session.releasePlayback()
+  expect(prepared).toBeDefined()
+  prepared?.dispose()
+  prepared?.dispose()
+  await card.session.dispose()
+  expect(adapter.destroy).toHaveBeenCalledOnce()
+})
+
+it('旧原画 URL 与播放器清单不符时释放快览，由播放器从原有起点加载', async () => {
+  const card = setup({ autoPlay: true })
+  const { adapter } = await loaded(card.drivers, 1)
+  const preparedPlayback = card.session.releasePlayback()
+  expect(preparedPlayback).toBeDefined()
+  const freshOriginal = { ...original, url: '/fresh-original' }
+  const page = setup({ sources: [freshOriginal, hls], preparedPlayback })
+
+  const fresh = await loaded(page.drivers, 1)
+  expect(adapter.destroy).toHaveBeenCalledOnce()
+  expect(page.host.firstChild).toBe(fresh.adapter.getRenderElement())
+  expect(fresh.adapter.load).toHaveBeenCalledExactlyOnceWith(freshOriginal.url, 5)
+})
+
+it('原画驱动回退后接管已在播放的转码流', async () => {
+  const card = setup({ autoPlay: true, support: { mp4: false }, sources: [{ ...original, extension: 'mkv' }, hls] })
+  const primary = await loaded(card.drivers, 1)
+  primary.events.emit(EVENTS.ERROR, new Error('原画已失效'))
+  const fallback = await loaded(card.drivers, 2)
+  const preparedPlayback = card.session.releasePlayback()
+  expect(preparedPlayback).toBeDefined()
+  const page = setup({ sources: card.sources.value, preparedPlayback, autoPlay: true })
+  await expect.poll(() => page.session.current.value?.type, { interval: 1 }).toBe('hls')
+
+  expect(page.host.firstChild).toBe(fallback.adapter.getRenderElement())
+  expect(page.drivers).toHaveLength(0)
+  expect(page.session.recovery.value?.kind).toBe('recovered')
+  expect(primary.adapter.destroy).toHaveBeenCalledOnce()
+  expect(fallback.adapter.load).toHaveBeenCalledOnce()
+})

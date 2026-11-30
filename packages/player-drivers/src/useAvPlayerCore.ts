@@ -306,10 +306,67 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
     dpr: number
   } | undefined
 
+  /** 状态 */
+  const state = usePlayerCoreState()
+  const canvasSelector = 'canvas:not([data-avplayer-handoff-frame])'
+  let releaseResizeFrame: (() => void) | undefined
+  let transferredCanvas: { hostWindow: Window, waitForPlay: boolean } | undefined
+
+  function keepFrameDuringResize({ stage, canvas, player, width, height, hostWindow }: {
+    stage: HTMLDivElement
+    canvas: HTMLCanvasElement
+    player: AVPlayer
+    width: number
+    height: number
+    hostWindow: Window
+  }) {
+    releaseResizeFrame?.()
+    const snapshot = stage.ownerDocument.createElement('canvas')
+    snapshot.width = canvas.width
+    snapshot.height = canvas.height
+    if (!snapshot.width || !snapshot.height)
+      return
+
+    try {
+      const context = snapshot.getContext('2d')
+      if (!context)
+        return
+      context.drawImage(canvas, 0, 0)
+    }
+    catch {
+      return
+    }
+    snapshot.dataset.avplayerHandoffFrame = ''
+    snapshot.setAttribute('aria-hidden', 'true')
+    snapshot.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none'
+    stage.append(snapshot)
+
+    let frame: number
+    let resizeFrames: Stats['videoFrameRenderCount'] | undefined
+    const deadline = hostWindow.performance.now() + FIRST_FRAME_TIMEOUT_MS
+    function release() {
+      hostWindow.cancelAnimationFrame(frame)
+      snapshot.remove()
+      releaseResizeFrame = undefined
+    }
+    function waitForFrame(now: number) {
+      const frames = player.getStats()?.videoFrameRenderCount
+      if (now >= deadline || (resizeFrames !== undefined && frames !== resizeFrames)) {
+        release()
+        return
+      }
+      if (canvas.width === width && canvas.height === height)
+        resizeFrames = frames
+      frame = hostWindow.requestAnimationFrame(waitForFrame)
+    }
+    releaseResizeFrame = release
+    frame = hostWindow.requestAnimationFrame(waitForFrame)
+  }
+
   function syncStageSize(forceInitialResize = false) {
     const player = playerRef.value
     const stage = containerRef.value
-    const canvas = stage?.querySelector('canvas')
+    const canvas = stage?.querySelector<HTMLCanvasElement>(canvasSelector)
     if (!player || !stage || !canvas)
       return
 
@@ -318,6 +375,10 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
       return
 
     const hostWindow = stage.ownerDocument.defaultView ?? window
+    const transfer = transferredCanvas?.hostWindow === hostWindow ? transferredCanvas : undefined
+    if (transfer?.waitForPlay)
+      return
+    transferredCanvas = undefined
     const dpr = hostWindow.devicePixelRatio
     const previous = lastStageSize
     if (previous?.canvas === canvas && previous.hostWindow === hostWindow
@@ -325,16 +386,25 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
       return
     }
 
-    if (forceInitialResize || previous || canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr))
+    const canvasWidth = Math.floor(width * dpr)
+    const canvasHeight = Math.floor(height * dpr)
+    if (forceInitialResize || previous || canvas.width !== canvasWidth || canvas.height !== canvasHeight) {
+      if (transfer)
+        keepFrameDuringResize({ stage, canvas, player, width: canvasWidth, height: canvasHeight, hostWindow })
       player.resize(width, height)
+    }
     lastStageSize = { canvas, hostWindow, width, height, dpr }
   }
 
   const resizeStage = useDebounceFn(() => syncStageSize(), 30)
   const syncRenderHostSize = () => syncStageSize(true)
   useResizeObserver(containerRef, resizeStage)
-  /** 状态 */
-  const state = usePlayerCoreState()
+  watch(state.paused, (paused) => {
+    if (!paused && transferredCanvas?.waitForPlay) {
+      transferredCanvas.waitForPlay = false
+      syncStageSize()
+    }
+  })
   /** 播放统计数据 */
   const stats = ref<Stats | undefined>()
   /** 内核运行信息，启动阶段也查询，由正式接口判断哪些字段已就绪。 */
@@ -610,6 +680,7 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
           throw abortError()
         const stage = container.ownerDocument.createElement('div')
         stage.dataset.avplayerStage = ''
+        stage.style.position = 'relative'
         const wasmBaseUrl = getAvPlayerWasmBaseUrl(environment)
         const player = new AVPlayer({
           ...DEFAULT_OPTIONS,
@@ -658,7 +729,7 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
         stage.addEventListener('pause', handleExternalPlayback, true)
         environment.events.on(EVENTS.RENDER_HOST_CHANGE, syncRenderHostSize)
         const stageObserver = new MutationObserver(() => {
-          const canvas = stage.querySelector('canvas')
+          const canvas = stage.querySelector<HTMLCanvasElement>(canvasSelector)
           if (canvas && lastStageSize && lastStageSize.canvas !== canvas)
             syncStageSize(true)
         })
@@ -854,9 +925,18 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
       // 获取视频时长
       state.duration.value = timeUtils.millisecondsToSeconds(Number(player.getDuration()))
     },
+    promotePlayback: (autoPlay) => {
+      const stage = containerRef.value
+      if (stage?.querySelector(canvasSelector)) {
+        transferredCanvas = {
+          hostWindow: stage.ownerDocument.defaultView ?? window,
+          waitForPlay: !autoPlay,
+        }
+      }
+    },
     getRenderElement: () => {
       return (
-        containerRef.value?.querySelector('canvas')
+        containerRef.value?.querySelector<HTMLCanvasElement>(canvasSelector)
         ?? containerRef.value?.querySelector('video')
         ?? null
       )
@@ -996,6 +1076,8 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
     },
     /** 销毁 */
     destroy: async () => {
+      transferredCanvas = undefined
+      releaseResizeFrame?.()
       revision++
       resetAudioSelection()
       resetRuntimeInfo()

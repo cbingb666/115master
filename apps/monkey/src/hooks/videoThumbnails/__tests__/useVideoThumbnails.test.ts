@@ -3,8 +3,9 @@ import type { ShallowRef } from 'vue'
 import type { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { effectScope, shallowRef } from 'vue'
+import { resolveThumbnailProfile } from '@/preferences/thumbnailQuality'
 import { normalizePlayerPreferences } from '@/utils/playerPreferences'
-import { useDataThumbnails } from '../useThumbnails'
+import { useVideoThumbnails } from '../useVideoThumbnails'
 
 interface MockSeek {
   time: number
@@ -72,11 +73,11 @@ vi.mock('@/utils/clipper/m3u8Clipper', () => ({
     }
   },
 }))
-let data: ReturnType<typeof useDataThumbnails>
+let data: ReturnType<typeof useVideoThumbnails>
 let preferences: ReturnType<typeof usePlayerPreferences>
 let debugEnabled: ShallowRef<boolean>
 let scope: ReturnType<typeof effectScope>
-const source = [{ type: 'hls', quality: 1, url: 'https://example.test/video.m3u8' }] as VideoSource[]
+const source = [{ type: 'hls', quality: 1, url: 'https://example.test/video.m3u8' }] as const
 async function flush() {
   for (let i = 0; i < 20; i++)
     await Promise.resolve()
@@ -98,12 +99,15 @@ beforeEach(async () => {
   preferences = shallowRef(normalizePlayerPreferences())
   debugEnabled = shallowRef(false)
   scope = effectScope()
-  scope.run(() => data = useDataThumbnails(preferences, debugEnabled))
+  scope.run(() => data = useVideoThumbnails({
+    profile: () => resolveThumbnailProfile(preferences.value.thumbnailQuality, 1280),
+    autoLoad: () => preferences.value.autoLoadThumbnails,
+    debugEnabled,
+  }))
   await data.initialize('video', source, 2)
 })
 afterEach(() => {
   scope.stop()
-  data.destory()
   vi.unstubAllGlobals()
 })
 
@@ -168,6 +172,41 @@ it('后台只占三路，前台使用预留槽且不取消其他采样', async (
   expect(batches.filter(batch => batch.active)).toHaveLength(3)
 })
 
+it('快览只完成一路在途预取，离开立即取消', async () => {
+  scope.run(() => data = useVideoThumbnails({
+    profile: { maxWidth: 640, maxHeight: 360, cacheBytes: 8 * 1024 * 1024 },
+    bufferConcurrency: 1,
+    finishPrefetchOnMove: true,
+  }))
+  clipperControl.deferOpen = true
+  const initialized = data.initialize('video', source, 2)
+  data.observePreview('video', { kind: 'observe', time: 161, observedAt: 0 })
+  data.observePreview('video', { kind: 'leave' })
+  pendingOpens[0]!()
+  await initialized
+  expect(seeks).toHaveLength(0)
+
+  data.observePreview('video', { kind: 'observe', time: 161, observedAt: 16 })
+  expect(seeks.map(sample => sample.time)).toEqual([161])
+  const previousController = new AbortController()
+  const previous = request(161, previousController.signal)
+  data.observePreview('video', { kind: 'observe', time: 301, observedAt: 32 })
+  previousController.abort()
+  expect(await previous).toBeUndefined()
+  expect(seeks[0]!.signal?.aborted).toBe(false)
+
+  const controller = new AbortController()
+  const foreground = request(301, controller.signal)
+  expect(seeks.map(sample => sample.time)).toEqual([161, 301])
+
+  data.observePreview('video', { kind: 'leave' })
+  controller.abort()
+  expect(await foreground).toBeUndefined()
+  await flush()
+  expect(seeks).toHaveLength(2)
+  expect(seeks.every(sample => sample.signal?.aborted)).toBe(true)
+})
+
 it('悬停命中正在预加载的采样点时复用生成任务', async () => {
   await data.autoBuffer('video')
   await flush()
@@ -207,6 +246,18 @@ it('移动到新位置立即取消过时生成，离开预览取消当前生成'
 it('cache 请求不会启动生成', async () => {
   await data.onThumbnailRequest({ id: 'video', time: 20, type: 'Cache', isLast: true })
   expect(seeks).toHaveLength(0)
+})
+
+it('命中其他采样点的缓存时取消过时的前台解码', async () => {
+  await cacheFrame(21)
+  const foreground = request(41)
+  const active = seeks[1]!
+
+  const cached = await data.onThumbnailRequest({ id: 'video', time: 21, type: 'Cache', isLast: false })
+  expect(cached?.frameTime).toBe(21)
+  expect(active.signal?.aborted).toBe(true)
+  expect(seeks).toHaveLength(2)
+  expect(await foreground).toBeUndefined()
 })
 
 it('预测立即派发并与当前取图复用，范围为中心前后各全片采样点数的五分之一', async () => {
@@ -580,7 +631,7 @@ it.each([
   [[2160, 360, 1080], 1080],
   [[360, 480], 480],
 ])('从 %s 档源选择 %s 档生成 720p 预览', async (qualities, expected) => {
-  const sources: VideoSource[] = qualities.map(quality => ({ ...source[0]!, quality, url: `https://example.test/${quality}.m3u8` }))
+  const sources: Pick<VideoSource, 'type' | 'url' | 'quality'>[] = qualities.map(quality => ({ ...source[0], quality, url: `https://example.test/${quality}.m3u8` }))
   sources.push({ ...source[0]!, type: 'auto', quality: 99999, url: 'https://example.test/original.mp4' })
   await data.initialize('video', sources, 2)
   expect(clipperUrls[clipperUrls.length - 1]).toBe(`https://example.test/${expected}.m3u8`)
@@ -624,7 +675,7 @@ it('缓存按像素预算淘汰旧帧，并保留最近访问的帧', async () =
   expect(data.debug.value?.samples.find(sample => sample.time === 3)?.state).toBe('idle')
   expect(data.debug.value?.samples.find(sample => sample.time === 159)?.state).toBe('cached')
   expect(frames[frames.length - 1]?.img.close).not.toHaveBeenCalled()
-  data.destory()
+  data.destroy()
   for (const bitmap of live)
     expect(bitmap.close).toHaveBeenCalledOnce()
 })
@@ -701,7 +752,7 @@ it.each([
   expect(bitmaps.some(bitmap => vi.mocked(bitmap.close).mock.calls.length > 0)).toBe(true)
 })
 
-it('销毁期间创建完成的位图被释放，不写回缓存', async () => {
+it('作用域销毁后，迟到的位图被释放且不写回缓存', async () => {
   let finish!: (value: ImageBitmap) => void
   vi.stubGlobal('createImageBitmap', () => new Promise(resolve => finish = resolve))
   const pending = request(20)
@@ -709,7 +760,7 @@ it('销毁期间创建完成的位图被释放，不写回缓存', async () => {
   const decoded = result(20)
   seeks[0]!.resolve(decoded)
   await flush()
-  data.destory()
+  scope.stop()
   const bitmap = { close: vi.fn() } as unknown as ImageBitmap
   finish(bitmap)
   expect(await pending).toBeUndefined()
@@ -801,7 +852,7 @@ it('换源准备期间清除旧刻度，迟到任务不污染新视频', async (
   pendingOpens[0]!()
   await next
   expect(data.debug.value?.samples.every(sample => sample.state === 'idle')).toBe(true)
-  data.destory()
+  data.destroy()
   expect(data.debug.value).toBeUndefined()
 })
 
@@ -1021,6 +1072,6 @@ it('未转码视频仅标记预览不可用，不构造采样器也不报错，�
   expect(data.isInited.value).toBe(true)
   expect(clipperUrls).toEqual(['https://example.test/video.m3u8'])
 
-  data.destory()
+  data.destroy()
   expect(data.availability.value).toEqual({ kind: 'idle' })
 })

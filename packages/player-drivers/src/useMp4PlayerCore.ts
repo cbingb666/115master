@@ -7,7 +7,7 @@ import { useMp4PlaybackDetails } from './useMp4PlaybackDetails.js'
 import { useNativePlayerCore } from './useNativePlayerCore.js'
 
 /** 使用现有 video 和媒体控制，只由 xgplayer-mp4 负责分段加载与 MSE。 */
-export function useMp4PlayerCore(environment: PlayerDriverEnvironment, reducedBuffer = false) {
+export function useMp4PlayerCore(environment: PlayerDriverEnvironment, reducedBuffer = false, preview = false) {
   const native = useNativePlayerCore(environment, fail)
   let mp4: InstanceType<typeof MP4Plugin.MP4> | undefined
   let destroyed = false
@@ -81,8 +81,8 @@ export function useMp4PlayerCore(environment: PlayerDriverEnvironment, reducedBu
         throw new DOMException('MP4 initialization canceled', 'AbortError')
       mp4 = new MP4Plugin.MP4({
         media: getVideo(),
-        maxBufferLength: reducedBuffer ? 6 : 15,
-        bufferBehind: reducedBuffer ? 3 : 5,
+        maxBufferLength: reducedBuffer || preview ? 6 : 15,
+        bufferBehind: reducedBuffer || preview ? 3 : 5,
         preferMMS: true,
         enableWorker: false,
         reqOptions: { credentials: environment.requestCredentials ?? 'same-origin' },
@@ -167,6 +167,14 @@ export function useMp4PlayerCore(environment: PlayerDriverEnvironment, reducedBu
           fail(error)
       }
     },
+    promotePlayback: preview && !reducedBuffer
+      ? () => {
+          if (mp4) {
+            mp4._config.maxBufferLength = 15
+            mp4._config.bufferBehind = 5
+          }
+        }
+      : undefined,
     destroy: () => {
       if (destroyPromise)
         return destroyPromise

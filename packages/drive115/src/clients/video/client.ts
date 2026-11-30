@@ -39,12 +39,13 @@ export class VideoApiClient extends BaseApiClient {
   /** 获取原文件地址 (Pro 下载，无限制下载大小) */
   async proPostAppChromeDownurl(
     pickcode: string,
+    signal?: AbortSignal,
   ): Promise<DownloadResult> {
     const { tm, encoded, encodedData: data } = this.proApiEncodeData({ pickcode })
 
     const result = await this.guard(this.postDecoded(
       new URL(`/app/chrome/downurl?t=${tm}&c=9999`, URL_115.PRO_API).href,
-      { body: data },
+      { body: data, signal },
       async (response, observe) => {
         const payload: unknown = await response.json()
         observe(payload)
@@ -195,15 +196,17 @@ export class VideoApiClient extends BaseApiClient {
   }
 
   /** 获取下载地址 */
-  async getFileDownloadUrl(pickcode: string): Promise<DownloadResult> {
+  async getFileDownloadUrl(pickcode: string, signal?: AbortSignal): Promise<DownloadResult> {
+    signal?.throwIfAborted()
     try {
-      return await this.proPostAppChromeDownurl(pickcode)
+      return await this.proPostAppChromeDownurl(pickcode, signal)
     }
     catch (error) {
+      signal?.throwIfAborted()
       if (this.deps.allowDownloadFallback?.(error) === false)
         throw error
       this.deps.logger?.warn('第一种获取下载链接失败')
-      return await this.webApiFilesDownload(pickcode)
+      return await this.webApiFilesDownload(pickcode, signal)
     }
   }
 

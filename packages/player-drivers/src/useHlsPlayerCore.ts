@@ -27,8 +27,12 @@ const DEFAULT_CONFIG: Partial<HlsConfig> = {
 /**
  * HLS 播放器核心
  */
-export function useHlsPlayerCore(environment: PlayerDriverEnvironment) {
+export function useHlsPlayerCore(
+  environment: PlayerDriverEnvironment,
+  preview = false,
+) {
   const hlsRef = shallowRef<Hls | null>(null)
+  const playbackConfig = { ...DEFAULT_CONFIG, ...environment.hlsConfig }
 
   /** 继承原生驱动 */
   let failed = false
@@ -69,28 +73,32 @@ export function useHlsPlayerCore(environment: PlayerDriverEnvironment) {
   /** 方法 */
   const methods: PlayerCoreMethods = {
     ...videoNative,
-    init: async (
-      container: HTMLDivElement,
-      config: Partial<HlsConfig> = {},
-    ) => {
+    init: async (container) => {
       if (destroyed)
         throw new DOMException('HLS core destroyed', 'AbortError')
       await videoNative.init(container)
       if (destroyed)
         throw new DOMException('HLS initialization canceled', 'AbortError')
-      hlsRef.value = new Hls({
-        ...DEFAULT_CONFIG,
-        ...environment.hlsConfig,
-        ...config,
-      })
+      hlsRef.value = new Hls(preview
+        ? {
+            ...playbackConfig,
+            maxBufferLength: 4,
+            maxMaxBufferLength: 8,
+            maxBufferSize: 2 * 1024 * 1024,
+            backBufferLength: 0,
+            lowLatencyMode: false,
+          }
+        : playbackConfig)
       hlsRef.value.on(Hls.Events.ERROR, onHlsError)
       hlsRef.value.on(Hls.Events.AUDIO_TRACK_LOADED, clearAudioWarning)
     },
     load: (url: string, lastTime?: number, autoPlay = videoNative.autoPlay.value) => {
       failed = false
       clearAudioWarning()
-      const videoElement = videoNative.getRenderElement() as HTMLVideoElement
+      const videoElement = videoNative.renderElementRef.value
       const hls = getHlsRef()
+      if (!videoElement)
+        throw new Error('HLS video is not initialized')
       const loading = videoNative.loadWithPromise(videoElement, methods.play, lastTime, autoPlay)
       videoElement.autoplay = false
       hls.loadSource(url)
@@ -100,6 +108,9 @@ export function useHlsPlayerCore(environment: PlayerDriverEnvironment) {
       videoElement.volume = videoNative.volume.value / 100
       return loading
     },
+    promotePlayback: preview
+      ? () => Object.assign(getHlsRef().config, { maxBufferSize: Hls.DefaultConfig.maxBufferSize, ...playbackConfig })
+      : undefined,
     destroy: async () => {
       destroyed = true
       clearAudioWarning()

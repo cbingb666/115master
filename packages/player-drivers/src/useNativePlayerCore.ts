@@ -8,7 +8,10 @@ import { useCatchVideoFramedDropped, useCatchVideoTrackLoss } from './useCatchVi
 /**
  * 原生播放器核心
  */
-export function useNativePlayerCore(environment: PlayerDriverEnvironment, onError?: (error: unknown) => void) {
+export function useNativePlayerCore(
+  environment: PlayerDriverEnvironment,
+  onError?: (error: unknown) => void,
+) {
   /** 视频元素 */
   const renderElementRef = shallowRef<HTMLVideoElement>()
 
@@ -121,6 +124,11 @@ export function useNativePlayerCore(environment: PlayerDriverEnvironment, onErro
     eventMitt.emit(EVENTS.CANPLAY, undefined)
   }
 
+  function markMetadataReady() {
+    if (state.manualStart.value === 'pending')
+      state.manualStart.value = 'ready'
+  }
+
   const eventHanldes: Record<string, (event: Event) => void> = {
     play: () => {
       state.manualStart.value = 'none'
@@ -147,10 +155,7 @@ export function useNativePlayerCore(environment: PlayerDriverEnvironment, onErro
       state.isLoading.value = true
       eventMitt.emit(EVENTS.WAITING, undefined)
     },
-    loadedmetadata: () => {
-      if (state.manualStart.value === 'pending')
-        state.manualStart.value = 'ready'
-    },
+    loadedmetadata: markMetadataReady,
     canplay: markCanPlay,
     seeking: () => {
       state.isLoading.value = true
@@ -187,7 +192,12 @@ export function useNativePlayerCore(environment: PlayerDriverEnvironment, onErro
     }
   }
 
-  function loadWithPromise(videoElement: HTMLVideoElement, play: () => Promise<void>, lastTime?: number, autoPlay = state.autoPlay.value) {
+  function loadWithPromise(
+    videoElement: HTMLVideoElement,
+    play: () => Promise<void>,
+    lastTime?: number,
+    autoPlay = state.autoPlay.value,
+  ) {
     cancelPendingLoad()
     finishPendingSeeks()
     startLoading(autoPlay)
@@ -200,9 +210,10 @@ export function useNativePlayerCore(environment: PlayerDriverEnvironment, onErro
         state.videoWidth.value = videoElement.videoWidth
         state.videoHeight.value = videoElement.videoHeight
         if (lastTime !== undefined || state.currentTime.value > 0) {
-          videoElement.currentTime = toNativeSeekTime(lastTime ?? state.currentTime.value, videoElement.duration)
-          state.currentTime.value = videoElement.currentTime
+          const time = lastTime ?? state.currentTime.value
+          videoElement.currentTime = toNativeSeekTime(time, videoElement.duration)
         }
+        state.currentTime.value = videoElement.currentTime
         resolve()
         if (autoPlay) {
           void play().catch((error) => {
@@ -238,6 +249,7 @@ export function useNativePlayerCore(environment: PlayerDriverEnvironment, onErro
     init: async (container) => {
       /** Chromium 将画中画窗口创建的视频移回主窗口后，play() 的 Promise 可能一直等待。 */
       const videoElement = document.createElement('video')
+      videoElement.playsInline = true
       container.appendChild(videoElement)
       videoElement.style.width = '100%'
       videoElement.style.height = '100%'
@@ -255,8 +267,8 @@ export function useNativePlayerCore(environment: PlayerDriverEnvironment, onErro
       methods.setMute(state.muted.value)
       // 初始化自动播放
       videoElement.autoplay = autoPlay
-      const loading = loadWithPromise(videoElement, methods.play, lastTime, autoPlay)
       checkPausedVideoTrack = environment.expectVideoTrack === true && !autoPlay
+      const loading = loadWithPromise(videoElement, methods.play, lastTime, autoPlay)
       // 初始化视频源
       videoElement.src = url
       // 初始化倍速（必须在src赋值后设置）
