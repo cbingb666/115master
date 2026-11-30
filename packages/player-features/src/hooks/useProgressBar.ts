@@ -15,8 +15,8 @@ export interface ProgressBarOptions {
 }
 
 export function useProgressBar(options: ProgressBarOptions) {
-  /** 是否拖拽中 */
-  const isDragging = shallowRef(false)
+  const dragPointerId = shallowRef<number>()
+  const isDragging = computed(() => dragPointerId.value !== undefined)
   /** 松手后等待跳转和画面交接 */
   const isSeeking = shallowRef(false)
   /** 是否在进度条内 */
@@ -37,7 +37,7 @@ export function useProgressBar(options: ProgressBarOptions) {
   const thumbnailRef = shallowRef<{ getCurrentFrameTime?: () => number | null, videoPreviewVisible?: boolean } | null>(null)
   const isVideoPreviewVisible = computed(() => thumbnailRef.value?.videoPreviewVisible ?? false)
   let pointerFrame: number | undefined
-  let pointerEvent: MouseEvent | undefined
+  let pointerEvent: PointerEvent | undefined
   let playback: { core: NonNullable<ProgressBarOptions['playerCore']['value']>, resume: boolean, paused: Promise<void> } | undefined
   let presentation: { frame: number, resolve: () => void } | undefined
 
@@ -68,6 +68,8 @@ export function useProgressBar(options: ProgressBarOptions) {
     isSeeking.value = false
     cancelPresentation()
     cancelPointerFrame()
+    if (isDragging.value)
+      finishDragging()
     options.getThumbnailPreview()?.({ kind: 'leave' })
   })
 
@@ -108,8 +110,8 @@ export function useProgressBar(options: ProgressBarOptions) {
     })
   }
 
-  /** 计算鼠标位置对应的进度 */
-  function calculatePosition(event: MouseEvent, element: HTMLElement) {
+  /** 计算指针位置对应的进度 */
+  function calculatePosition(event: PointerEvent, element: HTMLElement) {
     const rect = element.getBoundingClientRect()
     const position = (event.clientX - rect.left) / rect.width
     return Math.min(Math.max(position, 0), 1)
@@ -123,7 +125,7 @@ export function useProgressBar(options: ProgressBarOptions) {
   }
 
   /** 开始拖拽 */
-  function startDragging(position: number) {
+  function startDragging(position: number, pointerId: number) {
     cancelPointerFrame()
     cancelPresentation()
     isSeeking.value = false
@@ -136,13 +138,14 @@ export function useProgressBar(options: ProgressBarOptions) {
       : undefined
     options.setDragging(true)
     options.setDisabledHideOnMouseLeave(true)
-    isDragging.value = true
+    dragPointerId.value = pointerId
     originalProgress.value = progressValue.value
     dragProgress.value = position * 100
     previewTime.value = position * duration.value
     options.getThumbnailPreview()?.({ kind: 'observe', time: previewTime.value, observedAt: performance.now() })
-    document.addEventListener('mousemove', handleGlobalMouseMove)
-    document.addEventListener('mouseup', handleGlobalMouseUp)
+    document.addEventListener('pointermove', handleGlobalPointerMove)
+    document.addEventListener('pointerup', handleGlobalPointerUp)
+    document.addEventListener('pointercancel', handleGlobalPointerCancel)
   }
 
   /** 更新拖拽 */
@@ -153,39 +156,28 @@ export function useProgressBar(options: ProgressBarOptions) {
     previewTime.value = position * duration.value
   }
 
-  /** 停止拖拽 */
-  function stopDragging(position: number) {
-    if (isDragging.value) {
-      /** 优先使用缩略图的时间（如果存在且可见） */
-      const thumbnailFrameTime = thumbnailRef.value?.getCurrentFrameTime?.()
-      const finalTime = thumbnailFrameTime ?? (position * duration.value)
-      dragProgress.value = duration.value > 0 ? finalTime / duration.value * 100 : 0
-      const session = playback
-      if (session) {
-        isSeeking.value = true
-        void commitSeek(session, finalTime)
-      }
-      previewProgress.value = position * 100
-      previewTime.value = finalTime
-    }
-    isDragging.value = false
+  function finishDragging() {
+    dragPointerId.value = undefined
     options.setDragging(false)
     options.setDisabledHideOnMouseLeave(false)
+    document.removeEventListener('pointermove', handleGlobalPointerMove)
+    document.removeEventListener('pointerup', handleGlobalPointerUp)
+    document.removeEventListener('pointercancel', handleGlobalPointerCancel)
   }
 
-  async function commitSeek(session: NonNullable<typeof playback>, time: number) {
+  async function settlePlayback(session: NonNullable<typeof playback>, time?: number) {
     try {
       await session.paused
       if (playback !== session || options.playerCore.value !== session.core)
         return
-      const seek = session.core.seek(time)
+      const seek = time === undefined ? undefined : session.core.seek(time)
       const resume = session.resume ? session.core.play() : undefined
       const [outcome] = await Promise.all([seek, resume])
-      if (outcome !== 'cancelled' && playback === session && options.playerCore.value === session.core && session.core.getRenderElement())
+      if (seek && outcome !== 'cancelled' && playback === session && options.playerCore.value === session.core && session.core.getRenderElement())
         await waitForPresentation()
     }
     catch (error) {
-      xPlayerLogger.warn('拖动跳转失败', error)
+      xPlayerLogger.warn(time === undefined ? '取消拖动后恢复播放失败' : '拖动跳转失败', error)
     }
     finally {
       if (playback === session) {
@@ -211,16 +203,16 @@ export function useProgressBar(options: ProgressBarOptions) {
     }
   }
 
-  /** BarWrapper 鼠标按下 */
-  function handleBarWrapperMouseDown(event: MouseEvent) {
-    if (event.button !== 0 || isDragging.value || !progressBarWrapperRef.value)
+  function handleBarWrapperPointerDown(event: PointerEvent) {
+    if (!event.isPrimary || event.button !== 0 || isDragging.value || !progressBarWrapperRef.value)
       return
     const position = calculatePosition(event, progressBarWrapperRef.value)
-    startDragging(position)
+    startDragging(position, event.pointerId)
   }
 
-  /** BarWrapper 鼠标进入 */
-  function handleBarWrapperMouseEnter(event: MouseEvent) {
+  function handleBarWrapperPointerEnter(event: PointerEvent) {
+    if (event.pointerType === 'touch')
+      return
     isInProgressBar.value = true
     if (!isDragging.value && progressBarWrapperRef.value)
       updatePreview(calculatePosition(event, progressBarWrapperRef.value))
@@ -229,15 +221,15 @@ export function useProgressBar(options: ProgressBarOptions) {
     }
   }
 
-  /** BarWrapper 鼠标移动 */
-  function handleBarWrapperMouseMove(event: MouseEvent) {
-    if (isDragging.value || !progressBarWrapperRef.value)
+  function handleBarWrapperPointerMove(event: PointerEvent) {
+    if (event.pointerType === 'touch' || isDragging.value || !progressBarWrapperRef.value)
       return
     schedulePointerUpdate(event)
   }
 
-  /** BarWrapper 鼠标离开 */
-  function handleBarWrapperMouseLeave() {
+  function handleBarWrapperPointerLeave(event?: PointerEvent) {
+    if (event?.pointerType === 'touch')
+      return
     isInProgressBar.value = false
     if (!isDragging.value)
       cancelPointerFrame()
@@ -246,11 +238,11 @@ export function useProgressBar(options: ProgressBarOptions) {
 
   watch(progressBarWrapperRef, (element) => {
     if (!element && isInProgressBar.value)
-      handleBarWrapperMouseLeave()
+      handleBarWrapperPointerLeave()
   }, { flush: 'sync' })
 
   /** 悬停与拖动共用一帧，始终使用最新位置。 */
-  function schedulePointerUpdate(event: MouseEvent) {
+  function schedulePointerUpdate(event: PointerEvent) {
     pointerEvent = event
     if (pointerFrame !== undefined)
       return
@@ -266,25 +258,42 @@ export function useProgressBar(options: ProgressBarOptions) {
     })
   }
 
-  /** 全局鼠标移动 */
-  function handleGlobalMouseMove(event: MouseEvent) {
-    if (isDragging.value)
+  function handleGlobalPointerMove(event: PointerEvent) {
+    if (event.pointerId === dragPointerId.value)
       schedulePointerUpdate(event)
   }
 
-  /** 全局鼠标松开 */
-  function handleGlobalMouseUp(event: MouseEvent) {
+  function handleGlobalPointerUp(event: PointerEvent) {
+    if (event.pointerId !== dragPointerId.value)
+      return
+
     cancelPointerFrame()
-    document.removeEventListener('mousemove', handleGlobalMouseMove)
-    document.removeEventListener('mouseup', handleGlobalMouseUp)
     const position = progressBarWrapperRef.value
       ? calculatePosition(event, progressBarWrapperRef.value)
       : dragProgress.value / 100
     options.getThumbnailPreview()?.({ kind: 'observe', time: position * duration.value, observedAt: performance.now() })
-    stopDragging(position)
-    if (!isInProgressBar.value) {
-      hidePreview()
+    const finalTime = thumbnailRef.value?.getCurrentFrameTime?.() ?? position * duration.value
+    dragProgress.value = duration.value > 0 ? finalTime / duration.value * 100 : 0
+    if (playback) {
+      isSeeking.value = true
+      void settlePlayback(playback, finalTime)
     }
+    previewProgress.value = position * 100
+    previewTime.value = finalTime
+    finishDragging()
+    if (!isInProgressBar.value)
+      hidePreview()
+  }
+
+  function handleGlobalPointerCancel(event: PointerEvent) {
+    if (event.pointerId !== dragPointerId.value)
+      return
+
+    cancelPointerFrame()
+    finishDragging()
+    hidePreview()
+    if (playback)
+      void settlePlayback(playback)
   }
 
   /** 设置缩略图组件引用 */
@@ -297,8 +306,8 @@ export function useProgressBar(options: ProgressBarOptions) {
     playback = undefined
     cancelPresentation()
     cancelPointerFrame()
-    document.removeEventListener('mousemove', handleGlobalMouseMove)
-    document.removeEventListener('mouseup', handleGlobalMouseUp)
+    if (isDragging.value)
+      finishDragging()
   })
 
   return {
@@ -320,10 +329,10 @@ export function useProgressBar(options: ProgressBarOptions) {
 
     // 方法
     waitDragEnd,
-    handleBarWrapperMouseDown,
-    handleBarWrapperMouseEnter,
-    handleBarWrapperMouseMove,
-    handleBarWrapperMouseLeave,
+    handleBarWrapperPointerDown,
+    handleBarWrapperPointerEnter,
+    handleBarWrapperPointerMove,
+    handleBarWrapperPointerLeave,
     setThumbnailRef,
   }
 }

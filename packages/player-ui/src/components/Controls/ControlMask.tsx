@@ -36,11 +36,20 @@ export default defineComponent({
       zoom,
     } = usePlayerContext()
     const panGesture = shallowRef<PanGesture>()
+    let revealControlsPointerId: number | undefined
     let clickSuppression: 'none' | 'double-click' | 'click-and-double-click' = 'none'
 
-    function startPan(event: PointerEvent) {
-      if (!event.isPrimary || event.button !== 0 || event.target !== event.currentTarget || panGesture.value)
+    function handlePointerDown(event: PointerEvent) {
+      if (!event.isPrimary)
         return
+
+      revealControlsPointerId = undefined
+      if (event.button !== 0 || event.target !== event.currentTarget || panGesture.value)
+        return
+
+      if (event.pointerType === 'touch' && !controls.visible.value)
+        revealControlsPointerId = event.pointerId
+
       if (clickSuppression === 'click-and-double-click')
         clickSuppression = 'double-click'
       const target = event.currentTarget
@@ -81,12 +90,19 @@ export default defineComponent({
       endPan(event)
     }
 
+    function cancelPointer(event: PointerEvent) {
+      if (revealControlsPointerId === event.pointerId)
+        revealControlsPointerId = undefined
+      endPan(event)
+    }
+
     function cancelPan() {
       const gesture = panGesture.value
       if (!gesture)
         return
 
       const { target, pointerId } = gesture
+      revealControlsPointerId = undefined
       panGesture.value = undefined
       clickSuppression = 'click-and-double-click'
       if (target.hasPointerCapture(pointerId))
@@ -100,11 +116,21 @@ export default defineComponent({
     onScopeDispose(cancelPan)
 
     function handleClick(event: MouseEvent) {
+      const revealControls = event instanceof PointerEvent
+        && event.pointerType === 'touch'
+        && event.pointerId === revealControlsPointerId
+      if (revealControls)
+        revealControlsPointerId = undefined
+
       if (event.target !== event.currentTarget || clickSuppression === 'click-and-double-click')
         return
 
       if (event.detail === 1)
         clickSuppression = 'none'
+      if (revealControls) {
+        controls.wake()
+        return
+      }
       player.value?.togglePlay()
     }
 
@@ -122,10 +148,10 @@ export default defineComponent({
         ]}
         data-app-player-play-area=""
         onWheel={event => emit('wheel', event)}
-        onPointerdown={startPan}
+        onPointerdown={handlePointerDown}
         onPointermove={movePan}
         onPointerup={finishPan}
-        onPointercancel={endPan}
+        onPointercancel={cancelPointer}
         onLostpointercapture={endPan}
         onClick={handleClick}
         onDblclick={handleDoubleClick}

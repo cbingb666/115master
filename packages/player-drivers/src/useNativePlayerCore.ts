@@ -1,6 +1,6 @@
 import type { PlayerCoreMethods } from '@115master/player-session'
 import type { PlayerDriverEnvironment } from './environment.js'
-import { EVENTS, PlayerCoreType, usePlayerCoreState } from '@115master/player-session'
+import { EVENTS, PlayerCoreType, usePlayerCoreState, VIDEO_CATCH_ERROES } from '@115master/player-session'
 import { shallowRef } from 'vue'
 import { toNativeSeekTime } from './nativeSeekTime.js'
 import { useCatchVideoFramedDropped, useCatchVideoTrackLoss } from './useCatchVideo.js'
@@ -20,6 +20,7 @@ export function useNativePlayerCore(environment: PlayerDriverEnvironment, onErro
 
   let revision = 0
   let pendingLoad: { reject: (error: unknown) => void, cleanup: () => void } | undefined
+  let checkPausedVideoTrack = false
   const pendingSeeks = new Set<() => void>()
 
   function finishPendingSeeks() {
@@ -105,6 +106,16 @@ export function useNativePlayerCore(environment: PlayerDriverEnvironment, onErro
   }
 
   function markCanPlay() {
+    const video = renderElementRef.value
+    if (checkPausedVideoTrack && video?.paused) {
+      if (pendingLoad || video.seeking || video.readyState < video.HAVE_CURRENT_DATA)
+        return
+      checkPausedVideoTrack = false
+      if (video.videoWidth === 0 && video.videoHeight === 0) {
+        reportError(VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS)
+        return
+      }
+    }
     state.isLoading.value = false
     state.canplay.value = true
     eventMitt.emit(EVENTS.CANPLAY, undefined)
@@ -149,6 +160,8 @@ export function useNativePlayerCore(environment: PlayerDriverEnvironment, onErro
       state.isLoading.value = false
       finishPendingSeeks()
       eventMitt.emit(EVENTS.SEEKED, undefined)
+      if (checkPausedVideoTrack)
+        markCanPlay()
     },
     timeupdate: () => {
       state.currentTime.value = renderElementRef.value?.currentTime ?? 0
@@ -243,6 +256,7 @@ export function useNativePlayerCore(environment: PlayerDriverEnvironment, onErro
       // 初始化自动播放
       videoElement.autoplay = autoPlay
       const loading = loadWithPromise(videoElement, methods.play, lastTime, autoPlay)
+      checkPausedVideoTrack = environment.expectVideoTrack === true && !autoPlay
       // 初始化视频源
       videoElement.src = url
       // 初始化倍速（必须在src赋值后设置）

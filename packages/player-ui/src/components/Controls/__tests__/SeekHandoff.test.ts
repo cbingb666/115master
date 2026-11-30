@@ -64,13 +64,13 @@ function mountControls() {
   const highlight = track.querySelector<HTMLElement>('[data-app-player-progress-value] + div')!
 
   async function startDrag() {
-    track.dispatchEvent(new MouseEvent('mouseenter', { clientX: 30 }))
-    track.dispatchEvent(new MouseEvent('mousedown', { clientX: 30 }))
+    track.dispatchEvent(new PointerEvent('pointerenter', { clientX: 30 }))
+    track.dispatchEvent(new PointerEvent('pointerdown', { isPrimary: true, clientX: 30 }))
     await nextTick()
   }
 
   async function releaseDrag() {
-    document.dispatchEvent(new MouseEvent('mouseup', { clientX: 60 }))
+    document.dispatchEvent(new PointerEvent('pointerup', { clientX: 60 }))
     await nextTick()
   }
 

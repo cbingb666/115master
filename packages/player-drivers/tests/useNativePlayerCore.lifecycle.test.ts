@@ -52,11 +52,11 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-async function setup(totalVideoFrames: number) {
+async function setup(totalVideoFrames: number, expectVideoTrack?: boolean) {
   const eventMitt = new EventMitt<MediaEvents>()
   const errors = vi.fn()
   eventMitt.on(EVENTS.ERROR, errors)
-  const environment = { events: eventMitt, logger: new Logger('test') }
+  const environment = { events: eventMitt, logger: new Logger('test'), expectVideoTrack }
   const scope = effectScope()
   scopes.push(scope)
   const core = scope.run(() => useNativePlayerCore(environment))!
@@ -169,6 +169,41 @@ it('回退加载同步恢复断点并保持暂停，不修改自动播放偏好'
   expect(core.currentTime.value).toBe(video.currentTime)
   expect(core.autoPlay.value).toBe(true)
   expect(video.autoplay).toBe(false)
+  expect(play).not.toHaveBeenCalled()
+})
+
+it.each([
+  { expectVideoTrack: true, width: 0, height: 0, missing: true },
+  { expectVideoTrack: true, width: 640, height: 360, missing: false },
+  { expectVideoTrack: undefined, width: 0, height: 0, missing: false },
+])('暂停加载完成定位后检查视频轨道（预期视频 $expectVideoTrack，宽度 $width）', async ({ expectVideoTrack, width, height, missing }) => {
+  const { core, video, errors } = await setup(0, expectVideoTrack)
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+  let readyState: number = video.HAVE_METADATA
+  let seeking = false
+  Object.defineProperties(video, {
+    readyState: { get: () => readyState },
+    seeking: { get: () => seeking },
+    videoWidth: { value: width },
+    videoHeight: { value: height },
+  })
+  const loading = core.load('/selected.mp4', 2.49, false)
+  video.dispatchEvent(new Event('loadedmetadata'))
+  await loading
+
+  video.dispatchEvent(new Event('canplay'))
+  expect(errors).not.toHaveBeenCalled()
+
+  readyState = video.HAVE_ENOUGH_DATA
+  seeking = true
+  video.dispatchEvent(new Event('canplay'))
+  expect(errors).not.toHaveBeenCalled()
+
+  seeking = false
+  video.dispatchEvent(new Event('seeked'))
+  expect(errors.mock.calls).toEqual(missing ? [[VIDEO_CATCH_ERROES.VIDEO_TRACK_LOSS]] : [])
+  expect(core.canplay.value).toBe(!missing)
+  expect(core.paused.value).toBe(true)
   expect(play).not.toHaveBeenCalled()
 })
 

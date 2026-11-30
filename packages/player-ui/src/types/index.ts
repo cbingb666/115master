@@ -1,6 +1,6 @@
 import type { PlayerDriverEnvironment } from '@115master/player-drivers'
 import type { ShortcutsExt, ShortcutsPreference, Subtitle, SubtitleAppearance, SubtitleSearchResult, ThumbnailDebugSnapshot, ThumbnailPreview, ThumbnailRequest } from '@115master/player-features'
-import type { PlaybackEvent, PreferredPlayerCore, VideoSource } from '@115master/player-session'
+import type { DriverEnvironment, PlaybackEvent, PreferredPlayerCore, VideoSource } from '@115master/player-session'
 import type { ActionMenuGroup } from '@115master/ui'
 import type { Ref } from 'vue'
 import type { PlayerWarning } from '../components/Controls/SourceWarning'
@@ -8,7 +8,7 @@ import type { PlayerWarning } from '../components/Controls/SourceWarning'
 export type { Subtitle, SubtitleAppearance, SubtitleSearchResult, ThumbnailDebugSnapshot, ThumbnailFrame, ThumbnailPreview, ThumbnailRequest, ThumbnailSampleState } from '@115master/player-features'
 export type { VideoSource } from '@115master/player-session'
 
-export type DriverOptions = Omit<PlayerDriverEnvironment, 'events' | 'logger' | 'isDiagnosticsVisible'>
+export type DriverOptions = Omit<PlayerDriverEnvironment, keyof DriverEnvironment | 'isDiagnosticsVisible'>
 
 export interface ProgressCuePresentation {
   controlsVisible: boolean

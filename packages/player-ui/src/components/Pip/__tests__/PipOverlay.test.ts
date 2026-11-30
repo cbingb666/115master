@@ -338,9 +338,9 @@ it('主窗口保留更多与文件操作，小窗共用播控而且主进度条�
   expect(ctx.controls.mainRef.value?.contains(track)).toBe(true)
   expect(ctx.controls.setLayerVisible.mock.calls).toEqual([['bar', true]])
 
-  track.dispatchEvent(new MouseEvent('mouseenter', { clientX: 20 }))
-  track.dispatchEvent(new MouseEvent('mousedown', { clientX: 30 }))
-  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 60 }))
+  track.dispatchEvent(new PointerEvent('pointerenter', { clientX: 20 }))
+  track.dispatchEvent(new PointerEvent('pointerdown', { isPrimary: true, clientX: 30 }))
+  document.dispatchEvent(new PointerEvent('pointerup', { clientX: 60 }))
   await vi.waitFor(() => expect(core.seek).toHaveBeenCalledWith(60))
   expect(ctx.rootProps.onThumbnailPreview).toHaveBeenCalledWith(expect.objectContaining({ kind: 'observe', time: 20 }))
 

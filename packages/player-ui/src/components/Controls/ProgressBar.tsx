@@ -67,7 +67,7 @@ export default defineComponent({
   },
 
   setup(props) {
-    const { progressBar, playerCore, rootProps } = usePlayerContext()
+    const { progressBar, playerCore, rootProps, logger } = usePlayerContext()
 
     /** 缩略图组件引用 */
     const thumbnailRef = ref<{ getCurrentFrameTime?: () => number | null } | null>(null)
@@ -88,15 +88,54 @@ export default defineComponent({
       previewTime,
       previewProgress,
       isPreviewVisible,
-      handleBarWrapperMouseDown,
-      handleBarWrapperMouseEnter,
-      handleBarWrapperMouseMove,
-      handleBarWrapperMouseLeave,
+      duration,
+      handleBarWrapperPointerDown,
+      handleBarWrapperPointerEnter,
+      handleBarWrapperPointerMove,
+      handleBarWrapperPointerLeave,
       setThumbnailRef,
     } = progressBar
 
     const isPositionPending = computed(() => isDragging.value || isSeeking.value)
     const displayedProgress = computed(() => isPositionPending.value ? dragProgress.value : progressValue.value)
+    const seekDuration = computed(() => Number.isFinite(duration.value) && duration.value > 0 ? duration.value : 0)
+    const canSeek = computed(() => canplay.value && seekDuration.value > 0)
+    const elapsed = computed(() => {
+      const fraction = displayedProgress.value / 100
+      return Number.isFinite(fraction) ? Math.max(0, Math.min(1, fraction)) * seekDuration.value : 0
+    })
+
+    function handleKey(event: KeyboardEvent) {
+      const core = playerCore.value
+      if (!core || !canSeek.value || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+        return
+
+      const step = Math.max(1, Math.min(300, rootProps.seekSeconds))
+      let target: number
+      switch (event.key) {
+        case 'ArrowLeft':
+        case 'ArrowDown':
+          target = elapsed.value - step
+          break
+        case 'ArrowRight':
+        case 'ArrowUp':
+          target = elapsed.value + step
+          break
+        case 'Home':
+          target = 0
+          break
+        case 'End':
+          target = seekDuration.value
+          break
+        default:
+          return
+      }
+
+      event.preventDefault()
+      event.stopPropagation()
+      if (!isDragging.value)
+        void core.seek(Math.max(0, Math.min(seekDuration.value, target))).catch(error => logger.warn('进度条跳转失败', error))
+    }
 
     /** 将 thumbnailRef 传递给 hook */
     watch(thumbnailRef, (newRef) => {
@@ -115,12 +154,21 @@ export default defineComponent({
         <div
           ref={props.immersive ? undefined : progressBarWrapperRef}
           data-app-player-progress-track=""
-          class={['relative flex items-center', props.immersive ? 'h-1' : 'h-10 cursor-pointer']}
+          class={['relative flex items-center', props.immersive ? 'h-1' : 'rounded-field h-10 touch-none cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white']}
           {...(!props.immersive && {
-            onMousedown: handleBarWrapperMouseDown,
-            onMouseenter: handleBarWrapperMouseEnter,
-            onMousemove: handleBarWrapperMouseMove,
-            onMouseleave: handleBarWrapperMouseLeave,
+            'role': 'slider',
+            'tabindex': canSeek.value ? 0 : -1,
+            'aria-label': '播放进度',
+            'aria-disabled': !canSeek.value,
+            'aria-valuemin': 0,
+            'aria-valuemax': seekDuration.value,
+            'aria-valuenow': elapsed.value,
+            'aria-valuetext': format.durationFromSeconds(elapsed.value),
+            'onKeydown': handleKey,
+            'onPointerdown': canSeek.value ? handleBarWrapperPointerDown : undefined,
+            'onPointerenter': handleBarWrapperPointerEnter,
+            'onPointermove': handleBarWrapperPointerMove,
+            'onPointerleave': handleBarWrapperPointerLeave,
           })}
         >
           <ProgressTrack

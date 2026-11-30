@@ -50,6 +50,7 @@ interface Selection {
   playerCoreType?: PlayerCoreType
   lastTime: number
   paused?: boolean
+  expectVideoTrack?: boolean
 }
 
 function isMp4BufferFull(error: unknown) {
@@ -114,6 +115,7 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
     index: number
     lastTime: number
     paused?: boolean
+    expectVideoTrack?: boolean
     reducedMp4Buffer?: boolean
     core?: CoreBinding
     loaded: boolean
@@ -150,7 +152,10 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
 
     try {
       const binding = scope.run(() => {
-        const adapter = options.createDriver(candidate.type, { events: driverEvents, logger }, {
+        const environment: DriverEnvironment = { events: driverEvents, logger }
+        if (candidate.type === PlayerCoreType.Native && attempt.expectVideoTrack)
+          environment.expectVideoTrack = true
+        const adapter = options.createDriver(candidate.type, environment, {
           reducedMp4Buffer: attempt.reducedMp4Buffer ?? false,
         })
         const { muted, volume, autoPlay, playbackRate } = options.preferences
@@ -300,6 +305,7 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
       index: nextIndex,
       lastTime,
       paused,
+      expectVideoTrack: attempt.expectVideoTrack,
       reducedMp4Buffer: retryMp4,
       loaded: false,
       failed: false,
@@ -352,7 +358,7 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
   const initializeVideo = async (next: Selection, keepPlayingIfUnavailable = false) => {
     if (disposed)
       return false
-    const { source, playerCoreType, lastTime, paused } = next
+    const { source, playerCoreType, lastTime, paused, expectVideoTrack } = next
     const hls = list.value.find(item => item.type === 'hls')
     const preferredCore = options.preferredCore()
     const candidates = getPlayerCandidates(options.support, source, hls, preferredCore, playerCoreType)
@@ -392,7 +398,7 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
       return true
     }
 
-    await runAttempt({ request, mediaId: options.mediaId(), candidates, index: 0, lastTime, paused, loaded: false, failed: false })
+    await runAttempt({ request, mediaId: options.mediaId(), candidates, index: 0, lastTime, paused, expectVideoTrack, loaded: false, failed: false })
     return true
   }
 
@@ -410,7 +416,12 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
       throw new Error('player is not found')
     }
     const currentTime = playbackTime()
-    const initializing = initializeVideo({ source, lastTime: currentTime, paused: playbackPaused() }, true)
+    const paused = playbackPaused()
+    const core = playerCore.value
+    const hasVideoDimensions = core && core.videoWidth > 0 && core.videoHeight > 0
+    const expectVideoTrack = paused && activeAttempt && isActive(activeAttempt)
+      && (activeAttempt.expectVideoTrack || (activeAttempt.core === active.value && hasVideoDimensions))
+    const initializing = initializeVideo({ source, lastTime: currentTime, paused, expectVideoTrack }, true)
     const request = revision
 
     const accepted = await initializing

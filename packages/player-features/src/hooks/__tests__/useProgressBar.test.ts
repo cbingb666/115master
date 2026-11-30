@@ -57,20 +57,20 @@ function mountProgress(paused = false, initialPreview = true) {
 
 it('悬停和连续拖动直接发送最新光标位置，不等待图片请求', () => {
   const { progress, frame, onThumbnailPreview } = mountProgress()
-  progress.handleBarWrapperMouseEnter(new MouseEvent('mouseenter'))
-  progress.handleBarWrapperMouseMove(new MouseEvent('mousemove', { clientX: 20 }))
+  progress.handleBarWrapperPointerEnter(new PointerEvent('pointerenter'))
+  progress.handleBarWrapperPointerMove(new PointerEvent('pointermove', { clientX: 20 }))
   frame()
   expect(onThumbnailPreview).toHaveBeenLastCalledWith({ kind: 'observe', time: 20, observedAt: expect.any(Number) })
-  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 30 }))
+  progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { isPrimary: true, clientX: 30 }))
   expect(onThumbnailPreview).toHaveBeenLastCalledWith({ kind: 'observe', time: 30, observedAt: expect.any(Number) })
-  document.dispatchEvent(new MouseEvent('mousemove', { clientX: 40 }))
+  document.dispatchEvent(new PointerEvent('pointermove', { clientX: 40 }))
   frame()
   expect(onThumbnailPreview).toHaveBeenLastCalledWith({ kind: 'observe', time: 40, observedAt: expect.any(Number) })
 })
 
 it('移除正在悬停的进度条时结束预览和悬停', async () => {
   const { progress, onThumbnailPreview } = mountProgress()
-  progress.handleBarWrapperMouseEnter(new MouseEvent('mouseenter'))
+  progress.handleBarWrapperPointerEnter(new PointerEvent('pointerenter'))
   expect(progress.isHovering.value).toBe(true)
   expect(progress.isPreviewVisible.value).toBe(true)
 
@@ -84,12 +84,12 @@ it('移除正在悬停的进度条时结束预览和悬停', async () => {
 
 it.each(['leave', 'source', 'core', 'unmount'] as const)('%s 结束预测观测', async (action) => {
   const { progress, frame, onThumbnailPreview, sources, ctx } = mountProgress()
-  progress.handleBarWrapperMouseEnter(new MouseEvent('mouseenter'))
-  progress.handleBarWrapperMouseMove(new MouseEvent('mousemove', { clientX: 20 }))
+  progress.handleBarWrapperPointerEnter(new PointerEvent('pointerenter'))
+  progress.handleBarWrapperPointerMove(new PointerEvent('pointermove', { clientX: 20 }))
   frame()
   onThumbnailPreview.mockClear()
   if (action === 'leave')
-    progress.handleBarWrapperMouseLeave()
+    progress.handleBarWrapperPointerLeave()
   else if (action === 'source')
     sources.value = []
   else if (action === 'core')
@@ -102,8 +102,8 @@ it.each(['leave', 'source', 'core', 'unmount'] as const)('%s 结束预测观测'
 
 it.each(['source', 'core'] as const)('%s 重置后旧排队位置不能重新激活预测', async (action) => {
   const { progress, frame, onThumbnailPreview, sources, ctx } = mountProgress()
-  progress.handleBarWrapperMouseEnter(new MouseEvent('mouseenter'))
-  progress.handleBarWrapperMouseMove(new MouseEvent('mousemove', { clientX: 20 }))
+  progress.handleBarWrapperPointerEnter(new PointerEvent('pointerenter'))
+  progress.handleBarWrapperPointerMove(new PointerEvent('pointermove', { clientX: 20 }))
   if (action === 'source')
     sources.value = []
   else
@@ -116,11 +116,11 @@ it.each(['source', 'core'] as const)('%s 重置后旧排队位置不能重新激
 
 it('松手使用原始光标位置更新预测，不把实际帧时间校正作为光标移动', async () => {
   const { progress, onThumbnailPreview, seek } = mountProgress()
-  progress.handleBarWrapperMouseEnter(new MouseEvent('mouseenter'))
+  progress.handleBarWrapperPointerEnter(new PointerEvent('pointerenter'))
   onThumbnailPreview.mockClear()
-  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 30 }))
+  progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { isPrimary: true, clientX: 30 }))
   progress.setThumbnailRef({ getCurrentFrameTime: () => 25 })
-  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 80 }))
+  document.dispatchEvent(new PointerEvent('pointerup', { clientX: 80 }))
   expect(progress.dragProgress.value).toBe(25)
   expect(onThumbnailPreview.mock.calls.map(([preview]) => preview).filter(preview => preview.kind === 'observe').map(preview => preview.time)).toEqual([30, 80])
   await vi.waitFor(() => expect(seek).toHaveBeenCalledWith(25))
@@ -131,8 +131,8 @@ it('松手后保持交接状态，跳转完成并经过绘制帧后再交回视�
   getRenderElement.mockReturnValue(document.createElement('canvas'))
   let finishSeek!: (result: SeekResult) => void
   seek.mockReturnValueOnce(new Promise(resolve => finishSeek = resolve))
-  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 10 }))
-  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 60 }))
+  progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { isPrimary: true, clientX: 10 }))
+  document.dispatchEvent(new PointerEvent('pointerup', { clientX: 60 }))
   expect(progress.isDragging.value).toBe(false)
   expect(progress.isSeeking.value).toBe(true)
   expect(progress.dragProgress.value).toBe(60)
@@ -152,24 +152,35 @@ it('先冻结画面再请求暂停，防止暂停的未磨皮帧覆盖当前画�
   const holdSeekPresentation = vi.fn()
   ctx.holdSeekPresentation = holdSeekPresentation
 
-  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 10 }))
+  progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { isPrimary: true, clientX: 10 }))
   expect(pause).toHaveBeenCalledOnce()
   expect(holdSeekPresentation).toHaveBeenCalledBefore(pause)
 })
 
 it.each([false, true])('按下立即暂停，松开恢复原播放状态（原暂停：%s）', async (paused) => {
   const { progress, pause, play, seek } = mountProgress(paused)
-  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 10 }))
+  progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { isPrimary: true, clientX: 10 }))
   expect(pause).toHaveBeenCalledOnce()
   expect(seek).not.toHaveBeenCalled()
-  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 50 }))
+  document.dispatchEvent(new PointerEvent('pointerup', { clientX: 50 }))
   await vi.waitFor(() => expect(seek).toHaveBeenCalledWith(50))
   expect(play).toHaveBeenCalledTimes(paused ? 0 : 1)
 })
 
+it('取消触屏拖动时恢复播放且不跳转，其他指针不能结束拖动', async () => {
+  const { progress, seek, play } = mountProgress()
+  progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: 10 }))
+  document.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch', pointerId: 8, clientX: 60 }))
+  expect(progress.isDragging.value).toBe(true)
+  document.dispatchEvent(new PointerEvent('pointercancel', { pointerType: 'touch', pointerId: 7 }))
+  await vi.waitFor(() => expect(play).toHaveBeenCalledOnce())
+  expect(progress.isDragging.value).toBe(false)
+  expect(seek).not.toHaveBeenCalled()
+})
+
 it('非左键按下不触发拖动或暂停', () => {
   const { progress, pause } = mountProgress()
-  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { button: 2, clientX: 10 }))
+  progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { isPrimary: true, button: 2, clientX: 10 }))
   expect(progress.isDragging.value).toBe(false)
   expect(pause).not.toHaveBeenCalled()
 })
@@ -178,9 +189,9 @@ it('快速松开时等待暂停完成再跳转和恢复播放', async () => {
   const { progress, pause, seek, play } = mountProgress()
   let finishPause!: () => void
   pause.mockReturnValueOnce(new Promise(resolve => finishPause = resolve))
-  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 10 }))
-  progress.handleBarWrapperMouseLeave()
-  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 60 }))
+  progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { isPrimary: true, clientX: 10 }))
+  progress.handleBarWrapperPointerLeave()
+  document.dispatchEvent(new PointerEvent('pointerup', { clientX: 60 }))
   expect(progress.isDragging.value).toBe(false)
   expect(seek).not.toHaveBeenCalled()
   expect(play).not.toHaveBeenCalled()
@@ -193,10 +204,10 @@ it('连续两次快速拖动等待先前暂停结束，只提交最后一次位�
   const { progress, pause, seek, play } = mountProgress()
   let finishPause!: () => void
   pause.mockReturnValueOnce(new Promise(resolve => finishPause = resolve))
-  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 10 }))
-  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 30 }))
-  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 40 }))
-  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 60 }))
+  progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { isPrimary: true, clientX: 10 }))
+  document.dispatchEvent(new PointerEvent('pointerup', { clientX: 30 }))
+  progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { isPrimary: true, clientX: 40 }))
+  document.dispatchEvent(new PointerEvent('pointerup', { clientX: 60 }))
   await Promise.resolve()
   await Promise.resolve()
   expect(seek).not.toHaveBeenCalled()
@@ -208,8 +219,8 @@ it('连续两次快速拖动等待先前暂停结束，只提交最后一次位�
 it('跳转失败后仍恢复拖动前的播放状态', async () => {
   const { progress, seek, play } = mountProgress()
   seek.mockRejectedValueOnce(new Error('跳转失败'))
-  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 10 }))
-  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 60 }))
+  progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { isPrimary: true, clientX: 10 }))
+  document.dispatchEvent(new PointerEvent('pointerup', { clientX: 60 }))
   await vi.waitFor(() => expect(play).toHaveBeenCalledOnce())
 })
 
@@ -217,8 +228,8 @@ it('松开时立即提交恢复意图，跳转完成后不覆盖用户后续的�
   const { progress, seek, play, pause } = mountProgress()
   let finishSeek!: (result: SeekResult) => void
   seek.mockReturnValueOnce(new Promise(resolve => finishSeek = resolve))
-  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 10 }))
-  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 60 }))
+  progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { isPrimary: true, clientX: 10 }))
+  document.dispatchEvent(new PointerEvent('pointerup', { clientX: 60 }))
   await vi.waitFor(() => expect(seek).toHaveBeenCalledOnce())
   expect(play).toHaveBeenCalledOnce()
   await pause()
@@ -233,8 +244,8 @@ it.each(['unmount', 'core'] as const)('暂停尚未完成时 %s 不再提交旧�
   const { progress, pause, seek, play, ctx } = mountProgress()
   let finishPause!: () => void
   pause.mockReturnValueOnce(new Promise(resolve => finishPause = resolve))
-  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 10 }))
-  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 60 }))
+  progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { isPrimary: true, clientX: 10 }))
+  document.dispatchEvent(new PointerEvent('pointerup', { clientX: 60 }))
   if (action === 'unmount')
     app.unmount()
   else
@@ -248,27 +259,27 @@ it.each(['unmount', 'core'] as const)('暂停尚未完成时 %s 不再提交旧�
 
 it('拖动事件按帧合并，松开后不再执行排队更新', async () => {
   const { progress, callbacks, rect, seek, frame } = mountProgress()
-  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 10 }))
+  progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { isPrimary: true, clientX: 10 }))
   rect.mockClear()
   for (let x = 20; x <= 30; x++)
-    document.dispatchEvent(new MouseEvent('mousemove', { clientX: x }))
+    document.dispatchEvent(new PointerEvent('pointermove', { clientX: x }))
   expect(rect).not.toHaveBeenCalled()
   expect(callbacks.size).toBe(1)
   frame()
   expect(progress.previewTime.value).toBe(30)
   expect(rect).toHaveBeenCalledOnce()
-  document.dispatchEvent(new MouseEvent('mousemove', { clientX: 40 }))
-  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 50 }))
+  document.dispatchEvent(new PointerEvent('pointermove', { clientX: 40 }))
+  document.dispatchEvent(new PointerEvent('pointerup', { clientX: 50 }))
   await vi.waitFor(() => expect(seek).toHaveBeenCalledWith(50))
   expect(callbacks.size).toBe(0)
 })
 
 it('悬停移动按帧使用最新位置，停下后仍显示最后一个事件的位置', () => {
   const { progress, callbacks, rect, frame } = mountProgress()
-  progress.handleBarWrapperMouseEnter(new MouseEvent('mouseenter'))
+  progress.handleBarWrapperPointerEnter(new PointerEvent('pointerenter'))
   rect.mockClear()
   for (let x = 20; x <= 30; x++)
-    progress.handleBarWrapperMouseMove(new MouseEvent('mousemove', { clientX: x }))
+    progress.handleBarWrapperPointerMove(new PointerEvent('pointermove', { clientX: x }))
   expect(rect).not.toHaveBeenCalled()
   expect(callbacks.size).toBe(1)
   frame()
@@ -280,11 +291,11 @@ it('悬停移动按帧使用最新位置，停下后仍显示最后一个事件�
 
 it.each(['leave', 'unmount'] as const)('%s 取消悬停的待绘制更新', (action) => {
   const { progress, callbacks, frame } = mountProgress()
-  progress.handleBarWrapperMouseEnter(new MouseEvent('mouseenter'))
-  progress.handleBarWrapperMouseMove(new MouseEvent('mousemove', { clientX: 30 }))
+  progress.handleBarWrapperPointerEnter(new PointerEvent('pointerenter'))
+  progress.handleBarWrapperPointerMove(new PointerEvent('pointermove', { clientX: 30 }))
   expect(callbacks.size).toBe(1)
   if (action === 'leave')
-    progress.handleBarWrapperMouseLeave()
+    progress.handleBarWrapperPointerLeave()
   else
     app.unmount()
   expect(callbacks.size).toBe(0)
@@ -294,13 +305,13 @@ it.each(['leave', 'unmount'] as const)('%s 取消悬停的待绘制更新', (act
 
 it('悬停切换到拖动时取消旧位置，离开进度条后仍跟随拖动', () => {
   const { progress, callbacks, frame } = mountProgress()
-  progress.handleBarWrapperMouseEnter(new MouseEvent('mouseenter'))
-  progress.handleBarWrapperMouseMove(new MouseEvent('mousemove', { clientX: 20 }))
-  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 30 }))
+  progress.handleBarWrapperPointerEnter(new PointerEvent('pointerenter'))
+  progress.handleBarWrapperPointerMove(new PointerEvent('pointermove', { clientX: 20 }))
+  progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { isPrimary: true, clientX: 30 }))
   expect(callbacks.size).toBe(0)
-  progress.handleBarWrapperMouseMove(new MouseEvent('mousemove', { clientX: 40 }))
-  document.dispatchEvent(new MouseEvent('mousemove', { clientX: 40 }))
-  progress.handleBarWrapperMouseLeave()
+  progress.handleBarWrapperPointerMove(new PointerEvent('pointermove', { clientX: 40 }))
+  document.dispatchEvent(new PointerEvent('pointermove', { clientX: 40 }))
+  progress.handleBarWrapperPointerLeave()
   expect(callbacks.size).toBe(1)
   frame()
   expect(progress.dragProgress.value).toBe(40)
@@ -310,8 +321,8 @@ it('悬停切换到拖动时取消旧位置，离开进度条后仍跟随拖动'
 it('初始化时无预览回调，后续启用后切换视频源仍取消排队帧并通知离开', () => {
   const { progress, callbacks, frame, onThumbnailPreview, sources, rootProps } = mountProgress(false, false)
   rootProps.onThumbnailPreview = onThumbnailPreview
-  progress.handleBarWrapperMouseEnter(new MouseEvent('mouseenter'))
-  progress.handleBarWrapperMouseMove(new MouseEvent('mousemove', { clientX: 25 }))
+  progress.handleBarWrapperPointerEnter(new PointerEvent('pointerenter'))
+  progress.handleBarWrapperPointerMove(new PointerEvent('pointermove', { clientX: 25 }))
   expect(callbacks.size).toBe(1)
   onThumbnailPreview.mockClear()
 
@@ -327,8 +338,8 @@ it('跳转被取消时结束等待，无需等待下一次画面呈现', async (
   const { progress, seek, callbacks, getRenderElement } = mountProgress()
   getRenderElement.mockReturnValue(document.createElement('canvas'))
   seek.mockResolvedValueOnce('cancelled')
-  progress.handleBarWrapperMouseDown(new MouseEvent('mousedown', { clientX: 10 }))
-  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 60 }))
+  progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { isPrimary: true, clientX: 10 }))
+  document.dispatchEvent(new PointerEvent('pointerup', { clientX: 60 }))
   await vi.waitFor(() => expect(progress.isSeeking.value).toBe(false))
   expect(seek).toHaveBeenCalledOnce()
   expect(callbacks.size).toBe(0)

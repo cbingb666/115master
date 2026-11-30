@@ -7,6 +7,7 @@ import type { usePlayerCoreState } from './usePlayerCoreState.js'
 export interface DriverEnvironment {
   logger: Logger
   events: EventMitt<MediaEvents>
+  expectVideoTrack?: boolean
 }
 
 /**

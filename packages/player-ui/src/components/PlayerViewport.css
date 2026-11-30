@@ -61,6 +61,22 @@
   animation: none;
 }
 
+@media (width < 40rem) and (height >= 32rem) {
+  .x-player-viewport-layout {
+    --x-player-drawer-height: clamp(
+      15rem,
+      calc(100dvh - var(--x-player-safe-area-top, 0px) - var(--x-player-safe-area-bottom, 0px)),
+      min(32rem, 60dvh)
+    );
+  }
+
+  .x-player-viewport-layout:has(.x-player-side-drawer[data-ui-drawer-state='open']) [data-app-player-control-header] {
+    max-block-size: max(0px, calc(100dvh - var(--x-player-drawer-height) - var(--x-player-safe-area-bottom, 0px)));
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+}
+
 @media (min-width: 40rem) {
   .x-player-side-drawer {
     --ui-drawer-size: var(--x-player-drawer-width);

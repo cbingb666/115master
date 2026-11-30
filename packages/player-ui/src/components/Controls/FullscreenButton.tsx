@@ -15,11 +15,11 @@ export default defineComponent({
         : I.FULLSCREEN
     })
 
-    const NAME = '全屏'
+    const label = computed(() => fullscreen.isFullscreen.value ? '退出全屏' : '全屏')
 
     const fullscreenTip = computed(() => {
       const tip = shortcuts.getShortcutsTip('toggleFullscreen')
-      return `${NAME}${tip}`
+      return `${label.value}${tip}`
     })
 
     return () => (
@@ -27,6 +27,7 @@ export default defineComponent({
         variant="ghost"
         shape="circle"
         class={{ 'swap-active': !fullscreen.isFullscreen.value }}
+        aria-label={label.value}
         title={fullscreenTip.value}
         onClick={fullscreen.toggleFullscreen}
       >

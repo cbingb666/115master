@@ -496,6 +496,8 @@ it.each(['empty', 'rejected'] as const)('未转码视频（HLS %s）显示预览
     expect(root.textContent).toContain('预览图')
     expect(root.textContent).toContain('视频未转码，不支持悬停与拖拽预览图')
   })
+  warningButton.click()
+  await vi.waitFor(() => expect(warningButton.getAttribute('aria-expanded')).toBe('false'))
 
   const viewport = root.querySelector<HTMLElement>('[data-app-player-viewport]')!
   const track = root.querySelector<HTMLElement>('[data-canplay="true"]:not([aria-hidden="true"]) [data-app-player-progress-track]')!
@@ -514,7 +516,7 @@ it.each(['empty', 'rejected'] as const)('未转码视频（HLS %s）显示预览
     }
   }
 
-  track.dispatchEvent(new MouseEvent('mouseenter', { clientX: 532, bubbles: true }))
+  track.dispatchEvent(new PointerEvent('pointerenter', { clientX: 532, bubbles: true }))
   await vi.waitFor(() => {
     const caption = root.querySelector('[data-app-player-preview-caption]')
     expect(caption?.textContent).toContain('02:30')
@@ -524,15 +526,15 @@ it.each(['empty', 'rejected'] as const)('未转码视频（HLS %s）显示预览
   expect(root.querySelector('[aria-label="预览加载中"]')).toBeNull()
   expect(root.querySelector('[role="alert"]')).toBeNull()
 
-  track.dispatchEvent(new MouseEvent('mousedown', { button: 0, clientX: 282, bubbles: true }))
+  track.dispatchEvent(new PointerEvent('pointerdown', { isPrimary: true, clientX: 282, bubbles: true }))
   await vi.waitFor(() => {
     expect(root.querySelector('[data-app-player-preview-caption]')?.textContent).toContain('01:15')
   })
   expect(root.querySelector('[data-app-player-scrub-preview]')).toBeNull()
   expect(root.querySelector('[data-app-player-thumbnail] canvas')).toBeNull()
   expect(root.querySelector('[aria-label="预览加载中"]')).toBeNull()
-  document.dispatchEvent(new MouseEvent('mouseup', { clientX: 282, bubbles: true }))
-  track.dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }))
+  document.dispatchEvent(new PointerEvent('pointerup', { clientX: 282, bubbles: true }))
+  track.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }))
 
   await router.push('/video/B')
   await vi.waitFor(() => expect(root.querySelector('video')?.src).toBe('https://video.example/B.mp4'))
