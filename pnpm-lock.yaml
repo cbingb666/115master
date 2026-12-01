@@ -5,9 +5,6 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@fancyapps/ui@6.1.10':
-    hash: aav5hphuqdcdeo545ihxig2dda
-    path: patches/@fancyapps__ui@6.1.10.patch
   assjs@0.1.4:
     hash: qchb5ko3yitbbv6cbiybzmjn3y
     path: patches/assjs@0.1.4.patch
@@ -76,9 +73,6 @@ importers:
       '@cbingbing/demuxer':
         specifier: 2.4.1
         version: 2.4.1
-      '@fancyapps/ui':
-        specifier: ^6.0.21
-        version: 6.1.10(patch_hash=aav5hphuqdcdeo545ihxig2dda)
       '@iconify/vue':
         specifier: ^5.0.0
         version: 5.0.0(vue@3.5.27(typescript@5.9.3))
@@ -1545,9 +1539,6 @@ packages:
     peerDependenciesMeta:
       '@noble/hashes':
         optional: true
-
-  '@fancyapps/ui@6.1.10':
-    resolution: {integrity: sha512-sLiIk2jLPY10nzuZu5fMMaS5//8g44QrSREVnI4VXs4Kih+g2wMUyfgsOdTqw36BfVh6ghmMKadm+Mmxy5ynvw==}
 
   '@floating-ui/core@1.8.0':
     resolution: {integrity: sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ==}
@@ -6409,8 +6400,6 @@ snapshots:
   '@exodus/bytes@1.15.1(@noble/hashes@1.8.0)':
     optionalDependencies:
       '@noble/hashes': 1.8.0
-
-  '@fancyapps/ui@6.1.10(patch_hash=aav5hphuqdcdeo545ihxig2dda)': {}
 
   '@floating-ui/core@1.8.0':
     dependencies:

@@ -103,8 +103,27 @@ async function verifyPreviewMedia(page, origin, capture) {
   await picture.evaluate(image => image.decode())
   assert(await picture.evaluate(image => image.complete && image.naturalWidth > 0), '图片应已解码')
   await capture?.('preview-image')
+  const gallery = page.getByRole('dialog')
+  await gallery.getByRole('button', { name: 'Slide to #2', exact: true }).click()
+  const landscape = gallery.getByRole('img', { name: '横向图片.jpg', exact: true })
+  await landscape.waitFor()
+  const bounds = await landscape.boundingBox()
+  assert(bounds, '横向图片应可见')
+  const touch = await page.context().newCDPSession(page)
+  try {
+    const y = bounds.y + bounds.height / 2
+    const x = bounds.x + bounds.width * 0.85
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    for (const fraction of [0.02, 0.2, 0.4, 0.7])
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - bounds.width * fraction, y }] })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await gallery.getByRole('img', { name: '透明竖图.png', exact: true }).waitFor()
+  }
+  finally {
+    await touch.detach()
+  }
   await page.keyboard.press('Escape')
-  process.stdout.write('图片预览已解码。\n')
+  process.stdout.write('图片预览已解码，触屏横滑已切换到相邻图片。\n')
 
   await page.goto(`${origin}/#/drive/100`)
   await page.getByText('本地演示.srt', { exact: true }).click()

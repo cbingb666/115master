@@ -57,6 +57,7 @@ it('imports the narrow runtime contract without browser globals', async () => {
     'formatError',
     'formatFileNameListSummary',
     'installOverlayScrollbars',
+    'openLightbox',
     'renderFileNameToElement',
     'resolveDialogOrigin',
     'scrollbar',

@@ -1,0 +1,78 @@
+.ui-lightbox-image {
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ui-lightbox-image__wrapper {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  cursor: grab;
+}
+
+.ui-lightbox-image__wrapper.will-zoom-in {
+  cursor: zoom-in;
+}
+
+.ui-lightbox-image__wrapper.is-dragging {
+  cursor: grabbing;
+}
+
+.ui-lightbox-image__viewport {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: top left;
+}
+
+.ui-lightbox-image__content {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+}
+
+.ui-lightbox-image__spinner {
+  box-sizing: border-box;
+  width: var(--ui-lightbox-spinner-width, 50px);
+  height: var(--ui-lightbox-spinner-height, 50px);
+  border-radius: 50%;
+  border: var(--ui-lightbox-spinner-border-width, 4px) solid rgb(255 255 255 / 20%);
+  border-top-color: rgb(255 255 255 / 80%);
+  animation:
+    ui-lightbox-spin 750ms linear infinite,
+    ui-lightbox-spinner-fade 200ms var(--ui-ease-standard) 200ms both;
+  cursor: pointer;
+}
+
+.ui-lightbox-image__error {
+  padding: 2rem;
+  background: #333;
+  color: white;
+  text-align: center;
+}
+
+@keyframes ui-lightbox-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes ui-lightbox-spinner-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@variant motion-reduce {
+  .ui-lightbox-image__spinner {
+    animation: ui-lightbox-spinner-fade var(--ui-loading-duration) var(--ui-ease-standard) alternate infinite;
+  }
+}

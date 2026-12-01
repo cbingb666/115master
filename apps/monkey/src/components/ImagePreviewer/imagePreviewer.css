@@ -1,19 +1,20 @@
 @reference '@115master/ui/styles.css';
 
 .app-image-preview {
-  --f-spinner-width: 1rem;
-  --f-spinner-height: 1rem;
-  --f-spinner-border-width: 2px;
-  --f-button-width: 2.5rem;
-  --f-button-height: 2.5rem;
-  --f-button-border-radius: var(--radius-field);
-  --f-button-bg: transparent;
-  --f-button-hover-bg: var(--ui-state-hover);
-  --f-button-active-bg: var(--ui-state-pressed);
+  --ui-lightbox-backdrop: rgb(0 0 0 / 98%);
+  --ui-lightbox-spinner-width: 1rem;
+  --ui-lightbox-spinner-height: 1rem;
+  --ui-lightbox-spinner-border-width: 2px;
+  --ui-lightbox-button-width: 2.5rem;
+  --ui-lightbox-button-height: 2.5rem;
+  --ui-lightbox-button-border-radius: var(--radius-field);
+  --ui-lightbox-button-bg: transparent;
+  --ui-lightbox-button-hover-bg: var(--ui-state-hover);
+  --ui-lightbox-button-active-bg: var(--ui-state-pressed);
 }
 
 /* 两个紧凑的独立信息岛，不以通栏底色遮挡图片。 */
-.app-image-preview .f-carousel__toolbar {
+.app-image-preview .ui-lightbox__toolbar {
   position: absolute;
   inset: 0 0 auto;
   display: flex;
@@ -26,31 +27,27 @@
   pointer-events: none;
 }
 
-.app-image-preview .f-carousel__toolbar__column.is-left,
-.app-image-preview .f-carousel__toolbar__column.is-right {
+.app-image-preview .ui-lightbox__toolbar-group.is-left,
+.app-image-preview .ui-lightbox__toolbar-group.is-right {
   flex: 0 1 auto;
   border-radius: var(--radius-box);
   background: var(--ui-surface-bg);
   pointer-events: auto;
 }
 
-.app-image-preview .f-carousel__toolbar__column.is-left {
+.app-image-preview .ui-lightbox__toolbar-group.is-left {
   min-width: 0;
   padding: 0.625rem 1rem;
   border-radius: calc(infinity * 1px);
 }
 
-.app-image-preview .f-carousel__toolbar__column.is-left:has(.app-image-name[data-expanded='true']) {
+.app-image-preview .ui-lightbox__toolbar-group.is-left:has(.app-image-name[data-expanded='true']) {
   border-radius: var(--radius-box);
 }
 
-.app-image-preview .f-carousel__toolbar__column.is-right {
+.app-image-preview .ui-lightbox__toolbar-group.is-right {
   flex-shrink: 0;
   padding: 0.25rem;
-}
-
-.app-image-preview .f-carousel__toolbar__column.is-middle {
-  display: none;
 }
 
 .app-image-status {
@@ -145,8 +142,8 @@
   z-index: var(--ui-z-elevated);
   border-radius: var(--radius-box);
   background: var(--ui-surface-bg);
-  --f-button-width: 3rem;
-  --f-button-height: 3rem;
+  --ui-lightbox-button-width: 3rem;
+  --ui-lightbox-button-height: 3rem;
 }
 
 .app-image-arrow[data-app-image-previous] {
@@ -159,23 +156,20 @@
 
 .app-image-arrow:disabled {
   cursor: default;
-  --f-button-svg-opacity: 0.3;
+  --ui-lightbox-button-svg-opacity: 0.3;
 }
 
-.app-image-preview .f-carousel__toolbar,
+.app-image-preview .ui-lightbox__toolbar,
 .app-image-preview .app-image-arrow,
-.app-image-preview .fancybox__thumbs,
-.app-image-preview .f-caption {
+.app-image-preview .ui-lightbox-thumbnails {
   transition: opacity 220ms var(--ui-ease-standard);
 }
 
 /* 只影响控制层；遮罩和图片不继承用于淡出的透明度。 */
 
-.app-image-preview.app-image-zoomed .f-carousel__toolbar,
+.app-image-preview.app-image-zoomed .ui-lightbox__toolbar,
 .app-image-preview.app-image-zoomed .app-image-arrow,
-.app-image-preview.app-image-zoomed .fancybox__thumbs,
-.app-image-preview.app-image-zoomed .f-caption {
-  --f-drag-opacity: 0;
+.app-image-preview.app-image-zoomed .ui-lightbox-thumbnails {
   opacity: 0;
   pointer-events: none;
 }
@@ -193,12 +187,12 @@
 }
 
 @media (max-width: 40rem) {
-  .app-image-preview .f-carousel__toolbar {
+  .app-image-preview .ui-lightbox__toolbar {
     gap: 0.5rem;
     padding: 0.5rem;
   }
 
-  .app-image-preview .f-carousel__toolbar__column.is-left {
+  .app-image-preview .ui-lightbox__toolbar-group.is-left {
     padding: 0.5rem 0.75rem;
   }
 
@@ -206,9 +200,9 @@
     max-width: calc(100vw - 10.5rem);
   }
 
-  .app-image-preview .f-carousel__toolbar__column.is-right {
-    --f-button-width: 2rem;
-    --f-button-height: 2rem;
+  .app-image-preview .ui-lightbox__toolbar-group.is-right {
+    --ui-lightbox-button-width: 2rem;
+    --ui-lightbox-button-height: 2rem;
   }
 
   .app-image-arrow[data-app-image-previous] {
@@ -221,10 +215,9 @@
 }
 
 @variant motion-reduce {
-  .app-image-preview .f-carousel__toolbar,
+  .app-image-preview .ui-lightbox__toolbar,
   .app-image-preview .app-image-arrow,
-  .app-image-preview .fancybox__thumbs,
-  .app-image-preview .f-caption {
+  .app-image-preview .ui-lightbox-thumbnails {
     transition-duration: 0ms;
   }
 }
@@ -249,11 +242,11 @@
 }
 
 .app-image-preview .app-image-warning-button {
-  --f-button-width: 2rem;
-  --f-button-height: 2rem;
-  --f-button-color: var(--color-warning);
-  --f-button-hover-color: var(--color-warning);
-  --f-button-active-color: var(--color-warning);
+  --ui-lightbox-button-width: 2rem;
+  --ui-lightbox-button-height: 2rem;
+  --ui-lightbox-button-color: var(--color-warning);
+  --ui-lightbox-button-hover-color: var(--color-warning);
+  --ui-lightbox-button-active-color: var(--color-warning);
   margin: -0.375rem;
 }
 
@@ -340,26 +333,4 @@
   .app-image-quality[data-state='loading'] .app-image-quality-sweep {
     clip-path: inset(0 50% 0 0);
   }
-}
-
-/* Lazyload 在请求开始时就移除 data-lazy-src；等待其 decode 完成再呈现完整像素。
-   已就绪的原生节点重挂载时不重新进入此状态，保留缓存和缩略图动画。 */
-.app-image-preview .f-thumbs img.is-lazyloading {
-  visibility: hidden;
-}
-
-@property --app-thumb-progress {
-  syntax: '<number>';
-  inherits: false;
-  initial-value: 1;
-}
-
-/* 保留原生裁剪形状、时长与曲线，由数值插值驱动裁剪，
-   不直接对 clip-path 启动过渡。位移动画仍由原组件负责。 */
-.app-image-preview.app-image-stable-thumbs .f-thumbs.is-modern .f-thumbs__slide button {
-  --app-thumb-progress: var(--progress);
-  clip-path: inset(0 calc(var(--width-diff) * 0.5 * var(--app-thumb-progress)) round var(--f-thumb-border-radius, 0));
-  transition:
-    --app-thumb-progress var(--f-transition-duration) var(--f-transition-easing),
-    opacity var(--f-thumb-transition-duration, 0.2s) var(--f-thumb-transition-easing, ease);
 }

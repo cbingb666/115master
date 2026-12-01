@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { PanzoomInstance } from '@fancyapps/ui/dist/fancybox/'
+import type { LightboxImage } from '@115master/ui'
 import { setMotionPreference } from '@115master/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ImagePerformanceError } from '../imagePerformance'
@@ -25,11 +25,11 @@ async function frame(elapsed = 16) {
 }
 
 function setup(ready: boolean | 'failed' = true) {
-  let state = ready === 'failed' ? 2 : ready ? 3 : 1
-  const listeners = new Map<string, Set<() => void>>()
+  let state: LightboxImage['state'] = ready === 'failed' ? 'error' : ready ? 'ready' : 'loading'
+  let notify: (() => void) | undefined
   const previewReady = () => {
-    state = 3
-    listeners.get('ready')?.forEach(listener => listener())
+    state = 'ready'
+    notify?.()
   }
   const viewport = document.createElement('div')
   const content = document.createElement('img')
@@ -40,29 +40,38 @@ function setup(ready: boolean | 'failed' = true) {
   viewport.append(content)
   document.body.append(viewport)
   const updateControls = vi.fn()
-  const panzoom = {
-    getState: () => state,
-    on: (event: string, listener: () => void) => {
-      if (!listeners.has(event))
-        listeners.set(event, new Set())
-      listeners.get(event)!.add(listener)
-    },
-    off: (event: string, listener: () => void) => listeners.get(event)?.delete(listener),
-    getContent: () => content,
-    getViewport: () => viewport,
+  const image: LightboxImage = {
+    get state() { return state },
+    element: content,
+    viewport,
     updateControls,
+    async whenReady(signal) {
+      signal.throwIfAborted()
+      if (state === 'ready')
+        return
+      if (state === 'error')
+        throw new Error('图片无法显示')
+      await new Promise<void>((resolve, reject) => {
+        const abort = () => reject(signal.reason)
+        signal.addEventListener('abort', abort, { once: true })
+        notify = () => {
+          signal.removeEventListener('abort', abort)
+          resolve()
+        }
+      })
+    },
     setPendingImage: (src: string) => {
-      if (state !== 1 && state !== 2)
+      if (state !== 'loading' && state !== 'error')
         return false
-      state = 1
+      state = 'loading'
       content.src = src
       queueMicrotask(previewReady)
       return true
     },
-  } as unknown as PanzoomInstance
+  }
   const onDisplayFailure = vi.fn()
   const controller = new AbortController()
-  const loading = transitionImage(panzoom, 'https://preview.example/original.jpg', controller.signal, { original: true, onDisplayFailure })
+  const loading = transitionImage(image, 'https://preview.example/original.jpg', controller.signal, { original: true, onDisplayFailure })
   return { loading, content, viewport, controller, onDisplayFailure, updateControls, previewReady }
 }
 
@@ -143,7 +152,8 @@ describe('原图实际解码与显示性能', () => {
     await frame()
     expect(await preview.loading).toBe(true)
     expect(preview.content.src).toContain('original.jpg')
-    expect(preview.content.width).toBe(9000)
+    expect(preview.content.width).toBe(480)
+    expect(preview.updateControls).toHaveBeenCalledOnce()
     expect(preview.viewport.style.transform).toBe('translate(40px, 20px) scale(2)')
     expect(preview.onDisplayFailure).not.toHaveBeenCalled()
     expect(frames.size).toBe(0)
@@ -160,6 +170,7 @@ describe('原图实际解码与显示性能', () => {
     await rejected
     expect(preview.content.src).toContain('preview.jpg')
     expect(preview.content.width).toBe(480)
+    expect(preview.updateControls).not.toHaveBeenCalled()
     expect(preview.viewport.style.transform).toBe('translate(40px, 20px) scale(2)')
     expect(preview.viewport.querySelector('.app-image-upgrade')).toBeNull()
     expect(preview.onDisplayFailure).toHaveBeenCalledTimes(1)

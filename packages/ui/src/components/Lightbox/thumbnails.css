@@ -1,0 +1,100 @@
+@property --ui-lightbox-thumb-inset {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 24px;
+}
+
+.ui-lightbox-thumbnails {
+  --ui-lightbox-thumb-height: 76px;
+  --ui-lightbox-thumb-width: 94px;
+  --ui-lightbox-thumb-padding: 8px;
+  position: relative;
+  flex: 0 0 auto;
+  max-height: calc(var(--ui-lightbox-thumb-height) + var(--ui-lightbox-thumb-padding) * 2);
+  padding-block: var(--ui-lightbox-thumb-padding);
+  overflow: hidden;
+  transition:
+    max-height 300ms var(--ui-ease-standard),
+    padding 300ms var(--ui-ease-standard);
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ui-lightbox-thumbnails.is-hidden {
+  max-height: 0;
+  padding-block: 0;
+}
+
+.ui-lightbox-thumbnails__viewport {
+  height: var(--ui-lightbox-thumb-height);
+  touch-action: none;
+}
+
+.ui-lightbox-thumbnails .ui-lightbox-thumbnails__item {
+  position: absolute;
+  top: var(--ui-lightbox-thumb-padding);
+  left: 0;
+  width: var(--ui-lightbox-thumb-width);
+  height: var(--ui-lightbox-thumb-height);
+  translate: calc(var(--ui-lightbox-thumb-x) - var(--ui-lightbox-thumb-width) / 2) 0;
+  pointer-events: none;
+}
+
+.ui-lightbox-thumbnails .ui-lightbox-thumbnails__item.is-selected {
+  z-index: var(--ui-z-elevated);
+}
+
+.ui-lightbox-thumbnails .ui-lightbox-thumbnails__item button {
+  --ui-lightbox-thumb-inset: 24px;
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  border-radius: 4px;
+  background: linear-gradient(rgb(0 0 0 / 10%), rgb(0 0 0 / 5%));
+  clip-path: inset(0 var(--ui-lightbox-thumb-inset) round 4px);
+  translate: var(--ui-lightbox-thumb-shift) 0;
+  transition:
+    --ui-lightbox-thumb-inset 250ms var(--ui-ease-standard),
+    translate 250ms var(--ui-ease-standard);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.ui-lightbox-thumbnails .ui-lightbox-thumbnails__item.is-selected button {
+  --ui-lightbox-thumb-inset: 0px;
+}
+
+.ui-lightbox-thumbnails .ui-lightbox-thumbnails__item:not(.is-selected) button:focus-visible::before {
+  content: '';
+  position: absolute;
+  inset: 0 var(--ui-lightbox-thumb-inset);
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 65%);
+}
+
+.ui-lightbox-thumbnails img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  color: transparent;
+  object-fit: cover;
+  object-position: 50% 20%;
+  pointer-events: none;
+}
+
+.ui-lightbox-thumbnails img.is-lazyloading,
+.ui-lightbox-thumbnails img.has-lazyerror {
+  visibility: hidden;
+}
+
+@variant motion-reduce {
+  .ui-lightbox-thumbnails,
+  .ui-lightbox-thumbnails .ui-lightbox-thumbnails__item button {
+    transition: none;
+  }
+}

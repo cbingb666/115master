@@ -1,0 +1,359 @@
+import type { LightboxInstance, LightboxOptions, LightboxSlide } from './types'
+import { watch } from 'vue'
+import { useReducedMotion } from '../../motion'
+import { lightboxElement, mountLightboxControls } from './controls'
+import { mountLightboxImage } from './image'
+import { mountLightboxThumbnails } from './thumbnails'
+import { animateLightboxImage } from './transition'
+
+/** Opens a native modal immediately. Each mounted slide owns its content until the next selection. */
+export function openLightbox(items: readonly LightboxSlide[], options: LightboxOptions = {}): LightboxInstance {
+  if (!items.length)
+    throw new RangeError('A lightbox requires at least one slide')
+  const slides = [...items]
+  const initial = slides[options.startIndex ?? 0]
+  let index = initial ? options.startIndex ?? 0 : 0
+  const reduced = useReducedMotion()
+  const transition = options.transition ?? (options.zoomFrom ? 'zoom' : 'fade')
+  const duration = () => reduced.value ? 120 : transition === 'zoom' ? 300 : 200
+  const dialog = document.createElement('dialog')
+  dialog.className = 'ui-lightbox-dialog'
+  const root = lightboxElement(dialog, 'ui-lightbox')
+  if (options.className)
+    root.classList.add(...options.className.split(/\s+/).filter(Boolean))
+  root.tabIndex = 0
+  root.setAttribute('aria-label', 'You can close this modal content with the ESC key')
+  lightboxElement(root, 'ui-lightbox__backdrop')
+  const stage = lightboxElement(root, 'ui-lightbox__stage')
+  let phase: 'open' | 'closing' | 'destroyed' = 'open'
+  let image: ReturnType<typeof mountLightboxImage> | undefined
+  let cleanupCustom: (() => void) | void
+  let slideElement: HTMLElement
+  let slideLifetime = new AbortController()
+  let thumbs: ReturnType<typeof mountLightboxThumbnails> | undefined
+  let strip: HTMLElement | undefined
+  let dragged: HTMLElement | undefined
+  let draggedIndex: number | undefined
+  let motion: Animation | undefined
+  let chromeMotion: Animation[] = []
+  const warmed = new Map<string, HTMLImageElement>()
+  const trigger = options.trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : undefined)
+  const api: LightboxInstance = {
+    element: root,
+    get index() { return index },
+    get image() { return image },
+    getThumbnail: position => thumbs?.getImage(position),
+    goTo,
+    insert,
+    close,
+    destroy,
+  }
+
+  const updateControls = mountLightboxControls(root, options, {
+    close,
+    move: direction => goTo(index + direction),
+    toggleThumbnails: () => {
+      if (!strip)
+        return false
+      strip.inert = strip.classList.toggle('is-hidden')
+      return !strip.inert
+    },
+    download: () => {
+      if (!image)
+        return
+      const link = document.createElement('a')
+      link.href = image.element.src
+      link.download = link.href
+      link.target = '_blank'
+      link.rel = 'noopener'
+      link.click()
+    },
+  })
+
+  const stopMotion = watch(reduced, (value) => {
+    if (value) {
+      motion?.finish()
+      chromeMotion.forEach(animation => animation.finish())
+    }
+  }, { flush: 'sync' })
+
+  function resolveIndex(position: number) {
+    if (options.loop === false)
+      return Math.min(slides.length - 1, Math.max(0, position))
+    return ((position % slides.length) + slides.length) % slides.length
+  }
+
+  function warmNeighbors() {
+    const urls = new Set<string>()
+    for (const direction of [-1, 1]) {
+      const next = resolveIndex(index + direction)
+      const slide = slides[next]
+      if (next !== index && slide?.kind === 'image')
+        urls.add(slide.src)
+    }
+    for (const url of warmed.keys()) {
+      if (!urls.has(url))
+        warmed.delete(url)
+    }
+    for (const url of urls) {
+      if (warmed.has(url))
+        continue
+      const img = new Image()
+      img.decoding = 'async'
+      img.src = url
+      warmed.set(url, img)
+    }
+  }
+
+  function clearDrag() {
+    dragged?.remove()
+    dragged = undefined
+    draggedIndex = undefined
+    slideElement.style.translate = ''
+  }
+
+  function drag(offset: number) {
+    if (phase !== 'open')
+      return
+    if (!offset) {
+      clearDrag()
+      return
+    }
+    const direction = offset < 0 ? 1 : -1
+    const next = resolveIndex(index + direction)
+    const slide = slides[next]
+    if (next === index || slide?.kind !== 'image') {
+      clearDrag()
+      slideElement.style.translate = `${offset / 3}px 0`
+      return
+    }
+    if (draggedIndex !== next) {
+      clearDrag()
+      draggedIndex = next
+      dragged = lightboxElement(stage, 'ui-lightbox__drag-preview')
+      dragged.inert = true
+      dragged.setAttribute('aria-hidden', 'true')
+      const img = new Image()
+      img.onload = () => {
+        if (Math.max(img.naturalWidth, img.naturalHeight) >= (options.upscaleImagesFrom ?? Infinity))
+          img.classList.add('is-expanded')
+      }
+      img.src = slide.src
+      dragged.append(img)
+    }
+    slideElement.style.translate = `${offset}px 0`
+    if (dragged)
+      dragged.style.translate = `calc(${direction * 100}% + ${offset + direction * 17}px) 0`
+  }
+
+  function disposeSlide() {
+    slideLifetime.abort()
+    motion?.cancel()
+    motion = undefined
+    clearDrag()
+    image?.destroy()
+    image = undefined
+    const cleanup = cleanupCustom
+    cleanupCustom = undefined
+    slideElement.remove()
+    cleanup?.()
+  }
+
+  function animateImage(current: NonNullable<typeof image>, enter: boolean) {
+    return animateLightboxImage(current, {
+      enter,
+      transition,
+      origin: slides[index] === initial ? options.zoomFrom : undefined,
+      reduced: reduced.value,
+      duration: duration(),
+    })
+  }
+
+  function mountSlide(first: boolean) {
+    const slide = slides[index]!
+    slideLifetime = new AbortController()
+    slideElement = lightboxElement(stage, 'ui-lightbox__slide')
+    if (slide.kind === 'custom') {
+      cleanupCustom = slide.render(lightboxElement(slideElement, 'ui-lightbox__custom'))
+    }
+    else {
+      image = mountLightboxImage(slideElement, slide, {
+        upscaleImagesFrom: options.upscaleImagesFrom,
+        onDismiss: close,
+        onNavigate: direction => goTo(index + direction),
+        onZoom: zoomed => options.onZoom?.(zoomed),
+        onDrag: drag,
+        onDismissDrag: opacity => root.style.setProperty('--ui-lightbox-drag-opacity', String(opacity)),
+      })
+      const current = image
+      const { signal } = slideLifetime
+      if (first && transition !== 'none') {
+        void current.whenReady(signal).then(() => {
+          if (signal.aborted || phase !== 'open')
+            return
+          motion = animateImage(current, true)
+        }, () => {})
+      }
+      else if (!first && options.slideTransition !== 'none') {
+        motion = slideElement.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced.value ? 120 : 200, easing: 'ease' })
+      }
+    }
+  }
+
+  function goTo(position: number) {
+    if (phase !== 'open' || !Number.isInteger(position))
+      return
+    const next = resolveIndex(position)
+    if (next === index)
+      return
+    const previous = index
+    const hadSlideFocus = slideElement.matches(':focus-within')
+    disposeSlide()
+    options.onZoom?.(false)
+    index = next
+    try {
+      mountSlide(false)
+    }
+    catch (cause) {
+      destroy()
+      throw cause
+    }
+    thumbs?.select(index)
+    updateControls(index, slides.length, !!image)
+    if (hadSlideFocus && !dialog.matches(':focus-within'))
+      root.focus({ preventScroll: true })
+    warmNeighbors()
+    options.onChange?.(api, previous)
+  }
+
+  function insert(position: number, added: readonly LightboxSlide[]) {
+    if (phase !== 'open' || !added.length)
+      return
+    const at = Math.max(0, Math.min(slides.length, Math.trunc(position) || 0))
+    slides.splice(at, 0, ...added)
+    if (at <= index)
+      index += added.length
+    thumbs?.insert(at, added.length)
+    updateControls(index, slides.length, !!image)
+    warmNeighbors()
+  }
+
+  function fadeChrome(enter: boolean) {
+    chromeMotion.forEach(animation => animation.cancel())
+    chromeMotion = [...root.children]
+      .filter(element => element !== stage)
+      .map(element => element.animate(
+        enter ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: getComputedStyle(element).opacity }, { opacity: 0 }],
+        { duration: enter && !reduced.value ? 350 : duration(), easing: 'ease', fill: enter ? 'none' : 'forwards' },
+      ))
+  }
+
+  function close() {
+    if (phase !== 'open')
+      return
+    phase = 'closing'
+    options.onClose?.()
+    if (!dialog.open)
+      return
+    if (transition === 'none') {
+      destroy()
+      return
+    }
+    motion?.cancel()
+    if (image)
+      motion = animateImage(image, false)
+    else
+      motion = slideElement.animate([{ opacity: 1 }, { opacity: 0 }], { duration: duration(), fill: 'forwards' })
+    root.classList.add('is-closing')
+    fadeChrome(false)
+    void motion.finished.then(destroy, () => {})
+  }
+
+  function destroy() {
+    if (phase === 'destroyed')
+      return
+    phase = 'destroyed'
+    const heldFocus = dialog.matches(':focus-within')
+    stopMotion()
+    chromeMotion.forEach(animation => animation.cancel())
+    try {
+      if (slideElement)
+        disposeSlide()
+    }
+    finally {
+      thumbs?.destroy()
+      warmed.clear()
+      dialog.close()
+      dialog.remove()
+      options.onDestroy?.()
+      if (heldFocus && trigger?.isConnected && !trigger.closest('[inert]'))
+        trigger.focus({ preventScroll: true })
+    }
+  }
+
+  dialog.addEventListener('close', destroy)
+  dialog.addEventListener('cancel', (event) => {
+    event.preventDefault()
+    close()
+  })
+  dialog.addEventListener('keydown', (event) => {
+    if (phase !== 'open' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return
+    const target = event.composedPath()[0]
+    if (event.key !== 'Escape' && target instanceof Element && target.closest('input, textarea, select, video, iframe, [contenteditable], [data-selectable]'))
+      return
+    if (['Escape', 'Delete', 'Backspace'].includes(event.key)) {
+      event.preventDefault()
+      event.stopPropagation()
+      close()
+      return
+    }
+    if (options.navigation === 'custom')
+      return
+    const prev = ['ArrowLeft', 'ArrowUp', 'PageDown'].includes(event.key)
+    if (!prev && !['ArrowRight', 'ArrowDown', 'PageUp'].includes(event.key))
+      return
+    event.preventDefault()
+    goTo(index + (prev ? -1 : 1))
+  })
+  stage.addEventListener('click', (event) => {
+    if (!event.defaultPrevented && slides[index]?.kind === 'custom' && event.target === slideElement)
+      close()
+  })
+  const tree = trigger?.getRootNode()
+  const parent = tree instanceof ShadowRoot ? trigger?.closest('[data-theme]') ?? tree : document.body
+  parent.append(dialog)
+  try {
+    dialog.showModal()
+    if (options.thumbnails) {
+      strip = lightboxElement(root, 'ui-lightbox__thumbnails')
+      thumbs = mountLightboxThumbnails(strip, slides, index, {
+        onSelect: goTo,
+        resolveSource: options.resolveThumbnail,
+        focusFallback: root,
+        onBrowse: (...args) => options.onThumbnailBrowse?.(...args),
+      })
+      let lastWheel = -Infinity
+      strip.addEventListener('wheel', (event) => {
+        event.preventDefault()
+        const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX
+        if (!delta || event.timeStamp - lastWheel < 300)
+          return
+        lastWheel = event.timeStamp
+        goTo(index + Math.sign(delta))
+      }, { passive: false })
+    }
+    mountSlide(true)
+    updateControls(index, slides.length, !!image)
+    warmNeighbors()
+    root.focus({ preventScroll: true })
+    options.onReady?.(api)
+    if (phase === 'open' && transition !== 'none')
+      fadeChrome(true)
+    return api
+  }
+  catch (cause) {
+    destroy()
+    throw cause
+  }
+}

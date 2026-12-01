@@ -1,20 +1,16 @@
 import type { Share } from '@115master/drive115'
-import type { CarouselInstance, FancyboxInstance } from '@fancyapps/ui/dist/fancybox/'
+import type { LightboxInstance, LightboxSlide } from '@115master/ui'
 import type { ImagePreviewSource } from '@/hooks/useDriveList/imagePreviewSource'
-import { PopupHost, renderFileNameToElement, Tooltip, useModalAdapter, useReducedMotion } from '@115master/ui'
-import { Fancybox } from '@fancyapps/ui/dist/fancybox/'
-import { h, onScopeDispose, render, shallowRef, watch } from 'vue'
+import { openLightbox, PopupHost, renderFileNameToElement, Tooltip, useModalAdapter } from '@115master/ui'
+import { h, onScopeDispose, render, shallowRef } from 'vue'
 import { getFilesItemId } from '@/utils/filesItem'
 import { Utils115 } from '@/utils/utils115'
-import { batchImageSlideUpdates, centerImageThumbnailSlides, optimizeImageCarousel } from './imageCarouselPerformance'
-import { prepareImageLayout } from './imageLayout'
 import { createImagePageBuffer, IMAGE_PAGE_PREFETCH_DISTANCE } from './imagePageBuffer'
 import { ImagePerformanceError } from './imagePerformance'
 import { createImageThumbnailFallback } from './imageThumbnailFallback'
 import { createOriginalImageLoader } from './originalImage'
 import { createOriginalImagePreloader } from './originalImagePreload'
 import { transitionImage } from './transitionImage'
-import '@fancyapps/ui/dist/fancybox/fancybox.css'
 import './imagePreviewer.css'
 
 const previewIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4-4a2 2 0 0 0-2.8 0L3 21"/></svg>'
@@ -75,10 +71,9 @@ export function useImagePreviewer(options: {
   createLoader?: () => ImageLoader
 } = {}) {
   const modal = useModalAdapter()
-  const reducedMotion = useReducedMotion()
   const isOpen = shallowRef(false)
   const loading = shallowRef(false)
-  let instance: FancyboxInstance | undefined
+  let instance: LightboxInstance | undefined
   let dispose: (() => void) | undefined
 
   function close() {
@@ -89,9 +84,9 @@ export function useImagePreviewer(options: {
   function open(files: Share.Entity.FilesItem[], startItem: Share.Entity.FilesItem, source?: ImagePreviewSource) {
     close()
     instance?.destroy()
-    let items = (source?.initial ?? files).filter(item => !!item.u)
+    const items = (source?.initial ?? files).filter(item => !!item.u)
     let index = items.findIndex(item => getFilesItemId(item) === getFilesItemId(startItem))
-    if (index < 0) {
+    if (index < 0 || source?.signal.aborted) {
       source?.dispose()
       return
     }
@@ -106,9 +101,7 @@ export function useImagePreviewer(options: {
     let currentId = ''
     const buffer = source && createImagePageBuffer(source)
     let browseDirection: -1 | 1 = 1
-    let thumbnailBrowse: { carousel: CarouselInstance, direction: -1 | 1, requestedEdge?: string } | undefined
-    let disposeThumbnailNavigation: (() => void) | undefined
-    let restoreThumbnailMotion: (() => void) | undefined
+    let thumbnailBrowse: { first: number, last: number, direction: -1 | 1, requestedEdge?: string } | undefined
     let quality = '预览图'
     let originalLoading = false
     let message = ''
@@ -116,7 +109,6 @@ export function useImagePreviewer(options: {
     let warningMount: HTMLElement | undefined
     let nameExpanded = false
     let expandedNameId = ''
-    let rebuilding = false
     let background: Promise<void> | undefined
     let pageInsertion = Promise.resolve(0)
     let pendingInsertions = 0
@@ -126,19 +118,16 @@ export function useImagePreviewer(options: {
     let browseInterval = 1000
     let pageLatency = 2000
     const initialImageCount = items.length
-    let api: FancyboxInstance | undefined
-    let restoreCarousel: (() => void) | undefined
+    let api: LightboxInstance | undefined
 
     function preloadPolicy() {
       return { browseInterval, deviceMemory: device.deviceMemory, saveData: device.connection?.saveData, effectiveType: device.connection?.effectiveType, maxCacheBytes: maxOriginalCacheBytes }
     }
 
     function updateControls() {
-      const container = api?.getContainer()
+      const container = api?.element
       if (!container)
         return
-      for (const element of container.querySelectorAll('.f-carousel__toolbar__column.is-left, .f-carousel__toolbar__column.is-right'))
-        element.classList.add('ui-surface-overlay')
       const position = container.querySelector<HTMLElement>('[data-app-image-position]')
       const qualityIcon = container.querySelector<HTMLElement>('[data-app-image-quality]')
       const detail = container.querySelector<HTMLElement>('[data-app-image-detail]')
@@ -158,13 +147,13 @@ export function useImagePreviewer(options: {
       warningMount = nextWarningMount
       if (warningMount) {
         warningMount.hidden = !errorMessage
-        // 独立挂载的 Vue 根需要自己的 PopupHost；提示留在 Fancybox 模态框内。
+        // 独立挂载的 Vue 根需要自己的 PopupHost，提示随预览窗口管理层叠与焦点。
         render(errorMessage
           ? h(PopupHost, null, {
               default: () => h(Tooltip, { key: errorMessage, content: errorMessage, to: container }, {
                 default: () => h('button', {
                   'type': 'button',
-                  'class': 'f-button app-image-warning-button',
+                  'class': 'ui-lightbox__button app-image-warning-button',
                   'aria-label': '查看图片加载错误',
                   'innerHTML': warningIcon,
                 }),
@@ -216,11 +205,11 @@ export function useImagePreviewer(options: {
         next.disabled = index === items.length - 1 && (loading.value || (!buffer?.hasMore(1) && !pendingDirections.has(1)))
     }
 
-    function slides(files = items) {
+    function slides(files = items): LightboxSlide[] {
       return files.map(item => ({
+        kind: 'image',
         src: Utils115.getScaleThumbnail(item.u),
-        type: 'image',
-        thumbSrc: item.u,
+        thumbnail: item.u,
         alt: item.n,
       }))
     }
@@ -286,24 +275,19 @@ export function useImagePreviewer(options: {
         session.signal.throwIfAborted()
         const started = performance.now()
         const batch = direction === 1 ? pending.splice(0, batchSize) : pending.splice(-batchSize)
-        const carousel = api?.getCarousel()
-        rebuilding = true
-        try {
-          if (direction === 1) {
-            items = [...items, ...batch]
-            if (carousel)
-              batchImageSlideUpdates(carousel, () => carousel.add(slides(batch)), !!thumbnailBrowse)
-          }
-          else {
-            items = [...batch, ...items]
-            index += batch.length
-            if (carousel)
-              batchImageSlideUpdates(carousel, () => carousel.add(slides(batch), 0), !!thumbnailBrowse)
-          }
-          index = carousel?.getPageIndex() ?? index
+        if (direction === 1) {
+          const at = items.length
+          items.push(...batch)
+          api?.insert(at, slides(batch))
         }
-        finally {
-          rebuilding = false
+        else {
+          items.unshift(...batch)
+          index += batch.length
+          if (thumbnailBrowse) {
+            thumbnailBrowse.first += batch.length
+            thumbnailBrowse.last += batch.length
+          }
+          api?.insert(0, slides(batch))
         }
         updateControls()
         originalPreloader.refresh(items, index, browseDirection, preloadPolicy())
@@ -329,10 +313,7 @@ export function useImagePreviewer(options: {
       const remaining = () => {
         if (!thumbnails)
           return direction === 1 ? items.length - index - 1 : index
-        const visible = thumbnails.carousel.getVisibleSlides()
-        if (!visible.length)
-          return Infinity
-        return direction === 1 ? items.length - visible[visible.length - 1]!.index - 1 : visible[0]!.index
+        return direction === 1 ? items.length - thumbnails.last - 1 : thumbnails.first
       }
       if (remaining() > ahead || !buffer.hasMore(direction))
         return
@@ -366,68 +347,29 @@ export function useImagePreviewer(options: {
       })
     }
 
-    function installThumbnailNavigation(carousel: CarouselInstance) {
-      disposeThumbnailNavigation?.()
-      const thumbs = carousel.getPlugins().Thumbs?.getCarousel()
-      const gestures = thumbs?.getGestures()
-      if (thumbs)
-        thumbnailFallback.connect(thumbs)
-      if (!thumbs || !gestures)
-        return
-      let position = thumbs.getPosition()
-      const panstart = (event: { axis: 'x' | 'y' | undefined, angle: number }) => {
-        if (event.axis !== 'x')
-          return
-        thumbnailBrowse = {
-          carousel: thumbs,
-          // panstart 的位移已由手势库归零；angle 保留识别手势时的方向。
-          direction: (event.angle > 90) !== thumbs.isRTL() ? 1 : -1,
-        }
-        position = thumbs.getPosition()
-        prefetch()
+    function browseThumbnails(first: number, last: number, direction: -1 | 1, newGesture?: boolean) {
+      if (thumbnailBrowse?.direction === direction && !newGesture) {
+        thumbnailBrowse.first = first
+        thumbnailBrowse.last = last
       }
-      const render = () => {
-        const next = thumbs.getPosition()
-        const delta = next - position
-        position = next
-        if (rebuilding || !thumbnailBrowse || thumbnailBrowse.carousel !== thumbs || Math.abs(delta) < 0.5)
-          return
-        // 手指离开后继续处理惯性，但不把边缘回弹误当作反向浏览。
-        if (gestures.isPointerDown())
-          thumbnailBrowse.direction = delta > 0 ? 1 : -1
-        prefetch()
+      else {
+        thumbnailBrowse = { first, last, direction }
       }
-      gestures.on('panstart', panstart)
-      thumbs.on('render', render)
-      disposeThumbnailNavigation = () => {
-        gestures.off('panstart', panstart)
-        thumbs.off('render', render)
-        if (thumbnailBrowse?.carousel === thumbs)
-          thumbnailBrowse = undefined
-        disposeThumbnailNavigation = undefined
-      }
+      prefetch()
     }
 
-    function updateZoomControls() {
-      const container = api?.getContainer()
-      const panzoom = api?.getSlide()?.panzoomRef
-      /** Panzoom 的 base 为 1；getScale('base') 仍会读布局，不应在每帧触发重排。 */
-      const zoomed = !!panzoom && panzoom.getTransform().scale > 1.01
-      if (container?.classList.contains('app-image-zoomed') === zoomed)
-        return
+    function updateZoomControls(zoomed: boolean) {
+      const container = api?.element
       container?.classList.toggle('app-image-zoomed', zoomed)
-      for (const control of container?.querySelectorAll<HTMLElement>('.f-carousel__toolbar, .app-image-arrow, .fancybox__thumbs, .f-caption') ?? [])
-        control.inert = zoomed
+      for (const control of container?.querySelectorAll<HTMLElement>('.ui-lightbox__toolbar, .app-image-arrow, .ui-lightbox-thumbnails') ?? [])
+        control.inert = zoomed || control.classList.contains('is-hidden')
     }
 
-    function installNavigation() {
-      const container = api?.getContainer()
-      if (!container)
-        return
+    function installNavigation(container: HTMLElement) {
       for (const direction of [-1, 1] as const) {
         const button = document.createElement('button')
         button.type = 'button'
-        button.className = 'f-button app-image-arrow ui-surface-overlay'
+        button.className = 'ui-lightbox__button app-image-arrow ui-surface-overlay'
         button.setAttribute(direction === -1 ? 'data-app-image-previous' : 'data-app-image-next', '')
         button.setAttribute('aria-label', direction === -1 ? '上一张' : '下一张')
         button.title = direction === -1 ? '上一张（← / ↑）' : '下一张（→ / ↓）'
@@ -467,15 +409,13 @@ export function useImagePreviewer(options: {
         const result = await currentOriginal
         if (request.signal.aborted || session.signal.aborted || currentId !== id)
           return
-        const slide = api?.getSlide()
-        if (slide?.panzoomRef) {
-          const updated = await transitionImage(slide.panzoomRef, result.src, request.signal, result)
+        const image = api?.image
+        if (image) {
+          const updated = await transitionImage(image, result.src, request.signal, result)
           if (!updated || request.signal.aborted || session.signal.aborted || currentId !== id)
             return
-          slide.src = result.src
-          const content = slide.panzoomRef.getContent()
-          if (result.original && content instanceof HTMLImageElement)
-            void thumbnailFallback.reuse(slide, content, request.signal)
+          if (result.original)
+            void thumbnailFallback.reuse(id, () => api?.getThumbnail(index), image.element, request.signal)
         }
         originalLoading = false
         quality = result.original ? '原图' : '预览图'
@@ -506,7 +446,7 @@ export function useImagePreviewer(options: {
         navigation?.abort()
         navigation = undefined
         loading.value = false
-        api?.getCarousel()?.goTo(next)
+        api?.goTo(next)
         return
       }
       if (loading.value || !buffer || (!buffer.hasMore(direction) && !pendingDirections.has(direction) && !background))
@@ -532,7 +472,7 @@ export function useImagePreviewer(options: {
           const available = index + direction
           if (available >= 0 && available < items.length) {
             loading.value = false
-            api?.getCarousel()?.goTo(available)
+            api?.goTo(available)
             return
           }
           if (!buffer.hasMore(direction))
@@ -544,7 +484,7 @@ export function useImagePreviewer(options: {
           request.signal.throwIfAborted()
           if (index + direction >= 0 && index + direction < items.length) {
             loading.value = false
-            api?.getCarousel()?.goTo(index + direction)
+            api?.goTo(index + direction)
             return
           }
           if (!page.hasMore)
@@ -569,7 +509,7 @@ export function useImagePreviewer(options: {
     }
 
     function keydown(event: KeyboardEvent) {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.target instanceof HTMLInputElement)
+      if (api?.element.hidden || event.altKey || event.ctrlKey || event.metaKey || event.target instanceof HTMLInputElement)
         return
       const direction = ['ArrowLeft', 'ArrowUp', 'PageUp'].includes(event.key) ? -1 : ['ArrowRight', 'ArrowDown', 'PageDown'].includes(event.key) ? 1 : 0
       if (!direction)
@@ -592,174 +532,70 @@ export function useImagePreviewer(options: {
       originalPreloader.dispose()
       thumbnailFallback.dispose()
       loader.dispose()
-      restoreCarousel?.()
-      disposeThumbnailNavigation?.()
-      restoreThumbnailMotion?.()
-      document.removeEventListener('keydown', keydown, true)
       isOpen.value = false
       loading.value = false
       if (dispose === cleanup)
         dispose = undefined
     }
-    source?.signal.addEventListener('abort', () => {
-      if (!session.signal.aborted)
-        api?.close()
-    }, { once: true })
+    source?.signal.addEventListener('abort', () => api?.close(), { once: true, signal: session.signal })
     dispose = cleanup
     isOpen.value = true
-    function settleMotion() {
-      if (!api)
-        return
-      const settings = api.getOptions()
-      settings.zoomEffect = !reducedMotion.value
-      settings.showClass = reducedMotion.value ? 'f-fadeIn' : 'f-zoomInUp'
-      settings.hideClass = reducedMotion.value ? 'f-fadeOut' : 'f-zoomOutDown'
-      const container = api.getContainer()
-      container?.style.setProperty('--f-transition-duration', reducedMotion.value ? '120ms' : '')
-      if (!reducedMotion.value)
-        return
-      const carousel = api.getCarousel()
-      const thumbs = carousel?.getPlugins().Thumbs?.getCarousel()
-      if (thumbs && !thumbs.getGestures()?.isPointerDown()) {
-        thumbs.getTween()?.pause()
-        thumbs.goTo(thumbs.getPageIndex(), { transition: false, tween: false })
-      }
-      for (const element of container?.querySelectorAll<HTMLElement>('.f-zoomInUp, .f-zoomOutDown') ?? [])
-        element.getAnimations?.().forEach(animation => animation.finish())
-    }
-    function installThumbnailMotion(carousel: CarouselInstance) {
-      restoreThumbnailMotion?.()
-      const thumbs = carousel.getPlugins().Thumbs?.getCarousel()
-      if (!thumbs)
-        return
-      const original = thumbs.goTo
-      const goTo: typeof original = (index, args) => original(index, reducedMotion.value
-        ? { ...args, transition: false, tween: false }
-        : args)
-      thumbs.goTo = goTo
-      restoreThumbnailMotion = () => {
-        if (thumbs.goTo === goTo)
-          thumbs.goTo = original
-      }
-    }
-    const stopMotionWatch = watch(reducedMotion, settleMotion, { flush: 'sync' })
-    Fancybox.show(slides(), {
+    openLightbox(slides(), {
       startIndex: index,
-      zoomEffect: !reducedMotion.value,
-      showClass: reducedMotion.value ? 'f-fadeIn' : 'f-zoomInUp',
-      hideClass: reducedMotion.value ? 'f-fadeOut' : 'f-zoomOutDown',
-      // 支持数值属性插值时隔离缩略图的裁剪过渡；旧浏览器保留原生动画。
-      mainClass: typeof CSS !== 'undefined' && typeof CSS.registerProperty === 'function'
-        ? 'app-image-preview app-image-stable-thumbs'
-        : 'app-image-preview',
-      mainStyle: {
-        '--fancybox-backdrop-bg': 'rgba(0, 0, 0, 0.98)',
-        ...(reducedMotion.value && { '--f-transition-duration': '120ms' }),
+      className: 'app-image-preview',
+      loop: false,
+      navigation: 'custom',
+      thumbnails: true,
+      download: true,
+      fullscreen: true,
+      upscaleImagesFrom: 480,
+      transition: 'zoom',
+      slideTransition: 'none',
+      resolveThumbnail(position, element) {
+        const item = items[position]
+        return item && thumbnailFallback.resolve(getFilesItemId(item), element)
       },
-      Carousel: {
-        infinite: false,
-        transition: false,
-        Arrows: false,
-        // 固定尺寸的虚拟图片在追加时复用测量；resize/refresh 仍由原组件重新布局。
-        reuseVirtualMeasurements: true,
-        preserveSlideOnAdd: true,
-        Thumbs: {
-          type: 'modern',
-          updateVisibleOnly: true,
-          Carousel: {
-            reuseVirtualMeasurements: true,
-            preserveSlideOnAdd: true,
-            deferVirtualContent: true,
-            on: { init: centerImageThumbnailSlides },
-          },
-        },
-        Zoomable: { deferPanzoom: true, deferImageContent: true, Panzoom: { cacheGeometry: true, on: { loaded: prepareImageLayout } } },
-        // 原生 Lazyload 只预热相邻预览图；原图由独立的限流窗口负责。
-        Lazyload: { preload: 1 },
-        Toolbar: {
-          enabled: true,
-          display: {
-            left: ['imageStatus'],
-            middle: [],
-            right: ['thumbs', 'download', 'fullscreen', 'close'],
-          },
-          items: {
-            imageStatus: { tpl: imageStatusTemplate },
-          },
-        },
+      toolbarStart(container) {
+        container.innerHTML = imageStatusTemplate
       },
-      on: {
-        'Carousel.initPlugins': (_api, carousel) => {
-          restoreCarousel = optimizeImageCarousel(carousel)
-        },
-        'Carousel.thumbs:ready': (_api, carousel) => {
-          installThumbnailMotion(carousel)
-          installThumbnailNavigation(carousel)
-        },
-        'Carousel.thumbs:destroy': () => disposeThumbnailNavigation?.(),
-        'ready': (readyApi) => {
-          api = readyApi
-          settleMotion()
-          modal.open({ close: () => readyApi.close(), element: readyApi.getContainer() })
-          installNavigation()
-          const carousel = readyApi.getCarousel()
-          if (carousel)
-            installThumbnailNavigation(carousel)
-          document.addEventListener('keydown', keydown, true)
-          void source?.prepareImagePositions?.().then(() => {
-            if (!session.signal.aborted)
-              updateControls()
-          }).catch(() => {
-            // 计数失败保留已知序号；不把已加载图片数冒充总数，也不自动重试。
-            if (!session.signal.aborted)
-              updateControls()
-          })
-          void showOriginal()
-        },
-        'Carousel.panzoom:render': updateZoomControls,
-        'Carousel.panzoom:ready': updateZoomControls,
-        'Carousel.change': (_api, carousel) => {
-          if (rebuilding)
-            return
-          if (!rebuilding && loading.value) {
-            navigation?.abort()
-            navigation = undefined
-            loading.value = false
-          }
-          thumbnailBrowse = undefined
-          const nextIndex = carousel.getPageIndex()
-          if (!rebuilding && nextIndex !== index) {
-            browseDirection = nextIndex > index ? 1 : -1
-            const previousSlide = carousel.getSlides()[index]
-            const previousItem = items[index]
-            const content = previousSlide?.panzoomRef?.getContent()
-            if (previousItem && content instanceof HTMLImageElement) {
-              /** 离开的图片恢复轻量预览，避免图库长期持有每张原图的解码资源。 */
-              const preview = Utils115.getScaleThumbnail(previousItem.u)
-              // 首次原图仍在解码时，恢复预览也要接续加载，不能只使旧解码失效。
-              if (!previousSlide!.panzoomRef!.setPendingImage(preview))
-                content.src = preview
-              previousSlide!.src = preview
-            }
-          }
-          index = nextIndex
-          updateZoomControls()
-          if (!loading.value) {
-            void showOriginal()
-            prefetch()
-          }
-        },
-        'close': cleanup,
-        'destroy': () => {
-          stopMotionWatch()
-          cleanup()
-          if (instance === api)
-            instance = undefined
+      onReady(readyApi) {
+        api = readyApi
+        instance = readyApi
+        modal.open({ close: () => readyApi.close(), element: readyApi.element })
+        for (const column of readyApi.element.querySelectorAll('.ui-lightbox__toolbar-group'))
+          column.classList.add('ui-surface-overlay')
+        installNavigation(readyApi.element)
+        document.addEventListener('keydown', keydown, { capture: true, signal: session.signal })
+        const refreshPositions = () => {
+          if (!session.signal.aborted)
+            updateControls()
+        }
+        void source?.prepareImagePositions?.().then(refreshPositions, refreshPositions)
+        void showOriginal()
+      },
+      onChange(active, previousIndex) {
+        if (loading.value) {
+          navigation?.abort()
+          navigation = undefined
+          loading.value = false
+        }
+        thumbnailBrowse = undefined
+        index = active.index
+        browseDirection = index > previousIndex ? 1 : -1
+        void showOriginal()
+        prefetch()
+      },
+      onZoom: updateZoomControls,
+      onThumbnailBrowse: browseThumbnails,
+      onClose: cleanup,
+      onDestroy() {
+        cleanup()
+        if (instance === api) {
+          instance = undefined
           modal.settle()
-        },
+        }
       },
     })
-    instance = api
   }
 
   onScopeDispose(close)

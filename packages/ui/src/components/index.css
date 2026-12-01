@@ -10,6 +10,9 @@
 @import './FloatingDock/FloatingDock.css';
 @import './Image/Image.css';
 @import './Input/Input.css';
+@import './Lightbox/lightbox.css';
+@import './Lightbox/image.css';
+@import './Lightbox/thumbnails.css';
 @import './Loading/Loading.css';
 @import './NavigationStack/NavigationStack.css';
 @import './Pill/Pill.css';

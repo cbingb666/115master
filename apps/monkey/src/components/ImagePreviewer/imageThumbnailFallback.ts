@@ -1,4 +1,3 @@
-import type { CarouselInstance, CarouselSlide } from '@fancyapps/ui/dist/fancybox/'
 import { decodePreviewImage } from './imagePerformance'
 
 /** 94×76 的原生缩略条保留约 2–3 倍像素；不持有主图的大尺寸解码资源。 */
@@ -6,6 +5,7 @@ const THUMBNAIL_EDGE = 256
 const MAX_THUMBNAILS = 32
 
 interface LocalThumbnail {
+  image: HTMLImageElement
   url: string
   remote: string
   onError: () => void
@@ -13,73 +13,54 @@ interface LocalThumbnail {
 
 /** 只接收已经显示的原图，不拥有 loader，也不会请求或解码后台原图。 */
 export function createImageThumbnailFallback() {
-  let carousel: CarouselInstance | undefined
   let pending: AbortController | undefined
   let disposed = false
-  const thumbnails = new Map<HTMLImageElement, LocalThumbnail>()
-  const restoreOnAttach = new WeakMap<HTMLImageElement, string>()
+  const thumbnails = new Map<string, LocalThumbnail>()
 
-  function evict(image: HTMLImageElement, entry: LocalThumbnail) {
+  function evict(id: string, entry: LocalThumbnail) {
+    const { image } = entry
     image.removeEventListener('error', entry.onError)
     if (image.getAttribute('src') === entry.url) {
       image.removeAttribute('src')
       image.classList.remove('is-lazyloaded', 'has-lazyerror')
       image.classList.add('is-lazyloading')
-      restoreOnAttach.set(image, entry.remote)
     }
     URL.revokeObjectURL(entry.url)
-    thumbnails.delete(image)
+    thumbnails.delete(id)
   }
 
   function makeRoom() {
     if (thumbnails.size < MAX_THUMBNAILS)
       return true
     // 只看至多 32 个本地小图，且不驱逐正在显示的图片，避免长列表扫描与闪烁。
-    for (const [image, entry] of thumbnails) {
-      if (!image.isConnected) {
-        evict(image, entry)
+    for (const [id, entry] of thumbnails) {
+      if (!entry.image.isConnected) {
+        evict(id, entry)
         return true
       }
     }
     return false
   }
 
-  function attach(_carousel: CarouselInstance, slide: CarouselSlide) {
-    const image = slide.el?.querySelector('img')
-    const remote = image && restoreOnAttach.get(image)
-    if (image && remote) {
-      restoreOnAttach.delete(image)
-      image.classList.remove('has-lazyerror')
-      // 原 Lazyload 的监听仍在，复用它完成显示，不反复注册或重建图片节点。
-      image.src = remote
-    }
-  }
-
-  function release() {
-    pending?.abort()
-    carousel?.off('attachSlideEl', attach)
-    for (const [image, entry] of thumbnails)
-      evict(image, entry)
-  }
-
   return {
-    connect(next: CarouselInstance) {
-      if (disposed || carousel === next)
+    resolve(id: string, image: HTMLImageElement) {
+      const entry = thumbnails.get(id)
+      if (!entry)
         return
-      release()
-      carousel = next
-      carousel.on('attachSlideEl', attach)
+      entry.image.removeEventListener('error', entry.onError)
+      entry.image = image
+      image.addEventListener('error', entry.onError)
+      return entry.url
     },
-    async reuse(slide: CarouselSlide, source: HTMLImageElement, signal: AbortSignal) {
+    async reuse(id: string, getThumbnail: () => HTMLImageElement | undefined, source: HTMLImageElement, signal: AbortSignal) {
       pending?.abort()
-      const thumbs = carousel
-      const target = thumbs?.getSlides()[slide.index]
-      const image = target?.el?.querySelector('img')
-      const needsFallback = () => image?.isConnected && !image.classList.contains('is-lazyloaded')
-      if (disposed || signal.aborted || !thumbs || !image || !needsFallback() || thumbnails.has(image)
-        || !image.classList.contains('f-lazyload') || !source.complete || !source.naturalWidth || !makeRoom()) {
+      const image = getThumbnail()
+      if (disposed || signal.aborted || !image || thumbnails.has(id) || !source.complete || !source.naturalWidth) {
         return
       }
+      const needsFallback = () => image.isConnected && !image.classList.contains('is-lazyloaded') && getThumbnail() === image
+      if (!needsFallback() || !makeRoom())
+        return
       const controller = new AbortController()
       pending = controller
       const abort = () => controller.abort()
@@ -112,7 +93,8 @@ export function createImageThumbnailFallback() {
         if (!context)
           return
         context.drawImage(source, 0, 0, canvas.width, canvas.height)
-        const blob = await new Promise<Blob | null>(resolve => canvas!.toBlob(resolve, 'image/webp', 0.85))
+        const thumbnail = canvas
+        const blob = await new Promise<Blob | null>(resolve => thumbnail.toBlob(resolve, 'image/webp', 0.85))
         controller.signal.throwIfAborted()
         if (!blob || !needsFallback())
           return
@@ -126,37 +108,36 @@ export function createImageThumbnailFallback() {
           decoded.src = ''
         }
         controller.signal.throwIfAborted()
-        // 分页前插会改变 index：按稳定 slide 对象复核，不沿用异步开始时的数字索引。
-        if (carousel !== thumbs || thumbs.getSlides()[slide.index] !== target || !needsFallback())
+        // 缩略图在分页后可能改用不同索引，虚拟列表也可能已卸载这个节点。
+        if (!needsFallback())
           return
         const entry: LocalThumbnail = {
+          image,
           url,
           remote: image.src,
           onError: () => {
             // 原 CDN 请求迟到的 error 不能隐藏已经成功显示的小图。
-            if (image.src === entry.url && image.complete && image.naturalWidth)
-              image.classList.remove('has-lazyerror')
+            if (entry.image.src === entry.url && entry.image.complete && entry.image.naturalWidth)
+              entry.image.classList.remove('has-lazyerror')
           },
         }
-        thumbnails.set(image, entry)
+        thumbnails.set(id, entry)
         committed = entry
         image.addEventListener('error', entry.onError)
         image.src = url
         url = undefined // 所有权交给有界缓存，切图取消也不撤销已接入的小图。
         await image.decode()
-        if (thumbnails.get(image) === entry && image.src === entry.url) {
+        if (thumbnails.get(id) === entry && image.src === entry.url) {
           image.classList.remove('is-lazyloading', 'has-lazyerror')
           image.classList.add('is-lazyloaded')
         }
       }
       catch {
         // 小图生成失败不影响主图、CDN 原有加载，也不触发原图重试。
-        if (committed && thumbnails.get(image) === committed) {
-          evict(image, committed)
-          if (image.isConnected) {
-            restoreOnAttach.delete(image)
+        if (committed?.image === image && thumbnails.get(id) === committed) {
+          evict(id, committed)
+          if (image.isConnected)
             image.src = committed.remote
-          }
         }
       }
       finally {
@@ -171,8 +152,9 @@ export function createImageThumbnailFallback() {
     },
     dispose() {
       disposed = true
-      release()
-      carousel = undefined
+      pending?.abort()
+      for (const [id, entry] of thumbnails)
+        evict(id, entry)
     },
   }
 }

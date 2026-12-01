@@ -48,7 +48,6 @@
     "@115master/subtitle-source": "workspace:*",
     "@115master/ui": "workspace:*",
     "@cbingbing/demuxer": "2.4.1",
-    "@fancyapps/ui": "^6.0.21",
     "@iconify/vue": "^5.0.0",
     "@tanstack/vue-virtual": "^3.13.35",
     "@vueuse/core": "^14.1.0",

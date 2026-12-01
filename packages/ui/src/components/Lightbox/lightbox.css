@@ -1,0 +1,241 @@
+.ui-lightbox-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  outline: none;
+  background: transparent;
+  overscroll-behavior: contain;
+}
+
+.ui-lightbox-dialog::backdrop {
+  background: transparent;
+}
+
+html:has(.ui-lightbox-dialog[open]) {
+  overflow: hidden;
+}
+
+.ui-lightbox {
+  --ui-lightbox-button-width: 46px;
+  --ui-lightbox-button-height: 46px;
+  --ui-lightbox-button-bg: rgb(54 54 54 / 75%);
+  --ui-lightbox-button-color: #ddd;
+  --ui-lightbox-button-hover-color: white;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  outline: none;
+  isolation: isolate;
+}
+
+.ui-lightbox__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ui-z-under, -1);
+  background: var(--ui-lightbox-backdrop, rgb(24 24 27 / 95%));
+}
+
+.ui-lightbox.is-closing {
+  pointer-events: none;
+}
+
+.ui-lightbox[hidden],
+.ui-lightbox [hidden] {
+  display: none;
+}
+
+.ui-lightbox__stage {
+  position: relative;
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
+.ui-lightbox__slide {
+  position: absolute;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  inset: 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ui-lightbox__custom {
+  width: fit-content;
+  max-width: 100%;
+  max-height: 100%;
+  margin: auto;
+  overflow: auto;
+}
+
+.ui-lightbox__slide:has(> .ui-lightbox__custom) {
+  display: flex;
+}
+
+.ui-lightbox :where(.ui-lightbox__toolbar) {
+  position: absolute;
+  z-index: var(--ui-z-elevated);
+  inset: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 8px;
+  color: #ddd;
+  font:
+    500 16px / var(--ui-lightbox-button-height) -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI Adjusted',
+    'Segoe UI',
+    'Liberation Sans',
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  -webkit-font-smoothing: subpixel-antialiased;
+  text-shadow: 1px 1px 1px rgb(0 0 0 / 75%);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.ui-lightbox :where(.ui-lightbox__toolbar-group) {
+  display: flex;
+}
+
+.ui-lightbox :where(.ui-lightbox__toolbar-group) > * {
+  pointer-events: auto;
+}
+
+.ui-lightbox :where(.ui-lightbox__counter) {
+  display: flex;
+  padding: 0 10px;
+  user-select: none;
+}
+
+.ui-lightbox :where(.ui-lightbox__counter) span {
+  padding: 0 4px;
+}
+
+.ui-lightbox :where(.ui-lightbox__button) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: content-box;
+  overflow: hidden;
+  width: var(--ui-lightbox-button-width);
+  height: var(--ui-lightbox-button-height);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-lightbox-button-border-radius, 0);
+  box-shadow: none;
+  color: var(--ui-lightbox-button-color);
+  background: var(--ui-lightbox-button-bg);
+  transition:
+    background-color 200ms ease,
+    color 200ms ease;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.ui-lightbox :where(.ui-lightbox__button):focus-visible {
+  outline: 1px solid rgb(255 255 255 / 75%);
+}
+
+.ui-lightbox :where(.ui-lightbox__button) svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  opacity: var(--ui-lightbox-button-svg-opacity, 1);
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .ui-lightbox :where(.ui-lightbox__button):hover {
+    color: var(--ui-lightbox-button-hover-color, var(--ui-lightbox-button-color));
+    background-color: var(--ui-lightbox-button-hover-bg, var(--ui-lightbox-button-bg));
+  }
+}
+
+.ui-lightbox :where(.ui-lightbox__button):active {
+  color: var(--ui-lightbox-button-active-color, var(--ui-lightbox-button-hover-color));
+  background-color: var(
+    --ui-lightbox-button-active-bg,
+    var(--ui-lightbox-button-hover-bg, var(--ui-lightbox-button-bg))
+  );
+}
+
+.ui-lightbox .is-arrow {
+  overflow: visible;
+  --ui-lightbox-button-width: 50px;
+  --ui-lightbox-button-height: 50px;
+  --ui-lightbox-button-border-radius: 50%;
+  --ui-lightbox-button-bg: rgb(54 54 54 / 65%);
+  position: absolute;
+  z-index: var(--ui-z-elevated);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.ui-lightbox .is-arrow::before {
+  position: absolute;
+  inset: -30px;
+  content: '';
+}
+
+.ui-lightbox .is-arrow svg {
+  stroke-width: 2.5;
+}
+
+.ui-lightbox .is-prev {
+  inset-inline-start: 32px;
+}
+
+.ui-lightbox .is-next {
+  inset-inline-end: 32px;
+}
+
+.ui-lightbox:not(:fullscreen) .ui-lightbox__exit-fullscreen,
+.ui-lightbox:fullscreen .ui-lightbox__enter-fullscreen {
+  display: none;
+}
+
+.ui-lightbox__drag-preview {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.ui-lightbox__drag-preview > img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.ui-lightbox__drag-preview > img.is-expanded {
+  width: 100%;
+  height: 100%;
+}
+
+.ui-lightbox__backdrop,
+.ui-lightbox > :is(.ui-lightbox__toolbar, .ui-lightbox__button, .ui-lightbox__thumbnails) {
+  opacity: var(--ui-lightbox-drag-opacity, 1);
+}

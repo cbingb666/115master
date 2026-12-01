@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import type { CarouselInstance, CarouselSlide } from '@fancyapps/ui/dist/fancybox/'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createImageThumbnailFallback } from '../imageThumbnailFallback'
 
@@ -11,40 +10,33 @@ const canvases: HTMLCanvasElement[] = []
 const originalDecode = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'decode')
 
 function setup(count = 1) {
-  const slides = Array.from({ length: count }, (_, index) => {
-    const el = document.createElement('div')
+  const createThumbnail = (index: number) => {
     const button = document.createElement('button')
     const image = document.createElement('img')
-    image.className = 'f-lazyload is-lazyloading'
+    image.className = 'is-lazyloading'
     image.src = `https://thumbnail.example/image-${index}.jpg`
     button.append(image)
-    el.append(button)
-    document.body.append(el)
-    return { index, el, isVirtual: false, dim: 0, offset: 0, pos: 0 } satisfies CarouselSlide
-  })
-  const listeners = new Set<(carousel: CarouselInstance, slide: CarouselSlide) => void>()
-  const carousel = {
-    getSlides: () => slides,
-    on: (_event: string, callback: (carousel: CarouselInstance, slide: CarouselSlide) => void) => listeners.add(callback),
-    off: (_event: string, callback: (carousel: CarouselInstance, slide: CarouselSlide) => void) => listeners.delete(callback),
-  } as unknown as CarouselInstance
+    document.body.append(button)
+    return image
+  }
+  const thumbnails = Array.from({ length: count }, (_, index) => createThumbnail(index))
   const source = document.createElement('img')
   source.src = 'blob:displayed-original'
   const controller = new AbortController()
   const fallback = createImageThumbnailFallback()
-  fallback.connect(carousel)
   return {
     fallback,
     source,
     controller,
-    image: (index = 0) => slides[index]!.el!.querySelector('img')!,
-    detach(index: number) { slides[index]!.el!.remove() },
-    attach(index: number) {
-      const slide = slides[index]!
-      document.body.append(slide.el!)
-      listeners.forEach(callback => callback(carousel, slide))
+    image: (index = 0) => thumbnails[index]!,
+    detach(index: number) { thumbnails[index]?.parentElement?.remove() },
+    remount(index: number) {
+      thumbnails[index]?.parentElement?.remove()
+      const image = createThumbnail(index)
+      image.src = fallback.resolve(String(index), image) ?? image.src
+      thumbnails[index] = image
     },
-    reuse: (index = 0) => fallback.reuse(slides[index]!, source, controller.signal),
+    reuse: (index = 0) => fallback.reuse(String(index), () => thumbnails[index], source, controller.signal),
   }
 }
 
@@ -91,7 +83,7 @@ describe('底部缩略图复用已显示原图', () => {
   it('已经就绪的缩略图保持原节点与地址，不生成本地图', async () => {
     const fixture = setup()
     const image = fixture.image()
-    image.className = 'f-lazyload is-lazyloaded'
+    image.className = 'is-lazyloaded'
     const src = image.src
     await reuse(fixture)
     expect(fixture.image()).toBe(image)
@@ -195,10 +187,21 @@ describe('底部缩略图复用已显示原图', () => {
     fixture.fallback.dispose()
   })
 
-  it('最多保留 32 张本地图，只驱逐已卸载项，重挂载恢复 CDN 且不重建节点', async () => {
+  it('离开可见窗口后再次挂载同一文件时复用已生成的本地图', async () => {
+    const fixture = setup()
+    await reuse(fixture)
+    const first = fixture.image()
+    fixture.remount(0)
+    expect(fixture.image()).not.toBe(first)
+    expect(fixture.image().src).toBe('blob:local-thumbnail-1')
+    expect(createObjectURL).toHaveBeenCalledTimes(1)
+    fixture.fallback.dispose()
+    expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:local-thumbnail-1')
+  })
+
+  it('最多保留 32 张本地图，只驱逐已卸载项，重新浏览时仍能加载 CDN 缩略图', async () => {
     const fixture = setup(33)
     const first = fixture.image()
-    const button = first.parentElement
     const remote = first.src
     for (let index = 0; index < 32; index++)
       await reuse(fixture, index)
@@ -212,11 +215,9 @@ describe('底部缩略图复用已显示原图', () => {
     expect(createObjectURL).toHaveBeenCalledTimes(33)
     expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:local-thumbnail-1')
     expect(first.hasAttribute('src')).toBe(false)
-    fixture.attach(0)
-    expect(fixture.image()).toBe(first)
-    expect(first.parentElement).toBe(button)
-    expect(first.src).toBe(remote)
-    expect(first.classList.contains('is-lazyloading')).toBe(true)
+    fixture.remount(0)
+    expect(fixture.image().src).toBe(remote)
+    expect(fixture.image().classList.contains('is-lazyloading')).toBe(true)
     expect(fixture.image(1).src).toBe('blob:local-thumbnail-2')
 
     fixture.fallback.dispose()
