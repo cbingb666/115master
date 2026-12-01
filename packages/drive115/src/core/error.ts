@@ -14,6 +14,7 @@ export enum Drive115ErrorCode {
   DecodeError = 2,
   SessionExpired = 990001,
   CaptchaRequired = 911,
+  RateLimited = 590075,
   /** 网络层失败（来自 InfraError，可重试） */
   NetworkError = -1,
   /** 上传服务明确拒绝请求，重复发送不能解决。 */
@@ -26,6 +27,7 @@ export interface Drive115ErrorOptions {
   url?: string
   statusCode?: number
   retryable?: boolean
+  retryAfterMs?: number
   ossCode?: string
   ossEc?: string
 }
@@ -42,6 +44,7 @@ export class Drive115Error extends Error {
   readonly url?: string
   readonly statusCode?: number
   readonly retryable: boolean
+  readonly retryAfterMs?: number
   readonly details?: { verifyUrl?: string }
   readonly ossCode?: string
   readonly ossEc?: string
@@ -57,6 +60,7 @@ export class Drive115Error extends Error {
     this.url = options.url
     this.statusCode = options.statusCode
     this.retryable = options.retryable ?? false
+    this.retryAfterMs = options.retryAfterMs
     this.details = options.details
     this.ossCode = options.ossCode
     this.ossEc = options.ossEc
@@ -76,6 +80,7 @@ export interface ErrorResult {
   code: Drive115ErrorCode
   action: Action
   retryable: boolean
+  retryAfterMs?: number
   url?: string
   statusCode?: number
   details?: { verifyUrl?: string }
@@ -95,6 +100,7 @@ export function decideAction(code: Drive115ErrorCode, retryable: boolean): Actio
     case Drive115ErrorCode.DecodeError:
     case Drive115ErrorCode.NotFoundM3u8File:
     case Drive115ErrorCode.NetworkError:
+    case Drive115ErrorCode.RateLimited:
       return 'retry'
     default:
       return retryable ? 'retry' : 'none'
@@ -131,6 +137,7 @@ export function toResult(e: Drive115Error): ErrorResult {
     code: e.code,
     action: e.action,
     retryable: e.retryable,
+    ...(e.retryAfterMs !== undefined ? { retryAfterMs: e.retryAfterMs } : {}),
     url: e.url,
     statusCode: e.statusCode,
     details: e.details,

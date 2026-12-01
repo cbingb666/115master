@@ -6,6 +6,10 @@ import type { Drive115Response } from '../core/response.ts'
 import { toDrive115Error, toResult } from '../core/error.ts'
 import { normalizeResponse } from '../core/response.ts'
 
+export interface HandleOptions {
+  silentGlobalError?: boolean
+}
+
 /**
  * 领域 Client 基类
  */
@@ -44,17 +48,19 @@ export class BaseApiClient {
   protected async handle<T>(
     payload: Promise<unknown>,
     schema?: z.ZodType<T>,
+    options?: HandleOptions,
   ): Promise<Drive115Response<T>> {
-    return this.guard(payload.then(raw => normalizeResponse<T>(raw, schema)))
+    return this.guard(payload.then(raw => normalizeResponse<T>(raw, schema)), options)
   }
 
-  protected async guard<T>(payload: Promise<T>): Promise<T> {
+  protected async guard<T>(payload: Promise<T>, options?: HandleOptions): Promise<T> {
     try {
       return await payload
     }
     catch (e) {
       const err = toDrive115Error(e)
-      await this.deps.onError?.(toResult(err))
+      if (!options?.silentGlobalError)
+        await this.deps.onError?.(toResult(err))
       throw err
     }
   }

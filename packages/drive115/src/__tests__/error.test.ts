@@ -42,10 +42,11 @@ describe('action getter（code + retryable 派生）', () => {
     expect(new Drive115Error('x', Drive115ErrorCode.CaptchaRequired).action).toBe('verify')
   })
 
-  it('decodeError / NotFoundM3u8File / NetworkError -> retry', () => {
+  it('decodeError / NotFoundM3u8File / NetworkError / RateLimited -> retry', () => {
     expect(new Drive115Error('x', Drive115ErrorCode.DecodeError).action).toBe('retry')
     expect(new Drive115Error('x', Drive115ErrorCode.NotFoundM3u8File).action).toBe('retry')
     expect(new Drive115Error('x', Drive115ErrorCode.NetworkError).action).toBe('retry')
+    expect(new Drive115Error('x', Drive115ErrorCode.RateLimited).action).toBe('retry')
   })
 
   it('unknown + retryable -> retry', () => {
@@ -113,6 +114,26 @@ describe('toResult（投影）', () => {
       retryable: true,
       url: 'https://115.com',
       statusCode: 500,
+      details: undefined,
+    })
+  })
+
+  it('存在 retryAfterMs 时透传到 ErrorResult', () => {
+    const error = new Drive115Error('rate limited', Drive115ErrorCode.RateLimited, {
+      statusCode: 429,
+      retryable: true,
+      retryAfterMs: 15_000,
+    })
+
+    expect(error.retryAfterMs).toBe(15_000)
+    expect(toResult(error)).toEqual({
+      message: 'rate limited',
+      code: Drive115ErrorCode.RateLimited,
+      action: 'retry',
+      retryable: true,
+      retryAfterMs: 15_000,
+      url: undefined,
+      statusCode: 429,
       details: undefined,
     })
   })

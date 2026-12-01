@@ -11,6 +11,6 @@ export {
   toResult,
 } from './error.ts'
 export type { Action, Drive115ErrorOptions, ErrorResult } from './error.ts'
-export { type Drive115Response, normalizeResponse } from './response.ts'
+export { type Drive115Response, normalizeResponse, parseJsonResponse } from './response.ts'
 
 export { Rsa115 } from './rsa.ts'

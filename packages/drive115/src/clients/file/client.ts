@@ -1,10 +1,21 @@
 import type { Drive115Response } from '../../core/response.ts'
+import type { HandleOptions } from '../base.ts'
 import type { Req, Res } from './index.ts'
 import { Drive115Error, Drive115ErrorCode } from '../../core/error.ts'
+import { parseJsonResponse } from '../../core/response.ts'
 import { URL_115 } from '../../share/constant.ts'
 import { BaseApiClient } from '../base.ts'
 import { SCORE_FILES_BATCH_SIZE } from './req.ts'
 import { FileInfoResponseSchema } from './schema.ts'
+
+export interface GetFilesHistoryOptions {
+  signal?: AbortSignal
+}
+
+export interface UpdateFilesHistoryOptions extends HandleOptions {
+  keepalive?: boolean
+  signal?: AbortSignal
+}
 
 function normalizeScoreFileIds(fileId: string | readonly string[]): string[] {
   const inputs = typeof fileId === 'string' ? [fileId] : fileId
@@ -151,22 +162,39 @@ export class FileApiClient extends BaseApiClient {
   }
 
   /** 获取播放历史 */
-  async getFilesHistory(params: Req.GetFilesHistory): Promise<Drive115Response<Res.FilesHistory>> {
+  async getFilesHistory(
+    params: Req.GetFilesHistory,
+    options?: GetFilesHistoryOptions,
+  ): Promise<Drive115Response<Res.FilesHistory>> {
     return this.handle<Res.FilesHistory>(
       this.fetchRequest.get(
         new URL('/files/history', URL_115.WEB_API).href,
-        { params },
-      ).then(r => r.json()),
+        {
+          params,
+          ...(options?.signal !== undefined ? { signal: options.signal } : {}),
+        },
+      ).then(parseJsonResponse),
     )
   }
 
   /** 更新播放历史 */
-  async updateFilesHistory(data: Req.PostFilesHistory): Promise<Drive115Response<Res.FilesHistory>> {
+  async updateFilesHistory(
+    data: Req.PostFilesHistory,
+    options?: UpdateFilesHistoryOptions,
+  ): Promise<Drive115Response<Res.FilesHistory>> {
     return this.handle<Res.FilesHistory>(
       this.fetchRequest.post(
         new URL('/files/history', URL_115.WEB_API).href,
-        { data },
-      ).then(r => r.json()),
+        {
+          data,
+          ...(options?.keepalive !== undefined ? { keepalive: options.keepalive } : {}),
+          ...(options?.signal !== undefined ? { signal: options.signal } : {}),
+        },
+      ).then(parseJsonResponse),
+      undefined,
+      options?.silentGlobalError !== undefined
+        ? { silentGlobalError: options.silentGlobalError }
+        : undefined,
     )
   }
 
