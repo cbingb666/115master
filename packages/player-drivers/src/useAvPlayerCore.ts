@@ -780,6 +780,8 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
             return
           }
           state.paused.value = true
+          if (Number.isFinite(state.duration.value) && state.duration.value > 0)
+            state.currentTime.value = state.duration.value
           environment.events.emit(EVENTS.ENDED, undefined)
         })
         player.on(AVPlayerEvents.LOADED, () => {

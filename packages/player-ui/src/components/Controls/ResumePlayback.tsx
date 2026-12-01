@@ -13,8 +13,12 @@ export default defineComponent({
   },
 
   setup(props) {
-    const { controls, logger, pictureInPicture, playerCore, progressBar, source } = usePlayerContext()
+    const { controls, logger, pictureInPicture, playerCore, progressBar, rootProps, source } = usePlayerContext()
     const status = shallowRef<'available' | 'seeking' | 'restored'>('available')
+    const isNearEnd = computed(() => {
+      const core = playerCore.value
+      return !!core && Number.isFinite(core.duration) && core.duration > 0 && core.duration - props.seconds <= 5
+    })
     const target = computed(() => {
       const core = playerCore.value
       if (!core || !(core.canplay || core.manualStart === 'ready') || !Number.isFinite(core.duration) || core.duration <= 0
@@ -32,7 +36,14 @@ export default defineComponent({
 
       status.value = 'seeking'
       try {
-        status.value = await core.seek(seconds) === 'completed' ? 'restored' : 'available'
+        const result = await core.seek(seconds)
+        if (result === 'completed') {
+          status.value = 'restored'
+          rootProps.onRestored?.({ mediaId: rootProps.mediaId, seconds })
+        }
+        else {
+          status.value = 'available'
+        }
       }
       catch (error) {
         status.value = 'available'
@@ -45,7 +56,7 @@ export default defineComponent({
         event.stopPropagation()
     }
 
-    return () => !props.hidden && status.value !== 'restored' && !pictureInPicture.isPip.value
+    return () => !props.hidden && !isNearEnd.value && status.value !== 'restored' && !pictureInPicture.isPip.value
       && !progressBar.isDragging.value && !progressBar.isPreviewVisible.value
       && !source.isInterrupt.value && source.fatalError.value === undefined && (
       <div

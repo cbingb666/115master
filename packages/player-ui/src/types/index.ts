@@ -112,6 +112,7 @@ export interface XPlayerProps {
   onSubtitleChange?: (subtitle: Subtitle | null) => void
   /** 播放器可播放 */
   onCanplay?: (event: PlaybackEvent) => void
+  onPaused?: (event: PlaybackEvent) => void
   /** 更新当前时间 */
   onTimeupdate?: (event: PlaybackEvent) => void
   /** 跳转中 */
@@ -120,6 +121,8 @@ export interface XPlayerProps {
   onSeeked?: (event: PlaybackEvent) => void
   /** 播放结束 */
   onEnded?: (event: PlaybackEvent) => void
+  /** 恢复上次播放位置 */
+  onRestored?: (event: { mediaId: string, seconds: number }) => void
   /** 播放器错误 */
   onError?: (event: Extract<PlaybackEvent, { kind: 'error' }>) => void
 }

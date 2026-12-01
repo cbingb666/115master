@@ -148,6 +148,9 @@ export function usePlayerProvide(
         case EVENTS.CANPLAY:
           rootProps.onCanplay?.(event)
           break
+        case EVENTS.PAUSED:
+          rootProps.onPaused?.(event)
+          break
         case EVENTS.TIMEUPDATE:
           rootProps.onTimeupdate?.(event)
           break

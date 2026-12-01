@@ -129,6 +129,12 @@ export function useNativePlayerCore(
       state.manualStart.value = 'ready'
   }
 
+  function syncCurrentTime() {
+    const currentTime = renderElementRef.value?.currentTime
+    if (currentTime !== undefined && Number.isFinite(currentTime))
+      state.currentTime.value = currentTime
+  }
+
   const eventHanldes: Record<string, (event: Event) => void> = {
     play: () => {
       state.manualStart.value = 'none'
@@ -137,6 +143,7 @@ export function useNativePlayerCore(
     },
     pause: () => {
       state.paused.value = true
+      syncCurrentTime()
       eventMitt.emit(EVENTS.PAUSED, undefined)
     },
     playing: () => {
@@ -149,6 +156,11 @@ export function useNativePlayerCore(
     },
     ended: () => {
       state.paused.value = true
+      const duration = renderElementRef.value?.duration
+      if (duration !== undefined && Number.isFinite(duration) && duration > 0)
+        state.currentTime.value = duration
+      else
+        syncCurrentTime()
       eventMitt.emit(EVENTS.ENDED, undefined)
     },
     waiting: () => {
@@ -159,17 +171,19 @@ export function useNativePlayerCore(
     canplay: markCanPlay,
     seeking: () => {
       state.isLoading.value = true
+      syncCurrentTime()
       eventMitt.emit(EVENTS.SEEKING, undefined)
     },
     seeked: () => {
       state.isLoading.value = false
+      syncCurrentTime()
       finishPendingSeeks()
       eventMitt.emit(EVENTS.SEEKED, undefined)
       if (checkPausedVideoTrack)
         markCanPlay()
     },
     timeupdate: () => {
-      state.currentTime.value = renderElementRef.value?.currentTime ?? 0
+      syncCurrentTime()
       eventMitt.emit(EVENTS.TIMEUPDATE, undefined)
     },
     error: (_event: Event) => {

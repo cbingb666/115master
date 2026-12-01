@@ -68,7 +68,7 @@ async function setup(totalVideoFrames: number, expectVideoTrack?: boolean) {
   const video = container.querySelector('video')!
   const quality = vi.fn(() => ({ corruptedVideoFrames: 0, creationTime: 0, droppedVideoFrames: 0, totalVideoFrames }))
   Object.defineProperty(video, 'getVideoPlaybackQuality', { configurable: true, value: quality })
-  return { core, video, errors, quality }
+  return { core, video, errors, quality, eventMitt }
 }
 
 it.each([
@@ -329,4 +329,46 @@ it('原生跳转在 seeked 时完成，销毁结清仍在等待的跳转', async
   await core.destroy()
   await expect(Promise.all([pending, latest])).resolves.toEqual([undefined, undefined])
   expect(core.currentTime.value).toBe(0)
+})
+
+it('pause、seeking 与 seeked 在派发事件前同步最新播放时间', async () => {
+  const { core, video, eventMitt } = await setup(1)
+  const observed: Array<[string, number]> = []
+  eventMitt.on(EVENTS.PAUSED, () => observed.push([EVENTS.PAUSED, core.currentTime.value]))
+  eventMitt.on(EVENTS.SEEKING, () => observed.push([EVENTS.SEEKING, core.currentTime.value]))
+  eventMitt.on(EVENTS.SEEKED, () => observed.push([EVENTS.SEEKED, core.currentTime.value]))
+
+  video.currentTime = 18.5
+  video.dispatchEvent(new Event('pause'))
+
+  video.currentTime = 30.25
+  video.dispatchEvent(new Event('seeking'))
+
+  video.currentTime = 42.75
+  video.dispatchEvent(new Event('seeked'))
+
+  expect(observed).toEqual([
+    [EVENTS.PAUSED, 18.5],
+    [EVENTS.SEEKING, 30.25],
+    [EVENTS.SEEKED, 42.75],
+  ])
+})
+
+it('ended 在派发事件前同步到视频总时长，时长无效时回退到当前播放时间', async () => {
+  const { core, video, eventMitt } = await setup(1)
+  const observed: number[] = []
+  eventMitt.on(EVENTS.ENDED, () => observed.push(core.currentTime.value))
+
+  Object.defineProperty(video, 'duration', { configurable: true, value: 120 })
+  video.currentTime = 119.4
+  video.dispatchEvent(new Event('ended'))
+
+  expect(observed).toEqual([120])
+  expect(core.paused.value).toBe(true)
+
+  Object.defineProperty(video, 'duration', { configurable: true, value: Number.NaN })
+  video.currentTime = 45.5
+  video.dispatchEvent(new Event('ended'))
+
+  expect(observed).toEqual([120, 45.5])
 })

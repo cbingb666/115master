@@ -106,10 +106,12 @@ export default defineComponent({
     thumbnailWarning: Object as PropType<XPlayerProps['thumbnailWarning']>,
     onSubtitleChange: Function as PropType<XPlayerProps['onSubtitleChange']>,
     onCanplay: Function as PropType<XPlayerProps['onCanplay']>,
+    onPaused: Function as PropType<XPlayerProps['onPaused']>,
     onTimeupdate: Function as PropType<XPlayerProps['onTimeupdate']>,
     onSeeking: Function as PropType<XPlayerProps['onSeeking']>,
     onSeeked: Function as PropType<XPlayerProps['onSeeked']>,
     onEnded: Function as PropType<XPlayerProps['onEnded']>,
+    onRestored: Function as PropType<XPlayerProps['onRestored']>,
     onError: Function as PropType<XPlayerProps['onError']>,
   },
   emits: {

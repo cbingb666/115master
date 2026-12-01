@@ -1045,3 +1045,18 @@ it('内核仍为 PLAYED 时直接恢复因文档迁移而暂停的 MSE 视频', 
   expect(playVideo).toHaveBeenCalledOnce()
   expect(play).not.toHaveBeenCalled()
 })
+
+it('avPlayer 播完事件在派发前将 currentTime 同步到总时长', async () => {
+  const { core, eventMitt } = await setupAudioTracks()
+  await core.load('/tracks.mkv')
+  core.duration.value = 180
+  core.currentTime.value = 179.2
+
+  const observed: number[] = []
+  eventMitt.on('ended', () => observed.push(core.currentTime.value))
+
+  handlers.get(playerEvents.ENDED)?.()
+
+  expect(observed).toEqual([180])
+  expect(core.paused.value).toBe(true)
+})
