@@ -18,12 +18,17 @@ interface UseFileItemOptions {
   onExtract?: (data: Share.Entity.FilesItem) => void | Promise<void>
 }
 
+function useSingleImagePreview() {
+  const previewer = useImagePreviewer()
+  return (item: Share.Entity.FilesItem) => previewer.open([item], item)
+}
+
 export function useFileItem(options: UseFileItemOptions) {
   const data = computed(() => toValue(options.data))
   const modal = useAppModal()
   const itemRef = shallowRef<HTMLElement>()
 
-  const imagePreview = useImagePreviewer()
+  const preview = options.onPreview ?? useSingleImagePreview()
 
   const isVideo = computed(() => data.value.iv === 1)
   const isFolder = computed(() => data.value.fc === 0)
@@ -66,7 +71,7 @@ export function useFileItem(options: UseFileItemOptions) {
     return openFilesItem(data.value, {
       router,
       alert: opts => modal.alert(opts),
-      onPreview: options.onPreview ?? (item => imagePreview.open([item], item)),
+      onPreview: preview,
       onSubtitlePreview: options.onSubtitlePreview,
       onExtract: options.onExtract,
     })

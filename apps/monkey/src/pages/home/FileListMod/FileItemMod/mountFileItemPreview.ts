@@ -2,6 +2,27 @@ import type { App } from 'vue'
 import { bindMotionRoot } from '@115master/ui'
 import mainStyles from '@/styles/main.css?inline'
 
+const stylesByDocument = new WeakMap<Document, CSSStyleSheet>()
+
+function stylePreview(root: ShadowRoot) {
+  const doc = root.ownerDocument
+  const Sheet = doc.defaultView?.CSSStyleSheet
+  if (Sheet?.prototype.replaceSync && 'adoptedStyleSheets' in root) {
+    let sheet = stylesByDocument.get(doc)
+    if (!sheet) {
+      sheet = new Sheet()
+      sheet.replaceSync(mainStyles)
+      stylesByDocument.set(doc, sheet)
+    }
+    root.adoptedStyleSheets = [sheet]
+  }
+  else {
+    const style = doc.createElement('style')
+    style.textContent = mainStyles
+    root.append(style)
+  }
+}
+
 export function mountFileItemPreview({
   itemNode,
   itemClassName,
@@ -43,9 +64,7 @@ export function mountFileItemPreview({
     itemNode.append(container)
 
     const shadowRoot = container.attachShadow({ mode: 'open' })
-    const style = document.createElement('style')
-    style.textContent = mainStyles
-    shadowRoot.append(style)
+    stylePreview(shadowRoot)
 
     const root = document.createElement('div')
     root.className = rootClassName

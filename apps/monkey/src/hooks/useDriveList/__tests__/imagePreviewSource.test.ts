@@ -3,7 +3,7 @@ import type { DriveListPage } from '../query'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { schedulePreviewRequest } from '@/components/ImagePreviewer/previewRequests'
 import { getFilesItemId } from '@/utils/filesItem'
-import { createImagePreviewSource } from '../imagePreviewSource'
+import { createImagePreviewCache, createImagePreviewSource } from '../imagePreviewSource'
 import { fetchDriveListPage } from '../query'
 
 vi.mock('../query', () => ({ fetchDriveListPage: vi.fn() }))
@@ -194,32 +194,54 @@ it('cancels a navigation wait without cancelling its shared metadata batch', asy
 })
 
 it('keeps shared metadata after close and reopens without another index request', async () => {
-  const cachedPages = new Map<number, DriveListPage>()
+  const cache = createImagePreviewCache()
   vi.mocked(fetchDriveListPage).mockResolvedValue(indexPage([1, 2, 3, 4].flatMap(number => page(number).items)))
-  const options = { request, pages: [page(2)], startItem: file('2-a'), cachedPages }
+  const options = { request, pages: [page(2)], startItem: file('2-a'), cache }
   const first = createImagePreviewSource(options)
   await first.prepareImagePositions()
+  expect(first.getImagePosition('2-a')).toMatchObject({ index: 3, total: 8 })
   first.dispose()
   expect(first.getImagePosition('2-a')).toEqual({ index: undefined, total: undefined, loaded: 0 })
-  expect(cachedPages.size).toBe(4)
+  expect(cache.get(4)).toBeDefined()
   const second = createImagePreviewSource(options)
   await second.prepareImagePositions()
   expect(second.getImagePosition('2-a')).toMatchObject({ index: 3, total: 8 })
   expect(fetchDriveListPage).toHaveBeenCalledTimes(1)
 })
 
+it('updates positions after shared pages change and clears ranks with the list snapshot', async () => {
+  const cache = createImagePreviewCache()
+  const pages = [1, 2, 3, 4].map(number => page(number))
+  const startItem = file('2-a')
+  const first = createImagePreviewSource({ request, pages, startItem, cache })
+  expect(first.getImagePosition('2-a')).toEqual({ index: 3, total: 8, loaded: 8 })
+  first.dispose()
+
+  const changed = [file('2-b', false), { ...startItem, u: 'https://example.test/new-preview.jpg' }]
+  const second = createImagePreviewSource({ request, pages: [page(2, changed)], startItem, cache })
+  await second.prepareImagePositions()
+  expect(second.getImagePosition('2-a')).toEqual({ index: 3, total: 7, loaded: 7 })
+  expect(second.getImagePosition('3-a')).toEqual({ index: 4, total: 7, loaded: 7 })
+  expect(second.initial).toEqual(changed)
+  second.dispose()
+
+  cache.clear()
+  const third = createImagePreviewSource({ request, pages: [page(2)], startItem, cache })
+  expect(third.getImagePosition('2-a')).toEqual({ index: undefined, total: undefined, loaded: 2 })
+  expect(fetchDriveListPage).not.toHaveBeenCalled()
+})
+
 it('skips fully cached aligned batches and splits the final batch into original pages', async () => {
   const total = 1004
-  const cachedPages = new Map(Array.from({ length: 500 }, (_, index) => {
-    const data = { ...page(index + 1), total }
-    return [data.page, data] as const
-  }))
+  const cache = createImagePreviewCache()
+  for (let number = 1; number <= 500; number++)
+    cache.set(number, { ...page(number), total })
   const last = [501, 502].flatMap(number => page(number).items)
   vi.mocked(fetchDriveListPage).mockResolvedValue({ ...indexPage(last, total), page: 2 })
-  const preview = createImagePreviewSource({ request, pages: [cachedPages.get(2)!], startItem: file('2-a'), cachedPages })
+  const preview = createImagePreviewSource({ request, pages: [cache.get(2)!], startItem: file('2-a'), cache })
   await preview.prepareImagePositions()
   expect(fetchDriveListPage).toHaveBeenCalledExactlyOnceWith({ ...request, page: 2, size: 1000 }, expect.any(AbortSignal), { singleEndpoint: true })
-  expect(cachedPages.get(501)).toMatchObject({ page: 501, size: 2, items: last.slice(0, 2), total })
+  expect(cache.get(501)).toMatchObject({ page: 501, size: 2, items: last.slice(0, 2), total })
   expect(preview.getImagePosition('502-b')).toMatchObject({ index: 1004, total: 1004 })
 })
 
@@ -260,8 +282,8 @@ it.each(['total', 'truncated', 'failure'] as const)('does not claim a complete i
 it('aborts metadata preparation on close and ignores a late batch', async () => {
   let resolve!: (value: DriveListPage) => void
   vi.mocked(fetchDriveListPage).mockReturnValue(new Promise(done => resolve = done))
-  const cachedPages = new Map<number, DriveListPage>()
-  const preview = createImagePreviewSource({ request, pages: [page(2)], startItem: file('2-a'), cachedPages })
+  const cache = createImagePreviewCache()
+  const preview = createImagePreviewSource({ request, pages: [page(2)], startItem: file('2-a'), cache })
   const indexing = preview.prepareImagePositions()
   const rejection = expect(indexing).rejects.toMatchObject({ name: 'AbortError' })
   preview.dispose()
@@ -270,7 +292,10 @@ it('aborts metadata preparation on close and ignores a late batch', async () => 
   resolve(indexPage([1, 2, 3, 4].flatMap(number => page(number).items)))
   await Promise.resolve()
   await Promise.resolve()
-  expect(cachedPages.size).toBe(1)
+  expect(cache.get(1)).toBeUndefined()
+  expect(cache.get(2)).toBeDefined()
+  expect(cache.get(3)).toBeUndefined()
+  expect(cache.get(4)).toBeUndefined()
   expect(fetchDriveListPage).toHaveBeenCalledTimes(1)
 })
 

@@ -93,8 +93,8 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
   const pointers = new Map<number, Point>()
   let state: LightboxImage['state'] = 'loading'
   let request = 0
-  let areaWidth = container.clientWidth
-  let areaHeight = container.clientHeight
+  let areaWidth = 0
+  let areaHeight = 0
   let fitted: Size = { width: 0, height: 0 }
   let imageWidth = 0
   let imageHeight = 0
@@ -268,8 +268,18 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
     updateZoomRange()
   }
 
+  function measureArea() {
+    if (!areaWidth || !areaHeight) {
+      areaWidth = container.clientWidth
+      areaHeight = container.clientHeight
+    }
+  }
+
   function fit() {
-    if (!imageWidth || !imageHeight || !areaWidth || !areaHeight)
+    if (!imageWidth || !imageHeight)
+      return
+    measureArea()
+    if (!areaWidth || !areaHeight)
       return
     const canFill = Math.max(imageWidth, imageHeight) >= (options.upscaleImagesFrom ?? Infinity)
     const ratio = Math.min(areaWidth / imageWidth, areaHeight / imageHeight, canFill ? Infinity : 1)
@@ -295,6 +305,9 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
   function load(src: string) {
     const attempt = ++request
     setState('loading')
+    // Firefox may keep the previous image request active through decode().
+    if (attempt > 1)
+      element.removeAttribute('src')
     element.src = src
     void element.decode().then(() => {
       if (attempt !== request)
@@ -390,6 +403,7 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
     const next = point(event)
     pointers.set(event.pointerId, next)
     if (!drag) {
+      measureArea()
       stopCoasting()
       suppressClick = false
       drag = {

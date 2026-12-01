@@ -169,6 +169,15 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     })
   }
 
+  function setDismissOpacity(opacity: number) {
+    const value = String(opacity)
+    for (const element of root.querySelectorAll<HTMLElement>(
+      ':scope > :is(.ui-lightbox__backdrop, .ui-lightbox__toolbar, .ui-lightbox__button, .ui-lightbox__thumbnails)',
+    )) {
+      element.style.setProperty('--ui-lightbox-drag-opacity', value)
+    }
+  }
+
   function mountSlide(first: boolean) {
     const slide = slides[index]!
     slideLifetime = new AbortController()
@@ -183,7 +192,7 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
         onNavigate: direction => goTo(index + direction),
         onZoom: zoomed => options.onZoom?.(zoomed),
         onDrag: drag,
-        onDismissDrag: opacity => root.style.setProperty('--ui-lightbox-drag-opacity', String(opacity)),
+        onDismissDrag: setDismissOpacity,
       })
       const current = image
       const { signal } = slideLifetime
@@ -322,9 +331,7 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
   })
   const tree = trigger?.getRootNode()
   const parent = tree instanceof ShadowRoot ? trigger?.closest('[data-theme]') ?? tree : document.body
-  parent.append(dialog)
   try {
-    dialog.showModal()
     if (options.thumbnails) {
       strip = lightboxElement(root, 'ui-lightbox__thumbnails')
       thumbs = mountLightboxThumbnails(strip, slides, index, {
@@ -343,6 +350,9 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
         goTo(index + Math.sign(delta))
       }, { passive: false })
     }
+    parent.append(dialog)
+    dialog.showModal()
+    thumbs?.measure()
     mountSlide(true)
     updateControls(index, slides.length, !!image)
     warmNeighbors()

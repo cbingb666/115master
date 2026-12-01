@@ -293,7 +293,7 @@ export function useImagePreviewer(options: {
         originalPreloader.refresh(items, index, browseDirection, preloadPolicy())
         insertionListeners.forEach(notify => notify())
         // 限制每批图片的初始化耗时，并让出一帧响应输入。
-        batchSize = Math.max(1, Math.min(16, Math.floor(batchSize * 8 / Math.max(1, performance.now() - started))))
+        batchSize = Math.max(1, Math.min(256, Math.floor(batchSize * 8 / Math.max(1, performance.now() - started))))
         if (pending.length)
           await yieldImageFrame(session.signal)
       }

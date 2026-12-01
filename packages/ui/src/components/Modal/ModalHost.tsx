@@ -134,6 +134,8 @@ export const ModalHost = defineComponent({
       entries.splice(index, 1)
       retained.delete(id)
 
+      // Vue 的 computed 在下次读取前仍持有旧值，及时释放已关闭的外部预览 DOM。
+      void element.value
       if (!wasTop)
         return true
 

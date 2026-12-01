@@ -1,3 +1,5 @@
+/// <reference lib="es2021.weakref" />
+
 import type { Share } from '@115master/drive115'
 import type { DriveListPage, DriveListRequest } from './query'
 import { schedulePreviewRequest } from '@/components/ImagePreviewer/previewRequests'
@@ -37,8 +39,106 @@ interface ImagePreviewSourceOptions {
   pages: DriveListPage[]
   startItem: Share.Entity.FilesItem
   /** 同一列表快照共享原分页大小的元数据；关闭预览不清空。 */
-  cachedPages?: Map<number, DriveListPage>
+  cache?: ReturnType<typeof createImagePreviewCache>
   onDispose?: () => void
+}
+
+function pageIsComplete(page: DriveListPage | undefined, number: number, size: number, total: number) {
+  return !!page && page.size === size && page.page === number
+    && page.items.length === Math.min(size, Math.max(0, total - (number - 1) * size))
+}
+
+interface CachedImagePositions {
+  size: number
+  total: number
+  totalPages: number
+  indexes: ReadonlyMap<string, number>
+  complete: boolean
+  loaded: number
+}
+
+function hasSameImagePositions(previous: DriveListPage, next: DriveListPage) {
+  return previous.page === next.page && previous.size === next.size && previous.items.length === next.items.length
+    && previous.items.every((item, index) => {
+      const current = next.items[index]!
+      return item.u ? !!current.u && getFilesItemId(item) === getFilesItemId(current) : !current.u
+    })
+}
+
+export function createImagePreviewCache() {
+  const pages = new Map<number, DriveListPage>()
+  let reusablePositions: WeakRef<CachedImagePositions> | undefined
+
+  function set(number: number, page: DriveListPage) {
+    const previous = pages.get(number)
+    if (page === previous)
+      return
+    pages.set(number, page)
+    if (!reusablePositions?.deref())
+      return
+    if (!previous || !hasSameImagePositions(previous, page))
+      reusablePositions = undefined
+  }
+
+  function getPositions(size: number, total: number, totalPages: number) {
+    const positions = reusablePositions?.deref()
+    if (positions?.size === size && positions.total === total && positions.totalPages === totalPages)
+      return positions
+
+    const indexes = new Map<string, number>()
+    let prefix = 0
+    let complete = true
+    for (let number = 1; number <= totalPages; number++) {
+      const page = pages.get(number)
+      if (!page) {
+        complete = false
+        break
+      }
+      for (const item of page.items) {
+        if (item.u) {
+          const id = getFilesItemId(item)
+          if (!indexes.has(id))
+            indexes.set(id, indexes.size + 1)
+        }
+      }
+      prefix = number
+      if (!pageIsComplete(page, number, size, total)) {
+        complete = false
+        break
+      }
+    }
+
+    let loaded = indexes.size
+    if (pages.size > prefix) {
+      const remaining = new Set<string>()
+      for (const [number, page] of pages) {
+        if (number >= 1 && number <= prefix)
+          continue
+        for (const item of page.items) {
+          if (item.u) {
+            const id = getFilesItemId(item)
+            if (!indexes.has(id))
+              remaining.add(id)
+          }
+        }
+      }
+      loaded += remaining.size
+    }
+    const next = { size, total, totalPages, indexes, complete, loaded }
+    if (typeof WeakRef === 'function')
+      reusablePositions = new WeakRef(next)
+    return next
+  }
+
+  return {
+    get: (number: number) => pages.get(number),
+    set,
+    getPositions,
+    clear() {
+      pages.clear()
+      reusablePositions = undefined
+    },
+  }
 }
 
 /** 取消等待不会中断其他导航仍需复用的请求。 */
@@ -54,10 +154,11 @@ function waitForMetadata<T>(task: Promise<T>, signal: AbortSignal): Promise<T> {
 /** 独立的预览快照复用列表已加载页，翻图不会改变后台页码或筛选条件。 */
 export function createImagePreviewSource(options: ImagePreviewSourceOptions) {
   const request = { ...options.request }
-  const cached = options.cachedPages ?? new Map<number, DriveListPage>()
+  const cached = options.cache ?? createImagePreviewCache()
   for (const page of options.pages)
     cached.set(page.page, page)
-  const start = options.pages.find(page => page.items.some(item => getFilesItemId(item) === getFilesItemId(options.startItem)))
+  const startId = getFilesItemId(options.startItem)
+  const start = options.pages.find(page => page.items.some(item => getFilesItemId(item) === startId))
     ?? cached.get(request.page)
   if (!start)
     throw new Error('图片所在的列表页尚未加载')
@@ -73,49 +174,18 @@ export function createImagePreviewSource(options: ImagePreviewSourceOptions) {
   let preparation: Promise<void> | undefined
   let batchRequest: { first: number, last: number, task: Promise<void> } | undefined
   let pageRequest: { number: number, task: Promise<DriveListPage> } | undefined
-  let positions: { indexes: Map<string, number>, total?: number, loaded: number } | undefined
-
-  function pageIsComplete(page: DriveListPage | undefined, number: number, expectedTotal = total) {
-    return !!page && page.size === request.size && page.page === number
-      && page.items.length === Math.min(request.size, Math.max(0, expectedTotal - (number - 1) * request.size))
-  }
+  let positions: CachedImagePositions | undefined
 
   function getImagePosition(id: string): ImagePreviewPosition {
     if (disposed)
       return { index: undefined, total: undefined, loaded: 0 }
-    // 翻图与分批接入图片会频繁刷新控制层；仅在页缓存变化后重建索引。
-    if (!positions) {
-      const loaded = new Set<string>()
-      for (const page of cached.values()) {
-        for (const item of page.items) {
-          if (item.u)
-            loaded.add(getFilesItemId(item))
-        }
-      }
-      const indexes = new Map<string, number>()
-      let complete = !indexInvalidated
-      if (!indexInvalidated) {
-        for (let number = 1; number <= totalPages; number++) {
-          const page = cached.get(number)
-          if (!page) {
-            complete = false
-            break
-          }
-          for (const item of page.items) {
-            const itemId = getFilesItemId(item)
-            if (item.u && !indexes.has(itemId))
-              indexes.set(itemId, indexes.size + 1)
-          }
-          if (!pageIsComplete(page, number)) {
-            complete = false
-            break
-          }
-        }
-      }
-      positions = { indexes, total: complete ? indexes.size : undefined, loaded: loaded.size }
-    }
+    positions ??= cached.getPositions(request.size, total, totalPages)
     // 文件列表 count 包含其他文件和目录，图片排名只从完整、有序的元数据计算。
-    return { index: positions.indexes.get(id), total: positions.total, loaded: positions.loaded }
+    return {
+      index: indexInvalidated ? undefined : positions.indexes.get(id),
+      total: !indexInvalidated && positions.complete ? positions.indexes.size : undefined,
+      loaded: positions.loaded,
+    }
   }
 
   /** 只索引元数据，不推进预览前后游标；每批单独排队，导航可以插入队列。 */
@@ -150,7 +220,8 @@ export function createImagePreviewSource(options: ImagePreviewSourceOptions) {
         }
         let complete = true
         for (let page = first; page <= last; page++) {
-          if (!pageIsComplete(cached.get(page), page, expectedTotal) || cached.get(page)?.total !== expectedTotal) {
+          const data = cached.get(page)
+          if (!pageIsComplete(data, page, request.size, expectedTotal) || data?.total !== expectedTotal) {
             complete = false
             break
           }
@@ -184,9 +255,7 @@ export function createImagePreviewSource(options: ImagePreviewSourceOptions) {
         }
       }
       assertSnapshot()
-      // 中间批次不反复重建全量图片索引；完成后统一计算一次。
       positions = undefined
-      getImagePosition(getFilesItemId(options.startItem))
     })()
     return preparation
   }
@@ -196,7 +265,7 @@ export function createImagePreviewSource(options: ImagePreviewSourceOptions) {
       return
     disposed = true
     controller.abort()
-    if (!options.cachedPages)
+    if (!options.cache)
       cached.clear()
     positions = undefined
     options.onDispose?.()
@@ -244,9 +313,8 @@ export function createImagePreviewSource(options: ImagePreviewSourceOptions) {
       }
       active.signal.throwIfAborted()
       const nextTotalPages = Math.ceil(data.total / data.size)
-      if (cached.get(number) !== data || totalPages !== nextTotalPages)
+      if (total !== data.total || totalPages !== nextTotalPages)
         positions = undefined
-      cached.set(number, data)
       total = data.total
       totalPages = nextTotalPages
       if (direction === -1)

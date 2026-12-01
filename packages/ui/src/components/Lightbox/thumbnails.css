@@ -30,13 +30,18 @@
   touch-action: none;
 }
 
+.ui-lightbox-thumbnails__track {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 .ui-lightbox-thumbnails .ui-lightbox-thumbnails__item {
   position: absolute;
   top: var(--ui-lightbox-thumb-padding);
-  left: 0;
   width: var(--ui-lightbox-thumb-width);
   height: var(--ui-lightbox-thumb-height);
-  translate: calc(var(--ui-lightbox-thumb-x) - var(--ui-lightbox-thumb-width) / 2) 0;
+  translate: calc(-1 * var(--ui-lightbox-thumb-width) / 2) 0;
   pointer-events: none;
 }
 

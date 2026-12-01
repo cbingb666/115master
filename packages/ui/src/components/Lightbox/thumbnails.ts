@@ -38,14 +38,19 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
   const lifetime = new AbortController()
   const eventOptions = { signal: lifetime.signal }
   const viewport = document.createElement('div')
+  const track = document.createElement('div')
   const mounted = new Map<number, Thumbnail>()
   container.classList.add('ui-lightbox-thumbnails')
   viewport.className = 'ui-lightbox-thumbnails__viewport'
+  track.className = 'ui-lightbox-thumbnails__track'
+  viewport.append(track)
   container.append(viewport)
 
-  let width = container.clientWidth
+  let width = 0
+  let trackOriginIndex = selected
   let position = selected * step
   let range = { first: 0, last: -1 }
+  let renderedSelection = -1
   let drag: Drag | undefined
   let suppressClick = false
   let movement: Movement | undefined
@@ -98,7 +103,7 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
     return { slide: node, button, image }
   }
 
-  function render() {
+  function render(force = false) {
     container.hidden = slides.length < 2
     if (container.hidden || !width)
       return
@@ -106,7 +111,11 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
     const first = Math.max(0, Math.ceil(position / step - halfSlots))
     const last = Math.min(slides.length - 1, Math.floor(position / step + halfSlots))
     const center = (width - 8) / 2
+    track.style.translate = `${center + trackOriginIndex * step - position}px 0`
+    if (!force && first === range.first && last === range.last && selected === renderedSelection)
+      return
     range = { first, last }
+    renderedSelection = selected
     const root = container.getRootNode()
     const activeElement = root instanceof Document || root instanceof ShadowRoot ? root.activeElement : null
     let moveFocus = false
@@ -127,14 +136,13 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
       if (!thumb) {
         thumb = createThumbnail(item, index)
         mounted.set(index, thumb)
-        viewport.insertBefore(thumb.slide, next)
+        track.insertBefore(thumb.slide, next)
       }
       const active = index === selected
       const labelNumber = index + 1
-      const x = center + index * step - position
-      thumb.slide.style.setProperty('--ui-lightbox-thumb-x', `${x}px`)
       thumb.slide.style.setProperty('--ui-lightbox-thumb-shift', `${Math.sign(index - selected) * selectedSpacing}px`)
       if (thumb.button.dataset.index !== String(index)) {
+        thumb.slide.style.left = `${(index - trackOriginIndex) * step}px`
         thumb.button.dataset.index = String(index)
         thumb.button.setAttribute('aria-label', `Slide to #${labelNumber}`)
         if (thumb.image)
@@ -215,6 +223,8 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
     const anchor = Math.max(0, Math.round(position / step))
     const offset = at <= anchor ? count * step : 0
     position += offset
+    if (at <= range.first)
+      trackOriginIndex += count
     if (selected >= at)
       selected += count
     if (movement?.kind === 'center') {
@@ -226,7 +236,7 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
       mounted.delete(index)
     for (const [index, thumbnail] of shifted)
       mounted.set(index + count, thumbnail)
-    render()
+    render(true)
   }
 
   function startDrag(event: PointerEvent) {
@@ -341,9 +351,11 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
     stop()
     render()
   }, { flush: 'sync' })
-  render()
-
   return {
+    measure() {
+      width = container.clientWidth
+      render()
+    },
     select,
     insert,
     getImage: (index: number) => mounted.get(index)?.image,

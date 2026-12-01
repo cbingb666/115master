@@ -58,3 +58,39 @@ MixedContent.test('切换内容时表单接收按键，关闭后恢复焦点', a
   await waitFor(() => expect(body.queryByRole('dialog')).toBeNull())
   await expect(trigger).toHaveFocus()
 })
+
+MixedContent.test('从单张图片新增相邻图片时同步显示缩略图', async ({ canvasElement }) => {
+  const trigger = within(canvasElement).getByRole('button', { name: '打开图库' })
+  const slide = { kind: 'image', src: picture, thumbnail: picture } as const
+  const viewer = openLightbox([slide], { trigger, thumbnails: true, transition: 'none' })
+  try {
+    viewer.insert(1, [slide])
+    await expect(viewer.getThumbnail(1)).toHaveAttribute('src', picture)
+    await userEvent.click(within(viewer.element).getByRole('button', { name: 'Slide to #2' }))
+    await expect(viewer.index).toBe(1)
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('预览解码失败后可在原位加载原图', async ({ canvasElement }) => {
+  const trigger = within(canvasElement).getByRole('button', { name: '打开图库' })
+  const original = URL.createObjectURL(await (await fetch(picture)).blob())
+  const viewer = openLightbox([{ kind: 'image', src: 'data:image/svg+xml,broken', alt: '原图' }], { trigger, transition: 'none' })
+  try {
+    const image = viewer.image
+    if (!image)
+      throw new Error('Lightbox image is missing')
+    const { signal } = new AbortController()
+    await expect(image.whenReady(signal)).rejects.toThrow('图片无法显示')
+    await expect(image.setPendingImage(original)).toBe(true)
+    await image.whenReady(signal)
+    await expect(within(viewer.element).getByRole('img', { name: '原图' })).toBeVisible()
+    await expect(image.element.currentSrc).toBe(original)
+  }
+  finally {
+    viewer.destroy()
+    URL.revokeObjectURL(original)
+  }
+})

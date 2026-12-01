@@ -15,15 +15,15 @@ const environment = vi.hoisted(() => ({
   cacheSet: vi.fn(),
   visibility: [] as { value: boolean }[],
 }))
-vi.mock('@vueuse/core', async () => {
+vi.mock('@vueuse/core', async (importOriginal) => {
   const { shallowRef } = await import('vue')
   return {
+    ...await importOriginal<typeof import('@vueuse/core')>(),
     useElementVisibility: () => {
       const visible = shallowRef(false)
       environment.visibility.push(visible)
       return visible
     },
-    useScroll: () => ({ isScrolling: shallowRef(false) }),
   }
 })
 vi.mock('@/utils/cache', () => ({
@@ -55,7 +55,7 @@ const apps: ReturnType<typeof createApp>[] = []
 const pending: { url: string, signal: AbortSignal, resolve: (response: Response) => void }[] = []
 const html = () => new Response('<html>Unavailable</html>')
 const master = () => new Response('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000,NAME="SD"\nhttps://example.test/media.m3u8\n')
-function mount(id = 'synthetic-video', reuseWhileScrolling = false) {
+function mount(id = 'synthetic-video', reuseWhileScrolling = false, scrollTarget?: HTMLElement) {
   let result!: ReturnType<typeof useSmartVideoCover>
   const root = document.createElement('div')
   document.body.appendChild(root)
@@ -63,6 +63,7 @@ function mount(id = 'synthetic-video', reuseWhileScrolling = false) {
     result = useSmartVideoCover(shallowRef({ sha1: id, pickCode: id, coverNum: 1, duration: 120 }), {
       elementRef: shallowRef(root),
       reuseWhileScrolling,
+      scrollTarget,
     })
     return () => h('div')
   } })
@@ -99,6 +100,27 @@ afterEach(async () => {
 })
 
 describe('封面加载的网络等待与任务生命周期', () => {
+  it.each(['scrollend', 'idle'])('滚动期间只查缓存，%s 后才加载可见封面', async (end) => {
+    const scrollTarget = document.createElement('div')
+    const item = mount('scroll-target', false, scrollTarget)
+    await flush()
+    scrollTarget.dispatchEvent(new Event('scroll'))
+    await vi.advanceTimersByTimeAsync(5)
+    scrollTarget.dispatchEvent(new Event('scroll'))
+    await vi.advanceTimersByTimeAsync(17)
+    item.visible.value = true
+    await flush()
+    expect(environment.cacheGet).toHaveBeenCalledOnce()
+    expect(pending).toHaveLength(0)
+
+    if (end === 'scrollend')
+      scrollTarget.dispatchEvent(new Event('scrollend'))
+    else
+      await vi.advanceTimersByTimeAsync(117)
+    await flush()
+    expect(pending).toHaveLength(1)
+  })
+
   it('播放源返回空 HTTP 403 且视频信息确认未转码时显示未转码原因', async () => {
     const item = mount()
     const done = item.retry()

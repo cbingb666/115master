@@ -11,7 +11,7 @@ import { drive115 } from '@/utils/drive115Instance'
 import { getFilesItemId } from '@/utils/filesItem'
 import { appLogger } from '@/utils/logger'
 import { encodeTagIds } from '@/utils/tagFilter'
-import { createImagePreviewSource as createPreviewSource } from './imagePreviewSource'
+import { createImagePreviewCache, createImagePreviewSource as createPreviewSource } from './imagePreviewSource'
 import { fetchDriveListPage, mergeDriveListPages } from './query'
 
 export interface DriveListChange {
@@ -125,11 +125,11 @@ export function useDriveList(options: UseDriveListOptions) {
   let task: Promise<boolean> = Promise.resolve(false)
   let repair: number | undefined
   const previews = new Set<ImagePreviewSource>()
-  const previewPages = new Map<number, DriveListPage>()
+  const previewCache = createImagePreviewCache()
 
   function disposePreviews() {
     previews.forEach(source => source.dispose())
-    previewPages.clear()
+    previewCache.clear()
   }
 
   const pageData = computed(() => page.value)
@@ -160,7 +160,7 @@ export function useDriveList(options: UseDriveListOptions) {
       request: { ...request.value, order: order.value ?? request.value.order, asc: asc.value ?? request.value.asc, fcMix: fcMix.value ?? request.value.fcMix },
       pages: mode.value === 'infinite' ? pages.value : page.value ? [page.value] : [],
       startItem,
-      cachedPages: previewPages,
+      cache: previewCache,
       onDispose: () => previews.delete(source),
     })
     previews.add(source)

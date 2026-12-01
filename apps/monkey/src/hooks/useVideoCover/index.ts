@@ -2,7 +2,7 @@ import type { Ref, ShallowRef } from 'vue'
 import type { VideoCoverLease } from './memory'
 import { Core } from '@115master/drive115'
 import { image as imageUtil } from '@115master/utils'
-import { useElementVisibility, useScroll } from '@vueuse/core'
+import { useDebounceFn, useElementVisibility, useEventListener, useThrottleFn } from '@vueuse/core'
 import { computed, onUnmounted, reactive, shallowRef, watch } from 'vue'
 import { videoCoverCache } from '@/utils/cache'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
@@ -506,17 +506,27 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
   }
 
   restoreCover()
-  const { isScrolling } = useScroll(config.scrollTarget, {
-    throttle: 1000 / 60,
-    idle: 100,
-    onStop: () => {
+  let scrolling = false
+  if (config.scrollTarget) {
+    const interval = 1000 / 60
+    const stop = () => {
+      if (!scrolling)
+        return
+      scrolling = false
       if (visible.value)
         void getData()
-    },
-  })
+    }
+    const onIdle = useDebounceFn(stop, interval + 100)
+    const onScroll = useThrottleFn(() => {
+      scrolling = true
+      void onIdle()
+    }, interval, true, false)
+    useEventListener(config.scrollTarget, 'scroll', onScroll, { passive: true })
+    useEventListener(config.scrollTarget, 'scrollend', stop, { passive: true })
+  }
   watch(visible, (value) => {
     if (value)
-      void getData(isScrolling.value)
+      void getData(scrolling)
     else
       cancelLoad(true)
   })
@@ -524,7 +534,7 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
     reset()
     restoreCover()
     if (visible.value)
-      void getData(isScrolling.value)
+      void getData(scrolling)
   })
   onUnmounted(() => {
     disposed = true

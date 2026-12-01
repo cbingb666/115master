@@ -61,6 +61,8 @@ export async function transitionImage(image: LightboxImage, src: string, signal:
     activeSignal.throwIfAborted()
     if (!viewport.isConnected)
       return false
+    // Firefox 的 decode() 可能仍绑定上一张图。此时已完成渐变的原图覆盖着内容层。
+    content.removeAttribute('src')
     content.src = src
     await decodePreviewImage(content, activeSignal)
     activeSignal.throwIfAborted()
