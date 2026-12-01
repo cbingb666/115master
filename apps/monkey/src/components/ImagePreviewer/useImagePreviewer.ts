@@ -209,6 +209,7 @@ export function useImagePreviewer(options: {
       return files.map(item => ({
         kind: 'image',
         src: Utils115.getScaleThumbnail(item.u),
+        downloadFilename: item.n,
         thumbnail: item.u,
         alt: item.n,
       }))

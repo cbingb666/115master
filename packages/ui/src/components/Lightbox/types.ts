@@ -1,5 +1,5 @@
 export type LightboxSlide = (
-  | { kind: 'image', src: string }
+  | { kind: 'image', src: string, downloadFilename?: string }
   | { kind: 'custom', render: (container: HTMLElement) => void | (() => void) }
 ) & { alt?: string, thumbnail?: string }
 

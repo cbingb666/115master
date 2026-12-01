@@ -59,11 +59,12 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
       return !strip.inert
     },
     download: () => {
-      if (!image)
+      const slide = slides[index]
+      if (!image || slide?.kind !== 'image')
         return
       const link = document.createElement('a')
       link.href = image.element.src
-      link.download = link.href
+      link.download = slide.downloadFilename ?? link.href
       link.target = '_blank'
       link.rel = 'noopener'
       link.click()

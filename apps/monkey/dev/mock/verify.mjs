@@ -107,6 +107,12 @@ async function verifyPreviewMedia(page, origin, capture) {
   await gallery.getByRole('button', { name: 'Slide to #2', exact: true }).click()
   const landscape = gallery.getByRole('img', { name: '横向图片.jpg', exact: true })
   await landscape.waitFor()
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    gallery.getByRole('button', { name: 'Download', exact: true }).click(),
+  ])
+  assert.equal(download.suggestedFilename(), '横向图片.jpg', '切图后下载应使用当前网盘文件名')
+  assert.equal(await download.failure(), null, '图片下载应完成')
   const bounds = await landscape.boundingBox()
   assert(bounds, '横向图片应可见')
   const touch = await page.context().newCDPSession(page)
