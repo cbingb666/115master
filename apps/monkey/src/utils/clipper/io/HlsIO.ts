@@ -195,7 +195,7 @@ export class HlsIO extends FetchIO {
       while (!reader.isDoned) {
         const bytes = await Promise.race([reader.next(), interrupted])
         controller.signal.throwIfAborted()
-        demuxer.push(bytes ?? new ArrayBuffer(0), reader.isDoned ? { done: true } : undefined)
+        demuxer.push(bytes ?? new ArrayBuffer(0), { done: reader.isDoned, takeOwnership: true })
       }
       if (originTimestamp === undefined)
         throw new Error('视频分片缺少有效时间戳')

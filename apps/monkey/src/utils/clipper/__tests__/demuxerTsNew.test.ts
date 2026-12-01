@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 
 import type { AvcFrameData } from '../demuxerTsNew'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { loadESM } from '@/utils/loadESM'
 import { DemuxerTsNew, loadTsDemuxer } from '../demuxerTsNew'
-
-vi.mock('@/utils/loadESM', () => ({ loadESM: vi.fn() }))
 
 function packet(pid: number, payload: number[], counter = 0) {
   const bytes = new Uint8Array(188).fill(0xFF)
@@ -80,33 +79,24 @@ it('跨 GOP 流式交付保持顺序，EOF 补帧不重复已交付帧', async (
   }
 })
 
-it('生产环境共享 Fastly 解复用模块，加载失败后允许重试', async () => {
-  vi.resetModules()
-  vi.stubEnv('PROD', true)
-  const load = vi.mocked(loadESM)
-  const module = await import('@cbingbing/demuxer')
-  const error = new Error('CDN 加载失败')
-  load.mockRejectedValueOnce(error).mockResolvedValueOnce(module)
+it('应用配置回调失败时跳过该帧，继续交付同一分片中的其余帧', async () => {
+  const input = Uint8Array.from(readFileSync(resolve(import.meta.dirname, 'fixtures/timeline/segment-00.mpegts')))
+  const frames: number[] = []
+  const done = vi.fn()
+  const demuxer = new DemuxerTsNew({
+    onAvcFrameData: ({ avcFrame }) => frames.push(avcFrame.pts!),
+    onConfig() {
+      throw new Error('config failed')
+    },
+    onDone: done,
+  }, await loadTsDemuxer())
   try {
-    const { loadTsDemuxer } = await import('../demuxerTsNew')
-    expect(load).not.toHaveBeenCalled()
-    const pending = loadTsDemuxer()
-    expect(loadTsDemuxer()).toBe(pending)
-    await expect(pending).rejects.toBe(error)
-    expect(load).toHaveBeenCalledExactlyOnceWith({
-      pkgName: '@cbingbing/demuxer',
-      moduleUrl: 'https://fastly.jsdelivr.net/npm/@cbingbing/demuxer@2.4.1/dist/demuxer.all.esm.js',
-    })
-    await expect(loadTsDemuxer()).resolves.toBe(module)
-    await expect(loadTsDemuxer()).resolves.toBe(module)
-    expect(load).toHaveBeenCalledTimes(2)
-    expect(load).toHaveBeenLastCalledWith({
-      pkgName: '@cbingbing/demuxer',
-      moduleUrl: 'https://fastly.jsdelivr.net/npm/@cbingbing/demuxer@2.4.1/dist/demuxer.all.esm.js#115master-retry=1',
-    })
+    demuxer.push(input.buffer, { done: true })
+    expect(frames).toHaveLength(18)
+    expect(frames).not.toContain(1.6)
+    expect(done).toHaveBeenCalledOnce()
   }
   finally {
-    vi.unstubAllEnvs()
-    load.mockReset()
+    demuxer.destroy()
   }
 })

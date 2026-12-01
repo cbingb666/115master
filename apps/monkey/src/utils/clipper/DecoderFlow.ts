@@ -197,7 +197,7 @@ export class DecoderFlow {
     try {
       const bytes = await Promise.race([reader.next(), this.interrupted])
       if (!this.stopped)
-        this.demuxer?.push(bytes ?? new ArrayBuffer(0), reader.isDoned ? { done: true } : undefined)
+        this.demuxer?.push(bytes ?? new ArrayBuffer(0), { done: reader.isDoned, takeOwnership: true })
     }
     catch (error) {
       if (this.controller.signal.aborted)

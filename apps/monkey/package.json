@@ -39,6 +39,7 @@
     "generate:user-demo": "node dev/mock/generate-user-demo.mjs"
   },
   "dependencies": {
+    "@115master/demuxer": "workspace:*",
     "@115master/drive115": "workspace:*",
     "@115master/login-ui": "workspace:*",
     "@115master/player-drivers": "workspace:*",
@@ -47,7 +48,6 @@
     "@115master/player-ui": "workspace:*",
     "@115master/subtitle-source": "workspace:*",
     "@115master/ui": "workspace:*",
-    "@cbingbing/demuxer": "2.4.1",
     "@iconify/vue": "^5.0.0",
     "@tanstack/vue-virtual": "^3.13.35",
     "@vueuse/core": "^14.1.0",

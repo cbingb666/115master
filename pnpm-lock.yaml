@@ -46,6 +46,9 @@ importers:
 
   apps/monkey:
     dependencies:
+      '@115master/demuxer':
+        specifier: workspace:*
+        version: link:../../packages/demuxer
       '@115master/drive115':
         specifier: workspace:*
         version: link:../../packages/drive115
@@ -70,9 +73,6 @@ importers:
       '@115master/ui':
         specifier: workspace:*
         version: link:../../packages/ui
-      '@cbingbing/demuxer':
-        specifier: 2.4.1
-        version: 2.4.1
       '@iconify/vue':
         specifier: ^5.0.0
         version: 5.0.0(vue@3.5.27(typescript@5.9.3))
@@ -218,6 +218,30 @@ importers:
       vite-svg-loader:
         specifier: ^5.1.0
         version: 5.1.0(vue@3.5.27(typescript@5.9.3))
+      vitest:
+        specifier: ^4.1.10
+        version: 4.1.12(@types/node@25.2.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(happy-dom@20.10.3)(jsdom@29.1.1(@noble/hashes@1.8.0))(vite@8.3.6(@types/node@25.2.2)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.8.2))
+
+  packages/demuxer:
+    devDependencies:
+      '@115master/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@115master/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@cbingbing/demuxer':
+        specifier: 2.4.1
+        version: 2.4.1
+      '@vitest/coverage-v8':
+        specifier: ^4.1.10
+        version: 4.1.12(@vitest/browser@4.1.12)(vitest@4.1.12)
+      esbuild:
+        specifier: 0.27.7
+        version: 0.27.7
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
       vitest:
         specifier: ^4.1.10
         version: 4.1.12(@types/node@25.2.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(happy-dom@20.10.3)(jsdom@29.1.1(@noble/hashes@1.8.0))(vite@8.3.6(@types/node@25.2.2)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.8.2))

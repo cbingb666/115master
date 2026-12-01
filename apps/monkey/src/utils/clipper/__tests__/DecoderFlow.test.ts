@@ -1,4 +1,3 @@
-import type { AVCFrame } from '@cbingbing/demuxer'
 import type { DemuxerTsNew } from '../demuxerTsNew'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { M3U8ClipperNew } from '../m3u8Clipper'
@@ -16,7 +15,7 @@ const control = vi.hoisted(() => ({
   keyframePts: [10],
   repeatedCodec: 'avc1.42E01E',
   configureAtStart: true,
-  durations: new Map<number, AVCFrame['duration']>(),
+  durations: new Map<number, number | undefined>(),
   loadDemuxer: vi.fn<() => Promise<unknown>>(),
 }))
 vi.mock('../demuxerTsNew', () => ({
@@ -36,7 +35,7 @@ vi.mock('../demuxerTsNew', () => ({
         if (control.configBeforePts.includes(pts))
           this.options.onConfig({ codec: control.repeatedCodec, width: 320, height: 180 })
         const duration = control.durations.has(pts) ? control.durations.get(pts) : 1
-        const avcFrame: AVCFrame = Object.assign([], { pts, duration, keyframe: control.keyframePts.includes(pts) })
+        const avcFrame = { pts, duration, keyframe: control.keyframePts.includes(pts) }
         this.options.onAvcFrameData({ avcFrame, rawData: new Uint8Array([pts]) })
       }
       if (options?.done)
