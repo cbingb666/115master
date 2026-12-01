@@ -2,7 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { InjectionKey, Ref } from 'vue'
 import type { Router } from 'vue-router'
 import type { DriveEntry } from '@/app/driveHistory'
-import type { DriveRating } from '@/app/driveRatings'
+import type { DriveRatings } from '@/app/driveRatings'
 import { useStorage } from '@vueuse/core'
 import { useRouteQuery } from '@vueuse/router'
 import { defineStore } from 'pinia'
@@ -225,9 +225,10 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     }
   }
 
-  function applyRating({ id, score }: DriveRating) {
-    if (loading.value || refreshing.value || loadingMore.value || items.value.some(item => getFilesItemId(item) === id))
-      return list.beginMutation()([{ id, patch: { score } }])
+  function applyRating({ ids, score }: DriveRatings) {
+    const affected = new Set(ids)
+    if (loading.value || refreshing.value || loadingMore.value || items.value.some(item => affected.has(getFilesItemId(item))))
+      return list.beginMutation()(ids.map(id => ({ id, patch: { score } })))
   }
 
   function afterAction() {

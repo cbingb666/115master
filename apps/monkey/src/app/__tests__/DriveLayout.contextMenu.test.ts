@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { Buffer } from 'node:buffer'
+import { getAllByRole, getByRole } from '@testing-library/dom'
 import { expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick } from 'vue'
 import { appModal } from '@/app/modal'
@@ -20,6 +21,7 @@ const api = vi.hoisted(() => ({
   getFilesIndexInfo: vi.fn(),
   topFiles: vi.fn(),
   starFiles: vi.fn(),
+  scoreFiles: vi.fn(),
   getFilesWithFallback: vi.fn(),
   getFiles: vi.fn(),
   account: vi.fn(),
@@ -289,6 +291,41 @@ it.each(['card', 'list'])('%s 空白菜单全选当前文件，且与文件菜�
   await router.push('/drive/42')
   await nextTick()
   expect(document.querySelector('[role="menu"][aria-label="目录操作"]')).toBeNull()
+})
+
+it('混选文件和文件夹后可右键统一评分，保存后两个条目直接更新', async () => {
+  api.getFilesWithFallback.mockResolvedValue({
+    state: true,
+    data: [
+      { fc: 0, cid: '11', pid: '0', n: '目录', s: 0, t: 0, score: 2 },
+      { fc: 1, fid: '12', cid: '0', n: '笔记.txt', ico: 'txt', iv: 0, pc: 'note', s: 1, t: 0, score: 4 },
+    ],
+    count: 2,
+    path: [],
+  })
+  api.scoreFiles.mockResolvedValue({ state: true })
+  const root = await mount('/drive/0')
+  const content = await vi.waitFor(() => {
+    const content = getByRole(root, 'region', { name: '文件内容' })
+    expect(getAllByRole(content, 'listitem')).toHaveLength(2)
+    return content
+  })
+  const blankMenu = await contextmenu(content)
+  getByRole(blankMenu, 'menuitem', { name: '全选' }).click()
+  await vi.waitFor(() => expect(content.querySelectorAll('[data-checked="true"][role="listitem"]')).toHaveLength(2))
+
+  const menu = await contextmenu(getAllByRole(content, 'listitem')[0], '文件操作')
+  getByRole(menu, 'menuitem', { name: '评分' }).click()
+  const dialog = await vi.waitFor(() => getByRole(document.body, 'dialog', { name: '评分' }))
+  expect(dialog.textContent).toContain('已选 2 项')
+  expect(dialog.textContent).toContain('评分不同')
+  const reads = api.getFilesWithFallback.mock.calls.length
+  getByRole(dialog, 'radio', { name: '5 星' }).click()
+  getByRole(dialog, 'button', { name: '保存' }).click()
+
+  await vi.waitFor(() => expect(getAllByRole(content, 'img', { name: '评分 5 星，满分 5 星' })).toHaveLength(2))
+  expect(api.scoreFiles).toHaveBeenCalledExactlyOnceWith({ file_id: ['11', '12'], score: 5 })
+  expect(api.getFilesWithFallback).toHaveBeenCalledTimes(reads)
 })
 
 it('空白菜单刷新后显示当前目录的最新内容', async () => {

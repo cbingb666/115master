@@ -6,4 +6,9 @@ export interface DriveRating {
   score: FileScore
 }
 
-export const driveRatingKey: InjectionKey<(rating: DriveRating) => Promise<void>> = Symbol('driveRating')
+export interface DriveRatings {
+  ids: readonly string[]
+  score: FileScore
+}
+
+export const driveRatingKey: InjectionKey<(rating: DriveRatings) => Promise<void>> = Symbol('driveRating')

@@ -40,7 +40,7 @@ function setup() {
     newFolder: vi.fn(() => Promise.resolve(true)),
     topBatch: vi.fn(() => Promise.resolve(true)),
     starBatch: vi.fn(() => Promise.resolve(true)),
-    rateFile: vi.fn(() => Promise.resolve()),
+    rateFiles: vi.fn(() => Promise.resolve()),
     moveBatch: vi.fn(() => Promise.resolve({ success: true, pid: '20' })),
     dragMove: vi.fn((_cid: string, _items: Share.Entity.FilesItem[], onConfirm?: () => void) => {
       onConfirm?.()
@@ -84,15 +84,28 @@ describe('useDrivePageActions', () => {
     const opened = rating.onSelect()
     selected.splice(0)
     await opened
-    expect(mocks.rateFile).toHaveBeenCalledExactlyOnceWith({ id: 'folder', name: '旅行', score: 4 })
+    expect(mocks.rateFiles).toHaveBeenCalledExactlyOnceWith({ ids: ['folder'], label: '旅行', initialScore: 4 })
     expect(toValue(rating.visible)).toBe(false)
     selected.push(item({ fc: 0, cid: '0' }))
     expect(toValue(rating.visible)).toBe(false)
     selected[0] = item()
     expect(toValue(rating.visible)).toBe(true)
     expect(toValue(rating.tone)).toBe('default')
-    selected.push(item())
+  })
+
+  it('多选传递文件和文件夹 ID 以及共同评分，含根目录时隐藏入口', async () => {
+    const { actions, mocks, selected } = setup()
+    const rating = actions.menuGroups.flat().find(item => item.id === 'rating')!
+    selected.splice(0, 1, item({ fc: 1, fid: '11', score: 4 }), item({ fc: 0, cid: '12', score: 4 }))
+    expect(toValue(rating.visible)).toBe(true)
+    expect(toValue(rating.tone)).toBe('primary')
+    const opened = rating.onSelect()
+    selected.splice(0, 1, item({ fc: 0, cid: '0' }))
+    await opened
+    expect(mocks.rateFiles).toHaveBeenCalledExactlyOnceWith({ ids: ['11', '12'], label: '已选 2 项', initialScore: 4 })
     expect(toValue(rating.visible)).toBe(false)
+    await rating.onSelect()
+    expect(mocks.rateFiles).toHaveBeenCalledOnce()
   })
   it.each([1, 0] as const)('为单选文件或文件夹提供反馈菜单，传递当前名称：fc=%s', (fc) => {
     const { actions, mocks, selected } = setup()

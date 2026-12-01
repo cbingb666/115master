@@ -471,7 +471,7 @@ it('播放列表缺少当前文件时也能行内评分，保存时保持选中�
 
     two.click()
     await vi.waitFor(() => expect(two.checked).toBe(true))
-    expect(publishRating).toHaveBeenCalledExactlyOnceWith({ id: '1', score: 2 })
+    expect(publishRating).toHaveBeenCalledExactlyOnceWith({ ids: ['1'], score: 2 })
     expect(state.updateItemScore).toHaveBeenCalledExactlyOnceWith('video', 2)
     expect(within(document.body).queryByRole('dialog')).toBeNull()
 

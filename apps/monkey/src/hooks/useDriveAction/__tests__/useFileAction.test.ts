@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { Share } from '@115master/drive115'
+import { Api } from '@115master/drive115'
 import { createModalService, DndRoot, ModalHost, PopupHost } from '@115master/ui'
 import { within } from '@testing-library/dom'
 import { createPinia } from 'pinia'
@@ -23,6 +24,7 @@ const apps: ReturnType<typeof createApp>[] = []
 
 beforeEach(() => {
   vi.clearAllMocks()
+  api.scoreFiles.mockReset()
   api.batchRenameFiles.mockResolvedValue({ state: true })
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute('open', '')
@@ -39,7 +41,15 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-function mount(viewType: 'list' | 'card' = 'list', item = { fc: 1, fid: 'file-a', n: 'file-a.txt', ico: 'txt', iv: 0, pc: 'pick-a' } as Share.Entity.FilesItem) {
+function mount({
+  viewType = 'list',
+  item = { fc: 1, fid: 'file-a', n: 'file-a.txt', ico: 'txt', iv: 0, pc: 'pick-a' } as Share.Entity.FilesItem,
+  batchRating,
+}: {
+  viewType?: 'list' | 'card'
+  item?: Share.Entity.FilesItem
+  batchRating?: Parameters<ReturnType<typeof useFileAction>['rateFiles']>[0]
+} = {}) {
   const service = createModalService({
     messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
     onError: (error) => { throw error },
@@ -57,6 +67,7 @@ function mount(viewType: 'list' | 'card' = 'list', item = { fc: 1, fid: 'file-a'
             data.value.n = name
         } }, '重命名文件'),
         h('button', { onClick: () => action.rateFile({ id: 'file-a', name: 'file-a.txt', score: 3 }) }, '评分文件'),
+        batchRating && h('button', { onClick: () => action.rateFiles(batchRating) }, '批量评分'),
         data.value.fc === 0 ? h('span', data.value.n) : h(FileItem, { data: data.value, viewType, selectMode: true, checked: checked.value, onChecked: value => checked.value = value }),
       ])
     },
@@ -108,7 +119,7 @@ it('评分保留已选星数，提交失败可重试，清除后保存 0', async
   save.click()
   await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: '评分' })).toBeNull())
   expect(api.scoreFiles).toHaveBeenLastCalledWith({ file_id: 'file-a', score: 0 })
-  expect(screen.publishRating).toHaveBeenCalledExactlyOnceWith({ id: 'file-a', score: 0 })
+  expect(screen.publishRating).toHaveBeenCalledExactlyOnceWith({ ids: ['file-a'], score: 0 })
 })
 
 it('再次激活已选星级会清除评分，保存时提交 0', async () => {
@@ -128,7 +139,59 @@ it('再次激活已选星级会清除评分，保存时提交 0', async () => {
   screen.getByRole('button', { name: '保存' }).click()
   await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: '评分' })).toBeNull())
   expect(api.scoreFiles).toHaveBeenCalledExactlyOnceWith({ file_id: 'file-a', score: 0 })
-  expect(screen.publishRating).toHaveBeenCalledExactlyOnceWith({ id: 'file-a', score: 0 })
+  expect(screen.publishRating).toHaveBeenCalledExactlyOnceWith({ ids: ['file-a'], score: 0 })
+})
+
+it('混合评分未经编辑时不写入，点击清除可为整组取消评分', async () => {
+  const ids = ['11', '12']
+  const screen = mount({ batchRating: { ids, label: '已选 2 项', initialScore: undefined } })
+  const open = screen.getByRole('button', { name: '批量评分' })
+  open.click()
+  expect(await screen.findByText('评分不同')).toBeDefined()
+  expect(screen.getAllByRole<HTMLInputElement>('radio').every(radio => !radio.checked)).toBe(true)
+  screen.getByRole('button', { name: '保存' }).click()
+  await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: '评分' })).toBeNull())
+  expect(api.scoreFiles).not.toHaveBeenCalled()
+
+  api.scoreFiles.mockResolvedValueOnce({ state: true })
+  open.click()
+  const clear = await screen.findByRole('button', { name: '清除评分' })
+  clear.click()
+  await vi.waitFor(() => expect(screen.getByRole<HTMLInputElement>('radio', { name: '未评分' }).checked).toBe(true))
+  screen.getByRole('button', { name: '保存' }).click()
+  await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: '评分' })).toBeNull())
+  expect(api.scoreFiles).toHaveBeenCalledExactlyOnceWith({ file_id: ids, score: 0 })
+  expect(screen.publishRating).toHaveBeenCalledExactlyOnceWith({ ids, score: 0 })
+})
+
+it.each([false, true])('发布批量评分已成功的部分，重试正确更新目标，修改评分=%s', async (changeScore) => {
+  const batchSize = Api.FileApi.Req.SCORE_FILES_BATCH_SIZE
+  const ids = Array.from({ length: batchSize + 2 }, (_, index) => String(index + 1))
+  const firstBatch = ids.slice(0, batchSize)
+  const remaining = ids.slice(batchSize)
+  api.scoreFiles.mockResolvedValue({ state: true })
+    .mockResolvedValueOnce({ state: true })
+    .mockRejectedValueOnce(new Error('network'))
+  const screen = mount({ batchRating: { ids, label: `已选 ${ids.length} 项`, initialScore: 3 } })
+  screen.getByRole('button', { name: '批量评分' }).click()
+  expect((await screen.findByRole<HTMLInputElement>('radio', { name: '3 星' })).checked).toBe(true)
+  screen.getByRole('radio', { name: '4 星' }).click()
+  screen.getByRole('button', { name: '保存' }).click()
+
+  expect((await screen.findByRole('alert')).textContent).toBe(`已保存 ${batchSize} / ${ids.length} 项。保存评分失败，请重试。`)
+  expect(api.scoreFiles.mock.calls).toEqual([[{ file_id: firstBatch, score: 4 }], [{ file_id: remaining, score: 4 }]])
+  expect(screen.publishRating).toHaveBeenCalledExactlyOnceWith({ ids: firstBatch, score: 4 })
+  expect(screen.getByRole<HTMLInputElement>('radio', { name: '4 星' }).checked).toBe(true)
+
+  if (changeScore)
+    screen.getByRole('radio', { name: '3 星' }).click()
+  screen.getByRole('button', { name: '保存' }).click()
+  await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: '评分' })).toBeNull())
+  expect(api.scoreFiles.mock.calls.slice(2)).toEqual(changeScore
+    ? [[{ file_id: firstBatch, score: 3 }], [{ file_id: remaining, score: 3 }]]
+    : [[{ file_id: remaining, score: 4 }]])
+  expect(screen.publishRating).toHaveBeenCalledTimes(2)
+  expect(screen.publishRating).toHaveBeenLastCalledWith(changeScore ? { ids, score: 3 } : { ids: remaining, score: 4 })
 })
 
 it.each(['', '   '])('空文件名 %j 保留表单并提示，改正后可以重命名', async (value) => {
@@ -152,7 +215,7 @@ it.each(['', '   '])('空文件名 %j 保留表单并提示，改正后可以重
 })
 
 it.each(['list', 'card'] as const)('%s 视图通过文件名识别选择框并可用键盘切换选择', async (viewType) => {
-  const screen = mount(viewType)
+  const screen = mount({ viewType })
   const checkbox = screen.getByRole<HTMLInputElement>('checkbox', { name: '选择 file-a.txt' })
   checkbox.focus()
   checkbox.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
@@ -208,7 +271,7 @@ it('重复后缀按需展示结果，可明确移除', async () => {
 })
 
 it('文件夹名称中的句点完整编辑与提交', async () => {
-  const screen = mount('list', { fc: 0, cid: 'folder-a', n: '旅行.2026' } as Share.Entity.FilesItem)
+  const screen = mount({ item: { fc: 0, cid: 'folder-a', n: '旅行.2026' } as Share.Entity.FilesItem })
   screen.getByRole('button', { name: '重命名文件' }).click()
   const input = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: '文件夹名称' })
   expect(input.value).toBe('旅行.2026')

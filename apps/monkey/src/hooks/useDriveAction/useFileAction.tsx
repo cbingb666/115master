@@ -1,7 +1,9 @@
 import type { Share } from '@115master/drive115'
-import type { DriveRating } from '@/app/driveRatings'
+import type { DriveRating, DriveRatings } from '@/app/driveRatings'
 import type { RenameFormHandle } from '@/components/RenameForm/RenameForm'
+import type { FileScore } from '@/utils/fileScore'
 import { Api } from '@115master/drive115'
+import { Button } from '@115master/ui'
 import { hasInjectionContext, inject, ref, shallowRef } from 'vue'
 import { driveRatingKey } from '@/app/driveRatings'
 import { useAppModal } from '@/app/modal'
@@ -10,6 +12,12 @@ import RenameForm from '@/components/RenameForm/RenameForm'
 import { drive115 } from '@/utils/drive115Instance'
 import { getFilesItemId } from '@/utils/filesItem'
 import { composeRenamedName, getFileIds, splitRenameName } from './helpers'
+
+interface RatingTarget {
+  ids: readonly string[]
+  label: string
+  initialScore: FileScore | undefined
+}
 
 export function useFileAction({ keepPreviousVisible = false } = {}) {
   const modal = useAppModal()
@@ -58,27 +66,51 @@ export function useFileAction({ keepPreviousVisible = false } = {}) {
     return Promise.resolve(false)
   }
 
-  async function saveRating(rating: DriveRating): Promise<{ success: true } | { success: false, message: string }> {
+  async function saveRatings({ ids, score }: DriveRatings) {
     const fallbackMessage = '保存评分失败，请重试。'
-    try {
-      const res = await drive115.file.scoreFiles({ file_id: rating.id, score: rating.score })
-      if (!res.state)
-        return { success: false, message: res.message || fallbackMessage }
-    }
-    catch {
-      return { success: false, message: fallbackMessage }
+    const batchSize = Api.FileApi.Req.SCORE_FILES_BATCH_SIZE
+    const savedIds: string[] = []
+    let message: string | undefined
+
+    for (let index = 0; index < ids.length; index += batchSize) {
+      const batch = ids.slice(index, index + batchSize)
+      try {
+        const res = await drive115.file.scoreFiles({ file_id: batch.length === 1 ? batch[0] : batch, score })
+        if (!res.state) {
+          message = res.message || fallbackMessage
+          break
+        }
+      }
+      catch {
+        message = fallbackMessage
+        break
+      }
+      savedIds.push(...batch)
     }
 
-    void publishRating?.(rating)
-    return { success: true }
+    if (savedIds.length > 0)
+      void publishRating?.({ ids: savedIds, score })
+    return { savedIds, message }
   }
 
-  async function rateFile({ id, name, score }: DriveRating & { name: string }, onSaved?: (rating: DriveRating) => void): Promise<void> {
-    const draft = ref(score)
+  async function saveRating({ id, score }: DriveRating): Promise<{ success: true } | { success: false, message: string }> {
+    const { message } = await saveRatings({ ids: [id], score })
+    return message ? { success: false, message } : { success: true }
+  }
+
+  function rateFile({ id, name, score }: DriveRating & { name: string }, onSaved?: (rating: DriveRating) => void): Promise<void> {
+    return rateFiles({ ids: [id], label: name, initialScore: score }, score => onSaved?.({ id, score }))
+  }
+
+  async function rateFiles(target: RatingTarget, onSaved?: (score: FileScore) => void): Promise<void> {
+    const { label, initialScore } = target
+    const ids = [...target.ids]
+    const draft = ref(initialScore)
     const error = ref('')
     const busy = ref(false)
+    const savedScores = new Map<string, FileScore>()
 
-    function edit(value: DriveRating['score']) {
+    function edit(value: FileScore) {
       draft.value = value
       error.value = ''
     }
@@ -90,27 +122,34 @@ export function useFileAction({ keepPreviousVisible = false } = {}) {
       immersive: false,
       confirmText: '保存',
       confirmOnEnter: false,
-      initialFocus: `[data-file-rating] input[value="${score || 1}"]`,
+      initialFocus: `[data-file-rating] input[value="${initialScore || 1}"]`,
       content: () => (
         <div class="flex min-w-0 flex-col items-center gap-2">
-          <p class="ui-text-muted max-w-full truncate text-sm" title={name}>{name}</p>
+          <p class="ui-text-muted max-w-full truncate text-sm" title={label}>{label}</p>
+          {draft.value === undefined && <p class="ui-text-muted text-sm">评分不同</p>}
           <FileRating editable score={draft.value} size="lg" disabled={busy.value} onChange={edit} />
+          {ids.length > 1 && (
+            <Button variant="ghost" size="sm" disabled={busy.value || draft.value === 0} onClick={() => edit(0)}>清除评分</Button>
+          )}
           {error.value && <p class="text-error text-sm" role="alert">{error.value}</p>}
         </div>
       ),
       onConfirm: async () => {
-        if (draft.value === score)
+        const score = draft.value
+        if (score === undefined || (score === initialScore && savedScores.size === 0))
           return
-        const rating = { id, score: draft.value }
+        const pendingIds = ids.filter(id => savedScores.get(id) !== score)
         busy.value = true
         error.value = ''
         try {
-          const result = await saveRating(rating)
-          if (!result.success) {
-            error.value = result.message
+          const { savedIds, message } = await saveRatings({ ids: pendingIds, score })
+          savedIds.forEach(id => savedScores.set(id, score))
+          if (message) {
+            const count = ids.length - pendingIds.length + savedIds.length
+            error.value = ids.length > 1 ? `已保存 ${count} / ${ids.length} 项。${message}` : message
             return false
           }
-          onSaved?.(rating)
+          onSaved?.(score)
         }
         finally {
           busy.value = false
@@ -254,6 +293,7 @@ export function useFileAction({ keepPreviousVisible = false } = {}) {
     topBatch,
     starBatch,
     rateFile,
+    rateFiles,
     saveRating,
     renameItem,
     newFolder,

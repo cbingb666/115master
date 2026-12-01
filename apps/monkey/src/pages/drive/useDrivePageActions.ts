@@ -155,12 +155,13 @@ export function useDrivePageActions(
 
   const topActive = computed(() => values.value.some(item => item.is_top))
   const starActive = computed(() => values.value.some(item => Number(item.m) === 1))
-  const ratingItem = computed(() => {
-    const [item] = values.value
-    if (values.value.length === 1 && item && getFilesItemId(item) !== '0')
-      return item
+  const ratingIds = computed(() => values.value.map(getFilesItemId))
+  const canRate = computed(() => ratingIds.value.length > 0 && ratingIds.value.every(id => !!id && id !== '0'))
+  const ratingScore = computed(() => {
+    const score = normalizeFileScore(values.value[0]?.score)
+    if (values.value.every(item => normalizeFileScore(item.score) === score))
+      return score
   })
-  const ratingScore = computed(() => normalizeFileScore(ratingItem.value?.score))
   const shortcutItem = computed(() => values.value.length === 1 && values.value[0]?.fc === 0
     ? values.value[0]
     : undefined)
@@ -289,13 +290,16 @@ export function useDrivePageActions(
     [atoms.top, atoms.star, {
       id: 'rating',
       label: '评分',
-      leading: () => h(FileRatingIcon, { score: ratingScore.value }),
+      leading: () => h(FileRatingIcon, { score: ratingScore.value ?? 0 }),
       tone: () => ratingScore.value ? 'primary' : 'default',
-      visible: computed(() => ratingItem.value !== undefined),
+      visible: canRate,
       onSelect: () => {
-        const item = ratingItem.value
-        if (item)
-          return action.rateFile({ id: getFilesItemId(item), name: item.n, score: ratingScore.value })
+        const [item] = values.value
+        if (item && canRate.value) {
+          const ids = ratingIds.value
+          const label = ids.length === 1 ? item.n : `已选 ${ids.length} 项`
+          return action.rateFiles({ ids, label, initialScore: ratingScore.value })
+        }
       },
     }, atoms.tag, atoms.shortcut],
     ...commonGroups,

@@ -9,7 +9,7 @@ const clickTolerance = 6
 export default defineComponent({
   name: 'FileRating',
   props: {
-    score: { type: Number as PropType<FileScore>, required: true },
+    score: Number as PropType<FileScore>,
     size: { type: String as PropType<'xs' | 'sm' | 'lg'>, default: 'sm' },
     editable: Boolean,
     disabled: Boolean,
@@ -28,7 +28,8 @@ export default defineComponent({
       score: FileScore
       repeatClickOrigin: { x: number, y: number, score: FileScore } | undefined
     }>()
-    const displayedScore = computed(() => unavailable.value ? props.score : drag.value?.score ?? hoverScore.value ?? props.score)
+    const currentScore = computed(() => props.score ?? 0)
+    const displayedScore = computed(() => unavailable.value ? currentScore.value : drag.value?.score ?? hoverScore.value ?? currentScore.value)
     let suppressPointerClick = false
 
     function clearHover() {
@@ -56,6 +57,8 @@ export default defineComponent({
         ?.querySelector<HTMLInputElement>(`input[value="${props.score}"]`)
       if (selected)
         selected.checked = true
+      else
+        event.currentTarget.checked = false
       commitScore(score)
     }
 
@@ -93,7 +96,7 @@ export default defineComponent({
       row.setPointerCapture(event.pointerId)
       event.preventDefault()
       suppressPointerClick = true
-      const score = props.score
+      const score = currentScore.value
       drag.value = {
         pointerId: event.pointerId,
         score,
@@ -163,7 +166,7 @@ export default defineComponent({
     return () => {
       if (!props.editable) {
         return (
-          <span data-file-rating="" class="inline-flex shrink-0 items-center gap-0.5" role="img" aria-label={`评分 ${props.score} 星，满分 5 星`}>
+          <span data-file-rating="" class="inline-flex shrink-0 items-center gap-0.5" role="img" aria-label={`评分 ${currentScore.value} 星，满分 5 星`}>
             {fileScoreStars.map(value => <span key={value} class="inline-flex" aria-hidden="true">{star(value)}</span>)}
           </span>
         )
