@@ -570,3 +570,45 @@ it.each(['empty', 'rejected'] as const)('未转码视频（HLS %s）显示预览
   await vi.waitFor(() => expect(root.querySelector('video')?.src).toBe('https://video.example/B.mp4'))
   await vi.waitFor(() => expect(root.querySelector('button[aria-label="查看播放警告"]')).toBeNull())
 })
+
+it('播放页将恢复历史、暂停确认与关闭自动连播时的播完事件正确同步到播放历史', async () => {
+  api.history.mockResolvedValue({ data: { time: 40, add_time: 1000 } })
+  api.update.mockResolvedValue({ state: true })
+  const preferences = usePlayerPreferences()
+  preferences.value.autoPlayNext = false
+
+  const root = await mount('/video/A')
+  await vi.waitFor(() => expect(root.querySelector('video')?.src).toBe('https://video.example/A.mp4'))
+  const resume = await vi.waitFor(() => {
+    const button = getByRole<HTMLButtonElement>(root, 'button', { name: '恢复上次播放位置 00:40' })
+    expect(button.disabled).toBe(false)
+    return button
+  })
+  const video = root.querySelector('video')!
+
+  vi.useFakeTimers()
+  resume.click()
+  video.dispatchEvent(new Event('seeked'))
+  await vi.advanceTimersByTimeAsync(2_000)
+  // 恢复上次播放位置本身不重复上报 40
+  expect(api.update).not.toHaveBeenCalled()
+
+  // 持续暂停满 1s 上报暂停点
+  video.currentTime = 75
+  video.dispatchEvent(new Event('pause'))
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(api.update).toHaveBeenCalledTimes(1)
+  expect(api.update).toHaveBeenLastCalledWith(
+    expect.objectContaining({ pick_code: 'A', time: 75 }),
+    { silentGlobalError: true },
+  )
+
+  // 即使关闭自动连播，播完事件也应立即上报完整时长 300
+  video.dispatchEvent(new Event('ended'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(api.update).toHaveBeenCalledTimes(2)
+  expect(api.update).toHaveBeenLastCalledWith(
+    expect.objectContaining({ pick_code: 'A', time: 300 }),
+    { silentGlobalError: true },
+  )
+})

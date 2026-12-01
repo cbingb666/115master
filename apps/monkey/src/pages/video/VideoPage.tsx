@@ -583,6 +583,7 @@ export default defineComponent({
       if (!params.pickCode.value) {
         throw new Error('pickCode is required')
       }
+      DataHistory.flush('leave')
       const download = await drive115.video.getFileDownloadUrl(params.pickCode.value)
       switch (player) {
         case 'mpv':
@@ -623,20 +624,39 @@ export default defineComponent({
       }
       const time = event.seconds
 
-      if (time <= 0) {
+      if (!Number.isFinite(time) || time < 0) {
         return
       }
       DataHistory.handleTimeupdate(time)
       DataPlaylist.updateItemTime(event.mediaId, time)
     }
 
-    /** 处理跳转 */
-    function handleSeek(event: PlaybackEvent) {
-      if (event.mediaId !== params.pickCode.value)
+    function handleSeeking(event: PlaybackEvent) {
+      if (changeing.value || event.mediaId !== params.pickCode.value)
         return
       cancelCountdown()
-      const time = event.seconds
-      DataHistory.handleSeek(time)
+      DataHistory.handleSeeking()
+    }
+
+    function handleSeeked(event: PlaybackEvent) {
+      if (changeing.value || event.mediaId !== params.pickCode.value)
+        return
+      cancelCountdown()
+      DataHistory.handleSeek(event.seconds)
+      DataPlaylist.updateItemTime(event.mediaId, event.seconds)
+    }
+
+    function handlePaused(event: PlaybackEvent) {
+      if (changeing.value || event.mediaId !== params.pickCode.value)
+        return
+      DataHistory.handlePause(event.seconds)
+    }
+
+    function handleRestored(event: { mediaId: string, seconds: number }) {
+      if (event.mediaId !== params.pickCode.value)
+        return
+      DataHistory.handleRestored(event.seconds)
+      DataPlaylist.updateItemTime(event.mediaId, event.seconds)
     }
 
     /** 关闭播放列表 */
@@ -829,7 +849,11 @@ export default defineComponent({
 
     /** 处理视频播放结束 */
     function handleVideoEnded(event: PlaybackEvent) {
-      if (event.mediaId !== params.pickCode.value || !preferences.value.autoPlayNext || !hasNext.value || changeing.value || countdownRemaining.value !== null)
+      if (event.mediaId !== params.pickCode.value || changeing.value)
+        return
+      DataHistory.handleEnded(event.seconds)
+      DataPlaylist.updateItemTime(event.mediaId, event.seconds)
+      if (!preferences.value.autoPlayNext || !hasNext.value || countdownRemaining.value !== null)
         return
       overlay.reset()
       countdownDuration.value = preferences.value.autoPlayNextCountdownSeconds
@@ -980,9 +1004,11 @@ export default defineComponent({
             thumbnailDebug={DataThumbnails.debug.value}
             thumbnailWarning={thumbnailWarning.value}
             onSubtitleChange={handleSubtitleChange}
+            onPaused={handlePaused}
             onTimeupdate={handleTimeupdate}
-            onSeeking={handleSeek}
-            onSeeked={handleSeek}
+            onSeeking={handleSeeking}
+            onSeeked={handleSeeked}
+            onRestored={handleRestored}
             onCanplay={handleStartAutoBuffer}
             onEnded={handleVideoEnded}
             onPlayPrevious={playPrevious}

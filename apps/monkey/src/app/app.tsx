@@ -1,6 +1,6 @@
 import { DndRoot, ModalHost, PopupHost, Watermark } from '@115master/ui'
 import { GM_info } from 'vite-plugin-monkey/dist/client'
-import { computed, defineComponent, onErrorCaptured } from 'vue'
+import { computed, defineComponent, onErrorCaptured, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import DriveHistoryHost from '@/app/DriveHistoryHost'
 import { appModal } from '@/app/modal'
@@ -14,11 +14,14 @@ import BackgroundTaskTray from '@/components/BackgroundTasks/BackgroundTaskTray'
 import OfflineTaskHost from '@/components/OfflineTasks/OfflineTaskHost'
 import { PreferencesDialog } from '@/components/Preferences'
 import UploadHost from '@/components/Uploads/UploadHost'
+import { startPendingHistoryBootSync } from '@/pages/video/data/historySync'
 import { appLogger } from '@/utils/logger'
 
 const Boot = defineComponent({
   setup() {
     useSponsorBoot()
+    const stopPendingHistorySync = startPendingHistoryBootSync()
+    onUnmounted(stopPendingHistorySync)
     return () => null
   },
 })
