@@ -81,6 +81,7 @@ export default defineComponent({
     }
 
     const isSeparateProgressBar = computed(() => rootProps.progressBarLayout === 'separate')
+    const hideActions = computed(() => progressBar.isDragging.value || progressBar.isPreviewVisible.value)
 
     /** 控制栏引用 */
     const controlBarRef = shallowRef<HTMLDivElement | null>(null)
@@ -123,7 +124,12 @@ export default defineComponent({
                     </div>
                   )}
                   {slots.actions && (
-                    <div role="group" aria-label="文件任务操作" class="flex justify-end">
+                    <div
+                      role="group"
+                      aria-label="文件任务操作"
+                      class={['flex justify-end', hideActions.value && 'pointer-events-none invisible']}
+                      inert={hideActions.value || undefined}
+                    >
                       {slots.actions()}
                     </div>
                   )}
