@@ -172,6 +172,17 @@ it('回退加载同步恢复断点并保持暂停，不修改自动播放偏好'
   expect(play).not.toHaveBeenCalled()
 })
 
+it('从已在零点的暂停视频加载时不触发跳转', async () => {
+  const { core, video } = await setup(1)
+  const seek = vi.spyOn(HTMLMediaElement.prototype, 'currentTime', 'set')
+  const loading = core.load('/new.mp4', 0, false)
+  video.dispatchEvent(new Event('loadedmetadata'))
+  await loading
+
+  expect(seek).not.toHaveBeenCalled()
+  expect(core.currentTime.value).toBe(0)
+})
+
 it.each([
   { expectVideoTrack: true, width: 0, height: 0, missing: true },
   { expectVideoTrack: true, width: 640, height: 360, missing: false },

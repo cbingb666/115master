@@ -211,7 +211,9 @@ export function useNativePlayerCore(
         state.videoHeight.value = videoElement.videoHeight
         if (lastTime !== undefined || state.currentTime.value > 0) {
           const time = lastTime ?? state.currentTime.value
-          videoElement.currentTime = toNativeSeekTime(time, videoElement.duration)
+          const target = toNativeSeekTime(time, videoElement.duration)
+          if (videoElement.currentTime !== target)
+            videoElement.currentTime = target
         }
         state.currentTime.value = videoElement.currentTime
         resolve()

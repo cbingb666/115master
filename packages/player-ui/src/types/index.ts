@@ -67,7 +67,9 @@ export interface XPlayerProps {
   onSubtitleSearch?: (keyword: string, signal: AbortSignal) => Promise<SubtitleSearchResult>
   /** 字幕显示偏好 */
   subtitleAppearance?: SubtitleAppearance
-  /** 上次播放时间 */
+  /** 本次打开时指定的起播时间 */
+  startTime?: number
+  /** 可手动恢复的上次播放时间 */
   lastTime?: number
   /** 全片后台预加载 */
   autoLoadThumbnails: boolean

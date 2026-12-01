@@ -15,11 +15,13 @@ const LOCK_CONTROLS_TIMEOUT = 1000
 export function useControls(ctx: PlayerContext) {
   const visible = shallowRef(true)
   const mainRef = shallowRef<HTMLDivElement | null>(null)
+  const transportRef = shallowRef<HTMLDivElement | null>(null)
   const zoomResetRef = shallowRef<HTMLDivElement | null>(null)
   const headerRef = shallowRef<HTMLDivElement | null>(null)
   const progressCueRef = shallowRef<HTMLDivElement | null>(null)
   const { height: headerHeight } = useElementSize(headerRef, undefined, { box: 'border-box' })
-  const { height: mainHeight } = useElementSize(mainRef, undefined, { box: 'border-box' })
+  const { width: mainWidth, height: mainHeight } = useElementSize(mainRef, undefined, { box: 'border-box' })
+  const { height: transportHeight } = useElementSize(transportRef, undefined, { box: 'border-box' })
   const { height: zoomResetHeight } = useElementSize(zoomResetRef, undefined, { box: 'border-box' })
   /** 包含向上展开的胶囊及键盘操作，避免移出控制栏矩形后自动隐藏。 */
   const hovered = useElementHover(mainRef)
@@ -88,6 +90,7 @@ export function useControls(ctx: PlayerContext) {
     const resetHeight = zoomReset ? zoomResetHeight.value || zoomReset.offsetHeight : 0
     return (mainHeight.value || element.offsetHeight) + resetHeight
   })
+  const lastBottomControlOffsets = shallowRef({ transport: 0, full: 0 })
 
   /** 是否显示遮罩层 */
   const isMaskVisible = computed(
@@ -192,17 +195,21 @@ export function useControls(ctx: PlayerContext) {
     hide()
   }, ROOT_MOUSE_LEAVE_DEBOUNCE_TIME)
 
-  watch([visible, bottomControlsHeight, () => ctx.rootProps?.controlsDisabled], () => {
-    if (!ctx.cssVar) {
-      return
+  watch([visible, mainWidth, transportRef, transportHeight, bottomControlsHeight], () => {
+    const main = mainRef.value
+    const transport = transportRef.value
+    const full = bottomControlsHeight.value
+    if (visible.value && main && transport && full > 0) {
+      lastBottomControlOffsets.value = {
+        transport: main.offsetHeight - transport.offsetTop,
+        full,
+      }
     }
+  }, { flush: 'post' })
 
-    if (visible.value && !ctx.rootProps?.controlsDisabled) {
-      ctx.cssVar.safeAreaBottom.value = `${bottomControlsHeight.value}px`
-    }
-    else {
-      ctx.cssVar.safeAreaBottom.value = '0px'
-    }
+  watch([visible, bottomControlsHeight, () => ctx.rootProps?.controlsDisabled], ([shown, height, disabled]) => {
+    if (ctx.cssVar)
+      ctx.cssVar.safeAreaBottom.value = `${shown && !disabled ? height : 0}px`
   })
 
   let lastHeaderHeight = 0
@@ -250,7 +257,9 @@ export function useControls(ctx: PlayerContext) {
     visible,
     fullyHidden,
     setLayerVisible,
+    lastBottomControlOffsets,
     mainRef,
+    transportRef,
     zoomResetRef,
     headerRef,
     progressCueRef,

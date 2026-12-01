@@ -718,6 +718,11 @@ export default defineComponent({
 
     /** 加载数据 */
     async function loadData(pickCode: string, isFirst: boolean, active: () => boolean, preview: typeof previewHandoff.value) {
+      void DataHistory.fetch(pickCode).catch(() => {
+        if (active())
+          logger.error('获取播放历史失败')
+      })
+
       return Promise.allSettled([
         // 加载文件信息
         DataFileInfo.execute(0, pickCode).then((res) => {
@@ -738,17 +743,7 @@ export default defineComponent({
             DataPlaylist.execute(0, res.parent_id)
           }
         }),
-        (async () => {
-          try {
-            await DataHistory.fetch(pickCode)
-          }
-          catch {
-            if (active())
-              logger.error('获取播放历史失败')
-          }
-          if (!preview && active())
-            await loadSources(pickCode, active)
-        })(),
+        !preview && loadSources(pickCode, active),
         preview && initializeThumbnails(pickCode).then(() => {
           if (active())
             return DataThumbnails.autoBuffer(pickCode)
@@ -965,7 +960,8 @@ export default defineComponent({
             onSourceRetry={retryVideoSources}
             sourceErrorAction={transcode.sourceErrorAction.value}
             subtitles={DataSubtitles.state}
-            lastTime={previewHandoff.value?.seconds ?? params.startTime.value ?? DataHistory.lastTime.value}
+            startTime={previewHandoff.value?.seconds ?? params.startTime.value}
+            lastTime={DataHistory.lastTime.value}
             subtitlesLoading={DataSubtitles.isLoading}
             subtitlesReady={DataSubtitles.isReady}
             subtitlesFailedSources={DataSubtitles.failedSources}

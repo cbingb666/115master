@@ -12,6 +12,7 @@ import ControlsHeader from './components/Controls/ControlHeader'
 import ControlsMask from './components/Controls/ControlMask'
 import ImmersiveProgressBar from './components/Controls/ImmersiveProgressBar'
 import Controls from './components/Controls/index'
+import ResumePlayback from './components/Controls/ResumePlayback'
 import SourceWarning from './components/Controls/SourceWarning'
 import HUD from './components/HUD/HUD'
 import Loading from './components/Loading/index'
@@ -81,6 +82,7 @@ export default defineComponent({
       type: Object as PropType<XPlayerProps['subtitleAppearance']>,
       default: () => ({ ...DEFAULT_SUBTITLE_APPEARANCE }),
     },
+    startTime: Number,
     lastTime: Number,
     autoLoadThumbnails: { type: Boolean, required: true },
     autoPlay: { type: Boolean, required: true },
@@ -284,6 +286,7 @@ export default defineComponent({
       const controlActions = slots.controlActions
       const progressCue = slots.progressCue
       const showControls = !props.controlsDisabled
+      const lastTime = props.lastTime ?? 0
 
       return (
         <>
@@ -316,6 +319,9 @@ export default defineComponent({
                 ...(progressCue && { progressCue }),
               }}
             />
+          )}
+          {lastTime > 0 && Number.isFinite(lastTime) && (
+            <ResumePlayback key={props.mediaId} seconds={lastTime} hidden={!showControls || !!slots.overlay} />
           )}
         </>
       )

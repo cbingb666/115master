@@ -119,7 +119,7 @@ export function usePlayerProvide(
     mediaId: () => rootProps.mediaId,
     sources: () => rootProps.sources.value,
     sourceError: () => rootProps.sourceError,
-    startTime: () => rootProps.lastTime ?? 0,
+    startTime: () => rootProps.startTime ?? 0,
     preferredCore: () => rootProps.preferredCore,
     playerElement: refs.playerElementRef,
     preparedPlayback: () => rootProps.preparedPlayback,

@@ -61,9 +61,9 @@ export function useDataHistory() {
         share_id: '0',
         category: '1',
       })
-      if (current === revision && !Number.isNaN(res.data.time)) {
-        lastTime.value = Number(res.data.time ?? 0)
-      }
+      const seconds = Number(res.data?.time ?? 0)
+      if (current === revision && Number.isFinite(seconds) && seconds > 0)
+        lastTime.value = seconds
     }
     finally {
       if (current === revision)

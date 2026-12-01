@@ -279,7 +279,7 @@ vi.mock('../data/useDataPlaylist', () => ({
 }))
 vi.mock('../data/useDataHistory', async () => {
   const { ref } = await import('vue')
-  return { useDataHistory: () => ({ lastTime: ref(0), isinit: ref(true), fetch: vi.fn(), clear: vi.fn(), handleTimeupdate: vi.fn(), handleSeek: vi.fn() }) }
+  return { useDataHistory: () => ({ lastTime: ref(0), isinit: ref(true), fetch: vi.fn().mockResolvedValue(undefined), clear: vi.fn(), handleTimeupdate: vi.fn(), handleSeek: vi.fn() }) }
 })
 vi.mock('../data/useDataMark', async () => {
   const { ref } = await import('vue')

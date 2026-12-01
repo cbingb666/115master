@@ -2,6 +2,7 @@
 
 import { PlayerCoreType } from '@115master/player-session'
 import { DndRoot, ModalHost, PopupHost } from '@115master/ui'
+import { getByRole, queryByRole } from '@testing-library/dom'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h } from 'vue'
@@ -224,7 +225,7 @@ it('关闭自动播放下一集时停留当前视频，重新开启后播完切�
 it.each([
   ['65', 65],
   ['0', 0],
-  ['invalid', 80],
+  ['invalid', 0],
 ])('播放器收到快览定位 %s 时从 %i 秒开始', async (time, expectedTime) => {
   api.history.mockResolvedValue({ data: { time: 80 } })
   const root = await mount(`/video/A?t=${time}`)
@@ -232,13 +233,14 @@ it.each([
     const media = root.querySelector('video')
     expect(media?.src).toBe('https://video.example/A.mp4')
     expect(media?.currentTime).toBeCloseTo(expectedTime, 3)
+    expect(queryByRole(root, 'button', { name: '恢复上次播放位置 01:20' })).not.toBeNull()
   })
 
   await router.push('/video/B')
   await vi.waitFor(() => {
     const media = root.querySelector('video')
     expect(media?.src).toBe('https://video.example/B.mp4')
-    expect(media?.currentTime).toBeCloseTo(80, 3)
+    expect(media?.currentTime).toBe(0)
   })
 })
 
@@ -339,24 +341,26 @@ it('旧历史查询迟到时，实际播放地址和文件标题仍属于当前�
   }).toEqual({ url: 'https://video.example/B.mp4', heading: 'B.MP4', title: 'B.mp4' })
 })
 
-it('旧历史查询迟到后，新视频仍从自己的续播位置开始', async () => {
+it('新视频先从头开始，历史到达后可点击恢复且不受旧查询影响', async () => {
+  const oldHistory = deferred<{ data: { time: number } }>()
   const history = deferred<{ data: { time: number } }>()
-  const download = deferred<{ url: { url: string } }>()
-  api.history.mockReturnValueOnce(history.promise)
-    .mockResolvedValueOnce({ data: { time: 40 } })
-  api.download.mockReturnValueOnce(download.promise)
+  const resumeButton = { name: '恢复上次播放位置 00:40' }
+  api.history.mockReturnValueOnce(oldHistory.promise).mockReturnValueOnce(history.promise)
   const root = await mount()
   await router.push('/video/B')
-  await vi.waitFor(() => expect(api.download).toHaveBeenCalledWith('B', expect.any(AbortSignal)))
+  await vi.waitFor(() => expect(root.querySelector('video')?.src).toBe('https://video.example/B.mp4'))
+  expect(root.querySelector('video')?.currentTime).toBe(0)
+  expect(queryByRole(root, 'button', { name: /^恢复上次播放位置/ })).toBeNull()
 
-  history.resolve({ data: { time: 200 } })
-  await history.promise
-  download.resolve({ url: { url: 'https://video.example/B.mp4' } })
-
+  history.resolve({ data: { time: 40 } })
+  oldHistory.resolve({ data: { time: 200 } })
+  const resume = await vi.waitFor(() => getByRole<HTMLButtonElement>(root, 'button', resumeButton))
+  expect(root.querySelector('video')?.currentTime).toBe(0)
+  expect(resume.disabled).toBe(false)
+  resume.click()
   await vi.waitFor(() => {
-    const currentTime = root.querySelector('video')?.currentTime ?? 0
-    expect(currentTime).toBeGreaterThanOrEqual(40)
-    expect(currentTime - 40).toBeLessThan(0.000003)
+    expect(root.querySelector('video')?.currentTime).toBeCloseTo(40, 3)
+    expect(queryByRole(root, 'button', { name: /^恢复上次播放位置/ })).toBeNull()
   })
 })
 
@@ -436,22 +440,27 @@ it('浏览器后退和前进后，地址与标题保持当前导航，旧响应�
   expect(root.querySelector('video')?.src).toBe('https://video.example/B.mp4')
 })
 
-it('离开播放页后，未完成的历史和文件信息不会继续启动播放或更新标题', async () => {
+it('离开播放页会取消片源请求，迟到的资料不会启动播放或更新标题', async () => {
   const history = deferred<{ data: { time: number } }>()
   const info = deferred<object>()
+  const download = deferred<{ url: { url: string } }>()
   api.history.mockReturnValueOnce(history.promise)
   api.info.mockReturnValueOnce(info.promise)
+  api.download.mockReturnValueOnce(download.promise)
   await mount()
+  expect(api.download).toHaveBeenCalledExactlyOnceWith('A', expect.any(AbortSignal))
   apps.pop()!.unmount()
   document.title = '其他页面'
   vi.useFakeTimers()
   history.resolve({ data: { time: 20 } })
   info.resolve({ parent_id: '42', file_id: 'A', file_name: 'A.mp4', pick_code: 'A' })
+  download.resolve({ url: { url: 'https://video.example/A.mp4' } })
   await vi.advanceTimersByTimeAsync(100)
 
   expect(document.title).toBe('其他页面')
   expect(document.querySelector('video')).toBeNull()
-  expect(api.download).not.toHaveBeenCalled()
+  expect(api.download.mock.calls[0]?.[1].aborted).toBe(true)
+  expect(api.download).toHaveBeenCalledTimes(1)
 })
 
 it.each(['0', '42'])('从播放器移动时默认打开当前视频所在目录 %s', async (cid) => {
