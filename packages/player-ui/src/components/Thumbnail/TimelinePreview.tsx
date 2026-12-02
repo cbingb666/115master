@@ -84,7 +84,7 @@ export const TimelinePreview = defineComponent({
         return { kind: 'hidden' }
       if (progressBar.isDragging.value) {
         const frame = dragVideoFrame.value
-        const loading = isLoadingPreview.value
+        const loading = isLoadingPreview.value && (!props.hoverInViewport || !frame)
         return frame || loading ? { kind: 'dragging', frame, loading } : { kind: 'hidden' }
       }
       if (progressBar.isSeeking.value && handoffFrame.value)
@@ -424,7 +424,6 @@ export const TimelinePreview = defineComponent({
       async function updateThumbnail(hoverTime: number, isLast: boolean, requestRevision: number) {
         const signal = controller!.signal
         const isCurrent = () => !signal.aborted && requestRevision === revision
-        const keepHoverFrame = props.hoverInViewport && !progressBar.isDragging.value
         try {
           const cacheImage = await props.request?.({ type: 'Cache', time: hoverTime, isLast, signal })
           if (!isCurrent())
@@ -437,7 +436,7 @@ export const TimelinePreview = defineComponent({
             clearTimer()
             return
           }
-          if (!keepHoverFrame)
+          if (!props.hoverInViewport)
             thumb.renderImage.reset()
           thumb.loading.value = true
           if (!isLast)
@@ -457,7 +456,7 @@ export const TimelinePreview = defineComponent({
         catch (error) {
           if (!isCurrent())
             return
-          if (keepHoverFrame)
+          if (props.hoverInViewport)
             thumb.renderImage.reset()
           thumb.loading.reset()
           thumb.error.value = error
@@ -468,9 +467,10 @@ export const TimelinePreview = defineComponent({
         () => [props.visible, props.time, progressBar.isDragging.value, hasThumbnailRequest.value] as const,
         ([, , dragging, enabled], previous) => {
           clearTimer()
-          if (dragging || dragging !== previous?.[2])
+          const immediate = dragging || props.hoverInViewport
+          if (immediate || dragging !== previous?.[2])
             cancelUpdate()
-          if (!dragging)
+          else
             revision++
           if (!enabled || !props.visible || props.time < 0) {
             cancelUpdate()
@@ -492,7 +492,7 @@ export const TimelinePreview = defineComponent({
             return
           }
           controller ??= new AbortController()
-          if (dragging) {
+          if (immediate) {
             void updateThumbnail(hoverTime, true, requestRevision)
             return
           }

@@ -3,36 +3,8 @@ import { format } from '@115master/utils'
 import { computed, defineComponent, ref, watch } from 'vue'
 import { usePlayerContext } from '../../hooks/usePlayerProvide'
 import Thumbnail from '../Thumbnail/index'
+import { ProgressTrack } from './ProgressTrack'
 import ThumbnailDebugRuler from './ThumbnailDebugRuler'
-
-function ProgressTrack(props: {
-  layout: 'main' | 'immersive' | 'pip'
-  fraction: number
-  pending: boolean
-  preview?: { visible: boolean, fraction: number }
-}) {
-  const geometry = {
-    main: 'h-2 rounded-full',
-    immersive: 'h-1 rounded-none',
-    pip: 'h-(--x-player-pip-progress-size) rounded-full',
-  }
-  return (
-    <div class={['relative w-full overflow-hidden bg-[rgb(40_40_46_/0.65)] shadow-[0_1px_3px_rgb(0_0_0_/0.24)] backdrop-blur-md', geometry[props.layout]]}>
-      <div
-        data-app-player-progress-value=""
-        class={['absolute h-full w-full origin-left bg-white transition-transform duration-100 ease-[var(--ui-ease-settle)] motion-reduce:transition-none', props.pending && 'transition-none']}
-        style={{ transform: `scaleX(${props.fraction})` }}
-      />
-      {props.preview && (
-        <div
-          v-show={props.preview.visible}
-          class="pointer-events-none absolute h-full w-full origin-left bg-white/25"
-          style={{ transform: `scaleX(${props.preview.fraction})` }}
-        />
-      )}
-    </div>
-  )
-}
 
 export function PipProgressBar({ timeline }: { timeline: ReturnType<typeof usePipProgress> }) {
   const enabled = timeline.canSeek.value

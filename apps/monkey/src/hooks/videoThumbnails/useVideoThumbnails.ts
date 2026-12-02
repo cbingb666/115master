@@ -28,11 +28,9 @@ interface VideoThumbnailOptions {
   profile: MaybeRefOrGetter<ThumbnailProfile>
   autoLoad?: MaybeRefOrGetter<boolean>
   debugEnabled?: MaybeRefOrGetter<boolean>
-  bufferConcurrency?: number
-  finishPrefetchOnMove?: boolean
 }
 
-const DEFAULT_BUFFER_CONCURRENCY = 3
+const BUFFER_CONCURRENCY = 3
 const MAX_BATCH_SAMPLES = 4
 
 /** 默认最大采样间隔 */
@@ -158,8 +156,6 @@ export function useVideoThumbnails({
   profile,
   autoLoad,
   debugEnabled,
-  bufferConcurrency = DEFAULT_BUFFER_CONCURRENCY,
-  finishPrefetchOnMove = false,
 }: VideoThumbnailOptions) {
   const previewProfile = computed(() => toValue(profile))
   const currentId = shallowRef<string | undefined>(undefined)
@@ -488,10 +484,6 @@ export function useVideoThumbnails({
       && time >= sampleTimes[preview.region.first]! && time <= sampleTimes[preview.region.last]!
   }
 
-  function shouldFinishPrefetch(time: number) {
-    return finishPrefetchOnMove && preview.kind === 'active' && pending.get(time)?.kind === 'background'
-  }
-
   function updatePrediction(observation: Extract<ThumbnailPreview, { kind: 'observe' }>) {
     const previous = preview.kind === 'active' ? preview.observation : undefined
     const predictedTime = predictPreviewTime({ observation, previous, samplingInterval: samplingInterval.value, sampleCount: sampleTimes.length, duration: clipper.hlsIo.duration })
@@ -499,7 +491,7 @@ export function useVideoThumbnails({
     const sameRegion = preview.kind === 'active' && preview.region?.center === region?.center
     const failed = sameRegion && preview.kind === 'active' ? preview.failed : new Set<number>()
     preview = { kind: 'active', observation, region, failed }
-    cancelOtherTasks(time => time === hoverTime || isPredictionTime(time) || shouldFinishPrefetch(time))
+    cancelOtherTasks(time => time === hoverTime || isPredictionTime(time))
   }
 
   function observePreview(id: string, observation: ThumbnailPreview) {
@@ -549,7 +541,7 @@ export function useVideoThumbnails({
         return
       if (preview.kind === 'idle' && (hoverTime !== undefined || !toValue(autoLoad)))
         return
-      while ([...jobs].filter(job => job.kind === 'background').length < bufferConcurrency) {
+      while ([...jobs].filter(job => job.kind === 'background').length < BUFFER_CONCURRENCY) {
         const time = preview.kind === 'active'
           ? nextPredictionTime()
           : bufferQueue.find(time => !hasCache(time) && !pending.has(time) && !failedBackground.has(time))
@@ -596,7 +588,7 @@ export function useVideoThumbnails({
     hoverRevision++
     hoverTime = time
     for (const [target, task] of pending) {
-      const demandEnded = target === previous && !hasPrefetchDemand(target) && !shouldFinishPrefetch(target)
+      const demandEnded = target === previous && !hasPrefetchDemand(target)
       const foregroundSuperseded = time !== undefined && target !== time && task.kind === 'foreground'
       if (demandEnded || foregroundSuperseded)
         task.controller.abort()

@@ -172,38 +172,34 @@ it('后台只占三路，前台使用预留槽且不取消其他采样', async (
   expect(batches.filter(batch => batch.active)).toHaveLength(3)
 })
 
-it('快览只完成一路在途预取，离开立即取消', async () => {
+it('离开快览取消在途取帧，初始化迟到时也不启动取帧', async () => {
   scope.run(() => data = useVideoThumbnails({
-    profile: { maxWidth: 640, maxHeight: 360, cacheBytes: 8 * 1024 * 1024 },
-    bufferConcurrency: 1,
-    finishPrefetchOnMove: true,
+    profile: { maxWidth: 640, maxHeight: 360, cacheBytes: 32 * 1024 * 1024 },
   }))
   clipperControl.deferOpen = true
   const initialized = data.initialize('video', source, 2)
   data.observePreview('video', { kind: 'observe', time: 161, observedAt: 0 })
+  const initializingController = new AbortController()
+  const initializingFrame = request(161, initializingController.signal)
   data.observePreview('video', { kind: 'leave' })
+  initializingController.abort()
   pendingOpens[0]!()
   await initialized
+  expect(await initializingFrame).toBeUndefined()
   expect(seeks).toHaveLength(0)
 
   data.observePreview('video', { kind: 'observe', time: 161, observedAt: 16 })
-  expect(seeks.map(sample => sample.time)).toEqual([161])
-  const previousController = new AbortController()
-  const previous = request(161, previousController.signal)
-  data.observePreview('video', { kind: 'observe', time: 301, observedAt: 32 })
-  previousController.abort()
-  expect(await previous).toBeUndefined()
-  expect(seeks[0]!.signal?.aborted).toBe(false)
-
+  expect(seeks).toHaveLength(3)
   const controller = new AbortController()
-  const foreground = request(301, controller.signal)
-  expect(seeks.map(sample => sample.time)).toEqual([161, 301])
+  const foreground = request(161, controller.signal)
+  expect(seeks).toHaveLength(3)
 
   data.observePreview('video', { kind: 'leave' })
+  expect(seeks.filter(sample => sample.signal?.aborted)).toHaveLength(2)
   controller.abort()
   expect(await foreground).toBeUndefined()
   await flush()
-  expect(seeks).toHaveLength(2)
+  expect(seeks).toHaveLength(3)
   expect(seeks.every(sample => sample.signal?.aborted)).toBe(true)
 })
 

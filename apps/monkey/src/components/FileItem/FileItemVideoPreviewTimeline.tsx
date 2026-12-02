@@ -3,13 +3,13 @@ import type { PlaybackCore, SeekResult, VideoSource } from '@115master/player-se
 import type { TimelinePreviewHandle } from '@115master/player-ui'
 import type { EffectScope, PropType } from 'vue'
 import { useProgressBar } from '@115master/player-features'
-import { TimelinePreview } from '@115master/player-ui'
+import { ProgressTrack, TimelinePreview } from '@115master/player-ui'
 import { format } from '@115master/utils'
 import { computed, defineComponent, effectScope, onBeforeUnmount, shallowRef, watch } from 'vue'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { useVideoThumbnails } from '@/hooks/videoThumbnails/useVideoThumbnails'
 
-const THUMBNAIL_PROFILE = { maxWidth: 640, maxHeight: 360, cacheBytes: 8 * 1024 * 1024 }
+const THUMBNAIL_PROFILE = { maxWidth: 640, maxHeight: 360, cacheBytes: 32 * 1024 * 1024 }
 
 interface ThumbnailSampler {
   scope: EffectScope
@@ -67,7 +67,7 @@ export default defineComponent({
     function prepareSampler() {
       const scope = effectScope(true)
       return scope.run(() => {
-        const thumbnails = useVideoThumbnails({ profile: THUMBNAIL_PROFILE, bufferConcurrency: 1, finishPrefetchOnMove: true })
+        const thumbnails = useVideoThumbnails({ profile: THUMBNAIL_PROFILE })
         const initialized = thumbnails.initialize(pickCode, props.sources, preferences.value.thumbnailsSamplingInterval)
         thumbnails.observePreview(pickCode, observation)
         return { scope, thumbnails, attempt: previewAttempt, initialized }
@@ -125,7 +125,8 @@ export default defineComponent({
         emit('dragEnd', event)
       },
     })
-    const displayedTime = computed(() => timeline.isDragging.value || timeline.isSeeking.value
+    const isPositionPending = computed(() => timeline.isDragging.value || timeline.isSeeking.value)
+    const displayedTime = computed(() => isPositionPending.value
       ? timeline.dragProgress.value / 100 * props.core.duration
       : time.value)
 
@@ -145,8 +146,16 @@ export default defineComponent({
       timeline.handleBarWrapperPointerDown(event)
     }
 
+    function pointerMove(event: PointerEvent) {
+      if (!event.buttons && !timeline.isHovering.value)
+        timeline.handleBarWrapperPointerEnter(event)
+      else
+        timeline.handleBarWrapperPointerMove(event)
+    }
+
     function keyboardSeek(event: Event) {
       if (!timeline.isDragging.value && event.currentTarget instanceof HTMLInputElement) {
+        timeline.handleBarWrapperPointerLeave()
         void seek(event.currentTarget.valueAsNumber).catch(() => {})
         void play().catch(() => {})
       }
@@ -155,28 +164,22 @@ export default defineComponent({
     return () => {
       const dragging = timeline.isDragging.value
       const previewVisible = timeline.isPreviewVisible.value || dragging
-      const fraction = Math.min(1, displayedTime.value / props.core.duration)
+      const previewPosition = dragging ? timeline.dragProgress.value : timeline.previewProgress.value
+      const hoverPreview = previewVisible && !isPositionPending.value
+      const fraction = hoverPreview ? previewPosition / 100 : Math.min(1, displayedTime.value / props.core.duration)
       return (
         <span class="group/seek pointer-events-auto absolute inset-x-0 bottom-0 h-7 touch-none text-white pointer-coarse:h-9">
           <span aria-hidden="true" class="pointer-events-none absolute inset-0 bg-linear-to-t from-black/50" />
           <span
             aria-hidden="true"
             class={[
-              'pointer-events-none absolute inset-x-0 rounded-full bg-white/35',
+              'pointer-events-none absolute inset-x-0 rounded-full group-has-[:focus-visible]/seek:outline-2 group-has-[:focus-visible]/seek:outline-offset-1 group-has-[:focus-visible]/seek:outline-current',
               previewVisible
                 ? 'bottom-2 h-1'
                 : 'bottom-0 h-0.5 group-has-[:focus-visible]/seek:bottom-2 group-has-[:focus-visible]/seek:h-1',
             ]}
           >
-            <span class="bg-primary absolute inset-0 origin-left rounded-[inherit]" style={{ transform: `scaleX(${fraction})` }} />
-            <span
-              class={[
-                'absolute top-1/2 size-2.5 -translate-1/2 rounded-full bg-current',
-                'group-has-[:focus-visible]/seek:outline-2 group-has-[:focus-visible]/seek:outline-offset-1 group-has-[:focus-visible]/seek:outline-current',
-                !previewVisible && 'invisible group-has-[:focus-visible]/seek:visible',
-              ]}
-              style={{ left: `clamp(0.5rem, ${fraction * 100}%, 100% - 0.5rem)` }}
-            />
+            <ProgressTrack layout="card" fraction={fraction} pending={isPositionPending.value || hoverPreview} />
           </span>
           {!previewVisible && (
             <span aria-hidden="true" class="ui-surface-overlay rounded-field pointer-events-none absolute right-2 bottom-2 px-1.5 py-0.5 text-xs leading-tight tabular-nums">
@@ -199,7 +202,7 @@ export default defineComponent({
               if (!event.buttons || timeline.isDragging.value)
                 timeline.handleBarWrapperPointerEnter(event)
             }}
-            onPointermove={timeline.handleBarWrapperPointerMove}
+            onPointermove={pointerMove}
             onPointerleave={timeline.handleBarWrapperPointerLeave}
             onLostpointercapture={timeline.cancelDrag}
           />
@@ -209,7 +212,7 @@ export default defineComponent({
             previewHost={props.previewHost}
             progressBar={timeline}
             visible={previewVisible}
-            position={dragging ? timeline.dragProgress.value : timeline.previewProgress.value}
+            position={previewPosition}
             time={timeline.previewTime.value}
             progressBarWidth={timeline.progressBarWidth.value}
             request={supportsFrames ? request : undefined}

@@ -100,7 +100,7 @@ function mountControls() {
   const track = host.querySelector<HTMLElement>('[data-app-player-progress-track]')!
   vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 24))
   const played = track.querySelector<HTMLElement>('[data-app-player-progress-value]')!
-  const highlight = track.querySelector<HTMLElement>('[data-app-player-progress-value] + div')!
+  const highlight = track.querySelector<HTMLElement>('[data-app-player-progress-preview]')!
   const header = host.querySelector<HTMLElement>('[data-app-player-control-header]')!
   const actions = host.querySelector<HTMLElement>('[role="group"][aria-label="文件任务操作"]')!
 
