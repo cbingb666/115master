@@ -81,7 +81,6 @@
   .ui-panel-scroll-frame--immersive > .ui-panel-scroll-frame__header::before {
     z-index: var(--ui-z-under);
     inset-block: 0 calc(-1 * var(--_ui-panel-chrome-fade));
-    --ui-scroll-fade-solid: calc(100% - var(--_ui-panel-chrome-fade));
   }
 
   .ui-panel-scroll-frame--immersive::before {

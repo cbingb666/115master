@@ -227,19 +227,18 @@
     top: 0;
     right: 0;
     bottom: calc(-1 * var(--ui-dialog-immersive-fade));
-    --ui-scroll-fade-solid: calc(100% - var(--ui-dialog-immersive-fade));
   }
 
   .ui-dialog--immersive .ui-dialog__actions::before {
     top: calc(-1 * var(--ui-dialog-immersive-fade));
     right: 0;
     bottom: 0;
-    --ui-scroll-fade-solid: calc(100% - var(--ui-dialog-immersive-fade));
     --ui-scroll-fade-direction: to top;
   }
 
   .ui-dialog[data-ui-dialog-immersive='true']
     :is(.ui-dialog__top, .ui-dialog__immersive-header, .ui-dialog__actions)::before {
+    --ui-scroll-fade-solid: calc(100% - var(--ui-dialog-immersive-fade));
     @apply ui-scroll-fade-surface;
   }
 

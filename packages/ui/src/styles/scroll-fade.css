@@ -93,12 +93,14 @@
 
 @utility ui-scroll-fade-translucent {
   @apply ui-scroll-fade-surface;
-  --ui-scroll-fade-opacity: 80%;
+  --_ui-scroll-fade-overlap: var(--ui-scroll-fade-compact);
+  --ui-scroll-fade-solid: max(0px, 100% - var(--ui-scroll-chrome-fade) - var(--_ui-scroll-fade-overlap));
+  --ui-scroll-fade-opacity: 100%;
 
   pointer-events: none;
 
   @media (prefers-contrast: more) {
-    --ui-scroll-fade-opacity: 100%;
+    --_ui-scroll-fade-overlap: 0px;
   }
 
   @media (forced-colors: active) {
