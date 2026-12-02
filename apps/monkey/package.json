@@ -35,8 +35,7 @@
     "clean": "rm -rf dist",
     "dev:mock": "vite --config vite.mock.config.ts",
     "type-check:mock": "tsc -p tsconfig.mock.json --noEmit",
-    "verify:mock": "node dev/mock/verify.mjs",
-    "generate:user-demo": "node dev/mock/generate-user-demo.mjs"
+    "verify:mock": "node dev/mock/verify.mjs"
   },
   "dependencies": {
     "@115master/demuxer": "workspace:*",

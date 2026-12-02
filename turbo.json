@@ -130,11 +130,6 @@
       "persistent": true,
       "interruptible": true
     },
-    "generate:user-demo": {
-      "dependsOn": ["^build"],
-      "cache": false,
-      "passThroughEnv": ["CHROME_PATH"]
-    },
     "dev": {
       "dependsOn": ["^build"],
       "passThroughEnv": ["BRANCH_PORT"],

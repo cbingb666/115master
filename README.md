@@ -8,11 +8,11 @@
 [![GitHub Downloads](https://img.shields.io/github/downloads/cbingb666/115master/115master.user.js?displayAssetName=false&logo=Github)](https://github.com/cbingb666/115master/releases)
 [![Last Commit](https://img.shields.io/github/last-commit/cbingb666/115master?logo=github)](https://github.com/cbingb666/115master/commits/main)
 [![License](https://img.shields.io/github/license/cbingb666/115master)](LICENSE)
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/cbingb666/115master)
+[![Ask DeepWiki](https://img.shields.io/badge/Ask-DeepWiki-6758cc)](https://deepwiki.com/cbingb666/115master)
 
 <br/>
 
-![preview](https://github.com/user-attachments/assets/b0106128-ccb1-429f-8c4e-43b9f3d9d81d)
+https://github.com/user-attachments/assets/8002fe60-930f-4d49-b018-33b60b98741b
 
 </div>
 
@@ -31,8 +31,6 @@
 ## <img src="./.github/img/features.svg" width="24" height="24" align="absmiddle" alt="" /> 功能
 
 ### XPlayer 视频播放器
-
-![XPlayer 播放 4K HEVC 演示视频「液态频谱」](.github/img/xplayer.jpg)
 
 在 115 官方文件列表中点击视频文件名，即可在新标签页中打开 XPlayer。
 
