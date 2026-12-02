@@ -164,6 +164,19 @@ export default defineComponent({
                 <FileName name={fileName.value} title={false} />
               </h2>
               <span class="ui-text-muted shrink-0 text-xs leading-5 whitespace-nowrap">{format.fileSize(Number(props.fileInfo.state?.file_size))}</span>
+              <Button
+                variant="ghost"
+                shape="circle"
+                size="sm"
+                class={['hidden shrink-0 sm:inline-flex', props.starred ? 'text-primary' : 'ui-text-muted']}
+                aria-label={favoriteLabel}
+                title={favoriteLabel}
+                aria-pressed={props.starred}
+                disabled={!props.canStar}
+                onClick={() => emit('star')}
+              >
+                <Icon name={props.starred ? I.BOOKMARK_FILL : I.BOOKMARK} />
+              </Button>
               <div class={styles.ratingSlot}>
                 <div
                   ref={ratingControl}
@@ -206,19 +219,6 @@ export default defineComponent({
                   </div>
                 </div>
               </div>
-              <Button
-                variant="ghost"
-                shape="circle"
-                size="sm"
-                class={['hidden shrink-0 sm:inline-flex', props.starred ? 'text-primary' : 'ui-text-muted']}
-                aria-label={favoriteLabel}
-                title={favoriteLabel}
-                aria-pressed={props.starred}
-                disabled={!props.canStar}
-                onClick={() => emit('star')}
-              >
-                <Icon name={props.starred ? I.BOOKMARK_FILL : I.BOOKMARK} />
-              </Button>
               <Button
                 variant="ghost"
                 shape="circle"
