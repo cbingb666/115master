@@ -60,7 +60,7 @@ export class MockWorld {
   readonly tags = new Map<string, Share.Entity.TagItem>()
   readonly offline = new Map<string, Api.OfflineApi.Res.OfflineTask>()
   readonly history = new Map<string, number>()
-  readonly shortcuts = new Set<string>()
+  readonly shortcuts = new Map<string, number>()
   readonly transcodePushed = new Set<string>()
   authenticated: boolean
   private nextId = 1000
@@ -101,7 +101,7 @@ export class MockWorld {
     this.get('200').labels = ['1']
     this.get('200').starred = true
     this.get('202').labels = ['1', '2']
-    this.shortcuts.add('100')
+    this.shortcuts.set('100', 0)
     for (let index = 1; index <= 125; index++)
       this.addFile({ id: String(300 + index), parentId: '102', name: `示例文档 ${String(index).padStart(3, '0')}.txt`, pickcode: `mock-document-${index}`, url: '/mock-assets/readme.txt', size: index * 512 })
     this.addFile({ id: '900', parentId: '0', name: '已删除的演示文件.txt', pickcode: 'mock-deleted', url: '/mock-assets/readme.txt', size: 128 })

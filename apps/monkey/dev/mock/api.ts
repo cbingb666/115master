@@ -169,15 +169,24 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
     return success({})
   }, signal)
   api.file.setFilesOrder = () => perform(() => success({}))
-  api.file.getShortcuts = (params = {}) => perform(() => success({ data: { list: [...world.shortcuts].flatMap((id, sort) => {
+  api.file.getShortcuts = (params = {}) => perform(() => success({ data: { list: [...world.shortcuts].sort(([, a], [, b]) => b - a).flatMap(([id, sort]) => {
     const node = world.nodes.get(id)
     return node && !world.isDeleted(node) ? [{ file_id: id, file_name: node.name, sort: String(sort) }] : []
   }).slice(params.offset ?? 0, (params.offset ?? 0) + (params.limit ?? 115)) } }))
   api.file.setShortcuts = params => perform(() => {
-    params.file_id.split(',').forEach(id => params.op === 'add' ? world.shortcuts.add(id) : world.shortcuts.delete(id))
+    for (const id of params.file_id.split(',')) {
+      if (params.op === 'delete')
+        world.shortcuts.delete(id)
+      else if (!world.shortcuts.has(id))
+        world.shortcuts.set(id, Math.min(0, ...world.shortcuts.values()) - 1)
+    }
     return success({})
   })
-  api.file.sortShortcut = () => perform(() => success({}))
+  api.file.sortShortcut = ({ file_id, sort }) => perform(() => {
+    if (world.shortcuts.has(file_id))
+      world.shortcuts.set(file_id, sort)
+    return success({})
+  })
   api.file.topShortcut = () => perform(() => success({}))
   api.file.getMoveTargets = () => perform(() => success({ data: { total: 0, list: [] } }))
   api.file.getFilesIndexInfo = () => perform(() => success({ data: { space_info: { all_remain: { size: 1024 ** 4, size_format: '1 TB' }, all_use: { size: 1024 ** 3, size_format: '1 GB' }, all_total: { size: 1024 ** 4 + 1024 ** 3, size_format: '1 TB' } } } }))

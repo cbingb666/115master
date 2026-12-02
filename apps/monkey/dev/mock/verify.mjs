@@ -39,6 +39,82 @@ async function readOfflineState(page) {
   })
 }
 
+async function verifyShortcutSort(page, origin, capture) {
+  await page.goto(`${origin}/`)
+  const files = page.getByRole('list', { name: '文件列表', exact: true })
+  const shortcuts = page.getByRole('navigation', { name: '快捷入口', exact: true })
+  for (const name of ['图片', '音频']) {
+    await files.getByRole('link', { name, exact: true }).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '设为快捷入口', exact: true }).click()
+    await shortcuts.getByRole('link', { name, exact: true }).waitFor()
+  }
+
+  const video = shortcuts.getByRole('link', { name: '视频与字幕', exact: true })
+  const picture = shortcuts.getByRole('link', { name: '图片', exact: true })
+  const handle = shortcuts.getByRole('button', { name: '拖动排序：视频与字幕', exact: true })
+  const order = () => shortcuts.getByRole('link').allTextContents()
+  const savedOrder = () => page.evaluate(async () => {
+    const { drive115 } = await import('/drive115Instance.ts')
+    const response = await drive115.file.getShortcuts()
+    return response.data.list.map(item => item.file_name)
+  })
+  const waitForTop = async (link, top) => {
+    const element = await link.elementHandle()
+    try {
+      await page.waitForFunction(({ element, top }) => Math.abs(element.getBoundingClientRect().top - top) < 1, { element, top }, { timeout: 3000 })
+    }
+    finally {
+      await element.dispose()
+    }
+  }
+  const startDrag = async () => {
+    await video.hover()
+    const bounds = await handle.boundingBox()
+    assert(bounds, '拖动把手应可见')
+    const x = bounds.x + bounds.width / 2
+    const y = bounds.y + bounds.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    return { x, y }
+  }
+
+  const initial = ['视频与字幕', '图片', '音频']
+  const swapped = ['图片', '视频与字幕', '音频']
+  assert.deepEqual(await order(), initial)
+  const videoBounds = await video.boundingBox()
+  const pictureBounds = await picture.boundingBox()
+  const { x, y } = await startDrag()
+  await page.mouse.move(x, y + 8)
+  await page.evaluate(() => new Promise(requestAnimationFrame))
+  assert.equal(Math.round((await video.boundingBox()).y - videoBounds.y), 8, '拖起的快捷入口应随指针移动')
+  assert.equal((await picture.boundingBox()).y, pictureBounds.y, '轻拖不应提前让下一项换位')
+  await page.mouse.move(x, pictureBounds.y + pictureBounds.height / 2 + 6)
+  await waitForTop(picture, videoBounds.y)
+  assert.deepEqual(await savedOrder(), initial, '拖动预览不应保存顺序')
+  await capture?.('shortcut-sort-preview')
+  await page.mouse.up()
+  await shortcuts.getByRole('link').first().and(picture).waitFor({ timeout: 3000 })
+  await waitForTop(video, pictureBounds.y)
+  assert.deepEqual(await order(), swapped)
+  assert.deepEqual(await savedOrder(), swapped)
+  await capture?.('shortcut-sort-saved')
+
+  const again = await startDrag()
+  await page.mouse.move(again.x, videoBounds.y + videoBounds.height / 2 - 6)
+  await waitForTop(picture, pictureBounds.y)
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await waitForTop(picture, videoBounds.y)
+  assert.deepEqual(await order(), swapped)
+  assert.deepEqual(await savedOrder(), swapped)
+
+  await handle.press('Alt+ArrowUp')
+  await waitForTop(video, videoBounds.y)
+  assert.deepEqual(await order(), initial)
+  assert.deepEqual(await savedOrder(), initial)
+  process.stdout.write('快捷入口轻拖、相邻项让位、松手保存、Esc 取消及键盘排序通过。\n')
+}
+
 async function verifyOrganizeFiles(page, origin, capture) {
   await page.goto(`${origin}/`)
   await page.getByText('欢迎使用本地演示.txt', { exact: true }).waitFor()
@@ -390,6 +466,7 @@ async function verifyScrolledMarquee(page) {
 }
 
 async function verifyAll(page, context, origin, capture) {
+  await verifyShortcutSort(page, origin, capture)
   await verifyOrganizeFiles(page, origin, capture)
   await verifyPreferences(page, origin, capture)
 
@@ -517,8 +594,9 @@ async function main() {
     },
   })
   const scenario = values.case
-  if (positionals.length > 1 || !['all', 'organize-files', 'preview-media', 'preferences'].includes(scenario))
-    throw new Error('用法：verify:mock [URL] [--case all|organize-files|preview-media|preferences] [--output-dir PATH]')
+  const scenarios = ['all', 'organize-files', 'preview-media', 'preferences', 'shortcut-sort']
+  if (positionals.length > 1 || !scenarios.includes(scenario))
+    throw new Error(`用法：verify:mock [URL] [--case ${scenarios.join('|')}] [--output-dir PATH]`)
 
   const origin = new URL(positionals[0] ?? 'http://127.0.0.1:5261').origin
   const output = values['output-dir'] ?? fileURLToPath(new URL('../../../../output/playwright/', import.meta.url))
@@ -538,6 +616,9 @@ async function main() {
     const capture = values['output-dir'] ? name => captureState(page, output, name) : undefined
 
     switch (scenario) {
+      case 'shortcut-sort':
+        await verifyShortcutSort(page, origin, capture)
+        break
       case 'organize-files':
         await verifyOrganizeFiles(page, origin, capture)
         break
