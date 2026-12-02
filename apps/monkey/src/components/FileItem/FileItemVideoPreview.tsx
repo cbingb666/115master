@@ -98,7 +98,6 @@ const FileItemVideoPreview = defineComponent({
     const mediaHost = shallowRef<HTMLSpanElement | null>(null)
     const cover = shallowRef<HTMLSpanElement>()
     const previewHost = shallowRef<HTMLSpanElement>()
-    const previewControls = shallowRef<HTMLSpanElement>()
     const muted = shallowRef(true)
     let dragging = false
     let positionChosen = false
@@ -334,7 +333,6 @@ const FileItemVideoPreview = defineComponent({
           {current.kind === 'ready' && <span ref={previewHost} class="ui-z-cover pointer-events-none absolute inset-0" />}
           {props.enabled && (
             <span
-              ref={previewControls}
               class="ui-z-cover pointer-events-none absolute inset-0"
               onClick={stopPropagation}
               onContextmenu={stopPropagation}
@@ -378,13 +376,11 @@ const FileItemVideoPreview = defineComponent({
                   <Icon name={!muted.value ? I.VOLUME_UP : I.VOLUME_MUTE} size="xs" aria-hidden="true" />
                 </Button>
               )}
-              {current.kind === 'ready' && cover.value && previewHost.value && previewControls.value && player && Number.isFinite(player.duration) && player.duration > 0 && (
+              {current.kind === 'ready' && previewHost.value && player && Number.isFinite(player.duration) && player.duration > 0 && (
                 <FileItemVideoPreviewTimeline
                   pickCode={current.session.pickCode}
                   filename={props.filename}
-                  viewport={cover.value}
                   previewHost={previewHost.value}
-                  previewControls={previewControls.value}
                   core={player}
                   signal={current.session.controller.signal}
                   sources={current.sources}

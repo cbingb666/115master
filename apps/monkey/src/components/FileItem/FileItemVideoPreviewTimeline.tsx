@@ -23,9 +23,7 @@ export default defineComponent({
   props: {
     pickCode: { type: String, required: true },
     filename: { type: String, required: true },
-    viewport: { type: Object as PropType<HTMLElement>, required: true },
     previewHost: { type: Object as PropType<HTMLElement>, required: true },
-    previewControls: { type: Object as PropType<HTMLElement>, required: true },
     core: { type: Object as PropType<PlaybackCore>, required: true },
     signal: { type: Object as PropType<AbortSignal>, required: true },
     sources: { type: Array as PropType<VideoSource[]>, required: true },
@@ -37,7 +35,6 @@ export default defineComponent({
   },
   setup(props, { emit }) {
     const { signal, pickCode } = props
-    const previewControls = Array.from(props.previewControls.querySelectorAll<HTMLButtonElement>(':scope > button'))
     const supportsFrames = typeof VideoDecoder === 'function' && typeof createImageBitmap === 'function'
       && props.sources.some(source => source.type === 'hls')
     const preferences = usePlayerPreferences()
@@ -208,9 +205,7 @@ export default defineComponent({
           />
           <TimelinePreview
             ref={preview}
-            compact
-            avoid={previewControls}
-            viewport={props.viewport}
+            hoverInViewport
             previewHost={props.previewHost}
             progressBar={timeline}
             visible={previewVisible}

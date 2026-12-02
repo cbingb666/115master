@@ -9,6 +9,7 @@ import { LoadingAnimation } from '../Loading'
 
 type VideoPreviewState
   = | { kind: 'hidden' }
+    | { kind: 'hovering', frame: NonNullable<ThumbnailFrame> }
     | { kind: 'dragging', frame: ThumbnailFrame, loading: boolean }
     | { kind: 'handoff', frame: NonNullable<ThumbnailFrame> }
 
@@ -35,8 +36,7 @@ export const TimelinePreview = defineComponent({
     colorPreview: Object as PropType<VideoColorPreviewHandle>,
     zoomedPreview: Object as PropType<{ frameStyle: CSSProperties, viewportWidth: number, viewportHeight: number }>,
     getCaption: Function as PropType<(time: number) => string>,
-    compact: Boolean,
-    avoid: Array as PropType<readonly HTMLElement[]>,
+    hoverInViewport: Boolean,
   },
   setup(props, { expose }) {
     const DEFAULT_WIDTH = 250
@@ -67,13 +67,14 @@ export const TimelinePreview = defineComponent({
     })
     const thumb = useThumb()
 
-    const boxVisible = computed(() => props.visible && previewTransform.value !== undefined)
+    const boxVisible = computed(() => !props.hoverInViewport && props.visible && previewTransform.value !== undefined)
     const hoverImageVisible = computed(() => boxVisible.value && !captionOnly.value)
     const reducedMotion = useReducedMotion()
     const { isPresented } = usePreviewMotion()
 
-    const isLoadingPreview = computed(() => boxVisible.value && thumb.loading.value && thumb.lastHoverTime.value >= 0 && !thumb.error.value)
-    const isCheckingCache = computed(() => boxVisible.value && !thumb.loading.value && !thumb.error.value && thumb.lastHoverTime.value >= 0 && thumb.renderTime.value !== thumb.lastHoverTime.value)
+    const previewVisible = computed(() => props.hoverInViewport ? props.visible : boxVisible.value)
+    const isLoadingPreview = computed(() => previewVisible.value && thumb.loading.value && thumb.lastHoverTime.value >= 0 && !thumb.error.value)
+    const isCheckingCache = computed(() => previewVisible.value && !thumb.loading.value && !thumb.error.value && thumb.lastHoverTime.value >= 0 && thumb.renderTime.value !== thumb.lastHoverTime.value)
     const currentImage = computed(() => thumb.renderTime.value === thumb.lastHoverTime.value && !thumb.error.value ? thumb.renderImage.value : undefined)
     const dragVideoFrame = shallowRef<ThumbnailFrame>()
     const dragPresentedFrame = shallowRef<ThumbnailFrame>()
@@ -88,6 +89,8 @@ export const TimelinePreview = defineComponent({
       }
       if (progressBar.isSeeking.value && handoffFrame.value)
         return { kind: 'handoff', frame: handoffFrame.value }
+      if (props.hoverInViewport && props.visible && thumb.renderImage.value && !thumb.error.value)
+        return { kind: 'hovering', frame: thumb.renderImage.value }
       return { kind: 'hidden' }
     })
     const videoPreviewVisible = computed(() => videoPreviewState.value.kind !== 'hidden')
@@ -103,11 +106,21 @@ export const TimelinePreview = defineComponent({
       computed(() => props.zoomedPreview !== undefined),
     )
     const videoFrame = useRenderThumbnail(videoCanvas, videoPreviewVisible, videoImage, videoLoading, videoCheckingCache)
-    const previewFrame = computed(() => progressBar.isDragging.value ? dragPresentedFrame.value : hoverFrame.value)
+    let hoveredVideoFrame: ThumbnailFrame
+    watch([videoFrame, () => videoPreviewState.value.kind], ([frame, kind]) => {
+      hoveredVideoFrame = kind === 'hovering' ? frame : undefined
+    }, { flush: 'post' })
+    const previewFrame = computed(() => {
+      if (progressBar.isDragging.value)
+        return dragPresentedFrame.value
+      return props.hoverInViewport ? videoFrame.value : hoverFrame.value
+    })
     watch(progressBar.isDragging, (dragging) => {
       if (!dragging)
         return
-      dragPresentedFrame.value = hoverFrame.value
+      dragPresentedFrame.value = props.hoverInViewport ? hoveredVideoFrame : hoverFrame.value
+      if (props.hoverInViewport)
+        dragVideoFrame.value = hoveredVideoFrame
       handoffFrame.value = undefined
     }, { flush: 'sync' })
     watch(progressBar.isSeeking, (seeking) => {
@@ -165,7 +178,7 @@ export const TimelinePreview = defineComponent({
     const subtitleText = computed(() => props.getCaption?.(previewTime.value))
 
     function getCurrentFrameTime(): number | null {
-      return boxVisible.value ? previewFrame.value?.frameTime ?? null : null
+      return previewVisible.value ? previewFrame.value?.frameTime ?? null : null
     }
 
     function usePreviewMotion() {
@@ -239,18 +252,15 @@ export const TimelinePreview = defineComponent({
     }
 
     function usePreviewContainer() {
-      const edgeGap = props.compact ? 8 : 12
-      const compactGap = 4
-      const compactCaptionHeight = 22
-      const borderWidth = props.compact ? 1 : 4
-      const maxWidth = props.compact ? 154 : DEFAULT_WIDTH
-      const bounds = shallowRef<{ left: number, width: number, imageWidth: number }>()
+      const edgeGap = 12
+      const borderWidth = 4
+      const bounds = shallowRef<{ left: number, width: number }>()
       const measuredPreviewWidth = shallowRef(0)
       let measurementFrame: number | undefined
       const viewport = computed(() => progressBar.progressBarWrapperRef.value?.closest<HTMLElement>('[data-app-player-viewport]') ?? props.viewport)
 
       function updateBounds() {
-        if (!props.visible)
+        if (props.hoverInViewport || !props.visible)
           return
         const player = viewport.value
         const track = progressBar.progressBarWrapperRef.value
@@ -265,29 +275,9 @@ export const TimelinePreview = defineComponent({
           return
         }
         const scale = trackRect.width / props.progressBarWidth
-        let left = playerRect.left + edgeGap * scale
-        let right = playerRect.right - edgeGap * scale
-        let imageWidth = maxWidth
-        if (props.compact) {
-          const gap = compactGap * scale
-          const bottom = trackRect.top - gap
-          const availableHeight = Math.max(0, (bottom - playerRect.top) / scale - compactCaptionHeight - compactGap)
-          const availableWidth = Math.max(0, (right - left) / scale - borderWidth * 2)
-          imageWidth = Math.min(maxWidth, availableHeight * 16 / 9, availableWidth)
-          const height = compactCaptionHeight + (captionOnly.value ? 0 : ratioHeight(imageWidth, 16, 9))
-          const top = bottom - height * scale
-          const midpoint = (left + right) / 2
-          for (const element of props.avoid ?? []) {
-            const rect = element.getBoundingClientRect()
-            if (rect.width <= 0 || rect.bottom + gap <= top || rect.top >= bottom + gap)
-              continue
-            if (rect.left + rect.width / 2 < midpoint)
-              left = Math.max(left, rect.right + gap)
-            else
-              right = Math.min(right, rect.left - gap)
-          }
-        }
-        bounds.value = { left: (left - trackRect.left) / scale, width: (right - left) / scale, imageWidth }
+        const left = playerRect.left + edgeGap * scale
+        const right = playerRect.right - edgeGap * scale
+        bounds.value = { left: (left - trackRect.left) / scale, width: (right - left) / scale }
         measuredPreviewWidth.value = motionElement.value?.offsetWidth ?? 0
       }
 
@@ -300,9 +290,9 @@ export const TimelinePreview = defineComponent({
         })
       }
 
-      const measurementTargets = computed(() => [viewport.value, progressBar.progressBarWrapperRef.value, motionElement.value, ...(props.avoid ?? [])])
+      const measurementTargets = computed(() => props.hoverInViewport ? [] : [viewport.value, progressBar.progressBarWrapperRef.value, motionElement.value])
       useResizeObserver(measurementTargets, scheduleMeasurement, { box: 'border-box' })
-      watch(() => [props.visible, props.progressBarWidth, captionOnly.value], updateBounds, { flush: 'post', immediate: true })
+      watch(() => [props.visible, props.progressBarWidth, captionOnly.value, props.hoverInViewport], updateBounds, { flush: 'post', immediate: true })
       onUnmounted(() => {
         if (measurementFrame !== undefined)
           cancelAnimationFrame(measurementFrame)
@@ -310,8 +300,8 @@ export const TimelinePreview = defineComponent({
 
       const thumbnailContainerSize = computed(() => {
         const width = bounds.value
-          ? Math.min(bounds.value.imageWidth, Math.max(0, bounds.value.width - borderWidth * 2))
-          : maxWidth
+          ? Math.min(DEFAULT_WIDTH, Math.max(0, bounds.value.width - borderWidth * 2))
+          : DEFAULT_WIDTH
         return { width, height: ratioHeight(width, 16, 9), outerWidth: width + borderWidth * 2 }
       })
 
@@ -434,6 +424,7 @@ export const TimelinePreview = defineComponent({
       async function updateThumbnail(hoverTime: number, isLast: boolean, requestRevision: number) {
         const signal = controller!.signal
         const isCurrent = () => !signal.aborted && requestRevision === revision
+        const keepHoverFrame = props.hoverInViewport && !progressBar.isDragging.value
         try {
           const cacheImage = await props.request?.({ type: 'Cache', time: hoverTime, isLast, signal })
           if (!isCurrent())
@@ -446,7 +437,8 @@ export const TimelinePreview = defineComponent({
             clearTimer()
             return
           }
-          thumb.renderImage.reset()
+          if (!keepHoverFrame)
+            thumb.renderImage.reset()
           thumb.loading.value = true
           if (!isLast)
             return
@@ -454,8 +446,10 @@ export const TimelinePreview = defineComponent({
           if (!isCurrent())
             return
           thumb.loading.reset()
-          if (!newImage)
+          if (!newImage) {
+            thumb.renderImage.reset()
             return
+          }
           thumb.renderImage.value = newImage
           thumb.renderTime.value = hoverTime
           thumb.error.reset()
@@ -463,6 +457,8 @@ export const TimelinePreview = defineComponent({
         catch (error) {
           if (!isCurrent())
             return
+          if (keepHoverFrame)
+            thumb.renderImage.reset()
           thumb.loading.reset()
           thumb.error.value = error
         }
@@ -544,38 +540,40 @@ export const TimelinePreview = defineComponent({
                 width={videoImage.value?.img.width ?? DEFAULT_WIDTH}
                 height={videoImage.value?.img.height ?? DEFAULT_HEIGHT}
                 role="img"
-                aria-label="拖动预览"
+                aria-label={videoPreviewState.value.kind === 'hovering' ? '进度预览' : '拖动预览'}
               />
               {(videoPreviewState.value.kind === 'handoff' || videoLoading.value) && <LoadingAnimation label="预览加载中" />}
             </div>
           </Teleport>
         )}
-        <div class={['pointer-events-none absolute left-0', props.compact ? '-top-1' : '-top-2']} aria-hidden={!boxVisible.value} style={{ transform: `translateX(${previewTransform.value ?? 0}px) translateY(-100%)`, visibility: isPresented.value ? 'visible' : 'hidden', willChange: isPresented.value ? 'transform' : undefined }}>
-          <div ref={motionElement} data-app-player-thumbnail="" class={['origin-bottom', props.compact && 'ui-surface-overlay overflow-hidden rounded-field']} style={{ width: captionOnly.value ? 'max-content' : `${thumbnailContainerSize.value.outerWidth}px`, maxWidth: `${thumbnailContainerSize.value.outerWidth}px` }}>
-            {hasThumbnailRequest.value && (
-              <div v-show={hoverImageVisible.value} data-theme="dark" class={['relative box-content flex items-center justify-center overflow-hidden bg-black', !props.compact && 'mb-2 rounded-2xl border-4 border-white']} style={{ width: `${thumbnailContainerSize.value.width}px`, height: `${thumbnailContainerSize.value.height}px` }}>
-                <div class="relative h-full w-full overflow-hidden" style={hoverViewportStyle.value}>
-                  <canvas ref={thumbnailCanvas} v-show={!isLoadingPreview.value} class="h-full w-full" style={props.zoomedPreview?.frameStyle} width={DEFAULT_WIDTH} height={DEFAULT_HEIGHT} />
+        {!props.hoverInViewport && (
+          <div class="pointer-events-none absolute -top-2 left-0" aria-hidden={!boxVisible.value} style={{ transform: `translateX(${previewTransform.value ?? 0}px) translateY(-100%)`, visibility: isPresented.value ? 'visible' : 'hidden', willChange: isPresented.value ? 'transform' : undefined }}>
+            <div ref={motionElement} data-app-player-thumbnail="" class="origin-bottom" style={{ width: captionOnly.value ? 'max-content' : `${thumbnailContainerSize.value.outerWidth}px`, maxWidth: `${thumbnailContainerSize.value.outerWidth}px` }}>
+              {hasThumbnailRequest.value && (
+                <div v-show={hoverImageVisible.value} data-theme="dark" class="relative mb-2 box-content flex items-center justify-center overflow-hidden rounded-2xl border-4 border-white bg-black" style={{ width: `${thumbnailContainerSize.value.width}px`, height: `${thumbnailContainerSize.value.height}px` }}>
+                  <div class="relative h-full w-full overflow-hidden" style={hoverViewportStyle.value}>
+                    <canvas ref={thumbnailCanvas} v-show={!isLoadingPreview.value} class="h-full w-full" style={props.zoomedPreview?.frameStyle} width={DEFAULT_WIDTH} height={DEFAULT_HEIGHT} />
+                  </div>
+                  {hoverImageVisible.value && isLoadingPreview.value && <LoadingAnimation label="预览加载中" />}
+                  <Transition
+                    enterActiveClass="transition-[opacity,scale] duration-300 ease-[var(--ui-ease-enter)] motion-reduce:transition-none"
+                    leaveActiveClass="transition-[opacity,scale] duration-60 ease-[var(--ui-ease-exit)] motion-reduce:transition-none"
+                    enterFromClass="opacity-0 motion-safe:scale-0"
+                    leaveToClass="opacity-0 motion-safe:scale-0"
+                  >
+                    {withDirectives(<div class="absolute inset-0 flex items-center justify-center"><StatusFeedback status="error" layout="compact" message={formatError(thumb.error.value)} padded={false} /></div>, [[vShow, thumb.error.value]])}
+                  </Transition>
                 </div>
-                {hoverImageVisible.value && isLoadingPreview.value && <LoadingAnimation label="预览加载中" />}
-                <Transition
-                  enterActiveClass="transition-[opacity,scale] duration-300 ease-[var(--ui-ease-enter)] motion-reduce:transition-none"
-                  leaveActiveClass="transition-[opacity,scale] duration-60 ease-[var(--ui-ease-exit)] motion-reduce:transition-none"
-                  enterFromClass="opacity-0 motion-safe:scale-0"
-                  leaveToClass="opacity-0 motion-safe:scale-0"
-                >
-                  {withDirectives(<div class="absolute inset-0 flex items-center justify-center"><StatusFeedback status="error" layout="compact" message={formatError(thumb.error.value)} padded={false} /></div>, [[vShow, thumb.error.value]])}
-                </Transition>
-              </div>
-            )}
-            <div class="flex w-full justify-center text-sm text-white select-none">
-              <div class={['inline-flex max-w-full min-w-0 items-center whitespace-nowrap', props.compact ? 'px-1.5 py-0.5 text-xs leading-tight' : 'gap-2 rounded-lg bg-[rgb(22_22_25/0.93)] px-2.5 py-1 shadow-sm']} data-app-player-preview-caption="">
-                <span class="ui-font-time shrink-0">{time.value}</span>
-                {subtitleText.value && <span class="min-w-0 truncate">{subtitleText.value}</span>}
+              )}
+              <div class="flex w-full justify-center text-sm text-white select-none">
+                <div class="inline-flex max-w-full min-w-0 items-center gap-2 rounded-lg bg-[rgb(22_22_25/0.93)] px-2.5 py-1 whitespace-nowrap shadow-sm" data-app-player-preview-caption="">
+                  <span class="ui-font-time shrink-0">{time.value}</span>
+                  {subtitleText.value && <span class="min-w-0 truncate">{subtitleText.value}</span>}
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        )}
       </>
     )
   },
