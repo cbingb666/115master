@@ -53,7 +53,7 @@
 
 独立的 115 网盘界面，用于浏览文件和管理任务。
 
-安装脚本后，在新版或旧版 115 网盘右下角点击 **打开网盘**，进入 [115Master 网盘](https://115.com/web/lixian/master/#/drive)。收起后点击 **115Master** 即可重新展开。
+安装脚本后，在新版或旧版 115 网盘右下角点击 **进入 Space**，打开 [115Master Space](https://115.com/web/lixian/master/#/drive)。收起后点击 **115Master** 即可重新展开。
 
 - 列表与卡片视图
 - 分页或无限滚动

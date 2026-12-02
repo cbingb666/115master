@@ -128,8 +128,8 @@ const SpaceInvite = defineComponent({
 
     return () => {
       const brandMark = (
-        <span class="bg-primary/12 text-primary grid size-8 shrink-0 place-items-center rounded-lg" aria-hidden="true">
-          <span class="h-4 w-6 bg-current" style={{ mask: `url("${logo}") center / contain no-repeat` }} />
+        <span class="bg-base-300 grid size-8 shrink-0 place-items-center rounded-lg" data-theme="dark" aria-hidden="true">
+          <img src={logo} class="h-4 w-auto" alt="" />
         </span>
       )
 
@@ -168,7 +168,7 @@ const SpaceInvite = defineComponent({
                   </div>
                   <p id={descriptionId} class="ui-text-muted mt-3 leading-relaxed">管理网盘文件，播放视频。</p>
                   <a class="btn btn-primary btn-sm ui-button mt-4" href={`${MASTER_BASE_URL}/#/drive`} target="_self">
-                    打开网盘
+                    进入 Space
                     <Icon name={I.MOVE} size="sm" aria-hidden="true" />
                   </a>
                 </>
