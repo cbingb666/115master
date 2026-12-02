@@ -204,6 +204,53 @@ it('文件浏览器从搜索结果进入目录后，后退恢复原搜索输入�
   }
 })
 
+it('文件浏览器切换目录时保留位置栏的滚动和展开状态', async () => {
+  const targets = Array.from({ length: 12 }, (_, index) => ({ cid: String(200 + index), n: `历史目录 ${index + 1}` }))
+  api.getMoveTargets.mockResolvedValue({ state: true, data: { list: targets } })
+  api.getFilesWithFallback.mockImplementation(async ({ cid }) => ({
+    state: true,
+    data: cid === '0'
+      ? [{ fc: 0, cid: '42', pid: '0', n: '旅行资料', s: 0, t: 0 }]
+      : [],
+    count: cid === '0' ? 1 : 0,
+    path: [{ cid, name: cid === '0' ? '根目录' : '旅行资料' }],
+  }))
+  const Opener = defineComponent({
+    setup() {
+      const browser = useFileBrowserDialog()
+      return () => h('button', { onClick: () => void browser.pick({ intent: 'move', initialCid: '0' }) }, '选择目录')
+    },
+  })
+  const root = await mount('/drive/0', h(Opener))
+  ;[...root.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '选择目录')!.click()
+  const view = () => document.querySelector('[data-app-file-browser-active="true"]')
+  await vi.waitFor(() => expect(view()?.querySelector('[role="listitem"]')?.textContent).toContain('旅行资料'))
+  const dialog = view()!.closest('dialog')!
+  const rail = () => [...dialog.querySelectorAll<HTMLElement>('[data-file-browser-locations="rail"]')]
+    .find(element => !element.closest('[data-app-file-browser-active="false"]'))
+  const shortcut = 'button[aria-label="快捷入口：旅行资料"]'
+  const showMore = 'button[aria-label="显示其余 2 个最近移动目录"]'
+  try {
+    await vi.waitFor(() => expect(rail()?.querySelector(showMore)).toBeInstanceOf(HTMLButtonElement))
+    rail()!.querySelector<HTMLButtonElement>(showMore)!.click()
+    await nextTick()
+    rail()!.scrollTop = 120
+    const shortcutRequests = api.getShortcuts.mock.calls.length
+    view()!.querySelector<HTMLButtonElement>('[role="listitem"] button')!.click()
+
+    await vi.waitFor(() => expect(rail()?.querySelector(shortcut)?.getAttribute('aria-current')).toBe('location'))
+    expect(rail()?.scrollTop).toBe(120)
+    expect(rail()?.querySelector('button[aria-label="收起最近移动目录"]')).toBeInstanceOf(HTMLButtonElement)
+    expect(api.getShortcuts).toHaveBeenCalledTimes(shortcutRequests)
+    expect(api.getMoveTargets).toHaveBeenCalledTimes(1)
+  }
+  finally {
+    ;[...dialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '取消')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBeUndefined())
+    await vi.waitFor(() => expect(dialog.isConnected).toBe(false))
+  }
+})
+
 it('打开网盘字幕选择器后，同一目录只加载一次，并可进入目录选择字幕', async () => {
   api.getOfflineDownloadPath.mockResolvedValue({ state: true, data: [] })
   api.getFilesWithFallback.mockImplementation((params) => {
@@ -631,8 +678,8 @@ it('文件列表与文件浏览器恢复纵向弹性滚动且页头位于滚动�
   const browserView = document.querySelector<HTMLElement>('[data-app-file-browser-active="true"]')!
   const browserHeader = browserView.querySelector<HTMLElement>('[data-ui-dialog-header]')!
   const browserScroll = browserView.querySelector<HTMLElement>('[data-file-browser-scroll]')!
-  const browserLocations = browserView.querySelector<HTMLElement>('aside [class*="overflow-y-auto"]')!
   const dialog = browserView.closest('dialog')!
+  const browserLocations = dialog.querySelector<HTMLElement>('[data-file-browser-locations="rail"]')!
   try {
     expect(document.documentElement.hasAttribute('data-app-file-scroll-active')).toBe(true)
     expect(browserScroll.classList.contains('overscroll-y-contain')).toBe(true)

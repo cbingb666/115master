@@ -3,13 +3,16 @@ import type { PropType, Ref } from 'vue'
 import type { LocationCatalog } from './locations/locationCatalog'
 import type { DriveListMode } from '@/hooks/useDriveListMode'
 import type { HistoryNav, NavEntry } from '@/hooks/useDriveNav/types'
-import { PopupHost } from '@115master/ui'
+import { PopupHost, scrollbar } from '@115master/ui'
+import { breakpointsTailwind, useBreakpoints } from '@vueuse/core'
 import { computed, defineComponent, ref, shallowReactive, shallowRef, watch, watchEffect } from 'vue'
+import { useActressAvatars } from '@/hooks/useActressAvatar'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useStackNav } from '@/hooks/useDriveNav'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { useRootFileScroll } from '@/hooks/useRootFileScroll'
 import FileBrowserView from './FileBrowserView'
+import FileBrowserLocations from './locations/FileBrowserLocations'
 
 /** 弹窗的每次目录访问保留独立视图；外部确认目标与分页只跟随当前访问。 */
 export default defineComponent({
@@ -33,10 +36,14 @@ export default defineComponent({
     const nav = props.nav ?? useStackNav(props.defaultCid)
     const pageSize = useFilePageSize()
     const loadMode = useDriveListMode()
+    const isMobile = useBreakpoints(breakpointsTailwind).smaller('sm')
+    const shortcuts = computed(() => props.locations.groups.value.find(group => group.key === 'shortcuts')?.items)
+    const locationAvatars = useActressAvatars(() => shortcuts.value?.map(item => item.label) ?? [])
     let initialized = false
     function visit(entry: NavEntry) {
       const first = !initialized
       initialized = true
+      const initialKeyword = first ? props.keyword?.value ?? '' : ''
       return {
         entry,
         nav: { ...nav, cid: entry.cid, area: entry.area },
@@ -45,8 +52,10 @@ export default defineComponent({
         size: shallowRef(first && props.size ? props.size.value : pageSize.value),
         mode: shallowRef(first ? props.mode.value : loadMode.value),
         total: shallowRef(0),
-        keyword: ref(first ? props.keyword?.value ?? '' : ''),
+        keyword: ref(initialKeyword),
+        keywordInput: ref(initialKeyword),
         path: shallowRef<Partial<Share.Entity.PathItem>[] | null>(null),
+        openLocation: (cid: string) => openLocation(cid, entry),
       }
     }
     const visits = shallowReactive(new Map<number, ReturnType<typeof visit>>())
@@ -62,6 +71,7 @@ export default defineComponent({
       })
     }, { immediate: true, flush: 'sync' })
     const current = computed(() => nav.current.value && visits.get(nav.current.value.id))
+    const activeLocationCid = computed(() => current.value?.keyword.value ? '' : current.value?.entry.cid.value ?? '')
     useRootFileScroll(() => current.value?.entry.active.value === true)
     let syncing = false
     watch(() => props.page?.value, (value) => {
@@ -100,37 +110,70 @@ export default defineComponent({
       syncing = false
     }, { flush: 'sync' })
 
+    function openLocation(cid: string, from = current.value?.entry) {
+      const active = current.value
+      if (!active?.entry.active.value || from !== active.entry)
+        return
+      if (active.keywordInput.value.trim() || active.keyword.value.trim() || cid !== active.entry.cid.value)
+        nav.push(cid)
+    }
+
     return () => (
-      <PopupHost class="relative h-full min-h-0" data-app-file-browser-history>
-        {[...visits.values()].map(visit => (
-          <div
-            key={visit.entry.id}
-            data-app-file-browser-entry={visit.entry.id}
-            data-app-file-browser-active={visit.entry.active.value ? 'true' : 'false'}
-            inert={!visit.entry.active.value}
-            aria-hidden={!visit.entry.active.value || undefined}
-            class={['absolute inset-0 transition-none', visit.entry.active.value ? 'pointer-events-auto visible opacity-100' : 'pointer-events-none invisible opacity-0']}
-            style={{ contentVisibility: visit.entry.active.value ? 'visible' : 'hidden' }}
-          >
-            <FileBrowserView
-              title={props.title}
-              defaultCid={visit.entry.cid.value}
-              nav={visit.nav}
-              active={visit.entry.active.value}
-              refresh={visit.entry.refresh.value}
-              cid={visit.cid}
-              page={visit.page}
-              size={visit.size}
-              mode={visit.mode}
-              total={visit.total}
-              keyword={visit.keyword}
-              currentPathRef={visit.path}
-              locations={props.locations}
-              fileExtensions={props.fileExtensions}
-              onPickFile={props.onPickFile}
+      <PopupHost class="relative flex h-full min-h-0 flex-col sm:flex-row" data-app-file-browser-history>
+        {!isMobile.value && (
+          <aside class="app-dialog-sider hidden min-h-0 w-52 shrink-0 flex-col sm:flex">
+            <h2 tabindex={-1} data-file-browser-title class="flex h-11 shrink-0 items-center truncate px-6 text-base font-medium">
+              {props.title}
+            </h2>
+            <FileBrowserLocations
+              class={[...scrollbar('sm'), 'min-h-0 flex-1 overflow-y-auto overscroll-y-contain']}
+              activeCid={activeLocationCid.value}
+              groups={props.locations.groups.value}
+              avatars={locationAvatars.value}
+              variant="rail"
+              onOpen={openLocation}
+              onRetry={key => void props.locations.retry(key)}
             />
-          </div>
-        ))}
+          </aside>
+        )}
+        <div class="relative min-h-0 min-w-0 flex-1">
+          {[...visits.values()].map(visit => (
+            <div
+              key={visit.entry.id}
+              data-app-file-browser-entry={visit.entry.id}
+              data-app-file-browser-active={visit.entry.active.value ? 'true' : 'false'}
+              inert={!visit.entry.active.value}
+              aria-hidden={!visit.entry.active.value || undefined}
+              class={[
+                'file-browser__main absolute inset-0 flex min-h-0 min-w-0 flex-col transition-none',
+                visit.entry.active.value ? 'pointer-events-auto visible opacity-100' : 'pointer-events-none invisible opacity-0',
+              ]}
+              style={{ contentVisibility: visit.entry.active.value ? 'visible' : 'hidden' }}
+            >
+              <FileBrowserView
+                title={props.title}
+                defaultCid={visit.entry.cid.value}
+                nav={visit.nav}
+                active={visit.entry.active.value}
+                refresh={visit.entry.refresh.value}
+                cid={visit.cid}
+                page={visit.page}
+                size={visit.size}
+                mode={visit.mode}
+                total={visit.total}
+                keyword={visit.keyword}
+                keywordInput={visit.keywordInput}
+                currentPathRef={visit.path}
+                locations={props.locations}
+                locationAvatars={locationAvatars}
+                onOpenLocation={visit.openLocation}
+                isMobile={isMobile.value}
+                fileExtensions={props.fileExtensions}
+                onPickFile={props.onPickFile}
+              />
+            </div>
+          ))}
+        </div>
       </PopupHost>
     )
   },
