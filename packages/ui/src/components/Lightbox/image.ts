@@ -97,7 +97,6 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
   let areaHeight = 0
   let fitted: Size = { width: 0, height: 0 }
   let natural: Size = { width: 0, height: 0 }
-  let drawn: Size | undefined
   let viewportTransform = ''
   const zoom = createSpring(1)
   let fullScale = 1
@@ -171,19 +170,12 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
   }
 
   function render() {
-    const width = fitted.width * zoom.target
-    const height = fitted.height * zoom.target
+    const { width, height } = fitted
     if (!width || !height)
       return
-    /** Rasterize at the destination resolution and transform those pixels between frames. */
-    const factor = zoom.value / zoom.target * dismissScale.value
-    const x = (fitted.width - width * factor) / 2 + panX.value
-    const y = (fitted.height - height * factor) / 2 + panY.value + dismissDistance.value
-    if (drawn?.width !== width)
-      viewport.style.width = `${width}px`
-    if (drawn?.height !== height)
-      viewport.style.height = `${height}px`
-    drawn = { width, height }
+    const factor = zoom.value * dismissScale.value
+    const x = (width - width * factor) / 2 + panX.value
+    const y = (height - height * factor) / 2 + panY.value + dismissDistance.value
     const transform = `translate(${x.toFixed(4)}px, ${y.toFixed(4)}px) scale(${factor})`
     if (transform !== viewportTransform) {
       viewportTransform = transform

@@ -912,6 +912,45 @@ MixedContent.test('鼠标短拖和延迟补发的点击都不会触发放大', a
   }
 })
 
+MixedContent.test('放大后关闭时图片回到缩略图', async () => {
+  if (useReducedMotion().value)
+    return
+  const thumbnail = new Image(120, 80)
+  thumbnail.src = picture
+  thumbnail.style.cssText = 'position: fixed; left: 20px; top: 20px;'
+  document.body.append(thumbnail)
+  const viewer = openLightbox([{ kind: 'image', src: largeOriginalPicture }], { zoomFrom: thumbnail })
+  try {
+    viewer.element.style.width = '300px'
+    viewer.element.style.height = '240px'
+    const image = viewer.image?.element
+    if (!image)
+      throw new Error('Lightbox image is missing')
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(300, 1))
+    const fit = image.getBoundingClientRect()
+    image.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: fit.x + fit.width / 2, clientY: fit.y + fit.height / 2 }))
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(2880, 1))
+
+    viewer.close()
+    const closing = image.getAnimations()[0]
+    const endTime = closing?.effect?.getComputedTiming().endTime
+    if (!closing || typeof endTime !== 'number')
+      throw new Error('Lightbox close animation is missing')
+    closing.pause()
+    closing.currentTime = endTime - 0.1
+    const target = thumbnail.getBoundingClientRect()
+    const bounds = image.getBoundingClientRect()
+    expect(bounds.x).toBeCloseTo(target.x, 0)
+    expect(bounds.y).toBeCloseTo(target.y, 0)
+    expect(bounds.width).toBeCloseTo(target.width, 0)
+    expect(bounds.height).toBeCloseTo(target.height, 0)
+  }
+  finally {
+    viewer.destroy()
+    thumbnail.remove()
+  }
+})
+
 MixedContent.test('原图就绪后，滚轮微幅放大再等量缩小不会把后续拖拽困在平移态', async () => {
   const { cdp } = await import('vitest/browser')
   const session = cdp() as CDPSession

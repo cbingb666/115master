@@ -1,6 +1,6 @@
 import type { LightboxImage, LightboxOptions } from './types'
 
-function thumbnailTransform(thumb: HTMLImageElement, target: DOMRect) {
+function thumbnailTransform(thumb: HTMLImageElement, target: DOMRect, viewportScale: number) {
   const bounds = thumb.getBoundingClientRect()
   if (!bounds.width || !bounds.height || !target.width || !target.height
     || bounds.bottom <= 0 || bounds.right <= 0 || bounds.left >= window.innerWidth || bounds.top >= window.innerHeight) {
@@ -17,7 +17,7 @@ function thumbnailTransform(thumb: HTMLImageElement, target: DOMRect) {
     return
   const x = bounds.left + bounds.width / 2 - target.x - target.width / 2
   const y = bounds.top + bounds.height / 2 - target.y - target.height / 2
-  return `translate(${x}px, ${y}px) scale(${width / target.width})`
+  return `translate(${x / viewportScale}px, ${y / viewportScale}px) scale(${width / target.width})`
 }
 
 export function animateLightboxImage(image: LightboxImage, options: {
@@ -28,11 +28,13 @@ export function animateLightboxImage(image: LightboxImage, options: {
   duration: number
 }) {
   const zoom = options.transition === 'zoom' && !options.reduced
+  const viewportTransform = zoom ? getComputedStyle(image.viewport).transform : 'none'
+  const viewportScale = viewportTransform === 'none' ? 1 : new DOMMatrixReadOnly(viewportTransform).a
   const thumb = zoom && options.origin?.isConnected
-    ? thumbnailTransform(options.origin, image.viewport.getBoundingClientRect())
+    ? thumbnailTransform(options.origin, image.viewport.getBoundingClientRect(), viewportScale)
     : undefined
   const frames = [
-    { opacity: thumb ? 1 : 0, transform: thumb ?? (zoom ? 'scale(.975) translateY(16px)' : 'none') },
+    { opacity: thumb ? 1 : 0, transform: thumb ?? (zoom ? `scale(.975) translateY(${16 / viewportScale}px)` : 'none') },
     { opacity: 1, transform: 'none' },
   ]
   return image.element.animate(options.enter ? frames : frames.reverse(), {
