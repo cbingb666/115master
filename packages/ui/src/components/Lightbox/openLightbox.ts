@@ -78,13 +78,13 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     goTo,
     insert,
     cancelOriginal() {
-      if (pendingOriginal && !slideLifetime.signal.aborted) {
+      if (image && pendingOriginal && !slideLifetime.signal.aborted) {
+        const current = image
         const request = pendingOriginal
         const { signal } = slideLifetime
         pendingOriginal = undefined
         request.abort()
-        if (!signal.aborted)
-          options.onOriginalChange?.(api, { status: 'preview' }, signal)
+        settleOriginal(current, { status: 'preview' }, signal)
       }
     },
     close,
@@ -401,6 +401,18 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     }
   }
 
+  function settleOriginal(current: NonNullable<typeof image>, state: LightboxOriginalState, signal: AbortSignal) {
+    if (signal.aborted)
+      return
+    try {
+      options.onOriginalChange?.(api, state, signal)
+    }
+    finally {
+      if (!signal.aborted)
+        current.settleOriginal()
+    }
+  }
+
   async function loadOriginal(current: NonNullable<typeof image>, slide: ImageSlide, source: LightboxOriginalSource) {
     const neighbor = originalPreloads.get(slide)
     const preload = neighbor?.source === source ? neighbor : undefined
@@ -439,7 +451,7 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     if (signal.aborted)
       return
     pendingOriginal = undefined
-    options.onOriginalChange?.(api, state, signal)
+    settleOriginal(current, state, signal)
   }
 
   function mountSlide(first: boolean, incoming?: DragPreview) {
@@ -667,6 +679,12 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
       let lastWheel = -Infinity
       strip.addEventListener('wheel', (event) => {
         event.preventDefault()
+        if (phase !== 'open')
+          return
+        if (event.shiftKey) {
+          thumbs?.scrollByWheel(event)
+          return
+        }
         const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX
         if (!delta || event.timeStamp - lastWheel < 300)
           return

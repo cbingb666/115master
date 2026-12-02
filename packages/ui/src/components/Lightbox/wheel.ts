@@ -29,7 +29,7 @@ const navigationDistance = 60
 const zoomPerPixel = Math.log(1.5) / 120
 const pendingNavigation: WheelAction = { kind: 'navigate', direction: 0 }
 
-function normalizeWheel(event: WheelInput, area: { width: number, height: number }): WheelDelta {
+export function normalizeWheel(event: WheelInput, area: { width: number, height: number }): WheelDelta {
   const { deltaMode, deltaX, deltaY } = event
   const line = deltaMode === 1 ? 16 : 1
   const page = deltaMode === 2

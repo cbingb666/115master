@@ -2,6 +2,7 @@ import type { LightboxSlide } from './types'
 import { watch } from 'vue'
 import { useReducedMotion } from '../../motion'
 import { advanceSpring, createSpring, settleSpring } from './spring'
+import { normalizeWheel } from './wheel'
 
 const step = 54
 const selectedSpacing = 47
@@ -65,6 +66,7 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
   let suppressClick = false
   let movement: Movement | undefined
   let frame = 0
+  let lastWheelAt = -Infinity
 
   function limit(next: number) {
     return Math.max(0, Math.min(Math.max(0, slides.length - 1) * step, next))
@@ -225,6 +227,20 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
       settleSpring(position)
     }
     render()
+  }
+
+  function scrollByWheel(event: WheelEvent) {
+    const { x, y } = normalizeWheel(event, { width, height: width })
+    const delta = Math.abs(x) >= Math.abs(y) ? x : y
+    if (!delta)
+      return
+    const newGesture = event.timeStamp - lastWheelAt >= 300
+    lastWheelAt = event.timeStamp
+    stop()
+    position.target = limit(position.value + delta)
+    settleSpring(position)
+    render()
+    browse(delta < 0 ? -1 : 1, newGesture)
   }
 
   function insert(at: number, count: number) {
@@ -418,6 +434,7 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
       render()
     },
     select,
+    scrollByWheel,
     insert,
     getImage: (index: number) => mounted.get(index)?.image,
     destroy() {

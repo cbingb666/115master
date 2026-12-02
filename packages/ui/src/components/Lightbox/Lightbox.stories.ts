@@ -128,6 +128,37 @@ MixedContent.test('从单张图片新增相邻图片时同步显示缩略图', a
   }
 })
 
+MixedContent.test('缩略图栏的 Shift 滚轮移动列表，普通滚轮翻页', async () => {
+  const slide = { kind: 'image', src: picture, thumbnail: picture } as const
+  const viewer = openLightbox(Array.from({ length: 24 }, () => slide), {
+    startIndex: 8,
+    thumbnails: true,
+    transition: 'none',
+  })
+  try {
+    const thumb = within(viewer.element).getByRole('button', { name: 'Slide to #9' })
+    const start = thumb.getBoundingClientRect().x
+    const wheel = (deltaX: number, deltaY: number, shiftKey = false) => {
+      thumb.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX, deltaY, shiftKey }))
+    }
+    wheel(0, 120, true)
+    await expect(viewer.index).toBe(8)
+    await waitFor(() => expect(thumb.getBoundingClientRect().x).toBeLessThan(start - 60))
+    const afterScroll = thumb.getBoundingClientRect().x
+    wheel(-60, 0, true)
+    await waitFor(() => expect(thumb.getBoundingClientRect().x).toBeGreaterThan(afterScroll + 30))
+    await expect(viewer.index).toBe(8)
+
+    wheel(0, 120)
+    await expect(viewer.index).toBe(9)
+    wheel(0, 120)
+    await expect(viewer.index).toBe(9)
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
 MixedContent.test('预览解码失败后可在原位加载原图', async ({ canvasElement }) => {
   const trigger = within(canvasElement).getByRole('button', { name: '打开图库' })
   const original = URL.createObjectURL(await (await fetch(picture)).blob())
@@ -352,9 +383,16 @@ MixedContent.test('取消、跳过或取原图失败时都保留预览', async (
     },
   })
   try {
+    viewer.element.style.width = '300px'
+    viewer.element.style.height = '240px'
+    const image = viewer.image!.element
     await waitFor(() => expect(request).toBeDefined())
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(300, 1))
+    const fit = image.getBoundingClientRect()
+    image.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: fit.x + fit.width / 2, clientY: fit.y + fit.height / 2 }))
     viewer.cancelOriginal()
     await expect(request?.aborted).toBe(true)
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(480, 1))
     viewer.goTo(1)
     await waitFor(() => expect(statuses).toEqual(['loading', 'preview', 'loading', 'preview']))
     viewer.goTo(2)
@@ -560,6 +598,42 @@ MixedContent.test('已放大的预览原位升级，点击原始大小只使用�
     await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(300, 1))
     image.dispatchEvent(new MouseEvent('click', anchor))
     await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(360, 1))
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('预览上的一次点击直接缩放至原图倍率，再点恢复贴合', async () => {
+  let release!: (src: string) => void
+  const original = new Promise<string>((resolve) => {
+    release = resolve
+  })
+  let displayed = false
+  const viewer = openLightbox([{ kind: 'image', src: picture, originalSrc: () => original }], {
+    transition: 'none',
+    onOriginalChange: (_, state) => { displayed = state.status === 'ready' },
+  })
+  try {
+    viewer.element.style.width = '300px'
+    viewer.element.style.height = '240px'
+    const image = viewer.image!.element
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(300, 1))
+    const fit = image.getBoundingClientRect()
+    const anchor = { bubbles: true, clientX: fit.x + fit.width * 0.75, clientY: fit.y + fit.height / 2 }
+    image.dispatchEvent(new MouseEvent('click', anchor))
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    await expect(image.getBoundingClientRect().width).toBeCloseTo(fit.width, 1)
+    release(originalPicture)
+    await waitFor(() => expect(displayed).toBe(true))
+    await waitFor(() => {
+      const zoomed = image.getBoundingClientRect()
+      expect(zoomed.width).toBeCloseTo(1440, 1)
+      expect((anchor.clientX - zoomed.left) / zoomed.width).toBeCloseTo(0.75, 2)
+    })
+
+    image.dispatchEvent(new MouseEvent('click', anchor))
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(300, 1))
   }
   finally {
     viewer.destroy()
