@@ -7,6 +7,7 @@ import { appModal } from '@/app/modal'
 import TaskEntryDock from '@/app/TaskEntryDock'
 import {
   GlobalSearchDialog,
+  SponsorDialog,
   ToastContainer,
   useSponsorBoot,
 } from '@/components'
@@ -43,6 +44,7 @@ const App = defineComponent({
           <DndRoot>
             <ModalHost service={appModal}>
               <Boot />
+              <SponsorDialog />
               <ToastContainer>
                 <GlobalSearchDialog />
                 <PreferencesDialog />

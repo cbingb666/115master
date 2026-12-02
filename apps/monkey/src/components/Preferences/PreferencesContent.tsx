@@ -14,7 +14,7 @@ import { ActionRow, FieldGroup, FieldRow, Input, scrollbar, Select, Switch, vScr
 import { playerCoreMetadata } from 'virtual:player-core-metadata'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import PKG from '@/../package.json'
-import { useSponsorDialog } from '@/components/Sponsor/useSponsorDialog'
+import { useSponsorDialog } from '@/components/Sponsor'
 import ThemeToggle from '@/components/ThemeToggle'
 import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { useDebugMode } from '@/hooks/useDebugMode'

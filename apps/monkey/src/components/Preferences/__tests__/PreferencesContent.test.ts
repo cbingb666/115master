@@ -4,9 +4,10 @@ import type { VNode } from 'vue'
 import { ModalHost, PopupHost } from '@115master/ui'
 import { findByRole, getByRole, queryByRole } from '@testing-library/dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick } from 'vue'
+import { createApp, Fragment, h, nextTick } from 'vue'
 import PKG from '@/../package.json'
 import { createLocalizedModalService } from '@/app/modal'
+import { SponsorDialog } from '@/components/Sponsor'
 import { userSettings } from '@/utils/userSettings'
 import { closePreferencesDialog, resetPreferencesDialog, usePreferencesDialog } from '../dialog'
 import PreferencesContent from '../PreferencesContent'
@@ -299,7 +300,7 @@ describe('preferences navigation rows', () => {
     ])
   })
 
-  it('opens the sponsor dialog from about and only navigates after confirmation', async () => {
+  it('opens the sponsor dialog from about and returns to preferences after either action', async () => {
     HTMLDialogElement.prototype.showModal = function () {
       this.open = true
     }
@@ -307,26 +308,32 @@ describe('preferences navigation rows', () => {
       this.open = false
       this.dispatchEvent(new Event('close'))
     }
-    const open = vi.spyOn(window, 'open').mockReturnValue(null)
     usePreferencesDialog()(['about'])
-    const root = mountContent(() => h(PreferencesDialog))
+    const root = mountContent(() => h(Fragment, [h(PreferencesDialog), h(SponsorDialog)]))
+    const preferencesDialog = { name: '偏好设置' }
     const sponsorDialog = { name: '赞助 115Master' }
 
     async function showSponsor() {
-      const preferences = await findByRole(root, 'dialog', { name: '偏好设置' })
+      const preferences = await findByRole(root, 'dialog', preferencesDialog)
       getByRole(preferences, 'button', { name: '赞助' }).click()
       return findByRole(root, 'dialog', sponsorDialog)
     }
 
     const dialog = await showSponsor()
-    expect(open).not.toHaveBeenCalled()
-    getByRole(dialog, 'button', { name: '关闭' }).click()
+    const close = getByRole(dialog, 'button', { name: '关闭' })
+    expect(queryByRole(root, 'dialog', preferencesDialog)).toBeNull()
+    await vi.waitFor(() => expect(document.activeElement).toBe(close))
+    close.click()
     await vi.waitFor(() => expect(queryByRole(root, 'dialog', sponsorDialog)).toBeNull())
-    expect(open).not.toHaveBeenCalled()
 
-    getByRole(await showSponsor(), 'button', { name: '前往赞助' }).click()
-    await vi.waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(PKG.funding, '_blank'))
-    expect(userscript.openInTab).not.toHaveBeenCalled()
+    const link = getByRole(await showSponsor(), 'link', { name: '前往赞助' })
+    expect(link.getAttribute('href')).toBe(PKG.funding)
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+    link.click()
+
+    await vi.waitFor(() => expect(queryByRole(root, 'dialog', sponsorDialog)).toBeNull())
+    await findByRole(root, 'dialog', preferencesDialog)
   })
 
   it('lets the browser open about links when the userscript API is unavailable', () => {

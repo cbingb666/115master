@@ -1,5 +1,5 @@
 import { useStorage } from '@vueuse/core'
-import { useSponsorDialog } from './useSponsorDialog'
+import { useSponsorDialog } from './SponsorDialog'
 
 const SHOWN_KEY = '115master_sponsor_shown'
 

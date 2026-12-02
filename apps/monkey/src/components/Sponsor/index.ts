@@ -1,3 +1,2 @@
-export { default as SponsorContent } from './SponsorContent'
+export { SponsorDialog, useSponsorDialog } from './SponsorDialog'
 export { useSponsorBoot } from './useSponsorBoot'
-export { useSponsorDialog } from './useSponsorDialog'
