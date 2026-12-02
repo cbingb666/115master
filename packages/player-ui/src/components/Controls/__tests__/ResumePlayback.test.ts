@@ -37,9 +37,11 @@ function mountResumePlayback(options: {
     duration: options.duration,
     seek,
   })
+  const controlsVisible = ref(true)
   const context = {
     controls: {
       lastBottomControlOffsets: shallowRef({ transport: 48, full: 72 }),
+      visible: controlsVisible,
     },
     logger: { warn: vi.fn() },
     pictureInPicture: { isPip: ref(false) },
@@ -66,8 +68,21 @@ function mountResumePlayback(options: {
   })
   apps.push(app)
   app.mount(host)
-  return { host, core, seek, seconds }
+  return { host, core, seek, seconds, controlsVisible }
 }
+
+it('控制栏隐藏时隐藏恢复按钮，控制栏再次显示时恢复按钮', async () => {
+  const { host, controlsVisible } = mountResumePlayback({ seconds: 42, duration: 200 })
+  expect(host.querySelector('button')).not.toBeNull()
+
+  controlsVisible.value = false
+  await nextTick()
+  expect(host.querySelector('button')).toBeNull()
+
+  controlsVisible.value = true
+  await nextTick()
+  expect(host.querySelector('button')).not.toBeNull()
+})
 
 it('恢复位置距离片尾不超过 5 秒时隐藏按钮，超过 5 秒时显示', async () => {
   const { host, core, seconds } = mountResumePlayback({ seconds: 95, duration: 100 })

@@ -56,7 +56,7 @@ export default defineComponent({
         event.stopPropagation()
     }
 
-    return () => !props.hidden && !isNearEnd.value && status.value !== 'restored' && !pictureInPicture.isPip.value
+    return () => controls.visible.value && !props.hidden && !isNearEnd.value && status.value !== 'restored' && !pictureInPicture.isPip.value
       && !progressBar.isDragging.value && !progressBar.isPreviewVisible.value
       && !source.isInterrupt.value && source.fatalError.value === undefined && (
       <div
