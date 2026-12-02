@@ -116,35 +116,43 @@ afterEach(() => {
 })
 
 describe('captcha dialog', () => {
-  it('动画库尚未就绪时可以完成验证码', async () => {
+  it('每次删除只移除最后一个字，并保留之前的选择顺序', async () => {
     document.body.innerHTML = '<div id="my-app"></div>'
     const service = deferred()
     const captcha = api()
-    let finishAnimation!: () => void
-    const animation = new Promise<void>((resolve) => {
-      finishAnimation = resolve
-    })
-    const loadAnimation = vi.fn(() => animation)
-    vi.doMock('motion-v', async (importOriginal) => {
-      await loadAnimation()
-      return importOriginal()
-    })
     mocks.open.mockReturnValue(service.handle)
     const { showCaptcha } = await import('../captcha')
     const pending = showCaptcha(captcha)
     const root = mount(mocks.open.mock.calls[0]?.[0].content)
     try {
       await vi.waitFor(() => expect(root.querySelectorAll('[data-captcha-candidate]')).toHaveLength(10))
-      expect(loadAnimation).toHaveBeenCalledOnce()
+      const deleteLast = root.querySelector<HTMLButtonElement>('[aria-label="删除最后一个字"]')
+      const count = () => root.querySelectorAll('[data-captcha-selected]').length
+      expect(deleteLast?.textContent?.trim()).toBe('删除')
+      expect(deleteLast?.disabled).toBe(true)
+
       select(root, [1, 9, 3, 5])
       await nextTick()
+      expect(count()).toBe(4)
+      expect(deleteLast?.disabled).toBe(false)
+
+      deleteLast?.click()
+      await nextTick()
+      expect(count()).toBe(3)
+      expect(button(root, '确认')?.disabled).toBe(true)
+
+      deleteLast?.click()
+      await nextTick()
+      expect(count()).toBe(2)
+
+      select(root, [5, 3])
+      await nextTick()
+      expect(button(root, '确认')?.disabled).toBe(false)
       button(root, '确认')?.click()
       await expect(pending).resolves.toBe(true)
-      expect(captcha.verifyCaptcha).toHaveBeenCalledWith({ code: '1935', sign: 'captcha-sign' })
+      expect(captcha.verifyCaptcha).toHaveBeenCalledWith({ code: '1953', sign: 'captcha-sign' })
     }
     finally {
-      finishAnimation()
-      vi.doUnmock('motion-v')
       service.settle('programmatic')
       await pending
     }
@@ -180,7 +188,7 @@ describe('captcha dialog', () => {
     }
   })
 
-  it('验证码快速加载时 Master 弹窗不自动显示换一组提示', async () => {
+  it('打开 Master 弹窗时焦点落在验证区', async () => {
     document.body.innerHTML = '<div id="my-app"></div>'
     const service = createModalService({
       messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '此项为必填。' },
@@ -193,7 +201,7 @@ describe('captcha dialog', () => {
     try {
       await vi.waitFor(() => expect(document.querySelectorAll('[data-captcha-candidate]')).toHaveLength(10))
       await nextTick()
-      expect(document.querySelector('[role="tooltip"]')).toBeNull()
+      expect(document.querySelector('dialog[aria-label="人机验证"]')).not.toBeNull()
       expect(document.querySelector('[data-app-captcha-challenge]')).toBe(document.activeElement)
     }
     finally {
@@ -212,10 +220,10 @@ describe('captcha dialog', () => {
     const pending = showCaptcha(captcha)
 
     expect(mocks.open).toHaveBeenCalledWith(expect.objectContaining({
-      title: '人机验证',
+      label: '人机验证',
       showConfirm: false,
       showCancel: false,
-      size: 'md',
+      size: 'lg',
       closeOnBackdrop: false,
       history: true,
     }))
@@ -227,49 +235,35 @@ describe('captcha dialog', () => {
     await vi.waitFor(() => expect(captcha.getCaptchaSign).toHaveBeenCalledOnce())
     await vi.waitFor(() => expect(root.querySelectorAll('[data-captcha-candidate]')).toHaveLength(10))
     expect(root.querySelector('iframe')).toBeNull()
-    expect(root.querySelector('img[alt="验证码题目"]')).not.toBeNull()
-    expect(root.textContent).toContain('请观察图片提示，并按顺序点击上方对应文字。')
+    const prompt = root.querySelector<HTMLImageElement>('img[alt="验证码题目"]')
+    expect(prompt).not.toBeNull()
+    prompt?.click()
+    expect(captcha.getCaptchaSign).toHaveBeenCalledOnce()
     const selection = root.querySelector('[data-captcha-selection]')
-    const placeholder = () => root.querySelector('[data-captcha-placeholder]')
-    const removeAll = () => root.querySelector<HTMLButtonElement>('[data-captcha-remove-all]')
     expect(selection).not.toBeNull()
-    expect(placeholder()?.textContent).toContain('请观察图片提示，并按顺序点击上方对应文字。')
-    expect(placeholder()?.textContent).toContain('点击上方图片，换一张')
-    expect(removeAll()).toBeNull()
 
-    root.querySelector<HTMLButtonElement>('[aria-label="换一组验证码"]')?.click()
+    button(root, '换一组')?.click()
     await vi.waitFor(() => expect(captcha.getCaptchaSign).toHaveBeenCalledTimes(2))
     await vi.waitFor(() => expect(root.querySelectorAll('[data-captcha-candidate]')).toHaveLength(10))
 
     select(root, [1])
-    await vi.waitFor(() => expect(root.querySelector('[data-captcha-motion-target="1"]')).not.toBeNull())
-    expect(root.querySelector('[data-captcha-selection]')?.textContent?.trim()).toBe('')
-    expect(placeholder()).toBeNull()
-    expect(removeAll()?.disabled).toBe(false)
+    await nextTick()
     const chosen = root.querySelector<HTMLButtonElement>('[data-captcha-candidate="1"]')
-    expect(chosen?.disabled).toBe(false)
-    expect(chosen?.ariaLabel).toBe('撤回候选文字 2')
-    const chosenImage = chosen?.querySelector('[data-captcha-chosen-image="1"]')
-    expect(chosenImage).not.toBeNull()
-    const target = root.querySelector('[data-captcha-motion-target="1"]')
-    expect(target).not.toBeNull()
+    expect(chosen?.getAttribute('aria-pressed')).toBe('true')
     chosen?.click()
-    await vi.waitFor(() => expect(root.querySelector('[data-captcha-motion-target]')).toBeNull())
-    expect(root.querySelector('[data-captcha-selection]')).not.toBeNull()
-    expect(placeholder()?.textContent).toContain('请观察图片提示，并按顺序点击上方对应文字。')
-    expect(placeholder()?.textContent).toContain('点击上方图片，换一张')
-    expect(removeAll()).toBeNull()
+    await nextTick()
+    expect(chosen?.getAttribute('aria-pressed')).toBe('false')
+    expect(root.querySelector('[data-captcha-selected]')).toBeNull()
 
     select(root, [1, 9])
     await nextTick()
-    expect(removeAll()?.disabled).toBe(false)
-    root.querySelector<HTMLElement>('[data-captcha-selected="0"]')?.click()
+    root.querySelector<HTMLButtonElement>('[aria-label="删除已选择文字 1"]')?.click()
     await nextTick()
-    expect(root.querySelector('[data-captcha-motion-target="1"]')).toBeNull()
-    expect(root.querySelector('[data-captcha-motion-target="9"]')).not.toBeNull()
-    removeAll()?.click()
+    expect(chosen?.getAttribute('aria-pressed')).toBe('false')
+    expect(root.querySelectorAll('[data-captcha-selected]')).toHaveLength(1)
+    root.querySelector<HTMLButtonElement>('[aria-label="删除最后一个字"]')?.click()
     await nextTick()
-    expect(root.querySelector('[data-captcha-motion-target]')).toBeNull()
+    expect(root.querySelector('[data-captcha-selected]')).toBeNull()
 
     select(root, [1, 9, 3, 5])
     await nextTick()
@@ -287,7 +281,7 @@ describe('captcha dialog', () => {
     expect(service.handle.close).toHaveBeenCalledOnce()
   })
 
-  it('减少动画时已选文字立即可撤回，切换偏好也不会留下不可操作状态', async () => {
+  it('减少动画时已选文字可以立即删除，切换偏好也不会留下不可操作状态', async () => {
     document.body.innerHTML = '<div id="my-app"></div>'
     const service = deferred()
     const captcha = api()
@@ -301,7 +295,7 @@ describe('captcha dialog', () => {
       select(root, [1])
       await nextTick()
       const remove = () => root.querySelector<HTMLButtonElement>('[aria-label="删除已选择文字 1"]')
-      expect(remove()?.getAttribute('tabindex')).not.toBe('-1')
+      expect(remove()?.disabled).toBe(false)
       remove()?.click()
       await nextTick()
       expect(root.querySelector('[data-captcha-selected]')).toBeNull()
@@ -311,7 +305,7 @@ describe('captcha dialog', () => {
       await nextTick()
       setMotionPreference('reduce')
       await nextTick()
-      expect(remove()?.getAttribute('tabindex')).not.toBe('-1')
+      expect(remove()?.disabled).toBe(false)
       remove()?.click()
       await nextTick()
       expect(root.querySelector('[data-captcha-selected]')).toBeNull()
@@ -400,7 +394,6 @@ describe('captcha dialog', () => {
     expect(shadow?.querySelector('dialog')?.getAttribute('open')).not.toBeNull()
     expect(shadow?.textContent).not.toContain('请验证账号')
     await nextTick()
-    expect(shadow?.querySelector('[role="tooltip"]')).toBeNull()
     expect(shadow?.querySelector('[data-app-captcha-challenge]')).toBe(shadow?.activeElement)
 
     select(shadow!, [2, 4, 6, 8])

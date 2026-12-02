@@ -332,6 +332,10 @@
   }
 
   @media (width >= 40rem) {
+    [data-ui-dialog-panel]:has([data-app-captcha-challenge]) {
+      max-width: 40rem;
+    }
+
     .ui-dialog--immersive [data-ui-dialog-panel]:has([data-file-browser-scroll]) > .ui-dialog__actions {
       left: 13.5rem;
     }

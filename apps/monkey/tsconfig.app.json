@@ -7,9 +7,6 @@
     "paths": {
       "@/*": [
         "./src/*"
-      ],
-      "motion-v": [
-        "./src/types/motion-v"
       ]
     },
     "declaration": false,
