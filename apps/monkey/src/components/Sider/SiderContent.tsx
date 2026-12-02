@@ -227,8 +227,8 @@ const SiderContent = defineComponent({
 
     return () => (
       <>
-        <div class="flex flex-none items-center justify-center px-3 py-5 [@media(height<=44rem)]:py-3">
-          <LogoWordmark role="img" aria-label="115Master" class="text-base-content h-9 w-auto max-w-full" />
+        <div class="flex flex-none items-center justify-center px-3 py-4.5 [@media(height<=44rem)]:py-3">
+          <LogoWordmark role="img" aria-label="115Master Space" class="text-base-content h-10 w-auto max-w-full" />
         </div>
         <div class="flex-none px-1 pb-5 [@media(height<=44rem)]:pb-3">
           <Button
