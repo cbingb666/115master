@@ -9,6 +9,13 @@ const paths = {
   'Toggle full-screen mode': '<path class="ui-lightbox__enter-fullscreen" d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3"/><path class="ui-lightbox__exit-fullscreen" d="M15 19v-2a2 2 0 0 1 2-2h2M15 5v2a2 2 0 0 0 2 2h2M5 15h2a2 2 0 0 1 2 2v2M5 9h2a2 2 0 0 0 2-2V5"/>',
 }
 
+const toolbarTitles: Partial<Record<keyof typeof paths, string>> = {
+  'Close': '关闭',
+  'Toggle thumbnails': '显示或隐藏导航栏',
+  'Download': '下载',
+  'Toggle full-screen mode': '切换全屏',
+}
+
 export function lightboxElement(parent: HTMLElement, className: string) {
   const element = document.createElement('div')
   element.className = className
@@ -16,13 +23,13 @@ export function lightboxElement(parent: HTMLElement, className: string) {
   return element
 }
 
-function button(parent: HTMLElement, title: keyof typeof paths, click: () => void, extraClass = '') {
+function button(parent: HTMLElement, label: keyof typeof paths, click: () => void, extraClass = '') {
   const button = document.createElement('button')
   button.type = 'button'
   button.className = `ui-lightbox__button ${extraClass}`.trimEnd()
-  button.title = title
-  button.setAttribute('aria-label', title)
-  button.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">${paths[title]}</svg>`
+  button.title = toolbarTitles[label] ?? label
+  button.setAttribute('aria-label', label)
+  button.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">${paths[label]}</svg>`
   button.addEventListener('click', click)
   parent.append(button)
   return button
