@@ -1,3 +1,4 @@
+import type { UserConfig } from 'vite'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { playerCoreMetadataPlugin } from '@115master/player-drivers/vite'
@@ -8,6 +9,7 @@ import { defineConfig } from 'vite'
 import monkey, { cdn, util } from 'vite-plugin-monkey'
 import svgLoader from 'vite-svg-loader'
 import PKG from './package.json' with { type: 'json' }
+import { devSpaceInviteInstaller } from './plugins/dev-space-invite.ts'
 import { devConfig } from './plugins/dev.ts'
 
 // eslint-disable-next-line node/prefer-global/process
@@ -20,32 +22,39 @@ const _cdn = cdn.jsdelivrFastly
 
 const dev = !isProd ? devConfig(env.BRANCH_PORT) : undefined
 
-// https://vitejs.dev/config/
-export default defineConfig({
-  resolve: {
-    alias: {
-      '@': resolve(import.meta.dirname, 'src'),
+function appConfig() {
+  return {
+    resolve: {
+      alias: {
+        '@': resolve(import.meta.dirname, 'src'),
+      },
     },
-  },
-  build: {
-    target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
-    minify: true,
-  },
+    build: {
+      target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
+      minify: true,
+    },
+    plugins: [vueJsx(), tailwindcss(), svgLoader()],
+  } satisfies UserConfig
+}
+
+const app = appConfig()
+
+export default defineConfig({
+  ...app,
   optimizeDeps: {
     exclude: ['@libmedia/avplayer'],
   },
   server: dev?.server,
   plugins: [
     playerCoreMetadataPlugin(),
-    vueJsx(),
-    tailwindcss(),
-    svgLoader(),
+    ...app.plugins,
     isAnalyze && visualizer({
       filename: 'dist/stats.html',
       open: isAnalyze,
       gzipSize: true,
       brotliSize: true,
     }),
+    dev && devSpaceInviteInstaller(appConfig),
     monkey({
       entry: 'src/main.ts',
       userscript: {
@@ -59,8 +68,20 @@ export default defineConfig({
         'run-at': 'document-start',
         'include': [
           'https://115.com/?ct*',
-          'https://115.com/web/lixian/master*',
           'https://115.com/?aid*',
+          'https://115.com/?mode=wangpan*',
+          'https://115.com/?*&mode=wangpan*',
+          'https://115.com/?mode=search*',
+          'https://115.com/?*&mode=search*',
+          'https://115.com/storage',
+          'https://115.com/storage?*',
+          'https://115.com/storage#*',
+          'https://115.com/storage/*',
+          'http://115.com/storage',
+          'http://115.com/storage?*',
+          'http://115.com/storage#*',
+          'http://115.com/storage/*',
+          'https://115.com/web/lixian/master*',
           'https://dl.115cdn.net/video/token',
         ],
         'exclude': [

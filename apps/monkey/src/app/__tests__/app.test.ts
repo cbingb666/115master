@@ -54,6 +54,9 @@ vi.mock('@/app/DriveHistoryHost', async () => {
   const { defineComponent } = await import('vue')
   return { default: defineComponent({ setup: () => () => null }) }
 })
+vi.mock('@/pages/video/data/historySync', () => ({
+  startPendingHistoryBootSync: () => () => {},
+}))
 
 vi.mock('@/app/modal', () => ({ appModal: {} }))
 vi.mock('@/components', async () => {

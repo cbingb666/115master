@@ -29,6 +29,13 @@ function resolve(mode: ThemeMode): ResolvedTheme {
   return systemPrefersDark() ? 'dark' : 'light'
 }
 
+export function resolveStandaloneTheme(): ResolvedTheme {
+  const theme = document.documentElement.getAttribute('data-theme')
+  if (theme === 'light' || theme === 'dark')
+    return theme
+  return globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
+
 /** 把当前主题写到 DOM */
 function applyToDOM(theme: ResolvedTheme) {
   const root = document.getElementById(APP_ROOT_ID)

@@ -15,6 +15,7 @@ import { appModal } from '@/app/modal'
 import { I, Icon } from '@/icons'
 import mainStyles from '@/styles/main.css?inline'
 import { appLogger } from '@/utils/logger'
+import { resolveStandaloneTheme } from '@/utils/theme'
 
 interface CaptchaResult {
   state: boolean
@@ -538,13 +539,6 @@ function masterDialog(api: CaptchaApi) {
   return handle.closed.then(() => verified)
 }
 
-function standaloneTheme() {
-  const value = document.documentElement.getAttribute('data-theme')
-  if (value === 'light' || value === 'dark')
-    return value
-  return globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-}
-
 function standaloneDialog(api: CaptchaApi) {
   return new Promise<boolean>((resolve) => {
     const host = document.createElement('div')
@@ -553,7 +547,7 @@ function standaloneDialog(api: CaptchaApi) {
     const style = document.createElement('style')
     const root = document.createElement('div')
     style.textContent = mainStyles
-    root.dataset.theme = standaloneTheme()
+    root.dataset.theme = resolveStandaloneTheme()
     shadow.append(style, root)
     document.body.append(host)
     const unbindMotion = bindMotionRoot(root)

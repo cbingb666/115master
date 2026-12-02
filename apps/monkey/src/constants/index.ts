@@ -7,6 +7,7 @@ export const CDN_BASE_URL = 'https://fastly.jsdelivr.net'
 
 // MASTER BASE URL
 export const MASTER_BASE_URL = 'https://115.com/web/lixian/master'
+export const MODERN_115_STORAGE_ROUTE = /^https?:\/\/115\.com\/storage(?:[/?#]|$)/
 
 /** 分页默认每页大小 */
 export const PAGINATION_DEFAULT_PAGE_SIZE = 30

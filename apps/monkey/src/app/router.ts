@@ -1,5 +1,5 @@
-import type { LocationQuery, RouteLocationNormalized } from 'vue-router'
-import { createRouter, createWebHashHistory } from 'vue-router'
+import type { LocationQuery, RouteLocationNormalized, RouterScrollBehavior } from 'vue-router'
+import { createMemoryHistory, createRouter, createWebHashHistory } from 'vue-router'
 import { routes } from '@/app/routes'
 import { MASTER_BASE_URL } from '@/constants'
 
@@ -40,16 +40,22 @@ function legacyRedirect() {
   history.replaceState(null, '', `${MASTER_BASE_URL}/#/video/${pickCode}`)
 }
 
-legacyRedirect()
+const isOfficialPage = window.location.host === new URL(MASTER_BASE_URL).host
+  && !window.location.href.startsWith(MASTER_BASE_URL)
+
+if (!isOfficialPage)
+  legacyRedirect()
+
+const scrollBehavior: RouterScrollBehavior = (to, from, savedPosition) => {
+  if (to.name === 'drive' || isSamePageOverlayNavigation(to, from))
+    return false
+  if (savedPosition)
+    return savedPosition
+  return { top: 0 }
+}
 
 export const router = createRouter({
-  history: createWebHashHistory(),
+  history: isOfficialPage ? createMemoryHistory() : createWebHashHistory(),
   routes,
-  scrollBehavior: (to, from, savedPosition) => {
-    if (to.name === 'drive' || isSamePageOverlayNavigation(to, from))
-      return false
-    if (savedPosition)
-      return savedPosition
-    return { top: 0 }
-  },
+  scrollBehavior: isOfficialPage ? undefined : scrollBehavior,
 })
