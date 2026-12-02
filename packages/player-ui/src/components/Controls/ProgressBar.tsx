@@ -75,8 +75,11 @@ export default defineComponent({
 
     return () => (
       <div
-        class={['hidden data-[canplay=true]:block', props.immersive ? 'ui-z-elevated pointer-events-none absolute inset-x-0 bottom-0' : 'relative']}
+        class={props.immersive
+          ? 'ui-z-elevated pointer-events-none absolute inset-x-0 bottom-0 hidden data-[canplay=true]:block'
+          : 'relative data-[canplay=false]:opacity-0'}
         aria-hidden={props.immersive || undefined}
+        inert={(!props.immersive && !canplay.value) || undefined}
         data-dragging={isDragging.value}
         data-canplay={canplay.value}
       >

@@ -18,7 +18,7 @@ export default defineComponent({
         <div
           class={[
             'ui-font-time flex flex-none items-center justify-center font-medium whitespace-nowrap select-none',
-            pip ? 'h-(--x-player-pip-control-size)' : 'h-(--x-player-control-button-size) min-w-24 px-2 text-sm tracking-tight',
+            pip ? 'h-(--x-player-pip-control-size)' : 'box-content h-(--x-player-control-button-size) min-w-[16ch] px-2 text-sm tracking-tight',
             pip && (pip.compact ? 'px-1 text-[11px]' : 'px-2 text-xs'),
           ]}
           data-canplay={playerCore.value?.canplay}
