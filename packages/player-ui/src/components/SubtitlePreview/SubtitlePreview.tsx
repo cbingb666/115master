@@ -1,9 +1,9 @@
 import type { SubtitlePreviewCue, SubtitlePreviewItem, SubtitlePreviewLoader } from '@115master/player-features'
-import type { DrawerHeaderButtonHandle, InputHandle } from '@115master/ui'
+import type { DrawerHeaderButtonHandle, InputHandle, PanelScrollAreaHandle } from '@115master/ui'
 import type { Range } from '@tanstack/vue-virtual'
 import type { PropType, SlotsType } from 'vue'
 import { buildCueTextTiming, cueElapsedProgress, decodeSubtitleText, parseSubtitlePreview, useSubtitlePreviewContent } from '@115master/player-features'
-import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, Empty, FileName, Input, scrollbar, Skeleton, StatusFeedback, useReducedMotion } from '@115master/ui'
+import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, Empty, FileName, Input, PanelFooter, PanelScrollArea, Skeleton, StatusFeedback, useReducedMotion } from '@115master/ui'
 import { time as timeUtils } from '@115master/utils'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
 import { computed, defineComponent, h, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
@@ -27,6 +27,7 @@ export interface SubtitlePreviewHandle {
 
 const SubtitlePreview = defineComponent({
   name: 'SubtitlePreview',
+
   props: {
     items: { type: Array as PropType<readonly SubtitlePreviewItem[]>, required: true },
     previewId: { type: String, required: true },
@@ -158,7 +159,8 @@ const SubtitlePreview = defineComponent({
     const hasTimedCue = computed(() => mode.value === 'cues' && props.currentId === props.previewId && currentMilliseconds.value !== undefined && (!!gap.value || cues.value.some(isCurrentCue)))
     const canLocateCurrent = computed(() => mode.value === 'cues' && !loading.value && !error.value && (!!gapCue.value || cues.value.some(isCurrentCue)))
     const closeButton = ref<DrawerHeaderButtonHandle>()
-    const content = ref<HTMLElement>()
+    const viewport = shallowRef<PanelScrollAreaHandle>()
+    const content = computed(() => viewport.value?.element)
     const searchButton = ref<InstanceType<typeof Button>>()
     const searchInput = ref<InputHandle>()
     const focusedCue = shallowRef<number>()
@@ -513,7 +515,7 @@ const SubtitlePreview = defineComponent({
       const downloadUrl = item.value?.downloadUrl
 
       return (
-        <DrawerHeader separator="divider">
+        <DrawerHeader>
           <DrawerHeaderStart>
             {props.canReturn && <DrawerBackButton label={props.backLabel} onClick={() => emit('back')} />}
             <DrawerTitle title={title}>{title}</DrawerTitle>
@@ -550,7 +552,7 @@ const SubtitlePreview = defineComponent({
       >
         {renderHeader()}
         {item.value && (
-          <div class="shrink-0 space-y-2 px-4 py-3">
+          <div class="ui-panel-gutter ui-panel--compact shrink-0 space-y-2 py-(--ui-panel-inset-standard)">
             <h3 class="min-w-0 text-base leading-6 font-medium" aria-label={item.value.label} title={item.value.label}><FileName name={item.value.label} lines={2} title={false} /></h3>
             <div class="flex items-center justify-between gap-2">
               <div class="flex min-w-0 flex-wrap gap-2">
@@ -567,7 +569,7 @@ const SubtitlePreview = defineComponent({
           </div>
         )}
         {searchOpen.value && mode.value === 'cues' && (
-          <div class="flex shrink-0 items-center gap-1 px-4 pb-3">
+          <div class="ui-panel-gutter ui-panel--compact flex shrink-0 items-center gap-1 pb-(--ui-panel-inset-compact)">
             <Input
               ref={searchInput}
               modelValue={query.value}
@@ -600,7 +602,7 @@ const SubtitlePreview = defineComponent({
             <Button size="sm" shape="square" variant="ghost" aria-label="关闭搜索" title="关闭搜索" onClick={closeSearch}><Icon name={I.CLOSE} size="sm" aria-hidden="true" /></Button>
           </div>
         )}
-        <div ref={content} class={[scrollbar('sm'), mode.value !== 'cues' && 'py-1', 'min-h-0 flex-1 overflow-auto overscroll-x-contain overscroll-y-none px-4']} aria-busy={loading.value} role="region" aria-label="字幕正文" tabindex={0} {...({ onWheelPassive: cancelPendingLocation, onTouchstartPassive: cancelPendingLocation, onPointerdown: cancelPendingLocation } as Record<string, (event: Event) => void>)}>
+        <PanelScrollArea ref={viewport} density="compact" inset="inline" edgeFade="standard" class={['flex-1 overflow-x-auto', mode.value !== 'cues' && 'py-1']} aria-busy={loading.value} role="region" aria-label="字幕正文" tabindex={0} {...({ onWheelPassive: cancelPendingLocation, onTouchstartPassive: cancelPendingLocation, onPointerdown: cancelPendingLocation } as Record<string, (event: Event) => void>)}>
           {loading.value
             ? (
                 <div role="status">
@@ -677,9 +679,9 @@ const SubtitlePreview = defineComponent({
                         </ol>
                       )
                     : <pre class="py-3 font-mono text-xs leading-6 break-all whitespace-pre-wrap select-text">{text.value}</pre>}
-        </div>
-        {props.canApply && props.applyError && <p role="alert" class="text-error shrink-0 px-4 py-2 text-xs [overflow-wrap:anywhere]">{props.applyError}</p>}
-        <footer class="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--ui-surface-border)] px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        </PanelScrollArea>
+        {props.canApply && props.applyError && <p role="alert" class="ui-panel-gutter ui-panel--compact text-error shrink-0 py-(--ui-panel-inset-compact) text-xs [overflow-wrap:anywhere]">{props.applyError}</p>}
+        <PanelFooter density="compact">
           {canLocateCurrent.value && (
             <Button size="sm" variant="ghost" class="mr-auto rounded-lg" onClick={locateCurrent}>
               <Icon name={I.LOCATION_ON} size="sm" aria-hidden="true" />
@@ -691,7 +693,7 @@ const SubtitlePreview = defineComponent({
             下载
           </Button>
           {props.canApply && <Button size="sm" color="primary" variant="solid" class="rounded-lg" disabled={!blob.value || loading.value || !!error.value || !text.value.trim()} aria-disabled={props.applyPending || props.currentId === props.previewId} aria-busy={props.applyPending} onClick={apply}>{props.applyPending ? '正在启用…' : props.currentId === props.previewId ? '使用中' : props.applyError ? '重试启用' : '使用此字幕'}</Button>}
-        </footer>
+        </PanelFooter>
         <div role="status" class="ui-z-toast pointer-events-none absolute top-16 right-4 max-w-[calc(100%-2rem)]">
           {copyNotice.value && (
             <div

@@ -126,6 +126,7 @@
   }
 
   .ui-dialog__content:has(> .ui-navigation-stack) {
+    mask-image: none;
     display: flex;
     padding: 0;
     overflow: hidden;
@@ -147,7 +148,7 @@
   }
 
   .ui-dialog--immersive {
-    --ui-dialog-immersive-fade: calc(var(--spacing) * 4);
+    --ui-dialog-immersive-fade: var(--ui-scroll-fade-compact);
   }
 
   .ui-dialog--immersive .ui-dialog__panel {
@@ -222,24 +223,26 @@
     top: 0;
     right: 0;
     bottom: calc(-1 * var(--ui-dialog-immersive-fade));
-    background: linear-gradient(
-      to bottom,
-      color-mix(in oklab, var(--ui-surface-bg) 96%, transparent) 0%,
-      color-mix(in oklab, var(--ui-surface-bg) 84%, transparent) 55%,
-      transparent 100%
-    );
+    --ui-scroll-fade-solid: calc(100% - var(--ui-dialog-immersive-fade));
+
+    @apply ui-scroll-fade-surface;
   }
 
   .ui-dialog--immersive .ui-dialog__actions::before {
     top: calc(-1 * var(--ui-dialog-immersive-fade));
     right: 0;
     bottom: 0;
-    background: linear-gradient(
-      to top,
-      color-mix(in oklab, var(--ui-surface-bg) 96%, transparent) 0%,
-      color-mix(in oklab, var(--ui-surface-bg) 84%, transparent) 55%,
-      transparent 100%
-    );
+    --ui-scroll-fade-solid: calc(100% - var(--ui-dialog-immersive-fade));
+    --ui-scroll-fade-direction: to top;
+
+    @apply ui-scroll-fade-surface;
+  }
+
+  @media (forced-colors: active) {
+    .ui-dialog--immersive :is(.ui-dialog__top, .ui-dialog__immersive-header, .ui-dialog__actions)::before {
+      inset-block: 0;
+      background-color: Canvas;
+    }
   }
 
   @media (width >= 40rem) {

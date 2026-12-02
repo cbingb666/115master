@@ -9,7 +9,7 @@ import type { BrowsingPreferenceKey } from '@/hooks/useBrowsingPreferences'
 import type { DriveListMode } from '@/hooks/useDriveListMode'
 import type { IconValue } from '@/icons'
 import { GM_info, GM_openInTab } from '$'
-import { ActionRow, FieldGroup, FieldRow, Input, scrollbar, Select, Switch } from '@115master/ui'
+import { ActionRow, FieldGroup, FieldRow, Input, scrollbar, Select, Switch, vScrollFade } from '@115master/ui'
 import { playerCoreMetadata } from 'virtual:player-core-metadata'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import PKG from '@/../package.json'
@@ -129,6 +129,8 @@ function renderToggleRow(row: {
 const PreferencesContent = defineComponent({
   name: 'PreferencesContent',
 
+  directives: { 'scroll-fade': vScrollFade },
+
   props: {
     section: {
       type: Array as unknown as PropType<PreferenceSection | null>,
@@ -196,6 +198,7 @@ const PreferencesContent = defineComponent({
         <div class="app-dialog-sider flex min-h-0 w-44 shrink-0 flex-col">
           {slots.sidebarHeader?.()}
           <nav
+            v-scroll-fade="compact"
             aria-label="偏好设置分类"
             class={[
               ...scrollbar('sm'),
@@ -278,6 +281,7 @@ const PreferencesContent = defineComponent({
           >
             {slots.header?.()}
             <div
+              v-scroll-fade={isDesktop.value && display.value !== 'player'}
               class={[
                 'flex flex-1 flex-col sm:block sm:min-h-0',
                 display.value === 'player'

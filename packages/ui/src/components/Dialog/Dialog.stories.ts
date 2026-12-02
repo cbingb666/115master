@@ -371,6 +371,7 @@ Overflow.test('contains boundary scrolling inside the Dialog', async ({ canvasEl
   const end = within(dialog).getByText('End of scrollable content')
   const description = within(dialog).getByText(/A longer description/)
   const actions = within(dialog).getByText('Additional actions can wrap onto another row.')
+  scroller.scrollTop += 1
   await waitFor(() => {
     expect(start.getBoundingClientRect().top).toBeGreaterThanOrEqual(description.getBoundingClientRect().bottom)
     expect(start.getBoundingClientRect().left).toBeCloseTo(title.getBoundingClientRect().left, 0)

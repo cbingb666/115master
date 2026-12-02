@@ -1,15 +1,13 @@
 import type { Share } from '@115master/drive115'
+import type { PanelScrollAreaHandle } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { useDataPlaylist } from '@/pages/video/data/useDataPlaylist'
-import { DrawerCloseButton, DrawerHeader, DrawerHeaderStart, DrawerTitle, Pill, scrollbar, Skeleton, useReducedMotion } from '@115master/ui'
+import { DrawerCloseButton, DrawerHeader, DrawerHeaderStart, DrawerTitle, PanelScrollArea, Pill, Skeleton, useReducedMotion } from '@115master/ui'
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, nextTick, shallowRef, watch } from 'vue'
 import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
 import PlaylistItem from './item'
-import './index.css'
-
-const FADE_SCROLL_DISTANCE = 16
 
 const PLAYLIST_SKELETON_ROWS = [
   ['w-full', 'w-3/4'],
@@ -40,11 +38,11 @@ const Playlist = defineComponent({
   },
 
   setup(props, { emit }) {
-    const content = shallowRef<HTMLElement>()
+    const viewport = shallowRef<PanelScrollAreaHandle>()
+    const content = computed(() => viewport.value?.element)
     const reducedMotion = useReducedMotion()
     let smoothTarget: string | undefined
     const margin = shallowRef(0)
-    const fadeOpacity = shallowRef(0)
     const items = computed(() => props.playlist.state?.data ?? [])
     const currentIndex = computed(() => (
       props.pickCode
@@ -66,18 +64,8 @@ const Playlist = defineComponent({
       margin.value = content.value ? Number.parseFloat(getComputedStyle(content.value).paddingTop) || 0 : 0
     }
 
-    function updateScrollFade() {
-      const scrollTop = content.value?.scrollTop ?? 0
-      fadeOpacity.value = Math.min(1, Math.max(0, scrollTop / FADE_SCROLL_DISTANCE))
-    }
-
-    function syncScrollMetrics() {
-      updateMargin()
-      updateScrollFade()
-    }
-
-    watch(content, syncScrollMetrics, { flush: 'post' })
-    useResizeObserver(content, syncScrollMetrics)
+    watch(content, updateMargin, { flush: 'post' })
+    useResizeObserver(content, updateMargin)
     useEventListener(content, ['scrollend', 'wheel', 'touchstart', 'pointerdown', 'keydown'], () => smoothTarget = undefined)
     watch(reducedMotion, (reduced) => {
       if (!reduced || smoothTarget === undefined)
@@ -123,25 +111,22 @@ const Playlist = defineComponent({
       { immediate: true },
     )
 
+    const loading = computed(() => !props.playlist.error && (props.playlist.isLoading || !props.playlist.isReady))
+
     function body() {
       if (props.playlist.error) {
         return (
-          <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-y-none px-4 pb-4">
-            <ErrorStatusFeedback
-              error={props.playlist.error}
-              title="播放列表错误"
-              detailLabel="查看播放列表错误"
-            />
-          </div>
+          <ErrorStatusFeedback
+            error={props.playlist.error}
+            title="播放列表错误"
+            detailLabel="查看播放列表错误"
+          />
         )
       }
 
-      if (props.playlist.isLoading || !props.playlist.isReady) {
+      if (loading.value) {
         return (
-          <div
-            role="status"
-            class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-y-none px-4 pb-4"
-          >
+          <>
             <span class="sr-only">正在加载播放列表…</span>
             {PLAYLIST_SKELETON_ROWS.map((titleWidths, index) => (
               <div key={index} aria-hidden="true" class="flex shrink-0">
@@ -155,48 +140,27 @@ const Playlist = defineComponent({
                 </div>
               </div>
             ))}
-          </div>
+          </>
         )
       }
 
       return (
-        <div class="relative flex min-h-0 flex-1 flex-col">
-          <div
-            aria-hidden="true"
-            data-app-playlist-fade=""
-            class="app-playlist__fade ui-z-raised pointer-events-none absolute inset-x-0 top-0"
-            style={{ opacity: fadeOpacity.value }}
-          />
-          <div
-            ref={content}
-            role="region"
-            aria-label="播放列表内容"
-            tabindex={0}
-            class={[
-              scrollbar(),
-              'flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-y-none px-4 pb-4',
-            ]}
-            onScroll={updateScrollFade}
-          >
-            <div class="relative shrink-0" style={{ height: `${list.value.getTotalSize()}px` }}>
-              {list.value.getVirtualItems().map(row => (
-                <div
-                  key={String(row.key)}
-                  ref={element => list.value.measureElement(element as HTMLElement | null)}
-                  data-index={row.index}
-                  class="absolute top-0 left-0 w-full"
-                  style={{ transform: `translateY(${row.start - margin.value}px)` }}
-                >
-                  <PlaylistItem
-                    item={items.value[row.index]!}
-                    active={items.value[row.index]!.pc === props.pickCode}
-                    onPlay={play}
-                  />
-                </div>
-              ))}
+        <div class="relative shrink-0" style={{ height: `${list.value.getTotalSize()}px` }}>
+          {list.value.getVirtualItems().map(row => (
+            <div
+              key={String(row.key)}
+              ref={element => list.value.measureElement(element as HTMLElement | null)}
+              data-index={row.index}
+              class="absolute top-0 left-0 w-full"
+              style={{ transform: `translateY(${row.start - margin.value}px)` }}
+            >
+              <PlaylistItem
+                item={items.value[row.index]!}
+                active={items.value[row.index]!.pc === props.pickCode}
+                onPlay={play}
+              />
             </div>
-            <div class="divider text-base-content/30 mx-auto w-1/3" />
-          </div>
+          ))}
         </div>
       )
     }
@@ -223,7 +187,16 @@ const Playlist = defineComponent({
             <DrawerCloseButton label="关闭播放列表" onClick={() => emit('close')} />
           </DrawerHeader>
 
-          {body()}
+          <PanelScrollArea
+            ref={viewport}
+            edgeFade="media"
+            role={loading.value ? 'status' : 'region'}
+            aria-label={loading.value ? undefined : '播放列表内容'}
+            tabindex={loading.value ? undefined : 0}
+            class="flex flex-1 flex-col gap-5"
+          >
+            {body()}
+          </PanelScrollArea>
         </div>
       )
     }

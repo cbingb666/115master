@@ -1,6 +1,6 @@
 import type { PropType } from 'vue'
 import type { BackgroundTaskItem, BackgroundTaskKind, BackgroundTaskStore } from '@/backgroundTasks'
-import { Button, Drawer, DrawerHeader, DrawerTitle, Pill, scrollbar } from '@115master/ui'
+import { Button, Drawer, DrawerHeader, DrawerTitle, PanelScrollArea, Pill } from '@115master/ui'
 import { useEventListener } from '@vueuse/core'
 import { computed, defineComponent, hasInjectionContext, inject, onBeforeUnmount, ref, shallowRef, Transition, watch } from 'vue'
 import { routeLocationKey } from 'vue-router'
@@ -246,7 +246,7 @@ export default defineComponent({
                   </div>
                 </DrawerHeader>
                 {renderUnifiedProgressBar()}
-                <div class={['flex flex-col overflow-y-auto px-4 [--task-panel-gutter:1rem]', scrollbar('xs')]}>
+                <PanelScrollArea density="compact" inset="inline" scrollbarSize="xs" class="flex flex-col [--task-panel-gutter:var(--ui-panel-gutter-compact)]">
                   {list.map((task, index) => (
                     <BackgroundTaskRow
                       key={task.id}
@@ -256,7 +256,7 @@ export default defineComponent({
                       onDismiss={id => store.value.dismiss(id)}
                     />
                   ))}
-                </div>
+                </PanelScrollArea>
               </section>
             </Drawer>
           </div>
@@ -304,10 +304,10 @@ export default defineComponent({
                             ref={contentRef}
                             class="col-start-1 row-start-1 w-80 max-w-[calc(100vw-2rem)]"
                           >
-                            <header class="flex h-11 items-center justify-between gap-2 px-3.5">
-                              <span class="text-base-content min-w-0 truncate text-sm font-semibold" data-tray-title="">
+                            <DrawerHeader class="h-11 min-h-0 py-0 [--ui-panel-gutter:0.875rem]">
+                              <DrawerTitle class="text-sm" data-tray-title="">
                                 后台任务
-                              </span>
+                              </DrawerTitle>
                               <div class="flex shrink-0 items-center gap-1">
                                 {hasFinished.value && (
                                   <Button
@@ -330,9 +330,9 @@ export default defineComponent({
                                   <Icon name={I.EXPAND} size="xs" aria-hidden="true" />
                                 </Button>
                               </div>
-                            </header>
+                            </DrawerHeader>
                             {renderUnifiedProgressBar()}
-                            <div class={['flex max-h-72 flex-col overflow-y-auto px-3.5 [--task-panel-gutter:0.875rem]', scrollbar('xs')]}>
+                            <PanelScrollArea density="compact" inset="inline" scrollbarSize="xs" class="flex max-h-72 flex-col [--task-panel-gutter:0.875rem] [--ui-panel-gutter:var(--task-panel-gutter)]">
                               {list.map((task, index) => (
                                 <BackgroundTaskRow
                                   key={task.id}
@@ -342,7 +342,7 @@ export default defineComponent({
                                   onDismiss={id => store.value.dismiss(id)}
                                 />
                               ))}
-                            </div>
+                            </PanelScrollArea>
                           </section>
                         )
                       : (

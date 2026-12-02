@@ -2,13 +2,15 @@ import type { ActionMenuGroup } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { OfflineCategory, OfflineMutation, OfflinePage, OfflineRead, OfflineTask } from './useOfflineTasks'
 import type { TaskStatusTone } from '@/components/TaskStatusBadge'
-import { ActionMenu, Button, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, Empty, FileName, Pagination, scrollbar, Skeleton, Tooltip, useModal } from '@115master/ui'
+import type { TaskPanelScrollPosition } from '@/components/useTaskPanelScroll'
+import { ActionMenu, Button, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, Empty, FileName, Pagination, PanelFooter, PanelScrollArea, Skeleton, Tooltip, useModal } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, ref, useId, watch } from 'vue'
 import { TASK_ITEM_ACTION_BUTTON_CLASS, TaskItem, TaskItemDestination, TaskItemProgress } from '@/components/TaskItem'
 import TaskStatusBadge from '@/components/TaskStatusBadge'
 import { useToast } from '@/components/Toast'
+import { useTaskPanelScroll } from '@/components/useTaskPanelScroll'
 import { PAGINATION_LABELS } from '@/constants'
 import { useDriveFolderNames } from '@/hooks/useDriveFolderNames'
 import { I, Icon } from '@/icons'
@@ -78,11 +80,12 @@ function addedTime(value: number | null) {
 export interface OfflineScrollPosition {
   category: OfflineCategory
   page: number
-  top: number
+  position: TaskPanelScrollPosition
 }
 
 const OfflineTaskPanel = defineComponent({
   name: 'OfflineTaskPanel',
+
   props: {
     category: { type: String as PropType<OfflineCategory>, required: true },
     read: { type: Object as PropType<OfflineRead>, required: true },
@@ -118,26 +121,7 @@ const OfflineTaskPanel = defineComponent({
     const tab = computed(() => props.category)
     const menu = ref<{ hash: string, x: number, y: number }>()
     const menuTarget = ref<HTMLElement>()
-    const bodyScroll = ref<HTMLElement>()
-    const panel = ref<HTMLElement>()
-    const controls = ref<HTMLElement>()
-    const list = ref<HTMLElement>()
-    const independent = ref(false)
-    useResizeObserver([bodyScroll, controls], () => {
-      const body = bodyScroll.value
-      const fixed = controls.value
-      if (!body || !fixed || !panel.value) {
-        independent.value = false
-        return
-      }
-      const style = getComputedStyle(body)
-      const gap = Number.parseFloat(getComputedStyle(panel.value).rowGap)
-      const available = body.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom) - fixed.offsetHeight - gap
-      /** Keep two touch-sized rows available; otherwise the whole panel scrolls. */
-      const minimum = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) * 6
-      independent.value = available >= minimum
-    })
-    const scrollContainer = computed(() => independent.value ? list.value : bodyScroll.value)
+    const { body, controls, list, independent, scrollContainer, readPosition, scrollToPosition } = useTaskPanelScroll()
     const id = useId()
     let confirming = false
     let restorePosition = true
@@ -207,23 +191,28 @@ const OfflineTaskPanel = defineComponent({
         return
       const saved = props.scrollPosition
       restorePosition = false
-      target.scrollTop = saved?.category === page.category && saved.page === page.page ? saved.top : 0
+      if (saved?.category === page.category && saved.page === page.page)
+        scrollToPosition(saved.position)
+      else
+        target.scrollTop = 0
     }
 
     // The drawer can mount its content before the scroll container is visible.
     useResizeObserver(scrollContainer, restoreSavedPosition)
-    watch([scrollContainer, () => snapshot.value?.category, () => snapshot.value?.page], ([target]) => {
+    watch([() => snapshot.value?.category, () => snapshot.value?.page], () => {
       if (restorePosition)
         restoreSavedPosition()
-      else if (target)
-        target.scrollTop = 0
+      else if (scrollContainer.value)
+        scrollContainer.value.scrollTop = 0
     }, { flush: 'post' })
 
     watch(() => props.open, (open) => {
-      const target = scrollContainer.value
+      if (open)
+        return
+      const position = readPosition()
       const page = snapshot.value
-      if (!open && page && target)
-        emit('savePosition', { category: page.category, page: page.page, top: target.scrollTop })
+      if (page && position)
+        emit('savePosition', { category: page.category, page: page.page, position })
     }, { flush: 'sync' })
 
     async function remove(task: OfflineTask) {
@@ -370,9 +359,9 @@ const OfflineTaskPanel = defineComponent({
     }
 
     return () => (
-      <div class="app-offline-tasks relative flex h-full min-h-0 flex-1 flex-col">
+      <div class={['app-offline-tasks relative flex h-full min-h-0 flex-1 flex-col', !paginated.value && 'pb-[env(safe-area-inset-bottom)]']}>
         <p role="status" class="sr-only">{props.mutation.kind === 'pending' ? '正在处理任务…' : props.read.kind === 'loading' ? `正在加载第 ${props.read.requestedPage} 页…` : ''}</p>
-        <DrawerHeader separator="fade">
+        <DrawerHeader>
           <DrawerHeaderStart>
             <DrawerTitle>离线任务</DrawerTitle>
             {props.read.kind !== 'idle' && (
@@ -414,26 +403,21 @@ const OfflineTaskPanel = defineComponent({
             <DrawerCloseButton label="收起离线任务" onClick={() => emit('close')} />
           </DrawerHeaderEnd>
         </DrawerHeader>
-        <div
-          ref={bodyScroll}
-          style="--offline-panel-gutter: 1.25rem; --task-panel-gutter: 1.25rem"
-          class={[
-            'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overscroll-x-contain overscroll-y-none pt-4',
-            'pr-[max(var(--offline-panel-gutter),env(safe-area-inset-right))] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(var(--offline-panel-gutter),env(safe-area-inset-left))]',
-            ...scrollbar(),
-            independent.value ? 'overflow-y-hidden' : 'overflow-y-auto',
-          ]}
+        <PanelScrollArea
+          ref={body}
+          scrollable={!independent.value}
+          inset="none"
+          class={['flex flex-1 flex-col [--task-panel-gutter:var(--ui-panel-gutter-standard)]', independent.value && 'overflow-hidden']}
         >
           <section
-            ref={panel}
             data-app-offline-panel=""
             data-app-offline-scroll={independent.value ? 'list' : 'panel'}
-            class={['flex min-h-0 flex-col gap-4', independent.value ? 'flex-1' : 'shrink-0']}
+            class={['flex min-h-0 flex-col', independent.value ? 'flex-1' : 'shrink-0']}
             aria-label="离线任务列表"
             aria-busy={updating.value}
           >
             {props.read.kind !== 'idle' && (
-              <div ref={controls} class="flex shrink-0 flex-col gap-3">
+              <div ref={controls} class="ui-panel-gutter flex shrink-0 flex-col gap-3 pt-(--ui-panel-inset-compact)">
                 {feedback()}
                 <div class="tabs tabs-box bg-base-content/[0.03] grid min-w-0 grid-cols-4 rounded-xl" role="tablist" aria-label="任务状态">
                   {categories.map((option, index) => (
@@ -463,13 +447,14 @@ const OfflineTaskPanel = defineComponent({
                   </Empty>
                 )
               : (
-                  <div
+                  <PanelScrollArea
                     ref={list}
+                    scrollable={independent.value}
                     id={`${id}-panel`}
                     role="tabpanel"
                     tabindex={items.value.length ? undefined : 0}
                     aria-labelledby={`${id}-${tab.value}`}
-                    class={['flex min-w-0 flex-col', ...scrollbar(), independent.value && 'mx-[calc(var(--offline-panel-gutter,0px)*-1)] min-h-0 flex-1 overflow-y-auto overscroll-y-none px-[var(--offline-panel-gutter,0px)]']}
+                    class={['flex flex-col', independent.value && 'flex-1']}
                   >
                     {props.read.kind === 'loading' && !snapshot.value && (
                       <div class="flex flex-col" aria-hidden="true">
@@ -477,7 +462,7 @@ const OfflineTaskPanel = defineComponent({
                           <div
                             key={index}
                             class={[
-                              'mx-[calc(var(--offline-panel-gutter,0px)*-1)] px-[var(--offline-panel-gutter,0px)] py-3',
+                              'mx-[calc(var(--task-panel-gutter,0px)*-1)] px-[var(--task-panel-gutter,0px)] py-3',
                               index % 2 === 1 && 'bg-base-content/[0.03]',
                             ]}
                           >
@@ -499,12 +484,12 @@ const OfflineTaskPanel = defineComponent({
                         ? <div class="flex flex-col">{items.value.map(row)}</div>
                         : <Empty title={snapshot.value.count === 0 ? emptyTitles[tab.value] : '本页暂无任务'} />
                     )}
-                  </div>
+                  </PanelScrollArea>
                 )}
           </section>
-        </div>
+        </PanelScrollArea>
         {paginated.value && (
-          <footer class="flex shrink-0 flex-wrap items-center justify-center border-t border-[var(--ui-surface-border)] pt-4 pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))]">
+          <PanelFooter align="center">
             <nav class="flex w-full flex-col items-center justify-center gap-1" aria-label="离线任务分页">
               <Pagination
                 compact
@@ -517,7 +502,7 @@ const OfflineTaskPanel = defineComponent({
               />
               {paginated.value.pageCount === null && <p class="ui-text-muted text-center text-xs">总页数暂不可用，暂不能跳转下一页。</p>}
             </nav>
-          </footer>
+          </PanelFooter>
         )}
         <ActionMenu
           to={menuTarget.value}

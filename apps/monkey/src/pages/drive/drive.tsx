@@ -620,6 +620,7 @@ const Drive = defineComponent({
               <NavigationStack
                 fill={!isSearch.value || more.value === 'tags'}
                 immersive={!isSearch.value || more.value === 'tags'}
+                edgeFade={more.value === 'tags' || undefined}
                 class={isSearch.value && more.value !== 'tags' ? 'max-h-[calc(100dvh-1rem)] w-full' : 'h-[min(32rem,calc(100dvh-1rem))] w-full'}
                 title={moreTitle.value}
                 pageKey={more.value}

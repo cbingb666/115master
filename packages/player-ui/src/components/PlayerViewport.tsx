@@ -128,7 +128,7 @@ export default defineComponent({
           onClosed={restoreFallbackFocus}
         >
           <div class="flex h-full min-h-0 w-full flex-col overflow-hidden">
-            <DrawerHeader separator="divider">
+            <DrawerHeader>
               <DrawerHeaderStart>
                 <DrawerTitle title="视频色彩">视频色彩</DrawerTitle>
                 <Tooltip content="全部重置" placement="bottom">

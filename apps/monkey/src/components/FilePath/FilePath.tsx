@@ -3,7 +3,7 @@ import type { ButtonProps } from '@115master/ui'
 import type { ComponentPublicInstance, PropType, SlotsType, VNodeChild } from 'vue'
 import type { FileDndTargetBindings } from '../FileDnd'
 import type { IconValue } from '@/icons'
-import { Button, DrawerCloseButton, DrawerHeader, DrawerTitle, FileName, Popup, scrollbar, Skeleton, Tooltip } from '@115master/ui'
+import { Button, DrawerCloseButton, DrawerHeader, DrawerTitle, FileName, PanelScrollArea, Popup, scrollbar, Skeleton, Tooltip } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useEventListener } from '@vueuse/core'
 import { computed, defineComponent, mergeProps, onBeforeUnmount, shallowRef, useId, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
@@ -478,9 +478,9 @@ export default defineComponent({
               <DrawerTitle>路径</DrawerTitle>
               <DrawerCloseButton label="关闭路径" onClick={instance.close} />
             </DrawerHeader>
-            <div class="min-h-0 flex-1 overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <PanelScrollArea density="compact" inset="none" class="flex-1 pb-[max(var(--ui-panel-inset-compact),env(safe-area-inset-bottom))]">
               {hierarchy(props.path, instance.close, 'mobile')}
-            </div>
+            </PanelScrollArea>
           </section>
         ),
       })

@@ -236,10 +236,6 @@
     --ui-scrollbar-track-inset-start: calc(4rem + var(--ui-dialog-handle-size) + env(safe-area-inset-top));
   }
 
-  .app-preferences-dialog [data-player-shortcuts-content] {
-    --ui-scrollbar-track-inset-end: 4rem;
-  }
-
   .ui-field-group__body input[type='number'] {
     appearance: textfield;
   }

@@ -1,8 +1,8 @@
-import type { InputHandle } from '@115master/ui'
+import type { InputHandle, PanelScrollAreaHandle } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { createSearch } from '@/hooks/useGlobalSearch'
 import type { IconValue } from '@/icons'
-import { Button, Dialog, Empty, errorFeedback, FileName, Input, Loading, scrollbar, StatusFeedback, useModalMonitor } from '@115master/ui'
+import { Button, Dialog, Empty, errorFeedback, FileName, Input, Loading, PanelFooter, PanelScrollArea, StatusFeedback, useModalMonitor } from '@115master/ui'
 import { onClickOutside, useEventListener, useMediaQuery, useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, inject, nextTick, ref, shallowRef, Transition, useId, watch } from 'vue'
 import { routerKey } from 'vue-router'
@@ -55,7 +55,7 @@ const SearchPalette = defineComponent({
     const header = shallowRef<HTMLElement>()
     const available = ref(480)
     const input = shallowRef<InputHandle>()
-    const list = shallowRef<HTMLElement>()
+    const list = shallowRef<PanelScrollAreaHandle>()
     const id = useId()
     const composing = ref(false)
     const focused = ref(false)
@@ -382,7 +382,7 @@ const SearchPalette = defineComponent({
         selected.value = options.value.length - 1
       if (mode.value !== 'search' && selected.value < 0 && options.value.length)
         selected.value = 0
-      void nextTick(() => list.value?.querySelector<HTMLElement>(`[id="${id}-option-${selected.value}"]`)?.scrollIntoView({ block: 'nearest' }))
+      void nextTick(() => list.value?.element?.querySelector<HTMLElement>(`[id="${id}-option-${selected.value}"]`)?.scrollIntoView({ block: 'nearest' }))
     })
     watch(tagging, (active) => {
       if (active && tags.tags.length === 0 && !tags.loading)
@@ -574,7 +574,7 @@ const SearchPalette = defineComponent({
               个 同时包含
             </p>
           )}
-          <div ref={list} class={[...scrollbar(), 'pb-2', props.inline ? 'shrink-0' : 'min-h-0 flex-1 overflow-y-auto overscroll-y-none', compact.value && 'hidden']}>
+          <PanelScrollArea ref={list} density="compact" inset="none" scrollable={!props.inline} class={['pb-2', props.inline ? 'shrink-0' : 'flex-1', compact.value && 'hidden']}>
             <div id={`${id}-options`} role="listbox" aria-label="搜索候选项" aria-multiselectable={mode.value === 'tags' || undefined} aria-busy={tagging.value && tags.loading}>
               {options.value.map((option, index) => (
                 <div
@@ -634,9 +634,9 @@ const SearchPalette = defineComponent({
                 {...{ role: 'status' }}
               />
             )}
-          </div>
+          </PanelScrollArea>
           {(error.value || search.error.value) && <p id={`${id}-error`} role="alert" class="text-error px-5 pb-3 text-sm">{error.value || search.error.value}</p>}
-          <div class={['border-base-content/10 flex min-h-10 shrink-0 flex-wrap items-center justify-end px-5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]', touch.value ? 'gap-2' : 'gap-4', (!props.inline || !compact.value) && 'border-t']}>
+          <PanelFooter class={['border-base-content/10 min-h-10', touch.value ? 'gap-2' : 'gap-4', (!props.inline || !compact.value) && 'border-t']}>
             <Button
               aria-label={`搜索范围：${scope.value}`}
               title={search.filters.value.cid === '0' ? '更改搜索范围' : `目录 ${search.filters.value.cid}（含子目录） 更改搜索范围`}
@@ -673,7 +673,7 @@ const SearchPalette = defineComponent({
             )}
             {touch.value && mode.value !== 'search' && <Button class="min-h-11 min-w-11 text-xs" variant="ghost" size="xs" onClick={back}>返回搜索</Button>}
             {mode.value === 'tags' && <Button class={['text-xs', touch.value && 'min-h-11 min-w-11']} color="primary" size="xs" onClick={applyTags}>应用标签</Button>}
-          </div>
+          </PanelFooter>
         </>
       )
     }
@@ -707,10 +707,11 @@ const SearchPalette = defineComponent({
               >
                 {search.show.value && (
                   <div class="search-palette-expansion">
-                    <div
+                    <PanelScrollArea
                       role="region"
                       aria-label="搜索建议"
-                      class={[...scrollbar(), 'min-h-0 overflow-y-auto overscroll-y-none']}
+                      density="compact"
+                      inset="none"
                       style={{ maxHeight: `${available.value}px` }}
                       onMousedown={(event) => {
                         if (event.button === 0 && event.target instanceof Element && event.target.closest('button, [role="option"]'))
@@ -720,7 +721,7 @@ const SearchPalette = defineComponent({
                       <div class="flex flex-col pt-2">
                         {renderSuggestions()}
                       </div>
-                    </div>
+                    </PanelScrollArea>
                   </div>
                 )}
               </Transition>

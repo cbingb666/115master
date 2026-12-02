@@ -3,19 +3,17 @@ import type { PropType } from 'vue'
 import type { TaskStatusTone } from '@/components/TaskStatusBadge'
 import type { UploadFeedback } from '@/uploads/presentation'
 import type { ClearableTaskStatus, TaskStatus, UploadTask } from '@/uploads/queue'
-import { ActionMenu, Button, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerTitle, Empty, FileName, Pagination, Popup, scrollbar, Tooltip, useModal } from '@115master/ui'
+import { ActionMenu, Button, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerTitle, Empty, FileName, Pagination, PanelFooter, PanelScrollArea, Popup, Tooltip, useModal } from '@115master/ui'
 import { format } from '@115master/utils'
-import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, h, nextTick, ref, useId, watch } from 'vue'
 import FilePathSummary from '@/components/FilePath/FilePathSummary'
 import { TASK_ITEM_ACTION_BUTTON_CLASS, TaskItem, TaskItemDestination, TaskItemProgress } from '@/components/TaskItem'
 import TaskStatusBadge from '@/components/TaskStatusBadge'
 import { useToast } from '@/components/Toast'
+import { useTaskPanelScroll } from '@/components/useTaskPanelScroll'
 import { ALL_FILES_LABEL, PAGINATION_DEFAULT_PAGE_SIZE, PAGINATION_LABELS } from '@/constants'
 import { I, Icon } from '@/icons'
 import { active, compareCreatedAtDesc, compareTimeDesc, finished, summarize } from '@/uploads/presentation'
-
-const MIN_LIST_SCROLL_HEIGHT_REM = 6
 
 const labels: Record<TaskStatus, string> = {
   'queued': '排队中',
@@ -56,6 +54,7 @@ function batchStatus(items: readonly UploadTask[]): { label: string, tone: TaskS
 
 const UploadPanel = defineComponent({
   name: 'UploadPanel',
+
   props: {
     tasks: { type: Array as PropType<readonly UploadTask[]>, required: true },
     busy: { type: Boolean, default: false },
@@ -83,24 +82,7 @@ const UploadPanel = defineComponent({
       if (feedback)
         toast[feedback.type](feedback.message)
     }, { immediate: true })
-    const bodyScroll = ref<HTMLElement>()
-    const panel = ref<HTMLElement>()
-    const controls = ref<HTMLElement>()
-    const list = ref<HTMLElement>()
-    const listScrollsIndependently = ref(false)
-    useResizeObserver([bodyScroll, controls], () => {
-      const body = bodyScroll.value
-      const fixed = controls.value
-      if (!body || !fixed || !panel.value) {
-        listScrollsIndependently.value = false
-        return
-      }
-      const style = getComputedStyle(body)
-      const gap = Number.parseFloat(getComputedStyle(panel.value).rowGap)
-      const available = body.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom) - fixed.offsetHeight - gap
-      const twoTouchRows = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) * MIN_LIST_SCROLL_HEIGHT_REM
-      listScrollsIndependently.value = available >= twoTouchRows
-    })
+    const { body, controls, list, actions, independent, scrollContainer } = useTaskPanelScroll()
     const size = (bytes: number) => bytes === 0 ? '0 KB' : format.fileSize(bytes)
     const tab = ref('active')
     const page = ref(1)
@@ -121,7 +103,7 @@ const UploadPanel = defineComponent({
       overlay.value = undefined
       cancelling.value = null
       decision.value = null
-      const target = listScrollsIndependently.value ? list.value : bodyScroll.value
+      const target = scrollContainer.value
       if (target)
         target.scrollTop = 0
     }, { flush: 'post' })
@@ -407,8 +389,8 @@ const UploadPanel = defineComponent({
     }
 
     return () => (
-      <div class="relative flex h-full min-h-0 flex-1 flex-col">
-        <DrawerHeader separator="fade">
+      <div class={['relative flex h-full min-h-0 flex-1 flex-col', pageCount.value <= 1 && !clearable.value && 'pb-[env(safe-area-inset-bottom)]']}>
+        <DrawerHeader>
           <DrawerTitle>上传任务</DrawerTitle>
           <DrawerHeaderEnd>
             <Tooltip content="上传" placement="bottom">
@@ -419,19 +401,15 @@ const UploadPanel = defineComponent({
             <DrawerCloseButton label="收起上传任务" onClick={() => emit('close')} />
           </DrawerHeaderEnd>
         </DrawerHeader>
-        <div
-          ref={bodyScroll}
+        <PanelScrollArea
+          ref={body}
+          scrollable={!independent.value}
+          inset="none"
           data-app-upload-scroll-container=""
-          style="--upload-panel-gutter: 1.25rem; --task-panel-gutter: 1.25rem"
-          class={[
-            'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overscroll-x-contain overscroll-y-none pt-4',
-            'pr-[max(var(--upload-panel-gutter),env(safe-area-inset-right))] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(var(--upload-panel-gutter),env(safe-area-inset-left))]',
-            ...scrollbar(),
-            listScrollsIndependently.value ? 'overflow-y-hidden' : 'overflow-y-auto',
-          ]}
+          class={['flex flex-1 flex-col [--task-panel-gutter:var(--ui-panel-gutter-standard)]', independent.value && 'overflow-hidden']}
         >
-          <section ref={panel} aria-label="上传任务" data-app-upload-panel="" data-app-upload-scroll={listScrollsIndependently.value ? 'list' : 'panel'} class={['flex min-h-0 flex-col gap-4', listScrollsIndependently.value ? 'flex-1' : 'shrink-0']}>
-            <div ref={controls} class="flex shrink-0 flex-col gap-4">
+          <section aria-label="上传任务" data-app-upload-panel="" data-app-upload-scroll={independent.value ? 'list' : 'panel'} class={['flex min-h-0 flex-col', independent.value ? 'flex-1' : 'shrink-0']}>
+            <div ref={controls} class="ui-panel-gutter flex shrink-0 flex-col gap-3 pt-(--ui-panel-inset-compact)">
               {props.checkable && (
                 <Button variant="soft" size="sm" class="self-start sm:rounded-lg" onClick={() => emit('check')}>重新检查</Button>
               )}
@@ -463,8 +441,8 @@ const UploadPanel = defineComponent({
                 </div>
               </div>
             </div>
-            <div class={['relative flex min-h-0 flex-col', listScrollsIndependently.value && 'flex-1']}>
-              <div ref={list} id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab.value}`} class={['flex flex-col', ...scrollbar(), listScrollsIndependently.value && 'mx-[calc(var(--upload-panel-gutter,0px)*-1)] min-h-0 flex-1 overflow-y-auto overscroll-y-none px-[var(--upload-panel-gutter,0px)]', listScrollsIndependently.value && clearable.value && 'pb-16']} tabindex={0}>
+            <div class={['relative flex min-h-0 flex-col', independent.value && 'flex-1']}>
+              <PanelScrollArea ref={list} scrollable={independent.value} id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab.value}`} class={['flex flex-col', independent.value && 'flex-1']} tabindex={0}>
                 {bulk.value.some(({ ids }) => ids.length > 1) && (
                   <div class="border-base-content/10 mb-2 flex flex-wrap items-center gap-2 border-b pb-3" role="group" aria-label="批量上传操作">
                     {bulk.value.filter(({ ids }) => ids.length > 1).map(({ action, name, ids, label, run }) => (
@@ -690,25 +668,27 @@ const UploadPanel = defineComponent({
                     </TaskItem>
                   )
                 })}
-              </div>
+              </PanelScrollArea>
               {clearable.value && (
-                <div class={['ui-z-raised pointer-events-none flex justify-end', listScrollsIndependently.value ? 'absolute right-0 bottom-3' : 'sticky bottom-3 mt-4']}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    class="ui-surface-floating pointer-events-auto rounded-full px-3.5"
-                    disabled={props.busy}
-                    onClick={clear}
-                  >
-                    清空记录
-                  </Button>
+                <div ref={actions} class={['ui-z-raised pointer-events-none shrink-0', !independent.value && 'sticky bottom-0']}>
+                  <PanelFooter density="compact" class={['[--ui-panel-gutter:var(--ui-panel-gutter-standard)]', pageCount.value > 1 && 'pb-(--ui-panel-inset-compact)']}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      class="ui-surface-floating pointer-events-auto rounded-full px-3.5"
+                      disabled={props.busy}
+                      onClick={clear}
+                    >
+                      清空记录
+                    </Button>
+                  </PanelFooter>
                 </div>
               )}
             </div>
           </section>
-        </div>
+        </PanelScrollArea>
         {pageCount.value > 1 && (
-          <footer class="flex shrink-0 flex-wrap items-center justify-center border-t border-[var(--ui-surface-border)] pt-4 pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))]">
+          <PanelFooter align="center">
             <nav class="flex w-full flex-col items-center justify-center gap-1" aria-label="上传任务分页">
               <Pagination
                 compact
@@ -723,7 +703,7 @@ const UploadPanel = defineComponent({
                 }}
               />
             </nav>
-          </footer>
+          </PanelFooter>
         )}
         <Popup open={overlay.value?.kind === 'failure' && overlayTask.value?.status === 'failed'} anchor={overlay.value?.anchor} placement="top-end" aria-label="错误详情" onUpdate:open={open => !open && overlay.value?.kind === 'failure' && (overlay.value = undefined)}>
           {overlayTask.value?.status === 'failed' && (

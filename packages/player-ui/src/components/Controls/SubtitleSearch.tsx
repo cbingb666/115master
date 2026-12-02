@@ -1,5 +1,5 @@
-import type { InputHandle } from '@115master/ui'
-import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderStart, DrawerTitle, Empty, Input, scrollbar } from '@115master/ui'
+import type { InputHandle, PanelScrollAreaHandle } from '@115master/ui'
+import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderStart, DrawerTitle, Empty, Input, PanelScrollArea } from '@115master/ui'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef, watch, withModifiers } from 'vue'
 import { usePlayerContext } from '../../hooks/usePlayerProvide'
 import { I, Icon } from '../../icons'
@@ -23,7 +23,8 @@ export default defineComponent({
     const id = useId()
     const input = useTemplateRef<InputHandle>('input')
     const searchPanel = useTemplateRef<HTMLDivElement>('searchPanel')
-    const resultsElement = useTemplateRef<HTMLDivElement>('resultsElement')
+    const resultsViewport = useTemplateRef<PanelScrollAreaHandle>('resultsViewport')
+    const resultsElement = computed(() => resultsViewport.value?.element)
     const resultList = useTemplateRef<HTMLUListElement>('resultList')
     const { virtualizer, margin, focused, measure, updateMargin, onFocusIn, onFocusOut, onKeydown } = useSubtitleVirtualList(results, resultsElement, resultList, item => item.id)
     const visibleItems = computed(() => virtualizer.value.getVirtualItems().map(row => ({ row, item: results.value[row.index]! })))
@@ -175,7 +176,7 @@ export default defineComponent({
 
       return (
         <div ref="searchPanel" class="flex h-full min-h-0 flex-col">
-          <DrawerHeader separator="divider">
+          <DrawerHeader>
             <DrawerHeaderStart>
               <DrawerBackButton label="返回字幕列表" onClick={() => emit('back')} />
               <DrawerTitle title="在线搜索">在线搜索</DrawerTitle>
@@ -183,7 +184,7 @@ export default defineComponent({
             <DrawerCloseButton label="关闭字幕面板" onClick={() => emit('close')} />
           </DrawerHeader>
           <form
-            class="shrink-0 space-y-2 px-4 pt-4 pb-3"
+            class="ui-panel-gutter ui-panel--compact shrink-0 space-y-2 pt-(--ui-panel-inset-compact)"
             onSubmit={withModifiers(() => run(), ['prevent'])}
           >
             <div class="flex items-center gap-2">
@@ -253,7 +254,7 @@ export default defineComponent({
             </div>
           </form>
           <div class="relative isolate flex min-h-0 flex-1 flex-col">
-            <div ref="resultsElement" class={[scrollbar('sm'), 'min-h-0 flex-1 overflow-auto overscroll-x-contain overscroll-y-none px-4 pb-4']}>
+            <PanelScrollArea ref="resultsViewport" density="compact" class="flex-1 overflow-x-auto">
               {loading.value && !results.value.length
                 ? <SubtitleListSkeleton label="正在搜索…" />
                 : (
@@ -316,7 +317,7 @@ export default defineComponent({
                         )
                       : null
                   )}
-            </div>
+            </PanelScrollArea>
           </div>
         </div>
       )

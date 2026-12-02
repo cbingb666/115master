@@ -74,8 +74,7 @@ it('renders the drawer heading and emits close from the header button', () => {
   const onClose = vi.fn()
   mountTask(sampleTask, 'all', { onClose })
 
-  const heading = getByRole(document.body, 'heading', { name: '离线任务' })
-  expect(heading.closest('header[data-ui-drawer-header]')?.getAttribute('data-ui-drawer-header-separator')).toBe('fade')
+  expect(getByRole(document.body, 'heading', { name: '离线任务' }).closest('header[data-ui-drawer-header]')).not.toBeNull()
   fireEvent.click(getByRole(document.body, 'button', { name: '收起离线任务' }))
   expect(onClose).toHaveBeenCalledTimes(1)
 })

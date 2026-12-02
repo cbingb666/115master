@@ -4,18 +4,17 @@ import type {
   SlotsType,
   VNodeChild,
 } from 'vue'
-import { useResizeObserver } from '@vueuse/core'
 import {
   defineComponent,
   onBeforeUnmount,
-  onMounted,
-  onUpdated,
   shallowRef,
   Transition,
   watch,
 } from 'vue'
+import { vScrollFade } from '../../scrollFade'
 import { Button } from '../Button/Button'
 import { filled } from '../content'
+import { PanelFooter } from '../Panel/PanelFooter'
 import { scrollbar } from '../Scrollbar/Scrollbar'
 
 export type NavigationStackPageKey = string | number
@@ -43,9 +42,10 @@ const props = {
     type: Boolean,
     default: true,
   },
+  /** Defaults to fading the edges of ordinary scroll layouts. */
   edgeFade: {
     type: Boolean,
-    default: false,
+    default: undefined,
   },
   contentLayout: {
     type: String as PropType<'scroll' | 'page'>,
@@ -95,6 +95,8 @@ function CloseIcon() {
 export const NavigationStack = defineComponent({
   name: 'NavigationStack',
 
+  directives: { 'scroll-fade': vScrollFade },
+
   props,
 
   emits: {
@@ -112,23 +114,8 @@ export const NavigationStack = defineComponent({
   setup(props, { emit, slots }) {
     const direction = shallowRef<NavigationStackDirection>('replace')
     const content = shallowRef<HTMLElement>()
-    const page = shallowRef<HTMLElement>()
     let height: number | undefined
     let frame: number | undefined
-
-    function measure() {
-      const element = content.value
-      if (!element || !props.edgeFade || props.contentLayout !== 'scroll')
-        return
-
-      /** 直接同步遮罩端点，首次定位及滚动边界变化无需等待额外渲染帧。 */
-      element.style.setProperty('--ui-navigation-stack-content-edge-top', element.scrollTop > 1 ? 'transparent' : '#000')
-      element.style.setProperty('--ui-navigation-stack-content-edge-bottom', element.scrollHeight - element.clientHeight - element.scrollTop > 1 ? 'transparent' : '#000')
-    }
-
-    useResizeObserver([content, page], measure)
-    onMounted(measure)
-    onUpdated(measure)
 
     function bottom() {
       return props.contentLayout === 'scroll' && !!content.value?.closest(
@@ -143,7 +130,6 @@ export const NavigationStack = defineComponent({
       }
       content.value?.style.removeProperty('height')
       height = undefined
-      measure()
     }
 
     function resize(element: Element) {
@@ -202,7 +188,6 @@ export const NavigationStack = defineComponent({
             'ui-navigation-stack',
             props.size === 'sm' && 'ui-navigation-stack--sm',
             props.contentLayout === 'page' && 'ui-navigation-stack--page',
-            props.edgeFade && props.contentLayout === 'scroll' && 'ui-navigation-stack--edge-fade',
             props.fill && 'ui-navigation-stack--fill',
             props.immersive && props.showHeader && 'ui-navigation-stack--immersive',
           ]}
@@ -261,15 +246,18 @@ export const NavigationStack = defineComponent({
           )}
 
           {slots.default && (
-            <div ref={content} class={['ui-navigation-stack__content', props.contentLayout === 'scroll' && scrollbar()]} onScroll={measure}>
+            <div
+              ref={content}
+              v-scroll-fade={props.contentLayout === 'scroll' && (props.edgeFade ?? !props.immersive) && (props.size === 'sm' ? 'compact' : 'standard')}
+              class={['ui-navigation-stack__content', props.contentLayout === 'scroll' && scrollbar()]}
+            >
               <Transition
                 name={`ui-navigation-stack-page-${direction.value}`}
                 onBeforeEnter={resize}
                 onAfterEnter={resized}
                 onEnterCancelled={resized}
-                onAfterLeave={measure}
               >
-                <div key={props.pageKey} ref={page} class="ui-navigation-stack__page">
+                <div key={props.pageKey} class="ui-navigation-stack__page">
                   {slots.default()}
                 </div>
               </Transition>
@@ -277,9 +265,9 @@ export const NavigationStack = defineComponent({
           )}
 
           {slots.actions && (
-            <footer class="ui-navigation-stack__actions">
+            <PanelFooter density={props.size === 'sm' ? 'compact' : 'standard'} class="ui-navigation-stack__actions">
               {slots.actions()}
-            </footer>
+            </PanelFooter>
           )}
         </div>
       )

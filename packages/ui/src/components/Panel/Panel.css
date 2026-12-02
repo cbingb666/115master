@@ -1,0 +1,70 @@
+@layer base {
+  :root,
+  :host {
+    --ui-panel-gutter-standard: 1.25rem;
+    --ui-panel-gutter-compact: 1rem;
+    --ui-panel-inset-standard: 0.75rem;
+    --ui-panel-inset-compact: 0.5rem;
+  }
+}
+
+@layer components {
+  .ui-panel-scroll-area {
+    min-inline-size: 0;
+    min-block-size: 0;
+  }
+
+  .ui-panel-scroll-area--scroll {
+    overflow: hidden auto;
+    overscroll-behavior: contain none;
+  }
+
+  .ui-panel-scroll-area--block-inset {
+    padding-block: var(--ui-panel-inset-standard);
+  }
+
+  .ui-panel-scroll-area--block-inset.ui-panel--compact {
+    padding-block: var(--ui-panel-inset-compact);
+  }
+
+  .ui-panel-footer {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    padding-block: var(--ui-panel-inset-standard) max(var(--ui-panel-inset-standard), env(safe-area-inset-bottom, 0px));
+  }
+
+  .ui-panel-footer.ui-panel--compact {
+    gap: 0.5rem;
+    padding-block: var(--ui-panel-inset-compact) max(var(--ui-panel-inset-compact), env(safe-area-inset-bottom, 0px));
+  }
+
+  .ui-panel-footer--center {
+    justify-content: center;
+  }
+
+  .ui-panel-footer--between {
+    justify-content: space-between;
+  }
+
+  .ui-panel-gutter {
+    --_ui-panel-density-gutter: var(--ui-panel-gutter-standard);
+    --_ui-panel-safe-start: env(safe-area-inset-left, 0px);
+    --_ui-panel-safe-end: env(safe-area-inset-right, 0px);
+
+    padding-inline: max(var(--ui-panel-gutter, var(--_ui-panel-density-gutter)), var(--_ui-panel-safe-start))
+      max(var(--ui-panel-gutter, var(--_ui-panel-density-gutter)), var(--_ui-panel-safe-end));
+  }
+
+  .ui-panel-gutter.ui-panel--compact {
+    --_ui-panel-density-gutter: var(--ui-panel-gutter-compact);
+  }
+
+  .ui-panel-gutter:dir(rtl) {
+    --_ui-panel-safe-start: env(safe-area-inset-right, 0px);
+    --_ui-panel-safe-end: env(safe-area-inset-left, 0px);
+  }
+}

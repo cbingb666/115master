@@ -14,6 +14,7 @@
 @import './Lightbox/image.css';
 @import './Lightbox/thumbnails.css';
 @import './Loading/Loading.css';
+@import './Panel/Panel.css';
 @import './NavigationStack/NavigationStack.css';
 @import './Pill/Pill.css';
 @import './Pagination/Pagination.css';

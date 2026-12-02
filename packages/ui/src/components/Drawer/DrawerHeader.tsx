@@ -31,7 +31,7 @@ export const DrawerHeader = defineComponent({
       return (
         <header
           {...mergeProps(attrs, {
-            'class': ['ui-drawer-header', separator !== 'none' && `ui-drawer-header--${separator}`],
+            'class': ['ui-drawer-header ui-panel-gutter', separator !== 'none' && `ui-drawer-header--${separator}`],
             'data-ui-drawer-header': '',
             'data-ui-drawer-header-separator': separator,
           })}

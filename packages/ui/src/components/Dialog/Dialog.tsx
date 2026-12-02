@@ -19,6 +19,7 @@ import {
   useId,
   watch,
 } from 'vue'
+import { vScrollFade } from '../../scrollFade'
 import { filled } from '../content'
 import { ModalRoot } from '../Modal/ModalRoot'
 import { scrollbar } from '../Scrollbar/Scrollbar'
@@ -103,6 +104,8 @@ export type DialogProps = ExtractPublicPropTypes<typeof props>
 /** A controlled command surface with an opinionated content and action shell. */
 export const Dialog = defineComponent({
   name: 'Dialog',
+
+  directives: { 'scroll-fade': vScrollFade },
 
   inheritAttrs: false,
 
@@ -254,7 +257,7 @@ export const Dialog = defineComponent({
             )}
 
             {(slots.default || (props.immersive && props.inset)) && (
-              <div class={['ui-dialog__content', ...scrollbar()]}>{slots.default?.()}</div>
+              <div v-scroll-fade={!props.immersive} class={['ui-dialog__content', ...scrollbar()]}>{slots.default?.()}</div>
             )}
 
             {slots.actions && (

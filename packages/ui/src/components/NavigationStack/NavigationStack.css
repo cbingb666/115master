@@ -77,16 +77,6 @@
     transition: height var(--ui-navigation-stack-page-duration) var(--ui-ease-move);
   }
 
-  .ui-navigation-stack--edge-fade > .ui-navigation-stack__content {
-    mask-image: linear-gradient(
-      to bottom,
-      var(--ui-navigation-stack-content-edge-top, #000),
-      #000 var(--ui-navigation-stack-content-fade-size, 1rem),
-      #000 calc(100% - var(--ui-navigation-stack-content-fade-size, 1rem)),
-      var(--ui-navigation-stack-content-edge-bottom, #000)
-    );
-  }
-
   .ui-navigation-stack--fill .ui-navigation-stack__content {
     flex: 1 1 auto;
   }
@@ -103,7 +93,7 @@
   }
 
   .ui-navigation-stack--immersive {
-    --ui-navigation-stack-fade: 1rem;
+    --ui-navigation-stack-fade: var(--ui-scroll-fade-compact);
 
     position: relative;
   }
@@ -122,12 +112,9 @@
     z-index: var(--ui-z-under);
     inset: 0 0 calc(-1 * var(--ui-navigation-stack-fade));
     pointer-events: none;
-    background: linear-gradient(
-      to bottom,
-      color-mix(in oklab, var(--ui-surface-bg, var(--color-base-100)) 96%, transparent) 0%,
-      color-mix(in oklab, var(--ui-surface-bg, var(--color-base-100)) 84%, transparent) 55%,
-      transparent 100%
-    );
+    --ui-scroll-fade-solid: calc(100% - var(--ui-navigation-stack-fade));
+
+    @apply ui-scroll-fade-surface;
     content: '';
   }
 
@@ -242,16 +229,15 @@
     transform: translate3d(-0.5rem, 0, 0) scale(0.96);
   }
 
-  .ui-navigation-stack__actions {
-    display: flex;
-    flex: 0 0 auto;
-    flex-wrap: wrap;
+  .ui-navigation-stack > .ui-navigation-stack__actions {
+    align-items: stretch;
     gap: 0.75rem;
-    justify-content: flex-end;
-    padding: 1rem max(1.25rem, env(safe-area-inset-right)) max(1.25rem, env(safe-area-inset-bottom))
-      max(1.25rem, env(safe-area-inset-left));
     border-top: var(--border) solid
       var(--ui-surface-border, color-mix(in oklab, var(--color-base-content) 10%, transparent));
+  }
+
+  .ui-navigation-stack:not(.ui-navigation-stack--sm) > .ui-navigation-stack__actions {
+    padding-block: 1rem max(1.25rem, env(safe-area-inset-bottom));
   }
 
   @variant motion-reduce {
@@ -281,6 +267,13 @@
       .ui-navigation-stack-back-leave-to
     ) {
       transform: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .ui-navigation-stack--immersive .ui-navigation-stack__header::before {
+      inset-block-end: 0;
+      background-color: Canvas;
     }
   }
 
@@ -316,8 +309,7 @@
     font-size: 0.875rem;
   }
 
-  .ui-navigation-stack--sm .ui-navigation-stack__page,
-  .ui-navigation-stack--sm .ui-navigation-stack__actions {
+  .ui-navigation-stack--sm .ui-navigation-stack__page {
     padding: 0.5rem max(1rem, env(safe-area-inset-right)) max(0.5rem, env(safe-area-inset-bottom))
       max(1rem, env(safe-area-inset-left));
   }

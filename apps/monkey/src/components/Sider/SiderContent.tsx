@@ -4,9 +4,9 @@ import type { PropType } from 'vue'
 import type { FileDndTargetBindings } from '../FileDnd'
 import type { Tag } from '@/store/tagList'
 import { Api } from '@115master/drive115'
-import { ActionMenu, Button, DndMonitor, DndSource, FileName, Skeleton } from '@115master/ui'
+import { ActionMenu, Button, DndMonitor, DndSource, FileName, Skeleton, vScrollFade } from '@115master/ui'
 import { format } from '@115master/utils'
-import { useResizeObserver, useScroll, useStorage } from '@vueuse/core'
+import { useStorage } from '@vueuse/core'
 import { computed, defineComponent, inject, onBeforeMount, onBeforeUnmount, ref, useId } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useAppModal } from '@/app/modal'
@@ -53,6 +53,8 @@ interface TagMenu {
 
 const SiderContent = defineComponent({
   name: 'SiderContent',
+
+  directives: { 'scroll-fade': vScrollFade },
   props: {
     onDragMove: {
       type: Function as PropType<(cid: string, items: Share.Entity.FilesItem[]) => void>,
@@ -92,22 +94,6 @@ const SiderContent = defineComponent({
         void shortcuts.load()
       if (tags.tags.length === 0 && !tags.loading)
         void tags.load()
-    })
-    const viewport = ref<HTMLElement>()
-    const content = ref<HTMLElement>()
-    const scroll = useScroll(viewport)
-    // 列表异步加载、增删以及侧栏尺寸变化后，重新判断可滚动方向。
-    useResizeObserver([viewport, content], scroll.measure)
-    const mask = computed(() => {
-      if (scroll.arrivedState.top && scroll.arrivedState.bottom)
-        return 'none'
-      const top = scroll.arrivedState.top
-        ? '#000 0%'
-        : 'transparent 0%, #0002 calc(var(--sider-mask-size) * 0.25), #0008 calc(var(--sider-mask-size) * 0.5), #000e calc(var(--sider-mask-size) * 0.75)'
-      const bottom = scroll.arrivedState.bottom
-        ? '#000 100%'
-        : '#000e calc(100% - var(--sider-mask-size) * 0.75), #0008 calc(100% - var(--sider-mask-size) * 0.5), #0002 calc(100% - var(--sider-mask-size) * 0.25), transparent 100%'
-      return `linear-gradient(to bottom, ${top}, #000 var(--sider-mask-size), #000 calc(100% - var(--sider-mask-size)), ${bottom})`
     })
     const context = ref<TagMenu>()
     const shortcutContext = ref<ShortcutMenu>()
@@ -330,15 +316,14 @@ const SiderContent = defineComponent({
           <Menu personalLocationActive={!!activeShortcut.value || !!activeTag.value} />
         </div>
         <div
-          ref={viewport}
-          class="-mr-2 min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto overscroll-y-none pr-2 [--sider-mask-size:min(var(--sider-row-height),50%)] [--sider-row-height:2.75rem] sm:[--sider-row-height:2.125rem] [&::-webkit-scrollbar]:hidden [@media(pointer:coarse)]:[--sider-row-height:2.75rem]"
-          style={{ maskImage: mask.value }}
+          v-scroll-fade={true}
+          class="-mr-2 min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto overscroll-y-none pr-2 [--sider-row-height:2.75rem] sm:[--sider-row-height:2.125rem] [&::-webkit-scrollbar]:hidden [@media(pointer:coarse)]:[--sider-row-height:2.75rem]"
           data-ui-scrollbar-hidden=""
           role="region"
           aria-label="快捷入口和标签"
           tabindex={0}
         >
-          <div ref={content} class="flex flex-col gap-0.5">
+          <div class="flex flex-col gap-0.5">
             {shortcuts.items.length > 0 && (
               <nav class="group/shortcuts" aria-label="快捷入口">
                 <div class="flex h-11 items-center sm:h-9 [@media(pointer:coarse)]:h-11">

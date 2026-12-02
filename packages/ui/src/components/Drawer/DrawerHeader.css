@@ -18,7 +18,6 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    padding-inline: max(1.25rem, env(safe-area-inset-left)) max(1.25rem, env(safe-area-inset-right));
     padding-block: calc(0.5rem + var(--ui-drawer-header-top-offset, 0px)) 0.75rem;
   }
 
@@ -49,14 +48,9 @@
     position: absolute;
     inset-inline: 0;
     top: 100%;
-    height: var(--ui-drawer-header-fade-size, 1rem);
+    height: var(--ui-drawer-header-fade-size, var(--ui-scroll-fade-compact));
     pointer-events: none;
-    background: linear-gradient(
-      to bottom,
-      var(--ui-surface-bg, var(--color-base-100)) 0%,
-      color-mix(in oklab, var(--ui-surface-bg, var(--color-base-100)) 62%, transparent) 45%,
-      transparent 100%
-    );
+    @apply ui-scroll-fade-surface;
   }
 
   .ui-drawer-header__start {

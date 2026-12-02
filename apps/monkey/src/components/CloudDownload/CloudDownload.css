@@ -1,3 +1,5 @@
+@reference '@115master/ui/styles.css';
+
 @layer utilities {
   .ui-dialog__content:has(> .app-cloud-download) {
     --ui-scrollbar-size: 6px;
@@ -19,19 +21,12 @@
 
   .app-cloud-download-torrent-heading > .app-cloud-download-torrent-settings::after,
   .ui-dialog__actions .app-cloud-download-destination-card::after {
-    --cloud-download-fade-surface: var(--ui-surface-bg, var(--color-base-100));
-
     position: absolute;
     inset-inline: 0;
     z-index: var(--ui-z-under);
     block-size: 4rem;
     pointer-events: none;
-    background: linear-gradient(
-      var(--cloud-download-fade-direction),
-      var(--cloud-download-fade-surface),
-      color-mix(in oklab, var(--cloud-download-fade-surface) 84%, transparent) 55%,
-      transparent
-    );
+    @apply ui-scroll-fade-surface;
     content: '';
 
     @media (height <= 30rem) {
@@ -40,7 +35,7 @@
   }
 
   .app-cloud-download-torrent-heading > .app-cloud-download-torrent-settings::after {
-    --cloud-download-fade-direction: to bottom;
+    --ui-scroll-fade-direction: to bottom;
 
     inset-block-start: 100%;
 
@@ -57,7 +52,7 @@
   }
 
   .ui-dialog__actions .app-cloud-download-destination-card::after {
-    --cloud-download-fade-direction: to top;
+    --ui-scroll-fade-direction: to top;
 
     inset-block-end: 100%;
   }

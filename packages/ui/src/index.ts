@@ -149,6 +149,10 @@ export type {
   PaginationProps,
   PaginationSize,
 } from './components/Pagination/Pagination'
+export { PanelFooter } from './components/Panel/PanelFooter'
+export type { PanelFooterProps } from './components/Panel/PanelFooter'
+export { PanelScrollArea } from './components/Panel/PanelScrollArea'
+export type { PanelScrollAreaHandle, PanelScrollAreaProps } from './components/Panel/PanelScrollArea'
 export { Pill } from './components/Pill/Pill'
 export type {
   PillAs,
@@ -237,3 +241,5 @@ export { flyBadge, resolveDialogOrigin } from './flyBadge'
 export type { FlyBadgeColor, FlyBadgeOptions, FlyBadgePoint } from './flyBadge'
 export { bindMotionRoot, setMotionPreference, useReducedMotion } from './motion'
 export type { MotionPreference } from './motion'
+export { vScrollFade } from './scrollFade'
+export type { ScrollFade } from './scrollFade'

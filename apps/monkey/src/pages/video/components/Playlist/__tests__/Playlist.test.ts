@@ -155,40 +155,6 @@ describe('playlist header', () => {
     closeButton!.click()
     expect(onClose).toHaveBeenCalledTimes(1)
   })
-
-  it('ramps top fade opacity with scrollTop from 0 to 16px', async () => {
-    const root = await mountPlaylist({
-      items: makeItems(['A', 'B', 'C']),
-      pickCode: 'A',
-    })
-
-    const fade = root.querySelector<HTMLElement>('[data-app-playlist-fade]')
-    const region = root.querySelector<HTMLElement>('[role="region"][aria-label="播放列表内容"]')
-    expect(fade).not.toBeNull()
-    expect(region).not.toBeNull()
-
-    expect(fade!.style.opacity).toBe('0')
-
-    region!.scrollTop = 8
-    region!.dispatchEvent(new Event('scroll'))
-    await nextTick()
-    expect(fade!.style.opacity).toBe('0.5')
-
-    region!.scrollTop = 16
-    region!.dispatchEvent(new Event('scroll'))
-    await nextTick()
-    expect(fade!.style.opacity).toBe('1')
-
-    region!.scrollTop = 48
-    region!.dispatchEvent(new Event('scroll'))
-    await nextTick()
-    expect(fade!.style.opacity).toBe('1')
-
-    region!.scrollTop = 0
-    region!.dispatchEvent(new Event('scroll'))
-    await nextTick()
-    expect(fade!.style.opacity).toBe('0')
-  })
 })
 
 it.each([

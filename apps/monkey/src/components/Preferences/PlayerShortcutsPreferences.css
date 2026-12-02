@@ -1,8 +1,14 @@
-[data-player-shortcuts-actions] {
-  background: linear-gradient(
-    to top,
-    color-mix(in oklab, var(--ui-surface-bg, var(--color-base-100)) 96%, transparent) 0%,
-    color-mix(in oklab, var(--ui-surface-bg, var(--color-base-100)) 84%, transparent) 55%,
-    transparent 100%
-  );
+@reference '@115master/ui/styles.css';
+
+@media (width < 40rem) {
+  [data-player-shortcuts-actions] {
+    --ui-scroll-fade-direction: to top;
+    --ui-scroll-fade-solid: calc(100% - 3rem);
+
+    @apply ui-scroll-fade-surface;
+
+    @media (forced-colors: active) {
+      background-color: Canvas;
+    }
+  }
 }

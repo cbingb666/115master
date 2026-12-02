@@ -1,7 +1,7 @@
 import type { ActionKey, ShortcutsPreference } from '@115master/player-features'
 import type { InputHandle } from '@115master/ui'
 import { ACTION_GROUPS, EXPORT_FILE_PREFIX, formatKeyDisplay, useShortcutsModel } from '@115master/player-features'
-import { Button, FieldGroup, Input } from '@115master/ui'
+import { Button, FieldGroup, Input, PanelFooter, vScrollFade } from '@115master/ui'
 import { computed, defineComponent, inject, nextTick, shallowRef, Teleport, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
@@ -13,6 +13,8 @@ import './PlayerShortcutsPreferences.css'
 
 export default defineComponent({
   name: 'PlayerShortcutsPreferences',
+
+  directives: { 'scroll-fade': vScrollFade },
 
   setup() {
     const preferences = usePlayerPreferences()
@@ -151,9 +153,10 @@ export default defineComponent({
         </Teleport>
 
         <div
+          v-scroll-fade={true}
           data-player-shortcuts-content=""
           class={[
-            'flex flex-col gap-7 pb-4 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-y-none sm:px-6 sm:pb-28',
+            'flex flex-col gap-7 pb-4 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-y-none sm:px-6',
             headerSearchTarget.value && 'sm:pt-6',
           ]}
         >
@@ -184,9 +187,10 @@ export default defineComponent({
           )}
         </div>
 
-        <div
+        <PanelFooter
+          density="compact"
           data-player-shortcuts-actions=""
-          class="pointer-events-none sticky bottom-0 z-10 -mx-1 mt-auto flex shrink-0 justify-end px-1 pt-12 pb-1 sm:absolute sm:inset-x-0 sm:mx-0 sm:px-6 sm:pb-6"
+          class="ui-z-raised pointer-events-none sticky bottom-0 -mx-1 mt-auto px-1 pt-12 pb-[max(0.25rem,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:px-6 sm:pt-2 sm:pb-6"
         >
           <div role="toolbar" aria-label="快捷键配置操作" class="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
             <input ref={fileInputRef} type="file" accept=".json" class="hidden" onChange={handleFileChange} />
@@ -205,7 +209,7 @@ export default defineComponent({
               </Button>
             )}
           </div>
-        </div>
+        </PanelFooter>
       </div>
     )
   },

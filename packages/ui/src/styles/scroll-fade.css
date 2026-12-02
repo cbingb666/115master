@@ -1,0 +1,91 @@
+@layer base {
+  :root,
+  :host {
+    --ui-scroll-fade-standard: 1.75rem;
+    --ui-scroll-fade-compact: 1rem;
+    --ui-scroll-fade-media: 3.25rem;
+    --ui-scroll-fade-quarter: 0.84375;
+    --ui-scroll-fade-half: 0.5;
+    --ui-scroll-fade-three-quarters: 0.15625;
+  }
+}
+
+@layer components {
+  [data-ui-scroll-fade] {
+    --ui-scroll-fade-length: min(48%, var(--ui-scroll-fade-standard));
+    --ui-scroll-fade-leading: var(--ui-scroll-fade-start, 0);
+    --ui-scroll-fade-trailing: var(--ui-scroll-fade-end, 0);
+
+    scroll-padding-block: var(--ui-scroll-fade-length);
+    mask-image: linear-gradient(
+      to bottom,
+      rgb(0 0 0 / calc(1 - var(--ui-scroll-fade-leading))) 0,
+      rgb(0 0 0 / calc(1 - var(--ui-scroll-fade-leading) * var(--ui-scroll-fade-quarter)))
+        calc(var(--ui-scroll-fade-length) * 0.25),
+      rgb(0 0 0 / calc(1 - var(--ui-scroll-fade-leading) * var(--ui-scroll-fade-half)))
+        calc(var(--ui-scroll-fade-length) * 0.5),
+      rgb(0 0 0 / calc(1 - var(--ui-scroll-fade-leading) * var(--ui-scroll-fade-three-quarters)))
+        calc(var(--ui-scroll-fade-length) * 0.75),
+      black var(--ui-scroll-fade-length),
+      black calc(100% - var(--ui-scroll-fade-length)),
+      rgb(0 0 0 / calc(1 - var(--ui-scroll-fade-trailing) * var(--ui-scroll-fade-three-quarters)))
+        calc(100% - var(--ui-scroll-fade-length) * 0.75),
+      rgb(0 0 0 / calc(1 - var(--ui-scroll-fade-trailing) * var(--ui-scroll-fade-half)))
+        calc(100% - var(--ui-scroll-fade-length) * 0.5),
+      rgb(0 0 0 / calc(1 - var(--ui-scroll-fade-trailing) * var(--ui-scroll-fade-quarter)))
+        calc(100% - var(--ui-scroll-fade-length) * 0.25),
+      rgb(0 0 0 / calc(1 - var(--ui-scroll-fade-trailing))) 100%
+    );
+  }
+
+  [data-ui-scroll-fade='compact'] {
+    --ui-scroll-fade-length: min(48%, var(--ui-scroll-fade-compact));
+  }
+
+  [data-ui-scroll-fade='media'] {
+    --ui-scroll-fade-length: min(48%, var(--ui-scroll-fade-media));
+  }
+
+  @media (forced-colors: active) {
+    [data-ui-scroll-fade] {
+      scroll-padding-block: auto;
+      mask-image: none;
+    }
+  }
+}
+
+@utility ui-scroll-fade-surface {
+  --_ui-scroll-fade-color: var(--ui-scroll-fade-color, var(--ui-surface-bg, var(--color-base-100)));
+  --_ui-scroll-fade-solid: var(--ui-scroll-fade-solid, 0%);
+  --_ui-scroll-fade-rest: calc(100% - var(--_ui-scroll-fade-solid));
+  --_ui-scroll-fade-opacity: var(--ui-scroll-fade-opacity, 100%);
+
+  background-image: linear-gradient(
+    var(--ui-scroll-fade-direction, to bottom),
+    color-mix(in oklab, var(--_ui-scroll-fade-color) var(--_ui-scroll-fade-opacity), transparent)
+      var(--_ui-scroll-fade-solid),
+    color-mix(
+        in oklab,
+        var(--_ui-scroll-fade-color) calc(var(--_ui-scroll-fade-opacity) * var(--ui-scroll-fade-quarter)),
+        transparent
+      )
+      calc(var(--_ui-scroll-fade-solid) + var(--_ui-scroll-fade-rest) * 0.25),
+    color-mix(
+        in oklab,
+        var(--_ui-scroll-fade-color) calc(var(--_ui-scroll-fade-opacity) * var(--ui-scroll-fade-half)),
+        transparent
+      )
+      calc(var(--_ui-scroll-fade-solid) + var(--_ui-scroll-fade-rest) * 0.5),
+    color-mix(
+        in oklab,
+        var(--_ui-scroll-fade-color) calc(var(--_ui-scroll-fade-opacity) * var(--ui-scroll-fade-three-quarters)),
+        transparent
+      )
+      calc(var(--_ui-scroll-fade-solid) + var(--_ui-scroll-fade-rest) * 0.75),
+    transparent 100%
+  );
+
+  @media (forced-colors: active) {
+    background-image: none;
+  }
+}

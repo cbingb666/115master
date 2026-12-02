@@ -1,9 +1,9 @@
-import type { DrawerHeaderButtonHandle } from '@115master/ui'
+import type { DrawerHeaderButtonHandle, PanelScrollAreaHandle } from '@115master/ui'
 import type { Subtitle } from '../types'
 import type { SubtitleImportHandle } from './Controls/SubtitleImport'
 import type { SubtitleSettingsHandle } from './Controls/SubtitleSettings'
 import type { SubtitlePreviewHandle } from './SubtitlePreview/SubtitlePreview'
-import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, FileName, NavigationStack, scrollbar, Switch } from '@115master/ui'
+import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, FileName, NavigationStack, PanelFooter, PanelScrollArea, Switch } from '@115master/ui'
 import { computed, defineComponent, nextTick, onMounted, onScopeDispose, shallowRef } from 'vue'
 import { EVENTS } from '../events'
 import { usePlayerContext } from '../hooks/usePlayerProvide'
@@ -19,7 +19,8 @@ export default defineComponent({
   setup() {
     const ctx = usePlayerContext()
     const { subtitles, playerCore } = ctx
-    const content = shallowRef<HTMLDivElement | null>(null)
+    const viewport = shallowRef<PanelScrollAreaHandle>()
+    const content = computed(() => viewport.value?.element)
     const settings = shallowRef<SubtitleSettingsHandle | null>(null)
     const closeButton = shallowRef<DrawerHeaderButtonHandle | null>(null)
     const optionsButton = shallowRef<InstanceType<typeof Button> | null>(null)
@@ -214,7 +215,7 @@ export default defineComponent({
               ? <SubtitleSearch onBack={back} onClose={subtitles.closePanel} />
               : (
                   <div class="flex h-full min-h-0 flex-col">
-                    <DrawerHeader separator="divider">
+                    <DrawerHeader>
                       <DrawerHeaderStart>
                         {page.value === 'adjust' && <DrawerBackButton label={subtitles.previewed.value ? '返回字幕内容' : '返回字幕列表'} onClick={back} />}
                         <DrawerTitle title={pageTitle.value}>{pageTitle.value}</DrawerTitle>
@@ -257,34 +258,36 @@ export default defineComponent({
                       : null}
                     <div class="relative isolate flex min-h-0 flex-1 flex-col">
                       <NavigationStack size="sm" contentLayout="page" fill showHeader={false} title={pageTitle.value} pageKey={page.value} closeLabel="关闭字幕面板" class="min-h-0 w-full">
-                        <div ref={content} tabindex="-1" role="region" aria-label={pageTitle.value} class={[scrollbar(), 'h-full min-h-0 overflow-x-hidden overflow-y-auto overscroll-x-contain overscroll-y-none outline-none']}>
+                        <PanelScrollArea ref={viewport} inset="none" tabindex={-1} role="region" aria-label={pageTitle.value} class="h-full outline-none">
                           <div
                             class={[
-                              'min-h-full pt-2 pr-[max(1rem,env(safe-area-inset-right))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))]',
+                              'ui-panel-gutter ui-panel--compact min-h-full pt-(--ui-panel-inset-compact) pb-[max(var(--ui-panel-inset-compact),env(safe-area-inset-bottom))]',
                               centerEmptyState.value && 'grid content-center',
                             ]}
                             data-app-subtitle-empty={centerEmptyState.value ? '' : undefined}
                           >
                             {page.value === 'list' ? <div class="py-1"><SubtitleSettings ref={settings} onPreview={previewSubtitle} /></div> : <SubtitleAdjustments />}
                           </div>
-                        </div>
+                        </PanelScrollArea>
                       </NavigationStack>
                     </div>
                     {page.value === 'list' && (
-                      <SubtitleImport
-                        ref={importActions}
-                        class="shrink-0 px-4 py-3"
-                        busy={subtitles.importing.value}
-                        picking={picking.value}
-                        error={pickError.value || subtitles.importError.value}
-                        canPick={!!ctx.rootProps.onSubtitlePick}
-                        pickLabel={ctx.rootProps.subtitlePickLabel}
-                        pickAriaLabel={ctx.rootProps.subtitlePickAriaLabel}
-                        canSearch={!!ctx.rootProps.onSubtitleSearch}
-                        onSearch={() => navigate('search')}
-                        onLocal={importLocal}
-                        onPick={pickSubtitle}
-                      />
+                      <PanelFooter density="compact">
+                        <SubtitleImport
+                          ref={importActions}
+                          class="w-full"
+                          busy={subtitles.importing.value}
+                          picking={picking.value}
+                          error={pickError.value || subtitles.importError.value}
+                          canPick={!!ctx.rootProps.onSubtitlePick}
+                          pickLabel={ctx.rootProps.subtitlePickLabel}
+                          pickAriaLabel={ctx.rootProps.subtitlePickAriaLabel}
+                          canSearch={!!ctx.rootProps.onSubtitleSearch}
+                          onSearch={() => navigate('search')}
+                          onLocal={importLocal}
+                          onPick={pickSubtitle}
+                        />
+                      </PanelFooter>
                     )}
                   </div>
                 )}

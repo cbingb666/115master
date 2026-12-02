@@ -1,83 +1,16 @@
-.tag-filter--immersive {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  overflow: hidden;
-
-  > * {
-    grid-area: 1 / 1;
-    min-width: 0;
-  }
-
-  .tag-filter__list {
-    --ui-scrollbar-track-inset-start: calc(var(--tag-filter-header-height) + 0.25rem);
-    --ui-scrollbar-track-inset-end: max(0.5rem, var(--tag-filter-actions-height));
-
-    max-height: min(calc(35vh + 10rem), 100dvh - 8rem);
-    padding-block: var(--tag-filter-header-height) max(0.75rem, var(--tag-filter-actions-height));
-    overflow-y: auto;
-    overscroll-behavior: contain none;
-    scroll-padding-block: var(--tag-filter-header-height) var(--tag-filter-actions-height);
-  }
-
-  .tag-filter__header,
-  .tag-filter__actions {
-    position: relative;
-    z-index: var(--ui-z-raised);
-    isolation: isolate;
-
-    &::before {
-      content: '';
-      position: absolute;
-      inset-inline: 0;
-      z-index: var(--ui-z-under);
-      pointer-events: none;
-    }
-  }
-
-  .tag-filter__header {
-    align-self: start;
-
-    &::before {
-      top: 0;
-      bottom: -1.5rem;
-      background: linear-gradient(
-        to bottom,
-        color-mix(in oklab, var(--ui-surface-bg, var(--color-base-100)) 96%, transparent),
-        color-mix(in oklab, var(--ui-surface-bg, var(--color-base-100)) 84%, transparent) 65%,
-        transparent
-      );
-    }
-  }
-
-  .tag-filter__actions {
-    align-self: end;
-
-    &::before {
-      top: -1.5rem;
-      bottom: 0;
-      background: linear-gradient(
-        to top,
-        color-mix(in oklab, var(--ui-surface-bg, var(--color-base-100)) 96%, transparent),
-        color-mix(in oklab, var(--ui-surface-bg, var(--color-base-100)) 84%, transparent) 65%,
-        transparent
-      );
-    }
-  }
+.tag-filter--scrollable {
+  display: flex;
+  flex-direction: column;
+  max-block-size: min(35dvh + 10rem, 100dvh - 8rem);
 }
 
 [data-ui-dialog-panel]:has(> .ui-dialog__content > .tag-filter--picker) {
   block-size: 40rem;
 }
 
-.tag-filter--immersive.tag-filter--picker {
-  margin: -1.25rem;
+.tag-filter--scrollable.tag-filter--picker {
+  margin-inline: -1.25rem;
   inline-size: calc(100% + 2.5rem);
-  block-size: calc(100% + 2.5rem);
-  grid-template-rows: minmax(0, 1fr);
-
-  .tag-filter__list {
-    min-height: 0;
-    max-height: none;
-  }
+  block-size: 100%;
+  max-block-size: none;
 }

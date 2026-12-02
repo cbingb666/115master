@@ -1,7 +1,7 @@
 import type { ActionMenuGroup, ContextMenuPosition } from '@115master/ui'
 import type { PropType, SlotsType, VNodeChild } from 'vue'
 import { Api } from '@115master/drive115'
-import { ActionMenu, Button, Empty, errorFeedback, Input, Loading, scrollbar, StatusFeedback } from '@115master/ui'
+import { ActionMenu, Button, Empty, errorFeedback, Input, Loading, PanelFooter, PanelScrollArea, StatusFeedback } from '@115master/ui'
 import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, onMounted, ref, shallowRef, watch } from 'vue'
 import { useTagManagement } from '@/hooks/useTagManagement'
@@ -34,6 +34,7 @@ const menuKeyEvents = { onKeydown: stopEnter }
 
 const TagFilterOptions = defineComponent({
   name: 'TagFilterOptions',
+
   slots: Object as SlotsType<{
     headerActions?: () => VNodeChild
   }>,
@@ -86,13 +87,9 @@ const TagFilterOptions = defineComponent({
 
     const selected = shallowRef(prune(props.value))
     const header = shallowRef<HTMLElement>()
-    const actions = shallowRef<HTMLElement>()
-    const height = ref({ header: 0, actions: 0 })
-    useResizeObserver([header, actions], () => {
-      height.value = {
-        header: header.value?.offsetHeight ?? 0,
-        actions: actions.value?.offsetHeight ?? 0,
-      }
+    const headerHeight = ref(0)
+    useResizeObserver(header, () => {
+      headerHeight.value = header.value?.offsetHeight ?? 0
     })
     const list = computed(() => {
       const value = keyword.value.trim().toLowerCase()
@@ -196,15 +193,12 @@ const TagFilterOptions = defineComponent({
       <section
         class={[
           'tag-filter w-full sm:w-96',
-          props.scrollable && 'tag-filter--immersive',
+          props.scrollable && 'tag-filter--scrollable',
         ]}
-        style={{
-          '--tag-filter-header-height': `${height.value.header}px`,
-          '--tag-filter-actions-height': props.actions ? `${height.value.actions}px` : '0px',
-        }}
+        style={props.scrollable ? undefined : { '--tag-filter-header-height': `${headerHeight.value}px` }}
         aria-label="标签"
       >
-        <div ref={header} class="tag-filter__header flex items-center justify-end gap-2 px-4 pt-3 pb-2">
+        <div ref={props.scrollable ? undefined : header} class="tag-filter__header ui-panel-gutter ui-panel--compact flex shrink-0 items-center justify-end gap-2 pt-(--ui-panel-inset-standard) pb-(--ui-panel-inset-compact)">
           {store.tags.length > 0 && (
             <Input
               size="sm"
@@ -239,7 +233,7 @@ const TagFilterOptions = defineComponent({
           {slots.headerActions ? slots.headerActions() : !props.actions && renderClear()}
         </div>
 
-        <div class={['tag-filter__list flex min-h-20 flex-col px-4 pb-3', props.scrollable && scrollbar()]}>
+        <PanelScrollArea density="compact" scrollable={props.scrollable} class={['tag-filter__list flex flex-col', !props.scrollable && 'min-h-20']}>
           {store.error
             ? (
                 <StatusFeedback
@@ -331,10 +325,10 @@ const TagFilterOptions = defineComponent({
                         })}
                       </ul>
                     )}
-        </div>
+        </PanelScrollArea>
 
         {props.actions && (
-          <div ref={actions} class="tag-filter__actions flex items-center justify-between gap-3 px-4 py-3">
+          <PanelFooter density="compact" align="between" class="gap-3">
             <div class="flex items-center gap-2">
               {renderClear()}
               <span class="ui-text-muted text-xs whitespace-nowrap">{`已选 ${selected.value.size} 个`}</span>
@@ -358,7 +352,7 @@ const TagFilterOptions = defineComponent({
                 </Button>
               )}
             </div>
-          </div>
+          </PanelFooter>
         )}
 
         <ActionMenu

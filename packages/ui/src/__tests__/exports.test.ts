@@ -35,6 +35,8 @@ it('imports the narrow runtime contract without browser globals', async () => {
     'ModalHost',
     'NavigationStack',
     'Pagination',
+    'PanelFooter',
+    'PanelScrollArea',
     'Pill',
     'Popup',
     'PopupHost',
@@ -70,5 +72,6 @@ it('imports the narrow runtime contract without browser globals', async () => {
     'useModalMonitor',
     'usePopupMonitor',
     'useReducedMotion',
+    'vScrollFade',
   ])
 })

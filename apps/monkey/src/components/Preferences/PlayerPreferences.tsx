@@ -4,7 +4,7 @@ import type { PropType } from 'vue'
 import type { PlayerPreferenceSection } from './sections'
 import type { ThumbnailQuality } from '@/preferences/thumbnailQuality'
 import { AVPLAYER_ENABLED_EXTENSIONS, PlayerCoreType } from '@115master/player-session'
-import { FieldGroup, FieldRow, Input, Select, Switch } from '@115master/ui'
+import { FieldGroup, FieldRow, Input, Select, Switch, vScrollFade } from '@115master/ui'
 import { defineComponent, ref } from 'vue'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { THUMBNAIL_QUALITY_OPTIONS } from '@/preferences/thumbnailQuality'
@@ -75,6 +75,8 @@ const CONTROL_TOGGLES = [
 const PlayerPreferences = defineComponent({
   name: 'PlayerPreferences',
 
+  directives: { 'scroll-fade': vScrollFade },
+
   props: {
     tab: {
       type: String as PropType<PlayerPreferenceSection>,
@@ -89,7 +91,7 @@ const PlayerPreferences = defineComponent({
     return () => (
       <div class="flex min-h-0 flex-1 flex-col sm:h-full">
         {props.tab === 'play' && (
-          <div class="flex flex-col gap-7 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-y-none sm:p-6">
+          <div v-scroll-fade={true} class="flex flex-col gap-7 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-y-none sm:p-6">
             <FieldGroup title="控制">
               <FieldRow label="自动播放">
                 {{
@@ -262,7 +264,7 @@ const PlayerPreferences = defineComponent({
         )}
 
         {props.tab === 'controls' && (
-          <div class="flex flex-col gap-7 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-y-none sm:p-6">
+          <div v-scroll-fade={true} class="flex flex-col gap-7 sm:min-h-0 sm:flex-1 sm:overflow-y-auto sm:overscroll-y-none sm:p-6">
             <FieldGroup label="控制栏">
               <FieldRow label="进度条布局">
                 {({ id }: FieldRowSlotProps) => (

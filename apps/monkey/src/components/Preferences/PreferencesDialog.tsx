@@ -19,8 +19,8 @@ export const PreferencesDialog = defineComponent({
     const state = usePreferencesDialogState()
     const desktop = useMediaQuery('(min-width: 640px)')
     const headerSearchElement = shallowRef<HTMLElement | null>(null)
-    const showShortcutSearch = computed(() => state.section.value?.[0] === 'player' && state.section.value[1] === 'shortcuts')
-    provide(PreferencesSearchTargetKey, computed(() => desktop.value && showShortcutSearch.value ? headerSearchElement.value : null))
+    const isShortcuts = computed(() => state.section.value?.[0] === 'player' && state.section.value[1] === 'shortcuts')
+    provide(PreferencesSearchTargetKey, computed(() => desktop.value && isShortcuts.value ? headerSearchElement.value : null))
     const title = computed(() => {
       if (desktop.value || state.section.value === null)
         return '偏好设置'
@@ -48,6 +48,7 @@ export const PreferencesDialog = defineComponent({
     const navigation = () => (
       <NavigationStack
         immersive={!desktop.value}
+        edgeFade={!desktop.value && !isShortcuts.value}
         showHeader={!desktop.value}
         title={title.value}
         pageKey={pageKey.value}
@@ -70,7 +71,7 @@ export const PreferencesDialog = defineComponent({
                   ),
                   header: () => (
                     <header class="relative flex h-16 shrink-0 items-center justify-end gap-4 px-6">
-                      {showShortcutSearch.value && <div ref={headerSearchElement} class="min-w-0 flex-1" />}
+                      {isShortcuts.value && <div ref={headerSearchElement} class="min-w-0 flex-1" />}
                       <Button
                         variant="ghost"
                         shape="circle"

@@ -18,6 +18,7 @@ import {
   FieldRow,
   formatError,
   Input,
+  PanelScrollArea,
   scrollbar,
   SegmentedControl,
   StatusFeedback,
@@ -394,7 +395,7 @@ const FileBrowserView = defineComponent({
             <DrawerHeader>
               <DrawerTitle>选择位置</DrawerTitle>
             </DrawerHeader>
-            <div class="min-h-0 flex-1 overflow-y-auto overscroll-y-contain bg-(--ui-surface-bg)">
+            <PanelScrollArea density="compact" inset="none" class="flex-1 overscroll-y-contain bg-(--ui-surface-bg)">
               <FileBrowserLocations
                 activeCid={keyword.value ? '' : nav.cid.value}
                 groups={props.locations.groups.value}
@@ -406,7 +407,7 @@ const FileBrowserView = defineComponent({
                 }}
                 onRetry={key => void props.locations.retry(key)}
               />
-            </div>
+            </PanelScrollArea>
           </section>
         ),
       })
@@ -437,7 +438,7 @@ const FileBrowserView = defineComponent({
               </DrawerHeaderStart>
               <DrawerCloseButton label="关闭目录操作" onClick={instance.close} />
             </DrawerHeader>
-            <div class="min-h-0 flex-1 overflow-y-auto overscroll-y-none px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <PanelScrollArea density="compact" class="flex-1 pb-[max(var(--ui-panel-inset-compact),env(safe-area-inset-bottom))]">
               {page.value === 'sort'
                 ? (
                     <div class="-mx-4">
@@ -508,7 +509,7 @@ const FileBrowserView = defineComponent({
                       </FieldGroup>
                     </div>
                   )}
-            </div>
+            </PanelScrollArea>
           </section>
         ),
       })

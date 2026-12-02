@@ -1,4 +1,4 @@
-@reference '../../styles/app.css';
+@reference '../../styles/main.css';
 
 .drive-page {
   --main-content-gutter: max(calc(var(--spacing) * 4), env(safe-area-inset-left), env(safe-area-inset-right));
@@ -16,6 +16,18 @@
     z-index: var(--ui-z-raised);
     inset-block-start: var(--drive-tag-filter-header-top);
     background-color: var(--ui-surface-bg, var(--color-base-100));
+  }
+
+  .tag-filter__header::after {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline: 0;
+    block-size: var(--ui-scroll-fade-compact);
+    pointer-events: none;
+    opacity: var(--ui-scroll-fade-start, 0);
+    content: '';
+
+    @apply ui-scroll-fade-surface;
   }
 
   .tag-filter__list input {
@@ -103,7 +115,6 @@
 }
 
 .drive-header {
-  --drive-edge-direction: to bottom;
   /* 纹理延伸到侧栏背后，侧栏导航仍位于头部之上。 */
   z-index: calc(var(--ui-z-header) - 1);
   padding-top: env(safe-area-inset-top);
@@ -195,7 +206,6 @@
 }
 
 .drive-bottom-dock {
-  --drive-edge-direction: to top;
   isolation: isolate;
 
   &::before {
@@ -216,26 +226,20 @@
 }
 
 /* 实色衬底向内容一侧渐隐，不采样或模糊背后的文件内容。 */
-.drive-header [data-ui-header-content]::before,
-.drive-bottom-dock::before {
-  background: linear-gradient(
-    var(--drive-edge-direction),
-    var(--color-base-100) 0%,
-    var(--color-base-100) 55%,
-    transparent 100%
-  );
+.drive-header [data-ui-header-content]::before {
+  --ui-scroll-fade-color: var(--color-base-100);
+  --ui-scroll-fade-solid: 55%;
+  --ui-scroll-fade-opacity: 100%;
+
+  @apply ui-scroll-fade-surface;
 }
 
 .drive-bottom-dock::before {
-  /* 实心工具栏自带对比度，底沿只保留薄渐变。 */
-  background: linear-gradient(
-    to top,
-    color-mix(in oklab, var(--color-base-100) 32%, transparent) 0%,
-    color-mix(in oklab, var(--color-base-100) 24%, transparent) 30%,
-    color-mix(in oklab, var(--color-base-100) 12%, transparent) 58%,
-    color-mix(in oklab, var(--color-base-100) 4%, transparent) 80%,
-    transparent 100%
-  );
+  --ui-scroll-fade-direction: to top;
+  --ui-scroll-fade-color: var(--color-base-100);
+  --ui-scroll-fade-opacity: 32%;
+
+  @apply ui-scroll-fade-surface;
 }
 
 @variant not-app-compact {
@@ -251,14 +255,7 @@
       width: min(calc(100% + 6rem), 38rem, calc(100dvw - var(--sider-width)));
       transform: translateX(-50%);
       /* 横向留出平缓的承托区，避免径向遮罩在控件周围形成光斑。 */
-      -webkit-mask-image:
-        linear-gradient(to right, transparent, black 20%, black 80%, transparent),
-        linear-gradient(to top, black 35%, rgb(0 0 0 / 0.8) 60%, transparent);
-      mask-image:
-        linear-gradient(to right, transparent, black 20%, black 80%, transparent),
-        linear-gradient(to top, black 35%, rgb(0 0 0 / 0.8) 60%, transparent);
-      -webkit-mask-composite: source-in;
-      mask-composite: intersect;
+      mask-image: linear-gradient(to right, transparent, black 20%, black 80%, transparent);
     }
   }
 }
