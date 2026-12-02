@@ -1,6 +1,6 @@
 import type { Point, PointerMotion } from '../pointerDrag'
 import { describe, expect, it } from 'vitest'
-import { dragIntent, recordPointerMotion, releaseNavigateDrag, releaseVelocity, shouldDismiss } from '../pointerDrag'
+import { dragIntent, recordPointerMotion, releaseNavigationDirection, releaseVelocity, shouldDismiss } from '../pointerDrag'
 
 const still: Point = { x: 0, y: 0 }
 
@@ -26,13 +26,15 @@ function releaseDrag(
   const [latest] = motion
   const offset = { x: latest.x, y: latest.y }
   const velocity = releaseVelocity(motion, releasedAt)
-  return releaseNavigateDrag({ offset, velocity, startOffset, pageDistance, pointerType })
+  return releaseNavigationDirection({ offset, velocity, startOffset, pageDistance, pointerType })
 }
 
 describe('lightbox pointer intent', () => {
-  it('recognizes mouse dominant axis after movement exceeds 5px', () => {
-    expect(dragIntent({ x: -5, y: 0 }, 'mouse')).toBe('tap')
-    expect(dragIntent({ x: 0, y: 5 }, 'mouse')).toBe('tap')
+  it('rejects a mouse click at 3px before locking the drag axis', () => {
+    expect(dragIntent({ x: -2, y: -2 }, 'mouse')).toBe('tap')
+    expect(dragIntent({ x: -4, y: 0 }, 'mouse')).toBe('undecided')
+    expect(dragIntent({ x: 0, y: 3 }, 'mouse')).toBe('undecided')
+    expect(dragIntent({ x: -2.5, y: -2 }, 'mouse')).toBe('undecided')
     expect(dragIntent({ x: -6, y: -6 }, 'mouse')).toBe('navigate')
     expect(dragIntent({ x: -9, y: -8 }, 'mouse')).toBe('navigate')
     expect(dragIntent({ x: -8, y: -9 }, 'mouse')).toBe('dismiss')
@@ -56,7 +58,7 @@ describe('lightbox mouse navigation', () => {
       return [(index + 1) * 24, Math.round(-150 * eased)]
     })
 
-    expect(releaseDrag(moves, 410).direction).toBe(1)
+    expect(releaseDrag(moves, 410)).toBe(1)
   })
 
   it('snaps back after a short 96px paused drag', () => {
@@ -65,25 +67,25 @@ describe('lightbox mouse navigation', () => {
       return [time, Math.round(-96 * time / 350)]
     })
 
-    expect(releaseDrag(moves, 450).direction).toBeUndefined()
-    expect(releaseDrag(moves, 450, { pageDistance: 917 }).direction).toBeUndefined()
+    expect(releaseDrag(moves, 450)).toBeUndefined()
+    expect(releaseDrag(moves, 450, { pageDistance: 917 })).toBeUndefined()
   })
 
   it('switches slides after holding before a quick flick', () => {
     const moves: TimedPoint[] = [[260, -12], [276, -30], [292, -46]]
 
-    expect(releaseDrag(moves, 308).direction).toBe(1)
+    expect(releaseDrag(moves, 308)).toBe(1)
   })
 
   it('switches slides on a 30fps frame-dropped flick', () => {
     const moves: TimedPoint[] = [[40, -16], [80, -36]]
 
-    expect(releaseDrag(moves, 110).direction).toBe(1)
+    expect(releaseDrag(moves, 110)).toBe(1)
   })
 
   it('switches slides on a single-step flick', () => {
-    expect(releaseDrag([[24, -26]], 40).direction).toBe(1)
-    expect(releaseDrag([[24, -26]], 120).direction).toBeUndefined()
+    expect(releaseDrag([[24, -26]], 40)).toBe(1)
+    expect(releaseDrag([[24, -26]], 120)).toBeUndefined()
   })
 
   it.each([60, 120, 240])('recognizes a short continuous mouse flick at %dHz', (rate) => {
@@ -93,47 +95,47 @@ describe('lightbox mouse navigation', () => {
       moves.push([time, Math.round(-0.5 * time)])
     moves.push([48, -24])
 
-    expect(releaseDrag(moves, 54).direction).toBe(1)
+    expect(releaseDrag(moves, 54)).toBe(1)
   })
 
   it('ignores small finger-lift recoil on fast whips unless paused or disproportionate', () => {
-    const micro = releaseDrag([[16, -18], [32, -34], [40, -33]], 48)
-    expect(micro.direction).toBe(1)
-    expect(micro.velocity).toBeLessThan(-500)
+    const micro: TimedPoint[] = [[16, -18], [32, -34], [40, -33]]
+    expect(releaseDrag(micro, 48)).toBe(1)
+    expect(releaseVelocity(recordPath(micro), 48).x).toBeLessThan(-500)
 
-    const whipRecoil = releaseDrag([[16, -55], [32, -110], [40, -106]], 44)
-    expect(whipRecoil.direction).toBe(1)
-    expect(whipRecoil.velocity).toBeLessThan(-2000)
+    const whipRecoil: TimedPoint[] = [[16, -55], [32, -110], [40, -106]]
+    expect(releaseDrag(whipRecoil, 44)).toBe(1)
+    expect(releaseVelocity(recordPath(whipRecoil), 44).x).toBeLessThan(-2000)
 
     const highRateSteps: TimedPoint[] = Array.from({ length: 10 }, (_, index) => [
       (index + 1) * 4,
       -(index + 1) * 9,
     ])
     highRateSteps.push([44, -87])
-    expect(releaseDrag(highRateSteps, 48).direction).toBe(1)
+    expect(releaseDrag(highRateSteps, 48)).toBe(1)
 
     const multiFrameRecoil: TimedPoint[] = [
       ...Array.from({ length: 10 }, (_, index): TimedPoint => [(index + 1) * 4, -(index + 1) * 9]),
       [44, -89],
       [48, -87],
     ]
-    expect(releaseDrag(multiFrameRecoil, 52).direction).toBe(1)
+    expect(releaseDrag(multiFrameRecoil, 52)).toBe(1)
 
     const plateauRecoil: TimedPoint[] = [[16, -55, 0], [32, -110, 0], [36, -110, 2], [40, -108, 3]]
-    expect(releaseDrag(plateauRecoil, 44).direction).toBe(1)
+    expect(releaseDrag(plateauRecoil, 44)).toBe(1)
 
-    const pausedJitter = releaseDrag([[16, -36], [96, -35]], 100)
-    expect(pausedJitter.direction).toBeUndefined()
-    expect(pausedJitter.velocity).toBe(0)
+    const pausedJitter: TimedPoint[] = [[16, -36], [96, -35]]
+    expect(releaseDrag(pausedJitter, 100)).toBeUndefined()
+    expect(releaseVelocity(recordPath(pausedJitter), 100).x).toBe(0)
 
-    expect(releaseDrag([[16, -8], [32, -14], [40, -9]], 44).direction).toBeUndefined()
+    expect(releaseDrag([[16, -8], [32, -14], [40, -9]], 44)).toBeUndefined()
   })
 
   it('does not turn slow-drag micro-jitter or perpendicular pause drift into a flick', () => {
-    expect(releaseDrag([[100, -25], [200, -50], [320, -51], [328, -54]], 336).direction).toBeUndefined()
-    expect(releaseDrag([[200, -50], [400, -50], [404, -49], [408, -51]], 428).direction).toBeUndefined()
-    expect(releaseDrag([[100, -20], [200, -40], [204, -39], [208, -42]], 220, { pointerType: 'touch', pageDistance: 390 }).direction).toBeUndefined()
-    expect(releaseDrag([[16, -60, 0], [95, -60, 1]], 170).direction).toBeUndefined()
+    expect(releaseDrag([[100, -25], [200, -50], [320, -51], [328, -54]], 336)).toBeUndefined()
+    expect(releaseDrag([[200, -50], [400, -50], [404, -49], [408, -51]], 428)).toBeUndefined()
+    expect(releaseDrag([[100, -20], [200, -40], [204, -39], [208, -42]], 220, { pointerType: 'touch', pageDistance: 390 })).toBeUndefined()
+    expect(releaseDrag([[16, -60, 0], [95, -60, 1]], 170)).toBeUndefined()
 
     const dismissJitter = recordPath([[100, 0, 12], [200, 0, 25], [320, 0, 26], [324, 0, 27]])
     expect(shouldDismiss({ x: 0, y: 27 }, releaseVelocity(dismissJitter, 340), 'mouse')).toBe(false)
@@ -145,27 +147,27 @@ describe('lightbox mouse navigation', () => {
   it('cancels a flick when the pointer reverses meaningfully at release', () => {
     const moves: TimedPoint[] = [[16, -24], [32, -44], [40, -34]]
 
-    expect(releaseDrag(moves, 44).direction).toBeUndefined()
+    expect(releaseDrag(moves, 44)).toBeUndefined()
   })
 
   it('keeps fast curved mouse flicks and hold-then-whip single-frame switches', () => {
-    expect(releaseDrag([[150, -100]], 166).direction).toBe(1)
-    expect(releaseDrag([[140, -30]], 150).direction).toBeUndefined()
-    expect(releaseNavigateDrag({
+    expect(releaseDrag([[150, -100]], 166)).toBe(1)
+    expect(releaseDrag([[140, -30]], 150)).toBeUndefined()
+    expect(releaseNavigationDirection({
       offset: { x: -60, y: 20 },
       velocity: { x: -500, y: 700 },
       startOffset: 0,
       pageDistance: 1457,
       pointerType: 'mouse',
-    }).direction).toBe(1)
+    })).toBe(1)
   })
 
   it('handles mid-transition grabs and double-flicks cleanly', () => {
-    expect(releaseDrag([[10, 6], [50, 50]], 205, { startOffset: 900 }).direction).toBe(-1)
-    expect(releaseDrag([[10, 6], [50, 12]], 205, { startOffset: 200 }).direction).toBeUndefined()
-    expect(releaseDrag([[12, -12], [24, -28]], 36, { startOffset: 900 }).direction).toBe(1)
-    expect(releaseDrag([[30, 60], [180, 150]], 300, { startOffset: 200 }).direction).toBe(-1)
-    expect(releaseDrag([[30, -90], [200, -180]], 320, { startOffset: 30 }).direction).toBe(1)
+    expect(releaseDrag([[10, 6], [50, 50]], 205, { startOffset: 900 })).toBe(-1)
+    expect(releaseDrag([[10, 6], [50, 12]], 205, { startOffset: 200 })).toBeUndefined()
+    expect(releaseDrag([[12, -12], [24, -28]], 36, { startOffset: 900 })).toBe(1)
+    expect(releaseDrag([[30, 60], [180, 150]], 300, { startOffset: 200 })).toBe(-1)
+    expect(releaseDrag([[30, -90], [200, -180]], 320, { startOffset: 30 })).toBe(1)
   })
 
   it('requires elapsed time between distinct positions to estimate velocity', () => {
@@ -193,18 +195,18 @@ describe('lightbox touch and pen navigation', () => {
     ['pen', 160, 36, undefined],
     ['touch', 160, -36, undefined],
   ])('uses bounded distance thresholds for slow %s drags on a %dpx stage', (pointerType, pageDistance, x, direction) => {
-    expect(releaseNavigateDrag({
+    expect(releaseNavigationDirection({
       offset: { x, y: 0 },
       velocity: still,
       startOffset: 0,
       pageDistance,
       pointerType,
-    }).direction).toBe(direction)
+    })).toBe(direction)
   })
 
   it('accepts a short touch flick with one move and ignores paused release', () => {
-    expect(releaseDrag([[20, -42, 2]], 31, { pointerType: 'touch', pageDistance: 390 }).direction).toBe(1)
-    expect(releaseDrag([[20, -42, 2]], 100, { pointerType: 'touch', pageDistance: 390 }).direction).toBeUndefined()
+    expect(releaseDrag([[20, -42, 2]], 31, { pointerType: 'touch', pageDistance: 390 })).toBe(1)
+    expect(releaseDrag([[20, -42, 2]], 100, { pointerType: 'touch', pageDistance: 390 })).toBeUndefined()
   })
 
   it.each([60, 120, 240])('recognizes the same short touch flick at %dHz', (rate) => {
@@ -214,18 +216,18 @@ describe('lightbox touch and pen navigation', () => {
       moves.push([time, Math.round(-0.75 * time)])
     moves.push([48, -36])
 
-    expect(releaseDrag(moves, 51, { pointerType: 'touch', pageDistance: 390 }).direction).toBe(1)
+    expect(releaseDrag(moves, 51, { pointerType: 'touch', pageDistance: 390 })).toBe(1)
   })
 
   it('rejects touch flicks that reverse or move too little', () => {
-    expect(releaseDrag([[25, -40], [30, -30]], 30, { pointerType: 'touch', pageDistance: 390 }).direction).toBeUndefined()
-    expect(releaseNavigateDrag({
+    expect(releaseDrag([[25, -40], [30, -30]], 30, { pointerType: 'touch', pageDistance: 390 })).toBeUndefined()
+    expect(releaseNavigationDirection({
       offset: { x: 12, y: 2 },
       velocity: { x: 1200, y: 200 },
       startOffset: 0,
       pageDistance: 390,
       pointerType: 'touch',
-    }).direction).toBeUndefined()
+    })).toBeUndefined()
   })
 })
 

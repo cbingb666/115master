@@ -19,6 +19,7 @@ interface MouseDragStep {
   dx: number
   dy: number
   dt: number
+  buttons?: 0 | 1
 }
 
 async function dispatchMouseDrag(
@@ -50,7 +51,7 @@ async function dispatchMouseDrag(
       type: 'mouseMoved',
       x: x + step.dx * scale,
       y: y + step.dy * scale,
-      buttons: 1,
+      buttons: step.buttons ?? 1,
       timestamp: startTime + step.dt,
     })
   }
@@ -428,7 +429,7 @@ MixedContent.test('连续缩放从当前显示的尺寸继续', async () => {
   }
 })
 
-MixedContent.test('触控板连续横滚只翻一张，惯性经过下一张时也一样', async () => {
+MixedContent.test('触控板横滚带有纵向偏移时仍翻页，惯性只翻一张', async () => {
   const slide = { kind: 'image' as const, src: picture }
   const changes: number[] = []
   const viewer = openLightbox([slide, slide, slide], {
@@ -437,12 +438,84 @@ MixedContent.test('触控板连续横滚只翻一张，惯性经过下一张时�
   })
   try {
     await viewer.image!.whenReady(new AbortController().signal)
-    const firstDelta = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: 1 })
+    const firstDelta = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: 1, deltaY: -8 })
     viewer.image!.element.dispatchEvent(firstDelta)
     await expect(firstDelta.defaultPrevented).toBe(true)
+    viewer.image!.element.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: 20 }))
+    viewer.image!.element.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -20 }))
     for (const deltaX of [4, 18, 32, 40, 36, 30, 22, 16, 8, 4, 1])
       viewer.image!.element.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX }))
     await expect(changes).toEqual([1])
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('原图加载时开始横滑会取消此前等待的点击缩放', async () => {
+  let release!: (src: string) => void
+  const original = new Promise<string>((resolve) => {
+    release = resolve
+  })
+  let originalReady = false
+  const viewer = openLightbox([
+    { kind: 'image', src: picture, originalSrc: () => original },
+    { kind: 'image', src: picture },
+  ], {
+    transition: 'none',
+    onOriginalChange: (_, state) => { originalReady = state.status === 'ready' },
+  })
+  try {
+    const current = viewer.image!
+    await current.whenReady(new AbortController().signal)
+    const image = current.element
+    const fit = image.getBoundingClientRect()
+    const anchor = { bubbles: true, clientX: fit.x + fit.width / 2, clientY: fit.y + fit.height / 2 }
+    image.dispatchEvent(new MouseEvent('click', anchor))
+    image.dispatchEvent(new WheelEvent('wheel', { ...anchor, cancelable: true, deltaX: 24 }))
+    release(originalPicture)
+    await waitFor(() => expect(originalReady).toBe(true))
+
+    image.dispatchEvent(new WheelEvent('wheel', { ...anchor, cancelable: true, deltaX: 72 }))
+    await expect(viewer.index).toBe(1)
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('原图返回时鼠标已经按住，随后拖动仍可翻页', async () => {
+  let release!: (src: string) => void
+  const original = new Promise<string>((resolve) => {
+    release = resolve
+  })
+  let originalReady = false
+  const viewer = openLightbox([
+    { kind: 'image', src: picture, originalSrc: () => original },
+    { kind: 'image', src: picture },
+  ], {
+    transition: 'none',
+    onOriginalChange: (_, state) => { originalReady = state.status === 'ready' },
+  })
+  try {
+    viewer.element.style.width = '300px'
+    viewer.element.style.height = '240px'
+    const image = viewer.image!.element
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(300, 1))
+    const fit = image.getBoundingClientRect()
+    const clientX = fit.x + fit.width / 2
+    const anchor = { bubbles: true, cancelable: true, clientX, clientY: fit.y + fit.height / 2 }
+    const pointer = { ...anchor, pointerId: 42, pointerType: 'mouse' }
+    image.dispatchEvent(new MouseEvent('click', anchor))
+    image.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, buttons: 1 }))
+    release(originalPicture)
+    await waitFor(() => expect(originalReady).toBe(true))
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    await expect(image.getBoundingClientRect().width).toBeCloseTo(300, 1)
+
+    image.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: clientX - 180, buttons: 1 }))
+    image.dispatchEvent(new PointerEvent('pointerup', { ...pointer, clientX: clientX - 180 }))
+    await expect(viewer.index).toBe(1)
   }
   finally {
     viewer.destroy()
@@ -457,10 +530,6 @@ MixedContent.test('短拖后停住会回弹，连续短甩翻页时画面位置�
   try {
     await viewer.image!.whenReady(new AbortController().signal)
     const bounds = viewer.element.getBoundingClientRect()
-    const frame = window.frameElement?.getBoundingClientRect()
-    const scale = frame ? frame.width / window.innerWidth : 1
-    const x = (frame?.x ?? 0) + (bounds.x + bounds.width / 2) * scale
-    const y = (frame?.y ?? 0) + (bounds.y + bounds.height / 2) * scale
     const strokes = [
       { distance: -96, releaseDelay: 0.25, index: 0 },
       { distance: -48, releaseDelay: 0.05, index: 1 },
@@ -468,27 +537,17 @@ MixedContent.test('短拖后停住会回弹，连续短甩翻页时画面位置�
       { distance: 48, releaseDelay: 0.05, index: 1 },
     ]
     for (const { distance, releaseDelay, index } of strokes) {
-      const endX = x + distance * scale
-      const startTime = Date.now() / 1000
-      await session.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1, timestamp: startTime })
-      for (const step of [1, 2, 3, 4]) {
-        await session.send('Input.dispatchMouseEvent', {
-          type: 'mouseMoved',
-          x: x + distance * scale * step / 4,
-          y,
-          buttons: 1,
-          timestamp: startTime + step * 0.012,
-        })
-      }
-      const visible = [...viewer.element.querySelectorAll('.ui-lightbox__slide')].map((element) => {
-        return { element, rect: element.getBoundingClientRect() }
-      }).filter(({ rect }) => rect.right > bounds.left && rect.left < bounds.right)
+      const steps = [1, 2, 3, 4].map(step => ({ dx: distance * step / 4, dy: 0, dt: step * 0.012 }))
       const jumps: number[] = []
-      viewer.element.addEventListener('pointerup', () => {
-        for (const { element, rect } of visible)
-          jumps.push(element.isConnected ? Math.abs(element.getBoundingClientRect().left - rect.left) : Infinity)
-      }, { once: true })
-      await session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: endX, y, button: 'left', clickCount: 1, timestamp: startTime + releaseDelay })
+      await dispatchMouseDrag(session, viewer, steps, releaseDelay, () => {
+        const visible = [...viewer.element.querySelectorAll('.ui-lightbox__slide')].map((element) => {
+          return { element, rect: element.getBoundingClientRect() }
+        }).filter(({ rect }) => rect.right > bounds.left && rect.left < bounds.right)
+        viewer.element.addEventListener('pointerup', () => {
+          for (const { element, rect } of visible)
+            jumps.push(element.isConnected ? Math.abs(element.getBoundingClientRect().left - rect.left) : Infinity)
+        }, { once: true })
+      })
       await expect(viewer.index).toBe(index)
       if (!useReducedMotion().value) {
         await expect(jumps.length).toBeGreaterThan(0)
@@ -605,27 +664,32 @@ MixedContent.test('已放大的预览原位升级，点击原始大小只使用�
 })
 
 MixedContent.test('预览上的一次点击直接缩放至原图倍率，再点恢复贴合', async () => {
+  const preview = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"/>'
   let release!: (src: string) => void
   const original = new Promise<string>((resolve) => {
     release = resolve
   })
-  let displayed = false
-  const viewer = openLightbox([{ kind: 'image', src: picture, originalSrc: () => original }], {
+  let widthAtUpgrade: number | undefined
+  const viewer = openLightbox([{ kind: 'image', src: preview, originalSrc: () => original }], {
     transition: 'none',
-    onOriginalChange: (_, state) => { displayed = state.status === 'ready' },
+    upscaleImagesFrom: 480,
+    onOriginalChange(active, state) {
+      if (state.status === 'ready')
+        widthAtUpgrade = active.image?.element.getBoundingClientRect().width
+    },
   })
   try {
     viewer.element.style.width = '300px'
     viewer.element.style.height = '240px'
     const image = viewer.image!.element
-    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(300, 1))
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(120, 1))
     const fit = image.getBoundingClientRect()
     const anchor = { bubbles: true, clientX: fit.x + fit.width * 0.75, clientY: fit.y + fit.height / 2 }
     image.dispatchEvent(new MouseEvent('click', anchor))
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
     await expect(image.getBoundingClientRect().width).toBeCloseTo(fit.width, 1)
     release(originalPicture)
-    await waitFor(() => expect(displayed).toBe(true))
+    await waitFor(() => expect(widthAtUpgrade).toBeCloseTo(fit.width, 1))
     await waitFor(() => {
       const zoomed = image.getBoundingClientRect()
       expect(zoomed.width).toBeCloseTo(1440, 1)
@@ -797,15 +861,51 @@ MixedContent.test('原图就绪后，回弹拖拽不会吞掉下一次点击缩�
     await expect(viewer.index).toBe(0)
     await expect(image.getBoundingClientRect().width).toBeCloseTo(fitted.width, 1)
 
-    const rect = image.getBoundingClientRect()
-    image.dispatchEvent(new MouseEvent('click', {
-      bubbles: true,
-      cancelable: true,
-      detail: 1,
-      clientX: rect.x + rect.width / 2,
-      clientY: rect.y + rect.height / 2,
-    }))
+    await dispatchMouseDrag(session, viewer, [], 0.02)
     await waitFor(() => expect(image.getBoundingClientRect().width).toBeGreaterThan(fitted.width + 10))
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('鼠标短拖和延迟补发的点击都不会触发放大', async () => {
+  const { cdp } = await import('vitest/browser')
+  const session = cdp() as CDPSession
+  const viewer = openLightbox([{ kind: 'image', src: originalPicture }], { transition: 'none' })
+  try {
+    viewer.element.style.width = '300px'
+    viewer.element.style.height = '240px'
+    const image = viewer.image!.element
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(300, 1))
+    const afterPaint = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    await dispatchMouseDrag(session, viewer, [{ dx: -4, dy: 0, dt: 0.03 }], 0.06)
+    await afterPaint()
+    await expect(image.getBoundingClientRect().width).toBeCloseTo(300, 1)
+
+    const rect = image.getBoundingClientRect()
+    const clientX = rect.x + rect.width / 2
+    const pointer = { bubbles: true, cancelable: true, pointerId: 42, pointerType: 'mouse', clientY: rect.y + rect.height / 2 }
+    function releaseShortDrag() {
+      image.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, clientX, buttons: 1 }))
+      image.dispatchEvent(new PointerEvent('pointermove', { ...pointer, clientX: clientX - 8, buttons: 1 }))
+      image.dispatchEvent(new PointerEvent('pointerup', { ...pointer, clientX: clientX - 8 }))
+    }
+    releaseShortDrag()
+    await afterPaint()
+    const delayed = new PointerEvent('click', { ...pointer, clientX: clientX - 8, detail: 1 })
+    image.dispatchEvent(delayed)
+    await expect(delayed.defaultPrevented).toBe(true)
+
+    releaseShortDrag()
+    image.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, clientX, buttons: 1 }))
+    const previousClick = new PointerEvent('click', { ...pointer, clientX: clientX - 8, detail: 1 })
+    image.dispatchEvent(previousClick)
+    await expect(previousClick.defaultPrevented).toBe(true)
+    image.dispatchEvent(new PointerEvent('pointercancel', { ...pointer, clientX }))
+
+    await dispatchMouseDrag(session, viewer, [], 0.02)
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(1440, 1))
   }
   finally {
     viewer.destroy()
@@ -1007,7 +1107,7 @@ MixedContent.test('鼠标高速单帧拖入缩略图、工具栏、箭头或视�
   }
 })
 
-MixedContent.test('鼠标高速甩动末尾回弹仍可切页与退出', async () => {
+MixedContent.test('鼠标快速甩动前后有轻微偏移也能切页和退出', async () => {
   const { cdp } = await import('vitest/browser')
   const session = cdp() as CDPSession
   const slide = { kind: 'image' as const, src: picture, originalSrc: originalPicture }
@@ -1023,6 +1123,7 @@ MixedContent.test('鼠标高速甩动末尾回弹仍可切页与退出', async (
       session,
       viewer,
       [
+        { dx: 0, dy: 4, dt: 0.005 },
         { dx: -55, dy: 0, dt: 0.016 },
         { dx: -110, dy: 0, dt: 0.032 },
         { dx: -106, dy: 0, dt: 0.04 },
@@ -1035,6 +1136,7 @@ MixedContent.test('鼠标高速甩动末尾回弹仍可切页与退出', async (
       session,
       viewer,
       [
+        { dx: 4, dy: 0, dt: 0.005 },
         { dx: 0, dy: 24, dt: 0.016 },
         { dx: 0, dy: 45, dt: 0.032 },
         { dx: 0, dy: 42, dt: 0.04 },
@@ -1049,14 +1151,44 @@ MixedContent.test('鼠标高速甩动末尾回弹仍可切页与退出', async (
   }
 })
 
-MixedContent.test('鼠标左键释放事件丢失后，悬停移动不会粘连拖拽图片', async () => {
+MixedContent.test('鼠标移动先报告松开，随后收到松手事件仍可翻页和退出', async () => {
+  const { cdp } = await import('vitest/browser')
+  const session = cdp() as CDPSession
+  const slide = { kind: 'image' as const, src: picture }
+  const viewer = openLightbox([slide, slide], { loop: false, transition: 'none' })
+  try {
+    await viewer.image!.whenReady(new AbortController().signal)
+    await dispatchMouseDrag(session, viewer, [
+      { dx: -175, dy: 0, dt: 0.03 },
+      { dx: -180, dy: 0, dt: 0.032, buttons: 0 },
+    ], 0.035)
+    await expect(viewer.index).toBe(1)
+
+    await viewer.image!.whenReady(new AbortController().signal)
+    await dispatchMouseDrag(session, viewer, [
+      { dx: 0, dy: -60, dt: 0.03 },
+      { dx: 0, dy: -65, dt: 0.032, buttons: 0 },
+    ], 0.035)
+    await expect(viewer.element.isConnected).toBe(false)
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('鼠标左键释放事件丢失后，悬停移动不会粘连，补发的点击也不会缩放', async () => {
   const { cdp } = await import('vitest/browser')
   const session = cdp() as CDPSession
   const slide = { kind: 'image' as const, src: picture, originalSrc: originalPicture }
   const viewer = openLightbox([slide, slide], { loop: false, transition: 'none' })
   try {
-    await viewer.image!.whenReady(new AbortController().signal)
-    const stageRect = viewer.element.querySelector<HTMLElement>('.ui-lightbox__stage')!.getBoundingClientRect()
+    const current = viewer.image!
+    await current.whenReady(new AbortController().signal)
+    const stage = viewer.element.querySelector<HTMLElement>('.ui-lightbox__stage')!
+    const stageRect = stage.getBoundingClientRect()
+    const pressed = new Promise<number>((resolve) => {
+      stage.addEventListener('pointerdown', event => resolve(event.pointerId), { once: true })
+    })
     const frame = window.frameElement?.getBoundingClientRect()
     const scale = frame ? frame.width / window.innerWidth : 1
     const startX = (frame?.x ?? 0) + (stageRect.left + stageRect.width * 0.5) * scale
@@ -1070,6 +1202,9 @@ MixedContent.test('鼠标左键释放事件丢失后，悬停移动不会粘连�
     await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: startX - 180 * scale, y: startY, buttons: 0, timestamp: startTime + 0.032 })
     await expect(viewer.index).toBe(0)
     await waitFor(() => expect(viewer.element.querySelector<HTMLElement>('.ui-lightbox__track')?.style.translate).toBe(''))
+    const click = new PointerEvent('click', { bubbles: true, cancelable: true, pointerId: await pressed, pointerType: 'mouse', detail: 1 })
+    current.element.dispatchEvent(click)
+    await expect(click.defaultPrevented).toBe(true)
   }
   finally {
     viewer.destroy()

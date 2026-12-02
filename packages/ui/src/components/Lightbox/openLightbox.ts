@@ -212,7 +212,7 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
   }
 
   function advanceTrack(time: number) {
-    const seconds = trackTime === undefined ? 1 / 60 : Math.max(0, (time - trackTime) / 1000)
+    const seconds = trackTime === undefined ? 1 / 60 : (time - trackTime) / 1000
     trackTime = time
     const moving = advanceSpring(trackSpring, seconds, trackStiffness, 1, 32)
     paintTrack(trackSpring.value)

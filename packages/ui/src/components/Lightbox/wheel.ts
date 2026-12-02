@@ -19,14 +19,17 @@ interface WheelGesture {
 }
 
 type WheelAction
-  = | { kind: 'zoom', factor: number }
+  = | { kind: 'consume' }
+    | { kind: 'zoom', factor: number }
     | { kind: 'pan', x: number, y: number }
     | { kind: 'navigate', direction: -1 | 0 | 1 }
 
 const gestureGap = 180
 const minimumAxisDistance = 4
+const axisConfirmationDistance = 14
 const navigationDistance = 60
 const zoomPerPixel = Math.log(1.5) / 120
+const consumedWheel: WheelAction = { kind: 'consume' }
 const pendingNavigation: WheelAction = { kind: 'navigate', direction: 0 }
 
 export function normalizeWheel(event: WheelInput, area: { width: number, height: number }): WheelDelta {
@@ -56,7 +59,7 @@ function zoomWheel(delta: number): WheelAction {
 function navigateWheel(gesture: WheelGesture, delta: number): WheelAction {
   gesture.horizontal += delta
   if (Math.abs(gesture.horizontal) < navigationDistance)
-    return pendingNavigation
+    return gesture.navigated ? consumedWheel : pendingNavigation
   gesture.navigated = gesture.horizontal > 0 ? 1 : -1
   gesture.horizontal = 0
   return { kind: 'navigate', direction: gesture.navigated }
@@ -80,16 +83,21 @@ export function createLightboxWheel() {
       const reverseDistance = -delta.x * gesture.navigated
       if (view.zoomed || axis !== 'x' || reverseDistance <= 0) {
         gesture.horizontal = 0
-        return pendingNavigation
+        return consumedWheel
       }
+      return navigateWheel(gesture, delta.x)
+    }
+    if (!view.zoomed && gesture.axis === 'x') {
+      gesture.pending = undefined
       return navigateWheel(gesture, delta.x)
     }
     if (axis && axis !== gesture.axis) {
       const prior = gesture.pending?.axis === axis ? gesture.pending : undefined
       const pending = { axis, x: (prior?.x ?? 0) + delta.x, y: (prior?.y ?? 0) + delta.y }
-      if (Math.abs(pending[axis]) < (gesture.axis ? 14 : minimumAxisDistance)) {
+      const distance = view.zoomed && !gesture.axis ? minimumAxisDistance : axisConfirmationDistance
+      if (Math.abs(pending[axis]) < distance) {
         gesture.pending = pending
-        return axis === 'x' ? pendingNavigation : undefined
+        return axis === 'x' ? consumedWheel : undefined
       }
       gesture.axis = axis
       gesture.horizontal = 0

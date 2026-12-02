@@ -14,6 +14,7 @@ const releaseGraceMs = 24
 const recoilLimitPx = 6
 const minVelocityDistance = 8
 const minVelocitySpanMs = 16
+const mouseClickSlop = 3
 
 function dragThresholds(pointerType: string) {
   return pointerType === 'touch'
@@ -46,8 +47,10 @@ export function dragIntent(offset: Point, pointerType: string) {
   const y = Math.abs(offset.y)
   const { slop } = dragThresholds(pointerType)
   if (pointerType === 'mouse') {
-    if (Math.max(x, y) <= slop)
+    if (Math.hypot(x, y) < mouseClickSlop)
       return 'tap'
+    if (Math.max(x, y) <= slop)
+      return 'undecided'
     return x >= y ? 'navigate' : 'dismiss'
   }
   if (Math.max(x, y) < slop)
@@ -143,15 +146,15 @@ export function releaseVelocity(motion: PointerMotion, releasedAt: number): Poin
   return { x: axisVelocity(motion, 'x', releasedAt), y: axisVelocity(motion, 'y', releasedAt) }
 }
 
-export function releaseNavigateDrag({ offset, velocity, startOffset, pageDistance, pointerType }: {
+export function releaseNavigationDirection({ offset, velocity, startOffset, pageDistance, pointerType }: {
   offset: Point
   velocity: Point
   startOffset: number
   pageDistance: number
   pointerType: string
-}): { direction: -1 | 1 | undefined, velocity: number } {
+}): -1 | 1 | undefined {
   const { navigateRatio, navigateMin, navigateMax, flickDistance, flickSpeed } = dragThresholds(pointerType)
-  const threshold = Math.min(pageDistance / 2, Math.min(navigateMax, Math.max(navigateMin, pageDistance * navigateRatio)))
+  const threshold = Math.min(navigateMax, Math.max(navigateMin, pageDistance * navigateRatio))
   const axisMatch = pointerType === 'mouse'
     ? Math.abs(offset.x) >= Math.abs(offset.y) * 0.6
     : Math.abs(velocity.x) >= Math.abs(velocity.y)
@@ -159,12 +162,12 @@ export function releaseNavigateDrag({ offset, velocity, startOffset, pageDistanc
     && Math.abs(offset.x) >= flickDistance
     && velocity.x * Math.sign(offset.x) >= flickSpeed
   if (flick)
-    return { direction: offset.x < 0 ? 1 : -1, velocity: velocity.x }
+    return offset.x < 0 ? 1 : -1
 
   const totalOffset = startOffset + Math.max(-pageDistance, Math.min(pageDistance, offset.x))
   if (Math.abs(totalOffset) >= pageDistance / 2 || (Math.abs(totalOffset) >= threshold && Math.abs(offset.x) >= threshold && Math.sign(offset.x) === Math.sign(totalOffset)))
-    return { direction: totalOffset < 0 ? 1 : -1, velocity: velocity.x }
-  return { direction: undefined, velocity: 0 }
+    return totalOffset < 0 ? 1 : -1
+  return undefined
 }
 
 export function shouldDismiss(offset: Point, velocity: Point, pointerType: string) {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createLightboxWheel } from '../wheel'
 
+const consumed = { kind: 'consume' }
+
 function wheel() {
   const read = createLightboxWheel()
   return (
@@ -18,15 +20,29 @@ function wheel() {
 }
 
 describe('滚轮手势', () => {
+  it('横滑起步的纵向偏移不会触发缩放', () => {
+    const read = wheel()
+    expect(read({ deltaX: 1, deltaY: -8 })).toBeUndefined()
+    expect(read({ deltaX: 16, deltaY: -4, timeStamp: 16 })).toEqual({ kind: 'navigate', direction: 0 })
+    expect(read({ deltaX: 44, timeStamp: 32 })).toEqual({ kind: 'navigate', direction: 1 })
+  })
+
+  it('贴合时已开始的横滑在翻页前也会吸收纵向偏移', () => {
+    const read = wheel()
+    expect(read({ deltaX: -16 })).toEqual({ kind: 'navigate', direction: 0 })
+    expect(read({ deltaY: -20, timeStamp: 16 })).toEqual({ kind: 'navigate', direction: 0 })
+    expect(read({ deltaX: -44, timeStamp: 32 })).toEqual({ kind: 'navigate', direction: -1 })
+    expect(read({ deltaY: -120, timeStamp: 240 })).toEqual({ kind: 'zoom', factor: 1.5 })
+  })
+
   it('累积横向位移翻一张，换页并缩放后仍吸收惯性尾巴', () => {
     const read = wheel()
-    const held = { kind: 'navigate', direction: 0 }
-    expect(read({ deltaX: 2, deltaY: 0.5 })).toEqual(held)
-    expect(read({ deltaX: -2, timeStamp: 16 })).toEqual(held)
-    expect(read({ deltaX: 32, deltaY: 3, timeStamp: 32 })).toEqual(held)
+    expect(read({ deltaX: 2, deltaY: 0.5 })).toEqual(consumed)
+    expect(read({ deltaX: -2, timeStamp: 16 })).toEqual(consumed)
+    expect(read({ deltaX: 32, deltaY: 3, timeStamp: 32 })).toEqual({ kind: 'navigate', direction: 0 })
     expect(read({ deltaX: 30, timeStamp: 48 })).toEqual({ kind: 'navigate', direction: 1 })
-    expect(read({ deltaX: 60, timeStamp: 180 })).toEqual(held)
-    expect(read({ deltaX: 50, timeStamp: 290 }, true)).toEqual(held)
+    expect(read({ deltaX: 60, timeStamp: 180 })).toEqual(consumed)
+    expect(read({ deltaX: 50, timeStamp: 290 }, true)).toEqual(consumed)
     expect(read({ deltaX: -70, timeStamp: 500 })).toEqual({ kind: 'navigate', direction: -1 })
   })
 
@@ -36,17 +52,17 @@ describe('滚轮手势', () => {
     const tail = [[18, -12], [7, -13], [3, -7], [1, -4], [0, -2]].map(
       ([deltaX, deltaY], index) => read({ deltaX, deltaY, timeStamp: (index + 1) * 16 }),
     )
-    expect(tail).toEqual(Array.from({ length: 5 }, () => ({ kind: 'navigate', direction: 0 })))
+    expect(tail).toEqual(Array.from({ length: 5 }, () => consumed))
   })
 
   it('细小来回抖动会被吸收，明确的反向横滑可立即返回', () => {
     const read = wheel()
     expect(read({ deltaX: 80 })).toEqual({ kind: 'navigate', direction: 1 })
     for (let index = 1; index <= 20; index++) {
-      expect(read({ deltaX: index % 2 ? -3.5 : 3.5, timeStamp: index * 8 })).toEqual({ kind: 'navigate', direction: 0 })
+      expect(read({ deltaX: index % 2 ? -3.5 : 3.5, timeStamp: index * 8 })).toEqual(consumed)
     }
     expect(read({ deltaX: -110, timeStamp: 176 })).toEqual({ kind: 'navigate', direction: -1 })
-    expect(read({ deltaX: -80, timeStamp: 192 })).toEqual({ kind: 'navigate', direction: 0 })
+    expect(read({ deltaX: -80, timeStamp: 192 })).toEqual(consumed)
     expect(read({ deltaX: 80, timeStamp: 208 })).toEqual({ kind: 'navigate', direction: 1 })
   })
 
@@ -56,17 +72,14 @@ describe('滚轮手势', () => {
     const moves = [-30, -20, 4, -15, -20, -30, -45].map(
       (deltaX, index) => read({ deltaX, timeStamp: (index + 1) * 16 }),
     )
-    expect(moves).toEqual([0, 0, 0, 0, 0, -1, 0].map(direction => ({ kind: 'navigate', direction })))
+    expect(moves).toEqual([consumed, consumed, consumed, consumed, consumed, { kind: 'navigate', direction: -1 }, consumed])
   })
 
   it('细粒度的反向输入累积到相同距离会翻页', () => {
     const read = wheel()
     expect(read({ deltaX: 80 })).toEqual({ kind: 'navigate', direction: 1 })
     for (let index = 1; index <= 20; index++) {
-      expect(read({ deltaX: -3.5, timeStamp: index * 8 })).toEqual({
-        kind: 'navigate',
-        direction: index === 18 ? -1 : 0,
-      })
+      expect(read({ deltaX: -3.5, timeStamp: index * 8 })).toEqual(index === 18 ? { kind: 'navigate', direction: -1 } : consumed)
     }
   })
 
@@ -89,7 +102,7 @@ describe('滚轮手势', () => {
     })
     expect(read({ deltaX: 32, timeStamp: 32 })).toEqual({ kind: 'navigate', direction: 1 })
     expect(read({ deltaY: -120, ctrlKey: true, timeStamp: 48 })).toEqual({ kind: 'zoom', factor: 1.5 })
-    expect(read({ deltaX: 100, timeStamp: 64 }, true)).toEqual({ kind: 'navigate', direction: 0 })
+    expect(read({ deltaX: 100, timeStamp: 64 }, true)).toEqual(consumed)
   })
 
   it('竖向像素增量平滑可逆，并能转换行和页面单位', () => {
@@ -101,5 +114,12 @@ describe('滚轮手势', () => {
     expect(read({ deltaY: -7.5, deltaMode: 1, timeStamp: 32 })).toEqual(inward)
     expect(read({ deltaY: 1, deltaMode: 2, timeStamp: 48 })).toEqual(outward)
     expect(read({ deltaY: 1, deltaMode: 2, shiftKey: true, timeStamp: 250 }, true)).toEqual({ kind: 'pan', x: 240, y: 0 })
+  })
+
+  it('竖滚起步的横向偏移不会阻断缩放', () => {
+    const read = wheel()
+    expect(read({ deltaX: 8, deltaY: -1 })).toEqual(consumed)
+    expect(read({ deltaY: -8, timeStamp: 16 })).toBeUndefined()
+    expect(read({ deltaY: -8, timeStamp: 32 })).toEqual({ kind: 'zoom', factor: expect.closeTo(1.5 ** (16 / 120), 8) })
   })
 })
