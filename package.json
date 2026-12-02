@@ -19,7 +19,7 @@
   },
   "scripts": {
     "build": "turbo run build",
-    "dev": "turbo run dev --concurrency=16",
+    "dev": "turbo watch @115master/monkey#dev @115master/mcp#build --concurrency=16",
     "type-check": "turbo run type-check",
     "test": "turbo run test",
     "playwright:115-live": "node packages/playwright115/src/cli.ts",
@@ -44,7 +44,7 @@
     "clean:cache": "pnpm --include-workspace-root -r exec rm -rf .turbo .rollup.cache node_modules/.vite node_modules/.tmp node_modules/.cache/eslint",
     "clean:artifacts": "rm -rf .audit output/playwright .playwright-cli dist",
     "clean": "pnpm -r --if-present run clean && pnpm clean:cache && rm -rf node_modules",
-    "dev:mock": "turbo run dev:mock --filter=@115master/monkey",
+    "dev:mock": "turbo watch dev:mock --filter=@115master/monkey",
     "generate:user-demo": "turbo run generate:user-demo --filter=@115master/monkey"
   },
   "devDependencies": {

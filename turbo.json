@@ -127,7 +127,8 @@
     "dev:mock": {
       "dependsOn": ["^build"],
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "interruptible": true
     },
     "generate:user-demo": {
       "dependsOn": ["^build"],
@@ -139,6 +140,13 @@
       "passThroughEnv": ["BRANCH_PORT"],
       "cache": false,
       "persistent": true
+    },
+    "@115master/monkey#dev": {
+      "dependsOn": ["^build"],
+      "passThroughEnv": ["BRANCH_PORT"],
+      "cache": false,
+      "persistent": true,
+      "interruptible": true
     },
     "@115master/ui#dev": {
       "dependsOn": ["build"],
