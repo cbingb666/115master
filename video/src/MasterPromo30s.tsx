@@ -1,69 +1,32 @@
 import React from 'react'
-import { Audio, interpolate, Sequence, staticFile, useCurrentFrame } from 'remotion'
-import { Act1PainHook } from './scenes/Act1PainHook'
-import { Act2SpaceHero } from './scenes/Act2SpaceHero'
-import { Act3XPlayerHero } from './scenes/Act3XPlayerHero'
-import { Act4EcosystemCut } from './scenes/Act4EcosystemCut'
-import { Act5McpHero } from './scenes/Act5McpHero'
-import { Act6LogoFinale } from './scenes/Act6LogoFinale'
+import { AbsoluteFill, Audio, Sequence, staticFile } from 'remotion'
+import { Chapter1Hook } from './scenes/Chapter1Hook'
+import { Chapter2Player } from './scenes/Chapter2Player'
+import { Chapter3Gallery } from './scenes/Chapter3Gallery'
+import { Chapter4Finale } from './scenes/Chapter4Finale'
 import { COLORS } from './theme'
-import { ACTS } from './timeline'
+import { CHAPTERS } from './timeline'
 
-/**
- * 115Master 30 秒创意演示短片主合成（100% 真实界面实拍 + 三色极简视觉）
- */
 export const MasterPromo30s: React.FC = () => {
-  const frame = useCurrentFrame()
-
-  /** 转场鼓点极短纯白微闪（克制不花哨） */
-  const cutPoints = [ACTS.act2.from, ACTS.act3.from, ACTS.act4.from, ACTS.act5.from, ACTS.act6.from]
-  let impactFlash = 0
-  for (const cut of cutPoints) {
-    const dist = Math.abs(frame - cut)
-    if (dist <= 2) {
-      impactFlash = Math.max(impactFlash, interpolate(dist, [0, 2], [0.22, 0]))
-    }
-  }
-
   return (
-    <div style={{ width: '100%', height: '100%', background: COLORS.bg, position: 'relative' }}>
-      <Audio src={staticFile('audio/soundtrack.wav')} volume={0.96} />
+    <AbsoluteFill style={{ background: COLORS.bg }}>
+      <Audio src={staticFile('audio/soundtrack.wav')} volume={1} />
 
-      <Sequence from={ACTS.act1.from} durationInFrames={ACTS.act1.durationInFrames} name="Act 1: Hook & Reveal">
-        <Act1PainHook />
+      <Sequence from={CHAPTERS.ch1.from} durationInFrames={CHAPTERS.ch1.durationInFrames} name="Ch1-Hook-And-FastCut">
+        <Chapter1Hook />
       </Sequence>
 
-      <Sequence from={ACTS.act2.from} durationInFrames={ACTS.act2.durationInFrames} name="Act 2: Space Hero">
-        <Act2SpaceHero />
+      <Sequence from={CHAPTERS.ch2.from} durationInFrames={CHAPTERS.ch2.durationInFrames} name="Ch2-XPlayer-Hero">
+        <Chapter2Player />
       </Sequence>
 
-      <Sequence from={ACTS.act3.from} durationInFrames={ACTS.act3.durationInFrames} name="Act 3: XPlayer Hero">
-        <Act3XPlayerHero />
+      <Sequence from={CHAPTERS.ch3.from} durationInFrames={CHAPTERS.ch3.durationInFrames} name="Ch3-Image-Gallery">
+        <Chapter3Gallery />
       </Sequence>
 
-      <Sequence from={ACTS.act4.from} durationInFrames={ACTS.act4.durationInFrames} name="Act 4: Ecosystem Cut">
-        <Act4EcosystemCut />
+      <Sequence from={CHAPTERS.ch4.from} durationInFrames={CHAPTERS.ch4.durationInFrames} name="Ch4-MCP-Bento-Finale">
+        <Chapter4Finale />
       </Sequence>
-
-      <Sequence from={ACTS.act5.from} durationInFrames={ACTS.act5.durationInFrames} name="Act 5: MCP Hero">
-        <Act5McpHero />
-      </Sequence>
-
-      <Sequence from={ACTS.act6.from} durationInFrames={ACTS.act6.durationInFrames} name="Act 6: Logo Finale">
-        <Act6LogoFinale />
-      </Sequence>
-
-      {impactFlash > 0 && (
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background: `rgba(255, 255, 255, ${impactFlash})`,
-            pointerEvents: 'none',
-            zIndex: 99,
-          }}
-        />
-      )}
-    </div>
+    </AbsoluteFill>
   )
 }

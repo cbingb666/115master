@@ -2,11 +2,11 @@
   "name": "115master-promo-video",
   "version": "1.0.0",
   "private": true,
-  "description": "115Master 30s 创意快节奏对比演示短片 (Remotion)",
+  "description": "115Master 32 秒宣传短片 (Remotion)",
   "scripts": {
     "studio": "remotion studio src/index.ts",
     "capture": "node scripts/capture-real-ui.mjs && node scripts/capture-drag-move.mjs && node scripts/capture-gallery.mjs",
-    "audio": "node scripts/generate-audio.mjs",
+    "audio": "node scripts/prepare-audio.mjs",
     "stills": "node scripts/render-stills.mjs",
     "render": "remotion render src/index.ts MasterPromo30s out/115master-promo-30s.mp4 --codec=h264 --crf=18",
     "build:all": "pnpm audio && pnpm stills && pnpm render",

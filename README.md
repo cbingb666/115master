@@ -18,7 +18,7 @@
     <picture><img src="./.github/img/promo-cover.jpg" alt="宣传片封面，展示 Space、XPlayer、画廊和文件拖拽" width="960" /></picture>
   </summary>
 
-https://github.com/user-attachments/assets/8002fe60-930f-4d49-b018-33b60b98741b
+https://github.com/user-attachments/assets/5b110f56-a02a-4a30-ba41-eddf5bced5ce
 
 </details>
 

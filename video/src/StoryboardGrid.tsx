@@ -5,34 +5,34 @@ import { COLORS, FONT_MONO, FONT_SANS, RADIUS } from './theme'
 
 const PANELS = [
   {
-    file: 'stills/01-act1-brand-intro.png',
-    tag: 'ACT 1  00:00.5',
-    title: '片头钩子：115网盘还能这么用？',
+    file: 'stills/01-ch1-theme-split.png',
+    tag: 'CH 1  00:02.5',
+    title: '浅色深色一刀对切',
   },
   {
-    file: 'stills/02-act2-space-hero.png',
-    tag: 'ACT 2  00:05.1',
-    title: '英雄镜头 #1  真实三封面 4K 电影库',
+    file: 'stills/02-ch1-morph-drag.png',
+    tag: 'CH 1  00:05.2',
+    title: '4 拍 4 形态 文件拖拽高亮',
   },
   {
-    file: 'stills/03-act3-xplayer-color.png',
-    tag: 'ACT 3  00:11.5',
-    title: '英雄镜头 #2  真实人像调节与美颜',
+    file: 'stills/03-ch2-beauty-split.png',
+    tag: 'CH 2  00:12.3',
+    title: '真实人像光刃焕亮调色美颜',
   },
   {
-    file: 'stills/04-act3-xplayer-sub.png',
-    tag: 'ACT 3  00:14.8',
-    title: '纯净单语中文字幕实时高亮',
+    file: 'stills/04-ch3-gallery-filmstrip.png',
+    tag: 'CH 3  00:17.4',
+    title: '5 图胶片条 Match-Cut 展开画廊',
   },
   {
-    file: 'stills/05-act4-gallery-hero.png',
-    tag: 'ACT 4  00:18.3',
-    title: '重点展示  原图画廊与无损缩放',
+    file: 'stills/05-ch4-mcp-live.png',
+    tag: 'CH 4  00:27.4',
+    title: 'AI MCP 独立顶栏与真机联动',
   },
   {
-    file: 'stills/06-act5-mcp-hero.png',
-    tag: 'ACT 5  00:23.5',
-    title: '英雄镜头 #3  接入 AI 助手管理网盘',
+    file: 'stills/06-ch4-bento-grid.png',
+    tag: 'CH 4  00:29.7',
+    title: '2×2 动态 Bento 全家桶收束',
   },
 ]
 
@@ -57,10 +57,10 @@ export const StoryboardGrid: React.FC = () => {
           <LogoMark size={46} />
           <div>
             <div style={{ fontSize: 32, fontWeight: 900, letterSpacing: '-0.02em' }}>
-              115Master 30s 真实实拍分镜总览
+              115Master 全新节奏重构分镜总览
             </div>
             <div style={{ fontSize: 17, color: COLORS.muted }}>
-              120 BPM 帧级精准卡点，真实人像美颜、原图图片画廊与无框极简三色视觉
+              Apple 广告风 Deep Groove 打击乐，微距特写、双焦点分屏、胶片 Match-Cut 与 Bento 收束
             </div>
           </div>
         </div>
@@ -73,7 +73,7 @@ export const StoryboardGrid: React.FC = () => {
             letterSpacing: '0.08em',
           }}
         >
-          FRAME-LOCKED 120 BPM
+          16 BARS / 120 BPM
         </div>
       </div>
 
