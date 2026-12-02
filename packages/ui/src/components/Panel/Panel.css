@@ -10,6 +10,8 @@
 
 @layer components {
   .ui-panel-scroll-area {
+    --_ui-panel-block-inset: 0px;
+
     min-inline-size: 0;
     min-block-size: 0;
   }
@@ -20,11 +22,79 @@
   }
 
   .ui-panel-scroll-area--block-inset {
-    padding-block: var(--ui-panel-inset-standard);
+    --_ui-panel-block-inset: var(--ui-panel-inset-standard);
+
+    padding-block: var(--_ui-panel-block-inset);
   }
 
   .ui-panel-scroll-area--block-inset.ui-panel--compact {
-    padding-block: var(--ui-panel-inset-compact);
+    --_ui-panel-block-inset: var(--ui-panel-inset-compact);
+  }
+
+  .ui-panel-scroll-frame {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-inline-size: 0;
+    min-block-size: 0;
+  }
+
+  .ui-panel-scroll-frame--immersive {
+    --_ui-panel-chrome-fade: var(--ui-scroll-chrome-fade);
+
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
+  }
+
+  .ui-panel-scroll-frame--immersive > .ui-panel-scroll-area {
+    --_ui-panel-bottom-inset: max(
+      var(--_ui-panel-block-inset),
+      var(--_ui-panel-chrome-fade),
+      env(safe-area-inset-bottom, 0px)
+    );
+    --ui-scrollbar-track-inset-start: max(0.5rem, var(--ui-panel-header-height));
+    --ui-scrollbar-track-inset-end: max(0.5rem, var(--_ui-panel-bottom-inset));
+
+    isolation: isolate;
+    flex: 1 1 auto;
+    padding-block: calc(var(--ui-panel-header-height) + var(--_ui-panel-block-inset)) var(--_ui-panel-bottom-inset);
+    scroll-padding-block: calc(var(--ui-panel-header-height) + var(--_ui-panel-chrome-fade))
+      var(--_ui-panel-bottom-inset);
+  }
+
+  .ui-panel-scroll-frame--immersive > .ui-panel-scroll-frame__header {
+    position: absolute;
+    z-index: var(--ui-z-raised);
+    inset-block-start: 0;
+    inset-inline: 0;
+  }
+
+  .ui-panel-scroll-frame--immersive::before,
+  .ui-panel-scroll-frame--immersive > .ui-panel-scroll-frame__header::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    @apply ui-scroll-fade-translucent;
+  }
+
+  .ui-panel-scroll-frame--immersive > .ui-panel-scroll-frame__header::before {
+    z-index: var(--ui-z-under);
+    inset-block: 0 calc(-1 * var(--_ui-panel-chrome-fade));
+    --ui-scroll-fade-solid: calc(100% - var(--_ui-panel-chrome-fade));
+  }
+
+  .ui-panel-scroll-frame--immersive::before {
+    z-index: var(--ui-z-raised);
+    inset-block-end: 0;
+    block-size: var(--_ui-panel-chrome-fade);
+    --ui-scroll-fade-direction: to top;
+  }
+
+  @media (forced-colors: active) {
+    .ui-panel-scroll-frame--immersive {
+      --_ui-panel-chrome-fade: 0px;
+    }
   }
 
   .ui-panel-footer {

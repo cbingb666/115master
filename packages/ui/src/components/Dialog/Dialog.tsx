@@ -71,9 +71,9 @@ const props = {
     type: String as PropType<DialogMaterial>,
     default: 'panel',
   },
-  /** Fade the fixed header and actions into the scrolling content. */
+  /** Fade the fixed header and actions into the scrolling content, optionally through a translucent material. */
   immersive: {
-    type: Boolean,
+    type: [Boolean, String] as PropType<boolean | 'translucent'>,
     default: true,
   },
   /** Reserve content space for the header and actions; disable for self-contained layouts. */

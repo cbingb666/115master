@@ -6,6 +6,7 @@ import type { ButtonColor } from '../Button/Button'
 import type {
   DialogCloseReason,
   DialogMaterial,
+  DialogProps,
   DialogSize,
 } from '../Dialog/Dialog'
 import type { DrawerPlacement, DrawerSize } from '../Drawer/Drawer'
@@ -61,7 +62,7 @@ export interface DialogOptions {
   size?: DialogSize
   material?: DialogMaterial
   /** Fades the fixed header and footer into the content. Defaults to true. */
-  immersive?: boolean
+  immersive?: DialogProps['immersive']
   /** Automatically reserves content space; disable for layouts that own their spacing. */
   inset?: boolean
   /** Keeps the previous native modal visible and inert behind this Dialog. */

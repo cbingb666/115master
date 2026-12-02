@@ -151,6 +151,10 @@
     --ui-dialog-immersive-fade: var(--ui-scroll-fade-compact);
   }
 
+  .ui-dialog[data-ui-dialog-immersive='translucent'] {
+    --ui-dialog-immersive-fade: var(--ui-scroll-chrome-fade);
+  }
+
   .ui-dialog--immersive .ui-dialog__panel {
     position: relative;
   }
@@ -224,8 +228,6 @@
     right: 0;
     bottom: calc(-1 * var(--ui-dialog-immersive-fade));
     --ui-scroll-fade-solid: calc(100% - var(--ui-dialog-immersive-fade));
-
-    @apply ui-scroll-fade-surface;
   }
 
   .ui-dialog--immersive .ui-dialog__actions::before {
@@ -234,8 +236,16 @@
     bottom: 0;
     --ui-scroll-fade-solid: calc(100% - var(--ui-dialog-immersive-fade));
     --ui-scroll-fade-direction: to top;
+  }
 
+  .ui-dialog[data-ui-dialog-immersive='true']
+    :is(.ui-dialog__top, .ui-dialog__immersive-header, .ui-dialog__actions)::before {
     @apply ui-scroll-fade-surface;
+  }
+
+  .ui-dialog[data-ui-dialog-immersive='translucent']
+    :is(.ui-dialog__top, .ui-dialog__immersive-header, .ui-dialog__actions)::before {
+    @apply ui-scroll-fade-translucent;
   }
 
   @media (forced-colors: active) {

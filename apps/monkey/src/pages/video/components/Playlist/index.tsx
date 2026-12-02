@@ -170,32 +170,34 @@ const Playlist = defineComponent({
 
       return (
         <div class="app-playlist text-base-content relative box-border flex h-full min-h-0 flex-col">
-          <DrawerHeader data-app-playlist-header="">
-            <DrawerHeaderStart>
-              <DrawerTitle>播放列表</DrawerTitle>
-              {count > 0 && (
-                <Pill
-                  variant="soft"
-                  size="xs"
-                  class="ui-text-muted shrink-0 text-xs font-medium tabular-nums"
-                  aria-label={currentIndex.value >= 0 ? `第 ${currentIndex.value + 1} 项，共 ${count} 项` : `共 ${count} 项`}
-                >
-                  {currentIndex.value >= 0 ? `${currentIndex.value + 1} / ${count}` : count}
-                </Pill>
-              )}
-            </DrawerHeaderStart>
-            <DrawerCloseButton label="关闭播放列表" onClick={() => emit('close')} />
-          </DrawerHeader>
-
           <PanelScrollArea
             ref={viewport}
-            edgeFade="media"
             role={loading.value ? 'status' : 'region'}
             aria-label={loading.value ? undefined : '播放列表内容'}
             tabindex={loading.value ? undefined : 0}
             class="flex flex-1 flex-col gap-5"
           >
-            {body()}
+            {{
+              header: () => (
+                <DrawerHeader data-app-playlist-header="">
+                  <DrawerHeaderStart>
+                    <DrawerTitle>播放列表</DrawerTitle>
+                    {count > 0 && (
+                      <Pill
+                        variant="soft"
+                        size="xs"
+                        class="ui-text-muted shrink-0 text-xs font-medium tabular-nums"
+                        aria-label={currentIndex.value >= 0 ? `第 ${currentIndex.value + 1} 项，共 ${count} 项` : `共 ${count} 项`}
+                      >
+                        {currentIndex.value >= 0 ? `${currentIndex.value + 1} / ${count}` : count}
+                      </Pill>
+                    )}
+                  </DrawerHeaderStart>
+                  <DrawerCloseButton label="关闭播放列表" onClick={() => emit('close')} />
+                </DrawerHeader>
+              ),
+              default: body,
+            }}
           </PanelScrollArea>
         </div>
       )

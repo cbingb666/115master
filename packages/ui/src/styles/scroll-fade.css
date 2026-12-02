@@ -4,6 +4,7 @@
     --ui-scroll-fade-standard: 1.75rem;
     --ui-scroll-fade-compact: 1rem;
     --ui-scroll-fade-media: 3.25rem;
+    --ui-scroll-chrome-fade: min(10dvh, var(--ui-scroll-fade-media));
     --ui-scroll-fade-quarter: 0.84375;
     --ui-scroll-fade-half: 0.5;
     --ui-scroll-fade-three-quarters: 0.15625;
@@ -87,5 +88,20 @@
 
   @media (forced-colors: active) {
     background-image: none;
+  }
+}
+
+@utility ui-scroll-fade-translucent {
+  @apply ui-scroll-fade-surface;
+  --ui-scroll-fade-opacity: 80%;
+
+  pointer-events: none;
+
+  @media (prefers-contrast: more) {
+    --ui-scroll-fade-opacity: 100%;
+  }
+
+  @media (forced-colors: active) {
+    background-color: Canvas;
   }
 }

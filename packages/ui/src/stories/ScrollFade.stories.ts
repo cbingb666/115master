@@ -9,7 +9,7 @@ const meta = preview.meta({
     controls: { disable: true },
     docs: {
       description: {
-        component: '在原生纵向滚动容器上使用 v-scroll-fade。普通列表使用标准淡出，空间紧凑的弹出层使用 compact，带大幅缩略图的列表使用 media。PanelScrollArea 可与 DrawerHeader 和 PanelFooter 组合。',
+        component: '在原生纵向滚动容器上使用 v-scroll-fade。普通列表使用标准淡出，空间紧凑的弹出层使用 compact，带大幅缩略图的列表使用 media。播放列表通过 PanelScrollArea 的 header 插槽固定头部，内容滚过半透明边缘。Dialog 设置 immersive=translucent 时使用相同材质。',
       },
     },
   },
@@ -106,17 +106,21 @@ export const ScrollEdges = meta.story({
   },
 })
 
-export const MediaPanel = meta.story({
-  name: '带缩略图的列表',
-  render: () => ({
+function renderMediaPanel(translucent: boolean) {
+  return {
     components: { Button, DrawerHeader, DrawerTitle, PanelFooter, PanelScrollArea },
-    setup: () => ({ longList: ref(true) }),
+    setup: () => ({ longList: ref(true), translucent }),
     template: `
       <section class="ui-surface-panel my-4 flex h-96 max-w-sm flex-col rounded-xl" aria-label="媒体面板示例">
-        <DrawerHeader>
+        <DrawerHeader v-if="!translucent">
           <DrawerTitle>播放列表</DrawerTitle>
         </DrawerHeader>
-        <PanelScrollArea edge-fade="media" role="region" aria-label="播放列表内容" tabindex="0" class="flex-1">
+        <PanelScrollArea :edge-fade="translucent ? undefined : 'media'" role="region" aria-label="播放列表内容" tabindex="0" class="flex-1">
+          <template v-if="translucent" #header>
+            <DrawerHeader>
+              <DrawerTitle>播放列表</DrawerTitle>
+            </DrawerHeader>
+          </template>
           <ol class="grid gap-4">
             <li v-for="index in (longList ? 8 : 1)" :key="index" class="flex items-center gap-3 text-sm">
               <div aria-hidden="true" class="aspect-video w-32 shrink-0 rounded-lg bg-gradient-to-br"
@@ -131,7 +135,12 @@ export const MediaPanel = meta.story({
         </PanelFooter>
       </section>
     `,
-  }),
+  }
+}
+
+export const MediaPanel = meta.story({
+  name: '带缩略图的列表',
+  render: () => renderMediaPanel(false),
   play: async ({ canvas, userEvent }) => {
     const viewport = canvas.getByRole('region', { name: '播放列表内容' })
     const style = getComputedStyle(viewport)
@@ -150,5 +159,30 @@ export const MediaPanel = meta.story({
     await userEvent.click(canvas.getByRole('button', { name: '只显示一项' }))
     await waitFor(() => expect(viewport).not.toHaveAttribute('data-ui-scroll-fade'))
     expect(style.maskImage).toBe('none')
+  },
+})
+
+export const TranslucentPanel = meta.story({
+  name: '半透明播放列表',
+  render: () => renderMediaPanel(true),
+  play: async ({ canvas }) => {
+    const viewport = canvas.getByRole('region', { name: '播放列表内容' })
+    const heading = canvas.getByRole('heading', { name: '播放列表' })
+    const lastRow = canvas.getByText('样片 8.mp4').closest('li')
+
+    if (!lastRow)
+      throw new Error('媒体面板缺少末项')
+
+    const headingTop = heading.getBoundingClientRect().top
+    await waitFor(() => {
+      viewport.scrollTop = viewport.scrollHeight
+      expect(viewport.scrollTop).toBeGreaterThan(0)
+      expect(heading.getBoundingClientRect().top).toBeCloseTo(headingTop, 0)
+      const row = lastRow.getBoundingClientRect()
+      const bottom = viewport.getBoundingClientRect().bottom
+      const inset = Number.parseFloat(getComputedStyle(viewport).scrollPaddingBlockEnd)
+      expect(row.top).toBeGreaterThanOrEqual(heading.getBoundingClientRect().bottom)
+      expect(row.bottom).toBeLessThanOrEqual(bottom - inset + 1)
+    })
   },
 })
