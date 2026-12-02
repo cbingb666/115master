@@ -9,7 +9,7 @@ import type { BrowsingPreferenceKey } from '@/hooks/useBrowsingPreferences'
 import type { DriveListMode } from '@/hooks/useDriveListMode'
 import type { IconValue } from '@/icons'
 import type { ImageClickZoom } from '@/utils/userSettings'
-import { GM_info, GM_openInTab } from '$'
+import { GM_info } from '$'
 import { ActionRow, FieldGroup, FieldRow, Input, scrollbar, Select, Switch, vScrollFade } from '@115master/ui'
 import { playerCoreMetadata } from 'virtual:player-core-metadata'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -22,6 +22,7 @@ import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useSearchPreferences } from '@/hooks/useSearchPreferences'
 import { I, Icon } from '@/icons'
 import { IMAGE_CLICK_ZOOM_VALUES } from '@/utils/userSettings'
+import { ABOUT_LINKS, ABOUT_SPONSOR, openAboutLink } from './aboutLinks'
 import AccountPreferences from './AccountPreferences'
 import CachePreferences from './CachePreferences'
 import { MotionPreferenceSelect } from './MotionPreferenceSelect'
@@ -92,11 +93,6 @@ const PLAYER_BROWSING_ROWS: readonly BrowsingToggleRow[] = [
     helpText: MOVIE_INFO_HELP,
   },
 ]
-
-const ABOUT_LINKS = [
-  { href: PKG.homepage, title: 'GitHub 主页', icon: I.GITHUB },
-  { href: `${PKG.bugs.url}/new/choose`, title: '提交反馈', icon: I.FEEDBACK, rel: 'noopener noreferrer' },
-] as const
 
 const DRIVE_LIST_MODE_OPTIONS: readonly SelectOption<DriveListMode>[] = [
   { value: 'pagination', label: '分页加载' },
@@ -495,22 +491,15 @@ const PreferencesContent = defineComponent({
                         label={item.title}
                         href={item.href}
                         target="_blank"
-                        rel={'rel' in item ? item.rel : undefined}
+                        rel={item.rel}
                         title={item.title}
-                        onClick={(event) => {
-                          if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
-                            return
-                          if (typeof GM_openInTab !== 'function')
-                            return
-                          event.preventDefault()
-                          GM_openInTab(item.href, { active: true })
-                        }}
+                        onClick={event => openAboutLink(event, item.href)}
                       >
                         {{ leading: () => <Icon name={item.icon} aria-hidden="true" /> }}
                       </ActionRow>
                     ))}
-                    <ActionRow label="赞助" aria-haspopup="dialog" onClick={openSponsor}>
-                      {{ leading: () => <Icon name={I.SPONSOR} aria-hidden="true" /> }}
+                    <ActionRow label={ABOUT_SPONSOR.title} aria-haspopup="dialog" onClick={openSponsor}>
+                      {{ leading: () => <Icon name={ABOUT_SPONSOR.icon} aria-hidden="true" /> }}
                     </ActionRow>
                   </FieldGroup>
                 </div>
