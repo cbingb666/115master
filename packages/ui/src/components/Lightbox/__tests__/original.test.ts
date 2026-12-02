@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import type { LightboxImage } from '@115master/ui'
-import { setMotionPreference } from '@115master/ui'
+import type { LightboxImage } from '../types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ImagePerformanceError } from '../imagePerformance'
-import { transitionImage } from '../transitionImage'
+import { setMotionPreference } from '../../../motion'
+import { LightboxImagePerformanceError } from '../imagePerformance'
+import { displayOriginal } from '../original'
 
 let now = 0
 let frameId = 0
@@ -24,7 +24,7 @@ async function frame(elapsed = 16) {
   await flush()
 }
 
-function setup(ready: boolean | 'failed' = true) {
+function setup(ready: boolean | 'failed' = true, src = 'blob:https://preview.example/original.jpg') {
   let state: LightboxImage['state'] = ready === 'failed' ? 'error' : ready ? 'ready' : 'loading'
   let notify: (() => void) | undefined
   const previewReady = () => {
@@ -40,11 +40,17 @@ function setup(ready: boolean | 'failed' = true) {
   viewport.append(content)
   document.body.append(viewport)
   const updateControls = vi.fn()
-  const image: LightboxImage = {
+  const reload = vi.fn((src: string) => {
+    state = 'loading'
+    content.src = src
+    queueMicrotask(previewReady)
+  })
+  const image: Parameters<typeof displayOriginal>[0] = {
     get state() { return state },
     element: content,
     viewport,
     updateControls,
+    reload,
     async whenReady(signal) {
       signal.throwIfAborted()
       if (state === 'ready')
@@ -63,16 +69,26 @@ function setup(ready: boolean | 'failed' = true) {
     setPendingImage: (src: string) => {
       if (state !== 'loading' && state !== 'error')
         return false
-      state = 'loading'
-      content.src = src
-      queueMicrotask(previewReady)
+      reload(src)
       return true
     },
   }
-  const onDisplayFailure = vi.fn()
   const controller = new AbortController()
-  const loading = transitionImage(image, 'https://preview.example/original.jpg', controller.signal, { original: true, onDisplayFailure })
-  return { loading, content, viewport, controller, onDisplayFailure, updateControls, previewReady }
+  const loading = displayOriginal(image, src, controller.signal)
+  return { loading, content, viewport, controller, updateControls, previewReady, reload }
+}
+
+function setupRemote(src: string) {
+  const base = document.createElement('base')
+  base.href = 'https://preview.example/'
+  document.head.append(base)
+  const setSrc = vi.spyOn(HTMLImageElement.prototype, 'src', 'set')
+  const preview = setup(true, src)
+  const overlay = setSrc.mock.contexts.find(image => image instanceof HTMLImageElement && image.getAttribute('src') === src)
+  setSrc.mockRestore()
+  if (!(overlay instanceof HTMLImageElement))
+    throw new TypeError('未创建原图元素')
+  return { ...preview, overlay }
 }
 
 beforeEach(() => {
@@ -109,28 +125,111 @@ beforeEach(() => {
 
 afterEach(() => {
   setMotionPreference('system')
+  document.head.querySelector('base')?.remove()
   document.body.replaceChildren()
-  delete (HTMLImageElement.prototype as Partial<HTMLImageElement>).decode
-  delete (Element.prototype as Partial<Element>).animate
+  Reflect.deleteProperty(HTMLImageElement.prototype, 'decode')
+  Reflect.deleteProperty(Element.prototype, 'animate')
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
+describe('远程原图下载', () => {
+  it.each(['https://media.example/original.jpg', './original.jpg'])('等待 %s 下载后再开始解码和过渡', async (src) => {
+    const preview = setupRemote(src)
+    const result = preview.loading.catch((cause: unknown) => cause)
+    await vi.advanceTimersByTimeAsync(9000)
+    await frame(9000)
+    expect(decode).not.toHaveBeenCalled()
+    expect(frames.size).toBe(0)
+    expect(preview.content.src).toContain('preview.jpg')
+
+    preview.overlay.dispatchEvent(new Event('load'))
+    await flush()
+    expect(preview.viewport.contains(preview.overlay)).toBe(true)
+    finishAnimation()
+    await flush()
+    await frame()
+    await frame()
+
+    expect(await result).toBeUndefined()
+    expect(preview.content.getAttribute('src')).toBe(src)
+    expect(preview.updateControls).toHaveBeenCalledOnce()
+  })
+
+  it('下载超过八秒后解码卡死，仍按解码时间回退', async () => {
+    decode.mockImplementationOnce(() => new Promise(() => {}))
+    const preview = setupRemote('https://media.example/original.jpg')
+    const rejected = expect(preview.loading).rejects.toBeInstanceOf(LightboxImagePerformanceError)
+    await vi.advanceTimersByTimeAsync(9000)
+    expect(decode).not.toHaveBeenCalled()
+
+    preview.overlay.dispatchEvent(new Event('load'))
+    await flush()
+    expect(decode).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(8000)
+    await rejected
+    expect(preview.content.src).toContain('preview.jpg')
+    expect(preview.overlay.hasAttribute('src')).toBe(false)
+    expect(frames.size).toBe(0)
+  })
+
+  it('下载途中取消时立即释放原图，迟到的 load 事件不会启动解码', async () => {
+    const preview = setupRemote('https://media.example/original.jpg')
+    const reason = new DOMException('cancelled', 'AbortError')
+    const rejected = expect(preview.loading).rejects.toBe(reason)
+    await vi.advanceTimersByTimeAsync(9000)
+    preview.controller.abort(reason)
+    expect(preview.overlay.hasAttribute('src')).toBe(false)
+    preview.overlay.dispatchEvent(new Event('load'))
+
+    await rejected
+    expect(decode).not.toHaveBeenCalled()
+    expect(preview.content.src).toContain('preview.jpg')
+    expect(frames.size).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('远程图片加载失败时释放原图并保留预览', async () => {
+    const preview = setupRemote('https://media.example/original.jpg')
+    const rejected = expect(preview.loading).rejects.toMatchObject({ name: 'EncodingError' })
+    preview.overlay.dispatchEvent(new Event('error'))
+
+    await rejected
+    expect(decode).not.toHaveBeenCalled()
+    expect(preview.overlay.hasAttribute('src')).toBe(false)
+    expect(preview.content.src).toContain('preview.jpg')
+  })
+})
+
 describe('原图实际解码与显示性能', () => {
+  it('原图的相对地址与已显示的图片相同，直接完成加载', async () => {
+    const base = document.createElement('base')
+    base.href = 'https://preview.example/'
+    document.head.append(base)
+    try {
+      const preview = setup(true, './preview.jpg')
+      await expect(preview.loading).resolves.toBeUndefined()
+      expect(decode).not.toHaveBeenCalled()
+      expect(frames.size).toBe(0)
+    }
+    finally {
+      base.remove()
+    }
+  })
+
   it('原图过渡中选择减少动画时立即完成替换并保留缩放与清理', async () => {
     const preview = setup()
     await flush()
-    expect(preview.viewport.querySelector('.app-image-upgrade')).not.toBeNull()
+    expect(preview.viewport.querySelector('.ui-lightbox-image__upgrade')).not.toBeNull()
     setMotionPreference('reduce')
     await flush()
     await frame()
     await frame()
-    expect(await preview.loading).toBe(true)
+    await expect(preview.loading).resolves.toBeUndefined()
     expect(preview.content.src).toContain('original.jpg')
     expect(preview.viewport.style.transform).toBe('translate(40px, 20px) scale(2)')
-    expect(preview.viewport.querySelector('.app-image-upgrade')).toBeNull()
-    expect(preview.onDisplayFailure).not.toHaveBeenCalled()
+    expect(preview.viewport.querySelector('.ui-lightbox-image__upgrade')).toBeNull()
     expect(frames.size).toBe(0)
   })
 
@@ -150,18 +249,17 @@ describe('原图实际解码与显示性能', () => {
     await flush()
     await frame()
     await frame()
-    expect(await preview.loading).toBe(true)
+    await expect(preview.loading).resolves.toBeUndefined()
     expect(preview.content.src).toContain('original.jpg')
     expect(preview.content.width).toBe(480)
     expect(preview.updateControls).toHaveBeenCalledOnce()
     expect(preview.viewport.style.transform).toBe('translate(40px, 20px) scale(2)')
-    expect(preview.onDisplayFailure).not.toHaveBeenCalled()
     expect(frames.size).toBe(0)
   })
 
   it('实际绘制出现严重停顿时回退且不改变尺寸、缩放或定位', async () => {
     const preview = setup()
-    const rejected = expect(preview.loading).rejects.toBeInstanceOf(ImagePerformanceError)
+    const rejected = expect(preview.loading).rejects.toBeInstanceOf(LightboxImagePerformanceError)
     await flush()
     finishAnimation()
     await flush()
@@ -172,36 +270,33 @@ describe('原图实际解码与显示性能', () => {
     expect(preview.content.width).toBe(480)
     expect(preview.updateControls).not.toHaveBeenCalled()
     expect(preview.viewport.style.transform).toBe('translate(40px, 20px) scale(2)')
-    expect(preview.viewport.querySelector('.app-image-upgrade')).toBeNull()
-    expect(preview.onDisplayFailure).toHaveBeenCalledTimes(1)
+    expect(preview.viewport.querySelector('.ui-lightbox-image__upgrade')).toBeNull()
     expect(frames.size).toBe(0)
   })
 
   it('解码卡死时有超时兜底，保留预览图', async () => {
     decode.mockImplementationOnce(() => new Promise(() => {}))
     const preview = setup()
-    const rejected = expect(preview.loading).rejects.toBeInstanceOf(ImagePerformanceError)
+    const rejected = expect(preview.loading).rejects.toBeInstanceOf(LightboxImagePerformanceError)
     await flush()
     await vi.advanceTimersByTimeAsync(8000)
     await rejected
     expect(preview.content.src).toContain('preview.jpg')
-    expect(preview.onDisplayFailure).toHaveBeenCalledOnce()
     expect(frames.size).toBe(0)
   })
 
   it('连续掉帧会中止原图过渡，30Hz 的正常帧间隔不会触发回退', async () => {
     const preview = setup()
-    const rejected = expect(preview.loading).rejects.toBeInstanceOf(ImagePerformanceError)
+    const rejected = expect(preview.loading).rejects.toBeInstanceOf(LightboxImagePerformanceError)
     await flush()
     for (let index = 0; index < 8; index++)
       await frame(33)
-    expect(preview.onDisplayFailure).not.toHaveBeenCalled()
+    expect(preview.viewport.querySelector('.ui-lightbox-image__upgrade')).not.toBeNull()
     await frame(110)
-    expect(preview.onDisplayFailure).not.toHaveBeenCalled()
+    expect(preview.viewport.querySelector('.ui-lightbox-image__upgrade')).not.toBeNull()
     await frame(110)
     await rejected
     expect(preview.content.src).toContain('preview.jpg')
-    expect(preview.onDisplayFailure).toHaveBeenCalledOnce()
     expect(frames.size).toBe(0)
   })
 
@@ -213,9 +308,51 @@ describe('原图实际解码与显示性能', () => {
     preview.controller.abort()
     await rejected
     expect(preview.content.src).toContain('preview.jpg')
-    expect(preview.onDisplayFailure).not.toHaveBeenCalled()
     expect(frames.size).toBe(0)
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('内容层解码取消时恢复此前的预览图并移除原图覆盖层', async () => {
+    decode.mockResolvedValueOnce(undefined).mockImplementationOnce(() => new Promise(() => {}))
+    const preview = setup()
+    const reason = new DOMException('cancelled', 'AbortError')
+    const rejected = expect(preview.loading).rejects.toBe(reason)
+    await flush()
+    finishAnimation()
+    await flush()
+    expect(preview.content.src).toContain('original.jpg')
+    preview.controller.abort(reason)
+    await rejected
+    expect(preview.content.src).toContain('preview.jpg')
+    expect(preview.viewport.querySelector('.ui-lightbox-image__upgrade')).toBeNull()
+    expect(frames.size).toBe(0)
+  })
+
+  it('内容层的来源已变化时，旧解码取消不会清空新图片', async () => {
+    decode.mockResolvedValueOnce(undefined).mockImplementationOnce(() => new Promise(() => {}))
+    const preview = setup()
+    const rejected = expect(preview.loading).rejects.toMatchObject({ name: 'AbortError' })
+    await flush()
+    finishAnimation()
+    await flush()
+    expect(preview.content.src).toContain('original.jpg')
+    preview.content.src = 'https://preview.example/next.jpg'
+    preview.controller.abort()
+    await rejected
+    expect(preview.content.src).toContain('next.jpg')
+  })
+
+  it('过渡结束时视口已移除，以取消结束并清理覆盖层', async () => {
+    const preview = setup()
+    const rejected = expect(preview.loading).rejects.toMatchObject({ name: 'AbortError' })
+    await flush()
+    preview.viewport.remove()
+    finishAnimation()
+    await rejected
+    expect(preview.content.src).toContain('preview.jpg')
+    expect(preview.viewport.querySelector('.ui-lightbox-image__upgrade')).toBeNull()
+    expect(preview.updateControls).not.toHaveBeenCalled()
+    expect(frames.size).toBe(0)
   })
 
   it('后台标签页节流和单次普通抖动不误判为原图性能不足', async () => {
@@ -231,22 +368,20 @@ describe('原图实际解码与显示性能', () => {
     await flush()
     await frame()
     await frame()
-    expect(await preview.loading).toBe(true)
-    expect(preview.onDisplayFailure).not.toHaveBeenCalled()
+    await expect(preview.loading).resolves.toBeUndefined()
   })
 })
 
 describe('缩略图未就绪时的原图展示', () => {
   it('缩略图已经失败时可显示正常原图，不将其误记为原图失败', async () => {
     const preview = setup('failed')
-    const completed = expect(preview.loading).resolves.toBe(true)
+    const completed = expect(preview.loading).resolves.toBeUndefined()
     await flush()
     await frame()
     await frame()
     await completed
     expect(preview.content.src).toContain('original.jpg')
-    expect(preview.onDisplayFailure).not.toHaveBeenCalled()
-    expect(preview.viewport.querySelector('.app-image-upgrade')).toBeNull()
+    expect(preview.viewport.querySelector('.ui-lightbox-image__upgrade')).toBeNull()
     expect(frames.size).toBe(0)
   })
 
@@ -260,9 +395,8 @@ describe('缩略图未就绪时的原图展示', () => {
     await flush()
     await frame()
     await frame()
-    expect(await preview.loading).toBe(true)
+    await expect(preview.loading).resolves.toBeUndefined()
     expect(preview.content.src).toContain('original.jpg')
-    expect(preview.onDisplayFailure).not.toHaveBeenCalled()
   })
 
   it('原图解码失败保留仍在加载的预览', async () => {
@@ -270,18 +404,17 @@ describe('缩略图未就绪时的原图展示', () => {
     const preview = setup(false)
     await expect(preview.loading).rejects.toThrow('decode failed')
     expect(preview.content.src).toContain('preview.jpg')
-    expect(preview.onDisplayFailure).toHaveBeenCalledOnce()
   })
 
-  it('原图首次显示掉帧时恢复预览地址', async () => {
+  it('原图首次显示掉帧时重新加载预览', async () => {
     const preview = setup(false)
-    const rejected = expect(preview.loading).rejects.toBeInstanceOf(ImagePerformanceError)
+    const rejected = expect(preview.loading).rejects.toBeInstanceOf(LightboxImagePerformanceError)
     await flush()
     expect(preview.content.src).toContain('original.jpg')
     await frame(300)
     await rejected
+    expect(preview.reload).toHaveBeenLastCalledWith('https://preview.example/preview.jpg')
     expect(preview.content.src).toContain('preview.jpg')
-    expect(preview.onDisplayFailure).toHaveBeenCalledOnce()
   })
 
   it('解码中的旧原图被取消后不得替换当前图片', async () => {
@@ -295,7 +428,6 @@ describe('缩略图未就绪时的原图展示', () => {
     decoded()
     await rejected
     expect(preview.content.src).toContain('next.jpg')
-    expect(preview.onDisplayFailure).not.toHaveBeenCalled()
     expect(frames.size).toBe(0)
   })
 
@@ -307,12 +439,12 @@ describe('缩略图未就绪时的原图展示', () => {
     preview.previewReady()
     decoded()
     await flush()
-    expect(preview.viewport.querySelector('.app-image-upgrade')).not.toBeNull()
+    expect(preview.viewport.querySelector('.ui-lightbox-image__upgrade')).not.toBeNull()
     finishAnimation()
     await flush()
     await frame()
     await frame()
-    expect(await preview.loading).toBe(true)
+    await expect(preview.loading).resolves.toBeUndefined()
     expect(preview.viewport.style.transform).toBe('translate(40px, 20px) scale(2)')
   })
 })

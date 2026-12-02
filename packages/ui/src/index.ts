@@ -98,8 +98,9 @@ export type {
 } from './components/Image/Image'
 export { Input } from './components/Input/Input'
 export type { InputHandle, InputProps, InputShape, InputSize, InputVariant } from './components/Input/Input'
+export { decodeImage, LightboxImagePerformanceError } from './components/Lightbox/imagePerformance'
 export { openLightbox } from './components/Lightbox/openLightbox'
-export type { LightboxImage, LightboxInstance, LightboxOptions, LightboxSlide } from './components/Lightbox/types'
+export type { LightboxImage, LightboxInstance, LightboxOptions, LightboxOriginalSource, LightboxOriginalState, LightboxSlide } from './components/Lightbox/types'
 export { Loading } from './components/Loading/Loading'
 export type {
   LoadingLayout,

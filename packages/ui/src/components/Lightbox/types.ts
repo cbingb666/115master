@@ -1,5 +1,17 @@
+export type LightboxOriginalState
+  = | { status: 'loading' | 'ready' | 'preview' }
+    | { status: 'error', error: unknown }
+
+export type LightboxOriginalSource = string | ((signal: AbortSignal) => string | undefined | Promise<string | undefined>)
+
 export type LightboxSlide = (
-  | { kind: 'image', src: string, downloadFilename?: string }
+  | {
+    kind: 'image'
+    src: string
+    downloadFilename?: string
+    /** May be preloaded before selection. Return undefined to keep the preview. The caller owns any object URL. */
+    originalSrc?: LightboxOriginalSource
+  }
   | { kind: 'custom', render: (container: HTMLElement) => void | (() => void) }
 ) & { alt?: string, thumbnail?: string }
 
@@ -11,6 +23,7 @@ export interface LightboxImage {
   whenReady: (signal: AbortSignal) => Promise<void>
   /** Replaces an image that is still loading or failed its first load. */
   setPendingImage: (src: string) => boolean
+  /** Refit the decoded source and update zoom and pan bounds after replacing its pixels. */
   updateControls: () => void
 }
 
@@ -22,6 +35,8 @@ export interface LightboxInstance {
   /** Inserting before the current slide preserves its content, zoom and focus. */
   insert: (at: number, slides: readonly LightboxSlide[]) => void
   getThumbnail: (index: number) => HTMLImageElement | undefined
+  /** Stop a pending original and keep the preview. An already displayed original stays in place. */
+  cancelOriginal: () => void
   close: () => void
   destroy: () => void
 }
@@ -32,6 +47,8 @@ export interface LightboxOptions {
   zoomFrom?: HTMLImageElement
   loop?: boolean
   thumbnails?: boolean
+  /** Preload original sources for neighboring images. Defaults to true. */
+  preloadOriginals?: boolean
   download?: boolean
   fullscreen?: boolean
   /** Allow fitting a small source to the viewport once its longest edge reaches this size. */
@@ -45,6 +62,11 @@ export interface LightboxOptions {
   toolbarStart?: (container: HTMLElement) => void
   onReady?: (api: LightboxInstance) => void
   onChange?: (api: LightboxInstance, previousIndex: number) => void
+  /**
+   * Reports ready after display, preview when skipped or cancelled, and error on failure.
+   * Leaving the slide or closing the lightbox aborts the signal and suppresses late results.
+   */
+  onOriginalChange?: (api: LightboxInstance, state: LightboxOriginalState, signal: AbortSignal) => void
   onZoom?: (zoomed: boolean) => void
   onThumbnailBrowse?: (first: number, last: number, direction: -1 | 1, newGesture?: boolean) => void
   onClose?: () => void

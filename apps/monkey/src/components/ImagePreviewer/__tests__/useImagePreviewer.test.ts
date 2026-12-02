@@ -125,6 +125,26 @@ describe('图片预览', () => {
     expect(filename.dataset.name).toBe(item.n)
   })
 
+  it('原图显示失败时仅通知对应缓存，保留预览图和错误入口', async () => {
+    const item = makeImage('failed')
+    const onDisplayFailure = vi.fn()
+    previewer.open([item], item)
+    await vi.advanceTimersByTimeAsync(160)
+    const image = find<HTMLImageElement>('.ui-lightbox-image__content')
+    const previewSrc = image.src
+    Object.defineProperty(HTMLImageElement.prototype, 'decode', {
+      configurable: true,
+      value: () => Promise.reject(new Error('decode failed')),
+    })
+    resolveLoad?.({ src: 'blob:failed-original', original: true, onDisplayFailure })
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(onDisplayFailure).toHaveBeenCalledOnce()
+    expect(image.src).toBe(previewSrc)
+    expect(find('[data-app-image-quality]').hidden).toBe(true)
+    expect(find('[data-app-image-warning]').hidden).toBe(false)
+  })
+
   it('前插相邻页后显示上一张，保持图片、文件名和位置同步', async () => {
     const first = makeImage('first')
     const previous = makeImage('previous')

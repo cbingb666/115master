@@ -63,7 +63,7 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
   onDismiss: () => void
   onDrag?: (offsetX: number) => void
   onDismissDrag?: (opacity: number) => void
-}): LightboxImage & { destroy: () => void } {
+}): LightboxImage & { destroy: () => void, reload: (src: string) => void } {
   const reducedMotion = useReducedMotion()
   const lifetime = new AbortController()
   const eventOptions = { signal: lifetime.signal }
@@ -258,14 +258,12 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
   }
 
   function updateControls() {
-    if (!drawn)
+    if (state !== 'ready' || !element.naturalWidth || !element.naturalHeight)
       return
-    /** An upgrade preserves the current preview geometry until the next transform. */
-    logical = {
-      width: Math.max(element.naturalWidth, Math.round(drawn.width)),
-      height: Math.max(element.naturalHeight, Math.round(drawn.height)),
-    }
-    updateZoomRange()
+    imageWidth = element.naturalWidth
+    imageHeight = element.naturalHeight
+    logical = { width: imageWidth, height: imageHeight }
+    fit()
   }
 
   function measureArea() {
@@ -555,6 +553,7 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
     whenReady,
     setPendingImage,
     updateControls,
+    reload: load,
     destroy() {
       ++request
       setState('destroyed')

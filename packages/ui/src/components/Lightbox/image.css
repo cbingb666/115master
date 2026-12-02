@@ -27,13 +27,20 @@
   transform-origin: top left;
 }
 
-.ui-lightbox-image__content {
+.ui-lightbox-image__content,
+.ui-lightbox-image__upgrade {
   display: block;
   width: 100%;
   height: 100%;
   max-width: none;
   max-height: none;
-  object-fit: fill;
+  object-fit: contain;
+}
+
+.ui-lightbox-image__upgrade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
 .ui-lightbox-image__spinner {

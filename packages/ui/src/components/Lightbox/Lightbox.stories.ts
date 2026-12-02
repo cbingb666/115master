@@ -3,6 +3,7 @@ import { Button, openLightbox } from '@115master/ui'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { h, onBeforeUnmount, render } from 'vue'
 import preview from '../../../.storybook/preview'
+import originalFixture from './__tests__/fixtures/original.svg?no-inline'
 
 const meta = preview.meta({
   title: 'UI/Lightbox',
@@ -10,6 +11,7 @@ const meta = preview.meta({
 })
 
 const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320"><rect width="480" height="320" fill="#214d64"/><circle cx="240" cy="160" r="80" fill="#efcf90"/></svg>')}`
+const originalPicture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="960" viewBox="0 0 480 320"><rect width="480" height="320" fill="#214d64"/><circle cx="240" cy="160" r="80" fill="#efcf90"/><circle cx="240" cy="160" r="75" fill="none" stroke="#214d64"/></svg>')}`
 
 export const MixedContent = meta.story({
   name: '图片与自定义内容',
@@ -19,7 +21,7 @@ export const MixedContent = meta.story({
       let viewer: LightboxInstance | undefined
       function open() {
         viewer = openLightbox([
-          { kind: 'image', src: picture, alt: '圆形图案' },
+          { kind: 'image', src: picture, originalSrc: originalPicture, alt: '圆形图案' },
           {
             kind: 'custom',
             render(container) {
@@ -92,5 +94,298 @@ MixedContent.test('预览解码失败后可在原位加载原图', async ({ canv
   finally {
     viewer.destroy()
     URL.revokeObjectURL(original)
+  }
+})
+
+MixedContent.test('关闭预载时只为当前页请求原图，前插保留请求，切图与关闭取消请求', async () => {
+  const requested: AbortSignal[] = []
+  const statuses: string[] = []
+  let resolveOriginal!: (src: string) => void
+  const pending = new Promise<string>((resolve) => {
+    resolveOriginal = resolve
+  })
+  const slide = {
+    kind: 'image' as const,
+    src: picture,
+    originalSrc(signal: AbortSignal) {
+      requested.push(signal)
+      return pending
+    },
+  }
+  const viewer = openLightbox([slide, { kind: 'image', src: picture }], {
+    transition: 'none',
+    preloadOriginals: false,
+    onOriginalChange: (_, state) => statuses.push(state.status),
+  })
+  try {
+    await waitFor(() => expect(requested).toHaveLength(1))
+    viewer.insert(0, [slide])
+    await expect(viewer.index).toBe(1)
+    await expect(requested[0]?.aborted).toBe(false)
+    viewer.goTo(2)
+    await expect(requested[0]?.aborted).toBe(true)
+    resolveOriginal(originalPicture)
+    await viewer.image?.whenReady(new AbortController().signal)
+    await expect(viewer.image?.element.currentSrc).toBe(picture)
+    await expect(requested).toHaveLength(1)
+    await expect(statuses).toEqual(['loading'])
+    viewer.goTo(0)
+    await waitFor(() => expect(requested).toHaveLength(2))
+    viewer.close()
+    await expect(requested[1]?.aborted).toBe(true)
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('切图前下载相邻原图 URL，选中后显示已下载的图片', async () => {
+  const url = new URL(originalFixture, document.baseURI)
+  url.searchParams.set('test', crypto.randomUUID())
+  const viewer = openLightbox([
+    { kind: 'image', src: picture },
+    { kind: 'image', src: picture, originalSrc: url.href },
+  ], { transition: 'none' })
+  try {
+    await waitFor(() => expect(performance.getEntriesByName(url.href, 'resource')).toHaveLength(1))
+    await expect(viewer.index).toBe(0)
+    viewer.goTo(1)
+    await waitFor(() => expect(viewer.image?.element.currentSrc).toBe(url.href))
+    await expect(viewer.image?.element.naturalWidth).toBe(640)
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('插入相邻原图后即预载，循环翻页复用在途请求', async () => {
+  let finish!: (src: string) => void
+  const pending = new Promise<string>((resolve) => {
+    finish = resolve
+  })
+  const requests: AbortSignal[] = []
+  const states: string[] = []
+  const viewer = openLightbox([{ kind: 'image', src: picture }], {
+    transition: 'none',
+    onOriginalChange: (api, state) => states.push(`${api.index} ${state.status}`),
+  })
+  try {
+    viewer.insert(1, [{
+      kind: 'image',
+      src: picture,
+      originalSrc(signal) {
+        requests.push(signal)
+        return pending
+      },
+    }])
+    await waitFor(() => expect(requests).toHaveLength(1))
+    await expect(states).toEqual([])
+    viewer.goTo(-1)
+    await waitFor(() => expect(states).toEqual(['1 loading']))
+    await expect(requests[0]?.aborted).toBe(false)
+    finish(originalPicture)
+    await waitFor(() => expect(states).toEqual(['1 loading', '1 ready']))
+    await expect(viewer.image?.element.currentSrc).toBe(originalPicture)
+    await expect(requests).toHaveLength(1)
+    viewer.close()
+    await expect(requests[0]?.aborted).toBe(true)
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('邻图预载失败时保持当前图，选中后重新获取原图', async () => {
+  let attempts = 0
+  const states: string[] = []
+  const viewer = openLightbox([
+    { kind: 'image', src: picture },
+    {
+      kind: 'image',
+      src: picture,
+      originalSrc() {
+        attempts++
+        if (attempts === 1)
+          throw new Error('原图暂不可用')
+        return originalPicture
+      },
+    },
+  ], { transition: 'none', onOriginalChange: (_, state) => states.push(state.status) })
+  try {
+    await waitFor(() => expect(attempts).toBe(1))
+    await expect(states).toEqual([])
+    viewer.goTo(1)
+    await waitFor(() => expect(states).toEqual(['loading', 'ready']))
+    await expect(attempts).toBe(2)
+    await expect(viewer.image?.element.currentSrc).toBe(originalPicture)
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('跳过多张图与关闭时取消窗口外的原图预载', async () => {
+  const requests = new Map<number, AbortSignal>()
+  let finish!: (src: string) => void
+  const pending = new Promise<string>((resolve) => {
+    finish = resolve
+  })
+  const preview = { kind: 'image' as const, src: picture }
+  function neighbor(index: number) {
+    return {
+      ...preview,
+      originalSrc(signal: AbortSignal) {
+        requests.set(index, signal)
+        return pending
+      },
+    }
+  }
+  const states: string[] = []
+  const viewer = openLightbox([preview, neighbor(1), neighbor(2), preview], {
+    loop: false,
+    transition: 'none',
+    onOriginalChange: (_, state) => states.push(state.status),
+  })
+  try {
+    await waitFor(() => expect([...requests.keys()]).toEqual([1]))
+    viewer.goTo(3)
+    await waitFor(() => expect(requests.has(2)).toBe(true))
+    await expect(requests.get(1)?.aborted).toBe(true)
+    await expect(requests.get(2)?.aborted).toBe(false)
+    viewer.destroy()
+    await expect(requests.get(2)?.aborted).toBe(true)
+    finish(originalPicture)
+    await pending
+    await expect(states).toEqual([])
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('公开原图地址可在预览解码失败时接替主图', async () => {
+  const states: string[] = []
+  const viewer = openLightbox([{ kind: 'image', src: 'data:image/svg+xml,broken', originalSrc: originalPicture }], {
+    transition: 'none',
+    onOriginalChange: (_, state) => states.push(state.status),
+  })
+  try {
+    await waitFor(() => expect(states).toEqual(['loading', 'ready']))
+    await expect(viewer.image?.element.currentSrc).toBe(originalPicture)
+    await expect(viewer.image?.element.naturalWidth).toBe(1440)
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('取消、跳过或取原图失败时都保留预览', async () => {
+  const reason = new Error('原图不可用')
+  const statuses: string[] = []
+  let reported: unknown
+  let request: AbortSignal | undefined
+  const viewer = openLightbox([
+    { kind: 'image', src: picture, originalSrc: signal => new Promise<string>((_, reject) => {
+      request = signal
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+    }) },
+    { kind: 'image', src: picture, originalSrc: () => undefined },
+    { kind: 'image', src: picture, originalSrc: () => Promise.reject(reason) },
+  ], {
+    transition: 'none',
+    onOriginalChange(_, state) {
+      statuses.push(state.status)
+      if (state.status === 'error')
+        reported = state.error
+    },
+  })
+  try {
+    await waitFor(() => expect(request).toBeDefined())
+    viewer.cancelOriginal()
+    await expect(request?.aborted).toBe(true)
+    viewer.goTo(1)
+    await waitFor(() => expect(statuses).toEqual(['loading', 'preview', 'loading', 'preview']))
+    viewer.goTo(2)
+    await waitFor(() => expect(reported).toBe(reason))
+    await viewer.image?.whenReady(new AbortController().signal)
+    await expect(viewer.image?.element.currentSrc).toBe(picture)
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('方形预览升级为横向原图后，缩放和窗口调整都沿用原图比例', async () => {
+  const square = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"/>'
+  let release!: (src: string) => void
+  const original = new Promise<string>((resolve) => {
+    release = resolve
+  })
+  let displayed = false
+  const viewer = openLightbox([{ kind: 'image', src: square, originalSrc: () => original }], {
+    transition: 'none',
+    onOriginalChange: (_, state) => { displayed = state.status === 'ready' },
+  })
+  try {
+    const image = viewer.image!.element
+    viewer.element.style.width = '300px'
+    viewer.element.style.height = '240px'
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(120, 1))
+    release(originalPicture)
+    await waitFor(() => expect(displayed).toBe(true))
+    const fitted = image.getBoundingClientRect()
+    await expect(fitted.width).toBeCloseTo(300, 1)
+    await expect(fitted.height).toBeCloseTo(200, 1)
+
+    image.dispatchEvent(new WheelEvent('wheel', {
+      bubbles: true,
+      deltaY: -120,
+      clientX: fitted.x + fitted.width / 2,
+      clientY: fitted.y + fitted.height / 2,
+    }))
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(450, 1))
+    await expect(image.getBoundingClientRect().height).toBeCloseTo(300, 1)
+    viewer.element.style.width = '240px'
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(360, 1))
+    await expect(image.getBoundingClientRect().height).toBeCloseTo(240, 1)
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('已放大的预览原位升级，点击原始大小只使用原图分辨率', async () => {
+  let release!: (src: string) => void
+  const original = new Promise<string>((resolve) => {
+    release = resolve
+  })
+  let displayed = false
+  const viewer = openLightbox([{ kind: 'image', src: picture, originalSrc: () => original }], {
+    transition: 'none',
+    onOriginalChange: (_, state) => { displayed = state.status === 'ready' },
+  })
+  try {
+    const image = viewer.image!.element
+    viewer.element.style.width = '300px'
+    viewer.element.style.height = '240px'
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(300, 1))
+    const anchor = { bubbles: true, clientX: 195, clientY: 130 }
+    image.dispatchEvent(new WheelEvent('wheel', { ...anchor, deltaY: -120 }))
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(450, 2))
+    const zoomed = image.getBoundingClientRect()
+    release('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240"/>')
+    await waitFor(() => expect(displayed).toBe(true))
+    const upgraded = image.getBoundingClientRect()
+    await expect(upgraded.width).toBeCloseTo(zoomed.width, 1)
+    await expect(upgraded.x).toBeCloseTo(zoomed.x, 1)
+    await expect(upgraded.y).toBeCloseTo(zoomed.y, 1)
+
+    image.dispatchEvent(new MouseEvent('click', anchor))
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(300, 1))
+    image.dispatchEvent(new MouseEvent('click', anchor))
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(360, 1))
+  }
+  finally {
+    viewer.destroy()
   }
 })

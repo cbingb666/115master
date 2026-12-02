@@ -1,16 +1,15 @@
 import type { Share } from '@115master/drive115'
-import type { LightboxInstance, LightboxSlide } from '@115master/ui'
+import type { LightboxInstance, LightboxOriginalState, LightboxSlide } from '@115master/ui'
+import type { OriginalImageResult } from './originalImage'
 import type { ImagePreviewSource } from '@/hooks/useDriveList/imagePreviewSource'
-import { openLightbox, PopupHost, renderFileNameToElement, Tooltip, useModalAdapter } from '@115master/ui'
+import { LightboxImagePerformanceError, openLightbox, PopupHost, renderFileNameToElement, Tooltip, useModalAdapter } from '@115master/ui'
 import { h, onScopeDispose, render, shallowRef } from 'vue'
 import { getFilesItemId } from '@/utils/filesItem'
 import { Utils115 } from '@/utils/utils115'
 import { createImagePageBuffer, IMAGE_PAGE_PREFETCH_DISTANCE } from './imagePageBuffer'
-import { ImagePerformanceError } from './imagePerformance'
 import { createImageThumbnailFallback } from './imageThumbnailFallback'
 import { createOriginalImageLoader } from './originalImage'
 import { createOriginalImagePreloader } from './originalImagePreload'
-import { transitionImage } from './transitionImage'
 import './imagePreviewer.css'
 
 const previewIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4-4a2 2 0 0 0-2.8 0L3 21"/></svg>'
@@ -96,14 +95,12 @@ export function useImagePreviewer(options: {
     const originalPreloader = createOriginalImagePreloader(loader)
     const thumbnailFallback = createImageThumbnailFallback()
     const session = new AbortController()
-    let imageRequest: AbortController | undefined
     let navigation: AbortController | undefined
-    let currentId = ''
     const buffer = source && createImagePageBuffer(source)
     let browseDirection: -1 | 1 = 1
     let thumbnailBrowse: { first: number, last: number, direction: -1 | 1, requestedEdge?: string } | undefined
-    let quality = '预览图'
-    let originalLoading = false
+    let originalStatus: LightboxOriginalState['status'] = 'loading'
+    let originalResult: OriginalImageResult | undefined
     let message = ''
     let errorMessage = ''
     let warningMount: HTMLElement | undefined
@@ -133,6 +130,8 @@ export function useImagePreviewer(options: {
       const detail = container.querySelector<HTMLElement>('[data-app-image-detail]')
       if (qualityIcon) {
         qualityIcon.hidden = !!errorMessage
+        const originalLoading = originalStatus === 'loading'
+        const quality = originalStatus === 'ready' ? '原图' : '预览图'
         const busy = originalLoading || loading.value
         const state = busy ? 'loading' : quality === '原图' ? 'original' : 'preview'
         const label = loading.value ? '正在加载相邻图片' : originalLoading ? '正在加载原图' : quality
@@ -210,6 +209,7 @@ export function useImagePreviewer(options: {
         kind: 'image',
         src: Utils115.getScaleThumbnail(item.u),
         downloadFilename: item.n,
+        originalSrc: signal => loadOriginal(item, signal),
         thumbnail: item.u,
         alt: item.n,
       }))
@@ -382,55 +382,18 @@ export function useImagePreviewer(options: {
       }
     }
 
-    async function showOriginal() {
-      const item = items[index]
-      if (!item || session.signal.aborted)
-        return
-      const id = getFilesItemId(item)
-      if (id === currentId && !imageRequest?.signal.aborted) {
-        updateControls()
-        return
-      }
-      currentId = id
+    async function loadOriginal(item: Share.Entity.FilesItem, signal: AbortSignal) {
       originalPreloader.select(items, index, browseDirection, preloadPolicy())
-      imageRequest?.abort()
-      const request = new AbortController()
-      imageRequest = request
-      quality = '预览图'
-      originalLoading = true
-      message = ''
-      errorMessage = ''
-      updateControls()
-      try {
-        prefetch()
-        await waitForImageIdle(request.signal)
-        /** 先登记当前图的高优先级请求，再启动后台窗口；两者可复用同一在途下载。 */
-        const currentOriginal = loader.load(item, request.signal)
-        originalPreloader.start()
-        const result = await currentOriginal
-        if (request.signal.aborted || session.signal.aborted || currentId !== id)
-          return
-        const image = api?.image
-        if (image) {
-          const updated = await transitionImage(image, result.src, request.signal, result)
-          if (!updated || request.signal.aborted || session.signal.aborted || currentId !== id)
-            return
-          if (result.original)
-            void thumbnailFallback.reuse(id, () => api?.getThumbnail(index), image.element, request.signal)
-        }
-        originalLoading = false
-        quality = result.original ? '原图' : '预览图'
-        errorMessage = result.original ? '' : result.reason || '原图暂不可用'
-        updateControls()
-      }
-      catch (cause) {
-        if (!request.signal.aborted && !session.signal.aborted) {
-          originalLoading = false
-          quality = '预览图'
-          errorMessage = cause instanceof ImagePerformanceError ? cause.message : '原图暂不可用'
-          updateControls()
-        }
-      }
+      prefetch()
+      await waitForImageIdle(signal)
+      signal.throwIfAborted()
+      /** 先登记当前图，再让预取窗口复用在途下载。 */
+      const current = loader.load(item, signal)
+      originalPreloader.start()
+      const result = await current
+      signal.throwIfAborted()
+      originalResult = result
+      return result.original ? result.src : undefined
     }
 
     async function move(direction: -1 | 1) {
@@ -455,9 +418,8 @@ export function useImagePreviewer(options: {
       const request = new AbortController()
       navigation = request
       originalPreloader.pause()
-      imageRequest?.abort()
+      api?.cancelOriginal()
       loading.value = true
-      originalLoading = false
       message = ''
       errorMessage = ''
       updateControls()
@@ -526,7 +488,6 @@ export function useImagePreviewer(options: {
       session.abort()
       if (warningMount)
         render(null, warningMount)
-      imageRequest?.abort()
       navigation?.abort()
       buffer?.dispose()
       source?.dispose()
@@ -544,6 +505,7 @@ export function useImagePreviewer(options: {
     openLightbox(slides(), {
       startIndex: index,
       className: 'app-image-preview',
+      preloadOriginals: false,
       loop: false,
       navigation: 'custom',
       thumbnails: true,
@@ -572,7 +534,7 @@ export function useImagePreviewer(options: {
             updateControls()
         }
         void source?.prepareImagePositions?.().then(refreshPositions, refreshPositions)
-        void showOriginal()
+        updateControls()
       },
       onChange(active, previousIndex) {
         if (loading.value) {
@@ -583,8 +545,31 @@ export function useImagePreviewer(options: {
         thumbnailBrowse = undefined
         index = active.index
         browseDirection = index > previousIndex ? 1 : -1
-        void showOriginal()
-        prefetch()
+        updateControls()
+      },
+      onOriginalChange(active, state, signal) {
+        originalStatus = state.status
+        switch (state.status) {
+          case 'loading':
+            originalResult = undefined
+            errorMessage = ''
+            message = ''
+            break
+          case 'preview':
+            errorMessage = originalResult && !originalResult.original ? originalResult.reason || '原图暂不可用' : ''
+            break
+          case 'ready': {
+            const item = items[active.index]
+            if (item && active.image)
+              void thumbnailFallback.reuse(getFilesItemId(item), () => active.getThumbnail(active.index), active.image.element, signal)
+            break
+          }
+          case 'error':
+            originalResult?.onDisplayFailure?.()
+            errorMessage = state.error instanceof LightboxImagePerformanceError ? state.error.message : '原图暂不可用'
+            break
+        }
+        updateControls()
       },
       onZoom: updateZoomControls,
       onThumbnailBrowse: browseThumbnails,

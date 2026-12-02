@@ -1,10 +1,13 @@
-import type { LightboxInstance, LightboxOptions, LightboxSlide } from './types'
+import type { LightboxInstance, LightboxOptions, LightboxOriginalSource, LightboxOriginalState, LightboxSlide } from './types'
 import { watch } from 'vue'
 import { useReducedMotion } from '../../motion'
 import { lightboxElement, mountLightboxControls } from './controls'
 import { mountLightboxImage } from './image'
+import { displayOriginal, preloadOriginal } from './original'
 import { mountLightboxThumbnails } from './thumbnails'
 import { animateLightboxImage } from './transition'
+
+type ImageSlide = Extract<LightboxSlide, { kind: 'image' }>
 
 /** Opens a native modal immediately. Each mounted slide owns its content until the next selection. */
 export function openLightbox(items: readonly LightboxSlide[], options: LightboxOptions = {}): LightboxInstance {
@@ -30,6 +33,7 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
   let cleanupCustom: (() => void) | void
   let slideElement: HTMLElement
   let slideLifetime = new AbortController()
+  let pendingOriginal: AbortController | undefined
   let thumbs: ReturnType<typeof mountLightboxThumbnails> | undefined
   let strip: HTMLElement | undefined
   let dragged: HTMLElement | undefined
@@ -37,6 +41,8 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
   let motion: Animation | undefined
   let chromeMotion: Animation[] = []
   const warmed = new Map<string, HTMLImageElement>()
+  const originalPreloads = new Map<ImageSlide, ReturnType<typeof preloadOriginal>>()
+  let previousSlide: LightboxSlide | undefined
   const trigger = options.trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : undefined)
   const api: LightboxInstance = {
     element: root,
@@ -45,6 +51,16 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     getThumbnail: position => thumbs?.getImage(position),
     goTo,
     insert,
+    cancelOriginal() {
+      if (pendingOriginal && !slideLifetime.signal.aborted) {
+        const request = pendingOriginal
+        const { signal } = slideLifetime
+        pendingOriginal = undefined
+        request.abort()
+        if (!signal.aborted)
+          options.onOriginalChange?.(api, { status: 'preview' }, signal)
+      }
+    },
     close,
     destroy,
   }
@@ -85,12 +101,18 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
   }
 
   function warmNeighbors() {
+    if (phase !== 'open')
+      return
     const urls = new Set<string>()
+    const originals = new Map<ImageSlide, LightboxOriginalSource>()
     for (const direction of [-1, 1]) {
       const next = resolveIndex(index + direction)
       const slide = slides[next]
-      if (next !== index && slide?.kind === 'image')
-        urls.add(slide.src)
+      if (next === index || slide?.kind !== 'image')
+        continue
+      urls.add(slide.src)
+      if (options.preloadOriginals !== false && slide !== slides[index] && slide !== previousSlide && slide.originalSrc !== undefined)
+        originals.set(slide, slide.originalSrc)
     }
     for (const url of warmed.keys()) {
       if (!urls.has(url))
@@ -104,6 +126,25 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
       img.src = url
       warmed.set(url, img)
     }
+    const retired: ReturnType<typeof preloadOriginal>[] = []
+    for (const [slide, preload] of originalPreloads) {
+      if (originals.get(slide) !== preload.source) {
+        originalPreloads.delete(slide)
+        retired.push(preload)
+      }
+    }
+    for (const [slide, source] of originals) {
+      if (!originalPreloads.has(slide))
+        originalPreloads.set(slide, preloadOriginal(source, dialog.ownerDocument))
+    }
+    for (const preload of retired)
+      preload.controller.abort()
+  }
+
+  function clearOriginalPreloads() {
+    for (const preload of originalPreloads.values())
+      preload.controller.abort()
+    originalPreloads.clear()
   }
 
   function clearDrag() {
@@ -149,6 +190,7 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
 
   function disposeSlide() {
     slideLifetime.abort()
+    pendingOriginal = undefined
     motion?.cancel()
     motion = undefined
     clearDrag()
@@ -179,6 +221,47 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     }
   }
 
+  async function loadOriginal(current: NonNullable<typeof image>, slide: ImageSlide, source: LightboxOriginalSource) {
+    const neighbor = originalPreloads.get(slide)
+    const preload = neighbor?.source === source ? neighbor : undefined
+    if (preload) {
+      originalPreloads.delete(slide)
+      preload.element.fetchPriority = 'auto'
+    }
+    const request = preload?.controller ?? new AbortController()
+    pendingOriginal = request
+    const { signal: lifetime } = slideLifetime
+    const { signal } = request
+    lifetime.addEventListener('abort', () => request.abort(lifetime.reason), { once: true })
+    // Deliver original events after onReady/onChange, even for an immediately available URL.
+    await Promise.resolve()
+    if (signal.aborted)
+      return
+    options.onOriginalChange?.(api, { status: 'loading' }, signal)
+    let state: LightboxOriginalState
+    try {
+      signal.throwIfAborted()
+      const prepared = preload && await preload.result
+      signal.throwIfAborted()
+      const src = prepared ? prepared.src : typeof source === 'function' ? await source(signal) : source
+      signal.throwIfAborted()
+      if (src === undefined) {
+        state = { status: 'preview' }
+      }
+      else {
+        await displayOriginal(current, src, signal, prepared?.element)
+        state = { status: 'ready' }
+      }
+    }
+    catch (error) {
+      state = { status: 'error', error }
+    }
+    if (signal.aborted)
+      return
+    pendingOriginal = undefined
+    options.onOriginalChange?.(api, state, signal)
+  }
+
   function mountSlide(first: boolean) {
     const slide = slides[index]!
     slideLifetime = new AbortController()
@@ -197,6 +280,8 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
       })
       const current = image
       const { signal } = slideLifetime
+      if (slide.originalSrc !== undefined)
+        void loadOriginal(current, slide, slide.originalSrc)
       if (first && transition !== 'none') {
         void current.whenReady(signal).then(() => {
           if (signal.aborted || phase !== 'open')
@@ -220,6 +305,7 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     const hadSlideFocus = slideElement.matches(':focus-within')
     disposeSlide()
     options.onZoom?.(false)
+    previousSlide = slides[previous]
     index = next
     try {
       mountSlide(false)
@@ -262,6 +348,8 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     if (phase !== 'open')
       return
     phase = 'closing'
+    slideLifetime.abort()
+    clearOriginalPreloads()
     options.onClose?.()
     if (!dialog.open)
       return
@@ -283,6 +371,7 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     if (phase === 'destroyed')
       return
     phase = 'destroyed'
+    clearOriginalPreloads()
     const heldFocus = dialog.matches(':focus-within')
     stopMotion()
     chromeMotion.forEach(animation => animation.cancel())

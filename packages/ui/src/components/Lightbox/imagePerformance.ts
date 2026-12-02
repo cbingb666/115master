@@ -1,8 +1,7 @@
-/** 本地显示失败不属于 API 流控，不应暂停其他图片的下载。 */
-export class ImagePerformanceError extends Error {
+export class LightboxImagePerformanceError extends Error {
   constructor() {
     super('当前设备显示原图较慢，使用预览图')
-    this.name = 'ImagePerformanceError'
+    this.name = 'LightboxImagePerformanceError'
   }
 }
 
@@ -34,13 +33,13 @@ function waitForPaint(signal: AbortSignal) {
   })
 }
 
-/** 观察实际解码、上传纹理及过渡期间的帧间隔；不做额外图片或 API 探测。 */
-export async function withImagePerformance<T>(work: (signal: AbortSignal) => Promise<T>, signal: AbortSignal): Promise<T> {
+/** Observe frame timing during decoding, texture upload and the transition. */
+export async function withImagePerformance(work: (signal: AbortSignal) => Promise<void>, signal: AbortSignal): Promise<void> {
   signal.throwIfAborted()
   const controller = new AbortController()
   const abort = () => controller.abort(signal.reason)
   signal.addEventListener('abort', abort, { once: true })
-  const timeout = setTimeout(() => controller.abort(new ImagePerformanceError()), 8000)
+  const timeout = setTimeout(() => controller.abort(new LightboxImagePerformanceError()), 8000)
   let frame: number | undefined
   let previous = performance.now()
   let baseline = 1000 / 60
@@ -54,7 +53,7 @@ export async function withImagePerformance<T>(work: (signal: AbortSignal) => Pro
     const elapsed = now - previous
     previous = now
     if (!document.hidden && elapsed > 0) {
-      /** 兼容 30Hz / 60Hz / 高刷屏；单次普通抖动不触发降级。 */
+      /** Adapt to the display's refresh rate and tolerate one moderate delay. */
       const budget = Math.max(64, baseline * 3)
       if (elapsed > budget) {
         slowFrames++
@@ -64,7 +63,7 @@ export async function withImagePerformance<T>(work: (signal: AbortSignal) => Pro
         baseline = baseline * 0.8 + Math.min(elapsed, 1000 / 30) * 0.2
       }
       if (elapsed >= 250 || (slowFrames >= 2 && delayedTime >= 120))
-        controller.abort(new ImagePerformanceError())
+        controller.abort(new LightboxImagePerformanceError())
     }
     if (!controller.signal.aborted)
       frame = requestAnimationFrame(sample)
@@ -74,12 +73,11 @@ export async function withImagePerformance<T>(work: (signal: AbortSignal) => Pro
     frame = requestAnimationFrame(sample)
   }
   try {
-    const result = await work(controller.signal)
-    // decode() 完成不代表纹理已绘制，提交后再观察两个显示帧。
+    await work(controller.signal)
+    // Decoding can finish before the texture is painted.
     await waitForPaint(controller.signal)
     await waitForPaint(controller.signal)
     controller.signal.throwIfAborted()
-    return result
   }
   finally {
     clearTimeout(timeout)
@@ -91,27 +89,32 @@ export async function withImagePerformance<T>(work: (signal: AbortSignal) => Pro
   }
 }
 
-/** 取消旧图片时立即释放解码引用，避免快速切图积压。 */
-export function decodePreviewImage(image: HTMLImageElement, signal: AbortSignal) {
+/** Decode the current source and release it if aborted before decoding finishes. */
+export async function decodeImage(image: HTMLImageElement, signal: AbortSignal): Promise<void> {
   signal.throwIfAborted()
+  const src = image.getAttribute('src')
   return new Promise<void>((resolve, reject) => {
-    function finish(error?: unknown) {
+    function cleanup() {
       signal.removeEventListener('abort', abort)
-      if (error)
-        reject(error)
-      else
-        resolve()
+    }
+    function fail(cause: unknown) {
+      cleanup()
+      reject(cause)
     }
     function abort() {
-      image.src = ''
-      finish(signal.reason)
+      if (image.getAttribute('src') === src)
+        image.removeAttribute('src')
+      fail(signal.reason)
     }
     signal.addEventListener('abort', abort, { once: true })
     try {
-      image.decode().then(() => finish(), finish)
+      void image.decode().then(() => {
+        cleanup()
+        resolve()
+      }, fail)
     }
     catch (error) {
-      finish(error)
+      fail(error)
     }
   })
 }

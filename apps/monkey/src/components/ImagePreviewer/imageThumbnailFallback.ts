@@ -1,4 +1,4 @@
-import { decodePreviewImage } from './imagePerformance'
+import { decodeImage } from '@115master/ui'
 
 /** 94×76 的原生缩略条保留约 2–3 倍像素；不持有主图的大尺寸解码资源。 */
 const THUMBNAIL_EDGE = 256
@@ -102,7 +102,7 @@ export function createImageThumbnailFallback() {
         const decoded = new Image()
         decoded.src = url
         try {
-          await decodePreviewImage(decoded, controller.signal)
+          await decodeImage(decoded, controller.signal)
         }
         finally {
           decoded.src = ''
