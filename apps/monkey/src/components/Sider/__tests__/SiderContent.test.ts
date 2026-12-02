@@ -94,6 +94,7 @@ function tagResponse(list = [
 }
 
 const apps: ReturnType<typeof createApp>[] = []
+const spaceButtonSelector = 'button[aria-label="查看账号存储空间"]'
 
 async function mountSider() {
   const pinia = createPinia()
@@ -170,16 +171,19 @@ describe('侧边栏加载骨架', () => {
     expect(skeletons).toHaveLength(3)
     expect([...skeletons].every(node => node.getAttribute('aria-hidden') === 'true')).toBe(true)
     expect(status?.querySelector('[data-ui-skeleton].h-1.w-full')).not.toBeNull()
-    expect(root.querySelector('[role="group"][aria-label="存储空间"]')).toBeNull()
+    expect(root.querySelector(spaceButtonSelector)).toBeNull()
 
     space.resolve(spaceResponse(2 * 1024 ** 3, 10 * 1024 ** 3))
-    await vi.waitFor(() => expect(root.querySelector('[role="group"][aria-label="存储空间"]')).not.toBeNull())
+    await vi.waitFor(() => expect(root.querySelector(spaceButtonSelector)).not.toBeNull())
 
     expect(findStatus(root, '正在加载存储空间')).toBeUndefined()
-    const card = root.querySelector('[role="group"][aria-label="存储空间"]')!
-    expect(card.textContent).toContain('已用 2 GB')
-    expect(card.textContent).toContain('共 10 GB')
-    const progress = card.querySelector<HTMLProgressElement>('progress[aria-label="容量使用情况"]')
+    const card = root.querySelector(spaceButtonSelector)
+    expect(card?.getAttribute('type')).toBe('button')
+    expect(card?.getAttribute('aria-haspopup')).toBe('dialog')
+    const description = document.getElementById(card?.getAttribute('aria-describedby') ?? '')
+    expect(description?.textContent).toContain('已用 2 GB')
+    expect(description?.textContent).toContain('共 10 GB')
+    const progress = card?.querySelector<HTMLProgressElement>('progress[aria-hidden="true"]')
     expect(progress?.value).toBe(20)
   })
 
@@ -192,7 +196,7 @@ describe('侧边栏加载骨架', () => {
 
     space.resolve({ state: false })
     await vi.waitFor(() => expect(findStatus(root, '正在加载存储空间')).toBeUndefined())
-    expect(root.querySelector('[role="group"][aria-label="存储空间"]')).toBeNull()
+    expect(root.querySelector(spaceButtonSelector)).toBeNull()
   })
 
   it('标签初次加载时显示 4 行骨架占位，加载完成后替换为真实标签列表', async () => {

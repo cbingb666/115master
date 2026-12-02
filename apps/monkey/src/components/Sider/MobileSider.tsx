@@ -1,10 +1,11 @@
 import type { SlotsType } from 'vue'
 import { Button, Drawer, Pill, scrollbar } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
-import { defineComponent, ref, watch } from 'vue'
+import { defineComponent, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAppCompact } from '@/hooks/useAppCompact'
 import { I, Icon } from '@/icons'
+import { siderDrawerCloseKey } from './drawerClose'
 import SiderFooter from './SiderFooter'
 
 const MobileSider = defineComponent({
@@ -29,6 +30,7 @@ const MobileSider = defineComponent({
         close()
       })
     }
+    provide(siderDrawerCloseKey, prepare)
 
     function closed() {
       waiters.splice(0).forEach(resolve => resolve())

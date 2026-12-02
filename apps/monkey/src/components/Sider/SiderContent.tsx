@@ -7,11 +7,12 @@ import { Api } from '@115master/drive115'
 import { ActionMenu, Button, DndMonitor, DndSource, FileName, Skeleton } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useResizeObserver, useScroll, useStorage } from '@vueuse/core'
-import { computed, defineComponent, onBeforeMount, onBeforeUnmount, ref, useId } from 'vue'
+import { computed, defineComponent, inject, onBeforeMount, onBeforeUnmount, ref, useId } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useAppModal } from '@/app/modal'
 import LogoWordmark from '@/assets/logo-wordmark-inline.svg?component'
 import { Menu } from '@/components/Menu'
+import { usePreferencesDialog } from '@/components/Preferences/dialog'
 import { useActressAvatars } from '@/hooks/useActressAvatar'
 import { useDriveAction } from '@/hooks/useDriveAction'
 import { usePathNav } from '@/hooks/useDriveNav'
@@ -24,6 +25,7 @@ import { useTagStore } from '@/store/tagList'
 import { actionIcon } from '@/utils/action'
 import { FileDndTarget } from '../FileDnd'
 import LocationIcon from '../LocationIcon/LocationIcon'
+import { siderDrawerCloseKey } from './drawerClose'
 
 const { LabelColor } = Api.TagApi.Req
 const rowClass = 'flex h-(--sider-row-height) w-full items-center gap-2.5 rounded-lg pr-10 pl-3 text-sm font-normal [@media(pointer:coarse)]:pr-12'
@@ -64,6 +66,8 @@ const SiderContent = defineComponent({
   setup: (props) => {
     const action = useDriveAction()
     const modal = useAppModal()
+    const openPreferences = usePreferencesDialog()
+    const closeDrawer = inject(siderDrawerCloseKey, undefined)
     const commands = useTagManagement()
     const store = useDriveStore()
     const spaceInfo = useDriveSpaceInfoStore()
@@ -76,6 +80,7 @@ const SiderContent = defineComponent({
     const tagsExpanded = useStorage('115Master_sider_tags_expanded', true)
     const shortcutsId = useId()
     const tagsId = useId()
+    const spaceDescriptionId = useId()
     const activeTag = computed(() => route.name === 'drive' && nav.area.value === 'all' && typeof route.query.tags === 'string'
       ? tags.tags.find(tag => tag.id === route.query.tags)?.id
       : undefined)
@@ -122,6 +127,11 @@ const SiderContent = defineComponent({
       const allTotal = spaceInfo?.state?.data?.space_info?.all_total?.size ?? 0
       return allTotal > 0 ? Math.min(100, Math.max(0, allUse / allTotal * 100)) : 0
     })
+
+    async function openAccountPreferences() {
+      await closeDrawer?.()
+      openPreferences(['account'])
+    }
 
     async function cloudDownload(defaultUrls = '') {
       const refresh = store.beginRefresh()
@@ -538,12 +548,18 @@ const SiderContent = defineComponent({
         </div>
         {spaceInfo.state?.state === true
           ? (
-              <div
-                class={spaceCardClass}
-                role="group"
-                aria-label="存储空间"
+              <button
+                type="button"
+                class={[
+                  spaceCardClass,
+                  'focus-visible:outline-primary cursor-pointer text-left hover:bg-[color-mix(in_oklab,var(--color-base-300),var(--color-base-content)_5%)] focus-visible:outline-2 focus-visible:-outline-offset-2',
+                ]}
+                aria-label="查看账号存储空间"
+                aria-haspopup="dialog"
+                aria-describedby={spaceDescriptionId}
+                onClick={openAccountPreferences}
               >
-                <div class="ui-text-muted flex items-baseline justify-between gap-2 text-xs">
+                <span id={spaceDescriptionId} class="ui-text-muted flex items-baseline justify-between gap-2 text-xs">
                   <span>
                     已用
                     {' '}
@@ -554,9 +570,9 @@ const SiderContent = defineComponent({
                     {' '}
                     {format.fileSize(spaceInfo?.state?.data?.space_info?.all_total?.size ?? 0)}
                   </span>
-                </div>
-                <progress class="progress text-base-content/40 h-1 w-full" aria-label="容量使用情况" max={100} value={percent.value} />
-              </div>
+                </span>
+                <progress class="progress text-base-content/40 h-1 w-full" aria-hidden="true" max={100} value={percent.value} />
+              </button>
             )
           : spaceInfo.isLoading && (
             <div class={spaceCardClass} role="status">

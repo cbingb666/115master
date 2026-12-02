@@ -258,6 +258,21 @@ async function verifyPreferences(page, origin, capture) {
   await playerMovieToggle.check()
   await settings.getByRole('button', { name: '关闭偏好设置', exact: true }).click()
   process.stdout.write('偏好设置显示与浏览开关、帮助文案及刷新持久化通过。\n')
+
+  const viewport = page.viewportSize()
+  assert.ok(viewport)
+  await settings.waitFor({ state: 'hidden' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: '打开菜单', exact: true }).click()
+  const drawer = page.getByRole('dialog', { name: '导航菜单', exact: true })
+  await drawer.getByRole('button', { name: '查看账号存储空间', exact: true }).click()
+  const account = page.getByRole('dialog', { name: '账号', exact: true })
+  await account.getByRole('region', { name: '网盘容量', exact: true }).getByText('剩余容量', { exact: true }).waitFor()
+  assert.equal(await page.locator('dialog[open][aria-label="导航菜单"]').count(), 0, '打开账号页前应关闭导航菜单')
+  await account.getByRole('button', { name: '关闭偏好设置', exact: true }).click()
+  await account.waitFor({ state: 'hidden' })
+  await page.setViewportSize(viewport)
+  process.stdout.write('窄屏点击存储空间卡片后关闭导航菜单并直接打开账号页通过。\n')
 }
 
 const MARQUEE_EDGES = ['left', 'top', 'right', 'bottom']
