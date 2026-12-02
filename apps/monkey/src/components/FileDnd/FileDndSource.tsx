@@ -26,6 +26,7 @@ const FileDndSource = defineComponent({
       <DndSource
         payload={props.items}
         disabled={props.disabled}
+        feedback="pointer"
         offset={{ x: 36, y: 36 }}
       >
         {{

@@ -1186,13 +1186,13 @@ const Drive = defineComponent({
       return null
     })
 
-    function renderBottom() {
+    function renderBottom(dragging: boolean) {
       return (
         <div
           class="drive-bottom-dock ui-z-elevated pointer-events-none fixed right-0 bottom-[var(--drive-bottom-gap)] left-(--sider-width) flex items-center justify-center"
           data-app-drive-bottom={bottomMode.value ?? undefined}
         >
-          <FloatingDock contentKey={bottomMode.value}>
+          <FloatingDock contentKey={bottomMode.value} animateContent={!dragging}>
             {bottomMode.value === 'actions'
               ? (
                   <ActionBar
@@ -1272,7 +1272,7 @@ const Drive = defineComponent({
                     blankMenu.value = undefined
                 }}
               />
-              {renderBottom()}
+              {renderBottom(store.active && active)}
             </UploadDropzone>
             {store.active && (
               <Teleport to="body">

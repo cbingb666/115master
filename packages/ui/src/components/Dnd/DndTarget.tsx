@@ -1,6 +1,6 @@
 import type { PropType, SlotsType } from 'vue'
 import type { DndTargetBindings } from './useDnd'
-import { computed, defineComponent, onBeforeUnmount, shallowRef } from 'vue'
+import { computed, defineComponent, onBeforeUnmount } from 'vue'
 import { useDnd } from './useDnd'
 
 function element(value: unknown) {
@@ -27,17 +27,13 @@ const DndTarget = defineComponent({
   }>,
   setup: (props, { emit, slots }) => {
     const dnd = useDnd()
-    const el = shallowRef<HTMLElement>()
     const target = {
-      el: () => el.value,
       accept: (payload: unknown) => !props.disabled && props.accept(payload),
       drop: (payload: unknown) => emit('drop', payload),
     }
-    const stop = dnd.register(target)
+    const { setElement, stop } = dnd.register(target)
     const targetProps: DndTargetBindings = {
-      ref: (value) => {
-        el.value = element(value)
-      },
+      ref: value => setElement(element(value)),
     }
     const hovering = computed(() => dnd.session.value?.target === target)
     onBeforeUnmount(stop)

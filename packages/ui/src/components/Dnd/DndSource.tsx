@@ -1,5 +1,5 @@
 import type { PropType, SlotsType } from 'vue'
-import type { DndOffset, DndSourceBindings } from './useDnd'
+import type { DndFeedback, DndOffset, DndSourceBindings } from './useDnd'
 import { defineComponent } from 'vue'
 import { useDnd } from './useDnd'
 
@@ -18,6 +18,10 @@ const DndSource = defineComponent({
       type: Object as PropType<DndOffset>,
       default: () => ({ x: 0, y: 0 }),
     },
+    feedback: {
+      type: String as PropType<DndFeedback>,
+      default: 'document',
+    },
   },
   slots: Object as SlotsType<{
     default: (props: { sourceProps: DndSourceBindings }) => void
@@ -30,6 +34,7 @@ const DndSource = defineComponent({
         payload: props.payload,
         disabled: props.disabled,
         offset: props.offset,
+        feedback: props.feedback,
         ghost: payload => slots.ghost?.({ payload }),
       }),
     }

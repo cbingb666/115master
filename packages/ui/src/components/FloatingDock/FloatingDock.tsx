@@ -30,6 +30,10 @@ const props = {
     type: Boolean,
     default: true,
   },
+  animateContent: {
+    type: Boolean,
+    default: true,
+  },
 } as const
 
 export type FloatingDockProps = ExtractPublicPropTypes<typeof props>
@@ -93,7 +97,7 @@ export const FloatingDock = defineComponent({
             style={style.value}
             data-ui-floating-dock=""
           >
-            <Transition name="ui-floating-dock-content">
+            <Transition name="ui-floating-dock-content" css={props.animateContent}>
               <div
                 ref={content}
                 key={props.contentKey}

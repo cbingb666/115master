@@ -79,6 +79,31 @@ describe('floatingDock', () => {
     expect(host.textContent).toContain('pagination')
   })
 
+  it('can swap content immediately and animate the next change', async () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'setTimeout', 'clearTimeout'] })
+    const host = document.createElement('div')
+    const content = ref({ key: 'pagination', animate: true })
+    const app = createApp({
+      setup: () => () => h(
+        FloatingDock,
+        { contentKey: content.value.key, animateContent: content.value.animate },
+        { default: () => h('div', content.value.key) },
+      ),
+    })
+    app.mount(host)
+    apps.push(app)
+
+    content.value = { key: 'actions', animate: false }
+    await nextTick()
+    expect(host.textContent).toBe('actions')
+
+    content.value = { key: 'pagination', animate: true }
+    await nextTick()
+    expect(host.textContent).toBe('actionspagination')
+    await vi.runAllTimersAsync()
+    expect(host.textContent).toBe('pagination')
+  })
+
   it('measures content and starts each separate appearance at its natural size', async () => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'setTimeout', 'clearTimeout'] })
     let callback: ResizeObserverCallback = () => {}

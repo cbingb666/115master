@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
 import type { App } from 'vue'
+import type { DndFeedback } from '../useDnd'
 import { DndMonitor, DndRoot, DndSource, DndTarget } from '@115master/ui'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, defineComponent, h, nextTick } from 'vue'
+import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 
 interface FixtureOptions {
   accept?: (payload: unknown) => boolean
   disabled?: (event: PointerEvent) => boolean
   drop?: (payload: unknown) => void
+  feedback?: DndFeedback
   payload?: () => unknown
+  targetKey?: () => number
 }
 
 const apps: App[] = []
@@ -40,6 +43,8 @@ function mount(options: FixtureOptions = {}) {
         h(DndSource, {
           payload: options.payload ?? (() => ['a']),
           disabled: options.disabled ?? (() => false),
+          feedback: options.feedback,
+          offset: { x: 36, y: 36 },
         }, {
           default: ({ sourceProps }: { sourceProps: Record<string, unknown> }) => h('div', { id: 'source', ...sourceProps }),
           ghost: ({ payload }: { payload: unknown }) => h('div', { id: 'ghost' }, JSON.stringify(payload)),
@@ -49,6 +54,7 @@ function mount(options: FixtureOptions = {}) {
           onDrop: options.drop ?? (() => {}),
         }, {
           default: ({ targetProps, hovering }: { targetProps: Record<string, unknown>, hovering: boolean }) => h('div', {
+            'key': options.targetKey?.(),
             'id': 'target',
             ...targetProps,
             'data-hovering': hovering,
@@ -172,6 +178,60 @@ describe('dndSource', () => {
     apps.pop()?.unmount()
     expect(document.documentElement.hasAttribute('data-ui-dnd-active')).toBe(false)
   })
+
+  it('pointer 模式只改变指针下的光标，并在移动和取消后恢复原光标', async () => {
+    const root = mount({ feedback: 'pointer' })
+    const source = root.querySelector<HTMLElement>('#source')!
+    const target = root.querySelector<HTMLElement>('#target')!
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    target.appendChild(icon)
+    source.style.setProperty('cursor', 'move', 'important')
+    icon.style.cursor = 'pointer'
+    Object.defineProperty(document, 'elementsFromPoint', {
+      configurable: true,
+      value: (x: number) => x < 100 ? [source] : [icon, target],
+    })
+    const select = () => new Event('selectstart', { bubbles: true, cancelable: true })
+    const rootStyle = document.documentElement.style
+    rootStyle.userSelect = 'text'
+    try {
+      start(root)
+      const before = select()
+      source.dispatchEvent(before)
+      expect(before.defaultPrevented).toBe(false)
+
+      source.dispatchEvent(pointer('pointermove', 80, 80))
+      expect(source.style.cursor).toBe('grabbing')
+      expect(source.style.getPropertyPriority('cursor')).toBe('important')
+      expect(rootStyle.userSelect).toBe('text')
+      expect(document.documentElement.hasAttribute('data-ui-dnd-active')).toBe(false)
+      const during = select()
+      source.dispatchEvent(during)
+      expect(during.defaultPrevented).toBe(true)
+
+      icon.dispatchEvent(pointer('pointermove', 150, 150))
+      await nextTick()
+      expect(source.style.cursor).toBe('move')
+      expect(source.style.getPropertyPriority('cursor')).toBe('important')
+      expect(icon.style.cursor).toBe('grabbing')
+      expect(target.style.cursor).toBe('')
+      expect(target.getAttribute('data-hovering')).toBe('true')
+      expect(root.querySelector<HTMLElement>('#ghost')?.parentElement?.style.transform).toBe('translate3d(114px,114px,0)')
+
+      icon.dispatchEvent(pointer('pointercancel', 150, 150))
+      await nextTick()
+      expect(root.querySelector('#ghost')).toBeNull()
+      expect(icon.style.cursor).toBe('pointer')
+      expect(icon.style.getPropertyPriority('cursor')).toBe('')
+      expect(rootStyle.userSelect).toBe('text')
+      const after = select()
+      source.dispatchEvent(after)
+      expect(after.defaultPrevented).toBe(false)
+    }
+    finally {
+      rootStyle.userSelect = ''
+    }
+  })
 })
 
 describe('dndTarget', () => {
@@ -282,6 +342,54 @@ describe('dndTarget', () => {
     expect(root.querySelector('#target')?.getAttribute('data-hovering')).toBe('false')
     document.dispatchEvent(pointer('pointerup', 150, 150))
     expect(drop).not.toHaveBeenCalled()
+  })
+
+  it('目标节点被替换后仍能投放到新节点', async () => {
+    const drop = vi.fn()
+    const targetKey = ref(1)
+    const root = mount({ drop, targetKey: () => targetKey.value })
+    start(root)
+    const original = root.querySelector('#target')!
+    document.dispatchEvent(pointer('pointermove', 150, 150))
+    await nextTick()
+    expect(original.getAttribute('data-hovering')).toBe('true')
+
+    targetKey.value++
+    await nextTick()
+    const replacement = root.querySelector('#target')!
+    expect(replacement).not.toBe(original)
+    rect(replacement, { left: 250, top: 250, right: 350, bottom: 350 })
+    document.dispatchEvent(pointer('pointermove', 300, 300))
+    await nextTick()
+    expect(replacement.getAttribute('data-hovering')).toBe('true')
+    document.dispatchEvent(pointer('pointerup', 300, 300))
+    expect(drop).toHaveBeenCalledWith(['a'])
+  })
+
+  it('pointer 模式在自动滚动后立即释放时重新命中目标', async () => {
+    const drop = vi.fn()
+    const root = mount({ drop, feedback: 'pointer' })
+    const target = root.querySelector('#target')!
+    const frame = vi.fn((_callback: FrameRequestCallback) => 1)
+    vi.stubGlobal('requestAnimationFrame', frame)
+    const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {
+      rect(target, { left: 100, top: 100, right: 200, bottom: 200 })
+    })
+    try {
+      rect(target, { left: 100, top: 0, right: 200, bottom: 80 })
+      start(root)
+      document.dispatchEvent(pointer('pointermove', 150, 4))
+      await nextTick()
+      expect(target.getAttribute('data-hovering')).toBe('true')
+
+      frame.mock.calls[0]![0](0)
+      document.dispatchEvent(pointer('pointerup', 150, 4))
+      expect(scroll).toHaveBeenCalled()
+      expect(drop).not.toHaveBeenCalled()
+    }
+    finally {
+      scroll.mockRestore()
+    }
   })
 
   it('拖到视口边缘触发自动滚动', async () => {
