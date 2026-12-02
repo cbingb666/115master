@@ -8,7 +8,7 @@ import type {
 import type { BrowsingPreferenceKey } from '@/hooks/useBrowsingPreferences'
 import type { DriveListMode } from '@/hooks/useDriveListMode'
 import type { IconValue } from '@/icons'
-import { GM_info } from '$'
+import { GM_info, GM_openInTab } from '$'
 import { ActionRow, FieldGroup, FieldRow, Input, scrollbar, Select, Switch } from '@115master/ui'
 import { playerCoreMetadata } from 'virtual:player-core-metadata'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -466,6 +466,14 @@ const PreferencesContent = defineComponent({
                         target="_blank"
                         rel={'rel' in item ? item.rel : undefined}
                         title={item.title}
+                        onClick={(event) => {
+                          if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+                            return
+                          if (typeof GM_openInTab !== 'function')
+                            return
+                          event.preventDefault()
+                          GM_openInTab(item.href, { active: true })
+                        }}
                       >
                         {{ leading: () => <Icon name={item.icon} aria-hidden="true" /> }}
                       </ActionRow>

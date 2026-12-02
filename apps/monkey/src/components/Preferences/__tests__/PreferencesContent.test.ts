@@ -7,8 +7,16 @@ import PKG from '@/../package.json'
 import { userSettings } from '@/utils/userSettings'
 import PreferencesContent from '../PreferencesContent'
 
+const userscript = vi.hoisted(() => ({
+  openInTab: vi.fn(),
+  supportsOpenInTab: true,
+}))
+
 vi.mock('$', () => ({
   GM_info: { script: { name: '115Master' } },
+  get GM_openInTab() {
+    return userscript.supportsOpenInTab ? userscript.openInTab : undefined
+  },
 }))
 
 vi.mock('virtual:player-core-metadata', () => ({
@@ -70,6 +78,8 @@ function getCheckboxInSection(section: HTMLElement, labelText: string) {
 }
 
 beforeEach(() => {
+  userscript.openInTab.mockClear()
+  userscript.supportsOpenInTab = true
   localStorage.clear()
   userSettings.value.showOfficialMoviePreview = false
   userSettings.value.showOfficialActressAvatar = false
@@ -234,6 +244,33 @@ describe('preferences navigation rows', () => {
       { label: '赞助', href: PKG.funding, target: '_blank', title: '赞助' },
     ])
     expect(links[1]!.getAttribute('rel')).toBe('noopener noreferrer')
+  })
+
+  it('opens each about link in a new tab through the userscript manager', () => {
+    const root = mountPreferences({ section: ['about'] })
+    const links = getSection(root, '相关链接').querySelectorAll<HTMLAnchorElement>('a[href]')
+
+    for (const link of links) {
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+      expect(link.dispatchEvent(click)).toBe(false)
+    }
+
+    expect(userscript.openInTab.mock.calls).toEqual([
+      [PKG.homepage, { active: true }],
+      [`${PKG.bugs.url}/new/choose`, { active: true }],
+      [PKG.funding, { active: true }],
+    ])
+  })
+
+  it('lets the browser open about links when the userscript API is unavailable', () => {
+    userscript.supportsOpenInTab = false
+    const root = mountPreferences({ section: ['about'] })
+    const links = getSection(root, '相关链接').querySelectorAll<HTMLAnchorElement>('a[href]')
+
+    for (const link of links) {
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+      expect(link.dispatchEvent(click)).toBe(true)
+    }
   })
 
   it('keeps the desktop sidebar with expanded player child items', () => {

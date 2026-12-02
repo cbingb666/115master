@@ -1,6 +1,8 @@
 import type { GM_xmlhttpRequest as Request } from 'vite-plugin-monkey/dist/client'
+import PKG from '../../package.json'
 
 const values = new Map<string, unknown>()
+const aboutLinks = new Set([PKG.homepage, `${PKG.bugs.url}/new/choose`, PKG.funding])
 
 export function GM_getValue(name: string, fallback?: unknown): unknown {
   return values.has(name) ? structuredClone(values.get(name)) : fallback
@@ -31,7 +33,7 @@ export function GM_openInTab(value: string) {
   if (url.hostname === '115.com' && url.hash.startsWith('#/')) {
     url.href = `${location.origin}/${location.search}${url.hash}`
   }
-  if (url.origin !== location.origin && url.protocol !== 'blob:')
+  if (url.origin !== location.origin && url.protocol !== 'blob:' && !aboutLinks.has(url.href))
     throw new Error(`本地演示不支持外部页面 ${url.origin}`)
   const tab = window.open(url.href, '_blank', 'noopener')
   return { close: () => tab?.close(), closed: !tab }
