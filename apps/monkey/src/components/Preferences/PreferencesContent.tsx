@@ -14,6 +14,7 @@ import { ActionRow, FieldGroup, FieldRow, Input, scrollbar, Select, Switch, vScr
 import { playerCoreMetadata } from 'virtual:player-core-metadata'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import PKG from '@/../package.json'
+import { useSponsorDialog } from '@/components/Sponsor/useSponsorDialog'
 import ThemeToggle from '@/components/ThemeToggle'
 import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { useDebugMode } from '@/hooks/useDebugMode'
@@ -95,7 +96,6 @@ const PLAYER_BROWSING_ROWS: readonly BrowsingToggleRow[] = [
 const ABOUT_LINKS = [
   { href: PKG.homepage, title: 'GitHub 主页', icon: I.GITHUB },
   { href: `${PKG.bugs.url}/new/choose`, title: '提交反馈', icon: I.FEEDBACK, rel: 'noopener noreferrer' },
-  { href: PKG.funding, title: '赞助', icon: I.SPONSOR },
 ] as const
 
 const DRIVE_LIST_MODE_OPTIONS: readonly SelectOption<DriveListMode>[] = [
@@ -160,6 +160,7 @@ const PreferencesContent = defineComponent({
     const browsing = useBrowsingPreferences()
     const search = useSearchPreferences()
     const debugMode = useDebugMode()
+    const openSponsor = useSponsorDialog()
     const isDesktop = ref(
       typeof window !== 'undefined' && typeof window.matchMedia === 'function'
         ? window.matchMedia(DESKTOP_MQ).matches
@@ -508,6 +509,9 @@ const PreferencesContent = defineComponent({
                         {{ leading: () => <Icon name={item.icon} aria-hidden="true" /> }}
                       </ActionRow>
                     ))}
+                    <ActionRow label="赞助" aria-haspopup="dialog" onClick={openSponsor}>
+                      {{ leading: () => <Icon name={I.SPONSOR} aria-hidden="true" /> }}
+                    </ActionRow>
                   </FieldGroup>
                 </div>
               )}

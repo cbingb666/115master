@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
 
-import { PopupHost } from '@115master/ui'
+import type { VNode } from 'vue'
+import { ModalHost, PopupHost } from '@115master/ui'
+import { findByRole, getByRole, queryByRole } from '@testing-library/dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import PKG from '@/../package.json'
+import { createLocalizedModalService } from '@/app/modal'
 import { userSettings } from '@/utils/userSettings'
+import { closePreferencesDialog, resetPreferencesDialog, usePreferencesDialog } from '../dialog'
 import PreferencesContent from '../PreferencesContent'
+import { PreferencesDialog } from '../PreferencesDialog'
 
 const userscript = vi.hoisted(() => ({
   openInTab: vi.fn(),
@@ -24,6 +29,10 @@ vi.mock('virtual:player-core-metadata', () => ({
 }))
 
 const apps: ReturnType<typeof createApp>[] = []
+const dialogMethods = (['showModal', 'close'] as const).map(name => ({
+  name,
+  descriptor: Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, name),
+}))
 
 function stubViewport(desktop: boolean) {
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -34,17 +43,22 @@ function stubViewport(desktop: boolean) {
   }))
 }
 
-function mountPreferences(props: Record<string, unknown>) {
+function mountContent(renderContent: () => VNode) {
   const root = document.createElement('div')
   document.body.append(root)
+  const service = createLocalizedModalService()
   const app = createApp({
     render: () => h(PopupHost, null, {
-      default: () => h(PreferencesContent, props),
+      default: () => h(ModalHost, { service }, { default: renderContent }),
     }),
   })
   app.mount(root)
   apps.push(app)
   return root
+}
+
+function mountPreferences(props: Record<string, unknown>) {
+  return mountContent(() => h(PreferencesContent, props))
 }
 
 function mountDisplayPreferences() {
@@ -92,6 +106,15 @@ beforeEach(() => {
 afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
   document.body.replaceChildren()
+  closePreferencesDialog()
+  resetPreferencesDialog()
+  for (const { name, descriptor } of dialogMethods) {
+    if (descriptor)
+      Object.defineProperty(HTMLDialogElement.prototype, name, descriptor)
+    else
+      Reflect.deleteProperty(HTMLDialogElement.prototype, name)
+  }
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   localStorage.clear()
 })
@@ -257,7 +280,6 @@ describe('preferences navigation rows', () => {
     }))).toEqual([
       { label: 'GitHub 主页', href: PKG.homepage, target: '_blank', title: 'GitHub 主页' },
       { label: '提交反馈', href: `${PKG.bugs.url}/new/choose`, target: '_blank', title: '提交反馈' },
-      { label: '赞助', href: PKG.funding, target: '_blank', title: '赞助' },
     ])
     expect(links[1]!.getAttribute('rel')).toBe('noopener noreferrer')
   })
@@ -274,8 +296,37 @@ describe('preferences navigation rows', () => {
     expect(userscript.openInTab.mock.calls).toEqual([
       [PKG.homepage, { active: true }],
       [`${PKG.bugs.url}/new/choose`, { active: true }],
-      [PKG.funding, { active: true }],
     ])
+  })
+
+  it('opens the sponsor dialog from about and only navigates after confirmation', async () => {
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true
+    }
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false
+      this.dispatchEvent(new Event('close'))
+    }
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    usePreferencesDialog()(['about'])
+    const root = mountContent(() => h(PreferencesDialog))
+    const sponsorDialog = { name: '赞助 115Master' }
+
+    async function showSponsor() {
+      const preferences = await findByRole(root, 'dialog', { name: '偏好设置' })
+      getByRole(preferences, 'button', { name: '赞助' }).click()
+      return findByRole(root, 'dialog', sponsorDialog)
+    }
+
+    const dialog = await showSponsor()
+    expect(open).not.toHaveBeenCalled()
+    getByRole(dialog, 'button', { name: '关闭' }).click()
+    await vi.waitFor(() => expect(queryByRole(root, 'dialog', sponsorDialog)).toBeNull())
+    expect(open).not.toHaveBeenCalled()
+
+    getByRole(await showSponsor(), 'button', { name: '前往赞助' }).click()
+    await vi.waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(PKG.funding, '_blank'))
+    expect(userscript.openInTab).not.toHaveBeenCalled()
   })
 
   it('lets the browser open about links when the userscript API is unavailable', () => {
