@@ -102,6 +102,10 @@ const props = {
     type: String as PropType<PopupRole>,
     default: 'dialog',
   },
+  manageFocus: {
+    type: Boolean,
+    default: true,
+  },
   closeOnEscape: {
     type: Boolean,
     default: true,
@@ -328,12 +332,13 @@ export const Popup = defineComponent({
         throw new Error('Popup requires an anchor or point while open.')
       host.activate({
         id,
-        previous: resolvePreviousFocus(),
+        previous: props.manageFocus ? resolvePreviousFocus() : undefined,
       })
       void nextTick(() => {
         if (!props.open)
           return
-        popup.value?.focus({ preventScroll: true })
+        if (props.manageFocus)
+          popup.value?.focus({ preventScroll: true })
         emit('opened')
       })
     }, { flush: 'post' })
@@ -358,13 +363,14 @@ export const Popup = defineComponent({
           throw new Error('Popup requires an anchor or point while open.')
         host.activate({
           id,
-          previous: resolvePreviousFocus(),
+          previous: props.manageFocus ? resolvePreviousFocus() : undefined,
         })
-        void nextTick(() => {
-          if (!props.open)
-            return
-          popup.value?.focus({ preventScroll: true })
-        })
+        if (props.manageFocus) {
+          void nextTick(() => {
+            if (props.open && props.manageFocus)
+              popup.value?.focus({ preventScroll: true })
+          })
+        }
       }
     })
     onBeforeUnmount(() => {

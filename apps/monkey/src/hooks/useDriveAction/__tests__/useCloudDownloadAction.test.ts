@@ -496,16 +496,43 @@ it('剪贴板读取未完成时选择种子，迟到的链接不会隐藏种子�
   expect(http.post.mock.calls.some(([, options]) => options.data?.ac === 'add_task_urls')).toBe(false)
 })
 
-it('本月配额显示在底部操作栏而非标题栏', async () => {
+it('底部操作栏显示剩余配额百分比，展开后可查看数量和购买配额', async () => {
+  let finish!: (result: Response) => void
+  const quotaResponse = new Promise<Response>(resolve => finish = resolve)
+  const get = http.get.getMockImplementation()!
+  http.get.mockImplementation((...args) => args[1].params?.ac === 'get_quota_package_info' ? quotaResponse : get(...args))
   await mount()
   const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!
-  const header = dialog.querySelector('header')!
   const footer = dialog.querySelector('footer')!
+  const progress = footer.querySelector('progress')!
+  expect(progress.value).toBe(0)
+  expect(button('本月剩余配额 未知').textContent).toBe('—')
 
-  await vi.waitFor(() => expect(footer.textContent).toContain('本月配额：剩 10 / 总 20 个'))
-  expect(header.textContent).not.toContain('本月配额')
-  expect(footer.textContent).toContain('购买配额')
-  expect(footer.textContent).toContain('保存到')
-  expect(footer.textContent!.indexOf('保存到')).toBeLessThan(footer.textContent!.indexOf('本月配额'))
-  expect(footer.textContent!.indexOf('本月配额')).toBeLessThan(footer.textContent!.indexOf('取消'))
+  finish(response({ state: true, surplus: 10, count: 21 }))
+  await vi.waitFor(() => expect(progress.value).toBe(48))
+  const trigger = button('本月剩余配额 48%')
+  expect(footer.contains(trigger)).toBe(true)
+  expect(footer.querySelectorAll('progress')).toHaveLength(1)
+  expect(footer.textContent).toMatch(/保存到.*48%.*取消/)
+  expect(dialog.querySelector('a[href*="vip.115.com"]')).toBeNull()
+
+  const input = dialog.querySelector('textarea')!
+  input.focus()
+  trigger.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }))
+  await vi.waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('true'))
+  const panel = dialog.querySelector('[role="dialog"][aria-label="本月配额"]')!
+  const link = panel.querySelector('a')!
+  expect(panel.textContent).toContain('本月配额：剩 10 / 总 21 个')
+  expect(document.activeElement).toBe(input)
+  expect(link.href).toBe('https://vip.115.com/?c=601')
+  expect(link.target).toBe('_blank')
+  expect(link.relList.contains('noopener')).toBe(true)
+
+  trigger.click()
+  await vi.waitFor(() => expect(document.activeElement).toBe(link))
+  link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  await nextTick()
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(trigger)
+  expect(dialog.open).toBe(true)
 })
