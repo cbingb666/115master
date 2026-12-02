@@ -118,6 +118,7 @@ const CloudDownloadQuota = defineComponent({
             onPointerleave={scheduleHoverClose}
             onClick={toggleOnClick}
           >
+            <span>配额</span>
             <progress class="progress progress-primary h-1.5 w-16 sm:w-20" aria-hidden="true" max={100} value={percentage.value ?? 0} />
             <span class="min-w-8 text-right">{percentageText.value}</span>
           </button>

@@ -506,14 +506,14 @@ it('底部操作栏显示剩余配额百分比，展开后可查看数量和购�
   const footer = dialog.querySelector('footer')!
   const progress = footer.querySelector('progress')!
   expect(progress.value).toBe(0)
-  expect(button('本月剩余配额 未知').textContent).toBe('—')
+  expect(button('本月剩余配额 未知').textContent).toMatch(/^配额\s*—$/)
 
   finish(response({ state: true, surplus: 10, count: 21 }))
   await vi.waitFor(() => expect(progress.value).toBe(48))
   const trigger = button('本月剩余配额 48%')
   expect(footer.contains(trigger)).toBe(true)
   expect(footer.querySelectorAll('progress')).toHaveLength(1)
-  expect(footer.textContent).toMatch(/保存到.*48%.*取消/)
+  expect(footer.textContent).toMatch(/保存到.*配额\s*48%.*取消/)
   expect(dialog.querySelector('a[href*="vip.115.com"]')).toBeNull()
 
   const input = dialog.querySelector('textarea')!
