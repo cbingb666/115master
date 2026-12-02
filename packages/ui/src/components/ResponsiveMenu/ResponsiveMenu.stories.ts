@@ -114,10 +114,10 @@ Default.test('opens the desktop menu at its anchor without interpolating placeme
 
   const canvas = within(canvasElement)
   const trigger = canvas.getByRole('button', { name: 'Available actions' })
-  const frames: { opacity: number, x: number, y: number }[] = []
+  const frames: { opacity: number, right: number, top: number }[] = []
   let count = 0
   const settled = new Promise<void>((resolve) => {
-    document.addEventListener('click', () => {
+    trigger.addEventListener('click', () => {
       const sample = () => {
         const menu = canvasElement.querySelector<HTMLElement>('[data-ui-popup][data-ui-responsive-menu="dropdown"]')
 
@@ -126,8 +126,8 @@ Default.test('opens the desktop menu at its anchor without interpolating placeme
 
           frames.push({
             opacity: Number(getComputedStyle(menu).opacity),
-            x: rect.x + rect.width / 2,
-            y: rect.y + rect.height / 2,
+            right: rect.right,
+            top: rect.top,
           })
         }
         count += 1
@@ -146,10 +146,18 @@ Default.test('opens the desktop menu at its anchor without interpolating placeme
   await settled
 
   const visible = frames.filter(frame => frame.opacity > 0.05)
-  const x = visible.map(frame => frame.x)
-  const y = visible.map(frame => frame.y)
+  const final = visible[visible.length - 1]
+  if (!final)
+    throw new Error('Responsive Menu never became visible')
 
-  await expect(visible.length).toBeGreaterThan(1)
-  await expect(Math.max(...x) - Math.min(...x)).toBeLessThanOrEqual(1)
-  await expect(Math.max(...y) - Math.min(...y)).toBeLessThanOrEqual(1)
+  const triggerRect = trigger.getBoundingClientRect()
+  await expect(final.opacity).toBeGreaterThanOrEqual(0.999)
+  await expect(Math.abs(final.right - triggerRect.right)).toBeLessThanOrEqual(1)
+  await expect(Math.abs(final.top - triggerRect.bottom - 8)).toBeLessThanOrEqual(1)
+
+  /** The bottom-end popup scales around its top-right corner. */
+  const right = visible.map(frame => frame.right)
+  const top = visible.map(frame => frame.top)
+  await expect(Math.max(...right) - Math.min(...right)).toBeLessThanOrEqual(1)
+  await expect(Math.max(...top) - Math.min(...top)).toBeLessThanOrEqual(1)
 })

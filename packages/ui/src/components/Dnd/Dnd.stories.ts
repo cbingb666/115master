@@ -222,21 +222,24 @@ Scrolling.test('scrolls with the wheel while dragging and drops on the target no
   const list = canvas.getByRole('region', { name: '可滚动列表' })
   const box = list.getBoundingClientRect()
   const frame = window.frameElement?.getBoundingClientRect()
-  const x = box.x + box.width / 2 + (frame?.x ?? 0)
-  const y = box.y + (frame?.y ?? 0)
-  await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: y + 32 })
-  await session.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y: y + 32, button: 'left', buttons: 1, clickCount: 1 })
+  /** CDP coordinates use the outer viewport, where the test iframe may be scaled. */
+  const scale = frame ? frame.width / window.innerWidth : 1
+  const x = (frame?.x ?? 0) + (box.x + box.width / 2) * scale
+  const startY = (frame?.y ?? 0) + (box.y + 32) * scale
+  const targetY = (frame?.y ?? 0) + (box.y + 130) * scale
+  await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: startY })
+  await session.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y: startY, button: 'left', buttons: 1, clickCount: 1 })
   try {
-    await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: y + 130, buttons: 1 })
+    await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: targetY, buttons: 1 })
     await waitFor(() => expect(canvas.getByText('拖拽中')).toBeVisible())
     await expect(canvas.getByLabelText('目录一')).toHaveAttribute('data-hovering', 'true')
-    await session.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y: y + 130, deltaX: 0, deltaY: 120, buttons: 1 })
+    await session.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y: targetY, deltaX: 0, deltaY: 120, buttons: 1 })
     await waitFor(() => expect(list.scrollTop).toBe(120))
     await waitFor(() => expect(canvas.getByLabelText('目录二')).toHaveAttribute('data-hovering', 'true'))
     await expect(getComputedStyle(canvas.getByLabelText('目录二')).cursor).toBe('grabbing')
   }
   finally {
-    await session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y: y + 130, button: 'left', buttons: 0, clickCount: 1 })
+    await session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y: targetY, button: 'left', buttons: 0, clickCount: 1 })
   }
   await expect(canvas.getByText('空闲')).toBeVisible()
   await expect(canvas.getByText('已投放到目录二')).toBeVisible()

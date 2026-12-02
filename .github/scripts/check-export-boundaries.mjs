@@ -4,7 +4,13 @@ import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const eslint = new ESLint({ cwd: root })
+/** Keep project type information when lintText checks the same path repeatedly in CI. */
+const overrideConfig = {
+  languageOptions: {
+    parserOptions: { disallowAutomaticSingleRunInference: true },
+  },
+}
+const eslint = new ESLint({ cwd: root, overrideConfig })
 const rule = 'no-restricted-syntax'
 
 /** 874d8f56^:packages/drive115/src/clients/video/index.ts */
@@ -31,7 +37,7 @@ for (const error of videoErrors)
 /** 60ff3a32 added another wildcard after the earlier correction. */
 const historicalFilter = 'export * from \'./TagFilterSelector\'\n'
 assert.equal((await messages(eslint, historicalFilter, 'apps/monkey/src/components/index.ts')).length, 1)
-const drive = new ESLint({ cwd: `${root}packages/drive115` })
+const drive = new ESLint({ cwd: `${root}packages/drive115`, overrideConfig })
 assert.deepEqual((await messages(drive, historicalVideo, 'src/clients/video/index.ts')).map(error => error.line), [2, 3, 6, 7])
 
 for (const source of [
