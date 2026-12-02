@@ -63,8 +63,8 @@
   clip-path: inset(0 var(--ui-lightbox-thumb-inset) round 4px);
   translate: var(--ui-lightbox-thumb-shift) 0;
   transition:
-    --ui-lightbox-thumb-inset 250ms var(--ui-ease-standard),
-    translate 250ms var(--ui-ease-standard);
+    --ui-lightbox-thumb-inset 250ms ease-out,
+    translate 250ms ease-out;
   pointer-events: auto;
   cursor: pointer;
 }

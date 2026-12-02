@@ -1,10 +1,19 @@
 import type { LightboxSlide } from './types'
 import { watch } from 'vue'
 import { useReducedMotion } from '../../motion'
+import { advanceSpring, createSpring, settleSpring } from './spring'
 
 const step = 54
 const selectedSpacing = 47
 const overscan = 2
+const dragMargin = 100
+const springTension = {
+  center: 160,
+  pan: 700,
+  coast: 150,
+  edge: 380,
+  rebound: 200,
+}
 
 type Direction = -1 | 1
 
@@ -19,14 +28,14 @@ interface Drag {
   startX: number
   startY: number
   lastX: number
-  lastAt: number
-  velocity: number
-  direction: Direction | undefined
+  axis: 'x' | 'y' | undefined
+  samples: { x: number, at: number }[]
 }
 
-type Movement
-  = | { kind: 'center', from: number, to: number, started: number }
-    | { kind: 'coast', direction: Direction, velocity: number, lastAt: number }
+interface Movement {
+  kind: keyof typeof springTension
+  lastAt: number
+}
 
 export function mountLightboxThumbnails(container: HTMLElement, slides: readonly LightboxSlide[], selected: number, options: {
   onSelect: (index: number) => void
@@ -48,10 +57,11 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
 
   let width = 0
   let trackOriginIndex = selected
-  let position = selected * step
+  const position = createSpring(selected * step)
   let range = { first: 0, last: -1 }
   let renderedSelection = -1
   let drag: Drag | undefined
+  let browseDirection: Direction = 1
   let suppressClick = false
   let movement: Movement | undefined
   let frame = 0
@@ -108,10 +118,10 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
     if (container.hidden || !width)
       return
     const halfSlots = width / (2 * step) + overscan
-    const first = Math.max(0, Math.ceil(position / step - halfSlots))
-    const last = Math.min(slides.length - 1, Math.floor(position / step + halfSlots))
+    const first = Math.max(0, Math.ceil(position.value / step - halfSlots))
+    const last = Math.min(slides.length - 1, Math.floor(position.value / step + halfSlots))
     const center = (width - 8) / 2
-    track.style.translate = `${center + trackOriginIndex * step - position}px 0`
+    track.style.translate = `${center + trackOriginIndex * step - position.value}px 0`
     if (!force && first === range.first && last === range.last && selected === renderedSelection)
       return
     range = { first, last }
@@ -174,63 +184,59 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
     movement = undefined
   }
 
+  function slideTo(kind: Movement['kind'], target: number, velocity = 0) {
+    position.target = target
+    position.velocity = velocity
+    movement = { kind, lastAt: movement?.lastAt ?? performance.now() }
+    if (!frame)
+      frame = requestAnimationFrame(tick)
+  }
+
   function tick(now: number) {
     const active = movement
     if (!active)
       return
     frame = 0
-    if (active.kind === 'center') {
-      const progress = Math.min(1, (now - active.started) / 280)
-      position = active.to + (active.from - active.to) * (1 - progress) ** 3
-      if (progress === 1)
-        movement = undefined
-      render()
+    const elapsed = Math.max(0, now - active.lastAt) / 1000
+    active.lastAt = now
+    if (!advanceSpring(position, elapsed, springTension[active.kind], 1, 25)) {
+      movement = undefined
+      if (active.kind === 'edge' && position.value !== limit(position.value))
+        slideTo('rebound', limit(position.value))
     }
-    else {
-      const elapsed = Math.min(32, now - active.lastAt)
-      const resistance = Math.exp(-elapsed / 130)
-      const next = position + active.velocity * 130 * (1 - resistance)
-      const bounded = limit(next)
-      active.velocity *= resistance
-      active.lastAt = now
-      position = bounded
-      if (next !== bounded || Math.abs(active.velocity) < 0.02)
-        movement = undefined
-      render()
-      browse(active.direction)
-    }
+    render()
+    if (active.kind === 'pan' || active.kind === 'coast' || active.kind === 'edge')
+      browse(browseDirection)
     if (movement && !frame)
       frame = requestAnimationFrame(tick)
   }
 
   function select(index: number) {
-    if (selected === index && position === index * step)
+    if (selected === index && position.value === index * step && !movement)
       return
     selected = index
     stop()
     const target = limit(index * step)
-    if (!reducedMotion.value && position !== target && width) {
-      movement = { kind: 'center', from: position, to: target, started: performance.now() }
-      frame = requestAnimationFrame(tick)
+    if (!reducedMotion.value && position.value !== target && width) {
+      slideTo('center', target)
     }
     else {
-      position = target
+      position.target = target
+      settleSpring(position)
     }
     render()
   }
 
   function insert(at: number, count: number) {
-    const anchor = Math.max(0, Math.round(position / step))
+    const anchor = Math.max(0, Math.round(position.value / step))
     const offset = at <= anchor ? count * step : 0
-    position += offset
+    position.value += offset
     if (at <= range.first)
       trackOriginIndex += count
     if (selected >= at)
       selected += count
-    if (movement?.kind === 'center') {
-      movement.from += offset
-      movement.to = selected * step
-    }
+    if (movement)
+      position.target = movement.kind === 'center' ? selected * step : position.target + offset
     const shifted = [...mounted.entries()].filter(([index]) => index >= at)
     for (const [index] of shifted)
       mounted.delete(index)
@@ -249,39 +255,57 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
       startX: event.clientX,
       startY: event.clientY,
       lastX: event.clientX,
-      lastAt: event.timeStamp,
-      velocity: 0,
-      direction: undefined,
+      axis: undefined,
+      samples: [{ x: event.clientX, at: event.timeStamp }],
     }
+  }
+
+  function recordSample(drag: Drag, event: PointerEvent) {
+    const at = event.timeStamp
+    drag.samples = drag.samples.filter(sample => at - sample.at < 100)
+    drag.samples.push({ x: event.clientX, at })
   }
 
   function moveDrag(event: PointerEvent) {
     if (!drag || drag.pointer !== event.pointerId)
       return
+    const touch = event.pointerType === 'touch'
     const delta = drag.lastX - event.clientX
-    const direction = delta < 0 ? -1 : 1
-    const newGesture = !drag.direction
-    if (newGesture) {
+    drag.lastX = event.clientX
+    if (!touch || drag.axis)
+      recordSample(drag, event)
+    if (!drag.axis) {
       const x = Math.abs(event.clientX - drag.startX)
       const y = Math.abs(event.clientY - drag.startY)
-      if (x < 6 || x <= y)
+      if (Math.max(x, y) <= (touch ? 15 : 5))
         return
-      viewport.setPointerCapture(event.pointerId)
+      if (touch)
+        recordSample(drag, event)
+      drag.axis = x >= y ? 'x' : 'y'
       suppressClick = true
-    }
-    if (!delta)
+      if (drag.axis === 'x') {
+        viewport.setPointerCapture(event.pointerId)
+        browseDirection = event.clientX > drag.startX ? -1 : 1
+        browse(browseDirection, true)
+      }
       return
-    const now = event.timeStamp
-    const velocity = delta / Math.max(8, now - drag.lastAt)
-    drag.velocity = Math.max(-2, Math.min(2, velocity))
-    drag.lastAt = now
-    drag.lastX = event.clientX
-    drag.direction = direction
-    const next = position + delta
-    const bounded = limit(next)
-    position = bounded + (next - bounded) * 0.28
-    render()
-    browse(direction, newGesture)
+    }
+    if (drag.axis !== 'x' || !delta)
+      return
+    browseDirection = delta < 0 ? -1 : 1
+    const target = movement ? position.target : position.value
+    const edge = delta < 0 ? 0 : limit(Infinity)
+    const overflow = target - edge
+    const resistance = overflow * delta >= 0 ? Math.max(0.01, 1 - Math.abs(overflow) / (width + dragMargin)) * 0.2 : 1
+    const next = target + delta * resistance
+    if (reducedMotion.value) {
+      position.value = next
+      render()
+      browse(browseDirection)
+    }
+    else {
+      slideTo('pan', next, movement ? position.velocity : 0)
+    }
   }
 
   function finishDrag(event: PointerEvent) {
@@ -289,20 +313,55 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
       return
     const previous = drag
     drag = undefined
-    const bounded = limit(position)
-    if (previous.direction && event.type === 'pointerup' && !reducedMotion.value && event.timeStamp - previous.lastAt < 90 && position === bounded && Math.abs(previous.velocity) >= 0.02) {
-      movement = { kind: 'coast', direction: previous.direction, velocity: previous.velocity, lastAt: performance.now() }
-      frame = requestAnimationFrame(tick)
+    if (reducedMotion.value) {
+      stop()
+      position.value = limit(position.value)
+      render()
+      return
     }
-    else if (position !== bounded) {
-      if (reducedMotion.value) {
-        position = bounded
-        render()
+    if (event.type !== 'pointerup') {
+      stop()
+      if (position.value !== limit(position.value))
+        slideTo('rebound', limit(position.value))
+      return
+    }
+    const target = movement ? position.target : position.value
+    recordSample(previous, event)
+    const first = previous.samples[0]
+    const offset = first ? first.x - event.clientX : 0
+    const elapsed = first ? event.timeStamp - first.at : 0
+    const velocity = previous.axis === 'x' && previous.samples.length > 3 && Math.abs(offset) > 3 && elapsed > 0
+      ? offset * 30 / elapsed
+      : 0
+    const projected = target + velocity * 5
+    const bounded = limit(projected)
+    const overflow = projected - bounded
+    if (overflow && overflow * velocity >= 0) {
+      const overshoot = Math.min(Math.abs(overflow), Math.abs(velocity) * 2, (width + dragMargin) * 0.3)
+      slideTo('edge', bounded + Math.sign(overflow) * overshoot, velocity)
+    }
+    else if (Math.abs(velocity) > 10) {
+      slideTo('coast', limit(projected), velocity)
+    }
+  }
+
+  function buttonAtGap(x: number) {
+    let previous: { index: number, right: number, button: HTMLButtonElement } | undefined
+    for (let index = range.first; index <= range.last; index++) {
+      const button = mounted.get(index)?.button
+      if (!button)
+        continue
+      const rect = button.getBoundingClientRect()
+      const inset = Number.parseFloat(getComputedStyle(button).getPropertyValue('--ui-lightbox-thumb-inset')) || 0
+      const left = rect.left + inset
+      if (previous && x >= previous.right && x <= left) {
+        if (previous.index === selected)
+          return button
+        if (index === selected)
+          return previous.button
+        return x - previous.right < left - x ? previous.button : button
       }
-      else {
-        movement = { kind: 'center', from: position, to: bounded, started: performance.now() }
-        frame = requestAnimationFrame(tick)
-      }
+      previous = { index, right: rect.right - inset, button }
     }
   }
 
@@ -314,6 +373,7 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
     }
     if (event.target instanceof Element) {
       const button = event.target.closest<HTMLButtonElement>('button[data-index]')
+        ?? (event.detail ? buttonAtGap(event.clientX) : undefined)
       if (button && viewport.contains(button)) {
         button.focus({ preventScroll: true })
         const index = Number(button.dataset.index)
@@ -334,7 +394,7 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
       finishDrag(event)
   }, eventOptions)
   viewport.addEventListener('pointerleave', (event) => {
-    if (!drag?.direction)
+    if (drag?.axis !== 'x')
       finishDrag(event)
   }, eventOptions)
   const observer = new ResizeObserver(([entry]) => {
@@ -347,7 +407,8 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
   const stopMotion = watch(reducedMotion, (value) => {
     if (!value || !movement)
       return
-    position = movement.kind === 'center' ? movement.to : limit(position)
+    position.target = movement.kind === 'center' ? position.target : limit(position.value)
+    settleSpring(position)
     stop()
     render()
   }, { flush: 'sync' })

@@ -104,7 +104,10 @@ async function verifyPreviewMedia(page, origin, capture) {
   assert(await picture.evaluate(image => image.complete && image.naturalWidth > 0), '图片应已解码')
   await capture?.('preview-image')
   const gallery = page.getByRole('dialog')
-  await gallery.getByRole('button', { name: 'Slide to #2', exact: true }).click()
+  const firstThumb = gallery.getByRole('button', { name: 'Slide to #1', exact: true })
+  const selected = await firstThumb.boundingBox()
+  assert(selected, '选中缩略图应可见')
+  await page.mouse.click(selected.x + selected.width + 1, selected.y + selected.height / 2)
   const landscape = gallery.getByRole('img', { name: '横向图片.jpg', exact: true })
   await landscape.waitFor()
   const [download] = await Promise.all([
@@ -113,23 +116,47 @@ async function verifyPreviewMedia(page, origin, capture) {
   ])
   assert.equal(download.suggestedFilename(), '横向图片.jpg', '切图后下载应使用当前网盘文件名')
   assert.equal(await download.failure(), null, '图片下载应完成')
+  await gallery.getByRole('img', { name: '原图', exact: true }).waitFor()
   const bounds = await landscape.boundingBox()
   assert(bounds, '横向图片应可见')
   const touch = await page.context().newCDPSession(page)
   try {
     const y = bounds.y + bounds.height / 2
+    const center = bounds.x + bounds.width / 2
+    const fingers = radius => [{ id: 1, x: center - radius, y }, { id: 2, x: center + radius, y }]
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(40) })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(60) })
+    await page.evaluate(() => new Promise(requestAnimationFrame))
+    const pinched = await landscape.boundingBox()
+    assert(pinched && Math.abs(pinched.width - bounds.width * 1.5) < 1, '双指停住时图片应已同步放大至 1.5 倍')
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await page.mouse.move(center, y)
+    await page.mouse.down()
+    await page.mouse.move(center + 60, y, { steps: 3 })
+    await page.mouse.up()
+    await page.evaluate(() => new Promise(requestAnimationFrame))
+    const panned = await landscape.boundingBox()
+    assert(panned && Math.abs(panned.x - pinched.x - 60) < 1, '放大图应停在鼠标松开的位置')
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(60) })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(40) })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     const x = bounds.x + bounds.width * 0.85
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
-    for (const fraction of [0.02, 0.2, 0.4, 0.7])
-      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - bounds.width * fraction, y }] })
+    for (const offset of [12, 36, 64, 96])
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - offset, y }] })
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await gallery.getByRole('img', { name: '透明竖图.png', exact: true }).waitFor()
+    await page.mouse.move(center, y)
+    await page.mouse.down()
+    await page.mouse.move(center + 96, y, { steps: 6 })
+    await page.mouse.up()
+    await landscape.waitFor()
   }
   finally {
     await touch.detach()
   }
   await page.keyboard.press('Escape')
-  process.stdout.write('图片预览已解码，触屏横滑已切换到相邻图片。\n')
+  process.stdout.write('图片预览已解码，缩略图间隙点击、触屏横滑和鼠标反向拖动均已切换到相邻图片。\n')
 
   await page.goto(`${origin}/#/drive/100`)
   await page.getByText('本地演示.srt', { exact: true }).click()

@@ -4,12 +4,30 @@ import { useReducedMotion } from '../../motion'
 import { lightboxElement, mountLightboxControls } from './controls'
 import { mountLightboxImage } from './image'
 import { displayOriginal, preloadOriginal } from './original'
+import { advanceSpring, createSpring } from './spring'
 import { mountLightboxThumbnails } from './thumbnails'
 import { animateLightboxImage } from './transition'
+import { createLightboxWheel } from './wheel'
+
+const slideGap = 17
 
 type ImageSlide = Extract<LightboxSlide, { kind: 'image' }>
 
-/** Opens a native modal immediately. Each mounted slide owns its content until the next selection. */
+interface DragPreview {
+  element: HTMLElement
+  image: HTMLImageElement
+  slide: ImageSlide
+  decoded: boolean
+}
+
+interface OutgoingSlide {
+  element: HTMLElement
+  image: HTMLImageElement | undefined
+  slide: LightboxSlide
+  dispose: () => void
+}
+
+/** Opens a native image or custom-content modal immediately. */
 export function openLightbox(items: readonly LightboxSlide[], options: LightboxOptions = {}): LightboxInstance {
   if (!items.length)
     throw new RangeError('A lightbox requires at least one slide')
@@ -28,6 +46,8 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
   root.setAttribute('aria-label', 'You can close this modal content with the ESC key')
   lightboxElement(root, 'ui-lightbox__backdrop')
   const stage = lightboxElement(root, 'ui-lightbox__stage')
+  const track = lightboxElement(stage, 'ui-lightbox__track')
+  const readWheel = createLightboxWheel()
   let phase: 'open' | 'closing' | 'destroyed' = 'open'
   let image: ReturnType<typeof mountLightboxImage> | undefined
   let cleanupCustom: (() => void) | void
@@ -36,8 +56,14 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
   let pendingOriginal: AbortController | undefined
   let thumbs: ReturnType<typeof mountLightboxThumbnails> | undefined
   let strip: HTMLElement | undefined
-  let dragged: HTMLElement | undefined
-  let draggedIndex: number | undefined
+  const previews = new Map<number, DragPreview>()
+  const outgoing = new Map<number, OutgoingSlide>()
+  let dragOrigin: number | undefined
+  let slideWidth = 0
+  const trackSpring = createSpring(0)
+  let trackStiffness = 160
+  let trackFrame = 0
+  let trackTime: number | undefined
   let motion: Animation | undefined
   let chromeMotion: Animation[] = []
   const warmed = new Map<string, HTMLImageElement>()
@@ -91,6 +117,8 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     if (value) {
       motion?.finish()
       chromeMotion.forEach(animation => animation.finish())
+      if (dragOrigin === undefined)
+        resetTrack()
     }
   }, { flush: 'sync' })
 
@@ -147,59 +175,210 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     originalPreloads.clear()
   }
 
-  function clearDrag() {
-    dragged?.remove()
-    dragged = undefined
-    draggedIndex = undefined
-    slideElement.style.translate = ''
+  function clearPreviews() {
+    for (const preview of previews.values()) {
+      preview.image.remove()
+      preview.element.remove()
+    }
+    previews.clear()
+  }
+
+  function clearOutgoing() {
+    for (const slide of outgoing.values())
+      slide.dispose()
+    outgoing.clear()
+  }
+
+  function paintTrack(offset: number) {
+    trackSpring.value = offset
+    track.style.translate = offset ? `${offset}px 0` : ''
+  }
+
+  function stopTrack() {
+    cancelAnimationFrame(trackFrame)
+    trackFrame = 0
+    trackTime = undefined
+    trackSpring.velocity = 0
+  }
+
+  function resetTrack() {
+    stopTrack()
+    clearPreviews()
+    clearOutgoing()
+    dragOrigin = undefined
+    trackSpring.target = 0
+    paintTrack(0)
+  }
+
+  function advanceTrack(time: number) {
+    const seconds = trackTime === undefined ? 1 / 60 : (time - trackTime) / 1000
+    trackTime = time
+    const moving = advanceSpring(trackSpring, seconds, trackStiffness, 1, 25)
+    paintTrack(trackSpring.value)
+    if (moving) {
+      updateTrackSlides()
+      trackFrame = requestAnimationFrame(advanceTrack)
+    }
+    else {
+      stopTrack()
+      if (dragOrigin === undefined) {
+        clearPreviews()
+        clearOutgoing()
+      }
+    }
+  }
+
+  function moveTrack(target: number, stiffness: number) {
+    trackSpring.target = target
+    trackStiffness = stiffness
+    if (reduced.value) {
+      stopTrack()
+      paintTrack(target)
+      return
+    }
+    if (!trackFrame)
+      trackFrame = requestAnimationFrame(advanceTrack)
+  }
+
+  function slotOffset(slot: number) {
+    return `calc(${slot * 100}% + ${slot * slideGap}px) 0`
+  }
+
+  function showPreview(slide: DragPreview['slide'], slot: number) {
+    const existing = previews.get(slot)
+    if (existing?.slide === slide)
+      return existing
+    if (existing) {
+      existing.image.remove()
+      existing.element.remove()
+    }
+    const element = lightboxElement(track, 'ui-lightbox__slide ui-lightbox__drag-preview')
+    element.inert = true
+    element.style.translate = slotOffset(slot)
+    const warm = warmed.get(slide.src)
+    const img = warm && !warm.parentNode ? warm : new Image()
+    const preview = { element, image: img, slide, decoded: false }
+    img.hidden = true
+    if (!img.hasAttribute('src'))
+      img.src = slide.src
+    void img.decode().then(() => {
+      preview.decoded = true
+      if (img.parentNode !== element)
+        return
+      img.hidden = false
+      element.classList.toggle('is-expanded', Math.max(img.naturalWidth, img.naturalHeight) >= (options.upscaleImagesFrom ?? Infinity))
+    }, () => {})
+    element.append(img)
+    previews.set(slot, preview)
+    return preview
+  }
+
+  function updateTrackSlides() {
+    const position = -trackSpring.value / (stage.clientWidth + slideGap)
+    const first = Math.floor(position)
+    const last = Math.ceil(position)
+    for (const [slot, slide] of outgoing) {
+      if (slot < first - 1 || slot > last + 1) {
+        outgoing.delete(slot)
+        slide.dispose()
+      }
+    }
+    for (const [slot, preview] of previews) {
+      if (slot < first || slot > last) {
+        previews.delete(slot)
+        preview.image.remove()
+        preview.element.remove()
+      }
+    }
+    for (let slot = first; slot <= last; slot++) {
+      const target = index + slot
+      if (!slot || outgoing.has(slot) || (options.loop === false && (target < 0 || target >= slides.length)))
+        continue
+      const slide = slides[resolveIndex(target)]
+      if (slides.length > 1 && slide?.kind === 'image')
+        showPreview(slide, slot)
+    }
+  }
+
+  function shiftSlots<T extends { element: HTMLElement }>(items: Map<number, T>, direction: -1 | 1) {
+    const current = [...items]
+    items.clear()
+    for (const [slot, item] of current) {
+      item.element.style.translate = slotOffset(slot - direction)
+      items.set(slot - direction, item)
+    }
+  }
+
+  function takeIncoming(slide: DragPreview['slide'], direction: -1 | 1) {
+    const previous = outgoing.get(direction)
+    outgoing.delete(direction)
+    if (previous?.slide === slide && previous.image?.complete && previous.image.naturalWidth) {
+      previous.element.replaceChildren()
+      return { element: previous.element, image: previous.image, slide, decoded: true }
+    }
+    previous?.dispose()
+    const incoming = showPreview(slide, direction)
+    previews.delete(direction)
+    return incoming
   }
 
   function drag(offset: number) {
     if (phase !== 'open')
       return
-    if (!offset) {
-      clearDrag()
-      return
+    if (dragOrigin === undefined) {
+      dragOrigin = trackSpring.value
+      slideWidth = stage.clientWidth
+      stopTrack()
     }
-    const direction = offset < 0 ? 1 : -1
+    const distance = slideWidth + slideGap
+    const displacement = dragOrigin + Math.min(distance, Math.max(-distance, offset))
+    const direction = displacement < 0 ? 1 : -1
     const next = resolveIndex(index + direction)
     const slide = slides[next]
-    if (next === index || slide?.kind !== 'image') {
-      clearDrag()
-      slideElement.style.translate = `${offset / 3}px 0`
-      return
+    if (next !== index && slide?.kind === 'image') {
+      paintTrack(displacement)
     }
-    if (draggedIndex !== next) {
-      clearDrag()
-      draggedIndex = next
-      dragged = lightboxElement(stage, 'ui-lightbox__drag-preview')
-      dragged.inert = true
-      dragged.setAttribute('aria-hidden', 'true')
-      const img = new Image()
-      img.onload = () => {
-        if (Math.max(img.naturalWidth, img.naturalHeight) >= (options.upscaleImagesFrom ?? Infinity))
-          img.classList.add('is-expanded')
-      }
-      img.src = slide.src
-      dragged.append(img)
+    else {
+      const resistance = slideWidth * -Math.expm1(-Math.abs(displacement) * 0.2 / (slideWidth || 1))
+      paintTrack(Math.sign(displacement) * resistance)
     }
-    slideElement.style.translate = `${offset}px 0`
-    if (dragged)
-      dragged.style.translate = `calc(${direction * 100}% + ${offset + direction * 17}px) 0`
+    if (trackSpring.value)
+      updateTrackSlides()
   }
 
-  function disposeSlide() {
+  function releaseDrag(direction?: -1 | 1, velocity = 0) {
+    if (phase !== 'open' || dragOrigin === undefined)
+      return
+    dragOrigin = undefined
+    if (direction) {
+      const next = resolveIndex(index + direction)
+      if (next !== index) {
+        changeSlide(next, direction, velocity)
+        return
+      }
+    }
+    if (reduced.value)
+      resetTrack()
+    else
+      moveTrack(0, previews.size ? 160 : 380)
+  }
+
+  function detachSlide() {
     slideLifetime.abort()
     pendingOriginal = undefined
     motion?.cancel()
     motion = undefined
-    clearDrag()
-    image?.destroy()
+    const previousImage = image
+    previousImage?.destroy()
     image = undefined
     const cleanup = cleanupCustom
     cleanupCustom = undefined
-    slideElement.remove()
-    cleanup?.()
+    const element = slideElement
+    return () => {
+      previousImage?.element.removeAttribute('src')
+      element.remove()
+      cleanup?.()
+    }
   }
 
   function animateImage(current: NonNullable<typeof image>, enter: boolean) {
@@ -262,22 +441,30 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     options.onOriginalChange?.(api, state, signal)
   }
 
-  function mountSlide(first: boolean) {
+  function mountSlide(first: boolean, incoming?: DragPreview) {
     const slide = slides[index]!
     slideLifetime = new AbortController()
-    slideElement = lightboxElement(stage, 'ui-lightbox__slide')
+    slideElement = incoming?.element ?? lightboxElement(track, 'ui-lightbox__slide')
+    slideElement.classList.remove('ui-lightbox__drag-preview', 'is-expanded')
+    slideElement.inert = false
+    slideElement.style.visibility = ''
     if (slide.kind === 'custom') {
       cleanupCustom = slide.render(lightboxElement(slideElement, 'ui-lightbox__custom'))
     }
     else {
       image = mountLightboxImage(slideElement, slide, {
+        source: incoming,
+        gestureTarget: stage,
+        readWheel,
         upscaleImagesFrom: options.upscaleImagesFrom,
         onDismiss: close,
-        onNavigate: direction => goTo(index + direction),
+        onDragEnd: releaseDrag,
+        dragGeometry: () => ({ startOffset: dragOrigin ?? 0, pageDistance: slideWidth + slideGap }),
         onZoom: zoomed => options.onZoom?.(zoomed),
         onDrag: drag,
         onDismissDrag: setDismissOpacity,
       })
+      warmed.delete(slide.src)
       const current = image
       const { signal } = slideLifetime
       if (slide.originalSrc !== undefined)
@@ -289,7 +476,7 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
           motion = animateImage(current, true)
         }, () => {})
       }
-      else if (!first && options.slideTransition !== 'none') {
+      else if (!first && !incoming && options.slideTransition !== 'none') {
         motion = slideElement.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced.value ? 120 : 200, easing: 'ease' })
       }
     }
@@ -301,14 +488,44 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     const next = resolveIndex(position)
     if (next === index)
       return
+    changeSlide(next)
+  }
+
+  function changeSlide(next: number, direction?: -1 | 1, velocity = 0) {
     const previous = index
     const hadSlideFocus = slideElement.matches(':focus-within')
-    disposeSlide()
+    let incoming: DragPreview | undefined
+    const slide = slides[next]!
+    if (direction && slide.kind === 'image')
+      incoming = takeIncoming(slide, direction)
+    const previousElement = slideElement
+    const previousImage = image?.element
+    const dispose = detachSlide()
+    if (direction && incoming && !reduced.value) {
+      shiftSlots(outgoing, direction)
+      shiftSlots(previews, direction)
+      outgoing.set(-direction, { element: previousElement, image: previousImage, slide: slides[previous]!, dispose })
+      previousElement.inert = true
+      previousElement.style.translate = slotOffset(-direction)
+      incoming.element.style.translate = ''
+      const distance = stage.clientWidth + slideGap
+      paintTrack(trackSpring.value + direction * distance)
+      trackSpring.velocity = velocity
+      moveTrack(0, 160)
+    }
+    else {
+      resetTrack()
+      dispose()
+      if (incoming)
+        incoming.element.style.translate = ''
+    }
     options.onZoom?.(false)
     previousSlide = slides[previous]
     index = next
     try {
-      mountSlide(false)
+      mountSlide(false, incoming)
+      if (trackSpring.value)
+        updateTrackSlides()
     }
     catch (cause) {
       destroy()
@@ -357,11 +574,18 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
       destroy()
       return
     }
+    const interruptedSwipe = trackSpring.value !== 0
+    stopTrack()
     motion?.cancel()
-    if (image)
+    if (image && !interruptedSwipe) {
       motion = animateImage(image, false)
-    else
-      motion = slideElement.animate([{ opacity: 1 }, { opacity: 0 }], { duration: duration(), fill: 'forwards' })
+    }
+    else {
+      motion = (interruptedSwipe ? track : slideElement).animate(
+        [{ opacity: 1 }, { opacity: 0 }],
+        { duration: duration(), fill: 'forwards' },
+      )
+    }
     root.classList.add('is-closing')
     fadeChrome(false)
     void motion.finished.then(destroy, () => {})
@@ -376,8 +600,9 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     stopMotion()
     chromeMotion.forEach(animation => animation.cancel())
     try {
+      resetTrack()
       if (slideElement)
-        disposeSlide()
+        detachSlide()()
     }
     finally {
       thumbs?.destroy()
@@ -419,6 +644,13 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     if (!event.defaultPrevented && slides[index]?.kind === 'custom' && event.target === slideElement)
       close()
   })
+  stage.addEventListener('wheel', (event) => {
+    if (phase !== 'open' || event.defaultPrevented)
+      return
+    const direction = image?.handleWheel(event)
+    if (direction)
+      goTo(index + direction)
+  }, { passive: false })
   const tree = trigger?.getRootNode()
   const parent = tree instanceof ShadowRoot ? trigger?.closest('[data-theme]') ?? tree : document.body
   try {

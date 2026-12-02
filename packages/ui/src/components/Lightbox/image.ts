@@ -1,16 +1,17 @@
+import type { Point, PointerMotion } from './pointerDrag'
 import type { LightboxImage, LightboxSlide } from './types'
+import type { createLightboxWheel } from './wheel'
 import { watch } from 'vue'
 import { useReducedMotion } from '../../motion'
-
-interface Point {
-  x: number
-  y: number
-}
+import { dragIntent, mouseDragIntent, recordMouseMotion, recordPointerMotion, releaseMouseDrag, releaseVelocity, shouldDismiss, swipeDirection } from './pointerDrag'
+import { advanceSpring, createSpring, settleSpring } from './spring'
 
 interface Size {
   width: number
   height: number
 }
+
+const viewTension = { zoom: 170, drag: 900, glide: 94 } as const
 
 type Gesture = 'candidate' | 'navigate' | 'dismiss' | 'pan' | 'pinch'
 
@@ -19,27 +20,9 @@ interface Drag {
   last: Point
   bounds: DOMRect
   gesture: Gesture
-  samples: (Point & { time: number })[]
-}
-
-interface Spring {
-  value: number
-  target: number
-  velocity: number
-}
-
-function advanceSpring(spring: Spring, seconds: number, stiffness: number, precision: number) {
-  const remaining = spring.target - spring.value
-  spring.velocity += (remaining * stiffness - spring.velocity * 17) * seconds
-  const step = spring.velocity * seconds
-  if (Math.abs(remaining) <= precision || (Math.sign(step) === Math.sign(remaining) && Math.abs(step) >= Math.abs(remaining))) {
-    spring.value = spring.target
-    spring.velocity = 0
-  }
-  else {
-    spring.value += step
-  }
-  return spring.value !== spring.target
+  pointerType: string
+  motion: PointerMotion
+  mouseMotion?: PointerMotion
 }
 
 function point(event: MouseEvent): Point {
@@ -56,26 +39,41 @@ function center(first: Point, second: Point): Point {
   return { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 }
 }
 
+function constrainPan(offset: number, size: number, area: number) {
+  const limit = Math.max(0, (size - area) / 2)
+  return Math.min(limit, Math.max(-limit, offset))
+}
+
 export function mountLightboxImage(container: HTMLElement, slide: Extract<LightboxSlide, { kind: 'image' }>, options: {
+  source?: { image: HTMLImageElement, decoded: boolean }
+  gestureTarget: HTMLElement
+  readWheel: ReturnType<typeof createLightboxWheel>
   upscaleImagesFrom?: number
   onZoom: (zoomed: boolean) => void
-  onNavigate: (direction: -1 | 1) => void
+  onDrag: (offsetX: number) => void
+  onDragEnd: (direction?: -1 | 1, velocity?: number) => void
+  dragGeometry: () => { startOffset: number, pageDistance: number }
   onDismiss: () => void
-  onDrag?: (offsetX: number) => void
   onDismissDrag?: (opacity: number) => void
-}): LightboxImage & { destroy: () => void, reload: (src: string) => void } {
+}): LightboxImage & {
+  destroy: () => void
+  reload: (src: string) => void
+  handleWheel: (event: WheelEvent) => -1 | 1 | undefined
+} {
   const reducedMotion = useReducedMotion()
   const lifetime = new AbortController()
   const eventOptions = { signal: lifetime.signal }
   const wrapper = document.createElement('div')
   const viewport = document.createElement('div')
-  const element = document.createElement('img')
+  const element = options.source?.image ?? document.createElement('img')
+  const { gestureTarget } = options
   const spinner = document.createElement('div')
   const error = document.createElement('div')
   container.classList.add('ui-lightbox-image')
   wrapper.className = 'ui-lightbox-image__wrapper'
   viewport.className = 'ui-lightbox-image__viewport'
   element.className = 'ui-lightbox-image__content'
+  element.hidden = false
   element.alt = slide.alt ?? ''
   element.decoding = 'async'
   element.draggable = false
@@ -96,25 +94,22 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
   let areaWidth = 0
   let areaHeight = 0
   let fitted: Size = { width: 0, height: 0 }
-  let imageWidth = 0
-  let imageHeight = 0
-  let logical: Size = { width: 0, height: 0 }
-  let aspect = 1
-  let drawn: (Size & Point) | undefined
-  let scale = 1
+  let natural: Size = { width: 0, height: 0 }
+  let drawn: Size | undefined
+  const zoom = createSpring(1)
   let fullScale = 1
-  const position = { x: 0, y: 0 }
-  let offsetX = 0
-  const dismissDistance: Spring = { value: 0, target: 0, velocity: 0 }
-  const dismissScale: Spring = { value: 1, target: 1, velocity: 0 }
-  let dismissFrame = 0
-  let previousDismissFrame: number | undefined
+  const panX = createSpring(0)
+  const panY = createSpring(0)
+  const dismissDistance = createSpring(0)
+  const dismissScale = createSpring(1)
+  const springs = [panX, panY, zoom, dismissDistance, dismissScale]
+  let frame = 0
+  let lastFrame = 0
+  let viewMotion: keyof typeof viewTension = 'zoom'
+  let dismissOpacity = 1
   let drag: Drag | undefined
   let suppressClick = false
   let zoomed = false
-  let animation: Animation | undefined
-  let coasting = false
-  let lastWheel = -Infinity
 
   function setState(next: LightboxImage['state']) {
     state = next
@@ -147,50 +142,45 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
     })
   }
 
-  function dimensions(aspect: number) {
-    const width = Math.min(fitted.width, fitted.height * aspect)
-    return { width, height: width / aspect }
+  function constrain() {
+    panX.target = constrainPan(panX.target, fitted.width * zoom.target, areaWidth)
+    panY.target = constrainPan(panY.target, fitted.height * zoom.target, areaHeight)
   }
 
-  function constrain() {
-    const size = dimensions(aspect)
-    const limitX = Math.max(0, (size.width * scale - areaWidth) / 2)
-    const limitY = Math.max(0, (size.height * scale - areaHeight) / 2)
-    position.x = Math.min(limitX, Math.max(-limitX, position.x))
-    position.y = Math.min(limitY, Math.max(-limitY, position.y))
+  function panBy(deltaX: number, deltaY: number) {
+    panX.target += deltaX
+    panY.target += deltaY
+    constrain()
+    panX.value = constrainPan(panX.value + deltaX, fitted.width * zoom.value, areaWidth)
+    panY.value = constrainPan(panY.value + deltaY, fitted.height * zoom.value, areaHeight)
   }
 
   function updateCursor() {
-    wrapper.classList.toggle('will-zoom-in', scale === 1 && scale < fullScale)
+    wrapper.classList.toggle('will-zoom-in', zoom.target === 1 && zoom.target < fullScale)
     wrapper.classList.toggle('is-dragging', drag?.gesture === 'pan' || drag?.gesture === 'pinch')
   }
 
-  function render(duration = 0) {
-    const ready = dimensions(aspect)
-    const width = ready.width * scale * dismissScale.value
-    const height = ready.height * scale * dismissScale.value
+  function render() {
+    const width = fitted.width * zoom.target
+    const height = fitted.height * zoom.target
     if (!width || !height)
       return
-    const previous = drawn
-    const x = (fitted.width - width) / 2 + position.x + offsetX
-    const y = (fitted.height - height) / 2 + position.y + dismissDistance.value
-    drawn = { width, height, x, y }
-    const transform = `translate(${x.toFixed(4)}px, ${y.toFixed(4)}px)`
-    animation?.cancel()
-    coasting = false
-    if (previous?.width !== width)
+    /** Rasterize at the destination resolution and transform those pixels between frames. */
+    const factor = zoom.value / zoom.target * dismissScale.value
+    const x = (fitted.width - width * factor) / 2 + panX.value
+    const y = (fitted.height - height * factor) / 2 + panY.value + dismissDistance.value
+    if (drawn?.width !== width)
       viewport.style.width = `${width}px`
-    if (previous?.height !== height)
+    if (drawn?.height !== height)
       viewport.style.height = `${height}px`
-    viewport.style.transform = transform
-    if (duration && previous && !reducedMotion.value && typeof viewport.animate === 'function') {
-      const easing = getComputedStyle(container).getPropertyValue('--ui-ease-settle').trim() || 'ease-out'
-      animation = viewport.animate([
-        { transform: `translate(${previous.x}px, ${previous.y}px) scale(${previous.width / width}, ${previous.height / height})` },
-        { transform },
-      ], { duration, easing })
+    drawn = { width, height }
+    viewport.style.transform = `translate(${x.toFixed(4)}px, ${y.toFixed(4)}px) scale(${factor})`
+    const opacity = Math.max(0, 1 - 2 * Math.abs(dismissDistance.value) / (areaHeight || 1))
+    if (opacity !== dismissOpacity) {
+      dismissOpacity = opacity
+      options.onDismissDrag?.(opacity)
     }
-    const nextZoomed = scale > 1.01
+    const nextZoomed = zoom.value > 1.01
     updateCursor()
     if (nextZoomed !== zoomed) {
       zoomed = nextZoomed
@@ -198,72 +188,49 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
     }
   }
 
-  function paintDismiss() {
-    const opacity = Math.max(0, 1 - 2 * Math.abs(dismissDistance.value) / (areaHeight || 1))
-    options.onDismissDrag?.(opacity)
+  function advance(now: number) {
+    const seconds = (now - lastFrame) / 1000
+    lastFrame = now
+    advanceSpring(panX, seconds, viewTension[viewMotion], 0.01)
+    advanceSpring(panY, seconds, viewTension[viewMotion], 0.01)
+    advanceSpring(zoom, seconds, viewTension[viewMotion], 0.0001)
+    advanceSpring(dismissDistance, seconds, dismissDistance.target === 0 ? 140 : 960, 0.1)
+    advanceSpring(dismissScale, seconds, 170, 0.001)
     render()
+    frame = springs.some(s => s.target !== s.value) ? requestAnimationFrame(advance) : 0
   }
 
-  function stopDismissFrames() {
-    cancelAnimationFrame(dismissFrame)
-    dismissFrame = 0
-    previousDismissFrame = undefined
-  }
-
-  function advanceDismiss(now: number) {
-    const seconds = previousDismissFrame === undefined ? 1 / 60 : Math.min(0.05, (now - previousDismissFrame) / 1000)
-    previousDismissFrame = now
-    const moving = advanceSpring(dismissDistance, seconds, dismissDistance.target === 0 ? 140 : 960, 0.1)
-    const scaling = advanceSpring(dismissScale, seconds, 170, 0.001)
-    paintDismiss()
-    if (moving || scaling)
-      dismissFrame = requestAnimationFrame(advanceDismiss)
-    else
-      stopDismissFrames()
-  }
-
-  function aimDismiss(distance: number) {
-    const sampledDistance = Math.abs(dismissDistance.value)
-    if (logical.width && logical.height)
-      aspect = logical.width / logical.height
-    dismissDistance.target = distance
-    dismissDistance.velocity = 0
-    /** Shrink toward the last painted displacement while the slide follows the pointer. */
-    dismissScale.target = distance ? Math.max(0.3, 1 - 0.23 * sampledDistance / (0.33 * areaHeight || 1)) : 1
+  function paintMotion() {
     if (reducedMotion.value) {
-      dismissDistance.value = distance
-      dismissScale.value = dismissScale.target = 1
-      paintDismiss()
+      cancelAnimationFrame(frame)
+      frame = 0
+      springs.forEach(settleSpring)
+      render()
     }
-    else if (!dismissFrame) {
-      dismissFrame = requestAnimationFrame(advanceDismiss)
+    else if (!frame) {
+      lastFrame = performance.now()
+      frame = requestAnimationFrame(advance)
     }
   }
 
-  function stopCoasting() {
-    if (!coasting || animation?.playState !== 'running' || !drawn)
-      return
-    const current = new DOMMatrix(getComputedStyle(viewport).transform)
-    position.x += current.m41 - drawn.x
-    position.y += current.m42 - drawn.y
-    constrain()
-    render()
+  function grabView() {
+    for (const axis of [panX, panY, zoom]) {
+      axis.target = axis.value
+      axis.velocity = 0
+    }
   }
 
-  function updateZoomRange() {
-    if (!fitted.width || !fitted.height || !logical.width || !logical.height)
-      return
-    fullScale = Math.max(1, logical.width / dimensions(logical.width / logical.height).width)
-    updateCursor()
+  function aimDismiss(distance: number, followPointer = false) {
+    dismissDistance.target = distance
+    if (followPointer)
+      settleSpring(dismissDistance)
+    dismissScale.target = reducedMotion.value ? 1 : Math.max(0.3, 1 - 0.23 * Math.abs(distance) / (0.33 * areaHeight || 1))
+    paintMotion()
   }
 
   function updateControls() {
-    if (state !== 'ready' || !element.naturalWidth || !element.naturalHeight)
-      return
-    imageWidth = element.naturalWidth
-    imageHeight = element.naturalHeight
-    logical = { width: imageWidth, height: imageHeight }
-    fit()
+    if (state === 'ready' && element.naturalWidth && element.naturalHeight)
+      fit({ width: element.naturalWidth, height: element.naturalHeight })
   }
 
   function measureArea() {
@@ -273,48 +240,88 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
     }
   }
 
-  function fit() {
-    if (!imageWidth || !imageHeight)
+  function gestureAnchor(): Point {
+    if (drag?.gesture !== 'pinch' && drag?.gesture !== 'pan')
+      return { x: 0, y: 0 }
+    const [first, second] = pointers.values()
+    const point = drag.gesture === 'pinch' && first && second ? center(first, second) : first ?? drag.last
+    const bounds = container.getBoundingClientRect()
+    return { x: point.x - bounds.left - areaWidth / 2, y: point.y - bounds.top - areaHeight / 2 }
+  }
+
+  function fit(decoded?: Size) {
+    const previous = fitted
+    natural = decoded ?? natural
+    if (!natural.width || !natural.height)
       return
     measureArea()
     if (!areaWidth || !areaHeight)
       return
-    const canFill = Math.max(imageWidth, imageHeight) >= (options.upscaleImagesFrom ?? Infinity)
-    const ratio = Math.min(areaWidth / imageWidth, areaHeight / imageHeight, canFill ? Infinity : 1)
-    const width = imageWidth * ratio
-    const height = imageHeight * ratio
-    wrapper.style.width = `${width}px`
-    wrapper.style.height = `${height}px`
-    const measured = wrapper.getBoundingClientRect()
-    fitted = { width: measured.width, height: measured.height }
-    aspect = imageWidth / imageHeight
-    const logicalRatio = Math.ceil(Math.max(1, ratio))
-    if (logical.width < width || logical.height < height) {
-      logical = {
-        width: Math.max(element.naturalWidth, logical.width, imageWidth * logicalRatio),
-        height: Math.max(element.naturalHeight, logical.height, imageHeight * logicalRatio),
+    const canFill = Math.max(natural.width, natural.height) >= (options.upscaleImagesFrom ?? Infinity)
+    const ratio = Math.min(areaWidth / natural.width, areaHeight / natural.height, canFill ? Infinity : 1)
+    fitted = { width: natural.width * ratio, height: natural.height * ratio }
+    fullScale = Math.max(1, Math.ceil(ratio)) / ratio
+    const previousZoom = { value: zoom.value, target: zoom.target }
+    const maxZoom = fullScale * 4
+    zoom.target = Math.min(zoom.target, maxZoom)
+    const sizeChanged = previous.width !== fitted.width || previous.height !== fitted.height
+    if (decoded && previous.width && previous.height && (sizeChanged || previousZoom.target !== zoom.target)) {
+      if (sizeChanged && zoom.value > maxZoom) {
+        zoom.value = maxZoom
+        zoom.velocity = 0
+      }
+      /** Keep the same point of the image under the active gesture or viewer center. */
+      const origin = gestureAnchor()
+      const axes = [
+        { pan: panX, before: previous.width, after: fitted.width, area: areaWidth, anchor: origin.x },
+        { pan: panY, before: previous.height, after: fitted.height, area: areaHeight, anchor: origin.y },
+      ]
+      for (const { pan, before, after, area, anchor } of axes) {
+        const valueRatio = (after * zoom.value) / (before * previousZoom.value)
+        const targetRatio = (after * zoom.target) / (before * previousZoom.target)
+        const position = anchor + (pan.value - anchor) * valueRatio
+        pan.value = constrainPan(position, after * zoom.value, area)
+        pan.target = anchor + (pan.target - anchor) * targetRatio
+        pan.velocity = pan.value === position ? pan.velocity * valueRatio : 0
       }
     }
-    updateZoomRange()
     constrain()
-    render()
+    wrapper.style.width = `${fitted.width}px`
+    wrapper.style.height = `${fitted.height}px`
+    if (!decoded) {
+      settleSpring(panX)
+      settleSpring(panY)
+    }
+    if (reducedMotion.value) {
+      paintMotion()
+    }
+    else {
+      render()
+      if (springs.some(spring => spring.target !== spring.value))
+        paintMotion()
+    }
   }
 
   function load(src: string) {
     const attempt = ++request
+    function ready() {
+      if (attempt !== request)
+        return
+      setState('ready')
+      updateControls()
+    }
+    const sameSource = element.getAttribute('src') === src
+    if (attempt === 1 && sameSource && options.source?.decoded) {
+      ready()
+      return
+    }
     setState('loading')
     // Firefox may keep the previous image request active through decode().
     if (attempt > 1)
       element.removeAttribute('src')
-    element.src = src
-    void element.decode().then(() => {
-      if (attempt !== request)
-        return
-      imageWidth = element.naturalWidth
-      imageHeight = element.naturalHeight
-      setState('ready')
-      fit()
-    }).catch(() => {
+    if (attempt > 1 || !sameSource)
+      element.src = src
+    void element.decode().then(ready).catch(() => {
       if (attempt === request)
         setState('error')
     })
@@ -336,31 +343,36 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
       return
     areaWidth = width
     areaHeight = height
-    fit()
+    if (state === 'ready')
+      fit()
   })
   observer.observe(container)
   const stopMotion = watch(reducedMotion, (reduced) => {
     if (reduced) {
-      animation?.cancel()
-      if (dismissFrame) {
-        stopDismissFrames()
-        aimDismiss(dismissDistance.target)
-      }
+      dismissScale.target = 1
+      paintMotion()
     }
   }, { flush: 'sync' })
 
   function zoomAt(next: number, anchor: Point, previous: Point, rect: DOMRect, animate = false) {
     const target = Math.max(1, Math.min(fullScale * 4, next))
-    if (logical.width && logical.height)
-      aspect = logical.width / logical.height
-    const ratio = target / scale
+    const ratio = target / zoom.target
     const x = rect.left + areaWidth / 2
     const y = rect.top + areaHeight / 2
-    position.x = anchor.x - x - (previous.x - x - position.x) * ratio
-    position.y = anchor.y - y - (previous.y - y - position.y) * ratio
-    scale = target
+    panX.target = anchor.x - x - (previous.x - x - panX.target) * ratio
+    panY.target = anchor.y - y - (previous.y - y - panY.target) * ratio
+    zoom.target = target
     constrain()
-    render(animate ? 260 : 0)
+    viewMotion = animate ? 'zoom' : 'drag'
+    if (animate) {
+      paintMotion()
+    }
+    else {
+      settleSpring(zoom)
+      settleSpring(panX)
+      settleSpring(panY)
+      render()
+    }
   }
 
   function handleClick(event: MouseEvent) {
@@ -375,51 +387,73 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
       return
     }
     const anchor = point(event)
-    const target = scale < fullScale ? fullScale : 1
+    const target = zoom.target < fullScale ? fullScale : 1
     zoomAt(target, anchor, anchor, container.getBoundingClientRect(), true)
   }
 
   function handleWheel(event: WheelEvent) {
-    if (state !== 'ready' || !(event.target instanceof Node) || !wrapper.contains(event.target))
+    if (drag)
       return
-    const direction = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX
-    if (!direction)
+    const overImage = state === 'ready' && event.target instanceof Node && wrapper.contains(event.target)
+    const action = options.readWheel(event, {
+      width: areaWidth || container.clientWidth,
+      height: areaHeight || container.clientHeight,
+      zoomed: zoom.target > 1.0001,
+    })
+    if (!action) {
+      if (overImage && (event.deltaX || event.deltaY))
+        event.preventDefault()
+      return
+    }
+    if (action.kind === 'navigate') {
+      event.preventDefault()
+      return action.direction || undefined
+    }
+    if (state !== 'ready' || (action.kind === 'zoom' && !overImage))
       return
     event.preventDefault()
-    const interval = Math.abs(direction) < 100 ? 200 : 45
-    if (event.timeStamp - lastWheel < interval)
-      return
-    lastWheel = event.timeStamp
-    stopCoasting()
-    const anchor = point(event)
-    zoomAt(scale * (direction < 0 ? 1.5 : 0.5), anchor, anchor, container.getBoundingClientRect(), true)
+    if (viewMotion === 'glide') {
+      grabView()
+      viewMotion = 'drag'
+    }
+    if (action.kind === 'zoom') {
+      const anchor = point(event)
+      zoomAt(zoom.target * action.factor, anchor, anchor, container.getBoundingClientRect(), true)
+    }
+    else {
+      panBy(-action.x, -action.y)
+      render()
+    }
   }
 
   function startDrag(event: PointerEvent) {
-    if (event.button !== 0 || pointers.size >= 2 || (pointers.size && event.pointerType === 'mouse'))
+    if (container.inert || event.button !== 0 || pointers.size >= 2 || (pointers.size && event.pointerType === 'mouse'))
       return
     const next = point(event)
     pointers.set(event.pointerId, next)
     if (!drag) {
       measureArea()
-      stopCoasting()
+      if (viewMotion === 'glide')
+        grabView()
       suppressClick = false
+      const motion: PointerMotion = [{ ...next, time: event.timeStamp }]
       drag = {
         origin: next,
         last: next,
         bounds: container.getBoundingClientRect(),
         gesture: 'candidate',
-        samples: [{ ...next, time: event.timeStamp }],
+        pointerType: event.pointerType,
+        motion,
+        mouseMotion: event.pointerType === 'mouse' ? motion : undefined,
       }
     }
-    else if (pointers.size === 2 && state === 'ready') {
+    else if (pointers.size === 2) {
+      grabView()
       if (drag.gesture === 'navigate')
-        options.onDrag?.(0)
+        options.onDragEnd()
       if (drag.gesture === 'dismiss')
         aimDismiss(0)
-      offsetX = 0
       drag.gesture = 'pinch'
-      drag.samples.length = 0
       suppressClick = true
       render()
     }
@@ -431,74 +465,86 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
       return
     const next = point(event)
     pointers.set(event.pointerId, next)
-    let dx = next.x - drag.origin.x
-    let dy = next.y - drag.origin.y
-    const peer = [...pointers.entries()].find(([id]) => id !== event.pointerId)?.[1]
-    if (drag.gesture === 'pinch' && peer) {
-      const oldDistance = distance(peer, previous)
-      if (oldDistance)
-        zoomAt(scale * distance(peer, next) / oldDistance, center(peer, next), center(peer, previous), drag.bounds)
-      container.setPointerCapture(event.pointerId)
+    if (drag.gesture === 'pinch') {
+      const peer = [...pointers.entries()].find(([id]) => id !== event.pointerId)?.[1]
+      if (peer) {
+        const oldDistance = distance(peer, previous)
+        if (oldDistance && state === 'ready')
+          zoomAt(zoom.target * distance(peer, next) / oldDistance, center(peer, next), center(peer, previous), drag.bounds)
+        if (event.type === 'pointermove')
+          gestureTarget.setPointerCapture(event.pointerId)
+      }
       return
     }
+    drag.motion = recordPointerMotion(drag.motion, next, event.timeStamp)
+    if (drag.mouseMotion && event.type === 'pointermove')
+      drag.mouseMotion = recordMouseMotion(drag.mouseMotion, { ...next, time: event.timeStamp })
+    const dx = next.x - drag.origin.x
+    const dy = next.y - drag.origin.y
     if (drag.gesture === 'candidate') {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 6)
+      const offset = { x: dx, y: dy }
+      const mouseAtFit = drag.mouseMotion && zoom.value <= 1
+      if (mouseAtFit && event.type !== 'pointermove')
+        return
+      const intent = mouseAtFit ? mouseDragIntent(offset) : dragIntent(offset, drag.pointerType)
+      if (intent === 'tap')
         return
       suppressClick = true
-      drag.gesture = scale > 1 ? 'pan' : Math.abs(dx) >= Math.abs(dy) ? 'navigate' : 'dismiss'
-      drag.origin = drag.last = next
-      dx = dy = 0
-      container.setPointerCapture(event.pointerId)
+      const gesture = zoom.value > 1 ? 'pan' : intent
+      if (gesture === 'undecided')
+        return
+      if (gesture !== 'navigate')
+        drag.mouseMotion = undefined
+      else if (mouseAtFit)
+        drag.origin = next
+      grabView()
+      drag.gesture = gesture
+      if (event.type === 'pointermove')
+        gestureTarget.setPointerCapture(event.pointerId)
     }
     if (drag.gesture === 'pan') {
-      position.x += next.x - drag.last.x
-      position.y += next.y - drag.last.y
-      constrain()
+      panBy(next.x - drag.last.x, next.y - drag.last.y)
+      viewMotion = 'drag'
+      if (panX.target !== panX.value || panY.target !== panY.value)
+        paintMotion()
     }
     else if (drag.gesture === 'navigate') {
-      if (options.onDrag)
-        options.onDrag(dx)
-      else
-        offsetX = dx / 2
+      options.onDrag(next.x - drag.origin.x)
     }
     else if (drag.gesture === 'dismiss') {
-      aimDismiss(Math.max(-areaHeight, Math.min(areaHeight, dy)))
-    }
-    if (drag.gesture !== 'pinch') {
-      drag.samples = drag.samples.filter(sample => sample.time > event.timeStamp - 100)
-      drag.samples.push({ ...next, time: event.timeStamp })
+      aimDismiss(Math.max(-areaHeight, Math.min(areaHeight, dy)), true)
     }
     drag.last = next
     render()
   }
 
   function finishDrag(event: PointerEvent) {
-    if (!pointers.delete(event.pointerId) || !drag)
+    const previous = pointers.get(event.pointerId)
+    if (!previous || !drag)
       return
+    const released = event.type === 'pointerup'
+    const end = { ...point(event), time: event.timeStamp }
+    if (released && distance(previous, end) && (drag.gesture !== 'navigate' || !drag.mouseMotion))
+      moveDrag(event)
+    pointers.delete(event.pointerId)
     if (pointers.size) {
       const remaining = pointers.values().next().value
       if (pointers.size === 1 && remaining) {
         drag.origin = drag.last = remaining
         drag.gesture = 'pan'
-        drag.samples.length = 0
+        drag.motion = [{ ...remaining, time: event.timeStamp }]
       }
       return
     }
-    const { gesture, origin, last, samples } = drag
+    const { gesture, origin, last, motion, mouseMotion, pointerType } = drag
     drag = undefined
-    const dx = last.x - origin.x
-    const recent = samples.filter(sample => sample.time > event.timeStamp - 100)
-    const firstRecent = recent.length >= 3 ? recent[0] : undefined
-    const lastRecent = recent[recent.length - 1]
-    const elapsed = firstRecent && lastRecent ? lastRecent.time - firstRecent.time : 0
-    const velocityX = firstRecent && elapsed ? (last.x - firstRecent.x) / elapsed : 0
-    const velocityY = firstRecent && elapsed ? (last.y - firstRecent.y) / elapsed : 0
+    const offset = { x: last.x - origin.x, y: last.y - origin.y }
+    const velocity = releaseVelocity(motion, event.timeStamp)
     if (gesture === 'dismiss') {
-      if (event.type === 'pointerup' && (Math.abs(dismissDistance.value) > 50 || Math.abs(velocityY) > 1 / 6)) {
-        stopDismissFrames()
+      if (released && shouldDismiss(offset, velocity, pointerType)) {
         if (!reducedMotion.value) {
-          dismissDistance.value += velocityY > 0 ? 150 : -150
-          render(200)
+          dismissDistance.target = dismissDistance.value + Math.sign(offset.y) * 150
+          paintMotion()
         }
         options.onDismiss()
       }
@@ -507,44 +553,44 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
       }
       return
     }
-    if (gesture === 'pan' && event.type === 'pointerup' && !reducedMotion.value && Math.max(Math.abs(velocityX), Math.abs(velocityY)) > 1 / 6) {
-      const glide = (velocity: number) => Math.sign(velocity) * Math.min(1000, (Math.abs(velocity) * 30) ** 1.5)
-      position.x += glide(velocityX)
-      position.y += glide(velocityY)
+    if (gesture === 'pan' && pointerType === 'touch' && released && !reducedMotion.value && Math.max(Math.abs(velocity.x), Math.abs(velocity.y)) > 200) {
+      const glide = (speed: number, viewport: number) => Math.sign(speed) * Math.min(Math.abs(speed) * 0.08, viewport / 4)
+      panX.target += glide(velocity.x, areaWidth)
+      panY.target += glide(velocity.y, areaHeight)
       constrain()
-      render(260)
-      coasting = true
+      viewMotion = 'glide'
+      paintMotion()
       return
     }
-    offsetX = 0
-    render(gesture === 'navigate' ? 260 : 0)
+    render()
     if (gesture === 'navigate') {
-      const projected = dx + velocityX * 30
-      if (event.type === 'pointerup') {
-        if (Math.abs(projected) >= (areaWidth + 17) / 2)
-          options.onNavigate(projected < 0 ? 1 : -1)
-        else if (Math.abs(velocityX) > 1 / 3)
-          options.onNavigate(velocityX < 0 ? 1 : -1)
+      if (!released) {
+        options.onDragEnd()
+        return
       }
-      options.onDrag?.(0)
+      const swipe = mouseMotion
+        ? releaseMouseDrag({ ...options.dragGeometry(), offset, motion: mouseMotion, end })
+        : { direction: swipeDirection(offset, velocity, areaWidth, pointerType), velocity: velocity.x }
+      const { direction } = swipe
+      const speed = direction ? Math.min(900, Math.max(0, -direction * swipe.velocity)) : 0
+      options.onDragEnd(direction, direction ? -direction * speed : 0)
     }
   }
 
   container.addEventListener('click', handleClick, eventOptions)
-  container.addEventListener('wheel', handleWheel, { ...eventOptions, passive: false })
-  container.addEventListener('pointerdown', startDrag, eventOptions)
-  container.addEventListener('pointermove', moveDrag, eventOptions)
-  container.addEventListener('pointerup', finishDrag, eventOptions)
-  container.addEventListener('pointercancel', finishDrag, eventOptions)
-  container.addEventListener('lostpointercapture', (event) => {
-    if (event.target === container)
+  gestureTarget.addEventListener('pointerdown', startDrag, eventOptions)
+  gestureTarget.addEventListener('pointermove', moveDrag, eventOptions)
+  gestureTarget.addEventListener('pointerup', finishDrag, eventOptions)
+  gestureTarget.addEventListener('pointercancel', finishDrag, eventOptions)
+  gestureTarget.addEventListener('lostpointercapture', (event) => {
+    if (event.target === gestureTarget)
       finishDrag(event)
   }, eventOptions)
-  container.addEventListener('pointerleave', (event) => {
+  gestureTarget.addEventListener('pointerleave', (event) => {
     if (drag?.gesture === 'candidate')
       finishDrag(event)
   }, eventOptions)
-  load(slide.src)
+  load(options.source?.image.getAttribute('src') ?? slide.src)
 
   return {
     element,
@@ -554,25 +600,22 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
     setPendingImage,
     updateControls,
     reload: load,
+    handleWheel,
     destroy() {
       ++request
-      setState('destroyed')
+      state = 'destroyed'
+      waiters.forEach(notify => notify())
       lifetime.abort()
       observer.disconnect()
       stopMotion()
-      stopDismissFrames()
+      cancelAnimationFrame(frame)
       if (dismissDistance.value)
         options.onDismissDrag?.(1)
-      animation?.cancel()
       for (const pointer of pointers.keys()) {
-        if (container.hasPointerCapture(pointer))
-          container.releasePointerCapture(pointer)
+        if (gestureTarget.hasPointerCapture(pointer))
+          gestureTarget.releasePointerCapture(pointer)
       }
       pointers.clear()
-      element.removeAttribute('src')
-      wrapper.remove()
-      spinner.remove()
-      error.remove()
     },
   }
 }

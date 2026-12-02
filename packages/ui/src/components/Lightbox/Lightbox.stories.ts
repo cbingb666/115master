@@ -1,5 +1,6 @@
 import type { LightboxInstance } from '@115master/ui'
-import { Button, openLightbox } from '@115master/ui'
+import type { CDPSession } from '@vitest/browser-playwright'
+import { Button, openLightbox, useReducedMotion } from '@115master/ui'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { h, onBeforeUnmount, render } from 'vue'
 import preview from '../../../.storybook/preview'
@@ -309,6 +310,130 @@ MixedContent.test('取消、跳过或取原图失败时都保留预览', async (
     await waitFor(() => expect(reported).toBe(reason))
     await viewer.image?.whenReady(new AbortController().signal)
     await expect(viewer.image?.element.currentSrc).toBe(picture)
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('连续缩放从当前显示的尺寸继续', async () => {
+  const viewer = openLightbox([{ kind: 'image', src: picture }], { transition: 'none' })
+  try {
+    const image = viewer.image
+    if (!image)
+      throw new Error('Lightbox image is missing')
+    await image.whenReady(new AbortController().signal)
+    const rect = image.element.getBoundingClientRect()
+    const pointer = { bubbles: true, clientX: rect.x + rect.width / 2, clientY: rect.y + rect.height / 2 }
+    image.element.dispatchEvent(new WheelEvent('wheel', { ...pointer, deltaY: -120 }))
+    const painted = image.element.getBoundingClientRect().width
+    image.element.dispatchEvent(new MouseEvent('click', pointer))
+    if (useReducedMotion().value)
+      await expect(painted).toBeGreaterThan(rect.width)
+    else
+      await expect(image.element.getBoundingClientRect().width).toBeCloseTo(painted, 1)
+    await waitFor(() => expect(image.element.getBoundingClientRect().width).toBeCloseTo(rect.width, 1))
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('触控板连续横滚只翻一张，惯性经过下一张时也一样', async () => {
+  const slide = { kind: 'image' as const, src: picture }
+  const changes: number[] = []
+  const viewer = openLightbox([slide, slide, slide], {
+    transition: 'none',
+    onChange: api => changes.push(api.index),
+  })
+  try {
+    await viewer.image!.whenReady(new AbortController().signal)
+    const firstDelta = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: 1 })
+    viewer.image!.element.dispatchEvent(firstDelta)
+    await expect(firstDelta.defaultPrevented).toBe(true)
+    for (const deltaX of [4, 18, 32, 40, 36, 30, 22, 16, 8, 4, 1])
+      viewer.image!.element.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX }))
+    await expect(changes).toEqual([1])
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('短拖后停住会回弹，连续短甩翻页时画面位置连续', async () => {
+  const { cdp } = await import('vitest/browser')
+  const session = cdp() as CDPSession
+  const slide = { kind: 'image' as const, src: picture }
+  const viewer = openLightbox([slide, slide, slide], { loop: false, transition: 'none' })
+  try {
+    await viewer.image!.whenReady(new AbortController().signal)
+    const bounds = viewer.element.getBoundingClientRect()
+    const frame = window.frameElement?.getBoundingClientRect()
+    const scale = frame ? frame.width / window.innerWidth : 1
+    const x = (frame?.x ?? 0) + (bounds.x + bounds.width / 2) * scale
+    const y = (frame?.y ?? 0) + (bounds.y + bounds.height / 2) * scale
+    const strokes = [
+      { distance: -96, releaseDelay: 0.25, index: 0 },
+      { distance: -48, releaseDelay: 0.05, index: 1 },
+      { distance: -48, releaseDelay: 0.05, index: 2 },
+      { distance: 48, releaseDelay: 0.05, index: 1 },
+    ]
+    for (const { distance, releaseDelay, index } of strokes) {
+      const endX = x + distance * scale
+      const startTime = Date.now() / 1000
+      await session.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1, timestamp: startTime })
+      for (const step of [1, 2, 3, 4]) {
+        await session.send('Input.dispatchMouseEvent', {
+          type: 'mouseMoved',
+          x: x + distance * scale * step / 4,
+          y,
+          buttons: 1,
+          timestamp: startTime + step * 0.012,
+        })
+      }
+      const visible = [...viewer.element.querySelectorAll('.ui-lightbox__slide')].map((element) => {
+        return { element, rect: element.getBoundingClientRect() }
+      }).filter(({ rect }) => rect.right > bounds.left && rect.left < bounds.right)
+      const jumps: number[] = []
+      viewer.element.addEventListener('pointerup', () => {
+        for (const { element, rect } of visible)
+          jumps.push(element.isConnected ? Math.abs(element.getBoundingClientRect().left - rect.left) : Infinity)
+      }, { once: true })
+      await session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: endX, y, button: 'left', clickCount: 1, timestamp: startTime + releaseDelay })
+      await expect(viewer.index).toBe(index)
+      if (!useReducedMotion().value) {
+        await expect(jumps.length).toBeGreaterThan(0)
+        await expect(Math.max(...jumps)).toBeLessThan(1)
+      }
+    }
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('滚轮等量反向缩放回到原倍率，放大后横滚平移', async () => {
+  const slide = { kind: 'image' as const, src: originalPicture }
+  const viewer = openLightbox([slide, slide], { transition: 'none' })
+  try {
+    viewer.element.style.width = '300px'
+    viewer.element.style.height = '240px'
+    const image = viewer.image!.element
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(300, 1))
+    const fit = image.getBoundingClientRect()
+    const anchor = { bubbles: true, cancelable: true, clientX: fit.x + fit.width / 2, clientY: fit.y + fit.height / 2 }
+    const wheel = (deltaX: number, deltaY: number) => image.dispatchEvent(new WheelEvent('wheel', { ...anchor, deltaX, deltaY }))
+    wheel(0, -120)
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(450, 1))
+    wheel(0, -120)
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(675, 1))
+    wheel(0, 120)
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(450, 1))
+    const beforePan = image.getBoundingClientRect()
+    wheel(48, 0)
+    await expect(image.getBoundingClientRect().x).toBeCloseTo(beforePan.x - 48, 1)
+    await expect(image.getBoundingClientRect().width).toBeCloseTo(450, 1)
+    await expect(viewer.index).toBe(0)
   }
   finally {
     viewer.destroy()
