@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { VideoSource } from '@115master/player-session'
 import type { App } from 'vue'
-import { getByRole } from '@testing-library/dom'
+import { getByRole, queryByRole } from '@testing-library/dom'
 import { afterEach, assert, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, shallowRef } from 'vue'
 import FileItemVideoPreview from '../FileItemVideoPreview'
@@ -197,10 +197,13 @@ it('点击卡片进度条后，等待片源和出画期间只显示进度预览�
   expect(loading()).toBe(animation)
   expect(mocks.playbackStartTime).toHaveBeenCalledExactlyOnceWith(50)
 
-  getByRole(cover, 'button', { name: '结束视频快览：sample.mp4' }).click()
+  expect(queryByRole(cover, 'button', { name: '结束视频快览：sample.mp4' })).toBeNull()
+  vi.advanceTimersByTime(1)
+  control.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
   await vi.advanceTimersByTimeAsync(0)
   expect(cover.dataset.videoQuickPreview).toBe('idle')
   expect(cover.querySelector('[role="status"]')).toBeNull()
+  expect(document.activeElement).toBe(getByRole(cover, 'button', { name: '播放视频快览：sample.mp4' }))
 })
 
 it('键盘可以从快览按钮进入冷卡片轨道并用 End 跳到时长末尾', async () => {

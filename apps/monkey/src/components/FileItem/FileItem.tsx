@@ -485,10 +485,10 @@ const FileItem = defineComponent({
             }}
             onPointerdown={() => cancelIntent()}
             onPointerover={handlePointerOver}
-            onPointerleave={() => {
+            onPointerleave={(event) => {
               previewHovered.value = false
               cancelIntent('pointer')
-              videoPreviewRef.value?.leave()
+              videoPreviewRef.value?.leave(event)
             }}
             onClick={(event) => {
               if (event.defaultPrevented)

@@ -22,7 +22,7 @@ const timeBadge = 'ui-surface-overlay pointer-events-none absolute rounded-sm px
 
 export interface FileItemVideoPreviewHandle {
   takePlayback: () => PreviewPlayback | undefined
-  leave: () => void
+  leave: (event: PointerEvent) => void
 }
 
 type PreviewMode = 'hover' | 'manual'
@@ -139,9 +139,18 @@ const FileItemVideoPreview = defineComponent({
       stopActivePreview = close
       const session: Session = { mode, pickCode: props.pickCode, controller: new AbortController() }
       const { signal } = session.controller
+      const focusedPlayButton = cover.value?.querySelector('button[data-video-preview-control]:focus')
+      focusedPlayButton?.parentElement?.focus({ preventScroll: true })
       state.value = { kind: 'fetching', session }
       positionChosen = seconds !== undefined
       document.addEventListener('visibilitychange', handleVisibilityChange, { signal })
+      const card = cover.value?.closest('[data-view-type="card"]') ?? cover.value
+      if (card) {
+        document.addEventListener('pointerdown', (event) => {
+          if (event.pointerType === 'touch' && state.value.kind !== 'transferring' && !event.composedPath().includes(card))
+            close()
+        }, { capture: true, signal })
+      }
 
       try {
         const catalog = await loadVideoSources(session.pickCode, signal, mode === 'hover' ? 'preview' : 'playback')
@@ -254,8 +263,8 @@ const FileItemVideoPreview = defineComponent({
         armHover(event)
     }
 
-    function leave() {
-      if (state.value.kind === 'transferring' || !isHoverPreview(state.value))
+    function leave(event?: PointerEvent) {
+      if (event?.pointerType === 'touch' || state.value.kind === 'transferring')
         return
       if (positionPending.value)
         closeAfterSeek = true
@@ -272,14 +281,6 @@ const FileItemVideoPreview = defineComponent({
         return player.seek(seconds)
       }
       return await start('manual', seconds) ? 'completed' : 'cancelled'
-    }
-
-    function toggle(event: MouseEvent) {
-      stopPropagation(event)
-      if ('session' in state.value)
-        close()
-      else
-        void start('manual')
     }
 
     function takePlayback(): PreviewPlayback | undefined {
@@ -325,7 +326,7 @@ const FileItemVideoPreview = defineComponent({
     function finishDrag(event: PointerEvent) {
       const bounds = cover.value?.getBoundingClientRect()
       if (!bounds || !containsPointer(bounds, event))
-        leave()
+        leave(event)
     }
 
     function updatePositionPending(pending: boolean) {
@@ -339,13 +340,14 @@ const FileItemVideoPreview = defineComponent({
       }
     }
 
-    function handleControlKey(event: KeyboardEvent) {
-      if (event.key === 'Escape' && state.value.kind !== 'idle') {
-        stopPropagation(event)
-        event.preventDefault()
-        close()
-        cover.value?.querySelector<HTMLButtonElement>('button[data-video-preview-control]')?.focus({ preventScroll: true })
-      }
+    async function handleControlKey(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || state.value.kind === 'idle')
+        return
+      stopPropagation(event)
+      event.preventDefault()
+      close()
+      await nextTick()
+      cover.value?.querySelector<HTMLButtonElement>('button[data-video-preview-control]')?.focus({ preventScroll: true })
     }
 
     watch([() => props.enabled, () => props.scope, () => props.pickCode, reducedMotion], ([enabled, scope, pickCode, reduce], [, previousScope, previousPickCode]) => {
@@ -374,7 +376,6 @@ const FileItemVideoPreview = defineComponent({
       const showMedia = ready || current.kind === 'starting'
       const active = 'session' in current
       const manual = active ? current.session.mode === 'manual' : current.kind === 'unavailable' && current.mode === 'manual'
-      const label = active ? '结束视频快览' : '播放视频快览'
       const showTimeline = props.hovered || coverHovered.value || controlFocused.value || entryPointer.value !== undefined || ready || positionPending.value
       return (
         <span
@@ -385,10 +386,10 @@ const FileItemVideoPreview = defineComponent({
             props.enabled && '[&_[data-video-cover]>img]:scale-100',
           ]}
           onPointerenter={enter}
-          onPointerleave={() => {
+          onPointerleave={(event) => {
             coverHovered.value = false
-            if (state.value.kind !== 'ready')
-              leave()
+            if (state.value.kind !== 'ready' && isHoverPreview(state.value))
+              leave(event)
           }}
           onPointerdown={() => {
             if (state.value.kind !== 'ready')
@@ -403,6 +404,7 @@ const FileItemVideoPreview = defineComponent({
           {props.enabled && (
             <span
               class="ui-z-cover pointer-events-none absolute inset-0"
+              tabindex={-1}
               onClick={stopPropagation}
               onContextmenu={stopPropagation}
               onKeydown={handleControlKey}
@@ -416,22 +418,24 @@ const FileItemVideoPreview = defineComponent({
               onPointerdown={stopPropagation}
               onDragstart={event => event.preventDefault()}
             >
-              <Button
-                variant="ghost"
-                size="xs"
-                shape="circle"
-                class={[
-                  previewButton,
-                  'bottom-7 left-2 pointer-coarse:bottom-9',
-                  !manual && !reducedMotion.value && '[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus-visible:pointer-events-auto [@media(hover:hover)]:focus-visible:opacity-100',
-                ]}
-                data-video-preview-control=""
-                aria-label={`${label}：${props.filename}`}
-                title={label}
-                onClick={toggle}
-              >
-                <Icon name={active ? I.CLOSE : I.PLAY} size="xs" aria-hidden="true" />
-              </Button>
+              {!active && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  shape="circle"
+                  class={[
+                    previewButton,
+                    'bottom-7 left-2 pointer-coarse:bottom-9',
+                    !manual && !reducedMotion.value && '[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus-visible:pointer-events-auto [@media(hover:hover)]:focus-visible:opacity-100',
+                  ]}
+                  data-video-preview-control=""
+                  aria-label={`播放视频快览：${props.filename}`}
+                  title="播放视频快览"
+                  onClick={() => void start('manual')}
+                >
+                  <Icon name={I.PLAY} size="xs" aria-hidden="true" />
+                </Button>
+              )}
               {manual && !ready && (!positionPending.value || current.kind === 'unavailable') && (
                 <span role="status" class={[timeBadge, 'bottom-8 left-10 pointer-coarse:bottom-12 pointer-coarse:left-14']}>
                   {active ? '正在加载快览' : '快览暂不可用'}
