@@ -406,6 +406,20 @@ describe('movie info overlay gestures', () => {
     expect(overlay.isOpen.value).toBe(true)
   })
 
+  it('opens when scrolling down over transparent space in the control bar', () => {
+    const { overlay, bottomBar, video } = mountOverlay()
+    const controls = document.createElement('div')
+    bottomBar.before(controls)
+    controls.append(bottomBar)
+    vi.spyOn(bottomBar, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 760, 1280, 40))
+
+    const inside = { clientX: 40, clientY: 780 }
+    expect(wheel(controls, 220, { ...inside, clientY: 740 })).toBe(false)
+    expect(wheel(video, 220, inside)).toBe(false)
+    expect(wheel(controls, 220, inside)).toBe(true)
+    expect(overlay.isOpen.value).toBe(true)
+  })
+
   it('ignores wheel events outside the stage, without an element target, with Ctrl or already handled', () => {
     const { overlay, control } = mountOverlay()
     const text = document.createTextNode('text')

@@ -28,7 +28,8 @@ interface StageBarrier {
 }
 
 const wheelExempt = '[data-ui-drawer-state="open"], [data-ui-popup], [data-ui-popup-positioner], [role="menu"]'
-const wheelTrigger = '[data-app-player-control-bar], [data-app-player-progress-cue="controls"]'
+const controlBarSelector = '[data-app-player-control-bar]'
+const wheelTrigger = `${controlBarSelector}, [data-app-player-progress-cue="controls"]`
 const blockingDialog = 'dialog[open]:not([data-ui-drawer-modal="false"])'
 const travelPx = 220
 const snapDelayMs = 80
@@ -85,6 +86,14 @@ function computeScrollCover(element: HTMLElement | null): number {
   )
   const progress = clamp(top / expandDistance, 0, 1)
   return 1 - (1 - progress) * (1 - progress)
+}
+
+function isWheelOverControls(target: Element, { clientX, clientY }: WheelEvent): boolean {
+  if (target.closest(wheelTrigger))
+    return true
+
+  const bounds = target.querySelector(controlBarSelector)?.getBoundingClientRect()
+  return !!bounds && clientX >= bounds.left && clientX < bounds.right && clientY >= bounds.top && clientY < bounds.bottom
 }
 
 function hasIndependentScrollableAncestor(
@@ -535,7 +544,7 @@ export function useMovieInfoOverlay({ enabled, stageRef, scrollRef, canIntercept
 
     switch (current.kind) {
       case 'closed': {
-        if (delta > 0 && target.closest(wheelTrigger)) {
+        if (delta > 0 && isWheelOverControls(target, event)) {
           event.preventDefault()
           gestureOrigin = 'closed'
           resetLiftKinematics()

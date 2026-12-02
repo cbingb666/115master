@@ -60,7 +60,7 @@ export default defineComponent({
       && !progressBar.isDragging.value && !progressBar.isPreviewVisible.value
       && !source.isInterrupt.value && source.fatalError.value === undefined && (
       <div
-        class="ui-z-elevated absolute bottom-(--x-player-resume-transport-bottom) left-6 cursor-auto @max-[48rem]/player:left-3 @max-[22rem]/player:bottom-(--x-player-resume-full-bottom)"
+        class="ui-z-raised absolute bottom-(--x-player-resume-transport-bottom) left-6 cursor-auto @max-[48rem]/player:left-3 @max-[22rem]/player:bottom-(--x-player-resume-full-bottom)"
         style={{
           '--x-player-resume-transport-bottom': `${controls.lastBottomControlOffsets.value.transport + PLAYER_CONTROL_PANEL_GAP}px`,
           '--x-player-resume-full-bottom': `${controls.lastBottomControlOffsets.value.full + PLAYER_CONTROL_PANEL_GAP}px`,

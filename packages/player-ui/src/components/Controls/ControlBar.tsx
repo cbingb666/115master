@@ -103,7 +103,7 @@ export default defineComponent({
         v-slots={{
           default: () => (
             (controls.visible.value && (
-              <div ref={controlBarRef} data-app-player-control-bar="" class="ui-z-elevated pointer-events-auto relative transform-gpu">
+              <div ref={controlBarRef} data-app-player-control-bar="" class="ui-z-elevated pointer-events-none relative transform-gpu">
                 <div
                   ref={controls.mainRef}
                   style={{ '--x-player-control-panel-gap': `${PLAYER_CONTROL_PANEL_GAP}px` }}
@@ -127,13 +127,13 @@ export default defineComponent({
                     <div
                       role="group"
                       aria-label="文件任务操作"
-                      class={['flex justify-end', hideActions.value && 'pointer-events-none invisible']}
+                      class={['flex self-end', hideActions.value ? 'pointer-events-none invisible' : 'pointer-events-auto']}
                       inert={hideActions.value || undefined}
                     >
                       {slots.actions()}
                     </div>
                   )}
-                  <div ref={controls.transportRef} class={['flex items-center justify-between gap-2 @max-[48rem]/player:flex-wrap', isSeparateProgressBar.value && 'flex-wrap']}>
+                  <div ref={controls.transportRef} class={['pointer-events-auto flex items-center justify-between gap-2 @max-[48rem]/player:flex-wrap', isSeparateProgressBar.value && 'flex-wrap']}>
                     {renderTransport()}
                     <div class={isSeparateProgressBar.value ? 'order-first w-full flex-none px-0' : 'flex-1 px-6 @max-[48rem]/player:order-first @max-[48rem]/player:w-full @max-[48rem]/player:flex-none @max-[48rem]/player:px-0'}>
                       <ProgressBar data-app-player-progress="" />

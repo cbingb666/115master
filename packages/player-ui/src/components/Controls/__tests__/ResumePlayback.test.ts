@@ -159,7 +159,7 @@ it('播放器将暂停事件透传给 onPaused 并携带最新时间', async () 
           autoPlay: false,
           disabledHDR: false,
           thumbnailsSamplingInterval: 30,
-          shortcutsPreference: normalizeShortcutsPreference(),
+          shortcutsPreference: normalizeShortcutsPreference(undefined),
           longPressPlaybackRate: 2,
           seekSeconds: 5,
           highSpeedSeekSeconds: 30,
