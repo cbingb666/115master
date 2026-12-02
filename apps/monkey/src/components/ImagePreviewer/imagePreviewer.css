@@ -165,6 +165,12 @@
   transition: opacity 220ms var(--ui-ease-standard);
 }
 
+.app-image-preview.is-dismiss-dragging .ui-lightbox__toolbar,
+.app-image-preview.is-dismiss-dragging .app-image-arrow,
+.app-image-preview.is-dismiss-dragging .ui-lightbox-thumbnails {
+  transition-duration: 0ms;
+}
+
 /* 只影响控制层；遮罩和图片不继承用于淡出的透明度。 */
 
 .app-image-preview.app-image-zoomed .ui-lightbox__toolbar,

@@ -1,155 +1,262 @@
-import type { PointerMotion } from '../pointerDrag'
+import type { Point, PointerMotion } from '../pointerDrag'
 import { describe, expect, it } from 'vitest'
-import { dragIntent, mouseDragIntent, recordMouseMotion, recordPointerMotion, releaseMouseDrag, releaseVelocity, shouldDismiss, swipeDirection } from '../pointerDrag'
+import { dragIntent, recordPointerMotion, releaseNavigateDrag, releaseVelocity, shouldDismiss } from '../pointerDrag'
 
-const still = { x: 0, y: 0 }
+const still: Point = { x: 0, y: 0 }
 
-type MouseSample = [time: number, x: number]
+type TimedPoint = [time: number, x: number, y?: number]
 
-function releaseMouse(offset: number, moves: MouseSample[], [time, x]: MouseSample, { pageDistance = 1457, startOffset = 0 } = {}) {
-  const motion = moves.reduce<PointerMotion>(
-    (samples, [time, x]) => recordMouseMotion(samples, { x, y: 0, time }),
-    [{ ...still, time: 0 }],
+function recordPath(moves: TimedPoint[], start: Point = still): PointerMotion {
+  return moves.reduce<PointerMotion>(
+    (motion, [time, x, y = 0]) => recordPointerMotion(motion, { x, y }, time),
+    [{ ...start, time: 0 }],
   )
-  return releaseMouseDrag({ offset: { x: offset, y: 0 }, motion, end: { x, y: 0, time }, startOffset, pageDistance }).direction
 }
 
-describe('lightbox mouse navigation', () => {
-  it('recognizes the dominant axis only after movement exceeds 5px', () => {
-    expect(mouseDragIntent({ x: -5, y: 0 })).toBe('tap')
-    expect(mouseDragIntent({ x: -6, y: -6 })).toBe('navigate')
-    expect(mouseDragIntent({ x: -9, y: -8 })).toBe('navigate')
-    expect(mouseDragIntent({ x: -8, y: -9 })).toBe('dismiss')
+function releaseDrag(
+  moves: TimedPoint[],
+  releasedAt: number,
+  { pointerType = 'mouse', pageDistance = 1457, startOffset = 0 }: {
+    pointerType?: string
+    pageDistance?: number
+    startOffset?: number
+  } = {},
+) {
+  const motion = recordPath(moves)
+  const [latest] = motion
+  const offset = { x: latest.x, y: latest.y }
+  const velocity = releaseVelocity(motion, releasedAt)
+  return releaseNavigateDrag({ offset, velocity, startOffset, pageDistance, pointerType })
+}
+
+describe('lightbox pointer intent', () => {
+  it('recognizes mouse dominant axis after movement exceeds 5px', () => {
+    expect(dragIntent({ x: -5, y: 0 }, 'mouse')).toBe('tap')
+    expect(dragIntent({ x: 0, y: 5 }, 'mouse')).toBe('tap')
+    expect(dragIntent({ x: -6, y: -6 }, 'mouse')).toBe('navigate')
+    expect(dragIntent({ x: -9, y: -8 }, 'mouse')).toBe('navigate')
+    expect(dragIntent({ x: -8, y: -9 }, 'mouse')).toBe('dismiss')
   })
 
-  it('returns to the current page after a 96px drag over 350ms', () => {
-    const moves: MouseSample[] = Array.from({ length: 13 }, (_, index) => {
+  it('distinguishes touch and pen axes with an undecided diagonal zone', () => {
+    expect(dragIntent({ x: 4, y: 5 }, 'touch')).toBe('tap')
+    expect(dragIntent({ x: 34, y: 38 }, 'touch')).toBe('undecided')
+    expect(dragIntent({ x: 70, y: 19 }, 'touch')).toBe('navigate')
+    expect(dragIntent({ x: 30, y: 64 }, 'touch')).toBe('dismiss')
+    expect(dragIntent({ x: 4, y: 4 }, 'pen')).toBe('tap')
+    expect(dragIntent({ x: 10, y: 10 }, 'pen')).toBe('undecided')
+  })
+})
+
+describe('lightbox mouse navigation', () => {
+  it('switches slides on a deliberate 150px ease-out drag', () => {
+    const moves: TimedPoint[] = Array.from({ length: 15 }, (_, index) => {
+      const progress = (index + 1) / 15
+      const eased = 1 - (1 - progress) ** 3
+      return [(index + 1) * 24, Math.round(-150 * eased)]
+    })
+
+    expect(releaseDrag(moves, 410).direction).toBe(1)
+  })
+
+  it('snaps back after a short 96px paused drag', () => {
+    const moves: TimedPoint[] = Array.from({ length: 14 }, (_, index) => {
       const time = (index + 1) * 25
       return [time, Math.round(-96 * time / 350)]
     })
 
-    expect(releaseMouse(-82, moves, [350, -96])).toBeUndefined()
+    expect(releaseDrag(moves, 450).direction).toBeUndefined()
+    expect(releaseDrag(moves, 450, { pageDistance: 917 }).direction).toBeUndefined()
   })
 
-  it.each([
-    [-722, undefined],
-    [-729, 1],
-    [722, undefined],
-    [729, -1],
-  ])('selects the closest page after a slow %dpx drag', (offset, direction) => {
-    const activation = Math.sign(offset) * 6
-    expect(releaseMouse(offset, [[10, activation], [300, offset + activation]], [450, offset + activation])).toBe(direction)
+  it('switches slides after holding before a quick flick', () => {
+    const moves: TimedPoint[] = [[260, -12], [276, -30], [292, -46]]
+
+    expect(releaseDrag(moves, 308).direction).toBe(1)
   })
 
-  it('uses the earlier page at exactly half the page distance', () => {
-    expect(releaseMouse(-729, [[10, -6], [300, -735]], [450, -735], { pageDistance: 1458 })).toBeUndefined()
-    expect(releaseMouse(729, [[10, 6], [300, 735]], [450, 735], { pageDistance: 1458 })).toBe(-1)
+  it('switches slides on a 30fps frame-dropped flick', () => {
+    const moves: TimedPoint[] = [[40, -16], [80, -36]]
+
+    expect(releaseDrag(moves, 110).direction).toBe(1)
   })
 
-  it('starts from the visible track position when grabbing a running transition', () => {
-    expect(releaseMouse(50, [[10, 6], [50, 56]], [205, 56], { startOffset: 900 })).toBe(-1)
+  it('switches slides on a single-step flick', () => {
+    expect(releaseDrag([[24, -26]], 40).direction).toBe(1)
+    expect(releaseDrag([[24, -26]], 120).direction).toBeUndefined()
   })
 
-  it('advances again after a second quick flick in the same direction', () => {
-    expect(releaseMouse(-30, [[8, -6], [16, -18], [24, -36]], [32, -36], { startOffset: 900 })).toBe(1)
-  })
-
-  it('projects release velocity across the halfway point even below the flick threshold', () => {
-    expect(releaseMouse(-95, [[10, -7], [110, -96], [120, -99], [130, -102]], [140, -103], { pageDistance: 200 })).toBe(1)
-    expect(releaseMouse(-95, [[10, -7], [110, -107], [120, -105], [130, -102]], [140, -100], { pageDistance: 200 })).toBeUndefined()
-  })
-
-  it.each([60, 120, 240])('recognizes a short continuous flick at %dHz', (rate) => {
+  it.each([60, 120, 240])('recognizes a short continuous mouse flick at %dHz', (rate) => {
     const delay = 1000 / rate
-    const moves: MouseSample[] = []
-    for (let time = delay; time < 45; time += delay)
-      moves.push([time, Math.round(-0.4 * time)])
-    moves.push([45, -18])
+    const moves: TimedPoint[] = []
+    for (let time = delay; time < 48; time += delay)
+      moves.push([time, Math.round(-0.5 * time)])
+    moves.push([48, -24])
 
-    expect(releaseMouse(-11, moves, [48, -18])).toBe(1)
+    expect(releaseDrag(moves, 54).direction).toBe(1)
   })
 
-  it('keeps the current page after one move, jitter, or a pause', () => {
-    expect(releaseMouse(0, [[20, -36]], [31, -36])).toBeUndefined()
-    expect(releaseMouse(1, [[10, -13], [20, 8], [30, -12]], [35, -3])).toBeUndefined()
-    expect(releaseMouse(-22, [[4, -12], [9, -25], [16, -34]], [116, -34])).toBeUndefined()
+  it('ignores small finger-lift recoil on fast whips unless paused or disproportionate', () => {
+    const micro = releaseDrag([[16, -18], [32, -34], [40, -33]], 48)
+    expect(micro.direction).toBe(1)
+    expect(micro.velocity).toBeLessThan(-500)
+
+    const whipRecoil = releaseDrag([[16, -55], [32, -110], [40, -106]], 44)
+    expect(whipRecoil.direction).toBe(1)
+    expect(whipRecoil.velocity).toBeLessThan(-2000)
+
+    const highRateSteps: TimedPoint[] = Array.from({ length: 10 }, (_, index) => [
+      (index + 1) * 4,
+      -(index + 1) * 9,
+    ])
+    highRateSteps.push([44, -87])
+    expect(releaseDrag(highRateSteps, 48).direction).toBe(1)
+
+    const multiFrameRecoil: TimedPoint[] = [
+      ...Array.from({ length: 10 }, (_, index): TimedPoint => [(index + 1) * 4, -(index + 1) * 9]),
+      [44, -89],
+      [48, -87],
+    ]
+    expect(releaseDrag(multiFrameRecoil, 52).direction).toBe(1)
+
+    const plateauRecoil: TimedPoint[] = [[16, -55, 0], [32, -110, 0], [36, -110, 2], [40, -108, 3]]
+    expect(releaseDrag(plateauRecoil, 44).direction).toBe(1)
+
+    const pausedJitter = releaseDrag([[16, -36], [96, -35]], 100)
+    expect(pausedJitter.direction).toBeUndefined()
+    expect(pausedJitter.velocity).toBe(0)
+
+    expect(releaseDrag([[16, -8], [32, -14], [40, -9]], 44).direction).toBeUndefined()
   })
 
-  it('stays on the current page when no movement follows activation', () => {
-    expect(releaseMouse(0, [[8, -3], [20, -28]], [24, -28])).toBeUndefined()
+  it('does not turn slow-drag micro-jitter or perpendicular pause drift into a flick', () => {
+    expect(releaseDrag([[100, -25], [200, -50], [320, -51], [328, -54]], 336).direction).toBeUndefined()
+    expect(releaseDrag([[200, -50], [400, -50], [404, -49], [408, -51]], 428).direction).toBeUndefined()
+    expect(releaseDrag([[100, -20], [200, -40], [204, -39], [208, -42]], 220, { pointerType: 'touch', pageDistance: 390 }).direction).toBeUndefined()
+    expect(releaseDrag([[16, -60, 0], [95, -60, 1]], 170).direction).toBeUndefined()
+
+    const dismissJitter = recordPath([[100, 0, 12], [200, 0, 25], [320, 0, 26], [324, 0, 27]])
+    expect(shouldDismiss({ x: 0, y: 27 }, releaseVelocity(dismissJitter, 340), 'mouse')).toBe(false)
+
+    const dismissPauseDrift = recordPath([[16, 0, 40], [95, 1, 40]])
+    expect(shouldDismiss({ x: 1, y: 40 }, releaseVelocity(dismissPauseDrift, 170), 'mouse')).toBe(false)
   })
 
-  it('requires four samples in the recent window including mouseup', () => {
-    expect(releaseMouse(-12, [[8, -6], [16, -18]], [24, -18])).toBe(1)
-    expect(releaseMouse(-12, [[110, -6], [120, -18]], [130, -18])).toBeUndefined()
+  it('cancels a flick when the pointer reverses meaningfully at release', () => {
+    const moves: TimedPoint[] = [[16, -24], [32, -44], [40, -34]]
+
+    expect(releaseDrag(moves, 44).direction).toBeUndefined()
   })
 
-  it('requires movement over time and a flick projection strictly above 10px', () => {
-    expect(releaseMouse(-10, [[0, -6], [0, -16]], [0, -16])).toBeUndefined()
-    const moves: MouseSample[] = [[5, -6], [15, -10], [25, -10]]
-    expect(releaseMouse(-4, moves, [30, -10])).toBeUndefined()
-    expect(releaseMouse(-4, moves, [30, -11])).toBe(1)
+  it('keeps fast curved mouse flicks and hold-then-whip single-frame switches', () => {
+    expect(releaseDrag([[150, -100]], 166).direction).toBe(1)
+    expect(releaseDrag([[140, -30]], 150).direction).toBeUndefined()
+    expect(releaseNavigateDrag({
+      offset: { x: -60, y: 20 },
+      velocity: { x: -500, y: 700 },
+      startOffset: 0,
+      pageDistance: 1457,
+      pointerType: 'mouse',
+    }).direction).toBe(1)
   })
 
-  it('can flick opposite the drag when the recent movement reverses', () => {
-    expect(releaseMouse(-14, [[10, -7], [110, -44], [120, -33], [130, -21]], [140, -16])).toBe(-1)
+  it('handles mid-transition grabs and double-flicks cleanly', () => {
+    expect(releaseDrag([[10, 6], [50, 50]], 205, { startOffset: 900 }).direction).toBe(-1)
+    expect(releaseDrag([[10, 6], [50, 12]], 205, { startOffset: 200 }).direction).toBeUndefined()
+    expect(releaseDrag([[12, -12], [24, -28]], 36, { startOffset: 900 }).direction).toBe(1)
+    expect(releaseDrag([[30, 60], [180, 150]], 300, { startOffset: 200 }).direction).toBe(-1)
+    expect(releaseDrag([[30, -90], [200, -180]], 320, { startOffset: 30 }).direction).toBe(1)
+  })
+
+  it('requires elapsed time between distinct positions to estimate velocity', () => {
+    const sameTime = recordPath([[0, -30]])
+    expect(releaseVelocity(sameTime, 10)).toEqual(still)
+
+    const outOfOrder = recordPath([[20, -24], [10, -40]])
+    expect(outOfOrder[0]).toEqual({ x: -24, y: 0, time: 20 })
+
+    const updatedSameTime = recordPath([[20, -16], [20, -28]])
+    expect(updatedSameTime[0]).toEqual({ x: -28, y: 0, time: 20 })
+    expect(releaseVelocity(updatedSameTime, 24).x).toBe(-1400)
+  })
+
+  it('zeros velocity after a release pause', () => {
+    const paused = recordPath([[16, -20], [32, -40]])
+    expect(releaseVelocity(paused, 112)).toEqual(still)
   })
 })
 
-describe('lightbox pointer drags', () => {
+describe('lightbox touch and pen navigation', () => {
   it.each([
     ['touch', 390, 72, -1],
     ['touch', 1440, -96, 1],
     ['pen', 160, 36, undefined],
     ['touch', 160, -36, undefined],
-  ])('uses a bounded distance for slow %s drags on a %dpx stage', (pointerType, width, x, direction) => {
-    expect(swipeDirection({ x, y: 0 }, still, width, pointerType)).toBe(direction)
+  ])('uses bounded distance thresholds for slow %s drags on a %dpx stage', (pointerType, pageDistance, x, direction) => {
+    expect(releaseNavigateDrag({
+      offset: { x, y: 0 },
+      velocity: still,
+      startOffset: 0,
+      pageDistance,
+      pointerType,
+    }).direction).toBe(direction)
   })
 
-  it('accepts a short touch flick with one move', () => {
-    const offset = { x: -42, y: 2 }
-    const motion = recordPointerMotion([{ ...still, time: 0 }], offset, 20)
-
-    expect(swipeDirection(offset, releaseVelocity(motion, 31), 390, 'touch')).toBe(1)
-    expect(swipeDirection(offset, releaseVelocity(motion, 100), 390, 'touch')).toBeUndefined()
+  it('accepts a short touch flick with one move and ignores paused release', () => {
+    expect(releaseDrag([[20, -42, 2]], 31, { pointerType: 'touch', pageDistance: 390 }).direction).toBe(1)
+    expect(releaseDrag([[20, -42, 2]], 100, { pointerType: 'touch', pageDistance: 390 }).direction).toBeUndefined()
   })
 
   it.each([60, 120, 240])('recognizes the same short touch flick at %dHz', (rate) => {
     const delay = 1000 / rate
-    const speed = 0.75
-    const duration = 48
-    const offset = { x: -36, y: 0 }
-    let motion: PointerMotion = [{ ...still, time: 0 }]
-    for (let time = delay; time < duration; time += delay)
-      motion = recordPointerMotion(motion, { x: Math.round(-speed * time), y: 0 }, time)
-    motion = recordPointerMotion(motion, offset, duration)
+    const moves: TimedPoint[] = []
+    for (let time = delay; time < 48; time += delay)
+      moves.push([time, Math.round(-0.75 * time)])
+    moves.push([48, -36])
 
-    const velocity = releaseVelocity(motion, duration + 3)
-    expect(swipeDirection(offset, velocity, 390, 'touch')).toBe(1)
+    expect(releaseDrag(moves, 51, { pointerType: 'touch', pageDistance: 390 }).direction).toBe(1)
   })
 
-  it('avoids flicking when the pointer reverses at release', () => {
-    const swiped = recordPointerMotion([{ ...still, time: 0 }], { x: -40, y: 0 }, 25)
-    const offset = { x: -30, y: 0 }
-    const released = recordPointerMotion(swiped, offset, 30)
+  it('rejects touch flicks that reverse or move too little', () => {
+    expect(releaseDrag([[25, -40], [30, -30]], 30, { pointerType: 'touch', pageDistance: 390 }).direction).toBeUndefined()
+    expect(releaseNavigateDrag({
+      offset: { x: 12, y: 2 },
+      velocity: { x: 1200, y: 200 },
+      startOffset: 0,
+      pageDistance: 390,
+      pointerType: 'touch',
+    }).direction).toBeUndefined()
+  })
+})
 
-    expect(swipeDirection(offset, releaseVelocity(released, 30), 390, 'touch')).toBeUndefined()
+describe('lightbox vertical dismiss', () => {
+  it('dismisses on a mouse quick flick even with a release gap', () => {
+    const motion = recordPath([[16, 1, 14], [32, 2, 26]])
+    const velocity = releaseVelocity(motion, 68)
+
+    expect(shouldDismiss({ x: 2, y: 26 }, velocity, 'mouse')).toBe(true)
   })
 
-  it('requires movement between two different times to estimate velocity', () => {
-    const offset = { x: -30, y: 0 }
-    const motion = recordPointerMotion([{ ...still, time: 0 }], offset, 0)
-
-    expect(swipeDirection(offset, releaseVelocity(motion, 10), 390, 'touch')).toBeUndefined()
-    expect(swipeDirection({ x: 12, y: 2 }, { x: 1200, y: 200 }, 390, 'touch')).toBeUndefined()
+  it('dismisses on a curved diagonal mouse pull', () => {
+    expect(shouldDismiss({ x: 70, y: 55 }, still, 'mouse')).toBe(true)
+    expect(shouldDismiss({ x: 140, y: 100 }, still, 'mouse')).toBe(true)
+    expect(shouldDismiss({ x: 10, y: 30 }, still, 'mouse')).toBe(false)
   })
 
-  it('distinguishes vertical dismissal from diagonal movement and jitter', () => {
-    expect(dragIntent({ x: 4, y: 5 }, 'touch')).toBe('tap')
-    expect(dragIntent({ x: 34, y: 38 }, 'touch')).toBe('undecided')
-    expect(dragIntent({ x: 70, y: 19 }, 'touch')).toBe('navigate')
-    expect(dragIntent({ x: 30, y: 64 }, 'touch')).toBe('dismiss')
+  it('ignores small vertical recoil and wrist curve on a fast mouse dismiss flick', () => {
+    const micro = recordPath([[16, 0, 14], [32, 0, 28], [40, 0, 27]])
+    expect(shouldDismiss({ x: 0, y: 27 }, releaseVelocity(micro, 48), 'mouse')).toBe(true)
+
+    const recoil = recordPath([[8, 0, 15], [16, 0, 30], [24, 0, 45], [28, 0, 41]])
+    expect(shouldDismiss({ x: 0, y: 41 }, releaseVelocity(recoil, 32), 'mouse')).toBe(true)
+
+    expect(shouldDismiss({ x: 18, y: 36 }, { x: 500, y: 360 }, 'mouse')).toBe(true)
+    expect(shouldDismiss({ x: 0, y: 30 }, releaseVelocity(recordPath([[140, 0, 30]]), 150), 'mouse')).toBe(false)
+  })
+
+  it('preserves touch dismiss threshold and diagonal cancellation', () => {
     expect(shouldDismiss({ x: 75, y: 64 }, still, 'touch')).toBe(false)
     expect(shouldDismiss({ x: 30, y: 64 }, still, 'touch')).toBe(true)
+    expect(shouldDismiss({ x: 110, y: 100 }, still, 'touch')).toBe(true)
   })
 })

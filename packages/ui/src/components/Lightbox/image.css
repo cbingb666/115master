@@ -21,6 +21,10 @@
   cursor: grabbing;
 }
 
+.ui-lightbox-image__wrapper.is-transforming .ui-lightbox-image__viewport {
+  will-change: transform;
+}
+
 .ui-lightbox-image__viewport {
   position: absolute;
   inset: 0 auto auto 0;

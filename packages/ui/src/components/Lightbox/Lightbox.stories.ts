@@ -13,6 +13,57 @@ const meta = preview.meta({
 
 const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320"><rect width="480" height="320" fill="#214d64"/><circle cx="240" cy="160" r="80" fill="#efcf90"/></svg>')}`
 const originalPicture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="960" viewBox="0 0 480 320"><rect width="480" height="320" fill="#214d64"/><circle cx="240" cy="160" r="80" fill="#efcf90"/><circle cx="240" cy="160" r="75" fill="none" stroke="#214d64"/></svg>')}`
+const largeOriginalPicture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2880" height="1920" viewBox="0 0 480 320"><rect width="480" height="320" fill="#214d64"/><circle cx="240" cy="160" r="80" fill="#efcf90"/><circle cx="240" cy="160" r="75" fill="none" stroke="#214d64"/></svg>')}`
+
+interface MouseDragStep {
+  dx: number
+  dy: number
+  dt: number
+}
+
+async function dispatchMouseDrag(
+  session: CDPSession,
+  viewer: LightboxInstance,
+  steps: readonly MouseDragStep[],
+  releaseDt: number,
+  onBeforeRelease?: () => void | Promise<void>,
+) {
+  const bounds = viewer.element.getBoundingClientRect()
+  const frame = window.frameElement?.getBoundingClientRect()
+  const scale = frame ? frame.width / window.innerWidth : 1
+  const x = (frame?.x ?? 0) + (bounds.x + bounds.width / 2) * scale
+  const y = (frame?.y ?? 0) + (bounds.y + bounds.height / 2) * scale
+  const startTime = Date.now() / 1000
+  await session.send('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x,
+    y,
+    button: 'left',
+    buttons: 1,
+    clickCount: 1,
+    timestamp: startTime,
+  })
+  let last = { dx: 0, dy: 0 }
+  for (const step of steps) {
+    last = step
+    await session.send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x: x + step.dx * scale,
+      y: y + step.dy * scale,
+      buttons: 1,
+      timestamp: startTime + step.dt,
+    })
+  }
+  await onBeforeRelease?.()
+  await session.send('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x: x + last.dx * scale,
+    y: y + last.dy * scale,
+    button: 'left',
+    clickCount: 1,
+    timestamp: startTime + releaseDt,
+  })
+}
 
 export const MixedContent = meta.story({
   name: '图片与自定义内容',
@@ -509,6 +560,442 @@ MixedContent.test('已放大的预览原位升级，点击原始大小只使用�
     await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(300, 1))
     image.dispatchEvent(new MouseEvent('click', anchor))
     await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(360, 1))
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('原图就绪后，180px 缓停拖曳可翻页，96px 短拖停住会回弹', async () => {
+  const { cdp } = await import('vitest/browser')
+  const session = cdp() as CDPSession
+  const slide = { kind: 'image' as const, src: picture, originalSrc: originalPicture }
+  let originalReady = false
+  const viewer = openLightbox([slide, slide], {
+    loop: false,
+    transition: 'none',
+    onOriginalChange: (_, state) => {
+      if (state.status === 'ready')
+        originalReady = true
+    },
+  })
+  try {
+    await waitFor(() => expect(originalReady).toBe(true))
+    const shortPausedSteps = Array.from({ length: 8 }, (_, index) => ({
+      dx: -96 * (index + 1) / 8,
+      dy: 0,
+      dt: (index + 1) * 0.03,
+    }))
+    await dispatchMouseDrag(session, viewer, shortPausedSteps, 0.4)
+    await expect(viewer.index).toBe(0)
+    await waitFor(() => expect(viewer.element.querySelector<HTMLElement>('.ui-lightbox__track')?.style.translate).toBe(''))
+
+    const easeOutSteps = Array.from({ length: 12 }, (_, index) => {
+      const progress = (index + 1) / 12
+      const eased = 1 - (1 - progress) ** 3
+      return { dx: -180 * eased, dy: 0, dt: (index + 1) * (0.32 / 12) }
+    })
+    await dispatchMouseDrag(session, viewer, easeOutSteps, 0.42)
+    await expect(viewer.index).toBe(1)
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('原图就绪后，纵向轻甩和斜向拖拉均可关闭并在拖拽时标记 is-dismiss-dragging', async () => {
+  const { cdp } = await import('vitest/browser')
+  const session = cdp() as CDPSession
+  const slide = { kind: 'image' as const, src: picture, originalSrc: originalPicture }
+
+  let quickReady = false
+  let quickClosed = false
+  const quickViewer = openLightbox([slide], {
+    transition: 'none',
+    onOriginalChange: (_, state) => {
+      if (state.status === 'ready')
+        quickReady = true
+    },
+    onClose: () => {
+      quickClosed = true
+    },
+  })
+  try {
+    await waitFor(() => expect(quickReady).toBe(true))
+    let markedOnCancel = false
+    await dispatchMouseDrag(
+      session,
+      quickViewer,
+      [{ dx: 0, dy: 12, dt: 0.04 }, { dx: 0, dy: 24, dt: 0.12 }],
+      0.26,
+      () => {
+        markedOnCancel = quickViewer.element.classList.contains('is-dismiss-dragging')
+      },
+    )
+    await expect(markedOnCancel).toBe(true)
+    await expect(quickClosed).toBe(false)
+    await waitFor(() => expect(quickViewer.element.classList.contains('is-dismiss-dragging')).toBe(false))
+
+    let markedOnFlick = false
+    await dispatchMouseDrag(
+      session,
+      quickViewer,
+      [{ dx: 1, dy: 12, dt: 0.016 }, { dx: 2, dy: 30, dt: 0.032 }],
+      0.064,
+      () => {
+        markedOnFlick = quickViewer.element.classList.contains('is-dismiss-dragging')
+      },
+    )
+    await expect(markedOnFlick).toBe(true)
+    await expect(quickClosed).toBe(true)
+    await expect(quickViewer.element.isConnected).toBe(false)
+  }
+  finally {
+    quickViewer.destroy()
+  }
+
+  let diagonalReady = false
+  let diagonalClosed = false
+  const diagonalViewer = openLightbox([slide], {
+    transition: 'none',
+    onOriginalChange: (_, state) => {
+      if (state.status === 'ready')
+        diagonalReady = true
+    },
+    onClose: () => {
+      diagonalClosed = true
+    },
+  })
+  try {
+    await waitFor(() => expect(diagonalReady).toBe(true))
+    let markedOnDiagonal = false
+    await dispatchMouseDrag(
+      session,
+      diagonalViewer,
+      [
+        { dx: 0, dy: 12, dt: 0.04 },
+        { dx: 24, dy: 30, dt: 0.12 },
+        { dx: 48, dy: 48, dt: 0.22 },
+        { dx: 68, dy: 60, dt: 0.32 },
+      ],
+      0.46,
+      () => {
+        markedOnDiagonal = diagonalViewer.element.classList.contains('is-dismiss-dragging')
+      },
+    )
+    await expect(markedOnDiagonal).toBe(true)
+    await expect(diagonalClosed).toBe(true)
+    await expect(diagonalViewer.element.isConnected).toBe(false)
+  }
+  finally {
+    diagonalViewer.destroy()
+  }
+})
+
+MixedContent.test('原图就绪后，回弹拖拽不会吞掉下一次点击缩放', async () => {
+  const { cdp } = await import('vitest/browser')
+  const session = cdp() as CDPSession
+  const slide = { kind: 'image' as const, src: picture, originalSrc: largeOriginalPicture }
+  let originalReady = false
+  const viewer = openLightbox([slide, slide], {
+    loop: false,
+    transition: 'none',
+    onOriginalChange: (_, state) => {
+      if (state.status === 'ready')
+        originalReady = true
+    },
+  })
+  try {
+    await waitFor(() => expect(originalReady).toBe(true))
+    const image = viewer.image!.element
+    const fitted = image.getBoundingClientRect()
+    await dispatchMouseDrag(
+      session,
+      viewer,
+      [
+        { dx: -24, dy: 0, dt: 0.03 },
+        { dx: -48, dy: 0, dt: 0.06 },
+        { dx: -72, dy: 0, dt: 0.09 },
+        { dx: -96, dy: 0, dt: 0.12 },
+      ],
+      0.3,
+    )
+    await expect(viewer.index).toBe(0)
+    await expect(image.getBoundingClientRect().width).toBeCloseTo(fitted.width, 1)
+
+    const rect = image.getBoundingClientRect()
+    image.dispatchEvent(new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      detail: 1,
+      clientX: rect.x + rect.width / 2,
+      clientY: rect.y + rect.height / 2,
+    }))
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeGreaterThan(fitted.width + 10))
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('原图就绪后，滚轮微幅放大再等量缩小不会把后续拖拽困在平移态', async () => {
+  const { cdp } = await import('vitest/browser')
+  const session = cdp() as CDPSession
+  const slide = { kind: 'image' as const, src: picture, originalSrc: originalPicture }
+  let originalReady = false
+  const viewer = openLightbox([slide, slide], {
+    loop: false,
+    transition: 'none',
+    onOriginalChange: (_, state) => {
+      if (state.status === 'ready')
+        originalReady = true
+    },
+  })
+  try {
+    await waitFor(() => expect(originalReady).toBe(true))
+    const image = viewer.image!.element
+    const fit = image.getBoundingClientRect()
+    const anchor = { bubbles: true, cancelable: true, clientX: fit.x + fit.width / 2, clientY: fit.y + fit.height / 2 }
+    image.dispatchEvent(new WheelEvent('wheel', { ...anchor, deltaY: -30 }))
+    image.dispatchEvent(new WheelEvent('wheel', { ...anchor, deltaY: 30 }))
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(fit.width, 1))
+
+    await dispatchMouseDrag(
+      session,
+      viewer,
+      [
+        { dx: -16, dy: 0, dt: 0.012 },
+        { dx: -32, dy: 0, dt: 0.024 },
+        { dx: -48, dy: 0, dt: 0.036 },
+      ],
+      0.048,
+    )
+    await expect(viewer.index).toBe(1)
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('轻柔触控板捏合从 1x 起步仍可连续放大，缩回尾段起拖不会锁死偏移', async () => {
+  const { cdp } = await import('vitest/browser')
+  const session = cdp() as CDPSession
+  const slide = { kind: 'image' as const, src: originalPicture }
+  const viewer = openLightbox([slide, slide], { loop: false, transition: 'none' })
+  try {
+    viewer.element.style.width = '300px'
+    viewer.element.style.height = '240px'
+    const image = viewer.image!.element
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(300, 1))
+    const fit = image.getBoundingClientRect()
+    const anchor = { bubbles: true, cancelable: true, clientX: fit.x + fit.width / 2, clientY: fit.y + fit.height / 2 }
+    for (let step = 0; step < 60; step++)
+      image.dispatchEvent(new WheelEvent('wheel', { ...anchor, ctrlKey: true, deltaY: -0.25 }))
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeGreaterThan(fit.width * 1.04))
+
+    const edgeAnchor = { ...anchor, detail: 1, clientX: fit.x + fit.width * 0.85 }
+    image.dispatchEvent(new MouseEvent('click', edgeAnchor))
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeGreaterThan(fit.width * 2))
+    image.dispatchEvent(new MouseEvent('click', edgeAnchor))
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeLessThanOrEqual(fit.width * 1.01))
+    await dispatchMouseDrag(
+      session,
+      viewer,
+      [
+        { dx: -20, dy: 0, dt: 0.03 },
+        { dx: -40, dy: 0, dt: 0.06 },
+      ],
+      0.24,
+    )
+    await waitFor(() => {
+      const settled = image.getBoundingClientRect()
+      expect(settled.width).toBeCloseTo(fit.width, 1)
+      expect(settled.x).toBeCloseTo(fit.x, 1)
+    })
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('鼠标高速单帧拖入缩略图、工具栏、箭头或视口外，仍可切页和退出且不误触发点击', async () => {
+  const { cdp } = await import('vitest/browser')
+  const session = cdp() as CDPSession
+  const slide = { kind: 'image' as const, src: picture, originalSrc: originalPicture }
+  const frame = window.frameElement?.getBoundingClientRect()
+  const scale = frame ? frame.width / window.innerWidth : 1
+  const toViewport = (clientX: number, clientY: number) => ({
+    x: (frame?.x ?? 0) + clientX * scale,
+    y: (frame?.y ?? 0) + clientY * scale,
+  })
+  const whip = async (from: { x: number, y: number }, to: { x: number, y: number }, moveDt = 0.012, releaseDt = 0.02) => {
+    const start = toViewport(from.x, from.y)
+    const end = toViewport(to.x, to.y)
+    const startTime = Date.now() / 1000
+    await session.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: start.x, y: start.y, button: 'left', buttons: 1, clickCount: 1, timestamp: startTime })
+    await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: end.x, y: end.y, buttons: 1, timestamp: startTime + moveDt })
+    await session.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: end.x, y: end.y, button: 'left', clickCount: 1, timestamp: startTime + releaseDt })
+  }
+
+  let toolbarClicks = 0
+  let ready = false
+  const viewer = openLightbox([slide, slide, slide], {
+    loop: false,
+    transition: 'none',
+    thumbnails: true,
+    toolbarStart: (container) => {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'ui-lightbox__button'
+      button.setAttribute('aria-label', '标记')
+      button.addEventListener('click', () => {
+        toolbarClicks += 1
+      })
+      container.append(button)
+    },
+    onOriginalChange: (_, state) => {
+      if (state.status === 'ready')
+        ready = true
+    },
+  })
+  try {
+    await waitFor(() => expect(ready).toBe(true))
+    const stage = viewer.element.querySelector<HTMLElement>('.ui-lightbox__stage')!
+    const stageRect = stage.getBoundingClientRect()
+    const nextArrow = viewer.element.querySelector<HTMLButtonElement>('.is-next')!
+    const prevArrow = viewer.element.querySelector<HTMLButtonElement>('.is-prev')!
+    const nextRect = nextArrow.getBoundingClientRect()
+    const prevRect = prevArrow.getBoundingClientRect()
+
+    await whip(
+      { x: stageRect.left + stageRect.width * 0.5, y: prevRect.top + prevRect.height / 2 },
+      { x: prevRect.left + prevRect.width / 2, y: prevRect.top + prevRect.height / 2 },
+    )
+    await expect(viewer.index).toBe(1)
+
+    await whip(
+      { x: stageRect.left + stageRect.width * 0.5, y: nextRect.top + nextRect.height / 2 },
+      { x: nextRect.left + nextRect.width / 2, y: nextRect.top + nextRect.height / 2 },
+    )
+    await expect(viewer.index).toBe(0)
+
+    await whip(
+      { x: stageRect.left + stageRect.width * 0.5, y: stageRect.top + stageRect.height * 0.5 },
+      { x: stageRect.left + stageRect.width * 0.5 - 100, y: stageRect.top + stageRect.height * 0.5 },
+      0.15,
+      0.166,
+    )
+    await expect(viewer.index).toBe(1)
+
+    viewer.element.style.inset = '48px'
+    const insetStage = stage.getBoundingClientRect()
+    await whip(
+      { x: insetStage.left + 80, y: insetStage.top + insetStage.height * 0.25 },
+      { x: 10, y: insetStage.top + insetStage.height * 0.25 },
+    )
+    await expect(viewer.index).toBe(2)
+    viewer.element.style.inset = ''
+
+    const markButton = viewer.element.querySelector<HTMLButtonElement>('button[aria-label="标记"]')!
+    const markRect = markButton.getBoundingClientRect()
+    const freshStage = stage.getBoundingClientRect()
+    await whip(
+      { x: markRect.left + markRect.width / 2, y: freshStage.top + 140 },
+      { x: markRect.left + markRect.width / 2, y: markRect.top + markRect.height / 2 },
+    )
+    await expect(viewer.element.isConnected).toBe(false)
+    await expect(toolbarClicks).toBe(0)
+  }
+  finally {
+    viewer.destroy()
+  }
+
+  let secondClosed = false
+  const secondViewer = openLightbox([slide, slide], {
+    loop: false,
+    transition: 'none',
+    thumbnails: true,
+    onClose: () => { secondClosed = true },
+  })
+  try {
+    await secondViewer.image!.whenReady(new AbortController().signal)
+    const stageRect = secondViewer.element.querySelector<HTMLElement>('.ui-lightbox__stage')!.getBoundingClientRect()
+    const thumbRect = secondViewer.element.querySelector<HTMLElement>('.ui-lightbox-thumbnails')!.getBoundingClientRect()
+    await whip(
+      { x: stageRect.left + stageRect.width * 0.5, y: stageRect.bottom - 40 },
+      { x: stageRect.left + stageRect.width * 0.5, y: thumbRect.top + thumbRect.height / 2 },
+    )
+    await expect(secondClosed).toBe(true)
+    await expect(secondViewer.element.isConnected).toBe(false)
+  }
+  finally {
+    secondViewer.destroy()
+  }
+})
+
+MixedContent.test('鼠标高速甩动末尾回弹仍可切页与退出', async () => {
+  const { cdp } = await import('vitest/browser')
+  const session = cdp() as CDPSession
+  const slide = { kind: 'image' as const, src: picture, originalSrc: originalPicture }
+  let closed = false
+  const viewer = openLightbox([slide, slide], {
+    loop: false,
+    transition: 'none',
+    onClose: () => { closed = true },
+  })
+  try {
+    await viewer.image!.whenReady(new AbortController().signal)
+    await dispatchMouseDrag(
+      session,
+      viewer,
+      [
+        { dx: -55, dy: 0, dt: 0.016 },
+        { dx: -110, dy: 0, dt: 0.032 },
+        { dx: -106, dy: 0, dt: 0.04 },
+      ],
+      0.044,
+    )
+    await expect(viewer.index).toBe(1)
+
+    await dispatchMouseDrag(
+      session,
+      viewer,
+      [
+        { dx: 0, dy: 24, dt: 0.016 },
+        { dx: 0, dy: 45, dt: 0.032 },
+        { dx: 0, dy: 42, dt: 0.04 },
+      ],
+      0.044,
+    )
+    await expect(closed).toBe(true)
+    await expect(viewer.element.isConnected).toBe(false)
+  }
+  finally {
+    viewer.destroy()
+  }
+})
+
+MixedContent.test('鼠标左键释放事件丢失后，悬停移动不会粘连拖拽图片', async () => {
+  const { cdp } = await import('vitest/browser')
+  const session = cdp() as CDPSession
+  const slide = { kind: 'image' as const, src: picture, originalSrc: originalPicture }
+  const viewer = openLightbox([slide, slide], { loop: false, transition: 'none' })
+  try {
+    await viewer.image!.whenReady(new AbortController().signal)
+    const stageRect = viewer.element.querySelector<HTMLElement>('.ui-lightbox__stage')!.getBoundingClientRect()
+    const frame = window.frameElement?.getBoundingClientRect()
+    const scale = frame ? frame.width / window.innerWidth : 1
+    const startX = (frame?.x ?? 0) + (stageRect.left + stageRect.width * 0.5) * scale
+    const startY = (frame?.y ?? 0) + (stageRect.top + stageRect.height * 0.5) * scale
+    const startTime = Date.now() / 1000
+
+    await session.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: startX, y: startY, button: 'left', buttons: 1, clickCount: 1, timestamp: startTime })
+    await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: startX - 40 * scale, y: startY, buttons: 1, timestamp: startTime + 0.016 })
+    await expect(viewer.element.querySelector<HTMLElement>('.ui-lightbox__track')?.style.translate).not.toBe('')
+
+    await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: startX - 180 * scale, y: startY, buttons: 0, timestamp: startTime + 0.032 })
+    await expect(viewer.index).toBe(0)
+    await waitFor(() => expect(viewer.element.querySelector<HTMLElement>('.ui-lightbox__track')?.style.translate).toBe(''))
   }
   finally {
     viewer.destroy()

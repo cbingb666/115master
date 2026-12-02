@@ -7,20 +7,50 @@ type MotionSample = Point & { time: number }
 
 export type PointerMotion = [MotionSample, ...MotionSample[]]
 
-const mouseDragSlop = 5
-const mouseVelocityWindow = 100
-const mouseProjectionTime = 30
+const motionWindowMs = 100
+const maxMotionSamples = 24
+const releasePauseMs = 80
+const releaseGraceMs = 24
+const recoilLimitPx = 6
+const minVelocityDistance = 8
+const minVelocitySpanMs = 16
 
 function dragThresholds(pointerType: string) {
   return pointerType === 'touch'
-    ? { slop: 8, distanceRatio: 0.14, maxDistance: 80, flickDistance: 28, flickSpeed: 520 }
-    : { slop: mouseDragSlop, distanceRatio: 0.075, maxDistance: 88, flickDistance: 22, flickSpeed: 450 }
+    ? {
+        slop: 8,
+        navigateRatio: 0.14,
+        navigateMin: 44,
+        navigateMax: 80,
+        flickDistance: 28,
+        flickSpeed: 520,
+        dismissDistance: 50,
+        dismissFlickDistance: 24,
+        dismissFlickSpeed: 380,
+      }
+    : {
+        slop: 5,
+        navigateRatio: 0.1,
+        navigateMin: 108,
+        navigateMax: 140,
+        flickDistance: 18,
+        flickSpeed: 320,
+        dismissDistance: 48,
+        dismissFlickDistance: 18,
+        dismissFlickSpeed: 240,
+      }
 }
 
 export function dragIntent(offset: Point, pointerType: string) {
   const x = Math.abs(offset.x)
   const y = Math.abs(offset.y)
-  if (Math.max(x, y) < dragThresholds(pointerType).slop)
+  const { slop } = dragThresholds(pointerType)
+  if (pointerType === 'mouse') {
+    if (Math.max(x, y) <= slop)
+      return 'tap'
+    return x >= y ? 'navigate' : 'dismiss'
+  }
+  if (Math.max(x, y) < slop)
     return 'tap'
   if (x >= y * 1.2)
     return 'navigate'
@@ -29,93 +59,127 @@ export function dragIntent(offset: Point, pointerType: string) {
   return 'undecided'
 }
 
-export function mouseDragIntent(offset: Point) {
-  const x = Math.abs(offset.x)
-  const y = Math.abs(offset.y)
-  if (Math.max(x, y) <= mouseDragSlop)
-    return 'tap'
-  return x >= y ? 'navigate' : 'dismiss'
-}
-
 export function recordPointerMotion(motion: PointerMotion, point: Point, time: number): PointerMotion {
   const [latest] = motion
-  if (time <= latest.time || (point.x === latest.x && point.y === latest.y))
+  if (time < latest.time)
     return motion
-  const recent = motion.slice(1, 15).filter(sample => time - sample.time <= 64)
+  if (time === latest.time) {
+    if (point.x === latest.x && point.y === latest.y)
+      return motion
+    return [{ ...point, time }, ...motion.slice(1)]
+  }
+  if (point.x === latest.x && point.y === latest.y)
+    return motion
+  const recent = motion.slice(1, maxMotionSamples).filter(sample => time - sample.time <= motionWindowMs)
   return [{ ...point, time }, latest, ...recent]
 }
 
-export function recordMouseMotion(motion: PointerMotion, sample: MotionSample): PointerMotion {
-  return [sample, ...motion.filter(previous => sample.time - previous.time < mouseVelocityWindow)]
-}
-
-export function releaseMouseDrag({ offset, motion, end, startOffset, pageDistance }: {
-  offset: Point
-  motion: PointerMotion
-  end: MotionSample
-  startOffset: number
-  pageDistance: number
-}): { direction: -1 | 1 | undefined, velocity: number } {
-  if (!offset.x && !offset.y)
-    return { direction: undefined, velocity: 0 }
-  const recent = recordMouseMotion(motion, end)
-  const oldest = recent[recent.length - 1] ?? end
-  const elapsed = end.time - oldest.time
-  const movement = end.x - oldest.x
-  const projection = recent.length >= 4 && elapsed > 0 && Math.abs(movement) > 3
-    ? movement * mouseProjectionTime / elapsed
-    : 0
-  const flick = Math.abs(projection) > 10
-  const continuesSwipe = flick && projection * startOffset < 0
-  const projected = (continuesSwipe ? 0 : startOffset) + Math.max(-pageDistance, Math.min(pageDistance, offset.x)) + projection
-  const halfway = pageDistance / 2
-  let direction: -1 | 1 | undefined
-  if (projected < -halfway)
-    direction = 1
-  else if (projected >= halfway)
-    direction = -1
-  else if (flick)
-    direction = projection < 0 ? 1 : -1
-  return { direction, velocity: projection * 1000 / mouseProjectionTime }
+function monotonicRun(motion: PointerMotion, startIndex: number, axis: keyof Point) {
+  let oldestIndex = startIndex
+  let plateauIndex = startIndex
+  let direction = 0
+  let current = motion[startIndex]
+  for (let index = startIndex + 1; index < motion.length; index++) {
+    const sample = motion[index]
+    if (!current || !sample)
+      break
+    const step = Math.sign(current[axis] - sample[axis])
+    if (step && direction && step !== direction)
+      break
+    if (step) {
+      direction ||= step
+      oldestIndex = index
+    }
+    plateauIndex = index
+    current = sample
+  }
+  return { oldestIndex, plateauIndex, direction }
 }
 
 function axisVelocity(motion: PointerMotion, axis: keyof Point, releasedAt: number) {
-  const [latest, ...earlier] = motion
-  let oldest = latest
-  let direction = 0
-  for (const sample of earlier) {
-    const step = Math.sign(oldest[axis] - sample[axis])
-    if (step && direction && step !== direction)
-      break
-    direction ||= step
-    oldest = sample
-  }
-  if (!direction)
+  let headIndex = 0
+  while (headIndex + 1 < motion.length && motion[headIndex]?.[axis] === motion[headIndex + 1]?.[axis])
+    headIndex += 1
+
+  let run = monotonicRun(motion, headIndex, axis)
+  if (!run.direction)
     return 0
-  return (latest[axis] - oldest[axis]) * 1000 / (releasedAt - oldest.time)
+
+  if (run.plateauIndex + 1 < motion.length) {
+    const headSample = motion[headIndex]
+    const peakSample = motion[run.plateauIndex]
+    if (headSample && peakSample) {
+      const tailDisplacement = headSample[axis] - peakSample[axis]
+      if (Math.abs(tailDisplacement) <= recoilLimitPx) {
+        const prior = monotonicRun(motion, run.plateauIndex, axis)
+        const priorOldest = motion[prior.oldestIndex]
+        if (prior.direction && priorOldest && Math.abs(peakSample[axis] - priorOldest[axis]) >= Math.max(2, Math.abs(tailDisplacement) * 4)) {
+          headIndex = run.plateauIndex
+          run = prior
+        }
+      }
+    }
+  }
+
+  const head = motion[headIndex]
+  const oldest = motion[run.oldestIndex]
+  if (!head || !oldest || releasedAt - head.time >= releasePauseMs)
+    return 0
+  const displacement = head[axis] - oldest[axis]
+  if (Math.abs(displacement) < minVelocityDistance)
+    return 0
+  const movementTime = head.time - oldest.time
+  if (movementTime <= 0)
+    return 0
+  const pause = Math.max(0, releasedAt - head.time - releaseGraceMs)
+  return displacement * 1000 / (Math.max(minVelocitySpanMs, movementTime) + pause)
 }
 
 export function releaseVelocity(motion: PointerMotion, releasedAt: number): Point {
   const [latest, previous] = motion
-  if (!previous || releasedAt < latest.time || releasedAt - latest.time > 60 || latest.time - previous.time > 100)
+  if (!previous || releasedAt < latest.time || releasedAt - latest.time >= releasePauseMs)
     return { x: 0, y: 0 }
 
   return { x: axisVelocity(motion, 'x', releasedAt), y: axisVelocity(motion, 'y', releasedAt) }
 }
 
-function isFlick(offset: number, velocity: number, pointerType: string) {
-  const { flickDistance, flickSpeed } = dragThresholds(pointerType)
-  return Math.abs(offset) >= flickDistance && velocity * Math.sign(offset) >= flickSpeed
-}
+export function releaseNavigateDrag({ offset, velocity, startOffset, pageDistance, pointerType }: {
+  offset: Point
+  velocity: Point
+  startOffset: number
+  pageDistance: number
+  pointerType: string
+}): { direction: -1 | 1 | undefined, velocity: number } {
+  const { navigateRatio, navigateMin, navigateMax, flickDistance, flickSpeed } = dragThresholds(pointerType)
+  const threshold = Math.min(pageDistance / 2, Math.min(navigateMax, Math.max(navigateMin, pageDistance * navigateRatio)))
+  const axisMatch = pointerType === 'mouse'
+    ? Math.abs(offset.x) >= Math.abs(offset.y) * 0.6
+    : Math.abs(velocity.x) >= Math.abs(velocity.y)
+  const flick = axisMatch
+    && Math.abs(offset.x) >= flickDistance
+    && velocity.x * Math.sign(offset.x) >= flickSpeed
+  if (flick)
+    return { direction: offset.x < 0 ? 1 : -1, velocity: velocity.x }
 
-export function swipeDirection(offset: Point, velocity: Point, width: number, pointerType: string): -1 | 1 | undefined {
-  const { distanceRatio, maxDistance } = dragThresholds(pointerType)
-  const distance = Math.min(maxDistance, Math.max(44, width * distanceRatio))
-  if (Math.abs(offset.x) >= distance || (Math.abs(velocity.x) >= Math.abs(velocity.y) && isFlick(offset.x, velocity.x, pointerType)))
-    return offset.x < 0 ? 1 : -1
+  const totalOffset = startOffset + Math.max(-pageDistance, Math.min(pageDistance, offset.x))
+  if (Math.abs(totalOffset) >= pageDistance / 2 || (Math.abs(totalOffset) >= threshold && Math.abs(offset.x) >= threshold && Math.sign(offset.x) === Math.sign(totalOffset)))
+    return { direction: totalOffset < 0 ? 1 : -1, velocity: velocity.x }
+  return { direction: undefined, velocity: 0 }
 }
 
 export function shouldDismiss(offset: Point, velocity: Point, pointerType: string) {
-  return Math.abs(offset.y) > Math.abs(offset.x)
-    && (Math.abs(offset.y) > 50 || (Math.abs(velocity.y) > Math.abs(velocity.x) && isFlick(offset.y, velocity.y, pointerType)))
+  const { dismissDistance, dismissFlickDistance, dismissFlickSpeed } = dragThresholds(pointerType)
+  const absY = Math.abs(offset.y)
+  const absX = Math.abs(offset.x)
+  if (absY >= dismissDistance * 2)
+    return true
+  const axisRatio = pointerType === 'touch' ? 1 : 0.6
+  if (absY >= dismissDistance && absY >= absX * axisRatio)
+    return true
+  const flickAxisMatch = pointerType === 'mouse'
+    ? absY >= absX * axisRatio
+    : Math.abs(velocity.y) >= Math.abs(velocity.x)
+  return absY >= dismissFlickDistance
+    && flickAxisMatch
+    && velocity.y * Math.sign(offset.y) >= dismissFlickSpeed
 }

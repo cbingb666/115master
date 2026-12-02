@@ -61,7 +61,7 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
   let dragOrigin: number | undefined
   let slideWidth = 0
   const trackSpring = createSpring(0)
-  let trackStiffness = 160
+  let trackStiffness = 260
   let trackFrame = 0
   let trackTime: number | undefined
   let motion: Animation | undefined
@@ -208,12 +208,13 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     dragOrigin = undefined
     trackSpring.target = 0
     paintTrack(0)
+    root.classList.remove('is-dismiss-dragging')
   }
 
   function advanceTrack(time: number) {
-    const seconds = trackTime === undefined ? 1 / 60 : (time - trackTime) / 1000
+    const seconds = trackTime === undefined ? 1 / 60 : Math.max(0, (time - trackTime) / 1000)
     trackTime = time
-    const moving = advanceSpring(trackSpring, seconds, trackStiffness, 1, 25)
+    const moving = advanceSpring(trackSpring, seconds, trackStiffness, 1, 32)
     paintTrack(trackSpring.value)
     if (moving) {
       updateTrackSlides()
@@ -360,7 +361,7 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     if (reduced.value)
       resetTrack()
     else
-      moveTrack(0, previews.size ? 160 : 380)
+      moveTrack(0, previews.size ? 260 : 420)
   }
 
   function detachSlide() {
@@ -392,11 +393,11 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
   }
 
   function setDismissOpacity(opacity: number) {
+    root.classList.toggle('is-dismiss-dragging', phase === 'open' && opacity < 1)
     const value = String(opacity)
-    for (const element of root.querySelectorAll<HTMLElement>(
-      ':scope > :is(.ui-lightbox__backdrop, .ui-lightbox__toolbar, .ui-lightbox__button, .ui-lightbox__thumbnails)',
-    )) {
-      element.style.setProperty('--ui-lightbox-drag-opacity', value)
+    for (const element of root.children) {
+      if (element !== stage && element instanceof HTMLElement)
+        element.style.setProperty('--ui-lightbox-drag-opacity', value)
     }
   }
 
@@ -511,7 +512,7 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
       const distance = stage.clientWidth + slideGap
       paintTrack(trackSpring.value + direction * distance)
       trackSpring.velocity = velocity
-      moveTrack(0, 160)
+      moveTrack(0, 260)
     }
     else {
       resetTrack()
@@ -565,6 +566,7 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     if (phase !== 'open')
       return
     phase = 'closing'
+    root.classList.remove('is-dismiss-dragging')
     slideLifetime.abort()
     clearOriginalPreloads()
     options.onClose?.()
