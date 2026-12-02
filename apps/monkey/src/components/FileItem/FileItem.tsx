@@ -2,6 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { MaybeElement } from '@vueuse/core'
 import type { PropType, VNodeChild } from 'vue'
 import type { FileDndSourceBindings, FileDndTargetBindings } from '../FileDnd'
+import type { FileItemThumbnailParts } from './FileItemThumbnail'
 import type { FileItemVideoPreviewHandle } from './FileItemVideoPreview'
 import { Button, FileName } from '@115master/ui'
 import { unrefElement, useMediaQuery } from '@vueuse/core'
@@ -373,8 +374,7 @@ const FileItem = defineComponent({
       )
     }
 
-    function thumbnail() {
-      const hideUntranscodedError = Boolean(!props.pathSelect && !props.disabled && props.onAccelerate)
+    function thumbnail(cover: VNodeChild) {
       return (
         <FileDndSource
           items={() => props.dragPayload?.() ?? [props.data]}
@@ -393,40 +393,9 @@ const FileItem = defineComponent({
               onMousedown: stopPropagation,
               ...sourceProps,
             }
-            const cover = () => slots.thumbnail?.({
-              data: props.data,
-              isFolder: isFolder.value,
-              isVideo: isVideo.value,
-              actressUrl: actressUrl.value,
-              videoCover: hasVideoCover.value ? videoCoverResult?.videoCover.state[0] : undefined,
-              videoCoverLoading: isVideoCoverLoading.value,
-              videoCoverError: videoCoverResult?.videoCover.error,
-              onVideoCoverRetry: videoCoverResult?.retry,
-              hasImagePreview: hasImagePreview.value,
-              onMouseDown: stopPropagation,
-              transcoding: props.transcoding,
-              selectMode: props.selectMode,
-              hideUntranscodedError,
-            }) ?? (
-              <FileItemThumbnail
-                data={props.data}
-                isFolder={isFolder.value}
-                isVideo={isVideo.value}
-                actressUrl={actressUrl.value}
-                videoCover={hasVideoCover.value ? videoCoverResult?.videoCover.state[0] : undefined}
-                videoCoverLoading={isVideoCoverLoading.value}
-                videoCoverError={videoCoverResult?.videoCover.error}
-                onVideoCoverRetry={videoCoverResult?.retry}
-                hasImagePreview={hasImagePreview.value}
-                onMouseDown={stopPropagation}
-                transcoding={props.transcoding}
-                selectMode={props.selectMode}
-                hideUntranscodedError={hideUntranscodedError}
-              />
-            )
             const pickCode = props.data.pc
             if (props.videoPreview === undefined || props.viewType !== 'card' || !isVideo.value || !pickCode || props.pathSelect)
-              return <span {...coverAttrs}>{cover()}</span>
+              return <span {...coverAttrs}>{cover}</span>
 
             return (
               <FileItemVideoPreview
@@ -440,11 +409,40 @@ const FileItem = defineComponent({
                 enabled={props.videoPreview && inViewport.value && !props.disabled && !props.selectMode && !props.dragging && !props.menuOpen}
                 onPlaybackActiveChange={(active) => { previewPlaybackActive.value = active }}
               >
-                {{ default: cover }}
+                {{ default: () => cover }}
               </FileItemVideoPreview>
             )
           } }}
         </FileDndSource>
+      )
+    }
+
+    function renderWithThumbnail(render: (cover: VNodeChild, status: () => VNodeChild) => VNodeChild) {
+      const thumbnailProps = {
+        data: props.data,
+        isFolder: isFolder.value,
+        isVideo: isVideo.value,
+        actressUrl: actressUrl.value,
+        videoCover: hasVideoCover.value ? videoCoverResult?.videoCover.state[0] : undefined,
+        videoCoverLoading: isVideoCoverLoading.value,
+        videoCoverError: videoCoverResult?.videoCover.error,
+        onVideoCoverRetry: videoCoverResult?.retry,
+        hasImagePreview: hasImagePreview.value,
+        onMouseDown: stopPropagation,
+        transcoding: props.transcoding,
+        selectMode: props.selectMode,
+        hideUntranscodedError: Boolean(!props.pathSelect && !props.disabled && props.onAccelerate),
+      }
+      const custom = slots.thumbnail?.(thumbnailProps)
+      if (custom || props.viewType !== 'card' || !thumbnailProps.isVideo || props.pathSelect)
+        return render(thumbnail(custom ?? <FileItemThumbnail {...thumbnailProps} />), renderTranscodeStatus)
+
+      return (
+        <FileItemThumbnail {...thumbnailProps}>
+          {{
+            layout: ({ cover, status }: FileItemThumbnailParts) => render(thumbnail(cover), () => [renderTranscodeStatus(), status]),
+          }}
+        </FileItemThumbnail>
       )
     }
 
@@ -464,7 +462,7 @@ const FileItem = defineComponent({
             class={[
               appearance,
               attrs.class,
-              props.onMore && 'data-[view-type=card]:[&_[data-video-cover-error]]:top-auto data-[view-type=card]:[&_[data-video-cover-error]]:bottom-0',
+              props.onMore && 'data-[view-type=card]:[&_[data-video-cover-error-overlay]]:top-auto data-[view-type=card]:[&_[data-video-cover-error-overlay]]:bottom-0',
               props.search && 'file-search-item',
             ]}
             data-checked={props.checked}
@@ -514,10 +512,10 @@ const FileItem = defineComponent({
               />
             )}
 
-            {props.search
+            {renderWithThumbnail((cover, status) => props.search
               ? (
                   <>
-                    {thumbnail()}
+                    {cover}
                     <FileItemContent
                       data={props.data}
                       keyword={props.keyword}
@@ -527,7 +525,7 @@ const FileItem = defineComponent({
                     >
                       {{
                         name: filenameAction,
-                        status: renderTranscodeStatus,
+                        status,
                         location: () => (
                           parent.value
                             ? (
@@ -586,7 +584,7 @@ const FileItem = defineComponent({
                       reserveCheckboxSpace.value && 'pl-9',
                     ]}
                   >
-                    {thumbnail()}
+                    {cover}
 
                     {/* 内容区域 */}
                     <FileItemContent
@@ -598,11 +596,11 @@ const FileItem = defineComponent({
                     >
                       {{
                         name: filenameAction,
-                        status: renderTranscodeStatus,
+                        status,
                       }}
                     </FileItemContent>
                   </div>
-                )}
+                ))}
             {!hideCardActions.value && more()}
           </div>
         ) }}

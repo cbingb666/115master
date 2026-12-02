@@ -1,5 +1,5 @@
 import type { Share } from '@115master/drive115'
-import type { PropType } from 'vue'
+import type { PropType, SlotsType, VNodeChild } from 'vue'
 import { Image } from '@115master/ui'
 import { image as imageUtil } from '@115master/utils'
 import { computed, defineComponent, shallowRef, watch } from 'vue'
@@ -7,6 +7,11 @@ import FileIcon from '@/components/FileIcon/FileIcon'
 import { isVideoCoverNotTranscodedError } from '@/hooks/useVideoCover'
 import { getFileImagePreview } from '@/utils/cache/fileImagePreviewUrls'
 import { ErrorStatusFeedback } from '../ErrorStatusFeedback'
+
+export interface FileItemThumbnailParts {
+  cover: VNodeChild
+  status?: VNodeChild
+}
 
 const FileItemThumbnail = defineComponent({
   name: 'FileItemThumbnail',
@@ -70,7 +75,10 @@ const FileItemThumbnail = defineComponent({
       default: false,
     },
   },
-  setup(props) {
+  slots: Object as SlotsType<{
+    layout?: (parts: FileItemThumbnailParts) => VNodeChild
+  }>,
+  setup(props, { slots }) {
     const imageReady = shallowRef(props.videoCover?.displayed ?? false)
     const imageError = shallowRef<Error | string>()
     const imagePreview = computed(() => getFileImagePreview(props.data.u))
@@ -165,29 +173,26 @@ const FileItemThumbnail = defineComponent({
       return props.onVideoCoverRetry?.()
     }
 
-    function renderCoverError() {
-      const error = coverError.value
-
-      if (!error)
-        return null
-
+    function renderCoverError(error: Error | string, inline: boolean) {
       return (
         <ErrorStatusFeedback
           error={error}
           title="视频封面加载失败"
-          iconOnly
+          iconOnly={!inline}
+          inlineLabel={inline ? (isVideoCoverNotTranscodedError(error) ? '未转码' : '封面加载失败') : undefined}
           layout="compact"
           padded={false}
-          detailLabel="查看视频封面加载错误"
+          detailLabel={inline ? '查看原因' : '查看视频封面加载错误'}
           retryLabel="重试加载"
           closeLabel="关闭"
           onRetry={retryVideoCover}
-          class="
+          class={!inline && `
             ui-z-raised absolute top-0 right-0 flex items-center justify-center rounded-full
             transition-transform ease-[var(--ui-ease-standard)] group-data-[view-type=card]:size-7
             group-data-[view-type=list]:size-5 motion-reduce:transition-none motion-safe:[&:is(button)]:hover:scale-105
-          "
+          `}
           data-video-cover-error=""
+          data-video-cover-error-overlay={inline ? undefined : ''}
         />
       )
     }
@@ -222,7 +227,7 @@ const FileItemThumbnail = defineComponent({
     }
 
     function renderIconFallback(
-      overlay: ReturnType<typeof renderCoverError>,
+      overlay: VNodeChild,
       containerAttrs: Record<string, unknown>,
       fallbackAttrs?: Record<string, unknown>,
     ) {
@@ -242,34 +247,45 @@ const FileItemThumbnail = defineComponent({
       )
     }
 
-    return () => {
+    function renderParts(inline: boolean): FileItemThumbnailParts {
       if (props.actressUrl) {
-        return renderActressCover()
+        return { cover: renderActressCover() }
       }
 
       if (props.isVideo && props.transcoding && !props.videoCover) {
-        return renderIconFallback(null, {})
+        return { cover: renderIconFallback(null, {}) }
       }
 
-      if (props.isVideo && coverError.value) {
-        const hideNotTranscodedError = isVideoCoverNotTranscodedError(coverError.value)
+      const error = coverError.value
+      if (props.isVideo && error) {
+        const hideNotTranscodedError = isVideoCoverNotTranscodedError(error)
           && (props.hideUntranscodedError || props.selectMode)
-        return renderIconFallback(
-          hideNotTranscodedError ? null : renderCoverError(),
-          { 'data-video-cover-error-anchor': '' },
-          { 'data-video-cover-error-fallback': '' },
-        )
+        const feedback = hideNotTranscodedError ? undefined : renderCoverError(error, inline)
+        return {
+          cover: renderIconFallback(
+            inline ? undefined : feedback,
+            { 'data-video-cover-error-anchor': '' },
+            { 'data-video-cover-error-fallback': '' },
+          ),
+          status: inline ? feedback : undefined,
+        }
       }
 
       if (props.isVideo && (coverLoading.value || props.videoCover)) {
-        return renderVideoCover()
+        return { cover: renderVideoCover() }
       }
 
       if (props.hasImagePreview) {
-        return renderImageCover()
+        return { cover: renderImageCover() }
       }
 
-      return renderFallback()
+      return { cover: renderFallback() }
+    }
+
+    return () => {
+      const layout = slots.layout
+      const parts = renderParts(Boolean(layout))
+      return layout ? layout(parts) : parts.cover
     }
   },
 })

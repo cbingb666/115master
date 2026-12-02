@@ -127,6 +127,31 @@ describe('fileItem video cover error', () => {
     expect(mocks.retry).toHaveBeenCalledOnce()
   })
 
+  it.each(['request', 'image'] as const)('卡片的 %s 封面错误在快览区域外提供带文字的重试入口', async (source) => {
+    mocks.error = source === 'request' ? new Error('decoder unavailable') : undefined
+    if (source === 'image')
+      mocks.covers = [{ img: '/cover.webp', width: 320, height: 180 }]
+
+    const onClick = vi.fn()
+    const root = mountItem({ viewType: 'card', videoPreview: true, onMore: vi.fn(), onClick })
+    if (source === 'image') {
+      root.querySelector('img')!.dispatchEvent(new Event('error'))
+      await nextTick()
+    }
+
+    const trigger = getByRole(root, 'button', { name: /^封面加载失败/ })
+    const preview = root.querySelector('[data-video-quick-preview]')
+    expect(trigger.textContent).toBe('封面加载失败')
+    expect(preview?.contains(trigger)).toBe(false)
+
+    trigger.click()
+    expect(onClick).not.toHaveBeenCalled()
+    const options: DialogConfirmOptions = mocks.confirm.mock.calls[0]![0]
+    expect(options.confirmText).toBe('重试加载')
+    await options.onConfirm?.()
+    expect(mocks.retry).toHaveBeenCalledOnce()
+  })
+
   it.each(['card', 'list'] as const)('%s 视图提供 onAccelerate 时在元数据区显示加速转码入口、阻止 pointerdown 冒泡且缩略图不叠放角标', (viewType) => {
     const onAccelerate = vi.fn()
     const onClick = vi.fn()

@@ -24,6 +24,10 @@ const props = {
     type: Boolean,
     default: false,
   },
+  inlineLabel: {
+    type: String,
+    default: undefined,
+  },
   layout: {
     type: String as PropType<StatusFeedbackLayout>,
     default: 'panel',
@@ -117,9 +121,10 @@ export const ErrorStatusFeedback = defineComponent({
 
     return () => {
       const error = props.error
+      const inlineLabel = props.inlineLabel?.trim()
       const openDetails = error instanceof Error ? () => void show(error) : undefined
 
-      if (!props.iconOnly) {
+      if (!props.iconOnly && !inlineLabel) {
         return (
           <StatusFeedback
             {...attrs}
@@ -135,12 +140,14 @@ export const ErrorStatusFeedback = defineComponent({
       }
 
       const iconAttrs = mergeProps(attrs, {
-        'class': compact.value,
+        'class': inlineLabel
+          ? ['ui-text-muted inline-flex min-h-6 w-fit max-w-full items-center gap-1.5 text-left text-xs leading-4', props.padded && 'p-2']
+          : compact.value,
         'data-app-error-status-feedback': '',
-        'data-app-error-status-feedback-icon-only': '',
+        'data-app-error-status-feedback-icon-only': inlineLabel ? undefined : '',
       })
       const icon = (
-        <span class={icons[props.layout]} aria-hidden="true">
+        <span class={inlineLabel ? 'text-error size-4 shrink-0' : icons[props.layout]} aria-hidden="true">
           <Icon name={I.STATUS_ERROR} size="custom" class="size-full" />
         </span>
       )
@@ -149,6 +156,7 @@ export const ErrorStatusFeedback = defineComponent({
         return (
           <span {...iconAttrs} role="img" aria-label={message.value} title={message.value}>
             {icon}
+            {inlineLabel}
           </span>
         )
       }
@@ -156,14 +164,20 @@ export const ErrorStatusFeedback = defineComponent({
       return (
         <button
           {...mergeProps(iconAttrs, {
-            'class': 'cursor-pointer appearance-none rounded-full border-0 bg-transparent focus-visible:outline-error focus-visible:outline-2 focus-visible:outline-offset-2',
+            'class': [
+              'cursor-pointer appearance-none border-0 bg-transparent focus-visible:outline-error focus-visible:outline-2 focus-visible:outline-offset-2',
+              inlineLabel ? 'hover:text-base-content rounded-sm pointer-coarse:min-h-11' : 'rounded-full',
+            ],
             'type': 'button',
-            'aria-label': `${detail.value}: ${message.value}`,
-            'aria-live': 'assertive',
+            'aria-label': inlineLabel ? `${inlineLabel}，${detail.value}` : `${detail.value}: ${message.value}`,
+            'aria-haspopup': inlineLabel ? 'dialog' : undefined,
+            'aria-live': inlineLabel ? undefined : 'assertive',
+            'title': inlineLabel ? detail.value : undefined,
             'onClick': openDetails,
           })}
         >
           {icon}
+          {inlineLabel && <span class="underline decoration-current/40 underline-offset-3">{inlineLabel}</span>}
         </button>
       )
     }
