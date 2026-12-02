@@ -1,5 +1,6 @@
 export { default as PlayerControlSurface } from './components/Controls/PlayerControlSurface'
 export { ProgressTrack } from './components/Controls/ProgressTrack'
+export { TimelineSlider } from './components/Controls/TimelineSlider'
 export { SubtitlePreview } from './components/SubtitlePreview/SubtitlePreview'
 export type { SubtitlePreviewHandle } from './components/SubtitlePreview/SubtitlePreview'
 export { TimelinePreview } from './components/Thumbnail/TimelinePreview'

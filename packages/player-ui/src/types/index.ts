@@ -31,6 +31,8 @@ export interface XPlayerProps {
   preparedPlayback?: PreparedPlayback<PlayerDriver>
   /** 视频源 */
   sources: Ref<VideoSource[]>
+  /** 首选片源已经可用时，继续加载同一视频的其他片源。 */
+  fallbackSources?: Promise<VideoSource[]>
   sourceError?: Error
   onSourceRetry?: () => void
   sourceErrorAction?: {

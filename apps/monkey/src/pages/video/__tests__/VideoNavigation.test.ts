@@ -10,6 +10,7 @@ import { RouterView } from 'vue-router'
 import { appModal } from '@/app/modal'
 import { router } from '@/app/router'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
+import { clearVideoSourceRequests } from '../data/videoSourceRequests'
 import VideoPage from '../VideoPage'
 
 const api = vi.hoisted(() => ({
@@ -78,6 +79,7 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
+  clearVideoSourceRequests()
   vi.resetAllMocks()
   // Import the tested page during collection; route assertions do not depend on Vite's lazy compilation time.
   router.addRoute({ name: 'video', path: '/video/:pickCode', component: VideoPage })
@@ -448,7 +450,10 @@ it('离开播放页会取消片源请求，迟到的资料不会启动播放或�
   api.info.mockReturnValueOnce(info.promise)
   api.download.mockReturnValueOnce(download.promise)
   await mount()
-  expect(api.download).toHaveBeenCalledExactlyOnceWith('A', expect.any(AbortSignal))
+  expect(api.download).toHaveBeenCalledExactlyOnceWith('A', expect.any(AbortSignal), {
+    allowFallback: false,
+    silentGlobalError: true,
+  })
   apps.pop()!.unmount()
   document.title = '其他页面'
   vi.useFakeTimers()

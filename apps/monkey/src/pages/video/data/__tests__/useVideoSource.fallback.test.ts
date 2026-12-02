@@ -1,12 +1,14 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { effectScope } from 'vue'
-import { useDataVideoSources } from '../useVideoSource'
+import { invalidateVideoSources, useDataVideoSources } from '../useVideoSource'
+import { clearVideoSourceRequests } from '../videoSourceRequests'
 
 const api = vi.hoisted(() => ({ getFileDownloadUrl: vi.fn(), getM3u8: vi.fn(), cookie: vi.fn() }))
 vi.mock('@/utils/drive115Instance', () => ({ drive115: { video: api } }))
 vi.mock('@/pages/video', () => ({ setVideoCookie: api.cookie }))
 
 beforeEach(() => {
+  clearVideoSourceRequests()
   vi.resetAllMocks()
   api.getFileDownloadUrl.mockResolvedValue({ url: {
     url: 'https://example.com/movie.mp4',
@@ -40,6 +42,7 @@ it('两路失败后没有可用源，再次获取成功后提供原画和 HLS', 
   await pending
   expect(sources.list.value).toEqual([])
   expect(sources.error.value?.message).toContain('未能获取可用的视频地址')
+  invalidateVideoSources('A')
   await sources.fetch('A')
   expect(sources.list.value.map(source => source.type)).toEqual(['auto', 'hls'])
   expect(sources.error.value).toBeUndefined()

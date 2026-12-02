@@ -207,7 +207,7 @@ vi.mock('../data/useParamsVideoPage', async () => {
 })
 vi.mock('../data/useVideoSource', async () => {
   const { ref } = await import('vue')
-  return { useDataVideoSources: () => {
+  return { invalidateVideoSources: vi.fn(), useDataVideoSources: () => {
     const list = ref<VideoSource[]>([])
     const error = ref<Error>()
     let revision = 0
@@ -226,7 +226,7 @@ vi.mock('../data/useVideoSource', async () => {
       else
         list.value = result
     }
-    return { list, error, fetch, clear }
+    return { list, initialList: list, fallbackSources: ref(), error, fetch, clear }
   } }
 })
 vi.mock('@/hooks/videoThumbnails/useVideoThumbnails', async () => {

@@ -8,7 +8,7 @@ import type { DriverEnvironment, PlayerCoreAdapter } from './driver.js'
 import type { MediaEvents, PlaybackEvent } from './events.js'
 import type { VideoSource } from './videoSource.js'
 import { syncRef, useDebounceFn } from '@vueuse/core'
-import { computed, effectScope, nextTick, onScopeDispose, shallowRef, watch } from 'vue'
+import { computed, effectScope, nextTick, onScopeDispose, shallowReactive, shallowRef, watch } from 'vue'
 import { getPlayerCandidates } from './candidates.js'
 import { PlayerCoreType } from './coreType.js'
 import { createCoreView } from './coreView.js'
@@ -16,6 +16,7 @@ import { VIDEO_CATCH_ERROES } from './driver.js'
 import { EventMitt } from './eventMitt.js'
 import { EVENTS } from './events.js'
 import { xPlayerLogger } from './logger.js'
+import { findClosestSourceByQuality, selectInitialVideoSource } from './videoSource.js'
 
 interface PlaybackPreferences {
   autoPlay: Ref<boolean>
@@ -28,6 +29,7 @@ interface PlaybackPreferences {
 interface PlaybackSessionOptions<T extends PlayerCoreAdapter> {
   mediaId: () => string
   sources: () => VideoSource[]
+  fallbackSources?: () => Promise<VideoSource[]> | undefined
   sourceError: () => Error | undefined
   startTime: () => number
   preferredCore: () => PreferredPlayerCore | undefined
@@ -73,8 +75,14 @@ interface ReadyPlayback<T extends PlayerCoreAdapter> {
   selection: Selection
   candidates: PlayerCandidate[]
   index: number
+  preferredCore?: PreferredPlayerCore
   reducedMp4Buffer?: boolean
   recovery?: SourceRecovery
+}
+
+interface FallbackSources {
+  ready: Promise<void>
+  sources?: VideoSource[]
 }
 
 export interface PreparedPlayback<T extends PlayerCoreAdapter> {
@@ -98,19 +106,18 @@ function isMp4BufferFull(error: unknown) {
   return false
 }
 
-function findClosestSourceByQuality(sources: VideoSource[], quality: number): VideoSource | undefined {
-  let nearest: VideoSource | undefined
-  for (const source of sources) {
-    if (!nearest || Math.abs(source.quality - quality) < Math.abs(nearest.quality - quality))
-      nearest = source
-  }
-  return nearest
-}
-
 export function usePlaybackSession<T extends PlayerCoreAdapter>(options: PlaybackSessionOptions<T>) {
   const logger = (options.logger ?? xPlayerLogger).sub('session')
   const events = new EventMitt<MediaEvents>()
-  const list = computed(options.sources)
+  const primarySources = computed(options.sources)
+  const fallbackSources = shallowRef<FallbackSources>()
+  const list = computed(() => {
+    const sources = primarySources.value
+    const additional = fallbackSources.value?.sources
+    if (!sources.length || !additional?.length)
+      return sources
+    return [...sources, ...additional].sort((left, right) => Number(left.type === 'hls') - Number(right.type === 'hls'))
+  })
   const selectionSource = shallowRef<VideoSource | null>(null)
   const active = shallowRef<CoreBinding>()
   const playerCore = computed(() => active.value?.view)
@@ -142,10 +149,13 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
   let switching = Promise.resolve()
   let disposed = false
   let selection: Selection | undefined
+  let fallbackWait: { promise: Promise<void>, finish: () => void } | undefined
   interface Attempt {
     request: number
     mediaId: string
     candidates: PlayerCandidate[]
+    preferredCore?: PreferredPlayerCore
+    fallbackSources?: FallbackSources
     index: number
     lastTime: number
     paused?: boolean
@@ -159,6 +169,32 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
   let activeAttempt: Attempt | undefined
   const isInterrupt = shallowRef(false)
   const isSwitching = shallowRef(false)
+
+  function nextRequest() {
+    fallbackWait?.finish()
+    fallbackWait = undefined
+    return ++revision
+  }
+
+  function isCurrentRequest(request: number, mediaId: string) {
+    return !disposed && request === revision && mediaId === options.mediaId()
+  }
+
+  function waitForFallback({ ready }: FallbackSources) {
+    if (fallbackWait)
+      return fallbackWait.promise
+    let finish = () => {}
+    const promise = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    fallbackWait = { promise, finish }
+    void ready.then(() => {
+      if (fallbackWait?.promise === promise)
+        fallbackWait = undefined
+      finish()
+    })
+    return promise
+  }
 
   function setTemporaryPlaybackRate(rate?: number) {
     temporaryRate.value = rate
@@ -310,8 +346,7 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
   }
 
   function isActive(attempt: Attempt) {
-    return !disposed && !attempt.failed && attempt.request === revision && activeAttempt === attempt
-      && attempt.mediaId === options.mediaId()
+    return !attempt.failed && activeAttempt === attempt && isCurrentRequest(attempt.request, attempt.mediaId)
   }
 
   function playbackTime() {
@@ -331,11 +366,28 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
     return core.canplay || core.manualStart === 'ready' || (core.type === PlayerCoreType.AvPlayer && core.loaded)
   }
 
+  function appendAlternateCandidates(
+    candidates: PlayerCandidate[],
+    target: Selection,
+    preferredCore: PreferredPlayerCore | undefined,
+    sources: VideoSource[],
+  ) {
+    const alternate = target.source.type === 'hls'
+      ? findClosestSourceByQuality(sources.filter(item => item.type !== 'hls'), target.source.quality)
+      : sources.find(item => item.type === 'hls')
+    if (!alternate)
+      return
+    for (const candidate of getPlayerCandidates(options.support, alternate, undefined, preferredCore, target.playerCoreType)) {
+      if (!candidates.some(item => item.source.url === candidate.source.url && item.source.type === candidate.source.type && item.type === candidate.type))
+        candidates.push(candidate)
+    }
+  }
+
   /** 事件和 load 拒绝共享失败入口。MP4 配额耗尽时允许缩短缓冲重试一次。 */
   function failAttempt(attempt: Attempt, error: unknown): Promise<void> {
     if (error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name))
       return Promise.resolve()
-    if (attempt.failed && !disposed && attempt.request === revision)
+    if (attempt.failed && isCurrentRequest(attempt.request, attempt.mediaId))
       return attempt.fallback ?? Promise.resolve()
     if (!isActive(attempt))
       return Promise.resolve()
@@ -345,21 +397,33 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
     const core = attempt.core?.view
     const retryMp4 = core?.type === PlayerCoreType.Mp4 && !attempt.reducedMp4Buffer && isMp4BufferFull(error)
     const nextIndex = retryMp4 ? attempt.index : attempt.index + 1
-    if (nextIndex >= attempt.candidates.length && attempt.loaded && error === VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED) {
+    const { candidates } = attempt
+    const target = selection
+    const alternate = nextIndex >= candidates.length ? attempt.fallbackSources : undefined
+    function extendCandidates() {
+      if (alternate?.sources && target) {
+        appendAlternateCandidates(candidates, target, attempt.preferredCore, alternate.sources)
+        attempt.fallbackSources = undefined
+      }
+    }
+    extendCandidates()
+
+    if (nextIndex >= candidates.length && attempt.loaded && error === VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED) {
       // 丢帧来自视频帧回调，当前核心仍在提交画面。
       feedback.value = { kind: 'degraded', reason: 'dropped-frames', cause: error }
-      return Promise.resolve()
+      if (alternate && !alternate.sources) {
+        attempt.fallback ??= waitForFallback(alternate).then(() => {
+          if (!isActive(attempt) || !alternate.sources)
+            return
+          attempt.fallback = undefined
+          return failAttempt(attempt, error)
+        })
+      }
+      return attempt.fallback ?? Promise.resolve()
     }
 
     attempt.failed = true
     attempt.core?.controller.abort()
-    if (nextIndex >= attempt.candidates.length) {
-      feedback.value = { kind: 'fatal', cause: error ?? new Error('当前视频无法播放') }
-      if (attempt.core)
-        attempt.core.adapter.isLoading.value = false
-      return Promise.resolve()
-    }
-
     let reason: RecoveryReason = 'playback-failed'
     if (retryMp4)
       reason = 'buffer-full'
@@ -367,25 +431,47 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
       reason = 'video-track-loss'
     else if (error === VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED)
       reason = 'dropped-frames'
-    feedback.value = { kind: 'switching', reason, cause: error }
-    logger.warn(retryMp4 ? 'MP4 播放缓冲区已满，缩短缓冲后重试当前视频源' : '当前视频源播放失败，尝试下一个播放器核心或视频源')
-
     const lastTime = attempt.loaded ? core?.currentTime ?? attempt.lastTime : attempt.lastTime
     const paused = attempt.loaded
       ? core?.paused ?? true
       : attempt.paused ?? !options.preferences.autoPlay.value
-    attempt.fallback = runAttempt({
-      request: attempt.request,
-      mediaId: attempt.mediaId,
-      candidates: attempt.candidates,
-      index: nextIndex,
-      lastTime,
-      paused,
-      expectVideoTrack: attempt.expectVideoTrack,
-      reducedMp4Buffer: retryMp4,
-      loaded: false,
-      failed: false,
-    })
+    async function recover() {
+      if (nextIndex >= candidates.length) {
+        feedback.value = { kind: 'fatal', cause: error ?? new Error('当前视频无法播放') }
+        if (attempt.core)
+          attempt.core.adapter.isLoading.value = false
+        return
+      }
+      feedback.value = { kind: 'switching', reason, cause: error }
+      logger.warn(retryMp4 ? 'MP4 播放缓冲区已满，缩短缓冲后重试当前视频源' : '当前视频源播放失败，尝试下一个播放器核心或视频源')
+      await runAttempt({
+        request: attempt.request,
+        mediaId: attempt.mediaId,
+        candidates,
+        preferredCore: attempt.preferredCore,
+        fallbackSources: attempt.fallbackSources,
+        index: nextIndex,
+        lastTime,
+        paused,
+        expectVideoTrack: attempt.expectVideoTrack,
+        reducedMp4Buffer: retryMp4,
+        loaded: false,
+        failed: false,
+      })
+    }
+
+    if (alternate && !alternate.sources) {
+      feedback.value = { kind: 'switching', reason, cause: error }
+      attempt.fallback = waitForFallback(alternate).then(() => {
+        if (!isCurrentRequest(attempt.request, attempt.mediaId) || !alternate.sources)
+          return
+        extendCandidates()
+        return recover()
+      })
+    }
+    else {
+      attempt.fallback = recover()
+    }
     return attempt.fallback
   }
 
@@ -446,35 +532,54 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
       return false
     }
 
-    const request = ++revision
+    const request = nextRequest()
+    const mediaId = options.mediaId()
+    const alternate = fallbackSources.value
     selection = next
     feedback.value = undefined
     if (source.type === 'hls') {
-      const otherSource = findClosestSourceByQuality(list.value.filter(item => item.type !== 'hls'), source.quality)
-      if (otherSource) {
-        const originalCandidates = getPlayerCandidates(options.support, otherSource, undefined, preferredCore, playerCoreType)
-        if (!candidates.length && originalCandidates.length)
-          feedback.value = { kind: 'switching', reason: 'source-unavailable', cause: unavailable }
-        candidates.push(...originalCandidates)
-      }
+      const hasPrimary = candidates.length > 0
+      appendAlternateCandidates(candidates, next, preferredCore, list.value)
+      if (!hasPrimary && candidates.length)
+        feedback.value = { kind: 'switching', reason: 'source-unavailable', cause: unavailable }
     }
     if (!candidates.length) {
       activeAttempt = undefined
       selectionSource.value = source
+      if (alternate && !alternate.sources)
+        feedback.value = { kind: 'switching', reason: 'source-unavailable', cause: unavailable }
       let error: unknown = unavailable
       try {
         await transition(request)
+        if (isCurrentRequest(request, mediaId) && alternate && !alternate.sources)
+          await waitForFallback(alternate)
       }
       catch (cause) {
         error = cause
       }
-      if (disposed || request !== revision)
+      if (!isCurrentRequest(request, mediaId))
         return false
-      feedback.value = { kind: 'fatal', cause: error ?? unavailable }
-      return true
+      if (alternate?.sources)
+        appendAlternateCandidates(candidates, next, preferredCore, alternate.sources)
+      if (!candidates.length) {
+        feedback.value = { kind: 'fatal', cause: error ?? unavailable }
+        return true
+      }
     }
 
-    await runAttempt({ request, mediaId: options.mediaId(), candidates, index: 0, lastTime, paused, expectVideoTrack, loaded: false, failed: false })
+    await runAttempt({
+      request,
+      mediaId,
+      candidates,
+      preferredCore,
+      fallbackSources: alternate?.sources ? undefined : alternate,
+      index: 0,
+      lastTime,
+      paused,
+      expectVideoTrack,
+      loaded: false,
+      failed: false,
+    })
     return true
   }
 
@@ -533,7 +638,7 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
   const interruptSource = () => {
     isInterrupt.value = true
     feedback.value = undefined
-    void transition(++revision).catch(() => logger.error('销毁播放器失败'))
+    void transition(nextRequest()).catch(() => logger.error('销毁播放器失败'))
   }
 
   /** 恢复源 */
@@ -598,11 +703,12 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
       selection,
       candidates: attempt.candidates,
       index: attempt.index,
+      preferredCore: attempt.preferredCore,
       reducedMp4Buffer: attempt.reducedMp4Buffer,
       recovery: recovery.value,
     }
     const mediaId = attempt.mediaId
-    revision++
+    nextRequest()
     activeAttempt = undefined
     active.value = undefined
     binding.unbind()
@@ -628,9 +734,9 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
   }
 
   async function adoptPlayback(prepared: PreparedPlayback<T>, target: Selection, mediaId: string) {
-    const request = ++revision
+    const request = nextRequest()
     await transition(request)
-    if (disposed || request !== revision || mediaId !== options.mediaId())
+    if (!isCurrentRequest(request, mediaId))
       return
 
     const element = options.playerElement.value
@@ -641,11 +747,13 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
       return
     }
 
-    const { driver, renderer, candidates, index, reducedMp4Buffer } = ready
+    const { driver, renderer, candidates, index, preferredCore, reducedMp4Buffer } = ready
     const attempt: Attempt = {
       request,
       mediaId,
       candidates,
+      preferredCore,
+      fallbackSources: fallbackSources.value,
       index,
       reducedMp4Buffer,
       lastTime: driver.adapter.currentTime.value,
@@ -680,12 +788,33 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
     }
   }
 
-  const stopSources = watch([list, options.mediaId], ([sources, mediaId], previous) => {
+  function observeFallbackSources(sources: VideoSource[], mediaId: string): FallbackSources | undefined {
+    const pending = options.fallbackSources?.()
+    if (!pending)
+      return
+    const result = shallowReactive<FallbackSources>({
+      ready: pending.then(publish, () => {
+        if (isCurrent())
+          logger.warn('获取后备片源失败')
+        publish([])
+      }),
+    })
+    function isCurrent() {
+      return !disposed && result === fallbackSources.value && mediaId === options.mediaId() && sources === primarySources.value
+    }
+    function publish(available: VideoSource[]) {
+      if (isCurrent())
+        result.sources = available
+    }
+    return result
+  }
+
+  const stopSources = watch([primarySources, options.mediaId], ([sources, mediaId], previous) => {
     if (mediaId !== previous?.[1])
       setTemporaryPlaybackRate()
     isInterrupt.value = false
-    const preferredQuality = options.preferences.quality.value
-    const targetSource = preferredQuality ? findClosestSourceByQuality(sources, preferredQuality) : sources[0]
+    fallbackSources.value = observeFallbackSources(sources, mediaId)
+    const targetSource = selectInitialVideoSource(sources, options.preferences.quality.value)
     if (targetSource) {
       const target = { source: targetSource, lastTime: options.startTime() }
       const prepared = options.preparedPlayback?.()
@@ -699,7 +828,7 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
     selection = undefined
     activeAttempt = undefined
     feedback.value = undefined
-    void transition(++revision).catch(error => logger.error('清理播放器失败', error))
+    void transition(nextRequest()).catch(error => logger.error('清理播放器失败', error))
   }, { immediate: true, deep: true })
 
   let disposal: Promise<void> | undefined
@@ -709,7 +838,7 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
     disposed = true
     stopSources()
     events.off(EVENTS.RENDER_HOST_CHANGE, renderHostChanged)
-    const request = ++revision
+    const request = nextRequest()
     disposal = transition(request).then(() => {})
     return disposal
   }

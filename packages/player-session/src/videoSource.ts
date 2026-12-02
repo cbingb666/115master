@@ -1,7 +1,6 @@
-/**
- * 视频源扩展名
- */
+export const ORIGINAL_VIDEO_QUALITY = 99999
 
+/** 视频源扩展名 */
 export const VIDEO_SOURCE_EXTENSION = {
   mp4: 'mp4',
   m3u8: 'm3u8',
@@ -64,4 +63,17 @@ export interface VideoSource {
     /** 调试 */
     debug?: boolean
   }
+}
+
+export function findClosestSourceByQuality(sources: VideoSource[], quality: number): VideoSource | undefined {
+  let nearest: VideoSource | undefined
+  for (const source of sources) {
+    if (!nearest || Math.abs(source.quality - quality) < Math.abs(nearest.quality - quality))
+      nearest = source
+  }
+  return nearest
+}
+
+export function selectInitialVideoSource(sources: VideoSource[], preferredQuality: number | undefined): VideoSource | undefined {
+  return preferredQuality ? findClosestSourceByQuality(sources, preferredQuality) : sources[0]
 }

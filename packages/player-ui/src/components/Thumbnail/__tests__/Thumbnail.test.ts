@@ -463,43 +463,60 @@ it('连续拖动时立即申请最新位置，旧请求迟到的画面和错误�
   expect(pending.has(40)).toBe(true)
 })
 
-it.each([false, true])('卡片移动期间立即更新整幅预览，等待时保留上一帧（拖动：%s）', async (dragging) => {
+it.each([
+  { mode: '播放页拖动', dragging: true, hoverInViewport: false },
+  { mode: '卡片悬停', dragging: false, hoverInViewport: true },
+  { mode: '卡片拖动', dragging: true, hoverInViewport: true },
+])('$mode 等待首帧和新位置时都显示加载动画', async ({ dragging, hoverInViewport }) => {
   const pending = new Map<number, (value: ThumbnailFrame) => void>()
   const request: ThumbnailRequest = async ({ time, type }) => type === 'Cache'
     ? undefined
     : new Promise(resolve => pending.set(time, resolve))
-  const { hover, host, isDragging, props, thumbnail } = mount(request, true)
+  const { hover, host, isDragging, props, thumbnail } = mount(request, hoverInViewport)
+  const preview = () => host.querySelector('[data-app-player-scrub-preview]')
+  const loading = () => host.querySelectorAll('[data-app-player-scrub-preview] [role="status"][aria-label="预览加载中"]')
   isDragging.value = dragging
   await hover(10)
+  expect(loading()).toHaveLength(1)
+  const canvas = preview()?.querySelector('canvas')
+  expect(canvas?.style.display).toBe('none')
   const first = frame(10)
   expect(pending.has(10)).toBe(true)
   pending.get(10)?.(first)
   await vi.advanceTimersByTimeAsync(0)
-  const canvas = host.querySelector<HTMLCanvasElement>('[data-app-player-scrub-preview] canvas')
+  expect(preview()?.querySelector('canvas')).toBe(canvas)
+  expect(canvas?.style.display).toBe('')
+  expect(loading()).toHaveLength(0)
   expect(drawImage).toHaveBeenLastCalledWith(first.img, 0, 0, 320, 180)
 
-  const previousClearCount = clearRect.mock.calls.length
   await hover(20)
   await hover(30)
   expect([...pending.keys()]).toEqual([10, 20, 30])
-  expect(host.querySelector('[data-app-player-scrub-preview] canvas')).toBe(canvas)
-  expect(canvas?.style.display).toBe('')
-  expect(clearRect).toHaveBeenCalledTimes(previousClearCount)
+  expect(preview()?.querySelector('canvas')).toBe(canvas)
+  expect(canvas?.style.display).toBe('none')
+  expect(loading()).toHaveLength(1)
   expect(thumbnail.value?.getCurrentFrameTime()).toBe(10)
 
   const latest = frame(30)
   pending.get(30)?.(latest)
   await vi.advanceTimersByTimeAsync(0)
+  expect(canvas?.style.display).toBe('')
+  expect(loading()).toHaveLength(0)
   expect(drawImage).toHaveBeenLastCalledWith(latest.img, 0, 0, 320, 180)
   pending.get(20)?.(frame(20))
   await vi.advanceTimersByTimeAsync(0)
   expect(thumbnail.value?.getCurrentFrameTime()).toBe(30)
   expect(drawImage).toHaveBeenLastCalledWith(latest.img, 0, 0, 320, 180)
 
+  await hover(40)
+  expect(loading()).toHaveLength(1)
   isDragging.value = false
   props.visible = false
   await nextTick()
-  expect(host.querySelector('[data-app-player-scrub-preview]')).toBeNull()
+  expect(preview()).toBeNull()
+  pending.get(40)?.(frame(40))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(preview()).toBeNull()
 })
 
 it.each([
@@ -523,6 +540,7 @@ it.each([
   isDragging.value = dragging
   await hover(10)
   await hover(20)
+  expect(host.querySelector('[data-app-player-scrub-preview] [aria-label="预览加载中"]')).not.toBeNull()
   expect(thumbnail.value?.getCurrentFrameTime()).toBe(10)
   expect(finish).toBeDefined()
   finish?.()

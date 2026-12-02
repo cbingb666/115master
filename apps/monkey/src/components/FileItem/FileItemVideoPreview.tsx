@@ -1,20 +1,20 @@
 import type { PlayerDriver } from '@115master/player-drivers'
-import type { VideoSource } from '@115master/player-session'
+import type { SeekResult, VideoSource } from '@115master/player-session'
 import type { SlotsType, VNodeChild } from 'vue'
 import type { PreviewPlayback } from '@/pages/video/data/videoPreviewHandoff'
 import { createPlayerDriver, supportsHls, supportsMp4, supportsNativeHls } from '@115master/player-drivers'
 import { EVENTS, usePlaybackSession } from '@115master/player-session'
 import { Button, useReducedMotion } from '@115master/ui'
 import { computed, defineComponent, effectScope, nextTick, onBeforeUnmount, shallowRef, watch } from 'vue'
+import { warmVideoPage } from '@/app/routes'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { I, Icon } from '@/icons'
+import { invalidateVideoSources, loadVideoSources } from '@/pages/video/data/useVideoSource'
 import { videoDriverOptions } from '@/pages/video/driverOptions'
 import { appLogger } from '@/utils/logger'
 import FileItemVideoPreviewTimeline from './FileItemVideoPreviewTimeline'
-import { forgetVideoPreviewSources, getVideoPreviewSources } from './videoPreviewSource'
 
-const HOVER_SOURCE_DELAY_MS = 250
-const HOVER_PLAY_DELAY_MS = 550
+const HOVER_PREVIEW_DELAY_MS = 550
 const START_TIMEOUT_MS = 10_000
 const mediaLayer = 'ui-z-cover pointer-events-none absolute inset-0 grid place-items-center overflow-hidden bg-black [container-type:size]'
 const previewButton = 'ui-surface-overlay absolute pointer-events-auto focus-visible:outline-current pointer-coarse:size-11'
@@ -50,24 +50,6 @@ function isHoverPreview(state: PreviewState) {
   return state.kind === 'waiting' || (state.kind === 'unavailable' && state.mode === 'hover')
 }
 
-function waitToPlay(playAfter: number, signal: AbortSignal) {
-  const remaining = playAfter - performance.now()
-  if (remaining <= 0 || signal.aborted)
-    return
-
-  return new Promise<void>((resolve) => {
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', abort)
-      resolve()
-    }, remaining)
-    function abort() {
-      clearTimeout(timer)
-      resolve()
-    }
-    signal.addEventListener('abort', abort, { once: true })
-  })
-}
-
 function stopPropagation(event: Event) {
   event.stopPropagation()
 }
@@ -82,7 +64,9 @@ const FileItemVideoPreview = defineComponent({
   props: {
     pickCode: { type: String, required: true },
     filename: { type: String, required: true },
+    duration: Number,
     enabled: Boolean,
+    hovered: Boolean,
     scope: String,
   },
   emits: {
@@ -95,11 +79,22 @@ const FileItemVideoPreview = defineComponent({
     const state = shallowRef<PreviewState>({ kind: 'idle' })
     const playbackActive = computed(() => state.value.kind === 'ready' || state.value.kind === 'transferring')
     const core = computed(() => 'session' in state.value ? state.value.session.playback?.playerCore.value : undefined)
+    const duration = computed(() => {
+      const precise = core.value?.duration
+      if (precise !== undefined && Number.isFinite(precise) && precise > 0)
+        return precise
+      const estimate = props.duration ?? 0
+      return Number.isFinite(estimate) && estimate > 0 ? estimate : 0
+    })
     const mediaHost = shallowRef<HTMLSpanElement | null>(null)
     const cover = shallowRef<HTMLSpanElement>()
     const previewHost = shallowRef<HTMLSpanElement>()
     const muted = shallowRef(true)
-    let dragging = false
+    const coverHovered = shallowRef(false)
+    const controlFocused = shallowRef(false)
+    const entryPointer = shallowRef<PointerEvent>()
+    const positionPending = shallowRef(false)
+    let closeAfterSeek = false
     let positionChosen = false
 
     function close(next: PreviewState = { kind: 'idle' }) {
@@ -112,7 +107,7 @@ const FileItemVideoPreview = defineComponent({
         clearTimeout(current.timer)
       if (stopActivePreview === close)
         stopActivePreview = undefined
-      dragging = false
+      closeAfterSeek = false
       if ('session' in current) {
         const playback = current.session.playback
         if (playback) {
@@ -127,7 +122,7 @@ const FileItemVideoPreview = defineComponent({
     function fail(session: Session) {
       if (session.controller.signal.aborted)
         return
-      forgetVideoPreviewSources(session.pickCode)
+      invalidateVideoSources(session.pickCode)
       close({ kind: 'unavailable', mode: session.mode })
     }
 
@@ -136,24 +131,24 @@ const FileItemVideoPreview = defineComponent({
         close()
     }
 
-    async function start(mode: PreviewMode, playAfter: number) {
+    async function start(mode: PreviewMode, seconds?: number): Promise<boolean> {
       close()
       if (!props.enabled || document.hidden || (mode === 'hover' && reducedMotion.value))
-        return
+        return false
       stopActivePreview?.()
       stopActivePreview = close
       const session: Session = { mode, pickCode: props.pickCode, controller: new AbortController() }
       const { signal } = session.controller
       state.value = { kind: 'fetching', session }
+      positionChosen = seconds !== undefined
       document.addEventListener('visibilitychange', handleVisibilityChange, { signal })
 
       try {
-        const catalog = await getVideoPreviewSources(session.pickCode, signal)
+        const catalog = await loadVideoSources(session.pickCode, signal, mode === 'hover' ? 'preview' : 'playback')
         if (!catalog.list.length) {
           fail(session)
-          return
+          return false
         }
-        await waitToPlay(playAfter, signal)
         await stoppingPreview
         signal.throwIfAborted()
         const sources = catalog.list
@@ -162,74 +157,121 @@ const FileItemVideoPreview = defineComponent({
         signal.throwIfAborted()
         if (!mediaHost.value) {
           fail(session)
-          return
+          return false
         }
 
-        const scope = effectScope(true)
-        const startupTimeout = setTimeout(() => fail(session), START_TIMEOUT_MS)
-        signal.addEventListener('abort', () => {
-          clearTimeout(startupTimeout)
-          scope.stop()
-        }, { once: true })
-        scope.run(() => {
-          const playback = usePlaybackSession({
-            mediaId: () => session.pickCode,
-            playerElement: mediaHost,
-            sources: () => sources,
-            sourceError: () => catalog.error,
-            startTime: () => 0,
-            preferredCore: () => preferences.value.preferredCore,
-            preferences: {
-              muted,
-              volume: shallowRef(100),
-              autoPlay: shallowRef(true),
-              playbackRate: shallowRef(1),
-              quality: computed(() => preferences.value.quality),
-            },
-            support: { supportsHls, supportsMp4, supportsNativeHls },
-            createDriver: (type, environment, { reducedMp4Buffer }) => createPlayerDriver(
-              type,
-              { ...environment, ...videoDriverOptions },
-              { preview: true, reducedMp4Buffer },
-            ),
-            onEvent(event) {
-              if (event.kind === EVENTS.ENDED && !dragging)
-                close()
-            },
-          })
-          session.playback = playback
-          watch(playback.fatalError, (error) => {
-            if (error)
-              fail(session)
-          })
-          watch(() => {
-            const player = playback.playerCore.value
-            return player && !player.paused && player.canplay && player.getRenderElement()
-          }, (renderer) => {
-            if (!renderer || state.value.kind !== 'starting')
-              return
+        return await new Promise<boolean>((resolve) => {
+          const scope = effectScope(true)
+          const startupTimeout = setTimeout(() => fail(session), START_TIMEOUT_MS)
+          signal.addEventListener('abort', () => {
             clearTimeout(startupTimeout)
-            state.value = { kind: 'ready', session, sources }
-            void import('@/pages/video/VideoPage').catch(() => {})
-          }, { flush: 'post' })
+            scope.stop()
+            resolve(false)
+          }, { once: true })
+          scope.run(() => {
+            const playback = usePlaybackSession({
+              mediaId: () => session.pickCode,
+              playerElement: mediaHost,
+              sources: () => sources,
+              sourceError: () => catalog.error,
+              startTime: () => seconds ?? 0,
+              preferredCore: () => preferences.value.preferredCore,
+              preferences: {
+                muted,
+                volume: shallowRef(100),
+                autoPlay: shallowRef(true),
+                playbackRate: shallowRef(1),
+                quality: computed(() => preferences.value.quality),
+              },
+              support: { supportsHls, supportsMp4, supportsNativeHls },
+              createDriver: (type, environment, { reducedMp4Buffer }) => createPlayerDriver(
+                type,
+                { ...environment, ...videoDriverOptions },
+                { preview: true, reducedMp4Buffer },
+              ),
+              onEvent(event) {
+                if (event.kind === EVENTS.ENDED && !positionPending.value)
+                  close()
+              },
+            })
+            session.playback = playback
+            watch(playback.fatalError, (error) => {
+              if (error)
+                fail(session)
+            })
+            watch(() => {
+              const player = playback.playerCore.value
+              return player && !player.paused && player.canplay && player.getRenderElement()
+            }, (renderer) => {
+              if (!renderer || state.value.kind !== 'starting')
+                return
+              clearTimeout(startupTimeout)
+              state.value = { kind: 'ready', session, sources }
+              warmVideoPage()
+              resolve(true)
+            }, { flush: 'post' })
+          })
         })
       }
       catch {
         fail(session)
+        return false
       }
     }
 
-    function enter(event: PointerEvent) {
+    function armHover(event: PointerEvent) {
       if (!props.enabled || event.pointerType === 'touch' || event.buttons || reducedMotion.value || state.value.kind !== 'idle')
         return
-      const playAfter = performance.now() + HOVER_PLAY_DELAY_MS
-      const timer = setTimeout(() => void start('hover', playAfter), HOVER_SOURCE_DELAY_MS)
+      const timer = setTimeout(() => void start('hover'), HOVER_PREVIEW_DELAY_MS)
       state.value = { kind: 'waiting', timer }
     }
 
-    function leave() {
-      if (!dragging && state.value.kind !== 'transferring' && isHoverPreview(state.value))
+    function enter(event: PointerEvent) {
+      if (event.pointerType === 'touch' || event.buttons)
+        return
+      closeAfterSeek = false
+      coverHovered.value = true
+      if (!(event.target instanceof Element && event.target.closest('[data-video-preview-timeline]')))
+        armHover(event)
+    }
+
+    function cancelWaiting() {
+      if (state.value.kind === 'waiting')
         close()
+    }
+
+    function enterTimeline(event: PointerEvent) {
+      if (event.pointerType === 'touch' || event.buttons)
+        return
+      entryPointer.value = event
+      cancelWaiting()
+    }
+
+    function leaveTimeline(event: PointerEvent) {
+      entryPointer.value = undefined
+      const bounds = cover.value?.getBoundingClientRect()
+      if (bounds && containsPointer(bounds, event))
+        armHover(event)
+    }
+
+    function leave() {
+      if (state.value.kind === 'transferring' || !isHoverPreview(state.value))
+        return
+      if (positionPending.value)
+        closeAfterSeek = true
+      else
+        close()
+    }
+
+    async function seek(seconds: number): Promise<SeekResult> {
+      if (!props.enabled || state.value.kind === 'transferring')
+        return 'cancelled'
+      const player = state.value.kind === 'ready' ? core.value : undefined
+      if (player) {
+        positionChosen = true
+        return player.seek(seconds)
+      }
+      return await start('manual', seconds) ? 'completed' : 'cancelled'
     }
 
     function toggle(event: MouseEvent) {
@@ -237,7 +279,7 @@ const FileItemVideoPreview = defineComponent({
       if ('session' in state.value)
         close()
       else
-        void start('manual', performance.now())
+        void start('manual')
     }
 
     function takePlayback(): PreviewPlayback | undefined {
@@ -282,8 +324,19 @@ const FileItemVideoPreview = defineComponent({
 
     function finishDrag(event: PointerEvent) {
       const bounds = cover.value?.getBoundingClientRect()
-      if (isHoverPreview(state.value) && (!bounds || !containsPointer(bounds, event)))
-        close()
+      if (!bounds || !containsPointer(bounds, event))
+        leave()
+    }
+
+    function updatePositionPending(pending: boolean) {
+      positionPending.value = pending
+      if (pending) {
+        cancelWaiting()
+      }
+      else if (closeAfterSeek) {
+        closeAfterSeek = false
+        leave()
+      }
     }
 
     function handleControlKey(event: KeyboardEvent) {
@@ -296,10 +349,22 @@ const FileItemVideoPreview = defineComponent({
     }
 
     watch([() => props.enabled, () => props.scope, () => props.pickCode, reducedMotion], ([enabled, scope, pickCode, reduce], [, previousScope, previousPickCode]) => {
-      if (!enabled || scope !== previousScope || pickCode !== previousPickCode || (reduce && isHoverPreview(state.value)))
+      if (!enabled || scope !== previousScope || pickCode !== previousPickCode) {
+        positionPending.value = false
+        entryPointer.value = undefined
+        controlFocused.value = false
+        coverHovered.value = false
         close()
+      }
+      else if (reduce && isHoverPreview(state.value)) {
+        close()
+      }
     }, { flush: 'sync' })
     watch(playbackActive, active => emit('playbackActiveChange', active), { flush: 'sync' })
+    watch(() => props.hovered, (hovered) => {
+      if (hovered)
+        closeAfterSeek = false
+    }, { flush: 'sync' })
     onBeforeUnmount(() => close())
 
     return () => {
@@ -310,6 +375,7 @@ const FileItemVideoPreview = defineComponent({
       const active = 'session' in current
       const manual = active ? current.session.mode === 'manual' : current.kind === 'unavailable' && current.mode === 'manual'
       const label = active ? '结束视频快览' : '播放视频快览'
+      const showTimeline = props.hovered || coverHovered.value || controlFocused.value || entryPointer.value !== undefined || ready || positionPending.value
       return (
         <span
           ref={cover}
@@ -320,6 +386,7 @@ const FileItemVideoPreview = defineComponent({
           ]}
           onPointerenter={enter}
           onPointerleave={() => {
+            coverHovered.value = false
             if (state.value.kind !== 'ready')
               leave()
           }}
@@ -330,13 +397,21 @@ const FileItemVideoPreview = defineComponent({
         >
           {slots.default?.()}
           {showMedia && <span ref={mediaHost} class={[mediaLayer, !ready && 'invisible']} aria-hidden="true" />}
-          {current.kind === 'ready' && <span ref={previewHost} class="ui-z-cover pointer-events-none absolute inset-0" />}
+          {props.enabled && duration.value > 0 && showTimeline && (
+            <span ref={previewHost} class="ui-z-cover pointer-events-none absolute inset-0" />
+          )}
           {props.enabled && (
             <span
               class="ui-z-cover pointer-events-none absolute inset-0"
               onClick={stopPropagation}
               onContextmenu={stopPropagation}
               onKeydown={handleControlKey}
+              onFocusin={() => { controlFocused.value = true }}
+              onFocusout={(event) => {
+                if (event.currentTarget instanceof HTMLElement && event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))
+                  return
+                controlFocused.value = false
+              }}
               onMousedown={stopPropagation}
               onPointerdown={stopPropagation}
               onDragstart={event => event.preventDefault()}
@@ -357,7 +432,7 @@ const FileItemVideoPreview = defineComponent({
               >
                 <Icon name={active ? I.CLOSE : I.PLAY} size="xs" aria-hidden="true" />
               </Button>
-              {manual && !ready && (
+              {manual && !ready && (!positionPending.value || current.kind === 'unavailable') && (
                 <span role="status" class={[timeBadge, 'bottom-8 left-10 pointer-coarse:bottom-12 pointer-coarse:left-14']}>
                   {active ? '正在加载快览' : '快览暂不可用'}
                 </span>
@@ -376,18 +451,29 @@ const FileItemVideoPreview = defineComponent({
                   <Icon name={!muted.value ? I.VOLUME_UP : I.VOLUME_MUTE} size="xs" aria-hidden="true" />
                 </Button>
               )}
-              {current.kind === 'ready' && previewHost.value && player && Number.isFinite(player.duration) && player.duration > 0 && (
-                <FileItemVideoPreviewTimeline
-                  pickCode={current.session.pickCode}
-                  filename={props.filename}
-                  previewHost={previewHost.value}
-                  core={player}
-                  signal={current.session.controller.signal}
-                  sources={current.sources}
-                  onDragging={(value) => { dragging = value }}
-                  onDragEnd={finishDrag}
-                  onPositionChosen={() => { positionChosen = true }}
-                />
+              {duration.value > 0 && (
+                <span
+                  class={['group/seek absolute inset-x-0 bottom-0 h-7 touch-none text-white pointer-coarse:h-9', showTimeline ? 'pointer-events-auto' : '[@media(hover:hover)]:pointer-events-auto']}
+                  data-video-preview-timeline=""
+                  onPointerenter={enterTimeline}
+                  onPointerleave={leaveTimeline}
+                >
+                  {showTimeline && (
+                    <FileItemVideoPreviewTimeline
+                      key={JSON.stringify([props.scope, props.pickCode])}
+                      pickCode={props.pickCode}
+                      filename={props.filename}
+                      duration={duration.value}
+                      previewHost={previewHost.value}
+                      entryPointer={entryPointer.value}
+                      core={current.kind === 'ready' ? player : undefined}
+                      sources={current.kind === 'ready' || current.kind === 'starting' ? current.sources : undefined}
+                      onSeek={seek}
+                      onPositionPendingChange={updatePositionPending}
+                      onDragEnd={finishDrag}
+                    />
+                  )}
+                </span>
               )}
             </span>
           )}

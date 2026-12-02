@@ -1,5 +1,17 @@
 import type { RouteRecordRaw } from 'vue-router'
 
+const loadVideoPage = () => import('../pages/video/VideoPage')
+
+let videoPageWarmup: ReturnType<typeof loadVideoPage> | undefined
+
+export function warmVideoPage() {
+  videoPageWarmup ??= loadVideoPage().catch((cause) => {
+    videoPageWarmup = undefined
+    throw cause
+  })
+  void videoPageWarmup.catch(() => {})
+}
+
 /** 路由配置 */
 export const routes: RouteRecordRaw[] = [
   {
@@ -35,7 +47,12 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('../pages/login/LoginPage'),
     beforeEnter: async (to) => {
       const guest = await import('./guest')
-      return guest.guardLogin(to.query.redirect)
+      const allowed = await guest.guardLogin(to.query.redirect)
+      if (allowed === true) {
+        const sources = await import('../pages/video/data/videoSourceRequests')
+        sources.clearVideoSourceRequests()
+      }
+      return allowed
     },
   },
 
@@ -48,7 +65,7 @@ export const routes: RouteRecordRaw[] = [
   {
     name: 'video',
     path: '/video/:pickCode',
-    component: () => import('../pages/video/VideoPage'),
+    component: loadVideoPage,
   },
   {
     name: 'test',

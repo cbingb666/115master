@@ -7,7 +7,9 @@ const CAPTCHA_URL = new URL(
   URL_115.CAPTCHA_API,
 ).href
 
-const WAF_HTML_PATTERN = /访问过于频繁|请求被拦截|访问被阻断|安全威胁|安全防护/
+const WAF_MESSAGE_PATTERN = /访问过于频繁|请求被拦截|访问被阻断|安全威胁|安全防护/
+const HTML_PAGE_PATTERN = /^\s*<(?:!doctype\s+html\b|html\b|head\b|title\b|body\b)/i
+const WAF_PAGE_PATTERN = /\b(?:waf|web application firewall|request blocked)\b/i
 const RATE_LIMIT_MESSAGE_PATTERN = /操作(?:太|过于)频繁/
 const NUMERIC_SECONDS_PATTERN = /^\d+(?:\.\d+)?$/
 
@@ -32,55 +34,58 @@ function parseRetryAfterMs(headerValue: string | null): number | undefined {
   return delayMs > 0 ? delayMs : undefined
 }
 
+function responseContext(response: Response, requestUrl?: string) {
+  return {
+    url: response.url || requestUrl,
+    statusCode: response.status || undefined,
+  }
+}
+
+/** 在读取正文前识别限流、风控和登录失效。 */
+export async function readResponseText(response: Response, signal?: AbortSignal, requestUrl?: string): Promise<string> {
+  signal?.throwIfAborted()
+  if (response.status === 401) {
+    void response.body?.cancel().catch(() => {})
+    throw new Drive115Error('登录已过期，请重新登录', Drive115ErrorCode.SessionExpired, {
+      ...responseContext(response, requestUrl),
+    })
+  }
+
+  if (response.status === 429 || response.status === 405) {
+    void response.body?.cancel().catch(() => {})
+    throw new Drive115Error(
+      response.status === 429 ? '请求过于频繁，请稍后再试' : '请求被风控拦截，请稍后再试',
+      Drive115ErrorCode.RateLimited,
+      { ...responseContext(response, requestUrl), retryAfterMs: parseRetryAfterMs(response.headers.get('Retry-After')), retryable: true },
+    )
+  }
+
+  const text = await response.text()
+  signal?.throwIfAborted()
+  return text
+}
+
+export function checkWafResponse(response: Response, text: string, requestUrl?: string): void {
+  if (WAF_MESSAGE_PATTERN.test(text) || (HTML_PAGE_PATTERN.test(text) && WAF_PAGE_PATTERN.test(text))) {
+    throw new Drive115Error('请求被风控拦截，请稍后再试', Drive115ErrorCode.RateLimited, {
+      ...responseContext(response, requestUrl),
+      retryAfterMs: parseRetryAfterMs(response.headers.get('Retry-After')),
+      retryable: true,
+    })
+  }
+}
+
 /**
  * 解析 HTTP Response 为 JSON，并在边界处识别限流、WAF 拦截、未登录与非 JSON 响应。
  */
 export async function parseJsonResponse(response: Response): Promise<unknown> {
-  const retryAfterMs = parseRetryAfterMs(response.headers?.get('Retry-After') ?? null)
-  const url = response.url || undefined
-  const statusCode = response.status || undefined
-
-  if (response.status === 429) {
-    throw new Drive115Error('请求过于频繁，请稍后再试', Drive115ErrorCode.RateLimited, {
-      statusCode: 429,
-      retryAfterMs,
-      retryable: true,
-      url,
-    })
-  }
-
-  if (response.status === 405) {
-    throw new Drive115Error('请求被风控拦截，请稍后再试', Drive115ErrorCode.RateLimited, {
-      statusCode: 405,
-      retryAfterMs,
-      retryable: true,
-      url,
-    })
-  }
-
-  if (response.status === 401) {
-    throw new Drive115Error('登录已过期，请重新登录', Drive115ErrorCode.SessionExpired, {
-      statusCode: 401,
-      url,
-    })
-  }
-
-  const text = await response.text()
-
+  const text = await readResponseText(response)
   if (!response.ok) {
-    if (WAF_HTML_PATTERN.test(text)) {
-      throw new Drive115Error('请求被风控拦截，请稍后再试', Drive115ErrorCode.RateLimited, {
-        statusCode,
-        retryAfterMs,
-        retryable: true,
-        url,
-      })
-    }
-
+    checkWafResponse(response, text)
     throw new Drive115Error(`HTTP ${response.status}`, Drive115ErrorCode.NetworkError, {
       statusCode: response.status,
       retryable: response.status >= 500,
-      url,
+      url: response.url || undefined,
     })
   }
 
@@ -88,21 +93,12 @@ export async function parseJsonResponse(response: Response): Promise<unknown> {
     return JSON.parse(text)
   }
   catch (cause) {
-    if (WAF_HTML_PATTERN.test(text)) {
-      throw new Drive115Error('请求被风控拦截，请稍后再试', Drive115ErrorCode.RateLimited, {
-        statusCode,
-        retryAfterMs,
-        retryable: true,
-        url,
-      })
-    }
-
+    checkWafResponse(response, text)
     throw new Drive115Error(
       cause instanceof Error ? `Invalid JSON response: ${cause.message}` : 'Invalid JSON response',
       Drive115ErrorCode.DecodeError,
       {
-        statusCode,
-        url,
+        ...responseContext(response),
         cause,
       },
     )
@@ -138,6 +134,7 @@ export type Drive115Response<T> = T & {
 export function normalizeResponse<T>(
   raw: unknown,
   schema?: z.ZodType<T>,
+  response?: Response,
 ): Drive115Response<T> {
   if (!raw || typeof raw !== 'object') {
     throw new Drive115Error(
@@ -175,7 +172,11 @@ export function normalizeResponse<T>(
     throw new Drive115Error(
       message || '操作过于频繁，请稍后再试',
       Drive115ErrorCode.RateLimited,
-      { retryable: true },
+      {
+        retryable: true,
+        ...(response && responseContext(response)),
+        retryAfterMs: response && parseRetryAfterMs(response.headers.get('Retry-After')),
+      },
     )
   }
 

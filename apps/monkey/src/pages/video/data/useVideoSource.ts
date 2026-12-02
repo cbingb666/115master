@@ -1,121 +1,183 @@
 import type { VideoSource } from '@115master/player-session'
 import { Api } from '@115master/drive115'
-
-import { VIDEO_SOURCE_EXTENSION } from '@115master/player-session'
+import { ORIGINAL_VIDEO_QUALITY, selectInitialVideoSource, VIDEO_SOURCE_EXTENSION } from '@115master/player-session'
 import { formatError } from '@115master/ui'
 import { file } from '@115master/utils'
 import { tryOnScopeDispose } from '@vueuse/core'
 import { ref, shallowRef } from 'vue'
-import { drive115 } from '@/utils/drive115Instance'
 import { appLogger } from '@/utils/logger'
 import { setVideoCookie } from '..'
+import { hlsSourceRequests, originalSourceRequests } from './videoSourceRequests'
 
-/** 日志 */
+type SourceKind = 'original' | 'hls'
+type SourceMode = 'playback' | 'preview'
+
+interface SourceResult {
+  list: VideoSource[]
+  failure?: unknown
+}
+
 const logger = appLogger.sub('useDataVideoSources')
 
-export async function loadVideoSources(pickCode: string, signal: AbortSignal) {
-  const [download, m3u8List] = await Promise.allSettled([
-    drive115.video.getFileDownloadUrl(pickCode, signal),
-    drive115.video.getM3u8(pickCode, signal),
-  ])
-  signal.throwIfAborted()
+const originalHint: VideoSource = {
+  name: '',
+  url: '',
+  type: 'auto',
+  extension: VIDEO_SOURCE_EXTENSION.unknown,
+  quality: ORIGINAL_VIDEO_QUALITY,
+}
+const sourceHints = [originalHint, ...Object.keys(Api.VideoApi.CONSTANT.QUALITY_NUM_MAP).map(quality => ({
+  name: '',
+  url: '',
+  type: 'hls' as const,
+  extension: VIDEO_SOURCE_EXTENSION.m3u8,
+  quality: Number(quality),
+}))]
 
-  const list: VideoSource[] = []
-  const failures: unknown[] = []
-  if (download.status === 'fulfilled') {
-    try {
-      if (!download.value.url.url)
-        throw new Error('原画地址为空')
-      if (download.value.url.auth_cookie) {
-        await setVideoCookie({
-          name: download.value.url.auth_cookie.name,
-          value: download.value.url.auth_cookie.value,
-          path: '/',
-          domain: '.115cdn.net',
-          secure: true,
-          expirationDate: Number(download.value.url.auth_cookie.expire),
-          sameSite: 'no_restriction',
-        }, signal)
-      }
+export function preferredVideoSourceKind(quality: number): SourceKind {
+  return selectInitialVideoSource(sourceHints, quality)?.type === 'hls' ? 'hls' : 'original'
+}
+
+export function prefetchVideoSource(pickCode: string, quality: number) {
+  const sources = preferredVideoSourceKind(quality) === 'original' ? originalSourceRequests : hlsSourceRequests
+  void sources.get(pickCode, 'prefetch').catch(() => {})
+}
+
+export function prepareVideoSourceOpen(pickCode: string, quality: number) {
+  const sources = preferredVideoSourceKind(quality) === 'original' ? originalSourceRequests : hlsSourceRequests
+  sources.prepareOpen(pickCode)
+}
+
+export function invalidateVideoSources(pickCode: string) {
+  originalSourceRequests.invalidate(pickCode)
+  hlsSourceRequests.invalidate(pickCode)
+}
+
+async function readSource(kind: SourceKind, pickCode: string, signal: AbortSignal, mode: SourceMode, options?: {
+  takeOpen?: boolean
+}): Promise<SourceResult> {
+  try {
+    if (kind === 'hls') {
+      const opening = options?.takeOpen ? hlsSourceRequests.takeOpen(pickCode) : undefined
+      const list = await (opening ?? hlsSourceRequests.get(pickCode, mode, signal))
       signal.throwIfAborted()
-
-      const extension = file.getFileExtensionByUrl(download.value.url.url)
-        ?? VIDEO_SOURCE_EXTENSION.unknown
-      list.push({
-        name: 'Ultra',
-        url: download.value.url.url,
-        type: 'auto',
-        extension,
-        quality: 99999,
-        displayQuality: 'Ultra',
-      })
-    }
-    catch (cause) {
-      signal.throwIfAborted()
-      failures.push(cause)
-      logger.error('原画地址不可用')
-    }
-  }
-  else {
-    failures.push(download.reason)
-    logger.error('获取下载地址失败')
-  }
-
-  if (m3u8List.status === 'fulfilled') {
-    list.push(
-      ...m3u8List.value.filter(item => item.url).map(item => ({
+      return { list: list.filter(item => item.url).map(item => ({
         name: `${item.quality}P`,
         url: item.url,
-        type: 'hls' as const,
+        type: 'hls',
         extension: VIDEO_SOURCE_EXTENSION.m3u8,
         quality: item.quality,
-        displayQuality:
-          Api.VideoApi.CONSTANT.QUALITY_NUM_MAP[item.quality as keyof typeof Api.VideoApi.CONSTANT.QUALITY_NUM_MAP],
-      })),
-    )
+        displayQuality: Api.VideoApi.CONSTANT.QUALITY_NUM_MAP[item.quality as keyof typeof Api.VideoApi.CONSTANT.QUALITY_NUM_MAP],
+      })) }
+    }
+
+    const opening = options?.takeOpen ? originalSourceRequests.takeOpen(pickCode) : undefined
+    const download = await (opening ?? originalSourceRequests.get(pickCode, mode, signal))
+    signal.throwIfAborted()
+    if (!download.url.url)
+      throw new Error('原画地址为空')
+    if (download.url.auth_cookie) {
+      await setVideoCookie({
+        name: download.url.auth_cookie.name,
+        value: download.url.auth_cookie.value,
+        path: '/',
+        domain: '.115cdn.net',
+        secure: true,
+        expirationDate: Number(download.url.auth_cookie.expire),
+        sameSite: 'no_restriction',
+      }, signal)
+    }
+    signal.throwIfAborted()
+    return { list: [{
+      name: 'Ultra',
+      url: download.url.url,
+      type: 'auto',
+      extension: file.getFileExtensionByUrl(download.url.url) ?? VIDEO_SOURCE_EXTENSION.unknown,
+      quality: ORIGINAL_VIDEO_QUALITY,
+      displayQuality: 'Ultra',
+    }] }
   }
-  else {
-    failures.push(m3u8List.reason)
-    logger.error('m3u8 获取失败')
+  catch (cause) {
+    if (!signal.aborted && mode === 'playback')
+      logger.error(kind === 'original' ? '原画地址不可用' : 'm3u8 获取失败')
+    return { list: [], failure: cause }
   }
+}
+
+function combineSources(original: SourceResult, hls: SourceResult) {
+  const list = [...original.list, ...hls.list]
+  const failures = [original.failure, hls.failure].filter(Boolean)
   const error = list.length ? undefined : new Error(['未能获取可用的视频地址', ...failures.map(formatError).filter(Boolean)].join('\n'))
   return { list, error }
 }
 
-/** 视频源 */
+export async function loadVideoSources(pickCode: string, signal: AbortSignal, mode: SourceMode) {
+  const [original, hls] = await Promise.all([
+    readSource('original', pickCode, signal, mode),
+    readSource('hls', pickCode, signal, mode),
+  ])
+  signal.throwIfAborted()
+  return combineSources(original, hls)
+}
+
+export async function loadVideoThumbnailSources(pickCode: string, signal: AbortSignal) {
+  return (await readSource('hls', pickCode, signal, 'preview')).list
+}
+
 export function useDataVideoSources() {
   const list = ref<VideoSource[]>([])
+  const initialList = ref<VideoSource[]>([])
+  const fallbackSources = shallowRef<Promise<VideoSource[]>>()
   const error = shallowRef<Error>()
   let controller: AbortController | undefined
 
-  const clear = () => {
+  function clear() {
     controller?.abort()
+    controller = undefined
     error.value = undefined
     list.value = []
+    initialList.value = []
+    fallbackSources.value = undefined
   }
   tryOnScopeDispose(clear)
 
-  const fetch = async (pickCode: string) => {
+  async function fetch(pickCode: string, quality = 0, onReady?: () => void) {
     clear()
     const current = new AbortController()
     controller = current
-    try {
-      const catalog = await loadVideoSources(pickCode, current.signal)
-      if (!current.signal.aborted) {
-        list.value = catalog.list
-        error.value = catalog.error
-      }
+    const { signal } = current
+    const preferred = preferredVideoSourceKind(quality)
+    const original = readSource('original', pickCode, signal, 'playback', { takeOpen: true })
+    const hls = readSource('hls', pickCode, signal, 'playback', { takeOpen: true })
+    const first = await (preferred === 'original' ? original : hls)
+    if (signal.aborted)
+      return
+    const firstCanStart = first.list.length > 0 && (preferred === 'original'
+      || selectInitialVideoSource([originalHint, ...first.list], quality)?.type === 'hls')
+    if (firstCanStart) {
+      fallbackSources.value = (preferred === 'original' ? hls : original).then(result => result.list)
+      initialList.value = first.list
+      list.value = first.list
+      onReady?.()
     }
-    catch (cause) {
-      if (!current.signal.aborted)
-        throw cause
+
+    const [originalResult, hlsResult] = await Promise.all([original, hls])
+    if (signal.aborted)
+      return
+    const catalog = combineSources(originalResult, hlsResult)
+    list.value = catalog.list
+    error.value = catalog.error
+    if (!firstCanStart && catalog.list.length) {
+      initialList.value = catalog.list
+      onReady?.()
     }
   }
 
   function useCatalog(sources: VideoSource[]) {
     clear()
+    initialList.value = sources
     list.value = sources
   }
 
-  return { list, error, fetch, clear, useCatalog }
+  return { list, initialList, fallbackSources, error, fetch, clear, useCatalog }
 }

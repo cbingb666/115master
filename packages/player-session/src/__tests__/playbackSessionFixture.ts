@@ -50,6 +50,7 @@ interface DriverFixture {
 
 interface TestSessionOptions {
   sources?: VideoSource[]
+  fallbackSources?: Promise<VideoSource[]>
   autoPlay?: boolean
   preparedPlayback?: PreparedPlayback<ReturnType<typeof createAdapter>>
   isDiagnosticsVisible?: () => boolean
@@ -70,6 +71,7 @@ afterEach(async () => {
 
 export function setup({
   sources: initialSources = [original, hls],
+  fallbackSources: initialFallbackSources,
   autoPlay = false,
   preparedPlayback,
   isDiagnosticsVisible,
@@ -78,6 +80,7 @@ export function setup({
   support = {},
 }: TestSessionOptions = {}) {
   const sources = ref(initialSources)
+  const fallbackSources = shallowRef(initialFallbackSources)
   const mediaId = ref('episode-1')
   const sourceError = shallowRef<Error>()
   const preferred = ref(preferredCore)
@@ -90,6 +93,7 @@ export function setup({
   const session = scope.run(() => usePlaybackSession({
     mediaId: () => mediaId.value,
     sources: () => sources.value,
+    fallbackSources: () => fallbackSources.value,
     sourceError: () => sourceError.value,
     startTime: () => 5,
     preferredCore: () => preferred.value,
@@ -114,7 +118,7 @@ export function setup({
     scope.stop()
     await session.dispose()
   })
-  return { session, scope, host, drivers, sources, mediaId, sourceError, preferred, preferences, configureNextDriver, onEvent }
+  return { session, scope, host, drivers, sources, fallbackSources, mediaId, sourceError, preferred, preferences, configureNextDriver, onEvent }
 }
 
 export async function loaded(drivers: DriverFixture[], count: number) {
@@ -126,10 +130,10 @@ export async function loaded(drivers: DriverFixture[], count: number) {
   return drivers[count - 1]
 }
 
-export function deferred() {
-  let resolve!: () => void
+export function deferred<T = void>() {
+  let resolve!: (value: T) => void
   let reject!: (cause: Error) => void
-  const promise = new Promise<void>((res, rej) => {
+  const promise = new Promise<T>((res, rej) => {
     resolve = res
     reject = rej
   })

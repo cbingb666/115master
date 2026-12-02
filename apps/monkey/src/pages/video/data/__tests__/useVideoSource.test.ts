@@ -3,18 +3,20 @@ import { effectScope } from 'vue'
 
 const api = vi.hoisted(() => ({
   download: vi.fn(),
+  webDownload: vi.fn(),
   hls: vi.fn(),
   cookie: vi.fn(),
 }))
 
 vi.mock('@/utils/drive115Instance', () => ({
-  drive115: { video: { getFileDownloadUrl: api.download, getM3u8: api.hls } },
+  drive115: { video: { getFileDownloadUrl: api.download, webApiFilesDownload: api.webDownload, getM3u8: api.hls } },
 }))
 
 // 浏览器/油猴跨域 cookie 桥是本测试的外部边界。
 vi.mock('../../index', () => ({ setVideoCookie: api.cookie }))
 
 const { loadVideoSources, useDataVideoSources } = await import('../useVideoSource')
+const { clearVideoSourceRequests, hlsSourceRequests, originalSourceRequests } = await import('../videoSourceRequests')
 
 const scopes: ReturnType<typeof effectScope>[] = []
 
@@ -34,8 +36,15 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-beforeEach(() => vi.resetAllMocks())
-afterEach(() => scopes.splice(0).forEach(scope => scope.stop()))
+beforeEach(() => {
+  clearVideoSourceRequests()
+  vi.resetAllMocks()
+  api.webDownload.mockRejectedValue(new Error('没有可用的备用地址'))
+})
+afterEach(() => {
+  scopes.splice(0).forEach(scope => scope.stop())
+  vi.useRealTimers()
+})
 
 it('连续切集后只向播放器提供最后一集的原画与转码源', async () => {
   const download = deferred<{ url: { url: string } }>()
@@ -47,6 +56,7 @@ it('连续切集后只向播放器提供最后一集的原画与转码源', asyn
   const { sources } = setup()
 
   const previous = sources.fetch('A')
+  await Promise.resolve()
   sources.clear()
   await sources.fetch('B')
   download.resolve({ url: { url: 'https://video.example/A.mp4' } })
@@ -101,6 +111,7 @@ it('旧视频的下载和转码请求失败不会污染当前视频的源', asyn
   api.hls.mockReturnValueOnce(hls.promise).mockResolvedValueOnce([])
   const { sources } = setup()
   const previous = sources.fetch('A')
+  await Promise.resolve()
   sources.clear()
   await sources.fetch('B')
   download.reject(new Error('旧下载失败'))
@@ -129,10 +140,65 @@ it('播放器发布快览的完整片源，无需重新取原画或转码地址'
     { name: '360P', quality: 360, url: 'https://video.example/preview.m3u8' },
   ])
   const { sources } = setup()
-  const catalog = await loadVideoSources('A', new AbortController().signal)
+  const catalog = await loadVideoSources('A', new AbortController().signal, 'preview')
   sources.useCatalog(catalog.list)
 
   expect(api.download).toHaveBeenCalledOnce()
   expect(api.hls).toHaveBeenCalledOnce()
   expect(sources.list.value.map(source => source.quality)).toEqual([99999, 1080, 360])
+})
+
+it('上一张卡片用过预取配额后，当前卡片快览仍获取原画和转码源', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  api.download.mockResolvedValueOnce({ url: { url: 'https://video.example/previous.mp4' } })
+    .mockResolvedValueOnce({ url: { url: 'https://video.example/current.mp4' } })
+  api.hls.mockResolvedValue([{ quality: 1080, url: 'https://video.example/current.m3u8' }])
+
+  await originalSourceRequests.get('previous-card', 'prefetch')
+  await expect(hlsSourceRequests.get('current-card', 'prefetch')).resolves.toBeUndefined()
+  const catalog = await loadVideoSources('current-card', new AbortController().signal, 'preview')
+
+  expect(catalog.list.map(source => source.url)).toEqual([
+    'https://video.example/current.mp4',
+    'https://video.example/current.m3u8',
+  ])
+})
+
+it('卡片快览在 Pro 原画失败后仍获取转码源', async () => {
+  api.download.mockRejectedValue(new Error('Pro 原画暂不可用'))
+  api.hls.mockResolvedValue([{ quality: 360, url: 'https://video.example/current.m3u8' }])
+
+  const catalog = await loadVideoSources('current-card', new AbortController().signal, 'preview')
+
+  expect(catalog.list.map(source => source.url)).toEqual(['https://video.example/current.m3u8'])
+  expect(api.webDownload).not.toHaveBeenCalled()
+})
+
+it.each(['original', 'hls'] as const)('首选 $0 可用时立即发布，后备就绪后保留首选引用', async (preferred) => {
+  const download = deferred<{ url: { url: string } }>()
+  const hls = deferred<{ quality: number, url: string }[]>()
+  const originalItem = { url: { url: 'https://video.example/movie.mp4' } }
+  const hlsItems = [{ quality: 1080, url: 'https://video.example/movie.m3u8' }]
+  api.download.mockReturnValue(download.promise)
+  api.hls.mockReturnValue(hls.promise)
+  const { sources } = setup()
+  const ready = vi.fn()
+  const pending = sources.fetch('A', preferred === 'hls' ? 1080 : 0, ready)
+
+  if (preferred === 'original')
+    download.resolve(originalItem)
+  else
+    hls.resolve(hlsItems)
+  await vi.waitFor(() => expect(ready).toHaveBeenCalledOnce())
+  const initial = sources.initialList.value
+  const fallback = sources.fallbackSources.value
+  expect(initial[0]?.url).toBe(preferred === 'original' ? originalItem.url.url : hlsItems[0]?.url)
+  expect(fallback).toBeDefined()
+
+  download.resolve(originalItem)
+  hls.resolve(hlsItems)
+  await pending
+  expect(sources.initialList.value).toBe(initial)
+  expect(sources.list.value.map(source => source.quality)).toEqual([99999, 1080])
+  await expect(fallback).resolves.toHaveLength(1)
 })

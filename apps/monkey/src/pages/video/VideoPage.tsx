@@ -11,7 +11,7 @@ import { unsafeWindow } from '$'
 import { PlayerControlSurface, XPlayer } from '@115master/player-ui'
 import { Button, Drawer } from '@115master/ui'
 import { movieCode } from '@115master/utils'
-import { useTitle, useWindowSize } from '@vueuse/core'
+import { useTitle } from '@vueuse/core'
 import { cloneDeep } from 'lodash'
 import { computed, defineComponent, onScopeDispose, ref, shallowReactive, shallowRef, useId, watch } from 'vue'
 import { router } from '@/app/router'
@@ -34,10 +34,9 @@ import { useTagAction } from '@/hooks/useDriveAction/useTagAction'
 import { useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { useLockFn } from '@/hooks/useLockFn'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
-import { useVideoThumbnails } from '@/hooks/videoThumbnails/useVideoThumbnails'
+import { usePlaybackThumbnails } from '@/hooks/videoThumbnails/usePlaybackThumbnails'
 import { I, Icon } from '@/icons'
 import { VIDEO_SHORTCUTS } from '@/preferences/playerShortcuts'
-import { resolveThumbnailProfile } from '@/preferences/thumbnailQuality'
 import { uploads } from '@/uploads/runtime'
 import { actionIcon } from '@/utils/action'
 import { subtitlePreference } from '@/utils/cache/subtitlePreference'
@@ -67,7 +66,7 @@ import { useDataMovieInfo } from './data/useDataMovieInfo'
 import { useDataPlaylist } from './data/useDataPlaylist'
 import { useParamsVideoPage } from './data/useParamsVideoPage'
 import { searchOnlineSubtitles, useDataSubtitles } from './data/useSubtitlesData'
-import { useDataVideoSources } from './data/useVideoSource'
+import { invalidateVideoSources, useDataVideoSources } from './data/useVideoSource'
 import { takeVideoPreviewHandoff } from './data/videoPreviewHandoff'
 import { videoDriverOptions } from './driverOptions'
 import { groupFileActions } from './fileActions'
@@ -137,14 +136,12 @@ export default defineComponent({
       }
     }, { flush: 'post' })
 
-    let navigation: { pickCode: string } | undefined
+    let navigation: { pickCode: string, canPlay: boolean } | undefined
     const previewHandoff = shallowRef<ReturnType<typeof takeVideoPreviewHandoff>>()
     /** 视频源 */
     const DataVideoSources = useDataVideoSources()
     const debugMode = useDebugMode()
-    const { width: windowWidth } = useWindowSize({ initialWidth: 1280 })
-    const DataThumbnails = useVideoThumbnails({
-      profile: () => resolveThumbnailProfile(preferences.value.thumbnailQuality, windowWidth.value),
+    const DataThumbnails = usePlaybackThumbnails({
       autoLoad: () => preferences.value.autoLoadThumbnails,
       debugEnabled: debugMode,
     })
@@ -610,8 +607,10 @@ export default defineComponent({
 
     /** 开始全片后台预加载 */
     function handleStartAutoBuffer(event: PlaybackEvent) {
-      if (event.mediaId === params.pickCode.value)
-        DataThumbnails.autoBuffer(event.mediaId)
+      if (navigation?.pickCode !== event.mediaId)
+        return
+      navigation.canPlay = true
+      DataThumbnails.autoBuffer(event.mediaId)
     }
 
     /** 处理时间更新 */
@@ -713,31 +712,36 @@ export default defineComponent({
     async function initializeThumbnails(pickCode: string) {
       if (!DataVideoSources.list.value.length)
         return
-      await DataThumbnails.initialize(
-        pickCode,
-        cloneDeep(DataVideoSources.list.value),
-        preferences.value.thumbnailsSamplingInterval,
-      )
+      await DataThumbnails.initialize(pickCode, cloneDeep(DataVideoSources.list.value))
     }
 
-    async function loadSources(pickCode: string, active: () => boolean) {
+    async function loadSources(pickCode: string, active: () => boolean, hasPreviewSources = false) {
       if (!pickCode || !active())
         return
-      await DataVideoSources.fetch(pickCode)
-      if (active())
-        await initializeThumbnails(pickCode)
+      if (!hasPreviewSources) {
+        await DataVideoSources.fetch(pickCode, preferences.value.quality, () => {
+          if (active())
+            changeing.value = false
+        })
+        if (!active())
+          return
+      }
+      await initializeThumbnails(pickCode)
+      if (active() && (hasPreviewSources || navigation?.canPlay))
+        await DataThumbnails.autoBuffer(pickCode)
     }
 
     function retryVideoSources() {
       const current = navigation
       if (!current || !DataVideoSources.error.value)
         return
+      invalidateVideoSources(current.pickCode)
       void loadSources(current.pickCode, () => current === navigation)
         .catch(() => logger.error('重新加载视频资料失败'))
     }
 
     /** 加载数据 */
-    async function loadData(pickCode: string, isFirst: boolean, active: () => boolean, preview: typeof previewHandoff.value) {
+    async function loadData(pickCode: string, isFirst: boolean, active: () => boolean, hasPreviewSources: boolean) {
       void DataHistory.fetch(pickCode).catch(() => {
         if (active())
           logger.error('获取播放历史失败')
@@ -763,11 +767,7 @@ export default defineComponent({
             DataPlaylist.execute(0, res.parent_id)
           }
         }),
-        !preview && loadSources(pickCode, active),
-        preview && initializeThumbnails(pickCode).then(() => {
-          if (active())
-            return DataThumbnails.autoBuffer(pickCode)
-        }),
+        loadSources(pickCode, active, hasPreviewSources),
       ])
     }
 
@@ -887,7 +887,7 @@ export default defineComponent({
       async (newPickCode, oldPickCode, onCleanup) => {
         if (!newPickCode)
           return
-        const current = { pickCode: newPickCode }
+        const current = { pickCode: newPickCode, canPlay: false }
         navigation = current
         const preview = takeVideoPreviewHandoff(router, newPickCode)
         previewHandoff.value = preview
@@ -913,7 +913,7 @@ export default defineComponent({
             DataVideoSources.useCatalog(preview.sources)
             changeing.value = false
           }
-          await loadData(newPickCode, !oldPickCode, active, preview)
+          await loadData(newPickCode, !oldPickCode, active, Boolean(preview))
         }
         finally {
           if (active())
@@ -979,7 +979,8 @@ export default defineComponent({
             style={{
               aspectRatio: aspectRatio.value,
             }}
-            sources={DataVideoSources.list}
+            sources={DataVideoSources.initialList}
+            fallbackSources={DataVideoSources.fallbackSources.value}
             sourceError={DataVideoSources.error.value}
             onSourceRetry={retryVideoSources}
             sourceErrorAction={transcode.sourceErrorAction.value}

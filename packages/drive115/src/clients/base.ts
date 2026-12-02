@@ -53,11 +53,12 @@ export class BaseApiClient {
     return this.guard(payload.then(raw => normalizeResponse<T>(raw, schema)), options)
   }
 
-  protected async guard<T>(payload: Promise<T>, options?: HandleOptions): Promise<T> {
+  protected async guard<T>(payload: Promise<T>, options?: HandleOptions, signal?: AbortSignal): Promise<T> {
     try {
       return await payload
     }
     catch (e) {
+      signal?.throwIfAborted()
       const err = toDrive115Error(e)
       if (!options?.silentGlobalError)
         await this.deps.onError?.(toResult(err))

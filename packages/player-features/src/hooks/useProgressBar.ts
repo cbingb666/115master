@@ -100,6 +100,8 @@ export function useProgressBar(options: ProgressBarOptions) {
   })
   /** 视频时长 */
   const duration = computed(() => options.playerCore.value?.duration ?? 0)
+  const isPositionPending = computed(() => isDragging.value || isSeeking.value)
+  const displayedProgress = computed(() => isPositionPending.value ? dragProgress.value : progressValue.value)
 
   /** 等待拖拽结束 */
   function waitDragEnd(): Promise<boolean> {
@@ -321,6 +323,8 @@ export function useProgressBar(options: ProgressBarOptions) {
     // 状态
     isDragging,
     isSeeking,
+    isPositionPending,
+    displayedProgress,
     isInProgressBar,
     isHovering,
     dragProgress,

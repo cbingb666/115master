@@ -4,12 +4,13 @@ import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } 
 import type { FileListHandle } from '@/components/FileList/FileList'
 import { SubtitlePreview } from '@115master/player-ui'
 import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Drawer, Empty, errorFeedback, FieldGroup, FieldRow, FileName, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip, useModalMonitor } from '@115master/ui'
-import { useMediaQuery } from '@vueuse/core'
+import { useMediaQuery, useScroll } from '@vueuse/core'
 import { computed, defineComponent, inject, onBeforeMount, onUnmounted, ref, shallowRef, Teleport, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { driveHistoryKey } from '@/app/driveHistory'
 import { useSiderFileActions } from '@/app/DriveLayout'
 import { useAppModal } from '@/app/modal'
+import { warmVideoPage } from '@/app/routes'
 import {
   ActionBar,
   FileFilterSelector,
@@ -44,6 +45,7 @@ import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
 import { createSearch, useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { I, Icon } from '@/icons'
 import { subtitleSourceLabel } from '@/pages/video/data/subtitleSourceLabel'
+import { prepareVideoIntent } from '@/pages/video/data/videoOpenIntent'
 import { useDriveStore } from '@/store/driveList'
 import { useShortcutStore } from '@/store/shortcutList'
 import { isActivelyTranscoding } from '@/transcode'
@@ -199,6 +201,18 @@ const Drive = defineComponent({
       tags: '标签筛选',
     })[more.value])
     const items = computed(() => store.items)
+    watch(() => store.active && !store.loading && items.value.some(item => item.iv === 1), (ready, _, cleanup) => {
+      if (!ready || document.hidden)
+        return
+      if (typeof window.requestIdleCallback === 'function') {
+        const idle = window.requestIdleCallback(warmVideoPage)
+        cleanup(() => window.cancelIdleCallback(idle))
+      }
+      else {
+        const timer = setTimeout(warmVideoPage, 0)
+        cleanup(() => clearTimeout(timer))
+      }
+    }, { immediate: true, flush: 'post' })
     const isSearch = computed(() => store.nav.area === 'search')
     const locations = useDriveFolderNames(() => store.active && isSearch.value)
     watch(() => [store.active, isSearch.value, store.nav.cid] as const, () => {
@@ -276,6 +290,7 @@ const Drive = defineComponent({
 
     const headerRef = shallowRef<HTMLElement>()
     const scrollRef = shallowRef<HTMLDivElement>()
+    const { isScrolling } = useScroll(scrollRef, { idle: 100 })
     const contentRef = shallowRef<HTMLDivElement>()
     const listRef = shallowRef<FileListHandle>()
     const headerHeight = useFixedHeaderHeight(headerRef, () => store.active)
@@ -315,6 +330,7 @@ const Drive = defineComponent({
       return openFilesItem(item, {
         router,
         alert: opts => modal.alert(opts),
+        onOpenVideo: item => prepareVideoIntent(item, 'open'),
         onPreview: preview,
         onSubtitlePreview: subtitlePreview.open,
         onExtract: actions.extract,
@@ -1105,7 +1121,7 @@ const Drive = defineComponent({
 
     function renderList(dragging: boolean) {
       const searchRecovery = isSearch.value && (store.error || (!store.loading && store.total === 0))
-      const videoPreview = store.active && !store.loading && !dragging && !modalActive.value
+      const videoPreview = store.active && !store.loading && !isScrolling.value && !dragging && !modalActive.value
         && !contextmenuShow.value && !pathMenuShow.value && !blankMenu.value && !moreOpen.value
         && !search.show.value && !inlineSearch.show.value && !subtitlePreview.previewId.value
       return (

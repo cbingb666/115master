@@ -60,6 +60,7 @@ export default defineComponent({
     driverOptions: Object as PropType<XPlayerProps['driverOptions']>,
     preparedPlayback: Object as PropType<XPlayerProps['preparedPlayback']>,
     sources: { type: Object as PropType<XPlayerProps['sources']>, required: true },
+    fallbackSources: Object as PropType<XPlayerProps['fallbackSources']>,
     sourceError: Error,
     onSourceRetry: Function as PropType<XPlayerProps['onSourceRetry']>,
     sourceErrorAction: Object as PropType<XPlayerProps['sourceErrorAction']>,

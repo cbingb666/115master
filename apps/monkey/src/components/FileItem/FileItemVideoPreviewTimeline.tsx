@@ -3,19 +3,19 @@ import type { PlaybackCore, SeekResult, VideoSource } from '@115master/player-se
 import type { TimelinePreviewHandle } from '@115master/player-ui'
 import type { EffectScope, PropType } from 'vue'
 import { useProgressBar } from '@115master/player-features'
-import { ProgressTrack, TimelinePreview } from '@115master/player-ui'
+import { ProgressTrack, TimelinePreview, TimelineSlider } from '@115master/player-ui'
 import { format } from '@115master/utils'
 import { computed, defineComponent, effectScope, onBeforeUnmount, shallowRef, watch } from 'vue'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
-import { useVideoThumbnails } from '@/hooks/videoThumbnails/useVideoThumbnails'
-
-const THUMBNAIL_PROFILE = { maxWidth: 640, maxHeight: 360, cacheBytes: 32 * 1024 * 1024 }
+import { usePlaybackThumbnails } from '@/hooks/videoThumbnails/usePlaybackThumbnails'
+import { loadVideoThumbnailSources } from '@/pages/video/data/useVideoSource'
+import { appLogger } from '@/utils/logger'
 
 interface ThumbnailSampler {
   scope: EffectScope
-  thumbnails: ReturnType<typeof useVideoThumbnails>
+  controller: AbortController
+  thumbnails: ReturnType<typeof usePlaybackThumbnails>
   initialized: Promise<void>
-  attempt: number
 }
 
 export default defineComponent({
@@ -23,202 +23,149 @@ export default defineComponent({
   props: {
     pickCode: { type: String, required: true },
     filename: { type: String, required: true },
-    previewHost: { type: Object as PropType<HTMLElement>, required: true },
-    core: { type: Object as PropType<PlaybackCore>, required: true },
-    signal: { type: Object as PropType<AbortSignal>, required: true },
-    sources: { type: Array as PropType<VideoSource[]>, required: true },
+    previewHost: Object as PropType<HTMLElement>,
+    duration: { type: Number, required: true },
+    core: Object as PropType<PlaybackCore>,
+    sources: Array as PropType<VideoSource[]>,
+    entryPointer: Object as PropType<PointerEvent>,
+    onSeek: { type: Function as PropType<(seconds: number) => Promise<SeekResult>>, required: true },
   },
   emits: {
     dragEnd: (_event: PointerEvent) => true,
-    dragging: (_dragging: boolean) => true,
-    positionChosen: () => true,
+    positionPendingChange: (_pending: boolean) => true,
   },
   setup(props, { emit }) {
-    const { signal, pickCode } = props
     const supportsFrames = typeof VideoDecoder === 'function' && typeof createImageBitmap === 'function'
-      && props.sources.some(source => source.type === 'hls')
     const preferences = usePlayerPreferences()
-    const time = computed(() => props.core.currentTime)
     const preview = shallowRef<TimelinePreviewHandle | null>(null)
     let observation: ThumbnailPreview = { kind: 'leave' }
-    let previewAttempt = 0
     let sampler: ThumbnailSampler | undefined
 
-    async function play() {
-      if (!signal.aborted)
-        await props.core.play()
-    }
-
-    function seek(seconds: number): Promise<SeekResult> {
-      if (signal.aborted)
-        return Promise.resolve('cancelled')
-
-      emit('positionChosen')
-      return props.core.seek(seconds)
-    }
-
-    function observe(next: ThumbnailPreview) {
-      if (next.kind === 'observe' && observation.kind === 'leave')
-        previewAttempt++
-      observation = next
-      sampler?.thumbnails.observePreview(pickCode, next)
-    }
-
-    function prepareSampler() {
-      const scope = effectScope(true)
-      return scope.run(() => {
-        const thumbnails = useVideoThumbnails({ profile: THUMBNAIL_PROFILE })
-        const initialized = thumbnails.initialize(pickCode, props.sources, preferences.value.thumbnailsSamplingInterval)
-        thumbnails.observePreview(pickCode, observation)
-        return { scope, thumbnails, attempt: previewAttempt, initialized }
-      })
-    }
-
-    const request: ThumbnailRequest = async (options) => {
-      if (options.signal?.aborted || signal.aborted)
-        return
-      if (options.type === 'Cache') {
-        if (sampler?.thumbnails.isInited.value)
-          return sampler.thumbnails.onThumbnailRequest({ ...options, id: pickCode })
-        return
-      }
-      let active = sampler ??= prepareSampler()
-      if (!active)
-        return
-      await active.initialized
-      if (options.signal?.aborted || signal.aborted || sampler !== active)
-        return
-      if (!active.thumbnails.isInited.value && active.attempt !== previewAttempt) {
-        active.scope.stop()
-        active = sampler = prepareSampler()
-        if (!active)
-          return
-        await active.initialized
-      }
-      return active.thumbnails.onThumbnailRequest({ ...options, id: pickCode })
-    }
-
     function disposeSampler() {
+      sampler?.controller.abort()
       sampler?.scope.stop()
       sampler = undefined
     }
 
+    function observe(next: ThumbnailPreview) {
+      observation = next
+      if (next.kind === 'leave' && !sampler?.thumbnails.isInited.value)
+        disposeSampler()
+      else
+        sampler?.thumbnails.observePreview(props.pickCode, next)
+    }
+
+    function prepareSampler() {
+      const scope = effectScope(true)
+      const controller = new AbortController()
+      return scope.run(() => {
+        const { pickCode } = props
+        const thumbnails = usePlaybackThumbnails()
+        const initialized = (async () => {
+          const readySources = props.sources?.filter(source => source.type === 'hls')
+          const sources = readySources?.length ? readySources : await loadVideoThumbnailSources(pickCode, controller.signal)
+          if (controller.signal.aborted || !sources.length)
+            return
+          const pending = thumbnails.initialize(pickCode, sources)
+          thumbnails.observePreview(pickCode, observation)
+          await pending
+        })()
+        return { scope, controller, thumbnails, initialized }
+      })
+    }
+
+    const request: ThumbnailRequest = async (options) => {
+      if (options.signal?.aborted || observation.kind === 'leave')
+        return
+      if (options.type === 'Cache' && sampler?.thumbnails.isInited.value)
+        return sampler?.thumbnails.onThumbnailRequest({ ...options, id: props.pickCode })
+      if (options.type === 'Cache')
+        return
+      const active = sampler ??= prepareSampler()
+      if (!active)
+        return
+      await active.initialized
+      if (options.signal?.aborted || sampler !== active)
+        return
+      return active.thumbnails.onThumbnailRequest({ ...options, id: props.pickCode })
+    }
+
     const timeline = useProgressBar({
       playerCore: shallowRef({
-        get currentTime() { return time.value },
-        get duration() { return props.core.duration },
-        get paused() { return props.core.paused },
-        pause: () => props.core.pause(),
-        play,
-        seek,
-        getRenderElement: () => signal.aborted ? null : props.core.getRenderElement(),
+        get currentTime() { return props.core?.currentTime ?? 0 },
+        get duration() { return props.duration },
+        get paused() { return props.core?.paused ?? true },
+        pause: () => props.core?.pause() ?? Promise.resolve(),
+        play: () => props.core?.play() ?? Promise.resolve(),
+        seek: seconds => props.onSeek(seconds),
+        getRenderElement: () => props.core?.getRenderElement() ?? null,
       }),
       getThumbnailPreview: () => supportsFrames ? observe : undefined,
-      setDragging: (dragging) => {
-        if (dragging)
-          previewAttempt++
-        emit('dragging', dragging)
-      },
-      onDragEnd: (event) => {
-        if (!timeline.isInProgressBar.value || event.type !== 'pointerup')
-          observe({ kind: 'leave' })
-        emit('dragEnd', event)
-      },
+      onDragEnd: event => emit('dragEnd', event),
     })
-    const isPositionPending = computed(() => timeline.isDragging.value || timeline.isSeeking.value)
-    const displayedTime = computed(() => isPositionPending.value
-      ? timeline.dragProgress.value / 100 * props.core.duration
-      : time.value)
+    const previewVisible = computed(() => timeline.isPreviewVisible.value || timeline.isDragging.value)
+    const previewPosition = computed(() => timeline.isDragging.value ? timeline.dragProgress.value : timeline.previewProgress.value)
+    const hoverPreview = computed(() => previewVisible.value && !timeline.isPositionPending.value)
+    const fraction = computed(() => Math.min(1, (hoverPreview.value ? previewPosition.value : timeline.displayedProgress.value) / 100))
 
     watch(preview, timeline.setThumbnailRef, { flush: 'sync' })
-    signal.addEventListener('abort', disposeSampler, { once: true })
-    onBeforeUnmount(() => {
-      signal.removeEventListener('abort', disposeSampler)
-      disposeSampler()
-    })
+    watch(timeline.isPositionPending, pending => emit('positionPendingChange', pending), { flush: 'sync' })
+    watch([() => props.entryPointer, timeline.progressBarWrapperRef], ([entry, element]) => {
+      if (entry && element && !timeline.isInProgressBar.value)
+        timeline.handleBarWrapperPointerEnter(entry)
+    }, { flush: 'post', immediate: true })
+    onBeforeUnmount(disposeSampler)
 
-    function pointerDown(event: PointerEvent) {
-      if (event.button !== 0 || !event.isPrimary || timeline.isDragging.value || !(event.currentTarget instanceof HTMLInputElement))
-        return
-      event.preventDefault()
-      event.currentTarget.focus({ preventScroll: true })
-      event.currentTarget.setPointerCapture(event.pointerId)
-      timeline.handleBarWrapperPointerDown(event)
+    function keyboardSeek(seconds: number) {
+      timeline.handleBarWrapperPointerLeave()
+      void props.onSeek(seconds).catch(error => appLogger.warn('视频快览跳转失败', error))
+      void props.core?.play().catch(error => appLogger.warn('恢复视频快览失败', error))
     }
 
-    function pointerMove(event: PointerEvent) {
-      if (!event.buttons && !timeline.isHovering.value)
-        timeline.handleBarWrapperPointerEnter(event)
-      else
-        timeline.handleBarWrapperPointerMove(event)
-    }
-
-    function keyboardSeek(event: Event) {
-      if (!timeline.isDragging.value && event.currentTarget instanceof HTMLInputElement) {
-        timeline.handleBarWrapperPointerLeave()
-        void seek(event.currentTarget.valueAsNumber).catch(() => {})
-        void play().catch(() => {})
-      }
-    }
-
-    return () => {
-      const dragging = timeline.isDragging.value
-      const previewVisible = timeline.isPreviewVisible.value || dragging
-      const previewPosition = dragging ? timeline.dragProgress.value : timeline.previewProgress.value
-      const hoverPreview = previewVisible && !isPositionPending.value
-      const fraction = hoverPreview ? previewPosition / 100 : Math.min(1, displayedTime.value / props.core.duration)
-      return (
-        <span class="group/seek pointer-events-auto absolute inset-x-0 bottom-0 h-7 touch-none text-white pointer-coarse:h-9">
-          <span aria-hidden="true" class="pointer-events-none absolute inset-0 bg-linear-to-t from-black/50" />
+    return () => (
+      <>
+        <span aria-hidden="true" class="pointer-events-none absolute inset-0 bg-linear-to-t from-black/50" />
+        <TimelineSlider
+          class="absolute inset-0 size-full outline-none"
+          progressBar={timeline}
+          label={`快览进度：${props.filename}`}
+          enabled
+          capturePointer
+          seekSeconds={preferences.value.seekSeconds}
+          valueText={(elapsed, duration) => `${format.durationFromSeconds(elapsed)} / ${format.durationFromSeconds(duration)}`}
+          onSeek={keyboardSeek}
+        >
           <span
             aria-hidden="true"
             class={[
               'pointer-events-none absolute inset-x-0 rounded-full group-has-[:focus-visible]/seek:outline-2 group-has-[:focus-visible]/seek:outline-offset-1 group-has-[:focus-visible]/seek:outline-current',
-              previewVisible
+              previewVisible.value
                 ? 'bottom-2 h-1'
                 : 'bottom-0 h-0.5 group-has-[:focus-visible]/seek:bottom-2 group-has-[:focus-visible]/seek:h-1',
             ]}
           >
-            <ProgressTrack layout="card" fraction={fraction} pending={isPositionPending.value || hoverPreview} />
+            <ProgressTrack layout="card" fraction={fraction.value} pending={timeline.isPositionPending.value || hoverPreview.value} />
           </span>
-          {!previewVisible && (
-            <span aria-hidden="true" class="ui-surface-overlay rounded-field pointer-events-none absolute right-2 bottom-2 px-1.5 py-0.5 text-xs leading-tight tabular-nums">
-              {format.durationFromSeconds(Math.ceil(Math.max(0, props.core.duration - time.value)))}
-            </span>
-          )}
-          <input
-            ref={timeline.progressBarWrapperRef}
-            type="range"
-            class="absolute inset-0 size-full cursor-pointer touch-none opacity-0"
-            aria-label={`快览进度：${props.filename}`}
-            aria-valuetext={`${format.durationFromSeconds(displayedTime.value)} / ${format.durationFromSeconds(props.core.duration)}`}
-            min={0}
-            max={props.core.duration}
-            step="any"
-            value={displayedTime.value}
-            onInput={keyboardSeek}
-            onPointerdown={pointerDown}
-            onPointerenter={(event) => {
-              if (!event.buttons || timeline.isDragging.value)
-                timeline.handleBarWrapperPointerEnter(event)
-            }}
-            onPointermove={pointerMove}
-            onPointerleave={timeline.handleBarWrapperPointerLeave}
-            onLostpointercapture={timeline.cancelDrag}
-          />
+        </TimelineSlider>
+        {!previewVisible.value && (
+          <span aria-hidden="true" class="ui-surface-overlay rounded-field pointer-events-none absolute right-2 bottom-2 px-1.5 py-0.5 text-xs leading-tight tabular-nums">
+            {format.durationFromSeconds(Math.ceil(Math.max(0, props.duration - (props.core?.currentTime ?? 0))))}
+          </span>
+        )}
+        {(previewVisible.value || timeline.isSeeking.value) && (
           <TimelinePreview
             ref={preview}
             hoverInViewport
             previewHost={props.previewHost}
             progressBar={timeline}
-            visible={previewVisible}
-            position={previewPosition}
+            visible={previewVisible.value}
+            position={previewPosition.value}
             time={timeline.previewTime.value}
             progressBarWidth={timeline.progressBarWidth.value}
             request={supportsFrames ? request : undefined}
           />
-        </span>
-      )
-    }
+        )}
+      </>
+    )
   },
 })

@@ -134,7 +134,7 @@ vi.mock('@/utils/logger', () => {
 vi.mock('../useSubtitleImport', () => ({ useSubtitleImport: () => ({ pick: vi.fn() }) }))
 vi.mock('../data/useVideoSource', async () => {
   const { ref } = await import('vue')
-  return { useDataVideoSources: () => ({ list: ref([]), error: ref(undefined), fetch: vi.fn().mockResolvedValue([]), clear: vi.fn() }) }
+  return { useDataVideoSources: () => ({ list: ref([]), initialList: ref([]), fallbackSources: ref(), error: ref(undefined), fetch: vi.fn().mockResolvedValue([]), clear: vi.fn() }) }
 })
 vi.mock('@/hooks/videoThumbnails/useVideoThumbnails', async () => {
   const { ref } = await import('vue')

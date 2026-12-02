@@ -5,7 +5,7 @@ import type { FileDndSourceBindings, FileDndTargetBindings } from '../FileDnd'
 import type { FileItemVideoPreviewHandle } from './FileItemVideoPreview'
 import { Button, FileName } from '@115master/ui'
 import { unrefElement, useMediaQuery } from '@vueuse/core'
-import { computed, defineComponent, inject, shallowRef, watch } from 'vue'
+import { computed, defineComponent, inject, onBeforeUnmount, shallowRef, watch } from 'vue'
 import { routerKey } from 'vue-router'
 import { router as applicationRouter } from '@/app/router'
 import FilePathSummary from '@/components/FilePath/FilePathSummary'
@@ -14,6 +14,7 @@ import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { isVideoCoverNotTranscodedError } from '@/hooks/useVideoCover'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { I, Icon } from '@/icons'
+import { prepareVideoIntent } from '@/pages/video/data/videoOpenIntent'
 import { openVideoFromPreview } from '@/pages/video/data/videoPreviewHandoff'
 import { isUntranscodedVideo } from '@/transcode'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
@@ -26,6 +27,8 @@ import FileItemThumbnail from './FileItemThumbnail'
 import FileItemVideoPreview from './FileItemVideoPreview'
 import { useFileItem } from './useFileItem'
 import './search.css'
+
+const VIDEO_INTENT_DELAY = 100
 
 const FileItem = defineComponent({
   name: 'FileItem',
@@ -169,6 +172,10 @@ const FileItem = defineComponent({
       order: props.order,
       asc: props.asc,
       onPreview: props.onPreview,
+      onOpenVideo: (item) => {
+        if (props.videoPreview !== undefined)
+          prepareVideoIntent(item, 'open')
+      },
       onSubtitlePreview: props.onSubtitlePreview,
       onExtract: props.onExtract,
     })
@@ -183,11 +190,45 @@ const FileItem = defineComponent({
       ? { type: 'button' as const, disabled: props.disabled }
       : link.value)
     const previewPlaybackActive = shallowRef(false)
+    const previewHovered = shallowRef(false)
     const hideCardActions = computed(() => props.viewType === 'card' && previewPlaybackActive.value)
     const canHover = useMediaQuery('(hover: hover)')
     const videoPreviewRef = shallowRef<FileItemVideoPreviewHandle>()
     const hoverSelect = computed(() => props.viewType === 'list' && !props.pathSelect && canHover.value)
     const reserveCheckboxSpace = computed(() => props.viewType === 'list' && !props.pathSelect && (props.selectMode || hoverSelect.value))
+    const canPrefetch = computed(() => props.videoPreview && isVideo.value && inViewport.value
+      && !props.disabled && !props.pathSelect && !props.selectMode && !props.dragging && !props.menuOpen)
+    let intent: { type: 'pointer' | 'focus', timer: ReturnType<typeof setTimeout> } | undefined
+
+    function cancelIntent(type?: 'pointer' | 'focus') {
+      if (intent && (!type || intent.type === type)) {
+        clearTimeout(intent.timer)
+        intent = undefined
+      }
+    }
+
+    function armIntent(type: 'pointer' | 'focus') {
+      if (!canPrefetch.value || document.hidden || intent?.type === type)
+        return
+      cancelIntent()
+      const timer = setTimeout(() => {
+        if (canPrefetch.value && !document.hidden)
+          prepareVideoIntent(props.data, 'hover')
+      }, VIDEO_INTENT_DELAY)
+      intent = { type, timer }
+    }
+
+    function handlePointerOver(event: PointerEvent) {
+      if (event.pointerType === 'touch' || event.buttons)
+        return
+      if (event.target instanceof Element && event.target.closest('button, input, label, [data-file-tag], [data-video-preview-timeline]'))
+        cancelIntent('pointer')
+      else
+        armIntent('pointer')
+    }
+
+    watch([canPrefetch, () => props.data.pc, () => props.videoPreviewScope], () => cancelIntent(), { flush: 'sync' })
+    onBeforeUnmount(() => cancelIntent())
 
     watch([inViewport, () => props.search, parent], ([visible, searching]) => {
       if (visible && searching)
@@ -195,6 +236,7 @@ const FileItem = defineComponent({
     }, { immediate: true })
 
     function handleClick(event: MouseEvent) {
+      cancelIntent()
       if (props.disabled) {
         event.preventDefault()
         return
@@ -320,6 +362,11 @@ const FileItem = defineComponent({
           {...actionProps.value}
           draggable={false}
           onClickCapture={handleActionClick}
+          onFocus={(event: FocusEvent) => {
+            if (event.target instanceof Element && event.target.matches(':focus-visible'))
+              armIntent('focus')
+          }}
+          onBlur={() => cancelIntent('focus')}
         >
           {content}
         </ItemAction.value>
@@ -387,6 +434,8 @@ const FileItem = defineComponent({
                 ref={videoPreviewRef}
                 pickCode={pickCode}
                 filename={props.data.n}
+                duration={props.data.play_long}
+                hovered={previewHovered.value}
                 scope={props.videoPreviewScope}
                 enabled={props.videoPreview && inViewport.value && !props.disabled && !props.selectMode && !props.dragging && !props.menuOpen}
                 onPlaybackActiveChange={(active) => { previewPlaybackActive.value = active }}
@@ -430,11 +479,21 @@ const FileItem = defineComponent({
             aria-posinset={props.index + 1}
             aria-setsize={props.setsize || undefined}
             role="listitem"
-            onPointerleave={() => videoPreviewRef.value?.leave()}
+            onPointerenter={(event) => {
+              if (props.viewType === 'card' && canPrefetch.value && !event.buttons && event.pointerType !== 'touch')
+                previewHovered.value = true
+            }}
+            onPointerdown={() => cancelIntent()}
+            onPointerover={handlePointerOver}
+            onPointerleave={() => {
+              previewHovered.value = false
+              cancelIntent('pointer')
+              videoPreviewRef.value?.leave()
+            }}
             onClick={(event) => {
               if (event.defaultPrevented)
                 return
-              if (event.target instanceof Element && event.target.closest('a, button, input, label'))
+              if (event.target instanceof Element && event.target.closest('a, button, input, label, [data-video-preview-timeline]'))
                 return
               handleClick(event)
             }}

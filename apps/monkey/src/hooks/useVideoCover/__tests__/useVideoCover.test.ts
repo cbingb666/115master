@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, shallowRef } from 'vue'
+import { clearVideoSourceRequests } from '@/pages/video/data/videoSourceRequests'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
 import { drive115 } from '@/utils/drive115Instance'
 import {
@@ -87,6 +88,7 @@ beforeEach(() => {
 afterEach(async () => {
   apps.splice(0).forEach(app => app.unmount())
   clearRecentVideoCovers()
+  clearVideoSourceRequests()
   // Drain old requests too, so failures on the unpatched code do not occupy later tests' slots.
   pending.splice(0).forEach(request => request.resolve(html()))
   await flush()
@@ -135,7 +137,7 @@ describe('封面加载的网络等待与任务生命周期', () => {
     expect(isVideoCoverNotTranscodedError(new Error(VIDEO_COVER_NOT_TRANSCODED_MESSAGE))).toBe(true)
     expect(isVideoCoverNotTranscodedError(new Error('其他错误'))).toBe(false)
     expect(pending[1]?.url).toBe('https://webapi.115.com/files/video?pickcode=synthetic-video&share_id=&local=0')
-    expect(pending[1]?.signal).toBe(pending[0]?.signal)
+    expect(pending[1]?.signal.aborted).toBe(false)
     expect(item.videoCover.isLoading).toBe(false)
   })
 

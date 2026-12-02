@@ -5,6 +5,7 @@ import { usePlayerContext } from '../../hooks/usePlayerProvide'
 import Thumbnail from '../Thumbnail/index'
 import { ProgressTrack } from './ProgressTrack'
 import ThumbnailDebugRuler from './ThumbnailDebugRuler'
+import { TimelineSlider } from './TimelineSlider'
 
 export function PipProgressBar({ timeline }: { timeline: ReturnType<typeof usePipProgress> }) {
   const enabled = timeline.canSeek.value
@@ -51,62 +52,19 @@ export default defineComponent({
 
     /** 从 hook 中解构所有需要的状态和方法 */
     const {
-      progressBarWrapperRef,
       progressBarWidth,
-      progressValue,
+      displayedProgress,
       isDragging,
-      isSeeking,
+      isPositionPending,
       dragProgress,
       previewTime,
       previewProgress,
       isPreviewVisible,
-      duration,
-      handleBarWrapperPointerDown,
-      handleBarWrapperPointerEnter,
-      handleBarWrapperPointerMove,
-      handleBarWrapperPointerLeave,
       setThumbnailRef,
     } = progressBar
 
-    const isPositionPending = computed(() => isDragging.value || isSeeking.value)
-    const displayedProgress = computed(() => isPositionPending.value ? dragProgress.value : progressValue.value)
-    const seekDuration = computed(() => Number.isFinite(duration.value) && duration.value > 0 ? duration.value : 0)
-    const canSeek = computed(() => canplay.value && seekDuration.value > 0)
-    const elapsed = computed(() => {
-      const fraction = displayedProgress.value / 100
-      return Number.isFinite(fraction) ? Math.max(0, Math.min(1, fraction)) * seekDuration.value : 0
-    })
-
-    function handleKey(event: KeyboardEvent) {
-      const core = playerCore.value
-      if (!core || !canSeek.value || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
-        return
-
-      const step = Math.max(1, Math.min(300, rootProps.seekSeconds))
-      let target: number
-      switch (event.key) {
-        case 'ArrowLeft':
-        case 'ArrowDown':
-          target = elapsed.value - step
-          break
-        case 'ArrowRight':
-        case 'ArrowUp':
-          target = elapsed.value + step
-          break
-        case 'Home':
-          target = 0
-          break
-        case 'End':
-          target = seekDuration.value
-          break
-        default:
-          return
-      }
-
-      event.preventDefault()
-      event.stopPropagation()
-      if (!isDragging.value)
-        void core.seek(Math.max(0, Math.min(seekDuration.value, target))).catch(error => logger.warn('进度条跳转失败', error))
+    function seek(seconds: number) {
+      void playerCore.value?.seek(seconds).catch(error => logger.warn('进度条跳转失败', error))
     }
 
     /** 将 thumbnailRef 传递给 hook */
@@ -122,34 +80,29 @@ export default defineComponent({
         data-dragging={isDragging.value}
         data-canplay={canplay.value}
       >
-        {/* 进度条外容器 */}
-        <div
-          ref={props.immersive ? undefined : progressBarWrapperRef}
-          data-app-player-progress-track=""
-          class={['relative flex items-center', props.immersive ? 'h-1' : 'rounded-field h-10 touch-none cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white']}
-          {...(!props.immersive && {
-            'role': 'slider',
-            'tabindex': canSeek.value ? 0 : -1,
-            'aria-label': '播放进度',
-            'aria-disabled': !canSeek.value,
-            'aria-valuemin': 0,
-            'aria-valuemax': seekDuration.value,
-            'aria-valuenow': elapsed.value,
-            'aria-valuetext': format.durationFromSeconds(elapsed.value),
-            'onKeydown': handleKey,
-            'onPointerdown': canSeek.value ? handleBarWrapperPointerDown : undefined,
-            'onPointerenter': handleBarWrapperPointerEnter,
-            'onPointermove': handleBarWrapperPointerMove,
-            'onPointerleave': handleBarWrapperPointerLeave,
-          })}
-        >
-          <ProgressTrack
-            layout={props.immersive ? 'immersive' : 'main'}
-            fraction={displayedProgress.value / 100}
-            pending={isPositionPending.value}
-            preview={props.immersive ? undefined : { visible: isPreviewVisible.value && !isDragging.value, fraction: previewProgress.value / 100 }}
-          />
-        </div>
+        {props.immersive
+          ? (
+              <div class="relative flex h-1 items-center" data-app-player-progress-track="">
+                <ProgressTrack layout="immersive" fraction={displayedProgress.value / 100} pending={isPositionPending.value} />
+              </div>
+            )
+          : (
+              <TimelineSlider
+                class="rounded-field relative h-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
+                progressBar={progressBar}
+                label="播放进度"
+                enabled={canplay.value}
+                seekSeconds={rootProps.seekSeconds}
+                onSeek={seek}
+              >
+                <ProgressTrack
+                  layout="main"
+                  fraction={displayedProgress.value / 100}
+                  pending={isPositionPending.value}
+                  preview={{ visible: isPreviewVisible.value && !isDragging.value, fraction: previewProgress.value / 100 }}
+                />
+              </TimelineSlider>
+            )}
         {!props.immersive && rootProps.thumbnailDebug && <ThumbnailDebugRuler snapshot={rootProps.thumbnailDebug} timelineDuration={playerCore.value?.duration} />}
         {/* 缩略图预览 */}
         {!props.immersive && (

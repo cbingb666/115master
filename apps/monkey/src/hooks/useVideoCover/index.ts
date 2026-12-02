@@ -4,6 +4,7 @@ import { Core } from '@115master/drive115'
 import { image as imageUtil } from '@115master/utils'
 import { useDebounceFn, useElementVisibility, useEventListener, useThrottleFn } from '@vueuse/core'
 import { computed, onUnmounted, reactive, shallowRef, watch } from 'vue'
+import { hlsSourceRequests } from '@/pages/video/data/videoSourceRequests'
 import { videoCoverCache } from '@/utils/cache'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
 import { drive115 } from '@/utils/drive115Instance'
@@ -229,14 +230,14 @@ async function confirmNotTranscoded(pickCode: string, signal: AbortSignal): Prom
 
 async function getCoverSource(pickCode: string, signal: AbortSignal): Promise<string> {
   let fallbackError: unknown
-  const sources = await drive115.video.getM3u8(pickCode, signal).catch((error: unknown) => {
-    if (error instanceof Core.Drive115Error && error.statusCode === 403) {
+  const sources = await hlsSourceRequests.get(pickCode, 'preview', signal).catch((error: unknown) => {
+    if (error instanceof Core.Drive115Error && error.statusCode === 403 && error.code === Core.Drive115ErrorCode.NetworkError) {
       fallbackError = error
       return undefined
     }
     throw error
   })
-  const source = sources?.sort((a, b) => a.quality - b.quality)[0]
+  const source = sources && [...sources].sort((a, b) => a.quality - b.quality)[0]
   if (source)
     return source.url
   if (await confirmNotTranscoded(pickCode, signal))
@@ -501,6 +502,7 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
     error.value = undefined
   }
   const retry = () => {
+    hlsSourceRequests.invalidate(request.value.pickCode)
     reset()
     return getData(false, true)
   }

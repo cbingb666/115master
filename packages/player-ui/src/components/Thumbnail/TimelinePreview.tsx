@@ -9,8 +9,8 @@ import { LoadingAnimation } from '../Loading'
 
 type VideoPreviewState
   = | { kind: 'hidden' }
-    | { kind: 'hovering', frame: NonNullable<ThumbnailFrame> }
-    | { kind: 'dragging', frame: ThumbnailFrame, loading: boolean }
+    | { kind: 'loading', frame: ThumbnailFrame }
+    | { kind: 'frame', frame: NonNullable<ThumbnailFrame> }
     | { kind: 'handoff', frame: NonNullable<ThumbnailFrame> }
 
 export interface TimelinePreviewHandle {
@@ -80,23 +80,24 @@ export const TimelinePreview = defineComponent({
     const dragPresentedFrame = shallowRef<ThumbnailFrame>()
     const handoffFrame = shallowRef<ThumbnailFrame>()
     const videoPreviewState = computed<VideoPreviewState>(() => {
-      if (!hasThumbnailRequest.value)
-        return { kind: 'hidden' }
-      if (progressBar.isDragging.value) {
-        const frame = dragVideoFrame.value
-        const loading = isLoadingPreview.value && (!props.hoverInViewport || !frame)
-        return frame || loading ? { kind: 'dragging', frame, loading } : { kind: 'hidden' }
+      const dragging = progressBar.isDragging.value
+      if (!dragging && progressBar.isSeeking.value) {
+        const frame = hasThumbnailRequest.value ? handoffFrame.value : undefined
+        if (frame)
+          return { kind: 'handoff', frame }
+        if (props.hoverInViewport)
+          return { kind: 'loading', frame: undefined }
       }
-      if (progressBar.isSeeking.value && handoffFrame.value)
-        return { kind: 'handoff', frame: handoffFrame.value }
-      if (props.hoverInViewport && props.visible && thumb.renderImage.value && !thumb.error.value)
-        return { kind: 'hovering', frame: thumb.renderImage.value }
-      return { kind: 'hidden' }
+      if (!hasThumbnailRequest.value || !(dragging || props.hoverInViewport) || !props.visible || thumb.error.value)
+        return { kind: 'hidden' }
+      const frame = dragging ? dragVideoFrame.value : thumb.renderImage.value
+      if (isLoadingPreview.value)
+        return { kind: 'loading', frame }
+      return frame ? { kind: 'frame', frame } : { kind: 'hidden' }
     })
     const videoPreviewVisible = computed(() => videoPreviewState.value.kind !== 'hidden')
-    const videoImage = computed(() => videoPreviewState.value.kind === 'hidden' ? undefined : videoPreviewState.value.frame)
-    const videoLoading = computed(() => videoPreviewState.value.kind === 'dragging' && videoPreviewState.value.loading)
-    const videoCheckingCache = computed(() => videoPreviewState.value.kind === 'dragging' && isCheckingCache.value)
+    const videoImage = computed(() => 'frame' in videoPreviewState.value ? videoPreviewState.value.frame : undefined)
+    const videoLoading = computed(() => videoPreviewState.value.kind === 'loading')
     const hoverFrame = useRenderThumbnail(
       thumbnailCanvas,
       hoverImageVisible,
@@ -105,22 +106,27 @@ export const TimelinePreview = defineComponent({
       isCheckingCache,
       computed(() => props.zoomedPreview !== undefined),
     )
-    const videoFrame = useRenderThumbnail(videoCanvas, videoPreviewVisible, videoImage, videoLoading, videoCheckingCache)
-    let hoveredVideoFrame: ThumbnailFrame
-    watch([videoFrame, () => videoPreviewState.value.kind], ([frame, kind]) => {
-      hoveredVideoFrame = kind === 'hovering' ? frame : undefined
+    const videoFrame = useRenderThumbnail(videoCanvas, videoPreviewVisible, videoImage, videoLoading, isCheckingCache)
+    const hoveredVideoFrame = shallowRef<ThumbnailFrame>()
+    watch([videoFrame, () => videoPreviewState.value.kind, progressBar.isDragging], ([frame, kind, dragging]) => {
+      if (!props.hoverInViewport || dragging || kind === 'hidden' || kind === 'handoff')
+        hoveredVideoFrame.value = undefined
+      else if (kind === 'frame')
+        hoveredVideoFrame.value = frame
     }, { flush: 'post' })
     const previewFrame = computed(() => {
       if (progressBar.isDragging.value)
         return dragPresentedFrame.value
-      return props.hoverInViewport ? videoFrame.value : hoverFrame.value
+      if (!props.hoverInViewport)
+        return hoverFrame.value
+      return videoLoading.value ? hoveredVideoFrame.value : videoFrame.value
     })
     watch(progressBar.isDragging, (dragging) => {
       if (!dragging)
         return
-      dragPresentedFrame.value = props.hoverInViewport ? hoveredVideoFrame : hoverFrame.value
+      dragPresentedFrame.value = props.hoverInViewport ? hoveredVideoFrame.value : hoverFrame.value
       if (props.hoverInViewport)
-        dragVideoFrame.value = hoveredVideoFrame
+        dragVideoFrame.value = hoveredVideoFrame.value
       handoffFrame.value = undefined
     }, { flush: 'sync' })
     watch(progressBar.isSeeking, (seeking) => {
@@ -135,7 +141,7 @@ export const TimelinePreview = defineComponent({
         dragPresentedFrame.value = undefined
     })
     const retainedFrames = new Map<NonNullable<ThumbnailFrame>, () => void>()
-    watch([thumb.renderImage, dragVideoFrame, hoverFrame, videoFrame, dragPresentedFrame, handoffFrame], (frames) => {
+    watch([thumb.renderImage, dragVideoFrame, hoverFrame, videoFrame, hoveredVideoFrame, dragPresentedFrame, handoffFrame], (frames) => {
       const current = new Set(frames)
       for (const frame of current) {
         if (frame?.retain && !retainedFrames.has(frame))
@@ -502,6 +508,7 @@ export const TimelinePreview = defineComponent({
           }, DEBOUNCE_TIME)
           void updateThumbnail(hoverTime, false, requestRevision)
         },
+        { immediate: true },
       )
       return { cancelUpdate }
     }
@@ -540,7 +547,7 @@ export const TimelinePreview = defineComponent({
                 width={videoImage.value?.img.width ?? DEFAULT_WIDTH}
                 height={videoImage.value?.img.height ?? DEFAULT_HEIGHT}
                 role="img"
-                aria-label={videoPreviewState.value.kind === 'hovering' ? '进度预览' : '拖动预览'}
+                aria-label={progressBar.isDragging.value || videoPreviewState.value.kind === 'handoff' ? '拖动预览' : '进度预览'}
               />
               {(videoPreviewState.value.kind === 'handoff' || videoLoading.value) && <LoadingAnimation label="预览加载中" />}
             </div>

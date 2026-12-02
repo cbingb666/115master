@@ -1,25 +1,58 @@
 import type { Drive115Response } from '../../core/response.ts'
+import type { HandleOptions } from '../base.ts'
 import type { Req, Res } from './index.ts'
 import type { DownloadResult, M3u8Item } from './model.ts'
 import { Drive115Error, Drive115ErrorCode } from '../../core/error.ts'
-import { normalizeResponse } from '../../core/response.ts'
+import { checkWafResponse, normalizeResponse, readResponseText } from '../../core/response.ts'
 import { URL_115 } from '../../share/constant.ts'
 import { BaseApiClient } from '../base.ts'
 import { QUALITY_CODE_MAP, TRANSCODE_BATCH_LIMIT } from './constant.ts'
 import { DownloadResultSchema, TranscodeBatchFileIdsSchema, TranscodeCandidatesResponseSchema, TranscodeSubmissionResponseSchema } from './schema.ts'
 import { getXUrl } from './url.ts'
 
+interface DownloadOptions extends HandleOptions {
+  allowFallback?: boolean
+}
+
+function parseVideoJson(response: Response, text: string, requestUrl: string): unknown {
+  try {
+    return JSON.parse(text)
+  }
+  catch {
+    checkWafResponse(response, text, requestUrl)
+    return undefined
+  }
+}
+
+async function readDownloadResponse<T>(response: Response, url: string, signal?: AbortSignal, observe?: (payload: unknown) => void): Promise<Drive115Response<T>> {
+  const text = await readResponseText(response, signal, url)
+  const payload = parseVideoJson(response, text, url)
+  if (payload !== undefined)
+    observe?.(payload)
+  if (response.ok)
+    return normalizeResponse<T>(payload, undefined, response)
+
+  if (payload && typeof payload === 'object')
+    normalizeResponse(payload, undefined, response)
+  throw new Drive115Error(`HTTP ${response.status}`, Drive115ErrorCode.NetworkError, {
+    url,
+    statusCode: response.status,
+    retryable: response.status >= 500,
+  })
+}
+
 /**
  * 视频相关 API
  */
 export class VideoApiClient extends BaseApiClient {
   /** 获取原文件地址 (普通下载，有限制下载大小) */
-  async webApiFilesDownload(pickcode: string, signal?: AbortSignal): Promise<DownloadResult> {
-    const res = await this.handle<Res.FilesDownload>(
-      this.fetchRequest.get(
-        new URL(`/files/download?pickcode=${pickcode}`, URL_115.WEB_API).href,
-        { signal },
-      ).then(r => r.json()),
+  async webApiFilesDownload(pickcode: string, signal?: AbortSignal, options?: HandleOptions): Promise<DownloadResult> {
+    signal?.throwIfAborted()
+    const url = new URL(`/files/download?pickcode=${pickcode}`, URL_115.WEB_API).href
+    const res = await this.guard(
+      this.fetchRequest.get(url, { signal }).then(response => readDownloadResponse<Res.FilesDownload>(response, url, signal)),
+      options,
+      signal,
     )
 
     if (!res.state || !res.file_url) {
@@ -40,23 +73,23 @@ export class VideoApiClient extends BaseApiClient {
   async proPostAppChromeDownurl(
     pickcode: string,
     signal?: AbortSignal,
+    options?: HandleOptions,
   ): Promise<DownloadResult> {
+    signal?.throwIfAborted()
     const { tm, encoded, encodedData: data } = this.proApiEncodeData({ pickcode })
-
-    const result = await this.guard(this.postDecoded(
-      new URL(`/app/chrome/downurl?t=${tm}&c=9999`, URL_115.PRO_API).href,
-      { body: data, signal },
-      async (response, observe) => {
-        const payload: unknown = await response.json()
-        observe(payload)
-        const res = normalizeResponse<Res.FilesAppChromeDownurl>(payload)
+    const url = new URL(`/app/chrome/downurl?t=${tm}&c=9999`, URL_115.PRO_API).href
+    const result = await this.guard(
+      this.postDecoded(url, { body: data, signal }, async (response, observe): Promise<unknown> => {
+        const res = await readDownloadResponse<Res.FilesAppChromeDownurl>(response, url, signal, observe)
         if (!res.state)
           throw new Drive115Error('获取下载地址失败', Drive115ErrorCode.Unknown)
 
-        return JSON.parse(this.crypto115.m115_decode(res.data, encoded.key)) as Record<string, unknown>
-      },
-    ))
-    const entry = Object.entries(result)[0]
+        return JSON.parse(this.crypto115.m115_decode(res.data, encoded.key))
+      }),
+      options,
+      signal,
+    )
+    const entry = result && typeof result === 'object' ? Object.entries(result)[0] : undefined
     const value = entry?.[1]
     const parsed = DownloadResultSchema.safeParse(entry && value && typeof value === 'object'
       ? { ...value, ...(/^\d+$/.test(entry[0]) ? { file_id: entry[0] } : {}) }
@@ -118,18 +151,26 @@ export class VideoApiClient extends BaseApiClient {
   }
 
   /** 解析 m3u8 列表 */
-  async getM3u8Info(url: string, signal?: AbortSignal): Promise<M3u8Item[]> {
+  async getM3u8Info(url: string, signal?: AbortSignal, options?: HandleOptions): Promise<M3u8Item[]> {
     signal?.throwIfAborted()
-    const response = await this.fetchRequest.get(url, {
+    const request = this.fetchRequest.get(url, {
       signal,
       headers: {
         'Content-Type': 'application/json',
       },
+    }).then(async (response) => {
+      const htmlText = (await readResponseText(response, signal, url)).trim()
+      if (!response.ok || !htmlText.startsWith('#EXTM3U')) {
+        const payload = parseVideoJson(response, htmlText, url)
+        if (payload && typeof payload === 'object')
+          normalizeResponse(payload, undefined, response)
+      }
+      return { response, htmlText }
     })
+    const { response, htmlText } = await this.guard(request, options, signal)
 
     signal?.throwIfAborted()
     if (!response.ok) {
-      void response.body?.cancel().catch(() => {})
       throw new Drive115Error(
         `视频播放源加载失败（HTTP ${response.status}）`,
         Drive115ErrorCode.NetworkError,
@@ -137,30 +178,17 @@ export class VideoApiClient extends BaseApiClient {
       )
     }
 
-    const htmlText = (await response.text()).trim()
-    signal?.throwIfAborted()
     const unavailableSource = () => new Drive115Error(
       '未获取到可用的视频播放源',
       Drive115ErrorCode.DecodeError,
       { url },
     )
-    if (!htmlText.startsWith('#EXTM3U')) {
-      let res: unknown
-      try {
-        res = JSON.parse(htmlText)
-      }
-      catch {
-        throw unavailableSource()
-      }
-
-      if (res && typeof res === 'object')
-        await this.handle<Res.VideoM3u8>(Promise.resolve(res))
+    if (!htmlText.startsWith('#EXTM3U'))
       throw unavailableSource()
-    }
     const lines = htmlText.split('\n')
     const m3u8List: M3u8Item[] = []
 
-    htmlText.split('\n').forEach((line, index) => {
+    lines.forEach((line, index) => {
       if (line.includes('NAME="')) {
         const extXStreamInf = line.match(/#EXT-X-STREAM-INF/)
         if (extXStreamInf) {
@@ -190,23 +218,30 @@ export class VideoApiClient extends BaseApiClient {
   }
 
   /** 获取 m3u8 列表 */
-  async getM3u8(pickcode: string, signal?: AbortSignal): Promise<M3u8Item[]> {
+  async getM3u8(pickcode: string, signal?: AbortSignal, options?: HandleOptions): Promise<M3u8Item[]> {
     const url = this.getM3u8Url(pickcode)
-    return this.getM3u8Info(url, signal)
+    return this.getM3u8Info(url, signal, options)
   }
 
   /** 获取下载地址 */
-  async getFileDownloadUrl(pickcode: string, signal?: AbortSignal): Promise<DownloadResult> {
+  async getFileDownloadUrl(pickcode: string, signal?: AbortSignal, options?: DownloadOptions): Promise<DownloadResult> {
     signal?.throwIfAborted()
     try {
-      return await this.proPostAppChromeDownurl(pickcode, signal)
+      return await this.proPostAppChromeDownurl(pickcode, signal, options)
     }
     catch (error) {
       signal?.throwIfAborted()
+      if (options?.allowFallback === false)
+        throw error
+      if (error instanceof Drive115Error && (
+        error.code === Drive115ErrorCode.RateLimited || error.action === 'relogin' || error.action === 'verify'
+      )) {
+        throw error
+      }
       if (this.deps.allowDownloadFallback?.(error) === false)
         throw error
       this.deps.logger?.warn('第一种获取下载链接失败')
-      return await this.webApiFilesDownload(pickcode, signal)
+      return await this.webApiFilesDownload(pickcode, signal, options)
     }
   }
 

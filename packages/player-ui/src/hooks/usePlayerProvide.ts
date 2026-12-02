@@ -118,6 +118,7 @@ export function usePlayerProvide(
   const source = usePlaybackSession({
     mediaId: () => rootProps.mediaId,
     sources: () => rootProps.sources.value,
+    fallbackSources: () => rootProps.fallbackSources,
     sourceError: () => rootProps.sourceError,
     startTime: () => rootProps.startTime ?? 0,
     preferredCore: () => rootProps.preferredCore,

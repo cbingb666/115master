@@ -10,6 +10,7 @@ import { useNativePlayerCore } from './useNativePlayerCore.js'
 
 export { getAvPlayerRuntimeItems } from './avPlayerRuntimeInfo.js'
 export type { PlayerDriverEnvironment } from './environment.js'
+export { loadAvPlayerModule } from './libmedia.js'
 
 export function supportsHls(): boolean {
   return Hls.isSupported()

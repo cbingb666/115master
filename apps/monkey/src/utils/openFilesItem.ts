@@ -37,6 +37,7 @@ export function resolveFileLink(item: Share.Entity.FilesItem): FileLink | undefi
 export interface OpenFilesItemCtx {
   router: { push: (to: string) => void }
   alert: (opts: { title?: string, content: string, confirmText?: string }) => void
+  onOpenVideo?: (item: Share.Entity.FilesItem) => void
   onPreview?: (item: Share.Entity.FilesItem) => void
   onSubtitlePreview?: (item: Share.Entity.FilesItem) => void
   onExtract?: (item: Share.Entity.FilesItem) => void | Promise<void>
@@ -58,6 +59,8 @@ export async function openFilesItem(
   const link = resolveFileLink(item)
   if (link) {
     if (link.to) {
+      if (Utils115.isVideo(item.iv))
+        ctx.onOpenVideo?.(item)
       ctx.router.push(link.to)
       return
     }

@@ -2,6 +2,7 @@ import type { IRequest } from '@115master/shared'
 import { describe, expect, it, vi } from 'vitest'
 import { VideoApiClient } from '../clients/video/client.ts'
 import { Crypto115 } from '../core/crypto.ts'
+import { Drive115ErrorCode } from '../core/error.ts'
 
 const playlist = '#EXTM3U\n#EXT-X-STREAM-INF:NAME="HD"\nhttps://example.com/video.m3u8'
 
@@ -23,16 +24,41 @@ describe('m3u8 playback sources', () => {
     expect(get).toHaveBeenCalledWith(client.getM3u8Url('example'), expect.objectContaining({ signal }))
   })
 
-  it('checks HTTP errors before trying to read the body', async () => {
-    const response = new Response('<html>Unavailable</html>', { status: 503 })
-    const read = vi.spyOn(response, 'text')
-    const { client } = setup(response)
+  it.each([403, 503])('keeps ordinary HTTP %s failures even with a playlist body', async (statusCode) => {
+    const { client, onError } = setup(new Response(playlist, { status: statusCode }))
     await expect(client.getM3u8Info('https://example.com/master.m3u8')).rejects.toMatchObject({
-      message: '视频播放源加载失败（HTTP 503）',
-      statusCode: 503,
+      code: Drive115ErrorCode.NetworkError,
+      message: `视频播放源加载失败（HTTP ${statusCode}）`,
+      statusCode,
       action: 'retry',
     })
-    expect(read).not.toHaveBeenCalled()
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { status: 429, body: 'Too Many Requests' },
+    { status: 405, body: 'Blocked' },
+    { status: 403, body: '<html>您的请求被拦截</html>' },
+    { status: 403, body: '<html><title>Request Blocked</title></html>' },
+    { status: 200, body: '<html>阿里云安全防护</html>' },
+    { status: 403, body: JSON.stringify({ state: false, errNo: 590075 }) },
+  ])('preserves the retry hint for a rate-limited HTTP $status response', async ({ status, body }) => {
+    const { client, onError } = setup(new Response(body, { status, headers: { 'Retry-After': '12' } }))
+    await expect(client.getM3u8('example', undefined, { silentGlobalError: true })).rejects.toMatchObject({
+      code: Drive115ErrorCode.RateLimited,
+      statusCode: status,
+      retryAfterMs: 12_000,
+    })
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { status: 401, body: 'Unauthorized', action: 'relogin' },
+    { status: 403, body: JSON.stringify({ state: false, errNo: 911 }), action: 'verify' },
+  ])('preserves authentication handling for HTTP $status in silent mode', async ({ status, body, action }) => {
+    const { client, onError } = setup(new Response(body, { status }))
+    await expect(client.getM3u8('example', undefined, { silentGlobalError: true })).rejects.toMatchObject({ action })
+    expect(onError).not.toHaveBeenCalled()
   })
 
   it.each([
