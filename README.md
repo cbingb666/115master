@@ -14,8 +14,8 @@
 
 <details>
   <summary>
-    观看 115Master 宣传片<br />
-    <picture><img src="./.github/img/promo-cover.jpg" alt="宣传片封面，展示 Space、XPlayer、原图画廊和文件拖拽" width="960" /></picture>
+    演示<br />
+    <picture><img src="./.github/img/promo-cover.jpg" alt="宣传片封面，展示 Space、XPlayer、画廊和文件拖拽" width="960" /></picture>
   </summary>
 
 https://github.com/user-attachments/assets/8002fe60-930f-4d49-b018-33b60b98741b
