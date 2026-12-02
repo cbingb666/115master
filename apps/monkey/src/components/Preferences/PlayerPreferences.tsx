@@ -51,7 +51,7 @@ const PREFERRED_CORE_OPTIONS: readonly SelectOption<PreferredPlayerCore>[] = [
 const AVPLAYER_FORMATS = AVPLAYER_ENABLED_EXTENSIONS.map(ext => ext.toUpperCase()).join('、')
 
 const PREFERRED_CORE_HINT: Partial<Record<PreferredPlayerCore, string>> = {
-  auto: `默认优先使用 AvPlayer（${AVPLAYER_FORMATS}），其余格式使用浏览器原生播放。`,
+  auto: `原画默认优先使用 AvPlayer（${AVPLAYER_FORMATS}），其余格式使用浏览器原生播放。`,
   [PlayerCoreType.Mp4]: '适用于 MP4 和部分 MOV 文件。',
   [PlayerCoreType.AvPlayer]: `目前适用于 ${AVPLAYER_FORMATS}；ISO 支持未加密蓝光/DVD 的默认标题播放，不支持光盘菜单。`,
 }
@@ -193,10 +193,11 @@ const PlayerPreferences = defineComponent({
                   labelAddon: () => (
                     <PreferenceHelp title="播放核心帮助">
                       <div class="ui-text-muted space-y-2 p-3 text-sm sm:max-w-72">
-                        <p>优先使用所选核心，不适用或播放失败时自动切换。下次加载视频时生效。</p>
+                        <p>原画优先使用所选核心，不适用或播放失败时自动切换。下次加载视频时生效。</p>
                         {PREFERRED_CORE_HINT[preferences.value.preferredCore] && (
                           <p>{PREFERRED_CORE_HINT[preferences.value.preferredCore]}</p>
                         )}
+                        <p>播放转码流（HLS）时优先使用 HLS.js，浏览器支持原生 HLS 时可回退。原画无法播放时会尝试可用的转码流。</p>
                       </div>
                     </PreferenceHelp>
                   ),

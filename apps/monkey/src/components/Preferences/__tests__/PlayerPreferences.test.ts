@@ -265,8 +265,9 @@ describe('player preferences', () => {
     }
 
     const dialog = () => document.querySelector('[role="dialog"][aria-label="播放核心帮助"]')?.textContent ?? ''
-    expect(dialog()).toContain('优先使用所选核心，不适用或播放失败时自动切换。下次加载视频时生效。')
-    expect(dialog()).toContain('默认优先使用 AvPlayer（MP4、MOV、MKV、AVI、RM、RMVB、WMV、ASF、ISO），其余格式使用浏览器原生播放。')
+    expect(dialog()).toContain('原画优先使用所选核心，不适用或播放失败时自动切换。下次加载视频时生效。')
+    expect(dialog()).toContain('原画默认优先使用 AvPlayer（MP4、MOV、MKV、AVI、RM、RMVB、WMV、ASF、ISO），其余格式使用浏览器原生播放。')
+    expect(dialog()).toContain('播放转码流（HLS）时优先使用 HLS.js，浏览器支持原生 HLS 时可回退。原画无法播放时会尝试可用的转码流。')
 
     await selectCore(PlayerCoreType.Mp4)
     expect(dialog()).toContain('适用于 MP4 和部分 MOV 文件。')
@@ -276,7 +277,8 @@ describe('player preferences', () => {
     expect(dialog()).toContain('目前适用于 MP4、MOV、MKV、AVI、RM、RMVB、WMV、ASF、ISO；ISO 支持未加密蓝光/DVD 的默认标题播放，不支持光盘菜单。')
 
     await selectCore(PlayerCoreType.Native)
-    expect(dialog()).toContain('优先使用所选核心，不适用或播放失败时自动切换。下次加载视频时生效。')
+    expect(dialog()).toContain('原画优先使用所选核心，不适用或播放失败时自动切换。下次加载视频时生效。')
+    expect(dialog()).toContain('播放转码流（HLS）时优先使用 HLS.js')
     expect(dialog()).not.toContain('目前适用于')
     expect(dialog()).not.toContain('默认优先使用 AvPlayer')
   })
