@@ -13,6 +13,15 @@
 
 每项完整说明只在对应文档中维护。其他入口提供摘要和链接。
 
+### 发布日志
+
+115Master 用户脚本按版本维护两套发布日志。
+
+- **维护日志**由 Changesets 汇总到 [apps/monkey/CHANGELOG.md](apps/monkey/CHANGELOG.md)，记录受影响的包、技术变更、兼容性和 PR 链接。
+- **用户日志**按 [GitHub Release 正文模板](docs/development/release-notes-template.md)编写。使用普通用户能理解的中文，说明主要变化、问题修复和升级操作。
+
+稿件路径和工作流接入方案见[双发布日志设计](docs/development/release-notes.md)。
+
 ## 环境与命令
 
 Node >= 22.19 且 < 25（`.node-version` 已锁定为 24，与 CI 一致）；pnpm 9.x。
