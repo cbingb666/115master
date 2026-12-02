@@ -85,6 +85,7 @@ beforeEach(() => {
   userSettings.value.showOfficialActressAvatar = false
   userSettings.value.showDriveActressAvatar = false
   userSettings.value.showPlayerMovieInfo = false
+  userSettings.value.imageClickZoom = 3
   stubViewport(true)
 })
 
@@ -185,6 +186,21 @@ describe('preferences display and browsing toggles', () => {
     expect(getCheckboxInSection(getSection(remounted, '官方文件浏览'), '预览影片资料').checked).toBe(true)
     expect(getCheckboxInSection(getSection(remounted, '官方文件浏览'), '预览演员头像').checked).toBe(true)
     expect(getCheckboxInSection(getSection(remounted, '播放页'), '展示影片信息').checked).toBe(true)
+  })
+
+  it('在图片浏览分组设置单击放大倍率', async () => {
+    const root = mountDisplayPreferences()
+    const images = getSection(root, '图片浏览')
+    const select = images.querySelector('select')!
+
+    expect([...select.options].map(option => option.textContent)).toEqual(['2×', '3×', '5×', '7×', '10×'])
+    expect(select.value).toBe('3')
+    select.value = '10'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await nextTick()
+
+    expect(userSettings.value.imageClickZoom).toBe(10)
+    expect(JSON.parse(localStorage.getItem('115Master_user_settings')!)).toMatchObject({ imageClickZoom: 10 })
   })
 })
 

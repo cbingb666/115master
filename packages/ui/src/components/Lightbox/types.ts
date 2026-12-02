@@ -23,7 +23,7 @@ export interface LightboxImage {
   whenReady: (signal: AbortSignal) => Promise<void>
   /** Replaces an image that is still loading or failed its first load. */
   setPendingImage: (src: string) => boolean
-  /** Refit the decoded source and update zoom and pan bounds after replacing its pixels. */
+  /** Update layout and zoom bounds. Slides with an original keep their first decoded source's layout size. */
   updateControls: () => void
 }
 
@@ -53,6 +53,8 @@ export interface LightboxOptions {
   fullscreen?: boolean
   /** Allow fitting a small source to the viewport once its longest edge reaches this size. */
   upscaleImagesFrom?: number
+  /** Click zoom multiplier relative to the fitted size. Must be finite and at least 1. */
+  clickZoom?: number
   transition?: 'fade' | 'zoom' | 'none'
   slideTransition?: 'fade' | 'none'
   className?: string

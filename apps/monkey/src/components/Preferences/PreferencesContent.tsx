@@ -8,6 +8,7 @@ import type {
 import type { BrowsingPreferenceKey } from '@/hooks/useBrowsingPreferences'
 import type { DriveListMode } from '@/hooks/useDriveListMode'
 import type { IconValue } from '@/icons'
+import type { ImageClickZoom } from '@/utils/userSettings'
 import { GM_info, GM_openInTab } from '$'
 import { ActionRow, FieldGroup, FieldRow, Input, scrollbar, Select, Switch, vScrollFade } from '@115master/ui'
 import { playerCoreMetadata } from 'virtual:player-core-metadata'
@@ -19,6 +20,7 @@ import { useDebugMode } from '@/hooks/useDebugMode'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useSearchPreferences } from '@/hooks/useSearchPreferences'
 import { I, Icon } from '@/icons'
+import { IMAGE_CLICK_ZOOM_VALUES } from '@/utils/userSettings'
 import AccountPreferences from './AccountPreferences'
 import CachePreferences from './CachePreferences'
 import { MotionPreferenceSelect } from './MotionPreferenceSelect'
@@ -100,6 +102,11 @@ const DRIVE_LIST_MODE_OPTIONS: readonly SelectOption<DriveListMode>[] = [
   { value: 'pagination', label: '分页加载' },
   { value: 'infinite', label: '滚动无限加载' },
 ]
+
+const IMAGE_CLICK_ZOOM_OPTIONS = IMAGE_CLICK_ZOOM_VALUES.map(value => ({
+  value,
+  label: `${value}×`,
+}))
 
 function renderToggleRow(row: {
   id: string
@@ -325,6 +332,25 @@ const PreferencesContent = defineComponent({
                   </FieldGroup>
                   <FieldGroup title="官方文件浏览" label="官方文件浏览">
                     {renderBrowsingRows(OFFICIAL_BROWSING_ROWS)}
+                  </FieldGroup>
+                  <FieldGroup title="图片浏览" label="图片浏览">
+                    <FieldRow
+                      label="图片单击放大倍率"
+                      htmlFor="image-click-zoom"
+                      description="以图片的初始显示尺寸为基准。"
+                    >
+                      {({ id, describedBy }: FieldRowSlotProps) => (
+                        <Select<ImageClickZoom>
+                          id={id}
+                          aria-describedby={describedBy}
+                          size="sm"
+                          class="w-40 max-w-3/5 shrink-0"
+                          options={IMAGE_CLICK_ZOOM_OPTIONS}
+                          modelValue={browsing.imageClickZoom.value}
+                          onUpdate:modelValue={value => browsing.imageClickZoom.value = value}
+                        />
+                      )}
+                    </FieldRow>
                   </FieldGroup>
                   <FieldGroup title="播放页" label="播放页">
                     {renderBrowsingRows(PLAYER_BROWSING_ROWS)}

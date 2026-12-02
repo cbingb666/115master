@@ -23,6 +23,7 @@ const defaults = {
   showOfficialActressAvatar: false,
   showDriveActressAvatar: false,
   showPlayerMovieInfo: false,
+  imageClickZoom: 3,
   searchHistoryLimit: 10,
   searchHistory: [],
   player: normalizePlayerPreferences(),
@@ -79,6 +80,12 @@ describe('user settings storage', () => {
     [{ theme: 'invalid', enableFilelistPreview: 'false' }, defaults],
     [{ theme: 'light', extra: 'ignored' }, { ...defaults, theme: 'light' }],
     [{ enableFilelistPreview: false }, { ...defaults, enableFilelistPreview: false }],
+    [{ imageClickZoom: 2 }, { ...defaults, imageClickZoom: 2 }],
+    [{ imageClickZoom: 5 }, { ...defaults, imageClickZoom: 5 }],
+    [{ imageClickZoom: 7 }, { ...defaults, imageClickZoom: 7 }],
+    [{ imageClickZoom: 10 }, { ...defaults, imageClickZoom: 10 }],
+    [{ imageClickZoom: 4 }, defaults],
+    [{ imageClickZoom: '5' }, defaults],
   ])('validates local preferences %j', (stored, expected) => {
     localStorage.setItem(storageKey, JSON.stringify(stored))
 
@@ -308,12 +315,14 @@ describe('browsing and movie display preferences', () => {
     const onDriveActress = vi.fn()
     const onPlayer = vi.fn()
     const onPreview = vi.fn()
+    const onImageClickZoom = vi.fn()
     const onTheme = vi.fn()
     official.watch('showOfficialMoviePreview', onMovie)
     official.watch('showOfficialActressAvatar', onActress)
     official.watch('showDriveActressAvatar', onDriveActress)
     official.watch('showPlayerMovieInfo', onPlayer)
     official.watch('enableFilelistPreview', onPreview)
+    official.watch('imageClickZoom', onImageClickZoom)
     official.watch('theme', onTheme)
 
     const incoming = JSON.stringify({
@@ -324,6 +333,7 @@ describe('browsing and movie display preferences', () => {
       showOfficialActressAvatar: true,
       showDriveActressAvatar: true,
       showPlayerMovieInfo: true,
+      imageClickZoom: 5,
     })
     localStorage.setItem(storageKey, incoming)
     const setItemSpy = vi.spyOn(Storage.prototype, 'setItem')
@@ -340,8 +350,10 @@ describe('browsing and movie display preferences', () => {
       showOfficialActressAvatar: true,
       showDriveActressAvatar: true,
       showPlayerMovieInfo: true,
+      imageClickZoom: 5,
     })
     expect(onPreview).toHaveBeenCalledExactlyOnceWith(true, false)
+    expect(onImageClickZoom).toHaveBeenCalledExactlyOnceWith(3, 5)
     expect(onMovie).toHaveBeenCalledExactlyOnceWith(false, true)
     expect(onActress).toHaveBeenCalledExactlyOnceWith(false, true)
     expect(onDriveActress).toHaveBeenCalledExactlyOnceWith(false, true)

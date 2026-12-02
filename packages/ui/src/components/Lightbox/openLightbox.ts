@@ -31,6 +31,10 @@ interface OutgoingSlide {
 export function openLightbox(items: readonly LightboxSlide[], options: LightboxOptions = {}): LightboxInstance {
   if (!items.length)
     throw new RangeError('A lightbox requires at least one slide')
+  const { clickZoom: requestedClickZoom } = options
+  const clickZoom = requestedClickZoom !== undefined && Number.isFinite(requestedClickZoom) && requestedClickZoom >= 1
+    ? requestedClickZoom
+    : undefined
   const slides = [...items]
   const initial = slides[options.startIndex ?? 0]
   let index = initial ? options.startIndex ?? 0 : 0
@@ -79,12 +83,12 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     insert,
     cancelOriginal() {
       if (image && pendingOriginal && !slideLifetime.signal.aborted) {
-        const current = image
         const request = pendingOriginal
         const { signal } = slideLifetime
         pendingOriginal = undefined
         request.abort()
-        settleOriginal(current, { status: 'preview' }, signal)
+        if (!signal.aborted)
+          options.onOriginalChange?.(api, { status: 'preview' }, signal)
       }
     },
     close,
@@ -401,18 +405,6 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     }
   }
 
-  function settleOriginal(current: NonNullable<typeof image>, state: LightboxOriginalState, signal: AbortSignal) {
-    if (signal.aborted)
-      return
-    try {
-      options.onOriginalChange?.(api, state, signal)
-    }
-    finally {
-      if (!signal.aborted)
-        current.settleOriginal()
-    }
-  }
-
   async function loadOriginal(current: NonNullable<typeof image>, slide: ImageSlide, source: LightboxOriginalSource) {
     const neighbor = originalPreloads.get(slide)
     const preload = neighbor?.source === source ? neighbor : undefined
@@ -451,7 +443,7 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     if (signal.aborted)
       return
     pendingOriginal = undefined
-    settleOriginal(current, state, signal)
+    options.onOriginalChange?.(api, state, signal)
   }
 
   function mountSlide(first: boolean, incoming?: DragPreview) {
@@ -470,6 +462,7 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
         gestureTarget: stage,
         readWheel,
         upscaleImagesFrom: options.upscaleImagesFrom,
+        clickZoom,
         onDismiss: close,
         onDragEnd: releaseDrag,
         dragGeometry: () => ({ startOffset: dragOrigin ?? 0, pageDistance: slideWidth + slideGap }),

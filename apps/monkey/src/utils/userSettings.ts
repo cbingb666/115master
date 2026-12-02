@@ -5,6 +5,9 @@ import { pick } from 'lodash'
 import { appLogger } from './logger'
 import { normalizePlayerPreferences } from './playerPreferences'
 
+export const IMAGE_CLICK_ZOOM_VALUES = [2, 3, 5, 7, 10] as const
+export type ImageClickZoom = typeof IMAGE_CLICK_ZOOM_VALUES[number]
+
 /** 用户设置接口 */
 interface Settings {
   /** 启动文件列表预览 */
@@ -15,6 +18,7 @@ interface Settings {
   showOfficialActressAvatar: boolean
   /** 文件浏览预览演员头像 */
   showDriveActressAvatar: boolean
+  imageClickZoom: ImageClickZoom
   /** 播放页展示影片信息 */
   showPlayerMovieInfo: boolean
   /** 主题模式：跟随系统 / 浅色 / 深色 */
@@ -32,6 +36,7 @@ const DEFAULT_SETTINGS: Settings = {
   showOfficialMoviePreview: false,
   showOfficialActressAvatar: false,
   showDriveActressAvatar: false,
+  imageClickZoom: 3,
   showPlayerMovieInfo: false,
   theme: 'system',
   motion: 'system',
@@ -48,6 +53,7 @@ const SYNCED_STORAGE_KEYS = [
   'showOfficialMoviePreview',
   'showOfficialActressAvatar',
   'showDriveActressAvatar',
+  'imageClickZoom',
   'showPlayerMovieInfo',
 ] as const
 
@@ -87,6 +93,8 @@ function normalizeSettings(value: unknown): Settings {
     settings.showOfficialActressAvatar = value.showOfficialActressAvatar
   if ('showDriveActressAvatar' in value && typeof value.showDriveActressAvatar === 'boolean')
     settings.showDriveActressAvatar = value.showDriveActressAvatar
+  if ('imageClickZoom' in value)
+    settings.imageClickZoom = normalizeImageClickZoom(value.imageClickZoom)
   if ('showPlayerMovieInfo' in value && typeof value.showPlayerMovieInfo === 'boolean')
     settings.showPlayerMovieInfo = value.showPlayerMovieInfo
   if ('theme' in value && (value.theme === 'system' || value.theme === 'light' || value.theme === 'dark'))
@@ -102,6 +110,10 @@ function normalizeSettings(value: unknown): Settings {
   if ('player' in value)
     settings.player = normalizePlayerPreferences(value.player)
   return settings
+}
+
+function normalizeImageClickZoom(value: unknown): ImageClickZoom {
+  return IMAGE_CLICK_ZOOM_VALUES.find(zoom => zoom === value) ?? DEFAULT_SETTINGS.imageClickZoom
 }
 
 function normalizeHistoryLimit(value: unknown): number {
@@ -218,6 +230,9 @@ export class UserSettings {
         }
         else if (key === 'searchHistory') {
           newValue = normalizeHistory(newValue, target.searchHistoryLimit)
+        }
+        else if (key === 'imageClickZoom') {
+          newValue = normalizeImageClickZoom(newValue)
         }
         Reflect.set(target, key, newValue)
         this.save(target, key === 'searchHistoryLimit' ? ['searchHistoryLimit', 'searchHistory'] : [key as keyof Settings])

@@ -49,6 +49,7 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
   gestureTarget: HTMLElement
   readWheel: ReturnType<typeof createLightboxWheel>
   upscaleImagesFrom?: number
+  clickZoom?: number
   onZoom: (zoomed: boolean) => void
   onDrag: (offsetX: number) => void
   onDragEnd: (direction?: -1 | 1, velocity?: number) => void
@@ -58,10 +59,10 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
 }): LightboxImage & {
   destroy: () => void
   reload: (src: string) => void
-  settleOriginal: () => void
   handleWheel: (event: WheelEvent) => -1 | 1 | undefined
 } {
   const reducedMotion = useReducedMotion()
+  const hasOriginalSource = slide.originalSrc !== undefined
   const lifetime = new AbortController()
   const eventOptions = { signal: lifetime.signal }
   const wrapper = document.createElement('div')
@@ -96,10 +97,11 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
   let areaWidth = 0
   let areaHeight = 0
   let fitted: Size = { width: 0, height: 0 }
-  let natural: Size = { width: 0, height: 0 }
+  let layoutSize: Size | undefined
   let viewportTransform = ''
   const zoom = createSpring(1)
-  let fullScale = 1
+  let clickScale = 1
+  let maxZoom = 4
   const panX = createSpring(0)
   const panY = createSpring(0)
   const dismissDistance = createSpring(0)
@@ -114,7 +116,6 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
   let mouseReleaseTimer: ReturnType<typeof setTimeout> | undefined
   let clickGuard: { pointerId: number, controller: AbortController } | undefined
   let zoomed = false
-  let originalZoom: { anchor?: Point } | undefined = slide.originalSrc === undefined ? undefined : {}
 
   function setState(next: LightboxImage['state']) {
     state = next
@@ -165,7 +166,7 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
   }
 
   function updateCursor() {
-    wrapper.classList.toggle('will-zoom-in', zoom.target === 1 && (originalZoom !== undefined || fullScale > 1 + zoomEpsilon))
+    wrapper.classList.toggle('will-zoom-in', zoom.target === 1 && clickScale > 1 + zoomEpsilon)
     wrapper.classList.toggle('is-dragging', drag?.gesture === 'pan' || drag?.gesture === 'pinch')
   }
 
@@ -240,6 +241,8 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
   }
 
   function updateControls() {
+    if (hasOriginalSource && layoutSize)
+      return
     if (state === 'ready' && element.naturalWidth && element.naturalHeight)
       fit({ width: element.naturalWidth, height: element.naturalHeight })
   }
@@ -262,28 +265,24 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
 
   function fit(decoded?: Size) {
     const previous = fitted
-    natural = decoded ?? natural
-    if (!natural.width || !natural.height)
+    layoutSize = decoded ?? layoutSize
+    if (!layoutSize)
       return
     measureArea()
     if (!areaWidth || !areaHeight)
       return
-    const canFill = Math.max(natural.width, natural.height) >= (options.upscaleImagesFrom ?? Infinity)
-    const ratio = Math.min(areaWidth / natural.width, areaHeight / natural.height, canFill ? Infinity : 1)
-    fitted = { width: natural.width * ratio, height: natural.height * ratio }
-    fullScale = Math.max(1, Math.ceil(ratio)) / ratio
+    const { width, height } = layoutSize
+    const canFill = Math.max(width, height) >= (options.upscaleImagesFrom ?? Infinity)
+    const ratio = Math.min(areaWidth / width, areaHeight / height, canFill ? Infinity : 1)
+    fitted = { width: width * ratio, height: height * ratio }
+    const defaultScale = hasOriginalSource ? 2 : Math.max(1, Math.ceil(ratio)) / ratio
+    clickScale = options.clickZoom ?? defaultScale
+    maxZoom = Math.max(hasOriginalSource ? 10 : defaultScale * 4, clickScale)
     const previousZoom = { value: zoom.value, target: zoom.target }
-    const maxZoom = fullScale * 4
     zoom.target = Math.min(zoom.target, maxZoom)
     const sizeChanged = previous.width !== fitted.width || previous.height !== fitted.height
     const refitting = decoded && previous.width > 0 && previous.height > 0
-    const keepPaintedSize = refitting && sizeChanged && originalZoom?.anchor !== undefined
-    if (keepPaintedSize) {
-      // The original was contained in the old viewport. Start the click zoom at that painted size.
-      zoom.value *= Math.min(previous.width / fitted.width, previous.height / fitted.height)
-      grabView()
-    }
-    else if (refitting && (sizeChanged || previousZoom.target !== zoom.target)) {
+    if (refitting && (sizeChanged || previousZoom.target !== zoom.target)) {
       if (sizeChanged && zoom.value > maxZoom) {
         zoom.value = maxZoom
         zoom.velocity = 0
@@ -303,8 +302,7 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
         pan.velocity = pan.value === position ? pan.velocity * valueRatio : 0
       }
     }
-    if (!keepPaintedSize)
-      constrain()
+    constrain()
     wrapper.style.width = `${fitted.width}px`
     wrapper.style.height = `${fitted.height}px`
     if (!decoded) {
@@ -374,7 +372,7 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
   }, { flush: 'sync' })
 
   function zoomAt(next: number, anchor: Point, previous: Point, rect: DOMRect, animate = false) {
-    const clamped = Math.max(1, Math.min(fullScale * 4, next))
+    const clamped = Math.max(1, Math.min(maxZoom, next))
     const target = next < zoom.target && clamped <= 1 + zoomEpsilon ? 1 : clamped
     const ratio = target / zoom.target
     const x = rect.left + areaWidth / 2
@@ -429,33 +427,8 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
       return
     }
     const anchor = point(event)
-    const target = zoom.target < fullScale && fullScale > 1 + zoomEpsilon ? fullScale : 1
-    if (originalZoom) {
-      if (originalZoom.anchor) {
-        cancelPendingZoom()
-        return
-      }
-      if (target > 1 || zoom.target === 1) {
-        originalZoom.anchor = anchor
-        return
-      }
-    }
+    const target = zoom.target < clickScale && clickScale > 1 + zoomEpsilon ? clickScale : 1
     zoomAt(target, anchor, anchor, container.getBoundingClientRect(), true)
-  }
-
-  function cancelPendingZoom() {
-    if (originalZoom)
-      originalZoom.anchor = undefined
-  }
-
-  function settleOriginal() {
-    const anchor = originalZoom?.anchor
-    originalZoom = undefined
-    updateCursor()
-    if (anchor && state === 'ready') {
-      const target = fullScale > 1 + zoomEpsilon ? fullScale : 1
-      zoomAt(target, anchor, anchor, container.getBoundingClientRect(), true)
-    }
   }
 
   function handleWheel(event: WheelEvent) {
@@ -476,13 +449,11 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
       event.preventDefault()
       if (action.kind === 'consume')
         return
-      cancelPendingZoom()
       return action.direction || undefined
     }
     if (state !== 'ready' || (action.kind === 'zoom' && !overImage))
       return
     event.preventDefault()
-    cancelPendingZoom()
     if (viewMotion === 'glide') {
       grabView()
       viewMotion = 'drag'
@@ -570,9 +541,6 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
       }
       if (viewMotion === 'glide')
         grabView()
-      const canceledZoom = event.pointerType === 'mouse' && originalZoom?.anchor !== undefined
-      if (canceledZoom)
-        cancelPendingZoom()
       drag = {
         origin: next,
         last: next,
@@ -580,13 +548,12 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
         gesture: 'candidate',
         pointerType: event.pointerType,
         motion: [{ ...next, time: event.timeStamp }],
-        suppressClick: canceledZoom && state === 'ready' && event.target instanceof Node && wrapper.contains(event.target),
+        suppressClick: false,
       }
       startDragTracking()
       updateTransforming()
     }
     else if (pointers.size === 2) {
-      cancelPendingZoom()
       grabView()
       if (drag.gesture === 'navigate')
         options.onDragEnd()
@@ -638,7 +605,6 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
       const gesture = zoom.value > 1 + zoomEpsilon ? 'pan' : intent
       if (gesture === 'undecided')
         return
-      cancelPendingZoom()
       grabView()
       drag.gesture = gesture
       if (event.type === 'pointermove')
@@ -736,12 +702,10 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
     setPendingImage,
     updateControls,
     reload: load,
-    settleOriginal,
     handleWheel,
     destroy() {
       ++request
       state = 'destroyed'
-      originalZoom = undefined
       drag = undefined
       stopDragTracking()
       waiters.forEach(notify => notify())

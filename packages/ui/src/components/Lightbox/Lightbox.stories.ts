@@ -393,7 +393,7 @@ MixedContent.test('取消、跳过或取原图失败时都保留预览', async (
     image.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: fit.x + fit.width / 2, clientY: fit.y + fit.height / 2 }))
     viewer.cancelOriginal()
     await expect(request?.aborted).toBe(true)
-    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(480, 1))
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(600, 1))
     viewer.goTo(1)
     await waitFor(() => expect(statuses).toEqual(['loading', 'preview', 'loading', 'preview']))
     viewer.goTo(2)
@@ -452,7 +452,7 @@ MixedContent.test('触控板横滚带有纵向偏移时仍翻页，惯性只翻�
   }
 })
 
-MixedContent.test('原图加载时开始横滑会取消此前等待的点击缩放', async () => {
+MixedContent.test('预览图放大再缩回后，原图就绪仍可横滑翻页', async () => {
   let release!: (src: string) => void
   const original = new Promise<string>((resolve) => {
     release = resolve
@@ -467,11 +467,16 @@ MixedContent.test('原图加载时开始横滑会取消此前等待的点击缩�
   })
   try {
     const current = viewer.image!
+    viewer.element.style.width = '300px'
+    viewer.element.style.height = '240px'
     await current.whenReady(new AbortController().signal)
     const image = current.element
     const fit = image.getBoundingClientRect()
     const anchor = { bubbles: true, clientX: fit.x + fit.width / 2, clientY: fit.y + fit.height / 2 }
     image.dispatchEvent(new MouseEvent('click', anchor))
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(600, 1))
+    image.dispatchEvent(new MouseEvent('click', anchor))
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(300, 1))
     image.dispatchEvent(new WheelEvent('wheel', { ...anchor, cancelable: true, deltaX: 24 }))
     release(originalPicture)
     await waitFor(() => expect(originalReady).toBe(true))
@@ -506,7 +511,6 @@ MixedContent.test('原图返回时鼠标已经按住，随后拖动仍可翻页'
     const clientX = fit.x + fit.width / 2
     const anchor = { bubbles: true, cancelable: true, clientX, clientY: fit.y + fit.height / 2 }
     const pointer = { ...anchor, pointerId: 42, pointerType: 'mouse' }
-    image.dispatchEvent(new MouseEvent('click', anchor))
     image.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, buttons: 1 }))
     release(originalPicture)
     await waitFor(() => expect(originalReady).toBe(true))
@@ -588,7 +592,7 @@ MixedContent.test('滚轮等量反向缩放回到原倍率，放大后横滚平�
   }
 })
 
-MixedContent.test('方形预览升级为横向原图后，缩放和窗口调整都沿用原图比例', async () => {
+MixedContent.test('方形预览换成横向原图时保持显示框，调整窗口仍可重新贴合', async () => {
   const square = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"/>'
   let release!: (src: string) => void
   const original = new Promise<string>((resolve) => {
@@ -607,8 +611,9 @@ MixedContent.test('方形预览升级为横向原图后，缩放和窗口调整�
     release(originalPicture)
     await waitFor(() => expect(displayed).toBe(true))
     const fitted = image.getBoundingClientRect()
-    await expect(fitted.width).toBeCloseTo(300, 1)
-    await expect(fitted.height).toBeCloseTo(200, 1)
+    await expect(image.currentSrc).toBe(originalPicture)
+    await expect(fitted.width).toBeCloseTo(120, 1)
+    await expect(fitted.height).toBeCloseTo(120, 1)
 
     image.dispatchEvent(new WheelEvent('wheel', {
       bubbles: true,
@@ -616,88 +621,102 @@ MixedContent.test('方形预览升级为横向原图后，缩放和窗口调整�
       clientX: fitted.x + fitted.width / 2,
       clientY: fitted.y + fitted.height / 2,
     }))
-    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(450, 1))
-    await expect(image.getBoundingClientRect().height).toBeCloseTo(300, 1)
-    viewer.element.style.width = '240px'
-    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(360, 1))
-    await expect(image.getBoundingClientRect().height).toBeCloseTo(240, 1)
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(180, 1))
+    await expect(image.getBoundingClientRect().height).toBeCloseTo(180, 1)
+    viewer.element.style.width = '100px'
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(150, 1))
+    await expect(image.getBoundingClientRect().height).toBeCloseTo(150, 1)
   }
   finally {
     viewer.destroy()
   }
 })
 
-MixedContent.test('已放大的预览原位升级，点击原始大小只使用原图分辨率', async () => {
+const smallPreview = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"/>'
+
+MixedContent.test('预览图换成原图前后，滚轮缩放保留倍率和鼠标位置', async () => {
   let release!: (src: string) => void
   const original = new Promise<string>((resolve) => {
     release = resolve
   })
   let displayed = false
-  const viewer = openLightbox([{ kind: 'image', src: picture, originalSrc: () => original }], {
+  const viewer = openLightbox([{ kind: 'image', src: smallPreview, originalSrc: () => original }], {
     transition: 'none',
+    upscaleImagesFrom: 480,
+    clickZoom: 3,
     onOriginalChange: (_, state) => { displayed = state.status === 'ready' },
   })
   try {
     const image = viewer.image!.element
-    viewer.element.style.width = '300px'
-    viewer.element.style.height = '240px'
-    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(300, 1))
-    const anchor = { bubbles: true, clientX: 195, clientY: 130 }
-    image.dispatchEvent(new WheelEvent('wheel', { ...anchor, deltaY: -120 }))
-    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(450, 2))
+    viewer.element.style.width = '200px'
+    viewer.element.style.height = '150px'
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(120, 1))
+    const fit = image.getBoundingClientRect()
+    const anchor = { bubbles: true, clientX: fit.x + fit.width * 0.625, clientY: fit.y + fit.height * 0.55 }
+    const wheel = (deltaY: number) => image.dispatchEvent(new WheelEvent('wheel', { ...anchor, deltaY }))
+    wheel(-720)
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(1200, 2))
     const zoomed = image.getBoundingClientRect()
-    release('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240"/>')
+    await expect((anchor.clientX - zoomed.x) / zoomed.width).toBeCloseTo(0.625, 2)
+    await expect((anchor.clientY - zoomed.y) / zoomed.height).toBeCloseTo(0.55, 2)
+    release(originalPicture)
     await waitFor(() => expect(displayed).toBe(true))
     const upgraded = image.getBoundingClientRect()
+    await expect(image.currentSrc).toBe(originalPicture)
     await expect(upgraded.width).toBeCloseTo(zoomed.width, 1)
+    await expect(upgraded.height).toBeCloseTo(zoomed.height, 1)
     await expect(upgraded.x).toBeCloseTo(zoomed.x, 1)
     await expect(upgraded.y).toBeCloseTo(zoomed.y, 1)
 
-    image.dispatchEvent(new MouseEvent('click', anchor))
-    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(300, 1))
-    image.dispatchEvent(new MouseEvent('click', anchor))
-    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(360, 1))
+    wheel(120)
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(800, 1))
+    const continued = image.getBoundingClientRect()
+    await expect((anchor.clientX - continued.x) / continued.width).toBeCloseTo(0.625, 2)
+    await expect((anchor.clientY - continued.y) / continued.height).toBeCloseTo(0.55, 2)
   }
   finally {
     viewer.destroy()
   }
 })
 
-MixedContent.test('预览上的一次点击直接缩放至原图倍率，再点恢复贴合', async () => {
-  const preview = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"/>'
+MixedContent.test('单击立即按设定倍率放大预览图，原图就绪前后的效果一致', async () => {
   let release!: (src: string) => void
   const original = new Promise<string>((resolve) => {
     release = resolve
   })
-  let widthAtUpgrade: number | undefined
-  const viewer = openLightbox([{ kind: 'image', src: preview, originalSrc: () => original }], {
+  let displayed = false
+  const viewer = openLightbox([{ kind: 'image', src: smallPreview, originalSrc: () => original }], {
     transition: 'none',
     upscaleImagesFrom: 480,
-    onOriginalChange(active, state) {
-      if (state.status === 'ready')
-        widthAtUpgrade = active.image?.element.getBoundingClientRect().width
-    },
+    clickZoom: 10,
+    onOriginalChange: (_, state) => { displayed = state.status === 'ready' },
   })
   try {
-    viewer.element.style.width = '300px'
-    viewer.element.style.height = '240px'
+    viewer.element.style.width = '200px'
+    viewer.element.style.height = '150px'
     const image = viewer.image!.element
     await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(120, 1))
     const fit = image.getBoundingClientRect()
-    const anchor = { bubbles: true, clientX: fit.x + fit.width * 0.75, clientY: fit.y + fit.height / 2 }
+    const anchor = { bubbles: true, clientX: fit.x + fit.width * 0.625, clientY: fit.y + fit.height / 2 }
     image.dispatchEvent(new MouseEvent('click', anchor))
-    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-    await expect(image.getBoundingClientRect().width).toBeCloseTo(fit.width, 1)
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(1200, 2))
+    const zoomed = image.getBoundingClientRect()
+    await expect((anchor.clientX - zoomed.x) / zoomed.width).toBeCloseTo(0.625, 2)
     release(originalPicture)
-    await waitFor(() => expect(widthAtUpgrade).toBeCloseTo(fit.width, 1))
-    await waitFor(() => {
-      const zoomed = image.getBoundingClientRect()
-      expect(zoomed.width).toBeCloseTo(1440, 1)
-      expect((anchor.clientX - zoomed.left) / zoomed.width).toBeCloseTo(0.75, 2)
-    })
+    await waitFor(() => expect(displayed).toBe(true))
+    const upgraded = image.getBoundingClientRect()
+    await expect(image.currentSrc).toBe(originalPicture)
+    await expect(upgraded.width).toBeCloseTo(zoomed.width, 1)
+    await expect(upgraded.x).toBeCloseTo(zoomed.x, 1)
+    await expect(upgraded.y).toBeCloseTo(zoomed.y, 1)
 
     image.dispatchEvent(new MouseEvent('click', anchor))
-    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(300, 1))
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(120, 1))
+    image.dispatchEvent(new MouseEvent('click', anchor))
+    await waitFor(() => expect(image.getBoundingClientRect().width).toBeCloseTo(1200, 2))
+    const zoomedOriginal = image.getBoundingClientRect()
+    await expect(zoomedOriginal.x).toBeCloseTo(zoomed.x, 1)
+    await expect(zoomedOriginal.y).toBeCloseTo(zoomed.y, 1)
   }
   finally {
     viewer.destroy()

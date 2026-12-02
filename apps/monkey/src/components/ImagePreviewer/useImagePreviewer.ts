@@ -5,6 +5,7 @@ import type { ImagePreviewSource } from '@/hooks/useDriveList/imagePreviewSource
 import { LightboxImagePerformanceError, openLightbox, PopupHost, renderFileNameToElement, Tooltip, useModalAdapter } from '@115master/ui'
 import { h, onScopeDispose, render, shallowRef } from 'vue'
 import { getFilesItemId } from '@/utils/filesItem'
+import { userSettings } from '@/utils/userSettings'
 import { Utils115 } from '@/utils/utils115'
 import { createImagePageBuffer, IMAGE_PAGE_PREFETCH_DISTANCE } from './imagePageBuffer'
 import { createImageThumbnailFallback } from './imageThumbnailFallback'
@@ -512,6 +513,7 @@ export function useImagePreviewer(options: {
       download: true,
       fullscreen: true,
       upscaleImagesFrom: 480,
+      clickZoom: userSettings.value.imageClickZoom,
       transition: 'zoom',
       slideTransition: 'none',
       resolveThumbnail(position, element) {
