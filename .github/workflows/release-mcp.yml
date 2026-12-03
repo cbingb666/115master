@@ -32,8 +32,8 @@ jobs:
       - run: node .github/scripts/check-export-boundaries.mjs
       - run: node .github/scripts/check-test-timing-boundaries.mjs
       - run: pnpm exec turbo run type-check --filter=@115master/mcp...
-      - run: pnpm exec turbo run test --filter=@115master/mcp...
       - run: pnpm exec turbo run build --filter=@115master/mcp
+      - run: pnpm exec turbo run test --filter=@115master/mcp...
 
   release:
     name: Publish @115master/mcp
