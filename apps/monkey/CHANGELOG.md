@@ -1,5 +1,11 @@
 # @115master/monkey
 
+## 2.0.0
+
+### Major Changes
+
+- [`1cf468c`](https://github.com/cbingb666/115master/commit/1cf468c119c84f339f39579d7756acec49ba0528) Thanks [@cbingb666](https://github.com/cbingb666)! - feat(monkey): release 115Master v2.0.0 with standalone Space drive UI, rebuilt XPlayer, preferences, and dual release notes
+
 ## 1.13.0
 
 ### Minor Changes
