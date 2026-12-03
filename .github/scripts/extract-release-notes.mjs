@@ -1,39 +1,62 @@
-import { readFileSync } from 'node:fs'
-import { argv, exit } from 'node:process'
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { argv, cwd, exit } from 'node:process'
+import { pathToFileURL } from 'node:url'
 
-const version = argv[2]
-if (!version) {
-  console.error('Usage: node extract-release-notes.mjs <version>')
-  exit(1)
+const PLACEHOLDER_PATTERN = /\{\{[\s\S]*?\}\}/
+
+export function getReleaseNotesPath(version) {
+  return `apps/monkey/release-notes/v${version}.md`
 }
 
-const changelogPath = 'apps/monkey/CHANGELOG.md'
+export function readReleaseNotes({ version, previousVersion, rootDir = cwd() }) {
+  const normalizedVersion = version?.trim()
+  if (!normalizedVersion)
+    throw new Error('Missing release version. Usage: node extract-release-notes.mjs <version> [previousVersion]')
 
-let content
-try {
-  content = readFileSync(changelogPath, 'utf-8')
-}
-catch {
-  console.log(`Release v${version}`)
-  exit(0)
-}
-
-const lines = content.split('\n')
-let found = false
-const notes = []
-
-for (const line of lines) {
-  if (line.startsWith('## ')) {
-    if (found)
-      break
-    if (line.replace('## ', '').trim() === version)
-      found = true
-    continue
+  const normalizedPrevious = previousVersion?.trim()
+  if (normalizedPrevious && normalizedPrevious === normalizedVersion) {
+    throw new Error(
+      `@115master/monkey version did not change (still ${normalizedVersion}). Add a changeset for @115master/monkey before releasing.`,
+    )
   }
-  if (found)
-    notes.push(line)
+
+  const relativePath = getReleaseNotesPath(normalizedVersion)
+  const filePath = resolve(rootDir, relativePath)
+
+  if (!existsSync(filePath)) {
+    throw new Error(
+      `Missing user release notes file: ${relativePath}. Copy docs/development/release-notes-template.md and fill it in before releasing.`,
+    )
+  }
+
+  const content = readFileSync(filePath, 'utf-8').trim()
+  if (!content)
+    throw new Error(`User release notes file is empty: ${relativePath}.`)
+
+  const placeholder = content.match(PLACEHOLDER_PATTERN)
+  if (placeholder) {
+    throw new Error(
+      `User release notes file still contains template placeholders (${placeholder[0]}): ${relativePath}. Replace all placeholders before releasing.`,
+    )
+  }
+
+  return content
 }
 
-/** 去除首尾空行 */
-const trimmed = notes.join('\n').trim()
-console.log(trimmed || `Release v${version}`)
+const isEntry = argv[1] && import.meta.url === pathToFileURL(resolve(argv[1])).href
+
+if (isEntry) {
+  try {
+    const notes = readReleaseNotes({
+      version: argv[2],
+      previousVersion: argv[3],
+    })
+    console.log(notes)
+  }
+  catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    console.error(`::error::${message}`)
+    exit(1)
+  }
+}

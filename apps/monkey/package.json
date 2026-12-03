@@ -18,7 +18,7 @@
     "url": "https://github.com/cbingb666/115master/issues"
   },
   "engines": {
-    "node": ">=20.12"
+    "node": ">=22.19.0 <25"
   },
   "scripts": {
     "dev": "vite",

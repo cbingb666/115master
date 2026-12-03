@@ -18,6 +18,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - run: pnpm lint
+      - run: pnpm exec eslint .github README.md package.json turbo.json
+      - run: node --test .github/scripts/*.test.mjs
+      - run: node .github/scripts/check-export-boundaries.mjs
+      - run: node .github/scripts/check-test-timing-boundaries.mjs
       - run: pnpm type-check
       - run: pnpm test
 
@@ -31,6 +35,13 @@ jobs:
           fetch-depth: 0
 
       - uses: ./.github/actions/setup
+
+      - name: Get Previous Version
+        id: prev_version
+        run: |
+          VERSION=$(node -p "require('./apps/monkey/package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "📦 Previous Version: $VERSION"
 
       - name: Version Packages
         run: pnpm version-packages
@@ -60,6 +71,16 @@ jobs:
           echo "::error::No pending changesets found. Run 'pnpm changeset' to create one before releasing."
           exit 1
 
+      - name: Extract Release Notes
+        id: notes
+        run: |
+          NOTES=$(node .github/scripts/extract-release-notes.mjs "${{ steps.version.outputs.version }}" "${{ steps.prev_version.outputs.version }}")
+          {
+            echo "body<<RELEASE_NOTES_EOF"
+            echo "$NOTES"
+            echo "RELEASE_NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Commit Version Changes
         run: |
           git config user.name "github-actions[bot]"
@@ -75,16 +96,6 @@ jobs:
         run: |
           git tag "v${{ steps.version.outputs.version }}"
           git push origin "v${{ steps.version.outputs.version }}"
-
-      - name: Extract Release Notes
-        id: notes
-        run: |
-          NOTES=$(node .github/scripts/extract-release-notes.mjs "${{ steps.version.outputs.version }}")
-          {
-            echo "body<<RELEASE_NOTES_EOF"
-            echo "$NOTES"
-            echo "RELEASE_NOTES_EOF"
-          } >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
