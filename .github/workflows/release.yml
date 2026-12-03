@@ -44,7 +44,7 @@ jobs:
           echo "📦 Previous Version: $VERSION"
 
       - name: Version Packages
-        run: pnpm version-packages
+        run: pnpm exec changeset version --ignore @115master/mcp --ignore @115master/playwright115
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

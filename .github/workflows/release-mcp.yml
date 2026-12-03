@@ -1,0 +1,141 @@
+name: Release MCP
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 仅执行检查、Changeset 预演与打包校验，不发布到 npm 或提交 Git
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: release-mcp
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  ci:
+    name: MCP Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          cache: mcp
+      - run: pnpm exec turbo run lint --filter=@115master/mcp...
+      - run: pnpm exec eslint .github packages/mcp
+      - run: node --test .github/scripts/*.test.mjs
+      - run: node .github/scripts/check-export-boundaries.mjs
+      - run: node .github/scripts/check-test-timing-boundaries.mjs
+      - run: pnpm exec turbo run type-check --filter=@115master/mcp...
+      - run: pnpm exec turbo run test --filter=@115master/mcp...
+      - run: pnpm exec turbo run build --filter=@115master/mcp
+
+  release:
+    name: Publish @115master/mcp
+    needs: ci
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup
+        with:
+          cache: mcp
+
+      - name: Version Packages
+        run: pnpm exec changeset version --ignore @115master/monkey
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check Release Target
+        id: target
+        run: |
+          VERSION=$(node -p "require('./packages/mcp/package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=@115master/mcp@$VERSION" >> "$GITHUB_OUTPUT"
+          if [ -n "$(git status --porcelain .changeset packages/mcp/package.json packages/mcp/CHANGELOG.md)" ]; then
+            echo "has_version_changes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_version_changes=false" >> "$GITHUB_OUTPUT"
+          fi
+          if npm view "@115master/mcp@$VERSION" version >/dev/null 2>&1; then
+            echo "::error::@115master/mcp@$VERSION is already published on npm. Add a changeset for @115master/mcp before releasing."
+            exit 1
+          fi
+          echo "📦 Target: @115master/mcp@$VERSION"
+
+      - name: Build and Verify Tarball
+        run: |
+          pnpm exec turbo run build --filter=@115master/mcp
+          PACK_DIR=$(mktemp -d)
+          pnpm --dir packages/mcp pack --pack-destination "$PACK_DIR"
+          TARBALL=$(ls "$PACK_DIR"/*.tgz)
+          tar -xzf "$TARBALL" -C "$PACK_DIR"
+          test -x "$PACK_DIR/package/dist/cli.js"
+          test -f "$PACK_DIR/package/dist/web/index.html"
+          test -f "$PACK_DIR/package/LICENSE"
+          if grep -q '"workspace:' "$PACK_DIR/package/package.json"; then
+            echo "::error::Packed package.json still contains workspace: protocol."
+            exit 1
+          fi
+          echo "✓ Verified tarball: $(basename "$TARBALL")"
+          rm -rf "$PACK_DIR"
+
+      - name: Dry Run Summary
+        if: inputs.dry_run == true
+        run: |
+          {
+            echo "### @115master/mcp Dry Run"
+            echo ""
+            echo "- 目标版本：\`${{ steps.target.outputs.version }}\`"
+            echo "- 版本文件变更：\`${{ steps.target.outputs.has_version_changes }}\`"
+            echo "- 构建与 tarball 校验已通过，未推送到 npm 或 Git。"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish to npm
+        if: inputs.dry_run != true
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then
+            trap 'rm -f "$HOME/.npmrc"' EXIT
+            printf '//registry.npmjs.org/:_authToken=%s\nregistry=https://registry.npmjs.org/\n' "$NPM_TOKEN" > "$HOME/.npmrc"
+            chmod 600 "$HOME/.npmrc"
+            echo "🔑 Publishing with NPM_TOKEN"
+          else
+            echo "🔐 NPM_TOKEN not set; attempting npm Trusted Publishing (OIDC)"
+          fi
+          pnpm release
+
+      - name: Commit Version Changes and Push Tags
+        if: inputs.dry_run != true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if [ "${{ steps.target.outputs.has_version_changes }}" = "true" ]; then
+            git add .changeset packages/mcp/package.json
+            if [ -f packages/mcp/CHANGELOG.md ]; then
+              git add packages/mcp/CHANGELOG.md
+            fi
+            git commit -m "release(mcp): v${{ steps.target.outputs.version }}"
+            git push origin HEAD:main --follow-tags
+          else
+            git push origin "${{ steps.target.outputs.tag }}"
+          fi
+
+      - name: Release Summary
+        if: inputs.dry_run != true
+        run: |
+          {
+            echo "### 🚀 @115master/mcp v${{ steps.target.outputs.version }} Published"
+            echo ""
+            echo "- npm：https://www.npmjs.com/package/@115master/mcp/v/${{ steps.target.outputs.version }}"
+            echo "- Tag：\`${{ steps.target.outputs.tag }}\`"
+            echo "- 安装：\`npm install -g @115master/mcp@${{ steps.target.outputs.version }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
