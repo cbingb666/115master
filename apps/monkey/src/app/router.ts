@@ -1,7 +1,9 @@
 import type { LocationQuery, RouteLocationNormalized, RouterScrollBehavior } from 'vue-router'
+import globToRegex from 'glob-to-regexp'
 import { createMemoryHistory, createRouter, createWebHashHistory } from 'vue-router'
 import { routes } from '@/app/routes'
 import { MASTER_BASE_URL } from '@/constants'
+import ROUTE_MATCH from '@/constants/route.match'
 
 const OVERLAY_QUERY_KEYS = new Set(['_modal', 'fb_cid'])
 
@@ -42,8 +44,9 @@ function legacyRedirect() {
 
 const isOfficialPage = window.location.host === new URL(MASTER_BASE_URL).host
   && !window.location.href.startsWith(MASTER_BASE_URL)
+const usesMemoryHistory = isOfficialPage || globToRegex(ROUTE_MATCH.VIDEO_TOKEN).test(window.location.href)
 
-if (!isOfficialPage)
+if (!usesMemoryHistory)
   legacyRedirect()
 
 const scrollBehavior: RouterScrollBehavior = (to, from, savedPosition) => {
@@ -55,7 +58,7 @@ const scrollBehavior: RouterScrollBehavior = (to, from, savedPosition) => {
 }
 
 export const router = createRouter({
-  history: isOfficialPage ? createMemoryHistory() : createWebHashHistory(),
+  history: usesMemoryHistory ? createMemoryHistory() : createWebHashHistory(),
   routes,
-  scrollBehavior: isOfficialPage ? undefined : scrollBehavior,
+  scrollBehavior: usesMemoryHistory ? undefined : scrollBehavior,
 })
