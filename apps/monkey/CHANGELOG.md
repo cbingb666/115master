@@ -1,5 +1,11 @@
 # @115master/monkey
 
+## 2.0.1
+
+### Patch Changes
+
+- [`69b68c3`](https://github.com/cbingb666/115master/commit/69b68c3aca2595bb57a628b9e6ae0c5a5aa4aa4f) Thanks [@cbingb666](https://github.com/cbingb666)! - fix(monkey): 保留原画授权页的原始地址，兼容缺失的 GM_info 和平台信息，使用 GM_openInTab 打开影片代码反馈表单，并将 CSS 构建目标设为 Chrome 130 以修复音量条和弹窗圆角。
+
 ## 2.0.0
 
 ### Major Changes
