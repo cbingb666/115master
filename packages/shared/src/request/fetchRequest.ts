@@ -123,9 +123,11 @@ export class FetchRequest implements IRequest {
       merge(
         {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-          },
+          headers: finalOptions.body instanceof FormData
+            ? {}
+            : {
+                'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+              },
         },
         finalOptions,
       ),

@@ -132,7 +132,7 @@ file_id=201&score=0
 
 ## 工程实践与仓库实现
 
-`POST /files/score` 支持逗号拼接多个 ID。官方网页端直接提交 `ids.join(",")`，社区 `p115client.tool.edit.update_score` 默认按 `batch_size = 1000` 分批。本仓库的 `FileApiClient.scoreFiles()` 同样按 `SCORE_FILES_BATCH_SIZE`（`1000`）顺序分片，在前一批返回 `state = false` 时停止后续批次，并支持通过 `AbortSignal` 取消。写入参数用 `FileScore` 约束在 0 到 5；读取端在 `FileInfoSchema` 与 `FilesItemSchema` 中宽容解析任意整数并把空白字符串归一化为 `undefined`。
+`POST /files/score` 支持逗号拼接多个 ID。官方网页端直接提交 `ids.join(",")`，社区 `p115client.tool.edit.update_score` 默认按 `batch_size = 1000` 分批。
 
 相关源码与测试如下。
 

@@ -34,19 +34,25 @@
     }
   }
 
-  .app-cloud-download-torrent-heading > .app-cloud-download-torrent-settings::after {
-    --ui-scroll-fade-direction: to bottom;
+  .app-cloud-download-torrent-heading > .app-cloud-download-torrent-settings {
+    &::after {
+      --ui-scroll-fade-direction: to bottom;
 
-    inset-block-start: 100%;
+      inset-block-start: 100%;
+    }
 
     @supports (animation-timeline: scroll()) {
-      opacity: 0;
-      animation: app-cloud-download-list-fade auto var(--ui-ease-standard) both;
-      animation-timeline: scroll(nearest block);
-      animation-range: var(--spacing) calc(var(--spacing) * 7);
+      &::after {
+        opacity: 0;
+        animation: app-cloud-download-list-fade auto var(--ui-ease-standard) both;
+        animation-timeline: scroll(nearest block);
+        animation-range: var(--spacing) calc(var(--spacing) * 7);
+      }
 
-      @media (prefers-reduced-motion: reduce) {
-        animation-range: var(--spacing) calc(var(--spacing) + 1px);
+      @variant motion-reduce {
+        &::after {
+          animation-range: var(--spacing) calc(var(--spacing) + 1px);
+        }
       }
     }
   }

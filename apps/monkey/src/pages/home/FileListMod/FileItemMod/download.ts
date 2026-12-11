@@ -58,11 +58,8 @@ export class FileItemModDownload extends FileItemModBase {
           throw new Error('下载失败')
         }
         catch (error: unknown) {
-          // 911 已由全局拦截器打开原生验证弹窗，不再用 alert 遮挡它。
-          if (
-            error instanceof Core.Drive115Error
-            && error.code === Core.Drive115ErrorCode.CaptchaRequired
-          ) {
+          // 全局拦截器已打开验证弹窗，避免用 alert 遮挡。
+          if (error instanceof Core.Drive115Error && error.action === 'verify') {
             return
           }
 

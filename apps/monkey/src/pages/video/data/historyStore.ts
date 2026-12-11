@@ -208,27 +208,20 @@ export function clearAuthCooldown(): SharedSyncState {
 
 function classifyFailure(error: unknown, consecutiveFailures: number): { cooldownMs: number, cooldownKind: CooldownKind } {
   if (error instanceof Core.Drive115Error) {
-    switch (error.code) {
-      case Core.Drive115ErrorCode.RateLimited: {
-        const retryAfterMs = typeof error.retryAfterMs === 'number' && Number.isFinite(error.retryAfterMs) && error.retryAfterMs > 0
-          ? error.retryAfterMs
-          : 0
-        return {
-          cooldownMs: Math.max(retryAfterMs, pickBackoffMs(RATE_LIMIT_BACKOFF_MS, consecutiveFailures)),
-          cooldownKind: 'rate',
-        }
+    if (error.action === 'verify' || error.action === 'relogin') {
+      return {
+        cooldownMs: AUTH_COOLDOWN_MS,
+        cooldownKind: 'auth',
       }
-      case Core.Drive115ErrorCode.CaptchaRequired:
-      case Core.Drive115ErrorCode.SessionExpired:
-        return {
-          cooldownMs: AUTH_COOLDOWN_MS,
-          cooldownKind: 'auth',
-        }
-      default:
-        return {
-          cooldownMs: pickBackoffMs(DEFAULT_BACKOFF_MS, consecutiveFailures),
-          cooldownKind: 'transient',
-        }
+    }
+    if (error.code === Core.Drive115ErrorCode.RateLimited) {
+      const retryAfterMs = typeof error.retryAfterMs === 'number' && Number.isFinite(error.retryAfterMs) && error.retryAfterMs > 0
+        ? error.retryAfterMs
+        : 0
+      return {
+        cooldownMs: Math.max(retryAfterMs, pickBackoffMs(RATE_LIMIT_BACKOFF_MS, consecutiveFailures)),
+        cooldownKind: 'rate',
+      }
     }
   }
   return {

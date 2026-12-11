@@ -65,6 +65,29 @@ describe('subtitleSource.SubtitleCat', () => {
   const keyword = 'movie.mp4'
   const language = 'zh-CN'
 
+  it('limits detail requests to the first five rows and ranks votes before downloads', async () => {
+    const rows = (['none', 'up', 'down', 'up', 'none', 'up'] as const).map((comment, index) => ({
+      title: `${keyword} ${index}`,
+      href: `/subs/${index}.html`,
+      downloads: index + 1,
+      comment,
+      originLanguage: 'en',
+    }))
+    const get = vi.fn<IRequest['get']>(async (url) => {
+      if (url.includes('/index.php?search='))
+        return new Response(createSearchHtml(rows))
+      if (url.endsWith('.html'))
+        return new Response(createDownloadHtml(language, 'movie.srt'))
+      return new Response('subtitle')
+    })
+    const cat = new SubtitleCat({ request: createMockRequest(get) })
+
+    const results = await cat.fetchSubtitle(keyword, language)
+
+    expect(get.mock.calls.filter(([url]) => url.endsWith('.html'))).toHaveLength(5)
+    expect(results.map(item => item.downloads)).toEqual([4, 2, 5, 1, 3])
+  })
+
   it('returns empty array for empty keyword', async () => {
     const request = createMockRequest(vi.fn())
     const cat = new SubtitleCat({ request })
