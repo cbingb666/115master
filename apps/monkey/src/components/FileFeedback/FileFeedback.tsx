@@ -2,6 +2,7 @@ import { Button } from '@115master/ui'
 import { computed, defineComponent, useId } from 'vue'
 import { I, Icon } from '@/icons'
 import { createMovieCodeIssueUrl } from '@/utils/movieCodeFeedback'
+import { openExternalLinkInTab } from '@/utils/openExternalLinkInTab'
 
 export default defineComponent({
   name: 'FileFeedback',
@@ -33,7 +34,10 @@ export default defineComponent({
               rel="noopener noreferrer"
               aria-labelledby={optionId}
               aria-describedby={`${optionId}-description`}
-              onClick={() => emit('select')}
+              onClick={(event) => {
+                openExternalLinkInTab(event, issueUrl.value)
+                emit('select')
+              }}
             >
               <Icon name={I.GITHUB} aria-hidden="true" />
               <span class="min-w-0">

@@ -1,9 +1,10 @@
 import type { PropType } from 'vue'
 import { Button, Tooltip } from '@115master/ui'
 import { defineComponent } from 'vue'
-import { ABOUT_LINKS, ABOUT_SPONSOR, openAboutLink } from '@/components/Preferences/aboutLinks'
+import { ABOUT_LINKS, ABOUT_SPONSOR } from '@/components/Preferences/aboutLinks'
 import { useSponsorDialog } from '@/components/Sponsor'
 import { I, Icon } from '@/icons'
+import { openExternalLinkInTab } from '@/utils/openExternalLinkInTab'
 import SiderMenuButton from './SiderMenuButton'
 
 const RELATED_LINK_BUTTON_CLASS = 'ui-text-muted size-8 shrink-0 p-0 [@media(pointer:coarse)]:size-11'
@@ -44,7 +45,7 @@ const SiderFooter = defineComponent({
                 target="_blank"
                 rel={rel}
                 aria-label={title}
-                onClick={event => openAboutLink(event, href)}
+                onClick={event => openExternalLinkInTab(event, href)}
               >
                 <Icon name={icon} size="sm" aria-hidden="true" />
               </a>

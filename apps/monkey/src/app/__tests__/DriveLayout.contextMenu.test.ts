@@ -69,9 +69,11 @@ vi.mock('@/utils/actressFaceDB', () => ({
   actressFaceDB: { init: vi.fn(), findActress: vi.fn() },
 }))
 
+const openInTab = vi.hoisted(() => vi.fn())
 vi.mock('$', async original => ({
   ...await original<typeof import('$')>(),
   GM_getValue: vi.fn(),
+  GM_openInTab: openInTab,
   GM_setValue: vi.fn(),
 }))
 
@@ -138,8 +140,9 @@ it.each(['文件', '文件夹', '目录路径'])('%s 右键反馈先选择类型
   expect(url.searchParams.get('filename-base64')).toBe(Buffer.from(expected[0]!, 'utf8').toString('base64'))
   expect(url.searchParams.get('movie-code-base64')).toBe(Buffer.from(expected[1]!, 'utf8').toString('base64'))
   expect(links[0]!.target).toBe('_blank')
-  links[0]!.addEventListener('click', event => event.preventDefault(), { once: true })
+  links[0]!.addEventListener('click', event => event.preventDefault(), { capture: true, once: true })
   links[0]!.click()
+  expect(openInTab).toHaveBeenCalledExactlyOnceWith(url.href, { active: true })
   await vi.waitFor(() => expect(document.body.contains(dialog)).toBe(false))
 })
 

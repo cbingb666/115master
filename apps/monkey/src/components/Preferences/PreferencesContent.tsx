@@ -21,8 +21,9 @@ import { useDebugMode } from '@/hooks/useDebugMode'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useSearchPreferences } from '@/hooks/useSearchPreferences'
 import { I, Icon } from '@/icons'
+import { openExternalLinkInTab } from '@/utils/openExternalLinkInTab'
 import { IMAGE_CLICK_ZOOM_VALUES } from '@/utils/userSettings'
-import { ABOUT_LINKS, ABOUT_SPONSOR, openAboutLink } from './aboutLinks'
+import { ABOUT_LINKS, ABOUT_SPONSOR } from './aboutLinks'
 import AccountPreferences from './AccountPreferences'
 import CachePreferences from './CachePreferences'
 import { MotionPreferenceSelect } from './MotionPreferenceSelect'
@@ -493,7 +494,7 @@ const PreferencesContent = defineComponent({
                         target="_blank"
                         rel={item.rel}
                         title={item.title}
-                        onClick={event => openAboutLink(event, item.href)}
+                        onClick={event => openExternalLinkInTab(event, item.href)}
                       >
                         {{ leading: () => <Icon name={item.icon} aria-hidden="true" /> }}
                       </ActionRow>
