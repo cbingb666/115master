@@ -31,6 +31,7 @@ function appConfig() {
     },
     build: {
       target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
+      cssTarget: 'chrome130', // Keep logical properties intact for the Chrome baseline in README.md.
       minify: true,
     },
     plugins: [vueJsx(), tailwindcss(), svgLoader()],
