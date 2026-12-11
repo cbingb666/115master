@@ -11,10 +11,7 @@ const DEFAULT_OPTIONS: RequestOptions = {
 }
 
 function isChrome() {
-  return (
-    typeof GM_info !== 'undefined'
-    && GM_info.userAgentData.brands.some(brand => brand.brand === 'Google Chrome')
-  )
+  return GM_info?.userAgentData?.brands?.some(brand => brand.brand === 'Google Chrome') ?? false
 }
 
 /** GM实现 */

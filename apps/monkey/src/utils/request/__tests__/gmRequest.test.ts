@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('vite-plugin-monkey/dist/client', () => ({
-  GM_info: { userAgentData: { brands: [] } },
+  GM_info: { script: { name: '115Master' } },
   GM_xmlhttpRequest: mocks.request,
 }))
 
@@ -29,6 +29,7 @@ describe('gm request', () => {
     controller.abort()
 
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    expect(mocks.request).toHaveBeenCalledWith(expect.objectContaining({ redirect: 'follow' }))
     expect(mocks.abort).toHaveBeenCalledOnce()
   })
 })

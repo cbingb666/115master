@@ -32,6 +32,7 @@ const App = defineComponent({
   setup() {
     const route = useRoute()
     const showTasks = computed(() => route.name !== 'login' && route.name !== 'mcp')
+    const scriptName = GM_info?.script?.name
 
     onErrorCaptured(() => {
       appLogger.error('Vue error captured')
@@ -54,9 +55,9 @@ const App = defineComponent({
                 {showTasks.value && <OfflineTaskHost />}
                 <DriveHistoryHost />
               </ToastContainer>
-              {import.meta.env.DEV && route.name !== 'video' && (
+              {import.meta.env.DEV && route.name !== 'video' && scriptName && (
                 <Watermark
-                  content={GM_info.script.name}
+                  content={scriptName}
                   opacity={0.09}
                   class="ui-z-watermark pointer-events-none fixed inset-0"
                 />

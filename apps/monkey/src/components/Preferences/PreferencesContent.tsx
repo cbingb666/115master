@@ -418,7 +418,7 @@ const PreferencesContent = defineComponent({
               {display.value === 'about' && (
                 <div class="flex flex-col gap-7">
                   <FieldGroup title="应用" label="应用信息">
-                    <FieldRow label={GM_info.script.name} htmlFor={false}>
+                    <FieldRow label={GM_info?.script?.name ?? '115Master'} htmlFor={false}>
                       {() => (
                         <span class="ui-text-muted shrink-0 text-xs tabular-nums">
                           v
