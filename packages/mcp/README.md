@@ -2,15 +2,13 @@
 
 通过 MCP 客户端使用 115 网盘。支持本地 stdio、独立网页登录、115Master 浏览器登录态导入，以及文件、离线任务、上传、解压、标签和媒体接口。
 
-需要 Node.js ≥22.19，推荐 Node.js 24。
+从 npm 安装需要 Node.js 22.19 或更高版本，推荐 Node.js 24。[npm 包](https://www.npmjs.com/package/@115master/mcp)
 
 ```bash
 npm install -g @115master/mcp
 115master-mcp login --method page
 115master-mcp status
 ```
-
-此仓库实现尚未发布到 npm；发布前请按[快速开始](docs/quickstart.md)从源码构建、打包安装。
 
 - [快速开始与客户端配置](docs/quickstart.md)
 - [接入 Codex、Claude 与 DeepSeek Harness](docs/clients.md)

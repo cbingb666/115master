@@ -94,7 +94,7 @@ https://github.com/user-attachments/assets/5b110f56-a02a-4a30-ba41-eddf5bced5ce
 
 将 115 网盘接入 AI 助手，通过对话管理文件和离线任务。
 
-安装与使用详见 [MCP 文档](packages/mcp/README.md)。
+MCP 服务可从 npm 安装，需要 Node.js 22.19 或更高版本。[MCP 安装与使用](packages/mcp/README.md) · [npm 包](https://www.npmjs.com/package/@115master/mcp)
 
 ## <a id="xplayer-播放格式"></a><img src="./.github/img/formats.svg" width="24" height="24" align="absmiddle" alt="" /> XPlayer 播放格式
 

@@ -4,7 +4,9 @@
 
 ## 先安装并登录
 
-本包尚未发布到 npm。请先按[快速开始](quickstart.md#安装)从仓库构建、打包并全局安装，再执行：
+从 npm 全局安装 `@115master/mcp`。[安装步骤](quickstart.md#安装)
+
+检查 CLI 版本并登录 115。
 
 ```bash
 115master-mcp --version

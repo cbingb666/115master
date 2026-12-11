@@ -2,18 +2,26 @@
 
 ## 安装
 
-需要 Node.js ≥22.19，推荐 Node.js 24。发布后可安装 `@115master/mcp`，命令为 `115master-mcp`。
+需要 Node.js 22.19 或更高版本，推荐 Node.js 24。在运行 MCP 客户端的机器上全局安装并检查版本。[npm 包](https://www.npmjs.com/package/@115master/mcp)
 
-仓库版本尚未发布。开发者可以在仓库根目录执行：
+```bash
+npm install -g @115master/mcp
+115master-mcp --version
+```
+
+升级时再次运行 `npm install -g @115master/mcp`，然后重启 MCP 客户端。
+
+### 从源码安装
+
+开发 MCP 时，在仓库根目录构建并打包。
 
 ```bash
 pnpm install
 pnpm exec turbo run build --filter=@115master/mcp
 pnpm --dir packages/mcp pack --pack-destination /tmp
-npm install -g /tmp/115master-mcp-0.1.0.tgz
 ```
 
-打包后的 npm 文件包含服务端和登录页面，不需要克隆仓库或运行前端开发服务。`pnpm pack` 的输出会给出实际 tarball 文件名；安装时以该路径为准。
+将 `pnpm pack` 输出的 `.tgz` 路径传给 `npm install -g`。安装包包含 MCP 服务端和登录页面。
 
 ## 登录
 
