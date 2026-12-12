@@ -215,11 +215,13 @@ function deferred<T>() {
 
 function makeInfo(source: JAV_SOURCE, avNumber: string, title: string): JavInfo {
   return {
-    source,
-    baseUrl: source === JAV_SOURCE.JAVDB ? 'https://javdb.com' : 'https://www.javbus.com',
-    detailUrl: `https://example.test/${avNumber}`,
-    searchUrl: `https://example.test/search?q=${avNumber}`,
-    avNumber,
+    provider: {
+      name: source,
+      baseUrl: source === JAV_SOURCE.JAVDB ? 'https://javdb.com' : 'https://www.javbus.com',
+      detailUrl: `https://example.test/${avNumber}`,
+      searchUrl: `https://example.test/search?q=${avNumber}`,
+    },
+    uniqueIds: [{ type: 'jav', value: avNumber, default: true }],
     title,
   }
 }

@@ -130,9 +130,6 @@ export async function confirmJavDBAvatarMissing() {
 
 export class JavDB {
   source = JAV_SOURCE.JAVDB
-  baseUrl = localOrigin()
-  detailUrl = ''
-  searchUrl = ''
 
   static getMovieId(detailUrl: string) {
     return /\/v\/([a-z\d-]+)\/?(?:[?#]|$)/i.exec(detailUrl)?.[1]
@@ -147,38 +144,34 @@ export class JavDB {
     const origin = localOrigin()
     const detailUrl = `https://javdb.com/v/mock-${code.toLowerCase()}`
     const searchUrl = this.getSearchUrl(code)
-    this.baseUrl = origin
-    this.detailUrl = detailUrl
-    this.searchUrl = searchUrl
 
     const avatarUrl = new URL('/mock-assets/avatar.svg', origin).href
 
     return {
-      source: JAV_SOURCE.JAVDB,
-      baseUrl: origin,
-      detailUrl,
-      searchUrl,
-      avNumber: code,
+      provider: { name: JAV_SOURCE.JAVDB, baseUrl: origin, detailUrl, searchUrl },
+      uniqueIds: [{ type: 'jav', value: code, default: true }],
       title: `${code} 本地演示影片信息`,
-      date: 1794873600000,
-      duration: 124,
-      director: [{ name: '林野导演', url: searchUrl }],
+      premiered: '2026-11-17',
+      runtime: 124,
+      directors: [{ name: '林野导演', url: searchUrl }],
       actors: [
-        { name: '星野晴', sex: 1, face: avatarUrl, url: searchUrl },
-        { name: '白川遥', sex: 1, face: avatarUrl, url: searchUrl },
+        { name: '星野晴', sex: 1, thumb: avatarUrl, url: searchUrl },
+        { name: '白川遥', sex: 1, thumb: avatarUrl, url: searchUrl },
         { name: '浅仓真', sex: 0, url: searchUrl },
       ],
-      studio: [{ name: 'Mock Studio', url: searchUrl }],
-      series: [{ name: '本地演示精选', url: searchUrl }],
-      category: [
+      studios: [{ name: 'Mock Studio', url: searchUrl }],
+      sets: [{ name: '本地演示精选', url: searchUrl }],
+      genres: [
         { name: '高清演示', url: searchUrl },
         { name: '双源切换', url: searchUrl },
         { name: '剧情', url: searchUrl },
         { name: '单人特写', url: searchUrl },
       ],
-      cover: { url: '/mock-assets/sample.jpg', referer: origin },
-      coverSingle: { url: '/mock-assets/sample.png', referer: origin },
-      preview: MOCK_PREVIEW_ASSETS.map(src => ({ raw: src, thumbnail: src })),
+      art: {
+        landscape: { url: '/mock-assets/sample.jpg', referer: origin },
+        poster: { url: '/mock-assets/sample.png', referer: origin },
+        fanart: MOCK_PREVIEW_ASSETS.map(src => ({ url: src, preview: src })),
+      },
     }
   }
 
@@ -195,9 +188,6 @@ export class JavDB {
 
 export class JavBus {
   source = JAV_SOURCE.JAVBUS
-  baseUrl = localOrigin()
-  detailUrl = ''
-  searchUrl = ''
 
   getSearchUrl(avNumber: string) {
     return `https://www.javbus.com/search/${encodeURIComponent(normalizeCode(avNumber))}`
@@ -208,35 +198,31 @@ export class JavBus {
     const origin = localOrigin()
     const detailUrl = `https://www.javbus.com/${encodeURIComponent(code)}`
     const searchUrl = this.getSearchUrl(code)
-    this.baseUrl = origin
-    this.detailUrl = detailUrl
-    this.searchUrl = searchUrl
 
     const avatarUrl = new URL('/mock-assets/avatar.svg', origin).href
 
     return {
-      source: JAV_SOURCE.JAVBUS,
-      baseUrl: origin,
-      detailUrl,
-      searchUrl,
-      avNumber: code,
+      provider: { name: JAV_SOURCE.JAVBUS, baseUrl: origin, detailUrl, searchUrl },
+      uniqueIds: [{ type: 'jav', value: code, default: true }],
       title: `${code} [JavBus] 本地演示影片信息条目`,
-      date: 1794873600000,
-      duration: 124,
-      director: [{ name: '林野', url: searchUrl }],
+      premiered: '2026-11-17',
+      runtime: 124,
+      directors: [{ name: '林野', url: searchUrl }],
       actors: [
-        { name: '星野晴', face: avatarUrl, url: searchUrl },
-        { name: '白川遥', face: avatarUrl, url: searchUrl },
+        { name: '星野晴', thumb: avatarUrl, url: searchUrl },
+        { name: '白川遥', thumb: avatarUrl, url: searchUrl },
       ],
-      studio: [{ name: 'Mock Studio (Bus)', url: searchUrl }],
-      series: [{ name: '本地演示精选', url: searchUrl }],
-      category: [
+      studios: [{ name: 'Mock Studio (Bus)', url: searchUrl }],
+      sets: [{ name: '本地演示精选', url: searchUrl }],
+      genres: [
         { name: '高清演示', url: searchUrl },
         { name: 'JavBus 来源', url: searchUrl },
       ],
-      cover: { url: '/mock-assets/sample.webp', referer: origin },
-      coverSingle: { url: '/mock-assets/sample.png', referer: origin },
-      preview: MOCK_PREVIEW_ASSETS.slice(0, 6).map(src => ({ raw: src, thumbnail: src })),
+      art: {
+        landscape: { url: '/mock-assets/sample.webp', referer: origin },
+        poster: { url: '/mock-assets/sample.png', referer: origin },
+        fanart: MOCK_PREVIEW_ASSETS.slice(0, 6).map(src => ({ url: src, preview: src })),
+      },
     }
   }
 }

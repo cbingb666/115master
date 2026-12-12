@@ -1,7 +1,9 @@
 import type { CommentPage, JavInfo } from './jav'
+import type { Actor } from '@/utils/nfo'
 import md5 from 'blueimp-md5'
 import dayjs from 'dayjs'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
+import { getAvNumber, javIds, parseFanart, parseNamedItems, parsePremiered, parseRuntime, parseUrl } from './fields'
 import { Jav, JAV_SOURCE } from './jav'
 
 const JAVDB_ORIGIN = 'https://javdb.com'
@@ -43,15 +45,9 @@ export async function confirmJavDBAvatarMissing(url: string, status: number, sig
   return Boolean(profile.querySelector('.actor-section-name')) && !profile.querySelector('.actor-avatar .avatar')
 }
 
-/**
- * JavDB 类
- */
 export class JavDB extends Jav {
-  source = JAV_SOURCE.JAVDB
-  baseUrl = JAVDB_ORIGIN
-  detailUrl = ''
-  searchUrl = ''
-  labels: { [k: string]: Element | undefined } = {}
+  readonly source = JAV_SOURCE.JAVDB
+  readonly baseUrl = JAVDB_ORIGIN
 
   static getMovieId(detailUrl: string) {
     return /^https:\/\/javdb\.com\/v\/([a-z\d]+)\/?(?:[?#]|$)/i.exec(detailUrl)?.[1]
@@ -59,7 +55,7 @@ export class JavDB extends Jav {
 
   override async getInfoByCache(avNumber: string) {
     const info = await super.getInfoByCache(avNumber)
-    return info?.avNumber ? info : undefined
+    return info && getAvNumber(info) ? info : undefined
   }
 
   getSearchUrl(avNumber: string) {
@@ -71,32 +67,10 @@ export class JavDB extends Jav {
 
   async getInfoByAvNumber(avNumber: string) {
     const searchUrl = this.getSearchUrl(avNumber)
-    this.searchUrl = searchUrl
-    const html = await this.request.get(searchUrl)
-    if (html.status === 404) {
-      throw new Jav.NotFound()
-    }
-    if (html.status !== 200 && html.status !== 302) {
+    const detailUrl = this.getDetailUrl(await this.getPage(searchUrl))
+    if (!detailUrl)
       throw new Jav.PageError()
-    }
-
-    const detailUrl = this.getDetailUrl(await html.text())
-    if (!detailUrl) {
-      throw new Jav.PageError()
-    }
-    this.detailUrl = detailUrl
-    const avNumberPageResponse = await this.request.get(detailUrl)
-
-    if (avNumberPageResponse.status === 404) {
-      throw new Jav.NotFound()
-    }
-    if (
-      avNumberPageResponse.status !== 200
-      && avNumberPageResponse.status !== 302
-    ) {
-      throw new Jav.PageError()
-    }
-    return await this.parseInfo(await avNumberPageResponse.text())
+    return this.parseInfo(await this.getPage(detailUrl), { detailUrl, searchUrl })
   }
 
   getDetailUrl(html: string) {
@@ -138,135 +112,48 @@ export class JavDB extends Jav {
     }
   }
 
-  async parseInfoBefore(dom: Document): Promise<Document> {
-    const labels = this.getLabels(dom)
-    this.labels = labels
-    return dom
-  }
-
-  getLabels(dom: Document) {
+  protected parseMovie(dom: Document, provider: JavInfo['provider']): JavInfo {
     const headers = dom.querySelectorAll('.container .panel-block strong')
-    return Object.fromEntries(
-      Array.from(headers).map(i => [
-        i.textContent.trim().replace(/[:：]$/, '').trimEnd(),
-        i,
-      ]),
-    )
-  }
+    const labels = new Map(Array.from(headers, header => [header.textContent.trim().replace(/[:：]$/, '').trimEnd(), header]))
+    function getValue(...names: string[]) {
+      const name = names.find(name => labels.has(name))
+      return name ? labels.get(name)?.parentElement?.querySelector('.value') : undefined
+    }
 
-  parseAvNumber() {
-    return this.getValue('番號', '番号', 'ID')?.textContent.trim() || undefined
-  }
-
-  parseTitle(dom: Document) {
-    const title = dom.querySelector('.current-title')?.textContent?.trim()
-    return title ?? undefined
-  }
-
-  parseDate() {
-    const date = this.getValue('日期', 'Released Date')?.textContent.trim()
-    return date ? dayjs(date.replace(/[^\d-]/g, '')).valueOf() : 0
-  }
-
-  parseDuration() {
-    const duration = this.getValue('時長', '时长', 'Duration')?.textContent.trim()
-    return duration ? Number(duration.replace(/\D/g, '')) : 0
-  }
-
-  parseDirector() {
-    return this.parseLabelLinks('導演', '导演', 'Director')
-  }
-
-  parseActor() {
-    const actors = this.getValue('演員', '演员', 'Actor(s)')?.querySelectorAll('a')
-    return actors?.length
-      ? Array.from(actors).map((i) => {
-          const href = i.getAttribute('href') ?? undefined
-          const url = href ? new URL(href, this.baseUrl) : undefined
-          const file = url?.pathname.split('/').pop()
-          /** 前两位是分组 */
-          const fileGroup = file?.slice(0, 2).toLowerCase()
-          const face = file ? `https://c0.jdbstatic.com/avatars/${fileGroup}/${file}.jpg` : undefined
-          return {
-            name: i.textContent!,
-            url: url?.href,
-            face,
-            sex: i.nextElementSibling?.classList.contains('female')
-              ? (1 as const)
-              : i.nextElementSibling?.classList.contains('male')
-                ? (0 as const)
-                : undefined,
-          }
-        })
-      : undefined
-  }
-
-  parseStudio() {
-    return this.parseLabelLinks('片商', 'Maker')
-  }
-
-  parsePublisher() {
-    return undefined
-  }
-
-  parseCover(dom: Document) {
-    const cover = dom.querySelector('img.video-cover')?.getAttribute('src')
-    return cover
-      ? {
-          url: new URL(cover, this.baseUrl).href,
-          referer: this.detailUrl,
-        }
-      : undefined
-  }
-
-  /** TODO: 单页封面 */
-  parseCoverSingle(): JavInfo['coverSingle'] {
+    const landscape = parseUrl(dom.querySelector('img.video-cover')?.getAttribute('src'), this.baseUrl)
+    const fanart = parseFanart(dom.querySelectorAll('.preview-images .tile-item'), this.baseUrl)
     return {
-      url: '',
-      referer: this.detailUrl,
+      provider,
+      uniqueIds: javIds(getValue('番號', '番号', 'ID')?.textContent.trim()),
+      title: dom.querySelector('.current-title')?.textContent.trim(),
+      premiered: parsePremiered(getValue('日期', 'Released Date')?.textContent),
+      runtime: parseRuntime(getValue('時長', '时长', 'Duration')?.textContent),
+      directors: parseNamedItems(getValue('導演', '导演', 'Director'), this.baseUrl),
+      actors: this.parseActors(getValue('演員', '演员', 'Actor(s)')),
+      studios: parseNamedItems(getValue('片商', 'Maker'), this.baseUrl),
+      sets: parseNamedItems(getValue('系列', 'Series'), this.baseUrl),
+      genres: parseNamedItems(getValue('類別', '类别', 'Tags'), this.baseUrl),
+      art: {
+        landscape: landscape ? { url: landscape, referer: provider.detailUrl } : undefined,
+        fanart,
+      },
     }
   }
 
-  parsePreview(dom: Document) {
-    const previews = dom.querySelectorAll('.preview-images .tile-item')
-    return previews.length
-      ? Array.from(previews)
-          .map(i => ({
-            raw: i?.getAttribute('href') ?? undefined,
-            thumbnail: i.querySelector('img')?.getAttribute('src') ?? undefined,
-          }))
-          .filter(i => !!i.raw || !!i.thumbnail)
-      : undefined
-  }
-
-  parseSeries() {
-    return this.parseLabelLinks('系列', 'Series')
-  }
-
-  parseCategory() {
-    return this.parseLabelLinks('類別', '类别', 'Tags')
-  }
-
-  parseComments() {
-    return []
-  }
-
-  private parseLabelLinks(...labels: string[]) {
-    const links = this.getValue(...labels)?.querySelectorAll('a')
-    if (!links?.length)
+  private parseActors(container?: Element | null): Actor[] | undefined {
+    const actors = container?.querySelectorAll('a')
+    if (!actors?.length)
       return undefined
-
-    return Array.from(links, (link) => {
-      const href = link.getAttribute('href')
+    return Array.from(actors, (link) => {
+      const url = parseUrl(link.getAttribute('href'), this.baseUrl)
+      const file = url && new URL(url).pathname.split('/').pop()
+      const marker = link.nextElementSibling?.classList
       return {
-        name: link.textContent ?? '',
-        url: href ? new URL(href, this.baseUrl).href : undefined,
+        name: link.textContent.trim(),
+        url,
+        thumb: file ? `https://c0.jdbstatic.com/avatars/${file.slice(0, 2).toLowerCase()}/${file}.jpg` : undefined,
+        sex: marker?.contains('female') ? 1 : marker?.contains('male') ? 0 : undefined,
       }
     })
-  }
-
-  private getValue(...labels: string[]) {
-    const label = labels.find(label => this.labels[label])
-    return label ? this.labels[label]?.parentElement?.querySelector('.value') : undefined
   }
 }
