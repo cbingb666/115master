@@ -9,6 +9,7 @@
 [![Last Commit](https://img.shields.io/github/last-commit/cbingb666/115master?logo=github)](https://github.com/cbingb666/115master/commits/main)
 [![License](https://img.shields.io/github/license/cbingb666/115master)](LICENSE)
 [![Ask DeepWiki](https://img.shields.io/badge/Ask-DeepWiki-6758cc)](https://deepwiki.com/cbingb666/115master)
+[![通过爱发电赞助 115Master](https://img.shields.io/badge/赞助-爱发电-d34878?logo=githubsponsors&logoColor=ff92bd)](https://afdian.com/a/115Master)
 
 <br/>
 
