@@ -15,11 +15,14 @@
 
 <br/>
 
-[<img src="./.github/img/promo-cover.jpg" alt="播放《逐光》演示短片，在 Space 筛选影片，在 XPlayer 搜索字幕并跳到日出" width="960" />][demo]
+<picture><img src="./.github/img/promo-cover.jpg" alt="115Master 演示封面，展示 Space 片库和 XPlayer 播放器" width="960" /></picture>
 
-**[▶ 观看演示《逐光》][demo]** · 34 秒 · [下载 MP4](./video/demo.mp4?raw=1)
+<details>
+  <summary><strong>点击观看演示</strong></summary>
 
-[demo]: https://cdn.jsdelivr.net/gh/cbingb666/115master@main/video/demo.mp4
+https://github.com/user-attachments/assets/28da651a-f960-46c6-b386-74f6722be092
+
+</details>
 
 </div>
 

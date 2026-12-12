@@ -14,14 +14,23 @@ pnpm build:all
 
 ## 更新 README 影片
 
-`pnpm build:all` 自动更新以下两个固定文件。每次换片时覆盖原文件，保留文件名和 README 链接，确认效果后一起提交。
+`pnpm build:all` 自动更新以下两个固定文件。换片时覆盖原文件，保留文件名和路径。
 
-| 仓库路径                      | 单独更新      | 用途                                                                  |
-| ----------------------------- | ------------- | --------------------------------------------------------------------- |
-| `video/demo.mp4`              | `pnpm render` | README 封面通过 jsDelivr 播放主分支中的成片，下载链接直接指向仓库文件 |
-| `.github/img/promo-cover.jpg` | `pnpm stills` | README 演示封面                                                       |
+| 仓库路径                      | 单独更新      | 用途                                         |
+| ----------------------------- | ------------- | -------------------------------------------- |
+| `video/demo.mp4`              | `pnpm render` | 提交到仓库的成片，也是 GitHub 播放器的上传源 |
+| `.github/img/promo-cover.jpg` | `pnpm stills` | README 演示封面                              |
 
 视频先输出到 `out/master.mp4`，再经过两遍编码生成成片。母版和中间文件由 Git 忽略。使用 `pnpm studio` 预览，选择 `ChasingLight` 或 `ChasingLightPoster`。建议安装 Noto Sans CJK SC，包括 Black 字重。
+
+GitHub 内嵌播放器使用附件地址。每次换片后，在 `video/` 目录运行以下命令上传同一份成片。将返回的地址单独放在根 README 的“点击观看演示”折叠区内，替换旧地址并保留上下空行。确认展开后可播放，再将 README、成片和封面一起提交。
+
+```bash
+repo_id=$(gh api repos/{owner}/{repo} --jq .id)
+gh api -X POST "https://uploads.github.com/user-attachments/assets?repository_id=$repo_id&name=demo.mp4&content_type=video%2Fmp4" \
+  -H 'Content-Type: application/octet-stream' -H 'Accept: application/vnd.github+json' \
+  --input demo.mp4 --jq .url
+```
 
 ## 镜头与素材
 
