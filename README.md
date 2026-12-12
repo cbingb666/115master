@@ -15,15 +15,11 @@
 
 <br/>
 
-<details>
-  <summary>
-    演示<br />
-    <picture><img src="./.github/img/promo-cover.jpg" alt="宣传片封面，展示 Space、XPlayer、画廊和文件拖拽" width="960" /></picture>
-  </summary>
+[<img src="./.github/img/promo-cover.jpg" alt="播放《逐光》演示短片，在 Space 筛选影片，在 XPlayer 搜索字幕并跳到日出" width="960" />][demo]
 
-https://github.com/user-attachments/assets/5b110f56-a02a-4a30-ba41-eddf5bced5ce
+**[▶ 观看演示《逐光》][demo]** · 34 秒 · [下载 MP4](./video/demo.mp4?raw=1)
 
-</details>
+[demo]: https://cdn.jsdelivr.net/gh/cbingb666/115master@main/video/demo.mp4
 
 </div>
 

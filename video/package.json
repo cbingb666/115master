@@ -2,15 +2,21 @@
   "name": "115master-promo-video",
   "version": "1.0.0",
   "private": true,
-  "description": "115Master 32 秒宣传短片 (Remotion)",
+  "description": "115Master 产品演示短片《逐光》与历史版本",
   "scripts": {
-    "studio": "remotion studio src/index.ts",
-    "capture": "node scripts/capture-real-ui.mjs && node scripts/capture-drag-move.mjs && node scripts/capture-gallery.mjs",
+    "studio": "pnpm vfx && pnpm score && remotion studio src/index.ts",
+    "capture": "node scripts/capture-film.mjs",
     "audio": "node scripts/prepare-audio.mjs",
-    "stills": "node scripts/render-stills.mjs",
-    "render": "remotion render src/index.ts MasterPromo30s out/115master-promo-30s.mp4 --codec=h264 --crf=18",
-    "build:all": "pnpm audio && pnpm stills && pnpm render",
-    "typecheck": "tsc --noEmit"
+    "stills": "pnpm vfx && remotion still src/index.ts ChasingLightPoster ../.github/img/promo-cover.jpg --jpeg-quality=96",
+    "render": "pnpm vfx && pnpm score && remotion render src/index.ts ChasingLight out/master.mp4 --codec=h264 --crf=16 --jpeg-quality=97 --color-space=bt709 --audio-bitrate=256k --concurrency=5 && bash scripts/encode-demo.sh",
+    "build:all": "pnpm typecheck && pnpm render && pnpm stills",
+    "typecheck": "tsc --noEmit",
+    "vfx": "bash vfx/render.sh",
+    "score": "node scripts/score.mjs",
+    "render:legacy": "remotion render src/index.ts MasterPromo30s out/115master-promo-30s.mp4 --codec=h264 --crf=18",
+    "build:legacy": "pnpm audio && pnpm stills:legacy && pnpm render:legacy",
+    "capture:legacy": "node scripts/capture-real-ui.mjs && node scripts/capture-drag-move.mjs && node scripts/capture-gallery.mjs",
+    "stills:legacy": "node scripts/render-stills.mjs"
   },
   "dependencies": {
     "@remotion/cli": "^4.0.242",
