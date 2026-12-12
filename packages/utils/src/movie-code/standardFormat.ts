@@ -47,11 +47,20 @@ const cameraFileNumberPattern = new RegExp(String.raw`(?:^|[^a-z\d])(?:${cameraP
 const forumFooterPattern = /^\s*(?:论坛|論壇)(?=\s*(?:[|｜]|$))/
 const recordingTimestampPattern = /^_(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])_(?:[01]\d|2[0-3])[0-5]\d[0-5]\d(?=$|[^a-z\d])/i
 
+function isParenthesizedHandle(match: RegExpExecArray): boolean {
+  return match[0].startsWith('@')
+    && /[(（]/.test(match.input.charAt(match.index - 1))
+    && /[)）]/.test(match.input.charAt(match.index + match[0].length))
+}
+
 function* findCandidates(filename: string): Generator<Candidate> {
   for (const { pattern, style } of standardRules) {
     for (const match of filename.matchAll(pattern)) {
+      const prefix = match[2].toUpperCase()
+      if (style === 'compact' && isParenthesizedHandle(match) && !getSeries(prefix))
+        continue
       yield {
-        prefix: match[2].toUpperCase(),
+        prefix,
         serial: match[3],
         style,
         index: match.index + match[0].indexOf(match[1]),

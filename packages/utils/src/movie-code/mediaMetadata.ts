@@ -12,10 +12,14 @@ const metadataCategories = {
 const metadataTags = new Set(Object.values(metadataCategories).flat())
 
 const domainSuffixes = ['com', 'net', 'org', 'tv', 'cc', 'la', 'me', 'info', 'biz', 'cn', 'co', 'io', 'in', 'xyz', 'top', 'club', 'site', 'online']
-/** 清理顺序有意义：域名在扩展名之前，且域名标签不包含番号分隔符。 */
+/** 域名和 MP4 容量先于扩展名清理，避免把小数部分当成扩展名。 */
 const filenameCleanupRules = [
   { pattern: new RegExp(String.raw`(?:[a-z\d]+\.)+(?:${domainSuffixes.join('|')})(?![a-z\d])`, 'gi'), replacement: ' ' },
+  // 用句点隔开两侧内容，避免空格把原本分开的字母和数字拼成番号。
+  { pattern: /(?<![a-z\d])MP4[-_\s]*\d+(?:\.\d+)?\s*[KMGT](?:i?B)?(?![a-z\d])/gi, replacement: '.' },
   { pattern: /\.\w+$/, replacement: '' },
+  { pattern: /(?<![a-z\d])EP\d{2,3}(?:-\d{2,3})?(?![a-z\d])/gi, replacement: '.' },
+  { pattern: /(?<![a-z\d])DTS-\d+(?=@\w)/gi, replacement: '.' },
   { pattern: /@\w+@/g, replacement: ' ' },
   { pattern: /share_\w{32}/gi, replacement: ' ' },
   { pattern: /\b(?:BDRIP|HDR)\b/gi, replacement: ' ' },
