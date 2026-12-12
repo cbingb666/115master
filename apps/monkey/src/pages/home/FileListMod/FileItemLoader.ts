@@ -30,16 +30,6 @@ export class FileItemModLoader {
     ) as unknown as FileItemAttributes
   }
 
-  /** 获取番号 */
-  private get avNumber(): ItemInfo['avNumber'] {
-    try {
-      return movieCode.getAvNumber(this.attributes.title)
-    }
-    catch {
-      return null
-    }
-  }
-
   /** 获取视频时长节点 */
   private get durationNode(): HTMLElement | null {
     return this.itemNode.querySelector('.duration') ?? null
@@ -52,9 +42,10 @@ export class FileItemModLoader {
 
   /** itemInfo */
   private get itemInfo(): ItemInfo {
+    const attributes = this.attributes
     return {
-      avNumber: this.avNumber,
-      attributes: this.attributes,
+      avNumber: this.avNumber(attributes.title),
+      attributes,
       fileListType: this.fileListType,
       duration: this.duration,
       listScrollBoxNode: this.listScrollBoxNode,
@@ -63,8 +54,9 @@ export class FileItemModLoader {
 
   /** 加载 */
   async load() {
+    const info = this.itemInfo
     this.mods.forEach((Mod) => {
-      const mod = new Mod(this.itemNode, this.itemInfo)
+      const mod = new Mod(this.itemNode, info)
       mod.load()
       this.loadedMods.push(mod)
     })
@@ -76,5 +68,15 @@ export class FileItemModLoader {
     mods.forEach((mod) => {
       mod.destroy()
     })
+  }
+
+  /** 获取番号 */
+  private avNumber(title: string): ItemInfo['avNumber'] {
+    try {
+      return movieCode.getAvNumber(title)
+    }
+    catch {
+      return null
+    }
   }
 }
