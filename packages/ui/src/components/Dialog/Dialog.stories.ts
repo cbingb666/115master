@@ -757,11 +757,16 @@ ImmersiveHeader.test('owns the compact handle safe area and immersive header fad
   const header = within(dialog).getByRole('banner', { name: 'Immersive custom header' })
   const content = dialog.querySelector<HTMLElement>('[data-ui-dialog-header-content]')
   const handle = dialog.querySelector<HTMLElement>('[data-ui-dialog-drag-handle]')
+  const actions = dialog.querySelector<HTMLElement>('.ui-dialog__actions')
 
-  if (!content || !handle)
+  if (!content || !handle || !actions)
     throw new Error('Immersive Dialog did not render its public header composition')
 
   await waitFor(() => expect(header).toBeVisible())
+  await waitFor(() => {
+    const height = getComputedStyle(content).getPropertyValue('--ui-dialog-actions-height')
+    expect(Number.parseFloat(height)).toBeCloseTo(actions.offsetHeight, 0)
+  })
 
   if (compact) {
     await expect(handle).toBeVisible()

@@ -127,6 +127,7 @@ export default defineComponent({
             </h2>
             <FileBrowserLocations
               class={[...scrollbar('sm'), 'min-h-0 flex-1 overflow-y-auto overscroll-y-contain']}
+              data-ui-scrollbar-scroll-only=""
               activeCid={activeLocationCid.value}
               groups={props.locations.groups.value}
               avatars={locationAvatars.value}

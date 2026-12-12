@@ -130,6 +130,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup?.()
   cleanup = undefined
+  vi.useRealTimers()
   document.body.innerHTML = ''
   document.documentElement.removeAttribute('data-ui-overlay-scrollbars')
   vi.restoreAllMocks()
@@ -137,6 +138,64 @@ afterEach(() => {
 })
 
 describe('installOverlayScrollbars', () => {
+  it('shows a scroll-only thumb on scroll and hides it while the pointer stays inside', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    cleanup = installOverlayScrollbars(document)
+    const scroller = document.createElement('nav')
+    scroller.setAttribute('data-ui-scrollbar-scroll-only', '')
+    const item = document.createElement('button')
+    scroller.append(item)
+    document.body.append(scroller)
+    const state = makeScrollable(scroller)
+    const thumb = () => document.querySelector<HTMLElement>('[data-ui-scrollbar-track="y"] > div')
+
+    item.dispatchEvent(pointerEvent('pointerover'))
+    expect(thumb()).toBeNull()
+    item.focus()
+    expect(thumb()).toBeNull()
+
+    scroller.scrollTop = 75
+    scroller.dispatchEvent(new Event('scroll'))
+    runFrames()
+    expect(thumb()?.style.getPropertyValue('--ui-scrollbar-progress')).toBe('0.25')
+    vi.advanceTimersByTime(500)
+    scroller.scrollTop = 150
+    scroller.dispatchEvent(new Event('scroll'))
+    runFrames()
+    vi.advanceTimersByTime(500)
+    item.dispatchEvent(pointerEvent('pointerover'))
+    expect(thumb()?.style.getPropertyValue('--ui-scrollbar-progress')).toBe('0.5')
+    vi.advanceTimersByTime(250)
+    expect(thumb()).toBeNull()
+
+    state.setScrollHeight(scroller.clientHeight)
+    item.dispatchEvent(pointerEvent('pointerover'))
+    scroller.dispatchEvent(new Event('scroll'))
+    expect(thumb()).toBeNull()
+  })
+
+  it('keeps a scroll-only thumb visible until the drag ends and the idle delay elapses', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    cleanup = installOverlayScrollbars(document)
+    const scroller = document.createElement('div')
+    scroller.setAttribute('data-ui-scrollbar-scroll-only', '')
+    document.body.append(scroller)
+    makeScrollable(scroller)
+    scroller.dispatchEvent(pointerEvent('pointerover'))
+    scroller.dispatchEvent(new Event('scroll'))
+    const track = document.querySelector<HTMLElement>('[data-ui-scrollbar-track="y"]')!
+    const thumb = track.querySelector('div')!
+    track.getBoundingClientRect = () => new DOMRect(0, 0, 8, 100)
+    thumb.getBoundingClientRect = () => new DOMRect(0, 0, 8, 25)
+    thumb.setPointerCapture = vi.fn()
+    thumb.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1 }))
+    vi.advanceTimersByTime(1000)
+    expect(thumb.isConnected).toBe(true)
+    thumb.dispatchEvent(new PointerEvent('lostpointercapture', { pointerId: 1 }))
+    vi.advanceTimersByTime(750)
+    expect(thumb.isConnected).toBe(false)
+  })
+
   it('observes direct children via ResizeObserver and shallow childList without subtree/characterData', async () => {
     cleanup = installOverlayScrollbars(document)
     const wrapper = document.createElement('div')

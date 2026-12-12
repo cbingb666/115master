@@ -160,6 +160,23 @@ async function verifyOrganizeFiles(page, origin, capture) {
   const destinations = move.getByRole('list', { name: '文件列表', exact: true })
   for (const name of ['分页示例', '图片', '视频与字幕'])
     await destinations.getByRole('button', { name, exact: true }).waitFor()
+
+  const viewport = page.viewportSize()
+  const scroll = move.locator('[data-file-browser-scroll]')
+  const thumb = move.locator('[data-ui-scrollbar-track="y"] > div')
+  // 同一页目录在两种窗口高度下分别能全部放下和需要滚动。
+  await page.setViewportSize({ width: 1280, height: 840 })
+  await scroll.hover()
+  assert.equal(await scroll.evaluate(el => el.scrollHeight - el.clientHeight), 0, '目录全部可见时不应滚入底部留白')
+  await page.setViewportSize({ width: 1280, height: 650 })
+  await scroll.hover()
+  assert.equal(await thumb.isVisible(), false, '仅悬停时不应显示滑块')
+  await page.mouse.wheel(0, 100)
+  await thumb.waitFor({ state: 'visible', timeout: 3000 })
+  assert.ok(await scroll.evaluate(el => el.scrollTop > 0), '目录超出可见高度时应能滚动')
+  await thumb.waitFor({ state: 'hidden', timeout: 3000 })
+  await page.setViewportSize(viewport)
+
   await destinations.getByRole('button', { name: '图片', exact: true }).click()
   await move.getByRole('button', { name: '移动到此目录', exact: true }).click()
   await move.waitFor({ state: 'hidden' })

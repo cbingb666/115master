@@ -313,6 +313,10 @@
 
   .ui-dialog__content:has(> .file-browser) {
     overflow: hidden;
+
+    & + .ui-dialog__actions {
+      --ui-dialog-immersive-fade: var(--ui-scroll-fade-compact);
+    }
   }
 
   .ui-dialog--immersive .ui-dialog__immersive-header.file-browser__header {
@@ -325,10 +329,11 @@
   .file-browser__main > .file-browser__scroll {
     --file-browser-header-height: calc(3.75rem + var(--ui-dialog-handle-size, 0px));
     --ui-scrollbar-track-inset-start: max(0.5rem, var(--file-browser-header-height));
+    --ui-scrollbar-track-inset-end: max(0.5rem, var(--ui-dialog-actions-height, 0px));
 
     background-color: var(--ui-surface-bg);
-    padding-top: var(--file-browser-header-height);
-    scroll-padding-top: var(--file-browser-header-height);
+    padding-block: var(--file-browser-header-height) var(--ui-dialog-actions-height, 0px);
+    scroll-padding-block: var(--file-browser-header-height) var(--ui-dialog-actions-height, 0px);
   }
 
   @media (width >= 40rem) {

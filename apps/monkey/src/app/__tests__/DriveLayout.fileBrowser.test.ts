@@ -668,6 +668,7 @@ it('文件列表与文件浏览器恢复纵向弹性滚动且页头位于滚动�
   expect(driveVisit.classList.contains('overflow-hidden')).toBe(true)
   expect(driveScroll.classList.contains('overscroll-y-contain')).toBe(true)
   expect(driveScroll.classList.contains('overscroll-y-none')).toBe(false)
+  expect(driveScroll.hasAttribute('data-ui-scrollbar-scroll-only')).toBe(false)
   expect(driveScroll.contains(driveHeader)).toBe(false)
   expect(driveScroll.contains(driveVisit.querySelector('[role="listitem"]'))).toBe(true)
 
@@ -686,6 +687,8 @@ it('文件列表与文件浏览器恢复纵向弹性滚动且页头位于滚动�
     expect(browserScroll.classList.contains('overscroll-y-none')).toBe(false)
     expect(browserScroll.contains(browserHeader)).toBe(false)
     expect(browserScroll.contains(browserView.querySelector('[role="listitem"]'))).toBe(true)
+    expect(browserScroll.hasAttribute('data-ui-scrollbar-scroll-only')).toBe(true)
+    expect(browserLocations.hasAttribute('data-ui-scrollbar-scroll-only')).toBe(true)
     expect(browserLocations.classList.contains('overscroll-y-contain')).toBe(true)
     expect(browserLocations.classList.contains('overscroll-y-none')).toBe(false)
   }
