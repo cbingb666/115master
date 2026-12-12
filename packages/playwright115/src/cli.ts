@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { createSessionStore, defaultDataDir } from '../../mcp/src/runtime/sessionStore.ts'
+import { createSessionStore, defaultDataDir } from '@115master/node-runtime/sessionStore'
 import { PlaywrightBrowser } from './playwrightBrowser.ts'
 import { extractScriptCat, installScriptCatUserScript, InvalidUserScriptError, prepareUserScript } from './scriptCat.ts'
 
@@ -130,6 +130,11 @@ async function run(signal: AbortSignal) {
 }
 
 async function main() {
+  /** Playwright 在加载时读取调试配置，禁止在验证会话期间输出协议和 Cookie。 */
+  const debugKeys = ['DEBUG', 'DEBUG_FILE', 'PWDEBUG']
+  const previous = debugKeys.map(key => [key, process.env[key]] as const)
+  for (const key of debugKeys)
+    delete process.env[key]
   const controller = new AbortController()
   const abort = () => controller.abort()
   process.once('SIGINT', abort)
@@ -144,6 +149,10 @@ async function main() {
   finally {
     process.off('SIGINT', abort)
     process.off('SIGTERM', abort)
+    for (const [key, value] of previous) {
+      if (value !== undefined)
+        process.env[key] = value
+    }
   }
 }
 

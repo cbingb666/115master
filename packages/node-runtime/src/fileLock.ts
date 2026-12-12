@@ -5,6 +5,10 @@ export function hasCode(error: unknown, code: string): boolean {
   return error instanceof Error && 'code' in error && error.code === code
 }
 
+export function isLockConflict(error: unknown): boolean {
+  return hasCode(error, 'EEXIST') || hasCode(error, 'ENOTEMPTY') || hasCode(error, 'EPERM')
+}
+
 export function isProcessAlive(pid: number): boolean {
   try {
     process.kill(pid, 0)

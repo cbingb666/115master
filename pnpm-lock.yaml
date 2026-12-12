@@ -344,6 +344,9 @@ importers:
       '@115master/login-ui':
         specifier: workspace:*
         version: link:../login-ui
+      '@115master/node-runtime':
+        specifier: workspace:*
+        version: link:../node-runtime
       '@115master/shared':
         specifier: workspace:*
         version: link:../shared
@@ -386,6 +389,28 @@ importers:
       vue:
         specifier: ^3.5.13
         version: 3.5.27(typescript@5.9.3)
+
+  packages/node-runtime:
+    dependencies:
+      '@napi-rs/keyring':
+        specifier: ^2.1.2
+        version: 2.1.2
+      tough-cookie:
+        specifier: ^6.0.0
+        version: 6.0.2
+      zod:
+        specifier: ^4.2.0
+        version: 4.6.7
+    devDependencies:
+      '@115master/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@types/node':
+        specifier: ^25.2.2
+        version: 25.2.2
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
 
   packages/player-drivers:
     dependencies:
@@ -621,9 +646,9 @@ importers:
 
   packages/playwright115:
     dependencies:
-      '@115master/mcp':
+      '@115master/node-runtime':
         specifier: workspace:*
-        version: link:../mcp
+        version: link:../node-runtime
       fflate:
         specifier: 0.8.2
         version: 0.8.2

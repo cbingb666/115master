@@ -43,6 +43,7 @@
   "devDependencies": {
     "@115master/drive115": "workspace:*",
     "@115master/login-ui": "workspace:*",
+    "@115master/node-runtime": "workspace:*",
     "@115master/shared": "workspace:*",
     "@115master/tsconfig": "workspace:*",
     "@115master/ui": "workspace:*",

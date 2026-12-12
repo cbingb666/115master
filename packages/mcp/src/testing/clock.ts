@@ -1,5 +1,5 @@
+import type { SessionFormat } from '@115master/node-runtime/sessionStore'
 import type { RequestClock } from '../runtime/requestControl.ts'
-import type { SessionFormat } from '../runtime/sessionStore.ts'
 import { clearImmediate as nativeClearImmediate, setImmediate as nativeSetImmediate } from 'node:timers'
 import { RequestControl } from '../runtime/requestControl.ts'
 import { Session } from '../session.ts'

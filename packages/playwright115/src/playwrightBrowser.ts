@@ -19,7 +19,7 @@ interface OpenSpaceOptions {
 const spaceUrl = new URL('https://115.com/web/lixian/master/#/drive')
 const loginNames = new Set(['UID', 'CID', 'SEID', 'KID'])
 const readyFiles = '#my-app section[aria-label="文件内容"][aria-busy="false"] :is([data-file-list-total], [data-file-list-empty])'
-const missingDependency = /\b(?:bigInt|Vue|localforage) is not defined\b/
+const missingDependency = /\b(?:Vue|localforage) is not defined\b/
 
 function isSpaceUrl(url: string): boolean {
   const { origin, pathname } = new URL(url)
@@ -189,12 +189,11 @@ export class PlaywrightBrowser {
   }
 
   private async launchProfile(): Promise<BrowserContext> {
-    delete process.env.DEBUG
-    delete process.env.DEBUG_FILE
-    delete process.env.PWDEBUG
+    const { DEBUG: _debug, DEBUG_FILE: _file, PWDEBUG: _pw, ...env } = process.env
     const { chromium } = await import('playwright')
     const paths = this.options.extensionDirs.join(',')
     const profile = await chromium.launchPersistentContext(this.options.profileDir, {
+      env,
       channel: 'chromium',
       headless: true,
       acceptDownloads: false,
