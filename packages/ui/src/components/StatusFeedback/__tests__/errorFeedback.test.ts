@@ -8,20 +8,11 @@ class MediaErrorStub {
   ) {}
 }
 
-const copy = vi.fn<(value: string) => Promise<void>>()
-const notify = vi.fn()
-
 beforeEach(() => {
-  copy.mockResolvedValue()
   vi.stubGlobal('MediaError', MediaErrorStub)
-  vi.stubGlobal('navigator', { clipboard: { writeText: copy } })
-  vi.stubGlobal('alert', notify)
 })
 
-afterEach(() => {
-  vi.clearAllMocks()
-  vi.unstubAllGlobals()
-})
+afterEach(() => vi.unstubAllGlobals())
 
 describe('error feedback adapter', () => {
   it('formats application and media errors outside the UI package', () => {
@@ -30,30 +21,10 @@ describe('error feedback adapter', () => {
     expect(formatError('failed')).toBe('failed')
   })
 
-  it('adds the visible detail action only for Error instances', async () => {
+  it('provides inline details without alerts or clipboard writes', () => {
     const error = new Error('boom')
     error.stack = 'stack'
-    const feedback = errorFeedback(error)
-
-    feedback.onDetail?.()
-
-    expect(notify).toHaveBeenNthCalledWith(1, [
-      '[Error name]: Error',
-      '[Error message]: boom',
-      '[Error stack]: stack',
-    ].join('\n'))
-    expect(copy).toHaveBeenCalledWith(expect.stringContaining('[Error message]: boom'))
-    await vi.waitFor(() => expect(notify).toHaveBeenNthCalledWith(2, '已将错误信息复制到剪贴板'))
+    expect(errorFeedback(error)).toEqual({ message: 'Error: boom', detailLabel: '查看错误', detailText: 'stack' })
     expect(errorFeedback('failed')).toEqual({ message: 'failed' })
-  })
-
-  it('still displays details when clipboard access fails synchronously', () => {
-    copy.mockImplementation(() => {
-      throw new Error('denied')
-    })
-
-    errorFeedback(new Error('boom')).onDetail?.()
-
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining('[Error message]: boom'))
   })
 })

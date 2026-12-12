@@ -575,9 +575,7 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     slideLifetime.abort()
     clearOriginalPreloads()
     options.onClose?.()
-    if (!dialog.open)
-      return
-    if (transition === 'none') {
+    if (!dialog.open || transition === 'none') {
       destroy()
       return
     }
@@ -595,7 +593,7 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     }
     root.classList.add('is-closing')
     fadeChrome(false)
-    void motion.finished.then(destroy, () => {})
+    void motion.finished.then(destroy, destroy)
   }
 
   function destroy() {
@@ -641,8 +639,8 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     }
     if (options.navigation === 'custom')
       return
-    const prev = ['ArrowLeft', 'ArrowUp', 'PageDown'].includes(event.key)
-    if (!prev && !['ArrowRight', 'ArrowDown', 'PageUp'].includes(event.key))
+    const prev = ['ArrowLeft', 'ArrowUp', 'PageUp'].includes(event.key)
+    if (!prev && !['ArrowRight', 'ArrowDown', 'PageDown'].includes(event.key))
       return
     event.preventDefault()
     goTo(index + (prev ? -1 : 1))

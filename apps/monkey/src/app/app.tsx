@@ -34,9 +34,8 @@ const App = defineComponent({
     const showTasks = computed(() => route.name !== 'login' && route.name !== 'mcp')
     const scriptName = GM_info?.script?.name
 
-    onErrorCaptured(() => {
-      appLogger.error('Vue error captured')
-      return false
+    onErrorCaptured((cause, _instance, info) => {
+      appLogger.error('Vue error captured', info, cause)
     })
 
     return () => {

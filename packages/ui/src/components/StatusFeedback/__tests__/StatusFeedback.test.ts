@@ -129,3 +129,12 @@ describe('statusFeedback', () => {
     expect(emptyRoot.querySelectorAll('p')[1]?.classList).toContain(description)
   })
 })
+
+it('shows technical details inline as selectable text', () => {
+  const root = mount({ status: 'error', message: 'Failed', detailLabel: 'Details', detailText: 'details <tag>' })
+  const details = root.querySelector('details')!
+  expect(details.open).toBe(false)
+  details.querySelector('summary')!.click()
+  expect(details.open).toBe(true)
+  expect(details.querySelector('pre')?.textContent).toBe('details <tag>')
+})

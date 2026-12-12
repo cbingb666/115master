@@ -325,7 +325,7 @@ export const Popup = defineComponent({
         finishLeave()
     })
 
-    watch(() => props.open, (open) => {
+    function activate(open: boolean) {
       if (!mounted || !open)
         return
       if (!reference.value)
@@ -335,13 +335,14 @@ export const Popup = defineComponent({
         previous: props.manageFocus ? resolvePreviousFocus() : undefined,
       })
       void nextTick(() => {
-        if (!props.open)
+        if (!mounted || !props.open)
           return
         if (props.manageFocus)
           popup.value?.focus({ preventScroll: true })
         emit('opened')
       })
-    }, { flush: 'post' })
+    }
+    watch(() => props.open, activate, { flush: 'post' })
 
     watch(liveTarget, (value) => {
       if (phase.value !== 'leaving') {
@@ -358,22 +359,10 @@ export const Popup = defineComponent({
       document.addEventListener('pointerdown', outside, true)
       document.addEventListener('pointerup', outside, true)
       document.addEventListener('click', outside, true)
-      if (props.open) {
-        if (!reference.value)
-          throw new Error('Popup requires an anchor or point while open.')
-        host.activate({
-          id,
-          previous: props.manageFocus ? resolvePreviousFocus() : undefined,
-        })
-        if (props.manageFocus) {
-          void nextTick(() => {
-            if (props.open && props.manageFocus)
-              popup.value?.focus({ preventScroll: true })
-          })
-        }
-      }
+      activate(props.open)
     })
     onBeforeUnmount(() => {
+      mounted = false
       document.removeEventListener('keydown', keydown, true)
       document.removeEventListener('pointerdown', outside, true)
       document.removeEventListener('pointerup', outside, true)

@@ -706,6 +706,8 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
     destroy() {
       ++request
       state = 'destroyed'
+      clickGuard?.controller.abort()
+      clickGuard = undefined
       drag = undefined
       stopDragTracking()
       waiters.forEach(notify => notify())

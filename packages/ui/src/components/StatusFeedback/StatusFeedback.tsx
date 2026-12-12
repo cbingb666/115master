@@ -61,6 +61,7 @@ const props = {
     type: Function as PropType<() => void>,
     default: undefined,
   },
+  detailText: String,
   detailLabel: {
     type: String,
     default: undefined,
@@ -190,13 +191,13 @@ export const StatusFeedback = defineComponent({
         throw new Error('StatusFeedback requires retryLabel when onRetry is provided.')
       if (props.onClose && !close)
         throw new Error('StatusFeedback requires closeLabel when onClose is provided.')
-      if (props.onDetail && !detail)
+      if ((props.onDetail || props.detailText) && !detail)
         throw new Error('StatusFeedback requires detailLabel when onDetail is provided.')
 
       const actionSize = props.layout === 'compact' ? 'xs' : 'sm'
       const touchTarget = props.layout !== 'compact' ? 'pointer-coarse:min-h-11' : undefined
       const hasPrimaryActions = Boolean(slots.actions || props.onRetry || props.onClose)
-      const hasDetail = Boolean(slots.detail || props.onDetail)
+      const hasDetail = Boolean(slots.detail || props.onDetail || props.detailText)
 
       return (
         <div
@@ -273,16 +274,23 @@ export const StatusFeedback = defineComponent({
               {hasDetail && (
                 slots.detail
                   ? slots.detail()
-                  : props.onDetail && (
-                    <Button
-                      variant={hasPrimaryActions ? 'link' : 'soft'}
-                      size="xs"
-                      class={[hasPrimaryActions && 'ui-text-muted font-normal', touchTarget]}
-                      onClick={() => props.onDetail?.()}
-                    >
-                      {detail}
-                    </Button>
-                  )
+                  : props.detailText && !props.onDetail
+                    ? (
+                        <details class="max-w-full text-xs">
+                          <summary class="cursor-pointer">{detail}</summary>
+                          <pre class="max-h-48 overflow-auto break-all whitespace-pre-wrap select-text">{props.detailText}</pre>
+                        </details>
+                      )
+                    : props.onDetail && (
+                      <Button
+                        variant={hasPrimaryActions ? 'link' : 'soft'}
+                        size="xs"
+                        class={[hasPrimaryActions && 'ui-text-muted font-normal', touchTarget]}
+                        onClick={() => props.onDetail?.()}
+                      >
+                        {detail}
+                      </Button>
+                    )
               )}
             </div>
           )}
