@@ -45,6 +45,12 @@ export function GM_notification(message: string | { text?: string }) {
   window.dispatchEvent(new CustomEvent('mock:notification', { detail: typeof message === 'string' ? message : message.text }))
 }
 
+export function GM_registerMenuCommand(caption: string, _onClick: () => void): string {
+  return caption
+}
+
+export function GM_unregisterMenuCommand(_captionOrId: string | number) {}
+
 export function GM_xmlhttpRequest(details: Parameters<typeof Request>[0]) {
   const controller = new AbortController()
   const url = new URL(details.url, location.href)

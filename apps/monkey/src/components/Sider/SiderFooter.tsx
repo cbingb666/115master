@@ -4,6 +4,7 @@ import { defineComponent } from 'vue'
 import { ABOUT_LINKS, ABOUT_SPONSOR } from '@/components/Preferences/aboutLinks'
 import { useSponsorDialog } from '@/components/Sponsor'
 import { I, Icon } from '@/icons'
+import { buildOfficialDriveUrl } from '@/utils/defaultEntry'
 import { openExternalLinkInTab } from '@/utils/openExternalLinkInTab'
 import SiderMenuButton from './SiderMenuButton'
 
@@ -30,7 +31,7 @@ const SiderFooter = defineComponent({
         <Tooltip content="返回 115 官方页面" placement="top">
           <a
             class="btn ui-button btn-ghost btn-sm ui-text-muted gap-1 px-2 text-xs [@media(pointer:coarse)]:min-h-11"
-            href="https://115.com/?cid=0&offset=0&mode=wangpan"
+            href={buildOfficialDriveUrl()}
             aria-label="返回 115 官方页面"
           >
             <Icon name={I.LEFT} size="sm" class="shrink-0" aria-hidden="true" />

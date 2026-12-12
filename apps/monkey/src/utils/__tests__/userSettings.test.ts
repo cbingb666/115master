@@ -15,6 +15,7 @@ vi.mock('../logger', () => ({ appLogger: { warn: mocks.warn } }))
 
 const storageKey = '115Master_user_settings'
 const defaults = {
+  defaultOpenMaster: false,
   motion: 'system',
   theme: 'system',
   debugMode: false,
@@ -79,6 +80,8 @@ describe('user settings storage', () => {
     [[], defaults],
     [{ theme: 'invalid', enableFilelistPreview: 'false' }, defaults],
     [{ theme: 'light', extra: 'ignored' }, { ...defaults, theme: 'light' }],
+    [{ defaultOpenMaster: true }, { ...defaults, defaultOpenMaster: true }],
+    [{ defaultOpenMaster: 'true' }, defaults],
     [{ enableFilelistPreview: false }, { ...defaults, enableFilelistPreview: false }],
     [{ imageClickZoom: 2 }, { ...defaults, imageClickZoom: 2 }],
     [{ imageClickZoom: 5 }, { ...defaults, imageClickZoom: 5 }],
@@ -310,6 +313,7 @@ describe('browsing and movie display preferences', () => {
 
   it('syncs targeted browsing and preview keys from storage events without write-back loops', () => {
     const official = createSettings()
+    const onDefaultOpenMaster = vi.fn()
     const onMovie = vi.fn()
     const onActress = vi.fn()
     const onDriveActress = vi.fn()
@@ -317,6 +321,7 @@ describe('browsing and movie display preferences', () => {
     const onPreview = vi.fn()
     const onImageClickZoom = vi.fn()
     const onTheme = vi.fn()
+    official.watch('defaultOpenMaster', onDefaultOpenMaster)
     official.watch('showOfficialMoviePreview', onMovie)
     official.watch('showOfficialActressAvatar', onActress)
     official.watch('showDriveActressAvatar', onDriveActress)
@@ -328,6 +333,7 @@ describe('browsing and movie display preferences', () => {
     const incoming = JSON.stringify({
       ...defaults,
       theme: 'dark',
+      defaultOpenMaster: true,
       enableFilelistPreview: false,
       showOfficialMoviePreview: true,
       showOfficialActressAvatar: true,
@@ -345,6 +351,7 @@ describe('browsing and movie display preferences', () => {
 
     expect(setItemSpy).not.toHaveBeenCalled()
     expect(official.value).toMatchObject({
+      defaultOpenMaster: true,
       enableFilelistPreview: false,
       showOfficialMoviePreview: true,
       showOfficialActressAvatar: true,
@@ -352,6 +359,7 @@ describe('browsing and movie display preferences', () => {
       showPlayerMovieInfo: true,
       imageClickZoom: 5,
     })
+    expect(onDefaultOpenMaster).toHaveBeenCalledExactlyOnceWith(false, true)
     expect(onPreview).toHaveBeenCalledExactlyOnceWith(true, false)
     expect(onImageClickZoom).toHaveBeenCalledExactlyOnceWith(3, 5)
     expect(onMovie).toHaveBeenCalledExactlyOnceWith(false, true)
