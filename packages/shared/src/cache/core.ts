@@ -1,6 +1,6 @@
-import type { ILogger } from '../logger/types.ts'
 import type { CacheCoreOptions, CacheStats, CacheValue } from './types.ts'
 import localforage from 'localforage'
+import { Logger } from '../logger/logger.ts'
 import { DEFAULT_STORE_NAME } from './const.ts'
 import { QuotaManager } from './quotaManager.ts'
 
@@ -110,7 +110,7 @@ export class CacheCore<T> {
    * @param options 存储配置
    */
   constructor(options: CacheCoreOptions = {}) {
-    const { enableQuotaManagement = true, logger = console as unknown as ILogger, ...storageOptions } = options
+    const { enableQuotaManagement = true, logger = new Logger('Cache'), ...storageOptions } = options
     this.storageOptions = storageOptions
     this.logger = logger
 
@@ -143,13 +143,14 @@ export class CacheCore<T> {
   async get(key: string): Promise<CacheValue<T> | null> {
     const cache = await this.storage.getItem<CacheValue<T>>(key)
 
-    if (cache && this.enableQuotaManagement)
-      await this.quotaManager.recordAccess(key, cache.size)
-
-    if ((cache?.version || 0) < (this.storageOptions.version || 0)) {
-      this.remove(key)
+    if (!cache)
+      return null
+    if ((cache.version ?? 0) < (this.storageOptions.version ?? 0)) {
+      await this.remove(key)
       return null
     }
+    if (this.enableQuotaManagement)
+      await this.quotaManager.recordAccess(key, cache.size)
 
     return cache
   }
@@ -176,7 +177,20 @@ export class CacheCore<T> {
         version: this.storageOptions.version,
       }
 
-      await this.storage.setItem(key, cacheValue)
+      let recovered = false
+      try {
+        await this.storage.setItem(key, cacheValue)
+      }
+      catch (error) {
+        if (!this.enableQuotaManagement || !(error instanceof DOMException) || error.name !== 'QuotaExceededError')
+          throw error
+        /** 浏览器的估算可能滞后。实际超限时只淘汰一批并重试一次。 */
+        const cleaned = await this.quotaManager.cleanup(undefined, true)
+        if (!cleaned.length)
+          throw error
+        recovered = true
+        await this.storage.setItem(key, cacheValue)
+      }
 
       if (this.enableQuotaManagement) {
         await this.quotaManager.recordAccess(
@@ -186,25 +200,12 @@ export class CacheCore<T> {
           cacheValue.updatedAt,
         )
 
-        await this.quotaManager.autoCleanup()
+        if (!recovered)
+          await this.quotaManager.autoCleanup()
       }
     }
     catch (error) {
-      if (
-        error instanceof DOMException
-        && error.name === 'QuotaExceededError'
-      ) {
-        this.logger.error('缓存失败: 超出配额')
-
-        if (this.enableQuotaManagement) {
-          const cleaned = await this.quotaManager.cleanup()
-          if (cleaned.length > 0)
-            await this.set(key, value)
-        }
-      }
-      else {
-        this.logger.error('缓存失败')
-      }
+      this.logger.error(error instanceof DOMException && error.name === 'QuotaExceededError' ? '缓存失败: 超出配额' : '缓存失败')
     }
   }
 

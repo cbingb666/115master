@@ -21,7 +21,8 @@ export class Logger implements ILogger {
   protected names: string[]
   private silentMode: boolean = false
   private logs: LogEntry[] = []
-  private subLoggers: Logger[] = []
+  private parent?: Logger
+  private subLoggers = new Set<Logger>()
 
   /**
    * 构造函数
@@ -132,6 +133,7 @@ export class Logger implements ILogger {
    */
   clearLogs(): void {
     this.subLoggers.forEach(subLogger => subLogger.clearLogs())
+    this.subLoggers.clear()
     this.logs = []
   }
 
@@ -153,8 +155,7 @@ export class Logger implements ILogger {
     if (this.silentMode) {
       subLogger.enableSilentMode()
     }
-    // 将子 Logger 注册到父 Logger
-    this.subLoggers.push(subLogger)
+    subLogger.parent = this
     return subLogger
   }
 
@@ -199,12 +200,21 @@ export class Logger implements ILogger {
    * 收集日志
    */
   private collectLog(level: LogEntry['level'], ...messages: unknown[]): void {
+    this.parent?.trackLogs(this)
     this.logs.push({
       timestamp: Date.now(),
       level,
       names: [...this.names],
       messages: [...messages],
     })
+  }
+
+  /** 仅保留有待查看日志的分支，清空日志后解除引用。 */
+  private trackLogs(child: Logger): void {
+    if (this.subLoggers.has(child))
+      return
+    this.subLoggers.add(child)
+    this.parent?.trackLogs(this)
   }
 
   /**
@@ -226,6 +236,8 @@ export class Logger implements ILogger {
   }
 
   private formatNames(): string[] {
+    if (!this.names.length)
+      return []
     const names = this.names
     const [firstName, ...restNames] = names
     return [
