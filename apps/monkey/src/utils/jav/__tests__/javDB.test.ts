@@ -46,17 +46,17 @@ it.each([
   const info = await new JavDB().parseInfo(detailPage(labels))
 
   expect(info).toMatchObject({
-    avNumber: 'TST-123',
+    uniqueIds: [{ type: 'jav', value: 'TST-123', default: true }],
     title: '示例影片',
-    date: new Date(2025, 2, 4).getTime(),
-    duration: 160,
-    director: [{ name: '示例导演', url: 'https://javdb.com/directors/example' }],
-    studio: [{ name: '示例片商' }],
-    series: [{ name: '示例系列' }],
-    category: [{ name: '示例分类' }],
+    premiered: '2025-03-04',
+    runtime: 160,
+    directors: [{ name: '示例导演', url: 'https://javdb.com/directors/example' }],
+    studios: [{ name: '示例片商' }],
+    sets: [{ name: '示例系列' }],
+    genres: [{ name: '示例分类' }],
     actors: [
-      { name: '示例演员', face: 'https://c0.jdbstatic.com/avatars/ex/example.jpg' },
-      { name: '无链接演员', face: undefined },
+      { name: '示例演员', thumb: 'https://c0.jdbstatic.com/avatars/ex/example.jpg' },
+      { name: '无链接演员', thumb: undefined },
     ],
   })
 })
@@ -76,26 +76,25 @@ it('按标签优先级和页面顺序读取链接，保留没有地址的名称'
   ))
 
   expect(info).toMatchObject({
-    director: [
+    directors: [
       { name: '无链接导演', url: undefined },
       { name: '示例导演', url: 'https://javdb.com/directors/example' },
       { name: '空链接导演', url: undefined },
     ],
-    studio: undefined,
-    series: undefined,
-    category: [{ name: '示例分类', url: 'https://javdb.com/tags?example' }],
+    studios: undefined,
+    sets: undefined,
+    genres: [{ name: '示例分类', url: 'https://javdb.com/tags?example' }],
   })
 })
 
-it('重新获取缺少番号的旧缓存，并用新详情替换它', async () => {
-  const cached = {
-    source: JAV_SOURCE.JAVDB,
+it('仅有站点 ID 的缓存缺少番号，重新获取详情并替换缓存', async () => {
+  const provider = {
+    name: JAV_SOURCE.JAVDB,
     baseUrl: 'https://javdb.com',
     detailUrl,
     searchUrl: 'https://javdb.com/search?q=TST-123',
-    title: '旧标题',
-    duration: 0,
   }
+  const cached = { provider, title: '旧标题', uniqueIds: [{ type: 'javdb', value: 'example' }] }
   vi.spyOn(javCache, 'get').mockResolvedValue({ value: cached, createdAt: 1, updatedAt: 1 })
   const save = vi.spyOn(javCache, 'set').mockResolvedValue(undefined)
   const javDB = new JavDB()
@@ -105,6 +104,47 @@ it('重新获取缺少番号的旧缓存，并用新详情替换它', async () =
 
   const info = await javDB.getInfo('TST-123')
 
-  expect(info).toMatchObject({ avNumber: 'TST-123', title: '示例影片', duration: 160, detailUrl })
+  expect(info).toMatchObject({
+    uniqueIds: [{ type: 'jav', value: 'TST-123', default: true }],
+    title: '示例影片',
+    runtime: 160,
+    provider,
+  })
   expect(save).toHaveBeenCalledWith('JavDB:TST-123', info)
+})
+
+it('保留封面来源和剧照缩略图，缺少海报时不写空地址', async () => {
+  const javDB = new JavDB()
+  vi.spyOn(javDB.request, 'get')
+    .mockResolvedValueOnce(new Response('<div class="movie-list"><div class="item"><a href="/v/example"></a></div></div>'))
+    .mockResolvedValueOnce(new Response(`
+      <img class="video-cover" src="/cover.jpg">
+      <div class="preview-images">
+        <a class="tile-item" href="/sample.jpg"><img src="/small.jpg"></a>
+        <a class="tile-item"><img src="/preview.jpg"></a>
+        <a class="tile-item" href=""></a>
+      </div>
+    `))
+
+  const info = await javDB.getInfoByAvNumber('TST-123')
+  expect(info?.art?.landscape).toEqual({ url: 'https://javdb.com/cover.jpg', referer: detailUrl })
+  expect(info?.art?.poster).toBeUndefined()
+  expect(info?.art?.fanart).toEqual([
+    { url: 'https://javdb.com/sample.jpg', preview: 'https://javdb.com/small.jpg' },
+    { url: 'https://javdb.com/preview.jpg' },
+  ])
+  expect(info).not.toHaveProperty('comments')
+})
+
+it('无效日期、空番号和未知时长不产生虚构元数据', async () => {
+  const info = await new JavDB().parseInfo(detailPage(['番号', '日期', '时长'], ['', '2025-02-29', '未知']))
+  expect(info?.title).toBe('示例影片')
+  expect(info?.uniqueIds).toBeUndefined()
+  expect(info?.premiered).toBeUndefined()
+  expect(info?.runtime).toBeUndefined()
+})
+
+it.each(['2025-3-4', '2025/03/04', '2025年03月04日', '20250304'])('将发行日期 %s 规范为年月日', async (date) => {
+  const info = await new JavDB().parseInfo(detailPage(['日期'], [date]))
+  expect(info?.premiered).toBe('2025-03-04')
 })

@@ -19,7 +19,7 @@ interface MovieInfoSource {
   label: string
   info: MovieInfoState
   getSearchUrl: (avNumber: string) => string
-  getCommentLoader?: (detailUrl: string) => LoadMovieComments | undefined
+  getCommentLoader?: (movie: JavInfo) => LoadMovieComments | undefined
   confirmMissingAvatar?: (url: string, status: number, signal: AbortSignal) => Promise<boolean>
 }
 
@@ -74,8 +74,8 @@ export function useDataMovieInfo() {
       label: javDB.source,
       getSearchUrl: avNumber => javDB.getSearchUrl(avNumber),
       info: createMovieInfoState(avNumber => javDB.getInfo(avNumber)),
-      getCommentLoader(detailUrl) {
-        const movieId = JavDB.getMovieId(detailUrl)
+      getCommentLoader(movie) {
+        const movieId = JavDB.getMovieId(movie.provider.detailUrl)
         if (movieId)
           return (page, signal) => javDB.getReviews(movieId, page, signal)
       },
