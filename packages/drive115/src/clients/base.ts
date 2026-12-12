@@ -4,7 +4,7 @@ import type { M115EncodeResult } from '../core/crypto.ts'
 import type { Drive115CoreDeps } from '../core/deps.ts'
 import type { Drive115Response } from '../core/response.ts'
 import { toDrive115Error, toResult } from '../core/error.ts'
-import { normalizeResponse } from '../core/response.ts'
+import { normalizeResponse, parseJsonResponse } from '../core/response.ts'
 
 export interface HandleOptions {
   silentGlobalError?: boolean
@@ -46,19 +46,24 @@ export class BaseApiClient {
 
   /** 统一响应处理：normalizeResponse + 边界归一化 + onError 拦截 */
   protected async handle<T>(
-    payload: Promise<unknown>,
+    request: Promise<Response>,
     schema?: z.ZodType<T>,
-    options?: HandleOptions,
+    options?: HandleOptions & { signal?: AbortSignal, transform?: (raw: unknown) => unknown },
   ): Promise<Drive115Response<T>> {
-    return this.guard(payload.then(raw => normalizeResponse<T>(raw, schema)), options)
+    return this.guard(request.then(async (response) => {
+      const raw = await parseJsonResponse(response, options?.signal)
+      return normalizeResponse<T>(options?.transform ? options.transform(raw) : raw, schema, response)
+    }), options, options?.signal)
   }
 
-  protected async guard<T>(payload: Promise<T>, options?: HandleOptions, signal?: AbortSignal): Promise<T> {
+  protected async guard<T>(payload: Promise<T> | (() => Promise<T>), options?: HandleOptions, signal?: AbortSignal): Promise<T> {
     try {
-      return await payload
+      return await (typeof payload === 'function' ? payload() : payload)
     }
     catch (e) {
       signal?.throwIfAborted()
+      if (e instanceof DOMException && e.name === 'AbortError')
+        throw e
       const err = toDrive115Error(e)
       if (!options?.silentGlobalError)
         await this.deps.onError?.(toResult(err))

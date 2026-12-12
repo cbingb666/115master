@@ -10,6 +10,10 @@ import { QUALITY_CODE_MAP, TRANSCODE_BATCH_LIMIT } from './constant.ts'
 import { DownloadResultSchema, TranscodeBatchFileIdsSchema, TranscodeCandidatesResponseSchema, TranscodeSubmissionResponseSchema } from './schema.ts'
 import { getXUrl } from './url.ts'
 
+const qualityByName = new Map(Object.entries(QUALITY_CODE_MAP))
+for (const [name, code] of [['标清', 'SD'], ['高清', 'HD'], ['超清', 'UD'], ['原画', 'YH']] as const)
+  qualityByName.set(name, QUALITY_CODE_MAP[code])
+
 interface DownloadOptions extends HandleOptions {
   allowFallback?: boolean
 }
@@ -48,7 +52,7 @@ export class VideoApiClient extends BaseApiClient {
   /** 获取原文件地址 (普通下载，有限制下载大小) */
   async webApiFilesDownload(pickcode: string, signal?: AbortSignal, options?: HandleOptions): Promise<DownloadResult> {
     signal?.throwIfAborted()
-    const url = new URL(`/files/download?pickcode=${pickcode}`, URL_115.WEB_API).href
+    const url = new URL(`/files/download?pickcode=${encodeURIComponent(pickcode)}`, URL_115.WEB_API).href
     const res = await this.guard(
       this.fetchRequest.get(url, { signal }).then(response => readDownloadResponse<Res.FilesDownload>(response, url, signal)),
       options,
@@ -84,7 +88,13 @@ export class VideoApiClient extends BaseApiClient {
         if (!res.state)
           throw new Drive115Error('获取下载地址失败', Drive115ErrorCode.Unknown)
 
-        return JSON.parse(this.crypto115.m115_decode(res.data, encoded.key))
+        const decoded = this.crypto115.m115_decode(res.data, encoded.key)
+        try {
+          return JSON.parse(decoded)
+        }
+        catch (cause) {
+          throw new Drive115Error('下载响应的 JSON 格式无效', Drive115ErrorCode.DecodeError, { cause })
+        }
       }),
       options,
       signal,
@@ -111,7 +121,9 @@ export class VideoApiClient extends BaseApiClient {
       this.fetchRequest.get(
         new URL('/files/video', URL_115.WEB_API).href,
         { params, signal },
-      ).then(r => r.json()),
+      ),
+      undefined,
+      { signal },
     )
   }
 
@@ -127,8 +139,9 @@ export class VideoApiClient extends BaseApiClient {
       this.fetchRequest.post(
         new URL('/files/is_transcoded', URL_115.WEB_API).href,
         { data: { pick_code: params.pick_code }, signal },
-      ).then(response => response.json()),
+      ),
       TranscodeCandidatesResponseSchema,
+      { signal },
     )
   }
 
@@ -147,7 +160,7 @@ export class VideoApiClient extends BaseApiClient {
 
   /** 获取 m3u8 根 url */
   getM3u8Url(pickcode: string): string {
-    return new URL(`/api/video/m3u8/${pickcode}.m3u8`, URL_115.NORMAL).href
+    return new URL(`/api/video/m3u8/${encodeURIComponent(pickcode)}.m3u8`, URL_115.NORMAL).href
   }
 
   /** 解析 m3u8 列表 */
@@ -201,8 +214,7 @@ export class VideoApiClient extends BaseApiClient {
             return
           m3u8List.push({
             name,
-            quality:
-              QUALITY_CODE_MAP[name as unknown as keyof typeof QUALITY_CODE_MAP],
+            quality: qualityByName.get(name) ?? 0,
             url: getXUrl(parsedUrl.href),
           })
         }
@@ -246,13 +258,13 @@ export class VideoApiClient extends BaseApiClient {
   }
 
   private async submitTranscode(path: string, data: Record<string, string>, signal?: AbortSignal): Promise<Drive115Response<Res.TranscodeSubmission>> {
-    const result = await this.handle(
+    return this.handle(
       this.fetchRequest.post(
         new URL(path, URL_115.NORMAL).href,
         { data, signal },
-      ).then(response => response.json()),
+      ),
       TranscodeSubmissionResponseSchema,
+      { signal },
     )
-    return result.message || !result.msg ? result : { ...result, message: result.msg }
   }
 }

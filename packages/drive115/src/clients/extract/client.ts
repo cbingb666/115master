@@ -13,7 +13,7 @@ export class ExtractApiClient extends BaseApiClient {
       this.fetchRequest.get(
         new URL('/files/push_extract', URL_115.WEB_API).href,
         { params: { pick_code: pickCode } },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -23,7 +23,7 @@ export class ExtractApiClient extends BaseApiClient {
       this.fetchRequest.post(
         new URL('/files/push_extract', URL_115.WEB_API).href,
         { data: params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -33,7 +33,7 @@ export class ExtractApiClient extends BaseApiClient {
       this.fetchRequest.get(
         new URL('/files/extract_info', URL_115.WEB_API).href,
         { params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -50,7 +50,7 @@ export class ExtractApiClient extends BaseApiClient {
       this.fetchRequest.post(
         new URL('/files/add_extract_file', URL_115.WEB_API).href,
         { data: data.toString() },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -60,7 +60,7 @@ export class ExtractApiClient extends BaseApiClient {
       this.fetchRequest.get(
         new URL('/files/add_extract_file', URL_115.WEB_API).href,
         { params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -70,7 +70,7 @@ export class ExtractApiClient extends BaseApiClient {
       this.fetchRequest.get(
         new URL('/files/extract_folders', URL_115.WEB_API).href,
         { params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -80,7 +80,7 @@ export class ExtractApiClient extends BaseApiClient {
       this.fetchRequest.post(
         new URL('/files/extract_folders', URL_115.WEB_API).href,
         { data: params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -90,7 +90,7 @@ export class ExtractApiClient extends BaseApiClient {
       this.fetchRequest.get(
         new URL('/files/extract_down_file', URL_115.WEB_API).href,
         { params },
-      ).then(r => r.json()),
+      ),
     )
   }
 }

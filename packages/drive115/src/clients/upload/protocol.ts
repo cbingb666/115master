@@ -11,11 +11,12 @@ const encoder = new TextEncoder()
 export async function encode(payload: Record<string, string | number>) {
   const timestamp = Math.floor(Date.now() / 1000)
   const version = '36.2.28'
-  const fields = { appid: 0, appversion: version, sign_key: '', sign_val: '', topupload: 'true', ...payload, t: timestamp }
+  const { userkey, ...params } = payload
+  const fields = { appid: 0, appversion: version, sign_key: '', sign_val: '', topupload: 'true', ...params, t: timestamp }
   const hash = (value: string) => bytesToHex(sha1(encoder.encode(value)))
-  const sig = hash(`${payload.userkey}${hash(`${payload.userid}${payload.fileid}${payload.target}0`)}000000`).toUpperCase()
+  const sig = hash(`${userkey}${hash(`${payload.userid}${payload.fileid}${payload.target}0`)}000000`).toUpperCase()
   const token = md5(`Qclm8MGWUv59TnrR0XPg${payload.fileid}${payload.filesize}${fields.sign_key}${fields.sign_val}${payload.userid}${timestamp}${md5(String(payload.userid))}${version}`)
-  const query = new URLSearchParams(Object.entries({ ...fields, sig, token }).filter(([, value]) => Boolean(value)).sort(([a], [b]) => a < b ? -1 : 1).map(([name, value]) => [name, String(value)]))
+  const query = new URLSearchParams(Object.entries({ ...fields, sig, token }).filter(([, value]) => value != null && value !== '').sort(([a], [b]) => a < b ? -1 : 1).map(([name, value]) => [name, String(value)]))
   const ticket = new Uint8Array(48)
   ticket.set(publicKey.subarray(0, 15))
   ticket[16] = 115

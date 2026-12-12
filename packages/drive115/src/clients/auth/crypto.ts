@@ -1,4 +1,4 @@
-import bigInt from 'big-integer'
+import { modPow } from '../../core/modPow.ts'
 
 interface Der {
   tag: number
@@ -90,10 +90,11 @@ export function encryptLogin(value: string, publicKey: string) {
   block.set(padding, 2)
   block.set(source, size - source.length)
 
-  const encrypted = bigInt(hex(block), 16)
-    .modPow(bigInt(hex(parts.exponent), 16), bigInt(hex(parts.modulus), 16))
-    .toString(16)
-    .padStart(size * 2, '0')
+  const encrypted = modPow(
+    BigInt(`0x${hex(block)}`),
+    BigInt(`0x${hex(parts.exponent)}`),
+    BigInt(`0x${hex(parts.modulus)}`),
+  ).toString(16).padStart(size * 2, '0')
   const bytes = encrypted.match(/.{2}/g)?.map(value => Number.parseInt(value, 16)) ?? []
   return btoa(String.fromCharCode(...bytes))
 }

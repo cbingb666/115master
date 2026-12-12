@@ -102,3 +102,16 @@ describe('video download sources', () => {
     expect(observe).toHaveBeenCalledBefore(decrypt)
   })
 })
+
+it('encodes the pickcode as a single download query parameter', async () => {
+  const { client, get } = setup(Response.json({ state: false }))
+  const pickcode = 'example&key=1#fragment'
+  await client.webApiFilesDownload(pickcode)
+  expect([...new URL(get.mock.calls[0][0]).searchParams]).toEqual([['pickcode', pickcode]])
+})
+
+it('reports invalid decrypted JSON as a decoding failure', async () => {
+  const { client, crypto115 } = setup(Response.json({ state: true, data: 'example' }))
+  vi.spyOn(crypto115, 'm115_decode').mockReturnValue('bad json')
+  await expect(client.proPostAppChromeDownurl('example')).rejects.toMatchObject({ code: Drive115ErrorCode.DecodeError })
+})

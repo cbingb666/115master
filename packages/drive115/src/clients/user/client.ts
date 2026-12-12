@@ -13,7 +13,7 @@ export class UserApiClient extends BaseApiClient {
       this.fetchRequest.get(
         new URL('/app/1.0/web/8.2/user/security_key_status', URL_115.PASSPORT_API).href,
         { credentials: 'include' },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -29,7 +29,7 @@ export class UserApiClient extends BaseApiClient {
           },
           data,
         },
-      ).then(r => r.json()),
+      ),
     )
   }
 }

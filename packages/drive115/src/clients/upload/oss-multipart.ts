@@ -1,5 +1,10 @@
 import type { Res } from './index.ts'
 
+export function isOssHost(url: URL): boolean {
+  return url.protocol === 'https:' && !url.port && !url.username && !url.password
+    && /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]\.oss-cn-shenzhen\.aliyuncs\.com$/.test(url.hostname)
+}
+
 /** OSS 分片上传操作所需的凭证 */
 export interface OssCredentials {
   accessKeyId: string
@@ -70,6 +75,9 @@ async function ossRequest(
     body?: string | Uint8Array
   } = {},
 ): Promise<Response> {
+  const endpoint = new URL(`https://${hostname}`)
+  if (!isOssHost(endpoint) || endpoint.hostname !== hostname || !object || object.split('/').some(part => part === '.' || part === '..'))
+    throw new Error('上传目标无效')
   const bucket = hostname.split('.')[0]
   const baseHeaders: Record<string, string> = {
     ...opts.headers,
@@ -87,10 +95,12 @@ async function ossRequest(
     ? `?${new URLSearchParams(opts.params).toString()}`
     : ''
 
-  const url = `https://${hostname}/${encodeURI(object)}${qs}`
+  const url = `https://${hostname}/${object.split('/').map(encodeURIComponent).join('/')}${qs}`
   const body = opts.body instanceof Uint8Array ? new Blob([opts.body as BlobPart]) : opts.body
   return fetch(url, {
     method,
+    credentials: 'omit',
+    redirect: 'error',
     headers: {
       ...baseHeaders,
       Authorization: `OSS ${creds.accessKeyId}:${signature}`,
@@ -114,11 +124,11 @@ export async function initMultipart(
     headers: { 'Content-Type': 'application/octet-stream' },
   })
   if (!resp.ok)
-    throw new Error(`InitiateMultipartUpload failed: ${resp.status} ${await resp.text()}`)
+    throw new Error(`InitiateMultipartUpload failed: ${resp.status}`)
   const xml = await resp.text()
   const uploadId = xml.match(/<UploadId>(.+?)<\/UploadId>/)?.[1]
   if (!uploadId)
-    throw new Error(`InitiateMultipartUpload: UploadId not found in response: ${xml}`)
+    throw new Error('InitiateMultipartUpload: UploadId not found in response')
   return uploadId
 }
 
@@ -141,7 +151,7 @@ export async function uploadPart(
     body: data,
   })
   if (!resp.ok)
-    throw new Error(`UploadPart ${partNumber} failed: ${resp.status} ${await resp.text()}`)
+    throw new Error(`UploadPart ${partNumber} failed: ${resp.status}`)
   const etag = resp.headers.get('ETag')
   if (!etag)
     throw new Error(`UploadPart ${partNumber}: ETag not found in response`)
@@ -160,7 +170,7 @@ export async function completeMultipart(
 ): Promise<void> {
   const sorted = [...parts].sort((a, b) => a.partNumber - b.partNumber)
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<CompleteMultipartUpload>\n${
-    sorted.map(p => `<Part><PartNumber>${p.partNumber}</PartNumber><ETag>${p.etag}</ETag></Part>`).join('\n')
+    sorted.map(p => `<Part><PartNumber>${p.partNumber}</PartNumber><ETag>${p.etag.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</ETag></Part>`).join('\n')
   }\n</CompleteMultipartUpload>`
 
   const resp = await ossRequest('POST', hostname, object, creds, {
@@ -169,7 +179,7 @@ export async function completeMultipart(
     body: xml,
   })
   if (!resp.ok)
-    throw new Error(`CompleteMultipartUpload failed: ${resp.status} ${await resp.text()}`)
+    throw new Error(`CompleteMultipartUpload failed: ${resp.status}`)
 }
 
 /**
@@ -185,7 +195,7 @@ export async function abortMultipart(
     params: { uploadId },
   })
   if (!resp.ok)
-    throw new Error(`AbortMultipartUpload failed: ${resp.status} ${await resp.text()}`)
+    throw new Error(`AbortMultipartUpload failed: ${resp.status}`)
 }
 
 /**
