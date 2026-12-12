@@ -20,6 +20,20 @@ beforeEach(() => {
 })
 
 describe('gm request', () => {
+  it('stops a download when transfer progress exceeds its response size limit', async () => {
+    const pending = new GMRequest().get('https://example.com/metadata.nfo', {
+      maxResponseBytes: 16,
+      responseType: 'arraybuffer',
+    })
+    const options = mocks.request.mock.calls[0]![0]
+    options.onprogress({ lengthComputable: false, loaded: 16 })
+    expect(mocks.abort).not.toHaveBeenCalled()
+    options.onprogress({ lengthComputable: false, loaded: 17 })
+
+    await expect(pending).rejects.toBeInstanceOf(RangeError)
+    expect(mocks.abort).toHaveBeenCalledOnce()
+  })
+
   it('aborts the underlying request when its signal is cancelled', async () => {
     const controller = new AbortController()
     const pending = new GMRequest().get('https://example.com/image', {

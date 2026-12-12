@@ -26,7 +26,9 @@
 
 视频深链为 `/#/video/mock-video`。开发服务运行后，执行 `pnpm --filter @115master/monkey verify:mock` 重跑浏览器冒烟检查。可在命令后追加服务 URL；系统 Chromium 可通过 `CHROME_PATH` 指定。
 
-用 `--case organize-files` 单独验证新建、重命名、回收站还原和移动。用 `--case preview-media` 单独验证图片预览、字幕预览及播放器。指定 `--output-dir PATH` 可将场景截图和 ARIA 快照保存到该目录。
+用 `--case organize-files` 单独验证新建、重命名、回收站还原和移动。用 `--case preview-media` 单独验证图片、NFO、字幕预览及播放器。指定 `--output-dir PATH` 可将场景截图和 ARIA 快照保存到该目录。
+
+在 `视频与字幕` 下的 `多格式样例` 中打开 `潮汐来信.nfo`，可查看影片详情、放大同目录海报和剧照，或切换到原文。打开 `发行说明.NFO` 可以检查纯文本预览。
 
 ## 演示范围与素材
 

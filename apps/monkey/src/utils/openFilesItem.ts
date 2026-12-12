@@ -1,5 +1,5 @@
 import type { Share } from '@115master/drive115'
-import { getSubtitleFileFormat, isExtractable } from '@/utils/filesItem'
+import { getSubtitleFileFormat, isExtractable, isNfoFile } from '@/utils/filesItem'
 import { Utils115 } from '@/utils/utils115'
 
 /** 文件项的可打开链接：路由跳转 / 外链 / 无（图片预览或不支持） */
@@ -39,6 +39,7 @@ export interface OpenFilesItemCtx {
   alert: (opts: { title?: string, content: string, confirmText?: string }) => void
   onOpenVideo?: (item: Share.Entity.FilesItem) => void
   onPreview?: (item: Share.Entity.FilesItem) => void
+  onNfoPreview?: (item: Share.Entity.FileItem) => void
   onSubtitlePreview?: (item: Share.Entity.FilesItem) => void
   onExtract?: (item: Share.Entity.FilesItem) => void | Promise<void>
 }
@@ -48,6 +49,10 @@ export async function openFilesItem(
   item: Share.Entity.FilesItem,
   ctx: OpenFilesItemCtx,
 ): Promise<void> {
+  if (isNfoFile(item) && ctx.onNfoPreview) {
+    ctx.onNfoPreview(item)
+    return
+  }
   if (isExtractable(item) && ctx.onExtract) {
     await ctx.onExtract(item)
     return

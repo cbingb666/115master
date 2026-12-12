@@ -6,7 +6,7 @@ import { createMockWorld } from '../world'
 const list = { aid: 1, cid: '0', offset: 0, limit: 1000 }
 describe('本地网盘世界', () => {
   it.each([
-    { type: 1, extensions: ['txt', 'srt', 'ass', 'vtt', 'md', 'json', 'csv', 'conf'] },
+    { type: 1, extensions: ['txt', 'srt', 'ass', 'vtt', 'nfo', 'md', 'json', 'csv', 'conf'] },
     { type: 2, extensions: ['svg', 'jpg', 'png', 'webp', 'gif'] },
     { type: 3, extensions: ['mp3', 'wav', 'flac', 'm4a', 'ogg'] },
     { type: 4, extensions: ['mp4', 'mkv', 'mov', 'webm'] },

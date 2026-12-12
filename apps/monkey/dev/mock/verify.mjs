@@ -188,6 +188,43 @@ async function verifyOrganizeFiles(page, origin, capture) {
   process.stdout.write('目录选择器选择实际目标并完成移动通过。\n')
 }
 
+async function verifyNfoPreview(page, origin, capture) {
+  await page.goto(`${origin}/#/drive/103`)
+  const files = page.getByRole('list', { name: '文件列表', exact: true })
+  const preview = page.getByRole('complementary', { name: 'NFO 预览', exact: true })
+  await files.getByText('潮汐来信.nfo', { exact: true }).click()
+  await preview.getByText('潮汐来信', { exact: true }).waitFor()
+  await preview.getByText(/灯塔即将停用/).waitFor()
+  const images = preview.locator('img')
+  await images.nth(1).waitFor()
+  for (const image of await images.all()) {
+    await image.scrollIntoViewIfNeeded()
+    await image.evaluate(element => element.decode())
+  }
+  assert.deepEqual(await images.evaluateAll(list => list.map(img => new URL(img.currentSrc).pathname).sort()), [
+    '/mock-assets/tide-fanart.svg',
+    '/mock-assets/tide-poster.svg',
+  ])
+  await images.first().scrollIntoViewIfNeeded()
+  await capture?.('preview-nfo')
+  await images.first().click()
+  const lightbox = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Slide to #1', exact: true }) })
+  await lightbox.waitFor()
+  await page.keyboard.press('Escape')
+  await lightbox.waitFor({ state: 'hidden' })
+  await preview.getByRole('radio', { name: '原文', exact: true }).check()
+  await preview.getByText(/<title>潮汐来信<\/title>/).waitFor()
+  await files.getByText('发行说明.NFO', { exact: true }).click()
+  await preview.getByText(/欢迎使用 115Master 本地演示/).waitFor()
+  assert.equal(await images.count(), 0)
+  await files.getByText('多格式演示.vtt', { exact: true }).click()
+  await page.getByText('这是本地 WebVTT 字幕。', { exact: true }).waitFor()
+  await preview.waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: '关闭字幕预览', exact: true }).click()
+  assert.equal(page.url(), `${origin}/#/drive/103`)
+  process.stdout.write('NFO 详情、海报和剧照、原文及切换字幕预览通过。\n')
+}
+
 async function verifyPreviewMedia(page, origin, capture) {
   await page.goto(`${origin}/#/drive/101`)
   await page.getByText('演示图片.svg', { exact: true }).click()
@@ -251,6 +288,7 @@ async function verifyPreviewMedia(page, origin, capture) {
   await page.keyboard.press('Escape')
   process.stdout.write('图片预览已解码，缩略图间隙点击、触屏横滑和鼠标反向拖动均已切换到相邻图片。\n')
 
+  await verifyNfoPreview(page, origin, capture)
   await page.goto(`${origin}/#/drive/100`)
   await page.getByText('本地演示.srt', { exact: true }).click()
   await page.getByText('这是本地生成的演示视频。', { exact: true }).waitFor()
@@ -670,7 +708,7 @@ async function main() {
     assert.deepEqual(errors, [], '页面不应出现未处理异常')
 
     if (scenario === 'all')
-      process.stdout.write('本地 mock 冒烟通过。文件操作、账户、任务、上传、目录、深链、标签、图片、字幕、视频和五种场景均已检查。\n')
+      process.stdout.write('本地 mock 冒烟通过。文件操作、账户、任务、上传、目录、深链、标签、图片、NFO、字幕、视频和五种场景均已检查。\n')
     else
       process.stdout.write(`本地 mock ${scenario} 通过。\n`)
   }

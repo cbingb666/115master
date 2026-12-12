@@ -18,7 +18,7 @@ import { I, Icon } from '@/icons'
 import { prepareVideoIntent } from '@/pages/video/data/videoOpenIntent'
 import { openVideoFromPreview } from '@/pages/video/data/videoPreviewHandoff'
 import { isUntranscodedVideo } from '@/transcode'
-import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
+import { getFilesItemId, getFilesItemParent, isNfoFile } from '@/utils/filesItem'
 import { FileDndSource, FileDndTarget } from '../FileDnd'
 import { Link } from '../Link'
 import { appearance, cardMoreButtonHover, useFileItemHover } from './appearance'
@@ -122,6 +122,10 @@ const FileItem = defineComponent({
       type: Function as PropType<(data: Share.Entity.FilesItem) => void>,
       default: () => {},
     },
+    onNfoPreview: {
+      type: Function as PropType<(data: Share.Entity.FileItem) => void>,
+      default: undefined,
+    },
     onSubtitlePreview: {
       type: Function as PropType<(data: Share.Entity.FilesItem) => void>,
       default: undefined,
@@ -180,6 +184,7 @@ const FileItem = defineComponent({
         if (props.videoPreview !== undefined)
           prepareVideoIntent(item, 'open')
       },
+      onNfoPreview: props.onNfoPreview,
       onSubtitlePreview: props.onSubtitlePreview,
       onExtract: props.onExtract,
     })
@@ -189,10 +194,15 @@ const FileItem = defineComponent({
     const locationSegments = computed(() => location.value.split(' / '))
     const avatar = useActressAvatar(() => props.search && inViewport.value && parent.value && parent.value !== '0' ? props.location?.name : undefined)
     const failed = shallowRef<string>()
+    const nfoAction = computed(() => !props.pathSelect && !!props.onNfoPreview && isNfoFile(props.data))
     const ItemAction = computed(() => props.pathSelect ? 'button' : Link)
-    const actionProps = computed(() => props.pathSelect
-      ? { type: 'button' as const, disabled: props.disabled }
-      : link.value)
+    const actionProps = computed(() => {
+      if (props.pathSelect)
+        return { type: 'button' as const, disabled: props.disabled }
+      if (nfoAction.value)
+        return { 'role': 'button', 'tabindex': props.disabled ? -1 : 0, 'aria-disabled': props.disabled || undefined }
+      return link.value
+    })
     const previewHovered = shallowRef(false)
     const canHover = useFileItemHover()
     const videoPreviewRef = shallowRef<FileItemVideoPreviewHandle>()
@@ -376,6 +386,13 @@ const FileItem = defineComponent({
           {...actionProps.value}
           draggable={false}
           onClickCapture={handleActionClick}
+          onKeydown={(event: KeyboardEvent) => {
+            if (nfoAction.value && !props.disabled && !event.repeat && (event.key === 'Enter' || event.key === ' ')) {
+              event.preventDefault()
+              if (event.currentTarget instanceof HTMLElement)
+                event.currentTarget.click()
+            }
+          }}
           onFocus={(event: FocusEvent) => {
             if (event.target instanceof Element && event.target.matches(':focus-visible'))
               armIntent('focus')
