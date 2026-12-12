@@ -290,6 +290,7 @@ const SearchPalette = defineComponent({
     })
 
     const compact = computed(() => mode.value === 'search' && !options.value.length)
+    const hasPanelContent = computed(() => !compact.value || chips.value.length > 0 || !!error.value || !!search.error.value)
     const showFooterHint = computed(() => !touch.value && mode.value !== 'search')
 
     function change(value: string) {
@@ -636,7 +637,7 @@ const SearchPalette = defineComponent({
             )}
           </PanelScrollArea>
           {(error.value || search.error.value) && <p id={`${id}-error`} role="alert" class="text-error px-5 pb-3 text-sm">{error.value || search.error.value}</p>}
-          <PanelFooter class={['border-base-content/10 min-h-10', touch.value ? 'gap-2' : 'gap-4', (!props.inline || !compact.value) && 'border-t']}>
+          <PanelFooter class={['border-base-content/10 min-h-10', touch.value ? 'gap-2' : 'gap-4', (props.inline ? !compact.value : hasPanelContent.value) && 'border-t']}>
             <Button
               aria-label={`搜索范围：${scope.value}`}
               title={search.filters.value.cid === '0' ? '更改搜索范围' : `目录 ${search.filters.value.cid}（含子目录） 更改搜索范围`}
@@ -741,11 +742,9 @@ const SearchPalette = defineComponent({
             onUpdate:open={open => !open && search.close()}
           >
             <div class="search-palette-dialog-body flex max-h-[80dvh] min-h-0 flex-col overflow-hidden pt-5 sm:max-h-[64dvh] sm:pt-0">
-              <div class="shrink-0 pb-2">
-                <div class="search-palette-dialog-row group flex h-14 items-center pr-3 pl-5">
-                  {renderInput()}
-                  {renderSearchButton()}
-                </div>
+              <div class={['search-palette-dialog-row group flex h-14 shrink-0 items-center pr-3 pl-5', hasPanelContent.value && 'mb-2']}>
+                {renderInput()}
+                {renderSearchButton()}
               </div>
               {renderSuggestions()}
             </div>
