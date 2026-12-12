@@ -68,6 +68,21 @@ it('rejects missing roots, paths outside roots, credentials directories, and exi
   expect(await readFile(existing, 'utf8')).toBe('keep')
 })
 
+it('allows a root alias after an unavailable mount, but rejects links inside that root', async () => {
+  const { directory, state, root, prepare } = await setup()
+  const alias = join(directory, 'alias')
+  await symlink(root, alias, 'junction')
+  await mkdir(join(root, 'nested'))
+  await symlink(join(root, 'nested'), join(root, 'redirect'), 'junction')
+  const downloads = new Downloads(state, [join(directory, 'missing'), alias], prepare)
+  onTestFinished(() => downloads.close())
+  await expect(downloads.start({ pickcode: 'fixture', path: join(alias, 'redirect', 'file') }))
+    .rejects
+    .toMatchObject({ code: 'DOWNLOAD_PATH_INVALID' })
+  const started = await downloads.start({ pickcode: 'fixture', path: join(alias, 'nested', 'file') })
+  expect(await settled(downloads, started.downloadId)).toMatchObject({ phase: 'completed', verified: true })
+})
+
 it('rejects symbolic-link parents and symbolic-link targets', async () => {
   const { downloads, root, directory, prepare } = await setup()
   const outside = join(directory, 'outside')
