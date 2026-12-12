@@ -56,6 +56,7 @@ Default.test('blocks through the shared Modal Stack without imposing Dialog stru
 
   await expect(modal).toHaveAttribute('data-ui-modal-kind', 'modal')
   await waitFor(() => expect(within(modal).getByRole('heading', { name: 'Custom surface' })).toBeVisible())
+  await waitFor(() => expect(getComputedStyle(modal, '::backdrop').opacity).toBe('0.42'))
   await userEvent.keyboard('{Escape}')
   await waitFor(() => expect(reason).toHaveTextContent('escape'))
   await waitFor(() => expect(modal).not.toHaveAttribute('open'))

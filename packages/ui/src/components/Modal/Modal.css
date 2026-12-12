@@ -37,13 +37,14 @@
   }
 
   .ui-modal::backdrop {
-    background: color-mix(in oklab, var(--color-neutral) 42%, transparent);
+    /* Chromium 125 无法将 Tailwind 为 color-mix 生成的嵌套 @supports 应用于 ::backdrop。 */
+    background: var(--color-neutral);
     opacity: 0;
     transition: opacity var(--ui-modal-duration) var(--ui-ease-enter);
   }
 
   .ui-modal[data-ui-modal-backdrop='true'][data-ui-modal-state='open']::backdrop {
-    opacity: 1;
+    opacity: 0.42;
   }
 
   .ui-modal[data-ui-modal-backdrop='false']::backdrop {
