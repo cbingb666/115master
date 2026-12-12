@@ -265,3 +265,22 @@ it('rejects invalid files_score inputs before dispatching requests', async () =>
   }
   expect(request.post).not.toHaveBeenCalled()
 })
+
+it.each(['url', 'file_url_302'])('proxies archive %s without returning the raw link', async (field) => {
+  const { request, tool, download } = setup()
+  const url = 'https://dl.115cdn.net/example?key=fixture'
+  request.get.mockResolvedValueOnce(Response.json({ state: true, data: { [field]: url } }))
+  const result = await tool('archive_download_file').run({ pick_code: 'fixture', full_name: 'sample.txt' })
+  expect(download).toHaveBeenCalledWith({ url: { url } })
+  expect(JSON.stringify(result)).not.toContain('key=fixture')
+})
+
+it('does not proxy or expose links attached to a failed archive response', async () => {
+  const { request, tool, download } = setup()
+  for (const data of [undefined, { url: 'https://dl.115cdn.net/file?key=fixture' }]) {
+    request.get.mockResolvedValueOnce(Response.json({ state: false, code: 404, data }))
+    const result = await tool('archive_download_file').run({ pick_code: 'fixture', full_name: 'sample.txt' })
+    expect(result).toEqual({ state: false, code: 404, message: '压缩包内文件下载失败' })
+  }
+  expect(download).not.toHaveBeenCalled()
+})
