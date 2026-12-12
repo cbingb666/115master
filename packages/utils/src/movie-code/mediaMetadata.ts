@@ -12,17 +12,22 @@ const metadataCategories = {
 const metadataTags = new Set(Object.values(metadataCategories).flat())
 
 const domainSuffixes = ['com', 'net', 'org', 'tv', 'cc', 'la', 'me', 'info', 'biz', 'cn', 'co', 'io', 'in', 'xyz', 'top', 'club', 'site', 'online']
+const domainCore = String.raw`(?:[a-z\d]+\.)+(?:${domainSuffixes.join('|')})(?![a-z\d])`
 /** 域名和 MP4 容量先于扩展名清理，避免把小数部分当成扩展名。 */
 const filenameCleanupRules = [
-  { pattern: new RegExp(String.raw`(?<![a-z\d]\.?)(?:[a-z\d]+\.)+(?:${domainSuffixes.join('|')})(?![a-z\d])`, 'gi'), replacement: ' ' },
+  { pattern: new RegExp(String.raw`(?<![a-z\d])[\w-]+@(?=${domainCore})`, 'gi'), replacement: ' ' },
+  { pattern: new RegExp(String.raw`(?<![a-z\d]\.?)${domainCore}`, 'gi'), replacement: ' ' },
   // 用句点隔开两侧内容，避免空格把原本分开的字母和数字拼成番号。
   { pattern: /(?<![a-z\d])MP4[-_\s]*\d+(?:\.\d+)?\s*[KMGT](?:i?B)?(?![a-z\d])/gi, replacement: '.' },
   { pattern: /\.\w+$/, replacement: '' },
+  { pattern: /(?<![a-z\d])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![a-z\d])/gi, replacement: '.' },
   { pattern: /(?<![a-z\d])EP\d{2,3}(?:-\d{2,3})?(?![a-z\d])/gi, replacement: '.' },
   { pattern: /(?<![a-z\d])DTS-\d+(?=@\w)/gi, replacement: '.' },
+  { pattern: /(?:_|(?<![a-z\d]))(?:amq|alq|ahq|prob|iris|nyx|chf|apo|ghq|gaia|thf|ddv|dtd)-?\d{1,2}(?=$|[^a-z\d])/gi, replacement: '.' },
+  { pattern: /(?<![a-z\d])(?:gc|hjd|big|fun)2048(?![a-z\d])/gi, replacement: '.' },
+  { pattern: /(?<![a-z\d])(?:BDRIP|HDR(?:10\+?)?|LR[-_]180|180[-_]LR)(?![a-z\d])/gi, replacement: '.' },
   { pattern: /@\w+@/g, replacement: ' ' },
   { pattern: /share_\w{32}/gi, replacement: ' ' },
-  { pattern: /\b(?:BDRIP|HDR)\b/gi, replacement: ' ' },
 ]
 
 export function cleanFilename(filename: string): string | null {

@@ -50,21 +50,31 @@ function compileSeries(family: SeriesFamily): ExtractionRule {
   }
 }
 
+const fc2ParenthesizedRule: ExtractionRule = {
+  pattern: /(?<![a-z\d])fc2[\s_-]+(?:(?:uncensored|leaked|ppv)[\s_-]+)*\((\d{6,7})\)/i,
+  format: ([, serial]) => `FC2-PPV-${serial}`,
+}
 const dateRule: ExtractionRule = {
-  pattern: /(?<!\d)((?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{2})([-_\s]*)(\d{2,3})(?!\d)/,
-  format: ([, date, separator, serial]) => `${date}${separator.includes('-') ? '-' : separator ? '_' : ''}${serial}`,
+  pattern: /(?<!(?:19|20)\d{6}[-_])(?<!\d)((?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{2})([-_\s]+)(\d{2,3})(?!\d)/,
+  format: ([, date, separator, serial]) => `${date}${separator.includes('-') ? '-' : '_'}${serial}`,
 }
 const mixedPrefixRule: ExtractionRule = {
-  pattern: /(?<![a-z])([a-z]+\d{1,2})[-_\s]+(\d{3})(?!\d)/i,
+  pattern: /(?<![a-z\d])((?!s\d\b)[a-z]{1,2}\d{1,2}|[a-z]\d[a-z]{1,3})-(\d{3})(?![a-z\d])/i,
   format: ([, prefix, serial]) => `${prefix.toUpperCase()}-${serial}`,
+}
+const bareTokyoHotRule: ExtractionRule = {
+  pattern: /(?<![a-z\d])(n\d{4})(?![a-z\d])/i,
+  format: ([, serial]) => serial.toUpperCase(),
 }
 
 /** 按格式优先级匹配，而非按其在文件名中的位置排序。 */
 const extractionRules = [
   ...beforeDateSeries.map(compileSeries),
+  fc2ParenthesizedRule,
   dateRule,
   ...afterDateSeries.map(compileSeries),
   mixedPrefixRule,
+  bareTokyoHotRule,
 ]
 
 export function extractSpecialNumber(filename: string): string | null {

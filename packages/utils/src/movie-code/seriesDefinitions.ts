@@ -26,7 +26,7 @@ export interface SeriesFamily {
 /** 数组顺序就是匹配优先级；日期规则位于这两组之间。 */
 export const beforeDateSeries: readonly SeriesFamily[] = [
   {
-    names: [{ prefix: 'FC2-PPV', aliases: ['FC2', 'FC2PPV'] }],
+    names: [{ prefix: 'FC2-PPV', aliases: ['FC2', 'FC2PPV', 'FC'] }],
     leftBoundary: 'non-alphanumeric',
     compoundSeparator: 'optional',
     serial: { kind: 'serial', digits: [6, 7], tags: [] },
@@ -51,6 +51,13 @@ export const beforeDateSeries: readonly SeriesFamily[] = [
     leftBoundary: 'non-letter',
     compoundSeparator: 'optional',
     serial: { kind: 'serial', digits: [3, 4], tags: [] },
+    reservedFallbackPrefixes: [],
+  },
+  {
+    names: [{ prefix: 'MTVQ', aliases: [] }],
+    leftBoundary: 'non-letter',
+    compoundSeparator: 'optional',
+    serial: { kind: 'serial', digits: [2, 3], tags: [] },
     reservedFallbackPrefixes: [],
   },
 ]
@@ -80,8 +87,37 @@ export const afterDateSeries: readonly SeriesFamily[] = [
   {
     names: [{ prefix: 'XXX-AV', aliases: [] }],
     leftBoundary: 'non-letter',
-    compoundSeparator: 'required',
+    compoundSeparator: 'optional',
     serial: { kind: 'serial', digits: [2, 5], tags: [] },
+    reservedFallbackPrefixes: [],
+  },
+  {
+    names: [
+      { prefix: 'MKBD', aliases: [] },
+      { prefix: 'CWPBD', aliases: [] },
+      { prefix: 'LAFBD', aliases: [] },
+    ],
+    leftBoundary: 'non-alphanumeric',
+    compoundSeparator: 'optional',
+    serial: { kind: 'letter-serial', digits: [2, 3] },
+    reservedFallbackPrefixes: [],
+  },
+  {
+    names: [{ prefix: 'SM3D2DBD', aliases: [] }],
+    leftBoundary: 'non-alphanumeric',
+    compoundSeparator: 'optional',
+    serial: { kind: 'serial', digits: [2, 3], tags: [] },
+    reservedFallbackPrefixes: [],
+  },
+  {
+    names: [
+      { prefix: 'GACHIG', aliases: [] },
+      { prefix: 'HAMEDAI', aliases: [] },
+      { prefix: 'JUKUJO', aliases: [] },
+    ],
+    leftBoundary: 'non-alphanumeric',
+    compoundSeparator: 'optional',
+    serial: { kind: 'serial', digits: [3, 4], tags: [] },
     reservedFallbackPrefixes: [],
   },
 ]

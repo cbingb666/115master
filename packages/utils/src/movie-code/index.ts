@@ -1,7 +1,7 @@
 import { cleanFilename } from './mediaMetadata.ts'
 import { extractSpecialNumber, findSpecialNumbers } from './specialFormats.ts'
 import { extractStandardNumber, findStandardNumbers } from './standardFormat.ts'
-import { isWesternSceneRelease } from './westernScene.ts'
+import { isDatedSceneRelease, isEnglishSceneTitle, isNamedWesternSceneRelease } from './westernScene.ts'
 
 export { getSeries } from './seriesDictionary.ts'
 export type { MovieCodeSeries } from './seriesDictionary.ts'
@@ -12,12 +12,16 @@ export interface MovieCodeMatch {
   readonly avNumber: string
 }
 
-/** 从文件名提取番号，仅归一化已确认系列的紧凑五位平台编号。 */
+/** 从文件名提取番号，归一化紧凑五位补零编号，并在欧美或纯英文场景标题中跳过内部紧凑代码。 */
 export function getAvNumber(filename: string): string | null {
   const cleanName = cleanFilename(filename)
-  if (cleanName === null || isWesternSceneRelease(cleanName))
+  if (cleanName === null || isNamedWesternSceneRelease(cleanName))
     return null
-  return extractSpecialNumber(cleanName) ?? extractStandardNumber(cleanName)
+  return extractSpecialNumber(cleanName)
+    ?? extractStandardNumber(cleanName, {
+      hyphenatedOnly: isDatedSceneRelease(cleanName),
+      rejectUnknownCompact: isEnglishSceneTitle(cleanName),
+    })
 }
 
 /** 逐行提取正文中的番号，保留原文范围，特殊格式优先于重叠的普通格式。 */
