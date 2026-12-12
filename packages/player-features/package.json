@@ -40,13 +40,11 @@
     "@mediapipe/tasks-vision": "1.2.3",
     "@vueuse/core": "^14.1.0",
     "chardet": "2.2.0",
-    "lodash": "^4.17.21",
     "type-fest": "^5.3.1"
   },
   "devDependencies": {
     "@115master/eslint-config": "workspace:*",
     "@115master/tsconfig": "workspace:*",
-    "@types/lodash": "^4.17.15",
     "@vitest/coverage-v8": "^4.1.10",
     "jsdom": "^29.1.1",
     "typescript": "^5.7.3",

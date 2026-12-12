@@ -5,7 +5,7 @@ import { shallowRef } from 'vue'
 /**
  * 全屏和播放列表
  */
-export function useFullscreen(ctx: PlayerContext) {
+export function useFullscreen(ctx: Pick<PlayerContext, 'logger' | 'rootPropsVm' | 'controls' | 'pictureInPicture'>) {
   /** 日志 */
   const logger = ctx.logger.sub('useFullscreen')
   /** 显示播放列表 */

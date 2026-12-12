@@ -173,7 +173,7 @@ export function usePlayerProvide(
   const eventMitt = new EventMitt<Events>()
   source.events.emitter.on('*', (event, data) => eventMitt.emit(event, data))
 
-  const context: PlayerContext = {
+  const base = {
     refs,
     rootEmit,
     rootProps,
@@ -185,21 +185,33 @@ export function usePlayerProvide(
     modal: useModalMonitor(),
     eventMitt,
     logger: xPlayerLogger,
-  } as PlayerContext
+    seekFeedback: useSeekFeedback(() => rootProps.mediaId),
+  }
 
-  context.audio = usePlayerAudio(context)
-  context.playbackRate = usePlaybackRate(context)
-  context.fullscreen = useFullscreen(context)
+  const videoColor = useVideoColor({
+    playerCore: source.playerCore,
+    eventMitt: source.events,
+    playerElementRef: refs.playerElementRef,
+    disabledHDR: rootPropsVm.disabledHDR,
+    getCurrentSource: () => source.current.value,
+    logger: base.logger,
+  })
 
-  context.progressBar = useProgressBar({
+  const transform = useTransform(base)
+  const cssVar = useCssVar(base)
+  const panelOpen = ref(false)
+  const controls = useControls({ ...base, videoColor, cssVar, subtitles: { panelOpen } })
+
+  const progressBar = useProgressBar({
     playerCore: source.playerCore,
     sources: source.list,
     getThumbnailPreview: () => rootProps.onThumbnailPreview,
-    setDragging: active => context.controls.setDragging(active),
-    setDisabledHideOnMouseLeave: active => context.controls.setDisabledHideOnMouseLeave(active),
-    holdSeekPresentation: () => context.videoColor.holdSeekPresentation(),
+    setDragging: controls.setDragging,
+    setDisabledHideOnMouseLeave: controls.setDisabledHideOnMouseLeave,
+    holdSeekPresentation: videoColor.holdSeekPresentation,
   })
-  context.subtitles = useSubtitles({
+  const subtitles = useSubtitles({
+    panelOpen,
     playerCore: source.playerCore,
     sources: source.list,
     getCurrentSource: () => source.current.value,
@@ -207,13 +219,12 @@ export function usePlayerProvide(
     subtitlesLoading: computed(() => rootProps.subtitlesLoading.value),
     subtitlesReady: computed(() => rootProps.subtitlesReady.value),
     getSubtitleChange: () => rootProps.onSubtitleChange,
-    wakeControls: () => context.controls.wake(),
-    logger: context.logger,
+    wakeControls: controls.wake,
+    logger: base.logger,
     decodeSubtitleText: rootProps.decodeSubtitleText,
   })
-  eventMitt.on(EVENTS.OPEN_SUBTITLE_SETTINGS, context.subtitles.openPanel)
+  eventMitt.on(EVENTS.OPEN_SUBTITLE_SETTINGS, subtitles.openPanel)
   const subtitleSearch = useSubtitleSearch(() => rootProps.onSubtitleSearch, rootProps.subtitleSearchKeyword ?? '')
-  context.subtitleSearch = subtitleSearch
   watch(() => rootProps.mediaId, () => subtitleSearch.reset(rootProps.subtitleSearchKeyword ?? ''), { flush: 'sync' })
   // 片名可能晚于播放器就绪。用户编辑或搜索后保留其关键词。
   watch(() => rootProps.subtitleSearchKeyword, (keyword, previous) => {
@@ -221,36 +232,40 @@ export function usePlayerProvide(
       subtitleSearch.keyword.value = keyword ?? ''
   })
 
-  context.videoColor = useVideoColor({
+  const pictureInPicture = usePictureInPicture({
     playerCore: source.playerCore,
     eventMitt: source.events,
     playerElementRef: refs.playerElementRef,
-    disabledHDR: rootPropsVm.disabledHDR,
-    getCurrentSource: () => source.current.value,
-    logger: context.logger,
-  })
-
-  context.controls = useControls(context)
-  context.pictureInPicture = usePictureInPicture({
-    playerCore: source.playerCore,
-    eventMitt: source.events,
-    playerElementRef: refs.playerElementRef,
-    getRotation: () => context.transform?.rotate.value ?? 0,
+    getRotation: () => transform.rotate.value,
     hostWindow: rootProps.hostWindow,
     themeElement: rootProps.themeElement,
-    logger: context.logger,
+    logger: base.logger,
   })
-  const transform = useTransform(context)
-  context.transform = transform
-  context.zoom = useVideoZoom(transform.geometry)
-  context.shortcuts = useShortcuts(context)
-
-  context.thumbnailSettings = useThumbnailSettings(context)
-  context.hud = useHud(context)
-  context.seekFeedback = useSeekFeedback(() => rootProps.mediaId)
-  context.cssVar = useCssVar(context)
-  context.contextMenu = useContextMenu(context)
-  context.playSettings = usePlaySettings(context)
+  const hud = useHud({ ...base, transform })
+  const features = {
+    ...base,
+    videoColor,
+    transform,
+    controls,
+    cssVar,
+    hud,
+    progressBar,
+    subtitles,
+    subtitleSearch,
+    pictureInPicture,
+    zoom: useVideoZoom(transform.geometry),
+    audio: usePlayerAudio({ ...base, hud }),
+    playbackRate: usePlaybackRate(base),
+    fullscreen: useFullscreen({ ...base, controls, pictureInPicture }),
+    thumbnailSettings: useThumbnailSettings(base),
+    playSettings: usePlaySettings(base),
+  }
+  const shortcuts = useShortcuts(features)
+  const context: PlayerContext = {
+    ...features,
+    shortcuts,
+    contextMenu: useContextMenu({ ...base, shortcuts }),
+  }
 
   onScopeDispose(() => {
     eventMitt.emitter.all.clear()

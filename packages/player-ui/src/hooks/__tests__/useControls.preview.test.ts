@@ -82,3 +82,28 @@ it('字幕抽屉打开时不因计时或鼠标离开而隐藏，关闭后恢复�
   await vi.advanceTimersByTimeAsync(600)
   expect(host.textContent).toBe('播放器操作已隐藏')
 })
+
+it('卸载后锁定计时器不会重新安排隐藏控制栏', async () => {
+  vi.useFakeTimers()
+  const ctx = {
+    refs: { rootRef: shallowRef(null) },
+    rootPropsVm: { showPlaylist: ref(false) },
+    subtitles: { panelOpen: ref(false) },
+    videoColor: { panelOpen: ref(false) },
+    modal: { active: ref(false) },
+  } as unknown as PlayerContext
+  let controls: ReturnType<typeof useControls>
+  app = createApp({
+    setup() {
+      controls = useControls(ctx)
+      return () => h('div')
+    },
+  })
+  app.mount(document.createElement('div'))
+  controls!.lockControlsWithTimeoutUnlock()
+  app.unmount()
+  app = undefined
+  await vi.advanceTimersByTimeAsync(2500)
+  expect(controls!.visible.value).toBe(true)
+  expect(vi.getTimerCount()).toBe(0)
+})

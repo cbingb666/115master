@@ -15,7 +15,7 @@ const DurationOptions = {
 /**
  * HUD消息管理
  */
-export function useHud(ctx: PlayerContext) {
+export function useHud(ctx: Pick<PlayerContext, 'playerCore' | 'transform'>) {
   /** 当前消息 - 只保留一条最新消息 */
   const currentMessage = shallowRef<(HudMessage & { key: string }) | null>(null)
   /** 超时ID */

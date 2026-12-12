@@ -349,3 +349,14 @@ it('主窗口保留更多与文件操作，小窗共用播控而且主进度条�
   expect(ctx.controls.mainRef.value?.contains(track)).toBe(true)
   expect(ctx.controls.setLayerVisible.mock.calls).toEqual([['bar', true]])
 })
+
+it('画中画在手动播放就绪后支持首次播放前跳转', async () => {
+  const { core, slider } = mount()
+  Object.assign(core, { canplay: false, manualStart: 'ready', currentTime: 0, paused: true })
+  await nextTick()
+  expect(slider.getAttribute('aria-disabled')).toBe('false')
+  expect(slider.tabIndex).toBe(0)
+  key(slider, 'ArrowRight')
+  expect(core.seek).toHaveBeenCalledWith(5)
+  expect(core.play).not.toHaveBeenCalled()
+})

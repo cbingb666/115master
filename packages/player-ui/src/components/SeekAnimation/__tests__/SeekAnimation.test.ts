@@ -147,3 +147,13 @@ it('切集时恢复倍速并清除长按快进提示', async () => {
   expect(effectiveRate.value).toBe(1.5)
   expect(host.querySelector('[role="status"]')).toBeNull()
 })
+
+it('长按快进期间窗口失焦，恢复原速并收起提示', async () => {
+  const { host, effectiveRate } = mount()
+  await press('ArrowRight', true)
+  expect(effectiveRate.value).toBe(3)
+  window.dispatchEvent(new Event('blur'))
+  expect(effectiveRate.value).toBe(1.5)
+  await vi.advanceTimersByTimeAsync(200)
+  expect(host.querySelector('[role="status"]')).toBeNull()
+})

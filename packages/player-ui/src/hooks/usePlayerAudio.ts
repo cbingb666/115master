@@ -1,7 +1,7 @@
 import type { PlayerContext } from './usePlayerProvide'
 import { computed, shallowRef } from 'vue'
 
-export function usePlayerAudio(ctx: PlayerContext) {
+export function usePlayerAudio(ctx: Pick<PlayerContext, 'playerCore' | 'hud' | 'logger'>) {
   const restoringCore = shallowRef<PlayerContext['playerCore']['value']>()
   const restoring = computed(() => !!restoringCore.value && restoringCore.value === ctx.playerCore.value)
 

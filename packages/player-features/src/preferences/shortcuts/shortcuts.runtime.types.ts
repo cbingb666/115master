@@ -35,7 +35,7 @@ export interface ShortcutControls {
   }
   audio: { toggleMute: (showHud: boolean) => Promise<void> }
   fullscreen: { toggleFullscreen: () => void, toggleShowSider: () => void }
-  rootEmit: { (event: 'playPrevious'): void, (event: 'playNext'): void }
+  rootEmit: { (event: 'playPrevious'): void, (event: 'playNext'): void, (event: 'openPreferences', tab: 'shortcuts'): void }
   source: { current: Readable<VideoSource | null>, cycleQualityDown: () => Promise<void> }
   subtitles: {
     loading: Readable<boolean>
@@ -57,7 +57,6 @@ export interface ShortcutControls {
     reset: () => void
     toggleDisabledHDR: () => boolean
   }
-  contextMenu: { openSettings: (tab: 'shortcuts') => void }
   playbackInfo: { visible: Ref<boolean> }
 }
 
