@@ -1,14 +1,8 @@
-import { useStorage } from '@vueuse/core'
+import { hasClickedSponsorForCurrentVersion } from './sponsorClick'
 import { useSponsorDialog } from './SponsorDialog'
-
-const SHOWN_KEY = '115master_sponsor_shown'
 
 export function useSponsorBoot() {
   const open = useSponsorDialog()
-  const shown = useStorage(SHOWN_KEY, false)
-
-  if (!shown.value) {
-    shown.value = true
+  if (!hasClickedSponsorForCurrentVersion())
     open()
-  }
 }

@@ -325,6 +325,7 @@ describe('preferences navigation rows', () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(close))
     close.click()
     await vi.waitFor(() => expect(queryByRole(root, 'dialog', sponsorDialog)).toBeNull())
+    expect(localStorage.getItem('115master_sponsor_clicked_version')).toBeNull()
 
     const link = getByRole(await showSponsor(), 'link', { name: '前往赞助' })
     expect(link.getAttribute('href')).toBe(PKG.funding)
@@ -332,6 +333,7 @@ describe('preferences navigation rows', () => {
     expect(link.getAttribute('rel')).toBe('noopener noreferrer')
     link.click()
 
+    expect(localStorage.getItem('115master_sponsor_clicked_version')).toBe(PKG.version)
     await vi.waitFor(() => expect(queryByRole(root, 'dialog', sponsorDialog)).toBeNull())
     await findByRole(root, 'dialog', preferencesDialog)
   })

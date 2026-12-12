@@ -1,6 +1,7 @@
 import { icons } from '@iconify-json/ion'
 import { addCollection } from '@iconify/vue'
 import localforage from 'localforage'
+import { recordSponsorClick } from '../../src/components/Sponsor/sponsorClick'
 import { randomUUID } from '../../src/utils/randomUUID'
 
 const DEFAULT_MOCK_SETTINGS = {
@@ -40,7 +41,7 @@ async function main() {
       void localforage.dropInstance({ name })
   }, { once: true })
 
-  localStorage.setItem('115master_sponsor_shown', 'true')
+  recordSponsorClick()
   if (new URLSearchParams(location.search).has('reset')) {
     localStorage.removeItem('115Master_user_settings')
     const url = new URL(location.href)
