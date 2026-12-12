@@ -1,6 +1,7 @@
 import type { ILogger } from '../logger/types.ts'
 import type { CacheMetaItem } from './types.ts'
 import localforage from 'localforage'
+import { Logger } from '../logger/logger.ts'
 import { DEFAULT_STORE_NAME, META_STORE_NAME } from './const.ts'
 
 /**
@@ -26,7 +27,7 @@ export class MetaStore {
   constructor(
     name: string = DEFAULT_STORE_NAME,
     storeName = 'cache',
-    logger: ILogger = console as unknown as ILogger,
+    logger: ILogger = new Logger('Cache'),
   ) {
     this.name = name
     this.storeName = storeName

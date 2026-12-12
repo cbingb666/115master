@@ -49,7 +49,10 @@ beforeEach(() => {
 
 describe('cacheCore', () => {
   it('creates storage with default options', () => {
-    createCache()
+    const cache = new CacheCore()
+    expect(cache.getQuotaManager()).toBeInstanceOf(QuotaManager)
+    expect(new MetaStore()).toBeInstanceOf(MetaStore)
+    expect(new QuotaManager(vi.fn(), 'test', 'store')).toBeInstanceOf(QuotaManager)
     expect(localforage.createInstance).toHaveBeenCalledWith(
       expect.objectContaining({
         name: DEFAULT_STORE_NAME,
@@ -95,6 +98,33 @@ describe('cacheCore', () => {
     const result = await cache.get('key')
     expect(result).toBeNull()
     expect(mockStorage.removeItem).toHaveBeenCalledWith('key')
+  })
+
+  it('finishes stale removal before allowing a refresh and skips access records', async () => {
+    const cache = createCache({ version: 2 })
+    mockStorage.getItem.mockResolvedValueOnce({ version: 1 })
+    const removal = deferred<void>()
+    const started = deferred<void>()
+    mockStorage.removeItem.mockImplementationOnce(() => {
+      started.resolve()
+      return removal.promise
+    })
+    const read = cache.get('key')
+    await started.promise
+    expect(mockStorage.setItem).not.toHaveBeenCalled()
+    removal.resolve()
+    await read
+    expect(mockStorage.removeItem).toHaveBeenCalledTimes(2)
+  })
+
+  it('limits quota recovery to one forced cleanup and one retry', async () => {
+    const cache = createCache()
+    const cleanup = vi.spyOn(cache.getQuotaManager(), 'cleanup').mockResolvedValue(['old'])
+    const error = new DOMException('quota', 'QuotaExceededError')
+    mockStorage.setItem.mockRejectedValueOnce(error).mockRejectedValueOnce(error)
+    await cache.set('key', 'value')
+    expect(cleanup).toHaveBeenCalledExactlyOnceWith(undefined, true)
+    expect(mockStorage.setItem).toHaveBeenCalledTimes(2)
   })
 
   it('sets value with metadata', async () => {

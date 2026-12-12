@@ -21,3 +21,23 @@ it('propagates silent mode and namespaces to child loggers', () => {
     info.mockRestore()
   }
 })
+
+it('omits empty prefixes and reattaches nested loggers after clearing', () => {
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+  try {
+    const parent = new Logger()
+    parent.info('hello')
+    expect(info).toHaveBeenCalledWith('hello')
+    parent.enableSilentMode()
+    const child = parent.sub('one').sub('two')
+    for (const message of ['first', 'second']) {
+      child.warn(message)
+      expect(child.getLogCount()).toBe(1)
+      parent.clearLogs()
+      expect(child.getLogCount()).toBe(0)
+    }
+  }
+  finally {
+    info.mockRestore()
+  }
+})
