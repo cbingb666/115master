@@ -1,6 +1,6 @@
 import React from 'react'
 import { AbsoluteFill, OffthreadVideo } from 'remotion'
-import { FONT_SANS } from '../theme'
+import { COLORS, FONT_SANS } from '../theme'
 import { file, fill, Plate, Wordmark } from './motion'
 
 export function Poster() {
@@ -23,6 +23,18 @@ export function Poster() {
         <div style={{ position: 'absolute', left: 174, top: 507, textAlign: 'center', fontSize: 11, width: 110, lineHeight: '20px' }}>01:14 / 06:30</div>
         <div style={{ position: 'absolute', left: 18, right: 18, height: 6, top: 473, background: 'linear-gradient(90deg,white 19%,#fff5 19%)', borderRadius: 12 }} />
       </div>
+      <svg width="200" height="200" viewBox="0 0 200 200" style={{ position: 'absolute', left: 1090, top: 590, filter: 'drop-shadow(0 10px 24px #03142fc9)' }}>
+        <defs>
+          <linearGradient id="play" x2="0" y2="1">
+            <stop stopColor="#5fb9ff" />
+            <stop offset=".5" stopColor={COLORS.blue} />
+            <stop offset="1" stopColor="#0866de" />
+          </linearGradient>
+        </defs>
+        <circle cx="100" cy="100" r="97" fill="#fff" fillOpacity=".19" />
+        <circle cx="100" cy="100" r="87" fill="url(#play)" stroke="#fff" strokeOpacity=".85" strokeWidth="3" />
+        <path d="M78 60 Q69 55 69 66 V134 Q69 145 78 140 L141 105 Q150 100 141 95 Z" fill="#fff" />
+      </svg>
     </AbsoluteFill>
   )
 }

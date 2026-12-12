@@ -15,10 +15,11 @@
 
 <br/>
 
-<picture><img src="./.github/img/promo-cover.jpg" alt="115Master 演示封面，展示 Space 片库和 XPlayer 播放器" width="960" /></picture>
-
 <details>
-  <summary><strong>点击观看演示</strong></summary>
+  <summary>
+    <strong>点击观看演示</strong><br />
+    <picture><img src="./.github/img/promo-cover.jpg" alt="115Master 演示封面，展示 Space 片库和 XPlayer 播放器" width="960" /></picture>
+  </summary>
 
 https://github.com/user-attachments/assets/28da651a-f960-46c6-b386-74f6722be092
 
