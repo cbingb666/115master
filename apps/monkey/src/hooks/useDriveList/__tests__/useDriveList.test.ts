@@ -991,3 +991,25 @@ it('reuses preview counting metadata until the list is refreshed', async () => {
   expect(refreshed.getImagePosition?.('1')).toMatchObject({ index: 1, total: 5 })
   expect(file.getFiles).toHaveBeenCalledTimes(3)
 })
+
+it.each([false, true])('无限滚动删除整页后仅移除越界空尾页，仍有未加载文件=%s', async (more) => {
+  const records = ['a', 'b', 'c', 'd', 'e', 'f', ...(more ? ['g', 'h'] : [])].map(item)
+  const load = vi.mocked(file.getFilesWithFallback).mockImplementation(async params =>
+    filesRes(records.slice(Number(params.offset), Number(params.offset) + Number(params.limit)), records.length))
+  const list = scope.run(() => useDriveList({
+    source: { area: 'all', cid: '0' },
+    page: ref(1),
+    size: ref(2),
+    mode: 'infinite',
+  }))!
+  await vi.waitFor(() => expect(list.items.value).toHaveLength(2))
+  await list.loadMore()
+  await list.loadMore()
+  const removed = records.splice(4, 2)
+  await list.beginMutation()(removed.map(record => ({ id: getFilesItemId(record), remove: true })))
+  expect(list.items.value).toEqual(records)
+  load.mockClear()
+  await list.refresh()
+  await list.refresh()
+  expect(load.mock.calls.map(([args]) => args.offset)).toEqual(more ? [0, 2, 4, 0, 2, 4] : [0, 2, 0, 2])
+})
