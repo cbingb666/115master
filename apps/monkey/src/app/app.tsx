@@ -1,9 +1,10 @@
 import { DndRoot, ModalHost, PopupHost, Watermark } from '@115master/ui'
 import { GM_info } from 'vite-plugin-monkey/dist/client'
-import { computed, defineComponent, onErrorCaptured, onUnmounted } from 'vue'
+import { computed, defineComponent, onErrorCaptured, onUnmounted, watchPostEffect } from 'vue'
 import { useRoute } from 'vue-router'
 import DriveHistoryHost from '@/app/DriveHistoryHost'
 import { appModal } from '@/app/modal'
+import { isSpaceRoute } from '@/app/routes'
 import TaskEntryDock from '@/app/TaskEntryDock'
 import {
   GlobalSearchDialog,
@@ -20,7 +21,13 @@ import { appLogger } from '@/utils/logger'
 
 const Boot = defineComponent({
   setup() {
-    useSponsorBoot()
+    const route = useRoute()
+    const stopWaiting = watchPostEffect(() => {
+      if (!isSpaceRoute(route.name))
+        return
+      stopWaiting()
+      useSponsorBoot()
+    })
     const stopPendingHistorySync = startPendingHistoryBootSync()
     onUnmounted(stopPendingHistorySync)
     return () => null
@@ -44,7 +51,7 @@ const App = defineComponent({
           <DndRoot>
             <ModalHost service={appModal}>
               <Boot />
-              <SponsorDialog />
+              <SponsorDialog key={isSpaceRoute(route.name) ? 'space' : 'other'} />
               <ToastContainer>
                 <GlobalSearchDialog />
                 <PreferencesDialog />
