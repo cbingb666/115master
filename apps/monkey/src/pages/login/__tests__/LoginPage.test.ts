@@ -63,6 +63,7 @@ beforeEach(() => {
   mocks.auth.getQrcodeStatus.mockReset().mockImplementation((_token, signal: AbortSignal) => (
     new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
   ))
+  mocks.auth.getCaptchaImage.mockClear()
   mocks.auth.getCaptchaSign.mockReset().mockResolvedValue('captcha-sign')
 })
 
@@ -140,6 +141,9 @@ it('从账号登录错误进入点选验证码，并携带选择结果重试', a
   await settle()
 
   expect(root.querySelector('[data-title]')?.textContent).toBe('安全验证码')
+  expect(root.querySelector('[title^="选择候选文字"]')).toBeNull()
+  root.querySelector('img[alt="验证码题目"]')!.dispatchEvent(new Event('load'))
+  await nextTick()
   root.querySelector<HTMLButtonElement>('[title="选择候选文字 2"]')?.click()
   root.querySelector<HTMLButtonElement>('[title="选择候选文字 1"]')?.click()
   button(root, '确认验证')?.click()
@@ -196,7 +200,9 @@ it('为现有会话提交四字安全验证码，失败后可以重试', async (
 
   expect(mocks.auth.getQrcodeToken).not.toHaveBeenCalled()
   const confirm = async () => {
-    for (const digit of [2, 1, 4, 3]) {
+    root.querySelector('img[alt="验证码题目"]')!.dispatchEvent(new Event('load'))
+    await nextTick()
+    for (const digit of [2, 2, 1, 4, 3]) {
       root.querySelector<HTMLButtonElement>(`[title="选择候选文字 ${digit}"]`)!.click()
       await nextTick()
     }
@@ -206,6 +212,7 @@ it('为现有会话提交四字安全验证码，失败后可以重试', async (
   await confirm()
   expect(root.querySelector('[role="alert"]')?.textContent).toBe('验证码错误')
   expect(onVerified).not.toHaveBeenCalled()
+  expect(mocks.auth.getCaptchaSign).toHaveBeenCalledTimes(2)
 
   await confirm()
   expect(mocks.auth.verifyCaptcha).toHaveBeenCalledTimes(2)
@@ -213,4 +220,79 @@ it('为现有会话提交四字安全验证码，失败后可以重试', async (
   expect(root.querySelector('[data-title]')?.textContent).toBe('验证成功')
   expect(onVerified).toHaveBeenCalledWith(result)
   expect(onSuccess).not.toHaveBeenCalled()
+})
+
+it('签名和题图就绪后才加载候选字', async () => {
+  let sign!: (value: string) => void
+  mocks.auth.getCaptchaSign.mockImplementationOnce(() => new Promise(resolve => sign = resolve))
+  const root = document.createElement('div')
+  const app = createApp(LoginView, { auth: mocks.auth, reason: '', verificationOnly: true, onSuccess: vi.fn() })
+  apps.push(app)
+  app.mount(root)
+  await settle()
+  expect(mocks.auth.getCaptchaImage).not.toHaveBeenCalled()
+  sign('test-sign')
+  await settle()
+  expect(root.querySelectorAll('img')).toHaveLength(1)
+  root.querySelector('img[alt="验证码题目"]')!.dispatchEvent(new Event('load'))
+  await settle()
+  expect(root.querySelectorAll('button[title^="选择候选文字"]')).toHaveLength(10)
+})
+
+async function accountForm() {
+  const root = document.createElement('div')
+  const app = createApp(LoginPage)
+  apps.push(app)
+  app.mount(root)
+  await settle()
+  button(root, '账号登录')!.click()
+  await settle()
+  for (const name of ['username', 'password']) {
+    const field = root.querySelector<HTMLInputElement>(`[name="${name}"]`)!
+    field.value = 'example'
+    field.dispatchEvent(new Event('input'))
+  }
+  return { root, form: root.querySelector('form')! }
+}
+
+it('阻止重复提交，切换登录方式后忽略之前的账号登录响应', async () => {
+  let respond!: (outcome: unknown) => void
+  mocks.auth.login.mockImplementationOnce(() => new Promise(resolve => respond = resolve))
+  const { root, form } = await accountForm()
+  form.dispatchEvent(new Event('submit'))
+  form.dispatchEvent(new Event('submit'))
+  expect(mocks.auth.login).toHaveBeenCalledOnce()
+  button(root, '扫码登录')!.click()
+  respond({ kind: 'sms', userId: 'test-user' })
+  await settle()
+  expect(root.querySelector('[data-title]')?.textContent).toBe('登录 115')
+})
+
+it('绑定页不暴露全局回调，手动确认绑定后重新登录', async () => {
+  mocks.auth.login
+    .mockResolvedValueOnce({ kind: 'bind-mobile', token: 'example' })
+    .mockResolvedValueOnce({ kind: 'sms', userId: 'test-user' })
+  const { root, form } = await accountForm()
+  form.dispatchEvent(new Event('submit'))
+  await settle()
+  const url = new URL(root.querySelector('iframe')!.src)
+  expect(url.searchParams.has('callback')).toBe(false)
+  expect(url.searchParams.get('token')).toBe('example')
+  expect(mocks.auth.login).toHaveBeenCalledOnce()
+  button(root, '已完成绑定')!.click()
+  await settle()
+  expect(mocks.auth.login).toHaveBeenCalledTimes(2)
+  expect(root.querySelector('[data-title]')?.textContent).toBe('短信验证')
+})
+
+it('扫码失败后提示刷新并隐藏已失效的二维码', async () => {
+  mocks.auth.getQrcodeStatus.mockResolvedValueOnce({ status: 2 })
+  mocks.auth.loginQrcode.mockResolvedValueOnce({ kind: 'error', message: '已失效' })
+  const root = document.createElement('div')
+  const app = createApp(LoginPage)
+  apps.push(app)
+  app.mount(root)
+  await vi.waitFor(() => expect(root.textContent).toContain('扫码失败，请刷新二维码'))
+  expect(root.querySelector('img[alt="115 登录二维码"]')).toBeNull()
+  expect(root.querySelector('[role="alert"]')?.textContent).toBe('已失效')
 })

@@ -64,11 +64,15 @@ function pause(ms: number, signal: AbortSignal) {
       reject(signal.reason)
       return
     }
-    const timer = setTimeout(resolve, ms)
-    signal.addEventListener('abort', () => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort)
+      resolve()
+    }, ms)
+    function abort() {
       clearTimeout(timer)
       reject(signal.reason)
-    }, { once: true })
+    }
+    signal.addEventListener('abort', abort, { once: true })
   })
 }
 
@@ -89,9 +93,11 @@ export const LoginView = defineComponent({
     const qrcode = shallowRef<Api.AuthApi.Res.QrcodeToken>()
     const qrState = ref('正在获取二维码…')
     const qrLoading = ref(false)
+    const qrNonce = ref(0)
     const captchaTarget = ref<CaptchaTarget>('login')
     const captchaSign = ref('')
     const captchaNonce = ref(0)
+    const promptLoaded = ref(false)
     const selected = ref<number[]>([])
     const loginCaptcha = shallowRef<Captcha>()
     const smsCode = ref('')
@@ -99,6 +105,7 @@ export const LoginView = defineComponent({
     const binding = shallowRef<LoginBinding>()
     const finishing = ref(false)
     let controller: AbortController | undefined
+    let requestVersion = 0
     let countdown: ReturnType<typeof setInterval> | undefined
     let completed: LoginOutcome | undefined
 
@@ -186,7 +193,36 @@ export const LoginView = defineComponent({
       }
     }
 
-    async function openCaptcha(target: CaptchaTarget, outcome = challenge.value) {
+    function invalidateRequest() {
+      requestVersion++
+      busy.value = false
+    }
+
+    /** 请求期间返回、切换方式或卸载时，旧响应不能更改新页面或提交登录结果。 */
+    async function request<T>(
+      send: () => Promise<T>,
+      accept: (result: T) => void | Promise<void>,
+      fallback: string,
+    ) {
+      const version = ++requestVersion
+      busy.value = true
+      error.value = ''
+      try {
+        const result = await send()
+        if (version === requestVersion)
+          await accept(result)
+      }
+      catch (cause) {
+        if (version === requestVersion)
+          error.value = cause instanceof Error ? cause.message : fallback
+      }
+      finally {
+        if (version === requestVersion)
+          busy.value = false
+      }
+    }
+
+    async function openCaptcha(target: CaptchaTarget, outcome = challenge.value, message = '') {
       stopQrcode()
       captchaTarget.value = target
       challenge.value = outcome
@@ -195,17 +231,12 @@ export const LoginView = defineComponent({
       notice.value = ''
       selected.value = []
       captchaSign.value = ''
-      captchaNonce.value = Date.now()
-      busy.value = true
-      try {
-        captchaSign.value = await props.auth.getCaptchaSign()
-      }
-      catch (cause) {
-        error.value = cause instanceof Error ? cause.message : '验证码加载失败'
-      }
-      finally {
-        busy.value = false
-      }
+      promptLoaded.value = false
+      await request(() => props.auth.getCaptchaSign(), (sign) => {
+        captchaNonce.value = Math.max(Date.now(), captchaNonce.value + 1)
+        captchaSign.value = sign
+        error.value = message
+      }, '验证码加载失败')
     }
 
     function openBinding(outcome: BindMobileOutcome) {
@@ -258,8 +289,7 @@ export const LoginView = defineComponent({
             return
           }
           if (outcome.field === 'code' && loginCaptcha.value) {
-            await openCaptcha('login', outcome)
-            error.value = outcome.message || '验证码错误，请重新输入'
+            await openCaptcha('login', outcome, outcome.message || '验证码错误，请重新输入')
             return
           }
           step.value = 'main'
@@ -268,32 +298,24 @@ export const LoginView = defineComponent({
     }
 
     async function submitLogin(retry = false, sms = '') {
+      if (busy.value)
+        return
       if (!account.value.trim() || !password.value) {
         error.value = '请输入 115 账号和密码'
         return
       }
       if (!retry)
         loginCaptcha.value = undefined
-      busy.value = true
-      error.value = ''
       notice.value = ''
       const origin = step.value
-      try {
-        await handle(await props.auth.login({
-          account: account.value.trim(),
-          password: password.value,
-          remember: remember.value,
-          goto: props.goto,
-          captcha: loginCaptcha.value,
-          smsCode: sms || undefined,
-        }), origin)
-      }
-      catch (cause) {
-        error.value = cause instanceof Error ? cause.message : '登录请求失败'
-      }
-      finally {
-        busy.value = false
-      }
+      await request(() => props.auth.login({
+        account: account.value.trim(),
+        password: password.value,
+        remember: remember.value,
+        goto: props.goto,
+        captcha: loginCaptcha.value,
+        smsCode: sms || undefined,
+      }), outcome => handle(outcome, origin), '登录请求失败')
     }
 
     async function verifySessionCaptcha(captcha: Captcha) {
@@ -302,28 +324,20 @@ export const LoginView = defineComponent({
         return
       }
 
-      busy.value = true
-      error.value = ''
-      try {
-        const result = await props.auth.verifyCaptcha(captcha)
+      await request(() => props.auth.verifyCaptcha(captcha), async (result) => {
         if (!result.state) {
-          selected.value = []
-          error.value = result.message || '验证码错误，请重新输入'
+          await openCaptcha('session', challenge.value, result.message || '验证码错误，请重新输入')
           return
         }
         await props.onVerified?.(result)
         step.value = 'success'
         notice.value = props.successMessage
-      }
-      catch (cause) {
-        error.value = cause instanceof Error ? cause.message : '安全验证失败，请重试'
-      }
-      finally {
-        busy.value = false
-      }
+      }, '安全验证失败，请重试')
     }
 
     async function submitCaptcha() {
+      if (busy.value)
+        return
       if (!captchaSign.value || !selected.value.length) {
         error.value = '请按图片提示依次选择下方文字'
         return
@@ -345,19 +359,19 @@ export const LoginView = defineComponent({
     }
 
     async function sendSms(captcha?: Captcha) {
+      if (busy.value)
+        return
       const outcome = challenge.value
       if (!outcome?.userId || (outcome.kind !== 'sms' && outcome.kind !== 'two-factor')) {
         error.value = '登录响应缺少用户信息，请返回后重新登录'
         return
       }
-      busy.value = true
-      error.value = ''
-      try {
-        const result = await props.auth.sendSms({
-          userId: outcome.userId,
-          template: outcome.kind === 'two-factor' ? 'login_from_two_step' : 'verify_code',
-          captcha,
-        })
+      const userId = outcome.userId
+      await request(() => props.auth.sendSms({
+        userId,
+        template: outcome.kind === 'two-factor' ? 'login_from_two_step' : 'verify_code',
+        captcha,
+      }), async (result) => {
         if (result.state) {
           step.value = outcome.kind
           notice.value = '验证码已发送，请留意手机短信'
@@ -369,16 +383,12 @@ export const LoginView = defineComponent({
           return
         }
         error.value = result.message || '短信验证码发送失败'
-      }
-      catch (cause) {
-        error.value = cause instanceof Error ? cause.message : '短信验证码发送失败'
-      }
-      finally {
-        busy.value = false
-      }
+      }, '短信验证码发送失败')
     }
 
     async function submitSms() {
+      if (busy.value)
+        return
       const outcome = challenge.value
       if (!smsCode.value.trim()) {
         error.value = '请输入短信验证码'
@@ -392,40 +402,24 @@ export const LoginView = defineComponent({
         error.value = '登录响应缺少验证信息，请返回后重新登录'
         return
       }
-      busy.value = true
-      error.value = ''
-      try {
-        await handle(await props.auth.verify({
-          userId: outcome.userId,
-          code: smsCode.value.trim(),
-          codeId: outcome.codeId ?? outcome.token ?? outcome.sign,
-          ssoMode: outcome.ssoMode,
-        }), 'two-factor')
-      }
-      catch (cause) {
-        error.value = cause instanceof Error ? cause.message : '异常验证失败'
-      }
-      finally {
-        busy.value = false
-      }
+      const userId = outcome.userId
+      await request(() => props.auth.verify({
+        userId,
+        code: smsCode.value.trim(),
+        codeId: outcome.codeId ?? outcome.token ?? outcome.sign,
+        ssoMode: outcome.ssoMode,
+      }), result => handle(result, 'two-factor'), '异常验证失败')
     }
 
     async function cancelClose() {
-      if (!challenge.value?.closeToken) {
+      if (busy.value)
+        return
+      const token = challenge.value?.closeToken
+      if (!token) {
         error.value = '登录响应缺少注销凭证，请返回后重新登录'
         return
       }
-      busy.value = true
-      error.value = ''
-      try {
-        await handle(await props.auth.cancelClose(challenge.value.closeToken), 'cancel-close')
-      }
-      catch (cause) {
-        error.value = cause instanceof Error ? cause.message : '撤销注销失败'
-      }
-      finally {
-        busy.value = false
-      }
+      await request(() => props.auth.cancelClose(token), result => handle(result, 'cancel-close'), '撤销注销失败')
     }
 
     async function startQrcode() {
@@ -441,6 +435,7 @@ export const LoginView = defineComponent({
         const token = await props.auth.getQrcodeToken(current.signal)
         if (aborted(current.signal))
           return
+        qrNonce.value = Math.max(Date.now(), qrNonce.value + 1)
         qrcode.value = token
         qrState.value = '使用 115 App 或微信扫码登录'
         qrLoading.value = false
@@ -458,8 +453,13 @@ export const LoginView = defineComponent({
           else if (result.status === 2) {
             qrState.value = '正在完成登录…'
             const outcome = await props.auth.loginQrcode(token.uid, current.signal)
-            if (!aborted(current.signal))
-              await handle(outcome)
+            if (aborted(current.signal))
+              return
+            if (outcome.kind === 'error') {
+              qrcode.value = undefined
+              qrState.value = '扫码失败，请刷新二维码'
+            }
+            await handle(outcome)
             return
           }
           else {
@@ -470,8 +470,11 @@ export const LoginView = defineComponent({
         }
       }
       catch (cause) {
-        if (!aborted(current.signal))
+        if (!aborted(current.signal)) {
+          qrcode.value = undefined
+          qrState.value = '请刷新二维码'
           error.value = cause instanceof Error ? cause.message : '二维码加载失败'
+        }
       }
       finally {
         if (controller === current) {
@@ -484,6 +487,7 @@ export const LoginView = defineComponent({
     function selectMode(value: Mode) {
       if (mode.value === value)
         return
+      invalidateRequest()
       stopQrcode()
       step.value = 'main'
       mode.value = value
@@ -494,6 +498,7 @@ export const LoginView = defineComponent({
     }
 
     function back() {
+      invalidateRequest()
       stopCountdown()
       clearBinding()
       step.value = 'main'
@@ -509,6 +514,7 @@ export const LoginView = defineComponent({
       const target = captchaTarget.value
       if (target === 'session')
         return
+      invalidateRequest()
       if (target === 'login') {
         stopQrcode()
         step.value = 'main'
@@ -530,6 +536,7 @@ export const LoginView = defineComponent({
     })
 
     onBeforeUnmount(() => {
+      invalidateRequest()
       stopQrcode()
       stopCountdown()
       clearBinding()
@@ -583,11 +590,11 @@ export const LoginView = defineComponent({
                       ? (
                           <img
                             class="size-full"
-                            src={props.auth.getQrcodeImage(qrcode.value.uid, captchaNonce.value)}
+                            src={props.auth.getQrcodeImage(qrcode.value.uid, qrNonce.value)}
                             alt="115 登录二维码"
                           />
                         )
-                      : <span class="loading loading-spinner loading-lg text-primary" />}
+                      : qrLoading.value && <span class="loading loading-spinner loading-lg text-primary" />}
                   </div>
                   <p class="text-base-content/65 text-center text-sm">{qrState.value}</p>
                   <Button
@@ -646,8 +653,8 @@ export const LoginView = defineComponent({
                   <Alert />
                   <Button block size="lg" color="primary" type="submit" loading={busy.value}>登录</Button>
                   <div class="text-base-content/50 flex justify-center gap-3 text-xs">
-                    <a class="link-hover" href="https://aq.115.com/?action=forgot" target="_blank">忘记密码</a>
-                    <a class="link-hover" href="https://115.com/#register=1" target="_blank">注册账号</a>
+                    <a class="link-hover" href="https://aq.115.com/?action=forgot" target="_blank" rel="noopener noreferrer">忘记密码</a>
+                    <a class="link-hover" href="https://115.com/#register=1" target="_blank" rel="noopener noreferrer">注册账号</a>
                   </div>
                 </form>
               )}
@@ -658,25 +665,41 @@ export const LoginView = defineComponent({
 
     function CaptchaView() {
       const images = Array.from({ length: 10 }, (_, index) => index)
+      const round = captchaNonce.value
       return (
         <div class="flex flex-col gap-4">
           <p class="text-base-content/65 text-sm">请观察图片提示，并按顺序点击下方对应文字。</p>
           <div class="border-base-content/10 bg-base-100 flex min-h-20 items-center justify-center rounded-xl border p-3">
-            <img
-              class="max-h-20 max-w-full"
-              src={props.auth.getCaptchaImage('prompt', undefined, captchaNonce.value)}
-              alt="验证码题目"
-            />
+            {captchaSign.value && (
+              <img
+                class="max-h-20 max-w-full"
+                key={round}
+                src={props.auth.getCaptchaImage('prompt', undefined, round)}
+                alt="验证码题目"
+                onLoad={() => {
+                  if (round === captchaNonce.value)
+                    promptLoaded.value = true
+                }}
+                onError={() => {
+                  if (round === captchaNonce.value)
+                    error.value = '题图加载失败，请换一组'
+                }}
+              />
+            )}
           </div>
           <div class="grid grid-cols-5 gap-2">
-            {images.map(index => (
+            {/* 115 在加载题图时才生成本轮候选文字。 */}
+            {captchaSign.value && promptLoaded.value && images.map(index => (
               <button
                 key={index}
                 type="button"
                 class="border-base-content/10 hover:border-primary hover:bg-primary/5 grid aspect-square place-items-center rounded-lg border bg-white p-1 transition-colors"
-                disabled={selected.value.length >= 4}
+                disabled={busy.value || selected.value.length >= 4 || selected.value.includes(index)}
                 title={`选择候选文字 ${index + 1}`}
-                onClick={() => selected.value = [...selected.value, index]}
+                onClick={() => {
+                  if (!busy.value && selected.value.length < 4 && !selected.value.includes(index))
+                    selected.value = [...selected.value, index]
+                }}
               >
                 <img
                   class="size-full object-contain"
@@ -702,7 +725,7 @@ export const LoginView = defineComponent({
             <button
               type="button"
               class="text-error hover:text-error/80 ml-auto px-2 text-sm"
-              disabled={!selected.value.length}
+              disabled={busy.value || !selected.value.length}
               onClick={() => selected.value = selected.value.slice(0, -1)}
             >
               删除
@@ -711,7 +734,7 @@ export const LoginView = defineComponent({
           <Alert />
           <div class={['grid gap-3', !props.verificationOnly && 'grid-cols-2']}>
             {!props.verificationOnly && <Button variant="soft" onClick={backFromCaptcha}>返回</Button>}
-            <Button color="primary" loading={busy.value} onClick={() => submitCaptcha()}>确认验证</Button>
+            <Button color="primary" loading={busy.value} disabled={!captchaSign.value || !promptLoaded.value} onClick={() => submitCaptcha()}>确认验证</Button>
           </div>
           <button
             class="text-base-content/45 hover:text-base-content text-xs"
@@ -788,7 +811,7 @@ export const LoginView = defineComponent({
             <Button variant="soft" onClick={back}>返回</Button>
             <Button color="primary" loading={busy.value} onClick={() => submitLogin(true)}>已完成绑定</Button>
           </div>
-          <a class="link link-primary text-center text-xs" href={binding.value?.url} target="_blank">在新窗口中完成绑定</a>
+          <a class="link link-primary text-center text-xs" href={binding.value?.url} target="_blank" rel="noopener noreferrer">在新窗口中完成绑定</a>
         </div>
       )
     }
@@ -816,7 +839,7 @@ export const LoginView = defineComponent({
           </div>
           <div class="grid grid-cols-2 gap-3">
             <Button variant="soft" onClick={back}>返回</Button>
-            <a class="btn btn-primary" href={recoveryUrl.value} target="_blank">
+            <a class="btn btn-primary" href={recoveryUrl.value} target="_blank" rel="noopener noreferrer">
               {challenge.value?.kind === 'locked' ? '重置密码' : '账号申诉'}
             </a>
           </div>
