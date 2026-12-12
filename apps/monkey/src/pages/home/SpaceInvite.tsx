@@ -1,9 +1,17 @@
 import { bindMotionRoot, Button } from '@115master/ui'
 import { createApp, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import logo from '@/assets/logo.svg?url'
-import { MASTER_BASE_URL, MODERN_115_STORAGE_ROUTE } from '@/constants'
+import { MODERN_115_STORAGE_ROUTE } from '@/constants'
 import { I, Icon } from '@/icons'
 import mainStyles from '@/styles/main.css?inline'
+import {
+  buildMasterDriveUrl,
+  clearStayOfficial,
+  detectOfficialEntryKind,
+  extractOfficialCid,
+  isStayingOfficial,
+  setLastOfficialEntry,
+} from '@/utils/defaultEntry'
 import { initMotionPreference } from '@/utils/motion'
 import { resolveStandaloneTheme } from '@/utils/theme'
 
@@ -19,7 +27,8 @@ const placement = {
 const SpaceInvite = defineComponent({
   name: 'SpaceInvite',
   setup() {
-    const expanded = ref(true)
+    const expanded = ref(!isStayingOfficial())
+    const currentHref = ref(window.location.href)
     const invite = useTemplateRef<HTMLElement>('invite')
     const openingOverlays = new Set<HTMLElement>()
     let checkPlacement = false
@@ -105,10 +114,16 @@ const SpaceInvite = defineComponent({
         panel.hidePopover()
     }
 
+    function syncCurrentHref() {
+      currentHref.value = window.location.href
+    }
+
     async function setExpanded(value: boolean) {
       if (expanded.value === value)
         return
 
+      if (value)
+        syncCurrentHref()
       expanded.value = value
       await nextTick()
       invite.value?.querySelector(value ? 'a' : 'button')?.focus({ preventScroll: true })
@@ -123,10 +138,24 @@ const SpaceInvite = defineComponent({
       void setExpanded(false)
     }
 
+    function handleEnterSpaceClick(event: MouseEvent) {
+      syncCurrentHref()
+      const anchor = event.currentTarget
+      if (anchor instanceof HTMLAnchorElement)
+        anchor.href = buildMasterDriveUrl(extractOfficialCid(currentHref.value))
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+        return
+      clearStayOfficial()
+      const entryKind = detectOfficialEntryKind(currentHref.value)
+      if (entryKind)
+        setLastOfficialEntry(entryKind)
+    }
+
     onMounted(openInvite)
     onBeforeUnmount(closeInvite)
 
     return () => {
+      const masterDriveUrl = buildMasterDriveUrl(extractOfficialCid(currentHref.value))
       const brandMark = (
         <span class="bg-base-300 grid size-8 shrink-0 place-items-center rounded-lg" data-theme="dark" aria-hidden="true">
           <img src={logo} class="h-4 w-auto" alt="" />
@@ -167,7 +196,14 @@ const SpaceInvite = defineComponent({
                     </Button>
                   </div>
                   <p id={descriptionId} class="ui-text-muted mt-3 leading-relaxed">管理网盘文件，播放视频。</p>
-                  <a class="btn btn-primary btn-sm ui-button mt-4" href={`${MASTER_BASE_URL}/#/drive`} target="_self">
+                  <a
+                    class="btn btn-primary btn-sm ui-button mt-4"
+                    href={masterDriveUrl}
+                    target="_self"
+                    onPointerenter={syncCurrentHref}
+                    onFocus={syncCurrentHref}
+                    onClick={handleEnterSpaceClick}
+                  >
                     进入 Space
                     <Icon name={I.MOVE} size="sm" aria-hidden="true" />
                   </a>

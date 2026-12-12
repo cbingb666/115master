@@ -1,5 +1,6 @@
 import { Share } from '@115master/drive115'
 import { FileType } from '@/pages/home/types'
+import { buildOfficialDriveUrl, isStayingOfficial, readDefaultOpenMasterSetting } from '@/utils/defaultEntry'
 import { FileItemModBase } from './base'
 
 /**
@@ -34,10 +35,16 @@ export class FileItemModFolderLink extends FileItemModBase {
     }
 
     if (aNode.href.includes('javascript:;')) {
-      const newHref = new URL(
-        `/?cid=${this.itemInfo.attributes.cate_id}&offset=0&tab=&mode=wangpan`,
-        Share.CONSTANT.URL_115.NORMAL,
-      ).href
+      const newHref = isStayingOfficial() && readDefaultOpenMasterSetting()
+        ? buildOfficialDriveUrl({
+            cid: this.itemInfo.attributes.cate_id,
+            entryKind: 'classic',
+            stayOfficial: true,
+          })
+        : new URL(
+          `/?cid=${this.itemInfo.attributes.cate_id}&offset=0&tab=&mode=wangpan`,
+          Share.CONSTANT.URL_115.NORMAL,
+        ).href
       aNode.href = newHref
     }
   }

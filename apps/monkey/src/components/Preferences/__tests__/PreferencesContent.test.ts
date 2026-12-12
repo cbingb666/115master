@@ -96,6 +96,7 @@ beforeEach(() => {
   userscript.openInTab.mockClear()
   userscript.supportsOpenInTab = true
   localStorage.clear()
+  userSettings.value.defaultOpenMaster = false
   userSettings.value.showOfficialMoviePreview = false
   userSettings.value.showOfficialActressAvatar = false
   userSettings.value.showDriveActressAvatar = false
@@ -121,6 +122,42 @@ afterEach(() => {
 })
 
 describe('preferences display and browsing toggles', () => {
+  it('renders the default entry toggle section before display and persists across remounts', async () => {
+    const root = mountDisplayPreferences()
+    const sections = [...root.querySelectorAll<HTMLElement>('section[aria-label]')]
+    const sectionLabels = sections.map(section => section.getAttribute('aria-label'))
+    expect(sectionLabels.indexOf('入口')).toBe(0)
+    expect(sectionLabels.indexOf('显示与浏览')).toBe(1)
+
+    const entrySection = getSection(root, '入口')
+    const toggle = getCheckboxInSection(entrySection, '打开 115 网盘默认进入 115Master')
+    expect(toggle.id).toBe('pref-default-open-master')
+    expect(toggle.checked).toBe(false)
+
+    const describedBy = toggle.getAttribute('aria-describedby')
+    expect(describedBy).toBeTruthy()
+    expect(document.getElementById(describedBy!)?.textContent?.trim()).toBe(
+      '仅对 115 网盘主页生效，不影响活动页、设置页等其他页面。可随时从侧栏左下角返回官方页。',
+    )
+
+    toggle.checked = true
+    toggle.dispatchEvent(new Event('change', { bubbles: true }))
+    await nextTick()
+
+    expect(userSettings.value.defaultOpenMaster).toBe(true)
+    expect(JSON.parse(localStorage.getItem('115Master_user_settings')!)).toMatchObject({
+      defaultOpenMaster: true,
+    })
+
+    apps.splice(0).forEach(app => app.unmount())
+    document.body.replaceChildren()
+
+    const remounted = mountDisplayPreferences()
+    expect(
+      getCheckboxInSection(getSection(remounted, '入口'), '打开 115 网盘默认进入 115Master').checked,
+    ).toBe(true)
+  })
+
   it('renders all four scoped switches, preserves load mode, and displays exact help copy on click', async () => {
     const root = mountDisplayPreferences()
     const drive = getSection(root, '文件浏览')

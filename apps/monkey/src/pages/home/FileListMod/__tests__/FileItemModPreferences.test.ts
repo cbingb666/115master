@@ -3,6 +3,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, onUnmounted } from 'vue'
 import { FileListType, FileType, IvType } from '@/pages/home/types'
+import {
+  clearStayOfficial,
+  markStayOfficial,
+  OFFICIAL_INTENT_PARAM,
+} from '@/utils/defaultEntry'
 import { userSettings } from '@/utils/userSettings'
 
 const mocks = vi.hoisted(() => ({
@@ -76,6 +81,7 @@ vi.mock('@/styles/main.css?inline', () => ({ default: '' }))
 const { FileItemModLoader } = await import('../FileItemLoader')
 const { FileItemModActressInfo } = await import('../FileItemMod/actressInfo')
 const { FileItemModExtInfo } = await import('../FileItemMod/extInfo')
+const { FileItemModFolderLink } = await import('../FileItemMod/folderLink')
 const { FileItemModVideoCover } = await import('../FileItemMod/videoCover')
 const { mountFileItemPreview } = await import('../FileItemMod/mountFileItemPreview')
 const { TopHeaderMod } = await import('../../TopHeaderMod')
@@ -104,6 +110,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   document.body.replaceChildren()
   localStorage.clear()
+  sessionStorage.clear()
   userSettings.value.enableFilelistPreview = true
   userSettings.value.showOfficialMoviePreview = false
   userSettings.value.showOfficialActressAvatar = false
@@ -116,6 +123,7 @@ afterEach(() => {
   document.body.replaceChildren()
   vi.unstubAllGlobals()
   localStorage.clear()
+  sessionStorage.clear()
 })
 
 describe('official HOME file list preference gates', () => {
@@ -320,5 +328,47 @@ describe('official HOME file list preference gates', () => {
     topHeader.destroy()
     expect(inner.querySelector('.master-preview-switch-btn')).toBeNull()
     expect(inner.querySelector('.master-offline-task-btn')).toBeNull()
+  })
+
+  it('attaches official intent param to classic folder links only while staying on official with default entry enabled', () => {
+    const scrollBox = document.createElement('div')
+    function createFolderItem(cateId: string) {
+      const li = createItemNode({
+        title: 'Folder',
+        file_type: FileType.folder,
+        cate_id: cateId,
+      })
+      const nameWrap = document.createElement('div')
+      nameWrap.className = 'file-name'
+      const anchor = document.createElement('a')
+      anchor.href = 'javascript:;'
+      nameWrap.append(anchor)
+      li.append(nameWrap)
+      return { li, anchor }
+    }
+
+    clearStayOfficial()
+    userSettings.value.defaultOpenMaster = false
+    const regular = createFolderItem('12345')
+    const regularLoader = new FileItemModLoader(regular.li, FileListType.list, scrollBox, [FileItemModFolderLink])
+    void regularLoader.load()
+    expect(regular.anchor.href).toBe('https://115.com/?cid=12345&offset=0&tab=&mode=wangpan')
+
+    markStayOfficial()
+    const stayingDisabled = createFolderItem('54321')
+    const stayingDisabledLoader = new FileItemModLoader(stayingDisabled.li, FileListType.list, scrollBox, [FileItemModFolderLink])
+    void stayingDisabledLoader.load()
+    expect(stayingDisabled.anchor.href).toBe('https://115.com/?cid=54321&offset=0&tab=&mode=wangpan')
+
+    userSettings.value.defaultOpenMaster = true
+    const staying = createFolderItem('67890')
+    const stayingLoader = new FileItemModLoader(staying.li, FileListType.list, scrollBox, [FileItemModFolderLink])
+    void stayingLoader.load()
+    expect(staying.anchor.href).toBe(`https://115.com/?cid=67890&offset=0&mode=wangpan&${OFFICIAL_INTENT_PARAM}=1`)
+
+    userSettings.value.defaultOpenMaster = false
+    regularLoader.destroy()
+    stayingDisabledLoader.destroy()
+    stayingLoader.destroy()
   })
 })

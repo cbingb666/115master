@@ -2,6 +2,7 @@ import type { MotionPreference } from '@115master/ui'
 import type { PlayerPreferences } from './playerPreferences'
 import type { ThemeMode } from './theme'
 import { pick } from 'lodash'
+import { USER_SETTINGS_STORAGE_KEY } from './defaultEntry'
 import { appLogger } from './logger'
 import { normalizePlayerPreferences } from './playerPreferences'
 
@@ -10,6 +11,8 @@ export type ImageClickZoom = typeof IMAGE_CLICK_ZOOM_VALUES[number]
 
 /** 用户设置接口 */
 interface Settings {
+  /** 打开 115 网盘默认进入 115Master */
+  defaultOpenMaster: boolean
   /** 启动文件列表预览 */
   enableFilelistPreview: boolean
   /** 官方文件浏览预览影片资料 */
@@ -32,6 +35,7 @@ interface Settings {
 
 /** 默认设置 */
 const DEFAULT_SETTINGS: Settings = {
+  defaultOpenMaster: false,
   enableFilelistPreview: true,
   showOfficialMoviePreview: false,
   showOfficialActressAvatar: false,
@@ -46,9 +50,10 @@ const DEFAULT_SETTINGS: Settings = {
   player: normalizePlayerPreferences(),
 }
 
-const STORAGE_KEY = '115Master_user_settings'
+const STORAGE_KEY = USER_SETTINGS_STORAGE_KEY
 const LEGACY_PLAYER_KEY = 'x-player-preferences'
 const SYNCED_STORAGE_KEYS = [
+  'defaultOpenMaster',
   'enableFilelistPreview',
   'showOfficialMoviePreview',
   'showOfficialActressAvatar',
@@ -85,6 +90,8 @@ function normalizeSettings(value: unknown): Settings {
   if (typeof value !== 'object' || value === null)
     return settings
 
+  if ('defaultOpenMaster' in value && typeof value.defaultOpenMaster === 'boolean')
+    settings.defaultOpenMaster = value.defaultOpenMaster
   if ('enableFilelistPreview' in value && typeof value.enableFilelistPreview === 'boolean')
     settings.enableFilelistPreview = value.enableFilelistPreview
   if ('showOfficialMoviePreview' in value && typeof value.showOfficialMoviePreview === 'boolean')
