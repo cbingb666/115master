@@ -80,11 +80,7 @@ async function readSource(kind: SourceKind, pickCode: string, signal: AbortSigna
       await setVideoCookie({
         name: download.url.auth_cookie.name,
         value: download.url.auth_cookie.value,
-        path: '/',
-        domain: '.115cdn.net',
-        secure: true,
         expirationDate: Number(download.url.auth_cookie.expire),
-        sameSite: 'no_restriction',
       }, signal)
     }
     signal.throwIfAborted()
