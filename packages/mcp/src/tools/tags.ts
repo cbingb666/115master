@@ -12,7 +12,7 @@ export function tagTools(context: BusinessToolContext) {
   return [
     defineTool({
       name: 'labels_list',
-      description: 'List labels defined on the context.drive.',
+      description: 'List labels defined on the drive.',
       ...readOnly,
       inputSchema: z.strictObject({
         ...pagination,

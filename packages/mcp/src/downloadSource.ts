@@ -44,7 +44,7 @@ export async function openDownloadResource(session: Session, resource: DownloadR
   await checkAccount()
   if (resource.expires <= Date.now())
     throw new Error('下载链接已过期，请重新获取')
-  let idle = setTimeout(() => controller.abort(new Error('下载连接或数据等待超时')), 30_000)
+  let idle = setTimeout(() => controller.abort(new Error('下载连接或数据等待超时')), 30_000).unref()
   const account = setInterval(() => {
     void checkAccount().catch(error => controller.abort(error))
   }, 1000)
@@ -80,7 +80,7 @@ export async function openDownloadResource(session: Session, resource: DownloadR
             target.close()
           }
           else {
-            idle = setTimeout(() => controller.abort(new Error('下载数据等待超时')), 30_000)
+            idle = setTimeout(() => controller.abort(new Error('下载数据等待超时')), 30_000).unref()
             target.enqueue(next.value)
           }
         }

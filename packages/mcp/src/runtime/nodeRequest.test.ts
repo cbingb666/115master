@@ -406,6 +406,7 @@ describe('controlled requests', () => {
 
 describe('request endpoint policy', () => {
   it('distinguishes reads from writes and defaults unknown requests to writes', () => {
+    expect(requestPolicy(new URL('https://webapi.115.com/files/extract_folders'), 'POST', {})).toMatchObject({ lane: 'business', write: false })
     expect(requestPolicy(new URL('https://webapi.115.com/files/history'), 'GET', {})).toMatchObject({ lane: 'business', write: false })
     expect(requestPolicy(new URL('https://webapi.115.com/files/history'), 'POST', {})).toMatchObject({ lane: 'business', write: true })
     expect(requestPolicy(new URL('https://proapi.115.com/app/chrome/downurl'), 'POST', {})).toMatchObject({ lane: 'business', write: false })

@@ -151,7 +151,7 @@ export function mediaTools(context: BusinessToolContext) {
     }),
     defineTool({
       name: 'archive_save_progress',
-      description: 'Check progress of saving files from an archive to the context.drive.',
+      description: 'Check progress of saving files from an archive to the drive.',
       ...readOnly,
       inputSchema: z.strictObject({ extract_id: nonemptyText }),
       run: input => context.drive.extract.getAddExtractProgress(input),
@@ -178,7 +178,15 @@ export function mediaTools(context: BusinessToolContext) {
       description: 'Get a download link for a file inside an opened archive.',
       ...readOnly,
       inputSchema: byArchive.extend({ full_name: nonemptyText.describe('Full file path inside the archive') }),
-      run: input => context.drive.extract.getExtractDownFile({ ...input, dl: 1 }),
+      run: async (input) => {
+        const { state, data, code } = await context.drive.extract.getExtractDownFile({ ...input, dl: 1 })
+        if (!state)
+          return { state: false, code, message: '压缩包内文件下载失败' }
+        const url = data?.url || data?.file_url_302
+        if (!url)
+          throw new Error('压缩包内文件缺少下载地址')
+        return context.download({ url: { url } })
+      },
     }),
   ]
 }

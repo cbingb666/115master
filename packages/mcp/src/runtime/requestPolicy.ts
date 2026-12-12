@@ -41,7 +41,6 @@ const webWrites = new Set([
   '/files/score',
   '/files/push_extract',
   '/files/add_extract_file',
-  '/files/extract_folders',
   '/rb/delete',
   '/rb/revert',
   '/rb/clean',
@@ -110,7 +109,7 @@ export function requestPolicy(url: URL, method: string, options: { media?: boole
   if (hostname === hosts.WEB_API) {
     if (get && webReads.has(pathname))
       return business(false)
-    if (post && pathname === '/files/is_transcoded')
+    if (post && (pathname === '/files/is_transcoded' || pathname === '/files/extract_folders'))
       return business(false)
     if (post && webWrites.has(pathname))
       return business(true)
