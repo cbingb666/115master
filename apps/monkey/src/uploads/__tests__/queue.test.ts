@@ -756,3 +756,51 @@ it('retries source cleanup when clearing a completed task after an earlier clean
   expect(queue.tasks).toEqual([])
   expect(await sources.load(id)).toBeUndefined()
 })
+
+it.each(['pause', 'cancel'] as const)('honors %s while the upload handle is opening', async (action) => {
+  const { storage, client, directory } = fixture()
+  let release!: () => void
+  const ready = new Promise<void>(resolve => release = resolve)
+  const start = vi.fn()
+  const open = vi.fn(async () => {
+    await ready
+    return { state: 'idle' as const, session: null, start, abort: vi.fn(), pause: vi.fn() }
+  })
+  const queue = new UploadQueue({ account: '1', storage, client, directory, transport: { open, confirm: vi.fn() } })
+  await queue.enqueue([{ path: 'a.txt', file: new File(['data'], 'a.txt') }], '42')
+  const running = queue.run()
+  await vi.waitFor(() => expect(open).toHaveBeenCalledOnce())
+  await queue[action](queue.tasks[0].id)
+  release()
+  await running
+  expect(start).not.toHaveBeenCalled()
+  expect(queue.tasks[0].status).toBe(action === 'pause' ? 'paused' : 'cancelled')
+})
+
+it('does not resume a cancelled folder when create replies late', async () => {
+  const { queue, directory, request } = fixture()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  let release!: (id: string) => void
+  directory.create.mockImplementationOnce(() => new Promise(resolve => release = resolve))
+  await queue.enqueue([{ path: 'folder' }], '42')
+  const running = queue.run()
+  await vi.waitFor(() => expect(directory.create).toHaveBeenCalledOnce())
+  await queue.cancel()
+  release('42')
+  await running
+  expect(queue.tasks[0].status).toBe('cancelled')
+})
+
+it('coalesces restarts and persists batch cancellation once', async () => {
+  const { queue, storage } = fixture()
+  const save = vi.spyOn(storage, 'save')
+  await queue.enqueue(['a', 'b', 'c'].map(path => ({ path, file: new File(['sample'], path) })), '42')
+  await queue.pause()
+  const { id } = queue.tasks[0]
+  await Promise.all([queue.restart(id), queue.restart(id)])
+  expect(queue.tasks.filter(task => task.status === 'queued')).toHaveLength(1)
+  save.mockClear()
+  await queue.cancel()
+  expect(save).toHaveBeenCalledOnce()
+  expect(queue.tasks.every(task => task.status === 'cancelled')).toBe(true)
+})
