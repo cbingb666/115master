@@ -106,7 +106,7 @@ describe('subtitleSource.SubtitleCat', () => {
     )))
     const cat = new SubtitleCat({ request })
 
-    const raw = await cat.getSubtitleBlob('https://example.com/subtitle.srt')
+    const raw = await cat.getSubtitleBlob('https://www.subtitlecat.com/subtitle.srt')
 
     expect(new Uint8Array(await raw.arrayBuffer())).toEqual(bytes)
     expect(raw.type).toBe('text/plain; charset=big5')
@@ -315,9 +315,14 @@ it.each(['search', 'detail', 'download'])('follows redirects when fetching the %
   const onDownloadError = vi.fn()
   const content = '1\n00:00:01,000 --> 00:00:02,000\nExample subtitle\n'
   const get = vi.fn<IRequest['get']>(async (url, options) => {
-    const stage = url.includes('/index.php?search=') ? 'search' : url.endsWith('.html') ? 'detail' : 'download'
-    if (stage === redirectedStage && options?.redirect !== 'follow')
-      return new Response(null, { status: 301, headers: { location: 'https://www.subtitlecat.com/subs/example.html' } })
+    const stage = url.includes('/index.php?search=') ? 'search' : new URL(url).pathname.endsWith('.html') ? 'detail' : 'download'
+    expect(options).toMatchObject({ credentials: 'omit', redirect: 'manual' })
+    const current = new URL(url)
+    if (stage === redirectedStage && !current.searchParams.has('redirected')) {
+      current.hostname = 'subtitlecat.com'
+      current.searchParams.set('redirected', '1')
+      return new Response(null, { status: 301, headers: { location: current.href } })
+    }
     if (stage === 'search') {
       return new Response(createSearchHtml([
         { title: 'Example movie', href: '/subs/example.html', downloads: 1, comment: 'none', originLanguage: 'en' },
@@ -333,6 +338,7 @@ it.each(['search', 'detail', 'download'])('follows redirects when fetching the %
 
   expect(result).toHaveLength(1)
   expect(await result[0].raw.text()).toBe(content)
+  expect(get).toHaveBeenCalledTimes(4)
   expect(onDownloadError).not.toHaveBeenCalled()
 })
 
@@ -388,4 +394,46 @@ it('retains the resolved subtitle file URL with its query string', async () => {
 
   expect(result).toHaveLength(1)
   expect(result[0].downloadUrl).toBe('https://www.subtitlecat.com/subs/example-zh.srt?token=abc&v=2')
+})
+
+it.each([
+  'https://www.subtitlecat.com.example.org/file',
+  'https://example.org@www.subtitlecat.com/file',
+  '//example.org/file',
+  'http://subtitlecat.com/file',
+  'https://subtitlecat.com:8080/file',
+  'javascript:void(0)',
+])('blocks untrusted detail and download links before requesting %s', async (href) => {
+  const get = vi.fn<IRequest['get']>(async (url) => {
+    if (url.includes('/index.php?search=')) {
+      return new Response(createSearchHtml([href, '/subs/one.html'].map(href => ({
+        title: 'movie',
+        href,
+        downloads: 1,
+        comment: 'none',
+        originLanguage: 'en',
+      }))))
+    }
+    return new Response(createDownloadHtml('zh-CN', href))
+  })
+  const onDownloadError = vi.fn()
+  const cat = new SubtitleCat({ request: createMockRequest(get) })
+
+  expect(await cat.fetchSubtitle('movie', 'zh-CN', { onDownloadError })).toEqual([])
+  expect(onDownloadError).toHaveBeenCalledTimes(2)
+  expect(get.mock.calls.map(([url]) => url)).toEqual([
+    'https://www.subtitlecat.com/index.php?search=movie',
+    'https://www.subtitlecat.com/subs/one.html',
+  ])
+})
+
+it('checks redirected URLs and limits redirect loops', async () => {
+  const get = vi.fn<IRequest['get']>()
+    .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: 'https://example.org/' } }))
+    .mockImplementation(async () => new Response(null, { status: 307, headers: { location: '/loop' } }))
+  const cat = new SubtitleCat({ request: createMockRequest(get) })
+  await expect(cat.fetchSubtitle('movie', 'zh-CN')).rejects.toThrow('不受信任')
+  expect(get).toHaveBeenCalledOnce()
+  await expect(cat.fetchSubtitle('movie', 'zh-CN')).rejects.toThrow('重定向次数')
+  expect(get).toHaveBeenCalledTimes(7)
 })

@@ -1,6 +1,9 @@
 import type { ProcessedSubtitle } from '../cache.ts'
 import type { SubtitleDeps, SubtitleSearchOptions } from '../types.ts'
 import md5 from 'blueimp-md5'
+import { requestSubtitle } from './request.ts'
+
+const origins = ['https://www.subtitlecat.com', 'https://subtitlecat.com']
 
 /**
  * subtitlecat 搜索结果
@@ -20,7 +23,6 @@ interface SubtitleSearchResult {
  * subtitlecat 字幕客户端
  */
 export class SubtitleCat {
-  private domain = 'https://www.subtitlecat.com'
   private request: SubtitleDeps['request']
 
   constructor(deps: SubtitleDeps) {
@@ -28,15 +30,14 @@ export class SubtitleCat {
   }
 
   async getSubtitleBlob(url: string, signal?: AbortSignal): Promise<Blob> {
-    const response = await this.request.get(url, { responseType: 'arraybuffer', redirect: 'follow', signal })
-    if (!response.ok)
-      throw new Error(`Subtitle request failed: ${response.status}`)
+    const { response } = await requestSubtitle(this.request, url, origins, { responseType: 'arraybuffer', signal })
     return response.blob()
   }
 
   async fetchSubtitleUrl(url: string, language: string, signal?: AbortSignal): Promise<string | undefined> {
-    const doc = await this.fetchDocument(url, signal)
-    return doc.querySelector(`#download_${language}`)?.getAttribute('href') || undefined
+    const { doc, base } = await this.fetchDocument(url, signal)
+    const href = doc.getElementById(`download_${language}`)?.getAttribute('href')
+    return href ? new URL(href, base).href : undefined
   }
 
   /** 搜索并下载字幕 */
@@ -50,7 +51,7 @@ export class SubtitleCat {
     if (!keyword)
       return []
 
-    const doc = await this.fetchDocument(`${this.domain}/index.php?search=${encodeURIComponent(keyword)}`, options.signal)
+    const { doc, base } = await this.fetchDocument(`${origins[0]}/index.php?search=${encodeURIComponent(keyword)}`, options.signal)
     const rows = Array.from(
       doc.querySelectorAll('.sub-table tbody tr'),
     ).slice(0, 5)
@@ -64,7 +65,7 @@ export class SubtitleCat {
     const processedResults = await Promise.all(
       searchResults.map(async (item) => {
         try {
-          return await this.processSubtitleItem(item, options.signal)
+          return await this.processSubtitleItem(item, base, options.signal)
         }
         catch {
           options.signal?.throwIfAborted()
@@ -83,12 +84,9 @@ export class SubtitleCat {
     return finalResults
   }
 
-  private async fetchDocument(url: string, signal?: AbortSignal): Promise<Document> {
-    /** 旧详情链接会跳转到 www 域名，覆盖 GM 请求默认的手动重定向。 */
-    const response = await this.request.get(url, { redirect: 'follow', signal })
-    if (!response.ok)
-      throw new Error(`Subtitle request failed: ${response.status}`)
-    return new DOMParser().parseFromString(await response.text(), 'text/html')
+  private async fetchDocument(href: string, signal?: AbortSignal) {
+    const { response, url } = await requestSubtitle(this.request, href, origins, { signal })
+    return { doc: new DOMParser().parseFromString(await response.text(), 'text/html'), base: url }
   }
 
   private parseSubtitleRow(
@@ -130,15 +128,14 @@ export class SubtitleCat {
 
   private async processSubtitleItem(
     item: SubtitleSearchResult,
+    base: URL,
     signal?: AbortSignal,
   ): Promise<ProcessedSubtitle | undefined> {
-    const detailUrl = new URL(item.href, this.domain).href
-    const url = await this.fetchSubtitleUrl(detailUrl, item.targetLanguage, signal)
-    if (!url)
+    const detailUrl = new URL(item.href, base).href
+    const downloadUrl = await this.fetchSubtitleUrl(detailUrl, item.targetLanguage, signal)
+    if (!downloadUrl)
       return undefined
 
-    const resolvedUrl = new URL(url, detailUrl)
-    const downloadUrl = resolvedUrl.href
     const blob = await this.getSubtitleBlob(downloadUrl, signal)
 
     return {
@@ -146,7 +143,7 @@ export class SubtitleCat {
       id: md5(JSON.stringify(item)),
       raw: blob,
       format: 'srt',
-      ...((resolvedUrl.protocol === 'http:' || resolvedUrl.protocol === 'https:') && { downloadUrl }),
+      downloadUrl,
     } satisfies ProcessedSubtitle
   }
 
