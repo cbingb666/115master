@@ -4,9 +4,9 @@ import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from '
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
+import { SessionStore, SessionWriteCancelledError } from '@115master/node-runtime/sessionStore'
 import { CookieJar } from 'tough-cookie'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { SessionStore, SessionWriteCancelledError } from './sessionStore.ts'
 
 const origin = 'https://115.com'
 

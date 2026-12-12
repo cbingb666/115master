@@ -7,7 +7,7 @@ import process from 'node:process'
 import { setTimeout } from 'node:timers/promises'
 import { CookieJar } from 'tough-cookie'
 import { createEncryptedSessionCodec } from './encryptedSessionCodec.ts'
-import { hasCode, isProcessAlive, removeEmptyLock } from './fileLock.ts'
+import { hasCode, isLockConflict, isProcessAlive, removeEmptyLock } from './fileLock.ts'
 
 const lockWaitMs = 5000
 export type SessionFormat = 'plain' | 'encrypted'
@@ -240,7 +240,7 @@ export class SessionStore {
           break
         }
         catch (error) {
-          if (!hasCode(error, 'EEXIST') && !hasCode(error, 'ENOTEMPTY'))
+          if (!isLockConflict(error))
             throw error
           if (Date.now() >= deadline)
             throw new Error('Session lock timed out')

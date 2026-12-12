@@ -1,3 +1,4 @@
+import process from 'node:process'
 import { CookieJar } from 'tough-cookie'
 import { afterEach, expect, it, vi } from 'vitest'
 import { PlaywrightBrowser } from './playwrightBrowser.ts'
@@ -41,9 +42,11 @@ it('installs imported cookies only in the accepted nonpersistent context', async
   const browser = new PlaywrightBrowser({ profileDir: '/example/fixture-profile', extensionDirs: [] })
   try {
     await expect(browser.accept(jar, () => true)).resolves.toBeUndefined()
-    expect(process.env.DEBUG).toBeUndefined()
-    expect(process.env.DEBUG_FILE).toBeUndefined()
-    expect(process.env.PWDEBUG).toBeUndefined()
+    expect(process.env.DEBUG).toBe('pw:protocol')
+    expect(process.env.DEBUG_FILE).toBe('/example/fixture-debug.log')
+    expect(process.env.PWDEBUG).toBe('1')
+    for (const key of ['DEBUG', 'DEBUG_FILE', 'PWDEBUG'])
+      expect(launch.mock.calls[0][1].env).not.toHaveProperty(key)
     expect(browser.hasSession()).toBe(true)
     expect(setup.addCookies).not.toHaveBeenCalled()
     expect(accepted.addCookies).toHaveBeenCalledWith([expect.objectContaining({
