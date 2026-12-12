@@ -372,6 +372,7 @@ it.each([
   const groups = state.contextMenuGroups!()
   const root = document.createElement('div')
   document.body.append(root)
+  document.elementFromPoint ??= () => null
   const app = createApp({
     render: () => h(PopupHost, null, {
       default: () => h(ActionMenu, { 'open': true, groups, 'aria-label': '播放器操作' }),

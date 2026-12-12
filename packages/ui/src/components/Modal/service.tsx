@@ -137,6 +137,7 @@ export interface ModalHandle {
 
 export interface ModalService {
   readonly [runtimeKey]: unknown
+  readonly mounted: boolean
   alert: (options: DialogAlertOptions) => Promise<void>
   confirm: (options: DialogConfirmOptions) => Promise<boolean>
   prompt: (options: DialogPromptOptions) => Promise<string | null>
@@ -226,13 +227,14 @@ function report(runtime: ModalRuntime, entry: DialogEntry, cause: unknown) {
 }
 
 function fault(runtime: ModalRuntime, entry: DialogEntry, cause: unknown) {
-  if (entry.reported || entry.done)
-    return
-
-  entry.reported = true
-  entry.open = false
-  report(runtime, entry, cause)
-  queueMicrotask(() => runtime.fail(entry, cause))
+  queueMicrotask(() => {
+    if (entry.reported || entry.done)
+      return
+    entry.reported = true
+    report(runtime, entry, cause)
+    runtime.fail(entry, cause)
+  })
+  return null
 }
 
 function validate(runtime: ModalRuntime, kind: DialogKind, options: DialogEntryOptions) {
@@ -377,6 +379,7 @@ export function createModalService(options: ModalServiceOptions): ModalService {
   const runtime = createRuntime(options)
   const service: ModalService = {
     [runtimeKey]: runtime,
+    get mounted() { return runtime.hosts > 0 },
     alert: (alertOptions) => {
       try {
         return runtime.open('alert', alertOptions).closed.then(() => undefined)
@@ -417,21 +420,16 @@ export function createModalService(options: ModalServiceOptions): ModalService {
       }
     },
     closeAll: () => {
-      const entries = [...runtime.entries].reverse()
-
-      const close = (index: number) => {
-        const entry = entries[index]
-
-        if (!entry)
-          return
-        runtime.finish(entry, 'close-all')
-        void entry.closed.then(
-          () => close(index + 1),
-          () => close(index + 1),
-        )
+      /** 仅播放顶层退出动画，随后按栈顺序一次性清除其余层。 */
+      const [top, ...rest] = [...runtime.entries].reverse()
+      if (!top)
+        return
+      const finishRest = () => {
+        for (const entry of rest)
+          runtime.finish(entry, 'close-all', true)
       }
-
-      close(0)
+      runtime.finish(top, 'close-all')
+      void top.closed.then(finishRest, finishRest)
     },
   }
 
@@ -678,35 +676,35 @@ export function renderModalEntries(state: ModalServiceHostState | undefined) {
       : undefined
 
     if (present(options.title) && !filled(title) && !options.label?.trim()) {
-      fault(
+      return fault(
         runtime,
         entry,
         error('Dialog options require a title that renders accessible content or an accessible label.'),
       )
     }
     if (prompt && !filled(inputLabelNode)) {
-      fault(
+      return fault(
         runtime,
         entry,
         error('Prompt options require an input label that renders accessible content.'),
       )
     }
     if (prompt?.required && !filled(requiredErrorNode)) {
-      fault(
+      return fault(
         runtime,
         entry,
         error('Required Prompt options require an error message that renders accessible content.'),
       )
     }
     if (showConfirm && !filled(confirmNode)) {
-      fault(
+      return fault(
         runtime,
         entry,
         error('Dialog confirm text must render accessible content.'),
       )
     }
     if (showCancel && !filled(cancelNode)) {
-      fault(
+      return fault(
         runtime,
         entry,
         error('Dialog cancel text must render accessible content.'),

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { Modal, ModalHost } from '@115master/ui'
+import { createModalService, Modal, ModalHost } from '@115master/ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 
@@ -184,4 +184,35 @@ it('reopens when closing is interrupted', async () => {
   expect(modal.input.value).toBe('Draft')
   modal.open.value = false
   await vi.waitFor(() => expect(modal.dialog.open).toBe(false))
+})
+
+it('reports invalid render functions after render and closes a stack in LIFO order', async () => {
+  const onError = vi.fn()
+  const service = createModalService({
+    messages: { confirm: 'OK', cancel: 'Cancel', inputLabel: 'Input', requiredError: 'Required' },
+    onError,
+  })
+  const container = document.createElement('div')
+  document.body.append(container)
+  const app = createApp({ setup: () => () => h(ModalHost, { service }) })
+  apps.push(app)
+  expect(service.mounted).toBe(false)
+  app.mount(container)
+  expect(service.mounted).toBe(true)
+  const invalid = service.open({ title: () => '' })
+  await expect(invalid.closed).rejects.toThrow('accessible')
+  expect(onError).toHaveBeenCalledOnce()
+  const order: string[] = []
+  const outcomes = []
+  for (const label of ['first', 'second', 'third']) {
+    const onOpened = vi.fn()
+    const handle = service.open({ label, onOpened, keepPreviousVisible: true })
+    outcomes.push(handle.closed.then(({ reason }) => order.push(`${label}:${reason}`)))
+    await vi.waitFor(() => expect(onOpened).toHaveBeenCalledOnce())
+  }
+  service.closeAll()
+  await Promise.all(outcomes)
+  expect(order).toEqual(['third:close-all', 'second:close-all', 'first:close-all'])
+  await nextTick()
+  expect(container.querySelector('dialog')).toBeNull()
 })

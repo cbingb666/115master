@@ -1083,7 +1083,7 @@ const Drive = defineComponent({
                   layout={short.value ? 'compact' : 'page'}
                   message={issue.value || (store.error instanceof Error ? store.error.message : String(store.error))}
                   detailLabel={!issue.value ? feedback?.detailLabel : undefined}
-                  onDetail={!issue.value ? feedback?.onDetail : undefined}
+                  detailText={!issue.value ? feedback?.detailText : undefined}
                 >
                   {{
                     actions: () => (
