@@ -127,13 +127,13 @@ MCP 服务可从 npm 安装，需要 Node.js 22.19 或更高版本。[MCP 安装
 ## <img src="./.github/img/sponsor.svg" width="24" height="24" align="absmiddle" alt="" /> 赞助
 
 <!-- afdian-sponsors:start -->
-<p align="center">感谢 <strong>23 位朋友</strong>为 115Master 发电。</p>
-
 <p align="center">
-  <a href="https://afdian.com/a/115Master?tab=sponsor">
+  <a href="https://afdian.com/a/115Master?tab=sponsor" title="查看完整赞助名单">
     <picture>
+      <source media="(prefers-reduced-motion: reduce) and (max-width: 760px)" srcset="./.github/img/sponsors-mobile.svg#still" />
+      <source media="(prefers-reduced-motion: reduce)" srcset="./.github/img/sponsors.svg#still" />
       <source media="(max-width: 760px)" srcset="./.github/img/sponsors-mobile.svg" />
-      <img src="./.github/img/sponsors.svg" alt="查看爱发电公开赞助名单" />
+      <img src="./.github/img/sponsors.svg" alt="感谢 23 位朋友为 115Master 发电，查看爱发电公开赞助名单" />
     </picture>
   </a>
 </p>

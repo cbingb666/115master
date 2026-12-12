@@ -1,21 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="156" height="40" viewBox="0 0 156 40">
   <title>成为赞助者</title>
   <defs>
-    <linearGradient id="pink" x2=".8" y2="1">
-      <stop stop-color="#fb80a2"/>
-      <stop offset="1" stop-color="#dc366c"/>
+    <linearGradient id="sunset" x2=".8" y2="1">
+      <stop stop-color="#ffce8d"/>
+      <stop offset="1" stop-color="#f47b5a"/>
     </linearGradient>
   </defs>
   <style>
-    rect { fill: #fff5f8; stroke: #f1bbcf }
-    text, path { color: #a32d58 }
+    rect { fill: #fff9ef; stroke: #f0cba0 }
+    text, path { color: #80422c }
     @media (prefers-color-scheme: dark) {
-      rect { fill: #2b1926; stroke: #723550 }
-      text, path { color: #ffb7d1 }
+      rect { fill: #1d1d24; stroke: #76573f }
+      text, path { color: #ffdbb3 }
     }
   </style>
   <rect x=".5" y=".5" width="155" height="39" rx="19.5"/>
-  <path fill="url(#pink)" d="M28 28c-1.2-.8-8.5-5.8-8.5-10.5a4.6 4.6 0 0 1 8.5-2.4 4.6 4.6 0 0 1 8.5 2.4C36.5 22.2 29.2 27.2 28 28Z"/>
+  <path fill="url(#sunset)" d="M28 28c-1.2-.8-8.5-5.8-8.5-10.5a4.6 4.6 0 0 1 8.5-2.4 4.6 4.6 0 0 1 8.5 2.4C36.5 22.2 29.2 27.2 28 28Z"/>
   <text x="80" y="25.3" text-anchor="middle" fill="currentColor" font-family="system-ui, sans-serif" font-size="14" font-weight="600">成为赞助者</text>
   <path d="M126 24l8-8m-7 0h7v7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
 </svg>
