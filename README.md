@@ -13,21 +13,11 @@
 
 [afdian-badge]: https://img.shields.io/badge/爱发电-已有23人发电-d34878?logo=githubsponsors&logoColor=ff92bd
 
-<br/>
-
-<details>
-  <summary>
-    <strong>点击观看演示</strong><br />
-    <picture><img src="./.github/img/promo-cover.jpg" alt="115Master 演示封面，展示 Space 片库和 XPlayer 播放器" width="960" /></picture>
-  </summary>
-
-https://github.com/user-attachments/assets/28da651a-f960-46c6-b386-74f6722be092
-
-</details>
-
 </div>
 
 115Master 是用于 115 网盘的浏览器脚本，提供独立文件管理界面、在线播放器和官方页面增强功能。
+
+https://github.com/user-attachments/assets/28da651a-f960-46c6-b386-74f6722be092
 
 ## <a id="安装"></a><img src="./.github/img/install.svg" width="24" height="24" align="absmiddle" alt="" /> 安装
 

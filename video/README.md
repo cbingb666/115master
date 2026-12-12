@@ -19,11 +19,11 @@ pnpm build:all
 | 仓库路径                      | 单独更新      | 用途                                         |
 | ----------------------------- | ------------- | -------------------------------------------- |
 | `video/demo.mp4`              | `pnpm render` | 提交到仓库的成片，也是 GitHub 播放器的上传源 |
-| `.github/img/promo-cover.jpg` | `pnpm stills` | README 演示封面                              |
+| `.github/img/promo-cover.jpg` | `pnpm stills` | 独立宣传封面，README 直接显示播放器          |
 
 视频先输出到 `out/master.mp4`，再经过两遍编码生成成片。母版和中间文件由 Git 忽略。使用 `pnpm studio` 预览，选择 `ChasingLight` 或 `ChasingLightPoster`。建议安装 Noto Sans CJK SC，包括 Black 字重。
 
-GitHub 内嵌播放器使用附件地址。每次换片后，在 `video/` 目录运行以下命令上传同一份成片。将返回的地址单独放在根 README 的“点击观看演示”折叠区内，替换旧地址并保留上下空行。确认展开后可播放，再将 README、成片和封面一起提交。
+在 `video/` 目录运行以下命令上传新成片。用返回的附件地址替换根 README 产品简介下方的旧地址，保持地址独占一行，上下各留一个空行。GitHub 会直接显示原生播放器。确认可以播放后，将 README 和成片一起提交。
 
 ```bash
 repo_id=$(gh api repos/{owner}/{repo} --jq .id)
