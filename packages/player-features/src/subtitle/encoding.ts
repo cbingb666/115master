@@ -12,9 +12,16 @@ const UTF8_TEXT_PLAIN = 'text/plain;charset=utf-8'
 const ESCAPE_BYTE = 0x1B
 const ANSI_CSI_INTRODUCER = 0x5B
 
+/** 部分 Node 24 版本把 Windows-1252 的标点按 Latin-1 解码，留下 C1 控制字符。 */
+const windows1252C1 = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008DŽ\u008F\u0090‘’“”•–—˜™š›œ\u009DžŸ'
+
 function decodeStrict(arrayBuffer: ArrayBuffer, encoding: string): string | undefined {
   try {
-    return new TextDecoder(encoding, { fatal: true }).decode(arrayBuffer)
+    const decoder = new TextDecoder(encoding, { fatal: true })
+    const text = decoder.decode(arrayBuffer)
+    if (decoder.encoding === 'windows-1252')
+      return text.replace(/[\u0080-\u009F]/g, char => windows1252C1[char.charCodeAt(0) - 0x80])
+    return text
   }
   catch {
     return undefined
