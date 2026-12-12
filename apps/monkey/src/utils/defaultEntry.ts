@@ -15,8 +15,8 @@ export type OfficialEntryKind = 'classic' | 'modern'
 
 export type DefaultEntryDecision
   = | { kind: 'ignore' }
-    | { kind: 'stay-official', entryKind: OfficialEntryKind, cleanUrl?: string }
-    | { kind: 'redirect', entryKind: OfficialEntryKind, targetUrl: string }
+    | { kind: 'stay-official', entryKind: OfficialEntryKind | 'home', cleanUrl?: string }
+    | { kind: 'redirect', entryKind: OfficialEntryKind | 'home', targetUrl: string }
 
 export interface DefaultEntryContext {
   href: string
@@ -149,13 +149,15 @@ export function evaluateDefaultEntry(ctx: DefaultEntryContext): DefaultEntryDeci
     return { kind: 'ignore' }
 
   const entry = parseOfficialDriveEntry(ctx.href)
-  if (!entry)
+  if (!entry && ctx.href !== `${OFFICIAL_ORIGIN}/`)
     return { kind: 'ignore' }
 
-  if (entry.hasOfficialIntent) {
+  const entryKind = entry?.entryKind ?? 'home'
+
+  if (entry?.hasOfficialIntent) {
     return {
       kind: 'stay-official',
-      entryKind: entry.entryKind,
+      entryKind,
       cleanUrl: entry.cleanUrl,
     }
   }
@@ -166,7 +168,7 @@ export function evaluateDefaultEntry(ctx: DefaultEntryContext): DefaultEntryDeci
   if (ctx.stayOfficial) {
     return {
       kind: 'stay-official',
-      entryKind: entry.entryKind,
+      entryKind,
     }
   }
 
@@ -178,14 +180,15 @@ export function evaluateDefaultEntry(ctx: DefaultEntryContext): DefaultEntryDeci
   ) {
     return {
       kind: 'stay-official',
-      entryKind: entry.entryKind,
+      entryKind,
     }
   }
 
   return {
     kind: 'redirect',
-    entryKind: entry.entryKind,
-    targetUrl: buildMasterDriveUrl(entry.cid),
+    entryKind,
+    // 官网首页也可能是未登录的落地页，由 Space 登录守卫判断是否直接进入网盘。
+    targetUrl: entry ? buildMasterDriveUrl(entry.cid) : `${MASTER_BASE_URL}/#/login?redirect=/drive`,
   }
 }
 

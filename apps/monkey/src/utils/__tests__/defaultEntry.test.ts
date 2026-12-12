@@ -143,6 +143,20 @@ describe('evaluateDefaultEntry', () => {
     expect(evaluateDefaultEntry({ ...baseCtx, href: 'https://115.com/storage/activity' })).toEqual({ kind: 'ignore' })
   })
 
+  it('only handles the bare site homepage when enabled and unblocked', () => {
+    const home = { ...baseCtx, href: 'https://115.com/' }
+    for (const change of [
+      { enabled: false },
+      { isTopWindow: false },
+      { stayOfficial: true },
+      { lastRedirectAt: home.now },
+      { href: 'https://115.com/#activity' },
+      { href: 'https://115.com/?mode=my_set' },
+    ]) {
+      expect(evaluateDefaultEntry({ ...home, ...change }).kind).not.toBe('redirect')
+    }
+  })
+
   it('redirects to Master with cid when enabled and unblocked', () => {
     expect(evaluateDefaultEntry(baseCtx)).toEqual({
       kind: 'redirect',
@@ -219,6 +233,15 @@ describe('runtime storage helpers and runDefaultEntryRedirect', () => {
     expect(isStayingOfficial()).toBe(true)
     clearStayOfficial()
     expect(isStayingOfficial()).toBe(false)
+  })
+
+  it('routes direct visits to 115.com through the Space login guard without changing the last drive version', () => {
+    localStorage.setItem(USER_SETTINGS_STORAGE_KEY, JSON.stringify({ defaultOpenMaster: true }))
+    setLastOfficialEntry('modern')
+    const replaceLocation = vi.fn()
+    expect(runDefaultEntryRedirect({ isTopWindow: true, stop: vi.fn(), replaceLocation })).toBe(true)
+    expect(replaceLocation).toHaveBeenCalledWith(`${MASTER_BASE_URL}/#/login?redirect=/drive`)
+    expect(getLastOfficialEntry()).toBe('modern')
   })
 
   it('remembers last official entry kind even when default redirect is disabled', () => {

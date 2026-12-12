@@ -4,7 +4,7 @@ import { defineComponent } from 'vue'
 import { ABOUT_LINKS, ABOUT_SPONSOR } from '@/components/Preferences/aboutLinks'
 import { useSponsorDialog } from '@/components/Sponsor'
 import { I, Icon } from '@/icons'
-import { buildOfficialDriveUrl } from '@/utils/defaultEntry'
+import { buildOfficialDriveUrl, markStayOfficial } from '@/utils/defaultEntry'
 import { openExternalLinkInTab } from '@/utils/openExternalLinkInTab'
 import SiderMenuButton from './SiderMenuButton'
 
@@ -21,6 +21,13 @@ const SiderFooter = defineComponent({
   setup(props) {
     const openSponsor = useSponsorDialog()
 
+    function handleReturnClick(event: MouseEvent) {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+        return
+      // 官方页重定向可能丢失 URL 参数，离开 Space 前先在当前标签页记录选择。
+      markStayOfficial()
+    }
+
     async function showSponsor() {
       await props.beforeOpen?.()
       openSponsor()
@@ -32,6 +39,8 @@ const SiderFooter = defineComponent({
           <a
             class="btn ui-button btn-ghost btn-sm ui-text-muted gap-1 px-2 text-xs [@media(pointer:coarse)]:min-h-11"
             href={buildOfficialDriveUrl()}
+            target="_self"
+            onClick={handleReturnClick}
             aria-label="返回 115 官方页面"
           >
             <Icon name={I.LEFT} size="sm" class="shrink-0" aria-hidden="true" />

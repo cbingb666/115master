@@ -80,6 +80,7 @@ export default defineConfig({
         'supportURL': PKG.bugs?.url,
         'run-at': 'document-start',
         'include': [
+          'https://115.com/',
           'https://115.com/?ct*',
           'https://115.com/?aid*',
           'https://115.com/?mode=wangpan*',
