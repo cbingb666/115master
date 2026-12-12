@@ -97,7 +97,7 @@ function collect(demux: FLVDemux | LegacyFLV) {
 
 describe('flv demuxer', () => {
   it.each([false, true])('matches legacy metadata and codec tags with decodeCodec=%s', (decodeCodec) => {
-    const data = bytes(header, word(0), metadata, aacHeader, aacPacket, avcHeader, avcPacket, avcEnd, opusHeader, opusPacket, g711, otherAudio, otherVideo)
+    const data = bytes(header, word(0), metadata, aacHeader, aacPacket, avcHeader, avcPacket, opusHeader, opusPacket, g711, otherAudio, otherVideo)
     const fast = new FLVDemux({ decodeCodec })
     const legacy = new LegacyFLV({ decodeCodec })
     const actual = collect(fast)
@@ -198,4 +198,23 @@ describe('flv demuxer', () => {
       { type: 'tag', tagType: 18, values: ['text', true, 0.125] },
     ])
   })
+})
+
+it('reports malformed metadata and does not invent empty NAL units', () => {
+  const demux = new FLVDemux({ decodeCodec: true })
+  const errors: unknown[] = []
+  const outputs: unknown[] = []
+  demux.on(Events.ERROR, error => errors.push(error))
+  demux.on(Events.DEMUX_DATA, value => outputs.push(value))
+  let nested = Uint8Array.of(5)
+  for (let depth = 0; depth < 40; depth++)
+    nested = bytes(Uint8Array.of(10), word(1), nested)
+  const script = tag(18, bytes(amfString('onMetaData'), nested))
+  const empty = tag(9, Uint8Array.of(0x17, 1, 0, 0, 0))
+  demux.push(bytes(header, word(0), script, tag(18, new Uint8Array()), avcHeader, empty, avcEnd))
+  expect(errors).toEqual([2, 2])
+  expect(outputs.slice(-2)).toMatchObject([
+    { videoData: { avcPacketType: 1, naluList: [] } },
+    { videoData: { avcPacketType: 2, naluList: [] } },
+  ])
 })

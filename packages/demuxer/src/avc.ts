@@ -11,6 +11,7 @@ export interface AvcConfig {
   height: number
 }
 
+/** Timestamps and duration are in seconds. */
 export interface AvcFrame {
   pts: number
   dts: number
@@ -29,6 +30,8 @@ type NaluBytes = Uint8Array | Uint8Array[]
 const TIMESTAMP_SCALE = 90_000
 const SLICE_HEADER_LIMIT = 64
 const PARAMETER_CACHE_BYTES = 128
+const MAX_ACCESS_UNIT_BYTES = 32 * 1024 * 1024
+const MAX_ACCESS_UNIT_PARTS = 65_536
 
 class RecentParameterSet<Parsed> {
   private entry?: { bytes: Uint8Array, parsed: Parsed }
@@ -117,6 +120,7 @@ export class AvcStream {
 
   private readonly frameBytes: NaluBytes[] = []
   private frameLength = 0
+  private frameParts = 0
   private frameConfigs: AvcConfig[] | undefined
   private framePts = 0
   private frameDts = 0
@@ -136,6 +140,7 @@ export class AvcStream {
     while (end > 0 && data[end - 1] === 0)
       end--
     if (end === 0) {
+      this.ensureCapacity(this.trailingZeros + data.length)
       this.trailingZeros += data.length
       return
     }
@@ -223,12 +228,23 @@ export class AvcStream {
     this.clearFrame()
   }
 
+  private ensureCapacity(additional: number) {
+    if (this.frameLength + this.naluLength + additional > MAX_ACCESS_UNIT_BYTES || this.frameParts >= MAX_ACCESS_UNIT_PARTS) {
+      this.reset()
+      throw new RangeError('Oversized AVC access unit')
+    }
+  }
+
   private keepZeros(count: number): void {
-    if (count > 0 && this.naluPts !== undefined)
+    if (count > 0 && this.naluPts !== undefined) {
+      this.ensureCapacity(count)
       this.addPart(new Uint8Array(count))
+    }
   }
 
   private addPart(bytes: Uint8Array): void {
+    this.ensureCapacity(bytes.length)
+    this.frameParts++
     if (!this.naluBytes)
       this.naluBytes = bytes
     else if (Array.isArray(this.naluBytes))
@@ -287,6 +303,8 @@ export class AvcStream {
     }
     if (type === NaluTypes.IDR_SLICE)
       this.keyframe = true
+    this.ensureCapacity(byteLength + 4)
+    this.frameParts++
     this.frameBytes.push(bytes)
     this.frameLength += byteLength + 4
     this.lastDts = dts
@@ -319,8 +337,7 @@ export class AvcStream {
       return
     }
     const dts = this.frameDts / TIMESTAMP_SCALE
-    /** The previous TS API exposed duration with a tick timestamp minus a seconds timestamp. */
-    const duration = nextDts - dts
+    const duration = (nextDts - this.frameDts) / TIMESTAMP_SCALE
     const frame = {
       rawData: annexB ?? this.packFrame(),
       pts: this.framePts / TIMESTAMP_SCALE,
@@ -375,6 +392,7 @@ export class AvcStream {
   private clearFrame(): void {
     this.frameBytes.length = 0
     this.frameLength = 0
+    this.frameParts = 0
     this.frameConfigs = undefined
     this.hasDelimiter = false
     this.keyframe = false

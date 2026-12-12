@@ -132,3 +132,42 @@ describe('mp4 demuxer', () => {
     ))
   })
 })
+
+it('rejects malformed boxes and oversized sample tables without publishing partial data', () => {
+  let nested = box('free')
+  for (let depth = 0; depth < 40; depth++)
+    nested = box('stsd', words(0, 1), nested)
+  for (const data of [
+    box('trun', words(0, 300_000)),
+    box('trun', words(4, 1)),
+    box('mvhd'),
+    new Uint8Array(5),
+    bytes(words(100), ascii('free')),
+    nested,
+  ]) {
+    const demux = new MP4Demux()
+    const errors: unknown[] = []
+    const outputs: unknown[] = []
+    demux.on(Events.ERROR, error => errors.push(error))
+    demux.on(Events.DEMUX_DATA, value => outputs.push(value))
+    demux.push(data)
+    expect(errors).toEqual([expect.any(RangeError)])
+    expect(outputs).toHaveLength(0)
+  }
+})
+
+it('preserves a literal percent in a UTF-8 handler name', () => {
+  const demux = new MP4Demux()
+  const outputs: unknown[] = []
+  demux.on(Events.DEMUX_DATA, value => outputs.push(value))
+  demux.push(box('hdlr', new Uint8Array(24), new TextEncoder().encode('100% 视频\0')))
+  expect(outputs).toMatchObject([[{ name: '100% 视频' }]])
+})
+
+it('rejects a truncated AVC picture parameter set', () => {
+  const demux = new MP4Demux()
+  const errors: unknown[] = []
+  demux.on(Events.ERROR, error => errors.push(error))
+  demux.push(box('avcC', Uint8Array.of(1, 100, 0, 30, 255, 224, 1, 0, 4, 0x68)))
+  expect(errors).toHaveLength(1)
+})

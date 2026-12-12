@@ -6,6 +6,7 @@ const NULL_PID = 0x1FFF
 const AVC_STREAM_TYPE = 0x1B
 const TS_ERROR = 2
 const PES_PAGE_SIZE = 8192
+const MAX_PES_BYTES = 32 * 1024 * 1024
 const MIN_OWNED_INPUT_SIZE = 4096
 const MAX_PSI_SECTION_SIZE = 1024
 const MAX_PRE_PMT_PACKETS = 8192
@@ -135,6 +136,8 @@ class PesAssembler {
 
     const count = Math.min(end - offset, (this.limit || Infinity) - this.size)
     const size = this.size + count
+    if (this.discardOversize(size))
+      return
     if (this.offset + size > this.buffer.length)
       this.grow(size)
     const destination = this.offset + this.size
@@ -158,6 +161,9 @@ class PesAssembler {
   }
 
   pushRun(bytes: Uint8Array, offset: number, end: number): void {
+    const packets = (end - offset + HEADER_SIZE) / PACKET_SIZE
+    if (this.discardOversize(this.size + packets * PAYLOAD_SIZE))
+      return
     if (this.buffer === bytes) {
       let destination = this.offset + this.size
       for (; offset < end; offset += PACKET_SIZE) {
@@ -237,6 +243,16 @@ class PesAssembler {
     this.send(entry, pts, dts, buffer.subarray(payloadOffset, end))
   }
 
+  private discardOversize(size: number): boolean {
+    if (size <= MAX_PES_BYTES)
+      return false
+    this.discard()
+    this.buffer = EMPTY
+    this.offset = 0
+    this.reportError()
+    return true
+  }
+
   private readPrefix(bytes: Uint8Array, offset: number): boolean {
     if (bytes[offset] !== 0 || bytes[offset + 1] !== 0 || bytes[offset + 2] !== 1 || bytes[offset + 3] < 0xBC) {
       this.reportError()
@@ -250,7 +266,7 @@ class PesAssembler {
   private grow(size: number): void {
     const capacity = this.limit && this.limit !== Infinity
       ? Math.max(PES_PAGE_SIZE, this.limit)
-      : Math.max(PES_PAGE_SIZE, size, this.previousSize, this.size * 2)
+      : Math.max(PES_PAGE_SIZE, size, this.previousSize, Math.min(MAX_PES_BYTES, this.size * 2))
     const buffer = new Uint8Array(capacity)
     if (this.size !== 0)
       buffer.set(this.buffer.subarray(this.offset, this.offset + this.size))

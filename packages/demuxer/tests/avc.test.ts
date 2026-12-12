@@ -44,14 +44,14 @@ describe('avcStream', () => {
       {
         pts: 2,
         dts: 1,
-        duration: 269_999,
+        duration: 2,
         keyframe: true,
         rawData: Uint8Array.of(...startCode, 0x65, 0x80, 0, 0, 3, 1, 0x33),
       },
       {
         pts: 4,
         dts: 3,
-        duration: 269_997,
+        duration: 2,
         keyframe: false,
         rawData: Uint8Array.of(...startCode, 0x41, 0x80),
       },
@@ -170,4 +170,14 @@ it('reads codec metadata and exposes the payloads of multiple SEI messages', () 
   ])
   const nalu = parseNalu(Uint8Array.from(sps))
   expect(nalu.readUint16(nalu.data, 0)).toBe(0x6400)
+})
+
+it('limits incomplete access units even when many PES payloads contribute tiny fragments', () => {
+  const stream = new AvcStream({ onFrame: () => {}, onConfig: () => {} })
+  stream.push(Uint8Array.of(...startCode, 0x65, 0x80), 0, 0)
+  const fragment = Uint8Array.of(0xFF)
+  expect(() => {
+    for (let i = 0; i < 65_537; i++)
+      stream.push(fragment, 0, 0)
+  }).toThrow(/AVC/)
 })

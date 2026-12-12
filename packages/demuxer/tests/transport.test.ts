@@ -468,3 +468,16 @@ describe('transport stream', () => {
     expect(errors).toEqual([2, 2])
   })
 })
+
+it('限制未闭合 PES 的累计长度，遇下一个起始包可继续解析', () => {
+  const { stream, packets, errors } = capture()
+  stream.push(tables())
+  const block = new Uint8Array(1024 * 1024)
+  stream.pushPesPayload(VIDEO, true, pes(Uint8Array.of(1), 0, 0, false))
+  for (let i = 0; i < 32; i++)
+    stream.pushPesPayload(VIDEO, false, block)
+  expect(errors).toEqual([2])
+  stream.pushPesPayload(VIDEO, true, pes(Uint8Array.of(2), 90_000))
+  stream.flush()
+  expect(packets).toMatchObject([{ data: Uint8Array.of(2) }])
+})

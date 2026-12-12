@@ -140,15 +140,17 @@ function opusPacket(data: Uint8Array, timestamp: number) {
 function avccNalus(data: Uint8Array, lengthSize: number, pts: number, dts: number) {
   const nalus: NALU[] = []
   let offset = 0
-  do {
+  while (offset + lengthSize <= data.length) {
     let size = 0
     for (let index = 0; index < lengthSize; index++)
       size = size * 256 + (data[offset + index] ?? 0)
     offset += lengthSize
-    const end = Math.min(offset + size, data.length)
+    const end = offset + size
+    if (!size || end > data.length)
+      break
     nalus.push(parseNalu(data.subarray(offset, end), pts, dts))
     offset = end
-  } while (offset < data.length)
+  }
   return nalus
 }
 
@@ -335,7 +337,16 @@ export class FLVDemux extends DemuxEvents {
 
       const timestamp = (tag[7] << 24) | uint24(tag, 4)
       const data = tag.subarray(TAG_HEADER_SIZE, tagLength)
-      const fields = kind === TagType.Script ? readScriptTag(data) : kind === TagType.Video ? this.readVideo(data, timestamp) : this.readAudio(data, timestamp)
+      let fields
+      try {
+        fields = kind === TagType.Script ? readScriptTag(data) : kind === TagType.Video ? this.readVideo(data, timestamp) : this.readAudio(data, timestamp)
+      }
+      catch (error) {
+        if (!(error instanceof RangeError))
+          throw error
+        this.emit(Events.ERROR, FlvError.InvalidTag)
+        continue
+      }
       this.stream.emit('data', { type: 'tag', tagType: kind, ...fields })
       // The legacy position includes received body bytes and completed tag bytes.
       this.stream.pos += totalLength

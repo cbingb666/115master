@@ -55,3 +55,11 @@ describe('annex B start code scanner', () => {
     expect(frames[0]?.rawData).toEqual(Uint8Array.of(...bytes.subarray(6, 320), 0, 0, 0, 1, 0x0B, 0x80))
   })
 })
+
+it('rejects invalid offsets before JS or SIMD scanning', async () => {
+  const { hasStartCode } = await import('../src/annex-b-scanner.js')
+  for (const length of [100, 512]) {
+    for (const offset of [-1, -Infinity, 0.5])
+      expect(hasStartCode(new Uint8Array(length), offset)).toBe(false)
+  }
+})
