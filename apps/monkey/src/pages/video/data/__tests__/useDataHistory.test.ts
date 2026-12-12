@@ -660,3 +660,42 @@ describe('useDataHistory 播放进度同步策略', () => {
     expect(getPendingHistory('A')).toBeUndefined()
   })
 })
+
+it('切后台时相同在途心跳只写本地，关页仍以 keepalive 保底', async () => {
+  const heartbeat = deferred<{ state: boolean }>()
+  api.updateFilesHistory.mockReturnValueOnce(heartbeat.promise)
+  const { history } = mount()
+  await history.fetch('A')
+  await vi.advanceTimersByTimeAsync(30_000)
+  history.handleTimeupdate(42)
+  await vi.advanceTimersByTimeAsync(100)
+  setVisibilityState('hidden')
+  document.dispatchEvent(new Event('visibilitychange'))
+  expect(getPendingHistory('A')?.time).toBe(42)
+  expect(api.updateFilesHistory).toHaveBeenCalledTimes(1)
+  window.dispatchEvent(new Event('pagehide'))
+  expect(api.updateFilesHistory).toHaveBeenCalledTimes(2)
+  expect(api.updateFilesHistory).toHaveBeenLastCalledWith(
+    expect.objectContaining({ time: 42 }),
+    expect.objectContaining({ keepalive: true }),
+  )
+  heartbeat.resolve({ state: true })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(getPendingHistory('A')).toBeUndefined()
+})
+
+it('迟到的心跳响应不能将已确认的新进度回退到旧值', async () => {
+  const heartbeat = deferred<{ state: boolean }>()
+  api.updateFilesHistory.mockReturnValueOnce(heartbeat.promise)
+  const { history } = mount()
+  await history.fetch('A')
+  await vi.advanceTimersByTimeAsync(30_000)
+  history.handleTimeupdate(42)
+  history.handleTimeupdate(48)
+  window.dispatchEvent(new Event('pagehide'))
+  await vi.advanceTimersByTimeAsync(0)
+  heartbeat.resolve({ state: true })
+  await vi.advanceTimersByTimeAsync(0)
+  window.dispatchEvent(new Event('pagehide'))
+  expect(api.updateFilesHistory).toHaveBeenCalledTimes(2)
+})

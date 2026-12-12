@@ -306,7 +306,7 @@ it('用户取消媒体加载不触发终止错误且结束等待状态', async (
   video.dispatchEvent(new Event('error'))
   await canceled
   expect(errors).not.toHaveBeenCalled()
-  expect(core.loadError.value).toBeNull()
+  expect(core.loadError.value).toBeUndefined()
   expect(core.isLoading.value).toBe(false)
 })
 

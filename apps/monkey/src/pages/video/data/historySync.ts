@@ -140,7 +140,8 @@ export function createHistorySyncController(
   let state: HistorySessionState = { kind: 'idle' }
   let lastTime = 0
   let registeredPickCode = ''
-  let inFlightJob: WriteJob | null = null
+  let inFlightJob: (WriteJob & { sentAt: number }) | null = null
+  const latestWrites = new Map<string, WriteJob>()
   let inFlightKeepalive: { readonly pickCode: string, readonly time: number } | null = null
   const queuedWrites = new Map<string, WriteJob>()
   let seekTimer: ReturnType<typeof setTimeout> | undefined
@@ -220,6 +221,9 @@ export function createHistorySyncController(
   }
 
   function completeWriteSuccess(job: WriteJob, sentAt: number): void {
+    if (latestWrites.get(job.pickCode) !== job)
+      return
+    latestWrites.delete(job.pickCode)
     const doneAt = Date.now()
     recordWriteSucceeded(doneAt)
     removePendingHistory(job.pickCode, doneAt, sentAt)
@@ -238,6 +242,9 @@ export function createHistorySyncController(
     error: unknown,
     scheduleCooldownRetry: boolean,
   ): void {
+    if (latestWrites.get(job.pickCode) !== job)
+      return
+    latestWrites.delete(job.pickCode)
     const failAt = Date.now()
     upsertPendingHistory({ pickCode: job.pickCode, time: job.time, updatedAt: sentAt }, failAt)
     const { state: failedSyncState } = recordWriteFailed(error, failAt)
@@ -305,8 +312,9 @@ export function createHistorySyncController(
   }
 
   async function runSingleFlight(job: WriteJob): Promise<void> {
-    inFlightJob = job
     const sentAt = Date.now()
+    inFlightJob = { ...job, sentAt }
+    latestWrites.set(job.pickCode, job)
     recordWriteStarted(sentAt)
 
     try {
@@ -344,6 +352,7 @@ export function createHistorySyncController(
     const sentAt = now
     const token = { pickCode: job.pickCode, time: job.time }
     inFlightKeepalive = token
+    latestWrites.set(job.pickCode, job)
     recordWriteStarted(sentAt)
     void postHistoryUpdate(job.pickCode, job.time, { keepalive: true }).then(
       () => {
@@ -430,6 +439,11 @@ export function createHistorySyncController(
     const time = state.pendingTime
     const keepalive = reason === 'hidden' || reason === 'pagehide'
     setState({ ...state, lastHeartbeatAt: Date.now() })
+    // 同值心跳仍在写入时，切后台先落盘，关页仍用 keepalive 保底。
+    if (reason === 'hidden' && inFlightJob?.pickCode === pickCode && inFlightJob.time === time && !queuedWrites.has(pickCode)) {
+      upsertPendingHistory({ pickCode, time, updatedAt: inFlightJob.sentAt })
+      return
+    }
     enqueueWrite(
       { pickCode, time, urgent: true },
       { keepalive, scheduleCooldownRetry: reason !== 'pagehide' },

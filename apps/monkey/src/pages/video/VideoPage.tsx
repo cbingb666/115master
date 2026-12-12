@@ -152,6 +152,7 @@ export default defineComponent({
     const movieInfo = useDataMovieInfo()
     /** 文件信息 */
     const DataFileInfo = useDataFileInfo()
+    const title = useTitle()
     const subtitleImport = useSubtitleImport({ initialCid: () => DataFileInfo.isReady ? DataFileInfo.state.parent_id : '0' })
     /** 播放列表 */
     const DataPlaylist = useDataPlaylist()
@@ -175,10 +176,11 @@ export default defineComponent({
     const changeing = shallowRef(false)
     /** 视频尺寸 */
     const videoSize = computed(() => {
-      return {
-        width: Number(DataFileInfo.state?.width) ?? 1920,
-        height: Number(DataFileInfo.state?.height) ?? 1080,
-      }
+      const width = Number(DataFileInfo.state?.width)
+      const height = Number(DataFileInfo.state?.height)
+      return Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0
+        ? { width, height }
+        : { width: 1920, height: 1080 }
     })
     /** 视频比例 */
     const videoRatio = computed(() => {
@@ -758,9 +760,8 @@ export default defineComponent({
           const shouldLoadPlaylist = isFirst || params.cid.value !== res.parent_id
 
           params.cid.value = res.parent_id
+          title.value = res.file_name || '115Master'
 
-          // 设置标题
-          useTitle(DataFileInfo.state.file_name || '')
           // 加载字幕
           DataSubtitles.execute(0, pickCode, res.file_name, avNumber ?? '')
 

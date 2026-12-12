@@ -54,7 +54,7 @@ it('hLS 只转发一次致命错误并拒绝加载，销毁时取消新加载且
     emit(audioFailure)
     expect(core.audioWarning.value).toEqual({ message: '音轨加载失败', cause: audioError })
     expect(errors).not.toHaveBeenCalled()
-    expect(core.loadError.value).toBeNull()
+    expect(core.loadError.value).toBeUndefined()
     hls.listeners.get('audioTrackLoaded')?.('audioTrackLoaded', {})
     expect(core.audioWarning.value).toBeUndefined()
     emit({ fatal: true, details: 'fatal' })

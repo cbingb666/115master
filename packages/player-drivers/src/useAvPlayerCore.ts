@@ -80,7 +80,7 @@ export const DEFAULT_OPTIONS: Partial<AVPlayerOptions> = {
 }
 
 /** 收集播放统计数据 */
-export const PICK_STATS_KEYS: (keyof Stats)[] = [
+export const PICK_STATS_KEYS = [
   /** 音频编码器 */
   'audiocodec',
   /** 视频编码器 */
@@ -135,7 +135,7 @@ export const PICK_STATS_KEYS: (keyof Stats)[] = [
   'audioStutter',
   /** 视频卡顿次数 */
   'videoStutter',
-]
+] as const satisfies readonly (keyof Stats)[]
 
 interface SeekRequest {
   timestamp: bigint
@@ -406,7 +406,7 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
     }
   })
   /** 播放统计数据 */
-  const stats = ref<Stats | undefined>()
+  const stats = shallowRef<Partial<Pick<Stats, (typeof PICK_STATS_KEYS)[number]>>>()
   /** 内核运行信息，启动阶段也查询，由正式接口判断哪些字段已就绪。 */
   const runtimeInfo = shallowRef<AvPlayerRuntimeInfo>()
   let legacyRuntimeInfoReady = false
@@ -505,16 +505,16 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
   const { pause: pauseCollectStats, resume: resumeCollectStats }
     = useIntervalFn(
       () => {
-        void collectRuntimeInfo()
-        const statsKeys = PICK_STATS_KEYS
-        const _stats = playerRef.value?.getStats()
-
-        if (!_stats) {
+        if (environment.isDiagnosticsVisible?.() === false) {
+          // 缓冲提示也使用带宽，面板隐藏时无需收集其他诊断字段。
+          if (state.isLoading.value && state.manualStart.value !== 'ready')
+            stats.value = { bandwidth: playerRef.value?.getStats()?.bandwidth }
           return
         }
-        stats.value = Object.fromEntries(
-          statsKeys.map(key => [key, _stats[key]]),
-        ) as unknown as Stats
+        void collectRuntimeInfo()
+        const current = playerRef.value?.getStats()
+        if (current)
+          stats.value = Object.fromEntries(PICK_STATS_KEYS.map(key => [key, current[key]]))
       },
       1000,
       {

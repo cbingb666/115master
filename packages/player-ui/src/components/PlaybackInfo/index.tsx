@@ -1,4 +1,3 @@
-import type { Mp4PlaybackDetails } from '@115master/player-session'
 import { PlayerCoreType } from '@115master/player-session'
 import { Button, Dialog, DialogHeader, formatError, Loading, scrollbar } from '@115master/ui'
 import { computed, defineComponent, toDisplayString } from 'vue'
@@ -30,25 +29,9 @@ export default defineComponent({
     /** 读取播放器上下文 */
     const { playerCore, source, playbackInfo } = usePlayerContext()
 
-    // 基础类型定义
-    interface StreamInfo {
-      [key: string]: unknown
-      id: number
-      mediaType: string
-    }
-
-    /** ==================== Player Core 信息 ==================== */
-    const playerCoreType = computed(() => {
-      if (!playerCore.value)
-        return '未初始化'
-      /** 使用类型保护机制处理类型问题 */
-      const core = playerCore.value as unknown as { type?: PlayerCoreType }
-      return core.type ?? '未知'
-    })
-
-    const playbackDetails = computed(() => (playerCore.value as unknown as {
-      playbackDetails?: Mp4PlaybackDetails
-    } | undefined)?.playbackDetails)
+    const playerCoreType = computed(() => playerCore.value?.type ?? '未初始化')
+    const avPlayer = computed(() => playerCore.value?.type === PlayerCoreType.AvPlayer ? playerCore.value : undefined)
+    const playbackDetails = computed(() => playerCore.value?.type === PlayerCoreType.Mp4 ? playerCore.value.playbackDetails : undefined)
 
     function nonnegativeNumber(value: unknown) {
       return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
@@ -64,25 +47,18 @@ export default defineComponent({
         items[label] = `${numberText(number)} ${unit}`
     }
 
-    const coreStats = computed(() => (playerCore.value as unknown as {
-      stats?: Record<string, unknown>
-    } | undefined)?.stats)
-
-    const kernelInfoGroups = computed(() => {
-      const core = playerCore.value
-      return buildKernelInfoGroups({
-        playbackDetails: playbackDetails.value,
-        runtimeInfo: core?.type === PlayerCoreType.AvPlayer ? core.runtimeInfo : undefined,
-        stats: coreStats.value,
-      })
-    })
+    const kernelInfoGroups = computed(() => buildKernelInfoGroups({
+      playbackDetails: playbackDetails.value,
+      runtimeInfo: avPlayer.value?.runtimeInfo,
+      stats: avPlayer.value?.stats,
+    }))
 
     /** ==================== Source 信息 ==================== */
     const overviewItems = computed(() => {
       const items: Record<string, string> = {}
       const current = source.current.value
       const core = playerCore.value
-      const stats = coreStats.value ?? {}
+      const stats = avPlayer.value?.stats ?? {}
       const media = playbackDetails.value?.media
       if (current?.name)
         items['视频源'] = current.name
@@ -120,47 +96,22 @@ export default defineComponent({
       return names[type] ?? type
     }
 
-    // ==================== Streams 信息 ====================
-    /** 获取所有流 */
-    const streams = computed((): Array<StreamInfo> => {
-      if (!playerCore.value)
-        return []
-      if (playbackDetails.value)
-        return playbackDetails.value.streams.map(stream => ({ ...stream }))
-      const core = playerCore.value as unknown as { type?: PlayerCoreType, streams?: Array<StreamInfo> }
-      return core.type === PlayerCoreType.AvPlayer ? core.streams ?? [] : []
-    })
-
-    /** 是否有流 */
+    const streams = computed(() => playbackDetails.value?.streams ?? avPlayer.value?.streams ?? [])
+    type StreamInfo = (typeof streams.value)[number]
     const hasStreams = computed(() => streams.value.length > 0)
 
-    /** 判断是否是活动流 */
     function isActiveStream(id: number): boolean {
       if (playbackDetails.value)
         return true
-      if (!playerCore.value)
-        return false
-
-      const core = playerCore.value as unknown as {
-        audioStreamId?: number
-        videoStreamId?: number
-        subtitleStreamId?: number
-      }
-
-      const streamIds = [
-        core.audioStreamId,
-        core.videoStreamId,
-        core.subtitleStreamId,
-      ]
-
-      return streamIds.includes(id)
+      const core = avPlayer.value
+      return !!core && [core.audioStreamId, core.videoStreamId, core.subtitleStreamId].includes(id)
     }
 
     /** 获取流的所有属性（用于渲染） */
     function getStreamProperties(stream: StreamInfo) {
       const properties: Record<string, unknown> = {}
 
-      if (playbackDetails.value) {
+      if (!('codecparProxy' in stream)) {
         if (typeof stream.codec === 'string' && stream.codec.trim())
           properties['编码'] = stream.codec
         const audio: Record<string, string> = {}
@@ -171,37 +122,18 @@ export default defineComponent({
         return { ...properties, ...audio }
       }
 
-      // 支持情况
-      if (playerCore.value) {
-        const core = playerCore.value as unknown as {
-          isSupportStream?: (stream: StreamInfo) => boolean
-        }
+      if (avPlayer.value)
+        properties['支持播放'] = avPlayer.value.isSupportStream(stream) ? '是' : '否'
 
-        if (typeof core.isSupportStream === 'function') {
-          properties['支持播放'] = core.isSupportStream(stream) ? '是' : '否'
-        }
-      }
-
-      // 编解码器ID
-      if (stream.codecparProxy) {
-        const codecPar = stream.codecparProxy as Record<string, unknown>
-        if (codecPar.codecId != null) {
-          properties['编解码器 ID'] = codecPar.codecId
-        }
-
-        // 音频通道数（仅音频流）
-        if (stream.mediaType === 'Audio' && codecPar.chLayout) {
-          const chLayout = codecPar.chLayout as Record<string, unknown>
-          if (chLayout.nbChannels) {
-            properties['声道数'] = chLayout.nbChannels
-          }
-        }
-      }
+      const codecPar = stream.codecparProxy
+      if (codecPar.codecId != null)
+        properties['编解码器 ID'] = codecPar.codecId
+      if (stream.mediaType === 'Audio' && codecPar.chLayout?.nbChannels)
+        properties['声道数'] = codecPar.chLayout.nbChannels
 
       // 元数据
       if (stream.metadata) {
-        const metadata = stream.metadata as Record<string, unknown>
-        Object.entries(metadata).forEach(([key, value]) => {
+        Object.entries(stream.metadata).forEach(([key, value]) => {
           const labels: Record<string, string> = { title: '标题', language: '语言' }
           properties[labels[key] ?? key] = formatMetadataValue(value)
         })

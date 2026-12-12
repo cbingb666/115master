@@ -8,6 +8,7 @@ import { EventMitt, EVENTS } from '@115master/player-session'
 import { Logger } from '@115master/shared'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { effectScope, nextTick } from 'vue'
+import { avPlayerIntegrity } from '../src/libmedia.js'
 
 let useAvPlayerCore: typeof import('../src/useAvPlayerCore.js').useAvPlayerCore
 const scopes: ReturnType<typeof effectScope>[] = []
@@ -187,7 +188,7 @@ it('只在初始化 AVPlayer 时请求固定版本内核，并在页面内复用
   const initialized = Promise.all([first.core.init(first.container), second.core.init(second.container)])
   expect(fetchModule).toHaveBeenCalledExactlyOnceWith(
     'https://fastly.jsdelivr.net/npm/@cbingb666/libmedia@1.3.3/avplayer.js',
-    { credentials: 'omit' },
+    { credentials: 'omit', integrity: avPlayerIntegrity },
   )
   expect(loadModule).not.toHaveBeenCalled()
 
@@ -207,12 +208,12 @@ it('只在初始化 AVPlayer 时请求固定版本内核，并在页面内复用
 it('每个 AVPlayer 来源独立加载内核，并允许配置 Wasm 地址', async () => {
   const first = setup({ libmediaBaseUrl: '/local/libmedia/', wasmBaseUrl: '/custom/wasm/' })
   await first.core.init(first.container)
-  expect(fetchModule).toHaveBeenCalledExactlyOnceWith('/local/libmedia/avplayer.js', { credentials: 'omit' })
+  expect(fetchModule).toHaveBeenCalledExactlyOnceWith('/local/libmedia/avplayer.js', { credentials: 'omit', integrity: avPlayerIntegrity })
   expect(playerOptions!.getWasm!('decoder', 27, 0)).toBe('/custom/wasm/decode/h264-simd.wasm')
 
   const second = setup({ libmediaBaseUrl: '/other/libmedia' })
   await second.core.init(second.container)
-  expect(fetchModule).toHaveBeenLastCalledWith('/other/libmedia/avplayer.js', { credentials: 'omit' })
+  expect(fetchModule).toHaveBeenLastCalledWith('/other/libmedia/avplayer.js', { credentials: 'omit', integrity: avPlayerIntegrity })
   expect(playerOptions!.getWasm!('decoder', 27, 0)).toBe('/other/libmedia/wasm/decode/h264-simd.wasm')
 })
 
@@ -568,7 +569,7 @@ it('使用外部模块的构造函数和事件初始化播放器并更新播放�
   eventMitt.on('error', onError)
   await initCore(core, container)
 
-  expect(core.loadError.value).toBeNull()
+  expect(core.loadError.value).toBeUndefined()
   expect(core.getRenderElement()).toBe(container.querySelector('canvas'))
   expect(core.getRenderElement()).not.toBeNull()
 
@@ -1070,4 +1071,23 @@ it('avPlayer 播完事件在派发前将 currentTime 同步到总时长', async 
 
   expect(observed).toEqual([180])
   expect(core.paused.value).toBe(true)
+})
+
+it('隐藏播放信息时停止周期查询，展开后继续刷新', async () => {
+  vi.useFakeTimers()
+  let visible = false
+  load.mockResolvedValue(undefined)
+  const { core, container } = setup({ isDiagnosticsVisible: () => visible })
+  await initCore(core, container)
+  await core.load('/sample.mp4')
+  core.isLoading.value = false
+  getRuntimeInfo.mockClear()
+  getStats.mockClear()
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(getRuntimeInfo).not.toHaveBeenCalled()
+  expect(getStats).not.toHaveBeenCalled()
+  visible = true
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(getRuntimeInfo).toHaveBeenCalledOnce()
+  expect(getStats).toHaveBeenCalledOnce()
 })
