@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { effectScope } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createDriveHistory } from '../driveHistory'
+import { trackHistoryPosition } from '../historyPosition'
 
 const scopes: ReturnType<typeof effectScope>[] = []
 afterEach(() => scopes.splice(0).forEach(scope => scope.stop()))
@@ -140,4 +141,20 @@ it('连续后退跨过未完成的导航时仍恢复原会话', async () => {
   remove()
   expect(history.current.value).toBe(original)
   expect(original.refresh.value).toBe(0)
+})
+
+it('乱序卸载只移除自己的记录器，最终还原 history 方法', () => {
+  const history = createMemoryHistory()
+  const { push, replace } = history
+  const outer = [1, 2]
+  const inner = [1, 2]
+  const first = trackHistoryPosition(history, 'outer', outer)
+  const second = trackHistoryPosition(history, 'inner', inner)
+  first.restore()
+  history.push('/next')
+  expect(outer).toEqual([1, 2])
+  expect(inner).toEqual([1])
+  second.restore()
+  expect(history.push).toBe(push)
+  expect(history.replace).toBe(replace)
 })
