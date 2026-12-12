@@ -10,6 +10,10 @@ export function getSubtitleFileFormat(item: Share.Entity.FilesItem): string | un
     .find((value): value is string => !!value && formats.includes(value))
 }
 
+export function isNfoFile(item: Share.Entity.FilesItem): item is Share.Entity.FileItem {
+  return item.fc === 1 && /\.nfo$/i.test(item.n)
+}
+
 /** 只有带提取码的压缩文件可以进入云解压流程。 */
 export function isExtractable(item: Share.Entity.FilesItem) {
   return item.fc === 1 && !!item.pc

@@ -14,7 +14,7 @@ export function getMockFileType(extension: string): number {
     return 6
   if (['epub', 'mobi', 'azw', 'azw3'].includes(ext))
     return 7
-  if (['txt', 'md', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv', 'json', 'html', 'conf', 'srt', 'ass', 'ssa', 'vtt'].includes(ext))
+  if (['txt', 'md', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv', 'json', 'html', 'conf', 'srt', 'ass', 'ssa', 'vtt', 'nfo'].includes(ext))
     return 1
   return 99
 }

@@ -3,6 +3,8 @@ import { buildRequestUrl, InfraError, preparePost } from '@115master/shared'
 import { GM_info, GM_xmlhttpRequest } from 'vite-plugin-monkey/dist/client'
 import { gmRequestCache } from '@/utils/cache/gmRequestCache'
 
+type GMRequestOptions = RequestOptions & { maxResponseBytes?: number }
+
 /** 默认请求选项 */
 const DEFAULT_OPTIONS: RequestOptions = {
   cacheStatus: [200],
@@ -30,7 +32,7 @@ export class GMRequest implements IRequest {
 
   async request(
     url: string,
-    _options: RequestOptions = {},
+    _options: GMRequestOptions = {},
   ): Promise<ResponseType> {
     const options = { ...this.options, ..._options }
     const requestUrl = buildRequestUrl(url, options.params, 'set')
@@ -79,6 +81,14 @@ export class GMRequest implements IRequest {
       }
       signal?.addEventListener('abort', handleAbort, { once: true })
 
+      const limit = options.maxResponseBytes
+      function exceedsLimit(bytes: number) {
+        if (limit === undefined || !(bytes > limit))
+          return false
+        fail(new RangeError('响应内容超出大小限制'))
+        return true
+      }
+
       request = GM_xmlhttpRequest({
         method: options.method || 'GET',
         url: requestUrl,
@@ -89,12 +99,23 @@ export class GMRequest implements IRequest {
         responseType: options.responseType,
         nocache: !useCache,
         redirect,
+        onprogress: limit === undefined
+          ? undefined
+          : ({ loaded, total, lengthComputable }) => {
+              if (exceedsLimit(lengthComputable ? Math.max(loaded, total) : loaded))
+                request?.abort()
+            },
         onload: async (rawResponse) => {
           try {
             /** 解析响应头 */
             const headers = this.parseResponseHeaders(
               rawResponse.responseHeaders,
             )
+
+            if (settled || exceedsLimit(Number(headers['content-length'] ?? 0))
+              || (rawResponse.response instanceof ArrayBuffer && exceedsLimit(rawResponse.response.byteLength))) {
+              return
+            }
 
             /** 创建Headers对象 */
             const responseHeaders = new Headers()
@@ -132,7 +153,7 @@ export class GMRequest implements IRequest {
     })
   }
 
-  get(url: string, options?: RequestOptions): Promise<ResponseType> {
+  get(url: string, options?: GMRequestOptions): Promise<ResponseType> {
     return this.request(url, { ...options, method: 'GET' })
   }
 

@@ -1,11 +1,12 @@
 import type { Share } from '@115master/drive115'
 import type { SubtitlePreviewItem } from '@115master/player-features'
 import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
+import type { NfoPreviewState } from './useNfoPreview'
 import type { FileListHandle } from '@/components/FileList/FileList'
 import { SubtitlePreview } from '@115master/player-ui'
 import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Drawer, Empty, errorFeedback, FieldGroup, FieldRow, FileName, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip, useModalMonitor } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
-import { computed, defineComponent, inject, onBeforeMount, onUnmounted, ref, shallowRef, Teleport, watch } from 'vue'
+import { computed, defineComponent, inject, nextTick, onBeforeMount, onUnmounted, ref, shallowRef, Teleport, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { driveHistoryKey } from '@/app/driveHistory'
 import { useSiderFileActions } from '@/app/DriveLayout'
@@ -56,7 +57,9 @@ import { decodeSubtitleText } from '@/utils/encoding'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { openFilesItem } from '@/utils/openFilesItem'
 import { searchFilters, searchIssue } from '@/utils/searchFilters'
+import { NfoPreview } from './NfoPreview'
 import { useDrivePageActions } from './useDrivePageActions'
+import { useDriveNfoPreview } from './useNfoPreview'
 import { usePathMenu } from './usePathMenu'
 import { useDriveSubtitlePreview } from './useSubtitlePreview'
 import './drive.css'
@@ -306,24 +309,61 @@ const Drive = defineComponent({
       items: () => items.value,
       active: () => store.active,
     })
-    const subtitleDrawerWide = useMediaQuery('(min-width: 64rem)')
-    const displayedSubtitlePreview = shallowRef<{ id: string, items: SubtitlePreviewItem[] }>()
-    watch(
-      [subtitlePreview.previewId, subtitlePreview.items],
-      ([id, list]) => {
-        if (id)
-          displayedSubtitlePreview.value = { id, items: list }
-      },
-      { immediate: true, flush: 'sync' },
-    )
-    watch(
-      () => store.active,
-      (active) => {
-        if (!active)
-          displayedSubtitlePreview.value = undefined
-      },
-      { flush: 'sync' },
-    )
+    const filtered = computed(() => Boolean(store.query.type || store.query.suffix || store.query.date || store.query.star) || store.tagIds.length > 0)
+    const nfoPreview = useDriveNfoPreview({
+      active: () => store.active,
+      route: () => store.route.fullPath,
+      items: () => items.value,
+      complete: () => store.nav.area === 'all' && !filtered.value && !store.loading && items.value.length === store.total,
+    })
+    const drawerWide = useMediaQuery('(min-width: 64rem)')
+    type FilePreview
+      = | { kind: 'nfo', state: NfoPreviewState }
+        | { kind: 'subtitle', id: string, items: SubtitlePreviewItem[] }
+
+    const activePreview = computed<FilePreview | undefined>(() => {
+      const state = nfoPreview.state.value
+      if (state)
+        return { kind: 'nfo', state }
+      const id = subtitlePreview.previewId.value
+      return id ? { kind: 'subtitle', id, items: subtitlePreview.items.value } : undefined
+    })
+    const displayedPreview = shallowRef<FilePreview>()
+    watch([activePreview, () => store.active], ([preview, active]) => {
+      if (preview || !active)
+        displayedPreview.value = active ? preview : undefined
+    }, { flush: 'sync' })
+
+    function focusPreviewClose() {
+      void nextTick(() => {
+        document.querySelector<HTMLElement>('[data-app-drive-preview-drawer] .ui-drawer-header__close')?.focus({ preventScroll: true })
+      })
+    }
+
+    function openNfoPreview(item: Share.Entity.FileItem) {
+      const wasOpen = activePreview.value !== undefined
+      if (nfoPreview.open(item)) {
+        subtitlePreview.close(false)
+        if (wasOpen)
+          focusPreviewClose()
+      }
+    }
+
+    function openSubtitlePreview(item: Share.Entity.FilesItem) {
+      const switching = activePreview.value?.kind === 'nfo'
+      if (subtitlePreview.open(item) && switching) {
+        nfoPreview.close(false)
+        focusPreviewClose()
+      }
+    }
+
+    function closePreview() {
+      const focused = Boolean(document.activeElement?.closest('[data-app-drive-preview-drawer]'))
+      if (activePreview.value?.kind === 'nfo')
+        nfoPreview.close(focused)
+      else
+        subtitlePreview.close(focused)
+    }
 
     function openItem(item: Share.Entity.FilesItem) {
       return openFilesItem(item, {
@@ -331,7 +371,8 @@ const Drive = defineComponent({
         alert: opts => modal.alert(opts),
         onOpenVideo: item => prepareVideoIntent(item, 'open'),
         onPreview: preview,
-        onSubtitlePreview: subtitlePreview.open,
+        onNfoPreview: openNfoPreview,
+        onSubtitlePreview: openSubtitlePreview,
         onExtract: actions.extract,
       })
     }
@@ -428,7 +469,6 @@ const Drive = defineComponent({
       onStar: store.changeStar,
     }))
     const onlyStar = computed(() => directoryStar.value && !store.query.type && !store.query.suffix && !store.query.date && !store.tagIds.length)
-    const filtered = computed(() => Boolean(store.query.type || store.query.suffix || store.query.date || store.query.star) || store.tagIds.length > 0)
     const conditions = computed(() => {
       const { option } = filter.value
       return ([
@@ -1122,7 +1162,7 @@ const Drive = defineComponent({
       const searchRecovery = isSearch.value && (store.error || (!store.loading && store.total === 0))
       const videoPreview = store.active && !store.loading && !dragging && !modalActive.value
         && !contextmenuShow.value && !pathMenuShow.value && !blankMenu.value && !moreOpen.value
-        && !search.show.value && !inlineSearch.show.value && !subtitlePreview.previewId.value
+        && !search.show.value && !inlineSearch.show.value && !activePreview.value
       return (
         <FileList
           ref={listRef}
@@ -1165,7 +1205,8 @@ const Drive = defineComponent({
                 asc={store.asc}
                 {...itemProps(item, dragging)}
                 onPreview={() => preview(item)}
-                onSubtitlePreview={subtitlePreview.open}
+                onNfoPreview={openNfoPreview}
+                onSubtitlePreview={openSubtitlePreview}
                 onExtract={actions.extract}
                 transcoding={isActivelyTranscoding(item)}
                 onAccelerate={target => void action.accelerateItem(target)}
@@ -1247,7 +1288,7 @@ const Drive = defineComponent({
     return () => (
       <DndMonitor>
         {{ default: ({ active }: { active: boolean }) => (
-          <Main class="drive-page drive-page--split relative flex h-full flex-col" data-app-drive-subtitle={subtitlePreview.previewId.value ? '' : undefined}>
+          <Main class="drive-page drive-page--split relative flex h-full flex-col" data-app-drive-preview={activePreview.value?.kind}>
             <UploadDropzone
               class="relative flex min-h-0 flex-1 flex-col"
               prompt="松开上传"
@@ -1292,24 +1333,33 @@ const Drive = defineComponent({
             {store.active && (
               <Teleport to="body">
                 <Drawer
-                  open={Boolean(subtitlePreview.previewId.value)}
+                  open={Boolean(activePreview.value)}
                   modal={false}
-                  label="字幕预览"
-                  placement={subtitleDrawerWide.value ? 'end' : 'bottom'}
-                  class="drive-subtitle-preview"
-                  data-app-subtitle-preview=""
-                  onUpdate:open={open => !open && subtitlePreview.close(Boolean(document.activeElement?.closest('[data-app-subtitle-preview]')))}
+                  label={displayedPreview.value?.kind === 'nfo' ? 'NFO 预览' : '字幕预览'}
+                  placement={drawerWide.value ? 'end' : 'bottom'}
+                  class="drive-file-preview"
+                  data-app-drive-preview-drawer=""
+                  data-app-subtitle-preview={displayedPreview.value?.kind === 'subtitle' ? '' : undefined}
+                  onUpdate:open={open => !open && closePreview()}
                   onClosed={() => {
-                    if (!subtitlePreview.previewId.value)
-                      displayedSubtitlePreview.value = undefined
+                    if (!activePreview.value)
+                      displayedPreview.value = undefined
                   }}
                 >
-                  {displayedSubtitlePreview.value && (
+                  {displayedPreview.value?.kind === 'nfo' && (
+                    <NfoPreview
+                      key={displayedPreview.value.state.item.fid}
+                      state={displayedPreview.value.state}
+                      onClose={() => nfoPreview.close()}
+                      onRetry={nfoPreview.retry}
+                    />
+                  )}
+                  {displayedPreview.value?.kind === 'subtitle' && (
                     <SubtitlePreview
                       decodeSubtitleText={decodeSubtitleText}
                       subtitleSourceLabel={subtitleSourceLabel}
-                      items={displayedSubtitlePreview.value.items}
-                      previewId={displayedSubtitlePreview.value.id}
+                      items={displayedPreview.value.items}
+                      previewId={displayedPreview.value.id}
                       load={subtitlePreview.load}
                       onClose={() => subtitlePreview.close()}
                     />

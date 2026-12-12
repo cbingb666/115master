@@ -90,6 +90,7 @@ function mountItem(options: {
   onMore?: (position: { x: number, y: number }) => void
   onVisible?: () => void
   onClick?: (event: MouseEvent) => void
+  onNfoPreview?: (item: Share.Entity.FileItem) => void
   checked?: boolean
   dragPayload?: () => Share.Entity.FilesItem[]
   onChecked?: (checked: boolean) => void
@@ -153,6 +154,25 @@ describe('fileItem', () => {
     name.closest<HTMLElement>('a, button')!.click()
     expect(activate).toHaveBeenCalledOnce()
     root.querySelector<HTMLElement>('#thumbnail')!.click()
+    expect(activate).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['list', 'card'] as const)('%s 的 NFO 文件名可聚焦并用 Enter 或空格打开', (viewType) => {
+    const activate = vi.fn()
+    const root = mountItem({
+      viewType,
+      data: { fc: 1, fid: 'nfo', n: '灯塔来信.NFO', pc: 'example' } as Share.Entity.FileItem,
+      onClick: activate,
+      onNfoPreview: vi.fn(),
+    })
+    const name = root.querySelector<HTMLElement>('[role="button"]')!
+
+    expect(name.getAttribute('href')).toBeNull()
+    expect(name.tabIndex).toBe(0)
+    name.focus()
+    expect(document.activeElement).toBe(name)
+    name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    name.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
     expect(activate).toHaveBeenCalledTimes(2)
   })
 

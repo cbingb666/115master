@@ -97,6 +97,10 @@ export class MockWorld {
     this.addFile({ id: '201', parentId: '100', name: '本地演示.srt', pickcode: 'mock-subtitle', url: '/mock-assets/demo.srt', size: 250 })
     this.addFile({ id: '202', parentId: '101', name: '演示图片.svg', pickcode: 'mock-image', url: '/mock-assets/demo.svg', size: 2048 })
     this.addFile({ id: '203', parentId: '0', name: '欢迎使用本地演示.txt', pickcode: 'mock-readme', url: '/mock-assets/readme.txt', size: 400 })
+    this.addFile({ id: '206', parentId: '103', name: '潮汐来信.nfo', url: '/mock-assets/tide.nfo', size: 1075 })
+    this.addFile({ id: '207', parentId: '103', name: '潮汐来信-poster.svg', url: '/mock-assets/tide-poster.svg', size: 1662 })
+    this.addFile({ id: '208', parentId: '103', name: '潮汐来信-fanart.svg', url: '/mock-assets/tide-fanart.svg', size: 1222 })
+    this.addFile({ id: '209', parentId: '103', name: '发行说明.NFO', url: '/mock-assets/readme.txt', size: 291 })
     fixtures.forEach(file => this.addFile(file))
     this.get('200').labels = ['1']
     this.get('200').starred = true

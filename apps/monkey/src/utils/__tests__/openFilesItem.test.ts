@@ -44,3 +44,21 @@ it('没有字幕预览宿主时不将字幕传给图片预览', async () => {
   expect(context.onPreview).not.toHaveBeenCalled()
   expect(context.alert).toHaveBeenCalledWith(expect.objectContaining({ content: '暂不支持打开该文件类型' }))
 })
+
+it('按扩展名打开 NFO 预览，且同名目录仍导航', async () => {
+  const item = { fc: 1, ico: 'txt', n: '灯塔来信.NFO', pc: 'example', iv: 0, u: '' } as Share.Entity.FilesItem
+  const context = {
+    router: { push: vi.fn() },
+    alert: vi.fn(),
+    onNfoPreview: vi.fn(),
+  }
+
+  await openFilesItem(item, context)
+  expect(context.onNfoPreview).toHaveBeenCalledExactlyOnceWith(item)
+  expect(context.router.push).not.toHaveBeenCalled()
+  expect(context.alert).not.toHaveBeenCalled()
+
+  await openFilesItem({ ...item, fc: 0, cid: '20', ico: 'folder' } as Share.Entity.FilesItem, context)
+  expect(context.onNfoPreview).toHaveBeenCalledOnce()
+  expect(context.router.push).toHaveBeenCalledExactlyOnceWith('/drive/20')
+})

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300" width="400" height="600">
+<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#1e4659"/><stop offset=".36" stop-color="#89b5b5"/><stop offset=".61" stop-color="#feb383"/><stop offset="1" stop-color="#df6546"/></linearGradient><linearGradient id="sea" x2=".2" y2="1"><stop stop-color="#5e9294"/><stop offset="1" stop-color="#122c42"/></linearGradient></defs>
+<rect width="200" height="300" fill="url(#sky)"/><circle cx="68" cy="149" r="33" fill="#ffedba"/>
+<path d="m0 153 25 4 10 6 23 3 14 10 34 7H0" fill="#486071"/><path d="M0 174h200v126H0z" fill="url(#sea)"/>
+<path d="M45 177h45m-39 4h39m-42 6h25m-35 6h46m-25 8h12m-41 7h36m-9 8h8" stroke="#fedda2" stroke-width="2"/>
+<path d="m143 115-124 32 124-26z" fill="#fffbc5" opacity=".66"/>
+<path d="m131 162 6-42h12l4 42" fill="#ffe5be"/><path d="m145 121 1 41h8l-5-41m-14-10h16l-8-7zm-2 9h20v4h-20zm4-9v9m12-9v9" stroke="#162d3c" fill="#172e3c"/>
+<path d="M132 151v-9h19v9" fill="#c45539"/><circle cx="143" cy="116" r="4" fill="#ffefac"/>
+<path d="m200 142-26 8-12 11-36-3-17 11 5 7-21 3-12 14 41 9-32 21-47 11L0 219v81h200" fill="#142d39"/>
+<path d="m0 239 50 9 27-14 43-8 13-19 28-8 39-12v113H0" fill="#102431"/>
+<path d="m36 108q5-3 8 2 1-5 6-6m9-8q4-2 7 1 1-4 6-4m-39-7q4-1 6 2 1-4 5-4" fill="none" stroke="#263c4d" stroke-width="1.6"/>
+<g fill="#fff4db" text-anchor="middle"><text x="103" y="54" font-size="26" font-family="serif" letter-spacing="6">潮汐来信</text><text x="100" y="72" font-size="8" letter-spacing="2">LETTERS AT LOW TIDE</text><text x="100" y="278" font-size="8" letter-spacing="4">二〇二五</text></g>
+</svg>

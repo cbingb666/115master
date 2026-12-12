@@ -17,6 +17,7 @@ interface UseFileItemOptions {
   asc?: Share.Base.Sorter['asc']
   onPreview?: (data: Share.Entity.FilesItem) => void
   onOpenVideo?: (data: Share.Entity.FilesItem) => void
+  onNfoPreview?: (data: Share.Entity.FileItem) => void
   onSubtitlePreview?: (data: Share.Entity.FilesItem) => void
   onExtract?: (data: Share.Entity.FilesItem) => void | Promise<void>
 }
@@ -82,6 +83,7 @@ export function useFileItem(options: UseFileItemOptions) {
       alert: opts => modal.alert(opts),
       onOpenVideo: options.onOpenVideo,
       onPreview: preview,
+      onNfoPreview: options.onNfoPreview,
       onSubtitlePreview: options.onSubtitlePreview,
       onExtract: options.onExtract,
     })

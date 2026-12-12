@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<movie>
+  <title>潮汐来信</title>
+  <originaltitle>Letters at Low Tide</originaltitle>
+  <premiered>2025-09-12</premiered>
+  <country>中国</country>
+  <runtime>108</runtime>
+  <ratings>
+    <rating name="示例评分" max="10" default="true">
+      <value>8.6</value>
+    </rating>
+  </ratings>
+  <genre>剧情</genre>
+  <genre>悬疑</genre>
+  <plot>灯塔即将停用，守塔人在礁石间捡到一袋旧信。收件人都住在岛上，邮戳却是明天的日期。</plot>
+  <director>余汐</director>
+  <actor><name>沈芦</name><role>守塔人</role></actor>
+  <actor><name>陆青屿</name><role>邮递员</role></actor>
+  <studio>望潮电影社</studio>
+  <thumb aspect="poster">潮汐来信-poster.svg</thumb>
+  <fileinfo>
+    <streamdetails>
+      <video><codec>HEVC</codec><width>3840</width><height>2160</height></video>
+      <audio><codec>AC3</codec><channels>6</channels><language>中文</language></audio>
+      <subtitle><language>简体中文</language></subtitle>
+    </streamdetails>
+  </fileinfo>
+</movie>
