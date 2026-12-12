@@ -14,8 +14,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 jobs:
   ci:
@@ -36,6 +35,9 @@ jobs:
       - run: pnpm exec turbo run test --filter=@115master/mcp...
 
   release:
+    permissions:
+      contents: write
+      id-token: write
     name: Publish @115master/mcp
     needs: ci
     runs-on: ubuntu-latest
@@ -49,7 +51,14 @@ jobs:
           cache: mcp
 
       - name: Version Packages
-        run: pnpm exec changeset version --ignore @115master/monkey
+        run: |
+          args=()
+          for manifest in apps/*/package.json packages/*/package.json; do
+            if [[ "$manifest" != packages/mcp/package.json ]]; then
+              args+=(--ignore "$(node -p "require('./$manifest').name")")
+            fi
+          done
+          pnpm exec changeset version "${args[@]}"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -59,7 +68,7 @@ jobs:
           VERSION=$(node -p "require('./packages/mcp/package.json').version")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=@115master/mcp@$VERSION" >> "$GITHUB_OUTPUT"
-          if [ -n "$(git status --porcelain .changeset packages/mcp/package.json packages/mcp/CHANGELOG.md)" ]; then
+          if [ -n "$(git status --porcelain packages/mcp/package.json)" ]; then
             echo "has_version_changes=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_version_changes=false" >> "$GITHUB_OUTPUT"
@@ -98,6 +107,20 @@ jobs:
             echo "- 构建与 tarball 校验已通过，未推送到 npm 或 Git。"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Commit Version Changes and Create Tag
+        if: inputs.dry_run != true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if [ "${{ steps.target.outputs.has_version_changes }}" = "true" ]; then
+            git add .changeset packages/mcp/package.json
+            if [ -f packages/mcp/CHANGELOG.md ]; then
+              git add packages/mcp/CHANGELOG.md
+            fi
+            git commit -m "release(mcp): v${{ steps.target.outputs.version }}"
+          fi
+          git tag -a "${{ steps.target.outputs.tag }}" -m "${{ steps.target.outputs.tag }}"
+
       - name: Publish to npm
         if: inputs.dry_run != true
         env:
@@ -111,22 +134,15 @@ jobs:
           else
             echo "🔐 NPM_TOKEN not set; attempting npm Trusted Publishing (OIDC)"
           fi
-          pnpm release
+          pnpm release --no-git-tag
 
-      - name: Commit Version Changes and Push Tags
+      - name: Push Release
         if: inputs.dry_run != true
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
           if [ "${{ steps.target.outputs.has_version_changes }}" = "true" ]; then
-            git add .changeset packages/mcp/package.json
-            if [ -f packages/mcp/CHANGELOG.md ]; then
-              git add packages/mcp/CHANGELOG.md
-            fi
-            git commit -m "release(mcp): v${{ steps.target.outputs.version }}"
-            git push origin HEAD:main --follow-tags
+            git push --atomic origin HEAD:main "refs/tags/${{ steps.target.outputs.tag }}"
           else
-            git push origin "${{ steps.target.outputs.tag }}"
+            git push origin "refs/tags/${{ steps.target.outputs.tag }}"
           fi
 
       - name: Release Summary

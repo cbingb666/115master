@@ -8,7 +8,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   ci:
@@ -26,6 +26,11 @@ jobs:
       - run: pnpm test
 
   release:
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      notes: ${{ steps.notes.outputs.body }}
     name: Release
     needs: ci
     runs-on: ubuntu-latest
@@ -107,17 +112,23 @@ jobs:
             apps/monkey/dist/115master.user.js
             apps/monkey/dist/115master.meta.js
 
+  notify:
+    needs: release
+    permissions: {}
+    runs-on: ubuntu-latest
+    steps:
       - name: Notify Telegram
-        if: success()
-        uses: appleboy/telegram-action@master
-        with:
-          to: ${{ secrets.TELEGRAM_CHAT_ID }}
-          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          format: markdown
-          disable_web_page_preview: true
-          message: |
-            🚀 *115Master v${{ steps.version.outputs.version }}* Released! -- From Bot
-
-            ${{ steps.notes.outputs.body }}
-
-            [GitHub Release](https://github.com/${{ github.repository }}/releases/tag/v${{ steps.version.outputs.version }}) | [Install Script](https://github.com/${{ github.repository }}/releases/download/v${{ steps.version.outputs.version }}/115master.user.js)
+        env:
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          VERSION: ${{ needs.release.outputs.version }}
+          NOTES: ${{ needs.release.outputs.notes }}
+        run: |
+          base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases"
+          message=$(printf '🚀 115Master v%s Released! -- From Bot\n\n%s\n\nGitHub Release %s/tag/v%s\nInstall Script %s/download/v%s/115master.user.js' \
+            "$VERSION" "$NOTES" "$base" "$VERSION" "$base" "$VERSION")
+          curl --fail --silent --show-error --max-time 30 \
+            --data-urlencode "chat_id=$CHAT_ID" \
+            --data-urlencode "text=$message" \
+            --data-urlencode 'disable_web_page_preview=true' \
+            "https://api.telegram.org/bot$BOT_TOKEN/sendMessage" >/dev/null
