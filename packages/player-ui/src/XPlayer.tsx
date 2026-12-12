@@ -348,11 +348,7 @@ export default defineComponent({
         )
       }
 
-      if (source.recovery.value?.kind === 'switching')
-        return <Loading label="正在切换播放方式" showBandwidth={false} />
-
-      const core = playerCore.value
-      return core?.isLoading && core.manualStart !== 'ready' && !ctx.progressBar.isVideoPreviewVisible.value ? <Loading /> : null
+      return <Loading />
     }
 
     function renderViewport() {

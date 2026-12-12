@@ -1,11 +1,11 @@
 import { PlayerCoreType } from '@115master/player-session'
-import { defineComponent } from 'vue'
+import { defineComponent, Teleport } from 'vue'
 import { usePlayerContext } from '../../hooks/usePlayerProvide'
 import styles from './style.module.css'
 
 export function LoadingAnimation({ label, bandwidth }: { label: string, bandwidth?: number }) {
   return (
-    <div class="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2 drop-shadow-xl/30">
+    <div class="pointer-events-none absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2 drop-shadow-xl/30">
       <div class="inline-flex items-center justify-between gap-2.5" role="status" aria-label={label}>
         <span aria-hidden="true" class={['h-2.5 w-2.5 rounded-full bg-white', styles['loading-dot-bounce'], styles['loading-dot-delay-1']]} />
         <span aria-hidden="true" class={['h-2.5 w-2.5 rounded-full bg-white', styles['loading-dot-bounce'], styles['loading-dot-delay-2']]} />
@@ -23,17 +23,27 @@ export function LoadingAnimation({ label, bandwidth }: { label: string, bandwidt
 }
 
 export default defineComponent({
-  props: {
-    label: { type: String, default: '正在缓冲' },
-    showBandwidth: { type: Boolean, default: true },
-  },
-  setup(props) {
-    const { playerCore } = usePlayerContext()
+  setup() {
+    const { pictureInPicture, playerCore, progressBar, source } = usePlayerContext()
     return () => {
-      const bandwidth = props.showBandwidth && playerCore.value?.type === PlayerCoreType.AvPlayer
-        ? playerCore.value.stats?.bandwidth ?? 0
+      const host = pictureInPicture.overlayHost.value
+      const switching = source.recovery.value?.kind === 'switching'
+      const core = playerCore.value
+      const buffering = core?.isLoading && core.manualStart !== 'ready'
+        && (!!host || !progressBar.isVideoPreviewVisible.value)
+      if (!switching && !buffering)
+        return null
+
+      const bandwidth = !switching && core?.type === PlayerCoreType.AvPlayer
+        ? core.stats?.bandwidth ?? 0
         : 0
-      return <LoadingAnimation label={props.label} bandwidth={bandwidth > 0 ? Math.round(bandwidth / 1024 / 1024 * 100) / 100 : undefined} />
+      const animation = (
+        <LoadingAnimation
+          label={switching ? '正在切换播放方式' : '正在缓冲'}
+          bandwidth={bandwidth > 0 ? Math.round(bandwidth / 1024 / 1024 * 100) / 100 : undefined}
+        />
+      )
+      return host ? <Teleport to={host}>{animation}</Teleport> : animation
     }
   },
 })
