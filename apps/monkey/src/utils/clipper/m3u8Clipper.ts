@@ -1,4 +1,5 @@
 import type { FrameData, FrameRequest, FrameTicket } from './DecoderFlow'
+import type { HlsOpenOptions } from './io/HlsIO'
 import type { Logger } from '@/utils/logger'
 import { appLogger } from '@/utils/logger'
 import { DecoderFlow } from './DecoderFlow'
@@ -7,12 +8,6 @@ import { HlsIO } from './io/HlsIO'
 export type { FrameRequest, FrameTicket } from './DecoderFlow'
 
 const TIMEOUT_MS = 5000
-
-interface M3U8ClipperOptions {
-  url: string
-  headers?: Record<string, string>
-  fetchOptions?: RequestInit
-}
 
 export interface FrameBatch {
   readonly frames: readonly FrameTicket[]
@@ -32,7 +27,7 @@ export class M3U8ClipperNew {
   protected logger = appLogger.sub('M3U8ClipperNew')
   private flows = new Set<DecoderFlow>()
 
-  constructor(private options: M3U8ClipperOptions) {
+  constructor(private options: HlsOpenOptions) {
     this.logger.enableSilentMode()
   }
 
@@ -59,6 +54,8 @@ export class M3U8ClipperNew {
     const segment = segments[0]
     if (!segment || segments.some(candidate => candidate !== segment))
       throw new RangeError('Batch samples must belong to one segment')
+    if (!segment.presentationTimeline && !firstFramePriority)
+      throw new Error('未校准展示时间轴时只能提取分片首帧')
     const flow = new DecoderFlow({
       requests,
       baseTime: segment.timestamp,

@@ -9,13 +9,15 @@ import { FetchIO } from './FetchIO'
 /**
  * 请求信息
  */
-interface FetchInfo {
+export interface HlsOpenOptions {
   /** 请求 URL */
   url: string
   /** 请求头 */
   headers?: Record<string, string>
   /** 请求选项 */
   fetchOptions?: RequestInit
+  /** 默认校准展示时间轴。只取分片首帧时可按清单定位，跳过校准下载。 */
+  timelineMode?: 'presentation' | 'segment'
 }
 
 /**
@@ -28,10 +30,8 @@ export type Segment = M3U8Segment & {
   timestamp: number
   /** 分段结束时间 */
   endTime: number
-  presentationTimeline: PresentationTimeline
+  presentationTimeline?: PresentationTimeline
 }
-
-type UncalibratedSegment = Omit<Segment, 'presentationTimeline'>
 
 /**
  * HlsIO 类 - 负责从URL获取指定范围的视频数据
@@ -39,7 +39,7 @@ type UncalibratedSegment = Omit<Segment, 'presentationTimeline'>
  */
 export class HlsIO extends FetchIO {
   /** 请求信息 */
-  info: FetchInfo | undefined
+  info: HlsOpenOptions | undefined
 
   /** 当前分片索引 */
   segmentIndex = 0
@@ -59,7 +59,7 @@ export class HlsIO extends FetchIO {
    * 打开
    * @param info 请求信息
    */
-  async open(info: FetchInfo, signal?: AbortSignal): Promise<void> {
+  async open(info: HlsOpenOptions, signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted()
     this.info = info
     const abort = () => this.controller.abort(signal?.reason)
@@ -129,7 +129,7 @@ export class HlsIO extends FetchIO {
       throw new Error('未获取到可用的视频播放源')
     let endMicroseconds = 0
     let fractionalMicroseconds = 0
-    const uncalibratedSegments = parser.manifest.segments.map((segment) => {
+    const segments: Segment[] = parser.manifest.segments.map((segment) => {
       const startMicroseconds = endMicroseconds
       const exactDuration = timeUtils.secondsToMicroseconds(segment.duration, 'none') + fractionalMicroseconds
       const durationMicroseconds = timeUtils.roundTimestamp(exactDuration)
@@ -143,23 +143,24 @@ export class HlsIO extends FetchIO {
         url: new URL(segment.uri, this.info?.url).href,
       }
     })
-    const timelines = new Map<number, PresentationTimeline>()
-    const segments: Segment[] = []
-    for (const segment of uncalibratedSegments) {
-      const sequence = segment.timeline ?? 0
-      let presentationTimeline = timelines.get(sequence)
-      if (!presentationTimeline) {
-        presentationTimeline = await this.readPresentationTimeline(segment)
-        timelines.set(sequence, presentationTimeline)
+    if (this.info.timelineMode !== 'segment') {
+      const timelines = new Map<number, PresentationTimeline>()
+      for (const segment of segments) {
+        const sequence = segment.timeline ?? 0
+        let timeline = timelines.get(sequence)
+        if (!timeline) {
+          timeline = await this.readPresentationTimeline(segment)
+          timelines.set(sequence, timeline)
+        }
+        segment.presentationTimeline = timeline
       }
-      segments.push({ ...segment, presentationTimeline })
     }
     this.controller.signal.throwIfAborted()
     this.segments = segments
     this.duration = timeUtils.microsecondsToSeconds(endMicroseconds)
   }
 
-  private async readPresentationTimeline(segment: UncalibratedSegment): Promise<PresentationTimeline> {
+  private async readPresentationTimeline(segment: Segment): Promise<PresentationTimeline> {
     const controller = new AbortController()
     const abort = () => controller.abort(this.controller.signal.reason)
     this.controller.signal.addEventListener('abort', abort, { once: true })
