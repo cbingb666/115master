@@ -11,7 +11,9 @@ class AmfReader {
     this.view = new DataView(data.buffer, data.byteOffset, data.byteLength)
   }
 
-  value(): AmfValue {
+  value(depth = 0): AmfValue {
+    if (depth > 32)
+      throw new RangeError('Too many nested AMF values')
     const typeOffset = this.offset
     const type = this.uint8()
     switch (type) {
@@ -26,7 +28,7 @@ class AmfReader {
       case 4:
         return this.string(this.uint16())
       case 3:
-        return this.object()
+        return this.object(depth)
       case 5:
         return null
       case 6:
@@ -35,12 +37,12 @@ class AmfReader {
       case 7:
         return this.uint16()
       case 8:
-        return this.object(this.uint32())
+        return this.object(depth, this.uint32())
       case 10: {
         const count = this.uint32()
         const values: AmfValue[] = []
         for (let index = 0; index < count; index++)
-          values.push(this.value())
+          values.push(this.value(depth + 1))
         return values
       }
       case 11: {
@@ -82,7 +84,7 @@ class AmfReader {
     return value
   }
 
-  private object(count = Infinity): AmfObject {
+  private object(depth: number, count = Infinity): AmfObject {
     const entries: [string, AmfValue][] = []
     while (entries.length < count) {
       const length = this.uint16()
@@ -91,7 +93,7 @@ class AmfReader {
         return Object.fromEntries(entries)
       }
       const name = this.string(length)
-      entries.push([name, this.value()])
+      entries.push([name, this.value(depth + 1)])
     }
     this.offset += 3
     return Object.fromEntries(entries)

@@ -148,28 +148,51 @@ export class HlsIO extends FetchIO {
         url: new URL(segment.uri, this.info?.url).href,
       }
     })
-    if (this.info.timelineMode !== 'segment') {
-      const timelines = new Map<number, PresentationTimeline>()
-      for (const segment of segments) {
-        const sequence = segment.timeline ?? 0
-        let timeline = timelines.get(sequence)
-        if (!timeline) {
-          timeline = await this.readPresentationTimeline(segment)
-          timelines.set(sequence, timeline)
-        }
-        segment.presentationTimeline = timeline
-      }
-    }
+    if (this.info.timelineMode !== 'segment')
+      await this.calibrateTimelines(segments)
     this.controller.signal.throwIfAborted()
     this.segments = segments
     this.duration = timeUtils.microsecondsToSeconds(endMicroseconds)
   }
 
-  private async readPresentationTimeline(segment: Segment): Promise<PresentationTimeline> {
-    const controller = new AbortController()
-    const abort = () => controller.abort(this.controller.signal.reason)
+  private async calibrateTimelines(segments: Segment[]) {
+    const groups = new Map<number, Segment[]>()
+    for (const segment of segments) {
+      const sequence = segment.timeline ?? 0
+      const group = groups.get(sequence)
+      if (group)
+        group.push(segment)
+      else
+        groups.set(sequence, [segment])
+    }
+
+    /** 每条连续时间轴只读一次首分片，同时限制并发下载和解复用器数量。 */
+    const pending = groups.values()
+    const batch = new AbortController()
+    const abort = () => batch.abort(this.controller.signal.reason)
     this.controller.signal.addEventListener('abort', abort, { once: true })
-    if (this.controller.signal.aborted)
+    const calibrate = async () => {
+      for (let item = pending.next(); !item.done; item = pending.next()) {
+        batch.signal.throwIfAborted()
+        const timeline = await this.readPresentationTimeline(item.value[0], batch.signal)
+        for (const segment of item.value)
+          segment.presentationTimeline = timeline
+      }
+    }
+    try {
+      await Promise.all(Array.from({ length: Math.min(groups.size, 3) }, calibrate))
+    }
+    finally {
+      this.controller.signal.removeEventListener('abort', abort)
+      batch.abort()
+    }
+  }
+
+  private async readPresentationTimeline(segment: Segment, signal: AbortSignal): Promise<PresentationTimeline> {
+    const controller = new AbortController()
+    const abort = () => controller.abort(signal.reason)
+    signal.addEventListener('abort', abort, { once: true })
+    if (signal.aborted)
       abort()
     const timer = setTimeout(() => controller.abort(new DOMException('视频时间轴校准超时', 'TimeoutError')), 5000)
     const interrupted = new Promise<never>((_resolve, reject) => {
@@ -209,7 +232,7 @@ export class HlsIO extends FetchIO {
     }
     finally {
       clearTimeout(timer)
-      this.controller.signal.removeEventListener('abort', abort)
+      signal.removeEventListener('abort', abort)
       demuxer?.destroy()
     }
   }

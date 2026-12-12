@@ -3,10 +3,22 @@ import { DemuxEvents, Events } from './events.js'
 
 type BoxFields = Record<string, unknown>
 type Mp4Box = BoxFields & { size: number, type: string }
-type BoxReader = (data: Uint8Array, view: DataView) => BoxFields
+interface ParseBudget {
+  samples: number
+}
+type BoxReader = (data: Uint8Array, view: DataView, budget: ParseBudget, depth: number) => BoxFields
+
+/** A trun may inherit all sample fields, so input byte length alone cannot bound its expansion. */
+const MAX_SAMPLES = 262_144
+const MAX_DEPTH = 32
 
 const MP4_EPOCH = Date.UTC(1904, 0, 1)
 const CONTAINER_TYPES = new Set(['dinf', 'mdia', 'minf', 'moof', 'moov', 'mvex', 'stbl', 'traf', 'trak'])
+
+function checkTable(view: DataView, start: number, count: number, stride: number) {
+  if (start + count * stride > view.byteLength)
+    throw new RangeError('Truncated MP4 table')
+}
 
 function fourCC(data: Uint8Array, offset: number) {
   return String.fromCharCode(data[offset], data[offset + 1], data[offset + 2], data[offset + 3])
@@ -58,7 +70,7 @@ function brandBox(data: Uint8Array, view: DataView) {
 const readers: Partial<Record<string, BoxReader>> = {
   'ftyp': brandBox,
   'styp': brandBox,
-  avc1(data, view) {
+  avc1(data, view, budget, depth) {
     return {
       dataReferenceIndex: view.getUint16(6),
       width: view.getUint16(24),
@@ -67,7 +79,7 @@ const readers: Partial<Record<string, BoxReader>> = {
       vertresolution: view.getUint16(32) + view.getUint16(34) / 16,
       frameCount: view.getUint16(40),
       depth: view.getUint16(74),
-      config: parseBoxes(data.subarray(78)),
+      config: parseBoxes(data.subarray(78), budget, depth + 1),
     }
   },
   avcC(data, view) {
@@ -77,6 +89,7 @@ const readers: Partial<Record<string, BoxReader>> = {
       for (let index = 0; index < count; index++) {
         const length = view.getUint16(offset)
         offset += 2
+        checkTable(view, offset, length, 1)
         sets.push(Uint8Array.from(data.subarray(offset, offset + length)))
         offset += length
       }
@@ -89,8 +102,8 @@ const readers: Partial<Record<string, BoxReader>> = {
       profileCompatibility: data[2],
       avcLevelIndication: data[3],
       lengthSizeMinusOne: data[4] & 3,
-      sps: parameterSets(data[5] & 31),
-      pps: parameterSets(data[offset++]),
+      sps: parameterSets(view.getUint8(5) & 31),
+      pps: parameterSets(view.getUint8(offset++)),
     }
   },
   btrt(_data, view) {
@@ -118,14 +131,20 @@ const readers: Partial<Record<string, BoxReader>> = {
       },
     }
   },
-  dref(data) {
-    return { ...fullBox(data), dataReferences: parseBoxes(data.subarray(8)) }
+  dref(data, _view, budget, depth) {
+    return { ...fullBox(data), dataReferences: parseBoxes(data.subarray(8), budget, depth + 1) }
   },
   hdlr(data) {
-    let name = ''
-    for (let offset = 24; offset < data.length && data[offset] !== 0; offset++)
-      name += String.fromCharCode(data[offset])
-    return { ...fullBox(data), handlerType: fourCC(data, 8), name: decodeURIComponent(decodeURIComponent(name)) }
+    const end = data.indexOf(0, 24)
+    let name = new TextDecoder().decode(data.subarray(24, end < 0 ? undefined : end))
+    // Some encoders percent-escape the UTF-8 name. A literal percent is valid too.
+    try {
+      name = decodeURIComponent(name)
+    }
+    catch {
+      // Keep the original name.
+    }
+    return { ...fullBox(data), handlerType: fourCC(data, 8), name }
   },
   mdhd(data, view) {
     const language = view.getUint16(data[0] === 1 ? 32 : 20)
@@ -138,13 +157,13 @@ const readers: Partial<Record<string, BoxReader>> = {
   mfhd(data) {
     return { ...fullBox(data), sequenceNumber: (data[4] << 24) | (data[5] << 16) | (data[6] << 8) | data[7] }
   },
-  mp4a(data, view) {
+  mp4a(data, view, budget, depth) {
     return {
       dataReferenceIndex: view.getUint16(6),
       channelcount: view.getUint16(16),
       samplesize: view.getUint16(18),
       samplerate: view.getUint32(24) / 65536,
-      streamDescriptor: data.length > 28 ? parseBoxes(data.subarray(28))[0] : undefined,
+      streamDescriptor: data.length > 28 ? parseBoxes(data.subarray(28), budget, depth + 1)[0] : undefined,
     }
   },
   mvhd(data, view) {
@@ -171,6 +190,7 @@ const readers: Partial<Record<string, BoxReader>> = {
   },
   sidx(data, view) {
     const count = view.getUint16(22)
+    checkTable(view, 24, count, 12)
     const references = []
     for (let index = 0; index < count; index++) {
       const offset = 24 + 12 * index
@@ -196,6 +216,7 @@ const readers: Partial<Record<string, BoxReader>> = {
   },
   stco(data, view) {
     const entryCount = view.getUint32(4)
+    checkTable(view, 8, entryCount, 4)
     const chunkOffsets = []
     for (let index = 0; index < entryCount; index++)
       chunkOffsets.push(view.getUint32(8 + 4 * index))
@@ -203,6 +224,7 @@ const readers: Partial<Record<string, BoxReader>> = {
   },
   stsc(data, view) {
     const count = view.getUint32(4)
+    checkTable(view, 8, count, 12)
     const sampleToChunks = []
     for (let index = 0; index < count; index++) {
       const offset = 8 + 12 * index
@@ -214,8 +236,8 @@ const readers: Partial<Record<string, BoxReader>> = {
     }
     return { ...fullBox(data), sampleToChunks }
   },
-  stsd(data) {
-    return { ...fullBox(data), boxes: parseBoxes(data.subarray(8)) }
+  stsd(data, _view, budget, depth) {
+    return { ...fullBox(data), boxes: parseBoxes(data.subarray(8), budget, depth + 1) }
   },
   stsz(data, view) {
     const entries = []
@@ -225,6 +247,7 @@ const readers: Partial<Record<string, BoxReader>> = {
   },
   stts(data, view) {
     const count = view.getUint32(4)
+    checkTable(view, 8, count, 8)
     const timeToSamples = []
     for (let index = 0; index < count; index++) {
       const offset = 8 + 8 * index
@@ -284,10 +307,13 @@ const readers: Partial<Record<string, BoxReader>> = {
       sampleDegradationPriority: view.getUint16(22),
     }
   },
-  trun(data, view) {
+  trun(data, view, budget) {
     const samples: BoxFields[] = []
     const fields: BoxFields = { ...fullBox(data), samples }
     const count = view.getUint32(4)
+    if (count > budget.samples)
+      throw new RangeError('Too many MP4 samples')
+    budget.samples -= count
     let offset = 8
     function nextWord() {
       const word = view.getUint32(offset)
@@ -295,6 +321,8 @@ const readers: Partial<Record<string, BoxReader>> = {
       return word
     }
     function nextFlags() {
+      if (offset + 4 > data.length)
+        throw new RangeError('Truncated sample flags')
       const flags = sampleFlags(data, offset)
       offset += 4
       return flags
@@ -323,21 +351,29 @@ const readers: Partial<Record<string, BoxReader>> = {
   'vmhd': fullBox,
 }
 
-function parseBoxes(data: Uint8Array): Mp4Box[] {
+function parseBoxes(data: Uint8Array, budget: ParseBudget, depth = 0): Mp4Box[] {
+  if (depth > MAX_DEPTH)
+    throw new RangeError('Too many nested MP4 boxes')
   const boxes: Mp4Box[] = []
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
   let offset = 0
   while (offset < data.length) {
+    if (data.length - offset < 8)
+      throw new RangeError('Truncated MP4 header')
     const size = view.getUint32(offset)
     const type = fourCC(data, offset + 4)
-    const end = size > 1 ? offset + size : data.length
-    const contents = data.subarray(offset + 8, end)
+    const headerSize = size === 1 ? 16 : 8
+    const boxSize = size === 1 ? Number(view.getBigUint64(offset + 8)) : size
+    const end = size === 0 ? data.length : offset + boxSize
+    if (end > data.length || end < offset + headerSize)
+      throw new RangeError('Invalid MP4 box size')
+    const contents = data.subarray(offset + headerSize, end)
     const reader = readers[type]
     let fields: BoxFields
     if (CONTAINER_TYPES.has(type))
-      fields = { boxes: parseBoxes(contents) }
+      fields = { boxes: parseBoxes(contents, budget, depth + 1) }
     else if (reader)
-      fields = reader(contents, new DataView(contents.buffer, contents.byteOffset, contents.byteLength))
+      fields = reader(contents, new DataView(contents.buffer, contents.byteOffset, contents.byteLength), budget, depth)
     else
       fields = { data: contents }
     boxes.push({ ...fields, size, type })
@@ -361,7 +397,17 @@ export class MP4Demux extends DemuxEvents {
     const data = ArrayBuffer.isView(buffer) ? buffer : new Uint8Array(buffer)
     if (this.options.debug)
       console.debug('MP4 data received', { byteLength: data.byteLength })
-    this.emit('data', parseBoxes(data))
+    let boxes: Mp4Box[]
+    try {
+      boxes = parseBoxes(data, { samples: MAX_SAMPLES })
+    }
+    catch (error) {
+      if (!(error instanceof RangeError))
+        throw error
+      this.emit(Events.ERROR, error)
+      return
+    }
+    this.emit('data', boxes)
   }
 
   override reset() {
