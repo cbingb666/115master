@@ -67,9 +67,11 @@ export const routes: RouteRecordRaw[] = [
     path: '/video/:pickCode',
     component: loadVideoPage,
   },
-  {
-    name: 'test',
-    path: '/test',
-    component: () => import('../pages/test/TestPage'),
-  },
+  ...(import.meta.env.DEV
+    ? [{
+        name: 'test',
+        path: '/test',
+        component: () => import('../pages/test/TestPage'),
+      }]
+    : []),
 ]

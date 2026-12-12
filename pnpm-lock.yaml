@@ -67,12 +67,18 @@ importers:
       '@115master/player-ui':
         specifier: workspace:*
         version: link:../../packages/player-ui
+      '@115master/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@115master/subtitle-source':
         specifier: workspace:*
         version: link:../../packages/subtitle-source
       '@115master/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@115master/utils':
+        specifier: workspace:*
+        version: link:../../packages/utils
       '@iconify/vue':
         specifier: ^5.0.0
         version: 5.0.0(vue@3.5.27(typescript@5.9.3))
@@ -88,18 +94,12 @@ importers:
       '@vueuse/router':
         specifier: ^14.1.0
         version: 14.2.1(vue-router@4.6.4(vue@3.5.27(typescript@5.9.3)))(vue@3.5.27(typescript@5.9.3))
-      big-integer:
-        specifier: ^1.6.52
-        version: 1.6.52
       blueimp-md5:
         specifier: ^2.19.0
         version: 2.19.0
       chardet:
         specifier: 2.2.0
         version: 2.2.0
-      core-js:
-        specifier: ^3.12.1
-        version: 3.51.0
       dayjs:
         specifier: ^1.11.13
         version: 1.11.19
@@ -140,15 +140,9 @@ importers:
       '@115master/eslint-config':
         specifier: workspace:*
         version: link:../../packages/eslint-config
-      '@115master/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
       '@115master/tsconfig':
         specifier: workspace:*
         version: link:../../packages/tsconfig
-      '@115master/utils':
-        specifier: workspace:*
-        version: link:../../packages/utils
       '@iconify-json/ion':
         specifier: ^1.2.7
         version: 1.2.7
@@ -2947,10 +2941,6 @@ packages:
 
   bidi-js@1.0.3:
     resolution: {integrity: sha512-RKshQI1R3YQ+n9YJz2QQ147P66ELpa1FQEg20Dk8oW9t2KgLbpDLLp9aGZ7y8WHSshDknG0bknqGw5/tyCs5tw==}
-
-  big-integer@1.6.52:
-    resolution: {integrity: sha512-QxD8cf2eVqJOOz63z6JIN9BzvVs/dlySa5HGSBH5xtR8dPteIRQnBxxKqkNTiT6jbDTF6jAfrd4oMcND9RGbQg==}
-    engines: {node: '>=0.6'}
 
   birpc@2.9.0:
     resolution: {integrity: sha512-KrayHS5pBi69Xi9JmvoqrIgYGDkD6mcSe/i6YKi3w5kekCLzrX4+nawcXqrj2tIp50Kw/mT/s3p+GVK0A0sKxw==}
@@ -7723,8 +7713,6 @@ snapshots:
   bidi-js@1.0.3:
     dependencies:
       require-from-string: 2.0.2
-
-  big-integer@1.6.52: {}
 
   birpc@2.9.0: {}
 

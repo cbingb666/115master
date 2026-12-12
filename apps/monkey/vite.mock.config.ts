@@ -57,7 +57,15 @@ export default defineConfig({
       name: 'mock-local-libmedia',
       configureServer(server) {
         server.middlewares.use(libmediaBaseUrl, async (request, response, next) => {
-          const path = resolve(libmedia, `.${decodeURIComponent((request.url ?? '/').split('?')[0])}`)
+          let path: string
+          try {
+            path = resolve(libmedia, `.${decodeURIComponent((request.url ?? '/').split('?')[0])}`)
+          }
+          catch {
+            response.statusCode = 400
+            response.end()
+            return
+          }
           const isPlayer = path === avPlayerEntry
           const isWasm = path.startsWith(`${wasm}${sep}`) && path.endsWith('.wasm')
           if (!isPlayer && !isWasm) {
