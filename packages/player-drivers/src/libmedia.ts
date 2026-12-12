@@ -4,6 +4,9 @@ import manifest from '../package.json' with { type: 'json' }
 export const libmediaPackage = '@cbingb666/libmedia'
 export const libmediaVersion = manifest.dependencies[libmediaPackage]
 
+// Pin the same avplayer.js bytes for the CDN and local mirrors.
+export const avPlayerIntegrity = 'sha256-8y8LkwwUHTAQXt4KGdwTXkYmkJdweUDAfQ+BhKfeYts='
+
 const defaultBaseUrl = `https://fastly.jsdelivr.net/npm/${libmediaPackage}@${libmediaVersion}`
 
 type AvPlayerModule = Pick<typeof import('@libmedia/avplayer'), 'default' | 'Events'>
@@ -42,7 +45,7 @@ export function loadAvPlayerModule(environment: Pick<PlayerDriverEnvironment, 'l
 }
 
 async function importAvPlayer(baseUrl: string, loadModule: LoadModule): Promise<AvPlayerModule> {
-  const response = await fetch(`${baseUrl}/avplayer.js`, { credentials: 'omit' })
+  const response = await fetch(`${baseUrl}/avplayer.js`, { credentials: 'omit', integrity: avPlayerIntegrity })
   if (!response.ok)
     throw new Error(`加载 ${libmediaPackage} 模块失败（HTTP ${response.status}）`)
 
