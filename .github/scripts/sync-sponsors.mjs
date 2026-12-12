@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { env } from 'node:process'
-import { sponsorWalls } from './sponsor-wall.mjs'
+import { sponsorLimit, sponsorWalls } from './sponsor-wall.mjs'
 
 async function request(fetchImpl, path, options) {
   const response = await fetchImpl(`https://afdian.com/api/${path}`, {
@@ -58,6 +58,9 @@ async function publicSponsors(fetchImpl, userId, count) {
       const name = typeof user.name === 'string' ? user.name.trim() : ''
       if (name && !/^(?:匿名(?:用户|赞助者)?|anonymous)$/i.test(name))
         sponsors.push({ name, avatar: user.avatar })
+      /** 接口按时间倒序返回。星图填满后不再翻页，总人数由签名接口提供。 */
+      if (sponsors.length === sponsorLimit)
+        return sponsors
     }
     if (!data.has_more)
       return sponsors
@@ -66,20 +69,21 @@ async function publicSponsors(fetchImpl, userId, count) {
 
 function sponsorSection(count, visible) {
   const thanks = count ? `感谢 <strong>${count} 位朋友</strong>为 115Master 发电。` : '感谢每一位支持 115Master 的朋友。'
+  const preview = count > sponsorLimit && visible === sponsorLimit ? `图中展示最近 ${visible} 位公开赞助者，` : ''
   const wall = visible
-    ? `
-<p align="center">
-  <a href="https://afdian.com/a/115Master?tab=sponsor">
+    ? `<p align="center">
+  <a href="https://afdian.com/a/115Master?tab=sponsor" title="查看完整赞助名单">
     <picture>
+      <source media="(prefers-reduced-motion: reduce) and (max-width: 760px)" srcset="./.github/img/sponsors-mobile.svg#still" />
+      <source media="(prefers-reduced-motion: reduce)" srcset="./.github/img/sponsors.svg#still" />
       <source media="(max-width: 760px)" srcset="./.github/img/sponsors-mobile.svg" />
-      <img src="./.github/img/sponsors.svg" alt="查看爱发电公开赞助名单" />
+      <img src="./.github/img/sponsors.svg" alt="感谢 ${count} 位朋友为 115Master 发电，${preview}查看爱发电公开赞助名单" />
     </picture>
   </a>
 </p>
 `
-    : ''
+    : `<p align="center">${thanks}</p>\n`
   return `<!-- afdian-sponsors:start -->
-<p align="center">${thanks}</p>
 ${wall}
 <p align="center">
   <a href="https://afdian.com/a/115Master"><img src="./.github/img/sponsor-button.svg" alt="成为赞助者" /></a>
@@ -100,7 +104,7 @@ export async function updateSponsors(readme, { userId, token, fetchImpl = fetch 
 
   const count = await sponsorCount(fetchImpl, userId, token)
   const sponsors = count ? await publicSponsors(fetchImpl, userId, count) : []
-  const walls = await sponsorWalls(sponsors, fetchImpl)
+  const walls = await sponsorWalls(sponsors, fetchImpl, count)
   const updated = readme
     .replace(badge, `$1爱发电-已有${count}人发电-`)
     .replace(section, sponsorSection(count, sponsors.length))
