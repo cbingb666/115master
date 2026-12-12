@@ -29,23 +29,12 @@ export default defineComponent({
       }, 600)
     }
 
-    const createBinding: NonNullable<LoginViewProps['createBinding']> = (outcome, retry) => {
-      const callback = `masterLoginBind_${Date.now().toString(36)}`
+    const createBinding: NonNullable<LoginViewProps['createBinding']> = (outcome) => {
       const url = new URL('/index/no_bind_mobile_index', 'https://aq.115.com')
-      url.searchParams.set('callback', callback)
       if (outcome.token)
         url.searchParams.set('token', outcome.token)
-
-      const host = window as unknown as Record<string, unknown>
-      host[callback] = (success: unknown) => {
-        if (success)
-          retry()
-      }
-      return {
-        url: url.href,
-        inline: true,
-        dispose: () => delete host[callback],
-      }
+      // 绑定页跨域，完成后由用户点击「已完成绑定」重试。
+      return { url: url.href, inline: true }
     }
 
     return () => {

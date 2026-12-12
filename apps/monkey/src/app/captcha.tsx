@@ -488,7 +488,7 @@ export function showCaptcha(api: CaptchaApi) {
   if (active)
     return active
 
-  const pending = document.getElementById('my-app')
+  const pending = appModal.mounted
     ? masterDialog(api)
     : standaloneDialog(api)
   const settled = pending.finally(() => {
