@@ -27,6 +27,8 @@ function loadSimd(): SimdScan | null {
 
 /** Search for an Annex B start code wholly contained in bytes[start..]. */
 export function hasStartCode(bytes: Uint8Array, start: number): boolean {
+  if (!Number.isInteger(start) || start < 0)
+    return false
   if (bytes.length - start >= WASM_MIN_SCAN_BYTES && bytes.length <= WASM_MEMORY_BYTES) {
     if (scanSimd === undefined)
       scanSimd = loadSimd()

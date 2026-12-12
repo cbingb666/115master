@@ -226,3 +226,25 @@ it('时间轴校准等待解复用模块时取消打开，且不读取分片', a
   expect(io.segments).toEqual([])
   io.destroy()
 })
+
+it('多条时间轴最多并发校准三条，结果按清单顺序发布', async () => {
+  const body = Array.from({ length: 5 }, (_, i) => `#EXTINF:2,\n${i}.ts`).join('\n#EXT-X-DISCONTINUITY\n')
+  let inFlight = 0
+  let peak = 0
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith('.m3u8'))
+      return new Response(playlist(body))
+    const index = Number(url.slice(-4, -3))
+    peak = Math.max(peak, ++inFlight)
+    await new Promise(resolve => setTimeout(resolve, index ? 1 : 10))
+    inFlight--
+    return new Response(transportStream([index + 1]))
+  })
+  const io = new HlsIO()
+  await io.open({ url: 'https://example.test/video.m3u8' })
+  expect(peak).toBe(3)
+  expect(io.segments.map(segment => segment.presentationTimeline?.originTimestamp))
+    .toEqual([1, 2, 3, 4, 5].map(i => i * 1_000_000))
+  io.destroy()
+})
