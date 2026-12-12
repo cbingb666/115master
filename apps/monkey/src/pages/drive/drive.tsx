@@ -949,8 +949,8 @@ const Drive = defineComponent({
           aria-label="已应用筛选"
         >
           {directoryStar.value && (
-            <span class="bg-primary/10 text-base-content inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full pl-3 text-sm font-medium">
-              <Icon name={I.BOOKMARK_FILL} class="text-primary" aria-hidden="true" />
+            <span class="bg-primary/10 text-primary inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full pl-3 text-sm font-medium">
+              <Icon name={I.BOOKMARK_FILL} aria-hidden="true" />
               {FAVORITE_ONLY_LABEL}
               <button
                 type="button"

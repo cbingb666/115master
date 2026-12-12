@@ -278,12 +278,12 @@ const TagFilterOptions = defineComponent({
                                 'group relative flex min-h-10 items-center pr-4 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:pr-1.5',
                                 checked
                                   ? [
-                                      'text-primary',
+                                      'text-primary font-medium',
                                       menuOpen ? 'bg-primary/15' : 'bg-primary/10 hover:bg-primary/15',
                                     ]
                                   : menuOpen
-                                    ? 'bg-base-content/5 dark:bg-base-content/10'
-                                    : [index % 2 === 1 && 'not-hover:bg-base-content/[0.03]', 'hover:bg-base-content/5 dark:hover:bg-base-content/10'],
+                                    ? 'bg-base-content/5'
+                                    : [index % 2 === 1 && 'not-hover:bg-base-content/[0.03]', 'hover:bg-base-content/5'],
                               ]}
                               onContextmenu={event => openContextMenu(tag.id, event)}
                             >

@@ -60,6 +60,12 @@ const FileBrowserLocations = defineComponent({
       props.onOpen(cid)
     }
 
+    function locationClass(value: LocationItem) {
+      return props.activeCid === value.cid
+        ? 'bg-primary/10 hover:bg-primary/15 text-primary font-medium'
+        : 'hover:bg-base-content/5'
+    }
+
     function item(group: LocationGroup, value: LocationItem) {
       return (
         <li key={value.key}>
@@ -69,7 +75,7 @@ const FileBrowserLocations = defineComponent({
             aria-label={`${group.label}：${value.label}`}
             class={[
               'focus-visible:ring-primary flex w-full items-center gap-2 rounded-lg px-3 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none',
-              props.activeCid === value.cid ? 'bg-primary/10 hover:bg-primary/15 text-primary' : 'hover:bg-base-content/5',
+              locationClass(value),
               props.variant === 'sheet' ? 'h-11' : 'h-9',
             ]}
             title={value.label}
@@ -92,7 +98,7 @@ const FileBrowserLocations = defineComponent({
           aria-label={`${group.label}：${value.label}`}
           class={[
             'focus-visible:ring-primary flex h-9 min-w-0 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm focus-visible:ring-2 focus-visible:outline-none',
-            props.activeCid === value.cid ? 'bg-primary/15 hover:bg-primary/20 text-primary' : 'bg-base-content/5 hover:bg-base-content/10',
+            locationClass(value),
           ]}
           title={value.label}
           onClick={() => open(value.cid)}
