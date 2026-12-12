@@ -9,6 +9,8 @@ import { FileItemModBase } from './base'
  * FileItemMod 点击播放
  */
 export class FileItemModClickPlay extends FileItemModBase {
+  private listeners?: AbortController
+
   /** 文件名节点 */
   get fileNameNode() {
     return (
@@ -24,41 +26,16 @@ export class FileItemModClickPlay extends FileItemModBase {
       return
     }
 
-    // 点击文件名 master 播放
-    this.fileNameNode?.addEventListener(
-      'click',
-      this.handleClickPlayer.bind(this) as EventListener,
-      true,
-    )
-
-    // 双击文件名 master 播放
-    this.itemNode.addEventListener(
-      'dblclick',
-      this.handleClickPlayer.bind(this) as EventListener,
-    )
-
-    // 中键文件115播放
-    this.itemNode.addEventListener(
-      'auxclick',
-      this.handleAuxclick.bind(this) as EventListener,
-    )
+    this.listeners = new AbortController()
+    const { signal } = this.listeners
+    this.fileNameNode?.addEventListener('click', event => this.handleClickPlayer(event), { signal, capture: true })
+    this.itemNode.addEventListener('dblclick', event => this.handleClickPlayer(event), { signal })
+    this.itemNode.addEventListener('auxclick', event => this.handleAuxclick(event), { signal })
   }
 
-  /** 销毁 */
   onDestroy() {
-    this.fileNameNode?.removeEventListener(
-      'click',
-      this.handleClickPlayer.bind(this) as EventListener,
-      true,
-    )
-    this.itemNode.removeEventListener(
-      'dblclick',
-      this.handleClickPlayer.bind(this) as EventListener,
-    )
-    this.itemNode.removeEventListener(
-      'auxclick',
-      this.handleAuxclick.bind(this) as EventListener,
-    )
+    this.listeners?.abort()
+    this.listeners = undefined
   }
 
   /** 中键文件115播放 */

@@ -31,6 +31,8 @@ interface ButtonConfig {
  * FileItemMod 扩展菜单
  */
 export class FileItemModExtMenu extends FileItemModBase {
+  private buttons: HTMLAnchorElement[] = []
+
   /** 按钮配置 */
   get buttonConfig(): ButtonConfig[] {
     return [
@@ -107,7 +109,9 @@ export class FileItemModExtMenu extends FileItemModBase {
   }
 
   /** 销毁 */
-  onDestroy() {}
+  onDestroy() {
+    this.buttons.splice(0).forEach(button => button.remove())
+  }
 
   /** 创建文件操作菜单按钮 */
   private createButtons(): void {
@@ -115,6 +119,7 @@ export class FileItemModExtMenu extends FileItemModBase {
       if (!button.visible)
         return
       const link = this.createNormalItemButtonElement(button)
+      this.buttons.push(link)
       this.fileOprNode?.prepend(link)
       link.addEventListener('mousedown', async (e: MouseEvent) => {
         e.preventDefault()
