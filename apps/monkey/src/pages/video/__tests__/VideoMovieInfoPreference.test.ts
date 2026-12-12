@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   javDBGetInfo: vi.fn<(avNumber: string) => Promise<JavInfo | undefined>>(),
   javBusGetInfo: vi.fn<(avNumber: string) => Promise<JavInfo | undefined>>(),
   subtitlesExecute: vi.fn(),
+  list: vi.fn(),
   fileInfoExecute: vi.fn(),
   switchVideo: (_pickCode: string, _fileName: string) => {},
 }))
@@ -121,6 +122,7 @@ vi.mock('@/hooks/useDriveAction/useTagAction', () => ({ useTagAction: () => ({ t
 vi.mock('@/uploads/runtime', () => ({ uploads: { tasks: { value: [] }, scanning: { value: null }, open: { value: false } } }))
 vi.mock('@/utils/cache/subtitlePreference', () => ({ subtitlePreference: { savePreference: vi.fn() } }))
 vi.mock('@/utils/drive115Instance', () => ({ drive115: { video: { getFileDownloadUrl: vi.fn() } } }))
+vi.mock('@/hooks/useDriveList/query', () => ({ fetchDriveListPage: mocks.list }))
 vi.mock('@/utils/logger', () => {
   const logger: Record<string, unknown> = {
     info: vi.fn(),
@@ -242,6 +244,7 @@ beforeEach(() => {
   stateHolder.fileState.pick_code = ''
   userSettings.value.showPlayerMovieInfo = false
   playerControlsVisible.value = true
+  mocks.list.mockResolvedValue({ items: [], total: 0 })
   mocks.javDBGetInfo.mockResolvedValue(undefined)
   mocks.javBusGetInfo.mockResolvedValue(undefined)
 })
@@ -275,6 +278,7 @@ describe('video page movie info preference gating', () => {
     const root = mountVideoPage()
     await vi.waitFor(() => expect(mocks.subtitlesExecute).toHaveBeenCalledWith(0, 'pc-a', 'ABC-123 sample.mp4', 'ABC-123'))
 
+    expect(mocks.list).not.toHaveBeenCalled()
     expect(mocks.javDBGetInfo).not.toHaveBeenCalled()
     expect(mocks.javBusGetInfo).not.toHaveBeenCalled()
     expect(root.querySelector('[data-movie-info-panel]')).toBeNull()
@@ -419,6 +423,9 @@ describe('video page movie info preference gating', () => {
     await nextTick()
     expect(mocks.javDBGetInfo.mock.calls.length).toBe(callsBeforePlain)
     expect(root.querySelector('[data-movie-info-panel]')?.textContent).toBe('empty')
+
+    expect(mocks.list).toHaveBeenCalledTimes(3)
+    expect(mocks.list).toHaveBeenLastCalledWith(expect.objectContaining({ cid: '42' }), expect.any(AbortSignal))
 
     const reqAfterOff = deferred<JavInfo | undefined>()
     mocks.javDBGetInfo.mockReturnValueOnce(reqAfterOff.promise)

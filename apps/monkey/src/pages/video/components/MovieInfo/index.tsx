@@ -1,6 +1,8 @@
-import type { PropType } from 'vue'
+import type { PropType, VNodeChild } from 'vue'
 import type { useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
-import type { NamedItem } from '@/utils/nfo'
+import type { Actor, NamedItem } from '@/utils/nfo'
+import type { NfoArtwork } from '@/utils/nfoArtwork'
+import type { NfoDetailsData } from '@/utils/nfoDetails'
 import { Empty, Image, useModalAdapter } from '@115master/ui'
 import { format } from '@115master/utils'
 import {
@@ -11,6 +13,7 @@ import {
   watch,
 } from 'vue'
 import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
+import { useImagePreviewer } from '@/components/ImagePreviewer'
 import { useImageGallery } from '@/components/ImagePreviewer/useImageGallery'
 import { useCloudDownloadAction } from '@/hooks/useDriveAction/useCloudDownloadAction'
 import { useLockFn } from '@/hooks/useLockFn'
@@ -19,38 +22,57 @@ import { getAvNumber } from '@/utils/jav/fields'
 import CopyButton from './components/CopyButton'
 import MovieComments from './components/MovieComments'
 
-function renderNamedItems(label: string, items?: NamedItem[], badge = false) {
+function renderField(label: string, value: VNodeChild, className?: string) {
   return (
-    <div class="flex gap-2 text-sm">
-      <span class="text-base-content/50 min-w-10">{label}</span>
-      <span class="flex flex-wrap items-center gap-2">
-        {items?.length
-          ? items.map(item => (
-              <a key={item.name} href={item.url} target="_blank" class={badge ? 'badge badge-neutral rounded-full' : 'link'}>{item.name}</a>
-            ))
-          : '-'}
-      </span>
+    <div class={['flex gap-2 text-sm', className]}>
+      <span class="text-base-content/50 min-w-10 shrink-0">{label}</span>
+      <span class="flex min-w-0 flex-wrap items-center gap-2 [overflow-wrap:anywhere]">{value || '-'}</span>
     </div>
   )
+}
+
+function renderNamedItems(label: string, items?: NamedItem[], badge = false) {
+  const classes = badge ? 'badge badge-neutral rounded-full' : undefined
+  const values = items?.map(item => item.url
+    ? <a key={item.name} href={item.url} target="_blank" class={classes ?? 'link'}>{item.name}</a>
+    : <span key={item.name} class={classes}>{item.name}</span>)
+  return renderField(label, values?.length ? values : undefined, badge ? 'min-h-6' : undefined)
 }
 
 export default defineComponent({
   name: 'MovieInfo',
   props: {
+    nfo: Object as PropType<NfoDetailsData>,
+    nfoLoading: Boolean,
+    onlineEnabled: { type: Boolean, default: true },
     movieInfo: { type: Object as PropType<ReturnType<typeof useDataMovieInfo>>, required: true },
   },
   setup(props) {
     const gallery = useImageGallery({ modal: useModalAdapter(), zoomFromThumbnail: true })
-    const activeSourceIndex = ref(0)
+    const viewer = useImagePreviewer()
+    const selectedLabel = ref<string>()
+    const labels = computed(() => {
+      const online = props.movieInfo.sources.map(source => source.label)
+      if (props.nfo && !props.onlineEnabled)
+        return ['NFO']
+      return props.nfo ? ['NFO', ...online] : online
+    })
+    const activeLabel = computed(() => selectedLabel.value && labels.value.includes(selectedLabel.value)
+      ? selectedLabel.value
+      : labels.value[0])
     const { cloudDownload } = useCloudDownloadAction()
     const openOfflineDownload = useLockFn((url: string) => cloudDownload(undefined, undefined, url))
 
     const DEFAULT_AVATAR
       = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2NjYyI+PHBhdGggZD0iTTEyIDJDNi40OCAyIDIgNi40OCAyIDEyczQuNDggMTAgMTAgMTAgMTAtNC40OCAxMC0xMFMxNy41MiAyIDEyIDJ6bTAgM2MxLjY2IDAgMyAxLjM0IDMgM3MtMS4zNCAzLTMgMy0zLTEuMzQtMy0zIDEuMzQtMyAzLTN6bTAgMTQuMmMtMi41IDAtNC43MS0xLjI4LTYtMy4yMi4wMy0xLjk5IDQtMy4wOCA2LTMuMDggMS45OSAwIDUuOTcgMS4wOSA2IDMuMDgtMS4yOSAxLjk0LTMuNSAzLjIyLTYgMy4yMnoiLz48L3N2Zz4='
 
-    const activeSource = computed(() => props.movieInfo.sources[activeSourceIndex.value] ?? props.movieInfo.sources[0])
+    const activeSource = computed(() => props.movieInfo.sources.find(source => source.label === activeLabel.value))
+    const activeNfo = computed(() => activeLabel.value === 'NFO' ? props.nfo : undefined)
+    watch(activeLabel, viewer.close)
 
     const avatarLoader = computed(() => {
+      if (!activeSource.value)
+        return undefined
       const { info, confirmMissingAvatar } = activeSource.value
       const baseUrl = info.state.value?.provider.baseUrl
       if (!baseUrl)
@@ -64,6 +86,8 @@ export default defineComponent({
     })
 
     const previews = computed(() => {
+      if (!activeSource.value)
+        return []
       const { error, isLoading, state } = activeSource.value.info
       if (error.value || isLoading.value)
         return []
@@ -74,21 +98,67 @@ export default defineComponent({
     })
     watch(previews, gallery.destroy, { flush: 'sync' })
 
+    function openArtwork(image: NfoArtwork) {
+      if (activeNfo.value)
+        viewer.open(activeNfo.value.artwork.map(art => art.file), image.file)
+    }
+
+    function renderActor(actor: Actor) {
+      const portrait = activeNfo.value?.artwork.find(image => image.role === 'actor' && image.actor === actor.name)
+      const content = (
+        <>
+          <div class="avatar relative shrink-0">
+            <div class="w-18 rounded-full">
+              <Image
+                src={portrait?.file.u || actor.thumb || DEFAULT_AVATAR}
+                loader={actor.thumb ? avatarLoader.value : undefined}
+                alt={actor.name}
+                class="aspect-square w-full rounded-full"
+                fit="cover"
+              />
+            </div>
+            {actor.sex !== undefined && (
+              <span
+                class={[
+                  'text-secondary-content absolute -top-0.5 -right-0.5 flex h-4 w-4 rotate-45 items-center justify-center rounded-full text-xs',
+                  actor.sex === 1 ? 'bg-secondary/80' : 'bg-primary/80',
+                ]}
+              >
+                {actor.sex === 1 ? '♀' : '♂'}
+              </span>
+            )}
+          </div>
+          <span class="text-base-content pr-2 text-base [overflow-wrap:anywhere]">
+            {actor.name}
+            {actor.role && <span class="text-base-content/60 text-sm">{`（${actor.role}）`}</span>}
+          </span>
+        </>
+      )
+      const classes = 'flex max-w-full items-center gap-3 no-underline'
+      if (actor.url)
+        return <a key={actor.name} class={classes} href={actor.url} target="_blank">{content}</a>
+      if (portrait)
+        return <button key={actor.name} type="button" class={[classes, 'cursor-zoom-in']} onClick={() => openArtwork(portrait)}>{content}</button>
+      return <div key={actor.name} class={classes}>{content}</div>
+    }
+
     function renderMovieInfo() {
-      const { error, isLoading, state } = activeSource.value.info
-      if (error.value) {
+      const nfo = activeNfo.value
+      const source = activeSource.value
+      const info = source?.info
+      if (info?.error.value) {
         return (
           <ErrorStatusFeedback
             class="mx-auto my-20"
             layout="page"
-            error={error.value}
+            error={info.error.value}
             title="影片信息错误"
             detailLabel="查看影片信息错误"
           />
         )
       }
 
-      if (isLoading.value) {
+      if (info?.isLoading.value || (!nfo && props.nfoLoading && !props.onlineEnabled)) {
         return (
           <Fragment key="loading">
             <div class="mb-6">
@@ -115,119 +185,62 @@ export default defineComponent({
         )
       }
 
-      const details = state.value
+      const online = info?.state.value
+      const details = nfo?.movie ?? online
       if (!details)
         return <Empty layout="page" title="未找到影片信息" />
 
+      const title = nfo?.title ?? details.title
       const avNumber = getAvNumber(details)
-      const loadComments = activeSource.value.getCommentLoader?.(details)
+      const identifier = avNumber ?? nfo?.ids
+      const identifierField = (
+        <>
+          {online
+            ? <a href={online.provider.detailUrl} target="_blank" class="link">{avNumber ?? '-'}</a>
+            : identifier || '-'}
+          {identifier && <CopyButton text={identifier} />}
+        </>
+      )
+      const loadComments = online && source?.getCommentLoader?.(online)
+      const artwork = nfo?.artwork.filter(image => image.role !== 'actor') ?? []
+      const previewClass = 'aspect-square overflow-hidden hover:opacity-80'
 
       return (
-        <Fragment key="details">
-          <div
-            key={activeSourceIndex.value}
-            class="mb-6"
-          >
-            <div class="text-base-content app-file-name-wrap text-xl font-bold">
-              <span>{details.title}</span>
+        <Fragment key={activeLabel.value}>
+          {title && <h3 class="text-base-content app-file-name-wrap mb-6 text-xl font-bold">{title}</h3>}
+          {!!details.actors?.length && (
+            <div class="flex flex-wrap gap-2">
+              {details.actors.map(renderActor)}
             </div>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            {details.actors?.map(actor => (
-              <div
-                key={actor.name}
-                class="relative w-fit"
-              >
-                {actor.url
-                  ? (
-                      <a
-                        class="flex w-full items-center gap-3 no-underline"
-                        href={actor.url}
-                        target="_blank"
-                      >
-                        <div class="avatar relative">
-                          <div class="w-18 rounded-full">
-                            <Image src={actor.thumb || DEFAULT_AVATAR} loader={actor.thumb ? avatarLoader.value : undefined} alt={actor.name} class="aspect-square w-full rounded-full" fit="cover" />
-                          </div>
-                          {actor.sex !== undefined
-                            ? (
-                                <span
-                                  class={[
-                                    'text-secondary-content absolute -top-0.5 -right-0.5 flex h-4 w-4 rotate-45 items-center justify-center rounded-full text-xs',
-                                    actor.sex === 1 ? 'bg-secondary/80' : 'bg-primary/80',
-                                  ]}
-                                >
-                                  {actor.sex === 1 ? '♀' : '♂'}
-                                </span>
-                              )
-                            : null}
-                        </div>
-                        <span class="text-base-content pr-2 text-base">{actor.name}</span>
-                      </a>
-                    )
-                  : (
-                      <div class="flex w-full items-center gap-3 no-underline">
-                        <div class="avatar relative">
-                          <div class="w-18 rounded-full">
-                            <Image src={actor.thumb || DEFAULT_AVATAR} loader={actor.thumb ? avatarLoader.value : undefined} alt={actor.name} class="aspect-square w-full rounded-full" fit="cover" />
-                          </div>
-                          {actor.sex !== undefined
-                            ? (
-                                <span
-                                  class={[
-                                    'text-secondary-content absolute -top-0.5 -right-0.5 flex h-4 w-4 rotate-45 items-center justify-center rounded-full text-xs',
-                                    actor.sex === 1 ? 'bg-secondary/80' : 'bg-primary/80',
-                                  ]}
-                                >
-                                  {actor.sex === 1 ? '♀' : '♂'}
-                                </span>
-                              )
-                            : null}
-                        </div>
-                        <span class="text-base-content pr-2 text-base">{actor.name}</span>
-                      </div>
-                    )}
-              </div>
-            ))}
-          </div>
+          )}
           <div class="flex flex-col gap-3">
-            <div class="flex gap-2 text-sm">
-              <span class="text-base-content/50 min-w-10">{' 番号 '}</span>
-              <span class="flex flex-wrap items-center gap-2">
-                <a
-                  href={details.provider.detailUrl}
-                  target="_blank"
-                  class="link"
-                >
-                  {avNumber ?? '-'}
-                </a>
-                {avNumber
-                  ? (
-                      <CopyButton text={avNumber} />
-                    )
-                  : null}
-              </span>
-            </div>
-            <div class="flex gap-2 text-sm">
-              <span class="text-base-content/50 min-w-10">{' 日期 '}</span>
-              <span class="flex flex-wrap items-center gap-2">{details.premiered ?? '-'}</span>
-            </div>
-            <div class="flex gap-2 text-sm">
-              <span class="text-base-content/50 min-w-10">{' 时长 '}</span>
-              <span class="flex flex-wrap items-center gap-2">{format.duration(details.runtime) || '-'}</span>
-            </div>
+            {renderField(nfo && !avNumber ? '编号' : '番号', identifierField, 'min-h-6')}
+            {renderField('日期', details.premiered ?? details.year)}
+            {renderField('时长', format.duration(details.runtime))}
             {renderNamedItems('导演', details.directors)}
             {renderNamedItems('片商', details.studios)}
             {renderNamedItems('系列', details.sets, true)}
             {renderNamedItems('类别', details.genres, true)}
           </div>
-          <div
-            class="grid grid-cols-3 gap-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-9"
-          >
+          <div class="grid grid-cols-3 gap-3 empty:hidden md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-9">
+            {artwork.map((image) => {
+              const label = image.role === 'poster' ? '海报' : image.role === 'thumb' ? '缩略图' : '剧照'
+              return (
+                <button
+                  key={image.file.fid}
+                  class={[previewClass, 'cursor-zoom-in']}
+                  type="button"
+                  aria-label={`查看${label}：${image.file.n}`}
+                  onClick={() => openArtwork(image)}
+                >
+                  <Image src={image.file.u} alt={label} class="size-full" fit="cover" lazy />
+                </button>
+              )
+            })}
             {previews.value.map((image, index) => (
               <a
                 key={index}
-                class="aspect-square overflow-hidden hover:opacity-80"
+                class={previewClass}
                 href={image.src}
                 target="_blank"
                 onClick={(event) => {
@@ -241,11 +254,28 @@ export default defineComponent({
               </a>
             ))}
           </div>
-          {loadComments && (
+          {nfo && (
+            <div class="flex flex-col gap-3 empty:hidden">
+              {nfo.episode && renderField('集数', nfo.episode)}
+              {nfo.ratings && renderField('评分', nfo.ratings)}
+              {nfo.summary && renderField('剧情', <span class="leading-6 whitespace-pre-wrap">{nfo.summary}</span>)}
+              {nfo.kind && renderField('类型', nfo.kind)}
+              {avNumber && (details.uniqueIds?.length ?? 0) > 1 && renderField('编号', nfo.ids)}
+              {nfo.originalTitle && renderField('原名', nfo.originalTitle)}
+              {details.tagline && renderField('标语', details.tagline)}
+              {!!details.writers?.length && renderNamedItems('编剧', details.writers)}
+              {!!details.countries?.length && renderField('地区', details.countries.join('、'))}
+              {!!details.tags?.length && renderNamedItems('标签', details.tags.map(name => ({ name })), true)}
+              {details.mpaa && renderField('分级', details.mpaa)}
+              {details.userRating !== undefined && renderField('自评', String(details.userRating))}
+              {nfo.streams.map(([label, value]) => renderField(label, value))}
+            </div>
+          )}
+          {loadComments && online && source && (
             <MovieComments
-              key={`${activeSourceIndex.value}:${details.provider.detailUrl}`}
+              key={`${activeLabel.value}:${online.provider.detailUrl}`}
               loadComments={loadComments}
-              getMovieSearchUrl={activeSource.value.getSearchUrl}
+              getMovieSearchUrl={source.getSearchUrl}
               onOfflineDownload={openOfflineDownload}
             />
           )}
@@ -254,7 +284,7 @@ export default defineComponent({
     }
 
     function handleSourceTabKeydown(event: KeyboardEvent, index: number) {
-      const count = props.movieInfo.sources.length
+      const count = labels.value.length
       if (count <= 1)
         return
 
@@ -277,7 +307,7 @@ export default defineComponent({
       }
 
       event.preventDefault()
-      activeSourceIndex.value = nextIndex
+      selectedLabel.value = labels.value[nextIndex]
       if (event.currentTarget instanceof HTMLElement)
         event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]').item(nextIndex)?.focus()
     }
@@ -293,26 +323,26 @@ export default defineComponent({
             aria-orientation="vertical"
             class="border-base-content/12 flex flex-col items-stretch gap-1 border-r py-0.5 pr-3"
           >
-            {props.movieInfo.sources.map((source, index) => {
-              const active = index === activeSourceIndex.value
+            {labels.value.map((label, index) => {
+              const active = label === activeLabel.value
               return (
                 <button
-                  key={source.label}
+                  key={label}
                   type="button"
                   role="tab"
                   aria-selected={active ? 'true' : 'false'}
                   tabindex={active ? 0 : -1}
-                  data-app-movie-info-source={source.label}
+                  data-app-movie-info-source={label}
                   class={[
-                    'rounded-selector relative cursor-pointer px-3 py-1.5 text-left text-sm whitespace-nowrap transition-colors duration-150 ease-[var(--ui-ease-standard)] focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none',
+                    'rounded-selector relative min-w-17 cursor-pointer px-3 py-1.5 text-left text-sm whitespace-nowrap transition-colors duration-150 ease-[var(--ui-ease-standard)] focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none',
                     active
                       ? 'bg-base-content/10 text-base-content after:bg-base-content font-medium after:absolute after:top-1.5 after:right-[-13px] after:bottom-1.5 after:w-0.5 after:rounded-full'
                       : 'text-base-content/55 hover:text-base-content/90 hover:bg-(--ui-state-hover)',
                   ]}
-                  onClick={() => activeSourceIndex.value = index}
+                  onClick={() => selectedLabel.value = label}
                   onKeydown={event => handleSourceTabKeydown(event, index)}
                 >
-                  {source.label}
+                  {label}
                 </button>
               )
             })}

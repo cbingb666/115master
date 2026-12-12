@@ -92,7 +92,7 @@ const PLAYER_BROWSING_ROWS: readonly BrowsingToggleRow[] = [
     id: 'pref-player-movie-info',
     label: '展示影片信息',
     helpTitle: '播放页展示影片信息帮助',
-    helpText: MOVIE_INFO_HELP,
+    helpText: '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。',
   },
 ]
 

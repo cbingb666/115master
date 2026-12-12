@@ -101,6 +101,7 @@ export class MockWorld {
     this.addFile({ id: '207', parentId: '103', name: '潮汐来信-poster.svg', url: '/mock-assets/tide-poster.svg', size: 1662 })
     this.addFile({ id: '208', parentId: '103', name: '潮汐来信-fanart.svg', url: '/mock-assets/tide-fanart.svg', size: 1222 })
     this.addFile({ id: '209', parentId: '103', name: '发行说明.NFO', url: '/mock-assets/readme.txt', size: 291 })
+    this.addFile({ id: '250', parentId: '103', name: '潮汐来信.mp4', pickcode: 'mock-tide', url: '/mock-assets/demo.mp4', size: 18297 })
     fixtures.forEach(file => this.addFile(file))
     this.get('200').labels = ['1']
     this.get('200').starred = true

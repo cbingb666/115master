@@ -304,6 +304,26 @@ async function verifyPreviewMedia(page, origin, capture) {
   process.stdout.write('图片预览已解码，缩略图间隙点击、触屏横滑和鼠标反向拖动均已切换到相邻图片。\n')
 
   await verifyNfoPreview(page, origin, capture)
+  await page.goto(`${origin}/#/video/mock-tide`)
+  await page.getByRole('button', { name: '向下滚动查看影片信息' }).click()
+  const movie = page.getByRole('region', { name: '影片信息', exact: true })
+  const nfo = movie.getByRole('tab', { name: 'NFO' })
+  await movie.getByRole('heading', { name: '潮汐来信' }).waitFor()
+  assert.equal(await nfo.getAttribute('aria-selected'), 'true')
+  await movie.getByText(/灯塔即将停用/).waitFor()
+  await movie.getByText(/沈芦（守塔人）/).waitFor()
+  for (const name of ['海报', '剧照'])
+    await movie.getByRole('img', { name }).evaluate(image => image.decode())
+  assert.equal(await movie.getByRole('tab').count(), 1)
+  await movie.locator('[data-app-movie-info-scroll]').focus()
+  await page.waitForFunction(() => document.querySelector('[data-app-movie-info-overlay]')?.style.transform === 'none')
+  await capture?.('player-nfo')
+  await movie.getByRole('button', { name: /查看海报/ }).click()
+  await page.getByRole('dialog').getByRole('img', { name: '潮汐来信-poster.svg', exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  process.stdout.write('无番号视频的 NFO 详情、配图与大图预览通过。\n')
+
   await page.goto(`${origin}/#/drive/100`)
   await page.getByText('本地演示.srt', { exact: true }).click()
   await page.getByText('这是本地生成的演示视频。', { exact: true }).waitFor()
@@ -384,7 +404,7 @@ async function verifyPreferences(page, origin, capture) {
     [driveSection, '文件浏览预览演员头像帮助', '根据文件夹名称预览演员头像'],
     [officialSection, '官方文件浏览预览影片资料帮助', '根据文件命名匹配影片信息\n支持：JavDB、JavBus'],
     [officialSection, '官方文件浏览预览演员头像帮助', '根据文件夹名称预览演员头像'],
-    [playerSection, '播放页展示影片信息帮助', '根据文件命名匹配影片信息\n支持：JavDB、JavBus'],
+    [playerSection, '播放页展示影片信息帮助', '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。'],
   ]) {
     const helpBtn = section.getByRole('button', { name: title, exact: true })
     await helpBtn.click()
