@@ -8,6 +8,7 @@ import { createApp, defineComponent, h, nextTick } from 'vue'
 
 const mocks = vi.hoisted(() => ({
   open: vi.fn(),
+  mounted: true,
 }))
 
 vi.hoisted(() => {
@@ -25,7 +26,7 @@ vi.hoisted(() => {
 })
 
 vi.mock('@/app/modal', () => ({
-  appModal: { open: mocks.open },
+  appModal: mocks,
 }))
 
 const apps: App[] = []
@@ -80,6 +81,7 @@ function select(root: ParentNode, values: number[]) {
 
 beforeEach(async () => {
   vi.clearAllMocks()
+  mocks.mounted = true
   document.body.innerHTML = ''
   popupHost = (await import('@115master/ui')).PopupHost
   setMotionPreference('standard')
@@ -379,7 +381,10 @@ describe('captcha dialog', () => {
     await expect(reopened).resolves.toBe(false)
   })
 
-  it('在 115 官方首页挂载隔离的原生弹窗，不加载 iframe 或官方 show911 脚本', async () => {
+  it.each([false, true])('modalHost 尚未挂载时使用独立弹窗，应用根节点已存在=%s', async (rootExists) => {
+    mocks.mounted = false
+    if (rootExists)
+      document.body.innerHTML = '<div id="my-app"></div>'
     const captcha = api()
     const { showCaptcha } = await import('../captcha')
 
