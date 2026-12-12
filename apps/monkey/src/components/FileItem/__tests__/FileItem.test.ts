@@ -26,9 +26,9 @@ vi.hoisted(() => {
 })
 
 vi.mock('../useFileItem', () => ({
-  useFileItem: () => ({
+  useFileItem: ({ data }: { data: () => Share.Entity.FilesItem }) => ({
     itemRef: shallowRef<HTMLElement>(),
-    isVideo: computed(() => false),
+    isVideo: computed(() => data().iv === 1),
     isFolder: computed(() => false),
     link: computed(() => ({ href: '#file' })),
     actressUrl: shallowRef<string | undefined>(undefined),
@@ -97,6 +97,7 @@ function mountItem(options: {
   pathSelect?: boolean
   disabled?: boolean
   viewType?: 'card' | 'list'
+  videoPreview?: boolean
 } = {}) {
   const root = document.createElement('div')
   document.body.appendChild(root)
@@ -320,6 +321,30 @@ describe('fileItem', () => {
     button.click()
     expect(more).toHaveBeenCalledOnce()
     expect(activate).not.toHaveBeenCalled()
+  })
+
+  it('快览播放前，鼠标进入卡片进度条时隐藏勾选和更多，移出时恢复', async () => {
+    const root = mountItem({
+      data: { fc: 1, fid: 'video', iv: 1, pc: 'sample', n: 'sample.mp4', play_long: 100 } as Share.Entity.FilesItem,
+      viewType: 'card',
+      videoPreview: true,
+      onMore: vi.fn(),
+    })
+    const track = root.querySelector('[data-video-preview-timeline]')!
+    const checkbox = () => root.querySelector('input[type="checkbox"]')
+    const more = () => root.querySelector('[aria-label="更多操作：sample.mp4"]')
+    expect(checkbox()).not.toBeNull()
+    expect(more()).not.toBeNull()
+
+    track.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }))
+    await nextTick()
+    expect(checkbox()).toBeNull()
+    expect(more()).toBeNull()
+
+    track.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }))
+    await nextTick()
+    expect(checkbox()).not.toBeNull()
+    expect(more()).not.toBeNull()
   })
 
   it('仅可见搜索结果通知目录名称解析，不为不可见项或普通目录发起读取', async () => {

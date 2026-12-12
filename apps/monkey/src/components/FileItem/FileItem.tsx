@@ -190,11 +190,10 @@ const FileItem = defineComponent({
     const actionProps = computed(() => props.pathSelect
       ? { type: 'button' as const, disabled: props.disabled }
       : link.value)
-    const previewPlaybackActive = shallowRef(false)
     const previewHovered = shallowRef(false)
-    const hideCardActions = computed(() => props.viewType === 'card' && previewPlaybackActive.value)
     const canHover = useMediaQuery('(hover: hover)')
     const videoPreviewRef = shallowRef<FileItemVideoPreviewHandle>()
+    const hideCardActions = computed(() => props.viewType === 'card' && videoPreviewRef.value?.active === true)
     const hoverSelect = computed(() => props.viewType === 'list' && !props.pathSelect && canHover.value)
     const reserveCheckboxSpace = computed(() => props.viewType === 'list' && !props.pathSelect && (props.selectMode || hoverSelect.value))
     const canPrefetch = computed(() => props.videoPreview && isVideo.value && inViewport.value
@@ -407,7 +406,6 @@ const FileItem = defineComponent({
                 hovered={previewHovered.value}
                 scope={props.videoPreviewScope}
                 enabled={props.videoPreview && inViewport.value && !props.disabled && !props.selectMode && !props.dragging && !props.menuOpen}
-                onPlaybackActiveChange={(active) => { previewPlaybackActive.value = active }}
               >
                 {{ default: () => cover }}
               </FileItemVideoPreview>

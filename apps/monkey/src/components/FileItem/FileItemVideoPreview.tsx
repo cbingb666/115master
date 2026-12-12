@@ -21,6 +21,7 @@ const previewButton = 'ui-surface-overlay absolute pointer-events-auto focus-vis
 const timeBadge = 'ui-surface-overlay pointer-events-none absolute rounded-sm px-1.5 py-0.5 text-xs leading-tight tabular-nums'
 
 export interface FileItemVideoPreviewHandle {
+  readonly active: boolean
   takePlayback: () => PreviewPlayback | undefined
   leave: (event: PointerEvent) => void
 }
@@ -69,11 +70,8 @@ const FileItemVideoPreview = defineComponent({
     hovered: Boolean,
     scope: String,
   },
-  emits: {
-    playbackActiveChange: (_active: boolean) => true,
-  },
   slots: Object as SlotsType<{ default?: () => VNodeChild }>,
-  setup(props, { emit, expose, slots }) {
+  setup(props, { expose, slots }) {
     const preferences = usePlayerPreferences()
     const reducedMotion = useReducedMotion()
     const state = shallowRef<PreviewState>({ kind: 'idle' })
@@ -321,7 +319,11 @@ const FileItemVideoPreview = defineComponent({
           close()
       }
     }
-    expose({ takePlayback, leave } satisfies FileItemVideoPreviewHandle)
+    expose({
+      get active() { return playbackActive.value || entryPointer.value !== undefined },
+      takePlayback,
+      leave,
+    } satisfies FileItemVideoPreviewHandle)
 
     function finishDrag(event: PointerEvent) {
       const bounds = cover.value?.getBoundingClientRect()
@@ -362,7 +364,6 @@ const FileItemVideoPreview = defineComponent({
         close()
       }
     }, { flush: 'sync' })
-    watch(playbackActive, active => emit('playbackActiveChange', active), { flush: 'sync' })
     watch(() => props.hovered, (hovered) => {
       if (hovered)
         closeAfterSeek = false
