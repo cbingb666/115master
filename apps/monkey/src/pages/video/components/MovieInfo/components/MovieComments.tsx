@@ -6,6 +6,12 @@ import { defineComponent, onBeforeUnmount, onMounted, ref, shallowRef, watch } f
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { I, Icon } from '@/icons'
 import { getMagnetLinkPrefix, isDownloadLink } from '@/utils/downloadLink'
+import { findCommentTimestamps } from '../commentTimestamps'
+
+export interface CommentPlayback {
+  duration: number
+  seek: (seconds: number) => void
+}
 
 const COMMENT_LINK = /(?<![a-z\d+.-])(?:ed2k:\/\/\|file\|[^|\r\n]+\|\d+\|[a-f\d]{32}\|(?:[^|/\s][^|\r\n]*\|)*\/|(?:https?:\/\/|ftp:\/\/|(?<magnet>magnet:\?))[^\s<>"'`，。！？；、：（）【】《》“”‘’]+)|(?<![\w+.-])(?<infoHash>[a-f\d]{40}|[a-z2-7]{32})(?![\w-])/gi
 const RATING_STARS = [1, 2, 3, 4, 5]
@@ -14,6 +20,7 @@ function renderCommentContent(
   content: string,
   getMovieSearchUrl: (avNumber: string) => string,
   openOfflineDownload: (url: string) => void,
+  playback?: CommentPlayback,
 ) {
   const parts: (string | VNode)[] = []
   let offset = 0
@@ -21,11 +28,29 @@ function renderCommentContent(
   function appendText(end: number) {
     const text = content.slice(offset, end)
     let start = 0
-    for (const match of movieCode.findAvNumbers(text)) {
-      parts.push(
-        text.slice(start, match.index),
-        <a key={offset + match.index} class="link link-primary" href={getMovieSearchUrl(match.avNumber)} target="_blank" rel="noopener noreferrer">{match.text}</a>,
-      )
+    const timestamps = playback ? findCommentTimestamps(text).filter(match => match.seconds < playback.duration) : []
+    const matches = [...movieCode.findAvNumbers(text), ...timestamps].sort((a, b) => a.index - b.index)
+    for (const match of matches) {
+      if (match.index < start)
+        continue
+      parts.push(text.slice(start, match.index))
+      const key = offset + match.index
+      if ('avNumber' in match) {
+        parts.push(<a key={key} class="link link-primary" href={getMovieSearchUrl(match.avNumber)} target="_blank" rel="noopener noreferrer">{match.text}</a>)
+      }
+      else {
+        parts.push(
+          <button
+            key={key}
+            type="button"
+            class="link link-primary"
+            title={`跳转到 ${format.durationFromSeconds(match.seconds)}`}
+            onClick={() => playback?.seek(match.seconds)}
+          >
+            {match.text}
+          </button>,
+        )
+      }
       start = match.index + match.text.length
     }
     parts.push(text.slice(start))
@@ -67,6 +92,7 @@ export default defineComponent({
   props: {
     getMovieSearchUrl: { type: Function as PropType<(avNumber: string) => string>, required: true },
     loadComments: { type: Function as PropType<LoadMovieComments>, required: true },
+    playback: Object as PropType<CommentPlayback>,
     onOfflineDownload: { type: Function as PropType<(url: string) => void>, required: true },
   },
   setup(props) {
@@ -133,7 +159,7 @@ export default defineComponent({
                     {comment.likeCount}
                   </span>
                 </div>
-                <p class="wrap-anywhere whitespace-pre-wrap">{renderCommentContent(comment.content, props.getMovieSearchUrl, props.onOfflineDownload)}</p>
+                <p class="wrap-anywhere whitespace-pre-wrap">{renderCommentContent(comment.content, props.getMovieSearchUrl, props.onOfflineDownload, props.playback)}</p>
               </li>
             ))}
           </ul>

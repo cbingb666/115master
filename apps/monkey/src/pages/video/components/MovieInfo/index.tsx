@@ -1,4 +1,5 @@
 import type { PropType, VNodeChild } from 'vue'
+import type { CommentPlayback } from './components/MovieComments'
 import type { useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
 import type { Actor, NamedItem } from '@/utils/nfo'
 import type { NfoArtwork } from '@/utils/nfoArtwork'
@@ -45,6 +46,7 @@ export default defineComponent({
     nfo: Object as PropType<NfoDetailsData>,
     nfoLoading: Boolean,
     onlineEnabled: { type: Boolean, default: true },
+    commentPlayback: Object as PropType<CommentPlayback>,
     movieInfo: { type: Object as PropType<ReturnType<typeof useDataMovieInfo>>, required: true },
   },
   setup(props) {
@@ -275,6 +277,7 @@ export default defineComponent({
             <MovieComments
               key={`${activeLabel.value}:${online.provider.detailUrl}`}
               loadComments={loadComments}
+              playback={props.commentPlayback}
               getMovieSearchUrl={source.getSearchUrl}
               onOfflineDownload={openOfflineDownload}
             />

@@ -13,6 +13,7 @@ import { getNfoDetails } from '@/utils/nfoDetails'
 import MovieInfo from '../index'
 
 const mocks = vi.hoisted(() => ({
+  seek: vi.fn(),
   alert: vi.fn(),
   cloudDownload: vi.fn(),
   confirm: vi.fn(),
@@ -68,7 +69,7 @@ function mount(actors?: JavInfo['actors'], javBusInfo?: JavInfo, fanart?: ImageI
       }
       if (secondarySource)
         secondarySource.info.state.value = javBusInfo ?? primarySource.info.state.value
-      return () => h(ModalHost, () => h(MovieInfo, { movieInfo }))
+      return () => h(ModalHost, () => h(MovieInfo, { movieInfo, commentPlayback: { duration: 3600, seek: mocks.seek } }))
     },
   })
   app.mount(root)
@@ -85,6 +86,7 @@ beforeEach(() => {
 
 afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
+  mocks.seek.mockReset()
   mocks.alert.mockReset()
   mocks.cloudDownload.mockReset()
   mocks.confirm.mockReset()
@@ -323,6 +325,26 @@ it('高亮评论里的链接，保留正文、标点和换行', async () => {
     await nextTick()
   }
   expect(mocks.cloudDownload.mock.calls).toEqual(downloadUrls.map(url => [undefined, undefined, url]))
+})
+
+it('评论里的时间可分别跳转，保留原文、番号和网址，跳过超出片长的时间', async () => {
+  const url = 'https://example.com/watch?t=1:23'
+  const content = `看 ０：０３～1分2秒，参考 ABC-123 和 ${url}。\n再看 2:03.5，片外 60:00、1:02:03。`
+  mocks.getComments.mockResolvedValueOnce(Response.json({
+    success: 1,
+    data: { reviews: [{ id: 1, username: '示例用户', content, score: 0, created_at: '', likes_count: 0 }] },
+  }))
+  const root = mount([])
+  const body = await vi.waitFor(() => {
+    const body = root.querySelector('section[aria-label="影片评论"] li p')
+    expect(body?.textContent).toBe(content)
+    return body!
+  })
+  expect([...body.querySelectorAll('a')].map(link => link.textContent)).toEqual(['ABC-123', url])
+  const buttons = [...body.querySelectorAll('button')]
+  expect(buttons.map(button => button.textContent)).toEqual(['０：０３', '1分2秒', '2:03.5'])
+  buttons.forEach(button => button.click())
+  expect(mocks.seek.mock.calls).toEqual([[3], [62], [123.5]])
 })
 
 it('将评论里的多个番号链接到当前来源，保留已有网址', async () => {
