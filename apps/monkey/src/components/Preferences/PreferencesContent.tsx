@@ -23,7 +23,7 @@ import { useSearchPreferences } from '@/hooks/useSearchPreferences'
 import { I, Icon } from '@/icons'
 import { openExternalLinkInTab } from '@/utils/openExternalLinkInTab'
 import { IMAGE_CLICK_ZOOM_VALUES } from '@/utils/userSettings'
-import { ABOUT_LINKS, ABOUT_SPONSOR } from './aboutLinks'
+import { ABOUT_LINKS, ABOUT_RELEASES, ABOUT_SPONSOR } from './aboutLinks'
 import AccountPreferences from './AccountPreferences'
 import CachePreferences from './CachePreferences'
 import { MotionPreferenceSelect } from './MotionPreferenceSelect'
@@ -157,6 +157,7 @@ const PreferencesContent = defineComponent({
     const browsing = useBrowsingPreferences()
     const search = useSearchPreferences()
     const debugMode = useDebugMode()
+    const scriptName = GM_info?.script?.name ?? '115Master'
     const openSponsor = useSponsorDialog()
     const isDesktop = ref(
       typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -418,14 +419,20 @@ const PreferencesContent = defineComponent({
               {display.value === 'about' && (
                 <div class="flex flex-col gap-7">
                   <FieldGroup title="应用" label="应用信息">
-                    <FieldRow label={GM_info?.script?.name ?? '115Master'} htmlFor={false}>
-                      {() => (
-                        <span class="ui-text-muted shrink-0 text-xs tabular-nums">
-                          v
-                          {PKG.version}
-                        </span>
-                      )}
-                    </FieldRow>
+                    <ActionRow
+                      label={scriptName}
+                      href={ABOUT_RELEASES.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={ABOUT_RELEASES.title}
+                      aria-label={`${scriptName} v${PKG.version}，${ABOUT_RELEASES.title}`}
+                      onClick={event => openExternalLinkInTab(event, ABOUT_RELEASES.href)}
+                    >
+                      {{
+                        trailing: () => <span class="text-xs tabular-nums">{`v${PKG.version}`}</span>,
+                        chevronIcon: () => <Icon name={ABOUT_RELEASES.icon} size="sm" aria-hidden="true" />,
+                      }}
+                    </ActionRow>
                   </FieldGroup>
                   <FieldGroup title="调试" label="调试">
                     <FieldRow label="调试模式" htmlFor="debug-mode">

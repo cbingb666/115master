@@ -2,7 +2,7 @@ import type { GM_xmlhttpRequest as Request } from 'vite-plugin-monkey/dist/clien
 import PKG from '../../package.json'
 
 const values = new Map<string, unknown>()
-const aboutLinks = new Set([PKG.homepage, `${PKG.bugs.url}/new/choose`, PKG.funding])
+const aboutLinks = new Set([PKG.homepage, `${PKG.homepage}/releases`, `${PKG.bugs.url}/new/choose`, PKG.funding])
 const feedbackForm = `${PKG.bugs.url}/new`
 
 export function GM_getValue(name: string, fallback?: unknown): unknown {

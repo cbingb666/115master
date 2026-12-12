@@ -269,6 +269,20 @@ describe('preferences navigation rows', () => {
     ])
   })
 
+  it('点击应用版本行在新标签页查看所有发布版本', () => {
+    const root = mountPreferences({ section: ['about'] })
+    const link = getByRole(getSection(root, '应用信息'), 'link', { name: /查看所有版本/ })
+    const href = `${PKG.homepage}/releases`
+
+    expect(link.textContent).toContain(`v${PKG.version}`)
+    expect(link.getAttribute('title')).toBe('查看所有版本')
+    expect(link.getAttribute('href')).toBe(href)
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+    link.click()
+    expect(userscript.openInTab).toHaveBeenCalledWith(href, { active: true })
+  })
+
   it('renders about links as ActionRow anchors', () => {
     const root = mountPreferences({ section: ['about'] })
     const links = [...getSection(root, '相关链接').querySelectorAll<HTMLAnchorElement>('a.ui-action-row')]

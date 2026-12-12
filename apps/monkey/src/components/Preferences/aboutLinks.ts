@@ -1,6 +1,8 @@
 import PKG from '@/../package.json'
 import { I } from '@/icons'
 
+export const ABOUT_RELEASES = { href: `${PKG.homepage}/releases`, title: '查看所有版本', icon: I.EXTERNAL_LINK }
+
 export const ABOUT_LINKS = [
   { href: PKG.homepage, title: 'GitHub 主页', icon: I.GITHUB },
   {

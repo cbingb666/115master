@@ -129,6 +129,7 @@ export const I = {
   THUMBS_UP: 'ion:thumbs-up-outline',
   UPLOAD: 'ion:cloud-upload',
   LINK: 'ion:link',
+  EXTERNAL_LINK: 'ion:open-outline',
   ADD_LINK: 'custom:add-link',
   ADD_TASK: 'custom:add-task',
   FLASK: 'ion:flask',
