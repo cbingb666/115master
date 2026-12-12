@@ -2,7 +2,7 @@ import type { ImageSegmenterResult } from '@mediapipe/tasks-vision'
 import type { BeautyAnalysis, BeautyFrame, BeautyFrameIdentity, SemanticSkin } from './types.js'
 import manifest from '../../../package.json' with { type: 'json' }
 import { segmentationMaskColors } from './debugMaskColors.js'
-import { createVisionTask } from './visionDelegate.js'
+import { createFrameClock, createVisionTask } from './visionDelegate.js'
 
 const skinModel = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite'
 const modelSize = 256
@@ -142,6 +142,7 @@ async function initialize() {
     }
   }, delegate => globalThis.postMessage({ kind: 'delegate', delegate } satisfies SkinResult))
 
+  const nextTimestamp = createFrameClock()
   return async (frame: SkinFrame) => {
     const started = performance.now()
     const scale = modelSize / Math.max(frame.image.width, frame.image.height)
@@ -155,7 +156,7 @@ async function initialize() {
     const output = await run(({ segmenter, categories }) => {
       let painted: PaintedMasks | undefined
       try {
-        segmenter.segmentForVideo(modelInput, performance.now(), (masks) => {
+        segmenter.segmentForVideo(modelInput, nextTimestamp(), (masks) => {
           try {
             painted = paint(masks, frame, { x, y, width, height }, paintContext, categories)
           }

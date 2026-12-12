@@ -4,6 +4,15 @@ import type { BeautyDelegate } from './types.js'
 type VisionFiles = Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>
 let loader = 0
 
+/** MediaPipe 要求相邻输入的时间戳严格递增，系统时钟可能经过精度限制。 */
+export function createFrameClock() {
+  let last = -Infinity
+  return () => {
+    last = Math.max(performance.now(), last + 1)
+    return last
+  }
+}
+
 function freshVisionFiles(files: VisionFiles): VisionFiles {
   // Module workers cache the loader import while MediaPipe clears its global factory after each creation.
   return { ...files, wasmLoaderPath: `${files.wasmLoaderPath}#115master-vision-${++loader}` }

@@ -170,8 +170,12 @@ export function createPreviewStylizer(
       return
     idleDisposeTimer = globalThis.setTimeout(() => {
       idleDisposeTimer = undefined
-      if (!disposed && !wantsWebGL() && !desired.panelOpen)
-        disposeSurface()
+      if (disposed || skinInFlight)
+        return
+      // 主画面开启美颜不表示预览仍在使用，空闲时释放独立的模型和绘图资源。
+      disposeSkinWorker()
+      clearCacheEntries()
+      disposeSurface()
     }, IDLE_DISPOSE_DELAY_MS)
   }
 
@@ -323,6 +327,7 @@ export function createPreviewStylizer(
         }
         if (data.kind === 'delegate')
           return
+        scheduleIdleDispose()
         const finished = skinInFlight
         skinInFlight = undefined
         if (data.kind === 'error') {
@@ -428,14 +433,8 @@ export function createPreviewStylizer(
           }
           surface.renderer.trimMemory()
         }
-        if (next.panelOpen)
-          clearIdleDisposeTimer()
-        else
-          scheduleIdleDispose()
       }
-      else {
-        clearIdleDisposeTimer()
-      }
+      scheduleIdleDispose()
 
       const visualChanged = prev.colorGrade !== next.colorGrade
         || prev.disabledHDR !== next.disabledHDR
@@ -461,6 +460,8 @@ export function createPreviewStylizer(
       if (!activeSurface || activeSurface.contextLost)
         return image
 
+      clearIdleDisposeTimer()
+      scheduleIdleDispose()
       let beautyPass: BeautyPassInput | undefined
       if (wantsBeauty()) {
         const entry = touchCacheEntry(image)

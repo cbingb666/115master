@@ -252,10 +252,16 @@ function createRgba8Target(
   }
 }
 
+export class VideoColorError extends Error {
+  constructor(readonly reason: 'no-webgl2' | 'texture-too-large', message: string) {
+    super(message)
+  }
+}
+
 export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorRenderer {
   const context = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false })
   if (!context)
-    throw new Error('当前浏览器无法创建 WebGL2 上下文')
+    throw new VideoColorError('no-webgl2', '当前浏览器无法创建 WebGL2 上下文')
   const gl = context
 
   const sharpenUnit = gl.TEXTURE0 + sharpenUnitOffset
@@ -728,7 +734,7 @@ export function createVideoColorRenderer(canvas: HTMLCanvasElement): VideoColorR
       if (!(width > 0 && height > 0) || !Number.isFinite(width) || !Number.isFinite(height))
         throw new Error('无效的视频帧尺寸')
       if (Math.max(width, height) > maxTextureSize)
-        throw new Error('视频帧超出 WebGL2 纹理限制')
+        throw new VideoColorError('texture-too-large', '视频帧超出 WebGL2 纹理限制')
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width
         canvas.height = height

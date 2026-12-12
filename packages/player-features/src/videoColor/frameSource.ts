@@ -49,7 +49,6 @@ export interface VideoFrameSource {
   getPlaybackRate: () => number
   readDroppedFrames: () => number | undefined
   captureCurrentFrame: () => CapturedFrame | undefined
-  scheduleTrailingFrames: (count?: number) => void
   subscribe: (handlers: FrameSourceHandlers) => () => void
 }
 
@@ -384,7 +383,6 @@ function createVideoElementSource(
       }
     },
     captureCurrentFrame,
-    scheduleTrailingFrames: () => {},
     subscribe,
   }
 }
@@ -396,7 +394,6 @@ function createCanvasElementSource(
   capabilities: FrameSourceCapabilities,
 ): VideoFrameSource {
   let seekPhase: 'idle' | 'seeking' | 'presenting' = 'idle'
-  let activeScheduleTrailing: ((count?: number) => void) | undefined
   const getMediaTime = () => core.getRenderTime?.() ?? core.currentTime
   let playedMs = 0
   let playingSince: number | undefined
@@ -628,8 +625,6 @@ function createCanvasElementSource(
       ensureRaf()
     }
 
-    activeScheduleTrailing = scheduleTrailing
-
     const onPlaying = () => {
       startPresentationClock()
       handlers.onPlay()
@@ -759,8 +754,6 @@ function createCanvasElementSource(
       awaitingPaintedResize = false
       blankWaitUntil = 0
       stopRaf()
-      if (activeScheduleTrailing === scheduleTrailing)
-        activeScheduleTrailing = undefined
       for (const [event, listener] of bindings)
         events.off(event, listener)
       resizeObserver?.disconnect()
@@ -780,9 +773,6 @@ function createCanvasElementSource(
     getPlaybackRate: () => core.playbackRate || 1,
     readDroppedFrames: () => undefined,
     captureCurrentFrame,
-    scheduleTrailingFrames: (count = 2) => {
-      activeScheduleTrailing?.(count)
-    },
     subscribe,
   }
 }
