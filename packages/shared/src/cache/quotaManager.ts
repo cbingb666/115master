@@ -1,5 +1,6 @@
 import type { ILogger } from '../logger/types.ts'
 import type { StorageUsage } from './types.ts'
+import { Logger } from '../logger/logger.ts'
 import { CLEANUP_BATCH_SIZE, STORAGE_QUOTA_THRESHOLD } from './const.ts'
 import { MetaStore } from './metaStore.ts'
 
@@ -26,7 +27,7 @@ export class QuotaManager {
     removeItem: (key: string) => Promise<void>,
     name: string,
     storeName: string,
-    logger: ILogger = console as unknown as ILogger,
+    logger: ILogger = new Logger('Cache'),
   ) {
     this.removeItem = removeItem
     this.logger = logger.sub('QuotaManager')
@@ -70,11 +71,11 @@ export class QuotaManager {
   /**
    * 清理旧数据
    * @param batchSize 每批清理的数量，默认使用常量定义的值
+   * @param force 实际写入超限时跳过空间估算
    * @returns 已清理的键数组
    */
-  async cleanup(batchSize = CLEANUP_BATCH_SIZE): Promise<string[]> {
-    const needCleanup = await this.shouldCleanup()
-    if (!needCleanup)
+  async cleanup(batchSize = CLEANUP_BATCH_SIZE, force = false): Promise<string[]> {
+    if (!force && !await this.shouldCleanup())
       return []
 
     const oldestItems = await this.metaStore.getSortedByLastAccessed(true)
@@ -137,11 +138,6 @@ export class QuotaManager {
    * @returns 是否进行了清理
    */
   async autoCleanup(): Promise<boolean> {
-    const needCleanup = await this.shouldCleanup()
-    if (needCleanup) {
-      const cleanedKeys = await this.cleanup()
-      return cleanedKeys.length > 0
-    }
-    return false
+    return (await this.cleanup()).length > 0
   }
 }
