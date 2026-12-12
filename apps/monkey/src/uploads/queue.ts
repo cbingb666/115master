@@ -62,6 +62,8 @@ export class UploadQueue {
   private transport: UploadTransport
   private checks = new Map<string, { controller: AbortController, promise: Promise<unknown> }>()
   private intent = new Map<string, 'paused' | 'cancelled'>()
+  private restarting = new Map<string, Promise<boolean>>()
+  private notified = new WeakSet<UploadTask>()
   private running?: Promise<void>
   private requested = false
   private saving: Promise<void> = Promise.resolve()
@@ -243,9 +245,11 @@ export class UploadQueue {
           : undefined)
         if (upload)
           await upload.abort()
-        if (upload?.state === 'completed') {
+        if (upload?.state === 'completed' || task.status === 'completed') {
           task.status = 'completed'
-          task.pickcode = upload.session?.pickcode ?? task.pickcode
+          task.pickcode = upload?.session?.pickcode ?? task.pickcode
+          task.completed = task.size
+          this.notifyCompleted(task)
         }
         else {
           task.status = 'cancelled'
@@ -263,8 +267,9 @@ export class UploadQueue {
           this.sources.delete(task.id)
       }
       task.speed = 0
-      await this.save()
     }
+    if (tasks.length)
+      await this.save()
   }
 
   async forget(id: string) {
@@ -277,57 +282,13 @@ export class UploadQueue {
     await this.save()
   }
 
-  async restart(id: string, acknowledged = false) {
-    const task = this.records.find(task => task.id === id)
-    if (!task || task.directory || !['failed', 'needs-file', 'paused'].includes(task.status))
-      throw new Error('此任务不能重新上传')
-    if (task.uncertain) {
-      if (!acknowledged)
-        throw new Error('上传结果未确认，重新上传可能产生重复文件，请先确认')
-      const result = task.session && await this.transport.confirm(task.session)
-      if (result) {
-        task.status = 'completed'
-        task.pickcode = result.pickcode
-        task.completed = task.size
-        task.uncertain = false
-        if (task.session) {
-          task.session.phase = 'completed'
-          task.session.pickcode = result.pickcode
-        }
-        this.sources.delete(id)
-        await this.save()
-        this.dependencies.completed?.(task.cid ?? task.target)
-        return false
-      }
-    }
-    const file = this.sources.get(id) ?? await this.read(task)
-    if (!file) {
-      await this.save()
-      return false
-    }
-    if (file.size !== task.size || ![task.name, task.path.split('/').pop()].includes(file.name))
-      throw new Error('本地文件名称或大小已变化，无法继续此任务')
-    const hash = task.session?.sha1 ?? task.sha1
-    if (hash && await DriveApi.UploadApi.MultipartUpload.fingerprint(this.source(file)) !== hash)
-      throw new Error('本地文件内容已变化，无法继续此任务')
-    const parents = this.records.filter(entry => entry.batch === task.batch && entry.root === task.root && entry.directory && task.path.startsWith(`${entry.path}/`)).sort((a, b) => a.path.length - b.path.length)
-    const parent = parents[parents.length - 1]
-    const cid = task.cid ?? (parent?.status === 'completed' ? parent.remoteId : undefined)
-    const destination = cid && parents.length ? [task.destination ?? `目录 ${task.target}`, ...parents.map(entry => entry.name)].join(' / ') : task.destination
-    const origin = this.origins.get(id)
-    if (task.uncertain) {
-      task.status = 'failed'
-      await this.forget(id)
-    }
-    else {
-      await this.cancel(id)
-    }
-    if (task.status as TaskStatus === 'completed')
-      return true
-    if (task.status as TaskStatus !== 'cancelled')
-      throw new Error(task.error || '旧上传尚未停止，请稍后重试')
-    await this.enqueue([{ path: cid ? file.name : task.path, file, source: origin }], cid ?? task.target, destination)
-    return true
+  restart(id: string, acknowledged = false) {
+    const pending = this.restarting.get(id)
+    if (pending)
+      return pending
+    const restart = this.restartOnce(id, acknowledged).finally(() => this.restarting.delete(id))
+    this.restarting.set(id, restart)
+    return restart
   }
 
   async clear(status?: ClearableTaskStatus) {
@@ -360,6 +321,66 @@ export class UploadQueue {
       this.running = undefined
     })
     return this.running
+  }
+
+  private notifyCompleted(task: UploadTask) {
+    if (!this.notified.has(task)) {
+      this.notified.add(task)
+      this.dependencies.completed?.(task.cid ?? task.target)
+    }
+  }
+
+  private async restartOnce(id: string, acknowledged: boolean) {
+    const task = this.records.find(task => task.id === id)
+    if (!task || task.directory || this.active.has(id) || this.checks.has(id) || !['failed', 'needs-file', 'paused'].includes(task.status))
+      throw new Error('此任务不能重新上传')
+    if (task.uncertain) {
+      if (!acknowledged)
+        throw new Error('上传结果未确认，重新上传可能产生重复文件，请先确认')
+      const result = task.session && await this.transport.confirm(task.session)
+      if (result) {
+        task.status = 'completed'
+        task.pickcode = result.pickcode
+        task.completed = task.size
+        task.uncertain = false
+        if (task.session) {
+          task.session.phase = 'completed'
+          task.session.pickcode = result.pickcode
+        }
+        this.sources.delete(id)
+        await this.save()
+        this.notifyCompleted(task)
+        return false
+      }
+    }
+    const file = this.sources.get(id) ?? await this.read(task)
+    if (!file) {
+      await this.save()
+      return false
+    }
+    if (file.size !== task.size || ![task.name, task.path.split('/').pop()].includes(file.name))
+      throw new Error('本地文件名称或大小已变化，无法继续此任务')
+    const hash = task.session?.sha1 ?? task.sha1
+    if (hash && await DriveApi.UploadApi.MultipartUpload.fingerprint(this.source(file)) !== hash)
+      throw new Error('本地文件内容已变化，无法继续此任务')
+    const parents = this.records.filter(entry => entry.batch === task.batch && entry.root === task.root && entry.directory && task.path.startsWith(`${entry.path}/`)).sort((a, b) => a.path.length - b.path.length)
+    const parent = parents[parents.length - 1]
+    const cid = task.cid ?? (parent?.status === 'completed' ? parent.remoteId : undefined)
+    const destination = cid && parents.length ? [task.destination ?? `目录 ${task.target}`, ...parents.map(entry => entry.name)].join(' / ') : task.destination
+    const origin = this.origins.get(id)
+    if (task.uncertain) {
+      task.status = 'failed'
+      await this.forget(id)
+    }
+    else {
+      await this.cancel(id)
+    }
+    if (task.status as TaskStatus === 'completed')
+      return true
+    if (task.status as TaskStatus !== 'cancelled')
+      throw new Error(task.error || '旧上传尚未停止，请稍后重试')
+    await this.enqueue([{ path: cid ? file.name : task.path, file, source: origin }], cid ?? task.target, destination)
+    return true
   }
 
   private source(file: File) {
@@ -452,7 +473,7 @@ export class UploadQueue {
 
   private async drain() {
     for (const task of this.records) {
-      if (task.status !== 'queued')
+      if (task.status !== 'queued' || this.intent.has(task.id))
         continue
       const parent = task.path.includes('/') ? this.records.find(entry => entry.directory && entry.batch === task.batch && entry.root === task.root && entry.path === task.path.slice(0, task.path.lastIndexOf('/'))) : undefined
       if (parent && (!parent.remoteId || parent.status !== 'completed')) {
@@ -461,6 +482,7 @@ export class UploadQueue {
         continue
       }
       try {
+        const interrupted = () => this.intent.has(task.id) || task.hidden || task.status === 'queued'
         task.status = 'preparing'
         task.error = undefined
         if ((!this.sources.has(task.id) || task.uncertain) && task.session && task.session.phase !== 'uploading') {
@@ -479,7 +501,7 @@ export class UploadQueue {
             task.session.pickcode = result.pickcode
             task.uncertain = false
             await this.save()
-            this.dependencies.completed?.(task.cid ?? task.target)
+            this.notifyCompleted(task)
             continue
           }
           const intent = this.intent.get(task.id)
@@ -523,9 +545,13 @@ export class UploadQueue {
             continue
           }
           task.remoteId = existing[0]?.id ?? await this.dependencies.directory.create(cid, task.name)
+          if (interrupted()) {
+            await this.save()
+            continue
+          }
           task.status = 'completed'
           await this.save()
-          this.dependencies.completed?.(cid)
+          this.notifyCompleted(task)
           continue
         }
         const intent = this.intent.get(task.id)
@@ -536,6 +562,8 @@ export class UploadQueue {
         }
         if (task.attempted && !task.session && task.sha1) {
           const found = (await this.dependencies.directory.list(cid)).filter(entry => !entry.directory && entry.name === task.name)
+          if (interrupted())
+            continue
           const registered = found.find(entry => entry.sha1?.toUpperCase() === task.sha1 && entry.size === task.size && entry.pickcode)
           if (registered) {
             task.status = 'completed'
@@ -543,14 +571,14 @@ export class UploadQueue {
             task.completed = task.size
             this.sources.delete(task.id)
             await this.save()
-            this.dependencies.completed?.(cid)
+            this.notifyCompleted(task)
             continue
           }
           if (found.length)
             throw new Error('目标同名文件内容不同，请重新添加任务以保留两份')
         }
         const file = this.sources.get(task.id) ?? await this.read(task)
-        if (!file) {
+        if (!file || interrupted()) {
           await this.save()
           continue
         }
@@ -595,6 +623,8 @@ export class UploadQueue {
         const upload = task.session
           ? await this.transport.open({ kind: 'resume', session: task.session, source, options: callbacks })
           : await this.transport.open({ kind: 'new', options: { source, filename: task.name, userid: this.dependencies.account, target: `U_1_${task.cid}`, ...callbacks } })
+        if (interrupted())
+          continue
         this.active.set(task.id, upload)
         const result = await upload.start()
         task.status = 'completed'
@@ -603,7 +633,7 @@ export class UploadQueue {
         task.sha1 = result.sha1
         task.completed = task.size
         this.sources.delete(task.id)
-        this.dependencies.completed?.(task.cid!)
+        this.notifyCompleted(task)
       }
       catch (error) {
         task.status = this.intent.get(task.id) ?? 'failed'

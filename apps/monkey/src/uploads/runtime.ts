@@ -20,6 +20,7 @@ const scanning = ref<{ files: number, folders: number } | null>(null)
 let account = ''
 let queue: UploadQueue | undefined
 let release: (() => void) | undefined
+let generation = 0
 let connecting: Promise<void> | undefined
 const listeners = new Set<(cid: string) => void>()
 
@@ -47,13 +48,21 @@ async function create(cid: string, name: string) {
 }
 
 async function connect(userid: string) {
+  const current = ++generation
   if (connecting)
     await connecting
+  if (current !== generation)
+    return
   if (account === userid && ready.value)
     return
   if (queue) {
-    await queue.pause()
-    await queue.run()
+    const previous = queue
+    await previous.pause()
+    if (current !== generation)
+      return
+    await previous.run()
+    if (current !== generation)
+      return
   }
   release?.()
   release = undefined
@@ -80,7 +89,7 @@ async function connect(userid: string) {
       remove: id => sources.removeItem(`${userid}:${id}`),
     },
     changed: () => {
-      if (account === userid)
+      if (account === userid && (current === generation || queue === local))
         tasks.value = local.tasks
     },
     completed: (cid) => {
@@ -90,7 +99,7 @@ async function connect(userid: string) {
   })
   if (!open.value) {
     await local.load()
-    if (open.value || account !== userid)
+    if (open.value || account !== userid || current !== generation)
       return
     tasks.value = local.tasks
     if (!local.tasks.some(task => task.status === 'queued'))
