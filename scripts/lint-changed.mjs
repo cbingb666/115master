@@ -28,7 +28,6 @@ const LINTABLE_EXTENSIONS = new Set([
 const IGNORED_SEGMENTS = [
   '.audit/',
   'output/',
-  'backup/',
   '.playwright-cli/',
   '.turbo/',
   'node_modules/',

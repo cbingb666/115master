@@ -11,7 +11,7 @@
 
 文件评分独立于收藏（`/files/star`），也独立于 115 影音库条目的外部媒体评分（`/multimedia/listen` 和 `/multimedia/watch` 中的 `rating[1..6]`）。
 
-> 调研日期为 2026-11-29。范围限定为非 OpenAPI 路径。证据来自 115 官方网页端源码（本地备份及线上 CDN）与社区开源实现（`ChenyangGao/p115client`、`deadblue/elevengo`、`deadblue/py115`、`ww-xb/Notdisk`）。
+> 调研日期为 2026-11-29。范围限定为非 OpenAPI 路径。以 115 官方 CDN 上的网页端源码为准，另参考社区开源实现（`ChenyangGao/p115client`、`deadblue/elevengo`、`deadblue/py115`、`ww-xb/Notdisk`）。
 
 ---
 
@@ -150,7 +150,7 @@ file_id=201&score=0
 
 ### 官方前端源码证据
 
-- [core-min.js](../../../backup/115/cdnres.115.com/site/static/js/wl_disk2014/min/core-min.js?_vh=d376e38_91)（与线上 `https://cdnres.115.com/site/static/js/wl_disk2014/min/core-min.js` 一致）定义了 `Core.FileAjax.BatchSetFilesScore(ids, score, callback)`。该方法通过 `UA$.ajax` 向 `PAGE_PATHS.UAPI`（`//webapi.115.com`）发起 `POST /files/score`，表单体为 `{ file_id: ids, score: score }`。
+- [core-min.js](https://cdnres.115.com/site/static/js/wl_disk2014/min/core-min.js)定义了 `Core.FileAjax.BatchSetFilesScore(ids, score, callback)`。该方法通过 `UA$.ajax` 向 `PAGE_PATHS.UAPI`（`//webapi.115.com`）发起 `POST /files/score`，表单体为 `{ file_id: ids, score: score }`。
 - 同一文件的 `Core.FileConfig.OPTPermission` 为常规单选与多选文件及目录开放 `file_score`，回收站与违规文件不具备该权限。
 - 线上 `https://cdnres.115.com/site/static/js/wl_disk2014/min/main-wl-2014-min.js` 的详情面板调用 `Core.FileAPI.getAttributeHtml`，请求 `GET /category/get` 获取 `_data.score`。点击 `star="0"` 到 `"5"` 时拼接 `file_id || cate_id` 调用 `BatchSetFilesScore`，成功后更新列表项 `score` 属性并重新渲染 `.score-stars`。
 
