@@ -8,10 +8,11 @@
   },
   "scripts": {
     "type-check": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "lint": "eslint . --cache --cache-location node_modules/.cache/eslint/.eslintcache"
   },
   "dependencies": {
-    "@115master/mcp": "workspace:*",
+    "@115master/node-runtime": "workspace:*",
     "fflate": "0.8.2",
     "playwright": "^1.57.0",
     "tough-cookie": "^6.0.0"

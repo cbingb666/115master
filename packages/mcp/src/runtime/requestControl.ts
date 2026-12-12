@@ -5,8 +5,8 @@ import { lstat, mkdir, mkdtemp, open, readdir, rename, rm, unlink, writeFile } f
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { setTimeout } from 'node:timers/promises'
+import { hasCode, isLockConflict, isProcessAlive, removeEmptyLock } from '@115master/node-runtime/fileLock'
 import { z } from 'zod'
-import { hasCode, isProcessAlive, removeEmptyLock } from './fileLock.ts'
 
 export type RequestLane = 'business' | 'auth' | 'oss' | 'media'
 
@@ -400,7 +400,7 @@ export class RequestControl {
           break
         }
         catch (error) {
-          if (!hasCode(error, 'EEXIST') && !hasCode(error, 'ENOTEMPTY') && !hasCode(error, 'EPERM'))
+          if (!isLockConflict(error))
             throw error
           await this.removeAbandonedLock()
           const remaining = deadline - this.clock.now()

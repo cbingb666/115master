@@ -1,12 +1,12 @@
+import type { SessionFormat, SessionStore } from '@115master/node-runtime/sessionStore'
 import type { RequestClock } from './runtime/requestControl.ts'
-import type { SessionFormat, SessionStore } from './runtime/sessionStore.ts'
 import { Crypto115, Drive115 } from '@115master/drive115'
+import { createSessionStore, SessionWriteCancelledError } from '@115master/node-runtime/sessionStore'
 import { CookieJar } from 'tough-cookie'
 import { findRequestControlError } from './results.ts'
 import { NodeRequest } from './runtime/nodeRequest.ts'
 import { RequestControl, runWithBusinessRevision } from './runtime/requestControl.ts'
 import { SerialQueue } from './runtime/serialQueue.ts'
-import { createSessionStore, SessionWriteCancelledError } from './runtime/sessionStore.ts'
 
 export interface SessionStatus {
   authenticated: boolean | null

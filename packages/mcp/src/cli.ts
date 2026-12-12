@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process'
 import process from 'node:process'
 import { parseArgs } from 'node:util'
+import { defaultDataDir } from '@115master/node-runtime/sessionStore'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'
+import { version } from '../package.json'
 import { cliStatus } from './cliStatus.ts'
 import { BridgeConfigError } from './lanBridge.ts'
-import { defaultDataDir } from './runtime/sessionStore.ts'
 import { createApplication } from './server.ts'
 
 const help = `115master-mcp [serve|login|status|logout]
@@ -59,7 +60,7 @@ async function main() {
     return
   }
   if (values.version) {
-    process.stdout.write('0.1.0\n')
+    process.stdout.write(`${version}\n`)
     return
   }
   const command = positionals[0] || 'serve'
@@ -85,8 +86,14 @@ async function main() {
   })
   if (command === 'serve') {
     const handle = serveStdio(app.createServer, { onerror: () => process.stderr.write('MCP 协议请求失败。\n') })
+    let closing = false
     const close = () => {
-      void app.downloads.close().then(() => Promise.all([handle.close(), app.local.close()])).then(() => process.exit(0))
+      if (closing)
+        return
+      closing = true
+      void app.downloads.close()
+        .finally(() => Promise.all([handle.close(), app.local.close()]))
+        .then(() => process.exit(0), () => process.exit(1))
     }
     process.once('SIGINT', close)
     process.once('SIGTERM', close)
