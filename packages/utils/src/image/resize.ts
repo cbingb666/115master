@@ -12,17 +12,9 @@ export function resize(
   maxWidth: number,
   maxHeight: number,
 ): ResizeResult {
-  if (originalWidth > originalHeight) {
-    if (originalWidth <= maxWidth)
-      return { width: originalWidth, height: originalHeight }
-
-    const height = Math.round(originalHeight * (maxWidth / originalWidth))
-    return { width: maxWidth, height }
+  const scale = Math.min(1, maxWidth / originalWidth, maxHeight / originalHeight)
+  return {
+    width: Math.round(originalWidth * scale),
+    height: Math.round(originalHeight * scale),
   }
-
-  if (originalHeight <= maxHeight)
-    return { width: originalWidth, height: originalHeight }
-
-  const width = Math.round(originalWidth * (maxHeight / originalHeight))
-  return { width, height: maxHeight }
 }

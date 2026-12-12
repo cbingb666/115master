@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { promiseDelay, promiseWithTimeout } from './index.ts'
 
 it('promiseDelay', async () => {
@@ -8,8 +8,14 @@ it('promiseDelay', async () => {
 })
 
 it('promiseWithTimeout resolves when fn is fast', async () => {
-  const result = await promiseWithTimeout(() => Promise.resolve('ok'), 100)
-  expect(result).toBe('ok')
+  vi.useFakeTimers()
+  try {
+    expect(await promiseWithTimeout(() => Promise.resolve('ok'), 100)).toBe('ok')
+    expect(vi.getTimerCount()).toBe(0)
+  }
+  finally {
+    vi.useRealTimers()
+  }
 })
 
 it('promiseWithTimeout rejects when fn is slow', async () => {

@@ -47,6 +47,7 @@ describe('resize', () => {
   })
 
   it('scales landscape images to max width', () => {
+    expect(resize(1000, 900, 1000, 500)).toEqual({ width: 556, height: 500 })
     expect(resize(2000, 1000, 1000, 800)).toEqual({ width: 1000, height: 500 })
   })
 
@@ -111,6 +112,7 @@ describe('compress', () => {
 
     const blob = new Blob(['image'], { type: 'image/jpeg' })
     await expect(compress(blob)).rejects.toThrow('无法获取 Canvas 上下文')
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob://fake')
   })
 
   it('rejects when image fails to load', async () => {
@@ -124,6 +126,7 @@ describe('compress', () => {
 
     const blob = new Blob(['image'], { type: 'image/jpeg' })
     await expect(compress(blob)).rejects.toThrow('图片加载失败')
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob://fake')
   })
 
   it('rejects when canvas toBlob returns null', async () => {

@@ -13,11 +13,17 @@ export function promiseDelay(ms: number) {
  * @param timeout 超时时间
  * @returns 结果
  */
-export function promiseWithTimeout<T>(fn: () => Promise<T>, timeout: number): Promise<T> {
-  return Promise.race([
-    fn(),
-    promiseDelay(timeout).then(() => {
-      throw new Error('Timeout')
-    }),
-  ])
+export async function promiseWithTimeout<T>(fn: () => Promise<T>, timeout: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      fn(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Timeout')), timeout)
+      }),
+    ])
+  }
+  finally {
+    clearTimeout(timer)
+  }
 }
