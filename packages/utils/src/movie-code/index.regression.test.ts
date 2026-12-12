@@ -151,6 +151,40 @@ describe('欧美发行格式与番号的区分', () => {
   })
 })
 
+describe('集数、发布信息与文件容量', () => {
+  it.each([
+    { scenario: '剧集范围不作为番号', filename: '示例.Sample.2022.EP01-08.HD1080P.X264.AAC.CHS.Group', expected: null },
+    { scenario: '单集集数不作为番号', filename: 'Sample.2022.EP01.HD1080P.X264.AAC.CHS.Group.mp4', expected: null },
+    { scenario: '跳过集数继续识别紧凑番号', filename: 'Sample.ep02.abp00123.mp4', expected: 'ABP-123' },
+    { scenario: '跳过集数不拼接两侧的字母和数字', filename: 'ABC EP01 123.mp4', expected: null },
+    { scenario: '显式分隔的 EP 番号保留', filename: 'EP-123.mp4', expected: 'EP-123' },
+    { scenario: '音频编码后的发布组编号不作为番号', filename: 'Sample.2008.1080p.BluRay.x264.DTS-10012@Group.mkv', expected: null },
+    { scenario: '跳过发布信息继续识别分隔番号', filename: 'DTS-10012@Group.ABC-123.mkv', expected: 'ABC-123' },
+    { scenario: '没有发布组的 DTS 番号保留', filename: 'DTS-10012.mp4', expected: 'DTS-10012' },
+    { scenario: 'MP4 紧邻小数容量不截出编号', filename: '[site99.com]示例[MP41.14G]', expected: null },
+    { scenario: '末尾的小数容量在扩展名之前处理', filename: '示例 MP41.14G', expected: null },
+    { scenario: 'MP4 和容量不作为混合前缀番号', filename: '[site99.com]示例[MP4-417M]', expected: null },
+    { scenario: '跳过容量继续识别紧凑番号', filename: '[mp41.25GB]abc123.mp4', expected: 'ABC-123' },
+    { scenario: '容量不抢占前面的普通番号', filename: 'ABC-123[MP4-417M].mp4', expected: 'ABC-123' },
+    { scenario: '没有容量单位的混合前缀番号保留', filename: 'MP4-417.mp4', expected: 'MP4-417' },
+  ])('$scenario', ({ filename, expected }) => {
+    expect(getAvNumber(filename)).toBe(expected)
+  })
+})
+
+describe('括号中的账号与番号', () => {
+  it.each([
+    { scenario: '全角括号中的账号不作为番号', filename: '（@xyz12345）示例(2).mp4', expected: null },
+    { scenario: '跳过半角括号中的账号继续识别紧凑番号', filename: '(@xyz12345)ipx00123.mp4', expected: 'IPX-123' },
+    { scenario: '没有括号的紧凑番号保留', filename: '@xyz12345.mp4', expected: 'XYZ-12345' },
+    { scenario: '括号中带分隔符的番号保留', filename: '（@ABC-123）.mp4', expected: 'ABC-123' },
+    { scenario: '已知系列的紧凑番号保留', filename: '（@ipx00123）.mp4', expected: 'IPX-123' },
+    { scenario: '特殊系列的紧凑番号保留', filename: '(@fc2123456).mp4', expected: 'FC2-PPV-123456' },
+  ])('$scenario', ({ filename, expected }) => {
+    expect(getAvNumber(filename)).toBe(expected)
+  })
+})
+
 describe('画质标签与分辨率', () => {
   it.each([
     { scenario: '画质后的宽高和帧率不作为番号', filename: 'sample-hd_1920_1080_30fps.mp4', expected: null },
