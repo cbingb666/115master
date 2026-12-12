@@ -1,4 +1,8 @@
-import type { RouteRecordRaw } from 'vue-router'
+import type { RouteLocationNormalized, RouteRecordRaw } from 'vue-router'
+
+export function isSpaceRoute(name: RouteLocationNormalized['name']) {
+  return name === 'drive' || name === 'tags' || name === 'trash'
+}
 
 const loadVideoPage = () => import('../pages/video/VideoPage')
 

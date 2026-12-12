@@ -1,5 +1,5 @@
 import { Modal, useReducedMotion } from '@115master/ui'
-import { defineComponent, onUnmounted, ref, shallowRef } from 'vue'
+import { defineComponent, onBeforeUnmount, ref, shallowRef } from 'vue'
 import PKG from '@/../package.json'
 import SponsorArtwork from './sponsor-artwork.svg?skipsvgo'
 import { recordSponsorClick } from './sponsorClick'
@@ -29,7 +29,7 @@ export const SponsorDialog = defineComponent({
       close()
     }
 
-    onUnmounted(close)
+    onBeforeUnmount(close)
 
     return () => (
       <Modal

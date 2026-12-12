@@ -15,6 +15,8 @@ export interface RouteNamedMap {
     Record<never, never>,
     Record<never, never>
   >
+  /** 标签页 */
+  tags: RouteRecordInfo<'tags', '/tags', Record<never, never>, Record<never, never>>
   /** 回收站 */
   trash: RouteRecordInfo<
     'trash',

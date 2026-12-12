@@ -26,6 +26,11 @@ vi.mock('@115master/ui', async () => {
   return {
     DndRoot: Host,
     ModalHost: Host,
+    Modal: defineComponent({
+      props: { open: Boolean, label: String },
+      setup: props => () => props.open ? h('div', { role: 'dialog' }, props.label) : null,
+    }),
+    useReducedMotion: () => ({ value: true }),
     PopupHost: Host,
     Watermark: defineComponent({
       props: {
@@ -61,13 +66,14 @@ vi.mock('@/pages/video/data/historySync', () => ({
 vi.mock('@/app/modal', () => ({ appModal: {} }))
 vi.mock('@/components', async () => {
   const { defineComponent } = await import('vue')
+  const { SponsorDialog, useSponsorBoot } = await import('@/components/Sponsor')
   return {
     GlobalSearchDialog: defineComponent({ setup: () => () => null }),
-    SponsorDialog: defineComponent({ setup: () => () => null }),
+    SponsorDialog,
     ToastContainer: defineComponent({
       setup: (_, { slots }) => () => slots.default?.(),
     }),
-    useSponsorBoot: () => {},
+    useSponsorBoot,
   }
 })
 vi.mock('@/components/Preferences', async () => {
@@ -108,6 +114,43 @@ const apps: ReturnType<typeof createApp>[] = []
 afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
   mocks.route.name = 'drive'
+})
+
+function mountShell() {
+  const host = document.createElement('div')
+  const app = createApp(App)
+  app.mount(host)
+  apps.push(app)
+  return () => host.querySelector('[role="dialog"]')?.textContent
+}
+
+it.each(['drive', 'tags', 'trash'])('prompts on direct entry to %s', async (name) => {
+  mocks.route.name = name
+  const sponsor = mountShell()
+  await nextTick()
+  expect(sponsor()).toBe('赞助 115Master')
+})
+
+it('only prompts on the first Space visit and closes on redirect to login', async () => {
+  mocks.route.name = ''
+  const sponsor = mountShell()
+  for (const name of ['login', 'mcp', 'video']) {
+    mocks.route.name = name
+    await nextTick()
+    expect(sponsor()).toBeUndefined()
+  }
+
+  mocks.route.name = 'drive'
+  await nextTick()
+  expect(sponsor()).toBe('赞助 115Master')
+
+  mocks.route.name = 'login'
+  await nextTick()
+  expect(sponsor()).toBeUndefined()
+
+  mocks.route.name = 'drive'
+  await nextTick()
+  expect(sponsor()).toBeUndefined()
 })
 
 it('shows the userscript name as the MASTER development watermark', () => {

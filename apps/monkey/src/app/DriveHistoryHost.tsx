@@ -10,6 +10,7 @@ import { createDriveHistory, driveHistoryKey } from './driveHistory'
 import DriveLayout from './DriveLayout'
 import { driveMoveKey } from './driveMoves'
 import { driveRatingKey } from './driveRatings'
+import { isSpaceRoute } from './routes'
 
 const Drive = defineAsyncComponent(() => import('@/pages/drive/drive'))
 
@@ -71,7 +72,7 @@ export default defineComponent({
         appLogger.warn('文件评分同步失败')
     })
     provide(driveStoreKey, facade)
-    const shell = computed(() => ['drive', 'tags', 'trash'].includes(String(router.currentRoute.value.name)))
+    const shell = computed(() => isSpaceRoute(router.currentRoute.value.name))
     function register(id: number, store?: DriveStore) {
       if (store)
         stores.set(id, store)
