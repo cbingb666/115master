@@ -174,14 +174,17 @@ export const DEFAULT_SHORTCUT_HANDLERS = {
   },
 
   qualityDown: {
-    keydown: (ctx) => {
-      ctx.source?.cycleQualityDown()
-      ctx.hud?.show({
-        key: 'quality',
-        title: '画质',
-        value: ctx.source?.current.value?.displayQuality
-          || ctx.source?.current.value?.quality,
-      })
+    keydown: async (ctx: Pick<ShortcutControls, 'source' | 'hud'>) => {
+      try {
+        await ctx.source.cycleQualityDown()
+      }
+      catch {
+        ctx.hud.show({ key: 'quality', title: '画质切换失败' })
+        return
+      }
+      const current = ctx.source.current.value
+      if (current)
+        ctx.hud.show({ key: 'quality', title: '画质', value: current.displayQuality || current.quality })
     },
   },
 
@@ -283,7 +286,7 @@ export const DEFAULT_SHORTCUT_HANDLERS = {
 
   shortcuts: {
     keydown: (ctx) => {
-      ctx.contextMenu.openSettings('shortcuts')
+      ctx.rootEmit('openPreferences', 'shortcuts')
     },
   },
 

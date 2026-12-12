@@ -4,7 +4,7 @@ import { useCssVar as useCssVarCore } from '@vueuse/core'
 /**
  * 使用 css 变量
  */
-export function useCssVar(ctx: PlayerContext) {
+export function useCssVar(ctx: Pick<PlayerContext, 'refs'>) {
   const prefix = '--x-player'
 
   const keys = {

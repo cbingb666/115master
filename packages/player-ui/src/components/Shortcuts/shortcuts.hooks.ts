@@ -4,12 +4,14 @@ import type { PlayerContext } from '../../hooks/usePlayerProvide'
 import { DEFAULT_SHORTCUT_HANDLERS, useShortcutListener, useShortcutsModel } from '@115master/player-features'
 import { computed } from 'vue'
 
+type ShortcutContext = Omit<PlayerContext, 'shortcuts' | 'contextMenu'>
+
 interface ShortcutActionListener {
   clean: () => void
 }
 
 export function useShortcutsActionListener(
-  ctx: PlayerContext,
+  ctx: ShortcutContext,
   recordState: ShortcutRecordingState,
   handlers: ComputedRef<ShortcutHandlers>,
   keyBindings: ComputedRef<ActionKeyBindings>,
@@ -30,7 +32,7 @@ export function useShortcutsActionListener(
   })
 }
 
-export function useShortcuts(ctx: PlayerContext): ShortcutsModel & { actionListener: ShortcutActionListener } {
+export function useShortcuts(ctx: ShortcutContext): ShortcutsModel & { actionListener: ShortcutActionListener } {
   const model = useShortcutsModel(
     ctx.rootPropsVm.shortcutsPreference,
     () => ctx.rootProps.shortcutsExt?.catalog,
