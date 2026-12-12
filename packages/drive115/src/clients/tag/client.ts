@@ -8,18 +8,6 @@ import { LabelColor } from './req.ts'
 /** 标签颜色与名称之间的分隔符（elevengo/115 协议使用 \x07） */
 const LABEL_COLOR_SEP = '\x07'
 
-/** 标签接口使用 `message` 返回错误，转成核心响应管道识别的字段。 */
-function normalizeTagResponse(raw: unknown) {
-  if (!raw || typeof raw !== 'object')
-    return raw
-  const payload = raw as Record<string, unknown>
-  const hasError = (typeof payload.error === 'string' && payload.error !== '')
-    || (typeof payload.error_msg === 'string' && payload.error_msg !== '')
-  if (typeof payload.message !== 'string' || payload.message === '' || hasError)
-    return raw
-  return { ...payload, error: payload.message }
-}
-
 function serializeColor(color?: string) {
   return color === LabelColor.Blank ? '' : color ?? ''
 }
@@ -34,7 +22,7 @@ export class TagApiClient extends BaseApiClient {
       this.fetchRequest.get(
         new URL('/label/list', URL_115.WEB_API).href,
         { params },
-      ).then(r => r.json()).then(normalizeTagResponse),
+      ),
     )
   }
 
@@ -44,7 +32,7 @@ export class TagApiClient extends BaseApiClient {
       this.fetchRequest.get(
         new URL('/label/list', URL_115.WEB_API).href,
         { params },
-      ).then(r => r.json()).then(normalizeTagResponse),
+      ),
     )
   }
 
@@ -59,7 +47,7 @@ export class TagApiClient extends BaseApiClient {
       this.fetchRequest.post(
         new URL('/label/add_multi', URL_115.WEB_API).href,
         { data },
-      ).then(r => r.json()).then(normalizeTagResponse),
+      ),
     )
   }
 
@@ -76,7 +64,7 @@ export class TagApiClient extends BaseApiClient {
             ...(color !== undefined && { color: serializeColor(color) }),
           },
         },
-      ).then(r => r.json()).then(normalizeTagResponse),
+      ),
     )
   }
 
@@ -86,7 +74,7 @@ export class TagApiClient extends BaseApiClient {
       this.fetchRequest.post(
         new URL('/label/delete', URL_115.WEB_API).href,
         { data: params },
-      ).then(r => r.json()).then(normalizeTagResponse),
+      ),
     )
   }
 
@@ -104,7 +92,7 @@ export class TagApiClient extends BaseApiClient {
       this.fetchRequest.post(
         new URL('/files/edit', URL_115.WEB_API).href,
         { data },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -123,7 +111,7 @@ export class TagApiClient extends BaseApiClient {
       this.fetchRequest.post(
         new URL('/files/order', URL_115.WEB_API).href,
         { data },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -140,7 +128,7 @@ export class TagApiClient extends BaseApiClient {
       this.fetchRequest.get(
         new URL('/files/search', URL_115.WEB_API).href,
         { params: merged },
-      ).then(r => r.json()),
+      ),
     )
   }
 }

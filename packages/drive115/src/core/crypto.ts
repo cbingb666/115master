@@ -1,4 +1,5 @@
 import md5 from 'blueimp-md5'
+import { Drive115Error, Drive115ErrorCode } from './error.ts'
 import { Rsa115 } from './rsa.ts'
 
 export interface M115EncodeResult {
@@ -267,8 +268,16 @@ export class Crypto115 {
   }
 
   m115_decode(str: string, key: number[]): string {
-    let temp = this.stringToBytes(atob(str))
-    temp = this.asymDecode(temp, temp.length)
+    let bytes: number[]
+    try {
+      bytes = this.stringToBytes(atob(str))
+    }
+    catch (cause) {
+      throw new Drive115Error('下载响应的 Base64 编码无效', Drive115ErrorCode.DecodeError, { cause })
+    }
+    const temp = this.asymDecode(bytes, bytes.length)
+    if (temp.length < 16)
+      throw new Drive115Error('下载响应缺少密钥', Drive115ErrorCode.DecodeError)
     return this.bytesToString(
       this.symDecode(temp.slice(16), temp.length - 16, key, temp.slice(0, 16)),
     )

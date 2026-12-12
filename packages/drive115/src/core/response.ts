@@ -75,27 +75,28 @@ export function checkWafResponse(response: Response, text: string, requestUrl?: 
   }
 }
 
-/**
- * 解析 HTTP Response 为 JSON，并在边界处识别限流、WAF 拦截、未登录与非 JSON 响应。
- */
-export async function parseJsonResponse(response: Response): Promise<unknown> {
-  const text = await readResponseText(response)
+export async function readCheckedText(response: Response, signal?: AbortSignal) {
+  const text = await readResponseText(response, signal)
   if (!response.ok) {
     checkWafResponse(response, text)
     throw new Drive115Error(`HTTP ${response.status}`, Drive115ErrorCode.NetworkError, {
-      statusCode: response.status,
+      ...responseContext(response),
       retryable: response.status >= 500,
-      url: response.url || undefined,
     })
   }
+  return text
+}
 
+/** 解析普通 JSON 响应。登录的 JSONP 和视频列表有独立的正文格式。 */
+export async function parseJsonResponse(response: Response, signal?: AbortSignal): Promise<unknown> {
+  const text = await readCheckedText(response, signal)
   try {
     return JSON.parse(text)
   }
   catch (cause) {
     checkWafResponse(response, text)
     throw new Drive115Error(
-      cause instanceof Error ? `Invalid JSON response: ${cause.message}` : 'Invalid JSON response',
+      'Invalid JSON response',
       Drive115ErrorCode.DecodeError,
       {
         ...responseContext(response),
@@ -146,14 +147,8 @@ export function normalizeResponse<T>(
   const data = raw as Record<string, unknown>
   const state = Boolean(data.state)
   const code = Number(data.errNo ?? data.errcode ?? data.code ?? data.msg_code ?? 0)
-  const message
-    = typeof data.error === 'string' && data.error.length > 0
-      ? data.error
-      : typeof data.error_msg === 'string'
-        ? data.error_msg
-        : typeof data.message === 'string'
-          ? data.message
-          : ''
+  const message = [data.error, data.error_msg, data.message, data.msg]
+    .find((value): value is string => typeof value === 'string' && value.length > 0) ?? ''
 
   // 通用错误码检查
   if (code === Drive115ErrorCode.SessionExpired) {

@@ -1,8 +1,9 @@
 import type { UploadApiClient } from './client.ts'
-import type { Initialized, RegisteredUpload } from './res.ts'
+import type { Initialized, RegisteredUpload, SampleCompleteUpload, StsToken } from './res.ts'
 import { sha1 } from '@noble/hashes/sha1'
 import { bytesToHex } from '@noble/hashes/utils'
 import { Drive115Error, Drive115ErrorCode, toDrive115Error } from '../../core/error.ts'
+import { normalizeResponse, parseJsonResponse } from '../../core/response.ts'
 import { MAX_UPLOAD_PAGINATION_PAGES, uploadPaginationSignal } from './pagination.ts'
 
 export type UploadState = 'idle' | 'hashing' | 'uploading' | 'registering' | 'paused' | 'failed' | 'completed' | 'aborted'
@@ -215,23 +216,11 @@ export class MultipartUpload {
       }
       if (result.status !== 1 || !result.pickcode || !result.bucket || !result.object || !result.callback)
         throw new Drive115Error('上传初始化未成功', Drive115ErrorCode.Unknown)
-      let credentials = await this.options.client.credentials(signal)
       const info = { bucket: result.bucket, object: result.object }
       await this.options.onStage?.('creating-multipart')
       /** 115 登记回调依赖 OSS 计算整文件 SHA-1，分片必须按顺序上传。 */
-      const create = () => this.options.client.transfer(info, credentials, 'POST', { 'uploads': '', 'sequential': '', 'x-oss-enable-sha1': '' }, { signal })
-      let response: Response
-      try {
-        response = await create()
-      }
-      catch (error) {
-        const failure = toDrive115Error(error)
-        if (!['SecurityTokenExpired', 'ExpiredToken'].includes(failure.ossCode || '') || !this.options.client.shouldRetryTransfer(failure))
-          throw failure
-        signal.throwIfAborted()
-        credentials = await this.options.client.credentials(signal)
-        response = await create()
-      }
+      const { response, credentials } = await this.withCredentials(await this.options.client.credentials(signal), token =>
+        this.options.client.transfer(info, token, 'POST', { 'uploads': '', 'sequential': '', 'x-oss-enable-sha1': '' }, { signal }))
       const id = (await response.text()).match(/<UploadId>([^<]+)<\/UploadId>/)?.[1]
       if (!id)
         throw new Drive115Error('缺少分片会话标识', Drive115ErrorCode.DecodeError)
@@ -246,7 +235,29 @@ export class MultipartUpload {
     return this.send(await this.options.client.credentials(signal), true)
   }
 
-  private async send(credentials: Awaited<ReturnType<UploadApiClient['credentials']>>, restore: boolean): Promise<RegisteredUpload> {
+  /** 创建与合并不可盲目重放，只在 OSS 明确拒绝过期凭据时重试一次。 */
+  private async withCredentials(credentials: StsToken, send: (token: StsToken) => Promise<Response>) {
+    const { signal } = this.controller
+    const { client } = this.options
+    signal.throwIfAborted()
+    if (Date.parse(credentials.Expiration) < Date.now() + 60_000)
+      credentials = await client.credentials(signal)
+    signal.throwIfAborted()
+    try {
+      return { response: await send(credentials), credentials }
+    }
+    catch (error) {
+      signal.throwIfAborted()
+      const failure = toDrive115Error(error)
+      if (!['SecurityTokenExpired', 'ExpiredToken'].includes(failure.ossCode || '') || !client.shouldRetryTransfer(failure))
+        throw failure
+      credentials = await client.credentials(signal)
+      signal.throwIfAborted()
+      return { response: await send(credentials), credentials }
+    }
+  }
+
+  private async send(credentials: StsToken, restore: boolean): Promise<RegisteredUpload> {
     const session = this.checkpoint!
     const signal = this.controller.signal
     const count = Math.max(1, Math.ceil(session.filesize / session.partSize))
@@ -330,11 +341,11 @@ export class MultipartUpload {
     session.phase = 'registering'
     await this.save()
     const base64 = (value: string) => btoa(String.fromCharCode(...new TextEncoder().encode(value)))
-    const complete = await this.options.client.transfer(session, credentials, 'POST', { uploadId: session.uploadId }, {
+    const { response } = await this.withCredentials(credentials, token => this.options.client.transfer(session, token, 'POST', { uploadId: session.uploadId }, {
       headers: { 'Content-Type': 'application/xml', 'x-oss-callback': base64(session.callback.callback), 'x-oss-callback-var': base64(session.callback.callback_var) },
       body: `<CompleteMultipartUpload>${session.parts.sort((a, b) => a.partNumber - b.partNumber).map(part => `<Part><PartNumber>${part.partNumber}</PartNumber><ETag>${part.etag.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</ETag></Part>`).join('')}</CompleteMultipartUpload>`,
-    })
-    const registered = await complete.json()
+    }))
+    const registered = normalizeResponse<SampleCompleteUpload>(await parseJsonResponse(response), undefined, response)
     if (!registered.state || !registered.data?.file_id || !registered.data.pick_code
       || registered.data.sha1?.toUpperCase() !== session.sha1 || Number(registered.data.file_size) !== session.filesize
       || `U_1_${registered.data.cid}` !== session.target) {

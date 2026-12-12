@@ -49,7 +49,7 @@ export const TranscodeCandidatesResponseSchema = TranscodeSubmissionResponseSche
 
   const parsed = TranscodeCandidateList.safeParse(raw)
   if (!parsed.success) {
-    parsed.error.issues.forEach(issue => ctx.addIssue(issue))
+    parsed.error.issues.forEach(issue => ctx.addIssue({ ...issue }))
     return z.NEVER
   }
   return { ...raw, ...parsed.data }

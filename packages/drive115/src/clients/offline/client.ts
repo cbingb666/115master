@@ -21,7 +21,7 @@ export class OfflineApiClient extends BaseApiClient {
           },
           data,
         },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -37,7 +37,7 @@ export class OfflineApiClient extends BaseApiClient {
           },
           data,
         },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -52,7 +52,7 @@ export class OfflineApiClient extends BaseApiClient {
             ...data,
           },
         },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -65,7 +65,7 @@ export class OfflineApiClient extends BaseApiClient {
           params: { ac: 'task_lists', page: 1, ...data },
           credentials: 'include',
         },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -85,7 +85,7 @@ export class OfflineApiClient extends BaseApiClient {
           },
           credentials: 'include',
         },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -101,7 +101,7 @@ export class OfflineApiClient extends BaseApiClient {
           },
           credentials: 'include',
         },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -117,7 +117,7 @@ export class OfflineApiClient extends BaseApiClient {
           },
           credentials: 'include',
         },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -133,7 +133,9 @@ export class OfflineApiClient extends BaseApiClient {
           },
           credentials: 'include',
         },
-      ).then(r => r.json()).then(parseTorrent),
+      ),
+      undefined,
+      { transform: parseTorrent },
     )
   }
 
@@ -154,7 +156,7 @@ export class OfflineApiClient extends BaseApiClient {
           },
           credentials: 'include',
         },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -167,7 +169,7 @@ export class OfflineApiClient extends BaseApiClient {
           data: { ...data, ac: 'restart' },
           credentials: 'include',
         },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -180,7 +182,7 @@ export class OfflineApiClient extends BaseApiClient {
           data: { ...data, ac: 'task_del' },
           credentials: 'include',
         },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -197,7 +199,7 @@ export class OfflineApiClient extends BaseApiClient {
           data,
           credentials: 'include',
         },
-      ).then(r => r.json()),
+      ),
     )
   }
 }

@@ -1,6 +1,7 @@
 import type { Drive115CoreDeps } from '../../core/deps.ts'
 import type { Req, Res } from './index.ts'
-import { Drive115Error, Drive115ErrorCode, toDrive115Error, toResult } from '../../core/error.ts'
+import { Drive115Error, Drive115ErrorCode } from '../../core/error.ts'
+import { checkWafResponse, readCheckedText } from '../../core/response.ts'
 import { URL_115 } from '../../share/constant.ts'
 import { BaseApiClient } from '../base.ts'
 import { encryptLogin, passwordLevel, sha1 } from './crypto.ts'
@@ -105,7 +106,7 @@ export function classifyLoginResponse(value: unknown): Res.LoginOutcome {
 }
 
 async function json(response: Response) {
-  const source = await response.text()
+  const source = await readCheckedText(response)
   try {
     return record(JSON.parse(source))
   }
@@ -117,6 +118,7 @@ async function json(response: Response) {
       }
       catch {}
     }
+    checkWafResponse(response, source)
     throw new Drive115Error('115 登录接口返回了无效数据', Drive115ErrorCode.DecodeError)
   }
 }
@@ -147,11 +149,11 @@ export class AuthApiClient extends BaseApiClient {
   }
 
   async login(params: Req.Login): Promise<Res.LoginOutcome> {
-    return this.call(this.loginWithKey(params))
+    return this.guard(this.loginWithKey(params))
   }
 
   async getQrcodeToken(signal?: AbortSignal): Promise<Res.QrcodeToken> {
-    return this.call((async () => {
+    return this.guard(async () => {
       const raw = await json(await this.proApiRequest.get(
         new URL('/api/1.0/web/1.0/token', URL_115.QRCODE_API).href,
         { signal },
@@ -166,11 +168,11 @@ export class AuthApiClient extends BaseApiClient {
       if (!raw.state || !token.uid || !token.time || !token.sign)
         throw new Drive115Error(message(raw) || '无法获取登录二维码', Drive115ErrorCode.DecodeError)
       return token
-    })())
+    })
   }
 
   async getQrcodeStatus(token: Res.QrcodeToken, signal?: AbortSignal): Promise<Res.QrcodeStatus> {
-    return this.call((async () => {
+    return this.guard(async () => {
       const raw = await json(await this.proApiRequest.get(
         new URL('/get/status/', URL_115.QRCODE_API).href,
         {
@@ -189,14 +191,14 @@ export class AuthApiClient extends BaseApiClient {
         code: code(raw),
         message: message(raw),
       }
-    })())
+    })
   }
 
   async loginQrcode(uid: string): Promise<Res.LoginOutcome> {
-    return this.call((async () => classifyLoginResponse(await json(await this.proApiRequest.post(
+    return this.guard(async () => classifyLoginResponse(await json(await this.proApiRequest.post(
       new URL('/app/1.0/web/1.0/login/qrcode', URL_115.PASSPORT_API).href,
       { data: { account: uid, app: 'web' }, timeout: 15_000 },
-    ))))())
+    ))))
   }
 
   getQrcodeImage(uid: string, nonce = this.now()) {
@@ -208,7 +210,7 @@ export class AuthApiClient extends BaseApiClient {
   }
 
   async getCaptchaSign(signal?: AbortSignal) {
-    return this.call((async () => {
+    return this.guard(async () => {
       const url = new URL('/?ac=code&t=sign', URL_115.CAPTCHA_API)
       url.searchParams.set('callback', 'masterCaptcha')
       const raw = await json(await this.proApiRequest.get(
@@ -219,7 +221,7 @@ export class AuthApiClient extends BaseApiClient {
       if (!raw.state || !sign)
         throw new Drive115Error(message(raw) || '无法加载验证码', Drive115ErrorCode.DecodeError)
       return sign
-    })())
+    })
   }
 
   getCaptchaImage(type: 'prompt' | 'single' | 'all', id?: number, nonce = this.now()) {
@@ -238,7 +240,7 @@ export class AuthApiClient extends BaseApiClient {
 
   /** 提交网页接口 911 风控要求的四字点选验证。 */
   async verifyCaptcha(params: Req.Captcha): Promise<Res.ApiResult> {
-    return this.call((async () => result(await json(await this.fetchRequest.post(
+    return this.guard(async () => result(await json(await this.fetchRequest.post(
       new URL('/user/captcha', URL_115.WEB_API).href,
       {
         data: {
@@ -250,11 +252,11 @@ export class AuthApiClient extends BaseApiClient {
           client: 'web',
         },
       },
-    ))))())
+    ))))
   }
 
   async sendSms(params: Req.SendSms): Promise<Res.ApiResult> {
-    return this.call((async () => result(await json(await this.proApiRequest.post(
+    return this.guard(async () => result(await json(await this.proApiRequest.post(
       new URL('/app/1.0/web/1.0/code/sms/login', URL_115.PASSPORT_API).href,
       {
         data: {
@@ -267,7 +269,7 @@ export class AuthApiClient extends BaseApiClient {
           }),
         },
       },
-    ))))())
+    ))))
   }
 
   isSmsCaptchaRequired(value: Res.ApiResult) {
@@ -275,7 +277,7 @@ export class AuthApiClient extends BaseApiClient {
   }
 
   async verify(params: Req.Verify): Promise<Res.LoginOutcome> {
-    return this.call((async () => classifyLoginResponse(await json(await this.proApiRequest.post(
+    return this.guard(async () => classifyLoginResponse(await json(await this.proApiRequest.post(
       new URL('/app/1.0/web/1.0/login/vip', URL_115.PASSPORT_API).href,
       {
         data: {
@@ -285,19 +287,19 @@ export class AuthApiClient extends BaseApiClient {
           ...(params.ssoMode && { sso_mode: params.ssoMode }),
         },
       },
-    ))))())
+    ))))
   }
 
   async cancelClose(closeToken: string): Promise<Res.LoginOutcome> {
-    return this.call((async () => classifyLoginResponse(await json(await this.proApiRequest.post(
+    return this.guard(async () => classifyLoginResponse(await json(await this.proApiRequest.post(
       new URL('/app/1.0/web/1.0/close/cancel', URL_115.PASSPORT_API).href,
       { data: { close_token: closeToken } },
-    ))))())
+    ))))
   }
 
   /** 退出当前网页端登录态。官方接口以重定向响应清除 115 Cookie。 */
   async logout(): Promise<void> {
-    return this.call((async () => {
+    return this.guard(async () => {
       const url = new URL('/app/1.0/web/1.0/logout/logout/', URL_115.PASSPORT_API)
       url.searchParams.set('goto', URL_115.NORMAL)
       const response = await this.proApiRequest.get(url.href, {
@@ -305,30 +307,13 @@ export class AuthApiClient extends BaseApiClient {
         timeout: 15_000,
       })
 
-      if (response.status >= 400) {
-        throw new Drive115Error('退出登录失败，请稍后重试', Drive115ErrorCode.Unknown, {
-          statusCode: response.status,
-          url: url.href,
-        })
-      }
-    })())
+      if (response.status >= 400)
+        await readCheckedText(response)
+    })
   }
 
   private now() {
     return this.options.now?.() ?? Date.now()
-  }
-
-  private async call<T>(payload: Promise<T>) {
-    try {
-      return await payload
-    }
-    catch (cause) {
-      if (cause instanceof DOMException && cause.name === 'AbortError')
-        throw cause
-      const error = toDrive115Error(cause)
-      await this.deps.onError?.(toResult(error))
-      throw error
-    }
   }
 
   private async getKey(force = false): Promise<LoginKey> {

@@ -112,3 +112,18 @@ describe('m3u8 playback sources', () => {
     expect(get).not.toHaveBeenCalled()
   })
 })
+
+it('encodes the pickcode and ranks unknown qualities below known variants', async () => {
+  const { client, get } = setup(new Response([
+    playlist,
+    '#EXT-X-STREAM-INF:NAME="unknown"',
+    '/other.m3u8',
+    '#EXT-X-STREAM-INF:NAME="toString"',
+    '/other2.m3u8',
+    '#EXT-X-STREAM-INF:NAME="UD"',
+    '/ud.m3u8',
+  ].join('\n')))
+  const result = await client.getM3u8('example?#&/')
+  expect(get.mock.calls[0][0]).toBe('https://115.com/api/video/m3u8/example%3F%23%26%2F.m3u8')
+  expect(result.map(item => item.quality)).toEqual([1080, 720, 0, 0])
+})

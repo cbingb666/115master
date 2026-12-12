@@ -462,3 +462,25 @@ describe('种子上传的取消', () => {
     expect(req.mock.calls[0][1].signal).toBe(controller.signal)
   })
 })
+
+it.each([
+  'https://example.org',
+  'http://example.oss-cn-shenzhen.aliyuncs.com',
+  'https://example.oss-cn-shenzhen.aliyuncs.com@example.org',
+  'https://example.oss-cn-shenzhen.aliyuncs.com:8080',
+])('rejects unexpected OSS destinations before sending file data to %s', async (host) => {
+  const { client, req } = createClient(vi.fn(), vi.fn(() => jsonResponse({ ...mockUploadInfo, host })), vi.fn(() => jsonResponse({ state: true, data: { file_id: '900', pick_code: 'example' } })))
+  await expect(client.upload({ file: new Blob(['example']), filename: 'test.txt', userid: '1', target: 'U_1_0' })).rejects.toThrow('上传目标')
+  expect(req).not.toHaveBeenCalled()
+})
+
+it('escapes multipart header parameters while keeping the declared byte length', async () => {
+  const fields = [{ name: 'key"\r\nX-Test: key', value: 'value' }]
+  const name = '样例"\r\nX-Test: file'
+  const body = multipartStream(fields, new Blob(['abc']).stream(), name, 'boundary')
+  const bytes = await new Response(body).arrayBuffer()
+  expect(bytes.byteLength).toBe(multipartBodySize(fields, 3, name, 'boundary'))
+  const text = new TextDecoder().decode(bytes)
+  expect(text).not.toContain('\r\nX-Test:')
+  expect(text).toContain('样例%22%0D%0AX-Test: file')
+})
