@@ -139,6 +139,26 @@ function clipper(baseTime = 0, originTimestamp = 10 * 1e6) {
   return result
 }
 
+it('分片首帧模式跳过所有时间轴的校准，只下载目标分片，并以分片起点标记封面', async () => {
+  const playlist = '#EXTM3U\n#EXTINF:6,\n0.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:6,\n1.ts\n#EXTINF:6,\n2.ts\n#EXT-X-ENDLIST\n'
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(playlist))
+  const source = new M3U8ClipperNew({ url: 'https://example.test/video.m3u8', timelineMode: 'segment' })
+  await source.open()
+  expect(fetch).toHaveBeenCalledOnce()
+  expect(control.loadDemuxer).not.toHaveBeenCalled()
+  await expect(source.seek(13, false)).rejects.toThrow('首帧')
+
+  const result = await source.seek(13)
+  expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual([
+    'https://example.test/video.m3u8',
+    'https://example.test/2.ts',
+  ])
+  expect(result).toMatchObject({ frameTime: 12, seekTime: 13 })
+  expect(result?.videoFrame.timestamp).toBe(10 * 1e6)
+  result?.videoFrame.close()
+  source.destroy()
+})
+
 it('中途分片沿用首分片的展示时间轴，保留与 EXTINF 边界的 100ms 偏移', async () => {
   const source = clipper()
   source.hlsIo.segments = [{ timestamp: 2300, endTime: 2306, duration: 6, url: 'https://example.test/middle.ts', uri: 'middle.ts', timeline: 0, presentationTimeline: { time: 0, originTimestamp: 10 * 1e6 } }]

@@ -1,5 +1,6 @@
 import type { Ref, ShallowRef } from 'vue'
 import type { VideoCoverLease } from './memory'
+import type { Segment } from '@/utils/clipper/io/HlsIO'
 import { Core } from '@115master/drive115'
 import { image as imageUtil } from '@115master/utils'
 import { useDebounceFn, useElementVisibility, useEventListener, useThrottleFn } from '@vueuse/core'
@@ -34,7 +35,7 @@ interface VideoCoverBase {
   width: number
   /** 高度 */
   height: number
-  /** 帧实际时间（秒） */
+  /** 封面帧时间（秒），未校准时取分片起点 */
   frameTime: number
   /** 跳转时间（秒） */
   seekTime: number
@@ -104,7 +105,11 @@ function getCoverRequest(options: VideoCoverOptions) {
   }
 }
 
-type CoverRequest = ReturnType<typeof getCoverRequest>
+type CoverJobRequest = ReturnType<typeof getCoverRequest> & {
+  generation: number
+  refresh: boolean
+  cached: Map<number, VideoCoverRaw>
+}
 
 /**
  * 获取缓存键
@@ -174,17 +179,16 @@ async function generateVideoCoverRaw(clipper: M3U8ClipperNew, time: number, sign
 /**
  * 从缓存获取视频封面
  */
-async function getVideoCoversFromCache(sha1: string, times: number[]): Promise<VideoCoverRaw[]> {
-  if (!sha1)
-    return []
-  const raw: VideoCoverRaw[] = []
-  for (const time of times) {
-    const cache = await videoCoverCache.get(getCacheKey(sha1, time))
-    if (!cache)
-      return []
-    raw.push(cache.value)
+async function getVideoCoversFromCache(sha1: string, times: number[]) {
+  const cached = new Map<number, VideoCoverRaw>()
+  if (sha1) {
+    await Promise.all(Array.from(new Set(times), async (time) => {
+      const cache = await videoCoverCache.get(getCacheKey(sha1, time))
+      if (cache)
+        cached.set(time, cache.value)
+    }))
   }
-  return raw
+  return cached
 }
 
 /** 超时会中止底层请求，计时覆盖响应体读取；排队时间不计入。 */
@@ -249,7 +253,7 @@ async function getCoverSource(pickCode: string, signal: AbortSignal): Promise<st
 }
 
 async function getVideoCover(url: string, times: number[], signal: AbortSignal): Promise<VideoCoverRaw[]> {
-  const clipper = new M3U8ClipperNew({ url })
+  const clipper = new M3U8ClipperNew({ url, timelineMode: 'segment' })
   const abort = () => clipper.destroy()
   signal.throwIfAborted()
   signal.addEventListener('abort', abort, { once: true })
@@ -257,9 +261,23 @@ async function getVideoCover(url: string, times: number[], signal: AbortSignal):
     await withCoverTimeout(requestSignal => clipper.open(requestSignal), signal)
     /** 分片读取也可能挂起，不能仅依赖解码器读取完成后的超时检查。 */
     const raw = await withCoverTimeout(async (requestSignal) => {
+      if (times.length === 1)
+        return [await generateVideoCoverRaw(clipper, times[0], requestSignal)]
+
+      /** 同一分片的取样点都使用首帧，共用下载、解码和 WebP 编码。 */
+      const bySegment = new Map<Segment, Promise<VideoCoverRaw>>()
+      async function extract(time: number) {
+        const segment = clipper.hlsIo.readSegment(time)
+        const existing = bySegment.get(segment)
+        if (existing)
+          return { ...await existing, seekTime: time }
+        const cover = generateVideoCoverRaw(clipper, time, requestSignal)
+        bySegment.set(segment, cover)
+        return cover
+      }
       let failure: { error: unknown } | undefined
       const results = await Promise.allSettled(times.map(time =>
-        generateVideoCoverRaw(clipper, time, requestSignal).catch((error) => {
+        extract(time).catch((error) => {
           if (!failure) {
             failure = { error }
             clipper.destroy()
@@ -319,9 +337,9 @@ function releaseCoverJob(key: string, job: CoverJob, allowGrace: boolean) {
   cancelCoverJob(key, job)
 }
 
-async function runCoverJob(key: string, job: CoverJob, request: CoverRequest, generation: number, refresh: boolean) {
+async function runCoverJob(key: string, job: CoverJob, request: CoverJobRequest) {
   const { id, controller: { signal } } = job
-  const { pickCode, sha1, times, resourceKey } = request
+  const { pickCode, sha1, times, resourceKey, generation, refresh, cached } = request
   try {
     signal.throwIfAborted()
     const url = await videoSourceScheduler.add(async () => {
@@ -339,16 +357,17 @@ async function runCoverJob(key: string, job: CoverJob, request: CoverRequest, ge
       job.resume = undefined
       signal.throwIfAborted()
     }
-    const raw = await videoCoverScheduler.add(() => {
+    const missing = [...new Set(times)].filter(time => !cached.has(time))
+    const generated = await videoCoverScheduler.add(() => {
       signal.throwIfAborted()
       job.loading.value = true
-      return getVideoCover(url, times, signal)
+      return getVideoCover(url, missing, signal)
     }, { id, immediate: true, action: 'push' })
     signal.throwIfAborted()
 
     const currentCache = generation === getCoverCacheGeneration()
     if (currentCache && sha1) {
-      void Promise.allSettled(raw.map(cover =>
+      void Promise.allSettled(generated.map(cover =>
         videoCoverCache.set(getCacheKey(sha1, cover.seekTime), cover),
       ))
     }
@@ -358,7 +377,9 @@ async function runCoverJob(key: string, job: CoverJob, request: CoverRequest, ge
       if (recent)
         return recent
     }
-    return createVideoCoverResource(raw, memoryKey)
+    for (const cover of generated)
+      cached.set(cover.seekTime, cover)
+    return createVideoCoverResource(times.map(time => cached.get(time)!), memoryKey)
   }
   finally {
     clearTimeout(job.cancelTimer)
@@ -461,16 +482,16 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
     load.promise = (async () => {
       try {
         let job = coverJobs.get(key)
-        if (!job && !refresh) {
-          const raw = await getVideoCoversFromCache(sha1, times)
+        const cached = !job && !refresh ? await getVideoCoversFromCache(sha1, times) : undefined
+        if (cached) {
           if (activeLoad !== load)
             return
           job = coverJobs.get(key)
           if (!job) {
             const memoryKey = reuseWhileScrolling && generation === getCoverCacheGeneration() ? resourceKey : undefined
             const recent = memoryKey ? getRecentVideoCover(memoryKey) : undefined
-            if (recent || raw.length) {
-              lease.value = (recent ?? createVideoCoverResource(raw, memoryKey)).acquire()
+            if (recent || times.every(time => cached.has(time))) {
+              lease.value = (recent ?? createVideoCoverResource(times.map(time => cached.get(time)!), memoryKey)).acquire()
               return
             }
           }
@@ -486,7 +507,12 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
             loading: shallowRef(false),
             users: 0,
             keepInMemory: reuseWhileScrolling,
-            promise: Promise.resolve().then(() => runCoverJob(key, newJob, currentRequest, generation, refresh)),
+            promise: Promise.resolve().then(() => runCoverJob(key, newJob, {
+              ...currentRequest,
+              generation,
+              refresh,
+              cached: cached ?? new Map(),
+            })),
           }
           coverJobs.set(key, newJob)
           job = newJob

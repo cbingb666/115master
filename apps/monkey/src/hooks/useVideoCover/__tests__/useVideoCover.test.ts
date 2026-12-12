@@ -34,18 +34,6 @@ vi.mock('@/utils/cache', () => ({
     set: environment.cacheSet,
   },
 }))
-vi.mock('@/utils/clipper/demuxerTsNew', () => ({
-  loadTsDemuxer: async () => undefined,
-  DemuxerTsNew: class {
-    constructor(private options: { onAvcFrameData?: (data: { avcFrame: { pts: number } }) => void }) {}
-
-    push() {
-      this.options.onAvcFrameData?.({ avcFrame: { pts: 0 } })
-    }
-
-    destroy() {}
-  },
-}))
 vi.mock('@/utils/drive115Instance', async () => {
   const { Crypto115, Drive115 } = await import('@115master/drive115')
   const { FetchRequest } = await import('@115master/shared')
@@ -57,16 +45,46 @@ const apps: ReturnType<typeof createApp>[] = []
 const pending: { url: string, signal: AbortSignal, resolve: (response: Response) => void }[] = []
 const html = () => new Response('<html>Unavailable</html>')
 const master = () => new Response('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000,NAME="SD"\nhttps://example.test/media.m3u8\n')
-function mount(id = 'synthetic-video', reuseWhileScrolling = false, config: {
+function media(count = 1) {
+  const segments = Array.from({ length: count }, (_, index) => `#EXTINF:${120 / count},\n${index}.ts\n`)
+  return new Response(`#EXTM3U\n${segments.join('')}#EXT-X-ENDLIST\n`)
+}
+
+function mockCoverFrames() {
+  const frameClose = vi.fn()
+  const bitmapClose = vi.fn()
+  const revoke = vi.fn()
+  const seek = vi.spyOn(M3U8ClipperNew.prototype, 'seek').mockImplementation(async time => ({
+    videoFrame: { displayWidth: 640, displayHeight: 360, close: frameClose } as unknown as VideoFrame,
+    frameTime: 0,
+    seekTime: time,
+    consumedTime: 1,
+  }))
+  vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ close: bitmapClose }))
+  vi.stubGlobal('OffscreenCanvas', class {
+    getContext() { return { drawImage: vi.fn() } }
+    async convertToBlob() { return new Blob(['synthetic-cover']) }
+  })
+  vi.stubGlobal('URL', class extends URL {
+    static revokeObjectURL = revoke
+    static createObjectURL() { return 'blob:synthetic-cover' }
+  })
+  return { seek, frameClose, bitmapClose, revoke }
+}
+
+function mount(id = 'synthetic-video', reuseWhileScrolling = false, options: {
   scrollTarget?: HTMLElement
   scrolling?: Ref<boolean>
   visibility?: Ref<boolean>
+  coverNum?: number
+  duration?: number
 } = {}) {
+  const { coverNum = 1, duration = 120, ...config } = options
   let result!: ReturnType<typeof useSmartVideoCover>
   const root = document.createElement('div')
   document.body.appendChild(root)
   const app = createApp({ setup() {
-    result = useSmartVideoCover(shallowRef({ sha1: id, pickCode: id, coverNum: 1, duration: 120 }), {
+    result = useSmartVideoCover(shallowRef({ sha1: id, pickCode: id, coverNum, duration }), {
       elementRef: shallowRef(root),
       reuseWhileScrolling,
       ...config,
@@ -284,26 +302,66 @@ describe('封面加载的网络等待与任务生命周期', () => {
     expect(pending.filter(request => request.url.includes('example.test')).every(request => request.signal.aborted)).toBe(true)
   })
 
+  it('五图预览只补缺失的时间点，按原顺序交付且不重写已命中的缓存', async () => {
+    const { seek } = mockCoverFrames()
+    const times = [24, 38, 52, 67, 81]
+    environment.cacheGet.mockImplementation(async (key: string) => {
+      const time = Number(key.split('_')[1])
+      if (time === 38)
+        return null
+      return { value: { blob: new Blob(['cached']), width: 320, height: 180, frameTime: time, seekTime: time } }
+    })
+    const item = mount('partial', false, { coverNum: 5 })
+    item.visible.value = true
+    await flush()
+    pending[0]!.resolve(master())
+    await flush()
+    pending[1]!.resolve(media(12))
+    await flush()
+    expect(pending).toHaveLength(2)
+    expect(seek.mock.calls.map(([time]) => time)).toEqual([38])
+    expect(item.videoCover.state.map(cover => cover.seekTime)).toEqual(times)
+    expect(item.videoCover.state.map(cover => cover.width)).toEqual([320, 640, 320, 320, 320])
+    expect(environment.cacheSet).toHaveBeenCalledExactlyOnceWith('partial_38', expect.objectContaining({ seekTime: 38 }))
+  })
+
+  it('五个取样点共用同一分片时只生成一次封面，保留各自的缓存键', async () => {
+    const { seek, frameClose, bitmapClose } = mockCoverFrames()
+    const item = mount('short', false, { coverNum: 5 })
+    item.visible.value = true
+    await flush()
+    pending[0]!.resolve(master())
+    await flush()
+    pending[1]!.resolve(media())
+    await flush()
+    expect(pending).toHaveLength(2)
+    expect(seek).toHaveBeenCalledOnce()
+    expect(frameClose).toHaveBeenCalledOnce()
+    expect(bitmapClose).toHaveBeenCalledOnce()
+    expect(item.videoCover.state.map(cover => cover.seekTime)).toEqual([24, 38, 52, 67, 81])
+    expect(environment.cacheSet.mock.calls.map(([key]) => key)).toEqual(['short_24', 'short_38', 'short_52', 'short_67', 'short_81'])
+  })
+
+  it('取整后重复的时间点只查一次缓存，全部命中时仍展示五张且不请求片源', async () => {
+    const { seek } = mockCoverFrames()
+    environment.cacheGet.mockResolvedValue({
+      value: { blob: new Blob(['cached']), width: 320, height: 180, frameTime: 0, seekTime: 0 },
+    })
+    const item = mount('tiny', false, { coverNum: 5, duration: 1 })
+    item.visible.value = true
+    await flush()
+    expect(environment.cacheGet).toHaveBeenCalledExactlyOnceWith('tiny_0')
+    expect(item.videoCover.state).toHaveLength(5)
+    expect(pending).toHaveLength(0)
+    expect(seek).not.toHaveBeenCalled()
+  })
+
   it('三个缓存写入挂起时，已生成封面立即交付并释放截帧名额', async () => {
     const cacheReleases: Array<() => void> = []
     environment.cacheSet.mockImplementation(() => new Promise<void>((resolve) => {
       cacheReleases.push(resolve)
     }))
-    vi.spyOn(M3U8ClipperNew.prototype, 'seek').mockResolvedValue({
-      videoFrame: { displayWidth: 640, displayHeight: 360, close: vi.fn() } as unknown as VideoFrame,
-      frameTime: 24,
-      seekTime: 24,
-      consumedTime: 1,
-    })
-    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ close: vi.fn() }))
-    vi.stubGlobal('OffscreenCanvas', class {
-      getContext() { return { drawImage: vi.fn() } }
-      async convertToBlob() { return new Blob(['synthetic-cover']) }
-    })
-    vi.stubGlobal('URL', class extends URL {
-      static createObjectURL() { return 'blob:synthetic-cover' }
-      static revokeObjectURL() {}
-    })
+    mockCoverFrames()
 
     const items = [1, 2, 3, 4].map(i => mount(`cache-${i}`))
     const done = items.map(item => item.retry())
@@ -317,11 +375,7 @@ describe('封面加载的网络等待与任务生命周期', () => {
       pending.find(request => request.url.includes('/cache-4.m3u8'))!.resolve(master())
       pending
         .filter(request => request.url === 'https://example.test/media.m3u8')
-        .forEach(request => request.resolve(new Response('#EXTM3U\n#EXTINF:10,\n0.ts\n#EXT-X-ENDLIST\n')))
-      await vi.waitFor(() => expect(pending.filter(request => request.url === 'https://example.test/0.ts')).toHaveLength(3))
-      pending
-        .filter(request => request.url === 'https://example.test/0.ts')
-        .forEach(request => request.resolve(new Response(new Uint8Array([0]))))
+        .forEach(request => request.resolve(media()))
       await vi.waitFor(() => expect(cacheReleases).toHaveLength(3))
 
       expect(items.slice(0, 3).every(item => item.videoCover.isReady)).toBe(true)
@@ -491,33 +545,16 @@ describe('封面加载的网络等待与任务生命周期', () => {
   })
 
   it('封面成功后关闭帧、位图和 clipper，卸载时回收图片 URL', async () => {
-    const frameClose = vi.fn()
-    const bitmapClose = vi.fn()
-    const revoke = vi.fn()
+    const { frameClose, bitmapClose, revoke } = mockCoverFrames()
     const destroy = vi.spyOn(M3U8ClipperNew.prototype, 'destroy')
-    vi.spyOn(M3U8ClipperNew.prototype, 'seek').mockResolvedValue({
-      videoFrame: { displayWidth: 640, displayHeight: 360, close: frameClose } as unknown as VideoFrame,
-      frameTime: 24,
-      seekTime: 24,
-      consumedTime: 1,
-    })
-    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ close: bitmapClose }))
-    vi.stubGlobal('OffscreenCanvas', class {
-      getContext() { return { drawImage: vi.fn() } }
-      async convertToBlob() { return new Blob(['synthetic-cover']) }
-    })
-    vi.stubGlobal('URL', class extends URL {
-      static revokeObjectURL = revoke
-      static createObjectURL() { return 'blob:synthetic-cover' }
-    })
     const item = mount()
     const done = item.retry()
     await flush()
     pending[0]!.resolve(master())
     await flush()
-    pending[1]!.resolve(new Response('#EXTM3U\n#EXTINF:10,\n0.ts\n#EXT-X-ENDLIST\n'))
+    pending[1]!.resolve(media())
     await flush()
-    pending[2]!.resolve(new Response(new Uint8Array([0])))
+    expect(pending).toHaveLength(2)
     await done
     expect(item.videoCover.isReady).toBe(true)
     expect(item.videoCover.error).toBeUndefined()

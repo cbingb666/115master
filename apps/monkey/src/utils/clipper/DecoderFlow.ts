@@ -39,7 +39,7 @@ interface PendingFrame {
 export interface DecoderFlowOptions {
   requests: readonly FrameRequest[]
   baseTime: number
-  timeline: PresentationTimeline
+  timeline: PresentationTimeline | undefined
   segmentUrl: string
   firstFramePriority: boolean
   io: FetchIO
@@ -56,6 +56,7 @@ export class DecoderFlow {
   private reader: ChunkReader | undefined
   private sampleQueue: DecoderInput[] = []
   private configuredCodec: string | undefined
+  private timestampReference?: number
   private keyFrameRequired = true
   private stopped = false
   private startedAt = 0
@@ -64,6 +65,9 @@ export class DecoderFlow {
   private interrupted: Promise<never>
 
   constructor(private options: DecoderFlowOptions) {
+    const { timeline, baseTime } = options
+    if (timeline)
+      this.timestampReference = timeline.originTimestamp + timeUtils.secondsToMicroseconds(baseTime - timeline.time, 'none')
     this.notify = () => {}
     this.changed = new Promise<void>((resolve) => {
       this.notify = resolve
@@ -209,9 +213,10 @@ export class DecoderFlow {
   private enqueue({ avcFrame, rawData }: AvcFrameData) {
     if (this.stopped || avcFrame.pts === undefined)
       return
-    const { time, originTimestamp } = this.options.timeline
-    const reference = originTimestamp + timeUtils.secondsToMicroseconds(this.options.baseTime - time, 'none')
-    const timestamp = unwrapTimestamp(timeUtils.secondsToMicroseconds(avcFrame.pts, 'none'), reference)
+    const pts = timeUtils.secondsToMicroseconds(avcFrame.pts, 'none')
+    // 未校准的封面只需在本分片内处理 PTS 回绕。
+    this.timestampReference ??= pts
+    const timestamp = unwrapTimestamp(pts, this.timestampReference)
     if (!avcFrame.duration)
       return
     this.sampleQueue.push({
@@ -228,8 +233,10 @@ export class DecoderFlow {
     try {
       if (this.stopped)
         return
-      const { time, originTimestamp } = this.options.timeline
-      const frameTime = timeUtils.microsecondsToSeconds(timeUtils.secondsToMicroseconds(time) + frame.timestamp - originTimestamp)
+      const { timeline, baseTime } = this.options
+      const frameTime = timeline
+        ? timeUtils.microsecondsToSeconds(timeUtils.secondsToMicroseconds(timeline.time) + frame.timestamp - timeline.originTimestamp)
+        : baseTime
       for (const request of this.pending) {
         if (this.options.firstFramePriority || frameTime >= request.time) {
           const result: FrameData = { videoFrame: frame.clone(), frameTime, seekTime: request.time, consumedTime: Date.now() - this.startedAt }
