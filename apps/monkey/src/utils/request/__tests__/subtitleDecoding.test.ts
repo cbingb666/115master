@@ -48,7 +48,7 @@ describe('字幕请求到预览的解码链路', () => {
     { name: '无字符集声明的 GB18030 文本响应', contentType: 'text/plain', bytes: gbkBytes, text: ssa('测试字体', first, second), first },
     { name: '原本含替代字符的合法 UTF-8 响应', contentType: 'application/octet-stream', bytes: new TextEncoder().encode(ssa('测试字体', `${first}\uFFFD`, second)), text: ssa('测试字体', `${first}\uFFFD`, second), first: `${first}\uFFFD` },
   ])('$name 保留下载字节，预览与公共解码结果一致', async ({ contentType, bytes, text, first }) => {
-    const downloadUrl = 'https://example.com/synthetic.ssa'
+    const downloadUrl = 'https://subtitle.v.geilijiasu.com/synthetic.ssa'
     mocks.request.mockImplementation((options) => {
       const search = new URL(options.url).pathname === '/oracle/subtitle'
       const response = search
