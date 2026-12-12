@@ -1,6 +1,6 @@
 import type { Api } from '@115master/drive115'
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
@@ -59,7 +59,8 @@ it.each(['cookies.json', '..state.json'])('blocks uploading state file %s from a
 })
 
 it('requires a matching file, destination, and account to resume an upload', async () => {
-  const { root, session, uploads } = await setup()
+  const { root, session } = await setup()
+  const uploads = new Uploads(session, [join(root, 'missing'), root])
   const path = join(root, 'sample.txt')
   const otherPath = join(root, 'other.txt')
   await writeFile(path, 'fixture')
@@ -117,7 +118,7 @@ it.each(['another', 'longer fixture'])('keeps a failed resume record when the lo
   await mkdir(directory, { recursive: true, mode: 0o700 })
   await writeFile(join(directory, `${resumeId}.json`), JSON.stringify({
     version: 1,
-    path,
+    path: await realpath(path),
     cid: '0',
     userid: '101',
     filename: 'sample.txt',
