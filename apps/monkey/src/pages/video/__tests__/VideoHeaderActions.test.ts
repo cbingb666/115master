@@ -105,7 +105,7 @@ vi.mock('@115master/player-ui', async () => {
         }
       },
     }),
-    PlayerControlSurface: defineComponent({ props: ['size'], setup: (_, { slots }) => () => slots.default?.() }),
+    PlayerControlSurface: defineComponent({ props: ['size', 'toolbar'], setup: (_, { slots }) => () => slots.default?.() }),
   }
 })
 
@@ -569,6 +569,19 @@ it('关闭搜索入口时保留其他顶部控件', async () => {
   root.innerHTML = await render()
   expect(root.querySelector('header button[aria-label="搜索"]')).toBeNull()
   expect(root.querySelector('header button[aria-label="播放列表"]')).not.toBeNull()
+})
+
+it.each(['(pointer: coarse)', '(width < 40rem)'])('触屏或窄屏下不渲染播放器文件任务栏：%s', async (condition) => {
+  vi.stubGlobal('matchMedia', (query: string) => Object.assign(new EventTarget(), { matches: query.includes(condition) }))
+  try {
+    const root = document.createElement('div')
+    root.innerHTML = await render()
+    expect(root.querySelector('footer')).toBeNull()
+    expect(root.querySelector('header button[aria-label="播放列表"]')).not.toBeNull()
+  }
+  finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 it.each([

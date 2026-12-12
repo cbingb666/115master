@@ -235,7 +235,7 @@ it.each([
     const media = root.querySelector('video')
     expect(media?.src).toBe('https://video.example/A.mp4')
     expect(media?.currentTime).toBeCloseTo(expectedTime, 3)
-    expect(queryByRole(root, 'button', { name: '恢复上次播放位置 01:20' })).not.toBeNull()
+    expect(queryByRole(root, 'button', { name: '恢复到 01:20' })).not.toBeNull()
   })
 
   await router.push('/video/B')
@@ -346,13 +346,13 @@ it('旧历史查询迟到时，实际播放地址和文件标题仍属于当前�
 it('新视频先从头开始，历史到达后可点击恢复且不受旧查询影响', async () => {
   const oldHistory = deferred<{ data: { time: number } }>()
   const history = deferred<{ data: { time: number } }>()
-  const resumeButton = { name: '恢复上次播放位置 00:40' }
+  const resumeButton = { name: '恢复到 00:40' }
   api.history.mockReturnValueOnce(oldHistory.promise).mockReturnValueOnce(history.promise)
   const root = await mount()
   await router.push('/video/B')
   await vi.waitFor(() => expect(root.querySelector('video')?.src).toBe('https://video.example/B.mp4'))
   expect(root.querySelector('video')?.currentTime).toBe(0)
-  expect(queryByRole(root, 'button', { name: /^恢复上次播放位置/ })).toBeNull()
+  expect(queryByRole(root, 'button', { name: /^恢复到 / })).toBeNull()
 
   history.resolve({ data: { time: 40 } })
   oldHistory.resolve({ data: { time: 200 } })
@@ -362,7 +362,7 @@ it('新视频先从头开始，历史到达后可点击恢复且不受旧查询�
   resume.click()
   await vi.waitFor(() => {
     expect(root.querySelector('video')?.currentTime).toBeCloseTo(40, 3)
-    expect(queryByRole(root, 'button', { name: /^恢复上次播放位置/ })).toBeNull()
+    expect(queryByRole(root, 'button', { name: /^恢复到 / })).toBeNull()
   })
 })
 
@@ -585,7 +585,7 @@ it('播放页将恢复历史、暂停确认与关闭自动连播时的播完事�
   const root = await mount('/video/A')
   await vi.waitFor(() => expect(root.querySelector('video')?.src).toBe('https://video.example/A.mp4'))
   const resume = await vi.waitFor(() => {
-    const button = getByRole<HTMLButtonElement>(root, 'button', { name: '恢复上次播放位置 00:40' })
+    const button = getByRole<HTMLButtonElement>(root, 'button', { name: '恢复到 00:40' })
     expect(button.disabled).toBe(false)
     return button
   })

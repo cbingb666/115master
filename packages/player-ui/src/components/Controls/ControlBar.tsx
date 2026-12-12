@@ -82,6 +82,7 @@ export default defineComponent({
 
     const isSeparateProgressBar = computed(() => rootProps.progressBarLayout === 'separate')
     const hideActions = computed(() => progressBar.isDragging.value || progressBar.isPreviewVisible.value)
+    const actionVisibility = computed(() => hideActions.value ? 'pointer-events-none invisible' : 'pointer-events-auto')
 
     /** 控制栏引用 */
     const controlBarRef = shallowRef<HTMLDivElement | null>(null)
@@ -108,15 +109,15 @@ export default defineComponent({
                   ref={controls.mainRef}
                   style={{ '--x-player-control-panel-gap': `${PLAYER_CONTROL_PANEL_GAP}px` }}
                   class={[
-                    'relative flex flex-col gap-y-(--x-player-control-panel-gap) px-6 @max-[48rem]/player:px-3',
+                    'relative grid grid-cols-[1fr_auto_1fr] items-center gap-y-(--x-player-control-panel-gap) px-6 @max-[48rem]/player:px-3 @max-[26rem]/player:grid-cols-[1fr_auto_auto]',
                     slots.progressCue
                       ? 'pb-[calc(24px+env(safe-area-inset-bottom,0px))] @max-[48rem]/player:pb-[calc(32px+env(safe-area-inset-bottom,0px))]'
                       : 'pb-6 @max-[48rem]/player:pb-3',
                   ]}
                 >
                   {props.resetZoom && (
-                    <div ref={controls.zoomResetRef} class="pointer-events-none absolute inset-x-0 bottom-full flex justify-center pb-(--x-player-control-panel-gap)">
-                      <PlayerControlSurface size="sm" toolbar class="pointer-events-auto">
+                    <div class={['col-start-2 flex', actionVisibility.value]} inert={hideActions.value || undefined}>
+                      <PlayerControlSurface size="sm" toolbar>
                         <Button size="sm" variant="ghost" class="x-player-toolbar-button" onClick={props.resetZoom} {...{ onKeydown: stopResetShortcut, onKeyup: stopResetShortcut }}>
                           重置画面
                         </Button>
@@ -127,13 +128,13 @@ export default defineComponent({
                     <div
                       role="group"
                       aria-label="文件任务操作"
-                      class={['flex self-end', hideActions.value ? 'pointer-events-none invisible' : 'pointer-events-auto']}
+                      class={['col-start-3 ms-2 flex justify-self-end', actionVisibility.value]}
                       inert={hideActions.value || undefined}
                     >
                       {slots.actions()}
                     </div>
                   )}
-                  <div ref={controls.transportRef} class={['pointer-events-auto flex items-center justify-between gap-2 @max-[48rem]/player:flex-wrap', isSeparateProgressBar.value && 'flex-wrap']}>
+                  <div ref={controls.transportRef} class={['pointer-events-auto col-span-full flex items-center justify-between gap-2 @max-[48rem]/player:flex-wrap', isSeparateProgressBar.value && 'flex-wrap']}>
                     {renderTransport()}
                     <div class={isSeparateProgressBar.value ? 'order-first w-full flex-none px-0' : 'flex-1 px-6 @max-[48rem]/player:order-first @max-[48rem]/player:w-full @max-[48rem]/player:flex-none @max-[48rem]/player:px-0'}>
                       <ProgressBar data-app-player-progress="" />

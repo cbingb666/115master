@@ -3,6 +3,7 @@
 import type { PlayerContext } from '../../../hooks/usePlayerProvide'
 import { useProgressBar } from '@115master/player-features'
 import { PopupHost } from '@115master/ui'
+import { getByRole } from '@testing-library/dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, provide, ref, shallowReactive, shallowRef } from 'vue'
 import { usePlayerAudio } from '../../../hooks/usePlayerAudio'
@@ -17,12 +18,13 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function mountControls() {
+function mountControls(resetZoom?: () => void) {
   const host = document.createElement('div')
   let finishSeek!: () => void
   const pendingSeek = new Promise<void>(resolve => finishSeek = resolve)
   const core = shallowReactive({
     canplay: true,
+    manualStart: 'none',
     currentTime: 10,
     duration: 100,
     paused: true,
@@ -43,7 +45,7 @@ function mountControls() {
   const sources = shallowRef([])
   const context = {
     logger: { error: vi.fn(), warn: vi.fn() },
-    rootProps: shallowReactive({ sources, hasPrevious: false, hasNext: false }),
+    rootProps: shallowReactive({ sources, hasPrevious: false, hasNext: false, seekSeconds: 5 }),
     rootPropsVm: { seekSeconds: ref(5), highSpeedSeekSeconds: ref(30) },
     rootEmit: vi.fn(),
     refs: { rootRef: shallowRef(host) },
@@ -91,7 +93,7 @@ function mountControls() {
       provide(PlayerSymbol, context)
       return () => h(PopupHost, () => [
         h(ControlHeader),
-        h(ControlBar, null, { actions: () => h('button', { type: 'button' }, '离线任务') }),
+        h(ControlBar, { resetZoom }, { actions: () => h('button', { type: 'button' }, '离线任务') }),
       ])
     },
   })
@@ -126,8 +128,39 @@ function mountControls() {
     await nextTick()
   }
 
-  return { core, finishSeek, hoverProgress, leaveProgress, startDrag, releaseDrag, played, highlight, header, actions }
+  return { host, core, finishSeek, hoverProgress, leaveProgress, startDrag, releaseDrag, played, highlight, header, actions }
 }
+
+it('首次播放前显示空进度条，手动播放就绪后可拖动定位且保持暂停', async () => {
+  const { core, played, startDrag, releaseDrag, finishSeek } = mountControls()
+  const bar = played.closest('[data-app-player-progress]')!
+  const slider = played.closest('[role="slider"]')!
+
+  Object.assign(core, { canplay: false, manualStart: 'pending', currentTime: 0, duration: 0 })
+  await nextTick()
+  expect(bar.className).not.toContain('opacity-0')
+  expect(played.style.transform).toBe('scaleX(0)')
+  expect(bar.hasAttribute('inert')).toBe(true)
+  expect(slider.getAttribute('aria-disabled')).toBe('true')
+
+  core.duration = 100
+  core.manualStart = 'ready'
+  await nextTick()
+  expect(bar.hasAttribute('inert')).toBe(false)
+  expect(slider.getAttribute('aria-disabled')).toBe('false')
+  await startDrag()
+  await releaseDrag()
+  await vi.waitFor(() => expect(core.seek).toHaveBeenCalledWith(60))
+  core.currentTime = 60
+  finishSeek()
+  await vi.waitFor(() => expect(played.classList.contains('transition-none')).toBe(false))
+  expect(core.play).not.toHaveBeenCalled()
+
+  core.manualStart = 'none'
+  core.paused = false
+  await nextTick()
+  expect(played.style.transform).toBe('scaleX(0.6)')
+})
 
 it('松手立即恢复进度条悬停高亮，已播放进度在交接期间固定在跳转目标', async () => {
   const { core, finishSeek, startDrag, releaseDrag, played, highlight } = mountControls()
@@ -160,12 +193,16 @@ it('顶部控制栏拖动时隐藏，松手后在跳转交接期间立即恢复'
   finishSeek()
 })
 
-it('右下角文件任务操作在悬停预览和拖动预览时隐藏并禁止交互，离开后立即恢复', async () => {
-  const { finishSeek, hoverProgress, leaveProgress, startDrag, releaseDrag, actions } = mountControls()
+it('重置画面和文件任务操作在悬停或拖动预览时隐藏并禁止交互，离开后立即恢复', async () => {
+  const resetZoom = vi.fn()
+  const { host, finishSeek, hoverProgress, leaveProgress, startDrag, releaseDrag, actions } = mountControls(resetZoom)
+  const reset = getByRole(host, 'button', { name: '重置画面' })
   const expectHidden = (hidden: boolean) => {
-    expect(actions.classList.contains('invisible')).toBe(hidden)
+    for (const control of [reset, actions]) {
+      expect(!!control.closest('.invisible')).toBe(hidden)
+      expect(!!control.closest('[inert]')).toBe(hidden)
+    }
     expect(actions.classList.contains('pointer-events-none')).toBe(hidden)
-    expect(actions.hasAttribute('inert')).toBe(hidden)
   }
 
   expectHidden(false)
@@ -194,4 +231,6 @@ it('右下角文件任务操作在悬停预览和拖动预览时隐藏并禁止�
   expectHidden(true)
   await releaseDrag()
   expectHidden(false)
+  reset.click()
+  expect(resetZoom).toHaveBeenCalledOnce()
 })

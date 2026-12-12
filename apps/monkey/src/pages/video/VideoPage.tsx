@@ -11,7 +11,7 @@ import { unsafeWindow } from '$'
 import { PlayerControlSurface, XPlayer } from '@115master/player-ui'
 import { Button, Drawer } from '@115master/ui'
 import { movieCode } from '@115master/utils'
-import { useTitle } from '@vueuse/core'
+import { useMediaQuery, useTitle } from '@vueuse/core'
 import { cloneDeep } from 'lodash'
 import { computed, defineComponent, onScopeDispose, ref, shallowReactive, shallowRef, useId, watch } from 'vue'
 import { router } from '@/app/router'
@@ -87,6 +87,8 @@ export default defineComponent({
     /** 播放器 Ref */
     const xplayerRef = ref<XPlayerExposed>()
     const preferences = usePlayerPreferences()
+    const mobile = useMediaQuery('(pointer: coarse), (width < 40rem)')
+    const showTaskActions = computed(() => !mobile.value && (preferences.value.showMagnetDownload || preferences.value.showUploadTasks))
 
     function showHud(notice: PlayerHudNotice) {
       xplayerRef.value?.showHud(notice)
@@ -1093,7 +1095,7 @@ export default defineComponent({
                   </PlayerControlSurface>
                 </div>
               ),
-              ...((preferences.value.showMagnetDownload || preferences.value.showUploadTasks) && {
+              ...(showTaskActions.value && {
                 controlActions: () => (
                   <PlayerControlSurface toolbar size="sm">
                     {preferences.value.showMagnetDownload && (
