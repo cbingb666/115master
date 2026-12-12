@@ -73,7 +73,13 @@ export default defineComponent({
       return cues.value.filter(cue => timeUtils.secondsToMilliseconds(cue.start) <= subtitleTime && subtitleTime < timeUtils.secondsToMilliseconds(cue.end)).map(cue => cue.text).join('\n')
     })
 
-    watch(() => subtitles.current.value, async (current, _, onCleanup) => {
+    watch([
+      () => subtitles.current.value?.id,
+      () => subtitles.current.value?.format,
+      () => subtitles.current.value?.raw,
+      () => subtitles.current.value?.url,
+    ], async (_, _previous, onCleanup) => {
+      const current = subtitles.current.value
       loaded.value = null
       if (!current)
         return
@@ -93,7 +99,7 @@ export default defineComponent({
             throw new Error(`字幕下载失败: HTTP ${response.status}`)
           raw = new Blob([await response.arrayBuffer()], { type: response.headers.get('content-type') ?? '' })
         }
-        const text = raw ? await (rootProps?.decodeSubtitleText ?? decodeSubtitleText)(raw) : undefined
+        const text = raw ? await (subtitles.readText ?? rootProps?.decodeSubtitleText ?? decodeSubtitleText)(raw) : undefined
         if (!controller.signal.aborted && text)
           loaded.value = { id: current.id, format, text }
       }
