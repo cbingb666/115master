@@ -47,6 +47,11 @@ describe('字幕编码转换', () => {
     expect(new Uint8Array(await raw.arrayBuffer())).toEqual(bytes)
   })
 
+  it('按 Windows-1252 解码欧元符号与标点，保留非映射字节', async () => {
+    const raw = new Blob([new Uint8Array([0x80, 0x81, 0x93, 0x94, 0x97, 0x9F])], { type: 'text/plain; charset=windows-1252' })
+    expect(await decodeSubtitleText(raw)).toBe('€\u0081“”—Ÿ')
+  })
+
   it('按 Blob 的字符集声明解码短文本', async () => {
     const raw = new Blob([new Uint8Array([0xA4, 0xA4, 0xA4, 0xE5])], { type: 'text/plain; charset=big5' })
     expect(await decodeSubtitleText(raw)).toBe('中文')

@@ -18,12 +18,22 @@ export interface SubtitlesOptions {
   subtitlesReady: Readonly<Ref<boolean>>
   getSubtitleChange: () => ((subtitle: Subtitle | null) => void) | undefined
   wakeControls: () => void
+  panelOpen?: Ref<boolean>
   logger?: Pick<typeof xPlayerLogger, 'error'>
   decodeSubtitleText?: typeof defaultDecodeSubtitleText
 }
 
 export function useSubtitles(options: SubtitlesOptions) {
   const { decodeSubtitleText = defaultDecodeSubtitleText, logger = xPlayerLogger } = options
+  const decodedText = new WeakMap<Blob, string>()
+  async function readText(raw: Blob) {
+    const cached = decodedText.get(raw)
+    if (cached !== undefined)
+      return cached
+    const text = await decodeSubtitleText(raw)
+    decodedText.set(raw, text)
+    return text
+  }
   /** 当前字幕 */
   const current = ref<Subtitle | null>(null)
   const added = shallowRef<Subtitle[]>([])
@@ -56,7 +66,7 @@ export function useSubtitles(options: SubtitlesOptions) {
   const attemptedDefaults = new Set<string>()
 
   /** 侧栏独立于预览条目，查找中与空列表也能进入。 */
-  const panelOpen = shallowRef(false)
+  const panelOpen = options.panelOpen ?? shallowRef(false)
   /** 预览与正在使用的字幕分别保存，阅读不改变播放内容。 */
   const previewId = shallowRef<string | null>(null)
   const previewed = computed(() => list.value?.find(item => item.id === previewId.value) ?? null)
@@ -272,8 +282,10 @@ export function useSubtitles(options: SubtitlesOptions) {
       return
     const next = normalizeDelay(value)
     delays.value = new Map(delays.value).set(subtitle.id, next)
-    subtitle.delay = next
-    options.getSubtitleChange()?.({ ...subtitle, delay: next })
+    const updated = { ...subtitle, delay: next }
+    current.value = updated
+    previousSubtitle.value = updated
+    options.getSubtitleChange()?.(updated)
   }
 
   function adjustDelay(delta: number) {
@@ -347,7 +359,7 @@ export function useSubtitles(options: SubtitlesOptions) {
       }
       if (!raw)
         throw new SubtitleSelectionError('字幕没有内容，请选择其他字幕', true)
-      const text = await decodeSubtitleText(raw)
+      const text = await readText(raw)
       if (controller.signal.aborted)
         return false
       if (!text.trim())
@@ -419,7 +431,7 @@ export function useSubtitles(options: SubtitlesOptions) {
       if (content.byteLength > maxLocalFileSize)
         throw new SubtitleSelectionError('字幕文件超过 5 MB，请选择较小的字幕文件')
       const raw = new Blob([content], { type: file.type })
-      const text = await decodeSubtitleText(raw)
+      const text = await readText(raw)
       if (controller.signal.aborted)
         return false
       /** 内容参与身份判断，同名文件更新后不会误用旧字幕。 */
@@ -574,6 +586,7 @@ export function useSubtitles(options: SubtitlesOptions) {
     resetDelay,
     addSubtitle,
     addLocalFile,
+    readText,
     importing,
     importError,
     loading: options.subtitlesLoading,

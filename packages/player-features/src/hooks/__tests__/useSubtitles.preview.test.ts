@@ -28,7 +28,7 @@ function raw(text: string | Promise<string>) {
 const chinese: Subtitle = { id: 'zh', label: '中文', format: 'srt', srclang: 'zh', kind: 'subtitles', default: true, raw: raw('1\n00:00:01,000 --> 00:00:10,000\n你好') }
 const english: Subtitle = { id: 'en', label: 'English', format: 'vtt', srclang: 'en', kind: 'subtitles', raw: raw('WEBVTT\n\n00:00:01.000 --> 00:00:10.000\nHello') }
 
-function setup() {
+function setup(decode = decodeSubtitleText) {
   const list = ref<Subtitle[]>([])
   const sources = ref<VideoSource[]>([])
   const onSubtitleChange = vi.fn()
@@ -49,6 +49,7 @@ function setup() {
   const source = shallowRef<VideoSource | null>(null)
   const logger = { error: vi.fn() }
   const ctx = {
+    decodeSubtitleText: decode,
     subtitles: list,
     sources,
     subtitlesReady: ref(true),
@@ -1124,4 +1125,19 @@ it.each([['ass', assTimeline], ['ssa', ssaTimeline]])('从 %s 时间轴启用字
   expect(core.seek).toHaveBeenCalledExactlyOnceWith(70)
   expect(core.currentTime - subtitles.delay.value).toBe(first.startSeconds)
   expect(await subtitles.current.value?.raw?.text()).toBe(source)
+})
+
+it('本地字幕导入与显示共用一次解码，调整延迟不改写先前的字幕对象', async () => {
+  const decode = vi.fn(decodeSubtitleText)
+  const { subtitles } = setup(decode)
+  const text = '1\n00:00:01,000 --> 00:00:10,000\n测试'
+  await subtitles.addLocalFile(new File([text], '字幕.srt'))
+  const selected = subtitles.current.value!
+  const listed = subtitles.list.value[0]
+  expect(await subtitles.readText(selected.raw!)).toBe(text)
+  expect(decode).toHaveBeenCalledOnce()
+  subtitles.adjustDelay(0.5)
+  expect(selected.delay).toBe(0)
+  expect(listed.delay).toBe(0)
+  expect(subtitles.current.value?.delay).toBe(0.5)
 })
