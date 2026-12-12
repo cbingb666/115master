@@ -1,4 +1,5 @@
 import type { UserConfig } from 'vite'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { playerCoreMetadataPlugin } from '@115master/player-drivers/vite'
@@ -18,7 +19,15 @@ const env = process.env
 const logoSvg = `data:image/svg+xml;base64,${readFileSync(resolve(import.meta.dirname, 'src/assets/logo.svg')).toString('base64')}`
 const isProd = env.NODE_ENV === 'production'
 const isAnalyze = env.ANALYZE === 'true'
-const _cdn = cdn.jsdelivrFastly
+/** 校验值来自锁文件对应的本地发布包，构建时不访问 CDN。 */
+function pinnedCdn(globalName: string, file: string) {
+  const [name, url] = cdn.jsdelivrFastly(globalName, file)
+  return [name, (version: string, pkg: string) => {
+    const source = readFileSync(resolve(import.meta.dirname, 'node_modules', pkg, file))
+    const digest = createHash('sha256').update(source).digest('base64')
+    return `${url(version, pkg)}#sha256-${digest}`
+  }]
+}
 
 /** 115 浏览器 35 和 36 均基于 Chromium 125。 */
 const chromeTarget = 'chrome125'
@@ -81,10 +90,6 @@ export default defineConfig({
           'https://115.com/storage?*',
           'https://115.com/storage#*',
           'https://115.com/storage/*',
-          'http://115.com/storage',
-          'http://115.com/storage?*',
-          'http://115.com/storage#*',
-          'http://115.com/storage/*',
           'https://115.com/web/lixian/master*',
           'https://dl.115cdn.net/video/token',
         ],
@@ -135,19 +140,17 @@ export default defineConfig({
       build: {
         fileName: '115master.user.js',
         metaFileName: '115master.meta.js',
+        systemjs: 'inline',
         externalGlobals: {
-          'vue': _cdn('Vue', 'dist/vue.global.prod.js'),
-          'localforage': _cdn('localforage', 'dist/localforage.min.js'),
-          'lodash': _cdn('_', 'lodash.min.js'),
-          'big-integer': _cdn('bigInt', 'BigInteger.min.js').concat(
-            util.dataUrl(';window.bigInt=bigInt;'),
-          ),
-          'blueimp-md5': _cdn('md5', 'js/md5.min.js'),
-          'dayjs': _cdn('dayjs', 'dayjs.min.js').concat(
+          'vue': pinnedCdn('Vue', 'dist/vue.global.prod.js'),
+          'localforage': pinnedCdn('localforage', 'dist/localforage.min.js'),
+          'lodash': pinnedCdn('_', 'lodash.min.js'),
+          'blueimp-md5': pinnedCdn('md5', 'js/md5.min.js'),
+          'dayjs': pinnedCdn('dayjs', 'dayjs.min.js').concat(
             util.dataUrl(';window.dayjs=dayjs;'),
           ),
-          'hls.js': _cdn('Hls', 'dist/hls.min.js'),
-          'm3u8-parser': _cdn('m3u8Parser', 'dist/m3u8-parser.min.js'),
+          'hls.js': pinnedCdn('Hls', 'dist/hls.min.js'),
+          'm3u8-parser': pinnedCdn('m3u8Parser', 'dist/m3u8-parser.min.js'),
         },
       },
     }),
