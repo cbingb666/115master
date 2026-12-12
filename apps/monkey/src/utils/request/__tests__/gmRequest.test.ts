@@ -33,3 +33,33 @@ describe('gm request', () => {
     expect(mocks.abort).toHaveBeenCalledOnce()
   })
 })
+
+it.each([
+  ['https://webapi.115.com/', undefined, false],
+  ['https://webapi.115.com/', 'omit', true],
+  ['https://115.com.example.org/', undefined, true],
+] as const)('applies credentials and preserves explicit redirects and JSON for %s', (url, credentials, anonymous) => {
+  void new GMRequest().post(url, {
+    credentials,
+    headers: new Headers({ 'content-type': 'application/json' }),
+    params: { skip: undefined, a: 0 },
+    data: { id: 1 },
+    redirect: 'manual',
+  })
+  expect(mocks.request).toHaveBeenCalledWith(expect.objectContaining({
+    url: `${url}?a=0`,
+    anonymous,
+    redirect: 'manual',
+    headers: { 'content-type': 'application/json' },
+    data: '{"id":1}',
+  }))
+})
+
+it('sends pre-encoded Pro payloads with the default form header', () => {
+  void new GMRequest().post('https://proapi.115.com/', { body: 'data=a%2Bb' })
+  expect(mocks.request).toHaveBeenCalledWith(expect.objectContaining({
+    anonymous: false,
+    headers: { 'content-type': expect.stringContaining('application/x-www-form-urlencoded') },
+    data: 'data=a%2Bb',
+  }))
+})

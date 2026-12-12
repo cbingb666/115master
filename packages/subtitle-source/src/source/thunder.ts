@@ -1,5 +1,9 @@
 import type { SubtitleDeps, SubtitleSearchOptions } from '../types.ts'
 import md5 from 'blueimp-md5'
+import { requestSubtitle } from './request.ts'
+
+const searchOrigin = 'https://api-shoulei-ssl.xunlei.com'
+const downloadOrigins = ['https://subtitle.v.geilijiasu.com']
 
 /**
  * 迅雷字幕 API 返回的单个字幕项
@@ -52,7 +56,6 @@ export interface ProcessedThunder {
  * 迅雷字幕客户端
  */
 export class Thunder {
-  private domain = 'https://api-shoulei-ssl.xunlei.com'
   private request: SubtitleDeps['request']
 
   constructor(deps: SubtitleDeps) {
@@ -66,10 +69,8 @@ export class Thunder {
     if (!keyword)
       return []
 
-    const url = `${this.domain}/oracle/subtitle?name=${encodeURIComponent(keyword)}`
-    const response = await this.request.get(url, { signal: options.signal })
-    if (!response.ok)
-      throw new Error(`Subtitle request failed: ${response.status}`)
+    const url = `${searchOrigin}/oracle/subtitle?name=${encodeURIComponent(keyword)}`
+    const { response } = await requestSubtitle(this.request, url, [searchOrigin], { signal: options.signal })
     const data: ThunderSubtitleResponse = await response.json()
 
     if (data.code !== 0 || data.result !== 'ok')
@@ -106,9 +107,7 @@ export class Thunder {
 
   private async getSubtitleBlob(url: string, signal?: AbortSignal): Promise<Blob> {
     /** 保留原始字节，避免请求层在识别字幕编码前按 UTF-8 解码。 */
-    const response = await this.request.get(url, { responseType: 'arraybuffer', signal })
-    if (!response.ok)
-      throw new Error(`Subtitle request failed: ${response.status}`)
+    const { response } = await requestSubtitle(this.request, url, downloadOrigins, { responseType: 'arraybuffer', signal })
     return response.blob()
   }
 }

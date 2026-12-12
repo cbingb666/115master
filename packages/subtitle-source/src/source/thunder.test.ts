@@ -40,7 +40,7 @@ describe('subtitleSource.Thunder', () => {
   })
 
   it('returns processed subtitles sorted by score', async () => {
-    const subtitleUrl = 'https://example.com/sub1.srt'
+    const subtitleUrl = 'https://subtitle.v.geilijiasu.com/sub1.srt'
     const request = createMockRequest(vi.fn().mockImplementation((url: string) => {
       if (url.includes('/oracle/subtitle')) {
         return Promise.resolve(createMockResponse(() => ({
@@ -101,7 +101,7 @@ describe('subtitleSource.Thunder', () => {
             {
               gcid: 'a',
               cid: '1',
-              url: 'https://example.com/ok.srt',
+              url: 'https://subtitle.v.geilijiasu.com/ok.srt',
               ext: 'srt',
               name: 'ok',
               duration: 1000,
@@ -115,7 +115,7 @@ describe('subtitleSource.Thunder', () => {
             {
               gcid: 'b',
               cid: '2',
-              url: 'https://example.com/fail.srt',
+              url: 'https://subtitle.v.geilijiasu.com/fail.srt',
               ext: 'srt',
               name: 'fail',
               duration: 1000,
@@ -143,7 +143,7 @@ describe('subtitleSource.Thunder', () => {
   })
 
   it('preserves GBK subtitle bytes before encoding detection', async () => {
-    const subtitleUrl = 'https://example.com/movie.chs.srt'
+    const subtitleUrl = 'https://subtitle.v.geilijiasu.com/movie.chs.srt'
     const bytes = new Uint8Array([
       ...new TextEncoder().encode('1\r\n00:00:01,000 --> 00:00:03,000\r\n'),
       0xD6,
@@ -198,8 +198,8 @@ it('reports download failures while keeping available subtitles and forwards can
   const get = vi.fn<IRequest['get']>(async (url) => {
     if (url.includes('/oracle/subtitle')) {
       return new Response(JSON.stringify({ code: 0, result: 'ok', data: [
-        { gcid: 'a', cid: '1', url: 'https://example.com/available', name: 'movie', ext: 'srt', score: 10 },
-        { gcid: 'b', cid: '2', url: 'https://example.com/failed', name: 'movie', ext: 'srt', score: 5 },
+        { gcid: 'a', cid: '1', url: 'https://subtitle.v.geilijiasu.com/available', name: 'movie', ext: 'srt', score: 10 },
+        { gcid: 'b', cid: '2', url: 'https://subtitle.v.geilijiasu.com/failed', name: 'movie', ext: 'srt', score: 5 },
       ] }))
     }
     return url.endsWith('available') ? new Response('subtitle') : new Response('unavailable', { status: 503 })
@@ -212,7 +212,7 @@ it('reports download failures while keeping available subtitles and forwards can
 })
 
 it('retains original item.url as downloadUrl including query string and ignores redirect response URL', async () => {
-  const originalUrl = 'https://subtitle.example.com/tracks/demo.srt?auth=xyz&t=123'
+  const originalUrl = 'https://subtitle.v.geilijiasu.com/tracks/demo.srt?auth=xyz&t=123'
   const get = vi.fn<IRequest['get']>(async (url) => {
     if (url.includes('/oracle/subtitle')) {
       return new Response(JSON.stringify({
@@ -231,4 +231,26 @@ it('retains original item.url as downloadUrl including query string and ignores 
 
   expect(result).toHaveLength(1)
   expect(result[0].downloadUrl).toBe(originalUrl)
+})
+
+it('requests only allowlisted URLs without credentials, also on redirects', async () => {
+  const get = vi.fn<IRequest['get']>().mockResolvedValueOnce(Response.json({
+    code: 0,
+    result: 'ok',
+    data: [
+      { url: 'https://example.org/file' },
+      { url: 'http://subtitle.v.geilijiasu.com/file' },
+      { url: 'https://subtitle.v.geilijiasu.com/file' },
+    ],
+  })).mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: 'https://example.org/file' } }))
+  const thunder = new Thunder({ request: createMockRequest(get) })
+  const onDownloadError = vi.fn()
+  expect(await thunder.fetchSubtitle('movie', { onDownloadError })).toEqual([])
+  expect(onDownloadError).toHaveBeenCalledTimes(3)
+  expect(get.mock.calls.map(([url]) => url)).toEqual([
+    'https://api-shoulei-ssl.xunlei.com/oracle/subtitle?name=movie',
+    'https://subtitle.v.geilijiasu.com/file',
+  ])
+  for (const [, options] of get.mock.calls)
+    expect(options).toMatchObject({ credentials: 'omit', redirect: 'manual' })
 })

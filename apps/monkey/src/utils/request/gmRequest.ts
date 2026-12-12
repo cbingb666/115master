@@ -1,6 +1,5 @@
 import type { IRequest, IRequestCache, RequestOptions, ResponseType } from '@115master/shared'
-import { InfraError } from '@115master/shared'
-import { merge } from 'lodash'
+import { buildRequestUrl, InfraError, preparePost } from '@115master/shared'
 import { GM_info, GM_xmlhttpRequest } from 'vite-plugin-monkey/dist/client'
 import { gmRequestCache } from '@/utils/cache/gmRequestCache'
 
@@ -34,18 +33,12 @@ export class GMRequest implements IRequest {
     _options: RequestOptions = {},
   ): Promise<ResponseType> {
     const options = { ...this.options, ..._options }
-    const urlRe = new URL(url)
-    if (options.params) {
-      Object.entries(options.params).forEach(([key, value]) => {
-        urlRe.searchParams.set(key, value.toString())
-      })
-    }
-
-    // 谷歌浏览器才允许修改重定向行为，其他浏览器默认跟随重定向
-    /** 否则会造成并发请求中 404 请求，也会导致其他的请求被 canceled */
-    const redirect = isChrome() ? options.redirect || 'manual' : 'follow'
-
-    const requestUrl = urlRe.href
+    const requestUrl = buildRequestUrl(url, options.params, 'set')
+    const target = new URL(requestUrl)
+    const trusted = target.protocol === 'https:' && (target.hostname === '115.com' || target.hostname.endsWith('.115.com'))
+    const anonymous = options.credentials === 'omit'
+      || (options.credentials === 'same-origin' ? target.origin !== location.origin : !trusted && options.credentials !== 'include')
+    const redirect = options.redirect ?? (isChrome() ? 'manual' : 'follow')
 
     /** 检查是否启用缓存 */
     const useCache = options.cache !== 'no-cache' && this.cache
@@ -89,7 +82,8 @@ export class GMRequest implements IRequest {
       request = GM_xmlhttpRequest({
         method: options.method || 'GET',
         url: requestUrl,
-        headers: Object.fromEntries(Object.entries(options.headers || {})),
+        anonymous,
+        headers: Object.fromEntries(new Headers(options.headers)),
         data: options.body as BodyInit,
         timeout: options.timeout || 5000,
         responseType: options.responseType,
@@ -143,19 +137,7 @@ export class GMRequest implements IRequest {
   }
 
   post(url: string, options?: RequestOptions): Promise<ResponseType> {
-    return this.request(
-      url,
-      merge(
-        {
-          method: 'POST',
-          body: new URLSearchParams(options?.data as Record<string, string>),
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-          },
-        },
-        options,
-      ),
-    )
+    return this.request(url, preparePost({ ...this.options, ...options }))
   }
 
   /**

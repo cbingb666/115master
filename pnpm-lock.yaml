@@ -677,9 +677,6 @@ importers:
       localforage:
         specifier: ^1.10.0
         version: 1.10.0
-      lodash:
-        specifier: ^4.17.21
-        version: 4.17.23
     devDependencies:
       '@115master/eslint-config':
         specifier: workspace:*
@@ -687,9 +684,6 @@ importers:
       '@115master/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
-      '@types/lodash':
-        specifier: ^4.17.15
-        version: 4.17.23
       '@vitest/coverage-v8':
         specifier: ^4.1.10
         version: 4.1.12(@vitest/browser@4.1.12)(vitest@4.1.12)

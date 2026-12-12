@@ -17,5 +17,5 @@ export type { ILogger, LogEntry, LogLevel, LogMethod } from './logger/index.ts'
 // 请求
 export type { IRequest } from './request/index.ts'
 
-export { FetchRequest } from './request/index.ts'
+export { buildRequestUrl, FetchRequest, preparePost } from './request/index.ts'
 export type { IRequestCache, RequestOptions, ResponseType } from './request/index.ts'
