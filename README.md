@@ -28,13 +28,18 @@ https://github.com/user-attachments/assets/5b110f56-a02a-4a30-ba41-eddf5bced5ce
 
 ## <a id="安装"></a><img src="./.github/img/install.svg" width="24" height="24" align="absmiddle" alt="" /> 安装
 
-1. 使用 Chrome 130 及以上版本，或 115 浏览器 35 及以上版本。
+推荐使用 **Chrome + ScriptCat（脚本猫）**。
 
-2. 安装脚本管理器：[篡改猴（Tampermonkey）v5.3.3 及以上版本](https://www.tampermonkey.net/)或[脚本猫（ScriptCat）](https://docs.scriptcat.org/)。
+1. 在 Chrome 130 及以上版本中安装[脚本猫扩展](https://chromewebstore.google.com/detail/scriptcat/ndcooeababalnlpkfedmmbbbgkljhpjf)。
+2. 打开 `chrome://extensions/`。根据 Chrome 版本[启用用户脚本](https://docs.scriptcat.org/docs/use/open-dev/)。
+   - 如果使用 Chrome 138 及以上版本，在脚本猫的详情页开启 **允许运行用户脚本**。
+   - 如果使用 Chrome 130 至 137，在扩展程序页面开启 **开发者模式**。
+3. 打开 [115Master 安装链接](https://github.com/cbingb666/115master/releases/latest/download/115master.user.js)。在脚本猫中确认安装。
+4. 打开或刷新 [115 网盘文件列表](https://115.com/storage/allfiles?cid=0&mode=wangpan)。页面右下角出现 **进入 Space** 按钮，表示脚本已生效。
 
-3. 开启 [浏览器扩展开发者模式](https://www.tampermonkey.net/faq.php#Q209)。
+115Master 也支持 115 浏览器 35 及以上版本，但**可能无法获得最佳体验**。
 
-4. 打开 [115Master 安装链接](https://github.com/cbingb666/115master/releases/latest/download/115master.user.js)，在脚本管理器中确认安装。
+脚本管理器也可选用[篡改猴（Tampermonkey）](https://www.tampermonkey.net/) v5.3.3 及以上版本。
 
 ## <img src="./.github/img/features.svg" width="24" height="24" align="absmiddle" alt="" /> 功能
 
