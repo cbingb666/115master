@@ -15,13 +15,14 @@ it('resolves workspace packages through their published entries in Vite and Type
 })
 
 it('preserves the application motion override when minifying the torrent scroll fade', async () => {
+  const { build: { cssTarget } } = await resolveConfig({}, 'build')
   const result = await build({
     configFile: false,
     logLevel: 'silent',
     plugins: [tailwindcss()],
     build: {
       write: false,
-      cssTarget: 'chrome130',
+      cssTarget,
       rolldownOptions: { input: 'src/components/CloudDownload/CloudDownload.css' },
     },
   })

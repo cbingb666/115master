@@ -20,6 +20,9 @@ const isProd = env.NODE_ENV === 'production'
 const isAnalyze = env.ANALYZE === 'true'
 const _cdn = cdn.jsdelivrFastly
 
+/** 115 浏览器 35 和 36 均基于 Chromium 125。 */
+const chromeTarget = 'chrome125'
+
 const dev = !isProd ? devConfig(env.BRANCH_PORT) : undefined
 
 function appConfig() {
@@ -30,8 +33,8 @@ function appConfig() {
       },
     },
     build: {
-      target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
-      cssTarget: 'chrome130', // Keep logical properties intact for the Chrome baseline in README.md.
+      target: ['es2020', 'edge88', 'firefox78', chromeTarget, 'safari14'],
+      cssTarget: chromeTarget, // 保留音量条和弹窗圆角依赖的 CSS 逻辑属性。
       minify: true,
     },
     plugins: [vueJsx(), tailwindcss(), svgLoader()],
