@@ -2,12 +2,14 @@ import type { FileHandle } from 'node:fs/promises'
 import type { Session } from './session.ts'
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { mkdir, mkdtemp, open, readdir, readFile, realpath, rename, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises'
-import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { mkdir, mkdtemp, open, readdir, readFile, realpath, rename, rm, stat, unlink, writeFile } from 'node:fs/promises'
+import { basename, join, resolve } from 'node:path'
 import process from 'node:process'
 import { Api } from '@115master/drive115'
+import { isLockConflict, isProcessAlive, removeEmptyLock } from '@115master/node-runtime/fileLock'
 import { z } from 'zod'
 import { publicError } from './results.ts'
+import { availableRoots, within } from './runtime/pathPolicy.ts'
 
 interface SavedUpload {
   version: 1
@@ -132,15 +134,6 @@ export class Uploads {
   private async lock(path: string) {
     const owner = `${process.pid}-${randomUUID()}`
     const pending = await mkdtemp(join(this.directory(), '.lock-'))
-    const removeEmpty = async () => {
-      try {
-        await rmdir(path)
-      }
-      catch (error) {
-        if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes((error as NodeJS.ErrnoException).code || ''))
-          throw error
-      }
-    }
     try {
       await writeFile(join(pending, owner), '', { mode: 0o600 })
       for (let attempt = 0; ; attempt++) {
@@ -148,11 +141,11 @@ export class Uploads {
           await rename(pending, path)
           return async () => {
             await unlink(join(path, owner))
-            await removeEmpty()
+            await removeEmptyLock(path)
           }
         }
         catch (error) {
-          if (!['EEXIST', 'ENOTEMPTY'].includes((error as NodeJS.ErrnoException).code || '') || attempt > 1)
+          if (!isLockConflict(error) || attempt > 1)
             throw new Error('上传正在运行或恢复记录不可写')
           let owners: string[]
           try {
@@ -167,16 +160,11 @@ export class Uploads {
             const pid = /^([1-9]\d*)-[\da-f-]+$/.exec(owners[0])?.[1]
             if (!pid)
               throw new Error('上传恢复锁无效')
-            let alive = true
-            try {
-              process.kill(Number(pid), 0)
-            }
-            catch (cause) { alive = (cause as NodeJS.ErrnoException).code !== 'ESRCH' }
-            if (alive)
+            if (isProcessAlive(Number(pid)))
               throw new Error('上传任务正在运行，请稍后重试')
             await rm(join(path, owners[0]), { force: true })
           }
-          await removeEmpty()
+          await removeEmptyLock(path)
         }
       }
     }
@@ -190,13 +178,10 @@ export class Uploads {
   private async allowedPath(value: string) {
     const path = await realpath(resolve(value))
     const dataDirectory = await realpath(this.session.dataDir).catch(() => resolve(this.session.dataDir))
-    const withinData = relative(dataDirectory, path)
-    if (!withinData || (withinData !== '..' && !withinData.startsWith(`..${sep}`) && !isAbsolute(withinData)))
+    if (within(dataDirectory, path))
       throw new Error('不能上传 MCP 凭据或恢复记录')
-    for (const root of this.roots) {
-      const parent = await realpath(resolve(root))
-      const child = relative(parent, path)
-      if (child && child !== '..' && !child.startsWith(`..${sep}`) && !isAbsolute(child))
+    for await (const { canonical } of availableRoots(this.roots)) {
+      if (canonical !== path && within(canonical, path))
         return path
     }
     throw new Error('文件不在 --upload-root 授权目录内')

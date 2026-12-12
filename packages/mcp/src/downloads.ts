@@ -4,9 +4,11 @@ import { constants } from 'node:fs'
 import { link, lstat, mkdir, open, readFile, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import process from 'node:process'
+import { isProcessAlive } from '@115master/node-runtime/fileLock'
 import { z } from 'zod'
 import { publicError } from './results.ts'
 import { runWithSignal } from './runtime/nodeRequest.ts'
+import { availableRoots, within } from './runtime/pathPolicy.ts'
 
 export interface DownloadSource {
   size: number
@@ -62,11 +64,6 @@ class DownloadError extends Error {
   constructor(readonly code: string, message: string, readonly retryable = false, readonly statusCode?: number) {
     super(message)
   }
-}
-
-function within(parent: string, child: string) {
-  const part = relative(parent, child)
-  return !part || (part !== '..' && !part.startsWith(`..${sep}`) && !isAbsolute(part))
 }
 
 function view(record: SavedDownload): DownloadStatus {
@@ -143,7 +140,7 @@ export class Downloads {
       return view(pending)
     }
     const record = await this.read(id)
-    if (!terminal.has(record.phase) && !this.alive(record.pid)) {
+    if (!terminal.has(record.phase) && !isProcessAlive(record.pid)) {
       record.phase = 'interrupted'
       record.error = { code: 'DOWNLOAD_INTERRUPTED', message: '下载进程已结束，请重新发起下载。', action: 'retry', retryable: true }
       await this.save(record)
@@ -342,9 +339,7 @@ export class Downloads {
       throw new DownloadError('DOWNLOAD_PATH_INVALID', '请提供包含文件名的绝对下载路径。')
     const path = resolve(value)
     const parent = await realpath(dirname(path))
-    if (parent !== dirname(path))
-      throw new DownloadError('DOWNLOAD_PATH_INVALID', '下载路径不能经过符号链接。')
-    await this.allowed(parent)
+    await this.allowed(parent, dirname(path))
     const directory = await open(parent, constants.O_RDONLY | (constants.O_DIRECTORY || 0) | (constants.O_NOFOLLOW || 0))
     try {
       const anchored = process.platform === 'linux' ? `/proc/self/fd/${directory.fd}` : parent
@@ -366,15 +361,23 @@ export class Downloads {
     }
   }
 
-  private async allowed(parent: string) {
+  private async allowed(parent: string, requested = parent) {
     const state = await realpath(this.dataDir).catch(() => resolve(this.dataDir))
     if (within(state, parent))
       throw new DownloadError('DOWNLOAD_PATH_FORBIDDEN', '不能下载到 MCP 凭据或任务记录目录。')
-    for (const root of this.roots) {
-      const canonical = await realpath(resolve(root))
-      if (within(canonical, parent))
+    let redirected = false
+    for await (const { path, canonical } of availableRoots(this.roots)) {
+      // 允许根目录的别名，但从授权根向下的相对路径必须保持不变。
+      if (within(path, requested)) {
+        if (resolve(canonical, relative(path, requested)) === parent)
+          return
+        redirected = true
+      }
+      if (requested === parent && within(canonical, parent))
         return
     }
+    if (redirected)
+      throw new DownloadError('DOWNLOAD_PATH_INVALID', '下载路径不能经过符号链接。')
     throw new DownloadError('DOWNLOAD_PATH_FORBIDDEN', '下载路径不在 --download-root 授权目录内。')
   }
 
@@ -386,16 +389,6 @@ export class Downloads {
     if (!opened.isDirectory() || opened.ino !== current.ino || opened.dev !== current.dev)
       throw new DownloadError('DOWNLOAD_PATH_CHANGED', '下载目录发生变化，任务已停止。')
     await this.allowed(canonical)
-  }
-
-  private alive(pid: number) {
-    try {
-      process.kill(pid, 0)
-      return true
-    }
-    catch (cause) {
-      return (cause as NodeJS.ErrnoException).code !== 'ESRCH'
-    }
   }
 
   private async read(id: string) {
