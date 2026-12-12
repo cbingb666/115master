@@ -1,56 +1,27 @@
 import { projectionCodes, stripLeadingMetadata } from './mediaMetadata.ts'
 
-/** 来源按发行格式分组；新增词条不改变匹配位置和格式要求。 */
-const westernSceneDictionary = {
-  namedSources: ['x-art', 'x.art', 'x_art', 'xart'],
-  datedSources: [
-    'bignaturals',
-    'blacked',
-    'blackedraw',
-    'brazzers',
-    'brazzersexxtra',
-    'brazzers.exxtra',
-    'cumflation',
-    'ddfnetworkvr',
-    'erito',
-    'freeze',
-    'futanari',
-    'hentaied',
-    'latinamilf',
-    'lcd',
-    'legalporno',
-    'loveherfeet',
-    'onlyfans',
-    'parasited',
-    'plantsvscunts',
-    'roccosiffredi',
-    'vixen',
-    'voodooed',
-  ],
-  sceneCodePrefixes: ['sz'],
+const namedWesternSourcePattern = /^x[-._]?art(?=[._\s-])/i
+const datedSceneReleasePattern = /^(?!\d{0,4}[a-z]{2,5}\d{3})(?:[a-z][a-z\d]{1,24}|[a-z\d]{2,10}(?:\.[a-z]{2,16})+)(?:[._-]| - )(?:(?:\d{2}|\d{4})[._\s-](?:0[1-9]|1[0-2])[._\s-](?:0[1-9]|[12]\d|3[01])|(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?=$|[._\s-])/i
+const cjkPattern = /[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/
+const englishWordPattern = /(?<![a-z\d])[a-z]{2,}(?![a-z\d])/gi
+const sceneClipPrefix = 'sz'
+
+export function isNamedWesternSceneRelease(filename: string): boolean {
+  return namedWesternSourcePattern.test(stripLeadingMetadata(filename))
 }
 
-const sceneCodePrefixes = new Set(westernSceneDictionary.sceneCodePrefixes)
-const sourceSeparatorPattern = /^[._\s-]/
-const releaseDatePattern = /^[._\s-]+(?:\d{2}|\d{4})[._\s-](?:0[1-9]|1[0-2])[._\s-](?:0[1-9]|[12]\d|3[01])(?=$|[._\s-])/
-const releaseFormats = [
-  { sources: westernSceneDictionary.namedSources, suffix: sourceSeparatorPattern },
-  { sources: westernSceneDictionary.datedSources, suffix: releaseDatePattern },
-]
-
-/** 输入为已清理域名的文件名；来源必须位于开头，发行词本身不触发过滤。 */
-export function isWesternSceneRelease(filename: string): boolean {
-  const name = stripLeadingMetadata(filename).toLowerCase()
-  for (const { sources, suffix } of releaseFormats) {
-    if (sources.some(source => name.startsWith(source) && suffix.test(name.slice(source.length))))
-      return true
-  }
-  return false
+export function isDatedSceneRelease(filename: string): boolean {
+  return datedSceneReleasePattern.test(stripLeadingMetadata(filename))
 }
 
-/** 片段编号与紧凑的 VR 投影标记不属于目标番号。 */
+export function isEnglishSceneTitle(filename: string): boolean {
+  if (cjkPattern.test(filename))
+    return false
+  return (filename.match(englishWordPattern)?.length ?? 0) >= 3
+}
+
 export function isWesternSceneMarker(prefix: string, number: string, compact: boolean): boolean {
   const normalizedPrefix = prefix.toLowerCase()
-  return sceneCodePrefixes.has(normalizedPrefix)
+  return normalizedPrefix === sceneClipPrefix
     || (compact && projectionCodes.has(`${normalizedPrefix}${number}`))
 }
