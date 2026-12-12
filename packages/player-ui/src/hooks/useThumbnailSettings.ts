@@ -3,7 +3,7 @@ import type { PlayerContext } from './usePlayerProvide'
 /**
  * 预览图设置
  */
-export function useThumbnailSettings(ctx: PlayerContext) {
+export function useThumbnailSettings(ctx: Pick<PlayerContext, 'rootPropsVm'>) {
   /** 切换全片后台预加载 */
   const toggleAutoLoad = () => {
     ctx.rootPropsVm.autoLoadThumbnails.value

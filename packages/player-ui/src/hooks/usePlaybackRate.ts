@@ -1,8 +1,8 @@
 import type { PlayerContext } from './usePlayerProvide'
-import { computed, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 
 /** 倍速 */
-export function usePlaybackRate(ctx: PlayerContext) {
+export function usePlaybackRate(ctx: Pick<PlayerContext, 'playerCore' | 'source' | 'rootPropsVm' | 'rootProps' | 'seekFeedback'>) {
   /** 正常倍速 */
   const NORMAL_RATE = 1
   /** 最小倍速 */
@@ -86,6 +86,24 @@ export function usePlaybackRate(ctx: PlayerContext) {
     ctx.source.setTemporaryPlaybackRate()
   }
 
+  function releaseOnBlur() {
+    if (!fastForward.value)
+      return
+    stopLongPressFastForward()
+    ctx.seekFeedback?.release()
+  }
+
+  function handleVisibility() {
+    if (document.hidden)
+      releaseOnBlur()
+  }
+
+  window.addEventListener('blur', releaseOnBlur)
+  document.addEventListener('visibilitychange', handleVisibility)
+  onScopeDispose(() => {
+    window.removeEventListener('blur', releaseOnBlur)
+    document.removeEventListener('visibilitychange', handleVisibility)
+  })
   watch(() => ctx.rootProps.mediaId, stopLongPressFastForward)
 
   return {

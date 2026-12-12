@@ -10,7 +10,7 @@ export type SettingsTab = 'play' | 'shortcuts'
 /**
  * 使用右键菜单
  */
-export function useContextMenu(ctx: PlayerContext) {
+export function useContextMenu(ctx: Pick<PlayerContext, 'shortcuts' | 'playbackInfo' | 'rootProps' | 'rootEmit'>) {
   /** 菜单是否显示 */
   const visible = ref(false)
   /** 菜单位置 */

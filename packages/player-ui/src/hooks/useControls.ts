@@ -12,7 +12,9 @@ const ROOT_MOUSE_LEAVE_DEBOUNCE_TIME = 30
 const LOCK_CONTROLS_TIMEOUT = 1000
 
 /** 控制栏 */
-export function useControls(ctx: PlayerContext) {
+export function useControls(ctx: Pick<PlayerContext, 'refs' | 'rootProps' | 'rootPropsVm' | 'modal' | 'cssVar' | 'videoColor'> & {
+  subtitles: Pick<PlayerContext['subtitles'], 'panelOpen'>
+}) {
   const visible = shallowRef(true)
   const mainRef = shallowRef<HTMLDivElement | null>(null)
   const transportRef = shallowRef<HTMLDivElement | null>(null)
@@ -108,7 +110,7 @@ export function useControls(ctx: PlayerContext) {
 
   /** 清除隐藏控制栏计时器 */
   const stopAutoHideTimer = () => {
-    if (hideControlsTimer) {
+    if (hideControlsTimer !== null) {
       clearTimeout(hideControlsTimer)
       hideControlsTimer = null
     }
@@ -163,13 +165,14 @@ export function useControls(ctx: PlayerContext) {
    * @param timeout 锁定时间，单位：毫秒
    */
   const lockControlsWithTimeoutUnlock = (timeout = LOCK_CONTROLS_TIMEOUT) => {
-    if (hideControlsLeaveLockTimer) {
+    if (hideControlsLeaveLockTimer !== null) {
       clearTimeout(hideControlsLeaveLockTimer)
     }
 
     disabledHideOnMouseLeave.value = true
     stopAutoHideTimer()
     hideControlsLeaveLockTimer = window.setTimeout(() => {
+      hideControlsLeaveLockTimer = null
       disabledHideOnMouseLeave.value = false
       startAutoHideTimer()
     }, timeout)
@@ -215,14 +218,14 @@ export function useControls(ctx: PlayerContext) {
       return
 
     const header = headerRef.value
-    const measured = header && !ctx.progressBar.isDragging.value
+    const measured = header && !isDragging.value
       ? headerHeight.value || header.offsetHeight
       : 0
 
     if (measured > 0)
       lastHeaderHeight = measured
 
-    const active = (visible.value || layerVisible.header) && !ctx.progressBar.isDragging.value
+    const active = (visible.value || layerVisible.header) && !isDragging.value
     ctx.cssVar.safeAreaTop.value = `${active ? (measured || lastHeaderHeight) : 0}px`
   }, { flush: 'post' })
 
@@ -232,6 +235,8 @@ export function useControls(ctx: PlayerContext) {
 
   onUnmounted(() => {
     stopAutoHideTimer()
+    if (hideControlsLeaveLockTimer !== null)
+      clearTimeout(hideControlsLeaveLockTimer)
   })
 
   /** 设置 hover 状态 */

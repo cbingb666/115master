@@ -13,7 +13,10 @@ export function usePipProgress(wake: () => void) {
     const seconds = playerCore.value?.duration ?? 0
     return Number.isFinite(seconds) && seconds > 0 ? seconds : 0
   })
-  const canSeek = computed(() => !!playerCore.value?.canplay && duration.value > 0)
+  const canSeek = computed(() => {
+    const core = playerCore.value
+    return !!core && (core.canplay || core.manualStart === 'ready') && duration.value > 0
+  })
   const currentTime = computed(() => playerCore.value?.currentTime ?? 0)
   const fraction = computed(() => drag.value?.progress ?? clampProgress(currentTime.value / duration.value))
   const elapsed = computed(() => drag.value ? drag.value.progress * duration.value : currentTime.value)

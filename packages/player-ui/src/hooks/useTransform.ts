@@ -5,7 +5,7 @@ import { useElementSize } from '@vueuse/core'
 import { computed, shallowRef } from 'vue'
 
 /** 画面转换 */
-export function useTransform(ctx: PlayerContext) {
+export function useTransform(ctx: Pick<PlayerContext, 'refs' | 'playerCore'>) {
   /** 旋转角度 */
   const ROTATE_ANGLE = 90
   /** 最大旋转角度 */

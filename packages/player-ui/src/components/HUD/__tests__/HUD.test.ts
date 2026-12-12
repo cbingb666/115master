@@ -23,11 +23,9 @@ function mount() {
   vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'setTimeout', 'clearTimeout'] })
   const root = document.createElement('div')
   const player = { volume: 25, muted: false, playbackRate: 1.5, duration: 120 }
-  const isDragging = ref(false)
   const ctx = {
     refs: { rootRef: shallowRef(root) },
     playerCore: shallowRef(player),
-    progressBar: { isDragging },
     rootPropsVm: { showPlaylist: ref(false) },
     subtitles: { panelOpen: ref(false) },
     videoColor: { panelOpen: ref(false) },
@@ -36,15 +34,15 @@ function mount() {
 
   app = createApp({
     setup() {
-      ctx.controls = useControls(ctx)
       ctx.cssVar = useCssVar(ctx)
+      ctx.controls = useControls(ctx)
       ctx.hud = useHud(ctx)
       provide(PlayerSymbol, ctx)
       return () => h(HUD)
     },
   })
   app.mount(root)
-  return { root, player, isDragging, hud: ctx.hud, controls: ctx.controls }
+  return { root, player, isDragging: ctx.controls.isDragging, hud: ctx.hud, controls: ctx.controls }
 }
 
 const surfaceSelector = '[data-app-player-hud][data-ui-floating-dock]'

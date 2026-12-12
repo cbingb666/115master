@@ -13,7 +13,6 @@ import type {
   KeyBindingStr,
   Platform,
 } from './shortcuts.types.js'
-import lodash from 'lodash'
 import {
   BASE_DISPLAY_KEY_NAME_MAP,
   KEY_BINDING_SEPARATOR,
@@ -93,7 +92,8 @@ function getNormalizedKey(key: string): string {
  */
 function getNormalizedKeyBinding(key: KeyBinding): string {
   return keyBindingParse(key)
-    .map(k => getNormalizedKey(k))
+    .map(getNormalizedKey)
+    .sort()
     .join(KEY_BINDING_SEPARATOR)
 }
 
@@ -194,16 +194,7 @@ export function isSameKeyBinding(
   a: KeyBinding,
   b: KeyBinding,
 ): boolean {
-  const arrA = keyBindingParse(a)
-  const arrB = keyBindingParse(b)
-
-  if (arrA.length !== arrB.length) {
-    return false
-  }
-
-  /** 使用 Set 来处理无序比较 */
-  const setB = new Set(arrB.map(k => getNormalizedKey(k)))
-  return arrA.every(key => setB.has(getNormalizedKey(key)))
+  return getNormalizedKeyBinding(a) === getNormalizedKeyBinding(b)
 }
 
 // ======================= key =======================
@@ -283,7 +274,10 @@ export function formatKeyDisplay(keyBinding: KeyBindingStr): string {
   const displayKeyNameMap = getDisplayKeyNameMap()
   const keyBindingArr = keyBindingParse(keyBinding)
   return keyBindingArr
-    .map(key => lodash.capitalize(displayKeyNameMap[key] || key))
+    .map((key) => {
+      const name = displayKeyNameMap[key] || key
+      return name.charAt(0).toUpperCase() + name.slice(1).toLowerCase()
+    })
     .join(` ${KEY_BINDING_SEPARATOR} `)
 }
 
@@ -362,13 +356,13 @@ export function calculateAllConflicts(
       if (!originKeyBinding)
         return
 
-      const normlizedKeyBinding = getNormalizedKeyBinding(originKeyBinding)
+      const normalizedKeyBinding = getNormalizedKeyBinding(originKeyBinding)
       const currentEntry = createConflictEntry(
         actionKey,
         originKeyBinding,
         index,
       )
-      const existingEntries = visitedKeyMap.get(normlizedKeyBinding)
+      const existingEntries = visitedKeyMap.get(normalizedKeyBinding)
 
       if (existingEntries) {
         for (const prevEntry of existingEntries) {
@@ -378,7 +372,7 @@ export function calculateAllConflicts(
         existingEntries.push(currentEntry)
       }
       else {
-        visitedKeyMap.set(normlizedKeyBinding, [currentEntry])
+        visitedKeyMap.set(normalizedKeyBinding, [currentEntry])
       }
     })
   }
