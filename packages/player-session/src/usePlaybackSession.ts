@@ -202,7 +202,7 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
 
   watch(effectiveRate, (rate) => {
     const binding = active.value
-    if (!binding || binding.controller.signal.aborted)
+    if (!binding || binding.controller.signal.aborted || binding.adapter.playbackRate.value === rate)
       return
     if (binding.initialized)
       binding.adapter.setPlaybackRate(rate)
@@ -235,11 +235,11 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
         events: driverEvents,
         diagnosticsVisible,
         async destroy() {
-          scope.stop()
           try {
             await adapter.destroy()
           }
           finally {
+            scope.stop()
             driverEvents.emitter.all.clear()
           }
         },
@@ -384,7 +384,7 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
   }
 
   /** 事件和 load 拒绝共享失败入口。MP4 配额耗尽时允许缩短缓冲重试一次。 */
-  function failAttempt(attempt: Attempt, error: unknown): Promise<void> {
+  function failAttempt(attempt: Attempt, error: unknown, pausedOverride?: boolean): Promise<void> {
     if (error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name))
       return Promise.resolve()
     if (attempt.failed && isCurrentRequest(attempt.request, attempt.mediaId))
@@ -432,9 +432,9 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
     else if (error === VIDEO_CATCH_ERROES.VIDEO_FRAMED_DROPPED)
       reason = 'dropped-frames'
     const lastTime = attempt.loaded ? core?.currentTime ?? attempt.lastTime : attempt.lastTime
-    const paused = attempt.loaded
+    const paused = pausedOverride ?? (attempt.loaded
       ? core?.paused ?? true
-      : attempt.paused ?? !options.preferences.autoPlay.value
+      : attempt.paused ?? !options.preferences.autoPlay.value)
     async function recover() {
       if (nextIndex >= candidates.length) {
         feedback.value = { kind: 'fatal', cause: error ?? new Error('当前视频无法播放') }
@@ -766,25 +766,35 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
     const binding = bindCore(attempt, driver, true)
     attempt.core = binding
     selectionSource.value = binding.source
-    element.append(renderer)
     active.value = binding
-    const adapter = binding.adapter
-    const autoPlay = options.preferences.autoPlay.value
-    adapter.promotePlayback?.(autoPlay)
-    adapter.setAutoPlay(autoPlay)
-    adapter.setVolume(options.preferences.volume.value)
-    adapter.setMute(options.preferences.muted.value)
-    adapter.setPlaybackRate(effectiveRate.value)
-    const ownerWindow = element.ownerDocument.defaultView
-    if (ownerWindow)
-      renderHostChanged(ownerWindow)
+    try {
+      element.append(renderer)
+      const adapter = binding.adapter
+      const autoPlay = options.preferences.autoPlay.value
+      adapter.promotePlayback?.(autoPlay)
+      adapter.setAutoPlay(autoPlay)
+      adapter.setVolume(options.preferences.volume.value)
+      adapter.setMute(options.preferences.muted.value)
+      adapter.setPlaybackRate(effectiveRate.value)
+      const ownerWindow = element.ownerDocument.defaultView
+      if (ownerWindow)
+        renderHostChanged(ownerWindow)
 
-    if (autoPlay) {
-      if (adapter.paused.value)
-        await adapter.play()
+      if (autoPlay) {
+        // 移动视频节点后浏览器可能在微任务中暂停，驱动的 pause 事件还会更晚。
+        await nextTick()
+        if (!isActive(attempt) || active.value !== binding)
+          return
+        const video = adapter.getRenderElement()
+        if (adapter.paused.value || (video && 'paused' in video && video.paused))
+          await adapter.play()
+      }
+      else {
+        await adapter.pause()
+      }
     }
-    else {
-      await adapter.pause()
+    catch (error) {
+      await failAttempt(attempt, error, !options.preferences.autoPlay.value)
     }
   }
 

@@ -91,7 +91,7 @@ export function createCoreView<T extends PlayerCoreAdapter>({
       if (signal.aborted)
         return
       adapter.setPlaybackRate(rate)
-      playbackRate.value = rate
+      playbackRate.value = adapter.playbackRate.value
     },
   })
   return view as ActivePlayerCore<T>

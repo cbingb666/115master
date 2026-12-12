@@ -379,3 +379,44 @@ it('原画驱动回退后接管已在播放的转码流', async () => {
   expect(primary.adapter.destroy).toHaveBeenCalledOnce()
   expect(fallback.adapter.load).toHaveBeenCalledOnce()
 })
+
+it('接管时节点移动导致的异步暂停会恢复播放', async () => {
+  const card = setup({ autoPlay: true })
+  const { adapter } = await loaded(card.drivers, 1)
+  Object.defineProperty(adapter.getRenderElement(), 'paused', { value: false })
+  const page = setup({ preparedPlayback: card.session.releasePlayback(), autoPlay: true })
+  const append = page.host.append.bind(page.host)
+  vi.spyOn(page.host, 'append').mockImplementation((...nodes) => {
+    append(...nodes)
+    queueMicrotask(() => {
+      adapter.paused.value = true
+    })
+  })
+  await expect.poll(() => adapter.play.mock.calls.length, { interval: 1 }).toBe(1)
+  expect(adapter.paused.value).toBe(false)
+  expect(page.drivers).toHaveLength(0)
+})
+
+it('接管时解码失败走候选链，保留原有进度', async () => {
+  const card = setup()
+  const { adapter } = await loaded(card.drivers, 1)
+  adapter.currentTime.value = 17
+  adapter.play.mockRejectedValueOnce(new Error('MEDIA_ERR_DECODE'))
+  const page = setup({ preparedPlayback: card.session.releasePlayback(), autoPlay: true })
+  const next = await loaded(page.drivers, 1)
+  expect(next.adapter.currentTime.value).toBe(17)
+  expect(next.adapter.paused.value).toBe(false)
+  expect(adapter.destroy).toHaveBeenCalledOnce()
+  expect(page.session.recovery.value?.kind).toBe('recovered')
+})
+
+it('偏好只记录驱动实际接受的倍速，不重复下发', async () => {
+  const { drivers, preferences, session } = setup()
+  const { adapter } = await loaded(drivers, 1)
+  adapter.setPlaybackRate.mockImplementation((rate) => {
+    adapter.playbackRate.value = Math.min(rate, 15)
+  })
+  session.playerCore.value!.setPlaybackRate(99)
+  expect(adapter.setPlaybackRate).toHaveBeenCalledOnce()
+  expect(preferences.playbackRate.value).toBe(15)
+})
