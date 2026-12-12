@@ -290,3 +290,74 @@ describe('时间戳、增强模型、系统命名与漏提补全', () => {
     expect(getAvNumber(filename)).toBe(expected)
   })
 })
+
+describe('已知系列的发行标题', () => {
+  it.each([
+    ['ABP - 123 Sample.mp4', 'ABP-123'],
+    ['【ipx - 012】示例.mkv', 'IPX-012'],
+    ['ABP-123s.avi', 'ABP-123'],
+    ['SNIS-123Title Sample.mkv', 'SNIS-123'],
+    ['ABP-123Title.mkv', 'ABP-123'],
+    ['ABC - 123 Sample.mp4', null],
+    ['FC - 123.mkv', null],
+    ['[HD] SDMU - 123 Sample.mkv', 'SDMU-123'],
+    ['ABC-123s.avi', null],
+    ['ABC-123Title.mkv', null],
+    ['ABP-123XYZ.mkv', null],
+    ['ABP-123Title2.mp4', null],
+    ['ABP-123suffix.mp4', null],
+    ['ABP - 123456.mp4', null],
+    ['ABP - 123XYZ.mkv', null],
+    ['ABP - 123 FC2-PPV-123456.mp4', 'FC2-PPV-123456'],
+  ])('%s', (filename, expected) => {
+    expect(getAvNumber(filename)).toBe(expected)
+  })
+})
+
+describe('发布组、画质、校验码、动画和音乐标签', () => {
+  it.each([
+    'Show.S02.WEBRip.x265-ION265.mkv',
+    'Sample hd-720.mp4',
+    'Sample.1080p.BluRay.x264-HD1080.mkv',
+    'Sample_HD_1080p_English.mkv',
+    'Sample - 03 [123FC456].mkv',
+    'Sample [ABCD0123].mkv',
+    'Sample_4th_16_[1920x1080].mkv',
+    'Sample-21st-2011-Demo',
+    'Sample 2nd-25',
+    'Sample_3rd_17',
+    'Sample_the_13th_2009_Group.avi',
+    '【附NCOP_ED_01】',
+    'ed_02.jpg',
+    'Sample [MP3-320].mkv',
+    'MP3-daily-2023-June-11-Sample',
+    'FLAC-daily-2022-July-03-Demo',
+    'MP3-daily-2023-JUL-12-Demo',
+    'Sample-MP3-320_',
+  ])('排除 %s', (filename) => {
+    expect(getAvNumber(filename)).toBeNull()
+  })
+
+  it.each([
+    ['Show.x265-ION265.abp00123.mkv', 'ABP-123'],
+    ['[HD-720]abp00123.mkv', 'ABP-123'],
+    ['[123FC456] abp00123.mkv', 'ABP-123'],
+    ['Sample_4th_16_ABP-123.mkv', 'ABP-123'],
+    ['ED_01_abp00123.mp4', 'ABP-123'],
+    ['[MP3-320] ABP-123.mp4', 'ABP-123'],
+    ['MP3-daily-2023-June-11-ABP-123', 'ABP-123'],
+    ['MP3-daily-2023-ABP-12-Sample.mp4', 'ABP-12'],
+    ['ION-265.mp4', 'ION-265'],
+    ['HD-123.mp4', 'HD-123'],
+    ['[ABC-00123].mkv', 'ABC-00123'],
+    ['[ABC00123].mkv', 'ABC-123'],
+    ['[ABC00123]示例.mkv', 'ABC-123'],
+    ['[FC123456].mkv', 'FC2-PPV-123456'],
+    ['TH-16.mkv', 'TH-16'],
+    ['ED-01.mkv', 'ED-01'],
+    ['MP3-123.mkv', 'MP3-123'],
+    ['DAILY-123.mkv', 'DAILY-123'],
+  ])('保留 %s 中的真实编号', (filename, expected) => {
+    expect(getAvNumber(filename)).toBe(expected)
+  })
+})

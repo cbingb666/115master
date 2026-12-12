@@ -20,6 +20,14 @@ const filenameCleanupRules = [
   // 用句点隔开两侧内容，避免空格把原本分开的字母和数字拼成番号。
   { pattern: /(?<![a-z\d])MP4[-_\s]*\d+(?:\.\d+)?\s*[KMGT](?:i?B)?(?![a-z\d])/gi, replacement: '.' },
   { pattern: /\.\w+$/, replacement: '' },
+  { pattern: /(?<=x265)-ION265(?![a-z\d])/gi, replacement: '.' },
+  { pattern: /(?<![a-z\d])HD[-_]?(?:720|1080)p?(?![a-z\d])/gi, replacement: '.' },
+  // 八位校验码可能被拆成数字前缀和紧凑编号。保留独立编号、FC 简写与五位补零编号。
+  { pattern: /(?!^\[[a-f]{2,5}\d{3,5}\]$)\[(?!(?:fc\d{6}|[a-f]{3}00\d{3})\])[a-f\d]{8}\]/gi, replacement: '.' },
+  { pattern: /(?<![a-z\d])\d{1,2}(?:st|nd|rd|th)(?=[_-]\d{2})/gi, replacement: '.' },
+  { pattern: /(?<![a-z\d])ED_\d{2}(?![a-z\d])/gi, replacement: '.' },
+  { pattern: /(?<![a-z\d])MP3-320(?![a-z\d])/gi, replacement: '.' },
+  { pattern: /^(?:MP3|FLAC)-daily-20\d{2}(?:-(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]{0,6}-\d{1,2})?(?=-|$)/i, replacement: '.' },
   { pattern: /(?<![a-z\d])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![a-z\d])/gi, replacement: '.' },
   { pattern: /(?<![a-z\d])EP\d{2,3}(?:-\d{2,3})?(?![a-z\d])/gi, replacement: '.' },
   { pattern: /(?<![a-z\d])DTS-\d+(?=@\w)/gi, replacement: '.' },

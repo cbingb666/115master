@@ -124,13 +124,24 @@ function normalizeCandidate({ prefix, serial, style }: Candidate): string {
   return `${prefix}-${trimPadding ? serial.replace(/^0+(?=\d{3})/, '') : serial}`
 }
 
+/** 只为已知系列补分隔符，避免任意英文单词或未知全大写尾缀变成编号。 */
+function normalizeSeriesTitle(filename: string): string {
+  return filename.replace(/(?<![a-z\d])([a-z]{2,6})[ \t]*-[ \t]*(\d{3})(?!\d)/gi, (text, prefix, serial, index) => {
+    if (getSeries(prefix)?.prefix !== prefix.toUpperCase())
+      return text
+    const rest = filename.slice(index + text.length)
+    const needsBoundary = /^(?:[sS]|[A-Z][a-z]{2,})(?![a-zA-Z\d])/.test(rest)
+    return `${prefix}-${serial}${needsBoundary ? '.' : ''}`
+  })
+}
+
 /** 显式分隔、紧凑、空格依次匹配；跳过无效候选后继续寻找。 */
 export function extractStandardNumber(
   filename: string,
   options?: { hyphenatedOnly?: boolean, rejectUnknownCompact?: boolean },
 ): string | null {
   const rejectUnknownCompact = Boolean(options?.rejectUnknownCompact) || isBareIosRandomName(filename)
-  for (const candidate of findCandidates(filename)) {
+  for (const candidate of findCandidates(normalizeSeriesTitle(filename))) {
     if (options?.hyphenatedOnly && (candidate.style !== 'separated' || !candidate.text.includes('-')))
       continue
     if (rejectUnknownCompact && candidate.style === 'compact' && !getSeries(candidate.prefix))
