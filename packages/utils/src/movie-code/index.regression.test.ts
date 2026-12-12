@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { getAvNumber } from './index.ts'
+import { cleanFilename } from './mediaMetadata.ts'
 
 describe('文件名清理与候选优先级', () => {
+  it('只从域名首段开始匹配，并处理长文件名', () => {
+    const prefix = 'a'.repeat(50000)
+    expect(cleanFilename(prefix)).toBe(prefix)
+    expect(cleanFilename(`.${prefix}.example.com ABC-123.mp4`)).toBe('.  ABC-123')
+  })
+
   it.each([
     { scenario: '快捷方式即使含有番号也不识别', filename: 'ABC-123.URL', expected: null },
     { scenario: '域名不能被当成番号', filename: '站点宣传ABC123.COM.jpg', expected: null },

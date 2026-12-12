@@ -8,7 +8,6 @@ export interface SizeResult {
  */
 export function size(src: string): Promise<SizeResult> {
   const img = new Image()
-  img.src = src
 
   return new Promise((resolve, reject) => {
     img.onload = () => {
@@ -18,6 +17,7 @@ export function size(src: string): Promise<SizeResult> {
     img.onerror = () => {
       reject(new Error('图片加载失败'))
     }
+    img.src = src
   })
 }
 
