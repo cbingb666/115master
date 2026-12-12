@@ -10,12 +10,10 @@
  * intervalArray(0, 10, 3) // [0, 3, 6, 9]
  */
 export function intervalArray(start: number, end: number, interval: number): number[] {
-  const diff = end - start
-  const array = []
-  for (let i = 0; i < diff; i += interval) {
-    array.push(i)
-  }
-  return array
+  if (![start, end, interval].every(Number.isFinite) || interval <= 0)
+    throw new RangeError('区间端点必须有限，间隔必须为正数')
+  const length = Math.max(0, Math.ceil((end - start) / interval))
+  return Array.from({ length }, (_, i) => start + i * interval)
 }
 
 /**
