@@ -387,7 +387,7 @@ PreferenceOverride.test('applies explicit choices to CSS, loading feedback and m
     await expect(decodeURIComponent(getComputedStyle(element).maskImage)).toBe(originalLoadingMask(selector, 'reduce'))
     await expect(decodeURIComponent(getComputedStyle(element).maskImage)).toContain('animate')
   }
-  await expect(getComputedStyle(skeleton).animationName).toBe('ui-loading-pulse')
+  await expect(getComputedStyle(skeleton, '::after').animationName).toBe('ui-skeleton-sweep')
   await expect(getComputedStyle(progress).animationName).toBe('ui-loading-pulse')
   await expect(progress).toBeVisible()
   await expect(completedProgress).toHaveAttribute('value', '40')
@@ -397,7 +397,7 @@ PreferenceOverride.test('applies explicit choices to CSS, loading feedback and m
     throw new Error('Loading progress disappeared before the task finished')
   await expect(getComputedStyle(reducedBar).animationName).toBe('none')
   for (const element of [progress, skeleton])
-    await expect(element.getAnimations().some(animation => animation.playState === 'running')).toBe(true)
+    await expect(element.getAnimations({ subtree: true }).some(animation => animation.playState === 'running')).toBe(true)
   const initialReducedPosition = reducedBar.style.transform
   await waitFor(() => expect(reducedBar.style.transform).not.toBe(initialReducedPosition))
   await expect(bar()).toBeVisible()
@@ -417,7 +417,7 @@ PreferenceOverride.test('applies explicit choices to CSS, loading feedback and m
   await expect(Number.parseFloat(getComputedStyle(sample).transitionDuration)).toBeGreaterThan(0)
   for (const { element, selector } of loadingSamples)
     await expect(decodeURIComponent(getComputedStyle(element).maskImage)).toBe(originalLoadingMask(selector, 'standard'))
-  await expect(getComputedStyle(skeleton).animationName).toBe('skeleton')
+  await expect(getComputedStyle(skeleton, '::after').animationName).toBe('ui-skeleton-sweep')
   await expect(getComputedStyle(progress).animationName).toBe('progress')
   await expect(getComputedStyle(completedProgress).animationName).toBe('none')
   const initial = bar()?.style.transform

@@ -78,14 +78,4 @@
       }
     }
   }
-
-  :where(:root, [data-theme], [data-ui-image]) .skeleton {
-    @variant motion-safe {
-      animation: skeleton var(--ui-loading-duration, 1.8s) ease-in-out infinite;
-    }
-
-    @variant motion-reduce {
-      @apply ui-loading-feedback;
-    }
-  }
 }

@@ -30,27 +30,50 @@
   }
 }
 
-/* motion.css owns the skeleton animation; this layer owns its tone. */
-@layer utilities {
-  :where(:root, [data-theme], [data-ui-image]) .skeleton:not(.skeleton-text) {
-    background-color: var(--ui-loading-surface);
-    background-image: linear-gradient(
-      var(--ui-loading-angle),
-      transparent 0% 35%,
-      var(--ui-loading-sheen) 50%,
-      transparent 65% 100%
-    );
-
-    @variant motion-reduce {
-      background-image: none;
-    }
+@keyframes ui-skeleton-sweep {
+  from {
+    transform: translateX(-100%);
   }
 
-  @media (forced-colors: active) {
-    :where(:root, [data-theme], [data-ui-image]) .skeleton:not(.skeleton-text),
-    :where(.ui-skeleton) {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@layer utilities {
+  /* Low specificity keeps absolute positioning on image and video covers. */
+  :where(.skeleton:not(.skeleton-text)) {
+    position: relative;
+    overflow: clip;
+    background: var(--ui-loading-surface);
+
+    /* Reset daisyUI's background animation and 15s reduced-motion transition. */
+    animation: none;
+    transition-duration: 0s;
+    will-change: auto;
+
+    /* Clip the 200% gradient to a single moving layer the size of the placeholder. */
+    &:not(.animate-none)::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(
+          var(--ui-loading-angle),
+          transparent 35%,
+          var(--ui-loading-sheen) 50%,
+          transparent 65%
+        )
+        center / 200% 100% no-repeat;
+      animation: ui-skeleton-sweep var(--ui-loading-duration) ease-in-out infinite;
+
+      @media (forced-colors: active) {
+        content: none;
+      }
+    }
+
+    @media (forced-colors: active) {
       border: 1px solid GrayText;
-      background-image: none;
     }
   }
 }

@@ -35,7 +35,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          'Loading 表达进行中的等待。`spinner` 用于操作或区域尚无内容可展示的等待；`text` 让调用方的说明文字保持可读并带有扫光。两者与 Skeleton 共用 `--ui-loading-*` 色调、节奏和减少动态效果降级。默认以 `role="status"` 播报；由外层区域声明 busy 状态时关闭 `announce`。',
+          'Loading 表达进行中的等待。`spinner` 用于操作或区域尚无内容可展示的等待，`text` 让调用方的说明文字保持可读并带有扫光。两者与 Skeleton 共用 `--ui-loading-*` 色调和节奏。默认以 `role="status"` 播报，由外层区域声明 busy 状态时关闭 `announce`。',
       },
     },
   },
@@ -153,7 +153,7 @@ export const VisualContinuity = meta.story({
     controls: { disable: true },
     docs: {
       description: {
-        story: '同一卡片中并列 Skeleton、扫光文字与 Spinner，确认三者色调、扫光角度与节奏一致；减少动态效果时都退化为同一脉冲。',
+        story: '开启减少动画后，Skeleton 保留扫光，文字和 Spinner 切换为呼吸动画。',
       },
     },
   },
@@ -194,7 +194,7 @@ export const VisualContinuity = meta.story({
   }),
 })
 
-VisualContinuity.test('shares one reduced-motion pulse and keeps standard motion per modality', async ({ canvasElement }) => {
+VisualContinuity.test('keeps the skeleton sweep while text and spinner follow motion preferences', async ({ canvasElement }) => {
   const motion = (selector: string) => {
     const region = canvasElement.querySelector<HTMLElement>(selector)
     const skeleton = region?.querySelector<HTMLElement>('[data-ui-skeleton]')
@@ -206,22 +206,25 @@ VisualContinuity.test('shares one reduced-motion pulse and keeps standard motion
   }
 
   const standard = motion('[data-loading-motion="standard"]')
-  await expect(getComputedStyle(standard.skeleton).animationName).toBe('skeleton')
+  const reduced = motion('[data-loading-motion="reduce"]')
+  const nested = motion('[data-loading-nested-standard]')
+  for (const { skeleton } of [standard, reduced, nested]) {
+    const sheen = getComputedStyle(skeleton, '::after')
+    await expect(getComputedStyle(skeleton).animationName).toBe('none')
+    await expect(getComputedStyle(skeleton).backgroundImage).toBe('none')
+    await expect(sheen.animationName).toBe('ui-skeleton-sweep')
+    await expect(sheen.backgroundImage).toContain('linear-gradient')
+  }
+
   await expect(getComputedStyle(standard.text).animationName).toBe('skeleton')
   await expect(getComputedStyle(standard.ring).animationName).toBe('ui-loading-spin')
-  await expect(getComputedStyle(standard.skeleton).backgroundImage).toContain('linear-gradient')
   await expect(getComputedStyle(standard.text).color).toBe('rgba(0, 0, 0, 0)')
 
-  const reduced = motion('[data-loading-motion="reduce"]')
-  for (const element of [reduced.skeleton, reduced.ring])
-    await expect(getComputedStyle(element).animationName).toBe('ui-loading-pulse')
+  await expect(getComputedStyle(reduced.ring).animationName).toBe('ui-loading-pulse')
   await expect(getComputedStyle(reduced.text).animationName).toBe('ui-loading-text-pulse')
-  await expect(getComputedStyle(reduced.skeleton).backgroundImage).toBe('none')
   await expect(getComputedStyle(reduced.text).backgroundImage).toBe('none')
   await expect(getComputedStyle(reduced.text).color).not.toBe('rgba(0, 0, 0, 0)')
 
-  const nested = motion('[data-loading-nested-standard]')
-  await expect(getComputedStyle(nested.skeleton).animationName).toBe('skeleton')
   await expect(getComputedStyle(nested.text).animationName).toBe('skeleton')
   await expect(getComputedStyle(nested.ring).animationName).toBe('ui-loading-spin')
 })
