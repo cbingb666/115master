@@ -184,7 +184,8 @@ const FileItem = defineComponent({
       onExtract: props.onExtract,
     })
     const parent = computed(() => getFilesItemParent(props.data))
-    const location = computed(() => props.location?.path || (parent.value === '0' ? ALL_FILES_LABEL : parent.value ? `目录 ${parent.value}` : '所在目录未知'))
+    const locationPath = computed(() => props.location?.path || (parent.value === '0' ? ALL_FILES_LABEL : undefined))
+    const location = computed(() => locationPath.value ?? (parent.value ? '所在文件夹' : '所在目录未知'))
     const locationSegments = computed(() => location.value.split(' / '))
     const avatar = useActressAvatar(() => props.search && inViewport.value && parent.value && parent.value !== '0' ? props.location?.name : undefined)
     const failed = shallowRef<string>()
@@ -541,7 +542,7 @@ const FileItem = defineComponent({
                                   variant="link"
                                   size="sm"
                                   aria-label={`打开所在文件夹：${props.data.n}`}
-                                  title={`打开所在文件夹：${location.value}`}
+                                  title={locationPath.value ? `打开所在文件夹：${locationPath.value}` : '打开所在文件夹'}
                                   class="file-search-location ui-text-muted hover:text-primary focus-visible:text-primary active:text-primary min-w-0 justify-start gap-1.5 px-0 text-xs font-normal no-underline underline-offset-2 hover:underline"
                                   onClick={(event: MouseEvent) => {
                                     event.stopPropagation()

@@ -293,6 +293,20 @@ describe('fileItem', () => {
     expect(locate.title).toBe('打开所在文件夹：全部文件 / 资料 / 旅行归档')
   })
 
+  it.each(['list', 'card'] as const)('%s 视图在目录名不可用时仍能打开所在文件夹', (viewType) => {
+    const cid = '115000000000000042'
+    const root = mountItem({
+      search: true,
+      viewType,
+      data: { fc: 1, fid: 'result', cid, n: '旅行.mp4' } as Share.Entity.FilesItem,
+    })
+    const locate = root.querySelector<HTMLButtonElement>('[aria-label="打开所在文件夹：旅行.mp4"]')!
+    expect(locate.textContent).toBe('所在文件夹')
+    expect(locate.title).toBe('打开所在文件夹')
+    locate.click()
+    expect(router.push).toHaveBeenCalledWith(`/drive/${cid}`)
+  })
+
   it('未知父目录不伪装根目录；已知根目录可定位，文件夹结果定位其父级', () => {
     const missing = mountItem({ search: true })
     expect(missing.querySelector('[aria-label^="打开所在文件夹"]')).toBeNull()
