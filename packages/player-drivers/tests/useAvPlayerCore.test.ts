@@ -163,6 +163,17 @@ async function initCore(core: ReturnType<typeof useAvPlayerCore>, container: HTM
   await core.init(container)
 }
 
+it('向 AVPlayer 传递应用指定的网络重试次数和凭据策略', async () => {
+  const { core, container } = setup({ requestCredentials: 'include', avPlayerIoLoaderOptions: { retryCount: 2 } })
+  await core.init(container)
+  load.mockResolvedValueOnce()
+  await core.load('/sample.mp4', undefined, false)
+  expect(load).toHaveBeenCalledWith('/sample.mp4', {
+    http: { credentials: 'include' },
+    ioLoaderOptions: { retryCount: 2 },
+  })
+})
+
 it('只在初始化 AVPlayer 时请求固定版本内核，并在页面内复用模块', async () => {
   const first = setup()
   const second = setup()

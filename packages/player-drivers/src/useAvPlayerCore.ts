@@ -855,6 +855,7 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
       const player = checkPlayer()
       await Promise.race([player
         .load(url, {
+          ioLoaderOptions: environment.avPlayerIoLoaderOptions,
           http: {
             credentials: environment.requestCredentials ?? 'same-origin',
           },

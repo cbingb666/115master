@@ -3,7 +3,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { setVideoCookie } from '..'
 
-const cookie = { name: 'auth', value: 'value', domain: '.115cdn.net', sameSite: 'no_restriction' as const }
+const cookie = { name: 'auth', value: 'value', expirationDate: 4102444800 }
 
 afterEach(() => {
   document.body.replaceChildren()
