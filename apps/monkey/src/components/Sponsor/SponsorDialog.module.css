@@ -80,8 +80,8 @@
   transform-box: view-box;
   transform-origin: 330px 140px;
   animation:
-    sponsor-logo-rise var(--rise-duration) cubic-bezier(0.38, 0, 0.18, 1),
-    sponsor-logo-approach var(--rise-duration) cubic-bezier(0.54, 0.02, 0.21, 1),
+    sponsor-logo-rise var(--rise-duration) var(--ui-ease-rise),
+    sponsor-logo-approach var(--rise-duration) var(--ui-ease-approach),
     sponsor-logo-float 6.2s var(--ui-ease-move) var(--rise-duration) infinite;
 }
 
@@ -405,7 +405,7 @@
 
 .close {
   position: absolute;
-  z-index: 1;
+  z-index: var(--ui-z-raised);
   inset-block-start: 0.5rem;
   inset-inline-end: 0.5rem;
   display: grid;
