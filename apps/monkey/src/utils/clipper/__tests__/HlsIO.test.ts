@@ -111,6 +111,25 @@ it('精确分片边界选择后一片，全片终点仍可选择末片', async (
   io.destroy()
 })
 
+it('长视频悬停到片尾时只需对数次分片查找', () => {
+  const io = new HlsIO()
+  let endTimeReads = 0
+  io.segments = Array.from({ length: 720 }, (_, index) => ({
+    uri: `${index}.ts`,
+    url: `https://example.test/${index}.ts`,
+    timeline: 0,
+    duration: 10,
+    timestamp: index * 10,
+    get endTime() {
+      endTimeReads++
+      return (index + 1) * 10
+    },
+  }))
+
+  expect(io.readSegment(7199)).toBe(io.segments[719])
+  expect(endTimeReads).toBeLessThanOrEqual(Math.ceil(Math.log2(io.segments.length)) + 1)
+})
+
 it.each([
   { count: 26, duration: 2.2, time: 55, index: 25 },
   { count: 10, duration: 0.1, time: 0.3, index: 3 },

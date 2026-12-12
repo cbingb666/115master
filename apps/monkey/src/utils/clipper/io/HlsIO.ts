@@ -78,17 +78,22 @@ export class HlsIO extends FetchIO {
    * @returns 读取到的分片
    */
   readSegment(time: number): Segment {
-    const timestamp = timeUtils.secondsToMicroseconds(time)
-    const last = this.segments[this.segments.length - 1]
-    if (last && timestamp === timeUtils.secondsToMicroseconds(last.endTime))
-      return last
-    const index = this.segments.findIndex(
-      i => timeUtils.secondsToMicroseconds(i.timestamp) <= timestamp && timestamp < timeUtils.secondsToMicroseconds(i.endTime),
-    )
-    if (index === -1) {
-      throw new Error('时间超出范围')
+    /** 分片边界已按微秒对齐，只需对齐一次查询时间。 */
+    const timestamp = timeUtils.microsecondsToSeconds(timeUtils.secondsToMicroseconds(time))
+    let low = 0
+    let high = this.segments.length - 1
+    // 分片结束时间递增，边界归下一片，全片终点归末片。
+    while (low < high) {
+      const mid = (low + high) >>> 1
+      if (timestamp < this.segments[mid].endTime)
+        high = mid
+      else
+        low = mid + 1
     }
-    return this.segments[index]
+    const segment = this.segments[low]
+    if (segment && timestamp >= segment.timestamp && timestamp <= segment.endTime)
+      return segment
+    throw new Error('时间超出范围')
   }
 
   /**
