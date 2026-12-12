@@ -155,7 +155,7 @@ export function useFileBrowserDialog() {
           </>
         ),
         content: () => (
-          <div class="h-[calc(min(44rem,calc(100dvh-1rem))-2px)] sm:h-[min(50rem,calc(100dvh-11rem))]">
+          <div class="file-browser h-[calc(min(44rem,calc(100dvh-1rem))-2px)] sm:h-[min(50rem,calc(100dvh-11rem))]">
             <FileBroswer
               title={copy.title}
               cid={cid}

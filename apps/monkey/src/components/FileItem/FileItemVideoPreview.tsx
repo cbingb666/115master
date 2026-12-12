@@ -5,8 +5,9 @@ import type { PreviewPlayback } from '@/pages/video/data/videoPreviewHandoff'
 import { createPlayerDriver, supportsHls, supportsMp4, supportsNativeHls } from '@115master/player-drivers'
 import { EVENTS, usePlaybackSession } from '@115master/player-session'
 import { Button, useReducedMotion } from '@115master/ui'
-import { computed, defineComponent, effectScope, nextTick, onBeforeUnmount, shallowRef, watch } from 'vue'
+import { computed, defineComponent, effectScope, inject, nextTick, onBeforeUnmount, shallowRef, watch } from 'vue'
 import { warmVideoPage } from '@/app/routes'
+import { fileListScrollingKey } from '@/components/FileList/scrolling'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { I, Icon } from '@/icons'
 import { invalidateVideoSources, loadVideoSources } from '@/pages/video/data/useVideoSource'
@@ -74,6 +75,8 @@ const FileItemVideoPreview = defineComponent({
   setup(props, { expose, slots }) {
     const preferences = usePlayerPreferences()
     const reducedMotion = useReducedMotion()
+    const scrolling = inject(fileListScrollingKey, undefined)
+    const interactive = computed(() => props.enabled && !scrolling?.value)
     const state = shallowRef<PreviewState>({ kind: 'idle' })
     const playbackActive = computed(() => state.value.kind === 'ready' || state.value.kind === 'transferring')
     const core = computed(() => 'session' in state.value ? state.value.session.playback?.playerCore.value : undefined)
@@ -131,7 +134,7 @@ const FileItemVideoPreview = defineComponent({
 
     async function start(mode: PreviewMode, seconds?: number): Promise<boolean> {
       close()
-      if (!props.enabled || document.hidden || (mode === 'hover' && reducedMotion.value))
+      if (!interactive.value || document.hidden || (mode === 'hover' && reducedMotion.value))
         return false
       stopActivePreview?.()
       stopActivePreview = close
@@ -227,14 +230,14 @@ const FileItemVideoPreview = defineComponent({
     }
 
     function armHover(event: PointerEvent) {
-      if (!props.enabled || event.pointerType === 'touch' || event.buttons || reducedMotion.value || state.value.kind !== 'idle')
+      if (!interactive.value || event.pointerType === 'touch' || event.buttons || reducedMotion.value || state.value.kind !== 'idle')
         return
       const timer = setTimeout(() => void start('hover'), HOVER_PREVIEW_DELAY_MS)
       state.value = { kind: 'waiting', timer }
     }
 
     function enter(event: PointerEvent) {
-      if (event.pointerType === 'touch' || event.buttons)
+      if (!interactive.value || event.pointerType === 'touch' || event.buttons)
         return
       closeAfterSeek = false
       coverHovered.value = true
@@ -248,7 +251,7 @@ const FileItemVideoPreview = defineComponent({
     }
 
     function enterTimeline(event: PointerEvent) {
-      if (event.pointerType === 'touch' || event.buttons)
+      if (!interactive.value || event.pointerType === 'touch' || event.buttons)
         return
       entryPointer.value = event
       cancelWaiting()
@@ -271,7 +274,7 @@ const FileItemVideoPreview = defineComponent({
     }
 
     async function seek(seconds: number): Promise<SeekResult> {
-      if (!props.enabled || state.value.kind === 'transferring')
+      if (!interactive.value || state.value.kind === 'transferring')
         return 'cancelled'
       const player = state.value.kind === 'ready' ? core.value : undefined
       if (player) {
@@ -283,7 +286,7 @@ const FileItemVideoPreview = defineComponent({
 
     function takePlayback(): PreviewPlayback | undefined {
       const current = state.value
-      if (current.kind !== 'ready' || !props.enabled)
+      if (current.kind !== 'ready' || !interactive.value)
         return
       const { session } = current
       const player = core.value
@@ -352,7 +355,7 @@ const FileItemVideoPreview = defineComponent({
       cover.value?.querySelector<HTMLButtonElement>('button[data-video-preview-control]')?.focus({ preventScroll: true })
     }
 
-    watch([() => props.enabled, () => props.scope, () => props.pickCode, reducedMotion], ([enabled, scope, pickCode, reduce], [, previousScope, previousPickCode]) => {
+    watch([interactive, () => props.scope, () => props.pickCode, reducedMotion], ([enabled, scope, pickCode, reduce], [, previousScope, previousPickCode]) => {
       if (!enabled || scope !== previousScope || pickCode !== previousPickCode) {
         positionPending.value = false
         entryPointer.value = undefined
@@ -377,7 +380,7 @@ const FileItemVideoPreview = defineComponent({
       const showMedia = ready || current.kind === 'starting'
       const active = 'session' in current
       const manual = active ? current.session.mode === 'manual' : current.kind === 'unavailable' && current.mode === 'manual'
-      const showTimeline = props.hovered || coverHovered.value || controlFocused.value || entryPointer.value !== undefined || ready || positionPending.value
+      const showTimeline = (props.hovered || coverHovered.value || controlFocused.value || entryPointer.value !== undefined || ready || positionPending.value) && interactive.value
       return (
         <span
           ref={cover}
@@ -399,12 +402,12 @@ const FileItemVideoPreview = defineComponent({
         >
           {slots.default?.()}
           {showMedia && <span ref={mediaHost} class={[mediaLayer, !ready && 'invisible']} aria-hidden="true" />}
-          {props.enabled && duration.value > 0 && showTimeline && (
+          {duration.value > 0 && showTimeline && (
             <span ref={previewHost} class="ui-z-cover pointer-events-none absolute inset-0" />
           )}
           {props.enabled && (
             <span
-              class="ui-z-cover pointer-events-none absolute inset-0"
+              class="file-preview-controls ui-z-cover pointer-events-none absolute inset-0"
               tabindex={-1}
               onClick={stopPropagation}
               onContextmenu={stopPropagation}

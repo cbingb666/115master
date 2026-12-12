@@ -86,6 +86,15 @@ describe('fileItemContent search names', () => {
     expect(cardName.querySelector('mark')?.textContent).toBe('BluRay')
   })
 
+  it('普通卡片不渲染隐藏的时间和大小，搜索卡片保留这两项', () => {
+    const data = { fc: 1, n: '旅行.mp4', t: '2024-01-02 03:04', s: '1024' } as Share.Entity.FilesItem
+    const card = render(data, false, '', 'card')
+    const search = render(data, true, '', 'card')
+    expect(card.querySelector('[data-tip="创建时间"], .app-font-file-size')).toBeNull()
+    expect(search.querySelector('[data-tip="创建时间"]')).not.toBeNull()
+    expect(search.querySelector('.app-font-file-size')).not.toBeNull()
+  })
+
   it('条目只显示日期时间，悬停和无障碍说明保留创建时间含义', () => {
     const data = { fc: 1, n: '旅行.mp4', t: '2024-01-02 03:04' } as Share.Entity.FilesItem
     for (const search of [false, true]) {

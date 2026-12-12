@@ -78,6 +78,9 @@ export interface VideoCoverOptions {
 export interface SmartLoadConfig {
   /** 元素可见性检测的根元素 */
   elementRef: Ref<HTMLElement | undefined>
+  /** 文件项与封面共享可见性，整张列表共享滚动状态。 */
+  visibility?: Readonly<Ref<boolean>>
+  scrolling?: Readonly<Ref<boolean>>
   /** 额外的可见性条件（如父容器可见性） */
   additionalVisible?: Ref<boolean>
   /** 滚动容器（用于优化可见性检测和滚动防抖） */
@@ -372,6 +375,27 @@ function normalizeError(error: unknown): Error | string {
   return error instanceof Error ? error : String(error)
 }
 
+function useCoverScrolling(config: SmartLoadConfig) {
+  if (config.scrolling)
+    return config.scrolling
+
+  const scrolling = shallowRef(false)
+  if (config.scrollTarget) {
+    const interval = 1000 / 60
+    const stop = () => {
+      scrolling.value = false
+    }
+    const onIdle = useDebounceFn(stop, interval + 100)
+    const onScroll = useThrottleFn(() => {
+      scrolling.value = true
+      void onIdle()
+    }, interval, true, false)
+    useEventListener(config.scrollTarget, 'scroll', onScroll, { passive: true })
+    useEventListener(config.scrollTarget, 'scrollend', stop, { passive: true })
+  }
+  return scrolling
+}
+
 /**
  * 智能视频封面 Hook
  * @description 带滚动加载
@@ -389,19 +413,19 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
   })
 
   interface CoverLoad {
-    cacheOnly: boolean
     promise: Promise<void>
     releaseJob?: (allowGrace: boolean) => void
   }
   let activeLoad: CoverLoad | undefined
   let disposed = false
   const request = computed(() => getCoverRequest(options.value))
-  const visibility = useElementVisibility(config.elementRef, {
+  const visibility = config.visibility ?? useElementVisibility(config.elementRef, {
     threshold: config.threshold ?? 0,
     rootMargin: config.rootMargin ?? '0%',
     scrollTarget: config.scrollTarget,
   })
   const visible = computed(() => visibility.value && (config.additionalVisible?.value ?? true))
+  const scrolling = useCoverScrolling(config)
 
   function restoreCover() {
     if (reuseWhileScrolling)
@@ -415,15 +439,11 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
     load?.releaseJob?.(allowGrace && reuseWhileScrolling)
   }
 
-  async function getData(cacheOnly = false, refresh = false): Promise<void> {
+  async function getData(refresh = false): Promise<void> {
     if (disposed || lease.value || error.value)
       return
-    if (activeLoad) {
-      if (!cacheOnly)
-        activeLoad.cacheOnly = false
-      await activeLoad.promise
-      return
-    }
+    if (activeLoad)
+      return activeLoad.promise
 
     if (!refresh) {
       restoreCover()
@@ -435,7 +455,7 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
     const generation = getCoverCacheGeneration()
     const { sha1, times, resourceKey, requestKey } = currentRequest
     const key = `${generation}:${requestKey}`
-    const load: CoverLoad = { cacheOnly, promise: Promise.resolve() }
+    const load: CoverLoad = { promise: Promise.resolve() }
     activeLoad = load
 
     load.promise = (async () => {
@@ -457,7 +477,8 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
         }
 
         if (!job) {
-          if (load.cacheOnly)
+          // 缓存读取期间也可能开始滚动，创建新任务前再检查一次。
+          if (!refresh && scrolling.value)
             return
           const newJob: CoverJob = {
             id: `cover_${++nextRunId}`,
@@ -504,39 +525,21 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
   const retry = () => {
     hlsSourceRequests.invalidate(request.value.pickCode)
     reset()
-    return getData(false, true)
+    return getData(true)
   }
 
   restoreCover()
-  let scrolling = false
-  if (config.scrollTarget) {
-    const interval = 1000 / 60
-    const stop = () => {
-      if (!scrolling)
-        return
-      scrolling = false
-      if (visible.value)
-        void getData()
-    }
-    const onIdle = useDebounceFn(stop, interval + 100)
-    const onScroll = useThrottleFn(() => {
-      scrolling = true
-      void onIdle()
-    }, interval, true, false)
-    useEventListener(config.scrollTarget, 'scroll', onScroll, { passive: true })
-    useEventListener(config.scrollTarget, 'scrollend', stop, { passive: true })
-  }
-  watch(visible, (value) => {
-    if (value)
-      void getData(scrolling)
-    else
+  watch([visible, scrolling], ([value, moving], [wasVisible]) => {
+    if (!value)
       cancelLoad(true)
-  })
+    else if (!wasVisible || !moving)
+      void getData()
+  }, { immediate: true })
   watch(() => request.value.requestKey, () => {
     reset()
     restoreCover()
     if (visible.value)
-      void getData(scrolling)
+      void getData()
   })
   onUnmounted(() => {
     disposed = true

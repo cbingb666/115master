@@ -5,15 +5,15 @@ import type { FileDndSourceBindings, FileDndTargetBindings } from '../FileDnd'
 import type { FileItemThumbnailParts } from './FileItemThumbnail'
 import type { FileItemVideoPreviewHandle } from './FileItemVideoPreview'
 import { Button, FileName } from '@115master/ui'
-import { unrefElement, useMediaQuery } from '@vueuse/core'
-import { computed, defineComponent, inject, onBeforeUnmount, shallowRef, watch } from 'vue'
+import { unrefElement } from '@vueuse/core'
+import { computed, defineComponent, inject, onBeforeUnmount, shallowRef, watch, watchPostEffect } from 'vue'
 import { routerKey } from 'vue-router'
 import { router as applicationRouter } from '@/app/router'
+import { fileListScrollingKey } from '@/components/FileList/scrolling'
 import FilePathSummary from '@/components/FilePath/FilePathSummary'
 import { ALL_FILES_LABEL } from '@/constants'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { isVideoCoverNotTranscodedError } from '@/hooks/useVideoCover'
-import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { I, Icon } from '@/icons'
 import { prepareVideoIntent } from '@/pages/video/data/videoOpenIntent'
 import { openVideoFromPreview } from '@/pages/video/data/videoPreviewHandoff'
@@ -21,7 +21,7 @@ import { isUntranscodedVideo } from '@/transcode'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { FileDndSource, FileDndTarget } from '../FileDnd'
 import { Link } from '../Link'
-import { appearance, cardMoreButtonHover } from './appearance'
+import { appearance, cardMoreButtonHover, useFileItemHover } from './appearance'
 import FileItemCheckbox from './FileItemCheckbox'
 import FileItemContent from './FileItemContent'
 import FileItemThumbnail from './FileItemThumbnail'
@@ -156,8 +156,10 @@ const FileItem = defineComponent({
   },
   setup: (props, { slots, attrs }) => {
     const router = inject(routerKey, applicationRouter)
+    const scrolling = inject(fileListScrollingKey, undefined)
     const {
       itemRef,
+      inViewport,
       isVideo,
       isFolder,
       link,
@@ -169,6 +171,7 @@ const FileItem = defineComponent({
       open,
     } = useFileItem({
       data: () => props.data,
+      scrolling,
       cid: props.cid,
       order: props.order,
       asc: props.asc,
@@ -180,7 +183,6 @@ const FileItem = defineComponent({
       onSubtitlePreview: props.onSubtitlePreview,
       onExtract: props.onExtract,
     })
-    const inViewport = useViewportVisibility(itemRef)
     const parent = computed(() => getFilesItemParent(props.data))
     const location = computed(() => props.location?.path || (parent.value === '0' ? ALL_FILES_LABEL : parent.value ? `目录 ${parent.value}` : '所在目录未知'))
     const locationSegments = computed(() => location.value.split(' / '))
@@ -191,13 +193,18 @@ const FileItem = defineComponent({
       ? { type: 'button' as const, disabled: props.disabled }
       : link.value)
     const previewHovered = shallowRef(false)
-    const canHover = useMediaQuery('(hover: hover)')
+    const canHover = useFileItemHover()
     const videoPreviewRef = shallowRef<FileItemVideoPreviewHandle>()
     const hideCardActions = computed(() => props.viewType === 'card' && videoPreviewRef.value?.active === true)
     const hoverSelect = computed(() => props.viewType === 'list' && !props.pathSelect && canHover.value)
     const reserveCheckboxSpace = computed(() => props.viewType === 'list' && !props.pathSelect && (props.selectMode || hoverSelect.value))
-    const canPrefetch = computed(() => props.videoPreview && isVideo.value && inViewport.value
-      && !props.disabled && !props.pathSelect && !props.selectMode && !props.dragging && !props.menuOpen)
+    /** 滚动时不增删整屏的快览控件，停下再根据最新可见性更新。 */
+    const previewControls = computed<boolean>((previous) => {
+      if (!props.videoPreview || !isVideo.value || props.disabled || props.pathSelect || props.selectMode || props.dragging || props.menuOpen)
+        return false
+      return scrolling?.value ? !!previous : inViewport.value
+    })
+    const canPrefetch = computed(() => previewControls.value && !scrolling?.value)
     let intent: { type: 'pointer' | 'focus', timer: ReturnType<typeof setTimeout> } | undefined
 
     function cancelIntent(type?: 'pointer' | 'focus') {
@@ -229,6 +236,12 @@ const FileItem = defineComponent({
 
     watch([canPrefetch, () => props.data.pc, () => props.videoPreviewScope], () => cancelIntent(), { flush: 'sync' })
     onBeforeUnmount(() => cancelIntent())
+
+    // 可见性只切换动画样式，避免每次进出视口都重新渲染整张卡片。
+    watchPostEffect(() => {
+      if (itemRef.value)
+        itemRef.value.dataset.inViewport = String(inViewport.value)
+    })
 
     watch([inViewport, () => props.search, parent], ([visible, searching]) => {
       if (visible && searching)
@@ -405,7 +418,7 @@ const FileItem = defineComponent({
                 duration={props.data.play_long}
                 hovered={previewHovered.value}
                 scope={props.videoPreviewScope}
-                enabled={props.videoPreview && inViewport.value && !props.disabled && !props.selectMode && !props.dragging && !props.menuOpen}
+                enabled={previewControls.value}
               >
                 {{ default: () => cover }}
               </FileItemVideoPreview>
@@ -467,7 +480,6 @@ const FileItem = defineComponent({
             data-dragging={props.dragging}
             data-dropzone={hovering}
             data-file-list-index={props.index}
-            data-in-viewport={inViewport.value}
             data-select-mode={props.selectMode}
             data-selection-space={reserveCheckboxSpace.value || undefined}
             data-stripe={props.index % 2 === 1 ? 'even' : 'odd'}
@@ -495,15 +507,13 @@ const FileItem = defineComponent({
             }}
             onContextmenu={props.onContextmenu}
           >
-            {!hideCardActions.value && (
+            {!props.pathSelect && !hideCardActions.value && (
               <FileItemCheckbox
                 key={props.viewType}
                 viewType={props.viewType}
                 name={props.data.n}
                 checked={props.checked}
-                animate={inViewport.value}
                 hoverSelect={hoverSelect.value}
-                pathSelect={props.pathSelect}
                 selectMode={props.selectMode}
                 onChecked={props.onChecked}
                 onEnter={open}
@@ -576,9 +586,7 @@ const FileItem = defineComponent({
             focus:outline-none
             focus-visible:outline-2 @min-[42rem]/files:group-data-[view-type=list]:gap-4
           `,
-                      inViewport.value
-                        ? 'group-data-[view-type=list]:transition-[padding-left] group-data-[view-type=list]:duration-300 group-data-[view-type=list]:ease-out motion-reduce:transition-none'
-                        : '',
+                      props.viewType === 'list' && 'file-row-body motion-safe:transition-[padding-left] motion-safe:duration-300 motion-safe:ease-out',
                       reserveCheckboxSpace.value && 'pl-9',
                     ]}
                   >

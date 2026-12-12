@@ -15,7 +15,7 @@
     padding-block-start: 0;
   }
 
-  .ui-dialog__content:has(> .app-cloud-download) + .ui-dialog__actions::before {
+  .ui-dialog__actions:has(.app-cloud-download-destination-card)::before {
     content: none;
   }
 

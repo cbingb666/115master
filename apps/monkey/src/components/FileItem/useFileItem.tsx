@@ -1,15 +1,17 @@
 import type { Share } from '@115master/drive115'
-import type { MaybeRefOrGetter } from 'vue'
+import type { MaybeRefOrGetter, Ref } from 'vue'
 import { computed, shallowRef, toValue } from 'vue'
 import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
 import { useImagePreviewer } from '@/components/ImagePreviewer'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useSmartVideoCover } from '@/hooks/useVideoCover'
+import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { openFilesItem, resolveFileLink } from '@/utils/openFilesItem'
 
 interface UseFileItemOptions {
   data: MaybeRefOrGetter<Share.Entity.FilesItem>
+  scrolling?: Readonly<Ref<boolean>>
   cid?: string
   order?: Share.Base.Sorter['o']
   asc?: Share.Base.Sorter['asc']
@@ -28,6 +30,7 @@ export function useFileItem(options: UseFileItemOptions) {
   const data = computed(() => toValue(options.data))
   const modal = useAppModal()
   const itemRef = shallowRef<HTMLElement>()
+  const inViewport = useViewportVisibility(itemRef)
 
   const preview = options.onPreview ?? useSingleImagePreview()
 
@@ -44,7 +47,12 @@ export function useFileItem(options: UseFileItemOptions) {
   }))
 
   const videoCoverResult = isVideo.value
-    ? useSmartVideoCover(coverOptions, { elementRef: itemRef, reuseWhileScrolling: true })
+    ? useSmartVideoCover(coverOptions, {
+        elementRef: itemRef,
+        visibility: inViewport,
+        scrolling: options.scrolling,
+        reuseWhileScrolling: true,
+      })
     : null
 
   const link = computed(() => resolveFileLink(data.value))
@@ -81,6 +89,7 @@ export function useFileItem(options: UseFileItemOptions) {
 
   return {
     itemRef,
+    inViewport,
     isVideo,
     isFolder,
     link,

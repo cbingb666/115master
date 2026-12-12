@@ -1,13 +1,24 @@
 import type { CollectionSelectionRect, EmptyLayout } from '@115master/ui'
-import type { Range } from '@tanstack/vue-virtual'
-import type { ComponentPublicInstance, PropType, SlotsType, StyleValue, VNodeChild } from 'vue'
+import type { Range, VirtualItem } from '@tanstack/vue-virtual'
+import type { ComponentPublicInstance, FunctionalComponent, PropType, SlotsType, StyleValue, VNodeChild } from 'vue'
 import { Empty, errorFeedback, Loading, Skeleton, StatusFeedback } from '@115master/ui'
 import { defaultRangeExtractor, useVirtualizer, useWindowVirtualizer } from '@tanstack/vue-virtual'
 import { useEventListener, useResizeObserver, useThrottleFn } from '@vueuse/core'
-import { computed, defineComponent, nextTick, onMounted, onUpdated, ref, shallowRef, watch } from 'vue'
+import { computed, defineComponent, nextTick, onMounted, onUpdated, provide, ref, shallowRef, watch } from 'vue'
 import { group } from './layout'
+import { fileListScrollingKey } from './scrolling'
 
 export type FileListViewportItem = object
+
+interface FileListCellProps {
+  item: FileListViewportItem
+  index: number
+}
+
+/** 滚动只改变外层网格位置。让每项独立跟踪插槽内的选中、菜单等状态。 */
+const FileListCell: FunctionalComponent<FileListCellProps & {
+  renderItem: (props: FileListCellProps) => VNodeChild
+}> = ({ item, index, renderItem }) => renderItem({ item, index })
 
 export interface FileListViewportHandle {
   queryKeysInRect: (rect: CollectionSelectionRect) => string[] | undefined
@@ -55,7 +66,7 @@ const FileListViewport = defineComponent({
     feedback?: () => VNodeChild
     error?: (props: { error: Error | string }) => VNodeChild
     emptyAction?: () => VNodeChild
-    item: (props: { item: FileListViewportItem, index: number }) => VNodeChild
+    item: (props: FileListCellProps) => VNodeChild
     overlay: () => VNodeChild
   }>,
   setup(props, { slots, attrs, expose }) {
@@ -163,12 +174,14 @@ const FileListViewport = defineComponent({
       }
     }
 
+    let cardHeight: number | undefined
     const options = computed(() => ({
       count: rows.value.length,
-      estimateSize: () => props.viewType === 'list' ? 64 : 320,
+      estimateSize: () => props.viewType === 'list' ? 64 : cardHeight ?? 320,
       gap: gap.value,
       getItemKey: key,
       overscan: props.viewType === 'list' ? 8 : 3,
+      isScrollingResetDelay: 100,
       rangeExtractor: range,
       scrollMargin: margin.value,
       /** 历史页面保留测量；disabled 会清空虚拟列表的尺寸缓存。 */
@@ -203,7 +216,35 @@ const FileListViewport = defineComponent({
       },
     })))
     const virtualizer = () => props.getScrollElement ? elementList.value : windowList.value
-    const visible = computed(() => virtualizer().getVirtualItems())
+    const scrolling = computed(() => virtualizer().isScrolling)
+    provide(fileListScrollingKey, scrolling)
+
+    /** 起步时先停用快览和扫光，稍后再补齐屏外卡片。 */
+    const deferOverscan = shallowRef(false)
+    watch(scrolling, (moving, _, cleanup) => {
+      if (!moving || columns.value < 2)
+        return
+      deferOverscan.value = true
+      const timer = setTimeout(() => {
+        deferOverscan.value = false
+      }, 16)
+      cleanup(() => {
+        clearTimeout(timer)
+        deferOverscan.value = false
+      })
+    })
+    const visible = computed<VirtualItem[]>((previous) => {
+      const list = virtualizer()
+      const next = list.getVirtualItems()
+      if (!deferOverscan.value || !previous || !list.range || focus.value !== undefined)
+        return next
+      /** 跨区跳转时新行只有估计高度，需要完整缓冲区填满视口。 */
+      const { startIndex, endIndex } = list.range
+      const mounted = new Set(previous.map(row => row.key))
+      if (next.some(row => row.index >= startIndex && row.index <= endIndex && !mounted.has(row.key)))
+        return next
+      return next.filter(row => mounted.has(row.key))
+    })
 
     function itemKey(item: FileListViewportItem) {
       return props.getKey(item as never)
@@ -401,6 +442,7 @@ const FileListViewport = defineComponent({
     }
 
     function resetMeasurements() {
+      cardHeight = undefined
       observedRows = new WeakSet()
       const list = virtualizer()
       for (const element of list.elementsCache.values()) {
@@ -426,13 +468,18 @@ const FileListViewport = defineComponent({
           list.measureElement(element)
         }
       })
+      // 用首批实测行高的中位数估计未访问区域，避免宽屏多列跳滚时高估行高、渲染不足。
+      if (!cardHeight && props.viewType === 'card' && !list.isScrolling) {
+        const heights = [...list.itemSizeCache.values()].filter(height => height > 0).sort((a, b) => a - b)
+        cardHeight = heights[Math.floor(heights.length / 2)]
+      }
     }
 
     onMounted(measureRows)
     onUpdated(measureRows)
 
     return () => (
-      <div ref={container} class={['relative flex w-full shrink-0 grow flex-col', attrs.class]} style={attrs.style as StyleValue} data-view-type={props.viewType}>
+      <div ref={container} class={['relative flex w-full shrink-0 grow flex-col', attrs.class]} style={attrs.style as StyleValue} data-view-type={props.viewType} data-file-list-scrolling={scrolling.value || undefined}>
         {props.error && (slots.feedback
           ? slots.feedback()
           : (
@@ -503,7 +550,7 @@ const FileListViewport = defineComponent({
               ))}
               {cells.value.map(cell => (
                 <div key={`file:${itemKey(cell.item)}`} class="grid min-w-0 items-stretch" style={{ gridRow: cell.row, gridColumn: cell.column }}>
-                  {slots.item?.({ item: cell.item, index: cell.index })}
+                  <FileListCell item={cell.item} index={cell.index} renderItem={slots.item} />
                 </div>
               ))}
             </div>

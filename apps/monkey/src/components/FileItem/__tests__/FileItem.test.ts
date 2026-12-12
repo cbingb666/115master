@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
 import type { Share } from '@115master/drive115'
+import type { Ref } from 'vue'
 import { DndRoot, ModalHost } from '@115master/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { computed, createApp, defineComponent, h, nextTick, ref, shallowRef } from 'vue'
+import { createApp, defineComponent, h, nextTick, ref, shallowRef } from 'vue'
+import { createLocalizedModalService } from '@/app/modal'
 import { router } from '@/app/router'
+import { fileListScrollingKey } from '@/components/FileList/scrolling'
+import { useSmartVideoCover } from '@/hooks/useVideoCover'
+import { prepareVideoIntent } from '@/pages/video/data/videoOpenIntent'
 import { actressFaceDB } from '@/utils/actressFaceDB'
 import { userSettings } from '@/utils/userSettings'
 import FileItem from '../FileItem'
@@ -25,20 +30,12 @@ vi.hoisted(() => {
   })
 })
 
-vi.mock('../useFileItem', () => ({
-  useFileItem: ({ data }: { data: () => Share.Entity.FilesItem }) => ({
-    itemRef: shallowRef<HTMLElement>(),
-    isVideo: computed(() => data().iv === 1),
-    isFolder: computed(() => false),
-    link: computed(() => ({ href: '#file' })),
-    actressUrl: shallowRef<string | undefined>(undefined),
-    hasVideoCover: computed(() => false),
-    isVideoCoverLoading: computed(() => false),
-    hasImagePreview: computed(() => false),
-    videoCoverResult: null,
-    open: vi.fn(),
-  }),
+vi.mock('@/utils/openFilesItem', () => ({
+  openFilesItem: vi.fn(),
+  resolveFileLink: () => ({ href: '#file' }),
 }))
+vi.mock('@/hooks/useVideoCover', () => ({ useSmartVideoCover: vi.fn(), isVideoCoverNotTranscodedError: () => false }))
+vi.mock('@/pages/video/data/videoOpenIntent', () => ({ prepareVideoIntent: vi.fn() }))
 
 vi.mock('../FileItemThumbnail', () => ({
   default: {
@@ -50,9 +47,12 @@ vi.mock('../FileItemThumbnail', () => ({
 const apps: ReturnType<typeof createApp>[] = []
 const portrait = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="8" fill="blue"/></svg>'
 const Host = defineComponent({
-  setup: (_, { slots }) => () => h(ModalHost, null, {
-    default: () => h(DndRoot, null, slots),
-  }),
+  setup: (_, { slots }) => {
+    const service = createLocalizedModalService()
+    return () => h(ModalHost, { service }, {
+      default: () => h(DndRoot, null, slots),
+    })
+  },
 })
 
 function mockIntersectionObserver() {
@@ -98,7 +98,7 @@ function mountItem(options: {
   disabled?: boolean
   viewType?: 'card' | 'list'
   videoPreview?: boolean
-} = {}) {
+} = {}, scrolling?: Ref<boolean>) {
   const root = document.createElement('div')
   document.body.appendChild(root)
   const data = {
@@ -118,6 +118,8 @@ function mountItem(options: {
       }),
     }),
   }))
+  if (scrolling)
+    app.provide(fileListScrollingKey, scrolling)
   app.mount(root)
   apps.push(app)
   return root
@@ -160,6 +162,7 @@ describe('fileItem', () => {
     const action = root.querySelector<HTMLButtonElement>('button')
     expect(action).not.toBeNull()
     expect(root.querySelector('a')).toBeNull()
+    expect(root.querySelector('input[type="checkbox"]')).toBeNull()
     action!.focus()
     expect(document.activeElement).toBe(action)
     action!.dispatchEvent(new MouseEvent('auxclick', { button: 1, bubbles: true }))
@@ -321,6 +324,55 @@ describe('fileItem', () => {
     button.click()
     expect(more).toHaveBeenCalledOnce()
     expect(activate).not.toHaveBeenCalled()
+  })
+
+  it('滚动时取消悬停预取并停用快览，停下后恢复交互', async () => {
+    vi.useFakeTimers()
+    const viewport = mockIntersectionObserver()
+    const scrolling = shallowRef(false)
+    const data = { fc: 1, fid: 'video', iv: 1, pc: 'sample', n: 'sample.mp4', play_long: 100 } as Share.Entity.FilesItem
+    const root = mountItem({ data, viewType: 'card', videoPreview: true }, scrolling)
+    const card = root.querySelector<HTMLElement>('[role="listitem"]')!
+    const hover = () => card.dispatchEvent(new PointerEvent('pointerover', { pointerType: 'mouse' }))
+    const track = () => root.querySelector('[data-video-preview-timeline]')
+    const slider = () => root.querySelector('[role="slider"]')
+    await nextTick()
+    viewport.show(card, true)
+    await nextTick()
+    expect(vi.mocked(useSmartVideoCover).mock.calls[0]?.[1].scrolling).toBe(scrolling)
+    expect(vi.mocked(useSmartVideoCover).mock.calls[0]?.[1].visibility?.value).toBe(true)
+    expect(card.dataset.inViewport).toBe('true')
+    const original = track()
+    expect(original).not.toBeNull()
+
+    hover()
+    card.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }))
+    await nextTick()
+    expect(slider()).not.toBeNull()
+    scrolling.value = true
+    await nextTick()
+    hover()
+    original!.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }))
+    await vi.advanceTimersByTimeAsync(150)
+    expect(prepareVideoIntent).not.toHaveBeenCalled()
+    expect(slider()).toBeNull()
+    expect(track()).toBe(original)
+
+    scrolling.value = false
+    await nextTick()
+    expect(track()).toBe(original)
+    expect(slider()).not.toBeNull()
+    hover()
+    await vi.advanceTimersByTimeAsync(150)
+    expect(prepareVideoIntent).toHaveBeenCalledExactlyOnceWith(data, 'hover')
+
+    scrolling.value = true
+    viewport.show(card, false)
+    await nextTick()
+    expect(track()).toBe(original)
+    scrolling.value = false
+    await nextTick()
+    expect(track()).toBeNull()
   })
 
   it('快览播放前，鼠标进入卡片进度条时隐藏勾选和更多，移出时恢复', async () => {

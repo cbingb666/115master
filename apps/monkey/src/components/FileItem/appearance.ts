@@ -1,4 +1,7 @@
+import { createSharedComposable, useMediaQuery } from '@vueuse/core'
 import './appearance.css'
+
+export const useFileItemHover = createSharedComposable(() => useMediaQuery('(hover: hover)'))
 
 export const cardMoreButtonHover = 'enabled:hover:border-base-content/10 enabled:hover:bg-base-300'
 

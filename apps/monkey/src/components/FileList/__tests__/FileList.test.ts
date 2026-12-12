@@ -30,6 +30,7 @@ afterEach(() => {
   document.body.innerHTML = ''
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 describe('fileList 条目复用', () => {
@@ -267,10 +268,81 @@ describe('fileList 加载骨架屏', () => {
 })
 
 describe('fileList 视口测量与滚动开销', () => {
+  it.each(['list', 'card'] as const)('%s 滚动换行时只渲染新进入的文件，停止时不重绘保留项', async (viewType) => {
+    vi.useFakeTimers()
+    const scroll = document.body.appendChild(document.createElement('div'))
+    const root = scroll.appendChild(document.createElement('div'))
+    const rendered = vi.fn((index: number) => h('article', { 'data-cell': index }))
+    const items = Array.from({ length: 100 }, (_, index) => ({ id: String(index) }))
+    const app = createApp({
+      render: () => h(FileListViewport, {
+        items,
+        viewType,
+        getKey: (item: { id: string }) => item.id,
+        getScrollElement: () => scroll,
+      }, {
+        item: ({ index }: { index: number }) => rendered(index),
+      }),
+    })
+    apps.push(app)
+    app.mount(root)
+    await nextTick()
+    const cells = () => [...root.querySelectorAll<HTMLElement>('[data-cell]')].map(node => Number(node.dataset.cell))
+    const before = cells()
+    rendered.mockClear()
+
+    scroll.scrollTop = 320
+    scroll.dispatchEvent(new Event('scroll'))
+    await nextTick()
+    expect(root.querySelector('[data-file-list-scrolling]')).not.toBeNull()
+    if (viewType === 'card') {
+      expect(rendered).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(16)
+    }
+    const added = cells().filter(index => !before.includes(index))
+    expect(added.length).toBeGreaterThan(0)
+    expect(added.length).toBeLessThan(cells().length)
+    expect(rendered.mock.calls.map(([index]) => index)).toEqual(added)
+
+    rendered.mockClear()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(root.querySelector('[data-file-list-scrolling]')).toBeNull()
+    expect(rendered).not.toHaveBeenCalled()
+  })
+
+  it('卡片跨区跳滚时首帧就挂载目标行和上下缓冲行', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(320)
+    const scroll = document.body.appendChild(document.createElement('div'))
+    const root = scroll.appendChild(document.createElement('div'))
+    const app = createApp({
+      render: () => h(FileListViewport, {
+        items: Array.from({ length: 200 }, (_, id) => ({ id })),
+        viewType: 'card',
+        columns: 7,
+        getKey: (item: { id: number }) => String(item.id),
+        getScrollElement: () => scroll,
+      }, {
+        item: ({ index }: { index: number }) => h('article', { 'data-cell': index }),
+      }),
+    })
+    apps.push(app)
+    app.mount(root)
+    await nextTick()
+    expect(root.querySelector('[data-cell="70"]')).toBeNull()
+
+    scroll.scrollTop = (320 + 16) * 10
+    scroll.dispatchEvent(new Event('scroll'))
+    await nextTick()
+    for (const index of [63, 70, 77])
+      expect(root.querySelector(`[data-cell="${index}"]`)).not.toBeNull()
+  })
+
   it.each([
     { viewType: 'list', columns: 1, height: 64, gap: 4, keys: ['30', '31'] },
     { viewType: 'card', columns: 3, height: 320, gap: 16, keys: ['91', '94'] },
-  ] as const)('$viewType 视图可按坐标查询未挂载的文件', async ({ viewType, columns, height, gap, keys }) => {
+    { viewType: 'card', columns: 3, height: 192, gap: 16, keys: ['91', '94'] },
+  ] as const)('$viewType 视图以实测行高 $height 按坐标查询未挂载的文件', async ({ viewType, columns, height, gap, keys }) => {
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(height)
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(40, 65, 1024, 100))
     const viewport = shallowRef<FileListViewportHandle>()

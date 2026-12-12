@@ -296,19 +296,12 @@ const FileItemContent = defineComponent({
             )}
           </div>
 
-          <div
-            class="
-            hidden
-            group-data-[view-type=list]:flex group-data-[view-type=list]:flex-wrap
-            group-data-[view-type=list]:items-center
-            group-data-[view-type=list]:gap-x-3 group-data-[view-type=list]:gap-y-0.5
-            @min-[42rem]/files:group-data-[view-type=list]:grid @min-[42rem]/files:group-data-[view-type=list]:shrink-0
-            @min-[42rem]/files:group-data-[view-type=list]:grid-cols-[6rem_9rem] @min-[42rem]/files:group-data-[view-type=list]:gap-x-4
-          "
-          >
-            {props.data.s ? filesize('shrink-0 group-data-[view-type=list]:text-xs @min-[42rem]/files:group-data-[view-type=list]:col-start-1 @min-[42rem]/files:group-data-[view-type=list]:text-sm') : null}
-            {timestamp('truncate whitespace-nowrap group-data-[view-type=list]:text-xs @min-[42rem]/files:group-data-[view-type=list]:col-start-2 @min-[42rem]/files:group-data-[view-type=list]:w-full @min-[42rem]/files:group-data-[view-type=list]:text-right @min-[42rem]/files:group-data-[view-type=list]:text-sm')}
-          </div>
+          {props.viewType === 'list' && (
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 @min-[42rem]/files:grid @min-[42rem]/files:shrink-0 @min-[42rem]/files:grid-cols-[6rem_9rem] @min-[42rem]/files:gap-x-4">
+              {props.data.s ? filesize('shrink-0 text-xs @min-[42rem]/files:col-start-1 @min-[42rem]/files:text-sm') : null}
+              {timestamp('truncate text-xs whitespace-nowrap @min-[42rem]/files:col-start-2 @min-[42rem]/files:w-full @min-[42rem]/files:text-right @min-[42rem]/files:text-sm')}
+            </div>
+          )}
         </div>
       )
     }

@@ -6,3 +6,27 @@
 [data-theme='dark'] {
   --app-file-list-hover: color-mix(in oklab, var(--color-base-content) 10%, transparent);
 }
+
+/* 预渲染时不创建扫光层。开始滚动时保留已有的伪元素，避免整屏封面重新布局。 */
+[data-file-list-index][data-in-viewport='false'] .skeleton::after {
+  content: none;
+}
+
+[data-file-list-scrolling] .skeleton::after {
+  animation: none;
+  opacity: 0;
+}
+
+[data-file-list-scrolling] .file-preview-controls {
+  visibility: hidden;
+}
+
+[data-file-list-index][data-view-type='card'] {
+  contain: layout style;
+}
+
+/* 直接指定过渡目标，避免 group-data 生成的后代通配符在每行进出视口时重算整张卡片。 */
+[data-in-viewport='false'] > .file-row-checkbox,
+[data-in-viewport='false'] > .file-row-body {
+  transition: none;
+}

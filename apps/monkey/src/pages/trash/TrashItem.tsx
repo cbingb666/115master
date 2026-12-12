@@ -2,11 +2,10 @@ import type { Share } from '@115master/drive115'
 import type { PropType } from 'vue'
 import { Button, FileName, Image } from '@115master/ui'
 import { format } from '@115master/utils'
-import { useMediaQuery } from '@vueuse/core'
 import dayjs from 'dayjs'
 import { computed, defineComponent, shallowRef } from 'vue'
 import FileIcon from '@/components/FileIcon/FileIcon'
-import { appearance, cardMoreButtonHover } from '@/components/FileItem/appearance'
+import { appearance, cardMoreButtonHover, useFileItemHover } from '@/components/FileItem/appearance'
 import FileItemCheckbox from '@/components/FileItem/FileItemCheckbox'
 import { ALL_FILES_LABEL } from '@/constants'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
@@ -30,7 +29,7 @@ export default defineComponent({
   setup(props, { attrs }) {
     const itemRef = shallowRef<HTMLElement>()
     const inViewport = useViewportVisibility(itemRef)
-    const canHover = useMediaQuery('(hover: hover)')
+    const canHover = useFileItemHover()
     const hoverSelect = computed(() => props.view === 'list' && canHover.value && !props.disabled)
     const reserveCheckboxSpace = computed(() => props.view === 'list' && (props.selecting || canHover.value))
     const isFolder = computed(() => props.item.type === '2')
@@ -250,9 +249,7 @@ export default defineComponent({
           name={props.item.file_name}
           checked={props.selected}
           disabled={props.disabled}
-          animate={inViewport.value}
           hoverSelect={hoverSelect.value}
-          pathSelect={false}
           selectMode={props.selecting}
           onChecked={props.onToggle}
           onEnter={() => !props.disabled && props.onToggle(!props.selected)}

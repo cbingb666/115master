@@ -4,7 +4,7 @@ import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } 
 import type { FileListHandle } from '@/components/FileList/FileList'
 import { SubtitlePreview } from '@115master/player-ui'
 import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Drawer, Empty, errorFeedback, FieldGroup, FieldRow, FileName, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip, useModalMonitor } from '@115master/ui'
-import { useMediaQuery, useScroll } from '@vueuse/core'
+import { useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, inject, onBeforeMount, onUnmounted, ref, shallowRef, Teleport, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { driveHistoryKey } from '@/app/driveHistory'
@@ -290,7 +290,6 @@ const Drive = defineComponent({
 
     const headerRef = shallowRef<HTMLElement>()
     const scrollRef = shallowRef<HTMLDivElement>()
-    const { isScrolling } = useScroll(scrollRef, { idle: 100 })
     const contentRef = shallowRef<HTMLDivElement>()
     const listRef = shallowRef<FileListHandle>()
     const headerHeight = useFixedHeaderHeight(headerRef, () => store.active)
@@ -1121,7 +1120,7 @@ const Drive = defineComponent({
 
     function renderList(dragging: boolean) {
       const searchRecovery = isSearch.value && (store.error || (!store.loading && store.total === 0))
-      const videoPreview = store.active && !store.loading && !isScrolling.value && !dragging && !modalActive.value
+      const videoPreview = store.active && !store.loading && !dragging && !modalActive.value
         && !contextmenuShow.value && !pathMenuShow.value && !blankMenu.value && !moreOpen.value
         && !search.show.value && !inlineSearch.show.value && !subtitlePreview.previewId.value
       return (

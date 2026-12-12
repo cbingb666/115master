@@ -13,10 +13,6 @@ const FileItemCheckbox = defineComponent({
       type: String,
       required: true,
     },
-    animate: {
-      type: Boolean,
-      required: true,
-    },
     hoverSelect: {
       type: Boolean,
       default: false,
@@ -28,10 +24,6 @@ const FileItemCheckbox = defineComponent({
     disabled: {
       type: Boolean,
       default: false,
-    },
-    pathSelect: {
-      type: Boolean,
-      required: true,
     },
     selectMode: {
       type: Boolean,
@@ -79,9 +71,7 @@ const FileItemCheckbox = defineComponent({
           group-data-[view-type=list]:-translate-y-1/2 group-data-[view-type=list]:items-center
         `,
         props.disabled ? 'cursor-default' : 'cursor-pointer',
-        props.animate
-          ? 'group-data-[view-type=list]:transition-transform group-data-[view-type=list]:duration-300 group-data-[view-type=list]:ease-[var(--ui-ease-move)] motion-reduce:group-data-[view-type=list]:transition-none'
-          : '',
+        props.viewType === 'list' && 'file-row-checkbox motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[var(--ui-ease-move)]',
         props.selectMode || (!props.disabled && props.hoverSelect)
           ? 'group-data-[view-type=list]:translate-x-[var(--main-content-gutter)]'
           : 'group-data-[view-type=list]:-translate-x-9',
@@ -113,7 +103,6 @@ const FileItemCheckbox = defineComponent({
               group-data-[view-type=card]:shadow-none
             `,
           ]}
-          v-show={!props.pathSelect}
           checked={props.checked}
           disabled={props.disabled}
           tabindex={!props.disabled && (props.selectMode || props.hoverSelect || props.viewType === 'card') ? 0 : -1}
@@ -126,21 +115,6 @@ const FileItemCheckbox = defineComponent({
           }}
           onKeydown={handleCheckboxKeyDown}
         />
-        {/* 路径选择模式下的隐藏焦点元素 */}
-        {/* {props.pathSelect && (
-          <input
-            style={{
-              position: 'absolute',
-              opacity: 0,
-              pointerEvents: 'none',
-              width: '1px',
-              height: '1px',
-            }}
-            tabindex="0"
-            type="checkbox"
-            onKeydown={handleCheckboxKeyDown}
-          />
-        )} */}
       </label>
     )
   },

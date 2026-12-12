@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { Ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, shallowRef } from 'vue'
 import { clearVideoSourceRequests } from '@/pages/video/data/videoSourceRequests'
@@ -56,7 +57,11 @@ const apps: ReturnType<typeof createApp>[] = []
 const pending: { url: string, signal: AbortSignal, resolve: (response: Response) => void }[] = []
 const html = () => new Response('<html>Unavailable</html>')
 const master = () => new Response('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000,NAME="SD"\nhttps://example.test/media.m3u8\n')
-function mount(id = 'synthetic-video', reuseWhileScrolling = false, scrollTarget?: HTMLElement) {
+function mount(id = 'synthetic-video', reuseWhileScrolling = false, config: {
+  scrollTarget?: HTMLElement
+  scrolling?: Ref<boolean>
+  visibility?: Ref<boolean>
+} = {}) {
   let result!: ReturnType<typeof useSmartVideoCover>
   const root = document.createElement('div')
   document.body.appendChild(root)
@@ -64,13 +69,13 @@ function mount(id = 'synthetic-video', reuseWhileScrolling = false, scrollTarget
     result = useSmartVideoCover(shallowRef({ sha1: id, pickCode: id, coverNum: 1, duration: 120 }), {
       elementRef: shallowRef(root),
       reuseWhileScrolling,
-      scrollTarget,
+      ...config,
     })
     return () => h('div')
   } })
   app.mount(root)
   apps.push(app)
-  return { ...result, app, visible: environment.visibility[environment.visibility.length - 1]! }
+  return { ...result, app, visible: config.visibility ?? environment.visibility[environment.visibility.length - 1]! }
 }
 async function flush() {
   await vi.advanceTimersByTimeAsync(0)
@@ -102,9 +107,41 @@ afterEach(async () => {
 })
 
 describe('封面加载的网络等待与任务生命周期', () => {
+  it('滚动中挂载的文件复用列表可见性，停下后只为仍可见的文件请求封面', async () => {
+    const scrolling = shallowRef(true)
+    const first = mount('passed', true, { visibility: shallowRef(true), scrolling })
+    mount('remaining', true, { visibility: shallowRef(true), scrolling })
+    await flush()
+    expect(environment.visibility).toHaveLength(0)
+    expect(environment.cacheGet).toHaveBeenCalledTimes(2)
+    expect(pending).toHaveLength(0)
+
+    first.visible.value = false
+    scrolling.value = false
+    await flush()
+    expect(pending.map(request => request.url)).toEqual([expect.stringContaining('remaining')])
+  })
+
+  it('查缓存时开始滚动，延后发起新请求', async () => {
+    let miss!: () => void
+    environment.cacheGet.mockReturnValueOnce(new Promise((resolve) => {
+      miss = () => resolve(null)
+    }))
+    const scrolling = shallowRef(false)
+    mount('lookup', true, { visibility: shallowRef(true), scrolling })
+    expect(environment.cacheGet).toHaveBeenCalledOnce()
+    scrolling.value = true
+    miss()
+    await flush()
+    expect(pending).toHaveLength(0)
+    scrolling.value = false
+    await flush()
+    expect(pending).toHaveLength(1)
+  })
+
   it.each(['scrollend', 'idle'])('滚动期间只查缓存，%s 后才加载可见封面', async (end) => {
     const scrollTarget = document.createElement('div')
-    const item = mount('scroll-target', false, scrollTarget)
+    const item = mount('scroll-target', false, { scrollTarget })
     await flush()
     scrollTarget.dispatchEvent(new Event('scroll'))
     await vi.advanceTimersByTimeAsync(5)

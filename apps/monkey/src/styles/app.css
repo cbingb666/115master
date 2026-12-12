@@ -311,7 +311,7 @@
     }
   }
 
-  .ui-dialog__content:has([data-file-browser-scroll]) {
+  .ui-dialog__content:has(> .file-browser) {
     overflow: hidden;
   }
 
@@ -336,8 +336,13 @@
       max-width: 40rem;
     }
 
-    .ui-dialog--immersive [data-ui-dialog-panel]:has([data-file-browser-scroll]) > .ui-dialog__actions {
-      left: 13.5rem;
+    /* 用继承值定位操作栏，避免 :has() 匹配后代或兄弟节点时整窗重算样式。 */
+    .ui-dialog--immersive [data-ui-dialog-panel]:has(> .ui-dialog__content > .file-browser) {
+      --app-dialog-actions-left: 13.5rem;
+    }
+
+    .ui-dialog--immersive .ui-dialog__actions {
+      left: var(--app-dialog-actions-left, 0);
     }
 
     .app-preferences-dialog {
