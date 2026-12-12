@@ -136,21 +136,21 @@ MCP 服务可从 npm 安装，需要 Node.js 22.19 或更高版本。[MCP 安装
 
 ## <img src="./.github/img/sponsor.svg" width="24" height="24" align="absmiddle" alt="" /> 赞助
 
-[为爱发电~ 为 Master 添把柴火🔥](https://afdian.com/a/115Master)
-
-感谢每一位为 115Master 发电的朋友。
-
 <!-- afdian-sponsors:start -->
-<details>
-<summary>赞助名单（共 23 人）</summary>
+<p align="center">感谢 <strong>23 位朋友</strong>为 115Master 发电。</p>
 
-按首次赞助时间从新到旧排列，昵称已脱敏。
+<p align="center">
+  <a href="https://afdian.com/a/115Master?tab=sponsor">
+    <picture>
+      <source media="(max-width: 760px)" srcset="./.github/img/sponsors-mobile.svg" />
+      <img src="./.github/img/sponsors.svg" alt="查看爱发电公开赞助名单" />
+    </picture>
+  </a>
+</p>
 
-爱＊＊8 · 爱＊＊7 · 爱＊＊5 · 爱＊＊N · 爱＊＊9 · R＊＊d · 爱＊＊7 · 爱＊＊c<br>
-爱＊＊6 · 爱＊＊5 · 海＊＊空 · 爱＊＊0 · 爱＊＊7 · 爱＊＊c · p＊＊e · c＊＊n<br>
-柴＊＊松 · g＊＊1 · R＊＊N · 爱＊＊b · 爱＊＊5 · 爱＊＊H · 爱＊＊f
-
-</details>
+<p align="center">
+  <a href="https://afdian.com/a/115Master"><img src="./.github/img/sponsor-button.svg" alt="成为赞助者" /></a>
+</p>
 <!-- afdian-sponsors:end -->
 
 ## <img src="./.github/img/license.svg" width="24" height="24" align="absmiddle" alt="" /> 许可证
