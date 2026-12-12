@@ -18,7 +18,7 @@ export {
   isGradingModified,
   PICTURE_GRADING_KEYS,
 } from './params.js'
-export { createVideoColorRenderer } from './renderer.js'
+export { createVideoColorRenderer, VideoColorError } from './renderer.js'
 export type {
   BeautyPassInput,
   NormalizedBounds,

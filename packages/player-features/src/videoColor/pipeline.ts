@@ -21,7 +21,7 @@ import type {
   VideoColorUnavailableReason,
 } from './types.js'
 import { createSkinTracker } from './beauty/index.js'
-import { createVideoColorRenderer, NEUTRAL_COLOR_GRADE } from './engine/index.js'
+import { createVideoColorRenderer, NEUTRAL_COLOR_GRADE, VideoColorError } from './engine/index.js'
 import { createVideoColorMonitor } from './monitor.js'
 import { VIDEO_COLOR_LAYER_ATTR } from './types.js'
 
@@ -114,7 +114,7 @@ function isSecurityError(error: unknown): boolean {
 }
 
 function classifyInitError(error: unknown): UnavailableState {
-  if (error instanceof Error && /webgl2/i.test(error.message) && /上下文|context|支持|support/i.test(error.message))
+  if (error instanceof VideoColorError && error.reason === 'no-webgl2')
     return { reason: 'no-webgl2', message: NO_WEBGL2_MESSAGE }
   return { reason: 'render-error', message: INIT_ERROR_MESSAGE }
 }
@@ -122,7 +122,7 @@ function classifyInitError(error: unknown): UnavailableState {
 function classifyRenderError(error: unknown): UnavailableState {
   if (isSecurityError(error))
     return { reason: 'cross-origin', message: CROSS_ORIGIN_MESSAGE }
-  if (error instanceof Error && /纹理限制|texture/i.test(error.message))
+  if (error instanceof VideoColorError && error.reason === 'texture-too-large')
     return { reason: 'texture-too-large', message: TEXTURE_TOO_LARGE_MESSAGE }
   return { reason: 'render-error', message: RENDER_ERROR_MESSAGE }
 }
@@ -527,6 +527,22 @@ export function createVideoColorPipeline(
     }
   }
 
+  function sampleSkin(frame: CapturedFrame, now?: number, mediaTime = frame.mediaTime) {
+    if (!source || !skinTracker)
+      return
+    skinTracker.sample({
+      now: now ?? getNow(),
+      source: frame.image,
+      width: frame.width,
+      height: frame.height,
+      mediaTime,
+      maskPresentationTime: frame.maskPresentationTime,
+      playbackRate: source.getPlaybackRate(),
+      measurePerformance: monitor !== undefined || desired.debugVisible,
+      force: now === undefined,
+    })
+  }
+
   function syncPausedAnalysis(providedFrame?: CapturedFrame) {
     if (disposed || !source || !skinTracker || !wantsSegmentation())
       return
@@ -555,17 +571,7 @@ export function createVideoColorPipeline(
       displayedMediaTime ??= mediaTime
       if (!skinTracker.needsPausedSample(mediaTime, frame.maskPresentationTime, frame.width, frame.height))
         return
-      skinTracker.sample({
-        now: getNow(),
-        source: frame.image,
-        width: frame.width,
-        height: frame.height,
-        mediaTime,
-        maskPresentationTime: frame.maskPresentationTime,
-        playbackRate: source.getPlaybackRate(),
-        measurePerformance: monitor !== undefined || desired.debugVisible,
-        force: true,
-      })
+      sampleSkin(frame)
     }
     finally {
       ownCapture?.release()
@@ -619,16 +625,7 @@ export function createVideoColorPipeline(
           syncPausedAnalysis(captured)
         }
         else {
-          skinTracker.sample({
-            now: tick.now,
-            source: captured.image,
-            width: captured.width,
-            height: captured.height,
-            mediaTime,
-            maskPresentationTime: captured.maskPresentationTime,
-            playbackRate: source.getPlaybackRate(),
-            measurePerformance: monitor !== undefined || desired.debugVisible,
-          })
+          sampleSkin(captured, tick.now, mediaTime)
         }
       }
     }
@@ -658,17 +655,7 @@ export function createVideoColorPipeline(
           if (captured) {
             try {
               displayedMediaTime = captured.mediaTime
-              skinTracker.sample({
-                now: getNow(),
-                source: captured.image,
-                width: captured.width,
-                height: captured.height,
-                mediaTime: captured.mediaTime,
-                maskPresentationTime: captured.maskPresentationTime,
-                playbackRate: source.getPlaybackRate(),
-                measurePerformance: monitor !== undefined || desired.debugVisible,
-                force: true,
-              })
+              sampleSkin(captured)
             }
             finally {
               captured.release()

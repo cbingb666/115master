@@ -282,3 +282,27 @@ describe('createPreviewStylizer', () => {
     stylizer.dispose()
   })
 })
+
+it('停止预览后释放美颜模型和画布，即使主画面仍在美颜', () => {
+  vi.useFakeTimers()
+  const terminate = vi.fn()
+  const dispose = vi.fn()
+  const worker: PreviewSkinWorkerLike = { onmessage: null, onerror: null, onmessageerror: null, postMessage: vi.fn(), terminate }
+  const stylizer = createPreviewStylizer({}, {
+    scaleForSkin: () => createBitmap(2),
+    createSkinWorker: () => worker,
+    createRenderer: () => ({ draw: vi.fn(), setSkin: vi.fn(), restore: vi.fn(), trimMemory: vi.fn(), dispose }),
+  })
+  try {
+    stylizer.reconcile(createConfig({ beautySmoothing: 0.5 }))
+    stylizer.renderSource(createBitmap(1))
+    worker.onmessage?.(new MessageEvent<SkinResult>('message', { data: { kind: 'mask' } }))
+    vi.advanceTimersByTime(IDLE_DISPOSE_DELAY_MS)
+    expect(dispose).toHaveBeenCalledOnce()
+    expect(terminate).toHaveBeenCalledOnce()
+  }
+  finally {
+    stylizer.dispose()
+    vi.useRealTimers()
+  }
+})
