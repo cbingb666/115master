@@ -16,13 +16,11 @@ export function useControls(ctx: PlayerContext) {
   const visible = shallowRef(true)
   const mainRef = shallowRef<HTMLDivElement | null>(null)
   const transportRef = shallowRef<HTMLDivElement | null>(null)
-  const zoomResetRef = shallowRef<HTMLDivElement | null>(null)
   const headerRef = shallowRef<HTMLDivElement | null>(null)
   const progressCueRef = shallowRef<HTMLDivElement | null>(null)
   const { height: headerHeight } = useElementSize(headerRef, undefined, { box: 'border-box' })
   const { width: mainWidth, height: mainHeight } = useElementSize(mainRef, undefined, { box: 'border-box' })
   const { height: transportHeight } = useElementSize(transportRef, undefined, { box: 'border-box' })
-  const { height: zoomResetHeight } = useElementSize(zoomResetRef, undefined, { box: 'border-box' })
   /** 包含向上展开的胶囊及键盘操作，避免移出控制栏矩形后自动隐藏。 */
   const hovered = useElementHover(mainRef)
   const progressCueHovered = useElementHover(progressCueRef, { triggerOnRemoval: true })
@@ -86,9 +84,7 @@ export function useControls(ctx: PlayerContext) {
     const element = mainRef.value
     if (!element)
       return 0
-    const zoomReset = zoomResetRef.value
-    const resetHeight = zoomReset ? zoomResetHeight.value || zoomReset.offsetHeight : 0
-    return (mainHeight.value || element.offsetHeight) + resetHeight
+    return mainHeight.value || element.offsetHeight
   })
   const lastBottomControlOffsets = shallowRef({ transport: 0, full: 0 })
 
@@ -260,7 +256,6 @@ export function useControls(ctx: PlayerContext) {
     lastBottomControlOffsets,
     mainRef,
     transportRef,
-    zoomResetRef,
     headerRef,
     progressCueRef,
     active,

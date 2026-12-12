@@ -45,9 +45,10 @@ export default defineComponent({
     /** 缩略图组件引用 */
     const thumbnailRef = ref<{ getCurrentFrameTime?: () => number | null } | null>(null)
 
-    /** 是否可以播放 */
-    const canplay = computed(() => {
-      return playerCore.value?.canplay ?? false
+    const canSeek = computed(() => {
+      const core = playerCore.value
+      return !!core && (core.canplay || core.manualStart === 'ready')
+        && Number.isFinite(core.duration) && core.duration > 0
     })
 
     /** 从 hook 中解构所有需要的状态和方法 */
@@ -63,6 +64,8 @@ export default defineComponent({
       setThumbnailRef,
     } = progressBar
 
+    const fraction = computed(() => Number.isFinite(displayedProgress.value) ? displayedProgress.value / 100 : 0)
+
     function seek(seconds: number) {
       void playerCore.value?.seek(seconds).catch(error => logger.warn('进度条跳转失败', error))
     }
@@ -77,16 +80,16 @@ export default defineComponent({
       <div
         class={props.immersive
           ? 'ui-z-elevated pointer-events-none absolute inset-x-0 bottom-0 hidden data-[canplay=true]:block'
-          : 'relative data-[canplay=false]:opacity-0'}
+          : 'relative'}
         aria-hidden={props.immersive || undefined}
-        inert={(!props.immersive && !canplay.value) || undefined}
+        inert={(!props.immersive && !canSeek.value) || undefined}
         data-dragging={isDragging.value}
-        data-canplay={canplay.value}
+        data-canplay={playerCore.value?.canplay ?? false}
       >
         {props.immersive
           ? (
               <div class="relative flex h-1 items-center" data-app-player-progress-track="">
-                <ProgressTrack layout="immersive" fraction={displayedProgress.value / 100} pending={isPositionPending.value} />
+                <ProgressTrack layout="immersive" fraction={fraction.value} pending={isPositionPending.value} />
               </div>
             )
           : (
@@ -94,13 +97,13 @@ export default defineComponent({
                 class="rounded-field relative h-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
                 progressBar={progressBar}
                 label="播放进度"
-                enabled={canplay.value}
+                enabled={canSeek.value}
                 seekSeconds={rootProps.seekSeconds}
                 onSeek={seek}
               >
                 <ProgressTrack
                   layout="main"
-                  fraction={displayedProgress.value / 100}
+                  fraction={fraction.value}
                   pending={isPositionPending.value}
                   preview={{ visible: isPreviewVisible.value && !isDragging.value, fraction: previewProgress.value / 100 }}
                 />
