@@ -1,5 +1,11 @@
 # @115master/monkey
 
+## 2.1.0
+
+### Minor Changes
+
+- [`47feae3`](https://github.com/cbingb666/115master/commit/47feae3ed25a32b96abd564c115d591a09da6a0b) Thanks [@cbingb666](https://github.com/cbingb666)! - feat(monkey): 在「关于」页新增版本列表入口，按版本记录赞助点击。优化文件列表滚动和视频封面截帧，减少重复分片请求。修复脚本猫下的 Ultra 原画授权、播放列表居中、画中画加载提示和影片代码误识别问题，并将 Chrome 和 CSS 构建目标调整为 Chromium 125 以适配 115 浏览器。
+
 ## 2.0.1
 
 ### Patch Changes
