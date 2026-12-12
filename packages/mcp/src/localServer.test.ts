@@ -69,6 +69,14 @@ describe('local companion', () => {
     return { authorization, cookie }
   }
 
+  it.each(['text/html', 'image/svg+xml'])('rejects active content from the image proxy (%s)', async (type) => {
+    mockUpstream(() => new Response('unexpected-markup', { headers: { 'Content-Type': type } }))
+    const { cookie } = await startPage()
+    const image = await localFetch(new URL('/image?kind=all', base), { headers: { cookie } })
+    expect(image.status).toBe(502)
+    expect(await image.text()).not.toContain('unexpected-markup')
+  })
+
   it('requires the bound Host, same page origin, and bearer token to start page authentication', async () => {
     const upstream = mockUpstream(() => new Response())
     const { authorization, cookie } = await startPage()

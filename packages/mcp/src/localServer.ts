@@ -149,8 +149,7 @@ export class LocalServer {
     return Boolean(this.lan?.hasCompletedLogin()) || [...this.attempts.values()].some(attempt => attempt.status === 'complete')
   }
 
-  async download(value: unknown) {
-    const result = value as Api.VideoApi.Model.DownloadResult
+  async download(result: Api.VideoApi.Model.DownloadResult) {
     const resource = await createDownloadResource(this.session, result)
     await this.start()
     this.prune()
@@ -299,7 +298,13 @@ export class LocalServer {
         const controller = new AbortController()
         response.on('close', () => controller.abort())
         const upstream = await attempt.api.request.get(source, { signal: controller.signal })
-        response.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') || 'image/png' })
+        const type = upstream.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
+        if (!upstream.ok || !type || !/^image\/(?:png|jpeg|gif|webp|bmp|avif)$/.test(type)) {
+          await upstream.body?.cancel().catch(() => {})
+          json(response, 502, { error: '验证码图片响应无效' })
+          return
+        }
+        response.writeHead(upstream.status, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff' })
         response.end(Buffer.from(await upstream.arrayBuffer()))
         return
       }
