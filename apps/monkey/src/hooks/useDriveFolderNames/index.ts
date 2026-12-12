@@ -14,25 +14,27 @@ export function useDriveFolderNames(active: () => boolean) {
 
   async function load(cid: string, controller: AbortController) {
     try {
-      const result = await drive115.file.getFileInfo({ cid }, controller.signal)
+      const result = await drive115.file.getFilesWithFallback({
+        aid: 1,
+        cid,
+        show_dir: 1,
+        offset: 0,
+        limit: 1,
+        format: 'json',
+      }, controller.signal)
       if (controller.signal.aborted || disposed || !active())
         return
-      if (!result.state || !result.data || result.data.file_category === 1)
-        throw new Error('目录名称不可用')
-      const paths = (result.data.paths ?? []).map(item =>
-        item.file_id === '0' ? { ...item, file_name: ALL_FILES_LABEL } : item,
-      )
-      const name = result.data.file_name || paths.find(item => item.file_id === cid)?.file_name
-      if (!name)
-        throw new Error('目录名称不可用')
-      const complete = paths.some(item => item.file_id === cid) ? paths : [...paths, { file_id: cid, file_name: name }]
-      complete.forEach((item, index) => folders.set(item.file_id, {
-        name: item.file_name,
-        path: complete.slice(0, index + 1).map(item => item.file_name).join(' / '),
-      }))
+      const path = result.path
+      if (!result.state || path?.[path.length - 1]?.cid !== cid || path.some(item => item.cid !== '0' && !item.name))
+        throw new Error('目录路径不可用')
+      const names: string[] = []
+      for (const item of path) {
+        const name = item.cid === '0' ? ALL_FILES_LABEL : item.name
+        names.push(name)
+        folders.set(item.cid, { name, path: names.join(' / ') })
+      }
     }
     catch {
-      // 辅助名称读取失败不阻断结果，UI 保留可定位的目录 ID。
       if (!controller.signal.aborted)
         failed.add(cid)
     }
