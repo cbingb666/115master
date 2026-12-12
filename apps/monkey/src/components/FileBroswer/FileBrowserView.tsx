@@ -725,6 +725,7 @@ const FileBrowserView = defineComponent({
           ]}
           style={scrollStyle.value}
           data-file-browser-scroll
+          data-ui-scrollbar-scroll-only=""
         >
           <FileList
             active={props.active}
@@ -734,13 +735,12 @@ const FileBrowserView = defineComponent({
             class="
             file-browser__list
             min-w-0
-            data-[view-type=card]:gap-3!
             data-[view-type=card]:px-7
-            [&>[data-file-list-empty]]:pb-20
-            [&>[data-file-list-error]]:pb-20
+            [&>[data-file-list-sentinel]]:h-auto
+            [&>[data-file-list-sentinel]]:max-h-16
+            [&>[data-file-list-sentinel]]:grow
+            [&>[role=list]]:min-h-auto
             [&>[role=list]]:pt-4
-            [&>[role=list]]:pb-48
-            lg:[&>[role=list]]:pb-36
           "
             loading={explorer.loading.value}
             infinite={!paginated.value}

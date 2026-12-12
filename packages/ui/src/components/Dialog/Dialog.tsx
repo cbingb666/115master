@@ -220,7 +220,7 @@ export const Dialog = defineComponent({
           <div
             ref={panel}
             class={['ui-dialog__panel', props.material === 'canvas' ? 'ui-surface-canvas' : 'ui-surface-panel']}
-            style={props.immersive && props.inset
+            style={props.immersive
               ? {
                   '--ui-dialog-header-height': `${top.height.value}px`,
                   '--ui-dialog-actions-height': `${bottom.height.value}px`,

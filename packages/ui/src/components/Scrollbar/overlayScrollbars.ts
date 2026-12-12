@@ -294,15 +294,25 @@ export function installOverlayScrollbars(doc: Document) {
     hideIfIdle()
   }
 
+  function revealOnInteraction(event: PointerEvent | FocusEvent) {
+    if (drag)
+      return
+    const target = closestScroller(event.target)
+    const scrollOnly = target?.hasAttribute('data-ui-scrollbar-scroll-only')
+    if (event.type === 'pointerover')
+      hovered = scrollOnly ? undefined : target
+
+    // Moving between items must not interrupt or extend a scroll-only thumb's idle timer.
+    if (target && !scrollOnly)
+      reveal(target)
+    else if (target !== active)
+      clear()
+  }
+
   const capture = { capture: true, passive: true, signal: listeners.signal }
   doc.addEventListener('pointerover', (event) => {
-    if (drag || event.pointerType === 'touch' || event.composedPath().includes(overlay))
-      return
-    hovered = closestScroller(event.target)
-    if (hovered)
-      reveal(hovered)
-    else
-      clear()
+    if (event.pointerType !== 'touch' && !event.composedPath().includes(overlay))
+      revealOnInteraction(event)
   }, capture)
   doc.addEventListener('pointerout', (event) => {
     if (!drag && event.relatedTarget === null) {
@@ -310,15 +320,7 @@ export function installOverlayScrollbars(doc: Document) {
       clear()
     }
   }, capture)
-  doc.addEventListener('focusin', (event) => {
-    if (drag)
-      return
-    const target = closestScroller(event.target)
-    if (target)
-      reveal(target)
-    else
-      clear()
-  }, capture)
+  doc.addEventListener('focusin', revealOnInteraction, capture)
   doc.addEventListener('scroll', (event) => {
     const target = event.target === doc ? root : event.target
     if (!drag && target instanceof HTMLElement && target !== active && canShow(target))
