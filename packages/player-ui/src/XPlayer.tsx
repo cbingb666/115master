@@ -42,6 +42,7 @@ export interface XPlayerExposed {
   wakeControls: () => void
   showHud: (notice: PlayerHudNotice) => void
   getShortcutTip: (action: ActionKey) => string
+  readonly duration: number
   readonly isPaused: boolean
   readonly isInterrupted: boolean
   readonly hasOpenOverlay: boolean
@@ -272,6 +273,9 @@ export default defineComponent({
       wakeControls: controls.wake,
       showHud: ctx.hud.show,
       getShortcutTip: ctx.shortcuts.getShortcutsTip,
+      get duration() {
+        return playerCore.value?.duration ?? 0
+      },
       get isPaused() {
         return playerCore.value?.paused ?? true
       },

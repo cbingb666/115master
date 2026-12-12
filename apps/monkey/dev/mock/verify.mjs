@@ -324,6 +324,25 @@ async function verifyPreviewMedia(page, origin, capture) {
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   process.stdout.write('无番号视频的 NFO 详情、配图与大图预览通过。\n')
 
+  await page.goto(`${origin}/#/video/mock-movie-video`)
+  await page.waitForFunction(() => document.querySelector('video')?.readyState >= 2)
+  await page.locator('video').evaluate((video) => {
+    video.pause()
+    video.currentTime = 0
+  })
+  await page.getByRole('button', { name: '向下滚动查看影片信息' }).click()
+  const comments = movie.getByRole('region', { name: '影片评论' })
+  const timestamp = comments.getByRole('button', { name: '０：０１', exact: true })
+  await timestamp.scrollIntoViewIfNeeded()
+  await capture?.('player-comment-time')
+  await timestamp.click()
+  await movie.waitFor({ state: 'hidden' })
+  await page.waitForFunction(() => {
+    const video = document.querySelector('video')
+    return video?.paused && !video.seeking && Math.abs(video.currentTime - 1) < 0.05
+  })
+  process.stdout.write('点击评论时间后已收起影片信息，视频停在第 1 秒。\n')
+
   await page.goto(`${origin}/#/drive/100`)
   await page.getByText('本地演示.srt', { exact: true }).click()
   await page.getByText('这是本地生成的演示视频。', { exact: true }).waitFor()

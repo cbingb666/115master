@@ -616,6 +616,24 @@ export default defineComponent({
     /** 播放器列表切换 */
     const handleChangeVideo = useLockFn(changeVideo)
 
+    const commentPlayback = computed(() => {
+      const player = xplayerRef.value
+      if (!player || changeing.value || player.isInterrupted || !Number.isFinite(player.duration) || player.duration <= 0)
+        return undefined
+      return {
+        duration: player.duration,
+        async seek(seconds: number) {
+          try {
+            if (await player.seekTo(seconds) === 'completed')
+              overlay.close()
+          }
+          catch {
+            toast.error('跳转失败，请重试')
+          }
+        },
+      }
+    })
+
     /** 开始全片后台预加载 */
     function handleStartAutoBuffer(event: PlaybackEvent) {
       if (navigation?.pickCode !== event.mediaId)
@@ -1172,6 +1190,7 @@ export default defineComponent({
             <MovieInfo
               key={fileId.value}
               movieInfo={movieInfo}
+              commentPlayback={commentPlayback.value}
               nfo={nfo.details.value}
               nfoLoading={nfo.loading.value}
               onlineEnabled={!!currentMovieCode.value}

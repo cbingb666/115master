@@ -21,7 +21,7 @@ const MOCK_COMMENTS_PAGE_1 = [
     score: 5,
     time: 1794873600000,
     likeCount: 42,
-    content: '开场光影和构图都很舒服，节奏克制不拖沓，值得反复重看。',
+    content: '开场 ０：０１ 到 2秒 的光影和构图都很舒服，值得反复重看。',
   },
   {
     id: 'mock-review-2',
