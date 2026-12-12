@@ -26,12 +26,15 @@
   "engines": {
     "node": ">=20.12"
   },
+  "scripts": {
+    "lint": "eslint . --cache --cache-location node_modules/.cache/eslint/.eslintcache"
+  },
   "peerDependencies": {
     "eslint": "^9.30.0"
   },
   "dependencies": {
     "@antfu/eslint-config": "^4.16.1",
-    "eslint-plugin-tailwindcss": "4.0.0-beta.0",
-    "eslint-plugin-format": "^1.3.1"
+    "eslint-plugin-format": "^1.3.1",
+    "eslint-plugin-tailwindcss": "4.0.0-beta.0"
   }
 }

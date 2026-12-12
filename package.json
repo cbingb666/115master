@@ -67,6 +67,6 @@
     "pre-commit": "pnpm lint-staged"
   },
   "lint-staged": {
-    "*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,vue,json,jsonc,json5,yaml,yml,css,scss,less,html,md}": "eslint --fix"
+    "*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,vue,json,jsonc,json5,yaml,yml,css,scss,less,html,md}": "node scripts/lint-changed.mjs --fix --files"
   }
 }

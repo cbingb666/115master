@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { extname, posix, resolve } from 'node:path'
+import { extname, posix, relative, resolve } from 'node:path'
 import process from 'node:process'
 
 const LINTABLE_EXTENSIONS = new Set([
@@ -144,8 +144,12 @@ function resolveLintWorkspace(root, relPath) {
 
 function main() {
   const root = process.cwd()
-  const { base, eslintArgs } = parseCliArgs(process.argv.slice(2))
-  const candidates = new Set(collectStatusFiles(root))
+  const argv = process.argv.slice(2)
+  const filesIndex = argv.indexOf('--files')
+  const { base, eslintArgs } = parseCliArgs(filesIndex < 0 ? argv : argv.slice(0, filesIndex))
+  const candidates = new Set(filesIndex < 0
+    ? collectStatusFiles(root)
+    : argv.slice(filesIndex + 1).map(file => relative(root, resolve(root, file))))
   if (base) {
     for (const file of collectBaseDiffFiles(root, base))
       candidates.add(file)
@@ -154,7 +158,7 @@ function main() {
   const groups = new Map()
   for (const relPath of candidates) {
     const normalized = relPath.replaceAll('\\', '/')
-    if (!isLintableRepoPath(root, normalized))
+    if (filesIndex < 0 && !isLintableRepoPath(root, normalized))
       continue
     const target = resolveLintWorkspace(root, normalized)
     const list = groups.get(target.cwd) ?? []
@@ -176,6 +180,7 @@ function main() {
       '--cache-location',
       CACHE_LOCATION,
       ...eslintArgs,
+      '--',
       ...files,
     ]
     const result = spawnSync('pnpm', args, { cwd, stdio: 'inherit' })
