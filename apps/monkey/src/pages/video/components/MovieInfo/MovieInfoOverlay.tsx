@@ -2,6 +2,7 @@ import type { PropType, SlotsType, VNodeChild } from 'vue'
 import type { useMovieInfoOverlay } from './useMovieInfoOverlay'
 import { useReducedMotion } from '@115master/ui'
 import { defineComponent, onMounted, shallowRef, watch } from 'vue'
+import { startMovieBackdrop } from './movieBackdrop'
 import styles from './MovieInfoOverlay.module.css'
 
 export const MovieInfoOverlay = defineComponent({
@@ -14,12 +15,21 @@ export const MovieInfoOverlay = defineComponent({
   slots: Object as SlotsType<{ default: () => VNodeChild }>,
   setup(props, { slots }) {
     const reducedMotion = useReducedMotion()
+    const canvas = shallowRef<HTMLCanvasElement | null>(null)
+    let backdrop: ReturnType<typeof startMovieBackdrop>
     const scrimSoftRef = shallowRef<HTMLDivElement | null>(null)
     const scrimDeepRef = shallowRef<HTMLDivElement | null>(null)
     const scrimGradientRef = shallowRef<HTMLDivElement | null>(null)
     const scrimFullBlurRef = shallowRef<HTMLDivElement | null>(null)
     const scrimFullDarkRef = shallowRef<HTMLDivElement | null>(null)
     const sectionRef = shallowRef<HTMLElement | null>(null)
+
+    watch(canvas, (element, _, onCleanup) => {
+      backdrop = element ? startMovieBackdrop(element) : undefined
+      if (backdrop)
+        onCleanup(backdrop.stop)
+      syncVisualStyles()
+    }, { flush: 'post' })
 
     function bindScrollRef(element: unknown) {
       props.setScrollElement(element instanceof HTMLElement ? element : null)
@@ -40,6 +50,7 @@ export const MovieInfoOverlay = defineComponent({
       const reduced = reducedMotion.value
       const isMoving = !reduced && visual > 0 && visual < 1
       const isTransitioningCover = cover > 0 && cover < 1
+      backdrop?.update(visual, cover)
       const progressiveBlurOpacity = visual * (1 - cover)
       const fullOpacity = visual * cover
 
@@ -77,6 +88,7 @@ export const MovieInfoOverlay = defineComponent({
         <>
           {isVisible.value && (
             <div class="ui-z-scrim pointer-events-none absolute inset-0 [contain:layout_paint]" aria-hidden="true">
+              <canvas ref={canvas} class={[scrim, styles.backdrop]} />
               <div ref={scrimSoftRef} class={[clippedScrim, styles.scrimBlurSoft]} />
               <div ref={scrimDeepRef} class={[clippedScrim, styles.scrimBlurDeep]} />
               <div ref={scrimGradientRef} class={[scrim, styles.scrimGradient]} />

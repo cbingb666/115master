@@ -130,3 +130,16 @@
     transition: none;
   }
 }
+
+.backdrop {
+  width: 100%;
+  height: 100%;
+}
+
+.backdrop:not([data-ready]) {
+  visibility: hidden;
+}
+
+.backdrop[data-ready] ~ :is(.scrimBlurSoft, .scrimBlurDeep, .scrimFullBlur) {
+  display: none;
+}
