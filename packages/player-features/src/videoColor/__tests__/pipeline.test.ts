@@ -16,7 +16,7 @@ import type { PipelineDesiredConfig, PipelineEventSinks } from '../pipeline.js'
 import type { VideoColorStatus, VideoColorTelemetry } from '../types.js'
 import { PlayerCoreType } from '@115master/player-session'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { compileColorGrade, DEFAULT_COLOR_GRADING, NEUTRAL_COLOR_GRADE } from '../engine/index.js'
+import { compileColorGrade, DEFAULT_COLOR_GRADING, NEUTRAL_COLOR_GRADE, VideoColorError } from '../engine/index.js'
 import {
   CONTEXT_LOSS_WINDOW_MS,
   createVideoColorPipeline,
@@ -148,7 +148,6 @@ function createFakeSource(options: {
         },
       }
     },
-    scheduleTrailingFrames: vi.fn(),
     subscribe(handlers: FrameSourceHandlers) {
       state.subscribeCount += 1
       state.activeHandlers = handlers
@@ -889,4 +888,15 @@ describe('videoColorPipeline', () => {
 
     h.cleanup()
   })
+})
+
+it('根据渲染错误码区分纹理尺寸，错误文案变化不会改变分类', () => {
+  const h = createHarness()
+  const src = createFakeSource()
+  h.pipeline.attach(src.source, h.host)
+  h.pipeline.reconcile(h.desiredConfig({ brightness: 20 }))
+  h.renderers[0].nextDrawError = new VideoColorError('texture-too-large', 'size exceeded')
+  src.emitFrame()
+  expect(last(h.statuses)).toMatchObject({ kind: 'unavailable', reason: 'texture-too-large' })
+  h.cleanup()
 })
