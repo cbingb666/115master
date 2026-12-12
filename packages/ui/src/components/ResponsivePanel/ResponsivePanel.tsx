@@ -126,6 +126,7 @@ export const ResponsivePanel = defineComponent({
           : (
               <Drawer
                 open={open.value}
+                keepPreviousVisible
                 label={props.title}
                 placement="bottom"
                 size="sm"

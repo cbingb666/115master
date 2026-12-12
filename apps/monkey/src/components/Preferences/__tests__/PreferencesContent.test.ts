@@ -44,6 +44,16 @@ function stubViewport(desktop: boolean) {
   }))
 }
 
+function stubDialogMethods() {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+    this.dispatchEvent(new Event('close'))
+  }
+}
+
 function mountContent(renderContent: () => VNode) {
   const root = document.createElement('div')
   document.body.append(root)
@@ -122,7 +132,7 @@ afterEach(() => {
 })
 
 describe('preferences display and browsing toggles', () => {
-  it('renders the default entry toggle section before display and persists across remounts', async () => {
+  it('renders the default entry toggle before display, shows help on click, and persists across remounts', async () => {
     const root = mountDisplayPreferences()
     const sections = [...root.querySelectorAll<HTMLElement>('section[aria-label]')]
     const sectionLabels = sections.map(section => section.getAttribute('aria-label'))
@@ -134,11 +144,15 @@ describe('preferences display and browsing toggles', () => {
     expect(toggle.id).toBe('pref-default-open-master')
     expect(toggle.checked).toBe(false)
 
-    const describedBy = toggle.getAttribute('aria-describedby')
-    expect(describedBy).toBeTruthy()
-    expect(document.getElementById(describedBy!)?.textContent?.trim()).toBe(
-      '仅对 115 网盘主页生效，不影响活动页、设置页等其他页面。可随时从侧栏左下角返回官方页。',
-    )
+    const help = { name: '默认进入 115Master 帮助' }
+    const helpText = '仅对 115 网盘主页生效，不影响活动页、设置页等其他页面。可随时从侧栏左下角返回官方页。'
+    expect(entrySection.textContent).not.toContain(helpText)
+    expect(queryByRole(document.body, 'dialog', help)).toBeNull()
+
+    getByRole(entrySection, 'button', help).click()
+    expect((await findByRole(document.body, 'dialog', help)).textContent?.trim()).toBe(helpText)
+    expect(toggle.checked).toBe(false)
+    expect(userSettings.value.defaultOpenMaster).toBe(false)
 
     toggle.checked = true
     toggle.dispatchEvent(new Event('change', { bubbles: true }))
@@ -156,6 +170,19 @@ describe('preferences display and browsing toggles', () => {
     expect(
       getCheckboxInSection(getSection(remounted, '入口'), '打开 115 网盘默认进入 115Master').checked,
     ).toBe(true)
+  })
+
+  it('keeps the entry help visible inside mobile preferences', async () => {
+    stubViewport(false)
+    stubDialogMethods()
+    usePreferencesDialog()(['display'])
+    const root = mountContent(() => h(PreferencesDialog))
+    const preferences = await findByRole(root, 'dialog', { name: '显示与浏览' })
+    const help = { name: '默认进入 115Master 帮助' }
+
+    getByRole(preferences, 'button', help).click()
+    const panel = await findByRole(root, 'dialog', help)
+    expect(panel.textContent).toContain('仅对 115 网盘主页生效')
   })
 
   it('renders all four scoped switches, preserves load mode, and displays exact help copy on click', async () => {
@@ -352,13 +379,7 @@ describe('preferences navigation rows', () => {
   })
 
   it('opens the sponsor dialog from about and returns to preferences after either action', async () => {
-    HTMLDialogElement.prototype.showModal = function () {
-      this.open = true
-    }
-    HTMLDialogElement.prototype.close = function () {
-      this.open = false
-      this.dispatchEvent(new Event('close'))
-    }
+    stubDialogMethods()
     usePreferencesDialog()(['about'])
     const root = mountContent(() => h(Fragment, [h(PreferencesDialog), h(SponsorDialog)]))
     const preferencesDialog = { name: '偏好设置' }

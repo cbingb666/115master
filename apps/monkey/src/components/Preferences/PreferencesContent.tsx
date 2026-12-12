@@ -300,21 +300,14 @@ const PreferencesContent = defineComponent({
               {display.value === 'display' && (
                 <div class="flex flex-col gap-7">
                   <FieldGroup title="入口" label="入口">
-                    <FieldRow
-                      label="打开 115 网盘默认进入 115Master"
-                      htmlFor="pref-default-open-master"
-                      description="仅对 115 网盘主页生效，不影响活动页、设置页等其他页面。可随时从侧栏左下角返回官方页。"
-                    >
-                      {({ id, describedBy }: FieldRowSlotProps) => (
-                        <Switch
-                          id={id}
-                          aria-describedby={describedBy}
-                          size="sm"
-                          modelValue={defaultOpenMaster.value}
-                          onUpdate:modelValue={value => defaultOpenMaster.value = value}
-                        />
-                      )}
-                    </FieldRow>
+                    {renderToggleRow({
+                      id: 'pref-default-open-master',
+                      label: '打开 115 网盘默认进入 115Master',
+                      helpTitle: '默认进入 115Master 帮助',
+                      helpText: '仅对 115 网盘主页生效，不影响活动页、设置页等其他页面。可随时从侧栏左下角返回官方页。',
+                      checked: defaultOpenMaster.value,
+                      onChange: checked => defaultOpenMaster.value = checked,
+                    })}
                   </FieldGroup>
                   <FieldGroup title="显示" label="显示与浏览">
                     <FieldRow label="主题">
