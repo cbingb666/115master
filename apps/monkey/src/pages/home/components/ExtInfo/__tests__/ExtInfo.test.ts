@@ -66,11 +66,20 @@ describe('official ExtInfo lookup sources', () => {
     if (result === 'not found')
       mocks.javDBInfo.mockRejectedValueOnce(new Jav.NotFound())
     mocks.javBusInfo.mockResolvedValueOnce({
-      source: JAV_SOURCE.JAVBUS,
-      baseUrl: 'https://www.javbus.com',
-      detailUrl: 'https://www.javbus.com/ABC-123',
-      searchUrl: 'https://www.javbus.com/search/ABC-123',
-      avNumber: 'ABC-123',
+      provider: {
+        name: JAV_SOURCE.JAVBUS,
+        baseUrl: 'https://www.javbus.com',
+        detailUrl: 'https://www.javbus.com/ABC-123',
+        searchUrl: 'https://www.javbus.com/search/ABC-123',
+      },
+      uniqueIds: [
+        { type: 'other', value: 'other-id', default: true },
+        { type: 'jav', value: 'ABC-123' },
+      ],
+      premiered: '2025-03-04',
+      runtime: 160,
+      directors: [{ name: '示例导演' }],
+      genres: [{ name: '示例类型' }],
       title: '示例影片标题',
     })
 
@@ -84,6 +93,11 @@ describe('official ExtInfo lookup sources', () => {
     mocks.visible.value = true
 
     await vi.waitFor(() => expect(root.textContent).toContain('JavBus 示例影片标题'))
+    expect(root.querySelectorAll('a[href="https://www.javbus.com/ABC-123"]')[1]?.textContent).toBe('ABC-123')
+    expect(root.textContent).toContain('2025-03-04')
+    expect(root.textContent).toContain('2小时 40分钟')
+    expect(root.textContent).toContain('示例导演')
+    expect(root.textContent).toContain('示例类型')
     expect(mocks.javDBCache).toHaveBeenCalledExactlyOnceWith('ABC-123')
     expect(mocks.javBusCache).toHaveBeenCalledExactlyOnceWith('ABC-123')
     expect(mocks.javDBInfo).toHaveBeenCalledExactlyOnceWith('ABC-123')

@@ -1,5 +1,6 @@
 import type { PropType } from 'vue'
 import type { useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
+import type { NamedItem } from '@/utils/nfo'
 import { Empty, Image, useModalAdapter } from '@115master/ui'
 import { format } from '@115master/utils'
 import {
@@ -14,8 +15,24 @@ import { useImageGallery } from '@/components/ImagePreviewer/useImageGallery'
 import { useCloudDownloadAction } from '@/hooks/useDriveAction/useCloudDownloadAction'
 import { useLockFn } from '@/hooks/useLockFn'
 import { createGMImageLoader } from '@/utils/imageLoader'
+import { getAvNumber } from '@/utils/jav/fields'
 import CopyButton from './components/CopyButton'
 import MovieComments from './components/MovieComments'
+
+function renderNamedItems(label: string, items?: NamedItem[], badge = false) {
+  return (
+    <div class="flex gap-2 text-sm">
+      <span class="text-base-content/50 min-w-10">{label}</span>
+      <span class="flex flex-wrap items-center gap-2">
+        {items?.length
+          ? items.map(item => (
+              <a key={item.name} href={item.url} target="_blank" class={badge ? 'badge badge-neutral rounded-full' : 'link'}>{item.name}</a>
+            ))
+          : '-'}
+      </span>
+    </div>
+  )
+}
 
 export default defineComponent({
   name: 'MovieInfo',
@@ -35,7 +52,7 @@ export default defineComponent({
 
     const avatarLoader = computed(() => {
       const { info, confirmMissingAvatar } = activeSource.value
-      const baseUrl = info.state.value?.baseUrl
+      const baseUrl = info.state.value?.provider.baseUrl
       if (!baseUrl)
         return undefined
       return createGMImageLoader({
@@ -50,9 +67,10 @@ export default defineComponent({
       const { error, isLoading, state } = activeSource.value.info
       if (error.value || isLoading.value)
         return []
-      return state.value?.preview?.flatMap(({ raw }, index) => raw
-        ? [{ src: raw, alt: `影片剧照 ${index + 1}` }]
-        : []) ?? []
+      return state.value?.art?.fanart?.map(({ url }, index) => ({
+        src: url,
+        alt: `影片剧照 ${index + 1}`,
+      })) ?? []
     })
     watch(previews, gallery.destroy, { flush: 'sync' })
 
@@ -101,7 +119,8 @@ export default defineComponent({
       if (!details)
         return <Empty layout="page" title="未找到影片信息" />
 
-      const loadComments = activeSource.value.getCommentLoader?.(details.detailUrl)
+      const avNumber = getAvNumber(details)
+      const loadComments = activeSource.value.getCommentLoader?.(details)
 
       return (
         <Fragment key="details">
@@ -128,7 +147,7 @@ export default defineComponent({
                       >
                         <div class="avatar relative">
                           <div class="w-18 rounded-full">
-                            <Image src={actor.face || DEFAULT_AVATAR} loader={actor.face ? avatarLoader.value : undefined} alt={actor.name} class="aspect-square w-full rounded-full" fit="cover" />
+                            <Image src={actor.thumb || DEFAULT_AVATAR} loader={actor.thumb ? avatarLoader.value : undefined} alt={actor.name} class="aspect-square w-full rounded-full" fit="cover" />
                           </div>
                           {actor.sex !== undefined
                             ? (
@@ -150,7 +169,7 @@ export default defineComponent({
                       <div class="flex w-full items-center gap-3 no-underline">
                         <div class="avatar relative">
                           <div class="w-18 rounded-full">
-                            <Image src={actor.face || DEFAULT_AVATAR} loader={actor.face ? avatarLoader.value : undefined} alt={actor.name} class="aspect-square w-full rounded-full" fit="cover" />
+                            <Image src={actor.thumb || DEFAULT_AVATAR} loader={actor.thumb ? avatarLoader.value : undefined} alt={actor.name} class="aspect-square w-full rounded-full" fit="cover" />
                           </div>
                           {actor.sex !== undefined
                             ? (
@@ -176,95 +195,31 @@ export default defineComponent({
               <span class="text-base-content/50 min-w-10">{' 番号 '}</span>
               <span class="flex flex-wrap items-center gap-2">
                 <a
-                  href={details.detailUrl}
+                  href={details.provider.detailUrl}
                   target="_blank"
                   class="link"
                 >
-                  {details.avNumber ?? '-'}
+                  {avNumber ?? '-'}
                 </a>
-                {details.avNumber
+                {avNumber
                   ? (
-                      <CopyButton text={details.avNumber} />
+                      <CopyButton text={avNumber} />
                     )
                   : null}
               </span>
             </div>
             <div class="flex gap-2 text-sm">
               <span class="text-base-content/50 min-w-10">{' 日期 '}</span>
-              <span class="flex flex-wrap items-center gap-2">{format.date(details.date) ?? '-'}</span>
+              <span class="flex flex-wrap items-center gap-2">{details.premiered ?? '-'}</span>
             </div>
             <div class="flex gap-2 text-sm">
               <span class="text-base-content/50 min-w-10">{' 时长 '}</span>
-              <span class="flex flex-wrap items-center gap-2">{format.duration(details.duration) || '-'}</span>
+              <span class="flex flex-wrap items-center gap-2">{format.duration(details.runtime) || '-'}</span>
             </div>
-            <div class="flex gap-2 text-sm">
-              <span class="text-base-content/50 min-w-10">{' 导演 '}</span>
-              {!details.director
-                ? (
-                    <span key={0} class="flex flex-wrap items-center gap-2">-</span>
-                  )
-                : (
-                    <span
-                      key={1}
-                      class="flex flex-wrap items-center gap-2"
-                    >
-                      {details.director.map(director => (
-                        <a key={director.name} href={director.url} target="_blank" class="link">{director.name}</a>
-                      ))}
-                    </span>
-                  )}
-            </div>
-            <div class="flex gap-2 text-sm">
-              <span class="text-base-content/50 min-w-10">{' 片商 '}</span>
-              {!details.studio
-                ? (
-                    <span key={2} class="flex flex-wrap items-center gap-2">-</span>
-                  )
-                : (
-                    <span
-                      key={3}
-                      class="flex flex-wrap items-center gap-2"
-                    >
-                      {details.studio.map(studio => (
-                        <a key={studio.name} href={studio.url} target="_blank" class="link">{studio.name}</a>
-                      ))}
-                    </span>
-                  )}
-            </div>
-            <div class="flex gap-2 text-sm">
-              <span class="text-base-content/50 min-w-10">{' 系列 '}</span>
-              {!details.series
-                ? (
-                    <span key={4} class="flex flex-wrap items-center gap-2">-</span>
-                  )
-                : (
-                    <span
-                      key={5}
-                      class="flex flex-wrap items-center gap-2"
-                    >
-                      {details.series.map(serie => (
-                        <a key={serie.name} href={serie.url} target="_blank" class="badge badge-neutral rounded-full">{serie.name}</a>
-                      ))}
-                    </span>
-                  )}
-            </div>
-            <div class="flex gap-2 text-sm">
-              <span class="text-base-content/50 min-w-10">{' 类别 '}</span>
-              {!details.category
-                ? (
-                    <span key={6} class="flex flex-wrap items-center gap-2">-</span>
-                  )
-                : (
-                    <span
-                      key={7}
-                      class="flex flex-wrap items-center gap-2"
-                    >
-                      {details.category.map(category => (
-                        <a key={category.name} href={category.url} target="_blank" class="badge badge-neutral rounded-full">{category.name}</a>
-                      ))}
-                    </span>
-                  )}
-            </div>
+            {renderNamedItems('导演', details.directors)}
+            {renderNamedItems('片商', details.studios)}
+            {renderNamedItems('系列', details.sets, true)}
+            {renderNamedItems('类别', details.genres, true)}
           </div>
           <div
             class="grid grid-cols-3 gap-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-9"
@@ -288,7 +243,7 @@ export default defineComponent({
           </div>
           {loadComments && (
             <MovieComments
-              key={`${activeSourceIndex.value}:${details.detailUrl}`}
+              key={`${activeSourceIndex.value}:${details.provider.detailUrl}`}
               loadComments={loadComments}
               getMovieSearchUrl={activeSource.value.getSearchUrl}
               onOfflineDownload={openOfflineDownload}

@@ -130,12 +130,13 @@ describe('本地网盘世界', () => {
     const javBus = new JavBus()
     const dbInfo = await javDB.getInfo('DEMO-001')
     const busInfo = await javBus.getInfo('DEMO-001')
-    expect(dbInfo.avNumber).toBe('DEMO-001')
-    expect(busInfo.avNumber).toBe('DEMO-001')
+    const uniqueIds = [{ type: 'jav', value: 'DEMO-001', default: true }]
+    expect(dbInfo.uniqueIds).toEqual(uniqueIds)
+    expect(busInfo.uniqueIds).toEqual(uniqueIds)
     expect(dbInfo.title).not.toBe(busInfo.title)
-    expect(dbInfo.preview?.every(item => item.raw?.startsWith('/mock-assets/'))).toBe(true)
+    expect(dbInfo.art?.fanart?.every(item => item.url.startsWith('/mock-assets/'))).toBe(true)
 
-    const movieId = JavDB.getMovieId(dbInfo.detailUrl)
+    const movieId = JavDB.getMovieId(dbInfo.provider.detailUrl)
     expect(movieId).toBe('mock-demo-001')
     const controller = new AbortController()
     const page1 = await javDB.getReviews(movieId!, 1, controller.signal)

@@ -4,6 +4,7 @@ import { useAsyncState, useElementVisibility } from '@vueuse/core'
 import { computed, defineComponent, onScopeDispose, ref, watch } from 'vue'
 import { createGMImageLoader } from '@/utils/imageLoader'
 import { Jav, JavBus, JavDB } from '@/utils/jav'
+import { getAvNumber } from '@/utils/jav/fields'
 
 export default defineComponent({
   name: 'ExtInfo',
@@ -58,7 +59,7 @@ export default defineComponent({
     )
 
     const coverLoader = computed(() => {
-      const referer = extInfo.state.value?.cover?.referer
+      const referer = extInfo.state.value?.art?.landscape?.referer
       if (!referer)
         return undefined
       return createGMImageLoader({ referer })
@@ -92,12 +93,13 @@ export default defineComponent({
         )
       }
 
+      const avNumber = getAvNumber(info)
       return (
         <>
           <div class="flex h-24 w-36 items-center justify-center">
             <a href="javascript:void(0)" {...{ alt: info.title }} class="block h-full w-full">
               <Image
-                src={info.cover?.url ?? ''}
+                src={info.art?.landscape?.url ?? ''}
                 alt={info.title ?? ''}
                 loader={coverLoader.value}
                 class="size-full"
@@ -108,13 +110,13 @@ export default defineComponent({
           <div class="flex flex-1 flex-col gap-2">
             <div class="text-md text-base-content/70 ml-2">
               <a
-                href={info.detailUrl}
+                href={info.provider.detailUrl}
                 target="_blank"
                 title={info.title}
                 {...{ alt: info.title }}
                 class="hover:text-primary line-clamp-1 transition-colors ease-[var(--ui-ease-standard)] hover:underline"
               >
-                {`${info.source} ${info.title ?? ''}`}
+                {`${info.provider.name} ${info.title ?? ''}`}
               </a>
             </div>
 
@@ -123,15 +125,15 @@ export default defineComponent({
                 <div class="flex items-start gap-2 text-xs">
                   <span class="text-base-content/70 h-5 w-8 shrink-0">番号</span>
                   <span class="text-base-content/70 line-clamp-1 flex flex-1 flex-wrap gap-2">
-                    {info.avNumber
+                    {avNumber
                       ? (
                           <a
-                            href={info.detailUrl}
+                            href={info.provider.detailUrl}
                             target="_blank"
                             {...{ alt: info.title }}
                             class="hover:text-primary transition-colors ease-[var(--ui-ease-standard)] hover:underline"
                           >
-                            {info.avNumber}
+                            {avNumber}
                           </a>
                         )
                       : '-'}
@@ -140,12 +142,12 @@ export default defineComponent({
 
                 <div class="flex items-start gap-2 text-xs opacity-60">
                   <span class="text-base-content/70 h-5 w-8 shrink-0">日期</span>
-                  <span class="text-base-content/70 line-clamp-1 flex flex-1 flex-wrap gap-2">{info.date ? format.date(info.date) : '-'}</span>
+                  <span class="text-base-content/70 line-clamp-1 flex flex-1 flex-wrap gap-2">{info.premiered ?? '-'}</span>
                 </div>
 
                 <div class="flex items-start gap-2 text-xs opacity-60">
                   <span class="text-base-content/70 h-5 w-8 shrink-0">时长</span>
-                  <span class="text-base-content/70 line-clamp-1 flex flex-1 flex-wrap gap-2">{info.duration ? format.duration(info.duration) : '-'}</span>
+                  <span class="text-base-content/70 line-clamp-1 flex flex-1 flex-wrap gap-2">{format.duration(info.runtime) || '-'}</span>
                 </div>
               </div>
 
@@ -170,7 +172,7 @@ export default defineComponent({
                 <div class="flex items-start gap-2 text-xs opacity-60">
                   <span class="text-base-content/70 h-5 w-8 shrink-0">导演</span>
                   <span class="text-base-content/70 line-clamp-1 flex flex-1 flex-wrap gap-2">
-                    {info.director?.map(director => (
+                    {info.directors?.map(director => (
                       <a
                         key={director.url}
                         href={director.url}
@@ -184,11 +186,11 @@ export default defineComponent({
                   </span>
                 </div>
 
-                {info.category && (
+                {info.genres && (
                   <div class="flex items-start gap-2 text-xs opacity-60">
                     <span class="text-base-content/70 h-5 w-8 shrink-0">分类</span>
                     <span class="text-base-content/70 line-clamp-1 flex flex-1 flex-wrap gap-2">
-                      {info.category.map(category => (
+                      {info.genres.map(category => (
                         <a
                           key={category.url}
                           href={category.url}

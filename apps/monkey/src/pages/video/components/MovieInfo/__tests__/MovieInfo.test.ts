@@ -2,6 +2,7 @@
 
 import type { DialogConfirmOptions } from '@115master/ui'
 import type { JavInfo } from '@/utils/jav/jav'
+import type { ImageInfo } from '@/utils/nfo'
 import { ModalHost } from '@115master/ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
@@ -43,7 +44,7 @@ vi.mock('@/utils/cache/imageCache', () => ({
 
 const apps: ReturnType<typeof createApp>[] = []
 
-function mount(actors?: JavInfo['actors'], javBusInfo?: JavInfo, preview?: JavInfo['preview']) {
+function mount(actors?: JavInfo['actors'], javBusInfo?: JavInfo, fanart?: ImageInfo[]) {
   const root = document.createElement('div')
   const app = createApp({
     setup() {
@@ -52,11 +53,13 @@ function mount(actors?: JavInfo['actors'], javBusInfo?: JavInfo, preview?: JavIn
       if (actors) {
         primarySource.info.state.value = {
           actors,
-          source: JAV_SOURCE.JAVDB,
-          baseUrl: 'https://javdb.com',
-          detailUrl: 'https://javdb.com/v/example',
-          searchUrl: '',
-          preview,
+          provider: {
+            name: JAV_SOURCE.JAVDB,
+            baseUrl: 'https://javdb.com',
+            detailUrl: 'https://javdb.com/v/example',
+            searchUrl: '',
+          },
+          art: { fanart },
         }
       }
       else {
@@ -92,7 +95,7 @@ afterEach(() => {
 it.each([404, 410])('头像返回 HTTP %i 时显示灰色占位头像', async (status) => {
   mocks.get.mockResolvedValue(new Response(null, { status }))
   const root = mount([
-    { name: '示例演员', face: 'https://c0.jdbstatic.com/avatars/ex/example.jpg' },
+    { name: '示例演员', thumb: 'https://c0.jdbstatic.com/avatars/ex/example.jpg' },
     { name: '无头像演员' },
   ])
 
@@ -106,7 +109,7 @@ it.each([404, 410])('头像返回 HTTP %i 时显示灰色占位头像', async (s
 
 it('头像服务暂时不可用时显示加载失败', async () => {
   mocks.get.mockResolvedValue(new Response(null, { status: 503 }))
-  const root = mount([{ name: '示例演员', face: 'https://c0.jdbstatic.com/avatars/ex/example.jpg' }])
+  const root = mount([{ name: '示例演员', thumb: 'https://c0.jdbstatic.com/avatars/ex/example.jpg' }])
 
   await vi.waitFor(() => expect(root.textContent).toContain('图片加载失败'))
 })
@@ -120,8 +123,8 @@ it('根据演员资料页区分 JavDB 头像返回 403 时的头像缺失与加�
     return new Response(null, { status: 403 })
   })
   const root = mount([
-    { name: '头像缺失', face: 'https://c0.jdbstatic.com/avatars/no/NoPhoto.jpg' },
-    { name: '无法访问的头像', face: 'https://c0.jdbstatic.com/avatars/wi/WithPhoto.jpg' },
+    { name: '头像缺失', thumb: 'https://c0.jdbstatic.com/avatars/no/NoPhoto.jpg' },
+    { name: '无法访问的头像', thumb: 'https://c0.jdbstatic.com/avatars/wi/WithPhoto.jpg' },
   ])
 
   await vi.waitFor(() => {
@@ -223,7 +226,7 @@ it('在预览图下方自动加载评论，滚动翻页失败后重试同一页�
     .mockResolvedValueOnce(Response.json({ success: 1, data: { reviews: secondPage } }))
     .mockResolvedValueOnce(Response.json({ success: 1, data: { reviews: lastPage } }))
   const previewUrl = 'https://example.com/preview.jpg'
-  const root = mount([], undefined, [{ raw: previewUrl }])
+  const root = mount([], undefined, [{ url: previewUrl }])
   const previewLink = root.querySelector(`a[href="${previewUrl}"]`)
   const comments = root.querySelector('section[aria-label="影片评论"]')
   const button = () => comments?.querySelector('button')
