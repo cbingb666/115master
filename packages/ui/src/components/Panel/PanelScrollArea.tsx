@@ -19,6 +19,7 @@ export type PanelScrollAreaProps = ExtractPublicPropTypes<typeof props> & HTMLAt
 
 export interface PanelScrollAreaHandle {
   readonly element: HTMLDivElement | null
+  readonly headerHeight: number
 }
 
 export const PanelScrollArea = defineComponent({
@@ -42,6 +43,9 @@ export const PanelScrollArea = defineComponent({
     expose({
       get element() {
         return element.value
+      },
+      get headerHeight() {
+        return headerHeight.value
       },
     } satisfies PanelScrollAreaHandle)
 

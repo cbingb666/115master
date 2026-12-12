@@ -255,6 +255,24 @@ async function verifyPreviewMedia(page, origin, capture) {
   })
   await page.waitForFunction(() => (document.querySelector('video')?.currentTime ?? 0) > 0.2)
   process.stdout.write('点击视频进入播放器，刷新深链后播放进度仍可推进。\n')
+
+  /** Chromium 将 ResizeObserver 循环报告给 window，Playwright 的 pageerror 收不到。 */
+  const resizeErrors = await page.evaluateHandle(() => {
+    const errors = []
+    window.addEventListener('error', (event) => {
+      if (event.message?.startsWith('ResizeObserver loop'))
+        errors.push(event.message)
+    })
+    return errors
+  })
+  await page.getByRole('button', { name: '播放列表', exact: true }).click()
+  const playlist = page.getByRole('region', { name: '播放列表内容' })
+  await playlist.getByRole('link', { name: /本地演示\.mp4/ }).waitFor()
+  await capture?.('preview-playlist')
+  await page.getByRole('button', { name: '关闭播放列表', exact: true }).click()
+  await playlist.waitFor({ state: 'hidden' })
+  assert.deepEqual(await resizeErrors.jsonValue(), [], '开关播放列表不应触发 ResizeObserver 循环')
+
   await page.getByRole('button', { name: '更多', exact: true }).click()
   await page.getByRole('button', { name: '打开字幕列表', exact: true }).click()
   const subtitlePanel = page.getByRole('complementary', { name: '字幕', exact: true })

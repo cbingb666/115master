@@ -4,7 +4,7 @@ import type { PropType } from 'vue'
 import type { useDataPlaylist } from '@/pages/video/data/useDataPlaylist'
 import { DrawerCloseButton, DrawerHeader, DrawerHeaderStart, DrawerTitle, PanelScrollArea, Pill, Skeleton, useReducedMotion } from '@115master/ui'
 import { useVirtualizer } from '@tanstack/vue-virtual'
-import { useEventListener, useResizeObserver } from '@vueuse/core'
+import { useEventListener } from '@vueuse/core'
 import { computed, defineComponent, nextTick, shallowRef, watch } from 'vue'
 import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
 import PlaylistItem from './item'
@@ -58,14 +58,15 @@ const Playlist = defineComponent({
       overscan: 3,
       scrollMargin: margin.value,
     })))
-    const visible = computed(() => !!list.value.scrollRect?.height)
+    const headerHeight = computed(() => viewport.value?.headerHeight)
+    const layoutReady = computed(() => !!headerHeight.value && !!list.value.scrollRect?.height)
 
     function updateMargin() {
       margin.value = content.value ? Number.parseFloat(getComputedStyle(content.value).paddingTop) || 0 : 0
     }
 
-    watch(content, updateMargin, { flush: 'post' })
-    useResizeObserver(content, updateMargin)
+    /** 头部高度会改变滚动区的内边距，复用面板和虚拟列表的测量结果，避免再次观察内容区。 */
+    watch([content, headerHeight, () => list.value.scrollRect], updateMargin, { flush: 'post' })
     useEventListener(content, ['scrollend', 'wheel', 'touchstart', 'pointerdown', 'keydown'], () => smoothTarget = undefined)
     watch(reducedMotion, (reduced) => {
       if (!reduced || smoothTarget === undefined)
@@ -97,10 +98,10 @@ const Playlist = defineComponent({
       })
     }
 
-    /** 抽屉隐藏时视口高度为 0；等实际尺寸就绪再居中，普通条目更新不改变滚动位置。 */
+    /** 头部和视口都测量完成后再居中，普通条目更新不改变滚动位置。 */
     watch(
       () => props.playlist.isReady && !props.playlist.isLoading
-        && visible.value
+        && layoutReady.value
         && currentIndex.value >= 0
         ? props.pickCode
         : undefined,
