@@ -11,7 +11,7 @@
 [![Ask DeepWiki](https://img.shields.io/badge/Ask-DeepWiki-6758cc)](https://deepwiki.com/cbingb666/115master)
 [![通过爱发电赞助 115Master][afdian-badge]](https://afdian.com/a/115Master)
 
-[afdian-badge]: https://img.shields.io/badge/赞助-爱发电-d34878?logo=githubsponsors&logoColor=ff92bd
+[afdian-badge]: https://img.shields.io/badge/爱发电-已有23人发电-d34878?logo=githubsponsors&logoColor=ff92bd
 
 <br/>
 
@@ -141,6 +141,16 @@ MCP 服务可从 npm 安装，需要 Node.js 22.19 或更高版本。[MCP 安装
 感谢每一位为 115Master 发电的朋友。
 
 <!-- afdian-sponsors:start -->
+<details>
+<summary>赞助名单（共 23 人）</summary>
+
+按首次赞助时间从新到旧排列，昵称已脱敏。
+
+爱＊＊8 · 爱＊＊7 · 爱＊＊5 · 爱＊＊N · 爱＊＊9 · R＊＊d · 爱＊＊7 · 爱＊＊c<br>
+爱＊＊6 · 爱＊＊5 · 海＊＊空 · 爱＊＊0 · 爱＊＊7 · 爱＊＊c · p＊＊e · c＊＊n<br>
+柴＊＊松 · g＊＊1 · R＊＊N · 爱＊＊b · 爱＊＊5 · 爱＊＊H · 爱＊＊f
+
+</details>
 <!-- afdian-sponsors:end -->
 
 ## <img src="./.github/img/license.svg" width="24" height="24" align="absmiddle" alt="" /> 许可证
