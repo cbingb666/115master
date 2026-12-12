@@ -9,6 +9,7 @@ import { convertToUtf8Blob } from '@/utils/encoding'
 import { getFilesItemParent, isNfoFile } from '@/utils/filesItem'
 import { parseNfo } from '@/utils/nfo'
 import { localArtworkName, matchNfoArtwork } from '@/utils/nfoArtwork'
+import { decodeNfoCp437 } from '@/utils/nfoEncoding'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
 import { parseResourceUrl } from '@/utils/resourceUrl'
 
@@ -48,6 +49,10 @@ async function readNfo(item: Share.Entity.FileItem, signal: AbortSignal) {
   signal.throwIfAborted()
   if (bytes.byteLength > MAX_NFO_BYTES)
     throw new RangeError(SIZE_ERROR)
+
+  const cp437 = decodeNfoCp437(new Uint8Array(bytes))
+  if (cp437 !== undefined)
+    return parseNfo(cp437)
 
   const prefix = String.fromCharCode(...new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 512)))
   const encoding = prefix.match(/^\s*<\?xml\s[^?]*\bencoding\s*=\s*(["'])([\w.-]+)\1/i)?.[2]

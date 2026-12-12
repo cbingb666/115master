@@ -86,6 +86,42 @@ it('预览中文编码 XML，并在关闭后回到触发预览的文件', async 
   expect(boundary.list).not.toHaveBeenCalled()
 })
 
+it('按 CP437 解码 NFO 字符画，保留原始换行与制表符', async () => {
+  const { preview } = setup()
+  const lines = [
+    [0x09, 0xDA, 0xC4, 0xC4, 0xC4, 0xC4, 0xC4, 0xBF, 0x0D, 0x0A],
+    [0x09, 0xB3, 0xB0, 0xB1, 0xB2, 0xFE, 0xDB, 0xB3, 0x0D, 0x0A],
+    [0x09, 0xB3, 0xDC, 0xDD, 0xDE, 0xDF, 0xDB, 0xB3, 0x0D, 0x0A],
+    [0x09, 0xC0, 0xC4, 0xC4, 0xC4, 0xC4, 0xC4, 0xD9, 0x0D, 0x0A],
+  ]
+  boundary.request.mockResolvedValueOnce(new Response(Uint8Array.from(lines.flat()), {
+    headers: { 'Content-Type': 'application/octet-stream' },
+  }))
+
+  preview.open(file('scene.nfo'))
+  await vi.waitFor(() => expect(preview.state.value?.status).toBe('ready'))
+  expect(preview.state.value).toMatchObject({
+    status: 'ready',
+    document: { raw: '\t┌─────┐\r\n\t│░▒▓■█│\r\n\t│▄▌▐▀█│\r\n\t└─────┘\r\n' },
+    artwork: [],
+  })
+})
+
+it.each([
+  { format: 'CP437 渐变', bytes: Uint8Array.of(0xB0, 0xB1, 0xB2, 0xDB, 0xDC, 0xDD, 0xDE, 0xDF, 0xB0, 0x0A), raw: '░▒▓█▄▌▐▀░\n' },
+  { format: 'CP437 偶数长度框线', bytes: Uint8Array.of(0xDA, 0xC4, 0xC4, 0xC4, 0xC4, 0xBF, 0x0A, 0xC0, 0xC4, 0xC4, 0xC4, 0xC4, 0xD9), raw: '┌────┐\n└────┘' },
+  { format: 'UTF-8 字符画', bytes: new TextEncoder().encode('░▒▓█▄▌▐▀░\n'), raw: '░▒▓█▄▌▐▀░\n' },
+  { format: 'UTF-16LE 字符画', bytes: Uint8Array.of(0xFF, 0xFE, 0x0C, 0x25, 0, 0x25, 0, 0x25, 0x10, 0x25), raw: '┌──┐' },
+  { format: 'GBK 中文', bytes: Uint8Array.of(0xC4, 0xC4, 0xC4, 0xC4, 0xC4, 0xC4, 0xC4, 0xC4, 0xB5, 0xC4), raw: '哪哪哪哪的', charset: 'gbk' },
+])('预览 $format 原文', async ({ bytes, raw, charset }) => {
+  const { preview } = setup()
+  const headers = charset ? { 'Content-Type': `text/plain; charset=${charset}` } : undefined
+  boundary.request.mockResolvedValueOnce(new Response(bytes, { headers }))
+
+  preview.open(file('scene.nfo'))
+  await vi.waitFor(() => expect(preview.state.value).toMatchObject({ status: 'ready', document: { raw } }))
+})
+
 it('切换文件中止旧请求，离开目录后完成的响应不会重新打开预览', async () => {
   const { preview, route, active } = setup()
   const early = deferred<Response>()

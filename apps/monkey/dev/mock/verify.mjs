@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { Buffer } from 'node:buffer'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -217,12 +218,26 @@ async function verifyNfoPreview(page, origin, capture) {
   await files.getByText('发行说明.NFO', { exact: true }).click()
   await preview.getByText(/欢迎使用 115Master 本地演示/).waitFor()
   assert.equal(await images.count(), 0)
+
+  const line = `░▒▓${'█'.repeat(73)}▓▒░`
+  const bytes = [0xB0, 0xB1, 0xB2, ...Buffer.alloc(73, 0xDB), 0xB2, 0xB1, 0xB0]
+  await page.route('**/mock-assets/tide.nfo', route => route.fulfill({
+    contentType: 'application/octet-stream',
+    body: Buffer.from([...bytes, 10, ...Buffer.from('   SPACE'), 10, ...bytes]),
+  }), { times: 1 })
+  await files.getByText('潮汐来信.nfo', { exact: true }).click()
+  const art = preview.locator('pre').filter({ hasText: 'SPACE' })
+  assert.equal(await art.textContent(), `${line}\n   SPACE\n${line}`)
+  assert.equal(await art.evaluate(el => el.scrollWidth <= el.clientWidth && getComputedStyle(el).whiteSpace === 'pre'), true)
+  await preview.getByRole('button', { name: '放大', exact: true }).click()
+  assert.equal(await art.evaluate(el => el.scrollWidth > el.clientWidth && getComputedStyle(el).whiteSpace === 'pre'), true)
+  await preview.getByRole('button', { name: '适应宽度', exact: true }).click()
   await files.getByText('多格式演示.vtt', { exact: true }).click()
   await page.getByText('这是本地 WebVTT 字幕。', { exact: true }).waitFor()
   await preview.waitFor({ state: 'hidden' })
   await page.getByRole('button', { name: '关闭字幕预览', exact: true }).click()
   assert.equal(page.url(), `${origin}/#/drive/103`)
-  process.stdout.write('NFO 详情、海报和剧照、原文及切换字幕预览通过。\n')
+  process.stdout.write('NFO 详情、海报和剧照、原文、CP437 字符图缩放及切换字幕预览通过。\n')
 }
 
 async function verifyPreviewMedia(page, origin, capture) {

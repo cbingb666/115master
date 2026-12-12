@@ -2,7 +2,7 @@ import type { PropType } from 'vue'
 import type { NfoPreviewState } from './useNfoPreview'
 import type { NfoMovie } from '@/utils/nfo'
 import type { NfoArtwork } from '@/utils/nfoArtwork'
-import { DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, FileName, PanelScrollArea, SegmentedControl, StatusFeedback } from '@115master/ui'
+import { Button, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, FileName, PanelScrollArea, SegmentedControl, StatusFeedback } from '@115master/ui'
 import { computed, defineComponent, shallowRef } from 'vue'
 import { useImagePreviewer } from '@/components/ImagePreviewer'
 import { Utils115 } from '@/utils/utils115'
@@ -51,6 +51,20 @@ export const NfoPreview = defineComponent({
   setup(props, { emit }) {
     const viewer = useImagePreviewer()
     const mode = shallowRef<'detail' | 'raw'>('detail')
+    const enlarged = shallowRef(false)
+    const artColumns = computed(() => {
+      const state = props.state
+      if (state.status !== 'ready' || state.document.movie || !/[\u2500-\u259F]/u.test(state.document.raw))
+        return 0
+      let rows = 0
+      let columns = 0
+      for (const [line] of state.document.raw.matchAll(/[^\r\n]+/g)) {
+        if (/[\u2500-\u259F]{3}/u.test(line))
+          rows++
+        columns = Math.max(columns, line.length)
+      }
+      return rows >= 2 ? columns : 0
+    })
     const brokenImages = shallowRef(new Set<string>())
     const details = computed(() => {
       if (props.state.status !== 'ready' || !props.state.document.movie)
@@ -160,6 +174,11 @@ export const NfoPreview = defineComponent({
           </DrawerHeader>
           <div class="ui-panel-gutter ui-panel--compact border-base-content/10 flex shrink-0 items-center justify-between gap-3 border-b py-2">
             <div class="min-w-0 text-sm font-medium"><FileName name={state.item.n} lines={2} /></div>
+            {artColumns.value > 0 && (
+              <Button variant="ghost" size="sm" class="shrink-0" onClick={() => enlarged.value = !enlarged.value}>
+                {enlarged.value ? '适应宽度' : '放大'}
+              </Button>
+            )}
             {details.value && (
               <SegmentedControl
                 size="sm"
@@ -174,8 +193,18 @@ export const NfoPreview = defineComponent({
           <PanelScrollArea key={mode.value} density="compact" inset="inline" edgeFade="standard" class="flex-1 overflow-x-hidden" aria-label="NFO 内容" role="region" aria-busy={state.status === 'loading'} tabindex={0}>
             {state.status === 'loading' && <p role="status" class="ui-text-muted py-6 text-sm">正在读取 NFO…</p>}
             {state.status === 'error' && <StatusFeedback status="error" layout="panel" message="无法读取 NFO" description={state.message} retryLabel="重试" onRetry={() => emit('retry')} />}
-            {state.status === 'ready' && (showDetails
-              ? renderDetails(showDetails)
+            {state.status === 'ready' && showDetails && renderDetails(showDetails)}
+            {state.status === 'ready' && !showDetails && (artColumns.value
+              ? (
+                  <div class="bg-base-content/5 [container-type:inline-size] my-3 rounded-lg p-2">
+                    <pre
+                      class="overflow-x-auto font-mono text-base leading-none tracking-normal whitespace-pre"
+                      style={{ fontSize: enlarged.value ? undefined : `clamp(7px, ${160 / artColumns.value}cqi, 14px)` }}
+                    >
+                      {state.document.raw}
+                    </pre>
+                  </div>
+                )
               : <pre class="bg-base-content/5 my-3 min-w-0 rounded-lg p-3 text-xs leading-6 [overflow-wrap:anywhere] whitespace-pre-wrap">{state.document.raw || '文件为空'}</pre>)}
           </PanelScrollArea>
         </aside>
