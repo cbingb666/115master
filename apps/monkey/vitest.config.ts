@@ -1,11 +1,11 @@
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { playerCoreMetadataPlugin } from '@115master/player-drivers/vite'
-import tailwindcss from '@tailwindcss/vite'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import svgLoader from 'vite-svg-loader'
 import { defineConfig } from 'vitest/config'
 import { sharedVitestTestConfig } from '../../vitest.shared.ts'
+import { tailwindcss } from './plugins/tailwind.ts'
 
 const require = createRequire(import.meta.url)
 const driverRequire = createRequire(require.resolve('@115master/player-drivers'))

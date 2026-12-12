@@ -38,6 +38,8 @@ export const Header = defineComponent({
         ]}
         data-ui-header=""
       >
+        {/* Chromium 125 会以查询容器为定位基准，且无法将嵌套的渐变规则应用于伪元素。 */}
+        <div class="ui-header__backdrop" data-ui-header-backdrop="" aria-hidden="true" />
         <div
           class="ui-header__content @container flex min-w-0 items-center justify-between gap-2 overflow-x-clip overflow-y-visible px-[var(--ui-header-gutter,calc(var(--spacing)*6))] py-2"
           data-ui-header-content=""

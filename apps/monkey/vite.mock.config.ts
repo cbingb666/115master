@@ -2,10 +2,10 @@ import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { dirname, resolve, sep } from 'node:path'
 import { playerCoreMetadataPlugin, resolveLibmediaEntry } from '@115master/player-drivers/vite'
-import tailwindcss from '@tailwindcss/vite'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { defineConfig } from 'vite'
 import svgLoader from 'vite-svg-loader'
+import { tailwindcss } from './plugins/tailwind.ts'
 import { CDN_BASE_URL } from './src/constants/index.ts'
 
 const mock = resolve(import.meta.dirname, 'dev/mock')

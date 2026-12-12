@@ -2,7 +2,6 @@ import type { UserConfig } from 'vite'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { playerCoreMetadataPlugin } from '@115master/player-drivers/vite'
-import tailwindcss from '@tailwindcss/vite'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { visualizer } from 'rollup-plugin-visualizer'
 import { defineConfig } from 'vite'
@@ -11,6 +10,7 @@ import svgLoader from 'vite-svg-loader'
 import PKG from './package.json' with { type: 'json' }
 import { devSpaceInviteInstaller } from './plugins/dev-space-invite.ts'
 import { devConfig } from './plugins/dev.ts'
+import { tailwindcss } from './plugins/tailwind.ts'
 
 // eslint-disable-next-line node/prefer-global/process
 const env = process.env

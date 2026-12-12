@@ -1,26 +1,23 @@
 @layer components {
-  .ui-header__content {
-    &::before {
-      content: '';
-      position: absolute;
-      top: calc(-1 * var(--ui-header-offset, calc(var(--spacing) * 2)));
-      right: 0;
-      bottom: 0;
-      left: 0;
-      z-index: var(--ui-z-under);
-      pointer-events: none;
-      opacity: 0;
-      --ui-scroll-fade-color: oklch(15% 0.01 260);
-      --ui-scroll-fade-opacity: 30%;
+  .ui-header__backdrop {
+    position: absolute;
+    top: calc(-1 * var(--ui-header-offset, calc(var(--spacing) * 2)));
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: var(--ui-z-under);
+    pointer-events: none;
+    opacity: 0;
+    --ui-scroll-fade-color: oklch(15% 0.01 260);
+    --ui-scroll-fade-opacity: 30%;
 
-      @apply ui-scroll-fade-surface;
-      animation: ui-header-backdrop var(--ui-ease-linear) both;
-      animation-timeline: scroll(root);
-      animation-range: 0 15vh;
-    }
+    @apply ui-scroll-fade-surface;
+    animation: ui-header-backdrop var(--ui-ease-linear) both;
+    animation-timeline: scroll(root);
+    animation-range: 0 15vh;
   }
 
-  [data-theme='light'] .ui-header__content::before {
+  [data-theme='light'] .ui-header__backdrop {
     --ui-scroll-fade-color: oklch(100% 0 0);
     --ui-scroll-fade-opacity: 60%;
   }

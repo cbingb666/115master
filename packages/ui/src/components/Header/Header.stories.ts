@@ -1,5 +1,6 @@
 import type { HeaderProps } from '@115master/ui'
 import { Button, Header, HeaderEnd, HeaderStart } from '@115master/ui'
+import { expect } from 'storybook/test'
 import preview from '../../../.storybook/preview'
 
 const meta = preview.meta({
@@ -86,4 +87,17 @@ export const StickyScroll = meta.story({
       </div>
     `,
   }),
+})
+
+StickyScroll.test('anchors the fade to the full header including its bottom padding', async ({ canvasElement }) => {
+  const header = canvasElement.querySelector<HTMLElement>('[data-ui-header]')
+  const backdrop = header?.querySelector<HTMLElement>('[data-ui-header-backdrop]')
+  if (!header || !backdrop)
+    throw new Error('Header did not render its scroll backdrop')
+
+  await expect(backdrop.offsetParent).toBe(header)
+  await expect(backdrop.getBoundingClientRect().bottom).toBe(header.getBoundingClientRect().bottom)
+  const style = getComputedStyle(backdrop)
+  await expect(style.backgroundImage).toContain('linear-gradient(')
+  await expect(style.pointerEvents).toBe('none')
 })

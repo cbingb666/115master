@@ -110,7 +110,7 @@
   scroll-timeline-axis: block;
 }
 
-.drive-page--split .drive-header [data-ui-header-content]::before {
+.drive-page--split .drive-header [data-ui-header-backdrop] {
   animation-timeline: --drive-page-scroll;
 }
 
@@ -123,7 +123,10 @@
     overflow-x: visible;
   }
 
-  [data-ui-header-content]::before {
+  [data-ui-header-backdrop] {
+    --ui-scroll-fade-color: var(--color-base-100);
+    --ui-scroll-fade-solid: 55%;
+    --ui-scroll-fade-opacity: 100%;
     left: calc(-1 * var(--sider-width));
     bottom: -3rem;
     opacity: 0;
@@ -170,7 +173,7 @@
 }
 
 @supports not (animation-timeline: scroll()) {
-  .drive-header [data-ui-header-content]::before {
+  .drive-header [data-ui-header-backdrop] {
     bottom: -1.5rem;
     opacity: 1;
     animation: none;
@@ -178,7 +181,7 @@
 }
 
 @supports not (timeline-scope: --drive-page-scroll) {
-  .drive-page--split .drive-header [data-ui-header-content]::before {
+  .drive-page--split .drive-header [data-ui-header-backdrop] {
     bottom: -1.5rem;
     opacity: 1;
     animation: none;
@@ -223,15 +226,6 @@
   &[data-app-drive-bottom]::before {
     opacity: 1;
   }
-}
-
-/* 实色衬底向内容一侧渐隐，不采样或模糊背后的文件内容。 */
-.drive-header [data-ui-header-content]::before {
-  --ui-scroll-fade-color: var(--color-base-100);
-  --ui-scroll-fade-solid: 55%;
-  --ui-scroll-fade-opacity: 100%;
-
-  @apply ui-scroll-fade-surface;
 }
 
 .drive-bottom-dock::before {
