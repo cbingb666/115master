@@ -5,10 +5,11 @@ import type { JavInfo } from '@/utils/jav/jav'
 import type { ImageInfo } from '@/utils/nfo'
 import { ModalHost } from '@115master/ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick } from 'vue'
+import { createApp, h, nextTick, shallowRef } from 'vue'
 import { useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
 import { JAV_SOURCE } from '@/utils/jav/jav'
 import { JavBus } from '@/utils/jav/javBus'
+import { getNfoDetails } from '@/utils/nfoDetails'
 import MovieInfo from '../index'
 
 const mocks = vi.hoisted(() => ({
@@ -430,4 +431,68 @@ it('支持垂直来源标签页的 ARIA 属性与方向键导航', async () => {
   expect(document.activeElement).toBe(tabs[tabs.length - 2])
 
   root.remove()
+})
+
+it('默认显示 NFO，更新详情时保留用户选择的在线来源', async () => {
+  const root = document.createElement('div')
+  const nfo = shallowRef(getNfoDetails({ title: '河岸', plot: '雨停了。' }, []))
+  const app = createApp({
+    setup() {
+      const movieInfo = useDataMovieInfo()
+      movieInfo.sources[0].info.error.value = new Error('在线来源不可用')
+      return () => h(ModalHost, () => h(MovieInfo, { movieInfo, nfo: nfo.value }))
+    },
+  })
+  app.mount(root)
+  apps.push(app)
+  const tabs = () => [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+  expect(tabs().map(tab => tab.textContent)).toEqual(['NFO', 'JavDB', 'JavBus'])
+  expect(root.textContent).toContain('雨停了。')
+  tabs()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+  await nextTick()
+  expect(root.textContent).toContain('影片信息错误')
+  nfo.value = getNfoDetails({ title: '河岸', plot: '雨停了。', year: '2025' }, [])
+  await nextTick()
+  expect(tabs()[1]?.getAttribute('aria-selected')).toBe('true')
+  tabs()[0]!.click()
+  await nextTick()
+  expect(root.textContent).toContain('2025')
+})
+
+it('在 NFO 与在线来源间共用片名、头像、时长和类别排版', async () => {
+  const root = document.createElement('div')
+  const movie = {
+    title: '河岸',
+    actors: [{ name: '示例演员', role: '旅人' }],
+    runtime: 108,
+    genres: [{ name: '悬疑' }],
+    directors: [{ name: '示例导演' }],
+  }
+  const app = createApp({
+    setup() {
+      const movieInfo = useDataMovieInfo()
+      movieInfo.sources[0].info.state.value = {
+        ...movie,
+        provider: { name: JAV_SOURCE.JAVDB, baseUrl: 'https://example.test', detailUrl: 'https://example.test/film', searchUrl: '' },
+      }
+      const nfo = getNfoDetails(movie, [])
+      return () => h(ModalHost, () => h(MovieInfo, { movieInfo, nfo }))
+    },
+  })
+  app.mount(root)
+  apps.push(app)
+  function checkLayout() {
+    expect(root.querySelector('h3')?.textContent).toBe('河岸')
+    expect(root.querySelector('.avatar img')?.getAttribute('alt')).toBe('示例演员')
+    expect(root.querySelector('.badge')?.textContent).toBe('悬疑')
+    expect(root.textContent).toContain('1小时 48分钟')
+  }
+  checkLayout()
+  expect(root.textContent).toContain('示例演员（旅人）')
+  expect(root.textContent).toContain('编号-')
+  expect(root.querySelector('a')).toBeNull()
+  root.querySelector<HTMLButtonElement>('[data-app-movie-info-source="JavDB"]')!.click()
+  await nextTick()
+  checkLayout()
+  expect(root.querySelector('a')?.href).toBe('https://example.test/film')
 })

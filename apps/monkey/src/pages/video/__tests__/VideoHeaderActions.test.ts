@@ -246,6 +246,7 @@ vi.mock('@/hooks/videoThumbnails/useVideoThumbnails', async () => {
 // 文件操作用例不进入网盘字幕选择器。
 vi.mock('../useSubtitleImport', () => ({ useSubtitleImport: () => ({ pick: vi.fn() }) }))
 vi.mock('../data/useSubtitlesData', () => ({ searchOnlineSubtitles: vi.fn(), useDataSubtitles: () => ({ state: [], isLoading: false, isReady: true, execute: vi.fn(), clear: vi.fn() }) }))
+vi.mock('../data/useVideoNfo', () => ({ useVideoNfo: () => ({ details: { value: undefined }, loading: { value: false } }) }))
 vi.mock('../data/useDataMovieInfo', () => ({ useDataMovieInfo: () => ({ sources: [], load: vi.fn(), clear: vi.fn() }) }))
 vi.mock('../data/useDataFileInfo', () => ({
   useDataFileInfo: () => ({

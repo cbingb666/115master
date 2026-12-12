@@ -66,6 +66,7 @@ import { useDataMovieInfo } from './data/useDataMovieInfo'
 import { useDataPlaylist } from './data/useDataPlaylist'
 import { useParamsVideoPage } from './data/useParamsVideoPage'
 import { searchOnlineSubtitles, useDataSubtitles } from './data/useSubtitlesData'
+import { useVideoNfo } from './data/useVideoNfo'
 import { invalidateVideoSources, useDataVideoSources } from './data/useVideoSource'
 import { takeVideoPreviewHandoff } from './data/videoPreviewHandoff'
 import { videoDriverOptions } from './driverOptions'
@@ -241,6 +242,12 @@ export default defineComponent({
       pickCode: params.pickCode,
       currentItem,
       thumbnailUnsupported,
+    })
+    const nfo = useVideoNfo(() => {
+      if (!showPlayerMovieInfo.value || !fileReady.value)
+        return
+      const { file_id, parent_id, file_name } = DataFileInfo.state
+      return { file_id, parent_id, file_name }
     })
     const currentMovieCode = computed(() => {
       if (!fileReady.value || !DataFileInfo.state.file_name)
@@ -1162,7 +1169,14 @@ export default defineComponent({
             overlayId={movieInfoOverlayId}
             setScrollElement={setMovieInfoScrollElement}
           >
-            <MovieInfo movieInfo={movieInfo} data-movie-info-panel="" />
+            <MovieInfo
+              key={fileId.value}
+              movieInfo={movieInfo}
+              nfo={nfo.details.value}
+              nfoLoading={nfo.loading.value}
+              onlineEnabled={!!currentMovieCode.value}
+              data-movie-info-panel=""
+            />
           </MovieInfoOverlay>
         )}
       </div>
