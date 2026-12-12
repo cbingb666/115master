@@ -179,6 +179,16 @@ export function useDriveList(options: UseDriveListOptions) {
     }
   }
 
+  function trimEmptyTail(list: DriveListPage[]) {
+    while (list.length > 1) {
+      const last = list[list.length - 1]!
+      if (last.items.length || (last.page - 1) * last.size < last.total)
+        break
+      list.pop()
+    }
+    return list
+  }
+
   async function load(reset: boolean, from = 1, reason: 'read' | 'move' = 'read') {
     if (disposed || (!enabled.value && reason === 'read'))
       return false
@@ -225,7 +235,7 @@ export function useDriveList(options: UseDriveListOptions) {
         }),
       }))
       if (currentMode === 'infinite')
-        pages.value = [...pages.value.filter(value => value.page < from), ...reconciled]
+        pages.value = trimEmptyTail([...pages.value.filter(value => value.page < from), ...reconciled])
       else
         page.value = reconciled[0]
       stale.value = undefined
@@ -323,7 +333,7 @@ export function useDriveList(options: UseDriveListOptions) {
       }
       if (page.value)
         page.value = update(page.value)
-      pages.value = pages.value.map(update)
+      pages.value = trimEmptyTail(pages.value.map(update))
       if (sorted && !remoteSort) {
         const sortedItems = [...items.value].sort((a, b) => {
           const top = Number(b.is_top === 1) - Number(a.is_top === 1)

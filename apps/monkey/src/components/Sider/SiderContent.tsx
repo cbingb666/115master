@@ -250,7 +250,7 @@ const SiderContent = defineComponent({
         <div
           ref={shortcutSort.viewport}
           v-scroll-fade={true}
-          class="-mr-2 min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto overscroll-y-none pr-2 [--sider-row-height:2.75rem] sm:[--sider-row-height:2.125rem] [&::-webkit-scrollbar]:hidden [@media(pointer:coarse)]:[--sider-row-height:2.75rem]"
+          class="-mr-2 min-h-0 flex-1 overflow-y-auto overscroll-y-none pr-2 [--sider-row-height:2.75rem] [scrollbar-width:none] sm:[--sider-row-height:2.125rem] [&::-webkit-scrollbar]:hidden [@media(pointer:coarse)]:[--sider-row-height:2.75rem]"
           data-ui-scrollbar-hidden=""
           role="region"
           aria-label="快捷入口和标签"

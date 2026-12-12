@@ -9,7 +9,7 @@ import { hlsSourceRequests } from '@/pages/video/data/videoSourceRequests'
 import { videoCoverCache } from '@/utils/cache'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
 import { drive115 } from '@/utils/drive115Instance'
-import { Scheduler, SchedulerError, TaskStatus } from '@/utils/scheduler'
+import { createScheduler } from '@/utils/scheduler'
 import { createVideoCoverResource, getCoverCacheGeneration, getRecentVideoCover } from './memory'
 
 /** 最大宽度 */
@@ -19,15 +19,12 @@ const MAX_WIDTH = 1280
 const MAX_HEIGHT = 1280
 
 /** 播放源检查不与分片下载、解码共用并发名额。 */
-const videoSourceScheduler = new Scheduler<string>({ maxConcurrent: 3 })
+const videoSourceScheduler = createScheduler(3)
 const COVER_TIMEOUT_MS = 10_000
 const SCROLL_RETURN_GRACE_MS = 500
-let nextRunId = 0
 
 /** 视频封面调度器 */
-const videoCoverScheduler = new Scheduler<VideoCoverRaw[]>({
-  maxConcurrent: 3,
-})
+const videoCoverScheduler = createScheduler(3)
 
 /** 视频封面基础数据 */
 interface VideoCoverBase {
@@ -303,7 +300,6 @@ async function getVideoCover(url: string, times: number[], signal: AbortSignal):
 }
 
 interface CoverJob {
-  id: string
   controller: AbortController
   loading: ShallowRef<boolean>
   promise: Promise<ReturnType<typeof createVideoCoverResource>>
@@ -319,10 +315,6 @@ function cancelCoverJob(key: string, job: CoverJob) {
   coverJobs.delete(key)
   job.controller.abort()
   job.resume?.()
-  if (videoSourceScheduler.get(job.id)?.status === TaskStatus.Pending)
-    videoSourceScheduler.cancel(job.id)
-  if (videoCoverScheduler.get(job.id)?.status === TaskStatus.Pending)
-    videoCoverScheduler.cancel(job.id)
 }
 
 function releaseCoverJob(key: string, job: CoverJob, allowGrace: boolean) {
@@ -338,15 +330,15 @@ function releaseCoverJob(key: string, job: CoverJob, allowGrace: boolean) {
 }
 
 async function runCoverJob(key: string, job: CoverJob, request: CoverJobRequest) {
-  const { id, controller: { signal } } = job
+  const { controller: { signal } } = job
   const { pickCode, sha1, times, resourceKey, generation, refresh, cached } = request
   try {
     signal.throwIfAborted()
-    const url = await videoSourceScheduler.add(async () => {
+    const url = await videoSourceScheduler(async () => {
       signal.throwIfAborted()
       job.loading.value = true
       return withCoverTimeout(requestSignal => getCoverSource(pickCode, requestSignal), signal)
-    }, { id, immediate: true, action: 'push' })
+    }, signal)
 
     signal.throwIfAborted()
     job.loading.value = false
@@ -358,11 +350,11 @@ async function runCoverJob(key: string, job: CoverJob, request: CoverJobRequest)
       signal.throwIfAborted()
     }
     const missing = [...new Set(times)].filter(time => !cached.has(time))
-    const generated = await videoCoverScheduler.add(() => {
+    const generated = await videoCoverScheduler(() => {
       signal.throwIfAborted()
       job.loading.value = true
       return getVideoCover(url, missing, signal)
-    }, { id, immediate: true, action: 'push' })
+    }, signal)
     signal.throwIfAborted()
 
     const currentCache = generation === getCoverCacheGeneration()
@@ -383,8 +375,6 @@ async function runCoverJob(key: string, job: CoverJob, request: CoverJobRequest)
   }
   finally {
     clearTimeout(job.cancelTimer)
-    videoSourceScheduler.remove(id)
-    videoCoverScheduler.remove(id)
     if (coverJobs.get(key) === job)
       coverJobs.delete(key)
   }
@@ -502,7 +492,6 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
           if (!refresh && scrolling.value)
             return
           const newJob: CoverJob = {
-            id: `cover_${++nextRunId}`,
             controller: new AbortController(),
             loading: shallowRef(false),
             users: 0,
@@ -531,7 +520,7 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
           lease.value = resource.acquire()
       }
       catch (cause) {
-        if (activeLoad === load && !(cause instanceof SchedulerError.TaskCancelled))
+        if (activeLoad === load && !activeJob.value?.controller.signal.aborted)
           error.value = normalizeError(cause)
       }
       finally {

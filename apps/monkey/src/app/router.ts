@@ -39,7 +39,7 @@ function legacyRedirect() {
   const pickCode = new URLSearchParams(window.location.search).get('pick_code')
   if (!pickCode)
     return
-  history.replaceState(null, '', `${MASTER_BASE_URL}/#/video/${pickCode}`)
+  history.replaceState(null, '', `${MASTER_BASE_URL}/#/video/${encodeURIComponent(pickCode)}`)
 }
 
 const isOfficialPage = window.location.host === new URL(MASTER_BASE_URL).host
