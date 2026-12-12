@@ -2,7 +2,6 @@ import type { Drive115Response } from '../../core/response.ts'
 import type { HandleOptions } from '../base.ts'
 import type { Req, Res } from './index.ts'
 import { Drive115Error, Drive115ErrorCode } from '../../core/error.ts'
-import { parseJsonResponse } from '../../core/response.ts'
 import { URL_115 } from '../../share/constant.ts'
 import { BaseApiClient } from '../base.ts'
 import { SCORE_FILES_BATCH_SIZE } from './req.ts'
@@ -40,8 +39,9 @@ export class FileApiClient extends BaseApiClient {
       this.fetchRequest.get(new URL('/category/get', URL_115.WEB_API).href, {
         params: { aid: 1, ...params },
         signal,
-      }).then(response => response.json()),
+      }),
       FileInfoResponseSchema,
+      { signal },
     )
   }
 
@@ -56,7 +56,7 @@ export class FileApiClient extends BaseApiClient {
             limit: params.limit ?? 115,
           },
         },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -84,7 +84,7 @@ export class FileApiClient extends BaseApiClient {
             search_value: '',
           },
         },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -105,7 +105,7 @@ export class FileApiClient extends BaseApiClient {
 
   /** 获取文件列表，主接口失败时回退到 APS 接口 */
   async getFilesWithFallback(params: Req.GetFiles, signal?: AbortSignal): Promise<Drive115Response<Res.Files>> {
-    const primary = await this.handle<Res.Files>(this.getFilesRaw(params, signal))
+    const primary = await this.handle<Res.Files>(this.getFilesRaw(params, signal), undefined, { signal })
     if (primary.state)
       return primary
     if (signal?.aborted)
@@ -116,6 +116,8 @@ export class FileApiClient extends BaseApiClient {
 
     const fallback = await this.handle<Res.Files>(
       this.apsGetNatsortFilesRaw(params, primary.order, primary.is_asc, signal),
+      undefined,
+      { signal },
     )
     if (fallback.state)
       return fallback
@@ -133,7 +135,7 @@ export class FileApiClient extends BaseApiClient {
 
   /** 获取文件列表 */
   async getFiles(params: Req.GetFiles, signal?: AbortSignal): Promise<Drive115Response<Res.Files>> {
-    return this.handle<Res.Files>(this.getFilesRaw(params, signal))
+    return this.handle<Res.Files>(this.getFilesRaw(params, signal), undefined, { signal })
   }
 
   /** 获取播放列表 */
@@ -173,7 +175,9 @@ export class FileApiClient extends BaseApiClient {
           params,
           ...(options?.signal !== undefined ? { signal: options.signal } : {}),
         },
-      ).then(parseJsonResponse),
+      ),
+      undefined,
+      options,
     )
   }
 
@@ -190,11 +194,9 @@ export class FileApiClient extends BaseApiClient {
           ...(options?.keepalive !== undefined ? { keepalive: options.keepalive } : {}),
           ...(options?.signal !== undefined ? { signal: options.signal } : {}),
         },
-      ).then(parseJsonResponse),
+      ),
       undefined,
-      options?.silentGlobalError !== undefined
-        ? { silentGlobalError: options.silentGlobalError }
-        : undefined,
+      options,
     )
   }
 
@@ -204,7 +206,7 @@ export class FileApiClient extends BaseApiClient {
       this.fetchRequest.post(
         new URL('/files/star', URL_115.WEB_API).href,
         { data: params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -214,7 +216,7 @@ export class FileApiClient extends BaseApiClient {
       this.fetchRequest.get(
         new URL('/movies/subtitle', URL_115.WEB_API).href,
         { params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -224,7 +226,7 @@ export class FileApiClient extends BaseApiClient {
       this.fetchRequest.get(
         new URL('/files/index_info', URL_115.WEB_API).href,
         { params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -234,7 +236,7 @@ export class FileApiClient extends BaseApiClient {
       this.fetchRequest.post(
         new URL('/files/order', URL_115.WEB_API).href,
         { data: params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -244,7 +246,7 @@ export class FileApiClient extends BaseApiClient {
       this.fetchRequest.post(
         new URL('/files/batch_rename', URL_115.WEB_API).href,
         { data: params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -254,7 +256,7 @@ export class FileApiClient extends BaseApiClient {
       this.fetchRequest.post(
         new URL('/files/add', URL_115.WEB_API).href,
         { data: params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -264,7 +266,7 @@ export class FileApiClient extends BaseApiClient {
       this.fetchRequest.post(
         new URL('/rb/delete', URL_115.WEB_API).href,
         { data: params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -274,7 +276,7 @@ export class FileApiClient extends BaseApiClient {
       this.fetchRequest.get(
         new URL('/rb', URL_115.WEB_API).href,
         { params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -284,7 +286,7 @@ export class FileApiClient extends BaseApiClient {
       this.fetchRequest.post(
         new URL('/rb/revert', URL_115.WEB_API).href,
         { data: params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -294,7 +296,7 @@ export class FileApiClient extends BaseApiClient {
       this.fetchRequest.post(
         new URL('/rb/clean', URL_115.WEB_API).href,
         { data: params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -304,7 +306,7 @@ export class FileApiClient extends BaseApiClient {
       this.fetchRequest.post(
         new URL('/rb/clean', URL_115.WEB_API).href,
         { data: params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -314,7 +316,7 @@ export class FileApiClient extends BaseApiClient {
       this.fetchRequest.get(
         new URL('/rb/rb_info', URL_115.WEB_API).href,
         { params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -324,7 +326,7 @@ export class FileApiClient extends BaseApiClient {
       this.fetchRequest.post(
         new URL('/files/move', URL_115.WEB_API).href,
         { data: params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -334,7 +336,7 @@ export class FileApiClient extends BaseApiClient {
       this.fetchRequest.get(
         new URL('/files/move_progress', URL_115.WEB_API).href,
         { params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -344,7 +346,9 @@ export class FileApiClient extends BaseApiClient {
       this.fetchRequest.get(
         new URL('/files/search', URL_115.WEB_API).href,
         { params, signal },
-      ).then(r => r.json()),
+      ),
+      undefined,
+      { signal },
     )
   }
 
@@ -354,7 +358,7 @@ export class FileApiClient extends BaseApiClient {
       this.fetchRequest.post(
         new URL('/files/top', URL_115.WEB_API).href,
         { data: params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -382,7 +386,9 @@ export class FileApiClient extends BaseApiClient {
             score: params.score,
           },
           ...(signal ? { signal } : {}),
-        }).then(r => r.json()),
+        }),
+        undefined,
+        { signal },
       )
       if (!response.state)
         return response
@@ -397,7 +403,7 @@ export class FileApiClient extends BaseApiClient {
       this.fetchRequest.post(
         new URL('/category/shortcut', URL_115.WEB_API).href,
         { data: params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -407,7 +413,7 @@ export class FileApiClient extends BaseApiClient {
     isAsc?: number,
     signal?: AbortSignal,
   ) {
-    const response = await this.fetchRequest.get(
+    return this.fetchRequest.get(
       new URL('/natsort/files.php', URL_115.APS).href,
       {
         signal,
@@ -418,14 +424,12 @@ export class FileApiClient extends BaseApiClient {
         },
       },
     )
-    return response.json()
   }
 
   private async getFilesRaw(params: Req.GetFiles, signal?: AbortSignal) {
-    const response = await this.fetchRequest.get(
+    return this.fetchRequest.get(
       new URL('/files', URL_115.WEB_API).href,
       { params, signal },
     )
-    return response.json()
   }
 }

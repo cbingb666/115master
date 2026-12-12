@@ -2,6 +2,24 @@ function enc(s: string): Uint8Array {
   return new TextEncoder().encode(s)
 }
 
+function escapeHeader(value: string) {
+  return value.replace(/"/g, '%22').replace(/\r/g, '%0D').replace(/\n/g, '%0A')
+}
+
+function multipartHeaders(fields: Array<{ name: string, value: string }>, filename: string, boundary: string) {
+  if (!boundary || /[\r\n]/.test(boundary))
+    throw new TypeError('Invalid multipart boundary')
+  const fieldChunks = fields.map(
+    f => enc(`--${boundary}\r\nContent-Disposition: form-data; name="${escapeHeader(f.name)}"\r\n\r\n${f.value}\r\n`),
+  )
+  const fileHeader = enc(
+    `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${escapeHeader(filename)}"\r\nContent-Type: application/octet-stream\r\n\r\n`,
+  )
+  const trailer = enc(`\r\n--${boundary}--\r\n`)
+
+  return { fieldChunks, fileHeader, trailer }
+}
+
 /**
  * 构建 multipart/form-data 流式正文
  *
@@ -16,13 +34,7 @@ export function multipartStream(
   filename: string,
   boundary: string,
 ): ReadableStream<Uint8Array> {
-  const fieldChunks = fields.map(
-    f => enc(`--${boundary}\r\nContent-Disposition: form-data; name="${f.name}"\r\n\r\n${f.value}\r\n`),
-  )
-  const fileHeader = enc(
-    `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: application/octet-stream\r\n\r\n`,
-  )
-  const trailer = enc(`\r\n--${boundary}--\r\n`)
+  const { fieldChunks, fileHeader, trailer } = multipartHeaders(fields, filename, boundary)
 
   let fieldIdx = 0
   let sentFileHeader = false
@@ -78,14 +90,6 @@ export function multipartBodySize(
   filename: string,
   boundary: string,
 ): number {
-  let size = 0
-  for (const f of fields) {
-    size += enc(`--${boundary}\r\nContent-Disposition: form-data; name="${f.name}"\r\n\r\n${f.value}\r\n`).length
-  }
-  size += enc(
-    `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: application/octet-stream\r\n\r\n`,
-  ).length
-  size += fileSize
-  size += enc(`\r\n--${boundary}--\r\n`).length
-  return size
+  const { fieldChunks, fileHeader, trailer } = multipartHeaders(fields, filename, boundary)
+  return fieldChunks.reduce((size, chunk) => size + chunk.length, fileSize + fileHeader.length + trailer.length)
 }

@@ -202,3 +202,10 @@ it.each(['original', 'hls'] as const)('首选 $0 可用时立即发布，后备�
   expect(sources.list.value.map(source => source.quality)).toEqual([99999, 1080])
   await expect(fallback).resolves.toHaveLength(1)
 })
+
+it('保留未知转码画质的原始名称', async () => {
+  api.download.mockRejectedValue(new Error('原画暂不可用'))
+  api.hls.mockResolvedValue([{ name: 'Demo', quality: 0, url: 'https://video.example/demo.m3u8' }])
+  const catalog = await loadVideoSources('demo', new AbortController().signal, 'preview')
+  expect(catalog.list).toMatchObject([{ name: 'Demo', displayQuality: 'Demo', quality: 0 }])
+})

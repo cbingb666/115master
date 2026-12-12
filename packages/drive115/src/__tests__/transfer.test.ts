@@ -47,6 +47,26 @@ it('uploads by digest when the server confirms an instant upload', async () => {
   expect(request.mock.calls.map(([url]) => new URL(url).hostname)).not.toContain('bucket.oss-cn-shenzhen.aliyuncs.com')
 })
 
+function uploadFields(cipher: ArrayBuffer) {
+  /** 115 对齐 16 字节的正文不附加整块填充。 */
+  const decipher = createDecipheriv('aes-128-cbc', Buffer.from('fb1a19d652f5aaf7bc651d0f69bf422f', 'hex'), Buffer.from('69bf422f49960550a0ad44ec3446cb4c', 'hex')).setAutoPadding(false)
+  const plain = Buffer.concat([decipher.update(Buffer.from(cipher)), decipher.final()])
+  const padding = plain[plain.length - 1]
+  const data = padding < 16 ? plain.subarray(0, plain.length - padding) : plain
+  return new URLSearchParams(data.toString('utf8'))
+}
+
+it('retains zero-length files and keeps userkey local to signature generation', async () => {
+  const { client, request } = server()
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 2, pickcode: 'instant' }))
+  await client.initialize({ filename: 'empty.txt', userid: '1', target: 'U_1_42', filesize: 0, fileid: 'DA39A3EE5E6B4B0D3255BFEF95601890AFD80709' })
+  const fields = uploadFields(request.mock.calls[1][1]?.body as ArrayBuffer)
+  expect(fields.get('filesize')).toBe('0')
+  expect(fields.has('userkey')).toBe(false)
+  expect(fields.get('sig')).toMatch(/^[A-F0-9]{40}$/)
+})
+
 it('answers the requested range challenge before declaring an instant upload', async () => {
   const { client, request } = server()
   request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
@@ -56,9 +76,7 @@ it('answers the requested range challenge before declaring an instant upload', a
   const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client })
   expect(await upload.start()).toMatchObject({ pickcode: 'verified', instant: true })
   const cipher = request.mock.calls[3][1]?.body as ArrayBuffer
-  const key = await crypto.subtle.importKey('raw', Uint8Array.from([251, 26, 25, 214, 82, 245, 170, 247, 188, 101, 29, 15, 105, 191, 66, 47]), 'AES-CBC', false, ['decrypt'])
-  const plain = await crypto.subtle.decrypt({ name: 'AES-CBC', iv: Uint8Array.from([105, 191, 66, 47, 73, 150, 5, 80, 160, 173, 68, 236, 52, 70, 203, 76]) }, key, cipher)
-  const fields = new URLSearchParams(new TextDecoder().decode(plain))
+  const fields = uploadFields(cipher)
   expect(fields.get('sign_val')).toBe('5B2505039AC5AF9E197F5DAD04113906A9CF9A2A')
 })
 
@@ -74,6 +92,12 @@ it('transfers parts to the server-assigned object and waits for registration', a
   const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client, onProgress: value => progress.push({ state: upload.state, completed: value.completed }) })
   expect(await upload.start()).toMatchObject({ pickcode: 'pending-pick', instant: false })
   expect(progress).toEqual([{ state: 'hashing', completed: 3 }, { state: 'uploading', completed: 0 }, { state: 'uploading', completed: 3 }])
+  expect(request.mock.calls[2][0]).toBe('https://uplb.115.com/3.0/gettoken.php')
+  for (const [url, options] of request.mock.calls.slice(3)) {
+    expect(new URL(url).origin).toBe('https://bucket.oss-cn-shenzhen.aliyuncs.com')
+    expect(options).toMatchObject({ credentials: 'omit', redirect: 'error' })
+    expect(new Headers(options?.headers).get('x-oss-security-token')).toBe(credentials.SecurityToken)
+  }
   expect(request.mock.calls[4][0]).toContain('/server/object?')
   expect(new Headers(request.mock.calls[5][1]?.headers).get('x-oss-callback')).toBe(btoa(initialized.callback.callback))
 })
@@ -450,4 +474,28 @@ it('does not retry an upload part when the transport policy blocks retry', async
   const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client })
   await expect(upload.start()).rejects.toThrow('request blocked')
   expect(request).toHaveBeenCalledTimes(5)
+})
+
+it.each(['near-expiry', 'ExpiredToken', 'SecurityTokenExpired'])('renews %s credentials before completing without retransmitting parts', async (reason) => {
+  const { client, request } = server()
+  const original = { ...credentials }
+  const tokens = vi.spyOn(client, 'credentials')
+    .mockResolvedValueOnce(original)
+    .mockResolvedValueOnce({ ...credentials, AccessKeyId: 'renewed' })
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
+  request.mockResolvedValueOnce(Response.json(initialized))
+  request.mockResolvedValueOnce(new Response('<UploadId>session</UploadId>'))
+  request.mockImplementationOnce(async () => {
+    if (reason === 'near-expiry')
+      original.Expiration = new Date(Date.now() + 30_000).toISOString()
+    return new Response('', { headers: { ETag: '"part1"' } })
+  })
+  if (reason !== 'near-expiry')
+    request.mockResolvedValueOnce(new Response(`<Error><Code>${reason}</Code></Error>`, { status: 403 }))
+  request.mockResolvedValueOnce(Response.json({ state: true, data: { pick_code: 'final', file_id: '900', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', file_size: '3', cid: '42' } }))
+  const upload = new MultipartUpload({ source: new BlobFileSource(new Blob(['abc'])), filename: 'a.txt', userid: '1', target: 'U_1_42', client })
+  await expect(upload.start()).resolves.toMatchObject({ pickcode: 'final' })
+  expect(tokens).toHaveBeenCalledTimes(2)
+  expect(request.mock.calls.filter(([, options]) => options?.method === 'PUT')).toHaveLength(1)
+  expect(new Headers(request.mock.calls.at(-1)?.[1]?.headers).get('authorization')).toMatch(/^OSS renewed:/)
 })

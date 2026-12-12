@@ -62,12 +62,12 @@ async function readSource(kind: SourceKind, pickCode: string, signal: AbortSigna
       const list = await (opening ?? hlsSourceRequests.get(pickCode, mode, signal))
       signal.throwIfAborted()
       return { list: list.filter(item => item.url).map(item => ({
-        name: `${item.quality}P`,
+        name: item.quality ? `${item.quality}P` : item.name,
         url: item.url,
         type: 'hls',
         extension: VIDEO_SOURCE_EXTENSION.m3u8,
         quality: item.quality,
-        displayQuality: Api.VideoApi.CONSTANT.QUALITY_NUM_MAP[item.quality as keyof typeof Api.VideoApi.CONSTANT.QUALITY_NUM_MAP],
+        displayQuality: Api.VideoApi.CONSTANT.QUALITY_NUM_MAP[item.quality as keyof typeof Api.VideoApi.CONSTANT.QUALITY_NUM_MAP] ?? item.name,
       })) }
     }
 

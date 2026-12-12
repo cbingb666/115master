@@ -3,11 +3,11 @@ import type { Drive115Response } from '../../core/response.ts'
 import type { Req, Res } from './index.ts'
 import type { UploadSession } from './multipart-upload.ts'
 import { Drive115Error, Drive115ErrorCode } from '../../core/error.ts'
-import { normalizeResponse } from '../../core/response.ts'
+import { normalizeResponse, parseJsonResponse, readCheckedText } from '../../core/response.ts'
 import { URL_115 } from '../../share/constant.ts'
 import { BaseApiClient } from '../base.ts'
 import { multipartBodySize, multipartStream } from './multipart.ts'
-import { ossSign } from './oss-multipart.ts'
+import { isOssHost, ossSign } from './oss-multipart.ts'
 import { MAX_UPLOAD_PAGINATION_PAGES, uploadPaginationSignal } from './pagination.ts'
 import { decode, encode } from './protocol.ts'
 
@@ -69,7 +69,7 @@ async function readOssError(response: Response) {
 export class UploadApiClient extends BaseApiClient {
   /** 分片请求使用与应用相同的跨域传输边界。 */
   async transfer(info: { bucket: string, object: string }, credentials: Res.StsToken, method: string, params: Record<string, string>, options: RequestOptions = {}) {
-    return this.checked(async () => {
+    return this.guard(async () => {
       if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(info.bucket) || !info.object || info.object.split('/').some(part => part === '.' || part === '..'))
         throw new Drive115Error('上传目标无效', Drive115ErrorCode.DecodeError)
       const date = new Date().toUTCString()
@@ -80,6 +80,8 @@ export class UploadApiClient extends BaseApiClient {
       })
       const response = await this.proApiRequest.request(`https://${info.bucket}.oss-cn-shenzhen.aliyuncs.com/${info.object.split('/').map(encodeURIComponent).join('/')}?${new URLSearchParams(params)}`, {
         ...options,
+        credentials: 'omit',
+        redirect: 'error',
         method,
         timeout: 120000,
         headers: { ...headers, Authorization: `OSS ${credentials.AccessKeyId}:${signature}` },
@@ -107,7 +109,7 @@ export class UploadApiClient extends BaseApiClient {
   }
 
   async registered(session: Pick<UploadSession, 'target' | 'pickcode' | 'sha1' | 'filesize' | 'filename'>, signal?: AbortSignal) {
-    return this.checked(async () => {
+    return this.guard(async () => {
       const cid = /^U_1_(\d+)$/.exec(session.target)?.[1]
       if (!cid)
         throw new Drive115Error('无效的上传目标', Drive115ErrorCode.Unknown)
@@ -118,7 +120,11 @@ export class UploadApiClient extends BaseApiClient {
       const searchWindow = 10_000
       for (let page = 0; page < MAX_UPLOAD_PAGINATION_PAGES && offset < searchWindow; page++) {
         paginationSignal.throwIfAborted()
-        const result: Drive115Response<{ count: number, offset?: number, data: { fid?: string, cid?: string | number, n?: string, pc?: string, sha?: string, s?: number | string }[] }> = normalizeResponse(await this.proApiRequest.get(`${URL_115.WEB_API}/files/search`, { signal: paginationSignal, params: { aid: 1, cid, search_value: session.sha1, offset, limit: Math.min(100, searchWindow - offset), type: 0, show_dir: 0 } }).then(r => r.json()))
+        const response = await this.proApiRequest.get(`${URL_115.WEB_API}/files/search`, {
+          signal: paginationSignal,
+          params: { aid: 1, cid, search_value: session.sha1, offset, limit: Math.min(100, searchWindow - offset), type: 0, show_dir: 0 },
+        })
+        const result: Drive115Response<{ count: number, offset?: number, data: { fid?: string, cid?: string | number, n?: string, pc?: string, sha?: string, s?: number | string }[] }> = normalizeResponse(await parseJsonResponse(response, paginationSignal), undefined, response)
         paginationSignal.throwIfAborted()
         if (!result.state || !Array.isArray(result.data) || !Number.isSafeInteger(Number(result.count)))
           throw new Drive115Error(result.message || '无法核对上传结果', Drive115ErrorCode.DecodeError)
@@ -153,38 +159,40 @@ export class UploadApiClient extends BaseApiClient {
   }
 
   async credentials(signal?: AbortSignal): Promise<Res.StsToken> {
-    return this.checked(async () => {
+    return this.guard(async () => {
       const response = await this.proApiRequest.get(`${URL_115.UPLB}/3.0/gettoken.php`, { signal })
-      const token = await response.json() as Res.StsToken
-      if (!response.ok || !token.AccessKeyId || !token.AccessKeySecret || !token.SecurityToken)
+      const token = await parseJsonResponse(response, signal) as Res.StsToken
+      if (!token?.AccessKeyId || !token.AccessKeySecret || !token.SecurityToken)
         throw new Drive115Error('无法获取上传凭证', Drive115ErrorCode.DecodeError)
       return token
     })
   }
 
   async account(userid: string, signal?: AbortSignal) {
-    return this.checked(async () => {
+    return this.guard(async () => {
       const response = await this.proApiRequest.get(`${URL_115.WEB_API}/files/uploadinfo`, { signal })
-      const account = await response.json()
-      if (!response.ok || String(account.user_id) !== userid || typeof account.userkey !== 'string')
+      const account = await parseJsonResponse(response, signal) as { user_id?: unknown, userkey?: unknown }
+      if (String(account?.user_id) !== userid || typeof account.userkey !== 'string')
         throw new Drive115Error('上传账号已变化，请重新登录', Drive115ErrorCode.SessionExpired)
-      return { userkey: account.userkey as string }
+      return { userkey: account.userkey }
     })
   }
 
   async initialize(params: Req.SampleInitUpload & { fileid: string, sign_key?: string, sign_val?: string }, signal?: AbortSignal) {
     const account = await this.account(params.userid, signal)
     const encoded = await encode({ ...params, userkey: account.userkey })
-    return this.handle<Res.Initialized>(this.postDecoded(`${URL_115.UPLB}/4.0/initupload.php?k_ec=${encodeURIComponent(encoded.ticket)}`, {
+    return this.guard(this.postDecoded(`${URL_115.UPLB}/4.0/initupload.php?k_ec=${encodeURIComponent(encoded.ticket)}`, {
       signal,
       body: encoded.body,
       responseType: 'arraybuffer',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': encoded.agent },
-    }, (response) => {
+    }, async (response, observe) => {
       if (!response.ok)
-        throw new Drive115Error(`上传初始化失败（HTTP ${response.status}）`, Drive115ErrorCode.NetworkError)
-      return decode(response)
-    }))
+        await readCheckedText(response, signal)
+      const raw = await decode(response)
+      observe(raw)
+      return normalizeResponse<Res.Initialized>(raw, undefined, response)
+    }), undefined, signal)
   }
 
   /**
@@ -330,14 +338,16 @@ export class UploadApiClient extends BaseApiClient {
     signal?.throwIfAborted()
 
     /** 表单中携带 115 回调，完成后必须取得实际登记结果。 */
+    if (!URL.canParse(info.host) || !isOssHost(new URL(info.host)))
+      throw new Drive115Error('上传目标无效', Drive115ErrorCode.DecodeError)
+    const options = { method: 'POST', credentials: 'omit', redirect: 'error', signal } as const
     const entries = Object.entries(this.buildOssParams(info))
     if (params.file instanceof Blob) {
       const form = new FormData()
       for (const [name, value] of entries)
         form.append(name, value)
       form.append('file', params.file, params.filename)
-      const resp = await this.proApiRequest.request(info.host, { method: 'POST', body: form, signal })
-      return parseOssResponse(resp)
+      return this.guard(this.proApiRequest.request(info.host, { ...options, body: form }).then(parseOssResponse), undefined, signal)
     }
 
     const boundary = `----WebKitFormBoundary${Math.random().toString(36).slice(2)}`
@@ -345,46 +355,42 @@ export class UploadApiClient extends BaseApiClient {
     const body = multipartStream(fields, params.file, params.filename, boundary)
     const cl = multipartBodySize(fields, fs, params.filename, boundary)
 
-    const resp = await this.proApiRequest.request(info.host, {
-      method: 'POST',
+    return this.guard(this.proApiRequest.request(info.host, {
+      ...options,
       body,
-      signal,
       headers: {
         'Content-Type': `multipart/form-data; boundary=${boundary}`,
         'Content-Length': String(cl),
       },
-    })
-    return parseOssResponse(resp)
+    }).then(parseOssResponse), undefined, signal)
   }
 
   /** OSS 和凭证返回形状不同，通过包装保留原值并复用统一错误边界。 */
   private async postUploadForm<T>(path: string, body: URLSearchParams, options: Pick<RequestOptions, 'signal'> = {}): Promise<T> {
-    const response = await this.fetchRequest.post(new URL(path, URL_115.UPLB).href, {
-      body: body.toString(),
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      ...options,
-    })
-    return response.json()
-  }
-
-  private async checked<T>(run: () => Promise<T>): Promise<T> {
-    const result = await this.handle<{ data: T }>(run().then(data => ({ state: true, data })))
-    return result.data
+    const signal = options.signal ?? undefined
+    return this.guard(async () => {
+      const response = await this.fetchRequest.post(new URL(path, URL_115.UPLB).href, {
+        body: body.toString(),
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        ...options,
+      })
+      return await parseJsonResponse(response, signal) as T
+    }, undefined, signal)
   }
 }
 
 /** 只有服务端回调返回的网盘身份才代表登记成功。 */
 async function parseOssResponse(resp: Response): Promise<Res.SampleCompleteUpload> {
-  if (!resp.ok)
-    throw new Drive115Error(`上传失败（HTTP ${resp.status}）`, Drive115ErrorCode.NetworkError)
   let raw: unknown
   try {
-    raw = await resp.json()
+    raw = await parseJsonResponse(resp)
   }
-  catch {
-    throw new Drive115Error('未取得网盘登记结果，请核对目标目录后重试', Drive115ErrorCode.DecodeError)
+  catch (error) {
+    if (error instanceof Drive115Error && error.code === Drive115ErrorCode.DecodeError)
+      throw new Drive115Error('未取得网盘登记结果，请核对目标目录后重试', Drive115ErrorCode.DecodeError)
+    throw error
   }
-  const result = normalizeResponse<Res.SampleCompleteUpload>(raw)
+  const result = normalizeResponse<Res.SampleCompleteUpload>(raw, undefined, resp)
   if (!result.state)
     throw new Drive115Error(result.message || '网盘登记失败', result.code)
   if (!result.data?.file_id || !result.data.pick_code)

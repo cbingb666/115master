@@ -13,7 +13,7 @@ export class ImageApiClient extends BaseApiClient {
       this.fetchRequest.get(
         new URL('/files/imglist', URL_115.WEB_API).href,
         { params },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -29,7 +29,7 @@ export class ImageApiClient extends BaseApiClient {
             data: encoded.data,
           },
         },
-      ).then(r => r.json()),
+      ),
     )
   }
 
@@ -39,7 +39,9 @@ export class ImageApiClient extends BaseApiClient {
       this.fetchRequest.get(
         new URL('/files/image', URL_115.WEB_API).href,
         { params, signal },
-      ).then(r => r.json()),
+      ),
+      undefined,
+      { signal },
     )
   }
 }
