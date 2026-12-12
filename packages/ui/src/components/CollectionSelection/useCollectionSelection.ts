@@ -263,7 +263,11 @@ export function useCollectionSelection<T>(options: CollectionSelectionOptions<T>
       }
       const from = Math.min(origin, index)
       const to = Math.max(origin, index)
-      items.slice(from, to + 1).forEach(candidate => options.selection.set(candidate, true))
+      const add = items.slice(from, to + 1)
+      if (options.selection.batch)
+        options.selection.batch({ add, remove: [] })
+      else
+        add.forEach(candidate => options.selection.set(candidate, true))
       return
     }
 

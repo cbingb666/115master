@@ -14,6 +14,7 @@ import {
   defineComponent,
   mergeProps,
   onBeforeUnmount,
+  onMounted,
   watch,
 } from 'vue'
 import { navigateMenu } from '../menuKeyboard'
@@ -134,12 +135,14 @@ export const ContextMenu = defineComponent({
       navigateMenu({ event, root: event.currentTarget, itemSelector })
     }
 
-    watch(() => props.open, (open) => {
-      if (open && !props.anchor) {
-        activate()
-        return
-      }
-      unlock()
+    onMounted(() => {
+      watch(() => props.open, (open) => {
+        if (open && !props.anchor) {
+          activate()
+          return
+        }
+        unlock()
+      }, { immediate: true })
     })
     onBeforeUnmount(unlock)
 

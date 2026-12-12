@@ -642,3 +642,16 @@ describe('popup leave lifecycle, overlap, and custom transitions', () => {
     }
   })
 })
+
+it('emits opened once for an initially open popup', async () => {
+  const onOpened = vi.fn()
+  const app = createApp({
+    setup: () => () => h(PopupHost, null, {
+      default: () => h(Popup, { 'open': true, 'point': { x: 0, y: 0 }, onOpened, 'aria-label': 'Preview' }),
+    }),
+  })
+  apps.push(app)
+  app.mount(document.createElement('div'))
+  await nextTick()
+  expect(onOpened).toHaveBeenCalledOnce()
+})

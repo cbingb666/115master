@@ -1,7 +1,7 @@
 import type { StatusFeedbackProps } from './StatusFeedback'
 
 type Feedback = Pick<StatusFeedbackProps, 'message'>
-  & Partial<Pick<StatusFeedbackProps, 'detailLabel' | 'onDetail'>>
+  & Partial<Pick<StatusFeedbackProps, 'detailLabel' | 'detailText'>>
 
 const media: Record<number, string> = {
   1: 'Aborted',
@@ -24,32 +24,6 @@ export function formatError(value: unknown): string {
   return String(value)
 }
 
-function copy(value: string) {
-  if (typeof navigator === 'undefined' || !navigator.clipboard)
-    return
-
-  try {
-    return navigator.clipboard.writeText(value)
-  }
-  catch {
-    return undefined
-  }
-}
-
-function show(error: Error) {
-  const detail = [
-    `[Error name]: ${error.name}`,
-    `[Error message]: ${error.message}`,
-    error.stack ? `[Error stack]: ${error.stack}` : undefined,
-  ].filter(Boolean).join('\n')
-
-  const copied = copy(detail)
-  alert(detail)
-  void copied
-    ?.then(() => alert('已将错误信息复制到剪贴板'))
-    .catch(() => {})
-}
-
 /** Adapts application errors to the UI Foundation status-feedback interface. */
 export function errorFeedback(value: unknown): Feedback {
   const message = formatError(value)
@@ -60,6 +34,6 @@ export function errorFeedback(value: unknown): Feedback {
   return {
     message,
     detailLabel: '查看错误',
-    onDetail: () => show(value),
+    detailText: value.stack || message,
   }
 }

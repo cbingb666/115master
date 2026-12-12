@@ -617,3 +617,11 @@ describe('useCollectionSelection', () => {
     expect(frames.size).toBe(0)
   })
 })
+
+it('uses a single batch for a Shift range', () => {
+  const view = setup(undefined, { batch: true })
+  const [a, , c] = view.nodes()
+  a.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true }))
+  c.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))
+  expect(view.batch).toHaveBeenCalledExactlyOnceWith({ add: view.items.value, remove: [] })
+})
