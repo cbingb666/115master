@@ -318,5 +318,7 @@ describe('official HOME file list preference gates', () => {
 
     loader.destroy()
     topHeader.destroy()
+    expect(inner.querySelector('.master-preview-switch-btn')).toBeNull()
+    expect(inner.querySelector('.master-offline-task-btn')).toBeNull()
   })
 })

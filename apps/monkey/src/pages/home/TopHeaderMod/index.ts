@@ -17,6 +17,7 @@ import 'iconify-icon'
  * 4. 添加预览切换开关
  */
 export class TopHeaderMod extends BaseMod {
+  private cleanups: Array<() => void> = []
   private stopWatchPreview: (() => void) | undefined
 
   constructor() {
@@ -34,6 +35,7 @@ export class TopHeaderMod extends BaseMod {
   destroy() {
     this.stopWatchPreview?.()
     this.stopWatchPreview = undefined
+    this.cleanups.splice(0).reverse().forEach(cleanup => cleanup())
   }
 
   /** 初始化 */
@@ -59,7 +61,9 @@ export class TopHeaderMod extends BaseMod {
       '.button[menu=\'offline_task\']',
     )
     if (downloadButton) {
-      downloadButton.remove()
+      const placeholder = document.createComment('offline_task')
+      downloadButton.replaceWith(placeholder)
+      this.cleanups.push(() => placeholder.replaceWith(downloadButton))
     }
   }
 
@@ -67,6 +71,7 @@ export class TopHeaderMod extends BaseMod {
   private addMasterOfflineTaskButton() {
     const button = this.createMasterOfflineTaskButton()
     this.topHeaderNode?.prepend(button)
+    this.cleanups.push(() => button.remove())
   }
 
   /** 创建 Master 离线任务按钮 */
@@ -91,6 +96,7 @@ export class TopHeaderMod extends BaseMod {
   private addPreviewSwitchButton() {
     const button = this.createPreviewSwitchButton()
     this.topHeaderNode?.append(button)
+    this.cleanups.push(() => button.remove())
   }
 
   /** 创建预览切换开关 */
@@ -125,6 +131,10 @@ export class TopHeaderMod extends BaseMod {
     )
     if (!tabNode || !contextMenuNode)
       return
+    const previous = contextMenuNode.style.left
+    this.cleanups.push(() => {
+      contextMenuNode.style.left = previous
+    })
     const tabRect = tabNode.getBoundingClientRect()
     contextMenuNode.style.left = `${tabRect.left}px`
   }
