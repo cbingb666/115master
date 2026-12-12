@@ -58,10 +58,13 @@ async function releaseArchive(signal: AbortSignal): Promise<Uint8Array> {
 async function loadDependency(url: string, signal: AbortSignal): Promise<Buffer> {
   const path = cacheFile(`require-${createHash('sha256').update(url).digest('hex')}.js`)
   const cached = await readFile(path).catch(() => undefined)
-  if (cached?.length)
+  const address = new URL(url)
+  const expected = address.hash
+  address.hash = ''
+  const matches = (body: Buffer) => !expected || expected === `#sha256-${createHash('sha256').update(body).digest('base64')}`
+  if (cached?.length && matches(cached))
     return cached
 
-  const address = new URL(url)
   const mirror = address.hostname === 'fastly.jsdelivr.net' ? 'cdn.jsdelivr.net' : 'fastly.jsdelivr.net'
   for (const hostname of [address.hostname, mirror]) {
     signal.throwIfAborted()
@@ -72,7 +75,7 @@ async function loadDependency(url: string, signal: AbortSignal): Promise<Buffer>
     }).catch(() => undefined)
     if (response?.ok) {
       const body = await response.arrayBuffer().then(value => Buffer.from(value), () => undefined)
-      if (body?.length && !body.toString('utf8', 0, 128).trimStart().startsWith('<')) {
+      if (body?.length && matches(body) && !body.toString('utf8', 0, 128).trimStart().startsWith('<')) {
         await saveCache(path, body)
         return body
       }
@@ -87,7 +90,7 @@ export async function prepareUserScript(script: Buffer, signal: AbortSignal): Pr
   if (start < 0 || end <= start)
     throw new InvalidUserScriptError('Missing userscript metadata')
   const header = script.subarray(0, end).toString('utf8')
-  const requireLine = /^([ \t]*\/\/[ \t]*@require[ \t]+)(https:\/\/(?:cdn|fastly)\.jsdelivr\.net\/npm\/(?:@[\w.-]+\/)?[\w.-]+@\d+\.\d+\.\d+(?:-[\w.-]+)?\/[\w%./-]+)([ \t]*\r?)$/gm
+  const requireLine = /^([ \t]*\/\/[ \t]*@require[ \t]+)(https:\/\/(?:cdn|fastly)\.jsdelivr\.net\/npm\/(?:@[\w.-]+\/)?[\w.-]+@\d+\.\d+\.\d+(?:-[\w.-]+)?\/[\w%./-]+(?:#\S*)?)([ \t]*\r?)$/gm
   const urls = new Set([...header.matchAll(requireLine)].map(match => match[2]!))
   const dependencies = new Map<string, string>()
   await Promise.all([...urls].map(async (url) => {
