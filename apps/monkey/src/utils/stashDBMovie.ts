@@ -1,4 +1,5 @@
 import type { Actor, NfoMovie } from './nfo'
+import { parseActorSex, parseProductionDate } from './nfo'
 
 export type StashDBMovie = NfoMovie & {
   provider: { name: 'StashDB', baseUrl: string, detailUrl: string }
@@ -11,13 +12,16 @@ export const STASH_DB_MOVIE_QUERY = `
       deleted
       fingerprints { hash algorithm }
       title
+      code
       release_date
+      production_date
       duration
       details
       director
       studio { id name }
-      performers { as performer { id name images { url } } }
-      tags { id name }
+      performers { as performer { id name gender images { url } } }
+      tags { id name description }
+      urls { url site { name } }
       images { url }
     }
   }
@@ -51,6 +55,21 @@ function imageUrls(images: unknown, baseUrl: string) {
       ? [url.href]
       : []
   })
+}
+
+function parseLinks(urls: unknown): NfoMovie['links'] {
+  const links = new Map<string, { name: string, url: string }>()
+  for (const item of list(urls)) {
+    const entry = record(item)
+    const value = text(entry?.url)
+    if (!value || !/^https?:\/\//i.test(value) || !URL.canParse(value))
+      continue
+    const url = new URL(value)
+    if (url.username || url.password || links.has(url.href))
+      continue
+    links.set(url.href, { name: text(record(entry?.site)?.name) ?? url.hostname, url: url.href })
+  }
+  return links.size ? [...links.values()] : undefined
 }
 
 export function parseStashDBMovie(groups: unknown, hash: string, baseUrl: string): StashDBMovie | undefined {
@@ -89,6 +108,7 @@ export function parseStashDBMovie(groups: unknown, hash: string, baseUrl: string
       name,
       url: performerId ? `${baseUrl}/performers/${performerId}` : undefined,
       thumb: imageUrls(performer?.images, baseUrl)[0],
+      sex: parseActorSex(text(performer?.gender)),
     }]
   })
   const tags = list(scene.tags).flatMap((value) => {
@@ -98,14 +118,16 @@ export function parseStashDBMovie(groups: unknown, hash: string, baseUrl: string
       return []
 
     const tagId = id(tag?.id)
-    return [{ name, url: tagId ? `${baseUrl}/tags/${tagId}` : undefined }]
+    return [{ name, url: tagId ? `${baseUrl}/tags/${tagId}` : undefined, description: text(tag?.description) }]
   })
   const fanart = [...new Set(imageUrls(scene.images, baseUrl))].map(url => ({ url }))
   return {
     kind: 'movie',
     uniqueIds: [{ type: 'stashdb', value: sceneId, default: true }],
+    code: text(scene.code),
     title: text(scene.title),
     premiered: date?.[0].length === 10 ? date[0] : undefined,
+    productionDate: parseProductionDate(text(scene.production_date)),
     year: date?.[1],
     runtime: typeof scene.duration === 'number' && Number.isSafeInteger(scene.duration) && scene.duration > 0
       ? Math.max(1, Math.round(scene.duration / 60))
@@ -115,6 +137,7 @@ export function parseStashDBMovie(groups: unknown, hash: string, baseUrl: string
     studios: studioName ? [{ name: studioName, url: studioId ? `${baseUrl}/studios/${studioId}` : undefined }] : undefined,
     actors: actors.length ? actors : undefined,
     tags: tags.length ? tags : undefined,
+    links: parseLinks(scene.urls),
     art: fanart.length ? { fanart } : undefined,
     provider: { name: 'StashDB', baseUrl, detailUrl: `${baseUrl}/scenes/${sceneId}` },
   }

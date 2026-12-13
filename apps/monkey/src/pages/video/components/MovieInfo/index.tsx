@@ -27,7 +27,7 @@ import MovieComments from './components/MovieComments'
 function renderField(label: string, value: VNodeChild, className?: string) {
   return (
     <div class={['flex gap-2 text-sm', className]}>
-      <span class="text-base-content/50 min-w-10 shrink-0">{label}</span>
+      <span class="text-base-content/50 min-w-[4em] shrink-0">{label}</span>
       <span class="flex min-w-0 flex-wrap items-center gap-2 [overflow-wrap:anywhere]">{value || '-'}</span>
     </div>
   )
@@ -35,9 +35,22 @@ function renderField(label: string, value: VNodeChild, className?: string) {
 
 function renderNamedItems(label: string, items?: NamedItem[], badge = false) {
   const classes = badge ? 'badge badge-neutral rounded-full' : undefined
-  const values = items?.map(item => item.url
-    ? <a key={item.name} href={item.url} target="_blank" class={classes ?? 'link'}>{item.name}</a>
-    : <span key={item.name} class={classes}>{item.name}</span>)
+  const values = items?.map((item) => {
+    if (!item.url)
+      return <span key={item.name} title={item.description} class={classes}>{item.name}</span>
+    return (
+      <a
+        key={item.url}
+        href={item.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={item.description ?? item.url}
+        class={classes ?? 'link'}
+      >
+        {item.name}
+      </a>
+    )
+  })
   return renderField(label, values?.length ? values : undefined, badge ? 'min-h-6' : undefined)
 }
 
@@ -198,26 +211,23 @@ export default defineComponent({
         return <Empty layout="page" title="未找到影片信息" />
 
       const { title, summary, movie: details } = nfo
-      const avNumber = getAvNumber(details)
-      const identifier = avNumber ?? nfo.ids
-      const copyId = details.uniqueIds?.length === 1 ? details.uniqueIds[0].value : identifier
-      const identifierField = (
-        <>
-          {online
-            ? <a href={online.provider.detailUrl} target="_blank" class="link">{identifier ?? source?.label}</a>
-            : identifier || '-'}
-          {copyId && <CopyButton text={copyId} />}
-        </>
+      const code = details.code || getAvNumber(details)
+      const detailUrl = online?.provider.detailUrl
+      const detailLink = detailUrl && (
+        <a href={detailUrl} target="_blank" rel="noopener noreferrer" class="link">
+          {code || title || source?.label}
+        </a>
       )
+      const heading = code ? title : detailLink || title
       const loadComments = online && source?.getCommentLoader?.(online)
       const artwork = nfo.artwork.filter(image => image.role !== 'actor')
       const previewClass = 'aspect-square overflow-hidden hover:opacity-80'
 
       return (
         <Fragment key={activeLabel.value}>
-          {(title || summary) && (
+          {(heading || summary) && (
             <header class="space-y-3">
-              {title && <h3 class="text-base-content app-file-name-wrap text-xl font-bold">{title}</h3>}
+              {heading && <h3 class="text-base-content app-file-name-wrap text-xl font-bold">{heading}</h3>}
               {summary && <p class="text-base-content/85 text-sm leading-6 wrap-anywhere whitespace-pre-wrap">{summary}</p>}
             </header>
           )}
@@ -227,17 +237,18 @@ export default defineComponent({
             </div>
           )}
           <div class="flex flex-col gap-3">
-            {renderField(avNumber ? '番号' : '编号', identifierField, 'min-h-6')}
-            {renderField('日期', details.premiered ?? details.year)}
+            {code && renderField(details.code ? '片商编号' : '番号', [detailLink || code, <CopyButton text={code} />], 'min-h-6')}
+            {renderField(details.productionDate ? '发行日期' : '日期', details.premiered ?? details.year)}
+            {details.productionDate && renderField('制作日期', details.productionDate)}
             {renderField('时长', format.duration(details.runtime))}
             {renderNamedItems('导演', details.directors)}
             {renderNamedItems('片商', details.studios)}
+            {!!details.links?.length && renderNamedItems('原始链接', details.links)}
             {renderNamedItems('系列', details.sets, true)}
             {renderNamedItems('类别', details.genres, true)}
             {nfo.episode && renderField('集数', nfo.episode)}
             {nfo.ratings && renderField('评分', nfo.ratings)}
             {nfo.kind && renderField('类型', nfo.kind)}
-            {avNumber && (details.uniqueIds?.length ?? 0) > 1 && renderField('编号', nfo.ids)}
             {nfo.originalTitle && renderField('原名', nfo.originalTitle)}
             {details.tagline && renderField('标语', details.tagline)}
             {!!details.writers?.length && renderNamedItems('编剧', details.writers)}

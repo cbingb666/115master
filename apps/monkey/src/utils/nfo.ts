@@ -15,6 +15,7 @@ export interface Rating {
 export interface NamedItem {
   name: string
   url?: string
+  description?: string
 }
 
 export interface Actor extends NamedItem {
@@ -50,6 +51,7 @@ export interface NfoMovie {
   streams?: NfoStream[]
   artwork?: (NfoImageRole & { name: string })[]
   uniqueIds?: UniqueId[]
+  code?: string
   title?: string
   originalTitle?: string
   sortTitle?: string
@@ -58,6 +60,7 @@ export interface NfoMovie {
   tagline?: string
   /** 发行日期，YYYY-MM-DD */
   premiered?: string
+  productionDate?: string
   /** 时长，单位为分钟 */
   runtime?: number
 
@@ -71,6 +74,7 @@ export interface NfoMovie {
   countries?: string[]
 
   mpaa?: string
+  links?: { name: string, url: string }[]
   trailer?: string
   ratings?: Rating[]
   userRating?: number
@@ -85,6 +89,27 @@ export interface NfoMovie {
 export interface NfoDocument {
   raw: string
   movie?: NfoMovie
+}
+
+export function parseProductionDate(value?: string): string | undefined {
+  if (!value || !/^(?!0000)\d{4}(?:-\d{2}){0,2}$/.test(value))
+    return undefined
+  const date = new Date(value)
+  if (Number.isFinite(date.getTime()) && date.toISOString().startsWith(value))
+    return value
+}
+
+export function parseActorSex(value?: string): Actor['sex'] {
+  switch (value?.toUpperCase()) {
+    case 'FEMALE':
+    case 'TRANSGENDER_FEMALE':
+      return 1
+    case 'MALE':
+    case 'TRANSGENDER_MALE':
+      return 0
+    default:
+      return undefined
+  }
 }
 
 function children(element: Element | undefined, name?: string) {
@@ -110,7 +135,10 @@ function flag(value: string | null) {
 function names(root: Element, tag: string, nested = 'name'): NamedItem[] {
   return children(root, tag).flatMap((element) => {
     const name = text(element, nested) ?? (element.childElementCount ? undefined : elementText(element))
-    return name ? [{ name }] : []
+    if (!name)
+      return []
+    const description = tag === 'tag' ? text(element, 'description') : undefined
+    return [description ? { name, description } : { name }]
   })
 }
 
@@ -182,7 +210,7 @@ export function parseNfo(raw: string): NfoDocument {
     const thumb = text(item, 'thumb')
     if (name && thumb)
       artwork.push({ role: 'actor', actor: name, name: thumb })
-    return name ? [{ name, role: text(item, 'role'), order: number(text(item, 'order')) }] : []
+    return name ? [{ name, role: text(item, 'role'), order: number(text(item, 'order')), sex: parseActorSex(text(item, 'gender')) }] : []
   })
 
   const streams = children(children(children(root, 'fileinfo')[0], 'streamdetails')[0]).flatMap((item): NfoStream[] => {
@@ -201,6 +229,7 @@ export function parseNfo(raw: string): NfoDocument {
     raw,
     movie: {
       kind,
+      code: text(root, 'code'),
       title: text(root, 'title'),
       originalTitle: text(root, 'originaltitle'),
       sortTitle: text(root, 'sorttitle'),
@@ -212,6 +241,7 @@ export function parseNfo(raw: string): NfoDocument {
       outline: text(root, 'outline'),
       tagline: text(root, 'tagline'),
       premiered: text(root, 'premiered') ?? text(root, 'releasedate') ?? text(root, 'aired') ?? text(root, 'released'),
+      productionDate: parseProductionDate(text(root, 'productiondate')),
       runtime: number(text(root, 'runtime')),
       directors: names(root, 'director'),
       writers: [...names(root, 'credits'), ...names(root, 'writer')],

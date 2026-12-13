@@ -18,6 +18,8 @@ export function getNfoDetails(movie: NfoMovie, artwork: NfoArtwork[]) {
   const ids = movie.uniqueIds?.map(id => id.type ? `${id.value}（${id.type}）` : id.value).join('、')
   const rows: [string, string | undefined][] = [
     ['编号', ids],
+    ['片商编号', movie.code],
+    ['制作日期', movie.productionDate],
     ['导演', names(movie.directors)],
     ['编剧', names(movie.writers)],
     ['演员', movie.actors?.map(actor => actor.role ? `${actor.name}（${actor.role}）` : actor.name).join('、')],
@@ -35,7 +37,7 @@ export function getNfoDetails(movie: NfoMovie, artwork: NfoArtwork[]) {
     streams.push([streamLabels[stream.type], [stream.codec, resolution, stream.language, channels].filter(Boolean).join(' · ')])
   }
   const fields = [...rows, ...streams].filter(([, value]) => value)
-  if (title || summary || episode || meta || ratings || movie.tagline || fields.length || artwork.length || movie.art?.fanart?.length)
+  if (title || summary || episode || meta || ratings || movie.tagline || fields.length || movie.links?.length || artwork.length || movie.art?.fanart?.length)
     return { title, kind, originalTitle, summary, episode, meta, ratings, ids, streams, rows: fields, movie, artwork }
 }
 
