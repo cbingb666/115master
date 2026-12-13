@@ -1,16 +1,29 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { clearVideoSourceRequests, originalSourceRequests } from '@/pages/video/data/videoSourceRequests'
 import { calculateStashDBOshash } from '../stashDBOshash'
 
-const boundary = vi.hoisted(() => ({ resolve: vi.fn(), get: vi.fn(), authorize: vi.fn() }))
+const boundary = vi.hoisted(() => ({
+  resolve: vi.fn(),
+  resolveWeb: vi.fn(),
+  handleError: vi.fn(),
+  get: vi.fn(),
+  getGM: vi.fn(),
+  authorize: vi.fn(),
+}))
 
-vi.mock('@/utils/drive115Instance', () => ({ drive115: { video: { getFileDownloadUrl: boundary.resolve } } }))
+vi.mock('@/utils/drive115Instance', () => ({
+  drive115: { video: { getFileDownloadUrl: boundary.resolve, webApiFilesDownload: boundary.resolveWeb } },
+  handleDrive115Error: boundary.handleError,
+}))
 vi.mock('@/pages/video', () => ({ setVideoCookie: boundary.authorize }))
+vi.mock('@/utils/request/gmRequest', () => ({ GMRequestInstance: { get: boundary.getGM } }))
 
 const chunkSize = 64 * 1024
 const size = 5 * 1024 ** 3 + 7
 const tailOffset = size - chunkSize
 const item = { pickCode: 'sample-video', size }
 const downloadUrl = 'https://download.example/video.mp4'
+const videoCdnUrl = 'https://video.115cdn.net/example.mp4'
 const authCookie = { name: 'video-auth', value: 'synthetic-value', expire: '2000000000' }
 
 function partialResponse(offset: number, value: number) {
@@ -25,12 +38,38 @@ function partialResponse(offset: number, value: number) {
 beforeEach(() => {
   vi.resetAllMocks()
   vi.stubGlobal('fetch', boundary.get)
+  vi.stubGlobal('location', new URL('https://115.com/'))
   boundary.resolve.mockResolvedValue({ file_size: String(size), url: { url: downloadUrl } })
   boundary.get.mockResolvedValueOnce(partialResponse(0, 1)).mockResolvedValueOnce(partialResponse(tailOffset, 2))
 })
 
 afterEach(() => {
+  clearVideoSourceRequests()
   vi.unstubAllGlobals()
+})
+
+it('复用播放页已经获取的原画地址', async () => {
+  await originalSourceRequests.get(item.pickCode, 'playback')
+  boundary.resolve.mockRejectedValue(new Error('Pro 暂不可用'))
+
+  await expect(calculateStashDBOshash(item, new AbortController().signal)).resolves.toBe('000000014000000a')
+
+  expect(boundary.resolve).toHaveBeenCalledOnce()
+  expect(boundary.resolveWeb).not.toHaveBeenCalled()
+})
+
+it('与播放页共用进行中的原画请求', async () => {
+  let resolve!: (value: { url: { url: string } }) => void
+  boundary.resolve.mockReturnValueOnce(new Promise(resolveDownload => resolve = resolveDownload))
+    .mockRejectedValue(new Error('Pro 暂不可用'))
+  const playback = originalSourceRequests.get(item.pickCode, 'playback')
+  await Promise.resolve()
+  const hash = calculateStashDBOshash(item, new AbortController().signal)
+  resolve({ url: { url: downloadUrl } })
+
+  await expect(hash).resolves.toBe('000000014000000a')
+  await playback
+  expect(boundary.resolve).toHaveBeenCalledOnce()
 })
 
 it('解析一次下载地址，只请求文件首尾两个有界分片', async () => {
@@ -38,7 +77,7 @@ it('解析一次下载地址，只请求文件首尾两个有界分片', async (
 
   await expect(calculateStashDBOshash(item, signal)).resolves.toBe('000000014000000a')
 
-  expect(boundary.resolve).toHaveBeenCalledExactlyOnceWith(item.pickCode, signal)
+  expect(boundary.resolve).toHaveBeenCalledOnce()
   expect(boundary.get).toHaveBeenCalledTimes(2)
   for (const [index, offset] of [0, tailOffset].entries()) {
     expect(boundary.get).toHaveBeenNthCalledWith(index + 1, downloadUrl, {
@@ -48,12 +87,12 @@ it('解析一次下载地址，只请求文件首尾两个有界分片', async (
     })
   }
   expect(boundary.authorize).not.toHaveBeenCalled()
+  expect(boundary.getGM).not.toHaveBeenCalled()
 })
 
 it('先为 HTTPS 视频 CDN 安装下载授权，再携带凭据读取分片', async () => {
-  const url = 'https://video.115cdn.net/example.mp4'
   const signal = new AbortController().signal
-  boundary.resolve.mockResolvedValue({ url: { url, auth_cookie: authCookie } })
+  boundary.resolve.mockResolvedValue({ url: { url: videoCdnUrl, auth_cookie: authCookie } })
 
   await expect(calculateStashDBOshash(item, signal)).resolves.toBe('000000014000000a')
 
@@ -63,10 +102,80 @@ it('先为 HTTPS 视频 CDN 安装下载授权，再携带凭据读取分片', a
     expirationDate: 2000000000,
   }, signal)
   expect(boundary.authorize).toHaveBeenCalledBefore(boundary.get)
-  expect(boundary.get).toHaveBeenNthCalledWith(1, url, expect.objectContaining({
+  expect(boundary.get).toHaveBeenNthCalledWith(1, videoCdnUrl, expect.objectContaining({
     credentials: 'include',
     headers: { Range: `bytes=0-${chunkSize - 1}` },
   }))
+})
+
+it.each([
+  [downloadUrl, 'same-origin'],
+  [videoCdnUrl, 'include'],
+] as const)('跨域请求 %s 遇到网络错误后用用户脚本读取首尾分片', async (url, credentials) => {
+  const signal = new AbortController().signal
+  boundary.resolve.mockResolvedValue({ url: { url, auth_cookie: authCookie } })
+  boundary.get.mockReset().mockRejectedValue(new TypeError('Failed to fetch'))
+  boundary.getGM.mockResolvedValueOnce(partialResponse(0, 1)).mockResolvedValueOnce(partialResponse(tailOffset, 2))
+
+  await expect(calculateStashDBOshash(item, signal)).resolves.toBe('000000014000000a')
+
+  expect(boundary.get).toHaveBeenCalledOnce()
+  expect(boundary.getGM).toHaveBeenCalledTimes(2)
+  for (const [index, offset] of [0, tailOffset].entries()) {
+    expect(boundary.getGM).toHaveBeenNthCalledWith(index + 1, url, {
+      signal,
+      headers: { Range: `bytes=${offset}-${offset + chunkSize - 1}` },
+      credentials,
+      redirect: 'follow',
+      responseType: 'arraybuffer',
+      maxResponseBytes: chunkSize,
+    })
+  }
+})
+
+it.each(['https://115.com/example.mp4', 'blob:https://115.com/example-video'])(
+  '保持 %s 的原生网络错误',
+  async (url) => {
+    const error = new TypeError('Failed to fetch')
+    boundary.resolve.mockResolvedValue({ url: { url } })
+    boundary.get.mockReset().mockRejectedValue(error)
+
+    await expect(calculateStashDBOshash(item, new AbortController().signal)).rejects.toBe(error)
+    expect(boundary.getGM).not.toHaveBeenCalled()
+  },
+)
+
+it('原生请求取消时停止读取，即使请求以网络错误结束', async () => {
+  const controller = new AbortController()
+  const reason = new DOMException('取消读取', 'AbortError')
+  boundary.get.mockReset().mockImplementationOnce(async () => {
+    controller.abort(reason)
+    throw new TypeError('Failed to fetch')
+  })
+
+  await expect(calculateStashDBOshash(item, controller.signal)).rejects.toBe(reason)
+  expect(boundary.getGM).not.toHaveBeenCalled()
+})
+
+it('用户脚本请求的 206 响应也必须提供准确的范围', async () => {
+  boundary.get.mockReset().mockRejectedValue(new TypeError('Failed to fetch'))
+  boundary.getGM.mockResolvedValue(new Response(new Uint8Array(chunkSize), {
+    status: 206,
+    headers: { 'Content-Length': String(chunkSize) },
+  }))
+
+  await expect(calculateStashDBOshash(item, new AbortController().signal)).rejects.toThrow('OSHASH 文件分片响应无效（HTTP 206）')
+  expect(boundary.getGM).toHaveBeenCalledOnce()
+})
+
+it('用户脚本请求失败时报错且隐藏下载地址', async () => {
+  boundary.get.mockReset().mockRejectedValue(new TypeError('Failed to fetch'))
+  boundary.getGM.mockRejectedValue(Object.assign(new Error(`下载失败 ${downloadUrl}`), { url: downloadUrl }))
+
+  const result = calculateStashDBOshash(item, new AbortController().signal)
+  await expect(result).rejects.toThrow('OSHASH 文件分片请求失败')
+  await expect(result).rejects.not.toHaveProperty('url')
+  expect(boundary.getGM).toHaveBeenCalledOnce()
 })
 
 it.each([
@@ -132,6 +241,7 @@ it.each([200, 206])('忽略 Range 或分片超限时取消未读完的流，HTTP
   await expect(calculateStashDBOshash(item, new AbortController().signal)).rejects.toThrow()
   expect(cancel).toHaveBeenCalledOnce()
   expect(boundary.get).toHaveBeenCalledOnce()
+  expect(boundary.getGM).not.toHaveBeenCalled()
 })
 
 it('跨域响应未暴露 Content-Range 时只接受长度匹配的 206 分片', async () => {

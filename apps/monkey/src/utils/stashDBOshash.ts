@@ -1,6 +1,7 @@
 import { file } from '@115master/utils'
 import { setVideoCookie } from '@/pages/video'
-import { drive115 } from '@/utils/drive115Instance'
+import { originalSourceRequests } from '@/pages/video/data/videoSourceRequests'
+import { GMRequestInstance } from '@/utils/request/gmRequest'
 import { parseResourceUrl } from '@/utils/resourceUrl'
 
 export async function calculateStashDBOshash(
@@ -13,7 +14,7 @@ export async function calculateStashDBOshash(
   if (!Number.isSafeInteger(size) || size <= 8)
     throw new RangeError('OSHASH 需要大于 8 字节的安全整数文件大小')
 
-  const result = await drive115.video.getFileDownloadUrl(pickCode, signal)
+  const result = await originalSourceRequests.get(pickCode, 'playback', signal)
   signal.throwIfAborted()
   if (result.file_size !== undefined && Number(result.file_size) !== size)
     throw new RangeError('文件大小已变化，请刷新文件列表后重试')
@@ -29,16 +30,48 @@ export async function calculateStashDBOshash(
     }, signal)
   }
 
+  const credentials = authCookie ? 'include' : 'same-origin'
+  const canUseGM = (url.protocol === 'http:' || url.protocol === 'https:') && url.origin !== globalThis.location?.origin
+  let useGM = false
+
+  async function requestRange(range: string, length: number) {
+    const headers = { Range: range }
+    if (!useGM) {
+      try {
+        return await fetch(url.href, { signal, headers, credentials })
+      }
+      catch (error) {
+        signal.throwIfAborted()
+        if (!canUseGM || !(error instanceof TypeError))
+          throw error
+        useGM = true
+      }
+    }
+
+    try {
+      return await GMRequestInstance.get(url.href, {
+        signal,
+        headers,
+        credentials,
+        responseType: 'arraybuffer',
+        redirect: 'follow',
+        maxResponseBytes: length,
+      })
+    }
+    catch (error) {
+      signal.throwIfAborted()
+      if (error instanceof RangeError)
+        throw new RangeError('OSHASH 文件分片超出请求范围')
+      throw new Error('OSHASH 文件分片请求失败，请重试')
+    }
+  }
+
   return file.calculateOshash({
     size,
     async read(offset, length) {
       signal.throwIfAborted()
       const end = offset + length - 1
-      const response = await fetch(url.href, {
-        signal,
-        headers: { Range: `bytes=${offset}-${end}` },
-        credentials: authCookie ? 'include' : 'same-origin',
-      })
+      const response = await requestRange(`bytes=${offset}-${end}`, length)
       const range = response.headers.get('content-range')
       const matchesRange = range === null && response.type === 'cors'
         ? Number(response.headers.get('content-length')) === length
