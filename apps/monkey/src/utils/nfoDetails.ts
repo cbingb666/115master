@@ -35,7 +35,7 @@ export function getNfoDetails(movie: NfoMovie, artwork: NfoArtwork[]) {
     streams.push([streamLabels[stream.type], [stream.codec, resolution, stream.language, channels].filter(Boolean).join(' · ')])
   }
   const fields = [...rows, ...streams].filter(([, value]) => value)
-  if (title || summary || episode || meta || ratings || movie.tagline || fields.length || artwork.length)
+  if (title || summary || episode || meta || ratings || movie.tagline || fields.length || artwork.length || movie.art?.fanart?.length)
     return { title, kind, originalTitle, summary, episode, meta, ratings, ids, streams, rows: fields, movie, artwork }
 }
 

@@ -63,3 +63,134 @@ it.each(['调用方取消', '请求超时'])('%s 时中止底层请求且不透�
   await expect(pending).resolves.toBe('unreachable')
   expect(vi.getTimerCount()).toBe(0)
 })
+
+const HASH = '0123456789abcdef'
+const SCENE_ID = '11111111-1111-4111-8111-111111111111'
+const OTHER_SCENE_ID = '22222222-2222-4222-8222-222222222222'
+const PERFORMER_ID = '33333333-3333-4333-8333-333333333333'
+const STUDIO_ID = '44444444-4444-4444-8444-444444444444'
+const SCENE = {
+  id: SCENE_ID,
+  deleted: false,
+  fingerprints: [{ hash: HASH, algorithm: 'OSHASH' }],
+}
+
+function respondWithScenes(scenes: unknown[]) {
+  request.mockResolvedValueOnce(Response.json({ data: { findScenesBySceneFingerprints: [scenes] } }))
+}
+
+function lookup() {
+  return client.findMovieByOshash(HASH, new AbortController().signal)
+}
+
+it('向已配置的端点发送 OSHASH，把唯一有效匹配转为 NFO 影片资料', async () => {
+  respondWithScenes([
+    { ...SCENE, deleted: true },
+    {
+      ...SCENE,
+      id: OTHER_SCENE_ID,
+      fingerprints: [{ hash: HASH, algorithm: 'PHASH' }],
+    },
+    {
+      ...SCENE,
+      title: ' 海边的一天 ',
+      release_date: '2025-03-08',
+      duration: 1350,
+      details: '虚构的海边故事',
+      director: '周舟',
+      studio: { id: STUDIO_ID, name: '北岸工作室' },
+      performers: [{
+        as: '阿青',
+        performer: {
+          id: PERFORMER_ID,
+          name: '林青',
+          images: [
+            { url: 'https://stash.example.test.example.test/portrait.jpg' },
+            { url: 'https://stash.example.test/images/portrait.jpg' },
+          ],
+        },
+      }],
+      tags: [{ name: '海边' }],
+      images: [
+        { url: 'javascript:alert(1)' },
+        { url: 'https://stash.example.test/images/frame.jpg' },
+        { url: 'https://stash.example.test/images/other.jpg' },
+        { url: 'https://stash.example.test/images/frame.jpg' },
+        { url: 'https://account@stash.example.test/images/frame.jpg' },
+      ],
+    },
+  ])
+  await expect(lookup()).resolves.toEqual({
+    kind: 'movie',
+    uniqueIds: [{ type: 'stashdb', value: SCENE_ID, default: true }],
+    title: '海边的一天',
+    premiered: '2025-03-08',
+    year: '2025',
+    runtime: 23,
+    plot: '虚构的海边故事',
+    directors: [{ name: '周舟' }],
+    studios: [{ name: '北岸工作室', url: `https://stash.example.test/studios/${STUDIO_ID}` }],
+    actors: [{
+      name: '阿青',
+      url: `https://stash.example.test/performers/${PERFORMER_ID}`,
+      thumb: 'https://stash.example.test/images/portrait.jpg',
+    }],
+    tags: ['海边'],
+    art: { fanart: [{ url: 'https://stash.example.test/images/frame.jpg' }, { url: 'https://stash.example.test/images/other.jpg' }] },
+    provider: { name: 'StashDB', baseUrl: 'https://stash.example.test', detailUrl: `https://stash.example.test/scenes/${SCENE_ID}` },
+  })
+})
+
+it('保留只有部分元数据的匹配', async () => {
+  respondWithScenes([{
+    ...SCENE,
+    title: null,
+    release_date: '2025-03',
+    duration: null,
+    studio: null,
+    tags: [],
+    images: [],
+    performers: [{ as: null, performer: { name: '示例演员' } }],
+  }])
+  await expect(lookup()).resolves.toMatchObject({
+    uniqueIds: [{ type: 'stashdb', value: SCENE_ID }],
+    title: undefined,
+    premiered: undefined,
+    year: '2025',
+    runtime: undefined,
+    actors: [{ name: '示例演员' }],
+    art: undefined,
+  })
+})
+
+it.each([
+  { label: '无匹配', scenes: [] },
+  { label: '无效或已删除的匹配', scenes: [null, { ...SCENE, id: '..' }, { ...SCENE, deleted: true }] },
+  { label: '多个有效匹配', scenes: [SCENE, { ...SCENE, id: OTHER_SCENE_ID }] },
+])('$label 时返回空值', async ({ scenes }) => {
+  respondWithScenes(scenes)
+  await expect(lookup()).resolves.toBeUndefined()
+})
+
+it('影片查询沿用连接检查的认证和重定向策略，只用指纹匹配', async () => {
+  respondWithScenes([])
+  await lookup()
+  expect(request).toHaveBeenCalledExactlyOnceWith(config.endpoint, expect.objectContaining({
+    method: 'POST',
+    credentials: 'omit',
+    redirect: 'error',
+    cache: 'no-cache',
+    headers: { 'Content-Type': 'application/json', 'ApiKey': config.apiKey },
+  }))
+  const body = JSON.parse(String(request.mock.calls[0]![1]?.body))
+  expect(body.variables).toEqual({ fingerprints: [[{ hash: HASH, algorithm: 'OSHASH' }]] })
+  expect(body.query).toContain('findScenesBySceneFingerprints')
+})
+
+it('拒绝带错误的部分结果，且不回显原始响应', async () => {
+  request.mockResolvedValueOnce(Response.json({
+    data: { findScenesBySceneFingerprints: [[SCENE]] },
+    errors: [{ message: config.apiKey }],
+  }))
+  await expect(lookup()).rejects.toThrow('StashDB 响应异常，请检查「外部源」中的配置')
+})

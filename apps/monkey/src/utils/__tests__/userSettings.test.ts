@@ -197,6 +197,23 @@ describe('用户设置中的 StashDB', () => {
     },
   )
 
+  it('跨标签页同步 StashDB 的保存和清除，其他偏好变更不触发重复查询', () => {
+    const settings = new UserSettings()
+    const changed = vi.fn()
+    settings.watch('stashDB', changed)
+    const sync = () => window.dispatchEvent(new StorageEvent('storage', { key: storageKey, storageArea: localStorage }))
+    localStorage.setItem(storageKey, JSON.stringify({ stashDB: config }))
+    sync()
+    expect(settings.value.stashDB).toEqual(config)
+    localStorage.setItem(storageKey, JSON.stringify({ stashDB: config, theme: 'dark' }))
+    sync()
+    expect(changed).toHaveBeenCalledOnce()
+    localStorage.removeItem(storageKey)
+    sync()
+    expect(changed).toHaveBeenLastCalledWith(config, defaults.stashDB)
+    settings.destroy()
+  })
+
   it('从不同标签页保存 StashDB 和其他偏好时保留双方更新', () => {
     const first = new UserSettings()
     const second = new UserSettings()

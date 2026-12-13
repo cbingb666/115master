@@ -6,10 +6,12 @@ import type { ImageInfo } from '@/utils/nfo'
 import { ModalHost } from '@115master/ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, shallowRef } from 'vue'
-import { useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
+import { createMovieSources, useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
+import { DEFAULT_STASHDB_CONFIG } from '@/preferences/stashDB'
 import { JAV_SOURCE } from '@/utils/jav/jav'
 import { JavBus } from '@/utils/jav/javBus'
 import { getNfoDetails } from '@/utils/nfoDetails'
+import { userSettings } from '@/utils/userSettings'
 import MovieInfo from '../index'
 
 const mocks = vi.hoisted(() => ({
@@ -19,7 +21,15 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
   get: vi.fn(),
   getComments: vi.fn(),
+  hash: vi.fn(),
+  stash: vi.fn(),
+  client: vi.fn(),
 }))
+
+vi.mock('@/utils/stashDBOshash', () => ({ calculateStashDBOshash: mocks.hash }))
+vi.mock('@/utils/stashDB', () => ({ createStashDBClient: mocks.client }))
+
+const config = { endpoint: 'https://stash.example.test/graphql', apiKey: 'example-key' }
 
 vi.mock('@/app/modal', () => ({
   useAppModal: () => ({ confirm: mocks.confirm }),
@@ -46,15 +56,20 @@ vi.mock('@/utils/cache/imageCache', () => ({
 
 const apps: ReturnType<typeof createApp>[] = []
 
+function createJavFixture() {
+  return { sources: createMovieSources({ avNumber: 'TST-001', pickCode: 'example', size: 1024 }, DEFAULT_STASHDB_CONFIG) }
+}
+
 function mount(actors?: JavInfo['actors'], javBusInfo?: JavInfo, fanart?: ImageInfo[]) {
   const root = document.createElement('div')
   const app = createApp({
     setup() {
-      const movieInfo = useDataMovieInfo()
+      const movieInfo = createJavFixture()
       const [primarySource, secondarySource] = movieInfo.sources
       if (actors) {
         primarySource.info.state.value = {
           actors,
+          title: '示例影片',
           provider: {
             name: JAV_SOURCE.JAVDB,
             baseUrl: 'https://javdb.com',
@@ -78,6 +93,7 @@ function mount(actors?: JavInfo['actors'], javBusInfo?: JavInfo, fanart?: ImageI
 }
 
 beforeEach(() => {
+  mocks.client.mockReturnValue({ findMovieByOshash: mocks.stash })
   vi.stubGlobal('alert', mocks.alert)
   mocks.cloudDownload.mockResolvedValue(false)
   mocks.confirm.mockResolvedValue(false)
@@ -92,6 +108,10 @@ afterEach(() => {
   mocks.confirm.mockReset()
   mocks.get.mockReset()
   mocks.getComments.mockReset()
+  mocks.hash.mockReset()
+  mocks.stash.mockReset()
+  mocks.client.mockReset()
+  userSettings.saveStashDB(config, DEFAULT_STASHDB_CONFIG)
   vi.unstubAllGlobals()
 })
 
@@ -460,7 +480,7 @@ it('默认显示 NFO，更新详情时保留用户选择的在线来源', async 
   const nfo = shallowRef(getNfoDetails({ title: '河岸', plot: '雨停了。' }, []))
   const app = createApp({
     setup() {
-      const movieInfo = useDataMovieInfo()
+      const movieInfo = createJavFixture()
       movieInfo.sources[0].info.error.value = new Error('在线来源不可用')
       return () => h(ModalHost, () => h(MovieInfo, { movieInfo, nfo: nfo.value }))
     },
@@ -481,10 +501,13 @@ it('默认显示 NFO，更新详情时保留用户选择的在线来源', async 
   expect(root.textContent).toContain('2025')
 })
 
-it('在 NFO 与在线来源间共用片名、头像、时长和类别排版', async () => {
+it('本地 NFO 和在线来源都将剧情放在片名下方、演员和详情之前', async () => {
   const root = document.createElement('div')
   const movie = {
-    title: '河岸',
+    originalTitle: '河岸',
+    outline: '雨停了。',
+    tags: ['渡口'],
+    ratings: [{ name: '示例', value: 8, max: 10 }],
     actors: [{ name: '示例演员', role: '旅人' }],
     runtime: 108,
     genres: [{ name: '悬疑' }],
@@ -492,7 +515,7 @@ it('在 NFO 与在线来源间共用片名、头像、时长和类别排版', as
   }
   const app = createApp({
     setup() {
-      const movieInfo = useDataMovieInfo()
+      const movieInfo = createJavFixture()
       movieInfo.sources[0].info.state.value = {
         ...movie,
         provider: { name: JAV_SOURCE.JAVDB, baseUrl: 'https://example.test', detailUrl: 'https://example.test/film', searchUrl: '' },
@@ -505,9 +528,13 @@ it('在 NFO 与在线来源间共用片名、头像、时长和类别排版', as
   apps.push(app)
   function checkLayout() {
     expect(root.querySelector('h3')?.textContent).toBe('河岸')
+    expect(root.querySelector('h3 + p')?.textContent).toBe('雨停了。')
+    expect(root.textContent?.match(/雨停了。/g)).toHaveLength(1)
     expect(root.querySelector('.avatar img')?.getAttribute('alt')).toBe('示例演员')
     expect(root.querySelector('.badge')?.textContent).toBe('悬疑')
     expect(root.textContent).toContain('1小时 48分钟')
+    expect(root.textContent).toContain('标签渡口')
+    expect(root.textContent).toContain('评分示例 8 / 10')
   }
   checkLayout()
   expect(root.textContent).toContain('示例演员（旅人）')
@@ -517,4 +544,94 @@ it('在 NFO 与在线来源间共用片名、头像、时长和类别排版', as
   await nextTick()
   checkLayout()
   expect(root.querySelector('a')?.href).toBe('https://example.test/film')
+})
+
+it('无番号也能按指纹查 StashDB，优先本地 NFO，切换来源复用查询结果', async () => {
+  userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, config)
+  const root = document.createElement('div')
+  const visible = shallowRef(false)
+  const loading = shallowRef(true)
+  const nfo = shallowRef<ReturnType<typeof getNfoDetails>>()
+  const file = { pickCode: 'example', size: 200000 }
+  const detailUrl = 'https://stash.example.test/scenes/11111111-1111-4111-8111-111111111111'
+  mocks.hash.mockResolvedValue('0000000000001234')
+  mocks.stash.mockResolvedValue({
+    provider: { name: 'StashDB', baseUrl: 'https://stash.example.test', detailUrl },
+    uniqueIds: [{ type: 'stashdb', value: '11111111-1111-4111-8111-111111111111' }],
+    title: '远航',
+    plot: '小船驶向远方。',
+    tags: ['海上'],
+  })
+  const app = createApp({
+    setup() {
+      const movieInfo = useDataMovieInfo(() => file)
+      return () => h(ModalHost, () => h(MovieInfo, { movieInfo, visible: visible.value, nfo: nfo.value, nfoLoading: loading.value }))
+    },
+  })
+  app.mount(root)
+  apps.push(app)
+  visible.value = true
+  await nextTick()
+  expect(mocks.hash).not.toHaveBeenCalled()
+  nfo.value = getNfoDetails({ title: '本地影片' }, [])
+  loading.value = false
+  await nextTick()
+  const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+  expect(tabs.map(tab => tab.textContent)).toEqual(['NFO', 'StashDB'])
+  expect(root.textContent).toContain('本地影片')
+  expect(root.querySelector('h3 + p')).toBeNull()
+  expect(mocks.hash).not.toHaveBeenCalled()
+  tabs[1]!.click()
+  await vi.waitFor(() => expect(root.querySelector('h3 + p')?.textContent).toBe('小船驶向远方。'))
+  expect(root.textContent).toContain('标签海上')
+  expect(root.querySelector('a')?.href).toBe(detailUrl)
+  expect(root.querySelector('a')?.textContent).toContain('11111111-1111-4111-8111-111111111111')
+  expect(mocks.hash).toHaveBeenCalledWith(file, expect.any(AbortSignal))
+  expect(mocks.client).toHaveBeenCalledWith(config)
+  expect(mocks.stash).toHaveBeenCalledWith('0000000000001234', expect.any(AbortSignal))
+  tabs[0]!.click()
+  await nextTick()
+  tabs[1]!.click()
+  await nextTick()
+  expect(root.textContent).toContain('远航')
+  expect(mocks.hash).toHaveBeenCalledOnce()
+  expect(mocks.stash).toHaveBeenCalledOnce()
+})
+
+it('未配置密钥或未展开时不计算指纹，切换影片和移除密钥时取消旧请求', async () => {
+  const root = document.createElement('div')
+  const visible = shallowRef(false)
+  const file = shallowRef({ pickCode: 'pc-a', size: 200000 })
+  let finishFirst!: (hash: string) => void
+  const first = new Promise<string>((resolve) => {
+    finishFirst = resolve
+  })
+  mocks.hash.mockReturnValueOnce(first).mockResolvedValue('0000000000001234')
+  mocks.stash.mockReturnValue(new Promise(() => {}))
+  const app = createApp({
+    setup() {
+      const movieInfo = useDataMovieInfo(() => file.value)
+      return () => h(ModalHost, () => h(MovieInfo, { movieInfo, visible: visible.value }))
+    },
+  })
+  app.mount(root)
+  apps.push(app)
+  expect(root.querySelector('[role="tab"]')).toBeNull()
+  userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, config)
+  await nextTick()
+  expect(root.querySelector('[role="tab"]')?.textContent).toBe('StashDB')
+  expect(mocks.hash).not.toHaveBeenCalled()
+  visible.value = true
+  await nextTick()
+  expect(mocks.hash).toHaveBeenCalledOnce()
+  file.value = { pickCode: 'pc-b', size: 300000 }
+  await vi.waitFor(() => expect(mocks.stash).toHaveBeenCalledOnce())
+  expect(mocks.hash.mock.calls[0]![1].aborted).toBe(true)
+  finishFirst('000000000000abcd')
+  await nextTick()
+  expect(mocks.stash).toHaveBeenCalledOnce()
+  userSettings.saveStashDB(config, DEFAULT_STASHDB_CONFIG)
+  await nextTick()
+  expect(mocks.stash.mock.calls[0]![1].aborted).toBe(true)
+  expect(root.querySelector('[role="tab"]')).toBeNull()
 })

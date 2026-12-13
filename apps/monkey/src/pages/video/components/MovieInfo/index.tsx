@@ -20,6 +20,7 @@ import { useCloudDownloadAction } from '@/hooks/useDriveAction/useCloudDownloadA
 import { useLockFn } from '@/hooks/useLockFn'
 import { createGMImageLoader } from '@/utils/imageLoader'
 import { getAvNumber } from '@/utils/jav/fields'
+import { getNfoDetails } from '@/utils/nfoDetails'
 import CopyButton from './components/CopyButton'
 import MovieComments from './components/MovieComments'
 
@@ -45,7 +46,7 @@ export default defineComponent({
   props: {
     nfo: Object as PropType<NfoDetailsData>,
     nfoLoading: Boolean,
-    onlineEnabled: { type: Boolean, default: true },
+    visible: Boolean,
     commentPlayback: Object as PropType<CommentPlayback>,
     movieInfo: { type: Object as PropType<ReturnType<typeof useDataMovieInfo>>, required: true },
   },
@@ -55,8 +56,6 @@ export default defineComponent({
     const selectedLabel = ref<string>()
     const labels = computed(() => {
       const online = props.movieInfo.sources.map(source => source.label)
-      if (props.nfo && !props.onlineEnabled)
-        return ['NFO']
       return props.nfo ? ['NFO', ...online] : online
     })
     const activeLabel = computed(() => selectedLabel.value && labels.value.includes(selectedLabel.value)
@@ -69,7 +68,18 @@ export default defineComponent({
       = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2NjYyI+PHBhdGggZD0iTTEyIDJDNi40OCAyIDIgNi40OCAyIDEyczQuNDggMTAgMTAgMTAgMTAtNC40OCAxMC0xMFMxNy41MiAyIDEyIDJ6bTAgM2MxLjY2IDAgMyAxLjM0IDMgM3MtMS4zNCAzLTMgMy0zLTEuMzQtMy0zIDEuMzQtMyAzLTN6bTAgMTQuMmMtMi41IDAtNC43MS0xLjI4LTYtMy4yMi4wMy0xLjk5IDQtMy4wOCA2LTMuMDggMS45OSAwIDUuOTcgMS4wOSA2IDMuMDgtMS4yOSAxLjk0LTMuNSAzLjIyLTYgMy4yMnoiLz48L3N2Zz4='
 
     const activeSource = computed(() => props.movieInfo.sources.find(source => source.label === activeLabel.value))
-    const activeNfo = computed(() => activeLabel.value === 'NFO' ? props.nfo : undefined)
+    const activeNfo = computed(() => {
+      if (activeLabel.value === 'NFO')
+        return props.nfo
+      const movie = activeSource.value?.info.state.value
+      return movie && getNfoDetails(movie, [])
+    })
+    const pendingLocal = computed(() => props.nfoLoading && !props.nfo && !selectedLabel.value
+      && (!activeSource.value || activeSource.value.lazy))
+    watch([activeSource, () => props.visible, pendingLocal], ([source, visible, waiting]) => {
+      if (visible && source?.lazy && !waiting)
+        void source.info.load()
+    }, { immediate: true })
     watch(activeLabel, viewer.close)
 
     const avatarLoader = computed(() => {
@@ -88,12 +98,7 @@ export default defineComponent({
     })
 
     const previews = computed(() => {
-      if (!activeSource.value)
-        return []
-      const { error, isLoading, state } = activeSource.value.info
-      if (error.value || isLoading.value)
-        return []
-      return state.value?.art?.fanart?.map(({ url }, index) => ({
+      return activeNfo.value?.movie.art?.fanart?.map(({ url }, index) => ({
         src: url,
         alt: `影片剧照 ${index + 1}`,
       })) ?? []
@@ -156,11 +161,12 @@ export default defineComponent({
             error={info.error.value}
             title="影片信息错误"
             detailLabel="查看影片信息错误"
+            onRetry={info.load}
           />
         )
       }
 
-      if (info?.isLoading.value || (!nfo && props.nfoLoading && !props.onlineEnabled)) {
+      if (info?.isLoading.value || pendingLocal.value) {
         return (
           <Fragment key="loading">
             <div class="mb-6">
@@ -188,41 +194,58 @@ export default defineComponent({
       }
 
       const online = info?.state.value
-      const details = nfo?.movie ?? online
-      if (!details)
+      if (!nfo)
         return <Empty layout="page" title="未找到影片信息" />
 
-      const title = nfo?.title ?? details.title
+      const { title, summary, movie: details } = nfo
       const avNumber = getAvNumber(details)
-      const identifier = avNumber ?? nfo?.ids
+      const identifier = avNumber ?? nfo.ids
+      const copyId = details.uniqueIds?.length === 1 ? details.uniqueIds[0].value : identifier
       const identifierField = (
         <>
           {online
-            ? <a href={online.provider.detailUrl} target="_blank" class="link">{avNumber ?? '-'}</a>
+            ? <a href={online.provider.detailUrl} target="_blank" class="link">{identifier ?? source?.label}</a>
             : identifier || '-'}
-          {identifier && <CopyButton text={identifier} />}
+          {copyId && <CopyButton text={copyId} />}
         </>
       )
       const loadComments = online && source?.getCommentLoader?.(online)
-      const artwork = nfo?.artwork.filter(image => image.role !== 'actor') ?? []
+      const artwork = nfo.artwork.filter(image => image.role !== 'actor')
       const previewClass = 'aspect-square overflow-hidden hover:opacity-80'
 
       return (
         <Fragment key={activeLabel.value}>
-          {title && <h3 class="text-base-content app-file-name-wrap mb-6 text-xl font-bold">{title}</h3>}
+          {(title || summary) && (
+            <header class="space-y-3">
+              {title && <h3 class="text-base-content app-file-name-wrap text-xl font-bold">{title}</h3>}
+              {summary && <p class="text-base-content/85 text-sm leading-6 wrap-anywhere whitespace-pre-wrap">{summary}</p>}
+            </header>
+          )}
           {!!details.actors?.length && (
             <div class="flex flex-wrap gap-2">
               {details.actors.map(renderActor)}
             </div>
           )}
           <div class="flex flex-col gap-3">
-            {renderField(nfo && !avNumber ? '编号' : '番号', identifierField, 'min-h-6')}
+            {renderField(avNumber ? '番号' : '编号', identifierField, 'min-h-6')}
             {renderField('日期', details.premiered ?? details.year)}
             {renderField('时长', format.duration(details.runtime))}
             {renderNamedItems('导演', details.directors)}
             {renderNamedItems('片商', details.studios)}
             {renderNamedItems('系列', details.sets, true)}
             {renderNamedItems('类别', details.genres, true)}
+            {nfo.episode && renderField('集数', nfo.episode)}
+            {nfo.ratings && renderField('评分', nfo.ratings)}
+            {nfo.kind && renderField('类型', nfo.kind)}
+            {avNumber && (details.uniqueIds?.length ?? 0) > 1 && renderField('编号', nfo.ids)}
+            {nfo.originalTitle && renderField('原名', nfo.originalTitle)}
+            {details.tagline && renderField('标语', details.tagline)}
+            {!!details.writers?.length && renderNamedItems('编剧', details.writers)}
+            {!!details.countries?.length && renderField('地区', details.countries.join('、'))}
+            {!!details.tags?.length && renderNamedItems('标签', details.tags.map(name => ({ name })), true)}
+            {details.mpaa && renderField('分级', details.mpaa)}
+            {details.userRating !== undefined && renderField('自评', String(details.userRating))}
+            {nfo.streams.map(([label, value]) => renderField(label, value))}
           </div>
           <div class="grid grid-cols-3 gap-3 empty:hidden md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-9">
             {artwork.map((image) => {
@@ -256,24 +279,7 @@ export default defineComponent({
               </a>
             ))}
           </div>
-          {nfo && (
-            <div class="flex flex-col gap-3 empty:hidden">
-              {nfo.episode && renderField('集数', nfo.episode)}
-              {nfo.ratings && renderField('评分', nfo.ratings)}
-              {nfo.summary && renderField('剧情', <span class="leading-6 whitespace-pre-wrap">{nfo.summary}</span>)}
-              {nfo.kind && renderField('类型', nfo.kind)}
-              {avNumber && (details.uniqueIds?.length ?? 0) > 1 && renderField('编号', nfo.ids)}
-              {nfo.originalTitle && renderField('原名', nfo.originalTitle)}
-              {details.tagline && renderField('标语', details.tagline)}
-              {!!details.writers?.length && renderNamedItems('编剧', details.writers)}
-              {!!details.countries?.length && renderField('地区', details.countries.join('、'))}
-              {!!details.tags?.length && renderNamedItems('标签', details.tags.map(name => ({ name })), true)}
-              {details.mpaa && renderField('分级', details.mpaa)}
-              {details.userRating !== undefined && renderField('自评', String(details.userRating))}
-              {nfo.streams.map(([label, value]) => renderField(label, value))}
-            </div>
-          )}
-          {loadComments && online && source && (
+          {loadComments && online && source?.getSearchUrl && (
             <MovieComments
               key={`${activeLabel.value}:${online.provider.detailUrl}`}
               loadComments={loadComments}

@@ -1,105 +1,115 @@
-import type { Ref } from 'vue'
+import type { StashDBConfig } from '@/preferences/stashDB'
 import type { CommentPage, JavInfo } from '@/utils/jav/jav'
-import { getCurrentScope, onScopeDispose, shallowRef } from 'vue'
+import type { StashDBMovie } from '@/utils/stashDBMovie'
+import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { JavBus, JavDB } from '@/utils/jav'
 import { confirmJavDBAvatarMissing } from '@/utils/jav/javDB'
+import { createStashDBClient } from '@/utils/stashDB'
+import { calculateStashDBOshash } from '@/utils/stashDBOshash'
+import { userSettings } from '@/utils/userSettings'
 
 export type LoadMovieComments = (page: number, signal: AbortSignal) => Promise<CommentPage>
 
-interface MovieInfoState {
-  state: Ref<JavInfo | null | undefined>
-  isLoading: Ref<boolean>
-  isReady: Ref<boolean>
-  error: Ref<unknown>
-  load: (avNumber: string) => Promise<void>
-  clear: () => void
+interface MovieFile {
+  pickCode: string
+  size: number
+  avNumber?: string
 }
+
+type OnlineMovie = JavInfo | StashDBMovie
 
 interface MovieInfoSource {
   label: string
-  info: MovieInfoState
-  getSearchUrl: (avNumber: string) => string
-  getCommentLoader?: (movie: JavInfo) => LoadMovieComments | undefined
+  info: ReturnType<typeof createMovieInfoState>
+  lazy?: boolean
+  getSearchUrl?: (avNumber: string) => string
+  getCommentLoader?: (movie: OnlineMovie) => LoadMovieComments | undefined
   confirmMissingAvatar?: (url: string, status: number, signal: AbortSignal) => Promise<boolean>
 }
 
-function createMovieInfoState(getInfo: (avNumber: string) => Promise<JavInfo | undefined>): MovieInfoState {
-  const state = shallowRef<JavInfo | null | undefined>(undefined)
+function createMovieInfoState(getInfo: (signal: AbortSignal) => Promise<OnlineMovie | undefined>) {
+  const state = shallowRef<OnlineMovie | null>()
   const isLoading = shallowRef(false)
-  const isReady = shallowRef(false)
-  const error = shallowRef<unknown>(undefined)
-  let requestId = 0
+  const error = shallowRef<unknown>()
+  const controller = new AbortController()
 
-  async function load(avNumber: string) {
-    const id = ++requestId
-    state.value = undefined
+  async function load() {
+    const { signal } = controller
+    if (signal.aborted || isLoading.value || state.value !== undefined)
+      return
     error.value = undefined
-    isReady.value = false
     isLoading.value = true
     try {
-      const result = await getInfo(avNumber)
-      if (id !== requestId)
-        return
-      state.value = result ?? null
-      isReady.value = true
+      const result = await getInfo(signal)
+      if (!signal.aborted)
+        state.value = result ?? null
     }
     catch (err) {
-      if (id !== requestId)
-        return
-      error.value = err
+      if (!signal.aborted)
+        error.value = err
     }
     finally {
-      if (id === requestId)
-        isLoading.value = false
+      isLoading.value = false
     }
   }
 
-  function clear() {
-    requestId++
-    state.value = null
-    error.value = undefined
-    isLoading.value = false
-    isReady.value = false
-  }
-
-  return { state, isLoading, isReady, error, load, clear }
+  return { state, isLoading, error, load, abort: () => controller.abort() }
 }
 
-export function useDataMovieInfo() {
-  const javDB = new JavDB()
-  const javBus = new JavBus()
-
-  const sources: readonly [MovieInfoSource, ...MovieInfoSource[]] = [
-    {
+export function createMovieSources({ avNumber, pickCode, size }: MovieFile, config: Readonly<StashDBConfig>) {
+  const sources: MovieInfoSource[] = []
+  if (avNumber) {
+    const javDB = new JavDB()
+    const javBus = new JavBus()
+    sources.push({
       label: javDB.source,
-      getSearchUrl: avNumber => javDB.getSearchUrl(avNumber),
-      info: createMovieInfoState(avNumber => javDB.getInfo(avNumber)),
+      getSearchUrl: code => javDB.getSearchUrl(code),
+      info: createMovieInfoState(() => javDB.getInfo(avNumber)),
       getCommentLoader(movie) {
         const movieId = JavDB.getMovieId(movie.provider.detailUrl)
         if (movieId)
           return (page, signal) => javDB.getReviews(movieId, page, signal)
       },
       confirmMissingAvatar: confirmJavDBAvatarMissing,
-    },
-    {
+    }, {
       label: javBus.source,
-      getSearchUrl: avNumber => javBus.getSearchUrl(avNumber),
-      info: createMovieInfoState(avNumber => javBus.getInfo(avNumber)),
+      info: createMovieInfoState(() => javBus.getInfo(avNumber)),
+    })
+  }
+  if (config.apiKey) {
+    sources.push({
+      label: 'StashDB',
+      lazy: true,
+      info: createMovieInfoState(async (signal) => {
+        const hash = await calculateStashDBOshash({ pickCode, size }, signal)
+        signal.throwIfAborted()
+        return createStashDBClient(config).findMovieByOshash(hash, signal)
+      }),
+    })
+  }
+  return sources
+}
+
+export function useDataMovieInfo(current: () => MovieFile | undefined) {
+  const config = shallowRef(userSettings.value.stashDB)
+  onScopeDispose(userSettings.watch('stashDB', (_, next) => {
+    config.value = next
+  }))
+  const sources = computed(() => {
+    const file = current()
+    return file ? createMovieSources(file, config.value) : []
+  })
+  watch(sources, (list, _, onCleanup) => {
+    onCleanup(() => list.forEach(source => source.info.abort()))
+    for (const source of list) {
+      if (!source.lazy)
+        void source.info.load()
+    }
+  }, { immediate: true, flush: 'sync' })
+
+  return {
+    get sources() {
+      return sources.value
     },
-  ]
-
-  function load(avNumber: string) {
-    for (const { info } of sources)
-      void info.load(avNumber)
   }
-
-  function clear() {
-    for (const { info } of sources)
-      info.clear()
-  }
-
-  if (getCurrentScope())
-    onScopeDispose(clear)
-
-  return { sources, load, clear }
 }

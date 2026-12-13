@@ -2,7 +2,7 @@ import type { MotionPreference } from '@115master/ui'
 import type { PlayerPreferences } from './playerPreferences'
 import type { ThemeMode } from './theme'
 import type { StashDBConfig } from '@/preferences/stashDB'
-import { pick } from 'lodash'
+import { isEqual, pick } from 'lodash'
 import { normalizeStashDBConfig } from '@/preferences/stashDB'
 import { USER_SETTINGS_STORAGE_KEY } from './defaultEntry'
 import { appLogger } from './logger'
@@ -64,6 +64,7 @@ const SYNCED_STORAGE_KEYS = [
   'showDriveActressAvatar',
   'imageClickZoom',
   'showPlayerMovieInfo',
+  'stashDB',
 ] as const
 
 function getSafeStorage(): Storage | undefined {
@@ -265,7 +266,7 @@ export class UserSettings {
     const next = pick(normalizeSettings(parsed), SYNCED_STORAGE_KEYS)
     Object.assign(this.raw, next)
     for (const key of SYNCED_STORAGE_KEYS) {
-      if (previous[key] !== next[key])
+      if (!isEqual(previous[key], next[key]))
         this.notify(key, previous[key], next[key])
     }
   }

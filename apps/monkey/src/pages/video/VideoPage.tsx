@@ -150,7 +150,6 @@ export default defineComponent({
     })
     /** 字幕 */
     const DataSubtitles = useDataSubtitles()
-    const movieInfo = useDataMovieInfo()
     /** 文件信息 */
     const DataFileInfo = useDataFileInfo()
     const title = useTitle()
@@ -249,22 +248,16 @@ export default defineComponent({
       const { file_id, parent_id, file_name } = DataFileInfo.state
       return { file_id, parent_id, file_name }
     })
-    const currentMovieCode = computed(() => {
-      if (!fileReady.value || !DataFileInfo.state.file_name)
-        return undefined
-      return movieCode.getAvNumber(DataFileInfo.state.file_name) ?? undefined
+    const movieInfo = useDataMovieInfo(() => {
+      if (!showPlayerMovieInfo.value || !fileReady.value)
+        return
+      const { pick_code, file_size, file_name } = DataFileInfo.state
+      return {
+        pickCode: pick_code,
+        size: Number(file_size),
+        avNumber: file_name ? movieCode.getAvNumber(file_name) ?? undefined : undefined,
+      }
     })
-    watch(
-      [() => showPlayerMovieInfo.value, currentMovieCode],
-      ([enabled, avNumber]) => {
-        if (!enabled || !avNumber) {
-          movieInfo.clear()
-          return
-        }
-        movieInfo.load(avNumber)
-      },
-      { immediate: true, flush: 'sync' },
-    )
     const playlistReady = computed(() => {
       const path = DataPlaylist.state?.path ?? []
       return fileReady.value
@@ -1193,7 +1186,7 @@ export default defineComponent({
               commentPlayback={commentPlayback.value}
               nfo={nfo.details.value}
               nfoLoading={nfo.loading.value}
-              onlineEnabled={!!currentMovieCode.value}
+              visible={overlay.isOpen.value}
               data-movie-info-panel=""
             />
           </MovieInfoOverlay>

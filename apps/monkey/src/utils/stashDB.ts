@@ -1,12 +1,13 @@
 import type { StashDBConfig } from '@/preferences/stashDB'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
+import { parseStashDBMovie, STASH_DB_MOVIE_QUERY } from '@/utils/stashDBMovie'
 
 const REQUEST_TIMEOUT = 10000
 type QueryError = 'unauthorized' | 'invalid' | 'unreachable'
 type QueryResult<T> = { data: T, error?: never } | { data?: T, error: QueryError }
 
 export function createStashDBClient({ endpoint, apiKey }: Readonly<StashDBConfig>) {
-  async function query<T extends object>(document: string, signal: AbortSignal): Promise<QueryResult<T>> {
+  async function query<T extends object>(document: string, signal: AbortSignal, variables?: Record<string, unknown>): Promise<QueryResult<T>> {
     if (signal.aborted)
       return { error: 'unreachable' }
 
@@ -18,7 +19,7 @@ export function createStashDBClient({ endpoint, apiKey }: Readonly<StashDBConfig
       const response = await GMRequestInstance.request(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'ApiKey': apiKey },
-        body: JSON.stringify({ query: document }),
+        body: JSON.stringify({ query: document, variables }),
         credentials: 'omit',
         redirect: 'error',
         cache: 'no-cache',
@@ -56,5 +57,26 @@ export function createStashDBClient({ endpoint, apiKey }: Readonly<StashDBConfig
     return typeof id === 'string' && id.trim() ? 'connected' : 'invalid'
   }
 
-  return { testConnection }
+  async function findMovieByOshash(oshash: string, signal: AbortSignal) {
+    signal.throwIfAborted()
+    const hash = oshash.trim().toLowerCase()
+    if (!/^[\da-f]{16}$/.test(hash))
+      throw new Error('StashDB 查询需要有效的 OSHASH')
+    if (!apiKey)
+      throw new Error('请先在「外部源」中配置 StashDB')
+
+    const { data, error } = await query<{ findScenesBySceneFingerprints?: unknown }>(STASH_DB_MOVIE_QUERY, signal, {
+      fingerprints: [[{ hash, algorithm: 'OSHASH' }]],
+    })
+    signal.throwIfAborted()
+    if (error === 'unauthorized')
+      throw new Error('StashDB 身份验证失败，请检查「外部源」中的 API Key')
+    if (error === 'unreachable')
+      throw new Error('无法连接到 StashDB')
+    if (error)
+      throw new Error('StashDB 响应异常，请检查「外部源」中的配置')
+    return parseStashDBMovie(data.findScenesBySceneFingerprints, hash, new URL(endpoint).origin)
+  }
+
+  return { testConnection, findMovieByOshash }
 }
