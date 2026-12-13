@@ -506,7 +506,7 @@ it('本地 NFO 和在线来源都将剧情放在片名下方、演员和详情�
   const movie = {
     originalTitle: '河岸',
     outline: '雨停了。',
-    tags: ['渡口'],
+    tags: [{ name: '渡口' }],
     ratings: [{ name: '示例', value: 8, max: 10 }],
     actors: [{ name: '示例演员', role: '旅人' }],
     runtime: 108,
@@ -539,6 +539,7 @@ it('本地 NFO 和在线来源都将剧情放在片名下方、演员和详情�
   checkLayout()
   expect(root.textContent).toContain('示例演员（旅人）')
   expect(root.textContent).toContain('编号-')
+  expect([...root.querySelectorAll('span.badge')].map(badge => badge.textContent)).toContain('渡口')
   expect(root.querySelector('a')).toBeNull()
   root.querySelector<HTMLButtonElement>('[data-app-movie-info-source="JavDB"]')!.click()
   await nextTick()
@@ -554,13 +555,14 @@ it('无番号也能按指纹查 StashDB，优先本地 NFO，切换来源复用�
   const nfo = shallowRef<ReturnType<typeof getNfoDetails>>()
   const file = { pickCode: 'example', size: 200000 }
   const detailUrl = 'https://stash.example.test/scenes/11111111-1111-4111-8111-111111111111'
+  const tagUrl = 'https://stash.example.test/tags/55555555-5555-4555-8555-555555555555'
   mocks.hash.mockResolvedValue('0000000000001234')
   mocks.stash.mockResolvedValue({
     provider: { name: 'StashDB', baseUrl: 'https://stash.example.test', detailUrl },
     uniqueIds: [{ type: 'stashdb', value: '11111111-1111-4111-8111-111111111111' }],
     title: '远航',
     plot: '小船驶向远方。',
-    tags: ['海上'],
+    tags: [{ name: '海上', url: tagUrl }, { name: '航海' }],
   })
   const app = createApp({
     setup() {
@@ -579,11 +581,17 @@ it('无番号也能按指纹查 StashDB，优先本地 NFO，切换来源复用�
   const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
   expect(tabs.map(tab => tab.textContent)).toEqual(['NFO', 'StashDB'])
   expect(root.textContent).toContain('本地影片')
+  expect(root.textContent).not.toContain('标签')
   expect(root.querySelector('h3 + p')).toBeNull()
   expect(mocks.hash).not.toHaveBeenCalled()
   tabs[1]!.click()
   await vi.waitFor(() => expect(root.querySelector('h3 + p')?.textContent).toBe('小船驶向远方。'))
   expect(root.textContent).toContain('标签海上')
+  const tagLink = root.querySelector<HTMLAnchorElement>('a.badge')
+  expect(tagLink?.textContent).toBe('海上')
+  expect(tagLink?.href).toBe(tagUrl)
+  expect(tagLink?.target).toBe('_blank')
+  expect([...root.querySelectorAll('span.badge')].map(badge => badge.textContent)).toContain('航海')
   expect(root.querySelector('a')?.href).toBe(detailUrl)
   expect(root.querySelector('a')?.textContent).toContain('11111111-1111-4111-8111-111111111111')
   expect(mocks.hash).toHaveBeenCalledWith(file, expect.any(AbortSignal))

@@ -242,7 +242,7 @@ export default defineComponent({
             {details.tagline && renderField('标语', details.tagline)}
             {!!details.writers?.length && renderNamedItems('编剧', details.writers)}
             {!!details.countries?.length && renderField('地区', details.countries.join('、'))}
-            {!!details.tags?.length && renderNamedItems('标签', details.tags.map(name => ({ name })), true)}
+            {!!details.tags?.length && renderNamedItems('标签', details.tags, true)}
             {details.mpaa && renderField('分级', details.mpaa)}
             {details.userRating !== undefined && renderField('自评', String(details.userRating))}
             {nfo.streams.map(([label, value]) => renderField(label, value))}

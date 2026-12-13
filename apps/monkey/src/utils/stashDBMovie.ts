@@ -17,7 +17,7 @@ export const STASH_DB_MOVIE_QUERY = `
       director
       studio { id name }
       performers { as performer { id name images { url } } }
-      tags { name }
+      tags { id name }
       images { url }
     }
   }
@@ -91,7 +91,15 @@ export function parseStashDBMovie(groups: unknown, hash: string, baseUrl: string
       thumb: imageUrls(performer?.images, baseUrl)[0],
     }]
   })
-  const tags = list(scene.tags).flatMap(tag => text(record(tag)?.name) ?? [])
+  const tags = list(scene.tags).flatMap((value) => {
+    const tag = record(value)
+    const name = text(tag?.name)
+    if (!name)
+      return []
+
+    const tagId = id(tag?.id)
+    return [{ name, url: tagId ? `${baseUrl}/tags/${tagId}` : undefined }]
+  })
   const fanart = [...new Set(imageUrls(scene.images, baseUrl))].map(url => ({ url }))
   return {
     kind: 'movie',

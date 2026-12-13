@@ -24,7 +24,7 @@ export function getNfoDetails(movie: NfoMovie, artwork: NfoArtwork[]) {
     ['地区', movie.countries?.join('、')],
     ['片商', names(movie.studios)],
     ['系列', names(movie.sets)],
-    ['标签', movie.tags?.join('、')],
+    ['标签', names(movie.tags)],
     ['分级', movie.mpaa],
     ['个人评分', movie.userRating?.toString()],
   ]

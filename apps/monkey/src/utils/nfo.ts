@@ -67,7 +67,7 @@ export interface NfoMovie {
   studios?: NamedItem[]
   sets?: NamedItem[]
   genres?: NamedItem[]
-  tags?: string[]
+  tags?: NamedItem[]
   countries?: string[]
 
   mpaa?: string
@@ -219,7 +219,7 @@ export function parseNfo(raw: string): NfoDocument {
       studios: names(root, 'studio'),
       sets: names(root, 'set'),
       genres: names(root, 'genre'),
-      tags: values(root, 'tag'),
+      tags: names(root, 'tag'),
       countries: values(root, 'country'),
       mpaa: text(root, 'mpaa'),
       ratings,

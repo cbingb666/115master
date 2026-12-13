@@ -69,6 +69,7 @@ const SCENE_ID = '11111111-1111-4111-8111-111111111111'
 const OTHER_SCENE_ID = '22222222-2222-4222-8222-222222222222'
 const PERFORMER_ID = '33333333-3333-4333-8333-333333333333'
 const STUDIO_ID = '44444444-4444-4444-8444-444444444444'
+const TAG_ID = '55555555-5555-4555-8555-555555555555'
 const SCENE = {
   id: SCENE_ID,
   deleted: false,
@@ -110,7 +111,12 @@ it('向已配置的端点发送 OSHASH，把唯一有效匹配转为 NFO 影片�
           ],
         },
       }],
-      tags: [{ name: '海边' }],
+      tags: [
+        { id: TAG_ID, name: ' 海边 ' },
+        { name: '灯塔' },
+        { id: 'invalid-id', name: '渡口' },
+        { id: TAG_ID, name: ' ' },
+      ],
       images: [
         { url: 'javascript:alert(1)' },
         { url: 'https://stash.example.test/images/frame.jpg' },
@@ -135,7 +141,11 @@ it('向已配置的端点发送 OSHASH，把唯一有效匹配转为 NFO 影片�
       url: `https://stash.example.test/performers/${PERFORMER_ID}`,
       thumb: 'https://stash.example.test/images/portrait.jpg',
     }],
-    tags: ['海边'],
+    tags: [
+      { name: '海边', url: `https://stash.example.test/tags/${TAG_ID}` },
+      { name: '灯塔' },
+      { name: '渡口' },
+    ],
     art: { fanart: [{ url: 'https://stash.example.test/images/frame.jpg' }, { url: 'https://stash.example.test/images/other.jpg' }] },
     provider: { name: 'StashDB', baseUrl: 'https://stash.example.test', detailUrl: `https://stash.example.test/scenes/${SCENE_ID}` },
   })
@@ -159,6 +169,7 @@ it('保留只有部分元数据的匹配', async () => {
     year: '2025',
     runtime: undefined,
     actors: [{ name: '示例演员' }],
+    tags: undefined,
     art: undefined,
   })
 })
@@ -185,6 +196,7 @@ it('影片查询沿用连接检查的认证和重定向策略，只用指纹匹�
   const body = JSON.parse(String(request.mock.calls[0]![1]?.body))
   expect(body.variables).toEqual({ fingerprints: [[{ hash: HASH, algorithm: 'OSHASH' }]] })
   expect(body.query).toContain('findScenesBySceneFingerprints')
+  expect(body.query).toMatch(/tags\s*\{\s*id\s+name\s*\}/)
 })
 
 it('拒绝带错误的部分结果，且不回显原始响应', async () => {
