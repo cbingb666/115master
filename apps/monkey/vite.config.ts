@@ -9,6 +9,7 @@ import { defineConfig } from 'vite'
 import monkey, { cdn, util } from 'vite-plugin-monkey'
 import svgLoader from 'vite-svg-loader'
 import PKG from './package.json' with { type: 'json' }
+import { devGmClient } from './plugins/dev-gm.ts'
 import { devSpaceInviteInstaller } from './plugins/dev-space-invite.ts'
 import { devConfig } from './plugins/dev.ts'
 import { tailwindcss } from './plugins/tailwind.ts'
@@ -33,6 +34,7 @@ function pinnedCdn(globalName: string, file: string) {
 const chromeTarget = 'chrome125'
 
 const dev = !isProd ? devConfig(env.BRANCH_PORT) : undefined
+const namespace = '115Master'
 
 function appConfig() {
   return {
@@ -68,12 +70,13 @@ export default defineConfig({
       brotliSize: true,
     }),
     dev && devSpaceInviteInstaller(appConfig),
+    dev && devGmClient(dev.userscript.name, namespace),
     monkey({
       entry: 'src/main.ts',
       userscript: {
         'name': dev?.userscript.name ?? '115Master',
         'icon': logoSvg,
-        'namespace': '115Master',
+        'namespace': namespace,
         'homepage': PKG.homepage,
         'author': PKG.author,
         'description': PKG.description,
