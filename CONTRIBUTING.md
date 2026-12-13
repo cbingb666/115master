@@ -30,6 +30,8 @@ pnpm build
 
 使用已有 MCP 会话验证真实账号，见[用 Playwright 测试真实 115Master 文件页](docs/development/playwright-115.md)。
 
+开发者可在本地配置 StashDB，让 agent [调试 GraphQL 查询和写入](docs/development/stashdb.md)。
+
 ## libmedia 播放内核
 
 播放器使用 [@cbingb666/libmedia](https://www.npmjs.com/package/@cbingb666/libmedia) 的固定版本 `1.3.3`。`pnpm install` 会安装单文件 ESM 内核和配套 WASM，无需准备相邻仓库。
