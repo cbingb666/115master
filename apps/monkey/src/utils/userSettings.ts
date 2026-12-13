@@ -1,7 +1,9 @@
 import type { MotionPreference } from '@115master/ui'
 import type { PlayerPreferences } from './playerPreferences'
 import type { ThemeMode } from './theme'
+import type { StashDBConfig } from '@/preferences/stashDB'
 import { pick } from 'lodash'
+import { normalizeStashDBConfig } from '@/preferences/stashDB'
 import { USER_SETTINGS_STORAGE_KEY } from './defaultEntry'
 import { appLogger } from './logger'
 import { normalizePlayerPreferences } from './playerPreferences'
@@ -31,6 +33,7 @@ interface Settings {
   searchHistoryLimit: number
   searchHistory: string[]
   player: PlayerPreferences
+  stashDB: Readonly<StashDBConfig>
 }
 
 /** 默认设置 */
@@ -48,6 +51,7 @@ const DEFAULT_SETTINGS: Settings = {
   searchHistoryLimit: 10,
   searchHistory: [],
   player: normalizePlayerPreferences(),
+  stashDB: normalizeStashDBConfig(),
 }
 
 const STORAGE_KEY = USER_SETTINGS_STORAGE_KEY
@@ -86,7 +90,7 @@ function getSafeStorage(): Storage | undefined {
 
 /** 本地设置由站点共享，只接收已知字段的有效值。 */
 function normalizeSettings(value: unknown): Settings {
-  const settings: Settings = { ...DEFAULT_SETTINGS, searchHistory: [], player: normalizePlayerPreferences() }
+  const settings: Settings = { ...DEFAULT_SETTINGS, searchHistory: [], player: normalizePlayerPreferences(), stashDB: normalizeStashDBConfig() }
   if (typeof value !== 'object' || value === null)
     return settings
 
@@ -116,7 +120,16 @@ function normalizeSettings(value: unknown): Settings {
     settings.searchHistory = normalizeHistory(value.searchHistory, settings.searchHistoryLimit)
   if ('player' in value)
     settings.player = normalizePlayerPreferences(value.player)
+  if ('stashDB' in value)
+    settings.stashDB = normalizeStashDBConfig(value.stashDB)
   return settings
+}
+
+function mergeStoredSettings(settings: Settings, stored: unknown): Settings {
+  const fallback = { ...settings, stashDB: normalizeStashDBConfig() }
+  return typeof stored === 'object' && stored !== null
+    ? normalizeSettings({ ...fallback, ...stored })
+    : fallback
 }
 
 function normalizeImageClickZoom(value: unknown): ImageClickZoom {
@@ -144,11 +157,15 @@ interface WatchTask<K extends keyof Settings> {
 /** 任意监听任务 */
 type AnyWatchTask = WatchTask<keyof Settings>
 
+type StashDBSaveResult
+  = | { status: 'saved' | 'changed', config: StashDBConfig }
+    | { status: 'failed' }
+
 /**
  * 用户设置
  */
 export class UserSettings {
-  value: Settings
+  value: Omit<Settings, 'stashDB'> & Readonly<Pick<Settings, 'stashDB'>>
   private raw: Settings
   private watchTasks: AnyWatchTask[] = []
 
@@ -165,6 +182,46 @@ export class UserSettings {
     if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       window.removeEventListener('storage', this.handleStorage)
     }
+  }
+
+  readStashDB(): StashDBConfig | undefined {
+    const storage = getSafeStorage()
+    if (!storage)
+      return
+
+    try {
+      return normalizeSettings(this.read(storage)).stashDB
+    }
+    catch {
+      appLogger.warn('读取用户设置失败')
+    }
+  }
+
+  saveStashDB(expected: StashDBConfig, config: StashDBConfig): StashDBSaveResult {
+    const storage = getSafeStorage()
+    if (!storage)
+      return { status: 'failed' }
+
+    let latest: Settings
+    try {
+      latest = mergeStoredSettings(this.raw, this.read(storage))
+    }
+    catch {
+      appLogger.warn('读取用户设置失败')
+      return { status: 'failed' }
+    }
+    const current = latest.stashDB
+    if (current.endpoint !== expected.endpoint || current.apiKey !== expected.apiKey)
+      return { status: 'changed', config: current }
+
+    const stashDB = normalizeStashDBConfig(config)
+    if (!this.save({ ...latest, stashDB }))
+      return { status: 'failed' }
+
+    const previous = this.raw.stashDB
+    this.raw.stashDB = stashDB
+    this.notify('stashDB', previous, stashDB)
+    return { status: 'saved', config: stashDB }
   }
 
   /** 监听设置 */
@@ -198,11 +255,10 @@ export class UserSettings {
 
     let parsed: unknown
     try {
-      const latest = storage.getItem(STORAGE_KEY)
-      parsed = latest === null ? undefined : JSON.parse(latest)
+      parsed = this.read(storage)
     }
-    catch (error) {
-      appLogger.warn('同步跨标签页用户设置失败', error)
+    catch {
+      appLogger.warn('同步跨标签页用户设置失败')
       return
     }
     const previous = pick(this.raw, SYNCED_STORAGE_KEYS)
@@ -255,13 +311,15 @@ export class UserSettings {
     return proxy
   }
 
-  private read(storage: Storage): unknown {
+  private read(storage: Storage, recoverInvalid = false): unknown {
+    const raw = storage.getItem(STORAGE_KEY)
     try {
-      const raw = storage.getItem(STORAGE_KEY)
       return raw === null ? undefined : JSON.parse(raw)
     }
     catch (error) {
-      appLogger.warn('读取用户设置失败', error)
+      if (!recoverInvalid)
+        throw error
+      appLogger.warn('读取用户设置失败')
     }
   }
 
@@ -270,7 +328,14 @@ export class UserSettings {
     if (!storage)
       return normalizeSettings(undefined)
 
-    const stored = this.read(storage)
+    let stored: unknown
+    try {
+      stored = this.read(storage, true)
+    }
+    catch {
+      appLogger.warn('读取用户设置失败')
+      return normalizeSettings(undefined)
+    }
     const settings = normalizeSettings(stored)
 
     try {
@@ -284,8 +349,8 @@ export class UserSettings {
           storage.removeItem(LEGACY_PLAYER_KEY)
       }
     }
-    catch (error) {
-      appLogger.warn('迁移播放器偏好失败', error)
+    catch {
+      appLogger.warn('迁移播放器偏好失败')
     }
     return settings
   }
@@ -298,18 +363,15 @@ export class UserSettings {
     try {
       let next = settings
       if (keys) {
-        const stored = this.read(storage)
-        const latest = typeof stored === 'object' && stored !== null
-          ? normalizeSettings({ ...settings, ...stored })
-          : settings
+        const latest = mergeStoredSettings(settings, this.read(storage, true))
         // 各页面只写本次变更，保留其他标签页刚保存的偏好分组。
         next = { ...latest, ...pick(settings, keys) }
       }
       storage.setItem(STORAGE_KEY, JSON.stringify(next))
       return true
     }
-    catch (error) {
-      appLogger.warn('保存用户设置失败', error)
+    catch {
+      appLogger.warn('保存用户设置失败')
       return false
     }
   }

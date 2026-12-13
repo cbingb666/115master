@@ -28,6 +28,7 @@ const defaults = {
   searchHistoryLimit: 10,
   searchHistory: [],
   player: normalizePlayerPreferences(),
+  stashDB: { endpoint: 'https://stashdb.org/graphql', apiKey: '' },
 }
 
 beforeEach(() => {
@@ -168,6 +169,83 @@ describe('user settings storage', () => {
     settings.value.enableFilelistPreview = false
     expect(themeListener).toHaveBeenCalledTimes(1)
     expect(previewListener).toHaveBeenCalledWith(true, false)
+  })
+})
+
+describe('用户设置中的 StashDB', () => {
+  const config = { endpoint: 'https://stash.example.test/graphql', apiKey: 'example-stashdb-key' }
+
+  it('读取统一设置时标准化 Endpoint 和 API Key', () => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      stashDB: { endpoint: ' https://STASH.example.test/graphql ', apiKey: ' example-stashdb-key ' },
+    }))
+    const settings = new UserSettings()
+
+    expect(settings.value.stashDB).toEqual(config)
+    expect(settings.readStashDB()).toEqual(config)
+    settings.destroy()
+  })
+
+  it.each([null, [], {}, { apiKey: 'example-stashdb-key' }, { endpoint: '/graphql', apiKey: 'example-stashdb-key' }, { endpoint: 'https://stash.example.test/graphql', apiKey: 42 }])(
+    '无效的 StashDB 配置 %j 恢复默认值',
+    (stashDB) => {
+      localStorage.setItem(storageKey, JSON.stringify({ stashDB }))
+      const settings = new UserSettings()
+
+      expect(settings.value.stashDB).toEqual(defaults.stashDB)
+      settings.destroy()
+    },
+  )
+
+  it('从不同标签页保存 StashDB 和其他偏好时保留双方更新', () => {
+    const first = new UserSettings()
+    const second = new UserSettings()
+    first.value.theme = 'dark'
+    second.saveStashDB(defaults.stashDB, config)
+    first.value.motion = 'reduce'
+
+    expect(JSON.parse(localStorage.getItem(storageKey)!)).toMatchObject({
+      theme: 'dark',
+      motion: 'reduce',
+      stashDB: config,
+    })
+    first.destroy()
+    second.destroy()
+  })
+
+  it('统一设置被移除后，旧标签页保存其他偏好时使用默认 StashDB 配置', () => {
+    localStorage.setItem(storageKey, JSON.stringify({ stashDB: config }))
+    const settings = new UserSettings()
+    localStorage.removeItem(storageKey)
+
+    settings.value.theme = 'dark'
+
+    expect(JSON.parse(localStorage.getItem(storageKey)!)).toMatchObject({
+      theme: 'dark',
+      stashDB: defaults.stashDB,
+    })
+    settings.destroy()
+  })
+
+  it('存储读取、解析和写入失败时只记录错误类型', () => {
+    localStorage.setItem(storageKey, `{"stashDB":{"apiKey":"${config.apiKey}"}!`)
+    const settings = new UserSettings()
+    expect(mocks.warn).toHaveBeenLastCalledWith('读取用户设置失败')
+    localStorage.removeItem(storageKey)
+
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementationOnce(() => {
+      throw new Error(config.apiKey)
+    })
+    expect(settings.readStashDB()).toBeUndefined()
+    expect(mocks.warn).toHaveBeenLastCalledWith('读取用户设置失败')
+
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new Error(config.apiKey)
+    })
+    expect(settings.saveStashDB(defaults.stashDB, config)).toEqual({ status: 'failed' })
+    expect(mocks.warn).toHaveBeenLastCalledWith('保存用户设置失败')
+    expect(settings.value.stashDB).toEqual(defaults.stashDB)
+    settings.destroy()
   })
 })
 
