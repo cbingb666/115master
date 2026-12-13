@@ -31,6 +31,7 @@ import { MotionPreferenceSelect } from './MotionPreferenceSelect'
 import PlayerPreferences from './PlayerPreferences'
 import { PreferenceHelp } from './PreferenceHelp'
 import { PLAYER_PREFERENCE_SECTIONS, PREFERENCE_SECTIONS } from './sections'
+import StashDBPreferences from './StashDBPreferences'
 
 const ICONS = {
   account: I.ACCOUNT,
@@ -38,6 +39,7 @@ const ICONS = {
   search: I.SEARCH,
   cache: I.CACHE,
   player: I.PLAY,
+  sources: I.LINK,
   about: I.ABOUT,
 } satisfies Record<PreferenceSectionRoot, IconValue>
 
@@ -427,6 +429,8 @@ const PreferencesContent = defineComponent({
                   tab={props.section?.[0] === 'player' ? (props.section[1] ?? 'play') : 'play'}
                 />
               )}
+
+              {display.value === 'sources' && <StashDBPreferences />}
 
               {display.value === 'about' && (
                 <div class="flex flex-col gap-7">
