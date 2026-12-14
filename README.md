@@ -11,7 +11,7 @@
 [![Ask DeepWiki](https://img.shields.io/badge/Ask-DeepWiki-6758cc)](https://deepwiki.com/cbingb666/115master)
 [![通过爱发电赞助 115Master][afdian-badge]](https://afdian.com/a/115Master)
 
-[afdian-badge]: https://img.shields.io/badge/爱发电-已有24人发电-d34878?logo=githubsponsors&logoColor=ff92bd
+[afdian-badge]: https://img.shields.io/badge/爱发电-已有25人发电-d34878?logo=githubsponsors&logoColor=ff92bd
 
 </div>
 
@@ -136,7 +136,7 @@ MCP 服务可从 npm 安装，需要 Node.js 22.19 或更高版本。[MCP 安装
       <source media="(prefers-reduced-motion: reduce) and (max-width: 760px)" srcset="./.github/img/sponsors-mobile.svg#still" />
       <source media="(prefers-reduced-motion: reduce)" srcset="./.github/img/sponsors.svg#still" />
       <source media="(max-width: 760px)" srcset="./.github/img/sponsors-mobile.svg" />
-      <img src="./.github/img/sponsors.svg" alt="感谢 24 位朋友为 115Master 发电，查看爱发电公开赞助名单" />
+      <img src="./.github/img/sponsors.svg" alt="感谢 25 位朋友为 115Master 发电，图中展示最近 24 位公开赞助者，查看爱发电公开赞助名单" />
     </picture>
   </a>
 </p>
