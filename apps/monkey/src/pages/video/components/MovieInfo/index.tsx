@@ -61,7 +61,7 @@ export default defineComponent({
     nfoLoading: Boolean,
     visible: Boolean,
     commentPlayback: Object as PropType<CommentPlayback>,
-    movieInfo: { type: Object as PropType<ReturnType<typeof useDataMovieInfo>>, required: true },
+    movieInfo: { type: Object as PropType<Pick<ReturnType<typeof useDataMovieInfo>, 'sources'>>, required: true },
   },
   setup(props) {
     const gallery = useImageGallery({ modal: useModalAdapter(), zoomFromThumbnail: true })

@@ -3,6 +3,7 @@ import { clearVideoSourceRequests, originalSourceRequests } from '@/pages/video/
 import { calculateStashDBOshash } from '../stashDBOshash'
 
 const boundary = vi.hoisted(() => ({
+  info: { scriptHandler: 'Tampermonkey' },
   resolve: vi.fn(),
   resolveWeb: vi.fn(),
   handleError: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock('@/utils/drive115Instance', () => ({
 }))
 vi.mock('@/pages/video', () => ({ setVideoCookie: boundary.authorize }))
 vi.mock('@/utils/request/gmRequest', () => ({ GMRequestInstance: { get: boundary.getGM } }))
+vi.mock('vite-plugin-monkey/dist/client', () => ({ GM_info: boundary.info }))
 
 const chunkSize = 64 * 1024
 const size = 5 * 1024 ** 3 + 7
@@ -37,6 +39,7 @@ function partialResponse(offset: number, value: number) {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  boundary.info.scriptHandler = 'Tampermonkey'
   vi.stubGlobal('fetch', boundary.get)
   vi.stubGlobal('location', new URL('https://115.com/'))
   boundary.resolve.mockResolvedValue({ file_size: String(size), url: { url: downloadUrl } })
@@ -109,6 +112,59 @@ it('先为 HTTPS 视频 CDN 安装下载授权，再携带凭据读取分片', a
 })
 
 it.each([
+  [videoCdnUrl, authCookie, 'omit', 'video-auth=synthetic-value'],
+  ['https://115cdn.net/example.mp4', undefined, 'include', undefined],
+] as const)('脚本猫直接读取 %s 的首尾分片并使用当前播放授权', async (url, authorization, credentials, cookie) => {
+  const signal = new AbortController().signal
+  boundary.info.scriptHandler = 'ScriptCat'
+  boundary.resolve.mockResolvedValue({ url: { url, auth_cookie: authorization } })
+  boundary.get.mockReset().mockRejectedValue(new TypeError('Failed to fetch'))
+  boundary.getGM.mockImplementation(async (_, options) => {
+    if (options.credentials !== credentials || options.cookie !== cookie)
+      return new Response(null, { status: 403 })
+    return options.headers.Range.startsWith('bytes=0-') ? partialResponse(0, 1) : partialResponse(tailOffset, 2)
+  })
+
+  await expect(calculateStashDBOshash(item, signal)).resolves.toBe('000000014000000a')
+
+  if (authorization) {
+    expect(boundary.authorize).toHaveBeenCalledExactlyOnceWith({
+      name: authorization.name,
+      value: authorization.value,
+      expirationDate: 2000000000,
+    }, signal)
+    expect(boundary.authorize).toHaveBeenCalledBefore(boundary.getGM)
+  }
+  else {
+    expect(boundary.authorize).not.toHaveBeenCalled()
+  }
+  expect(boundary.get).not.toHaveBeenCalled()
+  expect(boundary.getGM).toHaveBeenCalledTimes(2)
+  for (const [index, offset] of [0, tailOffset].entries()) {
+    expect(boundary.getGM).toHaveBeenNthCalledWith(index + 1, url, {
+      signal,
+      headers: { Range: `bytes=${offset}-${offset + chunkSize - 1}` },
+      credentials,
+      cookie,
+      redirect: 'error',
+      responseType: 'arraybuffer',
+      maxResponseBytes: chunkSize,
+    })
+  }
+})
+
+it('脚本猫的原画授权校验失败时停止读取分片', async () => {
+  const error = new Error('原画授权失败')
+  boundary.info.scriptHandler = 'ScriptCat'
+  boundary.resolve.mockResolvedValue({ url: { url: videoCdnUrl, auth_cookie: authCookie } })
+  boundary.authorize.mockRejectedValue(error)
+
+  await expect(calculateStashDBOshash(item, new AbortController().signal)).rejects.toBe(error)
+  expect(boundary.get).not.toHaveBeenCalled()
+  expect(boundary.getGM).not.toHaveBeenCalled()
+})
+
+it.each([
   [downloadUrl, 'same-origin'],
   [videoCdnUrl, 'include'],
 ] as const)('跨域请求 %s 遇到网络错误后用用户脚本读取首尾分片', async (url, credentials) => {
@@ -133,10 +189,12 @@ it.each([
   }
 })
 
-it.each(['https://115.com/example.mp4', 'blob:https://115.com/example-video'])(
+it.each(['https://115.com/example.mp4', videoCdnUrl, 'blob:https://115.com/example-video'])(
   '保持 %s 的原生网络错误',
   async (url) => {
     const error = new TypeError('Failed to fetch')
+    boundary.info.scriptHandler = 'ScriptCat'
+    vi.stubGlobal('location', new URL(new URL(url).origin))
     boundary.resolve.mockResolvedValue({ url: { url } })
     boundary.get.mockReset().mockRejectedValue(error)
 
@@ -182,11 +240,13 @@ it.each([
   'http://video.115cdn.net/example.mp4',
   'https://115cdn.net.example/example.mp4',
 ])('不给 %s 安装下载授权', async (url) => {
+  boundary.info.scriptHandler = 'ScriptCat'
   boundary.resolve.mockResolvedValue({ url: { url, auth_cookie: authCookie } })
 
   await expect(calculateStashDBOshash(item, new AbortController().signal)).resolves.toBe('000000014000000a')
 
   expect(boundary.authorize).not.toHaveBeenCalled()
+  expect(boundary.getGM).not.toHaveBeenCalled()
   expect(boundary.get).toHaveBeenNthCalledWith(1, url, expect.objectContaining({ credentials: 'same-origin' }))
 })
 

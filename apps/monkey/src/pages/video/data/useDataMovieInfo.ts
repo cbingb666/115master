@@ -1,6 +1,7 @@
 import type { StashDBConfig } from '@/preferences/stashDB'
 import type { CommentPage, JavInfo } from '@/utils/jav/jav'
 import type { StashDBMovie } from '@/utils/stashDBMovie'
+import { promise } from '@115master/utils'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { JavBus, JavDB } from '@/utils/jav'
 import { confirmJavDBAvatarMissing } from '@/utils/jav/javDB'
@@ -22,6 +23,7 @@ interface MovieInfoSource {
   label: string
   info: ReturnType<typeof createMovieInfoState>
   lazy?: boolean
+  prepareOshash?: () => Promise<string>
   getSearchUrl?: (avNumber: string) => string
   getCommentLoader?: (movie: OnlineMovie) => LoadMovieComments | undefined
   confirmMissingAvatar?: (url: string, status: number, signal: AbortSignal) => Promise<boolean>
@@ -53,7 +55,7 @@ function createMovieInfoState(getInfo: (signal: AbortSignal) => Promise<OnlineMo
     }
   }
 
-  return { state, isLoading, error, load, abort: () => controller.abort() }
+  return { state, isLoading, error, load, signal: controller.signal, abort: () => controller.abort() }
 }
 
 export function createMovieSources({ avNumber, pickCode, size }: MovieFile, config: Readonly<StashDBConfig>) {
@@ -77,14 +79,23 @@ export function createMovieSources({ avNumber, pickCode, size }: MovieFile, conf
     })
   }
   if (config.apiKey) {
+    let oshash: Promise<string> | undefined
+    function getOshash(signal: AbortSignal) {
+      return oshash ??= calculateStashDBOshash({ pickCode, size }, signal).catch((error) => {
+        oshash = undefined
+        throw error
+      })
+    }
+    const info = createMovieInfoState(async (signal) => {
+      const hash = await getOshash(signal)
+      signal.throwIfAborted()
+      return createStashDBClient(config).findMovieByOshash(hash, signal)
+    })
     sources.push({
       label: 'StashDB',
       lazy: true,
-      info: createMovieInfoState(async (signal) => {
-        const hash = await calculateStashDBOshash({ pickCode, size }, signal)
-        signal.throwIfAborted()
-        return createStashDBClient(config).findMovieByOshash(hash, signal)
-      }),
+      info,
+      prepareOshash: () => getOshash(info.signal),
     })
   }
   return sources
@@ -107,9 +118,28 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
     }
   }, { immediate: true, flush: 'sync' })
 
+  async function prepareOshash(fileInfo: Promise<unknown>, active: () => boolean) {
+    const initialConfig = config.value
+    if (!initialConfig.apiKey || !active())
+      return
+
+    let waiting = true
+    try {
+      await promise.promiseWithTimeout(async () => {
+        await fileInfo
+        if (waiting && active() && config.value === initialConfig)
+          await sources.value.find(source => source.prepareOshash)?.prepareOshash?.()
+      }, 1000)
+    }
+    finally {
+      waiting = false
+    }
+  }
+
   return {
     get sources() {
       return sources.value
     },
+    prepareOshash,
   }
 }

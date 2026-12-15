@@ -5,6 +5,7 @@ import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { createPinia } from 'pinia'
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, shallowRef } from 'vue'
+import { DEFAULT_STASHDB_CONFIG } from '@/preferences/stashDB'
 import { JAV_SOURCE } from '@/utils/jav/jav'
 import { userSettings } from '@/utils/userSettings'
 
@@ -14,10 +15,20 @@ const mocks = vi.hoisted(() => ({
   subtitlesExecute: vi.fn(),
   list: vi.fn(),
   fileInfoExecute: vi.fn(),
+  original: vi.fn(),
+  webOriginal: vi.fn(),
+  hls: vi.fn(),
+  hash: vi.fn(),
+  stash: vi.fn(),
   switchVideo: (_pickCode: string, _fileName: string) => {},
 }))
 
 const playerControlsVisible = shallowRef(true)
+const stashConfig = { endpoint: 'https://stash.example.test/graphql', apiKey: 'example-key' }
+
+vi.mock('@/utils/stashDBOshash', () => ({ calculateStashDBOshash: mocks.hash }))
+vi.mock('@/utils/stashDB', () => ({ createStashDBClient: () => ({ findMovieByOshash: mocks.stash }) }))
+vi.mock('..', () => ({ setVideoCookie: vi.fn() }))
 
 vi.mock('@/utils/jav', () => ({
   Jav: class {},
@@ -60,7 +71,7 @@ vi.mock('@115master/player-ui', async () => {
   return {
     PlayerControlSurface: defineComponent({ setup: (_, { slots }) => () => slots.default?.() }),
     XPlayer: defineComponent({
-      props: ['controlsDisabled', 'showPlaylist'],
+      props: ['controlsDisabled', 'showPlaylist', 'sources', 'sourceError', 'onSourceRetry'],
       setup(props, { expose, slots }) {
         expose({
           wakeControls: () => { playerControlsVisible.value = true },
@@ -69,7 +80,8 @@ vi.mock('@115master/player-ui', async () => {
             return props.showPlaylist
           },
         })
-        return () => h('div', { 'data-xplayer-stub': '' }, [
+        return () => h('div', { 'data-xplayer-stub': '', 'data-source': props.sources.value[0]?.url }, [
+          props.sourceError && h('button', { 'data-source-retry': '', 'onClick': props.onSourceRetry }, '重试片源'),
           !props.controlsDisabled && playerControlsVisible.value && h('div', { 'data-app-player-control-bar': '' }, [
             !props.showPlaylist && slots.progressCue && h('div', {
               'data-app-player-progress-cue': 'controls',
@@ -121,7 +133,9 @@ vi.mock('@/hooks/useDriveAction/useDeleteAction', () => ({ useDeleteAction: () =
 vi.mock('@/hooks/useDriveAction/useTagAction', () => ({ useTagAction: () => ({ tagBatch: vi.fn() }) }))
 vi.mock('@/uploads/runtime', () => ({ uploads: { tasks: { value: [] }, scanning: { value: null }, open: { value: false } } }))
 vi.mock('@/utils/cache/subtitlePreference', () => ({ subtitlePreference: { savePreference: vi.fn() } }))
-vi.mock('@/utils/drive115Instance', () => ({ drive115: { video: { getFileDownloadUrl: vi.fn() } } }))
+vi.mock('@/utils/drive115Instance', () => ({
+  drive115: { video: { getFileDownloadUrl: mocks.original, webApiFilesDownload: mocks.webOriginal, getM3u8: mocks.hls } },
+}))
 vi.mock('@/hooks/useDriveList/query', () => ({ fetchDriveListPage: mocks.list }))
 vi.mock('@/utils/logger', () => {
   const logger: Record<string, unknown> = {
@@ -134,10 +148,6 @@ vi.mock('@/utils/logger', () => {
   return { appLogger: logger }
 })
 vi.mock('../useSubtitleImport', () => ({ useSubtitleImport: () => ({ pick: vi.fn() }) }))
-vi.mock('../data/useVideoSource', async () => {
-  const { ref } = await import('vue')
-  return { useDataVideoSources: () => ({ list: ref([]), initialList: ref([]), fallbackSources: ref(), error: ref(undefined), fetch: vi.fn().mockResolvedValue([]), clear: vi.fn() }) }
-})
 vi.mock('@/hooks/videoThumbnails/useVideoThumbnails', async () => {
   const { ref } = await import('vue')
   return { useVideoThumbnails: () => ({ debug: ref(undefined), availability: ref({ kind: 'idle' }), initialize: vi.fn(), autoBuffer: vi.fn(), observePreview: vi.fn(), onThumbnailRequest: vi.fn(), destroy: vi.fn() }) }
@@ -160,7 +170,7 @@ vi.mock('../data/useDataMark', async () => {
 
 const stateHolder = vi.hoisted(() => ({
   isReady: false,
-  fileState: { parent_id: '42', file_id: '', file_name: '', pick_code: '', width: 1920, height: 1080 },
+  fileState: { parent_id: '42', file_id: '', file_name: '', pick_code: '', file_size: '200000', width: 1920, height: 1080 },
   pickCodeRef: undefined as unknown as { value: string },
   fileNames: new Map<string, string>(),
 }))
@@ -178,7 +188,7 @@ vi.mock('../data/useDataFileInfo', async () => {
   const { reactive } = await import('vue')
   const info = reactive({
     isReady: false,
-    state: { parent_id: '42', file_id: '', file_name: '', pick_code: '', width: 1920, height: 1080 },
+    state: { ...stateHolder.fileState },
   })
   return {
     useDataFileInfo: () => ({
@@ -188,10 +198,9 @@ vi.mock('../data/useDataFileInfo', async () => {
       state: info.state,
       execute: async (_delay: number, pickCode: string) => {
         const fileName = stateHolder.fileNames.get(pickCode) ?? `${pickCode}.mp4`
-        mocks.fileInfoExecute(pickCode, fileName)
         info.isReady = false
         stateHolder.isReady = false
-        await Promise.resolve()
+        await mocks.fileInfoExecute(pickCode, fileName)
         info.state.parent_id = '42'
         info.state.file_id = pickCode
         info.state.pick_code = pickCode
@@ -206,6 +215,7 @@ vi.mock('../data/useDataFileInfo', async () => {
 })
 
 const { default: VideoPage } = await import('../VideoPage')
+const { clearVideoSourceRequests } = await import('../data/videoSourceRequests')
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -232,6 +242,7 @@ const apps: ReturnType<typeof createApp>[] = []
 
 beforeEach(() => {
   vi.clearAllMocks()
+  clearVideoSourceRequests()
   localStorage.clear()
   stateHolder.fileNames.clear()
   stateHolder.fileNames.set('pc-a', 'ABC-123 sample.mp4')
@@ -243,6 +254,9 @@ beforeEach(() => {
   stateHolder.fileState.file_name = ''
   stateHolder.fileState.pick_code = ''
   userSettings.value.showPlayerMovieInfo = false
+  mocks.original.mockResolvedValue({ url: { url: 'https://video.example.test/movie.mp4' } })
+  mocks.webOriginal.mockRejectedValue(new Error('备用原画不可用'))
+  mocks.hls.mockResolvedValue([])
   playerControlsVisible.value = true
   mocks.list.mockResolvedValue({ items: [], total: 0 })
   mocks.javDBGetInfo.mockResolvedValue(undefined)
@@ -252,7 +266,9 @@ beforeEach(() => {
 afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
   document.body.replaceChildren()
+  userSettings.saveStashDB(stashConfig, DEFAULT_STASHDB_CONFIG)
   localStorage.clear()
+  vi.useRealTimers()
 })
 
 function mountVideoPage() {
@@ -274,6 +290,84 @@ function mountVideoPage() {
 }
 
 describe('video page movie info preference gating', () => {
+  it('prepares the fingerprint before publishing the original source without querying StashDB', async () => {
+    const metadata = deferred<void>()
+    const hash = deferred<string>()
+    mocks.fileInfoExecute.mockReturnValueOnce(metadata.promise)
+    mocks.hash.mockReturnValueOnce(hash.promise)
+    userSettings.value.showPlayerMovieInfo = true
+    userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, stashConfig)
+    const root = mountVideoPage()
+    const player = root.querySelector('[data-xplayer-stub]')
+
+    await vi.waitFor(() => expect(mocks.original).toHaveBeenCalledOnce())
+    expect(player?.getAttribute('data-source')).toBeNull()
+    metadata.resolve()
+    await vi.waitFor(() => expect(mocks.hash).toHaveBeenCalledExactlyOnceWith(
+      { pickCode: 'pc-a', size: 200000 },
+      expect.any(AbortSignal),
+    ))
+    expect(player?.getAttribute('data-source')).toBeNull()
+
+    hash.resolve('0000000000001234')
+    await vi.waitFor(() => expect(player?.getAttribute('data-source')).toBe('https://video.example.test/movie.mp4'))
+    expect(mocks.original).toHaveBeenCalledOnce()
+    expect(mocks.stash).not.toHaveBeenCalled()
+  })
+
+  it('publishes the original after the preparation deadline without fingerprinting late metadata', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const metadata = deferred<void>()
+    mocks.fileInfoExecute.mockReturnValueOnce(metadata.promise)
+    userSettings.value.showPlayerMovieInfo = true
+    userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, stashConfig)
+    const root = mountVideoPage()
+    const player = root.querySelector('[data-xplayer-stub]')
+
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.original).toHaveBeenCalledOnce()
+    expect(player?.getAttribute('data-source')).toBeNull()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(player?.getAttribute('data-source')).toBe('https://video.example.test/movie.mp4')
+
+    metadata.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.hash).not.toHaveBeenCalled()
+    expect(mocks.stash).not.toHaveBeenCalled()
+  })
+
+  it('waits for the same file metadata before publishing the original recovered by retry', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const metadata = deferred<void>()
+    const hash = deferred<string>()
+    mocks.fileInfoExecute.mockReturnValueOnce(metadata.promise)
+    mocks.hash.mockReturnValueOnce(hash.promise)
+    mocks.original.mockRejectedValueOnce(new Error('原画暂不可用'))
+    userSettings.value.showPlayerMovieInfo = true
+    userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, stashConfig)
+    const root = mountVideoPage()
+    const player = root.querySelector('[data-xplayer-stub]')
+
+    await vi.advanceTimersByTimeAsync(0)
+    const retry = root.querySelector<HTMLButtonElement>('[data-source-retry]')
+    assert(retry)
+    retry.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.original).toHaveBeenCalledTimes(2)
+    expect(player?.getAttribute('data-source')).toBeNull()
+
+    metadata.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.fileInfoExecute).toHaveBeenCalledOnce()
+    expect(mocks.hash).toHaveBeenCalledOnce()
+    expect(player?.getAttribute('data-source')).toBeNull()
+
+    hash.resolve('0000000000001234')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(player?.getAttribute('data-source')).toBe('https://video.example.test/movie.mp4')
+    expect(mocks.stash).not.toHaveBeenCalled()
+  })
+
   it('does not fetch movie info or render detail UI when off, while preserving subtitle lookup', async () => {
     const root = mountVideoPage()
     await vi.waitFor(() => expect(mocks.subtitlesExecute).toHaveBeenCalledWith(0, 'pc-a', 'ABC-123 sample.mp4', 'ABC-123'))

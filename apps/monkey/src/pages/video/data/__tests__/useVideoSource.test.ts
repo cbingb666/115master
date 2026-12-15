@@ -133,6 +133,26 @@ it.each(['download', 'hls'] as const)('当前视频的 $0 请求失败时，仍�
   ])
 })
 
+it.each(['无地址', '请求失败'])('转码%s而回退原画时，完成准备后再发布片源', async (result) => {
+  api.download.mockResolvedValue({ url: { url: 'https://video.example/movie.mp4' } })
+  if (result === '无地址')
+    api.hls.mockResolvedValue([])
+  else
+    api.hls.mockRejectedValue(new Error('转码暂不可用'))
+  const { sources } = setup()
+  const order: string[] = []
+
+  await sources.fetch('A', 1080, () => {
+    order.push('发布原画')
+  }, async () => {
+    await Promise.resolve()
+    order.push('准备原画')
+  })
+
+  expect(sources.initialList.value[0]?.url).toBe('https://video.example/movie.mp4')
+  expect(order).toEqual(['准备原画', '发布原画'])
+})
+
 it('播放器发布快览的完整片源，无需重新取原画或转码地址', async () => {
   api.download.mockResolvedValue({ url: { url: 'https://video.example/movie.mp4' } })
   api.hls.mockResolvedValue([

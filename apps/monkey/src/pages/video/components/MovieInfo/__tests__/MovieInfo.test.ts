@@ -5,7 +5,7 @@ import type { JavInfo } from '@/utils/jav/jav'
 import type { ImageInfo } from '@/utils/nfo'
 import { ModalHost } from '@115master/ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick, shallowRef } from 'vue'
+import { createApp, effectScope, h, nextTick, shallowRef } from 'vue'
 import { createMovieSources, useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
 import { DEFAULT_STASHDB_CONFIG } from '@/preferences/stashDB'
 import { JAV_SOURCE } from '@/utils/jav/jav'
@@ -627,7 +627,10 @@ it('无番号也能按指纹查 StashDB，用 NFO 展示查询结果并在切换
   const tagId = '55555555-5555-4555-8555-555555555555'
   const hash = '0000000000001234'
   const originalUrls = ['https://film.example.test/film', 'https://film.example.test/collection']
-  mocks.hash.mockResolvedValue(hash)
+  let finishHash!: (hash: string) => void
+  mocks.hash.mockReturnValue(new Promise<string>((resolve) => {
+    finishHash = resolve
+  }))
   mocks.stash.mockResolvedValue(parseStashDBMovie([[{
     id: sceneId,
     deleted: false,
@@ -645,9 +648,11 @@ it('无番号也能按指纹查 StashDB，用 NFO 展示查询结果并在切换
     tags: [{ id: tagId, name: '海上', description: '故事发生在海上。' }, { name: '航海', description: '乘船旅行。' }],
     urls: originalUrls.map(url => ({ url, site: { name: '虚构影业' } })),
   }]], hash, baseUrl))
+  let prepareOshash!: ReturnType<typeof useDataMovieInfo>['prepareOshash']
   const app = createApp({
     setup() {
       const movieInfo = useDataMovieInfo(() => file)
+      prepareOshash = movieInfo.prepareOshash
       return () => h(ModalHost, () => h(MovieInfo, { movieInfo, visible: visible.value, nfo: nfo.value, nfoLoading: loading.value }))
     },
   })
@@ -668,7 +673,15 @@ it('无番号也能按指纹查 StashDB，用 NFO 展示查询结果并在切换
     expect(root.textContent).not.toContain(label)
   expect(root.querySelector('h3 + p')).toBeNull()
   expect(mocks.hash).not.toHaveBeenCalled()
+
+  const preparation = prepareOshash(Promise.resolve(), () => true)
+  await vi.waitFor(() => expect(mocks.hash).toHaveBeenCalledOnce())
   tabs[1]!.click()
+  await nextTick()
+  expect(mocks.hash).toHaveBeenCalledOnce()
+  expect(mocks.stash).not.toHaveBeenCalled()
+  finishHash(hash)
+  await preparation
   await vi.waitFor(() => expect(root.querySelector('h3 + p')?.textContent).toBe('小船驶向远方。'))
   expect(root.textContent).toContain('标签海上')
   const tagLink = root.querySelector<HTMLAnchorElement>('a.badge')
@@ -708,6 +721,26 @@ it('无番号也能按指纹查 StashDB，用 NFO 展示查询结果并在切换
   expect(root.textContent).toContain('远航')
   expect(mocks.hash).toHaveBeenCalledOnce()
   expect(mocks.stash).toHaveBeenCalledOnce()
+})
+
+it('指纹预读失败后，打开 StashDB 来源时重新计算指纹', async () => {
+  userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, config)
+  const failure = new Error('文件分片无法读取')
+  const hash = '0000000000001234'
+  mocks.hash.mockRejectedValueOnce(failure).mockResolvedValueOnce(hash)
+  const scope = effectScope()
+  try {
+    const movieInfo = scope.run(() => useDataMovieInfo(() => ({ pickCode: 'example', size: 200000 })))!
+    await expect(movieInfo.prepareOshash(Promise.resolve(), () => true)).rejects.toBe(failure)
+    expect(mocks.stash).not.toHaveBeenCalled()
+
+    await movieInfo.sources[0]!.info.load()
+    expect(mocks.hash).toHaveBeenCalledTimes(2)
+    expect(mocks.stash).toHaveBeenCalledExactlyOnceWith(hash, expect.any(AbortSignal))
+  }
+  finally {
+    scope.stop()
+  }
 })
 
 it('未配置密钥或未展开时不计算指纹，切换影片和移除密钥时取消旧请求', async () => {

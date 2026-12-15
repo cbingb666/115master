@@ -1,4 +1,5 @@
 import { file } from '@115master/utils'
+import { GM_info } from 'vite-plugin-monkey/dist/client'
 import { setVideoCookie } from '@/pages/video'
 import { originalSourceRequests } from '@/pages/video/data/videoSourceRequests'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
@@ -30,9 +31,11 @@ export async function calculateStashDBOshash(
     }, signal)
   }
 
-  const credentials = authCookie ? 'include' : 'same-origin'
   const canUseGM = (url.protocol === 'http:' || url.protocol === 'https:') && url.origin !== globalThis.location?.origin
-  let useGM = false
+  const useScriptCatGM = canUseGM && isVideoCdn && GM_info?.scriptHandler === 'ScriptCat'
+  const cookie = useScriptCatGM && authCookie ? `${authCookie.name}=${authCookie.value}` : undefined
+  const credentials = authCookie || useScriptCatGM ? 'include' : 'same-origin'
+  let useGM = useScriptCatGM
 
   async function requestRange(range: string, length: number) {
     const headers = { Range: range }
@@ -52,9 +55,10 @@ export async function calculateStashDBOshash(
       return await GMRequestInstance.get(url.href, {
         signal,
         headers,
-        credentials,
+        credentials: cookie ? 'omit' : credentials,
+        ...(cookie ? { cookie } : {}),
         responseType: 'arraybuffer',
-        redirect: 'follow',
+        redirect: useScriptCatGM ? 'error' : 'follow',
         maxResponseBytes: length,
       })
     }
