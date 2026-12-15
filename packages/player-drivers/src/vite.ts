@@ -22,8 +22,8 @@ const mp4Release = {
 const avPlayerRelease = {
   version: libmediaVersion,
   // npm 版本独立于产物中 git describe 生成的上游版本标识。
-  build: '1.3.1-61-g4360e09',
-  commit: '4360e097c921db02c51a25e8dea3a6f1472e64d8',
+  build: '1.3.1-65-g9fa1cae',
+  commit: '9fa1cae7c4884bcd56e5b577624accee885842b8',
 }
 
 function resolveReleaseCommit(name: string, version: string, release: { version: string, commit: string }) {

@@ -5,7 +5,7 @@ export const libmediaPackage = '@cbingb666/libmedia'
 export const libmediaVersion = manifest.dependencies[libmediaPackage]
 
 // Pin the same avplayer.js bytes for the CDN and local mirrors.
-export const avPlayerIntegrity = 'sha256-8y8LkwwUHTAQXt4KGdwTXkYmkJdweUDAfQ+BhKfeYts='
+export const avPlayerIntegrity = 'sha256-yQZPKztKJocZH0Uo3uQuzAZ980vZnFbjTrU4eU3kz7g='
 
 const defaultBaseUrl = `https://fastly.jsdelivr.net/npm/${libmediaPackage}@${libmediaVersion}`
 

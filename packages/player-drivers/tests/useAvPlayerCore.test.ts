@@ -164,6 +164,13 @@ async function initCore(core: ReturnType<typeof useAvPlayerCore>, container: HTM
   await core.init(container)
 }
 
+it.each([158, 159])('macOS Chrome %i 使用 WebGPU、硬解和渲染线程', async (version) => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(`Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/${version}.0.0.0`)
+  const { core, container } = setup()
+  await core.init(container)
+  expect(playerOptions).toMatchObject({ enableWebGPU: true, enableWebCodecs: true, enableHardware: true, enableWorker: true })
+})
+
 it('向 AVPlayer 传递应用指定的网络重试次数和凭据策略', async () => {
   const { core, container } = setup({ requestCredentials: 'include', avPlayerIoLoaderOptions: { retryCount: 2 } })
   await core.init(container)
@@ -187,7 +194,7 @@ it('只在初始化 AVPlayer 时请求固定版本内核，并在页面内复用
   expect(fetchModule).not.toHaveBeenCalled()
   const initialized = Promise.all([first.core.init(first.container), second.core.init(second.container)])
   expect(fetchModule).toHaveBeenCalledExactlyOnceWith(
-    'https://fastly.jsdelivr.net/npm/@cbingb666/libmedia@1.3.3/avplayer.js',
+    'https://fastly.jsdelivr.net/npm/@cbingb666/libmedia@1.3.4/avplayer.js',
     { credentials: 'omit', integrity: avPlayerIntegrity },
   )
   expect(loadModule).not.toHaveBeenCalled()
@@ -545,7 +552,7 @@ it('从同版发布包的 CDN 加载 RealMedia 和 Windows Media WASM 解码器'
   ]
   for (const { name, codecs } of groups) {
     for (const codec of codecs)
-      expect(playerOptions!.getWasm!('decoder', codec)).toBe(`https://fastly.jsdelivr.net/npm/@cbingb666/libmedia@1.3.3/wasm/decode/${name}-simd.wasm`)
+      expect(playerOptions!.getWasm!('decoder', codec)).toBe(`https://fastly.jsdelivr.net/npm/@cbingb666/libmedia@1.3.4/wasm/decode/${name}-simd.wasm`)
   }
 })
 
@@ -553,7 +560,7 @@ it('从同版发布包加载按需使用的 WASM 资源', async () => {
   const { core, container } = setup()
   await initCore(core, container)
 
-  const base = 'https://fastly.jsdelivr.net/npm/@cbingb666/libmedia@1.3.3/wasm'
+  const base = 'https://fastly.jsdelivr.net/npm/@cbingb666/libmedia@1.3.4/wasm'
   expect(playerOptions!.getWasm!('decoder', 27)).toBe(`${base}/decode/h264-simd.wasm`)
   expect(playerOptions!.getWasm!('resampler')).toBe(`${base}/resample/resample-simd.wasm`)
   expect(playerOptions!.getWasm!('stretchpitcher')).toBe(`${base}/stretchpitch/stretchpitch-simd.wasm`)

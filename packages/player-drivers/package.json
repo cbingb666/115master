@@ -55,7 +55,7 @@
     "@115master/player-session": "workspace:*",
     "@115master/shared": "workspace:*",
     "@115master/utils": "workspace:*",
-    "@cbingb666/libmedia": "1.3.3",
+    "@cbingb666/libmedia": "1.3.4",
     "@libmedia/avpipeline": "1.3.1",
     "@libmedia/avplayer": "1.3.1",
     "@libmedia/avutil": "1.3.1",

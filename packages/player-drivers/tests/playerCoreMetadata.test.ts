@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resolvePlayerCoreMetadata } from '../src/vite.js'
 
-const avPlayerSource = 'AVPlayer version v1.3.1-61-g4360e09 Copyright'
+const avPlayerSource = 'AVPlayer version v1.3.1-65-g9fa1cae Copyright'
 
 describe('播放内核构建元数据', () => {
   it('解析依赖发布提交和 AvPlayer 发布包对应的构建提交', () => {
@@ -22,9 +22,9 @@ describe('播放内核构建元数据', () => {
       },
       {
         name: 'AvPlayer',
-        version: '1.3.3',
-        commit: '4360e097c921db02c51a25e8dea3a6f1472e64d8',
-        commitUrl: 'https://github.com/cbingb666/libmedia/commit/4360e097c921db02c51a25e8dea3a6f1472e64d8',
+        version: '1.3.4',
+        commit: '9fa1cae7c4884bcd56e5b577624accee885842b8',
+        commitUrl: 'https://github.com/cbingb666/libmedia/commit/9fa1cae7c4884bcd56e5b577624accee885842b8',
       },
     ])
   })
