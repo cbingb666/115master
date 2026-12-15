@@ -33,6 +33,7 @@ import PlayerPreferences from './PlayerPreferences'
 import { PreferenceHelp } from './PreferenceHelp'
 import { PLAYER_PREFERENCE_SECTIONS, PREFERENCE_SECTIONS } from './sections'
 import StashDBPreferences from './StashDBPreferences'
+import ThePornDBPreferences from './ThePornDBPreferences'
 
 const ICONS = {
   account: I.ACCOUNT,
@@ -95,7 +96,7 @@ const PLAYER_BROWSING_ROWS: readonly BrowsingToggleRow[] = [
     id: 'pref-player-movie-info',
     label: '展示影片信息',
     helpTitle: '播放页展示影片信息帮助',
-    helpText: '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。',
+    helpText: '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。\n配置后也可按视频指纹查询 StashDB 和 ThePornDB。',
   },
 ]
 
@@ -436,6 +437,7 @@ const PreferencesContent = defineComponent({
                   <MovieSourcePreferences source="JavDB" />
                   <MovieSourcePreferences source="JavBus" />
                   <StashDBPreferences />
+                  <ThePornDBPreferences />
                 </div>
               )}
 

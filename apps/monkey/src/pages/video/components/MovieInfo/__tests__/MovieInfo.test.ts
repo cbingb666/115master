@@ -6,8 +6,9 @@ import type { ImageInfo } from '@/utils/nfo'
 import { ModalHost } from '@115master/ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, effectScope, h, nextTick, shallowRef } from 'vue'
-import { createMovieSources, useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
+import { createJavSources, useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
 import { DEFAULT_STASHDB_CONFIG } from '@/preferences/stashDB'
+import { readThePornDB, saveThePornDB } from '@/preferences/thePornDB'
 import { JAV_SOURCE } from '@/utils/jav/jav'
 import { JavBus } from '@/utils/jav/javBus'
 import { parseNfo } from '@/utils/nfo'
@@ -26,12 +27,24 @@ const mocks = vi.hoisted(() => ({
   hash: vi.fn(),
   stash: vi.fn(),
   client: vi.fn(),
+  thePornDB: vi.fn(),
+  thePornDBClient: vi.fn(),
 }))
 
 vi.mock('@/utils/stashDBOshash', () => ({ calculateStashDBOshash: mocks.hash }))
 vi.mock('@/utils/stashDB', () => ({ createStashDBClient: mocks.client }))
+vi.mock('@/utils/thePornDB', () => ({ createThePornDBClient: mocks.thePornDBClient }))
 
 const config = { endpoint: 'https://stash.example.test/graphql', apiKey: 'example-key' }
+const thePornDBConfig = { apiKey: 'example-theporndb-key' }
+const thePornDBMovie = {
+  title: '灯塔故事',
+  provider: {
+    name: 'ThePornDB',
+    baseUrl: 'https://catalog.example.test',
+    detailUrl: 'https://catalog.example.test/scenes/lighthouse',
+  },
+}
 
 vi.mock('@/app/modal', () => ({
   useAppModal: () => ({ confirm: mocks.confirm }),
@@ -59,7 +72,7 @@ vi.mock('@/utils/cache/imageCache', () => ({
 const apps: ReturnType<typeof createApp>[] = []
 
 function createJavFixture() {
-  return { sources: createMovieSources({ avNumber: 'TST-001', pickCode: 'example', size: 1024 }, DEFAULT_STASHDB_CONFIG) }
+  return { sources: createJavSources('TST-001') }
 }
 
 function mount(actors?: JavInfo['actors'], javBusInfo?: JavInfo, fanart?: ImageInfo[]) {
@@ -96,6 +109,7 @@ function mount(actors?: JavInfo['actors'], javBusInfo?: JavInfo, fanart?: ImageI
 
 beforeEach(() => {
   mocks.client.mockReturnValue({ findMovieByOshash: mocks.stash })
+  mocks.thePornDBClient.mockReturnValue({ findMovieByOshash: mocks.thePornDB })
   vi.stubGlobal('alert', mocks.alert)
   mocks.cloudDownload.mockResolvedValue(false)
   mocks.confirm.mockResolvedValue(false)
@@ -113,7 +127,10 @@ afterEach(() => {
   mocks.hash.mockReset()
   mocks.stash.mockReset()
   mocks.client.mockReset()
+  mocks.thePornDB.mockReset()
+  mocks.thePornDBClient.mockReset()
   userSettings.saveStashDB(config, DEFAULT_STASHDB_CONFIG)
+  saveThePornDB(readThePornDB()!, { apiKey: '' })
   vi.unstubAllGlobals()
 })
 
@@ -743,7 +760,103 @@ it('指纹预读失败后，打开 StashDB 来源时重新计算指纹', async (
   }
 })
 
-it('未配置密钥或未展开时不计算指纹，切换影片和移除密钥时取消旧请求', async () => {
+it('两个来源复用同一文件指纹，通过各自标签加载和重试', async () => {
+  userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, config)
+  saveThePornDB({ apiKey: '' }, thePornDBConfig)
+  const root = document.createElement('div')
+  const file = { pickCode: 'example', size: 200000 }
+  const nfo = getNfoDetails({ title: '本地影片' }, [])
+  const hash = '0000000000001234'
+  let finishHash!: (value: string) => void
+  mocks.hash.mockReturnValue(new Promise<string>((resolve) => {
+    finishHash = resolve
+  }))
+  mocks.stash.mockResolvedValue({
+    title: '海上旅程',
+    provider: { name: 'StashDB', baseUrl: 'https://stash.example.test', detailUrl: 'https://stash.example.test/scenes/example' },
+  })
+  mocks.thePornDB.mockRejectedValueOnce(new Error('查询失败')).mockResolvedValueOnce(thePornDBMovie)
+  const app = createApp({
+    setup() {
+      const movieInfo = useDataMovieInfo(() => file)
+      return () => h(ModalHost, () => h(MovieInfo, { movieInfo, nfo, visible: true }))
+    },
+  })
+  app.mount(root)
+  apps.push(app)
+  const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+  expect(tabs.map(tab => tab.textContent)).toEqual(['NFO', 'StashDB', 'ThePornDB'])
+  expect(root.querySelector('h3')?.textContent).toBe('本地影片')
+  expect(mocks.hash).not.toHaveBeenCalled()
+
+  tabs[1]!.click()
+  await nextTick()
+  tabs[2]!.click()
+  await nextTick()
+  expect(mocks.hash).toHaveBeenCalledExactlyOnceWith(file, expect.any(AbortSignal))
+  expect(mocks.stash).not.toHaveBeenCalled()
+  expect(mocks.thePornDB).not.toHaveBeenCalled()
+  finishHash(hash)
+  await vi.waitFor(() => expect(root.textContent).toContain('影片信息错误'))
+  expect(mocks.stash).toHaveBeenCalledExactlyOnceWith(hash, expect.any(AbortSignal))
+  expect(mocks.thePornDB).toHaveBeenCalledExactlyOnceWith(hash, expect.any(AbortSignal))
+
+  const detail = [...root.querySelectorAll('button')].find(button => button.textContent === '查看影片信息错误')
+  expect(detail).toBeDefined()
+  detail?.click()
+  expect(mocks.confirm).toHaveBeenCalledOnce()
+  const options = mocks.confirm.mock.calls[0]![0] as DialogConfirmOptions
+  expect(options.confirmText).toBe('重试')
+  await options.onConfirm?.()
+  await vi.waitFor(() => expect(root.querySelector('h3 a')?.textContent).toBe('灯塔故事'))
+  expect(root.querySelector('h3 a')?.getAttribute('href')).toBe(thePornDBMovie.provider.detailUrl)
+  tabs[1]!.click()
+  await nextTick()
+  expect(root.querySelector('h3')?.textContent).toBe('海上旅程')
+  expect(mocks.thePornDB).toHaveBeenCalledTimes(2)
+  expect(mocks.thePornDB).toHaveBeenLastCalledWith(hash, expect.any(AbortSignal))
+  expect(mocks.stash).toHaveBeenCalledOnce()
+  expect(mocks.hash).toHaveBeenCalledOnce()
+})
+
+it('更新 ThePornDB 密钥时复用正在计算的指纹，并且只用新密钥查询', async () => {
+  userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, config)
+  saveThePornDB({ apiKey: '' }, thePornDBConfig)
+  const scope = effectScope()
+  const hash = '0000000000001234'
+  let finishHash!: (value: string) => void
+  mocks.hash.mockReturnValue(new Promise<string>((resolve) => {
+    finishHash = resolve
+  }))
+  mocks.thePornDB.mockResolvedValue(thePornDBMovie)
+  try {
+    const movieInfo = scope.run(() => useDataMovieInfo(() => ({ pickCode: 'example', size: 200000 })))!
+    const [, oldThePornDB] = movieInfo.sources
+    const oldQuery = oldThePornDB!.info.load()
+    const nextConfig = { apiKey: 'example-replacement-key' }
+    saveThePornDB(thePornDBConfig, nextConfig)
+    const [stashDB, thePornDB] = movieInfo.sources
+    const queries = [oldQuery, stashDB!.info.load(), thePornDB!.info.load()]
+    expect(mocks.hash).toHaveBeenCalledOnce()
+    expect(mocks.hash.mock.calls[0]![1].aborted).toBe(false)
+
+    finishHash(hash)
+    await Promise.all(queries)
+    expect(mocks.thePornDBClient).toHaveBeenCalledExactlyOnceWith(nextConfig)
+    expect(mocks.thePornDB).toHaveBeenCalledExactlyOnceWith(hash, expect.any(AbortSignal))
+    expect(mocks.stash).toHaveBeenCalledExactlyOnceWith(hash, expect.any(AbortSignal))
+    expect(oldThePornDB!.info.state.value).toBeUndefined()
+    expect(thePornDB!.info.state.value?.title).toBe('灯塔故事')
+  }
+  finally {
+    scope.stop()
+  }
+})
+
+it.each([
+  { label: 'StashDB', save: () => userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, config), remove: () => userSettings.saveStashDB(config, DEFAULT_STASHDB_CONFIG), lookup: mocks.stash },
+  { label: 'ThePornDB', save: () => saveThePornDB({ apiKey: '' }, thePornDBConfig), remove: () => saveThePornDB(thePornDBConfig, { apiKey: '' }), lookup: mocks.thePornDB },
+])('$label 未配置密钥或未展开时不计算指纹，切换影片和移除密钥时取消旧请求', async ({ label, save, remove, lookup }) => {
   const root = document.createElement('div')
   const visible = shallowRef(false)
   const file = shallowRef({ pickCode: 'pc-a', size: 200000 })
@@ -752,7 +865,7 @@ it('未配置密钥或未展开时不计算指纹，切换影片和移除密钥�
     finishFirst = resolve
   })
   mocks.hash.mockReturnValueOnce(first).mockResolvedValue('0000000000001234')
-  mocks.stash.mockReturnValue(new Promise(() => {}))
+  lookup.mockReturnValue(new Promise(() => {}))
   const app = createApp({
     setup() {
       const movieInfo = useDataMovieInfo(() => file.value)
@@ -762,21 +875,21 @@ it('未配置密钥或未展开时不计算指纹，切换影片和移除密钥�
   app.mount(root)
   apps.push(app)
   expect(root.querySelector('[role="tab"]')).toBeNull()
-  userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, config)
+  save()
   await nextTick()
-  expect(root.querySelector('[role="tab"]')?.textContent).toBe('StashDB')
+  expect(root.querySelector('[role="tab"]')?.textContent).toBe(label)
   expect(mocks.hash).not.toHaveBeenCalled()
   visible.value = true
   await nextTick()
   expect(mocks.hash).toHaveBeenCalledOnce()
   file.value = { pickCode: 'pc-b', size: 300000 }
-  await vi.waitFor(() => expect(mocks.stash).toHaveBeenCalledOnce())
+  await vi.waitFor(() => expect(lookup).toHaveBeenCalledOnce())
   expect(mocks.hash.mock.calls[0]![1].aborted).toBe(true)
   finishFirst('000000000000abcd')
   await nextTick()
-  expect(mocks.stash).toHaveBeenCalledOnce()
-  userSettings.saveStashDB(config, DEFAULT_STASHDB_CONFIG)
+  expect(lookup).toHaveBeenCalledOnce()
+  remove()
   await nextTick()
-  expect(mocks.stash.mock.calls[0]![1].aborted).toBe(true)
+  expect(lookup.mock.calls[0]![1].aborted).toBe(true)
   expect(root.querySelector('[role="tab"]')).toBeNull()
 })

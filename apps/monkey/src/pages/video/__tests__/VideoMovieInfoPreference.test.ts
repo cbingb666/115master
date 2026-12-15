@@ -7,6 +7,7 @@ import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, shallowRef } from 'vue'
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import { DEFAULT_STASHDB_CONFIG } from '@/preferences/stashDB'
+import { saveThePornDB } from '@/preferences/thePornDB'
 import { JAV_SOURCE } from '@/utils/jav/jav'
 import { userSettings } from '@/utils/userSettings'
 
@@ -21,14 +22,17 @@ const mocks = vi.hoisted(() => ({
   hls: vi.fn(),
   hash: vi.fn(),
   stash: vi.fn(),
+  thePornDB: vi.fn(),
   switchVideo: (_pickCode: string, _fileName: string) => {},
 }))
 
 const playerControlsVisible = shallowRef(true)
 const stashConfig = { endpoint: 'https://stash.example.test/graphql', apiKey: 'example-key' }
+const thePornDBConfig = { apiKey: 'example-theporndb-key' }
 
 vi.mock('@/utils/stashDBOshash', () => ({ calculateStashDBOshash: mocks.hash }))
 vi.mock('@/utils/stashDB', () => ({ createStashDBClient: () => ({ findMovieByOshash: mocks.stash }) }))
+vi.mock('@/utils/thePornDB', () => ({ createThePornDBClient: () => ({ findMovieByOshash: mocks.thePornDB }) }))
 vi.mock('..', () => ({ setVideoCookie: vi.fn() }))
 
 vi.mock('@/utils/jav', () => ({
@@ -272,6 +276,7 @@ afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
   document.body.replaceChildren()
   userSettings.saveStashDB(stashConfig, DEFAULT_STASHDB_CONFIG)
+  saveThePornDB(thePornDBConfig, { apiKey: '' })
   userSettings.saveJavOrigin('JavDB', DEFAULT_JAV_ORIGINS.JavDB)
   userSettings.saveJavOrigin('JavBus', DEFAULT_JAV_ORIGINS.JavBus)
   localStorage.clear()
@@ -325,13 +330,17 @@ describe('video page movie info preference gating', () => {
     expect(movieTitle()).toBe('新主站结果')
   })
 
-  it('prepares the fingerprint before publishing the original source without querying StashDB', async () => {
+  it.each(['StashDB', 'ThePornDB'])('prepares the fingerprint before publishing the original source without querying %s', async (provider) => {
     const metadata = deferred<void>()
     const hash = deferred<string>()
     mocks.fileInfoExecute.mockReturnValueOnce(metadata.promise)
     mocks.hash.mockReturnValueOnce(hash.promise)
     userSettings.value.showPlayerMovieInfo = true
-    userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, stashConfig)
+    stateHolder.pickCodeRef.value = 'pc-plain'
+    if (provider === 'StashDB')
+      userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, stashConfig)
+    else
+      saveThePornDB({ apiKey: '' }, thePornDBConfig)
     const root = mountVideoPage()
     const player = root.querySelector('[data-xplayer-stub]')
 
@@ -339,7 +348,7 @@ describe('video page movie info preference gating', () => {
     expect(player?.getAttribute('data-source')).toBeNull()
     metadata.resolve()
     await vi.waitFor(() => expect(mocks.hash).toHaveBeenCalledExactlyOnceWith(
-      { pickCode: 'pc-a', size: 200000 },
+      { pickCode: 'pc-plain', size: 200000 },
       expect.any(AbortSignal),
     ))
     expect(player?.getAttribute('data-source')).toBeNull()
@@ -348,6 +357,7 @@ describe('video page movie info preference gating', () => {
     await vi.waitFor(() => expect(player?.getAttribute('data-source')).toBe('https://video.example.test/movie.mp4'))
     expect(mocks.original).toHaveBeenCalledOnce()
     expect(mocks.stash).not.toHaveBeenCalled()
+    expect(mocks.thePornDB).not.toHaveBeenCalled()
   })
 
   it('publishes the original after the preparation deadline without fingerprinting late metadata', async () => {

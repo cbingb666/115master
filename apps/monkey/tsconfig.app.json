@@ -9,6 +9,7 @@
         "./src/*"
       ]
     },
+    "allowImportingTsExtensions": true,
     "declaration": false,
     "declarationMap": false
   },

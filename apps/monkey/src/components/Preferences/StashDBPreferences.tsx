@@ -2,11 +2,11 @@ import type { FieldRowSlotProps } from '@115master/ui'
 import type { StashDBConfig } from '@/preferences/stashDB'
 import { Button, FieldGroup, FieldRow, Input } from '@115master/ui'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref, shallowRef, useId } from 'vue'
-import { I, Icon } from '@/icons'
 import { DEFAULT_STASHDB_CONFIG, normalizeStashDBEndpoint } from '@/preferences/stashDB'
 import { createStashDBClient } from '@/utils/stashDB'
 import { userSettings } from '@/utils/userSettings'
 import { PreferenceHelp } from './PreferenceHelp'
+import { SourceApiKeyField } from './SourceApiKeyField'
 import { SourceConnectionStatus } from './SourceConnectionStatus'
 
 type ConnectionState = { status: 'checking', controller: AbortController } | { status: 'connected' }
@@ -167,38 +167,16 @@ export default defineComponent({
               />
             )}
           </FieldRow>
-          <FieldRow label="API Key">
-            {({ id }: FieldRowSlotProps) => (
-              <Input
-                id={id}
-                size="sm"
-                class="w-56 max-w-7/10 shrink-0"
-                type={showKey.value ? 'text' : 'password'}
-                aria-describedby={keyDescription.value ? keyDescriptionId : undefined}
-                autocomplete="off"
-                spellcheck={false}
-                modelValue={apiKey.value}
-                onUpdate:modelValue={(value) => {
-                  apiKey.value = String(value)
-                  resetFeedback()
-                }}
-                v-slots={{
-                  suffix: () => (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      shape="square"
-                      aria-label={showKey.value ? '隐藏 API Key' : '显示 API Key'}
-                      onClick={() => showKey.value = !showKey.value}
-                    >
-                      <Icon name={showKey.value ? I.PREVIEW_OFF : I.PREVIEW_ON} size="xs" aria-hidden="true" />
-                    </Button>
-                  ),
-                }}
-              />
-            )}
-          </FieldRow>
+          <SourceApiKeyField
+            value={apiKey.value}
+            visible={showKey.value}
+            describedBy={keyDescription.value ? keyDescriptionId : undefined}
+            onEdit={(value) => {
+              apiKey.value = value
+              resetFeedback()
+            }}
+            onToggleVisibility={() => showKey.value = !showKey.value}
+          />
           <div class="flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5">
             {connection.value?.status === 'connected'
               ? <SourceConnectionStatus status="connected" />

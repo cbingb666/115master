@@ -1,13 +1,5 @@
 /** 单元测试的 userscript 宿主：设置保存在内存，外部操作必须由场景提供明确 fixture。 */
-const settings = new Map<string, unknown>()
-
-export function GM_getValue<T>(name: string, fallback?: T): T | undefined {
-  return settings.has(name) ? settings.get(name) as T : fallback
-}
-
-export function GM_setValue(name: string, value: unknown) {
-  settings.set(name, value)
-}
+export { GM_addValueChangeListener, GM_getValue, GM_removeValueChangeListener, GM_setValue } from './gmValues'
 
 export const GM_info = {
   script: {

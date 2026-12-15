@@ -71,9 +71,10 @@ export default defineComponent({
       const online = props.movieInfo.sources.map(source => source.label)
       return props.nfo ? ['NFO', ...online] : online
     })
-    const activeLabel = computed(() => selectedLabel.value && labels.value.includes(selectedLabel.value)
+    const availableSelection = computed(() => selectedLabel.value && labels.value.includes(selectedLabel.value)
       ? selectedLabel.value
-      : labels.value[0])
+      : undefined)
+    const activeLabel = computed(() => availableSelection.value ?? labels.value[0])
     const { cloudDownload } = useCloudDownloadAction()
     const openOfflineDownload = useLockFn((url: string) => cloudDownload(undefined, undefined, url))
 
@@ -87,7 +88,7 @@ export default defineComponent({
       const movie = activeSource.value?.info.state.value
       return movie && getNfoDetails(movie, [])
     })
-    const pendingLocal = computed(() => props.nfoLoading && !props.nfo && !selectedLabel.value
+    const pendingLocal = computed(() => props.nfoLoading && !props.nfo && !availableSelection.value
       && (!activeSource.value || activeSource.value.lazy))
     watch([activeSource, () => props.visible, pendingLocal], ([source, visible, waiting]) => {
       if (visible && source?.lazy && !waiting)

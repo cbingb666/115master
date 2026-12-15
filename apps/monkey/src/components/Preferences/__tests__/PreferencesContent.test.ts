@@ -3,7 +3,7 @@
 import type { VNode } from 'vue'
 import type { PreferenceSection } from '../sections'
 import { ModalHost, PopupHost } from '@115master/ui'
-import { findByRole, getByRole, queryByRole } from '@testing-library/dom'
+import { findByRole, getByLabelText, getByRole, queryByRole } from '@testing-library/dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, Fragment, h, nextTick, ref } from 'vue'
 import PKG from '@/../package.json'
@@ -22,6 +22,7 @@ const userscript = vi.hoisted(() => ({
 }))
 
 vi.mock('$', () => ({
+  GM_getValue: vi.fn(),
   GM_info: { script: { name: '115Master' } },
   get GM_openInTab() {
     return userscript.supportsOpenInTab ? userscript.openInTab : undefined
@@ -212,7 +213,7 @@ describe('preferences display and browsing toggles', () => {
       { section: drive, title: '文件浏览预览演员头像帮助', text: '根据文件夹名称预览演员头像' },
       { section: official, title: '官方文件浏览预览影片资料帮助', text: '根据文件命名匹配影片信息\n支持：JavDB、JavBus' },
       { section: official, title: '官方文件浏览预览演员头像帮助', text: '根据文件夹名称预览演员头像' },
-      { section: player, title: '播放页展示影片信息帮助', text: '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。' },
+      { section: player, title: '播放页展示影片信息帮助', text: '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。\n配置后也可按视频指纹查询 StashDB 和 ThePornDB。' },
     ]
 
     for (const item of helpCases) {
@@ -305,7 +306,7 @@ function editOrigin(input: HTMLInputElement, value: string) {
   return nextTick()
 }
 
-it('在影片外部源分别显示 JavDB、JavBus 和 StashDB，并独立更新影片源状态', async () => {
+it('在影片外部源分别显示 JavDB、JavBus、StashDB 和 ThePornDB，并独立更新影片源状态', async () => {
   let resolveJavDB!: (response: Response) => void
   const get = vi.spyOn(GMRequest.prototype, 'get')
     .mockReturnValueOnce(new Promise(resolve => resolveJavDB = resolve))
@@ -314,10 +315,14 @@ it('在影片外部源分别显示 JavDB、JavBus 和 StashDB，并独立更新�
   const javDB = getByRole(root, 'region', { name: 'JavDB' })
   const javBus = getByRole(root, 'region', { name: 'JavBus' })
   const stashDB = getByRole(root, 'region', { name: 'StashDB' })
+  const thePornDB = getByRole(root, 'region', { name: 'ThePornDB' })
   expect(getByRole<HTMLInputElement>(javDB, 'textbox', { name: '主站地址' }).value).toBe(DEFAULT_JAV_ORIGINS.JavDB)
   expect(getByRole<HTMLInputElement>(javBus, 'textbox', { name: '主站地址' }).value).toBe(DEFAULT_JAV_ORIGINS.JavBus)
   expect(getByRole(stashDB, 'textbox', { name: 'Endpoint' })).toBeTruthy()
   expect(getByRole(stashDB, 'button', { name: '保存' })).toBeTruthy()
+  expect(stashDB.closest('form')?.nextElementSibling).toBe(thePornDB.closest('form'))
+  expect(getByLabelText<HTMLInputElement>(thePornDB, 'API Key').type).toBe('password')
+  expect(getByRole(thePornDB, 'button', { name: '保存' })).toBeTruthy()
   expect(root.textContent).not.toContain('内置')
 
   expect(get).toHaveBeenCalledTimes(2)

@@ -32,6 +32,8 @@ pnpm build
 
 开发者可在本地配置 StashDB，让 agent [调试 GraphQL 查询和写入](docs/development/stashdb.md)。
 
+要用本地环境变量验证 ThePornDB 令牌或按视频指纹查询影片，见 [ThePornDB 本地调试](docs/development/theporndb.md)。
+
 ## libmedia 播放内核
 
 播放器使用 [@cbingb666/libmedia](https://www.npmjs.com/package/@cbingb666/libmedia) 的固定版本 `1.3.3`。`pnpm install` 会安装单文件 ESM 内核和配套 WASM，无需准备相邻仓库。

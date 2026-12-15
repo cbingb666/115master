@@ -127,6 +127,7 @@ export default defineConfig({
           'javbus.com',
           'javdb.com',
           'stashdb.org',
+          'theporndb.net',
           'jdforrepam.com',
           'jdbstatic.com',
           'api-shoulei-ssl.xunlei.com',
