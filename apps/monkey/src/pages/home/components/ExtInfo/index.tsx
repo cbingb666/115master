@@ -5,6 +5,7 @@ import { computed, defineComponent, onScopeDispose, ref, watch } from 'vue'
 import { createGMImageLoader } from '@/utils/imageLoader'
 import { Jav, JavBus, JavDB } from '@/utils/jav'
 import { getAvNumber } from '@/utils/jav/fields'
+import { userSettings } from '@/utils/userSettings'
 
 export default defineComponent({
   name: 'ExtInfo',
@@ -17,34 +18,30 @@ export default defineComponent({
   },
 
   setup(props) {
-    const javDB = new JavDB()
-    const javBus = new JavBus()
-
     const extInfoRef = ref<HTMLElement>()
-    const extInfoRefVisible = useElementVisibility(extInfoRef, {
-      once: true,
-    })
-
-    let disposed = false
-    onScopeDispose(() => disposed = true)
+    const extInfoRefVisible = useElementVisibility(extInfoRef)
+    let active: Jav[] | undefined
+    onScopeDispose(() => active = undefined)
 
     const extInfo = useAsyncState(
       async () => {
-        const javs = [javDB, javBus]
+        const { JavDB: javDBOrigin, JavBus: javBusOrigin } = userSettings.value.javOrigins
+        const javs = [new JavDB(javDBOrigin), new JavBus(javBusOrigin)]
+        active = javs
         for (const jav of javs) {
           const info = await jav.getInfoByCache(props.avNumber)
-          if (disposed || info)
+          if (active !== javs || info)
             return info
         }
 
         for (const [index, jav] of javs.entries()) {
           try {
             const info = await jav.getInfo(props.avNumber)
-            if (disposed || info)
+            if (active !== javs || info)
               return info
           }
           catch (error) {
-            if (disposed)
+            if (active !== javs)
               return null
             if (index === javs.length - 1 && !(error instanceof Jav.NotFound))
               throw error
@@ -65,11 +62,16 @@ export default defineComponent({
       return createGMImageLoader({ referer })
     })
 
-    watch(extInfoRefVisible, (visible) => {
-      if (visible) {
-        extInfo.execute(0)
-      }
-    })
+    function loadIfVisible() {
+      if (extInfoRefVisible.value && !active)
+        void extInfo.execute(0)
+    }
+
+    watch(extInfoRefVisible, loadIfVisible)
+    onScopeDispose(userSettings.watch('javOrigins', () => {
+      active = undefined
+      loadIfVisible()
+    }))
 
     function renderContent() {
       if (extInfo.error.value) {

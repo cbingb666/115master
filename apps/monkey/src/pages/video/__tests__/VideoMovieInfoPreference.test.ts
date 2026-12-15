@@ -5,6 +5,7 @@ import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { createPinia } from 'pinia'
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, shallowRef } from 'vue'
+import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import { DEFAULT_STASHDB_CONFIG } from '@/preferences/stashDB'
 import { JAV_SOURCE } from '@/utils/jav/jav'
 import { userSettings } from '@/utils/userSettings'
@@ -36,26 +37,30 @@ vi.mock('@/utils/jav', () => ({
     source = JAV_SOURCE.JAVDB
     getInfo = mocks.javDBGetInfo
 
-    static getMovieId() {
+    constructor(readonly baseUrl: string) {}
+
+    getMovieId() {
       return undefined
     }
 
+    async confirmMissingAvatar() {
+      return false
+    }
+
     getSearchUrl(avNumber: string) {
-      return `https://javdb.com/search?q=${avNumber}`
+      return `${this.baseUrl}/search?q=${avNumber}`
     }
   },
   JavBus: class {
     source = JAV_SOURCE.JAVBUS
     getInfo = mocks.javBusGetInfo
 
+    constructor(readonly baseUrl: string) {}
+
     getSearchUrl(avNumber: string) {
-      return `https://www.javbus.com/search/${avNumber}`
+      return `${this.baseUrl}/search/${avNumber}`
     }
   },
-}))
-
-vi.mock('@/utils/jav/javDB', () => ({
-  confirmJavDBAvatarMissing: vi.fn().mockResolvedValue(false),
 }))
 
 vi.mock('@115master/ui', async (original) => {
@@ -267,6 +272,8 @@ afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
   document.body.replaceChildren()
   userSettings.saveStashDB(stashConfig, DEFAULT_STASHDB_CONFIG)
+  userSettings.saveJavOrigin('JavDB', DEFAULT_JAV_ORIGINS.JavDB)
+  userSettings.saveJavOrigin('JavBus', DEFAULT_JAV_ORIGINS.JavBus)
   localStorage.clear()
   vi.useRealTimers()
 })
@@ -290,6 +297,34 @@ function mountVideoPage() {
 }
 
 describe('video page movie info preference gating', () => {
+  it('replaces results with the saved origin while the video stays open', async () => {
+    const stale = deferred<JavInfo | undefined>()
+    const dbOrigin = 'https://db.example.test'
+    const busOrigin = 'http://bus.example.test:8080'
+    userSettings.saveJavOrigin('JavDB', dbOrigin)
+    userSettings.saveJavOrigin('JavBus', busOrigin)
+    userSettings.value.showPlayerMovieInfo = true
+    mocks.javDBGetInfo
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValueOnce(makeInfo(JAV_SOURCE.JAVDB, 'ABC-123', '新主站结果'))
+    const root = mountVideoPage()
+    const movieTitle = () => root.querySelector('[data-movie-info-panel]')?.textContent
+
+    await vi.waitFor(() => expect(mocks.javDBGetInfo).toHaveBeenCalledExactlyOnceWith('ABC-123'))
+    expect(mocks.javDBGetInfo.mock.contexts[0]).toMatchObject({ baseUrl: dbOrigin })
+    expect(mocks.javBusGetInfo.mock.contexts[0]).toMatchObject({ baseUrl: busOrigin })
+
+    const nextOrigin = 'https://next.example.test'
+    userSettings.saveJavOrigin('JavDB', nextOrigin)
+    await vi.waitFor(() => expect(movieTitle()).toBe('新主站结果'))
+    expect(mocks.javDBGetInfo.mock.contexts[1]).toMatchObject({ baseUrl: nextOrigin })
+
+    stale.resolve(makeInfo(JAV_SOURCE.JAVDB, 'ABC-123', '旧主站结果'))
+    await Promise.resolve()
+    await nextTick()
+    expect(movieTitle()).toBe('新主站结果')
+  })
+
   it('prepares the fingerprint before publishing the original source without querying StashDB', async () => {
     const metadata = deferred<void>()
     const hash = deferred<string>()

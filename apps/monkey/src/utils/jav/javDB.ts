@@ -2,11 +2,11 @@ import type { CommentPage, JavInfo } from './jav'
 import type { Actor } from '@/utils/nfo'
 import md5 from 'blueimp-md5'
 import dayjs from 'dayjs'
-import { GMRequestInstance } from '@/utils/request/gmRequest'
-import { getAvNumber, javIds, parseFanart, parseNamedItems, parsePremiered, parseRuntime, parseUrl } from './fields'
+import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
+import { getAvNumber, getJavDBMovieId, javIds, parseFanart, parseNamedItems, parsePremiered, parseRuntime, parseUrl } from './fields'
 import { Jav, JAV_SOURCE } from './jav'
 
-const JAVDB_ORIGIN = 'https://javdb.com'
+const JAVDB_DEFAULT_HOST = new URL(DEFAULT_JAV_ORIGINS.JavDB).hostname
 const API_BASE = 'https://jdforrepam.com/api/v1'
 const APP_CLIENT_ID = 'lpw6vgqzsp'
 const APP_SIGNATURE_SALT = '71cf27bb3c0bcdf207b64abecddc970098c7421ee7203b9cdae54478478a199e7d5a6e1a57691123c1a931c057842fb73ba3b3c83bcd69c17ccf174081e3d8aa'
@@ -31,26 +31,29 @@ function isReview(value: unknown): value is JavDBReview {
     && 'likes_count' in value && typeof value.likes_count === 'number'
 }
 
-export async function confirmJavDBAvatarMissing(url: string, status: number, signal: AbortSignal) {
-  if (status !== 403)
-    return false
-  const actorId = /^https:\/\/c0\.jdbstatic\.com\/avatars\/[\da-z]+\/([\da-z]+)\.jpg$/i.exec(url)?.[1]
-  if (!actorId)
-    return false
-
-  const response = await GMRequestInstance.get(`${JAVDB_ORIGIN}/actors/${actorId}`, { signal })
-  if (response.status !== 200)
-    return false
-  const profile = new DOMParser().parseFromString(await response.text(), 'text/html')
-  return Boolean(profile.querySelector('.actor-section-name')) && !profile.querySelector('.actor-avatar .avatar')
-}
-
 export class JavDB extends Jav {
   readonly source = JAV_SOURCE.JAVDB
-  readonly baseUrl = JAVDB_ORIGIN
 
-  static getMovieId(detailUrl: string) {
-    return /^https:\/\/javdb\.com\/v\/([a-z\d]+)\/?(?:[?#]|$)/i.exec(detailUrl)?.[1]
+  constructor(readonly baseUrl: string = DEFAULT_JAV_ORIGINS.JavDB) {
+    super()
+  }
+
+  getMovieId(detailUrl: string) {
+    return getJavDBMovieId(detailUrl, this.baseUrl)
+  }
+
+  async confirmMissingAvatar(url: string, status: number, signal: AbortSignal) {
+    if (status !== 403)
+      return false
+    const actorId = /^https:\/\/c0\.jdbstatic\.com\/avatars\/[\da-z]+\/([\da-z]+)\.jpg$/i.exec(url)?.[1]
+    if (!actorId)
+      return false
+
+    const response = await this.request.get(`${this.baseUrl}/actors/${actorId}`, { signal, redirect: 'follow' })
+    if (response.status !== 200)
+      return false
+    const profile = new DOMParser().parseFromString(await response.text(), 'text/html')
+    return Boolean(profile.querySelector('.actor-section-name')) && !profile.querySelector('.actor-avatar .avatar')
   }
 
   override async getInfoByCache(avNumber: string) {
@@ -75,8 +78,13 @@ export class JavDB extends Jav {
 
   getDetailUrl(html: string) {
     const dom = new DOMParser().parseFromString(html, 'text/html')
-    const page = dom.querySelector('.movie-list .item a')?.getAttribute('href')
-    return page ? new URL(page, this.baseUrl).href : undefined
+    const page = parseUrl(dom.querySelector('.movie-list .item a')?.getAttribute('href'), this.baseUrl)
+    if (!page)
+      return undefined
+    const url = new URL(page)
+    return url.origin === this.baseUrl || url.hostname === JAVDB_DEFAULT_HOST
+      ? `${this.baseUrl}${url.pathname}${url.search}${url.hash}`
+      : undefined
   }
 
   async getReviews(movieId: string, page: number, signal: AbortSignal): Promise<CommentPage> {

@@ -1,8 +1,10 @@
 import type { MotionPreference } from '@115master/ui'
 import type { PlayerPreferences } from './playerPreferences'
 import type { ThemeMode } from './theme'
+import type { JavOrigins } from '@/preferences/jav'
 import type { StashDBConfig } from '@/preferences/stashDB'
 import { isEqual, pick } from 'lodash'
+import { DEFAULT_JAV_ORIGINS, normalizeJavOrigin } from '@/preferences/jav'
 import { normalizeStashDBConfig } from '@/preferences/stashDB'
 import { USER_SETTINGS_STORAGE_KEY } from './defaultEntry'
 import { appLogger } from './logger'
@@ -34,6 +36,7 @@ interface Settings {
   searchHistory: string[]
   player: PlayerPreferences
   stashDB: Readonly<StashDBConfig>
+  javOrigins: Readonly<JavOrigins>
 }
 
 /** 默认设置 */
@@ -52,6 +55,7 @@ const DEFAULT_SETTINGS: Settings = {
   searchHistory: [],
   player: normalizePlayerPreferences(),
   stashDB: normalizeStashDBConfig(),
+  javOrigins: DEFAULT_JAV_ORIGINS,
 }
 
 const STORAGE_KEY = USER_SETTINGS_STORAGE_KEY
@@ -65,6 +69,7 @@ const SYNCED_STORAGE_KEYS = [
   'imageClickZoom',
   'showPlayerMovieInfo',
   'stashDB',
+  'javOrigins',
 ] as const
 
 function getSafeStorage(): Storage | undefined {
@@ -123,14 +128,26 @@ function normalizeSettings(value: unknown): Settings {
     settings.player = normalizePlayerPreferences(value.player)
   if ('stashDB' in value)
     settings.stashDB = normalizeStashDBConfig(value.stashDB)
+  if ('javOrigins' in value)
+    settings.javOrigins = normalizeJavOrigins(value.javOrigins)
   return settings
 }
 
 function mergeStoredSettings(settings: Settings, stored: unknown): Settings {
-  const fallback = { ...settings, stashDB: normalizeStashDBConfig() }
+  const fallback = { ...settings, stashDB: normalizeStashDBConfig(), javOrigins: DEFAULT_JAV_ORIGINS }
   return typeof stored === 'object' && stored !== null
     ? normalizeSettings({ ...fallback, ...stored })
     : fallback
+}
+
+function normalizeJavOrigins(value: unknown): Readonly<JavOrigins> {
+  if (typeof value !== 'object' || value === null)
+    return DEFAULT_JAV_ORIGINS
+
+  return Object.freeze({
+    JavDB: normalizeJavOrigin('JavDB' in value ? value.JavDB : undefined) ?? DEFAULT_JAV_ORIGINS.JavDB,
+    JavBus: normalizeJavOrigin('JavBus' in value ? value.JavBus : undefined) ?? DEFAULT_JAV_ORIGINS.JavBus,
+  })
 }
 
 function normalizeImageClickZoom(value: unknown): ImageClickZoom {
@@ -166,7 +183,7 @@ type StashDBSaveResult
  * 用户设置
  */
 export class UserSettings {
-  value: Omit<Settings, 'stashDB'> & Readonly<Pick<Settings, 'stashDB'>>
+  value: Omit<Settings, 'stashDB' | 'javOrigins'> & Readonly<Pick<Settings, 'stashDB' | 'javOrigins'>>
   private raw: Settings
   private watchTasks: AnyWatchTask[] = []
 
@@ -223,6 +240,33 @@ export class UserSettings {
     this.raw.stashDB = stashDB
     this.notify('stashDB', previous, stashDB)
     return { status: 'saved', config: stashDB }
+  }
+
+  saveJavOrigin(source: keyof JavOrigins, origin: string): boolean {
+    const normalized = normalizeJavOrigin(origin)
+    const storage = getSafeStorage()
+    if (!normalized || !storage)
+      return false
+
+    let latest: Settings
+    try {
+      latest = mergeStoredSettings(this.raw, this.read(storage))
+    }
+    catch {
+      appLogger.warn('读取用户设置失败')
+      return false
+    }
+
+    const javOrigins = Object.freeze({ ...latest.javOrigins, [source]: normalized })
+    if (!this.save({ ...latest, javOrigins }))
+      return false
+
+    const previous = this.raw.javOrigins
+    if (!isEqual(previous, javOrigins)) {
+      this.raw.javOrigins = javOrigins
+      this.notify('javOrigins', previous, javOrigins)
+    }
+    return true
   }
 
   /** 监听设置 */
@@ -286,6 +330,9 @@ export class UserSettings {
         return Reflect.get(target, key)
       },
       set: (target, key, newValue) => {
+        if (key === 'javOrigins')
+          return false
+
         const oldHistory = target.searchHistory
         const oldValue = Reflect.get(target, key)
         if (key === 'searchHistoryLimit') {

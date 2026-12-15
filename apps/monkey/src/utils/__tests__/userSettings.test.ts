@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { normalizeJavOrigin } from '@/preferences/jav'
 import { normalizePlayerPreferences } from '../playerPreferences'
 import { UserSettings } from '../userSettings'
 
@@ -29,6 +30,7 @@ const defaults = {
   searchHistory: [],
   player: normalizePlayerPreferences(),
   stashDB: { endpoint: 'https://stashdb.org/graphql', apiKey: '' },
+  javOrigins: { JavDB: 'https://javdb.com', JavBus: 'https://www.javbus.com' },
 }
 
 beforeEach(() => {
@@ -262,6 +264,122 @@ describe('用户设置中的 StashDB', () => {
     expect(settings.saveStashDB(defaults.stashDB, config)).toEqual({ status: 'failed' })
     expect(mocks.warn).toHaveBeenLastCalledWith('保存用户设置失败')
     expect(settings.value.stashDB).toEqual(defaults.stashDB)
+    settings.destroy()
+  })
+})
+
+describe('用户设置中的 JavDB 和 JavBus 主站地址', () => {
+  const javDB = 'https://db.example.test'
+  const javBus = 'http://bus.example.test:8080'
+
+  it.each([
+    [' HTTPS://DB.example.test:443/ ', javDB],
+    ['http://bus.example.test:8080/', javBus],
+    ['https://[2001:db8::1]:8443', 'https://[2001:db8::1]:8443'],
+  ])('将 %s 标准化为主站地址', (input, expected) => {
+    expect(normalizeJavOrigin(input)).toBe(expected)
+  })
+
+  it.each([
+    null,
+    ' ',
+    'db.example.test',
+    'https:///db.example.test',
+    'ftp://db.example.test',
+    'https://db.example.test:99999',
+    'https://@db.example.test',
+    'https://user:example@db.example.test',
+    'https://db.example.test/.',
+    'https://db.example.test//',
+    'https://db.example.test?',
+    'https://db.example.test#',
+    'https://db.example.test\\',
+  ])('拒绝无效主站地址 %j', (input) => {
+    expect(normalizeJavOrigin(input)).toBeUndefined()
+  })
+
+  it.each([
+    [undefined, defaults.javOrigins],
+    [[], defaults.javOrigins],
+    [{ JavDB: javDB, JavBus: 42 }, { ...defaults.javOrigins, JavDB: javDB }],
+    [{ JavDB: '/invalid', JavBus: `${javBus}/` }, { ...defaults.javOrigins, JavBus: javBus }],
+  ])('加载地址 %j 时为缺失和无效的站点使用默认值', (javOrigins, expected) => {
+    localStorage.setItem(storageKey, JSON.stringify({ javOrigins }))
+    const settings = new UserSettings()
+
+    expect(settings.value.javOrigins).toEqual(expected)
+    expect(Reflect.set(settings.value.javOrigins, 'JavDB', javDB)).toBe(false)
+    expect(Reflect.set(settings.value, 'javOrigins', {})).toBe(false)
+    settings.destroy()
+  })
+
+  it('分别保存两站地址并保留其他标签页已写入的偏好', () => {
+    const first = new UserSettings()
+    const second = new UserSettings()
+    const changed = vi.fn()
+    second.watch('javOrigins', changed)
+
+    expect(first.saveJavOrigin('JavDB', javDB)).toBe(true)
+    second.value.theme = 'dark'
+    expect(second.saveJavOrigin('JavBus', ` ${javBus}/ `)).toBe(true)
+    expect(second.value.javOrigins).toEqual({ JavDB: javDB, JavBus: javBus })
+    expect(changed).toHaveBeenCalledExactlyOnceWith(defaults.javOrigins, { JavDB: javDB, JavBus: javBus })
+    first.value.motion = 'reduce'
+
+    const restored = new UserSettings()
+    expect(restored.value).toMatchObject({
+      theme: 'dark',
+      motion: 'reduce',
+      javOrigins: { JavDB: javDB, JavBus: javBus },
+    })
+    first.destroy()
+    second.destroy()
+    restored.destroy()
+  })
+
+  it('同步两站地址变化和移除统一设置，忽略其他偏好变化', () => {
+    const settings = new UserSettings()
+    const changed = vi.fn()
+    const custom = { ...defaults.javOrigins, JavDB: javDB }
+    settings.watch('javOrigins', changed)
+    const sync = () => window.dispatchEvent(new StorageEvent('storage', { key: storageKey, storageArea: localStorage }))
+
+    localStorage.setItem(storageKey, JSON.stringify({ javOrigins: custom }))
+    sync()
+    expect(settings.value.javOrigins).toEqual(custom)
+    localStorage.setItem(storageKey, JSON.stringify({ javOrigins: custom, theme: 'dark' }))
+    sync()
+    expect(changed).toHaveBeenCalledExactlyOnceWith(defaults.javOrigins, custom)
+
+    localStorage.removeItem(storageKey)
+    sync()
+    expect(settings.value.javOrigins).toEqual(defaults.javOrigins)
+    expect(changed).toHaveBeenLastCalledWith(custom, defaults.javOrigins)
+    settings.destroy()
+  })
+
+  it('地址无效或读取、写入失败时保留已有地址', () => {
+    const settings = new UserSettings()
+    const changed = vi.fn()
+    settings.watch('javOrigins', changed)
+    expect(settings.saveJavOrigin('JavDB', javDB)).toBe(true)
+    const saved = localStorage.getItem(storageKey)
+    const previous = settings.value.javOrigins
+    changed.mockClear()
+
+    expect(settings.saveJavOrigin('JavDB', '/invalid')).toBe(false)
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementationOnce(() => {
+      throw new DOMException('Storage blocked', 'SecurityError')
+    })
+    expect(settings.saveJavOrigin('JavBus', javBus)).toBe(false)
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new DOMException('Storage full', 'QuotaExceededError')
+    })
+    expect(settings.saveJavOrigin('JavBus', javBus)).toBe(false)
+
+    expect(localStorage.getItem(storageKey)).toBe(saved)
+    expect(settings.value.javOrigins).toBe(previous)
+    expect(changed).not.toHaveBeenCalled()
     settings.destroy()
   })
 })

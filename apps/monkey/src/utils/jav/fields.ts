@@ -8,6 +8,13 @@ export function getAvNumber(movie: NfoMovie) {
   return movie.uniqueIds?.find(id => id.type === 'jav')?.value
 }
 
+export function getJavDBMovieId(detailUrl: string, baseUrl: string) {
+  if (!URL.canParse(detailUrl))
+    return undefined
+  const url = new URL(detailUrl)
+  return url.origin === baseUrl ? /^\/v\/([a-z\d-]+)\/?$/i.exec(url.pathname)?.[1] : undefined
+}
+
 export function parsePremiered(text?: string) {
   const parts = text?.match(/\b(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})\b/)
     ?? text?.match(/\b(\d{4})(\d{2})(\d{2})\b/)

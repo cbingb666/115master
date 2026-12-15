@@ -63,18 +63,18 @@ export function createStashDBClient({ endpoint, apiKey }: Readonly<StashDBConfig
     if (!/^[\da-f]{16}$/.test(hash))
       throw new Error('StashDB 查询需要有效的 OSHASH')
     if (!apiKey)
-      throw new Error('请先在「外部源」中配置 StashDB')
+      throw new Error('请先在「影片外部源」中配置 StashDB')
 
     const { data, error } = await query<{ findScenesBySceneFingerprints?: unknown }>(STASH_DB_MOVIE_QUERY, signal, {
       fingerprints: [[{ hash, algorithm: 'OSHASH' }]],
     })
     signal.throwIfAborted()
     if (error === 'unauthorized')
-      throw new Error('StashDB 身份验证失败，请检查「外部源」中的 API Key')
+      throw new Error('StashDB 身份验证失败，请检查「影片外部源」中的 API Key')
     if (error === 'unreachable')
       throw new Error('无法连接到 StashDB')
     if (error)
-      throw new Error('StashDB 响应异常，请检查「外部源」中的配置')
+      throw new Error('StashDB 响应异常，请检查「影片外部源」中的配置')
     return parseStashDBMovie(data.findScenesBySceneFingerprints, hash, new URL(endpoint).origin)
   }
 

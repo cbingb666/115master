@@ -28,6 +28,7 @@ import { ABOUT_LINKS, ABOUT_RELEASES, ABOUT_SPONSOR } from './aboutLinks'
 import AccountPreferences from './AccountPreferences'
 import CachePreferences from './CachePreferences'
 import { MotionPreferenceSelect } from './MotionPreferenceSelect'
+import MovieSourcePreferences from './MovieSourcePreferences'
 import PlayerPreferences from './PlayerPreferences'
 import { PreferenceHelp } from './PreferenceHelp'
 import { PLAYER_PREFERENCE_SECTIONS, PREFERENCE_SECTIONS } from './sections'
@@ -430,7 +431,13 @@ const PreferencesContent = defineComponent({
                 />
               )}
 
-              {display.value === 'sources' && <StashDBPreferences />}
+              {display.value === 'sources' && (
+                <div class="flex flex-col gap-7">
+                  <MovieSourcePreferences source="JavDB" />
+                  <MovieSourcePreferences source="JavBus" />
+                  <StashDBPreferences />
+                </div>
+              )}
 
               {display.value === 'about' && (
                 <div class="flex flex-col gap-7">

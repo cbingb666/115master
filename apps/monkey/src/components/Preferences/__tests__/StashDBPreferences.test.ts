@@ -136,6 +136,28 @@ it('回填已保存的 API Key，默认遮罩，切换显隐不会写入配置',
   expect(write).toHaveBeenCalledTimes(1)
 })
 
+it('从分组右上角恢复默认 Endpoint，保留并遮罩密钥，保存后才写入', async () => {
+  const config = { endpoint: customEndpoint, apiKey: savedKey }
+  storeConfig(config)
+  const root = mount()
+  await findByRole(root, 'status')
+  await toggleKeyVisibility(root, '显示')
+  const reset = getByRole<HTMLButtonElement>(root, 'button', { name: '恢复默认 Endpoint' })
+  expect(reset.closest('.ui-field-group__header')).toBeTruthy()
+  reset.click()
+  await nextTick()
+
+  expect(field(root, 'Endpoint').value).toBe(defaultEndpoint)
+  expect(field(root, 'API Key').value).toBe(savedKey)
+  expect(field(root, 'API Key').type).toBe('password')
+  expect(reset.disabled).toBe(true)
+  expect(queryByRole(root, 'status')).toBeNull()
+  expect(readConfig()).toEqual(config)
+  expect(testConnection).toHaveBeenCalledOnce()
+  await save(root)
+  expect(readConfig()).toEqual({ endpoint: defaultEndpoint, apiKey: savedKey })
+})
+
 it('主动删空 API Key 再保存时只移除密钥', async () => {
   storeConfig({ endpoint: customEndpoint, apiKey: savedKey })
   const root = mount()
@@ -274,14 +296,20 @@ it('存储异常时仅显示操作失败，保存失败后可以重试', async (
   expect(userSettings.value.stashDB).toEqual({ endpoint: defaultEndpoint, apiKey: savedKey })
 })
 
-it('每次进入都用已保存配置检查一次，仅在分组标题旁显示已连接', async () => {
+it('每次进入都用已保存配置检查一次，在底部操作行左侧显示已连接', async () => {
   const config = { endpoint: customEndpoint, apiKey: savedKey }
   storeConfig(config)
   const write = vi.spyOn(Storage.prototype, 'setItem')
   const root = mount()
   const status = await findByRole(root, 'status')
   expect(status.textContent).toBe('已连接')
-  expect(getByRole(root, 'heading', { name: 'StashDB' }).parentElement?.contains(status)).toBe(true)
+  const row = status.parentElement!
+  expect(row.firstElementChild).toBe(status)
+  expect(getByRole(row, 'button', { name: '测试连接' })).toBeTruthy()
+  expect(getByRole(row, 'button', { name: '保存' })).toBeTruthy()
+  const header = getByRole(root, 'heading', { name: 'StashDB' }).parentElement!
+  expect(queryByRole(header, 'status')).toBeNull()
+  expect(getByRole(header, 'button', { name: '如何获取 StashDB API Key' })).toBeTruthy()
   expect(root.textContent).not.toContain('连接成功')
   expect(createStashDBClient).toHaveBeenCalledWith(config)
   expect(testConnection).toHaveBeenCalledOnce()
@@ -311,12 +339,14 @@ it('已连接时保存相同配置保留状态，遇到其他标签页变更则�
 it('用当前草稿测试连接，不写入偏好设置', async () => {
   const write = vi.spyOn(Storage.prototype, 'setItem')
   const root = mount()
+  expect(getByText(root, '未设置 API Key。')).toBeTruthy()
   await edit(root, 'Endpoint', ` ${customEndpoint} `)
   await edit(root, 'API Key', ' example-draft-key ')
 
   getByRole(root, 'button', { name: '测试连接' }).click()
 
   expect((await findByRole(root, 'status')).textContent).toBe('已连接')
+  expect(root.textContent).not.toContain('未设置 API Key。')
   expect(createStashDBClient).toHaveBeenCalledWith({ endpoint: customEndpoint, apiKey: 'example-draft-key' })
   expect(write).not.toHaveBeenCalled()
   await edit(root, 'API Key', savedKey)

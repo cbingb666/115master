@@ -1,10 +1,11 @@
+import type { JavOrigins } from '@/preferences/jav'
 import type { StashDBConfig } from '@/preferences/stashDB'
 import type { CommentPage, JavInfo } from '@/utils/jav/jav'
 import type { StashDBMovie } from '@/utils/stashDBMovie'
 import { promise } from '@115master/utils'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
+import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import { JavBus, JavDB } from '@/utils/jav'
-import { confirmJavDBAvatarMissing } from '@/utils/jav/javDB'
 import { createStashDBClient } from '@/utils/stashDB'
 import { calculateStashDBOshash } from '@/utils/stashDBOshash'
 import { userSettings } from '@/utils/userSettings'
@@ -58,21 +59,25 @@ function createMovieInfoState(getInfo: (signal: AbortSignal) => Promise<OnlineMo
   return { state, isLoading, error, load, signal: controller.signal, abort: () => controller.abort() }
 }
 
-export function createMovieSources({ avNumber, pickCode, size }: MovieFile, config: Readonly<StashDBConfig>) {
+export function createMovieSources(
+  { avNumber, pickCode, size }: MovieFile,
+  config: Readonly<StashDBConfig>,
+  origins: Readonly<JavOrigins> = DEFAULT_JAV_ORIGINS,
+) {
   const sources: MovieInfoSource[] = []
   if (avNumber) {
-    const javDB = new JavDB()
-    const javBus = new JavBus()
+    const javDB = new JavDB(origins.JavDB)
+    const javBus = new JavBus(origins.JavBus)
     sources.push({
       label: javDB.source,
       getSearchUrl: code => javDB.getSearchUrl(code),
       info: createMovieInfoState(() => javDB.getInfo(avNumber)),
       getCommentLoader(movie) {
-        const movieId = JavDB.getMovieId(movie.provider.detailUrl)
+        const movieId = javDB.getMovieId(movie.provider.detailUrl)
         if (movieId)
           return (page, signal) => javDB.getReviews(movieId, page, signal)
       },
-      confirmMissingAvatar: confirmJavDBAvatarMissing,
+      confirmMissingAvatar: (url, status, signal) => javDB.confirmMissingAvatar(url, status, signal),
     }, {
       label: javBus.source,
       info: createMovieInfoState(() => javBus.getInfo(avNumber)),
@@ -106,9 +111,13 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
   onScopeDispose(userSettings.watch('stashDB', (_, next) => {
     config.value = next
   }))
+  const origins = shallowRef(userSettings.value.javOrigins)
+  onScopeDispose(userSettings.watch('javOrigins', (_, next) => {
+    origins.value = next
+  }))
   const sources = computed(() => {
     const file = current()
-    return file ? createMovieSources(file, config.value) : []
+    return file ? createMovieSources(file, config.value, origins.value) : []
   })
   watch(sources, (list, _, onCleanup) => {
     onCleanup(() => list.forEach(source => source.info.abort()))

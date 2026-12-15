@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 
 import type { VNode } from 'vue'
+import type { PreferenceSection } from '../sections'
 import { ModalHost, PopupHost } from '@115master/ui'
 import { findByRole, getByRole, queryByRole } from '@testing-library/dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, Fragment, h, nextTick } from 'vue'
+import { createApp, Fragment, h, nextTick, ref } from 'vue'
 import PKG from '@/../package.json'
 import { createLocalizedModalService } from '@/app/modal'
 import { SponsorDialog } from '@/components/Sponsor'
+import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
+import { GMRequest } from '@/utils/request/gmRequest'
 import { userSettings } from '@/utils/userSettings'
 import { closePreferencesDialog, resetPreferencesDialog, usePreferencesDialog } from '../dialog'
 import PreferencesContent from '../PreferencesContent'
@@ -129,6 +132,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   localStorage.clear()
+  window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage }))
 })
 
 describe('preferences display and browsing toggles', () => {
@@ -292,6 +296,195 @@ describe('preferences display and browsing toggles', () => {
   })
 })
 
+const javDBHome = '<div class="movie-list"><div class="item"><a href="/demo">示例影片</a></div></div>'
+const javBusHome = '<a class="movie-box" href="/demo">示例影片</a>'
+
+function editOrigin(input: HTMLInputElement, value: string) {
+  input.value = value
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  return nextTick()
+}
+
+it('在影片外部源分别显示 JavDB、JavBus 和 StashDB，并独立更新影片源状态', async () => {
+  let resolveJavDB!: (response: Response) => void
+  const get = vi.spyOn(GMRequest.prototype, 'get')
+    .mockReturnValueOnce(new Promise(resolve => resolveJavDB = resolve))
+    .mockRejectedValue(new Error('示例网络错误'))
+  const root = mountPreferences({ section: ['sources'] })
+  const javDB = getByRole(root, 'region', { name: 'JavDB' })
+  const javBus = getByRole(root, 'region', { name: 'JavBus' })
+  const stashDB = getByRole(root, 'region', { name: 'StashDB' })
+  expect(getByRole<HTMLInputElement>(javDB, 'textbox', { name: '主站地址' }).value).toBe(DEFAULT_JAV_ORIGINS.JavDB)
+  expect(getByRole<HTMLInputElement>(javBus, 'textbox', { name: '主站地址' }).value).toBe(DEFAULT_JAV_ORIGINS.JavBus)
+  expect(getByRole(stashDB, 'textbox', { name: 'Endpoint' })).toBeTruthy()
+  expect(getByRole(stashDB, 'button', { name: '保存' })).toBeTruthy()
+  expect(root.textContent).not.toContain('内置')
+
+  expect(get).toHaveBeenCalledTimes(2)
+  for (const [url, options] of get.mock.calls) {
+    expect(new URL(url).pathname).toBe('/')
+    expect(options).toMatchObject({ cache: 'no-cache', credentials: 'omit', redirect: 'follow' })
+    expect(options?.signal?.aborted).toBe(false)
+  }
+  await nextTick()
+  expect(getByRole(javDB, 'status').textContent).toBe('检测中')
+  expect(getByRole(javBus, 'status').textContent).toBe('检测中')
+  await vi.waitFor(() => expect(getByRole(javBus, 'status').textContent).toBe('未连接'))
+  expect(getByRole(javDB, 'status').textContent).toBe('检测中')
+  resolveJavDB(new Response(javDBHome))
+  await vi.waitFor(() => expect(getByRole(javDB, 'status').textContent).toBe('已连接'))
+})
+
+it.each([
+  ['非成功响应', javBusHome, 503],
+  ['拦截页', '<a class="movie-box">需要验证</a>', 200],
+])('影片源收到%s时显示未连接', async (_, html, status) => {
+  vi.spyOn(GMRequest.prototype, 'get')
+    .mockResolvedValueOnce(new Response(javDBHome))
+    .mockResolvedValueOnce(new Response(html, { status }))
+    .mockRejectedValue(new Error('示例网络错误'))
+  const root = mountPreferences({ section: ['sources'] })
+  const javBus = getByRole(root, 'region', { name: 'JavBus' })
+
+  await vi.waitFor(() => expect(getByRole(javBus, 'status').textContent).toBe('未连接'))
+})
+
+it('离开影片外部源会取消检查，返回时重新检查两个影片源', async () => {
+  let resolvePrevious!: (response: Response) => void
+  const previous = new Promise<Response>(resolve => resolvePrevious = resolve)
+  const get = vi.spyOn(GMRequest.prototype, 'get').mockImplementation(url =>
+    url === DEFAULT_JAV_ORIGINS.JavDB ? previous : new Promise(() => {}),
+  )
+  const section = ref<PreferenceSection>(['display'])
+  const root = mountContent(() => h(PreferencesContent, {
+    'section': section.value,
+    'onUpdate:section': next => section.value = next,
+  }))
+  const nav = getNav(root, '偏好设置分类')
+  expect(get).not.toHaveBeenCalled()
+
+  getByRole(nav, 'button', { name: '影片外部源' }).click()
+  await nextTick()
+  expect(get).toHaveBeenCalledTimes(2)
+  getByRole(nav, 'button', { name: '显示与浏览' }).click()
+  await nextTick()
+  expect(queryByRole(root, 'region', { name: 'JavDB' })).toBeNull()
+  for (const [, options] of get.mock.calls)
+    expect(options?.signal?.aborted).toBe(true)
+
+  get.mockImplementation(url =>
+    url === DEFAULT_JAV_ORIGINS.JavBus ? Promise.resolve(new Response(javBusHome)) : new Promise(() => {}),
+  )
+  getByRole(nav, 'button', { name: '影片外部源' }).click()
+  await nextTick()
+  expect(get).toHaveBeenCalledTimes(4)
+  resolvePrevious(new Response(javDBHome))
+  const javBus = getByRole(root, 'region', { name: 'JavBus' })
+  await vi.waitFor(() => expect(getByRole(javBus, 'status').textContent).toBe('已连接'))
+  expect(getByRole(getByRole(root, 'region', { name: 'JavDB' }), 'status').textContent).toBe('检测中')
+})
+
+it('编辑只取消当前来源的检测，测试草稿后可保存并沿用检测结果', async () => {
+  const draft = 'https://javdb.example.test:8443'
+  let resolvePrevious!: (response: Response) => void
+  const get = vi.spyOn(GMRequest.prototype, 'get')
+    .mockReturnValueOnce(new Promise(resolve => resolvePrevious = resolve))
+    .mockResolvedValueOnce(new Response(javBusHome))
+    .mockResolvedValueOnce(new Response(javDBHome))
+    .mockRejectedValue(new Error('示例网络错误'))
+  const root = mountPreferences({ section: ['sources'] })
+  const javDB = getByRole(root, 'region', { name: 'JavDB' })
+  const javBus = getByRole(root, 'region', { name: 'JavBus' })
+  const input = getByRole<HTMLInputElement>(javDB, 'textbox', { name: '主站地址' })
+
+  await editOrigin(input, 'https://j')
+  await editOrigin(input, `${draft}/`)
+  expect(get).toHaveBeenCalledTimes(2)
+  expect(get.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
+  expect(get.mock.calls[1]?.[1]?.signal?.aborted).toBe(false)
+  expect(queryByRole(javDB, 'status')).toBeNull()
+
+  getByRole(javDB, 'button', { name: '测试连接' }).click()
+  expect(new URL(get.mock.calls[2]![0]).origin).toBe(draft)
+  await vi.waitFor(() => expect(getByRole(javDB, 'status').textContent).toBe('已连接'))
+  expect(getByRole(javBus, 'status').textContent).toBe('已连接')
+  expect(userSettings.value.javOrigins).toEqual(DEFAULT_JAV_ORIGINS)
+
+  resolvePrevious(new Response(null, { status: 503 }))
+  await Promise.resolve()
+  await nextTick()
+  expect(getByRole(javDB, 'status').textContent).toBe('已连接')
+
+  getByRole(javDB, 'button', { name: '保存' }).click()
+  await nextTick()
+  expect(input.value).toBe(draft)
+  expect(javDB.closest('form')?.textContent).toContain('主站地址已保存。')
+  expect(userSettings.value.javOrigins).toEqual({ ...DEFAULT_JAV_ORIGINS, JavDB: draft })
+  expect(JSON.parse(localStorage.getItem('115Master_user_settings')!)).toMatchObject({ javOrigins: { JavDB: draft } })
+  expect(get).toHaveBeenCalledTimes(3)
+})
+
+it('打开页面会检测已保存地址，恢复默认只更改草稿，保存后检测默认地址', async () => {
+  const saved = 'https://javbus.example.test'
+  expect(userSettings.saveJavOrigin('JavBus', saved)).toBe(true)
+  const get = vi.spyOn(GMRequest.prototype, 'get')
+    .mockResolvedValueOnce(new Response(javDBHome))
+    .mockResolvedValueOnce(new Response(javBusHome))
+    .mockRejectedValue(new Error('示例网络错误'))
+  const root = mountPreferences({ section: ['sources'] })
+  const javBus = getByRole(root, 'region', { name: 'JavBus' })
+  const input = getByRole<HTMLInputElement>(javBus, 'textbox', { name: '主站地址' })
+  expect(input.value).toBe(saved)
+  expect(new URL(get.mock.calls[1]![0]).origin).toBe(saved)
+
+  getByRole(javBus, 'button', { name: '恢复默认主站地址' }).click()
+  await nextTick()
+  expect(input.value).toBe(DEFAULT_JAV_ORIGINS.JavBus)
+  expect(userSettings.value.javOrigins.JavBus).toBe(saved)
+  expect(get).toHaveBeenCalledTimes(2)
+
+  getByRole(javBus, 'button', { name: '保存' }).click()
+  expect(userSettings.value.javOrigins).toEqual(DEFAULT_JAV_ORIGINS)
+  expect(new URL(get.mock.calls[2]![0]).origin).toBe(DEFAULT_JAV_ORIGINS.JavBus)
+  await vi.waitFor(() => expect(getByRole(javBus, 'status').textContent).toBe('未连接'))
+  expect(javBus.closest('form')?.textContent).toContain('主站地址已保存。')
+})
+
+it('主站地址无效或保存失败时保留草稿且不检测', async () => {
+  const get = vi.spyOn(GMRequest.prototype, 'get')
+    .mockResolvedValueOnce(new Response(javDBHome))
+    .mockResolvedValueOnce(new Response(javBusHome))
+    .mockRejectedValue(new Error('示例网络错误'))
+  const root = mountPreferences({ section: ['sources'] })
+  const javDB = getByRole(root, 'region', { name: 'JavDB' })
+  const input = getByRole<HTMLInputElement>(javDB, 'textbox', { name: '主站地址' })
+  const test = getByRole(javDB, 'button', { name: '测试连接' })
+  const save = getByRole(javDB, 'button', { name: '保存' })
+  const origin = 'https://javdb.example.test'
+
+  await editOrigin(input, `${origin}/demo`)
+  test.click()
+  await nextTick()
+  expect(input.getAttribute('aria-invalid')).toBe('true')
+  await editOrigin(input, 'javdb.example.test')
+  expect(input.hasAttribute('aria-invalid')).toBe(false)
+  save.click()
+  await nextTick()
+  expect(input.getAttribute('aria-invalid')).toBe('true')
+  expect(get).toHaveBeenCalledTimes(2)
+  expect(userSettings.value.javOrigins).toEqual(DEFAULT_JAV_ORIGINS)
+
+  await editOrigin(input, `${origin}/`)
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+    throw new Error('示例写入错误')
+  })
+  save.click()
+  expect((await findByRole(root, 'alert')).textContent).toContain('无法保存主站地址')
+  expect(input.value).toBe(`${origin}/`)
+  expect(userSettings.value.javOrigins).toEqual(DEFAULT_JAV_ORIGINS)
+  expect(get).toHaveBeenCalledTimes(2)
+})
+
 describe('preferences navigation rows', () => {
   it('renders the mobile root menu as ActionRow buttons inside a FieldGroup', () => {
     stubViewport(false)
@@ -301,7 +494,7 @@ describe('preferences navigation rows', () => {
 
     expect(nav.querySelector('.ui-field-group')).not.toBeNull()
     const rows = [...nav.querySelectorAll<HTMLButtonElement>('button.ui-action-row')]
-    expect(rowLabels(nav)).toEqual(['账号', '显示与浏览', '搜索', '缓存空间', '播放器', '外部源', '关于'])
+    expect(rowLabels(nav)).toEqual(['账号', '显示与浏览', '搜索', '缓存空间', '播放器', '影片外部源', '关于'])
     expect(rows.every(row => row.closest('.ui-field-group__body'))).toBe(true)
 
     rows.forEach(row => row.click())
@@ -439,7 +632,7 @@ describe('preferences navigation rows', () => {
       '播放',
       '控制栏',
       '快捷键',
-      '外部源',
+      '影片外部源',
       '关于',
     ])
     const player = buttons[4]!

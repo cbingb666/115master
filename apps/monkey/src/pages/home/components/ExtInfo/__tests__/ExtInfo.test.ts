@@ -3,7 +3,9 @@
 import type { JavInfo } from '@/utils/jav/jav'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h } from 'vue'
+import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import { JAV_SOURCE } from '@/utils/jav/jav'
+import { userSettings } from '@/utils/userSettings'
 
 const mocks = vi.hoisted(() => ({
   javDBCache: vi.fn<(avNumber: string) => Promise<JavInfo | undefined>>(),
@@ -34,11 +36,15 @@ vi.mock('@/utils/jav', async (original) => {
       source = JAV_SOURCE.JAVDB
       getInfoByCache = mocks.javDBCache
       getInfo = mocks.javDBInfo
+
+      constructor(readonly baseUrl: string) {}
     },
     JavBus: class {
       source = JAV_SOURCE.JAVBUS
       getInfoByCache = mocks.javBusCache
       getInfo = mocks.javBusInfo
+
+      constructor(readonly baseUrl: string) {}
     },
   }
 })
@@ -58,9 +64,56 @@ beforeEach(() => {
 afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
   document.body.replaceChildren()
+  userSettings.saveJavOrigin('JavDB', DEFAULT_JAV_ORIGINS.JavDB)
+  userSettings.saveJavOrigin('JavBus', DEFAULT_JAV_ORIGINS.JavBus)
 })
 
 describe('official ExtInfo lookup sources', () => {
+  it('uses both saved origins when the preview begins loading', async () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    const app = createApp({ render: () => h(ExtInfo, { avNumber: 'ABC-123' }) })
+    app.mount(root)
+    apps.push(app)
+    const javDB = 'http://db.example.test:8080'
+    const javBus = 'https://bus.example.test'
+    userSettings.saveJavOrigin('JavDB', javDB)
+    userSettings.saveJavOrigin('JavBus', javBus)
+    mocks.visible.value = true
+
+    await vi.waitFor(() => expect(mocks.javBusInfo).toHaveBeenCalledOnce())
+    expect(mocks.javDBInfo.mock.contexts[0]).toMatchObject({ baseUrl: javDB })
+    expect(mocks.javBusInfo.mock.contexts[0]).toMatchObject({ baseUrl: javBus })
+  })
+
+  it('reloads a visible preview on a site change and ignores the previous lookup', async () => {
+    let finish!: (result: JavInfo | undefined) => void
+    const pending = new Promise<JavInfo | undefined>(resolve => finish = resolve)
+    mocks.javDBInfo.mockReturnValueOnce(pending)
+    const root = document.createElement('div')
+    document.body.append(root)
+    const app = createApp({ render: () => h(ExtInfo, { avNumber: 'ABC-123' }) })
+    app.mount(root)
+    apps.push(app)
+    mocks.visible.value = true
+    await vi.waitFor(() => expect(mocks.javDBInfo).toHaveBeenCalledOnce())
+
+    const origin = 'https://new.example.test'
+    const detailUrl = `${origin}/v/example`
+    mocks.javDBInfo.mockResolvedValueOnce({
+      provider: { name: JAV_SOURCE.JAVDB, baseUrl: origin, detailUrl, searchUrl: '' },
+      title: '新主站示例影片',
+    })
+    userSettings.saveJavOrigin('JavDB', origin)
+    const link = () => root.querySelector('a[target="_blank"]')?.getAttribute('href')
+    await vi.waitFor(() => expect(link()).toBe(detailUrl))
+    expect(mocks.javDBInfo.mock.contexts[1]).toMatchObject({ baseUrl: origin })
+    finish(undefined)
+    await pending
+    expect(mocks.javBusInfo).not.toHaveBeenCalled()
+    expect(link()).toBe(detailUrl)
+  })
+
   it.each(['not found', 'empty result'])('falls back from JavDB to JavBus on %s', async (result) => {
     const { Jav } = await import('@/utils/jav')
     if (result === 'not found')

@@ -250,5 +250,5 @@ it('拒绝带错误的部分结果，且不回显原始响应', async () => {
     data: { findScenesBySceneFingerprints: [[SCENE]] },
     errors: [{ message: config.apiKey }],
   }))
-  await expect(lookup()).rejects.toThrow('StashDB 响应异常，请检查「外部源」中的配置')
+  await expect(lookup()).rejects.toThrow('StashDB 响应异常，请检查「影片外部源」中的配置')
 })

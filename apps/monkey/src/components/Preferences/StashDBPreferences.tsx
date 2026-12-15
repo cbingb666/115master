@@ -7,6 +7,7 @@ import { DEFAULT_STASHDB_CONFIG, normalizeStashDBEndpoint } from '@/preferences/
 import { createStashDBClient } from '@/utils/stashDB'
 import { userSettings } from '@/utils/userSettings'
 import { PreferenceHelp } from './PreferenceHelp'
+import { SourceConnectionStatus } from './SourceConnectionStatus'
 
 type ConnectionState = { status: 'checking', controller: AbortController } | { status: 'connected' }
 
@@ -56,6 +57,13 @@ export default defineComponent({
         void testConnection()
     })
     onBeforeUnmount(resetFeedback)
+
+    function editEndpoint(value: string) {
+      endpoint.value = value
+      showKey.value = false
+      endpointError.value = ''
+      resetFeedback()
+    }
 
     function readDraft() {
       const target = normalizeStashDBEndpoint(endpoint.value)
@@ -114,37 +122,32 @@ export default defineComponent({
       <form novalidate onSubmit={save}>
         <FieldGroup
           title="StashDB"
-          class="[&>div:first-child]:gap-1 [&>div:first-child>div]:grow"
+          resetLabel="恢复默认 Endpoint"
+          resetDisabled={endpoint.value === DEFAULT_STASHDB_CONFIG.endpoint}
+          onReset={() => editEndpoint(DEFAULT_STASHDB_CONFIG.endpoint)}
+          class="[&>div:first-child]:gap-1 [&>div:first-child>div]:grow [&>div:first-child>div]:justify-between"
           v-slots={{
             actions: () => (
-              <>
-                <PreferenceHelp title="如何获取 StashDB API Key">
-                  <ol class="ui-text-muted list-decimal space-y-2 py-3 pr-3 pl-8 text-sm sm:max-w-72">
-                    <li>
-                      从
-                      <a
-                        class="link link-primary"
-                        href="https://guidelines.stashdb.org/docs/faq_getting-started/stashdb/accessing-stashdb/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        官方指南
-                      </a>
-                      复制邀请码，前往
-                      <a class="link link-primary" href="https://stashdb.org/register" target="_blank" rel="noopener noreferrer">注册页</a>
-                      填写邮箱和邀请码。
-                    </li>
-                    <li>通过邮件中的链接激活账户，设置用户名和密码，再用用户名登录。</li>
-                    <li>点击右上角的用户名，复制完整的 API Key，回到这里粘贴并保存。</li>
-                  </ol>
-                </PreferenceHelp>
-                {connection.value?.status === 'connected' && (
-                  <span role="status" class="ui-text-muted ml-auto inline-flex items-center gap-1.5 text-xs">
-                    <span aria-hidden="true" class="bg-success size-1.5 rounded-full" />
-                    已连接
-                  </span>
-                )}
-              </>
+              <PreferenceHelp title="如何获取 StashDB API Key">
+                <ol class="ui-text-muted list-decimal space-y-2 py-3 pr-3 pl-8 text-sm sm:max-w-72">
+                  <li>
+                    从
+                    <a
+                      class="link link-primary"
+                      href="https://guidelines.stashdb.org/docs/faq_getting-started/stashdb/accessing-stashdb/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      官方指南
+                    </a>
+                    复制邀请码，前往
+                    <a class="link link-primary" href="https://stashdb.org/register" target="_blank" rel="noopener noreferrer">注册页</a>
+                    填写邮箱和邀请码。
+                  </li>
+                  <li>通过邮件中的链接激活账户，设置用户名和密码，再用用户名登录。</li>
+                  <li>点击右上角的用户名，复制完整的 API Key，回到这里粘贴并保存。</li>
+                </ol>
+              </PreferenceHelp>
             ),
           }}
         >
@@ -160,12 +163,7 @@ export default defineComponent({
                 autocomplete="off"
                 spellcheck={false}
                 modelValue={endpoint.value}
-                onUpdate:modelValue={(value) => {
-                  endpoint.value = String(value)
-                  showKey.value = false
-                  endpointError.value = ''
-                  resetFeedback()
-                }}
+                onUpdate:modelValue={value => editEndpoint(String(value))}
               />
             )}
           </FieldRow>
@@ -202,7 +200,9 @@ export default defineComponent({
             )}
           </FieldRow>
           <div class="flex min-h-13 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5">
-            {keyDescription.value && <p id={keyDescriptionId} class="ui-text-muted text-xs leading-5">{keyDescription.value}</p>}
+            {connection.value?.status === 'connected'
+              ? <SourceConnectionStatus status="connected" />
+              : keyDescription.value && <p id={keyDescriptionId} class="ui-text-muted text-xs leading-5">{keyDescription.value}</p>}
             <div class="ml-auto flex items-center gap-2">
               <Button size="sm" type="button" variant="soft" loading={connection.value?.status === 'checking'} onClick={testConnection}>测试连接</Button>
               <Button size="sm" type="submit" color="primary">保存</Button>

@@ -121,22 +121,27 @@ describe('本地网盘世界', () => {
     expect((await api.file.getFiles(list)).data).toEqual([])
     await expect(api.upload.getUploadInfo({ userid: '100000001' })).rejects.toThrow('本地演示尚未实现此请求')
   })
-  it('本地演示视频与双源影片信息只使用本地素材并支持分页评论', async () => {
+  it.each([
+    { label: '默认主站' },
+    { label: '自定义主站', javDBOrigin: 'http://db.example.test:8080', javBusOrigin: 'https://bus.example.test' },
+  ])('本地演示使用$label链接和本地素材，并支持分页评论', async ({ javDBOrigin, javBusOrigin }) => {
     const world = createMockWorld()
     const video = world.byPickcode('mock-movie-video')
     expect(video.name).toBe('DEMO-001 影片信息演示.mp4')
 
-    const javDB = new JavDB()
-    const javBus = new JavBus()
+    const javDB = new JavDB(javDBOrigin)
+    const javBus = new JavBus(javBusOrigin)
     const dbInfo = await javDB.getInfo('DEMO-001')
     const busInfo = await javBus.getInfo('DEMO-001')
     const uniqueIds = [{ type: 'jav', value: 'DEMO-001', default: true }]
     expect(dbInfo.uniqueIds).toEqual(uniqueIds)
     expect(busInfo.uniqueIds).toEqual(uniqueIds)
     expect(dbInfo.title).not.toBe(busInfo.title)
+    expect(dbInfo.provider.detailUrl).toBe(`${javDBOrigin ?? 'https://javdb.com'}/v/mock-demo-001`)
+    expect(busInfo.provider.detailUrl).toBe(`${javBusOrigin ?? 'https://www.javbus.com'}/DEMO-001`)
     expect(dbInfo.art?.fanart?.every(item => item.url.startsWith('/mock-assets/'))).toBe(true)
 
-    const movieId = JavDB.getMovieId(dbInfo.provider.detailUrl)
+    const movieId = javDB.getMovieId(dbInfo.provider.detailUrl)
     expect(movieId).toBe('mock-demo-001')
     const controller = new AbortController()
     const page1 = await javDB.getReviews(movieId!, 1, controller.signal)
