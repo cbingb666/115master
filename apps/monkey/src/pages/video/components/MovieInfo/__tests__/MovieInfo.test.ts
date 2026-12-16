@@ -131,6 +131,7 @@ afterEach(() => {
   mocks.thePornDBClient.mockReset()
   userSettings.saveStashDB(config, DEFAULT_STASHDB_CONFIG)
   saveThePornDB(readThePornDB()!, { apiKey: '' })
+  vi.unstubAllEnvs()
   vi.unstubAllGlobals()
 })
 
@@ -760,9 +761,13 @@ it('指纹预读失败后，打开 StashDB 来源时重新计算指纹', async (
   }
 })
 
-it('两个来源复用同一文件指纹，通过各自标签加载和重试', async () => {
-  userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, config)
-  saveThePornDB({ apiKey: '' }, thePornDBConfig)
+it.each(['开发环境', '已保存'])('使用%s密钥时两个来源复用同一文件指纹，通过各自标签加载和重试', async (source) => {
+  vi.stubEnv('STASHDB_API_KEY', 'example-dev-stash')
+  vi.stubEnv('THEPORNDB_API_KEY', 'example-dev-tpdb')
+  if (source === '已保存') {
+    userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, config)
+    saveThePornDB({ apiKey: '' }, thePornDBConfig)
+  }
   const root = document.createElement('div')
   const file = { pickCode: 'example', size: 200000 }
   const nfo = getNfoDetails({ title: '本地影片' }, [])
@@ -798,6 +803,8 @@ it('两个来源复用同一文件指纹，通过各自标签加载和重试', a
   expect(mocks.thePornDB).not.toHaveBeenCalled()
   finishHash(hash)
   await vi.waitFor(() => expect(root.textContent).toContain('影片信息错误'))
+  expect(mocks.client).toHaveBeenCalledWith(source === '已保存' ? config : { ...DEFAULT_STASHDB_CONFIG, apiKey: 'example-dev-stash' })
+  expect(mocks.thePornDBClient).toHaveBeenCalledWith(source === '已保存' ? thePornDBConfig : { apiKey: 'example-dev-tpdb' })
   expect(mocks.stash).toHaveBeenCalledExactlyOnceWith(hash, expect.any(AbortSignal))
   expect(mocks.thePornDB).toHaveBeenCalledExactlyOnceWith(hash, expect.any(AbortSignal))
 

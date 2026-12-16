@@ -148,7 +148,7 @@
     },
     "@115master/monkey#dev": {
       "dependsOn": ["^build"],
-      "passThroughEnv": ["BRANCH_PORT"],
+      "passThroughEnv": ["BRANCH_PORT", "STASHDB_API_KEY", "STASHDB_ENDPOINT", "THEPORNDB_API_KEY"],
       "cache": false,
       "persistent": true,
       "interruptible": true

@@ -69,6 +69,7 @@ afterEach(() => {
   unmount()
   vi.resetAllMocks()
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   vi.unstubAllGlobals()
   storeKey('')
   localStorage.clear()
@@ -88,7 +89,9 @@ it('帮助链接指向个人访问令牌页面，未设置时不发起连接', a
 })
 
 it('回填时默认遮罩密钥，可切换显隐并保存或清空', async () => {
+  vi.stubEnv('THEPORNDB_API_KEY', 'example-dev-key')
   const root = mount()
+  expect(keyField(root).value).toBe('example-dev-key')
   await edit(root, ` ${apiKey} `)
   expect(keyField(root).type).toBe('password')
   await click(root, '显示 API Key')
@@ -118,7 +121,7 @@ it('回填时默认遮罩密钥，可切换显隐并保存或清空', async () =
   expect(readThePornDB()).toEqual({ apiKey })
   await click(reopened, '保存')
   expect(readThePornDB()).toEqual({ apiKey: '' })
-  expect(getByText(reopened, '未设置 API Key。')).toBeTruthy()
+  expect(keyField(reopened).value).toBe('example-dev-key')
 })
 
 it('同时存在另一个标签页的更新时，保留该密钥并重新遮罩', async () => {

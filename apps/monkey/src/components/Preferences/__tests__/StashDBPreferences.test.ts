@@ -78,8 +78,18 @@ afterEach(() => {
   testConnection.mockReset()
   vi.mocked(createStashDBClient).mockReset()
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   vi.unstubAllGlobals()
   localStorage.clear()
+})
+
+it('开发密钥只预填空白草稿，切换 Endpoint 后清空', async () => {
+  vi.stubEnv('STASHDB_API_KEY', 'example-dev-key')
+  const root = mount()
+  expect(field(root, 'API Key').value).toBe('example-dev-key')
+  expect(readConfig()).toBeUndefined()
+  await edit(root, 'Endpoint', customEndpoint)
+  expect(field(root, 'API Key').value).toBe('')
 })
 
 it('从 StashDB 分组打开注册和获取 API Key 的帮助，不会提交配置', async () => {
@@ -297,6 +307,7 @@ it('存储异常时仅显示操作失败，保存失败后可以重试', async (
 })
 
 it('每次进入都用已保存配置检查一次，在底部操作行左侧显示已连接', async () => {
+  vi.stubEnv('STASHDB_API_KEY', 'example-dev-key')
   const config = { endpoint: customEndpoint, apiKey: savedKey }
   storeConfig(config)
   const write = vi.spyOn(Storage.prototype, 'setItem')

@@ -5,7 +5,8 @@ import type { ThePornDBMovie } from '@/utils/thePornDBMovie'
 import { promise } from '@115master/utils'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
-import { DEFAULT_THEPORNDB_CONFIG, readThePornDB, watchThePornDB } from '@/preferences/thePornDB'
+import { getEffectiveStashDBConfig } from '@/preferences/stashDB'
+import { getEffectiveThePornDBConfig, readThePornDB, watchThePornDB } from '@/preferences/thePornDB'
 import { JavBus, JavDB } from '@/utils/jav'
 import { createStashDBClient } from '@/utils/stashDB'
 import { calculateStashDBOshash } from '@/utils/stashDBOshash'
@@ -158,13 +159,13 @@ function useExternalSource<Config extends { apiKey: string }>(
 }
 
 export function useDataMovieInfo(current: () => MovieFile | undefined) {
-  const stashDBConfig = shallowRef(userSettings.value.stashDB)
+  const stashDBConfig = shallowRef(getEffectiveStashDBConfig(userSettings.value.stashDB))
   onScopeDispose(userSettings.watch('stashDB', (_, next) => {
-    stashDBConfig.value = next
+    stashDBConfig.value = getEffectiveStashDBConfig(next)
   }))
-  const thePornDBConfig = shallowRef(readThePornDB() ?? DEFAULT_THEPORNDB_CONFIG)
+  const thePornDBConfig = shallowRef(getEffectiveThePornDBConfig(readThePornDB()))
   onScopeDispose(watchThePornDB((next) => {
-    thePornDBConfig.value = next
+    thePornDBConfig.value = getEffectiveThePornDBConfig(next)
   }))
   const origins = shallowRef(userSettings.value.javOrigins)
   onScopeDispose(userSettings.watch('javOrigins', (_, next) => {
