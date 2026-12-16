@@ -1,4 +1,6 @@
 import type { CommentPage, JavInfo } from '@/utils/jav/jav'
+import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
+import { getJavDBMovieId } from '@/utils/jav/fields'
 import { JAV_SOURCE } from '@/utils/jav/jav'
 
 export { Jav } from '@/utils/jav/jav'
@@ -124,31 +126,41 @@ function normalizeCode(avNumber: string) {
   return avNumber.trim().toUpperCase() || 'DEMO-001'
 }
 
-export async function confirmJavDBAvatarMissing() {
-  return false
-}
-
 export class JavDB {
   source = JAV_SOURCE.JAVDB
 
-  static getMovieId(detailUrl: string) {
-    return /\/v\/([a-z\d-]+)\/?(?:[?#]|$)/i.exec(detailUrl)?.[1]
+  constructor(readonly baseUrl: string = DEFAULT_JAV_ORIGINS.JavDB) {}
+
+  getMovieId(detailUrl: string) {
+    return getJavDBMovieId(detailUrl, this.baseUrl)
+  }
+
+  async confirmMissingAvatar(_url: string, _status: number, _signal: AbortSignal) {
+    return false
+  }
+
+  async testConnection(signal: AbortSignal): Promise<boolean> {
+    return !signal.aborted
   }
 
   getSearchUrl(avNumber: string) {
-    return `https://javdb.com/search?q=${encodeURIComponent(normalizeCode(avNumber))}`
+    return `${this.baseUrl}/search?q=${encodeURIComponent(normalizeCode(avNumber))}`
+  }
+
+  async getInfoByCache(_avNumber: string) {
+    return undefined
   }
 
   async getInfo(avNumber: string): Promise<JavInfo> {
     const code = normalizeCode(avNumber)
     const origin = localOrigin()
-    const detailUrl = `https://javdb.com/v/mock-${code.toLowerCase()}`
+    const detailUrl = `${this.baseUrl}/v/mock-${code.toLowerCase()}`
     const searchUrl = this.getSearchUrl(code)
 
     const avatarUrl = new URL('/mock-assets/avatar.svg', origin).href
 
     return {
-      provider: { name: JAV_SOURCE.JAVDB, baseUrl: origin, detailUrl, searchUrl },
+      provider: { name: JAV_SOURCE.JAVDB, baseUrl: this.baseUrl, detailUrl, searchUrl },
       uniqueIds: [{ type: 'jav', value: code, default: true }],
       title: `${code} 本地演示影片信息`,
       premiered: '2026-11-17',
@@ -189,20 +201,30 @@ export class JavDB {
 export class JavBus {
   source = JAV_SOURCE.JAVBUS
 
+  constructor(readonly baseUrl: string = DEFAULT_JAV_ORIGINS.JavBus) {}
+
+  async testConnection(signal: AbortSignal): Promise<boolean> {
+    return !signal.aborted
+  }
+
   getSearchUrl(avNumber: string) {
-    return `https://www.javbus.com/search/${encodeURIComponent(normalizeCode(avNumber))}`
+    return `${this.baseUrl}/search/${encodeURIComponent(normalizeCode(avNumber))}`
+  }
+
+  async getInfoByCache(_avNumber: string) {
+    return undefined
   }
 
   async getInfo(avNumber: string): Promise<JavInfo> {
     const code = normalizeCode(avNumber)
     const origin = localOrigin()
-    const detailUrl = `https://www.javbus.com/${encodeURIComponent(code)}`
+    const detailUrl = `${this.baseUrl}/${encodeURIComponent(code)}`
     const searchUrl = this.getSearchUrl(code)
 
     const avatarUrl = new URL('/mock-assets/avatar.svg', origin).href
 
     return {
-      provider: { name: JAV_SOURCE.JAVBUS, baseUrl: origin, detailUrl, searchUrl },
+      provider: { name: JAV_SOURCE.JAVBUS, baseUrl: this.baseUrl, detailUrl, searchUrl },
       uniqueIds: [{ type: 'jav', value: code, default: true }],
       title: `${code} [JavBus] 本地演示影片信息条目`,
       premiered: '2026-11-17',

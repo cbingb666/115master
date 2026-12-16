@@ -24,6 +24,7 @@
     "test": "turbo run test",
     "playwright:115-live": "node packages/playwright115/src/cli.ts",
     "stashdb": "node scripts/stashdb.mjs",
+    "theporndb": "node scripts/theporndb.mjs",
     "test:stories": "turbo run test:stories",
     "test:watch": "turbo run test:watch --concurrency=16",
     "test:ui": "turbo run test:ui",

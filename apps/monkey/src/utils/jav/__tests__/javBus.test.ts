@@ -60,6 +60,26 @@ it('旧版扁平缓存按未命中处理', async () => {
   expect(remove).toHaveBeenCalledWith('JavBus:TST-123')
 })
 
+it('按配置主站探测和查询，并据此解析相对链接', async () => {
+  const origin = 'https://bus.example.test:8443'
+  const bus = new JavBus(origin)
+  const get = vi.spyOn(bus.request, 'get')
+    .mockResolvedValueOnce(new Response('<a class="movie-box" href="/TST-123">示例影片</a>'))
+    .mockResolvedValueOnce(new Response('<div class="container"><a class="bigImage"><img src="/pics/cover/demo_b.jpg"></a></div>'))
+  expect(await bus.testConnection(new AbortController().signal)).toBe(true)
+  const info = await bus.getInfoByAvNumber('TST-123')
+  const detailUrl = `${origin}/TST-123`
+  const searchUrl = `${origin}/search/TST-123`
+  expect(info).toMatchObject({
+    provider: { baseUrl: origin, detailUrl, searchUrl },
+    art: {
+      landscape: { url: `${origin}/pics/cover/demo_b.jpg`, referer: detailUrl },
+      poster: { url: `${origin}/pics/thumb/demo.jpg`, referer: searchUrl },
+    },
+  })
+  expect(get.mock.calls.map(([url]) => url)).toEqual([origin, detailUrl])
+})
+
 it('同一来源并发查询时，封面与详情链接始终对应各自影片', async () => {
   const bus = new JavBus()
   vi.spyOn(bus.request, 'get').mockImplementation(async url => new Response(`

@@ -5,11 +5,16 @@ import type { JavInfo } from '@/utils/jav/jav'
 import type { ImageInfo } from '@/utils/nfo'
 import { ModalHost } from '@115master/ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick, shallowRef } from 'vue'
-import { useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
+import { createApp, effectScope, h, nextTick, shallowRef } from 'vue'
+import { createJavSources, useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
+import { DEFAULT_STASHDB_CONFIG } from '@/preferences/stashDB'
+import { readThePornDB, saveThePornDB } from '@/preferences/thePornDB'
 import { JAV_SOURCE } from '@/utils/jav/jav'
 import { JavBus } from '@/utils/jav/javBus'
+import { parseNfo } from '@/utils/nfo'
 import { getNfoDetails } from '@/utils/nfoDetails'
+import { parseStashDBMovie } from '@/utils/stashDBMovie'
+import { userSettings } from '@/utils/userSettings'
 import MovieInfo from '../index'
 
 const mocks = vi.hoisted(() => ({
@@ -19,7 +24,27 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
   get: vi.fn(),
   getComments: vi.fn(),
+  hash: vi.fn(),
+  stash: vi.fn(),
+  client: vi.fn(),
+  thePornDB: vi.fn(),
+  thePornDBClient: vi.fn(),
 }))
+
+vi.mock('@/utils/stashDBOshash', () => ({ calculateStashDBOshash: mocks.hash }))
+vi.mock('@/utils/stashDB', () => ({ createStashDBClient: mocks.client }))
+vi.mock('@/utils/thePornDB', () => ({ createThePornDBClient: mocks.thePornDBClient }))
+
+const config = { endpoint: 'https://stash.example.test/graphql', apiKey: 'example-key' }
+const thePornDBConfig = { apiKey: 'example-theporndb-key' }
+const thePornDBMovie = {
+  title: '灯塔故事',
+  provider: {
+    name: 'ThePornDB',
+    baseUrl: 'https://catalog.example.test',
+    detailUrl: 'https://catalog.example.test/scenes/lighthouse',
+  },
+}
 
 vi.mock('@/app/modal', () => ({
   useAppModal: () => ({ confirm: mocks.confirm }),
@@ -46,15 +71,20 @@ vi.mock('@/utils/cache/imageCache', () => ({
 
 const apps: ReturnType<typeof createApp>[] = []
 
+function createJavFixture() {
+  return { sources: createJavSources('TST-001') }
+}
+
 function mount(actors?: JavInfo['actors'], javBusInfo?: JavInfo, fanart?: ImageInfo[]) {
   const root = document.createElement('div')
   const app = createApp({
     setup() {
-      const movieInfo = useDataMovieInfo()
+      const movieInfo = createJavFixture()
       const [primarySource, secondarySource] = movieInfo.sources
       if (actors) {
         primarySource.info.state.value = {
           actors,
+          title: '示例影片',
           provider: {
             name: JAV_SOURCE.JAVDB,
             baseUrl: 'https://javdb.com',
@@ -78,6 +108,8 @@ function mount(actors?: JavInfo['actors'], javBusInfo?: JavInfo, fanart?: ImageI
 }
 
 beforeEach(() => {
+  mocks.client.mockReturnValue({ findMovieByOshash: mocks.stash })
+  mocks.thePornDBClient.mockReturnValue({ findMovieByOshash: mocks.thePornDB })
   vi.stubGlobal('alert', mocks.alert)
   mocks.cloudDownload.mockResolvedValue(false)
   mocks.confirm.mockResolvedValue(false)
@@ -92,6 +124,13 @@ afterEach(() => {
   mocks.confirm.mockReset()
   mocks.get.mockReset()
   mocks.getComments.mockReset()
+  mocks.hash.mockReset()
+  mocks.stash.mockReset()
+  mocks.client.mockReset()
+  mocks.thePornDB.mockReset()
+  mocks.thePornDBClient.mockReset()
+  userSettings.saveStashDB(config, DEFAULT_STASHDB_CONFIG)
+  saveThePornDB(readThePornDB()!, { apiKey: '' })
   vi.unstubAllGlobals()
 })
 
@@ -460,7 +499,7 @@ it('默认显示 NFO，更新详情时保留用户选择的在线来源', async 
   const nfo = shallowRef(getNfoDetails({ title: '河岸', plot: '雨停了。' }, []))
   const app = createApp({
     setup() {
-      const movieInfo = useDataMovieInfo()
+      const movieInfo = createJavFixture()
       movieInfo.sources[0].info.error.value = new Error('在线来源不可用')
       return () => h(ModalHost, () => h(MovieInfo, { movieInfo, nfo: nfo.value }))
     },
@@ -481,10 +520,15 @@ it('默认显示 NFO，更新详情时保留用户选择的在线来源', async 
   expect(root.textContent).toContain('2025')
 })
 
-it('在 NFO 与在线来源间共用片名、头像、时长和类别排版', async () => {
+it('本地 NFO 和在线来源都将剧情放在片名下方、演员和详情之前', async () => {
   const root = document.createElement('div')
+  const filmId = '11111111-1111-4111-8111-111111111111'
   const movie = {
-    title: '河岸',
+    originalTitle: '河岸',
+    outline: '雨停了。',
+    uniqueIds: [{ type: 'catalog', value: filmId }],
+    tags: [{ name: '渡口' }],
+    ratings: [{ name: '示例', value: 8, max: 10 }],
     actors: [{ name: '示例演员', role: '旅人' }],
     runtime: 108,
     genres: [{ name: '悬疑' }],
@@ -492,7 +536,7 @@ it('在 NFO 与在线来源间共用片名、头像、时长和类别排版', as
   }
   const app = createApp({
     setup() {
-      const movieInfo = useDataMovieInfo()
+      const movieInfo = createJavFixture()
       movieInfo.sources[0].info.state.value = {
         ...movie,
         provider: { name: JAV_SOURCE.JAVDB, baseUrl: 'https://example.test', detailUrl: 'https://example.test/film', searchUrl: '' },
@@ -505,16 +549,347 @@ it('在 NFO 与在线来源间共用片名、头像、时长和类别排版', as
   apps.push(app)
   function checkLayout() {
     expect(root.querySelector('h3')?.textContent).toBe('河岸')
+    expect(root.querySelector('h3 + p')?.textContent).toBe('雨停了。')
+    expect(root.textContent?.match(/雨停了。/g)).toHaveLength(1)
     expect(root.querySelector('.avatar img')?.getAttribute('alt')).toBe('示例演员')
     expect(root.querySelector('.badge')?.textContent).toBe('悬疑')
     expect(root.textContent).toContain('1小时 48分钟')
+    expect(root.textContent).toContain('标签渡口')
+    expect(root.textContent).toContain('评分示例 8 / 10')
+    expect(root.textContent).not.toContain(filmId)
+    expect(root.textContent).not.toContain('编号')
+    expect(root.textContent).not.toContain('番号')
+    expect(root.querySelector('button[aria-label="复制"]')).toBeNull()
   }
   checkLayout()
   expect(root.textContent).toContain('示例演员（旅人）')
-  expect(root.textContent).toContain('编号-')
+  expect([...root.querySelectorAll('span.badge')].map(badge => badge.textContent)).toContain('渡口')
   expect(root.querySelector('a')).toBeNull()
   root.querySelector<HTMLButtonElement>('[data-app-movie-info-source="JavDB"]')!.click()
   await nextTick()
   checkLayout()
-  expect(root.querySelector('a')?.href).toBe('https://example.test/film')
+  const titleLink = root.querySelector<HTMLAnchorElement>('h3 a')
+  expect(titleLink?.href).toBe('https://example.test/film')
+  expect(titleLink?.target).toBe('_blank')
+  expect(titleLink?.rel).toBe('noopener noreferrer')
+})
+
+it('显示本地 NFO 的片商编号、制作日期和标签说明，不启用外部标签链接', () => {
+  const copy = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { clipboard: { writeText: copy } })
+  const { movie } = parseNfo(`<movie>
+    <code> STUDIO-001 </code><premiered>2025-03-08</premiered><productiondate>2024</productiondate>
+    <uniqueid type="jav">TST-002</uniqueid>
+    <actor><name>演员甲</name><gender>female</gender><thumb>https://example.test/actor.jpg</thumb></actor>
+    <tag><name>渡口</name><description>旅人上岸的地方。</description><url>https://example.test/tag</url></tag>
+  </movie>`)
+  const root = document.createElement('div')
+  const nfo = getNfoDetails(movie!, [])
+  const app = createApp({ render: () => h(ModalHost, () => h(MovieInfo, { movieInfo: { sources: [] }, nfo })) })
+  app.mount(root)
+  apps.push(app)
+
+  expect(root.textContent).toContain('片商编号STUDIO-001')
+  expect(root.textContent).not.toContain('TST-002')
+  expect(root.textContent).not.toContain('番号')
+  expect(root.textContent).toContain('发行日期2025-03-08')
+  expect(root.textContent).toContain('制作日期2024')
+  expect(root.querySelector('.avatar')?.textContent).toBe('♀')
+  expect(root.querySelector('.avatar img')?.getAttribute('src')).toMatch(/^data:image\/svg\+xml/)
+  expect(root.querySelector('span.badge[title="旅人上岸的地方。"]')?.textContent).toBe('渡口')
+  expect(root.querySelector('a')).toBeNull()
+  const copyButtons = root.querySelectorAll<HTMLButtonElement>('button[aria-label="复制"]')
+  expect(copyButtons).toHaveLength(1)
+  copyButtons[0]!.click()
+  expect(copy).toHaveBeenCalledExactlyOnceWith('STUDIO-001')
+  expect(mocks.get).not.toHaveBeenCalled()
+})
+
+it('缺少片商编号时显示番号并链接到在线详情', async () => {
+  const copy = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { clipboard: { writeText: copy } })
+  const detailUrl = 'https://example.test/film'
+  const root = mount([], {
+    title: '示例影片',
+    uniqueIds: [{ type: 'jav', value: 'TST-001' }, { type: 'catalog', value: 'catalog-001' }],
+    provider: { name: JAV_SOURCE.JAVBUS, baseUrl: 'https://example.test', detailUrl, searchUrl: '' },
+  })
+  root.querySelector<HTMLButtonElement>('[data-app-movie-info-source="JavBus"]')!.click()
+  await nextTick()
+
+  expect(root.textContent).toContain('番号TST-001')
+  expect(root.textContent).not.toContain('编号')
+  expect(root.textContent).not.toContain('catalog-001')
+  const detailLink = root.querySelector(`a[href="${detailUrl}"]`)
+  expect(detailLink?.textContent).toBe('TST-001')
+  expect(detailLink?.getAttribute('target')).toBe('_blank')
+  expect(detailLink?.getAttribute('rel')).toBe('noopener noreferrer')
+  const copyButtons = root.querySelectorAll<HTMLButtonElement>('button[aria-label="复制"]')
+  expect(copyButtons).toHaveLength(1)
+  copyButtons[0]!.click()
+  expect(copy).toHaveBeenCalledExactlyOnceWith('TST-001')
+})
+
+it('无番号也能按指纹查 StashDB，用 NFO 展示查询结果并在切换来源时复用', async () => {
+  userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, config)
+  const copy = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { clipboard: { writeText: copy } })
+  const root = document.createElement('div')
+  const visible = shallowRef(false)
+  const loading = shallowRef(true)
+  const nfo = shallowRef<ReturnType<typeof getNfoDetails>>()
+  const file = { pickCode: 'example', size: 200000 }
+  const baseUrl = 'https://stash.example.test'
+  const sceneId = '11111111-1111-4111-8111-111111111111'
+  const tagId = '55555555-5555-4555-8555-555555555555'
+  const hash = '0000000000001234'
+  const originalUrls = ['https://film.example.test/film', 'https://film.example.test/collection']
+  let finishHash!: (hash: string) => void
+  mocks.hash.mockReturnValue(new Promise<string>((resolve) => {
+    finishHash = resolve
+  }))
+  mocks.stash.mockResolvedValue(parseStashDBMovie([[{
+    id: sceneId,
+    deleted: false,
+    fingerprints: [{ hash, algorithm: 'OSHASH' }],
+    code: ' TST-001 ',
+    title: '远航',
+    details: '小船驶向远方。',
+    release_date: '2025-03-08',
+    production_date: '2024-02',
+    performers: [
+      { performer: { name: '演员甲', gender: 'FEMALE' } },
+      { performer: { name: '演员乙', gender: 'MALE' } },
+      { performer: { name: '演员丙', gender: 'NON_BINARY' } },
+    ],
+    tags: [{ id: tagId, name: '海上', description: '故事发生在海上。' }, { name: '航海', description: '乘船旅行。' }],
+    urls: originalUrls.map(url => ({ url, site: { name: '虚构影业' } })),
+  }]], hash, baseUrl))
+  let prepareOshash!: ReturnType<typeof useDataMovieInfo>['prepareOshash']
+  const app = createApp({
+    setup() {
+      const movieInfo = useDataMovieInfo(() => file)
+      prepareOshash = movieInfo.prepareOshash
+      return () => h(ModalHost, () => h(MovieInfo, { movieInfo, visible: visible.value, nfo: nfo.value, nfoLoading: loading.value }))
+    },
+  })
+  app.mount(root)
+  apps.push(app)
+  visible.value = true
+  await nextTick()
+  expect(mocks.hash).not.toHaveBeenCalled()
+  nfo.value = getNfoDetails({ title: '本地影片' }, [])
+  loading.value = false
+  await nextTick()
+  const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+  expect(tabs.map(tab => tab.textContent)).toEqual(['NFO', 'StashDB'])
+  expect(root.textContent).toContain('本地影片')
+  expect(root.textContent).not.toContain('标签')
+  expect(root.textContent).toContain('日期-')
+  for (const label of ['片商编号', '发行日期', '制作日期', '原始链接'])
+    expect(root.textContent).not.toContain(label)
+  expect(root.querySelector('h3 + p')).toBeNull()
+  expect(mocks.hash).not.toHaveBeenCalled()
+
+  const preparation = prepareOshash(Promise.resolve(), () => true)
+  await vi.waitFor(() => expect(mocks.hash).toHaveBeenCalledOnce())
+  tabs[1]!.click()
+  await nextTick()
+  expect(mocks.hash).toHaveBeenCalledOnce()
+  expect(mocks.stash).not.toHaveBeenCalled()
+  finishHash(hash)
+  await preparation
+  await vi.waitFor(() => expect(root.querySelector('h3 + p')?.textContent).toBe('小船驶向远方。'))
+  expect(root.textContent).toContain('标签海上')
+  const tagLink = root.querySelector<HTMLAnchorElement>('a.badge')
+  expect(tagLink?.textContent).toBe('海上')
+  expect(tagLink?.href).toBe(`${baseUrl}/tags/${tagId}`)
+  expect(tagLink?.target).toBe('_blank')
+  expect(tagLink?.title).toBe('故事发生在海上。')
+  expect(root.querySelector('span.badge[title="乘船旅行。"]')?.textContent).toBe('航海')
+  const detailLink = root.querySelector(`a[href="${baseUrl}/scenes/${sceneId}"]`)
+  expect(detailLink?.textContent).toBe('TST-001')
+  expect(detailLink?.getAttribute('target')).toBe('_blank')
+  expect(detailLink?.getAttribute('rel')).toBe('noopener noreferrer')
+  expect(root.textContent).toContain('片商编号TST-001')
+  expect(root.textContent).not.toContain('番号')
+  expect(root.textContent).not.toContain(sceneId)
+  expect(root.textContent).toContain('发行日期2025-03-08')
+  expect(root.textContent).toContain('制作日期2024-02')
+  expect([...root.querySelectorAll('.avatar')].map(avatar => avatar.textContent)).toEqual(['♀', '♂', ''])
+  expect(root.textContent).toContain('原始链接')
+  const originalLinks = [...root.querySelectorAll<HTMLAnchorElement>('a[href^="https://film.example.test/"]')]
+  expect(originalLinks.map(link => [link.textContent, link.href, link.title, link.target, link.rel])).toEqual(
+    originalUrls.map(url => ['虚构影业', url, url, '_blank', 'noopener noreferrer']),
+  )
+  expect(mocks.get).not.toHaveBeenCalled()
+  const copyButtons = root.querySelectorAll<HTMLButtonElement>('button[aria-label="复制"]')
+  expect(copyButtons).toHaveLength(1)
+  expect(copyButtons[0]?.closest('a')).toBeNull()
+  copyButtons[0]!.click()
+  expect(copy).toHaveBeenCalledExactlyOnceWith('TST-001')
+  expect(mocks.hash).toHaveBeenCalledWith(file, expect.any(AbortSignal))
+  expect(mocks.client).toHaveBeenCalledWith(config)
+  expect(mocks.stash).toHaveBeenCalledWith(hash, expect.any(AbortSignal))
+  tabs[0]!.click()
+  await nextTick()
+  tabs[1]!.click()
+  await nextTick()
+  expect(root.textContent).toContain('远航')
+  expect(mocks.hash).toHaveBeenCalledOnce()
+  expect(mocks.stash).toHaveBeenCalledOnce()
+})
+
+it('指纹预读失败后，打开 StashDB 来源时重新计算指纹', async () => {
+  userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, config)
+  const failure = new Error('文件分片无法读取')
+  const hash = '0000000000001234'
+  mocks.hash.mockRejectedValueOnce(failure).mockResolvedValueOnce(hash)
+  const scope = effectScope()
+  try {
+    const movieInfo = scope.run(() => useDataMovieInfo(() => ({ pickCode: 'example', size: 200000 })))!
+    await expect(movieInfo.prepareOshash(Promise.resolve(), () => true)).rejects.toBe(failure)
+    expect(mocks.stash).not.toHaveBeenCalled()
+
+    await movieInfo.sources[0]!.info.load()
+    expect(mocks.hash).toHaveBeenCalledTimes(2)
+    expect(mocks.stash).toHaveBeenCalledExactlyOnceWith(hash, expect.any(AbortSignal))
+  }
+  finally {
+    scope.stop()
+  }
+})
+
+it('两个来源复用同一文件指纹，通过各自标签加载和重试', async () => {
+  userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, config)
+  saveThePornDB({ apiKey: '' }, thePornDBConfig)
+  const root = document.createElement('div')
+  const file = { pickCode: 'example', size: 200000 }
+  const nfo = getNfoDetails({ title: '本地影片' }, [])
+  const hash = '0000000000001234'
+  let finishHash!: (value: string) => void
+  mocks.hash.mockReturnValue(new Promise<string>((resolve) => {
+    finishHash = resolve
+  }))
+  mocks.stash.mockResolvedValue({
+    title: '海上旅程',
+    provider: { name: 'StashDB', baseUrl: 'https://stash.example.test', detailUrl: 'https://stash.example.test/scenes/example' },
+  })
+  mocks.thePornDB.mockRejectedValueOnce(new Error('查询失败')).mockResolvedValueOnce(thePornDBMovie)
+  const app = createApp({
+    setup() {
+      const movieInfo = useDataMovieInfo(() => file)
+      return () => h(ModalHost, () => h(MovieInfo, { movieInfo, nfo, visible: true }))
+    },
+  })
+  app.mount(root)
+  apps.push(app)
+  const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+  expect(tabs.map(tab => tab.textContent)).toEqual(['NFO', 'StashDB', 'ThePornDB'])
+  expect(root.querySelector('h3')?.textContent).toBe('本地影片')
+  expect(mocks.hash).not.toHaveBeenCalled()
+
+  tabs[1]!.click()
+  await nextTick()
+  tabs[2]!.click()
+  await nextTick()
+  expect(mocks.hash).toHaveBeenCalledExactlyOnceWith(file, expect.any(AbortSignal))
+  expect(mocks.stash).not.toHaveBeenCalled()
+  expect(mocks.thePornDB).not.toHaveBeenCalled()
+  finishHash(hash)
+  await vi.waitFor(() => expect(root.textContent).toContain('影片信息错误'))
+  expect(mocks.stash).toHaveBeenCalledExactlyOnceWith(hash, expect.any(AbortSignal))
+  expect(mocks.thePornDB).toHaveBeenCalledExactlyOnceWith(hash, expect.any(AbortSignal))
+
+  const detail = [...root.querySelectorAll('button')].find(button => button.textContent === '查看影片信息错误')
+  expect(detail).toBeDefined()
+  detail?.click()
+  expect(mocks.confirm).toHaveBeenCalledOnce()
+  const options = mocks.confirm.mock.calls[0]![0] as DialogConfirmOptions
+  expect(options.confirmText).toBe('重试')
+  await options.onConfirm?.()
+  await vi.waitFor(() => expect(root.querySelector('h3 a')?.textContent).toBe('灯塔故事'))
+  expect(root.querySelector('h3 a')?.getAttribute('href')).toBe(thePornDBMovie.provider.detailUrl)
+  tabs[1]!.click()
+  await nextTick()
+  expect(root.querySelector('h3')?.textContent).toBe('海上旅程')
+  expect(mocks.thePornDB).toHaveBeenCalledTimes(2)
+  expect(mocks.thePornDB).toHaveBeenLastCalledWith(hash, expect.any(AbortSignal))
+  expect(mocks.stash).toHaveBeenCalledOnce()
+  expect(mocks.hash).toHaveBeenCalledOnce()
+})
+
+it('更新 ThePornDB 密钥时复用正在计算的指纹，并且只用新密钥查询', async () => {
+  userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, config)
+  saveThePornDB({ apiKey: '' }, thePornDBConfig)
+  const scope = effectScope()
+  const hash = '0000000000001234'
+  let finishHash!: (value: string) => void
+  mocks.hash.mockReturnValue(new Promise<string>((resolve) => {
+    finishHash = resolve
+  }))
+  mocks.thePornDB.mockResolvedValue(thePornDBMovie)
+  try {
+    const movieInfo = scope.run(() => useDataMovieInfo(() => ({ pickCode: 'example', size: 200000 })))!
+    const [, oldThePornDB] = movieInfo.sources
+    const oldQuery = oldThePornDB!.info.load()
+    const nextConfig = { apiKey: 'example-replacement-key' }
+    saveThePornDB(thePornDBConfig, nextConfig)
+    const [stashDB, thePornDB] = movieInfo.sources
+    const queries = [oldQuery, stashDB!.info.load(), thePornDB!.info.load()]
+    expect(mocks.hash).toHaveBeenCalledOnce()
+    expect(mocks.hash.mock.calls[0]![1].aborted).toBe(false)
+
+    finishHash(hash)
+    await Promise.all(queries)
+    expect(mocks.thePornDBClient).toHaveBeenCalledExactlyOnceWith(nextConfig)
+    expect(mocks.thePornDB).toHaveBeenCalledExactlyOnceWith(hash, expect.any(AbortSignal))
+    expect(mocks.stash).toHaveBeenCalledExactlyOnceWith(hash, expect.any(AbortSignal))
+    expect(oldThePornDB!.info.state.value).toBeUndefined()
+    expect(thePornDB!.info.state.value?.title).toBe('灯塔故事')
+  }
+  finally {
+    scope.stop()
+  }
+})
+
+it.each([
+  { label: 'StashDB', save: () => userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, config), remove: () => userSettings.saveStashDB(config, DEFAULT_STASHDB_CONFIG), lookup: mocks.stash },
+  { label: 'ThePornDB', save: () => saveThePornDB({ apiKey: '' }, thePornDBConfig), remove: () => saveThePornDB(thePornDBConfig, { apiKey: '' }), lookup: mocks.thePornDB },
+])('$label 未配置密钥或未展开时不计算指纹，切换影片和移除密钥时取消旧请求', async ({ label, save, remove, lookup }) => {
+  const root = document.createElement('div')
+  const visible = shallowRef(false)
+  const file = shallowRef({ pickCode: 'pc-a', size: 200000 })
+  let finishFirst!: (hash: string) => void
+  const first = new Promise<string>((resolve) => {
+    finishFirst = resolve
+  })
+  mocks.hash.mockReturnValueOnce(first).mockResolvedValue('0000000000001234')
+  lookup.mockReturnValue(new Promise(() => {}))
+  const app = createApp({
+    setup() {
+      const movieInfo = useDataMovieInfo(() => file.value)
+      return () => h(ModalHost, () => h(MovieInfo, { movieInfo, visible: visible.value }))
+    },
+  })
+  app.mount(root)
+  apps.push(app)
+  expect(root.querySelector('[role="tab"]')).toBeNull()
+  save()
+  await nextTick()
+  expect(root.querySelector('[role="tab"]')?.textContent).toBe(label)
+  expect(mocks.hash).not.toHaveBeenCalled()
+  visible.value = true
+  await nextTick()
+  expect(mocks.hash).toHaveBeenCalledOnce()
+  file.value = { pickCode: 'pc-b', size: 300000 }
+  await vi.waitFor(() => expect(lookup).toHaveBeenCalledOnce())
+  expect(mocks.hash.mock.calls[0]![1].aborted).toBe(true)
+  finishFirst('000000000000abcd')
+  await nextTick()
+  expect(lookup).toHaveBeenCalledOnce()
+  remove()
+  await nextTick()
+  expect(lookup.mock.calls[0]![1].aborted).toBe(true)
+  expect(root.querySelector('[role="tab"]')).toBeNull()
 })

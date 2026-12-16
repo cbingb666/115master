@@ -1,3 +1,5 @@
+export { calculateOshash } from './oshash.ts'
+
 /**
  * 获取文件扩展名
  */

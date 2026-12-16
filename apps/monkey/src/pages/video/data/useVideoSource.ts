@@ -137,11 +137,32 @@ export function useDataVideoSources() {
   }
   tryOnScopeDispose(clear)
 
-  async function fetch(pickCode: string, quality = 0, onReady?: () => void) {
+  async function fetch(
+    pickCode: string,
+    quality = 0,
+    onReady?: () => void,
+    beforeOriginal?: (signal: AbortSignal) => Promise<void>,
+  ) {
     clear()
     const current = new AbortController()
     controller = current
     const { signal } = current
+
+    async function publishInitial(sources: VideoSource[], fallback?: Promise<VideoSource[]>) {
+      if (beforeOriginal && selectInitialVideoSource(sources, quality)?.type === 'auto') {
+        try {
+          await beforeOriginal(signal)
+        }
+        catch {}
+        if (signal.aborted)
+          return
+      }
+      fallbackSources.value = fallback
+      initialList.value = sources
+      list.value = sources
+      onReady?.()
+    }
+
     const preferred = preferredVideoSourceKind(quality)
     const original = readSource('original', pickCode, signal, 'playback', { takeOpen: true })
     const hls = readSource('hls', pickCode, signal, 'playback', { takeOpen: true })
@@ -151,22 +172,19 @@ export function useDataVideoSources() {
     const firstCanStart = first.list.length > 0 && (preferred === 'original'
       || selectInitialVideoSource([originalHint, ...first.list], quality)?.type === 'hls')
     if (firstCanStart) {
-      fallbackSources.value = (preferred === 'original' ? hls : original).then(result => result.list)
-      initialList.value = first.list
-      list.value = first.list
-      onReady?.()
+      await publishInitial(first.list, (preferred === 'original' ? hls : original).then(result => result.list))
+      if (signal.aborted)
+        return
     }
 
     const [originalResult, hlsResult] = await Promise.all([original, hls])
     if (signal.aborted)
       return
     const catalog = combineSources(originalResult, hlsResult)
+    if (!firstCanStart && catalog.list.length)
+      return publishInitial(catalog.list)
     list.value = catalog.list
     error.value = catalog.error
-    if (!firstCanStart && catalog.list.length) {
-      initialList.value = catalog.list
-      onReady?.()
-    }
   }
 
   function useCatalog(sources: VideoSource[]) {

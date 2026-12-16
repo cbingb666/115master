@@ -1,18 +1,22 @@
 import type { JavInfo } from './jav'
 import type { Actor } from '@/utils/nfo'
+import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import { javIds, parseFanart, parseNamedItems, parsePremiered, parseRuntime, parseUrl } from './fields'
 import { Jav, JAV_SOURCE } from './jav'
 
 export class JavBus extends Jav {
   readonly source = JAV_SOURCE.JAVBUS
-  readonly baseUrl = 'https://www.javbus.com'
+
+  constructor(readonly baseUrl: string = DEFAULT_JAV_ORIGINS.JavBus) {
+    super()
+  }
 
   getSearchUrl(avNumber: string) {
     return new URL(`/search/${encodeURIComponent(avNumber)}`, this.baseUrl).href
   }
 
   async getInfoByAvNumber(avNumber: string) {
-    const detailUrl = new URL(avNumber, this.baseUrl).href
+    const detailUrl = new URL(`/${encodeURIComponent(avNumber)}`, this.baseUrl).href
     const searchUrl = this.getSearchUrl(avNumber)
     return this.parseInfo(await this.getPage(detailUrl), { detailUrl, searchUrl })
   }

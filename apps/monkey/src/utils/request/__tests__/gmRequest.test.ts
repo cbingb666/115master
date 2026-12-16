@@ -46,6 +46,26 @@ describe('gm request', () => {
     expect(mocks.request).toHaveBeenCalledWith(expect.objectContaining({ redirect: 'follow' }))
     expect(mocks.abort).toHaveBeenCalledOnce()
   })
+
+  it('forwards a one-request cookie without enabling browser cookies or redirects', () => {
+    const request = new GMRequest()
+    const url = 'https://video.115cdn.net/example.mp4'
+    void request.get(url, {
+      credentials: 'omit',
+      cookie: 'video-auth=synthetic-value',
+      redirect: 'error',
+    })
+    void request.get(url, { credentials: 'include', redirect: 'error' })
+
+    expect(mocks.request).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      url,
+      anonymous: true,
+      cookie: 'video-auth=synthetic-value',
+      redirect: 'error',
+    }))
+    expect(mocks.request).toHaveBeenNthCalledWith(2, expect.objectContaining({ url, anonymous: false, redirect: 'error' }))
+    expect(mocks.request.mock.calls[1]![0]).not.toHaveProperty('cookie')
+  })
 })
 
 it.each([

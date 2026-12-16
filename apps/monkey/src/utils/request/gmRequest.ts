@@ -3,7 +3,7 @@ import { buildRequestUrl, InfraError, preparePost } from '@115master/shared'
 import { GM_info, GM_xmlhttpRequest } from 'vite-plugin-monkey/dist/client'
 import { gmRequestCache } from '@/utils/cache/gmRequestCache'
 
-type GMRequestOptions = RequestOptions & { maxResponseBytes?: number }
+type GMRequestOptions = RequestOptions & { maxResponseBytes?: number, cookie?: string }
 
 /** 默认请求选项 */
 const DEFAULT_OPTIONS: RequestOptions = {
@@ -93,6 +93,7 @@ export class GMRequest implements IRequest {
         method: options.method || 'GET',
         url: requestUrl,
         anonymous,
+        ...(options.cookie === undefined ? {} : { cookie: options.cookie }),
         headers: Object.fromEntries(new Headers(options.headers)),
         data: options.body as BodyInit,
         timeout: options.timeout || 5000,

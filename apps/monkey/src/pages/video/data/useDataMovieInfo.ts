@@ -1,105 +1,242 @@
-import type { Ref } from 'vue'
+import type { JavOrigins } from '@/preferences/jav'
 import type { CommentPage, JavInfo } from '@/utils/jav/jav'
-import { getCurrentScope, onScopeDispose, shallowRef } from 'vue'
+import type { StashDBMovie } from '@/utils/stashDBMovie'
+import type { ThePornDBMovie } from '@/utils/thePornDBMovie'
+import { promise } from '@115master/utils'
+import { computed, onScopeDispose, shallowRef, watch } from 'vue'
+import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
+import { DEFAULT_THEPORNDB_CONFIG, readThePornDB, watchThePornDB } from '@/preferences/thePornDB'
 import { JavBus, JavDB } from '@/utils/jav'
-import { confirmJavDBAvatarMissing } from '@/utils/jav/javDB'
+import { createStashDBClient } from '@/utils/stashDB'
+import { calculateStashDBOshash } from '@/utils/stashDBOshash'
+import { createThePornDBClient } from '@/utils/thePornDB'
+import { userSettings } from '@/utils/userSettings'
 
 export type LoadMovieComments = (page: number, signal: AbortSignal) => Promise<CommentPage>
 
-interface MovieInfoState {
-  state: Ref<JavInfo | null | undefined>
-  isLoading: Ref<boolean>
-  isReady: Ref<boolean>
-  error: Ref<unknown>
-  load: (avNumber: string) => Promise<void>
-  clear: () => void
+interface MovieFile {
+  pickCode: string
+  size: number
+  avNumber?: string
+  duration?: number
 }
+
+type OnlineMovie = JavInfo | StashDBMovie | ThePornDBMovie
 
 interface MovieInfoSource {
   label: string
-  info: MovieInfoState
-  getSearchUrl: (avNumber: string) => string
-  getCommentLoader?: (movie: JavInfo) => LoadMovieComments | undefined
+  info: ReturnType<typeof createMovieInfoState>
+  lazy?: boolean
+  getSearchUrl?: (avNumber: string) => string
+  getCommentLoader?: (movie: OnlineMovie) => LoadMovieComments | undefined
   confirmMissingAvatar?: (url: string, status: number, signal: AbortSignal) => Promise<boolean>
 }
 
-function createMovieInfoState(getInfo: (avNumber: string) => Promise<JavInfo | undefined>): MovieInfoState {
-  const state = shallowRef<JavInfo | null | undefined>(undefined)
+function createMovieInfoState(getInfo: (signal: AbortSignal) => Promise<OnlineMovie | undefined>) {
+  const state = shallowRef<OnlineMovie | null>()
   const isLoading = shallowRef(false)
-  const isReady = shallowRef(false)
-  const error = shallowRef<unknown>(undefined)
-  let requestId = 0
+  const error = shallowRef<unknown>()
+  const controller = new AbortController()
 
-  async function load(avNumber: string) {
-    const id = ++requestId
-    state.value = undefined
+  async function load() {
+    const { signal } = controller
+    if (signal.aborted || isLoading.value || state.value !== undefined)
+      return
     error.value = undefined
-    isReady.value = false
     isLoading.value = true
     try {
-      const result = await getInfo(avNumber)
-      if (id !== requestId)
-        return
-      state.value = result ?? null
-      isReady.value = true
+      const result = await getInfo(signal)
+      if (!signal.aborted)
+        state.value = result ?? null
     }
     catch (err) {
-      if (id !== requestId)
-        return
-      error.value = err
+      if (!signal.aborted)
+        error.value = err
     }
     finally {
-      if (id === requestId)
-        isLoading.value = false
+      isLoading.value = false
     }
   }
 
-  function clear() {
-    requestId++
-    state.value = null
-    error.value = undefined
-    isLoading.value = false
-    isReady.value = false
-  }
-
-  return { state, isLoading, isReady, error, load, clear }
+  return { state, isLoading, error, load, abort: () => controller.abort() }
 }
 
-export function useDataMovieInfo() {
-  const javDB = new JavDB()
-  const javBus = new JavBus()
-
-  const sources: readonly [MovieInfoSource, ...MovieInfoSource[]] = [
-    {
-      label: javDB.source,
-      getSearchUrl: avNumber => javDB.getSearchUrl(avNumber),
-      info: createMovieInfoState(avNumber => javDB.getInfo(avNumber)),
-      getCommentLoader(movie) {
-        const movieId = JavDB.getMovieId(movie.provider.detailUrl)
-        if (movieId)
-          return (page, signal) => javDB.getReviews(movieId, page, signal)
-      },
-      confirmMissingAvatar: confirmJavDBAvatarMissing,
+export function createJavSources(
+  avNumber: string,
+  origins: Readonly<JavOrigins> = DEFAULT_JAV_ORIGINS,
+): MovieInfoSource[] {
+  const javDB = new JavDB(origins.JavDB)
+  const javBus = new JavBus(origins.JavBus)
+  return [{
+    label: javDB.source,
+    getSearchUrl: code => javDB.getSearchUrl(code),
+    info: createMovieInfoState(() => javDB.getInfo(avNumber)),
+    getCommentLoader(movie) {
+      const movieId = javDB.getMovieId(movie.provider.detailUrl)
+      if (movieId)
+        return (page, signal) => javDB.getReviews(movieId, page, signal)
     },
-    {
-      label: javBus.source,
-      getSearchUrl: avNumber => javBus.getSearchUrl(avNumber),
-      info: createMovieInfoState(avNumber => javBus.getInfo(avNumber)),
-    },
-  ]
+    confirmMissingAvatar: (url, status, signal) => javDB.confirmMissingAvatar(url, status, signal),
+  }, {
+    label: javBus.source,
+    info: createMovieInfoState(() => javBus.getInfo(avNumber)),
+  }]
+}
 
-  function load(avNumber: string) {
-    for (const { info } of sources)
-      void info.load(avNumber)
+function createFileOshash(file: MovieFile) {
+  let hash: string | undefined
+  let pending: { controller: AbortController, result: Promise<string> } | undefined
+
+  function load() {
+    if (hash !== undefined)
+      return Promise.resolve(hash)
+    if (pending)
+      return pending.result
+
+    const controller = new AbortController()
+    const result = calculateStashDBOshash(file, controller.signal)
+      .then((value) => {
+        controller.signal.throwIfAborted()
+        hash = value
+        return value
+      })
+      .finally(() => {
+        if (pending?.controller === controller)
+          pending = undefined
+      })
+    pending = { controller, result }
+    return result
   }
 
-  function clear() {
-    for (const { info } of sources)
-      info.clear()
+  function cancel() {
+    const request = pending
+    pending = undefined
+    request?.controller.abort()
   }
 
-  if (getCurrentScope())
-    onScopeDispose(clear)
+  return { load, cancel }
+}
 
-  return { sources, load, clear }
+interface ExternalMovieClient {
+  findMovieByCode: (code: string, signal: AbortSignal, duration?: number) => Promise<OnlineMovie | undefined>
+  findMovieByOshash: (hash: string, signal: AbortSignal) => Promise<OnlineMovie | undefined>
+}
+
+function useExternalSource<Config extends { apiKey: string }>(
+  label: string,
+  config: () => Readonly<Config>,
+  lookup: () => {
+    oshash: ReturnType<typeof createFileOshash> | undefined
+    avNumber?: string
+    duration?: number
+  },
+  createClient: (config: Readonly<Config>) => ExternalMovieClient,
+) {
+  return computed<MovieInfoSource | undefined>(() => {
+    const current = config()
+    const { oshash, avNumber, duration } = lookup()
+    if (!current.apiKey || !oshash)
+      return
+    return {
+      label,
+      lazy: true,
+      info: createMovieInfoState(async (signal) => {
+        let client: ExternalMovieClient | undefined
+        if (avNumber) {
+          client = createClient(current)
+          const movie = await client.findMovieByCode(avNumber, signal, duration)
+          signal.throwIfAborted()
+          if (movie)
+            return movie
+        }
+        const hash = await oshash.load()
+        signal.throwIfAborted()
+        return (client ?? createClient(current)).findMovieByOshash(hash, signal)
+      }),
+    }
+  })
+}
+
+export function useDataMovieInfo(current: () => MovieFile | undefined) {
+  const stashDBConfig = shallowRef(userSettings.value.stashDB)
+  onScopeDispose(userSettings.watch('stashDB', (_, next) => {
+    stashDBConfig.value = next
+  }))
+  const thePornDBConfig = shallowRef(readThePornDB() ?? DEFAULT_THEPORNDB_CONFIG)
+  onScopeDispose(watchThePornDB((next) => {
+    thePornDBConfig.value = next
+  }))
+  const origins = shallowRef(userSettings.value.javOrigins)
+  onScopeDispose(userSettings.watch('javOrigins', (_, next) => {
+    origins.value = next
+  }))
+  const file = computed(current)
+  const pickCode = computed(() => file.value?.pickCode)
+  const size = computed(() => file.value?.size)
+  const fileOshash = computed(() => {
+    if (pickCode.value !== undefined && size.value !== undefined)
+      return createFileOshash({ pickCode: pickCode.value, size: size.value })
+  })
+  watch(fileOshash, (oshash, _, onCleanup) => {
+    if (oshash)
+      onCleanup(oshash.cancel)
+  }, { immediate: true, flush: 'sync' })
+  const hasOshashSources = computed(() => !!(stashDBConfig.value.apiKey || thePornDBConfig.value.apiKey))
+  watch(hasOshashSources, (enabled) => {
+    if (!enabled)
+      fileOshash.value?.cancel()
+  })
+
+  const avNumber = computed(() => file.value?.avNumber)
+  const duration = computed(() => file.value?.duration)
+  const javSources = computed(() => avNumber.value ? createJavSources(avNumber.value, origins.value) : [])
+  function lookup() {
+    return { oshash: fileOshash.value, avNumber: avNumber.value, duration: duration.value }
+  }
+  const stashDB = useExternalSource('StashDB', () => stashDBConfig.value, lookup, createStashDBClient)
+  const thePornDB = useExternalSource('ThePornDB', () => thePornDBConfig.value, lookup, createThePornDBClient)
+  const sources = computed(() => [
+    ...javSources.value,
+    ...[stashDB.value, thePornDB.value].filter(source => source !== undefined),
+  ])
+  watch(sources, (list, previous) => {
+    for (const source of previous ?? []) {
+      if (!list.includes(source))
+        source.info.abort()
+    }
+    for (const source of list) {
+      if (!source.lazy && !previous?.includes(source))
+        void source.info.load()
+    }
+  }, { immediate: true, flush: 'sync' })
+  let disposed = false
+  onScopeDispose(() => {
+    disposed = true
+    sources.value.forEach(source => source.info.abort())
+  })
+
+  async function prepareOshash(fileInfo: Promise<unknown>, active: () => boolean) {
+    const shouldPrepare = () => !disposed && hasOshashSources.value && active() && !avNumber.value
+    if (!shouldPrepare())
+      return
+
+    let waiting = true
+    try {
+      await promise.promiseWithTimeout(async () => {
+        await fileInfo
+        if (waiting && shouldPrepare())
+          await fileOshash.value?.load()
+      }, 1000)
+    }
+    finally {
+      waiting = false
+    }
+  }
+
+  return {
+    get sources() {
+      return sources.value
+    },
+    prepareOshash,
+  }
 }

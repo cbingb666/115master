@@ -1,17 +1,10 @@
 import type { GM_xmlhttpRequest as Request } from 'vite-plugin-monkey/dist/client'
 import PKG from '../../package.json'
 
-const values = new Map<string, unknown>()
 const aboutLinks = new Set([PKG.homepage, `${PKG.homepage}/releases`, `${PKG.bugs.url}/new/choose`, PKG.funding])
 const feedbackForm = `${PKG.bugs.url}/new`
 
-export function GM_getValue(name: string, fallback?: unknown): unknown {
-  return values.has(name) ? structuredClone(values.get(name)) : fallback
-}
-
-export function GM_setValue(name: string, value: unknown) {
-  values.set(name, structuredClone(value))
-}
+export { GM_addValueChangeListener, GM_getValue, GM_removeValueChangeListener, GM_setValue } from '../../testing/gmValues'
 
 export const GM_info = {
   script: {

@@ -423,7 +423,7 @@ async function verifyPreferences(page, origin, capture) {
     [driveSection, '文件浏览预览演员头像帮助', '根据文件夹名称预览演员头像'],
     [officialSection, '官方文件浏览预览影片资料帮助', '根据文件命名匹配影片信息\n支持：JavDB、JavBus'],
     [officialSection, '官方文件浏览预览演员头像帮助', '根据文件夹名称预览演员头像'],
-    [playerSection, '播放页展示影片信息帮助', '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。'],
+    [playerSection, '播放页展示影片信息帮助', '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。\n配置后，StashDB 和 ThePornDB 优先按番号查询。没有番号或未匹配时，再按视频指纹查询。'],
   ]) {
     const helpBtn = section.getByRole('button', { name: title, exact: true })
     await helpBtn.click()
@@ -459,6 +459,12 @@ async function verifyPreferences(page, origin, capture) {
   await officialMovieToggle.uncheck()
   await officialAvatarToggle.uncheck()
   await playerMovieToggle.check()
+  await settings.getByRole('button', { name: '影片外部源', exact: true }).click()
+  const thePornDB = settings.getByRole('region', { name: 'ThePornDB', exact: true })
+  await thePornDB.getByText('未设置 API Key。', { exact: true }).waitFor()
+  assert.equal(await thePornDB.getByLabel('API Key', { exact: true }).getAttribute('type'), 'password')
+  await thePornDB.getByRole('button', { name: '测试连接' }).click()
+  await settings.getByText('请先填写 API Key。', { exact: true }).waitFor()
   await settings.getByRole('button', { name: '关闭偏好设置', exact: true }).click()
   process.stdout.write('偏好设置显示与浏览开关、帮助文案及刷新持久化通过。\n')
 

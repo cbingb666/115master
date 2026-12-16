@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 
-import { afterEach, expect, it, vi } from 'vitest'
+import type { JavInfo } from '../jav'
+import { afterEach, assert, expect, it, vi } from 'vitest'
 import { javCache } from '@/utils/cache/javCache'
-import { JAV_SOURCE } from '../jav'
+import { Jav, JAV_SOURCE } from '../jav'
+import { JavBus } from '../javBus'
 import { JavDB } from '../javDB'
 
 const detailUrl = 'https://javdb.com/v/example'
@@ -33,6 +35,11 @@ function detailPage(
 }
 
 const simplifiedLabels = ['番号', '日期', '时长', '导演', '片商', '系列', '类别', '演员']
+const customOrigin = 'http://movies.example.test:8080'
+
+function searchPage(href: string) {
+  return `<div class="movie-list"><div class="item"><a href="${href}">示例影片</a></div></div>`
+}
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -134,6 +141,80 @@ it('保留封面来源和剧照缩略图，缺少海报时不写空地址', asyn
     { url: 'https://javdb.com/preview.jpg' },
   ])
   expect(info).not.toHaveProperty('comments')
+})
+
+it('使用配置主站探测、搜索、获取详情和确认缺失头像', async () => {
+  const javDB = new JavDB(customOrigin)
+  const get = vi.spyOn(javDB.request, 'get')
+    .mockResolvedValueOnce(new Response(searchPage('/v/example')))
+    .mockResolvedValueOnce(new Response(searchPage(`${detailUrl}?lang=zh#info`)))
+    .mockResolvedValueOnce(new Response(`${detailPage(simplifiedLabels)}<img class="video-cover" src="https://cdn.example.test/cover.jpg">`))
+    .mockResolvedValueOnce(new Response('<div class="actor-section-name">示例演员</div>'))
+  const signal = new AbortController().signal
+  expect(await javDB.testConnection(signal)).toBe(true)
+
+  const info = await javDB.getInfoByAvNumber('TST-123')
+  const customDetailUrl = `${customOrigin}/v/example?lang=zh#info`
+  expect(info).toMatchObject({
+    provider: {
+      baseUrl: customOrigin,
+      detailUrl: customDetailUrl,
+      searchUrl: `${customOrigin}/search?q=TST-123`,
+    },
+    actors: [{
+      url: `${customOrigin}/actors/example`,
+      thumb: 'https://c0.jdbstatic.com/avatars/ex/example.jpg',
+    }, { name: '无链接演员' }],
+    art: { landscape: { url: 'https://cdn.example.test/cover.jpg', referer: customDetailUrl } },
+  })
+  expect(javDB.getMovieId(customDetailUrl)).toBe('example')
+  expect(javDB.getMovieId(detailUrl)).toBeUndefined()
+  expect(await javDB.confirmMissingAvatar('https://c0.jdbstatic.com/avatars/ex/example.jpg', 403, signal)).toBe(true)
+  expect(get.mock.calls.map(([url]) => url)).toEqual([
+    customOrigin,
+    `${customOrigin}/search?q=TST-123`,
+    customDetailUrl,
+    `${customOrigin}/actors/example`,
+  ])
+  for (const [, options] of get.mock.calls)
+    expect(options?.redirect).toBe('follow')
+})
+
+it.each(['javascript:alert(1)', 'https://other.example.test/v/example'])('不请求非主站详情链接 %s', async (href) => {
+  const javDB = new JavDB(customOrigin)
+  const get = vi.spyOn(javDB.request, 'get').mockResolvedValueOnce(new Response(searchPage(href)))
+  await expect(javDB.getInfoByAvNumber('TST-123')).rejects.toBeInstanceOf(Jav.PageError)
+  expect(get).toHaveBeenCalledExactlyOnceWith(`${customOrigin}/search?q=TST-123`, { redirect: 'follow' })
+})
+
+it('按来源和主站隔离缓存，并保留默认主站的旧缓存', async () => {
+  const code = 'TST-123'
+  const defaultMovie = await new JavDB().parseInfo(detailPage(simplifiedLabels))
+  assert(defaultMovie)
+  const entries = new Map<string, JavInfo>([[`JavDB:${code}`, defaultMovie]])
+  vi.spyOn(javCache, 'get').mockImplementation(async (key) => {
+    const value = entries.get(key)
+    return value ? { value, createdAt: 1, updatedAt: 1 } : null
+  })
+  vi.spyOn(javCache, 'set').mockImplementation(async (key, value) => {
+    entries.set(key, value)
+  })
+  const customDB = new JavDB(customOrigin)
+  const customBus = new JavBus(customOrigin)
+  const otherDB = new JavDB('https://other.example.test')
+  vi.spyOn(customDB.request, 'get')
+    .mockResolvedValueOnce(new Response(searchPage('/v/example')))
+    .mockResolvedValueOnce(new Response(detailPage(simplifiedLabels)))
+  vi.spyOn(customBus.request, 'get').mockResolvedValueOnce(new Response('<div class="container"><h3>示例影片</h3></div>'))
+  const dbMovie = await customDB.getInfo(code)
+  const busMovie = await customBus.getInfo(code)
+
+  expect(dbMovie?.provider.detailUrl).toBe(`${customOrigin}/v/example`)
+  expect(busMovie?.provider.detailUrl).toBe(`${customOrigin}/TST-123`)
+  expect(await new JavDB(customOrigin).getInfoByCache(code)).toEqual(dbMovie)
+  expect(await new JavBus(customOrigin).getInfoByCache(code)).toEqual(busMovie)
+  expect(await otherDB.getInfoByCache(code)).toBeUndefined()
+  expect(await new JavDB().getInfoByCache(code)).toEqual(defaultMovie)
 })
 
 it('无效日期、空番号和未知时长不产生虚构元数据', async () => {

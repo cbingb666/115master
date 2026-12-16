@@ -74,6 +74,12 @@ import { groupFileActions } from './fileActions'
 import { useSubtitleImport } from './useSubtitleImport'
 import { useVideoTranscode } from './useVideoTranscode'
 
+interface VideoNavigation {
+  pickCode: string
+  canPlay: boolean
+  fileInfo?: Promise<unknown>
+}
+
 function playerThemeElement() {
   return document.getElementById('my-app')
 }
@@ -139,7 +145,7 @@ export default defineComponent({
       }
     }, { flush: 'post' })
 
-    let navigation: { pickCode: string, canPlay: boolean } | undefined
+    let navigation: VideoNavigation | undefined
     const previewHandoff = shallowRef<ReturnType<typeof takeVideoPreviewHandoff>>()
     /** 视频源 */
     const DataVideoSources = useDataVideoSources()
@@ -150,7 +156,6 @@ export default defineComponent({
     })
     /** 字幕 */
     const DataSubtitles = useDataSubtitles()
-    const movieInfo = useDataMovieInfo()
     /** 文件信息 */
     const DataFileInfo = useDataFileInfo()
     const title = useTitle()
@@ -249,22 +254,18 @@ export default defineComponent({
       const { file_id, parent_id, file_name } = DataFileInfo.state
       return { file_id, parent_id, file_name }
     })
-    const currentMovieCode = computed(() => {
-      if (!fileReady.value || !DataFileInfo.state.file_name)
-        return undefined
-      return movieCode.getAvNumber(DataFileInfo.state.file_name) ?? undefined
+    const movieInfo = useDataMovieInfo(() => {
+      if (!showPlayerMovieInfo.value || !fileReady.value)
+        return
+      const { pick_code, file_size, file_name, play_long } = DataFileInfo.state
+      const duration = Number(play_long)
+      return {
+        pickCode: pick_code,
+        size: Number(file_size),
+        duration: Number.isFinite(duration) && duration > 0 ? duration : undefined,
+        avNumber: file_name ? movieCode.getAvNumber(file_name) ?? undefined : undefined,
+      }
     })
-    watch(
-      [() => showPlayerMovieInfo.value, currentMovieCode],
-      ([enabled, avNumber]) => {
-        if (!enabled || !avNumber) {
-          movieInfo.clear()
-          return
-        }
-        movieInfo.load(avNumber)
-      },
-      { immediate: true, flush: 'sync' },
-    )
     const playlistReady = computed(() => {
       const path = DataPlaylist.state?.path ?? []
       return fileReady.value
@@ -744,19 +745,23 @@ export default defineComponent({
       await DataThumbnails.initialize(pickCode, cloneDeep(DataVideoSources.list.value))
     }
 
-    async function loadSources(pickCode: string, active: () => boolean, hasPreviewSources = false) {
+    async function loadSources(current: VideoNavigation, active: () => boolean, hasPreviewSources = false) {
+      const { pickCode, fileInfo } = current
       if (!pickCode || !active())
         return
       if (!hasPreviewSources) {
+        const beforeOriginal = fileInfo && showPlayerMovieInfo.value
+          ? (signal: AbortSignal) => movieInfo.prepareOshash(fileInfo, () => !signal.aborted && active() && showPlayerMovieInfo.value)
+          : undefined
         await DataVideoSources.fetch(pickCode, preferences.value.quality, () => {
           if (active())
             changeing.value = false
-        })
+        }, beforeOriginal)
         if (!active())
           return
       }
       await initializeThumbnails(pickCode)
-      if (active() && (hasPreviewSources || navigation?.canPlay))
+      if (active() && (hasPreviewSources || current.canPlay))
         await DataThumbnails.autoBuffer(pickCode)
     }
 
@@ -765,20 +770,22 @@ export default defineComponent({
       if (!current || !DataVideoSources.error.value)
         return
       invalidateVideoSources(current.pickCode)
-      void loadSources(current.pickCode, () => current === navigation)
+      void loadSources(current, () => current === navigation)
         .catch(() => logger.error('重新加载视频资料失败'))
     }
 
     /** 加载数据 */
-    async function loadData(pickCode: string, isFirst: boolean, active: () => boolean, hasPreviewSources: boolean) {
+    async function loadData(current: VideoNavigation, isFirst: boolean, active: () => boolean, hasPreviewSources: boolean) {
+      const { pickCode } = current
       void DataHistory.fetch(pickCode).catch(() => {
         if (active())
           logger.error('获取播放历史失败')
       })
 
+      const fileInfo = DataFileInfo.execute(0, pickCode)
+      current.fileInfo = fileInfo
       return Promise.allSettled([
-        // 加载文件信息
-        DataFileInfo.execute(0, pickCode).then((res) => {
+        fileInfo.then((res) => {
           if (!active())
             return
           const avNumber = movieCode.getAvNumber(res.file_name)
@@ -795,7 +802,7 @@ export default defineComponent({
             DataPlaylist.execute(0, res.parent_id)
           }
         }),
-        loadSources(pickCode, active, hasPreviewSources),
+        loadSources(current, active, hasPreviewSources),
       ])
     }
 
@@ -941,7 +948,7 @@ export default defineComponent({
             DataVideoSources.useCatalog(preview.sources)
             changeing.value = false
           }
-          await loadData(newPickCode, !oldPickCode, active, Boolean(preview))
+          await loadData(current, !oldPickCode, active, Boolean(preview))
         }
         finally {
           if (active())
@@ -1193,7 +1200,7 @@ export default defineComponent({
               commentPlayback={commentPlayback.value}
               nfo={nfo.details.value}
               nfoLoading={nfo.loading.value}
-              onlineEnabled={!!currentMovieCode.value}
+              visible={overlay.isOpen.value}
               data-movie-info-panel=""
             />
           </MovieInfoOverlay>

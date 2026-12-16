@@ -3,6 +3,7 @@ import type { Share } from '@115master/drive115'
 import { expect, it } from 'vitest'
 import { parseNfo } from '../nfo'
 import { matchNfoArtwork } from '../nfoArtwork'
+import { getNfoDetails } from '../nfoDetails'
 
 function file(n: string, cid = '23', iv = 0) {
   return { fc: 1, fid: `${cid}/${n}`, n, cid, iv, u: 'https://images.example/art' } as Share.Entity.FileItem
@@ -48,7 +49,7 @@ it('读取电影常用字段、多来源评分、角色与媒体轨道并保留�
     studios: [{ name: '虚构影业' }],
     sets: [{ name: '海边故事' }],
     genres: [{ name: '剧情' }],
-    tags: ['灯塔'],
+    tags: [{ name: '灯塔' }],
     countries: ['中国'],
     artwork: [{ role: 'poster', name: './封面.JPG' }, { role: 'fanart', name: '背景.jpg' }],
     streams: [
@@ -57,6 +58,50 @@ it('读取电影常用字段、多来源评分、角色与媒体轨道并保留�
       { type: 'subtitle', language: 'eng' },
     ],
   })
+})
+
+it('保留本地标签名称、说明和顺序，忽略标签网址', () => {
+  const { movie } = parseNfo(`<movie>
+    <tag url="https://example.test/tags/lighthouse">灯塔</tag>
+    <tag><name>海鸥</name><url>https://example.test/tags/seagull</url><description> 海边的鸟。 </description></tag>
+    <tag><description>缺少名称。</description></tag>
+  </movie>`)
+
+  expect(movie?.tags).toEqual([{ name: '灯塔' }, { name: '海鸥', description: '海边的鸟。' }])
+  expect(getNfoDetails(movie!, [])?.rows).toContainEqual(['标签', '灯塔、海鸥'])
+})
+
+it('读取本地片商编号、制作日期及演员性别，保留已有编号和发行日期', () => {
+  const { movie } = parseNfo(`<movie>
+    <code> STUDIO-001 </code><uniqueid type="imdb">example-123</uniqueid>
+    <year>2025</year><premiered>2025-01-02</premiered><productiondate> 2024-02-29 </productiondate>
+    <actor><name>演员甲</name><gender> Female </gender><role>旅人</role></actor>
+    <actor><name>演员乙</name><gender>male</gender></actor>
+    <actor><name>演员丙</name><gender>non_binary</gender></actor>
+    <actor><name>演员丁</name><gender>unknown</gender></actor>
+  </movie>`)
+
+  expect(movie).toMatchObject({
+    code: 'STUDIO-001',
+    uniqueIds: [{ type: 'imdb', value: 'example-123' }],
+    premiered: '2025-01-02',
+    productionDate: '2024-02-29',
+    year: '2025',
+    actors: [
+      { name: '演员甲', role: '旅人', sex: 1 },
+      { name: '演员乙', sex: 0 },
+      { name: '演员丙', sex: undefined },
+      { name: '演员丁', sex: undefined },
+    ],
+  })
+  const details = getNfoDetails(movie!, [])
+  expect(details?.meta).toBe('2025-01-02')
+  expect(details?.rows).toEqual(expect.arrayContaining([['片商编号', 'STUDIO-001'], ['制作日期', '2024-02-29']]))
+})
+
+it.each(['2023-02-29', '2024-13', '2024-02-30', '2024-4-09', '2024-02-29T00:00:00Z'])('忽略无效制作日期 %s', (date) => {
+  const { movie } = parseNfo(`<movie><title>远航</title><code> </code><productiondate>${date}</productiondate></movie>`)
+  expect(getNfoDetails(movie!, [])?.rows).toEqual([])
 })
 
 it.each([
