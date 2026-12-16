@@ -90,14 +90,18 @@ export async function prepareUserScript(script: Buffer, signal: AbortSignal): Pr
   if (start < 0 || end <= start)
     throw new InvalidUserScriptError('Missing userscript metadata')
   const header = script.subarray(0, end).toString('utf8')
-  const requireLine = /^([ \t]*\/\/[ \t]*@require[ \t]+)(https:\/\/(?:cdn|fastly)\.jsdelivr\.net\/npm\/(?:@[\w.-]+\/)?[\w.-]+@\d+\.\d+\.\d+(?:-[\w.-]+)?\/[\w%./-]+(?:#\S*)?)([ \t]*\r?)$/gm
-  const urls = new Set([...header.matchAll(requireLine)].map(match => match[2]!))
+  const requireLine = /^([ \t]*\/\/[ \t]*@require[ \t]+)(https:\/\/(?:cdn|fastly)\.jsdelivr\.net\/(\S+))([ \t]*\r?)$/gm
+  const npm = /^npm\/(?:@[\w.-]+\/)?[\w.-]+@\d+\.\d+\.\d+(?:-[\w.-]+)?\/[\w%./-]+(?:#\S*)?$/
+  const vendor = /^gh\/cbingb666\/115master@cdn-v\d+\.\d+\.\d+(?:-[\w.-]+)?\/115master\.vendor\.js#sha256-[\w+/]{43}=$/
+  const urls = new Set([...header.matchAll(requireLine)]
+    .filter(match => npm.test(match[3]!) || vendor.test(match[3]!))
+    .map(match => match[2]!))
   const dependencies = new Map<string, string>()
   await Promise.all([...urls].map(async (url) => {
     const content = await loadDependency(url, signal)
     dependencies.set(url, `data:application/javascript;base64,${content.toString('base64')}`)
   }))
-  const stagedHeader = header.replace(requireLine, (_line, prefix: string, url: string, ending: string) => {
+  const stagedHeader = header.replace(requireLine, (_line, prefix: string, url: string, _file: string, ending: string) => {
     return `${prefix}${dependencies.get(url) ?? url}${ending}`
   })
   return Buffer.concat([Buffer.from(stagedHeader), script.subarray(end)])

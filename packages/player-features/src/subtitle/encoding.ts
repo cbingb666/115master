@@ -1,10 +1,7 @@
 import type { analyse as Analyse } from 'chardet'
+import { loadSubtitleDetector } from '#subtitle-detector'
 
 export type SubtitleDecoder = (raw: Blob) => Promise<string>
-
-async function loadBundledDetector(): Promise<typeof Analyse> {
-  return (await import('chardet')).analyse
-}
 
 const utf8StrictDecoder = new TextDecoder('utf-8', { fatal: true })
 const utf8LooseDecoder = new TextDecoder('utf-8', { fatal: false })
@@ -65,7 +62,7 @@ function detectUtf16WithoutBom(bytes: Uint8Array): string | undefined {
   return undefined
 }
 
-export function createSubtitleDecoder({ loadDetector = loadBundledDetector }: { loadDetector?: () => Promise<typeof Analyse> } = {}) {
+export function createSubtitleDecoder({ loadDetector = loadSubtitleDetector }: { loadDetector?: () => Promise<typeof Analyse> } = {}) {
   /**
    * 将文件转换为 UTF-8 编码的 Blob 对象
    * @param arrayBuffer 文件原始字节

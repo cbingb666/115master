@@ -6,7 +6,10 @@ import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { prepareUserScript } from './scriptCat.ts'
 
-it('validates pinned script bytes on both mirrors and cache hits', async () => {
+it.each([
+  'npm/example@1.0.0/index.js',
+  'gh/cbingb666/115master@cdn-v1.0.0/115master.vendor.js',
+])('validates pinned bytes for %s on both mirrors and cache hits', async (file) => {
   const root = await mkdtemp(join(tmpdir(), 'scriptcat-test-'))
   onTestFinished(async () => {
     vi.unstubAllGlobals()
@@ -15,7 +18,7 @@ it('validates pinned script bytes on both mirrors and cache hits', async () => {
   })
   vi.stubEnv('XDG_CACHE_HOME', root)
   const body = Buffer.from('fixture')
-  const url = `https://cdn.jsdelivr.net/npm/example@1.0.0/index.js#sha256-${createHash('sha256').update(body).digest('base64')}`
+  const url = `https://cdn.jsdelivr.net/${file}#sha256-${createHash('sha256').update(body).digest('base64')}`
   const script = Buffer.from(`// ==UserScript==\n// @require ${url}\n// ==/UserScript==`)
   const prepare = () => prepareUserScript(script, new AbortController().signal)
   const fetch = vi.fn().mockResolvedValueOnce(new Response('invalid')).mockResolvedValueOnce(new Response(body))

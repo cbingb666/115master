@@ -92,15 +92,19 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -m "release: v${{ steps.version.outputs.version }}"
-          git push
 
       - name: Build
-        run: pnpm build
+        run: |
+          pnpm build
+          pnpm --filter @115master/monkey build:cdn
 
-      - name: Create Tag
+      - name: Publish and verify CDN dependency
+        run: bash .github/scripts/cdn-vendor.sh --publish
+
+      - name: Push version and tag
         run: |
           git tag "v${{ steps.version.outputs.version }}"
-          git push origin "v${{ steps.version.outputs.version }}"
+          git push --atomic origin HEAD "refs/tags/v${{ steps.version.outputs.version }}"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -109,8 +113,8 @@ jobs:
           name: v${{ steps.version.outputs.version }}
           body: ${{ steps.notes.outputs.body }}
           files: |
-            apps/monkey/dist/115master.user.js
-            apps/monkey/dist/115master.meta.js
+            apps/monkey/dist/cdn/115master.user.js
+            apps/monkey/dist/cdn/115master.meta.js
 
   notify:
     needs: release

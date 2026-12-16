@@ -23,6 +23,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:cdn": "vite build --mode cdn --outDir dist/cdn",
     "type-check": "pnpm type-check:app",
     "type-check:app": "tsc -b --noEmit",
     "test": "vitest run --project=unit",
@@ -85,6 +86,7 @@
     "@vitejs/plugin-vue-jsx": "5.1.6",
     "@vitest/coverage-v8": "^4.1.10",
     "@vitest/ui": "^4.1.10",
+    "assjs": "0.1.4",
     "daisyui": "^5.6.16",
     "jsdom": "^29.1.1",
     "playwright": "^1.57.0",
@@ -95,6 +97,8 @@
     "vite": "8.3.6",
     "vite-plugin-monkey": "8.1.1",
     "vite-svg-loader": "^5.1.0",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.10",
+    "xgplayer-mp4": "3.0.27",
+    "zod": "^4.2.0"
   }
 }

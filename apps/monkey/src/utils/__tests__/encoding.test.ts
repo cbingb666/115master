@@ -41,6 +41,30 @@ function utf32Bytes(codePoints: number[], littleEndian: boolean): ArrayBuffer {
 }
 
 describe('字幕编码转换', () => {
+  it('生产环境按需加载 chardet，失败后重试并复用成功的请求', async () => {
+    vi.resetModules()
+    vi.stubEnv('PROD', true)
+    const loadESM = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(await import('chardet'))
+    vi.doMock('../loadESM', () => ({ loadESM }))
+    try {
+      const { decodeSubtitleText } = await import('../encoding')
+      expect(await decodeSubtitleText(new Blob(['中文']))).toBe('中文')
+      expect(loadESM).not.toHaveBeenCalled()
+      const { hex, text } = legacySamples[0]!
+      const raw = new Blob([Uint8Array.from(Buffer.from(hex, 'hex'))])
+      await expect(decodeSubtitleText(raw)).rejects.toThrow('offline')
+      expect(await Promise.all([decodeSubtitleText(raw), decodeSubtitleText(raw)])).toEqual([text, text])
+      expect(loadESM).toHaveBeenCalledTimes(2)
+      const source = 'https://fastly.jsdelivr.net/npm/chardet@2.2.0/+esm'
+      expect(loadESM.mock.calls.map(([request]) => request.moduleUrl)).toEqual([source, `${source}#115master-retry=1`])
+    }
+    finally {
+      vi.doUnmock('../loadESM')
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    }
+  })
+
   it.each(subtitleEncodingFixtures)('读取 $file 原始字幕全文，保留源字节和换行', async ({ bytes, contentType, text }) => {
     const raw = new Blob([bytes], { type: contentType })
     expect(await decodeSubtitleText(raw)).toBe(text)
