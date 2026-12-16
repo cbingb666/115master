@@ -2,7 +2,8 @@
 
 <p align="center"><img src="./apps/monkey/src/assets/logo-wordmark.svg" alt="115Master" width="360" /></p>
 
-<br/>
+**适用于 115 网盘的浏览器脚本**<br/>
+独立文件管理 · 在线播放 · 官方页面增强
 
 [![GitHub Release](https://img.shields.io/github/v/release/cbingb666/115master?logo=github)](https://github.com/cbingb666/115master/releases/latest)
 [![GitHub Downloads](https://img.shields.io/github/downloads/cbingb666/115master/115master.user.js?displayAssetName=false&logo=Github)](https://github.com/cbingb666/115master/releases)
@@ -14,8 +15,6 @@
 [afdian-badge]: https://img.shields.io/badge/爱发电-已有25人发电-d34878?logo=githubsponsors&logoColor=ff92bd
 
 </div>
-
-115Master 是用于 115 网盘的浏览器脚本，提供独立文件管理界面、在线播放器和官方页面增强功能。
 
 https://github.com/user-attachments/assets/28da651a-f960-46c6-b386-74f6722be092
 
