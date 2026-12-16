@@ -1,53 +1,37 @@
-# 让 agent 在本地调试 StashDB 读写
+# 在本地调试 StashDB
 
-开发者启动独立的 Node.js 进程，由它向指定端点发送 GraphQL 请求并添加 `ApiKey` 请求头。agent 只需要本机 Unix socket 的路径，可以执行查询和写入。调试工具不向浏览器、用户脚本或构建任务注入配置。
+在仓库根目录配置一次 `.env.local`，之后每次运行 `pnpm --silent stashdb` 就能直接发送一次 GraphQL 请求。命令执行完即退出，修改配置后下次调用生效。
 
-**能连接 socket 的进程都能使用这把密钥的读写权限。** 建议使用专用测试账号。写入会修改上游数据。不要把 socket 放进公共可访问的目录。
+## 配置
 
-## 开发者配置
+按[影片外部源调试说明](../../CONTRIBUTING.md#影片外部源调试)创建 `.env.local`，由开发者填写 `STASHDB_API_KEY`。模板已预填 `STASHDB_ENDPOINT`，省略或留空时使用播放器的默认端点。自定义服务需要完整的 HTTPS GraphQL 地址。本机模拟服务可用 `http://127.0.0.1`。
 
-以下步骤适用于 Linux。让 agent 使用无提权权限的独立账号。两个账号需加入同一个专用组，示例组名为 `stashdb-debug`。也可以用沙箱隔离开发者的文件和进程，只向 agent 开放 socket。与开发者同账号且能自由访问本机的 agent 仍可直接读文件，Git 忽略规则和仓库指令无法阻止这一点。
+同名进程环境变量优先。如果通过进程环境指定端点，必须同时提供对应的密钥，防止将文件中的密钥发给另一个服务。请勿把密钥写入命令行、聊天记录或 agent 的环境。
 
-1. 在开发者自己的可信工作副本中，按[影片外部源调试说明](../../CONTRIBUTING.md#影片外部源调试)创建仓库根目录的 `.env.local`，填写 `STASHDB_API_KEY`。不要把密钥导出到 agent 的环境中。
+## 发起请求
 
-   模板已预填 `STASHDB_ENDPOINT`。省略或留空时，桥接使用与播放器相同的默认端点。只有使用自定义服务时才需要改成完整的 HTTPS GraphQL 地址。本机模拟服务可用 `http://127.0.0.1`。
-
-2. 在该仓库根目录启动桥接。以下命令让 socket 继承专用组。如果使用同账号沙箱，删除 `chgrp` 和 `chmod` 两行，保留临时目录的私有权限。
-
-   ```bash
-   (
-     set -e
-     run_dir=$(mktemp -d /tmp/stashdb.XXXXXXXX)
-     chgrp stashdb-debug "$run_dir"
-     chmod 2710 "$run_dir"
-     export STASHDB_SOCKET="$run_dir/bridge.sock"
-     printf '%s\n' "$STASHDB_SOCKET"
-     pnpm --silent stashdb:bridge
-   )
-   ```
-
-3. 看到 `StashDB bridge ready` 后，仅把输出的 socket 路径交给 agent。调试结束后按 Ctrl+C 停止服务。修改配置后需重新启动。
-
-## agent 发起请求
-
-在仓库根目录将 `STASHDB_SOCKET` 设为开发者提供的绝对路径。以下查询只验证当前用户的类型。
+在仓库根目录运行以下命令验证连接。这个查询只返回当前用户的类型。
 
 ```bash
-export STASHDB_SOCKET=/tmp/stashdb.XXXXXXXX/bridge.sock
 pnpm --silent stashdb <<'JSON'
 {"query":"query { me { __typename } }"}
 JSON
 ```
 
-每次从标准输入传入一个 JSON 对象，包含 GraphQL 文档 `query`、可选对象 `variables` 和可选字符串 `operationName`。执行写入时，将 `mutation` 文档放入同一个 `query` 字段。请求不能覆盖端点和请求头。
+标准输入接受一个 JSON 对象，包含 GraphQL 文档 `query`、可选对象 `variables` 和可选字符串 `operationName`。请求不能覆盖端点和请求头。执行写入时，将 `mutation` 文档放入 `query` 字段。写入会修改上游数据，agent 只能执行用户授权的操作。
 
-标准输出为 JSON，业务结果在 `data` 中。服务将包含完整端点或 API Key 的字符串替换为 `null`，移除包含这些值的字段名。其他业务数据仍可能含有个人信息。
+命令在内部添加 `ApiKey` 请求头，只向标准输出写入 JSON。业务结果在 `data` 中。包含完整端点或 API Key 的字符串会被替换为 `null`，包含这些值的字段名会被移除。其他业务数据仍可能含有个人信息。
 
-出现错误时，命令以非零退出码结束，`errors` 中只保留固定错误码。写入超时或只返回部分结果时，先查询实际状态，避免重复写入。
+同一系统账号下，能读 `.env.local` 的进程依然有权访问文件。需要强制隔离时，应通过操作系统权限或沙箱限制 agent 的文件访问，并让受信任的命令单独获得读取权限。
+
+## 排查错误
+
+命令出错时以非零状态退出，`errors` 中只保留固定错误码。写入超时或只返回部分结果时，先查询实际状态，避免重复写入。
 
 | 错误码 | 排查方向 |
 | --- | --- |
-| `BRIDGE_UNAVAILABLE` | 确认服务已启动，socket 路径和权限正确 |
+| `MISSING_API_KEY` | 由开发者确认已填写并保存 `STASHDB_API_KEY` |
+| `INVALID_CONFIG` | 检查文件读取权限、端点格式和进程环境变量是否配套 |
 | `INVALID_REQUEST` | 检查 JSON 字段和请求大小，最大 64 KiB |
 | `UNAUTHORIZED` | 由开发者确认 API Key 和账号权限 |
 | `GRAPHQL_ERROR` | 检查操作、变量和上游 schema，可能仍有部分数据 |

@@ -38,7 +38,7 @@ pnpm build
 (umask 077 && cp -n .env.example .env.local)
 ```
 
-- [StashDB](docs/development/stashdb.md) 由开发者启动桥接，供 agent 通过本机 socket 查询和写入。
+- [StashDB](docs/development/stashdb.md) 通过 `pnpm --silent stashdb` 执行授权的 GraphQL 查询和写入。
 - [ThePornDB](docs/development/theporndb.md) 可在命令行验证令牌或按视频指纹查询影片。
 
 同名进程环境变量优先。`.env.local` 已由 Git 忽略，配置与浏览器偏好设置相互独立。请勿给密钥加上 `VITE_` 前缀。
