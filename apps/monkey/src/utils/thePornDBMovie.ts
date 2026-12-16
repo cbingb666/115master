@@ -1,5 +1,6 @@
 import type { Actor, NfoMovie } from './nfo'
 import type { THE_PORN_DB_CATEGORIES } from './thePornDBApi'
+import { matchMovieCode, parseMovieCode, withFallbackJavId } from './movieCodeMatch.ts'
 import { parseActorSex, parseProductionDate } from './nfo.ts'
 
 export type ThePornDBMovie = NfoMovie & {
@@ -81,9 +82,38 @@ export function parseThePornDBMovie(payload: unknown, category: typeof THE_PORN_
   if ('hashes' in scene && !matchingHash)
     return
 
+  return toMovie(scene, id, category, scene.duration ?? matchingHash?.duration)
+}
+
+export function parseThePornDBMovieByCode(payload: unknown, code: string, duration?: number): ThePornDBMovie | undefined {
+  const data = unwrapThePornDBData(payload)
+  if (data === null)
+    return
+  if (!Array.isArray(data))
+    throw new Error('ThePornDB 响应格式无效')
+
+  const candidates = records(data).flatMap((scene) => {
+    const id = pathSegment(scene.id)
+    if (!id || scene.deleted || scene.deleted_at)
+      return []
+    const externalId = text(scene.external_id)
+    const externalCode = parseMovieCode(externalId) ? externalId : undefined
+    return [{
+      id,
+      scene: { ...scene, external_id: externalCode },
+      codes: [text(scene.sku), externalCode],
+      titles: [text(scene.title), text(scene.slug)],
+      fingerprintDurations: records(scene.hashes).map(hash => hash.duration),
+    }]
+  })
+  const match = matchMovieCode(code, candidates, duration)
+  if (match)
+    return withFallbackJavId(toMovie(match.scene, match.id, 'jav', match.seconds), code)
+}
+
+function toMovie(scene: Record<string, unknown>, id: string, category: typeof THE_PORN_DB_CATEGORIES[number], duration: unknown): ThePornDBMovie {
   const slug = pathSegment(scene.slug) ?? id
   const date = parseProductionDate(text(scene.date))
-  const duration = scene.duration ?? matchingHash?.duration
   const site = record(scene.site)
   const siteName = text(site?.name)
   const actors = records(scene.performers).flatMap((performer): Actor[] => {

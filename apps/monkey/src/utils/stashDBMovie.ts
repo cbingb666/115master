@@ -1,29 +1,49 @@
 import type { Actor, NfoMovie } from './nfo'
+import { matchMovieCode, withFallbackJavId } from './movieCodeMatch'
 import { parseActorSex, parseProductionDate } from './nfo'
 
 export type StashDBMovie = NfoMovie & {
   provider: { name: 'StashDB', baseUrl: string, detailUrl: string }
 }
 
+const SCENE_FIELDS = `
+  id
+  deleted
+  title
+  code
+  release_date
+  production_date
+  duration
+  details
+  director
+  studio { id name }
+  performers { as performer { id name gender images { url } } }
+  tags { id name description }
+  urls { url site { name } }
+  images { url }
+`
+
 export const STASH_DB_MOVIE_QUERY = `
   query StashDBInfo($fingerprints: [[FingerprintQueryInput!]!]!) {
     findScenesBySceneFingerprints(fingerprints: $fingerprints) {
-      id
-      deleted
+      ${SCENE_FIELDS}
       fingerprints { hash algorithm }
-      title
-      code
-      release_date
-      production_date
-      duration
-      details
-      director
-      studio { id name }
-      performers { as performer { id name gender images { url } } }
-      tags { id name description }
-      urls { url site { name } }
-      images { url }
     }
+  }
+`
+
+export const STASH_DB_CODE_QUERY = `
+  query StashDBByCode($code: String!) {
+    queryScenes(input: { code: { value: $code, modifier: EQUALS }, per_page: 15 }) {
+      scenes { ...MovieScene }
+    }
+    byTitle: queryScenes(input: { title: $code, per_page: 15 }) {
+      scenes { ...MovieScene }
+    }
+  }
+  fragment MovieScene on Scene {
+    ${SCENE_FIELDS}
+    fingerprints { duration }
   }
 `
 
@@ -91,6 +111,34 @@ export function parseStashDBMovie(groups: unknown, hash: string, baseUrl: string
     return
 
   const { scene, sceneId } = scenes[0]!
+  return toMovie(scene, sceneId, baseUrl)
+}
+
+export function parseStashDBMovieByCode(data: Record<string, unknown>, code: string, baseUrl: string, duration?: number): StashDBMovie | undefined {
+  const byCode = record(data.queryScenes)?.scenes
+  const byTitle = record(data.byTitle)?.scenes
+  if (!Array.isArray(byCode) || !Array.isArray(byTitle))
+    throw new Error('StashDB 响应格式无效')
+
+  const candidates = [...byCode, ...byTitle].flatMap((value) => {
+    const scene = record(value)
+    const sceneId = id(scene?.id)
+    if (!sceneId || scene?.deleted !== false)
+      return []
+    return [{
+      id: sceneId,
+      scene,
+      codes: [text(scene.code)],
+      titles: [text(scene.title)],
+      fingerprintDurations: list(scene.fingerprints).map(item => record(item)?.duration),
+    }]
+  })
+  const match = matchMovieCode(code, candidates, duration)
+  if (match)
+    return withFallbackJavId(toMovie({ ...match.scene, duration: match.seconds }, match.id, baseUrl), code)
+}
+
+function toMovie(scene: Record<string, unknown>, sceneId: string, baseUrl: string): StashDBMovie {
   const date = text(scene.release_date)?.match(/^(\d{4})(?:-\d{2}){0,2}$/)
   const director = text(scene.director)
   const studio = record(scene.studio)

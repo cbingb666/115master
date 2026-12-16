@@ -123,3 +123,105 @@ it.each(['取消', '超时'])('%s 时中止底层请求', async (reason) => {
   expect(request).toHaveBeenCalledTimes(1)
   expect(vi.getTimerCount()).toBe(0)
 })
+
+const jav = { id: 'example-jav', title: '海边的一天', hashes: [] }
+
+it('只向 JAV 发送番号，跳过模糊首条并保留没有指纹的精确匹配', async () => {
+  request.mockResolvedValueOnce(Response.json({ data: [
+    { ...jav, id: 'another-jav', sku: 'SEA-1234' },
+    { ...jav, slug: 'example-sea00123-story', external_id: '123456', duration: 1190 },
+  ] }))
+
+  await expect(client.findMovieByCode(' sea-123 ', signal(), 1200)).resolves.toMatchObject({
+    code: undefined,
+    uniqueIds: [{ type: 'theporndb', value: jav.id }, { type: 'jav', value: 'SEA-123' }],
+    title: jav.title,
+    runtime: 20,
+    provider: { detailUrl: 'https://theporndb.net/jav/example-sea00123-story' },
+  })
+  expect(request).toHaveBeenCalledExactlyOnceWith(`${baseUrl}/jav?q=SEA-123&per_page=15`, expect.objectContaining({
+    method: 'GET',
+    headers: { Accept: 'application/json', Authorization: `Bearer ${apiKey}` },
+    credentials: 'omit',
+    redirect: 'error',
+    cache: 'no-cache',
+  }))
+})
+
+it.each([
+  ['SEA-123', { title: '海边【Sea_123】一天', external_id: 'external_opaque_id' }],
+  ['SEA-123', { title: 'sea-123', external_id: 'f81dbd1a-056c-4f52-976e-6e177bffefd9' }],
+  ['SEA-123', { sku: 'sea 123' }],
+  ['SEA-123', { sku: '1sea00123', external_id: 'SEA-123', duration: 1200 }],
+  ['SEA-123', { external_id: '1sea00123' }],
+  ['SEA-123', { external_id: 'SEA123' }],
+  ['SEA-001', { slug: 'north-sea00001' }],
+  ['SEA-01002', { sku: 'SEA01002' }],
+  ['SEA-00123', { title: '【SEA-00123】' }],
+  ['SIV-1002', { title: '【SIV01002】' }],
+  ['FC2-PPV-0123456', { title: 'fc2ppv_0123456' }],
+  ['TOKYO-HOT-N1234', { slug: 'tokyohot-n1234' }],
+  ['CARIB-123-456', { sku: 'CARIB123456' }],
+  ['011015_012', { sku: '011015-012' }],
+  ['1234-567', { title: '【1234-567】' }],
+  ['N1234', { title: 'N1234' }],
+  ['SM3D2DBD-123', { sku: 'sm3d2dbd-123' }],
+] as const)('接受可识别的完整番号 %s %j', async (code, fields) => {
+  request.mockResolvedValueOnce(Response.json([{ ...jav, ...fields }]))
+  const movie = await client.findMovieByCode(code, signal())
+  expect(movie?.uniqueIds?.[0]).toMatchObject({ value: jav.id })
+})
+
+it.each([
+  ['SEA-0123', { sku: 'SEA00123' }],
+  ['SEA-00123', { title: '【SEA00123】' }],
+  ['SEA-1002', { external_id: 'SEA01002' }],
+  ['SIV-01002', { slug: 'siv01002' }],
+] as const)('不把补零规则不同的紧凑编号匹配到 %s', async (code, fields) => {
+  request.mockResolvedValueOnce(Response.json([{ ...jav, ...fields }]))
+  await expect(client.findMovieByCode(code, signal())).resolves.toBeUndefined()
+})
+
+it.each([
+  { title: 'SEA-1234' },
+  { title: 'SEA-123A' },
+  { slug: 'example-xsea-123' },
+  { sku: 'SEA-321', title: 'SEA-123' },
+  { sku: '1sea00124', external_id: 'SEA-123' },
+  { sku: 'SEA-123', external_id: '1sea00124' },
+  { sku: 'SEA-123', external_id: 'SEA-321' },
+  { external_id: 'SEA-1234', slug: 'sea-123' },
+  { sku: 'SEA-123', deleted: true },
+  { sku: 'SEA-123', duration: 306 },
+  { sku: 'SEA-123', hashes: [{ duration: 294 }] },
+])('拒绝边界、结构化番号或时长不符以及已删除条目 %j', async (fields) => {
+  request.mockResolvedValueOnce(Response.json({ data: [{ ...jav, ...fields }] }))
+  await expect(client.findMovieByCode('SEA-123', signal(), 300)).resolves.toBeUndefined()
+})
+
+it('重复 ID 只计一次，同番号通过指纹秒数消歧', async () => {
+  const first = { ...jav, sku: 'SEA-123', hashes: [{ duration: 305 }] }
+  const second = { ...first, id: 'another-jav', duration: 1200, hashes: [] }
+  request.mockResolvedValueOnce(Response.json([first, second, first]))
+  request.mockResolvedValueOnce(Response.json([first, second]))
+  await expect(client.findMovieByCode('SEA-123', signal(), 300)).resolves.toMatchObject({ uniqueIds: [{ value: jav.id }], code: 'SEA-123', runtime: 5 })
+  await expect(client.findMovieByCode('SEA-123', signal())).resolves.toBeUndefined()
+})
+
+it('区分搜索为空、响应异常和鉴权失败', async () => {
+  request.mockResolvedValueOnce(Response.json({ data: [] }))
+  request.mockResolvedValueOnce(new Response(null, { status: 404 }))
+  request.mockResolvedValueOnce(Response.json({ data: { message: apiKey } }))
+  request.mockResolvedValueOnce(Response.json({ message: apiKey }, { status: 401 }))
+  await expect(client.findMovieByCode('SEA-123', signal())).resolves.toBeUndefined()
+  await expect(client.findMovieByCode('SEA-123', signal())).resolves.toBeUndefined()
+  await expect(client.findMovieByCode('SEA-123', signal())).rejects.toThrow(/^ThePornDB 响应格式无效$/)
+  await expect(client.findMovieByCode('SEA-123', signal())).rejects.toThrow(/^ThePornDB 身份验证失败/)
+})
+
+it('文件名、缺少密钥或已取消时不发送搜索请求', async () => {
+  await expect(client.findMovieByCode('SEA-123 海边.mp4', signal())).rejects.toThrow('番号')
+  await expect(client.findMovieByCode('SEA-123', AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' })
+  await expect(createThePornDBClient({ apiKey: ' ' }).findMovieByCode('SEA-123', signal())).rejects.toThrow('配置')
+  expect(request).not.toHaveBeenCalled()
+})

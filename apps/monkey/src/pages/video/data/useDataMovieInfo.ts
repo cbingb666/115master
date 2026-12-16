@@ -18,6 +18,7 @@ interface MovieFile {
   pickCode: string
   size: number
   avNumber?: string
+  duration?: number
 }
 
 type OnlineMovie = JavInfo | StashDBMovie | ThePornDBMovie
@@ -116,26 +117,41 @@ function createFileOshash(file: MovieFile) {
   return { load, cancel }
 }
 
-function useOshashSource<Config extends { apiKey: string }>(
+interface ExternalMovieClient {
+  findMovieByCode: (code: string, signal: AbortSignal, duration?: number) => Promise<OnlineMovie | undefined>
+  findMovieByOshash: (hash: string, signal: AbortSignal) => Promise<OnlineMovie | undefined>
+}
+
+function useExternalSource<Config extends { apiKey: string }>(
   label: string,
   config: () => Readonly<Config>,
-  fileOshash: () => ReturnType<typeof createFileOshash> | undefined,
-  createClient: (config: Readonly<Config>) => {
-    findMovieByOshash: (hash: string, signal: AbortSignal) => Promise<OnlineMovie | undefined>
+  lookup: () => {
+    oshash: ReturnType<typeof createFileOshash> | undefined
+    avNumber?: string
+    duration?: number
   },
+  createClient: (config: Readonly<Config>) => ExternalMovieClient,
 ) {
   return computed<MovieInfoSource | undefined>(() => {
     const current = config()
-    const oshash = fileOshash()
+    const { oshash, avNumber, duration } = lookup()
     if (!current.apiKey || !oshash)
       return
     return {
       label,
       lazy: true,
       info: createMovieInfoState(async (signal) => {
+        let client: ExternalMovieClient | undefined
+        if (avNumber) {
+          client = createClient(current)
+          const movie = await client.findMovieByCode(avNumber, signal, duration)
+          signal.throwIfAborted()
+          if (movie)
+            return movie
+        }
         const hash = await oshash.load()
         signal.throwIfAborted()
-        return createClient(current).findMovieByOshash(hash, signal)
+        return (client ?? createClient(current)).findMovieByOshash(hash, signal)
       }),
     }
   })
@@ -171,12 +187,14 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
       fileOshash.value?.cancel()
   })
 
-  const javSources = computed(() => {
-    const avNumber = file.value?.avNumber
-    return avNumber ? createJavSources(avNumber, origins.value) : []
-  })
-  const stashDB = useOshashSource('StashDB', () => stashDBConfig.value, () => fileOshash.value, createStashDBClient)
-  const thePornDB = useOshashSource('ThePornDB', () => thePornDBConfig.value, () => fileOshash.value, createThePornDBClient)
+  const avNumber = computed(() => file.value?.avNumber)
+  const duration = computed(() => file.value?.duration)
+  const javSources = computed(() => avNumber.value ? createJavSources(avNumber.value, origins.value) : [])
+  function lookup() {
+    return { oshash: fileOshash.value, avNumber: avNumber.value, duration: duration.value }
+  }
+  const stashDB = useExternalSource('StashDB', () => stashDBConfig.value, lookup, createStashDBClient)
+  const thePornDB = useExternalSource('ThePornDB', () => thePornDBConfig.value, lookup, createThePornDBClient)
   const sources = computed(() => [
     ...javSources.value,
     ...[stashDB.value, thePornDB.value].filter(source => source !== undefined),
@@ -198,14 +216,15 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
   })
 
   async function prepareOshash(fileInfo: Promise<unknown>, active: () => boolean) {
-    if (!hasOshashSources.value || !active())
+    const shouldPrepare = () => !disposed && hasOshashSources.value && active() && !avNumber.value
+    if (!shouldPrepare())
       return
 
     let waiting = true
     try {
       await promise.promiseWithTimeout(async () => {
         await fileInfo
-        if (waiting && !disposed && active() && hasOshashSources.value)
+        if (waiting && shouldPrepare())
           await fileOshash.value?.load()
       }, 1000)
     }

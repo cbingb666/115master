@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { useDataMovieInfo } from '../data/useDataMovieInfo'
 import type { JavInfo } from '@/utils/jav/jav'
 import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { createPinia } from 'pinia'
@@ -21,18 +22,21 @@ const mocks = vi.hoisted(() => ({
   webOriginal: vi.fn(),
   hls: vi.fn(),
   hash: vi.fn(),
+  stashByCode: vi.fn(),
   stash: vi.fn(),
+  thePornDBByCode: vi.fn(),
   thePornDB: vi.fn(),
   switchVideo: (_pickCode: string, _fileName: string) => {},
 }))
 
+let movieInfo: ReturnType<typeof useDataMovieInfo>
 const playerControlsVisible = shallowRef(true)
 const stashConfig = { endpoint: 'https://stash.example.test/graphql', apiKey: 'example-key' }
 const thePornDBConfig = { apiKey: 'example-theporndb-key' }
 
 vi.mock('@/utils/stashDBOshash', () => ({ calculateStashDBOshash: mocks.hash }))
-vi.mock('@/utils/stashDB', () => ({ createStashDBClient: () => ({ findMovieByOshash: mocks.stash }) }))
-vi.mock('@/utils/thePornDB', () => ({ createThePornDBClient: () => ({ findMovieByOshash: mocks.thePornDB }) }))
+vi.mock('@/utils/stashDB', () => ({ createStashDBClient: () => ({ findMovieByCode: mocks.stashByCode, findMovieByOshash: mocks.stash }) }))
+vi.mock('@/utils/thePornDB', () => ({ createThePornDBClient: () => ({ findMovieByCode: mocks.thePornDBByCode, findMovieByOshash: mocks.thePornDB }) }))
 vi.mock('..', () => ({ setVideoCookie: vi.fn() }))
 
 vi.mock('@/utils/jav', () => ({
@@ -109,6 +113,7 @@ vi.mock('../components/MovieInfo/index', async () => {
     default: defineComponent({
       props: ['movieInfo'],
       setup(props) {
+        movieInfo = props.movieInfo
         return () => h('section', { 'data-movie-info-panel': '' }, props.movieInfo.sources[0]?.info.state.value?.title ?? 'empty')
       },
     }),
@@ -179,6 +184,7 @@ vi.mock('../data/useDataMark', async () => {
 
 const stateHolder = vi.hoisted(() => ({
   isReady: false,
+  playLong: undefined as string | number | undefined,
   fileState: { parent_id: '42', file_id: '', file_name: '', pick_code: '', file_size: '200000', width: 1920, height: 1080 },
   pickCodeRef: undefined as unknown as { value: string },
   fileNames: new Map<string, string>(),
@@ -197,7 +203,7 @@ vi.mock('../data/useDataFileInfo', async () => {
   const { reactive } = await import('vue')
   const info = reactive({
     isReady: false,
-    state: { ...stateHolder.fileState },
+    state: { ...stateHolder.fileState, play_long: stateHolder.playLong },
   })
   return {
     useDataFileInfo: () => ({
@@ -214,6 +220,7 @@ vi.mock('../data/useDataFileInfo', async () => {
         info.state.file_id = pickCode
         info.state.pick_code = pickCode
         info.state.file_name = fileName
+        info.state.play_long = stateHolder.playLong
         info.isReady = true
         stateHolder.isReady = true
         stateHolder.fileState = info.state
@@ -259,6 +266,7 @@ beforeEach(() => {
   stateHolder.fileNames.set('pc-plain', 'vacation.mp4')
   stateHolder.pickCodeRef.value = 'pc-a'
   stateHolder.isReady = false
+  stateHolder.playLong = undefined
   stateHolder.fileState.file_id = ''
   stateHolder.fileState.file_name = ''
   stateHolder.fileState.pick_code = ''
@@ -301,6 +309,12 @@ function mountVideoPage() {
   return root
 }
 
+function movieSource(label: string) {
+  const source = movieInfo.sources.find(source => source.label === label)
+  assert(source)
+  return source.info
+}
+
 describe('video page movie info preference gating', () => {
   it('replaces results with the saved origin while the video stays open', async () => {
     const stale = deferred<JavInfo | undefined>()
@@ -316,6 +330,7 @@ describe('video page movie info preference gating', () => {
     const movieTitle = () => root.querySelector('[data-movie-info-panel]')?.textContent
 
     await vi.waitFor(() => expect(mocks.javDBGetInfo).toHaveBeenCalledExactlyOnceWith('ABC-123'))
+    expect(movieInfo.sources.map(source => source.label)).toEqual([JAV_SOURCE.JAVDB, JAV_SOURCE.JAVBUS])
     expect(mocks.javDBGetInfo.mock.contexts[0]).toMatchObject({ baseUrl: dbOrigin })
     expect(mocks.javBusGetInfo.mock.contexts[0]).toMatchObject({ baseUrl: busOrigin })
 
@@ -328,6 +343,102 @@ describe('video page movie info preference gating', () => {
     await Promise.resolve()
     await nextTick()
     expect(movieTitle()).toBe('新主站结果')
+  })
+
+  it.each([
+    { playLong: '3670', duration: 3670 },
+    { playLong: 0, duration: undefined },
+    { playLong: 'Infinity', duration: undefined },
+  ])('publishes the original without fingerprinting and looks up each selected source by code with play_long=$playLong', async ({ playLong, duration }) => {
+    stateHolder.playLong = playLong
+    userSettings.value.showPlayerMovieInfo = true
+    userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, stashConfig)
+    saveThePornDB({ apiKey: '' }, thePornDBConfig)
+    mocks.stashByCode.mockResolvedValueOnce({ title: '示例影片甲' })
+    mocks.thePornDBByCode.mockResolvedValueOnce({ title: '示例影片乙' })
+    const root = mountVideoPage()
+    await vi.waitFor(() => expect(root.querySelector('[data-xplayer-stub]')?.getAttribute('data-source')).toBe('https://video.example.test/movie.mp4'))
+    expect(mocks.hash).not.toHaveBeenCalled()
+    expect(mocks.stashByCode).not.toHaveBeenCalled()
+    expect(mocks.thePornDBByCode).not.toHaveBeenCalled()
+
+    const stash = movieSource('StashDB')
+    await stash.load()
+    expect(mocks.stashByCode).toHaveBeenCalledExactlyOnceWith('ABC-123', expect.any(AbortSignal), duration)
+    expect(stash.state.value?.title).toBe('示例影片甲')
+    expect(mocks.thePornDBByCode).not.toHaveBeenCalled()
+
+    const thePornDB = movieSource('ThePornDB')
+    await thePornDB.load()
+    expect(mocks.thePornDBByCode).toHaveBeenCalledExactlyOnceWith('ABC-123', expect.any(AbortSignal), duration)
+    expect(thePornDB.state.value?.title).toBe('示例影片乙')
+    expect(mocks.hash).not.toHaveBeenCalled()
+    expect(mocks.stash).not.toHaveBeenCalled()
+    expect(mocks.thePornDB).not.toHaveBeenCalled()
+  })
+
+  it('shares a fingerprint after code misses and keeps it across a rename', async () => {
+    const hash = '0000000000001234'
+    mocks.hash.mockResolvedValueOnce(hash)
+    userSettings.value.showPlayerMovieInfo = true
+    userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, stashConfig)
+    saveThePornDB({ apiKey: '' }, thePornDBConfig)
+    mountVideoPage()
+    await vi.waitFor(() => expect(stateHolder.isReady).toBe(true))
+
+    await Promise.all([movieSource('StashDB').load(), movieSource('ThePornDB').load()])
+    expect(mocks.stashByCode).toHaveBeenCalledBefore(mocks.hash)
+    expect(mocks.thePornDBByCode).toHaveBeenCalledBefore(mocks.hash)
+    expect(mocks.stash).toHaveBeenCalledExactlyOnceWith(hash, mocks.stashByCode.mock.calls[0]![1])
+    expect(mocks.thePornDB).toHaveBeenCalledExactlyOnceWith(hash, mocks.thePornDBByCode.mock.calls[0]![1])
+
+    stateHolder.fileState.file_name = 'TST-002.mp4'
+    await movieSource('StashDB').load()
+    expect(mocks.stashByCode).toHaveBeenLastCalledWith('TST-002', expect.any(AbortSignal), undefined)
+    expect(mocks.stash).toHaveBeenLastCalledWith(hash, expect.any(AbortSignal))
+    expect(mocks.stash).toHaveBeenCalledTimes(2)
+    expect(mocks.hash).toHaveBeenCalledOnce()
+  })
+
+  it.each(['navigation', 'rename', 'disable'])('ignores an old code miss after %s without reading file fragments', async (change) => {
+    const result = deferred<undefined>()
+    mocks.stashByCode.mockReturnValueOnce(result.promise)
+    userSettings.value.showPlayerMovieInfo = true
+    userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, stashConfig)
+    mountVideoPage()
+    await vi.waitFor(() => expect(stateHolder.isReady).toBe(true))
+    const source = movieSource('StashDB')
+    const query = source.load()
+    expect(mocks.stashByCode).toHaveBeenCalledOnce()
+    if (change === 'navigation')
+      stateHolder.pickCodeRef.value = 'pc-b'
+    else if (change === 'rename')
+      stateHolder.fileState.file_name = 'TST-002.mp4'
+    else
+      userSettings.value.showPlayerMovieInfo = false
+    await nextTick()
+    expect(mocks.stashByCode.mock.calls[0]![1].aborted).toBe(true)
+    result.resolve(undefined)
+    await query
+    expect(source.state.value).toBeUndefined()
+    expect(mocks.hash).not.toHaveBeenCalled()
+    expect(mocks.stash).not.toHaveBeenCalled()
+  })
+
+  it('reports a failed code query without falling back to a fingerprint and allows retry', async () => {
+    const error = new Error('身份验证失败')
+    mocks.thePornDBByCode.mockRejectedValueOnce(error).mockResolvedValueOnce({ title: '示例影片' })
+    userSettings.value.showPlayerMovieInfo = true
+    saveThePornDB({ apiKey: '' }, thePornDBConfig)
+    mountVideoPage()
+    await vi.waitFor(() => expect(stateHolder.isReady).toBe(true))
+    const source = movieSource('ThePornDB')
+    await source.load()
+    expect(source.error.value).toBe(error)
+    await source.load()
+    expect(source.state.value?.title).toBe('示例影片')
+    expect(mocks.hash).not.toHaveBeenCalled()
+    expect(mocks.thePornDB).not.toHaveBeenCalled()
   })
 
   it.each(['StashDB', 'ThePornDB'])('prepares the fingerprint before publishing the original source without querying %s', async (provider) => {
@@ -358,10 +469,18 @@ describe('video page movie info preference gating', () => {
     expect(mocks.original).toHaveBeenCalledOnce()
     expect(mocks.stash).not.toHaveBeenCalled()
     expect(mocks.thePornDB).not.toHaveBeenCalled()
+
+    await movieSource(provider).load()
+    const lookup = provider === 'StashDB' ? mocks.stash : mocks.thePornDB
+    expect(lookup).toHaveBeenCalledExactlyOnceWith('0000000000001234', expect.any(AbortSignal))
+    expect(mocks.hash).toHaveBeenCalledOnce()
+    expect(mocks.stashByCode).not.toHaveBeenCalled()
+    expect(mocks.thePornDBByCode).not.toHaveBeenCalled()
   })
 
   it('publishes the original after the preparation deadline without fingerprinting late metadata', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    stateHolder.pickCodeRef.value = 'pc-plain'
     const metadata = deferred<void>()
     mocks.fileInfoExecute.mockReturnValueOnce(metadata.promise)
     userSettings.value.showPlayerMovieInfo = true
@@ -383,6 +502,7 @@ describe('video page movie info preference gating', () => {
 
   it('waits for the same file metadata before publishing the original recovered by retry', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    stateHolder.pickCodeRef.value = 'pc-plain'
     const metadata = deferred<void>()
     const hash = deferred<string>()
     mocks.fileInfoExecute.mockReturnValueOnce(metadata.promise)

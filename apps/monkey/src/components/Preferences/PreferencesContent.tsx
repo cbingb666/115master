@@ -96,7 +96,7 @@ const PLAYER_BROWSING_ROWS: readonly BrowsingToggleRow[] = [
     id: 'pref-player-movie-info',
     label: '展示影片信息',
     helpTitle: '播放页展示影片信息帮助',
-    helpText: '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。\n配置后也可按视频指纹查询 StashDB 和 ThePornDB。',
+    helpText: '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。\n配置后，StashDB 和 ThePornDB 优先按番号查询。没有番号或未匹配时，再按视频指纹查询。',
   },
 ]
 

@@ -252,3 +252,64 @@ it('拒绝带错误的部分结果，且不回显原始响应', async () => {
   }))
   await expect(lookup()).rejects.toThrow('StashDB 响应异常，请检查「影片外部源」中的配置')
 })
+
+function respondByCode(scenes: unknown[], titles: unknown[] = []) {
+  request.mockResolvedValueOnce(Response.json({ data: { queryScenes: { scenes }, byTitle: { scenes: titles } } }))
+}
+
+function lookupCode(duration?: number) {
+  return client.findMovieByCode('sea-123', new AbortController().signal, duration)
+}
+
+it('用变量同时查番号和标题，按场景 ID 去重并复用影片映射', async () => {
+  const scene = { id: SCENE_ID, deleted: false, code: 'SEA-123', title: '海边的一天', duration: 1212 }
+  respondByCode([scene], [scene])
+  await expect(lookupCode(1200)).resolves.toMatchObject({
+    title: scene.title,
+    code: scene.code,
+    runtime: 20,
+    provider: { detailUrl: `https://stash.example.test/scenes/${SCENE_ID}` },
+  })
+  expect(request).toHaveBeenCalledTimes(1)
+  const { query, variables } = JSON.parse(String(request.mock.calls[0]![1]?.body))
+  expect(variables).toEqual({ code: 'SEA-123' })
+  expect(query).toMatch(/code:\s*\{\s*value:\s*\$code,\s*modifier:\s*EQUALS/)
+  expect(query).toMatch(/byTitle:\s*queryScenes\(input:\s*\{\s*title:\s*\$code/)
+  expect(query).toMatch(/fingerprints\s*\{[^}]*\bduration\b/)
+  expect(query).not.toContain('SEA-123')
+})
+
+it('无片商编号时允许标题中的完整番号，用指纹时长排除另一场景', async () => {
+  const first = { ...SCENE, code: 'SEA-123', duration: 1213 }
+  const second = { ...SCENE, id: OTHER_SCENE_ID, title: '海边【sea00123】', fingerprints: [{ duration: 1201 }] }
+  respondByCode([first], [second])
+  await expect(lookupCode(1200)).resolves.toMatchObject({
+    title: second.title,
+    code: undefined,
+    uniqueIds: [{ value: OTHER_SCENE_ID }, { type: 'jav', value: 'SEA-123' }],
+  })
+})
+
+it.each([
+  [],
+  [{ ...SCENE, code: 'SEA-123', deleted: true }],
+  [{ ...SCENE, title: 'SEA-123', code: 'SEA-456' }],
+  [{ ...SCENE, title: 'SEA-1234' }],
+  [{ ...SCENE, code: 'SEA-123', duration: 1213 }],
+  [{ ...SCENE, code: 'SEA-123' }, { ...SCENE, id: OTHER_SCENE_ID, title: 'SEA-123' }],
+])('过滤无效、已删除、不匹配或有歧义的场景 %j', async (...scenes) => {
+  respondByCode(scenes)
+  await expect(lookupCode(1200)).resolves.toBeUndefined()
+})
+
+it('搜索异常保留原有错误分类，调用方取消时抛出 AbortError', async () => {
+  request.mockResolvedValueOnce(Response.json({ data: { queryScenes: null } }))
+  request.mockResolvedValueOnce(new Response(null, { status: 403 }))
+  request.mockRejectedValueOnce(new Error(config.apiKey))
+  await expect(lookupCode()).rejects.toThrow('响应格式无效')
+  await expect(lookupCode()).rejects.toThrow('身份验证失败')
+  await expect(lookupCode()).rejects.toThrow(/^无法连接到 StashDB$/)
+  await expect(client.findMovieByCode('SEA-123', AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' })
+  await expect(client.findMovieByCode('SEA-123.mp4', new AbortController().signal)).rejects.toThrow('番号')
+  expect(request).toHaveBeenCalledTimes(3)
+})

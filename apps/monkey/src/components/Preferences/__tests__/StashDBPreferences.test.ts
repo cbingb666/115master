@@ -64,7 +64,7 @@ function unmount() {
 
 beforeEach(() => {
   testConnection.mockResolvedValue('connected')
-  vi.mocked(createStashDBClient).mockReturnValue({ testConnection, findMovieByOshash: vi.fn() })
+  vi.mocked(createStashDBClient).mockReturnValue({ testConnection, findMovieByCode: vi.fn(), findMovieByOshash: vi.fn() })
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query.includes('min-width'),
     media: query,

@@ -257,10 +257,12 @@ export default defineComponent({
     const movieInfo = useDataMovieInfo(() => {
       if (!showPlayerMovieInfo.value || !fileReady.value)
         return
-      const { pick_code, file_size, file_name } = DataFileInfo.state
+      const { pick_code, file_size, file_name, play_long } = DataFileInfo.state
+      const duration = Number(play_long)
       return {
         pickCode: pick_code,
         size: Number(file_size),
+        duration: Number.isFinite(duration) && duration > 0 ? duration : undefined,
         avNumber: file_name ? movieCode.getAvNumber(file_name) ?? undefined : undefined,
       }
     })

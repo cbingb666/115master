@@ -213,7 +213,7 @@ describe('preferences display and browsing toggles', () => {
       { section: drive, title: '文件浏览预览演员头像帮助', text: '根据文件夹名称预览演员头像' },
       { section: official, title: '官方文件浏览预览影片资料帮助', text: '根据文件命名匹配影片信息\n支持：JavDB、JavBus' },
       { section: official, title: '官方文件浏览预览演员头像帮助', text: '根据文件夹名称预览演员头像' },
-      { section: player, title: '播放页展示影片信息帮助', text: '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。\n配置后也可按视频指纹查询 StashDB 和 ThePornDB。' },
+      { section: player, title: '播放页展示影片信息帮助', text: '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。\n配置后，StashDB 和 ThePornDB 优先按番号查询。没有番号或未匹配时，再按视频指纹查询。' },
     ]
 
     for (const item of helpCases) {

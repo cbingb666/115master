@@ -1,6 +1,7 @@
 import type { IRequest } from '@115master/shared'
 import type { ThePornDBMovie } from './thePornDBMovie'
-import { parseThePornDBMovie, unwrapThePornDBData } from './thePornDBMovie.ts'
+import { requireMovieCode } from './movieCodeMatch.ts'
+import { parseThePornDBMovie, parseThePornDBMovieByCode, unwrapThePornDBData } from './thePornDBMovie.ts'
 
 const THE_PORN_DB_API = 'https://api.theporndb.net'
 export const THE_PORN_DB_CATEGORIES = ['scenes', 'movies', 'jav'] as const
@@ -106,5 +107,20 @@ export function createThePornDBApi(apiKey: string, send: IRequest['request']) {
     }
   }
 
-  return { testConnection, findMovieByOshash }
+  async function findMovieByCode(code: string, signal: AbortSignal, duration?: number): Promise<ThePornDBMovie | undefined> {
+    signal.throwIfAborted()
+    const search = requireMovieCode(code)
+    if (!apiKey.trim())
+      throw new Error('请先在「影片外部源」中配置 ThePornDB')
+
+    const result = await request(`/jav?q=${encodeURIComponent(search)}&per_page=15`, signal)
+    signal.throwIfAborted()
+    if (result.status === 'missing')
+      return
+    if (result.status !== 'ok')
+      throw new ThePornDBError(result.status)
+    return parseThePornDBMovieByCode(result.payload, search, duration)
+  }
+
+  return { testConnection, findMovieByOshash, findMovieByCode }
 }
