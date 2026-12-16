@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" color="#1a1a1a">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" color="#667487">
   <style>
     @media (prefers-color-scheme: dark) {
-      svg { color: #ffffff; }
+      svg { color: #818fa2; }
     }
   </style>
   <rect x="2.5" y="2.5" width="8.5" height="8.5" rx="2.6" fill="currentColor" />
-  <rect x="13" y="2.5" width="8.5" height="8.5" rx="2.6" fill="currentColor" fill-opacity="0.22" />
-  <rect x="2.5" y="13" width="8.5" height="8.5" rx="2.6" fill="currentColor" fill-opacity="0.44" />
+  <rect x="13" y="2.5" width="8.5" height="8.5" rx="2.6" fill="currentColor" fill-opacity="0.34" />
+  <rect x="2.5" y="13" width="8.5" height="8.5" rx="2.6" fill="currentColor" fill-opacity="0.52" />
   <rect x="13" y="13" width="8.5" height="8.5" rx="2.6" fill="currentColor" fill-opacity="0.72" />
 </svg>
