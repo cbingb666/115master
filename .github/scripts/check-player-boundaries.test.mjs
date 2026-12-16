@@ -19,8 +19,7 @@ function checkImport(name, source, specifier) {
     || specifier.startsWith('@115master/monkey')
     || specifier.startsWith('vite-plugin-monkey')
   assert(!importsMonkey, `${source} imports the Monkey application: ${specifier}`)
-  if (name === 'ui')
-    assert(!/^@115master\/(?:drive115|subtitle-source)(?:\/|$)/.test(specifier), `${source}: 在 Monkey 中接入 ${specifier}，通过组件属性或事件传递数据`)
+  assert(!/^@115master\/(?:drive115|subtitle-source)(?:\/|$)/.test(specifier), `${source}: 在 Monkey 中接入 ${specifier}，向播放器或组件传入数据`)
 
   const playerPackage = /^@115master\/(player-[^/]+)/.exec(specifier)?.[1]
   if (playerPackage)
