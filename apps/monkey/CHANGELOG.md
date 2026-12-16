@@ -1,5 +1,11 @@
 # @115master/monkey
 
+## 2.2.0
+
+### Minor Changes
+
+- [`e621382`](https://github.com/cbingb666/115master/commit/e6213826fe54c1081de3b67e0d0b20d099638b83) Thanks [@cbingb666](https://github.com/cbingb666)! - feat(monkey): 支持从 115 网盘主页默认进入 Space（#442、#445），在 Space 和播放页查看 NFO 影片资料（#452、#453），点击评论时间跳转播放（#456）。新增可选的 StashDB 和 ThePornDB 影片源，优先按番号匹配，再按视频指纹查询（#457、#463）。修复搜索结果显示目录编号（#451）、上传暂停或取消后仍继续传输的问题，升级 libmedia 至 1.3.4，修复 macOS 上 Chrome 切换视频时的 GPU 崩溃（#460）。
+
 ## 2.1.1
 
 ### Patch Changes
