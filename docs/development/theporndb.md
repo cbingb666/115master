@@ -8,16 +8,11 @@
 
 ## 配置本地命令
 
-`pnpm --silent theporndb` 从进程环境变量 `THEPORNDB_API_KEY` 读取令牌。未设置该变量时，命令读取当前用户目录下的配置文件。两种方式均独立于浏览器偏好，令牌不会写入用户脚本或发布包。
-
-在仓库根目录运行以下命令，随后用本地编辑器在新文件中填写 `THEPORNDB_API_KEY`。请勿将令牌写入命令行、项目源码或 `VITE_*` 环境变量。
-
-```bash
-mkdir -p "$HOME/.config/115master"
-(umask 077 && cp -n scripts/theporndb.env.example "$HOME/.config/115master/theporndb.env.local")
-```
+按[影片外部源调试说明](../../CONTRIBUTING.md#影片外部源调试)在仓库根目录的 `.env.local` 中填写 `THEPORNDB_API_KEY`。命令优先使用同名进程环境变量。令牌不会写入用户脚本或发布包。
 
 ## 验证连接和查询
+
+如果刚安装依赖、还没有构建过项目，先运行 `pnpm --filter @115master/utils build`。
 
 ```bash
 pnpm --silent theporndb

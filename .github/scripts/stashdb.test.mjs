@@ -2,21 +2,22 @@ import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 // eslint-disable-next-line test/no-import-node-test -- CI runs these checks with node --test.
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { parseEnv } from 'node:util'
+import { DEFAULT_STASHDB_CONFIG } from '../../apps/monkey/src/preferences/stashDB.ts'
 
-const bridgeScript = fileURLToPath(new URL('../../scripts/stashdb-bridge.mjs', import.meta.url))
 const cliScript = fileURLToPath(new URL('../../scripts/stashdb.mjs', import.meta.url))
 const fakeKey = 'fake-stashdb-test-key'
 
 function run(script, env, input = '') {
   return new Promise((resolve, reject) => {
-    const child = execFile(process.execPath, [script], { env, timeout: 5000 }, (error, stdout, stderr) => {
+    const child = execFile(process.execPath, [script], { cwd: dirname(script), env, timeout: 5000 }, (error, stdout, stderr) => {
       if (error && typeof error.code !== 'number') {
         reject(error)
         return
@@ -52,6 +53,12 @@ function post(socketPath, { method = 'POST', path = '/graphql', headers, body = 
   })
 }
 
+test('the root template pre-fills the player default and leaves both keys empty', async () => {
+  const template = parseEnv(await readFile(new URL('../../.env.example', import.meta.url), 'utf8'))
+  assert.ok(template.STASHDB_ENDPOINT && template.STASHDB_ENDPOINT === DEFAULT_STASHDB_CONFIG.endpoint)
+  assert.ok(template.STASHDB_API_KEY === '' && template.THEPORNDB_API_KEY === '')
+})
+
 test('StashDB bridge validates local requests and forwards GraphQL over a private socket', {
   skip: process.platform === 'win32',
   timeout: 30_000,
@@ -85,7 +92,16 @@ test('StashDB bridge validates local requests and forwards GraphQL over a privat
   const query = { query: 'query { me { id } }' }
   const env = { ...cliEnv, STASHDB_ENDPOINT: endpoint, STASHDB_API_KEY: fakeKey }
 
-  const child = spawn(process.execPath, [bridgeScript], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+  const scripts = join(directory, 'scripts')
+  await mkdir(scripts)
+  for (const file of ['local-env.mjs', 'stashdb-bridge.mjs'])
+    await copyFile(new URL(`../../scripts/${file}`, import.meta.url), join(scripts, file))
+  const preferences = join(directory, 'apps/monkey/src/preferences')
+  await mkdir(preferences, { recursive: true })
+  await writeFile(join(preferences, 'stashDB.ts'), `export const DEFAULT_STASHDB_CONFIG = { endpoint: '${endpoint}' }\n`)
+  await writeFile(join(directory, '.env.local'), `STASHDB_ENDPOINT=\nSTASHDB_API_KEY=${fakeKey}\nSTASHDB_SOCKET=${socketPath}\n`)
+  const bridgeScript = join(scripts, 'stashdb-bridge.mjs')
+  const child = spawn(process.execPath, [bridgeScript], { cwd: scripts, env: cliEnv, stdio: ['ignore', 'pipe', 'pipe'] })
   const exited = once(child, 'exit')
   t.after(async () => {
     child.kill('SIGTERM')
@@ -200,10 +216,28 @@ test('StashDB bridge validates local requests and forwards GraphQL over a privat
   await assert.rejects(stat(socketPath), { code: 'ENOENT' })
   await check(query, { data: null, errors: [{ code: 'BRIDGE_UNAVAILABLE' }] }, 1)
 
+  await t.test('requires the socket path in the process environment', async () => {
+    assert.deepEqual(await run(bridgeScript, {}), {
+      code: 1,
+      stdout: '',
+      stderr: 'StashDB bridge configuration invalid\n',
+    })
+  })
+
+  await t.test('refuses to send an environment key to the default when the file is unreadable', async () => {
+    const file = join(directory, '.env.local')
+    await rm(file)
+    await mkdir(file)
+    assert.deepEqual(await run(bridgeScript, { ...cliEnv, STASHDB_API_KEY: fakeKey }), {
+      code: 1,
+      stdout: '',
+      stderr: 'StashDB bridge configuration invalid\n',
+    })
+  })
+
   await t.test('rejects insecure configuration and preserves an existing socket path', async () => {
     for (const overrides of [
       { STASHDB_API_KEY: '' },
-      { STASHDB_ENDPOINT: '' },
       { STASHDB_ENDPOINT: 'http://fake-stashdb.invalid/graphql' },
       { STASHDB_ENDPOINT: 'https://fake-user:fake-password@fake-stashdb.invalid/graphql' },
       { STASHDB_SOCKET: '' },

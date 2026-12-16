@@ -8,39 +8,25 @@
 
 以下步骤适用于 Linux。让 agent 使用无提权权限的独立账号。两个账号需加入同一个专用组，示例组名为 `stashdb-debug`。也可以用沙箱隔离开发者的文件和进程，只向 agent 开放 socket。与开发者同账号且能自由访问本机的 agent 仍可直接读文件，Git 忽略规则和仓库指令无法阻止这一点。
 
-1. 在开发者的终端，从可信版本核对服务脚本和空模板。从仓库根目录把它们复制到 agent 无权读写的私有目录。
+1. 在开发者自己的可信工作副本中，按[影片外部源调试说明](../../CONTRIBUTING.md#影片外部源调试)创建仓库根目录的 `.env.local`，填写 `STASHDB_API_KEY`。不要把密钥导出到 agent 的环境中。
 
-   ```bash
-   dir="$HOME/.config/115master/stashdb"
-   mkdir -p "$dir"
-   chmod 700 "$dir"
-   cp scripts/stashdb-bridge.mjs "$dir/"
-   (umask 077 && cp -n scripts/stashdb.env.example "$dir/stashdb.env.local")
-   ```
+   模板已预填 `STASHDB_ENDPOINT`。省略或留空时，桥接使用与播放器相同的默认端点。只有使用自定义服务时才需要改成完整的 HTTPS GraphQL 地址。本机模拟服务可用 `http://127.0.0.1`。
 
-2. 用本地编辑器打开 `$HOME/.config/115master/stashdb/stashdb.env.local`。只在此文件中填写以下变量，不要导出到 agent 的环境中。
-
-   | 变量 | 填写内容 |
-   | --- | --- |
-   | `STASHDB_ENDPOINT` | 完整的 HTTPS GraphQL 地址，例如 `https://stashdb.example.invalid/graphql`。本机模拟服务可用 `http://127.0.0.1`。 |
-   | `STASHDB_API_KEY` | 对应服务的 API Key |
-
-3. 为本次调试创建 socket 目录。以下命令让 socket 继承专用组。如果使用同账号沙箱，删除 `chgrp` 和 `chmod` 两行，保留临时目录的私有权限。
+2. 在该仓库根目录启动桥接。以下命令让 socket 继承专用组。如果使用同账号沙箱，删除 `chgrp` 和 `chmod` 两行，保留临时目录的私有权限。
 
    ```bash
    (
      set -e
-     cd "$HOME/.config/115master/stashdb"
      run_dir=$(mktemp -d /tmp/stashdb.XXXXXXXX)
      chgrp stashdb-debug "$run_dir"
      chmod 2710 "$run_dir"
      export STASHDB_SOCKET="$run_dir/bridge.sock"
      printf '%s\n' "$STASHDB_SOCKET"
-     node --env-file=stashdb.env.local stashdb-bridge.mjs
+     pnpm --silent stashdb:bridge
    )
    ```
 
-4. 服务启动后，仅把输出的 socket 路径交给 agent。调试结束后按 Ctrl+C 停止服务。修改配置后需重新启动。
+3. 看到 `StashDB bridge ready` 后，仅把输出的 socket 路径交给 agent。调试结束后按 Ctrl+C 停止服务。修改配置后需重新启动。
 
 ## agent 发起请求
 

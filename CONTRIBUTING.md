@@ -30,9 +30,18 @@ pnpm build
 
 使用已有 MCP 会话验证真实账号，见[用 Playwright 测试真实 115Master 文件页](docs/development/playwright-115.md)。
 
-开发者可在本地配置 StashDB，让 agent [调试 GraphQL 查询和写入](docs/development/stashdb.md)。
+### 影片外部源调试
 
-要用本地环境变量验证 ThePornDB 令牌或按视频指纹查询影片，见 [ThePornDB 本地调试](docs/development/theporndb.md)。
+在仓库根目录运行以下命令，按需填写 `.env.local` 中的变量。已有该文件时，参照 [`.env.example`](.env.example) 补齐缺少的字段。旧版用户目录下的配置需手动迁移。
+
+```bash
+(umask 077 && cp -n .env.example .env.local)
+```
+
+- [StashDB](docs/development/stashdb.md) 由开发者启动桥接，供 agent 通过本机 socket 查询和写入。
+- [ThePornDB](docs/development/theporndb.md) 可在命令行验证令牌或按视频指纹查询影片。
+
+同名进程环境变量优先。`.env.local` 已由 Git 忽略，配置与浏览器偏好设置相互独立。请勿给密钥加上 `VITE_` 前缀。
 
 ## libmedia 播放内核
 

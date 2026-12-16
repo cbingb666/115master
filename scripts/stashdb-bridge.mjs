@@ -2,16 +2,18 @@ import { Buffer } from 'node:buffer'
 import { createServer } from 'node:http'
 import { isAbsolute } from 'node:path'
 import process from 'node:process'
+import { DEFAULT_STASHDB_CONFIG } from '../apps/monkey/src/preferences/stashDB.ts'
+import { readLocalEnv } from './local-env.mjs'
 
 const requestLimit = 64 * 1024
 const responseLimit = 4 * 1024 * 1024
 const requestFields = new Set(['query', 'variables', 'operationName'])
 
 function readConfig() {
-  const endpoint = process.env.STASHDB_ENDPOINT?.trim()
-  const apiKey = process.env.STASHDB_API_KEY?.trim()
+  const { STASHDB_ENDPOINT, STASHDB_API_KEY: apiKey } = readLocalEnv(['STASHDB_ENDPOINT', 'STASHDB_API_KEY'])
+  const endpoint = STASHDB_ENDPOINT || DEFAULT_STASHDB_CONFIG.endpoint
   const socketPath = process.env.STASHDB_SOCKET
-  const authority = /^https?:\/\/([^/?#\\\s]+)/i.exec(endpoint ?? '')?.[1]
+  const authority = /^https?:\/\/([^/?#\\\s]+)/i.exec(endpoint)?.[1]
   if (!apiKey || !socketPath || !isAbsolute(socketPath) || !authority || authority.includes('@'))
     throw new Error('Missing or invalid bridge configuration')
 
