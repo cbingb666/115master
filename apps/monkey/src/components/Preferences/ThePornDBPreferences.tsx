@@ -1,6 +1,6 @@
 import { Button, FieldGroup } from '@115master/ui'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref, shallowRef, useId } from 'vue'
-import { DEFAULT_THEPORNDB_CONFIG, readThePornDB, saveThePornDB } from '@/preferences/thePornDB'
+import { DEFAULT_THEPORNDB_CONFIG, getEffectiveThePornDBConfig, readThePornDB, saveThePornDB } from '@/preferences/thePornDB'
 import { createThePornDBClient } from '@/utils/thePornDB'
 import { PreferenceHelp } from './PreferenceHelp'
 import { SourceApiKeyField } from './SourceApiKeyField'
@@ -20,7 +20,7 @@ export default defineComponent({
   setup() {
     const persisted = readThePornDB()
     const saved = shallowRef(persisted ?? DEFAULT_THEPORNDB_CONFIG)
-    const apiKey = ref(saved.value.apiKey)
+    const apiKey = ref(getEffectiveThePornDBConfig(persisted).apiKey)
     const showKey = ref(false)
     const connection = shallowRef<ConnectionState>()
     const feedback = ref<{ message: string, error?: boolean }>()
@@ -82,7 +82,7 @@ export default defineComponent({
       if (result.status === 'changed')
         clearConnection()
       saved.value = result.config
-      apiKey.value = saved.value.apiKey
+      apiKey.value = getEffectiveThePornDBConfig(result.config).apiKey
       showKey.value = false
       feedback.value = result.status === 'saved'
         ? { message: 'ThePornDB 配置已保存。' }

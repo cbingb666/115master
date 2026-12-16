@@ -30,3 +30,12 @@ export function normalizeStashDBConfig(stored?: unknown): StashDBConfig {
   }
   return { ...DEFAULT_STASHDB_CONFIG }
 }
+
+export function getEffectiveStashDBConfig(config: Readonly<StashDBConfig>): Readonly<StashDBConfig> {
+  if (config.apiKey || !import.meta.env.DEV)
+    return config
+
+  const apiKey = import.meta.env.STASHDB_API_KEY?.trim()
+  const endpoint = normalizeStashDBEndpoint(import.meta.env.STASHDB_ENDPOINT || DEFAULT_STASHDB_CONFIG.endpoint)
+  return apiKey && config.endpoint === endpoint ? { endpoint, apiKey } : config
+}

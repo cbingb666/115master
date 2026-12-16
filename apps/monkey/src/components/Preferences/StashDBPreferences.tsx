@@ -2,7 +2,7 @@ import type { FieldRowSlotProps } from '@115master/ui'
 import type { StashDBConfig } from '@/preferences/stashDB'
 import { Button, FieldGroup, FieldRow, Input } from '@115master/ui'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref, shallowRef, useId } from 'vue'
-import { DEFAULT_STASHDB_CONFIG, normalizeStashDBEndpoint } from '@/preferences/stashDB'
+import { DEFAULT_STASHDB_CONFIG, getEffectiveStashDBConfig, normalizeStashDBEndpoint } from '@/preferences/stashDB'
 import { createStashDBClient } from '@/utils/stashDB'
 import { userSettings } from '@/utils/userSettings'
 import { PreferenceHelp } from './PreferenceHelp'
@@ -24,6 +24,7 @@ export default defineComponent({
     const saved = shallowRef<StashDBConfig>(DEFAULT_STASHDB_CONFIG)
     const endpoint = ref(saved.value.endpoint)
     const apiKey = ref(saved.value.apiKey)
+    let prefilled = false
     const showKey = ref(false)
     const endpointError = ref('')
     const connection = shallowRef<ConnectionState>()
@@ -34,7 +35,8 @@ export default defineComponent({
     function showSaved(config: StashDBConfig) {
       saved.value = config
       endpoint.value = config.endpoint
-      apiKey.value = config.apiKey
+      apiKey.value = getEffectiveStashDBConfig(config).apiKey
+      prefilled = apiKey.value !== config.apiKey
       showKey.value = false
       endpointError.value = ''
     }
@@ -59,6 +61,10 @@ export default defineComponent({
     onBeforeUnmount(resetFeedback)
 
     function editEndpoint(value: string) {
+      if (prefilled && normalizeStashDBEndpoint(value) !== saved.value.endpoint) {
+        prefilled = false
+        apiKey.value = ''
+      }
       endpoint.value = value
       showKey.value = false
       endpointError.value = ''
@@ -172,6 +178,7 @@ export default defineComponent({
             visible={showKey.value}
             describedBy={keyDescription.value ? keyDescriptionId : undefined}
             onEdit={(value) => {
+              prefilled = false
               apiKey.value = value
               resetFeedback()
             }}

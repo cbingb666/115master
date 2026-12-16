@@ -22,6 +22,13 @@ export function readThePornDB() {
   }
 }
 
+export function getEffectiveThePornDBConfig(config: Readonly<ThePornDBConfig> | undefined): Readonly<ThePornDBConfig> {
+  if (!config || config.apiKey || !import.meta.env.DEV)
+    return config ?? DEFAULT_THEPORNDB_CONFIG
+
+  return normalize(import.meta.env.THEPORNDB_API_KEY)
+}
+
 export function saveThePornDB(expected: ThePornDBConfig, draft: ThePornDBConfig) {
   const current = readThePornDB()
   if (!current)

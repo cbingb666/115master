@@ -41,7 +41,9 @@ pnpm build
 - [StashDB](docs/development/stashdb.md) 通过 `pnpm --silent stashdb` 执行授权的 GraphQL 查询和写入。
 - [ThePornDB](docs/development/theporndb.md) 可在命令行验证令牌或按视频指纹查询影片。
 
-同名进程环境变量优先。`.env.local` 已由 Git 忽略，配置与浏览器偏好设置相互独立。请勿给密钥加上 `VITE_` 前缀。
+同名进程环境变量优先。`.env.local` 已由 Git 忽略。请勿给密钥加上 `VITE_` 前缀。
+
+`pnpm dev` 下，偏好设置和播放器优先使用已保存的密钥，缺少时直接使用 `STASHDB_API_KEY` 或 `THEPORNDB_API_KEY`，无需手动保存。StashDB 的 Endpoint 需与本地配置一致。配置密钥后，开发模块会包含密钥，开发服务仅监听本机。
 
 ## libmedia 播放内核
 
