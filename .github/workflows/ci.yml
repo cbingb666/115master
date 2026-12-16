@@ -129,6 +129,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - run: pnpm build
+      - run: pnpm --filter @115master/monkey build:cdn
+      - run: bash .github/scripts/cdn-vendor.sh --check
 
   pr-test-build:
     name: Upload PR Test Build

@@ -12,6 +12,12 @@
     "url": "https://github.com/cbingb666/115master.git",
     "directory": "/packages/player-features"
   },
+  "imports": {
+    "#subtitle-detector": {
+      "development": "./src/subtitle/detector.ts",
+      "default": "./dist/subtitle/detector.js"
+    }
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
