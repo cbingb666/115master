@@ -1,5 +1,11 @@
 # @115master/monkey
 
+## 2.2.1
+
+### Patch Changes
+
+- [`12487a3`](https://github.com/cbingb666/115master/commit/12487a3dc6cd54168274e1a8ce14b59090c3f9e1) Thanks [@cbingb666](https://github.com/cbingb666)! - fix(monkey): 修复 Tampermonkey 下上传时点击「选择文件」报错的问题（#474）。分片响应缺少 ETag 时，核对服务端分片与本地内容，一致后继续上传。续传时重新核验旧断点中的分片，无法确认一致时提供「重新上传」入口（#469）。正式版通过 jsDelivr 加载 MP4、ASS 和用到的 Zod 接口，按需加载字幕编码检测库（#467）。
+
 ## 2.2.0
 
 ### Minor Changes
