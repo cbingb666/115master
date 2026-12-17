@@ -19,6 +19,8 @@ export enum Drive115ErrorCode {
   NetworkError = -1,
   /** 上传服务明确拒绝请求，重复发送不能解决。 */
   UploadRejected = -2,
+  /** 续传时无法核实已存分片，需由用户决定是否另起上传。 */
+  UnverifiedUploadPart = -3,
 }
 
 export interface Drive115ErrorOptions {

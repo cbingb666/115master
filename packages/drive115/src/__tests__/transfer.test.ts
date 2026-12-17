@@ -1,7 +1,7 @@
 import type { IRequest } from '@115master/shared'
 import type { Drive115CoreDeps } from '../core/deps.ts'
 import { Buffer } from 'node:buffer'
-import { createDecipheriv } from 'node:crypto'
+import { createDecipheriv, createHash } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 import { UploadApiClient } from '../clients/upload/client.ts'
 import { BlobFileSource, MultipartUpload } from '../clients/upload/multipart-upload.ts'
@@ -100,6 +100,138 @@ it('transfers parts to the server-assigned object and waits for registration', a
   }
   expect(request.mock.calls[4][0]).toContain('/server/object?')
   expect(new Headers(request.mock.calls[5][1]?.headers).get('x-oss-callback')).toBe(btoa(initialized.callback.callback))
+})
+
+function missingPartHeader() {
+  const { client, request } = server()
+  const bytes = new Uint8Array(8 * 1024 * 1024 + 3)
+  const source = new BlobFileSource(new Blob([bytes]))
+  const progress: number[] = []
+  const upload = new MultipartUpload({
+    source,
+    filename: 'test.dmg',
+    userid: '1',
+    target: 'U_1_42',
+    client,
+    onProgress: ({ completed }) => {
+      if (upload.state === 'uploading')
+        progress.push(completed)
+    },
+  })
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
+  request.mockResolvedValueOnce(Response.json(initialized))
+  request.mockResolvedValueOnce(Response.json(credentials))
+  request.mockResolvedValueOnce(new Response('<UploadId>session</UploadId>'))
+  request.mockResolvedValueOnce(new Response('', { headers: { ETag: '"one"' } }))
+  request.mockResolvedValueOnce(new Response(''))
+  const registration = { state: true, data: { pick_code: 'final', file_id: '900', sha1: createHash('sha1').update(bytes).digest('hex'), file_size: String(source.size), cid: '42' } }
+  return { upload, request, progress, registration, source }
+}
+
+it('confirms a missing PUT ETag from the same upload without replaying or double-counting parts', async () => {
+  const { upload, request, progress, registration, source } = missingPartHeader()
+  request.mockResolvedValueOnce(new Response('<ListPartsResult><UploadId>session</UploadId><Part><PartNumber>2</PartNumber><Size>3</Size><ETag>&quot;693E9AF84D3DFCC71E640E005BDC5E2E&quot;</ETag></Part><IsTruncated>false</IsTruncated></ListPartsResult>'))
+  request.mockResolvedValueOnce(Response.json(registration))
+  const started = upload.start()
+  await expect(upload.start()).rejects.toThrow('重复启动')
+  await expect(started).resolves.toMatchObject({ pickcode: 'final', instant: false })
+  expect(progress).toEqual([0, 8388608, source.size])
+  expect(request.mock.calls.slice(4).map(([, options]) => options?.method)).toEqual(['PUT', 'PUT', 'GET', 'POST'])
+  const query = new URL(request.mock.calls[6][0]).searchParams
+  expect(query.get('uploadId')).toBe('session')
+  expect(query.get('part-number-marker')).toBe('1')
+  expect(request.mock.calls[7][1]?.body).toBe('<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>"one"</ETag></Part><Part><PartNumber>2</PartNumber><ETag>"693E9AF84D3DFCC71E640E005BDC5E2E"</ETag></Part></CompleteMultipartUpload>')
+})
+
+it.each([
+  '<Part><PartNumber>1</PartNumber><Size>8388608</Size><ETag>one</ETag></Part>',
+  '<Part><PartNumber>2</PartNumber><Size>2</Size><ETag>693e9af84d3dfcc71e640e005bdc5e2e</ETag></Part>',
+  '<Part><PartNumber>2</PartNumber><Size>3</Size><ETag>  </ETag></Part>',
+  '<UploadId>other</UploadId><Part><PartNumber>2</PartNumber><Size>3</Size><ETag>693e9af84d3dfcc71e640e005bdc5e2e</ETag></Part>',
+])('preserves confirmed progress and skips completion without a valid part: %s', async (record) => {
+  const { upload, request, progress } = missingPartHeader()
+  request.mockResolvedValueOnce(new Response(`<ListPartsResult>${record}<IsTruncated>false</IsTruncated></ListPartsResult>`))
+  await expect(upload.start()).rejects.toThrow(/分片/)
+  expect(upload.state).toBe('failed')
+  expect(upload.session).toMatchObject({ phase: 'uploading', parts: [{ partNumber: 1, size: 8388608, etag: '"one"' }] })
+  expect(progress).toEqual([0, 8388608])
+  expect(request.mock.calls.slice(4).map(([, options]) => options?.method)).toEqual(['PUT', 'PUT', 'GET'])
+})
+
+it.each([createHash('md5').update('abc').digest('hex'), 'opaque'])('does not merge an unverified same-size part on lookup or retry: %s', async (etag) => {
+  const { upload, request, progress, registration } = missingPartHeader()
+  const xml = `<ListPartsResult><UploadId>session</UploadId><Part><PartNumber>2</PartNumber><Size>3</Size><ETag>"${etag}"</ETag></Part><IsTruncated>false</IsTruncated></ListPartsResult>`
+  request.mockResolvedValueOnce(new Response(xml))
+  request.mockResolvedValue(Response.json(registration))
+  await expect(upload.start()).rejects.toThrow('分片')
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
+  request.mockResolvedValueOnce(Response.json(credentials))
+  const first = '<Part><PartNumber>1</PartNumber><Size>8388608</Size><ETag>"one"</ETag></Part>'
+  request.mockResolvedValueOnce(new Response(xml.replace('<Part>', `${first}<Part>`)))
+  await expect(upload.start()).rejects.toThrow('分片')
+  expect(progress).toEqual([0, 8388608])
+  expect(upload.session).toMatchObject({ phase: 'uploading', parts: [{ partNumber: 1, etag: '"one"' }] })
+  expect(request.mock.calls.some(([, options]) => new Headers(options?.headers).has('x-oss-callback'))).toBe(false)
+})
+
+it.each([createHash('md5').update('xyz').digest('hex'), 'opaque'])('rechecks a matching ETag from a legacy checkpoint before merging: %s', async (etag) => {
+  const { client, request } = server()
+  const source = new BlobFileSource(new Blob(['abc']))
+  const session = {
+    version: 1 as const,
+    filename: 'a.txt',
+    filesize: source.size,
+    userid: '1',
+    target: 'U_1_42',
+    sha1: await MultipartUpload.fingerprint(source),
+    bucket: 'bucket',
+    object: 'server/object',
+    pickcode: 'pending',
+    callback: initialized.callback,
+    uploadId: 'session',
+    partSize: 8388608,
+    parts: [{ partNumber: 1, size: source.size, etag }],
+    phase: 'uploading' as const,
+  }
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
+  request.mockResolvedValueOnce(Response.json(credentials))
+  request.mockResolvedValueOnce(new Response(`<ListPartsResult><UploadId>session</UploadId><Part><PartNumber>1</PartNumber><Size>3</Size><ETag>${etag}</ETag></Part></ListPartsResult>`))
+  request.mockResolvedValueOnce(Response.json({ state: true, data: { file_id: '900', pick_code: 'final', sha1: session.sha1, file_size: '3', cid: '42' } }))
+  const checkpoint = vi.fn()
+  const upload = await MultipartUpload.resume(session, source, client, { onCheckpoint: checkpoint })
+  await expect(upload.start()).rejects.toThrow('分片')
+  expect(upload.state).toBe('failed')
+  expect(upload.parts).toEqual([])
+  expect(checkpoint).toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'uploading', parts: [] }))
+  expect(request.mock.calls.slice(2).map(([, options]) => options?.method)).toEqual(['GET'])
+})
+
+it('ignores a successful part lookup that arrives after pause', async () => {
+  const { upload, request, progress } = missingPartHeader()
+  request.mockImplementationOnce(async () => {
+    void upload.pause()
+    return new Response('<ListPartsResult><Part><PartNumber>2</PartNumber><Size>3</Size><ETag>693e9af84d3dfcc71e640e005bdc5e2e</ETag></Part></ListPartsResult>')
+  })
+  await expect(upload.start()).rejects.toThrow()
+  expect(upload.state).toBe('paused')
+  expect(upload.parts.map(part => part.partNumber)).toEqual([1])
+  expect(progress).toEqual([0, 8388608])
+  expect(request.mock.calls.at(-1)?.[1]?.signal?.aborted).toBe(true)
+})
+
+it('propagates a failed ETag lookup and resumes from the server without replaying confirmed parts', async () => {
+  const { upload, request, progress, registration, source } = missingPartHeader()
+  request.mockResolvedValueOnce(new Response('<Error><Code>AccessDenied</Code></Error>', { status: 403 }))
+  await expect(upload.start()).rejects.toMatchObject({ statusCode: 403, ossCode: 'AccessDenied' })
+  expect(progress).toEqual([0, 8388608])
+  expect(upload.session?.phase).toBe('uploading')
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
+  request.mockResolvedValueOnce(Response.json(credentials))
+  request.mockResolvedValueOnce(new Response('<ListPartsResult><Part><PartNumber>1</PartNumber><Size>8388608</Size><ETag>"one"</ETag></Part><Part><PartNumber>2</PartNumber><Size>3</Size><ETag>693e9af84d3dfcc71e640e005bdc5e2e</ETag></Part><IsTruncated>false</IsTruncated></ListPartsResult>'))
+  request.mockResolvedValueOnce(Response.json(registration))
+  await expect(upload.start()).resolves.toMatchObject({ pickcode: 'final' })
+  expect(progress).toEqual([0, 8388608, source.size])
+  expect(request.mock.calls.filter(([, options]) => options?.method === 'PUT')).toHaveLength(2)
 })
 
 it('enables server SHA-1 verification before transferring sequential parts', async () => {

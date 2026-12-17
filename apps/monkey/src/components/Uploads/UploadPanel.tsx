@@ -262,7 +262,7 @@ const UploadPanel = defineComponent({
       if (task.uncertain)
         return '暂时无法确认文件是否已保存到网盘，请核对结果。'
       if (task.remedy === 'restart')
-        return '上传会话已失效，请重新上传。'
+        return '当前上传会话无法继续。'
       if (task.remedy === 'relogin')
         return '登录已失效，请重新登录后重试。'
       if (task.remedy === 'verify')

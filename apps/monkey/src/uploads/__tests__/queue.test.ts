@@ -499,11 +499,45 @@ it('resumes the saved multipart session automatically and reuses server-confirme
   request.mockClear()
   request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
   request.mockResolvedValueOnce(Response.json({ AccessKeyId: 'id', AccessKeySecret: 'secret', SecurityToken: 'token', Expiration: '2099-01-01T00:00:00Z' }))
-  request.mockResolvedValueOnce(new Response('<ListPartsResult><Part><PartNumber>1</PartNumber><Size>3</Size><ETag>part</ETag></Part><IsTruncated>false</IsTruncated></ListPartsResult>'))
+  request.mockResolvedValueOnce(new Response('<ListPartsResult><Part><PartNumber>1</PartNumber><Size>3</Size><ETag>"900150983CD24FB0D6963F7D28E17F72"</ETag></Part><IsTruncated>false</IsTruncated></ListPartsResult>'))
   request.mockResolvedValueOnce(Response.json({ state: true, data: { pick_code: 'resumed', file_id: '900', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', file_size: '3', cid: '42' } }))
   await restored.run()
   expect(restored.tasks[0]).toMatchObject({ status: 'completed', pickcode: 'resumed', session: { uploadId: 'saved-session' } })
   expect(request.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(false)
+})
+
+it('offers an explicit restart when a retry still cannot verify an opaque part', async () => {
+  const { queue, request } = fixture()
+  const account = { user_id: '1', userkey: 'key' }
+  const token = { AccessKeyId: 'id', AccessKeySecret: 'secret', SecurityToken: 'token', Expiration: '2099-01-01T00:00:00Z' }
+  const listing = '<ListPartsResult><UploadId>session</UploadId><Part><PartNumber>1</PartNumber><Size>3</Size><ETag>"opaque"</ETag></Part></ListPartsResult>'
+  request.mockResolvedValueOnce(Response.json(account))
+  request.mockResolvedValueOnce(Response.json({ status: 1, pickcode: 'pending', bucket: 'bucket', object: 'server-object', callback: { callback: '{}', callback_var: '{}' } }))
+  request.mockResolvedValueOnce(Response.json(token))
+  request.mockResolvedValueOnce(new Response('<UploadId>session</UploadId>'))
+  request.mockResolvedValueOnce(new Response(''))
+  request.mockResolvedValueOnce(new Response(listing))
+  await queue.enqueue([{ path: 'b.txt', file: new File(['abc'], 'b.txt') }], '42')
+  await queue.run()
+  const { id } = queue.tasks[0]
+  expect(queue.tasks[0]).toMatchObject({ status: 'failed', completed: 0, remedy: 'retry' })
+
+  request.mockResolvedValueOnce(Response.json(account))
+  request.mockResolvedValueOnce(Response.json(token))
+  request.mockResolvedValueOnce(new Response(listing))
+  await queue.resume(id, 'failed')
+  await queue.run()
+  expect(queue.tasks[0]).toMatchObject({ status: 'failed', completed: 0, remedy: 'restart', restartable: true })
+  await queue.resume(undefined, 'failed')
+  expect(queue.tasks[0].status).toBe('failed')
+  expect(request.mock.calls.filter(([url]) => new URL(url).searchParams.has('uploadId')).map(([, options]) => options?.method)).toEqual(['PUT', 'GET', 'GET'])
+
+  request.mockResolvedValueOnce(Response.json(account))
+  request.mockResolvedValueOnce(Response.json(token))
+  request.mockResolvedValueOnce(new Response(''))
+  await expect(queue.restart(id)).resolves.toBe(true)
+  expect(request.mock.lastCall?.[1]?.method).toBe('DELETE')
+  expect(queue.tasks).toMatchObject([{ status: 'cancelled' }, { status: 'queued', target: '42', name: 'b.txt' }])
 })
 
 it('allows pausing while the remembered file is being opened and never uploads after the pause', async () => {

@@ -640,7 +640,10 @@ export class UploadQueue {
         task.error = task.status === 'failed' ? error instanceof Error ? error.message : String(error) : undefined
         const failure = Core.toDrive115Error(error)
         task.uncertain = (task.status === 'failed' && task.session?.phase === 'registering') || task.uncertain
-        task.remedy = failure.action === 'relogin' || failure.action === 'verify' ? failure.action : task.uncertain ? 'check' : failure.statusCode === 404 && task.session ? 'restart' : 'retry'
+        const unverifiedPart = failure.code === Core.Drive115ErrorCode.UnverifiedUploadPart
+        if (unverifiedPart && task.session)
+          task.completed = task.session.parts.reduce((sum, part) => sum + part.size, 0)
+        task.remedy = failure.action === 'relogin' || failure.action === 'verify' ? failure.action : task.uncertain ? 'check' : (failure.statusCode === 404 || unverifiedPart) && task.session ? 'restart' : 'retry'
       }
       finally {
         this.active.delete(task.id)
