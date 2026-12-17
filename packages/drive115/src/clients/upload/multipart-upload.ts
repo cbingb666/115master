@@ -10,7 +10,13 @@ import { MAX_UPLOAD_PAGINATION_PAGES, uploadPaginationSignal } from './paginatio
 export type UploadState = 'idle' | 'hashing' | 'uploading' | 'registering' | 'paused' | 'failed' | 'completed' | 'aborted'
 export type UploadStage = 'hashing' | 'initializing' | 'creating-multipart' | 'uploading' | 'registering'
 export interface Progress { completed: number, total: number, percent: number }
-export interface PartState { partNumber: number, size: number, etag: string }
+export interface PartState {
+  partNumber: number
+  size: number
+  etag: string
+  /** 直接收到 PUT 回执或已核对分片摘要。旧断点可能存有未经核验的列表记录。 */
+  confirmed?: true
+}
 export interface UploadSession {
   version: 1
   filename: string
@@ -66,11 +72,10 @@ interface Options {
 }
 
 /** 同一片号可被覆盖。没有本地回执时，按 OSS UploadPart 的分片 MD5 核对列表中的 ETag。 */
-function verifyListedPart(part: PartState, data: Uint8Array) {
+function matchesListedPart(part: PartState, data: Uint8Array) {
   const digest = bytesToHex(md5(data))
   const etag = part.etag.toLowerCase()
-  if (etag !== digest && etag !== `"${digest}"`)
-    throw new Drive115Error('无法确认服务端分片与本地文件一致', Drive115ErrorCode.DecodeError)
+  return etag === digest || etag === `"${digest}"`
 }
 
 export class MultipartUpload {
@@ -315,10 +320,16 @@ export class MultipartUpload {
     }
     if (restore) {
       const parts = await listParts()
-      const saved = new Map(session.parts.map(part => [part.partNumber, part.etag]))
+      const saved = new Map(session.parts.map(part => [part.partNumber, part]))
       for (const part of parts) {
-        if (saved.get(part.partNumber) !== part.etag)
-          verifyListedPart(part, await readPart(part.partNumber))
+        const receipt = saved.get(part.partNumber)
+        const confirmed = receipt?.confirmed === true && receipt.size === part.size && receipt.etag === part.etag
+        if (!confirmed && !matchesListedPart(part, await readPart(part.partNumber))) {
+          session.parts = parts.filter(item => item.confirmed)
+          await this.save()
+          throw new Drive115Error('无法确认服务端分片与本地文件一致，请重新上传', Drive115ErrorCode.UnverifiedUploadPart)
+        }
+        part.confirmed = true
       }
       session.parts = parts
       await this.save()
@@ -358,10 +369,11 @@ export class MultipartUpload {
         const part = (await listParts(number - 1)).find(part => part.partNumber === number)
         if (!part)
           throw new Drive115Error('分片响应缺少 ETag', Drive115ErrorCode.DecodeError)
-        verifyListedPart(part, data)
+        if (!matchesListedPart(part, data))
+          throw new Drive115Error('无法确认服务端分片与本地文件一致', Drive115ErrorCode.DecodeError)
         etag = part.etag
       }
-      session.parts.push({ partNumber: number, size: data.length, etag })
+      session.parts.push({ partNumber: number, size: data.length, etag, confirmed: true })
       await this.save()
       const completed = session.parts.reduce((sum, part) => sum + part.size, 0)
       this.onProgress?.({ completed, total: session.filesize, percent: session.filesize ? completed / session.filesize * 100 : 100 })
