@@ -506,6 +506,40 @@ it('resumes the saved multipart session automatically and reuses server-confirme
   expect(request.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(false)
 })
 
+it('offers an explicit restart when a retry still cannot verify an opaque part', async () => {
+  const { queue, request } = fixture()
+  const account = { user_id: '1', userkey: 'key' }
+  const token = { AccessKeyId: 'id', AccessKeySecret: 'secret', SecurityToken: 'token', Expiration: '2099-01-01T00:00:00Z' }
+  const listing = '<ListPartsResult><UploadId>session</UploadId><Part><PartNumber>1</PartNumber><Size>3</Size><ETag>"opaque"</ETag></Part></ListPartsResult>'
+  request.mockResolvedValueOnce(Response.json(account))
+  request.mockResolvedValueOnce(Response.json({ status: 1, pickcode: 'pending', bucket: 'bucket', object: 'server-object', callback: { callback: '{}', callback_var: '{}' } }))
+  request.mockResolvedValueOnce(Response.json(token))
+  request.mockResolvedValueOnce(new Response('<UploadId>session</UploadId>'))
+  request.mockResolvedValueOnce(new Response(''))
+  request.mockResolvedValueOnce(new Response(listing))
+  await queue.enqueue([{ path: 'b.txt', file: new File(['abc'], 'b.txt') }], '42')
+  await queue.run()
+  const { id } = queue.tasks[0]
+  expect(queue.tasks[0]).toMatchObject({ status: 'failed', completed: 0, remedy: 'retry' })
+
+  request.mockResolvedValueOnce(Response.json(account))
+  request.mockResolvedValueOnce(Response.json(token))
+  request.mockResolvedValueOnce(new Response(listing))
+  await queue.resume(id, 'failed')
+  await queue.run()
+  expect(queue.tasks[0]).toMatchObject({ status: 'failed', completed: 0, remedy: 'restart', restartable: true })
+  await queue.resume(undefined, 'failed')
+  expect(queue.tasks[0].status).toBe('failed')
+  expect(request.mock.calls.filter(([url]) => new URL(url).searchParams.has('uploadId')).map(([, options]) => options?.method)).toEqual(['PUT', 'GET', 'GET'])
+
+  request.mockResolvedValueOnce(Response.json(account))
+  request.mockResolvedValueOnce(Response.json(token))
+  request.mockResolvedValueOnce(new Response(''))
+  await expect(queue.restart(id)).resolves.toBe(true)
+  expect(request.mock.lastCall?.[1]?.method).toBe('DELETE')
+  expect(queue.tasks).toMatchObject([{ status: 'cancelled' }, { status: 'queued', target: '42', name: 'b.txt' }])
+})
+
 it('allows pausing while the remembered file is being opened and never uploads after the pause', async () => {
   const { queue, request, storage, directory, client, sources } = fixture()
   const file = new File(['abc'], 'b.txt', { lastModified: 100 })

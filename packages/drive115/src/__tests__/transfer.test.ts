@@ -166,11 +166,44 @@ it.each([createHash('md5').update('abc').digest('hex'), 'opaque'])('does not mer
   await expect(upload.start()).rejects.toThrow('分片')
   request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
   request.mockResolvedValueOnce(Response.json(credentials))
-  request.mockResolvedValueOnce(new Response(xml))
+  const first = '<Part><PartNumber>1</PartNumber><Size>8388608</Size><ETag>"one"</ETag></Part>'
+  request.mockResolvedValueOnce(new Response(xml.replace('<Part>', `${first}<Part>`)))
   await expect(upload.start()).rejects.toThrow('分片')
   expect(progress).toEqual([0, 8388608])
   expect(upload.session).toMatchObject({ phase: 'uploading', parts: [{ partNumber: 1, etag: '"one"' }] })
   expect(request.mock.calls.some(([, options]) => new Headers(options?.headers).has('x-oss-callback'))).toBe(false)
+})
+
+it.each([createHash('md5').update('xyz').digest('hex'), 'opaque'])('rechecks a matching ETag from a legacy checkpoint before merging: %s', async (etag) => {
+  const { client, request } = server()
+  const source = new BlobFileSource(new Blob(['abc']))
+  const session = {
+    version: 1 as const,
+    filename: 'a.txt',
+    filesize: source.size,
+    userid: '1',
+    target: 'U_1_42',
+    sha1: await MultipartUpload.fingerprint(source),
+    bucket: 'bucket',
+    object: 'server/object',
+    pickcode: 'pending',
+    callback: initialized.callback,
+    uploadId: 'session',
+    partSize: 8388608,
+    parts: [{ partNumber: 1, size: source.size, etag }],
+    phase: 'uploading' as const,
+  }
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'test-key' }))
+  request.mockResolvedValueOnce(Response.json(credentials))
+  request.mockResolvedValueOnce(new Response(`<ListPartsResult><UploadId>session</UploadId><Part><PartNumber>1</PartNumber><Size>3</Size><ETag>${etag}</ETag></Part></ListPartsResult>`))
+  request.mockResolvedValueOnce(Response.json({ state: true, data: { file_id: '900', pick_code: 'final', sha1: session.sha1, file_size: '3', cid: '42' } }))
+  const checkpoint = vi.fn()
+  const upload = await MultipartUpload.resume(session, source, client, { onCheckpoint: checkpoint })
+  await expect(upload.start()).rejects.toThrow('分片')
+  expect(upload.state).toBe('failed')
+  expect(upload.parts).toEqual([])
+  expect(checkpoint).toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'uploading', parts: [] }))
+  expect(request.mock.calls.slice(2).map(([, options]) => options?.method)).toEqual(['GET'])
 })
 
 it('ignores a successful part lookup that arrives after pause', async () => {
