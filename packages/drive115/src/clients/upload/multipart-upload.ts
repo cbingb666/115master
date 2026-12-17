@@ -1,5 +1,6 @@
 import type { UploadApiClient } from './client.ts'
 import type { Initialized, RegisteredUpload, SampleCompleteUpload, StsToken } from './res.ts'
+import { md5 } from '@noble/hashes/legacy'
 import { sha1 } from '@noble/hashes/sha1'
 import { bytesToHex } from '@noble/hashes/utils'
 import { Drive115Error, Drive115ErrorCode, toDrive115Error } from '../../core/error.ts'
@@ -62,6 +63,14 @@ interface Options {
   onCheckpoint?: (session: UploadSession) => Promise<void> | void
   onFingerprint?: (hash: string) => Promise<void> | void
   expectedSha1?: string
+}
+
+/** 同一片号可被覆盖。没有本地回执时，按 OSS UploadPart 的分片 MD5 核对列表中的 ETag。 */
+function verifyListedPart(part: PartState, data: Uint8Array) {
+  const digest = bytesToHex(md5(data))
+  const etag = part.etag.toLowerCase()
+  if (etag !== digest && etag !== `"${digest}"`)
+    throw new Drive115Error('无法确认服务端分片与本地文件一致', Drive115ErrorCode.DecodeError)
 }
 
 export class MultipartUpload {
@@ -262,11 +271,21 @@ export class MultipartUpload {
     const signal = this.controller.signal
     const count = Math.max(1, Math.ceil(session.filesize / session.partSize))
     await this.options.onStage?.('uploading')
-    if (restore) {
+    const readPart = async (number: number) => {
+      signal.throwIfAborted()
+      const offset = (number - 1) * session.partSize
+      const length = Math.min(session.partSize, session.filesize - offset)
+      const data = await this.options.source.read(offset, length)
+      signal.throwIfAborted()
+      if (data.length !== length)
+        throw new Drive115Error('本地文件读取不完整', Drive115ErrorCode.DecodeError)
+      return data
+    }
+    const listParts = async (after = 0) => {
       const parts: PartState[] = []
       const seen = new Set<number>()
       const paginationSignal = uploadPaginationSignal(signal)
-      let marker = ''
+      let marker = after ? String(after) : ''
       let page = 0
       do {
         if (page++ >= MAX_UPLOAD_PAGINATION_PAGES)
@@ -275,10 +294,13 @@ export class MultipartUpload {
         const response = await this.options.client.transfer(session, credentials, 'GET', { uploadId: session.uploadId, ...(marker ? { 'part-number-marker': marker } : {}) }, { signal: paginationSignal })
         const xml = await response.text()
         paginationSignal.throwIfAborted()
+        const uploadId = xml.match(/<UploadId>([^<]*)<\/UploadId>/)?.[1]
+        if (uploadId !== undefined && uploadId !== session.uploadId)
+          throw new Drive115Error('分片会话标识不匹配', Drive115ErrorCode.DecodeError)
         for (const match of xml.matchAll(/<Part>([\s\S]*?)<\/Part>/g)) {
           const number = Number(match[1].match(/<PartNumber>(\d+)<\/PartNumber>/)?.[1])
           const size = Number(match[1].match(/<Size>(\d+)<\/Size>/)?.[1])
-          const etag = match[1].match(/<ETag>([^<]+)<\/ETag>/)?.[1]?.replace(/&quot;/g, '"').replace(/&amp;/g, '&')
+          const etag = match[1].match(/<ETag>([^<]+)<\/ETag>/)?.[1]?.trim().replace(/&quot;/g, '"').replace(/&amp;/g, '&')
           if (!Number.isSafeInteger(number) || number < 1 || number > count || seen.has(number) || size !== Math.min(session.partSize, session.filesize - (number - 1) * session.partSize) || !etag)
             throw new Drive115Error('服务端分片记录无效', Drive115ErrorCode.DecodeError)
           seen.add(number)
@@ -289,6 +311,15 @@ export class MultipartUpload {
           throw new Drive115Error('分片分页响应无效', Drive115ErrorCode.DecodeError)
         marker = next
       } while (marker)
+      return parts
+    }
+    if (restore) {
+      const parts = await listParts()
+      const saved = new Map(session.parts.map(part => [part.partNumber, part.etag]))
+      for (const part of parts) {
+        if (saved.get(part.partNumber) !== part.etag)
+          verifyListedPart(part, await readPart(part.partNumber))
+      }
       session.parts = parts
       await this.save()
     }
@@ -299,12 +330,7 @@ export class MultipartUpload {
       signal.throwIfAborted()
       if (session.parts.some(part => part.partNumber === number))
         continue
-      const offset = (number - 1) * session.partSize
-      const length = Math.min(session.partSize, session.filesize - offset)
-      const data = await this.options.source.read(offset, length)
-      signal.throwIfAborted()
-      if (data.length !== length)
-        throw new Drive115Error('本地文件读取不完整', Drive115ErrorCode.DecodeError)
+      const data = await readPart(number)
       const send = async (): Promise<Response> => {
         for (let attempt = 0; ; attempt++) {
           signal.throwIfAborted()
@@ -327,9 +353,14 @@ export class MultipartUpload {
         }
       }
       const response = await send()
-      const etag = response.headers.get('etag')
-      if (!etag)
-        throw new Drive115Error('分片响应缺少 ETag', Drive115ErrorCode.DecodeError)
+      let etag = response.headers.get('etag')
+      if (!etag) {
+        const part = (await listParts(number - 1)).find(part => part.partNumber === number)
+        if (!part)
+          throw new Drive115Error('分片响应缺少 ETag', Drive115ErrorCode.DecodeError)
+        verifyListedPart(part, data)
+        etag = part.etag
+      }
       session.parts.push({ partNumber: number, size: data.length, etag })
       await this.save()
       const completed = session.parts.reduce((sum, part) => sum + part.size, 0)
