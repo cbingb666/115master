@@ -1,5 +1,6 @@
 import type { UploadEntry } from './queue'
 import type { LocalDirectory, LocalFile } from './sources'
+import { unsafeWindow } from '$'
 import { randomUUID } from '../utils/randomUUID'
 
 /** 一次 drop 必须同步取得 entries，随后才能异步遍历目录。 */
@@ -66,7 +67,7 @@ export async function picked(): Promise<UploadEntry[] | null> {
   const picker = (window as unknown as { showOpenFilePicker?: (options: { multiple: boolean }) => Promise<LocalFile[]> }).showOpenFilePicker
   if (!picker)
     return null
-  const handles = await picker.call(window, { multiple: true })
+  const handles = await picker.call(unsafeWindow ?? window, { multiple: true })
   return Promise.all(handles.map(async (handle) => {
     const file = await handle.getFile()
     return { path: file.name, file, source: { id: randomUUID(), handle, path: [], modified: file.lastModified } }

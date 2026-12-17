@@ -30,13 +30,19 @@ it.each([true, false])('captures mixed dropped handles and keeps one permission 
 
 afterEach(() => vi.unstubAllGlobals())
 
-it('keeps selected file handles and falls back only when the native picker is unavailable', async () => {
+it('opens the picker with the page window, keeps handles and falls back only when unavailable', async () => {
   const file = new File(['abc'], 'a.txt', { lastModified: 100 })
   const handle: LocalFile = { kind: 'file', name: file.name, getFile: async () => file, queryPermission: async () => 'granted', requestPermission: async () => 'granted' }
-  const picker = vi.fn(async () => [handle])
+  const pageWindow = window
+  const picker = vi.fn(async function (this: Window) {
+    if (this !== pageWindow)
+      throw new TypeError('Illegal invocation')
+    return [handle]
+  })
   vi.stubGlobal('showOpenFilePicker', picker)
+  vi.stubGlobal('window', new Proxy(pageWindow, {}))
   const pending = picked()
-  expect(picker).toHaveBeenCalledWith({ multiple: true })
+  expect(picker).toHaveBeenCalledExactlyOnceWith({ multiple: true })
   expect(await pending).toMatchObject([{ path: 'a.txt', file, source: { handle, path: [], modified: 100 } }])
   picker.mockRejectedValueOnce(new DOMException('Cancelled', 'AbortError'))
   await expect(picked()).rejects.toThrow('Cancelled')
