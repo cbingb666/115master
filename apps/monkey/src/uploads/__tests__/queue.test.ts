@@ -499,7 +499,7 @@ it('resumes the saved multipart session automatically and reuses server-confirme
   request.mockClear()
   request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
   request.mockResolvedValueOnce(Response.json({ AccessKeyId: 'id', AccessKeySecret: 'secret', SecurityToken: 'token', Expiration: '2099-01-01T00:00:00Z' }))
-  request.mockResolvedValueOnce(new Response('<ListPartsResult><Part><PartNumber>1</PartNumber><Size>3</Size><ETag>part</ETag></Part><IsTruncated>false</IsTruncated></ListPartsResult>'))
+  request.mockResolvedValueOnce(new Response('<ListPartsResult><Part><PartNumber>1</PartNumber><Size>3</Size><ETag>"900150983CD24FB0D6963F7D28E17F72"</ETag></Part><IsTruncated>false</IsTruncated></ListPartsResult>'))
   request.mockResolvedValueOnce(Response.json({ state: true, data: { pick_code: 'resumed', file_id: '900', sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D', file_size: '3', cid: '42' } }))
   await restored.run()
   expect(restored.tasks[0]).toMatchObject({ status: 'completed', pickcode: 'resumed', session: { uploadId: 'saved-session' } })
