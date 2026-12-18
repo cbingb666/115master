@@ -230,21 +230,39 @@ it('挂载与退场无警告，进度条上方提示展示中文步进秒数与�
   expect(warn).not.toHaveBeenCalled()
 })
 
-it('连按同方向原地累加不重挂载胶囊，反向与超时后重置', async () => {
+it('连按同方向原地累加不重挂载胶囊与文字，改为触发双箭头接力扫光，反向与超时后重置', async () => {
   const { host } = mount()
   await press('ArrowRight')
   const firstPill = host.querySelector('[data-app-player-seek-hint]')
+  const firstLabel = host.querySelector('[data-app-player-seek-hint-label]')
+  const firstSvg = firstPill?.querySelector('svg')
+  expect(firstSvg?.getAttribute('data-wave')).toBe('false')
+
   await vi.advanceTimersByTimeAsync(500)
   await press('ArrowRight')
   const secondPill = host.querySelector('[data-app-player-seek-hint]')
+  const secondLabel = host.querySelector('[data-app-player-seek-hint-label]')
+  const secondSvg = secondPill?.querySelector('svg')
   expect(secondPill).toBe(firstPill)
+  expect(secondLabel).toBe(firstLabel)
+  expect(secondSvg).not.toBe(firstSvg)
+  expect(secondSvg?.getAttribute('data-wave')).toBe('true')
+  expect(secondSvg?.querySelectorAll('path')).toHaveLength(2)
   expect(secondPill?.textContent).toContain('快进 10 秒')
   expect(secondPill?.textContent).toContain('20:10')
 
   await press('ArrowLeft')
   const backwardPill = host.querySelector<HTMLElement>('[data-app-player-seek-hint]')
+  const backwardSvg = backwardPill?.querySelector('svg')
   expect(backwardPill?.dataset.direction).toBe('backward')
+  expect(backwardSvg?.getAttribute('data-wave')).toBe('false')
+  expect(backwardSvg?.classList.contains('rotate-180')).toBe(true)
   expect(backwardPill?.textContent).toContain('快退 5 秒')
+
+  await press('ArrowLeft')
+  const secondBackwardSvg = host.querySelector('[data-app-player-seek-hint] svg')
+  expect(secondBackwardSvg?.getAttribute('data-wave')).toBe('true')
+  expect(secondBackwardSvg?.classList.contains('rotate-180')).toBe(true)
 
   await vi.advanceTimersByTimeAsync(SEEK_FEEDBACK_HOLD_MS + SEEK_FEEDBACK_EXIT_MS)
   await nextTick()
@@ -281,6 +299,8 @@ it('长按快进原地切换为 3× 倍速胶囊，松手、切集与窗口失�
   const ratePill = host.querySelector<HTMLElement>('[data-app-player-seek-hint]')
   expect(ratePill).toBe(seekPill)
   expect(ratePill?.dataset.kind).toBe('rate')
+  expect(ratePill?.querySelector('svg')?.getAttribute('data-wave')).toBe('false')
+  expect(ratePill?.querySelector('[data-pulse]')?.getAttribute('data-pulse')).toBe('true')
   expect(ratePill?.textContent).toContain('3× 倍速')
   expect(host.querySelector('[role="status"]')?.textContent).toBe('快速播放 3 倍')
 

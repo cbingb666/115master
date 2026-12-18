@@ -209,6 +209,7 @@ export default defineComponent({
 
     return () => {
       const current = feedback.value
+      const wave = current?.kind === 'seek' && current.pulse > 0
       return (
         <div class="ui-z-elevated [container-type:inline-size] pointer-events-none absolute inset-0 overflow-hidden">
           <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">
@@ -241,7 +242,13 @@ export default defineComponent({
                   data-pulse={String(current.kind === 'rate' && !current.fading)}
                 >
                   <svg
-                    class={['size-3.5', current.direction === 'backward' && 'rotate-180']}
+                    key={current.pulse}
+                    data-wave={String(wave)}
+                    class={[
+                      'size-3.5 overflow-visible',
+                      current.direction === 'backward' && 'rotate-180',
+                      wave && styles['seek-hint-wave'],
+                    ]}
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
@@ -250,14 +257,11 @@ export default defineComponent({
                     stroke-linejoin="round"
                     focusable="false"
                   >
-                    <path d="M5 7l5 5-5 5" />
-                    <path d="M13 7l5 5-5 5" />
+                    <path class={styles['seek-hint-chevron-1']} d="M5 7l5 5-5 5" />
+                    <path class={styles['seek-hint-chevron-2']} d="M13 7l5 5-5 5" />
                   </svg>
                 </span>
-                <span
-                  key={current.pulse}
-                  class={['tabular-nums', current.pulse > 0 && styles['seek-hint-bump']]}
-                >
+                <span data-app-player-seek-hint-label="" class="tabular-nums">
                   {primaryText.value}
                 </span>
                 {timeText.value && (

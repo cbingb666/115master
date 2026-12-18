@@ -42,8 +42,18 @@
   animation: seek-hint-rate-pulse 640ms ease-in-out infinite;
 }
 
-.seek-hint-bump {
-  animation: seek-hint-bump 170ms var(--ui-ease-settle);
+.seek-hint-chevron-1,
+.seek-hint-chevron-2 {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.seek-hint-wave .seek-hint-chevron-1 {
+  animation: seek-hint-chevron-relay 170ms var(--ui-ease-settle);
+}
+
+.seek-hint-wave .seek-hint-chevron-2 {
+  animation: seek-hint-chevron-relay 170ms var(--ui-ease-settle) 38ms;
 }
 
 @keyframes seek-hint-enter {
@@ -57,15 +67,18 @@
   }
 }
 
-@keyframes seek-hint-bump {
+@keyframes seek-hint-chevron-relay {
   0% {
-    transform: scale(1);
+    transform: translateX(0);
+    opacity: 0.42;
   }
-  45% {
-    transform: scale(1.07);
+  38% {
+    transform: translateX(3.4px);
+    opacity: 1;
   }
   100% {
-    transform: scale(1);
+    transform: translateX(0);
+    opacity: 0.96;
   }
 }
 
@@ -83,7 +96,8 @@
   .seek-hint-anchor,
   .seek-hint-pill,
   .seek-hint-icon,
-  .seek-hint-bump {
+  .seek-hint-chevron-1,
+  .seek-hint-chevron-2 {
     animation: none;
     transition: none;
   }
