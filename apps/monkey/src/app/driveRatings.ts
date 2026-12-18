@@ -12,3 +12,4 @@ export interface DriveRatings {
 }
 
 export const driveRatingKey: InjectionKey<(rating: DriveRatings) => Promise<void>> = Symbol('driveRating')
+export const driveRatingSubscribeKey: InjectionKey<(listener: (rating: DriveRatings) => void) => () => void> = Symbol('driveRatingSubscribe')

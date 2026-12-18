@@ -22,8 +22,8 @@ interface TagApplyFailure {
 }
 
 export interface TagActionOptions {
-  /** 非 Drive 页面在标签写入成功后刷新自身数据。 */
-  onApplied?: () => Promise<void> | void
+  /** 非 Drive 页面在标签写入成功后同步自身数据。 */
+  onApplied?: (successful: readonly FileTagChange[]) => Promise<void> | void
 }
 
 /**
@@ -139,7 +139,7 @@ export function useTagAction(options: TagActionOptions = {}) {
       if (successful.length === 0)
         return { failed, successful }
       if (options.onApplied) {
-        await options.onApplied()
+        await options.onApplied(successful)
         return { failed, successful }
       }
       const applied = await commit?.(successful.map(change => ({

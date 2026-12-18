@@ -143,6 +143,26 @@ export function useRecentFeed(entry: DriveEntry, size: Ref<number>, scan: Ref<bo
     rows.value = applyRestrictions(rows.value, true)
   }
 
+  function patchFiles(updates: ReadonlyMap<string, Partial<Pick<RecentItem, 'starred' | 'score' | 'tags'>>>) {
+    if (!updates.size)
+      return
+    const apply = (list: RecentItem[]) => {
+      let changed = false
+      const next = list.map((row) => {
+        if (row.blocked || !row.fid)
+          return row
+        const patch = updates.get(row.fid)
+        if (!patch)
+          return row
+        changed = true
+        return { ...row, ...patch }
+      })
+      return changed ? next : list
+    }
+    events = apply(events)
+    rows.value = apply(rows.value)
+  }
+
   function restrict(item: RecentItem, reason: NonNullable<RecentItem['blocked']>) {
     blocked.set(`event:${item.eventId}`, reason)
     if (item.fid)
@@ -168,7 +188,9 @@ export function useRecentFeed(entry: DriveEntry, size: Ref<number>, scan: Ref<bo
       const next = available.get(identity(row)) ?? (row.fid && alias?.fid ? undefined : alias)
       if (!next || !available.delete(identity(next)))
         continue
-      const current = { ...next, watchedAt: row.watchedAt }
+      const current: RecentItem = { ...next, watchedAt: row.watchedAt }
+      if (!current.blocked && current.score === undefined && row.score !== undefined)
+        current.score = row.score
       if (!current.blocked && progress && progress.uid === historyAccount.value?.uid && progress.pickCode === current.pickCode
         && progress.watchedAt >= (next.watchedAt ?? row.watchedAt ?? 0)) {
         current.seconds = progress.seconds
@@ -354,6 +376,7 @@ export function useRecentFeed(entry: DriveEntry, size: Ref<number>, scan: Ref<bo
     notice,
     deny,
     restrict,
+    patchFiles,
     markTrashed,
     removeRecords,
     go,

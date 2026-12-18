@@ -1,22 +1,29 @@
+import type { Share } from '@115master/drive115'
 import type { RouteLocationNormalized } from 'vue-router'
 import type { RecentItem } from './model'
 import type { RecentQuery } from './timeline'
 import type { DriveEntry } from '@/app/driveHistory'
 import type { HistoryAccount } from '@/pages/video/data/historyAccount'
 import type { PreviewPlayback } from '@/pages/video/data/videoPreviewHandoff'
-import { Core } from '@115master/drive115'
+import { Api, Core } from '@115master/drive115'
 import { until, useEventListener, useStorage } from '@vueuse/core'
-import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { getActivePinia } from 'pinia'
+import { computed, hasInjectionContext, inject, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { driveRatingSubscribeKey } from '@/app/driveRatings'
 import { useAppModal } from '@/app/modal'
 import { useActivePreference } from '@/hooks/useActivePreference'
 import { useDeleteAction } from '@/hooks/useDriveAction/useDeleteAction'
+import { useFileAction } from '@/hooks/useDriveAction/useFileAction'
+import { useTagAction } from '@/hooks/useDriveAction/useTagAction'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { historyAccount, verifyHistoryAccount } from '@/pages/video/data/historyAccount'
 import { historyPrivacy } from '@/pages/video/data/historyPrivacy'
 import { openRecentVideo } from '@/pages/video/data/recentIntent'
+import { useTagStore } from '@/store/tagList'
 import { drive115 } from '@/utils/drive115Instance'
+import { normalizeFileScore } from '@/utils/fileScore'
 import { randomUUID } from '@/utils/randomUUID'
 import { readRecentFile, rememberRecentFolder } from './folder'
 import { canDeleteHistory, canDeleteRecent } from './model'
@@ -36,6 +43,8 @@ export function useRecent(entry: DriveEntry) {
   const router = useRouter()
   const modal = useAppModal()
   const { deleteConfirm, deleteVerified } = useDeleteAction()
+  const fileAction = useFileAction()
+  const subscribeRating = hasInjectionContext() ? inject(driveRatingSubscribeKey, undefined) : undefined
   const visit = searches.get(entry.route.value)
   const initial = visit && visit.account === historyAccount.value ? visit.query : undefined
   const mode = useActivePreference(useDriveListMode(), entry.active)
@@ -52,6 +61,25 @@ export function useRecent(entry: DriveEntry) {
   const busy = computed(() => !!action.value || deleting.value)
   const filtered = computed(() => Boolean(keyword.value.trim() || starred.value || tags.value.length || status.value !== 'all'))
   const feed = useRecentFeed(entry, size, computed(() => filtered.value || ascending.value))
+  let tagAccount: HistoryAccount | undefined
+  const tagStore = getActivePinia() ? useTagStore() : undefined
+  const tagAction = tagStore
+    ? useTagAction({
+        onApplied: (successful) => {
+          if (!tagAccount || historyAccount.value !== tagAccount || tagAccount.signal.aborted)
+            return
+          feed.patchFiles(new Map(successful.map(change => [
+            change.fileId,
+            { tags: change.labelIds.filter(id => !tagStore.deletedIds.has(id)) },
+          ])))
+        },
+      })
+    : undefined
+  if (subscribeRating) {
+    onScopeDispose(subscribeRating(({ ids, score }) => {
+      feed.patchFiles(new Map(ids.map(id => [id, { score }])))
+    }))
+  }
   const retained = shallowRef<Pick<RecentItem, 'eventId' | 'fid'>[]>()
   const matches = computed(() => {
     if (retained.value) {
@@ -329,6 +357,63 @@ export function useRecent(entry: DriveEntry) {
     }
   }
 
+  function canMutate(items: readonly RecentItem[]): items is readonly (RecentItem & { fid: string })[] {
+    return !busy.value && !feed.checking.value && !feed.loading.value && !feed.refreshing.value
+      && !feed.error.value && feed.retryable.value && items.length > 0 && items.every(canDeleteRecent)
+  }
+
+  async function starFiles(items: readonly RecentItem[]) {
+    const account = historyAccount.value
+    if (!account || !canMutate(items))
+      return
+    const ids = [...new Set(items.map(item => item.fid))]
+    const starred = !items.some(item => item.starred)
+    const star = starred ? Api.FileApi.Req.MarkStatus.Mark : Api.FileApi.Req.MarkStatus.Unmark
+    try {
+      const res = await drive115.file.starFiles({ file_id: ids, star })
+      if (historyAccount.value !== account || account.signal.aborted)
+        return
+      if (res.state) {
+        feed.patchFiles(new Map(ids.map(id => [id, { starred }])))
+        return
+      }
+      await modal.alert({ title: '提示', content: res.message })
+    }
+    catch {
+      if (historyAccount.value === account && !account.signal.aborted)
+        feed.notice.value = starred ? '收藏失败，请重试' : '取消收藏失败，请重试'
+    }
+  }
+
+  function rateFiles(items: readonly RecentItem[]) {
+    const account = historyAccount.value
+    if (!account || !canMutate(items))
+      return
+    const ids = [...new Set(items.map(item => item.fid))]
+    const first = normalizeFileScore(items[0]?.score)
+    const initialScore = items.every(item => normalizeFileScore(item.score) === first) ? first : undefined
+    const label = ids.length === 1 ? items[0]!.name : `已选 ${ids.length} 项`
+    return fileAction.rateFiles({ ids, label, initialScore }, (score) => {
+      if (historyAccount.value === account && !account.signal.aborted)
+        feed.patchFiles(new Map(ids.map(id => [id, { score }])))
+    })
+  }
+
+  function tagFiles(items: readonly RecentItem[]) {
+    const account = historyAccount.value
+    if (!account || !tagAction || !canMutate(items))
+      return
+    tagAccount = account
+    const unique = [...new Map(items.map(item => [item.fid, item])).values()]
+    const snapshots = unique.map(item => ({
+      fc: 1,
+      fid: item.fid,
+      n: item.name,
+      fl: item.tags.map(id => ({ id, name: '', color: '', sort: '0', create_time: 0, update_time: 0 })),
+    }) as Share.Entity.FilesItem)
+    return tagAction.tagBatch(snapshots)
+  }
+
   function removeFiles(items: readonly RecentItem[]) {
     if (!items.length || !items.every(canDeleteRecent))
       return
@@ -396,7 +481,9 @@ export function useRecent(entry: DriveEntry) {
           return block(item, info)
         code = info.pickCode
         parent = info.parentId
-        feed.rows.value = feed.rows.value.map(row => row === item ? { ...row, name: info.name || item.name, pickCode: code, parentId: parent } : row)
+        feed.rows.value = feed.rows.value.map(row => row === item
+          ? { ...row, name: info.name || item.name, pickCode: code, parentId: parent, ...(info.score !== undefined && { score: info.score }) }
+          : row)
       }
       if (mode === 'folder' && (!item.fid || !parent || !/^\d+$/.test(parent))) {
         feed.notice.value = '无法确认文件所在目录'
@@ -460,6 +547,9 @@ export function useRecent(entry: DriveEntry) {
     search,
     searchVisit: !!initial,
     open,
+    starFiles,
+    rateFiles,
+    tagFiles,
     removeFiles,
     removeHistory,
   }

@@ -3,22 +3,26 @@ import type { PropType } from 'vue'
 import type { RecentItem } from './model'
 import type { VideoMenu } from './RecentVideo'
 import type { DriveEntry } from '@/app/driveHistory'
+import type { FileBadgeTag } from '@/components/FileItem/FileItemBadges'
 import type { FileListViewportHandle } from '@/components/FileList/FileListViewport'
 import { ActionMenu, Button, Dialog, Empty, FloatingDock, Loading, Pagination, SelectionHeader, StatusFeedback, useCollectionSelection, useModalMonitor } from '@115master/ui'
 import { format } from '@115master/utils'
 import { onLongPress, useEventListener, useResizeObserver } from '@vueuse/core'
-import { computed, defineComponent, ref, shallowRef, watch } from 'vue'
+import { computed, defineComponent, h, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSpaceReady } from '@/app/spaceReady'
 import FileListSkeleton from '@/components/FileList/FileListSkeleton'
 import FileListViewport from '@/components/FileList/FileListViewport'
+import FileRatingIcon from '@/components/FileRating/FileRatingIcon'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import { Main } from '@/components/Main'
 import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { useAppCompact } from '@/hooks/useAppCompact'
 import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
 import { I, Icon } from '@/icons'
+import { useTagStore } from '@/store/tagList'
 import { actionIcon } from '@/utils/action'
+import { normalizeFileScore } from '@/utils/fileScore'
 import { canDeleteHistory, canDeleteRecent } from './model'
 import RecentToolbar from './RecentToolbar'
 import RecentVideo, { blockedReason } from './RecentVideo'
@@ -35,6 +39,7 @@ export default defineComponent({
     const recent = useRecent(props.entry)
     const { groups, view, page, size, total, loading, refreshing, checking, restoring, busy, error, moreError, retryable, filtered, notice } = recent
     const router = useRouter()
+    const tagStore = useTagStore()
     const compact = useAppCompact()
     const modal = useModalMonitor()
     const header = shallowRef<HTMLElement>()
@@ -47,6 +52,41 @@ export default defineComponent({
     const menu = shallowRef<VideoMenu>()
     const info = shallowRef<VideoMenu>()
     const items = computed(() => groups.value.flatMap(group => group.items))
+    const tagMap = computed(() => new Map(
+      tagStore.tags
+        .filter(tag => !tagStore.deletedIds.has(tag.id))
+        .map(tag => [tag.id, tag]),
+    ))
+    let tagLoadAttempted = false
+    watch([active, items], () => {
+      if (!active.value || tagStore.loading || tagLoadAttempted)
+        return
+      const hasMissingTag = items.value.some(item =>
+        !item.blocked && item.tags.some(id => !tagStore.deletedIds.has(id) && !tagMap.value.has(id)),
+      )
+      if (hasMissingTag) {
+        tagLoadAttempted = true
+        void tagStore.load()
+      }
+    }, { immediate: true })
+    const emptyTags: readonly FileBadgeTag[] = []
+    const itemTags = computed(() => {
+      const map = new Map<string, readonly FileBadgeTag[]>()
+      for (const item of items.value) {
+        if (item.blocked || !item.tags.length)
+          continue
+        const resolved = item.tags.flatMap((id) => {
+          const tag = tagMap.value.get(id)
+          return tag ? [tag] : []
+        })
+        if (resolved.length)
+          map.set(item.eventId, resolved)
+      }
+      return map
+    })
+    function selectTag(id: string) {
+      recent.tags.value = [id]
+    }
     const groupSizes = computed(() => groups.value.map(group => group.items.length))
     const itemKey = (item: RecentItem) => item.eventId
     const pinnedIndex = computed(() => {
@@ -132,7 +172,7 @@ export default defineComponent({
     onLongPress(scroll, (event) => {
       if (cancelled || event.button !== 0 || selection.active.value || !active.value || busy.value)
         return
-      if (!(event.target instanceof Element) || !scroll.value?.contains(event.target) || event.target.closest('[data-recent-action="more"], [data-recent-action="select"], [data-video-cover-error], .file-preview-controls'))
+      if (!(event.target instanceof Element) || !scroll.value?.contains(event.target) || event.target.closest('[data-recent-action="more"], [data-recent-action="select"], [data-video-cover-error], [data-file-tag], .file-preview-controls'))
         return
       const id = event.target.closest<HTMLElement>('[data-recent-event]')?.dataset.recentEvent
       const item = items.value.find(video => video.eventId === id)
@@ -207,6 +247,35 @@ export default defineComponent({
     function menuGroups({ item, target, position }: VideoMenu): ActionMenuGroup[] {
       const records = position ? selectedItems.value : [item]
       const disabled = locked.value || !retryable.value || !records.length
+      const manageable = records.every(canDeleteRecent)
+      const starActive = records.some(record => record.starred)
+      const firstScore = normalizeFileScore(records[0]?.score)
+      const ratingScore = records.every(record => normalizeFileScore(record.score) === firstScore) ? firstScore : undefined
+      const manageGroup: ActionMenuGroup = [
+        {
+          id: 'star',
+          label: starActive ? '取消收藏' : '收藏',
+          leading: actionIcon(starActive ? I.BOOKMARK_FILL : I.BOOKMARK),
+          tone: starActive ? 'primary' : 'default',
+          disabled: disabled || !manageable,
+          onSelect: () => recent.starFiles(records),
+        },
+        {
+          id: 'rating',
+          label: '评分',
+          leading: () => h(FileRatingIcon, { score: ratingScore ?? 0 }),
+          tone: ratingScore ? 'primary' : 'default',
+          disabled: disabled || !manageable,
+          onSelect: () => recent.rateFiles(records),
+        },
+        {
+          id: 'tag',
+          label: '打标签',
+          leading: actionIcon(I.TAG),
+          disabled: disabled || !manageable,
+          onSelect: () => recent.tagFiles(records),
+        },
+      ]
       const actions: ActionMenuGroup[] = [
         [{
           id: 'delete-history',
@@ -220,12 +289,12 @@ export default defineComponent({
           label: '删除文件',
           leading: actionIcon(I.DELETE),
           tone: 'destructive',
-          disabled: disabled || !records.every(canDeleteRecent),
+          disabled: disabled || !manageable,
           onSelect: () => recent.removeFiles(records),
         }],
       ]
       if (records.length !== 1)
-        return actions
+        return [manageGroup, ...actions]
       if (item.blocked) {
         return [
           [{ id: 'reason', label: blockedReason[item.blocked], disabled: true, onSelect: () => {} }],
@@ -234,6 +303,7 @@ export default defineComponent({
       }
       return [
         [{ id: 'folder', label: '打开所在文件夹', leading: actionIcon(I.OPEN_FOLDER), onSelect: () => recent.open(item, 'folder', target) }],
+        manageGroup,
         [
           { id: 'play', label: '播放', leading: actionIcon(I.PLAY), onSelect: () => recent.open(item, 'prompt', target) },
           { id: 'info', label: '文件信息', leading: actionIcon(I.FILE_INFO), onSelect: () => {
@@ -447,6 +517,7 @@ export default defineComponent({
                     data-file-list-index={index}
                     data-stripe={index % 2 === 1 ? 'even' : 'odd'}
                     item={item}
+                    resolvedTags={itemTags.value.get(item.eventId) ?? emptyTags}
                     active={active.value}
                     previewScope={previewScope.value}
                     list={view.value === 'list'}
@@ -458,6 +529,7 @@ export default defineComponent({
                     open={recent.open}
                     onPick={pick}
                     onMenu={toggleMenu}
+                    onTagClick={selectTag}
                   />
                 )
               },
@@ -488,7 +560,7 @@ export default defineComponent({
             {loading.value && !groups.value.length && !error.value
               ? !restoring.value && skeleton()
               : (
-                  <div class="recent-content @container pt-2">
+                  <div class="recent-content pt-2">
                     {error.value || !groups.value.length
                       ? <div class="flex min-h-[60dvh] items-center justify-center px-(--main-content-gutter)">{content()}</div>
                       : content()}
