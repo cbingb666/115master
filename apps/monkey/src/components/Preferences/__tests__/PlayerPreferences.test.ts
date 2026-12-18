@@ -80,6 +80,9 @@ beforeEach(() => {
     showSearch: false,
     showMagnetDownload: false,
     showUploadTasks: false,
+    captureAutoSave: false,
+    captureIncludeSubtitle: true,
+    captureGifPreset: 'standard',
   }
 })
 
@@ -91,12 +94,13 @@ afterEach(() => {
 })
 
 describe('player preferences', () => {
-  it('exposes accessible landmark region names for all four groups', () => {
+  it('exposes accessible landmark region names for all groups', () => {
     const playRoot = mountPlayerPreferences('play')
-    expect(getSectionNames(playRoot)).toEqual(['控制', '播放核心', '预览图'])
+    expect(getSectionNames(playRoot)).toEqual(['控制', '播放核心', '预览图', '截图 / 截取'])
 
     const controlsRoot = mountPlayerPreferences('controls')
     expect(getSectionNames(controlsRoot)).toEqual(['控制栏'])
+    expect(controlsRoot.textContent).not.toContain('截取入口')
   })
 
   it('associates labels with controls across all eight previously unlinked rows', async () => {
@@ -106,6 +110,8 @@ describe('player preferences', () => {
       { label: '自动播放', key: 'autoPlay' },
       { label: '自动播放下一集', key: 'autoPlayNext' },
       { label: '全片后台预加载', key: 'autoLoadThumbnails' },
+      { label: '截图后自动保存到本地', key: 'captureAutoSave' },
+      { label: '截图与 GIF 包含字幕', key: 'captureIncludeSubtitle' },
     ] as const
 
     for (const item of playSwitches) {
@@ -150,6 +156,13 @@ describe('player preferences', () => {
     sampling.control.dispatchEvent(new Event('change', { bubbles: true }))
     await nextTick()
     expect(userSettings.value.player.thumbnailsSamplingInterval).toBe(120)
+
+    const gifPreset = getControlByLabel<HTMLSelectElement>(playRoot, 'GIF 画质预设')
+    expect(gifPreset.label.htmlFor).toBe(gifPreset.control.id)
+    gifPreset.control.value = 'clear'
+    gifPreset.control.dispatchEvent(new Event('change', { bubbles: true }))
+    await nextTick()
+    expect(userSettings.value.player.captureGifPreset).toBe('clear')
 
     const controlsRoot = mountPlayerPreferences('controls')
     const controlSwitches = [

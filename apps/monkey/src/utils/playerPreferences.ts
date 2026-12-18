@@ -1,7 +1,7 @@
-import type { ShortcutsPreference, SubtitleAppearance } from '@115master/player-features'
+import type { GifQualityPreset, ShortcutsPreference, SubtitleAppearance } from '@115master/player-features'
 import type { PreferredPlayerCore } from '@115master/player-session'
 import type { ThumbnailQuality } from '@/preferences/thumbnailQuality'
-import { DEFAULT_SUBTITLE_APPEARANCE, normalizeShortcutsPreference, subtitleOutlineStyle } from '@115master/player-features'
+import { DEFAULT_CAPTURE_PREFERENCES, DEFAULT_SUBTITLE_APPEARANCE, normalizeGifQualityPreset, normalizeShortcutsPreference, subtitleOutlineStyle } from '@115master/player-features'
 import { PlayerCoreType } from '@115master/player-session'
 import { isPlainObject, merge, pick } from 'lodash'
 import { normalizeThumbnailQuality } from '@/preferences/thumbnailQuality'
@@ -31,6 +31,9 @@ export interface PlayerPreferences {
   highSpeedSeekSeconds: number
   percentageSeek: number
   subtitleAppearance: SubtitleAppearance
+  captureAutoSave: boolean
+  captureIncludeSubtitle: boolean
+  captureGifPreset: GifQualityPreset
 }
 
 export const AUTO_PLAY_NEXT_COUNTDOWN = {
@@ -65,6 +68,9 @@ const DEFAULT_PREFERENCES: PlayerPreferences = {
   highSpeedSeekSeconds: 30,
   percentageSeek: 10,
   subtitleAppearance: { ...DEFAULT_SUBTITLE_APPEARANCE },
+  captureAutoSave: DEFAULT_CAPTURE_PREFERENCES.autoSaveScreenshot,
+  captureIncludeSubtitle: DEFAULT_CAPTURE_PREFERENCES.includeSubtitle,
+  captureGifPreset: DEFAULT_CAPTURE_PREFERENCES.gifPreset,
 }
 
 /** 合并播放器默认值，并保留旧版字幕及快捷键偏好。 */
@@ -98,5 +104,8 @@ export function normalizePlayerPreferences(value?: unknown): PlayerPreferences {
   }
   preferences.subtitleAppearance.outlineStyle = subtitleOutlineStyle(preferences.subtitleAppearance)
   preferences.subtitleAppearance.unifiedStyle = typeof saved?.unifiedStyle === 'boolean' ? saved.unifiedStyle : DEFAULT_SUBTITLE_APPEARANCE.unifiedStyle
+  preferences.captureAutoSave = typeof storage.captureAutoSave === 'boolean' ? storage.captureAutoSave : DEFAULT_CAPTURE_PREFERENCES.autoSaveScreenshot
+  preferences.captureIncludeSubtitle = typeof storage.captureIncludeSubtitle === 'boolean' ? storage.captureIncludeSubtitle : DEFAULT_CAPTURE_PREFERENCES.includeSubtitle
+  preferences.captureGifPreset = normalizeGifQualityPreset(storage.captureGifPreset)
   return preferences
 }
