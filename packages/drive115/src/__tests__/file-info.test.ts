@@ -41,6 +41,24 @@ function setup(raw: unknown) {
 }
 
 describe('file attributes', () => {
+  it('preserves conflict fields from both response levels', async () => {
+    const flags = { is_shared: 1, is_hide: 1, is_secret: true, owner_id: '2', share_uid: 3, hidden: 0 }
+    const { client } = setup({ state: true, is_private: 1, share_id: 9, data: { ...file, ...flags } })
+    expect(await client.getFileInfo({ cid: '1' })).toMatchObject({ is_private: 1, share_id: 9, data: flags })
+  })
+
+  it.each([false, true])('preserves explicit privacy despite missing attributes, state %s', async (state) => {
+    const { client } = setup({ state, data: { is_private: '1' } })
+    expect(await client.getFileInfo({ cid: '1' })).toMatchObject({ hidden: true, data: undefined })
+  })
+
+  it('retains only the identity of an incomplete private file for revocation', async () => {
+    const { client } = setup({ state: true, data: { file_id: 7, pick_code: 'changed', is_private: 1, score: 'invalid' } })
+    const result = await client.getFileInfo({ cid: '7' })
+    expect(result).toMatchObject({ hidden: true, data: { file_id: '7', pick_code: 'changed', is_private: 1 } })
+    expect(result.data?.score).toBeUndefined()
+  })
+
   it.each([file, folder])('reads top-level web attributes and keeps string IDs', async (data) => {
     const { client, get } = setup({ state: true, ...data })
     const signal = new AbortController().signal
@@ -56,6 +74,27 @@ describe('file attributes', () => {
   it('accepts nested attributes, zero bytes and missing optional fields', async () => {
     const { client } = setup({ state: true, data: { file_name: 'empty', file_category: 1, file_size: '0' } })
     expect((await client.getFileInfo({ cid: '1' })).data).toEqual({ file_name: 'empty', file_category: 1, file_size: '0' })
+  })
+
+  it('preserves file identity, the root parent and availability for locating a history item', async () => {
+    const data = { file_category: 1, file_id: '9007199254740993', parent_id: 0, availability_state: '1' }
+    const { client } = setup({ state: true, data })
+    expect((await client.getFileInfo({ cid: '9007199254740993' })).data).toEqual({
+      file_category: 1,
+      file_id: '9007199254740993',
+      parent_id: '0',
+      availability_state: 1,
+    })
+  })
+
+  it('recognises an inaccessible file even when the response omits its attributes', async () => {
+    const { client } = setup({ state: true, availability_state: 3 })
+    expect((await client.getFileInfo({ cid: '1' })).data).toEqual({ availability_state: 3 })
+  })
+
+  it.each([{ file_id: 2 ** 53 }, { parent_id: -1 }, { availability_state: 'unknown' }])('rejects unsafe attributes %o', async (invalid) => {
+    const { client } = setup({ state: true, file_category: 1, ...invalid })
+    await expect(client.getFileInfo({ cid: '1' })).rejects.toMatchObject({ code: Drive115ErrorCode.DecodeError })
   })
 
   it('preserves business failures without trying to parse attributes', async () => {

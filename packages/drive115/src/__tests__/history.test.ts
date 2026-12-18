@@ -41,6 +41,59 @@ function createClient(get = vi.fn(), post = vi.fn()) {
   }
 }
 
+describe('video history list', () => {
+  it('reads just one Web page of video events and forwards cancellation', async () => {
+    const data = { list: [{ id: '9007199254740993', type: 3 }], total: '41' }
+    const { client, get, post } = createClient(vi.fn(() => jsonResponse({ state: true, data })))
+    const signal = new AbortController().signal
+    const params = { offset: 20, limit: 20, type: 4 }
+    expect(await client.getVideoHistory(params, signal)).toMatchObject({ state: true, data })
+    expect(get).toHaveBeenCalledOnce()
+    expect(get).toHaveBeenCalledWith('https://webapi.115.com/history/list', {
+      params: { type: 3, offset: 20, limit: 20 },
+      signal,
+    })
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('reports session expiry before attempting to read an empty list', async () => {
+    const response = { state: false, errNo: 990001, errno: 990001, data: [] }
+    const { client, onError } = createClient(vi.fn(() => jsonResponse(response)))
+    await expect(client.getVideoHistory({ offset: 0, limit: 20 })).rejects.toMatchObject({
+      code: Drive115ErrorCode.SessionExpired,
+    })
+    expect(onError).toHaveBeenCalledOnce()
+  })
+})
+
+describe('deleteVideoHistory', () => {
+  it('只提交一批去重的播放事件，明确禁止删除文件', async () => {
+    const { client, get, post } = createClient(vi.fn(), vi.fn(() => jsonResponse({ state: true })))
+    const signal = new AbortController().signal
+    const result = await client.deleteVideoHistory(['9007199254740993123', '2', '2'], signal)
+    expect(result).toMatchObject({ state: true, code: 0 })
+    expect(post).toHaveBeenCalledExactlyOnceWith('https://webapi.115.com/history/delete', {
+      data: { id: '9007199254740993123,2', type: 3, with_file: 0 },
+      signal,
+    })
+    expect(get).not.toHaveBeenCalled()
+  })
+
+  it('空、零、带符号、拼接、非字符串或已取消的请求均不能发出', async () => {
+    const { client, post } = createClient()
+    for (const ids of [[], ['0'], [''], ['1', ' 2'], ['01'], ['-1'], ['1,2'], ['*'], ['all'], ['3.0'], [Number.MAX_SAFE_INTEGER + 1], '123']) {
+      await expect(client.deleteVideoHistory(ids as string[])).rejects.toThrow()
+    }
+    await expect(client.deleteVideoHistory(['12'], AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' })
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('拒绝将字符串形式的失败状态转换成成功', async () => {
+    const { client } = createClient(vi.fn(), vi.fn(() => jsonResponse({ state: '0' })))
+    await expect(client.deleteVideoHistory(['1'])).rejects.toMatchObject({ code: Drive115ErrorCode.DecodeError })
+  })
+})
+
 describe('files/history client methods', () => {
   it('getFilesHistory omits undefined signal by default and forwards signal when provided', async () => {
     const get = vi.fn(() => jsonResponse({ state: true, data: { time: 42 } }))
