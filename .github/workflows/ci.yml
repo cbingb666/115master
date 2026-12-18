@@ -153,48 +153,15 @@ jobs:
             apps/monkey/dist/115master.user.js
             apps/monkey/dist/115master.meta.js
           if-no-files-found: error
-      - name: Upload Userscript
-        id: userscript
-        uses: actions/upload-artifact@v7
-        with:
-          path: apps/monkey/dist/115master.user.js
-          archive: false
-          if-no-files-found: error
       - name: Show PR Test Build
         env:
           ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
-          USERSCRIPT_URL: ${{ steps.userscript.outputs.artifact-url }}
           BUILD_SHA: ${{ github.sha }}
         run: |
           {
             echo '### PR 测试包'
             echo
-            printf '[直接下载 115master.user.js](%s)\n\n' "$USERSCRIPT_URL"
             printf '[下载完整测试包（ZIP）](%s)\n\n' "$ARTIFACT_URL"
             printf '构建提交：`%s`。\n\n' "$BUILD_SHA"
-            echo '直接下载的脚本可在 Tampermonkey 中安装；ZIP 同时包含 `115master.user.js` 和 `115master.meta.js`。'
+            echo 'ZIP 同时包含 `115master.user.js` 和 `115master.meta.js`。测试脚本安装链接将在 CI 完成后由独立工作流发布到 PR 评论。'
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "::notice title=PR 测试脚本::$USERSCRIPT_URL"
-
-  pr-build-comment:
-    name: Comment PR Test Build
-    needs: pr-test-build
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
-    runs-on: ubuntu-latest
-    concurrency:
-      group: pr-build-comment-${{ github.event.pull_request.head.repo.id }}-${{ github.event.pull_request.head.ref }}
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      actions: read
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/github-script@v8
-        with:
-          script: |
-            const { pathToFileURL } = require('node:url')
-            const { default: comment } = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/comment-pr-test-build.mjs`).href)
-            await comment({ github, context, core })

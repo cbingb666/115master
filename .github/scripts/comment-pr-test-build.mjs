@@ -1,6 +1,40 @@
-import { env } from 'node:process'
+import { env as processEnv } from 'node:process'
+import {
+  buildPrScriptKey,
+  buildPublicScriptUrl,
+  extractZipFile,
+  resolveR2Config,
+  tryParsePublicBaseUrl,
+  uploadToR2,
+  USERSCRIPT_FILENAME,
+  validateUserscript,
+} from './pr-build-r2.mjs'
 
-export default async function comment({ github, context, core }) {
+function formatCommentBody({ run, buildSha, runUrl, zipArtifactId, scriptUrl }) {
+  return [
+    `<!-- 115master-pr-test-build run:${run.id} attempt:${run.run_attempt} -->`,
+    '### PR 测试脚本',
+    '',
+    `[安装 115master.user.js](${scriptUrl}) · [下载完整测试包（ZIP）](${runUrl}/artifacts/${zipArtifactId})`,
+    '',
+    `PR 提交：\`${run.head_sha}\``,
+    `构建提交：\`${buildSha}\``,
+    '',
+    '> 点击后将在脚本管理器中打开安装或更新确认页。',
+    '',
+    `[查看 CI 检查](${runUrl})`,
+  ].join('\n')
+}
+
+export default async function comment({
+  github,
+  context,
+  core,
+  env = processEnv,
+  extractUserscript = zipData => extractZipFile(zipData, USERSCRIPT_FILENAME),
+  uploadUserscript = uploadToR2,
+  fetchImpl,
+}) {
   const run = context.payload.workflow_run ?? {
     id: context.runId,
     run_attempt: Number(env.GITHUB_RUN_ATTEMPT || 1),
@@ -17,15 +51,16 @@ export default async function comment({ github, context, core }) {
     run_id: run.id,
     per_page: 100,
   })
-  const script = artifacts.find(artifact => artifact.name === '115master.user.js' && !artifact.expired)
   const archives = artifacts.filter(artifact => /^115master-pr-\d+-[a-f0-9]{40}$/.test(artifact.name) && !artifact.expired)
-  if (!script || archives.length !== 1) {
+  if (archives.length !== 1) {
     core.info('No complete PR test build to announce.')
     return
   }
 
-  const build = archives[0].name.match(/^115master-pr-(\d+)-([a-f0-9]{40})$/)
+  const archive = archives[0]
+  const build = archive.name.match(/^115master-pr-(\d+)-([a-f0-9]{40})$/)
   const number = Number(build[1])
+  const buildSha = build[2]
   if (context.payload.pull_request && context.payload.pull_request.number !== number)
     return
   const pull = await github.rest.pulls.get({ ...repo, pull_number: number })
@@ -49,20 +84,35 @@ export default async function comment({ github, context, core }) {
     return
   }
 
-  const url = `${context.serverUrl}/${repo.owner}/${repo.repo}/actions/runs/${run.id}`
-  const body = [
-    `<!-- 115master-pr-test-build run:${run.id} attempt:${run.run_attempt} -->`,
-    '### PR 测试脚本',
-    '',
-    `[直接下载 115master.user.js](${url}/artifacts/${script.id}) · [下载完整测试包（ZIP）](${url}/artifacts/${archives[0].id})`,
-    '',
-    `PR 提交：\`${run.head_sha}\``,
-    `构建提交：\`${build[2]}\``,
-    '',
-    `[查看 CI 检查](${url})`,
-  ].join('\n')
-  if (existing?.body === body)
+  const runUrl = `${context.serverUrl}/${repo.owner}/${repo.repo}/actions/runs/${run.id}`
+  const key = buildPrScriptKey(number, buildSha)
+  const renderBody = baseUrl => formatCommentBody({
+    run,
+    buildSha,
+    runUrl,
+    zipArtifactId: archive.id,
+    scriptUrl: buildPublicScriptUrl(baseUrl, key),
+  })
+  const previewBaseUrl = existing ? tryParsePublicBaseUrl(env.R2_PUBLIC_BASE_URL) : null
+  if (previewBaseUrl && existing.body === renderBody(previewBaseUrl))
     return
+
+  const config = resolveR2Config(env)
+  const body = renderBody(config.publicBaseUrl)
+
+  const download = await github.rest.actions.downloadArtifact({
+    ...repo,
+    artifact_id: archive.id,
+    archive_format: 'zip',
+  })
+  const scriptBuffer = validateUserscript(await extractUserscript(download.data))
+  await uploadUserscript({
+    config,
+    key,
+    body: scriptBuffer,
+    ...(fetchImpl ? { fetchImpl } : {}),
+  })
+
   const result = existing
     ? await github.rest.issues.updateComment({ ...repo, comment_id: existing.id, body })
     : await github.rest.issues.createComment({ ...repo, issue_number: number, body })
