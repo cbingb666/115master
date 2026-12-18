@@ -32,4 +32,14 @@
 
 ## 演示范围与素材
 
+### 最近播放
+
+在 Space 侧栏或手机菜单中打开**最近播放**，也可直达 `/#/drive/recent`。首次进入才创建虚构的自然影集。视频共用仓库的 `video/demo.mp4`，封面来自 `video/public/film/covers`。
+
+在地址的 `#` 前加 `?recent=verify` 可检查使用 Web 历史字段直接展示整页记录。切换文件浏览的加载方式可验证分页或滚动追加。加 `?recent=page-error` 可测试第二页失败后重试。把值换成 `empty`、`hidden`、`disabled`、`expired`、`unknown`、`denied` 或 `limited`，分别检查空列表、记录隐藏、记录关闭、登录失效、开关未知、无权查看和首次限流。
+
+运行 `.agents/skills/verify-115master/scripts/verify.sh recent-playback http://127.0.0.1:5262`，将端口替换为本工作树的监听端口。模拟数据只用于页面交互验证。登录后的视频历史字段、隐私开关适用范围、分页顺序、文件关联及跨端断点仍需核实。
+
+### 其他素材
+
 本地演示提供原画播放、液态频谱的 HLS 播放和模拟离线任务，不验证真实登录、OSS 上传、云转码、MCP 会话授权或第三方抓取。未实现的请求会明确报错，开发页禁止外部网络资源。素材均为虚构数据。`demo.mp4` 复用仓库 [FFmpeg 测试生成脚本](../../apps/monkey/src/utils/clipper/__tests__/fixtures/timeline/generate.mjs) 生成的样本。`fixtures.json` 及其中列出的素材通过 `python3 apps/monkey/dev/mock/generate-assets.py` 生成，需要 Pillow 和 FFmpeg，可通过 `FFMPEG_BIN` 指定 FFmpeg 路径。
