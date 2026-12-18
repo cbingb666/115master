@@ -134,7 +134,7 @@ export default defineComponent({
           aria-valuenow={value}
           aria-valuetext={formatTimeWithTenths(value)}
           class={[
-            'bg-primary pointer-events-auto absolute top-1/2 z-10 flex h-6 w-3 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center rounded-[5px] border-[1.5px] border-white/95 shadow-[0_2px_10px_rgb(0_0_0/0.55)] transition-transform duration-120 ease-[var(--ui-ease-standard)] select-none hover:scale-108 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none',
+            'bg-primary ui-z-raised pointer-events-auto absolute top-1/2 flex h-6 w-3 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center rounded-[5px] border-[1.5px] border-white/95 shadow-[0_2px_10px_rgb(0_0_0/0.55)] transition-transform duration-120 ease-[var(--ui-ease-standard)] select-none hover:scale-108 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none',
             'before:absolute before:-inset-x-2.5 before:-inset-y-1.5 before:content-[""] @max-[48rem]/player:before:-inset-x-3',
             dragging && 'scale-110',
           ]}
