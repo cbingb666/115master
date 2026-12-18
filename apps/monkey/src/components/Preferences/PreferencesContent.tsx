@@ -14,6 +14,7 @@ import { ActionRow, FieldGroup, FieldRow, Input, scrollbar, Select, Switch, vScr
 import { playerCoreMetadata } from 'virtual:player-core-metadata'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import PKG from '@/../package.json'
+import { ReleaseHistory } from '@/components/Releases/ReleaseHistory'
 import { useSponsorDialog } from '@/components/Sponsor'
 import ThemeToggle from '@/components/ThemeToggle'
 import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
@@ -42,6 +43,7 @@ const ICONS = {
   cache: I.CACHE,
   player: I.PLAY,
   sources: I.LINK,
+  releases: I.DOCUMENT,
   about: I.ABOUT,
 } satisfies Record<PreferenceSectionRoot, IconValue>
 
@@ -440,6 +442,8 @@ const PreferencesContent = defineComponent({
                   <ThePornDBPreferences />
                 </div>
               )}
+
+              {display.value === 'releases' && <ReleaseHistory />}
 
               {display.value === 'about' && (
                 <div class="flex flex-col gap-7">
