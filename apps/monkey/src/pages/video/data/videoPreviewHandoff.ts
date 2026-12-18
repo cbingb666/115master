@@ -2,6 +2,7 @@ import type { PlayerDriver } from '@115master/player-drivers'
 import type { PreparedPlayback, VideoSource } from '@115master/player-session'
 import type { RouteLocationRaw, Router } from 'vue-router'
 import { randomUUID } from '@/utils/randomUUID'
+import { historyAccount } from './historyAccount'
 
 const STATE_KEY = 'previewNavigation'
 const HANDOFF_TIMEOUT_MS = 10_000
@@ -20,17 +21,18 @@ interface PreviewHandoff extends Pick<PreviewPlayback, 'seconds' | 'sources' | '
 
 let pending: { matches: (router: Router, pickCode: string) => boolean, claim: () => PreviewHandoff, dispose: () => void } | undefined
 
-export function openVideoFromPreview(router: Router, { pickCode, seconds, positionChosen, sources, playback }: PreviewPlayback) {
+export function openVideoFromPreview(router: Router, { pickCode, seconds, positionChosen, sources, playback }: PreviewPlayback, recentNavigation?: string) {
   pending?.dispose()
   let prepared: PreparedPlayback<PlayerDriver> | undefined = playback
   const token = randomUUID()
   const from = router.currentRoute.value
+  const account = historyAccount.value
   const lifetime = new AbortController()
   const destination = {
     name: 'video',
     params: { pickCode },
-    query: positionChosen ? { t: Math.floor(seconds) } : {},
-    state: { [STATE_KEY]: token },
+    query: positionChosen && !recentNavigation ? { t: Math.floor(seconds) } : {},
+    state: recentNavigation ? { [STATE_KEY]: token, recentNavigation } : { [STATE_KEY]: token },
   } satisfies RouteLocationRaw
   const targetPath = router.resolve(destination).fullPath
   const stopNavigationWatch = router.afterEach((to, previous, failure) => {
@@ -52,6 +54,7 @@ export function openVideoFromPreview(router: Router, { pickCode, seconds, positi
   function matches(currentRouter: Router, currentPickCode: string) {
     const route = currentRouter.currentRoute.value
     return currentRouter === router
+      && account === historyAccount.value && !account?.signal.aborted
       && currentPickCode === pickCode
       && route.name === 'video'
       && route.params.pickCode === pickCode
@@ -85,6 +88,7 @@ export function openVideoFromPreview(router: Router, { pickCode, seconds, positi
   }
 
   pending = entry
+  account?.signal.addEventListener('abort', dispose, { once: true, signal: lifetime.signal })
   window.addEventListener('pagehide', dispose, { signal: lifetime.signal })
   document.addEventListener('visibilitychange', () => {
     if (document.hidden)
@@ -93,7 +97,11 @@ export function openVideoFromPreview(router: Router, { pickCode, seconds, positi
   return router.push(destination).then((failure) => {
     if (failure)
       dispose()
-  }, dispose)
+    return !failure
+  }, () => {
+    dispose()
+    return false
+  })
 }
 
 export function takeVideoPreviewHandoff(router: Router, pickCode: string) {

@@ -107,6 +107,8 @@ export interface FilesStar {
   star: MarkStatus
 }
 
+export type GetVideoHistory = PaginationParams
+
 /** 播放历史请求基础 */
 interface FilesHistoryBase {
   category: '1'

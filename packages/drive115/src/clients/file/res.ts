@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import type { ApiResponseBase, Sorter } from '../../share/base.ts'
 import type { FilesItem, MoviesSubtitleItem, PathItem, RbItem } from '../../share/entity.ts'
-import type { FileInfoSchema } from './schema.ts'
+import type { FileInfoSchema, VideoHistoryResponseSchema } from './schema.ts'
 
 /** 文件/目录属性，缺失的可选字段不表示零。 */
 export type FileInfoData = z.infer<typeof FileInfoSchema>
@@ -86,6 +86,8 @@ export type Files = ApiResponseBase<{
 
 /** 收藏 */
 export type FilesStar = ApiResponseBase<unknown>
+
+export type VideoHistory = z.infer<typeof VideoHistoryResponseSchema>
 
 /** 播放历史 */
 export type FilesHistory = ApiResponseBase<{

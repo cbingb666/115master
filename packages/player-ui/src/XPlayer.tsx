@@ -43,6 +43,7 @@ export interface XPlayerExposed {
   showHud: (notice: PlayerHudNotice) => void
   getShortcutTip: (action: ActionKey) => string
   readonly duration: number
+  readonly resumeState: 'waiting' | 'ready' | 'cancelled'
   readonly isPaused: boolean
   readonly isInterrupted: boolean
   readonly hasOpenOverlay: boolean
@@ -275,6 +276,18 @@ export default defineComponent({
       getShortcutTip: ctx.shortcuts.getShortcutsTip,
       get duration() {
         return playerCore.value?.duration ?? 0
+      },
+      get resumeState() {
+        const core = playerCore.value
+        if (core?.seekRequested || ctx.progressBar.isDragging.value || pictureInPicture.isPip.value
+          || source.isInterrupt.value || source.fatalError.value !== undefined) {
+          return 'cancelled'
+        }
+        if (!core || !(core.canplay || core.manualStart === 'ready') || !Number.isFinite(core.duration) || core.duration <= 0
+          || source.isSwitching.value || source.recovery.value?.kind === 'switching') {
+          return 'waiting'
+        }
+        return 'ready'
       },
       get isPaused() {
         return playerCore.value?.paused ?? true

@@ -4,6 +4,7 @@ import type { DriveStore } from '@/store/driveList'
 import { computed, defineAsyncComponent, defineComponent, onScopeDispose, provide, shallowReactive, watch } from 'vue'
 import { RouterView, useRouter } from 'vue-router'
 import { useRootFileScroll } from '@/hooks/useRootFileScroll'
+import { historySessionSignal } from '@/pages/video/data/historyAccount'
 import { createDriveSession, driveStoreKey } from '@/store/driveList'
 import { appLogger } from '@/utils/logger'
 import { createDriveHistory, driveHistoryKey } from './driveHistory'
@@ -13,6 +14,7 @@ import { driveRatingKey } from './driveRatings'
 import { isSpaceRoute } from './routes'
 
 const Drive = defineAsyncComponent(() => import('@/pages/drive/drive'))
+const RecentPage = defineAsyncComponent(() => import('@/pages/recent/RecentPage'))
 
 const Visit = defineComponent({
   name: 'DriveVisit',
@@ -21,13 +23,17 @@ const Visit = defineComponent({
     register: { type: Function as PropType<(id: number, store?: DriveStore) => void>, required: true },
   },
   setup(props) {
-    const store = createDriveSession(props.entry, useRouter())
-    provide(driveStoreKey, store)
-    props.register(props.entry.id, store)
-    onScopeDispose(() => props.register(props.entry.id))
-    watch(props.entry.refresh, () => {
-      void store.refresh()
-    })
+    const route = props.entry.route.value
+    const recent = route.name === 'drive' && route.params.area === 'recent'
+    if (!recent) {
+      const store = createDriveSession(props.entry, useRouter())
+      provide(driveStoreKey, store)
+      props.register(props.entry.id, store)
+      onScopeDispose(() => props.register(props.entry.id))
+      watch(props.entry.refresh, () => {
+        void store.refresh()
+      })
+    }
     /** 在滚动容器外跳过失活子树的渲染，保留其布局缓存与滚动位置。 */
     return () => (
       <div class="absolute inset-0" style={{ contentVisibility: props.entry.active.value ? 'visible' : 'hidden' }}>
@@ -38,7 +44,7 @@ const Visit = defineComponent({
           inert={!props.entry.active.value}
           class={['absolute inset-0 overflow-hidden transition-none', props.entry.active.value ? 'pointer-events-auto visible opacity-100' : 'pointer-events-none invisible opacity-0']}
         >
-          <Drive />
+          {recent ? <RecentPage entry={props.entry} /> : <Drive />}
         </div>
       </div>
     )
@@ -51,6 +57,7 @@ export default defineComponent({
   setup() {
     const router = useRouter()
     const history = createDriveHistory(router)
+    watch(historySessionSignal, history.discardAccountVisits, { flush: 'sync' })
     useRootFileScroll(() => history.current.value?.active.value === true)
     const stores = shallowReactive(new Map<number, DriveStore>())
     const fallback = createDriveSession(undefined, router)

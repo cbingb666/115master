@@ -5,14 +5,25 @@ import { ref, watch } from 'vue'
 import { drive115 } from '@/utils/drive115Instance'
 import { normalizeFileScore } from '@/utils/fileScore'
 
-export function useDataFileScore(fileId: Readonly<Ref<string | undefined>>) {
+import { historyAccount, historySessionSignal, pendingHistoryAccount } from './historyAccount'
+import { historyPrivacy, privateResponse } from './historyPrivacy'
+
+export function useDataFileScore(fileId: Readonly<Ref<string | undefined>>, getPickCode?: () => string | undefined) {
   const score = ref<FileScore>()
   const loading = ref(false)
   let request: AbortController | undefined
 
   async function load(id: string, signal: AbortSignal) {
+    const session = historySessionSignal.value
+    const pickCode = getPickCode?.()
     try {
       const result = await drive115.file.getFileInfo({ cid: id }, signal)
+      if (privateResponse(result)) {
+        const account = historyAccount.value ?? await pendingHistoryAccount()
+        if (account && !session.aborted && account.signal === session)
+          historyPrivacy(account).revokeResponse({ fid: id, pickCode }, result, 'file')
+        return
+      }
       const reported = result.data?.score
       if (!signal.aborted && result.state && reported !== undefined)
         score.value = normalizeFileScore(reported)

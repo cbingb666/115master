@@ -1,13 +1,27 @@
 import { onUnmounted, shallowRef } from 'vue'
+import { useToastContainer } from '@/components/Toast/provide'
+import { useToast } from '@/components/Toast/useToast'
 import { createHistorySyncController } from './historySync'
 
 export function useDataHistory() {
   const isinit = shallowRef(false)
   const lastTime = shallowRef(0)
+  const freshTime = shallowRef<number>()
+  const toast = useToastContainer() ? useToast() : undefined
+  let storageWarningShown = false
 
   const controller = createHistorySyncController({
+    onStorageUnavailable() {
+      if (!storageWarningShown) {
+        storageWarningShown = true
+        toast?.warning('无法在本机保存播放进度，关闭页面后可能无法补传。')
+      }
+    },
     onStateChange(state) {
       isinit.value = state.kind === 'protected' || state.kind === 'active'
+    },
+    onFreshTimeChange(time) {
+      freshTime.value = time
     },
     onLastTimeChange(time) {
       lastTime.value = time
@@ -39,6 +53,7 @@ export function useDataHistory() {
   return {
     isinit,
     lastTime,
+    freshTime,
     fetch: controller.fetch,
     clear: controller.clear,
     flush: controller.flush,

@@ -391,6 +391,45 @@ describe('fileList 视口测量与滚动开销', () => {
     expect(viewport.value?.queryKeysInRect?.(rect)).toBeUndefined()
   })
 
+  it('分组卡片跨屏框选略过组标题和末行空列，标题高度不混入卡片估高', async () => {
+    const scroll = document.body.appendChild(document.createElement('div'))
+    const root = scroll.appendChild(document.createElement('div'))
+    const viewport = shallowRef<FileListViewportHandle>()
+    const headings = [0, 2, 4]
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this === scroll)
+        return 250
+      return headings.includes(Number(this.dataset.index)) ? 38 : 192
+    })
+    const app = createApp({
+      render: () => h(FileListViewport, {
+        ref: viewport,
+        items: Array.from({ length: 102 }, (_, id) => ({ id })),
+        groupSizes: [1, 1, 100],
+        viewType: 'card',
+        columns: 2,
+        getKey: (item: { id: number }) => String(item.id),
+        getScrollElement: () => scroll,
+      }, {
+        group: ({ index }: { index: number }) => h('h2', String(index)),
+        item: ({ index }: { index: number }) => h('article', { 'data-cell': index }),
+      }),
+    })
+    apps.push(app)
+    app.mount(root)
+    await nextTick()
+    await nextTick()
+    const query = (top: number, bottom: number, left = 0) =>
+      viewport.value!.queryKeysInRect({ top, bottom, left, right: 1024 })
+    expect(query(0, 38)).toEqual([])
+    expect(query(54, 246, 600)).toEqual([])
+    expect(query(54, 530)).toEqual(['0', '1'])
+    const distant = 3 * (38 + 16) + 32 * (192 + 16)
+    expect(root.querySelector('[data-cell="62"]')).toBeNull()
+    expect(query(distant + 1, distant + 209, 600)).toEqual(['63', '65'])
+    expect(query(0, distant + 1)).toEqual(Array.from({ length: 64 }, (_, i) => String(i)))
+  })
+
   it('更新列表插槽的选中状态时不重新测量已观察的行', async () => {
     const selected = shallowRef(false)
     const items = [{ id: 'a' }, { id: 'b' }]

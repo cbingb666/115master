@@ -2,6 +2,7 @@ import type { Drive115Deps, Share } from '@115master/drive115'
 import type { IRequest } from '@115master/shared'
 import type { MockNode, MockWorld } from './world'
 import { Api, Core, Crypto115, Drive115 } from '@115master/drive115'
+import { createMockRecent } from './recent'
 import { defaultMockVideoMetadata } from './world'
 
 function success<T extends object>(data: T) {
@@ -19,7 +20,7 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
   }
   const request: IRequest = { request: reject, get: reject, post: reject }
   const api = new Drive115({ fetchRequest: request, proApiRequest: request, crypto115: new Crypto115(), onError, allowFileFallback: () => false, allowDownloadFallback: () => false })
-  async function perform<T>(read: () => T, signal?: AbortSignal, fail = false): Promise<T> {
+  async function perform<T>(read: () => T, signal?: AbortSignal, fail = false, silentGlobalError = false): Promise<T> {
     signal?.throwIfAborted()
     try {
       if (world.scenario === 'slow') {
@@ -47,11 +48,12 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
       if (signal?.aborted)
         throw signal.reason ?? cause
       const error = Core.toDrive115Error(cause)
-      await onError?.(Core.toResult(error))
+      if (!silentGlobalError)
+        await onError?.(Core.toResult(error))
       throw error
     }
   }
-  api.user.getUserAq = () => perform(() => success({ state: true, data: {
+  api.user.getUserAq = (_, options) => perform(() => success({ state: true, data: {
     uid: 100000001,
     uname: '本地演示账户',
     gender: '',
@@ -64,8 +66,18 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
     lianghao: 0,
     daren: 0,
     level: { rank: 0, space_rank: 1, rank_score: 0 },
-  } } satisfies Api.UserApi.Res.UserAq))
+  } } satisfies Api.UserApi.Res.UserAq), options?.signal, false, options?.silentGlobalError)
   api.user.getSecurityKeyStatus = () => perform(() => success({ data: { is_new: false, is_set: false } }))
+  const recent = createMockRecent(world)
+  api.user.getRecentPrivacy = signal => perform(() => {
+    const state = recent.scenario
+    return state === 'disabled' || state === 'hidden' || state === 'expired' || state === 'unknown' ? state : 'enabled'
+  }, signal)
+  api.file.getVideoHistory = ({ offset, limit }, signal) => perform(() => success({ data: recent.page(offset, limit) }), signal, true)
+  api.file.deleteVideoHistory = (eventIds, signal) => perform(() => {
+    recent.remove(eventIds)
+    return success({})
+  }, signal, true)
   api.auth.login = async () => {
     world.authenticated = true
     if (typeof window !== 'undefined') {
@@ -92,7 +104,7 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
   api.file.getFileInfo = (params, signal) => perform(() => {
     const node = world.get(params.cid)
     const descendants = [...world.nodes.values()].filter(child => world.isWithin(child, node.id) && !world.isDeleted(child))
-    return success({ data: { file_name: node.name, file_category: node.kind === 'file' ? 1 : 0, file_size: node.kind === 'file' ? node.size : descendants.reduce((sum, child) => sum + (child.kind === 'file' ? child.size : 0), 0), count: descendants.filter(child => child.kind === 'file').length, folder_count: descendants.filter(child => child.kind === 'folder').length, ptime: node.created, utime: node.modified, pick_code: node.kind === 'file' ? node.pickcode : '', sha1: node.kind === 'file' ? node.sha1 : '', score: node.score, paths: world.path(node.parentId).map(path => ({ file_id: path.cid, file_name: path.name })) } })
+    return success({ data: { file_id: node.id, parent_id: node.parentId, availability_state: world.isDeleted(node) ? 1 : 0, file_name: node.name, file_category: node.kind === 'file' ? 1 : 0, file_size: node.kind === 'file' ? node.size : descendants.reduce((sum, child) => sum + (child.kind === 'file' ? child.size : 0), 0), count: descendants.filter(child => child.kind === 'file').length, folder_count: descendants.filter(child => child.kind === 'folder').length, ptime: node.created, utime: node.modified, pick_code: node.kind === 'file' ? node.pickcode : '', sha1: node.kind === 'file' ? node.sha1 : '', score: node.score, paths: world.path(node.parentId).map(path => ({ file_id: path.cid, file_name: path.name })) } })
   }, signal)
   api.file.addFolder = params => perform(() => success({ cid: world.addFolder(params.pid, params.cname) }))
   api.file.batchRenameFiles = params => perform(() => {
@@ -192,11 +204,12 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
   api.file.getFilesIndexInfo = () => perform(() => success({ data: { space_info: { all_remain: { size: 1024 ** 4, size_format: '1 TB' }, all_use: { size: 1024 ** 3, size_format: '1 GB' }, all_total: { size: 1024 ** 4 + 1024 ** 3, size_format: '1 TB' } } } }))
   const history = (pickcode: string) => {
     const node = world.byPickcode(pickcode)
-    return success({ data: { add_time: node.created, category: 1, file_name: node.name, hash: node.sha1, pick_code: pickcode, thumb: '/mock-assets/demo.svg', time: world.history.get(pickcode) ?? 0 } })
+    return success({ data: { add_time: recent.stamps.get(pickcode) ?? node.created, category: 1, file_name: node.name, hash: node.sha1, pick_code: pickcode, thumb: '/mock-assets/demo.svg', time: world.history.get(pickcode) ?? 0 } })
   }
   api.file.getFilesHistory = params => perform(() => history(params.pick_code))
   api.file.updateFilesHistory = params => perform(() => {
     world.history.set(params.pick_code, params.time)
+    recent.stamps.set(params.pick_code, Math.floor(Date.now() / 1000))
     return history(params.pick_code)
   })
   api.file.getMoviesSubtitle = params => perform(() => {

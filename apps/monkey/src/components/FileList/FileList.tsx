@@ -80,7 +80,8 @@ const FileList = defineComponent({
   setup: (props, { slots, expose }) => {
     const viewport = shallowRef<FileListViewportHandle>()
     const queryKeysInRect: FileListHandle['queryKeysInRect'] = rect => viewport.value?.queryKeysInRect(rect)
-    expose({ queryKeysInRect } satisfies FileListHandle)
+    const scrollToItem = (index: number) => viewport.value?.scrollToItem(index)
+    expose({ queryKeysInRect, scrollToItem } satisfies FileListHandle)
     return () => <FileListViewport {...props} ref={viewport} getKey={getFilesItemId}>{slots}</FileListViewport>
   },
 })

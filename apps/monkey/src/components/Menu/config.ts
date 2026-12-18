@@ -29,6 +29,13 @@ export const MENU_CONFIG: MenuItem[] = [
     },
   },
   {
+    id: 'recent',
+    icon: I.HISTORY,
+    name: '最近播放',
+    to: '/drive/recent',
+    activeMatch: { name: 'drive', params: { area: 'recent' } },
+  },
+  {
     id: 'trash',
     icon: I.DELETE,
     name: '回收站',

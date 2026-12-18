@@ -2,10 +2,12 @@ import type { Ref, UnwrapNestedRefs } from 'vue'
 import type { AvPlayerRuntimeInfo } from './diagnostics.js'
 import type { PlayerCoreAdapter } from './driver.js'
 import { toReactive } from '@vueuse/core'
+import { shallowRef } from 'vue'
 
 export type SeekResult = 'completed' | 'cancelled'
 
 interface Commands {
+  seekRequested: Ref<boolean>
   seek: (seconds: number) => Promise<SeekResult>
   adjustVolume: (delta: number) => void
   skip: (value: number, isPercent?: boolean) => void
@@ -39,11 +41,13 @@ export function createCoreView<T extends PlayerCoreAdapter>({
   const { init: _init, load: _load, seek, destroy: _destroy, reset: _reset, ...state } = adapter
 
   let cancelPendingSeek: (() => void) | undefined
+  const seekRequested = shallowRef(false)
 
   async function seekTo(seconds: number): Promise<SeekResult> {
     if (signal.aborted)
       return 'cancelled'
 
+    seekRequested.value = true
     cancelPendingSeek?.()
     const attempt = { cancelled: false }
     const cancelled = new Promise<SeekResult>((resolve) => {
@@ -73,6 +77,7 @@ export function createCoreView<T extends PlayerCoreAdapter>({
   }
 
   const commands: Commands = {
+    seekRequested,
     seek: seekTo,
     adjustVolume(delta) {
       adapter.setVolume(Math.min(Math.max(0, adapter.volume.value + delta), 100))

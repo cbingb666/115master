@@ -1,5 +1,6 @@
 import type { LocationQueryValue } from 'vue-router'
 import { router } from '@/app/router'
+import { clearHistoryAccount } from '@/pages/video/data/historyAccount'
 
 let navigating = false
 
@@ -26,6 +27,7 @@ export async function showLogin(message = '登录状态已失效，请重新登�
 
   navigating = true
   try {
+    clearHistoryAccount()
     await router.replace({
       name: 'login',
       query: {

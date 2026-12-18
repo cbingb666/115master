@@ -28,6 +28,7 @@ vi.mock('@/utils/drive115Instance', () => ({
 
 const { resolveLoginRedirect, showLogin } = await import('../login')
 const { guardLogin } = await import('../guest')
+const { historySessionSignal } = await import('@/pages/video/data/historyAccount')
 
 beforeEach(() => {
   mocks.route.value = {
@@ -70,6 +71,18 @@ describe('登录路由', () => {
         redirect: '/drive/all/0?page=2',
       },
     })
+  })
+
+  it('清屏触发新的失效响应时只清理一次目录会话并发起一次登录导航', async () => {
+    const before = historySessionSignal.value
+    before.addEventListener('abort', () => void showLogin(), { once: true })
+    const login = showLogin()
+    const after = historySessionSignal.value
+    await Promise.all([login, showLogin()])
+    expect(before.aborted).toBe(true)
+    expect(after.aborted).toBe(false)
+    expect(historySessionSignal.value).toBe(after)
+    expect(mocks.replace).toHaveBeenCalledOnce()
   })
 
   it('已在登录页时不重复导航', async () => {

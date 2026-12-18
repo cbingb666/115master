@@ -3,11 +3,12 @@ import type { Share } from '@115master/drive115'
 import type { Ref } from 'vue'
 import { DndRoot, ModalHost } from '@115master/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, defineComponent, h, nextTick, ref, shallowRef } from 'vue'
+import { createApp, defineComponent, h, nextTick, reactive, ref, shallowRef } from 'vue'
 import { createLocalizedModalService } from '@/app/modal'
 import { router } from '@/app/router'
 import { fileListScrollingKey } from '@/components/FileList/scrolling'
 import { useSmartVideoCover } from '@/hooks/useVideoCover'
+import RecentVideo from '@/pages/recent/RecentVideo'
 import { prepareVideoIntent } from '@/pages/video/data/videoOpenIntent'
 import { actressFaceDB } from '@/utils/actressFaceDB'
 import { userSettings } from '@/utils/userSettings'
@@ -92,6 +93,7 @@ function mountItem(options: {
   onClick?: (event: MouseEvent) => void
   onNfoPreview?: (item: Share.Entity.FileItem) => void
   checked?: boolean
+  dragging?: boolean
   dragPayload?: () => Share.Entity.FilesItem[]
   onChecked?: (checked: boolean) => void
   selectMode?: boolean
@@ -126,7 +128,35 @@ function mountItem(options: {
   return root
 }
 
+function mountRecent() {
+  const props = reactive({
+    item: { eventId: 'history', name: 'sample.mp4', pickCode: 'sample', duration: 100, sha1: 'sha', tags: [], cover: '/cover.jpg' },
+    previewScope: '/recent',
+    active: true,
+    list: false,
+    selecting: false,
+    menuOpen: false,
+    busy: false,
+  })
+  const root = document.createElement('div')
+  document.body.appendChild(root)
+  const scrolling = shallowRef(false)
+  const open = vi.fn()
+  const actions = { open, onPick: vi.fn(), onMenu: vi.fn() }
+  const app = createApp(() => h(Host, null, {
+    default: () => h(RecentVideo, { ...props, ...actions }),
+  }))
+  app.provide(fileListScrollingKey, scrolling)
+  app.mount(root)
+  apps.push(app)
+  return { props, root, scrolling, open }
+}
+
 beforeEach(() => {
+  vi.mocked(useSmartVideoCover).mockReturnValue({
+    videoCover: { state: [], error: undefined, isReady: false, isLoading: false },
+    retry: vi.fn(),
+  })
   vi.mocked(actressFaceDB.init).mockResolvedValue()
   vi.mocked(actressFaceDB.findActress).mockResolvedValue(undefined)
 })
@@ -360,6 +390,121 @@ describe('fileItem', () => {
     expect(activate).not.toHaveBeenCalled()
   })
 
+  it('文件和最近播放按相同参数取封面，复用滚动缓存，禁用最近会话时停止加载', async () => {
+    const data = { fc: 1, iv: 1, pc: 'sample', n: 'sample.mp4', play_long: 100, sha: 'sha' } as Share.Entity.FilesItem
+    mountItem({ data, viewType: 'card', videoPreview: true })
+    const { props, root, scrolling } = mountRecent()
+    const calls = vi.mocked(useSmartVideoCover).mock.calls
+    expect(calls).toHaveLength(2)
+    for (const [source, config] of calls) {
+      expect(source.value).toEqual({ pickCode: 'sample', sha1: 'sha', duration: 100, coverNum: 1 })
+      expect(config.reuseWhileScrolling).toBe(true)
+      expect(config.visibility?.value).toBe(true)
+    }
+    const config = calls[1][1]
+    expect(config.scrolling).toBe(scrolling)
+    props.active = false
+    await nextTick()
+    expect(config.additionalVisible?.value).toBe(false)
+    props.item.pickCode = ''
+    await nextTick()
+    expect(root.querySelector('img, [data-video-quick-preview]')).toBeNull()
+    props.active = true
+    await nextTick()
+    expect(root.querySelector('img')?.getAttribute('src')).toBe('/cover.jpg')
+    expect(useSmartVideoCover).toHaveBeenCalledTimes(2)
+  })
+
+  it('最近播放允许封面按钮、文件名预热，排除多选、更多、快览控件和触摸', async () => {
+    vi.useFakeTimers()
+    const { root, open } = mountRecent()
+    await nextTick()
+    const poster = root.querySelector<HTMLButtonElement>('.recent-poster button[data-recent-action="prompt"]')!
+    const filename = root.querySelector<HTMLButtonElement>('.recent-name')!
+    const hover = (target: Element, pointerType = 'mouse') => target.dispatchEvent(new PointerEvent('pointerover', { pointerType, bubbles: true }))
+    for (const control of root.querySelectorAll('input, [data-recent-action="more"], [data-video-preview-control], [data-video-preview-timeline]')) {
+      hover(poster)
+      hover(control)
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    hover(poster, 'touch')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(prepareVideoIntent).not.toHaveBeenCalled()
+    hover(poster)
+    await vi.advanceTimersByTimeAsync(99)
+    expect(prepareVideoIntent).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(prepareVideoIntent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ pc: 'sample', n: 'sample.mp4', ico: 'mp4' }), 'hover')
+    root.querySelector('article')!.dispatchEvent(new PointerEvent('pointerleave'))
+    const focused = vi.spyOn(filename, 'matches').mockImplementation(selector => selector === ':focus-visible')
+    filename.focus()
+    filename.blur()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(prepareVideoIntent).toHaveBeenCalledOnce()
+    filename.focus()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(prepareVideoIntent).toHaveBeenCalledTimes(2)
+    filename.blur()
+    focused.mockRestore()
+    hover(poster)
+    poster.click()
+    expect(open).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(prepareVideoIntent).toHaveBeenCalledTimes(2)
+  })
+
+  it('最近播放离开、滚动、会话变化和选择操作取消待执行的预热', async () => {
+    vi.useFakeTimers()
+    const { root, props, scrolling } = mountRecent()
+    await nextTick()
+    const card = root.querySelector('article')!
+    const control = () => root.querySelector('[data-video-preview-control]')
+    const hover = () => card.dispatchEvent(new PointerEvent('pointerover', { pointerType: 'mouse' }))
+    expect(control()).not.toBeNull()
+    hover()
+    card.dispatchEvent(new PointerEvent('pointerleave'))
+    await vi.advanceTimersByTimeAsync(100)
+    hover()
+    scrolling.value = true
+    await vi.advanceTimersByTimeAsync(100)
+    scrolling.value = false
+    hover()
+    props.previewScope = '/recent?page=2'
+    await vi.advanceTimersByTimeAsync(100)
+    for (const key of ['menuOpen', 'selecting', 'busy', 'active', 'list'] as const) {
+      hover()
+      props[key] = !props[key]
+      await nextTick()
+      expect(control()).toBeNull()
+      hover()
+      await vi.advanceTimersByTimeAsync(100)
+      props[key] = !props[key]
+      await nextTick()
+      expect(control()).not.toBeNull()
+    }
+    expect(prepareVideoIntent).not.toHaveBeenCalled()
+  })
+
+  it('普通列表保留预热，自定义缩略图、非视频和拖动状态不引入快览请求', async () => {
+    vi.useFakeTimers()
+    const data = { fc: 1, iv: 1, pc: 'sample', n: 'sample.mp4', play_long: 100 } as Share.Entity.FilesItem
+    const row = mountItem({ data, viewType: 'list', videoPreview: true })
+    expect(row.querySelector('#thumbnail')).not.toBeNull()
+    const roots = [
+      row,
+      mountItem({ data, viewType: 'card', videoPreview: true, dragging: true }),
+      mountItem({ data, viewType: 'card', videoPreview: true, pathSelect: true }),
+      mountItem({ viewType: 'card', videoPreview: true }),
+    ]
+    expect(useSmartVideoCover).toHaveBeenCalledTimes(3)
+    for (const root of roots) {
+      expect(root.querySelector('[data-video-preview-control]')).toBeNull()
+      root.querySelector('[role="listitem"]')!.dispatchEvent(new PointerEvent('pointerover', { pointerType: 'mouse', bubbles: true }))
+    }
+    await vi.advanceTimersByTimeAsync(100)
+    expect(prepareVideoIntent).toHaveBeenCalledExactlyOnceWith(data, 'hover')
+  })
+
   it('滚动时取消悬停预取并停用快览，停下后恢复交互', async () => {
     vi.useFakeTimers()
     const viewport = mockIntersectionObserver()
@@ -570,4 +715,14 @@ describe('fileItem', () => {
     expect(viewport.created).toHaveBeenCalledOnce()
     expect(viewport.observe).toHaveBeenCalledTimes(2)
   })
+})
+
+it.each(['card', 'list'] as const)('在 %s 视频封面底部显示已有的观看进度', (viewType) => {
+  const data = { fc: 1, fid: 'v', iv: 1, n: 'movie.mp4', ico: 'mp4', pc: 'movie', current_time: 25, play_long: 100 } as Share.Entity.FileItem
+  const bar = (data: Share.Entity.FileItem) => mountItem({ data, viewType }).querySelector<HTMLElement>('[data-video-progress]')
+  expect(bar(data)?.style.width).toBe('25%')
+  expect(bar({ ...data, current_time: 0 })).toBeNull()
+  expect(bar({ ...data, play_long: 0 })).toBeNull()
+  expect(bar({ ...data, current_time: 120 })?.style.width).toBe('100%')
+  expect(bar({ ...data, n: 'doc.txt', ico: 'txt', iv: 0 })).toBeNull()
 })

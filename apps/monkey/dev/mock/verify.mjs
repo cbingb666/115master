@@ -6,6 +6,7 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
+import { verifyRecent } from './verifyRecent.mjs'
 
 async function readDelivery(context, page) {
   const downloadText = async (download) => {
@@ -727,7 +728,7 @@ async function main() {
     },
   })
   const scenario = values.case
-  const scenarios = ['all', 'organize-files', 'preview-media', 'preferences', 'shortcut-sort']
+  const scenarios = ['all', 'organize-files', 'preview-media', 'preferences', 'shortcut-sort', 'recent-playback']
   if (positionals.length > 1 || !scenarios.includes(scenario))
     throw new Error(`用法：verify:mock [URL] [--case ${scenarios.join('|')}] [--output-dir PATH]`)
 
@@ -749,6 +750,11 @@ async function main() {
     const capture = values['output-dir'] ? name => captureState(page, output, name) : undefined
 
     switch (scenario) {
+      case 'recent-playback':
+        assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/)
+        await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+        await verifyRecent(page, origin, capture)
+        break
       case 'shortcut-sort':
         await verifyShortcutSort(page, origin, capture)
         break

@@ -16,7 +16,14 @@ export const FILTER_OPTIONS: Filter[] = [
   { name: '其他', value: '99', icon: I.FILE_OTHER },
 ]
 
-export function getFileFilterPresentation({ type, favoriteOnly }: {
+export const RECENT_FILTER_OPTIONS = [
+  { name: '全部', value: '', icon: I.ALL_FILE },
+  { name: '未看完', value: 'unfinished', icon: I.HISTORY },
+  { name: '已看完', value: 'finished', icon: I.CHECK },
+] as const
+
+export function getFileFilterPresentation({ type, favoriteOnly, recent }: {
+  recent?: boolean
   type: string
   favoriteOnly: boolean
 }): {
@@ -24,7 +31,7 @@ export function getFileFilterPresentation({ type, favoriteOnly }: {
   icon: Filter['icon']
   summary: string
 } {
-  const option = FILTER_OPTIONS.find(option => option.value === type) ?? ALL_FILES_FILTER
+  const option = (recent ? RECENT_FILTER_OPTIONS : FILTER_OPTIONS).find(option => option.value === type) ?? ALL_FILES_FILTER
   const typeIcon = type ? option.icon : I.FILTER
   return {
     option,

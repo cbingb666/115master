@@ -21,6 +21,10 @@
   visibility: hidden;
 }
 
+[data-video-quick-preview]:has([data-video-preview-timeline] [role='slider']) > [data-video-progress] {
+  visibility: hidden;
+}
+
 [data-file-list-index][data-view-type='card'] {
   contain: layout style;
 }

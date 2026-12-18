@@ -4,6 +4,7 @@ import type { PreviewPlayback } from '../videoPreviewHandoff'
 import { VIDEO_SOURCE_EXTENSION } from '@115master/player-session'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createRouter, createWebHistory } from 'vue-router'
+import { historyAccount } from '../historyAccount'
 import { openVideoFromPreview, takeVideoPreviewHandoff } from '../videoPreviewHandoff'
 
 const url = 'https://video.example/preview.m3u8'
@@ -34,9 +35,21 @@ async function setup() {
 }
 
 afterEach(() => {
+  historyAccount.value = undefined
   vi.useRealTimers()
   histories.splice(0).forEach(history => history.destroy())
   window.history.replaceState(null, '', '/')
+})
+
+it('切号后不能接管旧账号的快览片源', async () => {
+  const { router, preview, dispose } = await setup()
+  const current = new AbortController()
+  historyAccount.value = { uid: '101', signal: current.signal }
+  await openVideoFromPreview(router, preview)
+  current.abort()
+  historyAccount.value = { uid: '102', signal: new AbortController().signal }
+  expect(takeVideoPreviewHandoff(router, 'A')).toBeUndefined()
+  expect(dispose).toHaveBeenCalledOnce()
 })
 
 it('只为同次导航领取一次，并将接管请求转发给同一播放会话', async () => {
