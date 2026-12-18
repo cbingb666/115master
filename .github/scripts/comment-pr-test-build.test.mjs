@@ -210,7 +210,7 @@ test('uploads extracted 115master.user.js to R2 and creates one PR comment with 
     `PR 提交：\`${sha}\``,
     `构建提交：\`${merge}\``,
     '',
-    '> 测试脚本链接保留 30 天，点击后将在脚本管理器中打开安装或更新确认页。',
+    '> 点击后将在脚本管理器中打开安装或更新确认页。',
     '',
     '[查看 CI 检查](https://github.com/owner/repo/actions/runs/123)',
   ].join('\n'))

@@ -20,7 +20,7 @@ function formatCommentBody({ run, buildSha, runUrl, zipArtifactId, scriptUrl }) 
     `PR 提交：\`${run.head_sha}\``,
     `构建提交：\`${buildSha}\``,
     '',
-    '> 测试脚本链接保留 30 天，点击后将在脚本管理器中打开安装或更新确认页。',
+    '> 点击后将在脚本管理器中打开安装或更新确认页。',
     '',
     `[查看 CI 检查](${runUrl})`,
   ].join('\n')
