@@ -3,7 +3,7 @@
 import type { VNode } from 'vue'
 import type { PreferenceSection } from '../sections'
 import { ModalHost, PopupHost } from '@115master/ui'
-import { findByRole, getByLabelText, getByRole, queryByRole } from '@testing-library/dom'
+import { findByRole, findByText, getByLabelText, getByRole, queryByRole } from '@testing-library/dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, Fragment, h, nextTick, ref } from 'vue'
 import PKG from '@/../package.json'
@@ -11,6 +11,7 @@ import { createLocalizedModalService } from '@/app/modal'
 import * as releases from '@/components/Releases/releases'
 import { SponsorDialog } from '@/components/Sponsor'
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
+import { gmRequestCache } from '@/utils/cache/gmRequestCache'
 import { GMRequest } from '@/utils/request/gmRequest'
 import { userSettings } from '@/utils/userSettings'
 import { closePreferencesDialog, openPreviousRelease, resetPreferencesDialog, usePreferencesDialog } from '../dialog'
@@ -716,6 +717,35 @@ describe('release history', () => {
     previous.click()
     await nextTick()
     expect(queryByRole(root, 'article')).toBeNull()
+  })
+
+  it('keeps the release shifted onto the next page when reopening refreshed history', async () => {
+    const cache = gmRequestCache.getCacheCore()
+    await cache.storage.setDriver(cache.storage.LOCALSTORAGE)
+    vi.spyOn(cache.getQuotaManager(), 'recordAccess').mockResolvedValue(undefined)
+    const oldest = { ...older, id: 3, tag_name: 'v0.0.1', published_at: '2025-12-01T00:00:00Z' }
+    const latest = { ...current, id: 4, tag_name: 'v9.0.0', published_at: '2026-01-03T00:00:00Z' }
+    const headers = { link: '<2>; rel="next"' }
+    const get = vi.spyOn(GMRequest.prototype, 'get')
+      .mockResolvedValueOnce(Response.json([current, older], { headers }))
+      .mockResolvedValueOnce(Response.json([oldest]))
+      .mockResolvedValueOnce(Response.json([latest, current], { headers }))
+      .mockResolvedValueOnce(Response.json([older, oldest]))
+    const root = mountPreferences({ section: ['releases'] })
+    await findByRole(root, 'button', { name: tag })
+    nearEnd()
+    await findByText(root, '已显示全部 3 个版本')
+    getByRole(root, 'button', { name: '刷新' }).click()
+    await findByText(root, '已刷新')
+    apps.splice(0).forEach(app => app.unmount())
+
+    const reopened = mountPreferences({ section: ['releases'] })
+    await findByRole(reopened, 'button', { name: latest.tag_name })
+    expect(get).toHaveBeenCalledTimes(3)
+    nearEnd()
+    await findByText(reopened, /已显示全部/)
+    expect(rowLabels(getSection(reopened, '发布版本'))).toEqual([latest.tag_name, tag, older.tag_name, oldest.tag_name])
+    expect(get).toHaveBeenCalledTimes(4)
   })
 
   it('retries an initial failure, expands the previous release from the update dialog and preserves it on refresh failure', async () => {
