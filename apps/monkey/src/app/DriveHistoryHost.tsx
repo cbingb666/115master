@@ -10,7 +10,7 @@ import { appLogger } from '@/utils/logger'
 import { createDriveHistory, driveHistoryKey } from './driveHistory'
 import DriveLayout from './DriveLayout'
 import { driveMoveKey } from './driveMoves'
-import { driveRatingKey } from './driveRatings'
+import { driveRatingKey, driveRatingSubscribeKey } from './driveRatings'
 import { isSpaceRoute } from './routes'
 
 const Drive = defineAsyncComponent(() => import('@/pages/drive/drive'))
@@ -73,7 +73,13 @@ export default defineComponent({
           appLogger.warn('移动结果同步失败')
       })
     })
+    const ratingListeners = new Set<(rating: Parameters<typeof fallback.applyRating>[0]) => void>()
+    provide(driveRatingSubscribeKey, (listener) => {
+      ratingListeners.add(listener)
+      return () => ratingListeners.delete(listener)
+    })
     provide(driveRatingKey, async (rating) => {
+      ratingListeners.forEach(listener => listener(rating))
       const results = await Promise.allSettled([...stores.values()].map(store => store.applyRating(rating)))
       if (results.some(result => result.status === 'rejected'))
         appLogger.warn('文件评分同步失败')

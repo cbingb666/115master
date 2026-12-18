@@ -309,7 +309,7 @@ export default defineComponent({
       if (!chips.some(chip => chip.show))
         return
       return (
-        <div aria-label="已应用筛选" class={['flex gap-2 overflow-x-auto px-(--main-content-gutter) pb-2 whitespace-nowrap', !searching.value && 'not-app-compact:min-[512px]:hidden']}>
+        <div aria-label="已应用筛选" class={['flex gap-2 overflow-x-auto px-(--main-content-gutter) pb-2 whitespace-nowrap', !searching.value && 'not-app-compact:min-[480px]:hidden']}>
           {chips.map(chip => !!chip.show && (
             <span class="bg-primary/10 text-primary inline-flex h-8 shrink-0 items-center rounded-full" key={chip.key}>
               <button

@@ -1,17 +1,21 @@
+import type { FileNamePart } from '@115master/ui'
 import type { PropType, VNodeChild } from 'vue'
 import type { RecentItem } from './model'
 import type { useRecent } from './useRecent'
-import { Button } from '@115master/ui'
+import type { FileBadgeTag } from '@/components/FileItem/FileItemBadges'
+import { Button, FileName } from '@115master/ui'
 import { format } from '@115master/utils'
 import { computed, defineComponent, ref, shallowRef } from 'vue'
 import FileIcon from '@/components/FileIcon/FileIcon'
 import { appearance, cardMoreButtonHover, useFileItemHover } from '@/components/FileItem/appearance'
+import FileItemBadges from '@/components/FileItem/FileItemBadges'
 import FileItemCheckbox from '@/components/FileItem/FileItemCheckbox'
 import FileItemThumbnail from '@/components/FileItem/FileItemThumbnail'
 import FileItemVideoPreview from '@/components/FileItem/FileItemVideoPreview'
 import FileVideoProgress from '@/components/FileItem/FileVideoProgress'
 import { useFileItemVideoCover, useFileItemVideoPreview } from '@/components/FileItem/useFileItemVideo'
 import { I, Icon } from '@/icons'
+import { normalizeFileScore } from '@/utils/fileScore'
 
 export const blockedReason = {
   trash: '已移入回收站',
@@ -26,15 +30,16 @@ export interface VideoMenu {
   position?: { x: number, y: number }
 }
 
-function highlight(name: string, keyword: string) {
-  const index = name.toLowerCase().indexOf(keyword.toLowerCase())
-  if (!keyword || index < 0)
-    return name
+function highlightSlice(text: string, start: number, end: number, match: { start: number, end: number } | null) {
+  if (!match || match.end <= start || match.start >= end)
+    return text
+  const from = Math.max(0, match.start - start)
+  const to = Math.min(text.length, match.end - start)
   return (
     <>
-      {name.slice(0, index)}
-      <mark class="bg-primary/15 text-primary">{name.slice(index, index + keyword.length)}</mark>
-      {name.slice(index + keyword.length)}
+      {text.slice(0, from)}
+      <mark class="bg-primary/30 rounded-xs font-semibold text-[color-mix(in_oklab,var(--color-primary)_60%,var(--color-base-content))]">{text.slice(from, to)}</mark>
+      {text.slice(to)}
     </>
   )
 }
@@ -87,9 +92,11 @@ export default defineComponent({
     selecting: Boolean,
     menuOpen: Boolean,
     busy: Boolean,
+    resolvedTags: { type: Array as PropType<readonly FileBadgeTag[]>, default: () => [] },
     open: { type: Function as PropType<ReturnType<typeof useRecent>['open']>, required: true },
     onPick: { type: Function as PropType<(item: RecentItem, range: boolean) => void>, required: true },
     onMenu: { type: Function as PropType<(menu: VideoMenu) => void>, required: true },
+    onTagClick: Function as PropType<(tagId: string) => void>,
   },
   setup(props) {
     const failed = ref<string>()
@@ -128,7 +135,7 @@ export default defineComponent({
     }
 
     function click(event: MouseEvent) {
-      if (props.busy || (event.target instanceof Element && event.target.closest('[data-video-cover-error]')))
+      if (props.busy || (event.target instanceof Element && event.target.closest('[data-video-cover-error], [data-file-tag]')))
         return
       if (event.target instanceof Element && event.target.closest('[data-recent-action="select"]')) {
         if (event.target instanceof HTMLInputElement) {
@@ -166,23 +173,117 @@ export default defineComponent({
     }
 
     return () => {
-      const { item, list, checked, selecting } = props
+      const { item, list, checked, selecting, resolvedTags } = props
       const { name, cover, duration, seconds, blocked, fileSize } = item
       const viewType = list ? 'list' : 'card'
       const hoverSelect = list && canHover.value
+      const reserveCheckboxSpace = list && (selecting || hoverSelect)
       const time = format.dateTime(item.watchedAt)
       const watchedLabel = time ? `观看时间：${time}` : undefined
+      const score = normalizeFileScore(item.score)
+      const hasBadges = !blocked && (Boolean(item.starred) || score > 0 || resolvedTags.length > 0)
+      const kw = props.keyword?.trim() ?? ''
+      const matchIndex = kw ? name.toLowerCase().indexOf(kw.toLowerCase()) : -1
+      const matchRange = matchIndex >= 0 ? { start: matchIndex, end: matchIndex + kw.length } : null
+
+      const posterNode = poster(
+        <>
+          {video.value && (
+            <RecentCover ref={coverRef} data={video.value} active={props.active} />
+          )}
+          <button
+            class="absolute inset-0 flex items-center justify-center focus-visible:-outline-offset-2"
+            aria-label={`打开 ${name}`}
+            data-recent-action="prompt"
+            {...openEvents}
+            type="button"
+            disabled={!!blocked}
+          >
+            {!video.value && (props.active && !blocked && cover && failed.value !== cover
+              ? <img key={cover} alt="" src={cover} loading="lazy" referrerpolicy="no-referrer" draggable={false} class="absolute inset-0 size-full object-cover" onError={() => failed.value = cover} />
+              : blocked
+                ? <Icon name={I.PREVIEW_OFF} size="custom" class="ui-text-muted size-9" aria-hidden="true" />
+                : props.active && <FileIcon data={videoFile(item, '')} grab={false} />)}
+          </button>
+          {!blocked && <FileVideoProgress seconds={item.done ? duration : seconds} duration={duration} />}
+        </>,
+      )
+
+      const titleNode = (
+        <button
+          ref={filename}
+          class={[
+            'recent-name text-base-content enabled:hover:text-primary block max-w-full min-w-0 text-left text-sm leading-5 focus-visible:-outline-offset-2',
+            list ? 'w-fit' : 'w-full font-medium',
+          ]}
+          type="button"
+          title={name}
+          disabled={!!blocked}
+          data-recent-action="prompt"
+          {...openEvents}
+        >
+          <FileName
+            name={name}
+            directory={false}
+            title={false}
+            lines={list ? 1 : 4}
+            matchRange={matchRange}
+            class={['text-sm', !list && 'font-medium']}
+          >
+            {({ text, start, end }: FileNamePart) => highlightSlice(text, start, end, matchRange)}
+          </FileName>
+        </button>
+      )
+
+      const badgesNode = hasBadges && (
+        <span class="mt-1.5">
+          <FileItemBadges
+            viewType={viewType}
+            starred={Boolean(item.starred)}
+            score={score}
+            tags={resolvedTags}
+            interactiveTags={!selecting}
+            onTagClick={tag => props.onTagClick?.(tag.id)}
+          />
+        </span>
+      )
+
+      const moreNode = (
+        <div class={list ? 'flex w-11 shrink-0 items-center justify-end' : 'ui-z-cover absolute top-2 right-2'}>
+          <Button
+            ref={more}
+            variant={list ? 'ghost' : 'solid'}
+            size={list ? 'sm' : 'xs'}
+            shape="circle"
+            class={['recent-more shrink-0 pointer-coarse:size-11', !list && cardMoreButtonHover, hideActions.value && 'invisible']}
+            data-recent-action="more"
+            aria-label={`更多操作：${name}`}
+            aria-haspopup="menu"
+            aria-expanded={props.menuOpen}
+            title="更多"
+            onClick={(event: MouseEvent) => {
+              event.stopPropagation()
+              showMenu(event)
+            }}
+          >
+            <Icon name={I.MORE} size="sm" aria-hidden="true" />
+          </Button>
+        </div>
+      )
+
       return (
         <article
           data-recent-event={item.eventId}
           data-view-type={viewType}
           data-checked={checked || props.menuOpen}
-          data-selection-space={(list && (selecting || hoverSelect)) || undefined}
+          data-select-mode={selecting}
+          data-selection-space={reserveCheckboxSpace || undefined}
           aria-label={name}
           data-ui-collection-selection-key={item.eventId}
           class={[
             'recent-item select-none',
-            list ? appearance : 'group relative min-w-0',
+            appearance,
+            list && 'px-(--main-content-gutter)',
             (!blocked || selecting) && 'cursor-pointer',
           ]}
           {...pointerEvents}
@@ -208,70 +309,54 @@ export default defineComponent({
               onEnter={() => props.onPick(item, false)}
             />
           )}
-          {poster(
-            <>
-              {video.value && (
-                <RecentCover ref={coverRef} data={video.value} active={props.active} />
+          {list
+            ? (
+                <div
+                  class={[
+                    'file-row-body flex min-w-0 flex-1 items-center gap-2 py-1 motion-safe:transition-[padding-left] motion-safe:duration-300 motion-safe:ease-out @min-[42rem]/files:gap-4',
+                    reserveCheckboxSpace && 'pl-9',
+                  ]}
+                >
+                  {posterNode}
+                  <div class="recent-description flex min-w-0 flex-1 flex-col @min-[42rem]/files:flex-row @min-[42rem]/files:items-center @min-[42rem]/files:gap-4">
+                    <div class="flex min-w-0 flex-1 flex-col">
+                      <span class="relative flex min-w-0 flex-col text-left">
+                        {titleNode}
+                      </span>
+                      {badgesNode}
+                    </div>
+                    <div class="recent-meta ui-text-muted flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs tabular-nums @min-[42rem]/files:grid @min-[42rem]/files:shrink-0 @min-[42rem]/files:grid-cols-[6rem_9rem] @min-[42rem]/files:gap-x-4 @min-[42rem]/files:text-sm">
+                      {blocked
+                        ? <span class="recent-reason text-right whitespace-nowrap @min-[42rem]/files:col-start-1">{blockedReason[blocked]}</span>
+                        : !!fileSize && <span class="app-font-file-size shrink-0 text-right whitespace-nowrap @min-[42rem]/files:col-start-1">{format.fileSize(fileSize)}</span>}
+                      <span title={watchedLabel} aria-label={watchedLabel} class="recent-time ui-font-time whitespace-nowrap @min-[42rem]/files:col-start-2 @min-[42rem]/files:w-full @min-[42rem]/files:text-right">
+                        {time ? time.slice(-5) : '时间未知'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )
+            : (
+                <>
+                  {posterNode}
+                  <div class="recent-description flex min-w-0 flex-1 flex-col p-3">
+                    {titleNode}
+                    {badgesNode}
+                    <div class="recent-meta ui-text-muted mt-auto flex flex-col gap-1 pt-1.5 text-xs leading-[18px] tabular-nums">
+                      {blocked && <span class="recent-reason text-xs">{blockedReason[blocked]}</span>}
+                      <div class="recent-details flex min-w-0 flex-wrap items-center gap-x-3">
+                        <span title={watchedLabel} aria-label={watchedLabel} class="recent-time ui-font-time whitespace-nowrap">
+                          {time ? time.slice(-5) : '时间未知'}
+                        </span>
+                        {!blocked && !!fileSize && (
+                          <span class="app-font-file-size ml-auto text-right whitespace-nowrap">{format.fileSize(fileSize)}</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </>
               )}
-              <button
-                class="absolute inset-0 flex items-center justify-center focus-visible:-outline-offset-2"
-                aria-label={`打开 ${name}`}
-                data-recent-action="prompt"
-                {...openEvents}
-                type="button"
-                disabled={!!blocked}
-              >
-                {!video.value && (props.active && !blocked && cover && failed.value !== cover
-                  ? <img key={cover} alt="" src={cover} loading="lazy" referrerpolicy="no-referrer" draggable={false} class="absolute inset-0 size-full object-cover" onError={() => failed.value = cover} />
-                  : blocked
-                    ? <Icon name={I.PREVIEW_OFF} size="custom" class="ui-text-muted size-9" aria-hidden="true" />
-                    : props.active && <FileIcon data={videoFile(item, '')} grab={false} />)}
-              </button>
-              {!blocked && <FileVideoProgress seconds={item.done ? duration : seconds} duration={duration} />}
-            </>,
-          )}
-          <div class="recent-description flex min-w-0 flex-1">
-            <button
-              ref={filename}
-              class="recent-name enabled:hover:text-primary min-w-0 text-left text-sm leading-5 focus-visible:-outline-offset-2"
-              type="button"
-              title={name}
-              disabled={!!blocked}
-              data-recent-action="prompt"
-              {...openEvents}
-            >
-              {highlight(name, props.keyword ?? '')}
-            </button>
-            <div class="recent-meta ui-text-muted text-xs leading-[18px] tabular-nums">
-              {blocked && <span class="recent-reason text-xs">{blockedReason[blocked]}</span>}
-              <div class="recent-details flex min-w-0 flex-wrap items-center gap-x-3">
-                {!blocked && !!fileSize && (
-                  <span class="app-font-file-size text-right whitespace-nowrap">{format.fileSize(fileSize)}</span>
-                )}
-                <span title={watchedLabel} aria-label={watchedLabel} class="recent-time ui-font-time whitespace-nowrap">
-                  {time ? time.slice(-5) : '时间未知'}
-                </span>
-              </div>
-            </div>
-          </div>
-          <Button
-            ref={more}
-            variant={list ? 'ghost' : 'solid'}
-            size="xs"
-            shape="circle"
-            class={['recent-more shrink-0 pointer-coarse:size-11', !list && cardMoreButtonHover, hideActions.value && 'invisible']}
-            data-recent-action="more"
-            aria-label={`更多操作：${name}`}
-            aria-haspopup="menu"
-            aria-expanded={props.menuOpen}
-            title="更多"
-            onClick={(event: MouseEvent) => {
-              event.stopPropagation()
-              showMenu(event)
-            }}
-          >
-            <Icon name={I.MORE} size="sm" aria-hidden="true" />
-          </Button>
+          {moreNode}
         </article>
       )
     }

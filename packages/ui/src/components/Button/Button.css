@@ -12,12 +12,14 @@
 @layer utilities {
   @media (hover: hover) {
     .ui-button.btn-ghost:hover:not(:disabled, [aria-disabled='true'], .btn-active) {
+      color: var(--btn-rest-fg, var(--btn-color, var(--color-base-content, currentColor)));
       --btn-bg: var(--ui-state-hover);
       --btn-border: transparent;
     }
   }
 
   .ui-button.btn-ghost:active:not(:disabled, [aria-disabled='true'], .btn-active) {
+    color: var(--btn-rest-fg, var(--btn-color, var(--color-base-content, currentColor)));
     --btn-bg: var(--ui-state-pressed);
     --btn-border: transparent;
   }

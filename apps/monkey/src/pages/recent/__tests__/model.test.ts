@@ -139,11 +139,22 @@ describe('fetchRecentPage', () => {
   })
 
   it.each([[1, 'trash'], ['2', 'deleted'], [3, 'denied']] as const)('redacts unavailable files with state %s', async (availability_state, blocked) => {
-    const { items } = await page([{ ...candidateEvent, availability_state }])
+    const { items } = await page([{ ...candidateEvent, score: 5, availability_state }])
     expect(items[0]).toMatchObject({ name: '视频文件', blocked, tags: [] })
     expect(items[0].cover).toBeUndefined()
     expect(items[0].seconds).toBeUndefined()
     expect(items[0].starred).toBeUndefined()
+    expect(items[0].score).toBeUndefined()
+  })
+
+  it('parses integer and string file scores while omitting absent scores', async () => {
+    const { items } = await page([
+      { ...candidateEvent, id: '1', score: 4 },
+      { ...candidateEvent, id: '2', score: '5' },
+      { ...candidateEvent, id: '3', score: 0 },
+      { ...candidateEvent, id: '4' },
+    ])
+    expect(items.map(item => item.score)).toEqual([4, 5, 0, undefined])
   })
 
   it('only reports an empty history for an explicit successful empty list', async () => {

@@ -3,9 +3,11 @@
 import type { Router } from 'vue-router'
 import type { DriveEntry } from '@/app/driveHistory'
 import { Core } from '@115master/drive115'
+import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, effectScope, nextTick, shallowRef } from 'vue'
 import { createMemoryHistory, createRouter, routerKey } from 'vue-router'
+import { driveRatingKey, driveRatingSubscribeKey } from '@/app/driveRatings'
 import { backgroundTasks } from '@/backgroundTasks'
 import { clearHistoryAccount, historyAccount, historyProgress, verifyHistoryAccount } from '@/pages/video/data/historyAccount'
 import { historyPrivacy } from '@/pages/video/data/historyPrivacy'
@@ -20,15 +22,34 @@ const api = vi.hoisted(() => ({
   history: vi.fn(),
   uid: vi.fn(),
   confirm: vi.fn(),
+  alert: vi.fn(),
+  openModal: vi.fn(),
   deleteFiles: vi.fn(),
   deleteHistory: vi.fn(),
   updateHistory: vi.fn(),
+  starFiles: vi.fn(),
+  scoreFiles: vi.fn(),
+  setFileLabels: vi.fn(),
+  getLabels: vi.fn(),
 }))
-vi.mock('@/app/modal', () => ({ useAppModal: () => ({ confirm: api.confirm }) }))
+vi.mock('@/app/modal', () => ({ useAppModal: () => ({ confirm: api.confirm, alert: api.alert, open: api.openModal }) }))
 vi.mock('@/utils/drive115Instance', () => ({
   drive115: {
     user: { getUserAq: api.uid, getRecentPrivacy: api.privacy },
-    file: { getVideoHistory: api.list, getFileInfo: api.info, getFilesHistory: api.history, deleteFiles: api.deleteFiles, deleteVideoHistory: api.deleteHistory, updateFilesHistory: api.updateHistory },
+    file: {
+      getVideoHistory: api.list,
+      getFileInfo: api.info,
+      getFilesHistory: api.history,
+      deleteFiles: api.deleteFiles,
+      deleteVideoHistory: api.deleteHistory,
+      updateFilesHistory: api.updateHistory,
+      starFiles: api.starFiles,
+      scoreFiles: api.scoreFiles,
+    },
+    tag: {
+      getLabels: api.getLabels,
+      setFileLabels: api.setFileLabels,
+    },
   },
 }))
 vi.mock('@/pages/video/data/recentIntent', { spy: true })
@@ -1538,5 +1559,63 @@ describe('最近播放访问会话', () => {
     expect(state.groups.value[0]?.items[0]?.done).toBeFalsy()
     await state.refresh()
     expect(state.groups.value).toHaveLength(0)
+  })
+
+  it('单选与批量收藏、评分、打标签后立即同步列表状态与跨页评分广播', async () => {
+    const page = response([1, 2])
+    Object.assign(page.data.list[0]!, { star: 0, score: 2, labels: ['1'] })
+    Object.assign(page.data.list[1]!, { star: 0, score: 2, labels: ['1', '2'] })
+    api.list.mockResolvedValueOnce(page)
+    api.starFiles.mockResolvedValue({ state: true })
+    api.scoreFiles.mockResolvedValue({ state: true })
+    api.setFileLabels.mockResolvedValue({ state: true })
+    api.getLabels.mockResolvedValue({ state: true, data: { list: [] } })
+
+    const listeners = new Set<(rating: { ids: readonly string[], score: 0 | 1 | 2 | 3 | 4 | 5 }) => void>()
+    const publishRating = vi.fn(async (rating: { ids: readonly string[], score: 0 | 1 | 2 | 3 | 4 | 5 }) => {
+      listeners.forEach(listener => listener(rating))
+    })
+    const pinia = createPinia()
+    const app = createApp({})
+      .use(pinia)
+      .provide(routerKey, router)
+      .provide(driveRatingKey, publishRating)
+      .provide(driveRatingSubscribeKey, (listener) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      })
+    const entry: DriveEntry = { id: 1, active: shallowRef(true), route: shallowRef(router.currentRoute.value), refresh: shallowRef(0) }
+    const state = app.runWithContext(() => scope.run(() => useRecent(entry))!)
+    await vi.waitFor(() => expect(state.total.value).toBe(2))
+
+    // 批量收藏 → 再批量取消收藏
+    await state.starFiles(state.rows.value)
+    expect(api.starFiles).toHaveBeenCalledWith({ file_id: ['1', '2'], star: '1' })
+    expect(state.rows.value.every(row => row.starred === true)).toBe(true)
+
+    await state.starFiles(state.rows.value)
+    expect(api.starFiles).toHaveBeenLastCalledWith({ file_id: ['1', '2'], star: '0' })
+    expect(state.rows.value.every(row => row.starred === false)).toBe(true)
+
+    // 外部评分广播同步到最近播放
+    await publishRating({ ids: ['1'], score: 5 })
+    expect(state.rows.value[0]?.score).toBe(5)
+    expect(state.rows.value[1]?.score).toBe(2)
+
+    let capturedOnConfirm: (() => Promise<false | void>) | undefined
+    let capturedContent: (() => unknown) | undefined
+    api.openModal.mockImplementation((opts: { onConfirm?: () => Promise<false | void>, content?: () => unknown }) => {
+      capturedOnConfirm = opts.onConfirm
+      capturedContent = opts.content
+      return { closed: Promise.resolve() }
+    })
+    await state.tagFiles(state.rows.value)
+    const vnode = capturedContent?.() as { props?: { onUpdateValue?: (ids: string[]) => void } }
+    vnode?.props?.onUpdateValue?.(['1', '3'])
+    await capturedOnConfirm?.()
+    expect(api.setFileLabels).toHaveBeenCalledWith('1', ['1', '3'])
+    expect(api.setFileLabels).toHaveBeenCalledWith('2', ['1', '2', '3'])
+    expect(state.rows.value[0]?.tags).toEqual(['1', '3'])
+    expect(state.rows.value[1]?.tags).toEqual(['1', '2', '3'])
   })
 })

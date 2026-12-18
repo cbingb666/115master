@@ -33,6 +33,7 @@ export function createMockRecent(world: MockWorld) {
       })
       node.labels = [String(i % 2 + 1)]
       node.starred = i % 3 === 0
+      node.score = i === 0 ? 5 : i === 1 ? 4 : i % 6 === 0 ? 3 : 0
       codes.push(pickcode)
       const date = new Date(now)
       if (i >= 5) {
@@ -75,6 +76,7 @@ export function createMockRecent(world: MockWorld) {
         thumb: index === 6 ? undefined : new URL(`../../../../video/public/film/covers/${covers[index % covers.length]}.jpg`, import.meta.url).pathname,
         availability_state: world.isDeleted(node) ? 1 : blocked,
         star: Number(node.starred),
+        score: node.score,
         labels: node.labels,
       }
     }).filter(row => !removed.has(row.id)).sort((a, b) => (b.update_time ?? 0) - (a.update_time ?? 0))

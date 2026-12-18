@@ -32,7 +32,7 @@ async function verifySelection(page, first, second) {
   await first.click({ button: 'right', position: { x: 52, y: 18 } })
   const menu = page.getByRole('menu')
   await menu.waitFor()
-  assert.deepEqual(await menu.getByRole('menuitem').allTextContents(), ['删除播放记录', '删除文件'])
+  assert.deepEqual(await menu.getByRole('menuitem').allTextContents(), ['取消收藏', '评分', '打标签', '删除播放记录', '删除文件'])
   await page.keyboard.press('Escape')
   await menu.waitFor({ state: 'hidden' })
   assert.equal(await page.locator('[data-recent-event] input:checked').count(), 2)

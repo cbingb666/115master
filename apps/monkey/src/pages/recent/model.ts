@@ -1,7 +1,9 @@
 import type { HistoryAccount } from '@/pages/video/data/historyAccount'
+import type { FileScore } from '@/utils/fileScore'
 import { Core } from '@115master/drive115'
 import { historyPrivacy, privacyFlag, privateResponse, shareFlag } from '@/pages/video/data/historyPrivacy'
 import { drive115 } from '@/utils/drive115Instance'
+import { normalizeFileScore } from '@/utils/fileScore'
 
 export interface RecentItem {
   eventId: string
@@ -23,6 +25,7 @@ export interface RecentItem {
   cover?: string
   blocked?: 'trash' | 'deleted' | 'denied' | 'unlinked'
   starred?: boolean
+  score?: FileScore
   tags: string[]
 }
 
@@ -204,6 +207,9 @@ function readEvent(value: unknown, hidden: Set<string>, uid?: string): RecentIte
   const name = typeof row.file_name === 'string' && row.file_name.trim() ? row.file_name : '视频文件'
   if (!fid && !pickCode)
     return { ...base, name, blocked: 'unlinked', tags: [] }
+  const score = row.score !== undefined && row.score !== null && row.score !== ''
+    ? normalizeFileScore(row.score)
+    : undefined
   return {
     ...base,
     ...(unverifiedFile && { unverifiedFile }),
@@ -216,6 +222,7 @@ function readEvent(value: unknown, hidden: Set<string>, uid?: string): RecentIte
     sha1: [row.hash, row.sha1, row.sha].find((hash): hash is string => typeof hash === 'string' && /^[a-f\d]{40}$/i.test(hash)),
     cover: coverUrl(row.thumb),
     starred: web ? flag(row.is_mark) ?? flag(row.star) : flag(row.star),
+    ...(score !== undefined && { score }),
     tags: labelIds(row.labels),
   }
 }
@@ -319,7 +326,7 @@ export function mergeRecent(previous: RecentItem[], next: RecentItem[]): RecentI
     const fid = item.fid ?? (item.pickCode && aliases.get(item.pickCode))
     const key = fid ? `fid:${fid}` : item.pickCode ? `pc:${item.pickCode}` : `event:${item.eventId}`
     if (fid === null && !item.blocked)
-      keepLatest(files, key, { ...item, blocked: 'unlinked', cover: undefined, sha1: undefined, fileSize: undefined })
+      keepLatest(files, key, { ...item, blocked: 'unlinked', cover: undefined, sha1: undefined, fileSize: undefined, starred: undefined, score: undefined, tags: [] })
     else
       keepLatest(files, key, fid && !item.fid ? { ...item, fid, unverifiedFile: true } : item)
   }

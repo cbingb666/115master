@@ -3,6 +3,7 @@ import type { HistoryAccount } from '@/pages/video/data/historyAccount'
 import { historyAccount } from '@/pages/video/data/historyAccount'
 import { historyPrivacy, shareResponse } from '@/pages/video/data/historyPrivacy'
 import { drive115 } from '@/utils/drive115Instance'
+import { normalizeFileScore } from '@/utils/fileScore'
 import { folderId } from './model'
 import { hasPersonalConflict } from './personal'
 
@@ -47,7 +48,8 @@ export async function readRecentFile(item: Target, account: HistoryAccount, sign
   const pickCode = info.pick_code || item.pickCode
   restrictions.link({ ...item, pickCode })
   const parentId = folderId(info.parent_id ?? info.paths?.[info.paths.length - 1]?.file_id)
-  return { pickCode, name: info.file_name, parentId }
+  const score = info.score !== undefined ? normalizeFileScore(info.score) : undefined
+  return { pickCode, name: info.file_name, parentId, score }
 }
 
 /** 只给本次从最近播放直达的目录一次纠正机会。普通盘定位和手动输入的地址不补查。 */

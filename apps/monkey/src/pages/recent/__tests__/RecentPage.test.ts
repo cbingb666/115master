@@ -119,6 +119,9 @@ async function mount(
     filtered: ref(false),
     notice: ref(''),
     open: vi.fn(),
+    starFiles: vi.fn(),
+    rateFiles: vi.fn(),
+    tagFiles: vi.fn(),
     removeFiles: vi.fn(),
     removeHistory: vi.fn(),
     retry: vi.fn(),
@@ -230,7 +233,7 @@ it.each(['card', 'list'])('%s 框选后右键和 Shift+F10 仅操作选区，关
 
   fireEvent.contextMenu(button('打开 山脊.mkv'))
   await nextTick()
-  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['删除播放记录', '删除文件'])
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['收藏', '评分', '打标签', '删除播放记录', '删除文件'])
   fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
   await nextTick()
   expect(screen.queryByRole('menu')).toBeNull()
@@ -1105,4 +1108,103 @@ it('signals Space ready only after an active RecentPage finishes loading without
   recent.checking.value = false
   await nextTick()
   expect(spaceReady.value).toBe(true)
+})
+
+it.each(['list', 'card'] as const)('%s 视图统一展示已收藏、评分与标签，受限项不泄露属性，点标签触发筛选', async (mode) => {
+  const { drive115 } = await import('@/utils/drive115Instance')
+  vi.mocked(drive115.tag.getLabels).mockResolvedValue({
+    state: true,
+    data: { list: [{ id: '1', name: '演示素材', color: '#2670FC', sort: '1' }] },
+  } as never)
+  const { recent } = await mount()
+  recent.view.value = mode
+  recent.groups.value = [{
+    title: '今天',
+    continued: false,
+    items: [
+      { ...videos[0]!, starred: true, score: 4, tags: ['1'] },
+      { ...videos[5]!, starred: true, score: 5, tags: ['1'] },
+    ],
+  }]
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: '筛选标签：演示素材' })).toBeTruthy())
+
+  const normal = screen.getByRole('article', { name: '山脊.mkv' })
+  const blocked = screen.getByRole('article', { name: '视频文件' })
+  expect(within(normal).getByText('已收藏')).toBeTruthy()
+  expect(within(normal).getByRole('img', { name: '评分 4 星，满分 5 星' })).toBeTruthy()
+  expect(within(blocked).queryByText('已收藏')).toBeNull()
+  expect(within(blocked).queryByRole('img', { name: /评分/ })).toBeNull()
+  expect(within(blocked).queryByText('演示素材')).toBeNull()
+
+  within(normal).getByRole('button', { name: '筛选标签：演示素材' }).click()
+  await nextTick()
+  expect(recent.tags.value).toEqual(['1'])
+  expect(recent.open).not.toHaveBeenCalled()
+})
+
+it('单选与多选右键菜单支持收藏、评分与打标签，含受限项时禁用文件操作', async () => {
+  const { recent } = await mount()
+  recent.groups.value = [{
+    title: '今天',
+    continued: false,
+    items: [
+      { ...videos[0]!, starred: true, score: 5, tags: ['1'] },
+      { ...videos[1]!, starred: false, score: 3, tags: [] },
+      videos[5]!,
+    ],
+  }]
+  await nextTick()
+
+  // 单选右键已收藏项：显示取消收藏、评分、打标签并传单个条目
+  fireEvent.contextMenu(button('打开 山脊.mkv'))
+  await nextTick()
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
+    '打开所在文件夹',
+    '取消收藏',
+    '评分',
+    '打标签',
+    '播放',
+    '文件信息',
+    '删除播放记录',
+    '删除文件',
+  ])
+  screen.getByRole('menuitem', { name: '取消收藏' }).click()
+  await nextTick()
+  expect(recent.starFiles).toHaveBeenCalledExactlyOnceWith([recent.groups.value[0]!.items[0]])
+
+  button('更多操作：山脊.mkv').click()
+  await nextTick()
+  screen.getByRole('menuitem', { name: '评分' }).click()
+  await nextTick()
+  expect(recent.rateFiles).toHaveBeenCalledExactlyOnceWith([recent.groups.value[0]!.items[0]])
+
+  button('更多操作：山脊.mkv').click()
+  await nextTick()
+  screen.getByRole('menuitem', { name: '打标签' }).click()
+  await nextTick()
+  expect(recent.tagFiles).toHaveBeenCalledExactlyOnceWith([recent.groups.value[0]!.items[0]])
+
+  // 多选两项有效视频：右键操作全部选中项
+  screen.getByRole('checkbox', { name: '选择 夜行.mp4' }).click()
+  await nextTick()
+  fireEvent.contextMenu(button('打开 夜行.mp4'))
+  await nextTick()
+  const pair = recent.groups.value[0]!.items.slice(0, 2)
+  screen.getByRole('menuitem', { name: '评分' }).click()
+  await nextTick()
+  expect(recent.rateFiles).toHaveBeenLastCalledWith(pair)
+
+  fireEvent.contextMenu(button('打开 夜行.mp4'))
+  await nextTick()
+  screen.getByRole('menuitem', { name: '打标签' }).click()
+  await nextTick()
+  expect(recent.tagFiles).toHaveBeenLastCalledWith(pair)
+
+  // 追加受限项后，收藏/评分/打标签/删除文件均禁用
+  screen.getByRole('checkbox', { name: '选择 视频文件' }).click()
+  await nextTick()
+  fireEvent.contextMenu(button('打开 山脊.mkv'))
+  await nextTick()
+  for (const name of ['取消收藏', '评分', '打标签', '删除文件'])
+    expect(screen.getByRole('menuitem', { name }).hasAttribute('disabled')).toBe(true)
 })
