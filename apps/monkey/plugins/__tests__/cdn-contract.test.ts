@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { assertExactVersion, CDN_BASE_URL, CDN_HOST, EXTERNAL_CDN_ASSETS } from '@115master/shared/cdn'
+import { ESLint } from 'eslint'
 import { describe, expect, it, vi } from 'vitest'
 
 const monkeyOptions = vi.hoisted(() => [] as Array<{ userscript?: { connect?: string | string[] } }>)
@@ -82,7 +83,8 @@ describe('统一 CDN 架构契约', () => {
     const mediaPipeOrigin = new URL(EXTERNAL_CDN_ASSETS.mediaPipeSkinModel).origin
     expect(directives.get('script-src')).toContain(CDN_BASE_URL)
     expect(directives.get('connect-src')).toContain(CDN_BASE_URL)
-    expect(directives.get('connect-src')?.some(value => value === mediaPipeOrigin || value.startsWith(`${mediaPipeOrigin}/`))).toBe(true)
+    expect(directives.get('connect-src')).toContain(EXTERNAL_CDN_ASSETS.mediaPipeSkinModel)
+    expect(directives.get('connect-src')).not.toContain(mediaPipeOrigin)
   })
 
   it('所有远程 CDN npm 依赖锁定精确版本且仅由单一包声明，不重复出现在 apps/monkey/package.json', () => {
@@ -117,5 +119,56 @@ describe('统一 CDN 架构契约', () => {
     expect(script).toContain('packages/shared/dist/cdn/index.js')
     expect(script).toContain('githubCdnUrl')
     expect(script).not.toContain(CDN_HOST)
+  })
+
+  it('apps/monkey ESLint 规则在 src/** 下同时拦截 vite-plugin-monkey cdn 与 @115master/player-features 默认字幕解码器', async () => {
+    const eslint = new ESLint({
+      cwd: monkeyDir,
+      overrideConfig: {
+        languageOptions: {
+          parserOptions: {
+            projectService: false,
+          },
+        },
+        rules: {
+          'ts/consistent-type-exports': 'off',
+        },
+      },
+    })
+    const filePath = join(monkeyDir, 'src/utils/example.ts')
+
+    const [monkeyCdnResult] = await eslint.lintText(
+      `import { cdn } from 'vite-plugin-monkey'\nexport const x = cdn\n`,
+      { filePath },
+    )
+    expect(monkeyCdnResult?.fatalErrorCount).toBe(0)
+    const monkeyCdnErrors = monkeyCdnResult?.messages.filter(m => m.ruleId === 'no-restricted-imports') ?? []
+    expect(monkeyCdnErrors).toHaveLength(1)
+    expect(monkeyCdnErrors[0]?.message).toContain('@115master/shared/cdn')
+
+    const [subtitleDecoderResult] = await eslint.lintText(
+      `import { decodeSubtitleText } from '@115master/player-features'\nexport const decode = decodeSubtitleText\n`,
+      { filePath },
+    )
+    expect(subtitleDecoderResult?.fatalErrorCount).toBe(0)
+    const subtitleDecoderErrors = subtitleDecoderResult?.messages.filter(m => m.ruleId === 'no-restricted-imports') ?? []
+    expect(subtitleDecoderErrors).toHaveLength(1)
+    expect(subtitleDecoderErrors[0]?.message).toContain('@/utils/encoding')
+
+    const [utf8BlobResult] = await eslint.lintText(
+      `import { convertToUtf8Blob } from '@115master/player-features'\nexport const convert = convertToUtf8Blob\n`,
+      { filePath },
+    )
+    expect(utf8BlobResult?.fatalErrorCount).toBe(0)
+    const utf8BlobErrors = utf8BlobResult?.messages.filter(m => m.ruleId === 'no-restricted-imports') ?? []
+    expect(utf8BlobErrors).toHaveLength(1)
+    expect(utf8BlobErrors[0]?.message).toContain('@/utils/encoding')
+
+    const [factoryResult] = await eslint.lintText(
+      `import { createSubtitleDecoder } from '@115master/player-features'\nexport const create = createSubtitleDecoder\n`,
+      { filePath },
+    )
+    expect(factoryResult?.fatalErrorCount).toBe(0)
+    expect(factoryResult?.messages.filter(m => m.ruleId === 'no-restricted-imports')).toEqual([])
   })
 })

@@ -13,7 +13,6 @@ const avPlayerEntry = resolveLibmediaEntry()
 const libmedia = dirname(avPlayerEntry)
 const wasm = resolve(libmedia, 'wasm')
 const libmediaBaseUrl = '/mock-libmedia'
-const mediaPipeModelOrigin = new URL(EXTERNAL_CDN_ASSETS.mediaPipeSkinModel).origin
 
 export default defineConfig({
   root: mock,
@@ -44,7 +43,7 @@ export default defineConfig({
         'default-src \'self\' blob: data:',
         `script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: ${CDN_BASE_URL}`,
         'style-src \'self\' \'unsafe-inline\'',
-        `connect-src 'self' ws: wss: blob: data: ${CDN_BASE_URL} ${mediaPipeModelOrigin}`,
+        `connect-src 'self' ws: wss: blob: data: ${CDN_BASE_URL} ${EXTERNAL_CDN_ASSETS.mediaPipeSkinModel}`,
         'img-src \'self\' blob: data:',
         'media-src \'self\' blob:',
         'worker-src \'self\' blob:',

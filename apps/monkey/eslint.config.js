@@ -17,11 +17,23 @@ export default baseConfig.append(...tailwindConfig, {
   ignores: ['src/icons/icon.tsx'],
   rules: {
     'no-restricted-imports': ['error', {
-      paths: [{
-        name: '@iconify/vue',
-        importNames: ['Icon'],
-        message: '业务图标必须从 @/icons 导入；仅 icons/icon.tsx 可以适配 @iconify/vue。',
-      }],
+      paths: [
+        {
+          name: '@iconify/vue',
+          importNames: ['Icon'],
+          message: '业务图标必须从 @/icons 导入；仅 icons/icon.tsx 可以适配 @iconify/vue。',
+        },
+        {
+          name: 'vite-plugin-monkey',
+          importNames: ['cdn'],
+          message: '禁止直接使用 vite-plugin-monkey 的 cdn，请通过 @115master/shared/cdn 的 npmCdnUrl + withSriHash 配合 pinnedCdn 声明固定校验的 CDN 依赖。',
+        },
+        {
+          name: '@115master/player-features',
+          importNames: ['decodeSubtitleText', 'convertToUtf8Blob'],
+          message: 'apps/monkey 源码禁止直接导入 @115master/player-features 的默认字幕解码器（会绕过油猴 loadESM 沙箱加载），请改用 @/utils/encoding。',
+        },
+      ],
     }],
   },
 })
