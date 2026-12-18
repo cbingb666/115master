@@ -3,6 +3,7 @@ import { format } from '@115master/utils'
 import { computed, defineComponent, ref, watch } from 'vue'
 import { usePlayerContext } from '../../hooks/usePlayerProvide'
 import Thumbnail from '../Thumbnail/index'
+import CaptureRangeBar from './CaptureRangeBar'
 import { ProgressTrack } from './ProgressTrack'
 import ThumbnailDebugRuler from './ThumbnailDebugRuler'
 import { TimelineSlider } from './TimelineSlider'
@@ -40,7 +41,7 @@ export default defineComponent({
   },
 
   setup(props) {
-    const { progressBar, playerCore, rootProps, logger } = usePlayerContext()
+    const { progressBar, playerCore, rootProps, logger, capture, controls } = usePlayerContext()
 
     /** 缩略图组件引用 */
     const thumbnailRef = ref<{ getCurrentFrameTime?: () => number | null } | null>(null)
@@ -65,6 +66,21 @@ export default defineComponent({
     } = progressBar
 
     const fraction = computed(() => Number.isFinite(displayedProgress.value) ? displayedProgress.value / 100 : 0)
+    const clipActive = computed(() => !props.immersive && Boolean(capture?.clipModeActive.value) && canSeek.value)
+    const clipBottomClearance = computed(() => {
+      if (!clipActive.value)
+        return 0
+      const measured = controls.clipToolbarHeight?.value ?? 0
+      return measured > 0 ? Math.ceil(measured) + 12 : 64
+    })
+    const isDraggingClipHandle = computed(() => clipActive.value && capture?.clipDraggingHandle.value !== null && capture?.clipDragTime.value !== null)
+    const clipHandlePosition = computed(() => {
+      const duration = playerCore.value?.duration ?? 0
+      const dragTime = capture?.clipDragTime.value ?? null
+      if (!isDraggingClipHandle.value || dragTime === null || duration <= 0)
+        return 0
+      return Math.min(100, Math.max(0, (dragTime / duration) * 100))
+    })
 
     function seek(seconds: number) {
       void playerCore.value?.seek(seconds).catch(error => logger.warn('进度条跳转失败', error))
@@ -103,10 +119,12 @@ export default defineComponent({
               >
                 <ProgressTrack
                   layout="main"
+                  expanded={clipActive.value}
                   fraction={fraction.value}
                   pending={isPositionPending.value}
-                  preview={{ visible: isPreviewVisible.value && !isDragging.value, fraction: previewProgress.value / 100 }}
+                  preview={{ visible: isPreviewVisible.value && !isDragging.value && !isDraggingClipHandle.value, fraction: previewProgress.value / 100 }}
                 />
+                {clipActive.value && <CaptureRangeBar />}
               </TimelineSlider>
             )}
         {!props.immersive && rootProps.thumbnailDebug && <ThumbnailDebugRuler snapshot={rootProps.thumbnailDebug} timelineDuration={playerCore.value?.duration} />}
@@ -114,10 +132,12 @@ export default defineComponent({
         {!props.immersive && (
           <Thumbnail
             ref={thumbnailRef}
-            visible={isPreviewVisible.value || isDragging.value}
-            position={isDragging.value ? dragProgress.value : previewProgress.value}
-            time={previewTime.value}
+            visible={isDraggingClipHandle.value || isPreviewVisible.value || isDragging.value}
+            position={isDraggingClipHandle.value ? clipHandlePosition.value : (isDragging.value ? dragProgress.value : previewProgress.value)}
+            time={isDraggingClipHandle.value && capture?.clipDragTime.value != null ? capture.clipDragTime.value : previewTime.value}
             progressBarWidth={progressBarWidth.value}
+            preciseTime={isDraggingClipHandle.value}
+            bottomClearance={clipBottomClearance.value}
           />
         )}
       </div>

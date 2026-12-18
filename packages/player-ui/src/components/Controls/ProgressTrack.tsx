@@ -9,10 +9,16 @@ export function ProgressTrack(props: {
   layout: keyof typeof geometry
   fraction: number
   pending: boolean
+  expanded?: boolean
   preview?: { visible: boolean, fraction: number }
 }) {
   return (
-    <span class={['relative block w-full overflow-hidden bg-[rgb(40_40_46_/0.65)] shadow-[0_1px_3px_rgb(0_0_0_/0.24)] backdrop-blur-md', geometry[props.layout]]}>
+    <span
+      class={[
+        'relative block w-full overflow-hidden bg-[rgb(40_40_46_/0.65)] shadow-[0_1px_3px_rgb(0_0_0_/0.24)] backdrop-blur-md transition-[height] duration-150 ease-[var(--ui-ease-move)] motion-reduce:transition-none',
+        props.expanded && props.layout === 'main' ? 'h-2.5 rounded-full' : geometry[props.layout],
+      ]}
+    >
       <span
         data-app-player-progress-value=""
         class={['absolute h-full w-full origin-left bg-white transition-transform duration-100 ease-[var(--ui-ease-settle)] motion-reduce:transition-none', props.pending && 'transition-none']}

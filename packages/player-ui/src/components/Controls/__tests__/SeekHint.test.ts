@@ -34,6 +34,10 @@ function mount(options?: { controlsVisible?: boolean, withControlBar?: boolean }
   const mediaId = ref('episode-1')
   const controlsDisabled = ref(false)
   const controlsVisible = shallowRef(options?.controlsVisible ?? false)
+  const clipModeActive = shallowRef(false)
+  const clipDraggingHandle = shallowRef<'start' | 'end' | null>(null)
+  const clipDragTime = shallowRef<number | null>(null)
+  const clipToolbarRef = shallowRef<HTMLDivElement | null>(null)
   const isPip = shallowRef(false)
   const isDragging = shallowRef(false)
   const isPreviewVisible = shallowRef(false)
@@ -98,6 +102,8 @@ function mount(options?: { controlsVisible?: boolean, withControlBar?: boolean }
           mainRef: shallowRef(null),
           transportRef: shallowRef(null),
           headerRef: shallowRef(null),
+          clipToolbarRef,
+          clipToolbarHeight: shallowRef(0),
           lastBottomControlOffsets: shallowRef({ transport: 48, full: 96 }),
           active: shallowRef(null),
           keyboard: ref(false),
@@ -128,6 +134,15 @@ function mount(options?: { controlsVisible?: boolean, withControlBar?: boolean }
           cancelDrag: vi.fn(),
         },
         subtitles: { current: shallowRef(null), delay: shallowRef(0) },
+        capture: {
+          canCapture: computed(() => true),
+          isBusy: computed(() => false),
+          isRecordingGif: computed(() => false),
+          clipModeActive,
+          clipDraggingHandle,
+          clipDragTime,
+          resultCard: shallowRef(null),
+        },
         fullscreen: { isFullscreen: ref(false), toggleFullscreen: vi.fn() },
         popupActive: ref(false),
         modal: { active: ref(false), element: ref(null) },
@@ -172,6 +187,10 @@ function mount(options?: { controlsVisible?: boolean, withControlBar?: boolean }
     mediaId,
     controlsDisabled,
     controlsVisible,
+    clipModeActive,
+    clipDraggingHandle,
+    clipDragTime,
+    clipToolbarRef,
     isPip,
     isDragging,
     isPreviewVisible,
@@ -506,4 +525,38 @@ it('seekHint 与 Loading 样式均将 @variant motion-reduce 嵌套在选择器�
   expect(seekHintCss).not.toMatch(/^@variant motion-reduce/m)
   expect(loadingCss).not.toMatch(/^@variant motion-reduce/m)
   expect(seekHintCss).toMatch(/\.seek-hint-pill\[data-fading='true'\][\s\S]*animation:\s*none/)
+})
+
+it('a-B 片段截取模式下快进胶囊抬升至工具栏上方，拖拽选区手柄时自动隐藏避免与缩略图重叠', async () => {
+  const { host, controlsVisible, progressBarWrapperRef, clipModeActive, clipDraggingHandle, clipDragTime, clipToolbarRef } = mount({ controlsVisible: true })
+  vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1280, 720))
+
+  const wrapper = document.createElement('div')
+  const track = document.createElement('div')
+  const value = document.createElement('div')
+  value.setAttribute('data-app-player-progress-value', '')
+  track.appendChild(value)
+  wrapper.appendChild(track)
+  vi.spyOn(wrapper, 'getBoundingClientRect').mockReturnValue(new DOMRect(24, 628, 1232, 40))
+  vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(24, 644, 1232, 8))
+  progressBarWrapperRef.value = wrapper
+
+  const toolbar = document.createElement('div')
+  vi.spyOn(toolbar, 'getBoundingClientRect').mockReturnValue(new DOMRect(360, 580, 560, 44))
+  clipToolbarRef.value = toolbar
+  clipModeActive.value = true
+  controlsVisible.value = true
+  await nextTick()
+
+  await press('ArrowRight')
+  const pill = host.querySelector<HTMLElement>('[data-app-player-seek-hint]')
+  expect(pill).not.toBeNull()
+  // 工具栏顶边 580，底边 720 -> 720 - 580 + 10 = 150px，确保位于 A-B 工具栏上方且留 10px 间距
+  expect(pill?.parentElement?.style.bottom).toBe('150px')
+
+  // 拖拽 A-B 选区手柄时隐藏快进胶囊，避免与进度条缩略图预览重叠
+  clipDraggingHandle.value = 'start'
+  clipDragTime.value = 100
+  await nextTick()
+  expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
 })

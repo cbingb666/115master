@@ -1,8 +1,10 @@
+import type { GifQualityPreset } from '@115master/player-features'
 import type { PreferredPlayerCore } from '@115master/player-session'
 import type { FieldRowSlotProps, SelectOption } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { PlayerPreferenceSection } from './sections'
 import type { ThumbnailQuality } from '@/preferences/thumbnailQuality'
+import { GIF_QUALITY_PRESET_LIST } from '@115master/player-features'
 import { AVPLAYER_ENABLED_EXTENSIONS, PlayerCoreType } from '@115master/player-session'
 import { FieldGroup, FieldRow, Input, Select, Switch, vScrollFade } from '@115master/ui'
 import { defineComponent, ref } from 'vue'
@@ -65,6 +67,11 @@ const PROGRESS_BAR_LAYOUT_OPTIONS: readonly SelectOption<'separate' | 'compact'>
   { value: 'separate', label: '独立' },
   { value: 'compact', label: '紧凑' },
 ]
+
+const GIF_QUALITY_OPTIONS: readonly SelectOption<GifQualityPreset>[] = GIF_QUALITY_PRESET_LIST.map(preset => ({
+  value: preset.key,
+  label: `${preset.label}（${preset.detail}）`,
+}))
 
 const CONTROL_TOGGLES = [
   { key: 'showSearch', label: '显示搜索' },
@@ -256,6 +263,43 @@ const PlayerPreferences = defineComponent({
                     options={THUMBNAIL_SAMPLING_INTERVAL_OPTIONS}
                     modelValue={preferences.value.thumbnailsSamplingInterval}
                     onUpdate:modelValue={value => preferences.value.thumbnailsSamplingInterval = value}
+                  />
+                )}
+              </FieldRow>
+            </FieldGroup>
+
+            <FieldGroup title="截图 / 截取">
+              <FieldRow label="截图后自动保存到本地">
+                {({ id }: FieldRowSlotProps) => (
+                  <Switch
+                    id={id}
+                    size="sm"
+                    modelValue={preferences.value.captureAutoSave}
+                    onUpdate:modelValue={value => preferences.value.captureAutoSave = value}
+                  />
+                )}
+              </FieldRow>
+
+              <FieldRow label="截图与 GIF 包含字幕">
+                {({ id }: FieldRowSlotProps) => (
+                  <Switch
+                    id={id}
+                    size="sm"
+                    modelValue={preferences.value.captureIncludeSubtitle}
+                    onUpdate:modelValue={value => preferences.value.captureIncludeSubtitle = value}
+                  />
+                )}
+              </FieldRow>
+
+              <FieldRow label="GIF 画质预设">
+                {({ id }: FieldRowSlotProps) => (
+                  <Select<GifQualityPreset>
+                    id={id}
+                    size="sm"
+                    class="w-44 max-w-3/5 shrink-0"
+                    options={GIF_QUALITY_OPTIONS}
+                    modelValue={preferences.value.captureGifPreset}
+                    onUpdate:modelValue={value => preferences.value.captureGifPreset = value}
                   />
                 )}
               </FieldRow>

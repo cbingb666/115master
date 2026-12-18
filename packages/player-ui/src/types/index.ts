@@ -1,11 +1,11 @@
 import type { PlayerDriver, PlayerDriverEnvironment } from '@115master/player-drivers'
-import type { ShortcutsExt, ShortcutsPreference, Subtitle, SubtitleAppearance, SubtitleSearchResult, ThumbnailDebugSnapshot, ThumbnailPreview, ThumbnailRequest } from '@115master/player-features'
+import type { CaptureAdapter, GifQualityPreset, ShortcutsExt, ShortcutsPreference, Subtitle, SubtitleAppearance, SubtitleSearchResult, ThumbnailDebugSnapshot, ThumbnailPreview, ThumbnailRequest } from '@115master/player-features'
 import type { DriverEnvironment, PlaybackEvent, PreferredPlayerCore, PreparedPlayback, VideoSource } from '@115master/player-session'
 import type { ActionMenuGroup } from '@115master/ui'
 import type { Ref } from 'vue'
 import type { PlayerWarning } from '../components/Controls/SourceWarning'
 
-export type { Subtitle, SubtitleAppearance, SubtitleSearchResult, ThumbnailDebugSnapshot, ThumbnailFrame, ThumbnailPreview, ThumbnailRequest, ThumbnailSampleState } from '@115master/player-features'
+export type { CaptureAdapter, CapturePreferences, GifQualityPreset, Subtitle, SubtitleAppearance, SubtitleSearchResult, ThumbnailDebugSnapshot, ThumbnailFrame, ThumbnailPreview, ThumbnailRequest, ThumbnailSampleState } from '@115master/player-features'
 export type { VideoSource } from '@115master/player-session'
 
 export type DriverOptions = Omit<PlayerDriverEnvironment, keyof DriverEnvironment>
@@ -127,11 +127,25 @@ export interface XPlayerProps {
   onRestored?: (event: { mediaId: string, seconds: number }) => void
   /** 播放器错误 */
   onError?: (event: Extract<PlaybackEvent, { kind: 'error' }>) => void
+  /** 当前视频标题（用于截图与片段导出命名） */
+  videoTitle?: string
+  /** 截图后自动保存到本地 */
+  captureAutoSave?: boolean
+  /** 截图与 GIF 合成当前字幕 */
+  captureIncludeSubtitle?: boolean
+  /** GIF 画质预设 */
+  captureGifPreset?: GifQualityPreset
+  /** 宿主提供的媒体切片与离屏帧提取适配器 */
+  captureAdapter?: CaptureAdapter
 }
 
 export interface XPlayerEmit {
   /** 字幕显示偏好 */
   'update:subtitleAppearance': [SubtitleAppearance]
+  /** 截图是否包含字幕 */
+  'update:captureIncludeSubtitle': [boolean]
+  /** GIF 画质预设 */
+  'update:captureGifPreset': [GifQualityPreset]
   /** 播放列表 */
   'update:showPlaylist': [boolean]
   /** 音量 */

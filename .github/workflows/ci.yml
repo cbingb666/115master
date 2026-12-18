@@ -142,8 +142,50 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-job: build
-      - name: Restore Build Outputs
+      - name: Resolve PR Base Version
+        id: pr_base
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base_version=""
+          if [[ -n "$BASE_SHA" ]] && git fetch --no-tags --depth=1 origin "$BASE_SHA" 2>/dev/null; then
+            base_version=$(git show "${BASE_SHA}:apps/monkey/package.json" 2>/dev/null | node -e "const fs = require('node:fs'); const pkg = JSON.parse(fs.readFileSync(0, 'utf8')); if (typeof pkg.version === 'string') process.stdout.write(pkg.version.trim())" 2>/dev/null || true)
+          fi
+          if [[ -z "$base_version" ]]; then
+            base_version=$(node -p "require('./apps/monkey/package.json').version")
+          fi
+          echo "version=$base_version" >> "$GITHUB_OUTPUT"
+      - name: Build PR Test Build
+        env:
+          PR_BUILD_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BUILD_RUN_NUMBER: ${{ github.run_number }}
+          PR_BUILD_SHA: ${{ github.sha }}
+          PR_BUILD_BASE_VERSION: ${{ steps.pr_base.outputs.version }}
         run: pnpm build
+      - name: Verify PR Test Build Metadata
+        env:
+          PR_BUILD_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BUILD_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          node -e '
+            const fs = require("node:fs")
+            const pr = process.env.PR_BUILD_NUMBER
+            const run = process.env.PR_BUILD_RUN_NUMBER
+            const versionRe = new RegExp(`^// @version\\s+\\d+\\.\\d+\\.\\d+-pr\\.${pr}\\.${run}\\r?$`, "m")
+            const descRe = new RegExp(`^// @description\\s+\\[PR #${pr}(?: · [0-9a-f]{7})?\\] `, "m")
+            for (const file of ["apps/monkey/dist/115master.user.js", "apps/monkey/dist/115master.meta.js"]) {
+              const text = fs.readFileSync(file, "utf8")
+              const header = text.match(/\/\/ ==UserScript==[\s\S]*?\/\/ ==\/UserScript==/)?.[0]
+              if (!header)
+                throw new Error(`${file}: missing UserScript header`)
+              if (!/^\/\/ @name\s+115Master\r?$/m.test(header))
+                throw new Error(`${file}: unexpected @name`)
+              if (!versionRe.test(header))
+                throw new Error(`${file}: @version does not match -pr.${pr}.${run}`)
+              if (!descRe.test(header))
+                throw new Error(`${file}: @description missing [PR #${pr}`)
+            }
+          '
       - name: Upload PR Test Build
         id: artifact
         uses: actions/upload-artifact@v7

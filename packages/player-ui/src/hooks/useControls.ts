@@ -1,3 +1,4 @@
+import type { Ref } from 'vue'
 import type { PlayerContext } from './usePlayerProvide'
 import { useActiveElement, useDebounceFn, useElementHover, useElementSize, useEventListener, useThrottleFn } from '@vueuse/core'
 import { computed, onUnmounted, shallowReactive, shallowRef, watch, watchEffect } from 'vue'
@@ -14,15 +15,18 @@ const LOCK_CONTROLS_TIMEOUT = 1000
 /** 控制栏 */
 export function useControls(ctx: Pick<PlayerContext, 'refs' | 'rootProps' | 'rootPropsVm' | 'modal' | 'cssVar' | 'videoColor'> & {
   subtitles: Pick<PlayerContext['subtitles'], 'panelOpen'>
+  clipModeActive?: Readonly<Ref<boolean>>
 }) {
   const visible = shallowRef(true)
   const mainRef = shallowRef<HTMLDivElement | null>(null)
   const transportRef = shallowRef<HTMLDivElement | null>(null)
   const headerRef = shallowRef<HTMLDivElement | null>(null)
   const progressCueRef = shallowRef<HTMLDivElement | null>(null)
+  const clipToolbarRef = shallowRef<HTMLDivElement | null>(null)
   const { height: headerHeight } = useElementSize(headerRef, undefined, { box: 'border-box' })
   const { width: mainWidth, height: mainHeight } = useElementSize(mainRef, undefined, { box: 'border-box' })
   const { height: transportHeight } = useElementSize(transportRef, undefined, { box: 'border-box' })
+  const { height: rawClipToolbarHeight } = useElementSize(clipToolbarRef, undefined, { box: 'border-box' })
   /** 包含向上展开的胶囊及键盘操作，避免移出控制栏矩形后自动隐藏。 */
   const hovered = useElementHover(mainRef)
   const progressCueHovered = useElementHover(progressCueRef, { triggerOnRemoval: true })
@@ -64,7 +68,9 @@ export function useControls(ctx: Pick<PlayerContext, 'refs' | 'rootProps' | 'roo
     || ctx.videoColor.panelOpen.value
     || ctx.rootPropsVm.showPlaylist.value)
 
-  /** 是否禁止自动隐藏控制栏（hover 优先，其次是拖拽和弹窗） */
+  const clipModeLocked = computed(() => Boolean(ctx.clipModeActive?.value))
+
+  /** 是否禁止自动隐藏控制栏（hover 优先，其次是拖拽、弹窗和 A-B 选区） */
   const disabledAutoHide = computed(
     () => isHovering.value
       || hovered.value
@@ -73,7 +79,8 @@ export function useControls(ctx: Pick<PlayerContext, 'refs' | 'rootProps' | 'roo
       || isDragging.value
       || hasOpenPopup.value
       || ctx.modal.active.value
-      || drawerOpen.value,
+      || drawerOpen.value
+      || clipModeLocked.value,
   )
 
   /** 隐藏控制栏计时器 */
@@ -87,6 +94,12 @@ export function useControls(ctx: Pick<PlayerContext, 'refs' | 'rootProps' | 'roo
     if (!element)
       return 0
     return mainHeight.value || element.offsetHeight
+  })
+  const clipToolbarHeight = computed(() => {
+    const element = clipToolbarRef.value
+    if (!element)
+      return 0
+    return rawClipToolbarHeight.value || element.offsetHeight
   })
   const lastBottomControlOffsets = shallowRef({ transport: 0, full: 0 })
 
@@ -142,8 +155,8 @@ export function useControls(ctx: Pick<PlayerContext, 'refs' | 'rootProps' | 'roo
     startAutoHideTimer()
   }
 
-  watch([drawerOpen, ctx.modal.active], ([drawer, modal]) => {
-    if (drawer || modal) {
+  watch([drawerOpen, ctx.modal.active, clipModeLocked], ([drawer, modal, clipMode]) => {
+    if (drawer || modal || clipMode) {
       show()
       stopAutoHideTimer()
       return
@@ -263,6 +276,8 @@ export function useControls(ctx: Pick<PlayerContext, 'refs' | 'rootProps' | 'roo
     transportRef,
     headerRef,
     progressCueRef,
+    clipToolbarRef,
+    clipToolbarHeight,
     active,
     keyboard,
     disabledHideOnMouseLeave,

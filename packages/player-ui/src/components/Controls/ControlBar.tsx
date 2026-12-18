@@ -5,6 +5,7 @@ import { Button } from '@115master/ui'
 import { computed, defineComponent, onMounted, onUnmounted, shallowRef, Transition } from 'vue'
 import { useControlsMouseDetection } from '../../hooks/useControlsMouseDetection'
 import { usePlayerContext } from '../../hooks/usePlayerProvide'
+import CaptureClipToolbar from './CaptureClipToolbar'
 import EpisodeButton from './EpisodeButton'
 import FullscreenButton from './FullscreenButton'
 import MoreButton from './MoreButton'
@@ -36,7 +37,7 @@ export default defineComponent({
   }>,
 
   setup(props, { slots }) {
-    const { rootProps, controls, pictureInPicture, progressBar, seekFeedback } = usePlayerContext()
+    const { rootProps, controls, pictureInPicture, progressBar, seekFeedback, capture } = usePlayerContext()
 
     function stopResetShortcut(event: KeyboardEvent) {
       if (event.key === 'Enter' || event.key === ' ')
@@ -81,12 +82,17 @@ export default defineComponent({
     }
 
     const isSeparateProgressBar = computed(() => rootProps.progressBarLayout === 'separate')
+    const isClipMode = computed(() => Boolean(capture?.clipModeActive.value))
+    const hasResultCard = computed(() => Boolean(capture?.resultCard.value))
     const hideActions = computed(() =>
       progressBar.isDragging.value
       || progressBar.isPreviewVisible.value
-      || (Boolean(seekFeedback?.message.value) && !pictureInPicture.isPip.value),
+      || isClipMode.value
+      || (Boolean(seekFeedback?.message.value) && !pictureInPicture?.isPip.value),
     )
+    const hideRightActions = computed(() => hideActions.value || hasResultCard.value)
     const actionVisibility = computed(() => hideActions.value ? 'pointer-events-none invisible' : 'pointer-events-auto')
+    const rightActionVisibility = computed(() => hideRightActions.value ? 'pointer-events-none invisible' : 'pointer-events-auto')
 
     /** 控制栏引用 */
     const controlBarRef = shallowRef<HTMLDivElement | null>(null)
@@ -119,7 +125,12 @@ export default defineComponent({
                       : 'pb-6 @max-[48rem]/player:pb-3',
                   ]}
                 >
-                  {props.resetZoom && (
+                  {isClipMode.value && (
+                    <div ref={controls.clipToolbarRef} class="col-span-full flex justify-center">
+                      <CaptureClipToolbar />
+                    </div>
+                  )}
+                  {!isClipMode.value && props.resetZoom && (
                     <div class={['col-start-2 flex', actionVisibility.value]} inert={hideActions.value || undefined}>
                       <PlayerControlSurface size="sm" toolbar>
                         <Button size="sm" variant="ghost" class="x-player-toolbar-button" onClick={props.resetZoom} {...{ onKeydown: stopResetShortcut, onKeyup: stopResetShortcut }}>
@@ -128,12 +139,12 @@ export default defineComponent({
                       </PlayerControlSurface>
                     </div>
                   )}
-                  {slots.actions && (
+                  {slots.actions && !isClipMode.value && (
                     <div
                       role="group"
                       aria-label="文件任务操作"
-                      class={['col-start-3 ms-2 flex justify-self-end', actionVisibility.value]}
-                      inert={hideActions.value || undefined}
+                      class={['col-start-3 ms-2 flex justify-self-end', rightActionVisibility.value]}
+                      inert={hideRightActions.value || undefined}
                     >
                       {slots.actions()}
                     </div>

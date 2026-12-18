@@ -39,7 +39,14 @@
     },
     "@115master/monkey#build": {
       "dependsOn": ["^build"],
-      "env": ["VITE_*", "ANALYZE"],
+      "env": [
+        "VITE_*",
+        "ANALYZE",
+        "PR_BUILD_NUMBER",
+        "PR_BUILD_RUN_NUMBER",
+        "PR_BUILD_SHA",
+        "PR_BUILD_BASE_VERSION"
+      ],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": ["dist/**"],
       "outputLogs": "errors-only"

@@ -3,11 +3,19 @@ import { beforeEach, expect, it, vi } from 'vitest'
 const installation = vi.hoisted(() => ({
   script: { version: '' },
   record: undefined as unknown,
+  getValue: vi.fn(),
+  setValue: vi.fn(),
 }))
 vi.mock('vite-plugin-monkey/dist/client', () => ({
   GM_info: { script: installation.script },
-  GM_getValue: () => installation.record,
-  GM_setValue: (_key: string, value: unknown) => installation.record = value,
+  GM_getValue: (...args: unknown[]) => {
+    installation.getValue(...args)
+    return installation.record
+  },
+  GM_setValue: (_key: string, value: unknown) => {
+    installation.setValue(_key, value)
+    installation.record = value
+  },
 }))
 
 async function start(version: string) {
@@ -18,6 +26,8 @@ async function start(version: string) {
 
 beforeEach(() => {
   installation.record = undefined
+  installation.getValue.mockClear()
+  installation.setValue.mockClear()
 })
 
 it('silently establishes a baseline, retries a skipped update, and never replays it after rollback', async () => {
@@ -43,9 +53,32 @@ it('discards skipped versions and ignores stale tabs when a later release is pen
   expect(current.pendingUpdate()).toBe(false)
 })
 
-it('distinguishes a pre-release from the stable tag', async () => {
-  expect((await start('1.2.3-rc.9')).pendingUpdate()).toBe(false)
-  expect((await start('1.2.3-rc.10')).pendingUpdate()).toBe(true)
+it('skips pre-release versions without reading or overwriting the saved stable release record', async () => {
+  const prBeforeBaseline = await start('2.2.2-pr.481.522')
+  expect(prBeforeBaseline.pendingUpdate()).toBe(false)
+  prBeforeBaseline.markCurrentSeen()
+  expect(installation.getValue).not.toHaveBeenCalled()
+  expect(installation.setValue).not.toHaveBeenCalled()
+  expect(installation.record).toBeUndefined()
+
+  expect((await start('2.2.1')).pendingUpdate()).toBe(false)
+  expect(installation.record).toEqual({ version: '2.2.1', pending: false })
+
+  installation.getValue.mockClear()
+  installation.setValue.mockClear()
+
+  const prBuild = await start('2.2.2-pr.481.522')
+  expect(prBuild.pendingUpdate()).toBe(false)
+  prBuild.markCurrentSeen()
+  expect((await start('2.2.2-rc.1')).pendingUpdate()).toBe(false)
+  expect(installation.getValue).not.toHaveBeenCalled()
+  expect(installation.setValue).not.toHaveBeenCalled()
+  expect(installation.record).toEqual({ version: '2.2.1', pending: false })
+
+  expect((await start('2.2.2')).pendingUpdate()).toBe(true)
+})
+
+it('still treats a stable release as newer than a legacy saved pre-release record', async () => {
+  installation.record = { version: '1.2.3-rc.9', pending: false }
   expect((await start('1.2.3')).pendingUpdate()).toBe(true)
-  expect((await start('1.2.3-rc.11')).pendingUpdate()).toBe(false)
 })

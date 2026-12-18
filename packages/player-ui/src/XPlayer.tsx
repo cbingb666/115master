@@ -4,9 +4,13 @@ import type { PropType, SlotsType, VNodeChild } from 'vue'
 import type { PlayerWarning } from './components/Controls/SourceWarning'
 import type { HudMessage } from './components/HUD/types'
 import type { ProgressCuePresentation, XPlayerEmit, XPlayerProps } from './types'
-import { DEFAULT_SUBTITLE_APPEARANCE } from '@115master/player-features'
+import { DEFAULT_SUBTITLE_APPEARANCE, isEditableElement } from '@115master/player-features'
 import { ActionMenu, Button, PopupHost } from '@115master/ui'
+import { useEventListener } from '@vueuse/core'
 import { computed, defineComponent, shallowRef, Teleport, watch } from 'vue'
+import CaptureResultCard from './components/Controls/CaptureResultCard'
+import CaptureShutterFlash from './components/Controls/CaptureShutterFlash'
+import CaptureStatusDock from './components/Controls/CaptureStatusDock'
 import ControlsBar from './components/Controls/ControlBar'
 import ControlsHeader from './components/Controls/ControlHeader'
 import ControlsMask from './components/Controls/ControlMask'
@@ -116,9 +120,16 @@ export default defineComponent({
     onEnded: Function as PropType<XPlayerProps['onEnded']>,
     onRestored: Function as PropType<XPlayerProps['onRestored']>,
     onError: Function as PropType<XPlayerProps['onError']>,
+    videoTitle: String,
+    captureAutoSave: Boolean,
+    captureIncludeSubtitle: { type: Boolean, default: undefined },
+    captureGifPreset: String as PropType<XPlayerProps['captureGifPreset']>,
+    captureAdapter: Object as PropType<XPlayerProps['captureAdapter']>,
   },
   emits: {
     'update:subtitleAppearance': (..._args: XPlayerEmit['update:subtitleAppearance']) => true,
+    'update:captureIncludeSubtitle': (..._args: XPlayerEmit['update:captureIncludeSubtitle']) => true,
+    'update:captureGifPreset': (..._args: XPlayerEmit['update:captureGifPreset']) => true,
     'update:showPlaylist': (..._args: XPlayerEmit['update:showPlaylist']) => true,
     'update:volume': (..._args: XPlayerEmit['update:volume']) => true,
     'update:muted': (..._args: XPlayerEmit['update:muted']) => true,
@@ -231,6 +242,22 @@ export default defineComponent({
 
     watch(() => props.mediaId, zoom.reset, { flush: 'sync' })
 
+    useEventListener('keydown', (event: KeyboardEvent) => {
+      if (
+        event.key !== 'Escape'
+        || event.defaultPrevented
+        || fullscreen.isFullscreen.value
+        || contextMenu.visible.value
+        || ctx.popupActive.value
+        || ctx.modal.active.value
+        || isEditableElement(event.target)
+      ) {
+        return
+      }
+      if (ctx.capture.handleEscape())
+        event.preventDefault()
+    })
+
     function handleZoomWheel(event: WheelEvent) {
       const mode = event.deltaMode
       if (event.defaultPrevented || event.ctrlKey || !Number.isFinite(event.deltaY) || !event.deltaY
@@ -332,7 +359,7 @@ export default defineComponent({
           <Subtitle />
           {showControls && (
             <ControlsBar
-              hideProgressCue={hasOpenOverlay()}
+              hideProgressCue={hasOpenOverlay() || ctx.capture.clipModeActive.value}
               resetZoom={isZoomApplied.value ? zoom.reset : undefined}
               v-slots={{
                 ...(controlActions && { actions: () => controlActions() }),
@@ -384,9 +411,12 @@ export default defineComponent({
           </div>
 
           <div data-app-player-scrub-preview-host="" class="pointer-events-none absolute inset-0" />
+          <CaptureShutterFlash />
           <Controls v-slots={{ default: renderControls }} />
           {!props.controlsDisabled && <ImmersiveProgressBar />}
           <SeekHint />
+          {!props.controlsDisabled && !pictureInPicture.isPip.value && <CaptureStatusDock />}
+          {!props.controlsDisabled && !pictureInPicture.isPip.value && <CaptureResultCard />}
           <HUD />
           <VideoColorDebugOverlay />
 
