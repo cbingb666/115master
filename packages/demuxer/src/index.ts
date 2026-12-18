@@ -1,5 +1,7 @@
+export { AdtsStream, audioConfig } from './adts.js'
 export type { AACFrame, AACFrameVector } from './adts.js'
-export { getAVCConfig, NaluTypes } from './avc.js'
+export { AvcStream, getAVCConfig, NaluTypes } from './avc.js'
+export type { AvcConfig, AvcFrame } from './avc.js'
 export { Events } from './events.js'
 export { FLVDemux } from './flv.js'
 export { MP4Demux } from './mp4.js'

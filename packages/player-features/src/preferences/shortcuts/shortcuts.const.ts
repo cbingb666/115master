@@ -44,6 +44,7 @@ export const ACTION_GROUPS = {
   WINDOW: { key: 'window', name: '窗口' },
   TRANSFORM: { key: 'transform', name: '画面变换' },
   ENHANCE: { key: 'enhance', name: '视频色彩' },
+  CAPTURE: { key: 'capture', name: '截图 / 截取' },
   EXTERNAL: { key: 'external', name: '扩展功能' },
   OTHER: { key: 'other', name: '其他' },
 } as const satisfies Record<string, ActionGroup>
@@ -160,6 +161,14 @@ export const DEFAULT_ACTION_KEY_BINDINGS = {
   sharpnessDown: [],
   resetVideoEnhance: [],
   hdr: [],
+
+  // capture
+  captureScreenshot: ['Shift+c'],
+  captureQuickGif: ['g'],
+  toggleClipMode: ['x'],
+  clipSetStart: ['i'],
+  clipSetEnd: ['o'],
+  clipToggleLoop: ['l'],
 
   // other
   shortcuts: ['Shift+k'],

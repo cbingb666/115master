@@ -27,7 +27,7 @@ export function useShortcutListener({
       return
 
     const match = matchAction(event, keyBindings.value, handlers.value)
-    if (!match || !acceptAction(match.action))
+    if (!match || !acceptAction(match.action) || (match.action.when && !match.action.when(controls)))
       return
 
     const isKeydown = event.type === 'keydown'

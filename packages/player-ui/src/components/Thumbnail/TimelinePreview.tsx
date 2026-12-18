@@ -1,6 +1,7 @@
 import type { ThumbnailFrame, ThumbnailRequest, useProgressBar, VideoColorPreviewHandle } from '@115master/player-features'
 import type { VideoSource } from '@115master/player-session'
 import type { CSSProperties, PropType, Ref } from 'vue'
+import { formatTimeWithTenths } from '@115master/player-features'
 import { formatError, StatusFeedback, useReducedMotion } from '@115master/ui'
 import { format, image as imageUtil, number } from '@115master/utils'
 import { refManualReset, useResizeObserver } from '@vueuse/core'
@@ -23,6 +24,8 @@ export const timelinePreviewPositionProps = {
   position: { type: Number, required: true },
   time: { type: Number, required: true },
   progressBarWidth: { type: Number, required: true },
+  preciseTime: Boolean,
+  bottomClearance: { type: Number, default: 0 },
 } as const
 
 export const TimelinePreview = defineComponent({
@@ -180,7 +183,9 @@ export const TimelinePreview = defineComponent({
         return previous ?? props.time
       return previewFrame.value?.frameTime ?? props.time
     })
-    const time = computed(() => format.durationFromSeconds(previewTime.value))
+    const time = computed(() => props.preciseTime
+      ? formatTimeWithTenths(props.time)
+      : format.durationFromSeconds(previewTime.value))
     const subtitleText = computed(() => props.getCaption?.(previewTime.value))
 
     function getCurrentFrameTime(): number | null {
@@ -554,7 +559,7 @@ export const TimelinePreview = defineComponent({
           </Teleport>
         )}
         {!props.hoverInViewport && (
-          <div class="pointer-events-none absolute -top-2 left-0" aria-hidden={!boxVisible.value} style={{ transform: `translateX(${previewTransform.value ?? 0}px) translateY(-100%)`, visibility: isPresented.value ? 'visible' : 'hidden', willChange: isPresented.value ? 'transform' : undefined }}>
+          <div class="pointer-events-none absolute -top-2 left-0" aria-hidden={!boxVisible.value} style={{ transform: `translateX(${previewTransform.value ?? 0}px) translateY(calc(-100% - ${props.bottomClearance ?? 0}px))`, visibility: isPresented.value ? 'visible' : 'hidden', willChange: isPresented.value ? 'transform' : undefined }}>
             <div ref={motionElement} data-app-player-thumbnail="" class="origin-bottom" style={{ width: captionOnly.value ? 'max-content' : `${thumbnailContainerSize.value.outerWidth}px`, maxWidth: `${thumbnailContainerSize.value.outerWidth}px` }}>
               {hasThumbnailRequest.value && (
                 <div v-show={hoverImageVisible.value} data-theme="dark" class="relative mb-2 box-content flex items-center justify-center overflow-hidden rounded-2xl border-4 border-white bg-black" style={{ width: `${thumbnailContainerSize.value.width}px`, height: `${thumbnailContainerSize.value.height}px` }}>

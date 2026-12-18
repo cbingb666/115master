@@ -1,4 +1,5 @@
 import type { PopupPlacement } from '@115master/ui'
+import type { CaptureMenuAction } from './CaptureSettings'
 import { Button, NavigationStack, Popup, Switch } from '@115master/ui'
 import { useElementBounding, useWindowSize } from '@vueuse/core'
 import { computed, defineComponent, nextTick, shallowRef, useId, watch } from 'vue'
@@ -7,6 +8,7 @@ import { usePlayerContext } from '../../hooks/usePlayerProvide'
 import { I, Icon } from '../../icons'
 import { canSwitchAudioTrack } from './audioTrack'
 import AudioTrackSettings from './AudioTrackSettings'
+import CaptureSettings from './CaptureSettings'
 import PlaybackRateSettings from './PlaybackRateSettings'
 import PlayerControlSurface, { PLAYER_CONTROL_PANEL_GAP, usePlayerControlSurfaceAnchor } from './PlayerControlSurface'
 import TransformSettings from './TransformSettings'
@@ -20,12 +22,43 @@ export default defineComponent({
     const content = shallowRef<HTMLElement>()
     const open = shallowRef(false)
     const id = useId()
+    const captureStatus = computed(() => {
+      if (ctx.capture.isRecordingGif.value) {
+        return {
+          detail: '录制中',
+          dotClass: 'bg-error animate-pulse motion-reduce:animate-none',
+        }
+      }
+      if (ctx.capture.clipModeActive.value) {
+        return {
+          detail: '选区中',
+          dotClass: 'bg-primary',
+        }
+      }
+      if (ctx.capture.isBusy.value) {
+        return {
+          detail: '导出中',
+          dotClass: 'bg-primary animate-pulse motion-reduce:animate-none',
+        }
+      }
+      return {
+        detail: '',
+        dotClass: undefined,
+      }
+    })
     const options = computed(() => ({
-      audio: { label: '音轨', icon: I.AUDIO_TRACK, disabled: !canSwitchAudioTrack(ctx.playerCore.value), detail: '' },
-      rate: { label: '倍速', icon: I.PLAYBACK_RATE, disabled: !ctx.playerCore.value?.canplay, detail: `${ctx.playbackRate.current.value}×` },
-      transform: { label: '画面变换', icon: I.TRANSFORM, disabled: false, detail: '' },
-      color: { label: '视频色彩', icon: I.COLOR_ADJUST, disabled: false, detail: '' },
-      preferences: { label: '播放偏好', icon: I.SETTINGS, disabled: false, detail: '' },
+      audio: { label: '音轨', icon: I.AUDIO_TRACK, disabled: !canSwitchAudioTrack(ctx.playerCore.value), detail: '', dotClass: undefined },
+      rate: { label: '倍速', icon: I.PLAYBACK_RATE, disabled: !ctx.playerCore.value?.canplay, detail: `${ctx.playbackRate.current.value}×`, dotClass: undefined },
+      transform: { label: '画面变换', icon: I.TRANSFORM, disabled: false, detail: '', dotClass: undefined },
+      color: { label: '视频色彩', icon: I.COLOR_ADJUST, disabled: false, detail: '', dotClass: undefined },
+      capture: {
+        label: '截取',
+        icon: I.CAMERA,
+        disabled: !ctx.capture.canCapture.value && !ctx.capture.isRecordingGif.value && !ctx.capture.clipModeActive.value,
+        detail: captureStatus.value.detail,
+        dotClass: captureStatus.value.dotClass,
+      },
+      preferences: { label: '播放偏好', icon: I.SETTINGS, disabled: false, detail: '', dotClass: undefined },
     }))
     type MenuItem = keyof typeof options.value
     const page = shallowRef<Exclude<MenuItem, 'color' | 'preferences'> | 'more'>('more')
@@ -38,35 +71,41 @@ export default defineComponent({
       const above = Math.max(0, bounds.top.value - viewportClearance)
       const below = Math.max(0, viewport.height.value - bounds.bottom.value - viewportClearance)
       const placement: PopupPlacement = above >= 160 || above >= below ? 'top-end' : 'bottom-end'
-      const maxHeight = Math.min(480, placement === 'top-end' ? above : below)
+      const maxHeight = Math.min(540, placement === 'top-end' ? above : below)
       return { placement, maxHeight }
     })
-    let pendingPanel: 'subtitle' | 'color' | 'preferences' | undefined
+    let pendingAction: 'subtitle' | 'color' | 'preferences' | 'screenshot' | 'gif' | 'clip' | undefined
 
-    async function openPendingPanel() {
-      /** 先完成更多菜单的焦点归还，再进入侧栏或偏好设置。 */
+    async function runPendingAction() {
+      /** 先完成更多菜单的焦点归还与关闭动画，再进入侧栏、偏好设置或执行截取。 */
       await nextTick()
-      const panel = pendingPanel
-      pendingPanel = undefined
-      if (panel === 'subtitle')
+      const action = pendingAction
+      pendingAction = undefined
+      if (action === 'subtitle')
         ctx.eventMitt.emit(EVENTS.OPEN_SUBTITLE_SETTINGS, undefined)
-      else if (panel === 'color')
+      else if (action === 'color')
         ctx.eventMitt.emit(EVENTS.OPEN_VIDEO_COLOR_SETTINGS, undefined)
-      else if (panel === 'preferences')
+      else if (action === 'preferences')
         ctx.contextMenu.openSettings('play')
+      else if (action === 'screenshot')
+        void ctx.capture.screenshot()
+      else if (action === 'gif')
+        void ctx.capture.toggleQuickGif()
+      else if (action === 'clip')
+        ctx.capture.toggleClipMode()
     }
 
-    watch(() => ctx.rootProps.sources.value, () => pendingPanel = undefined)
+    watch(() => ctx.rootProps.sources.value, () => pendingAction = undefined)
 
     function toggle() {
-      pendingPanel = undefined
+      pendingAction = undefined
       page.value = 'more'
       open.value = !open.value
     }
 
     async function navigate(key: MenuItem | 'subtitle') {
       if (key === 'subtitle' || key === 'color' || key === 'preferences') {
-        pendingPanel = key
+        pendingAction = key
         open.value = false
         return
       }
@@ -74,6 +113,11 @@ export default defineComponent({
       await nextTick()
       if (open.value)
         content.value?.focus({ preventScroll: true })
+    }
+
+    function triggerCaptureAction(action: CaptureMenuAction) {
+      pendingAction = action
+      open.value = false
     }
 
     async function back() {
@@ -91,6 +135,8 @@ export default defineComponent({
         return <TransformSettings />
       if (page.value === 'audio')
         return <AudioTrackSettings />
+      if (page.value === 'capture')
+        return <CaptureSettings onAction={triggerCaptureAction} />
 
       return (
         <div class="-mx-2 flex flex-col gap-0.5">
@@ -164,12 +210,13 @@ export default defineComponent({
                 aria-hidden="true"
               />
               <span class="flex-1 text-left">{item.label}</span>
-              {item.detail && (
+              {(item.dotClass || item.detail) && (
                 <span
-                  class="max-w-24 truncate text-xs opacity-60 group-disabled:opacity-100"
-                  title={item.detail}
+                  class="inline-flex max-w-24 items-center gap-1.5 truncate text-xs opacity-60 group-disabled:opacity-100"
+                  title={item.detail || undefined}
                 >
-                  {item.detail}
+                  {item.dotClass && <span class={['size-2 shrink-0 rounded-full', item.dotClass]} aria-hidden="true" />}
+                  {item.detail && <span class="truncate">{item.detail}</span>}
                 </span>
               )}
               <Icon
@@ -217,7 +264,7 @@ export default defineComponent({
           material="none"
           class="flex w-64 max-w-[calc(100vw-1.25rem)]"
           style={{ maxHeight: `${popupLayout.value.maxHeight}px` }}
-          onClosed={openPendingPanel}
+          onClosed={runPendingAction}
         >
           <div
             class="ui-surface-floating flex min-h-0 w-full overflow-hidden rounded-2xl"

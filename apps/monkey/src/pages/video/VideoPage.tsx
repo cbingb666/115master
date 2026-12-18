@@ -58,6 +58,7 @@ import { MovieInfoScrollCue } from './components/MovieInfo/MovieInfoScrollCue'
 import { useMovieInfoOverlay } from './components/MovieInfo/useMovieInfoOverlay'
 import NextEpisodeCountdown from './components/NextEpisodeCountdown'
 import Playlist from './components/Playlist'
+import { createVideoCaptureAdapter } from './createVideoCaptureAdapter'
 import { historyAccount, historySessionSignal } from './data/historyAccount'
 import { historyPrivacy } from './data/historyPrivacy'
 import { takeRecentIntent } from './data/recentIntent'
@@ -260,6 +261,10 @@ export default defineComponent({
       pickCode: params.pickCode,
       currentItem,
       thumbnailUnsupported,
+    })
+    const captureAdapter = createVideoCaptureAdapter({
+      canAccelerateTranscode: () => transcode.untranscoded.value && fileReady.value,
+      accelerateTranscode: () => transcode.accelerate(showHud),
     })
     const nfo = useVideoNfo(() => {
       if (!showPlayerMovieInfo.value || !fileReady.value)
@@ -1093,6 +1098,13 @@ export default defineComponent({
             onUpdate:percentageSeek={value => preferences.value.percentageSeek = value}
             subtitleAppearance={preferences.value.subtitleAppearance}
             onUpdate:subtitleAppearance={value => preferences.value.subtitleAppearance = value}
+            videoTitle={DataFileInfo.state.file_name}
+            captureAutoSave={preferences.value.captureAutoSave}
+            captureIncludeSubtitle={preferences.value.captureIncludeSubtitle}
+            onUpdate:captureIncludeSubtitle={value => preferences.value.captureIncludeSubtitle = value}
+            captureGifPreset={preferences.value.captureGifPreset}
+            onUpdate:captureGifPreset={value => preferences.value.captureGifPreset = value}
+            captureAdapter={captureAdapter}
             preferredCore={preferences.value.preferredCore}
             class="absolute m-auto h-full w-full overflow-hidden"
             style={{

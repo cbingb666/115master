@@ -72,6 +72,14 @@ export const DEFAULT_ACTION_CATALOG = {
     hdr: { name: '禁用HDR' },
   }, ACTION_GROUPS.ENHANCE),
   ...withGroup({
+    captureScreenshot: { name: '截取当前画面' },
+    captureQuickGif: { name: '快速录制 GIF' },
+    toggleClipMode: { name: '截取 A-B 片段' },
+    clipSetStart: { name: '设当前时间为 A 点' },
+    clipSetEnd: { name: '设当前时间为 B 点' },
+    clipToggleLoop: { name: 'A-B 区间循环试看' },
+  }, ACTION_GROUPS.CAPTURE),
+  ...withGroup({
     shortcuts: { name: '快捷键设置' },
     playbackInfo: { name: '播放信息' },
   }, ACTION_GROUPS.OTHER),

@@ -6,7 +6,7 @@ export type { SubtitlePreviewHandle } from './components/SubtitlePreview/Subtitl
 export { TimelinePreview } from './components/Thumbnail/TimelinePreview'
 export type { TimelinePreviewHandle } from './components/Thumbnail/TimelinePreview'
 export type { SettingsTab } from './hooks/useContextMenu'
-export type { DriverOptions, ProgressCuePresentation, XPlayerProps } from './types'
+export type { CaptureAdapter, CapturePreferences, DriverOptions, GifQualityPreset, ProgressCuePresentation, XPlayerProps } from './types'
 export { default as XPlayer } from './XPlayer'
 export type { PlayerHeaderMenu, PlayerHudNotice, XPlayerExposed } from './XPlayer'
 export type { ShortcutsExt } from '@115master/player-features'

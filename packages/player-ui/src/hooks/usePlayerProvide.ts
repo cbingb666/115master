@@ -1,15 +1,16 @@
 import type { PlayerDriver } from '@115master/player-drivers'
+import type { CaptureContext, GifQualityPreset } from '@115master/player-features'
 import type { Logger } from '@115master/shared'
 import type { ModalMonitor } from '@115master/ui'
 import type { EmitFn, InjectionKey, Ref, ShallowRef, ToRefs } from 'vue'
 import type { Events } from '../events'
 import type { XPlayerEmit, XPlayerProps } from '../types'
 import { createPlayerDriver, supportsHls, supportsMp4, supportsNativeHls } from '@115master/player-drivers'
-import { usePictureInPicture, useProgressBar, useSubtitles, useSubtitleSearch, useVideoColor } from '@115master/player-features'
+import { DEFAULT_CAPTURE_PREFERENCES, normalizeGifQualityPreset, useCapture, usePictureInPicture, useProgressBar, useSubtitles, useSubtitleSearch, useVideoColor } from '@115master/player-features'
 import { usePlaybackSession, xPlayerLogger } from '@115master/player-session'
 import { useModalMonitor } from '@115master/ui'
 import { useVModels } from '@vueuse/core'
-import { computed, inject, onScopeDispose, provide, ref, watch } from 'vue'
+import { computed, inject, onScopeDispose, provide, ref, shallowRef, watch } from 'vue'
 import { useShortcuts } from '../components/Shortcuts/shortcuts.hooks'
 import { EventMitt, EVENTS } from '../events'
 import { useContextMenu } from './useContextMenu'
@@ -22,6 +23,7 @@ import { usePlaybackRate } from './usePlaybackRate'
 import { usePlayerAudio } from './usePlayerAudio'
 import { usePlaySettings } from './usePlaySettings'
 import { useSeekFeedback } from './useSeekFeedback'
+import { useSubtitleCueReader } from './useSubtitleCueReader'
 import { useThumbnailSettings } from './useThumbnailSettings'
 import { useTransform } from './useTransform'
 import { useVideoZoom } from './useVideoZoom'
@@ -91,6 +93,8 @@ export interface PlayerContext {
   playerCore: PlayerContext['source']['playerCore']
   /** 播放设置 */
   playSettings: ReturnType<typeof usePlaySettings>
+  /** 截图、GIF 录制与 A-B 片段截取 */
+  capture: CaptureContext
   /** 事件 */
   eventMitt: EventMitt<Events>
   /** 日志 */
@@ -200,7 +204,8 @@ export function usePlayerProvide(
   const transform = useTransform(base)
   const cssVar = useCssVar(base)
   const panelOpen = ref(false)
-  const controls = useControls({ ...base, videoColor, cssVar, subtitles: { panelOpen } })
+  const clipModeActiveRef = shallowRef(false)
+  const controls = useControls({ ...base, videoColor, cssVar, subtitles: { panelOpen }, clipModeActive: clipModeActiveRef })
 
   const progressBar = useProgressBar({
     playerCore: source.playerCore,
@@ -242,6 +247,63 @@ export function usePlayerProvide(
     logger: base.logger,
   })
   const hud = useHud({ ...base, transform })
+  const subtitleCueReader = useSubtitleCueReader({
+    current: subtitles.current,
+    delay: subtitles.delay,
+    readText: subtitles.readText,
+    decodeSubtitleText: rootProps.decodeSubtitleText,
+    subtitleAppearance: () => rootProps.subtitleAppearance,
+  })
+  const localIncludeSubtitle = shallowRef(rootProps.captureIncludeSubtitle ?? DEFAULT_CAPTURE_PREFERENCES.includeSubtitle)
+  const localGifPreset = shallowRef<GifQualityPreset>(normalizeGifQualityPreset(rootProps.captureGifPreset))
+  watch(() => rootProps.captureIncludeSubtitle, (value) => {
+    if (typeof value === 'boolean')
+      localIncludeSubtitle.value = value
+  })
+  watch(() => rootProps.captureGifPreset, (value) => {
+    if (value !== undefined)
+      localGifPreset.value = normalizeGifQualityPreset(value)
+  })
+  const includeSubtitle = computed<boolean>({
+    get: () => localIncludeSubtitle.value,
+    set: (value) => {
+      localIncludeSubtitle.value = value
+      rootEmit('update:captureIncludeSubtitle', value)
+    },
+  })
+  const gifPreset = computed<GifQualityPreset>({
+    get: () => localGifPreset.value,
+    set: (value) => {
+      const normalized = normalizeGifQualityPreset(value)
+      localGifPreset.value = normalized
+      rootEmit('update:captureGifPreset', normalized)
+    },
+  })
+  const capture = useCapture({
+    mediaId: () => rootProps.mediaId,
+    videoTitle: () => rootProps.videoTitle,
+    playerCore: source.playerCore,
+    sources: source.list,
+    currentSource: source.current,
+    fatalError: source.fatalError,
+    isInterrupted: source.isInterrupt,
+    isPip: pictureInPicture.isPip,
+    transform,
+    videoColor,
+    hasActiveSubtitle: computed(() => Boolean(subtitles.current.value)),
+    subtitleAppearance: () => rootProps.subtitleAppearance,
+    getSubtitleAtTime: subtitleCueReader.getSubtitleAtTime,
+    autoSaveScreenshot: computed(() => Boolean(rootProps.captureAutoSave)),
+    includeSubtitle,
+    gifPreset,
+    hud,
+    wakeControls: controls.wake,
+    adapter: () => rootProps.captureAdapter,
+  })
+  watch(capture.clipModeActive, (active) => {
+    clipModeActiveRef.value = active
+  }, { immediate: true, flush: 'sync' })
+
   const features = {
     ...base,
     videoColor,
@@ -253,6 +315,7 @@ export function usePlayerProvide(
     subtitles,
     subtitleSearch,
     pictureInPicture,
+    capture,
     zoom: useVideoZoom(transform.geometry),
     audio: usePlayerAudio({ ...base, hud }),
     playbackRate: usePlaybackRate(base),

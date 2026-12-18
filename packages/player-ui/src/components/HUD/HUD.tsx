@@ -54,10 +54,11 @@ function renderAnnouncement(message: HudMessage) {
 
 export default defineComponent({
   setup() {
-    const { hud } = usePlayerContext()
+    const { hud, capture } = usePlayerContext()
 
     return () => {
       const message = hud?.messages.value[0]
+      const dockOffset = capture?.hasActiveDock.value ? ' + 48px' : ''
 
       return (
         <>
@@ -66,7 +67,7 @@ export default defineComponent({
           </span>
           <div
             class="ui-z-elevated [container-type:inline-size] pointer-events-none absolute inset-x-4 top-4 flex justify-center transition-transform duration-200 ease-[var(--ui-ease-move)] motion-reduce:transition-none"
-            style={{ transform: 'translateY(max(0px, calc(var(--x-player-safe-area-top, 0px) - 0.75rem)))' }}
+            style={{ transform: `translateY(calc(max(0px, calc(var(--x-player-safe-area-top, 0px) - 0.75rem))${dockOffset}))` }}
             aria-hidden="true"
           >
             <FloatingDock
