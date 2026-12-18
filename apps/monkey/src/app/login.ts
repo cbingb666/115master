@@ -25,6 +25,13 @@ export async function showLogin(message = '登录状态已失效，请重新登�
   if (current.name === 'login' || navigating)
     return
 
+  const historyLocation = router.options?.history?.location
+  const redirect = current.matched?.length
+    ? current.fullPath
+    : historyLocation && historyLocation !== '/'
+      ? resolveLoginRedirect(historyLocation)
+      : current.fullPath
+
   navigating = true
   try {
     clearHistoryAccount()
@@ -32,7 +39,7 @@ export async function showLogin(message = '登录状态已失效，请重新登�
       name: 'login',
       query: {
         reason: message,
-        redirect: current.fullPath,
+        redirect,
       },
     })
   }

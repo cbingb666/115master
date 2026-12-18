@@ -4,6 +4,7 @@ import { useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showLogin } from '@/app/login'
+import { usePreferencesDialog } from '@/components/Preferences/dialog'
 import { ToastContainer } from '@/components/Toast'
 import { useCloudDownloadAction } from '@/hooks/useDriveAction/useCloudDownloadAction'
 import { useUserAqStore } from '@/store/userAq'
@@ -22,6 +23,7 @@ export default defineComponent({
     const desktop = useMediaQuery('(min-width: 40rem)')
     const creating = ref(false)
     const action = useCloudDownloadAction()
+    const openPreferences = usePreferencesDialog()
     const tasks = useOfflineTasks({ account, enabled: offlineTasksOpen, offline: drive115.offline })
     let generation = 0
     let creation: AbortController | undefined
@@ -102,6 +104,10 @@ export default defineComponent({
               onOpenDirectory={(cid) => {
                 offlineTasksOpen.value = false
                 void router.push(`/drive/${cid}`)
+              }}
+              onOpenSettings={() => {
+                offlineTasksOpen.value = false
+                openPreferences(['offline'])
               }}
               onClose={() => update(false)}
               onLogin={() => {

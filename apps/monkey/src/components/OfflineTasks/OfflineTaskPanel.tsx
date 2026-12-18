@@ -103,6 +103,7 @@ const OfflineTaskPanel = defineComponent({
   emits: {
     create: (_notifySuccess: (message: string) => void) => true,
     openDirectory: (_cid: string) => true,
+    openSettings: () => true,
     close: () => true,
     login: () => true,
     savePosition: (_position: OfflineScrollPosition) => true,
@@ -381,6 +382,18 @@ const OfflineTaskPanel = defineComponent({
             )}
           </DrawerHeaderStart>
           <DrawerHeaderEnd>
+            <Tooltip content="磁力接管设置" placement="bottom">
+              <Button
+                variant="ghost"
+                shape="circle"
+                size="sm"
+                class="ui-text-muted pointer-coarse:size-11"
+                aria-label="磁力接管设置"
+                onClick={() => emit('openSettings')}
+              >
+                <Icon name={I.SETTINGS} size="custom" class="size-4.5" aria-hidden="true" />
+              </Button>
+            </Tooltip>
             {props.read.kind !== 'idle' && (
               <Tooltip content="新建下载" placement="bottom">
                 <Button

@@ -28,6 +28,7 @@ import { IMAGE_CLICK_ZOOM_VALUES } from '@/utils/userSettings'
 import { ABOUT_LINKS, ABOUT_RELEASES, ABOUT_SPONSOR } from './aboutLinks'
 import AccountPreferences from './AccountPreferences'
 import CachePreferences from './CachePreferences'
+import MagnetPreferences from './MagnetPreferences'
 import { MotionPreferenceSelect } from './MotionPreferenceSelect'
 import MovieSourcePreferences from './MovieSourcePreferences'
 import PlayerPreferences from './PlayerPreferences'
@@ -39,6 +40,7 @@ import ThePornDBPreferences from './ThePornDBPreferences'
 const ICONS = {
   account: I.ACCOUNT,
   display: I.THEME_LIGHT,
+  offline: I.DOWNLOAD,
   search: I.SEARCH,
   cache: I.CACHE,
   player: I.PLAY,
@@ -374,6 +376,8 @@ const PreferencesContent = defineComponent({
                   </FieldGroup>
                 </div>
               )}
+
+              {display.value === 'offline' && <MagnetPreferences />}
 
               {display.value === 'search' && (
                 <div class="flex flex-col gap-7">

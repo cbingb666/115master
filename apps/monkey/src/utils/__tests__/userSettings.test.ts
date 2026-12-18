@@ -17,6 +17,7 @@ vi.mock('../logger', () => ({ appLogger: { warn: mocks.warn } }))
 const storageKey = '115Master_user_settings'
 const defaults = {
   defaultOpenMaster: false,
+  magnetProtocolMode: 'unset',
   motion: 'system',
   theme: 'system',
   debugMode: false,
@@ -85,6 +86,10 @@ describe('user settings storage', () => {
     [{ theme: 'light', extra: 'ignored' }, { ...defaults, theme: 'light' }],
     [{ defaultOpenMaster: true }, { ...defaults, defaultOpenMaster: true }],
     [{ defaultOpenMaster: 'true' }, defaults],
+    [{ magnetProtocolMode: 'enabled' }, { ...defaults, magnetProtocolMode: 'enabled' }],
+    [{ magnetProtocolMode: 'disabled' }, { ...defaults, magnetProtocolMode: 'disabled' }],
+    [{ magnetProtocolMode: 'invalid' }, defaults],
+    [{ magnetProtocolMode: true }, defaults],
     [{ enableFilelistPreview: false }, { ...defaults, enableFilelistPreview: false }],
     [{ imageClickZoom: 2 }, { ...defaults, imageClickZoom: 2 }],
     [{ imageClickZoom: 5 }, { ...defaults, imageClickZoom: 5 }],

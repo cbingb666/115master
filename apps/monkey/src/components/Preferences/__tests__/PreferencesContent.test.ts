@@ -113,6 +113,7 @@ beforeEach(() => {
   userscript.supportsOpenInTab = true
   localStorage.clear()
   userSettings.value.defaultOpenMaster = false
+  userSettings.value.magnetProtocolMode = 'unset'
   userSettings.value.showOfficialMoviePreview = false
   userSettings.value.showOfficialActressAvatar = false
   userSettings.value.showDriveActressAvatar = false
@@ -493,6 +494,12 @@ it('主站地址无效或保存失败时保留草稿且不检测', async () => {
 })
 
 describe('preferences navigation rows', () => {
+  it('renders offline magnet preferences when selecting the offline section', () => {
+    const root = mountPreferences({ section: ['offline'] })
+    expect(getSection(root, '磁力链接接管')).not.toBeNull()
+    expect(getSection(root, '排查指引与多软件共存')).not.toBeNull()
+  })
+
   it('renders the mobile root menu as ActionRow buttons inside a FieldGroup', () => {
     stubViewport(false)
     const onUpdate = vi.fn()
@@ -501,13 +508,14 @@ describe('preferences navigation rows', () => {
 
     expect(nav.querySelector('.ui-field-group')).not.toBeNull()
     const rows = [...nav.querySelectorAll<HTMLButtonElement>('button.ui-action-row')]
-    expect(rowLabels(nav)).toEqual(['账号', '显示与浏览', '搜索', '缓存空间', '播放器', '影片外部源', '发布日志', '关于'])
+    expect(rowLabels(nav)).toEqual(['账号', '显示与浏览', '离线下载', '搜索', '缓存空间', '播放器', '影片外部源', '发布日志', '关于'])
     expect(rows.every(row => row.closest('.ui-field-group__body'))).toBe(true)
 
     rows.forEach(row => row.click())
     expect(onUpdate.mock.calls.map(([section]) => section)).toEqual([
       ['account'],
       ['display'],
+      ['offline'],
       ['search'],
       ['cache'],
       ['player'],
@@ -634,6 +642,7 @@ describe('preferences navigation rows', () => {
     expect(buttons.map(button => button.textContent?.trim())).toEqual([
       '账号',
       '显示与浏览',
+      '离线下载',
       '搜索',
       '缓存空间',
       '播放器',
@@ -644,14 +653,14 @@ describe('preferences navigation rows', () => {
       '发布日志',
       '关于',
     ])
-    const player = buttons[4]!
+    const player = buttons[5]!
     expect(player.getAttribute('aria-expanded')).toBe('true')
-    expect(buttons[6]!.getAttribute('aria-current')).toBe('page')
+    expect(buttons[7]!.getAttribute('aria-current')).toBe('page')
 
     buttons[1]!.click()
     player.click()
-    buttons[7]!.click()
     buttons[8]!.click()
+    buttons[9]!.click()
     expect(onUpdate.mock.calls.map(([section]) => section)).toEqual([
       ['display'],
       ['player', 'play'],

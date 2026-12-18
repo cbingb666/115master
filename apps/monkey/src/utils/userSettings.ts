@@ -12,11 +12,15 @@ import { normalizePlayerPreferences } from './playerPreferences'
 
 export const IMAGE_CLICK_ZOOM_VALUES = [2, 3, 5, 7, 10] as const
 export type ImageClickZoom = typeof IMAGE_CLICK_ZOOM_VALUES[number]
+export const MAGNET_PROTOCOL_MODES = ['unset', 'enabled', 'disabled'] as const
+export type MagnetProtocolMode = typeof MAGNET_PROTOCOL_MODES[number]
 
 /** 用户设置接口 */
 interface Settings {
   /** 打开 115 网盘默认进入 115Master */
   defaultOpenMaster: boolean
+  /** 磁力链接协议接管偏好：unset（未配置/老用户懒迁移）| enabled | disabled */
+  magnetProtocolMode: MagnetProtocolMode
   /** 启动文件列表预览 */
   enableFilelistPreview: boolean
   /** 官方文件浏览预览影片资料 */
@@ -42,6 +46,7 @@ interface Settings {
 /** 默认设置 */
 const DEFAULT_SETTINGS: Settings = {
   defaultOpenMaster: false,
+  magnetProtocolMode: 'unset',
   enableFilelistPreview: true,
   showOfficialMoviePreview: false,
   showOfficialActressAvatar: false,
@@ -62,6 +67,7 @@ const STORAGE_KEY = USER_SETTINGS_STORAGE_KEY
 const LEGACY_PLAYER_KEY = 'x-player-preferences'
 const SYNCED_STORAGE_KEYS = [
   'defaultOpenMaster',
+  'magnetProtocolMode',
   'enableFilelistPreview',
   'showOfficialMoviePreview',
   'showOfficialActressAvatar',
@@ -102,6 +108,8 @@ function normalizeSettings(value: unknown): Settings {
 
   if ('defaultOpenMaster' in value && typeof value.defaultOpenMaster === 'boolean')
     settings.defaultOpenMaster = value.defaultOpenMaster
+  if ('magnetProtocolMode' in value)
+    settings.magnetProtocolMode = normalizeMagnetProtocolMode(value.magnetProtocolMode)
   if ('enableFilelistPreview' in value && typeof value.enableFilelistPreview === 'boolean')
     settings.enableFilelistPreview = value.enableFilelistPreview
   if ('showOfficialMoviePreview' in value && typeof value.showOfficialMoviePreview === 'boolean')
@@ -152,6 +160,10 @@ function normalizeJavOrigins(value: unknown): Readonly<JavOrigins> {
 
 function normalizeImageClickZoom(value: unknown): ImageClickZoom {
   return IMAGE_CLICK_ZOOM_VALUES.find(zoom => zoom === value) ?? DEFAULT_SETTINGS.imageClickZoom
+}
+
+function normalizeMagnetProtocolMode(value: unknown): MagnetProtocolMode {
+  return MAGNET_PROTOCOL_MODES.find(mode => mode === value) ?? DEFAULT_SETTINGS.magnetProtocolMode
 }
 
 function normalizeHistoryLimit(value: unknown): number {
@@ -344,6 +356,9 @@ export class UserSettings {
         }
         else if (key === 'imageClickZoom') {
           newValue = normalizeImageClickZoom(newValue)
+        }
+        else if (key === 'magnetProtocolMode') {
+          newValue = normalizeMagnetProtocolMode(newValue)
         }
         Reflect.set(target, key, newValue)
         this.save(target, key === 'searchHistoryLimit' ? ['searchHistoryLimit', 'searchHistory'] : [key as keyof Settings])

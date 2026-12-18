@@ -13,6 +13,7 @@ import CloudDownloadDestination from '@/components/CloudDownload/CloudDownloadDe
 import CloudDownloadQuota from '@/components/CloudDownload/CloudDownloadQuota'
 import TorrentDownload from '@/components/CloudDownload/TorrentDownload'
 import { notifyOfflineTasksChanged } from '@/components/OfflineTasks/runtime'
+import { usePreferencesDialog } from '@/components/Preferences/dialog'
 import { ToastContainer } from '@/components/Toast'
 import { ALL_FILES_LABEL } from '@/constants'
 import { useOfflineQuotaPackageInfoStore } from '@/store/offlineQuotaPackageInfo'
@@ -28,6 +29,7 @@ export function useCloudDownloadAction() {
   const modal = useAppModal()
   const toast = useToast()
   const fileBrowser = useFileBrowserDialog()
+  const openPreferences = usePreferencesDialog()
 
   /** 目录选择对话框 */
   async function picker(
@@ -209,6 +211,10 @@ export function useCloudDownloadAction() {
                   linkError.value = ''
                   input.value = value
                 }
+              }}
+              onOpenMagnetSettings={() => {
+                void instance.closed.then(() => openPreferences(['offline']))
+                instance.close()
               }}
             />
           </ToastContainer>

@@ -7,7 +7,7 @@ import { createMasterApp } from './app/index'
 import ROUTE_MATCH from './constants/route.match'
 import HomePage from './pages/home/index'
 import { mountSpaceInvite } from './pages/home/SpaceInvite'
-import { magnetPage, registerMagnetProtocolHandler } from './pages/magnet'
+import { isMagnetRelayHref, magnetPage } from './pages/magnet'
 import { videoTokenPage } from './pages/video'
 import { checkUserAgent } from './utils/checkUserAgent'
 import { debugInfo } from './utils/debugInfo'
@@ -24,6 +24,7 @@ if (!redirectedToMaster) {
   const href = window.location.href
   const matches = (pattern: string) => globToRegex(pattern).test(href)
   const legacyHome = ROUTE_MATCH.HOME.some(matches)
+  const magnetRoute = isMagnetRelayHref(href) || matches(ROUTE_MATCH.MAGNET)
 
   const activeRoutes = [
     {
@@ -31,7 +32,7 @@ if (!redirectedToMaster) {
       exec: () => new HomePage(),
     },
     {
-      match: matches(ROUTE_MATCH.MASTER),
+      match: !magnetRoute && matches(ROUTE_MATCH.MASTER),
       exec: () => createMasterApp(),
     },
     {
@@ -39,7 +40,7 @@ if (!redirectedToMaster) {
       exec: () => videoTokenPage(),
     },
     {
-      match: matches(ROUTE_MATCH.MAGNET),
+      match: magnetRoute,
       exec: () => magnetPage(),
     },
   ].filter(route => route.match)
@@ -68,7 +69,6 @@ if (!redirectedToMaster) {
 
     debugInfo.bootstrapInfo()
     checkUserAgent()
-    registerMagnetProtocolHandler()
 
     onDocumentReady(() => {
       initMotionPreference()

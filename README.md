@@ -121,7 +121,7 @@ MCP 服务可通过 [npm](https://www.npmjs.com/package/@115master/mcp) 安装�
 
 欢迎贡献代码！开发环境搭建、本地调试和工作流程见[贡献指南](CONTRIBUTING.md)。
 
-其他插件或应用接入播放器，见 [URL 唤起说明](docs/integrations/player.md)。
+其他插件或应用接入播放器或离线下载，见[播放器 URL 唤起说明](docs/integrations/player.md)和[离线下载 URL 唤起说明](docs/integrations/offline.md)。
 
 ## <img src="./.github/img/acknowledgments.svg" width="24" height="24" align="absmiddle" alt="" /> 鸣谢
 

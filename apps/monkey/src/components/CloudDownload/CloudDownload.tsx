@@ -28,6 +28,7 @@ const CloudDownload = defineComponent({
       type: Function as PropType<(value: string) => void>,
       required: true,
     },
+    onOpenMagnetSettings: Function as PropType<() => void>,
   },
   setup(props, { slots }) {
     const textareaRef = useTemplateRef<TextareaHandle>('textareaRef')
@@ -135,6 +136,20 @@ const CloudDownload = defineComponent({
               onInput={e => props.onInput((e.target as HTMLTextAreaElement).value)}
             />
             {props.linkError && <span id={linkErrorId} hidden>{props.linkError}</span>}
+            {props.onOpenMagnetSettings && (
+              <div class="mt-2 flex items-center justify-end">
+                <Button
+                  class="ui-text-muted enabled:hover:text-base-content gap-1 px-2 text-xs font-normal sm:rounded-lg"
+                  variant="ghost"
+                  size="xs"
+                  disabled={props.disabled}
+                  onClick={props.onOpenMagnetSettings}
+                >
+                  <Icon name={I.SETTINGS} size="xs" aria-hidden="true" />
+                  磁力接管设置
+                </Button>
+              </div>
+            )}
           </div>
         )}
         {props.hasTorrent && slots.torrent?.()}

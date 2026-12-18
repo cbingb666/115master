@@ -5,8 +5,10 @@ const mocks = vi.hoisted(() => ({
     value: {
       name: 'drive',
       fullPath: '/drive/all/0?page=2',
+      matched: [{}] as unknown[],
     },
   },
+  historyLocation: '/drive/all/0?page=2',
   replace: vi.fn(),
   user: vi.fn(),
 }))
@@ -14,6 +16,13 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/app/router', () => ({
   router: {
     currentRoute: mocks.route,
+    options: {
+      history: {
+        get location() {
+          return mocks.historyLocation
+        },
+      },
+    },
     replace: mocks.replace,
   },
 }))
@@ -34,7 +43,9 @@ beforeEach(() => {
   mocks.route.value = {
     name: 'drive',
     fullPath: '/drive/all/0?page=2',
+    matched: [{}],
   }
+  mocks.historyLocation = '/drive/all/0?page=2'
   mocks.replace.mockReset().mockResolvedValue(undefined)
   mocks.user.mockReset().mockResolvedValue({ state: false })
 })
@@ -86,11 +97,26 @@ describe('登录路由', () => {
   })
 
   it('已在登录页时不重复导航', async () => {
-    mocks.route.value = { name: 'login', fullPath: '/login' }
+    mocks.route.value = { name: 'login', fullPath: '/login', matched: [{}] }
 
     await showLogin()
 
     expect(mocks.replace).not.toHaveBeenCalled()
+  })
+
+  it('首屏路由尚未就绪时从 history.location 保留带参数的回跳地址', async () => {
+    mocks.route.value = { name: '', fullPath: '/', matched: [] }
+    mocks.historyLocation = '/drive/all/0?offline_url=magnet%3A%3Fxt%3Durn%3Abtih%3Aabc'
+
+    await showLogin('请先登录')
+
+    expect(mocks.replace).toHaveBeenCalledWith({
+      name: 'login',
+      query: {
+        reason: '请先登录',
+        redirect: '/drive/all/0?offline_url=magnet%3A%3Fxt%3Durn%3Abtih%3Aabc',
+      },
+    })
   })
 
   it('会话失效发起的登录导航不受已登录守卫拦截', async () => {

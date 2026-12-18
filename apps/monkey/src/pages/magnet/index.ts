@@ -1,92 +1,100 @@
-import { openOfflineTask } from '@/pages/home/TopHeaderMod/openOfflineTask'
-import { appLogger } from '@/utils/logger'
+import type { MagnetEnvironment, ProtocolActionResult } from './protocol'
+import { isDownloadLink } from '@/utils/downloadLink'
+import { userSettings } from '@/utils/userSettings'
+import { buildDefaultSpaceUrl, renderMagnetDisabledView, renderMagnetNoticeView } from './disabledView'
+import { respondToMagnetProbe } from './probe'
+import {
+  buildSpaceOfflineUrl,
+  parseMagnetProbeId,
+} from './protocol'
 
-/** 磁力链接任务键名 */
-const MAGNET_TASK_KEY = 'magnetTask'
+export {
+  buildMagnetProbeUri,
+  isMagnetRelayHref,
+  MAGNET_MIGRATED_QUERY_KEY,
+} from './protocol'
 
-/** 日志 */
-const logger = appLogger.sub('Magnet')
-
-/**
- * 设置磁力链接任务
- * @param magnet 磁力链接
- */
-export function setMagnetTask(magnet: string) {
-  sessionStorage.setItem(MAGNET_TASK_KEY, magnet)
+export interface MagnetPageRuntime {
+  href?: string
+  replaceLocation?: (url: string) => void
+  closeWindow?: () => void
+  respondProbe?: (probeId: string) => void
+  environment?: MagnetEnvironment
+  copyText?: (text: string) => Promise<void>
+  unregister?: () => ProtocolActionResult
+  register?: () => ProtocolActionResult
 }
 
-/**
- * 获取磁力链接任务
- * @returns 磁力链接
- */
-export function getMagnetTask() {
-  return sessionStorage.getItem(MAGNET_TASK_KEY)
-}
+export type MagnetPageOutcome
+  = | { kind: 'probe', probeId: string }
+    | { kind: 'invalid' }
+    | { kind: 'disabled', magnet: string }
+    | { kind: 'redirected', magnet: string, migrated: boolean, targetUrl: string }
 
 /**
- * 移除磁力链接任务
+ * 磁力链接中转页：
+ * 1. 优先响应无害回环探针并关闭标签页；
+ * 2. 边界校验磁力或下载链接；
+ * 3. 已关闭态渲染停用退避页，防止假关闭；
+ * 4. unset 老用户自动懒迁移为 enabled，统一经编码后同页跳转到 Space。
  */
-export function removeMagnetTask() {
-  sessionStorage.removeItem(MAGNET_TASK_KEY)
-}
+export function magnetPage(runtime: MagnetPageRuntime = {}): MagnetPageOutcome {
+  const href = runtime.href ?? window.location.href
+  const replaceLocation = runtime.replaceLocation ?? ((url: string) => window.location.replace(url))
+  const closeWindow = runtime.closeWindow ?? (() => window.close())
+  const respondProbe = runtime.respondProbe ?? respondToMagnetProbe
 
-/**
- * 注册磁力链接任务处理程序
- */
-export function registerMagnetTaskHandler() {
-  const magnetTask = getMagnetTask()
-  if (magnetTask) {
-    openOfflineTask(magnetTask)
-    removeMagnetTask()
+  let rawUrl = ''
+  try {
+    rawUrl = new URL(href).searchParams.get('url')?.trim() ?? ''
   }
-}
+  catch {
+    rawUrl = ''
+  }
 
-/**
- * 注册磁力链接协议处理程序
- */
-export function registerMagnetProtocolHandler() {
-  if (navigator.registerProtocolHandler) {
-    navigator.registerProtocolHandler(
-      'magnet',
-      '/web/lixian/master/magnet/?url=%s',
-    )
+  const probeId = parseMagnetProbeId(rawUrl)
+  if (probeId) {
+    respondProbe(probeId)
+    try {
+      closeWindow()
+    }
+    catch {}
+    renderMagnetNoticeView({
+      title: '磁力链接检测通过',
+      description: '当前浏览器已正确由 115Master 接管 magnet: 链接，你可以直接关闭此标签页。',
+      actionLabel: '关闭此页面',
+      onAction: closeWindow,
+    })
+    return { kind: 'probe', probeId }
   }
-  else {
-    logger.error('此浏览器不支持注册协议处理程序')
-  }
-}
 
-/**
- * 处理打开离线任务页面后
- */
-export function handleOpenAfter() {
-  if (window.history.length > 1) {
-    window.history.back()
+  if (!rawUrl || !isDownloadLink(rawUrl)) {
+    renderMagnetNoticeView({
+      title: '未检测到有效的磁力或下载链接',
+      description: '传入的链接格式不受支持或为空，请返回来源页面重新点击，或进入 115Master 手动粘贴链接。',
+      actionLabel: '打开 115Master',
+      onAction: () => replaceLocation(buildDefaultSpaceUrl()),
+    })
+    return { kind: 'invalid' }
   }
-  else {
-    window.close()
-  }
-}
 
-/**
- * 磁力链接页中转
- */
-export function magnetPage() {
-  const url = new URL(window.location.href)
-  const magnet = url.searchParams.get('url')
-  if (!magnet) {
-    return
+  if (userSettings.value.magnetProtocolMode === 'disabled') {
+    renderMagnetDisabledView({
+      magnet: rawUrl,
+      environment: runtime.environment,
+      navigate: replaceLocation,
+      copyText: runtime.copyText,
+      unregister: runtime.unregister,
+      register: runtime.register,
+    })
+    return { kind: 'disabled', magnet: rawUrl }
   }
-  setMagnetTask(magnet)
-  const handle = window.open(
-    `/web/lixian/master/#/?offline_url=${magnet}`,
-    '_blank',
-    'width=1280,height=860',
-  )
-  if (handle) {
-    handleOpenAfter()
-  }
-  else {
-    alert('请设置允许弹出窗口并刷新页面，否则无法打开离线任务页面')
-  }
+
+  const migrated = userSettings.value.magnetProtocolMode === 'unset'
+  if (migrated)
+    userSettings.value.magnetProtocolMode = 'enabled'
+
+  const targetUrl = buildSpaceOfflineUrl(rawUrl, { migrated })
+  replaceLocation(targetUrl)
+  return { kind: 'redirected', magnet: rawUrl, migrated, targetUrl }
 }

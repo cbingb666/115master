@@ -6,10 +6,11 @@ import type { FileListHandle } from '@/components/FileList/FileList'
 import { SubtitlePreview } from '@115master/player-ui'
 import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Drawer, Empty, errorFeedback, FieldGroup, FieldRow, FileName, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip, useModalMonitor } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
-import { computed, defineComponent, inject, nextTick, onBeforeMount, onUnmounted, ref, shallowRef, Teleport, watch } from 'vue'
+import { computed, defineComponent, inject, nextTick, onUnmounted, ref, shallowRef, Teleport, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { driveHistoryKey } from '@/app/driveHistory'
 import { useSiderFileActions } from '@/app/DriveLayout'
+import { isLoginNavigation } from '@/app/login'
 import { useAppModal } from '@/app/modal'
 import { warmVideoPage } from '@/app/routes'
 import { useSpaceReady } from '@/app/spaceReady'
@@ -48,6 +49,7 @@ import { useDriveFolderNames } from '@/hooks/useDriveFolderNames'
 import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
 import { createSearch, useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { I, Icon } from '@/icons'
+import { readOfflineLandingQuery, stripOfflineLandingQuery } from '@/pages/magnet/protocol'
 import { locateMovedFile } from '@/pages/recent/folder'
 import { subtitleSourceLabel } from '@/pages/video/data/subtitleSourceLabel'
 import { prepareVideoIntent } from '@/pages/video/data/videoOpenIntent'
@@ -1322,10 +1324,41 @@ const Drive = defineComponent({
       exitSelectMode()
     })
 
-    onBeforeMount(() => {
-      if (store.active && store.route.query.offline_url)
-        actions.cloudDownload(store.route.query.offline_url as string)
-    })
+    let consumingOfflineUrl = false
+
+    watch(
+      () => [
+        store.active,
+        store.loading,
+        store.error,
+        router.currentRoute.value.name,
+        router.currentRoute.value.query.offline_url,
+      ] as const,
+      async ([active, loading, error, routeName]) => {
+        if (consumingOfflineUrl || !active || loading || error || routeName !== 'drive' || isLoginNavigation())
+          return
+
+        const landing = readOfflineLandingQuery(router.currentRoute.value.query)
+        if (!landing)
+          return
+
+        consumingOfflineUrl = true
+        try {
+          await router.replace({
+            query: stripOfflineLandingQuery(router.currentRoute.value.query),
+          })
+          if (!store.active || router.currentRoute.value.name !== 'drive' || isLoginNavigation())
+            return
+          if (landing.migrated)
+            toast.info('已为你保留磁力链接接管，可在偏好设置的「离线下载」中随时关闭或检测状态。')
+          void actions.cloudDownload(landing.offlineUrl)
+        }
+        finally {
+          consumingOfflineUrl = false
+        }
+      },
+      { immediate: true },
+    )
 
     return () => (
       <DndMonitor>
