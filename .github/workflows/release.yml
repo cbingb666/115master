@@ -86,12 +86,22 @@ jobs:
             echo "RELEASE_NOTES_EOF"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Commit Version Changes
+      - name: Sync issue form and commit version changes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
+          node .github/scripts/sync-issue-version.mjs "$VERSION"
+          form=.github/ISSUE_TEMPLATE/bug_report.yml
+          expected=$(git hash-object "$form")
+
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "release: v${{ steps.version.outputs.version }}"
+          git commit -m "release: v$VERSION"
+          if [ "$(git rev-parse "HEAD:$form")" != "$expected" ]; then
+            echo "::error::Release commit does not contain the verified $form"
+            exit 1
+          fi
 
       - name: Build
         run: |
