@@ -157,6 +157,7 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
             'api-shoulei-ssl.xunlei.com',
             'subtitle.v.geilijiasu.com',
             'fastly.jsdelivr.net',
+            'api.github.com',
             'raw.githubusercontent.com',
           ],
           'resource': {
