@@ -1,0 +1,1 @@
+Temporary smoke test for R2 PR userscript hosting (will be deleted after verification).
