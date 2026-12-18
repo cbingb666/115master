@@ -1,0 +1,123 @@
+name: 安装或更新失败
+description: 点安装后没弹出确认窗口，或更新后还是旧版。
+labels: [bug, needs-triage]
+assignees: [cbingb666]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先[搜索已有问题](https://github.com/cbingb666/115master/issues)。标题写清安装或更新卡在哪一步。还没装上也能反馈，无需查已安装的脚本版本。
+  - type: dropdown
+    id: source
+    attributes:
+      label: 你从哪里安装或更新？
+      options:
+        - GitHub 正式版
+        - GitHub PR 测试版
+        - Greasy Fork
+        - ScriptCat 脚本站
+        - 脚本管理器自动更新
+        - 其他来源（请在步骤里说明）
+    validations:
+      required: true
+  - type: input
+    id: target
+    attributes:
+      label: 你想安装哪个版本？
+      description: 请填安装页上的版本号（旧版也可以）或测试帖的 PR 编号。看不到版本号时，写下页面和按钮名称。
+      placeholder: 例如在项目首页点了「115Master 安装链接」
+    validations:
+      required: true
+  - type: dropdown
+    id: browser
+    attributes:
+      label: 浏览器
+      description: 请选择出问题时用的浏览器。
+      options:
+        - 115 浏览器
+        - Chrome（谷歌浏览器）
+        - Edge（微软浏览器）
+        - Firefox（火狐浏览器）
+        - Safari
+        - 夸克浏览器
+        - Via 浏览器
+        - Kiwi Browser
+        - Brave
+        - 其他（请在版本号前写名称）
+    validations:
+      required: true
+  - type: input
+    id: browser-version
+    attributes:
+      label: 浏览器完整版本号
+      description: 在浏览器菜单里点「帮助」→「关于」，手机上看「设置」→「关于」。请抄下整串数字。
+      placeholder: 例如 36.0.1 或 134.0.6998.166
+    validations:
+      required: true
+  - type: dropdown
+    id: manager
+    attributes:
+      label: 脚本管理器
+      description: 点浏览器右上角的扩展图标，查看管理 115Master 的扩展名称。
+      options:
+        - 脚本猫（ScriptCat）
+        - 篡改猴（Tampermonkey，又叫油猴）
+        - 暴力猴（Violentmonkey）
+        - 其他（请在版本号前写名称）
+    validations:
+      required: true
+  - type: input
+    id: manager-version
+    attributes:
+      label: 脚本管理器版本号
+      description: 打开浏览器的「管理扩展程序」，点脚本猫或油猴的「详情」，查看扩展自己的版本号。
+      placeholder: 例如脚本猫填 1.5.2，油猴填 5.5.1
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: 操作系统
+      options:
+        - Windows 11
+        - Windows 10
+        - 其他 Windows
+        - macOS
+        - Android（安卓）
+        - iOS / iPadOS
+        - Linux
+        - 其他系统（请在步骤里写名称）
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 安装或更新步骤
+      description: 请按顺序写下从哪个页面开始、点了哪些按钮。
+      placeholder: 打开 GitHub 发布页，点 115master.user.js。
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际发生了什么？
+      description: 如果有报错，请贴出提示原文。可以附截图，请先遮住账号、文件名和私人链接。
+      placeholder: 新标签页只显示一段代码，没看到安装按钮。
+    validations:
+      required: true
+  - type: input
+    id: expected
+    attributes:
+      label: 你希望看到什么结果？
+      placeholder: 弹出脚本猫的安装确认窗口。
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前检查
+      options:
+        - label: 我已核对出问题设备上的版本号，没有只写「最新版」。
+          required: true
+        - label: 我已确认公开内容中没有个人信息、密码、验证码、Cookie 或私人链接。如有截图，我已打码。
+          required: true

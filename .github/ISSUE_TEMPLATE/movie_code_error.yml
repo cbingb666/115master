@@ -1,5 +1,5 @@
-name: 影片代码提取错误
-description: 反馈文件或文件夹名称中的影片代码提取结果有误。
+name: 功能出错了 · 影片代码识别错误
+description: 没认出文件名或文件夹名里的影片代码，认错了代码，或识别出的格式不对。
 title: 影片代码提取错误
 labels: ['bug:movie-code']
 type: Bug
@@ -7,8 +7,11 @@ body:
   - type: markdown
     attributes:
       value: |
-        > [!TIP]
-        > 文件名和提取结果已自动转为 UTF-8 Base64，编码可还原，提交前请确认内容可公开。
+        在 115Master 文件列表里右键点击文件或文件夹，选「反馈错误」→「影片代码提取错误」。新打开的表单会自动填好前两项，你只需填写第三项。
+
+        **UTF-8 Base64 编码可还原。** 请确认内容可公开，切勿提交含有隐私信息的文件名或其他内容。
+
+        播放、上传等其他问题请用[功能出错了](https://github.com/cbingb666/115master/issues/new?template=bug_report.yml)。
   - type: textarea
     id: filename-base64
     attributes:
@@ -21,7 +24,7 @@ body:
     id: movie-code-base64
     attributes:
       label: 实际提取结果（Base64）
-      description: 保留脚本自动填写的编码值。
+      description: 保留脚本自动填写的编码。没认出代码时，这里会填入「未识别」的编码 `5pyq6K+G5Yir`。
       render: text
     validations:
       required: true
@@ -29,7 +32,7 @@ body:
     id: expected-code
     attributes:
       label: 预期影片代码（Base64）
-      description: 填写正确的影片代码，采用 Base64 格式；[去转换 Base64](https://devtool.tech/base64)
-      placeholder: 5aaC77yaQkJJLTE0Mg==
+      description: 只把正确的影片代码（如 `ABC-123`）[转为 Base64](https://devtool.tech/base64)，把编码结果粘贴到这里。
+      placeholder: QUJDLTEyMw==
     validations:
       required: true
