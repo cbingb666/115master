@@ -365,12 +365,13 @@ it('控制栏展开态下与悬停预览互斥、自动避让任务与恢复按�
   isDragging.value = false
   await nextTick()
 
-  // 文档画中画小窗不叠放快进胶囊
+  // 画中画开启时主视口不叠放快进胶囊（Document PiP 由小窗宿主承载，原生 video PiP 静默），退出后重新落位不跨屏飞移
   isPip.value = true
   await nextTick()
   expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
   isPip.value = false
   await nextTick()
+  expect(host.querySelector('[data-app-player-seek-hint]')?.parentElement?.getAttribute('data-snap')).toBe('true')
 
   // controlsDisabled 时隐藏
   controlsDisabled.value = true

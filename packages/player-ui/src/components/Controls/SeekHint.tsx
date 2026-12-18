@@ -1,16 +1,38 @@
+import type { PropType, Ref } from 'vue'
+import type { usePipProgress } from '../../hooks/pictureInPicture/usePipProgress'
 import { format, number } from '@115master/utils'
-import { useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, onScopeDispose, shallowRef, watch } from 'vue'
 import { usePlayerContext } from '../../hooks/usePlayerProvide'
 import styles from './SeekHint.module.css'
 
-/** 与 TimelinePreview 保持一致的视口左右夹紧安全边距。 */
+/** 与 TimelinePreview 保持一致的主视口左右夹紧安全边距。 */
 export const SEEK_HINT_EDGE_GAP = 12
+/** 画中画常规宽度（与 px-2.5 边栏对齐）及紧凑窄窗左右夹紧安全边距。 */
+export const PIP_SEEK_HINT_EDGE_GAP = 10
+export const PIP_COMPACT_SEEK_HINT_EDGE_GAP = 8
 /** 沉浸态 4px 细进度条 + 8px 间距，28px 胶囊顶边落于 40px（距默认 48px 字幕留 8px 净空）。 */
 const IMMERSIVE_BOTTOM_OFFSET = 12
-/** 展开态 8px 主进度条上方的呼吸间距。 */
+/** 画中画沉浸态 4px 细进度条 + 6px 间距。 */
+const PIP_IMMERSIVE_BOTTOM_OFFSET = 10
+/** 展开态主进度条 / 画中画进度条上方的呼吸间距。 */
 const CONTROLS_TRACK_GAP = 10
+const PIP_CONTROLS_TRACK_GAP = 8
+const PIP_COMPACT_CONTROLS_TRACK_GAP = 6
 const MAIN_TRACK_HEIGHT = 8
+const PIP_TOP_CLEARANCE = 8
+
+export interface PipSeekHintContext {
+  hostRef: Readonly<Ref<HTMLDivElement | null>>
+  controlsRef: Readonly<Ref<HTMLDivElement | null>>
+  controlsVisible: Readonly<Ref<boolean>>
+  compact: Readonly<Ref<boolean>>
+  timeline: ReturnType<typeof usePipProgress>
+}
+
+interface ScheduledFrame {
+  host: Window & typeof globalThis
+  id: number
+}
 
 export function computeSeekHintLeft(params: {
   viewportWidth: number
@@ -32,26 +54,63 @@ export function computeSeekHintLeft(params: {
 
 export default defineComponent({
   name: 'SeekHint',
-  setup() {
+  props: {
+    pip: Object as PropType<PipSeekHintContext>,
+  },
+  setup(props) {
     const { controls, pictureInPicture, playerCore, progressBar, refs, rootProps, seekFeedback } = usePlayerContext()
     const pillRef = shallowRef<HTMLDivElement | null>(null)
     const left = shallowRef(SEEK_HINT_EDGE_GAP)
     const bottom = shallowRef(IMMERSIVE_BOTTOM_OFFSET)
     const snap = shallowRef(true)
-    let snapFrame: number | undefined
-    let measureFrame: number | undefined
+    let snapFrame: ScheduledFrame | undefined
+    let measureFrame: ScheduledFrame | undefined
 
     const viewport = computed(() =>
-      refs.rootRef.value?.querySelector<HTMLElement>('[data-app-player-viewport]') ?? refs.rootRef.value,
+      props.pip
+        ? props.pip.hostRef.value
+        : refs.rootRef.value?.querySelector<HTMLElement>('[data-app-player-viewport]') ?? refs.rootRef.value,
     )
 
-    const suppressed = computed(() => Boolean(
-      rootProps.controlsDisabled
-      || pictureInPicture.isPip.value
-      || (controls.visible.value && (progressBar.isPreviewVisible.value || progressBar.isDragging.value)),
-    ))
+    const metrics = computed(() => {
+      if (!props.pip) {
+        return {
+          edgeGap: SEEK_HINT_EDGE_GAP,
+          immersiveBottom: IMMERSIVE_BOTTOM_OFFSET,
+          controlsGap: CONTROLS_TRACK_GAP,
+          trackHeight: MAIN_TRACK_HEIGHT,
+        }
+      }
+      const compact = props.pip.compact.value
+      return {
+        edgeGap: compact ? PIP_COMPACT_SEEK_HINT_EDGE_GAP : PIP_SEEK_HINT_EDGE_GAP,
+        immersiveBottom: PIP_IMMERSIVE_BOTTOM_OFFSET,
+        controlsGap: compact ? PIP_COMPACT_CONTROLS_TRACK_GAP : PIP_CONTROLS_TRACK_GAP,
+        trackHeight: compact ? 4 : 6,
+      }
+    })
 
-    const feedback = computed(() => suppressed.value ? null : seekFeedback.message.value)
+    const trackWrapper = computed(() => {
+      if (props.pip) {
+        return props.pip.controlsVisible.value
+          ? props.pip.controlsRef.value?.querySelector<HTMLElement>('[data-app-player-progress-track]') ?? null
+          : null
+      }
+      return controls.visible.value ? progressBar?.progressBarWrapperRef.value ?? null : null
+    })
+
+    const suppressed = computed(() => {
+      if (rootProps.controlsDisabled)
+        return true
+      if (props.pip)
+        return props.pip.timeline.dragging.value
+      return Boolean(
+        pictureInPicture.isPip.value
+        || (controls.visible.value && (progressBar?.isPreviewVisible.value || progressBar?.isDragging.value)),
+      )
+    })
+
+    const feedback = computed(() => suppressed.value ? null : seekFeedback?.message.value ?? null)
 
     const value = computed(() => {
       const current = feedback.value
@@ -70,11 +129,15 @@ export default defineComponent({
     })
 
     const duration = computed(() => {
+      if (props.pip)
+        return props.pip.timeline.duration.value
       const total = playerCore.value?.duration ?? 0
       return Number.isFinite(total) && total > 0 ? total : 0
     })
 
     const currentTime = computed(() => {
+      if (props.pip)
+        return Math.max(0, props.pip.timeline.elapsed.value)
       const elapsed = playerCore.value?.currentTime ?? 0
       return Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0
     })
@@ -82,7 +145,9 @@ export default defineComponent({
     const timeText = computed(() => duration.value > 0 ? format.durationFromSeconds(currentTime.value) : '')
 
     const fraction = computed(() => {
-      const progress = progressBar.displayedProgress.value / 100
+      if (props.pip)
+        return number.boundary(props.pip.timeline.fraction.value, 0, 1)
+      const progress = (progressBar?.displayedProgress.value ?? Number.NaN) / 100
       if (Number.isFinite(progress))
         return number.boundary(progress, 0, 1)
       return duration.value > 0 ? number.boundary(currentTime.value / duration.value, 0, 1) : 0
@@ -97,9 +162,13 @@ export default defineComponent({
       return timeText.value ? `${primaryText.value}，当前 ${timeText.value}` : primaryText.value
     })
 
+    function getHostWindow() {
+      return viewport.value?.ownerDocument.defaultView ?? window
+    }
+
     function cancelSnapFrame() {
       if (snapFrame !== undefined) {
-        cancelAnimationFrame(snapFrame)
+        snapFrame.host.cancelAnimationFrame(snapFrame.id)
         snapFrame = undefined
       }
     }
@@ -107,25 +176,30 @@ export default defineComponent({
     function cancelFrames() {
       cancelSnapFrame()
       if (measureFrame !== undefined) {
-        cancelAnimationFrame(measureFrame)
+        measureFrame.host.cancelAnimationFrame(measureFrame.id)
         measureFrame = undefined
       }
     }
 
-    function measureTrack(playerRect: DOMRect) {
-      const wrapper = controls.visible.value ? progressBar.progressBarWrapperRef.value : null
+    function measureTrack(playerRect: DOMRect, pillHeight: number) {
+      const { immersiveBottom, controlsGap, trackHeight } = metrics.value
+      const wrapper = trackWrapper.value
       const wrapperRect = wrapper?.getBoundingClientRect()
       if (!wrapper || !wrapperRect || wrapperRect.width <= 0)
-        return { trackLeft: 0, trackWidth: playerRect.width, bottom: IMMERSIVE_BOTTOM_OFFSET }
+        return { trackLeft: 0, trackWidth: playerRect.width, bottom: immersiveBottom }
 
       const trackBar = wrapper.querySelector<HTMLElement>('[data-app-player-progress-value]')?.parentElement
       const barTop = trackBar
         ? trackBar.getBoundingClientRect().top
-        : wrapperRect.top + (wrapperRect.height - MAIN_TRACK_HEIGHT) / 2
+        : wrapperRect.top + (wrapperRect.height - trackHeight) / 2
+      const rawBottom = Math.max(immersiveBottom, Math.round(playerRect.bottom - barTop) + controlsGap)
+      const maxBottom = playerRect.height > 0
+        ? Math.max(immersiveBottom, Math.round(playerRect.height - pillHeight - PIP_TOP_CLEARANCE))
+        : rawBottom
       return {
         trackLeft: wrapperRect.left - playerRect.left,
         trackWidth: wrapperRect.width,
-        bottom: Math.max(IMMERSIVE_BOTTOM_OFFSET, Math.round(playerRect.bottom - barTop) + CONTROLS_TRACK_GAP),
+        bottom: Math.min(rawBottom, maxBottom),
       }
     }
 
@@ -139,14 +213,17 @@ export default defineComponent({
       if (playerRect.width <= 0)
         return
 
-      const track = measureTrack(playerRect)
-      const pillWidth = pill.offsetWidth || pill.getBoundingClientRect().width
+      const pillRect = pill.getBoundingClientRect()
+      const pillWidth = pill.offsetWidth || pillRect.width
+      const pillHeight = pill.offsetHeight || pillRect.height || (props.pip ? 24 : 28)
+      const track = measureTrack(playerRect, pillHeight)
       left.value = computeSeekHintLeft({
         viewportWidth: playerRect.width,
         trackLeft: track.trackLeft,
         trackWidth: track.trackWidth,
         fraction: fraction.value,
         pillWidth,
+        edgeGap: metrics.value.edgeGap,
       })
       bottom.value = track.bottom
     }
@@ -154,16 +231,30 @@ export default defineComponent({
     function schedulePosition() {
       if (measureFrame !== undefined)
         return
-      measureFrame = requestAnimationFrame(() => {
-        measureFrame = undefined
-        updatePosition()
-      })
+      const host = getHostWindow()
+      measureFrame = {
+        host,
+        id: host.requestAnimationFrame(() => {
+          measureFrame = undefined
+          updatePosition()
+        }),
+      }
     }
 
-    useResizeObserver(
-      computed(() => [viewport.value, progressBar.progressBarWrapperRef.value, pillRef.value]),
-      schedulePosition,
-      { box: 'border-box' },
+    watch(
+      [viewport, trackWrapper, pillRef],
+      (targets, _, onCleanup) => {
+        const Observer = getHostWindow().ResizeObserver
+        if (!Observer)
+          return
+        const observer = new Observer(schedulePosition)
+        for (const el of targets) {
+          if (el)
+            observer.observe(el, { box: 'border-box' })
+        }
+        onCleanup(() => observer.disconnect())
+      },
+      { flush: 'post', immediate: true },
     )
 
     // 隐藏态首次弹出时直接落位（双帧后再解除 snap），避免首帧从上次残留的 X/Y 位置跨屏飞移；仅在已可见期间启用平滑跟随。
@@ -174,12 +265,19 @@ export default defineComponent({
           cancelSnapFrame()
           snap.value = true
           updatePosition()
-          snapFrame = requestAnimationFrame(() => {
-            snapFrame = requestAnimationFrame(() => {
-              snapFrame = undefined
-              snap.value = false
-            })
-          })
+          const host = getHostWindow()
+          snapFrame = {
+            host,
+            id: host.requestAnimationFrame(() => {
+              snapFrame = {
+                host,
+                id: host.requestAnimationFrame(() => {
+                  snapFrame = undefined
+                  snap.value = false
+                }),
+              }
+            }),
+          }
         }
         else if (!visible) {
           cancelSnapFrame()
@@ -194,8 +292,9 @@ export default defineComponent({
         fraction,
         primaryText,
         timeText,
-        () => controls.visible.value,
-        () => progressBar.progressBarWrapperRef.value,
+        metrics,
+        trackWrapper,
+        () => props.pip ? props.pip.controlsVisible.value : controls.visible.value,
         () => feedback.value?.sequence,
       ],
       () => {
@@ -210,8 +309,9 @@ export default defineComponent({
     return () => {
       const current = feedback.value
       const wave = current?.kind === 'seek' && current.pulse > 0
+      const isPip = Boolean(props.pip)
       return (
-        <div class="ui-z-elevated [container-type:inline-size] pointer-events-none absolute inset-0 overflow-hidden">
+        <div class="ui-z-elevated @container/seek-hint pointer-events-none absolute inset-0 overflow-hidden">
           <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">
             {announcement.value}
           </span>
@@ -228,13 +328,17 @@ export default defineComponent({
               <div
                 ref={pillRef}
                 data-app-player-seek-hint=""
+                data-pip={isPip ? 'true' : undefined}
                 data-kind={current.kind}
                 data-direction={current.direction}
                 data-fading={String(current.fading)}
                 aria-hidden="true"
                 class={[
                   styles['seek-hint-pill'],
-                  'inline-flex h-7 max-w-[calc(100cqi-1.5rem)] items-center gap-1.5 rounded-full px-2.5 text-xs leading-none font-semibold whitespace-nowrap select-none',
+                  'inline-flex items-center rounded-full leading-none font-semibold whitespace-nowrap select-none',
+                  isPip
+                    ? 'h-6 max-w-[calc(100cqi-1rem)] gap-1 px-2 text-[11px]'
+                    : 'h-7 max-w-[calc(100cqi-1.5rem)] gap-1.5 px-2.5 text-xs',
                 ]}
               >
                 <span
@@ -245,7 +349,8 @@ export default defineComponent({
                     key={current.pulse}
                     data-wave={String(wave)}
                     class={[
-                      'size-3.5 overflow-visible',
+                      'overflow-visible',
+                      isPip ? 'size-3' : 'size-3.5',
                       current.direction === 'backward' && 'rotate-180',
                       wave && styles['seek-hint-wave'],
                     ]}
@@ -266,8 +371,8 @@ export default defineComponent({
                 </span>
                 {timeText.value && (
                   <>
-                    <span class="h-2.5 w-px shrink-0 bg-white/16" />
-                    <span class="ui-font-time shrink-0 font-medium text-white/68">{timeText.value}</span>
+                    <span class={['h-2.5 w-px shrink-0 bg-white/16', isPip && '@max-[17.5rem]/seek-hint:hidden']} />
+                    <span class={['ui-font-time shrink-0 font-medium text-white/68', isPip && '@max-[17.5rem]/seek-hint:hidden']}>{timeText.value}</span>
                   </>
                 )}
               </div>
