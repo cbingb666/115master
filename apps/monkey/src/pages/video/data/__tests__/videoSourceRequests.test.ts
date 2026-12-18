@@ -31,6 +31,32 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it('切换账号清除原画、HLS、预打开和在途片源，旧请求不能覆盖新源', async () => {
+  const { historyAccount } = await import('../historyAccount')
+  const first = new AbortController()
+  historyAccount.value = { uid: '101', signal: first.signal }
+  api.getFileDownloadUrl.mockResolvedValue(original)
+  let finish!: (value: typeof hls) => void
+  api.getM3u8.mockResolvedValueOnce(hls).mockReturnValueOnce(new Promise(resolve => finish = resolve))
+  await requests.originalSourceRequests.get('A', 'playback')
+  requests.originalSourceRequests.prepareOpen('A')
+  await requests.hlsSourceRequests.get('A', 'preview')
+  const pending = requests.hlsSourceRequests.get('B', 'playback')
+  await Promise.resolve()
+
+  first.abort()
+  historyAccount.value = { uid: '102', signal: new AbortController().signal }
+  expect(requests.originalSourceRequests.takeOpen('A')).toBeUndefined()
+  api.getFileDownloadUrl.mockResolvedValue({ url: { url: 'https://example.test/new.mp4' } })
+  api.getM3u8.mockResolvedValue([{ ...hls[0], url: 'https://example.test/new.m3u8' }])
+  await expect(requests.originalSourceRequests.get('A', 'playback')).resolves.toMatchObject({ url: { url: 'https://example.test/new.mp4' } })
+  await expect(requests.hlsSourceRequests.get('A', 'playback')).resolves.toMatchObject([{ url: 'https://example.test/new.m3u8' }])
+  await requests.hlsSourceRequests.get('B', 'playback')
+  finish(hls)
+  await expect(pending).rejects.toHaveProperty('name', 'AbortError')
+  await expect(requests.hlsSourceRequests.get('B', 'playback')).resolves.toMatchObject([{ url: 'https://example.test/new.m3u8' }])
+})
+
 it('封面、悬停预取和播放页共享一次 HLS 请求，封面退出不会取消播放页', async () => {
   let respond!: (value: typeof hls) => void
   api.getM3u8.mockReturnValue(new Promise(resolve => respond = resolve))

@@ -5,6 +5,8 @@ import { expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { appModal } from '@/app/modal'
 import { router } from '@/app/router'
+import { rememberRecentFolder } from '@/pages/recent/folder'
+import { historyAccount } from '@/pages/video/data/historyAccount'
 import {
   contextmenu,
   mount,
@@ -13,6 +15,7 @@ import {
 } from './driveLayoutHarness'
 
 const api = vi.hoisted(() => ({
+  getFileInfo: vi.fn(),
   getShortcuts: vi.fn(),
   getLabels: vi.fn(),
   addLabels: vi.fn(),
@@ -89,6 +92,41 @@ it.each(['/drive/trash', '/tags', '/drive/0'])('直接打开 %s 时，侧栏加�
   })
   expect(api.getShortcuts).toHaveBeenCalledTimes(1)
   expect(api.getLabels).toHaveBeenCalledTimes(1)
+})
+
+it('所在目录仅高亮目标文件 ID，不按同名副本或文件夹匹配', async () => {
+  const file = { fc: 1, cid: '42', n: '同名.mp4', s: 24, t: 0 }
+  api.getFilesWithFallback.mockResolvedValueOnce({
+    state: true,
+    data: [{ ...file, fid: '17' }, { ...file, fid: '18' }, { fc: 0, cid: '18', pid: '42', n: '同名', s: 0, t: 0 }],
+    count: 3,
+    path: [],
+  })
+  const root = await mount('/drive/42?locate=18')
+  await vi.waitFor(() => expect(root.querySelectorAll('[data-located]')).toHaveLength(1))
+  expect(root.querySelector('[data-located]')?.getAttribute('aria-posinset')).toBe('2')
+})
+
+it.each(['为空', '已删除'])('最近播放原目录%s时替换为文件新位置，并高亮目标', async (reason) => {
+  const account = { uid: '7', signal: new AbortController().signal }
+  historyAccount.value = account
+  const remove = router.beforeEach((to) => {
+    if (to.path === '/drive/42')
+      rememberRecentFolder(to, { eventId: '9', fid: '18', pickCode: 'mock18' }, account)
+  })
+  try {
+    api.getFilesWithFallback.mockResolvedValueOnce(reason === '为空' ? { state: true, data: [], count: 0, path: [] } : { state: false, message: '目录已删除' })
+      .mockResolvedValueOnce({ state: true, data: [{ fc: 1, cid: '64', fid: '18', n: '测试.mp4', s: 24, t: 0 }], count: 1, path: [] })
+    api.getFileInfo.mockResolvedValueOnce({ state: true, data: { file_category: 1, file_id: '18', parent_id: '64', pick_code: 'mock18' } })
+    const root = await mount('/drive/42?locate=18')
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/drive/64?locate=18'))
+    await vi.waitFor(() => expect(root.querySelectorAll('[data-located]')).toHaveLength(1))
+    expect(api.getFileInfo).toHaveBeenCalledTimes(1)
+  }
+  finally {
+    remove()
+    historyAccount.value = undefined
+  }
 })
 
 it('切换文件夹时保留侧栏节点和滚动位置', async () => {

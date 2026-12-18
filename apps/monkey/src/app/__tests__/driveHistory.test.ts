@@ -53,6 +53,19 @@ async function travel(router: Awaited<ReturnType<typeof setup>>['router'], delta
   await completed
 }
 
+it('切号后返回定位目录不复用旧账号的访问或高亮数据', async () => {
+  const { router, history } = await setup()
+  await router.push('/drive/42?locate=18')
+  const old = history.current.value
+  await router.push('/drive/recent')
+  const recent = history.current.value
+  history.discardAccountVisits()
+  expect(history.entries.value).toEqual([recent])
+  await travel(router, -1)
+  expect(history.current.value).not.toBe(old)
+  expect(history.current.value?.route.value.path).toBe('/drive/42')
+})
+
 it('返回能力只计算不同文件页，忽略当前页面的弹窗历史', async () => {
   const { router, history } = await setup()
   expect(history.canBack.value).toBe(false)

@@ -10,6 +10,8 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { createDriveHistory } from '@/app/driveHistory'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
+import { historyAccount, historyProgress } from '@/pages/video/data/historyAccount'
+import { historyPrivacy } from '@/pages/video/data/historyPrivacy'
 import { drive115 } from '@/utils/drive115Instance'
 import { createDriveSession } from '../index'
 
@@ -80,6 +82,8 @@ beforeEach(() => {
 
 afterEach(() => {
   scopes.splice(0).forEach(scope => scope.stop())
+  historyProgress.value = undefined
+  historyAccount.value = undefined
   disposePinia(pinia)
   localStorage.clear()
 })
@@ -406,4 +410,24 @@ it('直接替换收藏 URL 时复用会话并立即清除旧选择', async () =>
   expect(history.current.value).toBe(entry)
   expect(store.query.star).toBe('1')
   expect(store.selection.count).toBe(0)
+})
+
+it.each(['播放', '看完', '其他账号', '撤销'] as const)('从播放器返回时用同账号的本次进度更新缓存，不重载文件夹：%s', async (mode) => {
+  const { store, history } = await setup('/drive/42')
+  vi.mocked(drive115.file.getFilesWithFallback).mockResolvedValue(files([{ ...store.items[0]!, iv: 1, play_long: 100 }]))
+  await store.refresh()
+  const entry = history.current.value!
+  const account = { uid: 'a', signal: new AbortController().signal }
+  historyAccount.value = account
+  vi.mocked(drive115.file.getFilesWithFallback).mockClear()
+  entry.active.value = false
+  historyProgress.value = { uid: mode === '其他账号' ? 'b' : 'a', pickCode: 'one', seconds: 35, watchedAt: 1234, done: mode === '看完' }
+  await nextTick()
+  if (mode === '撤销')
+    historyPrivacy(account).revoke({ fid: '1' })
+  expect(store.items[0]?.current_time).toBe(0)
+  entry.active.value = true
+  await nextTick()
+  expect(store.items[0]?.current_time).toBe(mode === '播放' ? 35 : mode === '看完' ? 100 : 0)
+  expect(drive115.file.getFilesWithFallback).not.toHaveBeenCalled()
 })

@@ -69,6 +69,24 @@ export function createDriveHistory(router: Router) {
   const previous = computed(() => records.slice(0, cursor.value).reduce((found, record, index) => record.entry && record.entry !== current.value && !record.route.query._modal && !record.route.query.fb_cid ? index : found, -1))
   const canBack = computed(() => previous.value >= 0)
 
+  function discardAccountVisits() {
+    const active = current.value
+    const route = active?.route.value
+    const keep = route?.name === 'drive' && route.params.area === 'recent' ? active : undefined
+    for (const record of records) {
+      if (record.entry && record.entry !== keep)
+        record.entry = undefined
+    }
+    if (active && !keep) {
+      active.active.value = false
+      current.value = undefined
+      enter(router.currentRoute.value)
+    }
+    else {
+      entries.value = keep ? [keep] : []
+    }
+  }
+
   function back() {
     const index = previous.value
     if (index < 0)
@@ -77,7 +95,7 @@ export function createDriveHistory(router: Router) {
     return true
   }
 
-  return { entries, current, canBack, back }
+  return { entries, current, canBack, back, discardAccountVisits }
 }
 
 export type DriveHistory = ReturnType<typeof createDriveHistory>

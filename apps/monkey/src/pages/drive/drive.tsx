@@ -36,6 +36,8 @@ import FilePageSizeField from '@/components/FilePageSizeField'
 import { FAVORITE_ONLY_LABEL, getFileFilterPresentation } from '@/components/FileSortSelector/config'
 import SearchPalette from '@/components/GlobalSearch/SearchPalette'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
+import LocationRefresh from '@/components/LocationCapsule/LocationRefresh'
+import { useToast } from '@/components/Toast'
 import UploadDropzone from '@/components/Uploads/UploadDropzone'
 import { ALL_FILES_LABEL, PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
@@ -45,6 +47,7 @@ import { useDriveFolderNames } from '@/hooks/useDriveFolderNames'
 import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
 import { createSearch, useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { I, Icon } from '@/icons'
+import { locateMovedFile } from '@/pages/recent/folder'
 import { subtitleSourceLabel } from '@/pages/video/data/subtitleSourceLabel'
 import { prepareVideoIntent } from '@/pages/video/data/videoOpenIntent'
 import { useDriveStore } from '@/store/driveList'
@@ -295,6 +298,48 @@ const Drive = defineComponent({
     const scrollRef = shallowRef<HTMLDivElement>()
     const contentRef = shallowRef<HTMLDivElement>()
     const listRef = shallowRef<FileListHandle>()
+    const toast = useToast()
+    const locatedId = computed(() => {
+      const id = store.route.query.locate
+      return store.nav.area === 'all' && typeof id === 'string' && /^\d+$/.test(id) ? id : undefined
+    })
+    let attempted: string | undefined
+    watch(() => store.active && !store.loading && listRef.value && locatedId.value, async (id, _, cleanup) => {
+      if (!id)
+        return
+      const request = new AbortController()
+      cleanup(() => request.abort())
+      await nextTick()
+      if (request.signal.aborted || !store.active || store.loading || id !== locatedId.value)
+        return
+      if (store.error) {
+        const { statusCode, message } = store.error
+        if (statusCode === 404 || (!statusCode && /^该?(?:文件夹|目录)(?:不存在|已删除)$/.test(message)))
+          await locateMovedFile(router, request.signal).catch(() => false)
+        return
+      }
+      if (id !== attempted) {
+        attempted = id
+        try {
+          if (!await store.locateFile(id, request.signal)) {
+            if (!request.signal.aborted && !store.moreError && await locateMovedFile(router, request.signal))
+              return
+            if (!request.signal.aborted)
+              toast.info('已打开所在文件夹，未找到该文件')
+            return
+          }
+        }
+        catch {
+          if (!request.signal.aborted)
+            toast.info('暂时无法定位文件，请重新打开所在文件夹')
+          return
+        }
+        await nextTick()
+      }
+      const index = items.value.findIndex(item => item.fc === 1 && item.fid === id)
+      if (index >= 0 && !request.signal.aborted)
+        listRef.value?.scrollToItem(index)
+    }, { immediate: true, flush: 'post' })
     const headerHeight = useFixedHeaderHeight(headerRef, () => store.active)
     const scrollStyle = computed(() => headerHeight.value === undefined
       ? undefined
@@ -871,13 +916,7 @@ const Drive = defineComponent({
 
     function renderHeaderStart(dragging: boolean, showRefresh = false) {
       const refresh = showRefresh
-        ? () => (
-            <Tooltip content="刷新">
-              <Button aria-label="刷新" variant="ghost" size="sm" shape="circle" class="enabled:ui-text-muted enabled:hover:text-base-content enabled:focus-visible:text-base-content" disabled={store.loading || store.refreshing} onClick={() => void store.refresh()}>
-                <Icon size="sm" name={I.RESTART} aria-hidden="true" />
-              </Button>
-            </Tooltip>
-          )
+        ? () => <LocationRefresh disabled={store.loading || store.refreshing} onRefresh={() => void store.refresh()} />
         : undefined
       return (
         icon.value === I.BOOKMARK
@@ -1188,7 +1227,8 @@ const Drive = defineComponent({
             emptyAction: !isSearch.value ? renderDirectoryEmptyActions : undefined,
             item: ({ item, index }: { item: Share.Entity.FilesItem, index: number }) => (
               <FileItem
-                class="data-[view-type=list]:px-(--main-content-gutter)"
+                data-located={(item.fc === 1 && item.fid === locatedId.value) || undefined}
+                class="data-[located]:bg-primary/10 data-[located]:ring-primary data-[located]:ring-2 data-[located]:ring-inset data-[view-type=list]:px-(--main-content-gutter)"
                 key={getFilesItemId(item)}
                 index={index}
                 setsize={items.value.length}

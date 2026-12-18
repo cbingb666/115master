@@ -480,6 +480,43 @@ export function useDriveList(options: UseDriveListOptions) {
       options.page.value = page
   }
 
+  async function locateFile(id: string, signal: AbortSignal) {
+    const { origin, layout, isCurrent } = captureView()
+    const valid = () => !signal.aborted && isCurrent()
+    const matches = (item: Share.Entity.FilesItem) => item.fc === 1 && item.fid === id
+    if (!valid() || origin.area !== 'all' || origin.search)
+      return false
+    if (items.value.some(matches))
+      return true
+    if (layout === 'infinite') {
+      while (valid() && hasMore.value) {
+        const count = items.value.length
+        if (!await loadMore() || !valid() || count === items.value.length)
+          return false
+        if (items.value.some(matches))
+          return true
+      }
+      return false
+    }
+    const size = 1000
+    const count = total.value
+    if (count <= origin.size)
+      return false
+    for (let offset = 0; offset < count && valid(); offset += size) {
+      const result = await fetchDriveListPage({ ...origin, size, page: offset / size + 1 }, signal)
+      if (!valid())
+        return false
+      const index = result.items.findIndex(matches)
+      if (index >= 0) {
+        changePage(1 + Math.floor((offset + index) / origin.size))
+        return true
+      }
+      if (result.items.length < size)
+        break
+    }
+    return false
+  }
+
   function changeSize(size: number) {
     if (size === options.size.value)
       return
@@ -604,6 +641,7 @@ export function useDriveList(options: UseDriveListOptions) {
     applyMove,
     beginRefresh,
     refresh,
+    locateFile,
     loadMore,
     changePage,
     changeSize,

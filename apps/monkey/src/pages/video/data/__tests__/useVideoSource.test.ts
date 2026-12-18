@@ -229,3 +229,23 @@ it('保留未知转码画质的原始名称', async () => {
   const catalog = await loadVideoSources('demo', new AbortController().signal, 'preview')
   expect(catalog.list).toMatchObject([{ name: 'Demo', displayQuality: 'Demo', quality: 0 }])
 })
+
+it('快览也校验原画文件号，不把错误片源带入播放器', async () => {
+  api.download.mockResolvedValueOnce({ file_id: '102', url: { url: 'https://video.example/other.mp4', auth_cookie: { expire: '9999999999' } } })
+  api.hls.mockResolvedValue([])
+  const catalog = await loadVideoSources('A', new AbortController().signal, 'preview', '101')
+  expect(catalog.list).toEqual([])
+  expect(api.cookie).not.toHaveBeenCalled()
+})
+
+it('原画身份与已确认的文件不符时，拒绝旧地址及其认证信息', async () => {
+  api.download.mockResolvedValueOnce({ file_id: '102', url: { url: 'https://video.example/other.mp4', auth_cookie: { expire: '9999999999' } } })
+    .mockResolvedValueOnce({ file_id: '101', url: { url: 'https://video.example/current.mp4' } })
+  api.hls.mockResolvedValue([])
+  const { sources } = setup()
+  await sources.fetch('A', 0, undefined, undefined, '101')
+  expect(sources.initialList.value).toEqual([])
+  expect(api.cookie).not.toHaveBeenCalled()
+  await sources.fetch('A', 0, undefined, undefined, '101')
+  expect(sources.initialList.value).toMatchObject([{ url: 'https://video.example/current.mp4' }])
+})

@@ -1,0 +1,167 @@
+@reference '../../styles/main.css';
+
+[data-recent-scroll] {
+  overflow-anchor: none;
+}
+
+.recent-group {
+  margin-bottom: calc(0.625rem - var(--row-gap));
+
+  &:not([data-first]) {
+    margin-top: calc(1.5rem - var(--row-gap));
+
+    @variant app-compact {
+      margin-top: calc(1rem - var(--row-gap));
+    }
+  }
+}
+
+.recent-banner {
+  @apply ui-z-raised bg-base-200 absolute inset-x-4 top-16 flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-lg px-4 py-1 text-sm shadow-sm;
+}
+
+.recent-item {
+  -webkit-touch-callout: none;
+}
+
+.recent-poster [data-video-cover-error] {
+  pointer-events: auto;
+}
+
+.recent-cards {
+  @apply px-(--main-content-gutter);
+
+  .recent-item {
+    @apply flex flex-col hover:bg-base-content/5;
+
+    &[data-checked='true'] {
+      @apply bg-primary/10 ring-primary/10 ring-2 hover:bg-primary/15;
+    }
+  }
+
+  .recent-poster {
+    @apply bg-base-content/10 aspect-video w-full;
+
+    [data-video-cover-error-overlay] {
+      top: auto;
+      bottom: 4px;
+    }
+
+    &:has([data-video-cover-error-overlay]):not([data-video-quick-preview='ready']) {
+      [data-video-preview-timeline] {
+        right: 2rem;
+      }
+    }
+  }
+
+  &[data-selecting] .recent-item:hover [data-video-cover] img {
+    scale: none;
+  }
+
+  .recent-description {
+    padding: 0.75rem;
+    flex-direction: column;
+  }
+
+  .recent-name {
+    @apply mb-1.5 line-clamp-4 w-full font-medium text-pretty wrap-anywhere;
+  }
+
+  .recent-meta {
+    @apply mt-auto flex flex-col gap-1;
+  }
+
+  .recent-time {
+    @apply order-first;
+  }
+
+  .app-font-file-size {
+    @apply ml-auto;
+  }
+
+  .recent-more {
+    @apply ui-z-cover absolute top-2 right-2;
+  }
+}
+
+.recent-list {
+  .recent-group {
+    @apply px-(--main-content-gutter);
+  }
+
+  .recent-item {
+    @apply items-center gap-4 overflow-clip px-(--main-content-gutter) py-1;
+
+    overflow-clip-margin: 0.25rem;
+
+    &[data-selection-space] .recent-poster {
+      @apply ms-9;
+    }
+  }
+
+  .recent-more {
+    @apply me-14;
+  }
+
+  .recent-poster {
+    @apply size-14 rounded-md;
+  }
+
+  .recent-description {
+    @apply items-center justify-between gap-4;
+  }
+
+  .recent-name {
+    @apply block max-w-full truncate;
+  }
+
+  .recent-meta {
+    @apply grid shrink-0 grid-cols-[5rem_4rem] items-center gap-4 text-sm;
+  }
+
+  .recent-reason {
+    @apply text-right whitespace-nowrap;
+  }
+
+  .recent-details {
+    display: contents;
+  }
+
+  .recent-time {
+    @apply col-start-2 text-right;
+  }
+}
+
+@container (width < 42rem) {
+  .recent-cards .recent-description {
+    padding: 0.625rem 0.5rem;
+  }
+
+  .recent-list {
+    .recent-item {
+      @apply gap-2;
+    }
+
+    .recent-description {
+      display: block;
+    }
+
+    .recent-name {
+      @apply line-clamp-2 wrap-anywhere whitespace-normal;
+    }
+
+    .recent-meta {
+      @apply mt-0.5 flex flex-wrap gap-x-3 gap-y-0 text-xs;
+    }
+
+    .recent-details {
+      @apply flex;
+    }
+  }
+}
+
+@media (hover: hover) {
+  .recent-item:not(:hover, :has(:focus-visible)) .recent-more[aria-expanded='false'] {
+    @apply pointer-events-none opacity-0;
+  }
+}

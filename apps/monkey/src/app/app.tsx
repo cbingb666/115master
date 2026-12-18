@@ -1,6 +1,6 @@
 import { DndRoot, ModalHost, PopupHost, Watermark } from '@115master/ui'
 import { GM_info } from 'vite-plugin-monkey/dist/client'
-import { computed, defineComponent, onErrorCaptured, onUnmounted, watchPostEffect } from 'vue'
+import { computed, defineComponent, onErrorCaptured, watch, watchPostEffect } from 'vue'
 import { useRoute } from 'vue-router'
 import DriveHistoryHost from '@/app/DriveHistoryHost'
 import { appModal } from '@/app/modal'
@@ -28,8 +28,10 @@ const Boot = defineComponent({
       stopWaiting()
       useSponsorBoot()
     })
-    const stopPendingHistorySync = startPendingHistoryBootSync()
-    onUnmounted(stopPendingHistorySync)
+    watch(() => route.name === 'login', (login, _, onCleanup) => {
+      if (!login)
+        onCleanup(startPendingHistoryBootSync())
+    }, { immediate: true, flush: 'sync' })
     return () => null
   },
 })

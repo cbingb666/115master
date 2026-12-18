@@ -12,17 +12,29 @@ interface CoverResource {
   acquire: () => VideoCoverLease
 }
 
+interface CoverKey {
+  file: string
+  content?: string
+}
+
 interface CachedCoverResource extends CoverResource {
+  content?: string
   bytes: number
   evict: () => void
 }
 
 const entries = new Map<string, CachedCoverResource>()
+const filesByContent = new Map<string, string>()
 let cachedBytes = 0
 let generation = 0
 
-function evict(key: string, resource: CachedCoverResource) {
+function evict(key: string) {
+  const resource = entries.get(key)
+  if (!resource)
+    return
   entries.delete(key)
+  if (resource.content)
+    filesByContent.delete(resource.content)
   cachedBytes -= resource.bytes
   resource.evict()
 }
@@ -33,22 +45,32 @@ export function getCoverCacheGeneration() {
 
 export function clearRecentVideoCovers() {
   generation++
-  for (const [key, resource] of entries)
-    evict(key, resource)
+  for (const key of entries.keys())
+    evict(key)
 }
 
-export function getRecentVideoCover(key: string): CoverResource | undefined {
+/** 历史记录不一定带哈希。同一播放码可补齐哈希，两个已知哈希冲突时不复用。 */
+export function getRecentVideoCover({ file, content }: CoverKey): CoverResource | undefined {
+  const key = (content && filesByContent.get(content)) ?? file
   const resource = entries.get(key)
-  if (resource) {
-    entries.delete(key)
-    entries.set(key, resource)
-  }
+  if (!resource || (content && resource.content && resource.content !== content))
+    return
+  entries.delete(key)
+  retain({ file, content: resource.content ?? content }, resource)
   return resource
+}
+
+function retain({ file, content }: CoverKey, resource: CachedCoverResource) {
+  evict(file)
+  resource.content = content
+  if (content)
+    filesByContent.set(content, file)
+  entries.set(file, resource)
 }
 
 export function createVideoCoverResource(
   raw: VideoCoverRaw[],
-  key?: string,
+  key?: CoverKey,
 ): CoverResource {
   const bytes = raw.reduce((total, cover) => total + cover.blob.size, 0)
   let retained = key !== undefined && bytes <= MAX_BYTES
@@ -94,15 +116,15 @@ export function createVideoCoverResource(
   }
 
   if (key !== undefined && retained) {
-    const previous = entries.get(key)
+    const previous = key.content && filesByContent.get(key.content)
     if (previous)
-      evict(key, previous)
-    entries.set(key, resource)
+      evict(previous)
+    retain(key, resource)
     cachedBytes += bytes
-    for (const [oldKey, oldResource] of entries) {
+    for (const oldKey of entries.keys()) {
       if (entries.size <= MAX_ENTRIES && cachedBytes <= MAX_BYTES)
         break
-      evict(oldKey, oldResource)
+      evict(oldKey)
     }
   }
 

@@ -17,6 +17,7 @@ const FileFilterSelector = defineComponent({
       type: String,
       required: true,
     },
+    recent: Boolean,
     showStar: Boolean,
     star: Boolean,
     starDisabled: Boolean,
@@ -27,7 +28,7 @@ const FileFilterSelector = defineComponent({
     },
   },
   setup(props) {
-    const filter = computed(() => getFileFilterPresentation({ type: props.value, favoriteOnly: props.star }))
+    const filter = computed(() => getFileFilterPresentation({ type: props.value, favoriteOnly: props.star, recent: props.recent }))
     const label = computed(() => `筛选，当前${filter.value.summary}`)
 
     return () => (
@@ -51,6 +52,7 @@ const FileFilterSelector = defineComponent({
           default: ({ close }: ResponsivePanelActions) => (
             <FilterOptions
               value={props.value}
+              recent={props.recent}
               showStar={props.showStar}
               star={props.star}
               starDisabled={props.starDisabled}

@@ -1,13 +1,12 @@
 import type { Share } from '@115master/drive115'
 import type { MaybeRefOrGetter, Ref } from 'vue'
-import { computed, shallowRef, toValue } from 'vue'
+import { computed, toValue } from 'vue'
 import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
 import { useImagePreviewer } from '@/components/ImagePreviewer'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
-import { useSmartVideoCover } from '@/hooks/useVideoCover'
-import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { openFilesItem, resolveFileLink } from '@/utils/openFilesItem'
+import { useFileItemVideoCover } from './useFileItemVideo'
 
 interface UseFileItemOptions {
   data: MaybeRefOrGetter<Share.Entity.FilesItem>
@@ -30,8 +29,6 @@ function useSingleImagePreview() {
 export function useFileItem(options: UseFileItemOptions) {
   const data = computed(() => toValue(options.data))
   const modal = useAppModal()
-  const itemRef = shallowRef<HTMLElement>()
-  const inViewport = useViewportVisibility(itemRef)
 
   const preview = options.onPreview ?? useSingleImagePreview()
 
@@ -40,36 +37,9 @@ export function useFileItem(options: UseFileItemOptions) {
 
   const actressUrl = useActressAvatar(() => isFolder.value ? data.value.n : undefined)
 
-  const coverOptions = computed(() => ({
-    pickCode: data.value.pc,
-    sha1: data.value.sha,
-    coverNum: 1,
-    duration: data.value.play_long,
-  }))
-
-  const videoCoverResult = isVideo.value
-    ? useSmartVideoCover(coverOptions, {
-        elementRef: itemRef,
-        visibility: inViewport,
-        scrolling: options.scrolling,
-        reuseWhileScrolling: true,
-      })
-    : null
+  const cover = useFileItemVideoCover(() => isVideo.value ? data.value : undefined, { scrolling: options.scrolling })
 
   const link = computed(() => resolveFileLink(data.value))
-
-  const hasVideoCover = computed<boolean>(() =>
-    isVideo.value
-    && !!videoCoverResult?.videoCover.isReady
-    && videoCoverResult.videoCover.state.length > 0,
-  )
-
-  const isVideoCoverLoading = computed(() =>
-    isVideo.value
-    && !!videoCoverResult
-    && !videoCoverResult.videoCover.isReady
-    && !videoCoverResult.videoCover.error,
-  )
 
   const hasImagePreview = computed(() => !!data.value.u)
 
@@ -90,16 +60,12 @@ export function useFileItem(options: UseFileItemOptions) {
   }
 
   return {
-    itemRef,
-    inViewport,
+    ...cover,
     isVideo,
     isFolder,
     link,
     actressUrl,
-    hasVideoCover,
-    isVideoCoverLoading,
     hasImagePreview,
-    videoCoverResult,
     open,
     isIconUrl,
   }

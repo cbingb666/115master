@@ -51,6 +51,33 @@ afterEach(() => {
 })
 
 describe('useDriveList', () => {
+  it.each(['pagination', 'infinite'] as const)('按文件 ID 定位到目录后续页，保持既有 %s 加载方式', async (mode) => {
+    const records = [item('1'), item('2'), item('3'), item('4')]
+    vi.mocked(file.getFilesWithFallback).mockImplementation(async params => filesRes(
+      records.slice(Number(params.offset), Number(params.offset) + Number(params.limit)),
+      records.length,
+    ))
+    const page = ref(1)
+    const list = scope.run(() => useDriveList({ source: { area: 'all', cid: '42' }, page, size: ref(2), mode }))!
+    await vi.waitFor(() => expect(list.items.value).toHaveLength(2))
+    expect(await list.locateFile('4', new AbortController().signal)).toBe(true)
+    await vi.waitFor(() => expect(list.items.value.map(getFilesItemId)).toContain('4'))
+    expect(page.value).toBe(mode === 'pagination' ? 2 : 1)
+    expect(list.items.value).toHaveLength(mode === 'pagination' ? 2 : 4)
+  })
+
+  it('定位时切换目录不会跳转到旧文件所在页', async () => {
+    const page = ref(1)
+    const active = ref(true)
+    vi.mocked(file.getFilesWithFallback).mockResolvedValueOnce(filesRes([item('1')], 2)).mockResolvedValueOnce(filesRes([item('1'), item('2')], 2))
+    const list = scope.run(() => useDriveList({ source: { area: 'all', cid: '42' }, page, size: ref(1), active }))!
+    await vi.waitFor(() => expect(list.items.value).toHaveLength(1))
+    const lookup = list.locateFile('2', new AbortController().signal)
+    active.value = false
+    expect(await lookup).toBe(false)
+    expect(page.value).toBe(1)
+  })
+
   it('筛选结果不变时不重新请求，筛选条件改变时仍加载新结果', async () => {
     vi.mocked(file.getFilesWithFallback).mockResolvedValue(filesRes([item('subtitle')]))
     const onPickFile = ref<(() => void) | undefined>(() => {})

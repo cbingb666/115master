@@ -14,6 +14,8 @@ import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { usePathNav } from '@/hooks/useDriveNav'
 import { useDriveSelection } from '@/hooks/useDriveSelection'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
+import { historyAccount, historyProgress } from '@/pages/video/data/historyAccount'
+import { historyPrivacy } from '@/pages/video/data/historyPrivacy'
 import { useTagStore } from '@/store/tagList'
 import { getFilesItemId } from '@/utils/filesItem'
 import { appLogger } from '@/utils/logger'
@@ -225,6 +227,34 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     }
   }
 
+  if (entry) {
+    const watched = new Map<string, NonNullable<typeof historyProgress.value>>()
+    watch(historyProgress, (progress) => {
+      if (!progress)
+        watched.clear()
+      else if (!active.value && progress.uid === historyAccount.value?.uid)
+        watched.set(progress.pickCode, progress)
+    }, { flush: 'sync' })
+    watch(active, (visible) => {
+      if (!visible || !watched.size)
+        return
+      const account = historyAccount.value
+      if (account && !account.signal.aborted && !loading.value && !refreshing.value && !loadingMore.value) {
+        const privacy = historyPrivacy(account)
+        const changes = items.value.flatMap((item) => {
+          const progress = watched.get(item.pc)
+          if (!progress || progress.uid !== account.uid || item.fc !== 1 || !item.iv || privacy.hidden({ fid: item.fid, pickCode: item.pc }))
+            return []
+          const seconds = progress.done ? item.play_long : progress.seconds
+          return seconds === item.current_time ? [] : [{ id: item.fid, patch: { current_time: seconds } }]
+        })
+        if (changes.length)
+          void list.beginMutation()(changes)
+      }
+      watched.clear()
+    })
+  }
+
   function applyRating({ ids, score }: DriveRatings) {
     const affected = new Set(ids)
     if (loading.value || refreshing.value || loadingMore.value || items.value.some(item => affected.has(getFilesItemId(item))))
@@ -294,6 +324,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     hasMore,
     mode,
     refresh,
+    locateFile: list.locateFile,
     loadMore,
     changePage,
     changeSize,

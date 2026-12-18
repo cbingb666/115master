@@ -5,12 +5,13 @@ import { Core } from '@115master/drive115'
 import { image as imageUtil } from '@115master/utils'
 import { useDebounceFn, useElementVisibility, useEventListener, useThrottleFn } from '@vueuse/core'
 import { computed, onUnmounted, reactive, shallowRef, watch } from 'vue'
+import { historySessionSignal } from '@/pages/video/data/historyAccount'
 import { hlsSourceRequests } from '@/pages/video/data/videoSourceRequests'
 import { videoCoverCache } from '@/utils/cache'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
 import { drive115 } from '@/utils/drive115Instance'
 import { createScheduler } from '@/utils/scheduler'
-import { createVideoCoverResource, getCoverCacheGeneration, getRecentVideoCover } from './memory'
+import { clearRecentVideoCovers, createVideoCoverResource, getCoverCacheGeneration, getRecentVideoCover } from './memory'
 
 /** 最大宽度 */
 const MAX_WIDTH = 1280
@@ -97,7 +98,10 @@ function getCoverRequest(options: VideoCoverOptions) {
     sha1,
     pickCode,
     times,
-    resourceKey: JSON.stringify([sha1 || null, sha1 ? null : pickCode, times]),
+    resourceKey: {
+      file: JSON.stringify([pickCode, times]),
+      content: sha1 ? JSON.stringify([sha1, times]) : undefined,
+    },
     requestKey: JSON.stringify([sha1, pickCode, times]),
   }
 }
@@ -300,6 +304,7 @@ async function getVideoCover(url: string, times: number[], signal: AbortSignal):
 }
 
 interface CoverJob {
+  request: CoverJobRequest
   controller: AbortController
   loading: ShallowRef<boolean>
   promise: Promise<ReturnType<typeof createVideoCoverResource>>
@@ -317,6 +322,12 @@ function cancelCoverJob(key: string, job: CoverJob) {
   job.resume?.()
 }
 
+watch(historySessionSignal, () => {
+  clearRecentVideoCovers()
+  for (const [key, job] of coverJobs)
+    cancelCoverJob(key, job)
+}, { flush: 'sync' })
+
 function releaseCoverJob(key: string, job: CoverJob, allowGrace: boolean) {
   job.users--
   if (job.users || coverJobs.get(key) !== job)
@@ -329,9 +340,9 @@ function releaseCoverJob(key: string, job: CoverJob, allowGrace: boolean) {
   cancelCoverJob(key, job)
 }
 
-async function runCoverJob(key: string, job: CoverJob, request: CoverJobRequest) {
-  const { controller: { signal } } = job
-  const { pickCode, sha1, times, resourceKey, generation, refresh, cached } = request
+async function runCoverJob(key: string, job: CoverJob) {
+  const { controller: { signal }, request } = job
+  const { pickCode, times, generation, refresh, cached } = request
   try {
     signal.throwIfAborted()
     const url = await videoSourceScheduler(async () => {
@@ -357,6 +368,7 @@ async function runCoverJob(key: string, job: CoverJob, request: CoverJobRequest)
     }, signal)
     signal.throwIfAborted()
 
+    const { sha1, resourceKey } = request
     const currentCache = generation === getCoverCacheGeneration()
     if (currentCache && sha1) {
       void Promise.allSettled(generated.map(cover =>
@@ -386,7 +398,7 @@ function normalizeError(error: unknown): Error | string {
   return error instanceof Error ? error : String(error)
 }
 
-function useCoverScrolling(config: SmartLoadConfig) {
+export function useCoverScrolling(config: Pick<SmartLoadConfig, 'scrolling' | 'scrollTarget'> & { leading?: boolean }) {
   if (config.scrolling)
     return config.scrolling
 
@@ -400,7 +412,7 @@ function useCoverScrolling(config: SmartLoadConfig) {
     const onScroll = useThrottleFn(() => {
       scrolling.value = true
       void onIdle()
-    }, interval, true, false)
+    }, interval, true, config.leading ?? false)
     useEventListener(config.scrollTarget, 'scroll', onScroll, { passive: true })
     useEventListener(config.scrollTarget, 'scrollend', stop, { passive: true })
   }
@@ -465,17 +477,23 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
     const currentRequest = request.value
     const generation = getCoverCacheGeneration()
     const { sha1, times, resourceKey, requestKey } = currentRequest
-    const key = `${generation}:${requestKey}`
+    const fileKey = `${generation}:${resourceKey.file}`
+    function jobKey() {
+      const pending = coverJobs.get(fileKey)?.request.sha1
+      return sha1 && pending && sha1 !== pending ? `${generation}:${requestKey}` : fileKey
+    }
     const load: CoverLoad = { promise: Promise.resolve() }
     activeLoad = load
 
     load.promise = (async () => {
       try {
+        let key = jobKey()
         let job = coverJobs.get(key)
         const cached = !job && !refresh ? await getVideoCoversFromCache(sha1, times) : undefined
         if (cached) {
-          if (activeLoad !== load)
+          if (activeLoad !== load || generation !== getCoverCacheGeneration())
             return
+          key = jobKey()
           job = coverJobs.get(key)
           if (!job) {
             const memoryKey = reuseWhileScrolling && generation === getCoverCacheGeneration() ? resourceKey : undefined
@@ -496,18 +514,18 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
             loading: shallowRef(false),
             users: 0,
             keepInMemory: reuseWhileScrolling,
-            promise: Promise.resolve().then(() => runCoverJob(key, newJob, {
-              ...currentRequest,
-              generation,
-              refresh,
-              cached: cached ?? new Map(),
-            })),
+            request: { ...currentRequest, generation, refresh, cached: cached ?? new Map() },
+            promise: Promise.resolve().then(() => runCoverJob(key, newJob)),
           }
           coverJobs.set(key, newJob)
           job = newJob
         }
 
         const sharedJob = job
+        if (sha1 && !sharedJob.request.sha1) {
+          sharedJob.request.sha1 = sha1
+          sharedJob.request.resourceKey = resourceKey
+        }
         clearTimeout(sharedJob.cancelTimer)
         sharedJob.users++
         sharedJob.keepInMemory ||= reuseWhileScrolling
