@@ -435,6 +435,19 @@ export function matchAction<T>(
 
 // ======================= Misc =======================
 
+const NON_TEXT_INPUT_TYPES = new Set([
+  'radio',
+  'checkbox',
+  'button',
+  'submit',
+  'reset',
+  'range',
+  'color',
+  'file',
+  'image',
+  'hidden',
+])
+
 /**
  * 检查目标元素是否是可编辑元素
  * @param target 事件目标
@@ -445,10 +458,14 @@ export function isEditableElement(target: EventTarget | null): boolean {
     return false
 
   const tagName = target.tagName.toLowerCase()
-  if (tagName === 'input' || tagName === 'textarea' || tagName === 'select')
+  if (tagName === 'textarea' || tagName === 'select')
     return true
+  if (tagName === 'input') {
+    const type = (target as HTMLInputElement).type.toLowerCase()
+    return !NON_TEXT_INPUT_TYPES.has(type)
+  }
 
-  return target.isContentEditable
+  return Boolean(target.isContentEditable)
 }
 
 /**

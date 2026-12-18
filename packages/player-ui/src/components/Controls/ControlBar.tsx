@@ -121,7 +121,7 @@ export default defineComponent({
                   ]}
                 >
                   {isClipMode.value && (
-                    <div class="col-span-full flex justify-center">
+                    <div ref={controls.clipToolbarRef} class="col-span-full flex justify-center">
                       <CaptureClipToolbar />
                     </div>
                   )}

@@ -1,12 +1,16 @@
+// @vitest-environment jsdom
+
 import type { ShortcutControls } from '../shortcuts.runtime.types.js'
-import { describe, expect, it, vi } from 'vitest'
-import { shallowRef } from 'vue'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { computed, effectScope, ref, shallowRef } from 'vue'
 import { DEFAULT_SHORTCUT_HANDLERS } from '../shortcuts.actions.js'
 import { DEFAULT_ACTION_CATALOG } from '../shortcuts.catalog.js'
 import { ACTION_GROUPS, DEFAULT_ACTION_KEY_BINDINGS } from '../shortcuts.const.js'
-import { calculateAllConflicts, formatKeyDisplay, matchAction } from '../shortcuts.utils.js'
+import { calculateAllConflicts, formatKeyDisplay, isEditableElement, matchAction } from '../shortcuts.utils.js'
+import { useShortcutListener } from '../useShortcutListener.js'
 
 function createCaptureControls(clipModeActive = false) {
+  const playerCore = shallowRef({ togglePlay: vi.fn() })
   const capture = {
     clipModeActive: shallowRef(clipModeActive),
     screenshot: vi.fn(),
@@ -17,10 +21,15 @@ function createCaptureControls(clipModeActive = false) {
     toggleClipLoop: vi.fn(),
   }
   return {
-    controls: { capture } as unknown as ShortcutControls,
+    controls: { playerCore, capture } as unknown as ShortcutControls,
+    playerCore,
     capture,
   }
 }
+
+afterEach(() => {
+  document.body.replaceChildren()
+})
 
 describe('capture shortcuts', () => {
   it('registers the CAPTURE group with zero default binding conflicts', () => {
@@ -74,5 +83,110 @@ describe('capture shortcuts', () => {
     expect(DEFAULT_SHORTCUT_HANDLERS.clipToggleLoop.when?.(controls)).toBe(true)
     DEFAULT_SHORTCUT_HANDLERS.clipToggleLoop.keydown(controls, fakeEvent, match!)
     expect(capture.toggleClipLoop).toHaveBeenCalledOnce()
+  })
+
+  it('classifies text-entry inputs as editable while allowing non-text input controls', () => {
+    const defaultInput = document.createElement('input')
+    expect(isEditableElement(defaultInput)).toBe(true)
+
+    const textInputTypes = [
+      'text',
+      'search',
+      'url',
+      'tel',
+      'email',
+      'password',
+      'number',
+      'date',
+      'time',
+      'datetime-local',
+      'month',
+      'week',
+    ]
+    for (const type of textInputTypes) {
+      const input = document.createElement('input')
+      input.type = type
+      expect(isEditableElement(input), `input[type=${type}] should be editable`).toBe(true)
+    }
+
+    const nonTextInputTypes = [
+      'radio',
+      'checkbox',
+      'button',
+      'submit',
+      'reset',
+      'range',
+      'color',
+      'file',
+      'image',
+      'hidden',
+    ]
+    for (const type of nonTextInputTypes) {
+      const input = document.createElement('input')
+      input.type = type
+      expect(isEditableElement(input), `input[type=${type}] should not block shortcuts`).toBe(false)
+    }
+
+    expect(isEditableElement(document.createElement('textarea'))).toBe(true)
+    expect(isEditableElement(document.createElement('select'))).toBe(true)
+
+    const editableDiv = document.createElement('div')
+    Object.defineProperty(editableDiv, 'isContentEditable', { value: true })
+    expect(isEditableElement(editableDiv)).toBe(true)
+    expect(isEditableElement(document.createElement('div'))).toBe(false)
+    expect(isEditableElement(null)).toBe(false)
+  })
+
+  it('still dispatches Space and capture shortcuts when a radio input holds focus', () => {
+    const { controls, playerCore, capture } = createCaptureControls(true)
+    const radio = document.createElement('input')
+    radio.type = 'radio'
+    const textInput = document.createElement('input')
+    textInput.type = 'text'
+    document.body.append(radio, textInput)
+
+    const scope = effectScope()
+    scope.run(() => {
+      useShortcutListener({
+        controls,
+        recordState: { isRecording: ref(false), startRecording: vi.fn(), stopRecording: vi.fn() },
+        handlers: computed(() => DEFAULT_SHORTCUT_HANDLERS),
+        keyBindings: computed(() => DEFAULT_ACTION_KEY_BINDINGS),
+        acceptKey: () => true,
+        acceptAction: () => true,
+      })
+    })
+
+    const fire = (target: HTMLElement, init: KeyboardEventInit) => {
+      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+      target.dispatchEvent(event)
+      return event
+    }
+
+    const spaceEvent = fire(radio, { code: 'Space', key: ' ' })
+    expect(spaceEvent.defaultPrevented).toBe(true)
+    expect(playerCore.value.togglePlay).toHaveBeenCalledOnce()
+
+    fire(radio, { code: 'KeyI', key: 'i' })
+    fire(radio, { code: 'KeyO', key: 'o' })
+    fire(radio, { code: 'KeyL', key: 'l' })
+    fire(radio, { code: 'KeyX', key: 'x' })
+    fire(radio, { code: 'KeyG', key: 'g' })
+    fire(radio, { code: 'KeyC', key: 'C', shiftKey: true })
+
+    expect(capture.setClipStartAtCurrent).toHaveBeenCalledOnce()
+    expect(capture.setClipEndAtCurrent).toHaveBeenCalledOnce()
+    expect(capture.toggleClipLoop).toHaveBeenCalledOnce()
+    expect(capture.toggleClipMode).toHaveBeenCalledOnce()
+    expect(capture.toggleQuickGif).toHaveBeenCalledOnce()
+    expect(capture.screenshot).toHaveBeenCalledOnce()
+
+    /** 文本输入框聚焦时仍应拦截快捷键，不触发播放器动作。 */
+    fire(textInput, { code: 'Space', key: ' ' })
+    fire(textInput, { code: 'KeyX', key: 'x' })
+    expect(playerCore.value.togglePlay).toHaveBeenCalledOnce()
+    expect(capture.toggleClipMode).toHaveBeenCalledOnce()
+
+    scope.stop()
   })
 })

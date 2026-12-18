@@ -15,6 +15,14 @@ const FORMAT_OPTIONS: readonly { value: CaptureClipFormat, label: string }[] = [
 ]
 
 const NUDGE_STEPS = [-1, -0.2, 0.2, 1] as const
+const NUDGE_POPUP_GAP = PLAYER_CONTROL_PANEL_GAP + 6
+
+function stopSegmentedArrowShortcut(event: KeyboardEvent) {
+  if (event.altKey || event.ctrlKey || event.metaKey)
+    return
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowDown')
+    event.stopPropagation()
+}
 
 export default defineComponent({
   name: 'CaptureClipToolbar',
@@ -22,12 +30,13 @@ export default defineComponent({
   setup() {
     const { capture, shortcuts } = usePlayerContext()
 
+    const toolbarCapsuleRef = shallowRef<HTMLElement>()
     const startAnchor = shallowRef<HTMLElement>()
     const endAnchor = shallowRef<HTMLElement>()
-    const optionsAnchor = shallowRef<HTMLElement>()
     const activeNudge = shallowRef<'start' | 'end' | null>(null)
     const optionsOpen = shallowRef(false)
     const optionsPopupId = useId()
+    const hasOpenPopover = computed(() => optionsOpen.value || activeNudge.value !== null)
 
     const loopTip = computed(() => {
       const tip = shortcuts.getShortcutsTip('clipToggleLoop')
@@ -77,7 +86,7 @@ export default defineComponent({
           }}
           anchor={anchor}
           placement="top"
-          gap={PLAYER_CONTROL_PANEL_GAP}
+          gap={NUDGE_POPUP_GAP}
           aria-label={isStart ? '微调 A 点时间' : '微调 B 点时间'}
           material="none"
           class="flex"
@@ -246,7 +255,7 @@ export default defineComponent({
           data-app-capture-clip-toolbar=""
           class="pointer-events-none flex max-w-full flex-col items-center gap-1.5 pb-3"
         >
-          {validation.message && (
+          {validation.message && !hasOpenPopover.value && (
             <div
               data-app-capture-validation={validation.severity}
               role="status"
@@ -257,7 +266,11 @@ export default defineComponent({
             </div>
           )}
 
-          <div class="ui-surface-floating pointer-events-auto flex max-w-full items-center gap-1.5 rounded-full px-2 py-1.5 @max-[48rem]/player:flex-wrap @max-[48rem]/player:justify-center @max-[48rem]/player:rounded-2xl">
+          <div
+            ref={toolbarCapsuleRef}
+            data-app-capture-toolbar-capsule=""
+            class="ui-surface-floating pointer-events-auto flex max-w-full items-center gap-1.5 rounded-full px-2 py-1.5 @max-[48rem]/player:flex-wrap @max-[48rem]/player:justify-center @max-[48rem]/player:rounded-2xl"
+          >
             <div class="flex items-center gap-1">
               <button
                 ref={startAnchor}
@@ -332,7 +345,11 @@ export default defineComponent({
               aria-label="区间循环试看"
               aria-pressed={capture.clipLooping.value}
               data-app-capture-loop=""
-              onClick={capture.toggleClipLoop}
+              onClick={() => {
+                activeNudge.value = null
+                optionsOpen.value = false
+                capture.toggleClipLoop()
+              }}
               {...STOP_CONTROL_ACTIVATION_KEYS}
             >
               <Icon name={I.TRANSFORM} size="sm" aria-hidden="true" />
@@ -344,26 +361,26 @@ export default defineComponent({
               options={FORMAT_OPTIONS}
               modelValue={capture.clipFormat.value}
               onUpdate:modelValue={value => capture.clipFormat.value = value}
+              onKeydown={stopSegmentedArrowShortcut}
+              onKeyup={stopSegmentedArrowShortcut}
             />
 
-            <div ref={optionsAnchor} class="inline-flex">
-              <Button
-                size="xs"
-                variant={optionsOpen.value ? 'soft' : 'ghost'}
-                shape="circle"
-                class="size-7.5 min-h-0 min-w-0"
-                title="截取参数与来源"
-                aria-label="截取参数与来源"
-                aria-haspopup="dialog"
-                aria-expanded={optionsOpen.value}
-                aria-controls={optionsPopupId}
-                data-app-capture-options=""
-                onClick={toggleOptions}
-                {...STOP_CONTROL_ACTIVATION_KEYS}
-              >
-                <Icon name={I.OPTIONS} size="sm" aria-hidden="true" />
-              </Button>
-            </div>
+            <Button
+              size="xs"
+              variant={optionsOpen.value ? 'soft' : 'ghost'}
+              shape="circle"
+              class="size-7.5 min-h-0 min-w-0"
+              title="截取参数与来源"
+              aria-label="截取参数与来源"
+              aria-haspopup="dialog"
+              aria-expanded={optionsOpen.value}
+              aria-controls={optionsPopupId}
+              data-app-capture-options=""
+              onClick={toggleOptions}
+              {...STOP_CONTROL_ACTIVATION_KEYS}
+            >
+              <Icon name={I.OPTIONS} size="sm" aria-hidden="true" />
+            </Button>
 
             <Button
               size="sm"
@@ -400,7 +417,7 @@ export default defineComponent({
             {...{ id: optionsPopupId }}
             open={optionsOpen.value}
             onUpdate:open={value => optionsOpen.value = value}
-            anchor={optionsAnchor.value}
+            anchor={toolbarCapsuleRef.value}
             placement="top-end"
             gap={PLAYER_CONTROL_PANEL_GAP}
             aria-label="截取参数与来源"

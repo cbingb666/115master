@@ -41,7 +41,7 @@ export default defineComponent({
   },
 
   setup(props) {
-    const { progressBar, playerCore, rootProps, logger, capture } = usePlayerContext()
+    const { progressBar, playerCore, rootProps, logger, capture, controls } = usePlayerContext()
 
     /** 缩略图组件引用 */
     const thumbnailRef = ref<{ getCurrentFrameTime?: () => number | null } | null>(null)
@@ -67,6 +67,12 @@ export default defineComponent({
 
     const fraction = computed(() => Number.isFinite(displayedProgress.value) ? displayedProgress.value / 100 : 0)
     const clipActive = computed(() => !props.immersive && Boolean(capture?.clipModeActive.value) && canSeek.value)
+    const clipBottomClearance = computed(() => {
+      if (!clipActive.value)
+        return 0
+      const measured = controls.clipToolbarHeight?.value ?? 0
+      return measured > 0 ? Math.ceil(measured) + 12 : 64
+    })
     const isDraggingClipHandle = computed(() => clipActive.value && capture?.clipDraggingHandle.value !== null && capture?.clipDragTime.value !== null)
     const clipHandlePosition = computed(() => {
       const duration = playerCore.value?.duration ?? 0
@@ -131,7 +137,7 @@ export default defineComponent({
             time={isDraggingClipHandle.value && capture?.clipDragTime.value != null ? capture.clipDragTime.value : previewTime.value}
             progressBarWidth={progressBarWidth.value}
             preciseTime={isDraggingClipHandle.value}
-            bottomClearance={clipActive.value ? 64 : 0}
+            bottomClearance={clipBottomClearance.value}
           />
         )}
       </div>

@@ -12,6 +12,7 @@ import CaptureResultCard from '../CaptureResultCard'
 import CaptureStatusDock from '../CaptureStatusDock'
 import ControlBar from '../ControlBar'
 import MoreButton from '../MoreButton'
+import ProgressBar from '../ProgressBar'
 
 const apps: ReturnType<typeof createApp>[] = []
 
@@ -189,6 +190,8 @@ function createMockContext(overrides: Partial<CaptureContext> = {}) {
       mainRef: shallowRef(null),
       transportRef: shallowRef(null),
       progressCueRef: shallowRef(null),
+      clipToolbarRef: shallowRef(null),
+      clipToolbarHeight: shallowRef(0),
       active: shallowRef(null),
       keyboard: shallowRef(false),
       disabledHideOnMouseLeave: shallowRef(false),
@@ -260,7 +263,7 @@ afterEach(() => {
 })
 
 describe('player capture UI', () => {
-  it('exposes capture entries exclusively inside MoreButton and never adds an external capture button in ControlBar', async () => {
+  it('exposes a single capture submenu entry in MoreButton and never adds an external capture button in ControlBar', async () => {
     const { ctx } = createMockContext()
     const host = mountWithContext(ctx, () => h(ControlBar))
     await nextTick()
@@ -270,8 +273,16 @@ describe('player capture UI', () => {
     expect(externalButtons).not.toContain('截取')
     expect(externalButtons).toContain('更多')
 
-    // 点击「更多」展开菜单后应清晰看到三项截取入口、快捷键与含字幕开关。
+    /** 点击「更多」展开一级菜单：仅保留一行「截取」多层子菜单入口，不平铺展开子动作。 */
     host.querySelector<HTMLButtonElement>('button[aria-label="更多"]')!.click()
+    await nextTick()
+
+    const captureEntry = document.querySelector<HTMLButtonElement>('[data-app-player-setting="capture"]')
+    expect(captureEntry?.textContent).toContain('截取')
+    expect(document.querySelector('[data-app-player-capture="screenshot"]')).toBeNull()
+
+    /** 进入「截取」二级菜单后应清晰看到三项截取入口、快捷键与含字幕开关。 */
+    captureEntry!.click()
     await nextTick()
 
     const screenshotBtn = document.querySelector<HTMLButtonElement>('[data-app-player-capture="screenshot"]')
@@ -284,9 +295,14 @@ describe('player capture UI', () => {
     expect(clipBtn?.textContent).toContain('截取 A-B 片段')
     expect(clipBtn?.textContent).toContain('X')
     expect(document.querySelector('[aria-label="截图包含字幕"]')).not.toBeNull()
+
+    /** 返回一级菜单时应回到主列表。 */
+    document.querySelector<HTMLButtonElement>('button[aria-label="返回"]')!.click()
+    await nextTick()
+    expect(document.querySelector('[data-app-player-setting="capture"]')).not.toBeNull()
   })
 
-  it('switches MoreButton labels for active GIF recording and A-B clip mode, and renders CORS hint when restricted', async () => {
+  it('shows active capture status on MoreButton root entry and dynamic labels/CORS hint inside capture submenu', async () => {
     const { ctx, task, clipModeActive } = createMockContext({
       isCorsRestricted: computed(() => true),
     })
@@ -303,6 +319,27 @@ describe('player capture UI', () => {
 
     const host = mountWithContext(ctx, () => h(MoreButton))
     host.querySelector<HTMLButtonElement>('button[aria-label="更多"]')!.click()
+    await nextTick()
+
+    const captureEntry = document.querySelector<HTMLButtonElement>('[data-app-player-setting="capture"]')!
+    expect(captureEntry.textContent).toContain('录制中')
+
+    task.value = { kind: 'idle' }
+    await nextTick()
+    expect(captureEntry.textContent).toContain('选区中')
+
+    task.value = {
+      kind: 'recording-gif',
+      startedAt: 0,
+      startMediaTime: 10,
+      elapsedMs: 3200,
+      maxDurationMs: 10_000,
+      frameCount: 30,
+      preset: 'standard',
+    }
+    await nextTick()
+
+    captureEntry.click()
     await nextTick()
 
     expect(document.querySelector('[data-app-player-capture="gif"]')?.textContent).toContain('停止录制 GIF')
@@ -416,5 +453,67 @@ describe('player capture UI', () => {
     }
     await nextTick()
     expect(host.querySelector('[data-app-capture-dock="clip-done"]')?.textContent).toContain('再次下载')
+  })
+
+  it('hides validation pill while options/nudge popovers are open and isolates only arrow keys inside SegmentedControl', async () => {
+    const { ctx, clipRange, clipFormat } = createMockContext()
+    clipRange.value = { start: 10, end: 30 }
+    clipFormat.value = 'gif'
+
+    const host = mountWithContext(ctx, () => h(CaptureClipToolbar))
+    await nextTick()
+
+    expect(host.querySelector('[data-app-capture-validation]')).not.toBeNull()
+
+    host.querySelector<HTMLButtonElement>('[data-app-capture-options]')!.click()
+    await nextTick()
+    expect(host.querySelector('[data-app-capture-validation]')).toBeNull()
+
+    host.querySelector<HTMLButtonElement>('[data-app-capture-options]')!.click()
+    await nextTick()
+    expect(host.querySelector('[data-app-capture-validation]')).not.toBeNull()
+
+    host.querySelector<HTMLButtonElement>('[data-app-capture-point="start"]')!.click()
+    await nextTick()
+    expect(host.querySelector('[data-app-capture-validation]')).toBeNull()
+
+    host.querySelector<HTMLButtonElement>('[data-app-capture-point="start"]')!.click()
+    await nextTick()
+    expect(host.querySelector('[data-app-capture-validation]')).not.toBeNull()
+
+    const bubbled: string[] = []
+    const onHostKeydown = (event: KeyboardEvent) => bubbled.push(event.key)
+    host.addEventListener('keydown', onHostKeydown)
+
+    const radio = host.querySelector<HTMLInputElement>('input[type="radio"]')!
+    radio.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    radio.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    radio.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+    radio.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    radio.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true }))
+    host.removeEventListener('keydown', onHostKeydown)
+
+    expect(bubbled).toEqual([' ', 'Escape', 'x'])
+  })
+
+  it('dynamically derives ProgressBar thumbnail bottomClearance from clipToolbarHeight and resets on exit', async () => {
+    const { ctx, clipModeActive } = createMockContext()
+    const toolbarHeight = ctx.controls.clipToolbarHeight as unknown as ReturnType<typeof shallowRef<number>>
+    clipModeActive.value = true
+    toolbarHeight.value = 128
+
+    const host = mountWithContext(ctx, () => h(ProgressBar))
+    await nextTick()
+
+    const previewWrapper = host.querySelector<HTMLElement>('[data-app-player-thumbnail]')!.parentElement!
+    expect(previewWrapper.style.transform).toContain('calc(-100% - 140px)')
+
+    toolbarHeight.value = 86
+    await nextTick()
+    expect(previewWrapper.style.transform).toContain('calc(-100% - 98px)')
+
+    clipModeActive.value = false
+    await nextTick()
+    expect(previewWrapper.style.transform).toContain('calc(-100% - 0px)')
   })
 })

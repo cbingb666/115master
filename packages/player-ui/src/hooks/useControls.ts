@@ -22,9 +22,11 @@ export function useControls(ctx: Pick<PlayerContext, 'refs' | 'rootProps' | 'roo
   const transportRef = shallowRef<HTMLDivElement | null>(null)
   const headerRef = shallowRef<HTMLDivElement | null>(null)
   const progressCueRef = shallowRef<HTMLDivElement | null>(null)
+  const clipToolbarRef = shallowRef<HTMLDivElement | null>(null)
   const { height: headerHeight } = useElementSize(headerRef, undefined, { box: 'border-box' })
   const { width: mainWidth, height: mainHeight } = useElementSize(mainRef, undefined, { box: 'border-box' })
   const { height: transportHeight } = useElementSize(transportRef, undefined, { box: 'border-box' })
+  const { height: rawClipToolbarHeight } = useElementSize(clipToolbarRef, undefined, { box: 'border-box' })
   /** 包含向上展开的胶囊及键盘操作，避免移出控制栏矩形后自动隐藏。 */
   const hovered = useElementHover(mainRef)
   const progressCueHovered = useElementHover(progressCueRef, { triggerOnRemoval: true })
@@ -92,6 +94,12 @@ export function useControls(ctx: Pick<PlayerContext, 'refs' | 'rootProps' | 'roo
     if (!element)
       return 0
     return mainHeight.value || element.offsetHeight
+  })
+  const clipToolbarHeight = computed(() => {
+    const element = clipToolbarRef.value
+    if (!element)
+      return 0
+    return rawClipToolbarHeight.value || element.offsetHeight
   })
   const lastBottomControlOffsets = shallowRef({ transport: 0, full: 0 })
 
@@ -268,6 +276,8 @@ export function useControls(ctx: Pick<PlayerContext, 'refs' | 'rootProps' | 'roo
     transportRef,
     headerRef,
     progressCueRef,
+    clipToolbarRef,
+    clipToolbarHeight,
     active,
     keyboard,
     disabledHideOnMouseLeave,
