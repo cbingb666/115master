@@ -21,11 +21,19 @@ import { PreferencesDialog } from '../PreferencesDialog'
 const userscript = vi.hoisted(() => ({
   openInTab: vi.fn(),
   supportsOpenInTab: true,
+  version: undefined as string | undefined,
 }))
 
 vi.mock('$', () => ({
   GM_getValue: vi.fn(),
-  GM_info: { script: { name: '115Master' } },
+  GM_info: {
+    script: {
+      name: '115Master',
+      get version() {
+        return userscript.version
+      },
+    },
+  },
   get GM_openInTab() {
     return userscript.supportsOpenInTab ? userscript.openInTab : undefined
   },
@@ -111,6 +119,7 @@ function getCheckboxInSection(section: HTMLElement, labelText: string) {
 beforeEach(() => {
   userscript.openInTab.mockClear()
   userscript.supportsOpenInTab = true
+  userscript.version = undefined
   localStorage.clear()
   userSettings.value.defaultOpenMaster = false
   userSettings.value.showOfficialMoviePreview = false
@@ -547,6 +556,16 @@ describe('preferences navigation rows', () => {
     expect(link.getAttribute('rel')).toBe('noopener noreferrer')
     link.click()
     expect(userscript.openInTab).toHaveBeenCalledWith(href, { active: true })
+  })
+
+  it('关于页优先展示运行时的 GM_info 脚本版本号', () => {
+    userscript.version = '2.2.2-pr.481.522'
+    const root = mountPreferences({ section: ['about'] })
+    const link = getByRole(getSection(root, '应用信息'), 'link', {
+      name: '115Master v2.2.2-pr.481.522，查看所有版本',
+    })
+
+    expect(link.textContent).toContain('v2.2.2-pr.481.522')
   })
 
   it('renders about links as ActionRow anchors', () => {

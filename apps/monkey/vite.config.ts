@@ -1,4 +1,5 @@
 import type { UserConfig } from 'vite'
+import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -13,12 +14,14 @@ import { buildCdnVendor } from './plugins/cdn-vendor.ts'
 import { devGmClient } from './plugins/dev-gm.ts'
 import { devSpaceInviteInstaller } from './plugins/dev-space-invite.ts'
 import { devConfig } from './plugins/dev.ts'
+import { resolvePrBuildMetadata } from './plugins/pr-build.ts'
 import { tailwindcss } from './plugins/tailwind.ts'
 
 // eslint-disable-next-line node/prefer-global/process
 const env = process.env
 
-const logoSvg = `data:image/svg+xml;base64,${readFileSync(resolve(import.meta.dirname, 'src/assets/logo.svg')).toString('base64')}`
+const logoSvgSource = readFileSync(resolve(import.meta.dirname, 'src/assets/logo.svg'), 'utf8')
+const logoSvg = `data:image/svg+xml;base64,${Buffer.from(logoSvgSource, 'utf8').toString('base64')}`
 const isProd = env.NODE_ENV === 'production'
 const isAnalyze = env.ANALYZE === 'true'
 /** 校验值来自锁文件对应的本地发布包，构建时不访问 CDN。 */
@@ -60,6 +63,14 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
   const vendor = command === 'build' && mode === 'cdn'
     ? await buildCdnVendor(PKG.version, app.build.target)
     : undefined
+  const prBuild = command === 'build' && mode !== 'cdn'
+    ? resolvePrBuildMetadata(env, {
+        pkgVersion: PKG.version,
+        description: PKG.description,
+        logoSvgSource,
+      })
+    : undefined
+  const iconSvg = prBuild?.iconDataUrl ?? logoSvg
   return {
     ...app,
     optimizeDeps: {
@@ -98,11 +109,12 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
         entry: 'src/main.ts',
         userscript: {
           'name': dev?.userscript.name ?? '115Master',
-          'icon': logoSvg,
+          ...(prBuild && { version: prBuild.version }),
+          'icon': iconSvg,
           'namespace': namespace,
           'homepage': PKG.homepage,
           'author': PKG.author,
-          'description': PKG.description,
+          'description': prBuild?.description ?? PKG.description,
           ...(vendor && { require: [vendor.url] }),
           'supportURL': PKG.bugs?.url,
           'run-at': 'document-start',
@@ -161,7 +173,7 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
             'raw.githubusercontent.com',
           ],
           'resource': {
-            icon: logoSvg,
+            icon: iconSvg,
           },
           'downloadURL':
             'https://github.com/cbingb666/115master/releases/latest/download/115master.user.js',

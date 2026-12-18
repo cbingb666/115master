@@ -35,7 +35,7 @@ function newer(current: string[], previous: string[]) {
 function syncVersion(seen: boolean) {
   try {
     const current = parts(version)
-    if (!current)
+    if (!current || current.length > 3)
       return false
     const saved = GM_getValue<VersionRecord>(key)
     if (saved?.version === version) {
