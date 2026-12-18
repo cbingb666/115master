@@ -21,6 +21,7 @@ export const ReleaseHistory = defineComponent({
     const status = ref<'idle' | 'loading' | 'retrying' | 'failed' | 'more' | 'moreFailed'>('idle')
     const refreshState = ref<'idle' | 'refresh' | 'stale' | 'done'>('idle')
     const nextPage = ref<number | null>(1)
+    let listId: string | undefined
     let reset: ReturnType<typeof setTimeout>
 
     function scrollArea() {
@@ -56,7 +57,8 @@ export const ReleaseHistory = defineComponent({
       }
 
       try {
-        const result = await loadReleasePage(page, refresh)
+        const result = await loadReleasePage(page, refresh, listId)
+        listId = result.listId
         items.value = mergeReleases(page === 1 ? [] : items.value, result.items)
         nextPage.value = result.more ? page + 1 : null
         if (refresh && expanded.value && !items.value.some(item => item.id === expanded.value))
@@ -150,7 +152,7 @@ export const ReleaseHistory = defineComponent({
           {refreshing ? '刷新中…' : done ? '已刷新' : stale ? '刷新失败，已保留上次内容' : ''}
         </span>,
         stale
-          ? <Button variant="ghost" size="sm" onClick={() => load(true)}>重试</Button>
+          ? <Button variant="ghost" size="sm" class="pointer-coarse:h-11" onClick={() => load(true)}>重试</Button>
           : (
               <Tooltip content="刷新" placement="bottom">
                 <Button

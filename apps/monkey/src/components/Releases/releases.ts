@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import PKG from '@/../package.json'
 import { gmRequestCache } from '@/utils/cache/gmRequestCache'
+import { randomUUID } from '@/utils/randomUUID'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
 import { currentTag } from './version'
 
@@ -20,7 +21,7 @@ const release = z.object({
 
 export type Release = z.infer<typeof release>
 
-const releasePage = z.object({ items: release.array(), more: z.boolean() })
+const releasePage = z.object({ items: release.array(), more: z.boolean(), listId: z.string().optional() })
 const cachedReleasePage = releasePage.extend({ running: z.string() })
 type ReleasePage = z.infer<typeof releasePage>
 const pending = new Map<string, Promise<ReleasePage>>()
@@ -40,16 +41,20 @@ function currentBody(item: Release) {
   return item.tag_name === currentTag && !!item.body
 }
 
-async function read(url: string, refresh: boolean): Promise<ReleasePage> {
+async function read(url: string, refresh: boolean, listId?: string): Promise<ReleasePage> {
   const single = url === tagUrl
+  const first = url === pageUrl(1)
   if (!refresh) {
     const cached = await cachedPage(url)
-    if (cached?.running === currentTag && (!single || cached.items.some(currentBody)))
-      return cached
     if (single) {
+      if (cached?.running === currentTag && cached.items.some(currentBody))
+        return cached
       const recent = await cachedPage(pageUrl(1))
       if (recent?.items.some(currentBody))
         return recent
+    }
+    else if (cached?.running === currentTag && cached.listId && (first || cached.listId === listId)) {
+      return cached
     }
   }
 
@@ -73,17 +78,18 @@ async function read(url: string, refresh: boolean): Promise<ReleasePage> {
     throw new Error('无有效的公开发布记录')
   const links = response.headers.get('link')
   const more = !single && (links ? links.includes('rel="next"') : rows.length === pageSize)
-  const page = { items, more }
+  const page = { items, more, listId: first ? randomUUID() : listId }
   await cachePage(url, page)
   return page
 }
 
-function load(url: string, refresh = false) {
-  const existing = pending.get(url)
+function load(url: string, refresh = false, listId?: string) {
+  const key = listId ? `${url}#${listId}` : url
+  const existing = pending.get(key)
   if (existing)
     return existing
-  const request = read(url, refresh).finally(() => pending.delete(url))
-  pending.set(url, request)
+  const request = read(url, refresh, listId).finally(() => pending.delete(key))
+  pending.set(key, request)
   return request
 }
 
@@ -92,12 +98,12 @@ export async function loadCurrentRelease() {
   return items.find(currentBody)
 }
 
-export async function loadReleasePage(page: number, refresh = false) {
-  const result = await load(pageUrl(page), refresh)
+export async function loadReleasePage(page: number, refresh = false, listId?: string): Promise<ReleasePage> {
+  const result = await load(pageUrl(page), refresh, page === 1 ? undefined : listId)
   const current = result.items.find(currentBody)
   if (current)
     await cachePage(tagUrl, { items: [current], more: false })
-  return { items: result.items, more: result.more }
+  return { items: result.items, more: result.more, listId: result.listId }
 }
 
 export function mergeReleases(previous: Release[], incoming: Release[]) {
