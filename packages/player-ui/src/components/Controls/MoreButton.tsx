@@ -38,35 +38,41 @@ export default defineComponent({
       const above = Math.max(0, bounds.top.value - viewportClearance)
       const below = Math.max(0, viewport.height.value - bounds.bottom.value - viewportClearance)
       const placement: PopupPlacement = above >= 160 || above >= below ? 'top-end' : 'bottom-end'
-      const maxHeight = Math.min(480, placement === 'top-end' ? above : below)
+      const maxHeight = Math.min(540, placement === 'top-end' ? above : below)
       return { placement, maxHeight }
     })
-    let pendingPanel: 'subtitle' | 'color' | 'preferences' | undefined
+    let pendingAction: 'subtitle' | 'color' | 'preferences' | 'screenshot' | 'gif' | 'clip' | undefined
 
-    async function openPendingPanel() {
-      /** 先完成更多菜单的焦点归还，再进入侧栏或偏好设置。 */
+    async function runPendingAction() {
+      /** 先完成更多菜单的焦点归还与关闭动画，再进入侧栏、偏好设置或执行截取。 */
       await nextTick()
-      const panel = pendingPanel
-      pendingPanel = undefined
-      if (panel === 'subtitle')
+      const action = pendingAction
+      pendingAction = undefined
+      if (action === 'subtitle')
         ctx.eventMitt.emit(EVENTS.OPEN_SUBTITLE_SETTINGS, undefined)
-      else if (panel === 'color')
+      else if (action === 'color')
         ctx.eventMitt.emit(EVENTS.OPEN_VIDEO_COLOR_SETTINGS, undefined)
-      else if (panel === 'preferences')
+      else if (action === 'preferences')
         ctx.contextMenu.openSettings('play')
+      else if (action === 'screenshot')
+        void ctx.capture.screenshot()
+      else if (action === 'gif')
+        void ctx.capture.toggleQuickGif()
+      else if (action === 'clip')
+        ctx.capture.toggleClipMode()
     }
 
-    watch(() => ctx.rootProps.sources.value, () => pendingPanel = undefined)
+    watch(() => ctx.rootProps.sources.value, () => pendingAction = undefined)
 
     function toggle() {
-      pendingPanel = undefined
+      pendingAction = undefined
       page.value = 'more'
       open.value = !open.value
     }
 
     async function navigate(key: MenuItem | 'subtitle') {
       if (key === 'subtitle' || key === 'color' || key === 'preferences') {
-        pendingPanel = key
+        pendingAction = key
         open.value = false
         return
       }
@@ -74,6 +80,11 @@ export default defineComponent({
       await nextTick()
       if (open.value)
         content.value?.focus({ preventScroll: true })
+    }
+
+    function triggerCaptureAction(action: 'screenshot' | 'gif' | 'clip') {
+      pendingAction = action
+      open.value = false
     }
 
     async function back() {
@@ -84,6 +95,98 @@ export default defineComponent({
         content.value?.querySelector<HTMLButtonElement>(`[data-app-player-setting="${previous}"]`)?.focus({ preventScroll: true })
     }
 
+    function renderCaptureSection() {
+      const canCapture = ctx.capture.canCapture.value
+      const recordingGif = ctx.capture.isRecordingGif.value
+      const clipActive = ctx.capture.clipModeActive.value
+      const screenshotTip = ctx.shortcuts.getShortcutsTip('captureScreenshot')
+      const gifTip = ctx.shortcuts.getShortcutsTip('captureQuickGif')
+      const clipTip = ctx.shortcuts.getShortcutsTip('toggleClipMode')
+
+      const items = [
+        {
+          key: 'screenshot' as const,
+          label: '截取当前画面',
+          icon: I.CAMERA,
+          shortcut: screenshotTip,
+          disabled: !canCapture,
+          dotClass: undefined,
+        },
+        {
+          key: 'gif' as const,
+          label: recordingGif ? '停止录制 GIF' : '快速录制 GIF',
+          icon: I.GIF,
+          shortcut: gifTip,
+          disabled: !canCapture && !recordingGif,
+          dotClass: recordingGif ? 'bg-error animate-pulse motion-reduce:animate-none' : undefined,
+        },
+        {
+          key: 'clip' as const,
+          label: clipActive ? '退出片段截取' : '截取 A-B 片段',
+          icon: I.CLIP,
+          shortcut: clipTip,
+          disabled: !canCapture && !clipActive,
+          dotClass: clipActive ? 'bg-primary' : undefined,
+        },
+      ]
+
+      return (
+        <div role="group" aria-label="截取" class="flex flex-col gap-0.5">
+          <div class="bg-base-content/10 mx-2 my-1 h-px" aria-hidden="true" />
+          <div class="px-2 pt-0.5 pb-0.5 text-[11px] font-medium opacity-55">截取</div>
+          {items.map(item => (
+            <Button
+              key={item.key}
+              variant="ghost"
+              size="sm"
+              class="group min-h-9 w-full justify-start gap-2 rounded-lg border-0 px-2 focus-visible:-outline-offset-2"
+              aria-label={item.label}
+              data-app-player-capture={item.key}
+              disabled={item.disabled}
+              onClick={() => triggerCaptureAction(item.key)}
+            >
+              <Icon
+                name={item.icon}
+                size="custom"
+                class="size-[1.125rem]"
+                aria-hidden="true"
+              />
+              <span class="flex flex-1 items-center gap-1.5 text-left">
+                {item.dotClass && <span class={['size-2 shrink-0 rounded-full', item.dotClass]} aria-hidden="true" />}
+                <span>{item.label}</span>
+              </span>
+              {item.shortcut && (
+                <kbd class="bg-base-content/8 rounded px-1.5 py-0.5 font-sans text-[11px] leading-none font-medium opacity-60 group-disabled:opacity-80">
+                  {item.shortcut}
+                </kbd>
+              )}
+            </Button>
+          ))}
+          {ctx.capture.hasActiveSubtitle.value && (
+            <label class="flex min-h-8.5 items-center justify-between gap-2 rounded-lg px-2 text-xs">
+              <span class="opacity-75">截图包含字幕</span>
+              <Switch
+                size="sm"
+                aria-label="截图包含字幕"
+                modelValue={ctx.capture.includeSubtitle.value}
+                onUpdate:modelValue={value => ctx.capture.includeSubtitle.value = value}
+              />
+            </label>
+          )}
+          {ctx.capture.isCorsRestricted.value && (
+            <div
+              role="note"
+              data-app-player-capture-cors=""
+              class="mx-2 my-1 rounded-lg bg-[color-mix(in_oklab,var(--color-warning)_var(--x-player-warning-fill),transparent)] px-2.5 py-1.5 text-[11px] leading-relaxed text-(--x-player-warning-fg)"
+            >
+              当前原画受浏览器跨域限制，请切换至 AvPlayer 或转码画质以截取画面。
+            </div>
+          )}
+          <div class="bg-base-content/10 mx-2 my-1 h-px" aria-hidden="true" />
+        </div>
+      )
+    }
+
     function renderPage() {
       if (page.value === 'rate')
         return <PlaybackRateSettings />
@@ -91,6 +194,45 @@ export default defineComponent({
         return <TransformSettings />
       if (page.value === 'audio')
         return <AudioTrackSettings />
+
+      const allEntries = Object.entries(options.value) as [MenuItem, (typeof options.value)[MenuItem]][]
+      const primaryEntries = allEntries.filter(([key]) => key !== 'preferences')
+      const preferenceEntries = allEntries.filter(([key]) => key === 'preferences')
+
+      const renderMenuEntry = ([key, item]: [MenuItem, (typeof options.value)[MenuItem]]) => (
+        <Button
+          key={key}
+          variant="ghost"
+          size="sm"
+          class="group min-h-9 w-full justify-start gap-2 rounded-lg border-0 px-2 focus-visible:-outline-offset-2"
+          aria-label={item.label}
+          data-app-player-setting={key}
+          disabled={item.disabled}
+          onClick={() => navigate(key)}
+        >
+          <Icon
+            name={item.icon}
+            size="custom"
+            class="size-[1.125rem]"
+            aria-hidden="true"
+          />
+          <span class="flex-1 text-left">{item.label}</span>
+          {item.detail && (
+            <span
+              class="max-w-24 truncate text-xs opacity-60 group-disabled:opacity-100"
+              title={item.detail}
+            >
+              {item.detail}
+            </span>
+          )}
+          <Icon
+            name={I.RIGHT}
+            size="sm"
+            class="opacity-60 group-disabled:opacity-100"
+            aria-hidden="true"
+          />
+        </Button>
+      )
 
       return (
         <div class="-mx-2 flex flex-col gap-0.5">
@@ -146,40 +288,9 @@ export default defineComponent({
               />
             </Button>
           </div>
-          {(Object.entries(options.value) as [MenuItem, (typeof options.value)[MenuItem]][]).map(([key, item]) => (
-            <Button
-              key={key}
-              variant="ghost"
-              size="sm"
-              class="group min-h-9 w-full justify-start gap-2 rounded-lg border-0 px-2 focus-visible:-outline-offset-2"
-              aria-label={item.label}
-              data-app-player-setting={key}
-              disabled={item.disabled}
-              onClick={() => navigate(key)}
-            >
-              <Icon
-                name={item.icon}
-                size="custom"
-                class="size-[1.125rem]"
-                aria-hidden="true"
-              />
-              <span class="flex-1 text-left">{item.label}</span>
-              {item.detail && (
-                <span
-                  class="max-w-24 truncate text-xs opacity-60 group-disabled:opacity-100"
-                  title={item.detail}
-                >
-                  {item.detail}
-                </span>
-              )}
-              <Icon
-                name={I.RIGHT}
-                size="sm"
-                class="opacity-60 group-disabled:opacity-100"
-                aria-hidden="true"
-              />
-            </Button>
-          ))}
+          {primaryEntries.map(renderMenuEntry)}
+          {renderCaptureSection()}
+          {preferenceEntries.map(renderMenuEntry)}
         </div>
       )
     }
@@ -217,7 +328,7 @@ export default defineComponent({
           material="none"
           class="flex w-64 max-w-[calc(100vw-1.25rem)]"
           style={{ maxHeight: `${popupLayout.value.maxHeight}px` }}
-          onClosed={openPendingPanel}
+          onClosed={runPendingAction}
         >
           <div
             class="ui-surface-floating flex min-h-0 w-full overflow-hidden rounded-2xl"

@@ -1,3 +1,4 @@
+import type { Ref } from 'vue'
 import type { PlayerContext } from './usePlayerProvide'
 import { useActiveElement, useDebounceFn, useElementHover, useElementSize, useEventListener, useThrottleFn } from '@vueuse/core'
 import { computed, onUnmounted, shallowReactive, shallowRef, watch, watchEffect } from 'vue'
@@ -14,6 +15,7 @@ const LOCK_CONTROLS_TIMEOUT = 1000
 /** 控制栏 */
 export function useControls(ctx: Pick<PlayerContext, 'refs' | 'rootProps' | 'rootPropsVm' | 'modal' | 'cssVar' | 'videoColor'> & {
   subtitles: Pick<PlayerContext['subtitles'], 'panelOpen'>
+  clipModeActive?: Readonly<Ref<boolean>>
 }) {
   const visible = shallowRef(true)
   const mainRef = shallowRef<HTMLDivElement | null>(null)
@@ -64,7 +66,9 @@ export function useControls(ctx: Pick<PlayerContext, 'refs' | 'rootProps' | 'roo
     || ctx.videoColor.panelOpen.value
     || ctx.rootPropsVm.showPlaylist.value)
 
-  /** 是否禁止自动隐藏控制栏（hover 优先，其次是拖拽和弹窗） */
+  const clipModeLocked = computed(() => Boolean(ctx.clipModeActive?.value))
+
+  /** 是否禁止自动隐藏控制栏（hover 优先，其次是拖拽、弹窗和 A-B 选区） */
   const disabledAutoHide = computed(
     () => isHovering.value
       || hovered.value
@@ -73,7 +77,8 @@ export function useControls(ctx: Pick<PlayerContext, 'refs' | 'rootProps' | 'roo
       || isDragging.value
       || hasOpenPopup.value
       || ctx.modal.active.value
-      || drawerOpen.value,
+      || drawerOpen.value
+      || clipModeLocked.value,
   )
 
   /** 隐藏控制栏计时器 */
@@ -142,8 +147,8 @@ export function useControls(ctx: Pick<PlayerContext, 'refs' | 'rootProps' | 'roo
     startAutoHideTimer()
   }
 
-  watch([drawerOpen, ctx.modal.active], ([drawer, modal]) => {
-    if (drawer || modal) {
+  watch([drawerOpen, ctx.modal.active, clipModeLocked], ([drawer, modal, clipMode]) => {
+    if (drawer || modal || clipMode) {
       show()
       stopAutoHideTimer()
       return
