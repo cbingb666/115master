@@ -3,16 +3,18 @@
 import type { VNode } from 'vue'
 import type { PreferenceSection } from '../sections'
 import { ModalHost, PopupHost } from '@115master/ui'
-import { findByRole, getByLabelText, getByRole, queryByRole } from '@testing-library/dom'
+import { findByRole, findByText, getByLabelText, getByRole, queryByRole } from '@testing-library/dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, Fragment, h, nextTick, ref } from 'vue'
 import PKG from '@/../package.json'
 import { createLocalizedModalService } from '@/app/modal'
+import * as releases from '@/components/Releases/releases'
 import { SponsorDialog } from '@/components/Sponsor'
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
+import { gmRequestCache } from '@/utils/cache/gmRequestCache'
 import { GMRequest } from '@/utils/request/gmRequest'
 import { userSettings } from '@/utils/userSettings'
-import { closePreferencesDialog, resetPreferencesDialog, usePreferencesDialog } from '../dialog'
+import { closePreferencesDialog, openPreviousRelease, resetPreferencesDialog, usePreferencesDialog } from '../dialog'
 import PreferencesContent from '../PreferencesContent'
 import { PreferencesDialog } from '../PreferencesDialog'
 
@@ -499,7 +501,7 @@ describe('preferences navigation rows', () => {
 
     expect(nav.querySelector('.ui-field-group')).not.toBeNull()
     const rows = [...nav.querySelectorAll<HTMLButtonElement>('button.ui-action-row')]
-    expect(rowLabels(nav)).toEqual(['账号', '显示与浏览', '搜索', '缓存空间', '播放器', '影片外部源', '关于'])
+    expect(rowLabels(nav)).toEqual(['账号', '显示与浏览', '搜索', '缓存空间', '播放器', '影片外部源', '发布日志', '关于'])
     expect(rows.every(row => row.closest('.ui-field-group__body'))).toBe(true)
 
     rows.forEach(row => row.click())
@@ -510,6 +512,7 @@ describe('preferences navigation rows', () => {
       ['cache'],
       ['player'],
       ['sources'],
+      ['releases'],
       ['about'],
     ])
   })
@@ -638,6 +641,7 @@ describe('preferences navigation rows', () => {
       '控制栏',
       '快捷键',
       '影片外部源',
+      '发布日志',
       '关于',
     ])
     const player = buttons[4]!
@@ -654,5 +658,110 @@ describe('preferences navigation rows', () => {
       ['player', 'shortcuts'],
       ['sources'],
     ])
+  })
+})
+
+describe('release history', () => {
+  const tag = `v${PKG.version}`
+  const current = {
+    id: 2,
+    tag_name: tag,
+    draft: false as const,
+    body: '## 改动\n- `文件`\n## 安装与升级\n- [查看详情](https://github.com/example/project)\n<script>bad()</script>\n![外部图片](https://example.invalid/image.png)\n[隐藏](javascript:bad)',
+    published_at: '2026-01-02T01:02:03Z',
+    html_url: `${PKG.homepage}/releases/tag/${tag}`,
+    prerelease: false,
+  }
+  const older = { ...current, id: 1, tag_name: 'v0.1.0', body: '旧版说明', published_at: '2026-01-01T01:02:03Z', prerelease: true }
+  let nearEnd: () => void
+
+  beforeEach(() => {
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(private readonly callback: (entries: { isIntersecting: boolean }[]) => void) {}
+      observe(el: HTMLElement) {
+        if (el.getAttribute('aria-live') === 'polite')
+          nearEnd = () => this.callback([{ isIntersecting: true }])
+      }
+
+      disconnect() {}
+    })
+  })
+
+  it('shows the complete safe body on manual entry and retries a failed page without closing the current row', async () => {
+    const load = vi.spyOn(releases, 'loadReleasePage')
+      .mockResolvedValueOnce({ items: [current], more: true })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ items: [current, older], more: false })
+    const root = mountPreferences({ section: ['releases'] })
+    const notes = await findByRole(root, 'article', { name: `${tag} 发布说明` })
+    expect(notes.querySelector('code')?.textContent).toBe('文件')
+    expect([...notes.querySelectorAll('h4')].map(el => el.textContent)).toEqual(['改动', '安装与升级'])
+    expect([...notes.querySelectorAll('a')].map(el => el.href)).toEqual(['https://github.com/example/project', current.html_url])
+    expect(notes.querySelector('script,img')).toBeNull()
+    const row = getByRole(root, 'button', { name: tag })
+    row.focus()
+    nearEnd()
+    const retry = await findByRole(root, 'button', { name: '重试' })
+    expect(notes.isConnected).toBe(true)
+    expect(document.activeElement).toBe(row)
+    retry.click()
+    const previous = await findByRole(root, 'button', { name: older.tag_name })
+    expect(previous.textContent).toContain('预发布')
+    expect(root.textContent).toContain('已显示全部 2 个版本')
+    expect(load.mock.calls.map(call => call[0])).toEqual([1, 2, 2])
+    expect(row.getAttribute('aria-expanded')).toBe('true')
+    previous.click()
+    await nextTick()
+    expect(row.getAttribute('aria-expanded')).toBe('false')
+    expect(root.textContent).toContain('旧版说明')
+    previous.click()
+    await nextTick()
+    expect(queryByRole(root, 'article')).toBeNull()
+  })
+
+  it('keeps the release shifted onto the next page when reopening refreshed history', async () => {
+    const cache = gmRequestCache.getCacheCore()
+    await cache.storage.setDriver(cache.storage.LOCALSTORAGE)
+    vi.spyOn(cache.getQuotaManager(), 'recordAccess').mockResolvedValue(undefined)
+    const oldest = { ...older, id: 3, tag_name: 'v0.0.1', published_at: '2025-12-01T00:00:00Z' }
+    const latest = { ...current, id: 4, tag_name: 'v9.0.0', published_at: '2026-01-03T00:00:00Z' }
+    const headers = { link: '<2>; rel="next"' }
+    const get = vi.spyOn(GMRequest.prototype, 'get')
+      .mockResolvedValueOnce(Response.json([current, older], { headers }))
+      .mockResolvedValueOnce(Response.json([oldest]))
+      .mockResolvedValueOnce(Response.json([latest, current], { headers }))
+      .mockResolvedValueOnce(Response.json([older, oldest]))
+    const root = mountPreferences({ section: ['releases'] })
+    await findByRole(root, 'button', { name: tag })
+    nearEnd()
+    await findByText(root, '已显示全部 3 个版本')
+    getByRole(root, 'button', { name: '刷新' }).click()
+    await findByText(root, '已刷新')
+    apps.splice(0).forEach(app => app.unmount())
+
+    const reopened = mountPreferences({ section: ['releases'] })
+    await findByRole(reopened, 'button', { name: latest.tag_name })
+    expect(get).toHaveBeenCalledTimes(3)
+    nearEnd()
+    await findByText(reopened, /已显示全部/)
+    expect(rowLabels(getSection(reopened, '发布版本'))).toEqual([latest.tag_name, tag, older.tag_name, oldest.tag_name])
+    expect(get).toHaveBeenCalledTimes(4)
+  })
+
+  it('retries an initial failure, expands the previous release from the update dialog and preserves it on refresh failure', async () => {
+    vi.spyOn(releases, 'loadReleasePage')
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ items: [current, older], more: false })
+      .mockRejectedValueOnce(new Error('offline'))
+    openPreviousRelease()
+    const root = mountPreferences({ section: ['releases'] })
+    const retry = await findByRole(root, 'button', { name: '重试' })
+    expect(getByRole(root, 'link', { name: 'GitHub Releases' }).getAttribute('href')).toBe(`${PKG.homepage}/releases`)
+    retry.click()
+    const notes = await findByRole(root, 'article', { name: 'v0.1.0 发布说明' })
+    getByRole(root, 'button', { name: '刷新' }).click()
+    await findByRole(root, 'button', { name: '重试' })
+    expect(root.textContent).toContain('刷新失败，已保留上次内容')
+    expect(notes.isConnected).toBe(true)
   })
 })

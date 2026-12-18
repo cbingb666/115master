@@ -2,23 +2,31 @@ import type { PreferenceSection } from './sections'
 import { readonly, ref } from 'vue'
 
 const visible = ref(false)
+const preferPreviousRelease = ref(false)
 const section = ref<PreferenceSection | null>(null)
 
 export function usePreferencesDialog() {
   return (target: PreferenceSection | null = null) => {
-    section.value = target
+    selectPreferenceSection(target)
     visible.value = true
   }
+}
+
+export function openPreviousRelease() {
+  usePreferencesDialog()(['releases'])
+  preferPreviousRelease.value = true
 }
 
 export function usePreferencesDialogState() {
   return {
     visible: readonly(visible),
     section: readonly(section),
+    preferPreviousRelease: readonly(preferPreviousRelease),
   }
 }
 
 export function selectPreferenceSection(value: PreferenceSection | null) {
+  preferPreviousRelease.value = false
   section.value = value
 }
 
@@ -27,5 +35,5 @@ export function closePreferencesDialog() {
 }
 
 export function resetPreferencesDialog() {
-  section.value = null
+  selectPreferenceSection(null)
 }

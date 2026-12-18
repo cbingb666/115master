@@ -4,6 +4,7 @@ import type { FileListViewportHandle, FileListViewportItem } from '@/components/
 import { ActionMenu, Button, Dialog, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Loading, Pagination, ResponsiveMenu, SelectionHeader, StatusFeedback, useCollectionSelection, useModalMonitor } from '@115master/ui'
 import { useStorage } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, triggerRef, useId, watch } from 'vue'
+import { useSpaceReady } from '@/app/spaceReady'
 import ActionBar from '@/components/ActionBar/ActionBar'
 import FileListViewport from '@/components/FileList/FileListViewport'
 import FileViewType from '@/components/FileViewType/FileViewType'
@@ -33,6 +34,7 @@ const TrashContent = defineComponent({
     const view = useStorage<'list' | 'card'>('115Master_drive_view_type', 'card')
     const loading = ref(true)
     const error = ref('')
+    useSpaceReady(() => !loading.value && !error.value)
     const loadingMore = ref(false)
     const moreError = ref('')
     const hasMore = computed(() => !paginated.value && page.value * size.value < total.value)

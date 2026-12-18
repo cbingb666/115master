@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { Ref } from 'vue'
 import type { RecentItem } from '../model'
 import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { fireEvent, screen, within } from '@testing-library/dom'
@@ -8,6 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref, shallowRef } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import * as routes from '@/app/routes'
+import { spaceReadyKey } from '@/app/spaceReady'
 import { useGlobalSearch } from '@/hooks/useGlobalSearch'
 import * as covers from '@/hooks/useVideoCover'
 import * as sources from '@/pages/video/data/useVideoSource'
@@ -86,7 +88,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function mount(onUpdate?: (name: string, element: HTMLElement) => void) {
+async function mount(
+  onUpdate?: (name: string, element: HTMLElement) => void,
+  options?: { spaceReady?: Ref<boolean>, initial?: Partial<{ active: boolean, loading: boolean, checking: boolean, restoring: boolean, error: string }> },
+) {
   const recent = {
     groups: shallowRef([{ title: '昨天', continued: true, items: videos }]),
     page: ref(2),
@@ -98,10 +103,10 @@ async function mount(onUpdate?: (name: string, element: HTMLElement) => void) {
     keyword: ref(''),
     starred: ref(false),
     tags: ref<string[]>([]),
-    loading: ref(false),
+    loading: ref(options?.initial?.loading ?? false),
     refreshing: ref(false),
-    checking: ref(false),
-    restoring: ref(false),
+    checking: ref(options?.initial?.checking ?? false),
+    restoring: ref(options?.initial?.restoring ?? false),
     restoreItem: shallowRef<RecentItem>(),
     busy: ref(false),
     deleting: ref(false),
@@ -109,7 +114,7 @@ async function mount(onUpdate?: (name: string, element: HTMLElement) => void) {
     hasMore: ref(false),
     loadMore: vi.fn(),
     moreError: ref(''),
-    error: ref(''),
+    error: ref(options?.initial?.error ?? ''),
     retryable: ref(true),
     filtered: ref(false),
     notice: ref(''),
@@ -126,7 +131,7 @@ async function mount(onUpdate?: (name: string, element: HTMLElement) => void) {
     routes: [{ name: 'drive', path: '/drive/:area?/:cid?', component: {} }],
   })
   await router.push('/drive/recent')
-  const entry = { id: 1, active: ref(true), route: shallowRef(router.currentRoute.value), refresh: ref(0) }
+  const entry = { id: 1, active: ref(options?.initial?.active ?? true), route: shallowRef(router.currentRoute.value), refresh: ref(0) }
   const service = createModalService({
     messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
     onError: (error) => { throw error },
@@ -136,6 +141,8 @@ async function mount(onUpdate?: (name: string, element: HTMLElement) => void) {
       default: () => h(ModalHost, { service }, { default: () => h(RecentPage, { entry }) }),
     }),
   })
+  if (options?.spaceReady)
+    app.provide(spaceReadyKey, options.spaceReady)
   if (onUpdate) {
     app.mixin({
       updated() {
@@ -1070,4 +1077,32 @@ it.each([
   await nextTick()
   expect(checkbox.checked).toBe(false)
   expect(recent.open).not.toHaveBeenCalled()
+})
+
+it('signals Space ready only after an active RecentPage finishes loading without error', async () => {
+  const spaceReady = ref(false)
+  const { recent, entry } = await mount(undefined, {
+    spaceReady,
+    initial: { loading: true },
+  })
+  expect(spaceReady.value).toBe(false)
+
+  entry.active.value = false
+  recent.loading.value = false
+  await nextTick()
+  expect(spaceReady.value).toBe(false)
+
+  recent.error.value = '加载失败'
+  entry.active.value = true
+  await nextTick()
+  expect(spaceReady.value).toBe(false)
+
+  recent.error.value = ''
+  recent.checking.value = true
+  await nextTick()
+  expect(spaceReady.value).toBe(false)
+
+  recent.checking.value = false
+  await nextTick()
+  expect(spaceReady.value).toBe(true)
 })

@@ -12,6 +12,7 @@ import { driveHistoryKey } from '@/app/driveHistory'
 import { useSiderFileActions } from '@/app/DriveLayout'
 import { useAppModal } from '@/app/modal'
 import { warmVideoPage } from '@/app/routes'
+import { useSpaceReady } from '@/app/spaceReady'
 import {
   ActionBar,
   FileFilterSelector,
@@ -75,6 +76,7 @@ const Drive = defineComponent({
     const router = useRouter()
     const history = inject(driveHistoryKey, undefined)
     const store = useDriveStore()
+    useSpaceReady(() => store.active && !store.loading && !store.error)
     const browser = useFileBrowserDialog()
     function createVisitUploadRefresh() {
       let runRefresh = store.active ? store.beginRefresh({ activeOnly: true }) : async () => false

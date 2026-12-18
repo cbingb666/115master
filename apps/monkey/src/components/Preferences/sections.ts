@@ -8,6 +8,7 @@ export type PreferenceSection = (
   | readonly ['player']
   | readonly ['player', PlayerPreferenceSection]
   | readonly ['sources']
+  | readonly ['releases']
   | readonly ['about']
 )
 
@@ -27,6 +28,7 @@ export const PREFERENCE_SECTIONS: readonly PreferenceSectionItem[] = [
   { id: 'cache', label: '缓存空间', target: ['cache'] },
   { id: 'player', label: '播放器', target: ['player'], desktop: ['player', 'play'] },
   { id: 'sources', label: '影片外部源', target: ['sources'] },
+  { id: 'releases', label: '发布日志', target: ['releases'] },
   { id: 'about', label: '关于', target: ['about'] },
 ]
 

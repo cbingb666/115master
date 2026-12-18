@@ -9,6 +9,7 @@ import { format } from '@115master/utils'
 import { onLongPress, useEventListener, useResizeObserver } from '@vueuse/core'
 import { computed, defineComponent, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { useSpaceReady } from '@/app/spaceReady'
 import FileListSkeleton from '@/components/FileList/FileListSkeleton'
 import FileListViewport from '@/components/FileList/FileListViewport'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
@@ -41,6 +42,7 @@ export default defineComponent({
     const viewport = shallowRef<FileListViewportHandle>()
     const getScrollElement = () => scroll.value
     const active = computed(() => props.entry.active.value && !restoring.value)
+    useSpaceReady(() => active.value && !loading.value && !checking.value && !error.value)
     const blankMenu = shallowRef<{ x: number, y: number }>()
     const menu = shallowRef<VideoMenu>()
     const info = shallowRef<VideoMenu>()

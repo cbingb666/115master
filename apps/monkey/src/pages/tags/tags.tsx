@@ -5,6 +5,7 @@ import { useRouteQuery } from '@vueuse/router'
 import { computed, defineComponent, onBeforeMount, ref, watch } from 'vue'
 import { useAppModal } from '@/app/modal'
 import { router } from '@/app/router'
+import { useSpaceReady } from '@/app/spaceReady'
 import {
   ActionBar,
   Main,
@@ -26,6 +27,7 @@ const Tags = defineComponent({
     useTitle('标签 · 115Master')
 
     const store = useTagStore()
+    useSpaceReady(() => !store.loading && !store.error)
     const modal = useAppModal()
     const commands = useTagManagement()
     const toast = useToast()
