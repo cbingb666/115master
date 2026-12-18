@@ -7,6 +7,10 @@
   transition:
     transform 160ms var(--ui-ease-settle),
     bottom 200ms var(--ui-ease-move);
+
+  @variant motion-reduce {
+    transition: none;
+  }
 }
 
 .seek-hint-anchor[data-snap='true'] {
@@ -27,11 +31,21 @@
   transition:
     opacity 160ms var(--ui-ease-exit),
     transform 160ms var(--ui-ease-exit);
+
+  @variant motion-reduce {
+    animation: none;
+    transition: none;
+  }
 }
 
 .seek-hint-pill[data-fading='true'] {
+  animation: none;
   opacity: 0;
   transform: translateY(4px) scale(0.96);
+
+  @variant motion-reduce {
+    transform: none;
+  }
 }
 
 .seek-hint-icon {
@@ -40,6 +54,10 @@
 
 .seek-hint-icon[data-pulse='true'] {
   animation: seek-hint-rate-pulse 640ms ease-in-out infinite;
+
+  @variant motion-reduce {
+    animation: none;
+  }
 }
 
 .seek-hint-chevron-1,
@@ -50,10 +68,18 @@
 
 .seek-hint-wave .seek-hint-chevron-1 {
   animation: seek-hint-chevron-relay 170ms var(--ui-ease-settle);
+
+  @variant motion-reduce {
+    animation: none;
+  }
 }
 
 .seek-hint-wave .seek-hint-chevron-2 {
   animation: seek-hint-chevron-relay 170ms var(--ui-ease-settle) 38ms;
+
+  @variant motion-reduce {
+    animation: none;
+  }
 }
 
 @keyframes seek-hint-enter {
@@ -89,20 +115,5 @@
   }
   50% {
     opacity: 1;
-  }
-}
-
-@variant motion-reduce {
-  .seek-hint-anchor,
-  .seek-hint-pill,
-  .seek-hint-icon,
-  .seek-hint-chevron-1,
-  .seek-hint-chevron-2 {
-    animation: none;
-    transition: none;
-  }
-
-  .seek-hint-pill[data-fading='true'] {
-    transform: none;
   }
 }

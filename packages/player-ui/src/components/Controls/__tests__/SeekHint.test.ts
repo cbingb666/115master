@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
 import type { PlayerContext } from '../../../hooks/usePlayerProvide'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { DEFAULT_ACTION_KEY_BINDINGS, DEFAULT_SHORTCUT_HANDLERS, useRecordState } from '@115master/player-features'
 import { PopupHost } from '@115master/ui'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -386,4 +388,122 @@ it('控制栏展开态下与悬停预览互斥、自动避让任务与恢复按�
   await nextTick()
   expect(actions.closest('.invisible')).toBeNull()
   expect(host.textContent).toContain('恢复到')
+})
+
+it('compact 单行布局抬升至同排按钮顶边之上避免首尾碰撞，换行或 separate 保持紧贴 8px 轨道 10px', async () => {
+  const { host, ctx, controlsVisible, progressBarWrapperRef } = mount({ controlsVisible: true })
+  const transport = document.createElement('div')
+  const wrapper = document.createElement('div')
+  const trackOuter = document.createElement('span')
+  const trackValue = document.createElement('span')
+  trackValue.setAttribute('data-app-player-progress-value', '')
+  trackOuter.append(trackValue)
+  wrapper.append(trackOuter)
+  transport.append(wrapper)
+  host.append(transport)
+
+  ctx.controls.transportRef.value = transport
+  progressBarWrapperRef.value = wrapper
+
+  vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1280, 720))
+  // 50px 高同排按钮顶边 646，居中 8px 轨道顶边 667
+  vi.spyOn(transport, 'getBoundingClientRect').mockReturnValue(new DOMRect(24, 646, 1232, 50))
+  vi.spyOn(wrapper, 'getBoundingClientRect').mockReturnValue(new DOMRect(390, 651, 560, 40))
+  vi.spyOn(trackOuter, 'getBoundingClientRect').mockReturnValue(new DOMRect(390, 667, 560, 8))
+
+  ctx.rootProps.progressBarLayout = 'compact'
+  controlsVisible.value = true
+  await press('ArrowLeft')
+  const compactAnchor = host.querySelector<HTMLElement>('[data-app-player-seek-hint]')!.parentElement!
+  // 720 - 646 + 10 = 84px（按钮顶边 646 上方精确留 10px，零碰撞）
+  expect(compactAnchor.style.bottom).toBe('84px')
+
+  // separate 布局（进度条满宽独立一行）保持紧贴 8px 轨道上方 10px：720 - 667 + 10 = 63px
+  ctx.rootProps.progressBarLayout = 'separate'
+  await nextTick()
+  expect(compactAnchor.style.bottom).toBe('63px')
+
+  // 窄视口下 compact 换行后 wrapper 满宽与 transport 同宽，同样紧贴 8px 轨道上方 10px
+  ctx.rootProps.progressBarLayout = 'compact'
+  vi.spyOn(wrapper, 'getBoundingClientRect').mockReturnValue(new DOMRect(24, 600, 1232, 40))
+  vi.spyOn(trackOuter, 'getBoundingClientRect').mockReturnValue(new DOMRect(24, 616, 1232, 8))
+  await press('ArrowRight')
+  expect(host.querySelector<HTMLElement>('[data-app-player-seek-hint]')!.parentElement!.style.bottom).toBe('114px')
+})
+
+it('悬停预览抑制期间进入淡出态后移出鼠标，绝不首次挂载退场中幽灵胶囊', async () => {
+  const { host, isPreviewVisible } = mount({ controlsVisible: true })
+  isPreviewVisible.value = true
+  await nextTick()
+
+  await press('ArrowRight')
+  expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
+
+  // 进入 800-960ms fading: true 窗口后解除悬停抑制
+  await vi.advanceTimersByTimeAsync(SEEK_FEEDBACK_HOLD_MS + 20)
+  await nextTick()
+  isPreviewVisible.value = false
+  await nextTick()
+  expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
+})
+
+it('胶囊可见期间视口大幅缩窄时立即启用 snap 瞬时重落位，零过渡裁切', async () => {
+  const callbacks: Array<ResizeObserverCallback> = []
+  const OriginalResizeObserver = window.ResizeObserver
+  class MockResizeObserver {
+    constructor(cb: ResizeObserverCallback) {
+      callbacks.push(cb)
+    }
+
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  window.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver
+
+  try {
+    const { host, core } = mount()
+    let width = 1280
+    let height = 720
+    vi.spyOn(host, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, width, height))
+
+    core.currentTime = core.duration
+    await press('ArrowRight')
+    const pill = host.querySelector<HTMLElement>('[data-app-player-seek-hint]')!
+    Object.defineProperty(pill, 'offsetWidth', { configurable: true, value: 134 })
+    await press('ArrowRight')
+
+    // 等待双帧解除初始 snap，进入平滑跟随态
+    await vi.advanceTimersByTimeAsync(40)
+    await nextTick()
+    const anchor = pill.parentElement!
+    expect(anchor.getAttribute('data-snap')).toBe('false')
+    expect(anchor.style.transform).toBe('translate3d(1134px, 0, 0)')
+
+    // 实时缩窄视口至 390×240 并触发 ResizeObserver
+    width = 390
+    height = 240
+    for (const cb of callbacks)
+      cb([], {} as ResizeObserver)
+    await nextTick()
+
+    expect(anchor.getAttribute('data-snap')).toBe('true')
+    // 390 - 12 - 134 = 244px
+    expect(anchor.style.transform).toBe('translate3d(244px, 0, 0)')
+
+    await vi.advanceTimersByTimeAsync(40)
+    await nextTick()
+    expect(anchor.getAttribute('data-snap')).toBe('false')
+  }
+  finally {
+    window.ResizeObserver = OriginalResizeObserver
+  }
+})
+
+it('seekHint 与 Loading 样式均将 @variant motion-reduce 嵌套在选择器内以支持局部子树降动效', () => {
+  const seekHintCss = readFileSync(resolve(import.meta.dirname, '../SeekHint.module.css'), 'utf8')
+  const loadingCss = readFileSync(resolve(import.meta.dirname, '../../Loading/style.module.css'), 'utf8')
+  expect(seekHintCss).not.toMatch(/^@variant motion-reduce/m)
+  expect(loadingCss).not.toMatch(/^@variant motion-reduce/m)
+  expect(seekHintCss).toMatch(/\.seek-hint-pill\[data-fading='true'\][\s\S]*animation:\s*none/)
 })

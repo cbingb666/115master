@@ -1,5 +1,6 @@
 import type { PropType, Ref } from 'vue'
 import type { usePipProgress } from '../../hooks/pictureInPicture/usePipProgress'
+import type { SeekFeedback } from '../../hooks/useSeekFeedback'
 import { format, number } from '@115master/utils'
 import { computed, defineComponent, onScopeDispose, shallowRef, watch } from 'vue'
 import { usePlayerContext } from '../../hooks/usePlayerProvide'
@@ -65,6 +66,7 @@ export default defineComponent({
     const snap = shallowRef(true)
     let snapFrame: ScheduledFrame | undefined
     let measureFrame: ScheduledFrame | undefined
+    let lastLayoutKey = ''
 
     const viewport = computed(() =>
       props.pip
@@ -110,7 +112,23 @@ export default defineComponent({
       )
     })
 
-    const feedback = computed(() => suppressed.value ? null : seekFeedback?.message.value ?? null)
+    /** 仅允许活跃态或当前宿主已挂载的同 sequence 进入退场帧，阻止抑制解除或切回主窗时首次挂载退场中“幽灵胶囊”。 */
+    const feedback = shallowRef<SeekFeedback | null>(null)
+    watch(
+      [suppressed, () => seekFeedback?.message.value ?? null],
+      ([isSuppressed, next]) => {
+        if (isSuppressed || !next) {
+          feedback.value = null
+          return
+        }
+        if (next.fading && feedback.value?.sequence !== next.sequence) {
+          feedback.value = null
+          return
+        }
+        feedback.value = next
+      },
+      { flush: 'sync', immediate: true },
+    )
 
     const value = computed(() => {
       const current = feedback.value
@@ -181,6 +199,16 @@ export default defineComponent({
       }
     }
 
+    function readLayoutKey() {
+      const player = viewport.value
+      if (!player)
+        return ''
+      const rect = player.getBoundingClientRect()
+      const wrapperRect = trackWrapper.value?.getBoundingClientRect()
+      const trackWidth = wrapperRect ? Math.round(wrapperRect.width) : 0
+      return `${Math.round(rect.width)}x${Math.round(rect.height)}:${trackWidth}`
+    }
+
     function measureTrack(playerRect: DOMRect, pillHeight: number) {
       const { immersiveBottom, controlsGap, trackHeight } = metrics.value
       const wrapper = trackWrapper.value
@@ -192,7 +220,16 @@ export default defineComponent({
       const barTop = trackBar
         ? trackBar.getBoundingClientRect().top
         : wrapperRect.top + (wrapperRect.height - trackHeight) / 2
-      const rawBottom = Math.max(immersiveBottom, Math.round(playerRect.bottom - barTop) + controlsGap)
+      let anchorTop = barTop
+
+      // compact 单行布局下 8px 轨道与 50px 同排按钮垂直居中，抬升至同排顶边之上以避免首尾区间重叠。
+      if (!props.pip && rootProps.progressBarLayout === 'compact') {
+        const transportRect = controls.transportRef?.value?.getBoundingClientRect()
+        if (transportRect && transportRect.width > 0 && wrapperRect.width < transportRect.width - 1)
+          anchorTop = Math.min(barTop, transportRect.top)
+      }
+
+      const rawBottom = Math.max(immersiveBottom, Math.round(playerRect.bottom - anchorTop) + controlsGap)
       const maxBottom = playerRect.height > 0
         ? Math.max(immersiveBottom, Math.round(playerRect.height - pillHeight - PIP_TOP_CLEARANCE))
         : rawBottom
@@ -217,6 +254,7 @@ export default defineComponent({
       const pillWidth = pill.offsetWidth || pillRect.width
       const pillHeight = pill.offsetHeight || pillRect.height || (props.pip ? 24 : 28)
       const track = measureTrack(playerRect, pillHeight)
+      lastLayoutKey = readLayoutKey()
       left.value = computeSeekHintLeft({
         viewportWidth: playerRect.width,
         trackLeft: track.trackLeft,
@@ -226,6 +264,25 @@ export default defineComponent({
         edgeGap: metrics.value.edgeGap,
       })
       bottom.value = track.bottom
+    }
+
+    function snapPosition() {
+      cancelSnapFrame()
+      snap.value = true
+      updatePosition()
+      const host = getHostWindow()
+      snapFrame = {
+        host,
+        id: host.requestAnimationFrame(() => {
+          snapFrame = {
+            host,
+            id: host.requestAnimationFrame(() => {
+              snapFrame = undefined
+              snap.value = false
+            }),
+          }
+        }),
+      }
     }
 
     function schedulePosition() {
@@ -241,17 +298,46 @@ export default defineComponent({
       }
     }
 
+    function handleLayoutResize() {
+      if (!feedback.value)
+        return
+      const nextKey = readLayoutKey()
+      if (lastLayoutKey && nextKey && nextKey !== lastLayoutKey) {
+        snapPosition()
+        return
+      }
+      schedulePosition()
+    }
+
     watch(
-      [viewport, trackWrapper, pillRef],
+      [viewport, trackWrapper, () => props.pip ? null : controls.transportRef?.value ?? null],
       (targets, _, onCleanup) => {
+        const host = getHostWindow()
+        host.addEventListener('resize', handleLayoutResize)
+        const Observer = host.ResizeObserver
+        const observer = Observer ? new Observer(handleLayoutResize) : undefined
+        if (observer) {
+          for (const el of targets) {
+            if (el)
+              observer.observe(el, { box: 'border-box' })
+          }
+        }
+        onCleanup(() => {
+          host.removeEventListener('resize', handleLayoutResize)
+          observer?.disconnect()
+        })
+      },
+      { flush: 'post', immediate: true },
+    )
+
+    watch(
+      pillRef,
+      (el, _, onCleanup) => {
         const Observer = getHostWindow().ResizeObserver
-        if (!Observer)
+        if (!el || !Observer)
           return
         const observer = new Observer(schedulePosition)
-        for (const el of targets) {
-          if (el)
-            observer.observe(el, { box: 'border-box' })
-        }
+        observer.observe(el, { box: 'border-box' })
         onCleanup(() => observer.disconnect())
       },
       { flush: 'post', immediate: true },
@@ -262,25 +348,11 @@ export default defineComponent({
       () => feedback.value !== null,
       (visible, previous) => {
         if (visible && !previous) {
-          cancelSnapFrame()
-          snap.value = true
-          updatePosition()
-          const host = getHostWindow()
-          snapFrame = {
-            host,
-            id: host.requestAnimationFrame(() => {
-              snapFrame = {
-                host,
-                id: host.requestAnimationFrame(() => {
-                  snapFrame = undefined
-                  snap.value = false
-                }),
-              }
-            }),
-          }
+          snapPosition()
         }
         else if (!visible) {
           cancelSnapFrame()
+          lastLayoutKey = ''
           snap.value = true
         }
       },
@@ -294,6 +366,7 @@ export default defineComponent({
         timeText,
         metrics,
         trackWrapper,
+        () => rootProps.progressBarLayout,
         () => props.pip ? props.pip.controlsVisible.value : controls.visible.value,
         () => feedback.value?.sequence,
       ],

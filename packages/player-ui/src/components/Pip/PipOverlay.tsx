@@ -197,7 +197,9 @@ export default defineComponent({
     }, { flush: 'post' })
     onScopeDispose(() => {
       ctx.eventMitt?.off(EVENTS.SEEKING, triggerImmersiveProgress)
-      releaseLongPress()
+      if (ctx.playbackRate?.fastForward.value)
+        ctx.playbackRate.stopLongPressFastForward()
+      ctx.seekFeedback?.clear()
       clearImmersiveProgress()
       timerHost.clearTimeout(idleTimer)
       timerHost.clearTimeout(playTimer)

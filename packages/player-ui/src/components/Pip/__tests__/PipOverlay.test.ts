@@ -12,6 +12,7 @@ import { usePlayerAudio } from '../../../hooks/usePlayerAudio'
 import { PlayerSymbol } from '../../../hooks/usePlayerProvide'
 import { RATE_FEEDBACK_EXIT_MS, SEEK_FEEDBACK_EXIT_MS, SEEK_FEEDBACK_HOLD_MS, useSeekFeedback } from '../../../hooks/useSeekFeedback'
 import ControlBar from '../../Controls/ControlBar'
+import SeekHint from '../../Controls/SeekHint'
 import Loading from '../../Loading'
 import PipOverlay from '../PipOverlay'
 
@@ -158,7 +159,7 @@ function mount(options: boolean | { withMain?: boolean, withFeedback?: boolean, 
           : null
         const nodes = []
         if (withMain)
-          nodes.push(h(PopupHost, () => [h(ControlBar, null, { actions: () => '文件任务操作' }), pip]))
+          nodes.push(h(PopupHost, () => [h(ControlBar, null, { actions: () => '文件任务操作' }), withFeedback ? h(SeekHint) : null, pip]))
         else
           nodes.push(pip)
         if (withLoading)
@@ -179,6 +180,7 @@ function mount(options: boolean | { withMain?: boolean, withFeedback?: boolean, 
   return {
     core,
     ctx,
+    context,
     eventMitt,
     mediaId,
     effectiveRate,
@@ -542,6 +544,27 @@ it('画中画内长按快进原地切换为 3× 倍速，松手与小窗失焦�
   pipWindow.dispatchEvent(new Event('blur'))
   await nextTick()
   expect(effectiveRate.value).toBe(1)
+})
+
+it('画中画内长按 3× 倍速期间直接关闭小窗，主窗口恢复原速且绝不闪现幽灵 3× 胶囊', async () => {
+  const { context, effectiveRate, host, overlayHost, pipWindow, showPip, target } = mount({ withMain: true, withFeedback: true })
+  key(pipWindow, 'ArrowRight', { repeat: true })
+  await nextTick()
+  expect(effectiveRate.value).toBe(3)
+  expect(target.querySelector('[data-app-player-seek-hint]')?.textContent).toContain('3× 倍速')
+  expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
+
+  // 模拟直接关闭 Document PiP 窗口或点击返回主窗口
+  showPip.value = false
+  overlayHost.value = null
+  await nextTick()
+  expect(effectiveRate.value).toBe(1)
+  expect(context.seekFeedback.message.value).toBeNull()
+  expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
+
+  await vi.advanceTimersByTimeAsync(RATE_FEEDBACK_EXIT_MS)
+  await nextTick()
+  expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
 })
 
 it('画中画内快捷键寻址遵循 300ms 缓冲延迟，切集冷启动 0ms 立即显三点', async () => {

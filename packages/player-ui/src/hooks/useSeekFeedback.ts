@@ -81,5 +81,5 @@ export function useSeekFeedback(mediaId: () => string) {
 
   watch(mediaId, clear)
   onScopeDispose(clear)
-  return { message, show, hold, release }
+  return { message, show, hold, release, clear }
 }
