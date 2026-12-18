@@ -1,6 +1,6 @@
 import { DndRoot, ModalHost, PopupHost, Watermark } from '@115master/ui'
 import { GM_info } from 'vite-plugin-monkey/dist/client'
-import { computed, defineComponent, onErrorCaptured, onUnmounted, provide, ref } from 'vue'
+import { computed, defineComponent, onErrorCaptured, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import DriveHistoryHost from '@/app/DriveHistoryHost'
 import { appModal } from '@/app/modal'
@@ -26,7 +26,10 @@ const App = defineComponent({
     const route = useRoute()
     const ready = ref(false)
     provide(spaceReadyKey, ready)
-    onUnmounted(startPendingHistoryBootSync())
+    watch(() => route.name === 'login', (login, _, onCleanup) => {
+      if (!login)
+        onCleanup(startPendingHistoryBootSync())
+    }, { immediate: true, flush: 'sync' })
     const showTasks = computed(() => route.name !== 'login' && route.name !== 'mcp')
     const scriptName = GM_info?.script?.name
 

@@ -1,7 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, CollectionSelectionBatch, InputHandle, ResponsiveMenuTrigger } from '@115master/ui'
 import type { FileListViewportHandle, FileListViewportItem } from '@/components/FileList/FileListViewport'
-import { ActionMenu, Button, Dialog, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Loading, Pagination, ResponsiveMenu, SelectionHeader, StatusFeedback, Tooltip, useCollectionSelection, useModalMonitor } from '@115master/ui'
+import { ActionMenu, Button, Dialog, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Loading, Pagination, ResponsiveMenu, SelectionHeader, StatusFeedback, useCollectionSelection, useModalMonitor } from '@115master/ui'
 import { useStorage } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, triggerRef, useId, watch } from 'vue'
 import { useSpaceReady } from '@/app/spaceReady'
@@ -9,6 +9,7 @@ import ActionBar from '@/components/ActionBar/ActionBar'
 import FileListViewport from '@/components/FileList/FileListViewport'
 import FileViewType from '@/components/FileViewType/FileViewType'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
+import LocationRefresh from '@/components/LocationCapsule/LocationRefresh'
 import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { useAppCompact } from '@/hooks/useAppCompact'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
@@ -379,13 +380,7 @@ const TrashContent = defineComponent({
                 <HeaderStart>
                   <LocationCapsule
                     v-slots={{
-                      actions: () => (
-                        <Tooltip content="刷新回收站">
-                          <Button variant="ghost" size="sm" shape="circle" aria-label="刷新回收站" class="enabled:ui-text-muted enabled:hover:text-base-content enabled:focus-visible:text-base-content" disabled={locked.value} onClick={() => load()}>
-                            <Icon name={I.RESTART} size="sm" aria-hidden="true" />
-                          </Button>
-                        </Tooltip>
-                      ),
+                      actions: () => <LocationRefresh label="刷新回收站" disabled={locked.value} onRefresh={() => load()} />,
                     }}
                   >
                     <div class="flex min-h-8 min-w-0 items-center gap-2 pr-1.5 pl-2 pointer-coarse:pr-0">

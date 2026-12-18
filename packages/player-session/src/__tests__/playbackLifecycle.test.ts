@@ -212,7 +212,9 @@ it.each(['replace', 'clear', 'unmount'])('%s 使尚未完成的跳转返回取�
   const seek = deferred()
   adapter.seek.mockReturnValueOnce(seek.promise)
   const core = session.playerCore.value!
+  expect(core.seekRequested).toBe(false)
   const pending = core.seek(42)
+  expect(core.seekRequested).toBe(true)
   expect(adapter.seek).toHaveBeenCalledExactlyOnceWith(42)
 
   try {

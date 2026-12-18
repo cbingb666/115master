@@ -5,7 +5,7 @@ import { Drive115Error, Drive115ErrorCode } from '../../core/error.ts'
 import { URL_115 } from '../../share/constant.ts'
 import { BaseApiClient } from '../base.ts'
 import { SCORE_FILES_BATCH_SIZE } from './req.ts'
-import { FileInfoResponseSchema } from './schema.ts'
+import { DeleteVideoHistoryResponseSchema, FileInfoResponseSchema, VideoHistoryResponseSchema } from './schema.ts'
 
 export interface GetFilesHistoryOptions {
   signal?: AbortSignal
@@ -163,7 +163,36 @@ export class FileApiClient extends BaseApiClient {
     return this.getFilesWithFallback(params)
   }
 
-  /** 获取播放历史 */
+  /** 仅列出 Web 视频历史事件，分页偏移量按原始行数推进。 */
+  async getVideoHistory({ offset, limit }: Req.GetVideoHistory, signal?: AbortSignal): Promise<Drive115Response<Res.VideoHistory>> {
+    return this.handle<Res.VideoHistory>(
+      this.fetchRequest.get(new URL('/history/list', URL_115.WEB_API).href, {
+        params: { type: 3, offset, limit },
+        signal,
+      }),
+      VideoHistoryResponseSchema,
+      { signal },
+    )
+  }
+
+  /** 只删除指定的视频历史事件。id 对应 history/list 的 id，不能使用 file_id。 */
+  async deleteVideoHistory(eventIds: readonly string[], signal?: AbortSignal) {
+    signal?.throwIfAborted()
+    const ids = Array.isArray(eventIds) ? [...new Set(eventIds)] : []
+    if (!ids.length || ids.some(id => typeof id !== 'string' || !/^[1-9]\d*$/.test(id)))
+      throw new Drive115Error('播放记录 ID 无效', Drive115ErrorCode.Unknown)
+
+    return this.handle(
+      this.fetchRequest.post(new URL('/history/delete', URL_115.WEB_API).href, {
+        data: { id: ids.join(','), type: 3, with_file: 0 },
+        signal,
+      }),
+      DeleteVideoHistoryResponseSchema,
+      { signal },
+    )
+  }
+
+  /** 获取单个文件的播放断点 */
   async getFilesHistory(
     params: Req.GetFilesHistory,
     options?: GetFilesHistoryOptions,

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   load: vi.fn(),
   pending: vi.fn(),
   screen: { ready: true, busy: false },
+  historySync: { start: vi.fn(), stop: vi.fn() },
 }))
 mocks.route = reactive(mocks.route)
 mocks.screen = reactive(mocks.screen)
@@ -79,7 +80,10 @@ vi.mock('@/app/DriveHistoryHost', async () => {
   }
 })
 vi.mock('@/pages/video/data/historySync', () => ({
-  startPendingHistoryBootSync: () => () => {},
+  startPendingHistoryBootSync: () => {
+    mocks.historySync.start()
+    return mocks.historySync.stop
+  },
 }))
 
 vi.mock('@/app/modal', () => ({ appModal: {} }))
@@ -138,6 +142,8 @@ beforeEach(() => {
   })
   mocks.pending.mockReturnValue(false)
   mocks.load.mockReset()
+  mocks.historySync.start.mockReset()
+  mocks.historySync.stop.mockReset()
 })
 
 afterEach(() => {
@@ -306,4 +312,32 @@ it('hides task entries and windows when returning to login and restores them aft
   mocks.route.name = 'drive'
   await nextTick()
   expect(tasks()).toHaveLength(4)
+})
+
+it('skips pending history boot sync on login and toggles it across route transitions', async () => {
+  mocks.route.name = 'login'
+  const host = document.createElement('div')
+  const app = createApp(App)
+  app.mount(host)
+  apps.push(app)
+
+  expect(mocks.historySync.start).not.toHaveBeenCalled()
+  expect(mocks.historySync.stop).not.toHaveBeenCalled()
+
+  mocks.route.name = 'drive'
+  expect(mocks.historySync.start).toHaveBeenCalledTimes(1)
+  expect(mocks.historySync.stop).not.toHaveBeenCalled()
+
+  mocks.route.name = 'video'
+  expect(mocks.historySync.start).toHaveBeenCalledTimes(1)
+  expect(mocks.historySync.stop).not.toHaveBeenCalled()
+
+  mocks.route.name = 'login'
+  expect(mocks.historySync.stop).toHaveBeenCalledTimes(1)
+
+  mocks.route.name = 'drive'
+  expect(mocks.historySync.start).toHaveBeenCalledTimes(2)
+
+  apps.pop()?.unmount()
+  expect(mocks.historySync.stop).toHaveBeenCalledTimes(2)
 })

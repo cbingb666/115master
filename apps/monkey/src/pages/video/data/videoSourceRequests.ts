@@ -1,6 +1,8 @@
 import type { Api } from '@115master/drive115'
 import { Core } from '@115master/drive115'
+import { watch } from 'vue'
 import { drive115, handleDrive115Error } from '@/utils/drive115Instance'
+import { historyAccount, historySessionSignal } from './historyAccount'
 
 type RequestMode = 'playback' | 'preview' | 'prefetch'
 
@@ -152,7 +154,7 @@ function createSourceRequests<T>(
         controller.signal.throwIfAborted()
         const completedAt = Date.now()
         const expiresAt = expiration(value, completedAt)
-        if (expiresAt > completedAt) {
+        if (expiresAt > completedAt && requests.get(pickCode) === request) {
           cache.delete(pickCode)
           cache.set(pickCode, { value, expiresAt })
           const oldest = cache.keys().next().value
@@ -161,6 +163,8 @@ function createSourceRequests<T>(
         }
         return value
       }).catch((cause: unknown) => {
+        if (requests.get(pickCode) !== request)
+          throw cause
         const error = Core.toDrive115Error(cause)
         recordCooldown(error)
         if (error.action === 'relogin' || error.action === 'verify') {
@@ -172,19 +176,22 @@ function createSourceRequests<T>(
         throw cause
       }).finally(() => {
         clearTimeout(timeout)
-        if (requests.get(pickCode) === request)
+        if (requests.get(pickCode) === request) {
           requests.delete(pickCode)
-        if (prefetch)
-          prefetchRunning = false
+          if (prefetch)
+            prefetchRunning = false
+        }
       }),
     }
     requests.set(pickCode, request)
     return join(request, signal)
   }
 
-  function clear() {
-    for (const request of requests.values())
-      request.controller.abort()
+  function clear(cancel = true) {
+    if (cancel) {
+      for (const request of requests.values())
+        request.controller.abort()
+    }
     requests.clear()
     cache.clear()
     opening = undefined
@@ -220,8 +227,15 @@ export const hlsSourceRequests = createSourceRequests<Api.VideoApi.Model.M3u8Ite
   (list, now) => list.length ? now + CACHE_TTL : now,
 )
 
-export function clearVideoSourceRequests() {
-  originalSourceRequests.clear()
-  hlsSourceRequests.clear()
+export function clearVideoSourceRequests(cancel = true) {
+  originalSourceRequests.clear(cancel)
+  hlsSourceRequests.clear(cancel)
   authPause = undefined
+  prefetchRunning = false
 }
+
+watch(() => historyAccount.value?.signal ?? historySessionSignal.value, () => clearVideoSourceRequests(), { flush: 'sync' })
+watch(historyAccount, (account, previous) => {
+  if (account && !previous)
+    clearVideoSourceRequests(false)
+}, { flush: 'sync' })

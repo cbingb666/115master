@@ -65,6 +65,7 @@ const FileItemVideoPreview = defineComponent({
   name: 'FileItemVideoPreview',
   props: {
     pickCode: { type: String, required: true },
+    fileId: String,
     filename: { type: String, required: true },
     duration: Number,
     enabled: Boolean,
@@ -154,7 +155,7 @@ const FileItemVideoPreview = defineComponent({
       }
 
       try {
-        const catalog = await loadVideoSources(session.pickCode, signal, mode === 'hover' ? 'preview' : 'playback')
+        const catalog = await loadVideoSources(session.pickCode, signal, mode === 'hover' ? 'preview' : 'playback', props.fileId)
         if (!catalog.list.length) {
           fail(session)
           return false
@@ -355,8 +356,8 @@ const FileItemVideoPreview = defineComponent({
       cover.value?.querySelector<HTMLButtonElement>('button[data-video-preview-control]')?.focus({ preventScroll: true })
     }
 
-    watch([interactive, () => props.scope, () => props.pickCode, reducedMotion], ([enabled, scope, pickCode, reduce], [, previousScope, previousPickCode]) => {
-      if (!enabled || scope !== previousScope || pickCode !== previousPickCode) {
+    watch([interactive, () => props.scope, () => props.pickCode, () => props.fileId, reducedMotion], ([enabled, scope, pickCode, fileId, reduce], [, previousScope, previousPickCode, previousId]) => {
+      if (!enabled || scope !== previousScope || pickCode !== previousPickCode || fileId !== previousId) {
         positionPending.value = false
         entryPointer.value = undefined
         controlFocused.value = false

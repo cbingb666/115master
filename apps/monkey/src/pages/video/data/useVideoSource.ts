@@ -55,6 +55,7 @@ export function invalidateVideoSources(pickCode: string) {
 
 async function readSource(kind: SourceKind, pickCode: string, signal: AbortSignal, mode: SourceMode, options?: {
   takeOpen?: boolean
+  expectedFileId?: string
 }): Promise<SourceResult> {
   try {
     if (kind === 'hls') {
@@ -74,6 +75,10 @@ async function readSource(kind: SourceKind, pickCode: string, signal: AbortSigna
     const opening = options?.takeOpen ? originalSourceRequests.takeOpen(pickCode) : undefined
     const download = await (opening ?? originalSourceRequests.get(pickCode, mode, signal))
     signal.throwIfAborted()
+    if (options?.expectedFileId && download.file_id !== undefined && download.file_id !== options.expectedFileId) {
+      originalSourceRequests.invalidate(pickCode)
+      throw new Error('原画文件与当前视频不符')
+    }
     if (!download.url.url)
       throw new Error('原画地址为空')
     if (download.url.auth_cookie) {
@@ -107,9 +112,9 @@ function combineSources(original: SourceResult, hls: SourceResult) {
   return { list, error }
 }
 
-export async function loadVideoSources(pickCode: string, signal: AbortSignal, mode: SourceMode) {
+export async function loadVideoSources(pickCode: string, signal: AbortSignal, mode: SourceMode, expectedFileId?: string) {
   const [original, hls] = await Promise.all([
-    readSource('original', pickCode, signal, mode),
+    readSource('original', pickCode, signal, mode, { expectedFileId }),
     readSource('hls', pickCode, signal, mode),
   ])
   signal.throwIfAborted()
@@ -142,6 +147,7 @@ export function useDataVideoSources() {
     quality = 0,
     onReady?: () => void,
     beforeOriginal?: (signal: AbortSignal) => Promise<void>,
+    expectedFileId?: string,
   ) {
     clear()
     const current = new AbortController()
@@ -164,7 +170,7 @@ export function useDataVideoSources() {
     }
 
     const preferred = preferredVideoSourceKind(quality)
-    const original = readSource('original', pickCode, signal, 'playback', { takeOpen: true })
+    const original = readSource('original', pickCode, signal, 'playback', { takeOpen: true, expectedFileId })
     const hls = readSource('hls', pickCode, signal, 'playback', { takeOpen: true })
     const first = await (preferred === 'original' ? original : hls)
     if (signal.aborted)

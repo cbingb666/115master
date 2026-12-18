@@ -1,7 +1,10 @@
+import type { HistoryAccount } from './historyAccount'
 import { Core } from '@115master/drive115'
+import { z } from 'zod'
+import { randomUUID } from '@/utils/randomUUID'
 
-export const PENDING_STORAGE_KEY = '115_master_video_history_pending_v1'
-export const SYNC_STATE_STORAGE_KEY = '115_master_video_history_sync_state_v1'
+export const PENDING_STORAGE_KEY = '115_master_video_history_pending_v2:'
+export const SYNC_STATE_STORAGE_KEY = '115_master_video_history_sync_state_v2:'
 export const PENDING_MAX_ENTRIES = 50
 export const PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -9,11 +12,26 @@ const RATE_LIMIT_BACKOFF_MS = [60_000, 300_000, 900_000] as const
 const DEFAULT_BACKOFF_MS = [15_000, 60_000, 300_000] as const
 const AUTH_COOLDOWN_MS = 300_000
 
-export interface PendingHistoryEntry {
-  readonly pickCode: string
+export interface RemoteHistory {
   readonly time: number
-  readonly updatedAt: number
+  readonly done: boolean
+  readonly addTimeSec?: number
 }
+
+const pendingSchema = z.object({
+  id: z.string().min(1),
+  pickCode: z.string().min(1),
+  time: z.int().nonnegative(),
+  updatedAt: z.int().positive(),
+  confirmedPredecessor: z.literal(true).optional(),
+  base: z.object({
+    time: z.int().nonnegative(),
+    done: z.boolean(),
+    addTimeSec: z.int().positive().optional(),
+  }),
+})
+
+export type PendingHistoryEntry = z.infer<typeof pendingSchema>
 
 export type CooldownKind = 'rate' | 'auth' | 'transient'
 
@@ -55,15 +73,16 @@ function readJson(key: string): unknown {
   }
 }
 
-function writeJson(key: string, value: unknown): void {
+function writeJson(key: string, value: unknown): boolean {
   const storage = getStorage()
   if (!storage)
-    return
+    return false
   try {
     storage.setItem(key, JSON.stringify(value))
+    return true
   }
   catch {
-    // 忽略 QuotaExceededError / SecurityError，避免阻塞播放
+    return false
   }
 }
 
@@ -75,78 +94,108 @@ function parseNonNegativeNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
 }
 
-function parsePendingEntry(raw: unknown): PendingHistoryEntry | null {
-  if (!isRecord(raw))
-    return null
-  const pickCode = typeof raw.pickCode === 'string' ? raw.pickCode.trim() : ''
-  const time = parseNonNegativeNumber(raw.time)
-  const updatedAt = parseNonNegativeNumber(raw.updatedAt)
-  if (!pickCode || time === null || updatedAt === null || updatedAt <= 0)
-    return null
+export function tryAcquireStorageLease(key: string) {
+  const existing = readJson(key)
+  if (isRecord(existing) && typeof existing.until === 'number' && existing.until > Date.now())
+    return
+  const id = randomUUID()
+  function renew() {
+    writeJson(key, { id, until: Date.now() + 90_000 })
+  }
+  function held() {
+    const lock = readJson(key)
+    return isRecord(lock) && lock.id === id && typeof lock.until === 'number' && lock.until > Date.now()
+  }
+  renew()
+  if (!held())
+    return
+  const timer = setInterval(() => {
+    if (held())
+      renew()
+    else
+      clearInterval(timer)
+  }, 30_000)
   return {
-    pickCode,
-    time: Math.floor(time),
-    updatedAt,
+    held,
+    release() {
+      clearInterval(timer)
+      if (held()) {
+        try {
+          getStorage()?.removeItem(key)
+        }
+        catch {}
+      }
+    },
   }
 }
 
-function normalizePendingEntries(raw: unknown, now: number): PendingHistoryEntry[] {
-  const items: unknown[] = Array.isArray(raw)
-    ? raw
-    : isRecord(raw)
-      ? Object.values(raw)
-      : []
+function pendingKey(uid: string, pickCode: string) {
+  return `${PENDING_STORAGE_KEY}${uid}:${pickCode}`
+}
 
-  const latestByPickCode = new Map<string, PendingHistoryEntry>()
-  for (const item of items) {
-    const entry = parsePendingEntry(item)
-    if (!entry)
+function storageKeys(prefix: string) {
+  try {
+    return Object.keys(getStorage() ?? {}).filter(key => key.startsWith(prefix))
+  }
+  catch {
+    return []
+  }
+}
+
+export function hasPendingHistories() {
+  return storageKeys(PENDING_STORAGE_KEY).length > 0
+}
+
+function readEntry(key: string) {
+  return pendingSchema.safeParse(readJson(key)).data
+}
+
+export function listPendingHistories(uid: string, now = Date.now()): PendingHistoryEntry[] {
+  const entries: PendingHistoryEntry[] = []
+  for (const key of storageKeys(pendingKey(uid, ''))) {
+    const entry = readEntry(key)
+    if (!entry || key !== pendingKey(uid, entry.pickCode))
       continue
     if (now - entry.updatedAt > PENDING_TTL_MS)
-      continue
-    const existing = latestByPickCode.get(entry.pickCode)
-    if (!existing || entry.updatedAt >= existing.updatedAt)
-      latestByPickCode.set(entry.pickCode, entry)
+      removePendingIfIdMatches(uid, entry)
+    else
+      entries.push(entry)
   }
-
-  return [...latestByPickCode.values()]
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, PENDING_MAX_ENTRIES)
+  entries.sort((a, b) => b.updatedAt - a.updatedAt)
+  for (const excess of entries.splice(PENDING_MAX_ENTRIES))
+    removePendingIfIdMatches(uid, excess)
+  return entries
 }
 
-export function listPendingHistories(now = Date.now()): PendingHistoryEntry[] {
-  return normalizePendingEntries(readJson(PENDING_STORAGE_KEY), now)
+export function getPendingHistory(uid: string, pickCode: string, now = Date.now()) {
+  const entry = readEntry(pendingKey(uid, pickCode))
+  return entry?.pickCode === pickCode && now - entry.updatedAt <= PENDING_TTL_MS ? entry : undefined
 }
 
-export function getPendingHistory(pickCode: string, now = Date.now()): PendingHistoryEntry | undefined {
-  if (!pickCode)
-    return undefined
-  return listPendingHistories(now).find(entry => entry.pickCode === pickCode)
-}
-
-export function upsertPendingHistory(entry: PendingHistoryEntry, now = Date.now()): void {
-  const normalized = parsePendingEntry(entry)
-  if (!normalized)
+export function upsertPendingHistory(uid: string, entry: PendingHistoryEntry, now = Date.now()) {
+  if (!pendingSchema.safeParse(entry).success || now - entry.updatedAt > PENDING_TTL_MS)
     return
-  const existing = listPendingHistories(now)
-  const next = normalizePendingEntries([...existing, normalized], now)
-  writeJson(PENDING_STORAGE_KEY, next)
+  const existing = getPendingHistory(uid, entry.pickCode, now)
+  if (existing && existing.updatedAt > entry.updatedAt)
+    return
+  if (!writeJson(pendingKey(uid, entry.pickCode), entry)) {
+    if (existing)
+      removePendingIfIdMatches(uid, existing)
+    return 'memory'
+  }
+  if (!existing)
+    listPendingHistories(uid, now)
+  return 'stored'
 }
 
-export function removePendingHistory(pickCode: string, now = Date.now(), maxUpdatedAt?: number): void {
-  if (!pickCode)
+export function removePendingIfIdMatches(uid: string, entry: PendingHistoryEntry): void {
+  const key = pendingKey(uid, entry.pickCode)
+  if (readEntry(key)?.id !== entry.id)
     return
-  const entries = listPendingHistories(now)
-  const next = entries.filter((entry) => {
-    if (entry.pickCode !== pickCode)
-      return true
-    if (maxUpdatedAt !== undefined && entry.updatedAt > maxUpdatedAt)
-      return true
-    return false
-  })
-  if (next.length === entries.length)
-    return
-  writeJson(PENDING_STORAGE_KEY, next)
+  try {
+    getStorage()?.removeItem(key)
+  }
+  catch {}
 }
 
 function parseCooldownKind(value: unknown): CooldownKind | null {
@@ -158,35 +207,50 @@ function pickBackoffMs(steps: readonly [number, ...number[]], consecutiveFailure
   return steps[index] ?? steps[0]
 }
 
-export function readSyncState(): SharedSyncState {
-  const raw = readJson(SYNC_STATE_STORAGE_KEY)
-  if (!isRecord(raw))
-    return DEFAULT_SYNC_STATE
+const volatileSyncState = new WeakMap<HistoryAccount, SharedSyncState>()
 
-  return {
+export function readSyncState(owner: string | HistoryAccount): SharedSyncState {
+  const uid = typeof owner === 'string' ? owner : owner.uid
+  const fallback = typeof owner === 'string' ? undefined : volatileSyncState.get(owner)
+  const raw = readJson(SYNC_STATE_STORAGE_KEY + uid)
+  if (!isRecord(raw))
+    return fallback ?? DEFAULT_SYNC_STATE
+
+  const stored = {
     lastWriteAt: parseNonNegativeNumber(raw.lastWriteAt) ?? 0,
     cooldownUntil: parseNonNegativeNumber(raw.cooldownUntil) ?? 0,
     consecutiveFailures: Math.floor(parseNonNegativeNumber(raw.consecutiveFailures) ?? 0),
     cooldownKind: parseCooldownKind(raw.cooldownKind),
   }
+  if (!fallback)
+    return stored
+  return {
+    ...(stored.cooldownUntil > fallback.cooldownUntil ? stored : fallback),
+    lastWriteAt: Math.max(stored.lastWriteAt, fallback.lastWriteAt),
+  }
 }
 
-function writeSyncState(state: SharedSyncState): SharedSyncState {
-  writeJson(SYNC_STATE_STORAGE_KEY, state)
+function writeSyncState(account: HistoryAccount, state: SharedSyncState): SharedSyncState {
+  if (writeJson(SYNC_STATE_STORAGE_KEY + account.uid, state))
+    volatileSyncState.delete(account)
+  else
+    volatileSyncState.set(account, state)
   return state
 }
 
-export function recordWriteStarted(now = Date.now()): SharedSyncState {
-  const prev = readSyncState()
-  return writeSyncState({
+export function recordWriteStarted(account: HistoryAccount, now = Date.now()): SharedSyncState {
+  const prev = readSyncState(account)
+  return writeSyncState(account, {
     ...prev,
     lastWriteAt: now,
   })
 }
 
-export function recordWriteSucceeded(now = Date.now()): SharedSyncState {
-  const prev = readSyncState()
-  return writeSyncState({
+export function recordWriteSucceeded(account: HistoryAccount, now = Date.now()): SharedSyncState {
+  const prev = readSyncState(account)
+  if (prev.cooldownUntil > now)
+    return prev
+  return writeSyncState(account, {
     lastWriteAt: Math.max(prev.lastWriteAt, now),
     cooldownUntil: 0,
     consecutiveFailures: 0,
@@ -194,11 +258,11 @@ export function recordWriteSucceeded(now = Date.now()): SharedSyncState {
   })
 }
 
-export function clearAuthCooldown(): SharedSyncState {
-  const prev = readSyncState()
+export function clearAuthCooldown(account: HistoryAccount): SharedSyncState {
+  const prev = readSyncState(account)
   if (prev.cooldownKind !== 'auth')
     return prev
-  return writeSyncState({
+  return writeSyncState(account, {
     lastWriteAt: prev.lastWriteAt,
     cooldownUntil: 0,
     consecutiveFailures: 0,
@@ -235,15 +299,16 @@ export function computeCooldownMs(error: unknown, consecutiveFailures: number): 
 }
 
 export function recordWriteFailed(
+  account: HistoryAccount,
   error: unknown,
   now = Date.now(),
 ): { state: SharedSyncState, cooldownMs: number } {
-  const prev = readSyncState()
+  const prev = readSyncState(account)
   const consecutiveFailures = prev.consecutiveFailures + 1
   const { cooldownMs, cooldownKind } = classifyFailure(error, consecutiveFailures)
   const nextCooldownUntil = now + cooldownMs
   const keepPrevRate = prev.cooldownKind === 'rate' && prev.cooldownUntil > nextCooldownUntil
-  const state = writeSyncState({
+  const state = writeSyncState(account, {
     lastWriteAt: prev.lastWriteAt,
     cooldownUntil: Math.max(prev.cooldownUntil, nextCooldownUntil),
     consecutiveFailures,
@@ -252,20 +317,20 @@ export function recordWriteFailed(
   return { state, cooldownMs }
 }
 
-export function resolveInitialHistory(
-  remote: { time: number, addTimeSec: number },
-  pending: PendingHistoryEntry | undefined,
-): { lastTime: number, shouldSyncPending: boolean } {
-  const remoteTime = Number.isFinite(remote.time) && remote.time >= 0 ? Math.floor(remote.time) : 0
-  const remoteAddTimeSec = Number.isFinite(remote.addTimeSec) && remote.addTimeSec > 0 ? remote.addTimeSec : 0
-  if (pending && (remoteAddTimeSec <= 0 || pending.updatedAt > remoteAddTimeSec * 1000)) {
-    return {
-      lastTime: Math.max(0, Math.floor(pending.time)),
-      shouldSyncPending: true,
-    }
+export function comparePending(remote: RemoteHistory, pending: PendingHistoryEntry): 'sync' | 'discard' | 'hold' {
+  if (remote.time === pending.time)
+    return 'discard'
+  const { base, updatedAt } = pending
+  const watchedAt = Math.floor(updatedAt / 1000)
+  if (!remote.addTimeSec || !base.addTimeSec || updatedAt > Date.now())
+    return 'hold'
+  if (pending.confirmedPredecessor && remote.addTimeSec === base.addTimeSec)
+    return remote.time === base.time && remote.done === base.done ? 'sync' : 'hold'
+  if (remote.addTimeSec > base.addTimeSec || remote.addTimeSec > watchedAt)
+    return 'discard'
+  if (remote.addTimeSec !== base.addTimeSec || remote.addTimeSec >= watchedAt
+    || remote.time !== base.time || remote.done !== base.done) {
+    return 'hold'
   }
-  return {
-    lastTime: remoteTime,
-    shouldSyncPending: false,
-  }
+  return 'sync'
 }

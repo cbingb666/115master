@@ -1,11 +1,12 @@
 import type { CollectionSelectionRect, EmptyLayout } from '@115master/ui'
 import type { Range, VirtualItem } from '@tanstack/vue-virtual'
 import type { ComponentPublicInstance, FunctionalComponent, PropType, SlotsType, StyleValue, VNodeChild } from 'vue'
-import { Empty, errorFeedback, Loading, Skeleton, StatusFeedback } from '@115master/ui'
+import { Empty, errorFeedback, Loading, StatusFeedback } from '@115master/ui'
 import { defaultRangeExtractor, useVirtualizer, useWindowVirtualizer } from '@tanstack/vue-virtual'
 import { useEventListener, useResizeObserver, useThrottleFn } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onMounted, onUpdated, provide, ref, shallowRef, watch } from 'vue'
-import { group } from './layout'
+import FileListSkeleton from './FileListSkeleton'
+import { group, groupSections } from './layout'
 import { fileListScrollingKey } from './scrolling'
 
 export type FileListViewportItem = object
@@ -22,20 +23,8 @@ const FileListCell: FunctionalComponent<FileListCellProps & {
 
 export interface FileListViewportHandle {
   queryKeysInRect: (rect: CollectionSelectionRect) => string[] | undefined
+  scrollToItem: (index: number) => void
 }
-
-const CARD_SKELETON_WIDTHS = [
-  ['w-4/5', 'w-3/5', 'w-2/5'],
-  ['w-3/4', 'w-1/2', 'w-1/3'],
-  ['w-5/6', 'w-2/3', 'w-1/2'],
-  ['w-2/3', 'w-1/2', 'w-2/5'],
-  ['w-4/5', 'w-3/5', 'w-1/3'],
-  ['w-3/5', 'w-2/5', 'w-1/2'],
-  ['w-5/6', 'w-1/2', 'w-2/5'],
-  ['w-3/4', 'w-3/5', 'w-1/3'],
-] as const
-
-const LIST_SKELETON_WIDTHS = ['w-2/5', 'w-1/2', 'w-1/3', 'w-3/5', 'w-2/5', 'w-1/2'] as const
 
 const FileListViewport = defineComponent({
   name: 'FileListViewport',
@@ -46,6 +35,9 @@ const FileListViewport = defineComponent({
     active: { type: Boolean, default: true },
     viewType: { type: String as PropType<'card' | 'list'>, default: 'list' },
     columns: Number,
+    groupSizes: Array as PropType<readonly number[]>,
+    estimateItemHeight: Function as PropType<(itemWidth: number) => number>,
+    pinnedIndex: Number,
     getScrollElement: Function as PropType<() => HTMLElement | undefined>,
     loading: { type: Boolean, default: false },
     infinite: { type: Boolean, default: false },
@@ -66,6 +58,7 @@ const FileListViewport = defineComponent({
     feedback?: () => VNodeChild
     error?: (props: { error: Error | string }) => VNodeChild
     emptyAction?: () => VNodeChild
+    group?: (props: { index: number, gap: number }) => VNodeChild
     item: (props: FileListCellProps) => VNodeChild
     overlay: () => VNodeChild
   }>,
@@ -87,7 +80,12 @@ const FileListViewport = defineComponent({
         width.value >= 320 + gap.value ? 2 : 1,
         Math.floor((width.value + gap.value) / (200 + gap.value)),
       ))
-    const rows = computed(() => group(props.items, columns.value))
+    const sections = computed(() => props.groupSizes && groupSections(props.items, columns.value, props.groupSizes))
+    const rows = computed(() => sections.value?.rows ?? group(props.items, columns.value))
+
+    function rowOf(index: number) {
+      return sections.value ? sections.value.rowByItem[index] : Math.floor(index / columns.value)
+    }
 
     watch(() => props.active, (active) => {
       if (active) {
@@ -98,19 +96,22 @@ const FileListViewport = defineComponent({
       offset = lastScrollOffset
     }, { flush: 'sync' })
 
-    function key(index: number) {
-      return `${columns.value}:${index}`
-    }
+    const key = computed(() => {
+      const headings = sections.value?.headings
+      const count = columns.value
+      return (index: number) => headings?.has(index) ? `heading:${index}` : `${count}:${index}`
+    })
 
-    function range(value: Range) {
-      const indexes = defaultRangeExtractor(value)
-      if (focus.value === undefined)
-        return indexes
-      const index = Math.floor(focus.value / columns.value)
-      if (indexes.includes(index))
-        return indexes
-      return [...indexes, index].sort((a, b) => a - b)
-    }
+    const range = computed(() => {
+      const item = props.pinnedIndex ?? focus.value
+      const index = item === undefined ? undefined : rowOf(item)
+      return (value: Range) => {
+        const indexes = defaultRangeExtractor(value)
+        if (index === undefined || index >= value.count || indexes.includes(index))
+          return indexes
+        return [...indexes, index].sort((a, b) => a - b)
+      }
+    })
 
     function setWidth(nextWidth: number) {
       if (nextWidth > 0 && width.value !== nextWidth) {
@@ -175,14 +176,23 @@ const FileListViewport = defineComponent({
     }
 
     let cardHeight: number | undefined
+    const estimatedHeight = computed(() => {
+      const itemWidth = (width.value - gap.value * (columns.value - 1)) / columns.value
+      return props.estimateItemHeight?.(itemWidth) ?? (props.viewType === 'list' ? 64 : 320)
+    })
+    function estimateSize(index: number) {
+      if (sections.value?.headings.has(index))
+        return 40
+      return props.viewType === 'card' ? cardHeight ?? estimatedHeight.value : estimatedHeight.value
+    }
     const options = computed(() => ({
       count: rows.value.length,
-      estimateSize: () => props.viewType === 'list' ? 64 : cardHeight ?? 320,
+      estimateSize,
       gap: gap.value,
-      getItemKey: key,
+      getItemKey: key.value,
       overscan: props.viewType === 'list' ? 8 : 3,
       isScrollingResetDelay: 100,
-      rangeExtractor: range,
+      rangeExtractor: range.value,
       scrollMargin: margin.value,
       /** 历史页面保留测量；disabled 会清空虚拟列表的尺寸缓存。 */
       useCachedMeasurements: !props.active,
@@ -236,7 +246,7 @@ const FileListViewport = defineComponent({
     const visible = computed<VirtualItem[]>((previous) => {
       const list = virtualizer()
       const next = list.getVirtualItems()
-      if (!deferOverscan.value || !previous || !list.range || focus.value !== undefined)
+      if (!deferOverscan.value || !previous || !list.range || focus.value !== undefined || props.pinnedIndex !== undefined)
         return next
       /** 跨区跳转时新行只有估计高度，需要完整缓冲区填满视口。 */
       const { startIndex, endIndex } = list.range
@@ -296,17 +306,38 @@ const FileListViewport = defineComponent({
       return keys
     }
 
-    expose({ queryKeysInRect } satisfies FileListViewportHandle)
+    function scrollToItem(index: number) {
+      if (!props.active || index < 0 || index >= props.items.length)
+        return
+      updateMargin()
+      const row = rowOf(index)
+      if (row !== undefined)
+        virtualizer().scrollToIndex(row, { align: 'center' })
+    }
+    expose({ queryKeysInRect, scrollToItem } satisfies FileListViewportHandle)
 
     /** 平铺文件节点，保留 Drive 换行时不重挂载封面的行为。 */
-    const cells = computed(() => visible.value.flatMap((row, index) =>
-      (rows.value[row.index] ?? []).map((item, column) => ({
-        item,
-        index: row.index * columns.value + column,
-        row: index * 2 + 2,
-        column: column + 1,
-      })),
-    ))
+    const cells = computed(() => {
+      const result: ({ row: number, group: number } | FileListCellProps & { row: number, column: number })[] = []
+      visible.value.forEach(({ index }, position) => {
+        const row = position * 2 + 2
+        const heading = sections.value?.headings.get(index)
+        if (heading !== undefined) {
+          result.push({ row, group: heading })
+          return
+        }
+        const start = sections.value?.starts[index] ?? index * columns.value
+        rows.value[index]?.forEach((item, column) => {
+          result.push({
+            item,
+            index: start + column,
+            row,
+            column: column + 1,
+          })
+        })
+      })
+      return result
+    })
     const tracks = computed(() => {
       const rendered = visible.value
       const last = rendered[rendered.length - 1]
@@ -450,6 +481,8 @@ const FileListViewport = defineComponent({
           measurements.add(element)
       }
       list.measure()
+      // 重置后立即重建估算，否则同一轮更新的实测高度会和旧缓存比较并被丢弃。
+      list.getTotalSize()
     }
 
     /** ref 在网格内容写入期间触发；等整批 DOM 完成后读尺寸，避免逐行强制布局。 */
@@ -470,7 +503,12 @@ const FileListViewport = defineComponent({
       })
       // 用首批实测行高的中位数估计未访问区域，避免宽屏多列跳滚时高估行高、渲染不足。
       if (!cardHeight && props.viewType === 'card' && !list.isScrolling) {
-        const heights = [...list.itemSizeCache.values()].filter(height => height > 0).sort((a, b) => a - b)
+        const heights: number[] = []
+        list.itemSizeCache.forEach((height, key) => {
+          if (height > 0 && !String(key).startsWith('heading:'))
+            heights.push(height)
+        })
+        heights.sort((a, b) => a - b)
         cardHeight = heights[Math.floor(heights.length / 2)]
       }
     }
@@ -490,50 +528,7 @@ const FileListViewport = defineComponent({
               </div>
             ))}
         {!props.error && props.loading && (
-          <div role="status" class="@container/files w-full">
-            <span class="sr-only">{props.loadingLabel ?? `正在加载${props.label}…`}</span>
-            {props.viewType === 'card'
-              ? (
-                  <div
-                    aria-hidden="true"
-                    class={[
-                      'grid gap-2 @min-[640px]/files:gap-4',
-                      !(props.columns && props.columns > 0) && 'grid-cols-1 @min-[328px]/files:grid-cols-2 @min-[616px]/files:grid-cols-3 @min-[848px]/files:grid-cols-4 @min-[1064px]/files:grid-cols-5 @min-[1280px]/files:grid-cols-6',
-                    ]}
-                    style={props.columns && props.columns > 0 ? { gridTemplateColumns: `repeat(${props.columns}, minmax(0, 1fr))` } : undefined}
-                  >
-                    {CARD_SKELETON_WIDTHS.map((widths, index) => (
-                      <div key={index} class="flex min-w-0 flex-col overflow-hidden rounded-lg">
-                        <Skeleton class="aspect-video w-full" />
-                        <div class="flex flex-col gap-2 p-3">
-                          <Skeleton shape="line" class={['h-3.5', widths[0]]} />
-                          <Skeleton shape="line" class={['h-3', widths[1]]} />
-                          <Skeleton shape="line" class={['h-3', widths[2]]} />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )
-              : (
-                  <div aria-hidden="true" class="flex flex-col gap-1">
-                    {LIST_SKELETON_WIDTHS.map((titleWidth, index) => (
-                      <div key={index} class={['@container flex items-center gap-3 px-[var(--main-content-gutter,1rem)] py-1 sm:px-[var(--main-content-gutter,1.5rem)]', index % 2 === 1 && 'bg-base-content/[0.03]']}>
-                        <Skeleton class="size-14 shrink-0" />
-                        <div class="flex min-w-0 flex-1 flex-col gap-2 @[560px]:flex-row @[560px]:items-center @[560px]:gap-4">
-                          <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-                            <Skeleton shape="line" class={['h-3.5', titleWidth]} />
-                            <Skeleton shape="line" class="h-3 w-1/3 max-w-44" />
-                          </div>
-                          <div class="flex shrink-0 items-center gap-x-4">
-                            <Skeleton shape="line" class="h-3 w-14" />
-                            <Skeleton shape="line" class="h-3 w-28" />
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-          </div>
+          <FileListSkeleton viewType={props.viewType} columns={props.columns} label={props.loadingLabel ?? `正在加载${props.label}…`} />
         )}
         {!props.error && !props.loading && props.empty && (slots.feedback
           ? slots.feedback()
@@ -548,11 +543,17 @@ const FileListViewport = defineComponent({
               {visible.value.map((row, index) => (
                 <div key={`row:${row.key}`} ref={measureRow} data-index={row.index} aria-hidden="true" class="pointer-events-none" style={{ gridRow: index * 2 + 2, gridColumn: '1 / -1' }} />
               ))}
-              {cells.value.map(cell => (
-                <div key={`file:${itemKey(cell.item)}`} class="grid min-w-0 items-stretch" style={{ gridRow: cell.row, gridColumn: cell.column }}>
-                  <FileListCell item={cell.item} index={cell.index} renderItem={slots.item} />
-                </div>
-              ))}
+              {cells.value.map(cell => 'group' in cell
+                ? (
+                    <div key={`group:${cell.group}`} class="grid" style={{ gridRow: cell.row, gridColumn: '1 / -1' }}>
+                      {slots.group?.({ index: cell.group, gap: gap.value })}
+                    </div>
+                  )
+                : (
+                    <div key={`file:${itemKey(cell.item)}`} class="grid min-w-0 items-stretch" style={{ gridRow: cell.row, gridColumn: cell.column }}>
+                      <FileListCell item={cell.item} index={cell.index} renderItem={slots.item} />
+                    </div>
+                  ))}
             </div>
             {slots.overlay?.()}
           </div>

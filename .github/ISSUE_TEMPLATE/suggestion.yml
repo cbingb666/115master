@@ -1,0 +1,38 @@
+name: 我有一个建议
+description: 希望增加功能，或让现有操作更方便。
+labels: [enhancement, needs-triage]
+assignees: [cbingb666]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先[搜索已有建议](https://github.com/cbingb666/115master/issues)，每次只提一个建议。标题用一句话写清想改什么。
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 你在做什么，哪里不方便？
+      description: 请举一个实际遇到的例子。
+      placeholder: 在手机上横屏看视频时，字幕挡住了画面。
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: 你希望怎么改？
+      placeholder: 希望能在播放器里调小字幕，下次播放时也记住这个大小。
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充说明（选填）
+      description: 可以写下你现在的解决办法，或附上打过码的参考图。
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前检查
+      options:
+        - label: 我已确认公开内容中没有个人信息、密码、验证码、Cookie 或私人链接。如有截图，我已打码。
+          required: true

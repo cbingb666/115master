@@ -2,6 +2,7 @@
 import type { Ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, shallowRef } from 'vue'
+import { clearHistoryAccount } from '@/pages/video/data/historyAccount'
 import { clearVideoSourceRequests } from '@/pages/video/data/videoSourceRequests'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
 import { drive115 } from '@/utils/drive115Instance'
@@ -78,13 +79,14 @@ function mount(id = 'synthetic-video', reuseWhileScrolling = false, options: {
   visibility?: Ref<boolean>
   coverNum?: number
   duration?: number
+  sha1?: string
 } = {}) {
-  const { coverNum = 1, duration = 120, ...config } = options
+  const { coverNum = 1, duration = 120, sha1 = id, ...config } = options
   let result!: ReturnType<typeof useSmartVideoCover>
   const root = document.createElement('div')
   document.body.appendChild(root)
   const app = createApp({ setup() {
-    result = useSmartVideoCover(shallowRef({ sha1: id, pickCode: id, coverNum, duration }), {
+    result = useSmartVideoCover(shallowRef({ sha1, pickCode: id, coverNum, duration }), {
       elementRef: shallowRef(root),
       reuseWhileScrolling,
       ...config,
@@ -460,6 +462,63 @@ describe('封面加载的网络等待与任务生命周期', () => {
       expect.stringContaining('/return-after-source.m3u8'),
       'https://example.test/media.m3u8',
     ])
+  })
+
+  it.each(['', 'hash'])('切换列表时接续同一个取帧任务，首次哈希为 "%s"', async (sha1) => {
+    mockCoverFrames()
+    const first = mount('switch', true, { sha1 })
+    first.visible.value = true
+    await flush()
+    const second = mount('switch', true, { sha1: sha1 ? '' : 'hash' })
+    second.visible.value = true
+    await flush()
+    pending[0]!.resolve(master())
+    await flush()
+    expect(pending).toHaveLength(2)
+    pending[1]!.resolve(media())
+    await flush()
+    expect(first.videoCover.isReady).toBe(true)
+    expect(second.videoCover.state[0]).toBe(first.videoCover.state[0])
+    expect(environment.cacheSet).toHaveBeenCalledExactlyOnceWith('hash_24', expect.anything())
+  })
+
+  it('两个不同哈希各自取帧，账号切换会取消两条请求', async () => {
+    const first = mount('changed', true, { sha1: 'before' })
+    first.visible.value = true
+    await flush()
+    const second = mount('changed', true, { sha1: 'after' })
+    second.visible.value = true
+    await flush()
+    pending[0]!.resolve(master())
+    await flush()
+    const frames = pending.slice(1)
+    expect(frames).toHaveLength(2)
+    clearHistoryAccount()
+    await flush()
+    expect(frames.every(frame => frame.signal.aborted)).toBe(true)
+    expect(environment.cacheSet).not.toHaveBeenCalled()
+  })
+
+  it.each(['', 'hash'])('同一会话在有无哈希的两种列表间复用封面，首次哈希为 "%s"', async (sha1) => {
+    mockCoverFrames()
+    const first = mount('video', true, { sha1 })
+    const done = first.retry()
+    await flush()
+    pending[0]!.resolve(master())
+    await flush()
+    pending[1]!.resolve(media())
+    await done
+    const cover = first.videoCover.state[0]!
+    cover.markDisplayed()
+    apps.pop()!.unmount()
+
+    const second = mount('video', true, { sha1: sha1 ? '' : 'hash' })
+    expect(second.videoCover.state[0]).toBe(cover)
+    expect(mount('video', true, { sha1: 'different' }).videoCover.isReady).toBe(false)
+    expect(mount('video', true, { sha1: '', duration: 500 }).videoCover.isReady).toBe(false)
+    expect(mount('other', true, { sha1: '' }).videoCover.isReady).toBe(false)
+    clearHistoryAccount()
+    expect(mount('video', true, { sha1: '' }).videoCover.isReady).toBe(false)
   })
 
   it('重建文件行同步复用已显示的 URL，清除缓存后等最后一个使用者离开再回收', async () => {

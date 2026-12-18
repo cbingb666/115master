@@ -1,5 +1,5 @@
 import type { InputHandle, PanelScrollAreaHandle } from '@115master/ui'
-import type { PropType } from 'vue'
+import type { PropType, Ref } from 'vue'
 import type { createSearch } from '@/hooks/useGlobalSearch'
 import type { IconValue } from '@/icons'
 import { Button, Dialog, Empty, errorFeedback, FileName, Input, Loading, PanelFooter, PanelScrollArea, StatusFeedback, useModalMonitor } from '@115master/ui'
@@ -7,7 +7,7 @@ import { onClickOutside, useEventListener, useMediaQuery, useResizeObserver } fr
 import { computed, defineComponent, inject, nextTick, ref, shallowRef, Transition, useId, watch } from 'vue'
 import { routerKey } from 'vue-router'
 import { router as applicationRouter } from '@/app/router'
-import { FAVORITE_ONLY_LABEL, FILTER_OPTIONS } from '@/components/FileSortSelector/config'
+import { FAVORITE_ONLY_LABEL, FILTER_OPTIONS, RECENT_FILTER_OPTIONS } from '@/components/FileSortSelector/config'
 import { ALL_FILES_LABEL } from '@/constants'
 import { usePathNav } from '@/hooks/useDriveNav'
 import { I, Icon } from '@/icons'
@@ -47,6 +47,7 @@ const SearchPalette = defineComponent({
   name: 'SearchPalette',
   props: {
     search: { type: Object as PropType<ReturnType<typeof createSearch>>, required: true },
+    recentScope: Object as PropType<Ref<boolean>>,
     inline: { type: Boolean, default: false },
     active: { type: Boolean, default: true },
   },
@@ -72,14 +73,19 @@ const SearchPalette = defineComponent({
     const draft = ref<string[]>([])
     const error = ref('')
     const today = ref('')
-    const command = computed(() => commands.find(item => item.names.includes(entry.value.split(':')[0].trim().toLowerCase())))
+    const recent = computed(() => props.recentScope?.value)
+    const filterOptions = computed(() => recent.value ? RECENT_FILTER_OPTIONS : FILTER_OPTIONS)
+    const availableCommands = computed(() => recent.value
+      ? commands.filter(item => ['type', 'tags', 'cid'].includes(item.key))
+      : commands)
+    const command = computed(() => availableCommands.value.find(item => item.names.includes(entry.value.split(':')[0].trim().toLowerCase())))
     const tagging = computed(() => mode.value === 'tags' || (mode.value === 'commands' && command.value?.key === 'tags' && entry.value.includes(':')))
     const value = computed(() => mode.value === 'search' ? search.word.value : `${mode.value === 'commands' ? '@' : '#'}${entry.value}`)
     const populated = computed(() => !!search.word.value.trim() || search.filtered.value)
-    const scope = computed(() => search.filters.value.cid === '0' ? ALL_FILES_LABEL : router.currentRoute.value.name === 'drive' && search.filters.value.cid === nav.cid.value ? '当前目录' : `目录 ${search.filters.value.cid}`)
+    const scope = computed(() => recent.value ? '最近播放' : search.filters.value.cid === '0' ? ALL_FILES_LABEL : router.currentRoute.value.name === 'drive' && search.filters.value.cid === nav.cid.value ? '当前目录' : `目录 ${search.filters.value.cid}`)
     const chips = computed(() => {
       const filters = search.filters.value
-      const type = FILTER_OPTIONS.find(item => item.value === filters.type)
+      const type = filterOptions.value.find(item => item.value === filters.type)
       return ([
         { key: 'type', text: type?.name ?? filters.type, icon: type?.icon ?? I.ALL_FILE, active: !!filters.type },
         { key: 'tags', text: filters.tags.map(id => tags.tags.find(tag => tag.id === id)?.name ?? id).join('、'), icon: I.TAG, active: filters.tags.length > 0 },
@@ -149,16 +155,32 @@ const SearchPalette = defineComponent({
 
     function choices(key: Exclude<Filter, 'star'>): Option[] {
       if (key === 'type') {
-        return FILTER_OPTIONS.map(item => ({
+        return filterOptions.value.map(item => ({
           id: item.value || 'all',
           label: item.name,
-          value: types[item.value],
+          value: recent.value ? item.value || 'all' : types[item.value],
           icon: item.icon,
           checked: search.filters.value.type === item.value,
           run: () => apply('type', item.value),
         }))
       }
       if (key === 'cid') {
+        if (props.recentScope) {
+          return [false, true].map(local => ({
+            id: local ? 'recent' : 'all',
+            value: local ? 'recent' : 'all',
+            label: local ? '最近播放' : ALL_FILES_LABEL,
+            icon: local ? I.HISTORY : I.ALL_FILE,
+            checked: recent.value === local,
+            run: () => {
+              if (props.recentScope && recent.value !== local) {
+                props.recentScope.value = local
+                search.filters.value = searchFilters()
+              }
+              enter('search')
+            },
+          }))
+        }
         return [
           { id: 'all', value: 'all', label: ALL_FILES_LABEL, icon: I.ALL_FILE, checked: search.filters.value.cid === '0', run: () => apply('cid', '0') },
           ...(router.currentRoute.value.name === 'drive' && nav.cid.value !== '0'
@@ -220,7 +242,7 @@ const SearchPalette = defineComponent({
       const query = entry.value.trim().toLowerCase()
       if (mode.value === 'search') {
         const keyword = search.word.value.trim()
-        const history = search.history.value.filter(item => item.toLowerCase().includes(keyword.toLowerCase()) && item !== keyword)
+        const history = recent.value ? [] : search.history.value.filter(item => item.toLowerCase().includes(keyword.toLowerCase()) && item !== keyword)
         if (!history.length)
           return []
         return [
@@ -245,15 +267,15 @@ const SearchPalette = defineComponent({
       if (mode.value === 'commands') {
         if (!query.includes(':')) {
           return [
-            ...commands.filter(item => `${item.names.join(' ')} ${labels[item.key]}`.includes(query)).map(item => ({
+            ...availableCommands.value.filter(item => `${item.names.join(' ')} ${labels[item.key]}`.includes(query)).map(item => ({
               id: item.key,
-              label: item.hint,
+              label: recent.value && item.key === 'type' ? '播放状态' : item.hint,
               detail: `@${item.names[0]}:`,
               completion: `${item.names[0]}:`,
               icon: ({ type: I.ALL_FILE, tags: I.TAG, date: I.SORT_CREATED, suffix: I.DOCUMENT, cid: I.FILE_FOLDER })[item.key],
               run: () => complete(`${item.names[0]}:`),
             })),
-            ...(query ? commands.filter(item => item.key !== 'tags').flatMap(item => suggestions(item, query)) : []),
+            ...(query ? availableCommands.value.filter(item => item.key !== 'tags').flatMap(item => suggestions(item, query)) : []),
             ...(search.filtered.value && 'clear 清除所有筛选'.includes(query)
               ? [{
                   id: 'clear',
@@ -449,7 +471,7 @@ const SearchPalette = defineComponent({
       }
       search.open()
       search.filters.value.cid = event.shiftKey && router.currentRoute.value.name === 'drive' ? nav.cid.value : '0'
-    }, { capture: props.inline })
+    }, { capture: props.inline || !!props.recentScope })
     onClickOutside(root, () => props.inline && search.close())
     useResizeObserver(root, measure)
     useResizeObserver(header, measure)
@@ -550,7 +572,7 @@ const SearchPalette = defineComponent({
               ))}
             </div>
           )}
-          {mode.value === 'search' && !populated.value && search.history.value.length > 0 && (
+          {mode.value === 'search' && !populated.value && !recent.value && search.history.value.length > 0 && (
             <div class="search-palette-history ui-text-muted flex items-center justify-between pb-2 pl-5 text-xs">
               <span>最近搜索</span>
               <Button

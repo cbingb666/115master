@@ -4,7 +4,8 @@ import type { DialogConfirmOptions } from '@115master/ui'
 import { DndRoot, ModalHost } from '@115master/ui'
 import { getByRole, queryByRole } from '@testing-library/dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, defineComponent, h, nextTick } from 'vue'
+import { createApp, defineComponent, h, nextTick, ref } from 'vue'
+import RecentVideo from '@/pages/recent/RecentVideo'
 import FileItem from '../FileItem'
 
 const mocks = vi.hoisted(() => ({
@@ -100,6 +101,31 @@ describe('fileItem video cover error', () => {
 
     expect(queryByRole(root, 'button', { name: /查看视频封面加载错误/ })).toBeNull()
     expect(getByRole(root, 'img', { name: '未转码，无法获取封面' })).not.toBeNull()
+  })
+
+  it('最近播放的封面重试不会打开视频，确认时会话已失活则不重试', async () => {
+    mocks.error = new Error('decoder unavailable')
+    const root = document.createElement('div')
+    document.body.appendChild(root)
+    const active = ref(true)
+    const open = vi.fn()
+    const item = { eventId: 'a', name: data.n, pickCode: data.pc, tags: [] }
+    const app = createApp(() => h(ModalHost, null, {
+      default: () => h(RecentVideo, { item, active: active.value, open, onPick: vi.fn(), onMenu: vi.fn() }),
+    }))
+    app.mount(root)
+    apps.push(app)
+
+    const trigger = getByRole(root, 'button', { name: /查看视频封面加载错误/ })
+    trigger.click()
+    await mocks.confirm.mock.calls[0][0].onConfirm()
+    expect(mocks.retry).toHaveBeenCalledOnce()
+    trigger.click()
+    active.value = false
+    await nextTick()
+    await mocks.confirm.mock.calls[1][0].onConfirm()
+    expect(mocks.retry).toHaveBeenCalledOnce()
+    expect(open).not.toHaveBeenCalled()
   })
 
   it('真实异常在打开弹窗时显示摘要和堆栈，并可以重试', async () => {

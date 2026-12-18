@@ -4,7 +4,12 @@ import { routerKey } from 'vue-router'
 import { useAppModal } from '@/app/modal'
 import { backgroundTasks } from '@/backgroundTasks'
 import { drive115 } from '@/utils/drive115Instance'
-import { getFileIds } from './helpers'
+import { getFilesItemId } from '@/utils/filesItem'
+
+interface DeleteTarget {
+  id: string
+  name: string
+}
 
 /** 删除操作 */
 export function useDeleteAction({ keepPreviousVisible = false } = {}) {
@@ -12,24 +17,23 @@ export function useDeleteAction({ keepPreviousVisible = false } = {}) {
   const router = hasInjectionContext() ? inject(routerKey, undefined) : undefined
 
   /** 删除确认 */
-  async function deleteConfirm(count: number) {
+  async function deleteConfirm(content: string) {
     return modal.confirm({
       title: '删除文件',
       keepPreviousVisible,
-      content: `确定删除所选的 ${count} 项吗？`,
+      content,
       confirmText: '删除',
       confirmColor: 'error',
     })
   }
 
   /** 执行删除请求并同步后台任务 */
-  async function executeDelete(pid: string, items: Share.Entity.FilesItem[]): Promise<boolean> {
-    const fileIds = getFileIds(items)
+  async function executeDelete(pid: string, items: readonly DeleteTarget[], allowRetry: boolean): Promise<boolean> {
     const fids = Object.fromEntries(
-      fileIds.map((val, index) => [`fid[${index}]`, val]),
+      items.map(({ id }, index) => [`fid[${index}]`, id]),
     )
-    const title = items.length === 1 && items[0]?.n
-      ? `删除「${items[0].n}」`
+    const title = items.length === 1 && items[0]?.name
+      ? `删除「${items[0].name}」`
       : `删除 ${items.length} 项`
     const task = backgroundTasks.create({
       kind: 'delete',
@@ -37,10 +41,12 @@ export function useDeleteAction({ keepPreviousVisible = false } = {}) {
       initialProgress: { type: 'indeterminate' },
       stage: '移入回收站',
     })
-    const retry = async () => {
-      task.dismiss()
-      await executeDelete(pid, items)
-    }
+    const retry = allowRetry
+      ? async () => {
+        task.dismiss()
+        await executeDelete(pid, items, true)
+      }
+      : undefined
 
     let res: Awaited<ReturnType<typeof drive115.file.deleteFiles>>
     try {
@@ -80,15 +86,19 @@ export function useDeleteAction({ keepPreviousVisible = false } = {}) {
     items: Share.Entity.FilesItem[],
     onConfirm?: () => void,
   ): Promise<boolean> {
-    const confirm = await deleteConfirm(items.length)
+    const targets = items.map(item => ({ id: getFilesItemId(item), name: item.n }))
+    const confirm = await deleteConfirm(`确定删除所选的 ${targets.length} 项吗？`)
     if (!confirm) {
       return false
     }
     onConfirm?.()
-    return executeDelete(pid, items)
+    return executeDelete(pid, targets, true)
   }
 
   return {
     deleteBatch,
+    deleteConfirm,
+    /** 需要在确认后核验权限的来源须从原入口重试。 */
+    deleteVerified: (pid: string, targets: readonly DeleteTarget[]) => executeDelete(pid, targets, false),
   }
 }

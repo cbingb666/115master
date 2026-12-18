@@ -4,6 +4,7 @@ import type { PlaybackEvent } from '@115master/player-session'
 import type { PlayerHeaderMenu, PlayerHudNotice, ProgressCuePresentation, SettingsTab, ShortcutsExt, XPlayerExposed } from '@115master/player-ui'
 import type { ActionMenuGroup } from '@115master/ui'
 import type { NextEpisodeInfo } from './components/NextEpisodeCountdown'
+import type { RecentIntent } from './data/recentIntent'
 import type { FileAction } from './fileActions'
 import type { DriveRating } from '@/app/driveRatings'
 import type { FileScore } from '@/utils/fileScore'
@@ -57,6 +58,10 @@ import { MovieInfoScrollCue } from './components/MovieInfo/MovieInfoScrollCue'
 import { useMovieInfoOverlay } from './components/MovieInfo/useMovieInfoOverlay'
 import NextEpisodeCountdown from './components/NextEpisodeCountdown'
 import Playlist from './components/Playlist'
+import { historyAccount, historySessionSignal } from './data/historyAccount'
+import { historyPrivacy } from './data/historyPrivacy'
+import { takeRecentIntent } from './data/recentIntent'
+import { createRecentResume } from './data/recentResume'
 import { subtitleSourceLabel } from './data/subtitleSourceLabel'
 import { useDataFileInfo } from './data/useDataFileInfo'
 import { useDataFileScore } from './data/useDataFileScore'
@@ -78,6 +83,7 @@ interface VideoNavigation {
   pickCode: string
   canPlay: boolean
   fileInfo?: Promise<unknown>
+  recent?: RecentIntent
 }
 
 function playerThemeElement() {
@@ -146,6 +152,9 @@ export default defineComponent({
     }, { flush: 'post' })
 
     let navigation: VideoNavigation | undefined
+    const resume = shallowRef<ReturnType<typeof createRecentResume>>()
+    const accountChanged = shallowRef(false)
+    const fileHidden = shallowRef(false)
     const previewHandoff = shallowRef<ReturnType<typeof takeVideoPreviewHandoff>>()
     /** 视频源 */
     const DataVideoSources = useDataVideoSources()
@@ -164,6 +173,10 @@ export default defineComponent({
     const DataPlaylist = useDataPlaylist()
     /** 历史记录 */
     const DataHistory = useDataHistory()
+    watch(DataHistory.isinit, (ready) => {
+      if (!ready)
+        resume.value?.cancel()
+    }, { flush: 'sync' })
     /** 收藏 */
     const DataMark = useMark(DataFileInfo)
     /** 文件基础操作 */
@@ -220,11 +233,11 @@ export default defineComponent({
       }
       return DataPlaylist.state.data[currentPlaylistIndex.value]
     })
-    const fileReady = computed(() => DataFileInfo.isReady
+    const fileReady = computed(() => !accountChanged.value && !fileHidden.value && DataFileInfo.isReady
       && !!DataFileInfo.state.file_id
       && DataFileInfo.state.pick_code === params.pickCode.value)
     const fileId = computed(() => fileReady.value ? DataFileInfo.state.file_id : undefined)
-    const fileScore = useDataFileScore(fileId)
+    const fileScore = useDataFileScore(fileId, () => DataFileInfo.state.pick_code)
     const canRate = computed(() => !!fileId.value && !fileScore.loading.value)
     const ratingInProgress = shallowReactive(new Map<string, FileScore | undefined>())
     const ratingBusy = computed(() => fileId.value !== undefined && ratingInProgress.has(fileId.value))
@@ -608,6 +621,7 @@ export default defineComponent({
     }
 
     async function changeVideo(item: Share.Entity.FilesItem) {
+      resume.value?.cancel()
       changeing.value = true
       goToPlayer({
         pickCode: item.pc,
@@ -648,21 +662,20 @@ export default defineComponent({
       if (changeing.value || event.mediaId !== params.pickCode.value) {
         return
       }
-      if (!DataHistory.isinit.value) {
-        return
-      }
       const time = event.seconds
 
       if (!Number.isFinite(time) || time < 0) {
         return
       }
       DataHistory.handleTimeupdate(time)
-      DataPlaylist.updateItemTime(event.mediaId, time)
+      if (DataHistory.isinit.value)
+        DataPlaylist.updateItemTime(event.mediaId, time)
     }
 
     function handleSeeking(event: PlaybackEvent) {
       if (changeing.value || event.mediaId !== params.pickCode.value)
         return
+      resume.value?.cancel()
       cancelCountdown()
       DataHistory.handleSeeking()
     }
@@ -670,6 +683,7 @@ export default defineComponent({
     function handleSeeked(event: PlaybackEvent) {
       if (changeing.value || event.mediaId !== params.pickCode.value)
         return
+      resume.value?.cancel()
       cancelCountdown()
       DataHistory.handleSeek(event.seconds)
       DataPlaylist.updateItemTime(event.mediaId, event.seconds)
@@ -732,7 +746,7 @@ export default defineComponent({
     async function refreshFile() {
       if (!params.pickCode.value)
         return
-      const res = await DataFileInfo.execute(0, params.pickCode.value)
+      const res = await DataFileInfo.execute(0, params.pickCode.value, navigation?.recent)
       if (!res.parent_id)
         return
       params.cid.value = res.parent_id
@@ -756,7 +770,7 @@ export default defineComponent({
         await DataVideoSources.fetch(pickCode, preferences.value.quality, () => {
           if (active())
             changeing.value = false
-        }, beforeOriginal)
+        }, beforeOriginal, current.recent && DataFileInfo.state.file_id)
         if (!active())
           return
       }
@@ -770,20 +784,54 @@ export default defineComponent({
       if (!current || !DataVideoSources.error.value)
         return
       invalidateVideoSources(current.pickCode)
+      if (current.recent && !DataFileInfo.isReady) {
+        DataVideoSources.error.value = undefined
+        void loadData(current, true, () => current === navigation)
+        return
+      }
       void loadSources(current, () => current === navigation)
         .catch(() => logger.error('重新加载视频资料失败'))
     }
 
     /** 加载数据 */
-    async function loadData(current: VideoNavigation, isFirst: boolean, active: () => boolean, hasPreviewSources: boolean) {
-      const { pickCode } = current
-      void DataHistory.fetch(pickCode).catch(() => {
-        if (active())
+    async function loadData(current: VideoNavigation, isFirst: boolean, active: () => boolean, preview?: ReturnType<typeof takeVideoPreviewHandoff>) {
+      const { pickCode, recent } = current
+      const fileInfo = DataFileInfo.execute(0, pickCode, recent)
+      current.fileInfo = fileInfo
+      if (recent) {
+        await fileInfo
+        if (!active()) {
+          preview?.dispose()
+          return
+        }
+        if (!DataFileInfo.isReady) {
+          preview?.dispose()
+          resume.value?.cancel()
+          DataVideoSources.error.value = new Error('无法确认当前视频文件，请重试')
+          return
+        }
+      }
+      if (preview) {
+        previewHandoff.value = preview
+        DataVideoSources.useCatalog(preview.sources)
+        changeing.value = false
+      }
+      const read = recent
+        ? DataHistory.fetch(pickCode, 'recent', recent.fid ?? DataFileInfo.state.file_id, recent.eventId)
+        : DataHistory.fetch(pickCode, 'ordinary')
+      void read.then(() => {
+        if (!active() || recent?.mode !== 'continue')
+          return
+        if (!DataHistory.isinit.value)
+          return resume.value?.cancel('unverified')
+        resume.value?.read(DataHistory.freshTime.value)
+      }).catch(() => {
+        if (active()) {
+          resume.value?.cancel('failed')
           logger.error('获取播放历史失败')
+        }
       })
 
-      const fileInfo = DataFileInfo.execute(0, pickCode)
-      current.fileInfo = fileInfo
       return Promise.allSettled([
         fileInfo.then((res) => {
           if (!active())
@@ -802,7 +850,7 @@ export default defineComponent({
             DataPlaylist.execute(0, res.parent_id)
           }
         }),
-        loadSources(current, active, hasPreviewSources),
+        loadSources(current, active, Boolean(preview)),
       ])
     }
 
@@ -886,6 +934,7 @@ export default defineComponent({
     function handleVideoEnded(event: PlaybackEvent) {
       if (event.mediaId !== params.pickCode.value || changeing.value)
         return
+      resume.value?.cancel()
       DataHistory.handleEnded(event.seconds)
       DataPlaylist.updateItemTime(event.mediaId, event.seconds)
       if (!preferences.value.autoPlayNext || !hasNext.value || countdownRemaining.value !== null)
@@ -916,22 +965,61 @@ export default defineComponent({
       return `${name}${tip}`
     }
 
+    function expirePlayback() {
+      accountChanged.value = true
+      clearPlayback()
+    }
+
+    function clearPlayback() {
+      navigation = undefined
+      resume.value?.cancel()
+      cancelCountdown()
+      DataThumbnails.destroy()
+      DataVideoSources.clear()
+      DataHistory.clear()
+      DataSubtitles.clear()
+      title.value = '115Master'
+    }
+
+    watch(historySessionSignal, expirePlayback, { flush: 'sync' })
+
     // 每次导航独占自己的加载周期，清理时立即废弃未完成的后续操作。
     watch(
       () => params.pickCode.value,
       async (newPickCode, oldPickCode, onCleanup) => {
-        if (!newPickCode)
+        if (!newPickCode || accountChanged.value)
           return
-        const current = { pickCode: newPickCode, canPlay: false }
+        fileHidden.value = false
+        const recent = takeRecentIntent(router, newPickCode)
+        if (recent && (recent.account !== historyAccount.value || recent.account.signal.aborted))
+          return expirePlayback()
+        const current = { pickCode: newPickCode, canPlay: false, recent }
         navigation = current
+        const active = () => current === navigation
+        resume.value = recent && createRecentResume(recent, xplayerRef, (seconds) => {
+          if (active())
+            handleRestored({ mediaId: newPickCode, seconds })
+        })
+        if (recent) {
+          const { privateFiles } = historyPrivacy(recent.account)
+          const stop = watch(() => privateFiles.has(recent.fid ?? fileId.value ?? ''), (hidden) => {
+            if (hidden && active()) {
+              fileHidden.value = true
+              clearPlayback()
+            }
+          }, { immediate: true, flush: 'sync' })
+          onCleanup(stop)
+          if (!active())
+            return
+        }
         const preview = takeVideoPreviewHandoff(router, newPickCode)
-        previewHandoff.value = preview
         onCleanup(() => {
           navigation = undefined
+          resume.value?.cancel()
+          resume.value = undefined
           preview?.dispose()
           previewHandoff.value = undefined
         })
-        const active = () => current === navigation
         changeing.value = true
 
         xplayerRef.value?.wakeControls()
@@ -944,11 +1032,7 @@ export default defineComponent({
             DataSubtitles.clear()
           }
 
-          if (preview) {
-            DataVideoSources.useCatalog(preview.sources)
-            changeing.value = false
-          }
-          await loadData(current, !oldPickCode, active, Boolean(preview))
+          await loadData(current, !oldPickCode, active, preview)
         }
         finally {
           if (active())
@@ -958,7 +1042,7 @@ export default defineComponent({
       { immediate: true, flush: 'sync' },
     )
 
-    return () => (
+    const renderPlayer = () => (
       <div
         ref={stageRef}
         data-movie-info-state={overlayKind.value}
@@ -1021,7 +1105,7 @@ export default defineComponent({
             sourceErrorAction={transcode.sourceErrorAction.value}
             subtitles={DataSubtitles.state}
             startTime={previewHandoff.value?.seconds ?? params.startTime.value}
-            lastTime={DataHistory.lastTime.value}
+            lastTime={resume.value && !resume.value.showPrompt.value ? 0 : DataHistory.lastTime.value}
             subtitlesLoading={DataSubtitles.isLoading}
             subtitlesReady={DataSubtitles.isReady}
             subtitlesFailedSources={DataSubtitles.failedSources}
@@ -1207,5 +1291,14 @@ export default defineComponent({
         )}
       </div>
     )
+
+    return () => accountChanged.value || fileHidden.value
+      ? (
+          <div class="flex h-screen items-center justify-center gap-3" role="alert">
+            <BackButton />
+            {fileHidden.value ? '文件已隐藏，请返回' : '账号状态已变化，请返回后重新打开视频'}
+          </div>
+        )
+      : renderPlayer()
   },
 })

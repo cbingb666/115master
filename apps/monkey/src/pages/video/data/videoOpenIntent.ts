@@ -8,7 +8,7 @@ import { preferredVideoSourceKind, prefetchVideoSource, prepareVideoSourceOpen }
 
 let avPlayerWarmupStarted = false
 
-export function prepareVideoIntent(item: Share.Entity.FilesItem, mode: 'hover' | 'open') {
+export function prepareVideoIntent(item: Pick<Share.Entity.FilesItem, 'pc' | 'n' | 'ico'>, mode: 'hover' | 'open') {
   if (!item.pc)
     return
 

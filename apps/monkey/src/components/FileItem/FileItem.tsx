@@ -3,13 +3,11 @@ import type { MaybeElement } from '@vueuse/core'
 import type { PropType, VNodeChild } from 'vue'
 import type { FileDndSourceBindings, FileDndTargetBindings } from '../FileDnd'
 import type { FileItemThumbnailParts } from './FileItemThumbnail'
-import type { FileItemVideoPreviewHandle } from './FileItemVideoPreview'
 import { Button, FileName } from '@115master/ui'
 import { unrefElement } from '@vueuse/core'
-import { computed, defineComponent, inject, onBeforeUnmount, shallowRef, watch, watchPostEffect } from 'vue'
+import { computed, defineComponent, inject, shallowRef, watch, watchPostEffect } from 'vue'
 import { routerKey } from 'vue-router'
 import { router as applicationRouter } from '@/app/router'
-import { fileListScrollingKey } from '@/components/FileList/scrolling'
 import FilePathSummary from '@/components/FilePath/FilePathSummary'
 import { ALL_FILES_LABEL } from '@/constants'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
@@ -26,10 +24,10 @@ import FileItemCheckbox from './FileItemCheckbox'
 import FileItemContent from './FileItemContent'
 import FileItemThumbnail from './FileItemThumbnail'
 import FileItemVideoPreview from './FileItemVideoPreview'
+import FileVideoProgress from './FileVideoProgress'
 import { useFileItem } from './useFileItem'
+import { useFileItemVideoPreview } from './useFileItemVideo'
 import './search.css'
-
-const VIDEO_INTENT_DELAY = 100
 
 const FileItem = defineComponent({
   name: 'FileItem',
@@ -160,7 +158,6 @@ const FileItem = defineComponent({
   },
   setup: (props, { slots, attrs }) => {
     const router = inject(routerKey, applicationRouter)
-    const scrolling = inject(fileListScrollingKey, undefined)
     const {
       itemRef,
       inViewport,
@@ -169,13 +166,11 @@ const FileItem = defineComponent({
       link,
       actressUrl,
       hasVideoCover,
-      isVideoCoverLoading,
+      videoCoverProps,
       hasImagePreview,
-      videoCoverResult,
       open,
     } = useFileItem({
       data: () => props.data,
-      scrolling,
       cid: props.cid,
       order: props.order,
       asc: props.asc,
@@ -203,50 +198,18 @@ const FileItem = defineComponent({
         return { 'role': 'button', 'tabindex': props.disabled ? -1 : 0, 'aria-disabled': props.disabled || undefined }
       return link.value
     })
-    const previewHovered = shallowRef(false)
+    const { preview, previewProps, hideActions, pointerEvents, openEvents, cancelIntent } = useFileItemVideoPreview({
+      data: () => props.videoPreview !== undefined && isVideo.value && !props.pathSelect ? props.data : undefined,
+      card: () => props.viewType === 'card',
+      enabled: () => !!props.videoPreview && !props.disabled && !props.dragging,
+      selecting: () => props.selectMode,
+      menuOpen: () => props.menuOpen,
+      scope: () => props.videoPreviewScope,
+      visible: () => inViewport.value,
+    })
     const canHover = useFileItemHover()
-    const videoPreviewRef = shallowRef<FileItemVideoPreviewHandle>()
-    const hideCardActions = computed(() => props.viewType === 'card' && videoPreviewRef.value?.active === true)
     const hoverSelect = computed(() => props.viewType === 'list' && !props.pathSelect && canHover.value)
     const reserveCheckboxSpace = computed(() => props.viewType === 'list' && !props.pathSelect && (props.selectMode || hoverSelect.value))
-    /** 滚动时不增删整屏的快览控件，停下再根据最新可见性更新。 */
-    const previewControls = computed<boolean>((previous) => {
-      if (!props.videoPreview || !isVideo.value || props.disabled || props.pathSelect || props.selectMode || props.dragging || props.menuOpen)
-        return false
-      return scrolling?.value ? !!previous : inViewport.value
-    })
-    const canPrefetch = computed(() => previewControls.value && !scrolling?.value)
-    let intent: { type: 'pointer' | 'focus', timer: ReturnType<typeof setTimeout> } | undefined
-
-    function cancelIntent(type?: 'pointer' | 'focus') {
-      if (intent && (!type || intent.type === type)) {
-        clearTimeout(intent.timer)
-        intent = undefined
-      }
-    }
-
-    function armIntent(type: 'pointer' | 'focus') {
-      if (!canPrefetch.value || document.hidden || intent?.type === type)
-        return
-      cancelIntent()
-      const timer = setTimeout(() => {
-        if (canPrefetch.value && !document.hidden)
-          prepareVideoIntent(props.data, 'hover')
-      }, VIDEO_INTENT_DELAY)
-      intent = { type, timer }
-    }
-
-    function handlePointerOver(event: PointerEvent) {
-      if (event.pointerType === 'touch' || event.buttons)
-        return
-      if (event.target instanceof Element && event.target.closest('button, input, label, [data-file-tag], [data-video-preview-timeline]'))
-        cancelIntent('pointer')
-      else
-        armIntent('pointer')
-    }
-
-    watch([canPrefetch, () => props.data.pc, () => props.videoPreviewScope], () => cancelIntent(), { flush: 'sync' })
-    onBeforeUnmount(() => cancelIntent())
 
     // 可见性只切换动画样式，避免每次进出视口都重新渲染整张卡片。
     watchPostEffect(() => {
@@ -271,10 +234,10 @@ const FileItem = defineComponent({
       }
       if (!props.selectMode && !props.pathSelect && event.button === 0
         && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-        const preview = videoPreviewRef.value?.takePlayback()
-        if (preview) {
+        const playback = preview.value?.takePlayback()
+        if (playback) {
           event.preventDefault()
-          void openVideoFromPreview(router, preview)
+          void openVideoFromPreview(router, playback)
           return
         }
       }
@@ -310,7 +273,7 @@ const FileItem = defineComponent({
       if (
         !props.selectMode
         && props.onAccelerate
-        && (isUntranscodedVideo(props.data) || isVideoCoverNotTranscodedError(videoCoverResult?.videoCover.error))
+        && (isUntranscodedVideo(props.data) || isVideoCoverNotTranscodedError(videoCoverProps.value.videoCoverError))
       ) {
         return (
           <button
@@ -393,11 +356,7 @@ const FileItem = defineComponent({
                 event.currentTarget.click()
             }
           }}
-          onFocus={(event: FocusEvent) => {
-            if (event.target instanceof Element && event.target.matches(':focus-visible'))
-              armIntent('focus')
-          }}
-          onBlur={() => cancelIntent('focus')}
+          {...openEvents}
         >
           {content}
         </ItemAction.value>
@@ -423,22 +382,16 @@ const FileItem = defineComponent({
               onMousedown: stopPropagation,
               ...sourceProps,
             }
-            const pickCode = props.data.pc
-            if (props.videoPreview === undefined || props.viewType !== 'card' || !isVideo.value || !pickCode || props.pathSelect)
-              return <span {...coverAttrs}>{cover}</span>
+            const content = () => [
+              cover,
+              isVideo.value && !props.pathSelect && <FileVideoProgress seconds={props.data.current_time} duration={props.data.play_long} />,
+            ]
+            if (!previewProps.value)
+              return <span {...coverAttrs}>{content()}</span>
 
             return (
-              <FileItemVideoPreview
-                {...coverAttrs}
-                ref={videoPreviewRef}
-                pickCode={pickCode}
-                filename={props.data.n}
-                duration={props.data.play_long}
-                hovered={previewHovered.value}
-                scope={props.videoPreviewScope}
-                enabled={previewControls.value}
-              >
-                {{ default: () => cover }}
+              <FileItemVideoPreview {...coverAttrs} ref={preview} {...previewProps.value}>
+                {{ default: content }}
               </FileItemVideoPreview>
             )
           } }}
@@ -452,10 +405,7 @@ const FileItem = defineComponent({
         isFolder: isFolder.value,
         isVideo: isVideo.value,
         actressUrl: actressUrl.value,
-        videoCover: hasVideoCover.value ? videoCoverResult?.videoCover.state[0] : undefined,
-        videoCoverLoading: isVideoCoverLoading.value,
-        videoCoverError: videoCoverResult?.videoCover.error,
-        onVideoCoverRetry: videoCoverResult?.retry,
+        ...videoCoverProps.value,
         hasImagePreview: hasImagePreview.value,
         onMouseDown: stopPropagation,
         transcoding: props.transcoding,
@@ -505,17 +455,7 @@ const FileItem = defineComponent({
             aria-posinset={props.index + 1}
             aria-setsize={props.setsize || undefined}
             role="listitem"
-            onPointerenter={(event) => {
-              if (props.viewType === 'card' && canPrefetch.value && !event.buttons && event.pointerType !== 'touch')
-                previewHovered.value = true
-            }}
-            onPointerdown={() => cancelIntent()}
-            onPointerover={handlePointerOver}
-            onPointerleave={(event) => {
-              previewHovered.value = false
-              cancelIntent('pointer')
-              videoPreviewRef.value?.leave(event)
-            }}
+            {...pointerEvents}
             onClick={(event) => {
               if (event.defaultPrevented)
                 return
@@ -525,7 +465,7 @@ const FileItem = defineComponent({
             }}
             onContextmenu={props.onContextmenu}
           >
-            {!props.pathSelect && !hideCardActions.value && (
+            {!props.pathSelect && !hideActions.value && (
               <FileItemCheckbox
                 key={props.viewType}
                 viewType={props.viewType}
@@ -625,7 +565,7 @@ const FileItem = defineComponent({
                     </FileItemContent>
                   </div>
                 ))}
-            {!hideCardActions.value && more()}
+            {!hideActions.value && more()}
           </div>
         ) }}
       </FileDndTarget>

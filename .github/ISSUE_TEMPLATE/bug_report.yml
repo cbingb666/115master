@@ -1,0 +1,152 @@
+name: 功能出错了
+description: 已装好 115Master，但播放、上传等功能不正常。影片代码识别错误有专用表单。
+labels: [bug, needs-triage]
+assignees: [cbingb666]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        文件名或文件夹名里的影片代码没认出、认错了或格式不对？请用[影片代码识别错误](https://github.com/cbingb666/115master/issues/new?template=movie_code_error.yml)。
+
+        请先[搜索已有问题](https://github.com/cbingb666/115master/issues)，每次只反馈一个问题。标题写清哪一步出了什么错。
+  - type: dropdown
+    id: script-version
+    attributes:
+      label: 115Master 脚本版本
+      description: 打开脚本猫或油猴的管理面板，查看「115Master」这一行的版本号，选择出问题时的版本。
+      options:
+        - v2.2.1
+        - v2.2.0
+        - v2.1.1
+        - v2.1.0
+        - v2.0.1
+        - v2.0.0
+        - v1.13.0
+        - v1.12.0
+        - v1.11.1
+        - v1.11.0
+        - v1.10.2
+        - v1.10.1
+        - v1.10.0
+        - v1.9.1
+        - v1.9.0
+        - v1.8.0
+        - v1.7.0
+        - v1.6.2
+        - v1.6.1
+        - v1.6.0（预发布）
+        - v1.5.0
+        - v1.4.0
+        - v1.3.0
+        - v1.2.1
+        - v1.2.0
+        - v1.1.0
+        - v1.0.0
+        - 测试版或自编译版（请在复现步骤里写构建号）
+    validations:
+      required: true
+  - type: dropdown
+    id: browser
+    attributes:
+      label: 浏览器
+      description: 请选择出问题时用的浏览器。
+      options:
+        - 115 浏览器
+        - Chrome（谷歌浏览器）
+        - Edge（微软浏览器）
+        - Firefox（火狐浏览器）
+        - Safari
+        - 夸克浏览器
+        - Via 浏览器
+        - Kiwi Browser
+        - Brave
+        - 其他（请在版本号前写名称）
+    validations:
+      required: true
+  - type: input
+    id: browser-version
+    attributes:
+      label: 浏览器完整版本号
+      description: 在浏览器菜单里点「帮助」→「关于」，手机上看「设置」→「关于」。请抄下整串数字。
+      placeholder: 例如 36.0.1 或 134.0.6998.166
+    validations:
+      required: true
+  - type: dropdown
+    id: manager
+    attributes:
+      label: 脚本管理器
+      description: 点浏览器右上角的扩展图标，查看管理 115Master 的扩展名称。
+      options:
+        - 脚本猫（ScriptCat）
+        - 篡改猴（Tampermonkey，又叫油猴）
+        - 暴力猴（Violentmonkey）
+        - 其他（请在版本号前写名称）
+    validations:
+      required: true
+  - type: input
+    id: manager-version
+    attributes:
+      label: 脚本管理器版本号
+      description: 打开浏览器的「管理扩展程序」，点脚本猫或油猴的「详情」，查看扩展自己的版本号。
+      placeholder: 例如脚本猫填 1.5.2，油猴填 5.5.1
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: 操作系统
+      options:
+        - Windows 11
+        - Windows 10
+        - 其他 Windows
+        - macOS
+        - Android（安卓）
+        - iOS / iPadOS
+        - Linux
+        - 其他系统（请在步骤里写名称）
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 从打开的页面开始，按顺序写下做了什么。测试版或自编译版请注明构建号、PR 编号或提交号。
+      placeholder: |
+        1. 打开 115Master 文件列表。
+        2. 点「上传」，再点「选择文件」。
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际发生了什么？
+      description: 如果有报错，请贴出提示原文。可以附截图，请先遮住账号、文件名和私人链接。
+      placeholder: 没有弹出选文件的窗口，页面提示 Illegal invocation。拖入文件却能上传。
+    validations:
+      required: true
+  - type: input
+    id: expected
+    attributes:
+      label: 你希望看到什么结果？
+      placeholder: 弹出窗口，让我选择要上传的文件。
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: 这个问题出现得频繁吗？
+      options:
+        - 每次都会
+        - 有时会
+        - 只遇到一次，还不确定
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前检查
+      options:
+        - label: 我已核对出问题设备上的版本号，没有只写「最新版」。
+          required: true
+        - label: 我已确认公开内容中没有个人信息、密码、验证码、Cookie 或私人链接。如有截图，我已打码。
+          required: true

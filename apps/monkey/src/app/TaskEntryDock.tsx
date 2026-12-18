@@ -47,6 +47,7 @@ export default defineComponent({
     return () => (
       <div
         v-show={!uploads.open.value && !offlineTasksOpen.value && !hiddenByBackgroundTray.value}
+        data-app-task-entry=""
         class="ui-z-fab app-compact:bottom-[calc(9rem+env(safe-area-inset-bottom))] fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(6rem+env(safe-area-inset-bottom))] flex flex-col items-end gap-3"
       >
         {compact.value

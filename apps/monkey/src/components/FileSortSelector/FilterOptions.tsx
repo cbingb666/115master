@@ -4,7 +4,7 @@ import { Button, ResponsivePanel, Switch, useModal } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { defineComponent, useId } from 'vue'
 import { I, Icon } from '@/icons'
-import { FAVORITE_ONLY_LABEL, FILTER_OPTIONS } from './config'
+import { FAVORITE_ONLY_LABEL, FILTER_OPTIONS, RECENT_FILTER_OPTIONS } from './config'
 
 const FilterOptions = defineComponent({
   name: 'FilterOptions',
@@ -13,6 +13,7 @@ const FilterOptions = defineComponent({
       type: String,
       required: true,
     },
+    recent: Boolean,
     showStar: Boolean,
     star: Boolean,
     starDisabled: Boolean,
@@ -26,16 +27,18 @@ const FilterOptions = defineComponent({
     const label = `file-filter-label-${useId()}`
     const desktop = useMediaQuery('(min-width: 40rem)')
     const modal = useModal()
+    const title = () => props.recent ? '播放状态' : '文件类型'
+    const help = () => props.recent ? '仅显示当前播放记录中已收藏的视频。' : '仅查看当前目录，不含子目录'
 
     return () => (
       <section class="w-full px-4 py-3 sm:w-96" aria-labelledby={label}>
-        <h3 id={label} class="ui-text-muted pb-2 text-[0.9375rem] font-semibold">文件类型</h3>
+        <h3 id={label} class="ui-text-muted pb-2 text-[0.9375rem] font-semibold">{title()}</h3>
         <div
-          class="grid grid-cols-4 gap-2"
+          class={['grid grid-cols-4 gap-2', props.recent && 'max-[361px]:grid-cols-3']}
           role="radiogroup"
-          aria-label="文件类型"
+          aria-label={title()}
         >
-          {FILTER_OPTIONS.map((option) => {
+          {(props.recent ? RECENT_FILTER_OPTIONS : FILTER_OPTIONS).map((option) => {
             const active = props.value === option.value
 
             return (
@@ -72,7 +75,7 @@ const FilterOptions = defineComponent({
                             </Button>
                           ),
                           default: () => (
-                            <p class="ui-text-muted p-3 text-sm">仅查看当前目录，不含子目录</p>
+                            <p class="ui-text-muted p-3 text-sm">{help()}</p>
                           ),
                         }}
                       </ResponsivePanel>
@@ -85,7 +88,7 @@ const FilterOptions = defineComponent({
                         size="xs"
                         shape="circle"
                         class="ui-text-muted"
-                        onClick={() => void modal.alert({ title: '收藏筛选范围', content: '仅查看当前目录，不含子目录', confirmText: '知道了', keepPreviousVisible: true })}
+                        onClick={() => void modal.alert({ title: '收藏筛选范围', content: help(), confirmText: '知道了', keepPreviousVisible: true })}
                       >
                         <Icon name={I.QA} size="sm" aria-hidden="true" />
                       </Button>

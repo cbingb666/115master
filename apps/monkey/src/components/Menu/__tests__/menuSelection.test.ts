@@ -36,11 +36,13 @@ async function mountMenu(location: RouteLocationRaw, personalActive = false) {
   }
 }
 
-it('keeps all files, favorites and trash together in that order', async () => {
+it('opens recent playback between favorites and trash', async () => {
   const menu = await mountMenu('/drive')
   try {
     expect([...menu.root.querySelectorAll('a')].map(link => link.textContent?.trim()))
-      .toEqual(['全部文件', '收藏', '回收站'])
+      .toEqual(['全部文件', '收藏', '最近播放', '回收站'])
+    menu.root.querySelector<HTMLAnchorElement>('a[href="/drive/recent"]')!.click()
+    await vi.waitFor(() => expect(menu.current()).toEqual(['最近播放']))
   }
   finally {
     menu.dispose()
