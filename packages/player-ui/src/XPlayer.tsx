@@ -13,6 +13,7 @@ import ControlsMask from './components/Controls/ControlMask'
 import ImmersiveProgressBar from './components/Controls/ImmersiveProgressBar'
 import Controls from './components/Controls/index'
 import ResumePlayback from './components/Controls/ResumePlayback'
+import SeekHint from './components/Controls/SeekHint'
 import SourceWarning from './components/Controls/SourceWarning'
 import HUD from './components/HUD/HUD'
 import Loading from './components/Loading/index'
@@ -22,7 +23,6 @@ import PlayAnimation from './components/PlayAnimation/index'
 import PlaybackInfo from './components/PlaybackInfo/index'
 import PlayerErrorFeedback from './components/PlayerErrorFeedback'
 import PlayerViewport from './components/PlayerViewport'
-import SeekAnimation from './components/SeekAnimation/index'
 import Subtitle from './components/Subtitle/index'
 import VideoColorDebugOverlay from './components/VideoColorDebugOverlay'
 import { usePlayerProvide } from './hooks/usePlayerProvide'
@@ -383,10 +383,10 @@ export default defineComponent({
             </div>
           </div>
 
-          <SeekAnimation feedback={ctx.seekFeedback.message.value} />
           <div data-app-player-scrub-preview-host="" class="pointer-events-none absolute inset-0" />
           <Controls v-slots={{ default: renderControls }} />
           {!props.controlsDisabled && <ImmersiveProgressBar />}
+          <SeekHint />
           <HUD />
           <VideoColorDebugOverlay />
 

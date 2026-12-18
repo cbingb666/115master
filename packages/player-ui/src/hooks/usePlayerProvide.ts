@@ -15,6 +15,7 @@ import { EventMitt, EVENTS } from '../events'
 import { useContextMenu } from './useContextMenu'
 import { useControls } from './useControls'
 import { useCssVar } from './useCssVar'
+import { useDelayedLoading } from './useDelayedLoading'
 import { useFullscreen } from './useFullscreen'
 import { useHud } from './useHud'
 import { usePlaybackInfo } from './usePlaybackInfo'
@@ -76,6 +77,8 @@ export interface PlayerContext {
   hud: ReturnType<typeof useHud>
   /** 快进 / 快退画面反馈 */
   seekFeedback: ReturnType<typeof useSeekFeedback>
+  /** 分场景延迟缓冲展示状态 */
+  loading: ReturnType<typeof useDelayedLoading>
   /** 变量 */
   cssVar: ReturnType<typeof useCssVar>
   videoColor: ReturnType<typeof useVideoColor>
@@ -241,9 +244,11 @@ export function usePlayerProvide(
     themeElement: rootProps.themeElement,
     logger: base.logger,
   })
+  const loading = useDelayedLoading({ ...base, pictureInPicture, progressBar })
   const hud = useHud({ ...base, transform })
   const features = {
     ...base,
+    loading,
     videoColor,
     transform,
     controls,

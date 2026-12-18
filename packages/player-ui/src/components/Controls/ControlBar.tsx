@@ -36,7 +36,7 @@ export default defineComponent({
   }>,
 
   setup(props, { slots }) {
-    const { rootProps, controls, progressBar } = usePlayerContext()
+    const { rootProps, controls, pictureInPicture, progressBar, seekFeedback } = usePlayerContext()
 
     function stopResetShortcut(event: KeyboardEvent) {
       if (event.key === 'Enter' || event.key === ' ')
@@ -81,7 +81,11 @@ export default defineComponent({
     }
 
     const isSeparateProgressBar = computed(() => rootProps.progressBarLayout === 'separate')
-    const hideActions = computed(() => progressBar.isDragging.value || progressBar.isPreviewVisible.value)
+    const hideActions = computed(() =>
+      progressBar.isDragging.value
+      || progressBar.isPreviewVisible.value
+      || (Boolean(seekFeedback?.message.value) && !pictureInPicture.isPip.value),
+    )
     const actionVisibility = computed(() => hideActions.value ? 'pointer-events-none invisible' : 'pointer-events-auto')
 
     /** 控制栏引用 */

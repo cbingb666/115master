@@ -14,12 +14,29 @@
   }
 }
 
+@keyframes loading-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.loading-fade-in {
+  animation: loading-fade-in 180ms var(--ui-ease-enter) both;
+}
+
 /* Loading动画基础类 */
 .loading-dot-bounce {
   animation: loading-bounce 1.4s infinite var(--ui-ease-standard) both;
 }
 
 @variant motion-reduce {
+  .loading-fade-in {
+    animation: none;
+  }
+
   .loading-dot-bounce {
     @apply ui-loading-feedback;
   }
