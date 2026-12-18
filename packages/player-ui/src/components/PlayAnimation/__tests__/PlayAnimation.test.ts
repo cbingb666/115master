@@ -3,6 +3,8 @@
 import type { PlayerContext } from '../../../hooks/usePlayerProvide'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, provide, reactive, shallowRef } from 'vue'
+import { EventMitt, EVENTS } from '../../../events'
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading'
 import { PlayerSymbol } from '../../../hooks/usePlayerProvide'
 import PlayAnimation from '../index'
 
@@ -11,6 +13,7 @@ let app: ReturnType<typeof createApp> | undefined
 afterEach(() => {
   app?.unmount()
   app = undefined
+  vi.useRealTimers()
 })
 
 async function mount(canplay = false, paused = true) {
@@ -119,4 +122,62 @@ it('clears the previous media state when the core is removed or replaced', async
   player.value = reactive({ canplay: true, paused: false }) as unknown as NonNullable<PlayerContext['playerCore']['value']>
   await nextTick()
   expect(status(host).textContent).toBe('正在播放')
+})
+
+it('暂停态短快进（< 300ms）保持居中暂停按钮稳定不闪灭，慢缓冲满 300ms 后隐藏', async () => {
+  vi.useFakeTimers()
+  const host = document.createElement('div')
+  const core = reactive({
+    canplay: true,
+    loaded: true,
+    paused: true,
+    isLoading: false,
+    manualStart: 'none' as const,
+    togglePlay: vi.fn(),
+  })
+  const eventMitt = new EventMitt()
+  app = createApp({
+    setup() {
+      const ctx = {
+        playerCore: shallowRef(core),
+        pictureInPicture: { overlayHost: shallowRef(null) },
+        progressBar: { isDragging: shallowRef(false), isSeeking: shallowRef(false), isVideoPreviewVisible: shallowRef(false) },
+        source: { recovery: shallowRef(undefined), isSwitching: shallowRef(false) },
+        eventMitt,
+        rootProps: { mediaId: 'media-1' },
+      } as unknown as PlayerContext
+      ctx.loading = useDelayedLoading(ctx)
+      provide(PlayerSymbol, ctx)
+      return () => h(PlayAnimation)
+    },
+  })
+  app.mount(host)
+  await nextTick()
+  expect(host.querySelector('button[aria-label="播放"]')).not.toBeNull()
+
+  // 短 seek 180ms：暂停按钮全程稳定可见
+  core.isLoading = true
+  eventMitt.emit(EVENTS.SEEKING, undefined)
+  await nextTick()
+  await vi.advanceTimersByTimeAsync(180)
+  expect(host.querySelector('button[aria-label="播放"]')).not.toBeNull()
+  core.isLoading = false
+  eventMitt.emit(EVENTS.SEEKED, undefined)
+  await nextTick()
+  expect(host.querySelector('button[aria-label="播放"]')).not.toBeNull()
+
+  // 慢 seek 满 300ms：隐藏暂停按钮让位居中三点
+  core.isLoading = true
+  eventMitt.emit(EVENTS.SEEKING, undefined)
+  await nextTick()
+  await vi.advanceTimersByTimeAsync(299)
+  expect(host.querySelector('button[aria-label="播放"]')).not.toBeNull()
+  await vi.advanceTimersByTimeAsync(1)
+  await nextTick()
+  expect(host.querySelector('button[aria-label="播放"]')).toBeNull()
+
+  core.isLoading = false
+  eventMitt.emit(EVENTS.SEEKED, undefined)
+  await nextTick()
+  expect(host.querySelector('button[aria-label="播放"]')).not.toBeNull()
 })

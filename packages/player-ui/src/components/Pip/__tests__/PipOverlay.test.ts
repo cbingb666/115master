@@ -5,9 +5,15 @@ import { useProgressBar } from '@115master/player-features'
 import { PopupHost } from '@115master/ui'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, provide, reactive, ref, shallowReactive, shallowRef, Teleport } from 'vue'
+import { EventMitt, EVENTS } from '../../../events'
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading'
+import { usePlaybackRate } from '../../../hooks/usePlaybackRate'
 import { usePlayerAudio } from '../../../hooks/usePlayerAudio'
 import { PlayerSymbol } from '../../../hooks/usePlayerProvide'
+import { RATE_FEEDBACK_EXIT_MS, SEEK_FEEDBACK_EXIT_MS, SEEK_FEEDBACK_HOLD_MS, useSeekFeedback } from '../../../hooks/useSeekFeedback'
 import ControlBar from '../../Controls/ControlBar'
+import SeekHint from '../../Controls/SeekHint'
+import Loading from '../../Loading'
 import PipOverlay from '../PipOverlay'
 
 const disposers: Array<() => void> = []
@@ -19,7 +25,10 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function mount(withMain = false) {
+function mount(options: boolean | { withMain?: boolean, withFeedback?: boolean, withLoading?: boolean } = false) {
+  const { withMain = false, withFeedback = false, withLoading = false } = typeof options === 'boolean'
+    ? { withMain: options }
+    : options
   vi.useFakeTimers()
   const iframe = document.createElement('iframe')
   document.body.append(iframe)
@@ -30,35 +39,65 @@ function mount(withMain = false) {
   document.body.append(host)
   const setTimeout = vi.spyOn(pipWindow, 'setTimeout').mockImplementation((callback, delay) => window.setTimeout(callback, delay))
   const clearTimeout = vi.spyOn(pipWindow, 'clearTimeout').mockImplementation(timer => window.clearTimeout(timer))
+  vi.spyOn(pipWindow, 'requestAnimationFrame').mockImplementation(cb => window.requestAnimationFrame(cb))
+  vi.spyOn(pipWindow, 'cancelAnimationFrame').mockImplementation(id => window.cancelAnimationFrame(id))
+  const eventMitt = new EventMitt()
+  const mediaId = ref('media-1')
+  const effectiveRate = ref(1)
   const core = reactive({
     paused: false,
     currentTime: 10,
     duration: 100,
     canplay: true,
+    loaded: true,
+    isLoading: false,
+    manualStart: 'none' as 'none' | 'pending' | 'ready',
     volume: 50,
     muted: false,
     isSuspended: false,
+    playbackRate: 1,
     togglePlay: vi.fn(async () => {}),
     pause: vi.fn(async () => {}),
     play: vi.fn(async () => {}),
     getRenderElement: () => null,
-    seek: vi.fn(async (_seconds: number) => {}),
+    seek: vi.fn(async (seconds: number) => {
+      if (withFeedback)
+        core.currentTime = Math.max(0, Math.min(core.duration, seconds))
+    }),
     adjustVolume: vi.fn(),
     setVolume: vi.fn(),
-    skip: vi.fn(),
+    skip: vi.fn((seconds: number) => {
+      if (withFeedback)
+        core.currentTime = Math.max(0, Math.min(core.duration, core.currentTime + seconds))
+    }),
     toggleMute: vi.fn(),
     resumeSuspended: vi.fn(async () => {}),
   })
   const sources = ref([])
   const showPip = ref(true)
+  const overlayHost = shallowRef<HTMLElement | null>(target)
   const ctx = {
     logger: { error: vi.fn() },
+    eventMitt,
     playerCore: ref(core),
     refs: { rootRef: shallowRef(host) },
-    rootProps: shallowReactive({ hasPrevious: true, hasNext: true, sources, onThumbnailPreview: vi.fn() }),
-    rootPropsVm: { seekSeconds: ref(5), highSpeedSeekSeconds: ref(30) },
+    rootProps: shallowReactive({ mediaId: 'media-1', hasPrevious: true, hasNext: true, sources, onThumbnailPreview: vi.fn() }),
+    rootPropsVm: {
+      seekSeconds: ref(5),
+      highSpeedSeekSeconds: ref(30),
+      playbackRate: ref(1),
+      longPressPlaybackRate: ref(3),
+    },
     rootEmit: vi.fn(),
-    source: { current: ref(null), list: sources },
+    source: {
+      current: ref(null),
+      list: sources,
+      recovery: shallowRef(undefined),
+      isSwitching: shallowRef(false),
+      setTemporaryPlaybackRate: vi.fn((rate?: number) => {
+        effectiveRate.value = rate ?? 1
+      }),
+    },
     subtitles: { current: ref(null), delay: ref(0) },
     popupActive: ref(false),
     controls: {
@@ -73,7 +112,7 @@ function mount(withMain = false) {
     },
     fullscreen: { isFullscreen: ref(false), toggleFullscreen: vi.fn() },
     pictureInPicture: {
-      overlayHost: ref(target),
+      overlayHost,
       canToggle: ref(true),
       isPip: showPip,
       toggle: vi.fn(async () => {}),
@@ -88,6 +127,7 @@ function mount(withMain = false) {
         volumeUp: ['ArrowUp'],
         toggleMute: ['m'],
         fastForward: ['ArrowRight'],
+        fastBackward: ['ArrowLeft'],
         playNext: [']'],
       }),
     },
@@ -96,7 +136,11 @@ function mount(withMain = false) {
   const app = createApp({
     setup() {
       context.audio = usePlayerAudio(context)
-      if (withMain) {
+      if (withFeedback) {
+        context.seekFeedback = useSeekFeedback(() => mediaId.value)
+        context.playbackRate = usePlaybackRate(context)
+      }
+      if (withMain || withLoading) {
         context.progressBar = useProgressBar({
           playerCore: context.playerCore,
           sources,
@@ -105,12 +149,22 @@ function mount(withMain = false) {
           setDisabledHideOnMouseLeave: ctx.controls.setDisabledHideOnMouseLeave,
         })
       }
+      if (withLoading) {
+        context.loading = useDelayedLoading(context)
+      }
       provide(PlayerSymbol, context)
       return () => {
-        const pip = showPip.value ? h(Teleport, { to: target }, [h(PipOverlay)]) : null
-        return withMain
-          ? h(PopupHost, () => [h(ControlBar, null, { actions: () => '文件任务操作' }), pip])
-          : pip
+        const pip = showPip.value && overlayHost.value
+          ? h(Teleport, { to: overlayHost.value }, [h(PipOverlay)])
+          : null
+        const nodes = []
+        if (withMain)
+          nodes.push(h(PopupHost, () => [h(ControlBar, null, { actions: () => '文件任务操作' }), withFeedback ? h(SeekHint) : null, pip]))
+        else
+          nodes.push(pip)
+        if (withLoading)
+          nodes.push(h(Loading))
+        return nodes
       }
     },
   })
@@ -126,6 +180,12 @@ function mount(withMain = false) {
   return {
     core,
     ctx,
+    context,
+    eventMitt,
+    mediaId,
+    effectiveRate,
+    overlayHost,
+    target,
     button,
     pipWindow,
     setTimeout,
@@ -359,4 +419,186 @@ it('画中画在手动播放就绪后支持首次播放前跳转', async () => {
   key(slider, 'ArrowRight')
   expect(core.seek).toHaveBeenCalledWith(5)
   expect(core.play).not.toHaveBeenCalled()
+})
+
+it('画中画沉浸态按快进不唤醒整套底栏，显示底边细条与胶囊并触发双箭头接力扫光', async () => {
+  const { controls, overlay, pipWindow, target } = mount({ withFeedback: true })
+  vi.spyOn(overlay, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 480, 270))
+
+  // 等待小窗初始底栏淡出进入沉浸态
+  await vi.advanceTimersByTimeAsync(2300)
+  await nextTick()
+  expect(controls.classList.contains('opacity-0')).toBe(true)
+
+  key(pipWindow, 'ArrowRight')
+  await nextTick()
+  expect(controls.classList.contains('opacity-0')).toBe(true)
+  expect(target.querySelector('[data-app-player-pip-immersive-progress]')).not.toBeNull()
+
+  const firstPill = target.querySelector<HTMLElement>('[data-app-player-seek-hint]')
+  const firstLabel = target.querySelector('[data-app-player-seek-hint-label]')
+  const firstSvg = firstPill?.querySelector('svg')
+  expect(firstPill?.dataset.pip).toBe('true')
+  expect(firstPill?.parentElement?.style.bottom).toBe('10px')
+  expect(firstPill?.textContent).toContain('快进 5 秒')
+  expect(firstSvg?.getAttribute('data-wave')).toBe('false')
+
+  // 连按累加：文字与胶囊原地不重挂载，双箭头触发接力扫光
+  await vi.advanceTimersByTimeAsync(150)
+  key(pipWindow, 'ArrowRight')
+  await nextTick()
+  const secondPill = target.querySelector<HTMLElement>('[data-app-player-seek-hint]')
+  const secondLabel = target.querySelector('[data-app-player-seek-hint-label]')
+  const secondSvg = secondPill?.querySelector('svg')
+  expect(secondPill).toBe(firstPill)
+  expect(secondLabel).toBe(firstLabel)
+  expect(secondSvg).not.toBe(firstSvg)
+  expect(secondSvg?.getAttribute('data-wave')).toBe('true')
+  expect(secondPill?.textContent).toContain('快进 10 秒')
+
+  // 胶囊 800+160ms 退场，底边细条 1000ms 后进入退场并移除
+  await vi.advanceTimersByTimeAsync(SEEK_FEEDBACK_HOLD_MS + SEEK_FEEDBACK_EXIT_MS)
+  await nextTick()
+  expect(target.querySelector('[data-app-player-seek-hint]')).toBeNull()
+  await vi.advanceTimersByTimeAsync(250)
+  await nextTick()
+  expect(target.querySelector('[data-app-player-pip-immersive-progress]')).toBeNull()
+})
+
+it('画中画底栏展开态胶囊锚定进度条上方并按宽窄窗安全夹紧，拖拽进度条时互斥隐藏', async () => {
+  const { core, overlay, pipWindow, slider, target } = mount({ withFeedback: true })
+  let width = 320
+  const height = 180
+  Object.defineProperty(pipWindow, 'innerWidth', { configurable: true, get: () => width })
+  pipWindow.dispatchEvent(new Event('resize'))
+  await nextTick()
+
+  vi.spyOn(overlay, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, width, height))
+  vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(4, 122, width - 8, 20))
+  const trackBar = slider.querySelector<HTMLElement>('[data-app-player-progress-value]')!.parentElement!
+  vi.spyOn(trackBar, 'getBoundingClientRect').mockReturnValue(new DOMRect(4, 130, width - 8, 4))
+
+  // 末尾 100% 位置：窄窗 compact=true，右边距应夹紧为 8px
+  core.currentTime = 98
+  key(pipWindow, 'ArrowRight')
+  await nextTick()
+  const pill = target.querySelector<HTMLElement>('[data-app-player-seek-hint]')!
+  Object.defineProperty(pill, 'offsetWidth', { configurable: true, value: 120 })
+  Object.defineProperty(pill, 'offsetHeight', { configurable: true, value: 24 })
+  key(pipWindow, 'ArrowRight')
+  await nextTick()
+
+  const anchor = pill.parentElement!
+  // 180 - 130 + 6 = 56px（紧贴小窗紧凑进度条上方 6px）
+  expect(anchor.style.bottom).toBe('56px')
+  // 320 - 8 - 120 = 192px（右侧 8px 安全夹紧）
+  expect(anchor.style.transform).toBe('translate3d(192px, 0, 0)')
+
+  // 切到常规宽度 480px 且在开头 0%：左边距夹紧为 10px
+  width = 480
+  vi.spyOn(overlay, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 480, 270))
+  vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 204, 460, 20))
+  vi.spyOn(trackBar, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 211, 460, 6))
+  pipWindow.dispatchEvent(new Event('resize'))
+  core.currentTime = 2
+  key(pipWindow, 'ArrowLeft')
+  await nextTick()
+  const leftPill = target.querySelector<HTMLElement>('[data-app-player-seek-hint]')!
+  Object.defineProperty(leftPill, 'offsetWidth', { configurable: true, value: 120 })
+  Object.defineProperty(leftPill, 'offsetHeight', { configurable: true, value: 24 })
+  key(pipWindow, 'ArrowLeft')
+  await nextTick()
+  expect(leftPill.parentElement!.style.bottom).toBe('67px')
+  expect(leftPill.parentElement!.style.transform).toBe('translate3d(10px, 0, 0)')
+
+  const capture = vi.fn()
+  Object.defineProperty(slider, 'setPointerCapture', { value: capture })
+  const down = new MouseEvent('pointerdown', { bubbles: true, clientX: 100 })
+  Object.defineProperty(down, 'pointerId', { value: 7 })
+  slider.dispatchEvent(down)
+  await nextTick()
+  expect(target.querySelector('[data-app-player-seek-hint]')).toBeNull()
+})
+
+it('画中画内长按快进原地切换为 3× 倍速，松手与小窗失焦后自动恢复并淡出', async () => {
+  const { effectiveRate, pipWindow, target } = mount({ withFeedback: true })
+  key(pipWindow, 'ArrowRight', { repeat: true })
+  await nextTick()
+  expect(effectiveRate.value).toBe(3)
+  const pill = target.querySelector<HTMLElement>('[data-app-player-seek-hint]')
+  expect(pill?.dataset.kind).toBe('rate')
+  expect(pill?.textContent).toContain('3× 倍速')
+
+  pipWindow.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true }))
+  await nextTick()
+  expect(effectiveRate.value).toBe(1)
+  expect(target.querySelector('[data-app-player-seek-hint]')?.getAttribute('data-fading')).toBe('true')
+  await vi.advanceTimersByTimeAsync(RATE_FEEDBACK_EXIT_MS)
+  await nextTick()
+  expect(target.querySelector('[data-app-player-seek-hint]')).toBeNull()
+
+  // 小窗失焦时兜底释放倍速
+  key(pipWindow, 'ArrowRight', { repeat: true })
+  await nextTick()
+  expect(effectiveRate.value).toBe(3)
+  pipWindow.dispatchEvent(new Event('blur'))
+  await nextTick()
+  expect(effectiveRate.value).toBe(1)
+})
+
+it('画中画内长按 3× 倍速期间直接关闭小窗，主窗口恢复原速且绝不闪现幽灵 3× 胶囊', async () => {
+  const { context, effectiveRate, host, overlayHost, pipWindow, showPip, target } = mount({ withMain: true, withFeedback: true })
+  key(pipWindow, 'ArrowRight', { repeat: true })
+  await nextTick()
+  expect(effectiveRate.value).toBe(3)
+  expect(target.querySelector('[data-app-player-seek-hint]')?.textContent).toContain('3× 倍速')
+  expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
+
+  // 模拟直接关闭 Document PiP 窗口或点击返回主窗口
+  showPip.value = false
+  overlayHost.value = null
+  await nextTick()
+  expect(effectiveRate.value).toBe(1)
+  expect(context.seekFeedback.message.value).toBeNull()
+  expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
+
+  await vi.advanceTimersByTimeAsync(RATE_FEEDBACK_EXIT_MS)
+  await nextTick()
+  expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
+})
+
+it('画中画内快捷键寻址遵循 300ms 缓冲延迟，切集冷启动 0ms 立即显三点', async () => {
+  const { core, ctx, eventMitt, pipWindow, target } = mount({ withFeedback: true, withLoading: true })
+  const buffering = '[role="status"][aria-label="正在缓冲"]'
+  expect(target.querySelector(buffering)).toBeNull()
+
+  // 播放中按快进触发短寻址（200ms < 300ms）：小窗不闪出三点
+  core.skip.mockImplementation((seconds: number) => {
+    core.currentTime = Math.max(0, Math.min(core.duration, core.currentTime + seconds))
+    core.isLoading = true
+    eventMitt.emit(EVENTS.SEEKING, undefined)
+  })
+  key(pipWindow, 'ArrowRight')
+  await nextTick()
+  await vi.advanceTimersByTimeAsync(200)
+  await nextTick()
+  expect(target.querySelector(buffering)).toBeNull()
+
+  // 超过 300ms 慢网寻址才柔和淡入小窗三点
+  await vi.advanceTimersByTimeAsync(100)
+  await nextTick()
+  expect(target.querySelector(buffering)).not.toBeNull()
+
+  // 寻址结束立即收起
+  core.isLoading = false
+  await nextTick()
+  expect(target.querySelector(buffering)).toBeNull()
+
+  // 切集/首播冷启动：0ms 立即显示三点不延迟
+  core.canplay = false
+  core.loaded = false
+  core.isLoading = true
+  ctx.rootProps.mediaId = 'media-2'
+  await nextTick()
+  expect(target.querySelector(buffering)).not.toBeNull()
 })

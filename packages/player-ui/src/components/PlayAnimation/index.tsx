@@ -6,10 +6,16 @@ import styles from './style.module.css'
 
 export default defineComponent({
   setup() {
-    const { playerCore, progressBar } = usePlayerContext()
+    const { loading, playerCore, progressBar } = usePlayerContext()
     const ready = computed(() => {
       const core = playerCore.value
-      return core?.manualStart === 'ready' || (!!core?.canplay && !core.isLoading)
+      if (!core)
+        return false
+      if (core.manualStart === 'ready')
+        return true
+      if (!core.canplay)
+        return false
+      return loading ? !loading.visible.value : !core.isLoading
     })
     const paused = computed(() => playerCore.value?.paused ?? true)
     const label = computed(() => ready.value ? paused.value ? '已暂停' : '正在播放' : '')

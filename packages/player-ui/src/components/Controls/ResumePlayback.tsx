@@ -13,7 +13,7 @@ export default defineComponent({
   },
 
   setup(props) {
-    const { capture, controls, logger, pictureInPicture, playerCore, progressBar, rootProps, source } = usePlayerContext()
+    const { capture, controls, logger, pictureInPicture, playerCore, progressBar, rootProps, seekFeedback, source } = usePlayerContext()
     const status = shallowRef<'available' | 'seeking' | 'restored'>('available')
     const isNearEnd = computed(() => {
       const core = playerCore.value
@@ -57,7 +57,7 @@ export default defineComponent({
     }
 
     return () => controls.visible.value && !props.hidden && !capture?.clipModeActive.value && !isNearEnd.value && status.value !== 'restored' && !pictureInPicture.isPip.value
-      && !progressBar.isDragging.value && !progressBar.isPreviewVisible.value
+      && !progressBar.isDragging.value && !progressBar.isPreviewVisible.value && !seekFeedback?.message.value
       && !source.isInterrupt.value && source.fatalError.value === undefined && (
       <div
         class="ui-z-raised absolute bottom-(--x-player-resume-transport-bottom) left-6 cursor-auto @max-[48rem]/player:left-3 @max-[24rem]/player:bottom-(--x-player-resume-full-bottom)"
