@@ -516,4 +516,62 @@ describe('player capture UI', () => {
     await nextTick()
     expect(previewWrapper.style.transform).toContain('calc(-100% - 0px)')
   })
+
+  it('renders a flat video quality list matching GIF presets and auto-closes options popup on selection', async () => {
+    const mp4Option = {
+      kind: 'mp4-range' as const,
+      source: { name: 'Ultra', url: '/ultra.mp4', type: 'auto' as const, extension: 'mp4', quality: 2160, displayQuality: 'Ultra' },
+      label: 'MP4 无损快切 · Ultra',
+      detail: '按关键帧对齐直切原画 MP4，无需重编码',
+      fallbackFromOriginal: false as const,
+    }
+    const hlsOption = {
+      kind: 'hls' as const,
+      source: { name: '1080P', url: '/1080.m3u8', type: 'hls' as const, extension: 'm3u8', quality: 1080, displayQuality: '1080P' },
+      label: 'HLS 无损快切 · 1080P',
+      detail: '按关键帧对齐秒级封装为标准 MP4',
+      fallbackFromOriginal: false,
+    }
+    const { ctx, capture, clipFormat } = createMockContext({
+      videoClipCapabilities: computed(() => ({
+        active: hlsOption,
+        options: [mp4Option, hlsOption],
+      })),
+    })
+
+    const host = mountWithContext(ctx, () => h(CaptureClipToolbar))
+    await nextTick()
+
+    const optionsBtn = host.querySelector<HTMLButtonElement>('[data-app-capture-options]')!
+    optionsBtn.click()
+    await nextTick()
+
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="截取参数与来源"]')!
+    expect(dialog).not.toBeNull()
+    expect(dialog.textContent).not.toContain('切换导出片源')
+    expect(dialog.textContent).not.toContain('按关键帧对齐秒级封装为标准 MP4')
+
+    const videoRadios = [...dialog.querySelectorAll<HTMLButtonElement>('button[role="radio"]')]
+    expect(videoRadios.map(el => el.textContent?.trim())).toEqual(['MP4 无损快切Ultra', 'HLS 无损快切1080P'])
+    expect(videoRadios[1]!.getAttribute('aria-checked')).toBe('true')
+
+    videoRadios[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    await nextTick()
+    expect(capture.selectClipSource).toHaveBeenCalledWith('/ultra.mp4')
+    expect(optionsBtn.getAttribute('aria-expanded')).toBe('false')
+
+    clipFormat.value = 'gif'
+    await nextTick()
+    optionsBtn.click()
+    await nextTick()
+
+    const gifDialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="截取参数与来源"]')!
+    const clearBtn = [...gifDialog.querySelectorAll<HTMLButtonElement>('button[role="radio"]')]
+      .find(btn => btn.textContent?.includes('清晰'))!
+    clearBtn.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    await nextTick()
+
+    expect(capture.gifPreset.value).toBe('clear')
+    expect(optionsBtn.getAttribute('aria-expanded')).toBe('false')
+  })
 })

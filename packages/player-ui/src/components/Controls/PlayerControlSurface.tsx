@@ -4,18 +4,7 @@ import { computed, defineComponent, shallowRef } from 'vue'
 
 export const PLAYER_CONTROL_PANEL_GAP = 8
 
-/** 阻止按钮上的 Enter / Space 冒泡到播放器全局快捷键监听。 */
-export function stopControlActivationShortcut(event: KeyboardEvent) {
-  if (event.key === 'Enter' || event.key === ' ')
-    event.stopPropagation()
-}
-
-export const STOP_CONTROL_ACTIVATION_KEYS = {
-  onKeydown: stopControlActivationShortcut,
-  onKeyup: stopControlActivationShortcut,
-} as const
-
-/** 判断焦点是否由键盘导航触发，避免鼠标点击按钮后卡片/胶囊无限滞留。 */
+/** 判断焦点是否由键盘导航触发，避免鼠标点击按钮后卡片/胶囊滞留或拦截空格快捷键。 */
 export function isKeyboardFocusTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement))
     return false
@@ -26,6 +15,21 @@ export function isKeyboardFocusTarget(target: EventTarget | null): boolean {
     return true
   }
 }
+
+/** 阻止键盘聚焦按钮上的 Enter / Space 冒泡到播放器全局快捷键监听，鼠标点击残留焦点时放行 Space。 */
+export function stopControlActivationShortcut(event: KeyboardEvent) {
+  if (event.key === 'Enter') {
+    event.stopPropagation()
+    return
+  }
+  if (event.key === ' ' && isKeyboardFocusTarget(event.currentTarget))
+    event.stopPropagation()
+}
+
+export const STOP_CONTROL_ACTIVATION_KEYS = {
+  onKeydown: stopControlActivationShortcut,
+  onKeyup: stopControlActivationShortcut,
+} as const
 
 const PlayerControlSurface = defineComponent({
   name: 'PlayerControlSurface',

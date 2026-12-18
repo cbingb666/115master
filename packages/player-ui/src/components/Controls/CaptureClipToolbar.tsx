@@ -1,10 +1,10 @@
-import type { CaptureClipFormat, GifQualityPreset } from '@115master/player-features'
+import type { CaptureClipFormat, CaptureVideoSourceOption, GifQualityPreset } from '@115master/player-features'
 import {
   formatTimeWithTenths,
   GIF_QUALITY_PRESET_LIST,
 } from '@115master/player-features'
 import { Button, Popup, SegmentedControl, Switch } from '@115master/ui'
-import { computed, defineComponent, shallowRef, useId } from 'vue'
+import { computed, defineComponent, nextTick, shallowRef, useId } from 'vue'
 import { usePlayerContext } from '../../hooks/usePlayerProvide'
 import { I, Icon } from '../../icons'
 import { PLAYER_CONTROL_PANEL_GAP, STOP_CONTROL_ACTIVATION_KEYS, stopControlActivationShortcut } from './PlayerControlSurface'
@@ -22,6 +22,15 @@ function stopSegmentedArrowShortcut(event: KeyboardEvent) {
     return
   if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowDown')
     event.stopPropagation()
+}
+
+function formatVideoOptionQuality(option: CaptureVideoSourceOption): string {
+  const { displayQuality, name, quality } = option.source
+  if (displayQuality !== undefined && String(displayQuality).trim())
+    return String(displayQuality)
+  if (name.trim())
+    return name
+  return quality ? `${quality}P` : '默认画质'
 }
 
 export default defineComponent({
@@ -56,9 +65,38 @@ export default defineComponent({
       activeNudge.value = activeNudge.value === side ? null : side
     }
 
+    let blurOptionsOnClose = false
+
     function toggleOptions() {
       activeNudge.value = null
+      blurOptionsOnClose = false
       optionsOpen.value = !optionsOpen.value
+    }
+
+    function handleOptionsClosed() {
+      if (!blurOptionsOnClose)
+        return
+      blurOptionsOnClose = false
+      void nextTick(() => {
+        const active = document.activeElement
+        if (active instanceof HTMLElement && toolbarCapsuleRef.value?.contains(active))
+          active.blur()
+      })
+    }
+
+    function closeOptionsAfterSelect(event: MouseEvent) {
+      blurOptionsOnClose = event.detail > 0
+      optionsOpen.value = false
+    }
+
+    function selectGifPreset(preset: GifQualityPreset, event: MouseEvent) {
+      capture.gifPreset.value = preset
+      closeOptionsAfterSelect(event)
+    }
+
+    function selectClipSource(url: string, event: MouseEvent) {
+      capture.selectClipSource(url)
+      closeOptionsAfterSelect(event)
     }
 
     function applyNudge(side: 'start' | 'end', delta: number) {
@@ -158,7 +196,7 @@ export default defineComponent({
                       'hover:bg-base-content/10 flex min-h-8.5 w-full cursor-pointer items-center justify-between rounded-lg px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current',
                       selected && 'bg-primary/18 text-primary font-semibold',
                     ]}
-                    onClick={() => capture.gifPreset.value = preset.key as GifQualityPreset}
+                    onClick={(event: MouseEvent) => selectGifPreset(preset.key as GifQualityPreset, event)}
                     onKeydown={stopControlActivationShortcut}
                     onKeyup={stopControlActivationShortcut}
                   >
@@ -187,12 +225,16 @@ export default defineComponent({
       }
 
       const { active, options } = capture.videoClipCapabilities.value
+      const sourceOptions = active.kind === 'unsupported'
+        ? []
+        : (options.length > 0 ? options : [active])
+
       return (
-        <div class="flex flex-col gap-2 p-2.5 text-xs">
-          <div class="font-semibold opacity-65">导出方式与画质</div>
+        <div class="flex flex-col gap-1 p-2">
+          <div class="px-2 py-1 text-xs font-semibold opacity-65">导出方式与画质</div>
           {active.kind === 'unsupported'
             ? (
-                <div class="space-y-2 rounded-lg bg-[color-mix(in_oklab,var(--color-warning)_var(--x-player-warning-fill),transparent)] p-2.5 text-(--x-player-warning-fg)">
+                <div class="mx-1 mb-1 space-y-2 rounded-lg bg-[color-mix(in_oklab,var(--color-warning)_var(--x-player-warning-fill),transparent)] p-2.5 text-xs text-(--x-player-warning-fg)">
                   <p class="leading-relaxed">{active.reason}</p>
                   {capture.canAccelerateTranscode.value && (
                     <Button
@@ -211,38 +253,32 @@ export default defineComponent({
                 </div>
               )
             : (
-                <>
-                  <div class="bg-base-content/6 space-y-0.5 rounded-lg px-2.5 py-2">
-                    <div class="font-semibold">{active.label}</div>
-                    <div class="text-[11px] leading-relaxed opacity-70">{active.detail}</div>
-                  </div>
-                  {options.length > 1 && (
-                    <div class="flex flex-col gap-0.5" role="radiogroup" aria-label="选择导出片源">
-                      <div class="px-1 py-0.5 text-[11px] opacity-60">切换导出片源</div>
-                      {options.map((option) => {
-                        const selected = active.source.url === option.source.url
-                        return (
-                          <button
-                            key={option.source.url}
-                            type="button"
-                            role="radio"
-                            aria-checked={selected}
-                            class={[
-                              'hover:bg-base-content/10 flex min-h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current',
-                              selected && 'bg-primary/18 text-primary font-semibold',
-                            ]}
-                            onClick={() => capture.selectClipSource(option.source.url)}
-                            onKeydown={stopControlActivationShortcut}
-                            onKeyup={stopControlActivationShortcut}
-                          >
-                            <span class="truncate">{option.label}</span>
-                            {selected && <Icon name={I.CHECK} size="sm" class="shrink-0" aria-hidden="true" />}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  )}
-                </>
+                <div role="radiogroup" aria-label="导出方式与画质" class="flex flex-col gap-0.5">
+                  {sourceOptions.map((option) => {
+                    const selected = active.source.url === option.source.url
+                    const modeLabel = option.kind === 'hls' ? 'HLS 无损快切' : 'MP4 无损快切'
+                    const qualityLabel = formatVideoOptionQuality(option)
+                    return (
+                      <button
+                        key={option.source.url}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        title={option.detail}
+                        class={[
+                          'hover:bg-base-content/10 flex min-h-8.5 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current',
+                          selected && 'bg-primary/18 text-primary font-semibold',
+                        ]}
+                        onClick={(event: MouseEvent) => selectClipSource(option.source.url, event)}
+                        onKeydown={stopControlActivationShortcut}
+                        onKeyup={stopControlActivationShortcut}
+                      >
+                        <span class="truncate">{modeLabel}</span>
+                        <span class="ui-font-time shrink-0 opacity-70">{qualityLabel}</span>
+                      </button>
+                    )
+                  })}
+                </div>
               )}
         </div>
       )
@@ -377,7 +413,6 @@ export default defineComponent({
               aria-controls={optionsPopupId}
               data-app-capture-options=""
               onClick={toggleOptions}
-              {...STOP_CONTROL_ACTIVATION_KEYS}
             >
               <Icon name={I.OPTIONS} size="sm" aria-hidden="true" />
             </Button>
@@ -423,6 +458,7 @@ export default defineComponent({
             aria-label="截取参数与来源"
             material="none"
             class="flex w-60 max-w-[calc(100vw-1.25rem)]"
+            onClosed={handleOptionsClosed}
           >
             <div class="ui-surface-floating w-full overflow-hidden rounded-2xl">
               {renderOptionsContent()}
