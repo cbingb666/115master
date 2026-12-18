@@ -73,7 +73,6 @@ https://github.com/user-attachments/assets/28da651a-f960-46c6-b386-74f6722be092
 - 离线任务管理
 - 压缩包云解压
 - 回收站
-- 升级后进入 Space 可查看本次更新，也可以在「偏好设置」的「发布日志」中浏览历史版本。
 
 ### Mod 官方页面增强
 
