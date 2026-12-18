@@ -5,10 +5,18 @@ version=$(node -p "require('./apps/monkey/package.json').version")
 tag="cdn-v$version"
 file=115master.vendor.js
 dir=apps/monkey/dist/cdn
-url=$(node --input-type=module -e "import { githubCdnUrl } from './packages/shared/dist/cdn/index.js'; console.log(githubCdnUrl({ owner: 'cbingb666', repo: '115master', ref: process.argv[1], path: process.argv[2] }))" "$tag" "$file")
 test -s "$dir/$file"
 digest=$(openssl dgst -sha256 -binary "$dir/$file" | openssl base64 -A)
-expected_url=$(node --input-type=module -e "import { withSriHash } from './packages/shared/dist/cdn/index.js'; console.log(withSriHash(process.argv[1], process.argv[2]))" "$url" "$digest")
+resolved=$(node --input-type=module -e "
+  import { githubCdnUrl, withSriHash } from './packages/shared/dist/cdn/index.js';
+  const url = githubCdnUrl({ owner: 'cbingb666', repo: '115master', ref: process.argv[1], path: process.argv[2] });
+  console.log(url);
+  console.log(withSriHash(url, process.argv[3]));
+" -- "$tag" "$file" "$digest")
+{
+  IFS= read -r url
+  IFS= read -r expected_url
+} <<< "$resolved"
 
 check_header() {
   local script=$1 expected=$2

@@ -22,7 +22,6 @@ export {
   assertExactVersion,
   githubCdnUrl,
   npmCdnUrl,
-  npmCdnUrlFromManifest,
   withSriHash,
 } from './url.ts'
 export type {

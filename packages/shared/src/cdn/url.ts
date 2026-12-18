@@ -19,10 +19,16 @@ export interface GithubCdnUrlSpec {
 }
 
 const exactSemverPattern = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-z-][\da-z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-z-][\da-z-]*))*)?(?:\+[\da-z-]+(?:\.[\da-z-]+)*)?$/i
-const sha256Base64Pattern = /^[A-Z0-9+/]+=*$/i
+const sha256Base64Pattern = /^[A-Z0-9+/]{43}=$/i
+const invalidSegmentCharPattern = /[\s@?#\\]/
+const invalidPathCharPattern = /[\s?#\\]/
 
 function asCdnUrl(url: string): CdnUrl {
   return url as CdnUrl
+}
+
+function isInvalidPathSegment(segment: string): boolean {
+  return !segment || segment === '.' || segment === '..' || invalidSegmentCharPattern.test(segment)
 }
 
 function appendPath(base: string, path?: string): CdnUrl {
@@ -30,11 +36,31 @@ function appendPath(base: string, path?: string): CdnUrl {
     return asCdnUrl(base)
 
   const cleanPath = path.replace(/^\/+/, '')
-  return asCdnUrl(cleanPath ? `${base}/${cleanPath}` : base)
+  if (!cleanPath)
+    return asCdnUrl(base)
+
+  if (invalidPathCharPattern.test(cleanPath) || cleanPath.split('/').includes('..'))
+    throw new Error(`Invalid CDN path: ${JSON.stringify(path)}`)
+
+  return asCdnUrl(base === '/' ? `/${cleanPath}` : `${base}/${cleanPath}`)
+}
+
+function assertNpmPackageName(value: string): string {
+  if (value.startsWith('@')) {
+    const parts = value.slice(1).split('/')
+    if (parts.length !== 2 || parts.some(isInvalidPathSegment))
+      throw new Error(`Invalid CDN package name: ${JSON.stringify(value)}`)
+    return value
+  }
+
+  if (value.includes('/') || isInvalidPathSegment(value))
+    throw new Error(`Invalid CDN package name: ${JSON.stringify(value)}`)
+
+  return value
 }
 
 function assertNonEmptySegment(value: string, name: string, forbidSlash = false): string {
-  if (!value || /\s/.test(value) || (forbidSlash && value.includes('/')))
+  if (!value || (forbidSlash && value.includes('/')) || value.split('/').some(isInvalidPathSegment))
     throw new Error(`Invalid CDN ${name}: ${JSON.stringify(value)}`)
 
   return value
@@ -51,28 +77,13 @@ export function assertExactVersion(version: string, pkgName?: string): string {
 
 export function npmCdnUrl(spec: NpmCdnUrlSpec): CdnUrl {
   if (spec.baseUrl) {
-    const base = spec.baseUrl.replace(/\/+$/, '')
+    const base = spec.baseUrl.replace(/\/+$/, '') || '/'
     return appendPath(base, spec.path)
   }
 
-  const pkg = assertNonEmptySegment(spec.pkg, 'package name')
+  const pkg = assertNpmPackageName(spec.pkg)
   const version = assertExactVersion(spec.version, pkg)
   return appendPath(`${CDN_BASE_URL}/npm/${pkg}@${version}`, spec.path)
-}
-
-export function npmCdnUrlFromManifest<
-  M extends { readonly dependencies: Record<string, string> },
->(
-  manifest: M,
-  pkg: keyof M['dependencies'] & string,
-  path?: string,
-  baseUrl?: string,
-): CdnUrl {
-  const version = manifest.dependencies[pkg]
-  if (typeof version !== 'string')
-    throw new Error(`Missing dependency ${pkg} in package manifest`)
-
-  return npmCdnUrl({ pkg, version, path, baseUrl })
 }
 
 export function githubCdnUrl(spec: GithubCdnUrlSpec): CdnUrl {
@@ -83,6 +94,8 @@ export function githubCdnUrl(spec: GithubCdnUrlSpec): CdnUrl {
 }
 
 export function withSriHash(url: CdnUrl, sha256Base64: string): CdnUrl {
+  if (url.includes('#'))
+    throw new Error(`CDN URL already contains a fragment: ${JSON.stringify(url)}`)
   if (!sha256Base64Pattern.test(sha256Base64))
     throw new Error(`Invalid SHA-256 base64 digest: ${JSON.stringify(sha256Base64)}`)
 

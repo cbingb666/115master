@@ -1,7 +1,7 @@
 import type { CdnModuleLoaderFn } from '@115master/shared/cdn'
 import type { analyse as Analyse } from 'chardet'
-import { createCdnModuleLoader, npmCdnUrlFromManifest } from '@115master/shared/cdn'
-import manifest from '../../package.json' with { type: 'json' }
+import { createCdnModuleLoader, npmCdnUrl } from '@115master/shared/cdn'
+import { dependencies } from '../../package.json' with { type: 'json' }
 
 export type SubtitleDecoder = (raw: Blob) => Promise<string>
 
@@ -11,7 +11,11 @@ export interface SubtitleDecoderOptions {
 }
 
 const chardetPackage = 'chardet'
-const chardetModuleUrl = npmCdnUrlFromManifest(manifest, chardetPackage, '+esm')
+const chardetModuleUrl = npmCdnUrl({
+  pkg: chardetPackage,
+  version: dependencies[chardetPackage],
+  path: '+esm',
+})
 
 const utf8StrictDecoder = new TextDecoder('utf-8', { fatal: true })
 const utf8LooseDecoder = new TextDecoder('utf-8', { fatal: false })

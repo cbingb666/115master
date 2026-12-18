@@ -1,17 +1,18 @@
 import type { ImageSegmenterResult } from '@mediapipe/tasks-vision'
 import type { BeautyAnalysis, BeautyFrame, BeautyFrameIdentity, SemanticSkin } from './types.js'
-import { createCdnModuleLoader, EXTERNAL_CDN_ASSETS, npmCdnUrlFromManifest } from '@115master/shared/cdn'
-import manifest from '../../../package.json' with { type: 'json' }
+import { createCdnModuleLoader, EXTERNAL_CDN_ASSETS, npmCdnUrl } from '@115master/shared/cdn'
+import { dependencies } from '../../../package.json' with { type: 'json' }
 import { segmentationMaskColors } from './debugMaskColors.js'
 import { createFrameClock, createVisionTask } from './visionDelegate.js'
 
 const skinModel = EXTERNAL_CDN_ASSETS.mediaPipeSkinModel
 const modelSize = 256
 const mediaPipePackage = '@mediapipe/tasks-vision'
-const mediaPipeWasmUrl = npmCdnUrlFromManifest(manifest, mediaPipePackage, 'wasm')
+const mediaPipeVersion = dependencies[mediaPipePackage]
+const mediaPipeWasmUrl = npmCdnUrl({ pkg: mediaPipePackage, version: mediaPipeVersion, path: 'wasm' })
 const loadMediaPipeVision = createCdnModuleLoader<typeof import('@mediapipe/tasks-vision')>({
   pkgName: mediaPipePackage,
-  moduleUrl: npmCdnUrlFromManifest(manifest, mediaPipePackage, 'vision_bundle.mjs'),
+  moduleUrl: npmCdnUrl({ pkg: mediaPipePackage, version: mediaPipeVersion, path: 'vision_bundle.mjs' }),
   local: import.meta.env.DEV ? () => import('@mediapipe/tasks-vision') : undefined,
 })
 

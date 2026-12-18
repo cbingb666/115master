@@ -11,7 +11,7 @@ const NO_MONKEY_CDN_IMPORT_MESSAGE = '禁止直接从 vite-plugin-monkey 导入 
 const NO_HARDCODED_CDN_HOST_MESSAGE = '禁止硬编码第三方 CDN 域名或 MediaPipe 模型地址，请统一使用 @115master/shared/cdn（CDN_BASE_URL、CDN_HOST、npmCdnUrl、githubCdnUrl、EXTERNAL_CDN_ASSETS）；确需兜底或回退镜像时请按行使用 eslint-disable-next-line 并说明原因。'
 const NO_RAW_DYNAMIC_IMPORT_MESSAGE = '禁止直接编写非相对路径的动态 import(...)，加载远程 CDN 模块请统一使用 @115master/shared/cdn 中的 createCdnModuleLoader 或 createCdnBlobModuleLoader；确需本地特殊动态加载时请按行使用 eslint-disable-next-line 并说明原因。'
 
-const HARDCODED_CDN_HOST_PATTERN = '(?:(?:fastly|cdn|gcore|testingcf)\\.jsdelivr\\.net|unpkg\\.com|cdnjs\\.cloudflare\\.com|esm\\.sh|bootcdn\\.net|raw\\.githubusercontent\\.com)|storage\\.googleapis\\.com\\/mediapipe-models'
+const HARDCODED_CDN_HOST_PATTERN = '(?:(?:[\\w-]+\\.)+jsdelivr\\.net|unpkg\\.com|cdnjs\\.cloudflare\\.com|\\besm\\.(?:sh|run)|bootcdn\\.net|raw\\.githubusercontent\\.com)|storage\\.googleapis\\.com\\/mediapipe-models'
 const CODE_FILE_RE = /\.(?:[cm]?[jt]sx?|vue)$/i
 
 function normalizePath(filePath) {
@@ -90,6 +90,10 @@ const CDN_HOST_RESTRICTED_SYNTAX = [
 const CDN_DYNAMIC_IMPORT_RESTRICTED_SYNTAX = [
   {
     selector: 'ImportExpression:not([source.type="Literal"]):not([source.type="TemplateLiteral"][source.quasis.0.value.cooked=/^\\.\\.?\\//])',
+    message: NO_RAW_DYNAMIC_IMPORT_MESSAGE,
+  },
+  {
+    selector: 'ImportExpression[source.type="Literal"][source.value=/^\\s*(?:https?:|\\/\\/|data:|blob:)/i]',
     message: NO_RAW_DYNAMIC_IMPORT_MESSAGE,
   },
 ]

@@ -11,7 +11,6 @@ import {
   isCdnUrl,
   isJsDelivrHost,
   npmCdnUrl,
-  npmCdnUrlFromManifest,
   withSriHash,
 } from './index.ts'
 
@@ -142,9 +141,29 @@ describe('cdn URL builders', () => {
       version: '1.3.4',
       baseUrl: 'http://127.0.0.1:4173/libmedia/',
     })).toBe('http://127.0.0.1:4173/libmedia')
+
+    expect(npmCdnUrl({
+      pkg: '@cbingb666/libmedia',
+      version: '1.3.4',
+      baseUrl: '/',
+    })).toBe('/')
+
+    expect(npmCdnUrl({
+      pkg: '@cbingb666/libmedia',
+      version: '1.3.4',
+      path: 'avplayer.js',
+      baseUrl: '/',
+    })).toBe('/avplayer.js')
+
+    expect(npmCdnUrl({
+      pkg: '@cbingb666/libmedia',
+      version: '1.3.4',
+      path: '/',
+      baseUrl: '///',
+    })).toBe('/')
   })
 
-  it('falls back to CDN_BASE_URL when baseUrl is empty and validates version and pkg', () => {
+  it('falls back to CDN_BASE_URL when baseUrl is empty and validates version, pkg, and path', () => {
     expect(npmCdnUrl({
       pkg: 'chardet',
       version: '2.2.0',
@@ -154,31 +173,30 @@ describe('cdn URL builders', () => {
 
     expect(() => npmCdnUrl({ pkg: 'hls.js', version: '^1.6.15', path: 'dist/hls.mjs' }))
       .toThrow('hls.js@^1.6.15')
-    expect(() => npmCdnUrl({ pkg: '', version: '1.0.0' }))
-      .toThrow(/Invalid CDN package name/)
-  })
 
-  it('builds npm CDN URLs from package manifests', () => {
-    const manifest = {
-      dependencies: {
-        '@cbingb666/libmedia': '1.3.4',
-        '@mediapipe/tasks-vision': '1.2.3',
-        'hls.js': '^1.6.15',
-      },
-    } as const
+    for (const invalidPkg of [
+      '',
+      'bad/pkg',
+      '@',
+      '@scope',
+      '@scope/',
+      '@scope/a/b',
+      'chardet@2.2.0',
+      '@cbingb666/libmedia@1.3.4',
+      'chardet?foo=1',
+      'chardet#hash',
+      '..',
+      '@../libmedia',
+      '@cbingb666/..',
+    ]) {
+      expect(() => npmCdnUrl({ pkg: invalidPkg, version: '1.0.0' }))
+        .toThrow(/Invalid CDN package name/)
+    }
 
-    expect(npmCdnUrlFromManifest(manifest, '@cbingb666/libmedia', 'avplayer.js'))
-      .toBe('https://fastly.jsdelivr.net/npm/@cbingb666/libmedia@1.3.4/avplayer.js')
-    expect(npmCdnUrlFromManifest(manifest, '@mediapipe/tasks-vision'))
-      .toBe('https://fastly.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3')
-    expect(npmCdnUrlFromManifest(manifest, '@cbingb666/libmedia', 'avplayer.js', '/mirror/libmedia/'))
-      .toBe('/mirror/libmedia/avplayer.js')
-    expect(() => npmCdnUrlFromManifest(manifest, 'hls.js', 'dist/hls.mjs'))
-      .toThrow('hls.js@^1.6.15')
-    expect(() => npmCdnUrlFromManifest(
-      manifest,
-      'missing-pkg' as keyof typeof manifest.dependencies,
-    )).toThrow(/Missing dependency missing-pkg/)
+    for (const invalidPath of ['../secret.js', 'dist/../../secret.js', 'file.js?x=1', 'file.js#frag']) {
+      expect(() => npmCdnUrl({ pkg: 'chardet', version: '2.2.0', path: invalidPath }))
+        .toThrow(/Invalid CDN path/)
+    }
   })
 
   it('builds GitHub CDN URLs', () => {
@@ -199,18 +217,24 @@ describe('cdn URL builders', () => {
     expect(githubCdnUrl({
       owner: 'cbingb666',
       repo: '115master',
-      ref: 'main',
-    })).toBe('https://fastly.jsdelivr.net/gh/cbingb666/115master@main')
+      ref: 'release/v2',
+    })).toBe('https://fastly.jsdelivr.net/gh/cbingb666/115master@release/v2')
 
     expect(() => githubCdnUrl({ owner: 'bad/owner', repo: '115master', ref: 'main' }))
       .toThrow(/Invalid CDN GitHub owner/)
+    expect(() => githubCdnUrl({ owner: '..', repo: '115master', ref: 'main' }))
+      .toThrow(/Invalid CDN GitHub owner/)
     expect(() => githubCdnUrl({ owner: 'cbingb666', repo: '', ref: 'main' }))
       .toThrow(/Invalid CDN GitHub repo/)
-    expect(() => githubCdnUrl({ owner: 'cbingb666', repo: '115master', ref: 'bad ref' }))
-      .toThrow(/Invalid CDN GitHub ref/)
+    expect(() => githubCdnUrl({ owner: 'cbingb666', repo: '115master@evil', ref: 'main' }))
+      .toThrow(/Invalid CDN GitHub repo/)
+    for (const invalidRef of ['bad ref', 'main@1', 'main?x=1', 'main#frag', 'release/../main', '/main', 'main/']) {
+      expect(() => githubCdnUrl({ owner: 'cbingb666', repo: '115master', ref: invalidRef }))
+        .toThrow(/Invalid CDN GitHub ref/)
+    }
   })
 
-  it('appends SRI sha256 hashes and rejects invalid digests', () => {
+  it('appends SRI sha256 hashes and rejects invalid digests or existing fragments', () => {
     const vendorUrl = githubCdnUrl({
       owner: 'cbingb666',
       repo: '115master',
@@ -218,15 +242,21 @@ describe('cdn URL builders', () => {
       path: '115master.vendor.js',
     })
     const digest = 'yQZPKztKJocZH0Uo3uQuzAZ980vZnFbjTrU4eU3kz7g='
+    const signedUrl = withSriHash(vendorUrl, digest)
 
-    expect(withSriHash(vendorUrl, digest)).toBe(
+    expect(signedUrl).toBe(
       `https://fastly.jsdelivr.net/gh/cbingb666/115master@cdn-v2.2.1/115master.vendor.js#sha256-${digest}`,
     )
 
     expect(() => withSriHash(vendorUrl, '')).toThrow(/Invalid SHA-256 base64 digest/)
+    expect(() => withSriHash(vendorUrl, 'dGVzdA==')).toThrow(/Invalid SHA-256 base64 digest/)
+    expect(() => withSriHash(vendorUrl, 'a'.repeat(64))).toThrow(/Invalid SHA-256 base64 digest/)
+    expect(() => withSriHash(vendorUrl, digest.slice(0, -1))).toThrow(/Invalid SHA-256 base64 digest/)
+    expect(() => withSriHash(vendorUrl, `${digest}=`)).toThrow(/Invalid SHA-256 base64 digest/)
     expect(() => withSriHash(vendorUrl, `sha256-${digest}`)).toThrow(/Invalid SHA-256 base64 digest/)
     expect(() => withSriHash(vendorUrl, 'abc#def')).toThrow(/Invalid SHA-256 base64 digest/)
     expect(() => withSriHash(vendorUrl, 'abc def')).toThrow(/Invalid SHA-256 base64 digest/)
+    expect(() => withSriHash(signedUrl, digest)).toThrow(/already contains a fragment/)
   })
 })
 
@@ -298,7 +328,7 @@ describe('createCdnModuleLoader', () => {
 
     const signedUrl = withSriHash(
       npmCdnUrl({ pkg: 'chardet', version: '2.2.0', path: '+esm' }),
-      'dGVzdA==',
+      'yQZPKztKJocZH0Uo3uQuzAZ980vZnFbjTrU4eU3kz7g=',
     )
     const loader = createCdnModuleLoader<{ ok: boolean }>({
       pkgName: 'chardet',

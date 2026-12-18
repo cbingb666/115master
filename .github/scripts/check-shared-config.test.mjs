@@ -47,14 +47,16 @@ test('115master/cdn-guards 拒绝历史 CDN 硬编码、vite-plugin-monkey cdn �
   const hardcodedTemplatesAndHosts = `export const urls = [
   \`https://fastly.jsdelivr.net/npm/@mediapipe/tasks-vision@\${version}\`,
   'https://cdn.jsdelivr.net/npm/foo@1.0.0',
+  'https://example.jsdelivr.net/npm/foo@1.0.0',
   'https://unpkg.com/foo@1.0.0',
   'https://cdnjs.cloudflare.com/ajax/libs/foo/1.0.0/foo.min.js',
   'https://esm.sh/foo@1.0.0',
+  'https://esm.run/chardet@2.2.0',
   'https://cdn.bootcdn.net/ajax/libs/foo/1.0.0/foo.min.js',
   'https://raw.githubusercontent.com/gfriends/gfriends/master/Filetree.json',
 ]\n`
   const hostErrors = await lintRestricted(rootEslint, hardcodedTemplatesAndHosts, 'apps/monkey/src/app/index.ts', 'no-restricted-syntax')
-  assert.deepEqual(hostErrors.map(error => error.line), [2, 3, 4, 5, 6, 7, 8])
+  assert.deepEqual(hostErrors.map(error => error.line), [2, 3, 4, 5, 6, 7, 8, 9, 10])
 
   const monkeyCdnImport = `import monkey, { cdn } from 'vite-plugin-monkey'\nexport default [monkey, cdn]\n`
   const monkeyImportErrors = await lintRestricted(rootEslint, monkeyCdnImport, 'apps/monkey/vite.config.ts', 'no-restricted-imports')
@@ -63,12 +65,23 @@ test('115master/cdn-guards 拒绝历史 CDN 硬编码、vite-plugin-monkey cdn �
   assert.match(monkeyImportErrors[0].message, /pinnedCdn/)
 
   const rawDynamicImport = `export function load(mediaPipeModuleUrl: string) {
-  return import(/* @vite-ignore */ mediaPipeModuleUrl)
+  return [
+    import(/* @vite-ignore */ mediaPipeModuleUrl),
+    import('https://esm.run/chardet@2.2.0'),
+    import('https://example.com/mod.js'),
+    import('//example.com/mod.js'),
+    import('data:text/javascript,export default 1'),
+    import('blob:https://example.com/uuid'),
+    import(\`https://example.com/static.js\`),
+    import(\`data:text/javascript,export default 1\`),
+  ]
 }\n`
   const dynamicImportErrors = await lintRestricted(rootEslint, rawDynamicImport, 'packages/player-features/src/videoColor/beauty/skin.worker.ts', 'no-restricted-syntax')
-  assert.deepEqual(dynamicImportErrors.map(error => error.line), [2])
-  assert.match(dynamicImportErrors[0].message, /createCdnModuleLoader/)
-  assert.match(dynamicImportErrors[0].message, /createCdnBlobModuleLoader/)
+  const rawDynamicImportErrors = dynamicImportErrors.filter(error => /createCdnModuleLoader/.test(error.message))
+  assert.deepEqual(rawDynamicImportErrors.map(error => error.line), [3, 4, 5, 6, 7, 8, 9, 10])
+  assert.match(rawDynamicImportErrors[0].message, /createCdnBlobModuleLoader/)
+  const esmRunHostErrors = dynamicImportErrors.filter(error => error.line === 4 && /npmCdnUrl/.test(error.message))
+  assert.equal(esmRunHostErrors.length, 1)
 
   /** 仅 packages/shared/src/cdn/** 豁免；其他目录与非 cdn 文件仍受约束。 */
   const sharedOtherErrors = await lintRestricted(sharedEslint, hardcodedLibmedia, 'src/index.ts', 'no-restricted-syntax')
@@ -85,6 +98,7 @@ test('115master/cdn-guards 放行合法动态导入、@115master/shared/cdn 内�
   return [
     import(\`./custom/\${file}.svg\`),
     import(\`../custom/\${file}.svg\`),
+    import('./local.js'),
     import('chardet'),
   ]
 }\n`
