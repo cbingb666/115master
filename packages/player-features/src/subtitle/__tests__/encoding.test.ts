@@ -84,6 +84,35 @@ describe('字幕编码转换', () => {
     expect(loadDetector).toHaveBeenCalledOnce()
   })
 
+  it('生产环境通过 loadModule 从 CDN 按需加载 chardet，失败后重试并复用成功的请求', async () => {
+    vi.stubEnv('PROD', true)
+    try {
+      const chardet = await import('chardet')
+      const loadModule = vi.fn()
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue(chardet)
+      const { decodeSubtitleText } = createSubtitleDecoder({ loadModule })
+
+      expect(await decodeSubtitleText(new Blob(['中文']))).toBe('中文')
+      expect(loadModule).not.toHaveBeenCalled()
+
+      const { hex, text } = legacySamples[0]!
+      const raw = new Blob([Uint8Array.from(Buffer.from(hex, 'hex'))])
+      await expect(decodeSubtitleText(raw)).rejects.toThrow('offline')
+      expect(await Promise.all([decodeSubtitleText(raw), decodeSubtitleText(raw)])).toEqual([text, text])
+
+      expect(loadModule).toHaveBeenCalledTimes(2)
+      const expectedUrl = 'https://fastly.jsdelivr.net/npm/chardet@2.2.0/+esm'
+      expect(loadModule.mock.calls.map(([source]) => source)).toEqual([
+        { pkgName: 'chardet', moduleUrl: expectedUrl },
+        { pkgName: 'chardet', moduleUrl: `${expectedUrl}#115master-retry=1` },
+      ])
+    }
+    finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it.each([32766, 32768, 32770])('识别首个 ISO-2022 转义位于字节 %s 的字幕', async (offset) => {
     const sample = subtitleEncodingFixtures.find(sample => sample.file === 'iso2022-jp.srt')!
     const prefix = 'A'.repeat(offset - sample.bytes.indexOf(0x1B))

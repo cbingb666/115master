@@ -6,6 +6,7 @@ import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import process from 'node:process'
 import { setTimeout } from 'node:timers/promises'
+import { CDN_HOST } from '@115master/shared/cdn'
 import { unzipSync, zipSync } from 'fflate'
 
 const version = '1.5.2'
@@ -65,7 +66,8 @@ async function loadDependency(url: string, signal: AbortSignal): Promise<Buffer>
   if (cached?.length && matches(cached))
     return cached
 
-  const mirror = address.hostname === 'fastly.jsdelivr.net' ? 'cdn.jsdelivr.net' : 'fastly.jsdelivr.net'
+  // eslint-disable-next-line no-restricted-syntax -- 测试预缓存下载器保留 jsDelivr 镜像兜底，避免单节点抖动阻塞验证
+  const mirror = address.hostname === CDN_HOST ? 'cdn.jsdelivr.net' : CDN_HOST
   for (const hostname of [address.hostname, mirror]) {
     signal.throwIfAborted()
     address.hostname = hostname

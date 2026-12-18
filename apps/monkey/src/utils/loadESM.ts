@@ -1,4 +1,4 @@
-import type { CdnModuleSource } from './cdn'
+import type { CdnModuleSource } from '@115master/shared/cdn'
 import { unsafeWindow } from '$'
 
 export function loadESM<T>({ pkgName, moduleUrl }: CdnModuleSource): Promise<T> {

@@ -1,16 +1,26 @@
 import type { ActressImageInfo, ActressImageMap } from '@/types/actress'
 import { GM_notification } from '$'
-import { CDN_BASE_URL } from '@/constants'
+import { githubCdnUrl } from '@115master/shared/cdn'
 import { actressFaceCache } from './cache/actressFaceCache'
 import { appLogger } from './logger'
 import { GMRequest } from './request/gmRequest'
 
 /** 头像数据库仓库地址 */
-const GFRIENDS_REP_URL = `${CDN_BASE_URL}/gh/gfriends/gfriends@latest`
+const GFRIENDS_REP_URL = githubCdnUrl({
+  owner: 'gfriends',
+  repo: 'gfriends',
+  ref: 'latest',
+})
 
 /** 头像数据库API地址 */
 const GFRIENDS_API_URLS = [
-  `${GFRIENDS_REP_URL}/Filetree.json`,
+  githubCdnUrl({
+    owner: 'gfriends',
+    repo: 'gfriends',
+    ref: 'latest',
+    path: 'Filetree.json',
+  }),
+  // eslint-disable-next-line no-restricted-syntax -- 历史故障兜底：jsDelivr 更新 Filetree.json 失败时回退 GitHub 源站（e24760c0）
   'https://raw.githubusercontent.com/gfriends/gfriends/master/Filetree.json',
 ]
 

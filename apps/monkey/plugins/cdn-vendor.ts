@@ -3,6 +3,7 @@ import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
+import { githubCdnUrl, withSriHash } from '@115master/shared/cdn'
 import { build, normalizePath } from 'vite'
 
 const fileName = '115master.vendor.js'
@@ -62,7 +63,12 @@ export async function buildCdnVendor(version: string, target: BuildOptions['targ
   }
   return {
     plugin,
-    url: `https://fastly.jsdelivr.net/gh/cbingb666/115master@cdn-v${version}/${fileName}#sha256-${sha256}`,
+    url: withSriHash(githubCdnUrl({
+      owner: 'cbingb666',
+      repo: '115master',
+      ref: `cdn-v${version}`,
+      path: fileName,
+    }), sha256),
     externalGlobals: {
       'assjs': `${globalName}.ass`,
       'xgplayer-mp4': `${globalName}.mp4`,

@@ -2,13 +2,14 @@ import { Buffer } from 'node:buffer'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { access, appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { EXTERNAL_CDN_ASSETS, isCdnUrl } from '@115master/shared/cdn'
 import { chromium } from 'playwright'
 import { build } from 'vite'
-import { CDN_BASE_URL } from '../../../src/constants/index.ts'
 import { summarize } from './regress-summary.mjs'
 
 const fixtureDir = dirname(fileURLToPath(import.meta.url))
@@ -17,10 +18,12 @@ const dataDir = join(fixtureDir, 'data.local')
 const videoColorRoot = resolve(app, '../../packages/player-features/src/videoColor')
 const engineDir = join(videoColorRoot, 'engine')
 const beautyDir = join(videoColorRoot, 'beauty')
-const visionBundle = fileURLToPath(import.meta.resolve('@mediapipe/tasks-vision'))
-const wasmDir = dirname(fileURLToPath(import.meta.resolve('@mediapipe/tasks-vision/vision_wasm_internal.wasm')))
+const playerFeaturesRequire = createRequire(import.meta.resolve('@115master/player-features'))
+const visionBundle = join(dirname(playerFeaturesRequire.resolve('@mediapipe/tasks-vision')), 'vision_bundle.mjs')
+const wasmDir = dirname(playerFeaturesRequire.resolve('@mediapipe/tasks-vision/vision_wasm_internal.wasm'))
 const origin = 'http://127.0.0.1:5279'
-const model = 'selfie_multiclass_256x256.tflite'
+const mediaPipeSkinModelUrl = new URL(EXTERNAL_CDN_ASSETS.mediaPipeSkinModel)
+const model = basename(mediaPipeSkinModelUrl.pathname)
 const defaults = ['none', 'smoothing']
 const input = parseArgs({ options: {
   'split': { type: 'string', default: 'development' },
@@ -270,7 +273,8 @@ async function main() {
   try {
     const context = await browser.newContext()
     await context.route('**/*', (route) => {
-      const { origin: host, pathname } = new URL(route.request().url())
+      const requestUrl = route.request().url()
+      const { origin: host, pathname } = new URL(requestUrl)
       const name = basename(pathname)
       if (host === origin) {
         if (pathname === '/')
@@ -283,13 +287,13 @@ async function main() {
           return route.fulfill({ path: join(dataDir, path), contentType: extname(path) === '.jpg' ? 'image/jpeg' : 'image/png' })
       }
       const headers = { 'access-control-allow-origin': '*' }
-      if (host === CDN_BASE_URL && pathname.startsWith('/npm/@mediapipe/tasks-vision@')) {
+      if (isCdnUrl(requestUrl) && pathname.startsWith('/npm/@mediapipe/tasks-vision@')) {
         if (name === basename(visionBundle))
           return route.fulfill({ path: visionBundle, headers, contentType: 'text/javascript' })
         if (pathname.includes('/wasm/') && /\.(?:js|wasm)$/.test(name))
           return route.fulfill({ path: join(wasmDir, name), headers, contentType: name.endsWith('.wasm') ? 'application/wasm' : 'text/javascript' })
       }
-      if (host === 'https://storage.googleapis.com' && name === model)
+      if (host === mediaPipeSkinModelUrl.origin && name === model)
         return route.fulfill({ body: modelBytes, headers, contentType: 'application/octet-stream' })
       return route.abort()
     })

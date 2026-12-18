@@ -33,6 +33,7 @@ async function bundle(source, legacy) {
       setup(builder) {
         builder.onResolve({ filter: /^@\/utils\/logger$/ }, () => ({ path: resolve(root, 'apps/monkey/src/utils/logger.ts') }))
         builder.onResolve({ filter: /^@\/\.\.\/package\.json$/ }, () => ({ path: resolve(root, 'apps/monkey/package.json') }))
+        // Stub legacy CDN helpers imported by historical commit 2765c291 for local benchmarking.
         builder.onResolve({ filter: /^@\/(constants\/cdn|utils\/(cdn|loadESM))$/ }, args => ({ path: args.path, namespace: 'shell' }))
         builder.onLoad({ filter: /.*/, namespace: 'shell' }, () => ({
           contents: 'export const npmCdnModule = () => ({}), createCdnModuleLoader = () => () => {}, loadESM = () => {};',

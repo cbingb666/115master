@@ -5,9 +5,10 @@ version=$(node -p "require('./apps/monkey/package.json').version")
 tag="cdn-v$version"
 file=115master.vendor.js
 dir=apps/monkey/dist/cdn
-url="https://fastly.jsdelivr.net/gh/cbingb666/115master@$tag/$file"
+url=$(node --input-type=module -e "import { githubCdnUrl } from './packages/shared/dist/cdn/index.js'; console.log(githubCdnUrl({ owner: 'cbingb666', repo: '115master', ref: process.argv[1], path: process.argv[2] }))" "$tag" "$file")
 test -s "$dir/$file"
 digest=$(openssl dgst -sha256 -binary "$dir/$file" | openssl base64 -A)
+expected_url=$(node --input-type=module -e "import { withSriHash } from './packages/shared/dist/cdn/index.js'; console.log(withSriHash(process.argv[1], process.argv[2]))" "$url" "$digest")
 
 check_header() {
   local script=$1 expected=$2
@@ -23,7 +24,7 @@ check_header() {
 
 for suffix in user meta; do
   check_header "apps/monkey/dist/115master.$suffix.js" ""
-  check_header "$dir/115master.$suffix.js" "$url#sha256-$digest"
+  check_header "$dir/115master.$suffix.js" "$expected_url"
 done
 
 case "${1:-}" in

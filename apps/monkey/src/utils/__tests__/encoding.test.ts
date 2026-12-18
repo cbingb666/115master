@@ -44,7 +44,9 @@ describe('字幕编码转换', () => {
   it('生产环境按需加载 chardet，失败后重试并复用成功的请求', async () => {
     vi.resetModules()
     vi.stubEnv('PROD', true)
-    const loadESM = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(await import('chardet'))
+    const loadESM = vi.fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ analyse: () => [{ name: 'GB18030', confidence: 100 }] })
     vi.doMock('../loadESM', () => ({ loadESM }))
     try {
       const { decodeSubtitleText } = await import('../encoding')

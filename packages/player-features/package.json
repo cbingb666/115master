@@ -12,12 +12,6 @@
     "url": "https://github.com/cbingb666/115master.git",
     "directory": "/packages/player-features"
   },
-  "imports": {
-    "#subtitle-detector": {
-      "development": "./src/subtitle/detector.ts",
-      "default": "./dist/subtitle/detector.js"
-    }
-  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -42,6 +36,7 @@
   },
   "dependencies": {
     "@115master/player-session": "workspace:*",
+    "@115master/shared": "workspace:*",
     "@115master/utils": "workspace:*",
     "@mediapipe/tasks-vision": "1.2.3",
     "@vueuse/core": "^14.1.0",
