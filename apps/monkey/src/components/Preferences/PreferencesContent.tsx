@@ -166,6 +166,7 @@ const PreferencesContent = defineComponent({
     const debugMode = useDebugMode()
     const defaultOpenMaster = useDefaultOpenMaster()
     const scriptName = GM_info?.script?.name ?? '115Master'
+    const scriptVersion = GM_info?.script?.version || PKG.version
     const openSponsor = useSponsorDialog()
     const isDesktop = ref(
       typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -454,11 +455,11 @@ const PreferencesContent = defineComponent({
                       target="_blank"
                       rel="noopener noreferrer"
                       title={ABOUT_RELEASES.title}
-                      aria-label={`${scriptName} v${PKG.version}，${ABOUT_RELEASES.title}`}
+                      aria-label={`${scriptName} v${scriptVersion}，${ABOUT_RELEASES.title}`}
                       onClick={event => openExternalLinkInTab(event, ABOUT_RELEASES.href)}
                     >
                       {{
-                        trailing: () => <span class="text-xs tabular-nums">{`v${PKG.version}`}</span>,
+                        trailing: () => <span class="text-xs tabular-nums">{`v${scriptVersion}`}</span>,
                         chevronIcon: () => <Icon name={ABOUT_RELEASES.icon} size="sm" aria-hidden="true" />,
                       }}
                     </ActionRow>
