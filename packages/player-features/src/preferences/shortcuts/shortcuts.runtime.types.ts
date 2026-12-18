@@ -58,6 +58,15 @@ export interface ShortcutControls {
     toggleDisabledHDR: () => boolean
   }
   playbackInfo: { visible: Ref<boolean> }
+  capture?: {
+    clipModeActive: Readable<boolean>
+    screenshot: () => Promise<void> | void
+    toggleQuickGif: () => Promise<void> | void
+    toggleClipMode: () => void
+    setClipStartAtCurrent: () => void
+    setClipEndAtCurrent: () => void
+    toggleClipLoop: () => void
+  }
 }
 
 type ShortcutCallback = (ctx: ShortcutControls, event: KeyboardEvent, match: ActionMatch<ShortcutHandler>) => void
@@ -65,6 +74,7 @@ type ShortcutCallback = (ctx: ShortcutControls, event: KeyboardEvent, match: Act
 export type ShortcutHandler = RequireAtLeastOne<{
   keydown?: ShortcutCallback
   keyup?: ShortcutCallback
+  when?: (ctx: ShortcutControls) => boolean
   allowRepeat?: boolean
   /** 允许在显式接入 XPlayer 快捷键的模态表面内执行。 */
   allowInModal?: boolean

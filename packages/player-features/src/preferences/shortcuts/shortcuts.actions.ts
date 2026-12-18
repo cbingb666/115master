@@ -284,6 +284,43 @@ export const DEFAULT_SHORTCUT_HANDLERS = {
     },
   },
 
+  captureScreenshot: {
+    keydown: (ctx) => {
+      void ctx.capture?.screenshot()
+    },
+  },
+
+  captureQuickGif: {
+    keydown: (ctx) => {
+      void ctx.capture?.toggleQuickGif()
+    },
+  },
+
+  toggleClipMode: {
+    keydown: (ctx) => {
+      ctx.capture?.toggleClipMode()
+    },
+  },
+
+  clipSetStart: {
+    keydown: (ctx) => {
+      ctx.capture?.setClipStartAtCurrent()
+    },
+  },
+
+  clipSetEnd: {
+    keydown: (ctx) => {
+      ctx.capture?.setClipEndAtCurrent()
+    },
+  },
+
+  clipToggleLoop: {
+    when: ctx => Boolean(ctx.capture?.clipModeActive.value),
+    keydown: (ctx) => {
+      ctx.capture?.toggleClipLoop()
+    },
+  },
+
   shortcuts: {
     keydown: (ctx) => {
       ctx.rootEmit('openPreferences', 'shortcuts')
