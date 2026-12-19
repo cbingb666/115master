@@ -3,21 +3,24 @@
 
 import type ASS from 'assjs'
 import type { MP4 } from 'xgplayer-mp4/es/mp4/index.js'
-import type { z } from 'zod'
 import { createHash } from 'node:crypto'
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createContext, runInContext } from 'node:vm'
+import { CDN_BASE_URL } from '@115master/shared/cdn'
 import { build } from 'vite'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import * as realZod from 'zod'
 import PKG from '../../package.json' with { type: 'json' }
+import { parseRequires, resolveRequireScript } from '../verify-cdn-bundle.ts'
 
 const context = createContext()
 const modules: string[] = []
 let outDir: string
 let vendorBytes: Uint8Array
-let vendor: { ass: typeof ASS, mp4: { MP4: typeof MP4 }, zod: { z: typeof z } }
+let userJsSource: string
+let vendor: { ass: typeof ASS, mp4: { MP4: typeof MP4 }, zod: typeof realZod }
 
 beforeAll(async () => {
   outDir = await mkdtemp(join(tmpdir(), '115master-cdn-'))
@@ -39,6 +42,7 @@ beforeAll(async () => {
     vi.unstubAllEnvs()
   }
   vendorBytes = await readFile(join(outDir, '115master.vendor.js'))
+  userJsSource = await readFile(join(outDir, '115master.user.js'), 'utf8')
   // @require 可在 DOM 就绪之前执行。ASS 在创建渲染器之前无需访问 DOM。
   vendor = runInContext(`${new TextDecoder().decode(vendorBytes)}\nMasterVendor`, context)
 }, 60_000)
@@ -58,7 +62,7 @@ it('emits a single versioned and integrity-checked vendor requirement', async ()
   expect(files.sort()).toEqual(['115master.meta.js', '115master.user.js', '115master.vendor.js'])
 
   const sha256 = createHash('sha256').update(vendorBytes).digest('base64')
-  const url = `https://fastly.jsdelivr.net/gh/cbingb666/115master@cdn-v${PKG.version}/115master.vendor.js#sha256-${sha256}`
+  const url = `${CDN_BASE_URL}/gh/cbingb666/115master@cdn-v${PKG.version}/115master.vendor.js#sha256-${sha256}`
   for (const fileName of ['115master.meta.js', '115master.user.js']) {
     const metadata = (await readFile(join(outDir, fileName), 'utf8')).split('// ==/UserScript==')[0]!
     const requires = Array.from(metadata.matchAll(/^\/\/ @require\s+(\S+)$/gm), match => match[1])
@@ -67,11 +71,19 @@ it('emits a single versioned and integrity-checked vendor requirement', async ()
 })
 
 it('validates and transforms Drive 115 responses with the bundled Zod API', () => {
+  const expectedKeys = Object.keys(realZod).sort()
+  const actualKeys = Object.keys(vendor.zod).sort()
+  expect(actualKeys).toEqual(expectedKeys)
+
   const { z } = vendor.zod
+  expect(Object.keys(z).sort()).toEqual(Object.keys(realZod.z).sort())
+
   const schema = z.object({
     state: z.boolean(),
     labels: z.array(z.unknown()),
     type: z.union([z.literal('0'), z.literal(1)]),
+    fileId: z.union([z.string().regex(/^\d+$/), z.int().nonnegative()]).transform(String),
+    publishedAt: z.iso.datetime(),
     score: z.union([z.number(), z.string()]).transform((input, ctx) => {
       const score = Number(input)
       if (Number.isInteger(score))
@@ -80,9 +92,114 @@ it('validates and transforms Drive 115 responses with the bundled Zod API', () =
       return z.NEVER
     }),
   })
-  const raw = { state: true, labels: [], type: '0', score: '5' }
-  expect(schema.parse(raw)).toEqual({ ...raw, score: 5 })
+  const raw = {
+    state: true,
+    labels: [],
+    type: '0',
+    fileId: 123456,
+    publishedAt: '2026-12-19T00:00:00Z',
+    score: '5',
+  }
+  expect(schema.parse(raw)).toEqual({ ...raw, fileId: '123456', score: 5 })
   expect(schema.safeParse({ ...raw, score: 'invalid' }).success).toBe(false)
+})
+
+it('resolves every external SystemJS binding across all CDN userscript chunks without missing symbols', () => {
+  const requires = parseRequires(userJsSource)
+  expect(requires.length).toBeGreaterThan(1)
+
+  const sandbox: Record<string, unknown> = {
+    console,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    Promise,
+    URL,
+    Blob,
+    TextDecoder,
+    TextEncoder,
+    Uint8Array,
+    ArrayBuffer,
+    navigator: { userAgent: 'Mozilla/5.0' },
+    location: { href: 'https://115.com/storage', protocol: 'https:' },
+    document: {
+      createElement: () => ({ style: {}, getContext: () => null }),
+      documentElement: { style: {} },
+      head: { appendChild: () => {} },
+      addEventListener: () => {},
+    },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    performance: { now: () => 0 },
+    crypto: globalThis.crypto,
+  }
+  sandbox.window = sandbox
+  sandbox.self = sandbox
+  sandbox.globalThis = sandbox
+  const vmContext = createContext(sandbox)
+
+  for (const requireUrl of requires)
+    runInContext(resolveRequireScript(requireUrl, vendorBytes), vmContext)
+
+  const lines = userJsSource.split('\n')
+  const firstSetIndex = lines.findIndex(line => line.startsWith('System.set('))
+  const importIndex = lines.findIndex(line => line.startsWith('System.import('))
+  expect(firstSetIndex).toBeGreaterThan(0)
+  expect(importIndex).toBeGreaterThan(firstSetIndex)
+
+  const systemModules = new Map<string, object>()
+  const chunks: Array<{
+    id: string
+    deps: string[]
+    declare: (exports: () => void, meta: object) => { setters?: Array<((mod: object) => void) | null> }
+  }> = []
+
+  sandbox.System = {
+    set(name: string, mod: object) {
+      systemModules.set(name, mod)
+    },
+    register(id: string, deps: string[], declare: (exports: () => void, meta: object) => { setters?: Array<((mod: object) => void) | null> }) {
+      chunks.push({ id, deps, declare })
+    },
+    import() {},
+  }
+
+  runInContext(lines.slice(firstSetIndex, importIndex).join('\n'), vmContext)
+  expect(chunks.length).toBeGreaterThan(0)
+
+  const missingBindings: string[] = []
+  for (const chunk of chunks) {
+    const declaration = chunk.declare(() => {}, { import: () => Promise.resolve({}), meta: { url: '' } })
+    const setters = declaration.setters ?? []
+    for (let index = 0; index < chunk.deps.length; index++) {
+      const dep = chunk.deps[index]!
+      if (dep.startsWith('./'))
+        continue
+      const externalMod = systemModules.get(`user:${dep}`)
+      if (!externalMod) {
+        missingBindings.push(`${chunk.id} -> ${dep}: <module missing>`)
+        continue
+      }
+      const setter = setters[index]
+      if (!setter)
+        continue
+      const proxy = new Proxy(externalMod, {
+        get(target, prop, receiver) {
+          if (typeof prop === 'string') {
+            const value: unknown = Reflect.get(target, prop, receiver)
+            if (value === undefined && !(prop in target))
+              missingBindings.push(`${chunk.id} -> ${dep}.${prop}`)
+            return value
+          }
+          return Reflect.get(target, prop, receiver)
+        },
+      })
+      setter(proxy)
+    }
+  }
+
+  expect(missingBindings).toEqual([])
 })
 
 it('loads distant MP4 tracks in separate requests with the bundled patch', async () => {

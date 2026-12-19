@@ -26,6 +26,6 @@ Changeset 记录每项变更，用户日志合并同一功能的多项改动。�
 2. 运行 `pnpm --filter @115master/monkey build:cdn`。正式版脚本、更新元数据和 `115master.vendor.js` 位于 `apps/monkey/dist/cdn/`。
 3. 运行 `bash .github/scripts/cdn-vendor.sh --check`，在本地核对两份脚本头中的 CDN 地址和 SHA-256。
 
-正式版通过一条 `@require` 加载带仓库补丁的 MP4、ASS 和用到的 Zod 接口。两种构建都只在需要检测字幕编码时从 CDN 加载 `chardet`。
+正式版通过一条 `@require` 加载带仓库补丁的 MP4、ASS 和完整的 Zod 模块。两种构建都只在需要检测字幕编码时从 CDN 加载 `chardet`。
 
 Release 工作流用独立标签 `cdn-v<版本>` 发布依赖文件。工作流从 jsDelivr 下载文件，与本地产物逐字节比对，通过后才推送版本提交和正式标签。若 CDN 暂时不可用，可重跑工作流。已发布的依赖文件只能复用，内容变化时须升版。

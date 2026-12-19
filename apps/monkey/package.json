@@ -24,6 +24,7 @@
     "dev": "vite",
     "build": "vite build",
     "build:cdn": "vite build --mode cdn --outDir dist/cdn",
+    "verify:cdn": "node plugins/verify-cdn-bundle.ts",
     "type-check": "pnpm type-check:app",
     "type-check:app": "tsc -b --noEmit",
     "test": "vitest run --project=unit",
