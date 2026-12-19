@@ -83,12 +83,20 @@ export const FileInfoResponseSchema = z.object({ state: z.boolean() }).passthrou
     const data = value as Record<string, unknown>
     return [data.hidden, data.is_hidden, data.is_private].some(v => v === true || v === 1 || v === '1')
   })
+  const availability = [raw.data, raw].map((row) => {
+    if (row && typeof row === 'object' && 'availability_state' in row)
+      return fileAttributes.shape.availability_state.safeParse(row.availability_state).data
+    return undefined
+  }).find(state => state)
+  const denial = availability ? { availability_state: availability } : undefined
   if (!raw.state)
-    return { ...raw, ...(restricted && { hidden: true }), data: undefined }
+    return { ...raw, ...(restricted && { hidden: true }), data: denial }
   const result = FileInfoSchema.safeParse(raw.data ?? raw)
   if (!result.success) {
-    if (restricted)
-      return { ...raw, hidden: true, data: privateIdentity.safeParse(raw.data ?? raw).data }
+    if (restricted || denial) {
+      const identity = restricted ? privateIdentity.safeParse(raw.data ?? raw).data : undefined
+      return { ...raw, ...(restricted && { hidden: true }), data: denial ? { ...identity, ...denial } : identity }
+    }
     /** 仅标识明确成功且只损坏非身份属性的回包。字段值不进入错误信息。 */
     const fileMetadataOnly = result.error.issues.every(issue => ['size', 'file_size', 'score', 'ptime', 'utime', 'open_time', 'count', 'folder_count', 'sha', 'sha1'].includes(String(issue.path[0])))
       && [raw, raw.data].every((value) => {
@@ -106,7 +114,7 @@ export const FileInfoResponseSchema = z.object({ state: z.boolean() }).passthrou
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: '文件属性响应无效', params: { fileMetadataOnly } })
     return z.NEVER
   }
-  return { ...raw, data: result.data }
+  return { ...raw, data: { ...result.data, ...denial } }
 })
 
 export const DeleteVideoHistoryResponseSchema = z.object({

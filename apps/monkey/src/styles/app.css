@@ -347,3 +347,39 @@
     }
   }
 }
+
+@layer utilities {
+  @media (height <= 28rem) {
+    .ui-dialog--immersive .ui-dialog__content > .file-browser {
+      height: calc(100dvh - 1rem - 2px);
+
+      @media (width >= 40rem) {
+        height: calc(100dvh - 3rem);
+      }
+    }
+
+    .file-browser__header [data-file-browser-header-row] {
+      min-height: 2.75rem;
+    }
+
+    .ui-dialog__content:has(> .file-browser) + .ui-dialog__actions {
+      gap: 0.5rem;
+      padding-block: 0.5rem max(0.5rem, env(safe-area-inset-bottom));
+
+      & > [data-file-browser-pagination][data-single-page='true'] {
+        display: none;
+      }
+
+      & > p {
+        flex: 1 1 0;
+        max-height: 2.5rem;
+        overflow-y: auto;
+      }
+
+      & > .ui-button {
+        flex: none;
+        white-space: nowrap;
+      }
+    }
+  }
+}

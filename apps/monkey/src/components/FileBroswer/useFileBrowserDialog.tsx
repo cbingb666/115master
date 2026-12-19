@@ -145,6 +145,7 @@ export function useFileBrowserDialog() {
               <div
                 class="order-first flex w-full basis-full justify-center lg:absolute lg:left-1/2 lg:order-none lg:block lg:w-auto lg:basis-auto lg:-translate-x-1/2 max-sm:[&~.ui-button]:basis-0"
                 data-file-browser-pagination
+                data-single-page={total.value <= size.value}
               >
                 <Pagination
                   variant="solid"

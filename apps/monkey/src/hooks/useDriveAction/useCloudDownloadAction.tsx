@@ -119,10 +119,10 @@ export function useCloudDownloadAction() {
     const selected = shallowRef<{ cid: string, path: Path }>()
     const directoryError = ref('')
     const directory = computed(() => directoryError.value ? undefined : selected.value ?? initial.value)
-    function reportError(message: string) {
+    function reportError(message: string, code?: number) {
       if (signal?.aborted)
         return
-      if (typeof target !== 'string' && busy.value && writeDenied(message) && directory.value) {
+      if (typeof target !== 'string' && busy.value && writeDenied(message, code) && directory.value) {
         rejectDirectory(directory.value.cid, message)
         return
       }
@@ -296,7 +296,7 @@ export function useCloudDownloadAction() {
                 return false
               const result = feedback(response)
               if (result.kind === 'error') {
-                reportError(result.message)
+                reportError(result.message, response.code)
                 return false
               }
               completed = true
@@ -305,7 +305,7 @@ export function useCloudDownloadAction() {
               if (result.kind === 'partial') {
                 notice.value = { type: 'warning', message: result.message }
                 input.value = result.urls.join('\n')
-                if (entry && writeDenied(result.message))
+                if (entry && writeDenied(result.message, response.code))
                   rejectDirectory(folder.cid, result.message)
                 return false
               }
@@ -322,7 +322,7 @@ export function useCloudDownloadAction() {
             const result = Core.toDrive115Error(failure)
             reportError(failure instanceof SyntaxError || result.cause instanceof SyntaxError
               ? '服务器返回了无法识别的响应，请稍后重试'
-              : `添加离线任务失败：${result.message}`)
+              : `添加离线任务失败：${result.message}`, result.code)
             return false
           }
           finally {

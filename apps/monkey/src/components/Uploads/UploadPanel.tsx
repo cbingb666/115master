@@ -155,10 +155,6 @@ const UploadPanel = defineComponent({
           order,
           single: items.length === 1 && !items[0].directory,
           batchState: describeBatchStatus(items, batchSummary),
-          target: items[0].target,
-          destination: items[0].target === '0'
-            ? ALL_FILES_LABEL
-            : items[0].destination?.replace(/^根目录(?= \/ )/, ALL_FILES_LABEL) || '原上传目录（点击查看）',
           batchSummary,
         }
       }).sort(compareCreatedAtDesc)
@@ -171,13 +167,36 @@ const UploadPanel = defineComponent({
       return {
         ...group,
         items,
+        shared: items.every(item => item.target === items[0].target) ? items[0] : undefined,
         visible: items,
         name: batchTitle(items),
       }
     }).filter(group => group.items.length))
+    const directories = computed(() => new Map(props.tasks.flatMap(task =>
+      task.directory && task.remoteId ? [[task.remoteId, task] as const] : [],
+    )))
+    function destinationLink(item: UploadTask, cid = item.target) {
+      const base = item.target === '0'
+        ? ALL_FILES_LABEL
+        : item.destination?.replace(/^根目录(?= \/ )/, ALL_FILES_LABEL) || '原上传目录（点击查看）'
+      const folders = cid === item.target ? [] : item.path.split('/').slice(0, -1)
+      let parent = folders.length ? directories.value.get(cid) : undefined
+      for (let i = folders.length - 1; i >= 0 && parent; i--) {
+        folders[i] = parent.name
+        parent = parent.cid ? directories.value.get(parent.cid) : undefined
+      }
+      const segments = [...base.split(' / '), ...folders]
+      return (
+        <TaskItemDestination title={segments.join(' / ')} onClick={() => emit('open', cid)}>
+          <FilePathSummary segments={segments} title={false} />
+        </TaskItemDestination>
+      )
+    }
     function isGroupExpanded(group: (typeof groups.value)[number]) {
       if (expanded.value[group.id] !== undefined)
         return expanded.value[group.id]
+      if (!group.shared)
+        return true
       return tab.value === 'failed'
         && !group.single
         && (
@@ -597,11 +616,9 @@ const UploadPanel = defineComponent({
                                 {group.batchState.label}
                               </TaskStatusBadge>
                             ),
-                        destination: () => (
-                          <TaskItemDestination title={group.destination} onClick={() => emit('open', group.target)}>
-                            <FilePathSummary segments={group.destination.split(' / ')} title={false} />
-                          </TaskItemDestination>
-                        ),
+                        destination: () => group.shared
+                          ? destinationLink(group.shared, group.items.length === 1 ? group.shared.cid : group.shared.target)
+                          : <span class="ui-text-muted">多个保存位置</span>,
                         time: () => group.createdAt !== undefined
                           ? (
                               <time
@@ -696,6 +713,9 @@ const UploadPanel = defineComponent({
                                           </div>
                                         )}
                                       </div>
+                                      {(!group.shared || (group.items.length > 1 && item.cid && item.cid !== item.target)) && (
+                                        <div class="mt-1 flex min-w-0 text-xs">{destinationLink(item, item.cid)}</div>
+                                      )}
                                       {item.path !== item.name && (
                                         <p dir="auto" class="text-base-content/55 app-file-name-wrap mt-0.5 text-xs">
                                           原路径：

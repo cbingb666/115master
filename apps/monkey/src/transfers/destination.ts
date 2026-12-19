@@ -79,19 +79,19 @@ export async function validateDestination(target: TransferTarget, signal?: Abort
     const state = info?.data?.availability_state
     if (state === 1 || (!info?.state && /回收站/.test(info?.message ?? '')))
       return missingDestination(source, '目标目录已移入回收站，请选择其他目录')
-    if (state === 2 || (!info?.state && /已删除|不存在/.test(info?.message ?? '')))
+    if (state === 2 || (!info?.state && /已被?删除|不存在/.test(info?.message ?? '')))
       return missingDestination(source, '目标目录已失效，请选择其他目录')
-    if (state === 3 || (!info?.state && /权限|无权/.test(info?.message ?? '')))
+    if (state === 3 || (info && !info.state && (/权限|无权/.test(info.message) || writeDenied(info.message, info.code))))
       return deniedDestination(source)
     if (info && !info.state)
       return retry()
     return directory
   }
   catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    if (/不存在|已删除|已失效/.test(message))
+    const { code, message } = Core.toDrive115Error(error)
+    if (/不存在|已被?删除|已失效/.test(message))
       return missingDestination(source, '目标目录已失效，请重新选择目录')
-    if (writeDenied(message))
+    if (writeDenied(message, code))
       return deniedDestination(source)
     return retry()
   }

@@ -1,3 +1,9 @@
-export function writeDenied(message: string) {
-  return /无权写入|无写入权限|无权保存|没有写入权限|没有权限写入|(?:目录|文件夹).*(?:只读|权限不足|无权限|禁止写入|不存在|已删除|已移入回收站)|(?:无权|无权限|没有权限).*(?:目录|文件夹)|permission denied|read[ -]only/i.test(message)
+import { Core } from '@115master/drive115'
+
+export function writeDenied(message: string, code?: number) {
+  if (code !== undefined && Core.decideAction(code, false) !== 'none')
+    return false
+  return /无权写入|无写入?权限|无权保存|没有写入?权限|没有权限写入|permission denied|read[ -]only/i.test(message)
+    || /(?:目录|文件夹)(?:为?只读|权限不足|无权|没有权限|不可写|禁止写入|不存在|(?:已被?|被)(?:删除|移入回收站|禁止写入))/.test(message)
+    || /(?:无权|无权限|没有权限).{0,6}(?:目录|文件夹)/.test(message)
 }

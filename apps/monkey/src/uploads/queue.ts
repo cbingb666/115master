@@ -142,10 +142,15 @@ export class UploadQueue {
         expanded.set(JSON.stringify([entry.root, entry.path]), entry)
     }
     const pending = [...expanded.values(), ...entries.filter(entry => entry.file)].sort((a, b) => a.path.split('/').length - b.path.split('/').length).map(entry => ({ id: randomUUID(), entry }))
+    const discard = () => Promise.all(pending.filter(item => item.entry.source).map(item => this.dependencies.sources?.remove(item.id).catch(() => undefined)))
     try {
       for (const { id, entry } of pending) {
         if (entry.source)
           await this.dependencies.sources?.save(id, entry.source)
+        if (this.retired) {
+          await discard()
+          return batch
+        }
       }
       const records: UploadTask[] = pending.map(({ id, entry }) => ({ id, batch, createdAt, root: entry.root, path: entry.path, name: entry.path.slice(entry.path.lastIndexOf('/') + 1), target, destination, size: entry.file?.size ?? 0, directory: !entry.file, status: 'queued', completed: 0, speed: 0 }))
       this.saving = this.saving.catch(() => undefined).then(async () => {
@@ -162,7 +167,7 @@ export class UploadQueue {
       await this.saving
     }
     catch (error) {
-      await Promise.all(pending.filter(item => item.entry.source).map(item => this.dependencies.sources?.remove(item.id).catch(() => undefined)))
+      await discard()
       throw error
     }
     return batch
@@ -548,18 +553,23 @@ export class UploadQueue {
       || this.checks.has(entry.id)
   }
 
+  private parentDirectory(task: UploadTask) {
+    return task.path.includes('/') ? this.records.find(entry => entry.directory && entry.batch === task.batch && entry.root === task.root && entry.path === task.path.slice(0, task.path.lastIndexOf('/'))) : undefined
+  }
+
   private async drain() {
     for (const task of this.records) {
       if (this.retired)
         return
       if (task.status !== 'queued' || this.intent.has(task.id))
         continue
-      const parent = task.path.includes('/') ? this.records.find(entry => entry.directory && entry.batch === task.batch && entry.root === task.root && entry.path === task.path.slice(0, task.path.lastIndexOf('/'))) : undefined
+      const parent = this.parentDirectory(task)
       if (parent && (!parent.remoteId || parent.status !== 'completed')) {
         task.error = '等待父目录准备完成'
         await this.save()
         continue
       }
+      const cid = parent?.remoteId ?? task.target
       try {
         const interrupted = () => this.intent.has(task.id) || task.hidden || task.status === 'queued'
         task.status = 'preparing'
@@ -592,7 +602,6 @@ export class UploadQueue {
           if (task.uncertain)
             throw new Error('暂时无法确认文件是否已保存到网盘，可稍后核对结果。重新上传可能产生重复文件。')
         }
-        const cid = parent?.remoteId ?? task.target
         if (!task.prepared) {
           const names = new Set([
             ...(await this.dependencies.directory.list(cid)).map(entry => entry.name),
@@ -722,11 +731,16 @@ export class UploadQueue {
         const unverifiedPart = failure.code === Core.Drive115ErrorCode.UnverifiedUploadPart
         if (unverifiedPart && task.session)
           task.completed = task.session.parts.reduce((sum, part) => sum + part.size, 0)
-        if (!task.uncertain && task.error && writeDenied(task.error)) {
+        if (!task.uncertain && task.error && writeDenied(task.error, failure.code)) {
+          task.cid = cid
           task.remedy = 'reselect'
           for (const sibling of this.records) {
-            if (sibling.status !== 'queued' || sibling.batch !== task.batch || sibling.path.includes('/') || sibling.target !== (task.cid ?? task.target))
+            if (sibling.status !== 'queued' || sibling.batch !== task.batch)
               continue
+            const parent = this.parentDirectory(sibling)
+            if ((parent ? parent.remoteId : sibling.target) !== cid)
+              continue
+            sibling.cid = cid
             sibling.status = 'failed'
             sibling.error = task.error
             sibling.remedy = 'reselect'
