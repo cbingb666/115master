@@ -1,6 +1,6 @@
 import { createSubtitleDecoder } from '@115master/player-features'
-import { loadSubtitleDetector } from './subtitleDetector'
+import { loadESM } from './loadESM'
 
 export const { convertToUtf8Blob, decodeSubtitleText } = createSubtitleDecoder({
-  loadDetector: loadSubtitleDetector,
+  loadModule: loadESM,
 })

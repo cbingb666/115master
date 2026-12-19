@@ -2,11 +2,11 @@ import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { dirname, resolve, sep } from 'node:path'
 import { playerCoreMetadataPlugin, resolveLibmediaEntry } from '@115master/player-drivers/vite'
+import { CDN_BASE_URL, EXTERNAL_CDN_ASSETS } from '@115master/shared/cdn'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { defineConfig } from 'vite'
 import svgLoader from 'vite-svg-loader'
 import { tailwindcss } from './plugins/tailwind.ts'
-import { CDN_BASE_URL } from './src/constants/index.ts'
 
 const mock = resolve(import.meta.dirname, 'dev/mock')
 const avPlayerEntry = resolveLibmediaEntry()
@@ -43,7 +43,7 @@ export default defineConfig({
         'default-src \'self\' blob: data:',
         `script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: ${CDN_BASE_URL}`,
         'style-src \'self\' \'unsafe-inline\'',
-        `connect-src 'self' ws: wss: blob: data: ${CDN_BASE_URL} https://storage.googleapis.com/mediapipe-models/`,
+        `connect-src 'self' ws: wss: blob: data: ${CDN_BASE_URL} ${EXTERNAL_CDN_ASSETS.mediaPipeSkinModel}`,
         'img-src \'self\' blob: data:',
         'media-src \'self\' blob:',
         'worker-src \'self\' blob:',

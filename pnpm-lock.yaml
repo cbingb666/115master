@@ -97,9 +97,6 @@ importers:
       blueimp-md5:
         specifier: ^2.19.0
         version: 2.19.0
-      chardet:
-        specifier: 2.2.0
-        version: 2.2.0
       dayjs:
         specifier: ^1.11.13
         version: 1.11.19
@@ -146,9 +143,6 @@ importers:
       '@iconify-json/ion':
         specifier: ^1.2.7
         version: 1.2.7
-      '@mediapipe/tasks-vision':
-        specifier: 1.2.3
-        version: 1.2.3
       '@tailwindcss/node':
         specifier: 4.3.1
         version: 4.3.1
@@ -484,6 +478,9 @@ importers:
       '@115master/player-session':
         specifier: workspace:*
         version: link:../player-session
+      '@115master/shared':
+        specifier: workspace:*
+        version: link:../shared
       '@115master/utils':
         specifier: workspace:*
         version: link:../utils
@@ -646,6 +643,9 @@ importers:
       '@115master/node-runtime':
         specifier: workspace:*
         version: link:../node-runtime
+      '@115master/shared':
+        specifier: workspace:*
+        version: link:../shared
       fflate:
         specifier: 0.8.2
         version: 0.8.2

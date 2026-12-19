@@ -6,3 +6,4 @@
 - 用 `rg` 和 `rg --files` 检索。迭代先跑相关单测或 `pnpm lint:changed`，收口前做全量检查。
 - [Issues](https://github.com/cbingb666/115master/issues) 先查重，一事一单。缺陷写明复现步骤、实际与预期、证据和验收条件。
 - [README](README.md) 面向用户，每项功能用一句话，外部应用注明安装前提和平台。贡献流程放 [CONTRIBUTING](CONTRIBUTING.md)，开发与[发版](docs/development/release-notes.md)放 `docs/development/`，对外接口放 `docs/integrations/`。详写一处，其余给摘要和链接。
+- 所有静态 CDN 地址和动态远程模块加载必须统一通过 `@115master/shared/cdn`（由 ESLint `115master/cdn-guards` 强制约束）。

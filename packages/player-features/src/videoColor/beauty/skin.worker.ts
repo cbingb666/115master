@@ -1,19 +1,20 @@
 import type { ImageSegmenterResult } from '@mediapipe/tasks-vision'
 import type { BeautyAnalysis, BeautyFrame, BeautyFrameIdentity, SemanticSkin } from './types.js'
-import manifest from '../../../package.json' with { type: 'json' }
+import { createCdnModuleLoader, EXTERNAL_CDN_ASSETS, npmCdnUrl } from '@115master/shared/cdn'
+import { dependencies } from '../../../package.json' with { type: 'json' }
 import { segmentationMaskColors } from './debugMaskColors.js'
 import { createFrameClock, createVisionTask } from './visionDelegate.js'
 
-const skinModel = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite'
+const skinModel = EXTERNAL_CDN_ASSETS.mediaPipeSkinModel
 const modelSize = 256
-const mediaPipeBaseUrl = `https://fastly.jsdelivr.net/npm/@mediapipe/tasks-vision@${manifest.dependencies['@mediapipe/tasks-vision']}`
-const mediaPipeModuleUrl = `${mediaPipeBaseUrl}/vision_bundle.mjs`
-
-function loadMediaPipeVision(): Promise<typeof import('@mediapipe/tasks-vision')> {
-  return import.meta.env.DEV
-    ? import('@mediapipe/tasks-vision')
-    : import(/* @vite-ignore */ mediaPipeModuleUrl)
-}
+const mediaPipePackage = '@mediapipe/tasks-vision'
+const mediaPipeVersion = dependencies[mediaPipePackage]
+const mediaPipeWasmUrl = npmCdnUrl({ pkg: mediaPipePackage, version: mediaPipeVersion, path: 'wasm' })
+const loadMediaPipeVision = createCdnModuleLoader<typeof import('@mediapipe/tasks-vision')>({
+  pkgName: mediaPipePackage,
+  moduleUrl: npmCdnUrl({ pkg: mediaPipePackage, version: mediaPipeVersion, path: 'vision_bundle.mjs' }),
+  local: import.meta.env.DEV ? () => import('@mediapipe/tasks-vision') : undefined,
+})
 
 export type SkinFrame = Pick<BeautyFrame, 'image' | 'skin' | 'debugSegmentation' | 'measurePerformance'>
 
@@ -121,7 +122,7 @@ async function initialize() {
 
   const vision = await loadMediaPipeVision()
   const wasmFiles = await vision.FilesetResolver.forVisionTasks(
-    `${mediaPipeBaseUrl}/wasm`,
+    mediaPipeWasmUrl,
     import.meta.env.DEV,
   )
   const { run } = await createVisionTask(wasmFiles, async (backendFiles, delegate, canvas) => {

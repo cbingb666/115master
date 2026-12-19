@@ -1,7 +1,21 @@
+import type { CdnModuleLoaderFn } from '@115master/shared/cdn'
 import type { analyse as Analyse } from 'chardet'
-import { loadSubtitleDetector } from '#subtitle-detector'
+import { createCdnModuleLoader, npmCdnUrl } from '@115master/shared/cdn'
+import { dependencies } from '../../package.json' with { type: 'json' }
 
 export type SubtitleDecoder = (raw: Blob) => Promise<string>
+
+export interface SubtitleDecoderOptions {
+  readonly loadDetector?: () => Promise<typeof Analyse>
+  readonly loadModule?: CdnModuleLoaderFn
+}
+
+const chardetPackage = 'chardet'
+const chardetModuleUrl = npmCdnUrl({
+  pkg: chardetPackage,
+  version: dependencies[chardetPackage],
+  path: '+esm',
+})
 
 const utf8StrictDecoder = new TextDecoder('utf-8', { fatal: true })
 const utf8LooseDecoder = new TextDecoder('utf-8', { fatal: false })
@@ -62,7 +76,27 @@ function detectUtf16WithoutBom(bytes: Uint8Array): string | undefined {
   return undefined
 }
 
-export function createSubtitleDecoder({ loadDetector = loadSubtitleDetector }: { loadDetector?: () => Promise<typeof Analyse> } = {}) {
+function isNodeProdEnv(): boolean {
+  const runtimeProcess = Reflect.get(globalThis, 'process') as { env?: Record<string, string | undefined> } | undefined
+  return runtimeProcess?.env?.PROD === 'true'
+}
+
+function createDefaultDetectorLoader(loadModule?: CdnModuleLoaderFn): () => Promise<typeof Analyse> {
+  const isProd = import.meta.env ? import.meta.env.PROD : isNodeProdEnv()
+  const loadChardet = createCdnModuleLoader<{ analyse: typeof Analyse }>({
+    pkgName: chardetPackage,
+    moduleUrl: chardetModuleUrl,
+    local: isProd ? undefined : () => import('chardet'),
+    load: loadModule,
+  })
+  return async () => (await loadChardet()).analyse
+}
+
+export function createSubtitleDecoder({
+  loadDetector,
+  loadModule,
+}: SubtitleDecoderOptions = {}) {
+  const resolveDetector = loadDetector ?? createDefaultDetectorLoader(loadModule)
   /**
    * 将文件转换为 UTF-8 编码的 Blob 对象
    * @param arrayBuffer 文件原始字节
@@ -101,7 +135,7 @@ export function createSubtitleDecoder({ loadDetector = loadSubtitleDetector }: {
     }
 
     const hasEncodingEscape = bytes.some((byte, index) => byte === ESCAPE_BYTE && bytes[index + 1] !== ANSI_CSI_INTRODUCER)
-    const escapeCandidates = hasEncodingEscape ? (await loadDetector())(bytes) : undefined
+    const escapeCandidates = hasEncodingEscape ? (await resolveDetector())(bytes) : undefined
     for (const candidate of escapeCandidates ?? []) {
       if (!candidate.name.startsWith('ISO-2022-'))
         continue
@@ -118,7 +152,7 @@ export function createSubtitleDecoder({ loadDetector = loadSubtitleDetector }: {
       // 严格解码失败是预期路径，继续进行编码检测
     }
 
-    const candidates = (escapeCandidates ?? (await loadDetector())(bytes.subarray(0, 32768)))
+    const candidates = (escapeCandidates ?? (await resolveDetector())(bytes.subarray(0, 32768)))
       .flatMap(({ name, confidence }) => {
         const encoding = name.toLowerCase()
         const candidate = { encoding, confidence, derived: false }

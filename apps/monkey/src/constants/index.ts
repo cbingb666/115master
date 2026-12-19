@@ -2,9 +2,6 @@ import type { PaginationLabels } from '@115master/ui'
 
 export const ALL_FILES_LABEL = '全部文件'
 
-// CDN
-export const CDN_BASE_URL = 'https://fastly.jsdelivr.net'
-
 // MASTER BASE URL
 export const MASTER_BASE_URL = 'https://115.com/web/lixian/master'
 export const MODERN_115_STORAGE_ROUTE = /^https:\/\/115\.com\/storage(?:[/?#]|$)/

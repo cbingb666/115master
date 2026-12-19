@@ -4,10 +4,11 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { playerCoreMetadataPlugin } from '@115master/player-drivers/vite'
+import { CDN_HOST, npmCdnUrl, withSriHash } from '@115master/shared/cdn'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { visualizer } from 'rollup-plugin-visualizer'
 import { defineConfig, loadEnv } from 'vite'
-import monkey, { cdn, util } from 'vite-plugin-monkey'
+import monkey, { util } from 'vite-plugin-monkey'
 import svgLoader from 'vite-svg-loader'
 import PKG from './package.json' with { type: 'json' }
 import { buildCdnVendor } from './plugins/cdn-vendor.ts'
@@ -25,12 +26,11 @@ const logoSvg = `data:image/svg+xml;base64,${Buffer.from(logoSvgSource, 'utf8').
 const isProd = env.NODE_ENV === 'production'
 const isAnalyze = env.ANALYZE === 'true'
 /** 校验值来自锁文件对应的本地发布包，构建时不访问 CDN。 */
-function pinnedCdn(globalName: string, file: string) {
-  const [name, url] = cdn.jsdelivrFastly(globalName, file)
-  return [name, (version: string, pkg: string) => {
+function pinnedCdn(globalName: string, file: string): Array<string | ((version: string, pkg: string) => string)> {
+  return [globalName, (version: string, pkg: string) => {
     const source = readFileSync(resolve(import.meta.dirname, 'node_modules', pkg, file))
     const digest = createHash('sha256').update(source).digest('base64')
-    return `${url(version, pkg)}#sha256-${digest}`
+    return withSriHash(npmCdnUrl({ pkg, version, path: file }), digest)
   }]
 }
 
@@ -45,7 +45,6 @@ function appConfig() {
     resolve: {
       alias: {
         '@': resolve(import.meta.dirname, 'src'),
-        ...(isProd && { '#subtitle-detector': resolve(import.meta.dirname, 'src/utils/subtitleDetector.ts') }),
       },
     },
     build: {
@@ -168,8 +167,9 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
             'jdbstatic.com',
             'api-shoulei-ssl.xunlei.com',
             'subtitle.v.geilijiasu.com',
-            'fastly.jsdelivr.net',
+            CDN_HOST,
             'api.github.com',
+            // eslint-disable-next-line no-restricted-syntax -- actressFaceDB 索引源站兜底域名
             'raw.githubusercontent.com',
           ],
           'resource': {

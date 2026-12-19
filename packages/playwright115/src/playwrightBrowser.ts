@@ -1,6 +1,7 @@
 import type { BrowserContext, Page, Worker } from 'playwright'
 import type { CookieJar } from 'tough-cookie'
 import process from 'node:process'
+import { isJsDelivrHost } from '@115master/shared/cdn'
 import { Cookie } from 'tough-cookie'
 
 export interface PlaywrightBrowserOptions {
@@ -124,7 +125,7 @@ export class PlaywrightBrowser {
         page.on('console', entry => checkDependency(entry.text()))
         page.on('pageerror', error => checkDependency(error.message))
         page.on('requestfailed', (request) => {
-          if (new URL(request.url()).hostname.endsWith('.jsdelivr.net'))
+          if (isJsDelivrHost(new URL(request.url()).hostname))
             dependencyFailed = true
         })
       }
