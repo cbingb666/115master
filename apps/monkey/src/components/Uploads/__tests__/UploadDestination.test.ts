@@ -4,7 +4,7 @@ import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { createDestination } from '@/uploads/destination'
-import { dropped } from '@/uploads/entries'
+import { createUploadDraftItems, dropped } from '@/uploads/entries'
 import UploadDropzone from '../UploadDropzone'
 import UploadForm from '../UploadForm'
 import UploadPanel from '../UploadPanel'
@@ -178,11 +178,11 @@ it('places the destination picker ahead of the file list and shows target path o
     }, {
       default: () => h(UploadForm, {
         destination: '全部文件 / 文档与其他',
-        entries: [
+        items: createUploadDraftItems([
           { path: '照片-01.jpg', file: new File(['1'], '照片-01.jpg') },
           { path: '照片-02.jpg', file: new File(['2'], '照片-02.jpg') },
           { path: '照片-03.jpg', file: new File(['3'], '照片-03.jpg') },
-        ],
+        ]),
       }),
     }),
   })

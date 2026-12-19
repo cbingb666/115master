@@ -1,5 +1,5 @@
 import type { PropType } from 'vue'
-import type { UploadEntry } from '@/uploads/queue'
+import type { UploadDraftItem } from '@/uploads/entries'
 import { Button, FileName, scrollbar } from '@115master/ui'
 import { computed, defineComponent } from 'vue'
 import FilePathSummary from '@/components/FilePath/FilePathSummary'
@@ -9,25 +9,18 @@ import { splitDestinationPath } from '@/uploads/destination'
 const UploadForm = defineComponent({
   name: 'UploadForm',
   props: {
-    entries: { type: Array as PropType<readonly UploadEntry[]>, default: () => [] },
+    items: { type: Array as PropType<readonly UploadDraftItem[]>, default: () => [] },
     busy: { type: Boolean, default: false },
     destination: { type: String as PropType<string | null>, default: null },
     canResetTarget: { type: Boolean, default: false },
   },
   emits: {
     files: () => true,
+    remove: (_id: string) => true,
     target: () => true,
     follow: () => true,
   },
   setup(props, { emit }) {
-    const items = computed(() => {
-      const roots = new Map<string, { name: string, directory: boolean }>()
-      for (const entry of props.entries) {
-        const name = entry.path.split('/')[0]
-        roots.set(name, { name, directory: !entry.file || entry.path !== name })
-      }
-      return [...roots.values()]
-    })
     const destinationParts = computed(() => {
       if (!props.destination)
         return null
@@ -76,7 +69,7 @@ const UploadForm = defineComponent({
         <div
           class={[
             'rounded-field flex w-full items-center bg-(--ui-field-surface) sm:rounded-lg',
-            props.entries.length > 0
+            props.items.length > 0
               ? 'gap-3 px-3.5 py-3 text-left sm:flex-col sm:gap-2.5 sm:px-4 sm:py-5 sm:text-center'
               : 'flex-col gap-2.5 px-4 py-5 text-center',
           ]}
@@ -84,20 +77,35 @@ const UploadForm = defineComponent({
           <Icon
             name={I.FILE_UPLOAD}
             size="custom"
-            class={['text-primary shrink-0', props.entries.length > 0 ? 'size-6 sm:size-8' : 'size-8']}
+            class={['text-primary shrink-0', props.items.length > 0 ? 'size-6 sm:size-8' : 'size-8']}
             aria-hidden="true"
           />
-          <p class={['text-sm font-medium', props.entries.length > 0 && 'min-w-0 flex-1 sm:flex-none']}>拖入文件或文件夹</p>
+          <p class={['text-sm font-medium', props.items.length > 0 && 'min-w-0 flex-1 sm:flex-none']}>拖入文件或文件夹</p>
           <Button color="primary" variant="solid" size="sm" class="shrink-0 px-4 sm:rounded-lg" disabled={props.busy} onClick={() => emit('files')}>选择文件</Button>
         </div>
-        {props.entries.length > 0 && (
+        {props.items.length > 0 && (
           <section aria-label="上传内容" class="flex min-w-0 flex-col gap-2">
-            <h3 class="font-medium">上传内容</h3>
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="font-medium">上传内容</h3>
+              <span class="ui-text-muted text-xs tabular-nums">{`共 ${props.items.length} 项`}</span>
+            </div>
             <ul aria-label="待上传内容" class={['flex max-h-36 flex-col gap-2 overflow-y-auto sm:max-h-40', ...scrollbar()]}>
-              {items.value.map(item => (
-                <li key={item.name} class="rounded-field flex min-w-0 items-center gap-3 bg-(--ui-field-surface) p-3 sm:rounded-lg">
+              {props.items.map(item => (
+                <li key={item.id} class="rounded-field flex min-w-0 items-center gap-3 bg-(--ui-field-surface) py-2 ps-3 pe-2 sm:rounded-lg">
                   <Icon name={item.directory ? I.FILE_FOLDER : I.DOCUMENT} size="lg" class={['shrink-0 drop-shadow-md', item.directory ? 'text-primary/80' : 'ui-text-muted']} aria-hidden="true" />
                   <FileName class="min-w-0 flex-1 text-sm font-medium" name={item.name} directory={item.directory} />
+                  <Button
+                    class="ui-text-muted enabled:hover:text-base-content shrink-0"
+                    variant="ghost"
+                    size="sm"
+                    shape="circle"
+                    aria-label={`移除 ${item.name}`}
+                    title={`移除 ${item.name}`}
+                    disabled={props.busy}
+                    onClick={() => emit('remove', item.id)}
+                  >
+                    <Icon name={I.CLOSE} size="sm" aria-hidden="true" />
+                  </Button>
                 </li>
               ))}
             </ul>

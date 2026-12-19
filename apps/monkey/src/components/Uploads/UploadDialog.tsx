@@ -1,6 +1,6 @@
 import type { PropType } from 'vue'
+import type { UploadDraftItem } from '@/uploads/entries'
 import type { UploadFeedback } from '@/uploads/presentation'
-import type { UploadEntry } from '@/uploads/queue'
 import { Button, Dialog } from '@115master/ui'
 import { defineComponent, watch } from 'vue'
 import { ToastContainer, useToast } from '@/components/Toast'
@@ -26,7 +26,7 @@ const UploadDialog = defineComponent({
   name: 'UploadDialog',
   props: {
     open: { type: Boolean, required: true },
-    entries: { type: Array as PropType<readonly UploadEntry[]>, default: () => [] },
+    items: { type: Array as PropType<readonly UploadDraftItem[]>, default: () => [] },
     destination: { type: String as PropType<string | null>, default: null },
     canResetTarget: { type: Boolean, default: false },
     busy: { type: Boolean, default: false },
@@ -39,6 +39,7 @@ const UploadDialog = defineComponent({
     'update:open': (_open: boolean) => true,
     'files': () => true,
     'drop': (_event: DragEvent) => true,
+    'remove': (_id: string) => true,
     'target': () => true,
     'follow': () => true,
     'submit': () => true,
@@ -53,8 +54,8 @@ const UploadDialog = defineComponent({
               <UploadDialogToast feedback={props.feedback} />
               <UploadDropzone onFiles={event => emit('drop', event)}>
                 <div class="flex flex-col gap-4">
-                  <UploadForm entries={props.entries} destination={props.destination} canResetTarget={props.canResetTarget} busy={props.busy} onFiles={() => emit('files')} onTarget={() => emit('target')} onFollow={() => emit('follow')} />
-                  {props.entries.some(entry => entry.file && !entry.source) && <p class="ui-text-muted text-sm">上传期间请保持当前页面打开。</p>}
+                  <UploadForm items={props.items} destination={props.destination} canResetTarget={props.canResetTarget} busy={props.busy} onFiles={() => emit('files')} onRemove={id => emit('remove', id)} onTarget={() => emit('target')} onFollow={() => emit('follow')} />
+                  {props.items.some(item => item.entries.some(entry => entry.file && !entry.source)) && <p class="ui-text-muted text-sm">上传期间请保持当前页面打开。</p>}
                   {props.scanning && <p role="status" class="text-primary text-sm">{`正在读取文件夹，已发现 ${props.scanning.files} 个文件、${props.scanning.folders} 个文件夹…`}</p>}
                   {props.checkable && <Button variant="soft" size="sm" class="self-start sm:rounded-lg" onClick={() => emit('check')}>重新检查</Button>}
                 </div>
@@ -64,7 +65,9 @@ const UploadDialog = defineComponent({
           actions: () => (
             <>
               <Button variant="ghost" disabled={props.submitting} onClick={() => emit('update:open', false)}>取消</Button>
-              <Button color="primary" variant="solid" loading={props.submitting} disabled={props.busy || !props.entries.length} onClick={() => emit('submit')}>上传</Button>
+              <Button color="primary" variant="solid" loading={props.submitting} disabled={props.busy || !props.items.length} onClick={() => emit('submit')}>
+                {props.items.length ? `上传（${props.items.length}）` : '上传'}
+              </Button>
             </>
           ),
         }}
