@@ -1504,6 +1504,22 @@ const Drive = defineComponent({
       }, { flush: 'post' })
     }
 
+    const paginationState = computed((previous: { key: string, total: number } | undefined) => {
+      const { page: _page, size: _size, ...filters } = store.query
+      const key = JSON.stringify([store.nav.area, store.nav.cid, store.mode, filters])
+      return {
+        key,
+        total: store.loading && previous?.key === key ? previous.total : store.total,
+      }
+    })
+    const bottomMode = computed(() => {
+      if (selectMode.value && store.selection.count > 0)
+        return 'actions'
+      if (paginated.value && paginationState.value.total > (compact.value ? store.query.size : 0))
+        return 'pagination'
+      return null
+    })
+
     function renderList(dragging: boolean) {
       const searchRecovery = isSearch.value && (store.error || (!store.loading && store.total === 0))
       const videoPreview = store.active && !user.isLoading && !store.loading && !dragging && !modalActive.value
@@ -1513,8 +1529,9 @@ const Drive = defineComponent({
         <FileList
           ref={listRef}
           preserveAnchor={ordinary.value}
+          bottomBar={!!bottomMode.value}
           onViewport={gallery.active.value ? gallery.onViewport : undefined}
-          class={searchRecovery ? undefined : 'pt-2 pb-20 data-[view-type=card]:px-(--main-content-gutter)!'}
+          class={searchRecovery ? undefined : 'pb-20 not-data-[view-type=gallery]:pt-2 data-[view-type=card]:px-(--main-content-gutter)!'}
           active={store.active}
           getScrollElement={() => scrollRef.value}
           items={items.value}
@@ -1571,22 +1588,6 @@ const Drive = defineComponent({
         </FileList>
       )
     }
-
-    const paginationState = computed((previous: { key: string, total: number } | undefined) => {
-      const { page: _page, size: _size, ...filters } = store.query
-      const key = JSON.stringify([store.nav.area, store.nav.cid, store.mode, filters])
-      return {
-        key,
-        total: store.loading && previous?.key === key ? previous.total : store.total,
-      }
-    })
-    const bottomMode = computed(() => {
-      if (selectMode.value && store.selection.count > 0)
-        return 'actions'
-      if (paginated.value && paginationState.value.total > (compact.value ? store.query.size : 0))
-        return 'pagination'
-      return null
-    })
 
     function renderBottom(dragging: boolean) {
       return (

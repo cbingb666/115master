@@ -27,6 +27,7 @@ const FileList = defineComponent({
     },
     onViewport: Function as PropType<(viewport: FileViewport) => void>,
     preserveAnchor: Boolean,
+    bottomBar: Boolean,
     getScrollElement: {
       type: Function as PropType<() => HTMLElement | undefined>,
       default: undefined,

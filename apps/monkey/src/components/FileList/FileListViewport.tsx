@@ -45,6 +45,7 @@ const FileListViewport = defineComponent({
     pinnedIndex: Number,
     onViewport: Function as PropType<(viewport: FileViewport) => void>,
     preserveAnchor: Boolean,
+    bottomBar: Boolean,
     getScrollElement: Function as PropType<() => HTMLElement | undefined>,
     loading: { type: Boolean, default: false },
     infinite: { type: Boolean, default: false },
@@ -327,6 +328,13 @@ const FileListViewport = defineComponent({
         virtualizer().scrollToIndex(row, { align: 'center' })
     }
     const keys = computed(() => props.items.map(itemKey))
+    watch(() => props.preserveAnchor ? keys.value : [], (current, previous) => {
+      if (!props.preserveAnchor || !props.active || props.loading || current.length >= previous.length || !track.value)
+        return
+      const anchor = captureAnchor(previous)
+      if (anchor && (!current.includes(anchor.id) || (anchor.focus && !current.includes(anchor.focus.id))))
+        void restoreAnchor(anchor)
+    })
     function viewportBounds(scroll: HTMLElement) {
       const style = getComputedStyle(scroll)
       const start = Number.parseFloat(style.scrollPaddingTop) || 0
@@ -334,13 +342,13 @@ const FileListViewport = defineComponent({
       return { start, height: Math.max(0, scroll.clientHeight - start - end) }
     }
 
-    function captureAnchor() {
+    function captureAnchor(previous = keys.value) {
       const scroll = props.getScrollElement?.()
       if (!scroll || !track.value)
         return
       const { start, height } = viewportBounds(scroll)
       const top = scroll.getBoundingClientRect().top + start
-      return readAnchor(track.value, top, top + height, keys.value)
+      return readAnchor(track.value, top, top + height, previous)
     }
 
     let restoring = false
@@ -474,7 +482,7 @@ const FileListViewport = defineComponent({
     }, { flush: 'post' })
     const layout = [() => props.viewType, columns, gap, galleryHeight] as const
     watch(layout, () => {
-      if (props.preserveAnchor && props.active && !props.loading && width.value) {
+      if (props.preserveAnchor && props.active && !props.loading && width.value && !restoring) {
         const anchor = captureAnchor()
         if (anchor)
           void restoreAnchor(anchor)
@@ -523,7 +531,7 @@ const FileListViewport = defineComponent({
         scrolling: scrolling.value,
       })
     }
-    watch([track, scrolling, margin, galleryHeight, () => props.active, () => props.items.length, () => props.onViewport], publishViewport, { flush: 'post' })
+    watch([track, scrolling, margin, galleryHeight, () => props.bottomBar, () => props.active, () => props.items.length, () => props.onViewport], publishViewport, { flush: 'post' })
     useResizeObserver(scrollElement, () => {
       updateMargin()
       publishViewport()

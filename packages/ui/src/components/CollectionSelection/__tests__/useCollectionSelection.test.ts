@@ -625,3 +625,18 @@ it('uses a single batch for a Shift range', () => {
   c.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))
   expect(view.batch).toHaveBeenCalledExactlyOnceWith({ add: view.items.value, remove: [] })
 })
+
+it('布局按钮持焦时可以全选，Esc 先退菜单再退选区', () => {
+  const view = setup()
+  const button = document.createElement('button')
+  view.container().appendChild(button)
+  button.focus()
+  button.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true }))
+  expect(view.selected.value.size).toBe(3)
+  view.bind.openMenu(view.items.value[1], { x: 10, y: 10 })
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  expect(view.bind.menu.value).toBeNull()
+  expect(view.selected.value.size).toBe(3)
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  expect(view.selected.value.size).toBe(0)
+})

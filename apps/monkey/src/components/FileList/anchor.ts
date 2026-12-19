@@ -4,7 +4,7 @@ export interface FileAnchor {
   before?: string
   offset: number
   count: number
-  focus?: { id: string, label?: string, picture?: string }
+  focus?: { id: string, label?: string, picture?: string, control?: string }
 }
 
 export interface FileViewport {
@@ -33,7 +33,8 @@ export function captureAnchor(track: HTMLElement, top: number, bottom: number, k
         ? {
             id: keys[Number(focus.dataset.fileCell)],
             label: target?.getAttribute('aria-label') ?? undefined,
-            picture: target?.getAttribute('data-gallery-picture') ?? undefined,
+            picture: target?.getAttribute('data-gallery-image') ?? undefined,
+            control: target?.getAttribute('data-gallery-control') ?? undefined,
           }
         : undefined,
     }
@@ -54,15 +55,15 @@ export function anchorIndex(keys: string[], anchor: FileAnchor) {
 export function restoreFocus(track: HTMLElement, keys: string[], anchor: FileAnchor, fallback: number) {
   if (!anchor.focus)
     return
-  const { id, label, picture } = anchor.focus
+  const { id, label, picture, control: name } = anchor.focus
   const index = keys.indexOf(id)
   const cell = track.querySelector<HTMLElement>(`[data-file-cell="${index < 0 ? fallback : index}"]`)
   if (!cell)
     return
   const control = index < 0
     ? undefined
-    : [...cell.querySelectorAll<HTMLElement>('[aria-label], [data-gallery-picture]')]
-        .find(element => picture ? element.dataset.galleryPicture === picture : label && element.getAttribute('aria-label') === label)
-  const target = control ?? cell.querySelector<HTMLElement>('[data-gallery-name], [data-file-list-index]')
+    : [...cell.querySelectorAll<HTMLElement>('[aria-label], [data-gallery-image], [data-gallery-control]')]
+        .find(element => picture ? element.dataset.galleryImage === picture : name ? element.dataset.galleryControl === name : label && element.getAttribute('aria-label') === label)
+  const target = control ?? cell.querySelector<HTMLElement>('[data-gallery-name], [data-gallery-control="name"]') ?? cell.querySelector<HTMLElement>('[data-file-list-index]')
   target?.focus({ preventScroll: true })
 }

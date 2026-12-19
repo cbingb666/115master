@@ -23,15 +23,19 @@ const GallerySkeleton = defineComponent({
     const row = shallowRef<HTMLElement>()
     const visible = useViewportVisibility(row)
     return () => (
-      <div ref={row} class="gallery-skeleton flex items-center gap-4 px-(--main-content-gutter)" style={{ height: `${props.height}px` }} data-paused={!props.active || !visible.value || undefined}>
-        <Skeleton class="h-3/4 w-1/3 max-w-72" />
-        <div class="flex min-w-0 flex-1 flex-col gap-3">
+      <div ref={row} class="gallery-skeleton even:bg-base-content/[0.03] grid items-center gap-x-3 overflow-hidden" style={{ height: `${props.height}px` }} data-paused={!props.active || !visible.value || undefined}>
+        <Skeleton class="gallery-skeleton__cover aspect-video w-full" />
+        <div class="flex min-w-0 flex-col gap-3">
           <Skeleton shape="line" class={['h-4', LIST_SKELETON_WIDTHS[props.index % LIST_SKELETON_WIDTHS.length]]} />
-          <Skeleton shape="line" class="h-3 w-3/4" />
           <Skeleton shape="line" class="h-3 w-1/3" />
-          <div class="mt-2 flex gap-1">
-            {Array.from({ length: 5 }, (_, index) => <Skeleton key={index} class="aspect-video min-w-0 flex-1" />)}
+          <Skeleton shape="line" class="h-3 w-[44%]" />
+          <div class="flex gap-2">
+            <Skeleton shape="line" class="h-3 w-14" />
+            <Skeleton shape="line" class="h-3 w-28" />
           </div>
+        </div>
+        <div class="gallery-skeleton__strip flex gap-2 overflow-hidden">
+          {Array.from({ length: 5 }, (_, index) => <Skeleton key={index} class="aspect-video shrink-0" />)}
         </div>
       </div>
     )
