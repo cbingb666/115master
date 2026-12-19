@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 
+import type { TransferTarget } from '@/components/TransferDestination/target'
 import { createModalService, createToastService, ModalHost, PopupHost, ToastHost } from '@115master/ui'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 import { useCloudDownloadAction } from '../useCloudDownloadAction'
+
+const pick = vi.hoisted(() => vi.fn())
+vi.mock('@/components/FileBroswer/useFileBrowserDialog', () => ({ useFileBrowserDialog: () => ({ pick }) }))
 
 const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), request: vi.fn() }))
 const flyBadge = vi.hoisted(() => vi.fn())
@@ -71,7 +75,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function mount() {
+async function mount(target?: TransferTarget) {
   const service = createModalService({
     messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
     onError: (error) => { throw error },
@@ -81,7 +85,7 @@ async function mount() {
       const action = useCloudDownloadAction()
       const outcome = ref('未完成')
       return () => h('div', [
-        h('button', { onClick: async () => { outcome.value = String(await action.cloudDownload('42', [{ cid: '42', name: '', aid: '1', pid: '0', p_cid: '0', isp: '', iss: '', fv: '', fvs: '' }])) } }, '打开云下载'),
+        h('button', { onClick: async () => { outcome.value = String(await action.cloudDownload(target ?? '42', [{ cid: '42', name: '', aid: '1', pid: '0', p_cid: '0', isp: '', iss: '', fv: '', fvs: '' }])) } }, '打开云下载'),
         h('output', outcome.value),
       ])
     },
@@ -535,4 +539,81 @@ it('底部操作栏显示剩余配额百分比，展开后可查看数量和购�
   expect(trigger.getAttribute('aria-expanded')).toBe('false')
   expect(document.activeElement).toBe(trigger)
   expect(dialog.open).toBe(true)
+})
+
+async function enterLink() {
+  const textarea = document.querySelector('textarea')!
+  textarea.value = 'https://example.invalid/photo.jpg'
+  textarea.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  return textarea
+}
+
+it('列表根目录不替换成最近保存，取消改存或恢复当前目录后仍然提交到根', async () => {
+  const get = http.get.getMockImplementation()!
+  http.get.mockImplementation((url, options) => url.includes('/offine/downpath')
+    ? response({ state: true, data: [{ file_id: '9', file_name: '最近保存' }] })
+    : get(url, options))
+  await mount({ source: 'current', cid: '0', path: [] })
+  expect(button('开始下载').disabled).toBe(true)
+  const input = await enterLink()
+  pick.mockResolvedValueOnce(false)
+  button('选择保存目录，当前：全部文件').click()
+  await nextTick()
+  expect(document.body.textContent).toContain('当前目录')
+  pick.mockResolvedValueOnce({ cid: '8', path: [{ cid: '8', name: '待整理' }] })
+  button('选择保存目录，当前：全部文件').click()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('仅本次'))
+  button('恢复当前目录').click()
+  await nextTick()
+  expect(document.body.textContent).not.toContain('仅本次')
+  expect(input.value).toBe('https://example.invalid/photo.jpg')
+  button('开始下载').click()
+  await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
+  expect(http.post.mock.calls[0]![1].data.wp_path_id).toBe('0')
+})
+
+it('展开长路径、临时改存、失败重试后重新打开仍取全局默认', async () => {
+  const path = ['全部文件', '旅行', '京都', '秋季', '红叶季精选'].map((name, index) => ({ cid: String(index), name }))
+  await mount({ source: 'global', cid: '4', path })
+  const input = await enterLink()
+  button('展开完整路径').click()
+  await nextTick()
+  expect(document.body.textContent).toContain('全部文件 › 旅行 › 京都 › 秋季')
+  expect(document.body.textContent).toContain('红叶季精选')
+  pick.mockResolvedValueOnce({ cid: '8', path: [{ cid: '8', name: '待整理' }] })
+  button('选择保存目录，当前：红叶季精选').click()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('仅本次'))
+  http.post.mockResolvedValueOnce(response({ state: false, message: '网络暂不可用' }))
+  button('开始下载').click()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('已保留内容和目录'))
+  expect(input.value).toBe('https://example.invalid/photo.jpg')
+  expect(document.body.textContent).toContain('待整理')
+  button('重试').click()
+  await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
+  expect(http.post.mock.calls.map(([, options]) => options.data.wp_path_id)).toEqual(['8', '8'])
+  button('打开云下载').click()
+  await vi.waitFor(() => expect(document.querySelector('dialog[open]')?.textContent).toContain('红叶季精选'))
+  expect(document.querySelector('dialog[open] textarea')).toHaveProperty('value', '')
+})
+
+it.each([
+  { source: 'current', cid: null, error: '此页面没有唯一的保存目录' },
+  { source: 'global', cid: null, error: '尚未设置全局默认目录' },
+  { source: 'global', cid: '8', error: '默认目录已失效' },
+  { source: 'current', cid: '8', error: '无权写入当前目录' },
+] as const)('$error 时禁止提交和上传种子，选定有效目录后仅提交到选择的目录', async ({ source, cid, error }) => {
+  await mount({ source, cid, path: [], error: cid ? error : undefined })
+  expect(document.body.textContent).toContain(error)
+  expect(button('选择种子文件').disabled).toBe(true)
+  await enterLink()
+  expect(button('开始下载').disabled).toBe(true)
+  expect(http.post).not.toHaveBeenCalled()
+  pick.mockResolvedValueOnce({ cid: '6', path: [{ cid: '6', name: '待整理' }] })
+  button('选择保存目录，尚未选择').click()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('仅本次'))
+  expect(document.body.textContent).not.toContain('恢复')
+  button('开始下载').click()
+  await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
+  expect(http.post.mock.calls[0]![1].data.wp_path_id).toBe('6')
 })

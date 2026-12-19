@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { uploads } from '@/uploads/runtime'
+import { openUploadDialog } from '../openUploadDialog'
 import UploadHost from '../UploadHost'
 
 const mocks = vi.hoisted(() => ({
@@ -478,12 +479,12 @@ it('requires explicit destination selection in views without a current directory
   expect(dialog().textContent).toContain('请选择上传目录')
 
   const selected = await select('收藏文件.txt')
-  mocks.pick.mockResolvedValueOnce(false)
-  button(dialog(), '上传（1）').click()
+  expect(button(dialog(), '上传（1）').disabled).toBe(true)
+  dialog().querySelector<HTMLButtonElement>('[aria-label="选择上传目录，尚未选择"]')!.click()
   await vi.waitFor(() => expect(mocks.pick).toHaveBeenCalledWith({ intent: 'upload', initialCid: '0' }))
-  await vi.waitFor(() => expect(button(dialog(), '上传（1）').disabled).toBe(false))
+  await vi.waitFor(() => expect(button(dialog(), '选择文件').disabled).toBe(false))
   expect(mocks.enqueue).not.toHaveBeenCalled()
-  expect(dialog().textContent).toContain('请选择上传目录')
+  expect(button(dialog(), '上传（1）').disabled).toBe(true)
 
   mocks.pick.mockResolvedValueOnce({
     cid: '105',
@@ -492,6 +493,9 @@ it('requires explicit destination selection in views without a current directory
       { cid: '105', name: '文档与其他', aid: '1', pid: '0', p_cid: '0', isp: '0', iss: '0', fv: '0', fvs: '0' },
     ],
   })
+  dialog().querySelector<HTMLButtonElement>('[aria-label="选择上传目录，尚未选择"]')!.click()
+  await vi.waitFor(() => expect(button(dialog(), '上传（1）').disabled).toBe(false))
+  expect(mocks.enqueue).not.toHaveBeenCalled()
   button(dialog(), '上传（1）').click()
   await vi.waitFor(() => expect(mocks.enqueue).toHaveBeenCalledWith(selected, '105', '全部文件 / 文档与其他'))
   await vi.waitFor(() => expect(document.querySelector('dialog[open] h2')?.textContent).not.toBe('上传'))
@@ -718,4 +722,84 @@ it('switches the task panel from 已取消 to 进行中 immediately after submit
   await vi.waitFor(() => expect(button(taskWindow(), '进行中 1').getAttribute('aria-selected')).toBe('true'))
   expect(taskWindow().querySelector('[role="tabpanel"]')?.textContent).toContain('上传中')
   expect(taskWindow().querySelector('[role="tabpanel"]')?.textContent).toContain('海边.jpg')
+})
+
+it('全局目录与浏览位置隔离，临时改存失败后按原草稿和路径重试', async () => {
+  const host = await mount()
+  const target = { source: 'global' as const, cid: '8', path: [{ cid: '0', name: '根' }, { cid: '8', name: '收件箱' }] }
+  openUploadDialog(target)
+  await vi.waitFor(() => expect(dialog().textContent).toContain('全局默认'))
+  uploads.location.current.value = { cid: '333', label: '全部文件 / 旅行' }
+  const folder = host.querySelector<HTMLInputElement>('input[webkitdirectory]')!
+  const file = new File(['fixture'], '视频.mp4')
+  Object.defineProperty(file, 'webkitRelativePath', { value: '照片/视频.mp4' })
+  button(dialog(), '选择文件夹').click()
+  Object.defineProperty(folder, 'files', { value: [file] })
+  folder.dispatchEvent(new Event('change'))
+  await nextTick()
+  expect(dialog().textContent).toContain('照片')
+  const choose = async () => {
+    mocks.pick.mockResolvedValueOnce({ cid: '6', path: [
+      { cid: '0', name: '全部文件', aid: '1', pid: '0', p_cid: '0', isp: '', iss: '', fv: '', fvs: '' },
+      { cid: '6', name: '待整理', aid: '1', pid: '0', p_cid: '0', isp: '', iss: '', fv: '', fvs: '' },
+    ] })
+    dialog().querySelector<HTMLButtonElement>('[aria-label="选择上传目录，当前：收件箱"]')!.click()
+    await vi.waitFor(() => expect(dialog().textContent).toContain('仅本次'))
+  }
+  await choose()
+  button(dialog(), '恢复全局默认').click()
+  await nextTick()
+  await choose()
+  mocks.enqueue.mockRejectedValueOnce(new Error('网络异常'))
+  button(dialog(), '上传（1）').click()
+  await vi.waitFor(() => expect(dialog().textContent).toContain('已保留内容和目录'))
+  expect(dialog().textContent).toContain('待整理')
+  expect(dialog().textContent).toContain('照片')
+  button(dialog(), '重试').click()
+  await vi.waitFor(() => expect(uploads.dialogOpen.value).toBe(false))
+  expect(mocks.enqueue).toHaveBeenCalledTimes(2)
+  for (const call of mocks.enqueue.mock.calls)
+    expect(call).toEqual([[expect.objectContaining({ path: '照片/视频.mp4', file })], '6', '全部文件 / 待整理'])
+  expect(uploads.location.current.value?.cid).toBe('333')
+  openUploadDialog(target)
+  await vi.waitFor(() => expect(dialog().textContent).toContain('收件箱'))
+  expect(dialog().textContent).not.toContain('待整理')
+})
+
+it('无权写入时保留草稿并阻止提交，重新打开列表上传时使用点击时的根目录', async () => {
+  await mount()
+  openUploadDialog({ source: 'global', cid: '8', path: [], error: '无权写入默认目录「收件箱」' })
+  await vi.waitFor(() => expect(dialog().textContent).toContain('无权写入'))
+  await select('照片.jpg')
+  expect(button(dialog(), '上传（1）').disabled).toBe(true)
+  button(dialog(), '取消').click()
+  await vi.waitFor(() => expect(uploads.dialogOpen.value).toBe(false))
+  openUploadDialog({ source: 'current', cid: '0', path: [] })
+  uploads.location.current.value = { cid: '333', label: '全部文件 / 旅行' }
+  await vi.waitFor(() => expect(dialog().textContent).toContain('当前目录'))
+  expect(dialog().textContent).not.toContain('照片.jpg')
+  const items = await select('新照片.jpg')
+  button(dialog(), '上传（1）').click()
+  await vi.waitFor(() => expect(mocks.enqueue).toHaveBeenCalledExactlyOnceWith(items, '0', '全部文件'))
+})
+
+it('取消上传后迟到的目录选择不能覆盖下一次打开时的目录', async () => {
+  await mount()
+  const delayed = pending<FileBrowserPathSelection | false>()
+  mocks.pick.mockReturnValueOnce(delayed.promise)
+  openUploadDialog({ source: 'global', cid: '8', path: [{ cid: '8', name: '收件箱' }] })
+  await vi.waitFor(() => expect(dialog().textContent).toContain('收件箱'))
+  dialog().querySelector<HTMLButtonElement>('[aria-label="选择上传目录，当前：收件箱"]')!.click()
+  await vi.waitFor(() => expect(mocks.pick).toHaveBeenCalledOnce())
+  button(dialog(), '取消').click()
+  await vi.waitFor(() => expect(uploads.dialogOpen.value).toBe(false))
+  const path = [{ cid: '0', name: '全部文件' }, { cid: '101', name: '图片' }]
+  openUploadDialog({ source: 'current', cid: '101', path })
+  path[1]!.name = '别处'
+  delayed.resolve({ cid: '0', path: [{ cid: '0', name: '全部文件', aid: '1', pid: '0', p_cid: '0', isp: '', iss: '', fv: '', fvs: '' }] })
+  await vi.waitFor(() => expect(button(dialog(), '选择文件').disabled).toBe(false))
+  const items = await select('相片.jpg')
+  expect(dialog().textContent).toContain('图片')
+  button(dialog(), '上传（1）').click()
+  await vi.waitFor(() => expect(mocks.enqueue).toHaveBeenCalledExactlyOnceWith(items, '101', '全部文件 / 图片'))
 })

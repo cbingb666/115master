@@ -27,15 +27,19 @@ export interface FileBrowserMoveOptions {
   exclude?: readonly string[]
 }
 
-export interface FileBrowserSaveOptions {
-  intent: 'save'
+interface DirectoryOptions {
   initialCid: string
+  transfer?: boolean
+  blocked?: { cid: string, message: string }
+}
+
+export interface FileBrowserSaveOptions extends DirectoryOptions {
+  intent: 'save'
   signal?: AbortSignal
 }
 
-export interface FileBrowserUploadOptions {
+export interface FileBrowserUploadOptions extends DirectoryOptions {
   intent: 'upload'
-  initialCid: string
 }
 
 export interface FileBrowserFileOptions {
@@ -65,15 +69,18 @@ export function useFileBrowserDialog() {
       : options.intent === 'move'
         ? { title: '移动到', confirm: '移动到此目录', emptyTitle: '没有子文件夹，可移动到这里' }
         : options.intent === 'upload'
-          ? { title: '上传到', confirm: '上传到此目录', emptyTitle: '没有子文件夹，可上传到这里' }
+          ? { title: '上传到', confirm: options.transfer ? '保存到此目录' : '上传到此目录', emptyTitle: '没有子文件夹，可上传到这里' }
           : { title: '保存到', confirm: '保存到此目录', emptyTitle: '没有子文件夹，可保存到这里' }
     const cid = ref(options.initialCid || '0')
     const keyword = ref('')
     const path = ref<Share.Entity.PathItem[] | null>(null)
     const exclude = new Set(options.intent === 'move' ? options.exclude : [])
-    const blocked = computed(() => exclude.has(cid.value) || path.value?.some(item => exclude.has(item.cid)))
-    const emptyTitle = computed(() => options.intent === 'move' && blocked.value ? '没有子文件夹' : copy.emptyTitle)
-    const valid = computed(() => !!path.value?.length && path.value[path.value.length - 1]?.cid === cid.value && !blocked.value)
+    const selectingDirectory = options.intent === 'save' || options.intent === 'upload'
+    const transfer = selectingDirectory && options.transfer
+    const warning = computed(() => selectingDirectory && options.blocked?.cid === cid.value ? options.blocked.message : '')
+    const blocked = computed(() => !!warning.value || exclude.has(cid.value) || path.value?.some(item => exclude.has(item.cid)))
+    const emptyTitle = computed(() => blocked.value ? '没有子文件夹' : copy.emptyTitle)
+    const valid = computed(() => (!transfer || !keyword.value.trim()) && !!path.value?.length && path.value[path.value.length - 1]?.cid === cid.value && !blocked.value)
     const page = shallowRef(1)
     const size = shallowRef(pageSize.value)
     const mode = shallowRef(loadMode.value)
@@ -98,7 +105,7 @@ export function useFileBrowserDialog() {
       instance = modal.open({
         label: copy.title,
         confirmText: copy.confirm,
-        showConfirm: options.intent === 'save' || options.intent === 'upload',
+        get showConfirm() { return selectingDirectory && (!transfer || valid.value) },
         showCancel: options.intent !== 'move',
         confirmOnEnter: false,
         closeOnBackdrop: true,
@@ -108,6 +115,17 @@ export function useFileBrowserDialog() {
         initialFocus: '[data-file-browser-title]',
         actions: () => (
           <>
+            {transfer && valid.value && (
+              <p class="ui-text-muted me-auto max-h-16 min-w-0 overflow-y-auto text-sm [overflow-wrap:anywhere] max-sm:basis-full">
+                {path.value?.map(item => item.name).join(' › ')}
+              </p>
+            )}
+            {transfer && !valid.value && (
+              <>
+                {warning.value && <p role="status" class="text-error w-full text-sm">{warning.value}</p>}
+                <Button class="order-last sm:rounded-lg" color="primary" variant="solid" disabled>{copy.confirm}</Button>
+              </>
+            )}
             {options.intent === 'file' && (
               <p class="ui-text-muted mr-auto text-sm">
                 {options.extensions?.length ? `支持 ${options.extensions.map(value => value.replace(/^\./, '').toUpperCase()).join('、')} 文件，点击文件即可选择` : '点击文件即可选择'}

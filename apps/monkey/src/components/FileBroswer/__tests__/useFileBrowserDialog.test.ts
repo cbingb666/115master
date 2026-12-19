@@ -143,3 +143,22 @@ it.each(['save', 'upload', 'move'] as const)('keeps the %s directory selection r
     : { cid: '42', path: [{ cid: '42', name: '电影' }] })
   expect(mocks.dispose).toHaveBeenCalledOnce()
 })
+
+it.each(['save', 'upload'] as const)('%s 禁止确认无写入权限、路径尚未加载或搜索中的目录', async (intent) => {
+  const picker = useFileBrowserDialog()
+  const result = picker.pick({ intent, initialCid: '0', transfer: true, blocked: { cid: '42', message: '无权写入' } })
+  const options = mocks.modal.open.mock.calls[0]![0]
+  const content: VNode = options.content()
+  const browser = (content.children as VNode[])[0]!
+  expect(options.showConfirm).toBe(false)
+  browser.props!.currentPathRef.value = [{ cid: '0', name: '全部文件' }]
+  expect(options.showConfirm).toBe(true)
+  browser.props!.keyword.value = '电影'
+  expect(options.showConfirm).toBe(false)
+  browser.props!.keyword.value = ''
+  browser.props!.cid.value = '42'
+  browser.props!.currentPathRef.value = [{ cid: '42', name: '电影' }]
+  expect(options.showConfirm).toBe(false)
+  expect(options.onConfirm()).toBe(false)
+  await expect(result).resolves.toBe(false)
+})

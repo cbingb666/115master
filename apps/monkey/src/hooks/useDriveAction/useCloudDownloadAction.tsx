@@ -1,8 +1,9 @@
 import type { Share } from '@115master/drive115'
 import type { CloudDownloadNotice } from '@/components/CloudDownload/CloudDownload'
+import type { TransferTarget } from '@/components/TransferDestination/target'
 import { Core } from '@115master/drive115'
-import { flyBadge, resolveDialogOrigin, useToast } from '@115master/ui'
-import { ref, shallowRef } from 'vue'
+import { Button, flyBadge, resolveDialogOrigin, useToast } from '@115master/ui'
+import { computed, ref, shallowRef } from 'vue'
 import { useAppModal } from '@/app/modal'
 import {
   CloudDownload,
@@ -12,6 +13,7 @@ import CloudDownloadDestination from '@/components/CloudDownload/CloudDownloadDe
 import CloudDownloadQuota from '@/components/CloudDownload/CloudDownloadQuota'
 import TorrentDownload from '@/components/CloudDownload/TorrentDownload'
 import { notifyOfflineTasksChanged } from '@/components/OfflineTasks/runtime'
+import { snapshotTarget } from '@/components/TransferDestination/target'
 import { ALL_FILES_LABEL } from '@/constants'
 import { useOfflineQuotaPackageInfoStore } from '@/store/offlineQuotaPackageInfo'
 import { isDownloadLink } from '@/utils/downloadLink'
@@ -27,25 +29,15 @@ export function useCloudDownloadAction() {
   const toast = useToast()
   const fileBrowser = useFileBrowserDialog()
 
-  /** 目录选择对话框 */
-  async function picker(
-    pid: string,
-    directory: ReturnType<typeof ref<{ cid: string, path: Path }>>,
-    signal?: AbortSignal,
-  ) {
-    const result = await fileBrowser.pick({
-      intent: 'save',
-      initialCid: pid ?? '0',
-      signal,
-    })
+  async function legacyDirectory(pid: string, path: Share.Entity.PathItem[]) {
+    if (pid && pid !== '0')
+      return { cid: pid, path: path.map(item => item.cid === '0' ? { ...item, name: ALL_FILES_LABEL } : item) }
 
-    if (!result || signal?.aborted)
-      return
-
-    directory.value = {
-      cid: result.cid,
-      path: result.path,
-    }
+    const target = (await drive115.offline.getOfflineDownloadPath().catch(() => undefined))?.data?.[0]
+    const root = { cid: '0', name: ALL_FILES_LABEL }
+    if (!target?.file_id || target.file_id === '0')
+      return { cid: '0', path: [root] }
+    return { cid: target.file_id, path: [root, { cid: target.file_id, name: target.file_name }] }
   }
 
   /** 提交离线任务 */
@@ -91,7 +83,7 @@ export function useCloudDownloadAction() {
 
   /** 离线下载 */
   async function cloudDownload(
-    pid: string = '',
+    target: string | TransferTarget = '',
     path: Share.Entity.PathItem[] = [],
     urls: string = '',
     signal?: AbortSignal,
@@ -102,6 +94,7 @@ export function useCloudDownloadAction() {
     const input = ref(urls)
     const busy = ref(false)
     const linkError = ref('')
+    const retryError = ref('')
     const notice = shallowRef<CloudDownloadNotice>()
     const cloudDownloadRef = shallowRef<{ $el?: Node }>()
     function flyOfflineBadge(count: number) {
@@ -114,44 +107,48 @@ export function useCloudDownloadAction() {
       })
     }
     function reportError(message: string) {
-      notice.value = { type: 'error', message }
+      if (typeof target !== 'string' && busy.value)
+        retryError.value = message
+      else
+        notice.value = { type: 'error', message }
     }
     const torrent = useTorrentDownload({ onError: reportError })
     const quota = useOfflineQuotaPackageInfoStore()
 
-    // 打开后如果是根目录则默认选择云下载目录，否则保持原目录
-    pid = pid === '0' ? '' : pid
-    const isEmpty = pid === ''
-    const target = isEmpty
-      ? (await drive115.offline.getOfflineDownloadPath().catch(() => undefined))?.data?.[0]
-      : undefined
+    const entry = typeof target === 'string' ? undefined : snapshotTarget(target)
+    const initial = typeof target === 'string' ? await legacyDirectory(target, path) : entry?.directory
     if (signal?.aborted) {
       torrent.dispose()
       return false
     }
-    const defaultPid = target?.file_id || pid || '0'
-    const defaultPath = isEmpty
-      ? [
-          {
-            cid: '0',
-            name: ALL_FILES_LABEL,
-          },
-          ...(target && target.file_id !== '0'
-            ? [{
-                cid: target.file_id,
-                name: target.file_name,
-              }]
-            : []),
-        ]
-      : path.map(item => item.cid === '0' ? { ...item, name: ALL_FILES_LABEL } : item)
 
-    const directory = ref<{
-      cid: string
-      path: Partial<Share.Entity.PathItem>[]
-    }>({
-      cid: defaultPid,
-      path: defaultPath,
-    })
+    const selected = shallowRef<{ cid: string, path: Path }>()
+    const directory = computed(() => selected.value ?? initial)
+    const ready = computed(() => !torrent.state.filename || torrent.state.phase === 'ready' || torrent.state.phase === 'submitting')
+    const canSubmit = computed(() => !!directory.value && (!entry || !!torrent.state.filename || !!input.value.trim()))
+
+    function choose(value?: { cid: string, path: Path }) {
+      selected.value = entry && value?.cid === initial?.cid ? undefined : value
+      retryError.value = ''
+    }
+
+    async function picker() {
+      const result = await fileBrowser.pick({
+        intent: 'save',
+        initialCid: directory.value?.cid ?? '0',
+        transfer: !!entry,
+        blocked: entry?.blocked,
+        signal,
+      })
+      if (result && !signal?.aborted)
+        choose(result)
+    }
+
+    function prepare() {
+      const folder = directory.value
+      if (folder)
+        void torrent.prepare(folder.cid, folder.path[folder.path.length - 1]?.name || ALL_FILES_LABEL)
+    }
 
     return new Promise<boolean>((resolve) => {
       let resolved = false
@@ -164,15 +161,23 @@ export function useCloudDownloadAction() {
         size: 'lg',
         confirmOnEnter: false,
         onCancel: torrent.dispose,
-        get showConfirm() { return !torrent.state.filename || torrent.state.phase === 'ready' || torrent.state.phase === 'submitting' },
-        confirmText: '开始下载',
+        get showConfirm() { return ready.value && canSubmit.value },
+        confirmText: () => retryError.value ? '重试' : '开始下载',
         actions: () => (
           <>
             <CloudDownloadDestination
               disabled={busy.value}
-              path={directory.value.path}
-              onSelectDirectory={() => picker(directory.value.cid, directory, signal)}
+              path={directory.value?.path ?? []}
+              source={entry?.source}
+              manual={!!selected.value}
+              error={directory.value ? undefined : entry?.error}
+              onSelectDirectory={picker}
+              onReset={entry && initial && selected.value ? () => choose() : undefined}
             />
+            {retryError.value && <p role="alert" class="bg-error/10 text-error w-full rounded-lg p-2 text-sm">{`${retryError.value}。已保留内容和目录，请重试。`}</p>}
+            {ready.value && !canSubmit.value && (
+              <Button class="order-last sm:rounded-lg" color="primary" variant="solid" disabled>开始下载</Button>
+            )}
             <CloudDownloadQuota surplus={quota.state?.surplus} count={quota.state?.count} />
           </>
         ),
@@ -186,16 +191,16 @@ export function useCloudDownloadAction() {
             v-slots={{ torrent: () => (
               <TorrentDownload
                 state={torrent.state}
-                disabled={busy.value}
+                disabled={busy.value || !directory.value}
                 onSelect={(file: File) => {
-                  if (input.value.trim())
+                  if (input.value.trim() || !directory.value)
                     return
                   linkError.value = ''
                   torrent.select(file)
-                  void torrent.prepare(directory.value.cid, directory.value.path[directory.value.path.length - 1]?.name || ALL_FILES_LABEL)
+                  prepare()
                 }}
                 onRemove={() => torrent.select()}
-                onPrepare={() => torrent.prepare(directory.value.cid, directory.value.path[directory.value.path.length - 1]?.name || ALL_FILES_LABEL)}
+                onPrepare={prepare}
                 onSelection={(value: number[]) => torrent.state.selected = value}
                 onName={(value: string) => torrent.state.savepath = value}
               />
@@ -204,13 +209,15 @@ export function useCloudDownloadAction() {
             onInput={(value) => {
               if (!torrent.state.filename) {
                 linkError.value = ''
+                retryError.value = ''
                 input.value = value
               }
             }}
           />
         ),
         onConfirm: async () => {
-          if (signal?.aborted)
+          const folder = directory.value
+          if (signal?.aborted || !folder)
             return false
           const lines = input.value
             .split('\n')
@@ -230,10 +237,11 @@ export function useCloudDownloadAction() {
             return false
           }
 
+          retryError.value = ''
           busy.value = true
           try {
             if (torrent.state.filename) {
-              if (!await torrent.submit(directory.value.cid))
+              if (!await torrent.submit(folder.cid))
                 return false
               if (signal?.aborted)
                 return false
@@ -245,7 +253,7 @@ export function useCloudDownloadAction() {
               void quota.execute()
             }
             if (parsed.length > 0) {
-              const response = await submit(parsed, directory.value.cid)
+              const response = await submit(parsed, folder.cid)
               if (signal?.aborted)
                 return false
               const result = feedback(response)
