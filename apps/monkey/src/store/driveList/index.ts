@@ -337,6 +337,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     beginMutation,
     applyRating,
     applyMove: list.applyMove,
+    beginMove: list.beginMutation,
   }
 }
 

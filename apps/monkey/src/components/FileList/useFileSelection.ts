@@ -70,6 +70,7 @@ export function useFileSelection(options: FileSelectionOptions) {
     exitSelectMode: selection.clear,
     selectAll: selection.selectAll,
     contextmenuShow,
+    menuItem: computed(() => selection.menu.value?.item),
     contextmenuPosition,
     itemProps,
   }

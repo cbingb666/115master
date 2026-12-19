@@ -57,6 +57,7 @@ import { createSearch, useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { useRestoreDriveScroll } from '@/hooks/useRestoreDriveScroll'
 import { I, Icon } from '@/icons'
 import { locateMovedFile } from '@/pages/recent/folder'
+import { historySessionSignal } from '@/pages/video/data/historyAccount'
 import { subtitleSourceLabel } from '@/pages/video/data/subtitleSourceLabel'
 import { prepareVideoIntent } from '@/pages/video/data/videoOpenIntent'
 import { useDriveStore } from '@/store/driveList'
@@ -285,7 +286,7 @@ const Drive = defineComponent({
       tags: '标签筛选',
     })[more.value])
     const items = computed(() => store.items)
-    watch(() => store.active && viewType.value !== 'gallery' && !store.loading && items.value.some(item => item.iv === 1), (ready, _, cleanup) => {
+    watch(() => store.active && !user.isLoading && viewType.value !== 'gallery' && !store.loading && items.value.some(item => item.iv === 1), (ready, _, cleanup) => {
       if (!ready || document.hidden)
         return
       if (typeof window.requestIdleCallback === 'function') {
@@ -320,10 +321,35 @@ const Drive = defineComponent({
         return
       return path.value[path.value.length - 2]?.cid
     })
+    const toast = useToast()
     const action = useDriveAction()
+    async function reviewMove(files: Share.Entity.FilesItem[], destination?: string) {
+      const uid = account.value
+      if (!uid) {
+        toast.error('请先确认当前账号')
+        return false
+      }
+      const origin = store.nav.cid
+      const commit = store.beginMove()
+      const names = new Map(files.map(file => [getFilesItemId(file), file.n]))
+      const signal = historySessionSignal.value
+      const sameAccount = () => uid === account.value && !signal.aborted
+      const result = await action.reviewMove({
+        account: sameAccount,
+        current: () => sameAccount() && store.active && store.nav.cid === origin && viewType.value === 'gallery'
+          && items.value.filter(file => names.get(getFilesItemId(file)) === file.n).length === names.size,
+      }, origin, files, destination)
+      if (!sameAccount() || !result?.items.length)
+        return false
+      await commit(result.items.map(item => ({ id: getFilesItemId(item), destination: result.pid })))
+      return result.items.length === files.length
+    }
+
     let leaveSelectMode: () => void = () => {}
     const actions = useDrivePageActions(store, action, shortcuts, undefined, {
       onConfirmed: () => leaveSelectMode(),
+      ratingFocus,
+      review: (files, destination) => viewType.value === 'gallery' ? reviewMove(files, destination) : undefined,
     })
     const { menu: pathMenu, open: openPathMenu, close: closePathMenu } = usePathMenu({ active: () => store.active, route: () => store.route.fullPath })
     const pathActions = useDrivePageActions(store, action, shortcuts, {
@@ -376,7 +402,6 @@ const Drive = defineComponent({
     const scrollRef = shallowRef<HTMLDivElement>()
     const contentRef = shallowRef<HTMLDivElement>()
     const listRef = shallowRef<FileListHandle>()
-    const toast = useToast()
     const locatedId = computed(() => {
       const id = store.route.query.locate
       return store.nav.area === 'all' && typeof id === 'string' && /^\d+$/.test(id) ? id : undefined
@@ -502,7 +527,7 @@ const Drive = defineComponent({
       return openFilesItem(item, {
         router,
         alert: opts => modal.alert(opts),
-        onOpenVideo: item => prepareVideoIntent(item, 'open'),
+        onOpenVideo: viewType.value === 'gallery' ? undefined : item => prepareVideoIntent(item, 'open'),
         onPreview: preview,
         onNfoPreview: openNfoPreview,
         onSubtitlePreview: openSubtitlePreview,
@@ -517,6 +542,7 @@ const Drive = defineComponent({
       selectAll,
       contextmenuShow,
       contextmenuPosition,
+      menuItem,
       itemProps,
     } = useFileSelection({
       get items() { return items.value },
@@ -530,6 +556,21 @@ const Drive = defineComponent({
       queryKeysInRect: rect => listRef.value?.queryKeysInRect(rect),
     })
     leaveSelectMode = exitSelectMode
+
+    function ratingFocus() {
+      if (viewType.value !== 'gallery' || !menuItem.value)
+        return
+      const id = getFilesItemId(menuItem.value)
+      return () => {
+        if (!store.active)
+          return
+        const index = items.value.findIndex(item => getFilesItemId(item) === id)
+        const cell = contentRef.value?.querySelector<HTMLElement>(`[data-file-cell="${index}"]`)
+        const trigger = cell?.querySelector<HTMLElement>('[data-gallery-control="more"], button[aria-label^="更多操作"]')
+        const target = trigger ?? cell?.querySelector<HTMLElement>('[data-gallery-name]') ?? contentRef.value?.querySelector<HTMLElement>('[data-file-list-total]')
+        target?.focus({ preventScroll: true })
+      }
+    }
 
     const blankMenu = shallowRef<{ x: number, y: number }>()
     const addMenuAnchor = shallowRef<HTMLElement>()
@@ -1465,7 +1506,7 @@ const Drive = defineComponent({
 
     function renderList(dragging: boolean) {
       const searchRecovery = isSearch.value && (store.error || (!store.loading && store.total === 0))
-      const videoPreview = store.active && !store.loading && !dragging && !modalActive.value
+      const videoPreview = store.active && !user.isLoading && !store.loading && !dragging && !modalActive.value
         && !contextmenuShow.value && !pathMenuShow.value && !blankMenu.value && !addMenuAnchor.value && !moreOpen.value
         && !search.show.value && !inlineSearch.show.value && !activePreview.value
       return (
