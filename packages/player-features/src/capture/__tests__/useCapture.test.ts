@@ -4,7 +4,7 @@ import type { PlaybackCore, VideoSource } from '@115master/player-session'
 import type { CaptureAdapter, GifQualityPreset } from '../types.js'
 import { PlayerCoreType } from '@115master/player-session'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { effectScope, ref, shallowRef } from 'vue'
+import { effectScope, ref, shallowRef, watch } from 'vue'
 import { useCapture } from '../useCapture.js'
 
 const createdUrls: string[] = []
@@ -321,6 +321,188 @@ describe('useCapture state machine', () => {
     await capture.startQuickGif()
     expect(capture.handleEscape()).toBe(true)
     expect(capture.task.value.kind).toBe('idle')
+    scope.stop()
+  })
+
+  it('throttles quick GIF UI state updates to 200ms steps while sampling frames across 60Hz rAF ticks', async () => {
+    let now = 1000
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    let pendingRaf: FrameRequestCallback | undefined
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
+      pendingRaf = cb
+      return 1
+    })
+    vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => {
+      pendingRaf = undefined
+    })
+
+    const { scope, capture } = setupHarness()
+    let taskTransitions = 0
+    scope.run(() => {
+      watch(capture.task, () => {
+        taskTransitions++
+      }, { flush: 'sync' })
+    })
+
+    await capture.startQuickGif()
+    const initialTransitions = taskTransitions
+
+    // 模拟 60Hz 连续 60 帧（1000ms），UI 状态仅应按 200ms 步进更新约 5 次而非 60 次。
+    for (let i = 1; i <= 60; i++) {
+      now = 1000 + Math.round((i * 1000) / 60)
+      const cb = pendingRaf
+      pendingRaf = undefined
+      cb?.(now)
+    }
+
+    const deltaTransitions = taskTransitions - initialTransitions
+    expect(deltaTransitions).toBeGreaterThanOrEqual(4)
+    expect(deltaTransitions).toBeLessThanOrEqual(6)
+    expect(capture.task.value).toMatchObject({
+      kind: 'recording-gif',
+      frameCount: expect.any(Number),
+    })
+    if (capture.task.value.kind === 'recording-gif')
+      expect(capture.task.value.frameCount).toBeGreaterThanOrEqual(10)
+
+    capture.cancelActiveTask()
+    scope.stop()
+  })
+
+  it('uses adapter.extractClipFrames for non-HLS MP4 A-B GIF and falls back gracefully when unsupported', async () => {
+    const mp4Source: VideoSource = {
+      name: '原画',
+      url: 'http://localhost/movie.mp4',
+      type: 'auto',
+      extension: 'mp4',
+      quality: 0,
+    }
+
+    const extractClipFrames = vi.fn(({ start, end, fps, onProgress }) => ({
+      async* [Symbol.asyncIterator]() {
+        const count = Math.max(2, Math.round((end - start) * fps))
+        for (let i = 0; i < count; i++) {
+          onProgress(Math.round(((i + 1) / count) * 100))
+          yield {
+            image: document.createElement('canvas'),
+            width: 320,
+            height: 180,
+            time: start + (i / fps),
+            release: () => {},
+          }
+        }
+      },
+    }))
+
+    const { scope, capture } = setupHarness({
+      coreType: PlayerCoreType.Native,
+      currentSource: mp4Source,
+      sources: [mp4Source],
+      currentTime: 5,
+      duration: 30,
+      adapter: { extractClipFrames },
+    })
+
+    capture.enterClipMode({ start: 2, end: 3 })
+    capture.clipFormat.value = 'gif'
+    await capture.exportClip()
+
+    expect(extractClipFrames).toHaveBeenCalledOnce()
+    expect(capture.resultCard.value).toMatchObject({
+      kind: 'gif',
+      width: 320,
+      height: 180,
+    })
+    scope.stop()
+  })
+
+  it('falls back to video element extraction when adapter.extractClipFrames fails before yielding frames, and honors abort', async () => {
+    const mp4Source: VideoSource = {
+      name: '原画',
+      url: 'http://localhost/movie.mp4',
+      type: 'auto',
+      extension: 'mp4',
+      quality: 0,
+    }
+
+    const originalCreateElement = document.createElement.bind(document)
+    let createdFallbackVideos = 0
+    vi.spyOn(document, 'createElement').mockImplementation(((tagName: string, options?: ElementCreationOptions) => {
+      const el = originalCreateElement(tagName, options)
+      if (tagName.toLowerCase() === 'video') {
+        createdFallbackVideos++
+        let currentTimeValue = 0
+        Object.defineProperties(el, {
+          readyState: { value: 4, configurable: true },
+          videoWidth: { value: 320, configurable: true },
+          videoHeight: { value: 180, configurable: true },
+          currentTime: {
+            get: () => currentTimeValue,
+            set: (val: number) => {
+              currentTimeValue = val
+              queueMicrotask(() => el.dispatchEvent(new Event('seeked')))
+            },
+            configurable: true,
+          },
+          load: { value: vi.fn(), configurable: true },
+          pause: { value: vi.fn(), configurable: true },
+        })
+      }
+      return el
+    }) as typeof document.createElement)
+
+    const extractClipFrames = vi.fn(() => ({
+      async* [Symbol.asyncIterator]() {
+        throw new Error('unsupported codec')
+      },
+    }))
+
+    const { scope, capture } = setupHarness({
+      coreType: PlayerCoreType.Native,
+      currentSource: mp4Source,
+      sources: [mp4Source],
+      currentTime: 5,
+      duration: 30,
+      adapter: { extractClipFrames },
+    })
+
+    const videosBeforeExport = createdFallbackVideos
+    capture.enterClipMode({ start: 2, end: 3 })
+    capture.clipFormat.value = 'gif'
+    await capture.exportClip()
+
+    expect(extractClipFrames).toHaveBeenCalledOnce()
+    expect(createdFallbackVideos).toBe(videosBeforeExport + 1)
+    expect(capture.resultCard.value).toMatchObject({ kind: 'gif', width: 320, height: 180 })
+
+    const videosBeforeAbort = createdFallbackVideos
+    const abortAdapter = vi.fn(({ signal }: { signal: AbortSignal }) => ({
+      async* [Symbol.asyncIterator]() {
+        await new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })
+        })
+      },
+    }))
+    const abortedHarness = setupHarness({
+      coreType: PlayerCoreType.Native,
+      currentSource: mp4Source,
+      sources: [mp4Source],
+      currentTime: 5,
+      duration: 30,
+      adapter: { extractClipFrames: abortAdapter },
+    })
+    const videosAfterHarness = createdFallbackVideos
+    abortedHarness.capture.enterClipMode({ start: 2, end: 3 })
+    abortedHarness.capture.clipFormat.value = 'gif'
+    const pending = abortedHarness.capture.exportClip()
+    await Promise.resolve()
+    abortedHarness.capture.cancelActiveTask()
+    await pending
+
+    expect(createdFallbackVideos).toBe(videosAfterHarness)
+    expect(videosAfterHarness).toBeGreaterThan(videosBeforeAbort)
+    expect(abortedHarness.capture.task.value.kind).toBe('idle')
+    abortedHarness.scope.stop()
     scope.stop()
   })
 })

@@ -1,6 +1,8 @@
 import type { CaptureAdapter } from '@115master/player-features'
+import { isHlsSource } from '@115master/player-features'
 import { decodeHlsFrameAt, extractHlsClipFrames } from '@/utils/clipper/abGifExporter'
 import { exportHlsClipToMp4 } from '@/utils/clipper/hlsClipExporter'
+import { extractMp4ClipFrames } from '@/utils/clipper/mp4FrameExtractor'
 import { exportMp4RangeClip } from '@/utils/clipper/mp4RangeClipper'
 
 export interface VideoCaptureAdapterOptions {
@@ -42,7 +44,17 @@ export function createVideoCaptureAdapter(options: VideoCaptureAdapterOptions): 
     },
 
     extractClipFrames({ source, start, end, fps, signal, onProgress }) {
-      return extractHlsClipFrames({
+      if (isHlsSource(source)) {
+        return extractHlsClipFrames({
+          url: source.url,
+          start,
+          end,
+          fps,
+          signal,
+          onProgress,
+        })
+      }
+      return extractMp4ClipFrames({
         url: source.url,
         start,
         end,
