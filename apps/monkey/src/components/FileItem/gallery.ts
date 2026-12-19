@@ -42,15 +42,31 @@ export function galleryBaseName(item: Share.Entity.FilesItem) {
 }
 
 export function galleryFileNames(items: readonly Share.Entity.FilesItem[]) {
-  const counts = new Map<string, number>()
+  const names = new Map<string, string>()
+  const groups = new Map<string, Share.Entity.FilesItem[]>()
+  const conflicts = new Set<Share.Entity.FilesItem[]>()
   for (const item of items) {
-    if (item.fc === 0)
-      continue
-    const key = galleryBaseName(item).toLowerCase()
-    counts.set(key, (counts.get(key) ?? 0) + 1)
-  }
-  return new Map(items.map((item) => {
     const base = galleryBaseName(item)
-    return [getFilesItemId(item), counts.get(base.toLowerCase()) === 1 ? base : item.n]
-  }))
+    names.set(getFilesItemId(item), base)
+    const key = base.toLowerCase()
+    const group = groups.get(key)
+    if (group) {
+      group.push(item)
+      conflicts.add(group)
+    }
+    else {
+      groups.set(key, [item])
+    }
+  }
+
+  // 恢复全名可能撞上另一个短名。Set 迭代会继续处理新增的组，每组只处理一次。
+  for (const group of conflicts) {
+    for (const item of group) {
+      names.set(getFilesItemId(item), item.n)
+      const next = groups.get(item.n.toLowerCase())
+      if (next)
+        conflicts.add(next)
+    }
+  }
+  return names
 }

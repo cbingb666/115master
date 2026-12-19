@@ -769,14 +769,20 @@ describe('长廊', () => {
     expect([...galleryFileNames(files).values()]).toEqual(['Note.txt', 'Note.txt', 'Note.txt.bak'])
   })
 
-  it.each(['S01E08.2160p.zh', 'S01E09.v2.en', 'S01E10.v2.zh.ass'])('中间省略时保留字幕的 %s', (tail) => {
-    const filename = `North.Tide.Winter.Returning.From.South.${tail}`
+  it.each([
+    ['North.Tide.Winter.Returning.From.South', 'S01E08.2160p.zh'],
+    ['North.Tide.Winter.Returning.From.South', 'S01E09.v2.en'],
+    ['North.Tide.Winter.Returning.From.South', 'S01E10.v2.zh.ass'],
+    ['北岸潮声冬季归来', 'S01E08.v2.2160p.zh'],
+    ['北岸潮声冬季归来', '第1季第9集.v2.zh'],
+  ])('中间省略时保留 %s 的 %s', (prefix, tail) => {
+    const filename = `${prefix}.${tail}`
     const n = tail.endsWith('.ass') ? filename : `${filename}.srt`
     const root = mountItem({ viewType: 'gallery', data: { ...data, n }, gallery: { filename } })
     const name = root.querySelector('.app-file-name')!
     expect(name.getAttribute('title')).toBe(n)
     expect(name.textContent).toBe(filename)
-    expect(Array.from(name.children).slice(1).map(part => part.textContent).join('')).toBe(tail)
+    expect(name.querySelector('bdi')?.textContent).toBe(tail)
   })
 
   it('禁用旧单帧和悬停预热，保留文件打开和键盘入口', async () => {

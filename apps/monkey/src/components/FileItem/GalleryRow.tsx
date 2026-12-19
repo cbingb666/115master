@@ -42,6 +42,10 @@ export default defineComponent({
   setup(props, { slots }) {
     const router = inject(routerKey, applicationRouter)
     const filename = computed(() => props.gallery.filename ?? galleryBaseName(props.data))
+    const episodeStart = computed(() => {
+      if (props.data.fc)
+        return /s\d+[ ._-]*e\d+|(?<![a-z\d])(?:ep?\d+|\d{1,2}x\d{1,3})|(?:第\d+季)?第\d+集/i.exec(filename.value)?.index
+    })
     const { pictures, open, fail } = useFilmGallery(() => props.gallery, () => props.gallery.title || filename.value)
     const failedCover = shallowRef<string[]>([])
     const strip = shallowRef<HTMLElement>()
@@ -180,7 +184,18 @@ export default defineComponent({
       const rating = filmRating(gallery.rating)
       const duration = data.play_long > 0 ? format.durationFromSeconds(data.play_long) : undefined
       const size = Number(data.s) > 0 ? format.fileSize(Number(data.s)) : undefined
-      const displayedName = <FileName name={filename.value} title={data.n} directory={!data.fc} />
+      const name = filename.value
+      const start = episodeStart.value
+      const displayedName = start
+        ? (
+            <span class="app-file-name gallery-episode flex overflow-hidden" dir="auto" title={data.n} aria-label={name}>
+              <span class="min-w-0 truncate">{name.slice(0, start)}</span>
+              <bdi class="max-w-full shrink-0">
+                <FileName name={name.slice(start)} title={false} />
+              </bdi>
+            </span>
+          )
+        : <FileName name={name} title={data.n} directory={!data.fc} />
       const film = gallery.title
       const untranscoded = isUntranscodedVideo(data)
       return (
