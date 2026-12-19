@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { createToastService, ToastHost } from '@115master/ui'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import FileInfo from '../FileInfo'
@@ -12,7 +13,8 @@ afterEach(() => {
 
 function mount(props: InstanceType<typeof FileInfo>['$props']) {
   const host = document.createElement('div')
-  const app = createApp({ render: () => h(FileInfo, props) })
+  const toastService = createToastService()
+  const app = createApp({ render: () => h(ToastHost, { service: toastService }, () => h(FileInfo, props)) })
   app.mount(host)
   apps.push(app)
   return host
@@ -37,7 +39,7 @@ it('shows exact zero bytes, authoritative names and parent paths without inventi
   host.querySelector<HTMLButtonElement>('[aria-label="复制完整路径"]')!.click()
   await nextTick()
   expect(copy).toHaveBeenCalledWith('/旅行/最新.txt')
-  await vi.waitFor(() => expect(host.querySelector('[role="status"][aria-label="复制结果"]')?.textContent).toContain('已复制完整路径'))
+  await vi.waitFor(() => expect(host.querySelector('[data-ui-toast][data-ui-toast-type="success"]')?.textContent).toContain('已复制完整路径'))
 })
 
 it('shows server folder counts including zero and formatted sizes', () => {
@@ -124,7 +126,7 @@ it('reports clipboard failure without closing the information', async () => {
   vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } })
   const host = mount({ item, state: { loading: false } })
   host.querySelector<HTMLButtonElement>('[aria-label="复制名称"]')!.click()
-  await vi.waitFor(() => expect(host.querySelector('[role="status"][aria-label="复制结果"]')?.textContent).toContain('复制失败，请手动选择文本复制'))
+  await vi.waitFor(() => expect(host.querySelector('[data-ui-toast][data-ui-toast-type="error"]')?.textContent).toContain('复制失败，请手动选择文本复制'))
   expect(host.textContent).toContain('旅行.txt')
 })
 

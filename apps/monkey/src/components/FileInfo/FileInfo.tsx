@@ -1,9 +1,8 @@
 import type { PropType } from 'vue'
 import type { FileInfoState, FileInfoTarget } from './types'
-import { Button, scrollbar, Skeleton } from '@115master/ui'
+import { Button, scrollbar, Skeleton, useToast } from '@115master/ui'
 import { format } from '@115master/utils'
-import { computed, defineComponent, h, ref } from 'vue'
-import { Toast } from '@/components/Toast'
+import { computed, defineComponent } from 'vue'
 import { ALL_FILES_LABEL } from '@/constants'
 import { I, Icon } from '@/icons'
 import { imageExtension } from './image'
@@ -25,8 +24,7 @@ const FileInfo = defineComponent({
   setup(props, { emit }) {
     const folder = computed(() => (props.state.data?.file_category ?? props.item.fc) === 0)
     const image = computed(() => folder.value ? undefined : props.state.image)
-    const notice = ref<{ id: number, type: 'success' | 'error', content: string }>()
-    let sequence = 0
+    const toast = useToast()
     const name = computed(() => props.state.data?.file_name || props.item.n)
     const fileType = computed(() => {
       if (folder.value)
@@ -151,10 +149,10 @@ const FileInfo = defineComponent({
     async function copy(label: string, value: string) {
       try {
         await navigator.clipboard.writeText(value)
-        notice.value = { id: ++sequence, type: 'success', content: `已复制${label}` }
+        toast.success(`已复制${label}`)
       }
       catch {
-        notice.value = { id: ++sequence, type: 'error', content: '复制失败，请手动选择文本复制' }
+        toast.error('复制失败，请手动选择文本复制')
       }
     }
 
@@ -214,20 +212,6 @@ const FileInfo = defineComponent({
             <div class="space-y-3">
               <p role="alert" class="text-error text-sm break-words">{image.value.error}</p>
               <Button size="sm" variant="soft" aria-label="重试读取图片信息" onClick={() => emit('retryImage')}>重试图片信息</Button>
-            </div>
-          )}
-          {notice.value && (
-            <div class="ui-z-toast pointer-events-none fixed top-4 right-16 max-w-[calc(100%-12rem)]">
-              {h(Toast, {
-                key: notice.value.id,
-                id: String(notice.value.id),
-                type: notice.value.type,
-                content: notice.value.content,
-                closable: false,
-                compact: true,
-                onClose: () => notice.value = undefined,
-                ...({ 'role': 'status', 'aria-label': '复制结果', 'aria-live': 'polite' } as Record<string, string>),
-              })}
             </div>
           )}
         </section>

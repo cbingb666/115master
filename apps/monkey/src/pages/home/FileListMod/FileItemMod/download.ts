@@ -1,5 +1,6 @@
 import { Core } from '@115master/drive115'
 import { drive115 } from '@/utils/drive115Instance'
+import { getHostToast } from '@/utils/hostToast'
 import { is115Browser } from '@/utils/platform'
 import { FileItemModBase } from './base'
 
@@ -37,7 +38,7 @@ export class FileItemModDownload extends FileItemModBase {
         e.stopImmediatePropagation()
         e.preventDefault()
 
-        alert('当前未支持文件夹下载')
+        getHostToast().warning('当前未支持文件夹下载')
       }
     }
 
@@ -63,12 +64,7 @@ export class FileItemModDownload extends FileItemModBase {
             return
           }
 
-          if (error instanceof Error) {
-            alert(error.message)
-          }
-          else {
-            alert('下载失败')
-          }
+          getHostToast().error(error instanceof Error ? error.message : '下载失败')
         }
       }
     }

@@ -88,26 +88,6 @@
     0 0 14px rgba(0, 0, 0, 0.04);
 }
 
-@keyframes app-slide-in-right {
-  from {
-    transform: translateX(100%);
-    opacity: 0;
-  }
-  to {
-    transform: translateX(0);
-    opacity: 1;
-  }
-}
-
-@utility app-animate-slide-in-right {
-  animation: app-slide-in-right 0.3s var(--ui-ease-enter);
-
-  @variant motion-reduce {
-    animation: none;
-    transition-property: opacity, color, background-color;
-  }
-}
-
 @keyframes app-bg-task-indeterminate {
   0% {
     transform: translateX(-100%);

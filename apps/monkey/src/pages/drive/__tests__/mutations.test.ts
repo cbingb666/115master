@@ -26,9 +26,14 @@ const modal = vi.hoisted(() => ({
 vi.mock('@/app/modal', () => ({ useAppModal: () => modal }))
 vi.mock('@/components', () => ({
   useFileBrowserDialog: () => ({ pick: modal.pick }),
-  useToast: () => ({ error: modal.error }),
 }))
-vi.mock('@/components/Toast', () => ({ useToast: () => ({ error: modal.error }) }))
+vi.mock('@115master/ui', async (original) => {
+  const actual = await original<typeof import('@115master/ui')>()
+  return {
+    ...actual,
+    useToast: () => ({ error: modal.error }),
+  }
+})
 
 const storage = vi.hoisted(() => ({
   mode: 'pagination',

@@ -37,6 +37,7 @@ vi.mock('@115master/ui', async () => {
   return {
     DndRoot: Host,
     ModalHost: Host,
+    ToastHost: Host,
     Modal: defineComponent({
       props: { open: Boolean, label: String },
       setup: props => () => props.open ? h('div', { role: 'dialog' }, props.label) : null,
@@ -93,9 +94,6 @@ vi.mock('@/components', async () => {
   return {
     GlobalSearchDialog: defineComponent({ setup: () => () => null }),
     SponsorDialog,
-    ToastContainer: defineComponent({
-      setup: (_, { slots }) => () => slots.default?.(),
-    }),
   }
 })
 vi.mock('@/components/Preferences', async () => {

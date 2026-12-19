@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 
-import { PopupHost } from '@115master/ui'
+import { createToastService, PopupHost, ToastHost } from '@115master/ui'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { ToastContainer } from '@/components/Toast'
 import Tags from '../tags'
 
 const api = vi.hoisted(() => ({
@@ -76,7 +75,7 @@ async function mountTags() {
   await router.isReady()
 
   const app = createApp({
-    render: () => h(PopupHost, () => h(ToastContainer, () => h(Tags))),
+    render: () => h(PopupHost, () => h(ToastHost, { service: createToastService() }, () => h(Tags))),
   })
   app.use(pinia)
   app.use(router)
