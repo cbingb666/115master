@@ -129,6 +129,8 @@ export default defineComponent({
 
     /** 触摸结束时，原图可能因撤权消失，合成点击却会重新命中下方的行。 */
     function touchEnd(event: TouchEvent) {
+      if (!event.cancelable)
+        return
       const target = event.currentTarget as HTMLElement
       if (target.isConnected) {
         const touch = event.changedTouches[0]
