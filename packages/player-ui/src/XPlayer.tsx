@@ -8,6 +8,7 @@ import { DEFAULT_SUBTITLE_APPEARANCE, isEditableElement } from '@115master/playe
 import { ActionMenu, Button, PopupHost } from '@115master/ui'
 import { useEventListener } from '@vueuse/core'
 import { computed, defineComponent, shallowRef, Teleport, watch } from 'vue'
+import CaptureClipToolbar from './components/Controls/CaptureClipToolbar'
 import CaptureResultCard from './components/Controls/CaptureResultCard'
 import CaptureShutterFlash from './components/Controls/CaptureShutterFlash'
 import CaptureStatusDock from './components/Controls/CaptureStatusDock'
@@ -415,6 +416,7 @@ export default defineComponent({
           <Controls v-slots={{ default: renderControls }} />
           {!props.controlsDisabled && <ImmersiveProgressBar />}
           <SeekHint />
+          {!props.controlsDisabled && !pictureInPicture.isPip.value && ctx.capture.clipModeActive.value && <CaptureClipToolbar />}
           {!props.controlsDisabled && !pictureInPicture.isPip.value && <CaptureStatusDock />}
           {!props.controlsDisabled && !pictureInPicture.isPip.value && <CaptureResultCard />}
           <HUD />

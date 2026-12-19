@@ -54,11 +54,13 @@ function renderAnnouncement(message: HudMessage) {
 
 export default defineComponent({
   setup() {
-    const { hud, capture } = usePlayerContext()
+    const { hud, capture, controls } = usePlayerContext()
 
     return () => {
       const message = hud?.messages.value[0]
-      const dockOffset = capture?.hasActiveDock.value ? ' + 48px' : ''
+      const topStackOffset = (capture?.hasActiveDock.value ? 48 : 0)
+        + (capture?.clipModeActive.value ? Math.ceil(controls?.clipToolbarHeight?.value || 48) + 8 : 0)
+      const dockOffset = topStackOffset > 0 ? ` + ${topStackOffset}px` : ''
 
       return (
         <>

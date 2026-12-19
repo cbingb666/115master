@@ -21,7 +21,6 @@ const PIP_CONTROLS_TRACK_GAP = 8
 const PIP_COMPACT_CONTROLS_TRACK_GAP = 6
 const MAIN_TRACK_HEIGHT = 8
 const PIP_TOP_CLEARANCE = 8
-const RESULT_CARD_AVOID_GAP = 8
 
 export interface PipSeekHintContext {
   hostRef: Readonly<Ref<HTMLDivElement | null>>
@@ -43,7 +42,6 @@ export function computeSeekHintLeft(params: {
   fraction: number
   pillWidth: number
   edgeGap?: number
-  maxRight?: number
 }): number {
   const gap = params.edgeGap ?? SEEK_HINT_EDGE_GAP
   const clampedFraction = Number.isFinite(params.fraction)
@@ -51,10 +49,7 @@ export function computeSeekHintLeft(params: {
     : 0
   const centerX = params.trackLeft + params.trackWidth * clampedFraction
   const min = gap
-  const rightLimit = params.maxRight !== undefined
-    ? Math.min(params.viewportWidth - gap, params.maxRight)
-    : params.viewportWidth - gap
-  const max = Math.max(min, rightLimit - params.pillWidth)
+  const max = Math.max(min, params.viewportWidth - gap - params.pillWidth)
   return number.boundary(centerX - params.pillWidth / 2, min, max)
 }
 
@@ -208,16 +203,6 @@ export default defineComponent({
       }
     }
 
-    function getResultCardRect(player: HTMLElement): DOMRect | null {
-      if (props.pip || !capture?.resultCard.value)
-        return null
-      const card = player.querySelector<HTMLElement>('[data-app-capture-result-card]')
-      if (!card)
-        return null
-      const rect = card.getBoundingClientRect()
-      return rect.width > 0 && rect.height > 0 ? rect : null
-    }
-
     function readLayoutKey() {
       const player = viewport.value
       if (!player)
@@ -225,13 +210,7 @@ export default defineComponent({
       const rect = player.getBoundingClientRect()
       const wrapperRect = trackWrapper.value?.getBoundingClientRect()
       const trackWidth = wrapperRect ? Math.round(wrapperRect.width) : 0
-      const clipRect = !props.pip && capture?.clipModeActive.value
-        ? controls.clipToolbarRef?.value?.getBoundingClientRect()
-        : undefined
-      const clipHeight = clipRect ? Math.round(clipRect.height) : 0
-      const cardRect = getResultCardRect(player)
-      const cardKey = cardRect ? `${Math.round(cardRect.left)}x${Math.round(cardRect.top)}` : '0'
-      return `${Math.round(rect.width)}x${Math.round(rect.height)}:${trackWidth}:${clipHeight}:${cardKey}`
+      return `${Math.round(rect.width)}x${Math.round(rect.height)}:${trackWidth}`
     }
 
     function measureTrack(playerRect: DOMRect, pillHeight: number) {
@@ -254,13 +233,6 @@ export default defineComponent({
           anchorTop = Math.min(barTop, transportRect.top)
       }
 
-      // A-B 片段截取模式在进度条上方展示工具栏，顺势抬升至工具栏顶边之上避免重叠。
-      if (!props.pip && capture?.clipModeActive.value) {
-        const clipToolbarRect = controls.clipToolbarRef?.value?.getBoundingClientRect()
-        if (clipToolbarRect && clipToolbarRect.height > 0)
-          anchorTop = Math.min(anchorTop, clipToolbarRect.top)
-      }
-
       const rawBottom = Math.max(immersiveBottom, Math.round(playerRect.bottom - anchorTop) + controlsGap)
       const maxBottom = playerRect.height > 0
         ? Math.max(immersiveBottom, Math.round(playerRect.height - pillHeight - PIP_TOP_CLEARANCE))
@@ -270,33 +242,6 @@ export default defineComponent({
         trackWidth: wrapperRect.width,
         bottom: Math.min(rawBottom, maxBottom),
       }
-    }
-
-    function resolveResultCardAvoidance(
-      player: HTMLElement,
-      playerRect: DOMRect,
-      baseBottom: number,
-      pillWidth: number,
-      pillHeight: number,
-    ): { bottom: number, maxRight?: number } {
-      const cardRect = getResultCardRect(player)
-      if (!cardRect)
-        return { bottom: baseBottom }
-
-      const pillBottomY = playerRect.bottom - baseBottom
-      const pillTopY = pillBottomY - pillHeight
-      if (pillBottomY <= cardRect.top || pillTopY >= cardRect.bottom)
-        return { bottom: baseBottom }
-
-      const cardLeftInPlayer = cardRect.left - playerRect.left - RESULT_CARD_AVOID_GAP
-      if (cardLeftInPlayer - pillWidth >= metrics.value.edgeGap)
-        return { bottom: baseBottom, maxRight: cardLeftInPlayer }
-
-      const lifted = Math.round(playerRect.bottom - cardRect.top) + metrics.value.controlsGap
-      const maxBottom = playerRect.height > 0
-        ? Math.max(metrics.value.immersiveBottom, Math.round(playerRect.height - pillHeight - PIP_TOP_CLEARANCE))
-        : lifted
-      return { bottom: Math.min(Math.max(baseBottom, lifted), maxBottom) }
     }
 
     function updatePosition() {
@@ -313,8 +258,6 @@ export default defineComponent({
       const pillWidth = pill.offsetWidth || pillRect.width
       const pillHeight = pill.offsetHeight || pillRect.height || (props.pip ? 24 : 28)
       const track = measureTrack(playerRect, pillHeight)
-      const avoidance = resolveResultCardAvoidance(player, playerRect, track.bottom, pillWidth, pillHeight)
-
       lastLayoutKey = readLayoutKey()
       left.value = computeSeekHintLeft({
         viewportWidth: playerRect.width,
@@ -323,9 +266,8 @@ export default defineComponent({
         fraction: fraction.value,
         pillWidth,
         edgeGap: metrics.value.edgeGap,
-        maxRight: avoidance.maxRight,
       })
-      bottom.value = avoidance.bottom
+      bottom.value = track.bottom
     }
 
     function snapPosition() {
@@ -376,7 +318,6 @@ export default defineComponent({
         viewport,
         trackWrapper,
         () => props.pip ? null : controls.transportRef?.value ?? null,
-        () => props.pip ? null : controls.clipToolbarRef?.value ?? null,
       ],
       (targets, _, onCleanup) => {
         const host = getHostWindow()
@@ -434,9 +375,6 @@ export default defineComponent({
         metrics,
         trackWrapper,
         () => rootProps.progressBarLayout,
-        () => props.pip ? false : Boolean(capture?.clipModeActive.value),
-        () => props.pip ? null : controls.clipToolbarRef?.value ?? null,
-        () => props.pip ? null : capture?.resultCard.value?.id ?? null,
         () => props.pip ? props.pip.controlsVisible.value : controls.visible.value,
         () => feedback.value?.sequence,
       ],

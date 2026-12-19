@@ -529,7 +529,7 @@ it('seekHint 与 Loading 样式均将 @variant motion-reduce 嵌套在选择器�
   expect(seekHintCss).toMatch(/\.seek-hint-pill\[data-fading='true'\][\s\S]*animation:\s*none/)
 })
 
-it('a-B 片段截取模式下快进胶囊抬升至工具栏上方，拖拽选区手柄时自动隐藏避免与缩略图重叠', async () => {
+it('a-B 片段截取模式下快进胶囊紧贴进度条上方不随顶部工具栏抬升，拖拽选区手柄时自动隐藏避免与缩略图重叠', async () => {
   const { host, controlsVisible, progressBarWrapperRef, clipModeActive, clipDraggingHandle, clipDragTime, clipToolbarRef } = mount({ controlsVisible: true })
   vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1280, 720))
 
@@ -544,7 +544,7 @@ it('a-B 片段截取模式下快进胶囊抬升至工具栏上方，拖拽选区
   progressBarWrapperRef.value = wrapper
 
   const toolbar = document.createElement('div')
-  vi.spyOn(toolbar, 'getBoundingClientRect').mockReturnValue(new DOMRect(360, 580, 560, 44))
+  vi.spyOn(toolbar, 'getBoundingClientRect').mockReturnValue(new DOMRect(360, 92, 560, 44))
   clipToolbarRef.value = toolbar
   clipModeActive.value = true
   controlsVisible.value = true
@@ -553,8 +553,8 @@ it('a-B 片段截取模式下快进胶囊抬升至工具栏上方，拖拽选区
   await press('ArrowRight')
   const pill = host.querySelector<HTMLElement>('[data-app-player-seek-hint]')
   expect(pill).not.toBeNull()
-  // 工具栏顶边 580，底边 720 -> 720 - 580 + 10 = 150px，确保位于 A-B 工具栏上方且留 10px 间距
-  expect(pill?.parentElement?.style.bottom).toBe('150px')
+  // 进度条顶边 644，底边 720 -> 720 - 644 + 10 = 86px，保持紧贴进度条上方不被顶部 A-B 工具栏顶飞
+  expect(pill?.parentElement?.style.bottom).toBe('86px')
 
   // 拖拽 A-B 选区手柄时隐藏快进胶囊，避免与进度条缩略图预览重叠
   clipDraggingHandle.value = 'start'
@@ -563,19 +563,9 @@ it('a-B 片段截取模式下快进胶囊抬升至工具栏上方，拖拽选区
   expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
 })
 
-it('截图结果卡可见时快进胶囊水平避让至结果卡左侧，超窄视口则抬升至结果卡上方', async () => {
-  expect(computeSeekHintLeft({
-    viewportWidth: 1280,
-    trackLeft: 24,
-    trackWidth: 1232,
-    fraction: 0.95,
-    pillWidth: 134,
-    maxRight: 980,
-  })).toBe(846)
-
+it('截图结果卡可见且播放头在末尾时，快进胶囊仍自然贴合播放头与右安全边距而不向左偏移', async () => {
   const { host, core, controlsVisible, progressBarWrapperRef, resultCard } = mount({ controlsVisible: true })
-  let viewportWidth = 1280
-  vi.spyOn(host, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, viewportWidth, 720))
+  vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1280, 720))
 
   const wrapper = document.createElement('div')
   const track = document.createElement('div')
@@ -583,16 +573,16 @@ it('截图结果卡可见时快进胶囊水平避让至结果卡左侧，超窄�
   value.setAttribute('data-app-player-progress-value', '')
   track.appendChild(value)
   wrapper.appendChild(track)
-  vi.spyOn(wrapper, 'getBoundingClientRect').mockImplementation(() => new DOMRect(24, 628, viewportWidth - 48, 40))
-  vi.spyOn(track, 'getBoundingClientRect').mockImplementation(() => new DOMRect(24, 644, viewportWidth - 48, 8))
+  vi.spyOn(wrapper, 'getBoundingClientRect').mockReturnValue(new DOMRect(24, 628, 1232, 40))
+  vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(24, 644, 1232, 8))
   progressBarWrapperRef.value = wrapper
 
   const card = document.createElement('aside')
   card.setAttribute('data-app-capture-result-card', 'screenshot')
   host.appendChild(card)
-  vi.spyOn(card, 'getBoundingClientRect').mockImplementation(() => new DOMRect(viewportWidth - 292, 420, 268, 224))
+  vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(new DOMRect(988, 92, 268, 224))
   resultCard.value = { id: 1, kind: 'screenshot' }
-  core.currentTime = 2480
+  core.currentTime = core.duration
   controlsVisible.value = true
   await nextTick()
 
@@ -601,15 +591,9 @@ it('截图结果卡可见时快进胶囊水平避让至结果卡左侧，超窄�
   expect(pill).not.toBeNull()
   vi.spyOn(pill, 'offsetWidth', 'get').mockReturnValue(134)
   vi.spyOn(pill, 'offsetHeight', 'get').mockReturnValue(28)
-  resultCard.value = { id: 2, kind: 'screenshot' }
-  await nextTick()
+  await press('ArrowRight')
 
-  // 1280 - 292 - 8 - 134 = 846px，完全位于结果卡左侧（988px）之外
-  expect(pill.parentElement?.style.transform).toBe('translate3d(846px, 0, 0)')
-
-  // 超窄视口 360px：结果卡左侧空间不足 134px，自动抬升至结果卡顶边之上 (720 - 420 + 10 = 310px)
-  viewportWidth = 360
-  resultCard.value = { id: 3, kind: 'screenshot' }
-  await nextTick()
-  expect(pill.parentElement?.style.bottom).toBe('310px')
+  // 1280 - 12 - 134 = 1134px，贴合最右侧播放头，bottom 紧贴进度条上方 86px
+  expect(pill.parentElement?.style.transform).toBe('translate3d(1134px, 0, 0)')
+  expect(pill.parentElement?.style.bottom).toBe('86px')
 })

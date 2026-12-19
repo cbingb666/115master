@@ -38,7 +38,7 @@ export default defineComponent({
   name: 'CaptureClipToolbar',
 
   setup() {
-    const { capture, shortcuts } = usePlayerContext()
+    const { capture, controls, shortcuts } = usePlayerContext()
 
     const toolbarCapsuleRef = shallowRef<HTMLElement>()
     const startAnchor = shallowRef<HTMLElement>()
@@ -124,7 +124,7 @@ export default defineComponent({
               activeNudge.value = null
           }}
           anchor={anchor}
-          placement="top"
+          placement="bottom"
           gap={NUDGE_POPUP_GAP}
           aria-label={isStart ? '微调 A 点时间' : '微调 B 点时间'}
           material="none"
@@ -287,22 +287,14 @@ export default defineComponent({
 
     return () => {
       const validation = capture.clipValidation.value
+      const dockOffset = capture.hasActiveDock.value ? ' + 48px' : ''
       return (
         <div
+          ref={controls.clipToolbarRef}
           data-app-capture-clip-toolbar=""
-          class="pointer-events-none flex max-w-full flex-col items-center gap-1.5 pb-3"
+          class="ui-z-elevated pointer-events-none absolute inset-x-4 top-4 flex flex-col items-center gap-1.5 transition-transform duration-200 ease-[var(--ui-ease-move)] motion-reduce:transition-none"
+          style={{ transform: `translateY(calc(max(0px, calc(var(--x-player-safe-area-top, 0px) - 0.75rem))${dockOffset}))` }}
         >
-          {validation.message && !hasOpenPopover.value && (
-            <div
-              data-app-capture-validation={validation.severity}
-              role="status"
-              class="ui-surface-floating pointer-events-auto inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-(--x-player-warning-fg)"
-            >
-              <Icon name={I.TOAST_WARNING} size="sm" class="shrink-0" aria-hidden="true" />
-              <span class="truncate">{validation.message}</span>
-            </div>
-          )}
-
           <div
             ref={toolbarCapsuleRef}
             data-app-capture-toolbar-capsule=""
@@ -446,6 +438,17 @@ export default defineComponent({
             </Button>
           </div>
 
+          {validation.message && !hasOpenPopover.value && (
+            <div
+              data-app-capture-validation={validation.severity}
+              role="status"
+              class="ui-surface-floating pointer-events-auto inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-(--x-player-warning-fg)"
+            >
+              <Icon name={I.TOAST_WARNING} size="sm" class="shrink-0" aria-hidden="true" />
+              <span class="truncate">{validation.message}</span>
+            </div>
+          )}
+
           {renderNudgePopup('start', startAnchor.value)}
           {renderNudgePopup('end', endAnchor.value)}
 
@@ -454,7 +457,7 @@ export default defineComponent({
             open={optionsOpen.value}
             onUpdate:open={value => optionsOpen.value = value}
             anchor={toolbarCapsuleRef.value}
-            placement="top-end"
+            placement="bottom-end"
             gap={PLAYER_CONTROL_PANEL_GAP}
             aria-label="截取参数与来源"
             material="none"
