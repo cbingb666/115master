@@ -1,3 +1,4 @@
+import type { UploadDraftItem } from '@/uploads/entries'
 import type { UploadFeedback } from '@/uploads/presentation'
 import type { UploadEntry } from '@/uploads/queue'
 import { useEventListener } from '@vueuse/core'
@@ -8,7 +9,8 @@ import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDia
 import { ToastContainer } from '@/components/Toast'
 import { ALL_FILES_LABEL } from '@/constants'
 import { useUserAqStore } from '@/store/userAq'
-import { dropped, picked } from '@/uploads/entries'
+import { createDestination } from '@/uploads/destination'
+import { createUploadDraftItems, dropped, picked } from '@/uploads/entries'
 import { active } from '@/uploads/presentation'
 import { uploads } from '@/uploads/runtime'
 import UploadDialog from './UploadDialog'
@@ -24,15 +26,16 @@ const UploadHost = defineComponent({
     const uid = computed(() => String(user.state?.data?.uid ?? ''))
     const files = ref<HTMLInputElement>()
     const working = ref(false)
-    const uploadOpen = ref(false)
-    const entries = shallowRef<UploadEntry[]>([])
+    const items = shallowRef<UploadDraftItem[]>([])
     const picking = ref(false)
     const submitting = ref(false)
     let selection = 0
     let inputSelection = 0
     let feedbackId = 0
+    let openPanelAfterClose = false
     const panelFeedback = shallowRef<UploadFeedback | null>(null)
     const dialogFeedback = shallowRef<UploadFeedback | null>(null)
+    const destination = createDestination(uploads.location.current)
     const busy = computed(() => working.value || !!uploads.scanning.value || !uploads.ready.value)
     const checkable = computed(() => !uploads.ready.value && !!uploads.error.value)
 
@@ -48,11 +51,30 @@ const UploadHost = defineComponent({
     watch(uploads.error, (message) => {
       if (!message)
         return
-      if (uploadOpen.value)
+      if (uploads.dialogOpen.value)
         notify(dialogFeedback, 'error', message)
       else if (uploads.open.value)
         notify(panelFeedback, 'error', message)
     }, { immediate: true, flush: 'sync' })
+    watch(uploads.dialogOpen, (value) => {
+      selection++
+      items.value = []
+      destination.reset()
+      dialogFeedback.value = null
+      if (value) {
+        openPanelAfterClose = false
+        if (uploads.ready.value)
+          uploads.error.value = ''
+        else if (uploads.error.value)
+          notify(dialogFeedback, 'error', uploads.error.value)
+        else
+          void uploads.connect(uid.value).catch(fail)
+        return
+      }
+      picking.value = false
+      if (uploads.ready.value)
+        uploads.error.value = ''
+    }, { flush: 'sync' })
     watch(uploads.open, (value) => {
       if (!value) {
         panelFeedback.value = null
@@ -95,46 +117,52 @@ const UploadHost = defineComponent({
     }
 
     function openUpload() {
-      selection++
-      entries.value = []
-      dialogFeedback.value = null
-      if (uploads.ready.value)
-        uploads.error.value = ''
-      else if (uploads.error.value)
-        notify(dialogFeedback, 'error', uploads.error.value)
-      uploadOpen.value = true
+      uploads.dialogOpen.value = true
     }
 
     function closeUpload(open: boolean) {
       if (submitting.value)
         return
-      uploadOpen.value = open
-      if (!open) {
-        selection++
-        entries.value = []
-        picking.value = false
-        dialogFeedback.value = null
-        if (uploads.ready.value)
-          uploads.error.value = ''
-      }
+      uploads.dialogOpen.value = open
+    }
+
+    function handleDialogClosed() {
+      if (!openPanelAfterClose)
+        return
+      openPanelAfterClose = false
+      uploads.open.value = true
+    }
+
+    function append(selected: readonly UploadEntry[]) {
+      if (!selected.length)
+        return
+      items.value = [...items.value, ...createUploadDraftItems(selected)]
+    }
+
+    function removeItem(id: string) {
+      if (busy.value || picking.value)
+        return
+      items.value = items.value.filter(item => item.id !== id)
     }
 
     async function submit() {
-      if (busy.value || picking.value || !entries.value.length)
+      if (busy.value || picking.value || !items.value.length)
         return
       const current = selection
-      if (!uploads.location.value.value) {
+      if (!destination.value.value) {
         await changeTarget()
-        if (!uploads.location.value.value || current !== selection || !uploadOpen.value)
+        if (!destination.value.value || current !== selection || !uploads.dialogOpen.value)
           return
       }
-      const target = uploads.location.value.value
-      const pending = entries.value
+      const target = destination.value.value
+      const pending = items.value.flatMap(item => item.entries)
       submitting.value = true
       const result = await act(() => uploads.enqueue(pending, target.cid, target.label))
       submitting.value = false
       if (result) {
         uploads.error.value = ''
+        if (!uploads.open.value)
+          openPanelAfterClose = true
         closeUpload(false)
       }
     }
@@ -148,15 +176,14 @@ const UploadHost = defineComponent({
       picking.value = true
       try {
         const selected = await picked()
-        if (current !== selection || !uploadOpen.value)
+        if (current !== selection || !uploads.dialogOpen.value)
           return
         if (!selected) {
           inputSelection = current
           files.value?.click()
           return
         }
-        if (selected.length)
-          entries.value = selected
+        append(selected)
       }
       catch (error) {
         if (current === selection)
@@ -174,8 +201,8 @@ const UploadHost = defineComponent({
         return
       const selected = Array.from(input.files ?? []).map(file => ({ path: file.webkitRelativePath || file.name, file }))
       input.value = ''
-      if (inputSelection === selection && uploadOpen.value && selected.length)
-        entries.value = selected
+      if (inputSelection === selection && uploads.dialogOpen.value)
+        append(selected)
     }
 
     async function drop(event: DragEvent) {
@@ -186,8 +213,8 @@ const UploadHost = defineComponent({
       const current = selection
       try {
         const selected = await uploads.scan(progress => dropped(event.dataTransfer!, progress))
-        if (current === selection && uploadOpen.value && selected?.length)
-          entries.value = selected
+        if (current === selection && uploads.dialogOpen.value && selected?.length)
+          append(selected)
       }
       catch (error) {
         if (current === selection)
@@ -197,10 +224,10 @@ const UploadHost = defineComponent({
 
     async function changeTarget() {
       const current = selection
-      const selectionResult = await act(() => browser.pick({ intent: 'upload', initialCid: uploads.target.value }))
+      const selectionResult = await act(() => browser.pick({ intent: 'upload', initialCid: destination.value.value?.cid ?? '0' }))
       const result = selectionResult?.value
-      if (result && current === selection && uploadOpen.value) {
-        uploads.location.selected.value = { cid: result.cid, label: result.path.map(item => item.name).join(' / ') || ALL_FILES_LABEL }
+      if (result && current === selection && uploads.dialogOpen.value) {
+        destination.choose({ cid: result.cid, label: result.path.map(item => item.name).join(' / ') || ALL_FILES_LABEL })
       }
     }
 
@@ -247,10 +274,10 @@ const UploadHost = defineComponent({
           </ToastContainer>
         </UploadWindow>
         <UploadDialog
-          open={uploadOpen.value}
-          entries={entries.value}
-          destination={uploads.label.value}
-          customTarget={!!uploads.location.selected.value}
+          open={uploads.dialogOpen.value}
+          items={items.value}
+          destination={destination.value.value?.label ?? null}
+          canResetTarget={destination.canFollowCurrent.value}
           busy={busy.value || picking.value}
           submitting={submitting.value}
           scanning={uploads.scanning.value}
@@ -259,10 +286,12 @@ const UploadHost = defineComponent({
           onUpdate:open={closeUpload}
           onFiles={chooseFiles}
           onDrop={drop}
+          onRemove={removeItem}
           onTarget={changeTarget}
-          onFollow={() => uploads.location.selected.value = null}
+          onFollow={destination.reset}
           onSubmit={submit}
           onCheck={check}
+          onClosed={handleDialogClosed}
         />
         <input ref={files} type="file" multiple class="hidden" aria-label="选择上传文件" onChange={changed} />
       </>

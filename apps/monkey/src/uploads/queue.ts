@@ -62,6 +62,7 @@ export class UploadQueue {
   private transport: UploadTransport
   private checks = new Map<string, { controller: AbortController, promise: Promise<unknown> }>()
   private intent = new Map<string, 'paused' | 'cancelled'>()
+  private cancelling = new Map<string, number>()
   private restarting = new Map<string, Promise<boolean>>()
   private notified = new WeakSet<UploadTask>()
   private running?: Promise<void>
@@ -231,42 +232,64 @@ export class UploadQueue {
         return false
       return !id || task.id === id || (selected?.directory && task.batch === selected.batch && task.root === selected.root && task.path.startsWith(`${selected.path}/`))
     })
-    tasks.forEach(task => this.intent.set(task.id, 'cancelled'))
-    for (const task of tasks) {
-      const abandon = ['needs-file', 'needs-permission'].includes(task.status)
-      const check = this.checks.get(task.id)
-      if (check) {
-        check.controller.abort()
-        await check.promise.catch(() => undefined)
-      }
-      try {
-        const upload = this.active.get(task.id) ?? (task.session
-          ? await this.transport.open({ kind: 'resume', session: task.session, source: { size: task.size, read: async () => { throw new Error('取消不读取文件') } } })
-          : undefined)
-        if (upload)
-          await upload.abort()
-        if (upload?.state === 'completed' || task.status === 'completed') {
-          task.status = 'completed'
-          task.pickcode = upload?.session?.pickcode ?? task.pickcode
-          task.completed = task.size
-          this.notifyCompleted(task)
-        }
-        else {
-          task.status = 'cancelled'
-        }
-        this.sources.delete(task.id)
-      }
-      catch (error) {
-        task.status = abandon ? 'cancelled' : 'failed'
-        task.error = abandon ? undefined : error instanceof Error ? error.message : String(error)
-        if (task.session?.phase === 'registering') {
-          task.uncertain = true
-          task.remedy = 'check'
-        }
-        if (abandon)
+    const cancelling = new Set(tasks.map(task => task.id))
+    for (const taskId of cancelling) {
+      this.intent.set(taskId, 'cancelled')
+      this.cancelling.set(taskId, (this.cancelling.get(taskId) ?? 0) + 1)
+    }
+    const finishCancel = (taskId: string) => {
+      if (!cancelling.delete(taskId))
+        return
+      const count = this.cancelling.get(taskId) ?? 0
+      if (count <= 1)
+        this.cancelling.delete(taskId)
+      else
+        this.cancelling.set(taskId, count - 1)
+    }
+    try {
+      for (const task of tasks) {
+        const abandon = ['needs-file', 'needs-permission'].includes(task.status)
+        try {
+          const check = this.checks.get(task.id)
+          if (check) {
+            check.controller.abort()
+            await check.promise.catch(() => undefined)
+          }
+          const upload = this.active.get(task.id) ?? (task.session
+            ? await this.transport.open({ kind: 'resume', session: task.session, source: { size: task.size, read: async () => { throw new Error('取消不读取文件') } } })
+            : undefined)
+          if (upload)
+            await upload.abort()
+          if (upload?.state === 'completed' || task.status === 'completed') {
+            task.status = 'completed'
+            task.pickcode = upload?.session?.pickcode ?? task.pickcode
+            task.completed = task.size
+            this.notifyCompleted(task)
+          }
+          else {
+            task.status = 'cancelled'
+          }
           this.sources.delete(task.id)
+        }
+        catch (error) {
+          task.status = abandon ? 'cancelled' : 'failed'
+          task.error = abandon ? undefined : error instanceof Error ? error.message : String(error)
+          if (task.session?.phase === 'registering') {
+            task.uncertain = true
+            task.remedy = 'check'
+          }
+          if (abandon)
+            this.sources.delete(task.id)
+        }
+        finally {
+          task.speed = 0
+          finishCancel(task.id)
+        }
       }
-      task.speed = 0
+    }
+    finally {
+      for (const taskId of [...cancelling])
+        finishCancel(taskId)
     }
     if (tasks.length)
       await this.save()
@@ -471,6 +494,19 @@ export class UploadQueue {
     }
   }
 
+  private reservesName(entry: UploadTask, cid: string) {
+    if (entry.cid !== cid)
+      return false
+    if (entry.status !== 'cancelled')
+      return true
+    return !!entry.uncertain
+      || !!entry.remoteId
+      || !!entry.pickcode
+      || this.cancelling.has(entry.id)
+      || this.active.has(entry.id)
+      || this.checks.has(entry.id)
+  }
+
   private async drain() {
     for (const task of this.records) {
       if (task.status !== 'queued' || this.intent.has(task.id))
@@ -517,7 +553,7 @@ export class UploadQueue {
         if (!task.prepared) {
           const names = new Set([
             ...(await this.dependencies.directory.list(cid)).map(entry => entry.name),
-            ...this.records.filter(entry => entry.id !== task.id && entry.cid === cid).map(entry => entry.name),
+            ...this.records.filter(entry => entry.id !== task.id && this.reservesName(entry, cid)).map(entry => entry.name),
           ])
           const index = task.directory ? -1 : task.name.lastIndexOf('.')
           const stem = index > 0 ? task.name.slice(0, index) : task.name

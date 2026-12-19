@@ -29,6 +29,7 @@ export default defineComponent({
     currentPathRef: Object as PropType<Ref<Partial<Share.Entity.PathItem>[] | null>>,
     nav: Object as PropType<HistoryNav>,
     locations: { type: Object as PropType<LocationCatalog>, required: true },
+    emptyTitle: String,
     fileExtensions: Array as PropType<readonly string[]>,
     onPickFile: Function as PropType<(file: Share.Entity.FileItem) => void>,
   },
@@ -169,6 +170,7 @@ export default defineComponent({
                 locationAvatars={locationAvatars}
                 onOpenLocation={visit.openLocation}
                 isMobile={isMobile.value}
+                emptyTitle={props.emptyTitle}
                 fileExtensions={props.fileExtensions}
                 onPickFile={props.onPickFile}
               />

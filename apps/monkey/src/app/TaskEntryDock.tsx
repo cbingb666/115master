@@ -7,14 +7,18 @@ import { offlineActiveCount, offlineTasksOpen, openOfflineTasks } from '@/compon
 import UploadButton from '@/components/Uploads/UploadButton'
 import { useAppCompact } from '@/hooks/useAppCompact'
 import { I, Icon } from '@/icons'
-import { summarize } from '@/uploads/presentation'
+import { formatUploadBadgeCount, summarize } from '@/uploads/presentation'
 import { uploads } from '@/uploads/runtime'
 
 export default defineComponent({
   name: 'TaskEntryDock',
   setup() {
     const compact = useAppCompact()
-    const activeCount = computed(() => offlineActiveCount.value + summarize(uploads.tasks.value).pending)
+    const uploadSummary = computed(() => summarize(uploads.tasks.value))
+    const activeCount = computed(() => offlineActiveCount.value + uploadSummary.value.pending)
+    const failedCount = computed(() => uploadSummary.value.failed)
+    const hasProgress = computed(() => activeCount.value > 0 || !!uploads.scanning.value)
+    const compactLabel = computed(() => failedCount.value > 0 ? `打开任务（${failedCount.value} 项上传失败）` : '打开任务')
     const hiddenByBackgroundTray = computed(() => !compact.value && backgroundTasks.visibleTasks.value.length > 0 && backgroundTasks.expanded.value)
     const pickerId = useId()
     const picking = ref(false)
@@ -55,11 +59,32 @@ export default defineComponent({
         {compact.value
           ? (
               <Pill as="div" variant="floating" size="lg" class="inline-flex p-0">
-                <Button aria-label="打开任务" aria-haspopup="dialog" aria-expanded={picking.value} aria-controls={pickerId} variant="ghost" size="lg" shape="circle" class="relative" onClick={() => picking.value = true}>
-                  <Icon name={I.INVERT} class="text-xl" aria-hidden="true" />
-                  {(activeCount.value > 0 || uploads.scanning.value) && (
-                    <span aria-hidden="true" class="badge badge-sm badge-primary pointer-events-none absolute -top-1 -right-1 min-w-5 border-0 px-1 tabular-nums">
-                      {activeCount.value > 99 ? '99+' : activeCount.value || '…'}
+                <Button
+                  aria-label={compactLabel.value}
+                  aria-haspopup="dialog"
+                  aria-expanded={picking.value}
+                  aria-controls={pickerId}
+                  variant="ghost"
+                  size="lg"
+                  shape={failedCount.value > 0 ? undefined : 'circle'}
+                  class={['relative', failedCount.value > 0 && 'gap-2 rounded-full px-3.5']}
+                  onClick={() => picking.value = true}
+                >
+                  <Icon name={I.INVERT} class={['text-xl', failedCount.value > 0 && 'ui-text-error']} aria-hidden="true" />
+                  {failedCount.value > 0 && (
+                    <span
+                      aria-hidden="true"
+                      data-task-failure-label=""
+                      data-task-badge={!hasProgress.value ? '' : undefined}
+                      data-task-badge-tone="error"
+                      class="badge badge-error badge-sm pointer-events-none border-0 px-1.5 font-medium whitespace-nowrap tabular-nums"
+                    >
+                      {`上传失败 ${formatUploadBadgeCount(failedCount.value)}`}
+                    </span>
+                  )}
+                  {hasProgress.value && (
+                    <span aria-hidden="true" data-task-badge="" class="badge badge-sm badge-primary pointer-events-none absolute -top-1 -right-1 min-w-5 border-0 px-1 tabular-nums">
+                      {activeCount.value ? formatUploadBadgeCount(activeCount.value) : '…'}
                     </span>
                   )}
                 </Button>
@@ -83,8 +108,13 @@ export default defineComponent({
                   离线任务
                 </Button>
                 <Button variant="ghost" class="min-h-11 justify-start" onClick={() => pick('upload')}>
-                  <Icon name={I.FILE_UPLOAD} aria-hidden="true" />
-                  上传任务
+                  <Icon name={I.FILE_UPLOAD} class={failedCount.value > 0 ? 'ui-text-error' : undefined} aria-hidden="true" />
+                  <span>上传任务</span>
+                  {failedCount.value > 0 && (
+                    <span data-task-failure-label="" class="badge badge-error badge-sm ml-auto border-0 px-1.5 font-medium whitespace-nowrap tabular-nums">
+                      {`${formatUploadBadgeCount(failedCount.value)} 项失败`}
+                    </span>
+                  )}
                 </Button>
               </div>
             </section>

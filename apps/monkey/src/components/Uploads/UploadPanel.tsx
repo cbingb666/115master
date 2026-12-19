@@ -1,7 +1,7 @@
 import type { ActionMenuGroup } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { TaskStatusTone } from '@/components/TaskStatusBadge'
-import type { UploadFeedback } from '@/uploads/presentation'
+import type { UploadFeedback, UploadTabId } from '@/uploads/presentation'
 import type { ClearableTaskStatus, TaskStatus, UploadTask } from '@/uploads/queue'
 import { ActionMenu, Button, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerTitle, Empty, FileName, Pagination, PanelFooter, PanelScrollArea, Popup, Tooltip, useModal } from '@115master/ui'
 import { format } from '@115master/utils'
@@ -13,7 +13,7 @@ import { useToast } from '@/components/Toast'
 import { useTaskPanelScroll } from '@/components/useTaskPanelScroll'
 import { ALL_FILES_LABEL, PAGINATION_DEFAULT_PAGE_SIZE, PAGINATION_LABELS } from '@/constants'
 import { I, Icon } from '@/icons'
-import { active, compareCreatedAtDesc, compareTimeDesc, finished, summarize } from '@/uploads/presentation'
+import { active, batchTitle, compareCreatedAtDesc, compareTimeDesc, countUploadTab, defaultUploadTab, describeBatchStatus, finished, formatBatchItemsSummary, matchUploadTab, selectBatchTab, summarize } from '@/uploads/presentation'
 
 const labels: Record<TaskStatus, string> = {
   'queued': '排队中',
@@ -29,29 +29,12 @@ const labels: Record<TaskStatus, string> = {
   'cancelled': '已取消',
 }
 
-const tabs = [
-  { id: 'active', label: '进行中', match: (task: UploadTask) => !finished(task) && task.status !== 'failed' },
-  { id: 'completed', label: '已完成', match: (task: UploadTask) => task.status === 'completed' },
-  { id: 'failed', label: '已失败', match: (task: UploadTask) => task.status === 'failed' },
-  { id: 'cancelled', label: '已取消', match: (task: UploadTask) => task.status === 'cancelled' },
+const tabs: readonly { id: UploadTabId, label: string }[] = [
+  { id: 'active', label: '进行中' },
+  { id: 'completed', label: '已完成' },
+  { id: 'failed', label: '已失败' },
+  { id: 'cancelled', label: '已取消' },
 ]
-
-function batchStatus(items: readonly UploadTask[]): { label: string, tone: TaskStatusTone } {
-  if (items.some(active))
-    return { label: '上传中', tone: 'primary' }
-  if (items.some(task => task.status === 'needs-permission'))
-    return { label: '等待授权', tone: 'warning' }
-  if (items.some(task => task.status === 'needs-file'))
-    return { label: '本地来源不可用', tone: 'warning' }
-  if (items.some(task => task.status === 'paused'))
-    return { label: '已暂停', tone: 'neutral' }
-  if (items.every(task => task.status === 'completed'))
-    return { label: '已完成', tone: 'success' }
-  if (items.some(task => task.status === 'failed'))
-    return { label: '失败', tone: 'error' }
-  return { label: '已取消', tone: 'neutral' }
-}
-
 const UploadPanel = defineComponent({
   name: 'UploadPanel',
 
@@ -84,21 +67,32 @@ const UploadPanel = defineComponent({
     }, { immediate: true })
     const { body, controls, list, actions, independent, scrollContainer } = useTaskPanelScroll()
     const size = (bytes: number) => bytes === 0 ? '0 KB' : format.fileSize(bytes)
-    const tab = ref('active')
+    const tab = ref<UploadTabId>('active')
     const page = ref(1)
     const overlay = ref<{ kind: 'failure' | 'menu', taskId: string, anchor: HTMLElement }>()
     const expanded = ref<Record<string, boolean>>({})
+    const followRetry = ref(false)
     const id = useId()
     const cancelling = ref<{ batch: string, ids: string[], other: number } | null>(null)
     const limit = ref(50)
     const decision = ref<{ id: string, mode: 'restart' | 'forget' } | null>(null)
 
-    function selectTab(nextTab: string) {
+    function selectTab(nextTab: UploadTabId, preserveRetryFollow = false) {
       tab.value = nextTab
       page.value = 1
       limit.value = 50
+      if (!preserveRetryFollow)
+        followRetry.value = false
     }
 
+    function triggerRetry(...args: [id?: string, batch?: string, ids?: string[]]) {
+      followRetry.value = true
+      emit('retry', ...args)
+    }
+
+    watch(tab, () => {
+      expanded.value = {}
+    })
     watch([tab, page], () => {
       overlay.value = undefined
       cancelling.value = null
@@ -108,10 +102,36 @@ const UploadPanel = defineComponent({
         target.scrollTop = 0
     }, { flush: 'post' })
     const category = computed(() => tabs.find(option => option.id === tab.value)!)
-    watch(() => props.tasks.length, (count, previous) => {
-      if (count && !previous)
-        selectTab(tabs.find(option => props.tasks.some(option.match))?.id ?? 'active')
+    const tabCounts = computed(() => ({
+      active: countUploadTab(props.tasks, 'active'),
+      completed: countUploadTab(props.tasks, 'completed'),
+      failed: countUploadTab(props.tasks, 'failed'),
+      cancelled: countUploadTab(props.tasks, 'cancelled'),
+    }))
+    const seenTasks = new Set<string>()
+    watch(() => props.tasks.map(task => task.id), () => {
+      const added = props.tasks.filter(task => !seenTasks.has(task.id))
+      seenTasks.clear()
+      for (const task of props.tasks)
+        seenTasks.add(task.id)
+      if (!added.length)
+        return
+      selectTab(defaultUploadTab(added))
     }, { immediate: true })
+    watch(tabCounts, (counts) => {
+      if (!followRetry.value)
+        return
+      if (tab.value === 'failed' && counts.failed === 0 && counts.active > 0) {
+        selectTab('active', true)
+      }
+      else if (tab.value === 'active' && counts.active === 0) {
+        followRetry.value = false
+        if (counts.failed > 0)
+          selectTab('failed')
+        else if (counts.completed > 0)
+          selectTab('completed')
+      }
+    })
     const batches = computed(() => {
       const grouped = new Map<string, { items: UploadTask[], createdAt?: number, order: number }>()
       for (const [index, task] of props.tasks.entries()) {
@@ -128,41 +148,56 @@ const UploadPanel = defineComponent({
         }
       }
       return [...grouped.entries()].map(([batchId, { items, createdAt, order }]) => {
-        const names = [...new Set(items.map(task => task.path.split('/')[0]))]
+        const batchSummary = summarize(items)
         return {
           id: batchId,
-          items,
+          allItems: items,
           createdAt,
           order,
           single: items.length === 1 && !items[0].directory,
-          sourceNames: names,
-          name: names.length === 1 ? names[0] : `${names[0]} 等 ${names.length} 项`,
+          batchState: describeBatchStatus(items, batchSummary),
           target: items[0].target,
           destination: items[0].target === '0'
             ? ALL_FILES_LABEL
             : items[0].destination?.replace(/^根目录(?= \/ )/, ALL_FILES_LABEL) || '原上传目录（点击查看）',
-          summary: summarize(items),
+          batchSummary,
         }
       }).sort(compareCreatedAtDesc)
     })
-    const scoped = computed(() => props.tasks.filter(category.value.match))
+    const scoped = computed(() => props.tasks.filter(task => matchUploadTab(tab.value, task)))
     const groups = computed(() => batches.value.map((group) => {
-      const items = group.items
-        .filter(task => scoped.value.includes(task))
+      const { items: selected } = selectBatchTab(group.allItems, tab.value)
+      const items = [...selected]
         .sort((a, b) => compareTimeDesc(a.createdAt, b.createdAt) || Number(active(b)) - Number(active(a)))
-      return { ...group, items, visible: items, summary: summarize(items) }
+      return {
+        ...group,
+        items,
+        visible: items,
+        name: batchTitle(items),
+      }
     }).filter(group => group.items.length))
+    function isGroupExpanded(group: (typeof groups.value)[number]) {
+      if (expanded.value[group.id] !== undefined)
+        return expanded.value[group.id]
+      return tab.value === 'failed'
+        && !group.single
+        && (
+          group.items.length > 1
+          || group.items[0].name !== group.name
+          || group.items.some(item => item.remedy === 'restart' || item.uncertain)
+        )
+    }
     const pageCount = computed(() => Math.max(1, Math.ceil(groups.value.length / PAGINATION_DEFAULT_PAGE_SIZE)))
     const pageGroups = computed(() => groups.value.slice((page.value - 1) * PAGINATION_DEFAULT_PAGE_SIZE, page.value * PAGINATION_DEFAULT_PAGE_SIZE))
     watch(pageCount, (count) => {
       if (page.value > count)
         page.value = count
     })
-    const clearable = computed(() => scoped.value.length && ['completed', 'failed', 'cancelled'].includes(tab.value) ? tab.value as ClearableTaskStatus : undefined)
+    const clearable = computed(() => groups.value.length && ['completed', 'failed', 'cancelled'].includes(tab.value) ? tab.value as ClearableTaskStatus : undefined)
     const bulk = computed(() => [
       { label: '暂停', name: '全部暂停', ids: scoped.value.filter(active).map(task => task.id), action: 'pause', run: (ids: string[]) => emit('pause', undefined, undefined, ids) },
       { label: '继续', name: '继续已暂停', ids: scoped.value.filter(task => task.status === 'paused').map(task => task.id), action: 'resume', run: (ids: string[]) => emit('resume', undefined, undefined, ids) },
-      { label: '重试', name: '重试失败任务', ids: scoped.value.filter(task => task.status === 'failed' && task.remedy !== 'restart' && !task.uncertain).map(task => task.id), action: 'retry', run: (ids: string[]) => emit('retry', undefined, undefined, ids) },
+      { label: '重试', name: '重试失败任务', ids: scoped.value.filter(task => task.status === 'failed' && task.remedy !== 'restart' && !task.uncertain).map(task => task.id), action: 'retry', run: (ids: string[]) => triggerRetry(undefined, undefined, ids) },
     ] as const)
     const overlayTask = computed(() => {
       const taskId = overlay.value?.taskId
@@ -288,10 +323,10 @@ const UploadPanel = defineComponent({
       if (task.remedy === 'restart')
         return task.restartable ? { title: '重新上传', run: () => task.uncertain ? decide(task.id, 'restart') : emit('restart', task.id) } : undefined
       if (task.uncertain)
-        return { title: '核对结果', run: () => emit('retry', task.id) }
+        return { title: '核对结果', run: () => triggerRetry(task.id) }
       if (task.remedy === 'relogin' || task.remedy === 'verify')
-        return { title: task.remedy === 'relogin' ? '重新登录' : '去验证', run: () => emit('retry', task.id) }
-      return { title: '重试', icon: I.RESTART, run: () => emit('retry', task.id) }
+        return { title: task.remedy === 'relogin' ? '重新登录' : '去验证', run: () => triggerRetry(task.id) }
+      return { title: '重试', icon: I.RESTART, run: () => triggerRetry(task.id) }
     }
 
     function statusTone(task: UploadTask): TaskStatusTone {
@@ -435,7 +470,7 @@ const UploadPanel = defineComponent({
                     >
                       {option.label}
                       {' '}
-                      <span class="shrink-0 text-xs font-normal tabular-nums">{props.tasks.filter(option.match).length}</span>
+                      <span class="shrink-0 text-xs font-normal tabular-nums">{tabCounts.value[option.id]}</span>
                     </button>
                   ))}
                 </div>
@@ -450,17 +485,45 @@ const UploadPanel = defineComponent({
                     ))}
                   </div>
                 )}
-                {!groups.value.length && <Empty title={`暂无${category.value.label}`} />}
+                {!groups.value.length && (
+                  <Empty
+                    title={`暂无${category.value.label}`}
+                    v-slots={tab.value === 'active'
+                      ? {
+                          actions: () => (
+                            <Button
+                              color="primary"
+                              variant="soft"
+                              size="sm"
+                              class="gap-1.5 sm:rounded-lg pointer-coarse:min-h-11"
+                              onClick={() => emit('upload')}
+                            >
+                              <Icon name={I.FILE_UPLOAD} size="sm" aria-hidden="true" />
+                              上传文件
+                            </Button>
+                          ),
+                        }
+                      : undefined}
+                  />
+                )}
                 {pageGroups.value.map((group, index) => {
                   const task = group.single ? group.items[0] : undefined
                   const action = task && quickAction(task)
                   const transfer = task ? taskTransfer(task) : null
-                  const batchState = !task ? batchStatus(group.items) : undefined
                   const hasActive = !task && group.items.some(active)
-                  const batchPending = !task && !group.items.every(finished)
-                  const batchDetail = batchPending
-                    ? `已完成 ${group.summary.completed}/${group.summary.count}${group.summary.issues ? ` 待处理 ${group.summary.issues}` : ''}`
-                    : undefined
+                  const groupExpanded = !task && isGroupExpanded(group)
+                  const titleIsFile = group.items.length === 1 && !group.items[0].directory && group.items[0].name === group.name
+                  const singleFailedItem = !task && group.items.length === 1 && group.items[0].status === 'failed' ? group.items[0] : undefined
+                  const retryableFailedIds = group.items
+                    .filter(item => item.status === 'failed' && item.remedy !== 'restart')
+                    .map(item => item.id)
+                  const inActiveTab = tab.value === 'active'
+                  const batchDetail = group.batchState.detail ?? formatBatchItemsSummary(group.items)
+                  const batchSizeText = inActiveTab
+                    ? (group.batchSummary.count > 0 ? size(group.batchSummary.total) : undefined)
+                    : (group.items.some(item => !item.directory)
+                        ? size(group.items.reduce((sum, item) => sum + (item.directory ? 0 : item.size), 0))
+                        : undefined)
                   return (
                     <TaskItem
                       key={group.id}
@@ -468,14 +531,14 @@ const UploadPanel = defineComponent({
                       ariaLabel={`上传批次 ${group.name}`}
                       progressText={task
                         ? transfer?.percentText
-                        : (hasActive ? `${group.summary.percent}%` : undefined)}
+                        : (hasActive ? `${group.batchSummary.percent}%` : undefined)}
                       speedText={task
                         ? transfer?.speed
-                        : (group.summary.speed > 0 ? `${size(group.summary.speed)}/s` : undefined)}
+                        : (inActiveTab && group.batchSummary.speed > 0 ? `${size(group.batchSummary.speed)}/s` : undefined)}
                       detailText={task ? undefined : batchDetail}
                       sizeText={task
                         ? (transfer ? transfer.volumeText : size(task.size))
-                        : size(group.summary.total)}
+                        : batchSizeText}
                     >
                       {{
                         title: () => task
@@ -489,16 +552,16 @@ const UploadPanel = defineComponent({
                                 type="button"
                                 class="hover:text-primary focus-visible:outline-primary text-base-content flex min-w-0 flex-1 cursor-pointer items-start gap-1.5 rounded text-left text-sm leading-5 font-medium transition-colors"
                                 title={group.name}
-                                aria-expanded={!!expanded.value[group.id]}
+                                aria-expanded={groupExpanded}
                                 aria-controls={`${id}-files-${group.id}`}
-                                aria-label={`${expanded.value[group.id] ? '收起' : '展开'} ${group.name}`}
+                                aria-label={`${groupExpanded ? '收起' : '展开'} ${group.name}`}
                                 onClick={() => {
                                   overlay.value = undefined
-                                  expanded.value[group.id] = !expanded.value[group.id]
+                                  expanded.value[group.id] = !groupExpanded
                                 }}
                               >
-                                <FileName name={group.name} directory lines={2} title={false} />
-                                <Icon name={I.RIGHT} size="xs" class={['ui-text-muted mt-1 shrink-0 transition-transform motion-reduce:transition-none', expanded.value[group.id] && 'rotate-90']} aria-hidden="true" />
+                                <FileName name={group.name} directory={!titleIsFile} lines={2} title={false} />
+                                <Icon name={I.RIGHT} size="xs" class={['ui-text-muted mt-1 shrink-0 transition-transform motion-reduce:transition-none', groupExpanded && 'rotate-90']} aria-hidden="true" />
                               </button>
                             ),
                         actions: () => task ? taskHeaderActions(task, action) : null,
@@ -513,7 +576,7 @@ const UploadPanel = defineComponent({
                           )
                           : hasActive && (
                             <TaskItemProgress
-                              value={group.summary.percent}
+                              value={group.batchSummary.percent}
                               max={100}
                               ariaLabel={`${group.name} 上传进度`}
                               tone="primary"
@@ -521,7 +584,16 @@ const UploadPanel = defineComponent({
                           ),
                         status: () => task
                           ? taskBadge(task)
-                          : batchState && <TaskStatusBadge tone={batchState.tone}>{batchState.label}</TaskStatusBadge>,
+                          : (
+                              <TaskStatusBadge
+                                tone={group.batchState.tone}
+                                aria-haspopup={singleFailedItem ? 'dialog' : undefined}
+                                aria-expanded={singleFailedItem ? overlay.value?.kind === 'failure' && overlay.value.taskId === singleFailedItem.id : undefined}
+                                onClick={singleFailedItem ? event => toggleOverlay('failure', singleFailedItem, event) : undefined}
+                              >
+                                {group.batchState.label}
+                              </TaskStatusBadge>
+                            ),
                         destination: () => (
                           <TaskItemDestination title={group.destination} onClick={() => emit('open', group.target)}>
                             <FilePathSummary segments={group.destination.split(' / ')} title={false} />
@@ -568,7 +640,7 @@ const UploadPanel = defineComponent({
                               <div class="mt-2 flex flex-wrap items-center gap-1.5 empty:hidden" role="group" aria-label="本分类操作">
                                 {group.items.some(active) && <Button class="sm:rounded-lg" variant="soft" size="xs" disabled={props.busy} aria-label="暂停本分类任务" onClick={() => emit('pause', undefined, group.id, group.items.map(item => item.id))}>暂停</Button>}
                                 {group.items.some(item => item.status === 'paused') && <Button class="sm:rounded-lg" variant="soft" size="xs" disabled={props.busy} aria-label="继续本分类已暂停" onClick={() => emit('resume', undefined, group.id, group.items.map(item => item.id))}>继续</Button>}
-                                {group.items.some(item => item.status === 'failed' && item.remedy !== 'restart') && <Button class="sm:rounded-lg" variant="soft" color="primary" size="xs" disabled={props.busy} aria-label="重试本分类失败项" onClick={() => emit('retry', undefined, group.id, group.items.map(item => item.id))}>重试</Button>}
+                                {retryableFailedIds.length > 0 && <Button class="sm:rounded-lg" variant="soft" color="primary" size="xs" disabled={props.busy} aria-label="重试本分类失败项" onClick={() => triggerRetry(undefined, group.id, retryableFailedIds)}>重试</Button>}
                                 {group.items.some(item => !finished(item) && !item.uncertain) && <Button class="sm:rounded-lg" variant="ghost" color="error" size="xs" disabled={props.busy} aria-label={`取消 ${group.name} 当前分类的任务`} onClick={() => ask(group.id)}>取消</Button>}
                               </div>
                             )}
@@ -605,7 +677,7 @@ const UploadPanel = defineComponent({
                                 {renderDecisionConfirm(task.id)}
                               </>
                             )}
-                            {!task && expanded.value[group.id] && (
+                            {!task && groupExpanded && (
                               <ul id={`${id}-files-${group.id}`} class="border-base-content/10 divide-base-content/[0.06] mt-2.5 divide-y border-l-2 pl-3" aria-label="上传文件列表">
                                 {group.visible.slice(0, limit.value).map((item) => {
                                   const itemAction = quickAction(item)
@@ -644,9 +716,13 @@ const UploadPanel = defineComponent({
                                         {itemTransfer?.speed && (
                                           <span class="app-font-file-size shrink-0 font-medium whitespace-nowrap text-[color-mix(in_oklab,var(--color-primary)_72%,var(--color-base-content))]">{itemTransfer.speed}</span>
                                         )}
-                                        {(itemTransfer || !item.directory) && (
-                                          <span class="app-font-file-size ui-text-muted ml-auto shrink-0 whitespace-nowrap">{itemTransfer ? itemTransfer.volumeText : size(item.size)}</span>
-                                        )}
+                                        {(itemTransfer || !item.directory)
+                                          ? (
+                                              <span class="app-font-file-size ui-text-muted ml-auto shrink-0 whitespace-nowrap">{itemTransfer ? itemTransfer.volumeText : size(item.size)}</span>
+                                            )
+                                          : (
+                                              <span class="ui-text-muted ml-auto shrink-0 whitespace-nowrap">文件夹</span>
+                                            )}
                                       </div>
                                       {item.status === 'needs-file' && <p class="text-warning mt-1.5 text-xs">{item.error || '未保存可恢复的本地来源，无法继续此任务。'}</p>}
                                       {item.status === 'queued' && item.error && <p class="ui-text-muted mt-1.5 text-xs">{item.error}</p>}

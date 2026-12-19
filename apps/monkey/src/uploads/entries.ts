@@ -3,6 +3,58 @@ import type { LocalDirectory, LocalFile } from './sources'
 import { unsafeWindow } from '$'
 import { randomUUID } from '../utils/randomUUID'
 
+export interface UploadDraftItem {
+  id: string
+  name: string
+  directory: boolean
+  entries: readonly UploadEntry[]
+}
+
+/** 将一次选入或拖入的条目按顶层项目分组，保留同名文件与文件夹层级并赋予独立标识。 */
+export function createUploadDraftItems(entries: readonly UploadEntry[]): UploadDraftItem[] {
+  const items: UploadDraftItem[] = []
+  const groups = new Map<string, { id: string, name: string, directory: boolean, entries: UploadEntry[] }>()
+
+  for (const entry of entries) {
+    const name = entry.path.split('/')[0]
+    const directory = !entry.file || entry.path !== name
+
+    if (entry.root) {
+      const key = `root:${entry.root}`
+      const existing = groups.get(key)
+      if (existing) {
+        existing.directory ||= directory
+        existing.entries.push(entry)
+      }
+      else {
+        const group = { id: randomUUID(), name, directory, entries: [entry] }
+        groups.set(key, group)
+        items.push(group)
+      }
+      continue
+    }
+
+    if (directory) {
+      const key = `dir:${name}`
+      const existing = groups.get(key)
+      if (existing) {
+        existing.entries.push({ ...entry, root: existing.id })
+      }
+      else {
+        const id = randomUUID()
+        const group = { id, name, directory: true, entries: [{ ...entry, root: id }] }
+        groups.set(key, group)
+        items.push(group)
+      }
+      continue
+    }
+
+    items.push({ id: randomUUID(), name, directory: false, entries: [entry] })
+  }
+
+  return items
+}
+
 /** 一次 drop 必须同步取得 entries，随后才能异步遍历目录。 */
 export async function dropped(data: DataTransfer, progress?: (value: { files: number, folders: number }) => void): Promise<UploadEntry[]> {
   const entries = Array.from(data.items).filter(item => item.kind === 'file').map(item => ({

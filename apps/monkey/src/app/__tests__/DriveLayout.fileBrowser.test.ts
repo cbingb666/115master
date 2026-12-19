@@ -706,3 +706,78 @@ it('文件列表与文件浏览器恢复纵向弹性滚动且页头位于滚动�
   unmountLastDriveLayoutApp()
   expect(document.documentElement.hasAttribute('data-app-file-scroll-active')).toBe(false)
 })
+
+it('上传目录选择器在无子文件夹目录显示「没有子文件夹，可上传到这里」且可确认，普通空目录与选文件模式保持「暂无文件」', async () => {
+  api.getOfflineDownloadPath.mockResolvedValue({ state: true, data: [] })
+  api.getFilesWithFallback.mockImplementation(params => Promise.resolve({
+    state: true,
+    data: params.cid === '50'
+      ? (params.nf === '1'
+          ? []
+          : [{ fc: 1, fid: 'photo-1', cid: '50', n: '海边.jpg', ico: 'jpg', s: 1024, t: 0 }])
+      : [],
+    count: params.cid === '50' && params.nf !== '1' ? 1 : 0,
+    path: params.cid === '50'
+      ? [{ cid: '0', name: '根目录' }, { cid: '50', name: '图片' }]
+      : [{ cid: '0', name: '根目录' }, { cid: '60', name: '空目录' }],
+  }))
+  api.searchFiles.mockResolvedValue({ state: true, data: [], count: 0 })
+
+  let pickedUpload: unknown
+  let pickedFile: unknown
+  const Opener = defineComponent({
+    setup() {
+      const browser = useFileBrowserDialog()
+      return () => h('div', [
+        h('button', {
+          onClick: () => {
+            void browser.pick({ intent: 'upload', initialCid: '50' }).then(value => pickedUpload = value)
+          },
+        }, '打开上传选择器'),
+        h('button', {
+          onClick: () => {
+            void browser.pick({ intent: 'file', initialCid: '60' }).then(value => pickedFile = value)
+          },
+        }, '打开文件选择器'),
+      ])
+    },
+  })
+
+  const root = await mount('/drive/60', h(Opener))
+  await vi.waitFor(() => expect(root.querySelector('[data-file-list-empty]')?.textContent).toContain('暂无文件'))
+
+  ;[...root.querySelectorAll('button')].find(button => button.textContent === '打开上传选择器')!.click()
+  await vi.waitFor(() => expect(document.querySelector('[data-app-file-browser-active="true"] [data-file-list-empty]')).not.toBeNull())
+  const uploadView = document.querySelector<HTMLElement>('[data-app-file-browser-active="true"]')!
+  const uploadDialog = uploadView.closest('dialog')!
+  expect(uploadView.querySelector('[data-file-list-empty]')?.textContent).toContain('没有子文件夹，可上传到这里')
+  expect(uploadView.querySelector('[data-file-list-empty]')?.textContent).not.toContain('暂无文件')
+
+  uploadView.querySelector<HTMLButtonElement>('button[aria-label="搜索"]')!.click()
+  await nextTick()
+  const searchInput = uploadView.querySelector<HTMLInputElement>('input[aria-label="搜索目录"]')!
+  searchInput.value = '不存在'
+  searchInput.dispatchEvent(new Event('input', { bubbles: true }))
+  searchInput.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }))
+  await vi.waitFor(() => expect(uploadView.querySelector('[data-file-list-empty]')?.textContent).toContain('没有找到匹配的文件夹'))
+  expect(uploadView.querySelector('[data-file-list-empty]')?.textContent).not.toContain('可上传到这里')
+
+  ;[...uploadView.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '取消')!.click()
+  await vi.waitFor(() => expect(uploadView.querySelector('[data-file-list-empty]')?.textContent).toContain('没有子文件夹，可上传到这里'))
+
+  const confirmButton = [...uploadDialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '上传到此目录')!
+  expect(confirmButton.disabled).toBe(false)
+  confirmButton.click()
+  await vi.waitFor(() => expect(pickedUpload).toEqual({
+    cid: '50',
+    path: [{ cid: '0', name: '全部文件' }, { cid: '50', name: '图片' }],
+  }))
+
+  ;[...root.querySelectorAll('button')].find(button => button.textContent === '打开文件选择器')!.click()
+  await vi.waitFor(() => expect(document.querySelector('[data-app-file-browser-active="true"] [data-file-list-empty]')).not.toBeNull())
+  const fileView = document.querySelector<HTMLElement>('[data-app-file-browser-active="true"]')!
+  const fileDialog = fileView.closest('dialog')!
+  expect(fileView.querySelector('[data-file-list-empty]')?.textContent).toContain('暂无文件')
+  ;[...fileDialog.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '取消')!.click()
+  await vi.waitFor(() => expect(pickedFile).toBe(false))
+})

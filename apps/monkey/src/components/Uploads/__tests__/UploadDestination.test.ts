@@ -4,7 +4,7 @@ import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { createDestination } from '@/uploads/destination'
-import { dropped } from '@/uploads/entries'
+import { createUploadDraftItems, dropped } from '@/uploads/entries'
 import UploadDropzone from '../UploadDropzone'
 import UploadForm from '../UploadForm'
 import UploadPanel from '../UploadPanel'
@@ -109,21 +109,101 @@ it.each(['needs-file', 'needs-permission'] as const)('offers only the appropriat
   expect(cancel).toHaveBeenCalledWith('photo')
 })
 
-it('keeps the selected upload directory until following the current directory again', async () => {
+it('keeps the selected upload directory within the form until resetting to the current directory', async () => {
   const destination = createDestination()
-  destination.current.value = { cid: '42', label: '根目录 / 工作' }
+  destination.current.value = { cid: '42', label: '全部文件 / 工作' }
   const host = document.createElement('div')
   document.body.appendChild(host)
-  app = hosted({ render: () => h(UploadForm, { destination: destination.value.value!.label, customTarget: !!destination.selected.value, onFollow: () => destination.selected.value = null }) })
+  app = hosted({
+    render: () => h(UploadForm, {
+      destination: destination.value.value?.label ?? null,
+      canResetTarget: destination.canFollowCurrent.value,
+      onFollow: destination.reset,
+    }),
+  })
   app.mount(host)
   expect(host.querySelector('button[aria-label="选择上传目录，当前：工作"]')).not.toBeNull()
-  destination.selected.value = { cid: '43', label: '根目录 / 归档' }
-  destination.current.value = { cid: '44', label: '根目录 / 生活' }
+  expect(host.textContent).not.toContain('恢复当前目录')
+  expect(host.textContent).not.toContain('跟随当前目录')
+
+  // Selecting the current directory itself does not create a custom override
+  destination.choose({ cid: '42', label: '全部文件 / 工作' })
+  await nextTick()
+  expect(destination.selected.value).toBeNull()
+  expect(destination.canFollowCurrent.value).toBe(false)
+  expect(host.textContent).not.toContain('恢复当前目录')
+
+  destination.choose({ cid: '43', label: '全部文件 / 归档' })
+  destination.current.value = { cid: '44', label: '全部文件 / 生活' }
   await nextTick()
   expect(host.querySelector('button[aria-label="选择上传目录，当前：归档"]')).not.toBeNull()
-  const follow = Array.from(host.querySelectorAll('button')).find(button => button.textContent?.includes('跟随当前目录'))
-  expect(follow).toBeTruthy()
-  follow!.click()
+  const reset = Array.from(host.querySelectorAll('button')).find(button => button.textContent?.includes('恢复当前目录'))
+  expect(reset).toBeTruthy()
+  reset!.click()
   await nextTick()
   expect(host.querySelector('button[aria-label="选择上传目录，当前：生活"]')).not.toBeNull()
+  expect(host.textContent).not.toContain('恢复当前目录')
+})
+
+it('does not offer resetting to the current directory when no current directory exists', async () => {
+  const destination = createDestination()
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  app = hosted({
+    render: () => h(UploadForm, {
+      destination: destination.value.value?.label ?? null,
+      canResetTarget: destination.canFollowCurrent.value,
+      onFollow: destination.reset,
+    }),
+  })
+  app.mount(host)
+  expect(host.querySelector('button[aria-label="选择上传目录，尚未选择"]')).not.toBeNull()
+  expect(host.textContent).toContain('请选择上传目录')
+
+  destination.choose({ cid: '43', label: '全部文件 / 归档' })
+  await nextTick()
+  expect(host.querySelector('button[aria-label="选择上传目录，当前：归档"]')).not.toBeNull()
+  expect(destination.canFollowCurrent.value).toBe(false)
+  expect(host.textContent).not.toContain('恢复当前目录')
+})
+
+it('places the destination picker ahead of the file list and shows target path or detail on the dropzone overlay', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  app = hosted({
+    render: () => h(UploadDropzone, {
+      prompt: '松开上传到「文档与其他」',
+      path: ['全部文件', '文档与其他'],
+      detail: '确认路径',
+    }, {
+      default: () => h(UploadForm, {
+        destination: '全部文件 / 文档与其他',
+        items: createUploadDraftItems([
+          { path: '照片-01.jpg', file: new File(['1'], '照片-01.jpg') },
+          { path: '照片-02.jpg', file: new File(['2'], '照片-02.jpg') },
+          { path: '照片-03.jpg', file: new File(['3'], '照片-03.jpg') },
+        ]),
+      }),
+    }),
+  })
+  app.mount(host)
+
+  const targetGroup = host.querySelector('[aria-label="上传位置"]')!
+  const entriesSection = host.querySelector('[aria-label="上传内容"]')!
+  expect(targetGroup.compareDocumentPosition(entriesSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+  const region = host.querySelector('[aria-label="文件上传拖放区域"]')!
+  const dragEnter = new Event('dragenter', { bubbles: true, cancelable: true })
+  Object.defineProperty(dragEnter, 'dataTransfer', { value: { types: ['Files'] } })
+  region.dispatchEvent(dragEnter)
+  await nextTick()
+
+  const status = host.querySelector('[role="status"]')
+  expect(status?.textContent).toContain('松开上传到「文档与其他」')
+  expect(status?.textContent).toContain('全部文件 / 文档与其他')
+  expect(status?.textContent).toContain('确认路径')
+
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  await nextTick()
+  expect(host.querySelector('[role="status"]')).toBeNull()
 })

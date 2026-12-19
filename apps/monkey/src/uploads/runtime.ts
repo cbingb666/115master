@@ -1,21 +1,24 @@
+import type { UploadDestination } from './destination'
 import type { ClearableTaskStatus, RemoteEntry, UploadEntry, UploadTask } from './queue'
 import type { UploadSource } from './sources'
 import localforage from 'localforage'
 import { computed, ref, shallowRef } from 'vue'
 import { createUploadTransport } from '@/uploads/transport'
 import { drive115 } from '@/utils/drive115Instance'
-import { createDestination } from './destination'
 import { UploadQueue } from './queue'
 
 const database = localforage.createInstance({ name: '115master-uploads' })
 const sources = localforage.createInstance({ name: '115master-upload-sources', driver: localforage.INDEXEDDB })
 const tasks = shallowRef<readonly UploadTask[]>([])
 const open = ref(false)
+const dialogOpen = ref(false)
 const ready = ref(false)
 const error = ref('')
-const location = createDestination()
-const target = computed(() => location.value.value?.cid ?? '0')
-const label = computed(() => location.value.value?.label ?? '请选择上传目录')
+const location = {
+  current: ref<UploadDestination | null>(null),
+}
+const target = computed(() => location.current.value?.cid ?? '0')
+const label = computed(() => location.current.value?.label ?? '请选择上传目录')
 const scanning = ref<{ files: number, folders: number } | null>(null)
 let account = ''
 let queue: UploadQueue | undefined
@@ -97,9 +100,9 @@ async function connect(userid: string) {
         listeners.forEach(listener => listener(cid))
     },
   })
-  if (!open.value) {
+  if (!open.value && !dialogOpen.value) {
     await local.load()
-    if (open.value || account !== userid || current !== generation)
+    if (open.value || dialogOpen.value || account !== userid || current !== generation)
       return
     tasks.value = local.tasks
     if (!local.tasks.some(task => task.status === 'queued'))
@@ -149,6 +152,7 @@ async function act<T>(action: (queue: UploadQueue) => Promise<T>) {
 export const uploads = {
   tasks,
   open,
+  dialogOpen,
   ready,
   error,
   location,

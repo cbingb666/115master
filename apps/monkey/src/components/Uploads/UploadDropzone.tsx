@@ -1,4 +1,4 @@
-import type { SlotsType } from 'vue'
+import type { PropType, SlotsType } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import { defineComponent, ref } from 'vue'
 import { I, Icon } from '@/icons'
@@ -7,6 +7,8 @@ const UploadDropzone = defineComponent({
   name: 'UploadDropzone',
   props: {
     prompt: { type: String, default: '松开添加' },
+    detail: { type: String, default: undefined },
+    path: { type: Array as PropType<readonly string[]>, default: undefined },
   },
   emits: {
     files: (_event: DragEvent) => true,
@@ -69,11 +71,20 @@ const UploadDropzone = defineComponent({
         {depth.value > 0 && (
           <div class="border-primary bg-base-100 ui-z-raised pointer-events-none absolute inset-0 rounded-2xl border-2 border-dashed" role="status" aria-live="polite">
             <div class="sticky top-0 flex h-dvh max-h-full items-center justify-center p-6 text-center">
-              <div class="flex max-w-lg flex-col items-center gap-4">
+              <div class="flex max-w-lg min-w-0 flex-col items-center gap-3">
                 <span class="bg-primary/10 text-primary flex size-20 items-center justify-center rounded-2xl">
                   <Icon name={I.FILE_UPLOAD} size="custom" class="size-10" aria-hidden="true" />
                 </span>
-                <p class="text-base-content text-xl font-semibold">{props.prompt}</p>
+                <p class="text-base-content max-w-full text-xl font-semibold wrap-anywhere">{props.prompt}</p>
+                {props.path && props.path.length > 0 && (
+                  <span class="ui-text-muted bg-base-200/80 inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full px-3 py-1 text-sm">
+                    <Icon name={I.FILE_FOLDER} size="sm" class="text-primary/80 shrink-0" aria-hidden="true" />
+                    <span class="min-w-0 truncate" dir="auto">{props.path.join(' / ')}</span>
+                  </span>
+                )}
+                {props.detail && (
+                  <p class="ui-text-muted max-w-full text-sm">{props.detail}</p>
+                )}
               </div>
             </div>
           </div>

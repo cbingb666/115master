@@ -1,11 +1,29 @@
+import type { Ref } from 'vue'
 import { computed, ref } from 'vue'
 
 export interface UploadDestination { cid: string, label: string }
 
-/** 所有新增上传入口共享一个位置；任务入队时另行捕获快照。 */
-export function createDestination() {
-  const current = ref<UploadDestination | null>(null)
+export function splitDestinationPath(label: string) {
+  const parts = label.split('/').map(part => part.trim()).filter(Boolean)
+  return {
+    current: parts[parts.length - 1] ?? '',
+    parents: parts.slice(0, -1),
+  }
+}
+
+/** 仅在单次上传表单会话内维护手动选择的目录覆盖；未覆盖时跟随当前目录。 */
+export function createDestination(current: Ref<UploadDestination | null> = ref<UploadDestination | null>(null)) {
   const selected = ref<UploadDestination | null>(null)
   const value = computed(() => selected.value ?? current.value)
-  return { current, selected, value }
+  const canFollowCurrent = computed(() => Boolean(selected.value && current.value && selected.value.cid !== current.value.cid))
+
+  function choose(target: UploadDestination | null) {
+    selected.value = target && current.value?.cid === target.cid ? null : target
+  }
+
+  function reset() {
+    selected.value = null
+  }
+
+  return { current, selected, value, canFollowCurrent, choose, reset }
 }

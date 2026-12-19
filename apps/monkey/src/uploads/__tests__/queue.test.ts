@@ -838,3 +838,180 @@ it('coalesces restarts and persists batch cancellation once', async () => {
   expect(save).toHaveBeenCalledOnce()
   expect(queue.tasks.every(task => task.status === 'cancelled')).toBe(true)
 })
+
+it('reuses the original filename after a confirmed cancellation when the directory has no original file', async () => {
+  const { storage, client, directory } = fixture()
+  directory.list.mockResolvedValue([])
+  let started!: () => void
+  const uploading = new Promise<void>(resolve => started = resolve)
+  let abortRun!: () => void
+  const open = vi.fn()
+    .mockImplementationOnce(async ({ options }) => {
+      let state: 'idle' | 'uploading' | 'aborted' = 'idle'
+      return {
+        get state() { return state },
+        session: null,
+        start: () => new Promise((_resolve, reject) => {
+          state = 'uploading'
+          options.onState?.('uploading')
+          abortRun = () => reject(new DOMException('cancelled', 'AbortError'))
+          started()
+        }),
+        pause: vi.fn(),
+        abort: vi.fn(async () => {
+          abortRun()
+          state = 'aborted'
+        }),
+      }
+    })
+    .mockImplementationOnce(async ({ options }) => ({
+      state: 'completed' as const,
+      session: null,
+      start: async () => ({ pickcode: 'resubmitted', sha1: 'SHA1', instant: false }),
+      pause: vi.fn(),
+      abort: vi.fn(),
+      filename: options.filename,
+    }))
+  const queue = new UploadQueue({ account: '1', storage, client, directory, transport: { open, confirm: vi.fn() } })
+
+  await queue.enqueue([{ path: '海边.jpg', file: new File(['img'], '海边.jpg') }], '42')
+  const firstRun = queue.run()
+  await uploading
+  await queue.cancel(queue.tasks[0].id)
+  await firstRun
+
+  await queue.enqueue([{ path: '海边.jpg', file: new File(['img'], '海边.jpg') }], '42')
+  await queue.run()
+
+  expect(queue.tasks).toMatchObject([
+    { name: '海边.jpg', status: 'cancelled' },
+    { name: '海边.jpg', status: 'completed', pickcode: 'resubmitted' },
+  ])
+  expect(open).toHaveBeenNthCalledWith(2, expect.objectContaining({
+    kind: 'new',
+    options: expect.objectContaining({ filename: '海边.jpg' }),
+  }))
+})
+
+it('keeps conflict numbering when the directory already has a same-name file or another task occupies the name', async () => {
+  const { queue, request, directory } = fixture()
+  directory.list.mockResolvedValue([{ id: 'existing', name: '海边.jpg', directory: false }])
+  await queue.enqueue([{ path: '海边.jpg', file: new File(['img'], '海边.jpg') }], '42')
+  await queue.pause()
+  await queue.cancel(queue.tasks[0].id)
+
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 2, pickcode: 'dup-existing' }))
+  await queue.enqueue([{ path: '海边.jpg', file: new File(['img'], '海边.jpg') }], '42')
+  await queue.run()
+  expect(queue.tasks[1]).toMatchObject({ name: '海边 (1).jpg', status: 'completed' })
+
+  directory.list.mockResolvedValue([])
+  const pausedBatch = await queue.enqueue([{ path: '风景.jpg', file: new File(['img'], '风景.jpg') }], '43')
+  let pauseReady!: () => void
+  const entered = new Promise<void>(resolve => pauseReady = resolve)
+  let abortPaused!: () => void
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockImplementationOnce(() => new Promise((_resolve, reject) => {
+    abortPaused = () => reject(new DOMException('paused', 'AbortError'))
+    pauseReady()
+  }))
+  const pausedRun = queue.run()
+  await entered
+  const pausing = queue.pause(undefined, pausedBatch)
+  abortPaused()
+  await pausing
+  await pausedRun
+
+  request.mockResolvedValueOnce(Response.json({ user_id: '1', userkey: 'key' }))
+  request.mockResolvedValueOnce(Response.json({ status: 2, pickcode: 'dup-paused' }))
+  await queue.enqueue([{ path: '风景.jpg', file: new File(['img'], '风景.jpg') }], '43')
+  await queue.run()
+  expect(queue.tasks.filter(task => task.cid === '43')).toMatchObject([
+    { name: '风景.jpg', status: 'paused' },
+    { name: '风景 (1).jpg', status: 'completed', pickcode: 'dup-paused' },
+  ])
+})
+
+it('keeps conflict numbering while cancellation is in-flight or uncertain, and releases it once settled', async () => {
+  const { storage, client, directory } = fixture()
+  directory.list.mockResolvedValue([])
+  let started!: () => void
+  const uploading = new Promise<void>(resolve => started = resolve)
+  let abortRun!: () => void
+  let settleAbort!: () => void
+  const abortSettled = new Promise<void>(resolve => settleAbort = resolve)
+  const open = vi.fn()
+    .mockImplementationOnce(async ({ options }) => {
+      let state: 'idle' | 'uploading' | 'aborted' = 'idle'
+      return {
+        get state() { return state },
+        session: null,
+        start: () => new Promise((_resolve, reject) => {
+          state = 'uploading'
+          options.onState?.('uploading')
+          abortRun = () => reject(new DOMException('cancelled', 'AbortError'))
+          started()
+        }),
+        pause: vi.fn(),
+        abort: vi.fn(async () => {
+          abortRun()
+          await abortSettled
+          state = 'aborted'
+        }),
+      }
+    })
+    .mockImplementation(async () => ({
+      state: 'completed' as const,
+      session: null,
+      start: async () => ({ pickcode: 'done', sha1: 'SHA1', instant: false }),
+      pause: vi.fn(),
+      abort: vi.fn(),
+    }))
+  const queue = new UploadQueue({ account: '1', storage, client, directory, transport: { open, confirm: vi.fn() } })
+
+  await queue.enqueue([
+    { path: '海边.jpg', file: new File(['img-1'], '海边.jpg') },
+    { path: '海边.jpg', file: new File(['img-2'], '海边.jpg') },
+  ], '42')
+  const running = queue.run()
+  await uploading
+
+  const cancelling = queue.cancel(queue.tasks[0].id)
+  await running
+  expect(queue.tasks).toMatchObject([
+    { name: '海边.jpg', status: 'cancelled' },
+    { name: '海边 (1).jpg', status: 'completed' },
+  ])
+
+  settleAbort()
+  await cancelling
+  await queue.enqueue([{ path: '海边.jpg', file: new File(['img-3'], '海边.jpg') }], '42')
+  await queue.run()
+  expect(queue.tasks[2]).toMatchObject({ name: '海边.jpg', status: 'completed' })
+
+  await storage.save({
+    version: 1,
+    account: '1',
+    tasks: [{
+      id: 'uncertain-cancelled',
+      batch: 'uncertain-batch',
+      path: '日落.jpg',
+      name: '日落.jpg',
+      target: '44',
+      cid: '44',
+      prepared: true,
+      uncertain: true,
+      size: 3,
+      directory: false,
+      status: 'cancelled',
+      completed: 3,
+      speed: 0,
+    }],
+  })
+  const restored = new UploadQueue({ account: '1', storage, client, directory, transport: { open, confirm: vi.fn() } })
+  await restored.load()
+  await restored.enqueue([{ path: '日落.jpg', file: new File(['img'], '日落.jpg') }], '44')
+  await restored.run()
+  expect(restored.tasks[1]).toMatchObject({ name: '日落 (1).jpg', status: 'completed' })
+})

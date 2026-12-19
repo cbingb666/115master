@@ -128,6 +128,7 @@ const FileBrowserView = defineComponent({
       required: true,
     },
     isMobile: Boolean,
+    emptyTitle: String,
     fileExtensions: Array as PropType<readonly string[]>,
     onPickFile: Function as PropType<(file: Share.Entity.FileItem) => void>,
   },
@@ -518,6 +519,11 @@ const FileBrowserView = defineComponent({
     }
 
     const disabledFile = (item: Share.Entity.FilesItem) => !!props.onPickFile && item.fc === 1 && !canPickFile(item, props.fileExtensions)
+    const emptyTitle = computed(() => {
+      if (keyword.value.trim())
+        return props.onPickFile ? '没有找到匹配的文件' : '没有找到匹配的文件夹'
+      return props.emptyTitle ?? (props.onPickFile ? undefined : '没有子文件夹')
+    })
 
     async function handleSort(
       order: Share.Base.Sorter['o'],
@@ -750,6 +756,7 @@ const FileBrowserView = defineComponent({
             onLoadMore={explorer.loadMore}
             error={explorer.error.value ?? null}
             empty={!explorer.loading.value && explorer.items.value.length === 0}
+            emptyTitle={emptyTitle.value}
           >
             {{
               error: ({ error }: { error: Error | string }) => (

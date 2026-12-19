@@ -624,7 +624,7 @@ async function verifyAll(page, context, origin, capture) {
   await upload.getByRole('region', { name: '文件上传拖放区域', exact: true }).dispatchEvent('drop', { dataTransfer: transfer })
   await transfer.dispose()
   await upload.getByText('冒烟上传.txt', { exact: true }).waitFor()
-  await upload.getByRole('button', { name: '上传', exact: true }).click()
+  await upload.getByRole('button', { name: '上传（2）', exact: true }).click()
   const tasks = page.getByRole('dialog', { name: '上传任务中心', exact: true })
   await tasks.getByRole('tab', { name: /已完成/ }).click()
   await tasks.getByRole('button', { name: '展开 冒烟上传.txt 等 2 项', exact: true }).click()
