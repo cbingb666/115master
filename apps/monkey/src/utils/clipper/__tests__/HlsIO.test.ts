@@ -193,7 +193,10 @@ it.each(['abort', 'destroy', 'timeout'] as const)('%s 中止锚点读取，并�
   const io = new HlsIO()
   const controller = new AbortController()
   const open = io.open({ url: 'https://example.test/video.m3u8' }, controller.signal)
-  const rejected = expect(open).rejects.toThrow()
+  const expectedError = action === 'timeout'
+    ? { name: 'TimeoutError', message: '视频时间轴校准超时' }
+    : { name: 'AbortError' }
+  const rejected = expect(open).rejects.toMatchObject(expectedError)
   await reading
   if (action === 'abort')
     controller.abort()

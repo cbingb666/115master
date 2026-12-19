@@ -23,6 +23,7 @@ const state = vi.hoisted(() => ({
   fileSize: '1048576',
   videoPushState: false,
   thumbnailUnsupported: false,
+  fileInfo: undefined as { pick_code: string, video_push_state: boolean } | undefined,
   contextMenuGroups: undefined as XPlayerProps['contextMenuGroups'],
   sourceErrorAction: undefined as XPlayerProps['sourceErrorAction'],
   thumbnailWarning: undefined as XPlayerProps['thumbnailWarning'],
@@ -55,6 +56,7 @@ beforeEach(() => {
   state.fileSize = '1048576'
   state.videoPushState = false
   state.thumbnailUnsupported = false
+  state.fileInfo = undefined
   state.contextMenuGroups = undefined
   state.sourceErrorAction = undefined
   state.thumbnailWarning = undefined
@@ -249,9 +251,8 @@ vi.mock('../data/useSubtitlesData', () => ({ searchOnlineSubtitles: vi.fn(), use
 vi.mock('../data/useVideoNfo', () => ({ useVideoNfo: () => ({ details: { value: undefined }, loading: { value: false } }) }))
 vi.mock('../data/useDataMovieInfo', () => ({ useDataMovieInfo: () => ({ sources: [], load: vi.fn(), clear: vi.fn() }) }))
 vi.mock('../data/useDataFileInfo', () => ({
-  useDataFileInfo: () => ({
-    isReady: state.file,
-    state: reactive({
+  useDataFileInfo: () => {
+    const fileInfoState = reactive({
       parent_id: state.path[state.path.length - 1]?.cid ?? '42',
       file_id: '1',
       file_name: '视频.mp4',
@@ -262,9 +263,18 @@ vi.mock('../data/useDataFileInfo', () => ({
       height: 1080,
       file_status: state.fileStatus,
       video_push_state: state.videoPushState,
-    }),
-    execute: vi.fn().mockResolvedValue({ parent_id: '42', file_name: '视频.mp4' }),
-  }),
+    })
+    state.fileInfo = fileInfoState
+    return {
+      isReady: state.file,
+      state: fileInfoState,
+      execute: vi.fn(async (_delay: number, pickCode = 'video') => {
+        fileInfoState.pick_code = pickCode
+        fileInfoState.video_push_state = state.videoPushState
+        return { parent_id: fileInfoState.parent_id, file_name: fileInfoState.file_name }
+      }),
+    }
+  },
 }))
 vi.mock('../data/useDataPlaylist', () => ({
   useDataPlaylist: () => ({
@@ -767,7 +777,7 @@ it('未转码视频在右键菜单、预览图警告与播放错误兜底中提�
   }
 })
 
-it('播放错误兜底与预览图警告触发加速后使用 Toast 提示，切集期间不误改新视频状态', async () => {
+it.each(['sourceErrorAction', 'thumbnailWarning'] as const)('%s 触发加速后使用 Toast 提示，切集期间不误改新视频状态', async (entry) => {
   state.fileStatus = 0
   state.thumbnailUnsupported = true
   let finishAccelerate!: (result: { submitted: boolean }) => void
@@ -779,11 +789,25 @@ it('播放错误兜底与预览图警告触发加速后使用 Toast 提示，切
   const app = createApp({ render: renderPage() })
   app.mount(root)
   try {
-    state.thumbnailWarning!.action!.onClick()
+    if (entry === 'sourceErrorAction')
+      state.sourceErrorAction!.onClick()
+    else
+      state.thumbnailWarning!.action!.onClick()
+
     await vi.waitFor(() => expect(state.accelerateVideo).toHaveBeenCalledOnce())
     state.switchVideo('other')
+    await vi.waitFor(() => expect(state.fileInfo?.pick_code).toBe('other'))
+    await nextTick()
+
     finishAccelerate({ submitted: true })
     await vi.waitFor(() => expect(state.toastSuccess).toHaveBeenCalledExactlyOnceWith('已提交加速转码'))
+    await nextTick()
+
+    expect(state.showHud).not.toHaveBeenCalled()
+    expect(state.fileInfo?.video_push_state).toBe(false)
+    expect(state.contextMenuGroups!().flat().find(action => action.id === 'accelerate')?.label).toBe('加速转码')
+    expect(state.sourceErrorAction?.label).toBe('加速转码')
+    expect(state.thumbnailWarning?.action?.label).toBe('加速转码')
   }
   finally {
     app.unmount()

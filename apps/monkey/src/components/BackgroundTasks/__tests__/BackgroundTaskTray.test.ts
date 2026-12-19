@@ -245,7 +245,27 @@ describe('backgroundTaskTray', () => {
 
     host.querySelector<HTMLButtonElement>('button[aria-label="收起后台任务"]')!.click()
     await nextTick()
-    vi.advanceTimersByTime(4000)
+
+    const tray = host.querySelector<HTMLElement>('[data-background-task-tray]')!
+    expect(tray.getAttribute('data-tray-mode')).toBe('collapsed')
+
+    vi.advanceTimersByTime(1000)
+    await nextTick()
+    tray.dispatchEvent(new Event('pointerenter'))
+    await nextTick()
+    vi.advanceTimersByTime(10_000)
+    await nextTick()
+    vi.advanceTimersByTime(300)
+    await nextTick()
+    expect(host.querySelector('[data-background-task-tray]')).not.toBeNull()
+
+    tray.dispatchEvent(new Event('pointerleave'))
+    await nextTick()
+    vi.advanceTimersByTime(2999)
+    await nextTick()
+    expect(host.querySelector('[data-background-task-tray]')).not.toBeNull()
+
+    vi.advanceTimersByTime(1)
     await nextTick()
     vi.advanceTimersByTime(300)
     await nextTick()

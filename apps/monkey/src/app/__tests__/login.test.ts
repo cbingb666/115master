@@ -95,11 +95,15 @@ describe('登录路由', () => {
 
   it('会话失效发起的登录导航不受已登录守卫拦截', async () => {
     mocks.user.mockResolvedValue({ state: true })
+    let guardResult: Awaited<ReturnType<typeof guardLogin>> | undefined
     mocks.replace.mockImplementation(async () => {
-      await expect(guardLogin(null)).resolves.toBe(true)
-      expect(mocks.user).not.toHaveBeenCalled()
+      guardResult = await guardLogin(null)
     })
 
     await showLogin()
+
+    expect(mocks.replace).toHaveBeenCalledOnce()
+    expect(guardResult).toBe(true)
+    expect(mocks.user).not.toHaveBeenCalled()
   })
 })

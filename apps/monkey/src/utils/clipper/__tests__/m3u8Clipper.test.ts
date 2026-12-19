@@ -27,7 +27,7 @@ it.each(['signal', 'destroy'])('%s 中止正在读取的分片并关闭解码器
   clipper.hlsIo.segments = [{ timestamp: 0, endTime: 10, duration: 10, url: 'https://example.test/0.ts', uri: '0.ts', timeline: 0, presentationTimeline: { time: 0, originTimestamp: 0 } }]
   const controller = new AbortController()
   const pending = clipper.seek(2, false, 1, undefined, controller.signal)
-  const rejected = expect(pending).rejects.toBeDefined()
+  const rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
   await vi.waitFor(() => expect(networkSignal).toBeDefined())
   if (action === 'signal')
     controller.abort()
@@ -61,7 +61,7 @@ it('同分片批次取消一个采样点不影响其他点，最后一个取消�
     firstFramePriority: false,
     samplingInterval: 2,
   })
-  const rejected = batch.frames.map(frame => expect(frame.result).rejects.toBeDefined())
+  const rejected = batch.frames.map(frame => expect(frame.result).rejects.toMatchObject({ name: 'AbortError' }))
   controllers[0]!.abort()
   await rejected[0]
   await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())

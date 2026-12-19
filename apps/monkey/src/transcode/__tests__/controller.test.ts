@@ -237,17 +237,45 @@ describe('createSingleTranscodeController', () => {
   it('aborts in-flight requests on dispose without mutating state afterwards', async () => {
     const mocks = createMockApi()
     let resolveStatus!: (value: Core.Drive115Response<Api.VideoApi.Res.FilesVideo>) => void
+    let statusSignal: AbortSignal | undefined
     mocks.getFilesVideo.mockImplementationOnce((_params, signal) => new Promise((resolve, reject) => {
+      statusSignal = signal
       resolveStatus = resolve
       signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
     }))
 
     const controller = createSingleTranscodeController(makeTarget(), mocks.api)
     const initPromise = controller.init()
+    expect(statusSignal).toBeDefined()
+    expect(statusSignal?.aborted).toBe(false)
     controller.dispose()
+    expect(statusSignal?.aborted).toBe(true)
     resolveStatus(makeFilesVideo({ file_status: 1 }))
     await initPromise
 
     expect(controller.state.serverStatus).toBe('unknown')
+
+    const submitMocks = createMockApi()
+    submitMocks.getFilesVideo.mockResolvedValue(makeFilesVideo({ file_status: 0 }))
+    let resolveSubmit!: (value: Core.Drive115Response<Api.VideoApi.Res.TranscodeSubmission>) => void
+    let submitSignal: AbortSignal | undefined
+    submitMocks.accelerateTranscode.mockImplementationOnce((_params, signal) => new Promise((resolve, reject) => {
+      submitSignal = signal
+      resolveSubmit = resolve
+      signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+    }))
+
+    const submitController = createSingleTranscodeController(makeTarget(), submitMocks.api)
+    await submitController.init()
+    const submitPromise = submitController.submit()
+    expect(submitSignal).toBeDefined()
+    expect(submitSignal?.aborted).toBe(false)
+    submitController.dispose()
+    expect(submitSignal?.aborted).toBe(true)
+    resolveSubmit(okSubmission())
+    await submitPromise
+
+    expect(submitController.state.submitted).toBe(false)
+    expect(submitController.state.serverStatus).toBe('untranscoded')
   })
 })
