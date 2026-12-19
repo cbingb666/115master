@@ -32,7 +32,7 @@ it('通过当前云下载路由解析种子，避开旧路由的 undefined actio
     vi.fn().mockImplementation(() => jsonResponse(fixture)),
     vi.fn().mockImplementation(() => Promise.resolve(new Response('undefined action!'))),
   )
-  const result = await client.postOfflineTorrent({ ...SIGN, pickcode: 'pc', sha1: 'sha' })
+  const result = await client.getOfflineTorrent({ sha1: 'sha' })
   expect(result.torrent_filelist_web).toEqual(fixture.torrent_filelist_web)
   expect(get).toHaveBeenCalledWith('https://clouddownload.115.com/web/', {
     params: { ac: 'torrent', sha1: 'sha' },
@@ -186,8 +186,8 @@ describe('offlineApiClient', () => {
     })
   })
 
-  describe('postOfflineTorrent', () => {
-    it('gets ac=torrent with sha1 through the legacy entry point', async () => {
+  describe('getOfflineTorrent', () => {
+    it('gets ac=torrent with sha1', async () => {
       const { client, get } = createClient(
         vi.fn().mockImplementation(() => jsonResponse({
           state: true,
@@ -202,9 +202,7 @@ describe('offlineApiClient', () => {
         })),
       )
 
-      const res = await client.postOfflineTorrent({
-        ...SIGN,
-        pickcode: 'pc123',
+      const res = await client.getOfflineTorrent({
         sha1: 'sha123',
       })
 
@@ -289,7 +287,7 @@ describe('种子解析契约', () => {
       torrent_name: 'movie',
       torrent_filelist_web: [{ size: 1024, wanted: 1 }],
     })))
-    await expect(client.postOfflineTorrent({ ...SIGN, pickcode: 'pc', sha1: 'sha' })).rejects.toMatchObject({ code: 2 })
+    await expect(client.getOfflineTorrent({ sha1: 'sha' })).rejects.toMatchObject({ code: 2 })
   })
 })
 
@@ -300,7 +298,7 @@ it('保留历史未选中标记及文件顺序，并将目标父目录与保存�
     torrent_name: 'archive',
     torrent_filelist_web: [{ path: 'readme.txt', size: '12', wanted: '-1' }, { path: 'video.mp4', size: 2048, wanted: 1 }],
   })), vi.fn().mockImplementation(() => jsonResponse({ state: true })))
-  const result = await client.postOfflineTorrent({ ...SIGN, pickcode: 'pc', sha1: 'sha' })
+  const result = await client.getOfflineTorrent({ sha1: 'sha' })
   expect(result.torrent_filelist_web).toEqual([{ path: 'readme.txt', size: 12, wanted: -1 }, { path: 'video.mp4', size: 2048, wanted: 1 }])
   await client.postOfflineAddTaskBt({ ...SIGN, info_hash: 'hash', wanted: '1', savepath: 'archive', wp_path_id: '42' })
   expect(post.mock.calls[0][1].data).toEqual({ ...SIGN, ac: 'add_task_bt', info_hash: 'hash', wanted: '1', savepath: 'archive', wp_path_id: '42' })

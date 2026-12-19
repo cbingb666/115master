@@ -28,10 +28,6 @@
       "outputs": ["dist/**", ".output/**", ".next/**"],
       "outputLogs": "errors-only"
     },
-    "@115master/eslint-config#build": {
-      "inputs": ["package.json"],
-      "outputLogs": "errors-only"
-    },
     "@115master/mcp#build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/LICENSE"],

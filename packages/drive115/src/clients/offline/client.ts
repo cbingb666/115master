@@ -139,11 +139,6 @@ export class OfflineApiClient extends BaseApiClient {
     )
   }
 
-  /** @deprecated 使用 getOfflineTorrent；保留旧入口并转发到当前解析接口。 */
-  async postOfflineTorrent(data: Req.OfflineTorrent): Promise<Drive115Response<Res.OfflineTorrent>> {
-    return this.getOfflineTorrent(data)
-  }
-
   /** 添加 BT 离线任务 */
   async postOfflineAddTaskBt(data: Req.OfflineAddTaskBt): Promise<Drive115Response<Res.OfflineAddTaskBt>> {
     return this.handle<Res.OfflineAddTaskBt>(

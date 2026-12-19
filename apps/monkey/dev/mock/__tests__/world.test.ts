@@ -137,7 +137,7 @@ describe('本地网盘世界', () => {
   it('空场景无文件，未覆盖请求明确拒绝', async () => {
     const api = createMockDrive115(createMockWorld('empty'))
     expect((await api.file.getFiles(list)).data).toEqual([])
-    await expect(api.upload.getUploadInfo({ userid: '100000001' })).rejects.toThrow('本地演示尚未实现此请求')
+    await expect(api.upload.credentials()).rejects.toThrow('本地演示尚未实现此请求')
   })
   it.each([
     { label: '默认主站' },

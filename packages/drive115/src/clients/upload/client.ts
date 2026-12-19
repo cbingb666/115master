@@ -224,65 +224,6 @@ export class UploadApiClient extends BaseApiClient {
   }
 
   /**
-   * 获取 STS 临时凭证（用于 OSS REST API 分片上传）
-   *
-   * @example
-   * ```ts
-   * const token = await drive115.upload.getToken({
-   *   userid: '10001',
-   *   filename: 'large.rar',
-   *   filesize: 2_000_000_000,
-   *   target: uploadTarget(1, 0),
-   * })
-   * // token.AccessKeyId, token.AccessKeySecret, token.SecurityToken
-   * ```
-   */
-  async getToken(params: Req.GetToken): Promise<Res.StsToken> {
-    return this.postUploadForm('/3.0/gettoken.php', uploadFileForm(params))
-  }
-
-  /**
-   * 获取 OSS 上传配置（endpoint + bucket + token URL）
-   *
-   * @example
-   * ```ts
-   * const info = await drive115.upload.getUploadInfo({ userid: '10001' })
-   * // info.endpoint: 'oss-cn-shenzhen.aliyuncs.com'
-   * // info.bucket: 'fhnfile'
-   * ```
-   */
-  async getUploadInfo(params: Req.GetUploadInfo): Promise<Res.UploadInfo> {
-    return this.postUploadForm('/3.0/getuploadinfo.php', new URLSearchParams({ userid: params.userid }))
-  }
-
-  /**
-   * 旧版上传会话恢复接口。
-   *
-   * @deprecated 此接口不能确认上传完成；新任务使用 MultipartUpload 的登记回调与结果核对。
-   *
-   * @example
-   * ```ts
-   * const result = await drive115.upload.resumeUpload({
-   *   userid: '10001',
-   *   filename: 'large.rar',
-   *   filesize: 2_000_000_000,
-   *   target: uploadTarget(1, 0),
-   *   pickcode: '...',
-   *   object: 'xxx.bin',
-   *   uploadId: '...',
-   * })
-   * ```
-   */
-  async resumeUpload(params: Req.ResumeUpload): Promise<Res.SampleCompleteUpload> {
-    const body = uploadFileForm(params)
-    body.append('pickcode', params.pickcode)
-    body.append('object', params.object)
-    body.append('uploadId', params.uploadId)
-
-    return this.postUploadForm('/3.0/resumeupload.php', body)
-  }
-
-  /**
    * 根据上传响应生成 OSS 上传所需的 multipart 参数
    */
   buildOssParams(uploadInfo: Res.SampleInitUpload): Res.OssUploadParams {
