@@ -1,0 +1,576 @@
+@keyframes ui-toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ui-toast-bump {
+  0% {
+    transform: scale(1);
+  }
+  38% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes ui-toast-morph {
+  0% {
+    transform: scale(0.82);
+    opacity: 0.4;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes ui-toast-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ui-toast-progress {
+  from {
+    transform: scaleX(var(--ui-toast-progress-from, 1));
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@layer components {
+  .ui-toast-viewport {
+    position: fixed;
+    inset: auto;
+    top: var(--ui-toast-top, max(12px, env(safe-area-inset-top)));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(calc(100vw - 24px), 420px);
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    background: transparent;
+    color: var(--color-base-content);
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transition: top 220ms var(--ui-ease-move);
+  }
+
+  .ui-toast-viewport:popover-open {
+    display: flex;
+  }
+
+  .ui-toast-viewport::backdrop {
+    display: none;
+    background: transparent;
+    pointer-events: none;
+  }
+
+  @media (width < 40rem) {
+    .ui-toast-viewport {
+      width: min(calc(100vw - 24px), 380px);
+      top: var(--ui-toast-top, max(12px, env(safe-area-inset-top)));
+    }
+  }
+
+  .ui-toast-stack {
+    position: relative;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    pointer-events: none;
+  }
+
+  .ui-toast-stack--expanded {
+    gap: 7px;
+  }
+
+  .ui-toast {
+    --ui-toast-accent: var(--color-info);
+    --ui-toast-bg: color-mix(in oklab, var(--ui-surface-neutral-bg) 88%, transparent);
+    --ui-toast-border: color-mix(in oklab, var(--color-base-content) 14%, transparent);
+    --ui-toast-fg: var(--color-base-content);
+    --ui-toast-muted: var(--ui-content-muted);
+    --ui-toast-highlight: inset 0 1px 0 oklch(100% 0 0 / 0.14);
+    --ui-toast-shadow:
+      0 1px 2px oklch(0% 0 0 / 0.12), 0 8px 24px oklch(0% 0 0 / 0.18), 0 20px 44px oklch(0% 0 0 / 0.12);
+
+    position: relative;
+    pointer-events: auto;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 40px;
+    max-width: 100%;
+    padding: 7px 10px 7px 9px;
+    border-radius: 9999px;
+    background: var(--ui-toast-bg);
+    border: var(--border, 1px) solid var(--ui-toast-border);
+    color: var(--ui-toast-fg);
+    backdrop-filter: blur(20px) saturate(165%);
+    -webkit-backdrop-filter: blur(20px) saturate(165%);
+    box-shadow: var(--ui-toast-highlight), var(--ui-toast-shadow);
+    touch-action: pan-x;
+    animation: ui-toast-enter 200ms var(--ui-ease-enter) both;
+    transition:
+      transform 220ms var(--ui-ease-move),
+      opacity 180ms var(--ui-ease-standard),
+      max-height 220ms var(--ui-ease-move),
+      border-radius 200ms var(--ui-ease-move),
+      box-shadow 180ms var(--ui-ease-standard);
+  }
+
+  [data-theme='light'] .ui-toast {
+    --ui-toast-bg: oklch(100% 0 0 / 0.9);
+    --ui-toast-border: color-mix(in oklab, var(--color-base-content) 12%, transparent);
+    --ui-toast-highlight: inset 0 1px 0 oklch(100% 0 0 / 0.92);
+    --ui-toast-shadow:
+      0 1px 2px oklch(0% 0 0 / 0.05), 0 6px 20px oklch(0% 0 0 / 0.09), 0 18px 40px oklch(0% 0 0 / 0.08);
+  }
+
+  [data-theme='dark'] .ui-toast {
+    --ui-toast-bg: oklch(21.5% 0.005 286.1 / 0.88);
+    --ui-toast-border: color-mix(in oklab, var(--color-base-content) 14%, transparent);
+    --ui-toast-highlight: inset 0 1px 0 oklch(100% 0 0 / 0.09);
+    --ui-toast-shadow:
+      0 1px 2px oklch(0% 0 0 / 0.28), 0 8px 24px oklch(0% 0 0 / 0.42), 0 20px 48px oklch(0% 0 0 / 0.26);
+  }
+
+  .ui-toast[data-ui-toast-type='success'] {
+    --ui-toast-accent: var(--color-success);
+  }
+
+  .ui-toast[data-ui-toast-type='info'] {
+    --ui-toast-accent: var(--color-info);
+  }
+
+  .ui-toast[data-ui-toast-type='warning'] {
+    --ui-toast-accent: var(--color-warning);
+  }
+
+  .ui-toast[data-ui-toast-type='error'] {
+    --ui-toast-accent: var(--color-error);
+  }
+
+  .ui-toast[data-ui-toast-type='loading'] {
+    --ui-toast-accent: var(--color-primary);
+  }
+
+  [data-theme='light'] .ui-toast[data-ui-toast-type='success'] {
+    --ui-toast-accent: color-mix(in oklab, var(--color-success) 78%, black);
+  }
+
+  [data-theme='light'] .ui-toast[data-ui-toast-type='info'] {
+    --ui-toast-accent: color-mix(in oklab, var(--color-info) 74%, black);
+  }
+
+  [data-theme='light'] .ui-toast[data-ui-toast-type='warning'] {
+    --ui-toast-accent: color-mix(in oklab, var(--color-warning) 80%, black);
+  }
+
+  [data-theme='light'] .ui-toast[data-ui-toast-type='error'] {
+    --ui-toast-accent: var(--ui-content-error);
+  }
+
+  /* 播放器 / 全屏 / PiP 固定暗色毛玻璃材质，不受外部浅色主题干扰 */
+  [data-ui-toast-surface='overlay'] {
+    --color-primary: oklch(62.4% 0.206 255.5);
+    --color-info: oklch(81.7% 0.119 227.7);
+    --color-success: oklch(75.6% 0.208 147);
+    --color-warning: oklch(78.2% 0.171 67.2);
+    --color-error: oklch(66.3% 0.224 28.3);
+  }
+
+  [data-ui-toast-surface='overlay'] .ui-toast {
+    --ui-toast-bg: oklch(18% 0.005 286.1 / 0.86);
+    --ui-toast-border: oklch(100% 0 0 / 0.14);
+    --ui-toast-fg: oklch(98% 0 0);
+    --ui-toast-muted: oklch(98% 0 0 / 0.68);
+    --ui-toast-highlight: inset 0 1px 0 oklch(100% 0 0 / 0.1);
+    --ui-toast-shadow: 0 2px 6px rgb(0 0 0 / 0.34), 0 14px 36px rgb(0 0 0 / 0.48);
+  }
+
+  [data-ui-toast-surface='overlay'] .ui-toast[data-ui-toast-type='success'] {
+    --ui-toast-accent: var(--color-success);
+  }
+
+  [data-ui-toast-surface='overlay'] .ui-toast[data-ui-toast-type='info'] {
+    --ui-toast-accent: var(--color-info);
+  }
+
+  [data-ui-toast-surface='overlay'] .ui-toast[data-ui-toast-type='warning'] {
+    --ui-toast-accent: var(--color-warning);
+  }
+
+  [data-ui-toast-surface='overlay'] .ui-toast[data-ui-toast-type='error'] {
+    --ui-toast-accent: var(--color-error);
+  }
+
+  /* 宿主页面 Shadow DOM 外环对比度强化，抵御高噪点宿主背景 */
+  [data-ui-toast-host-isolated='true'] .ui-toast {
+    --ui-toast-shadow: 0 0 0 1px oklch(0% 0 0 / 0.1), 0 8px 28px oklch(0% 0 0 / 0.2), 0 20px 44px oklch(0% 0 0 / 0.14);
+  }
+
+  .ui-toast--multiline {
+    border-radius: 1rem;
+    padding: 10px 12px 11px;
+    align-items: flex-start;
+    width: min(100%, 388px);
+  }
+
+  .ui-toast--leaving {
+    opacity: 0 !important;
+    transform: translateY(-6px) scale(0.94) !important;
+    pointer-events: none !important;
+    animation: none;
+    transition:
+      opacity 160ms var(--ui-ease-exit),
+      transform 160ms var(--ui-ease-exit);
+  }
+
+  /* 3 层景深折叠叠栈 */
+  .ui-toast-stack--collapsed .ui-toast[data-ui-toast-index='0'] {
+    position: relative;
+    z-index: 3;
+  }
+
+  .ui-toast-stack--collapsed .ui-toast[data-ui-toast-index='1'] {
+    position: absolute;
+    top: 0;
+    z-index: 2;
+    width: min(100%, 220px);
+    max-height: 40px;
+    border-radius: 9999px;
+    padding: 7px 10px 7px 9px;
+    transform: translateY(10px) scale(0.93);
+    opacity: 0.72;
+  }
+
+  .ui-toast-stack--collapsed .ui-toast[data-ui-toast-index='2'] {
+    position: absolute;
+    top: 0;
+    z-index: 1;
+    width: min(100%, 200px);
+    max-height: 40px;
+    border-radius: 9999px;
+    padding: 7px 10px 7px 9px;
+    transform: translateY(18px) scale(0.86);
+    opacity: 0.42;
+    pointer-events: none;
+  }
+
+  .ui-toast-stack--collapsed .ui-toast[data-ui-toast-index='1'] > *,
+  .ui-toast-stack--collapsed .ui-toast[data-ui-toast-index='2'] > * {
+    opacity: 0;
+  }
+
+  .ui-toast-stack--collapsed
+    .ui-toast:not([data-ui-toast-index='0']):not([data-ui-toast-index='1']):not([data-ui-toast-index='2']) {
+    display: none;
+  }
+
+  .ui-toast-stack__hint {
+    position: relative;
+    z-index: 4;
+    pointer-events: auto;
+    margin-top: 16px;
+    padding: 3.5px 11px;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.3;
+    background: var(--ui-surface-neutral-bg);
+    border: var(--border, 1px) solid color-mix(in oklab, var(--color-base-content) 14%, transparent);
+    color: var(--ui-content-muted);
+    box-shadow: 0 4px 12px oklch(0% 0 0 / 0.16);
+    cursor: pointer;
+    transition:
+      background-color 140ms var(--ui-ease-standard),
+      color 140ms var(--ui-ease-standard);
+  }
+
+  .ui-toast-stack__hint:hover {
+    color: var(--color-base-content);
+  }
+
+  [data-ui-toast-surface='overlay'] .ui-toast-stack__hint {
+    background: oklch(20% 0.005 286.1 / 0.9);
+    border-color: oklch(100% 0 0 / 0.14);
+    color: oklch(98% 0 0 / 0.78);
+  }
+
+  .ui-toast__icon {
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    border-radius: 9999px;
+    display: grid;
+    place-items: center;
+    color: var(--ui-toast-accent);
+    background: color-mix(in oklab, var(--ui-toast-accent) 16%, transparent);
+  }
+
+  .ui-toast--multiline .ui-toast__icon {
+    margin-top: 1px;
+  }
+
+  .ui-toast__icon--morphed {
+    animation: ui-toast-morph 240ms var(--ui-ease-snap);
+  }
+
+  .ui-toast__spinner {
+    width: 14px;
+    height: 14px;
+    border-radius: 9999px;
+    border: 2px solid color-mix(in oklab, var(--color-primary) 26%, transparent);
+    border-top-color: var(--color-primary);
+    animation: ui-toast-spin 720ms var(--ui-ease-linear) infinite;
+  }
+
+  .ui-toast__body {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .ui-toast__title {
+    font-size: 13px;
+    font-weight: 550;
+    line-height: 1.4;
+    letter-spacing: -0.008em;
+    overflow-wrap: anywhere;
+  }
+
+  .ui-toast__title--single {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .ui-toast__desc {
+    margin-top: 2px;
+    font-size: 12.2px;
+    font-weight: 400;
+    line-height: 1.46;
+    color: var(--ui-toast-muted);
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .ui-toast__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 18px;
+    min-width: 22px;
+    padding: 0 5.5px;
+    margin-left: 6px;
+    border-radius: 9999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    background: color-mix(in oklab, var(--ui-toast-accent) 18%, transparent);
+    color: var(--ui-toast-accent);
+    vertical-align: middle;
+  }
+
+  .ui-toast__count--bumped {
+    animation: ui-toast-bump 260ms var(--ui-ease-snap);
+  }
+
+  .ui-toast__action {
+    flex-shrink: 0;
+    height: 26px;
+    padding: 0 11px;
+    border-radius: 9999px;
+    border: 0;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    background: color-mix(in oklab, var(--color-primary) 15%, transparent);
+    color: var(--color-primary);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color 140ms var(--ui-ease-standard),
+      transform 110ms var(--ui-ease-standard);
+  }
+
+  .ui-toast__action:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--color-primary) 24%, transparent);
+  }
+
+  .ui-toast__action:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  .ui-toast__action:disabled {
+    opacity: 0.55;
+    cursor: wait;
+  }
+
+  .ui-toast__action:focus-visible,
+  .ui-toast__close:focus-visible,
+  .ui-toast-stack__hint:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 1px;
+  }
+
+  [data-ui-toast-surface='overlay'] .ui-toast__action {
+    background: oklch(62.4% 0.206 255.5 / 0.24);
+    color: oklch(82% 0.13 255.5);
+  }
+
+  .ui-toast__close {
+    position: relative;
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    border-radius: 9999px;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    display: grid;
+    place-items: center;
+    color: var(--ui-toast-muted);
+    cursor: pointer;
+    transition:
+      background-color 140ms var(--ui-ease-standard),
+      color 140ms var(--ui-ease-standard);
+  }
+
+  /* 扩展点击热区至 28px 以上，同时保持 24px 轻盈视觉 */
+  .ui-toast__close::before {
+    content: '';
+    position: absolute;
+    inset: -3px;
+  }
+
+  .ui-toast__close:hover {
+    background: color-mix(in oklab, currentColor 11%, transparent);
+    color: var(--ui-toast-fg);
+  }
+
+  .ui-toast__progress {
+    position: absolute;
+    left: 18px;
+    right: 18px;
+    bottom: 0;
+    height: 2px;
+    border-radius: 9999px;
+    overflow: hidden;
+    background: color-mix(in oklab, currentColor 6%, transparent);
+    pointer-events: none;
+  }
+
+  .ui-toast__progress-bar {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: color-mix(in oklab, var(--ui-toast-accent) 72%, transparent);
+    transform-origin: left center;
+    animation-name: ui-toast-progress;
+    animation-timing-function: var(--ui-ease-linear);
+    animation-fill-mode: forwards;
+  }
+
+  /* Document Picture-in-Picture 独立文档镜像容器 */
+  .ui-toast-pip-viewport {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100% - 16px);
+    z-index: var(--ui-z-toast);
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .ui-toast--pip {
+    min-height: 32px;
+    padding: 4px 10px 4px 8px;
+    gap: 7px;
+    max-width: 100%;
+  }
+
+  .ui-toast--pip .ui-toast__icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .ui-toast--pip .ui-toast__title {
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ui-toast--pip .ui-toast__title--single {
+    display: block;
+    -webkit-line-clamp: unset;
+  }
+
+  .ui-toast--pip-compact {
+    min-height: 28px;
+    height: 28px;
+    padding: 0 9px 0 6px;
+    gap: 6px;
+  }
+
+  .ui-toast--pip-compact .ui-toast__icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .ui-toast--pip-compact .ui-toast__title {
+    font-size: 11.5px;
+    line-height: 1;
+  }
+
+  .ui-toast--pip-compact .ui-toast__action {
+    height: 20px;
+    padding: 0 7px;
+    font-size: 11px;
+  }
+
+  @variant motion-reduce {
+    .ui-toast-viewport,
+    .ui-toast,
+    .ui-toast--leaving,
+    .ui-toast__action,
+    .ui-toast__close,
+    .ui-toast-stack__hint {
+      transition: none;
+    }
+
+    .ui-toast,
+    .ui-toast__icon--morphed,
+    .ui-toast__count--bumped {
+      animation: none;
+    }
+
+    .ui-toast__spinner {
+      @apply ui-loading-feedback;
+      border-color: var(--color-primary);
+    }
+  }
+}
