@@ -294,10 +294,6 @@ function classifyFailure(error: unknown, consecutiveFailures: number): { cooldow
   }
 }
 
-export function computeCooldownMs(error: unknown, consecutiveFailures: number): number {
-  return classifyFailure(error, consecutiveFailures).cooldownMs
-}
-
 export function recordWriteFailed(
   account: HistoryAccount,
   error: unknown,

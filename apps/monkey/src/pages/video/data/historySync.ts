@@ -71,9 +71,6 @@ export interface HistorySyncCallbacks {
 }
 
 export interface HistorySyncController {
-  readonly getState: () => HistorySessionState
-  readonly getLastTime: () => number
-  readonly isInitialized: () => boolean
   readonly fetch: (pickCode: string, source?: HistorySource, fid?: string, eventId?: string) => Promise<void>
   readonly clear: () => void
   readonly flush: (reason: ImmediateFlushReason) => void
@@ -938,9 +935,6 @@ export function createHistorySyncController(
   }
 
   return {
-    getState: () => state,
-    getLastTime: () => lastTime,
-    isInitialized: () => state.kind === 'protected' || state.kind === 'active',
     fetch,
     clear,
     flush,

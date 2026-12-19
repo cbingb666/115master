@@ -44,14 +44,6 @@ class ActressFaceCache extends CacheCore<ActressFaceData | ActressImageInfo> {
       timestamp,
     })
   }
-
-  /**
-   * 获取上次更新时间
-   */
-  async getLastUpdateTime(): Promise<number> {
-    const data = await this.getActressData()
-    return data ? data.timestamp : -1
-  }
 }
 
 export const actressFaceCache = new ActressFaceCache()

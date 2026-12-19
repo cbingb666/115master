@@ -15,17 +15,6 @@ export function downloadBlobUrl(url: string, filename: string): void {
   }
 }
 
-export function downloadBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob)
-  try {
-    downloadBlobUrl(url, filename)
-  }
-  finally {
-    // Give the browser a moment to hand the blob URL to the download manager before revoking.
-    globalThis.setTimeout(() => URL.revokeObjectURL(url), 60_000)
-  }
-}
-
 export async function copyPngBlobToClipboard(blob: Blob): Promise<boolean> {
   if (
     typeof navigator === 'undefined'

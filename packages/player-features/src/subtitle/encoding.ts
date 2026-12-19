@@ -3,8 +3,6 @@ import type { analyse as Analyse } from 'chardet'
 import { createCdnModuleLoader, npmCdnUrl } from '@115master/shared/cdn'
 import { dependencies } from '../../package.json' with { type: 'json' }
 
-export type SubtitleDecoder = (raw: Blob) => Promise<string>
-
 export interface SubtitleDecoderOptions {
   readonly loadDetector?: () => Promise<typeof Analyse>
   readonly loadModule?: CdnModuleLoaderFn

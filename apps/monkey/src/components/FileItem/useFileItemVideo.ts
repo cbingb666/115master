@@ -48,7 +48,7 @@ export function useFileItemVideoCover(data: () => VideoItem | undefined, options
     onVideoCoverRetry: videoCoverResult ? retry : undefined,
   }))
 
-  return { itemRef, inViewport, videoCoverResult, hasVideoCover, isVideoCoverLoading, videoCoverProps }
+  return { itemRef, inViewport, hasVideoCover, videoCoverProps }
 }
 
 const VIDEO_INTENT_DELAY = 100

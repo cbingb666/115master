@@ -218,7 +218,7 @@ describe('driveStore query', () => {
     expect(store.items.map(value => value.n)).toEqual(['file-a', 'file-b', 'file-c', 'file-d'])
     expect(store.hasMore).toBe(false)
     removed = true
-    const refresh = store.afterAction()
+    const refresh = store.beginRefresh()()
     expect(store.items.map(value => value.n)).toEqual(['file-a', 'file-b', 'file-c', 'file-d'])
     await refresh
     expect(store.items.map(value => value.n)).toEqual(['file-b', 'file-c', 'file-d'])
@@ -234,7 +234,7 @@ describe('driveStore actions', () => {
     const store = useDriveStore()
     await vi.waitFor(() => expect(store.items[0]?.n).toBe('file-a'))
 
-    const refresh = store.afterAction()
+    const refresh = store.beginRefresh()()
     expect(store.items[0]?.n).toBe('file-a')
     await refresh
 

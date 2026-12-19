@@ -1368,9 +1368,6 @@ const Drive = defineComponent({
                 search={isSearch.value}
                 location={locations.folders.get(getFilesItemParent(item))}
                 onVisible={() => locations.resolve(getFilesItemParent(item))}
-                cid={store.nav.cid}
-                order={store.order}
-                asc={store.asc}
                 {...itemProps(item, dragging)}
                 onPreview={() => preview(item)}
                 onNfoPreview={openNfoPreview}

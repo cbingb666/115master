@@ -38,14 +38,11 @@ export class ActressFaceDB {
   private imageMap: ActressImageMap
   /** 上次更新时间 */
   private lastUpdateTime = -1
-  /** 更新定时器 */
-  private updateTimer: number | null
   /** 初始化Promise */
   private initPromise: Promise<void> | null = null
 
   constructor() {
     this.imageMap = new Map()
-    this.updateTimer = null
   }
 
   /**
@@ -125,23 +122,6 @@ export class ActressFaceDB {
     return {
       ...file,
       url: `${GFRIENDS_REP_URL}/Content/${file.folder}/${file.filename}`,
-    }
-  }
-
-  /**
-   * 获取所有演员数据
-   */
-  getAllActresses(): ActressImageMap {
-    return this.imageMap
-  }
-
-  /**
-   * 销毁实例
-   */
-  destroy(): void {
-    if (this.updateTimer) {
-      window.clearInterval(this.updateTimer)
-      this.updateTimer = null
     }
   }
 

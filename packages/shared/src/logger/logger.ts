@@ -79,34 +79,6 @@ export class Logger implements ILogger {
   }
 
   /**
-   * 以 console.dir 形式打印所有收集的日志（包括所有子模块的日志）
-   */
-  printLogsUsingDir(...messages: string[]) {
-    const allLogs = this.getAllLogs()
-    if (allLogs.length === 0) {
-      this.info('没有收集到任何日志')
-      return
-    }
-
-    console.log(...this.formatNames(), ...messages)
-    return console.dir(this.getStructuredLogsFromEntries(allLogs))
-  }
-
-  /**
-   * 以 console.table 形式打印所有收集的日志（包括所有子模块的日志）
-   */
-  printLogsUsingTable(...messages: string[]) {
-    const allLogs = this.getAllLogs()
-    if (allLogs.length === 0) {
-      this.info('没有收集到任何日志')
-      return
-    }
-
-    console.log(...this.formatNames(), ...messages)
-    return console.table(this.getStructuredLogsFromEntries(allLogs))
-  }
-
-  /**
    * 获取结构化日志
    * @returns 结构化日志
    */
@@ -157,22 +129,6 @@ export class Logger implements ILogger {
     }
     subLogger.parent = this
     return subLogger
-  }
-
-  /**
-   * 递归收集当前 Logger 和所有子 Logger 的日志
-   * @returns 所有日志条目
-   */
-  protected getAllLogs(): LogEntry[] {
-    const allLogs: LogEntry[] = [...this.logs]
-
-    // 递归收集所有子 Logger 的日志
-    for (const subLogger of this.subLoggers) {
-      allLogs.push(...subLogger.getAllLogs())
-    }
-
-    // 按时间戳排序
-    return allLogs.sort((a, b) => a.timestamp - b.timestamp)
   }
 
   /**

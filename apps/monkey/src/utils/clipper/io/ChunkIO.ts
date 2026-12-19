@@ -9,8 +9,6 @@ export class ChunkReader {
   private limit: number = 0
   private io: FetchIO
   private url: string
-  private count: number = 0
-  private stoped: boolean = false
   private doned: boolean = false
 
   constructor(
@@ -26,26 +24,8 @@ export class ChunkReader {
     this.limit = limit
   }
 
-  get isStoped() {
-    return this.stoped
-  }
-
   get isDoned() {
     return this.doned
-  }
-
-  from(offset: number) {
-    this.offset = offset
-    return this
-  }
-
-  take(limit: number) {
-    this.limit = limit
-    return this
-  }
-
-  stop() {
-    this.stoped = true
   }
 
   async _read(start: number, end?: number) {
@@ -58,7 +38,6 @@ export class ChunkReader {
       throw new Error('chunk reader is done')
     }
 
-    this.count++
     const start = this.offset
     const end = this.limit === 0 ? undefined : this.offset + this.limit - 1
     const res = await this._read(start, end)

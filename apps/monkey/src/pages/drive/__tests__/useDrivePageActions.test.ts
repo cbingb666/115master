@@ -22,7 +22,7 @@ function item(values: Partial<Share.Entity.FilesItem> = {}) {
 function setup() {
   vi.mocked(router.push).mockClear()
   const selected = reactive([item({ is_top: 1, m: 1 })])
-  const afterAction = vi.fn(() => Promise.resolve())
+  const refresh = vi.fn(() => Promise.resolve())
   const store = reactive({
     nav: { cid: '10', area: 'all' },
     query: { tags: '' },
@@ -32,8 +32,7 @@ function setup() {
       count: 1,
       values: selected,
     },
-    afterAction,
-    beginRefresh: () => afterAction,
+    beginRefresh: () => refresh,
     beginMutation: () => vi.fn(async () => true),
   }) as unknown as DriveStore
   const mocks = {
@@ -66,7 +65,7 @@ function setup() {
     return actions.groups.flat().find(item => item.id === name)!
   }
 
-  return { action, actions, afterAction, mocks, selected, shortcuts, store }
+  return { action, actions, refresh, mocks, selected, shortcuts, store }
 }
 
 describe('useDrivePageActions', () => {
@@ -156,11 +155,11 @@ describe('useDrivePageActions', () => {
   })
 
   it('文件信息仅作用于单选目标，不修改选择或刷新列表', () => {
-    const { action, mocks, selected, afterAction } = setup()
+    const { action, mocks, selected, refresh } = setup()
     action('info').onSelect()
     expect(mocks.showItemInfo).toHaveBeenCalledExactlyOnceWith(selected[0])
     expect(selected).toHaveLength(1)
-    expect(afterAction).not.toHaveBeenCalled()
+    expect(refresh).not.toHaveBeenCalled()
   })
 
   it.each([{ items: [] }, { items: [item(), item({ fid: '2' })] }, { items: [item({ fc: 0, cid: '0' })] }])('不为零选、多选或根目录提供信息入口：%j', ({ items }) => {
@@ -244,38 +243,38 @@ describe('useDrivePageActions', () => {
   })
 
   it('局部操作不刷新，标签操作沿用自身事务', async () => {
-    const { action, afterAction, mocks } = setup()
+    const { action, refresh, mocks } = setup()
 
     await action('top').onSelect()
-    expect(afterAction).not.toHaveBeenCalled()
+    expect(refresh).not.toHaveBeenCalled()
 
-    afterAction.mockClear()
+    refresh.mockClear()
     mocks.topBatch.mockResolvedValue(false)
     await action('top').onSelect()
-    expect(afterAction).not.toHaveBeenCalled()
+    expect(refresh).not.toHaveBeenCalled()
 
     await action('tag').onSelect()
     expect(mocks.tagBatch).toHaveBeenCalledTimes(1)
-    expect(afterAction).not.toHaveBeenCalled()
+    expect(refresh).not.toHaveBeenCalled()
   })
 
   it('拖拽移动成功后局部更新并透传结果', async () => {
-    const { actions, afterAction, mocks, selected } = setup()
+    const { actions, refresh, mocks, selected } = setup()
     const onConfirm = vi.fn()
 
     await expect(actions.dragMove('20', selected, onConfirm)).resolves.toBe(true)
     expect(mocks.dragMove).toHaveBeenCalledWith('20', selected, onConfirm)
     expect(onConfirm).toHaveBeenCalledTimes(1)
-    expect(afterAction).not.toHaveBeenCalled()
+    expect(refresh).not.toHaveBeenCalled()
 
-    afterAction.mockClear()
+    refresh.mockClear()
     mocks.dragMove.mockResolvedValue(false)
     await expect(actions.dragMove('30', selected)).resolves.toBe(false)
-    expect(afterAction).not.toHaveBeenCalled()
+    expect(refresh).not.toHaveBeenCalled()
   })
 
   it('offers a toggle shortcut action for one selected folder', async () => {
-    const { action, afterAction, mocks, selected } = setup()
+    const { action, refresh, mocks, selected } = setup()
     selected[0] = item({ fc: 0, cid: '1001', n: '动漫' })
 
     expect(toValue(action('shortcut').visible)).toBe(true)
@@ -284,7 +283,7 @@ describe('useDrivePageActions', () => {
     await action('shortcut').onSelect()
 
     expect(mocks.setShortcut).toHaveBeenCalledWith('1001', false)
-    expect(afterAction).not.toHaveBeenCalled()
+    expect(refresh).not.toHaveBeenCalled()
   })
 
   it('提升后原目录已删除时跳转上级，不再请求已删除目录的局部更新', async () => {

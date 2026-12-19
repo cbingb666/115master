@@ -41,9 +41,6 @@ export class HlsIO extends FetchIO {
   /** 请求信息 */
   info: HlsOpenOptions | undefined
 
-  /** 当前分片索引 */
-  segmentIndex = 0
-
   /** 分片列表 */
   segments: Segment[] = []
 

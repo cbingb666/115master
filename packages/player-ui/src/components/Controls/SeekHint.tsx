@@ -9,8 +9,8 @@ import styles from './SeekHint.module.css'
 /** 与 TimelinePreview 保持一致的主视口左右夹紧安全边距。 */
 export const SEEK_HINT_EDGE_GAP = 12
 /** 画中画常规宽度（与 px-2.5 边栏对齐）及紧凑窄窗左右夹紧安全边距。 */
-export const PIP_SEEK_HINT_EDGE_GAP = 10
-export const PIP_COMPACT_SEEK_HINT_EDGE_GAP = 8
+const PIP_SEEK_HINT_EDGE_GAP = 10
+const PIP_COMPACT_SEEK_HINT_EDGE_GAP = 8
 /** 沉浸态 4px 细进度条 + 8px 间距，28px 胶囊顶边落于 40px（距默认 48px 字幕留 8px 净空）。 */
 const IMMERSIVE_BOTTOM_OFFSET = 12
 /** 画中画沉浸态 4px 细进度条 + 6px 间距。 */

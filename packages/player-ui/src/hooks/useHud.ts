@@ -1,4 +1,4 @@
-import type { HudMessage } from '../components/HUD/index'
+import type { HudMessage } from '../components/HUD/types'
 import type { PlayerContext } from './usePlayerProvide'
 import { computed, h, onUnmounted, shallowRef, watch } from 'vue'
 import VolumeIcon from '../components/VolumeIcon'

@@ -1,4 +1,4 @@
-export { copyPngBlobToClipboard, downloadBlob, downloadBlobUrl } from './download.js'
+export { copyPngBlobToClipboard, downloadBlobUrl } from './download.js'
 export {
   buildClipFilename,
   buildGifFilename,

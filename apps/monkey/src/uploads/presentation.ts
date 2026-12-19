@@ -47,7 +47,7 @@ export interface UploadSummary {
 }
 
 export const active = (task: UploadTask) => ['queued', 'preparing', 'hashing', 'uploading', 'registering'].includes(task.status)
-export const attention = (task: UploadTask) => ['failed', 'needs-file', 'needs-permission'].includes(task.status)
+const attention = (task: UploadTask) => ['failed', 'needs-file', 'needs-permission'].includes(task.status)
 export const finished = (task: UploadTask) => ['completed', 'cancelled'].includes(task.status)
 
 export function matchUploadTab(tab: UploadTabId, task: UploadTask) {
@@ -102,11 +102,6 @@ function countActivePending(tasks: readonly UploadTask[]) {
   for (const entry of batches.values())
     total += entry.files > 0 ? entry.files : entry.folders
   return total
-}
-
-export function current(tasks: readonly UploadTask[]) {
-  const unfinishedBatches = new Set(tasks.filter(task => !finished(task)).map(task => task.batch))
-  return tasks.filter(task => unfinishedBatches.has(task.batch))
 }
 
 export function summarize(tasks: readonly UploadTask[]): UploadSummary {

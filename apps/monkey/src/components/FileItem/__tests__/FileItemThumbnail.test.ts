@@ -40,7 +40,6 @@ function mount(props: Record<string, unknown>) {
   const app = createApp({
     render: () => h(FileItemThumbnail, {
       data,
-      isFolder: false,
       isVideo: true,
       hasImagePreview: false,
       ...props,

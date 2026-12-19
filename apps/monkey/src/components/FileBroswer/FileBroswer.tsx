@@ -154,7 +154,6 @@ export default defineComponent({
             >
               <FileBrowserView
                 title={props.title}
-                defaultCid={visit.entry.cid.value}
                 nav={visit.nav}
                 active={visit.entry.active.value}
                 refresh={visit.entry.refresh.value}

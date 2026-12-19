@@ -2,10 +2,7 @@ import type {
   DialogRenderable,
   StatusFeedbackLayout,
 } from '@115master/ui'
-import type {
-  ExtractPublicPropTypes,
-  PropType,
-} from 'vue'
+import type { PropType } from 'vue'
 import { formatError, StatusFeedback } from '@115master/ui'
 import { computed, defineComponent, mergeProps } from 'vue'
 import { useAppModal } from '@/app/modal'
@@ -57,8 +54,6 @@ const props = {
     default: undefined,
   },
 } as const
-
-export type ErrorStatusFeedbackProps = ExtractPublicPropTypes<typeof props>
 
 const icons: Record<StatusFeedbackLayout, string> = {
   page: 'size-10',

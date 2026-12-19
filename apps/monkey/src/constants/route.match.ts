@@ -8,7 +8,6 @@ const ROUTE_MATCH = {
   ],
   MASTER: `${MASTER_BASE_URL}*`,
   MAGNET: `${MASTER_BASE_URL}/magnet/*`,
-  VIDEO: `${MASTER_BASE_URL}/video/*`,
   VIDEO_TOKEN: `*://${Share.CONSTANT.HOST_115.DL}/video/token`,
 }
 

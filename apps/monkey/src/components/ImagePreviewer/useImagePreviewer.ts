@@ -589,5 +589,3 @@ export function useImagePreviewer(options: {
   onScopeDispose(close)
   return { open, close, isOpen, loading }
 }
-
-export type UseImagePreviewerReturn = ReturnType<typeof useImagePreviewer>

@@ -41,7 +41,6 @@
     "@iconify/vue": "^5.0.0",
     "@tanstack/vue-virtual": "^3.13.35",
     "@vueuse/core": "^14.1.0",
-    "@vueuse/math": "^14.1.0",
     "assjs": "0.1.4"
   },
   "devDependencies": {
@@ -54,7 +53,6 @@
     "daisyui": "^5.6.16",
     "jsdom": "^29.1.1",
     "tailwindcss": "4.3.1",
-    "type-fest": "^5.3.1",
     "typescript": "^5.7.3",
     "vite": "8.3.6",
     "vite-svg-loader": "^5.1.0",

@@ -23,7 +23,3 @@ export function usePopupHost(name: string) {
     throw new Error(`${name} requires an ancestor PopupHost.`)
   return context
 }
-
-export function usePopupMonitor() {
-  return usePopupHost('usePopupMonitor').active
-}

@@ -1,3 +1,0 @@
-{
-  "*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,vue,json,jsonc,json5,yaml,yml,css,scss,less,html,md}": "eslint --fix"
-}
