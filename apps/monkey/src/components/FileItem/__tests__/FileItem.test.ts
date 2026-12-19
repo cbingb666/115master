@@ -964,3 +964,32 @@ it('长廊按住重试时不撤按钮，横滑取消后立即结束暂留', asyn
   await nextTick()
   expect(button.isConnected).toBe(false)
 })
+
+it('长廊重试后键盘已移到新帧，按时间重新排序时仍停在该帧', async () => {
+  vi.useFakeTimers()
+  const late = { id: 'late', seconds: 4.6, src: 'blob:late' }
+  const gallery = reactive<GalleryRowData>({ onRetry: vi.fn(), pictures: [late] })
+  const root = mountItem({ viewType: 'gallery', gallery })
+  root.querySelector<HTMLButtonElement>('[data-gallery-strip] button:not([data-gallery-picture])')!.click()
+  gallery.onRetry = undefined
+  gallery.pictures = [{ id: 'early', seconds: 2.3, src: 'blob:early' }, late]
+  await nextTick()
+  const early = root.querySelector<HTMLButtonElement>('[data-gallery-image="early"]')!
+  early.focus()
+  await vi.advanceTimersByTimeAsync(600)
+  expect(document.activeElement === early).toBe(true)
+  expect(root.querySelector('[data-gallery-picture]')).toBe(early)
+})
+
+it('长廊撤权移除图带后，取消原图片上的触摸合成点击', async () => {
+  const gallery = reactive<GalleryRowData>({ pictures: [{ id: 'image', src: 'blob:image' }] })
+  const root = mountItem({ viewType: 'gallery', gallery })
+  const image = root.querySelector<HTMLElement>('[data-gallery-picture] img')!
+  image.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true, pointerType: 'touch' }))
+  gallery.pictures = []
+  await nextTick()
+  expect(image.isConnected).toBe(false)
+  const end = new Event('touchend', { bubbles: true, cancelable: true })
+  image.dispatchEvent(end)
+  expect(end.defaultPrevented).toBe(true)
+})
