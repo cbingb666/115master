@@ -2,9 +2,18 @@ import { Buffer } from 'node:buffer'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { computePrVersion, createPrLogoSvg, resolvePrBuildMetadata } from '../pr-build'
+import {
+  buildPreviewReleaseUrls,
+  computePreviewVersion,
+  computePrVersion,
+  createPreviewLogoSvg,
+  createPrLogoSvg,
+  resolveBuildVariant,
+} from '../build-variant'
 
 const logoSvgSource = readFileSync(resolve(import.meta.dirname, '../../src/assets/logo.svg'), 'utf8')
+const HOMEPAGE = 'https://github.com/cbingb666/115master'
+const DESCRIPTION = '115网盘脚本 | 超越所见'
 
 function compareSemver(left: string, right: string): number {
   const parse = (value: string) => {
@@ -156,7 +165,29 @@ describe('computePrVersion', () => {
   })
 })
 
-describe('createPrLogoSvg', () => {
+describe('computePreviewVersion', () => {
+  it('produces strictly ordered canary versions between current stable, PR builds, and next stable', () => {
+    const canary9 = computePreviewVersion({ pkgVersion: '2.3.1', runNumber: 9 })
+    const canary10 = computePreviewVersion({ pkgVersion: '2.3.1', runNumber: 10 })
+    const pr = computePrVersion({ pkgVersion: '2.3.1', baseVersion: '2.3.1', prNumber: 515, runNumber: 1 })
+
+    expect(canary9).toBe('2.3.2-canary.9')
+    expect(canary10).toBe('2.3.2-canary.10')
+
+    expect(compareSemver('2.3.1', canary9)).toBeLessThan(0)
+    expect(compareSemver(canary9, canary10)).toBeLessThan(0)
+    expect(compareSemver(canary10, pr)).toBeLessThan(0)
+    expect(compareSemver(canary10, '2.3.2')).toBeLessThan(0)
+    expect(compareSemver(canary10, '2.4.0')).toBeLessThan(0)
+  })
+
+  it('rejects invalid versions or non-positive run numbers', () => {
+    expect(() => computePreviewVersion({ pkgVersion: 'invalid', runNumber: 1 })).toThrow(/Invalid pkgVersion/)
+    expect(() => computePreviewVersion({ pkgVersion: '2.3.1', runNumber: 0 })).toThrow(/Invalid runNumber/)
+  })
+})
+
+describe('logo variants', () => {
   it('generates a self-contained amber PR logo variant with a PR badge', () => {
     const svg = createPrLogoSvg(logoSvgSource)
 
@@ -170,32 +201,60 @@ describe('createPrLogoSvg', () => {
     expect(svg).not.toContain('#ffffff')
     expect(svg).not.toMatch(/\bhref=["']https?:\/\//i)
   })
+
+  it('generates a self-contained cyan Preview logo variant with a PRE badge', () => {
+    const svg = createPreviewLogoSvg(logoSvgSource)
+
+    expect(svg.trimStart().startsWith('<svg ')).toBe(true)
+    expect(svg.trimEnd().endsWith('</svg>')).toBe(true)
+    expect(svg).toContain('color="#0ea5e9"')
+    expect(svg).toContain('color: #38bdf8')
+    expect(svg).toContain('<title>115Master Preview</title>')
+    expect(svg).toContain('>PRE</text>')
+    expect(svg).not.toContain('color="#1a1a1a"')
+    expect(svg).not.toContain('#ffffff')
+    expect(svg).not.toMatch(/\bhref=["']https?:\/\//i)
+  })
 })
 
-describe('resolvePrBuildMetadata', () => {
-  it('returns undefined when PR build env vars are absent', () => {
-    expect(resolvePrBuildMetadata({}, {
-      pkgVersion: '2.2.1',
-      description: '115网盘脚本 | 超越所见',
+describe('buildPreviewReleaseUrls', () => {
+  it('builds fixed GitHub rolling preview release download and update URLs', () => {
+    expect(buildPreviewReleaseUrls(`${HOMEPAGE}/`)).toEqual({
+      downloadURL: `${HOMEPAGE}/releases/download/preview/115master.user.js`,
+      updateURL: `${HOMEPAGE}/releases/download/preview/115master.meta.js`,
+    })
+  })
+})
+
+describe('resolveBuildVariant', () => {
+  it('returns undefined when no variant env vars are set', () => {
+    expect(resolveBuildVariant({}, {
+      pkgVersion: '2.3.1',
+      description: DESCRIPTION,
+      homepage: HOMEPAGE,
       logoSvgSource,
     })).toBeUndefined()
   })
 
-  it('builds complete PR metadata with version, description, and base64 SVG icon', () => {
-    const result = resolvePrBuildMetadata({
+  it('builds complete PR metadata without overriding stable update URLs', () => {
+    const result = resolveBuildVariant({
       PR_BUILD_NUMBER: '481',
       PR_BUILD_RUN_NUMBER: '522',
       PR_BUILD_SHA: '7BEC7BB1234567890',
       PR_BUILD_BASE_VERSION: '2.2.1',
     }, {
       pkgVersion: '2.2.1',
-      description: '115网盘脚本 | 超越所见',
+      description: DESCRIPTION,
+      homepage: HOMEPAGE,
       logoSvgSource,
     })
 
     expect(result).toBeDefined()
+    expect(result!.kind).toBe('pr')
     expect(result!.version).toBe('2.2.2-pr.481.522')
-    expect(result!.description).toBe('[PR #481 · 7bec7bb] 115网盘脚本 | 超越所见')
+    expect(result!.description).toBe(`[PR #481 · 7bec7bb] ${DESCRIPTION}`)
+    expect(result!.downloadURL).toBeUndefined()
+    expect(result!.updateURL).toBeUndefined()
     expect(result!.iconDataUrl.startsWith('data:image/svg+xml;base64,')).toBe(true)
 
     const decodedSvg = Buffer.from(
@@ -203,40 +262,112 @@ describe('resolvePrBuildMetadata', () => {
       'base64',
     ).toString('utf8')
     expect(decodedSvg).toBe(createPrLogoSvg(logoSvgSource))
-    expect(decodedSvg).toContain('#f59e0b')
-    expect(decodedSvg).toContain('>PR</text>')
   })
 
-  it('omits sha7 from description when PR_BUILD_SHA is absent', () => {
-    const result = resolvePrBuildMetadata({
+  it('omits sha7 from PR description when PR_BUILD_SHA is absent', () => {
+    const result = resolveBuildVariant({
       PR_BUILD_NUMBER: '481',
       PR_BUILD_RUN_NUMBER: '522',
     }, {
       pkgVersion: '2.2.1',
-      description: '115网盘脚本 | 超越所见',
+      description: DESCRIPTION,
+      homepage: HOMEPAGE,
       logoSvgSource,
     })
 
-    expect(result?.description).toBe('[PR #481] 115网盘脚本 | 超越所见')
+    expect(result?.description).toBe(`[PR #481] ${DESCRIPTION}`)
   })
 
-  it('rejects partially configured or malformed PR build env vars', () => {
-    expect(() => resolvePrBuildMetadata({
+  it('builds complete Preview metadata with canary version, cyan PRE icon, and rolling preview release URLs', () => {
+    const result = resolveBuildVariant({
+      PREVIEW_BUILD_RUN_NUMBER: '612',
+      PREVIEW_BUILD_SHA: '2A0C95ED9999999',
+    }, {
+      pkgVersion: '2.3.1',
+      description: DESCRIPTION,
+      homepage: HOMEPAGE,
+      logoSvgSource,
+    })
+
+    expect(result).toBeDefined()
+    expect(result!.kind).toBe('preview')
+    expect(result!.version).toBe('2.3.2-canary.612')
+    expect(result!.description).toBe(`[Preview · 2a0c95e] ${DESCRIPTION}`)
+    expect(result!.downloadURL).toBe(`${HOMEPAGE}/releases/download/preview/115master.user.js`)
+    expect(result!.updateURL).toBe(`${HOMEPAGE}/releases/download/preview/115master.meta.js`)
+    expect(result!.iconDataUrl.startsWith('data:image/svg+xml;base64,')).toBe(true)
+
+    const decodedSvg = Buffer.from(
+      result!.iconDataUrl.slice('data:image/svg+xml;base64,'.length),
+      'base64',
+    ).toString('utf8')
+    expect(decodedSvg).toBe(createPreviewLogoSvg(logoSvgSource))
+    expect(decodedSvg).toContain('#0ea5e9')
+    expect(decodedSvg).toContain('>PRE</text>')
+  })
+
+  it('omits sha7 from Preview description when PREVIEW_BUILD_SHA is absent', () => {
+    const result = resolveBuildVariant({
+      PREVIEW_BUILD_RUN_NUMBER: '612',
+    }, {
+      pkgVersion: '2.3.1',
+      description: DESCRIPTION,
+      homepage: HOMEPAGE,
+      logoSvgSource,
+    })
+
+    expect(result?.description).toBe(`[Preview] ${DESCRIPTION}`)
+  })
+
+  it('rejects simultaneous PR and preview env vars or malformed inputs', () => {
+    expect(() => resolveBuildVariant({
+      PR_BUILD_NUMBER: '481',
+      PR_BUILD_RUN_NUMBER: '522',
+      PREVIEW_BUILD_RUN_NUMBER: '612',
+    }, {
+      pkgVersion: '2.3.1',
+      description: DESCRIPTION,
+      homepage: HOMEPAGE,
+      logoSvgSource,
+    })).toThrow(/both PR and preview/)
+
+    expect(() => resolveBuildVariant({
       PR_BUILD_NUMBER: '481',
     }, {
       pkgVersion: '2.2.1',
-      description: '115网盘脚本 | 超越所见',
+      description: DESCRIPTION,
+      homepage: HOMEPAGE,
       logoSvgSource,
     })).toThrow(/PR_BUILD_RUN_NUMBER/)
 
-    expect(() => resolvePrBuildMetadata({
+    expect(() => resolveBuildVariant({
       PR_BUILD_NUMBER: '481',
       PR_BUILD_RUN_NUMBER: '522',
       PR_BUILD_SHA: 'not-a-sha\n// @grant unsafeWindow',
     }, {
       pkgVersion: '2.2.1',
-      description: '115网盘脚本 | 超越所见',
+      description: DESCRIPTION,
+      homepage: HOMEPAGE,
       logoSvgSource,
     })).toThrow(/PR_BUILD_SHA/)
+
+    expect(() => resolveBuildVariant({
+      PREVIEW_BUILD_SHA: '2a0c95e',
+    }, {
+      pkgVersion: '2.3.1',
+      description: DESCRIPTION,
+      homepage: HOMEPAGE,
+      logoSvgSource,
+    })).toThrow(/PREVIEW_BUILD_RUN_NUMBER/)
+
+    expect(() => resolveBuildVariant({
+      PREVIEW_BUILD_RUN_NUMBER: '612',
+      PREVIEW_BUILD_SHA: 'bad-sha!',
+    }, {
+      pkgVersion: '2.3.1',
+      description: DESCRIPTION,
+      homepage: HOMEPAGE,
+      logoSvgSource,
+    })).toThrow(/PREVIEW_BUILD_SHA/)
   })
 })

@@ -3,7 +3,7 @@ import PKG from '@/../package.json'
 import { gmRequestCache } from '@/utils/cache/gmRequestCache'
 import { randomUUID } from '@/utils/randomUUID'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
-import { currentTag } from './version'
+import { currentTag, isPreviewRelease } from './version'
 
 const api = 'https://api.github.com/repos/cbingb666/115master/releases'
 const tagUrl = `${api}/tags/${encodeURIComponent(currentTag)}`
@@ -13,6 +13,7 @@ const release = z.object({
   id: z.number().int().positive(),
   tag_name: z.string().min(1),
   published_at: z.iso.datetime(),
+  updated_at: z.iso.datetime().optional(),
   body: z.string().nullish().transform(value => value?.trim() ?? ''),
   html_url: z.string().startsWith(`${PKG.homepage}/releases/tag/`),
   prerelease: z.boolean(),
@@ -20,6 +21,10 @@ const release = z.object({
 })
 
 export type Release = z.infer<typeof release>
+
+export function releaseTimestamp(item: Release) {
+  return isPreviewRelease(item) ? (item.updated_at ?? item.published_at) : item.published_at
+}
 
 const releasePage = z.object({ items: release.array(), more: z.boolean(), listId: z.string().optional() })
 const cachedReleasePage = releasePage.extend({ running: z.string() })
@@ -108,5 +113,5 @@ export async function loadReleasePage(page: number, refresh = false, listId?: st
 
 export function mergeReleases(previous: Release[], incoming: Release[]) {
   const byId = new Map([...previous, ...incoming].map(item => [item.id, item]))
-  return [...byId.values()].sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))
+  return [...byId.values()].sort((a, b) => Date.parse(releaseTimestamp(b)) - Date.parse(releaseTimestamp(a)))
 }

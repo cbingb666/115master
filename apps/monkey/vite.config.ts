@@ -11,11 +11,11 @@ import { defineConfig, loadEnv } from 'vite'
 import monkey, { util } from 'vite-plugin-monkey'
 import svgLoader from 'vite-svg-loader'
 import PKG from './package.json' with { type: 'json' }
+import { resolveBuildVariant } from './plugins/build-variant.ts'
 import { buildCdnVendor } from './plugins/cdn-vendor.ts'
 import { devGmClient } from './plugins/dev-gm.ts'
 import { devSpaceInviteInstaller } from './plugins/dev-space-invite.ts'
 import { devConfig } from './plugins/dev.ts'
-import { resolvePrBuildMetadata } from './plugins/pr-build.ts'
 import { tailwindcss } from './plugins/tailwind.ts'
 
 // eslint-disable-next-line node/prefer-global/process
@@ -62,14 +62,15 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
   const vendor = command === 'build' && mode === 'cdn'
     ? await buildCdnVendor(PKG.version, app.build.target)
     : undefined
-  const prBuild = command === 'build' && mode !== 'cdn'
-    ? resolvePrBuildMetadata(env, {
+  const buildVariant = command === 'build' && mode !== 'cdn'
+    ? resolveBuildVariant(env, {
         pkgVersion: PKG.version,
         description: PKG.description,
+        homepage: PKG.homepage,
         logoSvgSource,
       })
     : undefined
-  const iconSvg = prBuild?.iconDataUrl ?? logoSvg
+  const iconSvg = buildVariant?.iconDataUrl ?? logoSvg
   return {
     ...app,
     optimizeDeps: {
@@ -108,12 +109,12 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
         entry: 'src/main.ts',
         userscript: {
           'name': dev?.userscript.name ?? '115Master',
-          ...(prBuild && { version: prBuild.version }),
+          ...(buildVariant && { version: buildVariant.version }),
           'icon': iconSvg,
           'namespace': namespace,
           'homepage': PKG.homepage,
           'author': PKG.author,
-          'description': prBuild?.description ?? PKG.description,
+          'description': buildVariant?.description ?? PKG.description,
           ...(vendor && { require: [vendor.url] }),
           'supportURL': PKG.bugs?.url,
           'run-at': 'document-start',
@@ -176,9 +177,9 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
             icon: iconSvg,
           },
           'downloadURL':
-            'https://github.com/cbingb666/115master/releases/latest/download/115master.user.js',
+            buildVariant?.downloadURL ?? 'https://github.com/cbingb666/115master/releases/latest/download/115master.user.js',
           'updateURL':
-            'https://github.com/cbingb666/115master/releases/latest/download/115master.meta.js',
+            buildVariant?.updateURL ?? 'https://github.com/cbingb666/115master/releases/latest/download/115master.meta.js',
         },
         build: {
           fileName: '115master.user.js',

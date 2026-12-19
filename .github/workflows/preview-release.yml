@@ -1,0 +1,89 @@
+name: Preview Release
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: preview-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish Preview Release
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (
+        github.event.workflow_run.event == 'push'
+        && github.event.workflow_run.head_branch == 'main'
+        && github.event.workflow_run.head_repository.id == github.repository_id
+        && github.event.workflow_run.conclusion == 'success'
+      )
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Plan Preview Release
+        id: plan
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const { pathToFileURL } = require('node:url')
+            const { planPreviewRelease } = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/publish-preview-release.mjs`).href)
+            const plan = await planPreviewRelease({ github, context, core })
+            core.setOutput('should_publish', String(plan.shouldPublish))
+            core.setOutput('target_sha', plan.targetSha)
+
+      - name: Setup Environment
+        if: steps.plan.outputs.should_publish == 'true'
+        uses: ./.github/actions/setup
+
+      - name: Build Preview Userscript
+        if: steps.plan.outputs.should_publish == 'true'
+        env:
+          PREVIEW_BUILD_RUN_NUMBER: ${{ github.run_number }}
+          PREVIEW_BUILD_SHA: ${{ steps.plan.outputs.target_sha }}
+        run: pnpm build
+
+      - name: Publish Rolling Preview Release
+        id: publish
+        if: steps.plan.outputs.should_publish == 'true'
+        uses: actions/github-script@v8
+        env:
+          TARGET_SHA: ${{ steps.plan.outputs.target_sha }}
+        with:
+          script: |
+            const { pathToFileURL } = require('node:url')
+            const { publishPreviewRelease } = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/publish-preview-release.mjs`).href)
+            const result = await publishPreviewRelease({
+              github,
+              context,
+              core,
+              commitSha: process.env.TARGET_SHA,
+            })
+            core.setOutput('version', result.version)
+            core.setOutput('release_url', result.releaseUrl)
+
+      - name: Write Job Summary
+        if: steps.plan.outputs.should_publish == 'true'
+        env:
+          PREVIEW_VERSION: ${{ steps.publish.outputs.version }}
+          PREVIEW_URL: ${{ steps.publish.outputs.release_url }}
+          TARGET_SHA: ${{ steps.plan.outputs.target_sha }}
+        run: |
+          {
+            echo '### 预览版发布完成'
+            echo
+            printf '- 预览版本：`v%s`\n' "$PREVIEW_VERSION"
+            printf '- 对应提交：`%s`\n' "$TARGET_SHA"
+            printf '- 发布地址：[GitHub Preview Pre-release](%s)\n' "$PREVIEW_URL"
+          } >> "$GITHUB_STEP_SUMMARY"

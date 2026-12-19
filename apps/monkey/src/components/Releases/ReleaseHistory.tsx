@@ -1,19 +1,22 @@
 import type { Release } from './releases'
+import { GM_info } from '$'
 import { ActionRow, Button, FieldGroup, Tooltip } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { defineComponent, nextTick, onMounted, onScopeDispose, ref, shallowRef, watchPostEffect } from 'vue'
+import PKG from '@/../package.json'
 import { ABOUT_RELEASES } from '@/components/Preferences/aboutLinks'
 import { usePreferencesDialogState } from '@/components/Preferences/dialog'
 import { I, Icon } from '@/icons'
 import { ReleaseBody, releaseDate, sourceLink } from './ReleaseBody'
 import { loadReleasePage, mergeReleases } from './releases'
-import { currentTag } from './version'
+import { isCurrentRelease, isPreviewRelease, releaseLabel } from './version'
 
 export const ReleaseHistory = defineComponent({
   name: 'ReleaseHistory',
   setup() {
     const desktop = useMediaQuery('(min-width: 640px)')
     const previous = usePreferencesDialogState().preferPreviousRelease.value
+    const runningVersion = GM_info?.script?.version || PKG.version
     const container = shallowRef<HTMLElement>()
     const footer = shallowRef<HTMLElement>()
     const items = shallowRef<Release[]>([])
@@ -31,10 +34,10 @@ export const ReleaseHistory = defineComponent({
     function expandDefault() {
       if (expanded.value !== undefined)
         return
-      const index = items.value.findIndex(item => item.tag_name === currentTag)
+      const index = items.value.findIndex(item => isCurrentRelease(item, runningVersion))
       if (index < 0)
         return
-      const earlier = previous && items.value[index + 1]
+      const earlier = previous && items.value.slice(index + 1).find(item => !isPreviewRelease(item))
       if (earlier || !previous || !nextPage.value)
         expanded.value = (earlier || items.value[index]).id
     }
@@ -117,25 +120,28 @@ export const ReleaseHistory = defineComponent({
     function row(item: Release) {
       const open = expanded.value === item.id
       const id = `release-${item.id}`
+      const label = releaseLabel(item)
+      const isCurrent = isCurrentRelease(item, runningVersion)
+      const currentBadge = isPreviewRelease(item) ? '当前通道' : '当前版本'
       return [
         <ActionRow
           key={item.id}
-          label={item.tag_name}
-          aria-label={item.tag_name}
+          label={label}
+          aria-label={label}
           aria-expanded={open}
           aria-controls={open ? id : undefined}
           onClick={event => toggle(item.id, event)}
         >
           {{
             trailing: () => [
-              item.tag_name === currentTag && <span class="badge badge-sm badge-primary badge-soft text-xs text-nowrap">当前版本</span>,
+              isCurrent && <span class="badge badge-sm badge-primary badge-soft text-xs text-nowrap">{currentBadge}</span>,
               item.prerelease && <span class="badge badge-sm badge-soft text-xs text-nowrap">预发布</span>,
               releaseDate(item),
             ],
           }}
         </ActionRow>,
         open && (
-          <article key={id} id={id} aria-label={`${item.tag_name} 发布说明`} class="app-release-note">
+          <article key={id} id={id} aria-label={`${label} 发布说明`} class="app-release-note">
             <ReleaseBody release={item} />
             <div class="mt-3">{sourceLink(item.html_url, '在 GitHub 查看原文')}</div>
           </article>

@@ -3,7 +3,28 @@ import PKG from '@/../package.json'
 
 const key = '115master_release_version'
 const version = GM_info?.script?.version || PKG.version
+const PREVIEW_VERSION_RE = /^\d+\.\d+\.\d+-canary\.[1-9]\d*$/
+
+export const PREVIEW_RELEASE_TAG = 'preview'
 export const currentTag = `v${version}`
+
+export function isPreviewVersion(value: string) {
+  return PREVIEW_VERSION_RE.test(value.trim())
+}
+
+export function isPreviewRelease(item: { tag_name: string }) {
+  return item.tag_name === PREVIEW_RELEASE_TAG
+}
+
+export function isCurrentRelease(item: { tag_name: string }, runningVersion = version) {
+  return isPreviewRelease(item)
+    ? isPreviewVersion(runningVersion)
+    : item.tag_name === `v${runningVersion}`
+}
+
+export function releaseLabel(item: { tag_name: string }) {
+  return isPreviewRelease(item) ? '预览版' : item.tag_name
+}
 
 interface VersionRecord {
   version: string

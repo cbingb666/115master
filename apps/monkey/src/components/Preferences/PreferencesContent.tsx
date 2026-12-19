@@ -15,6 +15,7 @@ import { playerCoreMetadata } from 'virtual:player-core-metadata'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import PKG from '@/../package.json'
 import { ReleaseHistory } from '@/components/Releases/ReleaseHistory'
+import { isPreviewVersion } from '@/components/Releases/version'
 import { useSponsorDialog } from '@/components/Sponsor'
 import ThemeToggle from '@/components/ThemeToggle'
 import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
@@ -25,7 +26,7 @@ import { useSearchPreferences } from '@/hooks/useSearchPreferences'
 import { I, Icon } from '@/icons'
 import { openExternalLinkInTab } from '@/utils/openExternalLinkInTab'
 import { IMAGE_CLICK_ZOOM_VALUES } from '@/utils/userSettings'
-import { ABOUT_LINKS, ABOUT_RELEASES, ABOUT_SPONSOR } from './aboutLinks'
+import { ABOUT_LINKS, ABOUT_RELEASES, ABOUT_SPONSOR, ABOUT_STABLE_INSTALL } from './aboutLinks'
 import AccountPreferences from './AccountPreferences'
 import CachePreferences from './CachePreferences'
 import { MotionPreferenceSelect } from './MotionPreferenceSelect'
@@ -167,6 +168,7 @@ const PreferencesContent = defineComponent({
     const defaultOpenMaster = useDefaultOpenMaster()
     const scriptName = GM_info?.script?.name ?? '115Master'
     const scriptVersion = GM_info?.script?.version || PKG.version
+    const isPreviewChannel = isPreviewVersion(scriptVersion)
     const openSponsor = useSponsorDialog()
     const isDesktop = ref(
       typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -463,6 +465,34 @@ const PreferencesContent = defineComponent({
                         chevronIcon: () => <Icon name={ABOUT_RELEASES.icon} size="sm" aria-hidden="true" />,
                       }}
                     </ActionRow>
+                    {isPreviewChannel && (
+                      <FieldRow
+                        label="更新通道"
+                        htmlFor={false}
+                        description="当前处于预览版通道，脚本管理器将自动获取最新预览更新。"
+                      >
+                        {() => (
+                          <span class="badge badge-sm badge-primary badge-soft shrink-0 text-xs text-nowrap">
+                            预览版
+                          </span>
+                        )}
+                      </FieldRow>
+                    )}
+                    {isPreviewChannel && (
+                      <ActionRow
+                        label={ABOUT_STABLE_INSTALL.title}
+                        description="打开正式版安装页覆盖即可退回，配置与数据不会丢失。"
+                        href={ABOUT_STABLE_INSTALL.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={ABOUT_STABLE_INSTALL.title}
+                        onClick={event => openExternalLinkInTab(event, ABOUT_STABLE_INSTALL.href)}
+                      >
+                        {{
+                          chevronIcon: () => <Icon name={ABOUT_STABLE_INSTALL.icon} size="sm" aria-hidden="true" />,
+                        }}
+                      </ActionRow>
+                    )}
                   </FieldGroup>
                   <FieldGroup title="调试" label="调试">
                     <FieldRow label="调试模式" htmlFor="debug-mode">

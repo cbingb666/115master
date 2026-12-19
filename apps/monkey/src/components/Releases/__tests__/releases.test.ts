@@ -73,3 +73,19 @@ it('preserves cached history when a manual refresh fails', async () => {
   expect(await loadReleasePage(1)).toEqual(page)
   expect(mocks.get).toHaveBeenCalledTimes(2)
 })
+
+it('sorts the rolling preview release by updated_at when updated in place after newer stable releases', async () => {
+  const preview = {
+    id: 99,
+    tag_name: 'preview',
+    published_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-03-05T12:00:00Z',
+    html_url: 'https://github.com/cbingb666/115master/releases/tag/preview',
+    draft: false as const,
+    prerelease: true,
+    body: '当前预览版本为 `v1.3.1-canary.5`',
+  }
+  mocks.get.mockResolvedValueOnce(Response.json([next, current, preview]))
+  const page = await loadReleasePage(1)
+  expect(mergeReleases([], page.items).map(item => item.tag_name)).toEqual(['preview', 'v1.3.0', 'v1.2.3'])
+})
