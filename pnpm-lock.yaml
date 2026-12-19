@@ -34,6 +34,12 @@ importers:
       lint-staged:
         specifier: ^15.5.2
         version: 15.5.2
+      mdast-util-from-markdown:
+        specifier: 2.0.2
+        version: 2.0.2
+      mdast-util-to-string:
+        specifier: 4.0.0
+        version: 4.0.0
       simple-git-hooks:
         specifier: ^2.13.1
         version: 2.13.1
