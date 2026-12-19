@@ -4,7 +4,7 @@ import type { Range } from '@tanstack/vue-virtual'
 import type { PropType, SlotsType } from 'vue'
 import { buildCueTextTiming, cueElapsedProgress, decodeSubtitleText, parseSubtitlePreview, useSubtitlePreviewContent } from '@115master/player-features'
 import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, Empty, FileName, Input, PanelFooter, PanelScrollArea, Skeleton, StatusFeedback, useReducedMotion, useToast } from '@115master/ui'
-import { time as timeUtils } from '@115master/utils'
+import { string as stringUtils, time as timeUtils } from '@115master/utils'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
 import { computed, defineComponent, h, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { I, Icon } from '../../icons'
@@ -179,6 +179,29 @@ const SubtitlePreview = defineComponent({
       }
     }))
     const virtualRows = computed(() => virtualizer.value.getVirtualItems())
+    const rawChunks = computed(() => mode.value === 'raw' ? stringUtils.splitTextChunks(text.value) : [])
+    const isVirtualizedRaw = computed(() => rawChunks.value.length > 1)
+    const rawVirtualizer = useVirtualizer<HTMLElement, HTMLElement>(computed(() => {
+      const chunks = rawChunks.value
+      const scrollElement = content.value ?? null
+      return {
+        count: chunks.length > 1 ? chunks.length : 0,
+        getScrollElement: () => scrollElement,
+        estimateSize: (index: number) => {
+          const chunk = chunks[index]
+          if (!chunk)
+            return 240
+          return Math.max(chunk.lines, Math.ceil(chunk.text.length / 40)) * 24
+        },
+        measureElement: (element, entry, instance) => {
+          const height = Math.round(entry?.borderBoxSize?.[0]?.blockSize ?? element.getBoundingClientRect().height)
+          return height > 0 ? height : instance.options.estimateSize(instance.indexFromElement(element))
+        },
+        useAnimationFrameWithResizeObserver: true,
+        overscan: 3,
+      }
+    }))
+    const rawVirtualRows = computed(() => rawVirtualizer.value.getVirtualItems())
     let pendingInitialPosition = false
     let positionRevision = 0
     let locateRevision = 0
@@ -193,6 +216,7 @@ const SubtitlePreview = defineComponent({
     })
     watch(text, () => {
       virtualizer.value.measure()
+      rawVirtualizer.value.measure()
       if (content.value)
         content.value.scrollTop = 0
     })
@@ -202,9 +226,13 @@ const SubtitlePreview = defineComponent({
       pendingInitialPosition = true
       void restoreInitialPosition()
     }, { flush: 'post' })
-    watch(() => virtualizer.value.scrollRect?.height, () => {
+    watch([() => virtualizer.value.scrollRect?.height, () => rawVirtualizer.value.scrollRect?.height], () => {
       if (pendingInitialPosition)
         void restoreInitialPosition()
+    }, { flush: 'post' })
+    watch(() => rawVirtualizer.value.scrollRect?.width, (width, previous) => {
+      if (isVirtualizedRaw.value && width && previous && width !== previous)
+        rawVirtualizer.value.measure()
     }, { flush: 'post' })
     watch(mode, (value) => {
       if (value !== 'cues') {
@@ -388,6 +416,8 @@ const SubtitlePreview = defineComponent({
         return
       if (mode.value === 'cues' && !virtualizer.value.scrollRect?.height)
         return
+      if (isVirtualizedRaw.value && !rawVirtualizer.value.scrollRect?.height)
+        return
       const revision = positionRevision
       pendingInitialPosition = false
       await nextTick()
@@ -397,6 +427,9 @@ const SubtitlePreview = defineComponent({
         content.value.scrollTop = initialView.scrollTop
         initialView = undefined
       }
+      else if (mode.value === 'raw') {
+        content.value.scrollTop = 0
+      }
       else {
         void locateCurrent()
       }
@@ -404,6 +437,10 @@ const SubtitlePreview = defineComponent({
 
     function measureCue(element: HTMLElement | null) {
       virtualizer.value.measureElement(element)
+    }
+
+    function measureRawChunk(element: unknown) {
+      rawVirtualizer.value.measureElement(element instanceof HTMLElement ? element : null)
     }
 
     function onCueFocus(event: FocusEvent) {
@@ -595,7 +632,7 @@ const SubtitlePreview = defineComponent({
             <Button size="sm" shape="square" variant="ghost" aria-label="关闭搜索" title="关闭搜索" onClick={closeSearch}><Icon name={I.CLOSE} size="sm" aria-hidden="true" /></Button>
           </div>
         )}
-        <PanelScrollArea ref={viewport} density="compact" inset="inline" edgeFade="standard" class={['flex-1 overflow-x-auto', mode.value !== 'cues' && 'py-1']} aria-busy={loading.value} role="region" aria-label="字幕正文" tabindex={0} {...({ onWheelPassive: cancelPendingLocation, onTouchstartPassive: cancelPendingLocation, onPointerdown: cancelPendingLocation } as Record<string, (event: Event) => void>)}>
+        <PanelScrollArea ref={viewport} density="compact" inset="inline" edgeFade="standard" class={['flex-1 overflow-x-auto [overflow-anchor:none]', mode.value !== 'cues' && 'py-1']} aria-busy={loading.value} role="region" aria-label="字幕正文" tabindex={0} {...({ onWheelPassive: cancelPendingLocation, onTouchstartPassive: cancelPendingLocation, onPointerdown: cancelPendingLocation } as Record<string, (event: Event) => void>)}>
           {loading.value
             ? (
                 <div role="status">
@@ -671,7 +708,25 @@ const SubtitlePreview = defineComponent({
                           })}
                         </ol>
                       )
-                    : <pre class="py-3 font-mono text-xs leading-6 break-all whitespace-pre-wrap select-text">{text.value}</pre>}
+                    : isVirtualizedRaw.value
+                      ? (
+                          <div class="py-3">
+                            <div class="relative [overflow-anchor:none]" style={{ height: `${rawVirtualizer.value.getTotalSize()}px` }}>
+                              {rawVirtualRows.value.map(row => (
+                                <pre
+                                  key={String(row.key)}
+                                  ref={measureRawChunk}
+                                  data-index={row.index}
+                                  class="absolute top-0 left-0 m-0 w-full font-mono text-xs leading-6 break-all whitespace-pre-wrap select-text"
+                                  style={{ transform: `translateY(${row.start}px)` }}
+                                >
+                                  {rawChunks.value[row.index]?.text}
+                                </pre>
+                              ))}
+                            </div>
+                          </div>
+                        )
+                      : <pre class="py-3 font-mono text-xs leading-6 break-all whitespace-pre-wrap select-text">{text.value}</pre>}
         </PanelScrollArea>
         {props.canApply && props.applyError && <p role="alert" class="ui-panel-gutter ui-panel--compact text-error shrink-0 py-(--ui-panel-inset-compact) text-xs [overflow-wrap:anywhere]">{props.applyError}</p>}
         <PanelFooter density="compact">

@@ -824,3 +824,68 @@ it('加载字幕内容时展示多行时间轴骨架屏并在加载完成后替�
   expect(region.textContent).toContain('第一句台词')
   expect(region.textContent).toContain('第二句台词')
 })
+
+it('大体积字幕切换显示原文时按块虚拟化渲染，并支持滚动与切回时间轴', async () => {
+  const srt = Array.from({ length: 600 }, (_, i) => {
+    const startSec = String(i % 60).padStart(2, '0')
+    const min = String(Math.floor(i / 60)).padStart(2, '0')
+    return `${i + 1}\n00:${min}:${startSec},000 --> 00:${min}:${startSec},500\n第 ${i + 1} 条测试对白 ${'文本'.repeat(24)}\n`
+  }).join('\n')
+
+  const host = document.createElement('div')
+  document.body.append(host)
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items: [{ id: 'huge-srt', label: '超大字幕.srt', format: 'srt' }],
+      previewId: 'huge-srt',
+      load: async () => new Blob([srt]),
+    }),
+  })
+  app.mount(host)
+  await vi.waitFor(() => expect(host.querySelectorAll('li').length).toBeGreaterThan(0))
+
+  const toggle = () => [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim().startsWith('显示'))!
+  expect(toggle().textContent?.trim()).toBe('显示原文')
+  toggle().click()
+
+  await vi.waitFor(() => expect(host.querySelectorAll('pre[data-index]').length).toBeGreaterThan(0))
+  const initialPres = host.querySelectorAll('pre[data-index]')
+  expect(initialPres.length).toBeLessThan(20)
+  const initialText = Array.from(initialPres, el => el.textContent ?? '').join('')
+  expect(initialText).toContain('第 1 条测试对白')
+  expect(initialText).not.toContain('第 600 条测试对白')
+
+  const region = host.querySelector<HTMLElement>('[role="region"][aria-label="字幕正文"]')!
+  region.scrollTop = 200_000
+  region.dispatchEvent(new Event('scroll'))
+  await vi.waitFor(() => {
+    const mounted = Array.from(host.querySelectorAll('pre[data-index]'), el => el.textContent ?? '').join('')
+    expect(mounted).toContain('第 600 条测试对白')
+  })
+
+  expect(toggle().textContent?.trim()).toBe('显示时间轴')
+  toggle().click()
+  await vi.waitFor(() => expect(host.querySelectorAll('li').length).toBeGreaterThan(0))
+  expect(host.querySelectorAll('pre')).toHaveLength(0)
+})
+
+it('解析失败回落原文模式的超大无换行文本同样安全虚拟化', async () => {
+  const raw = `RAW-BEGIN-${'X'.repeat(60_000)}-RAW-END`
+  const host = document.createElement('div')
+  document.body.append(host)
+  app = createApp({
+    render: () => h(SubtitlePreview, {
+      items: [{ id: 'fallback-raw', label: 'invalid.srt', format: 'srt' }],
+      previewId: 'fallback-raw',
+      load: async () => new Blob([raw]),
+    }),
+  })
+  app.mount(host)
+  await vi.waitFor(() => expect(host.querySelectorAll('pre[data-index]').length).toBeGreaterThan(0))
+
+  const mounted = [...host.querySelectorAll('pre[data-index]')]
+  expect(mounted.length).toBeLessThan(15)
+  for (const pre of mounted)
+    expect((pre.textContent ?? '').length).toBeLessThanOrEqual(3072)
+  expect(mounted[0]?.textContent).toContain('RAW-BEGIN-')
+})
