@@ -33,14 +33,39 @@ beforeEach(() => {
   })
 })
 
-it('uses upload wording when choosing an upload destination', async () => {
+it('uses upload wording and folder-only empty copy when choosing an upload destination', async () => {
   const result = useFileBrowserDialog().pick({ intent: 'upload', initialCid: '42' })
   expect(mocks.modal.open).toHaveBeenCalledWith(expect.objectContaining({
     label: '上传到',
     confirmText: '上传到此目录',
   }))
+  const options = mocks.modal.open.mock.calls[0]![0]
+  const content: VNode = options.content()
+  const browser = (content.children as VNode[])[0]!
+  expect(browser.props?.emptyTitle).toBe('没有子文件夹，可上传到这里')
   await expect(result).resolves.toBe(false)
   expect(mocks.dispose).toHaveBeenCalledOnce()
+})
+
+it('passes intent-specific empty copy for save, move, and file pickers', async () => {
+  const picker = useFileBrowserDialog()
+  for (const [intent, expected] of [
+    ['save', '没有子文件夹，可保存到这里'],
+    ['move', '没有子文件夹，可移动到这里'],
+    ['file', undefined],
+  ] as const) {
+    mocks.modal.open.mockClear()
+    const promise = intent === 'file'
+      ? picker.pick({ intent, initialCid: '42' })
+      : intent === 'move'
+        ? picker.pick({ intent, initialCid: '42' })
+        : picker.pick({ intent, initialCid: '42' })
+    const options = mocks.modal.open.mock.calls[0]![0]
+    const content: VNode = options.content()
+    const browser = (content.children as VNode[])[0]!
+    expect(browser.props?.emptyTitle).toBe(expected)
+    await expect(promise).resolves.toBe(false)
+  }
 })
 
 it('disposes the save-picker navigation and closes the child when its owning task is cancelled', async () => {

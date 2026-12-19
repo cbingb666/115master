@@ -61,17 +61,18 @@ export function useFileBrowserDialog() {
     if (signal?.aborted)
       return Promise.resolve(false)
     const copy = options.intent === 'file'
-      ? { title: options.title ?? '选择文件', confirm: '选择文件' }
+      ? { title: options.title ?? '选择文件', confirm: '选择文件', emptyTitle: undefined }
       : options.intent === 'move'
-        ? { title: '移动到', confirm: '移动到此目录' }
+        ? { title: '移动到', confirm: '移动到此目录', emptyTitle: '没有子文件夹，可移动到这里' }
         : options.intent === 'upload'
-          ? { title: '上传到', confirm: '上传到此目录' }
-          : { title: '保存到', confirm: '保存到此目录' }
+          ? { title: '上传到', confirm: '上传到此目录', emptyTitle: '没有子文件夹，可上传到这里' }
+          : { title: '保存到', confirm: '保存到此目录', emptyTitle: '没有子文件夹，可保存到这里' }
     const cid = ref(options.initialCid || '0')
     const keyword = ref('')
     const path = ref<Share.Entity.PathItem[] | null>(null)
     const exclude = new Set(options.intent === 'move' ? options.exclude : [])
     const blocked = computed(() => exclude.has(cid.value) || path.value?.some(item => exclude.has(item.cid)))
+    const emptyTitle = computed(() => options.intent === 'move' && blocked.value ? '没有子文件夹' : copy.emptyTitle)
     const valid = computed(() => !!path.value?.length && path.value[path.value.length - 1]?.cid === cid.value && !blocked.value)
     const page = shallowRef(1)
     const size = shallowRef(pageSize.value)
@@ -168,6 +169,7 @@ export function useFileBrowserDialog() {
               currentPathRef={path}
               nav={nav}
               locations={locations}
+              emptyTitle={emptyTitle.value}
               fileExtensions={options.intent === 'file' ? options.extensions : undefined}
               onPickFile={options.intent === 'file'
                 ? (file) => {

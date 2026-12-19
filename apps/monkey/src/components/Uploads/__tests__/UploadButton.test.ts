@@ -127,3 +127,19 @@ it('uses compact error and progress badges in player mode', async () => {
   expect(badge?.dataset.taskBadgeTone).toBe('error')
   expect(badge?.classList.contains('badge-error')).toBe(true)
 })
+
+it('counts files rather than directory tasks in folder uploads while keeping badge active for empty folders', async () => {
+  const { root, tasks } = mountButton([
+    { ...makeTask('d1', 'preparing'), name: '出游', path: '出游', size: 0, directory: true, completed: 0, speed: 0 },
+    { ...makeTask('d2', 'queued'), name: '第二天', path: '出游/第二天', size: 0, directory: true, completed: 0, speed: 0 },
+    makeTask('f1', 'queued'),
+    makeTask('f2', 'queued'),
+  ])
+  expect(root.querySelector('[data-task-badge]')?.textContent).toBe('2')
+
+  tasks.value = [
+    { ...makeTask('e1', 'preparing'), batch: 'empty', name: '空目录', path: '空目录', size: 0, directory: true, completed: 0, speed: 0 },
+  ]
+  await nextTick()
+  expect(root.querySelector('[data-task-badge]')?.textContent).toBe('1')
+})

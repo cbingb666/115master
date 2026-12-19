@@ -13,7 +13,7 @@ import { useToast } from '@/components/Toast'
 import { useTaskPanelScroll } from '@/components/useTaskPanelScroll'
 import { ALL_FILES_LABEL, PAGINATION_DEFAULT_PAGE_SIZE, PAGINATION_LABELS } from '@/constants'
 import { I, Icon } from '@/icons'
-import { active, batchTitle, compareCreatedAtDesc, compareTimeDesc, defaultUploadTab, describeBatchStatus, finished, summarize } from '@/uploads/presentation'
+import { active, batchTitle, compareCreatedAtDesc, compareTimeDesc, countUploadTab, defaultUploadTab, describeBatchStatus, finished, formatBatchItemsSummary, matchUploadTab, selectBatchTab, summarize } from '@/uploads/presentation'
 
 const labels: Record<TaskStatus, string> = {
   'queued': '排队中',
@@ -29,13 +29,12 @@ const labels: Record<TaskStatus, string> = {
   'cancelled': '已取消',
 }
 
-const tabs: ReadonlyArray<{ id: UploadTabId, label: string, match: (task: UploadTask) => boolean }> = [
-  { id: 'active', label: '进行中', match: (task: UploadTask) => !finished(task) && task.status !== 'failed' },
-  { id: 'completed', label: '已完成', match: (task: UploadTask) => task.status === 'completed' },
-  { id: 'failed', label: '已失败', match: (task: UploadTask) => task.status === 'failed' },
-  { id: 'cancelled', label: '已取消', match: (task: UploadTask) => task.status === 'cancelled' },
+const tabs: readonly { id: UploadTabId, label: string }[] = [
+  { id: 'active', label: '进行中' },
+  { id: 'completed', label: '已完成' },
+  { id: 'failed', label: '已失败' },
+  { id: 'cancelled', label: '已取消' },
 ]
-
 const UploadPanel = defineComponent({
   name: 'UploadPanel',
 
@@ -103,6 +102,12 @@ const UploadPanel = defineComponent({
         target.scrollTop = 0
     }, { flush: 'post' })
     const category = computed(() => tabs.find(option => option.id === tab.value)!)
+    const tabCounts = computed(() => ({
+      active: countUploadTab(props.tasks, 'active'),
+      completed: countUploadTab(props.tasks, 'completed'),
+      failed: countUploadTab(props.tasks, 'failed'),
+      cancelled: countUploadTab(props.tasks, 'cancelled'),
+    }))
     const seenTasks = new Set<string>()
     watch(() => props.tasks.map(task => task.id), () => {
       const added = props.tasks.filter(task => !seenTasks.has(task.id))
@@ -113,11 +118,6 @@ const UploadPanel = defineComponent({
         return
       selectTab(defaultUploadTab(added))
     }, { immediate: true })
-    const tabCounts = computed(() => ({
-      active: props.tasks.filter(tabs[0].match).length,
-      completed: props.tasks.filter(tabs[1].match).length,
-      failed: props.tasks.filter(tabs[2].match).length,
-    }))
     watch(tabCounts, (counts) => {
       if (!followRetry.value)
         return
@@ -159,20 +159,20 @@ const UploadPanel = defineComponent({
           destination: items[0].target === '0'
             ? ALL_FILES_LABEL
             : items[0].destination?.replace(/^根目录(?= \/ )/, ALL_FILES_LABEL) || '原上传目录（点击查看）',
+          batchSummary: summarize(items),
         }
       }).sort(compareCreatedAtDesc)
     })
-    const scoped = computed(() => props.tasks.filter(category.value.match))
+    const scoped = computed(() => props.tasks.filter(task => matchUploadTab(tab.value, task)))
     const groups = computed(() => batches.value.map((group) => {
-      const items = group.allItems
-        .filter(task => scoped.value.includes(task))
+      const { items: selected } = selectBatchTab(group.allItems, tab.value)
+      const items = [...selected]
         .sort((a, b) => compareTimeDesc(a.createdAt, b.createdAt) || Number(active(b)) - Number(active(a)))
       return {
         ...group,
         items,
         visible: items,
         name: batchTitle(items),
-        summary: summarize(items),
       }
     }).filter(group => group.items.length))
     function isGroupExpanded(group: (typeof groups.value)[number]) {
@@ -192,7 +192,7 @@ const UploadPanel = defineComponent({
       if (page.value > count)
         page.value = count
     })
-    const clearable = computed(() => scoped.value.length && ['completed', 'failed', 'cancelled'].includes(tab.value) ? tab.value as ClearableTaskStatus : undefined)
+    const clearable = computed(() => groups.value.length && ['completed', 'failed', 'cancelled'].includes(tab.value) ? tab.value as ClearableTaskStatus : undefined)
     const bulk = computed(() => [
       { label: '暂停', name: '全部暂停', ids: scoped.value.filter(active).map(task => task.id), action: 'pause', run: (ids: string[]) => emit('pause', undefined, undefined, ids) },
       { label: '继续', name: '继续已暂停', ids: scoped.value.filter(task => task.status === 'paused').map(task => task.id), action: 'resume', run: (ids: string[]) => emit('resume', undefined, undefined, ids) },
@@ -469,7 +469,7 @@ const UploadPanel = defineComponent({
                     >
                       {option.label}
                       {' '}
-                      <span class="shrink-0 text-xs font-normal tabular-nums">{props.tasks.filter(option.match).length}</span>
+                      <span class="shrink-0 text-xs font-normal tabular-nums">{tabCounts.value[option.id]}</span>
                     </button>
                   ))}
                 </div>
@@ -516,6 +516,13 @@ const UploadPanel = defineComponent({
                   const retryableFailedIds = group.items
                     .filter(item => item.status === 'failed' && item.remedy !== 'restart')
                     .map(item => item.id)
+                  const inActiveTab = tab.value === 'active'
+                  const batchDetail = group.batchState.detail ?? formatBatchItemsSummary(group.items)
+                  const batchSizeText = inActiveTab
+                    ? (group.batchSummary.count > 0 ? size(group.batchSummary.total) : undefined)
+                    : (group.items.some(item => !item.directory)
+                        ? size(group.items.reduce((sum, item) => sum + (item.directory ? 0 : item.size), 0))
+                        : undefined)
                   return (
                     <TaskItem
                       key={group.id}
@@ -523,14 +530,14 @@ const UploadPanel = defineComponent({
                       ariaLabel={`上传批次 ${group.name}`}
                       progressText={task
                         ? transfer?.percentText
-                        : (hasActive ? `${group.summary.percent}%` : undefined)}
+                        : (hasActive ? `${group.batchSummary.percent}%` : undefined)}
                       speedText={task
                         ? transfer?.speed
-                        : (group.summary.speed > 0 ? `${size(group.summary.speed)}/s` : undefined)}
-                      detailText={task ? undefined : group.batchState.detail}
+                        : (inActiveTab && group.batchSummary.speed > 0 ? `${size(group.batchSummary.speed)}/s` : undefined)}
+                      detailText={task ? undefined : batchDetail}
                       sizeText={task
                         ? (transfer ? transfer.volumeText : size(task.size))
-                        : size(group.summary.total)}
+                        : batchSizeText}
                     >
                       {{
                         title: () => task
@@ -568,7 +575,7 @@ const UploadPanel = defineComponent({
                           )
                           : hasActive && (
                             <TaskItemProgress
-                              value={group.summary.percent}
+                              value={group.batchSummary.percent}
                               max={100}
                               ariaLabel={`${group.name} 上传进度`}
                               tone="primary"
@@ -708,9 +715,13 @@ const UploadPanel = defineComponent({
                                         {itemTransfer?.speed && (
                                           <span class="app-font-file-size shrink-0 font-medium whitespace-nowrap text-[color-mix(in_oklab,var(--color-primary)_72%,var(--color-base-content))]">{itemTransfer.speed}</span>
                                         )}
-                                        {(itemTransfer || !item.directory) && (
-                                          <span class="app-font-file-size ui-text-muted ml-auto shrink-0 whitespace-nowrap">{itemTransfer ? itemTransfer.volumeText : size(item.size)}</span>
-                                        )}
+                                        {(itemTransfer || !item.directory)
+                                          ? (
+                                              <span class="app-font-file-size ui-text-muted ml-auto shrink-0 whitespace-nowrap">{itemTransfer ? itemTransfer.volumeText : size(item.size)}</span>
+                                            )
+                                          : (
+                                              <span class="ui-text-muted ml-auto shrink-0 whitespace-nowrap">文件夹</span>
+                                            )}
                                       </div>
                                       {item.status === 'needs-file' && <p class="text-warning mt-1.5 text-xs">{item.error || '未保存可恢复的本地来源，无法继续此任务。'}</p>}
                                       {item.status === 'queued' && item.error && <p class="ui-text-muted mt-1.5 text-xs">{item.error}</p>}
