@@ -227,13 +227,18 @@ describe('buildPreviewReleaseUrls', () => {
 })
 
 describe('resolveBuildVariant', () => {
-  it('returns undefined when no variant env vars are set', () => {
-    expect(resolveBuildVariant({}, {
+  it('returns undefined when no variant trigger env vars are set, even if auxiliary env vars exist', () => {
+    const input = {
       pkgVersion: '2.3.1',
       description: DESCRIPTION,
       homepage: HOMEPAGE,
       logoSvgSource,
-    })).toBeUndefined()
+    }
+    expect(resolveBuildVariant({}, input)).toBeUndefined()
+    expect(resolveBuildVariant({ PR_BUILD_SHA: '2a0c95ed' }, input)).toBeUndefined()
+    expect(resolveBuildVariant({ PR_BUILD_BASE_VERSION: '2.3.1' }, input)).toBeUndefined()
+    expect(resolveBuildVariant({ PR_BUILD_SHA: '2a0c95ed', PR_BUILD_BASE_VERSION: '2.3.1' }, input)).toBeUndefined()
+    expect(resolveBuildVariant({ PREVIEW_BUILD_SHA: '2a0c95ed' }, input)).toBeUndefined()
   })
 
   it('builds complete PR metadata without overriding stable update URLs', () => {
@@ -352,7 +357,7 @@ describe('resolveBuildVariant', () => {
     })).toThrow(/PR_BUILD_SHA/)
 
     expect(() => resolveBuildVariant({
-      PREVIEW_BUILD_SHA: '2a0c95e',
+      PREVIEW_BUILD_RUN_NUMBER: '0',
     }, {
       pkgVersion: '2.3.1',
       description: DESCRIPTION,

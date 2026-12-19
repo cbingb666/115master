@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { loadCurrentRelease, loadReleasePage, mergeReleases } from '../releases'
+import { loadCurrentRelease, loadPreviewRelease, loadReleasePage, mergeReleases } from '../releases'
 
 const mocks = vi.hoisted(() => ({
   cache: new Map<string, Response>(),
@@ -88,4 +88,29 @@ it('sorts the rolling preview release by updated_at when updated in place after 
   mocks.get.mockResolvedValueOnce(Response.json([next, current, preview]))
   const page = await loadReleasePage(1)
   expect(mergeReleases([], page.items).map(item => item.tag_name)).toEqual(['preview', 'v1.3.0', 'v1.2.3'])
+})
+
+it('loads the rolling preview release by tag with caching and returns undefined on 404 or error', async () => {
+  const preview = {
+    id: 99,
+    tag_name: 'preview',
+    published_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-03-05T12:00:00Z',
+    html_url: 'https://github.com/cbingb666/115master/releases/tag/preview',
+    draft: false as const,
+    prerelease: true,
+    body: '当前预览版本为 `v1.3.1-canary.5`',
+  }
+  mocks.get.mockResolvedValueOnce(new Response(null, { status: 404 }))
+  expect(await loadPreviewRelease()).toBeUndefined()
+
+  mocks.get.mockResolvedValueOnce(Response.json(preview))
+  expect(await loadPreviewRelease()).toEqual(preview)
+  expect(await loadPreviewRelease()).toEqual(preview)
+  expect(mocks.get).toHaveBeenCalledTimes(2)
+  expect(mocks.get).toHaveBeenLastCalledWith('https://api.github.com/repos/cbingb666/115master/releases/tags/preview', {
+    credentials: 'omit',
+    redirect: 'error',
+    signal: expect.any(AbortSignal),
+  })
 })

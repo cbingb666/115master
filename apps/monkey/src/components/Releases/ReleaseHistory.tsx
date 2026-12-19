@@ -8,8 +8,8 @@ import { ABOUT_RELEASES } from '@/components/Preferences/aboutLinks'
 import { usePreferencesDialogState } from '@/components/Preferences/dialog'
 import { I, Icon } from '@/icons'
 import { ReleaseBody, releaseDate, sourceLink } from './ReleaseBody'
-import { loadReleasePage, mergeReleases } from './releases'
-import { isCurrentRelease, isPreviewRelease, releaseLabel } from './version'
+import { loadPreviewRelease, loadReleasePage, mergeReleases } from './releases'
+import { isCurrentRelease, isPreviewRelease, isPreviewVersion, releaseLabel } from './version'
 
 export const ReleaseHistory = defineComponent({
   name: 'ReleaseHistory',
@@ -17,6 +17,7 @@ export const ReleaseHistory = defineComponent({
     const desktop = useMediaQuery('(min-width: 640px)')
     const previous = usePreferencesDialogState().preferPreviousRelease.value
     const runningVersion = GM_info?.script?.version || PKG.version
+    const previewChannel = isPreviewVersion(runningVersion)
     const container = shallowRef<HTMLElement>()
     const footer = shallowRef<HTMLElement>()
     const items = shallowRef<Release[]>([])
@@ -62,7 +63,11 @@ export const ReleaseHistory = defineComponent({
       try {
         const result = await loadReleasePage(page, refresh, listId)
         listId = result.listId
-        items.value = mergeReleases(page === 1 ? [] : items.value, result.items)
+        const previewItem = page === 1 && previewChannel && !result.items.some(isPreviewRelease)
+          ? await loadPreviewRelease(refresh)
+          : undefined
+        const incoming = previewItem ? [previewItem, ...result.items] : result.items
+        items.value = mergeReleases(page === 1 ? [] : items.value, incoming)
         nextPage.value = result.more ? page + 1 : null
         if (refresh && expanded.value && !items.value.some(item => item.id === expanded.value))
           expanded.value = undefined

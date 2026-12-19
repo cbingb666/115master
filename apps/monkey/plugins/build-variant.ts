@@ -223,14 +223,9 @@ export function resolveBuildVariant(
 ): BuildVariantMetadata | undefined {
   const hasPrEnv = Boolean(
     env.PR_BUILD_NUMBER?.trim()
-    || env.PR_BUILD_RUN_NUMBER?.trim()
-    || env.PR_BUILD_SHA?.trim()
-    || env.PR_BUILD_BASE_VERSION?.trim(),
+    || env.PR_BUILD_RUN_NUMBER?.trim(),
   )
-  const hasPreviewEnv = Boolean(
-    env.PREVIEW_BUILD_RUN_NUMBER?.trim()
-    || env.PREVIEW_BUILD_SHA?.trim(),
-  )
+  const hasPreviewEnv = Boolean(env.PREVIEW_BUILD_RUN_NUMBER?.trim())
 
   if (!hasPrEnv && !hasPreviewEnv)
     return undefined

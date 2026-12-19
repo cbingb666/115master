@@ -4,6 +4,7 @@ import type { VNode } from 'vue'
 import type { PreferenceSection } from '../sections'
 import { ModalHost, PopupHost } from '@115master/ui'
 import { findByRole, findByText, getByLabelText, getByRole, queryByRole } from '@testing-library/dom'
+import dayjs from 'dayjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, Fragment, h, nextTick, ref } from 'vue'
 import PKG from '@/../package.json'
@@ -835,12 +836,43 @@ describe('release history', () => {
     await findByRole(root, 'article', { name: `${tag} 发布说明` })
     const previewRow = getByRole(root, 'button', { name: '预览版' })
     const stableRow = getByRole(root, 'button', { name: tag })
+    const previewTime = previewRow.querySelector('time')
 
     expect(previewRow.textContent).toContain('预发布')
-    expect(previewRow.textContent).toContain('2026.01.05')
+    expect(previewTime?.getAttribute('datetime')).toBe(preview.updated_at)
+    expect(previewTime?.textContent).toBe(dayjs(preview.updated_at).format('YYYY.MM.DD'))
     expect(previewRow.textContent).not.toContain('当前版本')
     expect(previewRow.textContent).not.toContain('当前通道')
     expect(stableRow.textContent).toContain('当前版本')
+  })
+
+  it('pins and expands the rolling preview release when it lives on a later page for preview users and deduplicates on scroll', async () => {
+    userscript.version = '2.3.2-canary.42'
+    const preview = {
+      id: 99,
+      tag_name: 'preview',
+      draft: false as const,
+      prerelease: true,
+      body: '当前预览版本为 `v2.3.2-canary.42`',
+      published_at: '2025-12-01T00:00:00Z',
+      updated_at: '2026-01-05T00:00:00Z',
+      html_url: `${PKG.homepage}/releases/tag/preview`,
+    }
+    const loadPage = vi.spyOn(releases, 'loadReleasePage')
+      .mockResolvedValueOnce({ items: [current, older], more: true })
+      .mockResolvedValueOnce({ items: [preview], more: false })
+    const loadPreview = vi.spyOn(releases, 'loadPreviewRelease').mockResolvedValueOnce(preview)
+
+    const root = mountPreferences({ section: ['releases'] })
+    const notes = await findByRole(root, 'article', { name: '预览版 发布说明' })
+    expect(notes.textContent).toContain('v2.3.2-canary.42')
+    expect(loadPreview).toHaveBeenCalledWith(false)
+    expect(rowLabels(getSection(root, '发布版本'))).toEqual(['预览版', tag, older.tag_name])
+
+    nearEnd()
+    await findByText(root, '已显示全部 3 个版本')
+    expect(loadPage).toHaveBeenCalledTimes(2)
+    expect(rowLabels(getSection(root, '发布版本'))).toEqual(['预览版', tag, older.tag_name])
   })
 
   it('marks and expands the rolling preview release as current channel when running a canary preview build', async () => {

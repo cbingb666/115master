@@ -5,18 +5,20 @@ on:
     workflows: [CI]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      expected_version:
+        description: 可选：仅在同版本号显式修复时填写完整版本号（如 2.3.2-canary.12）
+        required: false
+        default: ''
+        type: string
 
 permissions:
-  contents: write
+  contents: read
   actions: read
 
-concurrency:
-  group: preview-release
-  cancel-in-progress: false
-
 jobs:
-  publish:
-    name: Publish Preview Release
+  gate:
+    name: Check Publish Eligibility
     if: >-
       github.event_name == 'workflow_dispatch'
       || (
@@ -26,40 +28,97 @@ jobs:
         && github.event.workflow_run.conclusion == 'success'
       )
     runs-on: ubuntu-latest
+    outputs:
+      should_publish: ${{ steps.gate.outputs.should_publish }}
+      target_sha: ${{ steps.gate.outputs.target_sha }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
-          fetch-depth: 0
+      - name: Enforce main ref for manual dispatch
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Preview Release can only be manually dispatched from refs/heads/main (got ${GITHUB_REF})."
+          exit 1
 
-      - name: Plan Preview Release
-        id: plan
+      - name: Evaluate Publish Eligibility
+        id: gate
         uses: actions/github-script@v8
         with:
           script: |
+            if (context.eventName === 'workflow_dispatch') {
+              core.setOutput('should_publish', 'true')
+              core.setOutput('target_sha', context.sha)
+              return
+            }
+
+            const run = context.payload.workflow_run
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              ...context.repo,
+              run_id: run.id,
+              per_page: 100,
+            })
+            const buildSucceeded = jobs.some(job => job.name === 'Build' && job.conclusion === 'success')
+            if (!buildSucceeded) {
+              core.info('CI Build job did not succeed (likely docs-only change); skipping preview release before entering publish concurrency.')
+              core.setOutput('should_publish', 'false')
+              core.setOutput('target_sha', '')
+              return
+            }
+
+            core.setOutput('should_publish', 'true')
+            core.setOutput('target_sha', run.head_sha)
+
+  publish:
+    name: Publish Preview Release
+    needs: gate
+    if: needs.gate.outputs.should_publish == 'true'
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: preview-release-publish
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.target_sha }}
+          fetch-depth: 0
+
+      - name: Preflight Live Ancestry Check
+        id: preflight
+        uses: actions/github-script@v8
+        env:
+          TARGET_SHA: ${{ needs.gate.outputs.target_sha }}
+        with:
+          script: |
             const { pathToFileURL } = require('node:url')
-            const { planPreviewRelease } = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/publish-preview-release.mjs`).href)
-            const plan = await planPreviewRelease({ github, context, core })
-            core.setOutput('should_publish', String(plan.shouldPublish))
-            core.setOutput('target_sha', plan.targetSha)
+            const { verifyPreviewCommitAncestry } = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/publish-preview-release.mjs`).href)
+            const ancestry = await verifyPreviewCommitAncestry({
+              github,
+              repo: context.repo,
+              targetSha: process.env.TARGET_SHA,
+              eventName: context.eventName,
+              core,
+            })
+            core.setOutput('should_continue', String(ancestry.eligible))
 
       - name: Setup Environment
-        if: steps.plan.outputs.should_publish == 'true'
+        if: steps.preflight.outputs.should_continue == 'true'
         uses: ./.github/actions/setup
 
       - name: Build Preview Userscript
-        if: steps.plan.outputs.should_publish == 'true'
+        if: steps.preflight.outputs.should_continue == 'true'
         env:
           PREVIEW_BUILD_RUN_NUMBER: ${{ github.run_number }}
-          PREVIEW_BUILD_SHA: ${{ steps.plan.outputs.target_sha }}
+          PREVIEW_BUILD_SHA: ${{ needs.gate.outputs.target_sha }}
         run: pnpm build
 
       - name: Publish Rolling Preview Release
         id: publish
-        if: steps.plan.outputs.should_publish == 'true'
+        if: steps.preflight.outputs.should_continue == 'true'
         uses: actions/github-script@v8
         env:
-          TARGET_SHA: ${{ steps.plan.outputs.target_sha }}
+          TARGET_SHA: ${{ needs.gate.outputs.target_sha }}
+          EXPECTED_VERSION: ${{ inputs.expected_version || '' }}
         with:
           script: |
             const { pathToFileURL } = require('node:url')
@@ -69,16 +128,18 @@ jobs:
               context,
               core,
               commitSha: process.env.TARGET_SHA,
+              expectedVersion: process.env.EXPECTED_VERSION || undefined,
             })
-            core.setOutput('version', result.version)
-            core.setOutput('release_url', result.releaseUrl)
+            core.setOutput('skipped', String(result.skipped))
+            core.setOutput('version', result.version || '')
+            core.setOutput('release_url', result.releaseUrl || '')
 
       - name: Write Job Summary
-        if: steps.plan.outputs.should_publish == 'true'
+        if: steps.preflight.outputs.should_continue == 'true' && steps.publish.outputs.skipped != 'true'
         env:
           PREVIEW_VERSION: ${{ steps.publish.outputs.version }}
           PREVIEW_URL: ${{ steps.publish.outputs.release_url }}
-          TARGET_SHA: ${{ steps.plan.outputs.target_sha }}
+          TARGET_SHA: ${{ needs.gate.outputs.target_sha }}
         run: |
           {
             echo '### 预览版发布完成'
