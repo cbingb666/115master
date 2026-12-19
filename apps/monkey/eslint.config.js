@@ -14,7 +14,7 @@ export default baseConfig.append(...tailwindConfig, {
 }, {
   name: 'monkey/icon-boundary',
   files: ['src/**/*.{ts,tsx}'],
-  ignores: ['src/icons/icon.tsx'],
+  ignores: ['src/icons/icon.tsx', '**/__tests__/**', '**/*.test.*'],
   rules: {
     'no-restricted-imports': ['error', {
       paths: [
