@@ -13,6 +13,7 @@ export interface FileViewport {
   height: number
   scrollTop: number
   scrolling: boolean
+  scrolled: boolean
 }
 
 export function captureAnchor(track: HTMLElement, top: number, bottom: number, keys: string[]): FileAnchor | undefined {

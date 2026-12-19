@@ -5,7 +5,6 @@ import type { PropType } from 'vue'
 import type { NfoPreviewState } from './useNfoPreview'
 import type { DriveEntry } from '@/app/driveHistory'
 import type { FileListHandle } from '@/components/FileList/FileList'
-import type { ViewType } from '@/components/FileViewType/FileViewType'
 import type { UploadDestination } from '@/uploads/destination'
 import { SubtitlePreview } from '@115master/player-ui'
 import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Drawer, Empty, errorFeedback, FieldGroup, FieldRow, FileName, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip, useModalMonitor, useToast } from '@115master/ui'
@@ -48,6 +47,7 @@ import UploadDropzone from '@/components/Uploads/UploadDropzone'
 import { ALL_FILES_LABEL, PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { DRIVE_VIEWS, useDriveView } from '@/gallery/useDriveView'
 import { useGalleryDirectory } from '@/gallery/useGalleryDirectory'
+import { useGalleryRows } from '@/gallery/useGalleryRows'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useAppCompact } from '@/hooks/useAppCompact'
 import { useDriveAction } from '@/hooks/useDriveAction'
@@ -1469,9 +1469,11 @@ const Drive = defineComponent({
       )
     }
 
-    const gallery = useGalleryDirectory(store, account, viewType, () => Boolean(modalActive.value || contextmenuShow.value
+    const filmOpen = ref(false)
+    const gallery = useGalleryDirectory(store, account, viewType, () => Boolean((modalActive.value && !filmOpen.value) || contextmenuShow.value
       || pathMenuShow.value || blankMenu.value || addMenuAnchor.value || layoutAnchor.value || moreOpen.value
       || search.show.value || inlineSearch.show.value || activePreview.value), props.entry?.strips)
+    const galleryRow = useGalleryRows(store, gallery, filmOpen)
 
     const entry = props.entry
     if (entry) {
@@ -1558,9 +1560,11 @@ const Drive = defineComponent({
                 key={`${account.value}:${viewType.value}:${getFilesItemId(item)}`}
                 index={index}
                 setsize={items.value.length}
-                viewType={viewType.value as ViewType}
+                viewType={viewType.value}
+                driveIcons={ordinary.value}
+                gallery={viewType.value === 'gallery' ? galleryRow(item) : undefined}
                 selectMode={selectMode.value}
-                videoPreview={viewType.value === 'gallery' ? false : videoPreview}
+                videoPreview={videoPreview}
                 videoPreviewScope={viewType.value === 'gallery' ? gallery.version.value : store.route.fullPath}
                 keyword={store.isSearch || store.query.tags ? store.query.keyword : ''}
                 search={isSearch.value}

@@ -278,3 +278,21 @@ it('同体系编号冲突、季集错位或 NFO 内含不同编号均不可代�
     expect(read).toHaveBeenCalledTimes(2)
   }
 })
+
+it('主动暂停时跨过共享目录等待，后续请求等恢复，撤权时取消等待', async () => {
+  const one = setup({ nfo: true })
+  one.read.mockResolvedValue(page([video]))
+  one.source.pause(true)
+  const result = one.source.resolve(video, one.ctx)
+  expect(one.read).not.toHaveBeenCalled()
+  one.source.pause(false)
+  expect((await result).confirmed).toBe(true)
+  expect(one.read).toHaveBeenCalledTimes(1)
+
+  const two = setup({ nfo: true })
+  two.source.pause(true)
+  const pending = two.source.resolve(video, two.ctx)
+  two.controller.abort()
+  await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+  expect(two.read).not.toHaveBeenCalled()
+})

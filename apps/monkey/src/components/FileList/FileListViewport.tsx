@@ -513,7 +513,7 @@ const FileListViewport = defineComponent({
         setWidth(nextWidth)
     })
     const viewportHeight = shallowRef(window.innerHeight)
-    function publishViewport() {
+    function publishViewport(scrolled = false) {
       const scroll = props.getScrollElement?.()
       if (!scroll || !props.active)
         return
@@ -529,9 +529,10 @@ const FileListViewport = defineComponent({
         scrollTop: scroll.scrollTop,
         height,
         scrolling: scrolling.value,
+        scrolled: scrolled && !restoring,
       })
     }
-    watch([track, scrolling, margin, galleryHeight, () => props.bottomBar, () => props.active, () => props.items.length, () => props.onViewport], publishViewport, { flush: 'post' })
+    watch([track, scrolling, margin, galleryHeight, () => props.bottomBar, () => props.active, () => props.items.length, () => props.onViewport], () => publishViewport(), { flush: 'post' })
     useResizeObserver(scrollElement, () => {
       updateMargin()
       publishViewport()
@@ -547,7 +548,7 @@ const FileListViewport = defineComponent({
         return
       const currentOffset = virtualizer().scrollOffset ?? props.getScrollElement?.()?.scrollTop ?? window.scrollY
       lastScrollOffset = currentOffset
-      publishViewport()
+      publishViewport(true)
       if (paused.value) {
         if (currentOffset === offset)
           return

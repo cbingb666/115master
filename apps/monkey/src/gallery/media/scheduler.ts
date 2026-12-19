@@ -155,6 +155,19 @@ export function createGalleryScheduler<Meta = unknown>({ update, sourceUrl: mast
     }
   }
 
+  function forget(scope: string) {
+    if (batches.delete(scope)) {
+      for (const [key, row] of records) {
+        if (key !== rowKey(scope, row.input))
+          continue
+        if (visible.delete(key))
+          update(row.input.id, undefined)
+        row.dispose()
+        records.delete(key)
+      }
+    }
+  }
+
   function retry(id: string) {
     const row = [...visible.values()].find(item => item.input.id === id)
     if (row?.snapshot().retryable) {
@@ -231,6 +244,7 @@ export function createGalleryScheduler<Meta = unknown>({ update, sourceUrl: mast
 
   return {
     viewport,
+    forget,
     retry,
     openImage,
     rejectPicture,

@@ -49,7 +49,7 @@
 
 .gallery-scene {
   position: absolute;
-  z-index: -1;
+  z-index: var(--ui-z-under);
   right: 0;
   width: 45%;
   height: 100%;
@@ -237,10 +237,10 @@
   aspect-ratio: 16 / 9;
   border-radius: 6px;
   overflow: hidden;
-  scroll-snap-align: start;
 }
 
 [data-gallery-picture] {
+  scroll-snap-align: start;
   cursor: pointer;
   color: white;
 }

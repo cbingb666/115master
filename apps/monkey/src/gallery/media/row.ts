@@ -63,6 +63,14 @@ export class PreviewRow<Meta> {
     this.close()
   }
 
+  dispose() {
+    this.cancel()
+    if (this.poster)
+      this.images.remove(this.poster)
+    for (const item of this.items)
+      this.images.remove(item.url)
+  }
+
   close() {
     this.stream?.close()
     this.stream = undefined

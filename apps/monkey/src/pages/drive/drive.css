@@ -311,12 +311,6 @@
   .gallery-skeleton[data-paused] .skeleton::after {
     animation-play-state: paused;
   }
-
-  @media (prefers-reduced-motion: reduce) {
-    .skeleton::after {
-      animation: none;
-    }
-  }
 }
 
 .drive-page__header[data-mobile-gallery] {

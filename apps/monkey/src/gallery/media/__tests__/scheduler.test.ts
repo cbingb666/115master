@@ -254,3 +254,21 @@ it('补图阶段的网盘配图取址和正文同轮，转码清单仍扣首轮'
   expect(scheduler.budget()?.extra.received).toBe(10)
   expect(state('a')?.items).toHaveLength(5)
 })
+
+it('淘汰目录时一并释放旧资源，不影响当前目录同 ID 的图片与额度', async () => {
+  const revoke = vi.spyOn(URL, 'revokeObjectURL')
+  const row = video('a', 5)
+  show([row])
+  await vi.advanceTimersByTimeAsync(150)
+  const first = state('a')!.items
+  show([row], { scope: 'two' })
+  await vi.advanceTimersByTimeAsync(150)
+  const current = state('a')!.items
+  const batch = scheduler.budget()
+  scheduler.forget('one')
+  for (const item of first)
+    expect(revoke).toHaveBeenCalledWith(item.url)
+  expect(revoke).toHaveBeenCalledTimes(5)
+  expect(state('a')?.items).toEqual(current)
+  expect(scheduler.budget()).toBe(batch)
+})

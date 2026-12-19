@@ -137,6 +137,7 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
       },
       onReady(api) {
         viewer = api
+        data().onViewerChange?.(true)
         signal?.addEventListener('abort', api.destroy, { once: true })
         modal.open({ close: api.close, element: api.element })
         void display(api)
@@ -147,6 +148,7 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
           signal?.removeEventListener('abort', viewer.destroy)
         request?.abort()
         modal.settle()
+        data().onViewerChange?.(false)
         retry.onclick = null
         viewer = undefined
         slides = []

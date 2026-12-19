@@ -19,6 +19,7 @@ export function untilAbort<T>(value: Promise<T>, signal: AbortSignal): Promise<T
 export function sourceClock() {
   let pausedAt: number | undefined
   let elapsedPause = 0
+  const isPaused = () => pausedAt !== undefined
   const now = () => (pausedAt ?? Date.now()) - elapsedPause
   const checks = new Set<() => void>()
   function pause(value: boolean) {
@@ -39,7 +40,20 @@ export function sourceClock() {
       if (pausedAt === undefined)
         timer = setTimeout(() => timeout.abort(new SourceError('unavailable')), Math.max(0, end - now()))
     }
-    if (now() >= end || pausedAt !== undefined)
+    while (isPaused()) {
+      let resume!: () => void
+      const pending = new Promise<void>((resolve) => {
+        resume = resolve
+        checks.add(resume)
+      })
+      try {
+        await untilAbort(pending, active)
+      }
+      finally {
+        checks.delete(resume)
+      }
+    }
+    if (now() >= end)
       throw new SourceError('unavailable')
     checks.add(check)
     check()

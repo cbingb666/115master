@@ -1,10 +1,51 @@
-import type { Ref } from 'vue'
+import type { InjectionKey, Ref } from 'vue'
 import type { DriveView } from './useDriveView'
 import type { FileViewport } from '@/components/FileList/anchor'
 import type { DriveStore } from '@/store/driveList'
 import { useDocumentVisibility } from '@vueuse/core'
-import { computed, onScopeDispose, shallowRef, watch } from 'vue'
+import { computed, hasInjectionContext, inject, onScopeDispose, shallowRef, watch } from 'vue'
 import { getFilesItemId } from '@/utils/filesItem'
+
+export const galleryVersionsKey: InjectionKey<ReturnType<typeof createGalleryVersions>> = Symbol('galleryVersions')
+
+/** 同一目录可有多个历史页。分页、排序和筛选共用一份文件版本记录。 */
+export function createGalleryVersions() {
+  const directories = new Map<string, { known: Map<string, string>, total?: number, revision: number }>()
+  let serial = 0
+  function update(store: DriveStore, account: string) {
+    const key = JSON.stringify([account, store.nav.cid])
+    const directory = directories.get(key) ?? { known: new Map<string, string>(), revision: 0, total: undefined }
+    const { known, total } = directory
+    const { query, items } = store
+    const unfiltered = !query.type && !query.suffix && !query.star && !query.keyword && !query.date
+    let changed = unfiltered && total !== undefined && total !== store.total
+    if (unfiltered)
+      directory.total = store.total
+    for (const item of items) {
+      const id = getFilesItemId(item)
+      const next = JSON.stringify([item.n, item.sha, item.tu, item.s, item.pc])
+      if (known.has(id) && known.get(id) !== next)
+        changed = true
+      known.set(id, next)
+    }
+    if (unfiltered && items.length === store.total && known.size > items.length) {
+      const ids = new Set(items.map(getFilesItemId))
+      for (const id of known.keys()) {
+        if (!ids.has(id))
+          known.delete(id)
+      }
+      changed = true
+    }
+    if (!directory.revision || changed)
+      directory.revision = ++serial
+    directories.delete(key)
+    directories.set(key, directory)
+    if (directories.size > 8)
+      directories.delete(directories.keys().next().value!)
+    return directory.revision
+  }
+  return { update, clear: () => directories.clear() }
+}
 
 export function useGalleryDirectory(store: DriveStore, account: Ref<string>, view: Ref<DriveView>, blocked: () => boolean, strips = new Map<string, number>()) {
   const viewport = shallowRef<FileViewport>()
@@ -21,47 +62,20 @@ export function useGalleryDirectory(store: DriveStore, account: Ref<string>, vie
   const scrollTop = computed(() => viewport.value?.scrollTop ?? 0)
   const height = computed(() => viewport.value?.height ?? 0)
   const scrolling = computed(() => viewport.value?.scrolling ?? false)
+  const scrolled = shallowRef(0)
   const revision = shallowRef(0)
   const version = computed(() => JSON.stringify([account.value, cid.value, revision.value]))
 
-  /** 分页与排序仅改变窗口。只用已知文件的变动或完整快照的增删判定目录失效。 */
-  const known = new Map<string, string>()
-  let total: number | undefined
-  watch([account, cid], () => {
-    strips.clear()
-    known.clear()
-    total = undefined
-    revision.value++
-  }, { flush: 'sync' })
+  const versions = (hasInjectionContext() ? inject(galleryVersionsKey, undefined) : undefined) ?? createGalleryVersions()
+  watch([account, cid], () => strips.clear(), { flush: 'sync' })
   watch(account, (_, previous) => {
     if (previous)
       store.selection.clear()
   }, { flush: 'sync' })
-  watch([items, () => store.loading], ([files, loading]) => {
-    if (loading || store.error || store.nav.area !== 'all' || store.query.tags)
-      return
-    const unfiltered = !store.query.type && !store.query.suffix && !store.query.star && !store.query.keyword && !store.query.date
-    let changed = unfiltered && total !== undefined && total !== store.total
-    if (unfiltered)
-      total = store.total
-    for (const item of files) {
-      const id = getFilesItemId(item)
-      const next = JSON.stringify([item.n, item.tu, item.s, item.pc])
-      if (known.has(id) && known.get(id) !== next)
-        changed = true
-      known.set(id, next)
-    }
-    if (unfiltered && files.length === total && known.size > files.length) {
-      const ids = new Set(files.map(getFilesItemId))
-      for (const id of known.keys()) {
-        if (!ids.has(id))
-          known.delete(id)
-      }
-      changed = true
-    }
-    if (changed)
-      revision.value++
-  }, { immediate: true })
+  watch([items, active, account, cid], () => {
+    if (active.value && !store.error)
+      revision.value = versions.update(store, account.value)
+  }, { immediate: true, flush: 'sync' })
 
   const controller = shallowRef(new AbortController())
   watch([active, version], ([enabled]) => {
@@ -87,6 +101,11 @@ export function useGalleryDirectory(store: DriveStore, account: Ref<string>, vie
     dragging,
     strips,
     signal: computed(() => controller.value.signal),
-    onViewport: (next: FileViewport) => viewport.value = next,
+    scrolled,
+    onViewport(next: FileViewport) {
+      if (next.scrolled && viewport.value && next.scrollTop !== viewport.value.scrollTop)
+        scrolled.value++
+      viewport.value = next
+    },
   }
 }

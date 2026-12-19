@@ -1,6 +1,6 @@
 import type { FunctionalComponent } from 'vue'
 import type { DriveView } from '@/gallery/useDriveView'
-import { Skeleton } from '@115master/ui'
+import { Skeleton, useReducedMotion } from '@115master/ui'
 import { defineComponent, shallowRef } from 'vue'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 
@@ -22,8 +22,9 @@ const GallerySkeleton = defineComponent({
   setup(props) {
     const row = shallowRef<HTMLElement>()
     const visible = useViewportVisibility(row)
+    const reduced = useReducedMotion()
     return () => (
-      <div ref={row} class="gallery-skeleton even:bg-base-content/[0.03] grid items-center gap-x-3 overflow-hidden" style={{ height: `${props.height}px` }} data-paused={!props.active || !visible.value || undefined}>
+      <div ref={row} class="gallery-skeleton even:bg-base-content/[0.03] grid items-center gap-x-3 overflow-hidden" style={{ height: `${props.height}px` }} data-paused={!props.active || !visible.value || reduced.value || undefined}>
         <Skeleton class="gallery-skeleton__cover aspect-video w-full" />
         <div class="flex min-w-0 flex-col gap-3">
           <Skeleton shape="line" class={['h-4', LIST_SKELETON_WIDTHS[props.index % LIST_SKELETON_WIDTHS.length]]} />
