@@ -44,10 +44,11 @@ const UploadDialog = defineComponent({
     'follow': () => true,
     'submit': () => true,
     'check': () => true,
+    'closed': () => true,
   },
   setup(props, { emit }) {
     return () => (
-      <Dialog open={props.open} title="上传" size="lg" closeOnEscape={!props.submitting} closeOnBackdrop={!props.submitting} closeOnSwipe={!props.submitting} onUpdate:open={open => emit('update:open', open)}>
+      <Dialog open={props.open} title="上传" size="lg" closeOnEscape={!props.submitting} closeOnBackdrop={!props.submitting} closeOnSwipe={!props.submitting} onUpdate:open={open => emit('update:open', open)} onClosed={() => emit('closed')}>
         {{
           default: () => (
             <ToastContainer>

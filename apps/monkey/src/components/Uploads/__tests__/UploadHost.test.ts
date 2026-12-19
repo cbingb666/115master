@@ -684,7 +684,13 @@ it('opens the upload dialog directly without opening the task panel first, conne
   button(dialog(), '上传（1）').click()
   await vi.waitFor(() => expect(mocks.enqueue).toHaveBeenCalledWith(selected, '42', '全部文件 / 工作'))
   await vi.waitFor(() => expect(uploads.dialogOpen.value).toBe(false))
-  expect(uploads.open.value).toBe(true)
+  await vi.waitFor(() => expect(uploads.open.value).toBe(true))
+
+  // Reopening the upload dialog from the task panel immediately after direct submit must work cleanly.
+  await vi.waitFor(() => expect(taskUploadButton()).not.toBeNull())
+  taskUploadButton()!.click()
+  await vi.waitFor(() => expect(uploads.dialogOpen.value).toBe(true))
+  await vi.waitFor(() => expect(dialog()).toBeDefined())
 })
 
 it('switches the task panel from 已取消 to 进行中 immediately after submitting a new upload from the dialog', async () => {

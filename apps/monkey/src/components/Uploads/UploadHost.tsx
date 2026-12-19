@@ -32,6 +32,7 @@ const UploadHost = defineComponent({
     let selection = 0
     let inputSelection = 0
     let feedbackId = 0
+    let openPanelAfterClose = false
     const panelFeedback = shallowRef<UploadFeedback | null>(null)
     const dialogFeedback = shallowRef<UploadFeedback | null>(null)
     const destination = createDestination(uploads.location.current)
@@ -61,6 +62,7 @@ const UploadHost = defineComponent({
       destination.reset()
       dialogFeedback.value = null
       if (value) {
+        openPanelAfterClose = false
         if (uploads.ready.value)
           uploads.error.value = ''
         else if (uploads.error.value)
@@ -124,6 +126,13 @@ const UploadHost = defineComponent({
       uploads.dialogOpen.value = open
     }
 
+    function handleDialogClosed() {
+      if (!openPanelAfterClose)
+        return
+      openPanelAfterClose = false
+      uploads.open.value = true
+    }
+
     function append(selected: readonly UploadEntry[]) {
       if (!selected.length)
         return
@@ -152,8 +161,9 @@ const UploadHost = defineComponent({
       submitting.value = false
       if (result) {
         uploads.error.value = ''
+        if (!uploads.open.value)
+          openPanelAfterClose = true
         closeUpload(false)
-        uploads.open.value = true
       }
     }
 
@@ -281,6 +291,7 @@ const UploadHost = defineComponent({
           onFollow={destination.reset}
           onSubmit={submit}
           onCheck={check}
+          onClosed={handleDialogClosed}
         />
         <input ref={files} type="file" multiple class="hidden" aria-label="选择上传文件" onChange={changed} />
       </>
