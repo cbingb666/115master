@@ -864,3 +864,38 @@ it('长廊等待限流结束才启用重试按钮，切换资料时清理等待'
   expect(button.disabled).toBe(false)
   expect(vi.getTimerCount()).toBe(timers)
 })
+
+it.each([0, 1000])('长廊重试在 %i ms 后补图，连按仍落在原按钮，保留已就绪图片', async (delay) => {
+  vi.useFakeTimers()
+  const onClick = vi.fn()
+  const onRetry = vi.fn()
+  const first = { id: 'first', src: 'blob:first' }
+  const gallery = reactive<GalleryRowData>({ onRetry, pictures: [first], message: '资料暂时不可用' })
+  const root = mountItem({ viewType: 'gallery', gallery, onClick })
+  const strip = root.querySelector('[data-gallery-strip]')!
+  const picture = strip.querySelector('[data-gallery-picture]')!
+  const button = strip.querySelector<HTMLButtonElement>('button:not([data-gallery-picture])')!
+  button.focus()
+  button.click()
+  gallery.onRetry = undefined
+  gallery.message = undefined
+  gallery.loading = 4
+  await nextTick()
+  await vi.advanceTimersByTimeAsync(delay)
+  const next = { id: 'next', src: 'blob:next' }
+  gallery.pictures = delay ? [first, next] : [next, first]
+  gallery.loading = delay ? 3 : 0
+  await vi.advanceTimersByTimeAsync(150)
+
+  expect(document.activeElement === button).toBe(true)
+  expect(button.getAttribute('aria-disabled')).toBe('true')
+  expect(strip.querySelector('[data-gallery-image="first"]')).toBe(picture)
+  document.activeElement!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  expect(onRetry).toHaveBeenCalledOnce()
+  expect(onClick).not.toHaveBeenCalled()
+
+  gallery.loading = 0
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(button.isConnected).toBe(false)
+  expect(strip.querySelectorAll('[data-gallery-picture]')).toHaveLength(2)
+})
