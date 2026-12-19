@@ -752,6 +752,33 @@ describe('长廊', () => {
       .toEqual(['Coast.zh.srt', 'Coast.en', '.env', 'coast.zh.ass', 'Coast.zh'])
   })
 
+  it('追加带点目录或无后缀文件后，逐级恢复冲突的名称', () => {
+    const files = ['夏日.2026.mp4', 'README.txt.bak.old', 'README.txt.bak', 'README.txt']
+      .map((n, i) => ({ ...data, n, fid: String(i) }))
+    expect([...galleryFileNames(files).values()]).toEqual(['夏日.2026', 'README.txt.bak', 'README.txt', 'README'])
+    const appended: Share.Entity.FilesItem[] = [
+      ...files,
+      { ...data, n: 'readme', fid: '4' },
+      { ...data, fc: 0, n: '夏日.2026', cid: '5' },
+    ]
+    expect([...galleryFileNames(appended).values()]).toEqual(appended.map(item => item.n))
+  })
+
+  it('真重名保留各自原名，恢复后仍能识别同名备份', () => {
+    const files = ['Note.txt', 'Note.txt', 'Note.txt.bak'].map((n, i) => ({ ...data, n, fid: String(i) }))
+    expect([...galleryFileNames(files).values()]).toEqual(['Note.txt', 'Note.txt', 'Note.txt.bak'])
+  })
+
+  it.each(['S01E08.2160p.zh', 'S01E09.v2.en', 'S01E10.v2.zh.ass'])('中间省略时保留字幕的 %s', (tail) => {
+    const filename = `North.Tide.Winter.Returning.From.South.${tail}`
+    const n = tail.endsWith('.ass') ? filename : `${filename}.srt`
+    const root = mountItem({ viewType: 'gallery', data: { ...data, n }, gallery: { filename } })
+    const name = root.querySelector('.app-file-name')!
+    expect(name.getAttribute('title')).toBe(n)
+    expect(name.textContent).toBe(filename)
+    expect(Array.from(name.children).slice(1).map(part => part.textContent).join('')).toBe(tail)
+  })
+
   it('禁用旧单帧和悬停预热，保留文件打开和键盘入口', async () => {
     vi.useFakeTimers()
     const onClick = vi.fn()
