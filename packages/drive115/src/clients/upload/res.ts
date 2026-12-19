@@ -75,16 +75,6 @@ export interface StsToken {
   Expiration: string
 }
 
-/** getuploadinfo.php 返回的 OSS 上传配置 */
-export interface UploadInfo {
-  /** OSS endpoint，如 oss-cn-shenzhen.aliyuncs.com */
-  endpoint: string
-  /** OSS bucket 名称 */
-  bucket: string
-  /** 获取 token 的 URL */
-  gettokenurl: string
-}
-
 /** OSS 分片上传状态 */
 export interface PartState {
   partNumber: number

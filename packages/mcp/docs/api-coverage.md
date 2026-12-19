@@ -1,6 +1,6 @@
 # Drive115 API 覆盖
 
-下表逐项列出 Drive115 各领域客户端的 102 个公开方法（不含构造函数），以及它们对应的 MCP 入口。工具参数使用 JSON 对象，文件、目录和回收站 ID 使用字符串，以保留完整精度。批量工具接收数组，由服务端转换为 115 请求格式。
+下表逐项列出 Drive115 各领域客户端的 98 个公开方法（不含构造函数），以及它们对应的 MCP 入口。工具参数使用 JSON 对象，文件、目录和回收站 ID 使用字符串，以保留完整精度。批量工具接收数组，由服务端转换为 115 请求格式。
 
 ## 文件、目录和回收站
 
@@ -71,21 +71,20 @@
 
 ## 云下载
 
-| Drive115 方法                           | MCP 入口                                      |
-| --------------------------------------- | --------------------------------------------- |
-| `offline.getOfflineSpace`               | `offline_space`，也用于在服务端取得签名       |
-| `offline.getOfflineGetQuotaPackageInfo` | `offline_quota`                               |
-| `offline.getOfflineDownloadPath`        | `offline_paths`                               |
-| `offline.getOfflineTaskLists`           | `offline_tasks`                               |
-| `offline.postOfflineTaskLists`          | `offline_tasks_legacy`，签名由服务端取得      |
-| `offline.postOfflineAddUrl`             | `offline_add_url`                             |
-| `offline.postOfflineAddUrls`            | `offline_add_urls`                            |
-| `offline.getOfflineTorrent`             | `offline_torrent_info`                        |
-| `offline.postOfflineTorrent`            | 兼容旧调用的别名，对应 `offline_torrent_info` |
-| `offline.postOfflineAddTaskBt`          | `offline_add_torrent`                         |
-| `offline.postOfflineTaskRestart`        | 暂未提供 MCP 工具                             |
-| `offline.postOfflineTaskDel`            | `offline_delete_tasks`                        |
-| `offline.postOfflineTaskClear`          | `offline_clear_tasks`，签名由服务端取得       |
+| Drive115 方法                           | MCP 入口                                 |
+| --------------------------------------- | ---------------------------------------- |
+| `offline.getOfflineSpace`               | `offline_space`，也用于在服务端取得签名  |
+| `offline.getOfflineGetQuotaPackageInfo` | `offline_quota`                          |
+| `offline.getOfflineDownloadPath`        | `offline_paths`                          |
+| `offline.getOfflineTaskLists`           | `offline_tasks`                          |
+| `offline.postOfflineTaskLists`          | `offline_tasks_legacy`，签名由服务端取得 |
+| `offline.postOfflineAddUrl`             | `offline_add_url`                        |
+| `offline.postOfflineAddUrls`            | `offline_add_urls`                       |
+| `offline.getOfflineTorrent`             | `offline_torrent_info`                   |
+| `offline.postOfflineAddTaskBt`          | `offline_add_torrent`                    |
+| `offline.postOfflineTaskRestart`        | 暂未提供 MCP 工具                        |
+| `offline.postOfflineTaskDel`            | `offline_delete_tasks`                   |
+| `offline.postOfflineTaskClear`          | `offline_clear_tasks`，签名由服务端取得  |
 
 ## 标签与账号信息
 
@@ -117,9 +116,6 @@
 | `upload.account`             | `files_upload` 的上传账号核对                             |
 | `upload.initialize`          | `files_upload` 的分片上传初始化                           |
 | `upload.initUpload`          | 简易上传协议内部初始化                                    |
-| `upload.getToken`            | 旧版凭证接口，分片上传通过 `credentials` 获取凭证         |
-| `upload.getUploadInfo`       | 旧版 OSS 配置接口，分片上传通过 `initialize` 获取对象配置 |
-| `upload.resumeUpload`        | 旧版恢复接口，`files_upload` 使用断点标识继续分片上传     |
 | `upload.buildOssParams`      | 简易上传协议的表单参数助手                                |
 | `upload.upload`              | Drive115 简易上传入口，对应高层工具 `files_upload`        |
 

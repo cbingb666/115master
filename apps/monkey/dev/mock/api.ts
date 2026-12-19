@@ -392,7 +392,6 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
     return Core.normalizeResponse<Api.OfflineApi.Res.OfflineTaskClear>({ state: true })
   })
   api.offline.getOfflineTorrent = params => perform(() => success({ state: true, info_hash: params.sha1, torrent_name: '本地模拟种子', file_size: 18297, file_count: 1, torrent_filelist_web: [{ path: '模拟视频.mp4', size: 18297, wanted: 1 }] } satisfies Api.OfflineApi.Res.OfflineTorrent))
-  api.offline.postOfflineTorrent = params => api.offline.getOfflineTorrent(params)
   api.offline.postOfflineAddTaskBt = params => perform(() => {
     const task = addTask(`magnet:?xt=urn:btih:${params.info_hash}`, params.wp_path_id ?? '0')
     return success({ info_hash: task.info_hash })

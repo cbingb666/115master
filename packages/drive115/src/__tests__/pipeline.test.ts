@@ -73,7 +73,7 @@ describe('jSON 接口响应边界', () => {
     (drive: Drive115) => drive.image.getFilesImage({ pickcode: 'example' }),
     (drive: Drive115) => drive.video.getFilesVideo({ pickcode: 'example', share_id: '', local: '' }),
     (drive: Drive115) => drive.auth.getCaptchaSign(),
-    (drive: Drive115) => drive.upload.getUploadInfo({ userid: '1' }),
+    (drive: Drive115) => drive.upload.initUpload({ userid: '1', filename: 'example.txt', filesize: 1, target: 'U_1_0' }),
     (drive: Drive115) => drive.upload.credentials(),
   ]
 
