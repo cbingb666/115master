@@ -70,7 +70,7 @@
 
 ## 下载链接
 
-`files_download`、`files_download_pro`、`files_download_web` 保留链接接口，返回 `accessScope: "mcp-host"` 的本机短期代理链接。获取上游链接和实际传输使用一致的 User-Agent；所需下载 Cookie 由服务端保管，不会进入聊天。链接最长有效 5 分钟，且不超过上游认证期限。
+`files_download`、`files_download_pro`、`files_download_web` 与 `archive_download_file` 保留链接接口，均返回 `accessScope: "mcp-host"` 的本机短期代理链接。获取上游链接和实际传输使用一致的 User-Agent；所需下载 Cookie 由服务端保管，不会进入聊天。链接最长有效 5 分钟，且不超过上游认证期限。
 
 保持 MCP 服务运行，在同一台电脑访问，支持单段 HTTP Range 和 HEAD。跨设备直接打开 `127.0.0.1` 链接不可用；AI 下载优先使用 `files_download_to`。不要把链接当永久地址。
 

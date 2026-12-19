@@ -27,7 +27,7 @@ https://github.com/user-attachments/assets/28da651a-f960-46c6-b386-74f6722be092
    - 如果使用 Chrome 138 及以上版本，在脚本猫的详情页开启 **允许运行用户脚本**。
    - 如果使用 Chrome 130 至 137，在扩展程序页面开启 **开发者模式**。
 3. 打开 [115Master 安装链接](https://github.com/cbingb666/115master/releases/latest/download/115master.user.js)。在脚本猫中确认安装。
-4. 打开或刷新 [115 网盘文件列表](https://115.com/storage/allfiles?cid=0&mode=wangpan)。页面右下角出现 **进入 Space** 按钮，表示脚本已生效。
+4. 打开或刷新 [115 网盘文件列表](https://115.com/storage/allfiles?cid=0&mode=wangpan)。页面右下角出现 **进入 Space** 按钮，表示脚本已生效；新版 115 页面可通过该浮窗进入 [115Master Space](https://115.com/web/lixian/master/#/drive) 使用文件管理与 XPlayer。
 
 115Master 也支持 115 浏览器 35 及以上版本，但**可能无法获得最佳体验**。
 
@@ -37,12 +37,13 @@ https://github.com/user-attachments/assets/28da651a-f960-46c6-b386-74f6722be092
 
 ### XPlayer 视频播放器
 
-在 115 官方文件列表中点击视频文件名，即可在新标签页中打开 XPlayer。
+在 [115Master Space](https://115.com/web/lixian/master/#/drive) 中点击视频，或在**旧版** 115 官方文件列表（`?ct=` / `?aid=`）中点击视频文件名，即可打开 XPlayer。
 
 - 原画播放（Ultra）
 - 进度条悬停与拖动预览
 - 支持多种视频格式，详见[播放格式](#xplayer-播放格式)
 - 倍速播放、画中画、画面缩放与平移
+- 单帧截图、快速录制 GIF 与 A-B 片段截取
 - 色彩调整与人像美颜
 - 未转码视频加速转码
 - 调用本地 [IINA](https://iina.io/) 播放器（仅 macOS，需安装）
@@ -77,7 +78,7 @@ https://github.com/user-attachments/assets/28da651a-f960-46c6-b386-74f6722be092
 
 ### Mod 官方页面增强
 
-增强 115 官方文件列表，补充视频封面、目录导航与下载功能。
+仅适用于**旧版** 115 官方文件列表（`?ct=` / `?aid=`），为其补充视频封面、目录导航与下载功能。新版 115 页面请通过右下角浮窗进入 115Master Space。
 
 - 视频封面
 - 标签页标题显示当前文件夹路径
@@ -107,7 +108,7 @@ MCP 服务可通过 [npm](https://www.npmjs.com/package/@115master/mcp) 安装�
 | MKV、AVI            | 支持                                                                                                                     |
 | RM、RMVB            | 支持                                                                                                                     |
 | WMV、ASF            | 支持                                                                                                                     |
-| TS、M3U8            | 支持                                                                                                                     |
+| HLS（M3U8）         | 支持（转码流）；独立 `.ts` 文件原画未启用 AvPlayer，取决于浏览器原生支持或可用转码流                                     |
 | ISO（蓝光/DVD）     | 支持未加密的光盘镜像，默认播放其中时长最长的可播放内容。暂不支持手动选择播放内容、光盘菜单、BD-J（蓝光交互功能）或解密。 |
 | 其他格式（如 WebM） | 取决于浏览器原生支持                                                                                                     |
 

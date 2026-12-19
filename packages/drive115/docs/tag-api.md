@@ -37,19 +37,21 @@ GET https://webapi.115.com/label/list?user_id=10001&offset=0&limit=11500
   "state": true,
   "code": 0,
   "message": "",
-  "total": 27,
-  "sort": "update_time",
-  "order": "desc",
-  "list": [
-    {
-      "id": "101",
-      "name": "示例标签",
-      "sort": "0",
-      "color": "#000000",
-      "update_time": 1704067200,
-      "create_time": 1704067200
-    }
-  ]
+  "data": {
+    "total": 27,
+    "sort": "update_time",
+    "order": "desc",
+    "list": [
+      {
+        "id": "101",
+        "name": "示例标签",
+        "sort": "0",
+        "color": "#000000",
+        "update_time": 1704067200,
+        "create_time": 1704067200
+      }
+    ]
+  }
 }
 ```
 
@@ -62,25 +64,25 @@ POST https://webapi.115.com/label/add_multi
 Content-Type: application/x-www-form-urlencoded
 ```
 
-支持批量创建。`name[i]` 的值格式为 `name + \x07 + color`，即 ASCII 0x07 字节作为分隔符。
+支持批量创建。`name[i]` 的值格式为 `name + \x07 + color`，即 ASCII 0x07 字节作为分隔符；无色标签（`LabelColor.Blank`，前端哨兵值 `#000000`）在请求中序列化为空串 `""`（即 `name[i]=标签名\x07`）。
 
-| 参数      | 类型   | 必填 | 说明                              |
-| --------- | ------ | ---- | --------------------------------- |
-| `name[0]` | string | 是   | 第一个标签，格式 `标签名\x07颜色` |
-| `name[1]` | string | 否   | 第二个标签                        |
+| 参数      | 类型   | 必填 | 说明                                                      |
+| --------- | ------ | ---- | --------------------------------------------------------- |
+| `name[0]` | string | 是   | 第一个标签，格式 `标签名\x07颜色`（无色时颜色部分为空串） |
+| `name[1]` | string | 否   | 第二个标签                                                |
 
 **颜色常量**（来自 115 官方 UI）：
 
-| 名称   | 色值      |
-| ------ | --------- |
-| Blank  | `#000000` |
-| Red    | `#FF4B30` |
-| Orange | `#F78C26` |
-| Yellow | `#FFC032` |
-| Green  | `#43BA80` |
-| Blue   | `#2670FC` |
-| Purple | `#8B69FE` |
-| Gray   | `#CCCCCC` |
+| 名称   | 色值                                             |
+| ------ | ------------------------------------------------ |
+| Blank  | `#000000`（无色哨兵值，请求中序列化为空串 `""`） |
+| Red    | `#FF4B30`                                        |
+| Orange | `#F78C26`                                        |
+| Yellow | `#FFC032`                                        |
+| Green  | `#43BA80`                                        |
+| Blue   | `#2670FC`                                        |
+| Purple | `#8B69FE`                                        |
+| Gray   | `#CCCCCC`                                        |
 
 **请求示例**:
 
@@ -109,11 +111,11 @@ name%5B0%5D=新标签%07%23FF4B30
 POST https://webapi.115.com/label/edit
 ```
 
-| 参数    | 类型   | 必填 | 说明                            |
-| ------- | ------ | ---- | ------------------------------- |
-| `id`    | string | 是   | 标签 id                         |
-| `name`  | string | 是   | 新名称                          |
-| `color` | string | 否   | 新颜色，16 进制（如 `#FF4B30`） |
+| 参数    | 类型   | 必填 | 说明                                                                              |
+| ------- | ------ | ---- | --------------------------------------------------------------------------------- |
+| `id`    | string | 是   | 标签 id                                                                           |
+| `name`  | string | 是   | 新名称                                                                            |
+| `color` | string | 否   | 新颜色，16 进制（如 `#FF4B30`）；`LabelColor.Blank`（`#000000`）序列化为空串 `""` |
 
 **请求示例**:
 
@@ -180,7 +182,7 @@ POST https://webapi.115.com/files/order
 | ------------ | ------ | ---- | --------------------------------------- |
 | `module`     | string | 是   | 固定 `label_search`                     |
 | `file_id`    | string | 是   | 标签 id                                 |
-| `fc_mix`     | string | 是   | 固定 `0`                                |
+| `fc_mix`     | int    | 否   | 目录置顶（`0` / `1`，可选）             |
 | `user_order` | string | 是   | 排序方式，如 `file_name` / `user_utime` |
 | `user_asc`   | int    | 是   | 是否升序（0/1）                         |
 
@@ -238,7 +240,7 @@ GET https://webapi.115.com/files/search?file_label=10&offset=0&limit=115
 
 ```
 删除标签 → 自动从所有已应用该标签的文件上移除
-POST /label/delete?id=xxx
+POST /label/delete  id=xxx（表单体）
 ```
 
 > 注：删除标签后，原引用该标签的文件 `fl` 字段会自动去除该 id（无需手动更新文件）。
@@ -265,5 +267,5 @@ POST /label/delete?id=xxx
 
 1. **`name[]` 中的 `\x07` 分隔符**：115 历史协议使用 ASCII 0x07（BEL）作为单字段内 name 与 color 的分隔符，URL 编码后不可见但仍是单字节。客户端实现时使用 `String.fromCharCode(7)` 拼接。
 2. **`file_label` 为空字符串**：清空所有标签，不能用 `null` 或省略。
-3. **`setFileLabels` 与 `setFilesOrder` 的复用**：115 把这两个看似无关的能力复用到 `/files/edit` 与 `/files/order`，通过参数区分场景；这是历史原因，不建议模仿。
+3. **`setFileLabels` 与 `setLabelOrder` 的复用**：115 把这两个看似无关的能力复用到 `/files/edit` 与 `/files/order`，通过参数区分场景；这是历史原因，不建议模仿。
 4. **多标签筛选**：`/files/search` 的 `file_label=id1,id2,...` 返回同时包含全部指定标签的文件；标签顺序不影响结果。

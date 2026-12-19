@@ -16,7 +16,7 @@
 
 浏览器已经登录 115 时，也可以用 `115master-mcp login --method bridge`，并在新版 115Master 用户脚本页面确认授权。两种方式选其一，详见[登录与凭据管理](authentication.md)。
 
-在实际运行 MCP 子进程的机器和系统用户下安装、登录。桌面客户端、SSH 执行环境、容器可能位于不同机器；浏览器登录和 bridge 默认要求浏览器与 MCP 在同一台机器。
+在实际运行 MCP 子进程的机器和系统用户下安装、登录。桌面客户端、SSH 执行环境、容器可能位于不同机器；独立登录页（`page`）默认要求浏览器与 MCP 在同一台机器（或通过 SSH 转发），而 `bridge` 默认使用 `--bridge-host auto`，支持同一局域网内跨设备配对（无可用局域网地址时回退本机回环），详见[局域网跨设备 bridge](authentication.md#局域网跨设备-bridge)。
 
 下面先用 `--read-only` 验证读取能力。需要完整读写工具时移除此参数；上传另需添加 `--upload-root`，下载到 MCP 主机另需添加 `--download-root`，见[文件传输工具](tools.md)。客户端配置不需要 Cookie、密码或 115 API Key。
 
