@@ -144,14 +144,69 @@ it('禁止外部实体、同名歧义、超大 NFO、未声明的下载域名', 
 
 const hit = '<div class="item"><a href="/v/demo"><span class="uid">ABC-123</span></a></div>'
 const search = (html: string) => response(`<div class="movie-list">${html}</div>`)
-function detail(url: string) {
+function detail(urls: string[], extra = '') {
   return response(`<div class="panel-block"><strong>番号:</strong><span class="value">ABC-123</span></div>
-<strong class="current-title">站点标题</strong><div class="preview-images"><a class="tile-item" href="${url}"></a></div>`)
+<strong class="current-title">站点标题</strong>${extra}
+<div class="preview-images">${urls.map(url => `<a class="tile-item" href="${url}"></a>`).join('')}</div>`)
 }
+
+const images = 'https://img.example.test'
+it.each([0, 2, 7])('索引 %i 处混入头像，保留原顺序和完整图集', async (index) => {
+  const { source, read, ctx } = setup({ online: true, frames: true })
+  const stills = ['b', 'a', 'c', 'd', 'e', 'f', 'g'].map(name => `${images}/${name}.jpg`)
+  const urls = [...stills]
+  urls.splice(index, 0, `${images}/avatars/actor.jpg`)
+  read.mockResolvedValueOnce(search(hit)).mockResolvedValueOnce(detail(urls))
+  const result = await source.resolve(video, ctx)
+  expect(result.stills.map(item => item.id)).toEqual(stills.map(url => `JavDB:${url}`))
+  expect(read).toHaveBeenCalledTimes(2)
+})
+
+it('忽略普通演员区和头像，海报与剧照各自去重尺寸变体', async () => {
+  const { source, read, ctx } = setup({ online: true })
+  const extra = `<div class="actors"><img src="${images}/person.jpg"></div><img class="video-cover" src="${images}/poster.jpg">`
+  const urls = ['poster-large', 'scene', 'scene-300x200', 'poster', 'people/Actors/person-small', 'actress/person'].map(path => `${images}/${path}.jpg`)
+  read.mockResolvedValueOnce(search(hit)).mockResolvedValueOnce(detail(urls, extra))
+  const result = await source.resolve(video, ctx)
+  expect(result.poster?.id).toBe(`JavDB:${images}/poster.jpg`)
+  expect(result.stills.map(item => item.id)).toEqual([`JavDB:${images}/scene.jpg`])
+  expect(read).toHaveBeenCalledTimes(2)
+})
+
+it('封面和候选均为头像时保留资料并确认无图', async () => {
+  const { source, read, ctx } = setup({ online: true, sites: [db] })
+  read.mockResolvedValueOnce(search(hit)).mockResolvedValueOnce(detail(
+    [`${images}/actor/person.jpg`],
+    `<img class="video-cover" src="${images}/avatar/person.jpg">`,
+  ))
+  const result = await source.resolve(video, ctx)
+  expect(result.confirmed).toBe(true)
+  expect(result.meta.movie?.title).toBe('站点标题')
+  expect(result.poster).toBeUndefined()
+  expect(result.stills).toEqual([])
+  expect(read).toHaveBeenCalledTimes(2)
+})
+
+it.each([
+  'https://unknown.example.test/avatars/person.jpg',
+  'http://img.example.test/avatars/person.jpg',
+  'https://user:pass@img.example.test/avatars/person.jpg',
+  `${images}/avatars/person.jpg?next=/other`,
+  `${images}/avatars/person.jpg#other`,
+  `${images}/avatars/person.svg`,
+])('头像路径不能绕过图床和 URL 校验，拒绝 %s 后停止查站', async (url) => {
+  const { source, read, ctx } = setup({ online: true })
+  read.mockResolvedValueOnce(search(hit)).mockResolvedValueOnce(detail([`${images}/scene.jpg`, url]))
+  const result = await source.resolve(video, ctx)
+  expect(result.confirmed).toBe(false)
+  expect(result.meta.status).toBe('unavailable')
+  expect(result.stills).toEqual([])
+  expect(read).toHaveBeenCalledTimes(2)
+})
 
 it('匿名按编号精确查询、详情和获准图床，保留本地资料，确认坏图才继续', async () => {
   const { source, read, ctx } = local('<movie><title>本地标题</title></movie>')
-  read.mockResolvedValueOnce(search(hit)).mockResolvedValueOnce(detail('https://img.example.test/sample.jpg')).mockResolvedValueOnce(response('img'))
+  read.mockResolvedValueOnce(search(hit)).mockResolvedValueOnce(detail([`${images}/sample.jpg`])).mockResolvedValueOnce(response('img'))
   const resolved = await source.resolve(video, ctx)
   expect(resolved.meta.movie?.title).toBe('本地标题')
   expect(resolved.stills).toHaveLength(1)
@@ -174,7 +229,7 @@ it('编号多解、邻集、站外详情、跨域图床及不完整查询都不�
   }
   for (const answer of [search(hit + hit), search(hit.replace('/v/demo', '//bad.test/v/demo')), search(`${hit}<a rel="next">`), search(hit)]) {
     const { source, read, ctx } = setup({ online: true })
-    read.mockResolvedValueOnce(answer).mockResolvedValueOnce(detail('https://bad.test/s.jpg'))
+    read.mockResolvedValueOnce(answer).mockResolvedValueOnce(detail(['https://bad.test/s.jpg']))
     expect((await source.resolve(video, ctx)).confirmed).toBe(false)
     expect(read.mock.calls.every(([request]) => request.url.startsWith(db.origin))).toBe(true)
   }
@@ -260,7 +315,7 @@ it('确认无编号可补帧，完成的查询滚动返回不再查站', async (
   const { source, read, ctx } = setup({ online: true, frames: true })
   expect((await source.resolve(file('5', '周末.1080p.mp4'), ctx)).confirmed).toBe(true)
   expect(read).not.toHaveBeenCalled()
-  read.mockResolvedValueOnce(search(hit)).mockResolvedValueOnce(detail('https://img.example.test/scene.jpg'))
+  read.mockResolvedValueOnce(search(hit)).mockResolvedValueOnce(detail([`${images}/scene.jpg`]))
   expect((await source.resolve(video, ctx)).stills).toHaveLength(1)
   await vi.advanceTimersByTimeAsync(15000)
   expect((await source.resolve(video, ctx)).stills).toHaveLength(1)
