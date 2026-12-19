@@ -89,6 +89,7 @@
 
   .ui-toast-stack {
     position: relative;
+    isolation: isolate;
     width: 100%;
     display: flex;
     flex-direction: column;
@@ -247,13 +248,13 @@
   /* 3 层景深折叠叠栈 */
   .ui-toast-stack--collapsed .ui-toast[data-ui-toast-index='0'] {
     position: relative;
-    z-index: 3;
+    z-index: var(--ui-z-cover);
   }
 
   .ui-toast-stack--collapsed .ui-toast[data-ui-toast-index='1'] {
     position: absolute;
     top: 0;
-    z-index: 2;
+    z-index: var(--ui-z-raised);
     width: min(100%, 220px);
     max-height: 40px;
     border-radius: 9999px;
@@ -265,7 +266,7 @@
   .ui-toast-stack--collapsed .ui-toast[data-ui-toast-index='2'] {
     position: absolute;
     top: 0;
-    z-index: 1;
+    z-index: auto;
     width: min(100%, 200px);
     max-height: 40px;
     border-radius: 9999px;
@@ -287,7 +288,7 @@
 
   .ui-toast-stack__hint {
     position: relative;
-    z-index: 4;
+    z-index: var(--ui-z-cover);
     pointer-events: auto;
     margin-top: 16px;
     padding: 3.5px 11px;
