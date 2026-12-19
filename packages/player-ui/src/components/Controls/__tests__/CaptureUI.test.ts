@@ -574,4 +574,37 @@ describe('player capture UI', () => {
     expect(capture.gifPreset.value).toBe('clear')
     expect(optionsBtn.getAttribute('aria-expanded')).toBe('false')
   })
+
+  it('clamps CaptureRangeBar handles inside track bounds at 0% and 100% and uses semantic muted text on result card', async () => {
+    const { ctx, clipRange, resultCard } = createMockContext()
+    clipRange.value = { start: 0, end: 100 }
+    resultCard.value = {
+      id: 1,
+      kind: 'screenshot',
+      blob: new Blob(['x'], { type: 'image/png' }),
+      blobUrl: 'blob:test',
+      filename: 'demo.png',
+      width: 1920,
+      height: 1080,
+      mediaTime: 12,
+      autoSaved: false,
+      note: '已保存',
+    }
+    const host = mountWithContext(ctx, () => h('div', [h(CaptureRangeBar), h(CaptureResultCard)]))
+    await nextTick()
+
+    const startHandle = host.querySelector<HTMLElement>('[data-app-capture-handle="start"]')!
+    const endHandle = host.querySelector<HTMLElement>('[data-app-capture-handle="end"]')!
+    expect(startHandle.style.getPropertyValue('--capture-handle-pos')).toBe('0%')
+    expect(endHandle.style.getPropertyValue('--capture-handle-pos')).toBe('100%')
+    expect(startHandle.className).toContain('left-[clamp(9px,var(--capture-handle-pos),calc(100%-9px))]')
+    expect(endHandle.className).toContain('left-[clamp(9px,var(--capture-handle-pos),calc(100%-9px))]')
+    expect(startHandle.className).toContain('before:-left-[3px]')
+    expect(endHandle.className).toContain('before:-right-[3px]')
+
+    const filename = host.querySelector<HTMLElement>('[data-app-capture-filename]')!
+    const note = host.querySelector<HTMLElement>('[data-app-capture-note]')!
+    expect(filename.className).toContain('ui-text-muted')
+    expect(note.className).toContain('ui-text-muted')
+  })
 })

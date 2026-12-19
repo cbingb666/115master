@@ -129,7 +129,7 @@ export default defineComponent({
             <aside
               data-app-capture-result-card={item.kind}
               aria-label={item.kind === 'screenshot' ? '截图预览' : 'GIF 预览'}
-              class="ui-surface-floating ui-z-elevated absolute right-6 flex w-[268px] max-w-[calc(100%-24px)] flex-col gap-2 rounded-2xl p-2.5 transition-[bottom] duration-200 ease-[var(--ui-ease-move)] @max-[48rem]/player:right-3 motion-reduce:transition-none"
+              class="ui-surface-floating ui-z-elevated absolute right-6 flex w-[268px] max-w-[calc(100%-24px)] flex-col gap-2 rounded-2xl p-2.5 transition-[bottom] duration-200 ease-[var(--ui-ease-move)] @max-[48rem]/player:right-3 @max-[38rem]/player:w-[228px] motion-reduce:transition-none"
               style={{ bottom: bottomOffset.value }}
               onMouseenter={() => handleInteractStart('hover')}
               onMouseleave={() => handleInteractEnd('hover')}
@@ -175,7 +175,7 @@ export default defineComponent({
 
               <div class="min-w-0 space-y-0.5 px-0.5">
                 <p
-                  class="truncate text-xs opacity-70"
+                  class="ui-text-muted truncate text-xs"
                   title={item.filename}
                   data-app-capture-filename=""
                 >
@@ -183,7 +183,7 @@ export default defineComponent({
                 </p>
                 {noteText && (
                   <p
-                    class={['truncate text-[11px]', copyFailed.value ? 'text-(--x-player-warning-fg)' : 'opacity-55']}
+                    class={['truncate text-[11px]', copyFailed.value ? 'text-(--x-player-warning-fg)' : 'ui-text-muted']}
                     data-app-capture-note=""
                   >
                     {noteText}

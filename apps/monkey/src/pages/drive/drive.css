@@ -55,9 +55,14 @@
   bottom: calc(min(70dvh, 40rem) + var(--drive-bottom-gap));
 }
 
+[data-app-task-entry][data-app-drive-preview] {
+  bottom: calc(min(70dvh, 40rem) + env(safe-area-inset-bottom) + 1rem);
+}
+
 @media (width >= 64rem) {
   .drive-page[data-app-drive-preview],
-  .drive-file-preview {
+  .drive-file-preview,
+  [data-app-task-entry][data-app-drive-preview] {
     --drive-preview-width: 26.25rem;
   }
 
@@ -78,6 +83,11 @@
   .drive-page[data-app-drive-preview] .drive-bottom-dock {
     right: var(--drive-preview-width);
     bottom: var(--drive-bottom-gap);
+  }
+
+  [data-app-task-entry][data-app-drive-preview] {
+    right: calc(var(--drive-preview-width) + max(1rem, env(safe-area-inset-right)));
+    bottom: calc(6rem + env(safe-area-inset-bottom));
   }
 }
 

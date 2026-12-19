@@ -38,6 +38,7 @@ function mount(options?: { controlsVisible?: boolean, withControlBar?: boolean }
   const clipDraggingHandle = shallowRef<'start' | 'end' | null>(null)
   const clipDragTime = shallowRef<number | null>(null)
   const clipToolbarRef = shallowRef<HTMLDivElement | null>(null)
+  const resultCard = shallowRef<unknown>(null)
   const isPip = shallowRef(false)
   const isDragging = shallowRef(false)
   const isPreviewVisible = shallowRef(false)
@@ -141,7 +142,7 @@ function mount(options?: { controlsVisible?: boolean, withControlBar?: boolean }
           clipModeActive,
           clipDraggingHandle,
           clipDragTime,
-          resultCard: shallowRef(null),
+          resultCard,
         },
         fullscreen: { isFullscreen: ref(false), toggleFullscreen: vi.fn() },
         popupActive: ref(false),
@@ -191,6 +192,7 @@ function mount(options?: { controlsVisible?: boolean, withControlBar?: boolean }
     clipDraggingHandle,
     clipDragTime,
     clipToolbarRef,
+    resultCard,
     isPip,
     isDragging,
     isPreviewVisible,
@@ -559,4 +561,55 @@ it('a-B 片段截取模式下快进胶囊抬升至工具栏上方，拖拽选区
   clipDragTime.value = 100
   await nextTick()
   expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
+})
+
+it('截图结果卡可见时快进胶囊水平避让至结果卡左侧，超窄视口则抬升至结果卡上方', async () => {
+  expect(computeSeekHintLeft({
+    viewportWidth: 1280,
+    trackLeft: 24,
+    trackWidth: 1232,
+    fraction: 0.95,
+    pillWidth: 134,
+    maxRight: 980,
+  })).toBe(846)
+
+  const { host, core, controlsVisible, progressBarWrapperRef, resultCard } = mount({ controlsVisible: true })
+  let viewportWidth = 1280
+  vi.spyOn(host, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, viewportWidth, 720))
+
+  const wrapper = document.createElement('div')
+  const track = document.createElement('div')
+  const value = document.createElement('div')
+  value.setAttribute('data-app-player-progress-value', '')
+  track.appendChild(value)
+  wrapper.appendChild(track)
+  vi.spyOn(wrapper, 'getBoundingClientRect').mockImplementation(() => new DOMRect(24, 628, viewportWidth - 48, 40))
+  vi.spyOn(track, 'getBoundingClientRect').mockImplementation(() => new DOMRect(24, 644, viewportWidth - 48, 8))
+  progressBarWrapperRef.value = wrapper
+
+  const card = document.createElement('aside')
+  card.setAttribute('data-app-capture-result-card', 'screenshot')
+  host.appendChild(card)
+  vi.spyOn(card, 'getBoundingClientRect').mockImplementation(() => new DOMRect(viewportWidth - 292, 420, 268, 224))
+  resultCard.value = { id: 1, kind: 'screenshot' }
+  core.currentTime = 2480
+  controlsVisible.value = true
+  await nextTick()
+
+  await press('ArrowRight')
+  const pill = host.querySelector<HTMLElement>('[data-app-player-seek-hint]')!
+  expect(pill).not.toBeNull()
+  vi.spyOn(pill, 'offsetWidth', 'get').mockReturnValue(134)
+  vi.spyOn(pill, 'offsetHeight', 'get').mockReturnValue(28)
+  resultCard.value = { id: 2, kind: 'screenshot' }
+  await nextTick()
+
+  // 1280 - 292 - 8 - 134 = 846px，完全位于结果卡左侧（988px）之外
+  expect(pill.parentElement?.style.transform).toBe('translate3d(846px, 0, 0)')
+
+  // 超窄视口 360px：结果卡左侧空间不足 134px，自动抬升至结果卡顶边之上 (720 - 420 + 10 = 310px)
+  viewportWidth = 360
+  resultCard.value = { id: 3, kind: 'screenshot' }
+  await nextTick()
+  expect(pill.parentElement?.style.bottom).toBe('310px')
 })

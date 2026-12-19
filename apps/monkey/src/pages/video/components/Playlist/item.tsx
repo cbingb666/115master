@@ -118,7 +118,7 @@ const PlaylistItem = defineComponent({
           >
             <FileName name={props.item.n} lines={3} />
           </div>
-          <div class="text-base-content/30 app-font-file-size text-xs font-medium tracking-tight">
+          <div class="ui-text-muted app-font-file-size text-xs font-medium tracking-tight">
             {format.fileSize(Number(props.item.s))}
           </div>
         </div>

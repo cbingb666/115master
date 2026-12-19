@@ -1,5 +1,6 @@
 import { Button, Drawer, DrawerHeader, DrawerTitle, Pill } from '@115master/ui'
 import { computed, defineComponent, ref, useId, watch } from 'vue'
+import { drivePreviewOpen } from '@/app/drivePreview'
 import { backgroundTasks } from '@/backgroundTasks'
 import OfflineTaskButton from '@/components/OfflineTasks/OfflineTaskButton'
 import { offlineActiveCount, offlineTasksOpen, openOfflineTasks } from '@/components/OfflineTasks/runtime'
@@ -48,6 +49,7 @@ export default defineComponent({
       <div
         v-show={!uploads.open.value && !offlineTasksOpen.value && !hiddenByBackgroundTray.value}
         data-app-task-entry=""
+        data-app-drive-preview={drivePreviewOpen.value ? '' : undefined}
         class="ui-z-fab app-compact:bottom-[calc(9rem+env(safe-area-inset-bottom))] fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[calc(6rem+env(safe-area-inset-bottom))] flex flex-col items-end gap-3"
       >
         {compact.value

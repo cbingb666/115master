@@ -378,6 +378,8 @@ const FileItem = defineComponent({
                   group-data-[view-type=card]:w-full
                   group-data-[view-type=list]:relative
                   group-data-[view-type=list]:size-[var(--file-thumbnail-size,3.5rem)]
+                  group-data-[view-type=list]:overflow-hidden
+                  group-data-[view-type=list]:rounded-md
                 `, !props.pathSelect && 'select-none', props.search && 'file-search-thumbnail'],
               onMousedown: stopPropagation,
               ...sourceProps,

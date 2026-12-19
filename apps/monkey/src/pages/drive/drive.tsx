@@ -10,6 +10,7 @@ import { computed, defineComponent, inject, nextTick, onBeforeMount, onUnmounted
 import { useRouter } from 'vue-router'
 import { driveHistoryKey } from '@/app/driveHistory'
 import { useSiderFileActions } from '@/app/DriveLayout'
+import { setDrivePreviewPresence } from '@/app/drivePreview'
 import { useAppModal } from '@/app/modal'
 import { warmVideoPage } from '@/app/routes'
 import { useSpaceReady } from '@/app/spaceReady'
@@ -376,10 +377,13 @@ const Drive = defineComponent({
       return id ? { kind: 'subtitle', id, items: subtitlePreview.items.value } : undefined
     })
     const displayedPreview = shallowRef<FilePreview>()
+    const previewPresenceToken = Symbol('drive-preview')
     watch([activePreview, () => store.active], ([preview, active]) => {
       if (preview || !active)
         displayedPreview.value = active ? preview : undefined
-    }, { flush: 'sync' })
+      setDrivePreviewPresence(previewPresenceToken, Boolean(active && preview))
+    }, { flush: 'sync', immediate: true })
+    onUnmounted(() => setDrivePreviewPresence(previewPresenceToken, false))
 
     function focusPreviewClose() {
       void nextTick(() => {

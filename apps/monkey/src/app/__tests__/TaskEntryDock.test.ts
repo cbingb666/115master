@@ -3,6 +3,7 @@
 import type { UploadTask } from '@/uploads/queue'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, nextTick, ref } from 'vue'
+import { setDrivePreviewPresence } from '@/app/drivePreview'
 import { backgroundTasks } from '@/backgroundTasks'
 import { offlineActiveCount, offlineTasksOpen } from '@/components/OfflineTasks/runtime'
 
@@ -111,4 +112,23 @@ it('桌面端后台任务面板展开时自动避让，收起后恢复显示', a
   backgroundTasks.expanded.value = false
   await nextTick()
   expect(root.firstElementChild).toHaveProperty('style.display', '')
+})
+
+it('目录预览抽屉打开时同步标注 data-app-drive-preview 供避让定位，多实例关闭后恢复', async () => {
+  const tokenA = Symbol('preview-a')
+  const tokenB = Symbol('preview-b')
+  expect(root.firstElementChild?.hasAttribute('data-app-drive-preview')).toBe(false)
+
+  setDrivePreviewPresence(tokenA, true)
+  await nextTick()
+  expect(root.firstElementChild?.hasAttribute('data-app-drive-preview')).toBe(true)
+
+  setDrivePreviewPresence(tokenB, true)
+  setDrivePreviewPresence(tokenA, false)
+  await nextTick()
+  expect(root.firstElementChild?.hasAttribute('data-app-drive-preview')).toBe(true)
+
+  setDrivePreviewPresence(tokenB, false)
+  await nextTick()
+  expect(root.firstElementChild?.hasAttribute('data-app-drive-preview')).toBe(false)
 })
