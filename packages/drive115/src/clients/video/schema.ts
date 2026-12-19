@@ -17,15 +17,6 @@ export const DownloadResultSchema = z.object({
   }),
 })
 
-/** Pro 下载响应 */
-export const ProFilesAppChromeDownurlSchema = z.object({
-  state: z.boolean(),
-  data: z.string(),
-  code: z.number().optional(),
-  error: z.string().optional(),
-  error_msg: z.string().optional(),
-}).passthrough()
-
 const TranscodeFileId = z.string().regex(/^\d+$/)
 
 export const TranscodeBatchFileIdsSchema = z.array(TranscodeFileId).min(1).max(TRANSCODE_BATCH_LIMIT)

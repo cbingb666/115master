@@ -160,7 +160,6 @@ export type {
   PillSize,
   PillVariant,
 } from './components/Pill/Pill'
-export { usePopupMonitor } from './components/Popup/context'
 export { Popup } from './components/Popup/Popup'
 export type {
   PopupAnchor,

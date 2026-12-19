@@ -16,7 +16,6 @@ export {
   computeOutputDimensions,
   copyPngBlobToClipboard,
   DEFAULT_CAPTURE_PREFERENCES,
-  downloadBlob,
   downloadBlobUrl,
   drawSubtitleOverlay,
   encodeGifFrames,
@@ -104,7 +103,7 @@ export type { SubtitleAppearance } from './preferences/subtitleAppearance.js'
 export { normalizeAss, parseAssSubtitle } from './subtitle/ass.js'
 export type { AssSubtitleCue } from './subtitle/ass.js'
 export { convertToUtf8Blob, createSubtitleDecoder, decodeSubtitleText } from './subtitle/encoding.js'
-export type { SubtitleDecoder, SubtitleDecoderOptions } from './subtitle/encoding.js'
+export type { SubtitleDecoderOptions } from './subtitle/encoding.js'
 export { buildCueTextTiming, cueElapsedProgress } from './subtitle/preview/cueTextTiming.js'
 export type { CueCharTiming, CueMatchRange, CueTextRun } from './subtitle/preview/cueTextTiming.js'
 export { parseSubtitlePreview } from './subtitle/preview/parseSubtitlePreview.js'

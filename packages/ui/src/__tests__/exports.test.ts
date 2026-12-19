@@ -70,7 +70,6 @@ it('imports the narrow runtime contract without browser globals', async () => {
     'useModal',
     'useModalAdapter',
     'useModalMonitor',
-    'usePopupMonitor',
     'useReducedMotion',
     'vScrollFade',
   ])
