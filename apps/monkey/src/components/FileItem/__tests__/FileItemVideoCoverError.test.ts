@@ -184,11 +184,17 @@ describe('fileItem video cover error', () => {
     const root = mountItem({ viewType, onAccelerate, onClick })
 
     const button = root.querySelector<HTMLButtonElement>('button[data-video-accelerate]')
+    const thumbnail = root.querySelector('[data-video-cover-error-anchor]')?.parentElement
+    const content = thumbnail?.nextElementSibling
     expect(button).not.toBeNull()
+    expect(thumbnail).not.toBeNull()
+    expect(content).not.toBeNull()
     expect(button?.getAttribute('aria-label')).toBe('加速转码：video-a.mp4')
     expect(button?.textContent?.trim()).toBe('加速转码')
-    expect(root.querySelector('button[data-video-cover-accelerate]')).toBeNull()
-    expect(root.querySelector('button[data-video-list-accelerate]')).toBeNull()
+    expect(content?.textContent).toContain('video-a.mp4')
+    expect(content?.contains(button)).toBe(true)
+    expect(thumbnail?.contains(button)).toBe(false)
+    expect(thumbnail?.querySelectorAll('button')).toHaveLength(0)
     expect(queryByRole(root, 'img', { name: '未转码，无法获取封面' })).toBeNull()
 
     const parentPointerDown = vi.fn()

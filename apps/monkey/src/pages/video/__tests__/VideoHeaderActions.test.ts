@@ -77,9 +77,24 @@ beforeEach(() => {
 
 vi.mock('@115master/ui', async (original) => {
   const { defineComponent } = await import('vue')
+  const actual = await original<typeof import('@115master/ui')>()
   return {
-    ...await original<typeof import('@115master/ui')>(),
+    ...actual,
     Drawer: defineComponent({ setup: () => () => null }),
+    useToast: () => ({
+      success: state.toastSuccess,
+      error: state.toastError,
+      warning: vi.fn(),
+      info: vi.fn(),
+      loading: vi.fn(),
+      promise: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      dismiss: vi.fn(),
+      clear: vi.fn(),
+      registerContext: () => () => {},
+      registerPipMirror: () => () => {},
+    }),
   }
 })
 
@@ -194,26 +209,6 @@ vi.mock('@/hooks/useDriveAction/useMoveAction', () => ({ useMoveAction: () => ({
 vi.mock('@/hooks/useDriveAction/useDeleteAction', () => ({ useDeleteAction: () => ({ deleteBatch: vi.fn() }) }))
 vi.mock('@/hooks/useDriveAction/useTagAction', () => ({ useTagAction: () => ({ tagBatch: state.tagBatch }) }))
 vi.mock('@/hooks/useDriveAction/useTranscodeAction', () => ({ useTranscodeAction: () => ({ accelerateItem: vi.fn(), accelerateVideo: state.accelerateVideo }) }))
-vi.mock('@115master/ui', async (original) => {
-  const actual = await original<typeof import('@115master/ui')>()
-  return {
-    ...actual,
-    useToast: () => ({
-      success: state.toastSuccess,
-      error: state.toastError,
-      warning: vi.fn(),
-      info: vi.fn(),
-      loading: vi.fn(),
-      promise: vi.fn(),
-      create: vi.fn(),
-      update: vi.fn(),
-      dismiss: vi.fn(),
-      clear: vi.fn(),
-      registerContext: () => () => {},
-      registerPipMirror: () => () => {},
-    }),
-  }
-})
 vi.mock('@/utils/logger', () => ({ appLogger: { warn: vi.fn(), sub: () => ({ info: vi.fn(), error: vi.fn() }) } }))
 
 vi.mock('../data/useParamsVideoPage', async () => {
@@ -705,8 +700,15 @@ it.each([1, 12])('标题仅在列表多于一项时拼接序号和总数：%s', 
   state.playlistLength = count
   const root = document.createElement('div')
   root.innerHTML = await render()
-  expect(root.querySelector('h2')?.textContent).toBe(count > 1 ? '(1/12)视频.MP4' : '视频.MP4')
-  expect(root.querySelector('[data-app-video-position]')).toBeNull()
+  const header = root.querySelector('header')
+  expect(header).not.toBeNull()
+  expect(header!.querySelector('h2')?.textContent).toBe(count > 1 ? '(1/12)视频.MP4' : '视频.MP4')
+  const outsideHeading = header!.cloneNode(true)
+  if (!(outsideHeading instanceof HTMLElement))
+    throw new Error('expected header element')
+  outsideHeading.querySelector('h2')?.remove()
+  expect(outsideHeading.textContent).not.toContain(`1/${count}`)
+  expect(outsideHeading.textContent).not.toContain('1/12')
 })
 
 it('点击头部收藏切换当前文件的收藏状态', async () => {

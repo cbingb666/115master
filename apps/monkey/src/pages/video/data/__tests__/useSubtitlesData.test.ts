@@ -445,7 +445,7 @@ describe('主动在线搜索', () => {
     expect(await searchOnlineSubtitles('   ', new AbortController().signal)).toEqual({ subtitles: [], failedSources: [] })
     const controller = new AbortController()
     controller.abort()
-    await expect(searchOnlineSubtitles('movie', controller.signal)).rejects.toThrow()
+    await expect(searchOnlineSubtitles('movie', controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
     expect(mocks.cat).not.toHaveBeenCalled()
     expect(mocks.thunder).not.toHaveBeenCalled()
   })

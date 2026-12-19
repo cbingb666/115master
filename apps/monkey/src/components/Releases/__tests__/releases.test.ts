@@ -44,7 +44,7 @@ it('only requests the running tag anonymously, sharing in-flight and cached resu
 
 it.each([next, { ...current, draft: true }, { ...current, body: ' ' }, { ...current, body: null }, { ...current, html_url: 'javascript:alert(1)' }])('does not cache an unusable upgrade and retries on next entry (%#)', async (invalid) => {
   mocks.get.mockResolvedValueOnce(Response.json(invalid)).mockResolvedValueOnce(Response.json(current))
-  await expect(loadCurrentRelease()).rejects.toThrow()
+  await expect(loadCurrentRelease()).rejects.toThrow('当前版本暂无发布说明')
   expect(await loadCurrentRelease()).toEqual(current)
   expect(mocks.get).toHaveBeenCalledTimes(2)
 })
@@ -69,7 +69,7 @@ it('loads whole public pages, follows pagination without using remote URLs and d
 it('preserves cached history when a manual refresh fails', async () => {
   mocks.get.mockResolvedValueOnce(Response.json([current])).mockResolvedValueOnce(new Response(null, { status: 403 }))
   const page = await loadReleasePage(1)
-  await expect(loadReleasePage(1, true)).rejects.toThrow()
+  await expect(loadReleasePage(1, true)).rejects.toThrow('无法获取发布日志')
   expect(await loadReleasePage(1)).toEqual(page)
   expect(mocks.get).toHaveBeenCalledTimes(2)
 })

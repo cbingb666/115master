@@ -555,10 +555,10 @@ it('跳转前重验身份期间用户已经选点，核验成功也不抢回位�
 
 it('账号不匹配或导航失败不会给下次普通播放留下意图', async () => {
   const root = await mountRecent()
-  await expect(openRecentVideo(router, '102', 'A', 'replay')).rejects.toThrow()
+  await expect(openRecentVideo(router, '102', 'A', 'replay')).rejects.toThrow('无法确认播放账号或文件')
   const remove = router.beforeEach(() => false)
   try {
-    await expect(openRecentVideo(router, '101', 'A', 'replay')).rejects.toThrow()
+    await expect(openRecentVideo(router, '101', 'A', 'replay')).rejects.toThrow('未能打开播放器')
   }
   finally {
     remove()

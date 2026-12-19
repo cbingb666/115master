@@ -108,7 +108,7 @@ describe('useDataHistory 播放进度同步策略', () => {
     upsertPendingHistory(uid, pending('A', 17, Date.now(), 8))
     const result = { state: true, share_id: outer, data: { ...remote('A', 8).data, share_id: inner } }
     api.getFilesHistory.mockResolvedValue(result)
-    await expect(history.fetch('A', 'recent')).rejects.toThrow()
+    await expect(history.fetch('A', 'recent')).rejects.toThrow('播放历史来源不符')
     expect(history.lastTime.value).toBe(0)
     history.handleSeek(17)
     history.handleEnded(34)
@@ -153,9 +153,9 @@ describe('useDataHistory 播放进度同步策略', () => {
     const read = first.fetch('A', 'recent')
     await vi.advanceTimersByTimeAsync(0)
     api.getFilesHistory.mockResolvedValueOnce({ ...remote('A', 8), hidden: true })
-    await expect(second.fetch('A')).rejects.toThrow()
+    await expect(second.fetch('A')).rejects.toThrow('播放历史已隐藏')
     late.resolve(remote('A', 8))
-    await expect(read).rejects.toThrow()
+    await expect(read).rejects.toMatchObject({ name: 'AbortError' })
     for (const history of [first, second]) {
       expect(history.lastTime.value).toBe(0)
       expect(history.freshTime.value).toBeUndefined()
@@ -169,7 +169,7 @@ describe('useDataHistory 播放进度同步策略', () => {
   it('断点明确属于另一文件时不恢复或写回', async () => {
     const { history } = mount()
     api.getFilesHistory.mockResolvedValueOnce({ state: true, data: { ...remote('A', 8).data, file_id: 2 } })
-    await expect(history.fetch('A', 'recent', '1')).rejects.toThrow()
+    await expect(history.fetch('A', 'recent', '1')).rejects.toThrow('播放历史文件不匹配')
     history.handleSeek(17)
     history.flush('leave')
     await vi.runAllTimersAsync()
@@ -181,7 +181,7 @@ describe('useDataHistory 播放进度同步策略', () => {
     const { history } = mount()
     upsertPendingHistory(uid, pending('A', 19, Date.now(), 8))
     api.getFilesHistory.mockResolvedValueOnce({ state: true, data: { ...remote('A', 8).data, ...fields } })
-    await expect(history.fetch('A', 'recent')).rejects.toThrow()
+    await expect(history.fetch('A', 'recent')).rejects.toThrow('播放历史已隐藏')
     expect(history.lastTime.value).toBe(0)
     expect(history.freshTime.value).toBeUndefined()
     history.handleRestored(8)
@@ -901,7 +901,7 @@ describe('播放历史账号和断点', () => {
   it.each([null, 0, '', {}, ' 101 ', Number.MAX_SAFE_INTEGER + 1])('无法确认 UID %j 时不读取也不写入', async (id) => {
     api.getUserAq.mockResolvedValue({ state: true, data: { uid: id } })
     const { history } = mount()
-    await expect(history.fetch('A')).rejects.toThrow()
+    await expect(history.fetch('A')).rejects.toThrow('无法确认播放历史账号')
     history.handleSeek(120)
     history.handleEnded(300)
     await vi.advanceTimersByTimeAsync(2000)
@@ -1014,12 +1014,14 @@ describe('播放历史账号和断点', () => {
   })
 
   it.each([
-    { state: false, data: { time: 13 } },
-    { state: true, code: 500, data: { time: 13 } },
-  ])('单片响应明确报错时不按缺码兼容 %j', async (response) => {
+    [{ state: false, data: { time: 13 } }, Core.Drive115Error, '获取播放历史失败'],
+    [{ state: true, code: 500, data: { time: 13 } }, Error, '播放历史数据无效'],
+  ])('单片响应明确报错时不按缺码兼容 %j', async (response, errorType, message) => {
     api.getFilesHistory.mockResolvedValueOnce(response)
     const { history, unmount } = mount()
-    await expect(history.fetch('A')).rejects.toThrow()
+    const reading = history.fetch('A')
+    await expect(reading).rejects.toBeInstanceOf(errorType)
+    await expect(reading).rejects.toThrow(message)
     expect(history.lastTime.value).toBe(0)
     history.handleSeek(24)
     unmount()
@@ -1049,7 +1051,10 @@ describe('播放历史账号和断点', () => {
   ])('异常单条 %j 不产生断点，也不清零或冲刷进度', async (data) => {
     api.getFilesHistory.mockResolvedValueOnce({ state: true, data })
     const { history } = mount()
-    await expect(history.fetch('A')).rejects.toThrow()
+    const expectedMessage = data && typeof data === 'object' && 'share_id' in data
+      ? '播放历史来源不符'
+      : '播放历史数据无效'
+    await expect(history.fetch('A')).rejects.toThrow(expectedMessage)
     history.handleTimeupdate(0)
     history.handleSeek(0)
     history.handlePause(0)
@@ -1402,7 +1407,7 @@ it.each(['失败', '切片', '切号', '原地跳转'])('慢读期间%s丢弃暂
     api.getUserAq.mockResolvedValue(user('202'))
   if (mode === '失败') {
     read.reject(new Error('offline'))
-    await expect(opening).rejects.toThrow()
+    await expect(opening).rejects.toThrow('offline')
   }
   else {
     read.resolve(remote('A', 40))

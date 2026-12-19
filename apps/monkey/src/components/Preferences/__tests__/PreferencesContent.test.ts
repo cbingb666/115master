@@ -666,12 +666,18 @@ describe('preferences navigation rows', () => {
   it('lets the browser open about links when the userscript API is unavailable', () => {
     userscript.supportsOpenInTab = false
     const root = mountPreferences({ section: ['about'] })
-    const links = getSection(root, '相关链接').querySelectorAll<HTMLAnchorElement>('a[href]')
+    const links = [...getSection(root, '相关链接').querySelectorAll<HTMLAnchorElement>('a[href]')]
+
+    expect(links.map(link => link.getAttribute('href'))).toEqual([
+      PKG.homepage,
+      `${PKG.bugs.url}/new/choose`,
+    ])
 
     for (const link of links) {
       const click = new MouseEvent('click', { bubbles: true, cancelable: true })
       expect(link.dispatchEvent(click)).toBe(true)
     }
+    expect(userscript.openInTab).not.toHaveBeenCalled()
   })
 
   it('keeps the desktop sidebar with expanded player child items', () => {

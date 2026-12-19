@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { VideoSource } from '@115master/player-session'
 import type { App } from 'vue'
-import { getByRole, queryByRole } from '@testing-library/dom'
+import { getByRole, queryAllByRole } from '@testing-library/dom'
 import { afterEach, assert, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, shallowRef } from 'vue'
 import FileItemVideoPreview from '../FileItemVideoPreview'
@@ -188,6 +188,7 @@ it('点击卡片进度条后，等待片源和出画期间只显示进度预览�
   const loading = () => getByRole(cover, 'status', { name: '预览加载中' })
   expect(cover.dataset.videoQuickPreview).toBe('fetching')
   expect(cover.textContent).not.toContain('正在加载快览')
+  expect(queryAllByRole(cover, 'button')).toEqual([])
   const animation = loading()
   expect(animation.querySelectorAll('span')).toHaveLength(3)
 
@@ -197,7 +198,7 @@ it('点击卡片进度条后，等待片源和出画期间只显示进度预览�
   expect(loading()).toBe(animation)
   expect(mocks.playbackStartTime).toHaveBeenCalledExactlyOnceWith(50)
 
-  expect(queryByRole(cover, 'button', { name: '结束视频快览：sample.mp4' })).toBeNull()
+  expect(queryAllByRole(cover, 'button')).toEqual([])
   vi.advanceTimersByTime(1)
   control.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
   await vi.advanceTimersByTimeAsync(0)
