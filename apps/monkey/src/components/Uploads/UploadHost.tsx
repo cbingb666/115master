@@ -8,6 +8,7 @@ import { showLogin } from '@/app/login'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
 import { ALL_FILES_LABEL } from '@/constants'
 import { useUserAqStore } from '@/store/userAq'
+import { destinationIssue } from '@/transfers/destination'
 import { createDestination } from '@/uploads/destination'
 import { createUploadDraftItems, dropped, picked } from '@/uploads/entries'
 import { active } from '@/uploads/presentation'
@@ -166,9 +167,25 @@ const UploadHost = defineComponent({
       retryError.value = ''
       const pending = items.value.flatMap(item => item.entries)
       submitting.value = true
-      const result = await act(() => uploads.enqueue(pending, target.cid, target.label))
+      const current = selection
+      const result = await act(async () => {
+        const entry = initial.value
+        if (entry) {
+          const issue = await destinationIssue(entry.source, target.cid, target.label)
+          if (current !== selection)
+            return false
+          if (issue) {
+            initial.value = { ...entry, error: issue, directory: null }
+            destination.current.value = null
+            destination.reset()
+            return false
+          }
+        }
+        await uploads.enqueue(pending, target.cid, target.label)
+        return true
+      })
       submitting.value = false
-      if (result) {
+      if (current === selection && result?.value) {
         uploads.error.value = ''
         if (!uploads.open.value)
           openPanelAfterClose = true

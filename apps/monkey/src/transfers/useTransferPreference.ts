@@ -1,5 +1,5 @@
-import type { TransferDestination } from './destination'
 import type { FileBrowserSaveOptions } from '@/components/FileBroswer/useFileBrowserDialog'
+import type { TransferTarget } from '@/components/TransferDestination/target'
 import { createSharedComposable, useEventListener } from '@vueuse/core'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useUserAqStore } from '@/store/userAq'
@@ -11,7 +11,7 @@ export const useTransferPreference = createSharedComposable(() => {
     const uid = user.state?.data?.uid
     return uid ? `115Master_transfer_directory:${uid}` : ''
   })
-  const destination = shallowRef<TransferDestination>(missingDestination('global', '尚未设置全局默认目录'))
+  const destination = shallowRef<TransferTarget>(missingDestination('global', '尚未设置全局默认目录'))
   const error = ref('')
   const saving = ref(false)
   const revision = ref(0)
@@ -63,14 +63,14 @@ export const useTransferPreference = createSharedComposable(() => {
     saving.value = true
     error.value = ''
     try {
-      const selection = await pick({ intent: 'save', initialCid: destination.value.cid || '0', signal })
+      const selection = await pick({ intent: 'save', transfer: true, initialCid: destination.value.cid || '0', signal })
       if (!selection || signal.aborted)
         return
       const target = await validateDestination({ source: 'global', cid: selection.cid, path: [] }, signal)
       if (signal.aborted)
         return
-      if (target.reason) {
-        error.value = target.reason
+      if (!target.cid || target.error) {
+        error.value = target.error || '请选择有效目录'
         return
       }
       localStorage.setItem(name, target.cid)

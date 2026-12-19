@@ -9,6 +9,7 @@ import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useQueryNav } from '@/hooks/useDriveNav'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { useShortcutStore } from '@/store/shortcutList'
+import { destinationIssue } from '@/transfers/destination'
 import { drive115 } from '@/utils/drive115Instance'
 import FileBroswer from './FileBroswer'
 import { canPickFile } from './fileSelection'
@@ -77,7 +78,8 @@ export function useFileBrowserDialog() {
     const exclude = new Set(options.intent === 'move' ? options.exclude : [])
     const selectingDirectory = options.intent === 'save' || options.intent === 'upload'
     const transfer = selectingDirectory && options.transfer
-    const warning = computed(() => selectingDirectory && options.blocked?.cid === cid.value ? options.blocked.message : '')
+    const rejected = shallowRef(selectingDirectory ? options.blocked : undefined)
+    const warning = computed(() => rejected.value?.cid === cid.value ? rejected.value.message : '')
     const blocked = computed(() => !!warning.value || exclude.has(cid.value) || path.value?.some(item => exclude.has(item.cid)))
     const emptyTitle = computed(() => blocked.value ? '没有子文件夹' : copy.emptyTitle)
     const valid = computed(() => (!transfer || !keyword.value.trim()) && !!path.value?.length && path.value[path.value.length - 1]?.cid === cid.value && !blocked.value)
@@ -204,10 +206,20 @@ export function useFileBrowserDialog() {
           if (signal?.aborted || options.intent === 'file' || !valid.value) {
             return false
           }
-          result = {
-            cid: cid.value,
-            path: [...path.value ?? []],
+          const selected = { cid: cid.value, path: [...path.value ?? []] }
+          if (!transfer) {
+            result = selected
+            return
           }
+          return destinationIssue('current', selected.cid, selected.path.map(item => item.name).join(' / '), signal).then((issue) => {
+            if (signal?.aborted || !valid.value || selected.cid !== cid.value)
+              return false
+            if (issue) {
+              rejected.value = { cid: selected.cid, message: issue }
+              return false
+            }
+            result = selected
+          })
         },
       })
 

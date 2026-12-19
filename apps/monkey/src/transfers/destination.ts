@@ -1,20 +1,13 @@
-import type { Share } from '@115master/drive115'
+import type { TransferTarget } from '@/components/TransferDestination/target'
 import { ALL_FILES_LABEL } from '@/constants'
 import { drive115 } from '@/utils/drive115Instance'
 
-type PathItem = Pick<Share.Entity.PathItem, 'cid' | 'name'>
-export type TransferSource = 'current' | 'global'
+type Path = TransferTarget['path']
+export type TransferSource = TransferTarget['source']
 const directoryId = /^(?:0|[1-9]\d*)$/
 
-export interface TransferDestination {
-  source: TransferSource
-  cid: string
-  path: PathItem[]
-  reason?: string
-}
-
-export function missingDestination(source: TransferSource, reason: string): TransferDestination {
-  return { source, cid: '', path: [], reason }
+export function missingDestination(source: TransferSource, error: string): TransferTarget {
+  return { source, cid: null, path: [], error }
 }
 
 function readOnly(target: object) {
@@ -22,7 +15,7 @@ function readOnly(target: object) {
   return ('writable' in target && denied(target.writable)) || ('can_write' in target && denied(target.can_write))
 }
 
-function snapshot(source: TransferSource, cid: string, path: PathItem[]): TransferDestination {
+function snapshot(source: TransferSource, cid: string, path: Path): TransferTarget {
   if (cid === '0' && !path.length)
     return { source, cid, path: [{ cid, name: ALL_FILES_LABEL }] }
   const last = path[path.length - 1]
@@ -37,16 +30,24 @@ function snapshot(source: TransferSource, cid: string, path: PathItem[]): Transf
   }
 }
 
-export function currentDestination(cid: string, path: PathItem[]): TransferDestination {
+export function currentDestination(cid: string, path: Path): TransferTarget {
   if (!cid)
     return missingDestination('current', '当前页面没有固定目录，请选择目录')
   return snapshot('current', cid, path)
 }
 
-export async function validateDestination(target: TransferDestination, signal?: AbortSignal): Promise<TransferDestination> {
+export async function destinationIssue(source: TransferSource, cid: string, label: string, signal?: AbortSignal) {
+  const checked = await validateDestination({ source, cid, path: [] }, signal)
+  if (checked.error)
+    return checked.error
+  if (checked.path.map(item => item.name).join(' / ') !== label)
+    return '目录路径已更改，请重新选择目录'
+}
+
+export async function validateDestination(target: TransferTarget, signal?: AbortSignal): Promise<TransferTarget> {
   const { source, cid } = target
   if (!cid)
-    return missingDestination(source, target.reason || (source === 'global' ? '尚未设置全局默认目录' : '请选择目录'))
+    return missingDestination(source, target.error || (source === 'global' ? '尚未设置全局默认目录' : '请选择目录'))
   if (!directoryId.test(cid))
     return missingDestination(source, '目标目录已失效，请重新选择目录')
   try {

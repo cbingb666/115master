@@ -16,6 +16,7 @@ import { notifyOfflineTasksChanged } from '@/components/OfflineTasks/runtime'
 import { snapshotTarget } from '@/components/TransferDestination/target'
 import { ALL_FILES_LABEL } from '@/constants'
 import { useOfflineQuotaPackageInfoStore } from '@/store/offlineQuotaPackageInfo'
+import { destinationIssue } from '@/transfers/destination'
 import { isDownloadLink } from '@/utils/downloadLink'
 import { drive115 } from '@/utils/drive115Instance'
 import { summarizeErrors } from './helpers'
@@ -123,12 +124,14 @@ export function useCloudDownloadAction() {
     }
 
     const selected = shallowRef<{ cid: string, path: Path }>()
-    const directory = computed(() => selected.value ?? initial)
+    const directoryError = ref('')
+    const directory = computed(() => directoryError.value ? undefined : selected.value ?? initial)
     const ready = computed(() => !torrent.state.filename || torrent.state.phase === 'ready' || torrent.state.phase === 'submitting')
     const canSubmit = computed(() => !!directory.value && (!entry || !!torrent.state.filename || !!input.value.trim()))
 
     function choose(value?: { cid: string, path: Path }) {
-      selected.value = entry && value?.cid === initial?.cid ? undefined : value
+      selected.value = entry && !directoryError.value && value?.cid === initial?.cid ? undefined : value
+      directoryError.value = ''
       retryError.value = ''
     }
 
@@ -170,9 +173,9 @@ export function useCloudDownloadAction() {
               path={directory.value?.path ?? []}
               source={entry?.source}
               manual={!!selected.value}
-              error={directory.value ? undefined : entry?.error}
+              error={directory.value ? undefined : directoryError.value || entry?.error}
               onSelectDirectory={picker}
-              onReset={entry && initial && selected.value ? () => choose() : undefined}
+              onReset={entry && initial && selected.value && !directoryError.value ? () => choose() : undefined}
             />
             {retryError.value && <p role="alert" class="bg-error/10 text-error w-full rounded-lg p-2 text-sm">{`${retryError.value}。已保留内容和目录，请重试。`}</p>}
             {ready.value && !canSubmit.value && (
@@ -240,6 +243,15 @@ export function useCloudDownloadAction() {
           retryError.value = ''
           busy.value = true
           try {
+            if (entry) {
+              const issue = await destinationIssue(entry.source, folder.cid, folder.path.map(item => item.name).join(' / '), signal)
+              if (signal?.aborted || resolved)
+                return false
+              if (issue) {
+                directoryError.value = issue
+                return false
+              }
+            }
             if (torrent.state.filename) {
               if (!await torrent.submit(folder.cid))
                 return false

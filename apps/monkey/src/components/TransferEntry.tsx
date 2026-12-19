@@ -1,11 +1,10 @@
 import type { PropType } from 'vue'
+import type { TransferSource } from '@/transfers/destination'
 import type { UploadDestination } from '@/uploads/destination'
 import { Button } from '@115master/ui'
 import { defineComponent, useId } from 'vue'
 import { I, Icon } from '@/icons'
 import { splitDestinationPath } from '@/uploads/destination'
-
-export type TransferSource = 'global' | 'current'
 
 export default defineComponent({
   name: 'TransferEntry',

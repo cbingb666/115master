@@ -3,6 +3,9 @@ import type { InjectionKey, ShallowRef } from 'vue'
 import { defineComponent, inject, provide, shallowRef, watchEffect } from 'vue'
 import { RouterView } from 'vue-router'
 import { Layout, Sider, SiderContent } from '@/components'
+import { useCloudDownloadAction } from '@/hooks/useDriveAction/useCloudDownloadAction'
+import { useDriveStore } from '@/store/driveList'
+import { useTransferEntry } from '@/transfers/useTransferEntry'
 
 interface SiderFileActions {
   move: (cid: string, items: Share.Entity.FilesItem[]) => void
@@ -32,12 +35,17 @@ export default defineComponent({
   setup(_, { slots }) {
     const actions = shallowRef<SiderFileActions>()
     provide(fileActions, actions)
+    const transfer = useTransferEntry('global', useDriveStore(), useCloudDownloadAction().cloudDownload)
 
     return () => (
       <div class="flex h-full flex-col [--main-content-gutter:calc(var(--spacing)*4)] [--ui-header-gutter:calc(var(--spacing)*2)] [--ui-header-offset:0px]">
         <Layout>
           <Sider>
             <SiderContent
+              globalDestination={transfer.preview.value}
+              unavailableReason={transfer.destination.value.error}
+              onUpload={(_, closed) => transfer.open('upload', closed)}
+              onOffline={(_, closed) => transfer.open('offline', closed)}
               onDragMove={(cid, items) => actions.value?.move(cid, items)}
               onDragTag={(tagId, items) => actions.value?.addTag(tagId, items)}
             />

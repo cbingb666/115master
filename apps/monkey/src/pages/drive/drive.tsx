@@ -59,6 +59,7 @@ import { prepareVideoIntent } from '@/pages/video/data/videoOpenIntent'
 import { useDriveStore } from '@/store/driveList'
 import { useShortcutStore } from '@/store/shortcutList'
 import { isActivelyTranscoding } from '@/transcode'
+import { useTransferEntry } from '@/transfers/useTransferEntry'
 import { splitDestinationPath } from '@/uploads/destination'
 import { dropped } from '@/uploads/entries'
 import { uploads } from '@/uploads/runtime'
@@ -296,6 +297,7 @@ const Drive = defineComponent({
       return path.value[path.value.length - 2]?.cid
     })
     const action = useDriveAction()
+    const transfer = useTransferEntry('current', store, action.cloudDownload)
     let leaveSelectMode: () => void = () => {}
     const actions = useDrivePageActions(store, action, shortcuts, undefined, {
       onConfirmed: () => leaveSelectMode(),
@@ -1066,9 +1068,10 @@ const Drive = defineComponent({
             {canUpload.value && (
               <TransferEntry
                 source="current"
-                destination={currentDestination.value}
-                onUpload={openUpload}
-                onOffline={() => actions.cloudDownload()}
+                destination={transfer.preview.value}
+                unavailableReason={transfer.destination.value.error}
+                onUpload={() => transfer.open('upload')}
+                onOffline={() => transfer.open('offline')}
               />
             )}
             <HeaderEnd>

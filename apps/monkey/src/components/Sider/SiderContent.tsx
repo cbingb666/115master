@@ -55,8 +55,8 @@ const SiderContent = defineComponent({
   props: {
     globalDestination: Object as PropType<UploadDestination | null>,
     unavailableReason: String,
-    onUpload: Function as PropType<(source: 'global') => void>,
-    onOffline: Function as PropType<(source: 'global') => void>,
+    onUpload: Function as PropType<(source: 'global', closed?: Promise<void>) => void>,
+    onOffline: Function as PropType<(source: 'global', closed?: Promise<void>) => void>,
     onDragMove: {
       type: Function as PropType<(cid: string, items: Share.Entity.FilesItem[]) => void>,
       default: () => {},
@@ -113,11 +113,6 @@ const SiderContent = defineComponent({
     async function openAccountPreferences() {
       await closeDrawer?.()
       openPreferences(['account'])
-    }
-
-    async function startTransfer(action: typeof props.onUpload) {
-      await closeDrawer?.()
-      action?.('global')
     }
 
     async function removeShortcut(id: string, name: string) {
@@ -237,8 +232,8 @@ const SiderContent = defineComponent({
           source="global"
           destination={props.globalDestination}
           unavailableReason={props.unavailableReason}
-          onUpload={() => startTransfer(props.onUpload)}
-          onOffline={() => startTransfer(props.onOffline)}
+          onUpload={() => props.onUpload?.('global', closeDrawer?.())}
+          onOffline={() => props.onOffline?.('global', closeDrawer?.())}
         />
         <div class="border-base-content/10 mb-3 flex-none border-b pb-3">
           <Menu personalLocationActive={!!activeShortcut.value || !!activeTag.value} />

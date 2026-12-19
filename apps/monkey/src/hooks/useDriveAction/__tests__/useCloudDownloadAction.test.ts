@@ -8,6 +8,8 @@ import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 import { useCloudDownloadAction } from '../useCloudDownloadAction'
 
 const pick = vi.hoisted(() => vi.fn())
+const destinationIssue = vi.hoisted(() => vi.fn())
+vi.mock('@/transfers/destination', () => ({ destinationIssue }))
 vi.mock('@/components/FileBroswer/useFileBrowserDialog', () => ({ useFileBrowserDialog: () => ({ pick }) }))
 
 const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), request: vi.fn() }))
@@ -571,6 +573,17 @@ it('列表根目录不替换成最近保存，取消改存或恢复当前目录�
   button('开始下载').click()
   await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
   expect(http.post.mock.calls[0]![1].data.wp_path_id).toBe('0')
+})
+
+it('离线提交前权限变化时保留链接并要求重新选择目录', async () => {
+  await mount({ source: 'global', cid: '8', path: [{ cid: '8', name: '收件箱' }] })
+  const input = await enterLink()
+  destinationIssue.mockResolvedValueOnce('无权写入该目录')
+  button('开始下载').click()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('无权写入该目录'))
+  expect(input.value).toBe('https://example.invalid/photo.jpg')
+  expect(button('开始下载').disabled).toBe(true)
+  expect(http.post).not.toHaveBeenCalled()
 })
 
 it('展开长路径、临时改存、失败重试后重新打开仍取全局默认', async () => {

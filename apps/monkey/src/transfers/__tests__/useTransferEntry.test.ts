@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 
-import type { TransferDestination } from '../destination'
+import type { TransferTarget } from '@/components/TransferDestination/target'
 import { afterEach, expect, it, vi } from 'vitest'
 import { effectScope, reactive } from 'vue'
 import { useTransferEntry } from '../useTransferEntry'
 
 const user = reactive({ state: { data: { uid: 101 } } })
+const upload = vi.hoisted(() => vi.fn<(target: TransferTarget, signal: AbortSignal) => void>())
+vi.mock('@/components/Uploads/openUploadDialog', () => ({ openUploadDialog: upload }))
 const files = vi.hoisted(() => vi.fn())
 vi.mock('@/store/userAq', () => ({ useUserAqStore: () => user }))
 vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: { getFilesWithFallback: files } } }))
@@ -28,13 +30,13 @@ function mount() {
     beginRefresh: () => refresh,
   })
   const forms = {
-    upload: vi.fn<(target: TransferDestination, signal: AbortSignal) => void>(),
-    offline: vi.fn(async (_target: TransferDestination, _signal: AbortSignal) => true),
+    upload,
+    offline: vi.fn(async (_target: TransferTarget, _path?: undefined, _urls?: undefined, _signal?: AbortSignal) => true),
   }
   files.mockImplementation(async ({ cid }) => ({ state: true, path: paths.get(cid) }))
   scope = effectScope()
-  const side = scope.run(() => useTransferEntry('global', store, forms))!
-  const header = scope.run(() => useTransferEntry('current', store, forms))!
+  const side = scope.run(() => useTransferEntry('global', store, forms.offline))!
+  const header = scope.run(() => useTransferEntry('current', store, forms.offline))!
   return { side, header, store, forms, refresh }
 }
 
@@ -42,6 +44,7 @@ afterEach(() => {
   scope.stop()
   localStorage.clear()
   files.mockReset()
+  upload.mockReset()
 })
 
 it('侧栏两项使用账号偏好，头部两项固定点击时目录，根目录直接传 0', async () => {
@@ -66,6 +69,24 @@ it('侧栏两项使用账号偏好，头部两项固定点击时目录，根目�
   expect(header.destination.value.path).toEqual([root])
 })
 
+it('侧栏在菜单关闭前固定目标，关闭后才打开表单', async () => {
+  const key = '115Master_transfer_directory:101'
+  localStorage.setItem(key, '20')
+  const { side, forms } = mount()
+  let close!: () => void
+  const closing = new Promise<void>((resolve) => {
+    close = resolve
+  })
+  const opening = side.open('upload', closing)
+  localStorage.setItem(key, '42')
+  window.dispatchEvent(new StorageEvent('storage', { key }))
+  await vi.waitFor(() => expect(side.destination.value.cid).toBe('42'))
+  expect(forms.upload).not.toHaveBeenCalled()
+  close()
+  await opening
+  expect(forms.upload.mock.calls[0]?.[0].cid).toBe('20')
+})
+
 it('未设置、搜索、标签或失效页只能打开待选择目录的表单', async () => {
   const { side, header, store, forms } = mount()
   await side.open('offline')
@@ -78,10 +99,10 @@ it('未设置、搜索、标签或失效页只能打开待选择目录的表单'
   store.active = false
   await header.open('upload')
   expect(files).not.toHaveBeenCalled()
-  expect(forms.offline.mock.calls[0]?.[0]).toMatchObject({ source: 'global', cid: '', reason: expect.stringContaining('未设置') })
+  expect(forms.offline.mock.calls[0]?.[0]).toMatchObject({ source: 'global', cid: null, error: expect.stringContaining('未设置') })
   expect(forms.upload).toHaveBeenCalledTimes(3)
   for (const [target] of forms.upload.mock.calls)
-    expect(target).toMatchObject({ source: 'current', cid: '', reason: expect.any(String) })
+    expect(target).toMatchObject({ source: 'current', cid: null, error: expect.any(String) })
 })
 
 it('侧栏与头部跨入口连续点击，晚到的响应不重开表单。切换账号会中止已打开的任务', async () => {
@@ -95,7 +116,7 @@ it('侧栏与头部跨入口连续点击，晚到的响应不重开表单。切�
   finish({ state: true, path: [root, kyoto] })
   await old
   expect(forms.upload).not.toHaveBeenCalled()
-  const signal = forms.offline.mock.calls[0]![1]
+  const signal = forms.offline.mock.calls[0]![3]!
   expect(signal.aborted).toBe(false)
   user.state.data.uid = 202
   expect(signal.aborted).toBe(true)

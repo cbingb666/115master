@@ -145,7 +145,7 @@ const AccountPreferences = defineComponent({
           <FieldGroup title="全局默认目录" label="全局默认目录">
             <div class="flex items-center gap-3 py-3">
               <div class="min-w-0 flex-1">
-                <p class="text-sm [overflow-wrap:anywhere]">{target.reason || target.path.map(item => item.name).join(' / ')}</p>
+                <p class="text-sm [overflow-wrap:anywhere]">{target.error || target.path.map(item => item.name).join(' / ')}</p>
                 <p class="ui-text-muted mt-1 text-xs">侧边栏的上传和离线下载共用此目录，仅对本机当前账号生效。</p>
               </div>
               <Button

@@ -152,7 +152,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-it.each(['上传', '离线下载'])('侧栏%s使用全局默认，切换目录不改变目标，等菜单关闭再发起', async (name) => {
+it.each(['上传', '离线下载'])('侧栏%s使用全局默认，切换目录不改变目标，传递菜单关闭信号', async (name) => {
   const onUpload = vi.fn()
   const onOffline = vi.fn()
   const closed = createDeferred<void>()
@@ -166,12 +166,9 @@ it.each(['上传', '离线下载'])('侧栏%s使用全局默认，切换目录�
   expect([...group.querySelectorAll('button')].map(button => button.textContent?.trim())).toEqual(['上传', '离线下载'])
   await router.push('/drive/all/42')
   getByRole(group, 'button', { name, description: '全局默认，全部文件 / 收件箱' }).click()
-  expect(onUpload).not.toHaveBeenCalled()
-  expect(onOffline).not.toHaveBeenCalled()
+  expect(onUpload.mock.calls).toEqual(name === '上传' ? [['global', closed.promise]] : [])
+  expect(onOffline.mock.calls).toEqual(name === '离线下载' ? [['global', closed.promise]] : [])
   closed.resolve()
-  await nextTick()
-  expect(onUpload.mock.calls).toEqual(name === '上传' ? [['global']] : [])
-  expect(onOffline.mock.calls).toEqual(name === '离线下载' ? [['global']] : [])
 })
 
 it('侧栏没有固定目录时提示未设置，不显示浏览目录', async () => {

@@ -35,7 +35,7 @@ it('按账号读写显式偏好，切换后立即清空上个账号的路径，�
   }))
   const { destination, choose } = scope.run(useTransferPreference)!
   user.state.data.uid = 202
-  expect(destination.value.cid).toBe('')
+  expect(destination.value.cid).toBeNull()
   files.mockResolvedValueOnce({ state: true, path: [root] })
   await choose(async () => root)
   finish({ state: true, path: [root, inbox] })
@@ -55,7 +55,7 @@ it('账号在选目录过程中切换再返回，旧的确认结果作废', asyn
   })
   expect(files).not.toHaveBeenCalled()
   expect(localStorage.length).toBe(0)
-  expect(destination.value.cid).toBe('')
+  expect(destination.value.cid).toBeNull()
 })
 
 it('读到无效目录时保留配置，直到明确选定新目标。写入失败不会假装已生效', async () => {
@@ -63,7 +63,7 @@ it('读到无效目录时保留配置，直到明确选定新目标。写入失�
   localStorage.setItem('115Master_user_settings', '{"theme":"dark"}')
   files.mockResolvedValueOnce({ state: true, path: [root] })
   const { destination, choose, error } = scope.run(useTransferPreference)!
-  await vi.waitFor(() => expect(destination.value.reason).toContain('失效'))
+  await vi.waitFor(() => expect(destination.value.error).toContain('失效'))
   expect(localStorage.getItem(first)).toBe('42')
   files.mockResolvedValueOnce({ state: true, path: [root] })
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
@@ -71,7 +71,7 @@ it('读到无效目录时保留配置，直到明确选定新目标。写入失�
   })
   await choose(async () => root)
   expect(error.value).toContain('无法保存')
-  expect(destination.value.cid).toBe('')
+  expect(destination.value.cid).toBeNull()
   expect(localStorage.getItem(first)).toBe('42')
   expect(localStorage.getItem('115Master_user_settings')).toBe('{"theme":"dark"}')
 })
@@ -84,5 +84,5 @@ it('另一标签页更改偏好或清空存储时，本页同步目录', async (
   await vi.waitFor(() => expect(destination.value.path).toEqual([root, inbox]))
   localStorage.clear()
   window.dispatchEvent(new StorageEvent('storage'))
-  expect(destination.value.cid).toBe('')
+  expect(destination.value.cid).toBeNull()
 })

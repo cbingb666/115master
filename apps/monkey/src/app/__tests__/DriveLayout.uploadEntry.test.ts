@@ -108,14 +108,14 @@ it('桌面根目录显示两项传输入口，保留新建文件夹，收藏与�
   expect(offlineButton.compareDocumentPosition(newFolderButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
   fireEvent.click(uploadButton)
-  expect(uploads.dialogOpen.value).toBe(true)
+  await vi.waitFor(() => expect(uploads.dialogOpen.value).toBe(true))
   expect(uploads.open.value).toBe(false)
 
   uploads.dialogOpen.value = false
   await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"] [data-file-list-empty]')).not.toBeNull())
   const emptyArea = root.querySelector<HTMLElement>('[data-app-drive-active="true"] [data-file-list-empty]')!
   fireEvent.click(getByRole(emptyArea, 'button', { name: '上传文件' }))
-  expect(uploads.dialogOpen.value).toBe(true)
+  await vi.waitFor(() => expect(uploads.dialogOpen.value).toBe(true))
   expect(getByRole(emptyArea, 'button', { name: '新建文件夹' })).toBeDefined()
 
   await router.push('/drive/star')
@@ -147,7 +147,7 @@ it('窄屏直接显示两项传输操作和末级目录，更多操作可新建�
   }
 
   fireEvent.click(getByRole(group(), 'button', { name: '上传' }))
-  expect(uploads.dialogOpen.value).toBe(true)
+  await vi.waitFor(() => expect(uploads.dialogOpen.value).toBe(true))
   expect(uploads.open.value).toBe(false)
   uploads.dialogOpen.value = false
 

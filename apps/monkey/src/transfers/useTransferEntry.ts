@@ -1,14 +1,13 @@
-import type { TransferDestination, TransferSource } from './destination'
+import type { TransferSource } from './destination'
+import type { TransferTarget } from '@/components/TransferDestination/target'
 import { createSharedComposable } from '@vueuse/core'
 import { computed, onScopeDispose, watch } from 'vue'
+import { openUploadDialog } from '@/components/Uploads/openUploadDialog'
 import { useUserAqStore } from '@/store/userAq'
 import { currentDestination, missingDestination, validateDestination } from './destination'
 import { useTransferPreference } from './useTransferPreference'
 
-interface TransferForms {
-  upload: (target: TransferDestination, signal: AbortSignal) => void
-  offline: (target: TransferDestination, signal: AbortSignal) => Promise<boolean>
-}
+type CloudDownload = (target: TransferTarget, path?: undefined, urls?: undefined, signal?: AbortSignal) => Promise<boolean>
 
 /** 两处入口共享一次打开请求，切换账号或再次点击时作废先前的目录查询。 */
 const useOpening = createSharedComposable(() => {
@@ -30,11 +29,11 @@ interface TransferView {
   isSearch: boolean
   query: { tags: string }
   error: unknown
-  path: TransferDestination['path']
+  path: TransferTarget['path']
   beginRefresh: () => () => Promise<boolean>
 }
 
-export function useTransferEntry(source: TransferSource, store: TransferView, forms: TransferForms, beforeOpen?: () => Promise<void>) {
+export function useTransferEntry(source: TransferSource, store: TransferView, cloudDownload: CloudDownload) {
   const begin = useOpening()
   const preference = source === 'global' ? useTransferPreference() : undefined
   const destination = preference?.destination ?? computed(() => {
@@ -45,20 +44,24 @@ export function useTransferEntry(source: TransferSource, store: TransferView, fo
     return currentDestination(store.nav.cid, store.path)
   })
 
-  async function open(kind: keyof TransferForms) {
+  async function open(kind: 'upload' | 'offline', closed?: Promise<void>) {
     const signal = begin()
     const target = preference ? preference.resolve(signal) : validateDestination(destination.value, signal)
     const refresh = kind === 'offline' ? store.beginRefresh() : undefined
-    const [checked] = await Promise.all([target, beforeOpen?.()])
+    const [checked] = await Promise.all([target, closed])
     if (signal.aborted)
       return
     if (kind === 'upload') {
-      forms.upload(checked, signal)
+      openUploadDialog(checked, signal)
       return
     }
-    if (await forms.offline(checked, signal) && !signal.aborted)
+    if (await cloudDownload(checked, undefined, undefined, signal) && !signal.aborted)
       await refresh?.()
   }
 
-  return { destination, open }
+  const preview = computed(() => {
+    const { cid, path, error } = destination.value
+    return cid && !error ? { cid, label: path.map(item => item.name).join(' / ') } : null
+  })
+  return { destination, preview, open }
 }

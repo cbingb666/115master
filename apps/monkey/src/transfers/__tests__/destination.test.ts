@@ -18,14 +18,14 @@ it('点击时复制面包屑，切换目录和改名不会修改已打开的任�
 it('根目录是明确目标，无唯一目录或面包屑未就绪时要求选择', () => {
   expect(currentDestination('0', [])).toEqual({ source: 'current', cid: '0', path: [root] })
   for (const cid of ['', 'search', '43', '0']) {
-    expect(currentDestination(cid, [root, kyoto])).toMatchObject({ cid: '', reason: expect.any(String) })
+    expect(currentDestination(cid, [root, kyoto])).toMatchObject({ cid: null, error: expect.any(String) })
   }
 })
 
 it('只有明确请求根目录且读取成功时才允许空路径', async () => {
   files.mockResolvedValue({ state: true, path: [] })
   expect(await validateDestination(currentDestination('0', []))).toEqual({ source: 'current', cid: '0', path: [root] })
-  expect(await validateDestination(currentDestination('42', [root, kyoto]))).toMatchObject({ cid: '', reason: expect.any(String) })
+  expect(await validateDestination(currentDestination('42', [root, kyoto]))).toMatchObject({ cid: null, error: expect.any(String) })
 })
 
 it('按 ID 回读最新路径，保留来源并统一根目录名称', async () => {
@@ -44,12 +44,12 @@ it.each([
 ])('读取失败、路径不完整或明确只读时不能沿用旧目录或回退到根目录 %#', async (response) => {
   files.mockResolvedValueOnce(response)
   const target = await validateDestination(currentDestination('42', [root, kyoto]))
-  expect(target).toMatchObject({ source: 'current', cid: '', reason: expect.any(String) })
+  expect(target).toMatchObject({ source: 'current', cid: null, error: expect.any(String) })
 })
 
 it('未配置时不查询最近保存，也不默认选根目录', async () => {
   files.mockClear()
   const target = await validateDestination({ source: 'global', cid: '', path: [] })
-  expect(target).toMatchObject({ cid: '', reason: expect.stringContaining('未设置') })
+  expect(target).toMatchObject({ cid: null, error: expect.stringContaining('未设置') })
   expect(files).not.toHaveBeenCalled()
 })

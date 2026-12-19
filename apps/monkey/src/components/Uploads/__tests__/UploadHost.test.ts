@@ -29,6 +29,8 @@ vi.mock('@/uploads/entries', async () => {
   const actual = await vi.importActual<typeof import('@/uploads/entries')>('@/uploads/entries')
   return { ...actual, picked: mocks.picked, dropped: mocks.dropped }
 })
+const destinationIssue = vi.hoisted(() => vi.fn())
+vi.mock('@/transfers/destination', () => ({ destinationIssue }))
 vi.mock('@/components/FileBroswer/useFileBrowserDialog', () => ({ useFileBrowserDialog: () => ({ pick: mocks.pick }) }))
 vi.mock('@/store/userAq', () => ({ useUserAqStore: () => ({ state: { data: { uid: 'fixture-user' } } }) }))
 vi.mock('@/app/login', () => ({ showLogin: vi.fn() }))
@@ -781,6 +783,19 @@ it('无权写入时保留草稿并阻止提交，重新打开列表上传时使�
   const items = await select('新照片.jpg')
   button(dialog(), '上传（1）').click()
   await vi.waitFor(() => expect(mocks.enqueue).toHaveBeenCalledExactlyOnceWith(items, '0', '全部文件'))
+})
+
+it('上传前目录失效时保留文件并禁止入队', async () => {
+  await mount()
+  openUploadDialog({ source: 'current', cid: '42', path: [{ cid: '42', name: '工作' }] })
+  await vi.waitFor(() => expect(dialog().textContent).toContain('当前目录'))
+  await select('照片.jpg')
+  destinationIssue.mockResolvedValueOnce('目标目录已失效')
+  button(dialog(), '上传（1）').click()
+  await vi.waitFor(() => expect(dialog().textContent).toContain('目标目录已失效'))
+  expect(button(dialog(), '上传（1）').disabled).toBe(true)
+  expect(dialog().textContent).toContain('照片.jpg')
+  expect(mocks.enqueue).not.toHaveBeenCalled()
 })
 
 it('取消上传后迟到的目录选择不能覆盖下一次打开时的目录', async () => {
