@@ -12,7 +12,7 @@ import TaskStatusBadge from '@/components/TaskStatusBadge'
 import { useTaskPanelScroll } from '@/components/useTaskPanelScroll'
 import { ALL_FILES_LABEL, PAGINATION_DEFAULT_PAGE_SIZE, PAGINATION_LABELS } from '@/constants'
 import { I, Icon } from '@/icons'
-import { active, batchTitle, compareCreatedAtDesc, compareTimeDesc, countUploadTab, defaultUploadTab, describeBatchStatus, finished, formatBatchItemsSummary, matchUploadTab, selectBatchTab, summarize } from '@/uploads/presentation'
+import { active, batchTitle, compareCreatedAtDesc, compareTimeDesc, defaultUploadTab, describeBatchStatus, finished, formatBatchItemsSummary, matchUploadTab, selectBatchTab, summarize } from '@/uploads/presentation'
 
 const labels: Record<TaskStatus, string> = {
   'queued': '排队中',
@@ -101,18 +101,50 @@ const UploadPanel = defineComponent({
         target.scrollTop = 0
     }, { flush: 'post' })
     const category = computed(() => tabs.find(option => option.id === tab.value)!)
-    const tabCounts = computed(() => ({
-      active: countUploadTab(props.tasks, 'active'),
-      completed: countUploadTab(props.tasks, 'completed'),
-      failed: countUploadTab(props.tasks, 'failed'),
-      cancelled: countUploadTab(props.tasks, 'cancelled'),
-    }))
+    const groupedBatches = computed(() => {
+      const grouped = new Map<string, { items: UploadTask[], createdAt?: number, order: number }>()
+      for (const [index, task] of props.tasks.entries()) {
+        const current = grouped.get(task.batch)
+        const time = typeof task.createdAt === 'number' && Number.isFinite(task.createdAt) ? task.createdAt : undefined
+        if (current) {
+          current.items.push(task)
+          current.order = index
+          if (time !== undefined && (current.createdAt === undefined || time > current.createdAt))
+            current.createdAt = time
+        }
+        else {
+          grouped.set(task.batch, { items: [task], createdAt: time, order: index })
+        }
+      }
+      return grouped
+    })
+    const tabCounts = computed(() => {
+      const counts: Record<UploadTabId, number> = {
+        active: 0,
+        completed: 0,
+        failed: 0,
+        cancelled: 0,
+      }
+      for (const { items } of groupedBatches.value.values()) {
+        counts.active += selectBatchTab(items, 'active').count
+        counts.completed += selectBatchTab(items, 'completed').count
+        counts.failed += selectBatchTab(items, 'failed').count
+        counts.cancelled += selectBatchTab(items, 'cancelled').count
+      }
+      return counts
+    })
     const seenTasks = new Set<string>()
-    watch(() => props.tasks.map(task => task.id), () => {
-      const added = props.tasks.filter(task => !seenTasks.has(task.id))
-      seenTasks.clear()
-      for (const task of props.tasks)
-        seenTasks.add(task.id)
+    watch(() => props.tasks, (tasks) => {
+      const added: UploadTask[] = []
+      for (const task of tasks) {
+        if (!seenTasks.has(task.id))
+          added.push(task)
+      }
+      if (added.length || tasks.length !== seenTasks.size) {
+        seenTasks.clear()
+        for (const task of tasks)
+          seenTasks.add(task.id)
+      }
       if (!added.length)
         return
       selectTab(defaultUploadTab(added))
@@ -131,38 +163,22 @@ const UploadPanel = defineComponent({
           selectTab('completed')
       }
     })
-    const batches = computed(() => {
-      const grouped = new Map<string, { items: UploadTask[], createdAt?: number, order: number }>()
-      for (const [index, task] of props.tasks.entries()) {
-        const current = grouped.get(task.batch)
-        const time = typeof task.createdAt === 'number' && Number.isFinite(task.createdAt) ? task.createdAt : undefined
-        if (current) {
-          current.items.push(task)
-          current.order = index
-          if (time !== undefined && (current.createdAt === undefined || time > current.createdAt))
-            current.createdAt = time
-        }
-        else {
-          grouped.set(task.batch, { items: [task], createdAt: time, order: index })
-        }
+    const batches = computed(() => [...groupedBatches.value.entries()].map(([batchId, { items, createdAt, order }]) => {
+      const batchSummary = summarize(items)
+      return {
+        id: batchId,
+        allItems: items,
+        createdAt,
+        order,
+        single: items.length === 1 && !items[0].directory,
+        batchState: describeBatchStatus(items, batchSummary),
+        target: items[0].target,
+        destination: items[0].target === '0'
+          ? ALL_FILES_LABEL
+          : items[0].destination?.replace(/^根目录(?= \/ )/, ALL_FILES_LABEL) || '原上传目录（点击查看）',
+        batchSummary,
       }
-      return [...grouped.entries()].map(([batchId, { items, createdAt, order }]) => {
-        const batchSummary = summarize(items)
-        return {
-          id: batchId,
-          allItems: items,
-          createdAt,
-          order,
-          single: items.length === 1 && !items[0].directory,
-          batchState: describeBatchStatus(items, batchSummary),
-          target: items[0].target,
-          destination: items[0].target === '0'
-            ? ALL_FILES_LABEL
-            : items[0].destination?.replace(/^根目录(?= \/ )/, ALL_FILES_LABEL) || '原上传目录（点击查看）',
-          batchSummary,
-        }
-      }).sort(compareCreatedAtDesc)
-    })
+    }).sort(compareCreatedAtDesc))
     const scoped = computed(() => props.tasks.filter(task => matchUploadTab(tab.value, task)))
     const groups = computed(() => batches.value.map((group) => {
       const { items: selected } = selectBatchTab(group.allItems, tab.value)
