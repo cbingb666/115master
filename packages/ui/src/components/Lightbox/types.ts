@@ -35,6 +35,8 @@ export interface LightboxInstance {
   goTo: (index: number) => void
   /** Inserting before the current slide preserves its content, zoom and focus. */
   insert: (at: number, slides: readonly LightboxSlide[]) => void
+  /** Reusing the selected slide object keeps its zoom and pan. */
+  setSlides: (slides: readonly LightboxSlide[], index: number) => void
   getThumbnail: (index: number) => HTMLImageElement | undefined
   /** Stop a pending original and keep the preview. An already displayed original stays in place. */
   cancelOriginal: () => void

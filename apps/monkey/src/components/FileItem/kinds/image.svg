@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 112">
+  <linearGradient id="fg-image" x1="0" x2="0.65" y1="0" y2="1">
+  <stop stop-color="#ffb0a9"/>
+  <stop offset=".65" stop-color="#ff897f"/>
+  <stop offset="1" stop-color="#e5665b"/>
+  </linearGradient>
+  <rect x="2" y="14" width="108" height="84" rx="10" fill="url(#fg-image)"/>
+  <path fill="#812e38" d="M12 85L41 44L65 72L79 56L100 85Z"/>
+  <circle cx="80" cy="36" r="9" fill="#fff4dc"/>
+</svg>

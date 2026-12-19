@@ -218,3 +218,47 @@ it('键盘可以从快览按钮进入冷卡片轨道并用 End 跳到时长末�
   expect(event.defaultPrevented).toBe(true)
   expect(mocks.playbackStartTime).toHaveBeenCalledExactlyOnceWith(100)
 })
+
+it('长廊只在授权悬停满 550 ms 后取转码流，Esc 中止并还焦，失败可手动重试', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('hover'), addEventListener: vi.fn() }))
+  const allowHover = shallowRef(false)
+  const onPreviewChange = vi.fn()
+  mocks.loadVideoThumbnailSources.mockImplementation(async () => [])
+  mocks.loadVideoThumbnailSources.mockImplementationOnce((_id, signal) => new Promise((resolve) => {
+    signal.addEventListener('abort', () => resolve([]), { once: true })
+  }))
+  app = createApp(() => h(FileItemVideoPreview, {
+    gallery: true,
+    enabled: true,
+    pickCode: key,
+    filename: 'sample.mp4',
+    duration: 100,
+    allowHover: allowHover.value,
+    onPreviewChange,
+  }))
+  app.mount(container)
+  const cover = container.firstElementChild!
+  pointer(cover, 'pointerenter', 20)
+  await vi.advanceTimersByTimeAsync(600)
+  expect(mocks.loadVideoThumbnailSources).not.toHaveBeenCalled()
+  pointer(cover, 'pointerleave', 20)
+  allowHover.value = true
+  await nextTick()
+  pointer(cover, 'pointerenter', 20)
+  await vi.advanceTimersByTimeAsync(549)
+  expect(mocks.loadVideoThumbnailSources).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(mocks.loadVideoThumbnailSources).toHaveBeenCalledOnce()
+  expect(mocks.loadVideoSources).not.toHaveBeenCalled()
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  await nextTick()
+  expect(mocks.loadVideoThumbnailSources.mock.calls[0]?.[1].aborted).toBe(true)
+  const play = getByRole(container, 'button', { name: /播放视频快览/ })
+  expect(document.activeElement).toBe(play)
+  play.click()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(container.textContent).toContain('快览暂不可用')
+  getByRole(container, 'button', { name: /播放视频快览/ }).click()
+  expect(mocks.loadVideoThumbnailSources).toHaveBeenCalledTimes(3)
+  expect(onPreviewChange.mock.calls.map(call => call[0])).toEqual(['hover', undefined, 'manual', undefined, 'manual'])
+})

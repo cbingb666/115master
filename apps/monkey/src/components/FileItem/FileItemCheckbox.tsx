@@ -6,7 +6,7 @@ const FileItemCheckbox = defineComponent({
   name: 'FileItemCheckbox',
   props: {
     viewType: {
-      type: String as PropType<'card' | 'list'>,
+      type: String as PropType<'card' | 'list' | 'gallery'>,
       default: 'list',
     },
     name: {
@@ -75,8 +75,9 @@ const FileItemCheckbox = defineComponent({
         props.selectMode || (!props.disabled && props.hoverSelect)
           ? 'group-data-[view-type=list]:translate-x-[var(--main-content-gutter)]'
           : 'group-data-[view-type=list]:-translate-x-9',
-        (props.disabled || !props.selectMode) && 'pointer-events-none',
-        !props.disabled && !props.selectMode && (props.hoverSelect || props.viewType === 'card') && 'group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto',
+        props.viewType === 'gallery' && 'gallery-check',
+        (props.disabled || (!props.selectMode && props.viewType !== 'gallery')) && 'pointer-events-none',
+        !props.disabled && !props.selectMode && (props.hoverSelect || props.viewType !== 'list') && 'group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto',
         !props.disabled && props.hoverSelect && !props.selectMode && 'opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100',
       ]}
       >
@@ -105,7 +106,7 @@ const FileItemCheckbox = defineComponent({
           ]}
           checked={props.checked}
           disabled={props.disabled}
-          tabindex={!props.disabled && (props.selectMode || props.hoverSelect || props.viewType === 'card') ? 0 : -1}
+          tabindex={!props.disabled && (props.selectMode || props.hoverSelect || props.viewType !== 'list') ? 0 : -1}
           type="checkbox"
           aria-label={`选择 ${props.name}`}
           onInput={(e) => {

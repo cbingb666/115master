@@ -334,6 +334,8 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
       return
     }
     setState('loading')
+    if (!src)
+      return
     // Firefox may keep the previous image request active through decode().
     if (attempt > 1)
       element.removeAttribute('src')

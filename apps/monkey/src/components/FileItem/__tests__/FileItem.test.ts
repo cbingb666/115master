@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type { Share } from '@115master/drive115'
 import type { Ref } from 'vue'
+import type { GalleryRowData } from '../gallery'
 import { DndRoot, ModalHost } from '@115master/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, reactive, ref, shallowRef } from 'vue'
@@ -13,6 +14,7 @@ import { prepareVideoIntent } from '@/pages/video/data/videoOpenIntent'
 import { actressFaceDB } from '@/utils/actressFaceDB'
 import { userSettings } from '@/utils/userSettings'
 import FileItem from '../FileItem'
+import { galleryFileNames } from '../gallery'
 
 vi.mock('@/app/router', () => ({ router: { push: vi.fn() } }))
 vi.mock('@/utils/actressFaceDB', () => ({ actressFaceDB: { init: vi.fn(), findActress: vi.fn() } }))
@@ -99,7 +101,8 @@ function mountItem(options: {
   selectMode?: boolean
   pathSelect?: boolean
   disabled?: boolean
-  viewType?: 'card' | 'list'
+  viewType?: 'card' | 'list' | 'gallery'
+  gallery?: GalleryRowData
   videoPreview?: boolean
 } = {}, scrolling?: Ref<boolean>) {
   const root = document.createElement('div')
@@ -717,7 +720,7 @@ describe('fileItem', () => {
   })
 })
 
-it.each(['card', 'list'] as const)('在 %s 视频封面底部显示已有的观看进度', (viewType) => {
+it.each(['card', 'list', 'gallery'] as const)('在 %s 视频封面底部显示已有的观看进度', (viewType) => {
   const data = { fc: 1, fid: 'v', iv: 1, n: 'movie.mp4', ico: 'mp4', pc: 'movie', current_time: 25, play_long: 100 } as Share.Entity.FileItem
   const bar = (data: Share.Entity.FileItem) => mountItem({ data, viewType }).querySelector<HTMLElement>('[data-video-progress]')
   expect(bar(data)?.style.width).toBe('25%')
@@ -725,4 +728,81 @@ it.each(['card', 'list'] as const)('在 %s 视频封面底部显示已有的观�
   expect(bar({ ...data, play_long: 0 })).toBeNull()
   expect(bar({ ...data, current_time: 120 })?.style.width).toBe('100%')
   expect(bar({ ...data, n: 'doc.txt', ico: 'txt', iv: 0 })).toBeNull()
+})
+
+describe('长廊', () => {
+  const data = {
+    fc: 1,
+    fid: 'g1',
+    iv: 1,
+    ico: 'mp4',
+    n: 'Coast.2160p.mp4',
+    pc: 'coast',
+    vdi: 4,
+    score: 4,
+    play_long: 5000,
+    fl: [{ id: 'tag', name: '海边' }],
+  } as Share.Entity.FilesItem
+  const pictures = Array.from({ length: 7 }, (_, i) => ({ id: String(i), src: `blob:image-${i}` }))
+
+  it('隐藏最后一级扩展名，追加同名文件后整组恢复，目录和点文件保留', () => {
+    const names = ['Coast.zh.srt', 'Coast.en.srt', '.env', 'coast.zh.ass'].map((n, i) => ({ ...data, n, fid: String(i) }))
+    expect([...galleryFileNames(names.slice(0, 3)).values()]).toEqual(['Coast.zh', 'Coast.en', '.env'])
+    expect([...galleryFileNames([...names, { ...data, fc: 0, n: 'Coast.zh', cid: '4' }]).values()])
+      .toEqual(['Coast.zh.srt', 'Coast.en', '.env', 'coast.zh.ass', 'Coast.zh'])
+  })
+
+  it('禁用旧单帧和悬停预热，保留文件打开和键盘入口', async () => {
+    vi.useFakeTimers()
+    const onClick = vi.fn()
+    const root = mountItem({ viewType: 'gallery', data, videoPreview: true, onClick })
+    const cover = root.querySelector<HTMLElement>('.gallery-cover')!
+    cover.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))
+    root.querySelector<HTMLElement>('[data-gallery-name]')!.focus()
+    await vi.advanceTimersByTimeAsync(800)
+    expect(useSmartVideoCover).not.toHaveBeenCalled()
+    expect(prepareVideoIntent).not.toHaveBeenCalled()
+    expect(root.querySelector('[data-video-preview-timeline]')).toBeNull()
+    expect(root.querySelector('[data-gallery-control=play]')).not.toBeNull()
+    expect(root.textContent).toContain('Coast.2160p')
+    cover.click()
+    expect(onClick).toHaveBeenCalledOnce()
+  })
+
+  it('行内最多五张，坏图递补，资料分与个人分分离', async () => {
+    const onPictureError = vi.fn()
+    const gallery = reactive({ title: '海岸', pictures, onPictureError, rating: { name: '图鉴', value: 4.5, max: 5 } })
+    const root = mountItem({ viewType: 'gallery', data, gallery })
+    expect(root.querySelectorAll('[data-gallery-image]')).toHaveLength(5)
+    expect(root.querySelector('[data-gallery-image="4"]')?.textContent).toBe('+2')
+    expect(root.textContent).toContain('图鉴 4.5/5')
+    expect(root.querySelector('[data-file-rating]')?.getAttribute('aria-label')).toContain('4 星')
+    root.querySelector('[data-gallery-image="4"] img')!.dispatchEvent(new Event('error'))
+    gallery.rating.max = 0
+    await nextTick()
+    expect(root.querySelector('[data-gallery-image="5"]')?.textContent).toBe('+1')
+    expect(onPictureError).toHaveBeenCalledWith('4')
+    expect(root.textContent).not.toContain('图鉴')
+    expect(root.querySelector('[data-file-rating]')?.getAttribute('aria-label')).toContain('4 星')
+  })
+
+  it('封面优先海报、帧再剧照，选择时标签及带时码小图均只选择', async () => {
+    const onClick = vi.fn()
+    const gallery = { poster: 'blob:poster', pictures: [pictures[0]!, { id: 'frame', seconds: 2264, src: 'blob:frame' }] }
+    const root = mountItem({ viewType: 'gallery', data, gallery, selectMode: true, onClick })
+    const cover = () => root.querySelector<HTMLImageElement>('.gallery-art')!
+    expect(cover().src).toBe('blob:poster')
+    cover().dispatchEvent(new Event('error'))
+    await nextTick()
+    expect(cover().src).toBe('blob:frame')
+    expect(root.querySelector('time')?.textContent).toBe('37:44')
+    root.querySelector<HTMLElement>('[data-file-tag]')!.click()
+    root.querySelector<HTMLElement>('time')!.click()
+    expect(onClick).toHaveBeenCalledTimes(2)
+    expect(router.push).not.toHaveBeenCalled()
+    expect(document.querySelector('dialog[open]')).toBeNull()
+    cover().dispatchEvent(new Event('error'))
+    await nextTick()
+    expect(cover().src).toBe('blob:image-0')
+  })
 })

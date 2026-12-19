@@ -436,6 +436,17 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
     select,
     scrollByWheel,
     insert,
+    reset(index: number) {
+      if (track.matches(':focus-within'))
+        options.focusFallback?.focus({ preventScroll: true })
+      stop()
+      mounted.clear()
+      track.replaceChildren()
+      selected = trackOriginIndex = index
+      position.target = index * step
+      settleSpring(position)
+      render(true)
+    },
     getImage: (index: number) => mounted.get(index)?.image,
     destroy() {
       stop()

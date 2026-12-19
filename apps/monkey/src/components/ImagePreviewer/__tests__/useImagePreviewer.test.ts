@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import type { Share } from '@115master/drive115'
+import type { GalleryPicture } from '../../FileItem/gallery'
 import type { OriginalImageResult } from '../originalImage'
 import type { ImagePreviewSource } from '@/hooks/useDriveList/imagePreviewSource'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { effectScope } from 'vue'
+import { effectScope, nextTick, shallowRef } from 'vue'
 import * as originalImage from '../originalImage'
+import { useFilmGallery } from '../useFilmGallery'
 import { useImagePreviewer } from '../useImagePreviewer'
 
 vi.mock('@115master/ui', async importOriginal => ({
@@ -88,6 +90,42 @@ describe('图片预览', () => {
     Reflect.deleteProperty(Element.prototype, 'animate')
     vi.unstubAllGlobals()
     vi.useRealTimers()
+  })
+
+  it('本片图集插入新帧时保留当前图，来源撤销时关闭并还焦', async () => {
+    const first = { id: 'frame-a', src: 'blob:frame-a', seconds: 20 }
+    const second = { id: 'frame-b', src: 'blob:frame-b', seconds: 30 }
+    const pictures = shallowRef([first, second])
+    const gallery = scope.run(() => useFilmGallery(() => ({ pictures: pictures.value }), () => '海岸'))!
+    const trigger = document.body.appendChild(document.createElement('button'))
+    gallery.open(0, trigger)
+    const image = find('.ui-lightbox-image__content')
+    pictures.value = [{ id: 'earlier', src: 'blob:frame-c', seconds: 10 }, first, second]
+    await nextTick()
+    expect(find('.gallery-viewer small').textContent).toBe('2/3')
+    expect(find('.ui-lightbox-image__content')).toBe(image)
+    pictures.value = [second]
+    await nextTick()
+    expect(document.querySelector('.gallery-viewer')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+  })
+
+  it('按需翻到第六张，永久损坏优先递补后一张，中止迟到请求', async () => {
+    const load = vi.fn(async () => null)
+    const pending = vi.fn((_signal: AbortSignal) => new Promise<Blob>(() => {}))
+    const pictures: GalleryPicture[] = Array.from({ length: 5 }, (_, i) => ({ id: String(i), src: `blob:still-${i}` }))
+    pictures.push({ id: 'bad', load }, { id: 'last', load: pending })
+    const gallery = scope.run(() => useFilmGallery(() => ({ pictures }), () => '海岸'))!
+    gallery.open(4, document.body)
+    expect(find('.gallery-viewer small').textContent).toBe('5/7')
+    expect(load).not.toHaveBeenCalled()
+    find('button[aria-label="Next"]').click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(load).toHaveBeenCalledOnce()
+    expect(find('.gallery-viewer small').textContent).toBe('6/6')
+    expect(pending).toHaveBeenCalledOnce()
+    find('button[aria-label="Close"]').click()
+    expect(pending.mock.calls[0]?.[0].aborted).toBe(true)
   })
 
   it('状态刷新不重建同名文件名节点，且仅在文件名被截断时切换展开态', async () => {

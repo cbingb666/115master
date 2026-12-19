@@ -59,3 +59,18 @@ it('moves forward on PageDown and back on PageUp', () => {
   expect(viewer.index).toBe(1)
   viewer.destroy()
 })
+
+it('keeps the selected slide mounted when its index changes and retires it when removed', () => {
+  const cleanup = vi.fn()
+  const render = vi.fn(() => cleanup)
+  const selected = { kind: 'custom' as const, render }
+  const viewer = openLightbox([selected], { transition: 'none' })
+  viewer.setSlides([slide, selected, slide], 1)
+  expect(viewer.index).toBe(1)
+  expect(viewer.element.querySelector('.ui-lightbox__counter')?.textContent).toBe('2/3')
+  expect(render).toHaveBeenCalledOnce()
+  expect(cleanup).not.toHaveBeenCalled()
+  viewer.setSlides([slide, slide], 1)
+  expect(cleanup).toHaveBeenCalledOnce()
+  viewer.destroy()
+})

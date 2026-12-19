@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 112">
+  <linearGradient id="fg-video" x1="0" x2="0.65" y1="0" y2="1">
+  <stop stop-color="#48617e"/>
+  <stop offset=".65" stop-color="#192e45"/>
+  <stop offset="1" stop-color="#1b2332"/>
+  </linearGradient>
+  <rect x="15" y="1" width="82" height="110" rx="7" fill="url(#fg-video)"/>
+  <path d="M22 8V104M90 8V104" stroke="#102136" stroke-width="6" stroke-dasharray="7 6"/>
+  <path fill="#d5eaff" d="M45 38L73 56L45 74Z"/>
+</svg>
