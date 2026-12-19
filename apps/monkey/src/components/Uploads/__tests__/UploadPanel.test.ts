@@ -600,3 +600,37 @@ it('uses neutral progress tone for paused uploads and primary progress tone for 
   expect(host.textContent).toContain('40%')
   expect(host.textContent).toContain('0.39 KB / 0.98 KB')
 })
+
+it('shows a labeled upload action in the empty active tab while preserving history tabs', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const onUpload = vi.fn()
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  app = createApp({
+    render: () => h(PopupHost, () => h(ModalHost, { service }, {
+      default: () => h(ToastContainer, () => h(UploadPanel, { tasks: [], onUpload })),
+    })),
+  })
+  app.mount(host)
+  await nextTick()
+
+  const panel = host.querySelector('[role="tabpanel"]')!
+  expect(panel.textContent).toContain('暂无进行中')
+  const emptyUpload = getByRole(panel as HTMLElement, 'button', { name: '上传文件' })
+  fireEvent.click(emptyUpload)
+  expect(onUpload).toHaveBeenCalledTimes(1)
+
+  for (const label of ['已完成', '已失败', '已取消']) {
+    button(host, `${label} 0`).click()
+    await nextTick()
+    expect(panel.textContent).toContain(`暂无${label}`)
+    expect([...panel.querySelectorAll('button')].some(item => item.textContent?.trim() === '上传文件')).toBe(false)
+  }
+
+  button(host, '进行中 0').click()
+  await nextTick()
+  expect(getByRole(panel as HTMLElement, 'button', { name: '上传文件' })).toBeDefined()
+})

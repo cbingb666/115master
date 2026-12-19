@@ -10,7 +10,27 @@ vi.mock('@/utils/drive115Instance', () => ({
   drive115: { upload: {}, file: { getFiles: vi.fn(async () => ({ state: false })) } },
 }))
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(async () => {
+  uploads.open.value = false
+  uploads.dialogOpen.value = false
+  await uploads.connect('')
+  vi.unstubAllGlobals()
+})
+
+it('connects and becomes ready when dialogOpen is true even with no queued tasks and panel closed', async () => {
+  read.mockResolvedValue({ version: 1, account: '2', tasks: [] })
+  const request = vi.fn((_name: string, _options: object, acquire: (lock: object) => Promise<void>) => acquire({}))
+  vi.stubGlobal('navigator', { locks: { request } })
+
+  await uploads.connect('2')
+  expect(request).not.toHaveBeenCalled()
+  expect(uploads.ready.value).toBe(false)
+
+  uploads.dialogOpen.value = true
+  await uploads.connect('2')
+  expect(request).toHaveBeenCalledOnce()
+  expect(uploads.ready.value).toBe(true)
+})
 
 it('ignores a stale preflight when reconnecting the same upload queue', async () => {
   const snapshot = {

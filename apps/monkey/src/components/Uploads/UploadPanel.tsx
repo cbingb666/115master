@@ -450,7 +450,27 @@ const UploadPanel = defineComponent({
                     ))}
                   </div>
                 )}
-                {!groups.value.length && <Empty title={`暂无${category.value.label}`} />}
+                {!groups.value.length && (
+                  <Empty
+                    title={`暂无${category.value.label}`}
+                    v-slots={tab.value === 'active'
+                      ? {
+                          actions: () => (
+                            <Button
+                              color="primary"
+                              variant="soft"
+                              size="sm"
+                              class="gap-1.5 sm:rounded-lg pointer-coarse:min-h-11"
+                              onClick={() => emit('upload')}
+                            >
+                              <Icon name={I.FILE_UPLOAD} size="sm" aria-hidden="true" />
+                              上传文件
+                            </Button>
+                          ),
+                        }
+                      : undefined}
+                  />
+                )}
                 {pageGroups.value.map((group, index) => {
                   const task = group.single ? group.items[0] : undefined
                   const action = task && quickAction(task)

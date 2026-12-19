@@ -107,8 +107,12 @@ const Drive = defineComponent({
       if (active)
         document.title = '115Master'
     }, { immediate: true })
+    const canUpload = computed(() => store.nav.area === 'all' && !store.isSearch && !store.query.tags)
+    function openUpload() {
+      uploads.dialogOpen.value = true
+    }
     const currentDestination = computed<UploadDestination | null>(() => {
-      if (!store.active || store.nav.area !== 'all' || store.isSearch || store.query.tags)
+      if (!store.active || !canUpload.value)
         return null
       const matched = store.path[store.path.length - 1]?.cid === store.nav.cid
       if (!matched && store.nav.cid !== '0' && store.error)
@@ -488,6 +492,22 @@ const Drive = defineComponent({
     leaveSelectMode = exitSelectMode
 
     const blankMenu = shallowRef<{ x: number, y: number }>()
+    const addMenuAnchor = shallowRef<HTMLElement>()
+    const addMenuGroups: ActionMenuGroup[] = [[
+      {
+        id: 'upload',
+        label: '上传文件',
+        leading: actionIcon(I.FILE_UPLOAD),
+        tone: 'primary',
+        onSelect: openUpload,
+      },
+      {
+        id: 'new-folder',
+        label: '新建文件夹',
+        leading: actionIcon(I.NEW_FOLDER),
+        onSelect: actions.newFolder,
+      },
+    ]]
     const blankActions: ActionMenuGroup[] = [
       [{
         id: 'new-folder',
@@ -524,6 +544,11 @@ const Drive = defineComponent({
 
     watch([contextmenuShow, pathMenuShow, () => store.route.fullPath], () => {
       blankMenu.value = undefined
+      addMenuAnchor.value = undefined
+    }, { flush: 'sync' })
+    watch([compact, canUpload, moreOpen], ([isCompact, uploadable, isMoreOpen]) => {
+      if (!isCompact || !uploadable || isMoreOpen)
+        addMenuAnchor.value = undefined
     }, { flush: 'sync' })
     watch(() => store.active, (active) => {
       if (active)
@@ -531,6 +556,7 @@ const Drive = defineComponent({
       contextmenuShow.value = false
       closePathMenu()
       blankMenu.value = undefined
+      addMenuAnchor.value = undefined
       moreOpen.value = false
       clearTimeout(refresh)
     }, { flush: 'sync' })
@@ -992,6 +1018,40 @@ const Drive = defineComponent({
       )
     }
 
+    function renderUploadButton() {
+      return (
+        <Button
+          color="primary"
+          variant="soft"
+          class="shrink-0 gap-1.5 rounded-full px-3.5 text-sm font-medium whitespace-nowrap pointer-coarse:min-h-11"
+          onClick={openUpload}
+        >
+          <Icon name={I.FILE_UPLOAD} size="sm" aria-hidden="true" />
+          <span>上传</span>
+        </Button>
+      )
+    }
+
+    function renderAddMenuButton() {
+      return (
+        <Button
+          aria-label="添加"
+          aria-haspopup="menu"
+          aria-expanded={addMenuAnchor.value !== undefined}
+          variant="ghost"
+          shape="circle"
+          class="app-compact:size-11 pointer-coarse:size-11"
+          onClick={(event: MouseEvent) => {
+            if (!(event.currentTarget instanceof HTMLElement))
+              return
+            addMenuAnchor.value = addMenuAnchor.value ? undefined : event.currentTarget
+          }}
+        >
+          <Icon class="text-xl" name={I.PLUS} aria-hidden="true" />
+        </Button>
+      )
+    }
+
     function renderSearchButton() {
       return (
         <Tooltip content={searchTooltip}>
@@ -1032,12 +1092,21 @@ const Drive = defineComponent({
             {renderHeaderStart(dragging, true)}
           </HeaderStart>
           <HeaderEnd class="ml-auto">
-            {renderSearchButton()}
-            <FileNewFolderButton variant="ghost" onClick={actions.newFolder} />
             {compact.value
-              ? renderMoreTarget()
+              ? (
+                  <>
+                    {renderSearchButton()}
+                    {canUpload.value
+                      ? renderAddMenuButton()
+                      : <FileNewFolderButton variant="ghost" onClick={actions.newFolder} />}
+                    {renderMoreTarget()}
+                  </>
+                )
               : (
                   <>
+                    {canUpload.value && renderUploadButton()}
+                    <FileNewFolderButton variant="ghost" onClick={actions.newFolder} />
+                    {renderSearchButton()}
                     <div class="hidden @[480px]:inline-flex">
                       <TagFilterSelector disabledReason={directoryStar.value ? '关闭收藏筛选后可用' : ''} variant="ghost" value={store.tagIds} onApply={store.changeTags} onManage={() => router.push('/tags')} />
                     </div>
@@ -1188,10 +1257,16 @@ const Drive = defineComponent({
       if (filtered.value) {
         return <Button variant="soft" size="sm" class="pointer-coarse:min-h-11" onClick={() => onlyStar.value ? store.changeStar(false) : store.clearFilters()}>{onlyStar.value ? '清除收藏筛选' : '清除筛选'}</Button>
       }
-      if (store.nav.area !== 'all')
+      if (!canUpload.value)
         return
       return (
-        <Button color="primary" size="sm" class="pointer-coarse:min-h-11" onClick={actions.newFolder}>新建文件夹</Button>
+        <>
+          <Button color="primary" size="sm" class="gap-1.5 pointer-coarse:min-h-11" onClick={openUpload}>
+            <Icon name={I.FILE_UPLOAD} size="sm" aria-hidden="true" />
+            上传文件
+          </Button>
+          <Button variant="soft" size="sm" class="pointer-coarse:min-h-11" onClick={actions.newFolder}>新建文件夹</Button>
+        </>
       )
     }
 
@@ -1244,7 +1319,7 @@ const Drive = defineComponent({
     function renderList(dragging: boolean) {
       const searchRecovery = isSearch.value && (store.error || (!store.loading && store.total === 0))
       const videoPreview = store.active && !store.loading && !dragging && !modalActive.value
-        && !contextmenuShow.value && !pathMenuShow.value && !blankMenu.value && !moreOpen.value
+        && !contextmenuShow.value && !pathMenuShow.value && !blankMenu.value && !addMenuAnchor.value && !moreOpen.value
         && !search.show.value && !inlineSearch.show.value && !activePreview.value
       return (
         <FileList
@@ -1412,6 +1487,17 @@ const Drive = defineComponent({
                 onUpdate:open={(open) => {
                   if (!open)
                     blankMenu.value = undefined
+                }}
+              />
+              <ActionMenu
+                aria-label="添加操作"
+                anchor={addMenuAnchor.value}
+                placement="bottom-end"
+                groups={addMenuGroups}
+                open={addMenuAnchor.value !== undefined}
+                onUpdate:open={(open) => {
+                  if (!open)
+                    addMenuAnchor.value = undefined
                 }}
               />
               {renderBottom(store.active && active)}

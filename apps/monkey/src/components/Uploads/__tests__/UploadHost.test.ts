@@ -39,6 +39,7 @@ vi.mock('@/uploads/runtime', async () => {
     uploads: {
       tasks: shallowRef<readonly UploadTask[]>([]),
       open: ref(true),
+      dialogOpen: ref(false),
       ready: ref(true),
       error: ref(''),
       location,
@@ -84,6 +85,7 @@ beforeEach(() => {
   mocks.clear.mockResolvedValue(undefined)
   mocks.authorize.mockResolvedValue(undefined)
   uploads.open.value = true
+  uploads.dialogOpen.value = false
   uploads.ready.value = true
   uploads.error.value = ''
   uploads.tasks.value = []
@@ -638,4 +640,49 @@ it('keeps same-name files and same-name folders as independent removable items a
   await vi.waitFor(() => expect(pendingListItems()).toHaveLength(0))
   expect(dialog().querySelector('ul[aria-label="待上传内容"]')).toBeNull()
   expect(button(dialog(), '上传').disabled).toBe(true)
+})
+
+it('opens the upload dialog directly without opening the task panel first, connects when idle, and opens the task panel only after submitting', async () => {
+  uploads.open.value = false
+  uploads.ready.value = false
+  mocks.connect.mockImplementation(async () => {
+    if (uploads.dialogOpen.value || uploads.open.value)
+      uploads.ready.value = true
+  })
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/drive/:cid', component: { render: () => null } }],
+  })
+  await router.push('/drive/42')
+  await router.isReady()
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  app = createApp({ render: () => h(PopupHost, () => h(ModalHost, { service }, { default: () => h(UploadHost) })) })
+  app.use(router)
+  app.mount(host)
+  await nextTick()
+
+  expect(uploads.open.value).toBe(false)
+  expect(uploads.ready.value).toBe(false)
+
+  uploads.dialogOpen.value = true
+  await vi.waitFor(() => expect(dialog()).toBeDefined())
+  await vi.waitFor(() => expect(button(dialog(), '选择文件').disabled).toBe(false))
+  expect(uploads.open.value).toBe(false)
+
+  button(dialog(), '取消').click()
+  await vi.waitFor(() => expect(uploads.dialogOpen.value).toBe(false))
+  expect(uploads.open.value).toBe(false)
+
+  uploads.dialogOpen.value = true
+  await vi.waitFor(() => expect(dialog()).toBeDefined())
+  const selected = await select('直达上传.txt')
+  button(dialog(), '上传（1）').click()
+  await vi.waitFor(() => expect(mocks.enqueue).toHaveBeenCalledWith(selected, '42', '全部文件 / 工作'))
+  await vi.waitFor(() => expect(uploads.dialogOpen.value).toBe(false))
+  expect(uploads.open.value).toBe(true)
 })
