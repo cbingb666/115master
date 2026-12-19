@@ -1,0 +1,204 @@
+import type { GalleryContext, GalleryImage, GalleryRow, GalleryState, GalleryViewport } from '..'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createGalleryScheduler, isGalleryReduced } from '..'
+import { openFrames } from '../frames'
+import { GalleryImages } from '../images'
+
+vi.mock('../frames', async (original) => {
+  const frames = await original<typeof import('../frames')>()
+  return { ...frames, openFrames: vi.fn() }
+})
+
+const fetcher = vi.fn(async () => new Response(new Uint8Array(5)))
+const capture = vi.fn(async (time: number) => ({ time, blob: new Blob(['frame']), fingerprint: String(time) }))
+const close = vi.fn()
+const update = vi.fn<(id: string, state?: GalleryState<unknown>) => void>()
+let scheduler: ReturnType<typeof createGalleryScheduler>
+
+function picture(id: string, log: string[] = []): GalleryImage {
+  return {
+    id,
+    async load({ read }) {
+      log.push(id)
+      const { bytes } = await read({ url: 'https://images.example.test/file', kind: 'still', size: 5 })
+      return new Blob([bytes])
+    },
+  }
+}
+
+function video(id: string, count: number, log: string[] = []): GalleryRow<unknown> {
+  return {
+    id,
+    version: '1',
+    pickCode: id,
+    hasCover: false,
+    resolve: async () => ({ confirmed: true, stills: Array.from({ length: count }, (_, i) => picture(id + i, log)) }),
+  }
+}
+
+function show(rows: GalleryRow<unknown>[], options: Partial<GalleryViewport<unknown>> = {}) {
+  scheduler.viewport({ rows, top: 0, height: 400, scrolled: false, scope: 'one', paused: false, reduced: false, ...options })
+}
+
+function state(id: string) {
+  return [...update.mock.calls].reverse().find(([key]) => key === id)?.[1]
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.clearAllMocks()
+  vi.stubGlobal('fetch', fetcher)
+  vi.stubGlobal('createImageBitmap', async () => ({ close() {} }))
+  vi.mocked(openFrames).mockResolvedValue({ capture, duration: 100, close })
+  scheduler = createGalleryScheduler({ update, sourceUrl: id => id })
+})
+
+afterEach(() => {
+  scheduler.dispose()
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+it('默认不发请求。慢行有首图前别行不得补图，补图轮流，五图零取流', async () => {
+  const events: string[] = []
+  const slow = video('b', 7, events)
+  let release!: () => void
+  const barrier = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const resolve = slow.resolve!
+  slow.resolve = async (context) => {
+    await barrier
+    return resolve(context)
+  }
+  show([{ id: 'closed', hasCover: false, version: '1' }])
+  await vi.advanceTimersByTimeAsync(150)
+  expect(fetcher).not.toHaveBeenCalled()
+  show([video('a', 5, events), slow], { scrolled: true })
+  await vi.advanceTimersByTimeAsync(149)
+  expect(events).toEqual([])
+  await vi.advanceTimersByTimeAsync(1)
+  expect(events).toEqual(['a0'])
+  release()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(events).toEqual(['a0', 'b0', 'a1', 'b1', 'a2', 'b2', 'a3', 'b3', 'a4', 'b4'])
+  expect(state('b')?.total).toBe(7)
+  expect(openFrames).not.toHaveBeenCalled()
+  expect(scheduler.budget()?.first.received).toBe(10)
+  expect(scheduler.budget()?.extra.received).toBe(40)
+})
+
+it('停派、微滚、切布局及排序复用原批。满一屏换批时重叠行不重做', async () => {
+  const one = video('a', 5)
+  const two = video('b', 5)
+  show([one], { paused: true })
+  await vi.advanceTimersByTimeAsync(300)
+  expect(fetcher).not.toHaveBeenCalled()
+  show([one])
+  await vi.advanceTimersByTimeAsync(150)
+  const batch = scheduler.budget()
+  show([])
+  show([one, two], { top: 399, scrolled: true })
+  await vi.advanceTimersByTimeAsync(150)
+  show([two, one], { top: 900 })
+  expect(scheduler.budget()).toBe(batch)
+  show([two], { top: 400, scrolled: true })
+  await vi.advanceTimersByTimeAsync(150)
+  expect(scheduler.budget()).not.toBe(batch)
+  expect(fetcher).toHaveBeenCalledTimes(10)
+  expect(state('b')?.items).toHaveLength(5)
+  show([video('c', 5)], { top: 410, scrolled: true })
+  await vi.advanceTimersByTimeAsync(150)
+  expect(scheduler.budget()?.top).toBe(410)
+})
+
+it('两图补三帧，单点失败不丢成功项，连点只重试缺项，按实际时间排序', async () => {
+  capture.mockResolvedValueOnce({ time: 23, blob: new Blob(), fingerprint: 'x' }).mockRejectedValueOnce(new Error('decode'))
+  show([video('a', 2)])
+  await vi.advanceTimersByTimeAsync(150)
+  expect(state('a')?.items.map(x => x.time)).toEqual([undefined, undefined, 23, 80])
+  expect(state('a')?.retryable).toBe(true)
+  const original = state('a')?.items[0]
+  scheduler.retry('a')
+  scheduler.retry('a')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(capture.mock.calls.map(([t]) => t)).toEqual([20, 40, 80, 40])
+  expect(state('a')?.items.map(x => x.time)).toEqual([undefined, undefined, 23, 40, 80])
+  expect(state('a')?.items[0]).toEqual(original)
+  expect(close).toHaveBeenCalledTimes(2)
+  expect(fetcher).toHaveBeenCalledTimes(2)
+})
+
+it('永久坏图和重复身份从同源递补，未确认不取流', async () => {
+  const stills = [picture('a'), picture('a'), { id: 'b', load: async () => null }, picture('c')]
+  show([{ ...video('x', 0), resolve: async () => ({ confirmed: false, stills }) }])
+  await vi.advanceTimersByTimeAsync(150)
+  expect(state('x')?.items.map(x => x.id)).toEqual(['a', 'c'])
+  expect(state('x')?.total).toBeUndefined()
+  expect(state('x')?.status).toBe('unconfirmed')
+  expect(openFrames).not.toHaveBeenCalled()
+})
+
+it('实际时间或画面重复只记一次', async () => {
+  capture.mockResolvedValueOnce({ time: 35, blob: new Blob(), fingerprint: '50' })
+  show([video('x', 0)])
+  await vi.advanceTimersByTimeAsync(150)
+  expect(state('x')?.items.map(x => x.time)).toEqual([35, 65, 80])
+})
+
+it('降档有封面不再取图，无封面最多取一张', async () => {
+  expect(isGalleryReduced(false, { connection: { downlink: 1 } })).toBe(true)
+  expect(isGalleryReduced(false, { connection: { rtt: 300 } })).toBe(true)
+  expect(isGalleryReduced(false, { hardwareConcurrency: 2 })).toBe(true)
+  expect(isGalleryReduced(false, { connection: {} })).toBe(false)
+  show([{ ...video('cover', 6), hasCover: true }, video('x', 5), video('y', 0)], { reduced: true })
+  await vi.advanceTimersByTimeAsync(150)
+  expect(fetcher).toHaveBeenCalledOnce()
+  expect(capture).toHaveBeenCalledOnce()
+  expect(state('x')?.items).toHaveLength(1)
+  expect(state('y')?.items).toHaveLength(1)
+})
+
+it('离屏、换号和撤权中止读取并丢弃旧响应，及时释放 URL', async () => {
+  const revoke = vi.spyOn(URL, 'revokeObjectURL')
+  const previous: AbortSignal[] = []
+  const late: (() => void)[] = []
+  const resolve = async ({ signal }: GalleryContext) => {
+    previous.push(signal)
+    await new Promise<void>(done => late.push(done))
+    return { confirmed: true, stills: [picture('old')] }
+  }
+  show([{ ...video('a', 0), resolve }])
+  await vi.advanceTimersByTimeAsync(150)
+  show([])
+  expect(previous[0].aborted).toBe(true)
+  show([{ ...video('a', 0), resolve }], { scope: 'two' })
+  await vi.advanceTimersByTimeAsync(150)
+  show([video('a', 5)], { scope: 'three' })
+  expect(previous[1].aborted).toBe(true)
+  await vi.advanceTimersByTimeAsync(150)
+  scheduler.clear()
+  expect(revoke).toHaveBeenCalledTimes(5)
+  for (const done of late)
+    done()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(state('a')).toBeUndefined()
+  expect(fetcher).toHaveBeenCalledTimes(5)
+})
+
+it('压缩图只淘汰未占用项，全部占用时停止', () => {
+  const cache = new GalleryImages()
+  const old = vi.fn()
+  const evicted = vi.fn()
+  const url = cache.put(new Blob(), { visible: false }, old)
+  cache.put(new Blob(), { visible: false }, evicted)
+  cache.touch(url)
+  for (let i = 0; i < 127; i++)
+    cache.put(new Blob(), { visible: true }, () => {})
+  expect(evicted).toHaveBeenCalledOnce()
+  expect(old).not.toHaveBeenCalled()
+  cache.put(new Blob(), { visible: true }, () => {})
+  expect(() => cache.put(new Blob(), { visible: true }, () => {})).toThrow('budget')
+  cache.clear()
+})
