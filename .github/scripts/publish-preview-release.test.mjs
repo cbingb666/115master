@@ -516,6 +516,7 @@ test('expected_version repair requires identical commit and live version, and wo
       runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${OLD_SHA}\u001Ffix: repair\n`),
     })
     assert.equal(repaired.version, '2.3.2-canary.11')
+    assert.equal(repaired.cleanupWarning, '')
     assert.deepEqual(mock.state().assets.map(a => [a.name, a.version]), [
       [USERSCRIPT_FILENAME, '2.3.2-canary.11'],
       [META_FILENAME, '2.3.2-canary.11'],
@@ -1246,7 +1247,8 @@ test('normal success and committed response-lost cleanup preserve backups if liv
       })
 
       if (mode === 'normal') {
-        await run()
+        const result = await run()
+        assert.match(result.cleanupWarning, /preserving recoverable backup\/rollback assets/)
       }
       else {
         await assert.rejects(run, /commit verification failed.*fixed asset version mismatch/)

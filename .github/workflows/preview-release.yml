@@ -180,6 +180,7 @@ jobs:
             core.setOutput('skipped', String(result.skipped))
             core.setOutput('version', result.version || '')
             core.setOutput('release_url', result.releaseUrl || '')
+            core.setOutput('cleanup_warning', result.cleanupWarning || '')
 
       - name: Write Job Summary
         if: steps.preflight.outputs.should_continue == 'true' && steps.publish.outputs.skipped != 'true'
@@ -187,11 +188,20 @@ jobs:
           PREVIEW_VERSION: ${{ steps.publish.outputs.version }}
           PREVIEW_URL: ${{ steps.publish.outputs.release_url }}
           TARGET_SHA: ${{ needs.gate.outputs.target_sha }}
+          CLEANUP_WARNING: ${{ steps.publish.outputs.cleanup_warning }}
         run: |
           {
-            echo '### 预览版发布完成'
+            if [[ -n "$CLEANUP_WARNING" ]]; then
+              echo '### 预览版发布完成（清理核验有告警，已保留备份）'
+            else
+              echo '### 预览版发布完成'
+            fi
             echo
-            printf '- 预览版本：`v%s`\n' "$PREVIEW_VERSION"
-            printf '- 对应提交：`%s`\n' "$TARGET_SHA"
-            printf '- 发布地址：[GitHub Preview Pre-release](%s)\n' "$PREVIEW_URL"
+            printf -- '- 预览版本：`v%s`\n' "$PREVIEW_VERSION"
+            printf -- '- 对应提交：`%s`\n' "$TARGET_SHA"
+            printf -- '- 发布地址：[GitHub Preview Pre-release](%s)\n' "$PREVIEW_URL"
+            if [[ -n "$CLEANUP_WARNING" ]]; then
+              echo
+              printf -- '> 清理核验告警：%s\n' "$CLEANUP_WARNING"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
