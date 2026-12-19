@@ -1,25 +1,37 @@
 import type { ILogger } from '../logger/types.ts'
 import localforage from 'localforage'
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CLEANUP_BATCH_SIZE, DEFAULT_STORE_NAME, META_STORE_NAME } from './const.ts'
 import { CacheCore, MetaStore, QuotaManager } from './index.ts'
 
-const mockStorage = {
-  getItem: vi.fn(),
-  setItem: vi.fn(),
-  removeItem: vi.fn(),
-  clear: vi.fn(),
-  iterate: vi.fn(),
-  keys: vi.fn(),
+function createMockStorage() {
+  return {
+    getItem: vi.fn(),
+    setItem: vi.fn(),
+    removeItem: vi.fn(),
+    clear: vi.fn(),
+    iterate: vi.fn(),
+    keys: vi.fn(),
+  }
 }
+
+let mockStorage = createMockStorage()
+let createStorageInstance = (_options?: LocalForageOptions) => mockStorage
 
 vi.mock('localforage', () => ({
   default: {
-    createInstance: vi.fn(() => mockStorage),
+    createInstance: vi.fn((options?: LocalForageOptions) => createStorageInstance(options)),
     INDEXEDDB: 'IndexedDB',
   },
 }))
+
+function setupIsolatedStorages() {
+  const dataStorage = createMockStorage()
+  const metaStorage = createMockStorage()
+  createStorageInstance = options => options?.storeName === META_STORE_NAME ? metaStorage : dataStorage
+  return { dataStorage, metaStorage }
+}
 
 const silentLogger: ILogger = {
   trace: vi.fn(),
@@ -44,7 +56,14 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
+  mockStorage = createMockStorage()
+  createStorageInstance = () => mockStorage
   vi.clearAllMocks()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('cacheCore', () => {
@@ -144,24 +163,51 @@ describe('cacheCore', () => {
   })
 
   it('removes value and metadata', async () => {
+    const { dataStorage, metaStorage } = setupIsolatedStorages()
     const cache = createCache<string>()
+    const recordRemoval = vi.spyOn(cache.getQuotaManager(), 'recordRemoval')
+
     await cache.remove('key')
-    expect(mockStorage.removeItem).toHaveBeenCalledWith('key')
+
+    expect(dataStorage.removeItem).toHaveBeenCalledExactlyOnceWith('key')
+    expect(recordRemoval).toHaveBeenCalledExactlyOnceWith('key')
+    expect(metaStorage.removeItem).toHaveBeenCalledExactlyOnceWith('cache:key')
   })
 
   it('clears storage and metadata', async () => {
+    const { dataStorage, metaStorage } = setupIsolatedStorages()
     const cache = createCache<string>()
+    const clearAllMeta = vi.spyOn(cache.getQuotaManager(), 'clearAllMeta')
+    metaStorage.iterate.mockImplementation((callback: (value: unknown) => void) => {
+      callback({ storeName: 'cache', key: 'a', fullKey: 'cache:a' })
+      callback({ storeName: 'other', key: 'b', fullKey: 'other:b' })
+    })
+
     await cache.clear()
-    expect(mockStorage.clear).toHaveBeenCalled()
+
+    expect(dataStorage.clear).toHaveBeenCalledOnce()
+    expect(clearAllMeta).toHaveBeenCalledOnce()
+    expect(metaStorage.removeItem).toHaveBeenCalledExactlyOnceWith('cache:a')
   })
 
   it('does not touch metadata when quota management is disabled', async () => {
+    const { dataStorage, metaStorage } = setupIsolatedStorages()
     const cache = createCache<string>({ enableQuotaManagement: false })
-    const recordRemoval = vi.spyOn(QuotaManager.prototype, 'recordRemoval')
+    const clearAllMeta = vi.spyOn(cache.getQuotaManager(), 'clearAllMeta')
+    const recordRemoval = vi.spyOn(cache.getQuotaManager(), 'recordRemoval')
+    metaStorage.iterate.mockImplementation((callback: (value: unknown) => void) => {
+      callback({ storeName: 'cache', key: 'a', fullKey: 'cache:a' })
+    })
 
+    await cache.remove('key')
     await cache.clear()
-    expect(mockStorage.clear).toHaveBeenCalled()
+
+    expect(dataStorage.removeItem).toHaveBeenCalledExactlyOnceWith('key')
+    expect(dataStorage.clear).toHaveBeenCalledOnce()
     expect(recordRemoval).not.toHaveBeenCalled()
+    expect(clearAllMeta).not.toHaveBeenCalled()
+    expect(metaStorage.removeItem).not.toHaveBeenCalled()
+    expect(metaStorage.iterate).not.toHaveBeenCalled()
   })
 
   it('returns cache age', async () => {
@@ -595,47 +641,31 @@ describe('quotaManager', () => {
     return new QuotaManager(removeItem, 'name', 'store', silentLogger)
   }
 
+  function stubStorageEstimate(estimate: { usage?: number, quota?: number }) {
+    vi.stubGlobal('navigator', {
+      storage: {
+        estimate: vi.fn().mockResolvedValue(estimate),
+      },
+    })
+  }
+
   it('returns true when usage exceeds threshold', async () => {
     const quota = createQuotaManager()
-    Object.defineProperty(globalThis, 'navigator', {
-      value: {
-        storage: {
-          estimate: vi.fn().mockResolvedValue({ usage: 900, quota: 1000 }),
-        },
-      },
-      writable: true,
-      configurable: true,
-    })
+    stubStorageEstimate({ usage: 900, quota: 1000 })
 
     expect(await quota.shouldCleanup()).toBe(true)
   })
 
   it('returns false when usage is below threshold', async () => {
     const quota = createQuotaManager()
-    Object.defineProperty(globalThis, 'navigator', {
-      value: {
-        storage: {
-          estimate: vi.fn().mockResolvedValue({ usage: 100, quota: 1000 }),
-        },
-      },
-      writable: true,
-      configurable: true,
-    })
+    stubStorageEstimate({ usage: 100, quota: 1000 })
 
     expect(await quota.shouldCleanup()).toBe(false)
   })
 
   it('returns default usage when storage estimate values are undefined', async () => {
     const quota = createQuotaManager()
-    Object.defineProperty(globalThis, 'navigator', {
-      value: {
-        storage: {
-          estimate: vi.fn().mockResolvedValue({ usage: undefined, quota: undefined }),
-        },
-      },
-      writable: true,
-      configurable: true,
-    })
+    stubStorageEstimate({ usage: undefined, quota: undefined })
 
     const result = await quota.getStorageUsage()
     expect(result).toEqual({ usage: 0, quota: 0, usageRatio: 0 })
@@ -643,15 +673,7 @@ describe('quotaManager', () => {
 
   it('returns empty array when no oldest items to cleanup', async () => {
     const quota = createQuotaManager()
-    Object.defineProperty(globalThis, 'navigator', {
-      value: {
-        storage: {
-          estimate: vi.fn().mockResolvedValue({ usage: 900, quota: 1000 }),
-        },
-      },
-      writable: true,
-      configurable: true,
-    })
+    stubStorageEstimate({ usage: 900, quota: 1000 })
 
     mockStorage.iterate.mockImplementation(() => {})
 
@@ -662,15 +684,7 @@ describe('quotaManager', () => {
   it('cleans oldest items when over threshold', async () => {
     const removeItem = vi.fn()
     const quota = createQuotaManager(removeItem)
-    Object.defineProperty(globalThis, 'navigator', {
-      value: {
-        storage: {
-          estimate: vi.fn().mockResolvedValue({ usage: 900, quota: 1000 }),
-        },
-      },
-      writable: true,
-      configurable: true,
-    })
+    stubStorageEstimate({ usage: 900, quota: 1000 })
 
     mockStorage.iterate.mockImplementation((callback: (value: unknown) => void) => {
       for (let i = 0; i < CLEANUP_BATCH_SIZE + 5; i++) {
@@ -690,15 +704,7 @@ describe('quotaManager', () => {
   it('skips items that fail during cleanup', async () => {
     const removeItem = vi.fn().mockRejectedValueOnce(new Error('remove failed'))
     const quota = createQuotaManager(removeItem)
-    Object.defineProperty(globalThis, 'navigator', {
-      value: {
-        storage: {
-          estimate: vi.fn().mockResolvedValue({ usage: 900, quota: 1000 }),
-        },
-      },
-      writable: true,
-      configurable: true,
-    })
+    stubStorageEstimate({ usage: 900, quota: 1000 })
 
     mockStorage.iterate.mockImplementation((callback: (value: unknown) => void) => {
       callback({ storeName: 'store', key: 'fail', lastAccessed: 1 })
@@ -713,15 +719,7 @@ describe('quotaManager', () => {
 
   it('returns empty array when cleanup is not needed', async () => {
     const quota = createQuotaManager()
-    Object.defineProperty(globalThis, 'navigator', {
-      value: {
-        storage: {
-          estimate: vi.fn().mockResolvedValue({ usage: 100, quota: 1000 }),
-        },
-      },
-      writable: true,
-      configurable: true,
-    })
+    stubStorageEstimate({ usage: 100, quota: 1000 })
 
     const cleaned = await quota.cleanup()
     expect(cleaned).toEqual([])
@@ -730,15 +728,7 @@ describe('quotaManager', () => {
   it('returns true from autoCleanup when cleanup runs', async () => {
     const removeItem = vi.fn()
     const quota = createQuotaManager(removeItem)
-    Object.defineProperty(globalThis, 'navigator', {
-      value: {
-        storage: {
-          estimate: vi.fn().mockResolvedValue({ usage: 900, quota: 1000 }),
-        },
-      },
-      writable: true,
-      configurable: true,
-    })
+    stubStorageEstimate({ usage: 900, quota: 1000 })
 
     mockStorage.iterate.mockImplementation((callback: (value: unknown) => void) => {
       callback({ storeName: 'store', key: 'old', lastAccessed: 1 })
@@ -750,15 +740,7 @@ describe('quotaManager', () => {
 
   it('returns false from autoCleanup when no cleanup is needed', async () => {
     const quota = createQuotaManager()
-    Object.defineProperty(globalThis, 'navigator', {
-      value: {
-        storage: {
-          estimate: vi.fn().mockResolvedValue({ usage: 100, quota: 1000 }),
-        },
-      },
-      writable: true,
-      configurable: true,
-    })
+    stubStorageEstimate({ usage: 100, quota: 1000 })
 
     const result = await quota.autoCleanup()
     expect(result).toBe(false)
