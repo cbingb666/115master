@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { setMotionPreference } from '@115master/ui'
+import { createToastService, setMotionPreference, ToastHost } from '@115master/ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 import { subtitleEncodingFixtures } from '../../../testing/subtitleEncoding'
@@ -491,8 +491,9 @@ it('字幕内容头部的复制图标跟随当前预览字幕', async () => {
   ]
   const host = document.createElement('div')
   document.body.append(host)
+  const toastService = createToastService()
   app = createApp({
-    render: () => h(SubtitlePreview, {
+    render: () => h(ToastHost, { service: toastService }, () => h(SubtitlePreview, {
       items,
       previewId: previewId.value,
       currentId: currentId.value,
@@ -501,7 +502,7 @@ it('字幕内容头部的复制图标跟随当前预览字幕', async () => {
       load: async () => new Blob(['1\n00:00:01,000 --> 00:00:02,000\n台词']),
     }, {
       actions: () => h('button', { 'type': 'button', 'aria-label': '设置', 'title': '设置' }),
-    }),
+    })),
   })
   app.mount(host)
   await nextTick()
@@ -531,13 +532,14 @@ it('复制下载链接失败时提示错误且不破坏预览面板', async () =
   vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } })
   const host = document.createElement('div')
   document.body.append(host)
+  const toastService = createToastService()
   app = createApp({
-    render: () => h(SubtitlePreview, {
+    render: () => h(ToastHost, { service: toastService }, () => h(SubtitlePreview, {
       items: [{ id: 'a', label: '示例字幕.srt', format: 'srt', downloadUrl: 'https://example.com/sub.srt?k=v' }],
       previewId: 'a',
       canApply: true,
       load: async () => new Blob(['1\n00:00:01,000 --> 00:00:02,000\n正常显示']),
-    }),
+    })),
   })
   app.mount(host)
   await vi.waitFor(() => expect(host.textContent).toContain('正常显示'))

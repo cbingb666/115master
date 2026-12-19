@@ -38,7 +38,7 @@ export const I = {
   STOP: 'ion:stop',
   SUBTITLES: 'ion:logo-closed-captioning',
   TIMER: 'ion:timer',
-  TOAST_ERROR: 'ion:bug-outline',
+  TOAST_ERROR: 'ion:alert-circle',
   TOAST_SUCCESS: 'ion:checkmark-circle',
   TOAST_WARNING: 'ion:warning',
   TRANSFORM: 'ion:repeat',

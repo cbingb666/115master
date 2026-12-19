@@ -14,7 +14,6 @@ vi.mock('@/components', async () => {
   return {
     CloudDownload: defineComponent({ setup: () => () => h('div', '下载表单') }),
     useFileBrowserDialog: () => ({ pick: vi.fn() }),
-    useToast: () => ({ success: vi.fn(), error: vi.fn() }),
   }
 })
 let app: ReturnType<typeof createApp> | undefined

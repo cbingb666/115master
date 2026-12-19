@@ -1,4 +1,4 @@
-import { DndRoot, ModalHost, PopupHost, Watermark } from '@115master/ui'
+import { DndRoot, ModalHost, PopupHost, ToastHost, Watermark } from '@115master/ui'
 import { GM_info } from 'vite-plugin-monkey/dist/client'
 import { computed, defineComponent, onErrorCaptured, provide, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -11,7 +11,6 @@ import TaskEntryDock from '@/app/TaskEntryDock'
 import {
   GlobalSearchDialog,
   SponsorDialog,
-  ToastContainer,
 } from '@/components'
 import BackgroundTaskTray from '@/components/BackgroundTasks/BackgroundTaskTray'
 import OfflineTaskHost from '@/components/OfflineTasks/OfflineTaskHost'
@@ -44,7 +43,7 @@ const App = defineComponent({
             <ModalHost service={appModal}>
               <SpacePrompt ready={ready.value} />
               <SponsorDialog key={isSpaceRoute(route.name) ? 'space' : 'other'} />
-              <ToastContainer>
+              <ToastHost>
                 <GlobalSearchDialog />
                 <PreferencesDialog />
                 {showTasks.value && route.name !== 'video' && <TaskEntryDock />}
@@ -52,7 +51,7 @@ const App = defineComponent({
                 {showTasks.value && <UploadHost />}
                 {showTasks.value && <OfflineTaskHost />}
                 <DriveHistoryHost />
-              </ToastContainer>
+              </ToastHost>
               {import.meta.env.DEV && route.name !== 'video' && scriptName && (
                 <Watermark
                   content={scriptName}

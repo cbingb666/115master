@@ -1,10 +1,10 @@
 import type { TagFormState } from '@/components/TagForm/TagFormContent'
 import type { Tag } from '@/store/tagList'
 import { Api, Core } from '@115master/drive115'
+import { useToast } from '@115master/ui'
 import { h, reactive } from 'vue'
 import { useAppModal } from '@/app/modal'
 import TagFormContent from '@/components/TagForm/TagFormContent'
-import { useToast } from '@/components/Toast'
 import { useTagStore } from '@/store/tagList'
 
 const { LabelColor } = Api.TagApi.Req

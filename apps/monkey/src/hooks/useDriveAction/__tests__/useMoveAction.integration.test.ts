@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 import type { Share } from '@115master/drive115'
-import { createModalService, DndRoot, ModalHost, PopupHost } from '@115master/ui'
+import { createModalService, createToastService, DndRoot, ModalHost, PopupHost, ToastHost } from '@115master/ui'
 import { within } from '@testing-library/dom'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { ToastContainer } from '@/components/Toast'
 import { useMoveAction } from '../useMoveAction'
 
 const api = vi.hoisted(() => ({
@@ -86,7 +85,7 @@ async function mount(currentCid = '0') {
   })
   const root = document.createElement('div')
   document.body.append(root)
-  const app = createApp({ render: () => h(PopupHost, null, { default: () => h(ToastContainer, null, {
+  const app = createApp({ render: () => h(PopupHost, null, { default: () => h(ToastHost, { service: createToastService() }, {
     default: () => h(ModalHost, { service }, { default: () => h(DndRoot, null, { default: () => h(child) }) }),
   }) }) })
   app.use(createPinia())

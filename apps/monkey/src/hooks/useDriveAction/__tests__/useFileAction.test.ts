@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
 import type { Share } from '@115master/drive115'
 import { Api } from '@115master/drive115'
-import { createModalService, DndRoot, ModalHost, PopupHost } from '@115master/ui'
+import { createModalService, createToastService, DndRoot, ModalHost, PopupHost, ToastHost } from '@115master/ui'
 import { within } from '@testing-library/dom'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, ref } from 'vue'
 import { driveRatingKey } from '@/app/driveRatings'
 import FileItem from '@/components/FileItem/FileItem'
-import { ToastContainer } from '@/components/Toast'
 import { useFileAction } from '../useFileAction'
 
 const api = vi.hoisted(() => ({ batchRenameFiles: vi.fn(), scoreFiles: vi.fn() }))
@@ -74,7 +73,7 @@ function mount({
   })
   const root = document.createElement('div')
   document.body.append(root)
-  const app = createApp({ render: () => h(PopupHost, null, { default: () => h(ToastContainer, null, {
+  const app = createApp({ render: () => h(PopupHost, null, { default: () => h(ToastHost, { service: createToastService() }, {
     default: () => h(ModalHost, { service }, { default: () => h(DndRoot, null, { default: () => h(child) }) }),
   }) }) })
   app.provide(driveRatingKey, publishRating)

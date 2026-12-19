@@ -1,4 +1,5 @@
 import { openOfflineTask } from '@/pages/home/TopHeaderMod/openOfflineTask'
+import { getHostToast } from '@/utils/hostToast'
 import { appLogger } from '@/utils/logger'
 
 /** 磁力链接任务键名 */
@@ -87,6 +88,6 @@ export function magnetPage() {
     handleOpenAfter()
   }
   else {
-    alert('请设置允许弹出窗口并刷新页面，否则无法打开离线任务页面')
+    getHostToast().warning('请设置允许弹出窗口并刷新页面，否则无法打开离线任务页面', { duration: 0 })
   }
 }

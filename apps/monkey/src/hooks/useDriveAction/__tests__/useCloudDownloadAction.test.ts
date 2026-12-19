@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 
-import { createModalService, ModalHost, PopupHost } from '@115master/ui'
+import { createModalService, createToastService, ModalHost, PopupHost, ToastHost } from '@115master/ui'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
-import { ToastContainer } from '@/components/Toast'
 import { useCloudDownloadAction } from '../useCloudDownloadAction'
 
 const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), request: vi.fn() }))
@@ -89,7 +88,8 @@ async function mount() {
   })
   const root = document.createElement('div')
   document.body.append(root)
-  const app = createApp({ render: () => h(PopupHost, null, { default: () => h(ToastContainer, null, { default: () => h(ModalHost, { service }, { default: () => h(child) }) }) }) })
+  const toastService = createToastService()
+  const app = createApp({ render: () => h(PopupHost, null, { default: () => h(ToastHost, { service: toastService }, { default: () => h(ModalHost, { service }, { default: () => h(child) }) }) }) })
   app.use(createPinia())
   app.mount(root)
   apps.push(app)
@@ -174,7 +174,7 @@ it('解析失败后复用已上传的种子，重试成功前不提交任务', a
   })
   await mount()
   await select()
-  await vi.waitFor(() => expect(document.querySelector('dialog[open] > .ui-z-toast .alert-error')?.textContent).toContain('暂时无法解析'))
+  await vi.waitFor(() => expect(document.querySelector('[data-ui-toast][data-ui-toast-type="error"]')?.textContent).toContain('暂时无法解析'))
   button('重新解析').click()
   await vi.waitFor(() => expect(document.body.textContent).toContain('字幕.srt'))
   expect(http.request).toHaveBeenCalledOnce()
@@ -351,7 +351,7 @@ it('链接任务创建失败时在原离线下载弹窗内提示错误', async (
   textarea.value = 'https://example.com/expired'
   textarea.dispatchEvent(new Event('input', { bubbles: true }))
   button('开始下载').click()
-  await vi.waitFor(() => expect(dialog.querySelector(':scope > .ui-z-toast .alert-error')?.textContent).toContain('下载链接已失效'))
+  await vi.waitFor(() => expect(document.querySelector('[data-ui-toast][data-ui-toast-type="error"]')?.textContent).toContain('下载链接已失效'))
   expect(flyBadge).not.toHaveBeenCalled()
   expect(dialog.querySelector('.app-cloud-download [role=alert]')).toBeNull()
   expect(document.querySelectorAll('dialog[open]')).toHaveLength(1)
@@ -387,7 +387,7 @@ it('部分链接创建失败时仅保留失败链接供重试', async () => {
   textarea.value = 'https://example.com/created\nhttps://example.com/failed'
   textarea.dispatchEvent(new Event('input', { bubbles: true }))
   button('开始下载').click()
-  await vi.waitFor(() => expect(dialog.querySelector('.ui-z-toast .alert-warning')?.textContent).toBe('已添加 1/2 个任务。失败原因：链接格式错误'))
+  await vi.waitFor(() => expect(document.querySelector('[data-ui-toast][data-ui-toast-type="warning"]')?.textContent?.trim()).toBe('已添加 1/2 个任务。失败原因：链接格式错误'))
   expect(flyBadge).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     target: '[data-offline-task-button]',
     surface: '[data-offline-task-shell]',
@@ -408,7 +408,7 @@ it('链接请求异常时在原离线下载弹窗内提示错误', async () => {
   textarea.value = 'https://example.com/interrupted'
   textarea.dispatchEvent(new Event('input', { bubbles: true }))
   button('开始下载').click()
-  await vi.waitFor(() => expect(dialog.querySelector('[role=alert]')?.textContent).toContain('添加离线任务失败：网络连接中断'))
+  await vi.waitFor(() => expect(document.querySelector('[data-ui-toast][role="alert"]')?.textContent).toContain('添加离线任务失败：网络连接中断'))
   expect(document.querySelectorAll('dialog[open]')).toHaveLength(1)
 })
 
@@ -427,7 +427,7 @@ it.each([
   input.value = value
   input.dispatchEvent(new Event('input', { bubbles: true }))
   button('开始下载').click()
-  await vi.waitFor(() => expect(dialog.querySelector('[role=alert]')?.textContent).toContain('下载链接格式不正确'))
+  await vi.waitFor(() => expect(document.querySelector('[data-ui-toast][role="alert"]')?.textContent).toContain('下载链接格式不正确'))
   expect(input.value).toBe(value)
   expect(input.getAttribute('aria-invalid')).toBe('true')
   expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toContain('下载链接格式不正确')

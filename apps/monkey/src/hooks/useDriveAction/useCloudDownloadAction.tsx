@@ -1,19 +1,17 @@
 import type { Share } from '@115master/drive115'
 import type { CloudDownloadNotice } from '@/components/CloudDownload/CloudDownload'
 import { Core } from '@115master/drive115'
-import { flyBadge, resolveDialogOrigin } from '@115master/ui'
+import { flyBadge, resolveDialogOrigin, useToast } from '@115master/ui'
 import { ref, shallowRef } from 'vue'
 import { useAppModal } from '@/app/modal'
 import {
   CloudDownload,
   useFileBrowserDialog,
-  useToast,
 } from '@/components'
 import CloudDownloadDestination from '@/components/CloudDownload/CloudDownloadDestination'
 import CloudDownloadQuota from '@/components/CloudDownload/CloudDownloadQuota'
 import TorrentDownload from '@/components/CloudDownload/TorrentDownload'
 import { notifyOfflineTasksChanged } from '@/components/OfflineTasks/runtime'
-import { ToastContainer } from '@/components/Toast'
 import { ALL_FILES_LABEL } from '@/constants'
 import { useOfflineQuotaPackageInfoStore } from '@/store/offlineQuotaPackageInfo'
 import { isDownloadLink } from '@/utils/downloadLink'
@@ -179,39 +177,37 @@ export function useCloudDownloadAction() {
           </>
         ),
         content: () => (
-          <ToastContainer inDialog>
-            <CloudDownload
-              ref={cloudDownloadRef}
-              disabled={busy.value}
-              notice={notice.value}
-              linkError={linkError.value}
-              hasTorrent={!!torrent.state.filename}
-              v-slots={{ torrent: () => (
-                <TorrentDownload
-                  state={torrent.state}
-                  disabled={busy.value}
-                  onSelect={(file: File) => {
-                    if (input.value.trim())
-                      return
-                    linkError.value = ''
-                    torrent.select(file)
-                    void torrent.prepare(directory.value.cid, directory.value.path[directory.value.path.length - 1]?.name || ALL_FILES_LABEL)
-                  }}
-                  onRemove={() => torrent.select()}
-                  onPrepare={() => torrent.prepare(directory.value.cid, directory.value.path[directory.value.path.length - 1]?.name || ALL_FILES_LABEL)}
-                  onSelection={(value: number[]) => torrent.state.selected = value}
-                  onName={(value: string) => torrent.state.savepath = value}
-                />
-              ) }}
-              inputValue={input.value}
-              onInput={(value) => {
-                if (!torrent.state.filename) {
+          <CloudDownload
+            ref={cloudDownloadRef}
+            disabled={busy.value}
+            notice={notice.value}
+            linkError={linkError.value}
+            hasTorrent={!!torrent.state.filename}
+            v-slots={{ torrent: () => (
+              <TorrentDownload
+                state={torrent.state}
+                disabled={busy.value}
+                onSelect={(file: File) => {
+                  if (input.value.trim())
+                    return
                   linkError.value = ''
-                  input.value = value
-                }
-              }}
-            />
-          </ToastContainer>
+                  torrent.select(file)
+                  void torrent.prepare(directory.value.cid, directory.value.path[directory.value.path.length - 1]?.name || ALL_FILES_LABEL)
+                }}
+                onRemove={() => torrent.select()}
+                onPrepare={() => torrent.prepare(directory.value.cid, directory.value.path[directory.value.path.length - 1]?.name || ALL_FILES_LABEL)}
+                onSelection={(value: number[]) => torrent.state.selected = value}
+                onName={(value: string) => torrent.state.savepath = value}
+              />
+            ) }}
+            inputValue={input.value}
+            onInput={(value) => {
+              if (!torrent.state.filename) {
+                linkError.value = ''
+                input.value = value
+              }
+            }}
+          />
         ),
         onConfirm: async () => {
           if (signal?.aborted)

@@ -4,6 +4,7 @@ import { Share } from '@115master/drive115'
 import iinaIcon from '@/assets/icons/iina-icon.png'
 import { FileListType, IvType } from '@/pages/home/types'
 import { drive115 } from '@/utils/drive115Instance'
+import { getHostToast } from '@/utils/hostToast'
 import { isMac } from '@/utils/platform'
 import { goToPlayer } from '@/utils/route'
 import { webLinkIINA } from '@/utils/weblink'
@@ -67,7 +68,7 @@ export class FileItemModExtMenu extends FileItemModBase {
                   open(webLinkIINA(download))
                 }
                 catch {
-                  alert('打开iina失败')
+                  getHostToast().error('打开 IINA 失败')
                 }
               },
             },
