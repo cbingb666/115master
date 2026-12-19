@@ -40,7 +40,7 @@ interface RawBoxSlice {
   readonly size: number
 }
 
-interface ParsedTrackSample {
+export interface ParsedTrackSample {
   readonly offset: number
   readonly size: number
   readonly dts: number
@@ -49,7 +49,7 @@ interface ParsedTrackSample {
   readonly keyframe: boolean
 }
 
-interface ParsedMp4Track {
+export interface ParsedMp4Track {
   readonly mediaType: 'video' | 'audio'
   readonly timescale: number
   readonly width: number
@@ -57,6 +57,7 @@ interface ParsedMp4Track {
   readonly volume: number
   readonly matrix: Uint8Array
   readonly rawStsd: Uint8Array
+  readonly mediaTimeOffset: number
   readonly samples: readonly ParsedTrackSample[]
 }
 
@@ -238,6 +239,29 @@ function parseSyncSampleSet(view: DataView, stss: RawBoxSlice | undefined): Set<
   return syncSet
 }
 
+function parseEditListMediaTimeOffset(bytes: Uint8Array, view: DataView, trak: RawBoxSlice): number {
+  const edts = findChildBox(bytes, trak, 'edts')
+  if (!edts)
+    return 0
+  const elst = findChildBox(bytes, edts, 'elst')
+  if (!elst)
+    return 0
+  const body = elst.start + elst.headerSize
+  if (body + 8 > elst.start + elst.size)
+    return 0
+  const version = bytes[body]!
+  const entryCount = view.getUint32(body + 4, false)
+  if (entryCount < 1)
+    return 0
+  const entrySize = version === 1 ? 20 : 12
+  if (body + 8 + entrySize > elst.start + elst.size)
+    return 0
+  const mediaTime = version === 1
+    ? view.getInt32(body + 8 + 8, false) * 0x100000000 + view.getUint32(body + 8 + 12, false)
+    : view.getInt32(body + 8 + 4, false)
+  return mediaTime > 0 ? mediaTime : 0
+}
+
 function parseTrackFromMoov(bytes: Uint8Array, trak: RawBoxSlice): ParsedMp4Track | undefined {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const tkhd = findChildBox(bytes, trak, 'tkhd')
@@ -303,6 +327,8 @@ function parseTrackFromMoov(bytes: Uint8Array, trak: RawBoxSlice): ParsedMp4Trac
     }
   })
 
+  const mediaTimeOffset = parseEditListMediaTimeOffset(bytes, view, trak)
+
   return {
     mediaType,
     timescale,
@@ -311,6 +337,7 @@ function parseTrackFromMoov(bytes: Uint8Array, trak: RawBoxSlice): ParsedMp4Trac
     volume,
     matrix,
     rawStsd: bytes.slice(stsd.start, stsd.start + stsd.size),
+    mediaTimeOffset,
     samples,
   }
 }
@@ -349,7 +376,7 @@ async function getGmRangeClient() {
   return gmRangeClient
 }
 
-async function defaultFetchRange(
+export async function defaultFetchRange(
   url: string,
   start: number,
   end: number,
@@ -397,7 +424,7 @@ async function defaultFetchRange(
   return { data, totalSize }
 }
 
-async function fetchMoovBox(url: string, fetchRange: RangeFetcher, signal?: AbortSignal): Promise<Uint8Array> {
+export async function fetchMoovBox(url: string, fetchRange: RangeFetcher, signal?: AbortSignal): Promise<Uint8Array> {
   const probe = await fetchRange(url, 0, INITIAL_PROBE_BYTES - 1, signal)
   let offset = 0
   let cacheStart = 0
@@ -449,7 +476,7 @@ async function fetchMoovBox(url: string, fetchRange: RangeFetcher, signal?: Abor
   throw new Error('未在 MP4 文件中找到 moov 索引，暂不支持直切')
 }
 
-function mergeByteIntervals(intervals: Array<{ start: number, end: number }>): Array<{ start: number, end: number }> {
+export function mergeByteIntervals(intervals: Array<{ start: number, end: number }>): Array<{ start: number, end: number }> {
   if (!intervals.length)
     return []
   intervals.sort((a, b) => a.start - b.start)

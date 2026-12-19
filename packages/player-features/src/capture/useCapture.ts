@@ -54,6 +54,8 @@ import {
 
 const CORS_RESTRICTED_MESSAGE = '当前原画播放模式受浏览器跨域限制，无法直接截取画面；请切换至 AvPlayer / 1080P 转码画质重试'
 const CLIP_LOOP_CHECK_INTERVAL_MS = 80
+const RECORDING_UI_STEP_MS = 200
+const PROGRESS_UI_THROTTLE_MS = 80
 
 export interface CaptureHudNotifier {
   show: (notice: { key: string, title: string, value?: string | number, duration?: number }) => void
@@ -288,6 +290,7 @@ export function useCapture(options: UseCaptureOptions): CaptureContext {
     width: number
     height: number
     lastCaptureAt: number
+    lastReportedStep: number
     rafId?: number
     stopped: boolean
     sawAssFallback: boolean
@@ -680,6 +683,8 @@ export function useCapture(options: UseCaptureOptions): CaptureContext {
       message: '正在生成 GIF · 0%',
     })
 
+    let lastEncodeProgress = 0
+    let lastEncodeUiAt = performance.now()
     const bytes = await encodeGifInWorker({
       width,
       height,
@@ -688,12 +693,18 @@ export function useCapture(options: UseCaptureOptions): CaptureContext {
       onProgress(progress) {
         if (controller.signal.aborted)
           return
+        const clamped = Math.max(0, Math.min(100, Math.round(progress)))
+        const now = performance.now()
+        if (clamped === lastEncodeProgress || (clamped < 100 && now - lastEncodeUiAt < PROGRESS_UI_THROTTLE_MS))
+          return
+        lastEncodeProgress = clamped
+        lastEncodeUiAt = now
         setTask({
           kind: 'encoding-gif',
-          progress,
+          progress: clamped,
           origin,
           stage: 'encoding',
-          message: `正在生成 GIF · ${progress}%`,
+          message: `正在生成 GIF · ${clamped}%`,
         })
       },
     })
@@ -760,6 +771,7 @@ export function useCapture(options: UseCaptureOptions): CaptureContext {
       width: 0,
       height: 0,
       lastCaptureAt: -Infinity,
+      lastReportedStep: 0,
       rafId: undefined as number | undefined,
       stopped: false,
       sawAssFallback: false,
@@ -845,15 +857,21 @@ export function useCapture(options: UseCaptureOptions): CaptureContext {
         return
 
       const elapsedMs = Math.max(0, now - session.startedAt)
-      setTask({
-        kind: 'recording-gif',
-        startedAt: session.startedAt,
-        startMediaTime: session.startMediaTime,
-        elapsedMs: Math.min(elapsedMs, QUICK_GIF_MAX_DURATION_MS),
-        maxDurationMs: QUICK_GIF_MAX_DURATION_MS,
-        frameCount: session.frames.length,
-        preset: session.preset,
-      })
+      const clampedElapsed = Math.min(elapsedMs, QUICK_GIF_MAX_DURATION_MS)
+      const bucket = Math.floor(clampedElapsed / RECORDING_UI_STEP_MS)
+      // 按 200ms 步进刷新顶部录制计时与进度，消除 60Hz 无效布局与样式重算。
+      if (bucket !== session.lastReportedStep || clampedElapsed >= QUICK_GIF_MAX_DURATION_MS) {
+        session.lastReportedStep = bucket
+        setTask({
+          kind: 'recording-gif',
+          startedAt: session.startedAt,
+          startMediaTime: session.startMediaTime,
+          elapsedMs: clampedElapsed,
+          maxDurationMs: QUICK_GIF_MAX_DURATION_MS,
+          frameCount: session.frames.length,
+          preset: session.preset,
+        })
+      }
 
       if (elapsedMs >= QUICK_GIF_MAX_DURATION_MS) {
         void stopQuickGif('max-duration')
@@ -1126,10 +1144,17 @@ export function useCapture(options: UseCaptureOptions): CaptureContext {
       message: '正在提取画面 · 0%',
     })
 
+    let lastExtractProgress = 0
+    let lastExtractUiAt = performance.now()
     const onExtractProgress = (progress: number) => {
       if (controller.signal.aborted)
         return
       const clamped = Math.max(0, Math.min(100, Math.round(progress)))
+      const now = performance.now()
+      if (clamped === lastExtractProgress || (clamped < 100 && now - lastExtractUiAt < PROGRESS_UI_THROTTLE_MS))
+        return
+      lastExtractProgress = clamped
+      lastExtractUiAt = now
       setTask({
         kind: 'encoding-gif',
         progress: clamped,
@@ -1139,31 +1164,6 @@ export function useCapture(options: UseCaptureOptions): CaptureContext {
       })
     }
 
-    let frameSource: AsyncIterable<CaptureDecodedFrame> | undefined
-    if (hlsSource && adapter?.extractClipFrames) {
-      frameSource = adapter.extractClipFrames({
-        source: hlsSource,
-        start: range.start,
-        end: range.end,
-        fps: spec.fps,
-        signal: controller.signal,
-        onProgress: onExtractProgress,
-      })
-    }
-    else if (current && !isHlsSource(current)) {
-      frameSource = extractVideoElementFrames(
-        current.url,
-        range.start,
-        range.end,
-        spec.fps,
-        controller.signal,
-        onExtractProgress,
-      )
-    }
-
-    if (!frameSource)
-      throw new Error('当前视频源暂不支持离线区间抽帧生成 GIF，请使用快速录制 GIF')
-
     const canvas = document.createElement('canvas')
     const frames: GifWorkerFrame[] = []
     const delayMs = Math.round(1000 / spec.fps)
@@ -1171,35 +1171,84 @@ export function useCapture(options: UseCaptureOptions): CaptureContext {
     let outHeight = 0
     let sawAssFallback = false
 
-    for await (const frame of frameSource) {
-      let graded: { image: CanvasImageSource, release: () => void } | undefined
-      try {
-        controller.signal.throwIfAborted()
-        graded = await applyColorGradingIfNeeded(frame.image)
-        const { subtitle, isOriginalAss } = readSubtitleForComposite(frame.time)
-        if (isOriginalAss)
-          sawAssFallback = true
-        const { ctx, width, height } = renderCompositeFrame({
-          source: graded.image,
-          sourceWidth: frame.width,
-          sourceHeight: frame.height,
-          transform: currentTransform(),
-          maxWidth: spec.maxWidth,
-          subtitle,
-          targetCanvas: canvas,
-          willReadFrequently: true,
-        })
-        const imageData = ctx.getImageData(0, 0, width, height)
-        if (outWidth === 0 || (outWidth === width && outHeight === height)) {
-          outWidth = width
-          outHeight = height
-          frames.push({ rgba: imageData.data, delayMs })
+    const collectFramesFromSource = async (frameSource: AsyncIterable<CaptureDecodedFrame>) => {
+      for await (const frame of frameSource) {
+        let graded: { image: CanvasImageSource, release: () => void } | undefined
+        try {
+          controller.signal.throwIfAborted()
+          graded = await applyColorGradingIfNeeded(frame.image)
+          const { subtitle, isOriginalAss } = readSubtitleForComposite(frame.time)
+          if (isOriginalAss)
+            sawAssFallback = true
+          const { ctx, width, height } = renderCompositeFrame({
+            source: graded.image,
+            sourceWidth: frame.width,
+            sourceHeight: frame.height,
+            transform: currentTransform(),
+            maxWidth: spec.maxWidth,
+            subtitle,
+            targetCanvas: canvas,
+            willReadFrequently: true,
+          })
+          const imageData = ctx.getImageData(0, 0, width, height)
+          if (outWidth === 0 || (outWidth === width && outHeight === height)) {
+            outWidth = width
+            outHeight = height
+            frames.push({ rgba: imageData.data, delayMs })
+          }
+        }
+        finally {
+          graded?.release()
+          frame.release()
         }
       }
-      finally {
-        graded?.release()
-        frame.release()
+    }
+
+    if (hlsSource && adapter?.extractClipFrames) {
+      await collectFramesFromSource(adapter.extractClipFrames({
+        source: hlsSource,
+        start: range.start,
+        end: range.end,
+        fps: spec.fps,
+        signal: controller.signal,
+        onProgress: onExtractProgress,
+      }))
+    }
+    else if (current && !isHlsSource(current)) {
+      let extractedByAdapter = false
+      if (adapter?.extractClipFrames) {
+        try {
+          await collectFramesFromSource(adapter.extractClipFrames({
+            source: current,
+            start: range.start,
+            end: range.end,
+            fps: spec.fps,
+            signal: controller.signal,
+            onProgress: onExtractProgress,
+          }))
+          extractedByAdapter = frames.length > 0
+        }
+        catch (error) {
+          if (controller.signal.aborted || isAbortError(error) || frames.length > 0)
+            throw error
+        }
       }
+
+      if (!extractedByAdapter) {
+        lastExtractProgress = 0
+        lastExtractUiAt = performance.now()
+        await collectFramesFromSource(extractVideoElementFrames(
+          current.url,
+          range.start,
+          range.end,
+          spec.fps,
+          controller.signal,
+          onExtractProgress,
+        ))
+      }
+    }
+    else {
+      throw new Error('当前视频源暂不支持离线区间抽帧生成 GIF，请使用快速录制 GIF')
     }
 
     if (frames.length < 1 || outWidth <= 0 || outHeight <= 0)

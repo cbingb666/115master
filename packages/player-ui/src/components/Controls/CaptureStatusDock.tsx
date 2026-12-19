@@ -29,14 +29,16 @@ export default defineComponent({
       if (state.kind === 'recording-gif') {
         const elapsedSec = (state.elapsedMs / 1000).toFixed(1)
         const maxSec = Math.round(state.maxDurationMs / 1000)
-        const pct = Math.min(100, Math.max(0, (state.elapsedMs / state.maxDurationMs) * 100))
+        const progressRatio = Math.min(1, Math.max(0, state.elapsedMs / state.maxDurationMs))
+        const pulseDim = Math.floor(state.elapsedMs / 500) % 2 === 1
         return (
           <div
             data-app-capture-dock="recording-gif"
             class="flex h-10 max-w-[calc(100cqi-2px)] items-center gap-2.5 px-3.5 text-xs font-semibold whitespace-nowrap text-white"
           >
             <span
-              class="bg-error size-2 shrink-0 rounded-full shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-error)_28%,transparent)] animate-pulse motion-reduce:animate-none"
+              class="bg-error size-2 shrink-0 rounded-full shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-error)_28%,transparent)]"
+              style={{ opacity: pulseDim ? 0.45 : 1 }}
               aria-hidden="true"
             />
             <span class="shrink-0">录制 GIF</span>
@@ -49,8 +51,8 @@ export default defineComponent({
             </span>
             <div class="h-1 w-16 shrink-[999] overflow-hidden rounded-full bg-white/16">
               <div
-                class="bg-error h-full rounded-full transition-[width] duration-100 ease-[var(--ui-ease-settle)] motion-reduce:transition-none"
-                style={{ width: `${pct}%` }}
+                class="bg-error h-full w-full origin-left rounded-full"
+                style={{ transform: `scaleX(${progressRatio})` }}
               />
             </div>
             <Button
@@ -82,6 +84,7 @@ export default defineComponent({
       }
 
       if (state.kind === 'encoding-gif' || state.kind === 'exporting-clip') {
+        const progressRatio = Math.min(1, Math.max(0, state.progress / 100))
         return (
           <div
             data-app-capture-dock={state.kind}
@@ -94,8 +97,8 @@ export default defineComponent({
             <span class="ui-font-time min-w-0 shrink truncate">{state.message}</span>
             <div class="h-1 w-16 shrink-[999] overflow-hidden rounded-full bg-white/16">
               <div
-                class="bg-primary h-full rounded-full transition-[width] duration-150 ease-[var(--ui-ease-settle)] motion-reduce:transition-none"
-                style={{ width: `${Math.min(100, Math.max(0, state.progress))}%` }}
+                class="bg-primary h-full w-full origin-left rounded-full transition-transform duration-150 ease-[var(--ui-ease-settle)] motion-reduce:transition-none"
+                style={{ transform: `scaleX(${progressRatio})` }}
               />
             </div>
             <Button

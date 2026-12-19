@@ -44,7 +44,7 @@ export default defineComponent({
   },
 
   setup(props) {
-    const { progressBar, playerCore, rootProps, logger, capture } = usePlayerContext()
+    const { progressBar, playerCore, rootProps, logger, capture, controls } = usePlayerContext()
 
     /** 缩略图组件引用 */
     const thumbnailRef = ref<{ getCurrentFrameTime?: () => number | null } | null>(null)
@@ -69,6 +69,11 @@ export default defineComponent({
     } = progressBar
 
     const fraction = computed(() => Number.isFinite(displayedProgress.value) ? displayedProgress.value / 100 : 0)
+    const suppressTrackTransition = computed(() =>
+      isPositionPending.value
+      || controls?.visible.value === false
+      || Boolean(capture?.isRecordingGif.value),
+    )
     const clipActive = computed(() => !props.immersive && Boolean(capture?.clipModeActive.value) && canSeek.value)
     const clipBottomClearance = computed(() => (clipActive.value ? CLIP_HANDLE_BADGE_CLEARANCE : 0))
     const isDraggingClipHandle = computed(() => clipActive.value && capture?.clipDraggingHandle.value !== null && capture?.clipDragTime.value !== null)
@@ -103,7 +108,7 @@ export default defineComponent({
         {props.immersive
           ? (
               <div class="relative flex h-1 items-center" data-app-player-progress-track="">
-                <ProgressTrack layout="immersive" fraction={fraction.value} pending={isPositionPending.value} />
+                <ProgressTrack layout="immersive" fraction={fraction.value} pending={true} />
               </div>
             )
           : (
@@ -119,7 +124,7 @@ export default defineComponent({
                   layout="main"
                   expanded={clipActive.value}
                   fraction={fraction.value}
-                  pending={isPositionPending.value}
+                  pending={suppressTrackTransition.value}
                   preview={{ visible: isPreviewVisible.value && !isDragging.value && !isDraggingClipHandle.value, fraction: previewProgress.value / 100 }}
                 />
                 {clipActive.value && <CaptureRangeBar />}
