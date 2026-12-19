@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
+import { drive115 } from '@/utils/drive115Instance'
 import { UploadQueue } from '../queue'
 import { uploads } from '../runtime'
 
@@ -66,4 +67,17 @@ it('旧账号入队失败的迟到结果不会写入新账号的错误状态', a
   fail(new Error('旧账号目录不可用'))
   await expect(pending).rejects.toThrow('旧账号目录不可用')
   expect(uploads.error.value).toBe('')
+})
+
+it('切换账号等待旧队列收尾时不启动刚写入的旧任务', async () => {
+  read.mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { locks: { request: (_name: string, _options: object, acquire: (lock: object) => Promise<void>) => acquire({}) } })
+  uploads.dialogOpen.value = true
+  await uploads.connect('1')
+  vi.mocked(drive115.file.getFiles).mockClear()
+  const pending = uploads.enqueue([{ path: '旧任务.txt', file: new File(['test'], '旧任务.txt') }], '42')
+  await uploads.connect('2')
+  await pending
+  expect(drive115.file.getFiles).not.toHaveBeenCalled()
+  expect(uploads.tasks.value).toEqual([])
 })
