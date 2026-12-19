@@ -578,7 +578,7 @@ it('列表根目录不替换成最近保存，取消改存或恢复当前目录�
 it('离线提交前权限变化时保留链接并要求重新选择目录', async () => {
   await mount({ source: 'global', cid: '8', path: [{ cid: '8', name: '收件箱' }] })
   const input = await enterLink()
-  destinationIssue.mockResolvedValueOnce('无权写入该目录')
+  destinationIssue.mockResolvedValueOnce({ kind: 'denied', message: '无权写入该目录' })
   button('开始下载').click()
   await vi.waitFor(() => expect(document.body.textContent).toContain('无权写入该目录'))
   expect(input.value).toBe('https://example.invalid/photo.jpg')
@@ -631,12 +631,12 @@ it.each([
   expect(http.post.mock.calls[0]![1].data.wp_path_id).toBe('6')
 })
 
-it('离线接口拒绝写入后禁止重试同一目录，保留链接供改存', async () => {
+it.each(['无权写入该目录', '目标目录不存在'])('离线接口返回%s后禁止重试同一目录，保留链接供改存', async (message) => {
   await mount({ source: 'global', cid: '8', path: [{ cid: '8', name: '收件箱' }] })
   const input = await enterLink()
-  http.post.mockResolvedValueOnce(response({ state: false, message: '无权写入该目录' }))
+  http.post.mockResolvedValueOnce(response({ state: false, message }))
   button('开始下载').click()
-  await vi.waitFor(() => expect(document.body.textContent).toContain('无权写入'))
+  await vi.waitFor(() => expect(document.body.textContent).toContain(message))
   expect(button('开始下载').disabled).toBe(true)
   expect(input.value).toContain('photo.jpg')
   pick.mockResolvedValueOnce({ cid: '6', path: [{ cid: '6', name: '可用' }] })

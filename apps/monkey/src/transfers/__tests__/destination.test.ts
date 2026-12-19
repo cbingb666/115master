@@ -1,8 +1,9 @@
 import { expect, it, vi } from 'vitest'
 import { currentDestination, destinationIssue, validateDestination } from '../destination'
 
+const info = vi.hoisted(() => vi.fn())
 const files = vi.hoisted(() => vi.fn())
-vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: { getFilesWithFallback: files } } }))
+vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: { getFilesWithFallback: files, getFileInfo: info } } }))
 
 const root = { cid: '0', name: '全部文件' }
 const kyoto = { cid: '42', name: '京都' }
@@ -59,4 +60,10 @@ it('提交前网络异常可以重试，明确不可写要求另选目录', asyn
   expect(await destinationIssue('global', '42', '京都')).toMatchObject({ kind: 'retry' })
   files.mockResolvedValueOnce({ state: false, message: '无权写入' })
   expect(await destinationIssue('global', '42', '京都')).toMatchObject({ kind: 'denied' })
+})
+
+it.each([1, 2, 3])('文件列表仍有完整路径时以文件属性的不可用状态 %i 为准', async (availability) => {
+  files.mockResolvedValueOnce({ state: true, path: [root, kyoto] })
+  info.mockResolvedValueOnce({ state: true, data: { availability_state: availability } })
+  expect(await validateDestination(currentDestination('42', [root, kyoto]))).toMatchObject({ cid: null, error: expect.any(String) })
 })
