@@ -2,7 +2,7 @@ import type { TransferTarget } from '@/components/TransferDestination/target'
 import { Core } from '@115master/drive115'
 import { ALL_FILES_LABEL } from '@/constants'
 import { drive115 } from '@/utils/drive115Instance'
-import { writeDenied } from './writeDenied'
+import { isTransferInterruption, writeDenied } from './writeDenied'
 
 type Failure = 'retry' | 'denied' | 'invalid'
 type Checked = TransferTarget & { failure?: Failure }
@@ -59,40 +59,41 @@ export async function validateDestination(target: TransferTarget, signal?: Abort
   if (!directoryId.test(cid))
     return missingDestination(source, '目标目录已失效，请重新选择目录')
   const retry = (): Checked => ({ ...missingDestination(source, '暂时无法访问目标目录，请稍后重试'), failure: 'retry' })
+  function failedCheck(message: string, availability?: number): Checked {
+    if (availability === 1 || /移入回收站|在回收站/.test(message))
+      return missingDestination(source, '目标目录已移入回收站，请选择其他目录')
+    if (availability === 2 || /(?:文件夹|目录|文件|目标)(?:不存在|已被?删除|已失效)/.test(message))
+      return missingDestination(source, '目标目录已失效，请选择其他目录')
+    if (availability === 3 || /无权限|没有权限|权限不足|无权访问|只读/.test(message) || writeDenied(message))
+      return deniedDestination(source)
+    return retry()
+  }
   try {
     const result = await drive115.file.getFilesWithFallback({ aid: 1, cid, show_dir: 1, offset: 0, limit: 1, format: 'json' }, signal)
-    if (readOnly(result) || (!result.state && /权限|无权|只读/.test(result.message)))
+    if (readOnly(result))
       return deniedDestination(source)
-    if (!result.state && /网络|超时|稍后重试|timeout|network/i.test(result.message))
-      return retry()
-    if (!result.state || !Array.isArray(result.path))
+    if (!result.state)
+      return failedCheck(result.message)
+    if (!Array.isArray(result.path))
       return missingDestination(source, '目标目录已失效或无法访问，请重新选择目录')
     const directory = snapshot(source, cid, result.path)
     if (!directory.cid || cid === '0' || signal?.aborted)
       return directory
-    /** 文件属性补充回收站等状态。属性格式不兼容时仍以列表路径为准，网络异常则需重试。 */
     const info = await drive115.file.getFileInfo?.({ cid }, signal).catch((error) => {
-      if (error instanceof Core.Drive115Error && error.code === Core.Drive115ErrorCode.DecodeError)
-        return undefined
+      if (error instanceof Core.Drive115Error && error.code === Core.Drive115ErrorCode.DecodeError) {
+        const cause = error.cause as { issues?: { params?: { fileMetadataOnly?: boolean, emptyAttributes?: boolean } }[] } | undefined
+        const flags = cause?.issues?.[0]?.params
+        if (flags?.fileMetadataOnly || flags?.emptyAttributes)
+          return undefined
+      }
       throw error
     })
-    const state = info?.data?.availability_state
-    if (state === 1 || (!info?.state && /回收站/.test(info?.message ?? '')))
-      return missingDestination(source, '目标目录已移入回收站，请选择其他目录')
-    if (state === 2 || (!info?.state && /已被?删除|不存在/.test(info?.message ?? '')))
-      return missingDestination(source, '目标目录已失效，请选择其他目录')
-    if (state === 3 || (info && !info.state && (/权限|无权/.test(info.message) || writeDenied(info.message, info.code))))
-      return deniedDestination(source)
-    if (info && !info.state)
-      return retry()
+    if (info && (!info.state || info.data?.availability_state))
+      return failedCheck(info.message, info.data?.availability_state)
     return directory
   }
   catch (error) {
     const { code, message } = Core.toDrive115Error(error)
-    if (/不存在|已被?删除|已失效/.test(message))
-      return missingDestination(source, '目标目录已失效，请重新选择目录')
-    if (writeDenied(message, code))
-      return deniedDestination(source)
-    return retry()
+    return isTransferInterruption(code) ? retry() : failedCheck(message)
   }
 }

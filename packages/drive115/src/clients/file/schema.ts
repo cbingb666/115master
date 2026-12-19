@@ -97,21 +97,22 @@ export const FileInfoResponseSchema = z.object({ state: z.boolean() }).passthrou
       const identity = restricted ? privateIdentity.safeParse(raw.data ?? raw).data : undefined
       return { ...raw, ...(restricted && { hidden: true }), data: denial ? { ...identity, ...denial } : identity }
     }
-    /** 仅标识明确成功且只损坏非身份属性的回包。字段值不进入错误信息。 */
-    const fileMetadataOnly = result.error.issues.every(issue => ['size', 'file_size', 'score', 'ptime', 'utime', 'open_time', 'count', 'folder_count', 'sha', 'sha1'].includes(String(issue.path[0])))
-      && [raw, raw.data].every((value) => {
-        if (value === undefined)
-          return true
-        if (!value || typeof value !== 'object')
-          return false
-        const row = value as Record<string, unknown>
-        return (row.state === undefined || row.state === true)
-          && [row.aid, row.area_id, row.file_aid, row.file_area_id].every(area => area === undefined || area === 1 || area === '1')
-          && [row.code, row.errNo, row.errcode, row.msg_code, row.hidden, row.is_private, row.is_hidden, row.is_secret, row.is_hide, row.hide, row.share_id, row.is_share, row.is_shared, row.share, row.is_from_share, row.is_share_file]
-            .every(flag => flag === undefined || flag === 0 || flag === '0')
-            && [row.user_id, row.owner_id, row.file_user_id, row.file_uid, row.share_uid, row.share_type, row.share_code, row.error, row.error_msg, row.msg, row.message].every(field => field === undefined)
-      })
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message: '文件属性响应无效', params: { fileMetadataOnly } })
+    const unambiguous = [raw, raw.data].every((value) => {
+      if (value === undefined)
+        return true
+      if (!value || typeof value !== 'object')
+        return false
+      const row = value as Record<string, unknown>
+      return (row.state === undefined || row.state === true)
+        && [row.aid, row.area_id, row.file_aid, row.file_area_id].every(area => area === undefined || area === 1 || area === '1')
+        && [row.code, row.errNo, row.errcode, row.msg_code, row.hidden, row.is_private, row.is_hidden, row.is_secret, row.is_hide, row.hide, row.share_id, row.is_share, row.is_shared, row.share, row.is_from_share, row.is_share_file]
+          .every(flag => flag === undefined || flag === 0 || flag === '0')
+          && [row.user_id, row.owner_id, row.file_user_id, row.file_uid, row.share_uid, row.share_type, row.share_code, row.error, row.error_msg, row.msg, row.message].every(field => field === undefined)
+    })
+    const fileMetadataOnly = unambiguous && result.error.issues.every(issue => ['size', 'file_size', 'score', 'ptime', 'utime', 'open_time', 'count', 'folder_count', 'sha', 'sha1'].includes(String(issue.path[0])))
+    const emptyAttributes = unambiguous && Array.isArray(raw.data) && !raw.data.length
+      && (raw.availability_state === undefined || raw.availability_state === 0 || raw.availability_state === '0')
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: '文件属性响应无效', params: { fileMetadataOnly, emptyAttributes } })
     return z.NEVER
   }
   return { ...raw, data: { ...result.data, ...denial } }

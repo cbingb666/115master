@@ -296,7 +296,7 @@ export function useCloudDownloadAction() {
                 return false
               const result = feedback(response)
               if (result.kind === 'error') {
-                reportError(result.message, response.code)
+                reportError(result.message)
                 return false
               }
               completed = true
@@ -305,7 +305,7 @@ export function useCloudDownloadAction() {
               if (result.kind === 'partial') {
                 notice.value = { type: 'warning', message: result.message }
                 input.value = result.urls.join('\n')
-                if (entry && writeDenied(result.message, response.code))
+                if (entry && writeDenied(result.message))
                   rejectDirectory(folder.cid, result.message)
                 return false
               }
