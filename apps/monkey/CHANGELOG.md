@@ -1,5 +1,11 @@
 # @115master/monkey
 
+## 2.3.0
+
+### Minor Changes
+
+- [#489](https://github.com/cbingb666/115master/pull/489) [`32a3b73`](https://github.com/cbingb666/115master/commit/32a3b73a586615126d6594f67e8a59b1074b191c) Thanks [@cbingb666](https://github.com/cbingb666)! - feat(monkey): 在 Space 新增按天分组的「最近播放」，支持快速续播、定位所在目录、收藏评分打标签与批量管理，并在文件列表同步显示视频播放进度（#477、#486、#488）；支持升级后在 Space 展示本次更新并在「偏好设置 → 发布日志」浏览历史发布日志（#475）。播放器新增单帧截图、快速录制 GIF 与 A-B 片段截取（支持 MP4 无损快切与 GIF 导出）（#484），并将快进提示移至进度条上方、适配文档画中画及按场景延迟显示缓冲动画（#482）。统一全仓第三方静态资源与按需加载模块至 fastly.jsdelivr.net（#487），修复彩色幽灵按钮悬停对比度异常（#486）。
+
 ## 2.2.1
 
 ### Patch Changes
