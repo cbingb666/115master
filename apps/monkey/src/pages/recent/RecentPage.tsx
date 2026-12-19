@@ -19,6 +19,7 @@ import { Main } from '@/components/Main'
 import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { useAppCompact } from '@/hooks/useAppCompact'
 import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
+import { useRestoreDriveScroll } from '@/hooks/useRestoreDriveScroll'
 import { I, Icon } from '@/icons'
 import { useTagStore } from '@/store/tagList'
 import { actionIcon } from '@/utils/action'
@@ -112,6 +113,13 @@ export default defineComponent({
     })
     /** 多选工具栏较矮，保留进入多选前的内容起点。 */
     const height = useFixedHeaderHeight(header, () => props.entry.active.value && !selection.active.value)
+    useRestoreDriveScroll({
+      entry: () => props.entry,
+      active: () => active.value,
+      ready: () => !loading.value && !checking.value && !error.value && items.value.length > 0,
+      scroll: () => scroll.value,
+      disabled: () => Boolean(recent.restoreItem.value),
+    })
     const locked = computed(() => !active.value || loading.value || refreshing.value || checking.value || busy.value)
     const previewScope = computed(() => view.value === 'card' && !locked.value && retryable.value
       && !selection.active.value && !modal.active.value && !menu.value && !blankMenu.value && !info.value

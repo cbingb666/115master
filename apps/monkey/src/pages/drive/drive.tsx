@@ -1,12 +1,14 @@
 import type { Share } from '@115master/drive115'
 import type { SubtitlePreviewItem } from '@115master/player-features'
 import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
+import type { PropType } from 'vue'
 import type { NfoPreviewState } from './useNfoPreview'
+import type { DriveEntry } from '@/app/driveHistory'
 import type { FileListHandle } from '@/components/FileList/FileList'
 import type { UploadDestination } from '@/uploads/destination'
 import { SubtitlePreview } from '@115master/player-ui'
 import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Drawer, Empty, errorFeedback, FieldGroup, FieldRow, FileName, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip, useModalMonitor } from '@115master/ui'
-import { useMediaQuery } from '@vueuse/core'
+import { createSharedComposable, useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, inject, nextTick, onBeforeMount, onUnmounted, ref, shallowRef, Teleport, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { driveHistoryKey } from '@/app/driveHistory'
@@ -49,6 +51,7 @@ import { useDriveAction } from '@/hooks/useDriveAction'
 import { useDriveFolderNames } from '@/hooks/useDriveFolderNames'
 import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
 import { createSearch, useGlobalSearch } from '@/hooks/useGlobalSearch'
+import { useRestoreDriveScroll } from '@/hooks/useRestoreDriveScroll'
 import { I, Icon } from '@/icons'
 import { locateMovedFile } from '@/pages/recent/folder'
 import { subtitleSourceLabel } from '@/pages/video/data/subtitleSourceLabel'
@@ -72,10 +75,15 @@ import { useDriveSubtitlePreview } from './useSubtitlePreview'
 import './drive.css'
 
 const COMPACT_ACTION_OVERFLOW = ['top', 'tag', 'shortcut', 'extract', 'accelerate', 'improve', 'info']
+const useShortViewport = createSharedComposable(() => useMediaQuery('(max-height: 500px)'))
+const useDrawerWide = createSharedComposable(() => useMediaQuery('(min-width: 64rem)'))
 
 const Drive = defineComponent({
   name: 'Drive',
-  setup: () => {
+  props: {
+    entry: Object as PropType<DriveEntry>,
+  },
+  setup: (props) => {
     const router = useRouter()
     const history = inject(driveHistoryKey, undefined)
     const store = useDriveStore()
@@ -236,7 +244,7 @@ const Drive = defineComponent({
       inlineSearch.show.value = true
     }
     const compact = useAppCompact()
-    const short = useMediaQuery('(max-height: 500px)')
+    const short = useShortViewport()
     const searchTooltip = `搜索 (${navigator.platform.includes('Mac') ? '⌘K' : 'Ctrl+K'})`
     const viewType = computed({
       get: () => store.viewType,
@@ -386,6 +394,13 @@ const Drive = defineComponent({
         listRef.value?.scrollToItem(index)
     }, { immediate: true, flush: 'post' })
     const headerHeight = useFixedHeaderHeight(headerRef, () => store.active)
+    useRestoreDriveScroll({
+      entry: () => props.entry,
+      active: () => store.active,
+      ready: () => !store.loading && !store.error && items.value.length > 0,
+      scroll: () => scrollRef.value,
+      disabled: () => Boolean(locatedId.value),
+    })
     const scrollStyle = computed(() => headerHeight.value === undefined
       ? undefined
       : { '--drive-header-height': `${headerHeight.value}px` })
@@ -406,7 +421,7 @@ const Drive = defineComponent({
       items: () => items.value,
       complete: () => store.nav.area === 'all' && !filtered.value && !store.loading && items.value.length === store.total,
     })
-    const drawerWide = useMediaQuery('(min-width: 64rem)')
+    const drawerWide = useDrawerWide()
     type FilePreview
       = | { kind: 'nfo', state: NfoPreviewState }
         | { kind: 'subtitle', id: string, items: SubtitlePreviewItem[] }
@@ -1466,24 +1481,28 @@ const Drive = defineComponent({
                   </section>
                 </div>
               </div>
-              {renderMoreDialog()}
-              <ActionMenu
-                aria-label="文件操作"
-                groups={pathMenuGroups.value}
-                open={pathMenuShow.value}
-                position={pathMenuPosition.value}
-                onUpdate:open={open => pathMenuShow.value = open}
-              />
-              <ActionMenu
-                aria-label="目录操作"
-                groups={blankActions}
-                open={blankMenu.value !== undefined}
-                position={blankMenu.value ?? { x: 0, y: 0 }}
-                onUpdate:open={(open) => {
-                  if (!open)
-                    blankMenu.value = undefined
-                }}
-              />
+              {store.active && renderMoreDialog()}
+              {store.active && pathMenuShow.value && (
+                <ActionMenu
+                  aria-label="文件操作"
+                  groups={pathMenuGroups.value}
+                  open={pathMenuShow.value}
+                  position={pathMenuPosition.value}
+                  onUpdate:open={open => pathMenuShow.value = open}
+                />
+              )}
+              {store.active && blankMenu.value !== undefined && (
+                <ActionMenu
+                  aria-label="目录操作"
+                  groups={blankActions}
+                  open={blankMenu.value !== undefined}
+                  position={blankMenu.value}
+                  onUpdate:open={(open) => {
+                    if (!open)
+                      blankMenu.value = undefined
+                  }}
+                />
+              )}
               <ActionMenu
                 aria-label="添加操作"
                 anchor={addMenuAnchor.value}

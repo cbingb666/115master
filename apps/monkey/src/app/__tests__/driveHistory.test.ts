@@ -1,7 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { effectScope } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { createDriveHistory } from '../driveHistory'
+import {
+  createDriveHistory,
+  MAX_ACTIVE_DRIVE_ENTRIES,
+  MAX_BACKGROUND_DRIVE_ENTRIES,
+} from '../driveHistory'
 import { trackHistoryPosition } from '../historyPosition'
 
 const scopes: ReturnType<typeof effectScope>[] = []
@@ -12,6 +16,7 @@ async function setup() {
     history: createMemoryHistory(),
     routes: [
       { name: 'drive', path: '/drive/:area?/:cid?', component: {} },
+      { name: 'tags', path: '/tags', component: {} },
       { name: 'video', path: '/video/:pickCode', component: {} },
     ],
   })
@@ -170,4 +175,128 @@ it('乱序卸载只移除自己的记录器，最终还原 history 方法', () =
   second.restore()
   expect(history.push).toBe(push)
   expect(history.replace).toBe(replace)
+})
+
+it('常驻历史条目不超过上限，淘汰最久未访问页并保留后退重建与滚动恢复信息', async () => {
+  const { router, history } = await setup()
+  const first = history.current.value!
+  history.saveScroll(first, 480)
+  const visited = [first]
+  for (let i = 1; i <= MAX_ACTIVE_DRIVE_ENTRIES + 2; i++) {
+    await router.push(`/drive/${i}`)
+    visited.push(history.current.value!)
+    expect(history.entries.value.length).toBeLessThanOrEqual(MAX_ACTIVE_DRIVE_ENTRIES)
+  }
+  expect(history.entries.value).toHaveLength(MAX_ACTIVE_DRIVE_ENTRIES)
+  expect(history.entries.value).not.toContain(first)
+  expect(first.active.value).toBe(false)
+
+  for (let i = 0; i < MAX_ACTIVE_DRIVE_ENTRIES + 2; i++) {
+    expect(history.canBack.value).toBe(true)
+    await travel(router, -1)
+  }
+  expect(history.canBack.value).toBe(false)
+  const restored = history.current.value!
+  expect(restored).not.toBe(first)
+  expect(restored.route.value.fullPath).toBe('/drive/search/0?keyword=film&page=3')
+  expect(restored.restoreScrollTop).toBe(480)
+  expect(restored.refresh.value).toBe(0)
+})
+
+it('后退重访较早页面会提升 LRU 顺序，新增目录时优先淘汰更早未访问页', async () => {
+  const { router, history } = await setup()
+  const visited = [history.current.value!]
+  for (let i = 1; i < MAX_ACTIVE_DRIVE_ENTRIES; i++) {
+    await router.push(`/drive/${i}`)
+    visited.push(history.current.value!)
+  }
+  expect(history.entries.value).toHaveLength(MAX_ACTIVE_DRIVE_ENTRIES)
+
+  const backSteps = MAX_ACTIVE_DRIVE_ENTRIES - 1
+  await travel(router, -backSteps)
+  expect(history.current.value).toBe(visited[0])
+  await travel(router, backSteps)
+  expect(history.current.value).toBe(visited[visited.length - 1])
+
+  await router.push('/drive/next')
+  expect(history.entries.value).toHaveLength(MAX_ACTIVE_DRIVE_ENTRIES)
+  expect(history.entries.value).toContain(visited[0])
+  expect(history.entries.value).not.toContain(visited[1])
+  for (const kept of visited.slice(2))
+    expect(history.entries.value).toContain(kept)
+})
+
+it('重复通过链接访问相同路由时淘汰旧活实例，保留历史槽位与滚动快照', async () => {
+  const { router, history } = await setup()
+  await router.push('/drive/0')
+  const firstRoot = history.current.value!
+  history.saveScroll(firstRoot, 320)
+  await router.push('/drive/recent')
+  const firstRecent = history.current.value!
+  history.saveScroll(firstRecent, 640)
+  await router.push('/drive/0')
+  const secondRoot = history.current.value!
+  await router.push('/drive/recent')
+  const secondRecent = history.current.value!
+
+  expect(secondRoot).not.toBe(firstRoot)
+  expect(secondRecent).not.toBe(firstRecent)
+  expect(history.entries.value).not.toContain(firstRoot)
+  expect(history.entries.value).not.toContain(firstRecent)
+  expect(history.entries.value).toContain(secondRoot)
+  expect(history.entries.value).toContain(secondRecent)
+
+  await travel(router, -2)
+  expect(history.current.value?.route.value.path).toBe('/drive/recent')
+  expect(history.current.value).not.toBe(firstRecent)
+  expect(history.current.value?.restoreScrollTop).toBe(640)
+
+  await travel(router, -1)
+  expect(history.current.value?.route.value.path).toBe('/drive/0')
+  expect(history.current.value).not.toBe(firstRoot)
+  expect(history.current.value?.restoreScrollTop).toBe(320)
+})
+
+it('离开 Space 进入视频页时裁剪后台隐藏页至上限，返回先复用热页再按需重建旧页', async () => {
+  const { router, history } = await setup()
+  const entries = [history.current.value!]
+  history.saveScroll(entries[0]!, 150)
+  for (let i = 1; i < MAX_ACTIVE_DRIVE_ENTRIES; i++) {
+    await router.push(`/drive/${i}`)
+    const entry = history.current.value!
+    history.saveScroll(entry, i * 100)
+    entries.push(entry)
+  }
+  expect(history.entries.value).toHaveLength(MAX_ACTIVE_DRIVE_ENTRIES)
+
+  await router.push('/tags')
+  expect(history.current.value).toBeUndefined()
+  expect(history.entries.value).toHaveLength(MAX_ACTIVE_DRIVE_ENTRIES)
+
+  await router.push('/video/mock-video')
+  expect(history.current.value).toBeUndefined()
+  expect(history.entries.value).toHaveLength(MAX_BACKGROUND_DRIVE_ENTRIES)
+  const last = entries.length - 1
+  expect(history.entries.value).toContain(entries[last])
+  expect(history.entries.value).toContain(entries[last - 1])
+  expect(history.entries.value).not.toContain(entries[last - 2])
+
+  expect(history.canBack.value).toBe(true)
+  const backDone = new Promise<void>((resolve) => {
+    const remove = router.afterEach(() => {
+      remove()
+      resolve()
+    })
+  })
+  expect(history.back()).toBe(true)
+  await backDone
+  expect(history.current.value).toBe(entries[last])
+  expect(entries[last]!.refresh.value).toBe(0)
+
+  await travel(router, -1)
+  expect(history.current.value).toBe(entries[last - 1])
+  await travel(router, -1)
+  expect(history.current.value).not.toBe(entries[last - 2])
+  expect(history.current.value?.route.value.path).toBe(`/drive/${last - 2}`)
+  expect(history.current.value?.restoreScrollTop).toBe((last - 2) * 100)
 })

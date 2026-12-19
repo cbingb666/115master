@@ -3,6 +3,7 @@
 import { getByRole } from '@testing-library/dom'
 import { expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
+import { MAX_ACTIVE_DRIVE_ENTRIES, MAX_BACKGROUND_DRIVE_ENTRIES } from '@/app/driveHistory'
 import { appModal } from '@/app/modal'
 import { router } from '@/app/router'
 import { rememberRecentFolder } from '@/pages/recent/folder'
@@ -518,4 +519,113 @@ it('滚动容器内的框选宿主随内容撑开且不收缩', async () => {
   expect(body).not.toBeNull()
   expect([...body!.classList]).toEqual(expect.arrayContaining(['flex-col', 'grow', 'shrink-0']))
   expect(body!.classList.contains('min-h-full')).toBe(false)
+})
+
+it('连续浏览超出常驻上限时卸载旧目录子树，后退重建并恢复滚动位置', async () => {
+  api.getFilesWithFallback.mockImplementation(params => Promise.resolve({
+    state: true,
+    data: [{ fc: 0, cid: `child-${params.cid}`, pid: params.cid, n: `目录-${params.cid}`, s: 0, t: 0 }],
+    count: 1,
+    path: [],
+  }))
+  const root = await mount('/drive/0')
+  await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"] [role="listitem"]')?.textContent).toContain('目录-0'))
+  const firstEntryId = root.querySelector<HTMLElement>('[data-app-drive-active="true"]')!.dataset.appDriveEntry
+  const firstScroll = root.querySelector<HTMLElement>('[data-app-drive-active="true"] [data-app-drive-scroll]')!
+  firstScroll.scrollTop = 260
+
+  for (let i = 1; i <= MAX_ACTIVE_DRIVE_ENTRIES + 2; i++) {
+    await router.push(`/drive/${i}`)
+    await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"] [role="listitem"]')?.textContent).toContain(`目录-${i}`))
+    expect(root.querySelectorAll('[data-app-drive-entry]').length).toBeLessThanOrEqual(MAX_ACTIVE_DRIVE_ENTRIES)
+  }
+  expect(root.querySelectorAll('[data-app-drive-entry]')).toHaveLength(MAX_ACTIVE_DRIVE_ENTRIES)
+  expect(root.querySelector(`[data-app-drive-entry="${firstEntryId}"]`)).toBeNull()
+
+  const beforeNearBack = api.getFilesWithFallback.mock.calls.length
+  router.back()
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(`/drive/${MAX_ACTIVE_DRIVE_ENTRIES + 1}`))
+  await nextTick()
+  expect(api.getFilesWithFallback).toHaveBeenCalledTimes(beforeNearBack)
+
+  router.go(-(MAX_ACTIVE_DRIVE_ENTRIES + 1))
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/0'))
+  await vi.waitFor(() => {
+    const active = root.querySelector<HTMLElement>('[data-app-drive-active="true"]')
+    expect(active?.dataset.appDriveEntry).not.toBe(firstEntryId)
+    expect(active?.textContent).toContain('目录-0')
+  })
+  await vi.waitFor(() => {
+    const restoredScroll = root.querySelector<HTMLElement>('[data-app-drive-active="true"] [data-app-drive-scroll]')
+    expect(restoredScroll?.scrollTop).toBe(260)
+  })
+})
+
+it('离开 Space 进入非 Space 路由时裁剪隐藏目录子树，返回时直接恢复最近页', async () => {
+  api.getFilesWithFallback.mockImplementation(params => Promise.resolve({
+    state: true,
+    data: [{ fc: 0, cid: `child-${params.cid}`, pid: params.cid, n: `目录-${params.cid}`, s: 0, t: 0 }],
+    count: 1,
+    path: [],
+  }))
+  const root = await mount('/drive/0')
+  await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"] [role="listitem"]')?.textContent).toContain('目录-0'))
+  for (let i = 1; i < MAX_ACTIVE_DRIVE_ENTRIES; i++) {
+    await router.push(`/drive/${i}`)
+    await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"] [role="listitem"]')?.textContent).toContain(`目录-${i}`))
+  }
+  expect(root.querySelectorAll('[data-app-drive-entry]')).toHaveLength(MAX_ACTIVE_DRIVE_ENTRIES)
+  const lastView = root.querySelector<HTMLElement>('[data-app-drive-active="true"]')!
+  const lastScroll = lastView.querySelector<HTMLElement>('[data-app-drive-scroll]')!
+  lastScroll.scrollTop = 180
+
+  await router.push('/mcp')
+  await vi.waitFor(() => expect(root.querySelectorAll('[data-app-drive-entry]')).toHaveLength(MAX_BACKGROUND_DRIVE_ENTRIES))
+
+  const beforeReturn = api.getFilesWithFallback.mock.calls.length
+  router.back()
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(`/drive/${MAX_ACTIVE_DRIVE_ENTRIES - 1}`))
+  await nextTick()
+  expect(root.querySelector('[data-app-drive-active="true"]')).toBe(lastView)
+  expect(lastScroll.scrollTop).toBe(180)
+  expect(api.getFilesWithFallback).toHaveBeenCalledTimes(beforeReturn)
+})
+
+it('超限淘汰旧页后跨页评分仅同步活实例，后退回已淘汰页重新拉取最新评分', async () => {
+  let score = 2
+  const home = { cid: '0', name: '根目录' }
+  const folder = { fc: 0, cid: '42', pid: '0', n: '子目录', s: 0, t: 0 }
+  api.getFilesWithFallback.mockImplementation(async ({ cid }) => ({
+    state: true,
+    data: cid === '0' ? [{ ...folder, score }] : [{ fc: 0, cid: `sub-${cid}`, pid: cid, n: `目录-${cid}`, s: 0, t: 0 }],
+    count: 1,
+    path: cid === '0' ? [home] : [home, { cid, name: cid === '42' ? folder.n : `目录-${cid}` }],
+  }))
+  api.scoreFiles.mockImplementation(async (params) => {
+    score = params.score
+    return { state: true }
+  })
+
+  const root = await mount('/drive/0')
+  await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"] [aria-label="评分 2 星，满分 5 星"]')).not.toBeNull())
+  const firstEntryId = root.querySelector<HTMLElement>('[data-app-drive-active="true"]')!.dataset.appDriveEntry
+  for (let i = 1; i <= MAX_ACTIVE_DRIVE_ENTRIES; i++) {
+    await router.push(`/drive/${i}`)
+    await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"]')?.textContent).toContain(`目录-${i}`))
+  }
+  await router.push('/drive/42')
+  await vi.waitFor(() => expect(root.querySelector(`[data-app-drive-entry="${firstEntryId}"]`)).toBeNull())
+
+  const target = await vi.waitFor(() => getByRole(root, 'button', { name: '查看路径，当前：子目录' }))
+  const menu = await contextmenu(target, '文件操作')
+  const action = await vi.waitFor(() => getByRole(menu, 'menuitem', { name: '评分' }))
+  action.click()
+  const dialog = await vi.waitFor(() => getByRole(document.body, 'dialog', { name: '评分' }))
+  getByRole(dialog, 'radio', { name: '5 星' }).click()
+  getByRole(dialog, 'button', { name: '保存' }).click()
+  await vi.waitFor(() => expect(api.scoreFiles).toHaveBeenCalledExactlyOnceWith({ file_id: '42', score: 5 }))
+
+  router.go(-(MAX_ACTIVE_DRIVE_ENTRIES + 1))
+  await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/0'))
+  await vi.waitFor(() => expect(root.querySelector('[data-app-drive-active="true"] [aria-label="评分 5 星，满分 5 星"]')).not.toBeNull())
 })
