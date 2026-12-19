@@ -2,7 +2,6 @@
 
 import { fireEvent, getByRole, queryByRole } from '@testing-library/dom'
 import { afterEach, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
 import { router } from '@/app/router'
 import { uploads } from '@/uploads/runtime'
 import { mount, setupDriveLayoutHooks } from './driveLayoutHarness'
@@ -92,20 +91,21 @@ afterEach(() => {
   uploads.location.current.value = null
 })
 
-it('桌面普通目录直接展示上传与新建文件夹入口，点击上传直接打开上传弹窗，收藏与标签视图不展示直达上传', async () => {
+it('桌面根目录显示两项传输入口，保留新建文件夹，收藏与标签视图隐藏传输入口', async () => {
   compact.value = false
   const root = await mount('/drive/0')
   const activeHeader = () => root.querySelector<HTMLElement>('[data-app-drive-active="true"] [data-ui-header]')!
   await vi.waitFor(() => expect(activeHeader()).not.toBeNull())
 
   const searchButton = getByRole(activeHeader(), 'button', { name: '搜索' })
-  const uploadButton = getByRole(activeHeader(), 'button', { name: '上传' })
+  const uploadButton = getByRole(activeHeader(), 'button', { name: '上传', description: '当前目录，全部文件' })
   const newFolderButton = getByRole(activeHeader(), 'button', { name: '新建文件夹' })
-  expect(uploadButton.getAttribute('aria-label')).toBe('上传')
-  expect(uploadButton.textContent?.trim()).toBe('')
-  expect(uploadButton.className).toBe(newFolderButton.className)
+  const offlineButton = getByRole(activeHeader(), 'button', { name: '离线下载', description: '当前目录，全部文件' })
+  expect(uploadButton.textContent?.trim()).toBe('上传')
+  expect(offlineButton.textContent?.trim()).toBe('离线下载')
   expect(searchButton.compareDocumentPosition(uploadButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(uploadButton.compareDocumentPosition(newFolderButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(uploadButton.compareDocumentPosition(offlineButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(offlineButton.compareDocumentPosition(newFolderButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
   fireEvent.click(uploadButton)
   expect(uploads.dialogOpen.value).toBe(true)
@@ -120,54 +120,46 @@ it('桌面普通目录直接展示上传与新建文件夹入口，点击上传�
 
   await router.push('/drive/star')
   await vi.waitFor(() => expect(queryByRole(activeHeader(), 'button', { name: '上传' })).toBeNull())
+  expect(queryByRole(activeHeader(), 'button', { name: '离线下载' })).toBeNull()
   expect(getByRole(activeHeader(), 'button', { name: '新建文件夹' })).toBeDefined()
 
   await router.push({ path: '/drive/0', query: { tags: '7' } })
   await vi.waitFor(() => expect(queryByRole(activeHeader(), 'button', { name: '上传' })).toBeNull())
+  expect(queryByRole(activeHeader(), 'button', { name: '离线下载' })).toBeNull()
   expect(getByRole(activeHeader(), 'button', { name: '新建文件夹' })).toBeDefined()
 })
 
-it('窄屏普通目录将顶部加号改为通用添加菜单，可分别触发上传文件与新建文件夹；无上传目录视图保持新建文件夹入口', async () => {
+it('窄屏直接显示两项传输操作和末级目录，更多操作可新建文件夹', async () => {
   compact.value = true
-  const root = await mount('/drive/0')
+  api.getFilesWithFallback.mockResolvedValue({
+    state: true,
+    data: [],
+    count: 0,
+    path: [{ cid: '0', name: '全部文件' }, { cid: '42', name: '旅行' }, { cid: '43', name: '京都' }],
+  })
+  const root = await mount('/drive/43')
   const activeHeader = () => root.querySelector<HTMLElement>('[data-app-drive-active="true"] [data-ui-header]')!
-  await vi.waitFor(() => expect(activeHeader()).not.toBeNull())
+  const group = () => getByRole(activeHeader(), 'group', { name: '列表头部' })
+  await vi.waitFor(() => expect(group().textContent).toContain('当前目录京都'))
+  for (const name of ['上传', '离线下载']) {
+    const button = getByRole(group(), 'button', { name, description: '当前目录，全部文件 / 旅行 / 京都' })
+    expect(button.textContent?.trim()).toBe(name)
+  }
 
-  expect(queryByRole(activeHeader(), 'button', { name: '上传' })).toBeNull()
-  expect(queryByRole(activeHeader(), 'button', { name: '新建文件夹' })).toBeNull()
-
-  const searchButton = getByRole(activeHeader(), 'button', { name: '搜索' })
-  const addButton = getByRole(activeHeader(), 'button', { name: '添加' })
-  const moreButton = getByRole(activeHeader(), 'button', { name: '更多操作' })
-  expect(searchButton.compareDocumentPosition(addButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(addButton.compareDocumentPosition(moreButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(addButton.getAttribute('aria-haspopup')).toBe('menu')
-  expect(addButton.getAttribute('aria-expanded')).toBe('false')
-
-  fireEvent.click(addButton)
-  await vi.waitFor(() => expect(document.querySelector('[role="menu"][aria-label="添加操作"]')).not.toBeNull())
-  expect(addButton.getAttribute('aria-expanded')).toBe('true')
-
-  const menu = document.querySelector<HTMLElement>('[role="menu"][aria-label="添加操作"]')!
-  expect([...menu.querySelectorAll('[role="menuitem"]')].map(item => item.textContent?.trim())).toEqual(['上传文件', '新建文件夹'])
-
-  fireEvent.click(getByRole(menu, 'menuitem', { name: '上传文件' }))
+  fireEvent.click(getByRole(group(), 'button', { name: '上传' }))
   expect(uploads.dialogOpen.value).toBe(true)
   expect(uploads.open.value).toBe(false)
-  await vi.waitFor(() => expect(document.querySelector('[role="menu"][aria-label="添加操作"]')).toBeNull())
+  uploads.dialogOpen.value = false
 
-  fireEvent.click(addButton)
-  await vi.waitFor(() => expect(document.querySelector('[role="menu"][aria-label="添加操作"]')).not.toBeNull())
-  const reopenedMenu = document.querySelector<HTMLElement>('[role="menu"][aria-label="添加操作"]')!
-  fireEvent.click(getByRole(reopenedMenu, 'menuitem', { name: '新建文件夹' }))
+  fireEvent.click(getByRole(activeHeader(), 'button', { name: '更多操作' }))
+  const more = await vi.waitFor(() => getByRole(document.body, 'dialog', { name: '更多操作' }))
+  fireEvent.click(getByRole(more, 'button', { name: '新建文件夹' }))
   await vi.waitFor(() => expect(document.querySelector('dialog[open] h2')?.textContent?.trim()).toBe('新建文件夹'))
   const newFolderDialog = document.querySelector<HTMLElement>('dialog[open]')!
   fireEvent.click(getByRole(newFolderDialog, 'button', { name: '取消' }))
   await vi.waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
-  await nextTick()
-  expect(document.querySelector('[role="menu"][aria-label="添加操作"]')).toBeNull()
 
   await router.push('/drive/star')
-  await vi.waitFor(() => expect(queryByRole(activeHeader(), 'button', { name: '添加' })).toBeNull())
+  await vi.waitFor(() => expect(queryByRole(activeHeader(), 'group', { name: '列表头部' })).toBeNull())
   expect(getByRole(activeHeader(), 'button', { name: '新建文件夹' })).toBeDefined()
 })

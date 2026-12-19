@@ -3,6 +3,7 @@ import type { ActionMenuGroup } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { FileDndTargetBindings } from '../FileDnd'
 import type { Tag } from '@/store/tagList'
+import type { UploadDestination } from '@/uploads/destination'
 import { Api } from '@115master/drive115'
 import { ActionMenu, Button, FileName, Skeleton, vScrollFade } from '@115master/ui'
 import { format } from '@115master/utils'
@@ -13,12 +14,12 @@ import { useAppModal } from '@/app/modal'
 import LogoWordmark from '@/assets/logo-wordmark-inline.svg?component'
 import { Menu } from '@/components/Menu'
 import { usePreferencesDialog } from '@/components/Preferences/dialog'
+import TransferEntry from '@/components/TransferEntry'
 import { useActressAvatars } from '@/hooks/useActressAvatar'
 import { useDriveAction } from '@/hooks/useDriveAction'
 import { usePathNav } from '@/hooks/useDriveNav'
 import { useTagManagement } from '@/hooks/useTagManagement'
 import { I, Icon } from '@/icons'
-import { useDriveStore } from '@/store/driveList'
 import { useDriveSpaceInfoStore } from '@/store/driveSpaceInfo'
 import { useShortcutStore } from '@/store/shortcutList'
 import { useTagStore } from '@/store/tagList'
@@ -52,6 +53,10 @@ const SiderContent = defineComponent({
 
   directives: { 'scroll-fade': vScrollFade },
   props: {
+    globalDestination: Object as PropType<UploadDestination | null>,
+    unavailableReason: String,
+    onUpload: Function as PropType<(source: 'global') => void>,
+    onOffline: Function as PropType<(source: 'global') => void>,
     onDragMove: {
       type: Function as PropType<(cid: string, items: Share.Entity.FilesItem[]) => void>,
       default: () => {},
@@ -67,7 +72,6 @@ const SiderContent = defineComponent({
     const openPreferences = usePreferencesDialog()
     const closeDrawer = inject(siderDrawerCloseKey, undefined)
     const commands = useTagManagement()
-    const store = useDriveStore()
     const spaceInfo = useDriveSpaceInfoStore()
     const shortcuts = useShortcutStore()
     const avatars = useActressAvatars(() => shortcuts.items.map(item => item.name))
@@ -111,10 +115,9 @@ const SiderContent = defineComponent({
       openPreferences(['account'])
     }
 
-    async function cloudDownload(defaultUrls = '') {
-      const refresh = store.beginRefresh()
-      if (await action.cloudDownload(store.nav.cid, store.path, defaultUrls))
-        await refresh()
+    async function startTransfer(action: typeof props.onUpload) {
+      await closeDrawer?.()
+      action?.('global')
     }
 
     async function removeShortcut(id: string, name: string) {
@@ -230,20 +233,13 @@ const SiderContent = defineComponent({
         <div class="flex flex-none items-center justify-center px-3 py-4.5 [@media(height<=44rem)]:py-3">
           <LogoWordmark role="img" aria-label="115Master Space" class="text-base-content h-10 w-auto max-w-full" />
         </div>
-        <div class="flex-none px-1 pb-5 [@media(height<=44rem)]:pb-3">
-          <Button
-            color="primary"
-            variant="solid"
-            size="sm"
-            class="h-10 w-full gap-2 rounded-lg [@media(pointer:coarse)]:h-11"
-            aria-label="离线下载"
-            title="离线下载"
-            onClick={() => cloudDownload()}
-          >
-            <Icon size="sm" name={I.ADD_LINK} aria-hidden="true" />
-            <span>离线下载</span>
-          </Button>
-        </div>
+        <TransferEntry
+          source="global"
+          destination={props.globalDestination}
+          unavailableReason={props.unavailableReason}
+          onUpload={() => startTransfer(props.onUpload)}
+          onOffline={() => startTransfer(props.onOffline)}
+        />
         <div class="border-base-content/10 mb-3 flex-none border-b pb-3">
           <Menu personalLocationActive={!!activeShortcut.value || !!activeTag.value} />
         </div>
