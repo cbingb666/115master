@@ -98,11 +98,14 @@ it('桌面普通目录直接展示上传与新建文件夹入口，点击上传�
   const activeHeader = () => root.querySelector<HTMLElement>('[data-app-drive-active="true"] [data-ui-header]')!
   await vi.waitFor(() => expect(activeHeader()).not.toBeNull())
 
+  const searchButton = getByRole(activeHeader(), 'button', { name: '搜索' })
   const uploadButton = getByRole(activeHeader(), 'button', { name: '上传' })
   const newFolderButton = getByRole(activeHeader(), 'button', { name: '新建文件夹' })
   expect(uploadButton.getAttribute('aria-label')).toBe('上传')
   expect(uploadButton.textContent?.trim()).toBe('')
   expect(uploadButton.className).toBe(newFolderButton.className)
+  expect(searchButton.compareDocumentPosition(uploadButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(uploadButton.compareDocumentPosition(newFolderButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
   fireEvent.click(uploadButton)
   expect(uploads.dialogOpen.value).toBe(true)
@@ -133,7 +136,11 @@ it('窄屏普通目录将顶部加号改为通用添加菜单，可分别触发�
   expect(queryByRole(activeHeader(), 'button', { name: '上传' })).toBeNull()
   expect(queryByRole(activeHeader(), 'button', { name: '新建文件夹' })).toBeNull()
 
+  const searchButton = getByRole(activeHeader(), 'button', { name: '搜索' })
   const addButton = getByRole(activeHeader(), 'button', { name: '添加' })
+  const moreButton = getByRole(activeHeader(), 'button', { name: '更多操作' })
+  expect(searchButton.compareDocumentPosition(addButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(addButton.compareDocumentPosition(moreButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(addButton.getAttribute('aria-haspopup')).toBe('menu')
   expect(addButton.getAttribute('aria-expanded')).toBe('false')
 

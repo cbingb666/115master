@@ -1088,10 +1088,10 @@ const Drive = defineComponent({
             {renderHeaderStart(dragging, true)}
           </HeaderStart>
           <HeaderEnd class="ml-auto">
+            {renderSearchButton()}
             {compact.value
               ? (
                   <>
-                    {renderSearchButton()}
                     {canUpload.value
                       ? renderAddMenuButton()
                       : <FileNewFolderButton variant="ghost" onClick={actions.newFolder} />}
@@ -1102,7 +1102,6 @@ const Drive = defineComponent({
                   <>
                     {canUpload.value && renderUploadButton()}
                     <FileNewFolderButton variant="ghost" onClick={actions.newFolder} />
-                    {renderSearchButton()}
                     <div class="hidden @[480px]:inline-flex">
                       <TagFilterSelector disabledReason={directoryStar.value ? '关闭收藏筛选后可用' : ''} variant="ghost" value={store.tagIds} onApply={store.changeTags} onManage={() => router.push('/tags')} />
                     </div>
