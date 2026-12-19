@@ -899,3 +899,68 @@ it.each([0, 1000])('长廊重试在 %i ms 后补图，连按仍落在原按钮�
   expect(button.isConnected).toBe(false)
   expect(strip.querySelectorAll('[data-gallery-picture]')).toHaveLength(2)
 })
+
+it('长廊重试提示不触发行打开，重试按钮在新图之前参与键盘导航', async () => {
+  const onClick = vi.fn()
+  const gallery = reactive<GalleryRowData>({ onRetry: vi.fn(), message: '资料暂时不可用' })
+  const root = mountItem({ viewType: 'gallery', gallery, onClick })
+  const strip = root.querySelector('[data-gallery-strip]')!
+  const button = strip.querySelector('button')!
+  button.click()
+  gallery.onRetry = undefined
+  gallery.message = undefined
+  gallery.pictures = [{ id: 'new', src: 'blob:new' }]
+  await nextTick()
+  strip.querySelector<HTMLElement>('[role=status]')!.click()
+  expect(onClick).not.toHaveBeenCalled()
+  expect(strip.querySelector('button')).toBe(button)
+  root.querySelector<HTMLElement>('.gallery-row')!.click()
+  expect(onClick).toHaveBeenCalledOnce()
+})
+
+it.each(['mouse', 'touch'])('长廊重试跨过暂留期限，保留 %s 按下的图片和按钮直至点击', async (pointerType) => {
+  vi.useFakeTimers()
+  const late = { id: 'late', seconds: 4.6, src: 'blob:late' }
+  const early = { id: 'early', seconds: 2.3, src: 'blob:early' }
+  const gallery = reactive<GalleryRowData>({ onRetry: vi.fn(), pictures: [late] })
+  const onClick = vi.fn()
+  const root = mountItem({ viewType: 'gallery', gallery, onClick })
+  const strip = root.querySelector('[data-gallery-strip]')!
+  const button = strip.querySelector<HTMLButtonElement>('button:not([data-gallery-picture])')!
+  const image = strip.querySelector<HTMLElement>('[data-gallery-picture]')!
+  const pointer = { bubbles: true, isPrimary: true, pointerId: 1, pointerType }
+  button.click()
+  gallery.onRetry = undefined
+  await vi.advanceTimersByTimeAsync(400)
+  image.dispatchEvent(new PointerEvent('pointerdown', pointer))
+  gallery.pictures = [early, late]
+  await vi.advanceTimersByTimeAsync(180)
+  image.dispatchEvent(new PointerEvent('pointerup', pointer))
+  if (pointerType === 'touch')
+    await vi.advanceTimersByTimeAsync(200)
+  expect(button.isConnected).toBe(true)
+  expect(strip.querySelector('[data-gallery-picture]')).toBe(image)
+  expect(strip.querySelectorAll('[data-gallery-picture]')).toHaveLength(2)
+  image.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, ctrlKey: true }))
+  expect(onClick).toHaveBeenCalledOnce()
+  await nextTick()
+  expect(button.isConnected).toBe(false)
+  expect(strip.querySelector('[data-gallery-picture]')?.getAttribute('data-gallery-image')).toBe('early')
+})
+
+it('长廊按住重试时不撤按钮，横滑取消后立即结束暂留', async () => {
+  vi.useFakeTimers()
+  const gallery = reactive<GalleryRowData>({ onRetry: vi.fn() })
+  const root = mountItem({ viewType: 'gallery', gallery })
+  const button = root.querySelector<HTMLButtonElement>('[data-gallery-strip] button')!
+  const pointer = { bubbles: true, isPrimary: true, pointerId: 2, pointerType: 'touch' }
+  button.click()
+  gallery.onRetry = undefined
+  await vi.advanceTimersByTimeAsync(400)
+  button.dispatchEvent(new PointerEvent('pointerdown', pointer))
+  await vi.advanceTimersByTimeAsync(250)
+  expect(button.isConnected).toBe(true)
+  button.dispatchEvent(new PointerEvent('pointercancel', pointer))
+  await nextTick()
+  expect(button.isConnected).toBe(false)
+})
