@@ -925,7 +925,7 @@ async function publishInitialPreviewRelease({
       draft: false,
       make_latest: 'false',
     })
-    return updated.data
+    return { release: updated.data, cleanupWarning: '' }
   }
   catch (error) {
     const rollbackErrors = []
@@ -997,7 +997,7 @@ async function publishInitialPreviewRelease({
       core?.warning?.(
         `Initial preview release #${liveRelease.id} already published remotely despite transport error; preserving live release and assets.`,
       )
-      return liveRelease
+      return { release: liveRelease, cleanupWarning: '' }
     }
 
     if (liveReleaseState === 'unknown' || !liveTagKnown) {
@@ -1165,13 +1165,14 @@ async function publishInPlacePreviewRelease({
       make_latest: 'false',
     })
 
+    const cleanupErrors = []
     if (oldUserAssetId || oldMetaAssetId) {
       await cleanupAssetsIfLiveVerified({
         github,
         repo,
         releaseId: release.id,
         core,
-        errors: null,
+        errors: cleanupErrors,
         expectedUserAssetId: stagedUserAssetId,
         expectedMetaAssetId: stagedMetaAssetId,
         expectedVersion: version,
@@ -1180,7 +1181,10 @@ async function publishInPlacePreviewRelease({
       })
     }
 
-    return updated.data
+    return {
+      release: updated.data,
+      cleanupWarning: cleanupErrors.join('; '),
+    }
   }
   catch (error) {
     const rollbackErrors = []
@@ -1248,12 +1252,13 @@ async function publishInPlacePreviewRelease({
     )
 
     if (candidateCommitted) {
+      const committedCleanupErrors = []
       const committedVerification = await cleanupAssetsIfLiveVerified({
         github,
         repo,
         releaseId: release.id,
         core,
-        errors: null,
+        errors: committedCleanupErrors,
         expectedUserAssetId: stagedUserAssetId,
         expectedMetaAssetId: stagedMetaAssetId,
         expectedVersion: version,
@@ -1264,7 +1269,10 @@ async function publishInPlacePreviewRelease({
         core?.warning?.(
           `In-place preview release #${liveRelease.id} already committed remotely despite transport error; preserving live release and cleaning backups.`,
         )
-        return liveRelease
+        return {
+          release: liveRelease,
+          cleanupWarning: committedCleanupErrors.join('; '),
+        }
       }
       const notice = `commit verification failed (${committedVerification.reason}); preserving backups and refusing to treat as committed`
       rollbackErrors.push(notice)
@@ -1393,6 +1401,7 @@ export async function publishPreviewRelease({
       reason: preflight.reason,
       version,
       releaseUrl: '',
+      cleanupWarning: '',
     }
   }
 
@@ -1418,7 +1427,7 @@ export async function publishPreviewRelease({
   })
 
   const existingRelease = preflight.ancestry.existingRelease
-  const updated = existingRelease && !existingRelease.draft
+  const published = existingRelease && !existingRelease.draft
     ? await publishInPlacePreviewRelease({
         github,
         repo,
@@ -1451,12 +1460,13 @@ export async function publishPreviewRelease({
         retryOptions,
       })
 
-  core.info(`Updated rolling preview release ${updated.html_url} to v${version} (${commitSha.slice(0, 7)}).`)
+  core.info(`Updated rolling preview release ${published.release.html_url} to v${version} (${commitSha.slice(0, 7)}).`)
   return {
     skipped: false,
     version,
-    releaseUrl: updated.html_url,
+    releaseUrl: published.release.html_url,
     title,
     body,
+    cleanupWarning: published.cleanupWarning,
   }
 }
