@@ -22,10 +22,11 @@ function asset(raw: string, site: GallerySite) {
   const url = new URL(raw, site.origin)
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash
     || !site.images.includes(url.origin)
-    || !/^\/(?:[\w-]+\/)*[\w.-]+\.(?:jpe?g|webp|png|avif)$/i.test(url.pathname)
-    || /\/(?:avatars?|actress|actors?)\//i.test(url.pathname)) {
+    || !/^\/(?:[\w-]+\/)*[\w.-]+\.(?:jpe?g|webp|png|avif)$/i.test(url.pathname)) {
     throw new SourceError('unavailable')
   }
+  if (/\/(?:avatars?|actress|actors?)\//i.test(url.pathname))
+    return
   return url.href
 }
 
@@ -102,6 +103,8 @@ export async function onlineSource(site: GallerySite, code: string, ctx: SourceC
     if (!raw)
       throw new SourceError('incomplete')
     const url = asset(raw, site)
+    if (!url)
+      continue
     const id = artworkId(url)
     if (!urls.has(id) && (!poster || artworkId(poster) !== id))
       urls.set(id, url)
