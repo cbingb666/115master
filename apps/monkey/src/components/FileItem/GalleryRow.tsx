@@ -1,10 +1,10 @@
 import type { Share } from '@115master/drive115'
 import type { PropType, SlotsType, VNodeChild } from 'vue'
-import type { GalleryRowData } from './gallery'
+import type { GalleryPicture, GalleryRowData } from './gallery'
 import { FileName } from '@115master/ui'
 import { format } from '@115master/utils'
-import { useTimeout } from '@vueuse/core'
-import { computed, defineComponent, inject, shallowRef, watch } from 'vue'
+import { useTimeout, useTimeoutFn } from '@vueuse/core'
+import { computed, defineComponent, inject, nextTick, shallowRef, watch } from 'vue'
 import { routerKey } from 'vue-router'
 import { router as applicationRouter } from '@/app/router'
 import FileRating from '@/components/FileRating/FileRating'
@@ -51,15 +51,28 @@ export default defineComponent({
     const failedCover = shallowRef<string[]>([])
     const strip = shallowRef<HTMLElement>()
     const retrying = shallowRef(false)
-    const retryPosition = shallowRef<number>()
+    const retryPrefix = shallowRef<string[]>()
+    const press = shallowRef<{ pointerId: number, order: string[], target: HTMLElement }>()
+    /** pointerup 后触摸设备可能延迟合成 click。没有 click 时也要释放本次按压。 */
+    const release = useTimeoutFn(endPress, 500, { immediate: false })
     /** 调度器同步返回，补图由 loading 反映。即使立即完成，也让连点落在原按钮上。 */
     const { ready: holdElapsed, start: holdRetry } = useTimeout(500, { controls: true, immediate: false })
-    watch([holdElapsed, retrying, () => props.gallery.loading], ([elapsed, pending, loading]) => {
-      if (elapsed && !pending && !loading)
-        retryPosition.value = undefined
+    watch([holdElapsed, retrying, () => props.gallery.loading, press], ([elapsed, pending, loading, pressed]) => {
+      if (!retryPrefix.value || !elapsed || pending || loading || pressed)
+        return
+      const focused = document.activeElement
+      retryPrefix.value = undefined
+      /** 按时间重排会移动已聚焦的早帧，浏览器可能将焦点退回 body。 */
+      if (focused instanceof HTMLElement && strip.value?.contains(focused)) {
+        void nextTick(() => {
+          if (focused.isConnected && document.activeElement === document.body)
+            focused.focus({ preventScroll: true })
+        })
+      }
     })
     watch(() => props.gallery.signal, () => {
-      retryPosition.value = undefined
+      endPress()
+      retryPrefix.value = undefined
     })
     const coolingDown = shallowRef(false)
     watch(() => props.gallery.retryAt, (deadline, _, cleanup) => {
@@ -75,30 +88,86 @@ export default defineComponent({
       return [props.data.u, props.gallery.poster].find(url => url && !failedCover.value.includes(url))
         || ready.find(picture => picture.seconds !== undefined)?.src || ready[0]?.src
     })
-    const inline = computed(() => pictures.value.slice(0, 5).filter(item => item.src))
+    const inline = computed(() => {
+      const ready = pictures.value.slice(0, 5).filter(item => item.src)
+      const order = press.value?.order ?? retryPrefix.value
+      if (!order)
+        return ready
+      /** 按住期间只追加新图，打开时仍按图集的实时顺序定位。失效的图不保留。 */
+      const rank = new Map(order.map((id, i) => [id, i]))
+      return ready.sort((a, b) => (rank.get(a.id) ?? order.length) - (rank.get(b.id) ?? order.length))
+    })
     const selection = computed(() => `${props.checked ? '取消选择' : '选择'} ${props.data.n}`)
 
     watch([strip, () => inline.value.length], ([element]) => {
+      if (press.value && !press.value.target.isConnected)
+        endPress()
       if (element && props.gallery.scrollLeft)
         element.scrollLeft = props.gallery.scrollLeft
     }, { flush: 'post' })
 
-    function activate(event: MouseEvent, action: () => void) {
+    function endPress() {
+      release.stop()
+      press.value = undefined
+    }
+
+    function startPress(event: PointerEvent) {
+      if (!event.isPrimary || event.button !== 0)
+        return
+      const target = (event.target as Element).closest<HTMLElement>('button, [role=status]')
+      if (!target)
+        return
+      release.stop()
+      press.value = { pointerId: event.pointerId, order: inline.value.map(item => item.id), target }
+      target.setPointerCapture?.(event.pointerId)
+    }
+
+    function waitForClick(event: PointerEvent) {
+      if (event.pointerId === press.value?.pointerId)
+        release.start()
+    }
+
+    /** 触摸结束时，原图可能因撤权消失，合成点击却会重新命中下方的行。 */
+    function touchEnd(event: TouchEvent) {
+      const target = event.currentTarget as HTMLElement
+      if (target.isConnected) {
+        const touch = event.changedTouches[0]
+        if (!press.value || !touch || target.contains(document.elementFromPoint(touch.clientX, touch.clientY)))
+          return
+      }
+      event.preventDefault()
+      endPress()
+    }
+
+    function finishClick(event: MouseEvent) {
       event.stopPropagation()
+      const current = press.value
+      endPress()
+      if (!current || !event.detail || !strip.value?.contains(event.currentTarget as Node))
+        return true
+      /** 指针捕获保证行外松开也能清理，但拖出控件时不能激活它。 */
+      const { left, right, top, bottom } = current.target.getBoundingClientRect()
+      return event.currentTarget === current.target && event.clientX >= left && event.clientX <= right
+        && event.clientY >= top && event.clientY <= bottom
+    }
+
+    function activate(event: MouseEvent, action?: () => void) {
+      if (!finishClick(event))
+        return
       // 列表会跳过原生按钮。以行点击传递修饰键，复用同一选区和连选锚点。
       if (props.selectMode || event.ctrlKey || event.metaKey || event.shiftKey)
         props.onSelect(new MouseEvent('click', event))
       else
-        action()
+        action?.()
     }
 
-    async function retry() {
-      if (coolingDown.value)
+    async function retry(event: MouseEvent) {
+      if (!finishClick(event) || coolingDown.value)
         return
       holdRetry()
-      if (retryPosition.value !== undefined)
+      if (retryPrefix.value !== undefined)
         return
-      retryPosition.value = inline.value.length
+      retryPrefix.value = inline.value.map(item => item.id)
       retrying.value = true
       try {
         await props.gallery.onRetry?.()
@@ -108,70 +177,87 @@ export default defineComponent({
       }
     }
 
+    function thumbnail(picture: GalleryPicture) {
+      const { gallery } = props
+      const index = pictures.value.indexOf(picture)
+      const extra = index === 4 && pictures.value.length > 5 ? pictures.value.length - 5 : 0
+      const label = [filename.value, pictureLabel(picture, index), gallery.incomplete ? '还有更多' : extra ? `还有 ${extra} 张` : ''].join(' ')
+      return (
+        <button
+          key={picture.id}
+          type="button"
+          data-gallery-image={picture.id}
+          data-gallery-picture=""
+          onTouchend={touchEnd}
+          aria-label={props.selectMode ? selection.value : label}
+          onClick={event => activate(event, () => open(index, event.currentTarget as HTMLElement))}
+        >
+          <img src={picture.src} alt="" draggable={false} onError={() => fail(picture)} />
+          {picture.seconds !== undefined && <time>{format.durationFromSeconds(picture.seconds)}</time>}
+          {gallery.incomplete && index === 4
+            ? <b>还有更多</b>
+            : extra > 0 && (
+              <b>
+                +
+                {extra}
+              </b>
+            )}
+        </button>
+      )
+    }
+
     function frames() {
       const { gallery } = props
       const visible = inline.value
       const waiting = Math.max(0, Math.min(gallery.loading ?? 0, 5 - visible.length))
-      const position = props.selectMode ? undefined : retryPosition.value
+      const position = props.selectMode ? undefined : retryPrefix.value?.length
       const busy = position !== undefined
       const showRetry = busy || (!props.selectMode && gallery.onRetry && !waiting)
       if (!visible.length && !waiting && !gallery.message && !showRetry && !gallery.incomplete)
         return
+      const tiles = visible.map(thumbnail)
+      const controls = []
+      if (busy || gallery.message) {
+        controls.push(
+          <span key="status" class={showRetry ? 'w-[7em] shrink-0' : undefined} role="status" onTouchend={touchEnd} onClick={event => activate(event)}>
+            {busy ? '正在重试…' : gallery.message}
+          </span>,
+        )
+      }
+      if (showRetry) {
+        controls.push(
+          <button
+            key="retry"
+            class="text-primary shrink-0 cursor-pointer snap-end aria-disabled:cursor-wait aria-disabled:opacity-50"
+            type="button"
+            disabled={coolingDown.value}
+            aria-disabled={busy || coolingDown.value}
+            aria-label={busy ? '正在重试' : undefined}
+            onTouchend={touchEnd}
+            onClick={retry}
+          >
+            重试
+          </button>,
+        )
+      }
+      tiles.splice(position ?? tiles.length, 0, ...controls)
       return (
         <div
           ref={strip}
+          onPointerdown={startPress}
+          onPointercancel={endPress}
+          onPointerup={waitForClick}
+          onLostpointercapture={waitForClick}
+          onClick={event => press.value && finishClick(event)}
           data-gallery-strip=""
           role="group"
           aria-label="本片图集"
           aria-busy={waiting > 0}
           onScroll={event => gallery.onScroll?.((event.currentTarget as HTMLElement).scrollLeft)}
         >
-          {visible.map((picture, i) => {
-            const index = pictures.value.indexOf(picture)
-            const extra = index === 4 && pictures.value.length > 5 ? pictures.value.length - 5 : 0
-            const label = [filename.value, pictureLabel(picture, index), gallery.incomplete ? '还有更多' : extra ? `还有 ${extra} 张` : ''].join(' ')
-            return (
-              <button
-                key={picture.id}
-                class={busy && i >= position ? 'order-last' : undefined}
-                type="button"
-                data-gallery-image={picture.id}
-                data-gallery-picture=""
-                aria-label={props.selectMode ? selection.value : label}
-                onClick={event => activate(event, () => open(index, event.currentTarget as HTMLElement))}
-              >
-                <img src={picture.src} alt="" draggable={false} onError={() => fail(picture)} />
-                {picture.seconds !== undefined && <time>{format.durationFromSeconds(picture.seconds)}</time>}
-                {gallery.incomplete && index === 4
-                  ? <b>还有更多</b>
-                  : extra > 0 && (
-                    <b>
-                      +
-                      {extra}
-                    </b>
-                  )}
-              </button>
-            )
-          })}
-          {Array.from({ length: waiting }, (_, i) => <span key={i} class={['skeleton', busy && 'order-last']} aria-hidden="true" />)}
+          {tiles}
+          {Array.from({ length: waiting }, (_, i) => <span key={i} class="skeleton" aria-hidden="true" />)}
           {gallery.incomplete && visible.length < 5 && <span>还有更多</span>}
-          {(busy || gallery.message) && (
-            <span class={showRetry ? 'w-[7em] shrink-0' : undefined} role="status">
-              {busy ? '正在重试…' : gallery.message}
-            </span>
-          )}
-          {showRetry && (
-            <button
-              class="text-primary shrink-0 cursor-pointer aria-disabled:cursor-wait aria-disabled:opacity-50"
-              type="button"
-              disabled={coolingDown.value}
-              aria-disabled={busy || coolingDown.value}
-              aria-label={busy ? '正在重试' : undefined}
-              onClick={retry}
-            >
-              重试
-            </button>
-          )}
         </div>
       )
     }
