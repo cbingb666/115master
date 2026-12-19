@@ -1044,3 +1044,265 @@ test('assertMonotonicPreviewVersion and assertExpectedRepairEligibility reject i
     /Invalid expected_version/,
   )
 })
+
+test('same-SHA same-version repair restores original fixed assets on 502 or response-lost right after backup rename instead of misjudging as committed', async () => {
+  const cases = [
+    {
+      name: '502 on swap after backing up old user',
+      failBefore: (op, params) => op === 'updateReleaseAsset' && params.asset_id !== 202 && params.name === USERSCRIPT_FILENAME,
+      failAfter: null,
+    },
+    {
+      name: 'response-lost right after backing up old user',
+      failBefore: null,
+      failAfter: (op, params) => op === 'updateReleaseAsset' && params.asset_id === 202 && params.name === `${USERSCRIPT_FILENAME}.backup-rep`,
+    },
+  ]
+
+  for (const scenario of cases) {
+    const dir = mkdtempSync(join(tmpdir(), 'preview-release-same-sha-repair-fail-'))
+    try {
+      writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.11' })}\nconsole.log("repaired")\n`)
+      writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.11' })}\n`)
+
+      const mock = createStatefulGithubMock({
+        initialTagSha: OLD_SHA,
+        initialRelease: {
+          id: 101,
+          tag_name: PREVIEW_TAG,
+          name: '预览版 v2.3.2-canary.11',
+          body: '当前预览版本为 `v2.3.2-canary.11`',
+          prerelease: true,
+          draft: false,
+        },
+        initialAssets: [
+          { id: 201, name: META_FILENAME, content: Buffer.from(buildSampleHeader({ version: '2.3.2-canary.11' })) },
+          { id: 202, name: USERSCRIPT_FILENAME, content: Buffer.from(`${buildSampleHeader({ version: '2.3.2-canary.11' })}\nconsole.log("orig")\n`) },
+        ],
+        compareResponses: { [`${OLD_SHA}...main`]: 'identical' },
+        failBefore: scenario.failBefore,
+        failAfter: scenario.failAfter,
+      })
+
+      await assert.rejects(
+        () => publishPreviewRelease({
+          github: mock.github,
+          context: {
+            eventName: 'workflow_dispatch',
+            repo: { owner: 'cbingb666', repo: '115master' },
+            serverUrl: 'https://github.com',
+            runId: 905,
+          },
+          core: { info: () => {}, warning: () => {} },
+          commitSha: OLD_SHA,
+          expectedVersion: '2.3.2-canary.11',
+          distDir: dir,
+          nonce: 'rep',
+          retryOptions: { attempts: 3, delayMs: 0 },
+          runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${OLD_SHA}\u001Ffix: repair\n`),
+        }),
+        /Simulated/,
+        scenario.name,
+      )
+
+      const after = mock.state()
+      assert.deepEqual(
+        after.assets.map(a => [a.id, a.name, a.version]).sort((a, b) => a[0] - b[0]),
+        [
+          [201, META_FILENAME, '2.3.2-canary.11'],
+          [202, USERSCRIPT_FILENAME, '2.3.2-canary.11'],
+        ],
+        `${scenario.name}: original fixed assets must be restored by ID`,
+      )
+    }
+    finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+test('pre-upload cleanup preserves prior backup and rollback files when existing live assets are split across versions', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'preview-release-split-preclean-'))
+  try {
+    writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.15' })}\nconsole.log("v15")\n`)
+    writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.15' })}\n`)
+
+    const mock = createStatefulGithubMock({
+      initialTagSha: OLD_SHA,
+      initialRelease: {
+        id: 101,
+        tag_name: PREVIEW_TAG,
+        name: '预览版 v2.3.2-canary.13',
+        body: '当前预览版本为 `v2.3.2-canary.13`',
+        prerelease: true,
+        draft: false,
+      },
+      initialAssets: [
+        { id: 201, name: META_FILENAME, content: Buffer.from(buildSampleHeader({ version: '2.3.2-canary.13' })) },
+        { id: 202, name: USERSCRIPT_FILENAME, content: Buffer.from(`${buildSampleHeader({ version: '2.3.2-canary.14' })}\n`) },
+        { id: 203, name: `${USERSCRIPT_FILENAME}.backup-prev`, content: Buffer.from(`${buildSampleHeader({ version: '2.3.2-canary.13' })}\n`) },
+        { id: 204, name: `${META_FILENAME}.rollback-prev`, content: Buffer.from(buildSampleHeader({ version: '2.3.2-canary.14' })) },
+      ],
+      compareResponses: {
+        [`${COMMIT_SHA}...main`]: 'identical',
+        [`${OLD_SHA}...${COMMIT_SHA}`]: 'ahead',
+      },
+      failBefore: op => op === 'uploadReleaseAsset',
+    })
+
+    await assert.rejects(
+      () => publishPreviewRelease({
+        github: mock.github,
+        context: {
+          eventName: 'workflow_run',
+          repo: { owner: 'cbingb666', repo: '115master' },
+          serverUrl: 'https://github.com',
+          runId: 906,
+        },
+        core: { info: () => {}, warning: () => {} },
+        commitSha: COMMIT_SHA,
+        distDir: dir,
+        nonce: 'next',
+        retryOptions: { attempts: 3, delayMs: 0 },
+        runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${COMMIT_SHA}\u001Ffeat: v15\n`),
+      }),
+      /Simulated pre-write 502 on uploadReleaseAsset/,
+    )
+
+    assert.equal(mock.calls.some(([op]) => op === 'deleteReleaseAsset'), false)
+    assert.deepEqual(
+      mock.state().assets.map(a => a.name).sort(),
+      [
+        META_FILENAME,
+        `${META_FILENAME}.rollback-prev`,
+        USERSCRIPT_FILENAME,
+        `${USERSCRIPT_FILENAME}.backup-prev`,
+      ],
+    )
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('normal success and committed response-lost cleanup preserve backups if live meta has equal byte length but mismatched version', async () => {
+  for (const mode of ['normal', 'response-lost']) {
+    const dir = mkdtempSync(join(tmpdir(), `preview-release-mismatch-${mode}-`))
+    try {
+      const userV14 = `${buildSampleHeader({ version: '2.3.2-canary.14' })}\nconsole.log("v14")\n`
+      const metaV14 = `${buildSampleHeader({ version: '2.3.2-canary.14' })}\n`
+      const metaV13SameLength = `${buildSampleHeader({ version: '2.3.2-canary.13' })}\n`
+      assert.equal(Buffer.byteLength(metaV14), Buffer.byteLength(metaV13SameLength))
+
+      writeFileSync(join(dir, USERSCRIPT_FILENAME), userV14)
+      writeFileSync(join(dir, META_FILENAME), metaV14)
+
+      const mock = createStatefulGithubMock({
+        initialTagSha: OLD_SHA,
+        initialRelease: {
+          id: 101,
+          tag_name: PREVIEW_TAG,
+          name: '预览版 v2.3.2-canary.13',
+          body: '当前预览版本为 `v2.3.2-canary.13`',
+          prerelease: true,
+          draft: false,
+        },
+        initialAssets: [
+          { id: 201, name: META_FILENAME, content: Buffer.from(metaV13SameLength) },
+          { id: 202, name: USERSCRIPT_FILENAME, content: Buffer.from(`${buildSampleHeader({ version: '2.3.2-canary.13' })}\n`) },
+        ],
+        compareResponses: {
+          [`${COMMIT_SHA}...main`]: 'identical',
+          [`${OLD_SHA}...${COMMIT_SHA}`]: 'ahead',
+        },
+        failAfter: mode === 'response-lost' ? op => op === 'updateRelease' : null,
+      })
+
+      const origGetAsset = mock.github.rest.repos.getReleaseAsset
+      mock.github.rest.repos.getReleaseAsset = async (params) => {
+        if (params.asset_id !== 201 && params.asset_id !== 202) {
+          const list = await mock.github.paginate(mock.github.rest.repos.listReleaseAssets, { release_id: 101 })
+          const target = list.find(a => a.id === params.asset_id)
+          if (target?.name === META_FILENAME)
+            return { data: Buffer.from(metaV13SameLength) }
+        }
+        return origGetAsset(params)
+      }
+
+      const run = () => publishPreviewRelease({
+        github: mock.github,
+        context: {
+          eventName: 'workflow_run',
+          repo: { owner: 'cbingb666', repo: '115master' },
+          serverUrl: 'https://github.com',
+          runId: 907,
+        },
+        core: { info: () => {}, warning: () => {} },
+        commitSha: COMMIT_SHA,
+        distDir: dir,
+        nonce: 'mm',
+        retryOptions: { attempts: 3, delayMs: 0 },
+        runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${COMMIT_SHA}\u001Ffeat: v14\n`),
+      })
+
+      if (mode === 'normal') {
+        await run()
+      }
+      else {
+        await assert.rejects(run, /commit verification failed.*fixed asset version mismatch/)
+      }
+
+      assert.equal(mock.calls.some(([op]) => op === 'deleteReleaseAsset'), false, `${mode}: backups must not be deleted`)
+      assert.ok(mock.state().assets.some(a => a.id === 201 && a.name === `${META_FILENAME}.backup-mm`))
+      assert.ok(mock.state().assets.some(a => a.id === 202 && a.name === `${USERSCRIPT_FILENAME}.backup-mm`))
+    }
+    finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+test('deleteRef response-lost checks getRef before retrying and aborts without a second deleteRef if another actor recreated the tag', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'preview-release-deleteref-guard-'))
+  const OTHER_SHA = '3333333333333333333333333333333333333333'
+  try {
+    writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader()}\nconsole.log("preview")\n`)
+    writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader()}\n`)
+
+    const mock = createStatefulGithubMock({
+      compareResponses: { [`${COMMIT_SHA}...main`]: 'identical' },
+      failBefore: op => op === 'createRelease',
+      failAfter: (op) => {
+        if (op === 'deleteRef') {
+          mock.setTagSha(OTHER_SHA)
+          return true
+        }
+        return false
+      },
+    })
+
+    await assert.rejects(
+      () => publishPreviewRelease({
+        github: mock.github,
+        context: {
+          eventName: 'workflow_run',
+          repo: { owner: 'cbingb666', repo: '115master' },
+          serverUrl: 'https://github.com',
+          runId: 908,
+        },
+        core: { info: () => {}, warning: () => {} },
+        commitSha: COMMIT_SHA,
+        distDir: dir,
+        retryOptions: { attempts: 3, delayMs: 0 },
+        runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${COMMIT_SHA}\u001Ffeat: init\n`),
+      }),
+      /Aborted preview tag deletion retry: tag now points to 3333333333333333333333333333333333333333/,
+    )
+
+    assert.equal(mock.calls.filter(([op]) => op === 'deleteRef').length, 1)
+    assert.equal(mock.state().tagSha, OTHER_SHA)
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
