@@ -30,8 +30,7 @@ vi.mock('@/store/userAq', () => ({ useUserAqStore: () => ({ state: { data: { uid
 vi.mock('@/app/login', () => ({ showLogin: vi.fn() }))
 vi.mock('@/uploads/runtime', async () => {
   const { computed, ref, shallowRef } = await import('vue')
-  const { createDestination } = await import('@/uploads/destination')
-  const location = createDestination()
+  const location = { current: ref<{ cid: string, label: string } | null>(null) }
   const scanning = ref<{ files: number, folders: number } | null>(null)
   return {
     uploads: {
@@ -40,8 +39,8 @@ vi.mock('@/uploads/runtime', async () => {
       ready: ref(true),
       error: ref(''),
       location,
-      target: computed(() => location.value.value?.cid ?? '0'),
-      label: computed(() => location.value.value?.label ?? '请选择上传目录'),
+      target: computed(() => location.current.value?.cid ?? '0'),
+      label: computed(() => location.current.value?.label ?? '请选择上传目录'),
       scanning,
       async scan(read: (progress: (value: { files: number, folders: number }) => void) => Promise<UploadEntry[] | null>) {
         scanning.value = { files: 0, folders: 0 }
@@ -87,7 +86,6 @@ beforeEach(() => {
   uploads.tasks.value = []
   uploads.scanning.value = null
   uploads.location.current.value = { cid: '42', label: '全部文件 / 工作' }
-  uploads.location.selected.value = null
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
   Object.defineProperties(HTMLDialogElement.prototype, {
     showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true } },
@@ -402,4 +400,96 @@ it('shows readiness failures in Toasts and keeps 重新检查 clickable in both 
   expect(dialogCheck.disabled).toBe(false)
   dialogCheck.click()
   await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledTimes(callsBefore + 2))
+})
+
+it('resets a manual upload destination after cancel, close, or submit so the next upload follows the current directory', async () => {
+  await mount()
+
+  // 1. Pick a different folder, verify reset button label, then cancel
+  await open()
+  mocks.pick.mockResolvedValueOnce({
+    cid: '43',
+    path: [
+      { cid: '0', name: '全部文件', aid: '1', pid: '0', p_cid: '0', isp: '0', iss: '0', fv: '0', fvs: '0' },
+      { cid: '43', name: '归档', aid: '1', pid: '0', p_cid: '0', isp: '0', iss: '0', fv: '0', fvs: '0' },
+    ],
+  })
+  dialog().querySelector<HTMLButtonElement>('[aria-label="选择上传目录，当前：工作"]')!.click()
+  await vi.waitFor(() => expect(dialog().querySelector('[aria-label="选择上传目录，当前：归档"]')).not.toBeNull())
+  expect(button(dialog(), '恢复当前目录')).toBeDefined()
+
+  button(dialog(), '取消').click()
+  await vi.waitFor(() => expect(document.querySelector('dialog[open] h2')?.textContent).not.toBe('上传'))
+
+  // Switch to another normal folder and reopen: must default to the new folder
+  uploads.location.current.value = { cid: '105', label: '全部文件 / 文档与其他' }
+  await open()
+  expect(dialog().querySelector('[aria-label="选择上传目录，当前：文档与其他"]')).not.toBeNull()
+  expect(dialog().textContent).not.toContain('恢复当前目录')
+
+  // 2. Pick the current directory itself: must not show reset button
+  mocks.pick.mockResolvedValueOnce({
+    cid: '105',
+    path: [
+      { cid: '0', name: '全部文件', aid: '1', pid: '0', p_cid: '0', isp: '0', iss: '0', fv: '0', fvs: '0' },
+      { cid: '105', name: '文档与其他', aid: '1', pid: '0', p_cid: '0', isp: '0', iss: '0', fv: '0', fvs: '0' },
+    ],
+  })
+  dialog().querySelector<HTMLButtonElement>('[aria-label="选择上传目录，当前：文档与其他"]')!.click()
+  await vi.waitFor(() => expect(mocks.pick).toHaveBeenCalledTimes(2))
+  await nextTick()
+  expect(dialog().textContent).not.toContain('恢复当前目录')
+
+  // 3. Pick a custom folder and submit, then switch folders and reopen: must reset again
+  mocks.pick.mockResolvedValueOnce({
+    cid: '43',
+    path: [
+      { cid: '0', name: '全部文件', aid: '1', pid: '0', p_cid: '0', isp: '0', iss: '0', fv: '0', fvs: '0' },
+      { cid: '43', name: '归档', aid: '1', pid: '0', p_cid: '0', isp: '0', iss: '0', fv: '0', fvs: '0' },
+    ],
+  })
+  dialog().querySelector<HTMLButtonElement>('[aria-label="选择上传目录，当前：文档与其他"]')!.click()
+  await vi.waitFor(() => expect(dialog().querySelector('[aria-label="选择上传目录，当前：归档"]')).not.toBeNull())
+
+  const selected = await select('合同.pdf')
+  button(dialog(), '上传').click()
+  await vi.waitFor(() => expect(mocks.enqueue).toHaveBeenCalledWith(selected, '43', '全部文件 / 归档'))
+  await vi.waitFor(() => expect(document.querySelector('dialog[open] h2')?.textContent).not.toBe('上传'))
+
+  uploads.location.current.value = { cid: '101', label: '全部文件 / 图片' }
+  await open()
+  expect(dialog().querySelector('[aria-label="选择上传目录，当前：图片"]')).not.toBeNull()
+  expect(dialog().textContent).not.toContain('恢复当前目录')
+})
+
+it('requires explicit destination selection in views without a current directory and never reuses a previous choice', async () => {
+  uploads.location.current.value = null
+  await mount()
+  await open()
+  expect(dialog().querySelector('[aria-label="选择上传目录，尚未选择"]')).not.toBeNull()
+  expect(dialog().textContent).toContain('请选择上传目录')
+
+  const selected = await select('收藏文件.txt')
+  mocks.pick.mockResolvedValueOnce(false)
+  button(dialog(), '上传').click()
+  await vi.waitFor(() => expect(mocks.pick).toHaveBeenCalledWith({ intent: 'upload', initialCid: '0' }))
+  await vi.waitFor(() => expect(button(dialog(), '上传').disabled).toBe(false))
+  expect(mocks.enqueue).not.toHaveBeenCalled()
+  expect(dialog().textContent).toContain('请选择上传目录')
+
+  mocks.pick.mockResolvedValueOnce({
+    cid: '105',
+    path: [
+      { cid: '0', name: '全部文件', aid: '1', pid: '0', p_cid: '0', isp: '0', iss: '0', fv: '0', fvs: '0' },
+      { cid: '105', name: '文档与其他', aid: '1', pid: '0', p_cid: '0', isp: '0', iss: '0', fv: '0', fvs: '0' },
+    ],
+  })
+  button(dialog(), '上传').click()
+  await vi.waitFor(() => expect(mocks.enqueue).toHaveBeenCalledWith(selected, '105', '全部文件 / 文档与其他'))
+  await vi.waitFor(() => expect(document.querySelector('dialog[open] h2')?.textContent).not.toBe('上传'))
+
+  await open()
+  expect(dialog().querySelector('[aria-label="选择上传目录，尚未选择"]')).not.toBeNull()
+  expect(dialog().textContent).toContain('请选择上传目录')
+  expect(dialog().textContent).not.toContain('文档与其他')
 })

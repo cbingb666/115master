@@ -8,6 +8,7 @@ import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDia
 import { ToastContainer } from '@/components/Toast'
 import { ALL_FILES_LABEL } from '@/constants'
 import { useUserAqStore } from '@/store/userAq'
+import { createDestination } from '@/uploads/destination'
 import { dropped, picked } from '@/uploads/entries'
 import { active } from '@/uploads/presentation'
 import { uploads } from '@/uploads/runtime'
@@ -33,6 +34,7 @@ const UploadHost = defineComponent({
     let feedbackId = 0
     const panelFeedback = shallowRef<UploadFeedback | null>(null)
     const dialogFeedback = shallowRef<UploadFeedback | null>(null)
+    const destination = createDestination(uploads.location.current)
     const busy = computed(() => working.value || !!uploads.scanning.value || !uploads.ready.value)
     const checkable = computed(() => !uploads.ready.value && !!uploads.error.value)
 
@@ -97,6 +99,7 @@ const UploadHost = defineComponent({
     function openUpload() {
       selection++
       entries.value = []
+      destination.reset()
       dialogFeedback.value = null
       if (uploads.ready.value)
         uploads.error.value = ''
@@ -112,6 +115,7 @@ const UploadHost = defineComponent({
       if (!open) {
         selection++
         entries.value = []
+        destination.reset()
         picking.value = false
         dialogFeedback.value = null
         if (uploads.ready.value)
@@ -123,12 +127,12 @@ const UploadHost = defineComponent({
       if (busy.value || picking.value || !entries.value.length)
         return
       const current = selection
-      if (!uploads.location.value.value) {
+      if (!destination.value.value) {
         await changeTarget()
-        if (!uploads.location.value.value || current !== selection || !uploadOpen.value)
+        if (!destination.value.value || current !== selection || !uploadOpen.value)
           return
       }
-      const target = uploads.location.value.value
+      const target = destination.value.value
       const pending = entries.value
       submitting.value = true
       const result = await act(() => uploads.enqueue(pending, target.cid, target.label))
@@ -197,10 +201,10 @@ const UploadHost = defineComponent({
 
     async function changeTarget() {
       const current = selection
-      const selectionResult = await act(() => browser.pick({ intent: 'upload', initialCid: uploads.target.value }))
+      const selectionResult = await act(() => browser.pick({ intent: 'upload', initialCid: destination.value.value?.cid ?? '0' }))
       const result = selectionResult?.value
       if (result && current === selection && uploadOpen.value) {
-        uploads.location.selected.value = { cid: result.cid, label: result.path.map(item => item.name).join(' / ') || ALL_FILES_LABEL }
+        destination.choose({ cid: result.cid, label: result.path.map(item => item.name).join(' / ') || ALL_FILES_LABEL })
       }
     }
 
@@ -249,8 +253,8 @@ const UploadHost = defineComponent({
         <UploadDialog
           open={uploadOpen.value}
           entries={entries.value}
-          destination={uploads.label.value}
-          customTarget={!!uploads.location.selected.value}
+          destination={destination.value.value?.label ?? null}
+          canResetTarget={destination.canFollowCurrent.value}
           busy={busy.value || picking.value}
           submitting={submitting.value}
           scanning={uploads.scanning.value}
@@ -260,7 +264,7 @@ const UploadHost = defineComponent({
           onFiles={chooseFiles}
           onDrop={drop}
           onTarget={changeTarget}
-          onFollow={() => uploads.location.selected.value = null}
+          onFollow={destination.reset}
           onSubmit={submit}
           onCheck={check}
         />

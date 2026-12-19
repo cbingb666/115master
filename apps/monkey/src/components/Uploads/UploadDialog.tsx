@@ -27,8 +27,8 @@ const UploadDialog = defineComponent({
   props: {
     open: { type: Boolean, required: true },
     entries: { type: Array as PropType<readonly UploadEntry[]>, default: () => [] },
-    destination: { type: String, default: '请选择上传目录' },
-    customTarget: { type: Boolean, default: false },
+    destination: { type: String as PropType<string | null>, default: null },
+    canResetTarget: { type: Boolean, default: false },
     busy: { type: Boolean, default: false },
     submitting: { type: Boolean, default: false },
     scanning: { type: Object as PropType<{ files: number, folders: number } | null>, default: null },
@@ -53,7 +53,7 @@ const UploadDialog = defineComponent({
               <UploadDialogToast feedback={props.feedback} />
               <UploadDropzone onFiles={event => emit('drop', event)}>
                 <div class="flex flex-col gap-4">
-                  <UploadForm entries={props.entries} destination={props.destination} customTarget={props.customTarget} busy={props.busy} onFiles={() => emit('files')} onTarget={() => emit('target')} onFollow={() => emit('follow')} />
+                  <UploadForm entries={props.entries} destination={props.destination} canResetTarget={props.canResetTarget} busy={props.busy} onFiles={() => emit('files')} onTarget={() => emit('target')} onFollow={() => emit('follow')} />
                   {props.entries.some(entry => entry.file && !entry.source) && <p class="ui-text-muted text-sm">上传期间请保持当前页面打开。</p>}
                   {props.scanning && <p role="status" class="text-primary text-sm">{`正在读取文件夹，已发现 ${props.scanning.files} 个文件、${props.scanning.folders} 个文件夹…`}</p>}
                   {props.checkable && <Button variant="soft" size="sm" class="self-start sm:rounded-lg" onClick={() => emit('check')}>重新检查</Button>}

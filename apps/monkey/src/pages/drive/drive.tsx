@@ -3,6 +3,7 @@ import type { SubtitlePreviewItem } from '@115master/player-features'
 import type { ActionMenuGroup, ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import type { NfoPreviewState } from './useNfoPreview'
 import type { FileListHandle } from '@/components/FileList/FileList'
+import type { UploadDestination } from '@/uploads/destination'
 import { SubtitlePreview } from '@115master/player-ui'
 import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Drawer, Empty, errorFeedback, FieldGroup, FieldRow, FileName, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip, useModalMonitor } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
@@ -55,6 +56,7 @@ import { prepareVideoIntent } from '@/pages/video/data/videoOpenIntent'
 import { useDriveStore } from '@/store/driveList'
 import { useShortcutStore } from '@/store/shortcutList'
 import { isActivelyTranscoding } from '@/transcode'
+import { splitDestinationPath } from '@/uploads/destination'
 import { dropped } from '@/uploads/entries'
 import { uploads } from '@/uploads/runtime'
 import { actionIcon } from '@/utils/action'
@@ -105,26 +107,52 @@ const Drive = defineComponent({
       if (active)
         document.title = '115Master'
     }, { immediate: true })
-    watch(() => [store.active, store.nav.area, store.nav.cid, store.isSearch, store.query.tags, store.path] as const, (_value, _previous, cleanup) => {
+    const currentDestination = computed<UploadDestination | null>(() => {
+      if (!store.active || store.nav.area !== 'all' || store.isSearch || store.query.tags)
+        return null
+      const matched = store.path[store.path.length - 1]?.cid === store.nav.cid
+      if (!matched && store.nav.cid !== '0' && store.error)
+        return null
+      const label = matched
+        ? store.path.map(item => item.name).join(' / ')
+        : store.nav.cid === '0'
+          ? ALL_FILES_LABEL
+          : '当前目录'
+      return { cid: store.nav.cid, label }
+    })
+    watch(currentDestination, (target, _previous, cleanup) => {
       if (!store.active)
         return
-      uploads.location.current.value = store.nav.area === 'all' && !store.isSearch && !store.query.tags
-        ? { cid: store.nav.cid, label: store.path[store.path.length - 1]?.cid === store.nav.cid ? store.path.map(item => item.name).join(' / ') : store.nav.cid === '0' ? ALL_FILES_LABEL : '当前目录' }
-        : null
-      const target = uploads.location.current.value
+      uploads.location.current.value = target
       cleanup(() => {
         if (uploads.location.current.value === target)
           uploads.location.current.value = null
       })
     }, { immediate: true, flush: 'sync' })
-    async function uploadTarget() {
-      if (uploads.location.value.value)
-        return uploads.location.value.value
-      const result = await browser.pick({ intent: 'upload', initialCid: store.nav.cid })
+    const dropOverlay = computed(() => {
+      const target = currentDestination.value
+      if (!target) {
+        return {
+          prompt: '松开后选择上传目录',
+          detail: '当前视图没有固定目录，松手后将先选择保存位置',
+          path: undefined,
+        }
+      }
+      const { current, parents } = splitDestinationPath(target.label)
+      return {
+        prompt: !current || current === '当前目录' ? '松开上传到当前目录' : `松开上传到「${current}」`,
+        detail: undefined,
+        path: parents.length > 0 ? [...parents, current] : undefined,
+      }
+    })
+    async function pickUploadTarget(): Promise<UploadDestination | undefined> {
+      const result = await browser.pick({ intent: 'upload', initialCid: store.nav.cid || '0' })
       if (!result)
         return
-      uploads.location.selected.value = { cid: result.cid, label: result.path.map(item => item.name).join(' / ') || ALL_FILES_LABEL }
-      return uploads.location.value.value
+      return {
+        cid: result.cid,
+        label: result.path.map(item => item.name).join(' / ') || ALL_FILES_LABEL,
+      }
     }
     async function dropFiles(event: DragEvent) {
       if (!store.active || !event.dataTransfer?.types.includes('Files'))
@@ -132,8 +160,11 @@ const Drive = defineComponent({
       event.preventDefault()
       if (uploads.scanning.value)
         return
-      uploadRefresh.arm()
-      uploads.open.value = true
+      const directTarget = currentDestination.value
+      if (directTarget) {
+        uploadRefresh.arm()
+        uploads.open.value = true
+      }
       const pendingScan = uploads.scan(progress => dropped(event.dataTransfer!, progress))
         .then(
           entries => ({ ok: true as const, entries }),
@@ -142,17 +173,24 @@ const Drive = defineComponent({
       if (uploads.ready.value)
         uploads.error.value = ''
       try {
-        const target = await uploadTarget()
-        if (!target)
+        const target = directTarget ?? await pickUploadTarget()
+        if (!target) {
+          await pendingScan
           return
+        }
+        if (!directTarget && target.cid === store.nav.cid)
+          uploadRefresh.arm()
         uploads.open.value = true
         const scan = await pendingScan
         if (!scan.ok)
           throw scan.error
-        if (scan.entries)
+        if (scan.entries?.length)
           await uploads.enqueue(scan.entries, target.cid, target.label)
       }
-      catch (error) { uploads.error.value = error instanceof Error ? error.message : String(error) }
+      catch (error) {
+        uploads.open.value = true
+        uploads.error.value = error instanceof Error ? error.message : String(error)
+      }
     }
     let refresh: ReturnType<typeof setTimeout> | undefined
     const unsubscribe = uploads.onCompleted((cid) => {
@@ -1337,7 +1375,9 @@ const Drive = defineComponent({
           <Main class="drive-page drive-page--split relative flex h-full flex-col" data-app-drive-preview={activePreview.value?.kind}>
             <UploadDropzone
               class="relative flex min-h-0 flex-1 flex-col"
-              prompt="松开上传"
+              prompt={dropOverlay.value.prompt}
+              detail={dropOverlay.value.detail}
+              path={dropOverlay.value.path}
               onFiles={dropFiles}
             >
               <div ref={headerRef} class="drive-page__header">
