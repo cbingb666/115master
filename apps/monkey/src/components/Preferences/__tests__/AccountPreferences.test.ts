@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick } from 'vue'
 
 const mocks = vi.hoisted(() => ({
+  pick: vi.fn(),
+  files: vi.fn(),
   confirm: vi.fn(),
   execute: vi.fn(),
   logout: vi.fn(),
@@ -48,6 +50,7 @@ vi.mock('@/app/modal', () => ({
   useAppModal: () => ({ confirm: mocks.confirm }),
 }))
 vi.mock('@/app/login', () => ({ showLogin: mocks.showLogin }))
+vi.mock('@/components/FileBroswer/useFileBrowserDialog', () => ({ useFileBrowserDialog: () => ({ pick: mocks.pick }) }))
 vi.mock('@/store/userAq', () => ({
   useUserAqStore: () => ({ ...mocks.user, execute: mocks.execute }),
 }))
@@ -55,7 +58,7 @@ vi.mock('@/store/driveSpaceInfo', () => ({
   useDriveSpaceInfoStore: () => mocks.space,
 }))
 vi.mock('@/utils/drive115Instance', () => ({
-  drive115: { auth: { logout: mocks.logout } },
+  drive115: { auth: { logout: mocks.logout }, file: { getFilesWithFallback: mocks.files } },
 }))
 vi.mock('@/icons', () => ({
   I: {
@@ -82,6 +85,7 @@ const { default: AccountPreferences } = await import('../AccountPreferences')
 let app: ReturnType<typeof createApp> | undefined
 
 beforeEach(() => {
+  localStorage.clear()
   mocks.confirm.mockReset().mockResolvedValue(false)
   mocks.execute.mockReset()
   mocks.space.execute.mockReset()
@@ -154,6 +158,22 @@ it('用户名等于 UID 时只显示一次 UID 数值', () => {
     .filter(item => item.textContent?.trim() === '10001')
 
   expect(values).toHaveLength(1)
+})
+
+it('账号偏好只保存显式选择的目录，取消更改保留原值', async () => {
+  const root = mount()
+  const group = section(root, '全局默认目录')
+  expect(group.textContent).toContain('尚未设置')
+  mocks.pick.mockResolvedValueOnce({ cid: '42' }).mockResolvedValueOnce(false)
+  mocks.files.mockResolvedValueOnce({ state: true, path: [{ cid: '0', name: '' }, { cid: '42', name: '收件箱' }] })
+  group.querySelector('button')!.click()
+  await vi.waitFor(() => expect(group.textContent).toContain('全部文件 / 收件箱'))
+  expect(group.querySelector('button')!.textContent).toContain('更改')
+  group.querySelector('button')!.click()
+  await nextTick()
+  expect(mocks.pick).toHaveBeenLastCalledWith(expect.objectContaining({ initialCid: '42' }))
+  expect(group.textContent).toContain('全部文件 / 收件箱')
+  expect(localStorage.getItem('115Master_transfer_directory:10001')).toBe('42')
 })
 
 it('退出登录前请求用户确认', async () => {

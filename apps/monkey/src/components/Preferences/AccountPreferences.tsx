@@ -3,9 +3,11 @@ import { format } from '@115master/utils'
 import { defineComponent, ref } from 'vue'
 import { showLogin } from '@/app/login'
 import { useAppModal } from '@/app/modal'
+import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
 import { I, Icon } from '@/icons'
 import { useDriveSpaceInfoStore } from '@/store/driveSpaceInfo'
 import { useUserAqStore } from '@/store/userAq'
+import { useTransferPreference } from '@/transfers/useTransferPreference'
 import { drive115 } from '@/utils/drive115Instance'
 
 const AccountPreferences = defineComponent({
@@ -18,6 +20,8 @@ const AccountPreferences = defineComponent({
   setup(_, { emit }) {
     const modal = useAppModal()
     const user = useUserAqStore()
+    const browser = useFileBrowserDialog()
+    const transfer = useTransferPreference()
     const space = useDriveSpaceInfoStore()
     const busy = ref(false)
     const error = ref('')
@@ -91,6 +95,7 @@ const AccountPreferences = defineComponent({
       }
 
       const uid = String(data.uid)
+      const target = transfer.destination.value
       const name = data.uname?.trim()
       const displayName = name && name !== uid ? name : ''
       const vip = data.vip
@@ -135,6 +140,25 @@ const AccountPreferences = defineComponent({
                 {() => <span class="text-base-content block truncate text-right text-sm tabular-nums">{vip.expire_str}</span>}
               </FieldRow>
             )}
+          </FieldGroup>
+
+          <FieldGroup title="全局默认目录" label="全局默认目录">
+            <div class="flex items-center gap-3 py-3">
+              <div class="min-w-0 flex-1">
+                <p class="text-sm [overflow-wrap:anywhere]">{target.reason || target.path.map(item => item.name).join(' / ')}</p>
+                <p class="ui-text-muted mt-1 text-xs">侧边栏的上传和离线下载共用此目录，仅对本机当前账号生效。</p>
+              </div>
+              <Button
+                class="shrink-0 sm:rounded-lg"
+                size="sm"
+                variant="soft"
+                disabled={!data.uid || transfer.saving.value}
+                onClick={() => transfer.choose(browser.pick)}
+              >
+                {target.cid ? '更改' : '选择目录'}
+              </Button>
+            </div>
+            {transfer.error.value && <p role="alert" class="text-error pb-2 text-sm">{transfer.error.value}</p>}
           </FieldGroup>
 
           <FieldGroup title="网盘容量" label="网盘容量">
