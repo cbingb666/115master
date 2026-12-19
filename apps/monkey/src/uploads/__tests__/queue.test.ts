@@ -1062,3 +1062,50 @@ it('明确拒写时同批次后续文件等待改存，网络异常仍允许重�
   expect(restored.tasks.every(task => task.status === 'failed' && task.remedy === 'reselect')).toBe(true)
   expect(open).toHaveBeenCalledTimes(3)
 })
+
+it('子目录明确拒写只阻止同一父目录，改存后不再引用旧父目录', async () => {
+  const { storage, client, directory } = fixture()
+  vi.spyOn(client, 'account').mockResolvedValue({ userkey: 'mock' })
+  directory.create.mockResolvedValueOnce('900').mockResolvedValueOnce('901')
+  const open = vi.fn().mockRejectedValueOnce(new Error('无权写入该目录')).mockResolvedValue({ start: async () => ({ instant: true }) })
+  const queue = new UploadQueue({ account: '1', storage, client, directory, transport: { open, confirm: vi.fn() } })
+  const file = new File(['abc'], '照片.jpg')
+  await queue.enqueue(['旅行/甲.jpg', '旅行/乙.jpg', '其他/丙.jpg'].map(path => ({ path, file })), '0')
+  await queue.run()
+  await queue.resume(undefined, 'failed')
+  await queue.run()
+  const targets = () => open.mock.calls.map(([call]) => call.options.target)
+  expect(targets()).toEqual(['U_1_900', 'U_1_901'])
+  const second = queue.tasks.find(task => task.name === '乙.jpg')!
+  expect(second).toMatchObject({ cid: '900', remedy: 'reselect', status: 'failed' })
+  await queue.reselect(second.id, { cid: '900', label: '旅行' })
+  await queue.run()
+  expect(targets()).toHaveLength(2)
+  await queue.reselect(second.id, { cid: '0', label: '全部文件' })
+  await queue.run()
+  expect(targets()).toEqual(['U_1_900', 'U_1_901', 'U_1_0'])
+})
+
+it('切回原账号后，旧队列迟到的句柄保存不能覆盖新任务或遗留句柄', async () => {
+  const { queue, client, storage, directory, sources } = fixture()
+  let release!: () => void
+  const delayed = new Promise<void>(resolve => release = resolve)
+  const original = sources.save
+  const save = vi.spyOn(sources, 'save')
+  save.mockImplementationOnce(async (id, source) => {
+    await delayed
+    await original(id, source)
+  })
+  const file = new File(['data'], '旧.txt')
+  const handle = { kind: 'file' as const, name: file.name, getFile: async () => file, queryPermission: async () => 'granted' as const, requestPermission: async () => 'granted' as const }
+  const pending = queue.enqueue([{ path: file.name, file, source: { id: 'old', handle, path: [], modified: 1 } }], '30')
+  expect(save).toHaveBeenCalledOnce()
+  await queue.disconnect()
+  const current = new UploadQueue({ account: '1', client, storage, directory, sources })
+  await current.load()
+  await current.enqueue([{ path: '新目录' }], '40')
+  release()
+  await pending
+  expect(await storage.load()).toMatchObject({ tasks: [{ path: '新目录', target: '40' }] })
+  expect(await sources.load(save.mock.calls[0]![0])).toBeUndefined()
+})

@@ -1043,3 +1043,68 @@ it('shows partial failure with consistent file counts for nested folder uploads 
   expect(badge.dataset.taskStatusTone).toBe('error')
   expect(row.textContent).toContain('成功 1 个文件，失败 1 个文件')
 })
+
+function mountBatch(tasks: UploadTask[]) {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const onOpen = vi.fn()
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  app = createApp({ render: () => h(PopupHost, () => h(ModalHost, { service }, () => h(UploadPanel, { tasks, onOpen }))) })
+  app.mount(host)
+  return { host, onOpen }
+}
+
+function batchFile(name: string, target: string, destination: string, status: UploadTask['status'] = 'completed'): UploadTask {
+  return { name, id: name, batch: 'one', path: name, target, destination, size: 1, directory: false, status, completed: Number(status === 'completed'), speed: 0 }
+}
+
+it('各页签只展示和打开筛选出的上传目标', async () => {
+  const { host, onOpen } = mountBatch([
+    { ...batchFile('a.txt', '711', '收件箱', 'failed'), remedy: 'reselect' },
+    batchFile('b.txt', '715', '待整理'),
+    batchFile('c.txt', '0', '根目录', 'queued'),
+    batchFile('d.txt', '101', '图片', 'cancelled'),
+  ])
+  for (const [tab, label, id] of [['已完成', '待整理', '715'], ['进行中', '全部文件', '0'], ['已取消', '图片', '101'], ['已失败', '收件箱', '711']] as const) {
+    button(host, `${tab} 1`).click()
+    await nextTick()
+    button(host, label).click()
+    expect(onOpen).toHaveBeenLastCalledWith(id)
+  }
+})
+
+it('同批改存后按原顺序逐项打开各自的实际位置', async () => {
+  const { host, onOpen } = mountBatch([batchFile('a.txt', '101', '图片'), batchFile('b.txt', '715', '待整理')])
+  button(host, '已完成 2').click()
+  await nextTick()
+  const items = host.querySelectorAll('ul[aria-label="上传文件列表"] > li')
+  expect(items).toHaveLength(2)
+  expect(items[0]!.textContent).toContain('a.txt')
+  expect(items[1]!.textContent).toContain('b.txt')
+  button(items[0]!, '图片').click()
+  button(items[1]!, '待整理').click()
+  expect(onOpen.mock.calls).toEqual([['101'], ['715']])
+})
+
+it('同一上传位置保留紧凑展示，展开后可以打开重名避让后的实际父目录', async () => {
+  const { host, onOpen } = mountBatch([
+    { ...batchFile('旅行 (1)', '0', '根目录'), path: '旅行', directory: true, remoteId: '900' },
+    { ...batchFile('a.txt', '0', '根目录'), path: '旅行/a.txt', cid: '900' },
+    { ...batchFile('b.txt', '0', '根目录'), path: '旅行/b.txt', cid: '900' },
+  ])
+  button(host, '已完成 2').click()
+  await nextTick()
+  expect(host.querySelector('ul[aria-label="上传文件列表"]')).toBeNull()
+  button(host, '全部文件').click()
+  expect(onOpen).toHaveBeenLastCalledWith('0')
+  host.querySelector<HTMLButtonElement>('button[aria-label^="展开 "]')!.click()
+  await nextTick()
+  const items = host.querySelectorAll('ul[aria-label="上传文件列表"] > li')
+  expect(items).toHaveLength(3)
+  for (const item of [...items].slice(1))
+    button(item, '全部文件 / 旅行 (1)').click()
+  expect(onOpen.mock.calls).toEqual([['0'], ['900'], ['900']])
+})

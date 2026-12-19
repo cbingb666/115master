@@ -631,7 +631,7 @@ it.each([
   expect(http.post.mock.calls[0]![1].data.wp_path_id).toBe('6')
 })
 
-it.each(['无权写入该目录', '目标目录不存在'])('离线接口返回%s后禁止重试同一目录，保留链接供改存', async (message) => {
+it.each(['无权写入该目录', '目标目录不存在', '该目录不可写', '目录已被删除', '该目录没有写权限', '文件夹已被删除', '目录无权访问'])('离线接口返回%s后禁止重试同一目录，保留链接供改存', async (message) => {
   await mount({ source: 'global', cid: '8', path: [{ cid: '8', name: '收件箱' }] })
   const input = await enterLink()
   http.post.mockResolvedValueOnce(response({ state: false, message }))

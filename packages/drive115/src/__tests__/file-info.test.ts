@@ -139,3 +139,13 @@ describe('file attributes', () => {
     await expect(client.getFileInfo({ cid: '1' })).rejects.toThrow()
   })
 })
+
+it.each([
+  { data: { file_name: '资料', availability_state: 1, score: 'bad' } },
+  { availability_state: '1', data: { file_name: '资料', availability_state: 0 } },
+  { availability_state: 1, data: { file_name: '资料', paths: false } },
+  { availability_state: 0, data: { availability_state: '1', file_size: {} } },
+])('属性冲突或损坏时保留明确的不可用信号 %#', async (attributes) => {
+  const { client } = setup({ state: true, ...attributes })
+  expect((await client.getFileInfo({ cid: '8' })).data?.availability_state).toBe(1)
+})
