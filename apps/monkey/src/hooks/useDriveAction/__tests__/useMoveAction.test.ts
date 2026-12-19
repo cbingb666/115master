@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   alert: vi.fn(),
   deleteFiles: vi.fn(),
   confirm: vi.fn(),
+  open: vi.fn(),
   getFilesMoveProgress: vi.fn(),
   moveFiles: vi.fn(),
   getFileInfo: vi.fn(),
@@ -23,6 +24,7 @@ vi.mock('@/app/modal', () => ({
   useAppModal: () => ({
     alert: mocks.alert,
     confirm: mocks.confirm,
+    open: mocks.open,
   }),
 }))
 
@@ -345,9 +347,14 @@ describe('useMoveAction improve', () => {
 
 describe('长廊移动', () => {
   const files = ['甲.mp4', '乙.mp4'].map((n, index) => ({ fc: 1, fid: String(index + 1), cid: '10', n } as Share.Entity.FilesItem))
-  const scope = { current: () => true, account: () => true }
+  const scope = { current: () => true, signal: new AbortController().signal }
+
+  function dialog(reason = 'confirm') {
+    return { destroy: vi.fn(), closed: Promise.resolve({ reason }) }
+  }
 
   beforeEach(() => {
+    mocks.open.mockImplementation(() => dialog())
     mocks.getFileInfo.mockImplementation(({ cid }) => Promise.resolve({
       state: true,
       data: cid === '20'
@@ -357,9 +364,9 @@ describe('长廊移动', () => {
   })
 
   it('确认清单包含全部文件和目标路径，取消不写入', async () => {
-    mocks.confirm.mockResolvedValue(false)
+    mocks.open.mockReturnValueOnce(dialog('cancel'))
     await useMoveAction().reviewMove(scope, '10', files, '20')
-    const app = createApp({ render: mocks.confirm.mock.calls[0]![0].content })
+    const app = createApp({ render: mocks.open.mock.calls[0]![0].content })
     const element = document.createElement('div')
     app.mount(element)
     expect(element.textContent).toContain('2 项')
@@ -371,19 +378,36 @@ describe('长廊移动', () => {
 
   it('目标被删除、会话失效或拖到子目录都不提交', async () => {
     const action = useMoveAction()
-    mocks.confirm.mockImplementationOnce(() => {
+    mocks.open.mockImplementationOnce(() => {
       mocks.getFileInfo.mockResolvedValueOnce({ state: false })
-      return true
+      return dialog()
     })
     await action.reviewMove(scope, '10', files, '20')
     let active = true
-    mocks.confirm.mockImplementationOnce(() => {
+    mocks.open.mockImplementationOnce(() => {
       active = false
-      return true
+      return dialog()
     })
     await action.reviewMove({ ...scope, current: () => active }, '10', files, '20')
     await action.reviewMove(scope, '0', [{ fc: 0, cid: '10', pid: '0' } as Share.Entity.FilesItem], '20')
     expect(mocks.moveFiles).not.toHaveBeenCalled()
+  })
+
+  it.each([1, 2])('第 %i 次查询目标时账号失效，迟到的目标既不重开确认框也不写入', async (attempt) => {
+    const session = new AbortController()
+    const response = { state: true, data: { file_id: '20', file_name: '目标', file_category: 0 } }
+    if (attempt === 2)
+      mocks.getFileInfo.mockResolvedValueOnce(response)
+    mocks.getFileInfo.mockImplementationOnce(async () => {
+      session.abort()
+      return response
+    })
+
+    await useMoveAction().reviewMove({ ...scope, signal: session.signal }, '10', files, '20')
+
+    expect(mocks.open).toHaveBeenCalledTimes(attempt - 1)
+    expect(mocks.moveFiles).not.toHaveBeenCalled()
+    expect(mocks.toastError).not.toHaveBeenCalled()
   })
 
   it.each([false, true])('整批反馈后按父目录逐项核对，避免重复提交（超时 %s）', async (timeout) => {

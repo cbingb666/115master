@@ -332,13 +332,14 @@ const Drive = defineComponent({
       const origin = store.nav.cid
       const commit = store.beginMove()
       const names = new Map(files.map(file => [getFilesItemId(file), file.n]))
-      const signal = historySessionSignal.value
-      const sameAccount = () => uid === account.value && !signal.aborted
+      const session = new AbortController()
+      const stop = watch([account, historySessionSignal], () => session.abort(), { flush: 'sync' })
+      const sameAccount = () => !session.signal.aborted && uid === account.value
       const result = await action.reviewMove({
-        account: sameAccount,
+        signal: session.signal,
         current: () => sameAccount() && store.active && store.nav.cid === origin && viewType.value === 'gallery'
           && items.value.filter(file => names.get(getFilesItemId(file)) === file.n).length === names.size,
-      }, origin, files, destination)
+      }, origin, files, destination).finally(stop)
       if (!sameAccount() || !result?.items.length)
         return false
       await commit(result.items.map(item => ({ id: getFilesItemId(item), destination: result.pid })))

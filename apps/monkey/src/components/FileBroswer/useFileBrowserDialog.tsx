@@ -23,6 +23,7 @@ export interface FileBrowserPathSelection {
 export interface FileBrowserMoveOptions {
   intent: 'move'
   initialCid: string
+  signal?: AbortSignal
   /** 排除这些文件夹及其后代作为移动目标。 */
   exclude?: readonly string[]
 }
@@ -57,7 +58,7 @@ export function useFileBrowserDialog() {
   const loadMode = useDriveListMode()
 
   function open(options: FileBrowserPickOptions): Promise<FileBrowserPathSelection | Share.Entity.FileItem | false> {
-    const signal = options.intent === 'save' ? options.signal : undefined
+    const signal = 'signal' in options ? options.signal : undefined
     if (signal?.aborted)
       return Promise.resolve(false)
     const copy = options.intent === 'file'
@@ -195,7 +196,10 @@ export function useFileBrowserDialog() {
 
       const cancel = () => {
         nav.dispose()
-        instance?.close()
+        if (options.intent === 'move')
+          instance?.destroy()
+        else
+          instance?.close()
       }
       signal?.addEventListener('abort', cancel, { once: true })
       if (signal?.aborted)
@@ -203,7 +207,7 @@ export function useFileBrowserDialog() {
       void instance.closed.then((outcome) => {
         signal?.removeEventListener('abort', cancel)
         nav.dispose()
-        if (outcome.reason === 'confirm' || result)
+        if (!signal?.aborted && (outcome.reason === 'confirm' || result))
           resolve(result)
         else
           resolve(false)

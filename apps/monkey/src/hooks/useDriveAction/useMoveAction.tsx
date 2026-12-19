@@ -42,10 +42,11 @@ export function useMoveAction() {
   }
 
   /** 移动对话框 */
-  async function moveDialog(defaultpid: string, items: Share.Entity.FilesItem[] = []): Promise<string | false> {
+  async function moveDialog(defaultpid: string, items: Share.Entity.FilesItem[] = [], signal?: AbortSignal): Promise<string | false> {
     const exclude = items.filter(item => item.fc === 0).map(item => item.cid)
     const result = await fileBrowser.pick({
       intent: 'move',
+      signal,
       initialCid: defaultpid ?? '0',
       ...(exclude.length ? { exclude } : {}),
     })
@@ -57,9 +58,9 @@ export function useMoveAction() {
     move_proid: string,
     onProgress?: (progress: number) => void,
     retries = 100,
-    account?: () => boolean,
+    signal?: AbortSignal,
   ): Promise<number> {
-    if (retries <= 0 || account?.() === false)
+    if (retries <= 0 || signal?.aborted)
       throw new Error('移动进度查询超时')
     const res = await drive115.file.getFilesMoveProgress({
       move_proid,
@@ -68,10 +69,10 @@ export function useMoveAction() {
     if (res.progress === 100)
       return res.progress
     await promise.promiseDelay(3000)
-    return moveGetProgress(move_proid, onProgress, retries - 1, account)
+    return moveGetProgress(move_proid, onProgress, retries - 1, signal)
   }
 
-  async function submitMove(pid: string, items: Share.Entity.FilesItem[], onProgress: (progress: number) => void, account?: () => boolean) {
+  async function submitMove(pid: string, items: Share.Entity.FilesItem[], onProgress: (progress: number) => void, signal?: AbortSignal) {
     const fileIds = getFileIds(items)
     const fids = Object.fromEntries(
       fileIds.map((val, index) => [`fid[${index}]`, val]),
@@ -81,7 +82,7 @@ export function useMoveAction() {
     if (!response.state)
       throw new Error(response.message || '移动失败')
     try {
-      await moveGetProgress(move_proid, onProgress, 100, account)
+      await moveGetProgress(move_proid, onProgress, 100, signal)
     }
     catch {
       throw new Error('移动超时，请稍后刷新确认')
@@ -108,22 +109,26 @@ export function useMoveAction() {
   }
 
   const reviewMove = useLockFn(async (scope: MoveScope, origin: string, source: Share.Entity.FilesItem[], destination?: string) => {
+    const { signal } = scope
     const items = source.map(item => ({ ...item }))
-    if (!items.length || !scope.current())
+    if (!items.length || signal.aborted || !scope.current())
       return
-    const pid = destination ?? await moveDialog(origin, items)
-    if (!pid || !scope.current())
+    const pid = destination ?? await moveDialog(origin, items, signal)
+    if (!pid || signal.aborted || !scope.current())
       return
-    const label = await moveDestination(pid, items)
-    if (!scope.current())
+    const label = await moveDestination(pid, items, signal)
+    if (signal.aborted || !scope.current())
       return
     if (!label) {
       toast.error('目标文件夹不可用')
       return
     }
-    if (!await confirmMove(modal, label, items) || !scope.current())
+    if (!await confirmMove(modal, label, items, signal) || !scope.current())
       return
-    if (await moveDestination(pid, items) !== label || !scope.current()) {
+    const verified = await moveDestination(pid, items, signal)
+    if (signal.aborted || !scope.current())
+      return
+    if (verified !== label) {
       toast.error('移动目标已变更，请重新确认')
       return
     }
@@ -133,22 +138,23 @@ export function useMoveAction() {
       title: formatMoveTitle('移动', items),
       initialProgress: { type: 'percent', percent: 0 },
     })
+    signal.addEventListener('abort', task.dismiss, { once: true })
     let uncertain = false
     try {
-      await submitMove(pid, items, percent => task.setProgress({ type: 'percent', percent }), scope.account)
+      await submitMove(pid, items, percent => task.setProgress({ type: 'percent', percent }), signal)
     }
     catch {
       uncertain = true
     }
     task.setProgress({ type: 'percent', percent: 100 }, '核对移动结果')
-    const result = await reconcileMove(pid, items, scope.account)
-    if (!scope.account()) {
-      task.dismiss()
+    const result = await reconcileMove(pid, items, signal)
+    if (signal.aborted)
       return
-    }
     const count = result.moved.length
     if (count)
       await moved?.({ items: result.moved, destination: pid })
+    if (signal.aborted)
+      return
     if (count === items.length)
       task.succeed('移动完成', { action: createDestinationAction(task, pid) })
     else if (uncertain || result.unknown)

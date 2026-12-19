@@ -78,7 +78,7 @@ async function mount(currentCid = '0', signal?: AbortSignal) {
           result.value = '未完成'
           const files = [{ fc: 0, cid: '10', pid: currentCid, n: names['10'] } as Share.Entity.FilesItem]
           if (signal) {
-            const scope = { signal, account: () => !signal.aborted, current: () => !signal.aborted }
+            const scope = { signal, current: () => !signal.aborted }
             result.value = String(!!await action.reviewMove(scope, currentCid, files))
             return
           }
