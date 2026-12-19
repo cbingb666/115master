@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { currentDestination, validateDestination } from '../destination'
+import { currentDestination, destinationIssue, validateDestination } from '../destination'
 
 const files = vi.hoisted(() => vi.fn())
 vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: { getFilesWithFallback: files } } }))
@@ -52,4 +52,11 @@ it('未配置时不查询最近保存，也不默认选根目录', async () => {
   const target = await validateDestination({ source: 'global', cid: '', path: [] })
   expect(target).toMatchObject({ cid: null, error: expect.stringContaining('未设置') })
   expect(files).not.toHaveBeenCalled()
+})
+
+it('提交前网络异常可以重试，明确不可写要求另选目录', async () => {
+  files.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  expect(await destinationIssue('global', '42', '京都')).toMatchObject({ kind: 'retry' })
+  files.mockResolvedValueOnce({ state: false, message: '无权写入' })
+  expect(await destinationIssue('global', '42', '京都')).toMatchObject({ kind: 'denied' })
 })

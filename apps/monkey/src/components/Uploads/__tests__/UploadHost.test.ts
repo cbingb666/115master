@@ -818,3 +818,38 @@ it('取消上传后迟到的目录选择不能覆盖下一次打开时的目录'
   button(dialog(), '上传（1）').click()
   await vi.waitFor(() => expect(mocks.enqueue).toHaveBeenCalledExactlyOnceWith(items, '101', '全部文件 / 图片'))
 })
+
+it('中止上传时同步取消已打开的目录选择器', async () => {
+  await mount()
+  const controller = new AbortController()
+  openUploadDialog({ source: 'current', cid: '0', path: [] }, controller.signal)
+  await vi.waitFor(() => expect(dialog().textContent).toContain('当前目录'))
+  const delayed = pending<false>()
+  mocks.pick.mockReturnValueOnce(delayed.promise)
+  dialog().querySelector<HTMLButtonElement>('[aria-label="选择上传目录，当前：全部文件"]')!.click()
+  await vi.waitFor(() => expect(mocks.pick).toHaveBeenCalledOnce())
+  controller.abort()
+  delayed.resolve(false)
+  expect(uploads.dialogOpen.value).toBe(false)
+  expect(mocks.pick).toHaveBeenCalledWith(expect.objectContaining({ signal: expect.objectContaining({ aborted: true }) }))
+})
+
+it('确认上传同 ID 新路径后，预检断网可保留文件和目录重试', async () => {
+  await mount()
+  openUploadDialog({ source: 'current', cid: '42', path: [{ cid: '42', name: '原名' }] })
+  await vi.waitFor(() => expect(dialog().textContent).toContain('当前目录'))
+  const items = await select('资料.txt')
+  mocks.pick.mockResolvedValueOnce({ cid: '42', path: [
+    { cid: '42', name: '新名', aid: '1', pid: '0', p_cid: '0', isp: '', iss: '', fv: '', fvs: '' },
+  ] })
+  dialog().querySelector<HTMLButtonElement>('[aria-label="选择上传目录，当前：原名"]')!.click()
+  await vi.waitFor(() => expect(dialog().textContent).toContain('新名'))
+  destinationIssue.mockResolvedValueOnce({ kind: 'retry', message: '暂时无法访问' })
+  button(dialog(), '上传（1）').click()
+  await vi.waitFor(() => expect(dialog().textContent).toContain('暂时无法访问'))
+  expect(mocks.enqueue).not.toHaveBeenCalled()
+  expect(dialog().textContent).toContain('新名')
+  expect(dialog().textContent).toContain('资料.txt')
+  button(dialog(), '重试').click()
+  await vi.waitFor(() => expect(mocks.enqueue).toHaveBeenCalledExactlyOnceWith(items, '42', '新名'))
+})

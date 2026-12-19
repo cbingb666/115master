@@ -68,12 +68,12 @@ it('passes intent-specific empty copy for save, move, and file pickers', async (
   }
 })
 
-it('disposes the save-picker navigation and closes the child when its owning task is cancelled', async () => {
+it.each(['save', 'upload'] as const)('disposes the %s picker navigation and closes the child when its owning task is cancelled', async (intent) => {
   let finish!: (value: { reason: string }) => void
   const close = vi.fn(() => finish({ reason: 'dismiss' }))
   mocks.modal.open.mockReturnValue({ close, closed: new Promise(resolve => finish = resolve) })
   const controller = new AbortController()
-  const result = useFileBrowserDialog().pick({ intent: 'save', initialCid: '42', signal: controller.signal })
+  const result = useFileBrowserDialog().pick({ intent, initialCid: '42', signal: controller.signal })
   controller.abort()
   expect(mocks.dispose).toHaveBeenCalled()
   expect(close).toHaveBeenCalledOnce()
@@ -151,6 +151,8 @@ it.each(['save', 'upload'] as const)('%s 禁止确认无写入权限、路径尚
   const content: VNode = options.content()
   const browser = (content.children as VNode[])[0]!
   expect(options.showConfirm).toBe(false)
+  browser.props!.currentPathRef.value = []
+  expect(options.showConfirm).toBe(true)
   browser.props!.currentPathRef.value = [{ cid: '0', name: '全部文件' }]
   expect(options.showConfirm).toBe(true)
   browser.props!.keyword.value = '电影'

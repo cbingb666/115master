@@ -42,6 +42,7 @@ function mount() {
 
 afterEach(() => {
   scope.stop()
+  user.state.data.uid = 101
   localStorage.clear()
   files.mockReset()
   upload.mockReset()
@@ -120,4 +121,17 @@ it('侧栏与头部跨入口连续点击，晚到的响应不重开表单。切�
   expect(signal.aborted).toBe(false)
   user.state.data.uid = 202
   expect(signal.aborted).toBe(true)
+})
+
+it('初次预览比点击校验先完成时，较新的拒绝结果仍覆盖预览', async () => {
+  localStorage.setItem('115Master_transfer_directory:101', '20')
+  const { side } = mount()
+  let finish!: (value: unknown) => void
+  files.mockReturnValueOnce(new Promise(resolve => finish = resolve))
+  const opening = side.open('upload')
+  await vi.waitFor(() => expect(side.preview.value?.cid).toBe('20'))
+  finish({ state: true, path: [root, inbox], writable: false })
+  await opening
+  expect(side.preview.value).toBeNull()
+  expect(side.destination.value.error).toContain('无权写入')
 })

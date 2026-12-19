@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
+import { UploadQueue } from '../queue'
 import { uploads } from '../runtime'
 
 const read = vi.hoisted(() => vi.fn())
@@ -15,6 +16,7 @@ afterEach(async () => {
   uploads.dialogOpen.value = false
   await uploads.connect('')
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 it('connects and becomes ready when dialogOpen is true even with no queued tasks and panel closed', async () => {
@@ -50,4 +52,18 @@ it('ignores a stale preflight when reconnecting the same upload queue', async ()
   expect(uploads.ready.value).toBe(true)
   expect(uploads.error.value).toBe('')
   await uploads.connect('')
+})
+
+it('旧账号入队失败的迟到结果不会写入新账号的错误状态', async () => {
+  read.mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { locks: { request: (_name: string, _options: object, acquire: (lock: object) => Promise<void>) => acquire({}) } })
+  uploads.dialogOpen.value = true
+  await uploads.connect('1')
+  let fail!: (error: Error) => void
+  vi.spyOn(UploadQueue.prototype, 'enqueue').mockReturnValueOnce(new Promise((_, reject) => fail = reject))
+  const pending = uploads.enqueue([], '42')
+  await uploads.connect('2')
+  fail(new Error('旧账号目录不可用'))
+  await expect(pending).rejects.toThrow('旧账号目录不可用')
+  expect(uploads.error.value).toBe('')
 })
