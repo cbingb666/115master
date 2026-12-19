@@ -297,7 +297,7 @@ const Drive = defineComponent({
       return path.value[path.value.length - 2]?.cid
     })
     const action = useDriveAction()
-    const transfer = useTransferEntry('current', store, action.cloudDownload)
+    const transfer = useTransferEntry('current', () => store, action.cloudDownload)
     let leaveSelectMode: () => void = () => {}
     const actions = useDrivePageActions(store, action, shortcuts, undefined, {
       onConfirmed: () => leaveSelectMode(),
@@ -561,6 +561,7 @@ const Drive = defineComponent({
     }
 
     useSiderFileActions({
+      view: store,
       move: handleDragMove,
       addTag: (tagId, files) => action.addTag(files, tagId),
     }, () => store.active)

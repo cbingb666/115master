@@ -23,7 +23,7 @@ const useOpening = createSharedComposable(() => {
   }
 })
 
-interface TransferView {
+export interface TransferView {
   active: boolean
   nav: { area: string, cid: string }
   isSearch: boolean
@@ -33,11 +33,12 @@ interface TransferView {
   beginRefresh: () => () => Promise<boolean>
 }
 
-export function useTransferEntry(source: TransferSource, store: TransferView, cloudDownload: CloudDownload) {
+export function useTransferEntry(source: TransferSource, getView: () => TransferView | undefined, cloudDownload: CloudDownload) {
   const begin = useOpening()
   const preference = source === 'global' ? useTransferPreference() : undefined
   const destination = preference?.destination ?? computed(() => {
-    if (!store.active || store.nav.area !== 'all' || store.isSearch || store.query.tags)
+    const store = getView()
+    if (!store?.active || store.nav.area !== 'all' || store.isSearch || store.query.tags)
       return currentDestination('', [])
     if (store.error)
       return missingDestination('current', '无法访问当前目录，请重新选择目录')
@@ -47,7 +48,7 @@ export function useTransferEntry(source: TransferSource, store: TransferView, cl
   async function open(kind: 'upload' | 'offline', closed?: Promise<void>) {
     const signal = begin()
     const target = preference ? preference.resolve(signal) : validateDestination(destination.value, signal)
-    const refresh = kind === 'offline' ? store.beginRefresh() : undefined
+    const refresh = kind === 'offline' ? getView()?.beginRefresh() : undefined
     const [checked] = await Promise.all([target, closed])
     if (signal.aborted)
       return

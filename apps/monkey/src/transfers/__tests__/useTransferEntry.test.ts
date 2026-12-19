@@ -35,8 +35,8 @@ function mount() {
   }
   files.mockImplementation(async ({ cid }) => ({ state: true, path: paths.get(cid) }))
   scope = effectScope()
-  const side = scope.run(() => useTransferEntry('global', store, forms.offline))!
-  const header = scope.run(() => useTransferEntry('current', store, forms.offline))!
+  const side = scope.run(() => useTransferEntry('global', () => store, forms.offline))!
+  const header = scope.run(() => useTransferEntry('current', () => store, forms.offline))!
   return { side, header, store, forms, refresh }
 }
 
