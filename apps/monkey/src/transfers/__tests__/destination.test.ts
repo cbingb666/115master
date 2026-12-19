@@ -1,3 +1,4 @@
+import { Core } from '@115master/drive115'
 import { expect, it, vi } from 'vitest'
 import { currentDestination, destinationIssue, validateDestination } from '../destination'
 
@@ -66,4 +67,31 @@ it.each([1, 2, 3])('文件列表仍有完整路径时以文件属性的不可用
   files.mockResolvedValueOnce({ state: true, path: [root, kyoto] })
   info.mockResolvedValueOnce({ state: true, data: { availability_state: availability } })
   expect(await validateDestination(currentDestination('42', [root, kyoto]))).toMatchObject({ cid: null, error: expect.any(String) })
+})
+
+it.each([
+  ['目录权限检查超时，请稍后重试', 'retry'],
+  ['该目录权限检查暂时失败', 'retry'],
+  ['没有权限', 'denied'],
+  ['无权访问该目录', 'denied'],
+  ['目录已被删除', 'invalid'],
+])('列表和属性按实际检查结果处理“%s”', async (message, kind) => {
+  const failure = { state: false, message, code: 2 }
+  files.mockResolvedValueOnce(failure)
+  expect(await destinationIssue('global', '42', '全部文件 / 京都')).toMatchObject({ kind })
+  files.mockResolvedValueOnce({ state: true, path: [root, kyoto] })
+  info.mockResolvedValueOnce(failure)
+  expect(await destinationIssue('global', '42', '全部文件 / 京都')).toMatchObject({ kind })
+})
+
+it.each([
+  new Core.Drive115Error('目录属性响应无法解析', Core.Drive115ErrorCode.DecodeError),
+  new Core.Drive115Error('登录已失效', Core.Drive115ErrorCode.SessionExpired),
+  new Core.Drive115Error('网络连接中断', Core.Drive115ErrorCode.NetworkError),
+])('属性检查异常“$message”时不能跳过检查，恢复后重新校验原目录', async (error) => {
+  files.mockResolvedValue({ state: true, path: [root, kyoto] })
+  info.mockClear().mockRejectedValueOnce(error)
+  expect(await destinationIssue('global', '42', '全部文件 / 京都')).toMatchObject({ kind: 'retry' })
+  expect(await destinationIssue('global', '42', '全部文件 / 京都')).toBeUndefined()
+  expect(info).toHaveBeenCalledTimes(2)
 })

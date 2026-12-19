@@ -1,7 +1,7 @@
 import type { IRequest } from '@115master/shared'
 import type { RemoteEntry } from '../queue'
 import type { UploadSource } from '../sources'
-import { Api } from '@115master/drive115'
+import { Api, Core } from '@115master/drive115'
 import { expect, it, vi } from 'vitest'
 import { UploadQueue } from '../queue'
 
@@ -1016,9 +1016,9 @@ it('keeps conflict numbering while cancellation is in-flight or uncertain, and r
   expect(restored.tasks[1]).toMatchObject({ name: '日落 (1).jpg', status: 'completed' })
 })
 
-it('上传接口明确拒写后，批量重试和单项重试均不能再次写入原目录', async () => {
+it.each([0, 1, 2])('上传接口明确拒写且错误码为 %i 时，批量和单项重试均不能再次写入原目录', async (code) => {
   const { storage, client, directory } = fixture()
-  const open = vi.fn().mockRejectedValueOnce(new Error('无权写入该目录')).mockResolvedValue({ start: async () => ({ pickcode: 'saved', instant: true }) })
+  const open = vi.fn().mockRejectedValueOnce(new Core.Drive115Error('无权写入该目录', code)).mockResolvedValue({ start: async () => ({ pickcode: 'saved', instant: true }) })
   const queue = new UploadQueue({ account: '1', storage, client, directory, transport: { open, confirm: vi.fn() } })
   await queue.enqueue([{ path: '资料.txt', file: new File(['data'], '资料.txt') }], '711', '收件箱')
   await queue.run()

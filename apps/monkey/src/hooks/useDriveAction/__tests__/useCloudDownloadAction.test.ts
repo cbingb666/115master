@@ -631,10 +631,14 @@ it.each([
   expect(http.post.mock.calls[0]![1].data.wp_path_id).toBe('6')
 })
 
-it.each(['无权写入该目录', '目标目录不存在', '该目录不可写', '目录已被删除', '该目录没有写权限', '文件夹已被删除', '目录无权访问'])('离线接口返回%s后禁止重试同一目录，保留链接供改存', async (message) => {
+it.each([
+  { message: '无权写入该目录', errNo: 1 },
+  { message: '无权写入该目录', errNo: 2 },
+  ...['无权写入该目录', '目标目录不存在', '该目录不可写', '目录已被删除', '该目录没有写权限', '文件夹已被删除', '目录无权访问'].map(message => ({ message, errNo: undefined })),
+])('离线接口返回 $message (errNo=$errNo) 后禁止重试同一目录，保留链接供改存', async ({ message, errNo }) => {
   await mount({ source: 'global', cid: '8', path: [{ cid: '8', name: '收件箱' }] })
   const input = await enterLink()
-  http.post.mockResolvedValueOnce(response({ state: false, message }))
+  http.post.mockResolvedValueOnce(response({ state: false, errNo, error: message }))
   button('开始下载').click()
   await vi.waitFor(() => expect(document.body.textContent).toContain(message))
   expect(button('开始下载').disabled).toBe(true)
@@ -647,6 +651,19 @@ it.each(['无权写入该目录', '目标目录不存在', '该目录不可写',
   button('开始下载').click()
   await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
   expect(http.post.mock.calls.map(([, options]) => options.data.wp_path_id)).toEqual(['8', '6'])
+})
+
+it.each([1, 2])('相同业务码 %i 搭配链接解析失败时仍可复核原目录并重试', async (errNo) => {
+  await mount({ source: 'global', cid: '8', path: [{ cid: '8', name: '收件箱' }] })
+  const input = await enterLink()
+  http.post.mockResolvedValueOnce(response({ state: false, errNo, error: '链接暂时无法解析' }))
+  button('开始下载').click()
+  await vi.waitFor(() => expect(document.body.textContent).toContain('已保留内容和目录'))
+  expect(input.value).toContain('photo.jpg')
+  button('重试').click()
+  await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
+  expect(destinationIssue).toHaveBeenCalledTimes(2)
+  expect(http.post.mock.calls.map(([, options]) => options.data.wp_path_id)).toEqual(['8', '8'])
 })
 
 it('确认离线同 ID 新路径后，预检断网可以保留链接和目录重试', async () => {
