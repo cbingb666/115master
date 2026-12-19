@@ -2,13 +2,12 @@
 
 import type { Share } from '@115master/drive115'
 import type { ModalService } from '@115master/ui'
-import { createModalService, ModalHost, PopupHost } from '@115master/ui'
+import { createModalService, createToastService, ModalHost, PopupHost, ToastHost } from '@115master/ui'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createDriveHistory } from '@/app/driveHistory'
-import { ToastContainer } from '@/components/Toast'
 
 const getLabels = vi.hoisted(() => vi.fn())
 const editLabel = vi.hoisted(() => vi.fn())
@@ -63,7 +62,7 @@ function mountWithHosts(render: () => ReturnType<typeof h>, service: ModalServic
   document.body.append(host)
   const app = createApp({
     setup: () => () => h(PopupHost, null, {
-      default: () => h(ToastContainer, null, {
+      default: () => h(ToastHost, { service: createToastService() }, {
         default: () => h(ModalHost, { service }, {
           default: render,
         }),

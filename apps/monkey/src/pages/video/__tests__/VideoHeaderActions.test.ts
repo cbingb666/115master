@@ -194,7 +194,26 @@ vi.mock('@/hooks/useDriveAction/useMoveAction', () => ({ useMoveAction: () => ({
 vi.mock('@/hooks/useDriveAction/useDeleteAction', () => ({ useDeleteAction: () => ({ deleteBatch: vi.fn() }) }))
 vi.mock('@/hooks/useDriveAction/useTagAction', () => ({ useTagAction: () => ({ tagBatch: state.tagBatch }) }))
 vi.mock('@/hooks/useDriveAction/useTranscodeAction', () => ({ useTranscodeAction: () => ({ accelerateItem: vi.fn(), accelerateVideo: state.accelerateVideo }) }))
-vi.mock('@/components/Toast', () => ({ useToast: () => ({ success: state.toastSuccess, error: state.toastError, warning: vi.fn(), info: vi.fn(), create: vi.fn(), clear: vi.fn() }) }))
+vi.mock('@115master/ui', async (original) => {
+  const actual = await original<typeof import('@115master/ui')>()
+  return {
+    ...actual,
+    useToast: () => ({
+      success: state.toastSuccess,
+      error: state.toastError,
+      warning: vi.fn(),
+      info: vi.fn(),
+      loading: vi.fn(),
+      promise: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      dismiss: vi.fn(),
+      clear: vi.fn(),
+      registerContext: () => () => {},
+      registerPipMirror: () => () => {},
+    }),
+  }
+})
 vi.mock('@/utils/logger', () => ({ appLogger: { warn: vi.fn(), sub: () => ({ info: vi.fn(), error: vi.fn() }) } }))
 
 vi.mock('../data/useParamsVideoPage', async () => {

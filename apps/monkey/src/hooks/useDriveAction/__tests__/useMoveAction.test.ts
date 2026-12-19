@@ -27,8 +27,15 @@ vi.mock('@/app/modal', () => ({
 
 vi.mock('@/components', () => ({
   useFileBrowserDialog: () => ({ pick: mocks.pick }),
-  useToast: () => ({ error: mocks.toastError }),
 }))
+
+vi.mock('@115master/ui', async (original) => {
+  const actual = await original<typeof import('@115master/ui')>()
+  return {
+    ...actual,
+    useToast: () => ({ error: mocks.toastError }),
+  }
+})
 
 vi.mock('@/utils/drive115Instance', () => ({
   drive115: {

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
 import { Core } from '@115master/drive115'
+import { createToastService, toastServiceKey } from '@115master/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from 'vue'
-import { TOAST_CONTAINER_KEY } from '@/components/Toast/provide'
 import * as accounts from '../historyAccount'
 import { clearHistoryAccount, historyAccount, historyProgress, verifyHistoryAccount } from '../historyAccount'
 import { historyPrivacy } from '../historyPrivacy'
@@ -43,15 +43,20 @@ function pending(pickCode: string, time: number, updatedAt: number, baseTime = 0
 
 const apps: ReturnType<typeof createApp>[] = []
 
-function mount(addToast = vi.fn()) {
+function mount(onWarning = vi.fn()) {
   let history!: ReturnType<typeof useDataHistory>
+  const toastService = createToastService()
+  vi.spyOn(toastService, 'warning').mockImplementation((...args) => {
+    onWarning(...args)
+    return { id: 'mock', update: () => {}, dismiss: () => {}, hide: () => {}, destroy: () => {} }
+  })
   const app = createApp({
     setup() {
       history = useDataHistory()
       return () => null
     },
   })
-  app.provide(TOAST_CONTAINER_KEY, { addToast })
+  app.provide(toastServiceKey, toastService)
   app.mount(document.createElement('div'))
   apps.push(app)
   return { history, unmount: () => {

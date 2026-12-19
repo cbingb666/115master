@@ -27,9 +27,13 @@ vi.mock('@/app/router', () => ({
   router: { push: vi.fn() },
 }))
 
-vi.mock('@/components/Toast', () => ({
-  useToast: () => ({ error: mocks.toastError }),
-}))
+vi.mock('@115master/ui', async (original) => {
+  const actual = await original<typeof import('@115master/ui')>()
+  return {
+    ...actual,
+    useToast: () => ({ error: mocks.toastError }),
+  }
+})
 
 vi.mock('@/hooks/useTagManagement', () => ({
   useTagManagement: () => ({ open: vi.fn() }),

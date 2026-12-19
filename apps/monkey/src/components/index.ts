@@ -16,17 +16,4 @@ export { Menu } from './Menu'
 export { DesktopSider, MobileSider, Sider, SiderContent, SiderMenuButton } from './Sider'
 export { SponsorDialog, useSponsorBoot, useSponsorDialog } from './Sponsor'
 export { TagFilterOptions, TagFilterSelector } from './TagFilterSelector'
-export { Toast, TOAST_CONTAINER_KEY, ToastContainer, useToast, useToastContainer, useToastContainerProvide } from './Toast'
-export type {
-  ToastContainerContext,
-  ToastContainerExpose,
-  ToastContainerProps,
-  ToastContainerSlots,
-  ToastProps,
-  ToastSlots,
-  ToastType,
-  UseToastHookReturn,
-  UseToastInstance,
-  UseToastOptions,
-} from './Toast'
 export { UploadTest } from './UploadTest'

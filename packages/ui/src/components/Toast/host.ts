@@ -1,0 +1,111 @@
+import type { HostToastHandle, HostToastOptions } from './types'
+import { createApp, h } from 'vue'
+import { bindMotionRoot } from '../../motion'
+import { getDefaultToastService } from './service'
+import { ToastHost } from './ToastHost'
+
+const DEFAULT_HOST_ID = '115master-toast-host'
+
+const mountedHosts = new Map<string, HostToastHandle>()
+const sheetsByDocument = new WeakMap<Document, Map<string, CSSStyleSheet>>()
+
+function applyHostStyles(shadowRoot: ShadowRoot, styles: string | undefined): void {
+  if (!styles)
+    return
+  const doc = shadowRoot.ownerDocument
+  const Sheet = doc.defaultView?.CSSStyleSheet
+  if (Sheet?.prototype.replaceSync && 'adoptedStyleSheets' in shadowRoot) {
+    let map = sheetsByDocument.get(doc)
+    if (!map) {
+      map = new Map()
+      sheetsByDocument.set(doc, map)
+    }
+    let sheet = map.get(styles)
+    if (!sheet) {
+      sheet = new Sheet()
+      sheet.replaceSync(styles)
+      map.set(styles, sheet)
+    }
+    shadowRoot.adoptedStyleSheets = [sheet]
+    return
+  }
+  const styleEl = doc.createElement('style')
+  styleEl.textContent = styles
+  shadowRoot.append(styleEl)
+}
+
+function resolveThemeValue(theme: HostToastOptions['theme']): 'light' | 'dark' {
+  if (typeof theme === 'function')
+    return theme()
+  if (theme === 'light' || theme === 'dark')
+    return theme
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function')
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  return 'light'
+}
+
+/**
+ * 惰性单例挂载器：在 115.com 宿主页面以 Shadow DOM + adoptedStyleSheets + popover="manual"
+ * 隔离宿主 CSS 与高 z-index 弹窗，替代阻塞式 window.alert()。
+ */
+export function mountHostToast(options: HostToastOptions = {}): HostToastHandle {
+  const id = options.id ?? DEFAULT_HOST_ID
+  const existing = mountedHosts.get(id)
+  if (existing && existing.host.isConnected)
+    return existing
+
+  if (existing) {
+    existing.unmount()
+    mountedHosts.delete(id)
+  }
+
+  const container = options.container ?? document.body
+  const doc = container.ownerDocument
+  const service = options.service ?? getDefaultToastService()
+
+  const host = doc.createElement('div')
+  host.id = id
+  host.setAttribute('data-ui-toast-shadow-host', '')
+  const shadowRoot = host.attachShadow({ mode: 'open' })
+  applyHostStyles(shadowRoot, options.styles)
+
+  const root = doc.createElement('div')
+  root.setAttribute('data-theme', resolveThemeValue(options.theme))
+  shadowRoot.append(root)
+  container.append(host)
+
+  const disposeMotion = bindMotionRoot(root)
+  const app = createApp({
+    name: 'HostToastRoot',
+    render: () => h(ToastHost, { service, hostIsolated: true }),
+  })
+  app.mount(root)
+
+  let unmounted = false
+  const handle: HostToastHandle = {
+    service,
+    host,
+    shadowRoot,
+    unmount: () => {
+      if (unmounted)
+        return
+      unmounted = true
+      try {
+        disposeMotion()
+      }
+      finally {
+        try {
+          app.unmount()
+        }
+        finally {
+          host.remove()
+          if (mountedHosts.get(id) === handle)
+            mountedHosts.delete(id)
+        }
+      }
+    },
+  }
+
+  mountedHosts.set(id, handle)
+  return handle
+}

@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 import type { UploadFeedback } from '@/uploads/presentation'
 import type { ClearableTaskStatus, UploadTask } from '@/uploads/queue'
-import { createModalService, ModalHost, PopupHost } from '@115master/ui'
+import { createModalService, createToastService, ModalHost, PopupHost, ToastHost } from '@115master/ui'
 import { fireEvent, getByRole } from '@testing-library/dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref, shallowRef } from 'vue'
-import { ToastContainer } from '@/components/Toast'
 import UploadPanel from '../UploadPanel'
 import UploadWindow from '../UploadWindow'
 
@@ -390,7 +389,7 @@ it.each([
   })
   app = createApp({
     render: () => h(PopupHost, () => h(ModalHost, { service }, {
-      default: () => h(ToastContainer, () => h(UploadPanel, { tasks })),
+      default: () => h(ToastHost, { service: createToastService() }, () => h(UploadPanel, { tasks })),
     })),
   })
   app.mount(host)
@@ -421,7 +420,7 @@ it('shows success and error feedback in Toasts without inline text, and keeps �
   })
   app = createApp({
     render: () => h(PopupHost, () => h(ModalHost, { service }, {
-      default: () => h(ToastContainer, () => h(UploadPanel, {
+      default: () => h(ToastHost, { service: createToastService() }, () => h(UploadPanel, {
         tasks: [],
         busy: true,
         checkable: checkable.value,
@@ -435,8 +434,8 @@ it('shows success and error feedback in Toasts without inline text, and keeps �
 
   feedback.value = { id: 1, type: 'error', message: '另一页面正在管理上传' }
   await nextTick()
-  expect(host.querySelectorAll('.ui-z-toast .alert-error')).toHaveLength(1)
-  expect(host.querySelector('.ui-z-toast .alert-error')?.textContent).toContain('另一页面正在管理上传')
+  expect(host.querySelectorAll('[data-ui-toast][data-ui-toast-type="error"]')).toHaveLength(1)
+  expect(host.querySelector('[data-ui-toast][data-ui-toast-type="error"]')?.textContent).toContain('另一页面正在管理上传')
   expect(host.querySelector('[data-app-upload-panel]')?.textContent).not.toContain('另一页面正在管理上传')
   expect(host.querySelector('[data-app-upload-panel] p[role="alert"]')).toBeNull()
 
@@ -451,8 +450,8 @@ it('shows success and error feedback in Toasts without inline text, and keeps �
 
   feedback.value = { id: 2, type: 'success', message: '已创建新的上传任务，目标目录保持不变。' }
   await nextTick()
-  expect(host.querySelectorAll('.ui-z-toast .alert-success')).toHaveLength(1)
-  expect(host.querySelector('.ui-z-toast .alert-success')?.textContent).toContain('已创建新的上传任务，目标目录保持不变。')
+  expect(host.querySelectorAll('[data-ui-toast][data-ui-toast-type="success"]')).toHaveLength(1)
+  expect(host.querySelector('[data-ui-toast][data-ui-toast-type="success"]')?.textContent).toContain('已创建新的上传任务，目标目录保持不变。')
   expect(host.querySelector('[data-app-upload-panel]')?.textContent).not.toContain('已创建新的上传任务，目标目录保持不变。')
   expect(host.querySelector('[data-app-upload-panel] p[role="status"]')).toBeNull()
 })
@@ -487,7 +486,7 @@ it.each([
   })
   app = createApp({
     render: () => h(PopupHost, () => h(ModalHost, { service }, {
-      default: () => h(ToastContainer, () => h(UploadPanel, { tasks: [task] })),
+      default: () => h(ToastHost, { service: createToastService() }, () => h(UploadPanel, { tasks: [task] })),
     })),
   })
   app.mount(host)
@@ -513,7 +512,7 @@ it('preserves zebra striping and isolates long upload destinations from the stat
   })
   app = createApp({
     render: () => h(PopupHost, () => h(ModalHost, { service }, {
-      default: () => h(ToastContainer, () => h(UploadPanel, { tasks })),
+      default: () => h(ToastHost, { service: createToastService() }, () => h(UploadPanel, { tasks })),
     })),
   })
   app.mount(host)
@@ -546,7 +545,7 @@ it('renders batch status badges, telemetry, and expanded sub-file rows consisten
   })
   app = createApp({
     render: () => h(PopupHost, () => h(ModalHost, { service }, {
-      default: () => h(ToastContainer, () => h(UploadPanel, { tasks })),
+      default: () => h(ToastHost, { service: createToastService() }, () => h(UploadPanel, { tasks })),
     })),
   })
   app.mount(host)
@@ -586,7 +585,7 @@ it('uses neutral progress tone for paused uploads and primary progress tone for 
   })
   app = createApp({
     render: () => h(PopupHost, () => h(ModalHost, { service }, {
-      default: () => h(ToastContainer, () => h(UploadPanel, { tasks })),
+      default: () => h(ToastHost, { service: createToastService() }, () => h(UploadPanel, { tasks })),
     })),
   })
   app.mount(host)
@@ -615,7 +614,7 @@ it('shows a labeled upload action in the empty active tab while preserving histo
   })
   app = createApp({
     render: () => h(PopupHost, () => h(ModalHost, { service }, {
-      default: () => h(ToastContainer, () => h(UploadPanel, { tasks: [], onUpload })),
+      default: () => h(ToastHost, { service: createToastService() }, () => h(UploadPanel, { tasks: [], onUpload })),
     })),
   })
   app.mount(host)
@@ -653,7 +652,7 @@ it('opens on failed tab with real mixed-batch status, scoped titles, targeted re
   })
   app = createApp({
     render: () => h(PopupHost, () => h(ModalHost, { service }, {
-      default: () => h(ToastContainer, () => h(UploadPanel, { tasks: records.value, onRetry: retry })),
+      default: () => h(ToastHost, { service: createToastService() }, () => h(UploadPanel, { tasks: records.value, onRetry: retry })),
     })),
   })
   app.mount(host)
@@ -730,7 +729,7 @@ it('auto-expands multi-failure and folder-failure batches on reopen so failed fi
   })
   app = createApp({
     render: () => h(PopupHost, () => h(ModalHost, { service }, {
-      default: () => h(ToastContainer, () => h(UploadPanel, { tasks, onRetry: retry })),
+      default: () => h(ToastHost, { service: createToastService() }, () => h(UploadPanel, { tasks, onRetry: retry })),
     })),
   })
   app.mount(host)
@@ -771,7 +770,7 @@ it('shows distinct explicit statuses for all-cancelled and partially-cancelled b
   })
   app = createApp({
     render: () => h(PopupHost, () => h(ModalHost, { service }, {
-      default: () => h(ToastContainer, () => h(UploadPanel, { tasks })),
+      default: () => h(ToastHost, { service: createToastService() }, () => h(UploadPanel, { tasks })),
     })),
   })
   app.mount(host)
@@ -807,7 +806,7 @@ it.each([
   })
   app = createApp({
     render: () => h(PopupHost, () => h(ModalHost, { service }, {
-      default: () => h(ToastContainer, () => h(UploadPanel, { tasks: records.value })),
+      default: () => h(ToastHost, { service: createToastService() }, () => h(UploadPanel, { tasks: records.value })),
     })),
   })
   app.mount(host)
@@ -845,7 +844,7 @@ it('switches directly to 已完成 when a newly added task arrives already compl
   })
   app = createApp({
     render: () => h(PopupHost, () => h(ModalHost, { service }, {
-      default: () => h(ToastContainer, () => h(UploadPanel, { tasks: records.value })),
+      default: () => h(ToastHost, { service: createToastService() }, () => h(UploadPanel, { tasks: records.value })),
     })),
   })
   app.mount(host)
@@ -886,7 +885,7 @@ it('keeps nested folder upload counts consistent across header tabs and progress
   })
   app = createApp({
     render: () => h(PopupHost, () => h(ModalHost, { service }, {
-      default: () => h(ToastContainer, () => h(UploadPanel, { tasks: tasks.value })),
+      default: () => h(ToastHost, { service: createToastService() }, () => h(UploadPanel, { tasks: tasks.value })),
     })),
   })
   app.mount(host)
@@ -952,7 +951,7 @@ it('shows clear folder progress and completion summary for pure empty folder upl
   })
   app = createApp({
     render: () => h(PopupHost, () => h(ModalHost, { service }, {
-      default: () => h(ToastContainer, () => h(UploadPanel, { tasks: tasks.value })),
+      default: () => h(ToastHost, { service: createToastService() }, () => h(UploadPanel, { tasks: tasks.value })),
     })),
   })
   app.mount(host)
@@ -990,7 +989,7 @@ it('lands on failed tab when files fail after directories succeed and shows dire
   })
   app = createApp({
     render: () => h(PopupHost, () => h(ModalHost, { service }, {
-      default: () => h(ToastContainer, () => h(UploadPanel, { tasks })),
+      default: () => h(ToastHost, { service: createToastService() }, () => h(UploadPanel, { tasks })),
     })),
   })
   app.mount(host)
@@ -1020,7 +1019,7 @@ it('shows partial failure with consistent file counts for nested folder uploads 
   })
   app = createApp({
     render: () => h(PopupHost, () => h(ModalHost, { service }, {
-      default: () => h(ToastContainer, () => h(UploadPanel, { tasks })),
+      default: () => h(ToastHost, { service: createToastService() }, () => h(UploadPanel, { tasks })),
     })),
   })
   app.mount(host)

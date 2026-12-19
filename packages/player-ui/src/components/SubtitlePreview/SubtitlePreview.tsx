@@ -3,7 +3,7 @@ import type { DrawerHeaderButtonHandle, InputHandle, PanelScrollAreaHandle } fro
 import type { Range } from '@tanstack/vue-virtual'
 import type { PropType, SlotsType } from 'vue'
 import { buildCueTextTiming, cueElapsedProgress, decodeSubtitleText, parseSubtitlePreview, useSubtitlePreviewContent } from '@115master/player-features'
-import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, Empty, FileName, Input, PanelFooter, PanelScrollArea, Skeleton, StatusFeedback, useReducedMotion } from '@115master/ui'
+import { Button, DrawerBackButton, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderStart, DrawerTitle, Empty, FileName, Input, PanelFooter, PanelScrollArea, Skeleton, StatusFeedback, useReducedMotion, useToast } from '@115master/ui'
 import { time as timeUtils } from '@115master/utils'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
 import { computed, defineComponent, h, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
@@ -58,14 +58,7 @@ const SubtitlePreview = defineComponent({
   }>,
   setup(props, { emit, expose, slots }) {
     const item = computed(() => props.items.find(entry => entry.id === props.previewId))
-    const copyNotice = shallowRef<{ id: number, type: 'success' | 'error', content: string }>()
-    let copyNoticeSequence = 0
-    watch(copyNotice, (notice, _, onCleanup) => {
-      if (notice) {
-        const timer = setTimeout(() => copyNotice.value = undefined, 3000)
-        onCleanup(() => clearTimeout(timer))
-      }
-    })
+    const toast = useToast()
     const seekEnablesSubtitle = computed(() => props.canApply && props.currentId !== props.previewId)
     const { text, blob, loading, error, reload } = useSubtitlePreviewContent(item, () => props.load, blob => (props.decodeSubtitleText ?? decodeSubtitleText)(blob))
     const cues = computed(() => parseSubtitlePreview(text.value, item.value?.format || ''))
@@ -502,10 +495,10 @@ const SubtitlePreview = defineComponent({
     async function copyDownloadUrl(downloadUrl: string) {
       try {
         await navigator.clipboard.writeText(downloadUrl)
-        copyNotice.value = { id: ++copyNoticeSequence, type: 'success', content: '已复制下载链接' }
+        toast.success('已复制下载链接')
       }
       catch {
-        copyNotice.value = { id: ++copyNoticeSequence, type: 'error', content: '复制失败，请重试' }
+        toast.error('复制失败，请重试')
       }
     }
 
@@ -694,17 +687,6 @@ const SubtitlePreview = defineComponent({
           </Button>
           {props.canApply && <Button size="sm" color="primary" variant="solid" class="rounded-lg" disabled={!blob.value || loading.value || !!error.value || !text.value.trim()} aria-disabled={props.applyPending || props.currentId === props.previewId} aria-busy={props.applyPending} onClick={apply}>{props.applyPending ? '正在启用…' : props.currentId === props.previewId ? '使用中' : props.applyError ? '重试启用' : '使用此字幕'}</Button>}
         </PanelFooter>
-        <div role="status" class="ui-z-toast pointer-events-none absolute top-16 right-4 max-w-[calc(100%-2rem)]">
-          {copyNotice.value && (
-            <div
-              key={copyNotice.value.id}
-              class={['alert flex min-w-0 max-w-full items-center rounded-2xl px-3 py-2', copyNotice.value.type === 'success' ? 'alert-success' : 'alert-error']}
-            >
-              <Icon name={copyNotice.value.type === 'success' ? I.TOAST_SUCCESS : I.TOAST_ERROR} size="sm" aria-hidden="true" />
-              {copyNotice.value.content}
-            </div>
-          )}
-        </div>
       </aside>
     )
   },

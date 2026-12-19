@@ -6,7 +6,6 @@ import { computed, defineComponent, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { showLogin } from '@/app/login'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
-import { ToastContainer } from '@/components/Toast'
 import { ALL_FILES_LABEL } from '@/constants'
 import { useUserAqStore } from '@/store/userAq'
 import { createDestination } from '@/uploads/destination'
@@ -249,29 +248,27 @@ const UploadHost = defineComponent({
     return () => (
       <>
         <UploadWindow open={uploads.open.value} onUpdate:open={open => uploads.open.value = open}>
-          <ToastContainer key={uid.value}>
-            <UploadPanel
-              tasks={uploads.tasks.value}
-              busy={busy.value}
-              checkable={checkable.value}
-              feedback={panelFeedback.value}
-              onUpload={openUpload}
-              onClose={() => uploads.open.value = false}
-              onPause={(id, batch, ids) => act(() => uploads.pause(id, batch, ids))}
-              onResume={(id, batch, ids) => act(() => uploads.resume(id, batch, ids))}
-              onRetry={retry}
-              onCancel={(id, batch, ids) => act(() => uploads.cancel(id, batch, ids))}
-              onRestart={restart}
-              onForget={id => act(() => uploads.forget(id))}
-              onClear={status => act(() => uploads.clear(status))}
-              onCheck={check}
-              onAuthorize={(batch, id) => act(() => uploads.authorize(batch, id))}
-              onOpen={(cid) => {
-                uploads.open.value = false
-                void router.push(`/drive/${cid}`)
-              }}
-            />
-          </ToastContainer>
+          <UploadPanel
+            tasks={uploads.tasks.value}
+            busy={busy.value}
+            checkable={checkable.value}
+            feedback={panelFeedback.value}
+            onUpload={openUpload}
+            onClose={() => uploads.open.value = false}
+            onPause={(id, batch, ids) => act(() => uploads.pause(id, batch, ids))}
+            onResume={(id, batch, ids) => act(() => uploads.resume(id, batch, ids))}
+            onRetry={retry}
+            onCancel={(id, batch, ids) => act(() => uploads.cancel(id, batch, ids))}
+            onRestart={restart}
+            onForget={id => act(() => uploads.forget(id))}
+            onClear={status => act(() => uploads.clear(status))}
+            onCheck={check}
+            onAuthorize={(batch, id) => act(() => uploads.authorize(batch, id))}
+            onOpen={(cid) => {
+              uploads.open.value = false
+              void router.push(`/drive/${cid}`)
+            }}
+          />
         </UploadWindow>
         <UploadDialog
           open={uploads.dialogOpen.value}

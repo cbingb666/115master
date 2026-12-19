@@ -67,7 +67,7 @@ export const I = {
 
   // === 通知 / Toast ===
   TOAST_SUCCESS: 'ion:checkmark-circle',
-  TOAST_ERROR: 'ion:bug-outline',
+  TOAST_ERROR: 'ion:alert-circle',
   TOAST_WARNING: 'ion:warning',
   TOAST_INFO: 'ion:information-circle',
   TOAST_CLOSE: 'ion:close',

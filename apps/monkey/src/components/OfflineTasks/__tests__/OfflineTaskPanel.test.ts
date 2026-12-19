@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 
 import type { OfflineCategory, OfflineMutation, OfflinePage, OfflineRead, OfflineTask } from '../useOfflineTasks'
-import { createModalService, ModalHost, PopupHost } from '@115master/ui'
+import { createModalService, createToastService, ModalHost, PopupHost, ToastHost } from '@115master/ui'
 import { findByRole, fireEvent, getByRole, queryByRole, within } from '@testing-library/dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, shallowReactive } from 'vue'
-import { ToastContainer } from '@/components/Toast'
 import OfflineTaskPanel from '../OfflineTaskPanel'
 
 vi.mock('@/utils/drive115Instance', () => ({ drive115: {} }))
@@ -41,8 +40,9 @@ function mountTask(task: OfflineTask, category: OfflineCategory, props: Partial<
     messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
     onError: (error) => { throw error },
   })
+  const toastService = createToastService()
   app = createApp({
-    render: () => h(PopupHost, () => h(ModalHost, { service }, () => h(ToastContainer, () => h(OfflineTaskPanel, {
+    render: () => h(PopupHost, () => h(ModalHost, { service }, () => h(ToastHost, { service: toastService }, () => h(OfflineTaskPanel, {
       category,
       read: { kind: 'ready', page: { category, page: 1, pageCount: 1, count: 1, tasks: [task] } },
       mutation: { kind: 'idle' },
@@ -85,7 +85,7 @@ it('shows a rejected retry in a Toast and keeps the original task failure reason
   await openFailure()
   props.mutation = { kind: 'error', uncertain: false, message: '此任务无法重试' }
   await nextTick()
-  expect([...document.querySelectorAll('.ui-z-toast .alert-error')].map(toast => toast.textContent)).toEqual(['资源已失效', '此任务无法重试'])
+  expect([...document.querySelectorAll('[data-ui-toast][data-ui-toast-type="error"]')].map(toast => toast.textContent?.trim())).toEqual(['此任务无法重试', '资源已失效'])
 })
 
 it('shows a toast after the failed task is submitted for retry', async () => {
@@ -93,7 +93,7 @@ it('shows a toast after the failed task is submitted for retry', async () => {
   expect(queryByRole(document.body, 'button', { name: '重试' })).toBeNull()
   await openActionMenu()
   fireEvent.click(getByRole(document.body, 'menuitem', { name: '重试' }))
-  await vi.waitFor(() => expect(document.querySelector('.ui-z-toast .alert-success')?.textContent).toBe('已提交重试'))
+  await vi.waitFor(() => expect(document.querySelector('[data-ui-toast][data-ui-toast-type="success"]')?.textContent?.trim()).toBe('已提交重试'))
   expect(getByRole(document.body, 'region', { name: '离线任务列表' }).textContent).not.toContain('已提交重试')
 })
 
@@ -104,7 +104,7 @@ it('shows a list failure in a Toast and allows reloading the failed page', async
     onPage,
   })
   await nextTick()
-  expect(document.querySelector('.ui-z-toast .alert-error')?.textContent).toBe('未能加载离线任务')
+  expect(document.querySelector('[data-ui-toast][data-ui-toast-type="error"]')?.textContent?.trim()).toBe('未能加载离线任务')
   expect(getByRole(document.body, 'region', { name: '离线任务列表' }).textContent).not.toContain('未能加载离线任务')
   fireEvent.click(getByRole(document.body, 'button', { name: '重新加载' }))
   expect(onPage).toHaveBeenCalledExactlyOnceWith(2)
@@ -366,7 +366,7 @@ it.each([
   expect(onRemove).not.toHaveBeenCalled()
   fireEvent.click(getByRole(dialog, 'button', { name: '确认移除' }))
   await vi.waitFor(() => expect(onRemove.mock.calls).toEqual([[expect.objectContaining({ category, page: 1 }), [task.hash]]]))
-  expect(document.querySelector('.ui-z-toast .alert-success')?.textContent).toBe('任务已移除')
+  expect(document.querySelector('[data-ui-toast][data-ui-toast-type="success"]')?.textContent?.trim()).toBe('任务已移除')
   expect(copy).toContain(task.name)
   expect(copy).toContain('只移除这条任务记录，已保存到网盘的文件会保留。')
   expect(copy.includes('尚未转存的文件可能无法保存到网盘。')).toBe(warnsAboutUnsavedFiles)

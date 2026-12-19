@@ -5,9 +5,9 @@ import type { PlayerWarning } from './components/Controls/SourceWarning'
 import type { HudMessage } from './components/HUD/types'
 import type { ProgressCuePresentation, XPlayerEmit, XPlayerProps } from './types'
 import { DEFAULT_SUBTITLE_APPEARANCE, isEditableElement } from '@115master/player-features'
-import { ActionMenu, Button, PopupHost } from '@115master/ui'
+import { ActionMenu, Button, PopupHost, useToast } from '@115master/ui'
 import { useEventListener } from '@vueuse/core'
-import { computed, defineComponent, shallowRef, Teleport, watch } from 'vue'
+import { computed, defineComponent, onBeforeUnmount, shallowRef, Teleport, watch } from 'vue'
 import CaptureClipToolbar from './components/Controls/CaptureClipToolbar'
 import CaptureResultCard from './components/Controls/CaptureResultCard'
 import CaptureShutterFlash from './components/Controls/CaptureShutterFlash'
@@ -190,6 +190,33 @@ export default defineComponent({
       controls,
       contextMenu,
     } = ctx
+
+    const toast = useToast()
+    const unregisterToastContext = toast.registerContext(() => {
+      const safeTop = ctx.cssVar.safeAreaTop.value || '0px'
+      const topStackOffset = (ctx.capture.hasActiveDock.value ? 48 : 0)
+        + (ctx.capture.clipModeActive.value ? Math.ceil(ctx.controls.clipToolbarHeight.value || 48) + 8 : 0)
+        + (ctx.hud.messages.value.length > 0 ? 48 : 0)
+      const topOffset = topStackOffset > 0
+        ? `calc(max(12px, ${safeTop}) + ${topStackOffset}px)`
+        : `max(12px, ${safeTop})`
+      return {
+        surface: 'overlay',
+        topOffset,
+        stopActivationKeys: true,
+      }
+    })
+    onBeforeUnmount(unregisterToastContext)
+
+    watch(() => pictureInPicture.overlayHost.value, (host, _, onCleanup) => {
+      if (!host)
+        return
+      const unregisterMirror = toast.registerPipMirror({
+        container: host,
+        window: host.ownerDocument.defaultView,
+      })
+      onCleanup(unregisterMirror)
+    }, { immediate: true })
 
     function handlePopupActive(active: boolean) {
       ctx.popupActive.value = active

@@ -1,8 +1,8 @@
 import type { Share } from '@115master/drive115'
+import { useToast } from '@115master/ui'
 import { useAppModal } from '@/app/modal'
 import { openExtraction } from '@/components/Extract/openExtraction'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
-import { useToast } from '@/components/Toast'
 import { drive115 } from '@/utils/drive115Instance'
 import { isExtractable } from '@/utils/filesItem'
 
