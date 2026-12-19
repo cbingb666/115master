@@ -71,7 +71,18 @@ it('refuses a cookie-bound URL when its response did not supply download authori
 
 it('does not expose an upstream download error body', async () => {
   const session = await setup()
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('fake-private-upstream-detail', { status: 403 })))
+  const upstreamDetail = 'fake-private-upstream-detail'
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(upstreamDetail, { status: 403 })))
   const source = await prepareDownload(session, 'fake-pickcode', new AbortController().signal)
-  await expect(source.open(new AbortController().signal)).rejects.toMatchObject({ code: 'DOWNLOAD_FAILED', statusCode: 403, retryable: false })
+  const error = await source.open(new AbortController().signal).catch((err: unknown) => err)
+  if (!(error instanceof Error))
+    expect.unreachable('expected source.open to reject with an Error')
+  expect(error).toMatchObject({
+    code: 'DOWNLOAD_FAILED',
+    message: '下载服务拒绝请求',
+    statusCode: 403,
+    retryable: false,
+  })
+  expect(error.message).not.toContain(upstreamDetail)
+  expect(JSON.stringify(error)).not.toContain(upstreamDetail)
 })

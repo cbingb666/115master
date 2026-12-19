@@ -22,7 +22,7 @@ it('cookie 桥无回应时超时并移除 iframe', async () => {
 it('退出时中止 Cookie 请求并清理 iframe', async () => {
   const controller = new AbortController()
   const pending = setVideoCookie(cookie, controller.signal)
-  const result = expect(pending).rejects.toThrow()
+  const result = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
   controller.abort()
   expect(document.querySelector('iframe')).toBeNull()
   await result

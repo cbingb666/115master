@@ -1,6 +1,10 @@
 import dayjs from 'dayjs'
-import { expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { date, dateTime, duration, durationFromSeconds, fileSize, recentDateTime } from './index.ts'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 it('dateTime', () => {
   const ms = dayjs('2024-01-15 09:30').valueOf()
@@ -17,13 +21,33 @@ it('date', () => {
   expect(date(undefined)).toBe('')
 })
 
-it('recentDateTime', () => {
-  const now = dayjs()
-  expect(recentDateTime(now.valueOf())).toBe(now.format('HH:mm'))
-  expect(recentDateTime(now.subtract(1, 'day').valueOf())).toBe(`昨天 ${now.subtract(1, 'day').format('HH:mm')}`)
-  expect(recentDateTime(now.subtract(7, 'day').valueOf())).toBe(now.subtract(7, 'day').format('MM-DD HH:mm'))
-  expect(recentDateTime(dayjs('2023-01-01 12:00').valueOf())).toBe('2023-01-01 12:00')
-  expect(recentDateTime('')).toBe('')
+describe('recentDateTime', () => {
+  it('formats same-day, yesterday, same-year, and older timestamps with a frozen clock', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(dayjs('2026-06-15 12:00').toDate())
+
+    expect(recentDateTime(dayjs('2026-06-15 08:30').valueOf())).toBe('08:30')
+    expect(recentDateTime(dayjs('2026-06-14 21:15').valueOf())).toBe('昨天 21:15')
+    expect(recentDateTime(dayjs('2026-06-08 12:00').valueOf())).toBe('06-08 12:00')
+    expect(recentDateTime(dayjs('2026-05-01 09:45').valueOf())).toBe('05-01 09:45')
+    expect(recentDateTime(dayjs('2023-01-01 12:00').valueOf())).toBe('2023-01-01 12:00')
+    expect(recentDateTime('')).toBe('')
+  })
+
+  it('includes the year for timestamps within 7 days that cross into the previous year', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(dayjs('2027-01-03 12:00').toDate())
+
+    expect(recentDateTime(dayjs('2027-01-03 09:15').valueOf())).toBe('09:15')
+    expect(recentDateTime(dayjs('2027-01-02 18:00').valueOf())).toBe('昨天 18:00')
+    expect(recentDateTime(dayjs('2027-01-01 09:00').valueOf())).toBe('01-01 09:00')
+    expect(recentDateTime(dayjs('2026-12-27 12:00').valueOf())).toBe('2026-12-27 12:00')
+    expect(recentDateTime(dayjs('2026-12-20 12:00').valueOf())).toBe('2026-12-20 12:00')
+
+    vi.setSystemTime(dayjs('2027-01-01 12:00').toDate())
+    expect(recentDateTime(dayjs('2026-12-31 23:30').valueOf())).toBe('昨天 23:30')
+    expect(recentDateTime(dayjs('2026-12-30 12:00').valueOf())).toBe('2026-12-30 12:00')
+  })
 })
 
 it('duration', () => {

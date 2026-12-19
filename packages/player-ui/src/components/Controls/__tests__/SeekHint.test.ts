@@ -24,6 +24,7 @@ afterEach(() => {
   app = undefined
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 function mount(options?: { controlsVisible?: boolean, withControlBar?: boolean }) {
@@ -470,7 +471,6 @@ it('悬停预览抑制期间进入淡出态后移出鼠标，绝不首次挂载�
 
 it('胶囊可见期间视口大幅缩窄时立即启用 snap 瞬时重落位，零过渡裁切', async () => {
   const callbacks: Array<ResizeObserverCallback> = []
-  const OriginalResizeObserver = window.ResizeObserver
   class MockResizeObserver {
     constructor(cb: ResizeObserverCallback) {
       callbacks.push(cb)
@@ -480,45 +480,40 @@ it('胶囊可见期间视口大幅缩窄时立即启用 snap 瞬时重落位，�
     unobserve() {}
     disconnect() {}
   }
-  window.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver
+  vi.stubGlobal('ResizeObserver', MockResizeObserver)
 
-  try {
-    const { host, core } = mount()
-    let width = 1280
-    let height = 720
-    vi.spyOn(host, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, width, height))
+  const { host, core } = mount()
+  let width = 1280
+  let height = 720
+  vi.spyOn(host, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, width, height))
 
-    core.currentTime = core.duration
-    await press('ArrowRight')
-    const pill = host.querySelector<HTMLElement>('[data-app-player-seek-hint]')!
-    Object.defineProperty(pill, 'offsetWidth', { configurable: true, value: 134 })
-    await press('ArrowRight')
+  core.currentTime = core.duration
+  await press('ArrowRight')
+  const pill = host.querySelector<HTMLElement>('[data-app-player-seek-hint]')!
+  Object.defineProperty(pill, 'offsetWidth', { configurable: true, value: 134 })
+  await press('ArrowRight')
 
-    // 等待双帧解除初始 snap，进入平滑跟随态
-    await vi.advanceTimersByTimeAsync(40)
-    await nextTick()
-    const anchor = pill.parentElement!
-    expect(anchor.getAttribute('data-snap')).toBe('false')
-    expect(anchor.style.transform).toBe('translate3d(1134px, 0, 0)')
+  // 等待双帧解除初始 snap，进入平滑跟随态
+  await vi.advanceTimersByTimeAsync(40)
+  await nextTick()
+  const anchor = pill.parentElement!
+  expect(anchor.getAttribute('data-snap')).toBe('false')
+  expect(anchor.style.transform).toBe('translate3d(1134px, 0, 0)')
 
-    // 实时缩窄视口至 390×240 并触发 ResizeObserver
-    width = 390
-    height = 240
-    for (const cb of callbacks)
-      cb([], {} as ResizeObserver)
-    await nextTick()
+  // 实时缩窄视口至 390×240 并触发 ResizeObserver
+  width = 390
+  height = 240
+  for (const cb of callbacks)
+    cb([], {} as ResizeObserver)
+  await nextTick()
 
-    expect(anchor.getAttribute('data-snap')).toBe('true')
-    // 390 - 12 - 134 = 244px
-    expect(anchor.style.transform).toBe('translate3d(244px, 0, 0)')
+  expect(anchor.getAttribute('data-snap')).toBe('true')
+  // 390 - 12 - 134 = 244px
+  expect(anchor.style.transform).toBe('translate3d(244px, 0, 0)')
 
-    await vi.advanceTimersByTimeAsync(40)
-    await nextTick()
-    expect(anchor.getAttribute('data-snap')).toBe('false')
-  }
-  finally {
-    window.ResizeObserver = OriginalResizeObserver
-  }
+  await vi.advanceTimersByTimeAsync(40)
+  await nextTick()
+  expect(anchor.getAttribute('data-snap')).toBe('false')
 })
 
 it('seekHint 与 Loading 样式均将 @variant motion-reduce 嵌套在选择器内以支持局部子树降动效', () => {

@@ -388,9 +388,51 @@ describe('resumeUpload', () => {
 })
 
 describe('oss-multipart', () => {
-  it('ossSign produces valid base64 signature', async () => {
+  it('ossSign matches the OSS v1 HMAC-SHA1 golden vector with canonicalized headers and query params', async () => {
     const date = 'Fri, 07 Jul 2026 12:00:00 GMT'
+    const expected = 'bVcsFSqi4o/216dbjVeEEoLt/yg='
+
     const sig = await ossSign(
+      'PUT',
+      'fhnfile',
+      'dir/test.bin',
+      'test-oss-secret-key',
+      date,
+      { uploadId: 'UPLOADID', partNumber: '1' },
+      {
+        'Content-MD5': 'eB5eJF1ptWaXm4bijSPyxw==',
+        'Content-Type': 'application/octet-stream',
+        'x-oss-security-token': '  token-123  ',
+        'x-oss-date': date,
+        'x-oss-meta-author': 'alice',
+        'X-Ignored': 'ignored',
+      },
+    )
+
+    expect(sig).toBe(expected)
+
+    const reordered = await ossSign(
+      'PUT',
+      'fhnfile',
+      'dir/test.bin',
+      'test-oss-secret-key',
+      date,
+      { partNumber: '1', uploadId: 'UPLOADID' },
+      {
+        'x-oss-date': date,
+        'x-oss-meta-author': 'alice',
+        'x-oss-security-token': 'token-123',
+        'Content-Type': 'application/octet-stream',
+        'Content-MD5': 'eB5eJF1ptWaXm4bijSPyxw==',
+      },
+    )
+
+    expect(reordered).toBe(expected)
+  })
+
+  it('ossSign changes when query params change and matches the baseline golden vector', async () => {
+    const date = 'Fri, 07 Jul 2026 12:00:00 GMT'
+    const sig1 = await ossSign(
       'PUT',
       'fhnfile',
       'test.bin',
@@ -399,21 +441,18 @@ describe('oss-multipart', () => {
       { partNumber: '1', uploadId: 'UPLOADID' },
       { 'Content-Type': 'application/octet-stream', 'x-oss-security-token': 'token123' },
     )
+    const sig2 = await ossSign(
+      'PUT',
+      'fhnfile',
+      'test.bin',
+      'testsecret',
+      date,
+      { partNumber: '1', uploadId: 'OTHER' },
+      { 'Content-Type': 'application/octet-stream', 'x-oss-security-token': 'token123' },
+    )
 
-    expect(sig).toBeTruthy()
-    expect(typeof sig).toBe('string')
-    // base64 字符集
-    expect(sig).toMatch(/^[A-Z0-9+/=]+$/i)
-    // 对于 HMAC-SHA1，base64 输出长度固定为 28
-    expect(sig.length).toBe(28)
-  })
-
-  it('ossSign with different params produces different signatures', async () => {
-    const date = 'Fri, 07 Jul 2026 12:00:00 GMT'
-    const sig1 = await ossSign('PUT', 'fhnfile', 'test.bin', 'secret', date, { partNumber: '1', uploadId: 'A' })
-    const sig2 = await ossSign('PUT', 'fhnfile', 'test.bin', 'secret', date, { partNumber: '1', uploadId: 'B' })
-
-    expect(sig1).not.toBe(sig2)
+    expect(sig1).toBe('A6vyVI6x+UPxgoN6BA0CbHw2E5I=')
+    expect(sig2).not.toBe(sig1)
   })
 
   it('ossHostname builds hostname from info', () => {

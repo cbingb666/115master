@@ -5,6 +5,7 @@
   "globalEnv": ["CI", "NODE_ENV"],
   "globalPassThroughEnv": [
     "NODE_OPTIONS",
+    "GITHUB_ACTIONS",
     "AI_AGENT",
     "AGENT",
     "ANTIGRAVITY_AGENT",

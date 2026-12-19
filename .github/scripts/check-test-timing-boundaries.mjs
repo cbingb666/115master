@@ -1,14 +1,29 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
+const monkeyDir = `${root}apps/monkey`
 const eslint = new ESLint({ cwd: root })
 const mcpEslint = new ESLint({ cwd: `${root}packages/mcp` })
+const monkeyEslint = new ESLint({ cwd: monkeyDir })
 
-async function messages(linter, source, filePath, ruleId) {
-  const [result] = await linter.lintText(source, { filePath })
+async function withCwd(dir, fn) {
+  const previousCwd = process.cwd()
+  process.chdir(dir)
+  try {
+    return await fn()
+  }
+  finally {
+    process.chdir(previousCwd)
+  }
+}
+
+async function messages(linter, source, filePath, ruleId, cwd) {
+  const lint = () => linter.lintText(source, { filePath })
+  const [result] = cwd ? await withCwd(cwd, lint) : await lint()
   assert.equal(result.fatalErrorCount, 0, JSON.stringify(result.messages))
   return ruleId
     ? result.messages.filter(message => message.ruleId === ruleId)
@@ -62,12 +77,18 @@ describe('suite', { timeout: 30_000 }, () => {
   })
 })
 `
-const timerImports = await messages(eslint, historicalTimersAndTimeouts, 'apps/monkey/src/app/__tests__/sample.test.ts', 'no-restricted-imports')
-assert.deepEqual(timerImports.map(error => error.line), [1])
-assert.match(timerImports[0].message, /node:timers\/promises/)
+for (const [linter, filePath, cwd] of [
+  [eslint, 'apps/monkey/src/app/__tests__/sample.test.ts'],
+  [monkeyEslint, 'src/app/__tests__/sample.test.ts', monkeyDir],
+  [monkeyEslint, 'src/app/sample.test.ts', monkeyDir],
+]) {
+  const timerImports = await messages(linter, historicalTimersAndTimeouts, filePath, 'no-restricted-imports', cwd)
+  assert.deepEqual(timerImports.map(error => error.line), [1])
+  assert.match(timerImports[0].message, /node:timers\/promises/)
 
-const timingSyntax = await messages(eslint, historicalTimersAndTimeouts, 'apps/monkey/src/app/__tests__/sample.test.ts', 'no-restricted-syntax')
-assert.deepEqual(timingSyntax.map(error => error.line), [4, 5, 7, 10, 11])
+  const timingSyntax = await messages(linter, historicalTimersAndTimeouts, filePath, 'no-restricted-syntax', cwd)
+  assert.deepEqual(timingSyntax.map(error => error.line), [4, 5, 7, 10, 11])
+}
 
 /** 合规写法：测试工厂/显式虚拟时钟、0ms 宏任务刷新、假时钟内定时回调、以及生产代码默认实时时钟。 */
 const validMcpTest = `import { it } from 'vitest'
@@ -98,6 +119,7 @@ it('uses fake timers', async () => {
 })
 `
 assert.deepEqual(await messages(eslint, validFakeTimersTest, 'apps/monkey/src/sample.test.ts'), [])
+assert.deepEqual(await messages(monkeyEslint, validFakeTimersTest, 'src/app/__tests__/sample.test.ts', undefined, monkeyDir), [])
 
 const validProductionServer = `import { Session } from './session.ts'
 
@@ -117,5 +139,12 @@ for (const filePath of [
   const current = await readFile(new URL(`../../${filePath}`, import.meta.url), 'utf8')
   assert.deepEqual(await messages(eslint, current, filePath), [], `${filePath} 存在未处理的测试时序告警`)
 }
+
+const monkeyCaptcha = await readFile(new URL('../../apps/monkey/src/app/__tests__/captcha.test.ts', import.meta.url), 'utf8')
+assert.deepEqual(
+  await messages(monkeyEslint, monkeyCaptcha, 'src/app/__tests__/captcha.test.ts', undefined, monkeyDir),
+  [],
+  'apps/monkey/src/app/__tests__/captcha.test.ts 在 apps/monkey ESLint 配置下存在未处理的测试时序告警',
+)
 
 console.log('测试时序边界检查通过：历史真实节流等待、长睡眠与放大 timeout 均被拒绝，当前测试与生产代码合规。')

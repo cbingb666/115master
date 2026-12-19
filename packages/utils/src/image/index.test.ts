@@ -67,20 +67,19 @@ describe('compress', () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
   function setupCompress(ctx?: ReturnType<typeof createMockContext>) {
     const { canvas, context } = createMockCanvas(ctx)
     vi.spyOn(document, 'createElement').mockReturnValue(canvas)
-    vi.spyOn(canvas, 'toBlob').mockImplementation((callback) => {
-      callback?.(new Blob(['compressed'], { type: 'image/webp' }))
+    const toBlob = vi.spyOn(canvas, 'toBlob').mockImplementation((callback, type) => {
+      callback?.(new Blob(['compressed'], { type: type ?? 'image/jpeg' }))
     })
 
-    const originalCreateObjectURL = URL.createObjectURL
-    const originalRevokeObjectURL = URL.revokeObjectURL
-    URL.createObjectURL = vi.fn(() => 'blob://fake')
-    URL.revokeObjectURL = vi.fn()
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob://fake')
+    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
 
     const img = { width: 400, height: 300, onload: null as unknown, onerror: null as unknown, src: '' }
     vi.stubGlobal('Image', class {
@@ -90,33 +89,51 @@ describe('compress', () => {
       }
     })
 
-    return { canvas, context, img, originalCreateObjectURL, originalRevokeObjectURL }
+    return { canvas, context, img, toBlob, createObjectURL, revokeObjectURL }
   }
 
   it('compresses a blob using canvas', async () => {
-    const { originalCreateObjectURL, originalRevokeObjectURL } = setupCompress()
+    const { canvas, context, img, toBlob, createObjectURL, revokeObjectURL } = setupCompress()
 
     const blob = new Blob(['image'], { type: 'image/jpeg' })
     const result = await compress(blob, { maxWidth: 200, maxHeight: 200, type: 'image/webp' })
 
     expect(result).toBeInstanceOf(Blob)
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob://fake')
+    expect(result.type).toBe('image/webp')
+    expect(createObjectURL).toHaveBeenCalledWith(blob)
+    expect(canvas.width).toBe(200)
+    expect(canvas.height).toBe(150)
+    expect(context.drawImage).toHaveBeenCalledWith(img, 0, 0, 200, 150)
+    expect(toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/webp', 0.8)
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob://fake')
+  })
 
-    URL.createObjectURL = originalCreateObjectURL
-    URL.revokeObjectURL = originalRevokeObjectURL
+  it('passes custom quality and default jpeg type to canvas toBlob', async () => {
+    const { canvas, context, img, toBlob, revokeObjectURL } = setupCompress()
+
+    const blob = new Blob(['image'], { type: 'image/png' })
+    const result = await compress(blob, { maxWidth: 100, maxHeight: 100, quality: 0.6 })
+
+    expect(result).toBeInstanceOf(Blob)
+    expect(result.type).toBe('image/jpeg')
+    expect(canvas.width).toBe(100)
+    expect(canvas.height).toBe(75)
+    expect(context.drawImage).toHaveBeenCalledWith(img, 0, 0, 100, 75)
+    expect(toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/jpeg', 0.6)
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob://fake')
   })
 
   it('rejects when canvas context is unavailable', async () => {
-    const { canvas } = setupCompress()
+    const { canvas, revokeObjectURL } = setupCompress()
     vi.spyOn(canvas, 'getContext').mockReturnValue(null)
 
     const blob = new Blob(['image'], { type: 'image/jpeg' })
     await expect(compress(blob)).rejects.toThrow('无法获取 Canvas 上下文')
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob://fake')
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob://fake')
   })
 
   it('rejects when image fails to load', async () => {
-    const { img } = setupCompress()
+    const { img, revokeObjectURL } = setupCompress()
     vi.stubGlobal('Image', class {
       constructor() {
         setTimeout(() => (img.onerror as (event: Event) => void)?.(new Event('error')), 0)
@@ -126,20 +143,18 @@ describe('compress', () => {
 
     const blob = new Blob(['image'], { type: 'image/jpeg' })
     await expect(compress(blob)).rejects.toThrow('图片加载失败')
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob://fake')
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob://fake')
   })
 
   it('rejects when canvas toBlob returns null', async () => {
-    const { canvas, originalCreateObjectURL, originalRevokeObjectURL } = setupCompress()
+    const { canvas, revokeObjectURL } = setupCompress()
     vi.spyOn(canvas, 'toBlob').mockImplementation((callback) => {
       callback?.(null)
     })
 
     const blob = new Blob(['image'], { type: 'image/jpeg' })
     await expect(compress(blob)).rejects.toThrow('图片压缩失败')
-
-    URL.createObjectURL = originalCreateObjectURL
-    URL.revokeObjectURL = originalRevokeObjectURL
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob://fake')
   })
 })
 

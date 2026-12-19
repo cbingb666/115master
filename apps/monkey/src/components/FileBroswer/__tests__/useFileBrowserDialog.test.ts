@@ -102,14 +102,25 @@ it('returns the chosen file only after the picker closes', async () => {
   mocks.modal.open.mockReturnValue({ close, closed: new Promise(resolve => finish = resolve) })
   const chosen = { fc: 1, fid: 'subtitle-1', n: '字幕.SRT', ico: 'srt', pc: 'pick-1' }
   const result = useFileBrowserDialog().pick({ intent: 'file', initialCid: '42', extensions: ['srt'] })
+  let settled = false
+  void result.then(() => {
+    settled = true
+  })
   const options = mocks.modal.open.mock.calls[0]![0]
   const content: VNode = options.content()
   const browser = (content.children as VNode[])[0]!
 
   browser.props?.onPickFile(chosen)
   expect(close).toHaveBeenCalledOnce()
+  await Promise.resolve()
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(settled).toBe(false)
+  expect(mocks.dispose).not.toHaveBeenCalled()
+
   finish({ reason: 'dismiss' })
   await expect(result).resolves.toEqual(chosen)
+  expect(settled).toBe(true)
   expect(mocks.dispose).toHaveBeenCalledOnce()
 })
 

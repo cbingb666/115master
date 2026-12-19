@@ -279,7 +279,7 @@ it('输入结束提交全部样本后才排空解码器，尾帧可匹配，未�
 it('相同时间的消费者独立取消，仍需要的点继续取得结果', async () => {
   const controller = new AbortController()
   const batch = clipper().seekBatch({ requests: [{ time: 3, signal: controller.signal }, { time: 3 }], firstFramePriority: false })
-  const rejected = expect(batch.frames[0]!.result).rejects.toBeDefined()
+  const rejected = expect(batch.frames[0]!.result).rejects.toMatchObject({ name: 'AbortError' })
   controller.abort()
   await rejected
   const result = await batch.frames[1]!.result
