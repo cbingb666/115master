@@ -18,7 +18,6 @@ vi.mock('../request/gmRequest', () => ({
 vi.mock('../cache/actressFaceCache', () => ({
   actressFaceCache: {
     getActressData: mocks.get,
-    getLastUpdateTime: async () => (await mocks.get())?.timestamp ?? -1,
     saveActressData: mocks.save,
   },
 }))

@@ -12,7 +12,6 @@ export type {
   // ToastContainer 类型
   ToastContainerProps,
   ToastContainerSlots,
-  ToastEmits,
   ToastProps,
   ToastSlots,
   // Toast 类型

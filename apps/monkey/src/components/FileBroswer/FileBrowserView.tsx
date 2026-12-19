@@ -67,10 +67,6 @@ const FileBrowserView = defineComponent({
       type: String,
       required: true,
     },
-    defaultCid: {
-      type: String,
-      default: '0',
-    },
     cid: {
       type: Object as () => Ref<string>,
       required: true,
@@ -792,9 +788,6 @@ const FileBrowserView = defineComponent({
                   pathSelect={true}
                   disabled={disabledFile(item)}
                   viewType={viewType.value}
-                  cid={source.cid.value}
-                  order={explorer.order.value}
-                  asc={explorer.asc.value}
                   onClick={() => handleClickItem(item)}
                   onContextmenu={(e: MouseEvent) => {
                     if (!disabledFile(item))

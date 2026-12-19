@@ -20,10 +20,6 @@ const FileItemThumbnail = defineComponent({
       type: Object as PropType<Pick<Share.Entity.FilesItem, 'n' | 'u' | 'fc' | 'iv' | 'ico' | 'vdi'>>,
       required: true,
     },
-    isFolder: {
-      type: Boolean,
-      required: true,
-    },
     isVideo: {
       type: Boolean,
       required: true,

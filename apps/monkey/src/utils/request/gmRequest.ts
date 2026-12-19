@@ -163,29 +163,6 @@ export class GMRequest implements IRequest {
   }
 
   /**
-   * 清除指定 URL 的缓存
-   * @param url 请求 URL
-   * @param options 请求选项
-   */
-  async clearCache(
-    url: string,
-    options?: RequestOptions,
-  ): Promise<void> {
-    if (!this.cache)
-      return
-    await this.cache.remove(url, options)
-  }
-
-  /**
-   * 清除所有缓存
-   */
-  async clearAllCache(): Promise<void> {
-    if (!this.cache)
-      return
-    await this.cache.clear()
-  }
-
-  /**
    * 获取缓存管理器
    * @returns 缓存管理器实例
    */

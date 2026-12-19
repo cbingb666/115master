@@ -261,11 +261,6 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
       return list.beginMutation()(ids.map(id => ({ id, patch: { score } })))
   }
 
-  function afterAction() {
-    selection.clear()
-    return refresh()
-  }
-
   watch(items, (items) => {
     const current = new Set(items)
     selection.values.value
@@ -336,7 +331,6 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     beginMutation,
     applyRating,
     applyMove: list.applyMove,
-    afterAction,
   }
 }
 

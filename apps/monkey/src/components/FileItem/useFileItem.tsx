@@ -11,9 +11,6 @@ import { useFileItemVideoCover } from './useFileItemVideo'
 interface UseFileItemOptions {
   data: MaybeRefOrGetter<Share.Entity.FilesItem>
   scrolling?: Readonly<Ref<boolean>>
-  cid?: string
-  order?: Share.Base.Sorter['o']
-  asc?: Share.Base.Sorter['asc']
   onPreview?: (data: Share.Entity.FilesItem) => void
   onOpenVideo?: (data: Share.Entity.FilesItem) => void
   onNfoPreview?: (data: Share.Entity.FileItem) => void
@@ -43,10 +40,6 @@ export function useFileItem(options: UseFileItemOptions) {
 
   const hasImagePreview = computed(() => !!data.value.u)
 
-  function isIconUrl(icon: string): boolean {
-    return icon.startsWith('https://')
-  }
-
   function open(): Promise<void> {
     return openFilesItem(data.value, {
       router,
@@ -67,6 +60,5 @@ export function useFileItem(options: UseFileItemOptions) {
     actressUrl,
     hasImagePreview,
     open,
-    isIconUrl,
   }
 }

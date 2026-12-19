@@ -35,7 +35,7 @@ function mount(items: Share.Entity.FilesItem[]) {
   const store = reactive({
     nav: { cid: '10' },
     selection: { values: items },
-    afterAction: vi.fn(),
+    beginRefresh: vi.fn(() => vi.fn()),
   })
   const content = defineComponent({
     setup() {
@@ -118,7 +118,7 @@ describe('网盘文件下载', () => {
     expect(boundary.resolve).toHaveBeenCalledWith('pick-1')
     await vi.waitFor(() => expect(document.body.textContent).toContain('已交给浏览器'))
     expect(root.textContent).toContain('已选 1 项')
-    expect(store.afterAction).not.toHaveBeenCalled()
+    expect(store.beginRefresh).not.toHaveBeenCalled()
   })
 
   it('从文件菜单批量下载，单项失败后继续处理其余文件，重试只下载失败项', async () => {

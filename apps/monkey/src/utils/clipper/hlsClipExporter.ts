@@ -9,12 +9,6 @@ const TS_TIMESCALE = 90_000
 const WRAP_TICKS_33BIT = 2 ** 33
 const HALF_WRAP_TICKS = WRAP_TICKS_33BIT / 2
 
-export interface HlsSegmentSlice {
-  readonly segments: readonly Segment[]
-  readonly start: number
-  readonly end: number
-}
-
 export interface HlsClipProgress {
   readonly stage: 'downloading' | 'muxing'
   readonly progress: number

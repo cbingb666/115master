@@ -47,7 +47,6 @@ const CloudDownloadDestination = defineComponent({
 
       return {
         data,
-        isFolder: true,
         isVideo: false,
         actressUrl: actressUrl.value,
         hasImagePreview: false,

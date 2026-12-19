@@ -71,7 +71,6 @@ const RecentCover = defineComponent({
         <FileItemThumbnail
           data={props.data}
           isVideo
-          isFolder={false}
           hasImagePreview={false}
           {...videoCoverProps.value}
         />

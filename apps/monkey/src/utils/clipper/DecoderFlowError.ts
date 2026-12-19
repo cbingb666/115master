@@ -51,18 +51,4 @@ export class DecoderFlowError extends Error {
       this.name = 'DecoderFlowNotInitialized'
     }
   }
-
-  /** 解码失败错误 */
-  static DecodeFailed = class extends DecoderFlowError {
-    constructor(
-      readonly pts: number | undefined,
-      readonly keyframe: boolean | undefined,
-      readonly timestamp: number | undefined,
-      readonly decoderState: string | undefined,
-      readonly originalError: unknown,
-    ) {
-      super('Decode failed')
-      this.name = 'DecoderFlowDecodeFailed'
-    }
-  }
 }

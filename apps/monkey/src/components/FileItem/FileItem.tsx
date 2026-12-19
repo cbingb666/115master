@@ -140,21 +140,6 @@ const FileItem = defineComponent({
       type: Function as PropType<(data: Share.Entity.FilesItem) => void | Promise<void>>,
       default: undefined,
     },
-    /** 文件夹 CID（用于图片预览） */
-    cid: {
-      type: String,
-      default: undefined,
-    },
-    /** 排序字段 */
-    order: {
-      type: String as PropType<Share.Base.Sorter['o']>,
-      default: undefined,
-    },
-    /** 是否升序 */
-    asc: {
-      type: Number as PropType<Share.Base.Sorter['asc']>,
-      default: undefined,
-    },
   },
   setup: (props, { slots, attrs }) => {
     const router = inject(routerKey, applicationRouter)
@@ -171,9 +156,6 @@ const FileItem = defineComponent({
       open,
     } = useFileItem({
       data: () => props.data,
-      cid: props.cid,
-      order: props.order,
-      asc: props.asc,
       onPreview: props.onPreview,
       onOpenVideo: (item) => {
         if (props.videoPreview !== undefined)
@@ -404,7 +386,6 @@ const FileItem = defineComponent({
     function renderWithThumbnail(render: (cover: VNodeChild, status: () => VNodeChild) => VNodeChild) {
       const thumbnailProps = {
         data: props.data,
-        isFolder: isFolder.value,
         isVideo: isVideo.value,
         actressUrl: actressUrl.value,
         ...videoCoverProps.value,

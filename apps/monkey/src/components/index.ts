@@ -1,7 +1,6 @@
 export { ActionBar } from './ActionBar'
 export { CloudDownload } from './CloudDownload'
 export { ErrorStatusFeedback } from './ErrorStatusFeedback'
-export type { ErrorStatusFeedbackProps } from './ErrorStatusFeedback'
 export { FileBroswer, useFileBrowserDialog } from './FileBroswer'
 export { FileItem, FileItemCheckbox, FileItemContent, FileItemThumbnail, useFileItem } from './FileItem'
 export { FileList, useFilePreview, useFileSelection } from './FileList'
@@ -23,7 +22,6 @@ export type {
   ToastContainerExpose,
   ToastContainerProps,
   ToastContainerSlots,
-  ToastEmits,
   ToastProps,
   ToastSlots,
   ToastType,

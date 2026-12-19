@@ -117,5 +117,3 @@ export function useToast(): UseToastHookReturn {
     },
   }
 }
-
-export default useToast

@@ -29,7 +29,6 @@ export async function createMasterApp() {
   initTheme()
   // 用户切换设置 → 同步到主题模块
   userSettings.watch('theme', (_, next) => setThemeMode(next))
-  // theme.ts 内部解析后回填（system 模式下系统主题变化会改 resolvedTheme，不必同步到 userSettings）
 
   const app = createApp(defineAsyncComponent({
     loader: () => import('./app'),

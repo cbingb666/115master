@@ -27,11 +27,6 @@ export interface ToastProps {
   closeCallback?: () => void
 }
 
-export interface ToastEmits {
-  /** 关闭事件 */
-  close: [id: string]
-}
-
 export interface ToastSlots {
   /** 内容 */
   default?: () => void
