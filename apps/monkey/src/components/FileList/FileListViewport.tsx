@@ -80,6 +80,8 @@ const FileListViewport = defineComponent({
     const paused = shallowRef(!props.active)
     let offset = 0
     let lastScrollOffset = 0
+    let restoring = false
+    let restoredTop: number | undefined
     const gap = computed(() => props.viewType !== 'card' ? 4 : width.value >= 640 ? 16 : 8)
     /** 卡片以可用容器宽度排版；窄屏在每张仍有 160px 时保留双列。 */
     const columns = computed(() => props.viewType !== 'card'
@@ -235,6 +237,8 @@ const FileListViewport = defineComponent({
         if (element.scrollTop === top)
           return
         element.scrollTo({ top, behavior: scrollOptions.behavior })
+        if (restoredTop !== undefined && scrollOptions.adjustments)
+          restoredTop = element.scrollTop
       },
     })))
     const virtualizer = () => props.getScrollElement ? elementList.value : windowList.value
@@ -244,7 +248,7 @@ const FileListViewport = defineComponent({
     /** 起步时先停用快览和扫光，稍后再补齐屏外卡片。 */
     const deferOverscan = shallowRef(false)
     watch(scrolling, (moving, _, cleanup) => {
-      if (!moving || columns.value < 2)
+      if (!moving || restoring || columns.value < 2)
         return
       deferOverscan.value = true
       const timer = setTimeout(() => {
@@ -329,11 +333,20 @@ const FileListViewport = defineComponent({
     }
     const keys = computed(() => props.items.map(itemKey))
     watch(() => props.preserveAnchor ? keys.value : [], (current, previous) => {
-      if (!props.preserveAnchor || !props.active || props.loading || current.length >= previous.length || !track.value)
+      if (!props.preserveAnchor || !props.active || props.loading || !previous.length || !track.value)
         return
       const anchor = captureAnchor(previous)
-      if (anchor && (!current.includes(anchor.id) || (anchor.focus && !current.includes(anchor.focus.id))))
+      if (!anchor)
+        return
+      if (current[previous.indexOf(anchor.id)] !== anchor.id) {
         void restoreAnchor(anchor)
+      }
+      else if (anchor.focus) {
+        void nextTick(() => {
+          if (props.active && track.value)
+            restoreFocus(track.value, keys.value, anchor)
+        })
+      }
     })
     function viewportBounds(scroll: HTMLElement) {
       const style = getComputedStyle(scroll)
@@ -351,13 +364,20 @@ const FileListViewport = defineComponent({
       return readAnchor(track.value, top, top + height, previous)
     }
 
-    let restoring = false
     let revision = 0
     function cancelRestore() {
       revision++
       restoring = false
+      restoredTop = undefined
     }
-    useEventListener(() => props.getScrollElement?.(), ['wheel', 'pointerdown', 'touchmove'], cancelRestore, { passive: true })
+    useEventListener(() => props.getScrollElement?.(), ['pointerdown', 'touchmove', 'keydown'], cancelRestore, { passive: true })
+    useEventListener(() => props.getScrollElement?.(), 'wheel', (event) => {
+      const resumed = restoredTop !== undefined && event.deltaY > 0
+      cancelRestore()
+      // 定位恰好落在底部时，滚轮不会再产生 scroll 事件。
+      if (resumed)
+        checkMore()
+    }, { passive: true })
 
     async function restoreAnchor(anchor: FileAnchor) {
       const token = ++revision
@@ -369,7 +389,9 @@ const FileListViewport = defineComponent({
           return
         const index = anchorIndex(keys.value, anchor)
         if (index < 0) {
-          if (anchor.focus)
+          if (track.value)
+            restoreFocus(track.value, keys.value, anchor)
+          else if (anchor.focus && document.activeElement === document.body)
             container.value?.focus({ preventScroll: true })
           return
         }
@@ -392,15 +414,18 @@ const FileListViewport = defineComponent({
             : row.start
           scroll.scrollTop = target - start - offset
           if (pass === 2) {
-            restoreFocus(track.value, keys.value, anchor, index)
+            restoredTop = scroll.scrollTop
+            restoreFocus(track.value, keys.value, anchor)
             break
           }
           await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
         }
       }
       finally {
-        if (revision === token)
+        if (revision === token) {
           restoring = false
+          checkMore()
+        }
       }
     }
     expose({ queryKeysInRect, scrollToItem, captureAnchor, restoreAnchor } satisfies FileListViewportHandle)
@@ -472,6 +497,7 @@ const FileListViewport = defineComponent({
 
     watch(() => props.loading, (value, previous) => {
       if (value) {
+        cancelRestore()
         if (props.active && !paused.value)
           resetMeasurements()
         start()
@@ -498,6 +524,9 @@ const FileListViewport = defineComponent({
       if (restoring || !props.active || paused.value || !props.infinite || !props.hasMore || props.loading || props.loadingMore || props.loadMoreError || !sentinel.value)
         return
       const scroll = props.getScrollElement?.()
+      // 卡片实测行高可能在定位后继续修正滚动位置，只有未填满的视口需要自动补页。
+      if (restoredTop !== undefined && scroll && scroll.scrollHeight > scroll.clientHeight)
+        return
       const bottom = scroll?.getBoundingClientRect().bottom ?? window.innerHeight
       if (sentinel.value.getBoundingClientRect().top <= bottom + 480)
         void props.onLoadMore()
@@ -548,7 +577,11 @@ const FileListViewport = defineComponent({
         return
       const currentOffset = virtualizer().scrollOffset ?? props.getScrollElement?.()?.scrollTop ?? window.scrollY
       lastScrollOffset = currentOffset
-      publishViewport(true)
+      if (restoredTop !== undefined && currentOffset > restoredTop)
+        restoredTop = undefined
+      publishViewport(restoredTop === undefined)
+      if (restoring || restoredTop !== undefined)
+        return
       if (paused.value) {
         if (currentOffset === offset)
           return
@@ -580,6 +613,17 @@ const FileListViewport = defineComponent({
       if ((event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null))
         return
       focus.value = undefined
+      // 图片加载失败等行内更新不会改变文件集合。
+      if (event.relatedTarget || !props.preserveAnchor || restoring)
+        return
+      const target = event.target as HTMLElement
+      const cell = target.closest<HTMLElement>('[data-file-cell]')
+      if (!cell)
+        return
+      void nextTick(() => {
+        if (props.active && cell.isConnected && !target.isConnected && document.activeElement === document.body)
+          cell.querySelector<HTMLElement>('[data-gallery-name]')?.focus({ preventScroll: true })
+      })
     }
 
     const measurements = new Set<HTMLElement | null>()

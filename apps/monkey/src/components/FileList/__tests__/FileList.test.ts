@@ -664,7 +664,13 @@ describe('fileList 视口测量与滚动开销', () => {
 })
 
 describe('普通目录刷新', () => {
-  function mountDirectory() {
+  async function afterLayout() {
+    await nextTick()
+    for (let frame = 0; frame < 3; frame++)
+      await new Promise(requestAnimationFrame)
+  }
+
+  function mountDirectory(onLoadMore?: () => void) {
     const scroll = document.body.appendChild(document.createElement('div'))
     Object.defineProperty(scroll, 'clientHeight', { value: 420 })
     const root = scroll.appendChild(document.createElement('div'))
@@ -673,6 +679,9 @@ describe('普通目录刷新', () => {
       render: () => h(FileListViewport, {
         items: items.value,
         empty: !items.value.length,
+        infinite: !!onLoadMore,
+        hasMore: !!onLoadMore,
+        onLoadMore,
         preserveAnchor: true,
         viewType: 'gallery',
         getKey: (item: { id: string }) => item.id,
@@ -686,8 +695,41 @@ describe('普通目录刷新', () => {
     })
     apps.push(app)
     app.mount(root)
-    return { root, items }
+    return { root, items, scroll }
   }
+
+  it('前方插入、删除时保留首行偏移，定位后的滚动事件不触发追加', async () => {
+    const loadMore = vi.fn()
+    const { root, items, scroll } = mountDirectory(loadMore)
+    await nextTick()
+    Object.defineProperty(scroll, 'scrollHeight', { get: () => items.value.length * 210 })
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const top = this.hasAttribute('data-file-cell') ? Number(this.dataset.fileCell) * 210 - scroll.scrollTop : 0
+      return new DOMRect(0, top, 1024, this === scroll ? 420 : 206)
+    })
+    scroll.scrollTop = 255
+    const before = items.value
+    const first = root.querySelector('[data-file-cell="1"]')!
+    expect(first.getBoundingClientRect().top).toBe(-45)
+
+    for (const next of [
+      [{ id: '新', action: true }, ...before.slice(0, -1)],
+      before,
+      [{ id: '新', action: true }, ...before],
+      before,
+    ]) {
+      loadMore.mockClear()
+      items.value = next
+      await afterLayout()
+      expect(first.getBoundingClientRect().top).toBe(-45)
+      scroll.dispatchEvent(new Event('scroll'))
+      await nextTick()
+      expect(loadMore).not.toHaveBeenCalled()
+    }
+
+    scroll.dispatchEvent(new WheelEvent('wheel', { deltaY: 80 }))
+    await vi.waitFor(() => expect(loadMore).toHaveBeenCalledOnce())
+  })
 
   it.each(['乙', '丁'])('非首行 %s 消失时按焦点行的后邻、前邻还焦，清空后回列表', async (id) => {
     const { root, items } = mountDirectory()
@@ -709,7 +751,7 @@ describe('普通目录刷新', () => {
     await nextTick()
     const outside = document.body.appendChild(document.createElement('button'))
     outside.focus()
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    await afterLayout()
     expect(document.activeElement).toBe(outside)
   })
 })
