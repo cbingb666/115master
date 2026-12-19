@@ -48,6 +48,7 @@
         "PR_BUILD_SHA",
         "PR_BUILD_BASE_VERSION",
         "PREVIEW_BUILD_RUN_NUMBER",
+        "PREVIEW_BUILD_VERSION",
         "PREVIEW_BUILD_SHA"
       ],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],

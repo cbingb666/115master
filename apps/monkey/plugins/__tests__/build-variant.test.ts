@@ -324,6 +324,24 @@ describe('resolveBuildVariant', () => {
     expect(result?.description).toBe(`[Preview] ${DESCRIPTION}`)
   })
 
+  it('supports explicit PREVIEW_BUILD_VERSION for same-version repair builds', () => {
+    const result = resolveBuildVariant({
+      PREVIEW_BUILD_RUN_NUMBER: '699',
+      PREVIEW_BUILD_VERSION: '2.3.2-canary.612',
+      PREVIEW_BUILD_SHA: '2a0c95ed',
+    }, {
+      pkgVersion: '2.3.1',
+      description: DESCRIPTION,
+      homepage: HOMEPAGE,
+      logoSvgSource,
+    })
+
+    expect(result?.kind).toBe('preview')
+    expect(result?.version).toBe('2.3.2-canary.612')
+    expect(result?.description).toBe(`[Preview · 2a0c95e] ${DESCRIPTION}`)
+    expect(result?.downloadURL).toBe(`${HOMEPAGE}/releases/download/preview/115master.user.js`)
+  })
+
   it('rejects simultaneous PR and preview env vars or malformed inputs', () => {
     expect(() => resolveBuildVariant({
       PR_BUILD_NUMBER: '481',
@@ -364,6 +382,15 @@ describe('resolveBuildVariant', () => {
       homepage: HOMEPAGE,
       logoSvgSource,
     })).toThrow(/PREVIEW_BUILD_RUN_NUMBER/)
+
+    expect(() => resolveBuildVariant({
+      PREVIEW_BUILD_VERSION: '2.3.1',
+    }, {
+      pkgVersion: '2.3.1',
+      description: DESCRIPTION,
+      homepage: HOMEPAGE,
+      logoSvgSource,
+    })).toThrow(/PREVIEW_BUILD_VERSION/)
 
     expect(() => resolveBuildVariant({
       PREVIEW_BUILD_RUN_NUMBER: '612',

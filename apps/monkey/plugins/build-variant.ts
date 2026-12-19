@@ -9,6 +9,7 @@ export interface BuildVariantEnv {
   readonly PR_BUILD_SHA?: string
   readonly PR_BUILD_BASE_VERSION?: string
   readonly PREVIEW_BUILD_RUN_NUMBER?: string
+  readonly PREVIEW_BUILD_VERSION?: string
   readonly PREVIEW_BUILD_SHA?: string
 }
 
@@ -61,6 +62,7 @@ interface LogoVariantSpec {
 }
 
 const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)(?:-[\da-z-]+(?:\.[\da-z-]+)*)?(?:\+[\da-z-]+(?:\.[\da-z-]+)*)?$/i
+const CANARY_VERSION_RE = /^\d+\.\d+\.\d+-canary\.[1-9]\d*$/
 const POSITIVE_INT_RE = /^[1-9]\d*$/
 const HEX_SHA_RE = /^[0-9a-f]+$/i
 const SVG_ROOT_TAG_RE = /<svg\b[^>]*>/
@@ -225,7 +227,10 @@ export function resolveBuildVariant(
     env.PR_BUILD_NUMBER?.trim()
     || env.PR_BUILD_RUN_NUMBER?.trim(),
   )
-  const hasPreviewEnv = Boolean(env.PREVIEW_BUILD_RUN_NUMBER?.trim())
+  const hasPreviewEnv = Boolean(
+    env.PREVIEW_BUILD_RUN_NUMBER?.trim()
+    || env.PREVIEW_BUILD_VERSION?.trim(),
+  )
 
   if (!hasPrEnv && !hasPreviewEnv)
     return undefined
@@ -252,12 +257,21 @@ export function resolveBuildVariant(
     }
   }
 
-  const runNumber = parsePositiveIntEnv(env.PREVIEW_BUILD_RUN_NUMBER, 'PREVIEW_BUILD_RUN_NUMBER')
+  const overrideVersion = env.PREVIEW_BUILD_VERSION?.trim()
+  let version: string
+  if (overrideVersion) {
+    if (!CANARY_VERSION_RE.test(overrideVersion))
+      throw new Error(`Invalid PREVIEW_BUILD_VERSION: expected <major>.<minor>.<patch>-canary.<positive-int>, got "${overrideVersion}"`)
+    version = overrideVersion
+  }
+  else {
+    const runNumber = parsePositiveIntEnv(env.PREVIEW_BUILD_RUN_NUMBER, 'PREVIEW_BUILD_RUN_NUMBER')
+    version = computePreviewVersion({
+      pkgVersion: input.pkgVersion,
+      runNumber,
+    })
+  }
   const sha7 = parseSha7(env.PREVIEW_BUILD_SHA, 'PREVIEW_BUILD_SHA')
-  const version = computePreviewVersion({
-    pkgVersion: input.pkgVersion,
-    runNumber,
-  })
   const prefix = sha7 ? `[Preview · ${sha7}]` : '[Preview]'
   const urls = buildPreviewReleaseUrls(input.homepage)
 

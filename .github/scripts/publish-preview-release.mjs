@@ -13,10 +13,11 @@ export const MAX_CHANGELOG_COMMITS = 20
 const USERSCRIPT_BLOCK_RE = /\/\/ ==UserScript==[\s\S]*?\/\/ ==\/UserScript==/
 const STABLE_TAG_RE = /^v\d+\.\d+\.\d+$/
 const CANARY_VERSION_RE = /^\d+\.\d+\.\d+-canary\.[1-9]\d*$/
-const CANARY_IN_TEXT_RE = /\b(\d+\.\d+\.\d+-canary\.[1-9]\d*)\b/
+const TITLE_CANARY_RE = /(?:^|[\s(])v?(\d+\.\d+\.\d+-canary\.[1-9]\d*)(?:$|[\s)])/
+const BODY_HEADER_CANARY_RE = /当前预览版本为\s*`v?(\d+\.\d+\.\d+-canary\.[1-9]\d*)`/
 const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)(?:-([\da-z.-]+))?$/i
 const HEX_SHA_RE = /^[0-9a-f]{40}$/i
-const TEMP_ASSET_RE = /^115master\.(?:user|meta)\.js\.(?:staging|backup)-.+$/
+const TEMP_ASSET_RE = /^115master\.(?:user|meta)\.js\.(?:staging|backup|rollback)-.+$/
 
 function defaultRunGit(args, cwd) {
   return execFileSync('git', args, {
@@ -256,6 +257,22 @@ export function formatPreviewReleaseBody({
   return lines.join('\n')
 }
 
+export async function assertCommitOnMain({ github, repo, targetSha }) {
+  if (!HEX_SHA_RE.test(targetSha ?? ''))
+    throw new Error(`Invalid targetSha: "${targetSha ?? ''}"`)
+
+  const mainCompare = await github.rest.repos.compareCommitsWithBasehead({
+    ...repo,
+    basehead: `${targetSha}...main`,
+  })
+  const mainStatus = mainCompare.data?.status
+  if (mainStatus !== 'identical' && mainStatus !== 'ahead') {
+    throw new Error(
+      `Refusing to publish commit ${targetSha}: not an ancestor of main (compare status: ${mainStatus ?? 'unknown'}).`,
+    )
+  }
+}
+
 export async function evaluatePreviewGate({ github, context, core }) {
   if (context.eventName === 'workflow_dispatch') {
     if (context.ref !== MAIN_REF) {
@@ -264,8 +281,7 @@ export async function evaluatePreviewGate({ github, context, core }) {
       )
     }
     const targetSha = context.sha
-    if (!HEX_SHA_RE.test(targetSha ?? ''))
-      throw new Error(`Invalid dispatch commit SHA: "${targetSha ?? ''}"`)
+    await assertCommitOnMain({ github, repo: context.repo, targetSha })
     core.info(`Manual preview release dispatch accepted on ${MAIN_REF} (${targetSha}).`)
     return { shouldPublish: true, targetSha }
   }
@@ -276,7 +292,13 @@ export async function evaluatePreviewGate({ github, context, core }) {
     return { shouldPublish: false, targetSha: '' }
   }
 
-  if (workflowRun.event !== 'push' || workflowRun.head_branch !== 'main' || workflowRun.conclusion !== 'success') {
+  if (
+    workflowRun.event !== 'push'
+    || workflowRun.head_branch !== 'main'
+    || workflowRun.conclusion !== 'success'
+    || (workflowRun.head_repository && context.payload?.repository
+      && workflowRun.head_repository.id !== context.payload.repository.id)
+  ) {
     core.info('Triggering CI run is not a successful push on main; skipping preview release.')
     return { shouldPublish: false, targetSha: '' }
   }
@@ -292,9 +314,7 @@ export async function evaluatePreviewGate({ github, context, core }) {
   }
 
   const targetSha = workflowRun.head_sha
-  if (!HEX_SHA_RE.test(targetSha ?? ''))
-    throw new Error(`Invalid workflow_run head_sha: "${targetSha ?? ''}"`)
-
+  await assertCommitOnMain({ github, repo: context.repo, targetSha })
   return { shouldPublish: true, targetSha }
 }
 
@@ -331,136 +351,6 @@ async function resolveRemoteTagCommitSha({ github, repo, tag }) {
   return object.sha
 }
 
-export async function verifyPreviewCommitAncestry({
-  github,
-  repo,
-  targetSha,
-  eventName,
-  core,
-}) {
-  if (!HEX_SHA_RE.test(targetSha ?? ''))
-    throw new Error(`Invalid targetSha: "${targetSha ?? ''}"`)
-
-  const mainCompare = await github.rest.repos.compareCommitsWithBasehead({
-    ...repo,
-    basehead: `${targetSha}...main`,
-  })
-  const mainStatus = mainCompare.data?.status
-  if (mainStatus !== 'identical' && mainStatus !== 'ahead') {
-    throw new Error(
-      `Refusing to publish commit ${targetSha}: not an ancestor of main (compare status: ${mainStatus ?? 'unknown'}).`,
-    )
-  }
-
-  const existingPreviewSha = await resolveRemoteTagCommitSha({ github, repo, tag: PREVIEW_TAG })
-  if (!existingPreviewSha) {
-    return { eligible: true, existingPreviewSha: null, relation: 'initial' }
-  }
-
-  if (existingPreviewSha.toLowerCase() === targetSha.toLowerCase()) {
-    return { eligible: true, existingPreviewSha, relation: 'identical' }
-  }
-
-  const previewCompare = await github.rest.repos.compareCommitsWithBasehead({
-    ...repo,
-    basehead: `${existingPreviewSha}...${targetSha}`,
-  })
-  const previewStatus = previewCompare.data?.status
-  if (previewStatus === 'ahead') {
-    return { eligible: true, existingPreviewSha, relation: 'ahead' }
-  }
-  if (previewStatus === 'behind') {
-    if (eventName === 'workflow_run') {
-      core?.info(`Commit ${targetSha} is behind live ${PREVIEW_TAG} tag (${existingPreviewSha}); skipping stale run.`)
-      return { eligible: false, existingPreviewSha, relation: 'behind', reason: 'behind_preview' }
-    }
-    throw new Error(
-      `Refusing to roll ${PREVIEW_TAG} back from ${existingPreviewSha} to older commit ${targetSha}.`,
-    )
-  }
-
-  throw new Error(
-    `Refusing to publish commit ${targetSha}: diverged from live ${PREVIEW_TAG} tag ${existingPreviewSha} (compare status: ${previewStatus ?? 'unknown'}).`,
-  )
-}
-
-export async function readPublishedPreviewVersion({ github, repo, release, assets }) {
-  if (!release || release.draft)
-    return undefined
-
-  const candidates = []
-
-  const metaAsset = assets.find(asset => asset.name === META_FILENAME)
-  if (metaAsset) {
-    const response = await github.rest.repos.getReleaseAsset({
-      ...repo,
-      asset_id: metaAsset.id,
-      headers: { accept: 'application/octet-stream' },
-    })
-    const metaText = decodeBinaryPayload(response.data)
-    const parsed = parsePreviewUserscriptHeader(metaText, META_FILENAME)
-    candidates.push(parsed.version)
-  }
-
-  const titleMatch = CANARY_IN_TEXT_RE.exec(release.name ?? '')
-  if (titleMatch)
-    candidates.push(titleMatch[1])
-
-  const bodyMatch = CANARY_IN_TEXT_RE.exec(release.body ?? '')
-  if (bodyMatch)
-    candidates.push(bodyMatch[1])
-
-  if (candidates.length === 0)
-    return undefined
-
-  return candidates.reduce((highest, current) =>
-    compareSemver(current, highest) > 0 ? current : highest,
-  )
-}
-
-export function assertMonotonicPreviewVersion({
-  targetVersion,
-  publishedVersion,
-  expectedVersion,
-}) {
-  if (!publishedVersion)
-    return
-
-  const cmp = compareSemver(targetVersion, publishedVersion)
-  if (cmp < 0) {
-    throw new Error(
-      `Refusing to downgrade preview release from live v${publishedVersion} to older v${targetVersion}.`,
-    )
-  }
-  if (cmp === 0) {
-    if (expectedVersion && expectedVersion === targetVersion)
-      return
-    throw new Error(
-      `Refusing to overwrite live preview release v${publishedVersion} with identical version v${targetVersion}; pass expectedVersion to repair explicitly.`,
-    )
-  }
-}
-
-async function ensurePreviewTag({ github, repo, commitSha }) {
-  try {
-    await github.rest.git.updateRef({
-      ...repo,
-      ref: `tags/${PREVIEW_TAG}`,
-      sha: commitSha,
-      force: true,
-    })
-  }
-  catch (error) {
-    if (error?.status !== 404 && error?.status !== 422)
-      throw error
-    await github.rest.git.createRef({
-      ...repo,
-      ref: `refs/tags/${PREVIEW_TAG}`,
-      sha: commitSha,
-    })
-  }
-}
-
 async function findExistingPreviewRelease({ github, repo }) {
   try {
     const response = await github.rest.repos.getReleaseByTag({
@@ -479,6 +369,253 @@ async function findExistingPreviewRelease({ github, repo }) {
     per_page: 100,
   })
   return releases.find(item => item.tag_name === PREVIEW_TAG) ?? null
+}
+
+export async function verifyPreviewCommitAncestry({
+  github,
+  repo,
+  targetSha,
+  eventName,
+  core,
+}) {
+  await assertCommitOnMain({ github, repo, targetSha })
+
+  const [existingPreviewSha, existingRelease] = await Promise.all([
+    resolveRemoteTagCommitSha({ github, repo, tag: PREVIEW_TAG }),
+    findExistingPreviewRelease({ github, repo }),
+  ])
+
+  if (!existingPreviewSha && existingRelease && !existingRelease.draft) {
+    throw new Error(
+      `Inconsistent remote state: published "${PREVIEW_TAG}" release (#${existingRelease.id}) exists, but refs/tags/${PREVIEW_TAG} is missing (404). Refusing to overwrite.`,
+    )
+  }
+
+  if (!existingPreviewSha) {
+    return {
+      eligible: true,
+      existingPreviewSha: null,
+      existingRelease,
+      relation: 'initial',
+    }
+  }
+
+  if (existingPreviewSha.toLowerCase() === targetSha.toLowerCase()) {
+    return {
+      eligible: true,
+      existingPreviewSha,
+      existingRelease,
+      relation: 'identical',
+    }
+  }
+
+  const previewCompare = await github.rest.repos.compareCommitsWithBasehead({
+    ...repo,
+    basehead: `${existingPreviewSha}...${targetSha}`,
+  })
+  const previewStatus = previewCompare.data?.status
+  if (previewStatus === 'ahead') {
+    return {
+      eligible: true,
+      existingPreviewSha,
+      existingRelease,
+      relation: 'ahead',
+    }
+  }
+  if (previewStatus === 'behind') {
+    if (eventName === 'workflow_run') {
+      core?.info(`Commit ${targetSha} is behind live ${PREVIEW_TAG} tag (${existingPreviewSha}); skipping stale run.`)
+      return {
+        eligible: false,
+        existingPreviewSha,
+        existingRelease,
+        relation: 'behind',
+        reason: 'behind_preview',
+      }
+    }
+    throw new Error(
+      `Refusing to roll ${PREVIEW_TAG} back from ${existingPreviewSha} to older commit ${targetSha}.`,
+    )
+  }
+
+  throw new Error(
+    `Refusing to publish commit ${targetSha}: diverged from live ${PREVIEW_TAG} tag ${existingPreviewSha} (compare status: ${previewStatus ?? 'unknown'}).`,
+  )
+}
+
+export function extractVersionFromReleaseMetadata(release) {
+  const candidates = []
+
+  const titleMatch = TITLE_CANARY_RE.exec((release?.name ?? '').trim())
+  if (titleMatch)
+    candidates.push(titleMatch[1])
+
+  const firstBodyLine = (release?.body ?? '')
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .find(Boolean) ?? ''
+  const bodyMatch = BODY_HEADER_CANARY_RE.exec(firstBodyLine)
+  if (bodyMatch)
+    candidates.push(bodyMatch[1])
+
+  return candidates
+}
+
+export async function readPublishedPreviewVersion({ github, repo, release, assets, core }) {
+  if (!release || release.draft)
+    return undefined
+
+  const candidates = extractVersionFromReleaseMetadata(release)
+
+  const metaAsset = assets.find(asset => asset.name === META_FILENAME)
+  if (metaAsset) {
+    try {
+      const response = await github.rest.repos.getReleaseAsset({
+        ...repo,
+        asset_id: metaAsset.id,
+        headers: { accept: 'application/octet-stream' },
+      })
+      const metaText = decodeBinaryPayload(response.data)
+      const parsed = parsePreviewUserscriptHeader(metaText, META_FILENAME)
+      candidates.push(parsed.version)
+    }
+    catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      core?.warning?.(`Unable to read live ${META_FILENAME} version (falling back to other trusted release fields): ${message}`)
+    }
+  }
+
+  if (candidates.length === 0) {
+    throw new Error(
+      `Unable to determine live published version from existing "${PREVIEW_TAG}" release (#${release.id}): neither ${META_FILENAME} nor trusted release title/header contains a valid canary version.`,
+    )
+  }
+
+  return candidates.reduce((highest, current) =>
+    compareSemver(current, highest) > 0 ? current : highest,
+  )
+}
+
+export function assertExpectedRepairEligibility({
+  expectedVersion,
+  publishedVersion,
+  ancestry,
+  targetSha,
+}) {
+  const normalized = expectedVersion?.trim()
+  if (!normalized)
+    return undefined
+
+  if (!CANARY_VERSION_RE.test(normalized)) {
+    throw new Error(`Invalid expected_version: expected <next>-canary.<run_number>, got "${normalized}".`)
+  }
+  if (!ancestry.existingRelease || ancestry.existingRelease.draft || !ancestry.existingPreviewSha || !publishedVersion) {
+    throw new Error(`expected_version repair requires an existing published "${PREVIEW_TAG}" release and tag.`)
+  }
+  if (ancestry.relation !== 'identical') {
+    throw new Error(
+      `expected_version repair requires target commit ${targetSha} to match live ${PREVIEW_TAG} tag ${ancestry.existingPreviewSha}.`,
+    )
+  }
+  if (publishedVersion !== normalized) {
+    throw new Error(
+      `expected_version v${normalized} does not match live published preview version v${publishedVersion}.`,
+    )
+  }
+  return normalized
+}
+
+export function assertMonotonicPreviewVersion({
+  targetVersion,
+  publishedVersion,
+  expectedVersion,
+  relation,
+}) {
+  if (!publishedVersion)
+    return
+
+  if (expectedVersion) {
+    if (relation !== 'identical') {
+      throw new Error(`expected_version repair is only allowed on the same commit as live ${PREVIEW_TAG} tag.`)
+    }
+    if (publishedVersion !== expectedVersion || targetVersion !== expectedVersion) {
+      throw new Error(
+        `expected_version v${expectedVersion} must match both live v${publishedVersion} and built v${targetVersion}.`,
+      )
+    }
+    return
+  }
+
+  const cmp = compareSemver(targetVersion, publishedVersion)
+  if (cmp < 0) {
+    throw new Error(
+      `Refusing to downgrade preview release from live v${publishedVersion} to older v${targetVersion}.`,
+    )
+  }
+  if (cmp === 0) {
+    throw new Error(
+      `Refusing to overwrite live preview release v${publishedVersion} with identical version v${targetVersion}; pass expected_version on the same commit to repair explicitly.`,
+    )
+  }
+}
+
+export async function preflightPreviewRelease({
+  github,
+  repo,
+  targetSha,
+  eventName,
+  expectedVersion,
+  core,
+}) {
+  const ancestry = await verifyPreviewCommitAncestry({
+    github,
+    repo,
+    targetSha,
+    eventName,
+    core,
+  })
+  if (!ancestry.eligible) {
+    return {
+      shouldContinue: false,
+      buildVersion: '',
+      reason: ancestry.reason,
+      ancestry,
+      existingAssets: [],
+      publishedVersion: undefined,
+    }
+  }
+
+  const existingRelease = ancestry.existingRelease
+  const existingAssets = existingRelease && !existingRelease.draft
+    ? await github.paginate(github.rest.repos.listReleaseAssets, {
+        ...repo,
+        release_id: existingRelease.id,
+        per_page: 100,
+      })
+    : []
+
+  const publishedVersion = await readPublishedPreviewVersion({
+    github,
+    repo,
+    release: existingRelease,
+    assets: existingAssets,
+    core,
+  })
+
+  const repairVersion = assertExpectedRepairEligibility({
+    expectedVersion,
+    publishedVersion,
+    ancestry,
+    targetSha,
+  })
+
+  return {
+    shouldContinue: true,
+    buildVersion: repairVersion ?? '',
+    ancestry,
+    existingAssets,
+    publishedVersion,
+  }
 }
 
 async function uploadVerifiedAsset({ github, repo, releaseId, name, data }) {
@@ -505,13 +642,41 @@ async function uploadVerifiedAsset({ github, repo, releaseId, name, data }) {
   return asset
 }
 
-async function bestEffort(core, label, fn) {
+async function recordBestEffort(core, errors, label, fn) {
   try {
     await fn()
+    return true
   }
   catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    core?.warning?.(`${label}: ${message}`)
+    const entry = `${label}: ${message}`
+    errors?.push(entry)
+    core?.warning?.(entry)
+    return false
+  }
+}
+
+async function createInitialPreviewTag({ github, repo, commitSha, eventName, core }) {
+  try {
+    await github.rest.git.createRef({
+      ...repo,
+      ref: `refs/tags/${PREVIEW_TAG}`,
+      sha: commitSha,
+    })
+  }
+  catch (error) {
+    if (error?.status !== 422)
+      throw error
+    const refreshed = await verifyPreviewCommitAncestry({
+      github,
+      repo,
+      targetSha: commitSha,
+      eventName,
+      core,
+    })
+    throw new Error(
+      `Concurrent creation detected for refs/tags/${PREVIEW_TAG} (live SHA: ${refreshed.existingPreviewSha ?? 'unknown'}, relation: ${refreshed.relation}). Re-run after inspecting remote state.`,
+    )
   }
 }
 
@@ -522,18 +687,26 @@ async function publishInitialPreviewRelease({
   existingDraft,
   originalTagSha,
   commitSha,
+  eventName,
   title,
   body,
   userScript,
   metaScript,
 }) {
-  let tagTouched = false
   let release = existingDraft
-  const uploadedIds = []
 
   try {
-    await ensurePreviewTag({ github, repo, commitSha })
-    tagTouched = true
+    if (originalTagSha) {
+      await github.rest.git.updateRef({
+        ...repo,
+        ref: `tags/${PREVIEW_TAG}`,
+        sha: commitSha,
+        force: true,
+      })
+    }
+    else {
+      await createInitialPreviewTag({ github, repo, commitSha, eventName, core })
+    }
 
     if (!release) {
       const created = await github.rest.repos.createRelease({
@@ -559,23 +732,21 @@ async function publishInitialPreviewRelease({
       }
     }
 
-    const userAsset = await uploadVerifiedAsset({
+    await uploadVerifiedAsset({
       github,
       repo,
       releaseId: release.id,
       name: USERSCRIPT_FILENAME,
       data: userScript,
     })
-    uploadedIds.push(userAsset.id)
 
-    const metaAsset = await uploadVerifiedAsset({
+    await uploadVerifiedAsset({
       github,
       repo,
       releaseId: release.id,
       name: META_FILENAME,
       data: metaScript,
     })
-    uploadedIds.push(metaAsset.id)
 
     const updated = await github.rest.repos.updateRelease({
       ...repo,
@@ -591,13 +762,73 @@ async function publishInitialPreviewRelease({
     return updated.data
   }
   catch (error) {
-    for (const assetId of uploadedIds.reverse()) {
-      await bestEffort(core, `Rollback delete draft asset ${assetId}`, () =>
-        github.rest.repos.deleteReleaseAsset({ ...repo, asset_id: assetId }))
+    const rollbackErrors = []
+    let liveRelease = null
+    let liveAssets = []
+    let liveTagSha = null
+
+    if (release?.id) {
+      try {
+        const fetched = await github.rest.repos.getRelease({ ...repo, release_id: release.id })
+        liveRelease = fetched.data
+        liveAssets = await github.paginate(github.rest.repos.listReleaseAssets, {
+          ...repo,
+          release_id: release.id,
+          per_page: 100,
+        })
+      }
+      catch (inspectError) {
+        const message = inspectError instanceof Error ? inspectError.message : String(inspectError)
+        rollbackErrors.push(`inspect initial release: ${message}`)
+        core?.warning?.(`inspect initial release: ${message}`)
+      }
     }
-    if (tagTouched && originalTagSha) {
-      await bestEffort(core, `Rollback restore ${PREVIEW_TAG} tag`, () =>
+
+    try {
+      liveTagSha = await resolveRemoteTagCommitSha({ github, repo, tag: PREVIEW_TAG })
+    }
+    catch (inspectError) {
+      const message = inspectError instanceof Error ? inspectError.message : String(inspectError)
+      rollbackErrors.push(`inspect ${PREVIEW_TAG} tag: ${message}`)
+      core?.warning?.(`inspect ${PREVIEW_TAG} tag: ${message}`)
+    }
+
+    const hasLiveUser = liveAssets.some(asset => asset.name === USERSCRIPT_FILENAME)
+    const hasLiveMeta = liveAssets.some(asset => asset.name === META_FILENAME)
+    if (
+      liveRelease
+      && !liveRelease.draft
+      && hasLiveUser
+      && hasLiveMeta
+      && liveTagSha?.toLowerCase() === commitSha.toLowerCase()
+    ) {
+      core?.warning?.(
+        `Initial preview release #${liveRelease.id} already published remotely despite transport error; preserving live release and assets.`,
+      )
+      return liveRelease
+    }
+
+    if (liveRelease?.draft) {
+      for (const asset of liveAssets) {
+        if (asset.name === USERSCRIPT_FILENAME || asset.name === META_FILENAME) {
+          await recordBestEffort(core, rollbackErrors, `delete draft asset ${asset.name}`, () =>
+            github.rest.repos.deleteReleaseAsset({ ...repo, asset_id: asset.id }))
+        }
+      }
+    }
+
+    if (originalTagSha && liveTagSha && liveTagSha.toLowerCase() !== originalTagSha.toLowerCase()) {
+      await recordBestEffort(core, rollbackErrors, `restore ${PREVIEW_TAG} tag`, () =>
         github.rest.git.updateRef({ ...repo, ref: `tags/${PREVIEW_TAG}`, sha: originalTagSha, force: true }))
+    }
+    else if (!originalTagSha && (!liveRelease || liveRelease.draft) && liveTagSha?.toLowerCase() === commitSha.toLowerCase()) {
+      await recordBestEffort(core, rollbackErrors, `delete newly created ${PREVIEW_TAG} tag`, () =>
+        github.rest.git.deleteRef({ ...repo, ref: `tags/${PREVIEW_TAG}` }))
+    }
+
+    if (rollbackErrors.length > 0) {
+      const baseMessage = error instanceof Error ? error.message : String(error)
+      throw new Error(`${baseMessage} (rollback diagnostics: ${rollbackErrors.join('; ')})`, { cause: error })
     }
     throw error
   }
@@ -619,8 +850,9 @@ async function publishInPlacePreviewRelease({
 }) {
   const oldUserAsset = existingAssets.find(asset => asset.name === USERSCRIPT_FILENAME) ?? null
   const oldMetaAsset = existingAssets.find(asset => asset.name === META_FILENAME) ?? null
+  const oldUserAssetId = oldUserAsset?.id ?? null
+  const oldMetaAssetId = oldMetaAsset?.id ?? null
 
-  // Clean up leftover staging assets, and only clean up leftover backup assets when their live counterpart exists.
   for (const asset of existingAssets) {
     if (!TEMP_ASSET_RE.test(asset.name))
       continue
@@ -628,32 +860,26 @@ async function publishInPlacePreviewRelease({
     const isMetaBackup = asset.name.startsWith(`${META_FILENAME}.backup-`)
     if ((isUserBackup && !oldUserAsset) || (isMetaBackup && !oldMetaAsset))
       continue
-    await bestEffort(core, `Cleanup stale temp asset ${asset.name}`, () =>
+    await recordBestEffort(core, null, `cleanup stale temp asset ${asset.name}`, () =>
       github.rest.repos.deleteReleaseAsset({ ...repo, asset_id: asset.id }))
   }
+
   const stagedUserName = `${USERSCRIPT_FILENAME}.staging-${nonce}`
   const stagedMetaName = `${META_FILENAME}.staging-${nonce}`
   const backupUserName = `${USERSCRIPT_FILENAME}.backup-${nonce}`
   const backupMetaName = `${META_FILENAME}.backup-${nonce}`
-
-  let stagedUserAsset = null
-  let stagedMetaAsset = null
-  let oldUserBackedUp = false
-  let userSwapped = false
-  let oldMetaBackedUp = false
-  let metaSwapped = false
-  let tagMoved = false
+  const rollbackUserName = `${USERSCRIPT_FILENAME}.rollback-${nonce}`
+  const rollbackMetaName = `${META_FILENAME}.rollback-${nonce}`
 
   try {
-    // Phase 1: Stage and verify both new assets without disturbing live downloads.
-    stagedUserAsset = await uploadVerifiedAsset({
+    const stagedUserAsset = await uploadVerifiedAsset({
       github,
       repo,
       releaseId: release.id,
       name: stagedUserName,
       data: userScript,
     })
-    stagedMetaAsset = await uploadVerifiedAsset({
+    const stagedMetaAsset = await uploadVerifiedAsset({
       github,
       repo,
       releaseId: release.id,
@@ -661,40 +887,38 @@ async function publishInPlacePreviewRelease({
       data: metaScript,
     })
 
-    // Phase 2: Swap .user.js first, then .meta.js, keeping old assets as backups until commit succeeds.
-    if (oldUserAsset) {
+    if (oldUserAssetId) {
       await github.rest.repos.updateReleaseAsset({
         ...repo,
-        asset_id: oldUserAsset.id,
+        asset_id: oldUserAssetId,
         name: backupUserName,
       })
-      oldUserBackedUp = true
     }
     await github.rest.repos.updateReleaseAsset({
       ...repo,
       asset_id: stagedUserAsset.id,
       name: USERSCRIPT_FILENAME,
     })
-    userSwapped = true
 
-    if (oldMetaAsset) {
+    if (oldMetaAssetId) {
       await github.rest.repos.updateReleaseAsset({
         ...repo,
-        asset_id: oldMetaAsset.id,
+        asset_id: oldMetaAssetId,
         name: backupMetaName,
       })
-      oldMetaBackedUp = true
     }
     await github.rest.repos.updateReleaseAsset({
       ...repo,
       asset_id: stagedMetaAsset.id,
       name: META_FILENAME,
     })
-    metaSwapped = true
 
-    // Phase 3: Advance preview tag and update release title/body only after both assets are live.
-    await ensurePreviewTag({ github, repo, commitSha })
-    tagMoved = true
+    await github.rest.git.updateRef({
+      ...repo,
+      ref: `tags/${PREVIEW_TAG}`,
+      sha: commitSha,
+      force: true,
+    })
 
     const updated = await github.rest.repos.updateRelease({
       ...repo,
@@ -708,47 +932,159 @@ async function publishInPlacePreviewRelease({
       make_latest: 'false',
     })
 
-    // Phase 4: Best-effort delete backup assets once the updated release is live.
-    if (oldUserBackedUp && oldUserAsset) {
-      await bestEffort(core, `Delete backup asset ${backupUserName}`, () =>
-        github.rest.repos.deleteReleaseAsset({ ...repo, asset_id: oldUserAsset.id }))
+    if (oldUserAssetId) {
+      await recordBestEffort(core, null, `delete backup asset ${backupUserName}`, () =>
+        github.rest.repos.deleteReleaseAsset({ ...repo, asset_id: oldUserAssetId }))
     }
-    if (oldMetaBackedUp && oldMetaAsset) {
-      await bestEffort(core, `Delete backup asset ${backupMetaName}`, () =>
-        github.rest.repos.deleteReleaseAsset({ ...repo, asset_id: oldMetaAsset.id }))
+    if (oldMetaAssetId) {
+      await recordBestEffort(core, null, `delete backup asset ${backupMetaName}`, () =>
+        github.rest.repos.deleteReleaseAsset({ ...repo, asset_id: oldMetaAssetId }))
     }
 
     return updated.data
   }
   catch (error) {
-    // Roll back in strict reverse order so live .user.js, .meta.js, and preview tag stay consistent.
-    if (tagMoved && originalTagSha) {
-      await bestEffort(core, `Rollback restore ${PREVIEW_TAG} tag`, () =>
-        github.rest.git.updateRef({ ...repo, ref: `tags/${PREVIEW_TAG}`, sha: originalTagSha, force: true }))
+    const rollbackErrors = []
+    let liveRelease = null
+    let liveAssets = []
+    let liveTagSha = null
+
+    try {
+      const fetched = await github.rest.repos.getRelease({ ...repo, release_id: release.id })
+      liveRelease = fetched.data
+      liveAssets = await github.paginate(github.rest.repos.listReleaseAssets, {
+        ...repo,
+        release_id: release.id,
+        per_page: 100,
+      })
     }
-    if (metaSwapped && stagedMetaAsset) {
-      await bestEffort(core, `Rollback unstage ${META_FILENAME}`, () =>
-        github.rest.repos.updateReleaseAsset({ ...repo, asset_id: stagedMetaAsset.id, name: stagedMetaName }))
+    catch (inspectError) {
+      const message = inspectError instanceof Error ? inspectError.message : String(inspectError)
+      rollbackErrors.push(`inspect live release: ${message}`)
+      core?.warning?.(`inspect live release: ${message}`)
     }
-    if (oldMetaBackedUp && oldMetaAsset) {
-      await bestEffort(core, `Rollback restore ${META_FILENAME}`, () =>
-        github.rest.repos.updateReleaseAsset({ ...repo, asset_id: oldMetaAsset.id, name: META_FILENAME }))
+
+    try {
+      liveTagSha = await resolveRemoteTagCommitSha({ github, repo, tag: PREVIEW_TAG })
     }
-    if (userSwapped && stagedUserAsset) {
-      await bestEffort(core, `Rollback unstage ${USERSCRIPT_FILENAME}`, () =>
-        github.rest.repos.updateReleaseAsset({ ...repo, asset_id: stagedUserAsset.id, name: stagedUserName }))
+    catch (inspectError) {
+      const message = inspectError instanceof Error ? inspectError.message : String(inspectError)
+      rollbackErrors.push(`inspect ${PREVIEW_TAG} tag: ${message}`)
+      core?.warning?.(`inspect ${PREVIEW_TAG} tag: ${message}`)
     }
-    if (oldUserBackedUp && oldUserAsset) {
-      await bestEffort(core, `Rollback restore ${USERSCRIPT_FILENAME}`, () =>
-        github.rest.repos.updateReleaseAsset({ ...repo, asset_id: oldUserAsset.id, name: USERSCRIPT_FILENAME }))
+
+    const liveUserSlot = liveAssets.find(asset => asset.name === USERSCRIPT_FILENAME) ?? null
+    const liveMetaSlot = liveAssets.find(asset => asset.name === META_FILENAME) ?? null
+
+    const alreadyCommitted = Boolean(
+      liveRelease
+      && !liveRelease.draft
+      && liveRelease.name === title
+      && liveRelease.target_commitish === commitSha
+      && liveTagSha?.toLowerCase() === commitSha.toLowerCase()
+      && liveUserSlot && liveUserSlot.id !== oldUserAssetId
+      && liveMetaSlot && liveMetaSlot.id !== oldMetaAssetId,
+    )
+
+    if (alreadyCommitted) {
+      core?.warning?.(
+        `In-place preview release #${liveRelease.id} already committed remotely despite transport error; preserving live release and cleaning backups.`,
+      )
+      if (oldUserAssetId && liveAssets.some(asset => asset.id === oldUserAssetId)) {
+        await recordBestEffort(core, null, `delete committed backup ${backupUserName}`, () =>
+          github.rest.repos.deleteReleaseAsset({ ...repo, asset_id: oldUserAssetId }))
+      }
+      if (oldMetaAssetId && liveAssets.some(asset => asset.id === oldMetaAssetId)) {
+        await recordBestEffort(core, null, `delete committed backup ${backupMetaName}`, () =>
+          github.rest.repos.deleteReleaseAsset({ ...repo, asset_id: oldMetaAssetId }))
+      }
+      return liveRelease
     }
-    if (stagedMetaAsset) {
-      await bestEffort(core, `Rollback delete ${stagedMetaName}`, () =>
-        github.rest.repos.deleteReleaseAsset({ ...repo, asset_id: stagedMetaAsset.id }))
+
+    const liveOldMeta = oldMetaAssetId ? liveAssets.find(asset => asset.id === oldMetaAssetId) ?? null : null
+    if (liveOldMeta && liveOldMeta.name !== META_FILENAME) {
+      if (liveMetaSlot && liveMetaSlot.id !== liveOldMeta.id) {
+        await recordBestEffort(core, rollbackErrors, `unstage ${META_FILENAME}`, () =>
+          github.rest.repos.updateReleaseAsset({
+            ...repo,
+            asset_id: liveMetaSlot.id,
+            name: rollbackMetaName,
+          }))
+      }
+      await recordBestEffort(core, rollbackErrors, `restore ${META_FILENAME}`, () =>
+        github.rest.repos.updateReleaseAsset({
+          ...repo,
+          asset_id: liveOldMeta.id,
+          name: META_FILENAME,
+        }))
     }
-    if (stagedUserAsset) {
-      await bestEffort(core, `Rollback delete ${stagedUserName}`, () =>
-        github.rest.repos.deleteReleaseAsset({ ...repo, asset_id: stagedUserAsset.id }))
+
+    const liveOldUser = oldUserAssetId ? liveAssets.find(asset => asset.id === oldUserAssetId) ?? null : null
+    if (liveOldUser && liveOldUser.name !== USERSCRIPT_FILENAME) {
+      if (liveUserSlot && liveUserSlot.id !== liveOldUser.id) {
+        await recordBestEffort(core, rollbackErrors, `unstage ${USERSCRIPT_FILENAME}`, () =>
+          github.rest.repos.updateReleaseAsset({
+            ...repo,
+            asset_id: liveUserSlot.id,
+            name: rollbackUserName,
+          }))
+      }
+      await recordBestEffort(core, rollbackErrors, `restore ${USERSCRIPT_FILENAME}`, () =>
+        github.rest.repos.updateReleaseAsset({
+          ...repo,
+          asset_id: liveOldUser.id,
+          name: USERSCRIPT_FILENAME,
+        }))
+    }
+
+    let verifiedAssets = liveAssets
+    try {
+      verifiedAssets = await github.paginate(github.rest.repos.listReleaseAssets, {
+        ...repo,
+        release_id: release.id,
+        per_page: 100,
+      })
+    }
+    catch (verifyError) {
+      const message = verifyError instanceof Error ? verifyError.message : String(verifyError)
+      rollbackErrors.push(`verify restored assets: ${message}`)
+      core?.warning?.(`verify restored assets: ${message}`)
+    }
+
+    const hasRestoredUser = verifiedAssets.some(asset => asset.name === USERSCRIPT_FILENAME)
+    const hasRestoredMeta = verifiedAssets.some(asset => asset.name === META_FILENAME)
+    if (!hasRestoredUser || !hasRestoredMeta) {
+      const missing = [!hasRestoredUser && USERSCRIPT_FILENAME, !hasRestoredMeta && META_FILENAME].filter(Boolean).join(', ')
+      rollbackErrors.push(`live asset verification incomplete (missing: ${missing})`)
+      core?.warning?.(`live asset verification incomplete (missing: ${missing})`)
+    }
+
+    for (const asset of verifiedAssets) {
+      if (asset.id === oldUserAssetId || asset.id === oldMetaAssetId)
+        continue
+      const isRunTemp = asset.name === stagedUserName
+        || asset.name === stagedMetaName
+        || asset.name === rollbackUserName
+        || asset.name === rollbackMetaName
+      if (isRunTemp) {
+        await recordBestEffort(core, rollbackErrors, `delete temp asset ${asset.name}`, () =>
+          github.rest.repos.deleteReleaseAsset({ ...repo, asset_id: asset.id }))
+      }
+    }
+
+    if (originalTagSha && liveTagSha?.toLowerCase() !== originalTagSha.toLowerCase()) {
+      await recordBestEffort(core, rollbackErrors, `restore ${PREVIEW_TAG} tag`, () =>
+        github.rest.git.updateRef({
+          ...repo,
+          ref: `tags/${PREVIEW_TAG}`,
+          sha: originalTagSha,
+          force: true,
+        }))
+    }
+
+    if (rollbackErrors.length > 0) {
+      const baseMessage = error instanceof Error ? error.message : String(error)
+      throw new Error(`${baseMessage} (rollback diagnostics: ${rollbackErrors.join('; ')})`, { cause: error })
     }
     throw error
   }
@@ -765,50 +1101,38 @@ export async function publishPreviewRelease({
   runGit = defaultRunGit,
   nonce = `${context.runId ?? 'local'}-${Date.now()}`,
 }) {
+  const normalizedExpected = expectedVersion?.trim() || undefined
   const userScript = readFileSync(resolve(distDir, USERSCRIPT_FILENAME))
   const metaScript = readFileSync(resolve(distDir, META_FILENAME))
   const { version } = validatePreviewArtifacts({
     userScript,
     metaScript,
-    expectedVersion: expectedVersion?.trim() || undefined,
+    expectedVersion: normalizedExpected,
   })
 
   const repo = context.repo
-  const ancestry = await verifyPreviewCommitAncestry({
+  const preflight = await preflightPreviewRelease({
     github,
     repo,
     targetSha: commitSha,
     eventName: context.eventName,
+    expectedVersion: normalizedExpected,
     core,
   })
-  if (!ancestry.eligible) {
+  if (!preflight.shouldContinue) {
     return {
       skipped: true,
-      reason: ancestry.reason,
+      reason: preflight.reason,
       version,
       releaseUrl: '',
     }
   }
 
-  const existingRelease = await findExistingPreviewRelease({ github, repo })
-  const existingAssets = existingRelease && !existingRelease.draft
-    ? await github.paginate(github.rest.repos.listReleaseAssets, {
-        ...repo,
-        release_id: existingRelease.id,
-        per_page: 100,
-      })
-    : []
-
-  const publishedVersion = await readPublishedPreviewVersion({
-    github,
-    repo,
-    release: existingRelease,
-    assets: existingAssets,
-  })
   assertMonotonicPreviewVersion({
     targetVersion: version,
-    publishedVersion,
-    expectedVersion: expectedVersion?.trim() || undefined,
+    publishedVersion: preflight.publishedVersion,
+    expectedVersion: normalizedExpected,
+    relation: preflight.ancestry.relation,
   })
 
   const repoUrl = `${context.serverUrl}/${repo.owner}/${repo.repo}`
@@ -825,14 +1149,15 @@ export async function publishPreviewRelease({
     runUrl,
   })
 
+  const existingRelease = preflight.ancestry.existingRelease
   const updated = existingRelease && !existingRelease.draft
     ? await publishInPlacePreviewRelease({
         github,
         repo,
         core,
         release: existingRelease,
-        existingAssets,
-        originalTagSha: ancestry.existingPreviewSha,
+        existingAssets: preflight.existingAssets,
+        originalTagSha: preflight.ancestry.existingPreviewSha,
         commitSha,
         title,
         body,
@@ -845,8 +1170,9 @@ export async function publishPreviewRelease({
         repo,
         core,
         existingDraft: existingRelease,
-        originalTagSha: ancestry.existingPreviewSha,
+        originalTagSha: preflight.ancestry.existingPreviewSha,
         commitSha,
+        eventName: context.eventName,
         title,
         body,
         userScript,

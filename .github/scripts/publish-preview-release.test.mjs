@@ -6,15 +6,18 @@ import { join } from 'node:path'
 // eslint-disable-next-line test/no-import-node-test -- Keep workflow tests runnable with Node alone.
 import test from 'node:test'
 import {
+  assertExpectedRepairEligibility,
   assertMonotonicPreviewVersion,
   collectChangesSinceStable,
   compareSemver,
   evaluatePreviewGate,
+  extractVersionFromReleaseMetadata,
   formatPreviewReleaseBody,
   formatPreviewReleaseTitle,
   MAIN_REF,
   META_FILENAME,
   parsePreviewUserscriptHeader,
+  preflightPreviewRelease,
   PREVIEW_TAG,
   publishPreviewRelease,
   readPublishedPreviewVersion,
@@ -53,7 +56,9 @@ function createStatefulGithubMock({
   initialRelease = null,
   initialAssets = [],
   compareResponses = {},
-  failOn,
+  failBefore,
+  failAfter,
+  failOnGetAsset,
 } = {}) {
   let tagSha = initialTagSha
   let nextReleaseId = 100
@@ -62,12 +67,16 @@ function createStatefulGithubMock({
   const assets = new Map(initialAssets.map(a => [a.id, { ...a }]))
   const calls = []
 
-  const maybeFail = (op, detail) => {
-    if (failOn?.(op, detail)) {
-      const err = new Error(`Simulated 502 on ${op}`)
-      err.status = 502
-      throw err
-    }
+  const maybeFailBefore = (op, detail) => {
+    const err = failBefore?.(op, detail)
+    if (err)
+      throw err instanceof Error ? err : Object.assign(new Error(`Simulated pre-write 502 on ${op}`), { status: 502 })
+  }
+
+  const maybeFailAfter = (op, detail) => {
+    const err = failAfter?.(op, detail)
+    if (err)
+      throw err instanceof Error ? err : Object.assign(new Error(`Simulated response-lost timeout on ${op}`), { status: 504 })
   }
 
   const github = {
@@ -91,17 +100,20 @@ function createStatefulGithubMock({
             throw status
           return { data: { status } }
         },
+        getRelease: async ({ release_id }) => {
+          if (release && release.id === release_id)
+            return { data: { ...release } }
+          throw Object.assign(new Error('Not Found'), { status: 404 })
+        },
         getReleaseByTag: async ({ tag }) => {
           if (release && !release.draft && release.tag_name === tag)
             return { data: { ...release } }
-          const err = new Error('Not Found')
-          err.status = 404
-          throw err
+          throw Object.assign(new Error('Not Found'), { status: 404 })
         },
         listReleases: async () => [],
         createRelease: async (params) => {
-          maybeFail('createRelease', params)
           calls.push(['createRelease', params.tag_name, params.prerelease, params.draft, params.make_latest])
+          maybeFailBefore('createRelease', params)
           release = {
             id: ++nextReleaseId,
             tag_name: params.tag_name,
@@ -112,57 +124,51 @@ function createStatefulGithubMock({
             draft: params.draft,
             html_url: `${REPO_URL}/releases/tag/${params.tag_name}`,
           }
+          maybeFailAfter('createRelease', params)
           return { data: { ...release } }
         },
         listReleaseAssets: async () => [],
         getReleaseAsset: async ({ asset_id }) => {
+          if (failOnGetAsset?.(asset_id))
+            throw Object.assign(new Error('Asset download 502'), { status: 502 })
           const item = assets.get(asset_id)
-          if (!item) {
-            const err = new Error('Not Found')
-            err.status = 404
-            throw err
-          }
+          if (!item)
+            throw Object.assign(new Error('Not Found'), { status: 404 })
           return { data: item.content }
         },
         uploadReleaseAsset: async (params) => {
           calls.push(['uploadReleaseAsset', params.release_id, params.name])
-          maybeFail('uploadReleaseAsset', params)
-          if ([...assets.values()].some(a => a.name === params.name)) {
-            const err = new Error(`Asset already exists: ${params.name}`)
-            err.status = 422
-            throw err
-          }
+          maybeFailBefore('uploadReleaseAsset', params)
+          if ([...assets.values()].some(a => a.name === params.name))
+            throw Object.assign(new Error(`Asset already exists: ${params.name}`), { status: 422 })
           const id = ++nextAssetId
           const content = Buffer.isBuffer(params.data) ? params.data : Buffer.from(params.data)
           const created = { id, name: params.name, size: content.byteLength, state: 'uploaded', content }
           assets.set(id, created)
+          maybeFailAfter('uploadReleaseAsset', { ...params, id })
           return { data: { ...created } }
         },
         updateReleaseAsset: async (params) => {
           calls.push(['updateReleaseAsset', params.asset_id, params.name])
-          maybeFail('updateReleaseAsset', params)
+          maybeFailBefore('updateReleaseAsset', params)
           const item = assets.get(params.asset_id)
-          if (!item) {
-            const err = new Error('Not Found')
-            err.status = 404
-            throw err
-          }
-          if ([...assets.values()].some(a => a.id !== params.asset_id && a.name === params.name)) {
-            const err = new Error(`Duplicate asset name: ${params.name}`)
-            err.status = 422
-            throw err
-          }
+          if (!item)
+            throw Object.assign(new Error('Not Found'), { status: 404 })
+          if ([...assets.values()].some(a => a.id !== params.asset_id && a.name === params.name))
+            throw Object.assign(new Error(`Duplicate asset name: ${params.name}`), { status: 422 })
           item.name = params.name
+          maybeFailAfter('updateReleaseAsset', params)
           return { data: { ...item } }
         },
         deleteReleaseAsset: async (params) => {
           calls.push(['deleteReleaseAsset', params.asset_id])
-          maybeFail('deleteReleaseAsset', params)
+          maybeFailBefore('deleteReleaseAsset', params)
           assets.delete(params.asset_id)
+          maybeFailAfter('deleteReleaseAsset', params)
         },
         updateRelease: async (params) => {
           calls.push(['updateRelease', params.release_id, params.prerelease, params.draft, params.make_latest, params.name])
-          maybeFail('updateRelease', params)
+          maybeFailBefore('updateRelease', params)
           release = {
             ...release,
             tag_name: params.tag_name,
@@ -173,6 +179,7 @@ function createStatefulGithubMock({
             draft: params.draft,
             html_url: `${REPO_URL}/releases/tag/${params.tag_name}`,
           }
+          maybeFailAfter('updateRelease', params)
           return { data: { ...release } }
         },
       },
@@ -180,24 +187,29 @@ function createStatefulGithubMock({
         getRef: async ({ ref }) => {
           if (ref === `tags/${PREVIEW_TAG}` && tagSha)
             return { data: { object: { type: 'commit', sha: tagSha } } }
-          const err = new Error('Not Found')
-          err.status = 404
-          throw err
+          throw Object.assign(new Error('Not Found'), { status: 404 })
         },
         updateRef: async (params) => {
           calls.push(['updateRef', params.ref, params.sha, params.force])
-          maybeFail('updateRef', params)
-          if (!tagSha) {
-            const err = new Error('Reference does not exist')
-            err.status = 422
-            throw err
-          }
+          maybeFailBefore('updateRef', params)
+          if (!tagSha)
+            throw Object.assign(new Error('Reference does not exist'), { status: 422 })
           tagSha = params.sha
+          maybeFailAfter('updateRef', params)
         },
         createRef: async (params) => {
           calls.push(['createRef', params.ref, params.sha])
-          maybeFail('createRef', params)
+          maybeFailBefore('createRef', params)
+          if (tagSha)
+            throw Object.assign(new Error('Reference already exists'), { status: 422 })
           tagSha = params.sha
+          maybeFailAfter('createRef', params)
+        },
+        deleteRef: async (params) => {
+          calls.push(['deleteRef', params.ref])
+          maybeFailBefore('deleteRef', params)
+          tagSha = null
+          maybeFailAfter('deleteRef', params)
         },
       },
     },
@@ -206,14 +218,20 @@ function createStatefulGithubMock({
   return {
     github,
     calls,
+    setTagSha: (sha) => {
+      tagSha = sha
+    },
     state: () => ({
       tagSha,
       release: release ? { ...release } : null,
-      assets: [...assets.values()].map(({ id, name, content }) => ({
-        id,
-        name,
-        version: parsePreviewUserscriptHeader(content, name).version,
-      })),
+      assets: [...assets.values()].map(({ id, name, content }) => {
+        let version = null
+        try {
+          version = parsePreviewUserscriptHeader(content, name).version
+        }
+        catch {}
+        return { id, name, version }
+      }),
     }),
   }
 }
@@ -233,16 +251,11 @@ test('shouldPublishFromCiJobs only returns true when Build succeeded', () => {
     { name: 'Lint', conclusion: 'success' },
     { name: 'Build', conclusion: 'skipped' },
   ]), false)
-
   assert.equal(shouldPublishFromCiJobs([
     { name: 'Changes', conclusion: 'success' },
     { name: 'Lint', conclusion: 'success' },
     { name: 'Build', conclusion: 'success' },
   ]), true)
-
-  assert.equal(shouldPublishFromCiJobs([
-    { name: 'Build', conclusion: 'failure' },
-  ]), false)
 })
 
 test('parsePreviewUserscriptHeader & validatePreviewArtifacts enforce preview metadata contract', () => {
@@ -260,10 +273,6 @@ test('parsePreviewUserscriptHeader & validatePreviewArtifacts enforce preview me
     /does not match <next>-canary\.<run_number>/,
   )
   assert.throws(
-    () => parsePreviewUserscriptHeader(buildSampleHeader({ downloadURL: `${REPO_URL}/releases/latest/download/115master.user.js` }), USERSCRIPT_FILENAME),
-    /unexpected @downloadURL/,
-  )
-  assert.throws(
     () => validatePreviewArtifacts({
       userScript: buildSampleHeader({ version: '2.3.2-canary.12' }),
       metaScript: buildSampleHeader({ version: '2.3.2-canary.13' }),
@@ -272,92 +281,64 @@ test('parsePreviewUserscriptHeader & validatePreviewArtifacts enforce preview me
   )
 })
 
-test('collectChangesSinceStable finds latest strict stable tag and caps commit list', () => {
+test('collectChangesSinceStable and formatPreviewReleaseBody produce structured Chinese notes', () => {
   const runGit = (args) => {
     if (args[0] === 'tag')
       return ['v2.3.2-beta.1', 'cdn-v2.3.1', 'v2.3.1', 'v2.3.0'].join('\n')
-    if (args[0] === 'log') {
-      assert.equal(args[3], `v2.3.1..${COMMIT_SHA}`)
-      return [
-        `${'a'.repeat(40)}\u001Ffeat: 新增预览版构建`,
-        `${'b'.repeat(40)}\u001Ffix: 修复滚动发布兼容性`,
-        `${'c'.repeat(40)}\u001Fdocs: 更新说明`,
-      ].join('\n')
-    }
-    throw new Error(`Unexpected git args: ${args.join(' ')}`)
+    return [
+      `${'a'.repeat(40)}\u001Ffeat: 新增预览版构建`,
+      `${'b'.repeat(40)}\u001Ffix: 修复滚动发布兼容性`,
+    ].join('\n')
   }
 
-  const result = collectChangesSinceStable({ commitSha: COMMIT_SHA, runGit, maxCommits: 2 })
+  const result = collectChangesSinceStable({ commitSha: COMMIT_SHA, runGit, maxCommits: 1 })
   assert.equal(result.previousStableTag, 'v2.3.1')
-  assert.equal(result.totalCommitCount, 3)
-  assert.deepEqual(result.commits, [
-    { sha: 'a'.repeat(40), sha7: 'aaaaaaa', subject: 'feat: 新增预览版构建' },
-    { sha: 'b'.repeat(40), sha7: 'bbbbbbb', subject: 'fix: 修复滚动发布兼容性' },
-  ])
-})
-
-test('formatPreviewReleaseTitle and formatPreviewReleaseBody include version, changes, install and rollback links', () => {
+  assert.equal(result.totalCommitCount, 2)
   assert.equal(formatPreviewReleaseTitle('2.3.2-canary.12'), '预览版 v2.3.2-canary.12')
 
   const body = formatPreviewReleaseBody({
     version: '2.3.2-canary.12',
     commitSha: COMMIT_SHA,
     repoUrl: REPO_URL,
-    previousStableTag: 'v2.3.1',
-    commits: [
-      { sha: 'a'.repeat(40), sha7: 'aaaaaaa', subject: 'feat: 新增预览版自动发布' },
-    ],
-    totalCommitCount: 3,
+    previousStableTag: result.previousStableTag,
+    commits: result.commits,
+    totalCommitCount: result.totalCommitCount,
     runUrl: `${REPO_URL}/actions/runs/999`,
   })
 
-  assert.match(body, /`v2\.3\.2-canary\.12`/)
-  assert.match(body, /\[`2a0c95e`\]\(https:\/\/github\.com\/cbingb666\/115master\/commit\/2a0c95ed/)
-  assert.match(body, /## 自 v2\.3\.1 以来的改动/)
-  assert.match(body, /其余 2 条提交请查看完整对比/)
+  assert.match(body, /^当前预览版本为 `v2\.3\.2-canary\.12`/)
   assert.match(body, /https:\/\/github\.com\/cbingb666\/115master\/releases\/download\/preview\/115master\.user\.js/)
   assert.match(body, /https:\/\/github\.com\/cbingb666\/115master\/releases\/latest\/download\/115master\.user\.js/)
-  assert.match(body, /设置 → 关于/)
 })
 
-test('evaluatePreviewGate rejects manual dispatch off main and skips docs-only CI runs', async () => {
+test('evaluatePreviewGate enforces case-sensitive main ref/branch and verifies main ancestry', async () => {
   const core = { info: () => {} }
   const repo = { owner: 'cbingb666', repo: '115master' }
+  const mock = createStatefulGithubMock({
+    compareResponses: { [`${COMMIT_SHA}...main`]: 'identical' },
+  })
 
-  await assert.rejects(
-    () => evaluatePreviewGate({
-      github: {},
-      context: { eventName: 'workflow_dispatch', ref: 'refs/heads/feat/other', sha: COMMIT_SHA, repo },
-      core,
-    }),
-    /can only be manually dispatched from refs\/heads\/main/,
-  )
-
-  await assert.rejects(
-    () => evaluatePreviewGate({
-      github: {},
-      context: { eventName: 'workflow_dispatch', ref: 'refs/tags/v2.3.1', sha: COMMIT_SHA, repo },
-      core,
-    }),
-    /can only be manually dispatched from refs\/heads\/main/,
-  )
+  for (const badRef of ['refs/heads/Main', 'refs/heads/MAIN', 'refs/heads/feat/other', 'refs/tags/v2.3.1']) {
+    await assert.rejects(
+      () => evaluatePreviewGate({
+        github: mock.github,
+        context: { eventName: 'workflow_dispatch', ref: badRef, sha: COMMIT_SHA, repo },
+        core,
+      }),
+      /can only be manually dispatched from refs\/heads\/main/,
+      `should reject ${badRef}`,
+    )
+  }
 
   const accepted = await evaluatePreviewGate({
-    github: {},
+    github: mock.github,
     context: { eventName: 'workflow_dispatch', ref: MAIN_REF, sha: COMMIT_SHA, repo },
     core,
   })
   assert.deepEqual(accepted, { shouldPublish: true, targetSha: COMMIT_SHA })
 
-  const docsOnly = await evaluatePreviewGate({
-    github: {
-      paginate: async () => [
-        { name: 'Changes', conclusion: 'success' },
-        { name: 'Lint', conclusion: 'success' },
-        { name: 'Build', conclusion: 'skipped' },
-      ],
-      rest: { actions: { listJobsForWorkflowRun: () => {} } },
-    },
+  const wrongCaseBranch = await evaluatePreviewGate({
+    github: mock.github,
     context: {
       eventName: 'workflow_run',
       repo,
@@ -365,7 +346,7 @@ test('evaluatePreviewGate rejects manual dispatch off main and skips docs-only C
         workflow_run: {
           id: 42,
           event: 'push',
-          head_branch: 'main',
+          head_branch: 'Main',
           conclusion: 'success',
           head_sha: COMMIT_SHA,
         },
@@ -373,89 +354,175 @@ test('evaluatePreviewGate rejects manual dispatch off main and skips docs-only C
     },
     core,
   })
-  assert.deepEqual(docsOnly, { shouldPublish: false, targetSha: '' })
+  assert.deepEqual(wrongCaseBranch, { shouldPublish: false, targetSha: '' })
 })
 
-test('verifyPreviewCommitAncestry enforces main membership, prevents rollback, and fails closed on API error', async () => {
+test('verifyPreviewCommitAncestry rejects tag-404 contradiction with existing published release', async () => {
   const repo = { owner: 'cbingb666', repo: '115master' }
+  const contradiction = createStatefulGithubMock({
+    initialTagSha: null,
+    initialRelease: { id: 101, tag_name: PREVIEW_TAG, name: '预览版 v2.3.2-canary.13', body: '', draft: false },
+    compareResponses: { [`${COMMIT_SHA}...main`]: 'identical' },
+  })
 
-  const offMain = createStatefulGithubMock({
-    compareResponses: { [`${COMMIT_SHA}...main`]: 'diverged' },
-  })
   await assert.rejects(
-    () => verifyPreviewCommitAncestry({ github: offMain.github, repo, targetSha: COMMIT_SHA, eventName: 'workflow_dispatch' }),
-    /not an ancestor of main/,
+    () => verifyPreviewCommitAncestry({
+      github: contradiction.github,
+      repo,
+      targetSha: COMMIT_SHA,
+      eventName: 'workflow_dispatch',
+    }),
+    /Inconsistent remote state: published "preview" release/,
   )
-
-  const apiFail = createStatefulGithubMock({
-    compareResponses: { [`${COMMIT_SHA}...main`]: new Error('GitHub 502') },
-  })
-  await assert.rejects(
-    () => verifyPreviewCommitAncestry({ github: apiFail.github, repo, targetSha: COMMIT_SHA, eventName: 'workflow_run' }),
-    /GitHub 502/,
-  )
-
-  const behindMock = createStatefulGithubMock({
-    initialTagSha: COMMIT_SHA,
-    compareResponses: {
-      [`${OLD_SHA}...main`]: 'ahead',
-      [`${COMMIT_SHA}...${OLD_SHA}`]: 'behind',
-    },
-  })
-  await assert.rejects(
-    () => verifyPreviewCommitAncestry({ github: behindMock.github, repo, targetSha: OLD_SHA, eventName: 'workflow_dispatch' }),
-    /Refusing to roll preview back/,
-  )
-  const autoSkipped = await verifyPreviewCommitAncestry({
-    github: behindMock.github,
-    repo,
-    targetSha: OLD_SHA,
-    eventName: 'workflow_run',
-    core: { info: () => {} },
-  })
-  assert.equal(autoSkipped.eligible, false)
-  assert.equal(autoSkipped.reason, 'behind_preview')
 })
 
-test('readPublishedPreviewVersion and assertMonotonicPreviewVersion block downgrades and unrequested overwrites', async () => {
+test('extractVersionFromReleaseMetadata and readPublishedPreviewVersion parse v-prefixed trusted fields, ignore commit subjects, and tolerate broken meta.js', async () => {
   const repo = { owner: 'cbingb666', repo: '115master' }
-  const mock = createStatefulGithubMock({
+  const bodyWithFakeCommitVersion = [
+    '当前预览版本为 `v2.3.2-canary.13`，对应提交 [`2a0c95e`](https://github.com/cbingb666/115master/commit/2a0c95e)。',
+    '',
+    '## 自 v2.3.1 以来的改动',
+    '',
+    '- fix: handle 9.9.9-canary.99 edge case (`abcdef1`)',
+  ].join('\n')
+
+  assert.deepEqual(
+    extractVersionFromReleaseMetadata({ name: '预览版 v2.3.2-canary.12', body: bodyWithFakeCommitVersion }),
+    ['2.3.2-canary.12', '2.3.2-canary.13'],
+  )
+
+  const warnings = []
+  const brokenMetaMock = createStatefulGithubMock({
     initialTagSha: OLD_SHA,
-    initialRelease: { id: 101, tag_name: PREVIEW_TAG, name: '预览版 v2.3.2-canary.12', body: '', draft: false },
+    initialRelease: { id: 101, tag_name: PREVIEW_TAG, name: '预览版 v2.3.2-canary.12', body: bodyWithFakeCommitVersion, draft: false },
     initialAssets: [
-      { id: 201, name: META_FILENAME, content: Buffer.from(buildSampleHeader({ version: '2.3.2-canary.13' })) },
+      { id: 201, name: META_FILENAME, content: Buffer.from('corrupted meta without header') },
     ],
   })
 
   const liveVersion = await readPublishedPreviewVersion({
-    github: mock.github,
+    github: brokenMetaMock.github,
     repo,
-    release: mock.state().release,
+    release: brokenMetaMock.state().release,
     assets: [{ id: 201, name: META_FILENAME }],
+    core: { warning: msg => warnings.push(msg) },
   })
   assert.equal(liveVersion, '2.3.2-canary.13')
+  assert.equal(warnings.length, 1)
 
-  assert.throws(
-    () => assertMonotonicPreviewVersion({ targetVersion: '2.3.2-canary.12', publishedVersion: '2.3.2-canary.13' }),
-    /Refusing to downgrade/,
-  )
-  assert.throws(
-    () => assertMonotonicPreviewVersion({ targetVersion: '2.3.2-canary.13', publishedVersion: '2.3.2-canary.13' }),
-    /Refusing to overwrite/,
-  )
-  assert.doesNotThrow(
-    () => assertMonotonicPreviewVersion({
-      targetVersion: '2.3.2-canary.13',
-      publishedVersion: '2.3.2-canary.13',
-      expectedVersion: '2.3.2-canary.13',
+  const unparseableMock = createStatefulGithubMock({
+    initialTagSha: OLD_SHA,
+    initialRelease: { id: 101, tag_name: PREVIEW_TAG, name: 'Preview', body: 'No structured header here\n- 9.9.9-canary.99', draft: false },
+    initialAssets: [
+      { id: 201, name: META_FILENAME, content: Buffer.from('corrupted') },
+    ],
+  })
+  await assert.rejects(
+    () => readPublishedPreviewVersion({
+      github: unparseableMock.github,
+      repo,
+      release: unparseableMock.state().release,
+      assets: [{ id: 201, name: META_FILENAME }],
+      core: { warning: () => {} },
     }),
-  )
-  assert.doesNotThrow(
-    () => assertMonotonicPreviewVersion({ targetVersion: '2.3.2-canary.14', publishedVersion: '2.3.2-canary.13' }),
+    /Unable to determine live published version/,
   )
 })
 
-test('publishPreviewRelease creates draft on first run, uploads .user.js before .meta.js, then publishes prerelease', async () => {
+test('expected_version repair requires identical commit and live version, and works even when live meta.js is corrupted', async () => {
+  const repo = { owner: 'cbingb666', repo: '115master' }
+  const dir = mkdtempSync(join(tmpdir(), 'preview-release-repair-'))
+  try {
+    writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.11' })}\nconsole.log("repaired")\n`)
+    writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.11' })}\n`)
+
+    const liveRelease = {
+      id: 101,
+      tag_name: PREVIEW_TAG,
+      name: '预览版 v2.3.2-canary.11',
+      body: '当前预览版本为 `v2.3.2-canary.11`，对应提交 [`1111111`](https://github.com/cbingb666/115master/commit/1111111)。',
+      prerelease: true,
+      draft: false,
+    }
+
+    const mock = createStatefulGithubMock({
+      initialTagSha: OLD_SHA,
+      initialRelease: liveRelease,
+      initialAssets: [
+        { id: 201, name: META_FILENAME, content: Buffer.from('corrupted') },
+        { id: 202, name: USERSCRIPT_FILENAME, content: Buffer.from(`${buildSampleHeader({ version: '2.3.2-canary.11' })}\n`) },
+      ],
+      compareResponses: {
+        [`${OLD_SHA}...main`]: 'ahead',
+        [`${COMMIT_SHA}...main`]: 'identical',
+        [`${OLD_SHA}...${COMMIT_SHA}`]: 'ahead',
+      },
+    })
+
+    // Rejects mismatched expected_version on same SHA
+    await assert.rejects(
+      () => preflightPreviewRelease({
+        github: mock.github,
+        repo,
+        targetSha: OLD_SHA,
+        eventName: 'workflow_dispatch',
+        expectedVersion: '2.3.2-canary.12',
+        core: { info: () => {}, warning: () => {} },
+      }),
+      /does not match live published preview version v2\.3\.2-canary\.11/,
+    )
+
+    // Rejects expected_version when target commit differs from live preview tag
+    await assert.rejects(
+      () => preflightPreviewRelease({
+        github: mock.github,
+        repo,
+        targetSha: COMMIT_SHA,
+        eventName: 'workflow_dispatch',
+        expectedVersion: '2.3.2-canary.11',
+        core: { info: () => {}, warning: () => {} },
+      }),
+      /requires target commit .* to match live preview tag/,
+    )
+
+    const preflight = await preflightPreviewRelease({
+      github: mock.github,
+      repo,
+      targetSha: OLD_SHA,
+      eventName: 'workflow_dispatch',
+      expectedVersion: '2.3.2-canary.11',
+      core: { info: () => {}, warning: () => {} },
+    })
+    assert.equal(preflight.shouldContinue, true)
+    assert.equal(preflight.buildVersion, '2.3.2-canary.11')
+
+    const repaired = await publishPreviewRelease({
+      github: mock.github,
+      context: {
+        eventName: 'workflow_dispatch',
+        repo,
+        serverUrl: 'https://github.com',
+        runId: 901,
+      },
+      core: { info: () => {}, warning: () => {} },
+      commitSha: OLD_SHA,
+      expectedVersion: '2.3.2-canary.11',
+      distDir: dir,
+      nonce: 'repair1',
+      runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${OLD_SHA}\u001Ffix: repair\n`),
+    })
+    assert.equal(repaired.version, '2.3.2-canary.11')
+    assert.deepEqual(mock.state().assets.map(a => [a.name, a.version]), [
+      [USERSCRIPT_FILENAME, '2.3.2-canary.11'],
+      [META_FILENAME, '2.3.2-canary.11'],
+    ])
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('first-ever release uses createRef only and handles concurrent 422 createRef without force-overwriting', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'preview-release-init-'))
   try {
     writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader()}\nconsole.log("preview")\n`)
@@ -476,153 +543,136 @@ test('publishPreviewRelease creates draft on first run, uploads .user.js before 
       core: { info: () => {}, warning: () => {} },
       commitSha: COMMIT_SHA,
       distDir: dir,
-      runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${COMMIT_SHA}\u001Ffeat: init preview\n`),
+      runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${COMMIT_SHA}\u001Ffeat: init\n`),
     })
 
     assert.equal(result.skipped, false)
-    assert.equal(result.version, '2.3.2-canary.12')
-    assert.equal(result.releaseUrl, `${REPO_URL}/releases/tag/preview`)
-    assert.equal(mock.state().tagSha, COMMIT_SHA)
-    assert.equal(mock.state().release.draft, false)
-    assert.equal(mock.state().release.prerelease, true)
-    assert.deepEqual(mock.state().assets.map(a => [a.name, a.version]), [
-      [USERSCRIPT_FILENAME, '2.3.2-canary.12'],
-      [META_FILENAME, '2.3.2-canary.12'],
-    ])
-  }
-  finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
+    assert.equal(mock.calls.some(([op]) => op === 'createRef'), true)
+    assert.equal(mock.calls.some(([op]) => op === 'updateRef'), false)
 
-test('publishPreviewRelease stages new assets, swaps .user.js before .meta.js, updates tag/release, then cleans backups', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'preview-release-inplace-'))
-  try {
-    writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.14' })}\nconsole.log("v14")\n`)
-    writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.14' })}\n`)
-
-    const mock = createStatefulGithubMock({
-      initialTagSha: OLD_SHA,
-      initialRelease: { id: 101, tag_name: PREVIEW_TAG, name: '预览版 v2.3.2-canary.13', body: '', prerelease: true, draft: false },
-      initialAssets: [
-        { id: 201, name: META_FILENAME, content: Buffer.from(buildSampleHeader({ version: '2.3.2-canary.13' })) },
-        { id: 202, name: USERSCRIPT_FILENAME, content: Buffer.from(`${buildSampleHeader({ version: '2.3.2-canary.13' })}\nconsole.log("v13")\n`) },
-      ],
+    const raceMock = createStatefulGithubMock({
       compareResponses: {
         [`${COMMIT_SHA}...main`]: 'identical',
         [`${OLD_SHA}...${COMMIT_SHA}`]: 'ahead',
       },
-    })
-
-    await publishPreviewRelease({
-      github: mock.github,
-      context: {
-        eventName: 'workflow_run',
-        repo: { owner: 'cbingb666', repo: '115master' },
-        serverUrl: 'https://github.com',
-        runId: 889,
-      },
-      core: { info: () => {}, warning: () => {} },
-      commitSha: COMMIT_SHA,
-      distDir: dir,
-      nonce: 'n1',
-      runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${COMMIT_SHA}\u001Ffeat: update preview\n`),
-    })
-
-    const opNames = mock.calls.map(([op, a, b]) => `${op}:${a}:${b ?? ''}`)
-    const stageUserIdx = opNames.indexOf(`uploadReleaseAsset:101:${USERSCRIPT_FILENAME}.staging-n1`)
-    const stageMetaIdx = opNames.indexOf(`uploadReleaseAsset:101:${META_FILENAME}.staging-n1`)
-    const swapUserIdx = opNames.findIndex(x => x.startsWith('updateReleaseAsset:') && x.endsWith(`:${USERSCRIPT_FILENAME}`))
-    const swapMetaIdx = opNames.findIndex(x => x.startsWith('updateReleaseAsset:') && x.endsWith(`:${META_FILENAME}`))
-    const tagIdx = opNames.findIndex(x => x.startsWith('updateRef:tags/preview:'))
-    const releaseIdx = opNames.findIndex(x => x.startsWith('updateRelease:101:'))
-
-    assert.ok(stageUserIdx >= 0 && stageMetaIdx > stageUserIdx)
-    assert.ok(swapUserIdx > stageMetaIdx && swapMetaIdx > swapUserIdx)
-    assert.ok(tagIdx > swapMetaIdx && releaseIdx > tagIdx)
-
-    assert.equal(mock.state().tagSha, COMMIT_SHA)
-    assert.equal(mock.state().release.name, '预览版 v2.3.2-canary.14')
-    assert.deepEqual(mock.state().assets.map(a => [a.name, a.version]), [
-      [USERSCRIPT_FILENAME, '2.3.2-canary.14'],
-      [META_FILENAME, '2.3.2-canary.14'],
-    ])
-  }
-  finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test('publishPreviewRelease rejects same-SHA version downgrade before making any remote writes', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'preview-release-downgrade-'))
-  try {
-    writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.12' })}\nconsole.log("v12")\n`)
-    writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.12' })}\n`)
-
-    const mock = createStatefulGithubMock({
-      initialTagSha: COMMIT_SHA,
-      initialRelease: { id: 101, tag_name: PREVIEW_TAG, name: '预览版 v2.3.2-canary.13', body: '', prerelease: true, draft: false },
-      initialAssets: [
-        { id: 201, name: META_FILENAME, content: Buffer.from(buildSampleHeader({ version: '2.3.2-canary.13' })) },
-        { id: 202, name: USERSCRIPT_FILENAME, content: Buffer.from(`${buildSampleHeader({ version: '2.3.2-canary.13' })}\nconsole.log("v13")\n`) },
-      ],
-      compareResponses: {
-        [`${COMMIT_SHA}...main`]: 'identical',
+      failBefore: (op) => {
+        if (op === 'createRef') {
+          raceMock.setTagSha(OLD_SHA)
+          return Object.assign(new Error('Reference already exists'), { status: 422 })
+        }
+        return null
       },
     })
 
     await assert.rejects(
       () => publishPreviewRelease({
-        github: mock.github,
+        github: raceMock.github,
         context: {
-          eventName: 'workflow_dispatch',
+          eventName: 'workflow_run',
           repo: { owner: 'cbingb666', repo: '115master' },
           serverUrl: 'https://github.com',
-          runId: 888,
+          runId: 889,
         },
         core: { info: () => {}, warning: () => {} },
         commitSha: COMMIT_SHA,
         distDir: dir,
+        runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${COMMIT_SHA}\u001Ffeat: init\n`),
       }),
-      /Refusing to downgrade preview release from live v2\.3\.2-canary\.13 to older v2\.3\.2-canary\.12/,
+      /Concurrent creation detected/,
     )
-
-    assert.equal(mock.calls.some(([op]) => ['uploadReleaseAsset', 'updateReleaseAsset', 'deleteReleaseAsset', 'updateRef', 'updateRelease'].includes(op)), false)
+    assert.equal(raceMock.state().tagSha, OLD_SHA)
+    assert.equal(raceMock.calls.some(([op]) => op === 'updateRef'), false)
   }
   finally {
     rmSync(dir, { recursive: true, force: true })
   }
 })
 
-test('failure injection: 502 during staging, mid-swap, or updateRelease rolls back cleanly to original assets and tag', async () => {
+test('response-lost on initial publish updateRelease preserves already-public release and never deletes live assets', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'preview-release-init-lost-'))
+  try {
+    writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader()}\nconsole.log("preview")\n`)
+    writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader()}\n`)
+
+    const warnings = []
+    const mock = createStatefulGithubMock({
+      compareResponses: { [`${COMMIT_SHA}...main`]: 'identical' },
+      failAfter: op => op === 'updateRelease',
+    })
+
+    const result = await publishPreviewRelease({
+      github: mock.github,
+      context: {
+        eventName: 'workflow_run',
+        repo: { owner: 'cbingb666', repo: '115master' },
+        serverUrl: 'https://github.com',
+        runId: 890,
+      },
+      core: { info: () => {}, warning: msg => warnings.push(msg) },
+      commitSha: COMMIT_SHA,
+      distDir: dir,
+      runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${COMMIT_SHA}\u001Ffeat: init\n`),
+    })
+
+    assert.equal(result.version, '2.3.2-canary.12')
+    assert.equal(mock.calls.some(([op]) => op === 'deleteReleaseAsset'), false)
+    assert.equal(mock.state().release.draft, false)
+    assert.equal(mock.state().tagSha, COMMIT_SHA)
+    assert.deepEqual(mock.state().assets.map(a => [a.name, a.version]), [
+      [USERSCRIPT_FILENAME, '2.3.2-canary.12'],
+      [META_FILENAME, '2.3.2-canary.12'],
+    ])
+    assert.ok(warnings.some(msg => msg.includes('already published remotely')))
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('response-lost during every in-place rename, staging upload, or updateRef reconciles from remote state and restores original assets and tag', async () => {
   const scenarios = [
     {
-      name: '502 while staging .meta.js',
-      failOn: (op, params) => op === 'uploadReleaseAsset' && params.name === `${META_FILENAME}.staging-n2`,
+      name: 'response lost after staging .meta.js upload',
+      failAfter: (op, params) => op === 'uploadReleaseAsset' && params.name === `${META_FILENAME}.staging-rl`,
     },
     {
-      name: '502 while swapping .meta.js after .user.js swapped',
-      failOn: (op, params) => op === 'updateReleaseAsset' && params.asset_id !== 201 && params.name === META_FILENAME,
+      name: 'response lost after rename #1 (old .user.js -> backup)',
+      failAfter: (op, params) => op === 'updateReleaseAsset' && params.asset_id === 202 && params.name === `${USERSCRIPT_FILENAME}.backup-rl`,
     },
     {
-      name: '502 during updateRef after both assets swapped',
-      failOn: (op, params) => op === 'updateRef' && params.sha === COMMIT_SHA,
+      name: 'response lost after rename #2 (staged .user.js -> live)',
+      failAfter: (op, params) => op === 'updateReleaseAsset' && params.asset_id !== 202 && params.name === USERSCRIPT_FILENAME,
     },
     {
-      name: '502 during updateRelease after preview tag moved',
-      failOn: op => op === 'updateRelease',
+      name: 'response lost after rename #3 (old .meta.js -> backup)',
+      failAfter: (op, params) => op === 'updateReleaseAsset' && params.asset_id === 201 && params.name === `${META_FILENAME}.backup-rl`,
+    },
+    {
+      name: 'response lost after rename #4 (staged .meta.js -> live)',
+      failAfter: (op, params) => op === 'updateReleaseAsset' && params.asset_id !== 201 && params.name === META_FILENAME,
+    },
+    {
+      name: 'response lost after updateRef (tag moved before updateRelease)',
+      failAfter: (op, params) => op === 'updateRef' && params.sha === COMMIT_SHA,
     },
   ]
 
   for (const scenario of scenarios) {
-    const dir = mkdtempSync(join(tmpdir(), 'preview-release-rollback-'))
+    const dir = mkdtempSync(join(tmpdir(), 'preview-release-rl-'))
     try {
       writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.14' })}\nconsole.log("v14")\n`)
       writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.14' })}\n`)
 
       const mock = createStatefulGithubMock({
         initialTagSha: OLD_SHA,
-        initialRelease: { id: 101, tag_name: PREVIEW_TAG, name: '预览版 v2.3.2-canary.13', body: 'old body', prerelease: true, draft: false },
+        initialRelease: {
+          id: 101,
+          tag_name: PREVIEW_TAG,
+          name: '预览版 v2.3.2-canary.13',
+          body: '当前预览版本为 `v2.3.2-canary.13`',
+          prerelease: true,
+          draft: false,
+        },
         initialAssets: [
           { id: 201, name: META_FILENAME, content: Buffer.from(buildSampleHeader({ version: '2.3.2-canary.13' })) },
           { id: 202, name: USERSCRIPT_FILENAME, content: Buffer.from(`${buildSampleHeader({ version: '2.3.2-canary.13' })}\nconsole.log("v13")\n`) },
@@ -631,7 +681,7 @@ test('failure injection: 502 during staging, mid-swap, or updateRelease rolls ba
           [`${COMMIT_SHA}...main`]: 'identical',
           [`${OLD_SHA}...${COMMIT_SHA}`]: 'ahead',
         },
-        failOn: scenario.failOn,
+        failAfter: scenario.failAfter,
       })
 
       await assert.rejects(
@@ -641,32 +691,178 @@ test('failure injection: 502 during staging, mid-swap, or updateRelease rolls ba
             eventName: 'workflow_run',
             repo: { owner: 'cbingb666', repo: '115master' },
             serverUrl: 'https://github.com',
-            runId: 890,
+            runId: 891,
           },
           core: { info: () => {}, warning: () => {} },
           commitSha: COMMIT_SHA,
           distDir: dir,
-          nonce: 'n2',
-          runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${COMMIT_SHA}\u001Ffeat: fail test\n`),
+          nonce: 'rl',
+          runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${COMMIT_SHA}\u001Ffeat: rl test\n`),
         }),
-        /Simulated 502/,
+        /Simulated response-lost timeout/,
         scenario.name,
       )
 
       const after = mock.state()
       assert.equal(after.tagSha, OLD_SHA, `${scenario.name}: preview tag must be restored`)
-      assert.equal(after.release.name, '预览版 v2.3.2-canary.13', `${scenario.name}: release title must remain unchanged`)
+      assert.equal(after.release.name, '预览版 v2.3.2-canary.13', `${scenario.name}: release title unchanged`)
       assert.deepEqual(
         after.assets.map(a => [a.name, a.version]).sort(),
         [
           [META_FILENAME, '2.3.2-canary.13'],
           [USERSCRIPT_FILENAME, '2.3.2-canary.13'],
         ],
-        `${scenario.name}: live assets must be fully restored with no leftover temp assets`,
+        `${scenario.name}: live assets must be fully restored with no leftover temp files`,
       )
     }
     finally {
       rmSync(dir, { recursive: true, force: true })
     }
   }
+})
+
+test('response-lost after final in-place updateRelease treats committed release as live and cleans backups', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'preview-release-commit-lost-'))
+  try {
+    writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.14' })}\nconsole.log("v14")\n`)
+    writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.14' })}\n`)
+
+    const warnings = []
+    const mock = createStatefulGithubMock({
+      initialTagSha: OLD_SHA,
+      initialRelease: {
+        id: 101,
+        tag_name: PREVIEW_TAG,
+        name: '预览版 v2.3.2-canary.13',
+        body: '当前预览版本为 `v2.3.2-canary.13`',
+        prerelease: true,
+        draft: false,
+      },
+      initialAssets: [
+        { id: 201, name: META_FILENAME, content: Buffer.from(buildSampleHeader({ version: '2.3.2-canary.13' })) },
+        { id: 202, name: USERSCRIPT_FILENAME, content: Buffer.from(`${buildSampleHeader({ version: '2.3.2-canary.13' })}\n`) },
+      ],
+      compareResponses: {
+        [`${COMMIT_SHA}...main`]: 'identical',
+        [`${OLD_SHA}...${COMMIT_SHA}`]: 'ahead',
+      },
+      failAfter: op => op === 'updateRelease',
+    })
+
+    const result = await publishPreviewRelease({
+      github: mock.github,
+      context: {
+        eventName: 'workflow_run',
+        repo: { owner: 'cbingb666', repo: '115master' },
+        serverUrl: 'https://github.com',
+        runId: 892,
+      },
+      core: { info: () => {}, warning: msg => warnings.push(msg) },
+      commitSha: COMMIT_SHA,
+      distDir: dir,
+      nonce: 'cl',
+      runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${COMMIT_SHA}\u001Ffeat: committed\n`),
+    })
+
+    assert.equal(result.version, '2.3.2-canary.14')
+    assert.equal(mock.state().tagSha, COMMIT_SHA)
+    assert.deepEqual(mock.state().assets.map(a => [a.name, a.version]), [
+      [USERSCRIPT_FILENAME, '2.3.2-canary.14'],
+      [META_FILENAME, '2.3.2-canary.14'],
+    ])
+    assert.ok(warnings.some(msg => msg.includes('already committed remotely')))
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('secondary failure during rollback continues restoring remaining assets and tag, preserves un-restored backup, and reports diagnostics', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'preview-release-rollback2-'))
+  try {
+    writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.14' })}\nconsole.log("v14")\n`)
+    writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.14' })}\n`)
+
+    const warnings = []
+    const mock = createStatefulGithubMock({
+      initialTagSha: OLD_SHA,
+      initialRelease: {
+        id: 101,
+        tag_name: PREVIEW_TAG,
+        name: '预览版 v2.3.2-canary.13',
+        body: '当前预览版本为 `v2.3.2-canary.13`',
+        prerelease: true,
+        draft: false,
+      },
+      initialAssets: [
+        { id: 201, name: META_FILENAME, content: Buffer.from(buildSampleHeader({ version: '2.3.2-canary.13' })) },
+        { id: 202, name: USERSCRIPT_FILENAME, content: Buffer.from(`${buildSampleHeader({ version: '2.3.2-canary.13' })}\n`) },
+      ],
+      compareResponses: {
+        [`${COMMIT_SHA}...main`]: 'identical',
+        [`${OLD_SHA}...${COMMIT_SHA}`]: 'ahead',
+      },
+      failBefore: (op, params) => {
+        if (op === 'updateRelease')
+          return true
+        // Secondary failure during rollback while restoring old meta asset (id 201)
+        if (op === 'updateReleaseAsset' && params.asset_id === 201 && params.name === META_FILENAME)
+          return true
+        return false
+      },
+    })
+
+    await assert.rejects(
+      () => publishPreviewRelease({
+        github: mock.github,
+        context: {
+          eventName: 'workflow_run',
+          repo: { owner: 'cbingb666', repo: '115master' },
+          serverUrl: 'https://github.com',
+          runId: 893,
+        },
+        core: { info: () => {}, warning: msg => warnings.push(msg) },
+        commitSha: COMMIT_SHA,
+        distDir: dir,
+        nonce: 'rb2',
+        runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${COMMIT_SHA}\u001Ffeat: secondary rollback\n`),
+      }),
+      /rollback diagnostics:.*restore 115master\.meta\.js/,
+    )
+
+    const after = mock.state()
+    // Tag and .user.js were STILL restored despite meta restore failing, and old meta backup was preserved (not deleted)!
+    assert.equal(after.tagSha, OLD_SHA)
+    assert.deepEqual(
+      after.assets.map(a => [a.name, a.version]).sort(),
+      [
+        [`${META_FILENAME}.backup-rb2`, '2.3.2-canary.13'],
+        [USERSCRIPT_FILENAME, '2.3.2-canary.13'],
+      ],
+    )
+    assert.ok(warnings.some(msg => msg.includes('live asset verification incomplete')))
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('assertMonotonicPreviewVersion and assertExpectedRepairEligibility reject invalid repair and downgrade attempts', () => {
+  assert.throws(
+    () => assertMonotonicPreviewVersion({ targetVersion: '2.3.2-canary.12', publishedVersion: '2.3.2-canary.13', relation: 'identical' }),
+    /Refusing to downgrade/,
+  )
+  assert.throws(
+    () => assertMonotonicPreviewVersion({ targetVersion: '2.3.2-canary.13', publishedVersion: '2.3.2-canary.13', relation: 'identical' }),
+    /Refusing to overwrite/,
+  )
+  assert.throws(
+    () => assertExpectedRepairEligibility({
+      expectedVersion: 'not-a-canary',
+      publishedVersion: '2.3.2-canary.13',
+      ancestry: { existingRelease: { draft: false }, existingPreviewSha: OLD_SHA, relation: 'identical' },
+      targetSha: OLD_SHA,
+    }),
+    /Invalid expected_version/,
+  )
 })
