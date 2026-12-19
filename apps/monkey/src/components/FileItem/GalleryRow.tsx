@@ -3,6 +3,7 @@ import type { PropType, SlotsType, VNodeChild } from 'vue'
 import type { GalleryRowData } from './gallery'
 import { FileName } from '@115master/ui'
 import { format } from '@115master/utils'
+import { useTimeout } from '@vueuse/core'
 import { computed, defineComponent, inject, shallowRef, watch } from 'vue'
 import { routerKey } from 'vue-router'
 import { router as applicationRouter } from '@/app/router'
@@ -50,6 +51,16 @@ export default defineComponent({
     const failedCover = shallowRef<string[]>([])
     const strip = shallowRef<HTMLElement>()
     const retrying = shallowRef(false)
+    const retryPosition = shallowRef<number>()
+    /** 调度器同步返回，补图由 loading 反映。即使立即完成，也让连点落在原按钮上。 */
+    const { ready: holdElapsed, start: holdRetry } = useTimeout(500, { controls: true, immediate: false })
+    watch([holdElapsed, retrying, () => props.gallery.loading], ([elapsed, pending, loading]) => {
+      if (elapsed && !pending && !loading)
+        retryPosition.value = undefined
+    })
+    watch(() => props.gallery.signal, () => {
+      retryPosition.value = undefined
+    })
     const coolingDown = shallowRef(false)
     watch(() => props.gallery.retryAt, (deadline, _, cleanup) => {
       const delay = (deadline ?? 0) - Date.now()
@@ -82,8 +93,12 @@ export default defineComponent({
     }
 
     async function retry() {
-      if (retrying.value || coolingDown.value)
+      if (coolingDown.value)
         return
+      holdRetry()
+      if (retryPosition.value !== undefined)
+        return
+      retryPosition.value = inline.value.length
       retrying.value = true
       try {
         await props.gallery.onRetry?.()
@@ -97,7 +112,10 @@ export default defineComponent({
       const { gallery } = props
       const visible = inline.value
       const waiting = Math.max(0, Math.min(gallery.loading ?? 0, 5 - visible.length))
-      if (!visible.length && !waiting && !gallery.message && !gallery.onRetry && !gallery.incomplete)
+      const position = props.selectMode ? undefined : retryPosition.value
+      const busy = position !== undefined
+      const showRetry = busy || (!props.selectMode && gallery.onRetry && !waiting)
+      if (!visible.length && !waiting && !gallery.message && !showRetry && !gallery.incomplete)
         return
       return (
         <div
@@ -108,13 +126,14 @@ export default defineComponent({
           aria-busy={waiting > 0}
           onScroll={event => gallery.onScroll?.((event.currentTarget as HTMLElement).scrollLeft)}
         >
-          {visible.map((picture) => {
+          {visible.map((picture, i) => {
             const index = pictures.value.indexOf(picture)
             const extra = index === 4 && pictures.value.length > 5 ? pictures.value.length - 5 : 0
             const label = [filename.value, pictureLabel(picture, index), gallery.incomplete ? '还有更多' : extra ? `还有 ${extra} 张` : ''].join(' ')
             return (
               <button
                 key={picture.id}
+                class={busy && i >= position ? 'order-last' : undefined}
                 type="button"
                 data-gallery-image={picture.id}
                 data-gallery-picture=""
@@ -134,11 +153,24 @@ export default defineComponent({
               </button>
             )
           })}
-          {Array.from({ length: waiting }, (_, i) => <span key={i} class="skeleton" aria-hidden="true" />)}
+          {Array.from({ length: waiting }, (_, i) => <span key={i} class={['skeleton', busy && 'order-last']} aria-hidden="true" />)}
           {gallery.incomplete && visible.length < 5 && <span>还有更多</span>}
-          {gallery.message && <span role="status">{gallery.message}</span>}
-          {gallery.onRetry && !waiting && !props.selectMode && (
-            <button class="text-primary shrink-0 cursor-pointer disabled:cursor-wait disabled:opacity-50" type="button" disabled={retrying.value || coolingDown.value} onClick={retry}>重试</button>
+          {(busy || gallery.message) && (
+            <span class={showRetry ? 'w-[7em] shrink-0' : undefined} role="status">
+              {busy ? '正在重试…' : gallery.message}
+            </span>
+          )}
+          {showRetry && (
+            <button
+              class="text-primary shrink-0 cursor-pointer aria-disabled:cursor-wait aria-disabled:opacity-50"
+              type="button"
+              disabled={coolingDown.value}
+              aria-disabled={busy || coolingDown.value}
+              aria-label={busy ? '正在重试' : undefined}
+              onClick={retry}
+            >
+              重试
+            </button>
           )}
         </div>
       )
