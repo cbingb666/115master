@@ -90,7 +90,6 @@ afterEach(() => {
   uploads.open.value = false
   uploads.dialogOpen.value = false
   uploads.location.current.value = null
-  uploads.location.selected.value = null
 })
 
 it('桌面普通目录直接展示上传与新建文件夹入口，点击上传直接打开上传弹窗，收藏与标签视图不展示直达上传', async () => {

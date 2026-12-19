@@ -167,21 +167,6 @@ export function formatUploadBadgeCount(count: number): string {
   return count > 99 ? '99+' : String(count)
 }
 
-export function formatBatchProgress(summary: UploadSummary) {
-  const parts: string[] = []
-  if (summary.count > 0) {
-    parts.push(`已完成 ${summary.completed}/${summary.count} 个文件`)
-    if (summary.completed === summary.count && summary.folderCount > summary.completedFolders)
-      parts.push(`${summary.completedFolders}/${summary.folderCount} 个文件夹`)
-  }
-  else if (summary.folderCount > 0) {
-    parts.push(`已完成 ${summary.completedFolders}/${summary.folderCount} 个文件夹`)
-  }
-  if (summary.issues > 0)
-    parts.push(`待处理 ${summary.issues}`)
-  return parts.join(' · ') || undefined
-}
-
 export function formatBatchItemsSummary(items: readonly UploadTask[]) {
   const files = items.filter(task => !task.directory).length
   const folders = items.filter(task => task.directory).length
@@ -193,7 +178,7 @@ export function formatBatchItemsSummary(items: readonly UploadTask[]) {
   return parts.join('，') || undefined
 }
 
-export function describeBatchStatus(allItems: readonly UploadTask[]): BatchStatusSummary {
+export function describeBatchStatus(allItems: readonly UploadTask[], summary = summarize(allItems)): BatchStatusSummary {
   const hasFiles = allItems.some(task => !task.directory)
   const units = hasFiles ? allItems.filter(task => !task.directory) : allItems
   const unitLabel = hasFiles ? '个文件' : '个文件夹'
@@ -206,7 +191,6 @@ export function describeBatchStatus(allItems: readonly UploadTask[]): BatchStatu
   const paused = units.filter(task => task.status === 'paused').length
   const issues = units.filter(attention).length + (hasFiles ? allItems.filter(task => task.directory && attention(task)).length : 0)
   const activeTotal = units.filter(task => task.status !== 'cancelled').length || units.length
-  const summary = summarize(allItems)
   const remainingFolders = hasFiles && completed === activeTotal && summary.folderCount > summary.completedFolders
     ? ` · ${summary.completedFolders}/${summary.folderCount} 个文件夹`
     : ''

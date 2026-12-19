@@ -148,18 +148,19 @@ const UploadPanel = defineComponent({
         }
       }
       return [...grouped.entries()].map(([batchId, { items, createdAt, order }]) => {
+        const batchSummary = summarize(items)
         return {
           id: batchId,
           allItems: items,
           createdAt,
           order,
           single: items.length === 1 && !items[0].directory,
-          batchState: describeBatchStatus(items),
+          batchState: describeBatchStatus(items, batchSummary),
           target: items[0].target,
           destination: items[0].target === '0'
             ? ALL_FILES_LABEL
             : items[0].destination?.replace(/^根目录(?= \/ )/, ALL_FILES_LABEL) || '原上传目录（点击查看）',
-          batchSummary: summarize(items),
+          batchSummary,
         }
       }).sort(compareCreatedAtDesc)
     })

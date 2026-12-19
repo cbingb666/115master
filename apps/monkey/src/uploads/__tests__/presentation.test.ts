@@ -8,7 +8,6 @@ import {
   defaultUploadTab,
   describeBatchStatus,
   formatBatchItemsSummary,
-  formatBatchProgress,
   selectBatchTab,
   summarize,
 } from '../presentation'
@@ -216,7 +215,11 @@ describe('folder upload counts and summaries', () => {
     expect(countUploadTab(dirsReadyFilesUploading, 'active')).toBe(2)
     expect(countUploadTab(dirsReadyFilesUploading, 'completed')).toBe(0)
     expect(selectBatchTab(dirsReadyFilesUploading, 'completed')).toEqual({ items: [], count: 0 })
-    expect(formatBatchProgress(summarize(dirsReadyFilesUploading))).toBe('已完成 0/2 个文件')
+    expect(describeBatchStatus(dirsReadyFilesUploading)).toEqual({
+      label: '上传中',
+      tone: 'primary',
+      detail: '已完成 0/2 个文件',
+    })
 
     const allCompleted: UploadTask[] = [
       makeFolderTask({ id: 'd1', name: '出游', path: '出游', directory: true, status: 'completed' }),
@@ -244,7 +247,11 @@ describe('folder upload counts and summaries', () => {
       percent: 50,
       pending: 1,
     })
-    expect(formatBatchProgress(summary)).toBe('已完成 1/2 个文件夹')
+    expect(describeBatchStatus(creating)).toEqual({
+      label: '创建中',
+      tone: 'primary',
+      detail: '已完成 1/2 个文件夹',
+    })
     expect(countUploadTab(creating, 'active')).toBe(1)
     expect(countUploadTab(creating, 'completed')).toBe(1)
 
@@ -261,7 +268,11 @@ describe('folder upload counts and summaries', () => {
     ]
     expect(countUploadTab(dirFailed, 'failed')).toBe(1)
     expect(selectBatchTab(dirFailed, 'failed').items.map(item => item.id)).toEqual(['d1'])
-    expect(formatBatchProgress(summarize(dirFailed))).toBe('已完成 0/1 个文件 · 待处理 1')
+    expect(describeBatchStatus(dirFailed)).toEqual({
+      label: '上传中',
+      tone: 'primary',
+      detail: '已完成 0/1 个文件，失败 1 个文件夹',
+    })
 
     const filesFailedAfterDirCreated: UploadTask[] = [
       makeFolderTask({ id: 'd1', name: '出游', path: '出游', directory: true, status: 'completed' }),
