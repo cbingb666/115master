@@ -304,13 +304,10 @@ export default defineComponent({
       return [
         [{ id: 'folder', label: '打开所在文件夹', leading: actionIcon(I.OPEN_FOLDER), onSelect: () => recent.open(item, 'folder', target) }],
         manageGroup,
-        [
-          { id: 'play', label: '播放', leading: actionIcon(I.PLAY), onSelect: () => recent.open(item, 'prompt', target) },
-          { id: 'info', label: '文件信息', leading: actionIcon(I.FILE_INFO), onSelect: () => {
-            if (items.value.includes(item))
-              info.value = { item, target }
-          } },
-        ],
+        [{ id: 'info', label: '文件信息', leading: actionIcon(I.FILE_INFO), onSelect: () => {
+          if (items.value.includes(item))
+            info.value = { item, target }
+        } }],
         ...actions,
       ]
     }

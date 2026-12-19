@@ -257,9 +257,10 @@ it('右键未选中项会替换单选或追加到多选，混合失效记录时�
   screen.getByRole('checkbox', { name: '选择 海洋.mp4' }).click()
   await nextTick()
   fireEvent.contextMenu(button('打开 山脊.mkv'))
-  const resume = await screen.findByRole('menuitem', { name: '播放' })
+  const locate = await screen.findByRole('menuitem', { name: '打开所在文件夹' })
+  expect(screen.queryByRole('menuitem', { name: '播放' })).toBeNull()
   expect(screen.getByRole('checkbox', { checked: true }).getAttribute('aria-label')).toBe('选择 山脊.mkv')
-  fireEvent.keyDown(resume, { key: 'Escape' })
+  fireEvent.keyDown(locate, { key: 'Escape' })
   await nextTick()
   button('夜行.mp4').click()
   await nextTick()
@@ -714,21 +715,20 @@ it.each(['menu', 'info', 'selection'])('drops an unavailable row from the curren
   expect(recent.open).not.toHaveBeenCalled()
 })
 
-it('anchors playback and folder actions at the more button and selects unavailable records for history removal', async () => {
+it('anchors folder action at the more button and selects unavailable records for history removal', async () => {
   const { recent } = await mount()
   const more = button('更多操作：山脊.mkv')
-  for (const [name, mode] of [['播放', 'prompt'], ['打开所在文件夹', 'folder']]) {
-    more.click()
-    const action = await screen.findByRole('menuitem', { name })
-    action.click()
-    expect(recent.open).toHaveBeenLastCalledWith(videos[0], mode, more)
-    await nextTick()
-  }
+  more.click()
+  const action = await screen.findByRole('menuitem', { name: '打开所在文件夹' })
+  expect(screen.queryByRole('menuitem', { name: '播放' })).toBeNull()
+  action.click()
+  expect(recent.open).toHaveBeenLastCalledWith(videos[0], 'folder', more)
+  await nextTick()
   screen.getByRole('checkbox', { name: '选择 山脊.mkv' }).click()
   await nextTick()
   button('打开 夜行.mp4').click()
   await nextTick()
-  expect(recent.open).toHaveBeenCalledTimes(2)
+  expect(recent.open).toHaveBeenCalledOnce()
   button('全选本页').click()
   await nextTick()
   expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(6)
@@ -750,7 +750,7 @@ it('opens the clicked video menu without changing a multi-selection or playing a
     more.click()
     await nextTick()
     expect(more.getAttribute('aria-expanded')).toBe('true')
-    const item = await screen.findByRole('menuitem', { name: '播放' })
+    const item = await screen.findByRole('menuitem', { name: '打开所在文件夹' })
     fireEvent.keyDown(item, { key: 'Escape' })
     await nextTick()
     expect(more.getAttribute('aria-expanded')).toBe('false')
@@ -773,12 +773,12 @@ it.each(['card', 'list'])('closes the same more menu on a second click and keeps
 
   const more = button('更多操作：山脊.mkv')
   more.click()
-  await screen.findByRole('menuitem', { name: '播放' })
+  await screen.findByRole('menuitem', { name: '打开所在文件夹' })
   expect(more.getAttribute('aria-expanded')).toBe('true')
   more.click()
   await nextTick()
   expect(more.getAttribute('aria-expanded')).toBe('false')
-  await vi.waitFor(() => expect(screen.queryByRole('menuitem', { name: '播放' })).toBeNull())
+  await vi.waitFor(() => expect(screen.queryByRole('menuitem', { name: '打开所在文件夹' })).toBeNull())
   expect(screen.getAllByRole('checkbox', { checked: true })).toEqual([first, second])
   expect(screen.getByText('2 项')).toBeTruthy()
   expect(recent.open).not.toHaveBeenCalled()
@@ -1163,7 +1163,6 @@ it('单选与多选右键菜单支持收藏、评分与打标签，含受限项�
     '取消收藏',
     '评分',
     '打标签',
-    '播放',
     '文件信息',
     '删除播放记录',
     '删除文件',
