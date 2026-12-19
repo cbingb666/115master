@@ -5,11 +5,13 @@ import { useDocumentVisibility, useIntersectionObserver } from '@vueuse/core'
 import dayjs from 'dayjs'
 import { defineComponent, ref, shallowRef, watchPostEffect } from 'vue'
 import { I, Icon } from '@/icons'
+import { releaseTimestamp } from './releases'
 import { currentTag, markCurrentSeen } from './version'
 import './releases.css'
 
 export function releaseDate(release: Release) {
-  return <time class="text-xs tabular-nums" datetime={release.published_at}>{dayjs(release.published_at).format('YYYY.MM.DD')}</time>
+  const timestamp = releaseTimestamp(release)
+  return <time class="text-xs tabular-nums" datetime={timestamp}>{dayjs(timestamp).format('YYYY.MM.DD')}</time>
 }
 
 export function sourceLink(url: string, label: string) {

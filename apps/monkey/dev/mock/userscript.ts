@@ -1,15 +1,24 @@
 import type { GM_xmlhttpRequest as Request } from 'vite-plugin-monkey/dist/client'
 import PKG from '../../package.json'
 
-const aboutLinks = new Set([PKG.homepage, `${PKG.homepage}/releases`, `${PKG.bugs.url}/new/choose`, PKG.funding])
+const aboutLinks = new Set([
+  PKG.homepage,
+  `${PKG.homepage}/releases`,
+  `${PKG.homepage}/releases/latest/download/115master.user.js`,
+  `${PKG.bugs.url}/new/choose`,
+  PKG.funding,
+])
 const feedbackForm = `${PKG.bugs.url}/new`
+const mockScriptVersion = typeof location !== 'undefined'
+  ? new URLSearchParams(location.search).get('scriptVersion')?.trim() || '0.0.0-mock'
+  : '0.0.0-mock'
 
 export { GM_addValueChangeListener, GM_getValue, GM_removeValueChangeListener, GM_setValue } from '../../testing/gmValues'
 
 export const GM_info = {
   script: {
     name: '115Master 本地演示',
-    version: '0.0.0-mock',
+    version: mockScriptVersion,
     author: '115Master',
     description: '虚构数据，每次刷新重置',
     homepage: '',

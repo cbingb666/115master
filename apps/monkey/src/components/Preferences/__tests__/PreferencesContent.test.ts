@@ -4,6 +4,7 @@ import type { VNode } from 'vue'
 import type { PreferenceSection } from '../sections'
 import { ModalHost, PopupHost } from '@115master/ui'
 import { findByRole, findByText, getByLabelText, getByRole, queryByRole } from '@testing-library/dom'
+import dayjs from 'dayjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, Fragment, h, nextTick, ref } from 'vue'
 import PKG from '@/../package.json'
@@ -561,11 +562,42 @@ describe('preferences navigation rows', () => {
   it('关于页优先展示运行时的 GM_info 脚本版本号', () => {
     userscript.version = '2.2.2-pr.481.522'
     const root = mountPreferences({ section: ['about'] })
-    const link = getByRole(getSection(root, '应用信息'), 'link', {
+    const section = getSection(root, '应用信息')
+    const link = getByRole(section, 'link', {
       name: '115Master v2.2.2-pr.481.522，查看所有版本',
     })
 
     expect(link.textContent).toContain('v2.2.2-pr.481.522')
+    expect(queryByRole(section, 'link', { name: /切回正式版/ })).toBeNull()
+    expect(section.textContent).not.toContain('当前处于预览版通道')
+  })
+
+  it('正式版关于页不展示预览版通道提示和切回正式版入口', () => {
+    userscript.version = '2.3.1'
+    const root = mountPreferences({ section: ['about'] })
+    const section = getSection(root, '应用信息')
+
+    expect(queryByRole(section, 'link', { name: /切回正式版/ })).toBeNull()
+    expect(section.textContent).not.toContain('当前处于预览版通道')
+  })
+
+  it('预览版关于页展示通道状态并提供切回正式版直链', () => {
+    userscript.version = '2.3.2-canary.42'
+    const root = mountPreferences({ section: ['about'] })
+    const section = getSection(root, '应用信息')
+    const stableHref = `${PKG.homepage}/releases/latest/download/115master.user.js`
+
+    expect(section.textContent).toContain('v2.3.2-canary.42')
+    expect(section.textContent).toContain('更新通道')
+    expect(section.textContent).toContain('预览版')
+    expect(section.textContent).toContain('当前处于预览版通道')
+
+    const rollbackLink = getByRole(section, 'link', { name: /切回正式版/ })
+    expect(rollbackLink.getAttribute('href')).toBe(stableHref)
+    expect(rollbackLink.getAttribute('target')).toBe('_blank')
+    expect(rollbackLink.getAttribute('rel')).toBe('noopener noreferrer')
+    rollbackLink.click()
+    expect(userscript.openInTab).toHaveBeenCalledWith(stableHref, { active: true })
   })
 
   it('renders about links as ActionRow anchors', () => {
@@ -782,5 +814,114 @@ describe('release history', () => {
     await findByRole(root, 'button', { name: '重试' })
     expect(root.textContent).toContain('刷新失败，已保留上次内容')
     expect(notes.isConnected).toBe(true)
+  })
+
+  it('shows rolling preview release cleanly for stable users without mislabeling it as current', async () => {
+    const preview = {
+      id: 99,
+      tag_name: 'preview',
+      draft: false as const,
+      prerelease: true,
+      body: '当前预览版本为 `v2.3.2-canary.42`',
+      published_at: '2025-12-01T00:00:00Z',
+      updated_at: '2026-01-05T00:00:00Z',
+      html_url: `${PKG.homepage}/releases/tag/preview`,
+    }
+    vi.spyOn(releases, 'loadReleasePage').mockResolvedValueOnce({
+      items: [preview, current, older],
+      more: false,
+    })
+
+    const root = mountPreferences({ section: ['releases'] })
+    await findByRole(root, 'article', { name: `${tag} 发布说明` })
+    const previewRow = getByRole(root, 'button', { name: '预览版' })
+    const stableRow = getByRole(root, 'button', { name: tag })
+    const previewTime = previewRow.querySelector('time')
+
+    expect(previewRow.textContent).toContain('预发布')
+    expect(previewTime?.getAttribute('datetime')).toBe(preview.updated_at)
+    expect(previewTime?.textContent).toBe(dayjs(preview.updated_at).format('YYYY.MM.DD'))
+    expect(previewRow.textContent).not.toContain('当前版本')
+    expect(previewRow.textContent).not.toContain('当前通道')
+    expect(stableRow.textContent).toContain('当前版本')
+  })
+
+  it('pins and expands the rolling preview release when it lives on a later page for preview users and deduplicates on scroll', async () => {
+    userscript.version = '2.3.2-canary.42'
+    const preview = {
+      id: 99,
+      tag_name: 'preview',
+      draft: false as const,
+      prerelease: true,
+      body: '当前预览版本为 `v2.3.2-canary.42`',
+      published_at: '2025-12-01T00:00:00Z',
+      updated_at: '2026-01-05T00:00:00Z',
+      html_url: `${PKG.homepage}/releases/tag/preview`,
+    }
+    const loadPage = vi.spyOn(releases, 'loadReleasePage')
+      .mockResolvedValueOnce({ items: [current, older], more: true })
+      .mockResolvedValueOnce({ items: [preview], more: false })
+    const loadPreview = vi.spyOn(releases, 'loadPreviewRelease').mockResolvedValueOnce(preview)
+
+    const root = mountPreferences({ section: ['releases'] })
+    const notes = await findByRole(root, 'article', { name: '预览版 发布说明' })
+    expect(notes.textContent).toContain('v2.3.2-canary.42')
+    expect(loadPreview).toHaveBeenCalledWith(false)
+    expect(rowLabels(getSection(root, '发布版本'))).toEqual(['预览版', tag, older.tag_name])
+
+    nearEnd()
+    await findByText(root, '已显示全部 3 个版本')
+    expect(loadPage).toHaveBeenCalledTimes(2)
+    expect(rowLabels(getSection(root, '发布版本'))).toEqual(['预览版', tag, older.tag_name])
+  })
+
+  it('marks and expands the rolling preview release as current channel when running a canary preview build', async () => {
+    userscript.version = '2.3.2-canary.42'
+    const preview = {
+      id: 99,
+      tag_name: 'preview',
+      draft: false as const,
+      prerelease: true,
+      body: '当前预览版本为 `v2.3.2-canary.42`',
+      published_at: '2025-12-01T00:00:00Z',
+      updated_at: '2026-01-05T00:00:00Z',
+      html_url: `${PKG.homepage}/releases/tag/preview`,
+    }
+    vi.spyOn(releases, 'loadReleasePage').mockResolvedValueOnce({
+      items: [preview, current, older],
+      more: false,
+    })
+
+    const root = mountPreferences({ section: ['releases'] })
+    const notes = await findByRole(root, 'article', { name: '预览版 发布说明' })
+    expect(notes.textContent).toContain('v2.3.2-canary.42')
+
+    const previewRow = getByRole(root, 'button', { name: '预览版' })
+    const stableRow = getByRole(root, 'button', { name: tag })
+    expect(previewRow.textContent).toContain('当前通道')
+    expect(previewRow.textContent).toContain('预发布')
+    expect(previewRow.textContent).not.toContain('当前版本')
+    expect(stableRow.textContent).not.toContain('当前版本')
+  })
+
+  it('skips rolling preview release when opening the previous release from the stable update dialog', async () => {
+    const olderPreview = {
+      id: 99,
+      tag_name: 'preview',
+      draft: false as const,
+      prerelease: true,
+      body: '旧预览版',
+      published_at: '2026-01-01T12:00:00Z',
+      updated_at: '2026-01-01T12:00:00Z',
+      html_url: `${PKG.homepage}/releases/tag/preview`,
+    }
+    vi.spyOn(releases, 'loadReleasePage').mockResolvedValueOnce({
+      items: [current, olderPreview, older],
+      more: false,
+    })
+
+    openPreviousRelease()
+    const root = mountPreferences({ section: ['releases'] })
+    await findByRole(root, 'article', { name: 'v0.1.0 发布说明' })
   })
 })

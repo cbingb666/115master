@@ -82,3 +82,31 @@ it('still treats a stable release as newer than a legacy saved pre-release recor
   installation.record = { version: '1.2.3-rc.9', pending: false }
   expect((await start('1.2.3')).pendingUpdate()).toBe(true)
 })
+
+it('skips preview canary builds without touching saved stable release state and identifies preview channel cleanly', async () => {
+  expect((await start('2.3.1')).pendingUpdate()).toBe(false)
+  expect(installation.record).toEqual({ version: '2.3.1', pending: false })
+
+  installation.getValue.mockClear()
+  installation.setValue.mockClear()
+
+  const canary = await start('2.3.2-canary.42')
+  expect(canary.pendingUpdate()).toBe(false)
+  canary.markCurrentSeen()
+  expect(installation.getValue).not.toHaveBeenCalled()
+  expect(installation.setValue).not.toHaveBeenCalled()
+  expect(installation.record).toEqual({ version: '2.3.1', pending: false })
+
+  expect(canary.isPreviewVersion('2.3.2-canary.42')).toBe(true)
+  expect(canary.isPreviewVersion('2.3.1')).toBe(false)
+  expect(canary.isPreviewVersion('2.3.2-pr.481.522')).toBe(false)
+  expect(canary.isPreviewVersion('2.3.2-canary.0')).toBe(false)
+
+  expect(canary.isCurrentRelease({ tag_name: 'preview' }, '2.3.2-canary.42')).toBe(true)
+  expect(canary.isCurrentRelease({ tag_name: 'preview' }, '2.3.1')).toBe(false)
+  expect(canary.isCurrentRelease({ tag_name: 'preview' }, '2.3.2-pr.481.522')).toBe(false)
+  expect(canary.isCurrentRelease({ tag_name: 'v2.3.1' }, '2.3.1')).toBe(true)
+  expect(canary.isCurrentRelease({ tag_name: 'v2.3.1' }, '2.3.2-canary.42')).toBe(false)
+  expect(canary.releaseLabel({ tag_name: 'preview' })).toBe('预览版')
+  expect(canary.releaseLabel({ tag_name: 'v2.3.1' })).toBe('v2.3.1')
+})

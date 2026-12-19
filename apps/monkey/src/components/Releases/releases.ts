@@ -3,16 +3,18 @@ import PKG from '@/../package.json'
 import { gmRequestCache } from '@/utils/cache/gmRequestCache'
 import { randomUUID } from '@/utils/randomUUID'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
-import { currentTag } from './version'
+import { currentTag, isPreviewRelease, PREVIEW_RELEASE_TAG } from './version'
 
 const api = 'https://api.github.com/repos/cbingb666/115master/releases'
 const tagUrl = `${api}/tags/${encodeURIComponent(currentTag)}`
+const previewTagUrl = `${api}/tags/${encodeURIComponent(PREVIEW_RELEASE_TAG)}`
 const pageSize = 10
 const pageUrl = (page: number) => `${api}?per_page=${pageSize}&page=${page}`
 const release = z.object({
   id: z.number().int().positive(),
   tag_name: z.string().min(1),
   published_at: z.iso.datetime(),
+  updated_at: z.iso.datetime().optional(),
   body: z.string().nullish().transform(value => value?.trim() ?? ''),
   html_url: z.string().startsWith(`${PKG.homepage}/releases/tag/`),
   prerelease: z.boolean(),
@@ -21,10 +23,15 @@ const release = z.object({
 
 export type Release = z.infer<typeof release>
 
+export function releaseTimestamp(item: Release) {
+  return isPreviewRelease(item) ? (item.updated_at ?? item.published_at) : item.published_at
+}
+
 const releasePage = z.object({ items: release.array(), more: z.boolean(), listId: z.string().optional() })
 const cachedReleasePage = releasePage.extend({ running: z.string() })
 type ReleasePage = z.infer<typeof releasePage>
 const pending = new Map<string, Promise<ReleasePage>>()
+const pendingPreview = new Map<string, Promise<Release | undefined>>()
 
 async function cachedPage(url: string) {
   const response = await gmRequestCache.get(url).catch(() => null)
@@ -98,6 +105,45 @@ export async function loadCurrentRelease() {
   return items.find(currentBody)
 }
 
+async function readPreviewRelease(refresh: boolean): Promise<Release | undefined> {
+  try {
+    if (!refresh) {
+      const cached = await cachedPage(previewTagUrl)
+      const item = cached?.running === currentTag ? cached.items.find(isPreviewRelease) : undefined
+      if (item)
+        return item
+    }
+
+    const response = await GMRequestInstance.get(previewTagUrl, {
+      credentials: 'omit',
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000),
+    })
+    if (!response.ok)
+      return undefined
+
+    const parsed = release.safeParse(await response.json())
+    if (!parsed.success || !isPreviewRelease(parsed.data))
+      return undefined
+
+    await cachePage(previewTagUrl, { items: [parsed.data], more: false })
+    return parsed.data
+  }
+  catch {
+    return undefined
+  }
+}
+
+export function loadPreviewRelease(refresh = false): Promise<Release | undefined> {
+  const key = refresh ? `${previewTagUrl}#refresh` : previewTagUrl
+  const existing = pendingPreview.get(key)
+  if (existing)
+    return existing
+  const request = readPreviewRelease(refresh).finally(() => pendingPreview.delete(key))
+  pendingPreview.set(key, request)
+  return request
+}
+
 export async function loadReleasePage(page: number, refresh = false, listId?: string): Promise<ReleasePage> {
   const result = await load(pageUrl(page), refresh, page === 1 ? undefined : listId)
   const current = result.items.find(currentBody)
@@ -108,5 +154,5 @@ export async function loadReleasePage(page: number, refresh = false, listId?: st
 
 export function mergeReleases(previous: Release[], incoming: Release[]) {
   const byId = new Map([...previous, ...incoming].map(item => [item.id, item]))
-  return [...byId.values()].sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))
+  return [...byId.values()].sort((a, b) => Date.parse(releaseTimestamp(b)) - Date.parse(releaseTimestamp(a)))
 }
