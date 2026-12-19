@@ -103,9 +103,15 @@ const UploadPanel = defineComponent({
         target.scrollTop = 0
     }, { flush: 'post' })
     const category = computed(() => tabs.find(option => option.id === tab.value)!)
-    watch(() => props.tasks.length, (count, previous) => {
-      if (count && !previous)
-        selectTab(defaultUploadTab(props.tasks))
+    const seenTasks = new Set<string>()
+    watch(() => props.tasks.map(task => task.id), () => {
+      const added = props.tasks.filter(task => !seenTasks.has(task.id))
+      seenTasks.clear()
+      for (const task of props.tasks)
+        seenTasks.add(task.id)
+      if (!added.length)
+        return
+      selectTab(defaultUploadTab(added))
     }, { immediate: true })
     const tabCounts = computed(() => ({
       active: props.tasks.filter(tabs[0].match).length,

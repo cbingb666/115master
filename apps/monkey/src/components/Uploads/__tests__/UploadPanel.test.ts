@@ -790,3 +790,83 @@ it('shows distinct explicit statuses for all-cancelled and partially-cancelled b
   expect(cancelledRows[1].querySelector<HTMLElement>('[data-task-status-tone]')?.textContent?.trim()).toBe('部分完成')
   expect(cancelledRows[1].textContent).toContain('成功 1 项，已取消 1 项')
 })
+
+it.each([
+  { label: '已取消', status: 'cancelled' as const },
+  { label: '已完成', status: 'completed' as const },
+  { label: '已失败', status: 'failed' as const },
+])('switches from $label to 进行中 when a new active task is added while keeping old records accessible', async ({ label, status }) => {
+  const records = ref<UploadTask[]>([
+    { id: 'old-1', batch: 'old-batch', createdAt: 1000, name: '海边.jpg', path: '海边.jpg', target: '101', destination: '全部文件 / 图片', size: 100, directory: false, status, completed: status === 'completed' ? 100 : 0, speed: 0 },
+  ])
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  app = createApp({
+    render: () => h(PopupHost, () => h(ModalHost, { service }, {
+      default: () => h(ToastContainer, () => h(UploadPanel, { tasks: records.value })),
+    })),
+  })
+  app.mount(host)
+  await nextTick()
+
+  expect(button(host, `${label} 1`).getAttribute('aria-selected')).toBe('true')
+
+  records.value = [
+    ...records.value,
+    { id: 'new-1', batch: 'new-batch', createdAt: 2000, name: '海边.jpg', path: '海边.jpg', target: '101', destination: '全部文件 / 图片', size: 100, directory: false, status: 'uploading', completed: 40, speed: 50 },
+  ]
+  await nextTick()
+
+  expect(button(host, '进行中 1').getAttribute('aria-selected')).toBe('true')
+  expect(button(host, `${label} 1`).getAttribute('aria-selected')).toBe('false')
+  expect(host.querySelector('[role="tabpanel"]')?.textContent).toContain('上传中')
+  expect(host.querySelector('[role="tabpanel"]')?.textContent).toContain('海边.jpg')
+
+  button(host, `${label} 1`).click()
+  await nextTick()
+  expect(button(host, `${label} 1`).getAttribute('aria-selected')).toBe('true')
+  expect(host.querySelector('[role="tabpanel"]')?.textContent).toContain('海边.jpg')
+})
+
+it('switches directly to 已完成 when a newly added task arrives already completed, and keeps the user tab when existing tasks update', async () => {
+  const records = ref<UploadTask[]>([
+    { id: 'cancelled-1', batch: 'b-cancelled', createdAt: 1000, name: '旧文件.jpg', path: '旧文件.jpg', target: '101', size: 100, directory: false, status: 'cancelled', completed: 0, speed: 0 },
+    { id: 'existing-active', batch: 'b-active', createdAt: 1500, name: '后台文件.jpg', path: '后台文件.jpg', target: '101', size: 100, directory: false, status: 'uploading', completed: 50, speed: 10 },
+  ])
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  app = createApp({
+    render: () => h(PopupHost, () => h(ModalHost, { service }, {
+      default: () => h(ToastContainer, () => h(UploadPanel, { tasks: records.value })),
+    })),
+  })
+  app.mount(host)
+  await nextTick()
+
+  button(host, '已取消 1').click()
+  await nextTick()
+  expect(button(host, '已取消 1').getAttribute('aria-selected')).toBe('true')
+
+  records.value = [
+    records.value[0],
+    { ...records.value[1], status: 'completed', completed: 100, speed: 0 },
+  ]
+  await nextTick()
+  expect(button(host, '已取消 1').getAttribute('aria-selected')).toBe('true')
+
+  records.value = [
+    ...records.value,
+    { id: 'instant-1', batch: 'b-instant', createdAt: 2000, name: '秒传.jpg', path: '秒传.jpg', target: '101', size: 100, directory: false, status: 'completed', completed: 100, speed: 0, instant: true },
+  ]
+  await nextTick()
+  expect(button(host, '已完成 2').getAttribute('aria-selected')).toBe('true')
+  expect(host.querySelector('[role="tabpanel"]')?.textContent).toContain('秒传.jpg')
+})

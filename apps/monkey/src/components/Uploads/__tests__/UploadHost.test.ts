@@ -686,3 +686,27 @@ it('opens the upload dialog directly without opening the task panel first, conne
   await vi.waitFor(() => expect(uploads.dialogOpen.value).toBe(false))
   expect(uploads.open.value).toBe(true)
 })
+
+it('switches the task panel from 已取消 to 进行中 immediately after submitting a new upload from the dialog', async () => {
+  uploads.tasks.value = [
+    { id: 'cancelled-1', batch: 'b-old', createdAt: 1000, name: '海边.jpg', path: '海边.jpg', target: '42', destination: '全部文件 / 工作', size: 10, directory: false, status: 'cancelled', completed: 0, speed: 0 },
+  ]
+  mocks.enqueue.mockImplementationOnce(async () => {
+    uploads.tasks.value = [
+      ...uploads.tasks.value,
+      { id: 'queued-2', batch: 'b-new', createdAt: 2000, name: '海边.jpg', path: '海边.jpg', target: '42', destination: '全部文件 / 工作', size: 10, directory: false, status: 'uploading', completed: 4, speed: 10 },
+    ]
+  })
+  await mount()
+
+  expect(button(taskWindow(), '已取消 1').getAttribute('aria-selected')).toBe('true')
+
+  await open()
+  await select('海边.jpg')
+  button(dialog(), '上传（1）').click()
+
+  await vi.waitFor(() => expect(mocks.enqueue).toHaveBeenCalledOnce())
+  await vi.waitFor(() => expect(button(taskWindow(), '进行中 1').getAttribute('aria-selected')).toBe('true'))
+  expect(taskWindow().querySelector('[role="tabpanel"]')?.textContent).toContain('上传中')
+  expect(taskWindow().querySelector('[role="tabpanel"]')?.textContent).toContain('海边.jpg')
+})
