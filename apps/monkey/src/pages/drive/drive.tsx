@@ -1020,15 +1020,11 @@ const Drive = defineComponent({
 
     function renderUploadButton() {
       return (
-        <Button
-          color="primary"
-          variant="soft"
-          class="shrink-0 gap-1.5 rounded-full px-3.5 text-sm font-medium whitespace-nowrap pointer-coarse:min-h-11"
-          onClick={openUpload}
-        >
-          <Icon name={I.FILE_UPLOAD} size="sm" aria-hidden="true" />
-          <span>上传</span>
-        </Button>
+        <Tooltip content="上传">
+          <Button aria-label="上传" variant="ghost" shape="circle" class="app-compact:size-11 pointer-coarse:size-11" onClick={openUpload}>
+            <Icon class="text-xl" name={I.UPLOAD_OUTLINE} />
+          </Button>
+        </Tooltip>
       )
     }
 

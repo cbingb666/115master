@@ -99,7 +99,10 @@ it('桌面普通目录直接展示上传与新建文件夹入口，点击上传�
   await vi.waitFor(() => expect(activeHeader()).not.toBeNull())
 
   const uploadButton = getByRole(activeHeader(), 'button', { name: '上传' })
-  expect(getByRole(activeHeader(), 'button', { name: '新建文件夹' })).toBeDefined()
+  const newFolderButton = getByRole(activeHeader(), 'button', { name: '新建文件夹' })
+  expect(uploadButton.getAttribute('aria-label')).toBe('上传')
+  expect(uploadButton.textContent?.trim()).toBe('')
+  expect(uploadButton.className).toBe(newFolderButton.className)
 
   fireEvent.click(uploadButton)
   expect(uploads.dialogOpen.value).toBe(true)

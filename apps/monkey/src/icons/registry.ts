@@ -129,6 +129,7 @@ export const I = {
   DOCUMENT: 'ion:document-text-outline',
   THUMBS_UP: 'ion:thumbs-up-outline',
   UPLOAD: 'ion:cloud-upload',
+  UPLOAD_OUTLINE: 'ion:cloud-upload-outline',
   LINK: 'ion:link',
   EXTERNAL_LINK: 'ion:open-outline',
   ADD_LINK: 'custom:add-link',
