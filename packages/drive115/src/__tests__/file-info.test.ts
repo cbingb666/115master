@@ -149,3 +149,15 @@ it.each([
   const { client } = setup({ state: true, ...attributes })
   expect((await client.getFileInfo({ cid: '8' })).data?.availability_state).toBe(1)
 })
+
+it.each([
+  [{ state: true, data: [] }, true],
+  [{ state: true, data: [], error: '权限检查超时' }, false],
+  [{ state: true, data: { availability_state: '未知' } }, false],
+] as const)('区分成功但没有可选属性与无法确认状态的响应 %#', async (raw, emptyAttributes) => {
+  const { client } = setup(raw)
+  await expect(client.getFileInfo({ cid: '8' })).rejects.toMatchObject({
+    code: Drive115ErrorCode.DecodeError,
+    cause: { issues: [{ params: { emptyAttributes } }] },
+  })
+})
