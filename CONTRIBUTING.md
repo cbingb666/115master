@@ -4,12 +4,12 @@
 
 ## 环境要求
 
-| 要求         | 版本                            | 说明                 |
-| ------------ | ------------------------------- | -------------------- |
-| Node.js      | >= 22.19，推荐 24（与 CI 一致） | 运行时环境           |
-| pnpm         | >= 9.15.9                       | 包管理器（强制使用） |
-| Tampermonkey | >= 5.3.3                        | 用户脚本管理器       |
-| Browser      | Chrome 130+ 或 115Browser 35+   | 目标浏览器           |
+| 要求                     | 版本                                      | 说明                 |
+| ------------------------ | ----------------------------------------- | -------------------- |
+| Node.js                  | >= 22.19，推荐 24（与 CI 一致）           | 运行时环境           |
+| pnpm                     | >= 9.15.9                                 | 包管理器（强制使用） |
+| ScriptCat / Tampermonkey | ScriptCat（推荐）或 Tampermonkey >= 5.3.3 | 用户脚本管理器       |
+| Browser                  | Chrome 130+ 或 115Browser 35+             | 目标浏览器           |
 
 ## 快速开始
 
@@ -47,11 +47,11 @@ pnpm build
 
 ## libmedia 播放内核
 
-播放器使用 [@cbingb666/libmedia](https://www.npmjs.com/package/@cbingb666/libmedia) 的固定版本 `1.3.3`。`pnpm install` 会安装单文件 ESM 内核和配套 WASM，无需准备相邻仓库。
+播放器使用 [@cbingb666/libmedia](https://www.npmjs.com/package/@cbingb666/libmedia) 的固定版本 `1.3.4`。`pnpm install` 会安装单文件 ESM 内核和配套 WASM，无需准备相邻仓库。
 
 115Master 首次初始化 AvPlayer 时从 jsDelivr 下载内核 JS，并通过 Blob 模块地址在页面中加载。主线程和 Worker 使用同一份内核。解码、重采样和变速 WASM 也按需从同版 npm 包下载。本地演示使用 `pnpm install` 安装的内核和 WASM。
 
-上游 `@libmedia/*` 包提供固定版本的类型和编码器常量。升级 `@cbingb666/libmedia` 时，更新 `packages/player-drivers/package.json` 中的依赖版本。同步更新 `packages/player-drivers/src/vite.ts` 中的产物版本标识和源码提交。Vite 插件以该依赖的版本作为发布版本。
+上游 `@libmedia/*` 包提供固定版本的类型和编码器常量。升级 `@cbingb666/libmedia` 时，更新 `packages/player-drivers/package.json` 中的依赖版本，同步更新 `packages/player-drivers/src/vite.ts` 中的产物版本标识和源码提交，以及 `packages/player-drivers/src/libmedia.ts` 中的 `avPlayerIntegrity`（`avplayer.js` 的 SHA-256 摘要，由 `packages/player-drivers/tests/libmedia.test.ts` 校验）。Vite 插件以该依赖的版本作为发布版本。
 
 ISO 原画使用 AvPlayer，默认由内核选择最长的可用标题。支持未加密蓝光/DVD 镜像，不提供标题选择、光盘菜单、BD-J 或解密；音视频支持取决于现有解码器。网络来源须支持 HTTP Range，并正确返回和暴露 `Content-Range`、`Content-Length`、`Accept-Ranges`。完整范围见 [libmedia 的 ISO 光盘镜像说明](https://github.com/cbingb666/libmedia/blob/4360e097c921db02c51a25e8dea3a6f1472e64d8/packages/avplayer/README.md#iso-光盘镜像)。
 
@@ -91,7 +91,7 @@ pnpm analyze          # 构建分析
    pnpm changeset
    ```
 
-2. 按提示选择受影响的包（`@115master/monkey`、`@115master/shared`）
+2. 按提示选择受影响的包（对外发布目标为用户脚本 `@115master/monkey` 与 npm 包 `@115master/mcp`，其余为内部 workspace 包）
 
 3. 选择版本类型：
    - `patch` — Bug 修复
@@ -102,7 +102,7 @@ pnpm analyze          # 构建分析
 
 5. **将生成的 changeset 文件与代码一起提交**
 
-> **Note**: `pnpm version-packages`（消费 changesets、更新版本号和 CHANGELOG）已由 [Release workflow](.github/workflows/release.yml) 自动处理，无需手动运行。
+> **Note**: `pnpm version-packages`（消费 changesets、更新版本号和 CHANGELOG）由发布工作流自动处理，无需手动运行：[Release workflow](.github/workflows/release.yml) 负责用户脚本等非 MCP 包（通过 `--ignore @115master/mcp` 显式跳过 MCP）；`@115master/mcp` 由独立的 [Release MCP workflow](.github/workflows/release-mcp.yml) 消费 changeset、升版并发布至 npm。
 
 ## 提交 Pull Request
 
@@ -139,7 +139,7 @@ Fork 仓库并在新分支上完成开发。新增功能或修复问题时，由
 
 ### 下载 PR 测试包
 
-创建或更新 PR 后，CI 会在普通版构建成功时，通过独立任务 **Upload PR Test Build** 上传完整测试包 ZIP（保留时长遵循仓库 Actions 默认配置，到期自动删除）。该任务复用 Build 的 Turbo 缓存恢复构建文件；缓存不可用时自动重新构建。
+创建或更新 PR 后，CI 会在普通版构建成功时，通过独立任务 **Upload PR Test Build** 上传完整测试包 ZIP（保留时长遵循仓库 Actions 默认配置，到期自动删除）。该任务复用上游依赖包的 Build Turbo 缓存，并注入 `PR_BUILD_NUMBER`、`PR_BUILD_RUN_NUMBER`、`PR_BUILD_SHA`、`PR_BUILD_BASE_VERSION` 环境变量重新构建 `@115master/monkey`。
 
 CI 结束后，独立工作流 **PR Build Comment** 会提取测试包中的 `115master.user.js` 并托管到对象存储，在 PR 的 **Conversation** 中维护一条 **PR 测试脚本** 评论，提供安装链接、完整测试包 ZIP、提交信息与 CI 入口；后续构建更新同一条评论，不重复发帖。
 
@@ -148,4 +148,4 @@ CI 结束后，独立工作流 **PR Build Comment** 会提取测试包中的 `11
 
 构建 SHA 对应 CI 检出的 PR 合并提交。更新 PR 后，请选择最新运行的产物。测试包在构建成功后即可下载，使用前请检查其他 CI 测试结果。
 
-仅修改 `README.md`、`CHANGELOG.md`（含各级子目录）或 `docs/` 下 Markdown 文档时，CI 会跳过构建，不生成测试包。测试包沿用正式版的脚本标识、版本和更新地址。
+仅修改 `README.md`、`CHANGELOG.md`（含各级子目录）或 `docs/` 下 Markdown 文档时，CI 会跳过构建，不生成测试包。测试包沿用正式版的 `@name`、`@namespace` 和更新地址，但采用 `X.Y.Z-pr.<PR编号>.<运行号>` 版本号、带 `[PR #<PR编号> · <sha7>]` 前缀的 `@description` 和琥珀色带 `PR` 徽章的脚本图标。

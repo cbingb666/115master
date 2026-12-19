@@ -1,6 +1,6 @@
 # Drive115 API 覆盖
 
-下表逐项列出 Drive115 各领域客户端的 97 个公开方法（不含构造函数），以及它们对应的 MCP 入口。工具参数使用 JSON 对象，文件、目录和回收站 ID 使用字符串，以保留完整精度。批量工具接收数组，由服务端转换为 115 请求格式。
+下表逐项列出 Drive115 各领域客户端的 102 个公开方法（不含构造函数），以及它们对应的 MCP 入口。工具参数使用 JSON 对象，文件、目录和回收站 ID 使用字符串，以保留完整精度。批量工具接收数组，由服务端转换为 115 请求格式。
 
 ## 文件、目录和回收站
 
@@ -16,6 +16,8 @@
 | `file.apsGetNatsortFiles`   | `files_list_natural`   |
 | `file.getFiles`             | `files_list_web`       |
 | `file.getPlaylist`          | `video_playlist`       |
+| `file.getVideoHistory`      | 暂未提供 MCP 工具      |
+| `file.deleteVideoHistory`   | 暂未提供 MCP 工具      |
 | `file.getFilesHistory`      | `video_history`        |
 | `file.updateFilesHistory`   | `video_history_update` |
 | `file.starFiles`            | `files_star`           |
@@ -81,6 +83,7 @@
 | `offline.getOfflineTorrent`             | `offline_torrent_info`                        |
 | `offline.postOfflineTorrent`            | 兼容旧调用的别名，对应 `offline_torrent_info` |
 | `offline.postOfflineAddTaskBt`          | `offline_add_torrent`                         |
+| `offline.postOfflineTaskRestart`        | 暂未提供 MCP 工具                             |
 | `offline.postOfflineTaskDel`            | `offline_delete_tasks`                        |
 | `offline.postOfflineTaskClear`          | `offline_clear_tasks`，签名由服务端取得       |
 
@@ -97,6 +100,7 @@
 | `tag.clearFileLabels`       | `files_clear_labels`       |
 | `tag.setLabelOrder`         | `labels_set_order`         |
 | `tag.getFilesByLabel`       | `labels_files`             |
+| `user.getRecentPrivacy`     | 暂未提供 MCP 工具          |
 | `user.getSecurityKeyStatus` | `user_security_key_status` |
 | `user.getUserAq`            | `user_info`                |
 
@@ -104,19 +108,20 @@
 
 `files_upload` 接收服务器所在机器上的本地文件路径、目标目录 ID 和可选的断点标识。`uploads_list` 列出可续传的任务及其断点标识。OSS 凭证与上传协议数据留在服务端。
 
-| Drive115 方法           | MCP 入口或用途                                            |
-| ----------------------- | --------------------------------------------------------- |
-| `upload.transfer`       | `files_upload` 的 OSS 分片传输                            |
-| `upload.registered`     | `files_upload` 的登记结果核对                             |
-| `upload.credentials`    | `files_upload` 的临时 OSS 凭证                            |
-| `upload.account`        | `files_upload` 的上传账号核对                             |
-| `upload.initialize`     | `files_upload` 的分片上传初始化                           |
-| `upload.initUpload`     | 简易上传协议内部初始化                                    |
-| `upload.getToken`       | 旧版凭证接口，分片上传通过 `credentials` 获取凭证         |
-| `upload.getUploadInfo`  | 旧版 OSS 配置接口，分片上传通过 `initialize` 获取对象配置 |
-| `upload.resumeUpload`   | 旧版恢复接口，`files_upload` 使用断点标识继续分片上传     |
-| `upload.buildOssParams` | 简易上传协议的表单参数助手                                |
-| `upload.upload`         | Drive115 简易上传入口，对应高层工具 `files_upload`        |
+| Drive115 方法                | MCP 入口或用途                                            |
+| ---------------------------- | --------------------------------------------------------- |
+| `upload.transfer`            | `files_upload` 的 OSS 分片传输                            |
+| `upload.shouldRetryTransfer` | `files_upload` 的 OSS 分片传输重试判定（由 MCP 会话注入） |
+| `upload.registered`          | `files_upload` 的登记结果核对                             |
+| `upload.credentials`         | `files_upload` 的临时 OSS 凭证                            |
+| `upload.account`             | `files_upload` 的上传账号核对                             |
+| `upload.initialize`          | `files_upload` 的分片上传初始化                           |
+| `upload.initUpload`          | 简易上传协议内部初始化                                    |
+| `upload.getToken`            | 旧版凭证接口，分片上传通过 `credentials` 获取凭证         |
+| `upload.getUploadInfo`       | 旧版 OSS 配置接口，分片上传通过 `initialize` 获取对象配置 |
+| `upload.resumeUpload`        | 旧版恢复接口，`files_upload` 使用断点标识继续分片上传     |
+| `upload.buildOssParams`      | 简易上传协议的表单参数助手                                |
+| `upload.upload`              | Drive115 简易上传入口，对应高层工具 `files_upload`        |
 
 ## 登录与会话
 

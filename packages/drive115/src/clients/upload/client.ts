@@ -196,7 +196,7 @@ export class UploadApiClient extends BaseApiClient {
   }
 
   /**
-   * 初始化上传，获取 OSS 临时凭证
+   * 初始化上传，获取 OSS 临时凭证（仅用于简易表单上传；正式分片上传请使用 MultipartUpload）
    *
    * @example
    * ```ts
@@ -204,19 +204,19 @@ export class UploadApiClient extends BaseApiClient {
    *   userid: '100000001',
    *   filename: 'test.txt',
    *   filesize: 1024,
-   *   target: UploadApiClient.target(1, 0),
+   *   target: uploadTarget(1, 0),
    * })
    *
    * // 拿到凭证后，用 form-data 上传文件到 OSS：
    * const form = new FormData()
-   * form.append('key', ossInfo.data.object)
-   * form.append('policy', ossInfo.data.policy)
-   * form.append('OSSAccessKeyId', ossInfo.data.accessid)
+   * form.append('key', ossInfo.object)
+   * form.append('policy', ossInfo.policy)
+   * form.append('OSSAccessKeyId', ossInfo.accessid)
    * form.append('success_action_status', '200')
-   * form.append('callback', ossInfo.data.callback)
-   * form.append('signature', ossInfo.data.signature)
+   * form.append('callback', ossInfo.callback)
+   * form.append('signature', ossInfo.signature)
    * form.append('file', fileBlob)
-   * await fetch(ossInfo.data.host, { method: 'POST', body: form })
+   * await fetch(ossInfo.host, { method: 'POST', body: form })
    * ```
    */
   async initUpload(params: Req.SampleInitUpload, signal?: AbortSignal): Promise<Res.SampleInitUpload> {
@@ -304,7 +304,7 @@ export class UploadApiClient extends BaseApiClient {
    * @example
    * ```ts
    * // Blob 方式（浏览器 / 小文件）
-   * const result = await drive115.upload.upload({
+   * const blobResult = await drive115.upload.upload({
    *   file: new Blob(['hello']),
    *   filename: 'hello.txt',
    *   userid: '100000001',
@@ -312,15 +312,15 @@ export class UploadApiClient extends BaseApiClient {
    * })
    *
    * // ReadableStream 方式（Node.js / 大文件）
-   * const stream = fs.createReadStream('large.rar').toWebStream()
-   * const result = await drive115.upload.upload({
+   * const stream = Readable.toWeb(fs.createReadStream('large.rar')) as ReadableStream<Uint8Array>
+   * const streamResult = await drive115.upload.upload({
    *   file: stream,
    *   filename: 'large.rar',
    *   userid: '100000001',
    *   target: uploadTarget(1, 0),
    *   filesize: fs.statSync('large.rar').size,
    * })
-   * // result.data.file_id, result.data.pick_code, result.data.sha1
+   * // streamResult.data.file_id, streamResult.data.pick_code, streamResult.data.sha1
    * ```
    */
   async upload(params: Req.UploadFile, signal?: AbortSignal): Promise<Res.SampleCompleteUpload> {
