@@ -23,6 +23,7 @@ function mount() {
   const store = reactive({
     nav: { area: 'all', cid: '42' },
     active: true,
+    items: [{ ...inbox, fc: 0 }],
     refreshing: false,
     isSearch: false,
     query: { tags: '' },
@@ -147,4 +148,15 @@ it('文件列表刷新完成后侧栏在点击入口前回读改名后的全局�
   store.refreshing = false
   await vi.waitFor(() => expect(side.preview.value?.label).toBe('全部文件 / 归档'))
   expect(upload).not.toHaveBeenCalled()
+})
+
+it('当前列表移除默认目录后立即重验侧栏，不清除保存的偏好', async () => {
+  const key = '115Master_transfer_directory:101'
+  localStorage.setItem(key, inbox.cid)
+  const { side, store } = mount()
+  await vi.waitFor(() => expect(side.preview.value?.cid).toBe(inbox.cid))
+  files.mockResolvedValueOnce({ state: false, message: '目录已被删除' })
+  store.items = []
+  await vi.waitFor(() => expect(side.preview.value).toBeNull())
+  expect(localStorage.getItem(key)).toBe(inbox.cid)
 })

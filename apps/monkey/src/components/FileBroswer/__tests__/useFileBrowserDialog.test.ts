@@ -164,3 +164,17 @@ it.each(['save', 'upload'] as const)('%s 禁止确认无写入权限、路径尚
   expect(options.onConfirm()).toBe(false)
   await expect(result).resolves.toBe(false)
 })
+
+it.each(['save', 'upload'] as const)('横屏 %s 选择器可收起单页分页条，多页仍可翻页', async (intent) => {
+  const result = useFileBrowserDialog().pick({ intent, transfer: true, initialCid: '0' })
+  const options = mocks.modal.open.mock.calls[0]![0]
+  const browser = (options.content().children as VNode[])[0]!
+  browser.props!.mode.value = 'pagination'
+  browser.props!.size.value = 30
+  const pagination = () => (options.actions().children as VNode[]).find(node => node?.props && 'data-file-browser-pagination' in node.props)
+  browser.props!.total.value = 6
+  expect(pagination()?.props?.['data-single-page']).toBe(true)
+  browser.props!.total.value = 31
+  expect(pagination()?.props?.['data-single-page']).toBe(false)
+  await result
+})
