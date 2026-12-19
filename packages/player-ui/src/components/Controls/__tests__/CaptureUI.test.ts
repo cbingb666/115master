@@ -496,7 +496,7 @@ describe('player capture UI', () => {
     expect(bubbled).toEqual([' ', 'Escape', 'x'])
   })
 
-  it('dynamically derives ProgressBar thumbnail bottomClearance from clipToolbarHeight and resets on exit', async () => {
+  it('applies compact handle-badge bottomClearance in clip mode without inflating by top toolbar height and resets on exit', async () => {
     const { ctx, clipModeActive } = createMockContext()
     const toolbarHeight = ctx.controls.clipToolbarHeight as unknown as ReturnType<typeof shallowRef<number>>
     clipModeActive.value = true
@@ -506,11 +506,7 @@ describe('player capture UI', () => {
     await nextTick()
 
     const previewWrapper = host.querySelector<HTMLElement>('[data-app-player-thumbnail]')!.parentElement!
-    expect(previewWrapper.style.transform).toContain('calc(-100% - 140px)')
-
-    toolbarHeight.value = 86
-    await nextTick()
-    expect(previewWrapper.style.transform).toContain('calc(-100% - 98px)')
+    expect(previewWrapper.style.transform).toContain('calc(-100% - 12px)')
 
     clipModeActive.value = false
     await nextTick()
@@ -573,5 +569,114 @@ describe('player capture UI', () => {
 
     expect(capture.gifPreset.value).toBe('clear')
     expect(optionsBtn.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('clamps CaptureRangeBar handles inside track bounds at 0% and 100% and uses semantic muted text on result card', async () => {
+    const { ctx, clipRange, resultCard } = createMockContext()
+    clipRange.value = { start: 0, end: 100 }
+    resultCard.value = {
+      id: 1,
+      kind: 'screenshot',
+      blob: new Blob(['x'], { type: 'image/png' }),
+      blobUrl: 'blob:test',
+      filename: 'demo.png',
+      width: 1920,
+      height: 1080,
+      mediaTime: 12,
+      autoSaved: false,
+      note: '已保存',
+    }
+    const host = mountWithContext(ctx, () => h('div', [h(CaptureRangeBar), h(CaptureResultCard)]))
+    await nextTick()
+
+    const startHandle = host.querySelector<HTMLElement>('[data-app-capture-handle="start"]')!
+    const endHandle = host.querySelector<HTMLElement>('[data-app-capture-handle="end"]')!
+    expect(startHandle.style.getPropertyValue('--capture-handle-pos')).toBe('0%')
+    expect(endHandle.style.getPropertyValue('--capture-handle-pos')).toBe('100%')
+    expect(startHandle.className).toContain('left-[clamp(9px,var(--capture-handle-pos),calc(100%-9px))]')
+    expect(endHandle.className).toContain('left-[clamp(9px,var(--capture-handle-pos),calc(100%-9px))]')
+    expect(startHandle.className).toContain('before:-left-[3px]')
+    expect(endHandle.className).toContain('before:-right-[3px]')
+
+    const filename = host.querySelector<HTMLElement>('[data-app-capture-filename]')!
+    const note = host.querySelector<HTMLElement>('[data-app-capture-note]')!
+    expect(filename.className).toContain('ui-text-muted')
+    expect(note.className).toContain('ui-text-muted')
+  })
+
+  it('positions CaptureClipToolbar at the top safe area with downward popups and validation below the capsule', async () => {
+    const { ctx, clipRange, clipFormat } = createMockContext()
+    clipRange.value = { start: 10, end: 30 }
+    clipFormat.value = 'gif'
+
+    const host = mountWithContext(ctx, () => h(CaptureClipToolbar))
+    await nextTick()
+
+    const toolbar = host.querySelector<HTMLElement>('[data-app-capture-clip-toolbar]')!
+    expect(toolbar.className).toContain('top-4')
+    expect(toolbar.style.transform).toContain('--x-player-safe-area-top')
+    expect(ctx.controls.clipToolbarRef.value).toBe(toolbar)
+
+    const capsule = toolbar.querySelector<HTMLElement>('[data-app-capture-toolbar-capsule]')!
+    const validation = toolbar.querySelector<HTMLElement>('[data-app-capture-validation]')!
+    expect(capsule.compareDocumentPosition(validation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    host.querySelector<HTMLButtonElement>('[data-app-capture-options]')!.click()
+    await nextTick()
+    const optionsPopup = document.querySelector<HTMLElement>('[data-ui-popup][aria-label="截取参数与来源"]')!
+    expect(optionsPopup.getAttribute('data-ui-popup-placement')).toBe('bottom-end')
+
+    host.querySelector<HTMLButtonElement>('[data-app-capture-point="start"]')!.click()
+    await nextTick()
+    const nudgePopup = document.querySelector<HTMLElement>('[data-ui-popup][aria-label="微调 A 点时间"]')!
+    expect(nudgePopup.getAttribute('data-ui-popup-placement')).toBe('bottom')
+  })
+
+  it('positions CaptureResultCard at top-right below header safe area and yields to top clip toolbar or status dock', async () => {
+    const { ctx, clipModeActive, task, resultCard } = createMockContext()
+    const toolbarHeight = ctx.controls.clipToolbarHeight as unknown as ReturnType<typeof shallowRef<number>>
+    toolbarHeight.value = 44
+    resultCard.value = {
+      id: 1,
+      kind: 'screenshot',
+      blob: new Blob(['x'], { type: 'image/png' }),
+      blobUrl: 'blob:top-right',
+      filename: 'demo.png',
+      width: 1920,
+      height: 1080,
+      mediaTime: 12,
+      autoSaved: false,
+    }
+
+    const host = mountWithContext(ctx, () => h('div', [
+      h(ControlBar, null, { actions: () => h('button', { type: 'button' }, '离线任务') }),
+      h(CaptureResultCard),
+    ]))
+    await nextTick()
+
+    const card = host.querySelector<HTMLElement>('[data-app-capture-result-card="screenshot"]')!
+    expect(card.style.top).toContain('--x-player-safe-area-top')
+    expect(card.style.bottom).toBe('')
+
+    /** 结果卡在右上角时，底栏右侧任务操作不被误隐藏且底栏不再挂载 A-B 工具栏。 */
+    const actions = host.querySelector<HTMLElement>('[role="group"][aria-label="文件任务操作"]')!
+    expect(actions.closest('.invisible')).toBeNull()
+
+    clipModeActive.value = true
+    await nextTick()
+    expect(host.querySelector('[data-app-capture-clip-toolbar]')).toBeNull()
+    expect(card.style.top).toContain('+ 52px')
+
+    task.value = {
+      kind: 'recording-gif',
+      startedAt: 0,
+      startMediaTime: 5,
+      elapsedMs: 1000,
+      maxDurationMs: 10_000,
+      frameCount: 10,
+      preset: 'standard',
+    }
+    await nextTick()
+    expect(card.style.top).toContain('+ 100px')
   })
 })

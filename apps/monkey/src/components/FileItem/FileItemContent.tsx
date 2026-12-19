@@ -223,31 +223,26 @@ const FileItemContent = defineComponent({
         <div
           class="
           flex-1
-          group-data-[view-type=card]:grid
+          group-data-[view-type=card]:flex
           group-data-[view-type=card]:min-w-0
-          group-data-[view-type=card]:grid-cols-[1fr_auto]
-          group-data-[view-type=card]:grid-rows-[auto_1fr_auto]
-          group-data-[view-type=card]:gap-x-1 group-data-[view-type=card]:gap-y-0.5 group-data-[view-type=card]:p-3
-          group-data-[view-type=list]:flex group-data-[view-type=list]:min-w-0 group-data-[view-type=list]:flex-col
+          group-data-[view-type=card]:flex-col
+          group-data-[view-type=card]:p-3
+          group-data-[view-type=list]:flex
+          group-data-[view-type=list]:min-w-0
+          group-data-[view-type=list]:flex-col @max-[42rem]/files:group-data-[view-type=card]:px-2 @max-[42rem]/files:group-data-[view-type=card]:py-2.5
           @min-[42rem]/files:group-data-[view-type=list]:flex-row @min-[42rem]/files:group-data-[view-type=list]:items-center @min-[42rem]/files:group-data-[view-type=list]:gap-4
         "
         >
-          <div class="contents group-data-[view-type=list]:flex group-data-[view-type=list]:min-w-0 group-data-[view-type=list]:flex-1 group-data-[view-type=list]:flex-col">
+          <div class="flex min-w-0 flex-col group-data-[view-type=list]:flex-1">
             {/* 文件名区域 */}
-            <span
-              class="
-              relative min-w-0 text-left
-              group-data-[view-type=card]:col-span-2 group-data-[view-type=card]:row-start-1
-              group-data-[view-type=list]:flex group-data-[view-type=list]:flex-col
-            "
-            >
+            <span class="relative flex min-w-0 flex-col text-left">
               {/* 文件名 */}
               {slots.name?.({ content: filename() }) ?? filename()}
               {!props.pathSelect && <AvNumberDebug class="block" filename={props.data.n} />}
             </span>
 
             {hasMetadata && (
-              <span class="group-data-[view-type=card]:col-span-2 group-data-[view-type=card]:row-start-2 group-data-[view-type=card]:mt-1.5 group-data-[view-type=card]:self-start group-data-[view-type=list]:mt-1.5">{tags(statusContent)}</span>
+              <span class="mt-1.5 self-start">{tags(statusContent)}</span>
             )}
           </div>
 
@@ -255,6 +250,13 @@ const FileItemContent = defineComponent({
             <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 @min-[42rem]/files:grid @min-[42rem]/files:shrink-0 @min-[42rem]/files:grid-cols-[6rem_9rem] @min-[42rem]/files:gap-x-4">
               {props.data.s ? filesize('shrink-0 text-xs @min-[42rem]/files:col-start-1 @min-[42rem]/files:text-sm') : null}
               {timestamp('truncate text-xs whitespace-nowrap @min-[42rem]/files:col-start-2 @min-[42rem]/files:w-full @min-[42rem]/files:text-right @min-[42rem]/files:text-sm')}
+            </div>
+          )}
+
+          {props.viewType === 'card' && (props.data.t || props.data.s) && (
+            <div class="ui-text-muted mt-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 pt-1.5 text-xs leading-[18px] tabular-nums">
+              {props.data.t ? timestamp('truncate whitespace-nowrap') : null}
+              {props.data.s ? filesize('ml-auto') : null}
             </div>
           )}
         </div>

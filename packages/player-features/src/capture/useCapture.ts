@@ -941,6 +941,7 @@ export function useCapture(options: UseCaptureOptions): CaptureContext {
     clipLooping.value = false
     clipDraggingHandle.value = null
     clipDragTime.value = null
+    dismissResultCard()
     clipModeActive.value = true
     options.wakeControls()
   }

@@ -16,6 +16,7 @@ const FORMAT_OPTIONS: readonly { value: CaptureClipFormat, label: string }[] = [
 
 const NUDGE_STEPS = [-1, -0.2, 0.2, 1] as const
 const NUDGE_POPUP_GAP = PLAYER_CONTROL_PANEL_GAP + 6
+const SELECTED_OPTION_CLASS = 'bg-primary/14 font-semibold text-[color-mix(in_oklab,var(--color-primary)_68%,var(--color-base-content))]'
 
 function stopSegmentedArrowShortcut(event: KeyboardEvent) {
   if (event.altKey || event.ctrlKey || event.metaKey)
@@ -37,7 +38,7 @@ export default defineComponent({
   name: 'CaptureClipToolbar',
 
   setup() {
-    const { capture, shortcuts } = usePlayerContext()
+    const { capture, controls, shortcuts } = usePlayerContext()
 
     const toolbarCapsuleRef = shallowRef<HTMLElement>()
     const startAnchor = shallowRef<HTMLElement>()
@@ -123,7 +124,7 @@ export default defineComponent({
               activeNudge.value = null
           }}
           anchor={anchor}
-          placement="top"
+          placement="bottom"
           gap={NUDGE_POPUP_GAP}
           aria-label={isStart ? '微调 A 点时间' : '微调 B 点时间'}
           material="none"
@@ -182,7 +183,7 @@ export default defineComponent({
       if (capture.clipFormat.value === 'gif') {
         return (
           <div class="flex flex-col gap-1 p-2">
-            <div class="px-2 py-1 text-xs font-semibold opacity-65">GIF 画质预设</div>
+            <div class="ui-text-muted px-2 py-1 text-xs font-semibold">GIF 画质预设</div>
             <div role="radiogroup" aria-label="GIF 画质预设" class="flex flex-col gap-0.5">
               {GIF_QUALITY_PRESET_LIST.map((preset) => {
                 const selected = capture.gifPreset.value === preset.key
@@ -194,14 +195,14 @@ export default defineComponent({
                     aria-checked={selected}
                     class={[
                       'hover:bg-base-content/10 flex min-h-8.5 w-full cursor-pointer items-center justify-between rounded-lg px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current',
-                      selected && 'bg-primary/18 text-primary font-semibold',
+                      selected && SELECTED_OPTION_CLASS,
                     ]}
                     onClick={(event: MouseEvent) => selectGifPreset(preset.key as GifQualityPreset, event)}
                     onKeydown={stopControlActivationShortcut}
                     onKeyup={stopControlActivationShortcut}
                   >
                     <span>{preset.label}</span>
-                    <span class="ui-font-time opacity-70">{preset.detail}</span>
+                    <span class="ui-font-time ui-text-muted font-normal">{preset.detail}</span>
                   </button>
                 )
               })}
@@ -231,7 +232,7 @@ export default defineComponent({
 
       return (
         <div class="flex flex-col gap-1 p-2">
-          <div class="px-2 py-1 text-xs font-semibold opacity-65">导出方式与画质</div>
+          <div class="ui-text-muted px-2 py-1 text-xs font-semibold">导出方式与画质</div>
           {active.kind === 'unsupported'
             ? (
                 <div class="mx-1 mb-1 space-y-2 rounded-lg bg-[color-mix(in_oklab,var(--color-warning)_var(--x-player-warning-fill),transparent)] p-2.5 text-xs text-(--x-player-warning-fg)">
@@ -267,14 +268,14 @@ export default defineComponent({
                         title={option.detail}
                         class={[
                           'hover:bg-base-content/10 flex min-h-8.5 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current',
-                          selected && 'bg-primary/18 text-primary font-semibold',
+                          selected && SELECTED_OPTION_CLASS,
                         ]}
                         onClick={(event: MouseEvent) => selectClipSource(option.source.url, event)}
                         onKeydown={stopControlActivationShortcut}
                         onKeyup={stopControlActivationShortcut}
                       >
                         <span class="truncate">{modeLabel}</span>
-                        <span class="ui-font-time shrink-0 opacity-70">{qualityLabel}</span>
+                        <span class="ui-font-time ui-text-muted shrink-0 font-normal">{qualityLabel}</span>
                       </button>
                     )
                   })}
@@ -286,22 +287,14 @@ export default defineComponent({
 
     return () => {
       const validation = capture.clipValidation.value
+      const dockOffset = capture.hasActiveDock.value ? ' + 48px' : ''
       return (
         <div
+          ref={controls.clipToolbarRef}
           data-app-capture-clip-toolbar=""
-          class="pointer-events-none flex max-w-full flex-col items-center gap-1.5 pb-3"
+          class="ui-z-elevated pointer-events-none absolute inset-x-4 top-4 flex flex-col items-center gap-1.5 transition-transform duration-200 ease-[var(--ui-ease-move)] motion-reduce:transition-none"
+          style={{ transform: `translateY(calc(max(0px, calc(var(--x-player-safe-area-top, 0px) - 0.75rem))${dockOffset}))` }}
         >
-          {validation.message && !hasOpenPopover.value && (
-            <div
-              data-app-capture-validation={validation.severity}
-              role="status"
-              class="ui-surface-floating pointer-events-auto inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-(--x-player-warning-fg)"
-            >
-              <Icon name={I.TOAST_WARNING} size="sm" class="shrink-0" aria-hidden="true" />
-              <span class="truncate">{validation.message}</span>
-            </div>
-          )}
-
           <div
             ref={toolbarCapsuleRef}
             data-app-capture-toolbar-capsule=""
@@ -445,6 +438,17 @@ export default defineComponent({
             </Button>
           </div>
 
+          {validation.message && !hasOpenPopover.value && (
+            <div
+              data-app-capture-validation={validation.severity}
+              role="status"
+              class="ui-surface-floating pointer-events-auto inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium text-(--x-player-warning-fg)"
+            >
+              <Icon name={I.TOAST_WARNING} size="sm" class="shrink-0" aria-hidden="true" />
+              <span class="truncate">{validation.message}</span>
+            </div>
+          )}
+
           {renderNudgePopup('start', startAnchor.value)}
           {renderNudgePopup('end', endAnchor.value)}
 
@@ -453,7 +457,7 @@ export default defineComponent({
             open={optionsOpen.value}
             onUpdate:open={value => optionsOpen.value = value}
             anchor={toolbarCapsuleRef.value}
-            placement="top-end"
+            placement="bottom-end"
             gap={PLAYER_CONTROL_PANEL_GAP}
             aria-label="截取参数与来源"
             material="none"

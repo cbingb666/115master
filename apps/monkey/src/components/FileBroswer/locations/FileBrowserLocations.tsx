@@ -147,7 +147,7 @@ const FileBrowserLocations = defineComponent({
                   aria-label={opened.value.includes(group.key)
                     ? `收起${group.label}目录`
                     : `显示其余 ${group.items.length - 10} 个${group.label}目录`}
-                  class="bg-base-content/5 text-base-content/60 hover:bg-base-content/10 hover:text-base-content focus-visible:ring-primary flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                  class="bg-base-content/5 ui-text-muted hover:bg-base-content/10 hover:text-base-content focus-visible:ring-primary flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
                   onClick={() => toggle(group.key)}
                 >
                   <Icon
@@ -202,7 +202,7 @@ const FileBrowserLocations = defineComponent({
                       aria-label={opened.value.includes(group.key)
                         ? `收起${group.label}目录`
                         : `显示其余 ${group.items.length - 10} 个${group.label}目录`}
-                      class="text-base-content/60 hover:bg-base-content/5 hover:text-base-content focus-visible:ring-primary flex h-9 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                      class="ui-text-muted hover:bg-base-content/5 hover:text-base-content focus-visible:ring-primary flex h-9 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
                       onClick={() => toggle(group.key)}
                     >
                       <Icon

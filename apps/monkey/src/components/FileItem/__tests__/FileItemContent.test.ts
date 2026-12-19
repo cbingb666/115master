@@ -86,11 +86,16 @@ describe('fileItemContent search names', () => {
     expect(cardName.querySelector('mark')?.textContent).toBe('BluRay')
   })
 
-  it('普通卡片不渲染隐藏的时间和大小，搜索卡片保留这两项', () => {
+  it('普通卡片与搜索卡片均展示时间和大小，文件夹仅展示时间', () => {
     const data = { fc: 1, n: '旅行.mp4', t: '2024-01-02 03:04', s: '1024' } as Share.Entity.FilesItem
+    const folder = { fc: 0, n: '旅行相册', t: '2024-01-02 03:04' } as Share.Entity.FilesItem
     const card = render(data, false, '', 'card')
+    const folderCard = render(folder, false, '', 'card')
     const search = render(data, true, '', 'card')
-    expect(card.querySelector('[data-tip="创建时间"], .app-font-file-size')).toBeNull()
+    expect(card.querySelector('[data-tip="创建时间"]')).not.toBeNull()
+    expect(card.querySelector('.app-font-file-size')?.textContent).toBe('1 KB')
+    expect(folderCard.querySelector('[data-tip="创建时间"]')).not.toBeNull()
+    expect(folderCard.querySelector('.app-font-file-size')).toBeNull()
     expect(search.querySelector('[data-tip="创建时间"]')).not.toBeNull()
     expect(search.querySelector('.app-font-file-size')).not.toBeNull()
   })

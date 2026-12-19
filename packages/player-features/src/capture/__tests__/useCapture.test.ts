@@ -258,6 +258,14 @@ describe('useCapture state machine', () => {
     expect(capture.clipModeActive.value).toBe(true)
     expect(capture.clipRange.value).toEqual({ start: 30, end: 40 })
 
+    // 进入 A-B 模式应自动关闭残留的截图结果卡并释放 blob URL。
+    capture.exitClipMode()
+    await capture.screenshot()
+    expect(capture.resultCard.value).not.toBeNull()
+    capture.toggleClipMode()
+    expect(capture.clipModeActive.value).toBe(true)
+    expect(capture.resultCard.value).toBeNull()
+
     const exportPromise = capture.exportClip()
     // 点击导出后立即退出 A-B 选区模式恢复观影。
     expect(capture.clipModeActive.value).toBe(false)

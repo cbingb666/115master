@@ -38,6 +38,7 @@ function mount(options?: { controlsVisible?: boolean, withControlBar?: boolean }
   const clipDraggingHandle = shallowRef<'start' | 'end' | null>(null)
   const clipDragTime = shallowRef<number | null>(null)
   const clipToolbarRef = shallowRef<HTMLDivElement | null>(null)
+  const resultCard = shallowRef<unknown>(null)
   const isPip = shallowRef(false)
   const isDragging = shallowRef(false)
   const isPreviewVisible = shallowRef(false)
@@ -141,7 +142,7 @@ function mount(options?: { controlsVisible?: boolean, withControlBar?: boolean }
           clipModeActive,
           clipDraggingHandle,
           clipDragTime,
-          resultCard: shallowRef(null),
+          resultCard,
         },
         fullscreen: { isFullscreen: ref(false), toggleFullscreen: vi.fn() },
         popupActive: ref(false),
@@ -191,6 +192,7 @@ function mount(options?: { controlsVisible?: boolean, withControlBar?: boolean }
     clipDraggingHandle,
     clipDragTime,
     clipToolbarRef,
+    resultCard,
     isPip,
     isDragging,
     isPreviewVisible,
@@ -527,7 +529,7 @@ it('seekHint 与 Loading 样式均将 @variant motion-reduce 嵌套在选择器�
   expect(seekHintCss).toMatch(/\.seek-hint-pill\[data-fading='true'\][\s\S]*animation:\s*none/)
 })
 
-it('a-B 片段截取模式下快进胶囊抬升至工具栏上方，拖拽选区手柄时自动隐藏避免与缩略图重叠', async () => {
+it('a-B 片段截取模式下快进胶囊紧贴进度条上方不随顶部工具栏抬升，拖拽选区手柄时自动隐藏避免与缩略图重叠', async () => {
   const { host, controlsVisible, progressBarWrapperRef, clipModeActive, clipDraggingHandle, clipDragTime, clipToolbarRef } = mount({ controlsVisible: true })
   vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1280, 720))
 
@@ -542,7 +544,7 @@ it('a-B 片段截取模式下快进胶囊抬升至工具栏上方，拖拽选区
   progressBarWrapperRef.value = wrapper
 
   const toolbar = document.createElement('div')
-  vi.spyOn(toolbar, 'getBoundingClientRect').mockReturnValue(new DOMRect(360, 580, 560, 44))
+  vi.spyOn(toolbar, 'getBoundingClientRect').mockReturnValue(new DOMRect(360, 92, 560, 44))
   clipToolbarRef.value = toolbar
   clipModeActive.value = true
   controlsVisible.value = true
@@ -551,12 +553,47 @@ it('a-B 片段截取模式下快进胶囊抬升至工具栏上方，拖拽选区
   await press('ArrowRight')
   const pill = host.querySelector<HTMLElement>('[data-app-player-seek-hint]')
   expect(pill).not.toBeNull()
-  // 工具栏顶边 580，底边 720 -> 720 - 580 + 10 = 150px，确保位于 A-B 工具栏上方且留 10px 间距
-  expect(pill?.parentElement?.style.bottom).toBe('150px')
+  // 进度条顶边 644，底边 720 -> 720 - 644 + 10 = 86px，保持紧贴进度条上方不被顶部 A-B 工具栏顶飞
+  expect(pill?.parentElement?.style.bottom).toBe('86px')
 
   // 拖拽 A-B 选区手柄时隐藏快进胶囊，避免与进度条缩略图预览重叠
   clipDraggingHandle.value = 'start'
   clipDragTime.value = 100
   await nextTick()
   expect(host.querySelector('[data-app-player-seek-hint]')).toBeNull()
+})
+
+it('截图结果卡可见且播放头在末尾时，快进胶囊仍自然贴合播放头与右安全边距而不向左偏移', async () => {
+  const { host, core, controlsVisible, progressBarWrapperRef, resultCard } = mount({ controlsVisible: true })
+  vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1280, 720))
+
+  const wrapper = document.createElement('div')
+  const track = document.createElement('div')
+  const value = document.createElement('div')
+  value.setAttribute('data-app-player-progress-value', '')
+  track.appendChild(value)
+  wrapper.appendChild(track)
+  vi.spyOn(wrapper, 'getBoundingClientRect').mockReturnValue(new DOMRect(24, 628, 1232, 40))
+  vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(24, 644, 1232, 8))
+  progressBarWrapperRef.value = wrapper
+
+  const card = document.createElement('aside')
+  card.setAttribute('data-app-capture-result-card', 'screenshot')
+  host.appendChild(card)
+  vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(new DOMRect(988, 92, 268, 224))
+  resultCard.value = { id: 1, kind: 'screenshot' }
+  core.currentTime = core.duration
+  controlsVisible.value = true
+  await nextTick()
+
+  await press('ArrowRight')
+  const pill = host.querySelector<HTMLElement>('[data-app-player-seek-hint]')!
+  expect(pill).not.toBeNull()
+  vi.spyOn(pill, 'offsetWidth', 'get').mockReturnValue(134)
+  vi.spyOn(pill, 'offsetHeight', 'get').mockReturnValue(28)
+  await press('ArrowRight')
+
+  // 1280 - 12 - 134 = 1134px，贴合最右侧播放头，bottom 紧贴进度条上方 86px
+  expect(pill.parentElement?.style.transform).toBe('translate3d(1134px, 0, 0)')
+  expect(pill.parentElement?.style.bottom).toBe('86px')
 })

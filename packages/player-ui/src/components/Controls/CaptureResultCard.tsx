@@ -10,7 +10,7 @@ import { Button } from '@115master/ui'
 import { computed, defineComponent, onUnmounted, shallowRef, Transition, watch } from 'vue'
 import { usePlayerContext } from '../../hooks/usePlayerProvide'
 import { I, Icon } from '../../icons'
-import { isKeyboardFocusTarget, PLAYER_CONTROL_PANEL_GAP, STOP_CONTROL_ACTIVATION_KEYS } from './PlayerControlSurface'
+import { isKeyboardFocusTarget, STOP_CONTROL_ACTIVATION_KEYS } from './PlayerControlSurface'
 
 export default defineComponent({
   name: 'CaptureResultCard',
@@ -107,11 +107,12 @@ export default defineComponent({
       clearCopiedResetTimer()
     })
 
-    const bottomOffset = computed(() => {
-      if (!controls.visible.value)
-        return '24px'
-      const transportOffset = controls.lastBottomControlOffsets.value.transport
-      return `${Math.max(24, transportOffset + PLAYER_CONTROL_PANEL_GAP)}px`
+    const topOffset = computed(() => {
+      const extraOffset = (capture.hasActiveDock.value ? 48 : 0)
+        + (capture.clipModeActive.value ? Math.ceil(controls.clipToolbarHeight?.value || 48) + 8 : 0)
+      if (extraOffset > 0)
+        return `calc(max(16px, calc(var(--x-player-safe-area-top, 0px) + 4px)) + ${extraOffset}px)`
+      return 'max(16px, calc(var(--x-player-safe-area-top, 0px) + 4px))'
     })
 
     return () => {
@@ -122,15 +123,15 @@ export default defineComponent({
         <Transition
           enterActiveClass="transition-[opacity,transform] duration-200 ease-[var(--ui-ease-enter)] motion-reduce:transition-none"
           leaveActiveClass="transition-[opacity,transform] duration-180 ease-[var(--ui-ease-exit)] motion-reduce:transition-none"
-          enterFromClass="opacity-0 translate-y-2 scale-95"
-          leaveToClass="opacity-0 translate-y-2 scale-95"
+          enterFromClass="opacity-0 -translate-y-2 scale-95"
+          leaveToClass="opacity-0 -translate-y-2 scale-95"
         >
           {item && (
             <aside
               data-app-capture-result-card={item.kind}
               aria-label={item.kind === 'screenshot' ? '截图预览' : 'GIF 预览'}
-              class="ui-surface-floating ui-z-elevated absolute right-6 flex w-[268px] max-w-[calc(100%-24px)] flex-col gap-2 rounded-2xl p-2.5 transition-[bottom] duration-200 ease-[var(--ui-ease-move)] @max-[48rem]/player:right-3 motion-reduce:transition-none"
-              style={{ bottom: bottomOffset.value }}
+              class="ui-surface-floating ui-z-elevated absolute right-6 flex w-[268px] max-w-[calc(100%-24px)] flex-col gap-2 rounded-2xl p-2.5 transition-[top] duration-200 ease-[var(--ui-ease-move)] @max-[48rem]/player:right-3 @max-[38rem]/player:w-[228px] motion-reduce:transition-none"
+              style={{ top: topOffset.value }}
               onMouseenter={() => handleInteractStart('hover')}
               onMouseleave={() => handleInteractEnd('hover')}
               onFocusin={(event: FocusEvent) => {
@@ -175,7 +176,7 @@ export default defineComponent({
 
               <div class="min-w-0 space-y-0.5 px-0.5">
                 <p
-                  class="truncate text-xs opacity-70"
+                  class="ui-text-muted truncate text-xs"
                   title={item.filename}
                   data-app-capture-filename=""
                 >
@@ -183,7 +184,7 @@ export default defineComponent({
                 </p>
                 {noteText && (
                   <p
-                    class={['truncate text-[11px]', copyFailed.value ? 'text-(--x-player-warning-fg)' : 'opacity-55']}
+                    class={['truncate text-[11px]', copyFailed.value ? 'text-(--x-player-warning-fg)' : 'ui-text-muted']}
                     data-app-capture-note=""
                   >
                     {noteText}

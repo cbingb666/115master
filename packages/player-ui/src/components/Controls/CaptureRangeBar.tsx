@@ -122,6 +122,11 @@ export default defineComponent({
       const percent = isStart ? startPercent.value : endPercent.value
       const value = isStart ? capture.clipRange.value.start : capture.clipRange.value.end
       const dragging = capture.clipDraggingHandle.value === side
+      const hitAreaClass = percent <= 2
+        ? 'before:-left-[3px] before:-right-3'
+        : percent >= 98
+          ? 'before:-left-3 before:-right-[3px]'
+          : 'before:-inset-x-2.5 @max-[48rem]/player:before:-inset-x-3'
       return (
         <div
           role="slider"
@@ -134,11 +139,12 @@ export default defineComponent({
           aria-valuenow={value}
           aria-valuetext={formatTimeWithTenths(value)}
           class={[
-            'bg-primary ui-z-raised pointer-events-auto absolute top-1/2 flex h-6 w-3 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center rounded-[5px] border-[1.5px] border-white/95 shadow-[0_2px_10px_rgb(0_0_0/0.55)] transition-transform duration-120 ease-[var(--ui-ease-standard)] select-none hover:scale-108 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none',
-            'before:absolute before:-inset-x-2.5 before:-inset-y-1.5 before:content-[""] @max-[48rem]/player:before:-inset-x-3',
+            'bg-primary ui-z-raised pointer-events-auto absolute top-1/2 left-[clamp(9px,var(--capture-handle-pos),calc(100%-9px))] flex h-6 w-3 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center rounded-[5px] border-[1.5px] border-white/95 shadow-[0_2px_10px_rgb(0_0_0/0.55)] transition-transform duration-120 ease-[var(--ui-ease-standard)] select-none hover:scale-108 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none',
+            'before:absolute before:-inset-y-1.5 before:content-[""]',
+            hitAreaClass,
             dragging && 'scale-110',
           ]}
-          style={{ left: `${percent}%` }}
+          style={{ '--capture-handle-pos': `${percent}%` }}
           onPointerdown={(event: PointerEvent) => handlePointerDown(side, event)}
           onKeydown={(event: KeyboardEvent) => handleKeydown(side, event)}
         >

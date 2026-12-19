@@ -210,11 +210,7 @@ export default defineComponent({
       const rect = player.getBoundingClientRect()
       const wrapperRect = trackWrapper.value?.getBoundingClientRect()
       const trackWidth = wrapperRect ? Math.round(wrapperRect.width) : 0
-      const clipRect = !props.pip && capture?.clipModeActive.value
-        ? controls.clipToolbarRef?.value?.getBoundingClientRect()
-        : undefined
-      const clipHeight = clipRect ? Math.round(clipRect.height) : 0
-      return `${Math.round(rect.width)}x${Math.round(rect.height)}:${trackWidth}:${clipHeight}`
+      return `${Math.round(rect.width)}x${Math.round(rect.height)}:${trackWidth}`
     }
 
     function measureTrack(playerRect: DOMRect, pillHeight: number) {
@@ -235,13 +231,6 @@ export default defineComponent({
         const transportRect = controls.transportRef?.value?.getBoundingClientRect()
         if (transportRect && transportRect.width > 0 && wrapperRect.width < transportRect.width - 1)
           anchorTop = Math.min(barTop, transportRect.top)
-      }
-
-      // A-B 片段截取模式在进度条上方展示工具栏，顺势抬升至工具栏顶边之上避免重叠。
-      if (!props.pip && capture?.clipModeActive.value) {
-        const clipToolbarRect = controls.clipToolbarRef?.value?.getBoundingClientRect()
-        if (clipToolbarRect && clipToolbarRect.height > 0)
-          anchorTop = Math.min(anchorTop, clipToolbarRect.top)
       }
 
       const rawBottom = Math.max(immersiveBottom, Math.round(playerRect.bottom - anchorTop) + controlsGap)
@@ -329,7 +318,6 @@ export default defineComponent({
         viewport,
         trackWrapper,
         () => props.pip ? null : controls.transportRef?.value ?? null,
-        () => props.pip ? null : controls.clipToolbarRef?.value ?? null,
       ],
       (targets, _, onCleanup) => {
         const host = getHostWindow()
@@ -387,8 +375,6 @@ export default defineComponent({
         metrics,
         trackWrapper,
         () => rootProps.progressBarLayout,
-        () => props.pip ? false : Boolean(capture?.clipModeActive.value),
-        () => props.pip ? null : controls.clipToolbarRef?.value ?? null,
         () => props.pip ? props.pip.controlsVisible.value : controls.visible.value,
         () => feedback.value?.sequence,
       ],
