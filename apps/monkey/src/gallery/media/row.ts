@@ -38,6 +38,7 @@ export class PreviewRow<Meta> {
       meta: source?.meta,
       items: items.map(({ id, url, time }) => ({ id, url, time })),
       poster: this.poster,
+      posterId: source?.poster?.id,
       total: source?.confirmed ? Math.max(source.stills.length, items.length) : undefined,
       bad: new Set(this.bad),
       status,
@@ -67,13 +68,28 @@ export class PreviewRow<Meta> {
     this.stream = undefined
   }
 
+  rejectPicture(id: string) {
+    const item = this.items.find(picture => picture.id === id)
+    if (!this.source || this.bad.has(id) || item?.time !== undefined)
+      return
+    this.cancel()
+    this.bad.add(id)
+    if (item)
+      this.images.remove(item.url)
+    this.source = { ...this.source, stills: this.source.stills.filter(image => image.id !== id) }
+    if (!this.items.length && !this.source.stills.length)
+      this.source = undefined
+    if (this.status === 'done')
+      this.status = 'loading'
+  }
+
   retry() {
     if (this.retried || this.status !== 'failed')
       return
     this.retried = true
     this.status = 'loading'
     if (this.failed.length) {
-      this.targets = this.failed
+      this.targets = this.failed.concat(this.targets ?? [])
       this.failed = []
     }
     if (this.source?.status === 'unavailable')
@@ -123,7 +139,8 @@ export class PreviewRow<Meta> {
       signal.throwIfAborted()
       if (blob) {
         this.add({ id: still.id }, blob)
-        this.items.sort((a, b) => stills.findIndex(s => s.id === a.id) - stills.findIndex(s => s.id === b.id))
+        const order = (item: Picture) => item.time === undefined ? stills.findIndex(s => s.id === item.id) : stills.length
+        this.items.sort((a, b) => order(a) - order(b))
       }
       else {
         this.bad.add(still.id)
@@ -169,7 +186,7 @@ export class PreviewRow<Meta> {
       }
       catch (error) {
         ctx.signal.throwIfAborted()
-        if (error instanceof GalleryReadError && (error.code !== 'http' || [401, 403, 429].includes(error.status ?? 0)))
+        if (error instanceof GalleryReadError && (['budget', 'unsafe'].includes(error.code) || [401, 403, 429].includes(error.status ?? 0)))
           throw error
         this.failed.push(target)
       }

@@ -1,4 +1,4 @@
-import type { GalleryContext, GalleryImage, GalleryOptions, GalleryRow, GalleryViewport } from './types'
+import type { GalleryContext, GalleryImage, GalleryOptions, GalleryRow, GalleryState, GalleryViewport } from './types'
 import { GalleryImages, loadImage } from './images'
 import { GalleryBudget, GalleryPool } from './read'
 import { PreviewBatch, PreviewRow } from './row'
@@ -12,10 +12,13 @@ function sourceUrl(pickCode: string) {
 }
 
 export function createGalleryScheduler<Meta = unknown>({ update, sourceUrl: master = sourceUrl }: GalleryOptions<Meta>) {
-  const pool = new GalleryPool()
+  const retryAt = new Map<string, number>()
+  const pool = new GalleryPool(retryAt)
+  const explicit = new GalleryPool(retryAt)
   const images = new GalleryImages()
   const records = new Map<string, PreviewRow<Meta>>()
   const visible = new Map<string, PreviewRow<Meta>>()
+  const retained = new Map<string, GalleryState<Meta>>()
   const batches = new Map<string, PreviewBatch>()
   let directory = new AbortController()
   let current: GalleryViewport<Meta> | undefined
@@ -23,8 +26,9 @@ export function createGalleryScheduler<Meta = unknown>({ update, sourceUrl: mast
   let scrolling = false
   let disposed = false
 
-  function context(row: PreviewRow<Meta>, signal: AbortSignal): GalleryContext {
+  function context(row: PreviewRow<Meta>, turn: AbortSignal): GalleryContext {
     const scope = directory.signal
+    const signal = AbortSignal.any([scope, turn])
     const { first, extra } = row.batch
     const hasFirst = row.items.length > 0
     return {
@@ -34,8 +38,9 @@ export function createGalleryScheduler<Meta = unknown>({ update, sourceUrl: mast
       reduced: Boolean(current?.reduced),
       decode: run => pool.decode(signal, run),
       read: (request) => {
-        const shared = request.kind === 'directory' && request.signal
-        const supplement = hasFirst && (request.kind === 'still' || request.kind === 'segment')
+        /** 同目录配图的下载地址也由网盘目录接口提供，随对应剧照记账。 */
+        const supplement = hasFirst && ['still', 'segment', 'directory'].includes(request.kind)
+        const shared = !supplement && request.kind === 'directory' && request.signal
         return pool.read(request, supplement ? extra : first, row.input.id, shared ? scope : signal)
       },
     }
@@ -105,6 +110,8 @@ export function createGalleryScheduler<Meta = unknown>({ update, sourceUrl: mast
   function viewport(value: GalleryViewport<Meta>) {
     if (disposed)
       return
+    if (retained.size)
+      clear()
     const changed = value.scope !== current?.scope
     const inputs = new Map(value.rows.map(input => [rowKey(value.scope, input), input]))
     if (changed) {
@@ -112,8 +119,9 @@ export function createGalleryScheduler<Meta = unknown>({ update, sourceUrl: mast
       directory = new AbortController()
       scrolling = false
     }
-    const wait = changed || value.scrolled || value.rows.some(input =>
+    const added = value.rows.some(input =>
       (input.resolve || input.pickCode) && !visible.has(rowKey(value.scope, input)))
+    const wait = changed || value.scrolled || added
     const reduced = value.reduced && !current?.reduced
     current = value
     scrolling ||= value.scrolled
@@ -124,7 +132,7 @@ export function createGalleryScheduler<Meta = unknown>({ update, sourceUrl: mast
         visible.delete(key)
         remove(row)
       }
-      else if (reduced || (wait && row.items.length && row.running)) {
+      else if (reduced || (added && row.items.length && row.running)) {
         row.cancel()
       }
     }
@@ -156,24 +164,55 @@ export function createGalleryScheduler<Meta = unknown>({ update, sourceUrl: mast
     }
   }
 
-  function clear() {
+  function rejectPicture(id: string, picture: string) {
+    const row = [...visible.values()].find(item => item.input.id === id)
+    if (row) {
+      row.rejectPicture(picture)
+      update(id, row.snapshot())
+      pump()
+    }
+  }
+
+  /** 部分撤权只保留调用方确认仍有权限的可见内容，不触发替代查询。 */
+  function revoke(keep?: (id: string, state: GalleryState<Meta>) => GalleryState<Meta> | undefined) {
     clearTimeout(timer)
     timer = undefined
     current = undefined
     directory.abort()
-    for (const row of visible.values())
-      remove(row)
+    for (const row of visible.values()) {
+      row.visible = false
+      row.cancel()
+      retained.set(row.input.id, row.snapshot())
+    }
     visible.clear()
     records.clear()
     batches.clear()
-    images.clear()
+    const urls = new Set<string>()
+    for (const [id, prior] of retained) {
+      const state = keep?.(id, prior)
+      if (state) {
+        retained.set(id, state)
+        if (state.poster)
+          urls.add(state.poster)
+        for (const item of state.items)
+          urls.add(item.url)
+      }
+      else {
+        retained.delete(id)
+      }
+      update(id, state)
+    }
+    images.clear(urls)
+  }
+
+  function clear() {
+    revoke()
   }
 
   async function openImage(image: GalleryImage, signal: AbortSignal) {
     const active = AbortSignal.any([signal, directory.signal])
     active.throwIfAborted()
-    const explicit = new GalleryPool()
-    const budget = new GalleryBudget()
+    const budget = new GalleryBudget(32 * 1024 * 1024)
     const blob = await loadImage(image, {
       signal: active,
       read: request => explicit.read(request, budget, '', active),
@@ -184,7 +223,7 @@ export function createGalleryScheduler<Meta = unknown>({ update, sourceUrl: mast
     })
     active.throwIfAborted()
     if (!blob)
-      throw new Error('图片无法解码')
+      return null
     const url = images.put(blob, { visible: true }, () => {})
     active.addEventListener('abort', () => images.remove(url), { once: true })
     return url
@@ -194,6 +233,8 @@ export function createGalleryScheduler<Meta = unknown>({ update, sourceUrl: mast
     viewport,
     retry,
     openImage,
+    rejectPicture,
+    revoke,
     clear,
     dispose() {
       disposed = true

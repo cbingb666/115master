@@ -42,9 +42,16 @@ export class GalleryImages {
     entry.evict()
   }
 
-  clear() {
-    for (const url of this.entries.keys())
-      this.remove(url)
+  clear(keep = new Set<string>()) {
+    for (const [url, entry] of this.entries) {
+      if (keep.has(url)) {
+        entry.owner = { visible: true }
+        entry.evict = () => {}
+      }
+      else {
+        this.remove(url)
+      }
+    }
   }
 }
 

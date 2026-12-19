@@ -202,3 +202,55 @@ it('压缩图只淘汰未占用项，全部占用时停止', () => {
   expect(() => cache.put(new Blob(), { visible: true }, () => {})).toThrow('budget')
   cache.clear()
 })
+
+it('部分撤权只保留确认获准的画面，不自动替查，再次清除时释放剩余引用', async () => {
+  const revoke = vi.spyOn(URL, 'revokeObjectURL')
+  show([video('a', 2)])
+  await vi.advanceTimersByTimeAsync(150)
+  const stills = state('a')?.items.slice(0, 2)
+  scheduler.revoke((_id, previous) => ({ ...previous, items: previous.items.filter(item => item.time === undefined) }))
+  expect(state('a')?.items).toEqual(stills)
+  expect(revoke).toHaveBeenCalledTimes(3)
+  await vi.advanceTimersByTimeAsync(500)
+  expect(fetcher).toHaveBeenCalledTimes(2)
+  expect(openFrames).toHaveBeenCalledOnce()
+  scheduler.clear()
+  expect(revoke).toHaveBeenCalledTimes(5)
+  expect(state('a')).toBeUndefined()
+})
+
+it('第五张永久损坏时同源递补，主动看图不扣自动额度', async () => {
+  show([video('a', 12)])
+  await vi.advanceTimersByTimeAsync(150)
+  scheduler.rejectPicture('a', 'a4')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(state('a')?.items.map(item => item.id)).toEqual(['a0', 'a1', 'a2', 'a3', 'a5'])
+  expect(state('a')?.total).toBe(11)
+  const controller = new AbortController()
+  const revoke = vi.spyOn(URL, 'revokeObjectURL')
+  const url = await scheduler.openImage(picture('a6'), controller.signal)
+  expect(scheduler.budget()?.extra.received).toBe(25)
+  controller.abort()
+  expect(revoke).toHaveBeenCalledWith(url)
+})
+
+it('补图阶段的网盘配图取址和正文同轮，转码清单仍扣首轮', async () => {
+  const url = 'https://drive.example.test/file'
+  const stills = ['1', '2'].map(id => ({
+    id,
+    async load(ctx: GalleryContext) {
+      await ctx.read({ kind: 'directory', url, signal: ctx.signal })
+      return picture(id).load(ctx)
+    },
+  }))
+  vi.mocked(openFrames).mockImplementationOnce(async (_master, read) => {
+    await read({ url, kind: 'source' })
+    await read({ url, kind: 'playlist' })
+    return { duration: 100, capture, close }
+  })
+  show([{ ...video('a', 0), resolve: async () => ({ confirmed: true, stills }) }])
+  await vi.advanceTimersByTimeAsync(150)
+  expect(scheduler.budget()?.first.received).toBe(20)
+  expect(scheduler.budget()?.extra.received).toBe(10)
+  expect(state('a')?.items).toHaveLength(5)
+})

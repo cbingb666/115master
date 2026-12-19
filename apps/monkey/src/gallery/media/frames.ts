@@ -19,7 +19,7 @@ function playbackUrl(value: string, base: string) {
   if (import.meta.env.DEV && url.hostname === '127.0.0.1' && url.origin === globalThis.location?.origin)
     return url.href
   if (url.protocol !== 'https:' || url.username || url.password || url.port
-    || !/^(?:(?:[\w-]+\.)*115vod\.com|115\.com|v\.anxia\.com)$/.test(url.hostname)) {
+    || !/^(?:(?:[\w-]+\.)*115vod\.com|(?:cpats01\.)?115\.com|v\.anxia\.com)$/.test(url.hostname)) {
     throw new GalleryReadError('unsafe')
   }
   return url.href
@@ -50,7 +50,8 @@ async function transcode(master: string, read: GalleryRead) {
 
 /** 分片只在可见行的取样期间复用。交给解复用器的副本可能被转移。 */
 class GalleryHlsIO extends HlsIO {
-  private ranges = new Map<string, GalleryResponse>()
+  private lengths = new Map<string, number>()
+  private ranges = new Map<string, Promise<GalleryResponse>>()
 
   constructor(public read: GalleryRead) {
     super()
@@ -60,19 +61,28 @@ class GalleryHlsIO extends HlsIO {
     signal?.throwIfAborted()
     if (end === undefined || !this.info)
       throw new GalleryReadError('range')
-    const key = JSON.stringify([url, start, end])
-    let result = this.ranges.get(key)
-    if (!result) {
-      result = await this.read({ url: playbackUrl(url, this.info.url), signal, range: { start, end }, kind: 'segment' })
-      signal?.throwIfAborted()
-      this.ranges.set(key, result)
+    const total = this.lengths.get(url)
+    if (total !== undefined)
+      end = Math.min(end, total - 1)
+    const key = JSON.stringify([url, start])
+    let pending = this.ranges.get(key)
+    if (!pending) {
+      pending = this.read({ url: playbackUrl(url, this.info.url), signal, range: { start, end }, kind: 'segment' })
+      this.ranges.set(key, pending)
     }
+    const result = await pending
+    signal?.throwIfAborted()
+    const length = Number(result.headers.get('content-range')?.split('/')[1])
+    if (total !== undefined && total !== length)
+      throw new GalleryReadError('range')
+    this.lengths.set(url, length)
     return new Response(result.bytes, { status: result.status, headers: result.headers })
   }
 
   override destroy() {
     super.destroy()
     this.ranges.clear()
+    this.lengths.clear()
   }
 
   protected override async readPlaylist({ url }: HlsOpenOptions, signal: AbortSignal) {

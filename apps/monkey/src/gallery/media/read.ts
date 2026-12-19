@@ -34,8 +34,10 @@ export class GalleryBudget {
   received = 0
   reserved = 0
   tail = 0
+  constructor(readonly capacity = ROUND_BYTES) {}
+
   get remaining() {
-    return Math.max(0, ROUND_BYTES - this.received - this.reserved)
+    return Math.max(0, this.capacity - this.received - this.reserved)
   }
 }
 
@@ -62,7 +64,11 @@ function reservation({ kind, range, size, limit = ROUND_BYTES }: GalleryRequest,
 
 function expectedLength(response: Response, { range, size }: GalleryRequest, amount: number) {
   const { headers, status } = response
-  if (response.redirected || response.type === 'opaque' || !response.body)
+  if (response.redirected || response.type === 'opaque')
+    throw new GalleryReadError('unsafe')
+  if (!response.ok)
+    throw new GalleryReadError('http', status, headers.get('retry-after') ?? undefined)
+  if (!response.body)
     throw new GalleryReadError('unsafe')
   const raw = headers.get('content-length')
   const length = raw === null ? undefined : /^\d+$/.test(raw) ? Number(raw) : Number.NaN
@@ -97,6 +103,8 @@ export class GalleryPool {
   private paused = false
   private reduced = false
 
+  constructor(private retryAt = new Map<string, number>()) {}
+
   configure(paused: boolean, reduced: boolean) {
     this.paused = paused
     this.reduced = reduced
@@ -116,11 +124,23 @@ export class GalleryPool {
       signals.push(init.signal)
     const active = AbortSignal.any(signals)
     return this.schedule({ kind, video }, active, () => {
+      const origin = new URL(request.url).origin
+      const delay = (this.retryAt.get(origin) ?? 0) - Date.now()
+      if (delay > 0)
+        throw new GalleryReadError('http', 429, String(Math.ceil(delay / 1000)))
       const amount = reservation(request, budget)
       if (!amount)
         return
       budget.reserved += amount
-      return this.transfer(request, active, budget, amount)
+      return this.transfer(request, active, budget, amount).catch((error) => {
+        if (error instanceof GalleryReadError && error.status === 429) {
+          const value = error.retryAfter?.trim() ?? ''
+          const until = /^\d+$/.test(value) ? Date.now() + Number(value) * 1000 : Date.parse(value)
+          const retry = Number.isFinite(until) ? until : Date.now() + 30_000
+          this.retryAt.set(origin, Math.max(this.retryAt.get(origin) ?? 0, retry))
+        }
+        throw error
+      })
     })
   }
 
@@ -185,7 +205,7 @@ export class GalleryPool {
     const signal = AbortSignal.any([active, controller.signal])
     let left = amount
     let response: Response | undefined
-    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+    let reader: ReadableStreamDefaultReader<Uint8Array> | ReadableStreamBYOBReader | undefined
     try {
       const headers = new Headers(request.init?.headers)
       headers.delete('Range')
@@ -202,10 +222,28 @@ export class GalleryPool {
       })
       signal.throwIfAborted()
       const expected = expectedLength(response, request, amount)
-      reader = response.body!.getReader()
+      /** 真实网络响应必须支持调用方指定缓冲区，避免浏览器一次交付任意大小的尾块。 */
+      const body = response.body!
+      let next: () => Promise<ReadableStreamReadResult<Uint8Array>>
+      try {
+        if (response.url) {
+          const bounded = body.getReader({ mode: 'byob' })
+          reader = bounded
+          next = () => bounded.read(new Uint8Array(Math.min(64 * KiB, Math.max(1, left))))
+        }
+        else {
+          const local = body.getReader()
+          reader = local
+          next = () => local.read()
+        }
+      }
+      catch {
+        this.blocked.add(request.kind)
+        throw new GalleryReadError('unsafe')
+      }
       const chunks: Uint8Array[] = []
       while (true) {
-        const { done, value } = await reader.read()
+        const { done, value } = await next()
         if (done)
           break
         const used = Math.min(value.byteLength, left)

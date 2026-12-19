@@ -49,6 +49,7 @@ export interface GalleryPicture {
 export interface GalleryState<Meta> {
   meta?: Meta
   poster?: string
+  posterId?: string
   items: GalleryPicture[]
   total?: number
   bad: ReadonlySet<string>
