@@ -272,3 +272,81 @@ it('淘汰目录时一并释放旧资源，不影响当前目录同 ID 的图片
   expect(state('a')?.items).toEqual(current)
   expect(scheduler.budget()).toBe(batch)
 })
+
+it.each(['海报', '首张', '全部', '跨源'])('省流时%s损坏也只取一次画面，重新入屏不自动递补', async (kind) => {
+  const log: string[] = []
+  const resolve = vi.fn(async ({ bad }: GalleryContext) => ({
+    confirmed: true,
+    poster: kind === '海报' ? picture('poster', log) : undefined,
+    stills: kind === '跨源' ? [picture(bad.size ? 'online' : 'local', log)] : Array.from({ length: 5 }, (_, i) => picture(String(i), log)),
+  }))
+  const decode = vi.fn(async () => ({ close() {} }))
+  const invalid = new DOMException('坏图', 'InvalidStateError')
+  if (kind === '全部')
+    decode.mockRejectedValue(invalid)
+  else
+    decode.mockRejectedValueOnce(invalid)
+  vi.stubGlobal('createImageBitmap', decode)
+  const row = { ...video('v', 0), resolve }
+  for (const rows of [[row], [row], [], [row]]) {
+    show(rows, { reduced: true, scrolled: true })
+    await vi.advanceTimersByTimeAsync(150)
+  }
+  expect(fetcher).toHaveBeenCalledOnce()
+  expect(resolve).toHaveBeenCalledOnce()
+  expect(openFrames).not.toHaveBeenCalled()
+  expect(state('v')?.items).toHaveLength(0)
+  expect(state('v')?.status).toBe('reduced')
+  show([row])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(state('v')?.items).toHaveLength(5)
+  if (kind === '跨源')
+    expect(log).toEqual(['local', 'online'])
+})
+
+it('省流时离屏取消首图后重新入屏不再取图或视频', async () => {
+  const row = video('v', 5)
+  let finish!: (value: Response) => void
+  fetcher.mockImplementationOnce(() => new Promise(resolve => finish = resolve))
+  show([row], { reduced: true })
+  await vi.advanceTimersByTimeAsync(150)
+  show([], { reduced: true })
+  finish(new Response('image'))
+  show([row], { reduced: true })
+  await vi.advanceTimersByTimeAsync(150)
+  expect(fetcher).toHaveBeenCalledOnce()
+  expect(openFrames).not.toHaveBeenCalled()
+})
+
+it.each([3000, 30000])('限流 %i ms，等待期间连点不消耗重试，到期只接受一次手动重试', async (delay) => {
+  const resolve = vi.fn(async () => ({ confirmed: false, stills: [], status: 'unavailable' as const, meta: { retryAt: Date.now() + delay } }))
+  const row = { ...video('v', 0), resolve }
+  show([row])
+  await vi.advanceTimersByTimeAsync(150)
+  scheduler.retry('v')
+  scheduler.retry('v')
+  await vi.advanceTimersByTimeAsync(delay - 1)
+  scheduler.retry('v')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(resolve).toHaveBeenCalledOnce()
+  scheduler.retry('v')
+  scheduler.retry('v')
+  await vi.advanceTimersByTimeAsync(delay)
+  scheduler.retry('v')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(resolve).toHaveBeenCalledTimes(2)
+  expect(openFrames).not.toHaveBeenCalled()
+})
+
+it('图片 429 未指定等待时间时至少等待三十秒', async () => {
+  fetcher.mockResolvedValueOnce(new Response(null, { status: 429 }))
+  show([video('v', 5)])
+  await vi.advanceTimersByTimeAsync(150)
+  await vi.advanceTimersByTimeAsync(29999)
+  scheduler.retry('v')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(fetcher).toHaveBeenCalledOnce()
+  scheduler.retry('v')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(state('v')?.items).toHaveLength(5)
+})

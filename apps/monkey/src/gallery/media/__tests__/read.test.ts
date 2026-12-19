@@ -152,3 +152,50 @@ it.each([[false, 4, 2], [true, 1, 1]] as const)('跨批共用网络和解码名�
     request.resolve(new Response('image'))
   await Promise.all([...tasks, ...frames])
 })
+
+it.each(['chunked', 'gzip', 'nfo', 'fixed', 'segment'])('%s 到限后只接受已关闭的流，不再主动读一字节', async (kind) => {
+  const headers = new Headers()
+  if (kind === 'gzip')
+    headers.set('content-encoding', 'gzip')
+  if (kind === 'fixed' || kind === 'segment')
+    headers.set('content-length', '5')
+  if (kind === 'segment')
+    headers.set('content-range', 'bytes 0-4/5')
+  const request = kind === 'segment'
+    ? { ...segment, range: { start: 0, end: 4 } }
+    : kind === 'nfo' ? { url, kind, size: 5 } as const : { url, kind: 'metadata' } as const
+
+  for (const length of [4, 5, 6]) {
+    const cancel = vi.fn()
+    let sent = 0
+    const body = new ReadableStream<Uint8Array>({
+      type: 'bytes',
+      pull(controller) {
+        const bytes = Math.min(length - sent, 5)
+        sent += bytes
+        controller.enqueue(new Uint8Array(bytes))
+        if (sent === length)
+          controller.close()
+      },
+      cancel,
+    })
+    const response = new Response(body, { status: kind === 'segment' ? 206 : 200, headers })
+    Object.defineProperty(response, 'url', { value: url })
+    vi.stubGlobal('fetch', async () => response)
+    const budget = new GalleryBudget(5)
+    const read = new GalleryPool().read(request, budget, 'one', signal)
+    if (length === 6) {
+      await expect(read).rejects.toThrow('budget')
+      expect(sent).toBe(5)
+      expect(cancel).toHaveBeenCalledOnce()
+    }
+    else if (length === 4 && !['chunked', 'gzip'].includes(kind)) {
+      await expect(read).rejects.toThrow('length')
+    }
+    else {
+      expect((await read).bytes).toHaveLength(length)
+    }
+    expect(body.locked).toBe(false)
+    expect(budget).toMatchObject({ received: Math.min(5, length), reserved: 0, tail: 0 })
+  }
+})

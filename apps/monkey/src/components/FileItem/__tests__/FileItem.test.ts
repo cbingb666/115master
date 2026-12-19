@@ -806,3 +806,28 @@ describe('长廊', () => {
     expect(cover().src).toBe('blob:image-0')
   })
 })
+
+it('长廊等待限流结束才启用重试按钮，切换资料时清理等待', async () => {
+  vi.useFakeTimers()
+  const onRetry = vi.fn()
+  const gallery = reactive({ onRetry, retryAt: Date.now() + 3000 })
+  const root = mountItem({ viewType: 'gallery', gallery })
+  const button = root.querySelector<HTMLButtonElement>('[data-gallery-strip] button')!
+  expect(button.disabled).toBe(true)
+  button.click()
+  await vi.advanceTimersByTimeAsync(2999)
+  button.click()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(onRetry).not.toHaveBeenCalled()
+  button.click()
+  expect(onRetry).toHaveBeenCalledOnce()
+  await nextTick()
+  const timers = vi.getTimerCount()
+  gallery.retryAt = Date.now() + 30000
+  await nextTick()
+  expect(button.disabled).toBe(true)
+  gallery.retryAt = 0
+  await nextTick()
+  expect(button.disabled).toBe(false)
+  expect(vi.getTimerCount()).toBe(timers)
+})
