@@ -11,6 +11,7 @@ import type { IconValue } from '@/icons'
 import type { ImageClickZoom } from '@/utils/userSettings'
 import { GM_info } from '$'
 import { ActionRow, FieldGroup, FieldRow, Input, scrollbar, Select, Switch, vScrollFade } from '@115master/ui'
+import { getActivePinia } from 'pinia'
 import { playerCoreMetadata } from 'virtual:player-core-metadata'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import PKG from '@/../package.json'
@@ -29,6 +30,7 @@ import { IMAGE_CLICK_ZOOM_VALUES } from '@/utils/userSettings'
 import { ABOUT_LINKS, ABOUT_RELEASES, ABOUT_SPONSOR, ABOUT_STABLE_INSTALL } from './aboutLinks'
 import AccountPreferences from './AccountPreferences'
 import CachePreferences from './CachePreferences'
+import GalleryPreferences from './GalleryPreferences'
 import { MotionPreferenceSelect } from './MotionPreferenceSelect'
 import MovieSourcePreferences from './MovieSourcePreferences'
 import PlayerPreferences from './PlayerPreferences'
@@ -161,6 +163,7 @@ const PreferencesContent = defineComponent({
   }>,
 
   setup(props, { emit, slots }) {
+    const hasAccountStore = !!getActivePinia()
     const mode = useDriveListMode()
     const browsing = useBrowsingPreferences()
     const search = useSearchPreferences()
@@ -350,6 +353,7 @@ const PreferencesContent = defineComponent({
                     </FieldRow>
                     {renderBrowsingRows(DRIVE_BROWSING_ROWS)}
                   </FieldGroup>
+                  {hasAccountStore && <GalleryPreferences />}
                   <FieldGroup title="官方文件浏览" label="官方文件浏览">
                     {renderBrowsingRows(OFFICIAL_BROWSING_ROWS)}
                   </FieldGroup>

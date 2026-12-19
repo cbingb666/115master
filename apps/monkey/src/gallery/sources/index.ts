@@ -1,0 +1,138 @@
+import type { Share } from '@115master/drive115'
+import type { Artwork, GalleryResult, Movie, SourceContext, SourceOptions } from './types'
+import { getFilesItemParent } from '@/utils/filesItem'
+import { createDirectory } from './directory'
+import { createIO, sourceClock } from './io'
+import { localSource } from './local'
+import { identify, onlineSource } from './online'
+import { SourceError } from './types'
+
+export type { GalleryImage, GalleryMeta, GalleryRead, GalleryRequest, GalleryResult, SourceContext, SourceOptions } from './types'
+
+interface Row {
+  deadline: number
+  resolved?: Artwork
+  local?: Artwork
+  online: Map<string, Artwork>
+  failure?: SourceError
+  pending?: Promise<GalleryResult>
+}
+
+function merge(local?: Movie, remote?: Movie): Movie | undefined {
+  if (!local || !remote)
+    return local ?? remote
+  return {
+    source: `NFO · ${remote.source}`,
+    title: local.title ?? remote.title,
+    year: local.year ?? remote.year,
+    genres: local.genres ?? remote.genres,
+    rating: local.rating ?? remote.rating,
+    plot: local.plot ?? remote.plot,
+  }
+}
+
+function result(art: Artwork, failure?: SourceError): GalleryResult {
+  const status = failure?.status ?? 'ready'
+  return {
+    meta: { status, movie: art.movie, stills: art.stills, retryAt: failure?.retryAt },
+    confirmed: !failure,
+    status: status === 'budget' || status === 'unavailable' ? status : undefined,
+    stills: art.stills,
+    poster: art.poster,
+  }
+}
+
+function available(art: Artwork, bad?: ReadonlySet<string>): Artwork {
+  if (!bad?.size)
+    return art
+  return {
+    movie: art.movie,
+    poster: art.poster && !bad.has(art.poster.id) ? art.poster : undefined,
+    stills: art.stills.filter(image => !bad.has(image.id)),
+  }
+}
+
+export function createGallerySources(options: SourceOptions) {
+  const { permission, cid } = options
+  const { preferences } = permission
+  const lifetime = new AbortController()
+  const clock = sourceClock()
+  const io = createIO(lifetime.signal, clock, permission.invalidate)
+  const directory = createDirectory(options, io, clock)
+  const rows = new Map<string, Row>()
+  function dispose() {
+    permission.signal.removeEventListener('abort', dispose)
+    lifetime.abort()
+    rows.clear()
+    directory.clear()
+  }
+  if (permission.signal.aborted)
+    dispose()
+  else
+    permission.signal.addEventListener('abort', dispose, { once: true })
+
+  async function lookup(video: Share.Entity.FileItem, ctx: SourceContext, row: Row) {
+    if (preferences.nfo && !row.local) {
+      const files = await directory.get(ctx)
+      ctx.signal.throwIfAborted()
+      row.local = await localSource(video, files, ctx, io)
+    }
+    const local = available(row.local ?? { stills: [] }, ctx.bad)
+    if (local.stills.length || !preferences.online)
+      return local
+    const code = identify(video.n)
+    if (!code)
+      return local
+    let first: Artwork | undefined
+    for (const site of preferences.sites) {
+      ctx.signal.throwIfAborted()
+      if (!row.online.has(site.name))
+        row.online.set(site.name, await onlineSource(site, code, ctx, io))
+      const art = available(row.online.get(site.name)!, ctx.bad)
+      const combined = { movie: merge(local.movie, art.movie), poster: local.poster ?? art.poster, stills: art.stills }
+      if (art.stills.length)
+        return combined
+      if (!first && art.movie)
+        first = combined
+    }
+    return first ?? local
+  }
+
+  async function resolve(video: Share.Entity.FileItem, context: SourceContext, overrides?: Pick<SourceContext, 'retry' | 'bad'>): Promise<GalleryResult> {
+    const signal = AbortSignal.any([lifetime.signal, context.signal])
+    signal.throwIfAborted()
+    if (!permission.uid || video.iv !== 1 || getFilesItemParent(video) !== cid)
+      return result({ stills: [] }, new SourceError('incomplete'))
+    const ctx = overrides ? { ...context, ...overrides } : context
+    const key = JSON.stringify([video.fid, video.n, video.sha, video.tu, video.s])
+    const row: Row = rows.get(key) ?? { deadline: clock.now() + 10000, online: new Map() }
+    rows.set(key, row)
+    if (row.pending)
+      return row.pending
+    if (row.resolved && !ctx.bad?.size)
+      return result(row.resolved)
+    if (ctx.retry && (!row.failure?.retryAt || row.failure.retryAt <= Date.now())) {
+      row.deadline = clock.now() + 10000
+      row.failure = undefined
+    }
+    if (row.failure)
+      return result(available(row.local ?? { stills: [] }, ctx.bad), row.failure)
+    row.pending = clock.within(row.deadline, signal, active => lookup(video, { ...ctx, signal: active }, row))
+      .then((art) => {
+        signal.throwIfAborted()
+        row.resolved = art
+        return result(art)
+      })
+      .catch((cause: unknown) => {
+        signal.throwIfAborted()
+        const budget = (cause as { code?: string })?.code === 'budget'
+        row.failure = cause instanceof SourceError ? cause : new SourceError(budget ? 'budget' : 'unavailable')
+        return result(available(row.local ?? { stills: [] }, ctx.bad), row.failure)
+      })
+      .finally(() => {
+        row.pending = undefined
+      })
+    return row.pending
+  }
+  return { resolve, pause: clock.pause, dispose }
+}

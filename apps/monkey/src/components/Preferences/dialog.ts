@@ -1,6 +1,8 @@
 import type { PreferenceSection } from './sections'
+import type { GalleryPreferences } from '@/gallery/preferences'
 import { readonly, ref } from 'vue'
 
+export const galleryDraft = ref<{ revision: number, preferences: GalleryPreferences }>()
 const visible = ref(false)
 const preferPreviousRelease = ref(false)
 const section = ref<PreferenceSection | null>(null)
@@ -31,6 +33,7 @@ export function selectPreferenceSection(value: PreferenceSection | null) {
 }
 
 export function closePreferencesDialog() {
+  galleryDraft.value = undefined
   visible.value = false
 }
 

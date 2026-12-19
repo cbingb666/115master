@@ -1,0 +1,280 @@
+// @vitest-environment jsdom
+import type { Share } from '@115master/drive115'
+import type { GalleryRead, GalleryRequest, SourceOptions } from '..'
+import type { GalleryPreferences, GallerySite } from '../../preferences'
+import { afterEach, expect, it, vi } from 'vitest'
+import { createGallerySources } from '..'
+
+const db: GallerySite = { name: 'JavDB', origin: 'https://db.example.test', images: ['https://img.example.test'] }
+const bus: GallerySite = { name: 'JavBus', origin: 'https://bus.example.test', images: ['https://bus.example.test'] }
+const defaults = { nfo: false, online: false, sites: [db, bus], frames: false, hover: false, saveData: false }
+const text = new TextEncoder()
+
+function file(fid: string, n: string, size = 3): Share.Entity.FileItem {
+  return { fid, n, fc: 1, iv: Number(n.endsWith('.mp4')), s: size, pc: `pick-${fid}`, cid: '42' } as Share.Entity.FileItem
+}
+const video = file('1', 'ABC-123.1080p.mp4')
+const other = file('2', 'DEF-456.mp4')
+function response(body: string | object) {
+  return { status: 200, headers: new Headers(), bytes: text.encode(typeof body === 'string' ? body : JSON.stringify(body)) }
+}
+function setup(prefs: Partial<GalleryPreferences> = {}, items?: Share.Entity.FileItem[], total = items?.length ?? 0) {
+  const controller = new AbortController()
+  const options: SourceOptions = {
+    cid: '42',
+    permission: { uid: '101', signal: controller.signal, revision: 1, revoked: false, preferences: { ...defaults, ...prefs } },
+    snapshot: items && { items, total, order: 'file_name', asc: 1, fcMix: 0 },
+  }
+  const source = createGallerySources(options)
+  const read = vi.fn<GalleryRead>()
+  const ctx = { read, signal: new AbortController().signal }
+  return { source, read, ctx, controller }
+}
+
+function page(data: Share.Entity.FileItem[], count = data.length, offset = 0) {
+  return response({ state: true, count, data, offset, order: 'file_name', is_asc: 1, fc_mix: 0 })
+}
+
+function local(xml: string, siblings: Share.Entity.FileItem[] = []) {
+  const nfo = file('3', 'aBc-123.1080p.NFO', text.encode(xml).length)
+  const state = setup({ nfo: true, online: true }, [video, nfo, ...siblings])
+  state.read.mockResolvedValueOnce(response({ state: true, file_url: 'https://dl.115cdn.net/example' }))
+    .mockResolvedValueOnce(response(xml))
+  return state
+}
+
+afterEach(() => vi.useRealTimers())
+
+it.each(Array.from({ length: 8 }, (_, i) => [Boolean(i & 1), Boolean(i & 2), Boolean(i & 4)]))('许可 NFO %s、在线 %s、补帧 %s 独立决定资料请求', async (nfo, online, frames) => {
+  const { source, read, ctx } = setup({ nfo, online, frames, sites: [db] })
+  read.mockImplementation(async request => request.kind === 'directory' ? page([video]) : response('<div class="movie-list"></div>'))
+  expect((await source.resolve(video, ctx)).confirmed).toBe(true)
+  expect(read.mock.calls.map(([request]) => request.kind)).toEqual([...(nfo ? ['directory'] : []), ...(online ? ['metadata'] : [])])
+})
+
+it('完整目录共享，五页各 200 项正好收齐，后页同名冲突不可换源', async () => {
+  const { source, read, ctx } = setup({ nfo: true, online: true, sites: [db] }, [video, other], 1002)
+  const extra = Array.from({ length: 1000 }, (_, index) => file(String(index + 3), '虚构.txt'))
+  extra.splice(998, 2, file('1001', 'ABC-123.1080p.nfo'), file('1002', 'abc-123.1080p.NFO'))
+  read.mockImplementation(async (req) => {
+    if (req.kind !== 'directory')
+      return response('<div class="movie-list"></div>')
+    const params = new URL(req.url).searchParams
+    const offset = Number(params.get('offset'))
+    return page(extra.slice(offset - 2, offset + 198), 1002, offset)
+  })
+  const results = await Promise.all([source.resolve(video, ctx), source.resolve(other, ctx)])
+  expect(results[0].meta.status).toBe('ambiguous')
+  expect(results[1].meta.status).toBe('ready')
+  const pages = read.mock.calls.filter(([req]) => req.kind === 'directory')
+  expect(pages).toHaveLength(5)
+  for (const [req] of pages) {
+    const params = new URL(req.url).searchParams
+    expect(params.get('limit')).toBe('200')
+    expect(params.has('type')).toBe(false)
+  }
+})
+
+it('已知六页零请求，重页、变总数、父目录不一致均停止', async () => {
+  const tooMany = setup({ nfo: true }, [video], 1002)
+  expect((await tooMany.source.resolve(video, tooMany.ctx)).confirmed).toBe(false)
+  expect(tooMany.read).not.toHaveBeenCalled()
+  for (const bad of [page([video], 2, 1), page([other], 3, 1), page([{ ...other, cid: '43' }], 2, 1)]) {
+    const { source, read, ctx } = setup({ nfo: true, online: true }, [video], 2)
+    read.mockResolvedValueOnce(bad)
+    expect((await source.resolve(video, ctx)).meta.status).toBe('incomplete')
+    expect(read).toHaveBeenCalledTimes(1)
+  }
+})
+
+it('隐藏第二部视频时不用通用项，即使文件名是 movie.mp4', async () => {
+  const current = file('1', 'movie.mp4')
+  const { source, read, ctx } = setup({ nfo: true }, [current, file('3', 'movie.nfo')], 3)
+  read.mockResolvedValueOnce(page([other], 3, 2))
+  expect((await source.resolve(current, ctx)).meta.movie).toBeUndefined()
+  expect(read).toHaveBeenCalledTimes(1)
+})
+
+it('唯一专属优先，声明顺序、数字顺序、同校验值去重，取图不预热，不读外链或演员头像', async () => {
+  const xml = `<movie><title>风</title><premiered>2025-11-01</premiered><genre>剧情</genre>
+    <poster>poster.jpg</poster><actor><thumb>actor.jpg</thumb></actor>
+    <fanart><thumb>../other.jpg</thumb><thumb>https://other.example.test/h.jpg</thumb><thumb>scene.jpg</thumb></fanart>
+    <thumb aspect="fanart">scene-copy.jpg</thumb></movie>`
+  const { source, read, ctx, controller } = local(xml, [
+    file('4', 'movie.nfo'),
+    file('5', 'actor.jpg'),
+    file('6', 'poster.jpg'),
+    { ...file('7', 'scene.jpg'), sha: 'same' },
+    { ...file('8', 'scene-copy.jpg'), sha: 'same' },
+    ...Array.from({ length: 11 }, (_, i) => file(String(20 - i), `ABC-123.1080p-fanart${11 - i}.jpg`)),
+  ])
+  const result = await source.resolve(video, ctx)
+  expect(result.meta.movie).toMatchObject({ title: '风', year: '2025', genres: ['剧情'] })
+  expect(result.poster?.id).toBe('NFO:6')
+  expect(result.stills.map(item => item.id)).toEqual(['NFO:7', ...Array.from({ length: 11 }, (_, i) => `NFO:${10 + i}`)])
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(read.mock.calls[0]?.[0].url).toBe('https://webapi.115.com/files/download?pickcode=pick-3')
+  read.mockResolvedValueOnce(response({ state: true, file_url: 'https://dl.115cdn.net/image' })).mockResolvedValueOnce(response('abc'))
+  expect((await result.stills[11]!.load(ctx))?.size).toBe(3)
+  controller.abort()
+  await expect(result.stills[0]!.load(ctx)).rejects.toMatchObject({ name: 'AbortError' })
+  expect(read).toHaveBeenCalledTimes(4)
+})
+
+it('具名默认评分优先，忽略个人分、无量表、缺来源和越界值', async () => {
+  const invalid = '<rating name="缺量表"><value>3</value></rating><rating max="5" name="NFO"><value>2</value></rating><rating max="5" name="越界"><value>6</value></rating>'
+  const valid = '<rating name="甲" max="10"><value>8</value></rating><rating name="乙" max="5" default="true"><value>4.2</value></rating>'
+  for (const ratings of [invalid, invalid + valid]) {
+    const { source, ctx } = local(`<movie><userrating>9</userrating><ratings>${ratings}</ratings></movie>`, [file('5', 'ABC-123.1080p-fanart.jpg')])
+    expect((await source.resolve(video, ctx)).meta.movie?.rating).toEqual(ratings === invalid ? undefined : { name: '乙', value: 4.2, max: 5 })
+  }
+})
+
+it('禁止外部实体、同名歧义、超大 NFO、未声明的下载域名', async () => {
+  const bad = local('<!DOCTYPE test><movie/>')
+  const conflict = local('<movie><fanart>img.jpg</fanart></movie>', [file('6', 'img.jpg'), file('7', 'IMG.JPG')])
+  const huge = setup({ nfo: true }, [video, file('4', 'movie.nfo', 2097153)])
+  const redirect = setup({ nfo: true }, [video, file('4', 'movie.nfo')])
+  redirect.read.mockResolvedValueOnce(response({ state: true, file_url: 'https://dl.115cdn.net.example.test/image' }))
+  for (const { source, ctx } of [bad, conflict, huge, redirect])
+    expect((await source.resolve(video, ctx)).confirmed).toBe(false)
+  expect(huge.read).not.toHaveBeenCalled()
+  expect(redirect.read).toHaveBeenCalledTimes(1)
+})
+
+const hit = '<div class="item"><a href="/v/demo"><span class="uid">ABC-123</span></a></div>'
+const search = (html: string) => response(`<div class="movie-list">${html}</div>`)
+function detail(url: string) {
+  return response(`<div class="panel-block"><strong>番号:</strong><span class="value">ABC-123</span></div>
+<strong class="current-title">站点标题</strong><div class="preview-images"><a class="tile-item" href="${url}"></a></div>`)
+}
+
+it('匿名按编号精确查询、详情和获准图床，保留本地资料，确认坏图才继续', async () => {
+  const { source, read, ctx } = local('<movie><title>本地标题</title></movie>')
+  read.mockResolvedValueOnce(search(hit)).mockResolvedValueOnce(detail('https://img.example.test/sample.jpg')).mockResolvedValueOnce(response('img'))
+  const resolved = await source.resolve(video, ctx)
+  expect(resolved.meta.movie?.title).toBe('本地标题')
+  expect(resolved.stills).toHaveLength(1)
+  await resolved.stills[0]!.load(ctx)
+  const requests = read.mock.calls.slice(2).map(([req]) => req)
+  expect(requests.map(req => req.url)).toEqual(['https://db.example.test/search?q=ABC-123', 'https://db.example.test/v/demo', 'https://img.example.test/sample.jpg'])
+  for (const request of requests)
+    expect(request.init).toEqual({ credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store' })
+  read.mockResolvedValueOnce(response('<div class="movie"><div class="info"><span class="header">識別碼:</span><span>ABC-123</span></div></div><div id="sample-waterfall"><a href="/s.jpg"></a><a href="/s-300x200.jpg"></a></div>'))
+  const next = await source.resolve(video, { ...ctx, bad: new Set([resolved.stills[0]!.id]) })
+  expect(next.stills.map(item => item.source)).toEqual(['JavBus'])
+  expect(read.mock.calls[5]?.[0].url).toBe('https://bus.example.test/ABC-123')
+})
+
+it('编号多解、邻集、站外详情、跨域图床及不完整查询都不尝试下一站', async () => {
+  for (const name of ['ABC-123 DEF-456.mp4', 'ABC-123.S01E02.mp4']) {
+    const { source, read, ctx } = setup({ online: true })
+    expect((await source.resolve(file('1', name), ctx)).meta.status).toBe('ambiguous')
+    expect(read).not.toHaveBeenCalled()
+  }
+  for (const answer of [search(hit + hit), search(hit.replace('/v/demo', '//bad.test/v/demo')), search(`${hit}<a rel="next">`), search(hit)]) {
+    const { source, read, ctx } = setup({ online: true })
+    read.mockResolvedValueOnce(answer).mockResolvedValueOnce(detail('https://bad.test/s.jpg'))
+    expect((await source.resolve(video, ctx)).confirmed).toBe(false)
+    expect(read.mock.calls.every(([request]) => request.url.startsWith(db.origin))).toBe(true)
+  }
+})
+
+it('429 至少等待 30 秒，手动重试合并，预算不足不判无图', async () => {
+  vi.useFakeTimers()
+  const { source, read, ctx } = setup({ online: true, sites: [db] })
+  read.mockRejectedValueOnce({ status: 429 }).mockRejectedValueOnce({ code: 'budget' })
+  expect((await source.resolve(video, ctx)).meta.retryAt).toBe(Date.now() + 30000)
+  await vi.advanceTimersByTimeAsync(29999)
+  await source.resolve(video, { ...ctx, retry: true })
+  expect(read).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(1)
+  const retry = () => source.resolve(video, { ...ctx, retry: true })
+  const results = await Promise.all([retry(), retry()])
+  expect(results[0].status).toBe('budget')
+  expect(results[0].confirmed).toBe(false)
+  expect(read).toHaveBeenCalledTimes(2)
+})
+
+it('每请求限 5 秒，主动暂停不计，迟到结果不能替查', async () => {
+  vi.useFakeTimers()
+  const { source, read, ctx } = setup({ online: true })
+  let signal: AbortSignal | undefined
+  read.mockImplementation((request: GalleryRequest) => {
+    signal = request.signal
+    return new Promise(() => {})
+  })
+  const pending = source.resolve(video, ctx)
+  source.pause(true)
+  await vi.advanceTimersByTimeAsync(9000)
+  source.pause(false)
+  await vi.advanceTimersByTimeAsync(4999)
+  expect(signal?.aborted).toBe(false)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(signal?.aborted).toBe(true)
+  expect((await pending).meta.status).toBe('unavailable')
+  expect(read).toHaveBeenCalledTimes(1)
+})
+
+it('共享目录最后一行撤销才中止，撤权拦截旧结果', async () => {
+  const { source, read, controller, ctx } = setup({ nfo: true, online: true })
+  const row = new AbortController()
+  read.mockImplementation(() => new Promise(() => {}))
+  const one = source.resolve(video, { ...ctx, signal: row.signal })
+  const two = source.resolve(other, ctx)
+  row.abort()
+  await expect(one).rejects.toMatchObject({ name: 'AbortError' })
+  expect(read.mock.calls[0]?.[0].signal?.aborted).toBe(false)
+  controller.abort()
+  await expect(two).rejects.toMatchObject({ name: 'AbortError' })
+  expect(read.mock.calls[0]?.[0].signal?.aborted).toBe(true)
+  expect(read).toHaveBeenCalledTimes(1)
+})
+
+it('目录和行累计限时 10 秒，后来者不能延长共享目录等待', async () => {
+  vi.useFakeTimers()
+  const { source, read, ctx } = setup({ nfo: true, online: true }, [video, other], 602)
+  const data = Array.from({ length: 600 }, (_, i) => file(String(i + 3), '配套.txt'))
+  const release: (() => void)[] = []
+  read.mockImplementation(request => new Promise((resolve) => {
+    const offset = Number(new URL(request.url).searchParams.get('offset'))
+    release.push(() => resolve(page(data.slice(offset - 2, offset + 198), 602, offset)))
+  }))
+  const one = source.resolve(video, ctx)
+  await vi.advanceTimersByTimeAsync(4000)
+  release[0]!()
+  await vi.advanceTimersByTimeAsync(4000)
+  release[1]!()
+  const two = source.resolve(other, ctx)
+  await vi.advanceTimersByTimeAsync(2000)
+  expect((await one).meta.status).toBe('unavailable')
+  expect((await two).meta.status).toBe('unavailable')
+  expect(read).toHaveBeenCalledTimes(3)
+  release[2]!()
+  expect((await source.resolve(other, ctx)).confirmed).toBe(false)
+  expect(read).toHaveBeenCalledTimes(3)
+})
+
+it('确认无编号可补帧，完成的查询滚动返回不再查站', async () => {
+  vi.useFakeTimers()
+  const { source, read, ctx } = setup({ online: true, frames: true })
+  expect((await source.resolve(file('5', '周末.1080p.mp4'), ctx)).confirmed).toBe(true)
+  expect(read).not.toHaveBeenCalled()
+  read.mockResolvedValueOnce(search(hit)).mockResolvedValueOnce(detail('https://img.example.test/scene.jpg'))
+  expect((await source.resolve(video, ctx)).stills).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(15000)
+  expect((await source.resolve(video, ctx)).stills).toHaveLength(1)
+  expect(read).toHaveBeenCalledTimes(2)
+})
+
+it('同体系编号冲突、季集错位或 NFO 内含不同编号均不可代发', async () => {
+  for (const xml of [
+    '<movie><uniqueid type="imdb">1</uniqueid><uniqueid type="imdb">2</uniqueid></movie>',
+    '<movie><uniqueid type="jav">DEF-456</uniqueid></movie>',
+    '<episodedetails><season>1</season><episode>2</episode></episodedetails>',
+  ]) {
+    const { source, ctx, read } = local(xml)
+    expect((await source.resolve(video, ctx)).meta.status).toBe('ambiguous')
+    expect(read).toHaveBeenCalledTimes(2)
+  }
+})

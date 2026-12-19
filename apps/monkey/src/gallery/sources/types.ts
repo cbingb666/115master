@@ -1,0 +1,71 @@
+import type { Share } from '@115master/drive115'
+import type { GalleryPermission } from '../preferences'
+
+export interface GalleryRequest {
+  url: string
+  kind: 'directory' | 'metadata' | 'nfo' | 'poster' | 'still'
+  signal?: AbortSignal
+  init?: RequestInit
+  size?: number
+  limit?: number
+}
+export type GalleryRead = (request: GalleryRequest) => Promise<{ bytes: Uint8Array<ArrayBuffer>, headers: Headers, status: number }>
+
+export interface SourceContext {
+  signal: AbortSignal
+  read: GalleryRead
+  retry?: boolean
+  bad?: ReadonlySet<string>
+}
+
+export interface GalleryImage {
+  id: string
+  source: string
+  load: (ctx: SourceContext) => Promise<Blob | null>
+}
+
+export interface Movie {
+  source: string
+  title?: string
+  year?: string
+  genres?: string[]
+  plot?: string
+  rating?: { name: string, value: number, max: number }
+}
+
+export interface Artwork {
+  movie?: Movie
+  poster?: GalleryImage
+  stills: GalleryImage[]
+}
+
+export interface GalleryMeta {
+  status: 'ready' | 'incomplete' | 'ambiguous' | 'unavailable' | 'budget'
+  movie?: Movie
+  stills: GalleryImage[]
+  retryAt?: number
+}
+
+export interface GalleryResult extends Artwork {
+  meta: GalleryMeta
+  confirmed: boolean
+  status?: 'unavailable' | 'budget'
+}
+
+export interface SourceOptions {
+  cid: string
+  permission: GalleryPermission
+  snapshot?: {
+    items: readonly Share.Entity.FilesItem[]
+    total: number
+    order: string
+    asc: number
+    fcMix: number
+  }
+}
+
+export class SourceError extends Error {
+  constructor(readonly status: Exclude<GalleryMeta['status'], 'ready'>, readonly retryAt?: number) {
+    super(status)
+  }
+}
