@@ -62,7 +62,7 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-async function mount(currentCid = '0') {
+async function mount(currentCid = '0', signal?: AbortSignal) {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
   await router.push('/')
   const service = createModalService({
@@ -76,7 +76,13 @@ async function mount(currentCid = '0') {
       return () => h('div', [
         h('button', { onClick: async () => {
           result.value = '未完成'
-          const moved = await action.moveBatch(currentCid, [{ fc: 0, cid: '10', pid: currentCid, n: names['10'] } as Share.Entity.FilesItem])
+          const files = [{ fc: 0, cid: '10', pid: currentCid, n: names['10'] } as Share.Entity.FilesItem]
+          if (signal) {
+            const scope = { signal, account: () => !signal.aborted, current: () => !signal.aborted }
+            result.value = String(!!await action.reviewMove(scope, currentCid, files))
+            return
+          }
+          const moved = await action.moveBatch(currentCid, files)
           result.value = String(moved.success)
         } }, '移动目录'),
         h('output', result.value),
@@ -154,4 +160,20 @@ it('直接打开非根目录也能返回上级，到根目录后禁用且不关�
   expect(screen.queryByRole('button', { name: '后退' })).toBeNull()
   expect(screen.getByRole('dialog')).toHaveProperty('open', true)
   expect(api.getFilesWithFallback).toHaveBeenLastCalledWith(expect.objectContaining({ cid: '0' }), expect.any(AbortSignal))
+})
+
+it.each(['选择目标', '确认清单'])('长廊移动在%s时失去账号，立即撤销对话框和操作', async (step) => {
+  const controller = new AbortController()
+  const screen = await mount('20', controller.signal)
+  if (step === '确认清单') {
+    screen.getByRole('button', { name: '返回上级目录' }).click()
+    await screen.findByRole('group', { name: '当前位置：全部文件' })
+    screen.getByRole('button', { name: '移动到此目录' }).click()
+    await screen.findByRole('dialog', { name: '确认移动' })
+    expect(screen.getByRole('listitem').textContent).toBe('待移动目录')
+  }
+  controller.abort()
+  await vi.waitFor(() => expect(document.querySelector('dialog')).toBeNull())
+  expect(document.querySelector('output')?.textContent).toBe('false')
+  expect(api.moveFiles).not.toHaveBeenCalled()
 })

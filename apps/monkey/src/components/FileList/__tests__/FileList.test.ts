@@ -662,3 +662,54 @@ describe('fileList 视口测量与滚动开销', () => {
     expect(scrollTo).not.toHaveBeenCalled()
   })
 })
+
+describe('普通目录刷新', () => {
+  function mountDirectory() {
+    const scroll = document.body.appendChild(document.createElement('div'))
+    Object.defineProperty(scroll, 'clientHeight', { value: 420 })
+    const root = scroll.appendChild(document.createElement('div'))
+    const items = shallowRef(['甲', '乙', '丙', '丁'].map(id => ({ id, action: true })))
+    const app = createApp({
+      render: () => h(FileListViewport, {
+        items: items.value,
+        empty: !items.value.length,
+        preserveAnchor: true,
+        viewType: 'gallery',
+        getKey: (item: { id: string }) => item.id,
+        getScrollElement: () => scroll,
+      }, {
+        item: ({ item }: { item: { id: string, action: boolean } }) => [
+          h('button', { 'data-gallery-name': '' }, item.id),
+          item.action && h('button', { 'aria-label': `${item.id}操作` }),
+        ],
+      }),
+    })
+    apps.push(app)
+    app.mount(root)
+    return { root, items }
+  }
+
+  it.each(['乙', '丁'])('非首行 %s 消失时按焦点行的后邻、前邻还焦，清空后回列表', async (id) => {
+    const { root, items } = mountDirectory()
+    await nextTick()
+    root.querySelector<HTMLButtonElement>(`[aria-label="${id}操作"]`)!.focus()
+    items.value = items.value.filter(item => item.id !== id)
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('丙'))
+    items.value = []
+    await vi.waitFor(() => expect(document.activeElement).toBe(root.querySelector('[data-view-type]')))
+  })
+
+  it('文件仍在而控件消失时回到同行文件名，不夺回已移走的焦点', async () => {
+    const { root, items } = mountDirectory()
+    await nextTick()
+    root.querySelector<HTMLButtonElement>('[aria-label="乙操作"]')!.focus()
+    items.value = items.value.map(item => ({ ...item, action: item.id !== '乙' }))
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('乙'))
+    items.value = items.value.slice(1)
+    await nextTick()
+    const outside = document.body.appendChild(document.createElement('button'))
+    outside.focus()
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    expect(document.activeElement).toBe(outside)
+  })
+})
