@@ -101,6 +101,8 @@ function createStatefulGithubMock({
           return { data: { status } }
         },
         getRelease: async ({ release_id }) => {
+          calls.push(['getRelease', release_id])
+          maybeFailBefore('getRelease', { release_id })
           if (release && release.id === release_id)
             return { data: { ...release } }
           throw Object.assign(new Error('Not Found'), { status: 404 })
@@ -185,6 +187,8 @@ function createStatefulGithubMock({
       },
       git: {
         getRef: async ({ ref }) => {
+          calls.push(['getRef', ref])
+          maybeFailBefore('getRef', { ref })
           if (ref === `tags/${PREVIEW_TAG}` && tagSha)
             return { data: { object: { type: 'commit', sha: tagSha } } }
           throw Object.assign(new Error('Not Found'), { status: 404 })
@@ -553,11 +557,10 @@ test('first-ever release uses createRef only and handles concurrent 422 createRe
     const raceMock = createStatefulGithubMock({
       compareResponses: {
         [`${COMMIT_SHA}...main`]: 'identical',
-        [`${OLD_SHA}...${COMMIT_SHA}`]: 'ahead',
       },
       failBefore: (op) => {
         if (op === 'createRef') {
-          raceMock.setTagSha(OLD_SHA)
+          raceMock.setTagSha(COMMIT_SHA)
           return Object.assign(new Error('Reference already exists'), { status: 422 })
         }
         return null
@@ -576,12 +579,59 @@ test('first-ever release uses createRef only and handles concurrent 422 createRe
         core: { info: () => {}, warning: () => {} },
         commitSha: COMMIT_SHA,
         distDir: dir,
+        retryOptions: { attempts: 3, delayMs: 0 },
         runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${COMMIT_SHA}\u001Ffeat: init\n`),
       }),
       /Concurrent creation detected/,
     )
-    assert.equal(raceMock.state().tagSha, OLD_SHA)
+    assert.equal(raceMock.state().tagSha, COMMIT_SHA)
+    assert.equal(raceMock.calls.some(([op]) => op === 'deleteRef'), false)
     assert.equal(raceMock.calls.some(([op]) => op === 'updateRef'), false)
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('response-lost on initial publish updateRelease with getRelease 502 conservatively preserves tag and release without deleteRef', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'preview-release-init-502-'))
+  try {
+    writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader()}\nconsole.log("preview")\n`)
+    writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader()}\n`)
+
+    const warnings = []
+    const mock = createStatefulGithubMock({
+      compareResponses: { [`${COMMIT_SHA}...main`]: 'identical' },
+      failAfter: op => op === 'updateRelease',
+      failBefore: op => op === 'getRelease',
+    })
+
+    await assert.rejects(
+      () => publishPreviewRelease({
+        github: mock.github,
+        context: {
+          eventName: 'workflow_run',
+          repo: { owner: 'cbingb666', repo: '115master' },
+          serverUrl: 'https://github.com',
+          runId: 890,
+        },
+        core: { info: () => {}, warning: msg => warnings.push(msg) },
+        commitSha: COMMIT_SHA,
+        distDir: dir,
+        retryOptions: { attempts: 3, delayMs: 0 },
+        runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${COMMIT_SHA}\u001Ffeat: init\n`),
+      }),
+      /preserving tag and release/,
+    )
+
+    assert.equal(mock.calls.some(([op]) => op === 'deleteRef'), false)
+    assert.equal(mock.calls.some(([op]) => op === 'deleteReleaseAsset'), false)
+    assert.equal(mock.state().tagSha, COMMIT_SHA)
+    assert.equal(mock.state().release.draft, false)
+    assert.deepEqual(mock.state().assets.map(a => [a.name, a.version]), [
+      [USERSCRIPT_FILENAME, '2.3.2-canary.12'],
+      [META_FILENAME, '2.3.2-canary.12'],
+    ])
   }
   finally {
     rmSync(dir, { recursive: true, force: true })
@@ -697,6 +747,7 @@ test('response-lost during every in-place rename, staging upload, or updateRef r
           commitSha: COMMIT_SHA,
           distDir: dir,
           nonce: 'rl',
+          retryOptions: { attempts: 3, delayMs: 0 },
           runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${COMMIT_SHA}\u001Ffeat: rl test\n`),
         }),
         /Simulated response-lost timeout/,
@@ -777,14 +828,80 @@ test('response-lost after final in-place updateRelease treats committed release 
   }
 })
 
-test('secondary failure during rollback continues restoring remaining assets and tag, preserves un-restored backup, and reports diagnostics', async () => {
+test('response-lost after in-place updateRelease with getRef 502 aborts rollback conservatively without splitting title and assets', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'preview-release-ref502-'))
+  try {
+    writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.14' })}\nconsole.log("v14")\n`)
+    writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.14' })}\n`)
+
+    let getRefCalls = 0
+    const mock = createStatefulGithubMock({
+      initialTagSha: OLD_SHA,
+      initialRelease: {
+        id: 101,
+        tag_name: PREVIEW_TAG,
+        name: '预览版 v2.3.2-canary.13',
+        body: '当前预览版本为 `v2.3.2-canary.13`',
+        prerelease: true,
+        draft: false,
+      },
+      initialAssets: [
+        { id: 201, name: META_FILENAME, content: Buffer.from(buildSampleHeader({ version: '2.3.2-canary.13' })) },
+        { id: 202, name: USERSCRIPT_FILENAME, content: Buffer.from(`${buildSampleHeader({ version: '2.3.2-canary.13' })}\n`) },
+      ],
+      compareResponses: {
+        [`${COMMIT_SHA}...main`]: 'identical',
+        [`${OLD_SHA}...${COMMIT_SHA}`]: 'ahead',
+      },
+      failAfter: op => op === 'updateRelease',
+      failBefore: (op) => {
+        if (op === 'getRef') {
+          getRefCalls++
+          return getRefCalls > 1
+        }
+        return false
+      },
+    })
+
+    await assert.rejects(
+      () => publishPreviewRelease({
+        github: mock.github,
+        context: {
+          eventName: 'workflow_run',
+          repo: { owner: 'cbingb666', repo: '115master' },
+          serverUrl: 'https://github.com',
+          runId: 892,
+        },
+        core: { info: () => {}, warning: () => {} },
+        commitSha: COMMIT_SHA,
+        distDir: dir,
+        nonce: 'ref502',
+        retryOptions: { attempts: 3, delayMs: 0 },
+        runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${COMMIT_SHA}\u001Ffeat: ref502\n`),
+      }),
+      /rollback aborted because remote release, assets, or tag state could not be confirmed/,
+    )
+
+    const after = mock.state()
+    assert.equal(after.tagSha, COMMIT_SHA)
+    assert.equal(after.release.name, '预览版 v2.3.2-canary.14')
+    assert.equal(after.assets.find(a => a.name === USERSCRIPT_FILENAME)?.version, '2.3.2-canary.14')
+    assert.equal(after.assets.find(a => a.name === META_FILENAME)?.version, '2.3.2-canary.14')
+    assert.equal(mock.calls.some(([op]) => op === 'deleteReleaseAsset'), false)
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('rollback retries single 502 on asset restore to recover consistent dual assets, and preserves recoverable backup/rollback files on persistent failure', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'preview-release-rollback2-'))
   try {
     writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.14' })}\nconsole.log("v14")\n`)
     writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.14' })}\n`)
 
-    const warnings = []
-    const mock = createStatefulGithubMock({
+    let singleRestoreFailCount = 0
+    const transientMock = createStatefulGithubMock({
       initialTagSha: OLD_SHA,
       initialRelease: {
         id: 101,
@@ -805,7 +922,65 @@ test('secondary failure during rollback continues restoring remaining assets and
       failBefore: (op, params) => {
         if (op === 'updateRelease')
           return true
-        // Secondary failure during rollback while restoring old meta asset (id 201)
+        if (op === 'updateReleaseAsset' && params.asset_id === 201 && params.name === META_FILENAME) {
+          singleRestoreFailCount++
+          return singleRestoreFailCount === 1
+        }
+        return false
+      },
+    })
+
+    await assert.rejects(
+      () => publishPreviewRelease({
+        github: transientMock.github,
+        context: {
+          eventName: 'workflow_run',
+          repo: { owner: 'cbingb666', repo: '115master' },
+          serverUrl: 'https://github.com',
+          runId: 893,
+        },
+        core: { info: () => {}, warning: () => {} },
+        commitSha: COMMIT_SHA,
+        distDir: dir,
+        nonce: 'rb1',
+        retryOptions: { attempts: 3, delayMs: 0 },
+        runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${COMMIT_SHA}\u001Ffeat: retry rollback\n`),
+      }),
+      /Simulated pre-write 502 on updateRelease/,
+    )
+
+    assert.equal(singleRestoreFailCount, 2)
+    assert.equal(transientMock.state().tagSha, OLD_SHA)
+    assert.deepEqual(
+      transientMock.state().assets.map(a => [a.name, a.version]).sort(),
+      [
+        [META_FILENAME, '2.3.2-canary.13'],
+        [USERSCRIPT_FILENAME, '2.3.2-canary.13'],
+      ],
+    )
+
+    const warnings = []
+    const persistentMock = createStatefulGithubMock({
+      initialTagSha: OLD_SHA,
+      initialRelease: {
+        id: 101,
+        tag_name: PREVIEW_TAG,
+        name: '预览版 v2.3.2-canary.13',
+        body: '当前预览版本为 `v2.3.2-canary.13`',
+        prerelease: true,
+        draft: false,
+      },
+      initialAssets: [
+        { id: 201, name: META_FILENAME, content: Buffer.from(buildSampleHeader({ version: '2.3.2-canary.13' })) },
+        { id: 202, name: USERSCRIPT_FILENAME, content: Buffer.from(`${buildSampleHeader({ version: '2.3.2-canary.13' })}\n`) },
+      ],
+      compareResponses: {
+        [`${COMMIT_SHA}...main`]: 'identical',
+        [`${OLD_SHA}...${COMMIT_SHA}`]: 'ahead',
+      },
+      failBefore: (op, params) => {
+        if (op === 'updateRelease')
+          return true
         if (op === 'updateReleaseAsset' && params.asset_id === 201 && params.name === META_FILENAME)
           return true
         return false
@@ -814,33 +989,36 @@ test('secondary failure during rollback continues restoring remaining assets and
 
     await assert.rejects(
       () => publishPreviewRelease({
-        github: mock.github,
+        github: persistentMock.github,
         context: {
           eventName: 'workflow_run',
           repo: { owner: 'cbingb666', repo: '115master' },
           serverUrl: 'https://github.com',
-          runId: 893,
+          runId: 894,
         },
         core: { info: () => {}, warning: msg => warnings.push(msg) },
         commitSha: COMMIT_SHA,
         distDir: dir,
         nonce: 'rb2',
-        runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${COMMIT_SHA}\u001Ffeat: secondary rollback\n`),
+        retryOptions: { attempts: 3, delayMs: 0 },
+        runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${COMMIT_SHA}\u001Ffeat: persistent rollback\n`),
       }),
-      /rollback diagnostics:.*restore 115master\.meta\.js/,
+      /preserving recoverable backup\/rollback assets/,
     )
 
-    const after = mock.state()
-    // Tag and .user.js were STILL restored despite meta restore failing, and old meta backup was preserved (not deleted)!
+    const after = persistentMock.state()
     assert.equal(after.tagSha, OLD_SHA)
+    assert.equal(persistentMock.calls.some(([op]) => op === 'deleteReleaseAsset'), false)
     assert.deepEqual(
       after.assets.map(a => [a.name, a.version]).sort(),
       [
         [`${META_FILENAME}.backup-rb2`, '2.3.2-canary.13'],
+        [`${META_FILENAME}.rollback-rb2`, '2.3.2-canary.14'],
         [USERSCRIPT_FILENAME, '2.3.2-canary.13'],
+        [`${USERSCRIPT_FILENAME}.rollback-rb2`, '2.3.2-canary.14'],
       ],
     )
-    assert.ok(warnings.some(msg => msg.includes('live asset verification incomplete')))
+    assert.ok(warnings.some(msg => msg.includes('preserving recoverable backup/rollback assets')))
   }
   finally {
     rmSync(dir, { recursive: true, force: true })
