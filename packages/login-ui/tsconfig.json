@@ -1,7 +1,6 @@
 {
   "extends": "@115master/tsconfig/vue-app.json",
   "compilerOptions": {
-    "composite": false,
     "jsxImportSource": "vue"
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"]

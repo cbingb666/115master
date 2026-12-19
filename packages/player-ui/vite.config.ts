@@ -49,7 +49,7 @@ export default defineConfig({
       cssFileName: 'player',
     },
     rollupOptions: {
-      external: [/^@115master\//, /^@vueuse\//, '@iconify/vue', '@tanstack/vue-virtual', 'assjs', 'lodash', 'vue'],
+      external: [/^@115master\//, /^@vueuse\//, '@iconify/vue', '@tanstack/vue-virtual', 'assjs', 'vue'],
     },
   },
 })
