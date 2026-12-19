@@ -15,6 +15,12 @@ interface Picture extends GalleryPicture {
   target?: number
 }
 
+/** 资料查询在 meta 中返回退避时间，图片与视频读取则直接抛出错误。 */
+function retryDeadline(value: unknown) {
+  if (value && typeof value === 'object' && 'retryAt' in value && typeof value.retryAt === 'number')
+    return value.retryAt
+}
+
 /** 同一目录快照、许可及文件版本共用进度，重新进入视口仍由原批付费。 */
 export class PreviewRow<Meta> {
   visible = true
@@ -24,6 +30,8 @@ export class PreviewRow<Meta> {
   retried = false
   turns = 0
   items: Picture[] = []
+  private attemptedPicture = false
+  private retryAt?: number
   private poster?: string
   private source?: GallerySource<Meta>
   private stream?: Awaited<ReturnType<typeof openFrames>>
@@ -43,6 +51,7 @@ export class PreviewRow<Meta> {
       bad: new Set(this.bad),
       status,
       retryable: !this.retried && status === 'failed',
+      retryAt: this.retryAt,
     }
   }
 
@@ -92,9 +101,11 @@ export class PreviewRow<Meta> {
   }
 
   retry() {
-    if (this.retried || this.status !== 'failed')
-      return
+    if (this.retried || this.status !== 'failed' || (this.retryAt && Date.now() < this.retryAt))
+      return false
+    this.retryAt = undefined
     this.retried = true
+    this.attemptedPicture = false
     this.status = 'loading'
     if (this.failed.length) {
       this.targets = this.failed.concat(this.targets ?? [])
@@ -102,11 +113,12 @@ export class PreviewRow<Meta> {
     }
     if (this.source?.status === 'unavailable')
       this.source = undefined
+    return true
   }
 
   async step(ctx: GalleryContext, master: (pickCode: string) => string) {
     const { signal, reduced } = ctx
-    if (reduced && (this.input.hasCover || this.poster || this.items.length)) {
+    if (reduced && (this.input.hasCover || this.attemptedPicture || this.poster || this.items.length)) {
       this.status = 'reduced'
       return
     }
@@ -124,9 +136,12 @@ export class PreviewRow<Meta> {
     }
     const { poster, stills, confirmed, status } = this.source
     if (status) {
+      this.retryAt = retryDeadline(this.source.meta)
       this.status = status === 'budget' ? status : 'failed'
       return
     }
+    // 省流按尝试计次。坏图、解码失败和离屏中止都不能触发下一次自动读取。
+    this.attemptedPicture = true
     if (poster && !this.input.hasCover && !this.poster && !this.bad.has(poster.id)) {
       const blob = await loadImage(poster, ctx)
       signal.throwIfAborted()
@@ -175,6 +190,7 @@ export class PreviewRow<Meta> {
   }
 
   fail(error: unknown) {
+    this.retryAt = retryDeadline(error)
     if (error instanceof NoTranscode || (error instanceof GalleryReadError && error.code === 'unsafe'))
       this.status = 'unavailable'
     else if (error instanceof GalleryReadError && error.code === 'budget')

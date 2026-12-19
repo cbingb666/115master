@@ -46,6 +46,15 @@ export default defineComponent({
     const failedCover = shallowRef<string[]>([])
     const strip = shallowRef<HTMLElement>()
     const retrying = shallowRef(false)
+    const coolingDown = shallowRef(false)
+    watch(() => props.gallery.retryAt, (deadline, _, cleanup) => {
+      const delay = (deadline ?? 0) - Date.now()
+      coolingDown.value = delay > 0
+      if (delay > 0) {
+        const timer = setTimeout(() => coolingDown.value = false, delay)
+        cleanup(() => clearTimeout(timer))
+      }
+    }, { immediate: true })
     const cover = computed(() => {
       const ready = pictures.value.slice(0, 5).filter(picture => picture.src && !failedCover.value.includes(picture.src))
       return [props.data.u, props.gallery.poster].find(url => url && !failedCover.value.includes(url))
@@ -69,7 +78,7 @@ export default defineComponent({
     }
 
     async function retry() {
-      if (retrying.value)
+      if (retrying.value || coolingDown.value)
         return
       retrying.value = true
       try {
@@ -125,7 +134,7 @@ export default defineComponent({
           {gallery.incomplete && visible.length < 5 && <span>还有更多</span>}
           {gallery.message && <span role="status">{gallery.message}</span>}
           {gallery.onRetry && !waiting && !props.selectMode && (
-            <button class="text-primary shrink-0 cursor-pointer" type="button" disabled={retrying.value} onClick={retry}>重试</button>
+            <button class="text-primary shrink-0 cursor-pointer disabled:cursor-wait disabled:opacity-50" type="button" disabled={retrying.value || coolingDown.value} onClick={retry}>重试</button>
           )}
         </div>
       )

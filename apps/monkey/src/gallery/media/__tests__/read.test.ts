@@ -199,3 +199,26 @@ it.each(['chunked', 'gzip', 'nfo', 'fixed', 'segment'])('%s 到限后只接受�
     expect(budget).toMatchObject({ received: Math.min(5, length), reserved: 0, tail: 0 })
   }
 })
+
+it('读满后等待结束时离屏，立即取消并释放读取器', async () => {
+  vi.useFakeTimers()
+  const cancel = vi.fn()
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(5))
+    },
+    cancel,
+  })
+  vi.stubGlobal('fetch', async () => new Response(body))
+  const controller = new AbortController()
+  const budget = new GalleryBudget(5)
+  const read = new GalleryPool().read({ url, kind: 'nfo', size: 5 }, budget, 'one', controller.signal)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(budget.remaining).toBe(0)
+  controller.abort()
+  await expect(read).rejects.toMatchObject({ name: 'AbortError' })
+  expect(cancel).toHaveBeenCalledOnce()
+  expect(body.locked).toBe(false)
+  expect(budget).toMatchObject({ received: 5, reserved: 0, tail: 0 })
+  expect(vi.getTimerCount()).toBe(0)
+})

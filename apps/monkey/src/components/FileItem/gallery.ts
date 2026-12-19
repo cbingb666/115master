@@ -24,6 +24,7 @@ export interface GalleryRowData {
   loading?: number
   message?: string
   onRetry?: () => void | Promise<void>
+  retryAt?: number
   onPictureError?: (id: string) => void
   onViewerChange?: (open: boolean) => void
   onMorePictures?: () => void

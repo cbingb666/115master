@@ -170,8 +170,7 @@ export function createGalleryScheduler<Meta = unknown>({ update, sourceUrl: mast
 
   function retry(id: string) {
     const row = [...visible.values()].find(item => item.input.id === id)
-    if (row?.snapshot().retryable) {
-      row.retry()
+    if (row?.retry()) {
       update(id, row.snapshot())
       pump()
     }

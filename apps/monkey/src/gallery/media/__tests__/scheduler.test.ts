@@ -350,3 +350,13 @@ it('图片 429 未指定等待时间时至少等待三十秒', async () => {
   await vi.advanceTimersByTimeAsync(0)
   expect(state('v')?.items).toHaveLength(5)
 })
+
+it('省流缺图时首帧解码失败，不再取下个时点', async () => {
+  capture.mockRejectedValueOnce(new Error('decode'))
+  show([video('v', 0)], { reduced: true })
+  await vi.advanceTimersByTimeAsync(150)
+  expect(openFrames).toHaveBeenCalledOnce()
+  expect(capture).toHaveBeenCalledOnce()
+  expect(close).toHaveBeenCalledOnce()
+  expect(state('v')?.items).toHaveLength(0)
+})

@@ -55,6 +55,7 @@ export interface GalleryState<Meta> {
   bad: ReadonlySet<string>
   status: 'loading' | 'done' | 'budget' | 'failed' | 'reduced' | 'unconfirmed' | 'unavailable'
   retryable: boolean
+  retryAt?: number
 }
 
 export interface GalleryOptions<Meta> {

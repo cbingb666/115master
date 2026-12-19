@@ -221,6 +221,7 @@ export function useGalleryRows(store: DriveStore, directory: Directory, filmOpen
       message: state && message(state),
       loading: state?.status === 'loading' ? 5 - state.items.length : 0,
       onRetry: state?.retryable ? () => scheduler.retry(id) : undefined,
+      retryAt: state?.retryable ? state.retryAt : undefined,
       onViewerChange: open => filmOpen.value = open,
       onPictureError: picture => scheduler.rejectPicture(id, picture),
       hover: enabled.value && permission.value.preferences.hover && !reduced.value,
