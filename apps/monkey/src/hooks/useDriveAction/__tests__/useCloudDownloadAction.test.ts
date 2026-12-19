@@ -77,7 +77,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function mount(target?: TransferTarget) {
+async function mount(target?: TransferTarget, signal?: AbortSignal) {
   const service = createModalService({
     messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
     onError: (error) => { throw error },
@@ -87,7 +87,7 @@ async function mount(target?: TransferTarget) {
       const action = useCloudDownloadAction()
       const outcome = ref('未完成')
       return () => h('div', [
-        h('button', { onClick: async () => { outcome.value = String(await action.cloudDownload(target ?? '42', [{ cid: '42', name: '', aid: '1', pid: '0', p_cid: '0', isp: '', iss: '', fv: '', fvs: '' }])) } }, '打开云下载'),
+        h('button', { onClick: async () => { outcome.value = String(await action.cloudDownload(target ?? '42', [{ cid: '42', name: '', aid: '1', pid: '0', p_cid: '0', isp: '', iss: '', fv: '', fvs: '' }], '', signal)) } }, '打开云下载'),
         h('output', outcome.value),
       ])
     },
@@ -664,4 +664,18 @@ it('确认离线同 ID 新路径后，预检断网可以保留链接和目录重
   button('重试').click()
   await vi.waitFor(() => expect(http.post).toHaveBeenCalledOnce())
   expect(http.post.mock.calls[0]![1].data.wp_path_id).toBe('8')
+})
+
+it('账号切换后迟到的离线目录预检不能再提交', async () => {
+  const controller = new AbortController()
+  await mount({ source: 'current', cid: '0', path: [] }, controller.signal)
+  await enterLink()
+  let finish!: () => void
+  destinationIssue.mockReturnValueOnce(new Promise<void>(resolve => finish = resolve))
+  button('开始下载').click()
+  await vi.waitFor(() => expect(destinationIssue).toHaveBeenCalledOnce())
+  controller.abort()
+  finish()
+  await vi.waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
+  expect(http.post).not.toHaveBeenCalled()
 })

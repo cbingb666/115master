@@ -232,6 +232,7 @@ const SiderContent = defineComponent({
           source="global"
           destination={props.globalDestination}
           unavailableReason={props.unavailableReason}
+          onSettings={openAccountPreferences}
           onUpload={() => props.onUpload?.('global', closeDrawer?.())}
           onOffline={() => props.onOffline?.('global', closeDrawer?.())}
         />

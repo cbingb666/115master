@@ -1,10 +1,10 @@
 import type { Share } from '@115master/drive115'
 import { Button, Pagination } from '@115master/ui'
-import { computed, hasInjectionContext, inject, ref, shallowRef } from 'vue'
+import { computed, hasInjectionContext, inject, ref, shallowRef, watch } from 'vue'
 import { routerKey } from 'vue-router'
 import { useAppModal } from '@/app/modal'
 import { router as applicationRouter } from '@/app/router'
-import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
+import { ALL_FILES_LABEL, PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useQueryNav } from '@/hooks/useDriveNav'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
@@ -32,11 +32,11 @@ interface DirectoryOptions {
   initialCid: string
   transfer?: boolean
   blocked?: { cid: string, message: string }
+  signal?: AbortSignal
 }
 
 export interface FileBrowserSaveOptions extends DirectoryOptions {
   intent: 'save'
-  signal?: AbortSignal
 }
 
 export interface FileBrowserUploadOptions extends DirectoryOptions {
@@ -62,7 +62,7 @@ export function useFileBrowserDialog() {
   const loadMode = useDriveListMode()
 
   function open(options: FileBrowserPickOptions): Promise<FileBrowserPathSelection | Share.Entity.FileItem | false> {
-    const signal = options.intent === 'save' ? options.signal : undefined
+    const signal = 'signal' in options ? options.signal : undefined
     if (signal?.aborted)
       return Promise.resolve(false)
     const copy = options.intent === 'file'
@@ -79,10 +79,17 @@ export function useFileBrowserDialog() {
     const selectingDirectory = options.intent === 'save' || options.intent === 'upload'
     const transfer = selectingDirectory && options.transfer
     const rejected = shallowRef(selectingDirectory ? options.blocked : undefined)
+    const temporary = ref('')
+    watch(cid, () => temporary.value = '')
+    const selectedPath = computed(() => {
+      if (transfer && cid.value === '0' && path.value?.length === 0)
+        return [{ cid: '0', name: ALL_FILES_LABEL, aid: '1', pid: '0', p_cid: '0', isp: '', iss: '', fv: '', fvs: '' }]
+      return path.value
+    })
     const warning = computed(() => rejected.value?.cid === cid.value ? rejected.value.message : '')
     const blocked = computed(() => !!warning.value || exclude.has(cid.value) || path.value?.some(item => exclude.has(item.cid)))
     const emptyTitle = computed(() => blocked.value ? '没有子文件夹' : copy.emptyTitle)
-    const valid = computed(() => (!transfer || !keyword.value.trim()) && !!path.value?.length && path.value[path.value.length - 1]?.cid === cid.value && !blocked.value)
+    const valid = computed(() => (!transfer || !keyword.value.trim()) && selectedPath.value?.[selectedPath.value.length - 1]?.cid === cid.value && !blocked.value)
     const page = shallowRef(1)
     const size = shallowRef(pageSize.value)
     const mode = shallowRef(loadMode.value)
@@ -119,7 +126,8 @@ export function useFileBrowserDialog() {
           <>
             {transfer && valid.value && (
               <p class="ui-text-muted me-auto max-h-16 min-w-0 overflow-y-auto text-sm [overflow-wrap:anywhere] max-sm:basis-full">
-                {path.value?.map(item => item.name).join(' › ')}
+                {selectedPath.value?.map(item => item.name).join(' › ')}
+                {temporary.value && <span role="status" class="text-error block">{temporary.value}</span>}
               </p>
             )}
             {transfer && !valid.value && (
@@ -206,7 +214,7 @@ export function useFileBrowserDialog() {
           if (signal?.aborted || options.intent === 'file' || !valid.value) {
             return false
           }
-          const selected = { cid: cid.value, path: [...path.value ?? []] }
+          const selected = { cid: cid.value, path: [...selectedPath.value ?? []] }
           if (!transfer) {
             result = selected
             return
@@ -215,7 +223,10 @@ export function useFileBrowserDialog() {
             if (signal?.aborted || !valid.value || selected.cid !== cid.value)
               return false
             if (issue) {
-              rejected.value = { cid: selected.cid, message: issue }
+              if (issue.kind === 'retry')
+                temporary.value = issue.message
+              else
+                rejected.value = { cid: selected.cid, message: issue.message }
               return false
             }
             result = selected

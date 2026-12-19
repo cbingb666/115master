@@ -173,7 +173,9 @@ it.each(['上传', '离线下载'])('侧栏%s使用全局默认，切换目录�
 
 it('侧栏没有固定目录时提示未设置，不显示浏览目录', async () => {
   const { root } = await mountSider()
-  expect(getByRole(root, 'group', { name: '侧栏' }).textContent).toContain('默认目录未设置')
+  const group = getByRole(root, 'group', { name: '侧栏' })
+  expect(group.textContent).toContain('默认目录未设置')
+  expect(getByRole(group, 'button', { name: '设置全局默认目录' })).toBeDefined()
 })
 
 it('默认目录失效时两项操作都说明原因，隐藏旧目录', async () => {

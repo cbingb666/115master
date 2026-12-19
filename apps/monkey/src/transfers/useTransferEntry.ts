@@ -25,6 +25,7 @@ const useOpening = createSharedComposable(() => {
 
 export interface TransferView {
   active: boolean
+  refreshing?: boolean
   nav: { area: string, cid: string }
   isSearch: boolean
   query: { tags: string }
@@ -36,6 +37,12 @@ export interface TransferView {
 export function useTransferEntry(source: TransferSource, getView: () => TransferView | undefined, cloudDownload: CloudDownload) {
   const begin = useOpening()
   const preference = source === 'global' ? useTransferPreference() : undefined
+  if (preference) {
+    watch(() => getView()?.refreshing, (refreshing, previous) => {
+      if (previous && refreshing === false)
+        void preference.refresh()
+    })
+  }
   const destination = preference?.destination ?? computed(() => {
     const store = getView()
     if (!store?.active || store.nav.area !== 'all' || store.isSearch || store.query.tags)

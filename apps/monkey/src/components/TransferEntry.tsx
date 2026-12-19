@@ -14,6 +14,7 @@ export default defineComponent({
     unavailableReason: String,
   },
   emits: {
+    settings: () => true,
     upload: (_source: TransferSource) => true,
     offline: (_source: TransferSource) => true,
   },
@@ -60,6 +61,9 @@ export default defineComponent({
                 )
               : <span class="ui-text-error truncate font-medium">{reason}</span>}
           </div>
+          {side && !path && (
+            <Button variant="ghost" size="xs" color="primary" class="basis-full" onClick={() => emit('settings')}>设置全局默认目录</Button>
+          )}
           <Button {...button} onClick={() => emit('upload', props.source)}>
             <Icon name={side ? I.UPLOAD : I.UPLOAD_OUTLINE} size="sm" aria-hidden="true" />
             上传

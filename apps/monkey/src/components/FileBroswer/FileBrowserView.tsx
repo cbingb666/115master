@@ -347,9 +347,9 @@ const FileBrowserView = defineComponent({
     }
 
     /** 同步路径到外部 */
-    watch([explorer.path, () => props.active], ([path, active]) => {
+    watch([explorer.path, () => props.active, explorer.loading, explorer.error], ([path, active, loading, error]) => {
       if (active && props.currentPathRef)
-        props.currentPathRef.value = path
+        props.currentPathRef.value = loading || error ? null : path
     }, { immediate: true })
 
     const paginationState = computed((previous: { key: string, total: number } | undefined) => {

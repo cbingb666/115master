@@ -76,6 +76,32 @@
   }
 
   @media (height <= 30rem) {
+    .ui-dialog__panel:has(> .ui-dialog__content > .app-cloud-download) {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+
+      > .ui-dialog__content {
+        flex: none;
+        overflow: visible;
+        padding-block-end: 0.5rem;
+        scroll-padding-block-end: 0;
+      }
+
+      > .ui-dialog__actions {
+        position: relative;
+        flex: none;
+      }
+
+      .app-cloud-download-destination-card::after {
+        content: none;
+      }
+
+      textarea {
+        min-height: 4rem;
+        max-height: 6rem;
+      }
+    }
+
     .ui-dialog__content:has(> .app-cloud-download-with-torrent) {
       --ui-scrollbar-min-thumb-size: 0.75rem;
     }

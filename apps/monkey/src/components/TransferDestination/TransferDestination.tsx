@@ -74,6 +74,9 @@ export default defineComponent({
               <Icon name={I.RIGHT} size="sm" aria-hidden="true" />
             </span>
           </button>
+          {props.source === 'global' && props.error && (
+            <p class="ui-text-muted text-xs">在这里选择目录仅对本次生效。要设置全局默认目录，请前往偏好设置 → 账号。</p>
+          )}
           {long && (
             <Button variant="ghost" color="primary" size="sm" class="self-start font-normal" aria-expanded={expanded.value} onClick={() => expanded.value = !expanded.value}>
               {expanded.value ? '收起路径' : '展开完整路径'}

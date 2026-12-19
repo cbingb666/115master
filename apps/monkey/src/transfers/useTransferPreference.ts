@@ -17,14 +17,18 @@ export const useTransferPreference = createSharedComposable(() => {
   const revision = ref(0)
   let session: AbortController
   let savedCid = ''
+  let request = 0
+  let applied = 0
 
   async function resolve(signal: AbortSignal) {
-    const previous = destination.value
     if (!savedCid)
-      return previous
+      return destination.value
+    const id = ++request
     const target = await validateDestination({ source: 'global', cid: savedCid, path: [] }, signal)
-    if (!signal.aborted && destination.value === previous)
+    if (!signal.aborted && id > applied) {
+      applied = id
       destination.value = target
+    }
     return target
   }
 
@@ -34,6 +38,7 @@ export const useTransferPreference = createSharedComposable(() => {
   })
   watch([key, revision], ([name], _, cleanup) => {
     const controller = new AbortController()
+    applied = ++request
     session = controller
     cleanup(() => controller.abort())
     error.value = ''
@@ -74,6 +79,7 @@ export const useTransferPreference = createSharedComposable(() => {
         return
       }
       localStorage.setItem(name, target.cid)
+      applied = ++request
       savedCid = target.cid
       destination.value = target
     }
@@ -87,5 +93,5 @@ export const useTransferPreference = createSharedComposable(() => {
     }
   }
 
-  return { destination, saving, error, choose, resolve }
+  return { destination, saving, error, choose, resolve, refresh: () => resolve(session.signal) }
 })

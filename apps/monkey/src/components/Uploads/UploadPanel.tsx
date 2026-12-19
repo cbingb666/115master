@@ -183,7 +183,7 @@ const UploadPanel = defineComponent({
         && (
           group.items.length > 1
           || group.items[0].name !== group.name
-          || group.items.some(item => item.remedy === 'restart' || item.uncertain)
+          || group.items.some(item => item.remedy === 'restart' || item.remedy === 'reselect' || item.uncertain)
         )
     }
     const pageCount = computed(() => Math.max(1, Math.ceil(groups.value.length / PAGINATION_DEFAULT_PAGE_SIZE)))
@@ -196,7 +196,7 @@ const UploadPanel = defineComponent({
     const bulk = computed(() => [
       { label: '暂停', name: '全部暂停', ids: scoped.value.filter(active).map(task => task.id), action: 'pause', run: (ids: string[]) => emit('pause', undefined, undefined, ids) },
       { label: '继续', name: '继续已暂停', ids: scoped.value.filter(task => task.status === 'paused').map(task => task.id), action: 'resume', run: (ids: string[]) => emit('resume', undefined, undefined, ids) },
-      { label: '重试', name: '重试失败任务', ids: scoped.value.filter(task => task.status === 'failed' && task.remedy !== 'restart' && !task.uncertain).map(task => task.id), action: 'retry', run: (ids: string[]) => triggerRetry(undefined, undefined, ids) },
+      { label: '重试', name: '重试失败任务', ids: scoped.value.filter(task => task.status === 'failed' && task.remedy !== 'restart' && task.remedy !== 'reselect' && !task.uncertain).map(task => task.id), action: 'retry', run: (ids: string[]) => triggerRetry(undefined, undefined, ids) },
     ] as const)
     const overlayTask = computed(() => {
       const taskId = overlay.value?.taskId
@@ -293,6 +293,8 @@ const UploadPanel = defineComponent({
     }
 
     function remedy(task: UploadTask) {
+      if (task.remedy === 'reselect')
+        return '目标目录不可写，请选择其他目录继续上传。'
       if (task.uncertain)
         return '暂时无法确认文件是否已保存到网盘，请核对结果。'
       if (task.remedy === 'restart')
@@ -319,6 +321,8 @@ const UploadPanel = defineComponent({
         return { title: '继续', icon: I.PLAY, run: () => emit('resume', task.id) }
       if (task.status !== 'failed')
         return undefined
+      if (task.remedy === 'reselect')
+        return { title: '选择目录', run: () => triggerRetry(task.id) }
       if (task.remedy === 'restart')
         return task.restartable ? { title: '重新上传', run: () => task.uncertain ? decide(task.id, 'restart') : emit('restart', task.id) } : undefined
       if (task.uncertain)
@@ -514,7 +518,7 @@ const UploadPanel = defineComponent({
                   const titleIsFile = group.items.length === 1 && !group.items[0].directory && group.items[0].name === group.name
                   const singleFailedItem = !task && group.items.length === 1 && group.items[0].status === 'failed' ? group.items[0] : undefined
                   const retryableFailedIds = group.items
-                    .filter(item => item.status === 'failed' && item.remedy !== 'restart')
+                    .filter(item => item.status === 'failed' && item.remedy !== 'restart' && item.remedy !== 'reselect')
                     .map(item => item.id)
                   const inActiveTab = tab.value === 'active'
                   const batchDetail = group.batchState.detail ?? formatBatchItemsSummary(group.items)

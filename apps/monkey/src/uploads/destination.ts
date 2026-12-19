@@ -18,7 +18,12 @@ export function createDestination(current: Ref<UploadDestination | null> = ref<U
   const canFollowCurrent = computed(() => Boolean(selected.value && current.value && selected.value.cid !== current.value.cid))
 
   function choose(target: UploadDestination | null) {
-    selected.value = target && current.value?.cid === target.cid ? null : target
+    if (target && current.value?.cid === target.cid) {
+      current.value = target
+      selected.value = null
+      return
+    }
+    selected.value = target
   }
 
   function reset() {

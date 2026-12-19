@@ -21,6 +21,7 @@ const target = computed(() => location.current.value?.cid ?? '0')
 const label = computed(() => location.current.value?.label ?? '请选择上传目录')
 const scanning = ref<{ files: number, folders: number } | null>(null)
 let account = ''
+let requestedAccount = ''
 let queue: UploadQueue | undefined
 let release: (() => void) | undefined
 let generation = 0
@@ -52,6 +53,12 @@ async function create(cid: string, name: string) {
 
 async function connect(userid: string) {
   const current = ++generation
+  requestedAccount = userid
+  if (account !== userid) {
+    ready.value = false
+    tasks.value = []
+    error.value = ''
+  }
   if (connecting)
     await connecting
   if (current !== generation)
@@ -59,11 +66,7 @@ async function connect(userid: string) {
   if (account === userid && ready.value)
     return
   if (queue) {
-    const previous = queue
-    await previous.pause()
-    if (current !== generation)
-      return
-    await previous.run()
+    await queue.disconnect()
     if (current !== generation)
       return
   }
@@ -92,11 +95,11 @@ async function connect(userid: string) {
       remove: id => sources.removeItem(`${userid}:${id}`),
     },
     changed: () => {
-      if (account === userid && (current === generation || queue === local))
+      if (requestedAccount === userid && account === userid && (current === generation || queue === local))
         tasks.value = local.tasks
     },
     completed: (cid) => {
-      if (account === userid)
+      if (requestedAccount === userid && account === userid)
         listeners.forEach(listener => listener(cid))
     },
   })
@@ -110,21 +113,30 @@ async function connect(userid: string) {
   }
   connecting = new Promise<void>((resolve) => {
     void navigator.locks.request(`115master-uploads:${userid}`, { ifAvailable: true }, async (lock) => {
+      if (requestedAccount !== userid) {
+        resolve()
+        return
+      }
       if (!lock) {
         error.value = '另一页面正在管理上传。关闭该页面后，在这里重新打开上传面板。'
         resolve()
         return
       }
       await local.load()
+      if (requestedAccount !== userid) {
+        resolve()
+        return
+      }
       queue = local
       tasks.value = local.tasks
       ready.value = true
-      void local.run().catch(cause => error.value = cause instanceof Error ? cause.message : String(cause))
+      run(local)
       const held = new Promise<void>(done => release = done)
       resolve()
       await held
     }).catch((cause) => {
-      error.value = cause instanceof Error ? cause.message : String(cause)
+      if (requestedAccount === userid)
+        error.value = cause instanceof Error ? cause.message : String(cause)
       resolve()
     })
   })
@@ -132,19 +144,31 @@ async function connect(userid: string) {
   connecting = undefined
 }
 
+function run(local: UploadQueue) {
+  if (local !== queue || account !== requestedAccount)
+    return
+  void local.run().catch((cause) => {
+    if (local === queue && account === requestedAccount)
+      error.value = cause instanceof Error ? cause.message : String(cause)
+  })
+}
+
 async function act<T>(action: (queue: UploadQueue) => Promise<T>) {
+  const owner = requestedAccount
   if (!ready.value)
-    await connect(account)
-  if (!queue || !ready.value)
+    await connect(owner)
+  const local = queue
+  if (!local || !ready.value || owner !== account || owner !== requestedAccount)
     throw new Error(error.value || '上传任务尚未就绪')
   error.value = ''
   try {
-    const result = await action(queue)
-    void queue.run().catch(cause => error.value = cause instanceof Error ? cause.message : String(cause))
+    const result = await action(local)
+    run(local)
     return result
   }
   catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    if (local === queue && owner === requestedAccount)
+      error.value = cause instanceof Error ? cause.message : String(cause)
     throw cause
   }
 }
@@ -173,6 +197,7 @@ export const uploads = {
   authorize: (batch: string, id?: string) => act(queue => queue.authorize(batch, id)),
   pause: (id?: string, batch?: string, ids?: string[]) => act(queue => queue.pause(id, batch, ids)),
   resume: (id?: string, batch?: string, ids?: string[]) => act(queue => queue.resume(id, 'paused', batch, ids)),
+  reselect: (id: string, target: UploadDestination) => act(queue => queue.reselect(id, target)),
   retry: (id?: string, batch?: string, ids?: string[]) => act(queue => queue.resume(id, 'failed', batch, ids)),
   restart: (id: string, acknowledged?: boolean) => act(queue => queue.restart(id, acknowledged)),
   forget: (id: string) => act(queue => queue.forget(id)),

@@ -1,7 +1,9 @@
 import type { Api } from '@115master/drive115'
+import type { UploadDestination } from './destination'
 import type { UploadSource } from './sources'
 import type { UploadHandle, UploadTransport } from './transport'
 import { Core, Api as DriveApi } from '@115master/drive115'
+import { writeDenied } from '@/transfers/writeDenied'
 import { randomUUID } from '../utils/randomUUID'
 import { createUploadTransport } from './transport'
 
@@ -24,7 +26,7 @@ export interface UploadTask {
   origin?: { id: string, name: string }
   instant?: boolean
   preparedBytes?: number
-  remedy?: 'retry' | 'restart' | 'relogin' | 'verify' | 'check'
+  remedy?: 'retry' | 'restart' | 'relogin' | 'verify' | 'check' | 'reselect'
   uncertain?: boolean
   cid?: string
   remoteId?: string
@@ -65,6 +67,7 @@ export class UploadQueue {
   private cancelling = new Map<string, number>()
   private restarting = new Map<string, Promise<boolean>>()
   private notified = new WeakSet<UploadTask>()
+  private retired = false
   private running?: Promise<void>
   private requested = false
   private saving: Promise<void> = Promise.resolve()
@@ -91,7 +94,7 @@ export class UploadQueue {
       if (!task || typeof task.id !== 'string' || typeof task.batch !== 'string' || typeof task.path !== 'string' || typeof task.name !== 'string' || !/^\d+$/.test(task.target) || !Number.isSafeInteger(task.size) || task.size < 0 || !statuses.has(task.status))
         throw new Error('上传记录损坏，未覆盖已有记录')
     }
-    this.records = structuredClone(value.tasks as UploadTask[]).map(task => ({ ...task, speed: 0, samples: 0, preparedBytes: 0, completed: task.status === 'completed' ? task.size : task.session?.parts.reduce((sum, part) => sum + part.size, 0) ?? 0, status: ['completed', 'cancelled', 'paused'].includes(task.status) ? task.status : task.uncertain ? 'failed' : task.directory ? 'queued' : (task.session && task.session.phase !== 'uploading') || (task.attempted && !task.session && task.sha1) ? 'queued' : 'needs-file' }))
+    this.records = structuredClone(value.tasks as UploadTask[]).map(task => ({ ...task, speed: 0, samples: 0, preparedBytes: 0, completed: task.status === 'completed' ? task.size : task.session?.parts.reduce((sum, part) => sum + part.size, 0) ?? 0, status: ['completed', 'cancelled', 'paused'].includes(task.status) ? task.status : task.uncertain || task.remedy === 'reselect' ? 'failed' : task.directory ? 'queued' : (task.session && task.session.phase !== 'uploading') || (task.attempted && !task.session && task.sha1) ? 'queued' : 'needs-file' }))
     for (const task of this.records) {
       if (task.directory || ['completed', 'cancelled'].includes(task.status))
         continue
@@ -103,7 +106,7 @@ export class UploadQueue {
       })
       if (source) {
         this.origins.set(task.id, source)
-        if (task.status !== 'paused' && !task.uncertain)
+        if (task.status !== 'paused' && !task.uncertain && task.remedy !== 'reselect')
           task.status = 'queued'
         if (task.uncertain && !['completed', 'cancelled', 'paused'].includes(task.status))
           task.status = 'failed'
@@ -207,12 +210,44 @@ export class UploadQueue {
     await this.save()
   }
 
+  async reselect(id: string, target: UploadDestination) {
+    const task = this.records.find(item => item.id === id)
+    if (!task || task.status !== 'failed' || task.remedy !== 'reselect' || target.cid === (task.cid ?? task.target) || !/^\d+$/.test(target.cid))
+      return
+    const root = randomUUID()
+    const name = task.path.slice(task.path.lastIndexOf('/') + 1)
+    for (const item of this.records) {
+      if (item === task || !task.directory || item.batch !== task.batch || item.root !== task.root || !item.path.startsWith(`${task.path}/`))
+        continue
+      item.root = root
+      item.path = name + item.path.slice(task.path.length)
+      item.target = target.cid
+      item.destination = target.label
+    }
+    Object.assign(task, {
+      root,
+      path: name,
+      name,
+      target: target.cid,
+      destination: target.label,
+      cid: undefined,
+      session: undefined,
+      attempted: false,
+      prepared: false,
+      remedy: undefined,
+      error: undefined,
+      completed: 0,
+      status: 'queued',
+    })
+    await this.save()
+  }
+
   async resume(id?: string, status?: 'paused' | 'failed', batch?: string, ids?: readonly string[]) {
     const selected = this.records.find(task => task.id === id)
     for (const task of this.records) {
       if (ids && !ids.includes(task.id))
         continue
-      if ((id && task.id !== id && !(selected?.directory && task.batch === selected.batch && task.root === selected.root && task.path.startsWith(`${selected.path}/`))) || (batch && task.batch !== batch) || (status && task.status !== status) || (status === 'failed' && task.remedy === 'restart') || !['paused', 'failed'].includes(task.status))
+      if ((id && task.id !== id && !(selected?.directory && task.batch === selected.batch && task.root === selected.root && task.path.startsWith(`${selected.path}/`))) || (batch && task.batch !== batch) || (status && task.status !== status) || task.remedy === 'reselect' || (status === 'failed' && task.remedy === 'restart') || !['paused', 'failed'].includes(task.status))
         continue
       if (this.active.has(task.id) || this.checks.has(task.id))
         continue
@@ -330,6 +365,12 @@ export class UploadQueue {
     await this.save()
   }
 
+  async disconnect() {
+    this.retired = true
+    await this.pause()
+    await this.running
+  }
+
   run(): Promise<void> {
     if (this.running) {
       this.requested = true
@@ -355,7 +396,7 @@ export class UploadQueue {
 
   private async restartOnce(id: string, acknowledged: boolean) {
     const task = this.records.find(task => task.id === id)
-    if (!task || task.directory || this.active.has(id) || this.checks.has(id) || !['failed', 'needs-file', 'paused'].includes(task.status))
+    if (!task || task.remedy === 'reselect' || task.directory || this.active.has(id) || this.checks.has(id) || !['failed', 'needs-file', 'paused'].includes(task.status))
       throw new Error('此任务不能重新上传')
     if (task.uncertain) {
       if (!acknowledged)
@@ -509,6 +550,8 @@ export class UploadQueue {
 
   private async drain() {
     for (const task of this.records) {
+      if (this.retired)
+        return
       if (task.status !== 'queued' || this.intent.has(task.id))
         continue
       const parent = task.path.includes('/') ? this.records.find(entry => entry.directory && entry.batch === task.batch && entry.root === task.root && entry.path === task.path.slice(0, task.path.lastIndexOf('/'))) : undefined
@@ -679,7 +722,19 @@ export class UploadQueue {
         const unverifiedPart = failure.code === Core.Drive115ErrorCode.UnverifiedUploadPart
         if (unverifiedPart && task.session)
           task.completed = task.session.parts.reduce((sum, part) => sum + part.size, 0)
-        task.remedy = failure.action === 'relogin' || failure.action === 'verify' ? failure.action : task.uncertain ? 'check' : (failure.statusCode === 404 || unverifiedPart) && task.session ? 'restart' : 'retry'
+        if (!task.uncertain && task.error && writeDenied(task.error)) {
+          task.remedy = 'reselect'
+          for (const sibling of this.records) {
+            if (sibling.status !== 'queued' || sibling.batch !== task.batch || sibling.path.includes('/') || sibling.target !== (task.cid ?? task.target))
+              continue
+            sibling.status = 'failed'
+            sibling.error = task.error
+            sibling.remedy = 'reselect'
+          }
+        }
+        else {
+          task.remedy = failure.action === 'relogin' || failure.action === 'verify' ? failure.action : task.uncertain ? 'check' : (failure.statusCode === 404 || unverifiedPart) && task.session ? 'restart' : 'retry'
+        }
       }
       finally {
         this.active.delete(task.id)

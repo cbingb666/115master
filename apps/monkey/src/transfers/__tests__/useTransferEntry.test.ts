@@ -23,6 +23,7 @@ function mount() {
   const store = reactive({
     nav: { area: 'all', cid: '42' },
     active: true,
+    refreshing: false,
     isSearch: false,
     query: { tags: '' },
     error: null,
@@ -134,4 +135,16 @@ it('初次预览比点击校验先完成时，较新的拒绝结果仍覆盖预�
   await opening
   expect(side.preview.value).toBeNull()
   expect(side.destination.value.error).toContain('无权写入')
+})
+
+it('文件列表刷新完成后侧栏在点击入口前回读改名后的全局目录', async () => {
+  localStorage.setItem('115Master_transfer_directory:101', '20')
+  const { side, store } = mount()
+  await vi.waitFor(() => expect(side.preview.value?.cid).toBe('20'))
+  files.mockResolvedValueOnce({ state: true, path: [root, { ...inbox, name: '归档' }] })
+  store.refreshing = true
+  await Promise.resolve()
+  store.refreshing = false
+  await vi.waitFor(() => expect(side.preview.value?.label).toBe('全部文件 / 归档'))
+  expect(upload).not.toHaveBeenCalled()
 })

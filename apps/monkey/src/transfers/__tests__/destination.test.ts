@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { currentDestination, destinationIssue, validateDestination } from '../destination'
 
-const info = vi.hoisted(() => vi.fn())
+const info = vi.hoisted(() => vi.fn().mockResolvedValue({ state: true, data: { availability_state: 0 } }))
 const files = vi.hoisted(() => vi.fn())
 vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: { getFilesWithFallback: files, getFileInfo: info } } }))
 

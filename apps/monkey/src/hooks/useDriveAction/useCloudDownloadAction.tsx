@@ -17,6 +17,7 @@ import { snapshotTarget } from '@/components/TransferDestination/target'
 import { ALL_FILES_LABEL } from '@/constants'
 import { useOfflineQuotaPackageInfoStore } from '@/store/offlineQuotaPackageInfo'
 import { destinationIssue } from '@/transfers/destination'
+import { writeDenied } from '@/transfers/writeDenied'
 import { isDownloadLink } from '@/utils/downloadLink'
 import { drive115 } from '@/utils/drive115Instance'
 import { summarizeErrors } from './helpers'
@@ -107,30 +108,50 @@ export function useCloudDownloadAction() {
         count,
       })
     }
+    const quota = useOfflineQuotaPackageInfoStore()
+
+    const entry = typeof target === 'string' ? undefined : snapshotTarget(target)
+    const blocked = shallowRef(entry?.blocked)
+    const initial = shallowRef<{ cid: string, path: Path } | null | undefined>(typeof target === 'string' ? await legacyDirectory(target, path) : entry?.directory)
+    if (signal?.aborted)
+      return false
+
+    const selected = shallowRef<{ cid: string, path: Path }>()
+    const directoryError = ref('')
+    const directory = computed(() => directoryError.value ? undefined : selected.value ?? initial.value)
     function reportError(message: string) {
+      if (signal?.aborted)
+        return
+      if (typeof target !== 'string' && busy.value && writeDenied(message) && directory.value) {
+        rejectDirectory(directory.value.cid, message)
+        return
+      }
       if (typeof target !== 'string' && busy.value)
         retryError.value = message
       else
         notice.value = { type: 'error', message }
     }
     const torrent = useTorrentDownload({ onError: reportError })
-    const quota = useOfflineQuotaPackageInfoStore()
-
-    const entry = typeof target === 'string' ? undefined : snapshotTarget(target)
-    const initial = typeof target === 'string' ? await legacyDirectory(target, path) : entry?.directory
-    if (signal?.aborted) {
-      torrent.dispose()
-      return false
-    }
-
-    const selected = shallowRef<{ cid: string, path: Path }>()
-    const directoryError = ref('')
-    const directory = computed(() => directoryError.value ? undefined : selected.value ?? initial)
     const ready = computed(() => !torrent.state.filename || torrent.state.phase === 'ready' || torrent.state.phase === 'submitting')
     const canSubmit = computed(() => !!directory.value && (!entry || !!torrent.state.filename || !!input.value.trim()))
 
+    function rejectDirectory(cid: string, message: string) {
+      directoryError.value = message
+      blocked.value = { cid, message }
+      if (initial.value?.cid === cid)
+        initial.value = undefined
+    }
+
     function choose(value?: { cid: string, path: Path }) {
-      selected.value = entry && !directoryError.value && value?.cid === initial?.cid ? undefined : value
+      if (value && value.cid === blocked.value?.cid)
+        return
+      if (entry && value && value.cid === initial.value?.cid) {
+        initial.value = value
+        selected.value = undefined
+      }
+      else {
+        selected.value = value
+      }
       directoryError.value = ''
       retryError.value = ''
     }
@@ -140,7 +161,7 @@ export function useCloudDownloadAction() {
         intent: 'save',
         initialCid: directory.value?.cid ?? '0',
         transfer: !!entry,
-        blocked: entry?.blocked,
+        blocked: blocked.value,
         signal,
       })
       if (result && !signal?.aborted)
@@ -175,7 +196,7 @@ export function useCloudDownloadAction() {
               manual={!!selected.value}
               error={directory.value ? undefined : directoryError.value || entry?.error}
               onSelectDirectory={picker}
-              onReset={entry && initial && selected.value && !directoryError.value ? () => choose() : undefined}
+              onReset={entry && initial.value && selected.value && !directoryError.value ? () => choose() : undefined}
             />
             {retryError.value && <p role="alert" class="bg-error/10 text-error w-full rounded-lg p-2 text-sm">{`${retryError.value}。已保留内容和目录，请重试。`}</p>}
             {ready.value && !canSubmit.value && (
@@ -248,7 +269,12 @@ export function useCloudDownloadAction() {
               if (signal?.aborted || resolved)
                 return false
               if (issue) {
-                directoryError.value = issue
+                if (issue.kind === 'retry')
+                  retryError.value = issue.message
+                else if (issue.kind === 'denied')
+                  rejectDirectory(folder.cid, issue.message)
+                else
+                  directoryError.value = issue.message
                 return false
               }
             }
@@ -279,6 +305,8 @@ export function useCloudDownloadAction() {
               if (result.kind === 'partial') {
                 notice.value = { type: 'warning', message: result.message }
                 input.value = result.urls.join('\n')
+                if (entry && writeDenied(result.message))
+                  rejectDirectory(folder.cid, result.message)
                 return false
               }
               notifySuccess(`成功添加 ${result.count} 个离线任务`)
@@ -289,6 +317,8 @@ export function useCloudDownloadAction() {
             resolve(true)
           }
           catch (failure) {
+            if (signal?.aborted || resolved)
+              return false
             const result = Core.toDrive115Error(failure)
             reportError(failure instanceof SyntaxError || result.cause instanceof SyntaxError
               ? '服务器返回了无法识别的响应，请稍后重试'
@@ -302,6 +332,9 @@ export function useCloudDownloadAction() {
       })
 
       const cancel = () => {
+        input.value = ''
+        initial.value = undefined
+        selected.value = undefined
         torrent.dispose()
         instance.close()
       }
