@@ -530,6 +530,7 @@ async function switchDriveView(page, nextView) {
   const from = nextView === 'list' ? '卡片' : '列表'
   const to = nextView === 'list' ? '列表' : '卡片'
   await page.getByRole('button', { name: `切换布局，当前${from}`, exact: true }).click()
+  await page.getByRole('menuitem', { name: to, exact: true }).click()
   await page.getByRole('button', { name: `切换布局，当前${to}`, exact: true }).waitFor()
   await page.locator(`[data-app-drive-active="true"] [data-view-type="${nextView}"]`).first().waitFor()
 }

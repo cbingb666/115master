@@ -1,7 +1,9 @@
 import type { Share } from '@115master/drive115'
 import type { EmptyLayout } from '@115master/ui'
 import type { PropType, SlotsType, VNodeChild } from 'vue'
+import type { FileViewport } from './anchor'
 import type { FileListViewportHandle } from './FileListViewport'
+import type { DriveView } from '@/gallery/useDriveView'
 import { defineComponent, shallowRef } from 'vue'
 import { getFilesItemId } from '@/utils/filesItem'
 import FileListViewport from './FileListViewport'
@@ -20,9 +22,11 @@ const FileList = defineComponent({
       default: () => [],
     },
     viewType: {
-      type: String as PropType<'card' | 'list'>,
+      type: String as PropType<DriveView>,
       default: 'list',
     },
+    onViewport: Function as PropType<(viewport: FileViewport) => void>,
+    preserveAnchor: Boolean,
     getScrollElement: {
       type: Function as PropType<() => HTMLElement | undefined>,
       default: undefined,
@@ -81,7 +85,12 @@ const FileList = defineComponent({
     const viewport = shallowRef<FileListViewportHandle>()
     const queryKeysInRect: FileListHandle['queryKeysInRect'] = rect => viewport.value?.queryKeysInRect(rect)
     const scrollToItem = (index: number) => viewport.value?.scrollToItem(index)
-    expose({ queryKeysInRect, scrollToItem } satisfies FileListHandle)
+    expose({
+      queryKeysInRect,
+      scrollToItem,
+      captureAnchor: () => viewport.value?.captureAnchor(),
+      restoreAnchor: anchor => viewport.value?.restoreAnchor(anchor),
+    } satisfies FileListHandle)
     return () => <FileListViewport {...props} ref={viewport} getKey={getFilesItemId}>{slots}</FileListViewport>
   },
 })

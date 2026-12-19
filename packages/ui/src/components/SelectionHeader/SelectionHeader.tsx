@@ -60,6 +60,7 @@ export const SelectionHeader = defineComponent({
 
   slots: Object as SlotsType<{
     start?: () => VNodeChild
+    end?: () => VNodeChild
     exitIcon?: () => VNodeChild
     selectAllIcon?: () => VNodeChild
   }>,
@@ -121,6 +122,7 @@ export const SelectionHeader = defineComponent({
                 </div>
               )}
             </Transition>
+            {slots.end?.()}
           </Region>
         </Header>
       )

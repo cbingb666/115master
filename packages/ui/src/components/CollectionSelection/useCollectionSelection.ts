@@ -627,12 +627,17 @@ export function useCollectionSelection<T>(options: CollectionSelectionOptions<T>
   function keydown(event: KeyboardEvent) {
     if (event.defaultPrevented || !options.container()?.isConnected || isComposing(event))
       return
+    if (event.key === 'Escape' && menu.value) {
+      event.preventDefault()
+      closeMenu()
+      return
+    }
     if (event.key === 'Escape' && active.value) {
       event.preventDefault()
       clear()
       return
     }
-    if (event.key.toLowerCase() !== 'a' || (!event.metaKey && !event.ctrlKey) || editable(event.target))
+    if (event.key.toLowerCase() !== 'a' || (!event.metaKey && !event.ctrlKey) || element(event.target)?.closest('input, textarea, select, [contenteditable]'))
       return
     event.preventDefault()
     selectAll()

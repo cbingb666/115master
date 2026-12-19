@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
 import { describe, expect, it } from 'vitest'
-import { group, groupSections } from '../layout'
+import { galleryRowHeight, group, groupSections } from '../layout'
 
 function item(id: string): Share.Entity.FilesItem {
   return { fc: 1, fid: id } as Share.Entity.FilesItem
@@ -26,4 +26,8 @@ describe('fileList layout', () => {
     ])
     expect(group(items, 1)).toEqual(items.map(item => [item]))
   })
+})
+
+it.each([[359, 228], [360, 218], [599, 218], [600, 206]])('长廊内容宽 %i 时行高 %i，不计行距', (width, height) => {
+  expect(galleryRowHeight(width)).toBe(height)
 })

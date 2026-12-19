@@ -5,9 +5,10 @@ import type { Pinia } from 'pinia'
 import { useStorage } from '@vueuse/core'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { effectScope, nextTick } from 'vue'
+import { effectScope, nextTick, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createDriveHistory } from '@/app/driveHistory'
+import { useDriveView } from '@/gallery/useDriveView'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { historyAccount, historyProgress } from '@/pages/video/data/historyAccount'
@@ -430,4 +431,43 @@ it.each(['播放', '看完', '其他账号', '撤销'] as const)('从播放器�
   await nextTick()
   expect(store.items[0]?.current_time).toBe(mode === '播放' ? 35 : mode === '看完' ? 100 : 0)
   expect(drive115.file.getFilesWithFallback).not.toHaveBeenCalled()
+})
+
+it('普通目录独立记住账号的长廊，其他入口保持原两种布局', async () => {
+  const { scope, store, router } = await setup('/drive/42?type=4&star=1')
+  const account = ref('a')
+  const { viewType } = scope.run(() => useDriveView(store, account))!
+  expect(viewType.value).toBe('card')
+  viewType.value = 'list'
+  viewType.value = 'gallery'
+  await nextTick()
+  expect(viewType.value).toBe('gallery')
+  expect(localStorage.getItem('115Master_drive_view_type')).toBe('list')
+  account.value = 'b'
+  expect(viewType.value).toBe('list')
+  account.value = 'a'
+  expect(viewType.value).toBe('gallery')
+  await router.replace('/drive/42?tags=tag')
+  expect(viewType.value).toBe('list')
+  viewType.value = 'gallery'
+  expect(viewType.value).toBe('list')
+  await router.replace('/drive/42')
+  expect(viewType.value).toBe('gallery')
+  viewType.value = 'card'
+  account.value = 'b'
+  account.value = 'a'
+  expect(viewType.value).toBe('card')
+})
+
+it('同名同 ID 更新只替换选中对象，新到项不跟选', async () => {
+  const { store } = await setup('/drive/42')
+  const first = store.items[0]!
+  store.selection.selectAll(store.items)
+  vi.mocked(drive115.file.getFilesWithFallback).mockResolvedValue(files([
+    { ...first, score: 4 },
+    { ...first, fc: 1, fid: '2', n: '文件二' } as Share.Entity.FileItem,
+  ], 20))
+  await store.refresh()
+  expect(store.selection.values).toEqual([store.items[0]])
+  expect(store.selection.has(first)).toBe(false)
 })

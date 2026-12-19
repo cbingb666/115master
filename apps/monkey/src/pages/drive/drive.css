@@ -263,3 +263,39 @@
     }
   }
 }
+
+.drive-page__scroll[data-drive-gallery] {
+  overflow-anchor: none;
+
+  &[data-bottom-bar] {
+    scroll-padding-bottom: calc(4rem + var(--drive-bottom-gap));
+  }
+
+  &[data-bottom-bar] [data-view-type='gallery'].pb-20 {
+    padding-bottom: calc(5rem + var(--drive-bottom-gap));
+  }
+
+  .gallery-skeleton .skeleton::after {
+    animation-duration: 1.8s;
+  }
+
+  .gallery-skeleton[data-paused] .skeleton::after {
+    animation-play-state: paused;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .skeleton::after {
+      animation: none;
+    }
+  }
+}
+
+.drive-page__header[data-mobile-gallery] {
+  --ui-header-gutter: max(0.375rem, env(safe-area-inset-left), env(safe-area-inset-right));
+
+  .ui-header__start,
+  .ui-header__end,
+  [data-ui-header-content] {
+    gap: 0;
+  }
+}

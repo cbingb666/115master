@@ -25,3 +25,7 @@ export function groupSections<T>(items: readonly T[], columns: number, sizes: re
   })
   return { rows, headings, starts, rowByItem }
 }
+
+export function galleryRowHeight(width: number) {
+  return width >= 600 ? 206 : width >= 360 ? 218 : 228
+}

@@ -10,6 +10,7 @@ export default defineComponent({
   props: {
     tasks: { type: Array as PropType<readonly UploadTask[]>, required: true },
     player: Boolean,
+    badgeOnly: Boolean,
     scanning: Object as PropType<{ files: number, folders: number } | null>,
   },
   emits: {
@@ -30,8 +31,8 @@ export default defineComponent({
     })
 
     return () => {
-      const showFailurePill = !props.player && hasFailure.value
-      const showPlayerFailureBadge = props.player && !hasProgress.value && hasFailure.value
+      const showFailurePill = !props.player && !props.badgeOnly && hasFailure.value
+      const showFailureBadge = (props.badgeOnly || (props.player && !hasProgress.value)) && hasFailure.value
       const button = (
         <Tooltip content={`上传任务${statusSuffix.value}`} placement={props.player ? 'top' : 'left'}>
           <Button
@@ -63,7 +64,7 @@ export default defineComponent({
                 {`上传失败 ${formatUploadBadgeCount(failed.value)}`}
               </span>
             )}
-            {hasProgress.value && (
+            {hasProgress.value && !showFailureBadge && (
               <span
                 aria-hidden="true"
                 data-task-badge=""
@@ -75,7 +76,7 @@ export default defineComponent({
                 {props.scanning && !count.value ? '…' : formatUploadBadgeCount(count.value)}
               </span>
             )}
-            {showPlayerFailureBadge && (
+            {showFailureBadge && (
               <span
                 aria-hidden="true"
                 data-task-badge=""

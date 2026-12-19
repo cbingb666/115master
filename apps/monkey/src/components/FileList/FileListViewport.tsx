@@ -1,12 +1,15 @@
 import type { CollectionSelectionRect, EmptyLayout } from '@115master/ui'
 import type { Range, VirtualItem } from '@tanstack/vue-virtual'
 import type { ComponentPublicInstance, FunctionalComponent, PropType, SlotsType, StyleValue, VNodeChild } from 'vue'
+import type { FileAnchor, FileViewport } from './anchor'
+import type { DriveView } from '@/gallery/useDriveView'
 import { Empty, errorFeedback, Loading, StatusFeedback } from '@115master/ui'
 import { defaultRangeExtractor, useVirtualizer, useWindowVirtualizer } from '@tanstack/vue-virtual'
 import { useEventListener, useResizeObserver, useThrottleFn } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onMounted, onUpdated, provide, ref, shallowRef, watch } from 'vue'
+import { anchorIndex, captureAnchor as readAnchor, restoreFocus } from './anchor'
 import FileListSkeleton from './FileListSkeleton'
-import { group, groupSections } from './layout'
+import { galleryRowHeight, group, groupSections } from './layout'
 import { fileListScrollingKey } from './scrolling'
 
 export type FileListViewportItem = object
@@ -24,6 +27,8 @@ const FileListCell: FunctionalComponent<FileListCellProps & {
 export interface FileListViewportHandle {
   queryKeysInRect: (rect: CollectionSelectionRect) => string[] | undefined
   scrollToItem: (index: number) => void
+  captureAnchor: () => FileAnchor | undefined
+  restoreAnchor: (anchor: FileAnchor) => void
 }
 
 const FileListViewport = defineComponent({
@@ -33,11 +38,13 @@ const FileListViewport = defineComponent({
     items: { type: Array as PropType<FileListViewportItem[]>, required: true },
     getKey: { type: Function as PropType<(item: never) => string>, required: true },
     active: { type: Boolean, default: true },
-    viewType: { type: String as PropType<'card' | 'list'>, default: 'list' },
+    viewType: { type: String as PropType<DriveView>, default: 'list' },
     columns: Number,
     groupSizes: Array as PropType<readonly number[]>,
     estimateItemHeight: Function as PropType<(itemWidth: number) => number>,
     pinnedIndex: Number,
+    onViewport: Function as PropType<(viewport: FileViewport) => void>,
+    preserveAnchor: Boolean,
     getScrollElement: Function as PropType<() => HTMLElement | undefined>,
     loading: { type: Boolean, default: false },
     infinite: { type: Boolean, default: false },
@@ -72,9 +79,9 @@ const FileListViewport = defineComponent({
     const paused = shallowRef(!props.active)
     let offset = 0
     let lastScrollOffset = 0
-    const gap = computed(() => props.viewType === 'list' ? 4 : width.value >= 640 ? 16 : 8)
+    const gap = computed(() => props.viewType !== 'card' ? 4 : width.value >= 640 ? 16 : 8)
     /** 卡片以可用容器宽度排版；窄屏在每张仍有 160px 时保留双列。 */
-    const columns = computed(() => props.viewType === 'list'
+    const columns = computed(() => props.viewType !== 'card'
       ? 1
       : props.columns ?? Math.max(
         width.value >= 320 + gap.value ? 2 : 1,
@@ -99,7 +106,8 @@ const FileListViewport = defineComponent({
     const key = computed(() => {
       const headings = sections.value?.headings
       const count = columns.value
-      return (index: number) => headings?.has(index) ? `heading:${index}` : `${count}:${index}`
+      const layout = props.viewType
+      return (index: number) => headings?.has(index) ? `heading:${index}` : `${layout}:${count}:${index}`
     })
 
     const range = computed(() => {
@@ -175,8 +183,11 @@ const FileListViewport = defineComponent({
       }
     }
 
+    const galleryHeight = computed(() => props.viewType === 'gallery' ? galleryRowHeight(width.value) : 0)
     let cardHeight: number | undefined
     const estimatedHeight = computed(() => {
+      if (galleryHeight.value)
+        return galleryHeight.value
       const itemWidth = (width.value - gap.value * (columns.value - 1)) / columns.value
       return props.estimateItemHeight?.(itemWidth) ?? (props.viewType === 'list' ? 64 : 320)
     })
@@ -309,12 +320,82 @@ const FileListViewport = defineComponent({
     function scrollToItem(index: number) {
       if (!props.active || index < 0 || index >= props.items.length)
         return
+      cancelRestore()
       updateMargin()
       const row = rowOf(index)
       if (row !== undefined)
         virtualizer().scrollToIndex(row, { align: 'center' })
     }
-    expose({ queryKeysInRect, scrollToItem } satisfies FileListViewportHandle)
+    const keys = computed(() => props.items.map(itemKey))
+    function viewportBounds(scroll: HTMLElement) {
+      const style = getComputedStyle(scroll)
+      const start = Number.parseFloat(style.scrollPaddingTop) || 0
+      const end = Number.parseFloat(style.scrollPaddingBottom) || 0
+      return { start, height: Math.max(0, scroll.clientHeight - start - end) }
+    }
+
+    function captureAnchor() {
+      const scroll = props.getScrollElement?.()
+      if (!scroll || !track.value)
+        return
+      const { start, height } = viewportBounds(scroll)
+      const top = scroll.getBoundingClientRect().top + start
+      return readAnchor(track.value, top, top + height, keys.value)
+    }
+
+    let restoring = false
+    let revision = 0
+    function cancelRestore() {
+      revision++
+      restoring = false
+    }
+    useEventListener(() => props.getScrollElement?.(), ['wheel', 'pointerdown', 'touchmove'], cancelRestore, { passive: true })
+
+    async function restoreAnchor(anchor: FileAnchor) {
+      const token = ++revision
+      restoring = true
+      try {
+        await nextTick()
+        const scroll = props.getScrollElement?.()
+        if (!scroll || !props.active || token !== revision)
+          return
+        const index = anchorIndex(keys.value, anchor)
+        if (index < 0) {
+          if (anchor.focus)
+            container.value?.focus({ preventScroll: true })
+          return
+        }
+        updateMargin()
+        // 估算定位后再用实测行校正一次，尤其是首次切换到多列卡片时。
+        for (let pass = 0; pass < 3; pass++) {
+          await nextTick()
+          if (token !== revision || !props.active || !track.value)
+            return
+          const list = virtualizer()
+          list.getTotalSize()
+          const row = list.measurementsCache[rowOf(index)]
+          if (!row)
+            return
+          const { start } = viewportBounds(scroll)
+          const offset = Math.max(1 - row.size, anchor.offset)
+          const cell = track.value.querySelector<HTMLElement>(`[data-file-cell="${index}"]`)
+          const target = cell
+            ? scroll.scrollTop + cell.getBoundingClientRect().top - scroll.getBoundingClientRect().top
+            : row.start
+          scroll.scrollTop = target - start - offset
+          if (pass === 2) {
+            restoreFocus(track.value, keys.value, anchor, index)
+            break
+          }
+          await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+        }
+      }
+      finally {
+        if (revision === token)
+          restoring = false
+      }
+    }
+    expose({ queryKeysInRect, scrollToItem, captureAnchor, restoreAnchor } satisfies FileListViewportHandle)
 
     /** 平铺文件节点，保留 Drive 换行时不重挂载封面的行为。 */
     const cells = computed(() => {
@@ -344,7 +425,7 @@ const FileListViewport = defineComponent({
       return [
         ...rendered.flatMap((row, index) => [
           `${Math.max(0, row.start - (rendered[index - 1]?.end ?? margin.value))}px`,
-          'auto',
+          galleryHeight.value ? `${galleryHeight.value}px` : 'auto',
         ]),
         `${Math.max(0, virtualizer().getTotalSize() - (last ? last.end - margin.value : 0))}px`,
       ].join(' ')
@@ -391,14 +472,22 @@ const FileListViewport = defineComponent({
       if (previous)
         void reset()
     }, { flush: 'post' })
-    watch([() => props.viewType, columns, gap], () => {
+    const layout = [() => props.viewType, columns, gap, galleryHeight] as const
+    watch(layout, () => {
+      if (props.preserveAnchor && props.active && !props.loading && width.value) {
+        const anchor = captureAnchor()
+        if (anchor)
+          void restoreAnchor(anchor)
+      }
+    })
+    watch(layout, () => {
       if (!props.active || !track.value)
         return
       resetMeasurements()
     }, { flush: 'post' })
 
     function checkMore() {
-      if (!props.active || paused.value || !props.infinite || !props.hasMore || props.loading || props.loadingMore || props.loadMoreError || !sentinel.value)
+      if (restoring || !props.active || paused.value || !props.infinite || !props.hasMore || props.loading || props.loadingMore || props.loadMoreError || !sentinel.value)
         return
       const scroll = props.getScrollElement?.()
       const bottom = scroll?.getBoundingClientRect().bottom ?? window.innerHeight
@@ -415,7 +504,30 @@ const FileListViewport = defineComponent({
       if (nextWidth !== undefined)
         setWidth(nextWidth)
     })
-    useResizeObserver(scrollElement, updateMargin)
+    const viewportHeight = shallowRef(window.innerHeight)
+    function publishViewport() {
+      const scroll = props.getScrollElement?.()
+      if (!scroll || !props.active)
+        return
+      viewportHeight.value = scroll.clientHeight
+      if (!props.onViewport || !galleryHeight.value || !track.value)
+        return
+      const { start, height } = viewportBounds(scroll)
+      const top = scroll.scrollTop + start - margin.value
+      const stride = galleryHeight.value + gap.value
+      props.onViewport({
+        start: Math.max(0, Math.floor((top + gap.value) / stride)),
+        end: Math.min(props.items.length, Math.max(0, Math.ceil((top + height) / stride))),
+        scrollTop: scroll.scrollTop,
+        height,
+        scrolling: scrolling.value,
+      })
+    }
+    watch([track, scrolling, margin, galleryHeight, () => props.active, () => props.items.length, () => props.onViewport], publishViewport, { flush: 'post' })
+    useResizeObserver(scrollElement, () => {
+      updateMargin()
+      publishViewport()
+    })
     useResizeObserver(track, updateMargin)
     useEventListener(window, 'resize', updateMargin)
     const handleScroll = useThrottleFn(() => {
@@ -427,6 +539,7 @@ const FileListViewport = defineComponent({
         return
       const currentOffset = virtualizer().scrollOffset ?? props.getScrollElement?.()?.scrollTop ?? window.scrollY
       lastScrollOffset = currentOffset
+      publishViewport()
       if (paused.value) {
         if (currentOffset === offset)
           return
@@ -464,6 +577,8 @@ const FileListViewport = defineComponent({
     let observedRows = new WeakSet<HTMLElement>()
 
     function measureRow(value: Element | ComponentPublicInstance | null) {
+      if (galleryHeight.value)
+        return
       if (value === null) {
         measurements.add(null)
       }
@@ -517,7 +632,7 @@ const FileListViewport = defineComponent({
     onUpdated(measureRows)
 
     return () => (
-      <div ref={container} class={['relative flex w-full shrink-0 grow flex-col', attrs.class]} style={attrs.style as StyleValue} data-view-type={props.viewType} data-file-list-scrolling={scrolling.value || undefined}>
+      <div ref={container} tabindex={props.preserveAnchor ? -1 : undefined} class={['relative flex w-full shrink-0 grow flex-col', attrs.class]} style={attrs.style as StyleValue} data-view-type={props.viewType} data-file-list-scrolling={scrolling.value || undefined}>
         {props.error && (slots.feedback
           ? slots.feedback()
           : (
@@ -528,7 +643,7 @@ const FileListViewport = defineComponent({
               </div>
             ))}
         {!props.error && props.loading && (
-          <FileListSkeleton viewType={props.viewType} columns={props.columns} label={props.loadingLabel ?? `正在加载${props.label}…`} />
+          <FileListSkeleton height={galleryHeight.value} viewportHeight={viewportHeight.value} active={props.active} viewType={props.viewType} columns={props.columns} label={props.loadingLabel ?? `正在加载${props.label}…`} />
         )}
         {!props.error && !props.loading && props.empty && (slots.feedback
           ? slots.feedback()
@@ -539,7 +654,7 @@ const FileListViewport = defineComponent({
             ))}
         {!props.error && !props.loading && !props.empty && (
           <div aria-label={props.label} class="@container/files relative min-h-full w-full focus-within:outline-none" data-file-list-total={props.items.length} data-view-type={props.viewType} role="list" tabindex={0} onFocusin={handleFocusin} onFocusout={handleFocusout}>
-            <div ref={track} class="relative grid w-full items-stretch" style={{ columnGap: `${gap.value}px`, gridTemplateColumns: `repeat(${columns.value}, minmax(0, 1fr))`, gridTemplateRows: tracks.value }}>
+            <div ref={track} class="relative grid w-full items-stretch" style={{ '--gallery-row-height': galleryHeight.value ? `${galleryHeight.value}px` : undefined, 'columnGap': `${gap.value}px`, 'gridTemplateColumns': `repeat(${columns.value}, minmax(0, 1fr))`, 'gridTemplateRows': tracks.value }}>
               {visible.value.map((row, index) => (
                 <div key={`row:${row.key}`} ref={measureRow} data-index={row.index} aria-hidden="true" class="pointer-events-none" style={{ gridRow: index * 2 + 2, gridColumn: '1 / -1' }} />
               ))}
@@ -550,7 +665,7 @@ const FileListViewport = defineComponent({
                     </div>
                   )
                 : (
-                    <div key={`file:${itemKey(cell.item)}`} class="grid min-w-0 items-stretch" style={{ gridRow: cell.row, gridColumn: cell.column }}>
+                    <div key={`file:${itemKey(cell.item)}`} data-file-cell={cell.index} class="grid min-w-0 items-stretch" style={{ gridRow: cell.row, gridColumn: cell.column }}>
                       <FileListCell item={cell.item} index={cell.index} renderItem={slots.item} />
                     </div>
                   ))}
