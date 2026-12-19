@@ -271,6 +271,10 @@ it('paginates by 30 batches, resets on tab switch, clamps on shrinkage, and clea
   app.mount(host)
   await nextTick()
 
+  expect(button(host, '已失败 1').getAttribute('aria-selected')).toBe('true')
+  button(host, '已完成 35').click()
+  await nextTick()
+
   const nav = () => host.querySelector('nav[aria-label="上传任务分页"]')
   const nextBtn = () => nav()!.querySelector<HTMLButtonElement>('button[aria-label="下一页"]')!
   expect(nav()).not.toBeNull()
@@ -557,7 +561,7 @@ it('renders batch status badges, telemetry, and expanded sub-file rows consisten
   expect(progress.classList.contains('progress-primary')).toBe(true)
   expect(progress.value).toBe(50)
   expect(row.textContent).toContain('50%')
-  expect(row.textContent).toContain('已完成 0/1')
+  expect(row.textContent).toContain('已完成 1/2')
   expect(row.textContent).toContain('1 KB/s')
 
   row.querySelector<HTMLButtonElement>('button[aria-label="展开 相册"]')!.click()
@@ -633,4 +637,156 @@ it('shows a labeled upload action in the empty active tab while preserving histo
   button(host, '进行中 0').click()
   await nextTick()
   expect(getByRole(panel as HTMLElement, 'button', { name: '上传文件' })).toBeDefined()
+})
+
+it('opens on failed tab with real mixed-batch status, scoped titles, targeted retry, live progress, and completed summary update', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const retry = vi.fn()
+  const records = ref<UploadTask[]>([
+    { id: 'ok-1', batch: 'mixed', createdAt: 2000, name: '夕阳.jpg', path: '夕阳.jpg', target: '0', size: 65536, directory: false, status: 'completed', completed: 65536, speed: 0 },
+    { id: 'fail-1', batch: 'mixed', createdAt: 2000, name: '[fail]车票.jpg', path: '[fail]车票.jpg', target: '0', size: 65536, directory: false, status: 'failed', completed: 0, speed: 0, error: '模拟上传中断，可以点击重试继续' },
+  ])
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  app = createApp({
+    render: () => h(PopupHost, () => h(ModalHost, { service }, {
+      default: () => h(ToastContainer, () => h(UploadPanel, { tasks: records.value, onRetry: retry })),
+    })),
+  })
+  app.mount(host)
+  await nextTick()
+
+  expect(button(host, '已失败 1').getAttribute('aria-selected')).toBe('true')
+  let row = host.querySelector('article')!
+  expect(row.getAttribute('aria-label')).toBe('上传批次 [fail]车票.jpg')
+  expect(row.textContent).not.toContain('夕阳.jpg')
+  let badge = row.querySelector<HTMLElement>('[data-task-status-tone]')!
+  expect(badge.textContent?.trim()).toBe('部分失败')
+  expect(badge.dataset.taskStatusTone).toBe('error')
+  expect(row.textContent).toContain('成功 1 项，失败 1 项')
+
+  badge.click()
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="错误详情"]')?.textContent).toContain('模拟上传中断'))
+  badge.click()
+  await vi.waitFor(() => expect(document.querySelector('[role="dialog"][aria-label="错误详情"]')).toBeNull())
+
+  button(host, '已完成 1').click()
+  await nextTick()
+  row = host.querySelector('article')!
+  expect(row.getAttribute('aria-label')).toBe('上传批次 夕阳.jpg')
+  expect(row.textContent).not.toContain('等 2 项')
+  badge = row.querySelector<HTMLElement>('[data-task-status-tone]')!
+  expect(badge.textContent?.trim()).toBe('部分失败')
+  expect(badge.dataset.taskStatusTone).toBe('error')
+  expect(row.textContent).toContain('成功 1 项，失败 1 项')
+
+  button(host, '已失败 1').click()
+  await nextTick()
+  button(host.querySelector('article')!, '重试').click()
+  expect(retry).toHaveBeenCalledExactlyOnceWith(undefined, 'mixed', ['fail-1'])
+
+  records.value = [
+    records.value[0],
+    { ...records.value[1], status: 'uploading', completed: 32768, speed: 16384, error: undefined },
+  ]
+  await nextTick()
+  expect(button(host, '进行中 1').getAttribute('aria-selected')).toBe('true')
+  row = host.querySelector('article')!
+  expect(row.getAttribute('aria-label')).toBe('上传批次 [fail]车票.jpg')
+  expect(row.querySelector<HTMLElement>('[data-task-status-tone]')?.textContent?.trim()).toBe('上传中')
+  expect(row.textContent).toContain('50%')
+  expect(row.textContent).toContain('已完成 1/2')
+
+  records.value = [
+    records.value[0],
+    { ...records.value[1], status: 'completed', completed: 65536, speed: 0, error: undefined },
+  ]
+  await nextTick()
+  expect(button(host, '已完成 2').getAttribute('aria-selected')).toBe('true')
+  expect(button(host, '已失败 0')).toBeDefined()
+  row = host.querySelector('article')!
+  expect(row.getAttribute('aria-label')).toBe('上传批次 夕阳.jpg 等 2 项')
+  badge = row.querySelector<HTMLElement>('[data-task-status-tone]')!
+  expect(badge.textContent?.trim()).toBe('已完成')
+  expect(badge.dataset.taskStatusTone).toBe('success')
+})
+
+it('auto-expands multi-failure and folder-failure batches on reopen so failed filenames are immediately actionable', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const retry = vi.fn()
+  const tasks: UploadTask[] = [
+    { id: 'f1', batch: 'album', createdAt: 2000, name: '夕阳.jpg', path: '相册/夕阳.jpg', target: '0', size: 100, directory: false, status: 'completed', completed: 100, speed: 0 },
+    { id: 'f2', batch: 'album', createdAt: 2000, name: '[fail]车票.jpg', path: '相册/[fail]车票.jpg', target: '0', size: 100, directory: false, status: 'failed', completed: 0, speed: 0, error: '中断' },
+    { id: 'm1', batch: 'multi', createdAt: 1000, name: '[fail]甲.jpg', path: '[fail]甲.jpg', target: '0', size: 100, directory: false, status: 'failed', completed: 0, speed: 0, error: '中断' },
+    { id: 'm2', batch: 'multi', createdAt: 1000, name: '[fail]乙.jpg', path: '[fail]乙.jpg', target: '0', size: 100, directory: false, status: 'failed', completed: 0, speed: 0, error: '中断' },
+  ]
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  app = createApp({
+    render: () => h(PopupHost, () => h(ModalHost, { service }, {
+      default: () => h(ToastContainer, () => h(UploadPanel, { tasks, onRetry: retry })),
+    })),
+  })
+  app.mount(host)
+  await nextTick()
+
+  expect(button(host, '已失败 3').getAttribute('aria-selected')).toBe('true')
+  const rows = [...host.querySelectorAll('article')]
+  expect(rows).toHaveLength(2)
+
+  expect(rows[0].textContent).toContain('部分失败')
+  expect(rows[0].textContent).toContain('成功 1 项，失败 1 项')
+  expect(rows[0].querySelectorAll('ul[aria-label="上传文件列表"] > li')).toHaveLength(1)
+  expect(rows[0].textContent).toContain('[fail]车票.jpg')
+
+  expect(rows[1].textContent).toContain('全部失败')
+  expect(rows[1].textContent).toContain('失败 2 项')
+  expect(rows[1].querySelectorAll('ul[aria-label="上传文件列表"] > li')).toHaveLength(2)
+  expect(rows[1].textContent).toContain('[fail]甲.jpg')
+  expect(rows[1].textContent).toContain('[fail]乙.jpg')
+
+  rows[0].querySelector<HTMLButtonElement>('button[aria-label="收起 相册"]')!.click()
+  await nextTick()
+  expect(rows[0].querySelector('ul[aria-label="上传文件列表"]')).toBeNull()
+})
+
+it('shows distinct explicit statuses for all-cancelled and partially-cancelled batches without green completed tone', async () => {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const tasks: UploadTask[] = [
+    { id: 'c1', batch: 'cancelled-all', createdAt: 2000, name: '取消1.jpg', path: '取消1.jpg', target: '0', size: 100, directory: false, status: 'cancelled', completed: 0, speed: 0 },
+    { id: 'c2', batch: 'cancelled-all', createdAt: 2000, name: '取消2.jpg', path: '取消2.jpg', target: '0', size: 100, directory: false, status: 'cancelled', completed: 0, speed: 0 },
+    { id: 'p1', batch: 'partial-cancel', createdAt: 1000, name: '已传.jpg', path: '已传.jpg', target: '0', size: 100, directory: false, status: 'completed', completed: 100, speed: 0 },
+    { id: 'p2', batch: 'partial-cancel', createdAt: 1000, name: '未传.jpg', path: '未传.jpg', target: '0', size: 100, directory: false, status: 'cancelled', completed: 0, speed: 0 },
+  ]
+  const service = createModalService({
+    messages: { confirm: '确认', cancel: '取消', inputLabel: '输入', requiredError: '必填' },
+    onError: (error) => { throw error },
+  })
+  app = createApp({
+    render: () => h(PopupHost, () => h(ModalHost, { service }, {
+      default: () => h(ToastContainer, () => h(UploadPanel, { tasks })),
+    })),
+  })
+  app.mount(host)
+  await nextTick()
+
+  const completedRow = host.querySelector('article')!
+  const completedBadge = completedRow.querySelector<HTMLElement>('[data-task-status-tone]')!
+  expect(completedBadge.textContent?.trim()).toBe('部分完成')
+  expect(completedBadge.dataset.taskStatusTone).toBe('neutral')
+  expect(completedRow.textContent).toContain('成功 1 项，已取消 1 项')
+
+  button(host, '已取消 3').click()
+  await nextTick()
+  const cancelledRows = [...host.querySelectorAll('article')]
+  expect(cancelledRows[0].querySelector<HTMLElement>('[data-task-status-tone]')?.textContent?.trim()).toBe('已取消')
+  expect(cancelledRows[1].querySelector<HTMLElement>('[data-task-status-tone]')?.textContent?.trim()).toBe('部分完成')
+  expect(cancelledRows[1].textContent).toContain('成功 1 项，已取消 1 项')
 })
