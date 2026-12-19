@@ -266,15 +266,25 @@ it('aligns batches to the original page size and awaits each scheduled request',
   expect(fetchDriveListPage).toHaveBeenCalledTimes(2)
 })
 
-it.each(['total', 'truncated', 'failure'] as const)('does not claim a complete index or retry after %s failure', async (failure) => {
+it.each([
+  { failure: 'total', expectedMessage: '图片列表发生变化或响应不完整，请重新打开预览' },
+  { failure: 'truncated', expectedMessage: '图片列表发生变化或响应不完整，请重新打开预览' },
+  { failure: 'failure', expectedMessage: '请求暂不可用' },
+] as const)('does not claim a complete index or retry after $failure failure', async ({ failure, expectedMessage }) => {
   const items = [1, 2, 3, 4].flatMap(number => page(number).items)
   if (failure === 'failure')
     vi.mocked(fetchDriveListPage).mockRejectedValue(new Error('请求暂不可用'))
   else
     vi.mocked(fetchDriveListPage).mockResolvedValue(indexPage(failure === 'truncated' ? items.slice(0, 7) : items, failure === 'total' ? 9 : 8))
   const preview = source()
-  await expect(preview.prepareImagePositions()).rejects.toThrow()
-  await expect(preview.prepareImagePositions()).rejects.toThrow()
+  const first = preview.prepareImagePositions()
+  const firstCause = await first.catch((error: unknown) => error)
+  await expect(first).rejects.toThrow(expectedMessage)
+  const second = preview.prepareImagePositions()
+  const secondCause = await second.catch((error: unknown) => error)
+  expect(second).toBe(first)
+  expect(secondCause).toBe(firstCause)
+  await expect(second).rejects.toThrow(expectedMessage)
   expect(preview.getImagePosition('2-a').total).toBeUndefined()
   expect(fetchDriveListPage).toHaveBeenCalledTimes(1)
 })

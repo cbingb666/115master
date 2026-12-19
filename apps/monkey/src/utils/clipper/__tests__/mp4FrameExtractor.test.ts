@@ -38,7 +38,8 @@ function makeFakeRangeFetcher(fileBytes: Uint8Array) {
   return { fetchRange, getFetchedBytes: () => fetchedBytes }
 }
 
-function createFakeVideoFrame(timestampUs: number, closedCounter: { count: number }) {
+function createFakeVideoFrame(timestampUs: number, frameLifecycle: { created: number, closed: number }) {
+  frameLifecycle.created++
   let closed = false
   const frame = {
     timestamp: timestampUs,
@@ -46,11 +47,11 @@ function createFakeVideoFrame(timestampUs: number, closedCounter: { count: numbe
     displayHeight: 180,
     codedWidth: 320,
     codedHeight: 180,
-    clone: () => createFakeVideoFrame(timestampUs, closedCounter),
+    clone: () => createFakeVideoFrame(timestampUs, frameLifecycle),
     close: () => {
       if (!closed) {
         closed = true
-        closedCounter.count++
+        frameLifecycle.closed++
       }
     },
   }
@@ -117,7 +118,7 @@ describe('extractMp4ClipFrames', () => {
     const fileBytes = Uint8Array.from(readFileSync(new URL('../../../../dev/mock/public/mock-assets/demo.mp4', import.meta.url)))
     const { fetchRange } = makeFakeRangeFetcher(fileBytes)
     const decodedChunks: Array<{ type: string, timestamp: number }> = []
-    const closedCounter = { count: 0 }
+    const frameLifecycle = { created: 0, closed: 0 }
     let decoderClosed = false
 
     class FakeEncodedVideoChunk {
@@ -155,7 +156,7 @@ describe('extractMp4ClipFrames', () => {
         queueMicrotask(() => {
           this.decodeQueueSize = Math.max(0, this.decodeQueueSize - 1)
           if (this.state === 'configured')
-            this.output(createFakeVideoFrame(chunk.timestamp, closedCounter))
+            this.output(createFakeVideoFrame(chunk.timestamp, frameLifecycle))
           this.ondequeue?.()
         })
       }
@@ -198,13 +199,14 @@ describe('extractMp4ClipFrames', () => {
     expect(yieldedTimes[yieldedTimes.length - 1]!).toBeLessThanOrEqual(1.6)
     expect(progressValues[progressValues.length - 1]).toBe(100)
     expect(decoderClosed).toBe(true)
-    expect(closedCounter.count).toBeGreaterThanOrEqual(yieldedTimes.length)
+    expect(frameLifecycle.created).toBeGreaterThan(yieldedTimes.length)
+    expect(frameLifecycle.closed).toBe(frameLifecycle.created)
   })
 
   it('closes decoder and queued frames immediately when aborted mid-extraction', async () => {
     const fileBytes = Uint8Array.from(readFileSync(new URL('../../../../dev/mock/public/mock-assets/demo.mp4', import.meta.url)))
     const { fetchRange } = makeFakeRangeFetcher(fileBytes)
-    const closedCounter = { count: 0 }
+    const frameLifecycle = { created: 0, closed: 0 }
     let decoderClosed = false
 
     class FakeEncodedVideoChunk {
@@ -232,7 +234,7 @@ describe('extractMp4ClipFrames', () => {
       }
 
       decode(chunk: FakeEncodedVideoChunk) {
-        this.output(createFakeVideoFrame(chunk.timestamp, closedCounter))
+        this.output(createFakeVideoFrame(chunk.timestamp, frameLifecycle))
       }
 
       async flush() {}
@@ -264,10 +266,11 @@ describe('extractMp4ClipFrames', () => {
         if (seen === 2)
           controller.abort()
       }
-    }).rejects.toThrow()
+    }).rejects.toMatchObject({ name: 'AbortError' })
 
     expect(seen).toBe(2)
     expect(decoderClosed).toBe(true)
-    expect(closedCounter.count).toBeGreaterThanOrEqual(2)
+    expect(frameLifecycle.created).toBeGreaterThanOrEqual(seen)
+    expect(frameLifecycle.closed).toBe(frameLifecycle.created)
   })
 })

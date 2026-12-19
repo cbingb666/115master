@@ -75,7 +75,7 @@ it('rejects aborted registration without adding a file', async () => {
     throw new Error('Missing upload checkpoint')
   const controller = new AbortController()
   controller.abort()
-  await expect(transport.confirm({ ...session, phase: 'registering' }, controller.signal)).rejects.toThrow()
+  await expect(transport.confirm({ ...session, phase: 'registering' }, controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
   expect(world.nodes.size).toBe(0)
 })
 it.each([true, false])('runs the real queue through a simulated failure and retries without network requests (native UUID: %s)', async (nativeUUID) => {

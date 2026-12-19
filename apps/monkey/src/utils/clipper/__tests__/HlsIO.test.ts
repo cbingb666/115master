@@ -168,7 +168,7 @@ it('累计不足一微秒的分片时长余量，不把取整误差逐片累加'
 it('校准首分片没有有效视频 PTS 时拒绝打开，不发布未校准分片', async () => {
   responses(playlist(), { '0.ts': [] })
   const io = new HlsIO()
-  await expect(io.open({ url: 'https://example.test/video.m3u8' })).rejects.toThrow()
+  await expect(io.open({ url: 'https://example.test/video.m3u8' })).rejects.toThrow('视频分片缺少有效时间戳')
   expect(io.segments).toEqual([])
   io.destroy()
 })

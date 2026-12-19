@@ -6,8 +6,5 @@
     "src/**/*.tsx",
     "src/**/*.d.ts",
     "dev/mock/**/*.ts"
-  ],
-  "exclude": [
-    "dev/mock/**/__tests__/**"
   ]
 }

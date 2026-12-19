@@ -8,11 +8,24 @@ import { createMockWorld } from '../world'
 
 const rootList = { aid: 1, cid: '0', offset: 0, limit: 1000 } satisfies Api.FileApi.Req.GetFiles
 
+function readCreatedFolderId(response: Awaited<ReturnType<ReturnType<typeof createMockDrive115>['file']['addFolder']>>): string {
+  if ('cid' in response && typeof response.cid === 'string' && response.cid)
+    return response.cid
+  throw new Error('创建目录响应缺少 cid')
+}
+
+function requireFileInfoData(response: Api.FileApi.Res.FileInfo): Api.FileApi.Res.FileInfoData {
+  if (!response.data)
+    throw new Error('文件属性响应缺少 data')
+  return response.data
+}
+
 afterEach(() => vi.useRealTimers())
 
 describe('本地网盘公开接口回归', () => {
   it('目录选择请求只返回根目录下的文件夹', async () => {
-    const api = createMockDrive115(createMockWorld())
+    const world = createMockWorld()
+    const api = createMockDrive115(world)
     const result = await api.file.getFilesWithFallback({
       ...rootList,
       show_dir: 1,
@@ -26,13 +39,25 @@ describe('本地网盘公开接口回归', () => {
     expect(result.data.every(item => item.fc === 0)).toBe(true)
     expect(result.folder_count).toBe(6)
     expect(result.file_count).toBe(0)
-    const folders = await api.file.getFiles({ ...rootList, fc: 1 })
-    expect(folders.data.map(item => item.n)).toEqual(result.data.map(item => item.n))
-    for (const filter of [{ show_dir: 0 }, { fc: 2 }] satisfies Partial<Api.FileApi.Req.GetFiles>[]) {
-      const files = await api.file.getFiles({ ...rootList, ...filter })
-      expect(files.data.map(item => item.n)).toEqual(['欢迎使用本地演示.txt'])
-      expect(files.folder_count).toBe(0)
-    }
+
+    const rootFolders = world.list({ ...rootList, fc: 1 })
+    expect(rootFolders.data.map(item => item.n)).toEqual(result.data.map(item => item.n))
+
+    const rootFilesByShowDir = await api.file.getFiles({ ...rootList, show_dir: 0 })
+    expect(rootFilesByShowDir.data.map(item => item.n)).toEqual(['欢迎使用本地演示.txt'])
+    expect(rootFilesByShowDir.folder_count).toBe(0)
+
+    const rootFilesByFc = world.list({ ...rootList, fc: 2 })
+    expect(rootFilesByFc.data.map(item => item.n)).toEqual(['欢迎使用本地演示.txt'])
+    expect(rootFilesByFc.folder_count).toBe(0)
+
+    const searchedFolders = await api.file.searchFiles({ ...rootList, search_value: '', fc: 1 })
+    expect(searchedFolders.data.every(item => item.fc === 0)).toBe(true)
+    expect(searchedFolders.data.map(item => item.n)).toEqual(expect.arrayContaining(result.data.map(item => item.n)))
+
+    const searchedFiles = await api.file.searchFiles({ ...rootList, search_value: '', fc: 2 })
+    expect(searchedFiles.data.every(item => item.fc === 1)).toBe(true)
+    expect(searchedFiles.data.map(item => item.n)).toContain('欢迎使用本地演示.txt')
   })
 
   it('真实上传的有效 GIF 在列表与图片接口中提供同一个可预览地址', async () => {
@@ -101,13 +126,13 @@ describe('本地网盘公开接口回归', () => {
     const api = createMockDrive115(createMockWorld())
     const now = new Date('2031-02-03T04:05:06Z')
     vi.setSystemTime(now)
-    const added = await api.file.addFolder({ pid: '0', cname: '刚创建的目录' })
-    const info = await api.file.getFileInfo({ cid: added.cid })
+    const addedCid = readCreatedFolderId(await api.file.addFolder({ pid: '0', cname: '刚创建的目录' }))
+    const info = requireFileInfoData(await api.file.getFileInfo({ cid: addedCid }))
     const files = await api.file.getFiles({ ...rootList, o: 'user_ptime', asc: 0 })
 
-    expect(info.data.ptime).toBe(now.getTime() / 1000)
-    expect(info.data.utime).toBe(now.getTime() / 1000)
-    expect(files.data[0]).toMatchObject({ fc: 0, cid: added.cid, n: '刚创建的目录', t: now.getTime() / 1000 })
+    expect(info.ptime).toBe(now.getTime() / 1000)
+    expect(info.utime).toBe(now.getTime() / 1000)
+    expect(files.data[0]).toMatchObject({ fc: 0, cid: addedCid, n: '刚创建的目录', t: now.getTime() / 1000 })
   })
 
   it('改名保留创建时间并更新时间，两种时间排序分别反映创建和修改顺序', async () => {
@@ -117,19 +142,20 @@ describe('本地网盘公开接口回归', () => {
     const secondCreated = new Date('2031-03-02T00:00:00Z')
     const renamedAt = new Date('2031-03-03T00:00:00Z')
     vi.setSystemTime(firstCreated)
-    const first = await api.file.addFolder({ pid: '0', cname: '较早创建' })
+    const firstCid = readCreatedFolderId(await api.file.addFolder({ pid: '0', cname: '较早创建' }))
     vi.setSystemTime(secondCreated)
-    const second = await api.file.addFolder({ pid: '0', cname: '较晚创建' })
+    const secondCid = readCreatedFolderId(await api.file.addFolder({ pid: '0', cname: '较晚创建' }))
     vi.setSystemTime(renamedAt)
-    await api.file.batchRenameFiles({ [`files_new_name[${first.cid}]`]: '较早创建后改名' })
-    const info = await api.file.getFileInfo({ cid: first.cid })
+    expect(firstCid).toMatch(/^\d+$/)
+    await api.file.batchRenameFiles({ [`files_new_name[${Number(firstCid)}]`]: '较早创建后改名' })
+    const info = requireFileInfoData(await api.file.getFileInfo({ cid: firstCid }))
     const byCreated = await api.file.getFiles({ ...rootList, o: 'user_ptime', asc: 0 })
     const byModified = await api.file.getFiles({ ...rootList, o: 'user_utime', asc: 0 })
 
-    expect(info.data.ptime).toBe(firstCreated.getTime() / 1000)
-    expect(info.data.utime).toBe(renamedAt.getTime() / 1000)
-    expect(byCreated.data.map(item => item.cid)).toEqual([second.cid, first.cid])
-    expect(byModified.data.map(item => item.cid)).toEqual([first.cid, second.cid])
+    expect(info.ptime).toBe(firstCreated.getTime() / 1000)
+    expect(info.utime).toBe(renamedAt.getTime() / 1000)
+    expect(byCreated.data.map(item => item.cid)).toEqual([secondCid, firstCid])
+    expect(byModified.data.map(item => item.cid)).toEqual([firstCid, secondCid])
     expect(byModified.data[0]).toMatchObject({ t: firstCreated.getTime() / 1000, tu: renamedAt.getTime() / 1000 })
   })
 
@@ -191,12 +217,12 @@ describe('本地网盘公开接口回归', () => {
     const movedAt = new Date('2031-04-01T00:00:00Z')
     vi.setSystemTime(movedAt)
     await api.file.moveFiles({ 'fid[0]': '203', 'pid': '100' })
-    const info = await api.file.getFileInfo({ cid: '203' })
-    expect(info.data.ptime).toBe(1794873600)
-    expect(info.data.utime).toBe(movedAt.getTime() / 1000)
+    const info = requireFileInfoData(await api.file.getFileInfo({ cid: '203' }))
+    expect(info.ptime).toBe(1794873600)
+    expect(info.utime).toBe(movedAt.getTime() / 1000)
     vi.setSystemTime(new Date('2031-04-02T00:00:00Z'))
     await api.file.moveFiles({ 'fid[0]': '203', 'pid': '100' })
-    expect((await api.file.getFileInfo({ cid: '203' })).data.utime).toBe(movedAt.getTime() / 1000)
+    expect(requireFileInfoData(await api.file.getFileInfo({ cid: '203' })).utime).toBe(movedAt.getTime() / 1000)
   })
 })
 

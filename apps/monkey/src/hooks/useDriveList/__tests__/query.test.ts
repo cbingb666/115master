@@ -1,3 +1,4 @@
+import { Core } from '@115master/drive115'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { drive115 } from '@/utils/drive115Instance'
 import { fetchDriveListPage } from '../query'
@@ -6,8 +7,14 @@ vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: { searchFiles: vi
 const request = { area: 'search', cid: '0', page: 1, size: 20, search: true, keyword: 'video', tags: '', date: '', star: '', suffix: '', type: '', fc: '', nf: '', order: '', asc: 0, fcMix: 0 }
 beforeEach(() => vi.clearAllMocks())
 
-it.each([{ keyword: '', type: '4' }, { keyword: '', suffix: 'mp4' }, { star: '1' }])('rejects unsupported URL filters before a request: %j', async (filter) => {
-  await expect(fetchDriveListPage({ ...request, ...filter })).rejects.toThrow()
+it.each([
+  { filter: { keyword: '', type: '4' }, message: '请补充搜索关键词，或选择标签、创建日期后搜索' },
+  { filter: { keyword: '', suffix: 'mp4' }, message: '请补充搜索关键词，或选择标签、创建日期后搜索' },
+  { filter: { star: '1' }, message: '搜索暂不支持按收藏状态筛选，请使用侧栏「收藏」入口' },
+])('rejects unsupported URL filters before a request: $filter', async ({ filter, message }) => {
+  const rejected = fetchDriveListPage({ ...request, ...filter })
+  await expect(rejected).rejects.toBeInstanceOf(Core.Drive115Error)
+  await expect(rejected).rejects.toThrow(message)
   expect(drive115.file.searchFiles).not.toHaveBeenCalled()
 })
 

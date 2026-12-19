@@ -298,7 +298,14 @@ it.each([200, 206])('忽略 Range 或分片超限时取消未读完的流，HTTP
   const headers = { 'Content-Range': `bytes 0-${chunkSize - 1}/${size}` }
   boundary.get.mockReset().mockResolvedValue(new Response(stream, { status, headers }))
 
-  await expect(calculateStashDBOshash(item, new AbortController().signal)).rejects.toThrow()
+  const result = calculateStashDBOshash(item, new AbortController().signal)
+  if (status === 200) {
+    await expect(result).rejects.toThrow('OSHASH 文件分片响应无效（HTTP 200）')
+  }
+  else {
+    await expect(result).rejects.toBeInstanceOf(RangeError)
+    await expect(result).rejects.toThrow('OSHASH 文件分片超出请求范围')
+  }
   expect(cancel).toHaveBeenCalledOnce()
   expect(boundary.get).toHaveBeenCalledOnce()
   expect(boundary.getGM).not.toHaveBeenCalled()

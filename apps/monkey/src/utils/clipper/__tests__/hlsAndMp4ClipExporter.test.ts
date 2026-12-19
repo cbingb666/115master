@@ -2,8 +2,28 @@ import type { Segment } from '../io/HlsIO'
 import { readFileSync } from 'node:fs'
 import { Events, MP4Demux } from '@115master/demuxer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { exportHlsClipToMp4, selectHlsSegmentsForRange } from '../hlsClipExporter'
-import { exportMp4RangeClip } from '../mp4RangeClipper'
+import { demuxTsBuffers, exportHlsClipToMp4, selectHlsSegmentsForRange } from '../hlsClipExporter'
+import { exportMp4RangeClip, parseMoovTracks } from '../mp4RangeClipper'
+
+function findMoovBytes(fileBytes: Uint8Array): Uint8Array {
+  const view = new DataView(fileBytes.buffer, fileBytes.byteOffset, fileBytes.byteLength)
+  let offset = 0
+  while (offset + 8 <= fileBytes.byteLength) {
+    const size = view.getUint32(offset, false)
+    const type = String.fromCharCode(
+      fileBytes[offset + 4]!,
+      fileBytes[offset + 5]!,
+      fileBytes[offset + 6]!,
+      fileBytes[offset + 7]!,
+    )
+    if (type === 'moov')
+      return fileBytes.subarray(offset, offset + size)
+    if (size < 8)
+      break
+    offset += size
+  }
+  throw new Error('moov not found')
+}
 
 function makeSegment(index: number, timestamp: number, duration: number): Segment {
   return {
@@ -71,11 +91,22 @@ describe('exportHlsClipToMp4', () => {
 
     const requestedSegments: string[] = []
     const stages: string[] = []
+    const start = 1.2
+    const end = 3.2
+    const fullVideoFrameCount = demuxTsBuffers([
+      segFiles.get('segment-00.mpegts')!,
+      segFiles.get('segment-01.mpegts')!,
+      segFiles.get('segment-02.mpegts')!,
+    ]).videoFrames.length
+    const selectedSegmentsFrameCount = demuxTsBuffers([
+      segFiles.get('segment-00.mpegts')!,
+      segFiles.get('segment-01.mpegts')!,
+    ]).videoFrames.length
 
     const result = await exportHlsClipToMp4({
       url: 'https://example.test/video.m3u8',
-      start: 1.8,
-      end: 4.5,
+      start,
+      end,
       onProgress: info => stages.push(info.stage),
       fetchSegment: async (url) => {
         const name = url.slice(url.lastIndexOf('/') + 1)
@@ -84,21 +115,29 @@ describe('exportHlsClipToMp4', () => {
       },
     })
 
-    expect(requestedSegments.length).toBeGreaterThanOrEqual(2)
+    expect(requestedSegments).toEqual(['segment-00.mpegts', 'segment-01.mpegts'])
     expect(stages).toContain('downloading')
     expect(stages).toContain('muxing')
     assertValidMp4(result.bytes)
-    expect(result.videoFrameCount).toBeGreaterThan(10)
-    expect(result.actualEnd).toBeGreaterThan(result.actualStart)
+    const outputVideoTrack = parseMoovTracks(findMoovBytes(result.bytes)).find(track => track.mediaType === 'video')
+    expect(outputVideoTrack?.samples.length).toBe(result.videoFrameCount)
+    expect(result.videoFrameCount).toBeGreaterThan(1)
+    expect(result.videoFrameCount).toBeLessThan(selectedSegmentsFrameCount)
+    expect(result.videoFrameCount).toBeLessThan(fullVideoFrameCount)
+    expect(result.actualStart).toBeGreaterThanOrEqual(0)
+    expect(result.actualStart).toBeLessThanOrEqual(start + 0.05)
+    expect(result.actualEnd).toBeGreaterThanOrEqual(end - 0.15)
+    expect(result.actualEnd).toBeLessThanOrEqual(end + 0.2)
   })
 })
 
 describe('exportMp4RangeClip', () => {
   it.each([
-    { name: 'H.264 demo.mp4', path: '../../../../dev/mock/public/mock-assets/demo.mp4', start: 0.5, end: 2.2 },
-    { name: '4K HEVC + AAC liquid-spectrum-4k-hevc.mp4', path: '../../../../dev/mock/public/mock-assets/liquid-spectrum-4k-hevc.mp4', start: 2.0, end: 5.0 },
-  ])('clips $name via byte-range requests into a valid standalone MP4', async ({ path, start, end }) => {
+    { name: 'H.264 demo.mp4', path: '../../../../dev/mock/public/mock-assets/demo.mp4', start: 0.5, end: 2.2, expectAudio: false },
+    { name: '4K HEVC + AAC liquid-spectrum-4k-hevc.mp4', path: '../../../../dev/mock/public/mock-assets/liquid-spectrum-4k-hevc.mp4', start: 2.0, end: 5.0, expectAudio: true },
+  ])('clips $name via byte-range requests into a valid standalone MP4', async ({ path, start, end, expectAudio }) => {
     const fileBytes = Uint8Array.from(readFileSync(new URL(path, import.meta.url)))
+    const sourceVideoTrack = parseMoovTracks(findMoovBytes(fileBytes)).find(track => track.mediaType === 'video')!
     let fetchedBytes = 0
     const fetchRange = vi.fn(async (_url: string, rangeStart: number, rangeEnd: number) => {
       const slice = fileBytes.subarray(rangeStart, Math.min(fileBytes.byteLength, rangeEnd + 1))
@@ -116,7 +155,22 @@ describe('exportMp4RangeClip', () => {
     expect(fetchRange).toHaveBeenCalled()
     expect(result.blob.type).toBe('video/mp4')
     assertValidMp4(result.bytes)
-    expect(result.actualEnd).toBeGreaterThan(result.actualStart)
+    const outputMoov = findMoovBytes(result.bytes)
+    const outputTracks = parseMoovTracks(outputMoov)
+    const outputVideoTrack = outputTracks.find(track => track.mediaType === 'video')
+    const outputAudioTrack = outputTracks.find(track => track.mediaType === 'audio')
+    expect(outputVideoTrack).toBeDefined()
+    expect(outputVideoTrack!.samples.length).toBeGreaterThan(1)
+    expect(outputVideoTrack!.samples.length).toBeLessThan(sourceVideoTrack.samples.length)
+    expect(result.actualStart).toBeGreaterThanOrEqual(0)
+    expect(result.actualStart).toBeLessThanOrEqual(start + 0.05)
+    expect(result.actualEnd).toBeGreaterThanOrEqual(end - 0.15)
+    expect(result.actualEnd).toBeLessThanOrEqual(end + 0.2)
+    if (expectAudio) {
+      expect(new TextDecoder('latin1').decode(outputMoov).includes('soun')).toBe(true)
+      expect(outputAudioTrack).toBeDefined()
+      expect(outputAudioTrack!.samples.length).toBeGreaterThan(0)
+    }
     // 针对 9MB 4K 文件应明显少于整片大小。
     if (fileBytes.byteLength > 1_000_000)
       expect(fetchedBytes).toBeLessThan(fileBytes.byteLength)
