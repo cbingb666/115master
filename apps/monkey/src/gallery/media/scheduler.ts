@@ -35,7 +35,6 @@ export function createGalleryScheduler<Meta = unknown>({ update, sourceUrl: mast
       signal,
       bad: row.bad,
       retry: row.retried,
-      reduced: Boolean(current?.reduced),
       decode: run => pool.decode(signal, run),
       read: (request) => {
         /** 同目录配图的下载地址也由网盘目录接口提供，随对应剧照记账。 */
@@ -79,7 +78,7 @@ export function createGalleryScheduler<Meta = unknown>({ update, sourceUrl: mast
     timer = undefined
     if (!current || current.paused || !current.rows.length || current.height <= 0)
       return
-    const { scope, rows, top, height, reduced } = current
+    const { scope, rows, top, height } = current
     let batch = batches.get(scope)
     if (!batch || (scrolling && (Math.abs(top - batch.top) >= batch.height || rows.every(row => !batch?.initial.has(row.id))))) {
       batch = new PreviewBatch(new Set(rows.map(row => row.id)), top, height)
@@ -97,7 +96,7 @@ export function createGalleryScheduler<Meta = unknown>({ update, sourceUrl: mast
         update(input.id, row.snapshot())
       }
     }
-    pool.configure(false, reduced)
+    pool.configure(false)
     pump()
   }
 
@@ -122,24 +121,23 @@ export function createGalleryScheduler<Meta = unknown>({ update, sourceUrl: mast
     const added = value.rows.some(input =>
       (input.resolve || input.pickCode) && !visible.has(rowKey(value.scope, input)))
     const wait = changed || value.scrolled || added
-    const reduced = value.reduced && !current?.reduced
     current = value
     scrolling ||= value.scrolled
     if (wait || value.paused)
-      pool.configure(true, value.reduced)
+      pool.configure(true)
     for (const [key, row] of visible) {
       if (!inputs.has(key)) {
         visible.delete(key)
         remove(row)
       }
-      else if (reduced || (added && row.items.length && row.running)) {
+      else if (added && row.items.length && row.running) {
         row.cancel()
       }
     }
     for (const [key, input] of inputs) {
       const row = records.get(key)
       if (row) {
-        row.resume(input, value.reduced)
+        row.resume(input)
         if (!visible.has(key)) {
           visible.set(key, row)
           update(input.id, row.snapshot())
@@ -155,10 +153,10 @@ export function createGalleryScheduler<Meta = unknown>({ update, sourceUrl: mast
     }
   }
 
-  function forget(scope: string) {
-    if (batches.delete(scope)) {
+  function forget(scope: string, parentId?: string) {
+    if (parentId !== undefined || batches.delete(scope)) {
       for (const [key, row] of records) {
-        if (key !== rowKey(scope, row.input))
+        if (key !== rowKey(scope, row.input) || (parentId !== undefined && row.input.parentId !== parentId))
           continue
         if (visible.delete(key))
           update(row.input.id, undefined)
@@ -230,7 +228,6 @@ export function createGalleryScheduler<Meta = unknown>({ update, sourceUrl: mast
       read: request => explicit.read(request, budget, '', active),
       decode: run => explicit.decode(active, run),
       bad: new Set(),
-      reduced: false,
       retry: false,
     })
     active.throwIfAborted()

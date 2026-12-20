@@ -795,7 +795,7 @@ describe('长廊', () => {
     await vi.advanceTimersByTimeAsync(800)
     expect(useSmartVideoCover).not.toHaveBeenCalled()
     expect(prepareVideoIntent).not.toHaveBeenCalled()
-    expect(root.querySelector('[data-video-preview-timeline]')).toBeNull()
+    expect(root.querySelector('[data-video-preview-timeline]')).not.toBeNull()
     expect(root.querySelector('[data-gallery-control=play]')).not.toBeNull()
     expect(root.textContent).toContain('Coast.2160p')
     cover.click()

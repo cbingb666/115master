@@ -13,9 +13,15 @@ export const DRIVE_VIEWS = [
 ] as const
 
 export function useDriveView(store: DriveStore, account: Ref<string>) {
-  const ordinary = computed(() => store.route.name === 'drive' && store.nav.area === 'all' && !store.query.tags && !store.query.keyword)
+  const ordinary = computed(() => store.nav.area === 'all' && !store.query.tags && !store.query.keyword)
+  const available = computed(() => store.route.name === 'drive' && (ordinary.value || store.nav.area === 'star' || store.nav.area === 'search'))
+  const viewType = useGalleryView(store, account, () => available.value ? store.nav.area === 'all' ? 'drive' : store.nav.area : undefined)
+  return { viewType, ordinary, available }
+}
+
+export function useGalleryView(store: Pick<DriveStore, 'viewType' | 'active'>, account: Ref<string>, area: () => string | undefined) {
   const gallery = shallowRef(false)
-  const key = computed(() => account.value && `115Master_drive_gallery_${account.value}`)
+  const key = computed(() => account.value && area() && `115Master_${area()}_gallery_${account.value}`)
   watch(key, (name) => {
     gallery.value = false
     try {
@@ -24,12 +30,12 @@ export function useDriveView(store: DriveStore, account: Ref<string>) {
     catch {}
   }, { immediate: true, flush: 'sync' })
 
-  const viewType = computed<DriveView>({
-    get: () => ordinary.value && gallery.value ? 'gallery' : store.viewType === 'list' ? 'list' : 'card',
+  return computed<DriveView>({
+    get: () => area() && gallery.value ? 'gallery' : store.viewType === 'list' ? 'list' : 'card',
     set(value) {
-      if (!store.active || (!ordinary.value && value === 'gallery'))
+      if (!store.active || (!area() && value === 'gallery'))
         return
-      if (ordinary.value) {
+      if (area()) {
         gallery.value = value === 'gallery'
         if (key.value) {
           try {
@@ -45,5 +51,4 @@ export function useDriveView(store: DriveStore, account: Ref<string>) {
         store.viewType = value
     },
   })
-  return { viewType, ordinary }
 }

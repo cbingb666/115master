@@ -40,6 +40,7 @@ import {
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
 import FilePageSizeField from '@/components/FilePageSizeField'
 import { FAVORITE_ONLY_LABEL, getFileFilterPresentation } from '@/components/FileSortSelector/config'
+import DriveLayoutMenu from '@/components/FileViewType/DriveLayoutMenu'
 import SearchPalette from '@/components/GlobalSearch/SearchPalette'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import LocationRefresh from '@/components/LocationCapsule/LocationRefresh'
@@ -253,9 +254,9 @@ const Drive = defineComponent({
     const searchTooltip = `搜索 (${navigator.platform.includes('Mac') ? '⌘K' : 'Ctrl+K'})`
     const user = useUserAqStore()
     const account = computed(() => String(user.state?.data?.uid ?? ''))
-    const { viewType, ordinary } = useDriveView(store, account)
+    const { viewType, ordinary, available } = useDriveView(store, account)
     const currentView = computed(() => DRIVE_VIEWS.find(option => option.value === viewType.value)!)
-    const layoutAnchor = shallowRef<HTMLElement>()
+    const layoutOpen = shallowRef(false)
     const taskHost = shallowRef<HTMLElement>()
     const siderHost = shallowRef<HTMLElement>()
     const mobileGallery = computed(() => store.active && compact.value && viewType.value === 'gallery')
@@ -350,7 +351,7 @@ const Drive = defineComponent({
     const actions = useDrivePageActions(store, action, shortcuts, undefined, {
       onConfirmed: () => leaveSelectMode(),
       ratingFocus,
-      review: (files, destination) => viewType.value === 'gallery' ? reviewMove(files, destination) : undefined,
+      review: (files, destination) => ordinary.value && viewType.value === 'gallery' ? reviewMove(files, destination) : undefined,
     })
     const { menu: pathMenu, open: openPathMenu, close: closePathMenu } = usePathMenu({ active: () => store.active, route: () => store.route.fullPath })
     const pathActions = useDrivePageActions(store, action, shortcuts, {
@@ -640,7 +641,7 @@ const Drive = defineComponent({
       blankMenu.value = undefined
       addMenuAnchor.value = undefined
       moreOpen.value = false
-      layoutAnchor.value = undefined
+      layoutOpen.value = false
       clearTimeout(refresh)
     }, { flush: 'sync' })
 
@@ -712,34 +713,9 @@ const Drive = defineComponent({
     )) ?? SORT_OPTIONS[0]!)
 
     function renderLayout() {
-      if (!ordinary.value)
+      if (!available.value)
         return <FileViewType variant="ghost" value={store.viewType} onUpdateValue={value => viewType.value = value} />
-      return (
-        <>
-          <Tooltip content="切换布局">
-            <Button variant="ghost" shape="circle" aria-label={`切换布局，当前${currentView.value.label}`} aria-haspopup="menu" aria-expanded={!!layoutAnchor.value} onClick={event => layoutAnchor.value = event.currentTarget as HTMLElement}>
-              <Icon class="text-xl" name={currentView.value.icon} />
-            </Button>
-          </Tooltip>
-          <ActionMenu
-            aria-label="切换布局"
-            anchor={layoutAnchor.value}
-            placement="bottom-end"
-            open={!!layoutAnchor.value}
-            groups={[DRIVE_VIEWS.map(option => ({
-              id: option.value,
-              label: option.label,
-              leading: actionIcon(option.icon),
-              hint: option.value === viewType.value ? '✓' : undefined,
-              onSelect: () => { viewType.value = option.value },
-            }))]}
-            onUpdate:open={(open) => {
-              if (!open)
-                layoutAnchor.value = undefined
-            }}
-          />
-        </>
-      )
+      return <DriveLayoutMenu active={store.active} value={viewType.value} onUpdateValue={value => viewType.value = value} onOpenChange={open => layoutOpen.value = open} />
     }
 
     function renderMore() {
@@ -880,7 +856,7 @@ const Drive = defineComponent({
               </FieldGroup>
 
               <FieldGroup>
-                {ordinary.value
+                {available.value
                   ? (
                       <ActionRow label="切换布局" onClick={() => more.value = 'layout'}>
                         {{ leading: actionIcon(currentView.value.icon), trailing: () => currentView.value.label }}
@@ -1225,7 +1201,7 @@ const Drive = defineComponent({
                   {renderHeaderStart(false)}
                 </>
               ),
-              end: ordinary.value
+              end: available.value
                 ? () => (
                     <>
                       {renderMoreTarget()}
@@ -1472,7 +1448,7 @@ const Drive = defineComponent({
 
     const filmOpen = ref(false)
     const gallery = useGalleryDirectory(store, account, viewType, () => Boolean((modalActive.value && !filmOpen.value) || contextmenuShow.value
-      || pathMenuShow.value || blankMenu.value || addMenuAnchor.value || layoutAnchor.value || moreOpen.value
+      || pathMenuShow.value || blankMenu.value || addMenuAnchor.value || layoutOpen.value || moreOpen.value
       || search.show.value || inlineSearch.show.value || activePreview.value), props.entry?.strips)
     const galleryRow = useGalleryRows(store, gallery, filmOpen)
 
@@ -1480,7 +1456,7 @@ const Drive = defineComponent({
     if (entry) {
       entry.strips = gallery.strips
       watch(() => store.active, (active) => {
-        if (!active && ordinary.value)
+        if (!active && available.value)
           entry.anchor = listRef.value?.captureAnchor()
       }, { flush: 'sync' })
       watch([() => store.active, () => store.loading, listRef], async ([active, loading, list], _, cleanup) => {
@@ -1488,7 +1464,7 @@ const Drive = defineComponent({
         if (!active || loading || !list || !anchor || store.error)
           return
         entry.anchor = undefined
-        if (locatedId.value || !ordinary.value)
+        if (locatedId.value || !available.value)
           return
         const abort = new AbortController()
         const { signal } = abort
@@ -1531,7 +1507,7 @@ const Drive = defineComponent({
       return (
         <FileList
           ref={listRef}
-          preserveAnchor={ordinary.value}
+          preserveAnchor={available.value}
           bottomBar={!!bottomMode.value}
           onViewport={gallery.active.value ? gallery.onViewport : undefined}
           class={searchRecovery ? undefined : 'pb-20 not-data-[view-type=gallery]:pt-2 data-[view-type=card]:px-(--main-content-gutter)!'}

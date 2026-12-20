@@ -188,9 +188,18 @@ const FileItem = defineComponent({
       return link.value
     })
     const { preview, previewProps, hideActions, pointerEvents, openEvents, cancelIntent } = useFileItemVideoPreview({
-      data: () => props.viewType !== 'gallery' && props.videoPreview !== undefined && isVideo.value && !props.pathSelect ? props.data : undefined,
+      gallery: () => props.viewType === 'gallery',
+      data: () => {
+        if (!isVideo.value)
+          return
+        if (props.viewType === 'gallery')
+          return isUntranscodedVideo(props.data) ? undefined : props.data
+        return props.videoPreview !== undefined && !props.pathSelect ? props.data : undefined
+      },
       card: () => props.viewType === 'card',
-      enabled: () => !!props.videoPreview && !props.disabled && !props.dragging,
+      enabled: () => !props.disabled && !props.dragging && (props.viewType === 'gallery'
+        ? props.videoPreview !== false && !props.gallery?.isPreviewPaused?.()
+        : !!props.videoPreview),
       selecting: () => props.selectMode,
       menuOpen: () => props.menuOpen,
       scope: () => props.videoPreviewScope,
@@ -223,9 +232,7 @@ const FileItem = defineComponent({
       }
       if (!props.selectMode && !props.pathSelect && event.button === 0
         && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-        const playback = props.viewType !== 'gallery' || (event.target instanceof Element && event.target.closest('.gallery-cover'))
-          ? preview.value?.takePlayback()
-          : undefined
+        const playback = preview.value?.takePlayback()
         if (playback) {
           event.preventDefault()
           void openVideoFromPreview(router, playback)
@@ -331,6 +338,42 @@ const FileItem = defineComponent({
       )
     }
 
+    function locationButton() {
+      return (
+        parent.value
+          ? (
+              <Button
+                variant="link"
+                size="sm"
+                aria-label={`打开所在文件夹：${props.data.n}`}
+                title={locationPath.value ? `打开所在文件夹：${locationPath.value}` : '打开所在文件夹'}
+                class="file-search-location ui-text-muted hover:text-primary focus-visible:text-primary active:text-primary min-w-0 justify-start gap-1.5 px-0 text-xs font-normal no-underline underline-offset-2 hover:underline"
+                onClick={(event: MouseEvent) => {
+                  event.stopPropagation()
+                  void router.push(parent.value === '0' ? '/drive' : `/drive/${parent.value}`)
+                }}
+              >
+                {avatar.value && avatar.value !== failed.value && (
+                  <img
+                    src={avatar.value}
+                    alt=""
+                    aria-hidden="true"
+                    class="border-base-content/10 size-4 shrink-0 rounded-full border object-cover object-top"
+                    draggable={false}
+                    onError={(event) => {
+                      failed.value = (event.currentTarget as HTMLImageElement).getAttribute('src') ?? undefined
+                    }}
+                  />
+                )}
+                {props.viewType === 'card'
+                  ? <FileName name={props.location?.name || location.value} directory title={false} />
+                  : <FilePathSummary segments={locationSegments.value} title={false} />}
+              </Button>
+            )
+          : <FilePathSummary class="file-search-location ui-text-muted text-xs" segments={locationSegments.value} />
+      )
+    }
+
     function filenameAction({ content }: { content: VNodeChild }) {
       return (
         <ItemAction.value
@@ -383,30 +426,18 @@ const FileItem = defineComponent({
               cover,
               isVideo.value && !props.pathSelect && <FileVideoProgress seconds={props.data.current_time} duration={props.data.play_long} />,
             ]
-            if (props.viewType === 'gallery' && isVideo.value && props.data.pc && !isUntranscodedVideo(props.data)) {
-              return (
-                <FileItemVideoPreview
-                  {...coverAttrs}
-                  ref={preview}
-                  gallery
-                  pickCode={props.data.pc}
-                  fileId={getFilesItemId(props.data)}
-                  filename={props.data.n}
-                  duration={props.data.play_long}
-                  scope={props.videoPreviewScope}
-                  enabled={props.videoPreview !== false && inViewport.value && !props.gallery?.isPreviewPaused?.() && !props.disabled && !props.dragging && !props.menuOpen && !props.selectMode}
-                  allowHover={props.gallery?.hover}
-                  onPreviewChange={props.gallery?.onPreviewChange}
-                >
-                  {{ default: content }}
-                </FileItemVideoPreview>
-              )
-            }
             if (!previewProps.value)
               return <span {...coverAttrs}>{content()}</span>
 
             return (
-              <FileItemVideoPreview {...coverAttrs} ref={preview} {...previewProps.value}>
+              <FileItemVideoPreview
+                {...coverAttrs}
+                ref={preview}
+                {...previewProps.value}
+                gallery={props.viewType === 'gallery'}
+                fileId={props.viewType === 'gallery' ? getFilesItemId(props.data) : undefined}
+                onPreviewChange={props.gallery?.onPreviewChange}
+              >
                 {{ default: content }}
               </FileItemVideoPreview>
             )
@@ -422,6 +453,8 @@ const FileItem = defineComponent({
             key={getFilesItemId(props.data)}
             data={props.data}
             gallery={props.gallery}
+            pathSelect={props.pathSelect}
+            actressUrl={actressUrl.value}
             selectMode={props.selectMode}
             checked={props.checked}
             onSelect={handleClick}
@@ -429,7 +462,12 @@ const FileItem = defineComponent({
             {{
               cover: thumbnail,
               name: filenameAction,
-              status: renderTranscodeStatus,
+              status: () => (
+                <>
+                  {renderTranscodeStatus()}
+                  {props.search && locationButton()}
+                </>
+              ),
             }}
           </GalleryRow>
         )
@@ -527,39 +565,7 @@ const FileItem = defineComponent({
                       {{
                         name: filenameAction,
                         status,
-                        location: () => (
-                          parent.value
-                            ? (
-                                <Button
-                                  variant="link"
-                                  size="sm"
-                                  aria-label={`打开所在文件夹：${props.data.n}`}
-                                  title={locationPath.value ? `打开所在文件夹：${locationPath.value}` : '打开所在文件夹'}
-                                  class="file-search-location ui-text-muted hover:text-primary focus-visible:text-primary active:text-primary min-w-0 justify-start gap-1.5 px-0 text-xs font-normal no-underline underline-offset-2 hover:underline"
-                                  onClick={(event: MouseEvent) => {
-                                    event.stopPropagation()
-                                    void router.push(parent.value === '0' ? '/drive' : `/drive/${parent.value}`)
-                                  }}
-                                >
-                                  {avatar.value && avatar.value !== failed.value && (
-                                    <img
-                                      src={avatar.value}
-                                      alt=""
-                                      aria-hidden="true"
-                                      class="border-base-content/10 size-4 shrink-0 rounded-full border object-cover object-top"
-                                      draggable={false}
-                                      onError={(event) => {
-                                        failed.value = (event.currentTarget as HTMLImageElement).getAttribute('src') ?? undefined
-                                      }}
-                                    />
-                                  )}
-                                  {props.viewType === 'card'
-                                    ? <FileName name={props.location?.name || location.value} directory title={false} />
-                                    : <FilePathSummary segments={locationSegments.value} title={false} />}
-                                </Button>
-                              )
-                            : <FilePathSummary class="file-search-location ui-text-muted text-xs" segments={locationSegments.value} />
-                        ),
+                        location: locationButton,
                       }}
                     </FileItemContent>
                   </>

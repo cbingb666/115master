@@ -76,10 +76,10 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
     const node = document.createElement('div')
     const button = document.createElement('button')
     const src = slide.thumbnail
-    const image = src ? document.createElement('img') : undefined
+    const image = src || options.resolveSource ? document.createElement('img') : undefined
     node.className = 'ui-lightbox-thumbnails__item'
     button.type = 'button'
-    if (image && src) {
+    if (image) {
       image.draggable = false
       image.decoding = 'async'
       image.className = 'is-lazyloading'
@@ -108,7 +108,9 @@ export function mountLightboxThumbnails(container: HTMLElement, slides: readonly
       }
       image.addEventListener('load', reflectThumbnail)
       image.addEventListener('error', reflectThumbnail)
-      image.src = options.resolveSource?.(index, image) ?? src
+      const resolved = options.resolveSource?.(index, image) ?? src
+      if (resolved)
+        image.src = resolved
       button.append(image)
     }
     node.append(button)

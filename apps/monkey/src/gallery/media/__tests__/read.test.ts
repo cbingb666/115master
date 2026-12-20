@@ -136,9 +136,9 @@ it('遵守限流等待且默认至少三十秒，其他域名独立', async () =
   await read()
 })
 
-it.each([[false, 4, 2], [true, 1, 1]] as const)('跨批共用网络和解码名额，降档为 %s', async (reduced, network, decodes) => {
+it('跨批共用网络和解码名额', async () => {
   const pool = new GalleryPool()
-  pool.configure(false, reduced)
+  pool.configure(false)
   const requests = Array.from({ length: 8 }, pendingResponse)
   let index = 0
   const fetcher = vi.fn(() => requests[index++].promise)
@@ -146,8 +146,8 @@ it.each([[false, 4, 2], [true, 1, 1]] as const)('跨批共用网络和解码名�
   vi.stubGlobal('fetch', fetcher)
   const tasks = requests.map(() => pool.read({ url, kind: 'still' }, new GalleryBudget(), 'one', signal))
   const frames = requests.map(() => pool.decode(signal, decode))
-  expect(fetcher).toHaveBeenCalledTimes(network)
-  expect(decode).toHaveBeenCalledTimes(decodes)
+  expect(fetcher).toHaveBeenCalledTimes(4)
+  expect(decode).toHaveBeenCalledTimes(2)
   for (const request of requests)
     request.resolve(new Response('image'))
   await Promise.all([...tasks, ...frames])

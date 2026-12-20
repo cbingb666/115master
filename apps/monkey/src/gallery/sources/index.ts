@@ -23,6 +23,7 @@ function merge(local?: Movie, remote?: Movie): Movie | undefined {
     return local ?? remote
   return {
     source: `NFO · ${remote.source}`,
+    actors: local.actors?.length ? local.actors : remote.actors,
     title: local.title ?? remote.title,
     year: local.year ?? remote.year,
     genres: local.genres ?? remote.genres,
@@ -35,6 +36,7 @@ function result(art: Artwork, failure?: SourceError): GalleryResult {
   const status = failure?.status ?? 'ready'
   return {
     meta: { status, movie: art.movie, stills: art.stills, retryAt: failure?.retryAt },
+    portraits: art.movie?.actors?.flatMap(actor => actor.portrait ?? []),
     confirmed: !failure,
     status: status === 'budget' || status === 'unavailable' ? status : undefined,
     stills: art.stills,
@@ -75,7 +77,13 @@ export function createGallerySources(options: SourceOptions) {
     if (preferences.nfo && !row.local) {
       const files = await directory.get(ctx)
       ctx.signal.throwIfAborted()
-      const art = await localSource(video, files, ctx, io)
+      /** 播放历史缺少文件更新时间。只接受父目录中标识与播放码都吻合的当前文件。 */
+      const current = options.history
+        ? files.find(file => file.fid === video.fid && file.pc === video.pc && file.n === video.n && (!video.sha || video.sha === file.sha))
+        : video
+      if (!current)
+        throw new SourceError('incomplete')
+      const art = await localSource(current, files, ctx, io)
       ctx.signal.throwIfAborted()
       row.local = art
     }

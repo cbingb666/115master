@@ -18,14 +18,14 @@ export function identify(filename: string) {
   return code
 }
 
-function asset(raw: string, site: GallerySite) {
+function asset(raw: string, site: GallerySite, portrait = false) {
   const url = new URL(raw, site.origin)
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash
     || !site.images.includes(url.origin)
     || !/^\/(?:[\w-]+\/)*[\w.-]+\.(?:jpe?g|webp|png|avif)$/i.test(url.pathname)) {
     throw new SourceError('unavailable')
   }
-  if (/\/(?:avatars?|actress|actors?)\//i.test(url.pathname))
+  if (!portrait && /\/(?:avatars?|actress|actors?)\//i.test(url.pathname))
     return
   return url.href
 }
@@ -95,6 +95,24 @@ export async function onlineSource(site: GallerySite, code: string, ctx: SourceC
     return { stills: [] }
   const page = await read(path)
   const movie = metadata(page, site, code)
+  const actors = page.querySelectorAll(db ? '.panel-block a[href^="/actors/"], .actors a' : '.star-box a, .star-name a')
+  movie.actors = [...actors].flatMap((actor) => {
+    const img = actor.querySelector('img')
+    const name = actor.textContent.trim() || img?.getAttribute('alt')?.trim() || actor.getAttribute('title')?.trim()
+    if (!name)
+      return []
+    const raw = img?.getAttribute('src')
+    let portrait
+    if (raw) {
+      try {
+        const url = asset(raw, site, true)
+        if (url)
+          portrait = io.image(site.name, url, 'poster', url)
+      }
+      catch {}
+    }
+    return [{ name, portrait }]
+  }).slice(0, 3)
   const cover = page.querySelector(db ? 'img.video-cover' : '.bigImage img')?.getAttribute('src')
   const poster = cover ? asset(cover, site) : undefined
   const urls = new Map<string, string>()

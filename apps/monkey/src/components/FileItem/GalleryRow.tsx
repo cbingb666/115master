@@ -10,6 +10,7 @@ import { router as applicationRouter } from '@/app/router'
 import FileRating from '@/components/FileRating/FileRating'
 import { FileTag } from '@/components/FileTag'
 import { pictureLabel, useFilmGallery } from '@/components/ImagePreviewer/useFilmGallery'
+import { useActressAvatars } from '@/hooks/useActressAvatar'
 import { I, Icon } from '@/icons'
 import { isUntranscodedVideo } from '@/transcode'
 import { normalizeFileScore } from '@/utils/fileScore'
@@ -31,6 +32,9 @@ export default defineComponent({
   props: {
     data: { type: Object as PropType<Share.Entity.FilesItem>, required: true },
     gallery: { type: Object as PropType<GalleryRowData>, default: () => ({}) },
+    pathSelect: Boolean,
+    history: Boolean,
+    actressUrl: String,
     selectMode: Boolean,
     checked: Boolean,
     onSelect: { type: Function as PropType<(event: MouseEvent) => void>, required: true },
@@ -39,6 +43,7 @@ export default defineComponent({
     cover: (content: VNodeChild) => VNodeChild
     name: (options: { content: VNodeChild }) => VNodeChild
     status: () => VNodeChild
+    badges?: () => VNodeChild
   }>,
   setup(props, { slots }) {
     const router = inject(routerKey, applicationRouter)
@@ -48,6 +53,7 @@ export default defineComponent({
         return /s\d+[ ._-]*e\d+|(?<![a-z\d])(?:ep?\d+|\d{1,2}x\d{1,3})|(?:第\d+季)?第\d+集/i.exec(filename.value)?.index
     })
     const { pictures, open, fail } = useFilmGallery(() => props.gallery, () => props.gallery.title || filename.value)
+    const avatars = useActressAvatars(() => props.gallery.actors?.filter(actor => !actor.src).map(actor => actor.name) ?? [])
     const failedCover = shallowRef<string[]>([])
     const strip = shallowRef<HTMLElement>()
     const retrying = shallowRef(false)
@@ -85,7 +91,7 @@ export default defineComponent({
     }, { immediate: true })
     const cover = computed(() => {
       const ready = pictures.value.slice(0, 5).filter(picture => picture.src && !failedCover.value.includes(picture.src))
-      return [props.data.u, props.gallery.poster].find(url => url && !failedCover.value.includes(url))
+      return [props.actressUrl, props.data.u, props.gallery.poster].find(url => url && !failedCover.value.includes(url))
         || ready.find(picture => picture.seconds !== undefined)?.src || ready[0]?.src
     })
     const inline = computed(() => {
@@ -158,7 +164,9 @@ export default defineComponent({
       if (!finishClick(event))
         return
       // 列表会跳过原生按钮。以行点击传递修饰键，复用同一选区和连选锚点。
-      if (props.selectMode || event.ctrlKey || event.metaKey || event.shiftKey)
+      if (props.pathSelect)
+        action?.()
+      else if (props.selectMode || event.ctrlKey || event.metaKey || event.shiftKey)
         props.onSelect(new MouseEvent('click', event))
       else
         action?.()
@@ -288,7 +296,18 @@ export default defineComponent({
             </span>
           )}
           {score > 0 && <span title={`个人评分 ${score} 星`}><FileRating score={score} size="xs" /></span>}
-          {data.fl?.map(tag => (
+          {props.gallery.actors?.map(({ name, src }) => {
+            const url = src || avatars.value[name]
+            return (
+              <span key={name} title={name} class="max-w-28">
+                {url && !failedCover.value.includes(url)
+                  ? <img alt={name} src={url} draggable={false} class="size-6 shrink-0 rounded-full object-cover object-top" onError={() => failedCover.value = [...failedCover.value, url]} />
+                  : <span class="bg-base-content/10 grid size-6 shrink-0 place-items-center rounded-full" aria-hidden="true">{Array.from(name)[0]}</span>}
+                <span class="truncate">{name}</span>
+              </span>
+            )
+          })}
+          {!props.pathSelect && data.fl?.map(tag => (
             <FileTag
               key={tag.id}
               as="button"
@@ -323,19 +342,21 @@ export default defineComponent({
           )
         : <FileName name={name} title={data.n} directory={!data.fc} />
       const film = gallery.title
-      const untranscoded = isUntranscodedVideo(data)
+      const untranscoded = !props.history && isUntranscodedVideo(data)
       return (
         <>
-          {src && <img aria-hidden="true" class="gallery-scene" loading="lazy" draggable={false} src={src} alt="" />}
-          {slots.cover(src
-            ? (
-                <>
-                  <img class="gallery-blur" loading="lazy" draggable={false} src={src} alt="" />
-                  <img key={src} class="gallery-art" loading="lazy" draggable={false} src={src} alt="" onError={() => { failedCover.value = [...failedCover.value, src] }} />
-                  {film && src === gallery.poster && <span class="gallery-lettering">{film}</span>}
-                </>
-              )
-            : <FileKindIcon data={data} />)}
+          {src && src !== props.actressUrl && <img aria-hidden="true" class="gallery-scene" loading="lazy" draggable={false} src={src} alt="" />}
+          {slots.cover(src && src === props.actressUrl
+            ? <img src={src} alt={data.n} class="aspect-square h-full max-w-full rounded-full object-cover object-top" draggable={false} onError={() => failedCover.value = [...failedCover.value, src]} />
+            : src
+              ? (
+                  <>
+                    <img class="gallery-blur" loading="lazy" draggable={false} src={src} alt="" />
+                    <img key={src} class="gallery-art" loading="lazy" draggable={false} src={src} alt="" onError={() => { failedCover.value = [...failedCover.value, src] }} />
+                    {film && src === gallery.poster && <span class="gallery-lettering">{film}</span>}
+                  </>
+                )
+              : <FileKindIcon data={data} />)}
           <div class="gallery-info">
             {slots.name({
               content: (
@@ -350,6 +371,7 @@ export default defineComponent({
               ),
             })}
             {badges()}
+            {slots.badges?.()}
             <div class="gallery-facts ui-text-muted">
               {gallery.genres?.length ? <span class="max-w-[45%] truncate">{gallery.genres.join(' / ')}</span> : null}
               {rating && <span class="gallery-rating" title="影片评分（只读）">{rating}</span>}

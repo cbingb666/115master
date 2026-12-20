@@ -8,9 +8,6 @@ import { galleryDraft, usePreferencesDialogState } from './dialog'
 const rows = [
   ['nfo', '读取同目录 NFO', '仅向网盘及其分发服务发送父目录标识、排序、分页和文件提取码，读取唯一匹配的资料与同级配图。本机解析，不访问外链和其他目录。'],
   ['online', '使用在线影片资料', '仅在 NFO 关闭或确认无剧照时，按下方顺序发送文件名中识别的影片编号，读取对应详情和图片。站点和图床可见 IP。不发送文件名、路径、网盘标识、凭据、来源页、NFO、原片或指纹。'],
-  ['frames', '自动补帧', '确认不足五张时，按播放标识向网盘播放服务读取已有转码清单和必要分片，在本机补帧。不读原片，不发起转码。关闭后仍可主动快览和播放。'],
-  ['hover', '悬停快览', '默认手动。桌面悬停封面 550 毫秒后按播放标识向网盘播放服务取流，流量另计。触屏、省流、弱网、低配或减少动态效果时仅手动。'],
-  ['saveData', '省流模式', '每行最多新取一张画面，优先复用已有封面，快览仅手动。'],
 ] as const
 
 export default defineComponent({
@@ -80,7 +77,7 @@ export default defineComponent({
     }
     return () => (
       <FieldGroup title="长廊预览" label="长廊预览">
-        <p class="ui-text-muted py-2 text-sm">仅对当前账号生效。自动预览每批首轮和补图各限 3 MiB，主动看图另计。点「应用」保存授权，关闭来源会立即清除相关预览。</p>
+        <p class="ui-text-muted py-2 text-sm">仅对当前账号生效。剧照不足时自动从转码视频补帧，悬停封面可快览。自动预览每批首轮和补图各限 3 MiB，主动看图另计。点「应用」保存授权，关闭来源会立即清除相关预览。</p>
         {rows.map(([key, label, description]) => (
           <div key={key}>
             <FieldRow label={label} description={description}>

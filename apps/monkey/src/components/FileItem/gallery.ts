@@ -5,11 +5,12 @@ export interface GalleryPicture {
   id: string
   seconds?: number
   src?: string
-  /** 仅在主动翻到该图时读取。null 表示永久损坏，临时失败抛错。 */
+  /** 打开图集后按可见范围读取。null 表示永久损坏，临时失败抛错。 */
   load?: (signal: AbortSignal) => Promise<Blob | string | null>
 }
 
 export interface GalleryRowData {
+  actors?: { name: string, src?: string }[]
   filename?: string
   title?: string
   year?: string | number
@@ -28,7 +29,6 @@ export interface GalleryRowData {
   onPictureError?: (id: string) => void
   onViewerChange?: (open: boolean) => void
   onMorePictures?: () => void
-  hover?: boolean
   isPreviewPaused?: () => boolean
   onPreviewChange?: (mode?: 'manual' | 'hover') => void
   scrollLeft?: number

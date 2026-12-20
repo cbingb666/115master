@@ -270,6 +270,8 @@ const FileListViewport = defineComponent({
     const visible = computed<VirtualItem[]>((previous) => {
       const list = virtualizer()
       const next = list.getVirtualItems()
+      if (!props.active && !next.length && previous?.length)
+        return previous
       if (!deferOverscan.value || !previous || !list.range || focus.value !== undefined || props.pinnedIndex !== undefined)
         return next
       /** 跨区跳转时新行只有估计高度，需要完整缓冲区填满视口。 */
@@ -469,7 +471,7 @@ const FileListViewport = defineComponent({
       return [
         ...rendered.flatMap((row, index) => [
           `${Math.max(0, row.start - (rendered[index - 1]?.end ?? margin.value))}px`,
-          galleryHeight.value ? `${galleryHeight.value}px` : 'auto',
+          galleryHeight.value ? `${estimateSize(row.index)}px` : 'auto',
         ]),
         `${Math.max(0, virtualizer().getTotalSize() - (last ? last.end - margin.value : 0))}px`,
       ].join(' ')
@@ -565,9 +567,11 @@ const FileListViewport = defineComponent({
       const { start, height } = viewportBounds(scroll)
       const top = scroll.scrollTop + start - margin.value
       const stride = galleryHeight.value + gap.value
+      const groups = sections.value
+      const indices = groups && virtualizer().getVirtualItems().filter(row => row.end > top + margin.value && row.start < top + margin.value + height && !groups.headings.has(row.index)).map(row => groups.starts[row.index])
       props.onViewport({
-        start: Math.max(0, Math.floor((top + gap.value) / stride)),
-        end: Math.min(props.items.length, Math.max(0, Math.ceil((top + height) / stride))),
+        start: indices ? indices[0] ?? 0 : Math.max(0, Math.floor((top + gap.value) / stride)),
+        end: indices ? (indices[indices.length - 1] ?? -1) + 1 : Math.min(props.items.length, Math.max(0, Math.ceil((top + height) / stride))),
         scrollTop: scroll.scrollTop,
         height,
         scrolling: scrolling.value,

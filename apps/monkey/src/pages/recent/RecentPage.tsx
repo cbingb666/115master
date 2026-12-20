@@ -17,6 +17,8 @@ import FileRatingIcon from '@/components/FileRating/FileRatingIcon'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import { Main } from '@/components/Main'
 import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
+import { useGalleryDirectory } from '@/gallery/useGalleryDirectory'
+import { useGalleryRows } from '@/gallery/useGalleryRows'
 import { useAppCompact } from '@/hooks/useAppCompact'
 import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
 import { useRestoreDriveScroll } from '@/hooks/useRestoreDriveScroll'
@@ -26,7 +28,7 @@ import { actionIcon } from '@/utils/action'
 import { normalizeFileScore } from '@/utils/fileScore'
 import { canDeleteHistory, canDeleteRecent } from './model'
 import RecentToolbar from './RecentToolbar'
-import RecentVideo, { blockedReason } from './RecentVideo'
+import RecentVideo, { blockedReason, recentGalleryFile } from './RecentVideo'
 import { useRecent } from './useRecent'
 import '../drive/drive.css'
 import './recent.css'
@@ -121,9 +123,22 @@ export default defineComponent({
       disabled: () => Boolean(recent.restoreItem.value),
     })
     const locked = computed(() => !active.value || loading.value || refreshing.value || checking.value || busy.value)
-    const previewScope = computed(() => view.value === 'card' && !locked.value && retryable.value
+    const filmOpen = ref(false)
+    const files = computed(() => view.value === 'gallery' ? items.value.map(recentGalleryFile) : [])
+    const list = {
+      get active() { return active.value && !checking.value && retryable.value && !error.value },
+      get loading() { return loading.value },
+      get items() { return files.value },
+      get total() { return total.value },
+      nav: { area: 'recent', cid: '' },
+      get query() { return { keyword: recent.keyword.value } },
+    }
+    const gallery = useGalleryDirectory(list, recent.accountId, view, () => !!(busy.value || refreshing.value || selection.active.value || (modal.active.value && !filmOpen.value) || menu.value || blankMenu.value || info.value), props.entry.strips)
+    props.entry.strips = gallery.strips
+    const galleryRow = useGalleryRows(list, gallery, filmOpen)
+    const previewScope = computed(() => view.value !== 'list' && !locked.value && retryable.value
       && !selection.active.value && !modal.active.value && !menu.value && !blankMenu.value && !info.value
-      ? props.entry.route.value.fullPath
+      ? view.value === 'gallery' ? gallery.version.value : props.entry.route.value.fullPath
       : undefined)
     const blankActions: ActionMenuGroup[] = [
       [{ id: 'refresh', label: '刷新', leading: actionIcon(I.RESTART), disabled: () => locked.value || !retryable.value, onSelect: () => recent.refresh() }],
@@ -180,7 +195,7 @@ export default defineComponent({
     onLongPress(scroll, (event) => {
       if (cancelled || event.button !== 0 || selection.active.value || !active.value || busy.value)
         return
-      if (!(event.target instanceof Element) || !scroll.value?.contains(event.target) || event.target.closest('[data-recent-action="more"], [data-recent-action="select"], [data-video-cover-error], [data-file-tag], .file-preview-controls'))
+      if (!(event.target instanceof Element) || !scroll.value?.contains(event.target) || event.target.closest('[data-recent-action="more"], [data-recent-action="select"], [data-video-cover-error], [data-file-tag], [data-gallery-strip], .file-preview-controls'))
         return
       const id = event.target.closest<HTMLElement>('[data-recent-event]')?.dataset.recentEvent
       const item = items.value.find(video => video.eventId === id)
@@ -486,11 +501,12 @@ export default defineComponent({
         )
       }
       return (
-        <div class={view.value === 'list' ? 'recent-list' : 'recent-cards'} data-selecting={selection.active.value || undefined}>
+        <div class={view.value === 'list' ? 'recent-list' : view.value === 'gallery' ? 'recent-gallery' : 'recent-cards'} data-selecting={selection.active.value || undefined}>
           <FileListViewport
             ref={viewport}
             label="最近播放"
             items={items.value}
+            onViewport={gallery.active.value ? gallery.onViewport : undefined}
             groupSizes={groupSizes.value}
             pinnedIndex={pinnedIndex.value}
             estimateItemHeight={view.value === 'card' ? estimateCardHeight : undefined}
@@ -522,6 +538,8 @@ export default defineComponent({
                     data-file-list-index={index}
                     data-stripe={index % 2 === 1 ? 'even' : 'odd'}
                     item={item}
+                    galleryFile={files.value[index]}
+                    gallery={files.value[index] && galleryRow(files.value[index])}
                     resolvedTags={itemTags.value.get(item.eventId) ?? emptyTags}
                     active={active.value}
                     previewScope={previewScope.value}

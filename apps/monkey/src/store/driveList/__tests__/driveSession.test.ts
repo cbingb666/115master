@@ -433,7 +433,7 @@ it.each(['播放', '看完', '其他账号', '撤销'] as const)('从播放器�
   expect(drive115.file.getFilesWithFallback).not.toHaveBeenCalled()
 })
 
-it('普通目录独立记住账号的长廊，其他入口保持原两种布局', async () => {
+it('普通目录独立记住账号的长廊，标签入口保持原两种布局', async () => {
   const { scope, store, router } = await setup('/drive/42?type=4&star=1')
   const account = ref('a')
   const { viewType } = scope.run(() => useDriveView(store, account))!
@@ -470,4 +470,16 @@ it('同名同 ID 更新只替换选中对象，新到项不跟选', async () => 
   await store.refresh()
   expect(store.selection.values).toEqual([store.items[0]])
   expect(store.selection.has(first)).toBe(false)
+})
+
+it.each(['/drive/star', '/drive/search/0?keyword=示例'])('%s 支持长廊，沿用列表偏好并与普通目录隔离', async (path) => {
+  const { scope, store } = await setup(path)
+  const account = ref('demo')
+  const { viewType } = scope.run(() => useDriveView(store, account))!
+  viewType.value = 'list'
+  viewType.value = 'gallery'
+  expect(viewType.value).toBe('gallery')
+  expect(localStorage.getItem('115Master_drive_gallery_demo')).toBeNull()
+  account.value = 'other'
+  expect(viewType.value).toBe('list')
 })

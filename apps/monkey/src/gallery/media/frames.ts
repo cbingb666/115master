@@ -1,7 +1,7 @@
 import type { GalleryRead, GalleryResponse } from './read'
 import type { HlsOpenOptions } from '@/utils/clipper/io/HlsIO'
-import { image } from '@115master/utils'
 import { Parser } from 'm3u8-parser'
+import { encodeVideoCover } from '@/hooks/useVideoCover/encode'
 import { DecoderFlowError } from '@/utils/clipper/DecoderFlowError'
 import { HlsIO } from '@/utils/clipper/io/HlsIO'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
@@ -97,25 +97,6 @@ export interface GalleryFrame {
   fingerprint: string
 }
 
-async function encode(frame: VideoFrame, time: number, signal: AbortSignal): Promise<GalleryFrame> {
-  try {
-    signal.throwIfAborted()
-    const { width, height } = image.resize(frame.displayWidth, frame.displayHeight, 720, 720)
-    const canvas = new OffscreenCanvas(width, height)
-    const context = canvas.getContext('2d')
-    if (!context)
-      throw new Error('无法绘制视频帧')
-    context.drawImage(frame, 0, 0, width, height)
-    const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 0.86 })
-    const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
-    signal.throwIfAborted()
-    return { time, blob, fingerprint: new Uint8Array(digest).join('.') }
-  }
-  finally {
-    frame.close()
-  }
-}
-
 export async function openFrames(master: string, read: GalleryRead, signal: AbortSignal) {
   const url = await transcode(master, read)
   const io = new GalleryHlsIO(read)
@@ -143,7 +124,9 @@ export async function openFrames(master: string, read: GalleryRead, signal: Abor
           }
           if (!result)
             throw new Error('未取得视频帧')
-          return encode(result.videoFrame, result.frameTime, active)
+          const { blob, frameTime } = await encodeVideoCover(result, time, active, 720)
+          const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
+          return { time: frameTime, blob, fingerprint: new Uint8Array(digest).join('.') }
         }
         catch (error) {
           throw error instanceof DecoderFlowError.DataRead ? error.originalError : error

@@ -51,6 +51,10 @@
   }
 }
 
+.recent-gallery .recent-group {
+  @apply mx-(--main-content-gutter) my-0 h-full;
+}
+
 .recent-list {
   .recent-group {
     @apply px-(--main-content-gutter);

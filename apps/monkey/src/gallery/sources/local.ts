@@ -129,8 +129,23 @@ export async function localSource(video: File, files: File[], ctx: SourceContext
   })
   for (const { file } of numbered.sort((a, b) => a.order - b.order))
     add(named(file.n.toLowerCase()))
+  const movie = root && localMovie(root)
+  if (movie && root) {
+    movie.actors = [...root.querySelectorAll(':scope > actor')].flatMap((node) => {
+      const name = node.querySelector('name')?.textContent.trim()
+      if (!name)
+        return []
+      const thumb = node.querySelector('thumb')
+      const filename = thumb && localArtworkName(thumb.textContent.trim())
+      const matches = filename && byName.get(filename.toLowerCase())
+      const file = matches && matches.length === 1 ? matches[0] : undefined
+      if (file)
+        stills.delete(key(file))
+      return [{ name, portrait: file && io.image('NFO', file.fid, 'poster', file) }]
+    }).slice(0, 3)
+  }
   return {
-    movie: root ? localMovie(root) : undefined,
+    movie,
     poster: poster && io.image('NFO', poster.fid, 'poster', poster),
     stills: [...stills.values()].map(file => io.image('NFO', file.fid, 'still', file)),
   }

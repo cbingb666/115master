@@ -4,11 +4,10 @@ import type { GalleryRead, GalleryRequest, SourceOptions } from '..'
 import type { GalleryPreferences, GallerySite } from '../../preferences'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createGallerySources } from '..'
-import { createGalleryScheduler } from '../../media'
 
 const db: GallerySite = { name: 'JavDB', origin: 'https://db.example.test', images: ['https://img.example.test'] }
 const bus: GallerySite = { name: 'JavBus', origin: 'https://bus.example.test', images: ['https://bus.example.test'] }
-const defaults = { nfo: false, online: false, sites: [db, bus], frames: false, hover: false, saveData: false }
+const defaults = { nfo: false, online: false, sites: [db, bus] }
 const text = new TextEncoder()
 
 function file(fid: string, n: string, size = 3): Share.Entity.FileItem {
@@ -46,8 +45,8 @@ function local(xml: string, siblings: Share.Entity.FileItem[] = []) {
 
 afterEach(() => vi.useRealTimers())
 
-it.each(Array.from({ length: 8 }, (_, i) => [Boolean(i & 1), Boolean(i & 2), Boolean(i & 4)]))('许可 NFO %s、在线 %s、补帧 %s 独立决定资料请求', async (nfo, online, frames) => {
-  const { source, read, ctx } = setup({ nfo, online, frames, sites: [db] })
+it.each(Array.from({ length: 4 }, (_, i) => [Boolean(i & 1), Boolean(i & 2)]))('许可 NFO %s、在线 %s 独立决定资料请求', async (nfo, online) => {
+  const { source, read, ctx } = setup({ nfo, online, sites: [db] })
   read.mockImplementation(async request => request.kind === 'directory' ? page([video]) : response('<div class="movie-list"></div>'))
   expect((await source.resolve(video, ctx)).confirmed).toBe(true)
   expect(read.mock.calls.map(([request]) => request.kind)).toEqual([...(nfo ? ['directory'] : []), ...(online ? ['metadata'] : [])])
@@ -96,9 +95,9 @@ it('隐藏第二部视频时不用通用项，即使文件名是 movie.mp4', asy
   expect(read).toHaveBeenCalledTimes(1)
 })
 
-it('唯一专属优先，声明顺序、数字顺序、同校验值去重，取图不预热，不读外链或演员头像', async () => {
+it('唯一专属优先，声明顺序、数字顺序、同校验值去重，头像独立且不读外链', async () => {
   const xml = `<movie><title>风</title><premiered>2025-11-01</premiered><genre>剧情</genre>
-    <poster>poster.jpg</poster><actor><thumb>actor.jpg</thumb></actor>
+    <poster>poster.jpg</poster><actor><name>示例甲</name><thumb>actor.jpg</thumb></actor><actor><name>示例乙</name><thumb>https://other.example.test/actor.jpg</thumb></actor>
     <fanart><thumb>../other.jpg</thumb><thumb>https://other.example.test/h.jpg</thumb><thumb>scene.jpg</thumb></fanart>
     <thumb aspect="fanart">scene-copy.jpg</thumb></movie>`
   const { source, read, ctx, controller } = local(xml, [
@@ -111,6 +110,7 @@ it('唯一专属优先，声明顺序、数字顺序、同校验值去重，取�
   ])
   const result = await source.resolve(video, ctx)
   expect(result.meta.movie).toMatchObject({ title: '风', year: '2025', genres: ['剧情'] })
+  expect(result.portraits?.map(image => image.id)).toEqual(['NFO:5'])
   expect(result.poster?.id).toBe('NFO:6')
   expect(result.stills.map(item => item.id)).toEqual(['NFO:7', ...Array.from({ length: 11 }, (_, i) => `NFO:${10 + i}`)])
   expect(read).toHaveBeenCalledTimes(2)
@@ -153,7 +153,7 @@ function detail(urls: string[], extra = '') {
 
 const images = 'https://img.example.test'
 it.each([0, 2, 7])('索引 %i 处混入头像，保留原顺序和完整图集', async (index) => {
-  const { source, read, ctx } = setup({ online: true, frames: true })
+  const { source, read, ctx } = setup({ online: true })
   const stills = ['b', 'a', 'c', 'd', 'e', 'f', 'g'].map(name => `${images}/${name}.jpg`)
   const urls = [...stills]
   urls.splice(index, 0, `${images}/avatars/actor.jpg`)
@@ -163,12 +163,13 @@ it.each([0, 2, 7])('索引 %i 处混入头像，保留原顺序和完整图集',
   expect(read).toHaveBeenCalledTimes(2)
 })
 
-it('忽略普通演员区和头像，海报与剧照各自去重尺寸变体', async () => {
+it('头像不混入图集，海报与剧照各自去重尺寸变体', async () => {
   const { source, read, ctx } = setup({ online: true })
-  const extra = `<div class="actors"><img src="${images}/person.jpg"></div><img class="video-cover" src="${images}/poster.jpg">`
+  const extra = `<div class="actors"><a><img alt="甲" src="${images}/person.jpg"></a><a><img alt="乙" src="https://other.example.test/person.jpg"></a></div><img class="video-cover" src="${images}/poster.jpg">`
   const urls = ['poster-large', 'scene', 'scene-300x200', 'poster', 'people/Actors/person-small', 'actress/person'].map(path => `${images}/${path}.jpg`)
   read.mockResolvedValueOnce(search(hit)).mockResolvedValueOnce(detail(urls, extra))
   const result = await source.resolve(video, ctx)
+  expect(result.portraits?.map(image => image.id)).toEqual([`JavDB:${images}/person.jpg`])
   expect(result.poster?.id).toBe(`JavDB:${images}/poster.jpg`)
   expect(result.stills.map(item => item.id)).toEqual([`JavDB:${images}/scene.jpg`])
   expect(read).toHaveBeenCalledTimes(2)
@@ -272,54 +273,6 @@ it('每请求限 5 秒，主动暂停不计，迟到结果不能替查', async (
   expect(read).toHaveBeenCalledTimes(1)
 })
 
-it('降档接替未结算的 NFO，旧请求退出前保留预留和槽位，升档后自动完成', async () => {
-  vi.useFakeTimers()
-  const xml = '<movie><title>海岸</title></movie>'
-  const { source } = setup({ nfo: true }, [video, file('3', 'movie.nfo', text.encode(xml).length)])
-  const address = JSON.stringify({ state: true, file_url: 'https://dl.115cdn.net/example' })
-  let finish!: (response: Response) => void
-  const fetcher = vi.fn<typeof fetch>()
-    .mockResolvedValueOnce(new Response(address))
-    .mockImplementationOnce(() => new Promise(resolve => finish = resolve))
-    .mockResolvedValueOnce(new Response(address))
-    .mockResolvedValueOnce(new Response(xml))
-  vi.stubGlobal('fetch', fetcher)
-  const update = vi.fn()
-  const scheduler = createGalleryScheduler({ update })
-  const viewport = (reduced: boolean) => scheduler.viewport({
-    scope: '42',
-    top: 0,
-    height: 400,
-    scrolled: false,
-    paused: false,
-    reduced,
-    rows: [{ id: '1', version: '1', hasCover: false, resolve: ctx => source.resolve(video, ctx) }],
-  })
-  try {
-    viewport(false)
-    await vi.advanceTimersByTimeAsync(150)
-    const batch = scheduler.budget()
-    viewport(true)
-    viewport(false)
-    viewport(true)
-    await vi.advanceTimersByTimeAsync(0)
-    expect(fetcher.mock.calls[1]?.[1]?.signal?.aborted).toBe(true)
-    expect(fetcher).toHaveBeenCalledTimes(2)
-    expect(batch?.first.reserved).toBe(text.encode(xml).length)
-    viewport(false)
-    finish(new Response(xml))
-    await vi.advanceTimersByTimeAsync(0)
-    expect(update.mock.lastCall?.[1]).toMatchObject({ status: 'done', meta: { movie: { title: '海岸' } } })
-    expect(fetcher).toHaveBeenCalledTimes(4)
-    expect(scheduler.budget()).toBe(batch)
-    expect(batch?.first).toMatchObject({ reserved: 0, received: text.encode(address + address + xml).length })
-  }
-  finally {
-    scheduler.dispose()
-    vi.unstubAllGlobals()
-  }
-})
-
 it('旧行退出后新查询仍合并，真实限流跨取消保留', async () => {
   vi.useFakeTimers()
   const { source, read, ctx } = setup({ online: true })
@@ -342,7 +295,7 @@ it('旧行退出后新查询仍合并，真实限流跨取消保留', async () =
   expect(read).toHaveBeenCalledTimes(2)
 })
 
-it('手动重试期间反复换档仍共用十秒行时限', async () => {
+it('手动重试期间反复切换视图仍共用十秒行时限', async () => {
   vi.useFakeTimers()
   const { source, read, ctx } = setup({ online: true })
   read.mockRejectedValueOnce(new Error('暂时不可用')).mockImplementation(() => new Promise(() => {}))
@@ -366,7 +319,7 @@ it('手动重试期间反复换档仍共用十秒行时限', async () => {
   expect((await pending).status).toBe('unavailable')
 })
 
-it('同一轮换档继续共享未完成目录，撤权同时中止接替行和目录', async () => {
+it('同一轮切换视图继续共享未完成目录，撤权同时中止接替行和目录', async () => {
   const { source, read, controller, ctx } = setup({ nfo: true })
   const row = new AbortController()
   read.mockImplementation(() => new Promise(() => {}))
@@ -423,7 +376,7 @@ it('目录和行累计限时 10 秒，后来者不能延长共享目录等待', 
 
 it('确认无编号可补帧，完成的查询滚动返回不再查站', async () => {
   vi.useFakeTimers()
-  const { source, read, ctx } = setup({ online: true, frames: true })
+  const { source, read, ctx } = setup({ online: true })
   expect((await source.resolve(file('5', '周末.1080p.mp4'), ctx)).confirmed).toBe(true)
   expect(read).not.toHaveBeenCalled()
   read.mockResolvedValueOnce(search(hit)).mockResolvedValueOnce(detail([`${images}/scene.jpg`]))

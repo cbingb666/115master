@@ -1,8 +1,10 @@
+import type { Share } from '@115master/drive115'
 import type { FileNamePart } from '@115master/ui'
 import type { PropType, VNodeChild } from 'vue'
 import type { RecentItem } from './model'
 import type { useRecent } from './useRecent'
 import type { FileBadgeTag } from '@/components/FileItem/FileItemBadges'
+import type { GalleryRowData } from '@/components/FileItem/gallery'
 import { Button, FileName } from '@115master/ui'
 import { format } from '@115master/utils'
 import { computed, defineComponent, ref, shallowRef } from 'vue'
@@ -13,6 +15,7 @@ import FileItemCheckbox from '@/components/FileItem/FileItemCheckbox'
 import FileItemThumbnail from '@/components/FileItem/FileItemThumbnail'
 import FileItemVideoPreview from '@/components/FileItem/FileItemVideoPreview'
 import FileVideoProgress from '@/components/FileItem/FileVideoProgress'
+import GalleryRow from '@/components/FileItem/GalleryRow'
 import { useFileItemVideoCover, useFileItemVideoPreview } from '@/components/FileItem/useFileItemVideo'
 import { I, Icon } from '@/icons'
 import { normalizeFileScore } from '@/utils/fileScore'
@@ -58,6 +61,25 @@ function videoFile(item: RecentItem, pickCode: string) {
   } as const
 }
 
+export function recentGalleryFile(item: RecentItem): Share.Entity.FileItem {
+  const available = !item.blocked && !item.unverifiedFile
+  return {
+    ...videoFile(item, available ? item.pickCode ?? '' : ''),
+    fid: item.fid ?? `event:${item.eventId}`,
+    pid: available ? item.parentId ?? '' : '',
+    iv: available ? 1 : 0,
+    s: item.fileSize ?? 0,
+    score: 0,
+    m: 0,
+    current_time: (item.done ? item.duration : item.seconds) ?? 0,
+    u: available ? item.cover ?? '' : '',
+    ns: '',
+    t: 0,
+    tu: 0,
+    is_top: 0,
+  }
+}
+
 const RecentCover = defineComponent({
   props: {
     data: { type: Object as PropType<ReturnType<typeof videoFile>>, required: true },
@@ -84,6 +106,8 @@ export default defineComponent({
   props: {
     active: Boolean,
     previewScope: String,
+    gallery: Object as PropType<GalleryRowData>,
+    galleryFile: Object as PropType<Share.Entity.FileItem>,
     item: { type: Object as PropType<RecentItem>, required: true },
     list: Boolean,
     keyword: String,
@@ -105,16 +129,17 @@ export default defineComponent({
     const coverRef = shallowRef<{ visible: boolean }>()
     const video = computed(() => {
       const { item } = props
-      return !item.blocked && item.pickCode ? videoFile(item, item.pickCode) : undefined
+      return !item.blocked && (!props.gallery || !item.unverifiedFile) && item.pickCode ? videoFile(item, item.pickCode) : undefined
     })
     const { preview, previewProps, hideActions, pointerEvents, openEvents, cancelIntent } = useFileItemVideoPreview({
       data: () => video.value,
-      card: () => !props.list,
+      card: () => !props.list && !props.gallery,
+      gallery: () => !!props.gallery,
       enabled: () => !!props.previewScope && props.active && !props.busy && !props.list,
       selecting: () => props.selecting,
       menuOpen: () => props.menuOpen,
       scope: () => props.previewScope,
-      visible: () => !!coverRef.value?.visible,
+      visible: () => props.gallery ? !props.gallery.isPreviewPaused?.() : !!coverRef.value?.visible,
     })
     let shiftClick = false
 
@@ -161,11 +186,11 @@ export default defineComponent({
     }
 
     function poster(content: VNodeChild) {
-      const classes = 'recent-poster relative shrink-0 overflow-hidden'
+      const classes = props.gallery ? 'gallery-cover' : 'recent-poster relative shrink-0 overflow-hidden'
       if (!previewProps.value)
         return <div class={classes}>{content}</div>
       return (
-        <FileItemVideoPreview ref={preview} class={classes} fileId={props.item.fid} {...previewProps.value}>
+        <FileItemVideoPreview ref={preview} gallery={!!props.gallery} onPreviewChange={props.gallery?.onPreviewChange} class={classes} fileId={props.item.fid} {...previewProps.value}>
           {{ default: () => content }}
         </FileItemVideoPreview>
       )
@@ -180,12 +205,13 @@ export default defineComponent({
       const time = format.dateTime(item.watchedAt)
       const watchedLabel = time ? `观看时间：${time}` : undefined
       const score = normalizeFileScore(item.score)
+      const gallery = props.gallery
       const hasBadges = !blocked && (Boolean(item.starred) || score > 0 || resolvedTags.length > 0)
       const kw = props.keyword?.trim() ?? ''
       const matchIndex = kw ? name.toLowerCase().indexOf(kw.toLowerCase()) : -1
       const matchRange = matchIndex >= 0 ? { start: matchIndex, end: matchIndex + kw.length } : null
 
-      const posterNode = poster(
+      const posterNode = !gallery && poster(
         <>
           {video.value && (
             <RecentCover ref={coverRef} data={video.value} active={props.active} />
@@ -248,13 +274,14 @@ export default defineComponent({
       )
 
       const moreNode = (
-        <div class={list ? 'flex w-11 shrink-0 items-center justify-end' : 'ui-z-cover absolute top-2 right-2'}>
+        <div class={list || gallery ? 'flex w-11 shrink-0 items-center justify-end' : 'ui-z-cover absolute top-2 right-2'}>
           <Button
             ref={more}
-            variant={list ? 'ghost' : 'solid'}
-            size={list ? 'sm' : 'xs'}
+            variant={list || gallery ? 'ghost' : 'solid'}
+            size={list || gallery ? 'sm' : 'xs'}
             shape="circle"
-            class={['recent-more shrink-0 pointer-coarse:size-11', !list && cardMoreButtonHover, hideActions.value && 'invisible']}
+            class={['recent-more shrink-0 pointer-coarse:size-11', !list && !gallery && cardMoreButtonHover, hideActions.value && 'invisible']}
+            data-gallery-control={gallery ? 'more' : undefined}
             data-recent-action="more"
             aria-label={`更多操作：${name}`}
             aria-haspopup="menu"
@@ -273,7 +300,7 @@ export default defineComponent({
       return (
         <article
           data-recent-event={item.eventId}
-          data-view-type={viewType}
+          data-view-type={gallery ? 'gallery' : viewType}
           data-checked={checked || props.menuOpen}
           data-select-mode={selecting}
           data-selection-space={reserveCheckboxSpace || undefined}
@@ -282,6 +309,7 @@ export default defineComponent({
           class={[
             'recent-item select-none',
             appearance,
+            gallery && 'gallery-row',
             list && 'px-(--main-content-gutter)',
             (!blocked || selecting) && 'cursor-pointer',
           ]}
@@ -298,7 +326,7 @@ export default defineComponent({
           {!hideActions.value && (
             <FileItemCheckbox
               data-recent-action="select"
-              viewType={viewType}
+              viewType={gallery ? 'gallery' : viewType}
               name={name}
               checked={checked}
               disabled={props.busy}
@@ -308,53 +336,73 @@ export default defineComponent({
               onEnter={() => props.onPick(item, false)}
             />
           )}
-          {list
+          {gallery && props.galleryFile
             ? (
-                <div
-                  class={[
-                    'file-row-body flex min-w-0 flex-1 items-center gap-2 py-1 motion-safe:transition-[padding-left] motion-safe:duration-300 motion-safe:ease-out @min-[42rem]/files:gap-4',
-                    reserveCheckboxSpace && 'pl-9',
-                  ]}
-                >
-                  {posterNode}
-                  <div class="recent-description flex min-w-0 flex-1 flex-col @min-[42rem]/files:flex-row @min-[42rem]/files:items-center @min-[42rem]/files:gap-4">
-                    <div class="flex min-w-0 flex-1 flex-col">
-                      <span class="relative flex min-w-0 flex-col text-left">
-                        {titleNode}
-                      </span>
-                      {badgesNode}
-                    </div>
-                    <div class="recent-meta ui-text-muted flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs tabular-nums @min-[42rem]/files:grid @min-[42rem]/files:shrink-0 @min-[42rem]/files:grid-cols-[6rem_9rem] @min-[42rem]/files:gap-x-4 @min-[42rem]/files:text-sm">
-                      {blocked
-                        ? <span class="recent-reason text-right whitespace-nowrap @min-[42rem]/files:col-start-1">{blockedReason[blocked]}</span>
-                        : !!fileSize && <span class="app-font-file-size shrink-0 text-right whitespace-nowrap @min-[42rem]/files:col-start-1">{format.fileSize(fileSize)}</span>}
-                      <span title={watchedLabel} aria-label={watchedLabel} class="recent-time ui-font-time whitespace-nowrap @min-[42rem]/files:col-start-2 @min-[42rem]/files:w-full @min-[42rem]/files:text-right">
-                        {time ? time.slice(-5) : '时间未知'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
+                <GalleryRow history data={props.galleryFile} gallery={gallery} selectMode={selecting} checked={checked} onSelect={click}>
+                  {{
+                    cover: (content: VNodeChild) => poster(
+                      <>
+                        {content}
+                        {!blocked && <FileVideoProgress seconds={item.done ? duration : seconds} duration={duration} />}
+                      </>,
+                    ),
+                    name: ({ content }: { content: VNodeChild }) => (
+                      <button ref={filename} type="button" class="min-w-0 text-left" data-gallery-name="" data-recent-action="prompt" disabled={!!blocked} {...openEvents}>
+                        {content}
+                      </button>
+                    ),
+                    status: () => blocked ? <span>{blockedReason[blocked]}</span> : <span title={watchedLabel}>{time}</span>,
+                    badges: () => badgesNode,
+                  }}
+                </GalleryRow>
               )
-            : (
-                <>
-                  {posterNode}
-                  <div class="recent-description flex min-w-0 flex-1 flex-col p-3">
-                    {titleNode}
-                    {badgesNode}
-                    <div class="recent-meta ui-text-muted mt-auto flex flex-col gap-1 pt-1.5 text-xs leading-[18px] tabular-nums">
-                      {blocked && <span class="recent-reason text-xs">{blockedReason[blocked]}</span>}
-                      <div class="recent-details flex min-w-0 flex-wrap items-center gap-x-3">
-                        <span title={watchedLabel} aria-label={watchedLabel} class="recent-time ui-font-time whitespace-nowrap">
+            : list
+              ? (
+                  <div
+                    class={[
+                      'file-row-body flex min-w-0 flex-1 items-center gap-2 py-1 motion-safe:transition-[padding-left] motion-safe:duration-300 motion-safe:ease-out @min-[42rem]/files:gap-4',
+                      reserveCheckboxSpace && 'pl-9',
+                    ]}
+                  >
+                    {posterNode}
+                    <div class="recent-description flex min-w-0 flex-1 flex-col @min-[42rem]/files:flex-row @min-[42rem]/files:items-center @min-[42rem]/files:gap-4">
+                      <div class="flex min-w-0 flex-1 flex-col">
+                        <span class="relative flex min-w-0 flex-col text-left">
+                          {titleNode}
+                        </span>
+                        {badgesNode}
+                      </div>
+                      <div class="recent-meta ui-text-muted flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs tabular-nums @min-[42rem]/files:grid @min-[42rem]/files:shrink-0 @min-[42rem]/files:grid-cols-[6rem_9rem] @min-[42rem]/files:gap-x-4 @min-[42rem]/files:text-sm">
+                        {blocked
+                          ? <span class="recent-reason text-right whitespace-nowrap @min-[42rem]/files:col-start-1">{blockedReason[blocked]}</span>
+                          : !!fileSize && <span class="app-font-file-size shrink-0 text-right whitespace-nowrap @min-[42rem]/files:col-start-1">{format.fileSize(fileSize)}</span>}
+                        <span title={watchedLabel} aria-label={watchedLabel} class="recent-time ui-font-time whitespace-nowrap @min-[42rem]/files:col-start-2 @min-[42rem]/files:w-full @min-[42rem]/files:text-right">
                           {time ? time.slice(-5) : '时间未知'}
                         </span>
-                        {!blocked && !!fileSize && (
-                          <span class="app-font-file-size ml-auto text-right whitespace-nowrap">{format.fileSize(fileSize)}</span>
-                        )}
                       </div>
                     </div>
                   </div>
-                </>
-              )}
+                )
+              : (
+                  <>
+                    {posterNode}
+                    <div class="recent-description flex min-w-0 flex-1 flex-col p-3">
+                      {titleNode}
+                      {badgesNode}
+                      <div class="recent-meta ui-text-muted mt-auto flex flex-col gap-1 pt-1.5 text-xs leading-[18px] tabular-nums">
+                        {blocked && <span class="recent-reason text-xs">{blockedReason[blocked]}</span>}
+                        <div class="recent-details flex min-w-0 flex-wrap items-center gap-x-3">
+                          <span title={watchedLabel} aria-label={watchedLabel} class="recent-time ui-font-time whitespace-nowrap">
+                            {time ? time.slice(-5) : '时间未知'}
+                          </span>
+                          {!blocked && !!fileSize && (
+                            <span class="app-font-file-size ml-auto text-right whitespace-nowrap">{format.fileSize(fileSize)}</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
           {moreNode}
         </article>
       )

@@ -21,6 +21,74 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
   let request: AbortController | undefined
   let toolbar: { heading: HTMLElement, counter: HTMLElement, retry: HTMLButtonElement } | undefined
 
+  /** 大图和虚拟缩略条共用读取。最多并发两张缩略图，为当前大图留出名额。 */
+  const loads = new Map<string, { controller: AbortController, result: Promise<string | null> }>()
+  const thumbnails = new Map<string, HTMLImageElement>()
+  const loading = new Set<string>()
+
+  function load(picture: GalleryPicture) {
+    const cached = loads.get(picture.id)
+    if (cached)
+      return cached.result
+    const controller = new AbortController()
+    const { signal } = controller
+    const result = picture.load!(signal).then((value) => {
+      signal.throwIfAborted()
+      if (!value || typeof value === 'string')
+        return value
+      const src = URL.createObjectURL(value)
+      signal.addEventListener('abort', () => URL.revokeObjectURL(src), { once: true })
+      return src
+    }).catch((error) => {
+      if (!signal.aborted)
+        loads.delete(picture.id)
+      throw error
+    })
+    loads.set(picture.id, { controller, result })
+    return result
+  }
+
+  function fillThumbnails() {
+    if (!viewer)
+      return
+    const current = slides[viewer.index]?.id
+    for (const [id, image] of thumbnails) {
+      if (!image.isConnected)
+        thumbnails.delete(id)
+    }
+    for (const [id, task] of loads) {
+      if (id !== current && !thumbnails.has(id)) {
+        task.controller.abort()
+        loads.delete(id)
+      }
+    }
+    for (const picture of pictures.value) {
+      if (loading.size >= 2)
+        break
+      const { id } = picture
+      const image = thumbnails.get(id)
+      if (!image || image.hasAttribute('src') || loading.has(id) || !picture.load || image.dataset.failed)
+        continue
+      const active = viewer
+      loading.add(id)
+      void load(picture).then((src) => {
+        if (active !== viewer || image !== thumbnails.get(id))
+          return
+        if (src)
+          image.src = src
+        else
+          fail(picture)
+      }).catch(() => {
+        image.dataset.failed = 'true'
+      }).finally(() => {
+        if (active === viewer) {
+          loading.delete(id)
+          fillThumbnails()
+        }
+      })
+    }
+  }
+
   function fail(picture: GalleryPicture) {
     if (!pictures.value.some(item => item.id === picture.id && item.src === picture.src))
       return
@@ -54,17 +122,18 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
     updateHeading(api.index)
     if (data().incomplete && api.index === slides.length - 1)
       data().onMorePictures?.()
+    queueMicrotask(fillThumbnails)
     if (!picture.src && picture.load) {
       try {
-        const loaded = await picture.load(signal)
+        const loaded = await load(picture)
         if (signal.aborted)
           return
         if (!loaded)
           return fail(picture)
-        const src = typeof loaded === 'string' ? loaded : URL.createObjectURL(loaded)
-        if (typeof loaded !== 'string')
-          signal.addEventListener('abort', () => URL.revokeObjectURL(src), { once: true })
-        image.setPendingImage(src)
+        const thumb = thumbnails.get(picture.id)
+        if (thumb)
+          thumb.src = loaded
+        image.setPendingImage(loaded)
       }
       catch {
         if (!signal.aborted)
@@ -121,6 +190,14 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
       upscaleImagesFrom: 1,
       clickZoom: 2,
       thumbnails: true,
+      resolveThumbnail(position, image) {
+        const picture = pictures.value[position]
+        if (picture && !picture.src && picture.load) {
+          thumbnails.set(picture.id, image)
+          queueMicrotask(fillThumbnails)
+        }
+        return picture?.src
+      },
       download: true,
       fullscreen: true,
       toolbarStart(element) {
@@ -149,6 +226,11 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
           signal?.removeEventListener('abort', viewer.destroy)
         request?.abort()
         request = undefined
+        for (const task of loads.values())
+          task.controller.abort()
+        loads.clear()
+        thumbnails.clear()
+        loading.clear()
         modal.settle()
         data().onViewerChange?.(false)
         if (toolbar)

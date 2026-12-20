@@ -4,7 +4,6 @@ export interface GalleryContext {
   read: GalleryRead
   signal: AbortSignal
   decode: <T>(run: () => Promise<T>) => Promise<T>
-  reduced: boolean
   retry: boolean
   bad: ReadonlySet<string>
 }
@@ -16,6 +15,7 @@ export interface GalleryImage {
 
 export interface GallerySource<Meta> {
   meta?: Meta
+  portraits?: readonly GalleryImage[]
   poster?: GalleryImage
   stills: readonly GalleryImage[]
   confirmed: boolean
@@ -25,6 +25,7 @@ export interface GallerySource<Meta> {
 export interface GalleryRow<Meta> {
   id: string
   version: string
+  parentId?: string
   hasCover: boolean
   pickCode?: string
   resolve?: (context: GalleryContext) => Promise<GallerySource<Meta>>
@@ -37,7 +38,6 @@ export interface GalleryViewport<Meta> {
   height: number
   scrolled: boolean
   paused: boolean
-  reduced: boolean
 }
 
 export interface GalleryPicture {
@@ -49,11 +49,12 @@ export interface GalleryPicture {
 export interface GalleryState<Meta> {
   meta?: Meta
   poster?: string
+  portraits?: ReadonlyMap<string, string>
   posterId?: string
   items: GalleryPicture[]
   total?: number
   bad: ReadonlySet<string>
-  status: 'loading' | 'done' | 'budget' | 'failed' | 'reduced' | 'unconfirmed' | 'unavailable'
+  status: 'loading' | 'done' | 'budget' | 'failed' | 'unavailable'
   retryable: boolean
   retryAt?: number
 }
@@ -61,15 +62,4 @@ export interface GalleryState<Meta> {
 export interface GalleryOptions<Meta> {
   update: (id: string, state: GalleryState<Meta> | undefined) => void
   sourceUrl?: (pickCode: string) => string
-}
-
-export function isGalleryReduced(saveData: boolean, device: {
-  hardwareConcurrency?: number
-  connection?: { saveData?: boolean, downlink?: number, rtt?: number }
-} = navigator) {
-  const { connection, hardwareConcurrency } = device
-  return saveData || connection?.saveData === true
-    || (connection?.downlink !== undefined && connection.downlink <= 1)
-    || (connection?.rtt !== undefined && connection.rtt >= 300)
-    || (hardwareConcurrency !== undefined && hardwareConcurrency <= 2)
 }

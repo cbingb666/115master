@@ -120,13 +120,11 @@ export class GalleryPool {
   private running = new Set<Job>()
   private blocked = new Set<Job['kind']>()
   private paused = false
-  private reduced = false
 
   constructor(private retryAt = new Map<string, number>()) {}
 
-  configure(paused: boolean, reduced: boolean) {
+  configure(paused: boolean) {
     this.paused = paused
-    this.reduced = reduced
     this.pump()
   }
 
@@ -176,8 +174,8 @@ export class GalleryPool {
   private hasSlot({ kind, video }: Job) {
     const running = [...this.running]
     if (kind === 'decode')
-      return running.filter(job => job.kind === 'decode').length < (this.reduced ? 1 : 2)
-    if (running.filter(job => job.kind !== 'decode').length >= (this.reduced ? 1 : 4))
+      return running.filter(job => job.kind === 'decode').length < 2
+    if (running.filter(job => job.kind !== 'decode').length >= 4)
       return false
     const same = running.filter(job => job.kind === kind)
     if (kind === 'nfo')

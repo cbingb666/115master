@@ -10,11 +10,10 @@ import { warmVideoPage } from '@/app/routes'
 import { fileListScrollingKey } from '@/components/FileList/scrolling'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { I, Icon } from '@/icons'
-import { invalidateVideoSources, loadVideoSources, loadVideoThumbnailSources } from '@/pages/video/data/useVideoSource'
+import { invalidateVideoSources, loadVideoSources } from '@/pages/video/data/useVideoSource'
 import { videoDriverOptions } from '@/pages/video/driverOptions'
 import { appLogger } from '@/utils/logger'
 import FileItemVideoPreviewTimeline from './FileItemVideoPreviewTimeline'
-import GalleryTimeline from './GalleryTimeline'
 
 const HOVER_PREVIEW_DELAY_MS = 550
 const START_TIMEOUT_MS = 10_000
@@ -72,7 +71,6 @@ const FileItemVideoPreview = defineComponent({
     enabled: Boolean,
     hovered: Boolean,
     gallery: Boolean,
-    allowHover: Boolean,
     onPreviewChange: Function as PropType<(mode?: PreviewMode) => void>,
     scope: String,
   },
@@ -154,18 +152,16 @@ const FileItemVideoPreview = defineComponent({
       props.onPreviewChange?.(mode)
       if (props.gallery)
         document.addEventListener('keydown', handleControlKey, { signal })
-      const card = props.gallery ? cover.value : cover.value?.closest('[data-view-type="card"]') ?? cover.value
+      const card = cover.value?.closest('[data-view-type="card"], .gallery-row') ?? cover.value
       if (card) {
         document.addEventListener('pointerdown', (event) => {
-          if ((props.gallery || event.pointerType === 'touch') && state.value.kind !== 'transferring' && !event.composedPath().includes(card))
+          if (event.pointerType === 'touch' && state.value.kind !== 'transferring' && !event.composedPath().includes(card))
             close()
         }, { capture: true, signal })
       }
 
       try {
-        const catalog = props.gallery
-          ? { list: await loadVideoThumbnailSources(session.pickCode, signal), error: undefined }
-          : await loadVideoSources(session.pickCode, signal, mode === 'hover' ? 'preview' : 'playback', props.fileId)
+        const catalog = await loadVideoSources(session.pickCode, signal, mode === 'hover' ? 'preview' : 'playback', props.fileId)
         if (!catalog.list.length) {
           fail(session)
           return false
@@ -247,8 +243,6 @@ const FileItemVideoPreview = defineComponent({
     }
 
     function armHover(event: PointerEvent) {
-      if (props.gallery && (!props.allowHover || !window.matchMedia('(hover: hover) and (pointer: fine)').matches))
-        return
       if (!interactive.value || event.pointerType === 'touch' || event.buttons || reducedMotion.value || state.value.kind !== 'idle')
         return
       const timer = setTimeout(() => void start('hover'), HOVER_PREVIEW_DELAY_MS)
@@ -321,7 +315,7 @@ const FileItemVideoPreview = defineComponent({
       return {
         pickCode: session.pickCode,
         seconds,
-        positionChosen: props.gallery || positionChosen,
+        positionChosen,
         sources: current.sources,
         playback: {
           take(mediaId, sources) {
@@ -386,10 +380,6 @@ const FileItemVideoPreview = defineComponent({
         close()
       }
     }, { flush: 'sync' })
-    watch(() => props.allowHover, (allowed) => {
-      if (props.gallery && !allowed && isHoverPreview(state.value))
-        close()
-    }, { flush: 'sync' })
     watch(() => props.hovered, (hovered) => {
       if (hovered)
         closeAfterSeek = false
@@ -415,9 +405,7 @@ const FileItemVideoPreview = defineComponent({
           onPointerenter={enter}
           onPointerleave={(event) => {
             coverHovered.value = false
-            if (props.gallery)
-              cancelWaiting()
-            else if (state.value.kind !== 'ready' && isHoverPreview(state.value))
+            if (state.value.kind !== 'ready' && isHoverPreview(state.value))
               leave(event)
           }}
           onPointerdown={() => {
@@ -427,7 +415,7 @@ const FileItemVideoPreview = defineComponent({
         >
           {slots.default?.()}
           {showMedia && <span ref={mediaHost} class={[mediaLayer, !ready && 'invisible']} aria-hidden="true" />}
-          {!props.gallery && duration.value > 0 && showTimeline && (
+          {duration.value > 0 && showTimeline && (
             <span ref={previewHost} class="ui-z-cover pointer-events-none absolute inset-0" />
           )}
           {props.enabled && (
@@ -455,7 +443,7 @@ const FileItemVideoPreview = defineComponent({
                   class={[
                     previewButton,
                     'bottom-7 left-2 pointer-coarse:bottom-9',
-                    !props.gallery && !manual && !reducedMotion.value && '[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus-visible:pointer-events-auto [@media(hover:hover)]:focus-visible:opacity-100',
+                    !manual && !reducedMotion.value && '[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus-visible:pointer-events-auto [@media(hover:hover)]:focus-visible:opacity-100',
                   ]}
                   data-video-preview-control=""
                   data-gallery-control={props.gallery ? 'play' : undefined}
@@ -486,15 +474,7 @@ const FileItemVideoPreview = defineComponent({
                   <Icon name={!muted.value ? I.VOLUME_UP : I.VOLUME_MUTE} size="xs" aria-hidden="true" />
                 </Button>
               )}
-              {props.gallery && ready && player && duration.value > 0 && (
-                <GalleryTimeline
-                  duration={duration.value}
-                  elapsed={player.currentTime}
-                  filename={props.filename}
-                  onSeek={seconds => void seek(seconds).catch(error => appLogger.warn('视频快览跳转失败', error))}
-                />
-              )}
-              {!props.gallery && duration.value > 0 && (
+              {duration.value > 0 && (
                 <span
                   class={['group/seek absolute inset-x-0 bottom-0 h-7 touch-none text-white pointer-coarse:h-9', showTimeline ? 'pointer-events-auto' : '[@media(hover:hover)]:pointer-events-auto']}
                   data-video-preview-timeline=""

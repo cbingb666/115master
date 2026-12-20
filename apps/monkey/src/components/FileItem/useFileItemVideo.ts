@@ -57,6 +57,7 @@ type IntentType = 'pointer' | 'focus'
 export function useFileItemVideoPreview(options: {
   data: () => VideoItem | undefined
   card: () => boolean
+  gallery?: () => boolean
   enabled: () => boolean
   selecting: () => boolean
   menuOpen: () => boolean
@@ -76,7 +77,7 @@ export function useFileItemVideoPreview(options: {
   const canPrefetch = computed(() => controls.value && !scrolling?.value)
   const previewProps = computed(() => {
     const item = options.data()
-    if (!options.card() || !item?.pc)
+    if ((!options.card() && !options.gallery?.()) || !item?.pc)
       return
     return {
       pickCode: item.pc,
@@ -97,7 +98,7 @@ export function useFileItemVideoPreview(options: {
   }
 
   function armIntent(type: IntentType) {
-    if (!canPrefetch.value || document.hidden || intent?.type === type)
+    if (options.gallery?.() || !canPrefetch.value || document.hidden || intent?.type === type)
       return
     cancelIntent()
     const timer = setTimeout(() => {

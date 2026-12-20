@@ -75,7 +75,6 @@ try {
           rows: [{ id: 'video', version: '1', hasCover: false, pickCode: kind }],
           top: 0,
           height: 400,
-          reduced: false,
           paused: false,
           scrolled: false,
         })

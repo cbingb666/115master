@@ -1,5 +1,5 @@
 import type { GalleryImages } from './images'
-import type { GalleryContext, GalleryPicture, GalleryRow, GallerySource, GalleryState } from './types'
+import type { GalleryContext, GalleryImage, GalleryPicture, GalleryRow, GallerySource, GalleryState } from './types'
 import { frameTargets, NoTranscode, openFrames } from './frames'
 import { loadImage } from './images'
 import { GalleryBudget, GalleryReadError } from './read'
@@ -30,8 +30,9 @@ export class PreviewRow<Meta> {
   retried = false
   turns = 0
   items: Picture[] = []
-  private attemptedPicture = false
+  private imageFailure = false
   private retryAt?: number
+  private portraits = new Map<string, string>()
   private poster?: string
   private source?: GallerySource<Meta>
   private stream?: Awaited<ReturnType<typeof openFrames>>
@@ -45,6 +46,7 @@ export class PreviewRow<Meta> {
     return {
       meta: source?.meta,
       items: items.map(({ id, url, time }) => ({ id, url, time })),
+      portraits: new Map(this.portraits),
       poster: this.poster,
       posterId: source?.poster?.id,
       total: source?.confirmed ? Math.max(source.stills.length, items.length) : undefined,
@@ -55,15 +57,13 @@ export class PreviewRow<Meta> {
     }
   }
 
-  resume(input: GalleryRow<Meta>, reduced: boolean) {
+  resume(input: GalleryRow<Meta>) {
     this.input = input
     this.visible = true
     if (this.poster)
       this.images.touch(this.poster)
     for (const item of this.items)
       this.images.touch(item.url)
-    if (!reduced && this.status === 'reduced')
-      this.status = 'loading'
   }
 
   cancel() {
@@ -74,6 +74,8 @@ export class PreviewRow<Meta> {
 
   dispose() {
     this.cancel()
+    for (const url of this.portraits.values())
+      this.images.remove(url)
     if (this.poster)
       this.images.remove(this.poster)
     for (const item of this.items)
@@ -105,7 +107,7 @@ export class PreviewRow<Meta> {
       return false
     this.retryAt = undefined
     this.retried = true
-    this.attemptedPicture = false
+    this.imageFailure = false
     this.status = 'loading'
     if (this.failed.length) {
       this.targets = this.failed.concat(this.targets ?? [])
@@ -117,11 +119,7 @@ export class PreviewRow<Meta> {
   }
 
   async step(ctx: GalleryContext, master: (pickCode: string) => string) {
-    const { signal, reduced } = ctx
-    if (reduced && (this.input.hasCover || this.attemptedPicture || this.poster || this.items.length)) {
-      this.status = 'reduced'
-      return
-    }
+    const { signal } = ctx
     if (!this.source) {
       const result = await this.input.resolve?.(ctx) ?? { stills: [], confirmed: true }
       signal.throwIfAborted()
@@ -134,17 +132,18 @@ export class PreviewRow<Meta> {
       })
       this.source = { ...result, stills }
     }
-    const { poster, stills, confirmed, status } = this.source
-    if (status) {
-      this.retryAt = retryDeadline(this.source.meta)
-      this.status = status === 'budget' ? status : 'failed'
+    const { poster, stills, status } = this.source
+    if (status === 'budget') {
+      this.status = status
       return
     }
-    // 省流按尝试计次。坏图、解码失败和离屏中止都不能触发下一次自动读取。
-    this.attemptedPicture = true
-    if (poster && !this.input.hasCover && !this.poster && !this.bad.has(poster.id)) {
-      const blob = await loadImage(poster, ctx)
+    if (status)
+      this.retryAt = retryDeadline(this.source.meta)
+    if (!this.imageFailure && poster && !this.input.hasCover && !this.poster && !this.bad.has(poster.id)) {
+      const blob = await this.load(poster, ctx)
       signal.throwIfAborted()
+      if (this.imageFailure)
+        return
       if (blob) {
         this.poster = this.images.put(blob, this, () => {
           this.poster = undefined
@@ -156,11 +155,36 @@ export class PreviewRow<Meta> {
       }
       return
     }
+    const portrait = this.source.portraits?.find(image => !this.portraits.has(image.id) && !this.bad.has(image.id))
+    if (portrait && !this.imageFailure) {
+      try {
+        const blob = await loadImage(portrait, ctx)
+        signal.throwIfAborted()
+        if (blob) {
+          const url = this.images.put(blob, this, () => {
+            this.portraits.delete(portrait.id)
+            this.resumeEvicted()
+          })
+          this.portraits.set(portrait.id, url)
+          return
+        }
+      }
+      catch {
+        signal.throwIfAborted()
+      }
+      this.bad.add(portrait.id)
+      return
+    }
     const still = stills.find(still => !this.items.some(item => item.id === still.id))
-    if (still && this.items.length < 5) {
-      const blob = await loadImage(still, ctx)
+    if (!this.imageFailure && still && this.items.filter(item => item.time === undefined).length < 5) {
+      const blob = await this.load(still, ctx)
       signal.throwIfAborted()
+      if (this.imageFailure)
+        return
       if (blob) {
+        const last = this.items[this.items.length - 1]
+        if (this.items.length === 5 && last?.time !== undefined)
+          this.images.remove(last.url)
         this.add({ id: still.id }, blob)
         const order = (item: Picture) => item.time === undefined ? stills.findIndex(s => s.id === item.id) : stills.length
         this.items.sort((a, b) => order(a) - order(b))
@@ -173,8 +197,8 @@ export class PreviewRow<Meta> {
       }
       return
     }
-    if (!confirmed || this.items.length >= 5 || !this.input.pickCode) {
-      this.status = confirmed ? 'done' : 'unconfirmed'
+    if (this.items.length >= 5 || !this.input.pickCode) {
+      this.status = status || this.imageFailure ? 'failed' : 'done'
       return
     }
     if (!this.stream) {
@@ -184,7 +208,7 @@ export class PreviewRow<Meta> {
         signal.throwIfAborted()
       }
       this.stream = stream
-      this.targets ??= frameTargets(stream.duration, 5 - stills.length)
+      this.targets ??= frameTargets(stream.duration, 5 - this.items.length)
     }
     await this.capture(ctx, this.stream)
   }
@@ -197,6 +221,20 @@ export class PreviewRow<Meta> {
       this.status = 'budget'
     else
       this.status = 'failed'
+  }
+
+  private async load(image: GalleryImage, ctx: GalleryContext) {
+    try {
+      return await loadImage(image, ctx)
+    }
+    catch (error) {
+      ctx.signal.throwIfAborted()
+      if (!this.input.pickCode || (error instanceof GalleryReadError && error.code === 'budget'))
+        throw error
+      this.imageFailure = true
+      this.retryAt = retryDeadline(error)
+      return null
+    }
   }
 
   private async capture(ctx: GalleryContext, stream: Awaited<ReturnType<typeof openFrames>>) {
@@ -217,7 +255,7 @@ export class PreviewRow<Meta> {
       this.targets?.shift()
     }
     if (!this.targets?.length)
-      this.status = this.failed.length ? 'failed' : 'done'
+      this.status = this.failed.length || this.imageFailure || this.source?.status ? 'failed' : 'done'
   }
 
   private add(picture: Omit<Picture, 'url'>, blob: Blob) {
@@ -232,7 +270,7 @@ export class PreviewRow<Meta> {
   }
 
   private resumeEvicted() {
-    if (this.status === 'done' || this.status === 'reduced')
+    if (this.status === 'done')
       this.status = 'loading'
   }
 }

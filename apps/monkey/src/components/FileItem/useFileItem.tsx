@@ -33,7 +33,7 @@ export function useFileItem(options: UseFileItemOptions) {
   const isVideo = computed(() => data.value.iv === 1)
   const isFolder = computed(() => data.value.fc === 0)
 
-  const actressUrl = useActressAvatar(() => !options.gallery?.() && isFolder.value ? data.value.n : undefined)
+  const actressUrl = useActressAvatar(() => isFolder.value ? data.value.n : undefined)
 
   const cover = useFileItemVideoCover(() => !options.gallery?.() && isVideo.value ? data.value : undefined, { scrolling: options.scrolling })
 

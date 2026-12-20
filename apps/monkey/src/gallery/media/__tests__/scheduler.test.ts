@@ -1,6 +1,6 @@
 import type { GalleryContext, GalleryImage, GalleryRow, GalleryState, GalleryViewport } from '..'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createGalleryScheduler, isGalleryReduced } from '..'
+import { createGalleryScheduler } from '..'
 import { openFrames } from '../frames'
 import { GalleryImages } from '../images'
 
@@ -37,7 +37,7 @@ function video(id: string, count: number, log: string[] = []): GalleryRow<unknow
 }
 
 function show(rows: GalleryRow<unknown>[], options: Partial<GalleryViewport<unknown>> = {}) {
-  scheduler.viewport({ rows, top: 0, height: 400, scrolled: false, scope: 'one', paused: false, reduced: false, ...options })
+  scheduler.viewport({ rows, top: 0, height: 400, scrolled: false, scope: 'one', paused: false, ...options })
 }
 
 function state(id: string) {
@@ -130,14 +130,13 @@ it('两图补三帧，单点失败不丢成功项，连点只重试缺项，按�
   expect(fetcher).toHaveBeenCalledTimes(2)
 })
 
-it('永久坏图和重复身份从同源递补，未确认不取流', async () => {
+it('永久坏图和重复身份从同源递补，不足五张从本片补帧', async () => {
   const stills = [picture('a'), picture('a'), { id: 'b', load: async () => null }, picture('c')]
   show([{ ...video('x', 0), resolve: async () => ({ confirmed: false, stills }) }])
   await vi.advanceTimersByTimeAsync(150)
-  expect(state('x')?.items.map(x => x.id)).toEqual(['a', 'c'])
+  expect(state('x')?.items.map(x => x.id)).toEqual(['a', 'c', 'frame:20', 'frame:40', 'frame:80'])
   expect(state('x')?.total).toBeUndefined()
-  expect(state('x')?.status).toBe('unconfirmed')
-  expect(openFrames).not.toHaveBeenCalled()
+  expect(state('x')?.status).toBe('done')
 })
 
 it('实际时间或画面重复只记一次', async () => {
@@ -145,47 +144,6 @@ it('实际时间或画面重复只记一次', async () => {
   show([video('x', 0)])
   await vi.advanceTimersByTimeAsync(150)
   expect(state('x')?.items.map(x => x.time)).toEqual([35, 65, 80])
-})
-
-it('降档有封面不再取图，无封面最多取一张', async () => {
-  expect(isGalleryReduced(false, { connection: { downlink: 1 } })).toBe(true)
-  expect(isGalleryReduced(false, { connection: { rtt: 300 } })).toBe(true)
-  expect(isGalleryReduced(false, { hardwareConcurrency: 2 })).toBe(true)
-  expect(isGalleryReduced(false, { connection: {} })).toBe(false)
-  show([{ ...video('cover', 6), hasCover: true }, video('x', 5), video('y', 0)], { reduced: true })
-  await vi.advanceTimersByTimeAsync(150)
-  expect(fetcher).toHaveBeenCalledOnce()
-  expect(capture).toHaveBeenCalledOnce()
-  expect(state('x')?.items).toHaveLength(1)
-  expect(state('y')?.items).toHaveLength(1)
-})
-
-it('资料未齐时降档保留已出图行，有封面不补，升档只取缺图', async () => {
-  const log: string[] = []
-  const cover = { ...video('c', 5, log), hasCover: true }
-  const resolve = cover.resolve!
-  let finish!: () => void
-  const barrier = new Promise<void>(done => finish = done)
-  cover.resolve = async (ctx) => {
-    await barrier
-    return resolve(ctx)
-  }
-  const rows = [video('a', 5, log), cover]
-  show(rows)
-  await vi.advanceTimersByTimeAsync(150)
-  const first = state('a')?.items[0]
-  show(rows, { reduced: true })
-  finish()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(log).toEqual(['a0'])
-  expect(state('a')?.items).toEqual([first])
-  expect(state('c')?.status).toBe('reduced')
-  show(rows)
-  await vi.advanceTimersByTimeAsync(0)
-  expect(state('a')?.items[0]).toEqual(first)
-  expect(state('a')?.items).toHaveLength(5)
-  expect(state('c')?.items).toHaveLength(5)
-  expect(fetcher).toHaveBeenCalledTimes(10)
 })
 
 it('离屏、换号和撤权中止读取并丢弃旧响应，及时释放 URL', async () => {
@@ -203,10 +161,8 @@ it('离屏、换号和撤权中止读取并丢弃旧响应，及时释放 URL', 
   expect(previous[0].aborted).toBe(true)
   show([{ ...video('a', 0), resolve }], { scope: 'two' })
   await vi.advanceTimersByTimeAsync(150)
-  show([{ ...video('a', 0), resolve }], { scope: 'two', reduced: true })
-  expect(previous[1].aborted).toBe(true)
   show([video('a', 5)], { scope: 'three' })
-  expect(previous[2].aborted).toBe(true)
+  expect(previous[1].aborted).toBe(true)
   await vi.advanceTimersByTimeAsync(150)
   scheduler.clear()
   expect(revoke).toHaveBeenCalledTimes(5)
@@ -303,51 +259,6 @@ it('淘汰目录时一并释放旧资源，不影响当前目录同 ID 的图片
   expect(scheduler.budget()).toBe(batch)
 })
 
-it.each(['海报', '首张', '全部', '跨源'])('省流时%s损坏也只取一次画面，重新入屏不自动递补', async (kind) => {
-  const log: string[] = []
-  const resolve = vi.fn(async ({ bad }: GalleryContext) => ({
-    confirmed: true,
-    poster: kind === '海报' ? picture('poster', log) : undefined,
-    stills: kind === '跨源' ? [picture(bad.size ? 'online' : 'local', log)] : Array.from({ length: 5 }, (_, i) => picture(String(i), log)),
-  }))
-  const decode = vi.fn(async () => ({ close() {} }))
-  const invalid = new DOMException('坏图', 'InvalidStateError')
-  if (kind === '全部')
-    decode.mockRejectedValue(invalid)
-  else
-    decode.mockRejectedValueOnce(invalid)
-  vi.stubGlobal('createImageBitmap', decode)
-  const row = { ...video('v', 0), resolve }
-  for (const rows of [[row], [row], [], [row]]) {
-    show(rows, { reduced: true, scrolled: true })
-    await vi.advanceTimersByTimeAsync(150)
-  }
-  expect(fetcher).toHaveBeenCalledOnce()
-  expect(resolve).toHaveBeenCalledOnce()
-  expect(openFrames).not.toHaveBeenCalled()
-  expect(state('v')?.items).toHaveLength(0)
-  expect(state('v')?.status).toBe('reduced')
-  show([row])
-  await vi.advanceTimersByTimeAsync(0)
-  expect(state('v')?.items).toHaveLength(5)
-  if (kind === '跨源')
-    expect(log).toEqual(['local', 'online'])
-})
-
-it('省流时离屏取消首图后重新入屏不再取图或视频', async () => {
-  const row = video('v', 5)
-  let finish!: (value: Response) => void
-  fetcher.mockImplementationOnce(() => new Promise(resolve => finish = resolve))
-  show([row], { reduced: true })
-  await vi.advanceTimersByTimeAsync(150)
-  show([], { reduced: true })
-  finish(new Response('image'))
-  show([row], { reduced: true })
-  await vi.advanceTimersByTimeAsync(150)
-  expect(fetcher).toHaveBeenCalledOnce()
-  expect(openFrames).not.toHaveBeenCalled()
-})
-
 it.each([3000, 30000])('限流 %i ms，等待期间连点不消耗重试，到期只接受一次手动重试', async (delay) => {
   const resolve = vi.fn(async () => ({ confirmed: false, stills: [], status: 'unavailable' as const, meta: { retryAt: Date.now() + delay } }))
   const row = { ...video('v', 0), resolve }
@@ -365,7 +276,8 @@ it.each([3000, 30000])('限流 %i ms，等待期间连点不消耗重试，到�
   scheduler.retry('v')
   await vi.advanceTimersByTimeAsync(0)
   expect(resolve).toHaveBeenCalledTimes(2)
-  expect(openFrames).not.toHaveBeenCalled()
+  expect(openFrames).toHaveBeenCalledOnce()
+  expect(state('v')?.items).toHaveLength(5)
 })
 
 it('图片 429 未指定等待时间时至少等待三十秒', async () => {
@@ -379,14 +291,4 @@ it('图片 429 未指定等待时间时至少等待三十秒', async () => {
   scheduler.retry('v')
   await vi.advanceTimersByTimeAsync(0)
   expect(state('v')?.items).toHaveLength(5)
-})
-
-it('省流缺图时首帧解码失败，不再取下个时点', async () => {
-  capture.mockRejectedValueOnce(new Error('decode'))
-  show([video('v', 0)], { reduced: true })
-  await vi.advanceTimersByTimeAsync(150)
-  expect(openFrames).toHaveBeenCalledOnce()
-  expect(capture).toHaveBeenCalledOnce()
-  expect(close).toHaveBeenCalledOnce()
-  expect(state('v')?.items).toHaveLength(0)
 })

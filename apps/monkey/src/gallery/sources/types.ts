@@ -25,6 +25,7 @@ export interface GalleryImage {
 }
 
 export interface Movie {
+  actors?: { name: string, portrait?: GalleryImage }[]
   source: string
   title?: string
   year?: string
@@ -47,12 +48,14 @@ export interface GalleryMeta {
 }
 
 export interface GalleryResult extends Artwork {
+  portraits?: GalleryImage[]
   meta: GalleryMeta
   confirmed: boolean
   status?: 'unavailable' | 'budget'
 }
 
 export interface SourceOptions {
+  history?: boolean
   cid: string
   permission: GalleryPermission
   snapshot?: {

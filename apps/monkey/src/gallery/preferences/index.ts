@@ -17,9 +17,6 @@ export interface GalleryPreferences {
   nfo: boolean
   online: boolean
   sites: GallerySite[]
-  frames: boolean
-  hover: boolean
-  saveData: boolean
 }
 
 export interface GalleryPermission {
@@ -67,9 +64,6 @@ function normalize(input: Partial<GalleryPreferences> | undefined, available: Ga
     nfo: input?.nfo === true,
     online: sites.length > 0,
     sites,
-    frames: input?.frames === true,
-    hover: input?.hover === true,
-    saveData: input?.saveData === true,
   }
 }
 
@@ -128,8 +122,7 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
   function replace(preferences: GalleryPreferences) {
     const previous = permission.value.preferences
     const revoked = uid.value === permission.value.uid && (
-      (previous.nfo && !preferences.nfo) || (previous.frames && !preferences.frames)
-      || (previous.hover && !preferences.hover)
+      (previous.nfo && !preferences.nfo)
       || previous.sites.some(site => !preferences.sites.some(next => isEqual(site, next)))
     )
     const old = controller

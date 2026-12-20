@@ -3,15 +3,13 @@ import type { InjectionKey, Ref } from 'vue'
 import type { GalleryRow, GalleryState } from './media'
 import type { GalleryPreferences } from './preferences'
 import type { GalleryMeta } from './sources'
-import type { useGalleryDirectory } from './useGalleryDirectory'
+import type { GalleryList, useGalleryDirectory } from './useGalleryDirectory'
 import type { GalleryPicture, GalleryRowData } from '@/components/FileItem'
-import type { DriveStore } from '@/store/driveList'
-import { useEventListener } from '@vueuse/core'
 import { computed, inject, onScopeDispose, provide, shallowReactive, shallowRef, watch, watchEffect } from 'vue'
 import { galleryFileNames } from '@/components/FileItem/gallery'
 import { isUntranscodedVideo } from '@/transcode'
-import { getFilesItemId } from '@/utils/filesItem'
-import { createGalleryScheduler, isGalleryReduced } from './media'
+import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
+import { createGalleryScheduler } from './media'
 import { useGalleryPermission } from './preferences'
 import { createGallerySources } from './sources'
 import { createGalleryVersions, galleryVersionsKey } from './useGalleryDirectory'
@@ -27,14 +25,14 @@ function retainedGalleryState(state: State, preferences: GalleryPreferences): St
   if (preferences.nfo)
     sources.add('NFO')
   const allowed = (id: string) => sources.has(id.split(':')[0])
-  const items = state.items.filter(item => item.time === undefined ? allowed(item.id) : preferences.frames)
+  const items = state.items.filter(item => item.time !== undefined || allowed(item.id))
   const poster = state.posterId && allowed(state.posterId) ? state.poster : undefined
   const movie = state.meta?.movie
   const keepMovie = movie && movie.source.split(' · ').every(source => sources.has(source))
   if (!poster && !keepMovie && !items.length)
     return
   return {
-    meta: { status: 'ready', movie: keepMovie ? movie : undefined, stills: [] },
+    meta: { status: 'ready', movie: keepMovie ? { ...movie, actors: undefined } : undefined, stills: [] },
     items,
     poster,
     posterId: poster ? state.posterId : undefined,
@@ -44,11 +42,11 @@ function retainedGalleryState(state: State, preferences: GalleryPreferences): St
   }
 }
 
-function snapshot(store: DriveStore) {
+function snapshot(store: GalleryList) {
   const { query } = store
-  if (!store.order || store.asc === undefined || store.fc_mix === undefined)
+  if (store.nav.area !== 'all' || !store.order || store.asc === undefined || store.fc_mix === undefined)
     return
-  if (query.page > 1 || query.type || query.star || query.suffix || query.keyword || query.tags || query.date)
+  if ((query.page ?? 1) > 1 || query.type || query.star || query.suffix || query.keyword || query.tags || query.date)
     return
   return { items: store.items, total: store.total, order: store.order, asc: store.asc, fcMix: store.fc_mix }
 }
@@ -64,16 +62,11 @@ function createPage() {
         states.delete(id)
     },
   })
-  const directories = new Map<string, { scope: string, sources?: Sources }>()
-  const connection = (navigator as Navigator & { connection?: EventTarget }).connection
-  const constrained = shallowRef(isGalleryReduced(false))
-  if (connection)
-    useEventListener(connection, 'change', () => constrained.value = isGalleryReduced(false))
-  const reduced = computed(() => constrained.value || permission.value.preferences.saveData)
+  const directories = new Map<string, { scope: string, sources: Map<string, Sources> }>()
 
   function disposeSources() {
     for (const entry of directories.values())
-      entry.sources?.dispose()
+      entry.sources.forEach(source => source.dispose())
     directories.clear()
   }
   watch(permission, (next) => {
@@ -93,27 +86,24 @@ function createPage() {
     if (entry) {
       directories.delete(cid)
       scheduler.forget(entry.scope)
-      entry.sources?.dispose()
+      entry.sources.forEach(source => source.dispose())
     }
   }
 
-  function sourcesFor(store: DriveStore, scope: string) {
-    const cid = store.nav.cid
-    const prior = directories.get(cid)
+  function sourcesFor(store: GalleryList, scope: string) {
+    const key = JSON.stringify([store.nav.area, store.nav.cid])
+    const prior = directories.get(key)
     if (prior && prior.scope !== scope)
-      forget(cid)
-    const { preferences } = permission.value
-    const sources = preferences.nfo || preferences.online
-      ? directories.get(cid)?.sources ?? createGallerySources({ cid, permission: permission.value, snapshot: snapshot(store) })
-      : undefined
-    directories.delete(cid)
-    directories.set(cid, { sources, scope })
+      forget(key)
+    const sources = directories.get(key)?.sources ?? new Map<string, Sources>()
+    directories.delete(key)
+    directories.set(key, { sources, scope })
     if (directories.size > 8)
       forget(directories.keys().next().value!)
     return sources
   }
 
-  return { permission, states, scheduler, reduced, sourcesFor }
+  return { permission, states, scheduler, sourcesFor }
 }
 
 export function provideGalleryPage() {
@@ -137,8 +127,8 @@ function message(state: State) {
   }
 }
 
-export function useGalleryRows(store: DriveStore, directory: Directory, filmOpen: Ref<boolean>) {
-  const { permission, states, scheduler, reduced, sourcesFor } = inject(pageKey)!
+export function useGalleryRows(store: GalleryList, directory: Directory, filmOpen: Ref<boolean>) {
+  const { permission, states, scheduler, sourcesFor } = inject(pageKey)!
   const names = computed(() => galleryFileNames(directory.items.value))
   const preview = shallowRef<string>()
   const revoked = shallowRef(false)
@@ -158,23 +148,46 @@ export function useGalleryRows(store: DriveStore, directory: Directory, filmOpen
   watch([enabled, scope, revoked], ([active, version, stopped], _, cleanup) => {
     if (!active || stopped)
       return
-    const { preferences } = permission.value
-    if (!preferences.nfo && !preferences.online && !preferences.frames)
-      return
     const sources = sourcesFor(store, version)
-    const stopPause = watch(paused, value => sources?.pause(value), { immediate: true, flush: 'sync' })
+    const { preferences } = permission.value
+    const stopPause = watch(paused, value => sources.forEach(source => source.pause(value)), { immediate: true, flush: 'sync' })
+    let published = false
     const stop = watchEffect(() => {
+      if (!published && !directory.visible.value.length)
+        return
+      published = true
+      const visibleParents = new Set<string>()
       const rows = directory.visible.value.map((file): GalleryRow<GalleryMeta> => {
         const video = file.fc === 1 && file.iv === 1 ? file : undefined
+        const cid = getFilesItemParent(file)
+        let source = sources.get(cid)
+        if (video && (preferences.nfo ? cid : preferences.online)) {
+          visibleParents.add(cid)
+          if (!source) {
+            source = createGallerySources({ cid, history: store.nav.area === 'recent', permission: permission.value, snapshot: cid === store.nav.cid ? snapshot(store) : undefined })
+            source.pause(paused.value)
+            sources.set(cid, source)
+          }
+        }
         return {
           id: getFilesItemId(file),
-          version: JSON.stringify([file.n, file.sha, file.tu, file.s, file.pc]),
+          parentId: cid,
+          version: JSON.stringify([cid, file.n, file.sha, file.tu, file.s, file.pc]),
           hasCover: Boolean(file.u),
-          pickCode: video && preferences.frames && !isUntranscodedVideo(video) ? video.pc : undefined,
+          pickCode: video && (store.nav.area === 'recent' || !isUntranscodedVideo(video)) ? video.pc : undefined,
           // 返回目录时复用缓存行，只绑定资料源和视频，避免保留旧页面。
-          resolve: video && sources ? sources.resolve.bind(sources, video) : undefined,
+          resolve: video && source ? source.resolve.bind(source, video) : undefined,
         }
       })
+      for (const [cid, source] of sources) {
+        if (sources.size <= 8)
+          break
+        if (!visibleParents.has(cid)) {
+          scheduler.forget(version, cid)
+          sources.delete(cid)
+          source.dispose()
+        }
+      }
       const scrolled = scroll !== directory.scrolled.value
       scroll = directory.scrolled.value
       scheduler.viewport({
@@ -183,16 +196,15 @@ export function useGalleryRows(store: DriveStore, directory: Directory, filmOpen
         top: directory.scrollTop.value,
         height: directory.height.value,
         paused: paused.value,
-        reduced: reduced.value,
         scrolled,
       })
     })
     cleanup(() => {
       stop()
       stopPause()
-      sources?.pause(true)
-      if (version === scope.value && !revoked.value)
-        scheduler.viewport({ scope: version, rows: [], top: 0, height: 0, paused: true, reduced: reduced.value, scrolled: false })
+      sources.forEach(source => source.pause(true))
+      if (published && version === scope.value && !revoked.value)
+        scheduler.viewport({ scope: version, rows: [], top: 0, height: 0, paused: true, scrolled: false })
     })
   }, { immediate: true, flush: 'sync' })
 
@@ -210,7 +222,7 @@ export function useGalleryRows(store: DriveStore, directory: Directory, filmOpen
       if (item.time !== undefined || !result.some(image => image.id === item.id))
         result.push({ id: item.id, src: item.url, seconds: item.time })
     }
-    return result
+    return result.sort((a, b) => Number(!!b.src) - Number(!!a.src))
   }
 
   return (file: Share.Entity.FilesItem): GalleryRowData => {
@@ -219,6 +231,7 @@ export function useGalleryRows(store: DriveStore, directory: Directory, filmOpen
     return {
       filename: names.value.get(id),
       ...state?.meta?.movie,
+      actors: state?.meta?.movie?.actors?.map(({ name, portrait }) => ({ name, src: portrait && state.portraits?.get(portrait.id) })),
       poster: state?.poster,
       pictures: state && pictures(state),
       message: state && message(state),
@@ -227,7 +240,6 @@ export function useGalleryRows(store: DriveStore, directory: Directory, filmOpen
       retryAt: state?.retryable ? state.retryAt : undefined,
       onViewerChange: open => filmOpen.value = open,
       onPictureError: picture => scheduler.rejectPicture(id, picture),
-      hover: enabled.value && permission.value.preferences.hover && !reduced.value,
       isPreviewPaused,
       signal: signal.value,
       scrollLeft: directory.strips.get(id),

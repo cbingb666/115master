@@ -6,6 +6,7 @@ import type { HistoryNav, NavEntry } from '@/hooks/useDriveNav/types'
 import { PopupHost, scrollbar } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints } from '@vueuse/core'
 import { computed, defineComponent, ref, shallowReactive, shallowRef, watch, watchEffect } from 'vue'
+import { provideGalleryPage } from '@/gallery/useGalleryRows'
 import { useActressAvatars } from '@/hooks/useActressAvatar'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useStackNav } from '@/hooks/useDriveNav'
@@ -34,6 +35,7 @@ export default defineComponent({
     onPickFile: Function as PropType<(file: Share.Entity.FileItem) => void>,
   },
   setup(props) {
+    provideGalleryPage()
     const nav = props.nav ?? useStackNav(props.defaultCid)
     const pageSize = useFilePageSize()
     const loadMode = useDriveListMode()

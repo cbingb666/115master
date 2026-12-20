@@ -20,12 +20,12 @@ afterEach(() => {
   window.dispatchEvent(new StorageEvent('storage'))
 })
 
-it('只保存当前账号明确应用的五项，隔离同文件 ID，切号拒绝旧草稿', () => {
+it('只保存当前账号明确应用的资料来源，隔离同文件 ID，切号拒绝旧草稿', () => {
   const store = useGallerySettings()
   const permission = useGalleryPermission()
-  const off = { nfo: false, online: false, frames: false, hover: false, saveData: false, sites: [] }
+  const off = { nfo: false, online: false, sites: [] }
   expect(permission.value.preferences).toEqual(off)
-  const on = { nfo: true, online: true, frames: true, hover: true, saveData: true, sites: [...store.available].reverse() }
+  const on = { nfo: true, online: true, sites: [...store.available].reverse() }
   expect(store.apply(on, permission.value.revision)).toBe(true)
   const previous = permission.value
   user.state.data.uid = '102'
@@ -58,7 +58,7 @@ it('无站点时不授权，改变域名后原许可失效，切回也不复用'
 
 it('跨标签页清空授权会立即中止，重新应用才结束撤权暂停', () => {
   const store = useGallerySettings()
-  store.apply({ ...store.permission.preferences, nfo: true, frames: true }, 0)
+  store.apply({ ...store.permission.preferences, nfo: true }, 0)
   const old = store.permission
   localStorage.clear()
   window.dispatchEvent(new StorageEvent('storage'))
