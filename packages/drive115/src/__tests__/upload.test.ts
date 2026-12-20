@@ -176,9 +176,26 @@ describe('uploadApiClient', () => {
       expect(ossReq).toHaveBeenCalledTimes(1)
 
       const [, opts] = ossReq.mock.calls[0]
-      expect(opts.headers['Content-Type']).toMatch(/^multipart\/form-data; boundary=/)
-      expect(opts.headers['Content-Length']).toBeDefined()
+      const contentType = opts.headers['Content-Type'] as string
+      const boundaryMatch = /^multipart\/form-data; boundary=(.+)$/.exec(contentType)
+      expect(boundaryMatch).not.toBeNull()
       expect(opts.body).toBeInstanceOf(ReadableStream)
+
+      const bodyBytes = await readStream(opts.body as ReadableStream<Uint8Array>)
+      expect(bodyBytes.byteLength).toBe(Number(opts.headers['Content-Length']))
+
+      const boundary = boundaryMatch![1]
+      const bodyText = new TextDecoder().decode(bodyBytes)
+      expect(bodyText).toContain(`--${boundary}`)
+      expect(bodyText).toContain(`--${boundary}--`)
+      expect(bodyText).toContain(`name="key"\r\n\r\n${mockUploadInfo.object}`)
+      expect(bodyText).toContain(`name="policy"\r\n\r\n${mockUploadInfo.policy}`)
+      expect(bodyText).toContain(`name="OSSAccessKeyId"\r\n\r\n${mockUploadInfo.accessid}`)
+      expect(bodyText).toContain('name="success_action_status"\r\n\r\n200')
+      expect(bodyText).toContain(`name="callback"\r\n\r\n${mockUploadInfo.callback}`)
+      expect(bodyText).toContain(`name="signature"\r\n\r\n${mockUploadInfo.signature}`)
+      expect(bodyText).toContain('name="file"; filename="test.txt"')
+      expect(bodyText).toContain('hello world')
 
       expect(result.state).toBe(true)
     })

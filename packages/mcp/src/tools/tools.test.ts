@@ -115,7 +115,7 @@ it('rejects invalid search and batch inputs before dispatch', async () => {
 })
 
 it('passes the upstream download result only to the download boundary', async () => {
-  const { drive, download, tool } = setup()
+  const { drive, download, request, tool } = setup()
   const upstream = { url: {
     url: 'https://example.test/file',
     auth_cookie: { expire: '', name: 'fixture', path: '/', value: 'dummy' },
@@ -124,7 +124,8 @@ it('passes the upstream download result only to the download boundary', async ()
 
   await expect(tool('files_download').run({ pickcode: 'example123' })).resolves.toEqual({ url: 'http://127.0.0.1:12345/download/example' })
   expect(download).toHaveBeenCalledExactlyOnceWith(upstream)
-  await expect(tool('video_streams').run({ pickcode: 'https://example.test/file' })).rejects.toThrow()
+  await expect(tool('video_streams').run({ pickcode: 'https://example.test/file' })).rejects.toBeInstanceOf(z.ZodError)
+  expect(request.get).not.toHaveBeenCalled()
 })
 
 it('forwards the resume identifier and cancellation signal to the upload boundary', async () => {

@@ -17,6 +17,7 @@ describe('buildCueTextTiming', () => {
   it('按空白、标点、CJK 与其他字符权重分配进度区间', () => {
     const runs = buildCueTextTiming('中， a')
     expect(runs).toHaveLength(1)
+    expect(runs[0]?.kind).toBe('chars')
     if (runs[0]?.kind === 'chars') {
       const [cjk, punct, space, latin] = runs[0].chars
       const total = 1.0 + 1.5 + 0.22 + 0.45

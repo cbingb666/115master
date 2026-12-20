@@ -168,7 +168,14 @@ it('原文件恢复非整数帧断点时沿用原生跳转的微秒保护', asyn
 
 it('不支持 MSE 时初始化失败且不留下 video', async () => {
   boundary.supported = false
-  await expect(setup()).rejects.toThrow()
+  const core = useMp4PlayerCore({ events: new EventMitt<MediaEvents>(), logger: new Logger('test') })
+  cleanups.push(async () => {
+    await core.destroy()
+  })
+  const container = document.createElement('div')
+  await expect(core.init(container)).rejects.toThrow('MP4 MediaSource is not supported')
+  expect(container.children).toHaveLength(0)
+  expect(core.getRenderElement()).toBeNull()
   expect(boundary.load).not.toHaveBeenCalled()
 })
 

@@ -24,14 +24,25 @@ function createMockCanvas(ctx?: ReturnType<typeof createMockContext>) {
   return { canvas, context }
 }
 
-function mockImage() {
+function mockImage(options: { width?: number, height?: number, outcome?: 'load' | 'error' } = {}) {
+  let currentSrc = ''
   const img = {
-    width: 0,
-    height: 0,
-    src: '',
+    width: options.width ?? 0,
+    height: options.height ?? 0,
     crossOrigin: '',
     onload: null as ((event: Event) => void) | null,
     onerror: null as ((event: Event) => void) | null,
+    get src() {
+      return currentSrc
+    },
+    set src(value: string) {
+      currentSrc = value
+      if (!value)
+        return
+      const handler = options.outcome === 'error' ? img.onerror : img.onload
+      const eventName = options.outcome === 'error' ? 'error' : 'load'
+      setTimeout(() => handler?.(new Event(eventName)), 0)
+    },
   }
   vi.stubGlobal('Image', class {
     constructor() {
@@ -172,15 +183,19 @@ describe('convert', () => {
     const blob = await base64ToBlob(btoa('hello'))
     expect(blob.type).toBe('image/png')
     expect(blob.size).toBe(5)
+    expect(await blob.text()).toBe('hello')
   })
 
   it('base64ToBlob respects the data URL mime type', async () => {
-    const blob = await base64ToBlob('data:image/webp;base64,abcd')
+    const blob = await base64ToBlob(`data:image/webp;base64,${btoa('hello')}`)
     expect(blob.type).toBe('image/webp')
+    expect(await blob.text()).toBe('hello')
   })
 
   it('base64ToBlob rejects on invalid input', async () => {
-    await expect(base64ToBlob('!@#$%')).rejects.toThrow()
+    await expect(base64ToBlob('!@#$%')).rejects.toMatchObject({
+      name: 'InvalidCharacterError',
+    })
   })
 
   it('blobToBase64 reads a blob as data URL', async () => {
@@ -214,15 +229,19 @@ describe('convert', () => {
   })
 
   it('bitmapToBlob converts an ImageBitmap', async () => {
-    const { canvas } = createMockCanvas()
+    const { canvas, context } = createMockCanvas()
     vi.spyOn(document, 'createElement').mockReturnValue(canvas)
-    vi.spyOn(canvas, 'toBlob').mockImplementation((callback) => {
-      callback?.(new Blob(['webp'], { type: 'image/webp' }))
+    const toBlob = vi.spyOn(canvas, 'toBlob').mockImplementation((callback, type) => {
+      callback?.(new Blob(['webp'], { type: type ?? '' }))
     })
 
-    const bitmap = { width: 10, height: 10 } as ImageBitmap
+    const bitmap = { width: 32, height: 18 } as ImageBitmap
     const result = await bitmapToBlob(bitmap)
     expect(result.type).toBe('image/webp')
+    expect(canvas.width).toBe(32)
+    expect(canvas.height).toBe(18)
+    expect(context.drawImage).toHaveBeenCalledExactlyOnceWith(bitmap, 0, 0)
+    expect(toBlob).toHaveBeenCalledExactlyOnceWith(expect.any(Function), 'image/webp', 0.85)
   })
 
   it('bitmapToBlob rejects when toBlob returns null', async () => {
@@ -246,13 +265,17 @@ describe('convert', () => {
   })
 
   it('bitmapToBase64 converts an ImageBitmap', async () => {
-    const { canvas } = createMockCanvas()
+    const { canvas, context } = createMockCanvas()
     vi.spyOn(document, 'createElement').mockReturnValue(canvas)
-    vi.spyOn(canvas, 'toDataURL').mockReturnValue('data:image/webp;base64,fake')
+    const toDataURL = vi.spyOn(canvas, 'toDataURL').mockImplementation(type => `data:${type};base64,fake`)
 
-    const bitmap = { width: 10, height: 10 } as ImageBitmap
+    const bitmap = { width: 32, height: 18 } as ImageBitmap
     const result = await bitmapToBase64(bitmap)
     expect(result).toBe('data:image/webp;base64,fake')
+    expect(canvas.width).toBe(32)
+    expect(canvas.height).toBe(18)
+    expect(context.drawImage).toHaveBeenCalledExactlyOnceWith(bitmap, 0, 0)
+    expect(toDataURL).toHaveBeenCalledExactlyOnceWith('image/webp', 0.85)
   })
 
   it('bitmapToBase64 rejects when canvas context is unavailable', async () => {
@@ -276,28 +299,18 @@ describe('size', () => {
   })
 
   it('resolves with image dimensions', async () => {
-    const img = { width: 640, height: 480, onload: null as unknown, onerror: null as unknown, src: '' }
-    vi.stubGlobal('Image', class {
-      constructor() {
-        setTimeout(() => (img.onload as (event: Event) => void)?.(new Event('load')), 0)
-        return img as unknown as HTMLImageElement
-      }
-    })
+    const img = mockImage({ width: 640, height: 480, outcome: 'load' })
 
     const result = await size('https://example.com/a.jpg')
     expect(result).toEqual({ width: 640, height: 480 })
+    expect(img.src).toBe('https://example.com/a.jpg')
   })
 
   it('rejects when image fails to load', async () => {
-    const img = { width: 0, height: 0, onload: null as unknown, onerror: null as unknown, src: '' }
-    vi.stubGlobal('Image', class {
-      constructor() {
-        setTimeout(() => (img.onerror as (event: Event) => void)?.(new Event('error')), 0)
-        return img as unknown as HTMLImageElement
-      }
-    })
+    const img = mockImage({ outcome: 'error' })
 
     await expect(size('https://example.com/broken.jpg')).rejects.toThrow('图片加载失败')
+    expect(img.src).toBe('https://example.com/broken.jpg')
   })
 })
 
@@ -332,11 +345,12 @@ describe('isBlackFrame', () => {
 
   function createCanvasWithBrightness(brightness: number) {
     const { canvas, context } = createMockCanvas()
-    canvas.width = 10
-    canvas.height = 10
+    canvas.width = 0
+    canvas.height = 0
 
-    const imageData = { data: new Uint8ClampedArray(10 * 10 * 4).fill(brightness) } as ImageData
-    context.getImageData.mockReturnValue(imageData)
+    context.getImageData.mockImplementation((_sx: number, _sy: number, sw: number, sh: number) => ({
+      data: new Uint8ClampedArray(sw * sh * 4).fill(brightness),
+    }) as ImageData)
     vi.spyOn(document, 'createElement').mockReturnValue(canvas)
 
     return { canvas, context }
@@ -355,24 +369,25 @@ describe('isBlackFrame', () => {
   })
 
   it('detects a black frame from an image URL', async () => {
-    createCanvasWithBrightness(0)
-    const img = mockImage()
-    img.width = 10
-    img.height = 10
-
-    setTimeout(() => (img.onload as (event: Event) => void)?.(new Event('load')), 0)
+    const { canvas, context } = createCanvasWithBrightness(0)
+    const img = mockImage({ width: 12, height: 8, outcome: 'load' })
 
     const result = await isBlackFrame('https://example.com/black.jpg')
     expect(result).toBe(true)
+    expect(img.src).toBe('https://example.com/black.jpg')
+    expect(img.crossOrigin).toBe('anonymous')
+    expect(canvas.width).toBe(12)
+    expect(canvas.height).toBe(8)
+    expect(context.drawImage).toHaveBeenCalledExactlyOnceWith(img, 0, 0)
   })
 
   it('rejects when image URL fails to load', async () => {
     createCanvasWithBrightness(0)
-    const img = mockImage()
-
-    setTimeout(() => (img.onerror as (event: Event) => void)?.(new Event('error')), 0)
+    const img = mockImage({ outcome: 'error' })
 
     await expect(isBlackFrame('https://example.com/broken.jpg')).rejects.toThrow('图片加载失败')
+    expect(img.src).toBe('https://example.com/broken.jpg')
+    expect(img.crossOrigin).toBe('anonymous')
   })
 
   it('rejects when string source canvas context is unavailable', async () => {
@@ -385,15 +400,11 @@ describe('isBlackFrame', () => {
 
   it('rejects when analysis throws inside image onload', async () => {
     const { context } = createCanvasWithBrightness(0)
-    const img = mockImage()
-    img.width = 10
-    img.height = 10
+    mockImage({ width: 10, height: 10, outcome: 'load' })
 
     context.getImageData.mockImplementation(() => {
       throw new Error('analysis failed')
     })
-
-    setTimeout(() => (img.onload as (event: Event) => void)?.(new Event('load')), 0)
 
     await expect(isBlackFrame('https://example.com/black.jpg')).rejects.toThrow('analysis failed')
   })

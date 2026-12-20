@@ -210,7 +210,7 @@ describe('toast service & ToastHost', () => {
     await nextTick()
 
     const hostEl = container.querySelector<HTMLElement>('[data-ui-toast-host]')!
-    // 运行 2500ms，剩余 500ms
+    // 1. hover: 运行 2500ms，剩余 500ms
     vi.advanceTimersByTime(2500)
     hostEl.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }))
     await nextTick()
@@ -234,6 +234,77 @@ describe('toast service & ToastHost', () => {
     vi.advanceTimersByTime(260)
     await nextTick()
     expect(service.entries.value).toHaveLength(0)
+
+    // 2. focus: focusin 暂停倒计时，focusout 移出容器后补足至 1200ms
+    service.success('聚焦通知')
+    await nextTick()
+    const closeBtn = container.querySelector<HTMLButtonElement>('[data-ui-toast-close]')!
+    expect(closeBtn).toBeTruthy()
+
+    vi.advanceTimersByTime(2500)
+    closeBtn.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    await nextTick()
+    expect(service.paused.value).toBe(true)
+
+    vi.advanceTimersByTime(10000)
+    await nextTick()
+    expect(service.entries.value).toHaveLength(1)
+
+    closeBtn.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }))
+    await nextTick()
+    expect(service.paused.value).toBe(false)
+    expect(service.entries.value[0]!.remaining).toBe(1200)
+
+    vi.advanceTimersByTime(1100)
+    await nextTick()
+    expect(service.entries.value[0]!.phase).not.toBe('leaving')
+
+    vi.advanceTimersByTime(260)
+    await nextTick()
+    expect(service.entries.value).toHaveLength(0)
+
+    /** 3. visibilitychange: 页面隐藏暂停倒计时，恢复可见后补足至 1200ms */
+    const origVisibilityDescriptor = Object.getOwnPropertyDescriptor(document, 'visibilityState')
+    let visibilityState: DocumentVisibilityState = 'visible'
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibilityState,
+    })
+
+    try {
+      service.success('后台通知')
+      await nextTick()
+
+      vi.advanceTimersByTime(2500)
+      visibilityState = 'hidden'
+      document.dispatchEvent(new Event('visibilitychange'))
+      await nextTick()
+      expect(service.paused.value).toBe(true)
+
+      vi.advanceTimersByTime(10000)
+      await nextTick()
+      expect(service.entries.value).toHaveLength(1)
+
+      visibilityState = 'visible'
+      document.dispatchEvent(new Event('visibilitychange'))
+      await nextTick()
+      expect(service.paused.value).toBe(false)
+      expect(service.entries.value[0]!.remaining).toBe(1200)
+
+      vi.advanceTimersByTime(1100)
+      await nextTick()
+      expect(service.entries.value[0]!.phase).not.toBe('leaving')
+
+      vi.advanceTimersByTime(260)
+      await nextTick()
+      expect(service.entries.value).toHaveLength(0)
+    }
+    finally {
+      if (origVisibilityDescriptor)
+        Object.defineProperty(document, 'visibilityState', origVisibilityDescriptor)
+      else
+        delete (document as { visibilityState?: DocumentVisibilityState }).visibilityState
+    }
   })
 
   it('enforces maxQueue cap, collapses stack into 3 visible depth layers, and expands on click', async () => {

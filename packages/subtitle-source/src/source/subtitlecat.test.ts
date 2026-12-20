@@ -369,7 +369,7 @@ it('encodes search text and resolves relative links while preserving successful 
 
 it('reports an unavailable search page instead of treating it as no matches', async () => {
   const cat = new SubtitleCat({ request: createMockRequest(vi.fn().mockResolvedValue(new Response('unavailable', { status: 503 }))) })
-  await expect(cat.fetchSubtitle('movie', 'zh-CN')).rejects.toThrow()
+  await expect(cat.fetchSubtitle('movie', 'zh-CN')).rejects.toThrow('Subtitle request failed: 503')
 })
 
 it('retains the resolved subtitle file URL with its query string', async () => {

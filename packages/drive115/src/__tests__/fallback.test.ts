@@ -83,6 +83,7 @@ describe('fileApiClient.getFilesWithFallback', () => {
 
   it('does not start the fallback request after cancellation', async () => {
     const controller = new AbortController()
+    const onError = vi.fn()
     const fetchRequest = createMockRequest(vi.fn().mockImplementation(() => {
       controller.abort()
       return jsonResponse({ state: false, errNo: 1, error: 'cancelled' })
@@ -91,9 +92,13 @@ describe('fileApiClient.getFilesWithFallback', () => {
       fetchRequest,
       proApiRequest: fetchRequest,
       crypto115: new Crypto115(),
+      onError,
     })
 
-    await expect(client.getFilesWithFallback({} as never, controller.signal)).rejects.toThrow()
+    await expect(client.getFilesWithFallback({} as never, controller.signal))
+      .rejects
+      .toMatchObject({ name: 'AbortError' })
+    expect(onError).not.toHaveBeenCalled()
     expect(fetchRequest.get).toHaveBeenCalledTimes(1)
   })
 

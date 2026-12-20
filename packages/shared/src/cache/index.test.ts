@@ -301,11 +301,14 @@ describe('cacheCore', () => {
     const errorLogger = vi.fn()
     const logger: ILogger = { ...silentLogger, error: errorLogger }
     const cache = new CacheCore<string>({ logger })
+    const cleanup = vi.spyOn(cache.getQuotaManager(), 'cleanup').mockResolvedValue(['old-key'])
     mockStorage.getItem.mockResolvedValue(null)
     mockStorage.setItem.mockRejectedValueOnce(new Error('storage failure'))
 
     await cache.set('key', 'value')
-    expect(errorLogger).toHaveBeenCalled()
+    expect(errorLogger).toHaveBeenCalledExactlyOnceWith('缓存失败')
+    expect(cleanup).not.toHaveBeenCalled()
+    expect(mockStorage.setItem).toHaveBeenCalledOnce()
   })
 
   describe('getStats', () => {
