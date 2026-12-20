@@ -64,6 +64,11 @@ it('只在单指横拖进度时阻止惯性滚动，保留下一次封面点按'
   pointer('pointerdown')
   pointer('pointermove', 75)
   expect(move(2)).toBe(false)
+  pointer('pointerup', 75)
+  expect(onSeek).toHaveBeenCalledTimes(1)
+
+  pointer('pointerdown')
+  pointer('pointermove', 75)
   pointer('pointercancel')
   expect(move()).toBe(false)
   expect(onSeek).toHaveBeenCalledTimes(1)
