@@ -171,7 +171,8 @@ export function useGalleryRows(store: DriveStore, directory: Directory, filmOpen
           version: JSON.stringify([file.n, file.sha, file.tu, file.s, file.pc]),
           hasCover: Boolean(file.u),
           pickCode: video && preferences.frames && !isUntranscodedVideo(video) ? video.pc : undefined,
-          resolve: video && sources ? ctx => sources.resolve(video, ctx) : undefined,
+          // 返回目录时复用缓存行，只绑定资料源和视频，避免保留旧页面。
+          resolve: video && sources ? sources.resolve.bind(sources, video) : undefined,
         }
       })
       const scrolled = scroll !== directory.scrolled.value
