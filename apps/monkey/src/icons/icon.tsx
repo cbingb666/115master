@@ -1,6 +1,6 @@
 import type { PropType } from 'vue'
 import type { IconSize, IconValue } from './types'
-import { Icon as IconifyIcon } from '@iconify/vue'
+import { Icon as IconifyIcon, iconLoaded } from '@iconify/vue'
 import { computed, defineAsyncComponent, defineComponent, h } from 'vue'
 
 const sizeClasses: Record<IconSize, string> = {
@@ -37,8 +37,10 @@ const Icon = defineComponent({
     })
 
     return () => {
-      if (isIon.value)
-        return <IconifyIcon icon={props.name} class={sizeClasses[props.size]} />
+      if (isIon.value) {
+        // Iconify 默认挂载后才填充 SVG。已有图标可随首轮 DOM 一起布局。
+        return <IconifyIcon icon={props.name} ssr={iconLoaded(props.name)} class={sizeClasses[props.size]} />
+      }
       if (!custom.value)
         return null
       return h(custom.value, { class: sizeClasses[props.size] })
