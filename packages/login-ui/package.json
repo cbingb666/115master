@@ -16,6 +16,7 @@
     "dev:bundle": "vite build --watch --emptyOutDir=false",
     "dev:types": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "type-check": "tsc --noEmit",
+    "test": "vitest run",
     "lint": "eslint --cache --cache-location node_modules/.cache/eslint/.eslintcache",
     "lint:fix": "eslint --fix",
     "clean": "rm -rf dist"
@@ -30,8 +31,10 @@
   "devDependencies": {
     "@115master/tsconfig": "workspace:*",
     "@vitejs/plugin-vue-jsx": "5.1.6",
+    "jsdom": "^29.1.1",
     "typescript": "^5.7.3",
     "vite": "8.3.6",
+    "vitest": "^4.1.10",
     "vue": "^3.5.13"
   }
 }

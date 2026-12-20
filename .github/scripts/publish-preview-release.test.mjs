@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 // eslint-disable-next-line test/no-import-node-test -- Keep workflow tests runnable with Node alone.
 import test from 'node:test'
+import * as previewReleaseModule from './publish-preview-release.mjs'
 import {
   assertExpectedRepairEligibility,
   assertMonotonicPreviewVersion,
@@ -56,6 +57,8 @@ function createStatefulGithubMock({
   initialRelease = null,
   initialAssets = [],
   compareResponses = {},
+  workflowRuns = [],
+  workflowRunJobs = {},
   failBefore,
   failAfter,
   failOnGetAsset,
@@ -87,9 +90,23 @@ function createStatefulGithubMock({
         assert.equal(params.release_id, release?.id)
         return [...assets.values()].map(a => ({ ...a }))
       }
+      if (fn === github.rest.actions.listWorkflowRuns) {
+        calls.push(['listWorkflowRuns', params.workflow_id, params.head_sha])
+        return workflowRuns
+          .filter(run => !params.head_sha || run.head_sha === params.head_sha)
+          .map(run => ({ ...run }))
+      }
+      if (fn === github.rest.actions.listJobsForWorkflowRun) {
+        calls.push(['listJobsForWorkflowRun', params.run_id])
+        return (workflowRunJobs[params.run_id] ?? []).map(job => ({ ...job }))
+      }
       return []
     },
     rest: {
+      actions: {
+        listWorkflowRuns: async () => [],
+        listJobsForWorkflowRun: async () => [],
+      },
       repos: {
         compareCommitsWithBasehead: async ({ basehead }) => {
           calls.push(['compare', basehead])
@@ -315,18 +332,38 @@ test('collectChangesSinceStable and formatPreviewReleaseBody produce structured 
   assert.match(body, /https:\/\/github\.com\/cbingb666\/115master\/releases\/latest\/download\/115master\.user\.js/)
 })
 
-test('evaluatePreviewGate enforces case-sensitive main ref/branch and verifies main ancestry', async () => {
+test('evaluatePreviewGate enforces main ref/branch, CI completion on workflow_dispatch, and workflow_run consistency', async () => {
   const core = { info: () => {} }
   const repo = { owner: 'cbingb666', repo: '115master' }
-  const mock = createStatefulGithubMock({
+  const payload = { repository: { id: 1001 } }
+
+  const successMock = createStatefulGithubMock({
     compareResponses: { [`${COMMIT_SHA}...main`]: 'identical' },
+    workflowRuns: [
+      {
+        id: 501,
+        event: 'push',
+        head_branch: 'main',
+        head_sha: COMMIT_SHA,
+        status: 'completed',
+        conclusion: 'success',
+        head_repository: { id: 1001 },
+      },
+    ],
+    workflowRunJobs: {
+      501: [
+        { name: 'Lint', conclusion: 'success' },
+        { name: 'Test', conclusion: 'success' },
+        { name: 'Build', conclusion: 'success' },
+      ],
+    },
   })
 
   for (const badRef of ['refs/heads/Main', 'refs/heads/MAIN', 'refs/heads/feat/other', 'refs/tags/v2.3.1']) {
     await assert.rejects(
       () => evaluatePreviewGate({
-        github: mock.github,
-        context: { eventName: 'workflow_dispatch', ref: badRef, sha: COMMIT_SHA, repo },
+        github: successMock.github,
+        context: { eventName: 'workflow_dispatch', ref: badRef, sha: COMMIT_SHA, repo, payload },
         core,
       }),
       /can only be manually dispatched from refs\/heads\/main/,
@@ -335,30 +372,238 @@ test('evaluatePreviewGate enforces case-sensitive main ref/branch and verifies m
   }
 
   const accepted = await evaluatePreviewGate({
-    github: mock.github,
-    context: { eventName: 'workflow_dispatch', ref: MAIN_REF, sha: COMMIT_SHA, repo },
+    github: successMock.github,
+    context: { eventName: 'workflow_dispatch', ref: MAIN_REF, sha: COMMIT_SHA, repo, payload },
     core,
   })
   assert.deepEqual(accepted, { shouldPublish: true, targetSha: COMMIT_SHA })
+  assert.equal(
+    successMock.calls.some(([op, workflowId, sha]) => op === 'listWorkflowRuns' && workflowId === 'ci.yml' && sha === COMMIT_SHA),
+    true,
+  )
+  assert.equal(
+    successMock.calls.some(([op, runId]) => op === 'listJobsForWorkflowRun' && runId === 501),
+    true,
+  )
+
+  const missingCiMock = createStatefulGithubMock({
+    compareResponses: { [`${COMMIT_SHA}...main`]: 'identical' },
+    workflowRuns: [
+      {
+        id: 601,
+        event: 'pull_request',
+        head_branch: 'main',
+        head_sha: COMMIT_SHA,
+        status: 'completed',
+        conclusion: 'success',
+        head_repository: { id: 1001 },
+      },
+      {
+        id: 602,
+        event: 'push',
+        head_branch: 'main',
+        head_sha: COMMIT_SHA,
+        status: 'completed',
+        conclusion: 'success',
+        head_repository: { id: 9999 },
+      },
+    ],
+  })
+  await assert.rejects(
+    () => evaluatePreviewGate({
+      github: missingCiMock.github,
+      context: { eventName: 'workflow_dispatch', ref: MAIN_REF, sha: COMMIT_SHA, repo, payload },
+      core,
+    }),
+    /no CI workflow run found on main/,
+  )
+
+  const failedCiMock = createStatefulGithubMock({
+    compareResponses: { [`${COMMIT_SHA}...main`]: 'identical' },
+    workflowRuns: [
+      {
+        id: 701,
+        event: 'push',
+        head_branch: 'main',
+        head_sha: COMMIT_SHA,
+        status: 'completed',
+        conclusion: 'failure',
+        head_repository: { id: 1001 },
+      },
+    ],
+  })
+  await assert.rejects(
+    () => evaluatePreviewGate({
+      github: failedCiMock.github,
+      context: { eventName: 'workflow_dispatch', ref: MAIN_REF, sha: COMMIT_SHA, repo, payload },
+      core,
+    }),
+    /no successful CI workflow run found on main.*conclusion=failure/,
+  )
+
+  const docsOnlyCiMock = createStatefulGithubMock({
+    compareResponses: { [`${COMMIT_SHA}...main`]: 'identical' },
+    workflowRuns: [
+      {
+        id: 801,
+        event: 'push',
+        head_branch: 'main',
+        head_sha: COMMIT_SHA,
+        status: 'completed',
+        conclusion: 'success',
+        head_repository: { id: 1001 },
+      },
+    ],
+    workflowRunJobs: {
+      801: [
+        { name: 'Changes', conclusion: 'success' },
+        { name: 'Lint', conclusion: 'success' },
+        { name: 'Build', conclusion: 'skipped' },
+      ],
+    },
+  })
+  await assert.rejects(
+    () => evaluatePreviewGate({
+      github: docsOnlyCiMock.github,
+      context: { eventName: 'workflow_dispatch', ref: MAIN_REF, sha: COMMIT_SHA, repo, payload },
+      core,
+    }),
+    /required Build job did not succeed/,
+  )
+
+  const retryCiMock = createStatefulGithubMock({
+    compareResponses: { [`${COMMIT_SHA}...main`]: 'identical' },
+    workflowRuns: [
+      {
+        id: 802,
+        event: 'workflow_dispatch',
+        head_branch: 'main',
+        head_sha: COMMIT_SHA,
+        status: 'completed',
+        conclusion: 'success',
+        head_repository: { id: 1001 },
+      },
+      {
+        id: 801,
+        event: 'push',
+        head_branch: 'main',
+        head_sha: COMMIT_SHA,
+        status: 'completed',
+        conclusion: 'failure',
+        head_repository: { id: 1001 },
+      },
+    ],
+    workflowRunJobs: {
+      802: [
+        { name: 'Lint', conclusion: 'success' },
+        { name: 'Build', conclusion: 'success' },
+      ],
+    },
+  })
+  assert.deepEqual(
+    await evaluatePreviewGate({
+      github: retryCiMock.github,
+      context: { eventName: 'workflow_dispatch', ref: MAIN_REF, sha: COMMIT_SHA, repo, payload },
+      core,
+    }),
+    { shouldPublish: true, targetSha: COMMIT_SHA },
+  )
 
   const wrongCaseBranch = await evaluatePreviewGate({
-    github: mock.github,
+    github: successMock.github,
     context: {
       eventName: 'workflow_run',
       repo,
       payload: {
+        ...payload,
         workflow_run: {
-          id: 42,
+          id: 501,
           event: 'push',
           head_branch: 'Main',
           conclusion: 'success',
           head_sha: COMMIT_SHA,
+          head_repository: { id: 1001 },
         },
       },
     },
     core,
   })
   assert.deepEqual(wrongCaseBranch, { shouldPublish: false, targetSha: '' })
+
+  const forkRun = await evaluatePreviewGate({
+    github: successMock.github,
+    context: {
+      eventName: 'workflow_run',
+      repo,
+      payload: {
+        ...payload,
+        workflow_run: {
+          id: 501,
+          event: 'push',
+          head_branch: 'main',
+          conclusion: 'success',
+          head_sha: COMMIT_SHA,
+          head_repository: { id: 9999 },
+        },
+      },
+    },
+    core,
+  })
+  assert.deepEqual(forkRun, { shouldPublish: false, targetSha: '' })
+
+  const docsOnlyRun = await evaluatePreviewGate({
+    github: docsOnlyCiMock.github,
+    context: {
+      eventName: 'workflow_run',
+      repo,
+      payload: {
+        ...payload,
+        workflow_run: {
+          id: 801,
+          event: 'push',
+          head_branch: 'main',
+          conclusion: 'success',
+          head_sha: COMMIT_SHA,
+          head_repository: { id: 1001 },
+        },
+      },
+    },
+    core,
+  })
+  assert.deepEqual(docsOnlyRun, { shouldPublish: false, targetSha: '' })
+
+  const validRun = await evaluatePreviewGate({
+    github: successMock.github,
+    context: {
+      eventName: 'workflow_run',
+      repo,
+      payload: {
+        ...payload,
+        workflow_run: {
+          id: 501,
+          event: 'push',
+          head_branch: 'main',
+          conclusion: 'success',
+          head_sha: COMMIT_SHA,
+          head_repository: { id: 1001 },
+        },
+      },
+    },
+    core,
+  })
+  assert.deepEqual(validRun, { shouldPublish: true, targetSha: COMMIT_SHA })
+})
+
+test('preview-release workflow gate delegates to evaluatePreviewGate on trusted main checkout and drops unused export', () => {
+  const workflow = readFileSync(new URL('../workflows/preview-release.yml', import.meta.url), 'utf8')
+  const gateSection = workflow.slice(workflow.indexOf('  gate:'), workflow.indexOf('  publish:'))
+
+  assert.match(gateSection, /uses:\s*actions\/checkout@v4/)
+  assert.match(gateSection, /ref:\s*main/)
+  assert.match(gateSection, /persist-credentials:\s*false/)
+  assert.match(gateSection, /evaluatePreviewGate/)
+  assert.doesNotMatch(gateSection, /compareCommitsWithBasehead/)
+  assert.equal('MAX_CHANGELOG_COMMITS' in previewReleaseModule, false)
 })
 
 test('verifyPreviewCommitAncestry rejects tag-404 contradiction with existing published release', async () => {

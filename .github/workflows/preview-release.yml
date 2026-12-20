@@ -32,59 +32,21 @@ jobs:
       should_publish: ${{ steps.gate.outputs.should_publish }}
       target_sha: ${{ steps.gate.outputs.target_sha }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
       - name: Evaluate Publish Eligibility
         id: gate
         uses: actions/github-script@v8
         with:
           script: |
-            const SHA_RE = /^[0-9a-f]{40}$/i
-            const assertOnMain = async (sha) => {
-              if (!SHA_RE.test(sha ?? ''))
-                throw new Error(`Invalid commit SHA: "${sha ?? ''}"`)
-              const compare = await github.rest.repos.compareCommitsWithBasehead({
-                ...context.repo,
-                basehead: `${sha}...main`,
-              })
-              const status = compare.data?.status
-              if (status !== 'identical' && status !== 'ahead')
-                throw new Error(`Refusing commit ${sha}: not an ancestor of main (compare status: ${status ?? 'unknown'}).`)
-            }
-
-            if (context.eventName === 'workflow_dispatch') {
-              if (context.ref !== 'refs/heads/main') {
-                core.setFailed(`Preview Release can only be manually dispatched from refs/heads/main (got "${context.ref ?? ''}").`)
-                return
-              }
-              await assertOnMain(context.sha)
-              core.setOutput('should_publish', 'true')
-              core.setOutput('target_sha', context.sha)
-              return
-            }
-
-            const run = context.payload.workflow_run
-            if (run.event !== 'push' || run.head_branch !== 'main' || run.conclusion !== 'success') {
-              core.info('Triggering CI run is not a successful push on main; skipping preview release.')
-              core.setOutput('should_publish', 'false')
-              core.setOutput('target_sha', '')
-              return
-            }
-
-            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-              ...context.repo,
-              run_id: run.id,
-              per_page: 100,
-            })
-            const buildSucceeded = jobs.some(job => job.name === 'Build' && job.conclusion === 'success')
-            if (!buildSucceeded) {
-              core.info('CI Build job did not succeed (likely docs-only change); skipping preview release before entering publish queue.')
-              core.setOutput('should_publish', 'false')
-              core.setOutput('target_sha', '')
-              return
-            }
-
-            await assertOnMain(run.head_sha)
-            core.setOutput('should_publish', 'true')
-            core.setOutput('target_sha', run.head_sha)
+            const { pathToFileURL } = require('node:url')
+            const { evaluatePreviewGate } = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/publish-preview-release.mjs`).href)
+            const result = await evaluatePreviewGate({ github, context, core })
+            core.setOutput('should_publish', String(result.shouldPublish))
+            core.setOutput('target_sha', result.targetSha)
 
   publish:
     name: Publish Preview Release

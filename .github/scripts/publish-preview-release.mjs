@@ -9,7 +9,8 @@ export const PREVIEW_TAG = 'preview'
 export const MAIN_REF = 'refs/heads/main'
 export const USERSCRIPT_FILENAME = '115master.user.js'
 export const META_FILENAME = '115master.meta.js'
-export const MAX_CHANGELOG_COMMITS = 20
+const MAX_CHANGELOG_COMMITS = 20
+const CI_WORKFLOW_FILE = 'ci.yml'
 
 const USERSCRIPT_BLOCK_RE = /\/\/ ==UserScript==[\s\S]*?\/\/ ==\/UserScript==/
 const STABLE_TAG_RE = /^v\d+\.\d+\.\d+$/
@@ -295,6 +296,20 @@ export async function assertCommitOnMain({ github, repo, targetSha }) {
   }
 }
 
+function isMainCiWorkflowRun(run, { targetSha, repositoryId }) {
+  if (!run)
+    return false
+  if (run.head_sha?.toLowerCase() !== targetSha.toLowerCase())
+    return false
+  if (run.head_branch !== 'main')
+    return false
+  if (run.event !== 'push' && run.event !== 'workflow_dispatch')
+    return false
+  if (run.head_repository && repositoryId && run.head_repository.id !== repositoryId)
+    return false
+  return true
+}
+
 export async function evaluatePreviewGate({ github, context, core }) {
   if (context.eventName === 'workflow_dispatch') {
     if (context.ref !== MAIN_REF) {
@@ -304,8 +319,46 @@ export async function evaluatePreviewGate({ github, context, core }) {
     }
     const targetSha = context.sha
     await assertCommitOnMain({ github, repo: context.repo, targetSha })
-    core.info(`Manual preview release dispatch accepted on ${MAIN_REF} (${targetSha}).`)
-    return { shouldPublish: true, targetSha }
+
+    const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
+      ...context.repo,
+      workflow_id: CI_WORKFLOW_FILE,
+      head_sha: targetSha,
+      per_page: 100,
+    })
+    const repositoryId = context.payload?.repository?.id
+    const mainRuns = runs.filter(run => isMainCiWorkflowRun(run, { targetSha, repositoryId }))
+    if (mainRuns.length === 0) {
+      throw new Error(
+        `Refusing manual preview release for ${targetSha}: no CI workflow run found on main.`,
+      )
+    }
+
+    const successfulRuns = mainRuns.filter(
+      run => run.conclusion === 'success' && (!run.status || run.status === 'completed'),
+    )
+    if (successfulRuns.length === 0) {
+      const latest = mainRuns[0]
+      throw new Error(
+        `Refusing manual preview release for ${targetSha}: no successful CI workflow run found on main (latest run #${latest.id ?? 'unknown'}: status=${latest.status ?? 'unknown'}, conclusion=${latest.conclusion ?? 'none'}).`,
+      )
+    }
+
+    for (const run of successfulRuns) {
+      const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+        ...context.repo,
+        run_id: run.id,
+        per_page: 100,
+      })
+      if (shouldPublishFromCiJobs(jobs)) {
+        core.info(`Manual preview release dispatch accepted on ${MAIN_REF} (${targetSha}) via CI run #${run.id}.`)
+        return { shouldPublish: true, targetSha }
+      }
+    }
+
+    throw new Error(
+      `Refusing manual preview release for ${targetSha}: CI workflow run succeeded on main, but required Build job did not succeed (likely docs-only change).`,
+    )
   }
 
   const workflowRun = context.payload?.workflow_run

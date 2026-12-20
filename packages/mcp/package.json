@@ -53,6 +53,7 @@
     "@vitejs/plugin-vue-jsx": "5.1.6",
     "daisyui": "^5.6.16",
     "esbuild": "^0.27.0",
+    "jsdom": "^29.1.1",
     "tailwindcss": "4.3.1",
     "typescript": "^5.7.3",
     "vite": "8.3.6",

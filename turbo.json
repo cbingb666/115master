@@ -86,6 +86,29 @@
       "inputs": ["$TURBO_DEFAULT$"],
       "outputLogs": "errors-only"
     },
+    "@115master/demuxer#test": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/monkey/dev/mock/public/mock-assets/demo.mp4",
+        "$TURBO_ROOT$/apps/monkey/dev/mock/public/mock-assets/liquid-spectrum-360p-0.mpegts",
+        "$TURBO_ROOT$/apps/monkey/src/utils/clipper/__tests__/fixtures/timeline/segment-00.mpegts"
+      ],
+      "outputLogs": "errors-only"
+    },
+    "@115master/monkey#test": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.github/scripts/cdn-vendor.sh",
+        "$TURBO_ROOT$/.github/ISSUE_TEMPLATE/movie_code_error.yml",
+        "$TURBO_ROOT$/eslint.config.js",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/apps/*/package.json",
+        "$TURBO_ROOT$/packages/*/package.json"
+      ],
+      "outputLogs": "errors-only"
+    },
     "@115master/mcp#test": {
       "dependsOn": ["build"],
       "inputs": ["$TURBO_DEFAULT$"],
@@ -133,6 +156,29 @@
     "test:coverage": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": ["coverage/**"]
+    },
+    "@115master/demuxer#test:coverage": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/monkey/dev/mock/public/mock-assets/demo.mp4",
+        "$TURBO_ROOT$/apps/monkey/dev/mock/public/mock-assets/liquid-spectrum-360p-0.mpegts",
+        "$TURBO_ROOT$/apps/monkey/src/utils/clipper/__tests__/fixtures/timeline/segment-00.mpegts"
+      ],
+      "outputs": ["coverage/**"]
+    },
+    "@115master/monkey#test:coverage": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.github/scripts/cdn-vendor.sh",
+        "$TURBO_ROOT$/.github/ISSUE_TEMPLATE/movie_code_error.yml",
+        "$TURBO_ROOT$/eslint.config.js",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/apps/*/package.json",
+        "$TURBO_ROOT$/packages/*/package.json"
+      ],
       "outputs": ["coverage/**"]
     },
     "lint": {
