@@ -262,3 +262,19 @@ it('长廊只在授权悬停满 550 ms 后取转码流，Esc 中止并还焦，�
   expect(mocks.loadVideoThumbnailSources).toHaveBeenCalledTimes(3)
   expect(onPreviewChange.mock.calls.map(call => call[0])).toEqual(['hover', undefined, 'manual', undefined, 'manual'])
 })
+
+it('卡片快览只在拖动时阻止单指惯性滚动，取消后释放', async () => {
+  const { cover } = mount()
+  pointer(cover, 'pointerenter', 25)
+  const control = await slider()
+  function move() {
+    const event = Object.assign(new Event('touchmove', { bubbles: true, cancelable: true }), { touches: [{}] })
+    control.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  expect(move()).toBe(false)
+  control.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', pointerId: 1, isPrimary: true, clientX: 40 }))
+  expect(move()).toBe(true)
+  document.dispatchEvent(new PointerEvent('pointercancel', { pointerType: 'touch', pointerId: 1 }))
+  expect(move()).toBe(false)
+})
