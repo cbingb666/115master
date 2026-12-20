@@ -25,12 +25,13 @@ try {
       return route.continue()
 
     const [, , kind, file] = url.pathname.split('/')
+    const single = kind === 'single' || kind === 'length-only'
     const range = route.request().headers().range
     requests.push({ kind, file, range })
     if (file === 'master')
       return route.fulfill({ body: master })
     if (file === 'video.m3u8') {
-      const path = kind === 'single' ? new URL('liquid-spectrum-360p.m3u8', assets) : new URL(file, fixtures)
+      const path = single ? new URL('liquid-spectrum-360p.m3u8', assets) : new URL(file, fixtures)
       return route.fulfill({ body: await readFile(path) })
     }
     if (kind === 'full')
@@ -42,17 +43,19 @@ try {
     if (kind === 'partial' && file === 'segment-01.mpegts')
       return route.fulfill({ status: 503, body: 'Unavailable' })
     assert.match(file, /^(?:segment-0[0-2]|liquid-spectrum-360p-0)\.mpegts$/)
-    const body = await readFile(new URL(file, kind === 'single' ? assets : fixtures))
+    const body = await readFile(new URL(file, single ? assets : fixtures))
     const [, a, b] = range.match(/^bytes=(\d+)-(\d+)$/)
     const end = Math.min(Number(b), body.length - 1)
     return route.fulfill({
       status: 206,
-      headers: { 'Content-Range': `bytes ${a}-${end}/${body.length}` },
+      headers: kind === 'length-only'
+        ? { 'Content-Length': String(end - Number(a) + 1) }
+        : { 'Content-Range': `bytes ${a}-${end}/${body.length}` },
       body: body.subarray(Number(a), end + 1),
     })
   })
   await page.goto(origin)
-  for (const kind of ['multi', 'single', 'partial', 'broken-start', 'full', 'shift', 'revoke']) {
+  for (const kind of ['multi', 'single', 'length-only', 'partial', 'broken-start', 'full', 'shift', 'revoke']) {
     const result = await page.evaluate(async ({ base, kind }) => {
       const { createGalleryScheduler } = await import(`${base}index.ts`)
       const counts = []
@@ -84,10 +87,12 @@ try {
     }, { base, kind })
     console.log(JSON.stringify({ kind, result, requests }))
     assert.equal(result.first.reserved + result.extra.reserved, 0)
-    if (kind === 'multi' || kind === 'single') {
+    if (kind === 'multi' || kind === 'single' || kind === 'length-only') {
       assert.deepEqual(result.counts, [1, 2, 3, 4, 5])
       assert.deepEqual(result.times, kind === 'multi' ? [1.2, 2, 2.9, 3.8, 4.6] : [1.6, 2.8, 4, 5.2, 6.4])
       assert.equal(requests.length, kind === 'multi' ? 5 : 4)
+      if (kind === 'length-only')
+        assert.deepEqual(requests.slice(2).map(request => request.range), ['bytes=0-385023', 'bytes=385024-770047'])
     }
     else if (kind === 'partial') {
       assert.equal(result.status, 'failed')

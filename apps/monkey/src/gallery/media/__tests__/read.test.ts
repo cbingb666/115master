@@ -31,11 +31,25 @@ describe('长廊自动限读', () => {
     [206, 'bytes 0-9/100', 10],
     [206, 'bytes 0-9/*', 10],
     [206, 'bytes 0-9/10', 9],
-  ] as const)('拒绝 %s %s 声明长度 %i 时未读正文', async (status, contentRange, length) => {
+    [206, '', 10],
+    [200, null, 10],
+    [206, null, null],
+    [206, null, 0],
+    [206, null, 385025],
+    [206, null, '1e1'],
+    [206, null, 10, 'gzip'],
+  ] as const)('拒绝 %s %s 声明长度 %s 时未读正文', async (status, contentRange, length, encoding?: string) => {
     const cancel = vi.fn()
     const body = new ReadableStream({ cancel }, { highWaterMark: 0 })
     const read = vi.spyOn(body, 'getReader')
-    vi.stubGlobal('fetch', async () => new Response(body, { status, headers: { 'Content-Range': contentRange, 'Content-Length': String(length) } }))
+    const headers = new Headers()
+    if (contentRange !== null)
+      headers.set('Content-Range', contentRange)
+    if (length !== null)
+      headers.set('Content-Length', String(length))
+    if (encoding)
+      headers.set('Content-Encoding', encoding)
+    vi.stubGlobal('fetch', async () => new Response(body, { status, headers }))
     const budget = new GalleryBudget()
     await expect(new GalleryPool().read(segment, budget, 'one', signal)).rejects.toThrow()
     expect(read).not.toHaveBeenCalled()
@@ -223,13 +237,16 @@ it('读满后等待结束时离屏，立即取消并释放读取器', async () =
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it('206 未声明 Content-Length 时仍严格核对 Content-Range 和实收长度', async () => {
+it.each([
+  ['Content-Range', 'bytes 0-9/10'],
+  ['Content-Length', '10'],
+])('206 仅可读 %s 时仍核对末块实收长度', async (header, value) => {
   const fetcher = vi.fn()
   vi.stubGlobal('fetch', fetcher)
   const pool = new GalleryPool()
   const budget = new GalleryBudget()
   for (const size of [10, 9, 11]) {
-    fetcher.mockResolvedValueOnce(new Response(new Uint8Array(size), { status: 206, headers: { 'Content-Range': 'bytes 0-9/10' } }))
+    fetcher.mockResolvedValueOnce(new Response(new Uint8Array(size), { status: 206, headers: { [header]: value } }))
     const read = pool.read(segment, budget, 'video', signal)
     if (size === 10)
       expect((await read).bytes).toHaveLength(size)
@@ -237,4 +254,5 @@ it('206 未声明 Content-Length 时仍严格核对 Content-Range 和实收长�
       await expect(read).rejects.toThrow('length')
   }
   expect(budget.received).toBe(30)
+  expect(budget.reserved).toBe(0)
 })
