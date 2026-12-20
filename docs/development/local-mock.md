@@ -24,9 +24,19 @@
 
 ## 验证页面
 
-视频深链为 `/#/video/mock-video`。打开 `/#/video/mock-tide`，向下滚动可查看同名 NFO 中的影片资料和配图。开发服务运行后，执行 `pnpm --filter @115master/monkey verify:mock` 重跑浏览器冒烟检查。可在命令后追加服务 URL；系统 Chromium 可通过 `CHROME_PATH` 指定。
+视频深链为 `/#/video/mock-video`。打开 `/#/video/mock-tide`，向下滚动可查看同名 NFO 中的影片资料和配图。开发服务运行后，执行 `pnpm --filter @115master/monkey verify:mock` 重跑浏览器冒烟检查，或通过 `.agents/skills/verify-115master/scripts/verify.sh SCENARIO URL` 运行对应场景。可在 `verify:mock` 后追加服务 URL，指定 `--case SCENARIO` 选择场景，指定 `--output-dir PATH` 保存截图和 ARIA 快照；系统 Chromium 可通过 `CHROME_PATH` 指定。
 
-用 `--case organize-files` 单独验证新建、重命名、回收站还原和移动。用 `--case preview-media` 单独验证图片、NFO、字幕预览及播放器。指定 `--output-dir PATH` 可将场景截图和 ARIA 快照保存到该目录。
+`verify:mock` 支持以下 6 个自动化场景（默认 `all`），`verify.sh` 在此基础上额外提供 `browse` 场景：
+
+| 场景              | 适用命令                            | 验证范围                                                                                       |
+| ----------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `all`             | `verify:mock`（默认）、`verify.sh`  | 完整冒烟检查，覆盖快捷入口排序、文件整理、偏好设置、离线与上传任务、分页排序搜索、标签与回收站、媒体预览及五种 `?scenario=` 场景 |
+| `organize-files`  | `verify:mock`、`verify.sh`          | 新建、最近创建排序、重命名、删除、回收站还原和移动                                             |
+| `preview-media`   | `verify:mock`、`verify.sh`          | 图片、NFO、字幕预览、评论时间跳转及播放器                                                      |
+| `preferences`     | `verify:mock`、`verify.sh`          | 偏好设置开关、帮助文案、刷新持久化、影片外部源及窄屏账号入口                                   |
+| `shortcut-sort`   | `verify:mock`、`verify.sh`          | 快捷入口拖拽排序、Esc 取消及键盘排序                                                           |
+| `recent-playback` | `verify:mock`、`verify.sh`          | 最近播放列表、快览、多选、翻页、搜索、定位及异常状态                                           |
+| `browse`          | 仅 `verify.sh`                      | 打开首页、进入目录、刷新深链和返回全部文件，并保存截图与 ARIA 快照                             |
 
 在 `视频与字幕` 下的 `多格式样例` 中打开 `潮汐来信.nfo`，可查看影片详情、放大同目录海报和剧照，或切换到原文。打开 `发行说明.NFO` 可以检查纯文本预览。
 
@@ -36,7 +46,7 @@
 
 在 Space 侧栏或手机菜单中打开**最近播放**，也可直达 `/#/drive/recent`。首次进入才创建虚构的自然影集。视频共用仓库的 `video/demo.mp4`，封面来自 `video/public/film/covers`。
 
-在地址的 `#` 前加 `?recent=verify` 可检查使用 Web 历史字段直接展示整页记录。切换文件浏览的加载方式可验证分页或滚动追加。加 `?recent=page-error` 可测试第二页失败后重试。把值换成 `empty`、`hidden`、`disabled`、`expired`、`unknown`、`denied` 或 `limited`，分别检查空列表、记录隐藏、记录关闭、登录失效、开关未知、无权查看和首次限流。
+在地址的 `#` 前加 `?recent=verify` 可检查使用 Web 历史字段直接展示整页记录。切换文件浏览的加载方式可验证分页或滚动追加。加 `?recent=page-error` 可测试第二页失败后重试，加 `?recent=delete-error` 可测试删除播放记录失败。把值换成 `empty`、`hidden`、`disabled`、`expired`、`unknown`、`denied` 或 `limited`，分别检查空列表、记录隐藏、记录关闭、登录失效、开关未知、无权查看和首次限流。
 
 运行 `.agents/skills/verify-115master/scripts/verify.sh recent-playback http://127.0.0.1:5262`，将端口替换为本工作树的监听端口。模拟数据只用于页面交互验证。登录后的视频历史字段、隐私开关适用范围、分页顺序、文件关联及跨端断点仍需核实。
 

@@ -102,7 +102,7 @@ pnpm analyze          # 构建分析
 
 5. **将生成的 changeset 文件与代码一起提交**
 
-> **Note**: `pnpm version-packages`（消费 changesets、更新版本号和 CHANGELOG）由发布工作流自动处理，无需手动运行：[Release workflow](.github/workflows/release.yml) 负责用户脚本等非 MCP 包（通过 `--ignore @115master/mcp` 显式跳过 MCP）；`@115master/mcp` 由独立的 [Release MCP workflow](.github/workflows/release-mcp.yml) 消费 changeset、升版并发布至 npm。
+> **Note**: `pnpm version-packages`（消费 changesets、更新版本号和 CHANGELOG）由发布工作流自动处理，无需手动运行：[Release workflow](.github/workflows/release.yml) 负责用户脚本等非 MCP 包（通过 `--ignore @115master/mcp` 与 `--ignore @115master/playwright115` 显式跳过 MCP 和内部测试包 `@115master/playwright115`）；`@115master/mcp` 由独立的 [Release MCP workflow](.github/workflows/release-mcp.yml) 消费 changeset、升版并发布至 npm。
 
 ## 提交 Pull Request
 
