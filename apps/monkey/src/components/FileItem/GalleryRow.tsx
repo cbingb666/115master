@@ -295,6 +295,45 @@ export default defineComponent({
       )
     }
 
+    function filmInfo() {
+      const { gallery } = props
+      const { title, year, source, genres } = gallery
+      const rating = filmRating(gallery.rating)
+      const heading = title || year || source
+      if (!heading && !gallery.actors?.length && !genres?.length && !rating)
+        return
+      return (
+        <div class="gallery-film" role="group" aria-label="影片信息">
+          {!!heading && (
+            <div class="gallery-head">
+              {title && <span class="truncate" title={gallery.plot || title}>{title}</span>}
+              {!!year && <small>{year}</small>}
+              {source && <small class="gallery-source">{source}</small>}
+            </div>
+          )}
+          <div class="gallery-details">
+            <div class="gallery-badges">
+              {gallery.actors?.map(({ name, src }) => {
+                const url = src || avatars.value[name]
+                return (
+                  <span key={name} title={name} class="max-w-28">
+                    {url && !failedCover.value.includes(url)
+                      ? <img alt={name} src={url} draggable={false} class="size-6 shrink-0 rounded-full object-cover object-top" onError={() => failedCover.value = [...failedCover.value, url]} />
+                      : <span class="bg-base-content/10 grid size-6 shrink-0 place-items-center rounded-full" aria-hidden="true">{Array.from(name)[0]}</span>}
+                    <span class="truncate">{name}</span>
+                  </span>
+                )
+              })}
+            </div>
+            <div class="gallery-facts ui-text-muted">
+              {!!genres?.length && <span>{genres.join(' / ')}</span>}
+              {rating && <span class="gallery-rating" title="影片评分（只读）">{rating}</span>}
+            </div>
+          </div>
+        </div>
+      )
+    }
+
     function badges() {
       const { data } = props
       const score = normalizeFileScore(data.score)
@@ -313,17 +352,6 @@ export default defineComponent({
             </span>
           )}
           {score > 0 && <span title={`个人评分 ${score} 星`}><FileRating score={score} size="xs" /></span>}
-          {props.gallery.actors?.map(({ name, src }) => {
-            const url = src || avatars.value[name]
-            return (
-              <span key={name} title={name} class="max-w-28">
-                {url && !failedCover.value.includes(url)
-                  ? <img alt={name} src={url} draggable={false} class="size-6 shrink-0 rounded-full object-cover object-top" onError={() => failedCover.value = [...failedCover.value, url]} />
-                  : <span class="bg-base-content/10 grid size-6 shrink-0 place-items-center rounded-full" aria-hidden="true">{Array.from(name)[0]}</span>}
-                <span class="truncate">{name}</span>
-              </span>
-            )
-          })}
           {!props.pathSelect && data.fl?.map(tag => (
             <FileTag
               key={tag.id}
@@ -336,6 +364,7 @@ export default defineComponent({
               {tag.name}
             </FileTag>
           ))}
+          {slots.badges?.()}
         </div>
       )
     }
@@ -343,7 +372,6 @@ export default defineComponent({
     return () => {
       const { data, gallery } = props
       const src = cover.value
-      const rating = filmRating(gallery.rating)
       const duration = data.play_long > 0 ? format.durationFromSeconds(data.play_long) : undefined
       const size = Number(data.s) > 0 ? format.fileSize(Number(data.s)) : undefined
       const name = filename.value
@@ -375,35 +403,24 @@ export default defineComponent({
                 )
               : <FileKindIcon data={data} />)}
           <div class="gallery-info">
-            {slots.name({
-              content: (
-                <>
-                  <span class="gallery-head">
-                    {film ? <span class="truncate" title={gallery.plot || film}>{film}</span> : displayedName}
-                    {film && !!gallery.year && <small>{gallery.year}</small>}
-                    {gallery.source && <small class="gallery-source">{gallery.source}</small>}
+            {filmInfo()}
+            <div class="gallery-file" role="group" aria-label="文件信息">
+              {slots.name({ content: film ? displayedName : <span class="gallery-head">{displayedName}</span> })}
+              {badges()}
+              <div class="gallery-facts ui-text-muted">
+                {(duration || gallery.dimensions || size) && (
+                  <span class="gallery-media">{[duration, gallery.dimensions, size].filter(Boolean).join(' · ')}</span>
+                )}
+                {!!data.t && <span class="gallery-date" title={format.dateTime(data.t)}>{`创建于 ${format.recentDateTime(data.t)}`}</span>}
+                {data.current_time > 0 && duration && (
+                  <span class="sr-only">
+                    已观看
+                    {format.durationFromSeconds(data.current_time)}
                   </span>
-                  {film && displayedName}
-                </>
-              ),
-            })}
-            {badges()}
-            {slots.badges?.()}
-            <div class="gallery-facts ui-text-muted">
-              {gallery.genres?.length ? <span class="max-w-[45%] truncate">{gallery.genres.join(' / ')}</span> : null}
-              {rating && <span class="gallery-rating" title="影片评分（只读）">{rating}</span>}
-              {(duration || gallery.dimensions || size) && (
-                <span class="gallery-media">{[duration, gallery.dimensions, size].filter(Boolean).join(' · ')}</span>
-              )}
-              {!!data.t && <span class="gallery-date" title={format.dateTime(data.t)}>{`创建于 ${format.recentDateTime(data.t)}`}</span>}
-              {data.current_time > 0 && duration && (
-                <span class="sr-only">
-                  已观看
-                  {format.durationFromSeconds(data.current_time)}
-                </span>
-              )}
-              {untranscoded && <span>未转码</span>}
-              {slots.status()}
+                )}
+                {untranscoded && <span>未转码</span>}
+                {slots.status()}
+              </div>
             </div>
           </div>
           {warning()}
