@@ -1,19 +1,14 @@
-import { createGlobalState } from '@vueuse/core'
-import { onScopeDispose, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { userSettings } from '@/utils/userSettings'
 
 export type { PlayerPreferences } from '@/utils/playerPreferences'
 
-const useState = createGlobalState(() => {
-  const preferences = ref(userSettings.value.player)
-  const stop = userSettings.watch('player', (_, value) => preferences.value = value)
-  onScopeDispose(stop)
-  // 播放器直接修改音量、字幕和快捷键等嵌套字段，整组交给统一偏好存储。
-  watch(preferences, value => userSettings.value.player = value, { deep: true, flush: 'sync' })
-  return preferences
-})
+/** 在模块初始化时注册，避免全局 watch 持有首个调用组件的实例。 */
+const preferences = ref(userSettings.value.player)
+userSettings.watch('player', (_, value) => preferences.value = value)
+watch(preferences, value => userSettings.value.player = value, { deep: true, flush: 'sync' })
 
 /** 同一应用实例内共享的播放器偏好。 */
 export function usePlayerPreferences() {
-  return useState()
+  return preferences
 }
