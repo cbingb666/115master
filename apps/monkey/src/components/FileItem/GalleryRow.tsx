@@ -99,10 +99,11 @@ export default defineComponent({
     })
     const selection = computed(() => `${props.checked ? '取消选择' : '选择'} ${props.data.n}`)
 
-    watch([strip, () => inline.value.length], ([element]) => {
+    watch([strip, inline], ([element], [previous]) => {
       if (press.value && !press.value.target.isConnected)
         endPress()
-      if (element && props.gallery.scrollLeft)
+      // 仅在图带挂载时恢复位置，避免按压或补图时用旧快照覆盖手动滚动。
+      if (element && element !== previous && props.gallery.scrollLeft)
         element.scrollLeft = props.gallery.scrollLeft
     }, { flush: 'post' })
 
@@ -169,7 +170,12 @@ export default defineComponent({
       holdRetry()
       if (retryPrefix.value !== undefined)
         return
+      /** 补图占位会让浏览器重新吸附，只在插入占位时保持按钮的当前位置。 */
+      const element = strip.value
+      const left = element?.scrollLeft
       retryPrefix.value = inline.value.map(item => item.id)
+      if (element && left)
+        void nextTick(() => { element.scrollLeft = left })
       retrying.value = true
       try {
         await props.gallery.onRetry?.()
@@ -258,7 +264,7 @@ export default defineComponent({
           onScroll={event => gallery.onScroll?.((event.currentTarget as HTMLElement).scrollLeft)}
         >
           {tiles}
-          {Array.from({ length: waiting }, (_, i) => <span key={i} class="skeleton" aria-hidden="true" />)}
+          {Array.from({ length: waiting }, (_, i) => <span key={visible.length + i} class="skeleton" aria-hidden="true" />)}
           {gallery.incomplete && visible.length < 5 && <span>还有更多</span>}
         </div>
       )

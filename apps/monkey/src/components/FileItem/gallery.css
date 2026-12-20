@@ -237,10 +237,10 @@
   aspect-ratio: 16 / 9;
   border-radius: 6px;
   overflow: hidden;
+  scroll-snap-align: start;
 }
 
 [data-gallery-picture] {
-  scroll-snap-align: start;
   cursor: pointer;
   color: white;
 }
