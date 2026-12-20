@@ -9,7 +9,7 @@ import { createLocalizedModalService } from '@/app/modal'
 import { router } from '@/app/router'
 import { fileListScrollingKey } from '@/components/FileList/scrolling'
 import { useSmartVideoCover } from '@/hooks/useVideoCover'
-import RecentVideo from '@/pages/recent/RecentVideo'
+import RecentVideo, { recentGalleryFile } from '@/pages/recent/RecentVideo'
 import { prepareVideoIntent } from '@/pages/video/data/videoOpenIntent'
 import { actressFaceDB } from '@/utils/actressFaceDB'
 import { userSettings } from '@/utils/userSettings'
@@ -131,7 +131,7 @@ function mountItem(options: {
   return root
 }
 
-function mountRecent() {
+function mountRecent(gallery?: GalleryRowData) {
   const props = reactive({
     item: { eventId: 'history', name: 'sample.mp4', pickCode: 'sample', duration: 100, sha1: 'sha', tags: [], cover: '/cover.jpg' },
     previewScope: '/recent',
@@ -147,7 +147,14 @@ function mountRecent() {
   const open = vi.fn()
   const actions = { open, onPick: vi.fn(), onMenu: vi.fn() }
   const app = createApp(() => h(Host, null, {
-    default: () => h(RecentVideo, { ...props, ...actions }),
+    default: () => h(RecentVideo, {
+      ...props,
+      ...actions,
+      item: gallery ? { ...props.item, starred: true, score: 3 } : props.item,
+      gallery,
+      galleryFile: gallery && recentGalleryFile(props.item),
+      resolvedTags: gallery && [{ id: 'tag', name: '待看' }],
+    }),
   }))
   app.provide(fileListScrollingKey, scrolling)
   app.mount(root)
@@ -744,6 +751,47 @@ describe('长廊', () => {
     fl: [{ id: 'tag', name: '海边' }],
   } as Share.Entity.FilesItem
   const pictures = Array.from({ length: 7 }, (_, i) => ({ id: String(i), src: `blob:image-${i}` }))
+
+  it.each(['潮声', undefined])('片名为 %s 时，影片和文件各自成组，文件名只显示文件名', (title) => {
+    const gallery = {
+      title,
+      year: 2025,
+      source: 'NFO',
+      actors: [{ name: '林舟', src: portrait }],
+      genres: ['纪录片'],
+      rating: { name: 'IMDb', value: 8, max: 10 },
+      dimensions: '3840×2160',
+    }
+    const root = mountItem({ viewType: 'gallery', data, gallery })
+    expect(root.querySelector('[data-gallery-name]')?.textContent).toBe('Coast.2160p')
+    const film = root.querySelector('[role="group"][aria-label="影片信息"]')
+    const file = root.querySelector('[role="group"][aria-label="文件信息"]')
+    if (title)
+      expect(film?.textContent).toContain(title)
+    for (const text of ['2025', 'NFO', '林舟', '纪录片', 'IMDb 8/10'])
+      expect(film?.textContent).toContain(text)
+    expect(film?.querySelector('img[alt="林舟"]')).toBeTruthy()
+    expect(film?.textContent).not.toContain('Coast')
+    expect(file?.textContent).not.toContain('IMDb')
+    expect(file?.textContent).toContain('Coast.2160p')
+    expect(file?.textContent).toContain('3840×2160')
+    expect(file?.querySelector('[data-file-tag]')?.textContent).toBe('海边')
+    expect(file?.querySelector('[data-file-rating]')?.getAttribute('aria-label')).toContain('4 星')
+  })
+
+  it('没有影片资料时只展示文件信息', () => {
+    const root = mountItem({ viewType: 'gallery', data })
+    expect(root.querySelector('[aria-label="影片信息"]')).toBeNull()
+    expect(root.querySelector('[aria-label="文件信息"]')?.textContent).toContain('Coast.2160p')
+  })
+
+  it('最近播放的收藏、星级和标签属于文件', () => {
+    const { root } = mountRecent({ title: '潮声' })
+    const file = root.querySelector('[aria-label="文件信息"]')
+    expect(file?.textContent).toContain('已收藏')
+    expect(file?.querySelector('[data-file-rating]')?.getAttribute('aria-label')).toContain('3 星')
+    expect(file?.querySelector('[data-file-tag]')?.textContent).toBe('待看')
+  })
 
   it('隐藏最后一级扩展名，追加同名文件后整组恢复，目录和点文件保留', () => {
     const names = ['Coast.zh.srt', 'Coast.en.srt', '.env', 'coast.zh.ass'].map((n, i) => ({ ...data, n, fid: String(i) }))
