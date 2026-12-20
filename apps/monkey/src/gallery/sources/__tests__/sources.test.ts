@@ -4,6 +4,7 @@ import type { GalleryRead, GalleryRequest, SourceOptions } from '..'
 import type { GalleryPreferences, GallerySite } from '../../preferences'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createGallerySources } from '..'
+import { createGalleryScheduler } from '../../media'
 
 const db: GallerySite = { name: 'JavDB', origin: 'https://db.example.test', images: ['https://img.example.test'] }
 const bus: GallerySite = { name: 'JavBus', origin: 'https://bus.example.test', images: ['https://bus.example.test'] }
@@ -269,6 +270,92 @@ it('每请求限 5 秒，主动暂停不计，迟到结果不能替查', async (
   expect(signal?.aborted).toBe(true)
   expect((await pending).meta.status).toBe('unavailable')
   expect(read).toHaveBeenCalledTimes(1)
+})
+
+it('降档接替未结算的 NFO，旧请求退出前保留预留和槽位，升档后自动完成', async () => {
+  vi.useFakeTimers()
+  const xml = '<movie><title>海岸</title></movie>'
+  const { source } = setup({ nfo: true }, [video, file('3', 'movie.nfo', text.encode(xml).length)])
+  const address = JSON.stringify({ state: true, file_url: 'https://dl.115cdn.net/example' })
+  let finish!: (response: Response) => void
+  const fetcher = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(address))
+    .mockImplementationOnce(() => new Promise(resolve => finish = resolve))
+    .mockResolvedValueOnce(new Response(address))
+    .mockResolvedValueOnce(new Response(xml))
+  vi.stubGlobal('fetch', fetcher)
+  const update = vi.fn()
+  const scheduler = createGalleryScheduler({ update })
+  const viewport = (reduced: boolean) => scheduler.viewport({
+    scope: '42',
+    top: 0,
+    height: 400,
+    scrolled: false,
+    paused: false,
+    reduced,
+    rows: [{ id: '1', version: '1', hasCover: false, resolve: ctx => source.resolve(video, ctx) }],
+  })
+  try {
+    viewport(false)
+    await vi.advanceTimersByTimeAsync(150)
+    const batch = scheduler.budget()
+    viewport(true)
+    viewport(false)
+    viewport(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetcher.mock.calls[1]?.[1]?.signal?.aborted).toBe(true)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(batch?.first.reserved).toBe(text.encode(xml).length)
+    viewport(false)
+    finish(new Response(xml))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(update.mock.lastCall?.[1]).toMatchObject({ status: 'done', meta: { movie: { title: '海岸' } } })
+    expect(fetcher).toHaveBeenCalledTimes(4)
+    expect(scheduler.budget()).toBe(batch)
+    expect(batch?.first).toMatchObject({ reserved: 0, received: text.encode(address + address + xml).length })
+  }
+  finally {
+    scheduler.dispose()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('旧行退出后新查询仍合并，真实限流跨取消保留', async () => {
+  vi.useFakeTimers()
+  const { source, read, ctx } = setup({ online: true })
+  const row = new AbortController()
+  let fail!: () => void
+  const barrier = new Promise<void>(resolve => fail = resolve)
+  read.mockImplementationOnce(() => new Promise(() => {}))
+    .mockImplementationOnce(async () => {
+      await barrier
+      return { ...response(''), status: 429 }
+    })
+  const first = source.resolve(video, { ...ctx, signal: row.signal })
+  row.abort()
+  const next = source.resolve(video, ctx)
+  await expect(first).rejects.toMatchObject({ name: 'AbortError' })
+  const joined = source.resolve(video, ctx)
+  fail()
+  for (const result of await Promise.all([next, joined]))
+    expect(result.meta.retryAt).toBe(Date.now() + 30000)
+  expect(read).toHaveBeenCalledTimes(2)
+})
+
+it('同一轮换档继续共享未完成目录，撤权同时中止接替行和目录', async () => {
+  const { source, read, controller, ctx } = setup({ nfo: true })
+  const row = new AbortController()
+  read.mockImplementation(() => new Promise(() => {}))
+  const first = source.resolve(video, { ...ctx, signal: row.signal })
+  row.abort()
+  const next = source.resolve(video, ctx)
+  await expect(first).rejects.toMatchObject({ name: 'AbortError' })
+  const cancelledBeforeRevocation = read.mock.calls[0]?.[0].signal?.aborted
+  controller.abort()
+  await expect(next).rejects.toMatchObject({ name: 'AbortError' })
+  expect(cancelledBeforeRevocation).toBe(false)
+  expect(read.mock.calls[0]?.[0].signal?.aborted).toBe(true)
+  expect(read).toHaveBeenCalledOnce()
 })
 
 it('共享目录最后一行撤销才中止，撤权拦截旧结果', async () => {

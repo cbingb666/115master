@@ -160,6 +160,34 @@ it('降档有封面不再取图，无封面最多取一张', async () => {
   expect(state('y')?.items).toHaveLength(1)
 })
 
+it('资料未齐时降档保留已出图行，有封面不补，升档只取缺图', async () => {
+  const log: string[] = []
+  const cover = { ...video('c', 5, log), hasCover: true }
+  const resolve = cover.resolve!
+  let finish!: () => void
+  const barrier = new Promise<void>(done => finish = done)
+  cover.resolve = async (ctx) => {
+    await barrier
+    return resolve(ctx)
+  }
+  const rows = [video('a', 5, log), cover]
+  show(rows)
+  await vi.advanceTimersByTimeAsync(150)
+  const first = state('a')?.items[0]
+  show(rows, { reduced: true })
+  finish()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(log).toEqual(['a0'])
+  expect(state('a')?.items).toEqual([first])
+  expect(state('c')?.status).toBe('reduced')
+  show(rows)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(state('a')?.items[0]).toEqual(first)
+  expect(state('a')?.items).toHaveLength(5)
+  expect(state('c')?.items).toHaveLength(5)
+  expect(fetcher).toHaveBeenCalledTimes(10)
+})
+
 it('离屏、换号和撤权中止读取并丢弃旧响应，及时释放 URL', async () => {
   const revoke = vi.spyOn(URL, 'revokeObjectURL')
   const previous: AbortSignal[] = []
@@ -175,8 +203,10 @@ it('离屏、换号和撤权中止读取并丢弃旧响应，及时释放 URL', 
   expect(previous[0].aborted).toBe(true)
   show([{ ...video('a', 0), resolve }], { scope: 'two' })
   await vi.advanceTimersByTimeAsync(150)
-  show([video('a', 5)], { scope: 'three' })
+  show([{ ...video('a', 0), resolve }], { scope: 'two', reduced: true })
   expect(previous[1].aborted).toBe(true)
+  show([video('a', 5)], { scope: 'three' })
+  expect(previous[2].aborted).toBe(true)
   await vi.advanceTimersByTimeAsync(150)
   scheduler.clear()
   expect(revoke).toHaveBeenCalledTimes(5)
