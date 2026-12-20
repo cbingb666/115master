@@ -119,7 +119,7 @@ function message(state: State) {
   if (state.status === 'budget')
     return '本批预览已达上限'
   if (state.videoFailure)
-    return state.items.length ? '部分视频帧暂时不可用' : '视频预览暂时不可用'
+    return state.items.length ? '部分截帧失败' : '视频预览失败'
   switch (state.meta?.status) {
     case 'incomplete': return '目录尚未查全'
     case 'ambiguous': return '同名资料，无法确认'
