@@ -29,7 +29,7 @@ export interface GalleryRowData {
   onViewerChange?: (open: boolean) => void
   onMorePictures?: () => void
   hover?: boolean
-  paused?: boolean
+  isPreviewPaused?: () => boolean
   onPreviewChange?: (mode?: 'manual' | 'hover') => void
   scrollLeft?: number
   onScroll?: (left: number) => void

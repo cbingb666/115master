@@ -394,7 +394,7 @@ const FileItem = defineComponent({
                   filename={props.data.n}
                   duration={props.data.play_long}
                   scope={props.videoPreviewScope}
-                  enabled={props.videoPreview !== false && inViewport.value && !props.gallery?.paused && !props.disabled && !props.dragging && !props.menuOpen && !props.selectMode}
+                  enabled={props.videoPreview !== false && inViewport.value && !props.gallery?.isPreviewPaused?.() && !props.disabled && !props.dragging && !props.menuOpen && !props.selectMode}
                   allowHover={props.gallery?.hover}
                   onPreviewChange={props.gallery?.onPreviewChange}
                 >

@@ -196,6 +196,8 @@ export function useGalleryRows(store: DriveStore, directory: Directory, filmOpen
     })
   }, { immediate: true, flush: 'sync' })
 
+  const isPreviewPaused = () => filmOpen.value || !enabled.value || directory.paused.value || directory.scrolling.value
+
   function pictures(state: State) {
     const result: GalleryPicture[] = []
     for (const image of state.meta?.stills ?? []) {
@@ -226,8 +228,7 @@ export function useGalleryRows(store: DriveStore, directory: Directory, filmOpen
       onViewerChange: open => filmOpen.value = open,
       onPictureError: picture => scheduler.rejectPicture(id, picture),
       hover: enabled.value && permission.value.preferences.hover && !reduced.value,
-      /** 只让快览控件跟踪暂停状态，避免滚动起停时重绘整行。 */
-      get paused() { return filmOpen.value || !enabled.value || directory.paused.value || directory.scrolling.value },
+      isPreviewPaused,
       signal: signal.value,
       scrollLeft: directory.strips.get(id),
       onScroll: left => directory.strips.set(id, left),
