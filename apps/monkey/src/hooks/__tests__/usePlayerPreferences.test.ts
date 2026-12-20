@@ -1,12 +1,40 @@
 // @vitest-environment jsdom
 
+import { queryObjects } from 'node:v8'
 import { PlayerCoreType } from '@115master/player-session'
 import { afterEach, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { createApp, nextTick } from 'vue'
 
 afterEach(() => {
   localStorage.clear()
   vi.resetModules()
+})
+
+it('首次使用播放器偏好的组件卸载后可回收，偏好仍双向同步', async () => {
+  const { usePlayerPreferences } = await import('../usePlayerPreferences')
+  const { userSettings } = await import('@/utils/userSettings')
+  class PreviewState {}
+
+  function mountPreview() {
+    const app = createApp({
+      setup() {
+        return { state: new PreviewState(), preferences: usePlayerPreferences() }
+      },
+      render: () => null,
+    })
+    app.mount(document.createElement('div'))
+    expect(queryObjects(PreviewState)).toBe(1)
+    app.unmount()
+  }
+
+  mountPreview()
+  await nextTick()
+  expect(queryObjects(PreviewState)).toBe(0)
+  const preferences = usePlayerPreferences()
+  userSettings.value.player = { ...userSettings.value.player, volume: 35 }
+  expect(preferences.value.volume).toBe(35)
+  preferences.value.subtitleAppearance.size = 120
+  expect(JSON.parse(localStorage.getItem('115Master_user_settings')!).player.subtitleAppearance.size).toBe(120)
 })
 
 it.each([undefined, 'invalid', 720, null])('未设置或无效预览画质 %j 使用自动', async (thumbnailQuality) => {
