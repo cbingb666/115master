@@ -35,7 +35,6 @@ async function transcode(master: string, read: GalleryRead, signal: AbortSignal,
         kind: 'source',
         signal: active,
         init: { credentials: 'same-origin', headers: { 'Content-Type': 'application/json' } },
-        limit: 128 * 1024,
       })
       return Api.VideoApi.parseM3u8Response(new Response(bytes, { headers, status }), url, active)
     }
@@ -112,7 +111,7 @@ class GalleryHlsIO extends HlsIO {
   }
 
   protected override async readPlaylist({ url }: HlsOpenOptions, signal: AbortSignal) {
-    const { bytes } = await this.read({ url, signal, kind: 'playlist', limit: 512 * 1024 })
+    const { bytes } = await this.read({ url, signal, kind: 'playlist' })
     return new TextDecoder().decode(bytes)
   }
 }

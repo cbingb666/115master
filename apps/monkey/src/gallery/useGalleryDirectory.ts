@@ -77,7 +77,6 @@ export function useGalleryDirectory(store: GalleryList, account: Ref<string>, vi
   const visible = computed(() => active.value && viewport.value
     ? items.value.slice(viewport.value.start, viewport.value.end)
     : [])
-  const scrollTop = computed(() => viewport.value?.scrollTop ?? 0)
   const height = computed(() => viewport.value?.height ?? 0)
   const scrolling = computed(() => viewport.value?.scrolling ?? false)
   const scrolled = shallowRef(0)
@@ -111,7 +110,6 @@ export function useGalleryDirectory(store: GalleryList, account: Ref<string>, vi
     version,
     items,
     visible,
-    scrollTop,
     height,
     scrolling,
     selected,

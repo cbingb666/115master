@@ -77,7 +77,7 @@ export default defineComponent({
     }
     return () => (
       <FieldGroup title="长廊预览" label="长廊预览">
-        <p class="ui-text-muted py-2 text-sm">仅对当前账号生效。剧照不足时自动从转码视频补帧，悬停封面可快览。自动预览每批首轮和补图各限 3 MiB，主动看图另计。点「应用」保存授权，关闭来源会立即清除相关预览。</p>
+        <p class="ui-text-muted py-2 text-sm">仅对当前账号生效。剧照不足时自动从转码视频补帧，悬停封面可快览。点「应用」保存授权，关闭来源会立即清除相关预览。</p>
         {rows.map(([key, label, description]) => (
           <div key={key}>
             <FieldRow label={label} description={description}>

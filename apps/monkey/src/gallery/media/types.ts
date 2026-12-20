@@ -20,7 +20,7 @@ export interface GallerySource<Meta> {
   poster?: GalleryImage
   stills: readonly GalleryImage[]
   confirmed: boolean
-  status?: 'budget' | 'unavailable'
+  status?: 'unavailable'
 }
 
 export interface GalleryRow<Meta> {
@@ -35,7 +35,6 @@ export interface GalleryRow<Meta> {
 export interface GalleryViewport<Meta> {
   scope: string
   rows: readonly GalleryRow<Meta>[]
-  top: number
   height: number
   scrolled: boolean
   paused: boolean
@@ -55,7 +54,7 @@ export interface GalleryState<Meta> {
   items: GalleryPicture[]
   total?: number
   bad: ReadonlySet<string>
-  status: 'loading' | 'done' | 'budget' | 'failed' | 'unavailable'
+  status: 'loading' | 'done' | 'failed' | 'unavailable'
   videoFailure?: boolean
   retryable: boolean
   retryAt?: number

@@ -11,7 +11,12 @@ const base = `/@fs${fileURLToPath(new URL('../', import.meta.url))}`
 const fixtures = new URL('../../../utils/clipper/__tests__/fixtures/timeline/', import.meta.url)
 const assets = new URL('../../../../dev/mock/public/mock-assets/', import.meta.url)
 const master = '#EXTM3U\n#EXT-X-STREAM-INF:NAME="HD"\nvideo.m3u8\n'
-const preparation = Buffer.byteLength(master) + (await readFile(new URL('video.m3u8', fixtures))).length
+const largeRows = ['a', 'b', 'c', 'd', 'e', 'large-master', 'large-playlist']
+
+function padded(text, size) {
+  return `${text.trimEnd()}\n#${'x'.repeat(size)}\n`
+}
+
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined })
 try {
   console.log(browser.version())
@@ -25,15 +30,19 @@ try {
       return route.continue()
 
     const [, , kind, file] = url.pathname.split('/')
-    const single = kind === 'single' || kind === 'length-only'
+    const single = largeRows.includes(kind) || kind === 'single' || kind === 'length-only'
     const range = route.request().headers().range
     requests.push({ kind, file, range })
     if (file === 'master')
-      return route.fulfill({ body: master })
+      return route.fulfill({ body: kind === 'large-master' ? padded(master, 150_000) : master })
     if (file === 'video.m3u8') {
       const path = single ? new URL('liquid-spectrum-360p.m3u8', assets) : new URL(file, fixtures)
-      return route.fulfill({ body: await readFile(path) })
+      const text = await readFile(path, 'utf8')
+      const size = kind === 'large-playlist' ? 574_000 : 499_000
+      return route.fulfill({ body: largeRows.includes(kind) ? padded(text, size) : text })
     }
+    if (kind === 'forbidden')
+      return route.fulfill({ status: 403, body: 'Forbidden' })
     if (kind === 'full')
       return route.fulfill({ body: Buffer.alloc(8 * 1024 * 1024) })
     if (kind === 'shift')
@@ -55,38 +64,48 @@ try {
     })
   })
   await page.goto(origin)
-  for (const kind of ['multi', 'single', 'length-only', 'partial', 'broken-start', 'full', 'shift', 'revoke']) {
-    const result = await page.evaluate(async ({ base, kind }) => {
+  for (const kind of ['large', 'multi', 'single', 'length-only', 'partial', 'broken-start', 'full', 'shift', 'forbidden', 'revoke']) {
+    requests.length = 0
+    const rows = kind === 'large' ? largeRows : [kind]
+    const results = await page.evaluate(async ({ base, rows }) => {
       const { createGalleryScheduler } = await import(`${base}index.ts`)
-      const counts = []
+      const progress = new Map(rows.map(id => [id, []]))
+      const completed = new Map()
       return new Promise((resolve) => {
         const scheduler = createGalleryScheduler({
           sourceUrl: id => `${location.origin}/samples/${id}/master`,
-          update(_id, state) {
+          update(id, state) {
             if (!state)
               return
+            const counts = progress.get(id)
             const count = state.items.length
             if (count && count !== counts.at(-1))
               counts.push(count)
-            if (state.status === 'loading' && !(kind === 'revoke' && count))
+            if (state.status === 'loading' && !(id === 'revoke' && count))
               return
-            const { first, extra } = scheduler.budget()
-            scheduler.clear()
-            resolve({ times: state.items.map(item => item.time), counts, status: state.status, first, extra })
+            completed.set(id, { times: state.items.map(item => item.time), counts, status: state.status })
+            if (completed.size === rows.length) {
+              scheduler.dispose()
+              resolve(Object.fromEntries(completed))
+            }
           },
         })
         scheduler.viewport({
           scope: 'test',
-          rows: [{ id: 'video', version: '1', hasCover: false, pickCode: kind }],
-          top: 0,
-          height: 400,
+          rows: rows.map(id => ({ id, version: '1', hasCover: false, pickCode: id })),
+          height: 400 * rows.length,
           paused: false,
           scrolled: false,
         })
       })
-    }, { base, kind })
-    console.log(JSON.stringify({ kind, result, requests }))
-    assert.equal(result.first.reserved + result.extra.reserved, 0)
+    }, { base, rows })
+    console.log(JSON.stringify({ kind, results, requests }))
+    if (kind === 'large') {
+      for (const id of rows)
+        assert.deepEqual(results[id], { status: 'done', times: [1.6, 2.8, 4, 5.2, 6.4], counts: [1, 2, 3, 4, 5] }, id)
+      continue
+    }
+    const result = results[kind]
     if (kind === 'multi' || kind === 'single' || kind === 'length-only') {
       assert.deepEqual(result.counts, [1, 2, 3, 4, 5])
       assert.deepEqual(result.times, kind === 'multi' ? [1.2, 2, 2.9, 3.8, 4.6] : [1.6, 2.8, 4, 5.2, 6.4])
@@ -108,11 +127,11 @@ try {
       assert.equal(requests.length, 3)
     }
     else {
+      if (kind === 'forbidden')
+        assert.equal(result.status, 'unavailable')
       assert.deepEqual(result.times, [])
-      assert.equal(result.first.received + result.extra.received, preparation)
       assert.equal(requests.length, 3)
     }
-    requests.length = 0
   }
 }
 finally {

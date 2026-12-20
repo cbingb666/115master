@@ -38,7 +38,7 @@ function result(art: Artwork, failure?: SourceError): GalleryResult {
     meta: { status, movie: art.movie, stills: art.stills, retryAt: failure?.retryAt },
     portraits: art.movie?.actors?.flatMap(actor => actor.portrait ?? []),
     confirmed: !failure,
-    status: status === 'budget' || status === 'unavailable' ? status : undefined,
+    status: status === 'unavailable' ? status : undefined,
     stills: art.stills,
     poster: art.poster,
   }
@@ -139,8 +139,7 @@ export function createGallerySources(options: SourceOptions) {
       })
       .catch((cause: unknown) => {
         signal.throwIfAborted()
-        const budget = (cause as { code?: string })?.code === 'budget'
-        row.failure = cause instanceof SourceError ? cause : new SourceError(budget ? 'budget' : 'unavailable')
+        row.failure = cause instanceof SourceError ? cause : new SourceError('unavailable')
         return result(available(row.local ?? { stills: [] }, ctx.bad), row.failure)
       })
       .finally(() => {

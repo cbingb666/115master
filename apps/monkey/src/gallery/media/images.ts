@@ -1,5 +1,5 @@
 import type { GalleryContext, GalleryImage } from './types'
-import { GalleryReadError } from './read'
+import { GalleryReadError, IMAGE_CACHE_BYTES } from './read'
 
 interface Entry {
   size: number
@@ -12,10 +12,10 @@ export class GalleryImages {
   private bytes = 0
 
   put(blob: Blob, owner: Entry['owner'], evict: () => void) {
-    while (this.bytes + blob.size > 32 * 1024 * 1024 || this.entries.size >= 128) {
+    while (this.bytes + blob.size > IMAGE_CACHE_BYTES || this.entries.size >= 128) {
       const oldest = [...this.entries].find(([, entry]) => !entry.owner.visible)
       if (!oldest)
-        throw new GalleryReadError('budget')
+        throw new GalleryReadError('cache')
       this.remove(oldest[0])
     }
     const url = URL.createObjectURL(blob)

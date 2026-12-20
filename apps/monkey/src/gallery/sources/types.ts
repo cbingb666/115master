@@ -41,7 +41,7 @@ export interface Artwork {
 }
 
 export interface GalleryMeta {
-  status: 'ready' | 'incomplete' | 'ambiguous' | 'unavailable' | 'budget'
+  status: 'ready' | 'incomplete' | 'ambiguous' | 'unavailable'
   movie?: Movie
   stills: GalleryImage[]
   retryAt?: number
@@ -51,7 +51,7 @@ export interface GalleryResult extends Artwork {
   portraits?: GalleryImage[]
   meta: GalleryMeta
   confirmed: boolean
-  status?: 'unavailable' | 'budget'
+  status?: 'unavailable'
 }
 
 export interface SourceOptions {

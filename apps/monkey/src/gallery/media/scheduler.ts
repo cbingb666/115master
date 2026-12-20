@@ -1,8 +1,8 @@
 import type { GalleryContext, GalleryImage, GalleryOptions, GalleryRow, GalleryState, GalleryViewport } from './types'
 import { Share } from '@115master/drive115'
 import { GalleryImages, loadImage } from './images'
-import { GalleryBudget, GalleryPool } from './read'
-import { PreviewBatch, PreviewRow } from './row'
+import { GalleryPool } from './read'
+import { PreviewRow } from './row'
 
 function rowKey<Meta>(scope: string, row: GalleryRow<Meta>) {
   return JSON.stringify([scope, row.id, row.version, row.pickCode, Boolean(row.resolve)])
@@ -20,28 +20,22 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
   const records = new Map<string, PreviewRow<Meta>>()
   const visible = new Map<string, PreviewRow<Meta>>()
   const retained = new Map<string, GalleryState<Meta>>()
-  const batches = new Map<string, PreviewBatch>()
   let directory = new AbortController()
   let current: GalleryViewport<Meta> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
-  let scrolling = false
   let disposed = false
 
   function context(row: PreviewRow<Meta>, turn: AbortSignal): GalleryContext {
     const scope = directory.signal
     const signal = AbortSignal.any([scope, turn])
-    const { first, extra } = row.batch
-    const hasFirst = row.items.length > 0
     return {
       signal,
       bad: row.bad,
       retry: row.retried,
       decode: run => pool.decode(signal, run),
       read: (request) => {
-        /** 同目录配图的下载地址也由网盘目录接口提供，随对应剧照记账。 */
-        const supplement = hasFirst && ['still', 'segment', 'directory'].includes(request.kind)
-        const shared = !supplement && request.kind === 'directory' && request.signal
-        return pool.read(request, supplement ? extra : first, row.input.id, shared ? scope : signal)
+        const shared = request.kind === 'directory' && request.signal
+        return pool.read(request, row.input.id, shared ? scope : signal)
       },
     }
   }
@@ -79,19 +73,13 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
     timer = undefined
     if (!current || current.paused || !current.rows.length || current.height <= 0)
       return
-    const { scope, rows, top, height } = current
-    let batch = batches.get(scope)
-    if (!batch || (scrolling && (Math.abs(top - batch.top) >= batch.height || rows.every(row => !batch?.initial.has(row.id))))) {
-      batch = new PreviewBatch(new Set(rows.map(row => row.id)), top, height)
-      batches.set(scope, batch)
-    }
-    scrolling = false
+    const { scope, rows } = current
     for (const input of rows) {
       if (!input.resolve && !input.pickCode)
         continue
       const key = rowKey(scope, input)
       if (!visible.has(key)) {
-        const row = new PreviewRow(input, batch, images)
+        const row = new PreviewRow(input, images)
         records.set(key, row)
         visible.set(key, row)
         update(input.id, row.snapshot())
@@ -117,13 +105,11 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
     if (changed) {
       directory.abort()
       directory = new AbortController()
-      scrolling = false
     }
     const added = value.rows.some(input =>
       (input.resolve || input.pickCode) && !visible.has(rowKey(value.scope, input)))
     const wait = changed || value.scrolled || added
     current = value
-    scrolling ||= value.scrolled
     if (wait || value.paused)
       pool.configure(true)
     for (const [key, row] of visible) {
@@ -155,15 +141,13 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
   }
 
   function forget(scope: string, parentId?: string) {
-    if (parentId !== undefined || batches.delete(scope)) {
-      for (const [key, row] of records) {
-        if (key !== rowKey(scope, row.input) || (parentId !== undefined && row.input.parentId !== parentId))
-          continue
-        if (visible.delete(key))
-          update(row.input.id, undefined)
-        row.dispose()
-        records.delete(key)
-      }
+    for (const [key, row] of records) {
+      if (key !== rowKey(scope, row.input) || (parentId !== undefined && row.input.parentId !== parentId))
+        continue
+      if (visible.delete(key))
+        update(row.input.id, undefined)
+      row.dispose()
+      records.delete(key)
     }
   }
 
@@ -197,7 +181,6 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
     }
     visible.clear()
     records.clear()
-    batches.clear()
     const urls = new Set<string>()
     for (const [id, prior] of retained) {
       const state = keep?.(id, prior)
@@ -223,10 +206,9 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
   async function openImage(image: GalleryImage, signal: AbortSignal) {
     const active = AbortSignal.any([signal, directory.signal])
     active.throwIfAborted()
-    const budget = new GalleryBudget(32 * 1024 * 1024)
     const blob = await loadImage(image, {
       signal: active,
-      read: request => explicit.read(request, budget, '', active),
+      read: request => explicit.read(request, '', active),
       decode: run => explicit.decode(active, run),
       bad: new Set(),
       retry: false,
@@ -251,6 +233,5 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
       disposed = true
       clear()
     },
-    budget: () => current && batches.get(current.scope),
   }
 }

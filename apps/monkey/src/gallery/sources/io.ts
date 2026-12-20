@@ -108,7 +108,7 @@ export function createIO(session: AbortSignal, clock: ReturnType<typeof sourceCl
     }
     catch (cause) {
       signal.throwIfAborted()
-      const error = cause as { status?: number, retryAfter?: string, code?: string }
+      const error = cause as { status?: number, retryAfter?: string }
       if (error?.status === 401)
         invalidate?.(origin)
       if (error?.status === 429) {

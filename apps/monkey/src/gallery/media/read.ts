@@ -1,6 +1,6 @@
 const KiB = 1024
-export const ROUND_BYTES = 3072 * KiB
-const SEGMENT_BYTES = 376 * KiB
+const MiB = 1024 * KiB
+export const IMAGE_CACHE_BYTES = 32 * MiB
 
 export interface GalleryRequest {
   url: string
@@ -23,7 +23,7 @@ export type GalleryRead = (request: GalleryRequest) => Promise<GalleryResponse>
 export class GalleryReadError extends Error {
   retryAt?: number
   constructor(
-    readonly code: 'budget' | 'range' | 'length' | 'unsafe' | 'http',
+    readonly code: 'cache' | 'range' | 'length' | 'unsafe' | 'http',
     readonly status?: number,
     readonly retryAfter?: string,
   ) {
@@ -31,39 +31,26 @@ export class GalleryReadError extends Error {
   }
 }
 
-export class GalleryBudget {
-  received = 0
-  reserved = 0
-  tail = 0
-  constructor(readonly capacity = ROUND_BYTES) {}
-
-  get remaining() {
-    return Math.max(0, this.capacity - this.received - this.reserved)
-  }
-}
-
-function reservation({ kind, range, size, limit = ROUND_BYTES }: GalleryRequest, budget: GalleryBudget) {
+function requestLimit({ kind, range, size, limit }: GalleryRequest) {
   if (range || kind === 'segment') {
     if (!range || kind !== 'segment' || !Number.isSafeInteger(range.start) || !Number.isSafeInteger(range.end)
-      || range.start < 0 || range.end < range.start || range.end - range.start >= SEGMENT_BYTES) {
+      || range.start < 0 || range.end < range.start || !Number.isSafeInteger(range.end - range.start + 1)) {
       throw new GalleryReadError('range')
     }
-    size = range.end - range.start + 1
+    return range.end - range.start + 1
   }
   if (kind === 'nfo')
-    limit = Math.min(limit, 2048 * KiB)
-  if (!Number.isSafeInteger(limit) || limit <= 0 || (size !== undefined && (!Number.isSafeInteger(size) || size < 0 || size > limit)))
-    throw new GalleryReadError('budget')
-  const amount = size ?? Math.min(limit, budget.remaining)
-  if (amount > budget.remaining || amount === 0 || (size === undefined && amount < limit && budget.reserved)) {
-    if (budget.reserved)
-      return
-    throw new GalleryReadError('budget')
-  }
-  return amount
+    limit = Math.min(limit ?? 2 * MiB, 2 * MiB)
+  if (kind === 'poster' || kind === 'still')
+    limit = Math.min(limit ?? 3 * MiB, IMAGE_CACHE_BYTES)
+  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit <= 0))
+    throw new GalleryReadError('length')
+  if (size !== undefined && (!Number.isSafeInteger(size) || size <= 0 || (limit !== undefined && size > limit)))
+    throw new GalleryReadError('length')
+  return size ?? limit
 }
 
-function expectedLength(response: Response, { range, size }: GalleryRequest, amount: number) {
+function expectedLength(response: Response, { range, size }: GalleryRequest, limit: number | undefined) {
   const { headers, status } = response
   if (response.redirected || response.type === 'opaque')
     throw new GalleryReadError('unsafe')
@@ -73,7 +60,7 @@ function expectedLength(response: Response, { range, size }: GalleryRequest, amo
     throw new GalleryReadError('unsafe')
   const raw = headers.get('content-length')
   const length = raw === null ? undefined : /^\d+$/.test(raw) ? Number(raw) : Number.NaN
-  if (length !== undefined && (!Number.isSafeInteger(length) || length > amount))
+  if (length !== undefined && (!Number.isSafeInteger(length) || (limit !== undefined && length > limit)))
     throw new GalleryReadError('length')
   const compressed = ![null, 'identity'].includes(headers.get('content-encoding'))
   if (range) {
@@ -109,7 +96,7 @@ async function confirmEnd(closed: Promise<void>, signal: AbortSignal) {
   let timer: ReturnType<typeof setTimeout>
   let abort: () => void
   const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new GalleryReadError('budget')), 500)
+    timer = setTimeout(() => reject(new GalleryReadError('length')), 500)
     abort = () => reject(signal.reason)
     signal.addEventListener('abort', abort, { once: true })
   })
@@ -122,7 +109,7 @@ async function confirmEnd(closed: Promise<void>, signal: AbortSignal) {
   }
 }
 
-/** 每页一个队列。取消中的请求、解码器和未结算预留都等实际退出后再释放。 */
+/** 每页一个队列。请求和解码器实际退出后才释放并发名额。 */
 export class GalleryPool {
   private pending = new Set<() => void>()
   private running = new Set<Job>()
@@ -140,7 +127,7 @@ export class GalleryPool {
     return this.schedule({ kind: 'decode', video: '' }, signal, run)
   }
 
-  read(request: GalleryRequest, budget: GalleryBudget, video: string, signal: AbortSignal) {
+  read(request: GalleryRequest, video: string, signal: AbortSignal) {
     const { kind, init } = request
     const signals = [signal]
     if (request.signal)
@@ -157,11 +144,7 @@ export class GalleryPool {
         error.retryAt = deadline
         throw error
       }
-      const amount = reservation(request, budget)
-      if (!amount)
-        return
-      budget.reserved += amount
-      return this.transfer(request, active, budget, amount).catch((error) => {
+      return this.transfer(request, active).catch((error) => {
         if (error instanceof GalleryReadError && error.status === 429) {
           const value = error.retryAfter?.trim() ?? ''
           const until = /^\d+$/.test(value) ? Date.now() + Number(value) * 1000 : Date.parse(value)
@@ -193,7 +176,7 @@ export class GalleryPool {
     return true
   }
 
-  private schedule<T>(job: Job, signal: AbortSignal, start: () => Promise<T> | undefined): Promise<T> {
+  private schedule<T>(job: Job, signal: AbortSignal, start: () => Promise<T>): Promise<T> {
     return new Promise((resolve, reject) => {
       const pending = this.pending
       const run = () => {
@@ -204,8 +187,6 @@ export class GalleryPool {
           if (this.blocked.has(job.kind))
             throw new GalleryReadError('unsafe')
           const result = start()
-          if (!result)
-            return
           this.running.add(job)
           void result.finally(() => {
             this.running.delete(job)
@@ -229,11 +210,11 @@ export class GalleryPool {
     })
   }
 
-  private async transfer(request: GalleryRequest, active: AbortSignal, budget: GalleryBudget, amount: number) {
+  private async transfer(request: GalleryRequest, active: AbortSignal) {
+    const limit = requestLimit(request)
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(new DOMException('读取超时', 'TimeoutError')), 5000)
     const signal = AbortSignal.any([active, controller.signal])
-    let left = amount
     let response: Response | undefined
     let reader: ReadableStreamDefaultReader<Uint8Array> | ReadableStreamBYOBReader | undefined
     try {
@@ -251,15 +232,16 @@ export class GalleryPool {
         referrerPolicy: 'no-referrer',
       })
       signal.throwIfAborted()
-      const expected = expectedLength(response, request, amount)
-      /** 真实网络响应必须支持调用方指定缓冲区，避免浏览器一次交付任意大小的尾块。 */
+      const expected = expectedLength(response, request, limit)
+      /** 限长资源用指定大小的缓冲区读取，避免收到超长尾块。 */
+      let received = 0
       const body = response.body!
       let next: () => Promise<ReadableStreamReadResult<Uint8Array>>
       try {
-        if (response.url) {
+        if (response.url && limit !== undefined) {
           const bounded = body.getReader({ mode: 'byob' })
           reader = bounded
-          next = () => bounded.read(new Uint8Array(Math.min(64 * KiB, left)))
+          next = () => bounded.read(new Uint8Array(Math.min(64 * KiB, limit - received)))
         }
         else {
           const local = body.getReader()
@@ -272,31 +254,22 @@ export class GalleryPool {
         throw new GalleryReadError('unsafe')
       }
       const chunks: Uint8Array[] = []
-      while (left > 0) {
+      while (received !== limit) {
         const { done, value } = await next()
         if (done)
           break
-        const used = Math.min(value.byteLength, left)
-        const tail = value.byteLength - used
-        budget.received += value.byteLength
-        budget.reserved -= used
-        left -= used
-        budget.tail += tail
-        if (tail > 64 * KiB || budget.tail > 256 * KiB) {
-          this.blocked.add(request.kind)
-          throw new GalleryReadError('unsafe')
-        }
-        if (tail || (expected !== undefined && amount - left > expected))
-          throw new GalleryReadError(tail ? 'budget' : 'length')
+        received += value.byteLength
+        if ((limit !== undefined && received > limit) || (expected !== undefined && received > expected))
+          throw new GalleryReadError('length')
         signal.throwIfAborted()
         chunks.push(value)
       }
-      if (!left)
+      if (received === limit)
         await confirmEnd(reader.closed, signal)
       signal.throwIfAborted()
-      if (expected !== undefined && amount - left !== expected)
+      if (expected !== undefined && received !== expected)
         throw new GalleryReadError('length')
-      const bytes = new Uint8Array(amount - left)
+      const bytes = new Uint8Array(received)
       let offset = 0
       for (const chunk of chunks) {
         bytes.set(chunk, offset)
@@ -312,7 +285,6 @@ export class GalleryPool {
     }
     finally {
       clearTimeout(timer)
-      budget.reserved -= left
       reader?.releaseLock()
     }
   }

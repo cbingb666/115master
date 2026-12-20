@@ -37,7 +37,7 @@ function video(id: string, count: number, log: string[] = []): GalleryRow<unknow
 }
 
 function show(rows: GalleryRow<unknown>[], options: Partial<GalleryViewport<unknown>> = {}) {
-  scheduler.viewport({ rows, top: 0, height: 400, scrolled: false, scope: 'one', paused: false, ...options })
+  scheduler.viewport({ rows, height: 400, scrolled: false, scope: 'one', paused: false, ...options })
 }
 
 function state(id: string) {
@@ -85,11 +85,9 @@ it('默认不发请求。慢行有首图前别行不得补图，补图轮流，�
   expect(events).toEqual(['a0', 'b0', 'a1', 'b1', 'a2', 'b2', 'a3', 'b3', 'a4', 'b4'])
   expect(state('b')?.total).toBe(7)
   expect(openFrames).not.toHaveBeenCalled()
-  expect(scheduler.budget()?.first.received).toBe(10)
-  expect(scheduler.budget()?.extra.received).toBe(40)
 })
 
-it('停派、微滚、切布局及排序复用原批。满一屏换批时重叠行不重做', async () => {
+it('暂停时停派，滚动回访和排序复用已加载图片', async () => {
   const one = video('a', 5)
   const two = video('b', 5)
   show([one], { paused: true })
@@ -97,20 +95,14 @@ it('停派、微滚、切布局及排序复用原批。满一屏换批时重叠�
   expect(fetcher).not.toHaveBeenCalled()
   show([one])
   await vi.advanceTimersByTimeAsync(150)
-  const batch = scheduler.budget()
   show([])
-  show([one, two], { top: 399, scrolled: true })
+  show([one, two], { scrolled: true })
   await vi.advanceTimersByTimeAsync(150)
-  show([two, one], { top: 900 })
-  expect(scheduler.budget()).toBe(batch)
-  show([two], { top: 400, scrolled: true })
+  show([two, one])
+  show([two], { scrolled: true })
   await vi.advanceTimersByTimeAsync(150)
-  expect(scheduler.budget()).not.toBe(batch)
   expect(fetcher).toHaveBeenCalledTimes(10)
   expect(state('b')?.items).toHaveLength(5)
-  show([video('c', 5)], { top: 410, scrolled: true })
-  await vi.advanceTimersByTimeAsync(150)
-  expect(scheduler.budget()?.top).toBe(410)
 })
 
 it('两图补三帧，单点失败不丢成功项，连点只重试缺项，按实际时间排序', async () => {
@@ -185,7 +177,7 @@ it('压缩图只淘汰未占用项，全部占用时停止', () => {
   expect(evicted).toHaveBeenCalledOnce()
   expect(old).not.toHaveBeenCalled()
   cache.put(new Blob(), { visible: true }, () => {})
-  expect(() => cache.put(new Blob(), { visible: true }, () => {})).toThrow('budget')
+  expect(() => cache.put(new Blob(), { visible: true }, () => {})).toThrow('cache')
   cache.clear()
 })
 
@@ -205,7 +197,7 @@ it('部分撤权只保留确认获准的画面，不自动替查，再次清除�
   expect(state('a')).toBeUndefined()
 })
 
-it('第五张永久损坏时同源递补，主动看图不扣自动额度', async () => {
+it('第五张永久损坏时同源递补，关闭主动看图时释放 URL', async () => {
   show([video('a', 12)])
   await vi.advanceTimersByTimeAsync(150)
   scheduler.rejectPicture('a', 'a4')
@@ -215,33 +207,11 @@ it('第五张永久损坏时同源递补，主动看图不扣自动额度', asyn
   const controller = new AbortController()
   const revoke = vi.spyOn(URL, 'revokeObjectURL')
   const url = await scheduler.openImage(picture('a6'), controller.signal)
-  expect(scheduler.budget()?.extra.received).toBe(25)
   controller.abort()
   expect(revoke).toHaveBeenCalledWith(url)
 })
 
-it('补图阶段的网盘配图取址和正文同轮，转码清单仍扣首轮', async () => {
-  const url = 'https://drive.example.test/file'
-  const stills = ['1', '2'].map(id => ({
-    id,
-    async load(ctx: GalleryContext) {
-      await ctx.read({ kind: 'directory', url, signal: ctx.signal })
-      return picture(id).load(ctx)
-    },
-  }))
-  vi.mocked(openFrames).mockImplementationOnce(async (_master, read) => {
-    await read({ url, kind: 'source' })
-    await read({ url, kind: 'playlist' })
-    return { duration: 100, capture, close }
-  })
-  show([{ ...video('a', 0), resolve: async () => ({ confirmed: true, stills }) }])
-  await vi.advanceTimersByTimeAsync(150)
-  expect(scheduler.budget()?.first.received).toBe(20)
-  expect(scheduler.budget()?.extra.received).toBe(10)
-  expect(state('a')?.items).toHaveLength(5)
-})
-
-it('淘汰目录时一并释放旧资源，不影响当前目录同 ID 的图片与额度', async () => {
+it('淘汰目录时一并释放旧资源，不影响当前目录同 ID 的图片', async () => {
   const revoke = vi.spyOn(URL, 'revokeObjectURL')
   const row = video('a', 5)
   show([row])
@@ -250,13 +220,11 @@ it('淘汰目录时一并释放旧资源，不影响当前目录同 ID 的图片
   show([row], { scope: 'two' })
   await vi.advanceTimersByTimeAsync(150)
   const current = state('a')!.items
-  const batch = scheduler.budget()
   scheduler.forget('one')
   for (const item of first)
     expect(revoke).toHaveBeenCalledWith(item.url)
   expect(revoke).toHaveBeenCalledTimes(5)
   expect(state('a')?.items).toEqual(current)
-  expect(scheduler.budget()).toBe(batch)
 })
 
 it.each([3000, 30000])('限流 %i ms，等待期间连点不消耗重试，到期只接受一次手动重试', async (delay) => {
@@ -293,12 +261,12 @@ it('图片 429 未指定等待时间时至少等待三十秒', async () => {
   expect(state('v')?.items).toHaveLength(5)
 })
 
-it.each(['资料额度', '资料异常', '大图', '取址失败'])('%s 不阻断本片补帧，已加载的剧照保持可见', async (kind) => {
-  const resolve = async () => {
+it.each(['资料超长', '资料异常', '大图', '取址失败'])('%s 不阻断本片补帧，已加载的剧照保持可见', async (kind) => {
+  const resolve = async (ctx: GalleryContext) => {
     if (kind === '资料异常')
       throw new Error('资料请求失败')
-    if (kind === '资料额度')
-      return { status: 'budget' as const, confirmed: false, stills: [] }
+    if (kind === '资料超长')
+      await ctx.read({ url: 'https://images.example.test/metadata', kind: 'metadata', limit: 4 })
     return {
       confirmed: true,
       stills: [picture('one'), picture('two'), {

@@ -138,7 +138,7 @@ it('后台遇到验证码时保持静默并暂停后续后台取源', async () =
   expect(api.onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ action: 'verify' }))
 })
 
-it('长廊限读取源与卡片预览共享当前账号缓存和限流', async () => {
+it('长廊取源与卡片预览共享当前账号缓存和限流', async () => {
   const load = vi.fn().mockResolvedValue(hls)
   const signal = new AbortController().signal
   const sources = requests.hlsSourceRequests

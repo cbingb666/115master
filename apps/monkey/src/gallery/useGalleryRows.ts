@@ -116,8 +116,6 @@ export function provideGalleryPage() {
 }
 
 function message(state: State) {
-  if (state.status === 'budget')
-    return '本批预览已达上限'
   if (state.videoFailure)
     return state.items.length ? '部分截帧失败' : '视频预览失败'
   switch (state.meta?.status) {
@@ -197,7 +195,6 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
       scheduler.viewport({
         scope: version,
         rows,
-        top: directory.scrollTop.value,
         height: directory.height.value,
         paused: paused.value,
         scrolled,
@@ -208,7 +205,7 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
       stopPause()
       sources.forEach(source => source.pause(true))
       if (published && version === scope.value && !revoked.value)
-        scheduler.viewport({ scope: version, rows: [], top: 0, height: 0, paused: true, scrolled: false })
+        scheduler.viewport({ scope: version, rows: [], height: 0, paused: true, scrolled: false })
     })
   }, { immediate: true, flush: 'sync' })
 

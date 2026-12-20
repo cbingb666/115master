@@ -3,13 +3,7 @@ import type { GalleryContext, GalleryImage, GalleryPicture, GalleryRow, GalleryS
 import { Core } from '@115master/drive115'
 import { frameTargets, NoTranscode, openFrames } from './frames'
 import { loadImage } from './images'
-import { GalleryBudget, GalleryReadError } from './read'
-
-export class PreviewBatch {
-  first = new GalleryBudget()
-  extra = new GalleryBudget()
-  constructor(readonly initial: Set<string>, readonly top: number, readonly height: number) {}
-}
+import { GalleryReadError } from './read'
 
 interface Picture extends GalleryPicture {
   fingerprint?: string
@@ -22,7 +16,7 @@ function retryDeadline(value: unknown) {
     return value.retryAt
 }
 
-/** 同一目录快照、许可及文件版本共用进度，重新进入视口仍由原批付费。 */
+/** 同一目录快照、许可及文件版本共用进度。 */
 export class PreviewRow<Meta> {
   visible = true
   running?: AbortController
@@ -31,7 +25,7 @@ export class PreviewRow<Meta> {
   retried = false
   turns = 0
   items: Picture[] = []
-  private imageFailure?: 'budget' | 'unavailable'
+  private imageFailure = false
   private videoFailure = false
   private retryAt?: number
   private portraits = new Map<string, string>()
@@ -41,7 +35,7 @@ export class PreviewRow<Meta> {
   private targets?: number[]
   private failed: number[] = []
 
-  constructor(public input: GalleryRow<Meta>, readonly batch: PreviewBatch, private images: GalleryImages) {}
+  constructor(public input: GalleryRow<Meta>, private images: GalleryImages) {}
 
   snapshot(): GalleryState<Meta> {
     const { source, items, status } = this
@@ -112,7 +106,7 @@ export class PreviewRow<Meta> {
       return false
     this.retryAt = undefined
     this.retried = true
-    this.imageFailure = undefined
+    this.imageFailure = false
     this.videoFailure = false
     this.status = 'loading'
     if (this.failed.length) {
@@ -236,8 +230,6 @@ export class PreviewRow<Meta> {
       this.retryAt = Math.max(this.retryAt ?? 0, deadline)
     if (blocked || error instanceof NoTranscode || (error instanceof GalleryReadError && (error.code === 'unsafe' || [401, 403].includes(error.status ?? 0))))
       this.status = 'unavailable'
-    else if (error instanceof GalleryReadError && error.code === 'budget')
-      this.status = 'budget'
     else
       this.status = 'failed'
   }
@@ -250,7 +242,7 @@ export class PreviewRow<Meta> {
       ctx.signal.throwIfAborted()
       if (!this.input.pickCode)
         throw error
-      this.imageFailure = error instanceof GalleryReadError && error.code === 'budget' ? 'budget' : 'unavailable'
+      this.imageFailure = true
       this.retryAt = retryDeadline(error)
       return null
     }
@@ -267,7 +259,7 @@ export class PreviewRow<Meta> {
       }
       catch (error) {
         ctx.signal.throwIfAborted()
-        if (error instanceof GalleryReadError && (['budget', 'unsafe'].includes(error.code) || [401, 403, 429].includes(error.status ?? 0)))
+        if (error instanceof GalleryReadError && (error.code === 'cache' || error.code === 'unsafe' || [401, 403, 429].includes(error.status ?? 0)))
           throw error
         this.failed.push(target)
       }
@@ -279,7 +271,7 @@ export class PreviewRow<Meta> {
 
   private finish() {
     this.videoFailure = this.failed.length > 0
-    this.status = this.videoFailure || this.imageFailure === 'unavailable' || this.source?.status === 'unavailable' ? 'failed' : 'done'
+    this.status = this.videoFailure || this.imageFailure || this.source?.status === 'unavailable' ? 'failed' : 'done'
   }
 
   private add(picture: Omit<Picture, 'url'>, blob: Blob) {

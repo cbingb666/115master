@@ -237,10 +237,10 @@ it('编号多解、邻集、站外详情、跨域图床及不完整查询都不�
   }
 })
 
-it('429 至少等待 30 秒，手动重试合并，预算不足不判无图', async () => {
+it('429 至少等待 30 秒，手动重试合并，响应超长不判无图', async () => {
   vi.useFakeTimers()
   const { source, read, ctx } = setup({ online: true, sites: [db] })
-  read.mockRejectedValueOnce({ status: 429 }).mockRejectedValueOnce({ code: 'budget' })
+  read.mockRejectedValueOnce({ status: 429 }).mockRejectedValueOnce({ code: 'length' })
   expect((await source.resolve(video, ctx)).meta.retryAt).toBe(Date.now() + 30000)
   await vi.advanceTimersByTimeAsync(29999)
   await source.resolve(video, { ...ctx, retry: true })
@@ -248,7 +248,7 @@ it('429 至少等待 30 秒，手动重试合并，预算不足不判无图', as
   await vi.advanceTimersByTimeAsync(1)
   const retry = () => source.resolve(video, { ...ctx, retry: true })
   const results = await Promise.all([retry(), retry()])
-  expect(results[0].status).toBe('budget')
+  expect(results[0].status).toBe('unavailable')
   expect(results[0].confirmed).toBe(false)
   expect(read).toHaveBeenCalledTimes(2)
 })
