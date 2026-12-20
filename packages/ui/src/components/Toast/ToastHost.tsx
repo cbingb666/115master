@@ -121,9 +121,32 @@ export const ToastHost = defineComponent({
     const assertiveAnnouncement = computed(() => getAnnouncementText(latestAssertive.value))
 
     let raiseFrame: number | undefined
-    let lastRaisedDialog: Element | null = null
+    let lastRaisedDialog: WeakSet<Element> | undefined
     let needsRaise = false
-    const openingOverlays = new Set<HTMLElement>()
+    let openingOverlays = new WeakSet<Element>()
+
+    function rememberRaisedDialog(doc: Document): void {
+      const dialog = topmostOpenDialog(doc)
+      lastRaisedDialog = dialog ? new WeakSet([dialog]) : undefined
+    }
+
+    function hasOpeningOverlay(doc: Document): boolean {
+      try {
+        return Array.from(doc.querySelectorAll(':modal, :popover-open')).some(target => openingOverlays.has(target))
+      }
+      catch {
+        return false
+      }
+    }
+
+    function resetRaise(): void {
+      if (raiseFrame !== undefined)
+        cancelAnimationFrame(raiseFrame)
+      raiseFrame = undefined
+      openingOverlays = new WeakSet()
+      needsRaise = false
+      lastRaisedDialog = undefined
+    }
 
     function syncTopLayer(forceRaise = false): void {
       const el = viewportRef.value
@@ -143,7 +166,6 @@ export const ToastHost = defineComponent({
           catch {}
         }
         topLayerActive.value = false
-        lastRaisedDialog = null
         return
       }
 
@@ -152,7 +174,7 @@ export const ToastHost = defineComponent({
         try {
           el.showPopover()
           topLayerActive.value = true
-          lastRaisedDialog = topmostOpenDialog(el.ownerDocument)
+          rememberRaisedDialog(el.ownerDocument)
         }
         catch {
           topLayerActive.value = false
@@ -170,7 +192,7 @@ export const ToastHost = defineComponent({
         el.hidePopover()
         el.showPopover()
         topLayerActive.value = true
-        lastRaisedDialog = topmostOpenDialog(el.ownerDocument)
+        rememberRaisedDialog(el.ownerDocument)
         if (focusedEl instanceof HTMLElement && el.contains(focusedEl))
           focusedEl.focus({ preventScroll: true })
       }
@@ -189,20 +211,12 @@ export const ToastHost = defineComponent({
           if (!el?.isConnected || !hasEntries.value || !supportsPopoverApi(el))
             return
           const currentDialog = topmostOpenDialog(el.ownerDocument)
-          const overlayOpened = [...openingOverlays].some((target) => {
-            try {
-              return target.matches(':modal') || target.matches(':popover-open')
-            }
-            catch {
-              return false
-            }
-          })
-          const dialogChanged = currentDialog !== null && currentDialog !== lastRaisedDialog
-          if (overlayOpened || dialogChanged || needsRaise)
+          const dialogChanged = currentDialog !== null && !lastRaisedDialog?.has(currentDialog)
+          if (needsRaise || dialogChanged || hasOpeningOverlay(el.ownerDocument))
             syncTopLayer(true)
         }
         finally {
-          openingOverlays.clear()
+          openingOverlays = new WeakSet()
           needsRaise = false
         }
       })
@@ -211,7 +225,7 @@ export const ToastHost = defineComponent({
     function handleBeforeToggle(event: Event): void {
       const toggleEvent = event as ToggleEvent
       const target = toggleEvent.target
-      if (toggleEvent.newState !== 'open' || !(target instanceof HTMLElement) || target === viewportRef.value)
+      if (!hasEntries.value || toggleEvent.newState !== 'open' || !(target instanceof HTMLElement) || target === viewportRef.value)
         return
       if (target instanceof HTMLDialogElement || target.hasAttribute('popover')) {
         openingOverlays.add(target)
@@ -226,7 +240,7 @@ export const ToastHost = defineComponent({
       if (event.composedPath().includes(el))
         return
       const currentDialog = topmostOpenDialog(el.ownerDocument)
-      if (currentDialog && currentDialog !== lastRaisedDialog) {
+      if (currentDialog && !lastRaisedDialog?.has(currentDialog)) {
         needsRaise = true
         queueRaise()
       }
@@ -250,6 +264,7 @@ export const ToastHost = defineComponent({
 
     watch(hasEntries, (active) => {
       if (!active) {
+        resetRaise()
         expanded.value = false
         hovered.value = false
         focused.value = false
@@ -350,10 +365,7 @@ export const ToastHost = defineComponent({
         document.removeEventListener('fullscreenchange', handleFullscreenChange)
         document.removeEventListener('visibilitychange', handleVisibilityChange)
       }
-      if (raiseFrame !== undefined) {
-        cancelAnimationFrame(raiseFrame)
-        raiseFrame = undefined
-      }
+      resetRaise()
       service.resume('hover')
       service.resume('focus')
       service.resume('drag')
