@@ -182,6 +182,38 @@ it('挂载列表时在条目内容全部写入后测量行高', async () => {
   measured.forEach(({ rows, items }) => expect(items).toBe(rows))
 })
 
+it('切出长廊后停止测量骨架高度，切回时按当前高度铺满', async () => {
+  const scroll = document.body.appendChild(document.createElement('div'))
+  const height = vi.fn(() => 420)
+  Object.defineProperty(scroll, 'clientHeight', { get: height })
+  const root = scroll.appendChild(document.createElement('div'))
+  const viewType = shallowRef<'gallery' | 'list' | 'card'>('gallery')
+  const app = createApp({
+    render: () => h(FileListViewport, {
+      items: [],
+      getKey: () => '',
+      loading: true,
+      getScrollElement: () => scroll,
+      viewType: viewType.value,
+    }),
+  })
+  apps.push(app)
+  app.mount(root)
+  await nextTick()
+  expect(root.querySelectorAll('.gallery-skeleton')).toHaveLength(2)
+
+  height.mockClear().mockReturnValue(630)
+  viewType.value = 'list'
+  await nextTick()
+  viewType.value = 'card'
+  await nextTick()
+  expect(height).not.toHaveBeenCalled()
+
+  viewType.value = 'gallery'
+  await nextTick()
+  expect(root.querySelectorAll('.gallery-skeleton')).toHaveLength(3)
+})
+
 describe('fileList 加载骨架屏', () => {
   it.each(['card', 'list'] as const)('%s 视图在 loading 期间渲染对应骨架屏，加载完成后替换为文件列表', async (viewType) => {
     const loading = shallowRef(true)

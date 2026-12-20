@@ -543,11 +543,13 @@ const FileListViewport = defineComponent({
     })
     const viewportHeight = shallowRef(window.innerHeight)
     function publishViewport(scrolled = false) {
+      if (!galleryHeight.value)
+        return
       const scroll = props.getScrollElement?.()
       if (!scroll || !props.active)
         return
       viewportHeight.value = scroll.clientHeight
-      if (!props.onViewport || !galleryHeight.value || !track.value)
+      if (!props.onViewport || !track.value)
         return
       const { start, height } = viewportBounds(scroll)
       const top = scroll.scrollTop + start - margin.value
