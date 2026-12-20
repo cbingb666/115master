@@ -319,6 +319,43 @@ describe('toast service & ToastHost', () => {
     }
   })
 
+  it.each(['idle', 'cleared before the next frame'])('ignores old dialogs when notifications were %s', async (state) => {
+    const { container, service } = mountHost()
+    const host = container.querySelector<HTMLElement>('[data-ui-toast-host]')!
+    let open = false
+    host.showPopover = vi.fn(() => {
+      open = true
+    })
+    host.hidePopover = vi.fn(() => {
+      open = false
+    })
+    host.matches = selector => selector === ':popover-open' && open
+
+    const openDialog = () => {
+      const dialog = document.createElement('dialog')
+      document.body.append(dialog)
+      dialog.dispatchEvent(Object.assign(new Event('beforetoggle'), { newState: 'open' }))
+      dialog.open = true
+      return dialog
+    }
+    if (state !== 'idle')
+      service.loading('即将清空')
+    const previous = openDialog()
+    previous.remove()
+    const matches = vi.spyOn(previous, 'matches')
+    service.clear()
+    await nextTick()
+    await nextTick()
+
+    service.loading('常驻通知')
+    await nextTick()
+    await nextTick()
+    openDialog()
+    vi.advanceTimersToNextFrame()
+    expect(host.showPopover).toHaveBeenCalledTimes(2)
+    expect(matches).not.toHaveBeenCalled()
+  })
+
   it('mirrors latest 1 toast into Document PiP overlayHost and compacts under 360px', async () => {
     const { service } = mountHost()
     const pipContainer = document.createElement('div')
