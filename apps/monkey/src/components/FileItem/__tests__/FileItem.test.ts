@@ -837,6 +837,17 @@ describe('长廊', () => {
     expect(strip.scrollLeft).toBe(left)
   })
 
+  it('长廊首图到达时，第二格的滚动吸附目标留在原位', async () => {
+    const gallery = reactive<GalleryRowData>({ loading: 5 })
+    const root = mountItem({ viewType: 'gallery', data, gallery })
+    const strip = root.querySelector('[data-gallery-strip]')!
+    const second = strip.children[1]
+    gallery.loading = 4
+    gallery.pictures = pictures.slice(0, 1)
+    await nextTick()
+    expect(strip.children[1] === second).toBe(true)
+  })
+
   it('长廊补图时保留用户回滑后的位置', async () => {
     const gallery = reactive({ pictures: pictures.slice(0, 4), scrollLeft: 106 })
     const root = mountItem({ viewType: 'gallery', data, gallery })
