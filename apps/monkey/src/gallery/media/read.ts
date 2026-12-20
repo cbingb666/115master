@@ -77,10 +77,18 @@ function expectedLength(response: Response, { range, size }: GalleryRequest, amo
     throw new GalleryReadError('length')
   const compressed = ![null, 'identity'].includes(headers.get('content-encoding'))
   if (range) {
-    const match = headers.get('content-range')?.match(/^bytes (\d+)-(\d+)\/(\d+)$/i)
+    if (status !== 206 || compressed)
+      throw new GalleryReadError('range')
+    const contentRange = headers.get('content-range')
+    if (contentRange === null) {
+      if (!length)
+        throw new GalleryReadError('range')
+      return length
+    }
+    const match = contentRange.match(/^bytes (\d+)-(\d+)\/(\d+)$/i)
     const total = Number(match?.[3])
     const end = Math.min(range.end, total - 1)
-    if (status !== 206 || compressed || !Number.isSafeInteger(total)
+    if (!Number.isSafeInteger(total)
       || Number(match?.[1]) !== range.start || Number(match?.[2]) !== end
       || end < range.start || (length !== undefined && length !== end - range.start + 1)) {
       throw new GalleryReadError('range')

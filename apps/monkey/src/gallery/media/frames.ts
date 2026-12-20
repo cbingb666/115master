@@ -92,10 +92,16 @@ class GalleryHlsIO extends HlsIO {
     }
     const result = await pending
     signal?.throwIfAborted()
-    const length = Number(result.headers.get('content-range')?.split('/')[1])
-    if (total !== undefined && total !== length)
+    const contentRange = result.headers.get('content-range')
+    if (contentRange !== null) {
+      const length = Number(contentRange.split('/')[1])
+      if (total !== undefined && total !== length)
+        throw new GalleryReadError('range')
+      this.lengths.set(url, length)
+    }
+    else if (total !== undefined && result.bytes.byteLength !== end - start + 1) {
       throw new GalleryReadError('range')
-    this.lengths.set(url, length)
+    }
     return new Response(result.bytes, { status: result.status, headers: result.headers })
   }
 
