@@ -612,10 +612,26 @@ async function verifyMarqueeAt(page, { label, topOffset }) {
   await page.waitForFunction(() => document.querySelectorAll('[data-app-drive-active="true"] [data-ui-collection-selection-key][data-checked="true"]').length === 0)
 }
 
+async function verifyOffscreenSelection(page) {
+  const files = page.getByRole('list', { name: '文件列表', exact: true })
+  for (const offset of [420, 'bottom']) {
+    await scrollDrive(page, 0)
+    await files.getByRole('button', { name: '更多操作：示例文档 001.txt' }).focus()
+    await scrollDrive(page, offset)
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Space')
+    const checked = files.getByRole('checkbox', { checked: true })
+    assert.deepEqual(await checked.evaluateAll(inputs => inputs.map(input => input.getAttribute('aria-label'))), ['选择 示例文档 002.txt'])
+    await page.keyboard.press('Escape')
+    await checked.waitFor({ state: 'hidden' })
+  }
+}
+
 async function verifyScrolledMarquee(page) {
   await verifyMarqueeAt(page, { label: '卡片视图', topOffset: 250 })
   await switchDriveView(page, 'list')
   await verifyMarqueeAt(page, { label: '列表视图', topOffset: 200 })
+  await verifyOffscreenSelection(page)
   await switchDriveView(page, 'card')
   await scrollDrive(page, 0)
   process.stdout.write('卡片和列表视图滚动后框选通过。\n')

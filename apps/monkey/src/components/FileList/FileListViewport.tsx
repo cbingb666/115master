@@ -116,11 +116,15 @@ const FileListViewport = defineComponent({
     const range = computed(() => {
       const item = props.pinnedIndex ?? focus.value
       const index = item === undefined ? undefined : rowOf(item)
+      /** 屏外焦点的前后行也要留在 Tab 顺序中。 */
+      const neighbors = props.preserveAnchor && props.viewType === 'list' && props.pinnedIndex === undefined ? 1 : 0
       return (value: Range) => {
         const indexes = defaultRangeExtractor(value)
-        if (index === undefined || index >= value.count || indexes.includes(index))
+        if (index === undefined || index >= value.count)
           return indexes
-        return [...indexes, index].sort((a, b) => a - b)
+        const pinned = defaultRangeExtractor({ ...value, startIndex: index, endIndex: index, overscan: neighbors })
+        const missing = pinned.filter(row => !indexes.includes(row))
+        return missing.length ? [...indexes, ...missing].sort((a, b) => a - b) : indexes
       }
     })
 
@@ -199,13 +203,16 @@ const FileListViewport = defineComponent({
         return 40
       return props.viewType === 'card' ? cardHeight ?? estimatedHeight.value : estimatedHeight.value
     }
+    const initialList = shallowRef(false)
+    watch(() => props.viewType, (view, previous) => {
+      initialList.value = props.preserveAnchor && previous === 'gallery' && view === 'list'
+    })
     const options = computed(() => ({
       count: rows.value.length,
       estimateSize,
       gap: gap.value,
       getItemKey: key.value,
-      // 保留锚点的目录切换布局时会重新定位，限制随首屏一起挂载和测量的屏外行。
-      overscan: props.viewType === 'list' && !props.preserveAnchor ? 8 : 3,
+      overscan: props.viewType === 'list' && !initialList.value ? 8 : 3,
       isScrollingResetDelay: 100,
       rangeExtractor: range.value,
       scrollMargin: margin.value,
@@ -414,6 +421,9 @@ const FileListViewport = defineComponent({
             ? scroll.scrollTop + cell.getBoundingClientRect().top - scroll.getBoundingClientRect().top
             : row.start
           scroll.scrollTop = target - start - offset
+          // 紧接的按下事件可能先取消还原，再收到这次定位的 scroll 事件。
+          if (initialList.value)
+            lastScrollOffset = scroll.scrollTop
           if (pass === 2) {
             restoredTop = scroll.scrollTop
             restoreFocus(track.value, keys.value, anchor)
@@ -579,12 +589,15 @@ const FileListViewport = defineComponent({
       if (!props.active)
         return
       const currentOffset = virtualizer().scrollOffset ?? props.getScrollElement?.()?.scrollTop ?? window.scrollY
+      const moved = currentOffset !== lastScrollOffset
       lastScrollOffset = currentOffset
       if (restoredTop !== undefined && currentOffset > restoredTop)
         restoredTop = undefined
       publishViewport(restoredTop === undefined)
       if (restoring || restoredTop !== undefined)
         return
+      if (moved)
+        initialList.value = false
       if (paused.value) {
         if (currentOffset === offset)
           return

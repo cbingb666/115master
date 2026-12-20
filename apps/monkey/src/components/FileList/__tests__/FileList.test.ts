@@ -325,6 +325,11 @@ describe('fileList 视口测量与滚动开销', () => {
     await nextTick()
     const cells = () => [...root.querySelectorAll<HTMLElement>('[data-file-cell]')].map(cell => Number(cell.dataset.fileCell))
     expect(cells().length).toBeLessThanOrEqual(15)
+    const initial = cells()
+    scroll.dispatchEvent(new Event('pointerdown'))
+    scroll.dispatchEvent(new Event('scroll'))
+    await nextTick()
+    expect(cells()).toEqual(initial)
     const focused = root.querySelector('button')!
     focused.focus()
     for (const first of [0, 500, 25, 0]) {
@@ -333,7 +338,16 @@ describe('fileList 视口测量与滚动开销', () => {
       await nextTick()
       expect(cells()).toEqual(expect.arrayContaining(Array.from({ length: 13 }, (_, index) => first + index)))
       expect(document.activeElement).toBe(focused)
+      expect(cells().slice(0, 2)).toEqual([0, 1])
+      if (first > 0)
+        expect(cells()).toEqual(expect.arrayContaining([first - 8, first + 19]))
     }
+
+    root.querySelector<HTMLElement>('[data-file-list-index="10"]')!.focus()
+    scroll.scrollTop = 500 * 68
+    scroll.dispatchEvent(new Event('scroll'))
+    await nextTick()
+    expect(cells().slice(0, 3)).toEqual([9, 10, 11])
   })
 
   it.each(['list', 'card'] as const)('%s 滚动换行时只渲染新进入的文件，停止时不重绘保留项', async (viewType) => {
