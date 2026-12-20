@@ -19,9 +19,7 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
   let viewer: LightboxInstance | undefined
   let slides: Slide[] = []
   let request: AbortController | undefined
-  let heading: HTMLElement
-  let counter: HTMLElement
-  let retry: HTMLButtonElement
+  let toolbar: { heading: HTMLElement, counter: HTMLElement, retry: HTMLButtonElement } | undefined
 
   function fail(picture: GalleryPicture) {
     if (!pictures.value.some(item => item.id === picture.id && item.src === picture.src))
@@ -36,7 +34,8 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
 
   function updateHeading(index: number) {
     const picture = pictures.value[index]
-    if (picture) {
+    if (picture && toolbar) {
+      const { heading, counter } = toolbar
       heading.textContent = `${name()} · ${pictureLabel(picture, index)}`
       counter.textContent = data().incomplete ? `${index + 1} · 还有更多` : `${index + 1}/${slides.length}`
     }
@@ -48,8 +47,9 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
     const { signal } = request
     const picture = pictures.value[api.index]
     const image = api.image
-    if (!picture || !image)
+    if (!picture || !image || !toolbar)
       return
+    const { retry } = toolbar
     retry.hidden = true
     updateHeading(api.index)
     if (data().incomplete && api.index === slides.length - 1)
@@ -124,15 +124,16 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
       download: true,
       fullscreen: true,
       toolbarStart(element) {
-        heading = document.createElement('span')
+        const heading = document.createElement('span')
         heading.className = 'block truncate text-sm'
-        counter = document.createElement('small')
+        const counter = document.createElement('small')
         const group = document.createElement('div')
         group.className = 'min-w-0'
         group.append(heading, counter)
-        retry = document.createElement('button')
+        const retry = document.createElement('button')
         retry.textContent = '图片暂不可用，重试'
         retry.onclick = () => viewer && void display(viewer)
+        toolbar = { heading, counter, retry }
         element.append(group, retry)
       },
       onReady(api) {
@@ -147,9 +148,12 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
         if (viewer)
           signal?.removeEventListener('abort', viewer.destroy)
         request?.abort()
+        request = undefined
         modal.settle()
         data().onViewerChange?.(false)
-        retry.onclick = null
+        if (toolbar)
+          toolbar.retry.onclick = null
+        toolbar = undefined
         viewer = undefined
         slides = []
         void nextTick(() => {
