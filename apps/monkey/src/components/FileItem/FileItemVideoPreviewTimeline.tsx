@@ -5,6 +5,7 @@ import type { EffectScope, PropType } from 'vue'
 import { useProgressBar } from '@115master/player-features'
 import { ProgressTrack, TimelinePreview, TimelineSlider } from '@115master/player-ui'
 import { format } from '@115master/utils'
+import { useEventListener } from '@vueuse/core'
 import { computed, defineComponent, effectScope, onBeforeUnmount, shallowRef, watch } from 'vue'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { usePlaybackThumbnails } from '@/hooks/videoThumbnails/usePlaybackThumbnails'
@@ -108,6 +109,10 @@ export default defineComponent({
     const hoverPreview = computed(() => previewVisible.value && !timeline.isPositionPending.value)
     const fraction = computed(() => Math.min(1, (hoverPreview.value ? previewPosition.value : timeline.displayedProgress.value) / 100))
 
+    useEventListener(timeline.progressBarWrapperRef, 'touchmove', (event) => {
+      if (timeline.isDragging.value && event.touches.length === 1 && event.cancelable)
+        event.preventDefault()
+    }, { passive: false })
     watch(preview, timeline.setThumbnailRef, { flush: 'sync' })
     watch(timeline.isPositionPending, pending => emit('positionPendingChange', pending), { flush: 'sync' })
     watch([() => props.entryPointer, timeline.progressBarWrapperRef], ([entry, element]) => {

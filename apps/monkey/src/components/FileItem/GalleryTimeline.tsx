@@ -73,12 +73,21 @@ export default defineComponent({
           class="pointer-events-auto absolute inset-x-1 bottom-0 flex h-4 cursor-pointer touch-pan-y items-center"
           onKeydown={keydown}
           onPointerdown={(event) => {
+            if (!event.isPrimary && event.pointerType === 'touch')
+              return cancel()
             if (!event.isPrimary || event.button !== 0)
               return
             start = { id: event.pointerId, x: event.clientX, y: event.clientY }
             ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
           }}
           onPointermove={move}
+          onTouchmove={(event) => {
+            if (event.touches.length > 1)
+              return cancel()
+            // 仅拦截已确认的横拖，避免浏览器用下一次点按停止惯性滚动。
+            if (target.value !== undefined && event.cancelable)
+              event.preventDefault()
+          }}
           onPointercancel={cancel}
           onLostpointercapture={cancel}
           onPointerup={(event) => {
