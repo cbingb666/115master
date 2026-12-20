@@ -819,6 +819,36 @@ describe('长廊', () => {
     expect(root.querySelector('[data-file-rating]')?.getAttribute('aria-label')).toContain('4 星')
   })
 
+  it.each([0, 93])('长廊还焦末图后手动回滑到 %i，按下可见图片不跳回末尾', async (left) => {
+    const onScroll = vi.fn()
+    const gallery = { pictures, scrollLeft: 156, onScroll }
+    const root = mountItem({ viewType: 'gallery', data, gallery })
+    await nextTick()
+    const strip = root.querySelector<HTMLElement>('[data-gallery-strip]')!
+    expect(strip.scrollLeft).toBe(156)
+    strip.querySelector<HTMLElement>('[data-gallery-image="4"]')!.focus()
+    strip.scrollLeft = left
+    strip.dispatchEvent(new Event('scroll'))
+    expect(onScroll).toHaveBeenCalledWith(left)
+
+    const image = strip.querySelector<HTMLElement>('[data-gallery-image="2"]')!
+    image.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true, pointerType: 'touch' }))
+    await nextTick()
+    expect(strip.scrollLeft).toBe(left)
+  })
+
+  it('长廊补图时保留用户回滑后的位置', async () => {
+    const gallery = reactive({ pictures: pictures.slice(0, 4), scrollLeft: 106 })
+    const root = mountItem({ viewType: 'gallery', data, gallery })
+    await nextTick()
+    const strip = root.querySelector<HTMLElement>('[data-gallery-strip]')!
+    strip.scrollLeft = 0
+    strip.dispatchEvent(new Event('scroll'))
+    gallery.pictures = pictures
+    await nextTick()
+    expect(strip.scrollLeft).toBe(0)
+  })
+
   it('封面优先海报、帧再剧照，选择时标签及带时码小图均只选择', async () => {
     const onClick = vi.fn()
     const gallery = { poster: 'blob:poster', pictures: [pictures[0]!, { id: 'frame', seconds: 2264, src: 'blob:frame' }] }
