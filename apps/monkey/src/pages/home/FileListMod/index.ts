@@ -156,10 +156,6 @@ class FileListMod extends BaseMod {
     const itemNodes = this.itemNodes
     const itemsSet = new Set(itemNodes)
 
-    if (!itemsSet) {
-      return
-    }
-
     // 创建新 Item 修改器
     for (const item of itemsSet) {
       // 如果已经存在，则跳过

@@ -120,7 +120,7 @@ export function summarize(tasks: readonly UploadTask[]): UploadSummary {
       ? Math.floor(completed / files.length * 100)
       : folders.length
         ? Math.floor(completedFolders / folders.length * 100)
-        : tasks.length && tasks.every(task => task.status === 'completed') ? 100 : 0
+        : 0
   return {
     total,
     bytes,

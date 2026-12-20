@@ -65,12 +65,7 @@ export const I = {
   FILTER: 'ion:funnel-outline',
   BACK_DIR_ARROW: 'ion:arrow-back-circle',
 
-  // === 通知 / Toast ===
-  TOAST_SUCCESS: 'ion:checkmark-circle',
-  TOAST_ERROR: 'ion:alert-circle',
-  TOAST_WARNING: 'ion:warning',
-  TOAST_INFO: 'ion:information-circle',
-  TOAST_CLOSE: 'ion:close',
+  // === 状态 ===
   STATUS_ERROR: 'ion:alert-circle-outline',
 
   // === 主题 ===

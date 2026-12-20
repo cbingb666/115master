@@ -1,10 +1,5 @@
 /* Monkey-owned overrides for daisyUI components without a public UI contract. */
 
-.app-range-2xs {
-  --range-thumb-size: calc(var(--size-selector, 0.25rem) * 2);
-  --range-p: 0rem;
-}
-
 @layer components {
   .tabs-box {
     gap: --spacing(1);

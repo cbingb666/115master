@@ -3,20 +3,6 @@ import type { Api } from '@115master/drive115'
 type DownloadResult = Api.VideoApi.Model.DownloadResult
 
 /**
- * 使用 shortcuts 打开 mpv 播放网页
- */
-export function webLinkShortcutsMpv(downloadResult: DownloadResult) {
-  const shell = {
-    bin: '/opt/homebrew/bin/mpv',
-    url: downloadResult.url.url,
-    userAgent: navigator.userAgent,
-  }
-  return `shortcuts://run-shortcut?name=115MasterWebLink&input=text&text=${encodeURIComponent(
-    JSON.stringify(shell),
-  )}`
-}
-
-/**
  * 使用 iina 打开网页
  */
 export function webLinkIINA(downloadResult: DownloadResult) {

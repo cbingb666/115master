@@ -46,7 +46,7 @@ import { normalizeFileScore } from '@/utils/fileScore'
 import { appLogger } from '@/utils/logger'
 import { isMac } from '@/utils/platform'
 import { goToPlayer } from '@/utils/route'
-import { webLinkIINA, webLinkShortcutsMpv } from '@/utils/weblink'
+import { webLinkIINA } from '@/utils/weblink'
 import BackButton from './components/BackButton'
 import HeaderTags from './components/HeaderInfo/HeaderTags'
 import HeaderInfo from './components/HeaderInfo/index'
@@ -612,9 +612,6 @@ export default defineComponent({
       DataHistory.flush('leave')
       const download = await drive115.video.getFileDownloadUrl(params.pickCode.value)
       switch (player) {
-        case 'mpv':
-          open(webLinkShortcutsMpv(download))
-          break
         case 'iina':
           xplayerRef.value?.interruptSource()
           setTimeout(() => {

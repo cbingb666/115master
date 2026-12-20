@@ -9,10 +9,6 @@ export class ModManager {
     this.mods = mods
   }
 
-  register(mod: BaseMod) {
-    this.mods.push(mod)
-  }
-
   destroy() {
     this.mods.forEach((mod) => {
       mod.destroy()

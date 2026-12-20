@@ -17,4 +17,3 @@ export const appLogger = new AppLogger()
 
 // Re-export Logger for convenience
 export { Logger } from '@115master/shared'
-export type { ILogger } from '@115master/shared'
