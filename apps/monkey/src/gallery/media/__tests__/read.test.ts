@@ -222,3 +222,19 @@ it('读满后等待结束时离屏，立即取消并释放读取器', async () =
   expect(budget).toMatchObject({ received: 5, reserved: 0, tail: 0 })
   expect(vi.getTimerCount()).toBe(0)
 })
+
+it('206 未声明 Content-Length 时仍严格核对 Content-Range 和实收长度', async () => {
+  const fetcher = vi.fn()
+  vi.stubGlobal('fetch', fetcher)
+  const pool = new GalleryPool()
+  const budget = new GalleryBudget()
+  for (const size of [10, 9, 11]) {
+    fetcher.mockResolvedValueOnce(new Response(new Uint8Array(size), { status: 206, headers: { 'Content-Range': 'bytes 0-9/10' } }))
+    const read = pool.read(segment, budget, 'video', signal)
+    if (size === 10)
+      expect((await read).bytes).toHaveLength(size)
+    else
+      await expect(read).rejects.toThrow('length')
+  }
+  expect(budget.received).toBe(30)
+})

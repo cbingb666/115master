@@ -28,6 +28,67 @@ function parseVideoJson(response: Response, text: string, requestUrl: string): u
   }
 }
 
+async function readM3u8Text(response: Response, url: string, signal?: AbortSignal) {
+  const htmlText = (await readResponseText(response, signal, url)).trim()
+  if (!response.ok || !htmlText.startsWith('#EXTM3U')) {
+    const payload = parseVideoJson(response, htmlText, url)
+    if (payload && typeof payload === 'object')
+      normalizeResponse(payload, undefined, response)
+  }
+  return htmlText
+}
+
+export async function parseM3u8Response(response: Response, url: string, signal?: AbortSignal) {
+  return parseM3u8(response, await readM3u8Text(response, url, signal), url)
+}
+
+function parseM3u8(response: Response, htmlText: string, url: string): M3u8Item[] {
+  if (!response.ok) {
+    throw new Drive115Error(
+      `视频播放源加载失败（HTTP ${response.status}）`,
+      Drive115ErrorCode.NetworkError,
+      { url, statusCode: response.status, retryable: true },
+    )
+  }
+
+  const unavailableSource = () => new Drive115Error(
+    '未获取到可用的视频播放源',
+    Drive115ErrorCode.DecodeError,
+    { url },
+  )
+  if (!htmlText.startsWith('#EXTM3U'))
+    throw unavailableSource()
+  const lines = htmlText.split('\n')
+  const m3u8List: M3u8Item[] = []
+
+  lines.forEach((line, index) => {
+    if (line.includes('NAME="')) {
+      const extXStreamInf = line.match(/#EXT-X-STREAM-INF/)
+      if (extXStreamInf) {
+        const name = line.match(/NAME="([^"]*)"/)?.[1] ?? ''
+        const sourceUrl = lines[index + 1]?.trim()
+        if (!sourceUrl || sourceUrl.startsWith('#') || /[<>\s]/.test(sourceUrl) || !URL.canParse(sourceUrl, url))
+          return
+        const parsedUrl = new URL(sourceUrl, url)
+        if (!['http:', 'https:'].includes(parsedUrl.protocol))
+          return
+        m3u8List.push({
+          name,
+          quality: qualityByName.get(name) ?? 0,
+          url: getXUrl(parsedUrl.href),
+        })
+      }
+    }
+  })
+
+  if (!m3u8List.length)
+    throw unavailableSource()
+
+  // 按照 UD HD BD 排序
+  m3u8List.sort((a, b) => b.quality - a.quality)
+  return m3u8List
+}
+
 async function readDownloadResponse<T>(response: Response, url: string, signal?: AbortSignal, observe?: (payload: unknown) => void): Promise<Drive115Response<T>> {
   const text = await readResponseText(response, signal, url)
   const payload = parseVideoJson(response, text, url)
@@ -172,61 +233,13 @@ export class VideoApiClient extends BaseApiClient {
         'Content-Type': 'application/json',
       },
     }).then(async (response) => {
-      const htmlText = (await readResponseText(response, signal, url)).trim()
-      if (!response.ok || !htmlText.startsWith('#EXTM3U')) {
-        const payload = parseVideoJson(response, htmlText, url)
-        if (payload && typeof payload === 'object')
-          normalizeResponse(payload, undefined, response)
-      }
+      const htmlText = await readM3u8Text(response, url, signal)
       return { response, htmlText }
     })
     const { response, htmlText } = await this.guard(request, options, signal)
 
     signal?.throwIfAborted()
-    if (!response.ok) {
-      throw new Drive115Error(
-        `视频播放源加载失败（HTTP ${response.status}）`,
-        Drive115ErrorCode.NetworkError,
-        { url, statusCode: response.status, retryable: true },
-      )
-    }
-
-    const unavailableSource = () => new Drive115Error(
-      '未获取到可用的视频播放源',
-      Drive115ErrorCode.DecodeError,
-      { url },
-    )
-    if (!htmlText.startsWith('#EXTM3U'))
-      throw unavailableSource()
-    const lines = htmlText.split('\n')
-    const m3u8List: M3u8Item[] = []
-
-    lines.forEach((line, index) => {
-      if (line.includes('NAME="')) {
-        const extXStreamInf = line.match(/#EXT-X-STREAM-INF/)
-        if (extXStreamInf) {
-          const name = line.match(/NAME="([^"]*)"/)?.[1] ?? ''
-          const sourceUrl = lines[index + 1]?.trim()
-          if (!sourceUrl || sourceUrl.startsWith('#') || /[<>\s]/.test(sourceUrl) || !URL.canParse(sourceUrl, url))
-            return
-          const parsedUrl = new URL(sourceUrl, url)
-          if (!['http:', 'https:'].includes(parsedUrl.protocol))
-            return
-          m3u8List.push({
-            name,
-            quality: qualityByName.get(name) ?? 0,
-            url: getXUrl(parsedUrl.href),
-          })
-        }
-      }
-    })
-
-    if (!m3u8List.length)
-      throw unavailableSource()
-
-    // 按照 UD HD BD 排序
-    m3u8List.sort((a, b) => b.quality - a.quality)
-    return m3u8List
+    return parseM3u8(response, htmlText, url)
   }
 
   /** 获取 m3u8 列表 */

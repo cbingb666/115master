@@ -1034,3 +1034,23 @@ it('长廊撤权移除图带后，取消原图片上的触摸合成点击', asyn
   image.dispatchEvent(end)
   expect(end.defaultPrevented).toBe(true)
 })
+
+it('长廊场景跟随头像、网盘封面和海报，所有图片失效后清空', async () => {
+  userSettings.value.showDriveActressAvatar = true
+  vi.mocked(actressFaceDB.findActress).mockResolvedValue({ url: portrait, folder: 'fixture', filename: 'avatar.svg', timestamp: 0 })
+  const root = mountItem({
+    viewType: 'gallery',
+    data: { fc: 0, cid: '42', n: '演员示例', u: 'blob:drive' } as Share.Entity.FilesItem,
+    gallery: { poster: 'blob:poster' },
+  })
+  const scene = () => root.querySelector('.gallery-scene')?.getAttribute('src')
+  await vi.waitFor(() => expect(scene()).toBe(portrait))
+  for (const src of [portrait, 'blob:drive', 'blob:poster']) {
+    const cover = root.querySelector('.gallery-cover img:not(.gallery-blur)')!
+    expect(cover.getAttribute('src')).toBe(src)
+    expect(scene()).toBe(src)
+    cover.dispatchEvent(new Event('error'))
+    await nextTick()
+  }
+  expect(scene()).toBeUndefined()
+})

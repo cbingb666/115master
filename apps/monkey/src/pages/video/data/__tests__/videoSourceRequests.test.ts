@@ -137,3 +137,20 @@ it('后台遇到验证码时保持静默并暂停后续后台取源', async () =
   await expect(requests.originalSourceRequests.get('A', 'playback')).rejects.toBe(captcha)
   expect(api.onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ action: 'verify' }))
 })
+
+it('长廊限读取源与卡片预览共享当前账号缓存和限流', async () => {
+  const load = vi.fn().mockResolvedValue(hls)
+  const signal = new AbortController().signal
+  const sources = requests.hlsSourceRequests
+  await sources.get('A', 'preview', signal, load)
+  expect(await sources.get('A', 'preview')).toEqual(hls)
+  expect(api.getM3u8).not.toHaveBeenCalled()
+  api.getM3u8.mockResolvedValue(hls)
+  await sources.get('B', 'preview')
+  expect(await sources.get('B', 'preview', signal, load)).toEqual(hls)
+  expect(load).toHaveBeenCalledOnce()
+  load.mockRejectedValueOnce(new core.Drive115Error('限流', core.Drive115ErrorCode.RateLimited))
+  await expect(sources.get('C', 'preview', signal, load)).rejects.toThrow('限流')
+  await expect(sources.get('D', 'preview')).rejects.toMatchObject({ retryAfterMs: 60000 })
+  expect(api.getM3u8).toHaveBeenCalledOnce()
+})

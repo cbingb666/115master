@@ -37,6 +37,8 @@ try {
       return route.fulfill({ body: Buffer.alloc(8 * 1024 * 1024) })
     if (kind === 'shift')
       return route.fulfill({ status: 206, headers: { 'Content-Range': 'bytes 17-26/27' }, body: '0123456789' })
+    if (kind === 'broken-start' && file === 'segment-00.mpegts')
+      return route.fulfill({ status: 503, body: 'Unavailable' })
     if (kind === 'partial' && file === 'segment-01.mpegts')
       return route.fulfill({ status: 503, body: 'Unavailable' })
     assert.match(file, /^(?:segment-0[0-2]|liquid-spectrum-360p-0)\.mpegts$/)
@@ -50,7 +52,7 @@ try {
     })
   })
   await page.goto(origin)
-  for (const kind of ['multi', 'single', 'partial', 'full', 'shift', 'revoke']) {
+  for (const kind of ['multi', 'single', 'partial', 'broken-start', 'full', 'shift', 'revoke']) {
     const result = await page.evaluate(async ({ base, kind }) => {
       const { createGalleryScheduler } = await import(`${base}index.ts`)
       const counts = []
@@ -90,6 +92,10 @@ try {
     else if (kind === 'partial') {
       assert.equal(result.status, 'failed')
       assert.deepEqual(result.times, [1.2, 4.6])
+      assert.equal(requests.length, 5)
+    }
+    else if (kind === 'broken-start') {
+      assert.deepEqual(result.times, [2, 3.8])
       assert.equal(requests.length, 5)
     }
     else if (kind === 'revoke') {

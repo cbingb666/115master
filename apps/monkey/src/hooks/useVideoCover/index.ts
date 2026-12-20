@@ -10,13 +10,8 @@ import { videoCoverCache } from '@/utils/cache'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
 import { drive115 } from '@/utils/drive115Instance'
 import { createScheduler } from '@/utils/scheduler'
-import { encodeVideoCover } from './encode'
+import { generateVideoCoverRaw } from './encode'
 import { clearRecentVideoCovers, createVideoCoverResource, getCoverCacheGeneration, getRecentVideoCover } from './memory'
-
-/** 最大宽度 */
-const MAX_WIDTH = 1280
-
-/** 最大高度 */
 
 /** 播放源检查不与分片下载、解码共用并发名额。 */
 const videoSourceScheduler = createScheduler(3)
@@ -135,17 +130,6 @@ function calculateVideoCoverTimes(duration: number, coverNum: number): number[] 
   // 计算时间
   return Array.from({ length: coverNum }, (_, i) =>
     Math.floor(minTime + (range / coverNum) * i))
-}
-
-/**
- * 生成单个视频封面原始数据
- */
-async function generateVideoCoverRaw(clipper: M3U8ClipperNew, time: number, signal: AbortSignal): Promise<VideoCoverRaw> {
-  const result = await clipper.seek(time, true, 1, undefined, signal)
-  if (!result)
-    throw new Error('未能提取视频封面')
-
-  return encodeVideoCover(result, time, signal, MAX_WIDTH)
 }
 
 /**

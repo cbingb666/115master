@@ -3,6 +3,7 @@ import type { RouteLocationNormalized } from 'vue-router'
 import type { RecentItem } from './model'
 import type { RecentQuery } from './timeline'
 import type { DriveEntry } from '@/app/driveHistory'
+import type { DriveView } from '@/gallery/useDriveView'
 import type { HistoryAccount } from '@/pages/video/data/historyAccount'
 import type { PreviewPlayback } from '@/pages/video/data/videoPreviewHandoff'
 import { Api, Core } from '@115master/drive115'
@@ -51,13 +52,13 @@ export function useRecent(entry: DriveEntry) {
   const mode = useActivePreference(useDriveListMode(), entry.active)
   const paginated = computed(() => mode.value === 'pagination')
   const size = useActivePreference<number>(useFilePageSize(), entry.active)
-  const layout = useActivePreference<'card' | 'list'>(useStorage<'card' | 'list'>('115Master_drive_view_type', 'card'), entry.active)
+  const layout = useStorage<DriveView>('115Master_drive_view_type', 'card')
   const accountId = computed(() => historyAccount.value?.uid ?? '')
   const view = useGalleryView({
     get active() { return entry.active.value },
     get viewType() { return layout.value },
     set viewType(value) { layout.value = value },
-  }, accountId, () => 'recent')
+  }, accountId, () => true)
   const status = ref<RecentQuery['status']>(initial?.status ?? 'all')
   const ascending = ref(initial?.ascending ?? false)
   const keyword = ref(initial?.keyword ?? '')

@@ -143,7 +143,7 @@ const FileBrowserView = defineComponent({
     const scrollStyle = computed(() => headerHeight.value === undefined
       ? undefined
       : { '--file-browser-header-height': `${headerHeight.value}px` })
-    const layout = useActivePreference<'list' | 'card'>(useStorage<'list' | 'card'>('115Master_file_browser_view_type', 'list'), () => props.active)
+    const layout = useStorage<DriveView>('115Master_file_browser_view_type', 'list')
     const menus = shallowRef(0)
     const sheets = new Set<ReturnType<typeof modal.open>>()
     let activation = 0
@@ -195,7 +195,7 @@ const FileBrowserView = defineComponent({
       get nav() { return { area: 'browser', cid: source.cid.value } },
       get query() { return { keyword: keyword.value } },
     }
-    const viewType = useGalleryView(list, account, () => 'file_browser')
+    const viewType = useGalleryView(list, account, () => true, true)
     const gallery = useGalleryDirectory(list, account, viewType, () => contextmenuShow.value || layoutOpen.value || (searchExpanded.value && keywordInput.value !== keyword.value))
     const galleryRow = useGalleryRows(list, gallery, filmOpen)
     const contextmenuPosition = shallowRef({ x: 0, y: 0 })

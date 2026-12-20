@@ -187,13 +187,14 @@ const FileItem = defineComponent({
         return { 'role': 'button', 'tabindex': props.disabled ? -1 : 0, 'aria-disabled': props.disabled || undefined }
       return link.value
     })
+    const hasGalleryFrame = computed(() => props.gallery?.pictures?.some(item => item.seconds !== undefined && item.src))
     const { preview, previewProps, hideActions, pointerEvents, openEvents, cancelIntent } = useFileItemVideoPreview({
       gallery: () => props.viewType === 'gallery',
       data: () => {
         if (!isVideo.value)
           return
         if (props.viewType === 'gallery')
-          return isUntranscodedVideo(props.data) ? undefined : props.data
+          return !hasGalleryFrame.value && isUntranscodedVideo(props.data) ? undefined : props.data
         return props.videoPreview !== undefined && !props.pathSelect ? props.data : undefined
       },
       card: () => props.viewType === 'card',
@@ -252,7 +253,7 @@ const FileItem = defineComponent({
     }
 
     function renderTranscodeStatus(): VNodeChild {
-      if (props.pathSelect || props.disabled || !isVideo.value || hasVideoCover.value)
+      if (props.pathSelect || props.disabled || !isVideo.value || hasVideoCover.value || hasGalleryFrame.value)
         return undefined
 
       if (props.transcoding) {

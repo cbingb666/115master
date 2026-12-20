@@ -1,6 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, CollectionSelectionBatch, InputHandle, ResponsiveMenuTrigger } from '@115master/ui'
 import type { FileListViewportHandle, FileListViewportItem } from '@/components/FileList/FileListViewport'
+import type { DriveView } from '@/gallery/useDriveView'
 import { ActionMenu, Button, Dialog, FloatingDock, Header, HeaderEnd, HeaderStart, Input, Loading, Pagination, ResponsiveMenu, SelectionHeader, StatusFeedback, useCollectionSelection, useModalMonitor } from '@115master/ui'
 import { useStorage } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, triggerRef, useId, watch } from 'vue'
@@ -11,6 +12,7 @@ import FileViewType from '@/components/FileViewType/FileViewType'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import LocationRefresh from '@/components/LocationCapsule/LocationRefresh'
 import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
+import { basicView } from '@/gallery/useDriveView'
 import { useAppCompact } from '@/hooks/useAppCompact'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
@@ -31,7 +33,11 @@ const TrashContent = defineComponent({
     const mode = useDriveListMode()
     const paginated = computed(() => mode.value === 'pagination')
     const compact = useAppCompact()
-    const view = useStorage<'list' | 'card'>('115Master_drive_view_type', 'card')
+    const layout = useStorage<DriveView>('115Master_drive_view_type', 'card')
+    const view = computed({
+      get: () => basicView(layout.value),
+      set: value => layout.value = value,
+    })
     const loading = ref(true)
     const error = ref('')
     useSpaceReady(() => !loading.value && !error.value)

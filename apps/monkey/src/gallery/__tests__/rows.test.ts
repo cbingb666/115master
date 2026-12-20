@@ -6,6 +6,7 @@ import { queryObjects } from 'node:v8'
 import { expect, it, vi } from 'vitest'
 import { computed, createApp, h, nextTick, reactive, ref } from 'vue'
 import { useDriveSelection } from '@/hooks/useDriveSelection'
+import * as frames from '../media/frames'
 import { useGalleryDirectory } from '../useGalleryDirectory'
 import { provideGalleryPage, useGalleryRows } from '../useGalleryRows'
 
@@ -96,4 +97,52 @@ it.each(['star', 'search', 'recent', 'browser'])('%s 按父目录共享资料，
   app.mount(document.createElement('div'))
   expect(sources.mock.calls.map(([options]) => [options.cid, options.snapshot])).toEqual([['12', undefined], ['13', undefined]])
   app.unmount()
+})
+
+it('目录未查全且缺少 vdi 时仍用本片播放码补五帧', async () => {
+  vi.useFakeTimers()
+  const open = vi.spyOn(frames, 'openFrames').mockResolvedValue({
+    duration: 100,
+    close() {},
+    capture: async time => ({ time, blob: new Blob(['frame']), fingerprint: String(time) }),
+  })
+  const file = { fid: '1', cid: '12', fc: 1, iv: 1, pc: 'movie', n: '示例.mp4' } as DriveStore['items'][number]
+  const store: GalleryList = {
+    active: true,
+    loading: false,
+    nav: { area: 'all', cid: '12' },
+    query: {},
+    items: [file],
+    total: 2000,
+  }
+  sources.mockReturnValueOnce({
+    resolve: vi.fn(async () => ({ confirmed: false, stills: [], meta: { status: 'incomplete', movie: { title: '' } } })),
+    pause() {},
+    dispose() {},
+  })
+  const app = createApp({
+    setup() {
+      provideGalleryPage()
+      return () => h({
+        setup() {
+          const directory = useGalleryDirectory(store, ref('101'), ref('gallery'), () => false)
+          const row = useGalleryRows(store, directory, ref(false))
+          directory.onViewport({ start: 0, end: 1, scrollTop: 0, height: 400, scrolling: false, scrolled: false })
+          return () => [row(file).message, row(file).pictures?.map(item => item.seconds).join(',')]
+        },
+      })
+    },
+  })
+  try {
+    const root = document.createElement('div')
+    app.mount(root)
+    await vi.advanceTimersByTimeAsync(150)
+    expect(open.mock.calls[0]?.[3]).toBe('movie')
+    expect(root.textContent).toBe('目录尚未查全20,35,50,65,80')
+  }
+  finally {
+    app.unmount()
+    open.mockRestore()
+    vi.useRealTimers()
+  }
 })

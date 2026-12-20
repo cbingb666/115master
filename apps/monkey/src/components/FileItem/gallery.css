@@ -54,7 +54,9 @@
   width: 45%;
   height: 100%;
   object-fit: cover;
-  opacity: 0.2;
+  opacity: 0.14;
+  filter: blur(28px);
+  transform: scale(1.2);
   mask-image: linear-gradient(to right, transparent, black 82%);
   pointer-events: none;
 }

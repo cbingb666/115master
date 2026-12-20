@@ -318,3 +318,14 @@ it.each(['资料额度', '资料异常', '大图', '取址失败'])('%s 不阻�
   expect(items.filter(item => item.time !== undefined)).toHaveLength(kind.startsWith('资料') ? 5 : 3)
   expect(openFrames).toHaveBeenCalledOnce()
 })
+
+it('补帧后浏览器报告剧照损坏，保留其他图和帧并补一个新时点', async () => {
+  show([video('v', 2)])
+  await vi.advanceTimersByTimeAsync(150)
+  const original = state('v')!.items.slice(1)
+  scheduler.rejectPicture('v', 'v0')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(state('v')!.items).toEqual(expect.arrayContaining(original))
+  expect(state('v')!.items).toHaveLength(5)
+  expect(capture).toHaveBeenCalledTimes(4)
+})

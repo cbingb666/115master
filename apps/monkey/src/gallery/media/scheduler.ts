@@ -1,4 +1,5 @@
 import type { GalleryContext, GalleryImage, GalleryOptions, GalleryRow, GalleryState, GalleryViewport } from './types'
+import { Share } from '@115master/drive115'
 import { GalleryImages, loadImage } from './images'
 import { GalleryBudget, GalleryPool } from './read'
 import { PreviewBatch, PreviewRow } from './row'
@@ -8,10 +9,10 @@ function rowKey<Meta>(scope: string, row: GalleryRow<Meta>) {
 }
 
 function sourceUrl(pickCode: string) {
-  return new URL(`/api/video/m3u8/${encodeURIComponent(pickCode)}.m3u8`, location.origin).href
+  return new URL(`/api/video/m3u8/${encodeURIComponent(pickCode)}.m3u8`, (import.meta.env.DEV && location.hostname === '127.0.0.1') ? location.origin : Share.CONSTANT.URL_115.NORMAL).href
 }
 
-export function createGalleryScheduler<Meta = unknown>({ update, sourceUrl: master = sourceUrl }: GalleryOptions<Meta>) {
+export function createGalleryScheduler<Meta = unknown>({ update, sources, sourceUrl: master = sourceUrl }: GalleryOptions<Meta>) {
   const retryAt = new Map<string, number>()
   const pool = new GalleryPool(retryAt)
   const explicit = new GalleryPool(retryAt)
@@ -57,7 +58,7 @@ export function createGalleryScheduler<Meta = unknown>({ update, sourceUrl: mast
         continue
       const controller = new AbortController()
       row.running = controller
-      void row.step(context(row, controller.signal), master).catch((error) => {
+      void row.step(context(row, controller.signal), master, sources).catch((error) => {
         if (!controller.signal.aborted)
           row.fail(error)
       }).finally(() => {

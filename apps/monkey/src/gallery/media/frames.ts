@@ -1,7 +1,8 @@
 import type { GalleryRead, GalleryResponse } from './read'
+import type { GallerySources } from './types'
 import type { HlsOpenOptions } from '@/utils/clipper/io/HlsIO'
-import { Parser } from 'm3u8-parser'
-import { encodeVideoCover } from '@/hooks/useVideoCover/encode'
+import { Api, Core } from '@115master/drive115'
+import { encodeVideoCover, generateVideoCoverRaw } from '@/hooks/useVideoCover/encode'
 import { DecoderFlowError } from '@/utils/clipper/DecoderFlowError'
 import { HlsIO } from '@/utils/clipper/io/HlsIO'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
@@ -25,27 +26,46 @@ function playbackUrl(value: string, base: string) {
   return url.href
 }
 
-async function transcode(master: string, read: GalleryRead) {
-  const response = await read({
-    url: playbackUrl(master, master),
-    kind: 'source',
-    init: { credentials: 'same-origin' },
-    limit: 128 * 1024,
+async function transcode(master: string, read: GalleryRead, signal: AbortSignal, code: string, sources?: GallerySources) {
+  const url = playbackUrl(master, master)
+  async function load(active: AbortSignal) {
+    try {
+      const { bytes, headers, status } = await read({
+        url,
+        kind: 'source',
+        signal: active,
+        init: { credentials: 'same-origin', headers: { 'Content-Type': 'application/json' } },
+        limit: 128 * 1024,
+      })
+      return Api.VideoApi.parseM3u8Response(new Response(bytes, { headers, status }), url, active)
+    }
+    catch (error) {
+      if (!(error instanceof GalleryReadError && error.status && [401, 405, 429].includes(error.status)))
+        throw error
+      const headers = new Headers()
+      if (error.retryAfter)
+        headers.set('Retry-After', error.retryAfter)
+      return Api.VideoApi.parseM3u8Response(new Response(null, { status: error.status, headers }), url, active)
+    }
+  }
+  const variants = await (sources ? sources(code, signal, load) : load(signal)).catch((error) => {
+    if (error instanceof Core.Drive115Error && error.code === Core.Drive115ErrorCode.DecodeError)
+      throw new NoTranscode()
+    throw error
   })
-  const text = new TextDecoder().decode(response.bytes).trim()
-  if (!text.startsWith('#EXTM3U'))
+  const quality = (item: Api.VideoApi.Model.M3u8Item) => {
+    const name = item.name.toUpperCase()
+    if (name === '4K')
+      return 2160
+    if (/^(?:360|480|720|1080)P$/.test(name))
+      return Number.parseInt(name)
+    return item.quality
+  }
+  const lowest = variants.filter(item => quality(item) > 0 && quality(item) < 9999)
+    .sort((a, b) => quality(a) - quality(b))[0]
+  if (!lowest)
     throw new NoTranscode()
-  const parser = new Parser()
-  parser.push(text)
-  parser.end()
-  const qualities = ['3G', '360P', 'SD', '标清', '480P', 'HD', '高清', '720P', 'UD', '超清', '1080P', 'BD', '4K']
-  const rank = (name: unknown) => qualities.indexOf(String(name).toUpperCase())
-  const variants = (parser.manifest.playlists ?? [])
-    .filter(item => rank(item.attributes.NAME) >= 0)
-    .sort((a, b) => rank(a.attributes.NAME) - rank(b.attributes.NAME))
-  if (!variants.length)
-    throw new NoTranscode()
-  return playbackUrl(variants[0].uri, master)
+  return playbackUrl(lowest.url, url)
 }
 
 /** 分片只在可见行的取样期间复用。交给解复用器的副本可能被转移。 */
@@ -91,14 +111,41 @@ class GalleryHlsIO extends HlsIO {
   }
 }
 
+/** 长片直接读目标分片首帧。短片的多个时点落在同一分片时再精确定位。 */
+async function captureAt(clipper: M3U8ClipperNew, time: number, signal: AbortSignal, firstFrame: boolean) {
+  const io = clipper.hlsIo
+  if (firstFrame)
+    return generateVideoCoverRaw(clipper, time, signal)
+  try {
+    await io.calibrateSegment(time, signal)
+  }
+  catch (error) {
+    signal.throwIfAborted()
+    if (error instanceof GalleryReadError && (error.code !== 'http' || [401, 403, 429].includes(error.status ?? 0)))
+      throw error
+    return generateVideoCoverRaw(clipper, time, signal)
+  }
+  signal.throwIfAborted()
+  let result = await clipper.seek(time, false, 0, undefined, signal)
+  const boundary = io.readSegment(time).endTime
+  if (!result && boundary < io.duration) {
+    await io.calibrateSegment(boundary, signal)
+    result = await clipper.seek(boundary, false, 0, undefined, signal)
+  }
+  if (!result)
+    throw new Error('未取得视频帧')
+  return encodeVideoCover(result, time, signal, 720)
+}
+
 export interface GalleryFrame {
   time: number
   blob: Blob
   fingerprint: string
 }
 
-export async function openFrames(master: string, read: GalleryRead, signal: AbortSignal) {
-  const url = await transcode(master, read)
+export async function openFrames(master: string, read: GalleryRead, signal: AbortSignal, code = '', sources?: GallerySources) {
+  const url = await transcode(master, read, signal, code, sources)
+  signal.throwIfAborted()
   const io = new GalleryHlsIO(read)
   const clipper = new M3U8ClipperNew({ url, timelineMode: 'segment' }, io)
   try {
@@ -107,24 +154,15 @@ export async function openFrames(master: string, read: GalleryRead, signal: Abor
       || io.segments.some(segment => segment.key || segment.map || segment.byterange)) {
       throw new NoTranscode()
     }
+    const targets = frameTargets(io.duration, 5)
+    const firstFrame = new Set(targets.map(time => io.readSegment(time))).size === targets.length
     return {
       duration: io.duration,
       async capture(time: number, next: GalleryRead, active: AbortSignal) {
         active.throwIfAborted()
         io.read = next
-        await io.calibrateSegment(time, active)
-        active.throwIfAborted()
         try {
-          let result = await clipper.seek(time, false, 0, undefined, active)
-          /** 清单边界可能晚于最后一个 PTS，目标的下一帧已在后一个分片。 */
-          const boundary = io.readSegment(time).endTime
-          if (!result && boundary < io.duration) {
-            await io.calibrateSegment(boundary, active)
-            result = await clipper.seek(boundary, false, 0, undefined, active)
-          }
-          if (!result)
-            throw new Error('未取得视频帧')
-          const { blob, frameTime } = await encodeVideoCover(result, time, active, 720)
+          const { blob, frameTime } = await captureAt(clipper, time, active, firstFrame)
           const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
           return { time: frameTime, blob, fingerprint: new Uint8Array(digest).join('.') }
         }

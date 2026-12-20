@@ -7,7 +7,7 @@ import type { GalleryList, useGalleryDirectory } from './useGalleryDirectory'
 import type { GalleryPicture, GalleryRowData } from '@/components/FileItem'
 import { computed, inject, onScopeDispose, provide, shallowReactive, shallowRef, watch, watchEffect } from 'vue'
 import { galleryFileNames } from '@/components/FileItem/gallery'
-import { isUntranscodedVideo } from '@/transcode'
+import { hlsSourceRequests } from '@/pages/video/data/videoSourceRequests'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { createGalleryScheduler } from './media'
 import { useGalleryPermission } from './preferences'
@@ -55,6 +55,7 @@ function createPage() {
   const permission = useGalleryPermission()
   const states = shallowReactive(new Map<string, State>())
   const scheduler = createGalleryScheduler<GalleryMeta>({
+    sources: (code, signal, load) => hlsSourceRequests.get(code, 'preview', signal, load),
     update(id, state) {
       if (state)
         states.set(id, state)
@@ -115,13 +116,16 @@ export function provideGalleryPage() {
 }
 
 function message(state: State) {
+  if (state.status === 'budget')
+    return '本批预览已达上限'
+  if (state.videoFailure)
+    return state.items.length ? '部分视频帧暂时不可用' : '视频预览暂时不可用'
   switch (state.meta?.status) {
     case 'incomplete': return '目录尚未查全'
     case 'ambiguous': return '同名资料，无法确认'
     case 'unavailable': return '资料暂时不可用'
   }
   switch (state.status) {
-    case 'budget': return '本批预览已达上限'
     case 'failed':
     case 'unavailable': return '资料暂时不可用'
   }
@@ -174,7 +178,7 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
           parentId: cid,
           version: JSON.stringify([cid, file.n, file.sha, file.tu, file.s, file.pc]),
           hasCover: Boolean(file.u),
-          pickCode: video && (store.nav.area === 'recent' || !isUntranscodedVideo(video)) ? video.pc : undefined,
+          pickCode: video?.pc,
           // 返回目录时复用缓存行，只绑定资料源和视频，避免保留旧页面。
           resolve: video && source ? source.resolve.bind(source, video) : undefined,
         }

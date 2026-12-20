@@ -46,7 +46,7 @@ import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import LocationRefresh from '@/components/LocationCapsule/LocationRefresh'
 import UploadDropzone from '@/components/Uploads/UploadDropzone'
 import { ALL_FILES_LABEL, PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
-import { DRIVE_VIEWS, useDriveView } from '@/gallery/useDriveView'
+import { basicView, DRIVE_VIEWS, useDriveView } from '@/gallery/useDriveView'
 import { useGalleryDirectory } from '@/gallery/useGalleryDirectory'
 import { useGalleryRows } from '@/gallery/useGalleryRows'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
@@ -714,7 +714,7 @@ const Drive = defineComponent({
 
     function renderLayout() {
       if (!available.value)
-        return <FileViewType variant="ghost" value={store.viewType} onUpdateValue={value => viewType.value = value} />
+        return <FileViewType variant="ghost" value={basicView(store.viewType)} onUpdateValue={value => viewType.value = value} />
       return <DriveLayoutMenu active={store.active} value={viewType.value} onUpdateValue={value => viewType.value = value} onOpenChange={open => layoutOpen.value = open} />
     }
 
@@ -870,7 +870,7 @@ const Drive = defineComponent({
                               aria-label="布局"
                               class="shrink-0"
                               options={VIEW_TYPE_OPTIONS}
-                              modelValue={store.viewType}
+                              modelValue={basicView(store.viewType)}
                               onUpdate:modelValue={value => viewType.value = value}
                               v-slots={{
                                 option: ({ option }) => (

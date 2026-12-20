@@ -1,3 +1,4 @@
+import type { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
 import { image } from '@115master/utils'
 
 export async function encodeVideoCover(result: { videoFrame: VideoFrame, frameTime: number }, time: number, signal: AbortSignal, size: number) {
@@ -30,4 +31,15 @@ export async function encodeVideoCover(result: { videoFrame: VideoFrame, frameTi
     bitmap?.close()
     result.videoFrame.close()
   }
+}
+
+/**
+ * 生成单个视频封面原始数据
+ */
+export async function generateVideoCoverRaw(clipper: M3U8ClipperNew, time: number, signal: AbortSignal) {
+  const result = await clipper.seek(time, true, 1, undefined, signal)
+  if (!result)
+    throw new Error('未能提取视频封面')
+
+  return encodeVideoCover(result, time, signal, 1280)
 }

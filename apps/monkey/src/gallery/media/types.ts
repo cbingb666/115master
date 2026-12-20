@@ -1,3 +1,4 @@
+import type { Api } from '@115master/drive115'
 import type { GalleryRead } from './read'
 
 export interface GalleryContext {
@@ -55,11 +56,16 @@ export interface GalleryState<Meta> {
   total?: number
   bad: ReadonlySet<string>
   status: 'loading' | 'done' | 'budget' | 'failed' | 'unavailable'
+  videoFailure?: boolean
   retryable: boolean
   retryAt?: number
 }
 
+type Sources = Promise<Api.VideoApi.Model.M3u8Item[]>
+export type GallerySources = (code: string, signal: AbortSignal, load: (signal: AbortSignal) => Sources) => Sources
+
 export interface GalleryOptions<Meta> {
   update: (id: string, state: GalleryState<Meta> | undefined) => void
+  sources?: GallerySources
   sourceUrl?: (pickCode: string) => string
 }

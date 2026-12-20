@@ -342,10 +342,10 @@ export default defineComponent({
           )
         : <FileName name={name} title={data.n} directory={!data.fc} />
       const film = gallery.title
-      const untranscoded = !props.history && isUntranscodedVideo(data)
+      const untranscoded = !props.history && data.vdi === 0 && isUntranscodedVideo(data) && !pictures.value.some(item => item.seconds !== undefined)
       return (
         <>
-          {src && src !== props.actressUrl && <img aria-hidden="true" class="gallery-scene" loading="lazy" draggable={false} src={src} alt="" />}
+          {src && <img key={src} aria-hidden="true" class="gallery-scene" loading="lazy" draggable={false} src={src} alt="" />}
           {slots.cover(src && src === props.actressUrl
             ? <img src={src} alt={data.n} class="aspect-square h-full max-w-full rounded-full object-cover object-top" draggable={false} onError={() => failedCover.value = [...failedCover.value, src]} />
             : src

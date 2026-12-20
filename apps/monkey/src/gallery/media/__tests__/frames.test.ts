@@ -30,3 +30,28 @@ it.each(['原画', 'YH', 'unknown'])('不取 %s', async (name) => {
   await expect(openFrames(url, read, signal)).rejects.toBeInstanceOf(NoTranscode)
   expect(read).toHaveBeenCalledOnce()
 })
+
+it('沿用卡片清单解析和地址处理，跳过原画、未知档与缺失的地址', async () => {
+  const master = [
+    '#EXTM3U',
+    '#EXT-X-STREAM-INF:NAME="HD"',
+    '#EXT-X-STREAM-INF:NAME="YH"',
+    'original.m3u8',
+    '#EXT-X-STREAM-INF:NAME="高清"',
+    'hd.m3u8',
+    '#EXT-X-STREAM-INF:NAME="360P",BANDWIDTH=300000',
+    '//cpats01.115.com/low.m3u8?x=1&s=123',
+  ].join('\r\n')
+  const read = vi.fn(async (request: GalleryRequest) => request.kind === 'source'
+    ? playlist(master)
+    : playlist('#EXTM3U\n#EXTINF:8,\na.ts\n#EXT-X-ENDLIST'))
+  const frames = await openFrames(url, read, signal)
+  expect(read.mock.calls[1][0].url).toBe('https://cpats01.115.com/low.m3u8?x=1&s=52428800')
+  frames.close()
+})
+
+it('取源遇到验证响应时保留认证错误，不请求播放列表', async () => {
+  const read = vi.fn(async () => playlist('{"state":false,"errNo":911}'))
+  await expect(openFrames(url, read, signal)).rejects.toMatchObject({ action: 'verify' })
+  expect(read).toHaveBeenCalledOnce()
+})
