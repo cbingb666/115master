@@ -292,3 +292,29 @@ it('图片 429 未指定等待时间时至少等待三十秒', async () => {
   await vi.advanceTimersByTimeAsync(0)
   expect(state('v')?.items).toHaveLength(5)
 })
+
+it.each(['资料额度', '资料异常', '大图', '取址失败'])('%s 不阻断本片补帧，已加载的剧照保持可见', async (kind) => {
+  const resolve = async () => {
+    if (kind === '资料异常')
+      throw new Error('资料请求失败')
+    if (kind === '资料额度')
+      return { status: 'budget' as const, confirmed: false, stills: [] }
+    return {
+      confirmed: true,
+      stills: [picture('one'), picture('two'), {
+        id: 'third',
+        async load(ctx: GalleryContext) {
+          if (kind === '大图')
+            await ctx.read({ url: 'https://images.example.test/large', kind: 'still', size: 4 * 1024 * 1024 })
+          throw new Error('取址失败')
+        },
+      }],
+    }
+  }
+  show([{ ...video('v', 0), resolve }])
+  await vi.advanceTimersByTimeAsync(150)
+  const items = state('v')!.items
+  expect(items).toHaveLength(5)
+  expect(items.filter(item => item.time !== undefined)).toHaveLength(kind.startsWith('资料') ? 5 : 3)
+  expect(openFrames).toHaveBeenCalledOnce()
+})
