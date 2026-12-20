@@ -204,7 +204,8 @@ const FileListViewport = defineComponent({
       estimateSize,
       gap: gap.value,
       getItemKey: key.value,
-      overscan: props.viewType === 'list' ? 8 : 3,
+      // 保留锚点的目录切换布局时会重新定位，限制随首屏一起挂载和测量的屏外行。
+      overscan: props.viewType === 'list' && !props.preserveAnchor ? 8 : 3,
       isScrollingResetDelay: 100,
       rangeExtractor: range.value,
       scrollMargin: margin.value,

@@ -300,6 +300,42 @@ describe('fileList 加载骨架屏', () => {
 })
 
 describe('fileList 视口测量与滚动开销', () => {
+  it('长廊切到列表只多挂载少量屏外行，跳滚往返保留焦点并铺满视口', async () => {
+    const scroll = document.body.appendChild(document.createElement('div'))
+    Object.defineProperty(scroll, 'offsetHeight', { value: 12 * 68 - 4 })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(64)
+    const root = scroll.appendChild(document.createElement('div'))
+    const viewType = shallowRef<'gallery' | 'list'>('gallery')
+    const items = Array.from({ length: 1000 }, (_, id) => ({ id }))
+    const app = createApp({
+      render: () => h(FileListViewport, {
+        items,
+        preserveAnchor: true,
+        viewType: viewType.value,
+        getKey: (item: { id: number }) => String(item.id),
+        getScrollElement: () => scroll,
+      }, {
+        item: ({ index }: { index: number }) => h('button', { 'data-file-list-index': index }),
+      }),
+    })
+    apps.push(app)
+    app.mount(root)
+    await nextTick()
+    viewType.value = 'list'
+    await nextTick()
+    const cells = () => [...root.querySelectorAll<HTMLElement>('[data-file-cell]')].map(cell => Number(cell.dataset.fileCell))
+    expect(cells().length).toBeLessThanOrEqual(15)
+    const focused = root.querySelector('button')!
+    focused.focus()
+    for (const first of [0, 500, 25, 0]) {
+      scroll.scrollTop = first * 68
+      scroll.dispatchEvent(new Event('scroll'))
+      await nextTick()
+      expect(cells()).toEqual(expect.arrayContaining(Array.from({ length: 13 }, (_, index) => first + index)))
+      expect(document.activeElement).toBe(focused)
+    }
+  })
+
   it.each(['list', 'card'] as const)('%s 滚动换行时只渲染新进入的文件，停止时不重绘保留项', async (viewType) => {
     vi.useFakeTimers()
     const scroll = document.body.appendChild(document.createElement('div'))
