@@ -1,8 +1,9 @@
 import type { GalleryContext, GalleryImage, GalleryRow, GalleryState, GalleryViewport } from '..'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createGalleryScheduler } from '..'
-import { openFrames } from '../frames'
+import { NoTranscode, openFrames } from '../frames'
 import { GalleryImages } from '../images'
+import { GalleryReadError } from '../read'
 
 vi.mock('../frames', async (original) => {
   const frames = await original<typeof import('../frames')>()
@@ -122,6 +123,42 @@ it('两图补三帧，单点失败不丢成功项，连点只重试缺项，按�
   expect(fetcher).toHaveBeenCalledTimes(2)
 })
 
+it('补帧再次失败后可手动再试，只补失败时点并保留其他画面', async () => {
+  capture.mockRejectedValueOnce(new Error('decode'))
+  show([video('a', 0)])
+  await vi.advanceTimersByTimeAsync(150)
+  const ready = state('a')!.items
+  capture.mockRejectedValueOnce(new Error('decode'))
+  scheduler.retry('a')
+  scheduler.retry('a')
+  await vi.advanceTimersByTimeAsync(10000)
+  expect(capture).toHaveBeenCalledTimes(6)
+  expect(state('a')?.retryable).toBe(true)
+  scheduler.retry('a')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(capture.mock.calls.map(([t]) => t)).toEqual([20, 35, 50, 65, 80, 20, 20])
+  expect(state('a')?.items.slice(1)).toEqual(ready)
+  expect(state('a')?.status).toBe('done')
+})
+
+it('没有可用清单时保留剧照，不报截帧失败', async () => {
+  vi.mocked(openFrames).mockRejectedValueOnce(new NoTranscode())
+  show([video('a', 1)])
+  await vi.advanceTimersByTimeAsync(150)
+  expect(state('a')).toMatchObject({ status: 'done', videoFailure: false, retryable: false })
+  expect(state('a')?.items).toHaveLength(1)
+})
+
+it('拒绝分片访问后不能手动重试', async () => {
+  capture.mockRejectedValueOnce(new GalleryReadError('http', 403))
+  show([video('a', 0)])
+  await vi.advanceTimersByTimeAsync(150)
+  expect(state('a')).toMatchObject({ status: 'unavailable', retryable: false })
+  scheduler.retry('a')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(capture).toHaveBeenCalledOnce()
+})
+
 it('永久坏图和重复身份从同源递补，不足五张从本片补帧', async () => {
   const stills = [picture('a'), picture('a'), { id: 'b', load: async () => null }, picture('c')]
   show([{ ...video('x', 0), resolve: async () => ({ confirmed: false, stills }) }])
@@ -227,7 +264,7 @@ it('淘汰目录时一并释放旧资源，不影响当前目录同 ID 的图片
   expect(state('a')?.items).toEqual(current)
 })
 
-it.each([3000, 30000])('限流 %i ms，等待期间连点不消耗重试，到期只接受一次手动重试', async (delay) => {
+it.each([3000, 30000])('限流 %i ms，等待期间连点不消耗重试，每次到期才允许手动再试', async (delay) => {
   const resolve = vi.fn(async () => ({ confirmed: false, stills: [], status: 'unavailable' as const, meta: { retryAt: Date.now() + delay } }))
   const row = { ...video('v', 0), resolve }
   show([row])
@@ -241,9 +278,10 @@ it.each([3000, 30000])('限流 %i ms，等待期间连点不消耗重试，到�
   scheduler.retry('v')
   scheduler.retry('v')
   await vi.advanceTimersByTimeAsync(delay)
+  expect(resolve).toHaveBeenCalledTimes(2)
   scheduler.retry('v')
   await vi.advanceTimersByTimeAsync(0)
-  expect(resolve).toHaveBeenCalledTimes(2)
+  expect(resolve).toHaveBeenCalledTimes(3)
   expect(openFrames).toHaveBeenCalledOnce()
   expect(state('v')?.items).toHaveLength(5)
 })

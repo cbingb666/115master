@@ -886,7 +886,7 @@ it('长廊等待限流结束才启用重试按钮，切换资料时清理等待'
   const onRetry = vi.fn()
   const gallery = reactive({ onRetry, retryAt: Date.now() + 3000 })
   const root = mountItem({ viewType: 'gallery', gallery })
-  const button = root.querySelector<HTMLButtonElement>('[data-gallery-strip] button')!
+  const button = root.querySelector<HTMLButtonElement>('[data-gallery-control="retry"]')!
   expect(button.disabled).toBe(true)
   button.click()
   await vi.advanceTimersByTimeAsync(2999)
@@ -915,7 +915,7 @@ it.each([0, 1000])('长廊重试在 %i ms 后补图，连按仍落在原按钮�
   const root = mountItem({ viewType: 'gallery', gallery, onClick })
   const strip = root.querySelector('[data-gallery-strip]')!
   const picture = strip.querySelector('[data-gallery-picture]')!
-  const button = strip.querySelector<HTMLButtonElement>('button:not([data-gallery-picture])')!
+  const button = root.querySelector<HTMLButtonElement>('[data-gallery-control="retry"]')!
   button.focus()
   button.click()
   gallery.onRetry = undefined
@@ -941,22 +941,35 @@ it.each([0, 1000])('长廊重试在 %i ms 后补图，连按仍落在原按钮�
   expect(strip.querySelectorAll('[data-gallery-picture]')).toHaveLength(2)
 })
 
-it('长廊重试提示不触发行打开，重试按钮在新图之前参与键盘导航', async () => {
+it.each(['资料暂时不可用', '视频预览失败', '部分截帧失败'])('长廊用单个图标重试，保留原因且不打开或选择行：%s', (message) => {
   const onClick = vi.fn()
-  const gallery = reactive<GalleryRowData>({ onRetry: vi.fn(), message: '资料暂时不可用' })
-  const root = mountItem({ viewType: 'gallery', gallery, onClick })
-  const strip = root.querySelector('[data-gallery-strip]')!
-  const button = strip.querySelector('button')!
-  button.click()
-  gallery.onRetry = undefined
-  gallery.message = undefined
-  gallery.pictures = [{ id: 'new', src: 'blob:new' }]
-  await nextTick()
-  strip.querySelector<HTMLElement>('[role=status]')!.click()
+  const onRetry = vi.fn()
+  const onMore = vi.fn()
+  const root = mountItem({ viewType: 'gallery', gallery: { onRetry, message }, onClick, onMore })
+  expect(root.querySelector('[data-gallery-strip]')).toBeNull()
+  expect(root.textContent).not.toContain(message)
+  expect(root.textContent).not.toContain('重试')
+  const buttons = root.querySelectorAll<HTMLButtonElement>('[data-gallery-control="retry"]')
+  expect(buttons).toHaveLength(1)
+  const button = buttons[0]
+  expect(button.title).toContain(message)
+  expect(button.getAttribute('aria-label')).toContain(message)
+  expect(button.getAttribute('aria-label')).toContain('重试')
+  expect(button.querySelector('svg')).not.toBeNull()
+  button.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }))
+  expect(onRetry).toHaveBeenCalledOnce()
   expect(onClick).not.toHaveBeenCalled()
-  expect(strip.querySelector('button')).toBe(button)
+  expect(onMore).not.toHaveBeenCalled()
   root.querySelector<HTMLElement>('.gallery-row')!.click()
   expect(onClick).toHaveBeenCalledOnce()
+})
+
+it('长廊不可重试时仅保留图标说明', () => {
+  const root = mountItem({ viewType: 'gallery', gallery: { message: '目录尚未查全' } })
+  expect(root.querySelector('[data-gallery-strip]')).toBeNull()
+  const status = root.querySelector('[title="目录尚未查全"]')
+  expect(status?.getAttribute('aria-label')).toBe('目录尚未查全')
+  expect(status?.closest('button')).toBeNull()
 })
 
 it.each(['mouse', 'touch'])('长廊重试跨过暂留期限，保留 %s 按下的图片和按钮直至点击', async (pointerType) => {
@@ -967,7 +980,7 @@ it.each(['mouse', 'touch'])('长廊重试跨过暂留期限，保留 %s 按下�
   const onClick = vi.fn()
   const root = mountItem({ viewType: 'gallery', gallery, onClick })
   const strip = root.querySelector('[data-gallery-strip]')!
-  const button = strip.querySelector<HTMLButtonElement>('button:not([data-gallery-picture])')!
+  const button = root.querySelector<HTMLButtonElement>('[data-gallery-control="retry"]')!
   const image = strip.querySelector<HTMLElement>('[data-gallery-picture]')!
   const pointer = { bubbles: true, isPrimary: true, pointerId: 1, pointerType }
   button.click()
@@ -993,7 +1006,7 @@ it('长廊按住重试时不撤按钮，横滑取消后立即结束暂留', asyn
   vi.useFakeTimers()
   const gallery = reactive<GalleryRowData>({ onRetry: vi.fn() })
   const root = mountItem({ viewType: 'gallery', gallery })
-  const button = root.querySelector<HTMLButtonElement>('[data-gallery-strip] button')!
+  const button = root.querySelector<HTMLButtonElement>('[data-gallery-control="retry"]')!
   const pointer = { bubbles: true, isPrimary: true, pointerId: 2, pointerType: 'touch' }
   button.click()
   gallery.onRetry = undefined
@@ -1011,7 +1024,7 @@ it('长廊重试后键盘已移到新帧，按时间重新排序时仍停在该�
   const late = { id: 'late', seconds: 4.6, src: 'blob:late' }
   const gallery = reactive<GalleryRowData>({ onRetry: vi.fn(), pictures: [late] })
   const root = mountItem({ viewType: 'gallery', gallery })
-  root.querySelector<HTMLButtonElement>('[data-gallery-strip] button:not([data-gallery-picture])')!.click()
+  root.querySelector<HTMLButtonElement>('[data-gallery-control="retry"]')!.click()
   gallery.onRetry = undefined
   gallery.pictures = [{ id: 'early', seconds: 2.3, src: 'blob:early' }, late]
   await nextTick()

@@ -25,13 +25,22 @@ it('选最低档转码，拒绝外站分片', async () => {
   expect(read).toHaveBeenCalledTimes(2)
 })
 
-it.each(['原画', 'YH', 'unknown'])('不取 %s', async (name) => {
-  const read = vi.fn(async () => playlist(`#EXTM3U\n#EXT-X-STREAM-INF:NAME="${name}"\noriginal.m3u8\n`))
+it.each(['原画', 'YH'])('仅有 %s HLS 时读取子清单', async (name) => {
+  const read = vi.fn(async (request: GalleryRequest) => request.kind === 'source'
+    ? playlist(`#EXTM3U\n#EXT-X-STREAM-INF:NAME="${name}"\noriginal.m3u8?s=1\n`)
+    : playlist('#EXTM3U\n#EXTINF:8,\na.ts\n#EXT-X-ENDLIST'))
+  const frames = await openFrames(url, read, signal)
+  expect(new URL(read.mock.calls[1][0].url).pathname).toMatch(/original\.m3u8$/)
+  frames.close()
+})
+
+it.each([['unknown', 'original.m3u8'], ['YH', 'original.mp4']])('不读未知档位或原文件 %s %s', async (name, file) => {
+  const read = vi.fn(async () => playlist(`#EXTM3U\n#EXT-X-STREAM-INF:NAME="${name}"\n${file}\n`))
   await expect(openFrames(url, read, signal)).rejects.toBeInstanceOf(NoTranscode)
   expect(read).toHaveBeenCalledOnce()
 })
 
-it('沿用卡片清单解析和地址处理，跳过原画、未知档与缺失的地址', async () => {
+it('沿用卡片清单解析和地址处理，低档优先于原画，跳过缺失地址', async () => {
   const master = [
     '#EXTM3U',
     '#EXT-X-STREAM-INF:NAME="HD"',

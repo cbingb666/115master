@@ -30,7 +30,7 @@ try {
       return route.continue()
 
     const [, , kind, file] = url.pathname.split('/')
-    const single = largeRows.includes(kind) || kind === 'single' || kind === 'length-only'
+    const single = largeRows.includes(kind) || kind === 'single' || kind === 'length-only' || kind === 'prefetch'
     const range = route.request().headers().range
     requests.push({ kind, file, range })
     if (file === 'master')
@@ -52,9 +52,17 @@ try {
     if (kind === 'partial' && file === 'segment-01.mpegts')
       return route.fulfill({ status: 503, body: 'Unavailable' })
     assert.match(file, /^(?:segment-0[0-2]|liquid-spectrum-360p-0)\.mpegts$/)
-    const body = await readFile(new URL(file, single ? assets : fixtures))
+    let body = await readFile(new URL(file, single ? assets : fixtures))
+    if (kind === 'prefetch') {
+      /** 填充 TS 空包，让 4 秒帧落在第一块末尾，解码完成时第二块还在预读。 */
+      const packet = Buffer.alloc(188, 0xFF)
+      packet.set([0x47, 0x1F, 0xFF, 0x10])
+      body = Buffer.concat([Buffer.alloc(188 * 475, packet), body])
+    }
     const [, a, b] = range.match(/^bytes=(\d+)-(\d+)$/)
     const end = Math.min(Number(b), body.length - 1)
+    if (kind === 'prefetch' && Number(a) > 0)
+      await new Promise(resolve => setTimeout(resolve, 100))
     return route.fulfill({
       status: 206,
       headers: kind === 'length-only'
@@ -64,7 +72,7 @@ try {
     })
   })
   await page.goto(origin)
-  for (const kind of ['large', 'multi', 'single', 'length-only', 'partial', 'broken-start', 'full', 'shift', 'forbidden', 'revoke']) {
+  for (const kind of ['large', 'multi', 'prefetch', 'single', 'length-only', 'partial', 'broken-start', 'full', 'shift', 'forbidden', 'revoke']) {
     requests.length = 0
     const rows = kind === 'large' ? largeRows : [kind]
     const results = await page.evaluate(async ({ base, rows }) => {
@@ -106,10 +114,13 @@ try {
       continue
     }
     const result = results[kind]
-    if (kind === 'multi' || kind === 'single' || kind === 'length-only') {
+    if (kind === 'multi' || kind === 'single' || kind === 'length-only' || kind === 'prefetch') {
       assert.deepEqual(result.counts, [1, 2, 3, 4, 5])
       assert.deepEqual(result.times, kind === 'multi' ? [1.2, 2, 2.9, 3.8, 4.6] : [1.6, 2.8, 4, 5.2, 6.4])
-      assert.equal(requests.length, kind === 'multi' ? 5 : 4)
+      if (kind === 'prefetch')
+        assert.equal(requests.filter(request => request.range === 'bytes=0-385023').length, 1)
+      else
+        assert.equal(requests.length, kind === 'multi' ? 5 : 4)
       if (kind === 'length-only')
         assert.deepEqual(requests.slice(2).map(request => request.range), ['bytes=0-385023', 'bytes=385024-770047'])
     }
