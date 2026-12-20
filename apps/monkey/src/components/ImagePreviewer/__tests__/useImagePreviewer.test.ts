@@ -3,6 +3,7 @@ import type { Share } from '@115master/drive115'
 import type { GalleryPicture } from '../../FileItem/gallery'
 import type { OriginalImageResult } from '../originalImage'
 import type { ImagePreviewSource } from '@/hooks/useDriveList/imagePreviewSource'
+import { queryObjects } from 'node:v8'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, shallowRef } from 'vue'
 import * as originalImage from '../originalImage'
@@ -11,7 +12,7 @@ import { useImagePreviewer } from '../useImagePreviewer'
 
 vi.mock('@115master/ui', async importOriginal => ({
   ...await importOriginal<typeof import('@115master/ui')>(),
-  useModalAdapter: () => ({ open: vi.fn(), settle: vi.fn() }),
+  useModalAdapter: () => ({ open() {}, settle() {} }),
 }))
 
 function makeImage(id: string, name = `${id}.jpg`): Share.Entity.FilesItem {
@@ -108,6 +109,31 @@ describe('图片预览', () => {
     await nextTick()
     expect(document.querySelector('.gallery-viewer')).toBeNull()
     expect(document.activeElement).toBe(trigger)
+  })
+
+  it('文件行仍在时，撤权关闭的图集和图片请求可回收', async () => {
+    class GalleryResource {}
+    const source = new AbortController()
+    const pictures: GalleryPicture[] = [{
+      id: 'still',
+      async load(signal) {
+        Object.assign(signal, { marker: new GalleryResource() })
+        return 'blob:still'
+      },
+    }]
+    const gallery = scope.run(() => useFilmGallery(() => ({ pictures, signal: source.signal }), () => '海岸'))!
+    const trigger = document.body.appendChild(document.createElement('button'))
+    gallery.open(0, trigger)
+    Object.assign(find('.gallery-viewer'), { marker: new GalleryResource() })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(queryObjects(GalleryResource)).toBe(2)
+
+    source.abort()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(document.querySelector('.gallery-viewer')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+    expect(queryObjects(GalleryResource)).toBe(0)
+    expect(gallery.pictures.value).toHaveLength(1)
   })
 
   it('按需翻到第六张，永久损坏优先递补后一张，中止迟到请求', async () => {
