@@ -2,7 +2,6 @@ import type { AvcFrameData, TsDemuxerModule } from './demuxerTsNew'
 import type { ChunkReader } from './io/ChunkIO'
 import type { FetchIO } from './io/FetchIO'
 import type { PresentationTimeline } from './presentationTimeline'
-import type { Logger } from '@/utils/logger'
 import { time as timeUtils } from '@115master/utils'
 import { DecoderFlowError } from './DecoderFlowError'
 import { DemuxerTsNew, loadTsDemuxer } from './demuxerTsNew'
@@ -43,7 +42,6 @@ export interface DecoderFlowOptions {
   segmentUrl: string
   firstFramePriority: boolean
   io: FetchIO
-  logger?: Logger
 }
 
 /** 一个分片的固定采样集合；每点独立交付，最后一个需求结束后释放共享资源。 */

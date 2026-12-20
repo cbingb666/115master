@@ -14,8 +14,6 @@ export interface HlsOpenOptions {
   url: string
   /** 请求头 */
   headers?: Record<string, string>
-  /** 请求选项 */
-  fetchOptions?: RequestInit
   /** 默认校准展示时间轴。只取分片首帧时可按清单定位，跳过校准下载。 */
   timelineMode?: 'presentation' | 'segment'
 }

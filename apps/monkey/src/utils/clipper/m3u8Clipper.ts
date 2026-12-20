@@ -1,7 +1,5 @@
 import type { FrameData, FrameRequest, FrameTicket } from './DecoderFlow'
 import type { HlsOpenOptions } from './io/HlsIO'
-import type { Logger } from '@/utils/logger'
-import { appLogger } from '@/utils/logger'
 import { DecoderFlow } from './DecoderFlow'
 import { HlsIO } from './io/HlsIO'
 
@@ -19,17 +17,13 @@ interface SeekBatchOptions {
   requests: readonly FrameRequest[]
   firstFramePriority?: boolean
   samplingInterval?: number
-  logger?: Logger
 }
 
 export class M3U8ClipperNew {
   hlsIo = new HlsIO()
-  protected logger = appLogger.sub('M3U8ClipperNew')
   private flows = new Set<DecoderFlow>()
 
-  constructor(private options: HlsOpenOptions) {
-    this.logger.enableSilentMode()
-  }
+  constructor(private options: HlsOpenOptions) {}
 
   destroy() {
     for (const flow of this.flows)
@@ -43,7 +37,7 @@ export class M3U8ClipperNew {
   }
 
   /** 固定同分片目标集合，一次解码逐点交付，各点分别拥有返回帧。 */
-  seekBatch({ requests, firstFramePriority = true, samplingInterval = 1, logger = this.logger }: SeekBatchOptions): FrameBatch {
+  seekBatch({ requests, firstFramePriority = true, samplingInterval = 1 }: SeekBatchOptions): FrameBatch {
     if (!requests.length)
       return { frames: [], finished: Promise.resolve() }
     const segments = requests.map(({ time }) => {
@@ -63,12 +57,10 @@ export class M3U8ClipperNew {
       segmentUrl: segment.url,
       firstFramePriority: firstFramePriority || samplingInterval > segment.duration,
       io: this.hlsIo,
-      logger,
     })
     this.flows.add(flow)
     const finished = flow.run(TIMEOUT_MS).catch(error => flow.destroy(error)).finally(() => {
       this.flows.delete(flow)
-      logger.clearLogs()
     })
     return { frames: flow.frames, finished }
   }
@@ -77,10 +69,9 @@ export class M3U8ClipperNew {
     time: number,
     firstFramePriority = true,
     samplingInterval = 1,
-    logger?: Logger,
     signal?: AbortSignal,
   ): Promise<FrameData | undefined> {
-    const batch = this.seekBatch({ requests: [{ time, signal }], firstFramePriority, samplingInterval, logger })
+    const batch = this.seekBatch({ requests: [{ time, signal }], firstFramePriority, samplingInterval })
     try {
       return await batch.frames[0]?.result
     }

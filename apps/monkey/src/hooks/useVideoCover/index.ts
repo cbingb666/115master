@@ -142,7 +142,7 @@ function calculateVideoCoverTimes(duration: number, coverNum: number): number[] 
  * 生成单个视频封面原始数据
  */
 async function generateVideoCoverRaw(clipper: M3U8ClipperNew, time: number, signal: AbortSignal): Promise<VideoCoverRaw> {
-  const result = await clipper.seek(time, true, 1, undefined, signal)
+  const result = await clipper.seek(time, true, 1, signal)
   if (!result)
     throw new Error('未能提取视频封面')
 

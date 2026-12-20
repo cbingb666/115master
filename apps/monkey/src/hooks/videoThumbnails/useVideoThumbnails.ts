@@ -423,13 +423,10 @@ export function useVideoThumbnails({
       reservedBytes: dimensions.maxWidth * dimensions.maxHeight * 4,
       promise: Promise.resolve<ThumbnailFrame>(undefined),
     }))
-    const subLogger = logger.sub(`sample ${times.join(',')}s`)
-    subLogger.enableSilentMode()
     const batch = clipper.seekBatch({
       requests: tasks.map(task => ({ time: task.time, signal: task.controller.signal })),
       firstFramePriority: false,
       samplingInterval: samplingInterval.value,
-      logger: subLogger,
     })
     const job = { kind }
     jobs.add(job)
@@ -460,7 +457,6 @@ export function useVideoThumbnails({
     }
     void batch.finished.then(() => {
       jobs.delete(job)
-      subLogger.clearLogs()
       wakeScheduler()
       pumpBuffer()
     })

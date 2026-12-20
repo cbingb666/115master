@@ -99,7 +99,7 @@ export async function decodeHlsFrameAt(params: {
   try {
     await clipper.open(params.signal)
     const clampedTime = Math.max(0, Math.min(params.time, clipper.hlsIo.duration))
-    const frame = await clipper.seek(clampedTime, false, 0.1, undefined, params.signal)
+    const frame = await clipper.seek(clampedTime, false, 0.1, params.signal)
     if (!frame)
       return undefined
     return {

@@ -55,14 +55,14 @@ vi.mock('@/utils/clipper/m3u8Clipper', () => ({
     seekBatch({ requests }: { requests: readonly { time: number, signal?: AbortSignal }[] }) {
       const batch = { times: requests.map(request => request.time), active: true }
       batches.push(batch)
-      const frames = requests.map(({ time, signal }) => ({ time, result: this.seek(time, false, 2, undefined, signal) }))
+      const frames = requests.map(({ time, signal }) => ({ time, result: this.seek(time, false, 2, signal) }))
       const finished = Promise.allSettled(frames.map(frame => frame.result)).then(() => {
         batch.active = false
       })
       return { frames, finished }
     }
 
-    seek(time: number, _first: boolean, _interval: number, _logger: unknown, signal?: AbortSignal) {
+    seek(time: number, _first: boolean, _interval: number, signal?: AbortSignal) {
       return new Promise((resolve, reject) => {
         seeks.push({ time, signal, resolve, reject })
         signal?.addEventListener('abort', () => {
