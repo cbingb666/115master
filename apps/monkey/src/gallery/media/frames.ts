@@ -62,6 +62,7 @@ async function transcode(master: string, read: GalleryRead, signal: AbortSignal,
   }
   const lowest = variants.filter(item => quality(item) > 0 && quality(item) < 9999)
     .sort((a, b) => quality(a) - quality(b))[0]
+    ?? variants.find(item => item.quality === 9999 && /\.m3u8$/i.test(new URL(item.url, url).pathname))
   if (!lowest)
     throw new NoTranscode()
   return playbackUrl(lowest.url, url)
@@ -86,7 +87,11 @@ class GalleryHlsIO extends HlsIO {
     const key = JSON.stringify([url, start])
     let pending = this.ranges.get(key)
     if (!pending) {
+      /** 解码器拿到目标帧会取消预读。只撤掉还在读的块，保留已完成的响应和 HTTP 错误。 */
+      const discard = () => this.ranges.delete(key)
       pending = this.read({ url: playbackUrl(url, this.info.url), signal, range: { start, end }, kind: 'segment' })
+        .finally(() => signal?.removeEventListener('abort', discard))
+      signal?.addEventListener('abort', discard, { once: true })
       this.ranges.set(key, pending)
     }
     const result = await pending

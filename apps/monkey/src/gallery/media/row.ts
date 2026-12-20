@@ -49,7 +49,7 @@ export class PreviewRow<Meta> {
       bad: new Set(this.bad),
       status,
       videoFailure: this.videoFailure,
-      retryable: !this.retried && status === 'failed',
+      retryable: status === 'failed',
       retryAt: this.retryAt,
     }
   }
@@ -102,7 +102,7 @@ export class PreviewRow<Meta> {
   }
 
   retry() {
-    if (this.retried || this.status !== 'failed' || (this.retryAt && Date.now() < this.retryAt))
+    if (this.status !== 'failed' || (this.retryAt && Date.now() < this.retryAt))
       return false
     this.retryAt = undefined
     this.retried = true
@@ -222,13 +222,17 @@ export class PreviewRow<Meta> {
   }
 
   fail(error: unknown) {
+    if (error instanceof NoTranscode) {
+      this.finish()
+      return
+    }
     this.videoFailure = !!this.input.pickCode
     const blocked = error instanceof Core.Drive115Error && (error.action === 'relogin' || error.action === 'verify')
     const limited = error instanceof Core.Drive115Error && error.code === Core.Drive115ErrorCode.RateLimited
     const deadline = limited ? Date.now() + Math.max(60000, error.retryAfterMs ?? 0) : retryDeadline(error)
     if (deadline)
       this.retryAt = Math.max(this.retryAt ?? 0, deadline)
-    if (blocked || error instanceof NoTranscode || (error instanceof GalleryReadError && (error.code === 'unsafe' || [401, 403].includes(error.status ?? 0))))
+    if (blocked || (error instanceof GalleryReadError && (error.code === 'unsafe' || [401, 403].includes(error.status ?? 0))))
       this.status = 'unavailable'
     else
       this.status = 'failed'

@@ -1,7 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { PropType, SlotsType, VNodeChild } from 'vue'
 import type { GalleryPicture, GalleryRowData } from './gallery'
-import { FileName } from '@115master/ui'
+import { Button, FileName } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useTimeout, useTimeoutFn } from '@vueuse/core'
 import { computed, defineComponent, inject, nextTick, shallowRef, watch } from 'vue'
@@ -121,7 +121,7 @@ export default defineComponent({
     function startPress(event: PointerEvent) {
       if (!event.isPrimary || event.button !== 0)
         return
-      const target = (event.target as Element).closest<HTMLElement>('button, [role=status]')
+      const target = (event.target as Element).closest<HTMLElement>('button')
       if (!target)
         return
       release.stop()
@@ -152,7 +152,7 @@ export default defineComponent({
       event.stopPropagation()
       const current = press.value
       endPress()
-      if (!current || !event.detail || !strip.value?.contains(event.currentTarget as Node))
+      if (!current || !event.detail)
         return true
       /** 指针捕获保证行外松开也能清理，但拖出控件时不能激活它。 */
       const { left, right, top, bottom } = current.target.getBoundingClientRect()
@@ -178,7 +178,7 @@ export default defineComponent({
       holdRetry()
       if (retryPrefix.value !== undefined)
         return
-      /** 补图占位会让浏览器重新吸附，只在插入占位时保持按钮的当前位置。 */
+      /** 补图占位会让图带重新吸附，保留当前滚动位置。 */
       const element = strip.value
       const left = element?.scrollLeft
       retryPrefix.value = inline.value.map(item => item.id)
@@ -222,41 +222,58 @@ export default defineComponent({
       )
     }
 
+    function warning() {
+      const { gallery, selectMode } = props
+      const busy = retryPrefix.value !== undefined
+      const canRetry = !selectMode && (busy || (gallery.onRetry && !gallery.loading))
+      if (!canRetry && !gallery.message)
+        return
+      const icon = <Icon name={I.STATUS_ERROR} size="sm" aria-hidden="true" />
+      const action = busy ? '正在重试' : coolingDown.value ? '请稍后重试' : '重试'
+      const label = [gallery.message, canRetry && action].filter(Boolean).join('，')
+      return (
+        <div
+          class="gallery-warning text-warning"
+          title={coolingDown.value ? label : undefined}
+          onPointerdown={(event) => {
+            event.stopPropagation()
+            startPress(event)
+          }}
+          onPointercancel={endPress}
+          onPointerup={waitForClick}
+          onLostpointercapture={waitForClick}
+          onTouchend={touchEnd}
+          onMousedown={event => event.stopPropagation()}
+          onClick={event => event.stopPropagation()}
+        >
+          {canRetry
+            ? (
+                <Button
+                  data-gallery-control="retry"
+                  variant="ghost"
+                  size="sm"
+                  shape="circle"
+                  class="aria-disabled:cursor-wait aria-disabled:opacity-50 pointer-coarse:size-11"
+                  disabled={coolingDown.value}
+                  aria-disabled={busy || coolingDown.value}
+                  title={label}
+                  aria-label={label}
+                  onClick={retry}
+                >
+                  {icon}
+                </Button>
+              )
+            : <span role="img" title={label} aria-label={label}>{icon}</span>}
+        </div>
+      )
+    }
+
     function frames() {
       const { gallery } = props
       const visible = inline.value
       const waiting = Math.max(0, Math.min(gallery.loading ?? 0, 5 - visible.length))
-      const position = props.selectMode ? undefined : retryPrefix.value?.length
-      const busy = position !== undefined
-      const showRetry = busy || (!props.selectMode && gallery.onRetry && !waiting)
-      if (!visible.length && !waiting && !gallery.message && !showRetry && !gallery.incomplete)
+      if (!visible.length && !waiting && !gallery.incomplete)
         return
-      const tiles = visible.map(thumbnail)
-      const controls = []
-      if (busy || gallery.message) {
-        controls.push(
-          <span key="status" class={showRetry ? 'w-[7em] shrink-0' : undefined} role="status" onTouchend={touchEnd} onClick={event => activate(event)}>
-            {busy ? '正在重试…' : gallery.message}
-          </span>,
-        )
-      }
-      if (showRetry) {
-        controls.push(
-          <button
-            key="retry"
-            class="text-primary shrink-0 cursor-pointer snap-end aria-disabled:cursor-wait aria-disabled:opacity-50"
-            type="button"
-            disabled={coolingDown.value}
-            aria-disabled={busy || coolingDown.value}
-            aria-label={busy ? '正在重试' : undefined}
-            onTouchend={touchEnd}
-            onClick={retry}
-          >
-            重试
-          </button>,
-        )
-      }
-      tiles.splice(position ?? tiles.length, 0, ...controls)
       return (
         <div
           ref={strip}
@@ -271,7 +288,7 @@ export default defineComponent({
           aria-busy={waiting > 0}
           onScroll={event => gallery.onScroll?.((event.currentTarget as HTMLElement).scrollLeft)}
         >
-          {tiles}
+          {visible.map(thumbnail)}
           {Array.from({ length: waiting }, (_, i) => <span key={visible.length + i} class="skeleton" aria-hidden="true" />)}
           {gallery.incomplete && visible.length < 5 && <span>还有更多</span>}
         </div>
@@ -389,6 +406,7 @@ export default defineComponent({
               {slots.status()}
             </div>
           </div>
+          {warning()}
           {frames()}
         </>
       )
