@@ -412,7 +412,7 @@
 
   .gallery-cover,
   .gallery-check {
-    z-index: 0;
+    isolation: isolate;
     grid-row: 1 / 3;
   }
 
