@@ -1015,3 +1015,158 @@ it('keeps conflict numbering while cancellation is in-flight or uncertain, and r
   await restored.run()
   expect(restored.tasks[1]).toMatchObject({ name: '日落 (1).jpg', status: 'completed' })
 })
+
+it('lists a target directory only once per drain across many files while preserving conflict numbering', async () => {
+  const { storage, client, directory } = fixture()
+  directory.list.mockResolvedValue([{ id: 'existing', name: 'dup.txt', directory: false }])
+  const completed = vi.fn()
+  const open = vi.fn(async ({ options }) => ({
+    state: 'completed' as const,
+    session: null,
+    start: async () => ({ pickcode: `pc-${options.filename}`, sha1: 'SHA1', instant: true }),
+    pause: vi.fn(),
+    abort: vi.fn(),
+  }))
+  const queue = new UploadQueue({ account: '1', storage, client, directory, transport: { open, confirm: vi.fn() }, completed })
+
+  await queue.enqueue([
+    { path: 'dup.txt', file: new File(['1'], 'dup.txt') },
+    { path: 'dup.txt', file: new File(['2'], 'dup.txt') },
+    { path: 'dup.txt', file: new File(['3'], 'dup.txt') },
+    { path: 'unique-1.txt', file: new File(['4'], 'unique-1.txt') },
+    { path: 'unique-2.txt', file: new File(['5'], 'unique-2.txt') },
+  ], '42')
+  await queue.run()
+
+  expect(directory.list).toHaveBeenCalledTimes(1)
+  expect(directory.list).toHaveBeenCalledWith('42')
+  expect(completed).toHaveBeenCalledTimes(1)
+  expect(completed).toHaveBeenCalledWith('42')
+  expect(queue.tasks.map(task => [task.name, task.status])).toEqual([
+    ['dup (1).txt', 'completed'],
+    ['dup (2).txt', 'completed'],
+    ['dup (3).txt', 'completed'],
+    ['unique-1.txt', 'completed'],
+    ['unique-2.txt', 'completed'],
+  ])
+})
+
+it('reuses parent directory cache when creating multiple folders and uploading nested files', async () => {
+  const { queue, request, directory } = fixture()
+  directory.list.mockImplementation(async cid => cid === '42' ? [{ id: 'old-dir', name: '相册', directory: true }] : [])
+  let nextId = 100
+  directory.create.mockImplementation(async () => String(++nextId))
+  request.mockImplementation(async (url) => {
+    if (String(url).includes('uploadinfo'))
+      return Response.json({ user_id: '1', userkey: 'key' })
+    return Response.json({ status: 2, pickcode: 'done' })
+  })
+
+  await queue.enqueue([
+    { path: '相册', root: 'r1' },
+    { path: '相册/a.jpg', file: new File(['a'], 'a.jpg'), root: 'r1' },
+    { path: '相册/b.jpg', file: new File(['b'], 'b.jpg'), root: 'r1' },
+    { path: '相册', root: 'r2' },
+    { path: '相册/c.jpg', file: new File(['c'], 'c.jpg'), root: 'r2' },
+  ], '42')
+  await queue.run()
+
+  expect(directory.list.mock.calls.filter(([cid]) => cid === '42')).toHaveLength(1)
+  expect(directory.list.mock.calls.filter(([cid]) => cid === '101')).toHaveLength(1)
+  expect(directory.list.mock.calls.filter(([cid]) => cid === '102')).toHaveLength(1)
+  expect(directory.create.mock.calls).toEqual([
+    ['42', '相册 (1)'],
+    ['42', '相册 (2)'],
+  ])
+  expect(queue.tasks.every(task => task.status === 'completed')).toBe(true)
+})
+
+it('invalidates the directory cache between drain cycles so external remote changes are observed', async () => {
+  const { storage, client, directory } = fixture()
+  const remoteEntries: RemoteEntry[] = []
+  directory.list.mockImplementation(async () => [...remoteEntries])
+  const open = vi.fn(async ({ options }) => ({
+    state: 'completed' as const,
+    session: null,
+    start: async () => ({ pickcode: `pc-${options.filename}`, sha1: 'SHA1', instant: true }),
+    pause: vi.fn(),
+    abort: vi.fn(),
+  }))
+  const queue = new UploadQueue({ account: '1', storage, client, directory, transport: { open, confirm: vi.fn() } })
+
+  await queue.enqueue([{ path: 'first.txt', file: new File(['1'], 'first.txt') }], '42')
+  await queue.run()
+  expect(directory.list).toHaveBeenCalledTimes(1)
+
+  remoteEntries.push({ id: 'ext-1', name: 'second.txt', directory: false })
+  await queue.enqueue([{ path: 'second.txt', file: new File(['2'], 'second.txt') }], '42')
+  await queue.run()
+
+  expect(directory.list).toHaveBeenCalledTimes(2)
+  expect(queue.tasks.map(task => task.name)).toEqual(['first.txt', 'second (1).txt'])
+})
+
+it('preserves immutable task snapshots, throttles rapid progress updates, and persists checkpoints reliably', async () => {
+  const { storage, client, directory } = fixture()
+  directory.list.mockResolvedValue([])
+  const changed = vi.fn()
+  const saveSpy = vi.spyOn(storage, 'save')
+  const open = vi.fn(async ({ options }) => ({
+    state: 'uploading' as const,
+    session: null,
+    start: async () => {
+      options.onState?.('uploading')
+      const session = {
+        version: 1 as const,
+        filename: options.filename,
+        filesize: 100,
+        userid: '1',
+        target: options.target,
+        sha1: 'A9993E364706816ABA3E25717850C26C9CD0D89D',
+        bucket: 'bucket',
+        object: 'object',
+        pickcode: 'pending',
+        callback: { callback: '{}', callback_var: '{}' },
+        uploadId: 'cp-session',
+        partSize: 50,
+        parts: [{ partNumber: 1, size: 50, etag: 'etag-1' }],
+        phase: 'uploading' as const,
+      }
+      await options.onCheckpoint?.(session)
+      for (let bytes = 10; bytes <= 90; bytes += 10)
+        options.onProgress?.({ completed: bytes, total: 100, percent: bytes })
+      return { pickcode: 'done', sha1: session.sha1, instant: false }
+    },
+    pause: vi.fn(),
+    abort: vi.fn(),
+  }))
+  const queue = new UploadQueue({ account: '1', storage, client, directory, transport: { open, confirm: vi.fn() }, changed })
+
+  await queue.enqueue([
+    { path: 'a.txt', file: new File(['a'.repeat(100)], 'a.txt') },
+    { path: 'b.txt', file: new File(['b'.repeat(100)], 'b.txt') },
+  ], '42')
+  const before = queue.tasks
+  expect(Object.isFrozen(before)).toBe(true)
+  expect(Object.isFrozen(before[0])).toBe(true)
+  expect(() => {
+    ;(before[0] as { name: string }).name = 'tampered'
+  }).toThrow(TypeError)
+
+  await queue.pause(before[1].id)
+  const afterPause = queue.tasks
+  expect(afterPause[0]).toBe(before[0])
+  expect(afterPause[1]).not.toBe(before[1])
+  expect(afterPause[1].status).toBe('paused')
+
+  changed.mockClear()
+  saveSpy.mockClear()
+  await queue.run()
+
+  expect(queue.tasks[0]).toMatchObject({ status: 'completed', pickcode: 'done', session: { uploadId: 'cp-session' } })
+  expect(changed.mock.calls.length).toBeLessThan(6)
+  const restored = new UploadQueue({ account: '1', storage, client, directory })
+  await restored.load()
+  expect(restored.tasks[0]).toMatchObject({ status: 'completed', session: { uploadId: 'cp-session', parts: [{ partNumber: 1, size: 50, etag: 'etag-1' }] } })
+  expect(saveSpy).toHaveBeenCalled()
+})
