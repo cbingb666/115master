@@ -15,7 +15,6 @@ export {
   clampGradingValue,
   COLOR_GRADING_SPECS,
   DEFAULT_COLOR_GRADING,
-  isGradingModified,
   PICTURE_GRADING_KEYS,
 } from './params.js'
 export { createVideoColorRenderer, VideoColorError } from './renderer.js'

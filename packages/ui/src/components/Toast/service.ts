@@ -67,16 +67,6 @@ function resolveDedupeKey(options: ToastOptions, type: ToastType, id: string): s
   return id
 }
 
-function resolveCloseHandler(options: ToastOptions): (() => void) | undefined {
-  if (options.onClose && options.closeCallback) {
-    return () => {
-      options.onClose?.()
-      options.closeCallback?.()
-    }
-  }
-  return options.onClose ?? options.closeCallback
-}
-
 function mergeContexts(sources: ReadonlyArray<() => ToastContextState>): ToastContextState {
   const merged: ToastContextState = {}
   for (const read of sources) {
@@ -173,13 +163,10 @@ export function createToastService(config: ToastServiceOptions = {}): ToastServi
   }
 
   function createHandle(id: string): ToastHandle {
-    const dismissSelf = () => dismiss(id)
     return {
       id,
       update: patch => update(id, patch),
-      dismiss: dismissSelf,
-      hide: dismissSelf,
-      destroy: () => dismiss(id, { immediate: true }),
+      dismiss: () => dismiss(id),
     }
   }
 
@@ -235,7 +222,7 @@ export function createToastService(config: ToastServiceOptions = {}): ToastServi
           duration: nextDuration,
           remaining: nextDuration,
           timerGeneration: existing.timerGeneration + 1,
-          onClose: resolveCloseHandler(options) ?? existing.onClose,
+          onClose: options.onClose ?? existing.onClose,
         }
         const next = entries.value.filter((_, idx) => idx !== existingIndex)
         next.unshift(updated)
@@ -267,7 +254,7 @@ export function createToastService(config: ToastServiceOptions = {}): ToastServi
       morphedAt: 0,
       phase: 'entering',
       timerGeneration: 1,
-      onClose: resolveCloseHandler(options),
+      onClose: options.onClose,
     }
 
     closedIds.delete(id)
@@ -332,7 +319,7 @@ export function createToastService(config: ToastServiceOptions = {}): ToastServi
       updatedAt: now,
       morphedAt: typeChanged ? now : current.morphedAt,
       timerGeneration,
-      onClose: resolveCloseHandler(patch) ?? current.onClose,
+      onClose: patch.onClose ?? current.onClose,
     }
 
     const next = [...entries.value]

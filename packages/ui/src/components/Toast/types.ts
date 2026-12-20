@@ -27,8 +27,6 @@ export interface ToastOptions {
   action?: ToastAction
   className?: string
   onClose?: () => void
-  /** @deprecated 兼容旧签名，等价于 onClose */
-  closeCallback?: () => void
 }
 
 export interface ToastPromiseMessages<T> {
@@ -41,10 +39,6 @@ export interface ToastHandle {
   readonly id: string
   update: (patch: Partial<ToastOptions>) => void
   dismiss: () => void
-  /** @deprecated 兼容旧签名，等价于 dismiss */
-  hide: () => void
-  /** @deprecated 兼容旧签名，等价于 dismiss */
-  destroy: () => void
 }
 
 export type ToastEntryPhase = 'entering' | 'open' | 'leaving'

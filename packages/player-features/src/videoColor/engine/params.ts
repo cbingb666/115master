@@ -47,7 +47,3 @@ export function clampGradingValue(key: ColorGradingKey, value: number): number {
   const clamped = Math.min(spec.max, Math.max(spec.min, value))
   return clamped === 0 ? 0 : clamped
 }
-
-export function isGradingModified(values: ColorGradingValues): boolean {
-  return ALL_GRADING_KEYS.some(key => clampGradingValue(key, values[key]) !== COLOR_GRADING_SPECS[key].defaultValue)
-}

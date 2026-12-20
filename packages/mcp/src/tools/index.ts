@@ -7,8 +7,6 @@ import { offlineTools } from './offline.ts'
 import { empty, id, nonemptyText } from './schemas.ts'
 import { tagTools } from './tags.ts'
 
-export type { BusinessTool, BusinessToolContext, UploadInput } from './definition.ts'
-
 export function createBusinessTools(context: BusinessToolContext): BusinessTool[] {
   return [
     ...fileTools(context),

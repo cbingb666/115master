@@ -112,6 +112,6 @@ export type { SubtitlePreviewItem, SubtitlePreviewLoader } from './subtitle/prev
 export { useSubtitlePreviewContent } from './subtitle/preview/useSubtitlePreviewContent.js'
 export { normalizeSsaStyles } from './subtitle/ssa.js'
 export type { Subtitle, SubtitleBase, SubtitleSearch, SubtitleSearchResult, ThumbnailDebugSnapshot, ThumbnailFrame, ThumbnailPreview, ThumbnailRequest, ThumbnailSampleState } from './types.js'
-export { clampGradingValue, isGradingModified } from './videoColor/engine/params.js'
+export { clampGradingValue } from './videoColor/engine/params.js'
 export { COLOR_GRADING_SPECS, DEFAULT_COLOR_GRADING, PICTURE_GRADING_KEYS, segmentationMaskColors, useVideoColor, VIDEO_COLOR_LAYER_ATTR } from './videoColor/index.js'
 export type { ActiveRenderMode, BeautyDelegate, BeautyStatus, ColorGradingKey, ColorGradingParamSpec, ColorGradingValues, SegmentationDebugInfo, VideoColorBeautyHandle, VideoColorContext, VideoColorDebugHandle, VideoColorGroup, VideoColorOptions, VideoColorPreviewHandle, VideoColorStatus, VideoColorTelemetry, VideoColorUnavailableReason } from './videoColor/index.js'

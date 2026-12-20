@@ -8,11 +8,8 @@
         "./src/*"
       ]
     },
-    "allowImportingTsExtensions": true,
-    "declaration": false,
-    "declarationMap": false
+    "allowImportingTsExtensions": true
   },
-  "references": [],
   "include": [
     "package.json",
     "src/**/*.ts",

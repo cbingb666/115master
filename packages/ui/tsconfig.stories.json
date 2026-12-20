@@ -2,9 +2,7 @@
   "extends": "@115master/tsconfig/vue-app.json",
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.stories.tsbuildinfo",
-    "baseUrl": ".",
-    "declaration": false,
-    "declarationMap": false
+    "baseUrl": "."
   },
   "include": [
     "package.json",

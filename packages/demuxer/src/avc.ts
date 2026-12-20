@@ -2,7 +2,7 @@ import type { PictureParameterSet, SequenceParameterSet, SlicePicture } from './
 import { hasStartCode } from './annex-b-scanner.js'
 import { getAVCConfig, NaluTypes, parsePictureParameterSet, parseSequenceParameterSet, parseSlicePicture, rbsp } from './avc-nalu.js'
 
-export type { NALU, PPSProps, SeiMessage, SEIProps, SPSProps } from './avc-nalu.js'
+export type { NALU } from './avc-nalu.js'
 export { getAVCConfig, NaluTypes, parseNalu } from './avc-nalu.js'
 
 export interface AvcConfig {

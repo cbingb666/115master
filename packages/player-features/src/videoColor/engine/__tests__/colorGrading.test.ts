@@ -4,7 +4,6 @@ import {
   COLOR_GRADING_SPECS,
   compileColorGrade,
   DEFAULT_COLOR_GRADING,
-  isGradingModified,
   NEUTRAL_COLOR_GRADE,
 } from '../index.js'
 
@@ -84,19 +83,6 @@ describe('colorParams', () => {
     expect(clampGradingValue('saturation', Number.NEGATIVE_INFINITY)).toBe(0)
     expect(clampGradingValue('skinWhitening', Number.NaN)).toBe(0)
     expect(clampGradingValue('skinWhitening', Number.POSITIVE_INFINITY)).toBe(0)
-  })
-
-  it('detects modified grading across all 9 parameters', () => {
-    expect(isGradingModified(DEFAULT_COLOR_GRADING)).toBe(false)
-
-    const withWhitening = { ...DEFAULT_COLOR_GRADING, skinWhitening: 10 }
-    expect(isGradingModified(withWhitening)).toBe(true)
-
-    const withSharpness = { ...DEFAULT_COLOR_GRADING, sharpness: 1 }
-    expect(isGradingModified(withSharpness)).toBe(true)
-
-    const sanitizedToDefault = { ...DEFAULT_COLOR_GRADING, brightness: Number.NaN, sharpness: -5, skinWhitening: -10 }
-    expect(isGradingModified(sanitizedToDefault)).toBe(false)
   })
 })
 

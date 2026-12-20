@@ -16,16 +16,6 @@ export interface SampleInitUpload {
   callback: string
 }
 
-/** 解码后的 OSS 回调配置 */
-export interface OssCallback {
-  /** 上传完成后的回调 URL */
-  callbackUrl: string
-  /** 回调请求体 (模板，含OSS变量如 ${sha1}, ${object}等) */
-  callbackBody: string
-  /** 回调请求体 Content-Type */
-  callbackBodyType: string
-}
-
 /** OSS 上传完成后回调的响应 (samplecompleteupload.php) */
 export interface SampleCompleteUpload {
   state: boolean
@@ -73,16 +63,6 @@ export interface StsToken {
   AccessKeySecret: string
   SecurityToken: string
   Expiration: string
-}
-
-/** OSS 分片上传状态 */
-export interface PartState {
-  partNumber: number
-  start: number
-  size: number
-  status: 'pending' | 'uploading' | 'done' | 'failed'
-  etag?: string
-  retries: number
 }
 
 /** 正式上传初始化，7 表示需要文件范围摘要挑战。 */
