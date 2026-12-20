@@ -23,7 +23,7 @@
 
 Bridge 只传递 115 域内允许的登录 Cookie：`UID`、`CID`、`SEID`、`KID`。它使用一次性配对链接，默认自动选择 MCP 设备的局域网地址及空闲端口；没有可用局域网地址时使用回环地址。不读取浏览器 Cookie 数据库，不将 Cookie 放入聊天或剪贴板。此方式为一次性导入，不持续监控浏览器登录变化。
 
-ScriptCat 和 Tampermonkey 的 Cookie API 与权限要求不同，尤其 HttpOnly Cookie 访问可能受版本限制。遇到“无法获取完整登录态”时，检查脚本管理器授权或改用独立登录页。
+ScriptCat 和 Tampermonkey 的 Cookie API 与权限要求不同，尤其 HttpOnly Cookie 访问可能受版本限制。遇到“没有可用的 115 登录凭据”或“无法读取 115 登录凭据”时，检查脚本管理器授权或改用独立登录页。
 
 ## 局域网跨设备 bridge
 

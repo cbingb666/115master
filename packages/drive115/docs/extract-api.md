@@ -254,8 +254,10 @@ GET https://webapi.115.com/files/extract_down_file
 
 ## 解压流程
 
+115 `/files` 原始响应中的 `class` 字段说明见[文件分类标识](#文件分类标识)。本地 `FilesItem` 类型（[entity.ts](../src/share/entity.ts)）不包含 `class` 字段，Monkey 通过 [isExtractable(item)](../../../apps/monkey/src/utils/filesItem.ts) 校验 `fc === 1`、`pc` 非空及压缩包后缀（`ico` 或文件名后缀）判定是否可解压。
+
 ```
-FilesItem.class == "RAR"   // 可解压
+isExtractable(item)        // 本地可解压判定（不读取原始响应 class 字段）
     │
     ▼
 GET push_extract           // 查询状态
@@ -275,7 +277,7 @@ GET push_extract           // 查询状态
 
 ## 网页 Worker 协议参考
 
-本节记录网页侧 Web Worker（`bg_unzip.js`）的消息协议。Monkey 当前通过 [useExtraction](../../../apps/monkey/src/hooks/useExtraction/index.ts) 的定时器轮询 API，不依赖此 Worker。
+本节记录网页侧 Web Worker（`bg_unzip.js`）的消息协议。Monkey 当前通过 [createExtraction](../../../apps/monkey/src/hooks/useExtraction/index.ts) 的定时器轮询 API，不依赖此 Worker。
 
 ```text
 // 轮询解压进度
