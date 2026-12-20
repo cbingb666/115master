@@ -15,7 +15,7 @@ interface Row {
   local?: Artwork
   online: Map<string, Artwork>
   failure?: SourceError
-  pending?: Promise<GalleryResult>
+  pending?: { signal: AbortSignal, promise: Promise<GalleryResult> }
 }
 
 function merge(local?: Movie, remote?: Movie): Movie | undefined {
@@ -75,7 +75,9 @@ export function createGallerySources(options: SourceOptions) {
     if (preferences.nfo && !row.local) {
       const files = await directory.get(ctx)
       ctx.signal.throwIfAborted()
-      row.local = await localSource(video, files, ctx, io)
+      const art = await localSource(video, files, ctx, io)
+      ctx.signal.throwIfAborted()
+      row.local = art
     }
     const local = available(row.local ?? { stills: [] }, ctx.bad)
     if (local.stills.length || !preferences.online)
@@ -86,9 +88,13 @@ export function createGallerySources(options: SourceOptions) {
     let first: Artwork | undefined
     for (const site of preferences.sites) {
       ctx.signal.throwIfAborted()
-      if (!row.online.has(site.name))
-        row.online.set(site.name, await onlineSource(site, code, ctx, io))
-      const art = available(row.online.get(site.name)!, ctx.bad)
+      let cached = row.online.get(site.name)
+      if (!cached) {
+        cached = await onlineSource(site, code, ctx, io)
+        ctx.signal.throwIfAborted()
+        row.online.set(site.name, cached)
+      }
+      const art = available(cached, ctx.bad)
       const combined = { movie: merge(local.movie, art.movie), poster: local.poster ?? art.poster, stills: art.stills }
       if (art.stills.length)
         return combined
@@ -107,17 +113,17 @@ export function createGallerySources(options: SourceOptions) {
     const key = JSON.stringify([video.fid, video.n, video.sha, video.tu, video.s])
     const row: Row = rows.get(key) ?? { deadline: clock.now() + 10000, online: new Map() }
     rows.set(key, row)
-    if (row.pending)
-      return row.pending
+    if (row.pending && !row.pending.signal.aborted)
+      return row.pending.promise
     if (row.resolved && !ctx.bad?.size)
       return result(row.resolved)
-    if (ctx.retry && (!row.failure?.retryAt || row.failure.retryAt <= Date.now())) {
+    if (ctx.retry && !row.pending && (!row.failure?.retryAt || row.failure.retryAt <= Date.now())) {
       row.deadline = clock.now() + 10000
       row.failure = undefined
     }
     if (row.failure)
       return result(available(row.local ?? { stills: [] }, ctx.bad), row.failure)
-    row.pending = clock.within(row.deadline, signal, active => lookup(video, { ...ctx, signal: active }, row))
+    const promise = clock.within(row.deadline, signal, active => lookup(video, { ...ctx, signal: active }, row))
       .then((art) => {
         signal.throwIfAborted()
         row.resolved = art
@@ -130,9 +136,11 @@ export function createGallerySources(options: SourceOptions) {
         return result(available(row.local ?? { stills: [] }, ctx.bad), row.failure)
       })
       .finally(() => {
-        row.pending = undefined
+        if (row.pending?.signal === signal)
+          row.pending = undefined
       })
-    return row.pending
+    row.pending = { signal, promise }
+    return promise
   }
   return { resolve, pause: clock.pause, dispose }
 }

@@ -342,6 +342,30 @@ it('旧行退出后新查询仍合并，真实限流跨取消保留', async () =
   expect(read).toHaveBeenCalledTimes(2)
 })
 
+it('手动重试期间反复换档仍共用十秒行时限', async () => {
+  vi.useFakeTimers()
+  const { source, read, ctx } = setup({ online: true })
+  read.mockRejectedValueOnce(new Error('暂时不可用')).mockImplementation(() => new Promise(() => {}))
+  expect((await source.resolve(video, ctx)).status).toBe('unavailable')
+  await vi.advanceTimersByTimeAsync(15000)
+  let row = new AbortController()
+  const retry = () => source.resolve(video, { ...ctx, retry: true, signal: row.signal })
+  let pending = retry()
+  for (let i = 0; i < 2; i++) {
+    await vi.advanceTimersByTimeAsync(4000)
+    row.abort()
+    row = new AbortController()
+    const next = retry()
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    pending = next
+  }
+  await vi.advanceTimersByTimeAsync(1999)
+  expect(read.mock.calls[3]?.[0].signal?.aborted).toBe(false)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(read.mock.calls[3]?.[0].signal?.aborted).toBe(true)
+  expect((await pending).status).toBe('unavailable')
+})
+
 it('同一轮换档继续共享未完成目录，撤权同时中止接替行和目录', async () => {
   const { source, read, controller, ctx } = setup({ nfo: true })
   const row = new AbortController()
