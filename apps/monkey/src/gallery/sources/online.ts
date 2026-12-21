@@ -82,7 +82,7 @@ function metadata(page: DocumentFragment, site: GallerySite, code: string): Movi
 
 export async function onlineSource(site: GallerySite, code: string, ctx: SourceContext, io: SourceIO): Promise<Artwork> {
   async function read(path: string) {
-    const bytes = await io.request(ctx, { kind: 'metadata', url: new URL(path, site.origin).href, limit: 1024 * 1024 })
+    const bytes = await io.request(ctx, { kind: 'metadata', url: new URL(path, site.origin).href, online: true, limit: 1024 * 1024 })
     const template = document.createElement('template')
     template.innerHTML = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
     return template.content

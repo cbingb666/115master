@@ -144,7 +144,7 @@ export function createIO(session: AbortSignal, clock: ReturnType<typeof sourceCl
       id: `${source}:${id}`,
       async load(ctx) {
         const bytes = typeof target === 'string'
-          ? await request(ctx, { kind, url: target, limit: 3 * MiB })
+          ? await request(ctx, { kind, url: target, online: true, limit: 3 * MiB })
           : await file(ctx, target, kind)
         session.throwIfAborted()
         ctx.signal.throwIfAborted()

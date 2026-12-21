@@ -3,6 +3,7 @@ import type { GalleryPermission } from '../preferences'
 
 export interface GalleryRequest {
   url: string
+  online?: boolean
   kind: 'directory' | 'metadata' | 'nfo' | 'poster' | 'still'
   signal?: AbortSignal
   init?: RequestInit

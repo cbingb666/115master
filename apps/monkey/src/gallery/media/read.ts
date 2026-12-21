@@ -1,9 +1,12 @@
+import { GMRequestInstance } from '@/utils/request/gmRequest'
+
 const KiB = 1024
 const MiB = 1024 * KiB
 export const IMAGE_CACHE_BYTES = 32 * MiB
 
 export interface GalleryRequest {
   url: string
+  online?: boolean
   kind: 'directory' | 'metadata' | 'nfo' | 'poster' | 'still' | 'source' | 'playlist' | 'segment'
   signal?: AbortSignal
   init?: RequestInit
@@ -222,15 +225,24 @@ export class GalleryPool {
       headers.delete('Range')
       if (request.range)
         headers.set('Range', `bytes=${request.range.start}-${request.range.end}`)
-      response = await fetch(request.url, {
-        credentials: 'omit',
-        ...request.init,
-        signal,
-        headers,
-        redirect: 'error',
-        cache: 'no-store',
-        referrerPolicy: 'no-referrer',
-      })
+      response = request.online
+        ? await GMRequestInstance.get(request.url, {
+            credentials: 'omit',
+            signal,
+            redirect: 'error',
+            responseType: 'arraybuffer',
+            maxResponseBytes: limit,
+            cache: 'no-cache',
+          })
+        : await fetch(request.url, {
+            credentials: 'omit',
+            ...request.init,
+            signal,
+            headers,
+            redirect: 'error',
+            cache: 'no-store',
+            referrerPolicy: 'no-referrer',
+          })
       signal.throwIfAborted()
       const expected = expectedLength(response, request, limit)
       /** 限长资源用指定大小的缓冲区读取，避免收到超长尾块。 */

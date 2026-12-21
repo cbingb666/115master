@@ -463,7 +463,7 @@ it.each([404, 200])('javBus 明确未收录（%i）后才顺序查询 JavDB', as
 it('javBus 编号冲突及限流均不换站，冷却期间其他行也不发请求', async () => {
   vi.useFakeTimers()
   const { source, read, ctx } = setup({ online: true, sites: [bus, db] })
-  read.mockResolvedValueOnce(response(busPage.replaceAll('ABC-123', 'DEF-456')))
+  read.mockResolvedValueOnce(response(busPage.replace('>ABC-123<', '>DEF-456<')))
     .mockRejectedValueOnce({ status: 429, retryAfter: '60' })
   expect((await source.resolve(video, ctx)).meta.status).toBe('ambiguous')
   const retryAt = Date.now() + 60000
