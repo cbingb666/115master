@@ -1142,22 +1142,98 @@ it('长廊撤权移除图带后，取消原图片上的触摸合成点击', asyn
   expect(end.defaultPrevented).toBe(true)
 })
 
-it('长廊场景跟随头像、网盘封面和海报，所有图片失效后清空', async () => {
+function loadMainImage(image: HTMLImageElement) {
+  Object.defineProperties(image, {
+    naturalWidth: { value: 640 },
+    naturalHeight: { value: 360 },
+  })
+  image.dispatchEvent(new Event('load'))
+}
+
+it('长廊头像忽略中央人脸，主图失效后清空旧色，逐次切换至网盘封面、海报和文件夹', async () => {
   userSettings.value.showDriveActressAvatar = true
   vi.mocked(actressFaceDB.findActress).mockResolvedValue({ url: portrait, folder: 'fixture', filename: 'avatar.svg', timestamp: 0 })
-  const root = mountItem({
-    viewType: 'gallery',
-    data: { fc: 0, cid: '42', n: '演员示例', u: 'blob:drive' } as Share.Entity.FilesItem,
-    gallery: { poster: 'blob:poster' },
+  const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+    const { width, height } = this
+    return {
+      drawImage() {},
+      getImageData() {
+        const data = new Uint8ClampedArray(width * height * 4)
+        for (let y = 0; y < height; y++) {
+          for (let x = 0; x < width; x++) {
+            const center = Math.hypot(x / width - 0.5, y / height - 0.5) < 0.35
+            data.set(center ? [255, 0, 0, 255] : [80 + x, 120 + y, 160, 255], (y * width + x) * 4)
+          }
+        }
+        return { data }
+      },
+    } as unknown as CanvasRenderingContext2D
   })
-  const scene = () => root.querySelector('.gallery-scene')?.getAttribute('src')
-  await vi.waitFor(() => expect(scene()).toBe(portrait))
-  for (const src of [portrait, 'blob:drive', 'blob:poster']) {
-    const cover = root.querySelector('.gallery-cover img:not(.gallery-blur)')!
-    expect(cover.getAttribute('src')).toBe(src)
-    expect(scene()).toBe(src)
-    cover.dispatchEvent(new Event('error'))
-    await nextTick()
+  try {
+    const root = mountItem({
+      viewType: 'gallery',
+      data: { fc: 0, cid: '42', n: '演员示例', u: 'blob:drive' } as Share.Entity.FilesItem,
+      gallery: { poster: 'blob:poster' },
+    })
+    const scene = () => root.querySelector<HTMLElement>('.gallery-scene')!
+    await vi.waitFor(() => expect(root.querySelector('.gallery-cover img')?.getAttribute('src')).toBe(portrait))
+    for (const src of [portrait, 'blob:drive', 'blob:poster']) {
+      const cover = root.querySelector<HTMLImageElement>('.gallery-cover img:not(.gallery-blur)')!
+      expect(cover.getAttribute('src')).toBe(src)
+      expect(scene().style.getPropertyValue('--top-left')).toBe('')
+      loadMainImage(cover)
+      await nextTick()
+      const color = scene().style.getPropertyValue('--top-left')
+      const zones = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
+      expect(new Set(zones.map(zone => scene().style.getPropertyValue(`--${zone}`))).size).toBe(4)
+      const [r, , b] = color.match(/\d+/g)!.map(Number)
+      expect(b > r).toBe(src === portrait)
+      cover.dispatchEvent(new Event('error'))
+      await nextTick()
+    }
+    expect(root.querySelector('[data-file-kind="folder"]')).toBeTruthy()
+    expect(scene().style.getPropertyValue('--top-left')).toBe('')
   }
-  expect(scene()).toBeUndefined()
+  finally {
+    context.mockRestore()
+  }
+})
+
+it('长廊只采当前主图一次，跳过图带、小头像、迟到的旧封面和已卸载的行，跨域不可读时保留主图', async () => {
+  const drawImage = vi.fn()
+  const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    drawImage,
+    getImageData() { throw new DOMException('tainted', 'SecurityError') },
+  } as unknown as CanvasRenderingContext2D)
+  try {
+    const gallery = reactive<GalleryRowData>({
+      poster: 'blob:first',
+      actors: [{ name: '演员', src: 'blob:avatar' }],
+      pictures: [{ id: 'shot', src: 'blob:shot' }],
+    })
+    const root = mountItem({ viewType: 'gallery', gallery })
+    const cover = () => root.querySelector<HTMLImageElement>('.gallery-art')!
+    const first = cover()
+    gallery.poster = 'blob:next'
+    await nextTick()
+    loadMainImage(first)
+    loadMainImage(root.querySelector<HTMLImageElement>('[data-gallery-picture] img')!)
+    loadMainImage(root.querySelector<HTMLImageElement>('.gallery-film img')!)
+    expect(drawImage).not.toHaveBeenCalled()
+    loadMainImage(cover())
+    cover().dispatchEvent(new Event('load'))
+    await nextTick()
+    expect(drawImage).toHaveBeenCalledTimes(1)
+    expect(cover().getAttribute('src')).toBe('blob:next')
+    expect(root.querySelector('.gallery-icon-glow')).toBeTruthy()
+    gallery.poster = 'blob:last'
+    await nextTick()
+    const last = cover()
+    apps.pop()!.unmount()
+    loadMainImage(last)
+    expect(drawImage).toHaveBeenCalledTimes(1)
+  }
+  finally {
+    context.mockRestore()
+  }
 })

@@ -15,9 +15,10 @@ import { useActressAvatars } from '@/hooks/useActressAvatar'
 import { I, Icon } from '@/icons'
 import { isUntranscodedVideo } from '@/transcode'
 import { normalizeFileScore } from '@/utils/fileScore'
-import FileKindIcon from './FileKindIcon'
+import FileKindIcon, { fileKind } from './FileKindIcon'
 import FileVideoProgress from './FileVideoProgress'
 import { galleryBaseName } from './gallery'
+import { galleryScene, iconGlow } from './galleryScene'
 import './gallery.css'
 
 function filmRating(rating: GalleryRowData['rating']) {
@@ -96,6 +97,23 @@ export default defineComponent({
       return [props.actressUrl, props.data.u, props.gallery.poster].find(url => url && !failedCover.value.includes(url))
         || ready.find(picture => picture.seconds !== undefined)?.src || ready[0]?.src
     })
+    const mainImage = shallowRef<HTMLImageElement>()
+    const scene = shallowRef<ReturnType<typeof galleryScene>>()
+    watch(mainImage, (image, _, cleanup) => {
+      scene.value = undefined
+      if (!image)
+        return
+      const paint = () => {
+        scene.value = galleryScene(image, cover.value === props.actressUrl)
+      }
+      if (image.complete) {
+        paint()
+      }
+      else {
+        image.addEventListener('load', paint, { once: true })
+        cleanup(() => image.removeEventListener('load', paint))
+      }
+    }, { flush: 'post' })
     const inline = computed(() => {
       const ready = pictures.value.slice(0, 5).filter(item => item.src)
       const order = press.value?.order ?? retryPrefix.value
@@ -381,6 +399,7 @@ export default defineComponent({
     return () => {
       const { data, gallery } = props
       const src = cover.value
+      const avatar = src && src === props.actressUrl
       const duration = data.play_long > 0 ? format.durationFromSeconds(data.play_long) : undefined
       const size = Number(data.s) > 0 ? format.fileSize(Number(data.s)) : undefined
       const name = filename.value
@@ -404,14 +423,16 @@ export default defineComponent({
       const untranscoded = !props.history && data.vdi === 0 && isUntranscodedVideo(data) && !pictures.value.some(item => item.seconds !== undefined)
       return (
         <>
-          {src && <img key={src} aria-hidden="true" class="gallery-scene" loading="lazy" draggable={false} src={src} alt="" />}
-          {slots.cover(src && src === props.actressUrl
-            ? <img src={src} alt={data.n} class="aspect-square h-full max-w-full rounded-full object-cover object-top" draggable={false} onError={() => failedCover.value = [...failedCover.value, src]} />
+          {scene.value
+            ? <span aria-hidden="true" class={['gallery-scene', avatar ? 'gallery-avatar-glow' : 'gallery-art-glow']} style={scene.value} />
+            : <span aria-hidden="true" class="gallery-scene gallery-icon-glow" style={{ color: iconGlow[fileKind(data)] }} />}
+          {slots.cover(avatar
+            ? <img key={src} ref={mainImage} src={src} alt={data.n} class="aspect-square h-full max-w-full rounded-full object-cover object-top" draggable={false} onError={() => failedCover.value = [...failedCover.value, src]} />
             : src
               ? (
                   <>
                     <img class="gallery-blur" loading="lazy" draggable={false} src={src} alt="" />
-                    <img key={src} class="gallery-art" loading="lazy" draggable={false} src={src} alt="" onError={() => { failedCover.value = [...failedCover.value, src] }} />
+                    <img key={src} ref={mainImage} class="gallery-art" loading="lazy" draggable={false} src={src} alt="" onError={() => { failedCover.value = [...failedCover.value, src] }} />
                     {film && src === gallery.poster && <span class="gallery-lettering">{film}</span>}
                   </>
                 )

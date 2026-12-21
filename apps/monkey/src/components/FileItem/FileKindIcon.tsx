@@ -6,7 +6,7 @@ import { icons } from './kinds'
 
 type FileInfo = Pick<Share.Entity.FilesItem, 'fc' | 'iv' | 'ico' | 'n'>
 
-function fileKind(data: FileInfo) {
+export function fileKind(data: FileInfo) {
   if (!data.fc)
     return 'folder'
   const ext = (data.ico || data.n.split('.').pop() || '').toLowerCase()

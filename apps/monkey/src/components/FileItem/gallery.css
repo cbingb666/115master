@@ -15,11 +15,6 @@
   height: var(--gallery-row-height, var(--row-height));
   padding: 12px 16px;
   overflow: hidden;
-  background-image: radial-gradient(
-    ellipse 70% 180% at 105% 100%,
-    color-mix(in srgb, var(--color-primary) 7%, transparent),
-    transparent
-  );
 }
 
 .gallery-row:has(> .gallery-video) {
@@ -79,21 +74,66 @@
 }
 
 .gallery-scene {
+  --center: calc(var(--check) + var(--cover-width) / 2 + 16px);
+  --theme-strength: 1;
+
   position: absolute;
   z-index: var(--ui-z-under);
-  right: 0;
-  width: 45%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0.14;
-  filter: blur(28px);
-  transform: scale(1.2);
-  mask-image: linear-gradient(to right, transparent, black 82%);
+  inset: 0;
   pointer-events: none;
+  opacity: calc(var(--strength, 1) * var(--theme-strength));
+}
+
+[data-theme='dark'] .gallery-scene {
+  --theme-strength: 0.8;
+}
+
+.gallery-art-glow {
+  background:
+    radial-gradient(ellipse 37% 134% at 5% 0%, color-mix(in srgb, var(--top-left) 60%, transparent), transparent),
+    radial-gradient(ellipse 43% 116% at 15% 105%, color-mix(in srgb, var(--bottom-left) 73%, transparent), transparent),
+    radial-gradient(ellipse 45% 125% at 100% 0%, color-mix(in srgb, var(--top-right) 54%, transparent), transparent),
+    radial-gradient(
+      ellipse 52% 114% at 92% 110%,
+      color-mix(in srgb, var(--bottom-right) 69%, transparent),
+      transparent
+    ),
+    linear-gradient(
+      108deg,
+      color-mix(in srgb, var(--top-left) 28%, transparent),
+      color-mix(in srgb, var(--bottom-right) 33%, transparent)
+    );
+  mask-image: linear-gradient(90deg, #000e 16%, #0002 37%, #0001 50%, #0003 64%, #000a 95%);
+}
+
+.gallery-avatar-glow {
+  background:
+    radial-gradient(
+      ellipse 24% 115% at var(--center) 4%,
+      color-mix(in srgb, var(--top-left) 49%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 27% 106% at var(--center) 102%,
+      color-mix(in srgb, var(--bottom-left) 56%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 73% 145% at var(--center) 82%,
+      color-mix(in srgb, var(--bottom-right) 26%, transparent),
+      transparent
+    ),
+    linear-gradient(112deg, color-mix(in srgb, var(--top-right) 22%, transparent), transparent);
+  mask-image: linear-gradient(90deg, black 15%, #0006 39%, #0009 74%, #0005);
+}
+
+.gallery-icon-glow {
+  background: radial-gradient(ellipse 19% 103% at var(--center) 54%, currentColor, transparent);
+  opacity: 0.13;
 }
 
 .gallery-row[data-checked='true'] .gallery-scene {
-  opacity: 0.08;
+  opacity: 0;
 }
 
 .gallery-cover {
@@ -582,8 +622,19 @@
   }
 
   .gallery-scene {
-    width: 60%;
-    opacity: 0.11;
+    --center: calc(var(--check) + var(--cover-width) / 2 + 9px);
+  }
+
+  .gallery-art-glow {
+    mask-image: linear-gradient(90deg, #000a 14%, #0002 48%, #0004 80%, #0007);
+  }
+
+  .gallery-avatar-glow {
+    mask-image: radial-gradient(circle at var(--center) 50%, black 8%, transparent 43%);
+  }
+
+  .gallery-icon-glow {
+    background: radial-gradient(circle at var(--center) 50%, currentColor, transparent 26%);
   }
 
   .gallery-badges > span:not([data-file-rating]),
