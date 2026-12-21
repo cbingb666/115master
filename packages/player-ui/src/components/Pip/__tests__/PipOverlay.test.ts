@@ -663,3 +663,29 @@ it('临时暂停期间主窗与小窗共用按钮提示、图标和键盘切换�
   await vi.waitFor(() => expect(core.seek).toHaveBeenCalledExactlyOnceWith(60))
   expect(core.play).toHaveBeenCalledOnce()
 })
+
+it.each([false, true])('主窗临时暂停未完成时小窗改拖，只提交新目标并保留播放意图（主动暂停：%s）', async (paused) => {
+  const { core, host, slider, showPip } = mount({ withMain: true })
+  await nextTick()
+  let finishPause!: () => void
+  core.pause.mockReturnValueOnce(new Promise(resolve => finishPause = resolve))
+  const track = host.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 24))
+  track.dispatchEvent(new PointerEvent('pointerdown', { isPrimary: true, clientX: 10 }))
+  document.dispatchEvent(new PointerEvent('pointerup', { clientX: 50 }))
+  core.paused = paused
+  Object.defineProperty(slider, 'setPointerCapture', { value: vi.fn() })
+  vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 16))
+  slider.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 3, clientX: 50 }))
+  slider.dispatchEvent(new PointerEvent('pointerup', { pointerId: 3, clientX: 75 }))
+  await nextTick()
+  expect(core.seek).not.toHaveBeenCalled()
+  expect(core.pause).toHaveBeenCalledOnce()
+  expect(core.prepareSeek).toHaveBeenLastCalledWith(75, !paused)
+  expect(slider.getAttribute('aria-valuenow')).toBe('75')
+  showPip.value = false
+  await nextTick()
+  finishPause()
+  await vi.waitFor(() => expect(core.seek).toHaveBeenCalledExactlyOnceWith(75))
+  expect(core.play).toHaveBeenCalledTimes(paused ? 0 : 1)
+})
