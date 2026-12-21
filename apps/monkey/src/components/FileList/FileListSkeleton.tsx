@@ -3,6 +3,7 @@ import type { DriveView } from '@/gallery/useDriveView'
 import { Skeleton, useReducedMotion } from '@115master/ui'
 import { defineComponent, shallowRef } from 'vue'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
+import '../FileItem/gallery.css'
 
 const CARD_SKELETON_WIDTHS = [
   ['w-4/5', 'w-3/5', 'w-2/5'],
@@ -24,9 +25,9 @@ const GallerySkeleton = defineComponent({
     const visible = useViewportVisibility(row)
     const reduced = useReducedMotion()
     return () => (
-      <div ref={row} class="gallery-skeleton even:bg-base-content/[0.03] grid items-center gap-x-3 overflow-hidden" style={{ height: `${props.height}px` }} data-paused={!props.active || !visible.value || reduced.value || undefined}>
-        <Skeleton class="gallery-skeleton__cover aspect-video w-full" />
-        <div class="flex min-w-0 flex-col gap-3">
+      <div ref={row} class="gallery-row gallery-skeleton even:bg-base-content/[0.03] pointer-events-none" style={{ height: props.height && `${props.height}px` }} data-paused={!props.active || !visible.value || reduced.value || undefined}>
+        <Skeleton class="gallery-cover" />
+        <div class="gallery-video gallery-skeleton__info flex min-w-0 flex-col gap-3">
           <Skeleton shape="line" class={['h-4', LIST_SKELETON_WIDTHS[props.index % LIST_SKELETON_WIDTHS.length]]} />
           <Skeleton shape="line" class="h-3 w-1/3" />
           <Skeleton shape="line" class="h-3 w-[44%]" />
@@ -35,8 +36,8 @@ const GallerySkeleton = defineComponent({
             <Skeleton shape="line" class="h-3 w-28" />
           </div>
         </div>
-        <div class="gallery-skeleton__strip flex gap-2 overflow-hidden">
-          {Array.from({ length: 5 }, (_, index) => <Skeleton key={index} class="aspect-video shrink-0" />)}
+        <div data-gallery-strip="">
+          {Array.from({ length: 5 }, (_, index) => <Skeleton key={index} />)}
         </div>
       </div>
     )

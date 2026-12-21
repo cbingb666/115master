@@ -28,6 +28,14 @@
   padding-block: 10px;
 }
 
+.gallery-skeleton__info {
+  grid-area: 1 / 4;
+}
+
+.gallery-skeleton[data-paused] .skeleton::after {
+  animation-play-state: paused;
+}
+
 .gallery-row[data-stripe='even']:not(:hover) {
   background-color: color-mix(in srgb, var(--color-base-content) 3%, transparent);
 }
@@ -432,6 +440,10 @@
 
     grid-template-rows: 86px 20px 22px 24px var(--strip-height);
     padding-block: 3px;
+  }
+
+  .gallery-skeleton__info {
+    grid-area: 1 / 4 / 3 / -1;
   }
 
   .gallery-warning,
