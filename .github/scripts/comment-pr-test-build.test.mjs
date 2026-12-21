@@ -3,184 +3,11 @@ import { Buffer } from 'node:buffer'
 import { readFileSync } from 'node:fs'
 // oxlint-disable-next-line vitest/no-import-node-test -- Keep workflow tests runnable with Node alone.
 import test from 'node:test'
-import { crc32, deflateRawSync } from 'node:zlib'
 import comment from './comment-pr-test-build.mjs'
+import { createZip, defaultR2Env, entries, merge, merge7, setup, sha, validUserscript } from './pr-build-fixture.mjs'
 import { MAX_USERSCRIPT_BYTES, REQUIRED_R2_ENV_KEYS } from './pr-build-r2.mjs'
 
-const sha = 'a'.repeat(40)
-const merge = 'b'.repeat(40)
-const merge7 = merge.slice(0, 7)
 const marker = '<!-- 115master-pr-test-build run:123 attempt:1 -->'
-const validUserscript = [
-  '// ==UserScript==',
-  '// @name         115Master',
-  '// @namespace    115Master',
-  '// @version      2.2.1-pr.404.7',
-  `// @description  [PR #404 · ${merge7}] Test`,
-  `// @downloadURL  https://pr-builds.example.com/pr/404/${merge7}/115master.user.js`,
-  `// @updateURL    https://pr-builds.example.com/pr/404/${merge7}/115master.meta.js`,
-  '// ==/UserScript==',
-  'console.log("115Master")',
-].join('\n')
-
-const defaultR2Env = {
-  R2_ACCESS_KEY_ID: 'fixture-access-key',
-  R2_SECRET_ACCESS_KEY: 'fixture-secret-key',
-  R2_ENDPOINT: 'https://account.r2.cloudflarestorage.com',
-  R2_BUCKET: '115master-pr-builds',
-  R2_PUBLIC_BASE_URL: 'https://pr-builds.example.com',
-}
-
-function createZip(entries) {
-  const localParts = []
-  const centralParts = []
-  let offset = 0
-
-  for (const entry of entries) {
-    const raw = Buffer.isBuffer(entry.content) ? entry.content : Buffer.from(entry.content, 'utf8')
-    const compressed = deflateRawSync(raw)
-    const checksum = crc32(raw)
-    const nameBuf = Buffer.from(entry.name, 'utf8')
-
-    const lfh = Buffer.alloc(30)
-    lfh.writeUInt32LE(0x04034B50, 0)
-    lfh.writeUInt16LE(20, 4)
-    lfh.writeUInt16LE(0x0008, 6)
-    lfh.writeUInt16LE(8, 8)
-    lfh.writeUInt16LE(nameBuf.length, 26)
-    lfh.writeUInt16LE(0, 28)
-
-    const descriptor = Buffer.alloc(16)
-    descriptor.writeUInt32LE(0x08074B50, 0)
-    descriptor.writeUInt32LE(checksum, 4)
-    descriptor.writeUInt32LE(compressed.length, 8)
-    descriptor.writeUInt32LE(raw.length, 12)
-
-    localParts.push(lfh, nameBuf, compressed, descriptor)
-
-    const cd = Buffer.alloc(46)
-    cd.writeUInt32LE(0x02014B50, 0)
-    cd.writeUInt16LE(20, 4)
-    cd.writeUInt16LE(20, 6)
-    cd.writeUInt16LE(0x0008, 8)
-    cd.writeUInt16LE(8, 10)
-    cd.writeUInt32LE(checksum, 16)
-    cd.writeUInt32LE(compressed.length, 20)
-    cd.writeUInt32LE(raw.length, 24)
-    cd.writeUInt16LE(nameBuf.length, 28)
-    cd.writeUInt32LE(offset, 42)
-
-    centralParts.push(cd, nameBuf)
-    offset += lfh.length + nameBuf.length + compressed.length + descriptor.length
-  }
-
-  const cdBuffer = Buffer.concat(centralParts)
-  const eocd = Buffer.alloc(22)
-  eocd.writeUInt32LE(0x06054B50, 0)
-  eocd.writeUInt16LE(entries.length, 8)
-  eocd.writeUInt16LE(entries.length, 10)
-  eocd.writeUInt32LE(cdBuffer.length, 12)
-  eocd.writeUInt32LE(offset, 16)
-
-  return Buffer.concat([...localParts, cdBuffer, eocd])
-}
-
-const helper = validUserscript.replace('115Master', '115Master Magnet Helper').replaceAll('/115master.', '/115master-magnet.')
-const entries = [
-  { name: '115master.user.js', content: validUserscript },
-  { name: '115master.meta.js', content: validUserscript.split('\nconsole.log')[0] },
-  { name: '115master-magnet.user.js', content: helper },
-  { name: '115master-magnet.meta.js', content: helper.split('\nconsole.log')[0] },
-]
-const defaultZip = createZip(entries)
-
-function setup(options = {}) {
-  const writes = []
-  const messages = []
-  const downloads = []
-  const uploads = []
-  const artifacts = options.artifacts ?? [
-    { id: 789, name: `115master-pr-404-${merge}`, expired: false },
-  ]
-  const comments = options.comments ?? []
-  const pull = {
-    state: options.closed ? 'closed' : 'open',
-    head: { sha: options.head ?? sha, repo: { id: options.repository ?? (options.fork ? 2 : 1) } },
-  }
-  const zipData = options.zipData ?? defaultZip
-  const github = {
-    rest: {
-      actions: {
-        listWorkflowRunArtifacts() {},
-        async downloadArtifact(input) {
-          downloads.push(input)
-          return {
-            data: zipData.buffer.slice(zipData.byteOffset, zipData.byteOffset + zipData.byteLength),
-          }
-        },
-      },
-      pulls: { async get() { return { data: pull } } },
-      issues: {
-        listComments() {},
-        async createComment(input) {
-          writes.push({ action: 'create', ...input })
-          return { data: { html_url: 'https://github.com/owner/repo/pull/404#issuecomment-1' } }
-        },
-        async updateComment(input) {
-          writes.push({ action: 'update', ...input })
-          return { data: { html_url: 'https://github.com/owner/repo/pull/404#issuecomment-1' } }
-        },
-      },
-    },
-    async paginate(endpoint) {
-      if (endpoint === this.rest.actions.listWorkflowRunArtifacts)
-        return artifacts
-      if (endpoint === this.rest.issues.listComments)
-        return comments
-      throw new Error('Unexpected API endpoint')
-    },
-  }
-  const context = {
-    repo: { owner: 'owner', repo: 'repo' },
-    serverUrl: 'https://github.com',
-    eventName: 'workflow_run',
-    runId: 123,
-    payload: {
-      workflow_run: {
-        id: 123,
-        run_number: 7,
-        run_attempt: options.attempt ?? 1,
-        event: 'pull_request',
-        head_sha: sha,
-        head_repository: { id: options.fork ? 2 : 1 },
-        pull_requests: options.fork ? [] : [{ number: 404 }],
-      },
-    },
-  }
-  const core = {
-    info(message) {
-      messages.push(message)
-    },
-  }
-  const fetchImpl = options.fetchImpl ?? (async (url, init) => {
-    uploads.push({ url, init })
-    return new Response(null, { status: 200 })
-  })
-
-  return {
-    github,
-    context,
-    core,
-    env: options.env ?? { ...defaultR2Env },
-    fetchImpl,
-    ...(options.extractUserscript ? { extractUserscript: options.extractUserscript } : {}),
-    ...(options.uploadUserscript ? { uploadUserscript: options.uploadUserscript } : {}),
-    writes,
-    messages,
-    downloads,
-    uploads,
-  }
-}
 
 test('uploads extracted 115master.user.js to R2 and creates one PR comment with install and ZIP links', async () => {
   const state = setup()
@@ -442,6 +269,7 @@ test('rejects incomplete, mixed-channel, stale or renamed helper files before pu
     entries.slice(0, 3),
     ...[
       ['115master-magnet.meta.js', '115master.meta.js'],
+      ['@icon', '@missing-icon'],
       ['-pr.404.7', '-pr.404.6'],
       ['115Master Magnet Helper', '115Master Magnet Helper\n// @name:zh-CN 旧名称'],
       [merge7, '1234567'],
@@ -453,5 +281,42 @@ test('rejects incomplete, mixed-channel, stale or renamed helper files before pu
     await assert.rejects(() => comment(state), /115master-magnet/)
     assert.equal(state.uploads.length, 0)
     assert.equal(state.writes.length, 0)
+  }
+})
+
+test('an incomplete workflow must not announce its ZIP even if that upload succeeded', async () => {
+  for (const conclusion of ['failure', 'cancelled', 'timed_out', null]) {
+    const state = setup()
+    state.context.payload.workflow_run.conclusion = conclusion
+    await comment(state)
+    assert.equal(state.downloads.length, 0)
+    assert.equal(state.uploads.length, 0)
+    assert.equal(state.writes.length, 0)
+  }
+})
+
+test('rejects each missing ZIP entry before any R2 upload', async () => {
+  for (const omitted of entries) {
+    const state = setup({ zipData: createZip(entries.filter(file => file !== omitted)) })
+    await assert.rejects(() => comment(state), /Missing/)
+    assert.equal(state.uploads.length, 0)
+    assert.equal(state.writes.length, 0)
+  }
+})
+
+test('each failed R2 PUT keeps the previous comment and a retry publishes all four files', async () => {
+  const comments = [{ id: 99, user: { login: 'github-actions[bot]' }, body: '<!-- 115master-pr-test-build run:122 attempt:1 -->' }]
+  for (const omitted of entries) {
+    const state = setup({
+      comments,
+      fetchImpl: async url => new Response(null, { status: url.endsWith(omitted.name) ? 503 : 200 }),
+    })
+    await assert.rejects(() => comment(state), /HTTP 503/)
+    assert.equal(state.writes.length, 0)
+    const retry = setup({ comments, attempt: 2 })
+    await comment(retry)
+    assert.equal(retry.uploads.length, 4)
+    assert.equal(retry.writes.length, 1)
+    assert.equal(retry.writes[0].comment_id, 99)
   }
 })

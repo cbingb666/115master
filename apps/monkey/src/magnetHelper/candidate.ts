@@ -47,3 +47,15 @@ export function* candidates(text: string) {
     }
   }
 }
+
+/** 仅处理锚点。忽略 HTML 属性两端的空白，避免重写已编码参数、加号或重复 tracker。 */
+export function anchorLink(href: string) {
+  const raw = href.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, '')
+  if (isSingleLink(raw))
+    return raw
+  if (!/^magnet:\?/i.test(raw) || !raw.includes(' ') || /(?:magnet|ed2k):/i.test(raw.slice(8)))
+    return
+  const encoded = raw.replace(/([?&]dn=)([^&]*)/gi, (_, key: string, name: string) => key + name.split(' ').join('%20'))
+  if (isSingleLink(encoded))
+    return encoded
+}

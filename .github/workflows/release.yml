@@ -118,17 +118,15 @@ jobs:
           git push --atomic origin HEAD "refs/tags/v${{ steps.version.outputs.version }}"
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: actions/github-script@v8
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          NOTES: ${{ steps.notes.outputs.body }}
         with:
-          tag_name: v${{ steps.version.outputs.version }}
-          name: v${{ steps.version.outputs.version }}
-          body: ${{ steps.notes.outputs.body }}
-          fail_on_unmatched_files: true
-          files: |
-            apps/monkey/dist/cdn/115master.user.js
-            apps/monkey/dist/cdn/115master.meta.js
-            apps/monkey/dist/115master-magnet.user.js
-            apps/monkey/dist/115master-magnet.meta.js
+          script: |
+            const { pathToFileURL } = require('node:url')
+            const { publishStableRelease } = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.github/scripts/publish-stable-release.mjs`).href)
+            await publishStableRelease({ github, repo: context.repo, version: process.env.VERSION, notes: process.env.NOTES })
 
       - name: Show Release Installers
         run: |

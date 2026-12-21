@@ -1,19 +1,14 @@
 import type { Permit } from './channel'
-import { GM_getTabs, GM_getValue, GM_info, GM_registerMenuCommand, GM_saveTab, GM_setValue } from '$'
-import { encoder, isFresh, isId, isolatedManager, landing, lifetime, origin115, randomId, seal, status, version } from './channel'
+import { GM_getTabs, GM_info, GM_saveTab } from '$'
+import { encoder, isFresh, isId, isolatedManager, landing, lifetime, origin115, randomId, status, version } from './channel'
 
-const pairing = 'magnet.pair.v1'
+import { receive, registerRevocation } from './receiver'
+
 const manual = '请复制链接，在 115Master「离线下载」中手动添加。'
 const disconnected = `未连接到 115Master。请检查两个脚本及站点权限。\n${manual}`
 let sending = false
 
-interface Pair {
-  id: string
-  key: string
-}
-
 interface Tab {
-  pairId?: string
   offer?: Permit
   received?: string
 }
@@ -31,7 +26,6 @@ export function send(raw: string) {
   }
   const id = randomId()
   const expires = Date.now() + lifetime
-  const pairId = GM_getValue<Pair>(pairing)?.id
   const popup = window.open(landing, '_blank')
   if (!popup) {
     status(`请检查浏览器的弹窗权限。\n${manual}`)
@@ -80,16 +74,15 @@ export function send(raw: string) {
     if (!isId(event.data.target))
       return
     sent = true
-    // 扩展管理的标签数据，仅同一助手实例可读；网页消息中没有原文或配对密钥。
+    // 扩展管理的标签数据，仅同一助手实例可读；网页消息中没有原文或授权材料。
     GM_saveTab({
-      pairId,
       offer: {
         id,
         source,
         target: event.data.target,
         documentTime: event.data.documentTime,
         expires,
-        raw: pairId ? raw : '',
+        raw,
         bytes: encoder.encode(raw).length,
       },
     } satisfies Tab)
@@ -99,85 +92,51 @@ export function send(raw: string) {
 export function listen() {
   if (!supported() || location.href !== landing)
     return
-  GM_registerMenuCommand('115Master Magnet Helper · 录入配对码', () => {
-    const key = window.prompt('仅粘贴由本页 115Master 脚本菜单生成的配对码。请勿使用他人提供的配对码。')
-    if (isId(key)) {
-      GM_setValue(pairing, { key, id: randomId() } satisfies Pair)
-      status('已保存配对码。请返回资源页重新发起下载。')
-    }
-  })
+  registerRevocation()
   const opener = window.opener
   if (!opener || (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming)?.type !== 'navigate')
     return
   const target = randomId()
   const controller = new AbortController()
-  let pending: Permit | undefined
-  let pairId: string | undefined
+  const { signal } = controller
   let requested = false
-  let offered = false
-  let timeout: ReturnType<typeof setTimeout>
-  const stop = (text?: string) => {
-    if (controller.signal.aborted)
-      return
-    controller.abort()
-    clearTimeout(timeout)
-    if (text)
-      status(text)
-  }
-  timeout = setTimeout(() => stop(offered ? '未收到主端回执，请在原账号核对任务。' : disconnected), 12000)
+  const timeout = setTimeout(() => controller.abort(), 12000)
+  signal.addEventListener('abort', () => clearTimeout(timeout))
   for (const type of ['pagehide', 'hashchange', 'popstate'])
-    window.addEventListener(type, () => stop(), { signal: controller.signal })
-  window.addEventListener('message', async (event) => {
-    if (!event.isTrusted || location.href !== landing)
+    window.addEventListener(type, () => controller.abort(), { signal })
+  window.addEventListener('message', (event) => {
+    if (!event.isTrusted || event.source !== opener || !/^https?:\/\//.test(event.origin)
+      || location.href !== landing || requested || !isId(event.data?.hello)) {
       return
-    const msg = event.data
-    if (event.source === opener && /^https?:\/\//.test(event.origin) && isId(msg?.hello) && !requested) {
-      requested = true
-      opener.postMessage({ reply: msg.hello, version, target, documentTime: performance.timeOrigin }, event.origin)
-      const check = () => {
-        if (pending || controller.signal.aborted)
+    }
+    requested = true
+    const id = event.data.hello
+    const check = () => {
+      if (signal.aborted || location.href !== landing)
+        return
+      if (document.documentElement?.dataset.masterMagnet !== String(version)) {
+        setTimeout(check, 150)
+        return
+      }
+      opener.postMessage({ reply: id, version, target, documentTime: performance.timeOrigin }, event.origin)
+      const claim = () => {
+        if (signal.aborted)
           return
         GM_getTabs<Tab>((tabs) => {
-          if (pending || controller.signal.aborted || location.href !== landing)
+          if (signal.aborted || location.href !== landing)
             return
-          const tab = Object.values(tabs).find(tab => tab?.offer?.id === msg.hello)
-          const offer = tab?.offer
-          if (!offer || offer.documentTime !== performance.timeOrigin || offer.target !== target || offer.source !== event.origin || !isFresh(offer.expires)) {
-            setTimeout(check, 200)
+          const offer = Object.values(tabs).find(tab => tab?.offer?.id === id)?.offer
+          if (!offer || offer.target !== target || offer.source !== event.origin || offer.documentTime !== performance.timeOrigin) {
+            setTimeout(claim, 150)
             return
           }
-          pairId = tab?.pairId
-          pending = offer
-          GM_saveTab({ received: offer.id })
-          const request = () => {
-            if (controller.signal.aborted || offered)
-              return
-            window.postMessage({ request: offer.id, version }, origin115)
-            setTimeout(request, 300)
-          }
-          request()
+          controller.abort()
+          GM_saveTab({ received: id })
+          void receive(offer, id)
         })
       }
-      check()
+      claim()
     }
-    if (event.source !== document.defaultView || event.origin !== origin115 || !pending || msg?.operation !== pending.id)
-      return
-    if (msg.version !== version)
-      return stop('请更新 115Master 和 115Master Magnet Helper。')
-    if (msg.received && offered)
-      return stop()
-    if (msg.denied)
-      return stop(`未授权。请从 115Master 脚本菜单配对。\n${manual}`)
-    if (!isId(msg.challenge) || offered)
-      return
-    const pair = GM_getValue<Pair>(pairing)
-    if (!isId(pair?.key) || pair.id !== pairId)
-      return stop(`请先通过脚本菜单完成 115Master Magnet Helper 配对。\n${manual}`)
-    offered = true
-    const packet = await seal(pair.key, msg.challenge, pending).catch(() => null)
-    if (packet && !controller.signal.aborted && location.href === landing && isFresh(pending.expires))
-      window.postMessage({ packet, version, id: pending.id }, origin115)
-    else
-      stop(`交接已失效。\n${manual}`)
-  }, { signal: controller.signal })
+    check()
+  }, { signal })
 }

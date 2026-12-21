@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { cwd as processCwd } from 'node:process'
 import { setTimeout as delay } from 'node:timers/promises'
-import { readArtifacts, RELEASE_ROOT, SCRIPT_FILES, verifyArtifacts } from './userscript-artifacts.mjs'
+import { readArtifacts, RELEASE_ROOT, SCRIPT_FILES, uploadVerifiedAsset, verifyArtifacts } from './userscript-artifacts.mjs'
 
 export const PREVIEW_TAG = 'preview'
 export const MAIN_REF = 'refs/heads/main'
@@ -644,30 +644,6 @@ export async function preflightPreviewRelease({
   }
 }
 
-async function uploadVerifiedAsset({ github, repo, releaseId, name, data }) {
-  const response = await github.rest.repos.uploadReleaseAsset({
-    ...repo,
-    release_id: releaseId,
-    name,
-    data,
-    headers: {
-      'content-type': 'text/javascript; charset=utf-8',
-    },
-  })
-  const asset = response?.data
-  if (!asset?.id)
-    throw new Error(`Failed to upload asset "${name}": missing asset id`)
-  if (typeof asset.size === 'number' && asset.size !== data.byteLength) {
-    throw new Error(
-      `Uploaded asset "${name}" size mismatch: expected ${data.byteLength} bytes, got ${asset.size}`,
-    )
-  }
-  if (asset.state && asset.state !== 'uploaded') {
-    throw new Error(`Uploaded asset "${name}" in unexpected state: "${asset.state}"`)
-  }
-  return asset
-}
-
 async function recordBestEffort(core, errors, label, fn) {
   try {
     await fn()
@@ -1103,7 +1079,7 @@ async function publishInPlacePreviewRelease({
 
     const cleanupErrors = []
     if (oldIds.size) {
-      await cleanupAssetsIfLiveVerified({
+      const verified = await cleanupAssetsIfLiveVerified({
         github,
         repo,
         releaseId: release.id,
@@ -1114,6 +1090,8 @@ async function publishInPlacePreviewRelease({
         selectDeletable: assets => assets.filter(asset => backups.has(asset.id)),
         retryOptions,
       })
+      if (!verified.ok)
+        throw new Error(`Preview verification failed: ${verified.reason}`)
     }
 
     return {
@@ -1283,6 +1261,7 @@ export async function publishPreviewRelease({
     expectedVersion: normalizedExpected,
   })
   verifyArtifacts(files, {
+    badge: 'PRE',
     base: `${RELEASE_ROOT}/download/${PREVIEW_TAG}`,
     marker: `[Preview · ${commitSha.slice(0, 7)}]`,
     version,

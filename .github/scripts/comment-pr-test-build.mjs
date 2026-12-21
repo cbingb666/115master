@@ -45,7 +45,7 @@ export default async function comment({
     head_sha: context.payload.pull_request?.head.sha,
     head_repository: context.payload.pull_request?.head.repo,
   }
-  if (run.event !== 'pull_request')
+  if (run.event !== 'pull_request' || (context.payload.workflow_run && run.conclusion !== 'success'))
     return
 
   const repo = context.repo
@@ -118,6 +118,7 @@ export default async function comment({
   }
   const sha = buildSha.slice(0, 7)
   verifyArtifacts(files, {
+    badge: 'PR',
     base: buildPublicScriptUrl(config.publicBaseUrl, `pr/${number}/${sha}`),
     marker: `[PR #${number} · ${sha}]`,
     suffix: `-pr.${number}.${run.run_number}`,

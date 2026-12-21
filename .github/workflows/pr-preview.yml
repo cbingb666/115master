@@ -38,13 +38,7 @@ jobs:
         if: steps.changes.outputs.monkey == 'true'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PUBLIC_BASE: ${{ vars.R2_PUBLIC_BASE_URL }}
         run: |
-          # The trusted workflow_run publisher comes from the default branch.
-          # A legacy publisher serves only 115master.user.js, so disable update checks there.
-          if git cat-file -e "${BASE_SHA}:.github/scripts/userscript-artifacts.mjs" 2>/dev/null; then
-            echo "public_base=$PUBLIC_BASE" >> "$GITHUB_OUTPUT"
-          fi
           base_version=""
           if [[ -n "$BASE_SHA" ]]; then
             base_version=$(git show "${BASE_SHA}:apps/monkey/package.json" 2>/dev/null | node -e "const fs = require('node:fs'); const pkg = JSON.parse(fs.readFileSync(0, 'utf8')); if (typeof pkg.version === 'string') process.stdout.write(pkg.version.trim())" 2>/dev/null || true)
@@ -61,7 +55,7 @@ jobs:
           PR_BUILD_RUN_NUMBER: ${{ github.run_number }}
           PR_BUILD_SHA: ${{ github.sha }}
           PR_BUILD_BASE_VERSION: ${{ steps.pr_base.outputs.version }}
-          PR_BUILD_PUBLIC_BASE_URL: ${{ steps.pr_base.outputs.public_base }}
+          PR_BUILD_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
         run: |
           pnpm exec turbo run build --filter=@115master/monkey...
           node .github/scripts/userscript-artifacts.mjs pr

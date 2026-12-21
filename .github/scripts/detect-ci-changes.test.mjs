@@ -207,6 +207,9 @@ test('standalone helper or preview pipeline edits alone trigger CI and PR Previe
     'apps/monkey/vite.helper.config.ts',
     '.github/actions/upload-userscripts/action.yml',
     '.github/scripts/userscript-artifacts.mjs',
+    '.github/scripts/test-magnet-links.mjs',
+    '.github/scripts/test-userscript-builds.mjs',
+    '.github/scripts/publish-stable-release.mjs',
     '.github/scripts/publish-preview-release.mjs',
     '.github/workflows/preview-release.yml',
   ]) {

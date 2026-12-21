@@ -29,6 +29,8 @@
     "test:watch": "turbo run test:watch --concurrency=16",
     "test:ui": "turbo run test:ui",
     "test:coverage": "turbo run test:coverage",
+    "test:magnet": "node .github/scripts/test-magnet-links.mjs",
+    "test:userscripts": "node .github/scripts/test-userscript-builds.mjs",
     "test:scripts": "node --test .github/scripts/*.test.mjs && node .github/scripts/check-export-boundaries.mjs && node .github/scripts/check-test-timing-boundaries.mjs",
     "lint": "oxlint --config .oxlintrc.json --no-error-on-unmatched-pattern scripts .github/scripts vitest.shared.ts eslint.config.js && turbo run lint",
     "lint:fix": "oxlint --config .oxlintrc.json --fix --no-error-on-unmatched-pattern scripts .github/scripts vitest.shared.ts eslint.config.js && turbo run lint:fix",

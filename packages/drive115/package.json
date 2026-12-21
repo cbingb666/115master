@@ -17,6 +17,10 @@
     "url": "https://github.com/cbingb666/115master/issues"
   },
   "exports": {
+    "./offline-web": {
+      "types": "./dist/offline-web.d.ts",
+      "default": "./dist/offline-web.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"

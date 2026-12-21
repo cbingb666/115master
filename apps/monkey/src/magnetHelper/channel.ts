@@ -1,7 +1,7 @@
 export const landing = 'https://115.com/web/lixian/master/#/drive/0'
 export const origin115 = 'https://115.com'
 export const lifetime = 30000
-export const version = 1
+export const version = 2
 export const encoder = new TextEncoder()
 
 export function randomId() {
@@ -30,32 +30,6 @@ export interface Permit {
 
 export function isFresh(expires: number, now = Date.now()) {
   return Number.isSafeInteger(expires) && now < expires && expires <= now + lifetime
-}
-
-function keyFor(pair: string) {
-  if (!isId(pair))
-    throw new Error('未配对')
-  return crypto.subtle.importKey('raw', encoder.encode(pair), 'AES-GCM', false, ['encrypt', 'decrypt'])
-}
-
-/** 仅在专页两个脚本之间使用。用文档级挑战绑定本次交接，刷新后旧密文失效。 */
-export async function seal(pair: string, challenge: string, permit: Permit) {
-  const iv = crypto.getRandomValues(new Uint8Array(12))
-  const data = await crypto.subtle.encrypt({
-    name: 'AES-GCM',
-    iv,
-    additionalData: encoder.encode(`${version}/${challenge}`),
-  }, await keyFor(pair), encoder.encode(JSON.stringify(permit)))
-  return { iv, data }
-}
-
-export async function unseal(pair: string, challenge: string, packet: { iv: Uint8Array<ArrayBuffer>, data: ArrayBuffer }) {
-  const bytes = await crypto.subtle.decrypt({
-    name: 'AES-GCM',
-    iv: packet.iv,
-    additionalData: encoder.encode(`${version}/${challenge}`),
-  }, await keyFor(pair), packet.data)
-  return JSON.parse(new TextDecoder().decode(bytes)) as Permit
 }
 
 export function status(text: string) {

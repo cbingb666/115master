@@ -44,6 +44,7 @@ function buildSampleHeader({
     `// @name         ${name}`,
     `// @namespace    ${namespace}`,
     `// @version      ${version}`,
+    '// @icon         data:image/svg+xml;base64,PHN2ZyBhcmlhLWxhYmVsPSJQUkUiPjwvc3ZnPg==',
     `// @description  ${description}`,
     `// @downloadURL  ${downloadURL}`,
     `// @updateURL    ${updateURL}`,
@@ -1318,13 +1319,7 @@ test('normal success and committed response-lost cleanup preserve backups if liv
         runGit: args => (args[0] === 'tag' ? 'v2.3.1\n' : `${COMMIT_SHA}\u001Ffeat: v14\n`),
       })
 
-      if (mode === 'normal') {
-        const result = await run()
-        assert.match(result.cleanupWarning, /preserving recoverable backup\/rollback assets/)
-      }
-      else {
-        await assert.rejects(run, /commit verification failed.*fixed asset version mismatch/)
-      }
+      await assert.rejects(run, /commit verification failed.*fixed asset version mismatch/)
 
       assert.equal(mock.calls.some(([op]) => op === 'deleteReleaseAsset'), false, `${mode}: backups must not be deleted`)
       assert.ok(mock.state().assets.some(a => a.id === 201 && a.name === `${META_FILENAME}.backup-mm`))

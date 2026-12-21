@@ -1,4 +1,4 @@
-import { candidates, isSingleLink } from './candidate'
+import { anchorLink, candidates } from './candidate'
 import { encoder, status } from './channel'
 import style from './panel.css?inline'
 import { listen, send } from './transfer'
@@ -17,8 +17,8 @@ function identify(event: MouseEvent): Candidate | undefined {
     return
   const link = path.find(item => item.matches('a'))
   if (link) {
-    const raw = link.getAttribute('href')
-    return raw && isSingleLink(raw) ? { raw, inferred: false, node: link } : undefined
+    const raw = anchorLink(link.getAttribute('href') ?? '')
+    return raw ? { raw, inferred: false, node: link } : undefined
   }
   if (event.detail === 0)
     return
@@ -209,7 +209,7 @@ function install() {
     if (down && e.isTrusted && Math.hypot(down.clientX - e.clientX, down.clientY - e.clientY) > 6)
       down = undefined
   }, true)
-  window.addEventListener('click', (e) => {
+  function handleClick(e: MouseEvent, table = false) {
     if (!e.isTrusted || e.target === active?.host || !e.cancelable || e.defaultPrevented || e.button || modified(e))
       return
     if ((e instanceof PointerEvent && e.pointerType === 'touch') || (e as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities?.firesTouchEvents)
@@ -219,12 +219,22 @@ function install() {
     const hit = identify(e)
     if (!hit)
       return
-    if (hit.node instanceof Element)
+    if (hit.node instanceof Element) {
       e.preventDefault()
+      if (table)
+        e.stopPropagation()
+    }
     active?.close()
     if (e.detail === 0 || e.detail === 1)
       display(hit, e)
-  })
+  }
+
+  // 专用磁力表格可在行事件内自行打开协议或截断冒泡。仅提前接管明确命中的锚点。
+  document.addEventListener('click', (e) => {
+    if (e.target instanceof Element && e.target.closest(':is(#magnet-table, #magnet-links) a[href]'))
+      handleClick(e, true)
+  }, true)
+  window.addEventListener('click', e => handleClick(e))
 }
 
 if (window === window.top && /^https?:$/.test(location.protocol)) {

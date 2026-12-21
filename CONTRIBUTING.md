@@ -136,17 +136,19 @@ Fork 仓库并在新分支上完成开发。新增功能或修复问题时，由
 
 ### 下载 PR 测试包
 
+本地运行 `pnpm test:userscripts` 可依次构建正式版（含 CDN）、PR 测试版与 PRE，校验双脚本和模拟 R2 上传、评论更新，最后保留 PRE 在 `apps/monkey/dist`。运行 `pnpm --filter @115master/monkey exec playwright install chromium` 后，用 `pnpm test:magnet` 在临时脚本猫配置中验证首击与原生打开。
+
 创建或更新 PR 后，若改动影响 `@115master/monkey`（或其上游 workspace 依赖、构建配置），独立工作流 **PR Preview** 会直接复用主干构建缓存，根据 PR 编号、运行号、合并提交和基线版本构建 115Master 与 115Master Magnet Helper，上传两份安装文件、两份更新元数据和完整测试包 ZIP（保留时长遵循仓库 Actions 默认配置，到期自动删除），无需等待全仓构建或单测结束。
 
 **PR Preview** 结束后，独立工作流 **PR Build Comment** 从默认分支读取发布脚本，校验并托管四个文件到对象存储，在 PR 的 **Conversation** 中维护一条 **PR 测试脚本** 评论，提供安装链接、完整测试包 ZIP、提交信息与构建日志入口；后续构建更新同一条评论，不重复发帖。
 
-1. 在 PR 评论中先安装 **115Master**，需要网页链接识别时再安装 **115Master Magnet Helper**，按[配对步骤](docs/magnet-helper.md)授权。
+1. 在 PR 评论中先安装 **115Master**，需要网页链接识别时再安装 **115Master Magnet Helper**，[首次下载时授权](docs/magnet-helper.md)。
 2. 也可登录 GitHub，在 **PR Preview** 摘要中分别下载 `115master.user.js`、`115master-magnet.user.js` 或各自的 `.meta.js`。完整 ZIP 名为 `115master-pr-<PR编号>-<构建SHA>`。
 
 构建 SHA 对应工作流检出的 PR 合并提交。更新 PR 后，请选择最新运行的产物。测试包在构建成功后即可下载，使用前请检查 **Blocking CI** 结果。
 
 仅修改纯文档、发版说明或未影响 `@115master/monkey` 的独立包（如 `packages/mcp`）时，**PR Preview** 会跳过构建，不生成测试包。两份测试脚本各自沿用正式版名称和命名空间，采用 `X.Y.Z-pr.<PR编号>.<运行号>` 版本号、带 `[PR #<PR编号> · <sha7>]` 前缀的 `@description` 和琥珀色带 `PR` 徽章的脚本图标。
 
-测试包的安装和更新地址固定在 `R2_PUBLIC_BASE_URL/pr/<PR编号>/<sha7>/` 下。新提交需从评论重新安装。若缺少公开托管地址或基线尚未支持四文件发布，则禁用测试包自动更新。切换渠道时请同时覆盖安装两份脚本。
+测试包的安装和更新地址固定在 `R2_PUBLIC_BASE_URL/pr/<PR编号>/<sha7>/` 下。新提交需从评论重新安装。若缺少公开托管地址，则禁用测试包自动更新。切换渠道时请同时覆盖安装两份脚本。
 
 **Blocking CI** 还会验证常规构建，另行构建并上传蓝色 `PRE` 预览文件供检查。它们的更新地址指向主干预览版。合入主干且 **Postmerge CI** 通过后，**Preview Release** 将两份脚本的安装与更新文件发布到同一 [滚动预览 Release](https://github.com/cbingb666/115master/releases/tag/preview)。正式发版沿用 `releases/latest/download/` 和各自的文件名。

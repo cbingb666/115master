@@ -19,6 +19,10 @@ export function readArtifacts(dir, cdn = false) {
 
 /** Use the same checks on local builds and downloaded ZIPs. Never execute artifact code. */
 export function verifyArtifacts(files, { base, marker = '', version, suffix, badge }) {
+  for (const file of SCRIPT_FILES) {
+    if (!files[file]?.length)
+      throw new Error(`Missing or empty artifact: ${file}`)
+  }
   let commonVersion = version
   for (const [stem, name] of Object.entries(scripts)) {
     const header = files[`${stem}.meta.js`].toString('utf8').trimEnd()
@@ -51,6 +55,9 @@ export function verifyArtifacts(files, { base, marker = '', version, suffix, bad
       if (!icon.startsWith(prefix) || !Buffer.from(icon.slice(prefix.length), 'base64').toString().includes(`aria-label="${badge}"`))
         throw new Error(`${stem}: expected ${badge} icon`)
     }
+    else if (get('icon') !== `data:image/svg+xml;base64,${readFileSync(new URL('../../apps/monkey/src/assets/logo.svg', import.meta.url), 'base64')}`) {
+      throw new Error(`${stem}: expected stable icon`)
+    }
     const description = get('description')
     if (marker ? !description.startsWith(`${marker} `) : /^\[(?:PR |Preview)/.test(description))
       throw new Error(`${stem}: unexpected channel or commit`)
@@ -60,6 +67,37 @@ export function verifyArtifacts(files, { base, marker = '', version, suffix, bad
     }
   }
   return commonVersion
+}
+
+export async function uploadVerifiedAsset({ github, repo, releaseId, name, data }) {
+  const response = await github.rest.repos.uploadReleaseAsset({
+    ...repo,
+    release_id: releaseId,
+    name,
+    data,
+    headers: {
+      'content-type': 'text/javascript; charset=utf-8',
+    },
+  })
+  const asset = response?.data
+  if (!asset?.id)
+    throw new Error(`Failed to upload asset "${name}": missing asset id`)
+  if (typeof asset.size === 'number' && asset.size !== data.byteLength) {
+    throw new Error(
+      `Uploaded asset "${name}" size mismatch: expected ${data.byteLength} bytes, got ${asset.size}`,
+    )
+  }
+  if (asset.state && asset.state !== 'uploaded') {
+    throw new Error(`Uploaded asset "${name}" in unexpected state: "${asset.state}"`)
+  }
+  const downloaded = await github.rest.repos.getReleaseAsset({
+    ...repo,
+    asset_id: asset.id,
+    headers: { accept: 'application/octet-stream' },
+  })
+  if (!Buffer.from(downloaded.data).equals(data))
+    throw new Error(`Uploaded asset "${name}" content mismatch`)
+  return asset
 }
 
 if (import.meta.main) {

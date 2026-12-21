@@ -5,7 +5,7 @@ import './styles/layers.css'
 
 import globToRegex from 'glob-to-regexp'
 import { createMasterApp } from './app/index'
-import { registerMagnetReceiver } from './magnetHelper/receiver'
+import { registerMagnetHost } from './magnetHelper/host'
 import ROUTE_MATCH from './constants/route.match'
 import HomePage from './pages/home/index'
 import { mountSpaceInvite } from './pages/home/SpaceInvite'
@@ -33,7 +33,7 @@ if (!retiredMagnetPage && !runDefaultEntryRedirect()) {
     {
       match: matches(ROUTE_MATCH.MASTER),
       exec: () => {
-        registerMagnetReceiver()
+        registerMagnetHost()
         return createMasterApp()
       },
     },

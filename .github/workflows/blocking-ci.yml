@@ -112,15 +112,15 @@ jobs:
             pnpm exec turbo run build --affected
           fi
 
-      - name: Verify Stable and Build Preview Userscripts
+      - name: Test Stable, PR and Preview Userscript Builds
         if: needs.changes.outputs.monkey == 'true'
-        env:
-          PREVIEW_BUILD_RUN_NUMBER: ${{ github.run_number }}
-          PREVIEW_BUILD_SHA: ${{ github.sha }}
+        run: pnpm test:userscripts
+
+      - name: Test Magnet Helper clicks in ScriptCat
+        if: needs.changes.outputs.monkey == 'true'
         run: |
-          node .github/scripts/userscript-artifacts.mjs stable
-          pnpm --filter @115master/monkey build
-          node .github/scripts/userscript-artifacts.mjs preview
+          pnpm --filter @115master/monkey exec playwright install --with-deps --no-shell chromium
+          pnpm test:magnet
 
       - uses: ./.github/actions/upload-userscripts
         if: needs.changes.outputs.monkey == 'true'

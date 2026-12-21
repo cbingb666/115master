@@ -1,10 +1,10 @@
 import type { Permit } from '../channel'
 import { describe, expect, it, vi } from 'vitest'
-import { candidates, isSingleLink } from '../candidate'
-import { encoder, isFresh, isolatedManager, lifetime, randomId, seal, unseal } from '../channel'
+import { anchorLink, candidates, isSingleLink } from '../candidate'
+import { encoder, isFresh, isolatedManager, lifetime, randomId } from '../channel'
 import { outcome, validPermit } from '../receiver'
 
-vi.mock('@/utils/drive115Instance', () => ({ drive115: {} }))
+vi.mock('$', () => ({ GM: {}, GM_registerMenuCommand: vi.fn() }))
 
 const hash = 'ab'.repeat(20)
 const base32 = 'K'.repeat(32)
@@ -82,15 +82,6 @@ describe('直提边界', () => {
     expect(isFresh(100 + lifetime + 1, 100)).toBe(false)
   })
 
-  it('仅接受对应配对和本页挑战的完整数据', async () => {
-    const pair = randomId()
-    const challenge = randomId()
-    const packet = await seal(pair, challenge, permit)
-    expect(await unseal(pair, challenge, packet)).toEqual(permit)
-    await expect(unseal(randomId(), challenge, packet)).rejects.toThrow()
-    await expect(unseal(pair, randomId(), packet)).rejects.toThrow()
-  })
-
   it('复核操作、目标文档、字节数、完整性和期限', () => {
     expect(validPermit(permit, permit.id)).toBe(true)
     expect(validPermit(permit, randomId())).toBe(false)
@@ -107,5 +98,19 @@ describe('直提边界', () => {
     expect(check(true, false)).toBe('rejected')
     expect(check(true)).toBe('unknown')
     expect(check(true, true, true)).toBe('unknown')
+  })
+})
+
+describe('锚点属性边界', () => {
+  it('仅清理属性外围空白和显示名空格，保留编码、大小写与重复参数', () => {
+    expect(anchorLink(` \t${long}\n`)).toBe(long)
+    expect(anchorLink(`${v1}&dn=示例 A+B%20C&tr=udp://demo.invalid:80`))
+      .toBe(`${v1}&dn=示例%20A+B%20C&tr=udp://demo.invalid:80`)
+    expect(anchorLink(`\n${file}/ `)).toBe(`${file}/`)
+    expect(isSingleLink(`${v1}&dn=示例 A`)).toBe(false)
+  })
+
+  it.each([`${v1}&dn=test ${v1}`, `${v1}\n${v1}`, `${v1}&dn=a%0A b`, `${v1}&tr=http://a b`, v1.replace('xt', 'XT'), encodeURIComponent(v1)])('不修补无效或混合地址 %#', (raw) => {
+    expect(anchorLink(raw)).toBeUndefined()
   })
 })
