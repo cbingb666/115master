@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { Share } from '@115master/drive115'
+import type { FileViewport } from '../anchor'
 import type { FileListViewportHandle } from '../FileListViewport'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, onMounted, shallowRef } from 'vue'
@@ -836,4 +837,34 @@ describe('普通目录刷新', () => {
     await afterLayout()
     expect(document.activeElement).toBe(outside)
   })
+})
+
+it('多列卡片按可见条目向下、向上各预取三项，边界截断', async () => {
+  vi.useFakeTimers()
+  const scroll = document.body.appendChild(document.createElement('div'))
+  Object.defineProperty(scroll, 'clientHeight', { value: 90 })
+  const root = scroll.appendChild(document.createElement('div'))
+  const items = Array.from({ length: 14 }, (_, index) => ({ id: String(index) }))
+  let view: FileViewport | undefined
+  const app = createApp({
+    render: () => h(FileListViewport, {
+      items,
+      viewType: 'card',
+      columns: 4,
+      estimateItemHeight: () => 100,
+      getKey: (item: { id: string }) => item.id,
+      getScrollElement: () => scroll,
+      onViewport: (next: FileViewport) => { view = next },
+    }, { item: () => h('article') }),
+  })
+  apps.push(app)
+  app.mount(root)
+  await nextTick()
+  expect(view).toMatchObject({ start: 0, end: 4, ahead: [4, 5, 6] })
+  for (const [top, start, ahead] of [[232, 8, [12, 13]], [116, 4, [3, 2, 1]], [0, 0, []]] as const) {
+    scroll.scrollTop = top
+    scroll.dispatchEvent(new Event('scroll'))
+    await nextTick()
+    expect(view).toMatchObject({ start, end: start + 4, ahead })
+  }
 })

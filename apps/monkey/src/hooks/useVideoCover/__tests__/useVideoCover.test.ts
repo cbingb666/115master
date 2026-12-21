@@ -77,6 +77,7 @@ function mockCoverFrames() {
 
 function mount(id = 'synthetic-video', reuseWhileScrolling = false, options: {
   scrollTarget?: HTMLElement
+  mode?: Ref<'visible' | 'ahead' | 'cache' | 'off'>
   scrolling?: Ref<boolean>
   visibility?: Ref<boolean>
   coverNum?: number
@@ -129,6 +130,20 @@ afterEach(async () => {
 })
 
 describe('封面加载的网络等待与任务生命周期', () => {
+  it('space 慢滑可以取流，预取转可见不中断，反向移出立即取消', async () => {
+    const mode = shallowRef<'visible' | 'ahead' | 'off'>('ahead')
+    mount('space', true, { mode, scrolling: shallowRef(true), visibility: shallowRef(false) })
+    await flush()
+    expect(pending).toHaveLength(1)
+    mode.value = 'visible'
+    await flush()
+    expect(pending[0].signal.aborted).toBe(false)
+    expect(pending).toHaveLength(1)
+    mode.value = 'off'
+    await flush()
+    expect(pending[0].signal.aborted).toBe(true)
+  })
+
   it('滚动中挂载的文件复用列表可见性，停下后只为仍可见的文件请求封面', async () => {
     const scrolling = shallowRef(true)
     const first = mount('passed', true, { visibility: shallowRef(true), scrolling })

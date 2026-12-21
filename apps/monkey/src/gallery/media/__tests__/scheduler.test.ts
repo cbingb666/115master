@@ -73,6 +73,33 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it('慢滑先出可见首图，随后仅预取首帧，停止后立即补齐可见行', async () => {
+  const first = { ...video('a', 0), duration: 100 }
+  const next = { ...video('b', 0), duration: 100, ahead: true }
+  show([first, next], { scrolling: true })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(capture.mock.calls.map(([time]) => time)).toEqual([20, 20])
+  expect(state('a')?.items).toHaveLength(1)
+  expect(state('b')?.items).toHaveLength(1)
+  show([first, next])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(state('a')?.items).toHaveLength(5)
+  expect(state('b')?.items).toHaveLength(1)
+})
+
+it('快滑只读首帧缓存，停下只为留在视口的文件补帧', async () => {
+  cache.get.mockImplementation(async key => key === 'hit_20' ? { value: cover(20) } : null)
+  const rows = ['hit', 'miss'].map(id => ({ ...video(id, 0), duration: 100, sha1: id }))
+  show(rows, { scrolling: true, fast: true })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(state('hit')?.items.map(item => item.time)).toEqual([20])
+  expect(openFrames).not.toHaveBeenCalled()
+  show([rows[0]])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(openFrames).toHaveBeenCalledOnce()
+  expect(capture.mock.calls.map(([time]) => time)).toEqual([35, 50, 65, 80])
+})
+
 it('默认不发请求。慢行有首图前别行不得补图，补图轮流，五图零取流', async () => {
   const events: string[] = []
   const slow = video('b', 7, events)
