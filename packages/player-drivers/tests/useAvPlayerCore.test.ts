@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 
-import type { AvPlayerRuntimeInfo, MediaEvents } from '@115master/player-session'
+import type { AvPlayerRuntimeInfo, MediaEvents, PlayerCoreAdapter } from '@115master/player-session'
 import type { AVPlayerOptions } from '@libmedia/avplayer'
 import type { PlayerDriverEnvironment } from '../src/index.js'
 import type { Stream } from '../src/useAvPlayerCore.js'
-import { EventMitt, EVENTS } from '@115master/player-session'
+import { EventMitt, EVENTS, PlayerCoreType, usePlaybackSession } from '@115master/player-session'
 import { Logger } from '@115master/shared'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { effectScope, nextTick } from 'vue'
+import { effectScope, nextTick, ref, shallowRef } from 'vue'
 import { avPlayerIntegrity } from '../src/libmedia.js'
 
 let useAvPlayerCore: typeof import('../src/useAvPlayerCore.js').useAvPlayerCore
@@ -27,6 +27,9 @@ const getSelectedAudioStreamId = vi.fn(() => -1)
 const selectAudio = vi.fn<(id: number) => Promise<void>>()
 const resume = vi.fn<() => Promise<void>>()
 const isSuspended = vi.fn(() => false)
+const seek = vi.fn<() => Promise<void>>()
+const destroy = vi.fn<() => Promise<void>>()
+const disconnect = vi.fn()
 const play = vi.fn(async () => {})
 const pause = vi.fn(async () => {})
 const resize = vi.fn<(width: number, height: number) => void>()
@@ -60,6 +63,9 @@ beforeEach(async () => {
   playerOptions = undefined
   handlers.clear()
   load.mockReset()
+  seek.mockReset().mockResolvedValue(undefined)
+  destroy.mockReset().mockResolvedValue(undefined)
+  disconnect.mockReset()
   setVolume.mockReset()
   setPlaybackRate.mockReset()
   getRuntimeInfo.mockReset().mockResolvedValue({ mode: 'custom', videoDecoder: { backend: 'webcodecs', hardwareAcceleration: 'prefer-hardware' } })
@@ -90,6 +96,7 @@ beforeEach(async () => {
       load = load
       setVolume = setVolume
       setPlaybackRate = setPlaybackRate
+      seek = seek
       play = play
       pause = pause
       getStatus = getStatus
@@ -107,6 +114,7 @@ beforeEach(async () => {
         options.container.append(this.renderElement)
       }
 
+      getAudioOutputNode = () => ({ disconnect })
       hasVideo = () => true
       getDuration = () => 60000n
       getSelectedVideoStreamId = () => 0
@@ -119,7 +127,10 @@ beforeEach(async () => {
         handlers.set(event, handler)
       }
 
-      async destroy() { this.renderElement.remove() }
+      async destroy() {
+        await destroy()
+        this.renderElement.remove()
+      }
     },
     Events: playerEvents,
   }
@@ -1097,4 +1108,81 @@ it('隐藏播放信息时停止周期查询，展开后继续刷新', async () =
   await vi.advanceTimersByTimeAsync(1000)
   expect(getRuntimeInfo).toHaveBeenCalledOnce()
   expect(getStats).toHaveBeenCalledOnce()
+})
+
+it.each(['正常', '挂起', '迟到拒绝'])('aVPlayer 跳转挂起且销毁%s时，备用内核从跳转位置继续播放', async (mode) => {
+  vi.useFakeTimers()
+  const pendingSeek = deferred()
+  const release = deferred()
+  load.mockResolvedValueOnce(undefined)
+  seek.mockReturnValueOnce(pendingSeek.promise)
+  if (mode !== '正常')
+    destroy.mockReturnValueOnce(release.promise)
+  const host = document.createElement('div')
+  const scope = effectScope()
+  const fallback = vi.fn(async () => {})
+  const sources = [{ type: 'auto' as const, extension: 'mp4', name: '原画', url: '/video', quality: 100 }]
+  const session = scope.run(() => usePlaybackSession<PlayerCoreAdapter>({
+    mediaId: () => 'test',
+    sources: () => sources,
+    sourceError: () => undefined,
+    startTime: () => 0,
+    preferredCore: () => 'auto',
+    playerElement: shallowRef(host),
+    preferences: {
+      autoSwitchOnBuffering: ref(true),
+      autoPlay: ref(true),
+      muted: ref(false),
+      playbackRate: ref(1),
+      volume: ref(50),
+      quality: ref(),
+    },
+    support: { supportsHls: () => false, supportsMp4: () => true, supportsNativeHls: () => false },
+    createDriver(type, environment) {
+      const core = useAvPlayerCore({ ...environment, loadModule })
+      if (type === PlayerCoreType.AvPlayer)
+        return core
+      return { ...core, type, init: async () => {}, load: fallback }
+    },
+  }))!
+  const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+  try {
+    await tick(0)
+    const core = session.playerCore.value!
+    handlers.get(playerEvents.TIME)?.(12000)
+    await tick(500)
+    await core.pause()
+    const job = core.seek(170)
+    await core.play()
+    await tick(9999)
+    expect(seek).toHaveBeenCalledOnce()
+    expect(destroy).not.toHaveBeenCalled()
+    await tick(1)
+    expect(destroy).toHaveBeenCalledOnce()
+    await tick(500)
+    expect(fallback).toHaveBeenCalledWith('/video', 170, true)
+    expect(session.playerCore.value?.type).toBe(PlayerCoreType.Mp4)
+    expect(host.childElementCount).toBe(0)
+    if (mode !== '正常') {
+      expect(setVolume).toHaveBeenLastCalledWith(0, true)
+      expect(disconnect).toHaveBeenCalledOnce()
+    }
+    await expect(job).resolves.toBe('cancelled')
+    if (mode === '迟到拒绝')
+      release.reject(new Error('回收失败'))
+    else
+      release.resolve()
+    pendingSeek.resolve()
+    handlers.get(playerEvents.ERROR)?.(new Error('旧事件'))
+    await tick(0)
+    expect(fallback).toHaveBeenCalledOnce()
+    expect(session.fatalError.value).toBeUndefined()
+    expect(destroy).toHaveBeenCalledOnce()
+  }
+  finally {
+    release.resolve()
+    pendingSeek.resolve()
+    await session.dispose()
+    scope.stop()
+  }
 })
