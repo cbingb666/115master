@@ -472,3 +472,34 @@ it('javBus 编号冲突及限流均不换站，冷却期间其他行也不发请
   expect((await source.resolve(file('3', 'GHI-789.mp4'), ctx)).meta.retryAt).toBe(retryAt)
   expect(read).toHaveBeenCalledTimes(2)
 })
+
+it('在线详情和配图共用匿名脚本请求，限流不再转用页面请求', async () => {
+  const { GalleryPool } = await import('../../media/read')
+  const { GMRequestInstance } = await import('@/utils/request/gmRequest')
+  const get = vi.spyOn(GMRequestInstance, 'get')
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('CORS'))
+  try {
+    const pool = new GalleryPool()
+    const { source, ctx } = setup({ online: true, sites: [bus, db] })
+    ctx.read.mockImplementation(req => pool.read(req, '1', ctx.signal))
+    get.mockResolvedValueOnce(new Response(`${busPage}<div id="sample-waterfall"><a href="/scene.jpg"></a></div>`))
+      .mockResolvedValueOnce(new Response('image'))
+      .mockResolvedValueOnce(new Response('', { status: 429, headers: { 'Retry-After': '60' } }))
+    const result = await source.resolve(video, ctx)
+    expect(result.meta.movie?.title).toBe('远星')
+    expect((await result.stills[0]!.load(ctx))?.size).toBe(5)
+    expect((await source.resolve(other, ctx)).status).toBe('unavailable')
+    expect(get.mock.calls.map(([url]) => url)).toEqual([`${bus.origin}/ABC-123`, `${bus.origin}/scene.jpg`, `${bus.origin}/DEF-456`])
+    expect(get.mock.calls[0]?.[1]).toMatchObject({
+      credentials: 'omit',
+      redirect: 'error',
+      responseType: 'arraybuffer',
+      maxResponseBytes: 1024 * 1024,
+    })
+    expect(fetcher).not.toHaveBeenCalled()
+  }
+  finally {
+    get.mockRestore()
+    fetcher.mockRestore()
+  }
+})
