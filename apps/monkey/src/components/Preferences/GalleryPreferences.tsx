@@ -135,7 +135,6 @@ export default defineComponent({
       <div class="flex flex-col gap-7">
         <FieldGroup title="搜刮顺序" label="搜刮顺序">
           <div class="py-3">
-            <p class="ui-text-muted mb-3 text-sm">TMDB 在长廊和播放器按片名、年份或电影 ID 查询。其他开关仅控制长廊的编号查询。播放器还可能向资料库发送视频指纹。站点和图床可见 IP。</p>
             <ul ref={sort.list} class="isolate flex flex-col gap-1">{settings.order.map(renderSite)}</ul>
             <p role="status" class={!enabled.value || failed.value ? ['mt-2 text-xs', failed.value ? 'text-error' : 'ui-text-muted'] : 'sr-only'}>
               {enabled.value ? feedback.value : '账号尚未确认，长廊不会查询资料。'}
