@@ -125,6 +125,24 @@ describe('图片预览', () => {
     expect(filename.dataset.name).toBe(item.n)
   })
 
+  it('仅有预览时下载按钮不能将预览另存为原图或打开新标签', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    try {
+      const item = makeImage('preview')
+      previewer.open([item], item)
+      await vi.advanceTimersByTimeAsync(160)
+      resolveLoad?.({ original: false, src: item.u })
+      await vi.advanceTimersByTimeAsync(0)
+      find('button[aria-label="Download"]').click()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(click).not.toHaveBeenCalled()
+      expect(find('[data-app-image-detail]').textContent).toContain('下载')
+    }
+    finally {
+      click.mockRestore()
+    }
+  })
+
   it('直接使用已经加载的原图节点，翻走后不清空缓存节点', async () => {
     const item = makeImage('photo')
     previewer.open([item, makeImage('other')], item)

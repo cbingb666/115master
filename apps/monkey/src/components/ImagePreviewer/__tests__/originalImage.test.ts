@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createOriginalImageLoader } from '../originalImage'
+import { createOriginalImageLoader, readOriginalDownload } from '../originalImage'
 
 const boundary = vi.hoisted(() => ({ resolve: vi.fn(), fetch: vi.fn(), gm: vi.fn(), decode: vi.fn(), schedule: vi.fn() }))
 vi.mock('@/utils/drive115Instance', () => ({ drive115: { video: { webApiFilesDownload: boundary.resolve } } }))
@@ -416,5 +416,32 @@ describe('相邻原图预加载', () => {
     expect(await loader.prefetch(item('second'), signal)).toMatchObject({ original: false })
     expect(await loader.load(item('current'), signal)).toMatchObject({ original: false })
     expect(boundary.resolve).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('下载原图', () => {
+  const file = { ...item('download', 'jpg', 3), sha: 'A9993E364706816ABA3E25717850C26C9CD0D89D' }
+  const signal = new AbortController().signal
+  const photo = { original: true, src: 'https://download.example/image', image: {} as HTMLImageElement }
+
+  it('跨域直连图按需读取 Blob，文件长度和摘要必须匹配', async () => {
+    boundary.gm.mockResolvedValueOnce(new Response('abc'))
+    const blob = await readOriginalDownload(file, photo, signal)
+    expect(await blob.text()).toBe('abc')
+    expect(boundary.gm).toHaveBeenCalledWith(photo.src, expect.objectContaining({ responseType: 'blob', maxResponseBytes: 3 }))
+  })
+
+  it.each(['ab', 'abd'])('拒绝缺失或等长损坏的内容 %s', async (body) => {
+    boundary.gm.mockResolvedValueOnce(new Response(body))
+    await expect(readOriginalDownload(file, photo, signal)).rejects.toThrow()
+  })
+
+  it('复用可读原图，预览图不能当作原图下载', async () => {
+    boundary.fetch.mockResolvedValueOnce(new Response('abc'))
+    const cached = { original: true, src: 'blob:original' }
+    expect((await readOriginalDownload(file, cached, signal)).size).toBe(3)
+    await expect(readOriginalDownload(file, { original: false, src: 'blob:preview' }, signal)).rejects.toThrow()
+    expect(boundary.fetch).toHaveBeenCalledOnce()
+    expect(boundary.gm).not.toHaveBeenCalled()
   })
 })
