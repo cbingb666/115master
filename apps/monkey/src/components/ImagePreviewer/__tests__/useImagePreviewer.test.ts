@@ -111,6 +111,19 @@ describe('图片预览', () => {
     expect(find('[data-app-image-name]').textContent).toBe('海岸 · 剧照 4')
   })
 
+  it('剧照临时读取失败后可在预览器内重试', async () => {
+    const load = vi.fn().mockRejectedValueOnce(new Error('暂不可用')).mockResolvedValue('blob:retry')
+    const gallery = scope.run(() => useFilmGallery(() => ({ pictures: [{ id: 'still', load }] }), () => '海岸'))!
+    gallery.open(0, document.body)
+    await vi.advanceTimersByTimeAsync(0)
+    const retry = find('[data-app-image-detail] button')
+    expect(retry.textContent).toContain('重试')
+    retry.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(find('.ui-lightbox-image__content').getAttribute('src')).toBe('blob:retry')
+    expect(document.querySelector('[data-app-image-detail] button')).toBeNull()
+  })
+
   it('本片图集插入新帧时保留当前图，来源撤销时关闭并还焦', async () => {
     const first = { id: 'frame-a', src: 'blob:frame-a', seconds: 20 }
     const second = { id: 'frame-b', src: 'blob:frame-b', seconds: 30 }
@@ -150,6 +163,11 @@ describe('图片预览', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(document.querySelector('.app-image-preview')).toBeNull()
     expect(document.activeElement).toBe(trigger)
+    // jsdom 的选择器会缓存最近的查询容器，用另一个预览窗口替换它。
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(trigger.matches(':focus-visible')).toBe(true)
+    const item = makeImage('other')
+    previewer.open([item], item)
     expect(queryObjects(GalleryResource)).toBe(0)
     expect(gallery.pictures.value).toHaveLength(1)
   })

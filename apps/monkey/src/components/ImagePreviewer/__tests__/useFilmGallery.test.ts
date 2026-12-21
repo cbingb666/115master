@@ -29,7 +29,7 @@ it('图集只补挂载的缩略图，与当前图共用读取，关闭后中止'
     expect(load).not.toHaveBeenCalled()
     root.querySelector('button')!.click()
     const options = open.mock.calls[0]![1]!
-    const api = { index: 0, image: { whenReady: vi.fn(), setPendingImage: vi.fn() }, destroy: options.onDestroy } as unknown as LightboxInstance
+    const api = { element: root, index: 0, image: { whenReady: vi.fn(), setPendingImage: vi.fn() }, destroy: options.onDestroy } as unknown as LightboxInstance
     options.toolbarStart?.(document.createElement('div'))
     const thumbs = pictures.map(() => root.appendChild(document.createElement('img')))
     for (let i = 0; i < 8; i++)

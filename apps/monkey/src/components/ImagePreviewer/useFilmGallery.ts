@@ -1,8 +1,8 @@
 import type { LightboxInstance, LightboxSlide } from '@115master/ui'
 import type { GalleryPicture, GalleryRowData } from '../FileItem/gallery'
-import { openLightbox, useModalAdapter } from '@115master/ui'
 import { format } from '@115master/utils'
-import { computed, nextTick, onBeforeUnmount, shallowReactive, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, shallowReactive, watch } from 'vue'
+import { useImageViewer } from './useImageViewer'
 
 type Slide = Extract<LightboxSlide, { kind: 'image' }> & { id: string }
 
@@ -11,7 +11,7 @@ export function pictureLabel(picture: GalleryPicture, index: number) {
 }
 
 export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
-  const modal = useModalAdapter()
+  const { open: openViewer, updateControls } = useImageViewer()
   const broken = shallowReactive(new Map<string, string | undefined>())
   const pictures = computed(() => (data().pictures ?? []).filter(item =>
     (item.src || item.load) && (!broken.has(item.id) || broken.get(item.id) !== item.src),
@@ -19,7 +19,7 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
   let viewer: LightboxInstance | undefined
   let slides: Slide[] = []
   let request: AbortController | undefined
-  let toolbar: { heading: HTMLElement, counter: HTMLElement, retry: HTMLButtonElement } | undefined
+  let retry: (() => void) | undefined
 
   /** 大图和虚拟缩略条共用读取。最多并发两张缩略图，为当前大图留出名额。 */
   const loads = new Map<string, { controller: AbortController, result: Promise<string | null> }>()
@@ -49,7 +49,7 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
   }
 
   function fillThumbnails() {
-    if (!viewer)
+    if (!viewer || request?.signal.aborted)
       return
     const current = slides[viewer.index]?.id
     for (const [id, image] of thumbnails) {
@@ -100,26 +100,15 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
     return { id: item.id, kind: 'image', src: item.src ?? '', thumbnail: item.src }
   }
 
-  function updateHeading(index: number) {
-    const picture = pictures.value[index]
-    if (picture && toolbar) {
-      const { heading, counter } = toolbar
-      heading.textContent = `${name()} · ${pictureLabel(picture, index)}`
-      counter.textContent = data().incomplete ? `${index + 1} · 还有更多` : `${index + 1}/${slides.length}`
-    }
-  }
-
   async function display(api: LightboxInstance) {
     request?.abort()
     request = new AbortController()
     const { signal } = request
     const picture = pictures.value[api.index]
     const image = api.image
-    if (!picture || !image || !toolbar)
+    if (!picture || !image)
       return
-    const { retry } = toolbar
-    retry.hidden = true
-    updateHeading(api.index)
+    retry = undefined
     if (data().incomplete && api.index === slides.length - 1)
       data().onMorePictures?.()
     queueMicrotask(fillThumbnails)
@@ -136,8 +125,13 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
         image.setPendingImage(loaded)
       }
       catch {
-        if (!signal.aborted)
-          retry.hidden = false
+        if (!signal.aborted) {
+          retry = () => {
+            void display(api)
+            updateControls()
+          }
+          updateControls()
+        }
         return
       }
     }
@@ -151,7 +145,7 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
   }
 
   watch([pictures, name, () => data().incomplete], () => {
-    if (!viewer)
+    if (!viewer || request?.signal.aborted)
       return
     const current = slides[viewer.index]!
     const previous = new Map(slides.map(slide => [slide.id, slide]))
@@ -171,8 +165,15 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
       slides = next
       viewer.setSlides(next, index)
     }
-    updateHeading(index)
+    updateControls()
   })
+
+  function cancelLoads() {
+    request?.abort()
+    for (const task of loads.values())
+      task.controller.abort()
+    loads.clear()
+  }
 
   function open(index: number, trigger: HTMLElement) {
     const { signal } = data()
@@ -181,15 +182,20 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
     viewer?.destroy()
     slides = pictures.value.map(makeSlide)
     const row = trigger.closest('[data-file-list-index]')
-    openLightbox(slides, {
+    openViewer(slides, {
       trigger,
-      className: 'app-image-preview gallery-viewer',
       startIndex: index,
-      loop: false,
-      transition: 'none',
-      upscaleImagesFrom: 1,
-      clickZoom: 2,
-      thumbnails: true,
+      status(position) {
+        const picture = pictures.value[position]!
+        return {
+          itemId: picture.id,
+          name: `${name()} · ${pictureLabel(picture, position)}`,
+          position: data().incomplete ? `${position + 1} · 还有更多` : `${position + 1}/${slides.length}`,
+          previousDisabled: position === 0,
+          nextDisabled: position === slides.length - 1,
+          retry,
+        }
+      },
       resolveThumbnail(position, image) {
         const picture = pictures.value[position]
         if (picture && !picture.src && picture.load) {
@@ -198,44 +204,23 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
         }
         return picture?.src
       },
-      download: true,
-      fullscreen: true,
-      toolbarStart(element) {
-        const heading = document.createElement('span')
-        heading.className = 'block truncate text-sm'
-        const counter = document.createElement('small')
-        const group = document.createElement('div')
-        group.className = 'min-w-0'
-        group.append(heading, counter)
-        const retry = document.createElement('button')
-        retry.textContent = '图片暂不可用，重试'
-        retry.onclick = () => viewer && void display(viewer)
-        toolbar = { heading, counter, retry }
-        element.append(group, retry)
-      },
       onReady(api) {
         viewer = api
         data().onViewerChange?.(true)
         signal?.addEventListener('abort', api.destroy, { once: true })
-        modal.open({ close: api.close, element: api.element })
         void display(api)
       },
       onChange: display,
+      onClose: cancelLoads,
       onDestroy() {
         if (viewer)
           signal?.removeEventListener('abort', viewer.destroy)
-        request?.abort()
+        cancelLoads()
         request = undefined
-        for (const task of loads.values())
-          task.controller.abort()
-        loads.clear()
         thumbnails.clear()
         loading.clear()
-        modal.settle()
         data().onViewerChange?.(false)
-        if (toolbar)
-          toolbar.retry.onclick = null
-        toolbar = undefined
+        retry = undefined
         viewer = undefined
         slides = []
         void nextTick(() => {
@@ -246,6 +231,6 @@ export function useFilmGallery(data: () => GalleryRowData, name: () => string) {
     })
   }
 
-  onBeforeUnmount(() => viewer?.destroy())
+  onScopeDispose(() => viewer?.destroy())
   return { pictures, open, fail }
 }
