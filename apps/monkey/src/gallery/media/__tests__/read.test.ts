@@ -241,3 +241,27 @@ it.each([
       await expect(read).rejects.toThrow('length')
   }
 })
+
+it('在线资料请求采用 manual 不跟随重定向并携带 Location，图片仍保持 error', async () => {
+  const { GMRequestInstance } = await import('@/utils/request/gmRequest')
+  const cancel = vi.fn()
+  const body = new ReadableStream({ cancel })
+  const get = vi.spyOn(GMRequestInstance, 'get')
+    .mockResolvedValueOnce(new Response(body, { status: 302, headers: { location: 'https://bus.example.test/doc/driver-verify' } }))
+    .mockResolvedValueOnce(new Response('img'))
+  try {
+    const pool = new GalleryPool()
+    await expect(pool.read({ kind: 'metadata', url: 'https://bus.example.test/ABC-123', online: true }, 'one', signal)).rejects.toMatchObject({
+      code: 'redirect',
+      status: 302,
+      location: 'https://bus.example.test/doc/driver-verify',
+    })
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(get.mock.calls[0]?.[1]).toMatchObject({ credentials: 'omit', redirect: 'manual' })
+    await pool.read({ kind: 'still', url: 'https://bus.example.test/s.jpg', online: true }, 'one', signal)
+    expect(get.mock.calls[1]?.[1]).toMatchObject({ credentials: 'omit', redirect: 'error' })
+  }
+  finally {
+    get.mockRestore()
+  }
+})

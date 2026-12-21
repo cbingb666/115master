@@ -3,7 +3,7 @@ import type { Share } from '@115master/drive115'
 import type { GalleryRead, GalleryRequest, SourceOptions } from '..'
 import type { GalleryPreferences, GallerySite } from '../../preferences'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createGallerySources } from '..'
+import { createGallerySources, createOriginVerificationState } from '..'
 
 const db: GallerySite = { name: 'JavDB', origin: 'https://db.example.test', images: ['https://img.example.test'] }
 const bus: GallerySite = { name: 'JavBus', origin: 'https://bus.example.test', images: ['https://bus.example.test'] }
@@ -492,9 +492,14 @@ it('在线详情和配图共用匿名脚本请求，限流不再转用页面请�
     expect(get.mock.calls.map(([url]) => url)).toEqual([`${bus.origin}/ABC-123`, `${bus.origin}/scene.jpg`, `${bus.origin}/DEF-456`])
     expect(get.mock.calls[0]?.[1]).toMatchObject({
       credentials: 'omit',
-      redirect: 'error',
+      redirect: 'manual',
       responseType: 'arraybuffer',
       maxResponseBytes: 1024 * 1024,
+    })
+    expect(get.mock.calls[1]?.[1]).toMatchObject({
+      credentials: 'omit',
+      redirect: 'error',
+      responseType: 'arraybuffer',
     })
     expect(fetcher).not.toHaveBeenCalled()
   }
@@ -529,4 +534,112 @@ it('重置未查全目录可以重新读取，别的行仍保留各自的状态'
   expect((await source.resolve(video, { ...ctx, retry: true })).confirmed).toBe(true)
   expect((await source.resolve(other, ctx)).meta.status).toBe('incomplete')
   expect(read).toHaveBeenCalledTimes(2)
+})
+
+function redirectResponse(status: number, location?: string) {
+  const headers = new Headers()
+  if (location !== undefined)
+    headers.set('location', location)
+  return { status, headers, bytes: new Uint8Array() }
+}
+
+it.each([302, 301])('javBus 确认同源验证重定向（%i）时不误报网络错、不反复请求，冷却后可单项重置恢复', async (status) => {
+  vi.useFakeTimers()
+  const verification = createOriginVerificationState()
+  const controller = new AbortController()
+  const permission = { uid: '101', signal: controller.signal, revision: 1, revoked: false, preferences: { nfo: false, online: true, sites: [bus] } }
+  const firstDir = createGallerySources({ cid: '42', permission, verification })
+  const read = vi.fn<GalleryRead>()
+  const ctx = { read, signal: new AbortController().signal }
+  const verifyUrl = `${bus.origin}/doc/driver-verify?referer=${encodeURIComponent(`${bus.origin}/ABC-123`)}`
+  read.mockResolvedValueOnce(redirectResponse(status, verifyUrl)).mockResolvedValueOnce(response(busPage))
+
+  const [first, second] = await Promise.all([firstDir.resolve(video, ctx), firstDir.resolve(other, ctx)])
+  expect(first.confirmed).toBe(false)
+  expect(first.meta.status).toBe('unavailable')
+  expect(first.meta.detail).toMatch(/JavBus.*验证/)
+  expect(first.meta.detail).not.toMatch(/driver-verify|网络|脚本管理器/)
+  const retryAt = Date.now() + 30_000
+  expect(first.meta.retryAt).toBe(retryAt)
+  expect(second.meta.detail).toMatch(/JavBus.*验证/)
+  expect(second.meta.retryAt).toBe(retryAt)
+  expect(read).toHaveBeenCalledTimes(1)
+
+  await vi.advanceTimersByTimeAsync(29_999)
+  await firstDir.resolve(video, { ...ctx, retry: true })
+  expect(read).toHaveBeenCalledTimes(1)
+
+  await vi.advanceTimersByTimeAsync(1)
+  const secondDir = createGallerySources({ cid: '43', permission, verification })
+  const third = await secondDir.resolve({ ...file('3', 'GHI-789.mp4'), cid: '43' }, ctx)
+  expect(third.meta.detail).toMatch(/JavBus.*验证/)
+  expect(third.meta.retryAt).toBeUndefined()
+  expect(read).toHaveBeenCalledTimes(1)
+
+  const recovered = await firstDir.resolve(video, { ...ctx, retry: true })
+  expect(recovered.confirmed).toBe(true)
+  expect(recovered.meta.movie).toMatchObject({ source: 'JavBus', title: '远星' })
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(verification.blocked.size).toBe(0)
+})
+
+it.each([
+  ['缺少 Location', redirectResponse(302)],
+  ['跨域验证路径', redirectResponse(302, 'https://evil.example.test/doc/driver-verify')],
+  ['非验证路径', redirectResponse(302, `${bus.origin}/other`)],
+])('javBus 未确认重定向（%s）时不误报验证，也不换站', async (_label, answer) => {
+  const { source, read, ctx } = setup({ online: true, sites: [bus, db] })
+  read.mockResolvedValueOnce(answer)
+  const result = await source.resolve(video, ctx)
+  expect(result.confirmed).toBe(false)
+  expect(result.meta.detail).toMatch(/JavBus.*重定向/)
+  expect(result.meta.detail).not.toMatch(/验证|evil\.example/)
+  expect(read).toHaveBeenCalledTimes(1)
+})
+
+it('javBus 确认验证阻塞时，仅在已授权的其他来源中按顺序补充且不记作 JavBus 成功', async () => {
+  vi.useFakeTimers()
+  const { source, read, ctx } = setup({ online: true, sites: [bus, db] })
+  const verifyUrl = `${bus.origin}/en/doc/driver-verify`
+  read.mockResolvedValueOnce(redirectResponse(302, verifyUrl))
+    .mockResolvedValueOnce(search(hit))
+    .mockResolvedValueOnce(detail([`${images}/scene.jpg`]))
+    .mockResolvedValueOnce(search('<div class="item"><a href="/v/two"><span class="uid">DEF-456</span></a></div>'))
+    .mockResolvedValueOnce(response(`<div class="panel-block"><strong>番号:</strong><span class="value">DEF-456</span></div><strong class="current-title">次站标题</strong>`))
+
+  const first = await source.resolve(video, ctx)
+  expect(first.confirmed).toBe(true)
+  expect(first.meta.movie).toMatchObject({ source: 'JavDB', title: '站点标题' })
+  expect(first.meta.movie?.source).not.toBe('JavBus')
+
+  const second = await source.resolve(other, ctx)
+  expect(second.confirmed).toBe(true)
+  expect(second.meta.movie).toMatchObject({ source: 'JavDB', title: '次站标题' })
+  expect(read.mock.calls.filter(([req]) => req.url.startsWith(bus.origin))).toHaveLength(1)
+})
+
+it('javBus 验证阻塞且备选来源未收录或出错时保留本地资料与真实失败状态', async () => {
+  vi.useFakeTimers()
+  const xml = '<movie><title>本地标题</title></movie>'
+  const nfo = file('3', 'aBc-123.1080p.NFO', text.encode(xml).length)
+  const both = setup({ nfo: true, online: true, sites: [bus, db] }, [video, nfo, other])
+  both.read.mockResolvedValueOnce(response({ state: true, file_url: 'https://dl.115cdn.net/example' }))
+    .mockResolvedValueOnce(response(xml))
+    .mockResolvedValueOnce(redirectResponse(302, `${bus.origin}/doc/driver-verify`))
+    .mockResolvedValueOnce(search(''))
+  const missed = await both.source.resolve(video, both.ctx)
+  expect(missed.confirmed).toBe(false)
+  expect(missed.meta.movie).toMatchObject({ source: 'NFO', title: '本地标题' })
+  expect(missed.meta.detail).toMatch(/JavBus.*验证/)
+
+  both.read.mockResolvedValueOnce({ ...response(''), status: 503 })
+    .mockResolvedValueOnce(search('<div class="item"><a href="/v/two"><span class="uid">DEF-456</span></a></div>'))
+    .mockResolvedValueOnce(response(`<div class="panel-block"><strong>番号:</strong><span class="value">DEF-456</span></div><strong class="current-title">重试命中</strong>`))
+  const failedFallback = await both.source.resolve(other, both.ctx)
+  expect(failedFallback.meta.detail).toMatch(/JavDB.*HTTP 503/)
+  await vi.advanceTimersByTimeAsync(1000)
+  const retriedFallback = await both.source.resolve(other, { ...both.ctx, retry: true })
+  expect(retriedFallback.confirmed).toBe(true)
+  expect(retriedFallback.meta.movie).toMatchObject({ source: 'JavDB', title: '重试命中' })
+  expect(both.read.mock.calls.filter(([req]) => req.url.startsWith(bus.origin))).toHaveLength(1)
 })
