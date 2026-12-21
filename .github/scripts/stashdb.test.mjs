@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path'
 // oxlint-disable-next-line vitest/no-import-node-test -- CI runs these checks with node --test.
 import { test } from 'node:test'
 import { parseEnv } from 'node:util'
-import { DEFAULT_STASHDB_ENDPOINT } from '@115master/movie-source'
+import { DEFAULT_STASHDB_ENDPOINT } from '../../packages/movie-source/src/registry/index.ts'
 
 const fakeKey = 'fake-stashdb-test-key'
 
