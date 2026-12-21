@@ -215,13 +215,14 @@ it.each([
   `${images}/avatars/person.jpg?next=/other`,
   `${images}/avatars/person.jpg#other`,
   `${images}/avatars/person.svg`,
-])('头像路径不能绕过图床和 URL 校验，拒绝 %s 后停止查站', async (url) => {
+])('头像路径不能绕过图床和 URL 校验，跳过 %s 并保留已匹配资料与合规剧照', async (url) => {
   const { source, read, ctx } = setup({ online: true })
   read.mockResolvedValueOnce(search(hit)).mockResolvedValueOnce(detail([`${images}/scene.jpg`, url]))
   const result = await source.resolve(video, ctx)
-  expect(result.confirmed).toBe(false)
-  expect(result.meta.status).toBe('unavailable')
-  expect(result.stills).toEqual([])
+  expect(result.confirmed).toBe(true)
+  expect(result.meta.status).toBe('ready')
+  expect(result.meta.movie?.title).toBe('站点标题')
+  expect(result.stills.map(item => item.id)).toEqual([`JavDB:${images}/scene.jpg`])
   expect(read).toHaveBeenCalledTimes(2)
 })
 
@@ -242,18 +243,25 @@ it('匿名按编号精确查询、详情和获准图床，保留本地资料，�
   expect(read.mock.calls[5]?.[0].url).toBe('https://bus.example.test/ABC-123')
 })
 
-it('编号多解、邻集、站外详情、跨域图床及不完整查询都不尝试下一站', async () => {
+it('编号多解、邻集、站外详情、不完整查询不换站，已匹配详情跳过跨域图床并保留文字', async () => {
   for (const name of ['ABC-123 DEF-456.mp4', 'ABC-123.S01E02.mp4']) {
     const { source, read, ctx } = setup({ online: true })
     expect((await source.resolve(file('1', name), ctx)).meta.status).toBe('ambiguous')
     expect(read).not.toHaveBeenCalled()
   }
-  for (const answer of [search(hit + hit), search(hit.replace('/v/demo', '//bad.test/v/demo')), search(`${hit}<a rel="next">`), search(hit)]) {
+  for (const answer of [search(hit + hit), search(hit.replace('/v/demo', '//bad.test/v/demo')), search(`${hit}<a rel="next">`)]) {
     const { source, read, ctx } = setup({ online: true })
-    read.mockResolvedValueOnce(answer).mockResolvedValueOnce(detail(['https://bad.test/s.jpg']))
+    read.mockResolvedValueOnce(answer)
     expect((await source.resolve(video, ctx)).confirmed).toBe(false)
     expect(read.mock.calls.every(([request]) => request.url.startsWith(db.origin))).toBe(true)
   }
+  const { source, read, ctx } = setup({ online: true })
+  read.mockResolvedValueOnce(search(hit)).mockResolvedValueOnce(detail(['https://bad.test/s.jpg']))
+  const matched = await source.resolve(video, ctx)
+  expect(matched.confirmed).toBe(true)
+  expect(matched.meta.movie?.title).toBe('站点标题')
+  expect(matched.stills).toEqual([])
+  expect(read.mock.calls.every(([request]) => request.url.startsWith(db.origin))).toBe(true)
 })
 
 it('429 至少等待 30 秒，手动重试合并，响应超长不判无图', async () => {
@@ -642,4 +650,74 @@ it('javBus 验证阻塞且备选来源未收录或出错时保留本地资料与
   expect(retriedFallback.confirmed).toBe(true)
   expect(retriedFallback.meta.movie).toMatchObject({ source: 'JavDB', title: '重试命中' })
   expect(both.read.mock.calls.filter(([req]) => req.url.startsWith(bus.origin))).toHaveLength(1)
+})
+
+it('javBus 编号已确认时，跳过不合规封面与剧照并保留文字、合规图片且不查备选站', async () => {
+  const mixed = `${busPage}
+    <div class="bigImage"><img src="/pics/cover/ok_b.jpg"></div>
+    <div class="star-box"><a title="星野晴">星野晴</a></div>
+    <div id="sample-waterfall">
+      <a href="/pics/sample/1.jpg"></a>
+      <a href="https://cdn.other.test/2.jpg"></a>
+      <a href="/pics/sample/3.jpg?v=1"></a>
+      <a></a>
+      <a href="http://[invalid"></a>
+      <a href="https://cdn.other.test/4.jpg"><img src="/pics/sample/4.jpg"></a>
+    </div>`
+  const one = setup({ online: true, sites: [bus, db] })
+  one.read.mockResolvedValueOnce(response(mixed))
+  const first = await one.source.resolve(video, one.ctx)
+  expect(first.confirmed).toBe(true)
+  expect(first.meta.detail).toBeUndefined()
+  expect(first.meta.movie).toMatchObject({ source: 'JavBus', title: '远星', actors: [{ name: '星野晴' }] })
+  expect(first.poster?.id).toBe(`JavBus:${bus.origin}/pics/cover/ok_b.jpg`)
+  expect(first.stills.map(item => item.id)).toEqual([
+    `JavBus:${bus.origin}/pics/sample/1.jpg`,
+    `JavBus:${bus.origin}/pics/sample/4.jpg`,
+  ])
+  expect(one.read).toHaveBeenCalledTimes(1)
+
+  const externalOnly = `${busPage}
+    <div class="bigImage"><img src="https://cdn.other.test/cover.jpg"></div>
+    <div id="sample-waterfall"><a href="https://cdn.other.test/still.jpg"></a></div>`
+  const two = setup({ online: true, sites: [bus, db] })
+  two.read.mockResolvedValueOnce(response(externalOnly))
+  const second = await two.source.resolve(video, two.ctx)
+  expect(second.confirmed).toBe(true)
+  expect(second.meta.detail).toBeUndefined()
+  expect(second.meta.movie).toMatchObject({ source: 'JavBus', title: '远星' })
+  expect(second.poster).toBeUndefined()
+  expect(second.stills).toEqual([])
+  expect(two.read).toHaveBeenCalledTimes(1)
+
+  const mismatched = `${busPage.replace('>ABC-123<', '>OTHER-999<')}<div class="bigImage"><img src="/pics/cover/ok_b.jpg"></div>`
+  const three = setup({ online: true, sites: [bus, db] })
+  three.read.mockResolvedValueOnce(response(mismatched))
+  const third = await three.source.resolve(video, three.ctx)
+  expect(third.confirmed).toBe(false)
+  expect(third.meta.status).toBe('ambiguous')
+  expect(third.meta.movie).toBeUndefined()
+  expect(third.poster).toBeUndefined()
+  expect(third.stills).toEqual([])
+})
+
+it('来源配置异常、超长响应与不可信网盘下载域名给出明确原因且不泄露地址', async () => {
+  const badOrigin = setup({ online: true, sites: [{ name: 'JavBus', origin: 'http://insecure.example.test', images: ['http://insecure.example.test'] }] })
+  const invalidSite = await badOrigin.source.resolve(video, badOrigin.ctx)
+  expect(invalidSite.confirmed).toBe(false)
+  expect(invalidSite.meta.detail).toBe('JavBus · 来源地址无效，仅支持标准 HTTPS 主站地址')
+  expect(badOrigin.read).not.toHaveBeenCalled()
+
+  const oversized = setup({ online: true, sites: [bus] })
+  oversized.read.mockResolvedValueOnce({ status: 200, headers: new Headers(), bytes: new Uint8Array(1024 * 1024 + 1) })
+  const tooLarge = await oversized.source.resolve(video, oversized.ctx)
+  expect(tooLarge.confirmed).toBe(false)
+  expect(tooLarge.meta.detail).toBe('JavBus · 返回内容的大小不符合要求')
+
+  const badDownload = setup({ nfo: true }, [video, file('4', 'movie.nfo')])
+  badDownload.read.mockResolvedValueOnce(response({ state: true, file_url: 'https://evil.example.test/secret.nfo' }))
+  const untrusted = await badDownload.source.resolve(video, badDownload.ctx)
+  expect(untrusted.confirmed).toBe(false)
+  expect(untrusted.meta.detail).toBe('NFO · 本地资料下载地址不在受信任的网盘分发域名')
+  expect(untrusted.meta.detail).not.toMatch(/evil\.example|secret/)
 })
