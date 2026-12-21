@@ -16,6 +16,7 @@ import { buildCdnVendor } from './plugins/cdn-vendor.ts'
 import { devGmClient } from './plugins/dev-gm.ts'
 import { devSpaceInviteInstaller } from './plugins/dev-space-invite.ts'
 import { devConfig } from './plugins/dev.ts'
+import { localAd } from './plugins/local-ad.ts'
 import { tailwindcss } from './plugins/tailwind.ts'
 
 // eslint-disable-next-line node/prefer-global/process
@@ -78,6 +79,7 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
     },
     server: dev?.server,
     plugins: [
+      localAd(),
       playerCoreMetadataPlugin(),
       ...app.plugins,
       vendor?.plugin,

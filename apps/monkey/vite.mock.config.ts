@@ -6,6 +6,7 @@ import { CDN_BASE_URL, EXTERNAL_CDN_ASSETS } from '@115master/shared/cdn'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { defineConfig } from 'vite'
 import svgLoader from 'vite-svg-loader'
+import { localAd } from './plugins/local-ad.ts'
 import { tailwindcss } from './plugins/tailwind.ts'
 
 const mock = resolve(import.meta.dirname, 'dev/mock')
@@ -82,6 +83,7 @@ export default defineConfig({
         })
       },
     },
+    localAd(true),
     playerCoreMetadataPlugin(),
     vueJsx(),
     tailwindcss(),

@@ -40,6 +40,7 @@
     "verify:mock": "node dev/mock/verify.mjs"
   },
   "dependencies": {
+    "@115master/ad-classifier": "workspace:*",
     "@115master/demuxer": "workspace:*",
     "@115master/drive115": "workspace:*",
     "@115master/login-ui": "workspace:*",

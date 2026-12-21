@@ -27,6 +27,7 @@ import FileItemThumbnail from './FileItemThumbnail'
 import FileItemVideoPreview from './FileItemVideoPreview'
 import FileVideoProgress from './FileVideoProgress'
 import GalleryRow from './GalleryRow'
+import { useAdBadge } from './useAdBadge'
 import { useFileItem } from './useFileItem'
 import { useFileItemVideoPreview } from './useFileItemVideo'
 import './search.css'
@@ -375,6 +376,8 @@ const FileItem = defineComponent({
       )
     }
 
+    const ad = useAdBadge(() => props.pathSelect ? undefined : props.data)
+
     function filenameAction({ content }: { content: VNodeChild }) {
       return (
         <ItemAction.value
@@ -397,7 +400,20 @@ const FileItem = defineComponent({
           }}
           {...openEvents}
         >
-          {content}
+          {ad.value
+            ? (
+                <span class="flex min-w-0 items-center gap-1.5">
+                  {content}
+                  <span
+                    data-ad-badge=""
+                    aria-hidden="true"
+                    class="pointer-events-none shrink-0 rounded border border-current/25 px-1 text-[11px] leading-4 font-medium whitespace-nowrap text-amber-800 select-none dark:text-amber-300"
+                  >
+                    广告
+                  </span>
+                </span>
+              )
+            : content}
         </ItemAction.value>
       )
     }

@@ -1,5 +1,9 @@
-import type { FileInput } from './index.ts'
 import { features, normalize } from './index.ts'
+
+interface FileInput {
+  name: string
+  size?: number
+}
 
 export type TreeKind = 'base' | 'shape' | 'joint'
 

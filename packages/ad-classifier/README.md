@@ -1,6 +1,6 @@
 # @115master/ad-classifier
 
-从本地 115 分页元数据训练文件级广告候选分类器。只用于离线实验，未接入用户脚本。没有人工真值，以下分数仅衡量合成样本上的弱规则一致性。详见[设计与验收](DESIGN.md)。
+从本地 115 分页元数据训练文件级广告候选分类器。支持在 MASTER 本机实验构建中显示提示，公开构建不含模型。没有人工真值，以下分数仅衡量合成样本上的弱规则一致性。详见[设计与验收](DESIGN.md)。
 
 ## 最短复现
 
@@ -49,7 +49,7 @@ node training/train.ts --input /path/to/pages.jsonl --seed 42 --cap 2000
 
 ## 浏览器
 
-构建产物入口没有 Node、宿主或 TFJS 运行时依赖。模型由调用方按需提供，仅支持线性头。以下示意使用本地可信资源，graph 和 weights 是 prepareModel 生成的原始 ArrayBuffer。加载 RETVec 需要支持 Web Crypto 的安全上下文。批量推理同步执行，建议放在 Worker 中。
+构建产物入口没有 Node、宿主或 TFJS 运行时依赖。模型由调用方按需提供，主入口支持线性头。以下示意使用本地可信资源，graph 和 weights 是 prepareModel 生成的原始 ArrayBuffer。加载 RETVec 需要支持 Web Crypto 的安全上下文。批量推理同步执行，建议放在 Worker 中。
 
 ```ts
 import { createClassifier, loadRetvec } from '@115master/ad-classifier'

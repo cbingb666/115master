@@ -64,6 +64,9 @@ importers:
 
   apps/monkey:
     dependencies:
+      '@115master/ad-classifier':
+        specifier: workspace:*
+        version: link:../../packages/ad-classifier
       '@115master/demuxer':
         specifier: workspace:*
         version: link:../../packages/demuxer
