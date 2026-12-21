@@ -79,7 +79,8 @@ export function useGalleryDirectory(store: GalleryList, account: Ref<string>, vi
     : [])
   const height = computed(() => viewport.value?.height ?? 0)
   const scrolling = computed(() => viewport.value?.scrolling ?? false)
-  const scrolled = shallowRef(0)
+  const ahead = computed(() => (viewport.value?.ahead ?? []).map(index => items.value[index]).filter(Boolean))
+  const fast = computed(() => !!viewport.value?.fast)
   const revision = shallowRef(0)
   const version = computed(() => JSON.stringify([account.value, cid.value, revision.value]))
 
@@ -117,11 +118,11 @@ export function useGalleryDirectory(store: GalleryList, account: Ref<string>, vi
     dragging,
     strips,
     signal: computed(() => controller.value.signal),
-    scrolled,
+    ahead,
+    fast,
     onViewport(next: FileViewport) {
-      if (next.scrolled && viewport.value && next.scrollTop !== viewport.value.scrollTop)
-        scrolled.value++
-      viewport.value = next
+      if (active.value)
+        viewport.value = next
     },
   }
 }

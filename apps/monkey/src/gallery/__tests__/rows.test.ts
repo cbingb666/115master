@@ -36,7 +36,7 @@ it('长廊缓存复用已加载的资料，但不保留已卸载的目录页面'
       }) as DriveStore
       const directory = useGalleryDirectory(store, computed(() => page.uid), ref('gallery'), () => false)
       const row = useGalleryRows(store, directory, ref(false))
-      directory.onViewport({ start: 0, end: 1, scrollTop: 0, height: 400, scrolling: false, scrolled: false })
+      directory.onViewport({ start: 0, end: 1, scrollTop: 0, height: 400, scrolling: false })
       return () => row(store.items[0]).title
     },
   }
@@ -88,7 +88,7 @@ it.each(['star', 'search', 'recent', 'browser'])('%s 按父目录共享资料，
         setup() {
           const directory = useGalleryDirectory(store, ref('101'), ref('gallery'), () => false)
           useGalleryRows(store, directory, ref(false))
-          directory.onViewport({ start: 0, end: 3, scrollTop: 0, height: 700, scrolling: false, scrolled: false })
+          directory.onViewport({ start: 0, end: 3, scrollTop: 0, height: 700, scrolling: false })
           return () => null
         },
       })
@@ -128,7 +128,7 @@ it('目录未查全且缺少 vdi 时仍用本片播放码补五帧', async () =>
         setup() {
           const directory = useGalleryDirectory(store, ref('101'), ref('gallery'), () => false)
           const row = useGalleryRows(store, directory, ref(false))
-          directory.onViewport({ start: 0, end: 1, scrollTop: 0, height: 400, scrolling: false, scrolled: false })
+          directory.onViewport({ start: 0, end: 1, scrollTop: 0, height: 400, scrolling: false })
           return () => [row(file).message, row(file).pictures?.map(item => item.seconds).join(',')]
         },
       })

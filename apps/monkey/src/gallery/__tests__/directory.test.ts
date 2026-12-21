@@ -23,7 +23,7 @@ it('仅可见行进入预览，选中和拖动立即暂停，布局切换取消�
   const gallery = scope.run(() => useGalleryDirectory(store, account, view, () => false))!
   const first = gallery.signal.value
   const version = gallery.version.value
-  gallery.onViewport({ start: 3, end: 5, scrollTop: 630, height: 400, scrolling: false, scrolled: false })
+  gallery.onViewport({ start: 3, end: 5, scrollTop: 630, height: 400, scrolling: false })
   expect(gallery.visible.value.map(item => item.n)).toEqual(['3.mp4', '4.mp4'])
   expect(gallery.paused.value).toBe(false)
   store.selection.radio(files[0])

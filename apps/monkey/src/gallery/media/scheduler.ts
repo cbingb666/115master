@@ -5,7 +5,7 @@ import { GalleryPool } from './read'
 import { PreviewRow } from './row'
 
 function rowKey<Meta>(scope: string, row: GalleryRow<Meta>) {
-  return JSON.stringify([scope, row.id, row.version, row.pickCode, Boolean(row.resolve)])
+  return JSON.stringify([scope, row.id, row.version, row.pickCode])
 }
 
 function sourceUrl(pickCode: string) {
@@ -22,7 +22,6 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
   const retained = new Map<string, GalleryState<Meta>>()
   let directory = new AbortController()
   let current: GalleryViewport<Meta> | undefined
-  let timer: ReturnType<typeof setTimeout> | undefined
   let disposed = false
 
   function context(row: PreviewRow<Meta>, turn: AbortSignal): GalleryContext {
@@ -41,18 +40,25 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
   }
 
   function pump() {
-    if (!current || current.paused || timer !== undefined)
+    if (!current || current.paused)
       return
+    const { fast, scrolling } = current
     const pending = [...visible.values()].filter(row => row.status === 'loading')
-    const first = pending.filter(row => !row.items.length)
-    const turns = Math.min(...pending.map(row => row.turns))
-    const wave = first.length ? first : pending.filter(row => row.turns === turns)
+    const moving = scrolling || fast
+    const first = pending.filter(row => !row.items.length && (!fast || !row.checkedCache)
+      && ((!moving && !row.input.ahead) || row.canPreview()))
+    const visibleFirst = first.filter(row => !row.input.ahead)
+    const remaining = moving ? [] : pending.filter(row => !row.input.ahead && row.items.length)
+    const turns = Math.min(...remaining.map(row => row.turns))
+    const wave = visibleFirst.length ? visibleFirst : [...first, ...remaining.filter(row => row.turns === turns)]
     for (const row of wave) {
       if (row.running || !row.visible)
         continue
       const controller = new AbortController()
       row.running = controller
-      void row.step(context(row, controller.signal), master, sources).catch((error) => {
+      const ctx = context(row, controller.signal)
+      const task = fast ? row.restoreFirst(ctx) : row.step(ctx, master, sources, scrolling || !!row.input.ahead)
+      void task.catch((error) => {
         if (!controller.signal.aborted)
           row.fail(error)
       }).finally(() => {
@@ -70,7 +76,6 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
   }
 
   function settle() {
-    timer = undefined
     if (!current || current.paused || !current.rows.length || current.height <= 0)
       return
     const { scope, rows } = current
@@ -85,7 +90,6 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
         update(input.id, row.snapshot())
       }
     }
-    pool.configure(false)
     pump()
   }
 
@@ -108,16 +112,13 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
     }
     const added = value.rows.some(input =>
       (input.resolve || input.pickCode) && !visible.has(rowKey(value.scope, input)))
-    const wait = changed || value.scrolled || added
     current = value
-    if (wait || value.paused)
-      pool.configure(true)
     for (const [key, row] of visible) {
       if (!inputs.has(key)) {
         visible.delete(key)
         remove(row)
       }
-      else if (added && row.items.length && row.running) {
+      else if ((added || value.scrolling || inputs.get(key)?.ahead) && row.items.length && row.running) {
         row.cancel()
       }
     }
@@ -131,13 +132,8 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
         }
       }
     }
-    if (wait) {
-      clearTimeout(timer)
-      timer = setTimeout(settle, 150)
-    }
-    else if (timer === undefined) {
-      settle()
-    }
+    pool.configure(value.paused)
+    settle()
   }
 
   function forget(scope: string, parentId?: string) {
@@ -170,8 +166,6 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
 
   /** 部分撤权只保留调用方确认仍有权限的可见内容，不触发替代查询。 */
   function revoke(keep?: (id: string, state: GalleryState<Meta>) => GalleryState<Meta> | undefined) {
-    clearTimeout(timer)
-    timer = undefined
     current = undefined
     directory.abort()
     for (const row of visible.values()) {

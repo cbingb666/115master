@@ -16,7 +16,8 @@ export interface FileViewport {
   height: number
   scrollTop: number
   scrolling: boolean
-  scrolled: boolean
+  ahead?: readonly number[]
+  fast?: boolean
 }
 
 function position(keys: string[], index: number): FilePosition {

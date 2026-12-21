@@ -749,7 +749,7 @@ const FileBrowserView = defineComponent({
         >
           <FileList
             active={props.active && !filmOpen.value}
-            onViewport={gallery.active.value ? gallery.onViewport : undefined}
+            onViewport={gallery.onViewport}
             items={explorer.items.value}
             getScrollElement={getScrollElement}
             viewType={viewType.value}

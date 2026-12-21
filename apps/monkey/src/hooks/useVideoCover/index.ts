@@ -1,9 +1,10 @@
 import type { Ref, ShallowRef } from 'vue'
 import type { VideoCoverLease } from './memory'
+import type { CoverMode } from '@/components/FileList/scrolling'
 import type { Segment } from '@/utils/clipper/io/HlsIO'
 import { Core } from '@115master/drive115'
 import { useDebounceFn, useElementVisibility, useEventListener, useThrottleFn } from '@vueuse/core'
-import { computed, onUnmounted, reactive, shallowRef, watch } from 'vue'
+import { computed, nextTick, onUnmounted, reactive, shallowRef, watch } from 'vue'
 import { historySessionSignal } from '@/pages/video/data/historyAccount'
 import { hlsSourceRequests } from '@/pages/video/data/videoSourceRequests'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
@@ -74,6 +75,7 @@ export interface SmartLoadConfig {
   /** 文件项与封面共享可见性，整张列表共享滚动状态。 */
   visibility?: Readonly<Ref<boolean>>
   scrolling?: Readonly<Ref<boolean>>
+  mode?: Readonly<Ref<CoverMode>>
   /** 额外的可见性条件（如父容器可见性） */
   additionalVisible?: Ref<boolean>
   /** 滚动容器（用于优化可见性检测和滚动防抖） */
@@ -222,6 +224,7 @@ interface CoverJob {
   controller: AbortController
   loading: ShallowRef<boolean>
   promise: Promise<ReturnType<typeof createVideoCoverResource>>
+  background?: () => boolean
   users: number
   keepInMemory: boolean
   cancelTimer?: ReturnType<typeof setTimeout>
@@ -263,7 +266,7 @@ async function runCoverJob(key: string, job: CoverJob) {
       signal.throwIfAborted()
       job.loading.value = true
       return withCoverTimeout(requestSignal => getCoverSource(pickCode, requestSignal), signal)
-    }, signal)
+    }, signal, job.background)
 
     signal.throwIfAborted()
     job.loading.value = false
@@ -279,7 +282,7 @@ async function runCoverJob(key: string, job: CoverJob) {
       signal.throwIfAborted()
       job.loading.value = true
       return getVideoCover(url, missing, signal)
-    }, signal)
+    }, signal, job.background)
     signal.throwIfAborted()
 
     const { sha1, resourceKey } = request
@@ -358,8 +361,9 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
     rootMargin: config.rootMargin ?? '0%',
     scrollTarget: config.scrollTarget,
   })
-  const visible = computed(() => visibility.value && (config.additionalVisible?.value ?? true))
-  const scrolling = useCoverScrolling(config)
+  const { mode } = config
+  const visible = computed(() => (mode ? mode.value !== 'off' : visibility.value) && (config.additionalVisible?.value ?? true))
+  const cacheOnly = mode ? computed(() => mode.value === 'cache') : useCoverScrolling(config)
 
   function restoreCover() {
     if (reuseWhileScrolling)
@@ -398,6 +402,11 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
 
     load.promise = (async () => {
       try {
+        if (mode?.value === 'ahead') {
+          await nextTick()
+          if (activeLoad !== load)
+            return
+        }
         let key = jobKey()
         let job = coverJobs.get(key)
         const cached = !job && !refresh ? await getVideoCoversFromCache(sha1, times) : undefined
@@ -418,11 +427,12 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
 
         if (!job) {
           // 缓存读取期间也可能开始滚动，创建新任务前再检查一次。
-          if (!refresh && scrolling.value)
+          if (!refresh && cacheOnly.value)
             return
           const newJob: CoverJob = {
             controller: new AbortController(),
             loading: shallowRef(false),
+            background: mode && (() => mode.value === 'ahead'),
             users: 0,
             keepInMemory: reuseWhileScrolling,
             request: { ...currentRequest, generation, refresh, cached: cached ?? new Map() },
@@ -473,9 +483,9 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
   }
 
   restoreCover()
-  watch([visible, scrolling], ([value, moving], [wasVisible]) => {
+  watch([visible, cacheOnly], ([value, moving], [wasVisible]) => {
     if (!value)
-      cancelLoad(true)
+      cancelLoad(!mode)
     else if (!wasVisible || !moving)
       void getData()
   }, { immediate: true })
@@ -487,7 +497,7 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
   })
   onUnmounted(() => {
     disposed = true
-    reset(true)
+    reset(!mode)
   })
 
   return { videoCover, retry }

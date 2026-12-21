@@ -1509,7 +1509,7 @@ const Drive = defineComponent({
           ref={listRef}
           preserveAnchor={available.value}
           bottomBar={!!bottomMode.value}
-          onViewport={gallery.active.value ? gallery.onViewport : undefined}
+          onViewport={gallery.onViewport}
           class={searchRecovery ? undefined : 'pb-20 not-data-[view-type=gallery]:pt-2 data-[view-type=card]:px-(--main-content-gutter)!'}
           active={store.active}
           getScrollElement={() => scrollRef.value}

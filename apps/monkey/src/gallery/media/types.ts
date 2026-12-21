@@ -27,6 +27,7 @@ export interface GalleryRow<Meta> {
   id: string
   version: string
   parentId?: string
+  ahead?: boolean
   hasCover: boolean
   pickCode?: string
   sha1?: string
@@ -38,7 +39,8 @@ export interface GalleryViewport<Meta> {
   scope: string
   rows: readonly GalleryRow<Meta>[]
   height: number
-  scrolled: boolean
+  scrolling: boolean
+  fast?: boolean
   paused: boolean
 }
 

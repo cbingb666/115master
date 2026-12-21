@@ -28,9 +28,11 @@ export class PreviewRow<Meta> {
   bad = new Set<string>()
   retried = false
   turns = 0
+  checkedCache = false
   items: Picture[] = []
   private imageFailure = false
   private videoFailure = false
+  private firstError?: { error: unknown }
   private retryAt?: number
   private portraits = new Map<string, string>()
   private poster?: string
@@ -69,6 +71,7 @@ export class PreviewRow<Meta> {
   }
 
   cancel() {
+    this.checkedCache = false
     this.running?.abort()
     this.running = undefined
     this.close()
@@ -123,8 +126,37 @@ export class PreviewRow<Meta> {
     return true
   }
 
-  async step(ctx: GalleryContext, master: (pickCode: string) => string, sources?: GallerySources) {
+  canPreview() {
+    return !!this.input.pickCode && !this.firstError && !this.failed.length
+  }
+
+  async restoreFirst(ctx: GalleryContext) {
+    const { duration, sha1 } = this.input
+    if (sha1 && duration && duration > 0 && Number.isFinite(duration)) {
+      await this.restoreFrames(ctx, frameRequests(duration, 1))
+      ctx.signal.throwIfAborted()
+    }
+    this.checkedCache = true
+  }
+
+  async step(ctx: GalleryContext, master: (pickCode: string) => string, sources: GallerySources | undefined, firstOnly: boolean) {
     const { signal } = ctx
+    if (firstOnly && this.input.pickCode && !this.source) {
+      if (!this.checkedCache)
+        await this.restoreFirst(ctx)
+      signal.throwIfAborted()
+      if (!this.items.length) {
+        try {
+          await this.frames(ctx, master, sources, this.input.pickCode, true)
+        }
+        catch (error) {
+          signal.throwIfAborted()
+          // 进入视口后仍可加载剧照，只有需要补帧时才报告取流失败。
+          this.firstError = { error }
+        }
+      }
+      return
+    }
     if (!this.source) {
       let result: GallerySource<Meta>
       try {
@@ -210,34 +242,12 @@ export class PreviewRow<Meta> {
       this.finish()
       return
     }
-    const { pickCode, duration } = this.input
-    const open = async () => {
-      const stream = await openFrames(master(pickCode), ctx.read, signal, pickCode, sources)
-      if (signal.aborted) {
-        stream.close()
-        signal.throwIfAborted()
-      }
-      this.stream = stream
-      return stream
+    if (this.firstError) {
+      const { error } = this.firstError
+      this.firstError = undefined
+      throw error
     }
-    if (!this.stream) {
-      const seconds = duration && duration > 0 && Number.isFinite(duration) ? duration : (await open()).duration
-      signal.throwIfAborted()
-      if (!this.targets) {
-        const missing = 5 - this.items.length
-        const candidates = frameRequests(seconds, this.items.some(item => item.time !== undefined) ? 5 : missing)
-        this.targets = candidates.filter(target => !this.items.some(item => item.target?.percent === target.percent)).slice(0, missing)
-      }
-      if (this.input.sha1) {
-        await this.restoreFrames(ctx, this.targets)
-        signal.throwIfAborted()
-        if (!this.targets.length) {
-          this.finish()
-          return
-        }
-      }
-    }
-    await this.capture(ctx, this.stream ?? await open())
+    await this.frames(ctx, master, sources, this.input.pickCode, firstOnly)
   }
 
   fail(error: unknown) {
@@ -255,6 +265,45 @@ export class PreviewRow<Meta> {
       this.status = 'unavailable'
     else
       this.status = 'failed'
+  }
+
+  private async frames(ctx: GalleryContext, master: (pickCode: string) => string, sources: GallerySources | undefined, pickCode: string, firstOnly: boolean) {
+    const { signal } = ctx
+    const { duration } = this.input
+    const open = async () => {
+      const stream = await openFrames(master(pickCode), ctx.read, signal, pickCode, sources)
+      if (signal.aborted) {
+        stream.close()
+        signal.throwIfAborted()
+      }
+      this.stream = stream
+      return stream
+    }
+    if (!this.stream || !this.targets) {
+      const seconds = duration && duration > 0 && Number.isFinite(duration) ? duration : (this.stream ?? await open()).duration
+      signal.throwIfAborted()
+      if (!this.targets) {
+        const missing = 5 - this.items.length
+        const candidates = frameRequests(seconds, 5 - this.items.filter(item => item.time === undefined).length)
+        this.targets = candidates.filter(target => !this.items.some(item => item.target?.percent === target.percent)).slice(0, missing)
+      }
+      if (this.input.sha1 && (!firstOnly || !duration)) {
+        const targets = firstOnly ? this.targets.slice(0, 1) : this.targets
+        await this.restoreFrames(ctx, targets)
+        signal.throwIfAborted()
+        if (firstOnly && !targets.length) {
+          this.targets.shift()
+          return
+        }
+        if (!this.targets.length) {
+          this.finish()
+          return
+        }
+      }
+    }
+    await this.capture(ctx, this.stream ?? await open())
+    if (firstOnly && this.items.length)
+      this.targets = undefined
   }
 
   private async load(image: GalleryImage, ctx: GalleryContext) {

@@ -506,7 +506,7 @@ export default defineComponent({
             ref={viewport}
             label="最近播放"
             items={items.value}
-            onViewport={gallery.active.value ? gallery.onViewport : undefined}
+            onViewport={gallery.onViewport}
             groupSizes={groupSizes.value}
             pinnedIndex={pinnedIndex.value}
             estimateItemHeight={view.value === 'card' ? estimateCardHeight : undefined}

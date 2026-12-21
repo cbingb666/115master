@@ -151,7 +151,6 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
     return preferences.nfo ? !!cid : preferences.online
   }
 
-  let scroll = 0
   watch([enabled, scope, revoked], ([active, version, stopped], _, cleanup) => {
     if (!active || stopped)
       return
@@ -163,11 +162,13 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
         return
       published = true
       const visibleParents = new Set<string>()
-      const rows = directory.visible.value.map((file): GalleryRow<GalleryMeta> => {
+      const visible = directory.visible.value
+      const rows = [...visible, ...directory.ahead.value].map((file, index): GalleryRow<GalleryMeta> => {
+        const ahead = index >= visible.length
         const video = file.fc === 1 && file.iv === 1 ? file : undefined
         const cid = getFilesItemParent(file)
         let source = sources.get(cid)
-        if (video && canResolveFilm(cid)) {
+        if (!ahead && video && canResolveFilm(cid)) {
           visibleParents.add(cid)
           if (!source) {
             source = createGallerySources({ cid, history: store.nav.area === 'recent', permission: permission.value, snapshot: cid === store.nav.cid ? snapshot(store) : undefined })
@@ -177,6 +178,7 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
         }
         return {
           id: getFilesItemId(file),
+          ahead,
           parentId: cid,
           version: JSON.stringify([cid, file.n, file.sha, file.tu, file.s, file.pc, video?.play_long]),
           hasCover: Boolean(file.u),
@@ -184,7 +186,7 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
           sha1: video?.sha,
           duration: video?.play_long,
           // 返回目录时复用缓存行，只绑定资料源和视频，避免保留旧页面。
-          resolve: video && source ? source.resolve.bind(source, video) : undefined,
+          resolve: !ahead && video && source ? source.resolve.bind(source, video) : undefined,
         }
       })
       for (const [cid, source] of sources) {
@@ -196,14 +198,13 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
           source.dispose()
         }
       }
-      const scrolled = scroll !== directory.scrolled.value
-      scroll = directory.scrolled.value
       scheduler.viewport({
         scope: version,
         rows,
         height: directory.height.value,
         paused: paused.value,
-        scrolled,
+        scrolling: directory.scrolling.value,
+        fast: directory.fast.value,
       })
     })
     cleanup(() => {
@@ -211,7 +212,7 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
       stopPause()
       sources.forEach(source => source.pause(true))
       if (published && version === scope.value && !revoked.value)
-        scheduler.viewport({ scope: version, rows: [], height: 0, paused: true, scrolled: false })
+        scheduler.viewport({ scope: version, rows: [], height: 0, paused: true, scrolling: false })
     })
   }, { immediate: true, flush: 'sync' })
 

@@ -144,6 +144,20 @@ describe('封面加载的网络等待与任务生命周期', () => {
     expect(pending[0].signal.aborted).toBe(true)
   })
 
+  it('space 可见项在预取之前拿到空闲名额，排队期间升为可见也生效', async () => {
+    const modes = Array.from({ length: 6 }, (_, i) => shallowRef<'visible' | 'ahead'>(i < 2 ? 'ahead' : 'visible'))
+    modes.forEach((mode, i) => mount(`item${i}`, true, { mode }))
+    await flush()
+    expect(pending.map(request => request.url)).toEqual([2, 3, 4].map(i => expect.stringContaining(`item${i}`)))
+    modes[1].value = 'visible'
+    pending[0].resolve(html())
+    await flush()
+    expect(pending[3].url).toContain('item5')
+    pending[1].resolve(html())
+    await flush()
+    expect(pending[4].url).toContain('item1')
+  })
+
   it('滚动中挂载的文件复用列表可见性，停下后只为仍可见的文件请求封面', async () => {
     const scrolling = shallowRef(true)
     const first = mount('passed', true, { visibility: shallowRef(true), scrolling })
@@ -693,7 +707,7 @@ it('卡片与长廊双向复用同一文件的首帧，按请求秒数查找并�
         rows: [{ id: sha1, version: '1', hasCover: false, sha1, pickCode: 'video', duration: 120 }],
         height: 400,
         paused: false,
-        scrolled: false,
+        scrolling: false,
       })
       await vi.advanceTimersByTimeAsync(150)
     }

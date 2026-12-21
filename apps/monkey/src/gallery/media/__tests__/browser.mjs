@@ -103,7 +103,7 @@ try {
           rows: rows.map(id => ({ id, version: '1', hasCover: false, pickCode: id })),
           height: 400 * rows.length,
           paused: false,
-          scrolled: false,
+          scrolling: false,
         })
       })
     }, { base, rows })

@@ -3,9 +3,10 @@ import type { Share } from '@115master/drive115'
 import type { FileViewport } from '../anchor'
 import type { FileListViewportHandle } from '../FileListViewport'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, defineComponent, h, nextTick, onMounted, shallowRef } from 'vue'
+import { createApp, defineComponent, h, inject, nextTick, onMounted, shallowRef } from 'vue'
 import FileList from '../FileList'
 import FileListViewport from '../FileListViewport'
+import { fileCoverModeKey } from '../scrolling'
 
 const apps: ReturnType<typeof createApp>[] = []
 
@@ -845,6 +846,10 @@ it('多列卡片按可见条目向下、向上各预取三项，边界截断', a
   Object.defineProperty(scroll, 'clientHeight', { value: 90 })
   const root = scroll.appendChild(document.createElement('div'))
   const items = Array.from({ length: 14 }, (_, index) => ({ id: String(index) }))
+  const Cover = defineComponent(() => {
+    const mode = inject(fileCoverModeKey)!
+    return () => h('article', { 'data-mode': mode.value })
+  })
   let view: FileViewport | undefined
   const app = createApp({
     render: () => h(FileListViewport, {
@@ -855,16 +860,22 @@ it('多列卡片按可见条目向下、向上各预取三项，边界截断', a
       getKey: (item: { id: string }) => item.id,
       getScrollElement: () => scroll,
       onViewport: (next: FileViewport) => { view = next },
-    }, { item: () => h('article') }),
+    }, { item: () => h(Cover) }),
   })
   apps.push(app)
   app.mount(root)
   await nextTick()
   expect(view).toMatchObject({ start: 0, end: 4, ahead: [4, 5, 6] })
+  expect(root.querySelectorAll('[data-mode=visible]')).toHaveLength(4)
+  expect(root.querySelectorAll('[data-mode=ahead]')).toHaveLength(3)
   for (const [top, start, ahead] of [[232, 8, [12, 13]], [116, 4, [3, 2, 1]], [0, 0, []]] as const) {
     scroll.scrollTop = top
     scroll.dispatchEvent(new Event('scroll'))
     await nextTick()
     expect(view).toMatchObject({ start, end: start + 4, ahead })
   }
+  expect(root.querySelectorAll('[data-mode=cache]')).toHaveLength(4)
+  await vi.advanceTimersByTimeAsync(100)
+  expect(root.querySelectorAll('[data-mode=visible]')).toHaveLength(4)
+  expect(root.querySelectorAll('[data-mode=ahead]')).toHaveLength(0)
 })
