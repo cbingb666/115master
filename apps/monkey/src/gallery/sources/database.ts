@@ -16,7 +16,7 @@ export async function databaseSource(site: GallerySite, code: string, duration: 
   let failure: unknown
   const send: IRequest['request'] = async (url, options) => {
     if (new URL(url).origin !== site.origin)
-      throw new SourceError('unavailable')
+      throw new SourceError('unavailable', undefined, '请求地址与已授权来源不一致')
     try {
       const bytes = await io.request(ctx, {
         url,

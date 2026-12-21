@@ -115,7 +115,7 @@ export function createIO(
       if (response.status !== 200)
         throw Object.assign(new Error('资料请求失败'), { status: response.status, retryAfter: response.headers.get('retry-after') })
       if (response.bytes.byteLength > (req.limit ?? Infinity) || (req.size !== undefined && req.size !== response.bytes.byteLength))
-        throw new SourceError('unavailable')
+        throw new SourceError('unavailable', undefined, '返回内容的大小不符合要求')
       return response.bytes
     }
     catch (cause) {
@@ -142,11 +142,11 @@ export function createIO(
     const metadata = await request(ctx, { kind: kind === 'nfo' ? 'nfo' : 'directory', url: url.href, limit: 64 * 1024 })
     const result = JSON.parse(new TextDecoder().decode(metadata))
     if (result.state !== true || typeof result.file_url !== 'string')
-      throw new SourceError('unavailable')
+      throw new SourceError('unavailable', undefined, '无法获取本地资料下载地址')
     const resource = new URL(result.file_url)
     if (resource.protocol !== 'https:' || resource.username || resource.password || resource.port
       || !/(?:^|\.)115cdn\.net$/.test(resource.hostname)) {
-      throw new SourceError('unavailable')
+      throw new SourceError('unavailable', undefined, '本地资料下载地址不在受信任的网盘分发域名')
     }
     return request(ctx, { kind, url: resource.href, size, limit: size })
   }

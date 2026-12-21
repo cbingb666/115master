@@ -37,12 +37,21 @@ export function identify(filename: string) {
   return code
 }
 
-function asset(raw: string, site: GallerySite, portrait = false) {
-  const url = new URL(raw, site.origin)
+function asset(raw: string | null | undefined, site: GallerySite, portrait = false) {
+  const value = raw?.trim()
+  if (!value)
+    return
+  let url: URL
+  try {
+    url = new URL(value, site.origin)
+  }
+  catch {
+    return
+  }
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash
     || !site.images.includes(url.origin)
     || !/^\/(?:[\w-]+\/)*[\w.-]+\.(?:jpe?g|webp|png|avif)$/i.test(url.pathname)) {
-    throw new SourceError('unavailable')
+    return
   }
   if (!portrait && /\/(?:avatars?|actress|actors?)\//i.test(url.pathname))
     return
@@ -101,7 +110,7 @@ function metadata(page: DocumentFragment, site: GallerySite, code: string): Movi
 
 export async function onlineSource(site: GallerySite, code: string, ctx: SourceContext, io: SourceIO): Promise<Artwork> {
   if (!site.origin.startsWith('https://') || new URL(site.origin).origin !== site.origin)
-    throw new SourceError('unavailable')
+    throw new SourceError('unavailable', undefined, '来源地址无效，仅支持标准 HTTPS 主站地址')
   const { verification } = io
   const checkBlocked = () => {
     const blockedAt = verification.blocked.get(site.origin)
@@ -183,23 +192,17 @@ export async function onlineSource(site: GallerySite, code: string, ctx: SourceC
     const raw = img?.getAttribute('src')
     let portrait
     if (raw && movie.actors.length < galleryPortraitLimit) {
-      try {
-        const url = asset(raw, site, true)
-        if (url)
-          portrait = io.image(site.name, url, 'poster', url)
-      }
-      catch {}
+      const url = asset(raw, site, true)
+      if (url)
+        portrait = io.image(site.name, url, 'poster', url)
     }
     movie.actors.push({ name, portrait })
   }
   const cover = page.querySelector(db ? 'img.video-cover' : '.bigImage img')?.getAttribute('src')
-  const poster = cover ? asset(cover, site) : undefined
+  const poster = asset(cover, site)
   const urls = new Map<string, string>()
   for (const node of page.querySelectorAll(db ? '.preview-images .tile-item' : '#sample-waterfall a')) {
-    const raw = node.getAttribute('href') ?? node.querySelector('img')?.getAttribute('src')
-    if (!raw)
-      throw new SourceError('incomplete')
-    const url = asset(raw, site)
+    const url = asset(node.getAttribute('href'), site) ?? asset(node.querySelector('img')?.getAttribute('src'), site)
     if (!url)
       continue
     const id = artworkId(url)

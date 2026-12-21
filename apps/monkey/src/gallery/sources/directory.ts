@@ -53,7 +53,7 @@ export function createDirectory({ cid, snapshot }: SourceOptions, io: SourceIO, 
       const bytes = await io.request(ctx, { url: url.href, kind: 'directory', limit: 1024 * 1024 })
       const page: Api.FileApi.Res.Files = JSON.parse(new TextDecoder().decode(bytes))
       if (page.state !== true)
-        throw new SourceError('unavailable')
+        throw new SourceError('unavailable', undefined, '目录接口返回异常，无法确认目录文件')
       if (!Array.isArray(page.data) || !Number.isSafeInteger(page.count)
         || (total !== undefined && page.count !== total) || page.offset !== items.size
         || page.order !== order || page.is_asc !== asc || page.fc_mix !== fcMix
