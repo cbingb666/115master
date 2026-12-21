@@ -29,6 +29,8 @@ export interface GalleryRow<Meta> {
   parentId?: string
   hasCover: boolean
   pickCode?: string
+  sha1?: string
+  duration?: number
   resolve?: (context: GalleryContext) => Promise<GallerySource<Meta>>
 }
 

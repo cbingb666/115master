@@ -1,5 +1,6 @@
 import type { GalleryContext, GalleryImage, GalleryRow, GalleryState, GalleryViewport } from '..'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { clearRecentVideoCovers } from '@/hooks/useVideoCover/memory'
 import { createGalleryScheduler } from '..'
 import { NoTranscode, openFrames } from '../frames'
 import { GalleryImages } from '../images'
@@ -10,8 +11,15 @@ vi.mock('../frames', async (original) => {
   return { ...frames, openFrames: vi.fn() }
 })
 
+const cache = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn() }))
+vi.mock('@/utils/cache', () => ({ videoCoverCache: cache }))
+
+function cover(seekTime: number, frameTime = seekTime, content = String(frameTime)) {
+  return { seekTime, frameTime, width: 320, height: 180, blob: new Blob([content]) }
+}
+
 const fetcher = vi.fn(async () => new Response(new Uint8Array(5)))
-const capture = vi.fn(async (time: number) => ({ time, blob: new Blob(['frame']), fingerprint: String(time) }))
+const capture = vi.fn(async (time: number) => cover(time))
 const close = vi.fn()
 const update = vi.fn<(id: string, state?: GalleryState<unknown>) => void>()
 let scheduler: ReturnType<typeof createGalleryScheduler>
@@ -48,6 +56,10 @@ function state(id: string) {
 beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
+  const disk = new Map()
+  cache.get.mockImplementation(async key => disk.get(key))
+  cache.set.mockImplementation(async (key, value) => disk.set(key, { value }))
+  vi.stubGlobal('crypto', { subtle: { digest: async (_: string, bytes: ArrayBuffer) => bytes } })
   vi.stubGlobal('fetch', fetcher)
   vi.stubGlobal('createImageBitmap', async () => ({ close() {} }))
   vi.mocked(openFrames).mockResolvedValue({ capture, duration: 100, close })
@@ -107,7 +119,7 @@ it('暂停时停派，滚动回访和排序复用已加载图片', async () => {
 })
 
 it('两图补三帧，单点失败不丢成功项，连点只重试缺项，按实际时间排序', async () => {
-  capture.mockResolvedValueOnce({ time: 23, blob: new Blob(), fingerprint: 'x' }).mockRejectedValueOnce(new Error('decode'))
+  capture.mockResolvedValueOnce(cover(20, 23)).mockRejectedValueOnce(new Error('decode'))
   show([video('a', 2)])
   await vi.advanceTimersByTimeAsync(150)
   expect(state('a')?.items.map(x => x.time)).toEqual([undefined, undefined, 23, 80])
@@ -169,7 +181,7 @@ it('永久坏图和重复身份从同源递补，不足五张从本片补帧', a
 })
 
 it('实际时间或画面重复只记一次', async () => {
-  capture.mockResolvedValueOnce({ time: 35, blob: new Blob(), fingerprint: '50' })
+  capture.mockResolvedValueOnce(cover(20, 35, '50'))
   show([video('x', 0)])
   await vi.advanceTimersByTimeAsync(150)
   expect(state('x')?.items.map(x => x.time)).toEqual([35, 65, 80])
@@ -334,4 +346,64 @@ it('补帧后浏览器报告剧照损坏，保留其他图和帧并补一个新�
   expect(state('v')!.items).toEqual(expect.arrayContaining(original))
   expect(state('v')!.items).toHaveLength(5)
   expect(capture).toHaveBeenCalledTimes(4)
+})
+
+it('时长与清单不同时用实际时长截帧，换播放码后按文件复用五帧，不再打开清单', async () => {
+  const row = { ...video('a', 0), sha1: 'sha', duration: 3 }
+  show([row])
+  await vi.advanceTimersByTimeAsync(150)
+  expect(capture.mock.calls.map(([t]) => t)).toEqual([20, 35, 50, 65, 80])
+  expect(cache.set).toHaveBeenCalledWith('sha_0', expect.objectContaining({ seekTime: 0, frameTime: 20, width: 320, height: 180 }))
+  scheduler.clear()
+  show([{ ...row, pickCode: 'b' }])
+  await vi.advanceTimersByTimeAsync(150)
+  expect(openFrames).toHaveBeenCalledOnce()
+  expect(state('a')?.items.map(x => x.time)).toEqual([20, 35, 50, 65, 80])
+})
+
+it('两张剧照和卡片首帧命中后只截缺失的两帧，保留实际秒数', async () => {
+  cache.get.mockImplementation(async key => key === 'sha_24' ? { value: cover(24, 21) } : null)
+  show([{ ...video('a', 2), sha1: 'sha', duration: 123 }])
+  await vi.advanceTimersByTimeAsync(150)
+  expect(capture.mock.calls.map(([t]) => t)).toEqual([40, 80])
+  expect(state('a')?.items.map(x => x.time)).toEqual([undefined, undefined, 21, 40, 80])
+  expect(cache.set).toHaveBeenCalledTimes(2)
+})
+
+it('没有时长时先读清单再查缓存，没有哈希时不读写缓存', async () => {
+  show([video('none', 0)])
+  await vi.advanceTimersByTimeAsync(150)
+  expect(cache.set).not.toHaveBeenCalled()
+  expect(cache.get).not.toHaveBeenCalled()
+  const row = { ...video('a', 0), sha1: 'sha' }
+  show([row])
+  await vi.advanceTimersByTimeAsync(150)
+  scheduler.clear()
+  show([row])
+  await vi.advanceTimersByTimeAsync(150)
+  expect(openFrames).toHaveBeenCalledTimes(3)
+  expect(capture).toHaveBeenCalledTimes(10)
+  expect(state('a')?.items).toHaveLength(5)
+})
+
+it('清缓存后正在解码的行不再写入', async () => {
+  capture.mockImplementationOnce(async (time) => {
+    clearRecentVideoCovers()
+    return cover(time)
+  })
+  show([{ ...video('a', 0), sha1: 'sha', duration: 100 }])
+  await vi.advanceTimersByTimeAsync(150)
+  expect(state('a')?.items).toHaveLength(5)
+  expect(cache.set).not.toHaveBeenCalled()
+})
+
+it('查缓存期间撤权不发布旧帧也不取流', async () => {
+  cache.get.mockImplementationOnce(async () => {
+    scheduler.revoke()
+    return { value: cover(20) }
+  })
+  show([{ ...video('a', 0), sha1: 'sha', duration: 100 }])
+  await vi.advanceTimersByTimeAsync(150)
+  expect(state('a')).toBeUndefined()
+  expect(openFrames).not.toHaveBeenCalled()
 })

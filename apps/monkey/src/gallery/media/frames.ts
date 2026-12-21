@@ -2,15 +2,28 @@ import type { GalleryRead, GalleryResponse } from './read'
 import type { GallerySources } from './types'
 import type { HlsOpenOptions } from '@/utils/clipper/io/HlsIO'
 import { Api, Core } from '@115master/drive115'
+import { calculateVideoCoverTimes } from '@/hooks/useVideoCover/cache'
 import { encodeVideoCover, generateVideoCoverRaw } from '@/hooks/useVideoCover/encode'
 import { DecoderFlowError } from '@/utils/clipper/DecoderFlowError'
 import { HlsIO } from '@/utils/clipper/io/HlsIO'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
 import { GalleryReadError } from './read'
 
-export function frameTargets(duration: number, missing: number) {
+function percentages(missing: number) {
   const fractions = [[], [20], [20, 80], [20, 40, 80], [20, 40, 60, 80], [20, 35, 50, 65, 80]]
-  return fractions[missing].map(percent => duration * percent / 100)
+  return fractions[missing]
+}
+
+export function frameTargets(duration: number, missing: number) {
+  return percentages(missing).map(percent => duration * percent / 100)
+}
+
+/** 文件时长决定缓存键，清单时长决定解码位置。仅首帧沿用卡片的整秒键。 */
+export function frameRequests(duration: number, missing: number) {
+  return percentages(missing).map(percent => ({
+    percent,
+    seekTime: percent === 20 ? calculateVideoCoverTimes(duration, 1)[0] : duration * percent / 100,
+  }))
 }
 
 export class NoTranscode extends Error {}
@@ -147,10 +160,11 @@ async function captureAt(clipper: M3U8ClipperNew, time: number, signal: AbortSig
   return encodeVideoCover(result, time, signal, 720)
 }
 
-export interface GalleryFrame {
-  time: number
-  blob: Blob
-  fingerprint: string
+export type FrameRequest = ReturnType<typeof frameRequests>[number]
+
+export async function fingerprint(blob: Blob) {
+  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
+  return new Uint8Array(digest).join('.')
 }
 
 export async function openFrames(master: string, read: GalleryRead, signal: AbortSignal, code = '', sources?: GallerySources) {
@@ -172,9 +186,7 @@ export async function openFrames(master: string, read: GalleryRead, signal: Abor
         active.throwIfAborted()
         io.read = next
         try {
-          const { blob, frameTime } = await captureAt(clipper, time, active, firstFrame)
-          const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
-          return { time: frameTime, blob, fingerprint: new Uint8Array(digest).join('.') }
+          return await captureAt(clipper, time, active, firstFrame)
         }
         catch (error) {
           throw error instanceof DecoderFlowError.DataRead ? error.originalError : error

@@ -1,13 +1,17 @@
+import type { FrameRequest } from './frames'
 import type { GalleryImages } from './images'
 import type { GalleryContext, GalleryImage, GalleryPicture, GalleryRow, GallerySource, GallerySources, GalleryState } from './types'
+import type { VideoCoverRaw } from '@/hooks/useVideoCover'
 import { Core } from '@115master/drive115'
-import { frameTargets, NoTranscode, openFrames } from './frames'
+import { getVideoCoversFromCache, saveVideoCover } from '@/hooks/useVideoCover/cache'
+import { getCoverCacheGeneration } from '@/hooks/useVideoCover/memory'
+import { fingerprint, frameRequests, NoTranscode, openFrames } from './frames'
 import { loadImage } from './images'
 import { GalleryReadError } from './read'
 
 interface Picture extends GalleryPicture {
   fingerprint?: string
-  target?: number
+  target?: FrameRequest
 }
 
 /** 资料查询在 meta 中返回退避时间，图片与视频读取则直接抛出错误。 */
@@ -32,8 +36,9 @@ export class PreviewRow<Meta> {
   private poster?: string
   private source?: GallerySource<Meta>
   private stream?: Awaited<ReturnType<typeof openFrames>>
-  private targets?: number[]
-  private failed: number[] = []
+  private targets?: FrameRequest[]
+  private failed: FrameRequest[] = []
+  private generation = getCoverCacheGeneration()
 
   constructor(public input: GalleryRow<Meta>, private images: GalleryImages) {}
 
@@ -205,20 +210,34 @@ export class PreviewRow<Meta> {
       this.finish()
       return
     }
-    if (!this.stream) {
-      const stream = await openFrames(master(this.input.pickCode), ctx.read, signal, this.input.pickCode, sources)
+    const { pickCode, duration } = this.input
+    const open = async () => {
+      const stream = await openFrames(master(pickCode), ctx.read, signal, pickCode, sources)
       if (signal.aborted) {
         stream.close()
         signal.throwIfAborted()
       }
       this.stream = stream
+      return stream
+    }
+    if (!this.stream) {
+      const seconds = duration && duration > 0 && Number.isFinite(duration) ? duration : (await open()).duration
+      signal.throwIfAborted()
       if (!this.targets) {
         const missing = 5 - this.items.length
-        const candidates = frameTargets(stream.duration, this.items.some(item => item.time !== undefined) ? 5 : missing)
-        this.targets = candidates.filter(time => !this.items.some(item => item.target === time)).slice(0, missing)
+        const candidates = frameRequests(seconds, this.items.some(item => item.time !== undefined) ? 5 : missing)
+        this.targets = candidates.filter(target => !this.items.some(item => item.target?.percent === target.percent)).slice(0, missing)
+      }
+      if (this.input.sha1) {
+        await this.restoreFrames(ctx, this.targets)
+        signal.throwIfAborted()
+        if (!this.targets.length) {
+          this.finish()
+          return
+        }
       }
     }
-    await this.capture(ctx, this.stream)
+    await this.capture(ctx, this.stream ?? await open())
   }
 
   fail(error: unknown) {
@@ -252,14 +271,41 @@ export class PreviewRow<Meta> {
     }
   }
 
+  private async restoreFrames(ctx: GalleryContext, targets: FrameRequest[]) {
+    const cached = await getVideoCoversFromCache(this.input.sha1, targets.map(target => target.seekTime))
+    for (const target of [...targets]) {
+      ctx.signal.throwIfAborted()
+      const cover = cached.get(target.seekTime)
+      if (!cover || this.generation !== getCoverCacheGeneration())
+        continue
+      const hash = await ctx.decode(async () => {
+        const bitmap = await createImageBitmap(cover.blob)
+        bitmap.close()
+        return fingerprint(cover.blob)
+      }).catch(() => undefined)
+      ctx.signal.throwIfAborted()
+      if (hash && this.generation === getCoverCacheGeneration() && this.addFrame(target, cover, hash))
+        targets.splice(targets.indexOf(target), 1)
+    }
+  }
+
+  private addFrame(target: FrameRequest, { frameTime: time, blob }: VideoCoverRaw, hash: string) {
+    if (this.items.some(item => item.time === time || item.fingerprint === hash))
+      return false
+    this.add({ id: `frame:${time}`, time, target, fingerprint: hash }, blob)
+    return true
+  }
+
   private async capture(ctx: GalleryContext, stream: Awaited<ReturnType<typeof openFrames>>) {
     const target = this.targets?.[0]
     if (target !== undefined) {
       try {
-        const frame = await ctx.decode(() => stream.capture(target, ctx.read, ctx.signal))
+        const time = stream.duration * target.percent / 100
+        const frame = await ctx.decode(() => stream.capture(time, ctx.read, ctx.signal))
+        const hash = await fingerprint(frame.blob)
         ctx.signal.throwIfAborted()
-        if (!this.items.some(item => item.time === frame.time || item.fingerprint === frame.fingerprint))
-          this.add({ id: `frame:${frame.time}`, time: frame.time, target, fingerprint: frame.fingerprint }, frame.blob)
+        if (this.addFrame(target, frame, hash))
+          saveVideoCover(this.input.sha1, { ...frame, seekTime: target.seekTime }, this.generation)
       }
       catch (error) {
         ctx.signal.throwIfAborted()

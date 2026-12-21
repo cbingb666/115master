@@ -178,9 +178,11 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
         return {
           id: getFilesItemId(file),
           parentId: cid,
-          version: JSON.stringify([cid, file.n, file.sha, file.tu, file.s, file.pc]),
+          version: JSON.stringify([cid, file.n, file.sha, file.tu, file.s, file.pc, video?.play_long]),
           hasCover: Boolean(file.u),
           pickCode: video?.pc,
+          sha1: video?.sha,
+          duration: video?.play_long,
           // 返回目录时复用缓存行，只绑定资料源和视频，避免保留旧页面。
           resolve: video && source ? source.resolve.bind(source, video) : undefined,
         }
