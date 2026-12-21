@@ -34,8 +34,6 @@ vi.mock('vue-router', () => ({
 const { default: LoginPage } = await import('../LoginPage')
 const apps: ReturnType<typeof createApp>[] = []
 
-afterEach(() => apps.splice(0).forEach(app => app.unmount()))
-
 function button(root: HTMLElement, label: string) {
   return [...root.querySelectorAll('button')]
     .find(item => item.textContent?.trim() === label) as HTMLButtonElement | undefined
@@ -66,6 +64,8 @@ beforeEach(() => {
   mocks.auth.getCaptchaImage.mockClear()
   mocks.auth.getCaptchaSign.mockReset().mockResolvedValue('captcha-sign')
 })
+
+afterEach(() => apps.splice(0).forEach(app => app.unmount()))
 
 it.each(['sms', 'two-factor'])('%s 错码后仍可重发短信并修正验证码登录', async (kind) => {
   const challenge = { kind, userId: 'user', codeId: 'challenge', ssoMode: 'mode', raw: {} }

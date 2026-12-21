@@ -188,8 +188,10 @@ function extractVideoElementFrames(
 ): AsyncIterable<CaptureDecodedFrame> {
   return {
     async* [Symbol.asyncIterator]() {
-      if (typeof document === 'undefined')
+      if (typeof document === 'undefined') {
+        // oxlint-disable-next-line unicorn/prefer-type-error -- 运行环境能力探测失败，非参数类型错误
         throw new Error('当前环境不支持离屏视频抽帧')
+      }
       signal.throwIfAborted()
 
       const video = document.createElement('video')

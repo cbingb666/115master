@@ -6,7 +6,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promi
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-// eslint-disable-next-line test/no-import-node-test -- CI runs these checks with node --test.
+// oxlint-disable-next-line vitest/no-import-node-test -- CI runs these checks with node --test.
 import { test } from 'node:test'
 import { parseEnv } from 'node:util'
 import { DEFAULT_STASHDB_ENDPOINT } from '../../packages/movie-source/src/registry/index.ts'

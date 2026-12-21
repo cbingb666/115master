@@ -37,7 +37,8 @@ jobs:
         with:
           eslint-cache: 'true'
       - run: pnpm exec turbo run lint -- --cache-strategy content
-      - run: pnpm exec eslint --cache --cache-location node_modules/.cache/eslint/.eslintcache --cache-strategy content .github README.md package.json turbo.json scripts vitest.shared.ts eslint.config.js pnpm-workspace.yaml CONTRIBUTING.md CLAUDE.md
+      - run: pnpm exec oxlint --config .oxlintrc.json --no-error-on-unmatched-pattern scripts .github/scripts vitest.shared.ts eslint.config.js
+      - run: pnpm exec eslint --cache --cache-location node_modules/.cache/eslint/.eslintcache --cache-strategy content .github README.md package.json turbo.json .oxlintrc.json scripts vitest.shared.ts eslint.config.js pnpm-workspace.yaml CONTRIBUTING.md CLAUDE.md
       - run: node --test .github/scripts/*.test.mjs
       - run: node .github/scripts/check-export-boundaries.mjs
       - run: node .github/scripts/check-test-timing-boundaries.mjs

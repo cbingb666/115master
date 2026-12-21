@@ -403,7 +403,7 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
   api.upload.upload = async (params, signal) => {
     signal?.throwIfAborted()
     if (!(params.file instanceof Blob))
-      throw new Error('本地演示上传仅接受文件')
+      throw new TypeError('本地演示上传仅接受文件')
     const file = new File([params.file], params.filename)
     return perform(() => {
       const parentId = params.target.replace(/^U_\d+_/, '')

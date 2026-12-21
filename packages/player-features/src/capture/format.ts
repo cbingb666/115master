@@ -1,5 +1,5 @@
 const MAX_FILENAME_STEM_LENGTH = 80
-// eslint-disable-next-line no-control-regex -- Strip ASCII control characters from generated filenames.
+// oxlint-disable-next-line no-control-regex -- Strip ASCII control characters from generated filenames.
 const UNSAFE_FILENAME_CHARS = /[<>:"/\\|?*\x00-\x1F]+/g
 
 function pad2(value: number): string {

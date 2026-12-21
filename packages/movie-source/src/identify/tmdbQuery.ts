@@ -37,7 +37,7 @@ export function tmdbQuery(filename: string, nfoIds: readonly string[] = []): Tmd
   if (movieCode.getAvNumber(filename))
     return undefined
   const stem = filename.replace(/\.[a-z][a-z\d]{1,4}$/i, '').normalize('NFKC')
-  const year = stem.match(/(?:^|[\s.,_([\-])((?:19|20)\d{2})(?=$|[\s.,_)\]\-])/)
+  const year = stem.match(/(?:^|[\s.,_([-])((?:19|20)\d{2})(?=$|[\s.,_)\]-])/)
   const prefix = stem.slice(0, year?.index)
   const release = prefix.match(/(?:^|[\s.,_-])(?:2160p|1080[pi]|720p|4k|uhd|web[- .]?dl|blu-?ray|b[dr]rip|remux|x26[45]|hevc|hdr)\b/i)
   const commaSeparated = year?.[0].startsWith(',') || release?.[0].startsWith(',')

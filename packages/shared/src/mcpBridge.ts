@@ -58,7 +58,7 @@ function importBridgeKey(token: string, usage: 'encrypt' | 'decrypt') {
 
 function bridgeAlgorithm(iv: AesGcmParams['iv'], context: string): AesGcmParams {
   if (typeof context !== 'string')
-    throw new Error(invalidMessage)
+    throw new TypeError(invalidMessage)
 
   return {
     name: 'AES-GCM',

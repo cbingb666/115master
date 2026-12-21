@@ -566,7 +566,7 @@ async function scrollDrive(page, target) {
   return page.evaluate(async (position) => {
     const scroller = document.querySelector('[data-app-drive-active="true"] [data-app-drive-scroll]')
     if (!(scroller instanceof HTMLElement))
-      throw new Error('未找到当前目录滚动容器')
+      throw new TypeError('未找到当前目录滚动容器')
     const maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
     scroller.scrollTop = position === 'bottom' ? maxTop : position
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))

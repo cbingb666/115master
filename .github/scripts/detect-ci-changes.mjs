@@ -14,6 +14,7 @@ const ROOT_FULL_SCOPE_FILES = new Set([
   'pnpm-lock.yaml',
   'pnpm-workspace.yaml',
   'turbo.json',
+  '.oxlintrc.json',
   'eslint.config.js',
   'vitest.shared.ts',
 ])

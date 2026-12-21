@@ -188,7 +188,7 @@ export function parseStashDBMovieByCode(
   const byCode = record(data.queryScenes)?.scenes
   const byTitle = record(data.byTitle)?.scenes
   if (!Array.isArray(byCode) || !Array.isArray(byTitle))
-    throw new Error('StashDB 响应格式无效')
+    throw new TypeError('StashDB 响应格式无效')
 
   const candidates = [...byCode, ...byTitle].flatMap((value) => {
     const scene = record(value)

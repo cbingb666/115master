@@ -16,8 +16,8 @@
     "dev:bundle": "vite build --watch --emptyOutDir=false",
     "dev:types": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "type-check": "tsc --noEmit",
-    "lint": "eslint --cache --cache-location node_modules/.cache/eslint/.eslintcache",
-    "lint:fix": "eslint --fix",
+    "lint": "oxlint -c ../../.oxlintrc.json --no-error-on-unmatched-pattern . && eslint . --cache --cache-location node_modules/.cache/eslint/.eslintcache",
+    "lint:fix": "oxlint -c ../../.oxlintrc.json --fix --no-error-on-unmatched-pattern . && eslint . --fix",
     "clean": "rm -rf dist"
   },
   "peerDependencies": {

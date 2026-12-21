@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-// eslint-disable-next-line test/no-import-node-test -- Keep workflow tests runnable with Node alone.
+// oxlint-disable-next-line vitest/no-import-node-test -- Keep workflow tests runnable with Node alone.
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { getReleaseNotesPath, readReleaseNotes } from './extract-release-notes.mjs'

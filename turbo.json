@@ -136,7 +136,7 @@
       "outputs": ["coverage/**"]
     },
     "lint": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/eslint.config.js", "$TURBO_ROOT$/packages/eslint-config/*.js", "$TURBO_ROOT$/packages/eslint-config/package.json"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/eslint.config.js", "$TURBO_ROOT$/packages/eslint-config/*.js", "$TURBO_ROOT$/packages/eslint-config/package.json"]
     },
     "lint:fix": {
       "cache": false

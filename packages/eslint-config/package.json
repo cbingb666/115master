@@ -27,7 +27,8 @@
     "node": ">=20.12"
   },
   "scripts": {
-    "lint": "eslint . --cache --cache-location node_modules/.cache/eslint/.eslintcache"
+    "lint": "oxlint -c ../../.oxlintrc.json --no-error-on-unmatched-pattern . && eslint . --cache --cache-location node_modules/.cache/eslint/.eslintcache",
+    "lint:fix": "oxlint -c ../../.oxlintrc.json --fix --no-error-on-unmatched-pattern . && eslint . --fix"
   },
   "peerDependencies": {
     "eslint": "^9.30.0"
@@ -35,6 +36,7 @@
   "dependencies": {
     "@antfu/eslint-config": "^4.16.1",
     "eslint-plugin-format": "^1.3.1",
+    "eslint-plugin-oxlint": "^1.98.0",
     "eslint-plugin-tailwindcss": "4.0.0-beta.0"
   }
 }

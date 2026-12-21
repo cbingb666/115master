@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { extname, posix, relative, resolve } from 'node:path'
 import process from 'node:process'
 
-const LINTABLE_EXTENSIONS = new Set([
+const OXLINT_EXTENSIONS = new Set([
   '.js',
   '.cjs',
   '.mjs',
@@ -13,6 +13,10 @@ const LINTABLE_EXTENSIONS = new Set([
   '.mts',
   '.tsx',
   '.vue',
+])
+
+const LINTABLE_EXTENSIONS = new Set([
+  ...OXLINT_EXTENSIONS,
   '.json',
   '.jsonc',
   '.json5',
@@ -170,8 +174,35 @@ function main() {
     return
   }
 
+  const oxlintConfig = resolve(root, '.oxlintrc.json')
+  const oxlintFlags = []
+  if (eslintArgs.includes('--fix'))
+    oxlintFlags.push('--fix')
+  if (eslintArgs.includes('--quiet'))
+    oxlintFlags.push('--quiet')
+
   let exitCode = 0
   for (const [cwd, files] of groups) {
+    const oxlintFiles = files.filter(file => OXLINT_EXTENSIONS.has(extname(file).toLowerCase()))
+    if (oxlintFiles.length > 0) {
+      const oxArgs = [
+        'exec',
+        'oxlint',
+        '--config',
+        oxlintConfig,
+        '--no-error-on-unmatched-pattern',
+        ...oxlintFlags,
+        '--',
+        ...oxlintFiles,
+      ]
+      const oxResult = spawnSync('pnpm', oxArgs, { cwd, stdio: 'inherit' })
+      if (oxResult.error)
+        throw oxResult.error
+      const oxStatus = oxResult.status ?? 1
+      if (oxStatus !== 0)
+        exitCode = oxStatus
+    }
+
     const args = [
       'exec',
       'eslint',

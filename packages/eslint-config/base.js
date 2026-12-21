@@ -1,5 +1,80 @@
 import { fileURLToPath } from 'node:url'
 import { antfu } from '@antfu/eslint-config'
+import oxlint from 'eslint-plugin-oxlint'
+
+const OXLINT_CONFIG_PATH = fileURLToPath(new URL('../../.oxlintrc.json', import.meta.url))
+
+/**
+ * 仓库架构守卫与类型导出规则保留在 ESLint，禁止被 Oxlint 禁用层关闭。
+ */
+const ESLINT_GUARD_RULES = new Set([
+  'no-restricted-globals',
+  'no-restricted-imports',
+  'no-restricted-properties',
+  'no-restricted-syntax',
+  'ts/consistent-type-exports',
+])
+
+/**
+ * @antfu/eslint-config 将部分插件重命名，需要将 eslint-plugin-oxlint 生成的规则前缀映射对齐，
+ * 避免同一规则在 Oxlint 与 ESLint 之间重复执行。
+ */
+const OXLINT_RULE_PREFIX_MAP = [
+  ['@typescript-eslint/', 'ts/'],
+  ['n/', 'node/'],
+  ['vitest/', 'test/'],
+  ['import-x/', 'import/'],
+]
+
+const REGISTERED_ANTFU_PLUGINS = new Set([
+  'import',
+  'jsdoc',
+  'node',
+  'ts',
+  'vue',
+])
+
+function remapOxlintRuleName(ruleName) {
+  for (const [from, to] of OXLINT_RULE_PREFIX_MAP) {
+    if (ruleName.startsWith(from))
+      return `${to}${ruleName.slice(from.length)}`
+  }
+  return ruleName
+}
+
+function buildOxlintDisableConfigs() {
+  const generated = oxlint.buildFromOxlintConfigFile(OXLINT_CONFIG_PATH)
+  const result = []
+
+  for (const config of generated) {
+    // 忽略项由 baseConfig 自身管理，避免全局 ignore 影响 ESLint 测试与非 JS/TS 文件检查。
+    if (!config.rules || Object.keys(config.rules).length === 0)
+      continue
+
+    const remappedRules = {}
+    for (const [ruleName, severity] of Object.entries(config.rules)) {
+      const targetName = remapOxlintRuleName(ruleName)
+      if (ESLINT_GUARD_RULES.has(targetName))
+        continue
+      const slash = targetName.indexOf('/')
+      if (slash !== -1 && !REGISTERED_ANTFU_PLUGINS.has(targetName.slice(0, slash)))
+        continue
+      remappedRules[targetName] = severity
+    }
+
+    if (Object.keys(remappedRules).length === 0)
+      continue
+
+    result.push({
+      ...config,
+      rules: remappedRules,
+    })
+  }
+
+  return result
+}
+
+const OXLINT_DISABLE_CONFIGS = buildOxlintDisableConfigs()
 
 const NO_MIDDOT_JSX_SEPARATOR_MESSAGE = '禁止在 JSX 中使用独立的 · 分隔符节点，改用间距、排版层级或对齐区分信息。'
 const NO_TEST_TIMERS_PROMISES_MESSAGE = '单元测试禁止导入 node:timers/promises 进行真实等待，请使用 vi.useFakeTimers()、虚拟时钟或事件/条件等待；确需真实跨进程或子进程等待时请按行使用 eslint-disable-next-line 并说明原因。'
@@ -100,6 +175,10 @@ const CDN_DYNAMIC_IMPORT_RESTRICTED_SYNTAX = [
 
 export const baseConfig = antfu({
   formatters: true,
+  // unicorn 与 test 常规规则已 100% 迁至 Oxlint，仓库内无 TOML 文件，关闭对应 ESLint 插件避免重复加载与扫描。
+  test: false,
+  toml: false,
+  unicorn: false,
   vue: true,
   ignores: [
     'docs/**',
@@ -111,13 +190,13 @@ export const baseConfig = antfu({
     /** 禁用 console */
     'no-console': 'off',
     'no-restricted-syntax': ['error', ...BASE_RESTRICTED_SYNTAX],
-    /** 使用数字属性而不是数字方法 */
-    'unicorn/prefer-number-properties': 'off',
     /**
      * 将非 JSDoc 注释转换为 JSDoc 注释
      * @see https://github.com/gajus/eslint-plugin-jsdoc/blob/main/docs/rules/convert-to-jsdoc-comments.md#repos-sticky-header
      */
     'jsdoc/convert-to-jsdoc-comments': ['warn', {
+      /** 保留工具指令注释前缀，避免将 oxlint-disable 误转成 JSDoc */
+      allowedPrefixes: ['@ts-', 'istanbul ', 'c8 ', 'v8 ', 'eslint', 'oxlint', 'prettier-'],
       /** 启用修复器 */
       enableFixer: true,
       /** 对不带换行符的非 JSDoc 注释的转换应执行什么策略。（带换行符的非 JSDoc（多行）注释将始终转换为multi样式化的 JSDoc 注释。） */
@@ -130,15 +209,23 @@ export const baseConfig = antfu({
         'VariableDeclaration',
       ],
     }],
-    /** 显式成员可访问性 */
-    'ts/explicit-member-accessibility': ['error', {
-      /** 不强制使用 public 修饰符 */
-      accessibility: 'no-public',
-    }],
     /** 成员排序 */
     '@typescript-eslint/member-ordering': 'error',
     /** 自定义事件名称大小写 */
     'vue/custom-event-name-casing': 'off',
+  },
+}).append(...OXLINT_DISABLE_CONFIGS, {
+  name: '115master/test-disables',
+  files: [
+    '**/__tests__/**/*.?([cm])[jt]s?(x)',
+    '**/*.spec.?([cm])[jt]s?(x)',
+    '**/*.test.?([cm])[jt]s?(x)',
+    '**/*.bench.?([cm])[jt]s?(x)',
+    '**/*.benchmark.?([cm])[jt]s?(x)',
+  ],
+  rules: {
+    'antfu/no-top-level-await': 'off',
+    'node/prefer-global/process': 'off',
   },
 }).append({
   name: '115master/type-exports',

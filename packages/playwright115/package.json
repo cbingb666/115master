@@ -9,7 +9,8 @@
   "scripts": {
     "type-check": "tsc --noEmit",
     "test": "vitest run",
-    "lint": "eslint . --cache --cache-location node_modules/.cache/eslint/.eslintcache"
+    "lint": "oxlint -c ../../.oxlintrc.json --no-error-on-unmatched-pattern . && eslint . --cache --cache-location node_modules/.cache/eslint/.eslintcache",
+    "lint:fix": "oxlint -c ../../.oxlintrc.json --fix --no-error-on-unmatched-pattern . && eslint . --fix"
   },
   "dependencies": {
     "@115master/node-runtime": "workspace:*",

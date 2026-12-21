@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-// eslint-disable-next-line test/no-import-node-test -- Keep workflow tests runnable with Node alone.
+// oxlint-disable-next-line vitest/no-import-node-test -- Keep workflow tests runnable with Node alone.
 import test from 'node:test'
 import {
   classifyChangedFiles,
@@ -138,6 +138,7 @@ test('root config and lockfile changes safely fall back to full_scope', () => {
     'package.json',
     'pnpm-lock.yaml',
     'turbo.json',
+    '.oxlintrc.json',
     'eslint.config.js',
     'vitest.shared.ts',
     'packages/tsconfig/base.json',

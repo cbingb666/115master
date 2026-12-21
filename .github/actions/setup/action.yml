@@ -46,9 +46,9 @@ runs:
           node_modules/.cache/eslint
           apps/*/node_modules/.cache/eslint
           packages/*/node_modules/.cache/eslint
-        key: ${{ runner.os }}-${{ runner.arch }}-node24-eslint-v1-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.js', 'packages/eslint-config/**') }}-${{ github.sha }}
+        key: ${{ runner.os }}-${{ runner.arch }}-node24-eslint-v1-${{ hashFiles('pnpm-lock.yaml', '.oxlintrc.json', 'eslint.config.js', 'packages/eslint-config/**') }}-${{ github.sha }}
         restore-keys: |
-          ${{ runner.os }}-${{ runner.arch }}-node24-eslint-v1-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.js', 'packages/eslint-config/**') }}-
+          ${{ runner.os }}-${{ runner.arch }}-node24-eslint-v1-${{ hashFiles('pnpm-lock.yaml', '.oxlintrc.json', 'eslint.config.js', 'packages/eslint-config/**') }}-
     - name: Cache Playwright Browsers
       id: playwright-cache
       if: inputs.playwright-cache != ''

@@ -86,8 +86,10 @@ export class Session {
         }
       }
       catch (error) {
-        if (error instanceof SessionWriteCancelledError)
+        if (error instanceof SessionWriteCancelledError) {
+          // oxlint-disable-next-line unicorn/prefer-type-error -- 将取消异常转译为登录失效业务错误，非类型错误
           throw new Error('登录请求已失效')
+        }
         throw error
       }
       await this.reload()

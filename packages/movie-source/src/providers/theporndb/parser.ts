@@ -165,7 +165,7 @@ export function parseThePornDBMovieByCode(
   if (data === null)
     return undefined
   if (!Array.isArray(data))
-    throw new Error('ThePornDB 响应格式无效')
+    throw new TypeError('ThePornDB 响应格式无效')
 
   const candidates = records(data).flatMap((scene) => {
     const id = pathSegment(scene.id)
