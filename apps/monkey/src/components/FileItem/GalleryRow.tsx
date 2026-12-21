@@ -449,7 +449,6 @@ export default defineComponent({
                   <>
                     <img class="gallery-blur" loading="lazy" draggable={false} src={src} alt="" />
                     <img key={src} class="gallery-art" loading="lazy" draggable={false} src={src} alt="" onError={() => { failedCover.value = [...failedCover.value, src] }} />
-                    {film && src === gallery.poster && <span class="gallery-lettering">{film}</span>}
                   </>
                 )
               : <FileKindIcon data={data} class={video && 'gallery-video-icon'} />)}

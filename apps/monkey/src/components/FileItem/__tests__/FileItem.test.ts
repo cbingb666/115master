@@ -796,6 +796,15 @@ describe('长廊', () => {
     await vi.waitFor(() => expect(vi.mocked(actressFaceDB.findActress).mock.calls).toEqual([['陈远'], ['沈青']]))
   })
 
+  it('海报上的播放进度保留，片名只在右侧影片信息显示', () => {
+    const root = mountItem({ viewType: 'gallery', data: { ...data, current_time: 3, play_long: 8 }, gallery: { title: '潮声', poster: 'blob:poster' } })
+    const cover = root.querySelector('.gallery-cover')!
+    expect(cover.querySelector('.gallery-art')?.getAttribute('src')).toBe('blob:poster')
+    expect(cover.querySelector('[data-video-progress]')).not.toBeNull()
+    expect(cover.textContent).not.toContain('潮声')
+    expect(root.querySelector('[aria-label="影片信息"]')?.textContent).toContain('潮声')
+  })
+
   it('没有影片资料时只展示文件信息', () => {
     const root = mountItem({ viewType: 'gallery', data })
     expect(root.querySelector('[aria-label="影片信息"]')).toBeNull()

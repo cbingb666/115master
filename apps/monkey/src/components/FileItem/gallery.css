@@ -88,7 +88,6 @@
   border-radius: var(--gallery-cover-radius);
   clip-path: border-box;
   cursor: grab;
-  container-type: inline-size;
 }
 
 .gallery-cover [data-file-kind] {
@@ -117,20 +116,6 @@
   object-fit: cover;
   filter: blur(14px) brightness(0.76);
   transform: scale(1.28);
-}
-
-.gallery-lettering {
-  position: absolute;
-  bottom: 0;
-  max-width: 100%;
-  padding: 0 4px 4%;
-  overflow: hidden;
-  color: white;
-  font: bold 6.2cqw serif;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-shadow: 0 1px 5px black;
-  pointer-events: none;
 }
 
 .gallery-info {
