@@ -43,6 +43,7 @@ export function useProgressBar(options: ProgressBarOptions) {
   let pointerFrame: number | undefined
   let pointerEvent: PointerEvent | undefined
   let playback: { core: ProgressCore, resume: boolean, paused: Promise<void>, pending?: AbortController } | undefined
+  const pendingSeekTime = shallowRef<number>()
   let presentation: { frame: number, resolve: () => void } | undefined
 
   function cancelPresentation() {
@@ -182,8 +183,10 @@ export function useProgressBar(options: ProgressBarOptions) {
     try {
       if (time !== undefined && session.core.prepareSeek) {
         session.pending = session.core.prepareSeek(time, session.resume)
+        pendingSeekTime.value = time
         session.pending.signal.addEventListener('abort', () => {
           if (playback === session) {
+            pendingSeekTime.value = undefined
             playback = undefined
             isSeeking.value = false
           }
@@ -192,6 +195,7 @@ export function useProgressBar(options: ProgressBarOptions) {
       await session.paused
       if (playback !== session || options.playerCore.value !== session.core)
         return
+      pendingSeekTime.value = undefined
       const shouldResume = session.pending ? !session.core.paused : session.resume
       const seek = time === undefined ? undefined : session.core.seek(time)
       const resume = shouldResume ? session.core.play() : undefined
@@ -208,6 +212,17 @@ export function useProgressBar(options: ProgressBarOptions) {
         isSeeking.value = false
       }
     }
+  }
+
+  /** 小窗接手时复用主窗已发出的暂停，只有最后一次松手才能提交跳转。 */
+  function retargetPendingSeek(time: number) {
+    if (pendingSeekTime.value === undefined || !playback || playback.core !== options.playerCore.value)
+      return false
+    const { core, paused } = playback
+    playback = { core, paused, resume: !core.paused }
+    dragProgress.value = time / duration.value * 100
+    void settlePlayback(playback, time)
+    return true
   }
 
   /** 显示预览 */
@@ -341,6 +356,7 @@ export function useProgressBar(options: ProgressBarOptions) {
     isDragging,
     isSeeking,
     isPositionPending,
+    pendingSeekTime,
     displayedProgress,
     isInProgressBar,
     isHovering,
@@ -357,6 +373,7 @@ export function useProgressBar(options: ProgressBarOptions) {
 
     // 方法
     waitDragEnd,
+    retargetPendingSeek,
     handleBarWrapperPointerDown,
     handleBarWrapperPointerEnter,
     handleBarWrapperPointerMove,
