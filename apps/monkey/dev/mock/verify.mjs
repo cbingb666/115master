@@ -353,6 +353,8 @@ async function verifyPreviewMedia(page, origin, capture) {
     video.currentTime = 0
   })
   await page.getByRole('button', { name: '向下滚动查看影片信息' }).click()
+  await movie.getByRole('tab', { name: 'JavBus', selected: true }).waitFor()
+  await movie.getByRole('tab', { name: 'JavDB', exact: true }).click()
   const comments = movie.getByRole('region', { name: '影片评论' })
   const timestamp = comments.getByRole('button', { name: '０：０１', exact: true })
   await timestamp.scrollIntoViewIfNeeded()
