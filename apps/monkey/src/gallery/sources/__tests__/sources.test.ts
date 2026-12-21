@@ -503,3 +503,30 @@ it('在线详情和配图共用匿名脚本请求，限流不再转用页面请�
     fetcher.mockRestore()
   }
 })
+
+it('区分未收录、编号不符、HTTP 和未知请求失败，重置后不沿用旧错误', async () => {
+  const { source, read, ctx } = setup({ online: true, sites: [bus] })
+  read.mockRejectedValueOnce(new Error('https://private.example.test/secret'))
+    .mockResolvedValueOnce({ ...response(''), status: 503 })
+    .mockResolvedValueOnce(response(busPage.replaceAll('ABC-123', 'ABC-999')))
+    .mockResolvedValueOnce({ ...response(''), status: 404 })
+  const retry = () => source.resolve(video, { ...ctx, retry: true })
+  const first = await source.resolve(video, ctx)
+  expect(first.meta.detail).toMatch(/JavBus.*请求失败/)
+  expect(first.meta.detail).not.toMatch(/private|secret|HTTP/)
+  expect((await retry()).meta.detail).toMatch(/JavBus.*HTTP 503/)
+  expect((await retry()).meta.detail).toMatch(/JavBus.*编号/)
+  const missing = await retry()
+  expect(missing.meta.detail).toBeUndefined()
+  expect(missing.confirmed).toBe(true)
+})
+
+it('重置未查全目录可以重新读取，别的行仍保留各自的状态', async () => {
+  const { source, read, ctx } = setup({ nfo: true })
+  read.mockResolvedValueOnce(page([video], 2)).mockResolvedValueOnce(page([video, other]))
+  expect((await source.resolve(video, ctx)).meta.status).toBe('incomplete')
+  expect((await source.resolve(other, ctx)).meta.status).toBe('incomplete')
+  expect((await source.resolve(video, { ...ctx, retry: true })).confirmed).toBe(true)
+  expect((await source.resolve(other, ctx)).meta.status).toBe('incomplete')
+  expect(read).toHaveBeenCalledTimes(2)
+})

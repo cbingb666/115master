@@ -137,7 +137,12 @@ async function verifyGalleryCover(page, row) {
   await page.route('**/mock-recent-6.m3u8', route => route.fulfill({
     body: '#EXTM3U\n#EXT-X-STREAM-INF:NAME="HD"\n/mock-assets/liquid-spectrum-360p.m3u8\n',
   }), { times: 1 })
-  await row.getByRole('button', { name: /重试/ }).click()
+  const warning = row.getByRole('button', { name: /错误详情/ })
+  await warning.click()
+  const details = page.getByRole('dialog', { name: '长廊错误详情' })
+  await details.getByRole('button', { name: '取消' }).click()
+  await warning.click()
+  await details.getByRole('button', { name: '重置' }).click()
   const frames = row.locator('[data-gallery-picture]')
   await frames.nth(1).waitFor()
   const labels = row.locator('[data-gallery-picture] time:visible')
