@@ -17,7 +17,11 @@ const movie = z.object({
   release_date: z.string().nullish(),
 })
 const named = z.object({ name: z.string().trim().min(1) })
+const searchResult = z.object({ results: z.array(movie), total_pages: z.number().optional() })
 const detail = movie.extend({
+  translations: z.object({
+    translations: z.array(z.object({ iso_639_1: z.string(), data: z.object({ title: z.string().nullish() }) })),
+  }).optional(),
   overview: z.string().nullish(),
   runtime: z.number().positive().nullish(),
   vote_average: z.number().min(0).max(10).nullish(),
@@ -63,10 +67,20 @@ function toMovie(data: z.infer<typeof detail>): TmdbMovie {
   }
 }
 
-function matches(query: Extract<TmdbQuery, { title: string }>, item: z.infer<typeof movie>) {
+function matches(query: Extract<TmdbQuery, { title: string }>, item: z.infer<typeof detail>) {
   const normalize = (title: string) => title.normalize('NFKC').toLowerCase().replace(/[\s._-]+/g, '')
-  return (!query.year || item.release_date?.slice(0, 4) === query.year)
-    && [item.title, item.original_title].some(value => value && normalize(value) === normalize(query.title))
+  if (query.year && item.release_date?.slice(0, 4) !== query.year)
+    return false
+  const titles = [item.title, item.original_title]
+  const candidates = [normalize(query.title)]
+  if (query.englishTitle) {
+    candidates.push(normalize(query.englishTitle))
+    for (const translation of item.translations?.translations ?? []) {
+      if (translation.iso_639_1 === 'en')
+        titles.push(translation.data.title)
+    }
+  }
+  return titles.some(value => value && candidates.includes(normalize(value)))
 }
 
 export async function findTmdbMovie(
@@ -102,19 +116,34 @@ export async function findTmdbMovie(
       id = query.id
     }
     else {
-      const payload = await get('search/movie', {
-        query: query.title,
-        ...(query.year && { primary_release_year: query.year }),
-      })
-      if (!payload)
+      const ids = new Set<number>()
+      for (const title of [query.title, query.englishTitle]) {
+        if (!title)
+          continue
+        const payload = await get('search/movie', {
+          query: title,
+          language: title === query.englishTitle ? 'en-US' : 'zh-CN',
+          ...(query.year && { primary_release_year: query.year }),
+        })
+        if (!payload)
+          return
+        const result = searchResult.parse(payload)
+        if ((result.total_pages ?? 1) > 1)
+          return
+        for (const item of result.results) {
+          if (matches(query, item))
+            ids.add(item.id)
+        }
+        if (ids.size > 1)
+          return
+      }
+      const [match] = ids
+      if (!match)
         return
-      const result = z.object({ results: z.array(movie), total_pages: z.number().optional() }).parse(payload)
-      const hits = result.results.filter(item => matches(query, item))
-      if (hits.length !== 1 || (result.total_pages ?? 1) > 1)
-        return
-      id = hits[0].id
+      id = match
     }
-    const raw = await get(`movie/${id}`, { append_to_response: 'credits,images', include_image_language: 'zh,en,null' })
+    const append = 'englishTitle' in query ? 'credits,images,translations' : 'credits,images'
+    const raw = await get(`movie/${id}`, { append_to_response: append, include_image_language: 'zh,en,null' })
     if (!raw)
       return
     const data = detail.parse(raw)
