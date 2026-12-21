@@ -38,6 +38,7 @@
     "test:coverage": "vitest run --coverage",
     "clean": "rm -rf dist node_modules/.tmp/tsconfig.tsbuildinfo",
     "prepareModel": "node training/prepare.ts",
+    "annotate": "node training/annotate.ts",
     "train": "node training/train.ts",
     "bench": "node training/bench.ts"
   },

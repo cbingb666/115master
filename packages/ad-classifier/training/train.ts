@@ -8,7 +8,8 @@ import { createClassifier, features, version } from '../src/index.ts'
 import { embeddings } from './encoder.ts'
 import { fixture } from './fixture.ts'
 import { chooseThreshold, metrics } from './metrics.ts'
-import { dataset, InsufficientData, readPages } from './pages.ts'
+import { dataset, groups, InsufficientData, readPages } from './pages.ts'
+import { replay } from './snapshot.ts'
 
 interface Fit {
   mean: number[]
@@ -19,6 +20,7 @@ interface Fit {
 async function run() {
   process.umask(0o077)
   const { values } = parseArgs({ options: {
+    snapshot: { type: 'string' },
     input: { type: 'string' },
     seed: { type: 'string', default: '42' },
     cap: { type: 'string', default: '2000' },
@@ -28,16 +30,24 @@ async function run() {
   const cap = Number(values.cap)
   if (!Number.isInteger(seed) || seed < 0 || seed >= 2 ** 32 || !Number.isSafeInteger(cap) || cap < 8)
     throw new Error('参数无效')
-  const { rows, stats } = values.input === undefined
-    ? readPages(JSON.stringify(fixture()))
-    : readPages(readFileSync(values.input, 'utf8'), values.input.endsWith('.jsonl'))
+  if (values.snapshot !== undefined && !values.input)
+    throw new Error('快照需要原始输入')
+  const frozen = values.snapshot === undefined ? undefined : replay(values.input!, values.snapshot, seed, cap)
+  const { parts, train, stats } = frozen ?? (() => {
+    const { rows, stats } = values.input === undefined
+      ? readPages(JSON.stringify(fixture()))
+      : readPages(readFileSync(values.input, 'utf8'), values.input.endsWith('.jsonl'))
+    return { ...dataset(rows, seed, cap), stats }
+  })()
   console.log({ synthetic: values.input === undefined, seed, cap, ...stats })
-  const { parts, train } = dataset(rows, seed, cap)
   const validation = parts[1].samples
   const test = parts[2].samples
   const evaluation = validation.concat(test)
   const samples = train.concat(evaluation)
-  console.table(parts.map(p => p.stats))
+  const splits = parts.map(p => frozen ? { ...p.stats, groups: groups([...p.votes.keys()], true).length } : p.stats)
+  if (splits.some(s => s.groups < 2))
+    throw new InsufficientData('分区家族数不足')
+  console.table(splits)
   const { vectors, misses } = values.baseline
     ? { vectors: new Map<string, number[]>(), misses: 0 }
     : await embeddings(samples.map(s => s.file.name))
@@ -51,6 +61,8 @@ async function run() {
     const input = JSON.stringify({
       seed,
       compare: kind === 'combined',
+      tree: !!frozen && kind === 'structure',
+      weights: frozen?.train.map(s => s.weight),
       labels: train.map(s => s.y),
       matrix: samples.map(({ file }) => features(kind, file, vectors.get(file.name))),
     })
@@ -66,17 +78,28 @@ async function run() {
     for (const [head, { params, scores }] of Object.entries(models)) {
       if (scores.length !== evaluation.length || !scores.every(s => Number.isFinite(s) && s >= 0 && s <= 1))
         throw new Error('分数无效')
-      const threshold = chooseThreshold(validation.map(s => s.y), scores.slice(0, validation.length))
+      let threshold = chooseThreshold(validation.map(s => s.y), scores.slice(0, validation.length))
       const id = `${kind}-${head}`
       const path = `${output}/${id}.json`
-      const payload = JSON.stringify({ version, kind, head, threshold, mean, scale, ...params })
-      writeFileSync(path, payload)
+      const serialize = () => JSON.stringify({ version, kind, head, threshold, mean, scale, ...params })
+      writeFileSync(path, serialize())
       let maxError = null
       if (head === 'linear') {
         const model: LinearModel = JSON.parse(readFileSync(path, 'utf8'))
         const predict = createClassifier(model, names => names.map(n => vectors.get(n)!))
         const actual = predict(evaluation.map(s => s.file))
         maxError = actual.reduce((max, r, i) => Math.max(max, Math.abs(r.score - scores[i])), 0)
+        // 验证边界可能因浮点求和顺序而翻转，仅用验证区校准。
+        if (frozen) {
+          const chosen = threshold
+          actual.slice(0, validation.length).forEach(({ score }, i) => {
+            if (scores[i] >= chosen)
+              threshold = Math.min(threshold, score)
+          })
+          if (actual.some(({ score }, i) => (score >= threshold) !== (scores[i] >= chosen) || (scores[i] >= threshold) !== (scores[i] >= chosen)))
+            throw new Error('导出决策不一致')
+          writeFileSync(path, serialize())
+        }
         if (!(maxError < 1e-8))
           throw new Error('导出不一致')
       }
@@ -86,16 +109,17 @@ async function run() {
         candidates = decisions
         stages[kind] = metrics(test.map(s => s.y), decisions.map(Number), 1)
       }
-      results.push({ id, threshold, bytes: Buffer.byteLength(payload), maxError, ...report })
+      results.push({ id, threshold, bytes: Buffer.byteLength(serialize()), maxError, ...report })
     }
   }
   const report = {
     version,
+    snapshot: frozen?.hash,
     seed,
     cap,
     synthetic: values.input === undefined,
     stats,
-    splits: parts.map(p => p.stats),
+    splits,
     trained: train.length,
     vectors: vectors.size,
     misses,
@@ -112,6 +136,6 @@ async function run() {
 
 run().catch((error) => {
   // 文件系统和解析器的异常可能包含私有路径或原始记录。
-  console.error(error instanceof InsufficientData ? error.message : '训练中止。检查参数、分页格式、分区组数及类别数量、Python 依赖和权重缓存。')
+  console.error(error instanceof InsufficientData ? error.message : '训练中止。检查快照与输入版本。检查参数、分页格式、分区组数及类别数量、Python 依赖和权重缓存。')
   process.exitCode = 1
 })

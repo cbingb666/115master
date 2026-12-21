@@ -15,19 +15,23 @@ data = json.load(sys.stdin)
 seed = data["seed"]
 y = np.asarray(data["labels"])
 weight = compute_sample_weight("balanced", y)
+if "weights" in data:
+    weight *= np.asarray(data["weights"])
 matrix = np.asarray(data["matrix"], dtype=np.float64)
 scaler = StandardScaler().fit(matrix[:len(y)])
 x = scaler.transform(matrix)
 train = x[:len(y)]
 models = {"linear": LogisticRegression(max_iter=1000, random_state=seed)}
-if data["compare"]:
+if data["compare"] or data.get("tree"):
     from lightgbm import LGBMClassifier
 
-    models.update(
-        mlp=MLPClassifier(hidden_layer_sizes=(16,), solver="lbfgs",
-                          random_state=seed, max_iter=1000),
-        tree=LGBMClassifier(n_estimators=60, num_leaves=7, min_child_samples=5,
-                            random_state=seed, n_jobs=1, verbosity=-1),
+    if data["compare"]:
+        models["mlp"] = MLPClassifier(
+            hidden_layer_sizes=(16,), solver="lbfgs", random_state=seed, max_iter=1000,
+        )
+    models["tree"] = LGBMClassifier(
+        n_estimators=60, num_leaves=7, min_child_samples=5,
+        random_state=seed, n_jobs=1, verbosity=-1,
     )
 
 results = {}

@@ -84,7 +84,11 @@ export function readPages(text: string, jsonl = false) {
 }
 
 /** 同源、同目录、同模板、同内容可能交叉，用并查集保留传递关系。 */
-export function groups(rows: Row[]) {
+export function template(name: string) {
+  return normalize(name).replace(/\p{N}+/gu, '0').replace(/[\p{P}\p{Z}]+/gu, '')
+}
+
+export function groups(rows: Row[], familyOnly = false) {
   const parent = rows.map((_, i) => i)
   function root(i: number) {
     while (i !== parent[i]) {
@@ -95,8 +99,9 @@ export function groups(rows: Row[]) {
   }
   const seen = new Map<string, number>()
   rows.forEach((row, i) => {
-    const template = normalize(row.name).replace(/\p{N}+/gu, '0').replace(/[\p{P}\p{Z}]+/gu, '')
-    for (const [key, value] of Object.entries({ sha: row.sha, dir: row.dir, source: row.source, template })) {
+    const keys = { sha: row.sha, dir: familyOnly ? undefined : row.dir, source: row.source, template: template(row.name) }
+    const domains = familyOnly ? signals(row).domains : []
+    for (const [key, value] of [...Object.entries(keys), ...domains.map(host => ['domain', host])]) {
       if (!value)
         continue
       const tag = `${key}:${value}`
@@ -117,7 +122,7 @@ export function groups(rows: Row[]) {
   return [...result.values()]
 }
 
-function shuffled<T>(items: T[], seed: number) {
+export function shuffled<T>(items: T[], seed: number) {
   const result = [...items]
   for (let i = items.length - 1; i > 0; i--) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
@@ -143,7 +148,22 @@ export interface Sample {
 const video = /\.(?:mp4|mkv|avi|mov)$/
 const sidecar = /(?:\.(?:zh|chs|cht|en))?\.(?:srt|ass|vtt|nfo|jpg|png)$/
 
-export function label(units: Row[][]) {
+export function signals(row: Row) {
+  const name = normalize(row.name)
+  const compact = name.replace(/[\s_-]/g, '')
+  const cue = /加群|扫码|领福利|免费领取|限时推广|点击下载|关注公众号/.test(compact)
+  const contact = /https?[:：]|www\.|\d{5,}|微信|qq|二维码|\.url$/.test(compact)
+
+  const bait = /福利|推广|加群|扫码|掃碼|关注|關注|公眾號|公众号|限时|免費|免费|領取|领取|下載|下载|点击|點擊|入群|進群|进群|交流群|分享群|资源群|官方群|會員|会员|邀请码|邀请链接|更多资源|最新地址|永久地址|网址|发布页|发布地址|导航|网站|網址|官網|官网|推荐|请访问|防失联|防走失|看更多|成人交友|同城约|在线看片|看片神器|二维码|微信|加我|联系|赚钱|返利|充值|红包|注册|優惠|优惠|折扣|特价|代购|广告|廣告|备用网址|备用地址|破解|磁力群|電報群|电报群|qq群|tg群|telegram群|vip群/.test(compact)
+  const domains = compact.match(/[a-z0-9]{2,}\.(?:com|cn|net|org|cc|top|vip|xyz|club|app|me|tv|live|site|info|shop|pro|fun|co|io|biz|online|link|icu|ink|win|us|pw|hk|tw|world|cloud|city|one|video|mobi|store|ws|lol|bet|porn|xxx|gg|ai|dev|im|la|asia|cam|pics|work|bar|wang)(?![a-z])/g) ?? []
+  const address = /https?[:：]|www\./.test(compact) || domains.length > 0
+  const link = /\.(?:url|webloc|website)$|(?:t\.me|telegram\.me|discord\.gg|chat\.whatsapp\.com)[/／\\]/.test(compact)
+  const small = (row.size ?? Infinity) < 16 * 1024 ** 2 && !/\.(?:mp4|mkv|avi|mov|wmv|flv|webm|m4v|ts|rmvb|srt|ass|vtt|nfo|ssa|sub)$/.test(name)
+  return { cue, contact, bait, domains, address, link, small }
+}
+
+export function label(units: Row[][], expanded = false) {
+  const votes = new Map<Row, number>()
   const rows = units.flat()
   const media = new Set<string>()
   const contents = new Map<string, Row[]>()
@@ -171,17 +191,18 @@ export function label(units: Row[][]) {
     let negative = false
     for (const row of items) {
       const name = normalize(row.name)
-      const compact = name.replace(/[\s_-]/g, '')
-      const cue = /加群|扫码|领福利|免费领取|限时推广|点击下载|关注公众号/.test(compact)
-      const contact = /https?[:：]|www\.|\d{5,}|微信|qq|二维码|\.url$/.test(compact)
-      cues += Number(cue)
-      supported += Number(cue && (contact || repeated))
-      positive ||= cue && (contact || repeated)
+      const { cue, contact, bait, address, link, small } = signals(row)
+      const yes = (cue && (contact || repeated)) || (expanded && ((bait && (contact || address || repeated)) || link || (address && small && repeated)))
+      cues += Number(cue || (expanded && (bait || address || link)))
+      supported += Number(yes)
+      positive ||= yes
       negative ||= (video.test(name) && (row.seconds ?? 0) >= 600 && (row.size ?? 0) >= 64 * 1024 ** 2)
         || (!!row.dir && sidecar.test(name) && media.has(JSON.stringify([row.dir, name.replace(sidecar, '')])))
     }
     if (positive && negative)
       conflicts += items.length
+    for (const row of items)
+      votes.set(row, positive === negative ? (positive ? -2 : -1) : Number(positive))
     if (positive === negative)
       continue
     for (const { name, size } of items)
@@ -190,6 +211,7 @@ export function label(units: Row[][]) {
   const ads = samples.filter(s => s.y).length
   return {
     samples,
+    votes,
     stats: {
       groups: units.length,
       rows: rows.length,
@@ -210,7 +232,7 @@ export function label(units: Row[][]) {
 export class InsufficientData extends Error {}
 
 export function dataset(rows: Row[], seed: number, cap: number) {
-  const parts = split(rows, seed).map(label)
+  const parts = split(rows, seed).map(part => label(part))
   if (parts.some(({ stats }, i) => stats.groups < 2 || Math.min(stats.ads, stats.normal) < (i ? 2 : 8)))
     throw new InsufficientData(`分区样本不足或缺类。${JSON.stringify(parts.map(p => p.stats))}`)
   const train = parts[0].samples
