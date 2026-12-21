@@ -7,6 +7,7 @@
   --menu: 44px;
   --row-height: 206px;
 
+  position: relative;
   display: grid;
   grid-template-columns: var(--check) var(--cover-width) var(--gutter) minmax(0, 1fr) auto var(--menu);
   grid-template-rows: minmax(0, 1fr) var(--strip-height, 0px);
@@ -15,6 +16,17 @@
   height: var(--gallery-row-height, var(--row-height));
   padding: 12px 16px;
   overflow: hidden;
+}
+
+[data-file-cell]:not([data-file-cell='0']) .gallery-row::after,
+.gallery-skeleton + .gallery-skeleton::after {
+  position: absolute;
+  inset: 0 0 auto;
+  grid-column: 2 / -1;
+  height: 1px;
+  pointer-events: none;
+  content: '';
+  background-color: color-mix(in srgb, var(--color-base-content) 10%, transparent);
 }
 
 .gallery-row:has(> .gallery-video) {
@@ -67,74 +79,6 @@
     opacity: 0;
     pointer-events: none;
   }
-}
-
-.gallery-scene {
-  --center: calc(var(--check) + var(--cover-width) / 2 + 16px);
-  --theme-strength: 1;
-
-  position: absolute;
-  z-index: var(--ui-z-under);
-  inset: 0;
-  pointer-events: none;
-  opacity: calc(var(--strength, 1) * var(--theme-strength));
-}
-
-[data-theme='dark'] .gallery-scene {
-  --theme-strength: 0.8;
-}
-
-.gallery-art-glow {
-  background:
-    radial-gradient(
-      ellipse 30% 88% at var(--center) 22%,
-      color-mix(in srgb, var(--top-left) 38%, transparent),
-      transparent
-    ),
-    radial-gradient(ellipse 36% 101% at 20% 105%, color-mix(in srgb, var(--bottom-left) 55%, transparent), transparent),
-    radial-gradient(ellipse 61% 83% at 70% 124%, color-mix(in srgb, var(--bottom-right) 35%, transparent), transparent),
-    linear-gradient(0deg, color-mix(in srgb, var(--top-right) 8%, transparent), transparent 60%);
-}
-
-.gallery-avatar-glow {
-  background:
-    radial-gradient(
-      ellipse 19% 117% at var(--center) 10%,
-      color-mix(in srgb, var(--top-left) 55%, transparent),
-      transparent
-    ),
-    radial-gradient(
-      ellipse 24% 95% at var(--center) 96%,
-      color-mix(in srgb, var(--bottom-left) 62%, transparent),
-      transparent
-    ),
-    radial-gradient(ellipse 62% 119% at 40% 89%, color-mix(in srgb, var(--top-right) 29%, transparent), transparent),
-    linear-gradient(110deg, color-mix(in srgb, var(--bottom-right) 23%, transparent), transparent);
-  mask-image: linear-gradient(90deg, black 15%, transparent 57%);
-}
-
-.gallery-avatar-glow:has(canvas:not([hidden])) {
-  background: none;
-  filter: blur(calc(var(--cover-width) * 0.18)) saturate(1.35);
-}
-
-.gallery-avatar-glow canvas {
-  position: absolute;
-  top: 50%;
-  left: var(--center);
-  width: var(--cover-width);
-  height: calc(var(--cover-height) * 1.32);
-  transform: translate(-50%, -50%);
-  mask-image: radial-gradient(ellipse closest-side, transparent 79%, black 81% 99%, transparent);
-}
-
-.gallery-icon-glow {
-  background: radial-gradient(ellipse 14% 76% at var(--center) 53%, currentColor, transparent);
-  opacity: 0.1;
-}
-
-.gallery-row[data-checked='true'] .gallery-scene {
-  opacity: 0;
 }
 
 .gallery-cover {
@@ -506,7 +450,6 @@
     --shot: 90px;
     --row-height: 218px;
 
-    position: relative;
     grid-template-rows: repeat(4, max-content) var(--strip-height, 0px);
     padding: 9px;
   }
@@ -622,22 +565,6 @@
 
   .gallery-head .gallery-source {
     font-size: 10px;
-  }
-
-  .gallery-scene {
-    --center: calc(var(--check) + var(--cover-width) / 2 + 9px);
-  }
-
-  .gallery-art-glow {
-    mask-image: linear-gradient(90deg, black 16%, #0005 51%, #0009);
-  }
-
-  .gallery-avatar-glow {
-    mask-image: radial-gradient(circle at var(--center) 50%, black 7cqw, transparent 25cqw);
-  }
-
-  .gallery-icon-glow {
-    background: radial-gradient(circle at var(--center) 50%, currentColor, transparent 26%);
   }
 
   .gallery-badges > span:not([data-file-rating]),
