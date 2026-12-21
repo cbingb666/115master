@@ -88,9 +88,11 @@ https://github.com/user-attachments/assets/28da651a-f960-46c6-b386-74f6722be092
 - 单文件下载
 - 中键点击文件夹，在新标签页打开
 
-### Magnet 磁力链接助手
+### 旧版磁力链接接管已停用
 
-在其他网站浏览磁力链接时，可以一键打开 115 离线下载窗口。详见[磁力链接使用说明](https://github.com/cbingb666/115master/discussions/238)。
+115Master 不再接管外站的 `magnet:` 链接，更新后会在各浏览器配置中自动尝试注销旧处理程序，仍可复制链接到文件列表的「离线下载」窗口。
+
+如果点击磁力链接仍打开 115，请在受影响的浏览器配置中打开 [115 首页](https://115.com/) 并参考[手动移除步骤](docs/retire-magnet.md)。
 
 ### MCP：通过 AI 助手管理网盘
 

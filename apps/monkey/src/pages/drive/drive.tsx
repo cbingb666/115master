@@ -9,7 +9,7 @@ import type { UploadDestination } from '@/uploads/destination'
 import { SubtitlePreview } from '@115master/player-ui'
 import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Drawer, Empty, errorFeedback, FieldGroup, FieldRow, FileName, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip, useModalMonitor, useToast } from '@115master/ui'
 import { createSharedComposable, useMediaQuery } from '@vueuse/core'
-import { computed, defineComponent, inject, nextTick, onBeforeMount, onUnmounted, ref, shallowRef, Teleport, watch } from 'vue'
+import { computed, defineComponent, inject, nextTick, onUnmounted, ref, shallowRef, Teleport, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { driveHistoryKey } from '@/app/driveHistory'
 import { useSiderFileActions } from '@/app/DriveLayout'
@@ -1606,11 +1606,6 @@ const Drive = defineComponent({
     watch(() => store.nav.cid, () => {
       closePathMenu()
       exitSelectMode()
-    })
-
-    onBeforeMount(() => {
-      if (store.active && store.route.query.offline_url)
-        actions.cloudDownload(store.route.query.offline_url as string)
     })
 
     return () => (
