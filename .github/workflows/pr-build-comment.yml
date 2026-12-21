@@ -2,7 +2,7 @@ name: PR Build Comment
 
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [PR Preview, CI]
     types: [completed]
 
 permissions:

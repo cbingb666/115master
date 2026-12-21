@@ -1,0 +1,109 @@
+name: PR Preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-test-build:
+    name: Build PR Test Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect Affected Scope
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node .github/scripts/detect-ci-changes.mjs
+
+      - name: Setup Environment
+        if: steps.changes.outputs.monkey == 'true'
+        uses: ./.github/actions/setup
+        with:
+          cache-job: build
+
+      - name: Resolve PR Base Version
+        id: pr_base
+        if: steps.changes.outputs.monkey == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base_version=""
+          if [[ -n "$BASE_SHA" ]]; then
+            base_version=$(git show "${BASE_SHA}:apps/monkey/package.json" 2>/dev/null | node -e "const fs = require('node:fs'); const pkg = JSON.parse(fs.readFileSync(0, 'utf8')); if (typeof pkg.version === 'string') process.stdout.write(pkg.version.trim())" 2>/dev/null || true)
+          fi
+          if [[ -z "$base_version" ]]; then
+            base_version=$(node -p "require('./apps/monkey/package.json').version")
+          fi
+          echo "version=$base_version" >> "$GITHUB_OUTPUT"
+
+      - name: Build PR Test Build
+        if: steps.changes.outputs.monkey == 'true'
+        env:
+          PR_BUILD_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BUILD_RUN_NUMBER: ${{ github.run_number }}
+          PR_BUILD_SHA: ${{ github.sha }}
+          PR_BUILD_BASE_VERSION: ${{ steps.pr_base.outputs.version }}
+        run: pnpm exec turbo run build --filter=@115master/monkey...
+
+      - name: Verify PR Test Build Metadata
+        if: steps.changes.outputs.monkey == 'true'
+        env:
+          PR_BUILD_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BUILD_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          node -e '
+            const fs = require("node:fs")
+            const pr = process.env.PR_BUILD_NUMBER
+            const run = process.env.PR_BUILD_RUN_NUMBER
+            const versionRe = new RegExp(`^// @version\\s+\\d+\\.\\d+\\.\\d+-pr\\.${pr}\\.${run}\\r?$`, "m")
+            const descRe = new RegExp(`^// @description\\s+\\[PR #${pr}(?: · [0-9a-f]{7})?\\] `, "m")
+            for (const file of ["apps/monkey/dist/115master.user.js", "apps/monkey/dist/115master.meta.js"]) {
+              const text = fs.readFileSync(file, "utf8")
+              const header = text.match(/\/\/ ==UserScript==[\s\S]*?\/\/ ==\/UserScript==/)?.[0]
+              if (!header)
+                throw new Error(`${file}: missing UserScript header`)
+              if (!/^\/\/ @name\s+115Master\r?$/m.test(header))
+                throw new Error(`${file}: unexpected @name`)
+              if (!versionRe.test(header))
+                throw new Error(`${file}: @version does not match -pr.${pr}.${run}`)
+              if (!descRe.test(header))
+                throw new Error(`${file}: @description missing [PR #${pr}`)
+            }
+          '
+
+      - name: Upload PR Test Build
+        id: artifact
+        if: steps.changes.outputs.monkey == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: 115master-pr-${{ github.event.pull_request.number }}-${{ github.sha }}
+          path: |
+            apps/monkey/dist/115master.user.js
+            apps/monkey/dist/115master.meta.js
+          if-no-files-found: error
+
+      - name: Show PR Test Build
+        if: steps.changes.outputs.monkey == 'true'
+        env:
+          ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
+          BUILD_SHA: ${{ github.sha }}
+        run: |
+          {
+            echo '### PR 测试包'
+            echo
+            printf '[下载完整测试包（ZIP）](%s)\n\n' "$ARTIFACT_URL"
+            printf '构建提交：`%s`。\n\n' "$BUILD_SHA"
+            echo 'ZIP 同时包含 `115master.user.js` 和 `115master.meta.js`。测试脚本安装链接将在 PR Preview 完成后由独立工作流发布到 PR 评论。'
+          } >> "$GITHUB_STEP_SUMMARY"
