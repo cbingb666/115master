@@ -77,3 +77,23 @@ export function getPlayerCandidates(
     addHls(hlsSource)
   return candidates
 }
+
+export function bufferingCandidates(support: DriverSupport, candidates: PlayerCandidate[], index: number, sources: VideoSource[]) {
+  const current = candidates[index]!
+  const tried = candidates.slice(0, index + 1)
+  const same = candidates[index + 1]
+  const result = [...tried]
+  if (index === 0 && same?.source.url === current.source.url)
+    result.push(same)
+
+  const lower = sources.filter(source => source.type === 'hls' && source.quality < current.source.quality)
+    .sort((a, b) => b.quality - a.quality)
+  for (const source of [lower[0], lower[lower.length - 1]]) {
+    if (!source || result.some(item => item.source.url === source.url))
+      continue
+    const candidate = getPlayerCandidates(support, source, undefined)[0]
+    if (candidate)
+      result.push(candidate)
+  }
+  return result
+}

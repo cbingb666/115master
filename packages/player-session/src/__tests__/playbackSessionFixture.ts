@@ -84,7 +84,7 @@ export function setup({
   const mediaId = ref('episode-1')
   const sourceError = shallowRef<Error>()
   const preferred = ref(preferredCore)
-  const preferences = { autoPlay: ref(autoPlay), muted: ref(false), playbackRate: ref(1), volume: ref(50), quality: ref(quality) }
+  const preferences = { autoSwitchOnBuffering: ref(true), autoPlay: ref(autoPlay), muted: ref(false), playbackRate: ref(1), volume: ref(50), quality: ref(quality) }
   const drivers: DriverFixture[] = []
   const configureNextDriver = vi.fn<(driver: DriverFixture) => void>()
   const onEvent = vi.fn<(event: PlaybackEvent) => void>()

@@ -29,6 +29,8 @@ interface CoreViewOptions<T extends PlayerCoreAdapter> {
   adapter: T
   signal: AbortSignal
   playbackRate: Ref<number>
+  onSeek: (seconds: number) => void
+  setPlaying: (value: boolean) => void
   onSeekError: (cause: unknown) => void
 }
 
@@ -37,6 +39,8 @@ export function createCoreView<T extends PlayerCoreAdapter>({
   signal,
   playbackRate,
   onSeekError,
+  onSeek,
+  setPlaying,
 }: CoreViewOptions<T>): ActivePlayerCore<T> {
   const { init: _init, load: _load, seek, destroy: _destroy, reset: _reset, ...state } = adapter
 
@@ -47,6 +51,7 @@ export function createCoreView<T extends PlayerCoreAdapter>({
     if (signal.aborted)
       return 'cancelled'
 
+    onSeek(seconds)
     seekRequested.value = true
     cancelPendingSeek?.()
     const attempt = { cancelled: false }
@@ -92,6 +97,18 @@ export function createCoreView<T extends PlayerCoreAdapter>({
   const view = toReactive({
     ...state,
     ...commands,
+    pause() {
+      setPlaying(false)
+      return adapter.pause()
+    },
+    play(): Promise<void> {
+      setPlaying(true)
+      return adapter.play().catch((cause) => {
+        if (adapter.paused.value)
+          setPlaying(false)
+        throw cause
+      })
+    },
     setPlaybackRate(rate: number): void {
       if (signal.aborted)
         return

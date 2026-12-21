@@ -372,3 +372,16 @@ it('ended 在派发事件前同步到视频总时长，时长无效时回退到�
 
   expect(observed).toEqual([120, 45.5])
 })
+
+it('静音播放仍被浏览器拦截时等待用户手动开始，成功播放后清除标记', async () => {
+  const { core, video, errors } = await setup(1)
+  core.setMute(true)
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValue(new DOMException('autoplay', 'NotAllowedError'))
+  const loaded = core.load('/movie.mp4')
+  video.dispatchEvent(new Event('loadedmetadata'))
+  await loaded
+  await vi.waitFor(() => expect(core.manualStart.value).toBe('ready'))
+  expect(errors).not.toHaveBeenCalled()
+  video.dispatchEvent(new Event('play'))
+  expect(core.manualStart.value).toBe('none')
+})

@@ -1,0 +1,184 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import { EVENTS, PlayerCoreType } from '../index.js'
+import { deferred, hls, original, setup } from './playbackSessionFixture.js'
+
+const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+const low = { ...hls, quality: 30, url: '/low' }
+
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+
+it.each(['init', 'load', 'metadata'] as const)('%s 卡住时首播等待 15 秒，只切换一次并忽略迟到错误', async (stage) => {
+  const { drivers, configureNextDriver, preferences } = setup({ autoPlay: true })
+  const pending = deferred()
+  configureNextDriver.mockImplementationOnce(({ adapter }) => {
+    if (stage === 'metadata')
+      adapter.load.mockImplementationOnce(async () => { adapter.loaded.value = true })
+    else
+      adapter[stage].mockReturnValueOnce(pending.promise)
+  })
+  await advance(14999)
+  expect(drivers).toHaveLength(1)
+  await advance(1)
+  expect(drivers).toHaveLength(2)
+  if (stage !== 'metadata')
+    pending.reject(new Error('旧请求'))
+  drivers[0].events.emit(EVENTS.ERROR, new Error('迟到错误'))
+  await advance(0)
+  expect(drivers).toHaveLength(2)
+  expect(drivers[1].adapter.load).toHaveBeenCalledWith(original.url, 5, true)
+  expect(preferences.quality.value).toBeUndefined()
+})
+
+it('播放途中反复 waiting 和原地时间通知不续期，缓冲真实增长的宽限有上限', async () => {
+  const { drivers } = setup({ autoPlay: true })
+  await advance(0)
+  const { adapter, events } = drivers[0]
+  adapter.currentTime.value = 23
+  let end = 23
+  Object.defineProperty(adapter.getRenderElement(), 'buffered', { value: { length: 1, start: () => 0, end: () => end } })
+  for (let i = 0; i < 15; i++) {
+    events.emit(EVENTS.WAITING, undefined)
+    events.emit(EVENTS.TIMEUPDATE, undefined)
+    end += 1
+    await advance(1000)
+    expect(drivers).toHaveLength(1)
+  }
+  await advance(1000)
+  expect(drivers[1].adapter.load).toHaveBeenCalledWith(original.url, 23, true)
+})
+
+it('短暂卡顿后继续计时，重复事件无法掩盖停止的播放时钟', async () => {
+  const { drivers } = setup({ autoPlay: true })
+  await advance(0)
+  drivers[0].adapter.currentTime.value = 10
+  await advance(9500)
+  drivers[0].adapter.currentTime.value = 11
+  await advance(9999)
+  drivers[0].events.emit(EVENTS.PLAYING, undefined)
+  drivers[0].events.emit(EVENTS.TIMEUPDATE, undefined)
+  expect(drivers).toHaveLength(1)
+  await advance(501)
+  expect(drivers[1].adapter.load).toHaveBeenCalledWith(original.url, 11, true)
+})
+
+it('拖动时暂停，松手恢复后按最后一次未完成的跳转目标回退', async () => {
+  const { drivers, session } = setup({ autoPlay: true })
+  await advance(0)
+  const core = session.playerCore.value!
+  await core.pause()
+  await advance(30000)
+  expect(drivers).toHaveLength(1)
+  drivers[0].adapter.seek.mockReturnValue(deferred().promise)
+  void core.seek(80)
+  await core.play()
+  await advance(9000)
+  const seek = core.seek(42)
+  await advance(9999)
+  expect(drivers).toHaveLength(1)
+  await advance(1)
+  expect(drivers[1].adapter.load).toHaveBeenCalledWith(original.url, 42, true)
+  await expect(seek).resolves.toBe('cancelled')
+})
+
+it.each(['paused', 'ended', 'blocked', 'manual', 'disabled', 'hidden'] as const)('%s 不回退，仍响应明确错误', async (mode) => {
+  const { drivers, preferences, configureNextDriver, host } = setup({ autoPlay: mode !== 'manual' })
+  if (mode === 'blocked')
+    configureNextDriver.mockImplementationOnce(({ adapter }) => adapter.load.mockRejectedValueOnce(new DOMException('', 'NotAllowedError')))
+  await advance(14000)
+  const { adapter, events } = drivers[0]
+  if (mode === 'paused')
+    await adapter.pause()
+  if (mode === 'ended')
+    events.emit(EVENTS.ENDED, undefined)
+  if (mode === 'disabled')
+    preferences.autoSwitchOnBuffering.value = false
+  if (mode === 'hidden')
+    vi.spyOn(host.ownerDocument, 'hidden', 'get').mockReturnValue(true)
+  await advance(60000)
+  vi.restoreAllMocks()
+  expect(drivers).toHaveLength(1)
+  events.emit(EVENTS.ERROR, new Error('解码失败'))
+  await advance(0)
+  expect(drivers).toHaveLength(2)
+})
+
+it('同源仅再尝试一个内核，再从最高转码降到最低，耗尽可重试且不改偏好', async () => {
+  const { drivers, session, preferences, preferred } = setup({ autoPlay: true, sources: [original, low, { ...hls, quality: 50, url: '/middle' }, hls], quality: original.quality })
+  await advance(15000 + 8000 * 3)
+  expect(drivers.map(driver => driver.adapter.load.mock.calls[0][0])).toEqual(['/original', '/original', '/hls', '/low'])
+  expect(session.canRetry.value).toBe(true)
+  expect(preferences.quality.value).toBe(original.quality)
+  expect(preferred.value).toBe('auto')
+  await advance(60000)
+  expect(drivers).toHaveLength(4)
+  await session.retry()
+  expect(drivers[4].adapter.type).toBe(PlayerCoreType.AvPlayer)
+})
+
+it('转码 HLS 不反向升画质，备用源悬挂也可重试', async () => {
+  const { session, drivers } = setup({ autoPlay: true, sources: [low, hls], quality: low.quality, fallbackSources: deferred<never>().promise })
+  await advance(15000)
+  expect(drivers).toHaveLength(1)
+  expect(session.canRetry.value).toBe(true)
+})
+
+it('临界点切集、关开检测和卸载不会触发旧超时', async () => {
+  const { mediaId, drivers, session, preferences } = setup({ autoPlay: true })
+  await advance(14999)
+  mediaId.value = 'episode-2'
+  await advance(14999)
+  preferences.autoSwitchOnBuffering.value = false
+  preferences.autoSwitchOnBuffering.value = true
+  await advance(14999)
+  expect(drivers).toHaveLength(2)
+  await session.dispose()
+  await advance(30000)
+  expect(drivers).toHaveLength(2)
+})
+
+it('临近超时时先收到的明确错误只切换一次，旧加载随后拒绝也不重复切换', async () => {
+  const { drivers, configureNextDriver } = setup({ autoPlay: true })
+  const load = deferred()
+  configureNextDriver.mockImplementationOnce(({ adapter }) => adapter.load.mockReturnValueOnce(load.promise))
+  await advance(14999)
+  drivers[0].events.emit(EVENTS.ERROR, new Error('加载失败'))
+  load.reject(new Error('加载结束'))
+  await advance(1)
+  expect(drivers).toHaveLength(2)
+  expect(drivers[1].adapter.load).toHaveBeenCalledWith(original.url, 5, true)
+})
+
+it('首播时手动切核优先，切集取消防抖中的旧命令', async () => {
+  const { drivers, session, mediaId } = setup({ autoPlay: true })
+  await advance(14999)
+  void session.switchPlayerCore(PlayerCoreType.Native)
+  await advance(100)
+  expect(drivers).toHaveLength(1)
+  mediaId.value = 'episode-2'
+  await advance(500)
+  expect(drivers).toHaveLength(2)
+  expect(drivers[1].adapter.type).toBe(PlayerCoreType.AvPlayer)
+})
+
+it('回退后用户暂停再报错时保持暂停', async () => {
+  const { drivers, session } = setup({ autoPlay: true })
+  await advance(15000)
+  await session.playerCore.value!.pause()
+  drivers[1].events.emit(EVENTS.ERROR, new Error('解码失败'))
+  await advance(0)
+  expect(drivers[2].adapter.load).toHaveBeenCalledWith(hls.url, 5, false)
+})
+
+it('跳回较早位置后旧时钟未动，重试从新目标恢复', async () => {
+  const { drivers, session } = setup({ autoPlay: true, sources: [low] })
+  await advance(0)
+  drivers[0].adapter.currentTime.value = 55
+  await advance(500)
+  await session.playerCore.value!.seek(12)
+  await advance(10000)
+  expect(session.canRetry.value).toBe(true)
+  await session.retry()
+  expect(drivers[1].adapter.load).toHaveBeenCalledWith(low.url, 12, true)
+})

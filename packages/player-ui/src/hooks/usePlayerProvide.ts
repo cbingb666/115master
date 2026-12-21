@@ -137,6 +137,7 @@ export function usePlayerProvide(
       muted: rootPropsVm.muted,
       playbackRate: rootPropsVm.playbackRate,
       autoPlay: rootPropsVm.autoPlay,
+      autoSwitchOnBuffering: computed(() => rootProps.autoSwitchOnBuffering !== false),
       quality: computed({
         get: () => rootProps.quality,
         set: (quality) => {

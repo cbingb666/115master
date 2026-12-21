@@ -77,6 +77,7 @@ export interface XPlayerProps {
   autoLoadThumbnails: boolean
   /** 自动播放 */
   autoPlay: boolean
+  autoSwitchOnBuffering?: boolean
   /** 默认画质 */
   quality?: number
   /** 禁用HDR */

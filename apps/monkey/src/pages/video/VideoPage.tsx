@@ -1087,6 +1087,7 @@ export default defineComponent({
             thumbnailsSamplingInterval={preferences.value.thumbnailsSamplingInterval}
             onUpdate:thumbnailsSamplingInterval={value => preferences.value.thumbnailsSamplingInterval = value}
             autoPlay={preferences.value.autoPlay}
+            autoSwitchOnBuffering={preferences.value.autoSwitchOnBuffering}
             onUpdate:autoPlay={value => preferences.value.autoPlay = value}
             shortcutsPreference={preferences.value.shortcutsPreference}
             onUpdate:shortcutsPreference={value => preferences.value.shortcutsPreference = value}

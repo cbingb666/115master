@@ -763,6 +763,7 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
         player.on(AVPlayerEvents.PLAYED, () => {
           if (player !== playerRef.value || preparation?.player === player)
             return
+          state.manualStart.value = 'none'
           state.paused.value = false
           environment.events.emit(EVENTS.PLAYING, undefined)
         })
@@ -898,6 +899,8 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
               })
               .catch((error) => {
                 assertCurrent()
+                if (error instanceof DOMException && error.name === 'NotAllowedError')
+                  state.manualStart.value = 'ready'
                 if (error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name))
                   return
                 logger.error('播放失败')
