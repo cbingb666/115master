@@ -6,9 +6,10 @@ import process from 'node:process'
 import { parseArgs } from 'node:util'
 import { createClassifier, features, version } from '../src/index.ts'
 import { embeddings } from './encoder.ts'
+import { snapshotFamilies } from './families.ts'
 import { fixture } from './fixture.ts'
 import { chooseThreshold, metrics } from './metrics.ts'
-import { dataset, groups, InsufficientData, readPages } from './pages.ts'
+import { dataset, InsufficientData, readPages } from './pages.ts'
 import { replay } from './snapshot.ts'
 
 interface Fit {
@@ -44,7 +45,7 @@ async function run() {
   const test = parts[2].samples
   const evaluation = validation.concat(test)
   const samples = train.concat(evaluation)
-  const splits = parts.map(p => frozen ? { ...p.stats, groups: groups([...p.votes.keys()], true).length } : p.stats)
+  const splits = frozen ? snapshotFamilies(values.input!, frozen).splits : parts.map(p => p.stats)
   if (splits.some(s => s.groups < 2))
     throw new InsufficientData('分区家族数不足')
   console.table(splits)
