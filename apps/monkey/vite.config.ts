@@ -164,6 +164,8 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
             'javdb.com',
             'stashdb.org',
             'theporndb.net',
+            'api.themoviedb.org',
+            'image.tmdb.org',
             'jdforrepam.com',
             'jdbstatic.com',
             'api-shoulei-ssl.xunlei.com',

@@ -1,4 +1,5 @@
 import type { Share } from '@115master/drive115'
+import type { MoveScope } from './reviewMove'
 import type { BackgroundTaskAction, BackgroundTaskHandle } from '@/backgroundTasks'
 import { useToast } from '@115master/ui'
 import { promise } from '@115master/utils'
@@ -8,8 +9,10 @@ import { driveMoveKey } from '@/app/driveMoves'
 import { useAppModal } from '@/app/modal'
 import { backgroundTasks } from '@/backgroundTasks'
 import { useFileBrowserDialog } from '@/components'
+import { useLockFn } from '@/hooks/useLockFn'
 import { drive115 } from '@/utils/drive115Instance'
 import { getFileIds } from './helpers'
+import { confirmMove, moveDestination, reconcileMove } from './reviewMove'
 
 function formatMoveTitle(prefix: string, items: Share.Entity.FilesItem[]): string {
   if (items.length === 1 && items[0]?.n)
@@ -39,10 +42,11 @@ export function useMoveAction() {
   }
 
   /** 移动对话框 */
-  async function moveDialog(defaultpid: string, items: Share.Entity.FilesItem[] = []): Promise<string | false> {
+  async function moveDialog(defaultpid: string, items: Share.Entity.FilesItem[] = [], signal?: AbortSignal): Promise<string | false> {
     const exclude = items.filter(item => item.fc === 0).map(item => item.cid)
     const result = await fileBrowser.pick({
       intent: 'move',
+      signal,
       initialCid: defaultpid ?? '0',
       ...(exclude.length ? { exclude } : {}),
     })
@@ -54,8 +58,9 @@ export function useMoveAction() {
     move_proid: string,
     onProgress?: (progress: number) => void,
     retries = 100,
+    signal?: AbortSignal,
   ): Promise<number> {
-    if (retries <= 0)
+    if (retries <= 0 || signal?.aborted)
       throw new Error('移动进度查询超时')
     const res = await drive115.file.getFilesMoveProgress({
       move_proid,
@@ -64,7 +69,24 @@ export function useMoveAction() {
     if (res.progress === 100)
       return res.progress
     await promise.promiseDelay(3000)
-    return moveGetProgress(move_proid, onProgress, retries - 1)
+    return moveGetProgress(move_proid, onProgress, retries - 1, signal)
+  }
+
+  async function submitMove(pid: string, items: Share.Entity.FilesItem[], onProgress: (progress: number) => void, signal?: AbortSignal) {
+    const fileIds = getFileIds(items)
+    const fids = Object.fromEntries(
+      fileIds.map((val, index) => [`fid[${index}]`, val]),
+    )
+    const move_proid = Date.now().toString()
+    const response = await drive115.file.moveFiles({ pid, ...fids, move_proid })
+    if (!response.state)
+      throw new Error(response.message || '移动失败')
+    try {
+      await moveGetProgress(move_proid, onProgress, 100, signal)
+    }
+    catch {
+      throw new Error('移动超时，请稍后刷新确认')
+    }
   }
 
   /** 执行移动请求与进度轮询 */
@@ -75,43 +97,74 @@ export function useMoveAction() {
     onProgress: (progress: number) => void,
     retry?: () => void | Promise<void>,
   ): Promise<boolean> {
-    const fileIds = getFileIds(items)
-    const fids = Object.fromEntries(
-      fileIds.map((val, index) => [`fid[${index}]`, val]),
-    )
-    const move_proid = Date.now().toString()
-    let res: Awaited<ReturnType<typeof drive115.file.moveFiles>>
     try {
-      res = await drive115.file.moveFiles({
-        pid,
-        ...fids,
-        move_proid,
-      })
+      await submitMove(pid, items, onProgress)
+      await moved?.({ items, destination: pid })
+      return true
     }
     catch (error) {
       task.fail(error, { retry })
       return false
     }
+  }
 
-    if (res.state) {
-      try {
-        const progress = await moveGetProgress(move_proid, onProgress)
-        if (progress === 100) {
-          await moved?.({ items, destination: pid })
-          return true
-        }
-      }
-      catch {
-        task.fail('移动超时，请稍后刷新确认', { retry })
-        return false
-      }
-      task.fail('移动未完成，请稍后刷新确认', { retry })
-      return false
+  const reviewMove = useLockFn(async (scope: MoveScope, origin: string, source: Share.Entity.FilesItem[], destination?: string) => {
+    const { signal } = scope
+    const items = source.map(item => ({ ...item }))
+    if (!items.length || signal.aborted || !scope.current())
+      return
+    const pid = destination ?? await moveDialog(origin, items, signal)
+    if (!pid || signal.aborted || !scope.current())
+      return
+    const label = await moveDestination(pid, items, signal)
+    if (signal.aborted || !scope.current())
+      return
+    if (!label) {
+      toast.error('目标文件夹不可用')
+      return
+    }
+    if (!await confirmMove(modal, label, items, signal) || !scope.current())
+      return
+    const verified = await moveDestination(pid, items, signal)
+    if (signal.aborted || !scope.current())
+      return
+    if (verified !== label) {
+      toast.error('移动目标已变更，请重新确认')
+      return
     }
 
-    task.fail(res.message || '移动失败', { retry })
-    return false
-  }
+    const task = backgroundTasks.create({
+      kind: 'move',
+      title: formatMoveTitle('移动', items),
+      initialProgress: { type: 'percent', percent: 0 },
+    })
+    signal.addEventListener('abort', task.dismiss, { once: true })
+    let uncertain = false
+    try {
+      await submitMove(pid, items, percent => task.setProgress({ type: 'percent', percent }), signal)
+    }
+    catch {
+      uncertain = true
+    }
+    task.setProgress({ type: 'percent', percent: 100 }, '核对移动结果')
+    const result = await reconcileMove(pid, items, signal)
+    if (signal.aborted)
+      return
+    const count = result.moved.length
+    if (count)
+      await moved?.({ items: result.moved, destination: pid })
+    if (signal.aborted)
+      return
+    if (count === items.length)
+      task.succeed('移动完成', { action: createDestinationAction(task, pid) })
+    else if (uncertain || result.unknown)
+      task.partial('移动结果待核对', { detail: `已确认移动 ${count} 项，请刷新源和目标目录核对其余文件` })
+    else if (count)
+      task.partial(`已移动 ${count} 项，${items.length - count} 项失败`)
+    else
+      task.fail('移动失败')
+    return { pid, items: result.moved }
+  })
 
   /** 移动核心 */
   async function moveCore(pid: string, items: Share.Entity.FilesItem[]): Promise<boolean> {
@@ -281,6 +334,7 @@ export function useMoveAction() {
   }
 
   return {
+    reviewMove,
     moveDialog,
     moveBatch,
     dragMove,

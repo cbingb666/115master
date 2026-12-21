@@ -23,11 +23,10 @@ interface SeekBatchOptions {
 }
 
 export class M3U8ClipperNew {
-  hlsIo = new HlsIO()
   protected logger = appLogger.sub('M3U8ClipperNew')
   private flows = new Set<DecoderFlow>()
 
-  constructor(private options: HlsOpenOptions) {
+  constructor(private options: HlsOpenOptions, public hlsIo = new HlsIO()) {
     this.logger.enableSilentMode()
   }
 

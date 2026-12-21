@@ -3,10 +3,10 @@ export function createScheduler(maxConcurrent: number) {
   if (!Number.isSafeInteger(maxConcurrent) || maxConcurrent < 1)
     throw new RangeError('并发数必须为正整数')
 
-  const pending = new Set<() => void>()
+  const pending = new Map<() => void, (() => boolean) | undefined>()
   let running = 0
 
-  return function schedule<T>(execute: () => Promise<T>, signal: AbortSignal): Promise<T> {
+  return function schedule<T>(execute: () => Promise<T>, signal: AbortSignal, background?: () => boolean): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       signal.throwIfAborted()
 
@@ -27,7 +27,8 @@ export function createScheduler(maxConcurrent: number) {
         }
         finally {
           running--
-          pending.values().next().value?.()
+          const next = [...pending].find(([, deferred]) => !deferred?.())?.[0] ?? pending.keys().next().value
+          next?.()
         }
       }
 
@@ -35,7 +36,7 @@ export function createScheduler(maxConcurrent: number) {
         void start()
       }
       else {
-        pending.add(start)
+        pending.set(start, background)
         signal.addEventListener('abort', cancel, { once: true })
       }
     })

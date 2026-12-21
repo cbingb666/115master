@@ -81,6 +81,7 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     getThumbnail: position => thumbs?.getImage(position),
     goTo,
     insert,
+    setSlides,
     cancelOriginal() {
       if (image && pendingOriginal && !slideLifetime.signal.aborted) {
         const request = pendingOriginal
@@ -144,7 +145,8 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
       const slide = slides[next]
       if (next === index || slide?.kind !== 'image')
         continue
-      urls.add(slide.src)
+      if (slide.src)
+        urls.add(slide.src)
       if (options.preloadOriginals !== false && slide !== slides[index] && slide !== previousSlide && slide.originalSrc !== undefined)
         originals.set(slide, slide.originalSrc)
     }
@@ -266,6 +268,10 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     const img = warm && !warm.parentNode ? warm : new Image()
     const preview = { element, image: img, slide, decoded: false }
     img.hidden = true
+    if (!slide.src) {
+      previews.set(slot, preview)
+      return preview
+    }
     if (!img.hasAttribute('src'))
       img.src = slide.src
     void img.decode().then(() => {
@@ -559,6 +565,25 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     if (at <= index)
       index += added.length
     thumbs?.insert(at, added.length)
+    updateControls(index, slides.length, !!image)
+    warmNeighbors()
+  }
+
+  function setSlides(next: readonly LightboxSlide[], selected: number) {
+    if (phase !== 'open' || !next[selected])
+      return
+    const keep = slides[index] === next[selected]
+    resetTrack()
+    slides.length = 0
+    for (const slide of next)
+      slides.push(slide)
+    thumbs?.reset(selected)
+    previousSlide = undefined
+    if (!keep) {
+      changeSlide(selected)
+      return
+    }
+    index = selected
     updateControls(index, slides.length, !!image)
     warmNeighbors()
   }

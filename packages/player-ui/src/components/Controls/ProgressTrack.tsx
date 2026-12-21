@@ -3,6 +3,7 @@ const geometry = {
   immersive: 'h-1 rounded-none',
   pip: 'h-(--x-player-pip-progress-size) rounded-full',
   card: 'h-full rounded-full',
+  gallery: 'h-full rounded-none',
 }
 
 export function ProgressTrack(props: {

@@ -1,0 +1,267 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { GalleryPool } from '../read'
+
+const url = 'https://media.example.test/file'
+const range = { start: 0, end: 385023 }
+const segment = { kind: 'segment', url, range } as const
+const signal = new AbortController().signal
+const KiB = 1024
+
+function pendingResponse() {
+  let resolve!: (response: Response) => void
+  const promise = new Promise<Response>((done) => {
+    resolve = done
+  })
+  return { resolve, promise }
+}
+
+function partial(body = new Uint8Array(10), contentRange = 'bytes 0-9/10', length = 10) {
+  return new Response(body, { status: 206, headers: { 'Content-Range': contentRange, 'Content-Length': String(length) } })
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+describe('长廊资源读取', () => {
+  it.each([
+    [200, '', 8 * 1024 * KiB],
+    [206, 'bytes 17-385040/700000', 385024],
+    [206, 'bytes 0-9/100', 10],
+    [206, 'bytes 0-9/*', 10],
+    [206, 'bytes 0-9/10', 9],
+    [206, '', 10],
+    [200, null, 10],
+    [206, null, null],
+    [206, null, 0],
+    [206, null, 385025],
+    [206, null, '1e1'],
+    [206, null, 10, 'gzip'],
+  ] as const)('拒绝 %s %s 声明长度 %s 时未读正文', async (status, contentRange, length, encoding?: string) => {
+    const cancel = vi.fn()
+    const body = new ReadableStream({ cancel }, { highWaterMark: 0 })
+    const read = vi.spyOn(body, 'getReader')
+    const headers = new Headers()
+    if (contentRange !== null)
+      headers.set('Content-Range', contentRange)
+    if (length !== null)
+      headers.set('Content-Length', String(length))
+    if (encoding)
+      headers.set('Content-Encoding', encoding)
+    vi.stubGlobal('fetch', async () => new Response(body, { status, headers }))
+    await expect(new GalleryPool().read(segment, 'one', signal)).rejects.toThrow()
+    expect(read).not.toHaveBeenCalled()
+    expect(cancel).toHaveBeenCalledOnce()
+  })
+
+  it('匹配末块，截短与多读均作废', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(partial()).mockResolvedValueOnce(partial(new Uint8Array(9))).mockResolvedValueOnce(partial(new Uint8Array(11)))
+    vi.stubGlobal('fetch', fetcher)
+    const pool = new GalleryPool()
+    const read = () => pool.read(segment, 'one', signal)
+    expect((await read()).bytes.byteLength).toBe(10)
+    expect(fetcher.mock.calls[0][1]).toMatchObject({ redirect: 'error', referrerPolicy: 'no-referrer', credentials: 'omit', cache: 'no-store' })
+    expect(fetcher.mock.calls[0][1].headers.get('Range')).toBe('bytes=0-385023')
+    await expect(read()).rejects.toThrow('length')
+    await expect(read()).rejects.toThrow('length')
+    expect(fetcher).toHaveBeenCalledTimes(3)
+  })
+
+  it('按请求范围读取大块，拒绝非法区间', async () => {
+    const pool = new GalleryPool()
+    const size = 512 * KiB
+    const fetcher = vi.fn(async () => partial(new Uint8Array(size), `bytes 0-${size - 1}/${size}`, size))
+    vi.stubGlobal('fetch', fetcher)
+    const result = await pool.read({ ...segment, range: { start: 0, end: size - 1 } }, 'one', signal)
+    expect(result.bytes).toHaveLength(size)
+    for (const range of [undefined, { start: -1, end: 1 }, { start: 2, end: 1 }, { start: 0, end: Number.MAX_SAFE_INTEGER }])
+      await expect(pool.read({ ...segment, range }, 'one', signal)).rejects.toThrow('range')
+    expect(fetcher).toHaveBeenCalledOnce()
+  })
+
+  it('两份 2 MiB NFO 串行读完，单份超长仍拒绝', async () => {
+    const pool = new GalleryPool()
+    const nfo = { url, kind: 'nfo', size: 2048 * KiB } as const
+    const fetcher = vi.fn(async () => new Response(new Uint8Array(nfo.size)))
+    vi.stubGlobal('fetch', fetcher)
+    const requests = ['one', 'two'].map(id => pool.read(nfo, id, signal))
+    expect(fetcher).toHaveBeenCalledOnce()
+    for (const result of await Promise.all(requests))
+      expect(result.bytes).toHaveLength(nfo.size)
+    await expect(pool.read({ ...nfo, size: nfo.size + 1 }, 'one', signal)).rejects.toThrow('length')
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+
+  it('超长资料不影响下一次读取，超出图片缓存的文件不下载', async () => {
+    const pool = new GalleryPool()
+    const request = { url, kind: 'metadata', limit: 1 } as const
+    const fetcher = vi.fn().mockResolvedValueOnce(new Response(new Uint8Array(65538))).mockResolvedValueOnce(new Response('x'))
+    vi.stubGlobal('fetch', fetcher)
+    await expect(pool.read(request, 'one', signal)).rejects.toThrow('length')
+    expect((await pool.read(request, 'two', signal)).bytes).toHaveLength(1)
+    const size = 32 * 1024 * KiB + 1
+    await expect(pool.read({ url, kind: 'still', size, limit: size }, 'one', signal)).rejects.toThrow('length')
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+
+  it('取消未结算仍占并发，退出后才轮到同视频', async () => {
+    const pool = new GalleryPool()
+    const first = pendingResponse()
+    const second = pendingResponse()
+    const fetcher = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise).mockImplementation(async () => partial())
+    vi.stubGlobal('fetch', fetcher)
+    const controller = new AbortController()
+    const cancelled = pool.read(segment, 'one', controller.signal)
+    controller.abort()
+    const results = ['one', 'two', 'three'].map(video => pool.read(segment, video, signal))
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    first.resolve(partial())
+    await expect(cancelled).rejects.toThrow()
+    second.resolve(partial())
+    await Promise.all(results)
+  })
+})
+
+it('遵守限流等待且默认至少三十秒，其他域名独立', async () => {
+  vi.useFakeTimers()
+  const fetcher = vi.fn().mockResolvedValueOnce(new Response('limited', { status: 429 })).mockResolvedValueOnce(partial()).mockResolvedValueOnce(new Response('limited', { status: 429, headers: { 'retry-after': '60' } })).mockResolvedValueOnce(partial())
+  vi.stubGlobal('fetch', fetcher)
+  const pool = new GalleryPool()
+  const read = (url: string = segment.url) => pool.read({ ...segment, url }, 'one', signal)
+  await expect(read()).rejects.toMatchObject({ status: 429 })
+  await read('https://else.example.test/')
+  vi.advanceTimersByTime(29999)
+  await expect(read()).rejects.toMatchObject({ status: 429 })
+  expect(fetcher).toHaveBeenCalledTimes(2)
+  vi.advanceTimersByTime(1)
+  await expect(read()).rejects.toMatchObject({ status: 429, retryAfter: '60' })
+  vi.advanceTimersByTime(59999)
+  await expect(read()).rejects.toMatchObject({ status: 429 })
+  expect(fetcher).toHaveBeenCalledTimes(3)
+  vi.advanceTimersByTime(1)
+  await read()
+})
+
+it('多行共用网络和解码名额', async () => {
+  const pool = new GalleryPool()
+  pool.configure(false)
+  const requests = Array.from({ length: 8 }, pendingResponse)
+  let index = 0
+  const fetcher = vi.fn(() => requests[index++].promise)
+  const decode = vi.fn(() => requests[0].promise)
+  vi.stubGlobal('fetch', fetcher)
+  const tasks = requests.map(() => pool.read({ url, kind: 'still' }, 'one', signal))
+  const frames = requests.map(() => pool.decode(signal, decode))
+  expect(fetcher).toHaveBeenCalledTimes(4)
+  expect(decode).toHaveBeenCalledTimes(2)
+  for (const request of requests)
+    request.resolve(new Response('image'))
+  await Promise.all([...tasks, ...frames])
+})
+
+it.each(['chunked', 'gzip', 'nfo', 'fixed', 'segment'])('%s 到限后只接受已关闭的流，不再主动读一字节', async (kind) => {
+  const headers = new Headers()
+  if (kind === 'gzip')
+    headers.set('content-encoding', 'gzip')
+  if (kind === 'fixed' || kind === 'segment')
+    headers.set('content-length', '5')
+  if (kind === 'segment')
+    headers.set('content-range', 'bytes 0-4/5')
+  const request = kind === 'segment'
+    ? { ...segment, range: { start: 0, end: 4 } }
+    : kind === 'nfo' ? { url, kind, size: 5 } as const : { url, kind: 'metadata', limit: 5 } as const
+
+  for (const length of [4, 5, 6]) {
+    const cancel = vi.fn()
+    let sent = 0
+    const body = new ReadableStream<Uint8Array>({
+      type: 'bytes',
+      pull(controller) {
+        const bytes = Math.min(length - sent, 5)
+        sent += bytes
+        controller.enqueue(new Uint8Array(bytes))
+        if (sent === length)
+          controller.close()
+      },
+      cancel,
+    })
+    const response = new Response(body, { status: kind === 'segment' ? 206 : 200, headers })
+    Object.defineProperty(response, 'url', { value: url })
+    vi.stubGlobal('fetch', async () => response)
+    const read = new GalleryPool().read(request, 'one', signal)
+    if (length === 6) {
+      await expect(read).rejects.toThrow('length')
+      expect(sent).toBe(5)
+      expect(cancel).toHaveBeenCalledOnce()
+    }
+    else if (length === 4 && !['chunked', 'gzip'].includes(kind)) {
+      await expect(read).rejects.toThrow('length')
+    }
+    else {
+      expect((await read).bytes).toHaveLength(length)
+    }
+    expect(body.locked).toBe(false)
+  }
+})
+
+it('读满后等待结束时离屏，立即取消并释放读取器', async () => {
+  vi.useFakeTimers()
+  const cancel = vi.fn()
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(5))
+    },
+    cancel,
+  })
+  vi.stubGlobal('fetch', async () => new Response(body))
+  const controller = new AbortController()
+  const read = new GalleryPool().read({ url, kind: 'nfo', size: 5 }, 'one', controller.signal)
+  await vi.advanceTimersByTimeAsync(0)
+  controller.abort()
+  await expect(read).rejects.toMatchObject({ name: 'AbortError' })
+  expect(cancel).toHaveBeenCalledOnce()
+  expect(body.locked).toBe(false)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it.each([
+  ['Content-Range', 'bytes 0-9/10'],
+  ['Content-Length', '10'],
+])('206 仅可读 %s 时仍核对末块实收长度', async (header, value) => {
+  const fetcher = vi.fn()
+  vi.stubGlobal('fetch', fetcher)
+  const pool = new GalleryPool()
+  for (const size of [10, 9, 11]) {
+    fetcher.mockResolvedValueOnce(new Response(new Uint8Array(size), { status: 206, headers: { [header]: value } }))
+    const read = pool.read(segment, 'video', signal)
+    if (size === 10)
+      expect((await read).bytes).toHaveLength(size)
+    else
+      await expect(read).rejects.toThrow('length')
+  }
+})
+
+it('在线资料请求采用 manual 不跟随重定向并携带 Location，图片仍保持 error', async () => {
+  const { GMRequestInstance } = await import('@/utils/request/gmRequest')
+  const cancel = vi.fn()
+  const body = new ReadableStream({ cancel })
+  const get = vi.spyOn(GMRequestInstance, 'get')
+    .mockResolvedValueOnce(new Response(body, { status: 302, headers: { location: 'https://bus.example.test/doc/driver-verify' } }))
+    .mockResolvedValueOnce(new Response('img'))
+  try {
+    const pool = new GalleryPool()
+    await expect(pool.read({ kind: 'metadata', url: 'https://bus.example.test/ABC-123', online: true }, 'one', signal)).rejects.toMatchObject({
+      code: 'redirect',
+      status: 302,
+      location: 'https://bus.example.test/doc/driver-verify',
+    })
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(get.mock.calls[0]?.[1]).toMatchObject({ credentials: 'omit', redirect: 'manual' })
+    await pool.read({ kind: 'still', url: 'https://bus.example.test/s.jpg', online: true }, 'one', signal)
+    expect(get.mock.calls[1]?.[1]).toMatchObject({ credentials: 'omit', redirect: 'error' })
+  }
+  finally {
+    get.mockRestore()
+  }
+})

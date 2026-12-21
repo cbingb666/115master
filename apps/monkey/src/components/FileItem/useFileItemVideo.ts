@@ -2,7 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { Ref } from 'vue'
 import type { FileItemVideoPreviewHandle } from './FileItemVideoPreview'
 import { computed, inject, onBeforeUnmount, shallowRef, watch } from 'vue'
-import { fileListScrollingKey } from '@/components/FileList/scrolling'
+import { fileCoverModeKey, fileListScrollingKey } from '@/components/FileList/scrolling'
 import { useSmartVideoCover } from '@/hooks/useVideoCover'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { prepareVideoIntent } from '@/pages/video/data/videoOpenIntent'
@@ -28,6 +28,7 @@ export function useFileItemVideoCover(data: () => VideoItem | undefined, options
       }), {
         elementRef: itemRef,
         visibility: inViewport,
+        mode: inject(fileCoverModeKey, undefined),
         additionalVisible: active,
         scrolling: options.scrolling ?? inject(fileListScrollingKey, undefined),
         reuseWhileScrolling: true,
@@ -57,6 +58,7 @@ type IntentType = 'pointer' | 'focus'
 export function useFileItemVideoPreview(options: {
   data: () => VideoItem | undefined
   card: () => boolean
+  gallery?: () => boolean
   enabled: () => boolean
   selecting: () => boolean
   menuOpen: () => boolean
@@ -76,7 +78,7 @@ export function useFileItemVideoPreview(options: {
   const canPrefetch = computed(() => controls.value && !scrolling?.value)
   const previewProps = computed(() => {
     const item = options.data()
-    if (!options.card() || !item?.pc)
+    if ((!options.card() && !options.gallery?.()) || !item?.pc)
       return
     return {
       pickCode: item.pc,
@@ -97,7 +99,7 @@ export function useFileItemVideoPreview(options: {
   }
 
   function armIntent(type: IntentType) {
-    if (!canPrefetch.value || document.hidden || intent?.type === type)
+    if (options.gallery?.() || !canPrefetch.value || document.hidden || intent?.type === type)
       return
     cancelIntent()
     const timer = setTimeout(() => {

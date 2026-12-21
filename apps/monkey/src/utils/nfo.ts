@@ -190,6 +190,9 @@ export function parseNfo(raw: string): NfoDocument {
     const value = elementText(item)
     return value ? [{ type: item.getAttribute('type') ?? '', value, default: flag(item.getAttribute('default')) }] : []
   })
+  const tmdbId = text(root, 'tmdbid')
+  if (kind === 'movie' && tmdbId && !uniqueIds.some(id => id.type.toLowerCase() === 'tmdb' && id.value === tmdbId))
+    uniqueIds.push({ type: 'tmdb', value: tmdbId })
   if (legacyId && !uniqueIds.some(id => id.value === legacyId))
     uniqueIds.push({ type: '', value: legacyId })
 

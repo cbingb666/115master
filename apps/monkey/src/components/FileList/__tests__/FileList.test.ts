@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import type { Share } from '@115master/drive115'
+import type { FileViewport } from '../anchor'
 import type { FileListViewportHandle } from '../FileListViewport'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, defineComponent, h, nextTick, onMounted, shallowRef } from 'vue'
+import { createApp, defineComponent, h, inject, nextTick, onMounted, shallowRef } from 'vue'
 import FileList from '../FileList'
 import FileListViewport from '../FileListViewport'
+import { fileCoverModeKey } from '../scrolling'
 
 const apps: ReturnType<typeof createApp>[] = []
 
@@ -182,6 +184,38 @@ it('挂载列表时在条目内容全部写入后测量行高', async () => {
   measured.forEach(({ rows, items }) => expect(items).toBe(rows))
 })
 
+it('切出长廊后停止测量骨架高度，切回时按当前高度铺满', async () => {
+  const scroll = document.body.appendChild(document.createElement('div'))
+  const height = vi.fn(() => 420)
+  Object.defineProperty(scroll, 'clientHeight', { get: height })
+  const root = scroll.appendChild(document.createElement('div'))
+  const viewType = shallowRef<'gallery' | 'list' | 'card'>('gallery')
+  const app = createApp({
+    render: () => h(FileListViewport, {
+      items: [],
+      getKey: () => '',
+      loading: true,
+      getScrollElement: () => scroll,
+      viewType: viewType.value,
+    }),
+  })
+  apps.push(app)
+  app.mount(root)
+  await nextTick()
+  expect(root.querySelectorAll('.gallery-skeleton')).toHaveLength(3)
+
+  height.mockClear().mockReturnValue(630)
+  viewType.value = 'list'
+  await nextTick()
+  viewType.value = 'card'
+  await nextTick()
+  expect(height).not.toHaveBeenCalled()
+
+  viewType.value = 'gallery'
+  await nextTick()
+  expect(root.querySelectorAll('.gallery-skeleton')).toHaveLength(4)
+})
+
 describe('fileList 加载骨架屏', () => {
   it.each(['card', 'list'] as const)('%s 视图在 loading 期间渲染对应骨架屏，加载完成后替换为文件列表', async (viewType) => {
     const loading = shallowRef(true)
@@ -268,6 +302,56 @@ describe('fileList 加载骨架屏', () => {
 })
 
 describe('fileList 视口测量与滚动开销', () => {
+  it('长廊切到列表只多挂载少量屏外行，跳滚往返保留焦点并铺满视口', async () => {
+    const scroll = document.body.appendChild(document.createElement('div'))
+    Object.defineProperty(scroll, 'offsetHeight', { value: 12 * 68 - 4 })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(64)
+    const root = scroll.appendChild(document.createElement('div'))
+    const viewType = shallowRef<'gallery' | 'list'>('gallery')
+    const items = Array.from({ length: 1000 }, (_, id) => ({ id }))
+    const app = createApp({
+      render: () => h(FileListViewport, {
+        items,
+        preserveAnchor: true,
+        viewType: viewType.value,
+        getKey: (item: { id: number }) => String(item.id),
+        getScrollElement: () => scroll,
+      }, {
+        item: ({ index }: { index: number }) => h('button', { 'data-file-list-index': index }),
+      }),
+    })
+    apps.push(app)
+    app.mount(root)
+    await nextTick()
+    viewType.value = 'list'
+    await nextTick()
+    const cells = () => [...root.querySelectorAll<HTMLElement>('[data-file-cell]')].map(cell => Number(cell.dataset.fileCell))
+    expect(cells().length).toBeLessThanOrEqual(15)
+    const initial = cells()
+    scroll.dispatchEvent(new Event('pointerdown'))
+    scroll.dispatchEvent(new Event('scroll'))
+    await nextTick()
+    expect(cells()).toEqual(initial)
+    const focused = root.querySelector('button')!
+    focused.focus()
+    for (const first of [0, 500, 25, 0]) {
+      scroll.scrollTop = first * 68
+      scroll.dispatchEvent(new Event('scroll'))
+      await nextTick()
+      expect(cells()).toEqual(expect.arrayContaining(Array.from({ length: 13 }, (_, index) => first + index)))
+      expect(document.activeElement).toBe(focused)
+      expect(cells().slice(0, 2)).toEqual([0, 1])
+      if (first > 0)
+        expect(cells()).toEqual(expect.arrayContaining([first - 8, first + 19]))
+    }
+
+    root.querySelector<HTMLElement>('[data-file-list-index="10"]')!.focus()
+    scroll.scrollTop = 500 * 68
+    scroll.dispatchEvent(new Event('scroll'))
+    await nextTick()
+    expect(cells().slice(0, 3)).toEqual([9, 10, 11])
+  })
+
   it.each(['list', 'card'] as const)('%s 滚动换行时只渲染新进入的文件，停止时不重绘保留项', async (viewType) => {
     vi.useFakeTimers()
     const scroll = document.body.appendChild(document.createElement('div'))
@@ -339,6 +423,7 @@ describe('fileList 视口测量与滚动开销', () => {
   })
 
   it.each([
+    { viewType: 'gallery', columns: 1, height: 206, gap: 0, keys: ['30', '31'] },
     { viewType: 'list', columns: 1, height: 64, gap: 4, keys: ['30', '31'] },
     { viewType: 'card', columns: 3, height: 320, gap: 16, keys: ['91', '94'] },
     { viewType: 'card', columns: 3, height: 192, gap: 16, keys: ['91', '94'] },
@@ -380,11 +465,13 @@ describe('fileList 视口测量与滚动开销', () => {
     expect(viewport.value?.queryKeysInRect?.({ ...rect, left: 0, right: 39 })).toEqual([])
     if (viewType === 'card')
       expect(viewport.value?.queryKeysInRect?.({ ...rect, left: 372, right: 385 })).toEqual([])
-    expect(viewport.value?.queryKeysInRect?.({
-      ...rect,
-      top: 65 + 30 * (height + gap) + height + 1,
-      bottom: 65 + 31 * (height + gap) - 1,
-    })).toEqual([])
+    if (gap) {
+      expect(viewport.value?.queryKeysInRect?.({
+        ...rect,
+        top: 65 + 30 * (height + gap) + height + 1,
+        bottom: 65 + 31 * (height + gap) - 1,
+      })).toEqual([])
+    }
 
     active.value = false
     await nextTick()
@@ -661,4 +748,138 @@ describe('fileList 视口测量与滚动开销', () => {
     await nextTick()
     expect(scrollTo).not.toHaveBeenCalled()
   })
+})
+
+describe('普通目录刷新', () => {
+  async function afterLayout() {
+    await nextTick()
+    for (let frame = 0; frame < 3; frame++)
+      await new Promise(requestAnimationFrame)
+  }
+
+  function mountDirectory(onLoadMore?: () => void) {
+    const scroll = document.body.appendChild(document.createElement('div'))
+    Object.defineProperty(scroll, 'clientHeight', { value: 420 })
+    const root = scroll.appendChild(document.createElement('div'))
+    const items = shallowRef(['甲', '乙', '丙', '丁'].map(id => ({ id, action: true })))
+    const app = createApp({
+      render: () => h(FileListViewport, {
+        items: items.value,
+        empty: !items.value.length,
+        infinite: !!onLoadMore,
+        hasMore: !!onLoadMore,
+        onLoadMore,
+        preserveAnchor: true,
+        viewType: 'gallery',
+        getKey: (item: { id: string }) => item.id,
+        getScrollElement: () => scroll,
+      }, {
+        item: ({ item }: { item: { id: string, action: boolean } }) => [
+          h('button', { 'data-gallery-name': '' }, item.id),
+          item.action && h('button', { 'aria-label': `${item.id}操作` }),
+        ],
+      }),
+    })
+    apps.push(app)
+    app.mount(root)
+    return { root, items, scroll }
+  }
+
+  it('前方插入、删除时保留首行偏移，定位后的滚动事件不触发追加', async () => {
+    const loadMore = vi.fn()
+    const { root, items, scroll } = mountDirectory(loadMore)
+    await nextTick()
+    const rowHeight = 206
+    Object.defineProperty(scroll, 'scrollHeight', { get: () => items.value.length * rowHeight })
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const top = this.hasAttribute('data-file-cell') ? Number(this.dataset.fileCell) * rowHeight - scroll.scrollTop : 0
+      return new DOMRect(0, top, 1024, this === scroll ? 420 : rowHeight)
+    })
+    scroll.scrollTop = rowHeight + 45
+    const before = items.value
+    const first = root.querySelector('[data-file-cell="1"]')!
+    expect(first.getBoundingClientRect().top).toBe(-45)
+
+    for (const next of [
+      [{ id: '新', action: true }, ...before.slice(0, -1)],
+      before,
+      [{ id: '新', action: true }, ...before],
+      before,
+    ]) {
+      loadMore.mockClear()
+      items.value = next
+      await afterLayout()
+      expect(first.getBoundingClientRect().top).toBe(-45)
+      scroll.dispatchEvent(new Event('scroll'))
+      await nextTick()
+      expect(loadMore).not.toHaveBeenCalled()
+    }
+
+    scroll.dispatchEvent(new WheelEvent('wheel', { deltaY: 80 }))
+    await vi.waitFor(() => expect(loadMore).toHaveBeenCalledOnce())
+  })
+
+  it.each(['乙', '丁'])('非首行 %s 消失时按焦点行的后邻、前邻还焦，清空后回列表', async (id) => {
+    const { root, items } = mountDirectory()
+    await nextTick()
+    root.querySelector<HTMLButtonElement>(`[aria-label="${id}操作"]`)!.focus()
+    items.value = items.value.filter(item => item.id !== id)
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('丙'))
+    items.value = []
+    await vi.waitFor(() => expect(document.activeElement).toBe(root.querySelector('[data-view-type]')))
+  })
+
+  it('文件仍在而控件消失时回到同行文件名，不夺回已移走的焦点', async () => {
+    const { root, items } = mountDirectory()
+    await nextTick()
+    root.querySelector<HTMLButtonElement>('[aria-label="乙操作"]')!.focus()
+    items.value = items.value.map(item => ({ ...item, action: item.id !== '乙' }))
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('乙'))
+    items.value = items.value.slice(1)
+    await nextTick()
+    const outside = document.body.appendChild(document.createElement('button'))
+    outside.focus()
+    await afterLayout()
+    expect(document.activeElement).toBe(outside)
+  })
+})
+
+it('多列卡片按可见条目向下、向上各预取三项，边界截断', async () => {
+  vi.useFakeTimers()
+  const scroll = document.body.appendChild(document.createElement('div'))
+  Object.defineProperty(scroll, 'clientHeight', { value: 90 })
+  const root = scroll.appendChild(document.createElement('div'))
+  const items = Array.from({ length: 14 }, (_, index) => ({ id: String(index) }))
+  const Cover = defineComponent(() => {
+    const mode = inject(fileCoverModeKey)!
+    return () => h('article', { 'data-mode': mode.value })
+  })
+  let view: FileViewport | undefined
+  const app = createApp({
+    render: () => h(FileListViewport, {
+      items,
+      viewType: 'card',
+      columns: 4,
+      estimateItemHeight: () => 100,
+      getKey: (item: { id: string }) => item.id,
+      getScrollElement: () => scroll,
+      onViewport: (next: FileViewport) => { view = next },
+    }, { item: () => h(Cover) }),
+  })
+  apps.push(app)
+  app.mount(root)
+  await nextTick()
+  expect(view).toMatchObject({ start: 0, end: 4, ahead: [4, 5, 6] })
+  expect(root.querySelectorAll('[data-mode=visible]')).toHaveLength(4)
+  expect(root.querySelectorAll('[data-mode=ahead]')).toHaveLength(3)
+  for (const [top, start, ahead] of [[232, 8, [12, 13]], [116, 4, [3, 2, 1]], [0, 0, []]] as const) {
+    scroll.scrollTop = top
+    scroll.dispatchEvent(new Event('scroll'))
+    await nextTick()
+    expect(view).toMatchObject({ start, end: start + 4, ahead })
+  }
+  expect(root.querySelectorAll('[data-mode=cache]')).toHaveLength(4)
+  await vi.advanceTimersByTimeAsync(100)
+  expect(root.querySelectorAll('[data-mode=visible]')).toHaveLength(4)
+  expect(root.querySelectorAll('[data-mode=ahead]')).toHaveLength(0)
 })

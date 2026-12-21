@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
 import type { Share } from '@115master/drive115'
+import type { GalleryPicture } from '../../FileItem/gallery'
 import type { OriginalImageResult } from '../originalImage'
 import type { ImagePreviewSource } from '@/hooks/useDriveList/imagePreviewSource'
+import { queryObjects } from 'node:v8'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { effectScope } from 'vue'
+import { effectScope, nextTick, shallowRef } from 'vue'
 import * as originalImage from '../originalImage'
+import { useFilmGallery } from '../useFilmGallery'
 import { useImagePreviewer } from '../useImagePreviewer'
 
 vi.mock('@115master/ui', async importOriginal => ({
   ...await importOriginal<typeof import('@115master/ui')>(),
-  useModalAdapter: () => ({ open: vi.fn(), settle: vi.fn() }),
+  useModalAdapter: () => ({ open() {}, settle() {} }),
 }))
 
 function makeImage(id: string, name = `${id}.jpg`): Share.Entity.FilesItem {
@@ -88,6 +91,103 @@ describe('图片预览', () => {
     Reflect.deleteProperty(Element.prototype, 'animate')
     vi.unstubAllGlobals()
     vi.useRealTimers()
+  })
+
+  it('混合图集从点击的截帧打开，可用图片预览按钮和键盘翻过第五张', async () => {
+    const pictures: GalleryPicture[] = Array.from({ length: 4 }, (_, i) => ({ id: String(i), src: `blob:still-${i}` }))
+    pictures.push({ id: 'frame', src: 'blob:frame', seconds: 12 }, { id: 'last', load: async () => 'blob:last' })
+    const gallery = scope.run(() => useFilmGallery(() => ({ pictures }), () => '海岸'))!
+    gallery.open(4, document.body)
+    expect(find('.ui-lightbox-image__content').getAttribute('src')).toBe('blob:frame')
+    expect(find('[data-app-image-name]').textContent).toBe('海岸 · 截帧 00:12')
+    find('button[aria-label="下一张"]').click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(find('.ui-lightbox-image__content').getAttribute('src')).toBe('blob:last')
+    expect(find('[data-app-image-position]').textContent).toBe('6/6')
+    expect(find<HTMLButtonElement>('[data-app-image-next]').disabled).toBe(true)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp' }))
+    expect(find('[data-app-image-position]').textContent).toBe('5/6')
+    find('button[aria-label="上一张"]').click()
+    expect(find('[data-app-image-name]').textContent).toBe('海岸 · 剧照 4')
+  })
+
+  it('剧照临时读取失败后可在预览器内重试', async () => {
+    const load = vi.fn().mockRejectedValueOnce(new Error('暂不可用')).mockResolvedValue('blob:retry')
+    const gallery = scope.run(() => useFilmGallery(() => ({ pictures: [{ id: 'still', load }] }), () => '海岸'))!
+    gallery.open(0, document.body)
+    await vi.advanceTimersByTimeAsync(0)
+    const retry = find('[data-app-image-detail] button')
+    expect(retry.textContent).toContain('重试')
+    retry.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(find('.ui-lightbox-image__content').getAttribute('src')).toBe('blob:retry')
+    expect(document.querySelector('[data-app-image-detail] button')).toBeNull()
+  })
+
+  it('本片图集插入新帧时保留当前图，来源撤销时关闭并还焦', async () => {
+    const first = { id: 'frame-a', src: 'blob:frame-a', seconds: 20 }
+    const second = { id: 'frame-b', src: 'blob:frame-b', seconds: 30 }
+    const pictures = shallowRef([first, second])
+    const gallery = scope.run(() => useFilmGallery(() => ({ pictures: pictures.value }), () => '海岸'))!
+    const trigger = document.body.appendChild(document.createElement('button'))
+    gallery.open(0, trigger)
+    const image = find('.ui-lightbox-image__content')
+    pictures.value = [{ id: 'earlier', src: 'blob:frame-c', seconds: 10 }, first, second]
+    await nextTick()
+    expect(find('[data-app-image-position]').textContent).toBe('2/3')
+    expect(find('.ui-lightbox-image__content')).toBe(image)
+    pictures.value = [second]
+    await nextTick()
+    expect(document.querySelector('.app-image-preview')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+  })
+
+  it('文件行仍在时，撤权关闭的图集和图片请求可回收', async () => {
+    class GalleryResource {}
+    const source = new AbortController()
+    const pictures: GalleryPicture[] = [{
+      id: 'still',
+      async load(signal) {
+        Object.assign(signal, { marker: new GalleryResource() })
+        return 'blob:still'
+      },
+    }]
+    const gallery = scope.run(() => useFilmGallery(() => ({ pictures, signal: source.signal }), () => '海岸'))!
+    const trigger = document.body.appendChild(document.createElement('button'))
+    gallery.open(0, trigger)
+    Object.assign(find('.app-image-preview'), { marker: new GalleryResource() })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(queryObjects(GalleryResource)).toBe(2)
+
+    source.abort()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(document.querySelector('.app-image-preview')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+    // jsdom 的选择器会缓存最近的查询容器，用另一个预览窗口替换它。
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(trigger.matches(':focus-visible')).toBe(true)
+    const item = makeImage('other')
+    previewer.open([item], item)
+    expect(queryObjects(GalleryResource)).toBe(0)
+    expect(gallery.pictures.value).toHaveLength(1)
+  })
+
+  it('按需翻到第六张，永久损坏优先递补后一张，中止迟到请求', async () => {
+    const load = vi.fn(async () => null)
+    const pending = vi.fn((_signal: AbortSignal) => new Promise<Blob>(() => {}))
+    const pictures: GalleryPicture[] = Array.from({ length: 5 }, (_, i) => ({ id: String(i), src: `blob:still-${i}` }))
+    pictures.push({ id: 'bad', load }, { id: 'last', load: pending })
+    const gallery = scope.run(() => useFilmGallery(() => ({ pictures }), () => '海岸'))!
+    gallery.open(4, document.body)
+    expect(find('[data-app-image-position]').textContent).toBe('5/7')
+    expect(load).not.toHaveBeenCalled()
+    find('button[aria-label="下一张"]').click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(load).toHaveBeenCalledOnce()
+    expect(find('[data-app-image-position]').textContent).toBe('6/6')
+    expect(pending).toHaveBeenCalledOnce()
+    find('button[aria-label="Close"]').click()
+    expect(pending.mock.calls[0]?.[0].aborted).toBe(true)
   })
 
   it('状态刷新不重建同名文件名节点，且仅在文件名被截断时切换展开态', async () => {

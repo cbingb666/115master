@@ -7,6 +7,7 @@ import FileIcon from '@/components/FileIcon/FileIcon'
 import { isVideoCoverNotTranscodedError } from '@/hooks/useVideoCover'
 import { getFileImagePreview } from '@/utils/cache/fileImagePreviewUrls'
 import { ErrorStatusFeedback } from '../ErrorStatusFeedback'
+import FileKindIcon from './FileKindIcon'
 
 export interface FileItemThumbnailParts {
   cover: VNodeChild
@@ -20,6 +21,7 @@ const FileItemThumbnail = defineComponent({
       type: Object as PropType<Pick<Share.Entity.FilesItem, 'n' | 'u' | 'fc' | 'iv' | 'ico' | 'vdi'>>,
       required: true,
     },
+    driveIcons: Boolean,
     isVideo: {
       type: Boolean,
       required: true,
@@ -209,6 +211,7 @@ const FileItemThumbnail = defineComponent({
           "
           imgClass="group-data-[view-type=card]:object-contain"
           src={src}
+          fallback={props.driveIcons ? () => renderFallback(true) : undefined}
           fit="cover"
           lazy
           draggable={false}
@@ -219,7 +222,9 @@ const FileItemThumbnail = defineComponent({
     }
 
     function renderFallback(fill = false) {
-      return <FileIcon data={props.data} fill={fill} onMouseDown={props.onMouseDown} />
+      if (!props.driveIcons)
+        return <FileIcon data={props.data} fill={fill} onMouseDown={props.onMouseDown} />
+      return <FileKindIcon data={props.data} fill={fill} {...{ onMousedown: props.onMouseDown }} />
     }
 
     function renderIconFallback(

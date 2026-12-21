@@ -10,6 +10,7 @@ import { useFileItemVideoCover } from './useFileItemVideo'
 
 interface UseFileItemOptions {
   data: MaybeRefOrGetter<Share.Entity.FilesItem>
+  gallery?: () => boolean
   scrolling?: Readonly<Ref<boolean>>
   onPreview?: (data: Share.Entity.FilesItem) => void
   onOpenVideo?: (data: Share.Entity.FilesItem) => void
@@ -34,7 +35,7 @@ export function useFileItem(options: UseFileItemOptions) {
 
   const actressUrl = useActressAvatar(() => isFolder.value ? data.value.n : undefined)
 
-  const cover = useFileItemVideoCover(() => isVideo.value ? data.value : undefined, { scrolling: options.scrolling })
+  const cover = useFileItemVideoCover(() => !options.gallery?.() && isVideo.value ? data.value : undefined, { scrolling: options.scrolling })
 
   const link = computed(() => resolveFileLink(data.value))
 

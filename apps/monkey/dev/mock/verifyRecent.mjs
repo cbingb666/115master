@@ -95,6 +95,68 @@ async function verifyRecentViewport(page) {
   await page.setViewportSize(original)
 }
 
+async function verifyGalleryCover(page, row) {
+  const { promise, resolve } = Promise.withResolvers()
+  await page.route('**/mock-recent-6.m3u8', async (route) => {
+    await promise
+    await route.fulfill({ status: 503 })
+  })
+  const measure = () => row.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    const rect = selector => element.querySelector(selector)?.getBoundingClientRect()
+    const cover = rect('.gallery-cover')
+    const icon = rect('[data-file-kind]')
+    return {
+      cover: cover.y - box.y,
+      height: cover.height,
+      name: rect('[data-gallery-name]').y - box.y,
+      facts: rect('.gallery-file .gallery-facts').y - box.y,
+      centered: Math.abs(cover.y + cover.height / 2 - box.y - box.height / 2) < 1,
+      iconCentered: Math.abs(icon.x + icon.width / 2 - cover.x - cover.width / 2) < 1
+        && Math.abs(icon.y + icon.height / 2 - cover.y - cover.height / 2) < 1,
+      clipped: rect('[data-gallery-strip]')?.bottom > box.bottom,
+    }
+  })
+  try {
+    await page.getByRole('button', { name: /切换布局，当前/ }).click()
+    await page.getByRole('menuitem', { name: '长廊', exact: true }).click()
+    await row.locator('.gallery-cover').scrollIntoViewIfNeeded()
+    await row.locator('[data-gallery-strip] .skeleton').first().waitFor()
+    const before = await measure()
+    assert(before.centered && before.iconCentered, '封面应在行内垂直居中，图标应在封面中央')
+    assert(!before.clipped, '图带骨架应完整显示')
+    resolve()
+    await row.locator('[data-gallery-strip]').waitFor({ state: 'detached' })
+    assert.deepEqual(await measure(), before, '截帧失败后封面和已有文字应保持原位')
+  }
+  finally {
+    resolve()
+    await page.unroute('**/mock-recent-6.m3u8')
+  }
+
+  await page.route('**/mock-recent-6.m3u8', route => route.fulfill({
+    body: '#EXTM3U\n#EXT-X-STREAM-INF:NAME="HD"\n/mock-assets/liquid-spectrum-360p.m3u8\n',
+  }), { times: 1 })
+  const warning = row.getByRole('button', { name: /错误详情/ })
+  await warning.click()
+  const details = page.getByRole('dialog', { name: '长廊错误详情' })
+  await details.getByRole('button', { name: '取消' }).click()
+  await warning.click()
+  await details.getByRole('button', { name: '重置' }).click()
+  const frames = row.locator('[data-gallery-picture]')
+  await frames.nth(1).waitFor()
+  const labels = row.locator('[data-gallery-picture] time:visible')
+  assert.equal(await labels.count(), 0)
+  for (const index of [0, 1]) {
+    const frame = frames.nth(index)
+    await frame.hover()
+    assert.equal(await labels.count(), 1)
+    assert(await frame.locator('time').isVisible())
+  }
+  await row.locator('[data-gallery-name]').hover()
+  assert.equal(await labels.count(), 0)
+}
+
 export async function verifyRecent(page, origin, capture) {
   page.setDefaultTimeout(12_000)
   const button = name => page.getByRole('button', { name, exact: true })
@@ -167,6 +229,7 @@ export async function verifyRecent(page, origin, capture) {
   await scrollToEdge(page, false)
   await verifyRecentViewport(page)
   await button('切换布局，当前卡片').click()
+  await page.getByRole('menuitem', { name: '列表', exact: true }).click()
   await page.locator('[data-file-list-total="30"]').waitFor()
   await item(0).locator('[data-video-progress]').waitFor()
   assert.equal(await page.locator('[data-recent-event] [data-video-quick-preview]').count(), 0)
@@ -215,6 +278,7 @@ export async function verifyRecent(page, origin, capture) {
   await scrollToEdge(page, false)
   await page.setViewportSize(originalSize)
   await button('切换布局，当前列表').click()
+  await page.getByRole('menuitem', { name: '卡片', exact: true }).click()
   await button('下一页').click()
   await page.getByText('接上页', { exact: true }).waitFor()
   await item(30).waitFor()
@@ -364,4 +428,5 @@ export async function verifyRecent(page, origin, capture) {
   await page.locator('[data-file-list-total="30"]').waitFor()
   await item(0).locator('[data-video-progress]').waitFor()
   await capture?.('recent-verified')
+  await verifyGalleryCover(page, item(6))
 }

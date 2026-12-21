@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 112">
+  <linearGradient id="fg-unknown" x1="0" x2="0.65" y1="0" y2="1">
+  <stop stop-color="#d9dce1"/>
+  <stop offset=".65" stop-color="#adb3bf"/>
+  <stop offset="1" stop-color="#868c96"/>
+  </linearGradient>
+  <path fill="url(#fg-unknown)" d="M22 1H73L98 26V102Q98 111 89 111H23Q14 111 14 102V10Q14 1 22 1"/>
+  <path fill="#000" opacity=".08" d="M73 1L98 26V31H81Q73 31 73 22"/>
+  <path fill="#fff" fill-opacity=".6" d="M73 1L98 26H81Q73 26 73 18Z"/>
+  <circle cx="56" cy="62" r="18" fill="none" stroke="#141822" stroke-width="4"/>
+  <g fill="#141822">
+  <circle cx="47" cy="62" r="2.6"/>
+  <circle cx="56" cy="62" r="2.6"/>
+  <circle cx="65" cy="62" r="2.6"/>
+  </g>
+</svg>

@@ -353,6 +353,8 @@ async function verifyPreviewMedia(page, origin, capture) {
     video.currentTime = 0
   })
   await page.getByRole('button', { name: '向下滚动查看影片信息' }).click()
+  await movie.getByRole('tab', { name: 'JavBus', selected: true }).waitFor()
+  await movie.getByRole('tab', { name: 'JavDB', exact: true }).click()
   const comments = movie.getByRole('region', { name: '影片评论' })
   const timestamp = comments.getByRole('button', { name: '０：０１', exact: true })
   await timestamp.scrollIntoViewIfNeeded()
@@ -427,6 +429,7 @@ async function verifyPreferences(page, origin, capture) {
   await settings.getByRole('navigation', { name: '偏好设置分类' }).getByRole('button', { name: '显示与浏览', exact: true }).click()
   await settings.getByRole('combobox', { name: '加载方式', exact: true }).selectOption('pagination')
 
+  assert.equal(await settings.getByRole('region', { name: '长廊预览' }).count(), 0)
   const driveSection = settings.getByRole('region', { name: '文件浏览', exact: true })
   const officialSection = settings.getByRole('region', { name: '官方文件浏览', exact: true })
   const playerSection = settings.getByRole('region', { name: '播放页', exact: true })
@@ -445,7 +448,7 @@ async function verifyPreferences(page, origin, capture) {
     [driveSection, '文件浏览预览演员头像帮助', '根据文件夹名称预览演员头像'],
     [officialSection, '官方文件浏览预览影片资料帮助', '根据文件命名匹配影片信息\n支持：JavDB、JavBus'],
     [officialSection, '官方文件浏览预览演员头像帮助', '根据文件夹名称预览演员头像'],
-    [playerSection, '播放页展示影片信息帮助', '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。\n配置后，StashDB 和 ThePornDB 优先按番号查询。没有番号或未匹配时，再按视频指纹查询。'],
+    [playerSection, '播放页展示影片信息帮助', '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。启用 TMDB 后可按片名和年份或电影 ID 查询。\n配置后，StashDB 和 ThePornDB 优先按番号查询。没有番号或未匹配时，再按视频指纹查询。'],
   ]) {
     const helpBtn = section.getByRole('button', { name: title, exact: true })
     await helpBtn.click()
@@ -482,6 +485,57 @@ async function verifyPreferences(page, origin, capture) {
   await officialAvatarToggle.uncheck()
   await playerMovieToggle.check()
   await settings.getByRole('button', { name: '影片外部源', exact: true }).click()
+  const order = settings.getByRole('region', { name: '搜刮顺序', exact: true })
+  const handle = name => order.getByRole('button', { name: `拖动排序：${name}` })
+  const toggle = name => order.getByRole('switch', { name: `长廊使用 ${name}` })
+  await handle('JavBus').waitFor()
+  assert.doesNotMatch(await order.textContent() ?? '', /拖动手柄|自动保存/)
+  assert.match(await handle('JavBus').getAttribute('aria-description') ?? '', /Alt/)
+  for (const site of ['JavBus', 'JavDB'])
+    assert.equal(await toggle(site).isChecked(), true)
+  for (const site of ['StashDB', 'ThePornDB'])
+    assert.equal(await toggle(site).isDisabled(), true)
+
+  const originInput = settings.getByRole('region', { name: 'JavBus' }).getByRole('textbox')
+  await originInput.fill('https://draft.example.test')
+  await order.scrollIntoViewIfNeeded()
+  const first = await handle('JavBus').boundingBox()
+  const third = await handle('StashDB').boundingBox()
+  const x = first.x + first.width / 2
+  await page.mouse.move(x, first.y + first.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(x, third.y + third.height * 0.7, { steps: 10 })
+  await capture?.('gallery-sorting')
+  await page.mouse.up()
+  const firstSite = name => order.getByRole('listitem').first().getByText(name, { exact: true }).waitFor()
+  await firstSite('JavDB')
+  assert.equal(await originInput.inputValue(), 'https://draft.example.test')
+  await capture?.('gallery-sorted')
+  await page.reload()
+  await page.getByRole('button', { name: '偏好设置', exact: true }).click()
+  await settings.getByRole('button', { name: '影片外部源', exact: true }).click()
+  await firstSite('JavDB')
+  await handle('JavBus').press('Alt+ArrowUp')
+  await handle('JavBus').press('Alt+ArrowUp')
+  await firstSite('JavBus')
+  const tmdb = settings.getByRole('region', { name: 'TMDB', exact: true })
+  const token = tmdb.getByLabel('API Read Access Token', { exact: true })
+  const enabled = order.getByRole('switch', { name: '长廊和播放器使用 TMDB' })
+  assert.equal(await enabled.isDisabled(), true)
+  assert.equal(await token.getAttribute('type'), 'password')
+  assert.equal(await token.getAttribute('placeholder'), 'API Read Access Token')
+  await token.fill('mock-only')
+  await handle('TMDB').press('Alt+ArrowUp')
+  assert.equal(await token.inputValue(), 'mock-only')
+  await tmdb.getByRole('button', { name: '保存', exact: true }).click()
+  assert.equal(await token.inputValue(), '')
+  await settings.getByText('API Read Access Token 已保存。', { exact: true }).waitFor()
+  assert.equal(await enabled.isEnabled(), true)
+  assert.equal(await enabled.isChecked(), false)
+  assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes('mock-only')), false)
+  await tmdb.getByRole('button', { name: '清除 API Read Access Token', exact: true }).click()
+  await settings.getByText('API Read Access Token 已清除。', { exact: true }).waitFor()
+  assert.equal(await enabled.isDisabled(), true)
   const thePornDB = settings.getByRole('region', { name: 'ThePornDB', exact: true })
   await thePornDB.getByText('未设置 API Key。', { exact: true }).waitFor()
   assert.equal(await thePornDB.getByLabel('API Key', { exact: true }).getAttribute('type'), 'password')
@@ -530,6 +584,7 @@ async function switchDriveView(page, nextView) {
   const from = nextView === 'list' ? '卡片' : '列表'
   const to = nextView === 'list' ? '列表' : '卡片'
   await page.getByRole('button', { name: `切换布局，当前${from}`, exact: true }).click()
+  await page.getByRole('menuitem', { name: to, exact: true }).click()
   await page.getByRole('button', { name: `切换布局，当前${to}`, exact: true }).waitFor()
   await page.locator(`[data-app-drive-active="true"] [data-view-type="${nextView}"]`).first().waitFor()
 }
@@ -611,10 +666,26 @@ async function verifyMarqueeAt(page, { label, topOffset }) {
   await page.waitForFunction(() => document.querySelectorAll('[data-app-drive-active="true"] [data-ui-collection-selection-key][data-checked="true"]').length === 0)
 }
 
+async function verifyOffscreenSelection(page) {
+  const files = page.getByRole('list', { name: '文件列表', exact: true })
+  for (const offset of [420, 'bottom']) {
+    await scrollDrive(page, 0)
+    await files.getByRole('button', { name: '更多操作：示例文档 001.txt' }).focus()
+    await scrollDrive(page, offset)
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Space')
+    const checked = files.getByRole('checkbox', { checked: true })
+    assert.deepEqual(await checked.evaluateAll(inputs => inputs.map(input => input.getAttribute('aria-label'))), ['选择 示例文档 002.txt'])
+    await page.keyboard.press('Escape')
+    await checked.waitFor({ state: 'hidden' })
+  }
+}
+
 async function verifyScrolledMarquee(page) {
   await verifyMarqueeAt(page, { label: '卡片视图', topOffset: 250 })
   await switchDriveView(page, 'list')
   await verifyMarqueeAt(page, { label: '列表视图', topOffset: 200 })
+  await verifyOffscreenSelection(page)
   await switchDriveView(page, 'card')
   await scrollDrive(page, 0)
   process.stdout.write('卡片和列表视图滚动后框选通过。\n')

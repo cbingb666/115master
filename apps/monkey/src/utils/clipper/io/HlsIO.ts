@@ -103,6 +103,28 @@ export class HlsIO extends FetchIO {
     this.info = undefined
   }
 
+  async calibrateSegment(time: number, signal: AbortSignal) {
+    const target = this.readSegment(time)
+    if (target.presentationTimeline)
+      return
+    const group = this.segments.filter(segment => segment.timeline === target.timeline)
+    const timeline = await this.readPresentationTimeline(group[0], signal, true)
+    for (const segment of group)
+      segment.presentationTimeline = timeline
+  }
+
+  protected async readPlaylist(info: HlsOpenOptions, signal: AbortSignal) {
+    const response = await fetch(info.url, {
+      headers: info.headers,
+      signal,
+    })
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {})
+      throw new Error(`视频播放源加载失败（HTTP ${response.status}）`)
+    }
+    return response.text()
+  }
+
   /**
    * 获取主播放列表
    */
@@ -110,15 +132,7 @@ export class HlsIO extends FetchIO {
     if (!this.info) {
       throw new Error('info is undefined')
     }
-    const response = await fetch(this.info.url, {
-      headers: this.info.headers,
-      signal: this.controller.signal,
-    })
-    if (!response.ok) {
-      void response.body?.cancel().catch(() => {})
-      throw new Error(`视频播放源加载失败（HTTP ${response.status}）`)
-    }
-    const m3u8Text = await response.text()
+    const m3u8Text = await this.readPlaylist(this.info, this.controller.signal)
     if (!m3u8Text.trimStart().startsWith('#EXTM3U'))
       throw new Error('未获取到可用的视频播放源')
     this.controller.signal.throwIfAborted()
@@ -185,7 +199,7 @@ export class HlsIO extends FetchIO {
     }
   }
 
-  private async readPresentationTimeline(segment: Segment, signal: AbortSignal): Promise<PresentationTimeline> {
+  private async readPresentationTimeline(segment: Segment, signal: AbortSignal, stopAtFirstPts = false): Promise<PresentationTimeline> {
     const controller = new AbortController()
     const abort = () => controller.abort(signal.reason)
     signal.addEventListener('abort', abort, { once: true })
@@ -222,6 +236,8 @@ export class HlsIO extends FetchIO {
         const bytes = await Promise.race([reader.next(), interrupted])
         controller.signal.throwIfAborted()
         demuxer.push(bytes ?? new ArrayBuffer(0), { done: reader.isDoned, takeOwnership: true })
+        if (stopAtFirstPts && originTimestamp !== undefined)
+          break
       }
       if (originTimestamp === undefined)
         throw new Error('视频分片缺少有效时间戳')

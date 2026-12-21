@@ -2,6 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, InputHandle } from '@115master/ui'
 import type { ComponentPublicInstance, PropType, Ref } from 'vue'
 import type { LocationCatalog } from './locations/locationCatalog'
+import type { DriveView } from '@/gallery/useDriveView'
 import type { DriveListMode } from '@/hooks/useDriveListMode'
 import type { HistoryNav, NavSource } from '@/hooks/useDriveNav/types'
 import {
@@ -34,11 +35,13 @@ import {
   FileNewFolderButton,
   FilePath,
   FileSortSelector,
-  FileViewType,
   SORT_OPTIONS,
   SortOptions,
-  VIEW_TYPE_OPTIONS,
 } from '@/components'
+import DriveLayoutMenu from '@/components/FileViewType/DriveLayoutMenu'
+import { DRIVE_VIEWS, useGalleryView } from '@/gallery/useDriveView'
+import { useGalleryDirectory } from '@/gallery/useGalleryDirectory'
+import { useGalleryRows } from '@/gallery/useGalleryRows'
 import { useActivePreference } from '@/hooks/useActivePreference'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useDeleteAction } from '@/hooks/useDriveAction/useDeleteAction'
@@ -51,6 +54,7 @@ import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
 import { useLockFn } from '@/hooks/useLockFn'
 import { I, Icon } from '@/icons'
+import { useUserAqStore } from '@/store/userAq'
 import { actionIcon } from '@/utils/action'
 import { getFilesItemId } from '@/utils/filesItem'
 import { canPickFile } from './fileSelection'
@@ -139,7 +143,7 @@ const FileBrowserView = defineComponent({
     const scrollStyle = computed(() => headerHeight.value === undefined
       ? undefined
       : { '--file-browser-header-height': `${headerHeight.value}px` })
-    const viewType = useActivePreference<'list' | 'card'>(useStorage<'list' | 'card'>('115Master_file_browser_view_type', 'list'), () => props.active)
+    const layout = useStorage<DriveView>('115Master_file_browser_view_type', 'list')
     const menus = shallowRef(0)
     const sheets = new Set<ReturnType<typeof modal.open>>()
     let activation = 0
@@ -176,6 +180,24 @@ const FileBrowserView = defineComponent({
     const { showItemInfo } = useFileInfoAction(() => props.active, { keepPreviousVisible: () => !props.isMobile })
     const { showFeedback } = useFileFeedbackAction(() => props.active, { keepPreviousVisible: true })
     const contextmenuShow = shallowRef(false)
+    const accountStore = useUserAqStore()
+    const account = computed(() => String(accountStore.state?.data?.uid ?? ''))
+    const layoutOpen = shallowRef(false)
+    const filmOpen = shallowRef(false)
+    const list = {
+      get active() { return props.active },
+      get viewType() { return layout.value },
+      set viewType(value) { layout.value = value },
+      get items() { return explorer.items.value },
+      get loading() { return explorer.loading.value },
+      get error() { return explorer.error.value },
+      get total() { return explorer.total.value },
+      get nav() { return { area: 'browser', cid: source.cid.value } },
+      get query() { return { keyword: keyword.value } },
+    }
+    const viewType = useGalleryView(list, account, () => true, true)
+    const gallery = useGalleryDirectory(list, account, viewType, () => contextmenuShow.value || layoutOpen.value || (searchExpanded.value && keywordInput.value !== keyword.value))
+    const galleryRow = useGalleryRows(list, gallery, filmOpen)
     const contextmenuPosition = shallowRef({ x: 0, y: 0 })
     const contextmenuItem = shallowRef<Share.Entity.FilesItem | null>(null)
 
@@ -477,10 +499,10 @@ const FileBrowserView = defineComponent({
                         <FieldRow label="布局" htmlFor={false}>
                           {{
                             default: () => (
-                              <SegmentedControl<'list' | 'card', (typeof VIEW_TYPE_OPTIONS)[number]>
+                              <SegmentedControl<DriveView, (typeof DRIVE_VIEWS)[number]>
                                 aria-label="布局"
                                 class="shrink-0"
-                                options={VIEW_TYPE_OPTIONS}
+                                options={DRIVE_VIEWS}
                                 modelValue={viewType.value}
                                 onUpdate:modelValue={value => viewType.value = value}
                                 v-slots={{
@@ -506,7 +528,7 @@ const FileBrowserView = defineComponent({
     }
 
     function handleClickItem(data: Share.Entity.FilesItem) {
-      if (!props.active)
+      if (!props.active || !explorer.items.value.includes(data))
         return
       if (data.fc === 0)
         nav.push(data.cid)
@@ -705,11 +727,7 @@ const FileBrowserView = defineComponent({
                             order={explorer.order.value || 'user_ptime'}
                             onSort={handleSort}
                           />
-                          <FileViewType
-                            variant="ghost"
-                            value={viewType.value}
-                            onUpdateValue={(e: 'list' | 'card') => viewType.value = e}
-                          />
+                          <DriveLayoutMenu active={props.active} value={viewType.value} onUpdateValue={value => viewType.value = value} onOpenChange={open => layoutOpen.value = open} />
                         </div>
                       )
                 )}
@@ -730,7 +748,8 @@ const FileBrowserView = defineComponent({
           data-ui-scrollbar-scroll-only=""
         >
           <FileList
-            active={props.active}
+            active={props.active && !filmOpen.value}
+            onViewport={gallery.onViewport}
             items={explorer.items.value}
             getScrollElement={getScrollElement}
             viewType={viewType.value}
@@ -780,12 +799,14 @@ const FileBrowserView = defineComponent({
                   class={['data-[view-type=list]:px-6', disabledFile(item) && 'opacity-45']}
                   aria-disabled={disabledFile(item) || undefined}
                   aria-label={disabledFile(item) ? `${item.n}，此文件格式不可选择` : undefined}
-                  key={getFilesItemId(item)}
+                  key={`${viewType.value}:${getFilesItemId(item)}`}
                   data={item}
                   keyword={keyword.value}
                   index={index}
                   setsize={explorer.items.value.length}
                   pathSelect={true}
+                  gallery={viewType.value === 'gallery' ? galleryRow(item) : undefined}
+                  videoPreviewScope={gallery.version.value}
                   disabled={disabledFile(item)}
                   viewType={viewType.value}
                   onClick={() => handleClickItem(item)}

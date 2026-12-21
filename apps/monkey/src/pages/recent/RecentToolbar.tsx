@@ -1,6 +1,7 @@
 import type { ResponsivePanelActions, ResponsivePanelTrigger } from '@115master/ui'
 import type { PropType } from 'vue'
 import type { useRecent } from './useRecent'
+import type { DriveView } from '@/gallery/useDriveView'
 import { ActionRow, Button, Dialog, FieldGroup, FieldRow, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, ResponsivePanel, SegmentedControl, Tooltip } from '@115master/ui'
 import { computed, defineComponent, inject, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -9,11 +10,12 @@ import FilePageSizeField from '@/components/FilePageSizeField'
 import { FileFilterSelector, FilterOptions } from '@/components/FileSortSelector'
 import { FAVORITE_ONLY_LABEL, getFileFilterPresentation } from '@/components/FileSortSelector/config'
 import { SortChoices } from '@/components/FileSortSelector/SortOptions'
-import { FileViewType, VIEW_TYPE_OPTIONS } from '@/components/FileViewType'
+import DriveLayoutMenu from '@/components/FileViewType/DriveLayoutMenu'
 import SearchPalette from '@/components/GlobalSearch/SearchPalette'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import LocationRefresh from '@/components/LocationCapsule/LocationRefresh'
 import { TagFilterOptions, TagFilterSelector } from '@/components/TagFilterSelector'
+import { DRIVE_VIEWS } from '@/gallery/useDriveView'
 import { useAppCompact } from '@/hooks/useAppCompact'
 import { createSearch } from '@/hooks/useGlobalSearch'
 import { I, Icon } from '@/icons'
@@ -120,7 +122,7 @@ export default defineComponent({
       onStar: (value: boolean) => starred.value = value,
     }))
     const filter = computed(() => getFileFilterPresentation({ recent: true, type: filterProps.value.value, favoriteOnly: starred.value }))
-    const updateView = (value: 'list' | 'card') => view.value = value
+    const updateView = (value: DriveView) => view.value = value
     const changeStatus = (value: string) => status.value = playbackStatus(value)
     const changeTags = (ids: string[]) => tags.value = ids
     const back = () => panel.value = 'menu'
@@ -212,10 +214,10 @@ export default defineComponent({
           {!searching.value && (
             <FieldGroup>
               <FieldRow label="布局" htmlFor={false}>
-                <SegmentedControl<'list' | 'card', (typeof VIEW_TYPE_OPTIONS)[number]>
+                <SegmentedControl<DriveView, (typeof DRIVE_VIEWS)[number]>
                   aria-label="布局"
                   class="shrink-0"
-                  options={VIEW_TYPE_OPTIONS}
+                  options={DRIVE_VIEWS}
                   modelValue={view.value}
                   onUpdate:modelValue={updateView}
                   v-slots={{
@@ -354,7 +356,7 @@ export default defineComponent({
                 <SearchPalette inline active={props.active} search={search} recentScope={local} />
               </div>
               <div class="drive-search-actions flex items-center justify-end gap-2">
-                <FileViewType value={view.value} onUpdateValue={updateView} />
+                <DriveLayoutMenu active={props.active} value={view.value} onUpdateValue={updateView} />
                 {more()}
               </div>
             </div>
@@ -438,7 +440,7 @@ export default defineComponent({
                           }}
                         </ResponsivePanel>
                       </div>
-                      <div class="hidden @[480px]:inline-flex"><FileViewType value={view.value} onUpdateValue={updateView} /></div>
+                      <div class="hidden @[480px]:inline-flex"><DriveLayoutMenu active={props.active} value={view.value} onUpdateValue={updateView} /></div>
                       <div class="@[480px]:hidden">{more()}</div>
                     </>
                   )}

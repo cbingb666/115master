@@ -62,10 +62,10 @@ function releasePointer({ handle, pointerId }: Press) {
     handle.releasePointerCapture(pointerId)
 }
 
-export function useShortcutSort(options: {
+export function useListSort(options: {
   ids: () => string[]
   expanded: Readonly<Ref<boolean>>
-  move: (sourceId: string, targetId: string) => Promise<void>
+  move: (sourceId: string, targetId: string) => void | Promise<void>
 }) {
   const list = ref<HTMLUListElement>()
   const viewport = ref<HTMLElement>()
@@ -319,13 +319,13 @@ export function useShortcutSort(options: {
     const { targetIndex, canDrop } = current.preview
     const slot = canDrop && index === targetIndex
     if (source)
-      return { source, slot, offset: current.preview.offset }
+      return { source, slot, position: targetIndex, offset: current.preview.offset }
 
     const shift = index > sourceIndex && index <= targetIndex
       ? -1
       : index < sourceIndex && index >= targetIndex ? 1 : 0
     const offset = shift ? current.slots[index + shift].top - current.slots[index].top : 0
-    return { source, slot, offset }
+    return { source, slot, position: index + shift, offset }
   }
 
   return { list, viewport, phase, row, start, move, drop, cancel }

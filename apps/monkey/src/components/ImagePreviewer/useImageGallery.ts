@@ -1,4 +1,4 @@
-import type { LightboxInstance, LightboxSlide, useModalAdapter } from '@115master/ui'
+import type { ImageLoader, ImageResource, LightboxInstance, LightboxSlide, useModalAdapter } from '@115master/ui'
 import { openLightbox } from '@115master/ui'
 import { onBeforeUnmount } from 'vue'
 
@@ -14,14 +14,37 @@ export function useImageGallery(options: {
     instance?.destroy()
   }
 
-  function open(images: GalleryImage[], startIndex: number, target: EventTarget | null) {
+  function open(images: GalleryImage[], startIndex: number, target: EventTarget | null, loader?: ImageLoader) {
     if (!images[startIndex] || !(target instanceof HTMLElement))
       return
 
     destroy()
     const zoomFrom = options.zoomFromThumbnail ? target.querySelector('img') ?? undefined : undefined
     let opened: LightboxInstance | undefined
-    openLightbox(images.map(image => ({ ...image, kind: 'image' })), {
+    const resources = new Map<string, ImageResource>()
+    function slide(image: GalleryImage): LightboxSlide {
+      if (!loader)
+        return { ...image, kind: 'image' }
+      return {
+        kind: 'image',
+        alt: image.alt,
+        src: '',
+        async originalSrc(signal) {
+          const cached = resources.get(image.src)
+          if (cached)
+            return cached.src
+          const resource = await loader.load(image.src, signal)
+          if (signal.aborted) {
+            resource.dispose?.()
+            return
+          }
+          resources.set(image.src, resource)
+          return resource.src
+        },
+      }
+    }
+    openLightbox(images.map(slide), {
+      thumbnails: !loader,
       startIndex,
       trigger: target,
       zoomFrom,
@@ -32,6 +55,7 @@ export function useImageGallery(options: {
         options.modal?.open({ close: () => api.close(), element: api.element })
       },
       onDestroy() {
+        resources.forEach(resource => resource.dispose?.())
         if (instance === opened) {
           instance = undefined
           options.modal?.settle()

@@ -2,6 +2,8 @@
 import type { Ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, shallowRef } from 'vue'
+import { createGalleryScheduler } from '@/gallery/media'
+import * as frames from '@/gallery/media/frames'
 import { clearHistoryAccount } from '@/pages/video/data/historyAccount'
 import { clearVideoSourceRequests } from '@/pages/video/data/videoSourceRequests'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
@@ -75,6 +77,7 @@ function mockCoverFrames() {
 
 function mount(id = 'synthetic-video', reuseWhileScrolling = false, options: {
   scrollTarget?: HTMLElement
+  mode?: Ref<'visible' | 'ahead' | 'cache' | 'off'>
   scrolling?: Ref<boolean>
   visibility?: Ref<boolean>
   coverNum?: number
@@ -127,6 +130,34 @@ afterEach(async () => {
 })
 
 describe('封面加载的网络等待与任务生命周期', () => {
+  it('space 慢滑可以取流，预取转可见不中断，反向移出立即取消', async () => {
+    const mode = shallowRef<'visible' | 'ahead' | 'off'>('ahead')
+    mount('space', true, { mode, scrolling: shallowRef(true), visibility: shallowRef(false) })
+    await flush()
+    expect(pending).toHaveLength(1)
+    mode.value = 'visible'
+    await flush()
+    expect(pending[0].signal.aborted).toBe(false)
+    expect(pending).toHaveLength(1)
+    mode.value = 'off'
+    await flush()
+    expect(pending[0].signal.aborted).toBe(true)
+  })
+
+  it('space 可见项在预取之前拿到空闲名额，排队期间升为可见也生效', async () => {
+    const modes = Array.from({ length: 6 }, (_, i) => shallowRef<'visible' | 'ahead'>(i < 2 ? 'ahead' : 'visible'))
+    modes.forEach((mode, i) => mount(`item${i}`, true, { mode }))
+    await flush()
+    expect(pending.map(request => request.url)).toEqual([2, 3, 4].map(i => expect.stringContaining(`item${i}`)))
+    modes[1].value = 'visible'
+    pending[0].resolve(html())
+    await flush()
+    expect(pending[3].url).toContain('item5')
+    pending[1].resolve(html())
+    await flush()
+    expect(pending[4].url).toContain('item1')
+  })
+
   it('滚动中挂载的文件复用列表可见性，停下后只为仍可见的文件请求封面', async () => {
     const scrolling = shallowRef(true)
     const first = mount('passed', true, { visibility: shallowRef(true), scrolling })
@@ -637,4 +668,58 @@ describe('封面加载的网络等待与任务生命周期', () => {
     expect(pending).toHaveLength(3)
     expect(pending.some(request => request.url.includes('unmounted'))).toBe(false)
   })
+})
+
+it('缓存读失败或数据损坏时回退取流', async () => {
+  environment.cacheGet.mockRejectedValueOnce(new Error('read')).mockResolvedValueOnce({ value: { blob: 'bad' } })
+  mount('read-error').visible.value = true
+  mount('corrupt').visible.value = true
+  await flush()
+  expect(pending).toHaveLength(2)
+})
+
+it('卡片与长廊双向复用同一文件的首帧，按请求秒数查找并交付实际秒数', async () => {
+  mockCoverFrames()
+  const disk = new Map()
+  environment.cacheGet.mockImplementation(async key => disk.get(key))
+  environment.cacheSet.mockImplementation(async (key, value) => disk.set(key, { value }))
+  mount('card').visible.value = true
+  await flush()
+  pending[0].resolve(master())
+  await flush()
+  pending[1].resolve(media())
+  await flush()
+
+  const capture = vi.fn(async (time: number) => ({
+    frameTime: time,
+    seekTime: time,
+    width: 320,
+    height: 180,
+    blob: new Blob([new Uint8Array(time)]),
+  }))
+  vi.spyOn(frames, 'fingerprint').mockImplementation(async blob => String(blob.size))
+  vi.spyOn(frames, 'openFrames').mockResolvedValue({ duration: 100, capture, close() {} })
+  const scheduler = createGalleryScheduler({ sourceUrl: id => id, update() {} })
+  try {
+    for (const sha1 of ['card', 'gallery']) {
+      scheduler.viewport({
+        scope: sha1,
+        rows: [{ id: sha1, version: '1', hasCover: false, sha1, pickCode: 'video', duration: 120 }],
+        height: 400,
+        paused: false,
+        scrolling: false,
+      })
+      await vi.advanceTimersByTimeAsync(150)
+    }
+    expect(capture.mock.calls.map(([time]) => time)).toEqual([35, 50, 65, 80, 20, 35, 50, 65, 80])
+  }
+  finally {
+    scheduler.dispose()
+  }
+
+  const card = mount('gallery')
+  card.visible.value = true
+  await flush()
+  expect(card.videoCover.state[0]).toMatchObject({ frameTime: 20, seekTime: 24 })
+  expect(pending).toHaveLength(2)
 })

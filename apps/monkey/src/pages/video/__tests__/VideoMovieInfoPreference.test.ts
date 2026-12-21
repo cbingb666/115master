@@ -3,13 +3,17 @@
 import type { useDataMovieInfo } from '../data/useDataMovieInfo'
 import type { JavInfo } from '@/utils/jav/jav'
 import { createModalService, ModalHost, PopupHost } from '@115master/ui'
-import { createPinia } from 'pinia'
+import { createPinia, disposePinia } from 'pinia'
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick, shallowRef } from 'vue'
+import { createApp, h, nextTick, reactive, shallowRef } from 'vue'
+import { useGallerySettings } from '@/gallery/preferences'
+import { key, movieSourceOrderKey, policy, tmdbAccessKey } from '@/gallery/preferences/order'
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import { DEFAULT_STASHDB_CONFIG } from '@/preferences/stashDB'
 import { saveThePornDB } from '@/preferences/thePornDB'
+import { saveTmdb, tmdbConfigId } from '@/preferences/tmdb'
 import { JAV_SOURCE } from '@/utils/jav/jav'
+import { GMRequestInstance } from '@/utils/request/gmRequest'
 import { userSettings } from '@/utils/userSettings'
 
 const mocks = vi.hoisted(() => ({
@@ -28,6 +32,9 @@ const mocks = vi.hoisted(() => ({
   thePornDB: vi.fn(),
   switchVideo: (_pickCode: string, _fileName: string) => {},
 }))
+
+const user = reactive({ state: { data: { uid: '101' } } })
+vi.mock('@/store/userAq', () => ({ useUserAqStore: () => user }))
 
 let movieInfo: ReturnType<typeof useDataMovieInfo>
 const playerControlsVisible = shallowRef(true)
@@ -260,6 +267,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   clearVideoSourceRequests()
   localStorage.clear()
+  user.state.data.uid = '101'
+  localStorage.setItem(key('101'), JSON.stringify({ policy, order: ['JavDB', 'JavBus'], preferences: { sites: [] } }))
   stateHolder.fileNames.clear()
   stateHolder.fileNames.set('pc-a', 'ABC-123 sample.mp4')
   stateHolder.fileNames.set('pc-b', 'DEF-456 next.mp4')
@@ -282,6 +291,7 @@ beforeEach(() => {
 
 afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
+  saveTmdb(tmdbConfigId(), '')
   document.body.replaceChildren()
   userSettings.saveStashDB(stashConfig, DEFAULT_STASHDB_CONFIG)
   saveThePornDB(thePornDBConfig, { apiKey: '' })
@@ -303,7 +313,12 @@ function mountVideoPage() {
       default: () => h(ModalHost, { service }, { default: () => h(VideoPage) }),
     }),
   })
-  app.use(createPinia())
+  const pinia = createPinia()
+  app.use(pinia)
+  const settings = useGallerySettings(pinia)
+  app.provide(movieSourceOrderKey, () => settings.order)
+  app.provide(tmdbAccessKey, () => settings.permission.preferences.sites.find(site => site.name === 'TMDB')?.configId)
+  app.onUnmount(() => disposePinia(pinia))
   app.mount(root)
   apps.push(app)
   return root
@@ -316,6 +331,28 @@ function movieSource(label: string) {
 }
 
 describe('video page movie info preference gating', () => {
+  it('按账号排列可用来源，长廊全关仍并行查双站，重排复用结果且不预查资料库', async () => {
+    userSettings.value.showPlayerMovieInfo = true
+    userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, stashConfig)
+    saveThePornDB({ apiKey: '' }, thePornDBConfig)
+    mountVideoPage()
+    await vi.waitFor(() => expect(mocks.javBusGetInfo).toHaveBeenCalledOnce())
+    const settings = useGallerySettings()
+    const labels = () => movieInfo.sources.map(source => source.label)
+    expect(labels()).toEqual(['JavDB', 'JavBus', 'StashDB', 'ThePornDB'])
+    expect(settings.apply([], settings.permission.revision, ['ThePornDB', 'JavBus', 'StashDB', 'JavDB'])).toBe(true)
+    expect(labels()).toEqual(['ThePornDB', 'JavBus', 'StashDB', 'JavDB'])
+    user.state.data.uid = '102'
+    expect(labels()).toEqual(['JavBus', 'JavDB', 'StashDB', 'ThePornDB'])
+    user.state.data.uid = '101'
+    expect(labels()).toEqual(['ThePornDB', 'JavBus', 'StashDB', 'JavDB'])
+    expect(mocks.javDBGetInfo).toHaveBeenCalledOnce()
+    expect(mocks.javBusGetInfo).toHaveBeenCalledOnce()
+    expect(mocks.stashByCode).not.toHaveBeenCalled()
+    expect(mocks.thePornDBByCode).not.toHaveBeenCalled()
+    expect(mocks.hash).not.toHaveBeenCalled()
+  })
+
   it('replaces results with the saved origin while the video stays open', async () => {
     const stale = deferred<JavInfo | undefined>()
     const dbOrigin = 'https://db.example.test'
@@ -700,4 +737,35 @@ describe('video page movie info preference gating', () => {
     await nextTick()
     expect(root.querySelector('[data-movie-info-panel]')).toBeNull()
   })
+})
+
+it('播放器复用账号 TMDB 授权，普通片名延迟加载且重排不重复查询', async () => {
+  stateHolder.fileNames.set('pc-a', '雾港来信 (2024).mp4')
+  userSettings.value.showPlayerMovieInfo = true
+  saveTmdb(undefined, 'mock-only')
+  const film = { id: 42, title: '雾港来信', release_date: '2024-05-11' }
+  const request = vi.spyOn(GMRequestInstance, 'request')
+    .mockResolvedValueOnce(Response.json({ results: [film] }))
+    .mockResolvedValueOnce(Response.json(film))
+  try {
+    mountVideoPage()
+    const settings = useGallerySettings()
+    await vi.waitFor(() => expect(stateHolder.fileState.file_name).toContain('雾港来信'))
+    expect(movieInfo.sources.some(source => source.label === 'TMDB')).toBe(false)
+    settings.apply(settings.available, settings.permission.revision, ['TMDB'])
+    await vi.waitFor(() => expect(movieInfo.sources[0]?.label).toBe('TMDB'))
+    expect(request).not.toHaveBeenCalled()
+    await movieSource('TMDB').load()
+    expect(movieSource('TMDB').state.value?.title).toBe('雾港来信')
+    settings.apply(settings.available, settings.permission.revision, ['JavDB'])
+    await movieSource('TMDB').load()
+    expect(request.mock.calls.map(([url]) => new URL(url).pathname)).toEqual(['/3/search/movie', '/3/movie/42'])
+    settings.apply([], settings.permission.revision)
+    expect(movieInfo.sources).toHaveLength(0)
+    expect(mocks.javBusGetInfo).not.toHaveBeenCalled()
+    expect(mocks.hash).not.toHaveBeenCalled()
+  }
+  finally {
+    request.mockRestore()
+  }
 })

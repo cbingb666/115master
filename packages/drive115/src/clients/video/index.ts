@@ -1,4 +1,4 @@
-export { VideoApiClient } from './client.ts'
+export { parseM3u8Response, VideoApiClient } from './client.ts'
 export * as CONSTANT from './constant.ts'
 export type * as Model from './model.ts'
 export type * as Req from './req.ts'

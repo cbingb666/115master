@@ -1,6 +1,7 @@
 import type { FileItemModBase, FileListMod } from './FileItemMod/base'
 import type { FileItemAttributes, FileListType, ItemInfo } from '@/pages/home/types'
 import { movieCode, time } from '@115master/utils'
+import { withoutTmdbId } from '@/utils/tmdbQuery'
 
 /**
  * 文件列表 Item 修改加载器
@@ -73,7 +74,7 @@ export class FileItemModLoader {
   /** 获取番号 */
   private avNumber(title: string): ItemInfo['avNumber'] {
     try {
-      return movieCode.getAvNumber(title)
+      return movieCode.getAvNumber(withoutTmdbId(title))
     }
     catch {
       return null

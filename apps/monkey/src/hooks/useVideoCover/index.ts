@@ -1,23 +1,18 @@
 import type { Ref, ShallowRef } from 'vue'
 import type { VideoCoverLease } from './memory'
+import type { CoverMode } from '@/components/FileList/scrolling'
 import type { Segment } from '@/utils/clipper/io/HlsIO'
 import { Core } from '@115master/drive115'
-import { image as imageUtil } from '@115master/utils'
 import { useDebounceFn, useElementVisibility, useEventListener, useThrottleFn } from '@vueuse/core'
-import { computed, onUnmounted, reactive, shallowRef, watch } from 'vue'
+import { computed, nextTick, onUnmounted, reactive, shallowRef, watch } from 'vue'
 import { historySessionSignal } from '@/pages/video/data/historyAccount'
 import { hlsSourceRequests } from '@/pages/video/data/videoSourceRequests'
-import { videoCoverCache } from '@/utils/cache'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
 import { drive115 } from '@/utils/drive115Instance'
 import { createScheduler } from '@/utils/scheduler'
+import { calculateVideoCoverTimes, getVideoCoversFromCache, saveVideoCover } from './cache'
+import { generateVideoCoverRaw } from './encode'
 import { clearRecentVideoCovers, createVideoCoverResource, getCoverCacheGeneration, getRecentVideoCover } from './memory'
-
-/** 最大宽度 */
-const MAX_WIDTH = 1280
-
-/** 最大高度 */
-const MAX_HEIGHT = 1280
 
 /** 播放源检查不与分片下载、解码共用并发名额。 */
 const videoSourceScheduler = createScheduler(3)
@@ -80,6 +75,7 @@ export interface SmartLoadConfig {
   /** 文件项与封面共享可见性，整张列表共享滚动状态。 */
   visibility?: Readonly<Ref<boolean>>
   scrolling?: Readonly<Ref<boolean>>
+  mode?: Readonly<Ref<CoverMode>>
   /** 额外的可见性条件（如父容器可见性） */
   additionalVisible?: Ref<boolean>
   /** 滚动容器（用于优化可见性检测和滚动防抖） */
@@ -110,86 +106,6 @@ type CoverJobRequest = ReturnType<typeof getCoverRequest> & {
   generation: number
   refresh: boolean
   cached: Map<number, VideoCoverRaw>
-}
-
-/**
- * 获取缓存键
- */
-const getCacheKey = (sha1: string, time: number): string => `${sha1}_${time}`
-
-/**
- * 计算视频封面时间点
- * @param duration 视频时长
- * @param coverNum 封面数量
- * @returns 视频封面时间点数组
- */
-function calculateVideoCoverTimes(duration: number, coverNum: number): number[] {
-  /** 偏移量 */
-  const offset = duration / 5
-  /** 获取最小时间 */
-  const minTime = offset
-  /** 获取最大时间 */
-  const maxTime = duration - offset
-  /** 范围 */
-  const range = maxTime - minTime
-
-  // 计算时间
-  return Array.from({ length: coverNum }, (_, i) =>
-    Math.floor(minTime + (range / coverNum) * i))
-}
-
-/**
- * 生成单个视频封面原始数据
- */
-async function generateVideoCoverRaw(clipper: M3U8ClipperNew, time: number, signal: AbortSignal): Promise<VideoCoverRaw> {
-  const result = await clipper.seek(time, true, 1, undefined, signal)
-  if (!result)
-    throw new Error('未能提取视频封面')
-
-  let bitmap: ImageBitmap | undefined
-  try {
-    signal.throwIfAborted()
-    const resize = imageUtil.resize(
-      result.videoFrame.displayWidth,
-      result.videoFrame.displayHeight,
-      MAX_WIDTH,
-      MAX_HEIGHT,
-    )
-    const canvas = new OffscreenCanvas(resize.width, resize.height)
-    const ctx = canvas.getContext('2d')
-    if (!ctx)
-      throw new Error('无法绘制视频封面')
-
-    bitmap = await createImageBitmap(result.videoFrame, {
-      resizeQuality: 'pixelated',
-      resizeWidth: resize.width,
-      resizeHeight: resize.height,
-    })
-    signal.throwIfAborted()
-    ctx.drawImage(bitmap, 0, 0, resize.width, resize.height)
-    const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 0.9 })
-    signal.throwIfAborted()
-    return { blob, width: resize.width, height: resize.height, frameTime: result.frameTime, seekTime: time }
-  }
-  finally {
-    bitmap?.close()
-    result.videoFrame.close()
-  }
-}
-
-/**
- * 从缓存获取视频封面
- */
-async function getVideoCoversFromCache(sha1: string, times: number[]) {
-  const cached = new Map<number, VideoCoverRaw>()
-  if (sha1) {
-    await Promise.all(Array.from(new Set(times), async (time) => {
-      const cache = await videoCoverCache.get(getCacheKey(sha1, time))
-      if (cache)
-        cached.set(time, cache.value)
-    }))
-  }
-  return cached
 }
 
 /** 超时会中止底层请求，计时覆盖响应体读取；排队时间不计入。 */
@@ -308,6 +224,7 @@ interface CoverJob {
   controller: AbortController
   loading: ShallowRef<boolean>
   promise: Promise<ReturnType<typeof createVideoCoverResource>>
+  background?: () => boolean
   users: number
   keepInMemory: boolean
   cancelTimer?: ReturnType<typeof setTimeout>
@@ -349,7 +266,7 @@ async function runCoverJob(key: string, job: CoverJob) {
       signal.throwIfAborted()
       job.loading.value = true
       return withCoverTimeout(requestSignal => getCoverSource(pickCode, requestSignal), signal)
-    }, signal)
+    }, signal, job.background)
 
     signal.throwIfAborted()
     job.loading.value = false
@@ -365,16 +282,13 @@ async function runCoverJob(key: string, job: CoverJob) {
       signal.throwIfAborted()
       job.loading.value = true
       return getVideoCover(url, missing, signal)
-    }, signal)
+    }, signal, job.background)
     signal.throwIfAborted()
 
     const { sha1, resourceKey } = request
     const currentCache = generation === getCoverCacheGeneration()
-    if (currentCache && sha1) {
-      void Promise.allSettled(generated.map(cover =>
-        videoCoverCache.set(getCacheKey(sha1, cover.seekTime), cover),
-      ))
-    }
+    for (const cover of generated)
+      saveVideoCover(sha1, cover, generation)
     const memoryKey = currentCache && job.keepInMemory ? resourceKey : undefined
     if (memoryKey && !refresh) {
       const recent = getRecentVideoCover(memoryKey)
@@ -447,8 +361,9 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
     rootMargin: config.rootMargin ?? '0%',
     scrollTarget: config.scrollTarget,
   })
-  const visible = computed(() => visibility.value && (config.additionalVisible?.value ?? true))
-  const scrolling = useCoverScrolling(config)
+  const { mode } = config
+  const visible = computed(() => (mode ? mode.value !== 'off' : visibility.value) && (config.additionalVisible?.value ?? true))
+  const cacheOnly = mode ? computed(() => mode.value === 'cache') : useCoverScrolling(config)
 
   function restoreCover() {
     if (reuseWhileScrolling)
@@ -487,6 +402,11 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
 
     load.promise = (async () => {
       try {
+        if (mode?.value === 'ahead') {
+          await nextTick()
+          if (activeLoad !== load)
+            return
+        }
         let key = jobKey()
         let job = coverJobs.get(key)
         const cached = !job && !refresh ? await getVideoCoversFromCache(sha1, times) : undefined
@@ -507,11 +427,12 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
 
         if (!job) {
           // 缓存读取期间也可能开始滚动，创建新任务前再检查一次。
-          if (!refresh && scrolling.value)
+          if (!refresh && cacheOnly.value)
             return
           const newJob: CoverJob = {
             controller: new AbortController(),
             loading: shallowRef(false),
+            background: mode && (() => mode.value === 'ahead'),
             users: 0,
             keepInMemory: reuseWhileScrolling,
             request: { ...currentRequest, generation, refresh, cached: cached ?? new Map() },
@@ -562,9 +483,9 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
   }
 
   restoreCover()
-  watch([visible, scrolling], ([value, moving], [wasVisible]) => {
+  watch([visible, cacheOnly], ([value, moving], [wasVisible]) => {
     if (!value)
-      cancelLoad(true)
+      cancelLoad(!mode)
     else if (!wasVisible || !moving)
       void getData()
   }, { immediate: true })
@@ -576,7 +497,7 @@ export function useSmartVideoCover(options: Ref<VideoCoverOptions>, config: Smar
   })
   onUnmounted(() => {
     disposed = true
-    reset(true)
+    reset(!mode)
   })
 
   return { videoCover, retry }

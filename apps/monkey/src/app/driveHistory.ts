@@ -1,5 +1,6 @@
 import type { InjectionKey, ShallowRef } from 'vue'
 import type { RouteLocationNormalizedLoaded, Router } from 'vue-router'
+import type { FileAnchor } from '@/components/FileList/anchor'
 import { computed, onScopeDispose, shallowRef } from 'vue'
 import { trackHistoryPosition } from './historyPosition'
 import { isSpaceRoute } from './routes'
@@ -13,6 +14,8 @@ export interface DriveEntry {
   active: ShallowRef<boolean>
   refresh: ShallowRef<number>
   restoreScrollTop?: number
+  anchor?: FileAnchor
+  strips?: Map<string, number>
 }
 
 export interface CreateDriveHistoryOptions {
@@ -24,6 +27,8 @@ interface HistoryRecord {
   route: RouteLocationNormalizedLoaded
   visitId?: number
   scrollTop: number
+  anchor?: FileAnchor
+  strips?: Map<string, number>
   entry?: DriveEntry
 }
 
@@ -60,6 +65,8 @@ export function createDriveHistory(router: Router, options: CreateDriveHistoryOp
         continue
       if (entry.restoreScrollTop && entry.restoreScrollTop > 0 && record.scrollTop === 0)
         record.scrollTop = entry.restoreScrollTop
+      record.anchor = entry.anchor
+      record.strips = entry.strips
       record.entry = undefined
     }
   }
@@ -138,6 +145,8 @@ export function createDriveHistory(router: Router, options: CreateDriveHistoryOp
         active: shallowRef(false),
         refresh: shallowRef(0),
         restoreScrollTop,
+        anchor: travelling ? record.anchor : undefined,
+        strips: travelling ? record.strips : undefined,
       }
       : undefined
     if (previous !== entry && previous)
@@ -204,6 +213,8 @@ export function createDriveHistory(router: Router, options: CreateDriveHistoryOp
         record.entry = undefined
         record.visitId = undefined
         record.scrollTop = 0
+        record.anchor = undefined
+        record.strips = undefined
       }
     }
     lru.clear()

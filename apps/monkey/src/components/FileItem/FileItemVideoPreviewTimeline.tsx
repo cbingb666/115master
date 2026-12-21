@@ -5,6 +5,7 @@ import type { EffectScope, PropType } from 'vue'
 import { useProgressBar } from '@115master/player-features'
 import { ProgressTrack, TimelinePreview, TimelineSlider } from '@115master/player-ui'
 import { format } from '@115master/utils'
+import { useEventListener } from '@vueuse/core'
 import { computed, defineComponent, effectScope, onBeforeUnmount, shallowRef, watch } from 'vue'
 import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { usePlaybackThumbnails } from '@/hooks/videoThumbnails/usePlaybackThumbnails'
@@ -21,6 +22,7 @@ interface ThumbnailSampler {
 export default defineComponent({
   name: 'FileItemVideoPreviewTimeline',
   props: {
+    gallery: Boolean,
     pickCode: { type: String, required: true },
     filename: { type: String, required: true },
     previewHost: Object as PropType<HTMLElement>,
@@ -108,6 +110,10 @@ export default defineComponent({
     const hoverPreview = computed(() => previewVisible.value && !timeline.isPositionPending.value)
     const fraction = computed(() => Math.min(1, (hoverPreview.value ? previewPosition.value : timeline.displayedProgress.value) / 100))
 
+    useEventListener(timeline.progressBarWrapperRef, 'touchmove', (event) => {
+      if (timeline.isDragging.value && event.touches.length === 1 && event.cancelable)
+        event.preventDefault()
+    }, { passive: false })
     watch(preview, timeline.setThumbnailRef, { flush: 'sync' })
     watch(timeline.isPositionPending, pending => emit('positionPendingChange', pending), { flush: 'sync' })
     watch([() => props.entryPointer, timeline.progressBarWrapperRef], ([entry, element]) => {
@@ -138,17 +144,24 @@ export default defineComponent({
           <span
             aria-hidden="true"
             class={[
-              'pointer-events-none absolute inset-x-0 rounded-full group-has-[:focus-visible]/seek:outline-2 group-has-[:focus-visible]/seek:outline-offset-1 group-has-[:focus-visible]/seek:outline-current',
-              previewVisible.value
-                ? 'bottom-2 h-1'
-                : 'bottom-0 h-0.5 group-has-[:focus-visible]/seek:bottom-2 group-has-[:focus-visible]/seek:h-1',
+              'pointer-events-none absolute inset-x-0 group-has-[:focus-visible]/seek:outline-2 group-has-[:focus-visible]/seek:outline-offset-1 group-has-[:focus-visible]/seek:outline-current',
+              previewVisible.value ? 'h-1' : 'h-0.5 group-has-[:focus-visible]/seek:h-1',
+              props.gallery
+                ? 'bottom-(--gallery-cover-radius)'
+                : ['rounded-full', previewVisible.value ? 'bottom-2' : 'bottom-0 group-has-[:focus-visible]/seek:bottom-2'],
             ]}
           >
-            <ProgressTrack layout="card" fraction={fraction.value} pending={timeline.isPositionPending.value || hoverPreview.value} />
+            <ProgressTrack layout={props.gallery ? 'gallery' : 'card'} fraction={fraction.value} pending={timeline.isPositionPending.value || hoverPreview.value} />
           </span>
         </TimelineSlider>
         {!previewVisible.value && (
-          <span aria-hidden="true" class="ui-surface-overlay rounded-field pointer-events-none absolute right-2 bottom-2 px-1.5 py-0.5 text-xs leading-tight tabular-nums">
+          <span
+            aria-hidden="true"
+            class={[
+              'ui-surface-overlay rounded-field pointer-events-none absolute right-2 px-1.5 py-0.5 text-xs leading-tight tabular-nums',
+              props.gallery ? 'bottom-[calc(var(--gallery-cover-radius)+0.5rem)]' : 'bottom-2',
+            ]}
+          >
             {format.durationFromSeconds(Math.ceil(Math.max(0, props.duration - (props.core?.currentTime ?? 0))))}
           </span>
         )}

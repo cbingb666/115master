@@ -293,11 +293,11 @@ function createRuntime(options: ModalServiceOptions): ModalRuntime {
   }
 
   function finish(entry: DialogEntry, reason: DialogCloseReason, immediate = false) {
-    if (entry.done || entry.closing)
+    if (entry.done || (entry.closing && reason !== 'destroy'))
       return
 
     entry.closing = true
-    entry.outcome = { reason }
+    entry.outcome ??= { reason }
     entry.open = false
 
     if (!immediate && entry.opened)

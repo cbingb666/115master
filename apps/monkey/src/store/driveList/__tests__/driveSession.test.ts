@@ -5,9 +5,10 @@ import type { Pinia } from 'pinia'
 import { useStorage } from '@vueuse/core'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { effectScope, nextTick } from 'vue'
+import { effectScope, nextTick, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createDriveHistory } from '@/app/driveHistory'
+import { useDriveView } from '@/gallery/useDriveView'
 import { useDriveListMode } from '@/hooks/useDriveListMode'
 import { useFilePageSize } from '@/hooks/useFilePageSize'
 import { historyAccount, historyProgress } from '@/pages/video/data/historyAccount'
@@ -263,7 +264,7 @@ it('第三页调整每页数量时只加载一次新的第一页，并同步地�
   )
 })
 
-it('当前访问响应设置变更，历史访问返回时保持自己的偏好', async () => {
+it('返回缓存页同步最新布局，分页和加载模式保留原值', async () => {
   const { store, router, scope } = await setup('/drive/42')
   const settings = scope.run(() => ({
     mode: useDriveListMode(),
@@ -299,7 +300,7 @@ it('当前访问响应设置变更，历史访问返回时保持自己的偏好'
   expect(store.active).toBe(true)
   expect(store.mode).toBe('infinite')
   expect(store.query.size).toBe(5)
-  expect(store.viewType).toBe('list')
+  expect(store.viewType).toBe('card')
   expect(drive115.file.getFilesWithFallback).toHaveBeenCalledTimes(requests)
 })
 
@@ -430,4 +431,53 @@ it.each(['播放', '看完', '其他账号', '撤销'] as const)('从播放器�
   await nextTick()
   expect(store.items[0]?.current_time).toBe(mode === '播放' ? 35 : mode === '看完' ? 100 : 0)
   expect(drive115.file.getFilesWithFallback).not.toHaveBeenCalled()
+})
+
+it('主界面共享三种布局，标签页回退不改写长廊', async () => {
+  const { scope, store, router } = await setup('/drive/42?type=4&star=1')
+  const account = ref('a')
+  const { viewType } = scope.run(() => useDriveView(store, account))!
+  expect(viewType.value).toBe('card')
+  viewType.value = 'list'
+  viewType.value = 'gallery'
+  await nextTick()
+  expect(localStorage.getItem('115Master_drive_view_type')).toBe('gallery')
+  await router.replace('/drive/42?tags=tag')
+  expect(viewType.value).toBe('card')
+  viewType.value = 'gallery'
+  expect(viewType.value).toBe('card')
+  await router.replace('/drive/42')
+  expect(viewType.value).toBe('gallery')
+  viewType.value = 'card'
+  expect(viewType.value).toBe('card')
+})
+
+it('同名同 ID 更新只替换选中对象，新到项不跟选', async () => {
+  const { store } = await setup('/drive/42')
+  const first = store.items[0]!
+  store.selection.selectAll(store.items)
+  vi.mocked(drive115.file.getFilesWithFallback).mockResolvedValue(files([
+    { ...first, score: 4 },
+    { ...first, fc: 1, fid: '2', n: '文件二' } as Share.Entity.FileItem,
+  ], 20))
+  await store.refresh()
+  expect(store.selection.values).toEqual([store.items[0]])
+  expect(store.selection.has(first)).toBe(false)
+})
+
+it.each(['/drive/star', '/drive/search/0?keyword=示例'])('%s 迁移旧分区选择，切回列表后不会复活长廊', async (path) => {
+  const { scope, store } = await setup(path)
+  const account = ref('demo')
+  localStorage.setItem('115Master_recent_gallery_demo', '1')
+  localStorage.setItem('115Master_search_gallery_demo', '1')
+  localStorage.setItem('115Master_file_browser_gallery_demo', '1')
+  const { viewType } = scope.run(() => useDriveView(store, account))!
+  expect(viewType.value).toBe('gallery')
+  expect(localStorage.getItem('115Master_recent_gallery_demo')).toBeNull()
+  expect(localStorage.getItem('115Master_search_gallery_demo')).toBeNull()
+  expect(localStorage.getItem('115Master_file_browser_gallery_demo')).toBe('1')
+  viewType.value = 'list'
+  account.value = 'other'
+  account.value = 'demo'
+  expect(viewType.value).toBe('list')
 })

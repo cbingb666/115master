@@ -14,6 +14,7 @@ import { useRouter } from 'vue-router'
 import { driveHistoryKey } from '@/app/driveHistory'
 import { useSiderFileActions } from '@/app/DriveLayout'
 import { setDrivePreviewPresence } from '@/app/drivePreview'
+import { galleryHeader } from '@/app/galleryHeader'
 import { useAppModal } from '@/app/modal'
 import { warmVideoPage } from '@/app/routes'
 import { useSpaceReady } from '@/app/spaceReady'
@@ -39,11 +40,15 @@ import {
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
 import FilePageSizeField from '@/components/FilePageSizeField'
 import { FAVORITE_ONLY_LABEL, getFileFilterPresentation } from '@/components/FileSortSelector/config'
+import DriveLayoutMenu from '@/components/FileViewType/DriveLayoutMenu'
 import SearchPalette from '@/components/GlobalSearch/SearchPalette'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import LocationRefresh from '@/components/LocationCapsule/LocationRefresh'
 import UploadDropzone from '@/components/Uploads/UploadDropzone'
 import { ALL_FILES_LABEL, PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
+import { basicView, DRIVE_VIEWS, useDriveView } from '@/gallery/useDriveView'
+import { useGalleryDirectory } from '@/gallery/useGalleryDirectory'
+import { useGalleryRows } from '@/gallery/useGalleryRows'
 import { useActressAvatar } from '@/hooks/useActressAvatar'
 import { useAppCompact } from '@/hooks/useAppCompact'
 import { useDriveAction } from '@/hooks/useDriveAction'
@@ -53,10 +58,12 @@ import { createSearch, useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { useRestoreDriveScroll } from '@/hooks/useRestoreDriveScroll'
 import { I, Icon } from '@/icons'
 import { locateMovedFile } from '@/pages/recent/folder'
+import { historySessionSignal } from '@/pages/video/data/historyAccount'
 import { subtitleSourceLabel } from '@/pages/video/data/subtitleSourceLabel'
 import { prepareVideoIntent } from '@/pages/video/data/videoOpenIntent'
 import { useDriveStore } from '@/store/driveList'
 import { useShortcutStore } from '@/store/shortcutList'
+import { useUserAqStore } from '@/store/userAq'
 import { isActivelyTranscoding } from '@/transcode'
 import { splitDestinationPath } from '@/uploads/destination'
 import { dropped } from '@/uploads/entries'
@@ -245,21 +252,42 @@ const Drive = defineComponent({
     const compact = useAppCompact()
     const short = useShortViewport()
     const searchTooltip = `搜索 (${navigator.platform.includes('Mac') ? '⌘K' : 'Ctrl+K'})`
-    const viewType = computed({
-      get: () => store.viewType,
-      set: (value: 'list' | 'card') => store.viewType = value,
-    })
-    const more = ref<'filter' | 'menu' | 'sort' | 'tags'>('menu')
+    const user = useUserAqStore()
+    const account = computed(() => String(user.state?.data?.uid ?? ''))
+    const { viewType, ordinary, available } = useDriveView(store, account)
+    const currentView = computed(() => DRIVE_VIEWS.find(option => option.value === viewType.value)!)
+    const layoutOpen = shallowRef(false)
+    const taskHost = shallowRef<HTMLElement>()
+    const siderHost = shallowRef<HTMLElement>()
+    const mobileGallery = computed(() => store.active && compact.value && viewType.value === 'gallery')
+    watch([taskHost, siderHost, () => store.active && viewType.value === 'gallery'], ([task, sider, active], _, cleanup) => {
+      if (!active)
+        return
+      const host = { task, sider }
+      galleryHeader.value = host
+      cleanup(() => {
+        if (galleryHeader.value === host)
+          galleryHeader.value = undefined
+      })
+    }, { flush: 'post', immediate: true })
+    function renderTaskHost() {
+      return mobileGallery.value && <div ref={taskHost} />
+    }
+    function renderSiderHost() {
+      return mobileGallery.value && <div ref={siderHost} class="shrink-0" />
+    }
+    const more = ref<'filter' | 'menu' | 'sort' | 'tags' | 'layout'>('menu')
     const moreOpen = ref(false)
     const tagDraft = ref<string[]>([])
     const moreTitle = computed(() => ({
+      layout: '切换布局',
       filter: '筛选',
       menu: '更多操作',
       sort: '排序',
       tags: '标签筛选',
     })[more.value])
     const items = computed(() => store.items)
-    watch(() => store.active && !store.loading && items.value.some(item => item.iv === 1), (ready, _, cleanup) => {
+    watch(() => store.active && !user.isLoading && viewType.value !== 'gallery' && !store.loading && items.value.some(item => item.iv === 1), (ready, _, cleanup) => {
       if (!ready || document.hidden)
         return
       if (typeof window.requestIdleCallback === 'function') {
@@ -294,10 +322,36 @@ const Drive = defineComponent({
         return
       return path.value[path.value.length - 2]?.cid
     })
+    const toast = useToast()
     const action = useDriveAction()
+    async function reviewMove(files: Share.Entity.FilesItem[], destination?: string) {
+      const uid = account.value
+      if (!uid) {
+        toast.error('请先确认当前账号')
+        return false
+      }
+      const origin = store.nav.cid
+      const commit = store.beginMove()
+      const names = new Map(files.map(file => [getFilesItemId(file), file.n]))
+      const session = new AbortController()
+      const stop = watch([account, historySessionSignal], () => session.abort(), { flush: 'sync' })
+      const sameAccount = () => !session.signal.aborted && uid === account.value
+      const result = await action.reviewMove({
+        signal: session.signal,
+        current: () => sameAccount() && store.active && store.nav.cid === origin && viewType.value === 'gallery'
+          && items.value.filter(file => names.get(getFilesItemId(file)) === file.n).length === names.size,
+      }, origin, files, destination).finally(stop)
+      if (!sameAccount() || !result?.items.length)
+        return false
+      await commit(result.items.map(item => ({ id: getFilesItemId(item), destination: result.pid })))
+      return result.items.length === files.length
+    }
+
     let leaveSelectMode: () => void = () => {}
     const actions = useDrivePageActions(store, action, shortcuts, undefined, {
       onConfirmed: () => leaveSelectMode(),
+      ratingFocus,
+      review: (files, destination) => ordinary.value && viewType.value === 'gallery' ? reviewMove(files, destination) : undefined,
     })
     const { menu: pathMenu, open: openPathMenu, close: closePathMenu } = usePathMenu({ active: () => store.active, route: () => store.route.fullPath })
     const pathActions = useDrivePageActions(store, action, shortcuts, {
@@ -350,7 +404,6 @@ const Drive = defineComponent({
     const scrollRef = shallowRef<HTMLDivElement>()
     const contentRef = shallowRef<HTMLDivElement>()
     const listRef = shallowRef<FileListHandle>()
-    const toast = useToast()
     const locatedId = computed(() => {
       const id = store.route.query.locate
       return store.nav.area === 'all' && typeof id === 'string' && /^\d+$/.test(id) ? id : undefined
@@ -398,7 +451,7 @@ const Drive = defineComponent({
       active: () => store.active,
       ready: () => !store.loading && !store.error && items.value.length > 0,
       scroll: () => scrollRef.value,
-      disabled: () => Boolean(locatedId.value),
+      disabled: () => Boolean(locatedId.value || props.entry?.anchor),
     })
     const scrollStyle = computed(() => headerHeight.value === undefined
       ? undefined
@@ -476,7 +529,7 @@ const Drive = defineComponent({
       return openFilesItem(item, {
         router,
         alert: opts => modal.alert(opts),
-        onOpenVideo: item => prepareVideoIntent(item, 'open'),
+        onOpenVideo: viewType.value === 'gallery' ? undefined : item => prepareVideoIntent(item, 'open'),
         onPreview: preview,
         onNfoPreview: openNfoPreview,
         onSubtitlePreview: openSubtitlePreview,
@@ -491,6 +544,7 @@ const Drive = defineComponent({
       selectAll,
       contextmenuShow,
       contextmenuPosition,
+      menuItem,
       itemProps,
     } = useFileSelection({
       get items() { return items.value },
@@ -504,6 +558,21 @@ const Drive = defineComponent({
       queryKeysInRect: rect => listRef.value?.queryKeysInRect(rect),
     })
     leaveSelectMode = exitSelectMode
+
+    function ratingFocus() {
+      if (viewType.value !== 'gallery' || !menuItem.value)
+        return
+      const id = getFilesItemId(menuItem.value)
+      return () => {
+        if (!store.active)
+          return
+        const index = items.value.findIndex(item => getFilesItemId(item) === id)
+        const cell = contentRef.value?.querySelector<HTMLElement>(`[data-file-cell="${index}"]`)
+        const trigger = cell?.querySelector<HTMLElement>('[data-gallery-control="more"], button[aria-label^="更多操作"]')
+        const target = trigger ?? cell?.querySelector<HTMLElement>('[data-gallery-name]') ?? contentRef.value?.querySelector<HTMLElement>('[data-file-list-total]')
+        target?.focus({ preventScroll: true })
+      }
+    }
 
     const blankMenu = shallowRef<{ x: number, y: number }>()
     const addMenuAnchor = shallowRef<HTMLElement>()
@@ -572,6 +641,7 @@ const Drive = defineComponent({
       blankMenu.value = undefined
       addMenuAnchor.value = undefined
       moreOpen.value = false
+      layoutOpen.value = false
       clearTimeout(refresh)
     }, { flush: 'sync' })
 
@@ -642,7 +712,35 @@ const Drive = defineComponent({
       option.order === sorter.value.order && option.asc === sorter.value.asc
     )) ?? SORT_OPTIONS[0]!)
 
+    function renderLayout() {
+      if (!available.value)
+        return <FileViewType variant="ghost" value={basicView(store.viewType)} onUpdateValue={value => viewType.value = value} />
+      return <DriveLayoutMenu active={store.active} value={viewType.value} onUpdateValue={value => viewType.value = value} onOpenChange={open => layoutOpen.value = open} />
+    }
+
     function renderMore() {
+      if (more.value === 'layout') {
+        return (
+          <FieldGroup>
+            {DRIVE_VIEWS.map(option => (
+              <ActionRow
+                key={option.value}
+                label={option.label}
+                aria-pressed={option.value === viewType.value}
+                onClick={() => {
+                  viewType.value = option.value
+                  moreOpen.value = false
+                }}
+              >
+                {{
+                  leading: actionIcon(option.icon),
+                  trailing: () => option.value === viewType.value && <Icon name={I.CHECK} class="text-primary" />,
+                }}
+              </ActionRow>
+            ))}
+          </FieldGroup>
+        )
+      }
       if (more.value === 'tags') {
         return (
           <div class="drive-tag-filter -mx-5 -mt-4 pb-24">
@@ -758,27 +856,35 @@ const Drive = defineComponent({
               </FieldGroup>
 
               <FieldGroup>
-                <FieldRow label="布局" htmlFor={false}>
-                  {{
-                    default: () => (
-                      <SegmentedControl<'list' | 'card', (typeof VIEW_TYPE_OPTIONS)[number]>
-                        aria-label="布局"
-                        class="shrink-0"
-                        options={VIEW_TYPE_OPTIONS}
-                        modelValue={viewType.value}
-                        onUpdate:modelValue={value => viewType.value = value}
-                        v-slots={{
-                          option: ({ option }) => (
-                            <span class="flex min-w-14 items-center justify-center gap-1.5">
-                              <Icon name={option.icon} aria-hidden="true" />
-                              {option.label}
-                            </span>
+                {available.value
+                  ? (
+                      <ActionRow label="切换布局" onClick={() => more.value = 'layout'}>
+                        {{ leading: actionIcon(currentView.value.icon), trailing: () => currentView.value.label }}
+                      </ActionRow>
+                    )
+                  : (
+                      <FieldRow label="布局" htmlFor={false}>
+                        {{
+                          default: () => (
+                            <SegmentedControl<'list' | 'card', (typeof VIEW_TYPE_OPTIONS)[number]>
+                              aria-label="布局"
+                              class="shrink-0"
+                              options={VIEW_TYPE_OPTIONS}
+                              modelValue={basicView(store.viewType)}
+                              onUpdate:modelValue={value => viewType.value = value}
+                              v-slots={{
+                                option: ({ option }) => (
+                                  <span class="flex min-w-14 items-center justify-center gap-1.5">
+                                    <Icon name={option.icon} aria-hidden="true" />
+                                    {option.label}
+                                  </span>
+                                ),
+                              }}
+                            />
                           ),
                         }}
-                      />
-                    ),
-                  }}
-                </FieldRow>
+                      </FieldRow>
+                    )}
               </FieldGroup>
             </>
           )}
@@ -911,7 +1017,7 @@ const Drive = defineComponent({
                   : (
                       <>
                         <div class="shrink-0">
-                          <FileViewType variant="ghost" value={viewType.value} onUpdateValue={(value: 'list' | 'card') => viewType.value = value} />
+                          {renderLayout()}
                         </div>
                         {renderMoreTarget()}
                       </>
@@ -1089,7 +1195,20 @@ const Drive = defineComponent({
             selectAllLabel="全选"
             onSelectAll={selectAll}
             v-slots={{
-              start: () => renderHeaderStart(false),
+              start: () => (
+                <>
+                  {renderSiderHost()}
+                  {renderHeaderStart(false)}
+                </>
+              ),
+              end: available.value
+                ? () => (
+                    <>
+                      {renderMoreTarget()}
+                      {renderTaskHost()}
+                    </>
+                  )
+                : undefined,
               exitIcon: () => <Icon name={I.CLOSE} size="xs" aria-hidden="true" />,
               selectAllIcon: () => <Icon name={I.SELECT_ALL} aria-hidden="true" />,
             }}
@@ -1099,6 +1218,7 @@ const Drive = defineComponent({
       return (
         <Header class="drive-header">
           <HeaderStart>
+            {renderSiderHost()}
             {renderHeaderStart(dragging, true)}
           </HeaderStart>
           <HeaderEnd class="ml-auto">
@@ -1110,6 +1230,7 @@ const Drive = defineComponent({
                       ? renderAddMenuButton()
                       : <FileNewFolderButton variant="ghost" onClick={actions.newFolder} />}
                     {renderMoreTarget()}
+                    {renderTaskHost()}
                   </>
                 )
               : (
@@ -1126,7 +1247,7 @@ const Drive = defineComponent({
                       <FileSortSelector {...sorter.value} variant="ghost" onSort={store.changeSort} />
                     </div>
                     <div class="hidden @[480px]:inline-flex">
-                      <FileViewType variant="ghost" value={viewType.value} onUpdateValue={(value: 'list' | 'card') => viewType.value = value} />
+                      {renderLayout()}
                     </div>
                     <div class="@[480px]:hidden">{renderMoreTarget()}</div>
                   </>
@@ -1325,15 +1446,71 @@ const Drive = defineComponent({
       )
     }
 
+    const filmOpen = ref(false)
+    const gallery = useGalleryDirectory(store, account, viewType, () => Boolean((modalActive.value && !filmOpen.value) || contextmenuShow.value
+      || pathMenuShow.value || blankMenu.value || addMenuAnchor.value || layoutOpen.value || moreOpen.value
+      || search.show.value || inlineSearch.show.value || activePreview.value), props.entry?.strips)
+    const galleryRow = useGalleryRows(store, gallery, filmOpen)
+
+    const entry = props.entry
+    if (entry) {
+      entry.strips = gallery.strips
+      watch(() => store.active, (active) => {
+        if (!active && available.value)
+          entry.anchor = listRef.value?.captureAnchor()
+      }, { flush: 'sync' })
+      watch([() => store.active, () => store.loading, listRef], async ([active, loading, list], _, cleanup) => {
+        const anchor = entry.anchor
+        if (!active || loading || !list || !anchor || store.error)
+          return
+        entry.anchor = undefined
+        if (locatedId.value || !available.value)
+          return
+        const abort = new AbortController()
+        const { signal } = abort
+        cleanup(() => abort.abort())
+        for (const event of ['wheel', 'pointerdown', 'touchmove'])
+          scrollRef.value?.addEventListener(event, () => abort.abort(), { passive: true, signal })
+        while (!signal.aborted && store.hasMore && items.value.length < anchor.count && !items.value.some(item => getFilesItemId(item) === anchor.id)) {
+          const count = items.value.length
+          if (!await store.loadMore() || count === items.value.length)
+            break
+        }
+        await nextTick()
+        if (!signal.aborted)
+          list.restoreAnchor(anchor)
+        abort.abort()
+      }, { flush: 'post' })
+    }
+
+    const paginationState = computed((previous: { key: string, total: number } | undefined) => {
+      const { page: _page, size: _size, ...filters } = store.query
+      const key = JSON.stringify([store.nav.area, store.nav.cid, store.mode, filters])
+      return {
+        key,
+        total: store.loading && previous?.key === key ? previous.total : store.total,
+      }
+    })
+    const bottomMode = computed(() => {
+      if (selectMode.value && store.selection.count > 0)
+        return 'actions'
+      if (paginated.value && paginationState.value.total > (compact.value ? store.query.size : 0))
+        return 'pagination'
+      return null
+    })
+
     function renderList(dragging: boolean) {
       const searchRecovery = isSearch.value && (store.error || (!store.loading && store.total === 0))
-      const videoPreview = store.active && !store.loading && !dragging && !modalActive.value
+      const videoPreview = store.active && !user.isLoading && !store.loading && !dragging && !modalActive.value
         && !contextmenuShow.value && !pathMenuShow.value && !blankMenu.value && !addMenuAnchor.value && !moreOpen.value
         && !search.show.value && !inlineSearch.show.value && !activePreview.value
       return (
         <FileList
           ref={listRef}
-          class={searchRecovery ? undefined : 'pt-2 pb-20 data-[view-type=card]:px-(--main-content-gutter)!'}
+          preserveAnchor={available.value}
+          bottomBar={!!bottomMode.value}
+          onViewport={gallery.onViewport}
+          class={searchRecovery ? undefined : 'pb-20 not-data-[view-type=gallery]:pt-2 data-[view-type=card]:px-(--main-content-gutter)!'}
           active={store.active}
           getScrollElement={() => scrollRef.value}
           items={items.value}
@@ -1357,13 +1534,15 @@ const Drive = defineComponent({
               <FileItem
                 data-located={(item.fc === 1 && item.fid === locatedId.value) || undefined}
                 class="data-[located]:bg-primary/10 data-[located]:ring-primary data-[located]:ring-2 data-[located]:ring-inset data-[view-type=list]:px-(--main-content-gutter)"
-                key={getFilesItemId(item)}
+                key={`${account.value}:${viewType.value}:${getFilesItemId(item)}`}
                 index={index}
                 setsize={items.value.length}
                 viewType={viewType.value}
+                driveIcons={ordinary.value}
+                gallery={viewType.value === 'gallery' ? galleryRow(item) : undefined}
                 selectMode={selectMode.value}
                 videoPreview={videoPreview}
-                videoPreviewScope={store.route.fullPath}
+                videoPreviewScope={viewType.value === 'gallery' ? gallery.version.value : store.route.fullPath}
                 keyword={store.isSearch || store.query.tags ? store.query.keyword : ''}
                 search={isSearch.value}
                 location={locations.folders.get(getFilesItemParent(item))}
@@ -1390,22 +1569,6 @@ const Drive = defineComponent({
         </FileList>
       )
     }
-
-    const paginationState = computed((previous: { key: string, total: number } | undefined) => {
-      const { page: _page, size: _size, ...filters } = store.query
-      const key = JSON.stringify([store.nav.area, store.nav.cid, store.mode, filters])
-      return {
-        key,
-        total: store.loading && previous?.key === key ? previous.total : store.total,
-      }
-    })
-    const bottomMode = computed(() => {
-      if (selectMode.value && store.selection.count > 0)
-        return 'actions'
-      if (paginated.value && paginationState.value.total > (compact.value ? store.query.size : 0))
-        return 'pagination'
-      return null
-    })
 
     function renderBottom(dragging: boolean) {
       return (
@@ -1451,7 +1614,7 @@ const Drive = defineComponent({
     })
 
     return () => (
-      <DndMonitor>
+      <DndMonitor onChange={(value: boolean) => gallery.dragging.value = value}>
         {{ default: ({ active }: { active: boolean }) => (
           <Main class="drive-page drive-page--split relative flex h-full flex-col" data-app-drive-preview={activePreview.value?.kind}>
             <UploadDropzone
@@ -1461,12 +1624,14 @@ const Drive = defineComponent({
               path={dropOverlay.value.path}
               onFiles={dropFiles}
             >
-              <div ref={headerRef} class="drive-page__header">
+              <div ref={headerRef} class="drive-page__header" data-mobile-gallery={mobileGallery.value || undefined}>
                 {renderHeader(store.active && active)}
               </div>
               <div
                 ref={scrollRef}
                 data-app-drive-scroll=""
+                data-drive-gallery={viewType.value === 'gallery' || undefined}
+                data-bottom-bar={bottomMode.value ?? undefined}
                 class="drive-page__scroll flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain"
                 style={scrollStyle.value}
               >

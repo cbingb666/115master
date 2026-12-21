@@ -216,3 +216,23 @@ it('reports invalid render functions after render and closes a stack in LIFO ord
   await nextTick()
   expect(container.querySelector('dialog')).toBeNull()
 })
+
+it('destroys a closing dialog immediately and preserves its first close reason', async () => {
+  const service = createModalService({
+    messages: { confirm: 'OK', cancel: 'Cancel', inputLabel: 'Input', requiredError: 'Required' },
+    onError: (cause) => { throw cause },
+  })
+  const container = document.body.appendChild(document.createElement('div'))
+  const app = createApp({ render: () => h(ModalHost, { service }) })
+  apps.push(app)
+  app.mount(container)
+  const onOpened = vi.fn()
+  const handle = service.open({ title: 'Move files', onOpened })
+  await vi.waitFor(() => expect(onOpened).toHaveBeenCalledOnce())
+
+  handle.close()
+  handle.destroy()
+  await nextTick()
+  expect(container.querySelector('dialog')).toBeNull()
+  await expect(handle.closed).resolves.toEqual({ reason: 'programmatic' })
+})

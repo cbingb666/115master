@@ -1,8 +1,9 @@
 import type { SlotsType } from 'vue'
 import { Button, Drawer, Pill, scrollbar } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
-import { defineComponent, provide, ref, watch } from 'vue'
+import { defineComponent, provide, ref, Teleport, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { galleryHeader } from '@/app/galleryHeader'
 import { useAppCompact } from '@/hooks/useAppCompact'
 import { I, Icon } from '@/icons'
 import { siderDrawerCloseKey } from './drawerClose'
@@ -47,23 +48,26 @@ const MobileSider = defineComponent({
 
     return () => (
       <>
-        <Pill
-          as="div"
-          variant="floating"
-          size="lg"
-          class="ui-z-fab app-sider-collapsed:inline-flex app-compact:top-auto app-compact:right-[max(1rem,env(safe-area-inset-right))] app-compact:bottom-[calc(5rem+env(safe-area-inset-bottom))] app-compact:left-auto fixed top-2 left-2 hidden p-0"
-        >
-          <Button
-            variant="ghost"
+        <Teleport to={galleryHeader.value?.sider ?? 'body'} disabled={!galleryHeader.value?.sider}>
+          <Pill
+            as="div"
+            variant="floating"
             size="lg"
-            shape="circle"
-            aria-label="打开菜单"
-            data-ui-mobile-sider-trigger
-            onClick={open}
+            class={galleryHeader.value?.sider ? 'contents!' : 'ui-z-fab app-sider-collapsed:inline-flex app-compact:top-auto app-compact:right-[max(1rem,env(safe-area-inset-right))] app-compact:bottom-[calc(5rem+env(safe-area-inset-bottom))] app-compact:left-auto fixed top-2 left-2 hidden p-0'}
           >
-            <Icon name={I.MENU} class="text-xl" />
-          </Button>
-        </Pill>
+            <Button
+              variant="ghost"
+              size="lg"
+              shape="circle"
+              class={galleryHeader.value?.sider && 'size-11'}
+              aria-label="打开菜单"
+              data-ui-mobile-sider-trigger
+              onClick={open}
+            >
+              <Icon name={I.MENU} class="text-xl" />
+            </Button>
+          </Pill>
+        </Teleport>
 
         <Drawer
           open={isOpen.value}

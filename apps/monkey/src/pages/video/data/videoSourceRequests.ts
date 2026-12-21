@@ -111,9 +111,10 @@ function createSourceRequests<T>(
       return pending.result
   }
 
+  function get(pickCode: string, mode: 'preview', signal: AbortSignal, load: (signal: AbortSignal) => Promise<T>): Promise<T>
   function get(pickCode: string, mode: 'playback' | 'preview', signal?: AbortSignal): Promise<T>
   function get(pickCode: string, mode: 'prefetch', signal?: AbortSignal): Promise<T | undefined>
-  async function get(pickCode: string, mode: RequestMode, signal?: AbortSignal) {
+  async function get(pickCode: string, mode: RequestMode, signal?: AbortSignal, load?: (signal: AbortSignal) => Promise<T>) {
     signal?.throwIfAborted()
     const now = Date.now()
     const cached = cache.get(pickCode)
@@ -150,7 +151,7 @@ function createSourceRequests<T>(
       users: 0,
       result: Promise.resolve().then(async () => {
         controller.signal.throwIfAborted()
-        const value = await run(pickCode, request)
+        const value = load ? await load(controller.signal) : await run(pickCode, request)
         controller.signal.throwIfAborted()
         const completedAt = Date.now()
         const expiresAt = expiration(value, completedAt)

@@ -10,9 +10,11 @@ import { createApp, h, nextTick, ref, shallowRef } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import * as routes from '@/app/routes'
 import { spaceReadyKey } from '@/app/spaceReady'
+import { provideGalleryPage } from '@/gallery/useGalleryRows'
 import { useGlobalSearch } from '@/hooks/useGlobalSearch'
 import * as covers from '@/hooks/useVideoCover'
 import * as sources from '@/pages/video/data/useVideoSource'
+
 import RecentPage from '../RecentPage'
 
 const useRecent = vi.hoisted(() => vi.fn())
@@ -98,6 +100,7 @@ async function mount(
     size: ref(30),
     total: ref(36),
     view: ref('card'),
+    accountId: ref('101'),
     status: ref('all'),
     ascending: ref(false),
     keyword: ref(''),
@@ -140,6 +143,7 @@ async function mount(
     onError: (error) => { throw error },
   })
   app = createApp({
+    setup() { provideGalleryPage() },
     render: () => h(PopupHost, null, {
       default: () => h(ModalHost, { service }, { default: () => h(RecentPage, { entry }) }),
     }),
@@ -630,6 +634,7 @@ it('opens covers and names through the standard player for every progress state'
   expect((button('打开 视频文件') as HTMLButtonElement).disabled).toBe(true)
   expect(screen.getByText('无权访问')).toBeTruthy()
   button('切换布局，当前卡片').click()
+  ;(await screen.findByRole('menuitem', { name: '列表' })).click()
   await nextTick()
   expect(recent.view.value).toBe('list')
   expect(screen.queryByText('03:30')).toBeNull()
@@ -1206,4 +1211,24 @@ it('单选与多选右键菜单支持收藏、评分与打标签，含受限项�
   await nextTick()
   for (const name of ['取消收藏', '评分', '打标签', '删除文件'])
     expect(screen.getByRole('menuitem', { name }).hasAttribute('disabled')).toBe(true)
+})
+
+it('长廊沿用最近播放的续播和选区，受限记录只允许选择', async () => {
+  const { recent } = await mount()
+  button('切换布局，当前卡片').click()
+  ;(await screen.findByRole('menuitem', { name: '长廊' })).click()
+  await nextTick()
+  const rows = document.querySelectorAll<HTMLElement>('.gallery-row')
+  expect(rows.length).toBe(videos.length)
+  rows[0].querySelector<HTMLElement>('.gallery-cover')!.click()
+  expect(recent.open).toHaveBeenCalledWith(videos[0], 'prompt', expect.any(HTMLElement))
+  rows[5].querySelector<HTMLElement>('.gallery-cover')!.click()
+  expect(recent.open).toHaveBeenCalledOnce()
+  expect(rows[5].querySelector('[data-video-quick-preview]')).toBeNull()
+  rows[0].querySelector<HTMLInputElement>('input')!.click()
+  await nextTick()
+  rows[1].querySelector<HTMLElement>('.gallery-cover')!.click()
+  await nextTick()
+  expect(recent.open).toHaveBeenCalledOnce()
+  expect(rows[1].dataset.checked).toBe('true')
 })

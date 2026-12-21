@@ -3,6 +3,7 @@ import type { RouteLocationNormalized } from 'vue-router'
 import type { RecentItem } from './model'
 import type { RecentQuery } from './timeline'
 import type { DriveEntry } from '@/app/driveHistory'
+import type { DriveView } from '@/gallery/useDriveView'
 import type { HistoryAccount } from '@/pages/video/data/historyAccount'
 import type { PreviewPlayback } from '@/pages/video/data/videoPreviewHandoff'
 import { Api, Core } from '@115master/drive115'
@@ -12,6 +13,7 @@ import { computed, hasInjectionContext, inject, nextTick, onScopeDispose, ref, s
 import { useRouter } from 'vue-router'
 import { driveRatingSubscribeKey } from '@/app/driveRatings'
 import { useAppModal } from '@/app/modal'
+import { useGalleryView } from '@/gallery/useDriveView'
 import { useActivePreference } from '@/hooks/useActivePreference'
 import { useDeleteAction } from '@/hooks/useDriveAction/useDeleteAction'
 import { useFileAction } from '@/hooks/useDriveAction/useFileAction'
@@ -50,7 +52,13 @@ export function useRecent(entry: DriveEntry) {
   const mode = useActivePreference(useDriveListMode(), entry.active)
   const paginated = computed(() => mode.value === 'pagination')
   const size = useActivePreference<number>(useFilePageSize(), entry.active)
-  const view = useActivePreference<'card' | 'list'>(useStorage<'card' | 'list'>('115Master_drive_view_type', 'card'), entry.active)
+  const layout = useStorage<DriveView>('115Master_drive_view_type', 'card')
+  const accountId = computed(() => historyAccount.value?.uid ?? '')
+  const view = useGalleryView({
+    get active() { return entry.active.value },
+    get viewType() { return layout.value },
+    set viewType(value) { layout.value = value },
+  }, accountId, () => true)
   const status = ref<RecentQuery['status']>(initial?.status ?? 'all')
   const ascending = ref(initial?.ascending ?? false)
   const keyword = ref(initial?.keyword ?? '')
@@ -534,6 +542,7 @@ export function useRecent(entry: DriveEntry) {
     page,
     size,
     view,
+    accountId,
     status,
     ascending,
     keyword,

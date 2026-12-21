@@ -3,6 +3,7 @@ import type { InjectionKey, Ref } from 'vue'
 import type { Router } from 'vue-router'
 import type { DriveEntry } from '@/app/driveHistory'
 import type { DriveRatings } from '@/app/driveRatings'
+import type { DriveView } from '@/gallery/useDriveView'
 import { useStorage } from '@vueuse/core'
 import { useRouteQuery } from '@vueuse/router'
 import { defineStore } from 'pinia'
@@ -96,7 +97,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
   const selection = useDriveSelection()
   const labels = useTagStore()
   const mode = preference<'pagination' | 'infinite'>(useDriveListMode())
-  const viewType = preference<'list' | 'card'>(useStorage<'list' | 'card'>('115Master_drive_view_type', 'card'))
+  const viewType = useStorage<DriveView>('115Master_drive_view_type', 'card')
   const isSearch = computed(() => nav.area.value === 'search')
   const tagIds = computed(() => decodeTagIds(query.tags.value).filter(id => !labels.deletedIds.has(id)))
   const tagNames = computed(() => tagIds.value.map(id => (
@@ -208,11 +209,11 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
 
   function beginMutation() {
     const commit = list.beginMutation()
-    const selected = [...selection.values.value]
+    const selectedIds = new Set(selection.values.value.map(getFilesItemId))
     return async (changes: Parameters<typeof commit>[0]) => {
       const applied = await commit(changes)
       if (applied)
-        selected.forEach(item => selection.toggle(item, false))
+        selection.batch({ add: [], remove: selection.values.value.filter(item => selectedIds.has(getFilesItemId(item))) })
       return applied
     }
   }
@@ -262,10 +263,16 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
   }
 
   watch(items, (items) => {
-    const current = new Set(items)
-    selection.values.value
-      .filter(item => !current.has(item))
-      .forEach(item => selection.toggle(item, false))
+    if (!selection.count.value)
+      return
+    const current = new Map(items.map(item => [getFilesItemId(item), item]))
+    const selected = selection.values.value
+    const rebound = selected.flatMap((item) => {
+      const next = current.get(getFilesItemId(item))
+      return next?.n === item.n ? [next] : []
+    })
+    if (rebound.length !== selected.length || rebound.some((item, index) => item !== selected[index]))
+      selection.selectAll(rebound)
   }, { flush: 'sync' })
 
   watch(
@@ -331,6 +338,7 @@ function state(entry?: DriveEntry, dormant = false, router = applicationRouter) 
     beginMutation,
     applyRating,
     applyMove: list.applyMove,
+    beginMove: list.beginMutation,
   }
 }
 

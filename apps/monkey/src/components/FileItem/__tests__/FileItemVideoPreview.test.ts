@@ -121,7 +121,7 @@ it('进入轨道即获取 HLS，快速滑动共用初始化，离开时中止等
   pointer(cover, 'pointerenter', 25)
   const control = await slider()
   expect(control.getAttribute('aria-valuemax')).toBe('100')
-  expect(mocks.loadVideoThumbnailSources).not.toHaveBeenCalled()
+  expect(mocks.loadVideoSources).not.toHaveBeenCalled()
 
   pointer(track, 'pointerenter', 30)
   await vi.advanceTimersByTimeAsync(0)
@@ -217,4 +217,56 @@ it('键盘可以从快览按钮进入冷卡片轨道并用 End 跳到时长末�
 
   expect(event.defaultPrevented).toBe(true)
   expect(mocks.playbackStartTime).toHaveBeenCalledExactlyOnceWith(100)
+})
+
+it('长廊与卡片共用时间轴，悬停满 550 ms 后快览，Esc 中止并还焦，失败可手动重试', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('hover'), addEventListener: vi.fn() }))
+  const onPreviewChange = vi.fn()
+  mocks.loadVideoSources.mockImplementation(async () => ({ list: [] }))
+  mocks.loadVideoSources.mockImplementationOnce((_id, signal) => new Promise((resolve) => {
+    signal.addEventListener('abort', () => resolve([]), { once: true })
+  }))
+  app = createApp(() => h(FileItemVideoPreview, {
+    gallery: true,
+    enabled: true,
+    pickCode: key,
+    filename: 'sample.mp4',
+    duration: 100,
+    onPreviewChange,
+  }))
+  app.mount(container)
+  const cover = container.firstElementChild!
+  pointer(cover, 'pointerenter', 20)
+  await vi.advanceTimersByTimeAsync(549)
+  expect(mocks.loadVideoSources).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(mocks.loadVideoSources).toHaveBeenCalledOnce()
+  expect(container.querySelector('[data-video-preview-timeline]')).not.toBeNull()
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  await nextTick()
+  expect(mocks.loadVideoSources.mock.calls[0]?.[1].aborted).toBe(true)
+  const play = getByRole(container, 'button', { name: /播放视频快览/ })
+  expect(document.activeElement).toBe(play)
+  play.click()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(container.textContent).toContain('快览暂不可用')
+  getByRole(container, 'button', { name: /播放视频快览/ }).click()
+  expect(mocks.loadVideoSources).toHaveBeenCalledTimes(3)
+  expect(onPreviewChange.mock.calls.map(call => call[0])).toEqual(['hover', undefined, 'manual', undefined, 'manual'])
+})
+
+it('卡片快览只在拖动时阻止单指惯性滚动，取消后释放', async () => {
+  const { cover } = mount()
+  pointer(cover, 'pointerenter', 25)
+  const control = await slider()
+  function move() {
+    const event = Object.assign(new Event('touchmove', { bubbles: true, cancelable: true }), { touches: [{}] })
+    control.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  expect(move()).toBe(false)
+  control.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', pointerId: 1, isPrimary: true, clientX: 40 }))
+  expect(move()).toBe(true)
+  document.dispatchEvent(new PointerEvent('pointercancel', { pointerType: 'touch', pointerId: 1 }))
+  expect(move()).toBe(false)
 })

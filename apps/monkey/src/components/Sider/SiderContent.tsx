@@ -16,6 +16,7 @@ import { usePreferencesDialog } from '@/components/Preferences/dialog'
 import { useActressAvatars } from '@/hooks/useActressAvatar'
 import { useDriveAction } from '@/hooks/useDriveAction'
 import { usePathNav } from '@/hooks/useDriveNav'
+import { useListSort } from '@/hooks/useListSort'
 import { useTagManagement } from '@/hooks/useTagManagement'
 import { I, Icon } from '@/icons'
 import { useDriveStore } from '@/store/driveList'
@@ -27,7 +28,6 @@ import { actionIcon } from '@/utils/action'
 import { FileDndTarget } from '../FileDnd'
 import LocationIcon from '../LocationIcon/LocationIcon'
 import { siderDrawerCloseKey } from './drawerClose'
-import { useShortcutSort } from './useShortcutSort'
 
 const { LabelColor } = Api.TagApi.Req
 const rowClass = 'flex h-(--sider-row-height) w-full items-center gap-2.5 rounded-lg pr-10 pl-3 text-sm [@media(pointer:coarse)]:pr-12'
@@ -94,7 +94,7 @@ const SiderContent = defineComponent({
     })
     const context = ref<TagMenu>()
     const shortcutContext = ref<ShortcutMenu>()
-    const shortcutSort = useShortcutSort({
+    const shortcutSort = useListSort({
       ids: () => shortcuts.items.map(item => item.id),
       expanded: shortcutsExpanded,
       move: shortcuts.move,

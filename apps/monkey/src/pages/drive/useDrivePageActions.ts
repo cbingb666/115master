@@ -26,6 +26,8 @@ interface ActionSource {
 
 interface ActionOptions {
   onConfirmed?: () => void
+  ratingFocus?: () => (() => void) | undefined
+  review?: (items: Share.Entity.FilesItem[], destination?: string) => Promise<boolean> | undefined
 }
 
 /** Drive 页面操作：绑定当前目录与选择态，并按操作结果更新受影响的列表条目。 */
@@ -64,6 +66,11 @@ export function useDrivePageActions(
 
   async function move() {
     const items = [...values.value]
+    const reviewed = options?.review?.(items)
+    if (reviewed) {
+      await reviewed
+      return
+    }
     const cid = parent.value
     const commit = store.beginMutation()
     const res = options?.onConfirmed
@@ -146,6 +153,9 @@ export function useDrivePageActions(
 
   async function dragMove(cid: string, items: Share.Entity.FilesItem[], onConfirm?: () => void) {
     const targets = [...items]
+    const reviewed = options?.review?.(targets, cid)
+    if (reviewed)
+      return reviewed
     const commit = store.beginMutation()
     const success = await action.dragMove(cid, targets, onConfirm)
     if (success)
@@ -298,7 +308,8 @@ export function useDrivePageActions(
         if (item && canRate.value) {
           const ids = ratingIds.value
           const label = ids.length === 1 ? item.n : `已选 ${ids.length} 项`
-          return action.rateFiles({ ids, label, initialScore: ratingScore.value })
+          const restore = options?.ratingFocus?.()
+          return action.rateFiles({ ids, label, initialScore: ratingScore.value }).finally(restore)
         }
       },
     }, atoms.tag, atoms.shortcut],

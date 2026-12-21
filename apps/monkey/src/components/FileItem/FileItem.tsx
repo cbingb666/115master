@@ -3,6 +3,7 @@ import type { MaybeElement } from '@vueuse/core'
 import type { PropType, VNodeChild } from 'vue'
 import type { FileDndSourceBindings, FileDndTargetBindings } from '../FileDnd'
 import type { FileItemThumbnailParts } from './FileItemThumbnail'
+import type { GalleryRowData } from './gallery'
 import { Button, FileName } from '@115master/ui'
 import { unrefElement } from '@vueuse/core'
 import { computed, defineComponent, inject, shallowRef, watch, watchPostEffect } from 'vue'
@@ -25,6 +26,7 @@ import FileItemContent from './FileItemContent'
 import FileItemThumbnail from './FileItemThumbnail'
 import FileItemVideoPreview from './FileItemVideoPreview'
 import FileVideoProgress from './FileVideoProgress'
+import GalleryRow from './GalleryRow'
 import { useFileItem } from './useFileItem'
 import { useFileItemVideoPreview } from './useFileItemVideo'
 import './search.css'
@@ -34,13 +36,15 @@ const FileItem = defineComponent({
   inheritAttrs: false,
   props: {
     viewType: {
-      type: String as PropType<'card' | 'list'>,
+      type: String as PropType<'card' | 'list' | 'gallery'>,
       default: 'list',
     },
     data: {
       type: Object as PropType<Share.Entity.FilesItem>,
       required: true,
     },
+    driveIcons: { type: Boolean, default: undefined },
+    gallery: Object as PropType<GalleryRowData>,
     keyword: {
       type: String,
       default: '',
@@ -156,9 +160,10 @@ const FileItem = defineComponent({
       open,
     } = useFileItem({
       data: () => props.data,
+      gallery: () => props.viewType === 'gallery',
       onPreview: props.onPreview,
       onOpenVideo: (item) => {
-        if (props.videoPreview !== undefined)
+        if (props.viewType !== 'gallery' && props.videoPreview !== undefined)
           prepareVideoIntent(item, 'open')
       },
       onNfoPreview: props.onNfoPreview,
@@ -171,19 +176,31 @@ const FileItem = defineComponent({
     const locationSegments = computed(() => location.value.split(' / '))
     const avatar = useActressAvatar(() => props.search && inViewport.value && parent.value && parent.value !== '0' ? props.location?.name : undefined)
     const failed = shallowRef<string>()
-    const nfoAction = computed(() => !props.pathSelect && !!props.onNfoPreview && isNfoFile(props.data))
+    const buttonAction = computed(() => !props.pathSelect && (
+      (!!props.onNfoPreview && isNfoFile(props.data)) || (props.viewType === 'gallery' && !link.value)
+    ))
     const ItemAction = computed(() => props.pathSelect ? 'button' : Link)
     const actionProps = computed(() => {
       if (props.pathSelect)
         return { type: 'button' as const, disabled: props.disabled }
-      if (nfoAction.value)
+      if (buttonAction.value)
         return { 'role': 'button', 'tabindex': props.disabled ? -1 : 0, 'aria-disabled': props.disabled || undefined }
       return link.value
     })
+    const hasGalleryFrame = computed(() => props.gallery?.pictures?.some(item => item.seconds !== undefined && item.src))
     const { preview, previewProps, hideActions, pointerEvents, openEvents, cancelIntent } = useFileItemVideoPreview({
-      data: () => props.videoPreview !== undefined && isVideo.value && !props.pathSelect ? props.data : undefined,
+      gallery: () => props.viewType === 'gallery',
+      data: () => {
+        if (!isVideo.value)
+          return
+        if (props.viewType === 'gallery')
+          return !hasGalleryFrame.value && isUntranscodedVideo(props.data) ? undefined : props.data
+        return props.videoPreview !== undefined && !props.pathSelect ? props.data : undefined
+      },
       card: () => props.viewType === 'card',
-      enabled: () => !!props.videoPreview && !props.disabled && !props.dragging,
+      enabled: () => !props.disabled && !props.dragging && (props.viewType === 'gallery'
+        ? props.videoPreview !== false && !props.gallery?.isPreviewPaused?.()
+        : !!props.videoPreview),
       selecting: () => props.selectMode,
       menuOpen: () => props.menuOpen,
       scope: () => props.videoPreviewScope,
@@ -210,7 +227,7 @@ const FileItem = defineComponent({
         event.preventDefault()
         return
       }
-      if (event.target instanceof Element && event.target.closest('[data-file-tag], button[data-video-cover-error]')) {
+      if (props.viewType !== 'gallery' && event.target instanceof Element && event.target.closest('[data-file-tag], button[data-video-cover-error]')) {
         event.preventDefault()
         return
       }
@@ -236,7 +253,7 @@ const FileItem = defineComponent({
     }
 
     function renderTranscodeStatus(): VNodeChild {
-      if (props.pathSelect || props.disabled || !isVideo.value || hasVideoCover.value)
+      if (props.pathSelect || props.disabled || !isVideo.value || hasVideoCover.value || hasGalleryFrame.value)
         return undefined
 
       if (props.transcoding) {
@@ -295,13 +312,14 @@ const FileItem = defineComponent({
       return props.onMore && (
         <div class={props.viewType === 'card' ? 'ui-z-cover absolute top-2 right-2' : props.search ? 'file-search-controls flex shrink-0 items-center justify-end' : 'flex w-11 shrink-0 items-center justify-end'}>
           <Button
+            data-gallery-control={props.viewType === 'gallery' ? 'more' : undefined}
             variant={props.viewType === 'card' ? 'solid' : 'ghost'}
             size={props.viewType === 'card' ? 'xs' : 'sm'}
             shape="circle"
             class={[
               'pointer-coarse:size-11',
               props.viewType === 'card' && cardMoreButtonHover,
-              !props.menuOpen && '[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-has-[:focus-visible]:pointer-events-auto [@media(hover:hover)]:group-has-[:focus-visible]:opacity-100',
+              props.viewType !== 'gallery' && !props.menuOpen && '[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-has-[:focus-visible]:pointer-events-auto [@media(hover:hover)]:group-has-[:focus-visible]:opacity-100',
             ]}
             aria-label={`更多操作：${props.data.n}`}
             aria-haspopup="menu"
@@ -321,9 +339,48 @@ const FileItem = defineComponent({
       )
     }
 
+    function locationButton() {
+      return (
+        parent.value
+          ? (
+              <Button
+                variant="link"
+                size="sm"
+                aria-label={`打开所在文件夹：${props.data.n}`}
+                title={locationPath.value ? `打开所在文件夹：${locationPath.value}` : '打开所在文件夹'}
+                class="file-search-location ui-text-muted hover:text-primary focus-visible:text-primary active:text-primary min-w-0 justify-start gap-1.5 px-0 text-xs font-normal no-underline underline-offset-2 hover:underline"
+                onClick={(event: MouseEvent) => {
+                  event.stopPropagation()
+                  void router.push(parent.value === '0' ? '/drive' : `/drive/${parent.value}`)
+                }}
+              >
+                {avatar.value && avatar.value !== failed.value && (
+                  <img
+                    src={avatar.value}
+                    alt=""
+                    aria-hidden="true"
+                    class="border-base-content/10 size-4 shrink-0 rounded-full border object-cover object-top"
+                    draggable={false}
+                    onError={(event) => {
+                      failed.value = (event.currentTarget as HTMLImageElement).getAttribute('src') ?? undefined
+                    }}
+                  />
+                )}
+                {props.viewType === 'card'
+                  ? <FileName name={props.location?.name || location.value} directory title={false} />
+                  : <FilePathSummary segments={locationSegments.value} title={false} />}
+              </Button>
+            )
+          : <FilePathSummary class="file-search-location ui-text-muted text-xs" segments={locationSegments.value} />
+      )
+    }
+
     function filenameAction({ content }: { content: VNodeChild }) {
       return (
         <ItemAction.value
+          data-gallery-name={props.viewType === 'gallery' ? '' : undefined}
+          data-gallery-control={props.viewType === 'gallery' ? 'name' : undefined}
+          aria-label={props.viewType === 'gallery' ? props.data.n : undefined}
           class={[
             'focus-visible:outline-primary block w-fit max-w-full min-w-0 cursor-default group-data-[select-mode=true]:cursor-pointer focus:outline-none focus-visible:outline-2',
             props.search && 'file-search-link',
@@ -332,7 +389,7 @@ const FileItem = defineComponent({
           draggable={false}
           onClickCapture={handleActionClick}
           onKeydown={(event: KeyboardEvent) => {
-            if (nfoAction.value && !props.disabled && !event.repeat && (event.key === 'Enter' || event.key === ' ')) {
+            if (buttonAction.value && !props.disabled && !event.repeat && (event.key === 'Enter' || event.key === ' ')) {
               event.preventDefault()
               if (event.currentTarget instanceof HTMLElement)
                 event.currentTarget.click()
@@ -362,7 +419,7 @@ const FileItem = defineComponent({
                   group-data-[view-type=list]:size-[var(--file-thumbnail-size,3.5rem)]
                   group-data-[view-type=list]:overflow-hidden
                   group-data-[view-type=list]:rounded-md
-                `, !props.pathSelect && 'select-none', props.search && 'file-search-thumbnail'],
+                `, props.viewType === 'gallery' && 'gallery-cover', !props.pathSelect && 'select-none', props.search && 'file-search-thumbnail'],
               onMousedown: stopPropagation,
               ...sourceProps,
             }
@@ -374,7 +431,14 @@ const FileItem = defineComponent({
               return <span {...coverAttrs}>{content()}</span>
 
             return (
-              <FileItemVideoPreview {...coverAttrs} ref={preview} {...previewProps.value}>
+              <FileItemVideoPreview
+                {...coverAttrs}
+                ref={preview}
+                {...previewProps.value}
+                gallery={props.viewType === 'gallery'}
+                fileId={props.viewType === 'gallery' ? getFilesItemId(props.data) : undefined}
+                onPreviewChange={props.gallery?.onPreviewChange}
+              >
                 {{ default: content }}
               </FileItemVideoPreview>
             )
@@ -384,7 +448,33 @@ const FileItem = defineComponent({
     }
 
     function renderWithThumbnail(render: (cover: VNodeChild, status: () => VNodeChild) => VNodeChild) {
+      if (props.viewType === 'gallery') {
+        return (
+          <GalleryRow
+            key={getFilesItemId(props.data)}
+            data={props.data}
+            gallery={props.gallery}
+            pathSelect={props.pathSelect}
+            actressUrl={actressUrl.value}
+            selectMode={props.selectMode}
+            checked={props.checked}
+            onSelect={handleClick}
+          >
+            {{
+              cover: thumbnail,
+              name: filenameAction,
+              status: () => (
+                <>
+                  {renderTranscodeStatus()}
+                  {props.search && locationButton()}
+                </>
+              ),
+            }}
+          </GalleryRow>
+        )
+      }
       const thumbnailProps = {
+        driveIcons: props.driveIcons ?? (!props.search && !props.pathSelect),
         data: props.data,
         isVideo: isVideo.value,
         actressUrl: actressUrl.value,
@@ -423,6 +513,7 @@ const FileItem = defineComponent({
             }}
             class={[
               appearance,
+              props.viewType === 'gallery' && 'gallery-row',
               attrs.class,
               props.onMore && 'data-[view-type=card]:[&_[data-video-cover-error-overlay]]:top-auto data-[view-type=card]:[&_[data-video-cover-error-overlay]]:bottom-0',
               props.search && 'file-search-item',
@@ -457,7 +548,7 @@ const FileItem = defineComponent({
                 hoverSelect={hoverSelect.value}
                 selectMode={props.selectMode}
                 onChecked={props.onChecked}
-                onEnter={open}
+                onEnter={props.viewType === 'gallery' && props.selectMode ? () => props.onChecked(!props.checked) : open}
               />
             )}
 
@@ -469,45 +560,13 @@ const FileItem = defineComponent({
                       data={props.data}
                       keyword={props.keyword}
                       search
-                      viewType={props.viewType}
+                      viewType={props.viewType === 'card' ? 'card' : 'list'}
                       pathSelect={props.pathSelect}
                     >
                       {{
                         name: filenameAction,
                         status,
-                        location: () => (
-                          parent.value
-                            ? (
-                                <Button
-                                  variant="link"
-                                  size="sm"
-                                  aria-label={`打开所在文件夹：${props.data.n}`}
-                                  title={locationPath.value ? `打开所在文件夹：${locationPath.value}` : '打开所在文件夹'}
-                                  class="file-search-location ui-text-muted hover:text-primary focus-visible:text-primary active:text-primary min-w-0 justify-start gap-1.5 px-0 text-xs font-normal no-underline underline-offset-2 hover:underline"
-                                  onClick={(event: MouseEvent) => {
-                                    event.stopPropagation()
-                                    void router.push(parent.value === '0' ? '/drive' : `/drive/${parent.value}`)
-                                  }}
-                                >
-                                  {avatar.value && avatar.value !== failed.value && (
-                                    <img
-                                      src={avatar.value}
-                                      alt=""
-                                      aria-hidden="true"
-                                      class="border-base-content/10 size-4 shrink-0 rounded-full border object-cover object-top"
-                                      draggable={false}
-                                      onError={(event) => {
-                                        failed.value = (event.currentTarget as HTMLImageElement).getAttribute('src') ?? undefined
-                                      }}
-                                    />
-                                  )}
-                                  {props.viewType === 'card'
-                                    ? <FileName name={props.location?.name || location.value} directory title={false} />
-                                    : <FilePathSummary segments={locationSegments.value} title={false} />}
-                                </Button>
-                              )
-                            : <FilePathSummary class="file-search-location ui-text-muted text-xs" segments={locationSegments.value} />
-                        ),
+                        location: locationButton,
                       }}
                     </FileItemContent>
                   </>
@@ -538,7 +597,7 @@ const FileItem = defineComponent({
                       data={props.data}
                       keyword={props.keyword}
                       search={props.search}
-                      viewType={props.viewType}
+                      viewType={props.viewType === 'card' ? 'card' : 'list'}
                       pathSelect={props.pathSelect}
                     >
                       {{
