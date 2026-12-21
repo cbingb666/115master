@@ -6,7 +6,6 @@ export {
 
 export type {
   ActressFaceCacheData,
-  ActressFaceCachePort,
   ActressFaceLogger,
   ActressImageEntry,
   ActressImageInfo,

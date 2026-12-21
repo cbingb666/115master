@@ -1,4 +1,4 @@
-import type { HtmlDocumentParser, MovieCachePort, MovieSourceResult, MovieTransport } from '../../model/types.ts'
+import type { HtmlDocumentParser, MovieSourceResult, MovieTransport } from '../../model/types.ts'
 import type { OriginChallengeGuard } from '../../orchestrator/challengeGuard.ts'
 import type { MovieSourceProvider, ProviderLookupOptions, ProviderLookupQuery } from '../types.ts'
 import { ScraperError } from '../../model/errors.ts'
@@ -9,17 +9,10 @@ import { parseJavBusHtml } from './parser.ts'
 export interface JavBusClientOptions {
   baseUrl?: string
   transport: MovieTransport
-  cache?: MovieCachePort<MovieSourceResult>
   allowRedirect?: boolean
   includeMicrodata?: boolean
   challengeGuard?: OriginChallengeGuard
   parseHtml?: HtmlDocumentParser
-}
-
-export function getJavBusCacheKey(baseUrl: string, avNumber: string): string {
-  return baseUrl === DEFAULT_JAV_ORIGINS.JavBus
-    ? `JavBus:${avNumber}`
-    : JSON.stringify(['JavBus', baseUrl, avNumber])
 }
 
 export function getJavBusSearchUrl(baseUrl: string, avNumber: string): string {
@@ -32,7 +25,6 @@ export function getJavBusDetailUrl(baseUrl: string, avNumber: string): string {
 
 export function createJavBusClient(options: JavBusClientOptions): Omit<MovieSourceProvider, 'testConnection'> & {
   getInfo: (avNumber: string, signal?: AbortSignal) => Promise<MovieSourceResult | undefined>
-  getInfoByCache: (avNumber: string) => Promise<MovieSourceResult | undefined>
   getInfoByAvNumber: (avNumber: string, lookupOptions?: Partial<ProviderLookupOptions>) => Promise<MovieSourceResult | undefined>
   parseInfo: (html: string, urls?: { detailUrl?: string, searchUrl?: string, expectedCode?: string }) => MovieSourceResult | undefined
   testConnection: (signal: AbortSignal) => Promise<boolean>
@@ -74,12 +66,6 @@ export function createJavBusClient(options: JavBusClientOptions): Omit<MovieSour
     catch {
       return false
     }
-  }
-
-  async function getInfoByCache(avNumber: string): Promise<MovieSourceResult | undefined> {
-    if (!options.cache)
-      return undefined
-    return options.cache.get(getJavBusCacheKey(baseUrl, avNumber))
   }
 
   async function fetchDetailHtml(detailUrl: string, signal?: AbortSignal, strict = false, retry = false): Promise<string | undefined> {
@@ -136,31 +122,20 @@ export function createJavBusClient(options: JavBusClientOptions): Omit<MovieSour
   }
 
   async function getInfo(avNumber: string, signal?: AbortSignal): Promise<MovieSourceResult | undefined> {
-    const cached = await getInfoByCache(avNumber)
-    if (cached)
-      return cached
-
-    const info = await getInfoByAvNumber(avNumber, { signal })
-    if (info && options.cache)
-      void options.cache.set(getJavBusCacheKey(baseUrl, avNumber), info)
-    return info
+    return getInfoByAvNumber(avNumber, { signal })
   }
 
   async function lookup(query: ProviderLookupQuery, lookupOptions: ProviderLookupOptions): Promise<MovieSourceResult | undefined> {
     if (!query.code)
       return undefined
-    if (lookupOptions.strict)
-      return getInfoByAvNumber(query.code, lookupOptions)
-    return getInfo(query.code, lookupOptions.signal)
+    return getInfoByAvNumber(query.code, lookupOptions)
   }
 
   return {
     id: 'JavBus',
     baseUrl,
     lookup,
-    getCached: getInfoByCache,
     getInfo,
-    getInfoByCache,
     getInfoByAvNumber,
     parseInfo,
     testConnection,

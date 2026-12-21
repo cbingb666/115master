@@ -5,14 +5,14 @@ import { createApp, defineComponent, h, nextTick } from 'vue'
 const mocks = vi.hoisted(() => ({ confirm: vi.fn(), all: vi.fn(), one: vi.fn(), clear: vi.fn(), clearAll: vi.fn() }))
 vi.mock('@/app/modal', () => ({ useAppModal: () => ({ confirm: mocks.confirm }) }))
 vi.mock('@/utils/cache/cacheManagement', () => ({
-  CACHE_GROUP_INFO: {
-    images: { label: '图片与封面', description: '图片' },
-    metadata: { label: '影视信息', description: '元数据' },
+  CACHE_LAYER_INFO: {
+    data: { label: '数据缓存', description: '已缓存的影片资料、演员索引、字幕结果与接口数据' },
+    image: { label: '图像缓存', description: '已缓存的封面、剧照、头像与视频截帧' },
   },
-  getAllCacheGroupStats: mocks.all,
-  getCacheGroupStats: mocks.one,
-  clearCacheGroup: mocks.clear,
-  clearAllCacheGroups: mocks.clearAll,
+  getAllCacheLayerStats: mocks.all,
+  getCacheLayerStats: mocks.one,
+  clearCacheLayer: mocks.clear,
+  clearAllCacheLayers: mocks.clearAll,
 }))
 vi.mock('@115master/ui', async (importOriginal) => {
   const ui = await importOriginal<typeof import('@115master/ui')>()
@@ -26,8 +26,8 @@ let app: ReturnType<typeof createApp>
 const stats = { itemCount: 2, estimatedSize: 0 }
 function success() {
   return [
-    { id: 'images', status: 'fulfilled', value: stats },
-    { id: 'metadata', status: 'fulfilled', value: stats },
+    { id: 'data', status: 'fulfilled', value: stats },
+    { id: 'image', status: 'fulfilled', value: stats },
   ]
 }
 function deferred<T>() {
@@ -64,38 +64,40 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-it('加载、刷新并在统计失败时单独重试', async () => {
+it('展示两层缓存（数据缓存与图像缓存），并在统计失败时单独重试', async () => {
   mocks.all.mockResolvedValueOnce([
-    { id: 'images', status: 'rejected' },
-    { id: 'metadata', status: 'fulfilled', value: stats },
+    { id: 'data', status: 'rejected' },
+    { id: 'image', status: 'fulfilled', value: stats },
   ])
   const root = mount()
+  expect(root.textContent).toContain('数据缓存')
+  expect(root.textContent).toContain('图像缓存')
   expect(root.textContent).toContain('正在统计')
   await settle()
   expect(root.textContent).toContain('统计失败')
   expect(root.textContent).toContain('0 KB')
-  button(root, '重试图片与封面统计').click()
+  button(root, '重试数据缓存统计').click()
   await settle()
-  expect(mocks.one).toHaveBeenCalledWith('images', expect.any(AbortSignal))
+  expect(mocks.one).toHaveBeenCalledWith('data', expect.any(AbortSignal))
   expect(root.textContent).not.toContain('统计失败')
   button(root, '刷新').click()
   await settle()
   expect(mocks.all).toHaveBeenCalledTimes(2)
 })
 
-it('取消不清除，确认后清除单组并重新统计', async () => {
+it('取消不清除，确认后清除单层并重新统计', async () => {
   const root = mount()
   await settle()
-  button(root, '清除图片与封面').click()
+  button(root, '清除图像缓存').click()
   await settle()
   expect(mocks.clear).not.toHaveBeenCalled()
   expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ confirmText: '清除缓存', confirmColor: 'error', confirmOnEnter: false }))
   mocks.confirm.mockResolvedValue(true)
-  button(root, '清除图片与封面').click()
+  button(root, '清除图像缓存').click()
   await settle()
-  expect(mocks.clear).toHaveBeenCalledWith('images')
+  expect(mocks.clear).toHaveBeenCalledWith('image')
   expect(mocks.all).toHaveBeenCalledTimes(2)
-  expect(root.querySelector('[role="status"]')?.textContent).toContain('已清除')
+  expect(root.querySelector('[role="status"]')?.textContent).toContain('图像缓存已清除')
 })
 
 it('全部清除报告部分失败，并在操作期间禁用冲突操作', async () => {
@@ -107,13 +109,13 @@ it('全部清除报告部分失败，并在操作期间禁用冲突操作', asyn
   button(root, '全部清除').click()
   await settle()
   expect(button(root, '刷新').disabled).toBe(true)
-  expect(button(root, '清除图片与封面').disabled).toBe(true)
+  expect(button(root, '清除图像缓存').disabled).toBe(true)
   resolveClear([
-    { id: 'images', status: 'fulfilled' },
-    { id: 'metadata', status: 'rejected' },
+    { id: 'data', status: 'fulfilled' },
+    { id: 'image', status: 'rejected' },
   ])
   await settle()
-  expect(root.querySelector('[role="alert"]')?.textContent).toContain('影视信息')
+  expect(root.querySelector('[role="alert"]')?.textContent).toContain('图像缓存')
   expect(mocks.all).toHaveBeenCalledTimes(2)
   expect(button(root, '刷新').disabled).toBe(false)
 })
@@ -131,12 +133,12 @@ it('全部清除可取消，确认成功后显示结果', async () => {
   expect(root.querySelector('[role="status"]')?.textContent).toContain('全部缓存已清除')
 })
 
-it('单组清除失败时仍重新统计并显示错误', async () => {
+it('单层清除失败时仍重新统计并显示错误', async () => {
   mocks.confirm.mockResolvedValue(true)
   mocks.clear.mockRejectedValue(new Error('failed'))
   const root = mount()
   await settle()
-  button(root, '清除图片与封面').click()
+  button(root, '清除数据缓存').click()
   await settle()
   expect(root.querySelector('[role="alert"]')?.textContent).toContain('清除失败')
   expect(mocks.all).toHaveBeenCalledTimes(2)

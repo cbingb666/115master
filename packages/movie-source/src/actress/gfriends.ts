@@ -1,5 +1,7 @@
+import type { DataCache } from '@115master/shared'
 import type { MovieTransport } from '../model/types.ts'
 import { githubCdnUrl } from '@115master/shared/cdn'
+import { ACTRESS_CACHE_NAMESPACE, GFRIENDS_CACHE_KEY } from '../cache/keys.ts'
 
 export interface ActressImageEntry {
   folder: string
@@ -23,11 +25,6 @@ export interface ActressFaceCacheData {
   timestamp: number
 }
 
-export interface ActressFaceCachePort {
-  getActressData: () => Promise<ActressFaceCacheData | null>
-  saveActressData: (imageMap: Array<[string, ActressImageEntry[]]>, timestamp: number) => Promise<void>
-}
-
 export interface ActressFaceLogger {
   warn: (...args: unknown[]) => void
   error: (...args: unknown[]) => void
@@ -35,7 +32,9 @@ export interface ActressFaceLogger {
 
 export interface GfriendsActressDBOptions {
   transport: MovieTransport
-  cache?: ActressFaceCachePort
+  cache?: DataCache
+  cacheNamespace?: string
+  cacheKey?: string
   notify?: (message: string) => void
   logger?: ActressFaceLogger
   cacheDurationMs?: number
@@ -62,12 +61,16 @@ const DEFAULT_CACHE_DURATION_MS = 24 * 60 * 60 * 1000
 
 export class GfriendsActressDB {
   private readonly cacheDurationMs: number
+  private readonly cacheNamespace: string
+  private readonly cacheKey: string
   private imageMap: ActressImageMap = new Map()
   private lastUpdateTime = -1
   private initPromise: Promise<void> | null = null
 
   constructor(private readonly options: GfriendsActressDBOptions) {
     this.cacheDurationMs = options.cacheDurationMs ?? DEFAULT_CACHE_DURATION_MS
+    this.cacheNamespace = options.cacheNamespace ?? ACTRESS_CACHE_NAMESPACE
+    this.cacheKey = options.cacheKey ?? GFRIENDS_CACHE_KEY
   }
 
   /** 初始化数据库，重复调用复用同一次初始化 Promise。 */
@@ -137,7 +140,12 @@ export class GfriendsActressDB {
     if (!this.options.cache)
       return false
     try {
-      const cachedData = await this.options.cache.getActressData()
+      const entry = await this.options.cache.getEntry<ActressFaceCacheData>(
+        this.cacheNamespace,
+        this.cacheKey,
+        { includeExpired: true },
+      )
+      const cachedData = entry && !entry.negative ? entry.value : null
       if (cachedData) {
         // 过期只触发更新，下载失败时仍保留可用头像。
         this.imageMap = new Map(cachedData.imageMap)
@@ -157,7 +165,7 @@ export class GfriendsActressDB {
     Object.entries(data.Content ?? {}).forEach(([folder, files]) => {
       Object.entries(files).forEach(([originalName, filePath]) => {
         const [, timestampStr] = filePath.split('?t=')
-        const timestamp = parseInt(timestampStr, 10)
+        const timestamp = Number.parseInt(timestampStr, 10)
         const actressName = originalName.replace('.jpg', '')
         const file: ActressImageEntry = {
           folder,
@@ -176,7 +184,12 @@ export class GfriendsActressDB {
       throw new Error('头像数据库为空')
 
     const timestamp = Date.now()
-    await this.options.cache?.saveActressData(Array.from(newMap.entries()), timestamp)
+    await this.options.cache?.set<ActressFaceCacheData>(
+      this.cacheNamespace,
+      this.cacheKey,
+      { imageMap: Array.from(newMap.entries()), timestamp },
+      { ttlMs: this.cacheDurationMs },
+    )
     this.imageMap = newMap
     this.lastUpdateTime = timestamp
   }

@@ -3,7 +3,7 @@ import type { ProcessedSubtitle } from '@115master/subtitle-source'
 import { FetchRequest } from '@115master/shared'
 import { subtitleSource } from '@115master/subtitle-source'
 import { shallowRef } from 'vue'
-import { subtitleCache } from '@/utils/cache/subtitleCache'
+import { DATA_CACHE_NAMESPACES, dataCache, SUBTITLE_CACHE_TTL_MS } from '@/utils/cache'
 import { subtitlePreference } from '@/utils/cache/subtitlePreference'
 import { drive115 } from '@/utils/drive115Instance'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
@@ -76,7 +76,14 @@ async function getFromSubtitlecat(keyword: string, signal?: AbortSignal): Promis
   if (!keyword)
     return { subtitles: [], failed: false }
 
-  const cached = await subtitleCache.getCache(keyword, 'zh-CN')
+  const cacheKey = `subtitlecat:${keyword}:zh-CN`
+  let cached: ProcessedSubtitle[] | null | undefined
+  try {
+    cached = await dataCache.get<ProcessedSubtitle[]>(DATA_CACHE_NAMESPACES.subtitle, cacheKey)
+  }
+  catch {
+    cached = undefined
+  }
   if (cached) {
     return collectSubtitles(cached.map(toSubtitle))
   }
@@ -88,7 +95,15 @@ async function getFromSubtitlecat(keyword: string, signal?: AbortSignal): Promis
   result.failed ||= downloadFailed
 
   if (result.subtitles.length > 0 && !result.failed) {
-    await subtitleCache.addCache(keyword, 'zh-CN', res.map(i => ({ ...i })))
+    try {
+      await dataCache.set(
+        DATA_CACHE_NAMESPACES.subtitle,
+        cacheKey,
+        res.map(i => ({ ...i })),
+        { ttlMs: SUBTITLE_CACHE_TTL_MS },
+      )
+    }
+    catch {}
   }
 
   return result

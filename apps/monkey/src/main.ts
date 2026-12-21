@@ -9,6 +9,7 @@ import HomePage from './pages/home/index'
 import { mountSpaceInvite } from './pages/home/SpaceInvite'
 import { magnetPage, registerMagnetProtocolHandler } from './pages/magnet'
 import { videoTokenPage } from './pages/video'
+import { ensureLegacyCachePurged } from './utils/cache/purgeLegacyCache'
 import { checkUserAgent } from './utils/checkUserAgent'
 import { debugInfo } from './utils/debugInfo'
 import { runDefaultEntryRedirect } from './utils/defaultEntry'
@@ -69,6 +70,7 @@ if (!redirectedToMaster) {
     debugInfo.bootstrapInfo()
     checkUserAgent()
     registerMagnetProtocolHandler()
+    void ensureLegacyCachePurged()
 
     onDocumentReady(() => {
       initMotionPreference()

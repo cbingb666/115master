@@ -1,748 +1,646 @@
-import type { ILogger } from '../logger/types.ts'
-import localforage from 'localforage'
-// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CLEANUP_BATCH_SIZE, DEFAULT_STORE_NAME, META_STORE_NAME } from './const.ts'
-import { CacheCore, MetaStore, QuotaManager } from './index.ts'
+import {
+  cachedFetch,
+  createMemoryDataCache,
+  createTwoLayerCache,
+  DATA_STORE_NAME,
+  DEFAULT_CACHE_DB_NAME,
+  estimateDataSize,
+  IMAGE_STORE_NAME,
+  withCache,
+} from './index.ts'
 
-function createMockStorage() {
-  return {
-    getItem: vi.fn(),
-    setItem: vi.fn(),
-    removeItem: vi.fn(),
-    clear: vi.fn(),
-    iterate: vi.fn(),
-    keys: vi.fn(),
+interface FakeKeyRange {
+  kind: 'only' | 'upperBound'
+  value: unknown
+}
+
+function compareKeys(a: unknown, b: unknown): number {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    const len = Math.min(a.length, b.length)
+    for (let i = 0; i < len; i++) {
+      const diff = compareKeys(a[i], b[i])
+      if (diff !== 0)
+        return diff
+    }
+    return a.length - b.length
   }
+  if (typeof a === 'number' && typeof b === 'number')
+    return a - b
+  return String(a).localeCompare(String(b))
 }
 
-let mockStorage = createMockStorage()
-let createStorageInstance = (_options?: LocalForageOptions) => mockStorage
-
-vi.mock('localforage', () => ({
-  default: {
-    createInstance: vi.fn((options?: LocalForageOptions) => createStorageInstance(options)),
-    INDEXEDDB: 'IndexedDB',
-  },
-}))
-
-function setupIsolatedStorages() {
-  const dataStorage = createMockStorage()
-  const metaStorage = createMockStorage()
-  createStorageInstance = options => options?.storeName === META_STORE_NAME ? metaStorage : dataStorage
-  return { dataStorage, metaStorage }
+function matchesRange(key: unknown, range?: FakeKeyRange | null): boolean {
+  if (!range)
+    return true
+  if (range.kind === 'only')
+    return compareKeys(key, range.value) === 0
+  return compareKeys(key, range.value) <= 0
 }
 
-const silentLogger: ILogger = {
-  trace: vi.fn(),
-  debug: vi.fn(),
-  info: vi.fn(),
-  log: vi.fn(),
-  warn: vi.fn(),
-  error: vi.fn(),
-  sub: vi.fn(() => silentLogger),
+function extractKey(record: Record<string, unknown>, keyPath: string | string[]): unknown {
+  if (Array.isArray(keyPath))
+    return keyPath.map(part => record[part])
+  return record[keyPath]
 }
 
-function createCache<T>(options: ConstructorParameters<typeof CacheCore<T>>[0] = {}) {
-  return new CacheCore<T>({ ...options, logger: silentLogger })
+function serializeKey(key: unknown): string {
+  return JSON.stringify(key)
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((done) => {
-    resolve = done
-  })
-  return { promise, resolve }
+interface FakeStoreState {
+  keyPath: string | string[]
+  indexes: Map<string, string>
+  records: Map<string, Record<string, unknown>>
+}
+
+interface FakeDbState {
+  version: number
+  stores: Map<string, FakeStoreState>
+}
+
+function createFakeIndexedDB() {
+  const databases = new Map<string, FakeDbState>()
+  const stats = {
+    readonlyTxCount: 0,
+    readwriteTxCount: 0,
+    putFailOnceWithQuota: false,
+    putHook: undefined as ((storeName: string, record: Record<string, unknown>) => Promise<void> | void) | undefined,
+  }
+
+  function createRequest<T>() {
+    const req: {
+      result: T
+      error: Error | null
+      onsuccess: ((ev: Event) => void) | null
+      onerror: ((ev: Event) => void) | null
+      onupgradeneeded: ((ev: Event) => void) | null
+      onblocked: ((ev: Event) => void) | null
+    } = {
+      result: undefined as T,
+      error: null,
+      onsuccess: null,
+      onerror: null,
+      onupgradeneeded: null,
+      onblocked: null,
+    }
+    return req
+  }
+
+  function makeCursorRequest(
+    entries: Array<{ pk: string, sortKey: unknown, value: Record<string, unknown> }>,
+    records: Map<string, Record<string, unknown>>,
+    isAborted: () => boolean,
+    scheduleDone: () => void,
+  ) {
+    const req = createRequest<IDBCursorWithValue | null>()
+    let index = 0
+
+    const step = () => {
+      queueMicrotask(() => {
+        if (isAborted())
+          return
+        if (index >= entries.length) {
+          req.result = null
+          req.onsuccess?.(new Event('success'))
+          scheduleDone()
+          return
+        }
+        const current = entries[index++]!
+        let continued = false
+        const cursor = {
+          key: current.sortKey,
+          primaryKey: current.pk,
+          value: current.value,
+          delete() {
+            records.delete(current.pk)
+          },
+          continue() {
+            continued = true
+            step()
+          },
+        }
+        req.result = cursor as unknown as IDBCursorWithValue
+        req.onsuccess?.(new Event('success'))
+        if (!continued)
+          scheduleDone()
+      })
+    }
+
+    step()
+    return req as unknown as IDBRequest<IDBCursorWithValue | null>
+  }
+
+  function createDbHandle(dbState: FakeDbState): IDBDatabase {
+    const handle = {
+      get objectStoreNames() {
+        const names = [...dbState.stores.keys()]
+        return {
+          length: names.length,
+          contains: (name: string) => dbState.stores.has(name),
+          item: (i: number) => names[i] ?? null,
+          [Symbol.iterator]: () => names[Symbol.iterator](),
+        } as unknown as DOMStringList
+      },
+      onversionchange: null as (() => void) | null,
+      createObjectStore(name: string, options?: IDBObjectStoreParameters) {
+        const storeState: FakeStoreState = {
+          keyPath: (options?.keyPath as string | string[]) ?? 'key',
+          indexes: new Map(),
+          records: new Map(),
+        }
+        dbState.stores.set(name, storeState)
+        return {
+          createIndex(indexName: string, keyPath: string) {
+            storeState.indexes.set(indexName, keyPath)
+            return {} as IDBIndex
+          },
+        } as unknown as IDBObjectStore
+      },
+      transaction(storeNames: string | string[], mode: IDBTransactionMode = 'readonly') {
+        if (mode === 'readwrite')
+          stats.readwriteTxCount++
+        else
+          stats.readonlyTxCount++
+
+        const storeName = Array.isArray(storeNames) ? storeNames[0]! : storeNames
+        const storeState = dbState.stores.get(storeName)
+        if (!storeState)
+          throw new Error(`ObjectStore "${storeName}" not found`)
+
+        let aborted = false
+        let failed: Error | null = null
+        let pendingOps = 0
+        let completionScheduled = false
+
+        const tx = {
+          error: null as Error | null,
+          oncomplete: null as (() => void) | null,
+          onerror: null as (() => void) | null,
+          onabort: null as (() => void) | null,
+          abort() {
+            if (aborted)
+              return
+            aborted = true
+            tx.error = new DOMException('Aborted', 'AbortError')
+            queueMicrotask(() => tx.onabort?.())
+          },
+          objectStore() {
+            const checkDone = () => {
+              if (aborted || failed || pendingOps > 0 || completionScheduled)
+                return
+              completionScheduled = true
+              queueMicrotask(() => {
+                if (!aborted && !failed && pendingOps === 0)
+                  tx.oncomplete?.()
+                else
+                  completionScheduled = false
+              })
+            }
+
+            const failTx = (err: Error) => {
+              if (failed || aborted)
+                return
+              failed = err
+              tx.error = err
+              queueMicrotask(() => tx.onerror?.())
+            }
+
+            return {
+              get(key: unknown) {
+                const req = createRequest<unknown>()
+                pendingOps++
+                queueMicrotask(() => {
+                  pendingOps--
+                  if (aborted || failed)
+                    return
+                  req.result = storeState.records.get(serializeKey(key))
+                  req.onsuccess?.(new Event('success'))
+                  checkDone()
+                })
+                return req as unknown as IDBRequest
+              },
+              put(value: Record<string, unknown>) {
+                const req = createRequest<unknown>()
+                pendingOps++
+                void (async () => {
+                  await Promise.resolve()
+                  if (aborted || failed) {
+                    pendingOps--
+                    return
+                  }
+                  if (stats.putFailOnceWithQuota) {
+                    stats.putFailOnceWithQuota = false
+                    pendingOps--
+                    const quotaErr = new DOMException('Quota exceeded', 'QuotaExceededError')
+                    req.error = quotaErr
+                    req.onerror?.(new Event('error'))
+                    failTx(quotaErr)
+                    return
+                  }
+                  if (stats.putHook)
+                    await stats.putHook(storeName, value)
+                  const pk = serializeKey(extractKey(value, storeState.keyPath))
+                  storeState.records.set(pk, { ...value })
+                  pendingOps--
+                  req.result = pk
+                  req.onsuccess?.(new Event('success'))
+                  checkDone()
+                })()
+                return req as unknown as IDBRequest
+              },
+              delete(key: unknown) {
+                const req = createRequest<void>()
+                pendingOps++
+                queueMicrotask(() => {
+                  pendingOps--
+                  if (aborted || failed)
+                    return
+                  storeState.records.delete(serializeKey(key))
+                  req.onsuccess?.(new Event('success'))
+                  checkDone()
+                })
+                return req as unknown as IDBRequest
+              },
+              clear() {
+                const req = createRequest<void>()
+                pendingOps++
+                queueMicrotask(() => {
+                  pendingOps--
+                  if (aborted || failed)
+                    return
+                  storeState.records.clear()
+                  req.onsuccess?.(new Event('success'))
+                  checkDone()
+                })
+                return req as unknown as IDBRequest
+              },
+              openCursor(range?: FakeKeyRange | null) {
+                pendingOps++
+                const list = [...storeState.records.entries()]
+                  .map(([pk, value]) => ({ pk, sortKey: extractKey(value, storeState.keyPath), value }))
+                  .filter(item => matchesRange(item.sortKey, range))
+                  .sort((a, b) => compareKeys(a.sortKey, b.sortKey))
+                return makeCursorRequest(list, storeState.records, () => aborted || !!failed, () => {
+                  pendingOps--
+                  checkDone()
+                })
+              },
+              index(indexName: string) {
+                const indexField = storeState.indexes.get(indexName)
+                if (!indexField)
+                  throw new Error(`Index "${indexName}" not found`)
+                return {
+                  openCursor(range?: FakeKeyRange | null) {
+                    pendingOps++
+                    const list = [...storeState.records.entries()]
+                      .map(([pk, value]) => ({ pk, sortKey: value[indexField], value }))
+                      .filter(item => matchesRange(item.sortKey, range))
+                      .sort((a, b) => compareKeys(a.sortKey, b.sortKey))
+                    return makeCursorRequest(list, storeState.records, () => aborted || !!failed, () => {
+                      pendingOps--
+                      checkDone()
+                    })
+                  },
+                } as unknown as IDBIndex
+              },
+            } as unknown as IDBObjectStore
+          },
+        }
+        return tx as unknown as IDBTransaction
+      },
+      close() {},
+    }
+    return handle as unknown as IDBDatabase
+  }
+
+  const factory = {
+    open(name: string, version = 1) {
+      const req = createRequest<IDBDatabase>()
+      queueMicrotask(() => {
+        let state = databases.get(name)
+        const isUpgrade = !state || state.version < version
+        if (!state) {
+          state = { version, stores: new Map() }
+          databases.set(name, state)
+        }
+        else {
+          state.version = Math.max(state.version, version)
+        }
+        const handle = createDbHandle(state)
+        req.result = handle
+        if (isUpgrade)
+          req.onupgradeneeded?.(new Event('upgradeneeded'))
+        req.onsuccess?.(new Event('success'))
+      })
+      return req as unknown as IDBOpenDBRequest
+    },
+    deleteDatabase(name: string) {
+      const req = createRequest<undefined>()
+      queueMicrotask(() => {
+        databases.delete(name)
+        req.onsuccess?.(new Event('success'))
+      })
+      return req as unknown as IDBOpenDBRequest
+    },
+    async databases() {
+      return [...databases.entries()].map(([name, state]) => ({ name, version: state.version }))
+    },
+  } as unknown as IDBFactory
+
+  return { factory, databases, stats }
+}
+
+function flushMicrotasks() {
+  return new Promise<void>(resolve => setTimeout(resolve, 0))
 }
 
 beforeEach(() => {
-  mockStorage = createMockStorage()
-  createStorageInstance = () => mockStorage
-  vi.clearAllMocks()
+  vi.stubGlobal('IDBKeyRange', {
+    only: (value: unknown): FakeKeyRange => ({ kind: 'only', value }),
+    upperBound: (value: unknown): FakeKeyRange => ({ kind: 'upperBound', value }),
+  })
 })
 
 afterEach(() => {
-  vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
-describe('cacheCore', () => {
-  it('creates storage with default options', () => {
-    const cache = new CacheCore()
-    expect(cache.getQuotaManager()).toBeInstanceOf(QuotaManager)
-    expect(new MetaStore()).toBeInstanceOf(MetaStore)
-    expect(new QuotaManager(vi.fn(), 'test', 'store')).toBeInstanceOf(QuotaManager)
-    expect(localforage.createInstance).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: DEFAULT_STORE_NAME,
-        storeName: 'cache',
-        version: 1,
-        driver: 'IndexedDB',
-      }),
-    )
+describe('createTwoLayerCache (native IndexedDB)', () => {
+  it('creates data and image stores with native indexes and isolates namespaces', async () => {
+    const fake = createFakeIndexedDB()
+    const clock = 1_000
+    const cache = createTwoLayerCache({ indexedDB: fake.factory, now: () => clock })
+
+    expect(cache.dbName).toBe(DEFAULT_CACHE_DB_NAME)
+
+    await cache.data.set('movie', 'ABC-123', { title: '海风' }, { ttlMs: 60_000 })
+    await cache.data.set('subtitle', 'ABC-123', ['zh'], { ttlMs: 60_000 })
+    await cache.image.set('remote', 'cover-1', new Blob(['hello-img']), { ttlMs: 60_000 })
+
+    const dbState = fake.databases.get(DEFAULT_CACHE_DB_NAME)!
+    expect([...dbState.stores.keys()].sort()).toEqual([DATA_STORE_NAME, IMAGE_STORE_NAME])
+    for (const storeName of [DATA_STORE_NAME, IMAGE_STORE_NAME]) {
+      const store = dbState.stores.get(storeName)!
+      expect(store.keyPath).toEqual(['namespace', 'key'])
+      expect([...store.indexes.keys()].sort()).toEqual(['by_accessedAt', 'by_expiresAt', 'by_namespace'])
+    }
+
+    expect(await cache.data.get('movie', 'ABC-123')).toEqual({ title: '海风' })
+    expect(await cache.data.get('subtitle', 'ABC-123')).toEqual(['zh'])
+
+    await cache.data.clearNamespace('movie')
+    expect(await cache.data.get('movie', 'ABC-123')).toBeUndefined()
+    expect(await cache.data.get('subtitle', 'ABC-123')).toEqual(['zh'])
+    expect((await cache.image.get('remote', 'cover-1'))?.blob.size).toBe(9)
+
+    cache.close()
   })
 
-  it('allows custom name and storeName', () => {
-    createCache({ name: 'my_cache', storeName: 'my_store' })
-    expect(localforage.createInstance).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: 'my_cache',
-        storeName: 'my_store',
-      }),
-    )
-  })
+  it('respects TTL, negative cache, includeExpired fallback, and in-flight deduplication', async () => {
+    const fake = createFakeIndexedDB()
+    let clock = 10_000
+    const cache = createTwoLayerCache({ indexedDB: fake.factory, now: () => clock })
 
-  it('returns cached value from get', async () => {
-    const cache = createCache<string>()
-    const value = { value: 'hello', createdAt: 1, updatedAt: 2 }
-    mockStorage.getItem.mockResolvedValue(value)
+    let resolveFirst!: (value: { title: string }) => void
+    const fetcher = vi.fn(() => new Promise<{ title: string }>((resolve) => {
+      resolveFirst = resolve
+    }))
 
-    const result = await cache.get('key')
-    expect(result).toEqual(value)
-    expect(mockStorage.getItem).toHaveBeenCalledWith('key')
-  })
+    const p1 = cache.data.cachedFetch('movie', 'TST-1', fetcher, { ttlMs: 5_000 })
+    const p2 = withCache(cache.data, 'movie', 'TST-1', fetcher, { ttlMs: 5_000 })
+    await flushMicrotasks()
+    expect(fetcher).toHaveBeenCalledOnce()
 
-  it('returns null when cache misses', async () => {
-    const cache = createCache<string>()
-    mockStorage.getItem.mockResolvedValue(null)
+    resolveFirst({ title: '合并命中' })
+    expect(await Promise.all([p1, p2])).toEqual([{ title: '合并命中' }, { title: '合并命中' }])
+    expect(await cachedFetch(cache.data, 'movie', 'TST-1', fetcher, { ttlMs: 5_000 })).toEqual({ title: '合并命中' })
+    expect(fetcher).toHaveBeenCalledOnce()
 
-    const result = await cache.get('key')
-    expect(result).toBeNull()
-  })
-
-  it('removes stale versioned entries', async () => {
-    const cache = createCache<string>({ version: 2 })
-    mockStorage.getItem.mockResolvedValue({ value: 'old', version: 1, createdAt: 1, updatedAt: 1 })
-
-    const result = await cache.get('key')
-    expect(result).toBeNull()
-    expect(mockStorage.removeItem).toHaveBeenCalledWith('key')
-  })
-
-  it('finishes stale removal before allowing a refresh and skips access records', async () => {
-    const cache = createCache({ version: 2 })
-    mockStorage.getItem.mockResolvedValueOnce({ version: 1 })
-    const removal = deferred<void>()
-    const started = deferred<void>()
-    mockStorage.removeItem.mockImplementationOnce(() => {
-      started.resolve()
-      return removal.promise
+    /** 负缓存：isNegativeError 写入 negative: true 且返回 null，随后命中缓存不再发起请求 */
+    const notFoundFetcher = vi.fn().mockRejectedValue(new Error('NOT_FOUND'))
+    const miss = await cache.data.cachedFetch('movie', 'MISS-1', notFoundFetcher, {
+      ttlMs: 60_000,
+      negativeTtlMs: 3_000,
+      isNegativeError: err => err instanceof Error && err.message === 'NOT_FOUND',
     })
-    const read = cache.get('key')
-    await started.promise
-    expect(mockStorage.setItem).not.toHaveBeenCalled()
-    removal.resolve()
-    await read
-    expect(mockStorage.removeItem).toHaveBeenCalledTimes(2)
+    expect(miss).toBeNull()
+    expect(await cache.data.get('movie', 'MISS-1')).toBeNull()
+    expect(await cache.data.cachedFetch('movie', 'MISS-1', notFoundFetcher, { ttlMs: 60_000, negativeTtlMs: 3_000 })).toBeNull()
+    expect(notFoundFetcher).toHaveBeenCalledOnce()
+
+    // 负缓存过期后再次允许请求；includeExpired 仍可读过期正缓存
+    clock += 6_000
+    expect(await cache.data.get('movie', 'MISS-1')).toBeUndefined()
+    const stale = await cache.data.getEntry<{ title: string }>('movie', 'TST-1', { includeExpired: true })
+    expect(stale?.value).toEqual({ title: '合并命中' })
+    // 正常读取已过期项返回 undefined 并异步清理
+    expect(await cache.data.get('movie', 'TST-1')).toBeUndefined()
+    await flushMicrotasks()
+    expect(await cache.data.getEntry('movie', 'TST-1', { includeExpired: true })).toBeUndefined()
   })
 
-  it('limits quota recovery to one forced cleanup and one retry', async () => {
-    const cache = createCache()
-    const cleanup = vi.spyOn(cache.getQuotaManager(), 'cleanup').mockResolvedValue(['old'])
-    const error = new DOMException('quota', 'QuotaExceededError')
-    mockStorage.setItem.mockRejectedValueOnce(error).mockRejectedValueOnce(error)
-    await cache.set('key', 'value')
-    expect(cleanup).toHaveBeenCalledExactlyOnceWith(undefined, true)
-    expect(mockStorage.setItem).toHaveBeenCalledTimes(2)
-  })
-
-  it('sets value with metadata', async () => {
-    const cache = createCache<string>()
-    mockStorage.getItem.mockResolvedValue(null)
-
-    await cache.set('key', 'value')
-
-    expect(mockStorage.setItem).toHaveBeenCalledWith(
-      'key',
-      expect.objectContaining({
-        value: 'value',
-        createdAt: expect.any(Number),
-        updatedAt: expect.any(Number),
-      }),
-    )
-  })
-
-  it('removes value and metadata', async () => {
-    const { dataStorage, metaStorage } = setupIsolatedStorages()
-    const cache = createCache<string>()
-    const recordRemoval = vi.spyOn(cache.getQuotaManager(), 'recordRemoval')
-
-    await cache.remove('key')
-
-    expect(dataStorage.removeItem).toHaveBeenCalledExactlyOnceWith('key')
-    expect(recordRemoval).toHaveBeenCalledExactlyOnceWith('key')
-    expect(metaStorage.removeItem).toHaveBeenCalledExactlyOnceWith('cache:key')
-  })
-
-  it('clears storage and metadata', async () => {
-    const { dataStorage, metaStorage } = setupIsolatedStorages()
-    const cache = createCache<string>()
-    const clearAllMeta = vi.spyOn(cache.getQuotaManager(), 'clearAllMeta')
-    metaStorage.iterate.mockImplementation((callback: (value: unknown) => void) => {
-      callback({ storeName: 'cache', key: 'a', fullKey: 'cache:a' })
-      callback({ storeName: 'other', key: 'b', fullKey: 'other:b' })
+  it('throttles accessedAt refresh so repeated reads cause zero write amplification', async () => {
+    const fake = createFakeIndexedDB()
+    let clock = 100_000
+    const cache = createTwoLayerCache({
+      indexedDB: fake.factory,
+      accessTouchIntervalMs: 5 * 60 * 1000,
+      now: () => clock,
     })
 
-    await cache.clear()
+    await cache.data.set('movie', 'K1', { title: 'NoWriteAmp' }, { ttlMs: 60 * 60 * 1000 })
+    const writesAfterSet = fake.stats.readwriteTxCount
 
-    expect(dataStorage.clear).toHaveBeenCalledOnce()
-    expect(clearAllMeta).toHaveBeenCalledOnce()
-    expect(metaStorage.removeItem).toHaveBeenCalledExactlyOnceWith('cache:a')
+    // 5 分钟内连续读取 5 次：不应触发任何 readwrite 事务
+    for (let i = 0; i < 5; i++) {
+      clock += 30_000
+      expect(await cache.data.get('movie', 'K1')).toEqual({ title: 'NoWriteAmp' })
+    }
+    await flushMicrotasks()
+    expect(fake.stats.readwriteTxCount).toBe(writesAfterSet)
+
+    // 超过 5 分钟后读取：触发一次异步 accessedAt 刷新
+    clock += 5 * 60 * 1000
+    expect(await cache.data.get('movie', 'K1')).toEqual({ title: 'NoWriteAmp' })
+    await flushMicrotasks()
+    expect(fake.stats.readwriteTxCount).toBe(writesAfterSet + 1)
+    expect((await cache.data.getEntry('movie', 'K1'))?.accessedAt).toBe(clock)
   })
 
-  it('does not touch metadata when quota management is disabled', async () => {
-    const { dataStorage, metaStorage } = setupIsolatedStorages()
-    const cache = createCache<string>({ enableQuotaManagement: false })
-    const clearAllMeta = vi.spyOn(cache.getQuotaManager(), 'clearAllMeta')
-    const recordRemoval = vi.spyOn(cache.getQuotaManager(), 'recordRemoval')
-    metaStorage.iterate.mockImplementation((callback: (value: unknown) => void) => {
-      callback({ storeName: 'cache', key: 'a', fullKey: 'cache:a' })
+  it('evicts expired then LRU entries on soft quota and retries once on QuotaExceededError', async () => {
+    const fake = createFakeIndexedDB()
+    let clock = 1_000
+    const cache = createTwoLayerCache({
+      indexedDB: fake.factory,
+      dataMaxBytes: 120,
+      imageMaxBytes: 25,
+      evictBatchSize: 2,
+      now: () => clock,
     })
 
-    await cache.remove('key')
-    await cache.clear()
+    // 写入 3 张 10 字节图片（总计 30 > 25）：触发软配额淘汰，先删过期再删最旧访问项
+    await cache.image.set('remote', 'expired', new Blob(['0123456789']), { ttlMs: 500 })
+    clock += 100
+    await cache.image.set('remote', 'oldest', new Blob(['0123456789']), { ttlMs: 10_000 })
+    clock += 600 // 'expired' 已过期
+    await cache.image.set('remote', 'newest', new Blob(['0123456789']), { ttlMs: 10_000 })
 
-    expect(dataStorage.removeItem).toHaveBeenCalledExactlyOnceWith('key')
-    expect(dataStorage.clear).toHaveBeenCalledOnce()
-    expect(recordRemoval).not.toHaveBeenCalled()
-    expect(clearAllMeta).not.toHaveBeenCalled()
-    expect(metaStorage.removeItem).not.toHaveBeenCalled()
-    expect(metaStorage.iterate).not.toHaveBeenCalled()
+    expect(await cache.image.get('remote', 'expired')).toBeUndefined()
+    expect(await cache.image.get('remote', 'oldest')).toBeDefined()
+    expect(await cache.image.get('remote', 'newest')).toBeDefined()
+
+    // 再写入 10 字节（当前 20 + 10 > 25）：淘汰最旧的 'oldest'
+    clock += 100
+    await cache.image.set('remote', 'third', new Blob(['0123456789']), { ttlMs: 10_000 })
+    expect(await cache.image.get('remote', 'oldest')).toBeUndefined()
+    expect(await cache.image.get('remote', 'third')).toBeDefined()
+
+    // 模拟 QuotaExceededError：淘汰一批后自动重试一次写入成功
+    fake.stats.putFailOnceWithQuota = true
+    clock += 100
+    await cache.image.set('remote', 'after-quota', new Blob(['12345']), { ttlMs: 10_000 })
+    expect(await cache.image.get('remote', 'after-quota')).toBeDefined()
   })
 
-  it('returns cache age', async () => {
-    const cache = createCache<string>()
-    const createdAt = Date.now() - 1000
-    mockStorage.getItem.mockResolvedValue({ value: 'hello', createdAt, updatedAt: createdAt, version: 1 })
+  it('computes accurate stats per layer and supports AbortSignal cancellation', async () => {
+    const fake = createFakeIndexedDB()
+    let clock = 1_000
+    const cache = createTwoLayerCache({ indexedDB: fake.factory, now: () => clock })
 
-    const age = await cache.getAge('key')
-    expect(age).toBeGreaterThanOrEqual(1000)
-  })
-
-  it('returns quota manager instance', () => {
-    const cache = createCache<string>()
-    expect(cache.getQuotaManager()).toBeInstanceOf(QuotaManager)
-  })
-
-  it('returns undefined age for missing key', async () => {
-    const cache = createCache<string>()
-    mockStorage.getItem.mockResolvedValue(null)
-
-    const age = await cache.getAge('key')
-    expect(age).toBeUndefined()
-  })
-
-  it('returns cache freshness', async () => {
-    const cache = createCache<string>()
-    const updatedAt = Date.now() - 2000
-    mockStorage.getItem.mockResolvedValue({ value: 'hello', createdAt: updatedAt, updatedAt, version: 1 })
-
-    const freshness = await cache.getFreshness('key')
-    expect(freshness).toBeGreaterThanOrEqual(2000)
-  })
-
-  it('returns undefined freshness for missing key', async () => {
-    const cache = createCache<string>()
-    mockStorage.getItem.mockResolvedValue(null)
-
-    const freshness = await cache.getFreshness('key')
-    expect(freshness).toBeUndefined()
-  })
-
-  it('does not record access when quota management is disabled', async () => {
-    const cache = createCache<string>({ enableQuotaManagement: false })
-    const recordAccess = vi.spyOn(QuotaManager.prototype, 'recordAccess')
-    mockStorage.getItem.mockResolvedValue({ value: 'hello', version: 1, createdAt: 1, updatedAt: 2 })
-
-    await cache.get('key')
-    expect(recordAccess).not.toHaveBeenCalled()
-  })
-
-  it('does not estimate size or auto cleanup when quota management is disabled', async () => {
-    const cache = createCache<string>({ enableQuotaManagement: false })
-    const recordAccess = vi.spyOn(QuotaManager.prototype, 'recordAccess')
-    const autoCleanup = vi.spyOn(QuotaManager.prototype, 'autoCleanup')
-    mockStorage.getItem.mockResolvedValue(null)
-
-    await cache.set('key', 'value')
-    const stored = mockStorage.setItem.mock.calls[0][1]
-    expect(stored.size).toBeUndefined()
-    expect(recordAccess).not.toHaveBeenCalled()
-    expect(autoCleanup).not.toHaveBeenCalled()
-  })
-
-  it('retries set after quota error when cleanup succeeds', async () => {
-    const cache = createCache<string>()
-    mockStorage.getItem.mockResolvedValue(null)
-    mockStorage.setItem
-      .mockRejectedValueOnce(Object.assign(new DOMException('Quota exceeded', 'QuotaExceededError'), { name: 'QuotaExceededError' }))
-      .mockResolvedValueOnce(undefined)
-
-    const cleanup = vi.spyOn(QuotaManager.prototype, 'cleanup').mockResolvedValueOnce(['old-key'])
-
-    await cache.set('key', 'value')
-    expect(cleanup).toHaveBeenCalled()
-    expect(mockStorage.setItem).toHaveBeenCalledTimes(3)
-  })
-
-  it('does not retry set after quota error when cleanup is empty', async () => {
-    const cache = createCache<string>()
-    mockStorage.getItem.mockResolvedValue(null)
-    mockStorage.setItem.mockRejectedValueOnce(Object.assign(new DOMException('Quota exceeded', 'QuotaExceededError'), { name: 'QuotaExceededError' }))
-
-    const cleanup = vi.spyOn(QuotaManager.prototype, 'cleanup').mockResolvedValueOnce([])
-
-    await cache.set('key', 'value')
-    expect(cleanup).toHaveBeenCalled()
-    expect(mockStorage.setItem).toHaveBeenCalledTimes(1)
-  })
-
-  it('logs non-quota errors on set', async () => {
-    const errorLogger = vi.fn()
-    const logger: ILogger = { ...silentLogger, error: errorLogger }
-    const cache = new CacheCore<string>({ logger })
-    mockStorage.getItem.mockResolvedValue(null)
-    mockStorage.setItem.mockRejectedValueOnce(new Error('storage failure'))
-
-    await cache.set('key', 'value')
-    expect(errorLogger).toHaveBeenCalled()
-  })
-
-  describe('getStats', () => {
-    it('returns zero totals for an empty store', async () => {
-      const cache = createCache({ enableQuotaManagement: false })
-      mockStorage.keys.mockResolvedValueOnce([])
-
-      expect(await cache.getStats()).toEqual({ itemCount: 0, estimatedSize: 0 })
+    const payload = { title: '测试', raw: new Blob(['binary-data']) }
+    await cache.data.set('subtitle', 's1', payload, { ttlMs: 10_000 })
+    await cache.data.set('movie', 'expired', { a: 1 }, { ttlMs: 500 })
+    await cache.image.set('video-cover', 'c1', new Blob(['0123456789']), {
+      ttlMs: 10_000,
+      meta: { width: 640, height: 360, frameTime: 20, seekTime: 20 },
     })
 
-    it('counts actual entries and reestimates nested binary values without metadata', async () => {
-      const cache = createCache({ enableQuotaManagement: false })
-      const value = {
-        files: [new Blob(['hello']), { buffer: new ArrayBuffer(7) }],
-        view: new Uint16Array(4),
-        data: new DataView(new ArrayBuffer(12), 2, 3),
+    clock += 1_000
+    const dataStats = await cache.data.getStats()
+    expect(dataStats).toEqual({ itemCount: 1, estimatedSize: estimateDataSize(payload) })
+
+    const imageStats = await cache.image.getStats()
+    expect(imageStats).toEqual({ itemCount: 1, estimatedSize: 10 })
+
+    const controller = new AbortController()
+    controller.abort()
+    await expect(cache.data.getStats(controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(cache.image.getStats(controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it('triggers image onClear hooks and serializes concurrent set/clear without stale write-back', async () => {
+    const fake = createFakeIndexedDB()
+    const cache = createTwoLayerCache({ indexedDB: fake.factory })
+    const hook = vi.fn()
+    const unsubscribe = cache.image.onClear(hook)
+
+    let releaseFirstWrite!: () => void
+    let firstWriteStarted!: () => void
+    const started = new Promise<void>(resolve => firstWriteStarted = resolve)
+    const gate = new Promise<void>(resolve => releaseFirstWrite = resolve)
+    const operations: string[] = []
+
+    fake.stats.putHook = async (_store, record) => {
+      if (record.key === 'existing') {
+        firstWriteStarted()
+        await gate
       }
-      mockStorage.keys.mockResolvedValueOnce(['first', 'second'])
-      mockStorage.getItem
-        .mockResolvedValueOnce({ value, size: 1, createdAt: 1, updatedAt: 1 })
-        .mockResolvedValueOnce({ value: new Blob(['abc']), createdAt: 1, updatedAt: 1 })
+      operations.push(String(record.key))
+    }
 
-      const stats = await cache.getStats()
-      expect(stats.itemCount).toBe(2)
-      expect(stats.estimatedSize).toBe(45)
-      expect(mockStorage.getItem).toHaveBeenNthCalledWith(1, 'first')
-      expect(mockStorage.getItem).toHaveBeenNthCalledWith(2, 'second')
-      expect(mockStorage.setItem).not.toHaveBeenCalled()
-    })
+    const existingWrite = cache.image.set('video-cover', 'existing', new Blob(['old']), { ttlMs: 60_000 })
+    await started
+    const clearPromise = cache.image.clear().then(() => operations.push('clear'))
+    const laterWrite = cache.image.set('video-cover', 'later', new Blob(['new']), { ttlMs: 60_000 })
 
-    it('handles circular references while retaining nested binary sizes', async () => {
-      const cache = createCache()
-      const value: { blob: Blob, self?: unknown } = { blob: new Blob(['hello']) }
-      value.self = value
-      mockStorage.keys.mockResolvedValueOnce(['circular'])
-      mockStorage.getItem.mockResolvedValueOnce({ value, createdAt: 1, updatedAt: 1 })
+    expect(hook).toHaveBeenCalledOnce()
+    releaseFirstWrite()
+    await Promise.all([existingWrite, clearPromise, laterWrite])
 
-      expect((await cache.getStats()).estimatedSize).toBeGreaterThanOrEqual(5)
-    })
+    expect(operations).toEqual(['existing', 'clear', 'later'])
+    expect(await cache.image.get('video-cover', 'existing')).toBeUndefined()
+    expect((await cache.image.get('video-cover', 'later'))?.blob.size).toBe(3)
 
-    it('skips entries removed after listing keys', async () => {
-      const cache = createCache()
-      mockStorage.keys.mockResolvedValueOnce(['removed', 'kept'])
-      mockStorage.getItem
-        .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce({ value: 'value', createdAt: 1, updatedAt: 1 })
-
-      expect(await cache.getStats()).toEqual({ itemCount: 1, estimatedSize: 7 })
-    })
-
-    it('yields while estimating a large single entry', async () => {
-      const cache = createCache()
-      const value = Array.from({ length: 3000 }, (_, index) => ({
-        folder: `folder-${index}`,
-        filename: `actor-${index}.jpg`,
-        timestamp: index,
-      }))
-      mockStorage.keys.mockResolvedValueOnce(['large'])
-      mockStorage.getItem.mockResolvedValueOnce({ value, createdAt: 1, updatedAt: 1 })
-      let timerRan = false
-      setTimeout(() => timerRan = true, 0)
-
-      const stats = await cache.getStats()
-
-      expect(timerRan).toBe(true)
-      expect(stats.itemCount).toBe(1)
-      expect(stats.estimatedSize).toBeGreaterThan(0)
-    })
-
-    it('yields while estimating a large string entry', async () => {
-      const cache = createCache<string>()
-      const value = 'subtitle content\n'.repeat(20_000)
-      mockStorage.keys.mockResolvedValueOnce(['large-string'])
-      mockStorage.getItem.mockResolvedValueOnce({ value, createdAt: 1, updatedAt: 1 })
-      let timerRan = false
-      setTimeout(() => timerRan = true, 0)
-
-      const stats = await cache.getStats()
-
-      expect(timerRan).toBe(true)
-      expect(stats.estimatedSize).toBe(new Blob([JSON.stringify(value)]).size)
-    })
-
-    it('reads cache entries in bounded concurrent batches', async () => {
-      const cache = createCache<string>()
-      const keys = Array.from({ length: 17 }, (_, index) => `key-${index}`)
-      const pending = keys.slice(0, 16).map(() => deferred<{ value: string, createdAt: number, updatedAt: number }>())
-      mockStorage.keys.mockResolvedValueOnce(keys)
-      pending.forEach(({ promise }) => mockStorage.getItem.mockReturnValueOnce(promise))
-      mockStorage.getItem.mockResolvedValueOnce({ value: 'last', createdAt: 1, updatedAt: 1 })
-
-      const statsPromise = cache.getStats()
-      await Promise.resolve()
-
-      expect(mockStorage.getItem).toHaveBeenCalledTimes(16)
-      pending.forEach(({ resolve }, index) => resolve({ value: `value-${index}`, createdAt: 1, updatedAt: 1 }))
-      await expect(statsPromise).resolves.toEqual({ itemCount: 17, estimatedSize: 156 })
-      expect(mockStorage.getItem).toHaveBeenCalledTimes(17)
-    })
-
-    it('stops reading later batches after cancellation', async () => {
-      const cache = createCache<string>()
-      const controller = new AbortController()
-      const reason = new Error('view closed')
-      const keys = Array.from({ length: 17 }, (_, index) => `key-${index}`)
-      const pending = keys.slice(0, 16).map(() => deferred<{ value: string, createdAt: number, updatedAt: number }>())
-      mockStorage.keys.mockResolvedValueOnce(keys)
-      pending.forEach(({ promise }) => mockStorage.getItem.mockReturnValueOnce(promise))
-
-      const statsPromise = cache.getStats(controller.signal)
-      await Promise.resolve()
-      expect(mockStorage.getItem).toHaveBeenCalledTimes(16)
-
-      controller.abort(reason)
-      pending.forEach(({ resolve }) => resolve({ value: 'value', createdAt: 1, updatedAt: 1 }))
-      await expect(statsPromise).rejects.toBe(reason)
-      expect(mockStorage.getItem).toHaveBeenCalledTimes(16)
-    })
-
-    it('propagates storage failures', async () => {
-      const cache = createCache()
-      const error = new Error('storage unavailable')
-      mockStorage.keys.mockRejectedValueOnce(error)
-
-      await expect(cache.getStats()).rejects.toBe(error)
-    })
+    unsubscribe()
+    await cache.image.clear()
+    expect(hook).toHaveBeenCalledOnce()
   })
 
-  describe('estimateSize', () => {
-    it('estimates Blob size', async () => {
-      const cache = createCache<Blob>()
-      const blob = new Blob(['hello'], { type: 'text/plain' })
-      mockStorage.getItem.mockResolvedValue(null)
-
-      await cache.set('key', blob)
-      const stored = mockStorage.setItem.mock.calls[0][1]
-      expect(stored.size).toBe(blob.size)
+  it('prevents stale in-flight cachedFetch results from writing back after clear()', async () => {
+    const fake = createFakeIndexedDB()
+    const cache = createTwoLayerCache({ indexedDB: fake.factory })
+    let finish!: (value: string) => void
+    const pending = cache.data.cachedFetch('movie', 'RACE-1', () => new Promise<string>(resolve => finish = resolve), {
+      ttlMs: 60_000,
     })
 
-    it('estimates Blob array size', async () => {
-      const cache = createCache<Blob[]>()
-      const blobs = [
-        new Blob(['a'], { type: 'text/plain' }),
-        new Blob(['bc'], { type: 'text/plain' }),
-      ]
-      mockStorage.getItem.mockResolvedValue(null)
+    await flushMicrotasks()
+    await cache.data.clear()
+    finish('stale-value')
+    expect(await pending).toBe('stale-value')
+    expect(await cache.data.get('movie', 'RACE-1')).toBeUndefined()
+  })
 
-      await cache.set('key', blobs)
-      const stored = mockStorage.setItem.mock.calls[0][1]
-      expect(stored.size).toBe(3)
-    })
+  it('degrades gracefully when IndexedDB is unavailable and isolates aborted in-flight callers', async () => {
+    const brokenCache = createTwoLayerCache({ indexedDB: undefined as unknown as IDBFactory })
+    const fetcher = vi.fn().mockResolvedValue({ title: '直连返回' })
+    expect(await brokenCache.data.cachedFetch('movie', 'NO-IDB', fetcher, { ttlMs: 60_000 })).toEqual({ title: '直连返回' })
+    expect(fetcher).toHaveBeenCalledOnce()
 
-    it('includes non-Blob items in mixed arrays', async () => {
-      const cache = createCache<Array<Blob | string>>()
-      const blobs = [new Blob(['a'], { type: 'text/plain' }), 'not-a-blob']
-      mockStorage.getItem.mockResolvedValue(null)
-
-      await cache.set('key', blobs)
-      const stored = mockStorage.setItem.mock.calls[0][1]
-      expect(stored.size).toBeGreaterThan(1)
-    })
-
-    it('includes nested binary values in stored quota estimates', async () => {
-      const cache = createCache()
-      mockStorage.getItem.mockResolvedValue(null)
-
-      await cache.set('key', {
-        files: [new Blob(['hello']), { buffer: new ArrayBuffer(7) }],
-        view: new Uint16Array(4),
-        data: new DataView(new ArrayBuffer(12), 2, 3),
-      })
-
-      const stored = mockStorage.setItem.mock.calls[0][1]
-      expect(stored.size).toBe(42)
-    })
-
-    it('estimates plain object size', async () => {
-      const cache = createCache<{ a: number }>()
-      mockStorage.getItem.mockResolvedValue(null)
-
-      await cache.set('key', { a: 1 })
-      const stored = mockStorage.setItem.mock.calls[0][1]
-      expect(stored.size).toBeGreaterThan(0)
-    })
-
-    it('skips size when value is not serializable', async () => {
-      const cache = createCache<unknown>()
-      mockStorage.getItem.mockResolvedValue(null)
-      const value = {
-        toJSON: () => {
-          throw new Error('fail')
-        },
-      }
-
-      await cache.set('key', value)
-      const stored = mockStorage.setItem.mock.calls[0][1]
-      expect(stored.size).toBeUndefined()
-    })
-
-    it('does not log a cache key or serialization error details', async () => {
-      const cache = createCache<unknown>()
-      mockStorage.getItem.mockResolvedValue(null)
-      await cache.set('private-key', {
-        toJSON: () => {
-          throw new Error('private-value')
-        },
-      })
-      expect(silentLogger.warn).toHaveBeenCalledWith('无法估算缓存项的大小')
-      const logs = JSON.stringify(vi.mocked(silentLogger.warn).mock.calls)
-      expect(logs).not.toContain('private-key')
-      expect(logs).not.toContain('private-value')
-    })
+    const mem = createMemoryDataCache()
+    const c1 = new AbortController()
+    const c2 = new AbortController()
+    const p1 = mem.cachedFetch('movie', 'ABORT-RACE', () => new Promise<string>((_res, rej) => {
+      c1.signal.addEventListener('abort', () => rej(new DOMException('Aborted', 'AbortError')), { once: true })
+    }), { ttlMs: 60_000, signal: c1.signal })
+    c1.abort()
+    const p2 = mem.cachedFetch('movie', 'ABORT-RACE', async () => 'fresh-ok', { ttlMs: 60_000, signal: c2.signal })
+    await expect(p1).rejects.toMatchObject({ name: 'AbortError' })
+    expect(await p2).toBe('fresh-ok')
   })
 })
 
-describe('metaStore', () => {
-  it('creates meta storage with defaults', () => {
-    void new MetaStore(undefined, undefined, silentLogger)
-    expect(localforage.createInstance).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: DEFAULT_STORE_NAME,
-        storeName: META_STORE_NAME,
-      }),
-    )
-  })
+describe('createMemoryDataCache', () => {
+  it('supports TTL, negative cache, LRU eviction, in-flight dedupe, and clears immediately on signal abort', async () => {
+    let clock = 5_000
+    const controller = new AbortController()
+    const cache = createMemoryDataCache({ maxEntries: 2, signal: controller.signal, now: () => clock })
 
-  it('generates full key with storeName prefix', async () => {
-    const metaStore = new MetaStore('name', 'store', silentLogger)
-    mockStorage.getItem.mockResolvedValue(null)
+    await cache.set('movie', 'a', { title: 'A' }, { ttlMs: 10_000 })
+    await cache.set('movie', 'b', { title: 'B' }, { ttlMs: 10_000 })
+    // 访问 'a' 使其成为最近使用，再写入 'c' 应淘汰 'b'
+    expect(await cache.get('movie', 'a')).toEqual({ title: 'A' })
+    await cache.set('movie', 'c', { title: 'C' }, { ttlMs: 10_000 })
+    expect(await cache.get('movie', 'b')).toBeUndefined()
+    expect(await cache.get('movie', 'a')).toEqual({ title: 'A' })
+    expect(await cache.get('movie', 'c')).toEqual({ title: 'C' })
 
-    await metaStore.getMeta('key')
-    expect(mockStorage.getItem).toHaveBeenCalledWith('store:key')
-  })
+    /** 并发合并 + 撤权期间阻止回写 */
+    let resolveInFlight!: (value: { title: string }) => void
+    const fetcher = vi.fn(() => new Promise<{ title: string }>(resolve => resolveInFlight = resolve))
+    const p1 = cache.cachedFetch('movie', 'd', fetcher, { ttlMs: 10_000 })
+    const p2 = cache.cachedFetch('movie', 'd', fetcher, { ttlMs: 10_000 })
+    await flushMicrotasks()
+    expect(fetcher).toHaveBeenCalledOnce()
 
-  it('filters meta by storeName', async () => {
-    const metaStore = new MetaStore('name', 'store', silentLogger)
-    mockStorage.iterate.mockImplementation((callback: (value: unknown) => void) => {
-      callback({ storeName: 'other', key: 'a' })
-      callback({ storeName: 'store', key: 'b' })
-    })
+    controller.abort()
+    // 撤权立刻清空且禁止后续写入
+    expect(await cache.get('movie', 'a')).toBeUndefined()
+    expect(await cache.getStats()).toEqual({ itemCount: 0, estimatedSize: 0 })
+    resolveInFlight({ title: 'D' })
+    await Promise.all([p1, p2])
+    expect(await cache.get('movie', 'd')).toBeUndefined()
 
-    const result = await metaStore.getAllMeta()
-    expect(result).toHaveLength(1)
-    expect(result[0].key).toBe('b')
-  })
+    await cache.set('movie', 'after-abort', { title: 'Nope' }, { ttlMs: 10_000 })
+    expect(await cache.get('movie', 'after-abort')).toBeUndefined()
 
-  it('sorts meta by lastAccessed descending', async () => {
-    const metaStore = new MetaStore('name', 'store', silentLogger)
-    mockStorage.iterate.mockImplementation((callback: (value: unknown) => void) => {
-      callback({ storeName: 'store', key: 'a', lastAccessed: 10 })
-      callback({ storeName: 'store', key: 'b', lastAccessed: 30 })
-    })
-
-    const result = await metaStore.getSortedByLastAccessed(false)
-    expect(result.map(item => item.key)).toEqual(['b', 'a'])
-  })
-
-  it('preserves existing size in updateMeta when size is omitted', async () => {
-    const metaStore = new MetaStore('name', 'store', silentLogger)
-    mockStorage.getItem.mockResolvedValue({
-      key: 'key',
-      fullKey: 'store:key',
-      storeName: 'store',
-      lastAccessed: 1,
-      createdAt: 1,
-      updatedAt: 1,
-      size: 42,
-    })
-
-    await metaStore.updateMeta('key')
-    const stored = mockStorage.setItem.mock.calls[0][1]
-    expect(stored.size).toBe(42)
-  })
-
-  it('logs error when updateMeta fails', async () => {
-    const errorLogger = vi.fn()
-    const logger: ILogger = { ...silentLogger, error: errorLogger, sub: () => ({ ...silentLogger, error: errorLogger }) }
-    const metaStore = new MetaStore('name', 'store', logger)
-    mockStorage.getItem.mockRejectedValue(new Error('read error'))
-
-    await metaStore.updateMeta('key')
-    expect(errorLogger).toHaveBeenCalled()
-  })
-
-  it('returns createdAt and updatedAt for a key', async () => {
-    const metaStore = new MetaStore('name', 'store', silentLogger)
-    mockStorage.getItem.mockResolvedValue({
-      key: 'key',
-      fullKey: 'store:key',
-      storeName: 'store',
-      lastAccessed: 3,
-      createdAt: 1,
-      updatedAt: 2,
-    })
-
-    expect(await metaStore.getCreatedAt('key')).toBe(1)
-    expect(await metaStore.getUpdatedAt('key')).toBe(2)
-  })
-
-  it('returns undefined createdAt and updatedAt for missing key', async () => {
-    const metaStore = new MetaStore('name', 'store', silentLogger)
-    mockStorage.getItem.mockResolvedValue(null)
-
-    expect(await metaStore.getCreatedAt('key')).toBeUndefined()
-    expect(await metaStore.getUpdatedAt('key')).toBeUndefined()
-  })
-
-  it('sorts meta by createdAt', async () => {
-    const metaStore = new MetaStore('name', 'store', silentLogger)
-    mockStorage.iterate.mockImplementation((callback: (value: unknown) => void) => {
-      callback({ storeName: 'store', key: 'b', createdAt: 20 })
-      callback({ storeName: 'store', key: 'a', createdAt: 10 })
-    })
-
-    const result = await metaStore.getSortedByCreatedAt()
-    expect(result.map(item => item.key)).toEqual(['a', 'b'])
-  })
-
-  it('sorts meta by updatedAt descending', async () => {
-    const metaStore = new MetaStore('name', 'store', silentLogger)
-    mockStorage.iterate.mockImplementation((callback: (value: unknown) => void) => {
-      callback({ storeName: 'store', key: 'b', updatedAt: 20 })
-      callback({ storeName: 'store', key: 'a', updatedAt: 30 })
-    })
-
-    const result = await metaStore.getSortedByUpdatedAt(false)
-    expect(result.map(item => item.key)).toEqual(['a', 'b'])
-  })
-})
-
-describe('quotaManager', () => {
-  function createQuotaManager(removeItem = vi.fn()) {
-    return new QuotaManager(removeItem, 'name', 'store', silentLogger)
-  }
-
-  function stubStorageEstimate(estimate: { usage?: number, quota?: number }) {
-    vi.stubGlobal('navigator', {
-      storage: {
-        estimate: vi.fn().mockResolvedValue(estimate),
-      },
-    })
-  }
-
-  it('returns true when usage exceeds threshold', async () => {
-    const quota = createQuotaManager()
-    stubStorageEstimate({ usage: 900, quota: 1000 })
-
-    expect(await quota.shouldCleanup()).toBe(true)
-  })
-
-  it('returns false when usage is below threshold', async () => {
-    const quota = createQuotaManager()
-    stubStorageEstimate({ usage: 100, quota: 1000 })
-
-    expect(await quota.shouldCleanup()).toBe(false)
-  })
-
-  it('returns default usage when storage estimate values are undefined', async () => {
-    const quota = createQuotaManager()
-    stubStorageEstimate({ usage: undefined, quota: undefined })
-
-    const result = await quota.getStorageUsage()
-    expect(result).toEqual({ usage: 0, quota: 0, usageRatio: 0 })
-  })
-
-  it('returns empty array when no oldest items to cleanup', async () => {
-    const quota = createQuotaManager()
-    stubStorageEstimate({ usage: 900, quota: 1000 })
-
-    mockStorage.iterate.mockImplementation(() => {})
-
-    const cleaned = await quota.cleanup()
-    expect(cleaned).toEqual([])
-  })
-
-  it('cleans oldest items when over threshold', async () => {
-    const removeItem = vi.fn()
-    const quota = createQuotaManager(removeItem)
-    stubStorageEstimate({ usage: 900, quota: 1000 })
-
-    mockStorage.iterate.mockImplementation((callback: (value: unknown) => void) => {
-      for (let i = 0; i < CLEANUP_BATCH_SIZE + 5; i++) {
-        callback({
-          storeName: 'store',
-          key: `key${i}`,
-          lastAccessed: i,
-        })
-      }
-    })
-
-    const cleaned = await quota.cleanup()
-    expect(cleaned).toHaveLength(CLEANUP_BATCH_SIZE)
-    expect(removeItem).toHaveBeenCalledTimes(CLEANUP_BATCH_SIZE)
-  })
-
-  it('skips items that fail during cleanup', async () => {
-    const removeItem = vi.fn().mockRejectedValueOnce(new Error('remove failed'))
-    const quota = createQuotaManager(removeItem)
-    stubStorageEstimate({ usage: 900, quota: 1000 })
-
-    mockStorage.iterate.mockImplementation((callback: (value: unknown) => void) => {
-      callback({ storeName: 'store', key: 'fail', lastAccessed: 1 })
-      callback({ storeName: 'store', key: 'ok', lastAccessed: 2 })
-    })
-
-    const cleaned = await quota.cleanup(2)
-    expect(silentLogger.error).toHaveBeenCalledWith('清理缓存项失败')
-    expect(JSON.stringify(vi.mocked(silentLogger.error).mock.calls)).not.toContain('fail')
-    expect(cleaned).toEqual(['ok'])
-  })
-
-  it('returns empty array when cleanup is not needed', async () => {
-    const quota = createQuotaManager()
-    stubStorageEstimate({ usage: 100, quota: 1000 })
-
-    const cleaned = await quota.cleanup()
-    expect(cleaned).toEqual([])
-  })
-
-  it('returns true from autoCleanup when cleanup runs', async () => {
-    const removeItem = vi.fn()
-    const quota = createQuotaManager(removeItem)
-    stubStorageEstimate({ usage: 900, quota: 1000 })
-
-    mockStorage.iterate.mockImplementation((callback: (value: unknown) => void) => {
-      callback({ storeName: 'store', key: 'old', lastAccessed: 1 })
-    })
-
-    const result = await quota.autoCleanup()
-    expect(result).toBe(true)
-  })
-
-  it('returns false from autoCleanup when no cleanup is needed', async () => {
-    const quota = createQuotaManager()
-    stubStorageEstimate({ usage: 100, quota: 1000 })
-
-    const result = await quota.autoCleanup()
-    expect(result).toBe(false)
+    /** 时钟过期验证（新实例） */
+    const fresh = createMemoryDataCache({ now: () => clock })
+    await fresh.set('movie', 'neg', null, { ttlMs: 2_000, negative: true })
+    expect(await fresh.get('movie', 'neg')).toBeNull()
+    clock += 3_000
+    expect(await fresh.get('movie', 'neg')).toBeUndefined()
   })
 })

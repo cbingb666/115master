@@ -3,6 +3,7 @@ import { createApp, defineAsyncComponent } from 'vue'
 import { router } from '@/app/router'
 import logoSvgUrl from '@/assets/logo.svg?url'
 import mainStyles from '@/styles/main.css?inline'
+import { ensureLegacyCachePurged } from '@/utils/cache/purgeLegacyCache'
 import { initTheme, setThemeMode } from '@/utils/theme'
 import { userSettings } from '@/utils/userSettings'
 
@@ -10,6 +11,7 @@ import { userSettings } from '@/utils/userSettings'
  * 创建应用
  */
 export async function createMasterApp() {
+  void ensureLegacyCachePurged()
   resetDocument()
 
   const style = document.createElement('style')

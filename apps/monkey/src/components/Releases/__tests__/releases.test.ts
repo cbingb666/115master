@@ -2,15 +2,17 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { loadCurrentRelease, loadPreviewRelease, loadReleasePage, mergeReleases } from '../releases'
 
 const mocks = vi.hoisted(() => ({
-  cache: new Map<string, Response>(),
+  cache: new Map<string, unknown>(),
   get: vi.fn(),
 }))
 vi.mock('vite-plugin-monkey/dist/client', () => ({ GM_info: { script: { version: '1.2.3' } } }))
 vi.mock('@/utils/request/gmRequest', () => ({ GMRequestInstance: { get: mocks.get } }))
-vi.mock('@/utils/cache/gmRequestCache', () => ({
-  gmRequestCache: {
-    get: async (url: string) => mocks.cache.get(url)?.clone(),
-    set: async (url: string, value: Response) => mocks.cache.set(url, value),
+vi.mock('@/utils/cache', () => ({
+  DATA_CACHE_NAMESPACES: { http: 'http' },
+  HTTP_CACHE_TTL_MS: 3600000,
+  dataCache: {
+    get: async (_ns: string, key: string) => mocks.cache.get(key),
+    set: async (_ns: string, key: string, value: unknown) => { mocks.cache.set(key, value) },
   },
 }))
 

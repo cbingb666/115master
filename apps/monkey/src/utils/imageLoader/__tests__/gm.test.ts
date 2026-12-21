@@ -17,7 +17,9 @@ vi.mock('@/utils/request/gmRequest', () => ({
   },
 }))
 
-vi.mock('@/utils/cache/imageCache', () => ({
+vi.mock('@/utils/cache', () => ({
+  IMAGE_CACHE_NAMESPACES: { remote: 'remote', videoCover: 'video-cover' },
+  IMAGE_CACHE_TTL_MS: 30 * 24 * 60 * 60 * 1000,
   imageCache: {
     get: mocks.cacheGet,
     set: mocks.cacheSet,
@@ -31,7 +33,7 @@ vi.mock('@115master/utils', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.cacheGet.mockResolvedValue(null)
+  mocks.cacheGet.mockResolvedValue(undefined)
   mocks.cacheSet.mockResolvedValue(undefined)
   mocks.cacheRemove.mockResolvedValue(undefined)
   vi.stubGlobal('URL', {
@@ -73,24 +75,27 @@ describe('createGMImageLoader', () => {
     expect(new Set([first.key, second.key, original.key])).toHaveLength(3)
   })
 
-  it('refetches expired cache entries', async () => {
-    mocks.cacheGet.mockResolvedValue({
-      value: new Blob(['stale'], { type: 'image/webp' }),
-      createdAt: 0,
-      updatedAt: 0,
-    })
+  it('reads from remote image cache namespace and writes with maxAge TTL on miss', async () => {
+    const cachedBlob = new Blob(['cached'], { type: 'image/webp' })
+    mocks.cacheGet.mockResolvedValueOnce({ blob: cachedBlob })
+    const loader = createGMImageLoader({ referer: 'https://ref', maxAge: 1234 })
+
+    await loader.load('https://image', new AbortController().signal)
+    expect(mocks.cacheGet).toHaveBeenCalledWith('remote', expect.stringContaining('gm-image:'))
+    expect(mocks.get).not.toHaveBeenCalled()
+
+    // 缓存过期/未命中时重新拉取并携带 TTL 写入 imageCache
+    mocks.cacheGet.mockResolvedValueOnce(undefined)
     mocks.get.mockResolvedValue({
       ok: true,
       status: 200,
       blob: async () => new Blob(['fresh'], { type: 'image/png' }),
     })
-    const loader = createGMImageLoader({ referer: 'https://ref', maxAge: 1 })
 
     await loader.load('https://image', new AbortController().signal)
 
-    expect(mocks.cacheRemove).toHaveBeenCalledOnce()
     expect(mocks.get).toHaveBeenCalledOnce()
-    expect(mocks.cacheSet).toHaveBeenCalledOnce()
+    expect(mocks.cacheSet).toHaveBeenCalledWith('remote', expect.stringContaining('gm-image:'), expect.any(Blob), { ttlMs: 1234 })
   })
 
   it('passes cancellation to GMRequest', async () => {

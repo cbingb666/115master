@@ -49,12 +49,6 @@ export interface MovieSourceResult<Ctx = unknown> {
   extra?: MovieSourceExtra
 }
 
-export interface MovieCachePort<T = MovieSourceResult> {
-  get: (key: string) => Promise<T | undefined>
-  set: (key: string, value: T) => Promise<void>
-  remove?: (key: string) => Promise<void>
-}
-
 export type TmdbQuery
   = | { id: number }
     | { title: string, englishTitle?: string, year?: string }

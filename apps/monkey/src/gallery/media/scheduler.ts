@@ -1,5 +1,6 @@
 import type { GalleryContext, GalleryImage, GalleryOptions, GalleryRow, GalleryState, GalleryViewport } from './types'
 import { Share } from '@115master/drive115'
+import { imageCache } from '@/utils/cache'
 import { GalleryImages, loadImage } from './images'
 import { GalleryPool } from './read'
 import { PreviewRow } from './row'
@@ -197,6 +198,16 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
     revoke()
   }
 
+  const imagesRef = new WeakRef(images)
+  const unregisterImageClear = imageCache.onClear?.(() => {
+    const currentImages = imagesRef.deref()
+    if (!currentImages) {
+      unregisterImageClear?.()
+      return
+    }
+    currentImages.clear()
+  })
+
   async function openImage(image: GalleryImage, signal: AbortSignal) {
     const active = AbortSignal.any([signal, directory.signal])
     active.throwIfAborted()
@@ -225,6 +236,7 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
     clear,
     dispose() {
       disposed = true
+      unregisterImageClear?.()
       clear()
     },
   }

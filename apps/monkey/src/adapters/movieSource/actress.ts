@@ -1,6 +1,6 @@
 import { GM_notification } from '$'
 import { GfriendsActressDB } from '@115master/movie-source/actress'
-import { actressFaceCache } from '@/utils/cache/actressFaceCache'
+import { ACTRESS_CACHE_TTL_MS, dataCache } from '@/utils/cache'
 import { appLogger } from '@/utils/logger'
 import { GMRequest } from '@/utils/request/gmRequest'
 
@@ -11,7 +11,8 @@ export const actressFaceDB = new GfriendsActressDB({
     request ??= new GMRequest()
     return request.get(url, options)
   },
-  cache: actressFaceCache,
+  cache: dataCache,
+  cacheDurationMs: ACTRESS_CACHE_TTL_MS,
   notify: message => GM_notification(message),
   logger: appLogger.sub('ActressFaceDB'),
 })

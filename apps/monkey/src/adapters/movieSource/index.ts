@@ -1,4 +1,3 @@
-export { idbJavCacheAdapter, normalizeCachedMovieResult } from './cache'
 export {
   getDriveNfoDetails,
   loadDriveNfo,

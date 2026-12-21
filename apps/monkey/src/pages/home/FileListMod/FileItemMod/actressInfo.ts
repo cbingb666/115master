@@ -1,7 +1,7 @@
 import { image as imageUtil } from '@115master/utils'
 import { actressFaceDB } from '@/adapters/movieSource'
 import { FileListType, FileType } from '@/pages/home/types'
-import { imageCache } from '@/utils/cache'
+import { IMAGE_CACHE_NAMESPACES, IMAGE_CACHE_TTL_MS, imageCache } from '@/utils/cache'
 import { appLogger } from '@/utils/logger'
 import { userSettings } from '@/utils/userSettings'
 import { FileItemModBase } from './base'
@@ -60,13 +60,13 @@ export class FileItemModActressInfo extends FileItemModBase {
     try {
       /** 尝试从缓存获取图片 */
       const cacheKey = `actress-face-${actress.url}`
-      const cachedImage = await imageCache.get(cacheKey)
+      const cachedImage = await imageCache.get(IMAGE_CACHE_NAMESPACES.remote, cacheKey)
       if (token !== this.loadToken) {
         return
       }
 
       if (cachedImage) {
-        const objectUrl = URL.createObjectURL(cachedImage.value)
+        const objectUrl = URL.createObjectURL(cachedImage.blob)
         this.objectUrl = objectUrl
         actressDom.src = objectUrl
       }
@@ -90,8 +90,8 @@ export class FileItemModActressInfo extends FileItemModBase {
             type: 'image/webp',
           })
 
-          // 存储到imageCache中
-          await imageCache.set(cacheKey, compressedBlob)
+          // 存储到 imageCache（remote 命名空间）
+          await imageCache.set(IMAGE_CACHE_NAMESPACES.remote, cacheKey, compressedBlob, { ttlMs: IMAGE_CACHE_TTL_MS })
         }
         catch (error) {
           this.logger.error('缓存演员头像失败:', error)
