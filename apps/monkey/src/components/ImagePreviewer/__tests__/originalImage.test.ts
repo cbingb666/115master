@@ -35,7 +35,14 @@ function setup(options?: Parameters<typeof createOriginalImageLoader>[0]) {
 }
 let now = Date.now()
 
+const images: (EventTarget & { src: string })[] = []
+async function requestedImage() {
+  await vi.waitFor(() => expect(images[0]?.src).toBe('https://download.example/image'))
+  return images[0]!
+}
+
 beforeEach(() => {
+  images.length = 0
   vi.resetAllMocks()
   now += 120_000
   vi.spyOn(Date, 'now').mockReturnValue(now)
@@ -46,6 +53,11 @@ beforeEach(() => {
     src = ''
     decoding = ''
     decode = boundary.decode
+    constructor() {
+      super()
+      images.push(this)
+    }
+
     removeAttribute() {
       this.src = ''
     }
@@ -80,12 +92,8 @@ describe('原文件图片预览', () => {
     const signal = new AbortController().signal
     const next = item('next', 'jpg')
     boundary.fetch.mockRejectedValueOnce(new TypeError('CORS'))
-    const image = new Image()
-    vi.stubGlobal('Image', vi.fn(() => {
-      return image
-    }))
     const preload = loader.prefetch(next, signal)
-    await vi.waitFor(() => expect(image.src).toBe('https://download.example/image'))
+    const image = await requestedImage()
     image.dispatchEvent(new Event('load'))
     expect(await preload).toMatchObject({ original: true, image })
     expect(await loader.load(next, signal)).toBe(await preload)
@@ -98,30 +106,41 @@ describe('原文件图片预览', () => {
   it('直连 JPEG 在加载途中取消时释放图片，不再发请求', async () => {
     const loader = setup()
     const controller = new AbortController()
-    const image = new Image()
-    vi.stubGlobal('Image', vi.fn(() => {
-      return image
-    }))
     boundary.fetch.mockRejectedValueOnce(new TypeError('CORS'))
     const pending = loader.load(item('next', 'jpg'), controller.signal)
-    await vi.waitFor(() => expect(image.src).toBeTruthy())
+    const image = await requestedImage()
     controller.abort()
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
     expect(image.src).toBe('')
     expect(boundary.gm).not.toHaveBeenCalled()
   })
 
+  it('原图传输超时后取消直连，不重试同一请求', async () => {
+    const deadline = new AbortController()
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
+    boundary.fetch.mockRejectedValueOnce(new TypeError('CORS'))
+    const pending = setup().load(item('slow', 'jpeg'), new AbortController().signal)
+    const image = await requestedImage()
+    deadline.abort(new DOMException('timeout', 'TimeoutError'))
+    expect(await pending).toMatchObject({ original: false })
+    expect(image.src).toBe('')
+    expect(boundary.gm).not.toHaveBeenCalled()
+  })
+
   it('拒绝超过像素上限的跨域 JPEG，不重试下载', async () => {
-    const image = new Image()
-    Object.defineProperty(image, 'naturalWidth', { value: 100000 })
-    vi.stubGlobal('Image', vi.fn(() => {
-      return image
-    }))
     boundary.fetch.mockRejectedValueOnce(new TypeError('CORS'))
     const pending = setup().load(item('huge', 'jpg'), new AbortController().signal)
-    await vi.waitFor(() => expect(image.src).toBeTruthy())
+    const image = await requestedImage()
+    Object.defineProperty(image, 'naturalWidth', { value: 100000 })
     image.dispatchEvent(new Event('load'))
     expect(await pending).toMatchObject({ original: false })
+    expect(boundary.gm).not.toHaveBeenCalled()
+  })
+
+  it('直连已返回过期错误时不再请求原图', async () => {
+    boundary.fetch.mockResolvedValueOnce(new Response(null, { status: 403 }))
+    expect((await setup().load(item('expired', 'jpg'), new AbortController().signal)).original).toBe(false)
+    expect(images).toHaveLength(0)
     expect(boundary.gm).not.toHaveBeenCalled()
   })
 
@@ -129,6 +148,14 @@ describe('原文件图片预览', () => {
     boundary.fetch.mockRejectedValueOnce(new TypeError('CORS'))
     boundary.gm.mockResolvedValueOnce(new Response(png(400, 300, true)))
     expect((await setup().load(item(), new AbortController().signal)).original).toBe(false)
+    expect(boundary.gm).toHaveBeenCalledOnce()
+  })
+
+  it('兼容请求丢块后不把可解码的文件头当作完整原图', async () => {
+    boundary.fetch.mockRejectedValueOnce(new TypeError('CORS'))
+    boundary.gm.mockResolvedValueOnce(new Response(png()))
+    const result = await setup().load(item('short', 'png', 1024), new AbortController().signal)
+    expect(result.original).toBe(false)
     expect(boundary.gm).toHaveBeenCalledOnce()
   })
 

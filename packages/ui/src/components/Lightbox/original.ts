@@ -51,7 +51,7 @@ export function preloadOriginal(source: LightboxOriginalSource, document: Docume
     signal.throwIfAborted()
     const src = typeof source === 'function' ? await source(signal) : source
     signal.throwIfAborted()
-    if (src !== undefined)
+    if (typeof src === 'string')
       await loadImage(element, src, signal)
     return { src, element }
   }).catch(() => {
@@ -62,8 +62,10 @@ export function preloadOriginal(source: LightboxOriginalSource, document: Docume
 }
 
 /** Replace the displayed pixels in place, preserving layout, zoom and pan. */
-export async function displayOriginal(image: LightboxImage & { reload: (src: string) => void }, src: string, signal: AbortSignal, preloaded?: HTMLImageElement): Promise<void> {
+export async function displayOriginal(image: LightboxImage & { reload: (src: string) => void, adopt: (image: HTMLImageElement) => void }, source: string | HTMLImageElement, signal: AbortSignal, preloaded?: HTMLImageElement): Promise<void> {
   const { element: content, viewport } = image
+  const supplied = typeof source === 'string' ? undefined : source
+  const src = typeof source === 'string' ? source : source.src
   function ensureAttached(activeSignal: AbortSignal) {
     activeSignal.throwIfAborted()
     if (!viewport.isConnected || image.state === 'destroyed')
@@ -81,7 +83,7 @@ export async function displayOriginal(image: LightboxImage & { reload: (src: str
 
   const remote = resolved?.protocol === 'https:' || resolved?.protocol === 'http:'
   const reducedMotion = useReducedMotion()
-  const prepared = preloaded?.crossOrigin === content.crossOrigin ? preloaded : undefined
+  const prepared = supplied ?? (preloaded?.crossOrigin === content.crossOrigin ? preloaded : undefined)
   const overlay = prepared ?? content.ownerDocument.createElement('img')
   if (!prepared) {
     overlay.decoding = 'async'
@@ -106,7 +108,9 @@ export async function displayOriginal(image: LightboxImage & { reload: (src: str
     await decodeImage(overlay, activeSignal)
     ensureAttached(activeSignal)
     // An original that decodes first can complete the initial layout.
-    if (image.setPendingImage(src)) {
+    if (supplied && image.state !== 'ready')
+      return
+    if (!supplied && image.setPendingImage(src)) {
       replaced = 'pending'
       await image.whenReady(activeSignal)
       return
@@ -129,6 +133,8 @@ export async function displayOriginal(image: LightboxImage & { reload: (src: str
       throw cause
     })
     ensureAttached(activeSignal)
+    if (supplied)
+      return
     // Firefox can keep decoding the old source. The faded-in overlay covers the swap.
     content.removeAttribute('src')
     content.src = src
@@ -143,6 +149,8 @@ export async function displayOriginal(image: LightboxImage & { reload: (src: str
     }
     await withImagePerformance(display, signal)
     ensureAttached(signal)
+    if (supplied)
+      image.adopt(supplied)
     image.updateControls()
   }
   catch (cause) {
@@ -161,7 +169,9 @@ export async function displayOriginal(image: LightboxImage & { reload: (src: str
     stopWatchingAbort?.()
     stopWatchingMotion?.()
     animation?.cancel()
-    overlay.remove()
-    overlay.removeAttribute('src')
+    if (image.element !== overlay)
+      overlay.remove()
+    if (!supplied)
+      overlay.removeAttribute('src')
   }
 }

@@ -2,14 +2,15 @@ export type LightboxOriginalState
   = | { status: 'loading' | 'ready' | 'preview' }
     | { status: 'error', error: unknown }
 
-export type LightboxOriginalSource = string | ((signal: AbortSignal) => string | undefined | Promise<string | undefined>)
+type Original = string | HTMLImageElement | undefined
+export type LightboxOriginalSource = string | ((signal: AbortSignal) => Original | Promise<Original>)
 
 export type LightboxSlide = (
   | {
     kind: 'image'
     src: string
     downloadFilename?: string
-    /** May be preloaded before selection. Return undefined to keep the preview. The caller owns any object URL. */
+    /** Return a URL, an already loaded image to mount directly, or undefined to keep the preview. The caller owns object URLs. */
     originalSrc?: LightboxOriginalSource
   }
   | { kind: 'custom', render: (container: HTMLElement) => void | (() => void) }

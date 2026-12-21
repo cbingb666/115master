@@ -6,6 +6,7 @@ import { schedulePreviewRequest } from './previewRequests'
 
 export interface OriginalImageResult {
   src: string
+  image?: HTMLImageElement
   original: boolean
   reason?: string
   onDisplayFailure?: () => void
@@ -20,6 +21,38 @@ let pausedUntil = 0
 
 function abortError(signal: AbortSignal) {
   return signal.reason ?? new DOMException('请求已取消', 'AbortError')
+}
+
+function loadJPEG(src: string, signal: AbortSignal) {
+  signal.throwIfAborted()
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image()
+    function cleanup() {
+      signal.removeEventListener('abort', fail)
+      image.removeEventListener('error', fail)
+      image.removeEventListener('load', loaded)
+    }
+    function fail() {
+      cleanup()
+      image.removeAttribute('src')
+      reject(signal.reason ?? new Error('原图加载失败'))
+    }
+    function loaded() {
+      cleanup()
+      resolve(image)
+    }
+    signal.addEventListener('abort', fail, { once: true })
+    image.addEventListener('error', fail)
+    image.addEventListener('load', loaded)
+    image.decoding = 'async'
+    image.referrerPolicy = 'no-referrer'
+    image.src = src
+  })
+}
+
+function releaseOriginal(result: OriginalImageResult) {
+  if (result.original && !result.image)
+    URL.revokeObjectURL(result.src)
 }
 
 function imageMetadata(bytes: ArrayBuffer): { width: number, height: number, mime: string } | undefined {
@@ -113,8 +146,7 @@ export function createOriginalImageLoader(options: { maxCacheBytes?: number } = 
     const entry = cache.get(key)
     if (!entry)
       return
-    if (entry.result.original)
-      URL.revokeObjectURL(entry.result.src)
+    releaseOriginal(entry.result)
     cachedBytes -= entry.bytes
     cache.delete(key)
   }
@@ -166,8 +198,7 @@ export function createOriginalImageLoader(options: { maxCacheBytes?: number } = 
         evict(id)
     }
     if (cachedBytes + bytes > limit) {
-      if (result.original)
-        URL.revokeObjectURL(result.src)
+      releaseOriginal(result)
       return fallback(item, '为限制内存占用，暂用预览图')
     }
     cache.set(key, { result, expires: Date.now() + CACHE_TTL, bytes })
@@ -211,20 +242,36 @@ export function createOriginalImageLoader(options: { maxCacheBytes?: number } = 
       const href = new URL(download.url.url)
       if (!['http:', 'https:'].includes(href.protocol))
         return preview('原图链接不可用')
-      const response = await GMRequestInstance.get(href.href, {
-        signal,
-        responseType: 'arraybuffer',
-        redirect: 'follow',
-        timeout: 8000,
-      })
-      signal.throwIfAborted()
+      const transfer = AbortSignal.any([signal, AbortSignal.timeout(8000)])
+      let response: Response
+      try {
+        response = await fetch(href, { signal: transfer, credentials: 'omit', referrerPolicy: 'no-referrer' })
+      }
+      catch {
+        transfer.throwIfAborted()
+        // 无 CORS 时浏览器仍能显示 JPEG。PNG 和 WebP 必须读取文件头排除动图。
+        if (href.protocol === 'https:' && (extension === 'jpg' || extension === 'jpeg')) {
+          const image = await loadJPEG(href.href, transfer)
+          transfer.throwIfAborted()
+          if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > MAX_PIXELS)
+            return preview('原图尺寸超出安全范围')
+          return { result: { src: href.href, image, original: true }, bytes: size, cacheable: true }
+        }
+        response = await GMRequestInstance.get(href.href, {
+          signal: transfer,
+          responseType: 'arraybuffer',
+          redirect: 'follow',
+          timeout: 8000,
+        })
+      }
+      transfer.throwIfAborted()
       if (!response.ok) {
         paused = true
         pausedUntil = Date.now() + API_COOLDOWN
         return preview('原图暂不可用')
       }
       const bytes = await response.arrayBuffer()
-      signal.throwIfAborted()
+      transfer.throwIfAborted()
       // 脚本管理器丢块后仍可能返回 200，残缺的 JPEG 也能解码。
       if (bytes.byteLength < size)
         return preview('原图数据不完整，使用预览图')
@@ -299,7 +346,10 @@ export function createOriginalImageLoader(options: { maxCacheBytes?: number } = 
     expire()
     const key = keyOf(item)
     const entry = cache.get(key)
-    if (entry) {
+    if (entry?.result.image && !entry.result.image.src) {
+      evict(key)
+    }
+    else if (entry) {
       cache.delete(key)
       cache.set(key, entry)
       return Promise.resolve(entry.result)
@@ -313,8 +363,7 @@ export function createOriginalImageLoader(options: { maxCacheBytes?: number } = 
     let shared!: OriginalLoad
     const request = Promise.resolve().then(() => resolve(item, key, shared)).then((resolved) => {
       if (controller.signal.aborted) {
-        if (resolved.result.original)
-          URL.revokeObjectURL(resolved.result.src)
+        releaseOriginal(resolved.result)
         throw abortError(controller.signal)
       }
       shared.settled = true

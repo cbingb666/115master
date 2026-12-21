@@ -380,7 +380,11 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     cleanupCustom = undefined
     const element = slideElement
     return () => {
-      previousImage?.element.removeAttribute('src')
+      if (previousImage && element.contains(previousImage.element)) {
+        if (!previousImage.element.complete)
+          previousImage.element.removeAttribute('src')
+        previousImage.element.remove()
+      }
       element.remove()
       cleanup?.()
     }

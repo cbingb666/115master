@@ -394,7 +394,7 @@ export function useImagePreviewer(options: {
       const result = await current
       signal.throwIfAborted()
       originalResult = result
-      return result.original ? result.src : undefined
+      return result.original ? result.image ?? result.src : undefined
     }
 
     async function move(direction: -1 | 1) {
@@ -562,8 +562,10 @@ export function useImagePreviewer(options: {
             break
           case 'ready': {
             const item = items[active.index]
-            if (item && active.image)
-              void thumbnailFallback.reuse(getFilesItemId(item), () => active.getThumbnail(active.index), active.image.element, signal)
+            if (item && active.image) {
+              const preview = originalResult?.image && Utils115.getScaleThumbnail(item.u)
+              void thumbnailFallback.reuse(getFilesItemId(item), () => active.getThumbnail(active.index), active.image.element, signal, preview)
+            }
             break
           }
           case 'error':

@@ -59,6 +59,7 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
 }): LightboxImage & {
   destroy: () => void
   reload: (src: string) => void
+  adopt: (image: HTMLImageElement) => void
   handleWheel: (event: WheelEvent) => -1 | 1 | undefined
 } {
   const reducedMotion = useReducedMotion()
@@ -67,7 +68,7 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
   const eventOptions = { signal: lifetime.signal }
   const wrapper = document.createElement('div')
   const viewport = document.createElement('div')
-  const element = options.source?.image ?? document.createElement('img')
+  let element = options.source?.image ?? document.createElement('img')
   const { gestureTarget } = options
   const ownerWindow = gestureTarget.ownerDocument.defaultView ?? window
   const spinner = document.createElement('div')
@@ -695,7 +696,17 @@ export function mountLightboxImage(container: HTMLElement, slide: Extract<Lightb
   load(options.source?.image.getAttribute('src') ?? slide.src)
 
   return {
-    element,
+    get element() { return element },
+    adopt(image) {
+      ++request
+      image.className = element.className
+      image.alt = element.alt
+      image.draggable = false
+      image.removeAttribute('aria-hidden')
+      element.replaceWith(image)
+      element = image
+      setState('ready')
+    },
     viewport,
     get state() { return state },
     whenReady,

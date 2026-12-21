@@ -51,6 +51,7 @@ function setup(ready: boolean | 'failed' = true, src = 'blob:https://preview.exa
     viewport,
     updateControls,
     reload,
+    adopt: vi.fn(),
     async whenReady(signal) {
       signal.throwIfAborted()
       if (state === 'ready')

@@ -131,6 +131,7 @@ describe('图片预览', () => {
     await vi.advanceTimersByTimeAsync(160)
     const image = new Image()
     image.src = 'https://cdn.example/photo.jpg'
+    Object.defineProperty(image, 'complete', { value: true })
     resolveLoad?.({ src: image.src, original: true, image })
     await vi.advanceTimersByTimeAsync(100)
     expect(find('.ui-lightbox-image__content')).toBe(image)
