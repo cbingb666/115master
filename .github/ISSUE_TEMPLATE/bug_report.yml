@@ -15,6 +15,7 @@ body:
       label: 115Master 脚本版本
       description: 打开脚本猫或油猴的管理面板，查看「115Master」这一行的版本号，选择出问题时的版本。
       options:
+        - v2.4.0
         - v2.3.1
         - v2.3.0
         - v2.2.1
