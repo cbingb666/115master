@@ -1012,7 +1012,10 @@ it('让原生 MSE 视频的外部播放和暂停同步到 AVPlayer', async () =>
   expect(core.paused.value).toBe(false)
   video.dispatchEvent(new Event('pause'))
   expect(pause).toHaveBeenCalledOnce()
+  const stop = vi.spyOn(video, 'pause').mockImplementation(() => {})
   await core.destroy()
+  expect(stop).toHaveBeenCalledOnce()
+  expect(video.muted).toBe(true)
 })
 
 it('原生 MSE 自然播完触发 pause 后不覆盖 ENDED，快速反向播放不丢失且直接 pause 不重入', async () => {
@@ -1110,21 +1113,24 @@ it('隐藏播放信息时停止周期查询，展开后继续刷新', async () =
   expect(getStats).toHaveBeenCalledOnce()
 })
 
-it.each(['正常', '挂起', '迟到拒绝'])('aVPlayer 跳转挂起且销毁%s时，备用内核从跳转位置继续播放', async (mode) => {
+const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+async function stalledPlayback(extension = 'mp4', slowDestroy = true) {
   vi.useFakeTimers()
   const pendingSeek = deferred()
   const release = deferred()
   load.mockResolvedValueOnce(undefined)
   seek.mockReturnValueOnce(pendingSeek.promise)
-  if (mode !== '正常')
+  if (slowDestroy)
     destroy.mockReturnValueOnce(release.promise)
   const host = document.createElement('div')
   const scope = effectScope()
+  scopes.push(scope)
   const fallback = vi.fn(async () => {})
-  const sources = [{ type: 'auto' as const, extension: 'mp4', name: '原画', url: '/video', quality: 100 }]
+  const episode = ref('first')
   const session = scope.run(() => usePlaybackSession<PlayerCoreAdapter>({
-    mediaId: () => 'test',
-    sources: () => sources,
+    mediaId: () => episode.value,
+    sources: () => [{ type: 'auto', extension, name: '原画', url: episode.value, quality: 100 }],
     sourceError: () => undefined,
     startTime: () => 0,
     preferredCore: () => 'auto',
@@ -1145,22 +1151,27 @@ it.each(['正常', '挂起', '迟到拒绝'])('aVPlayer 跳转挂起且销毁%s�
       return { ...core, type, init: async () => {}, load: fallback }
     },
   }))!
-  const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+  await tick(0)
+  const core = session.playerCore.value!
+  handlers.get(playerEvents.TIME)?.(12000)
+  await tick(500)
+  await core.pause()
+  const job = core.seek(170)
+  await core.play()
+  await tick(9999)
+  expect(seek).toHaveBeenCalledOnce()
+  expect(destroy).not.toHaveBeenCalled()
+  await tick(1)
+  expect(destroy).toHaveBeenCalledOnce()
+  return { host, release, pendingSeek, fallback, job, episode, session }
+}
+
+it.each(['正常', '挂起', '迟到拒绝'])('当 AVPlayer 跳转挂起且销毁%s时，备用内核从跳转位置继续播放', async (mode) => {
+  const { host, release, pendingSeek, fallback, job, session } = await stalledPlayback('mp4', mode !== '正常')
   try {
-    await tick(0)
-    const core = session.playerCore.value!
-    handlers.get(playerEvents.TIME)?.(12000)
     await tick(500)
-    await core.pause()
-    const job = core.seek(170)
-    await core.play()
-    await tick(9999)
-    expect(seek).toHaveBeenCalledOnce()
-    expect(destroy).not.toHaveBeenCalled()
-    await tick(1)
-    expect(destroy).toHaveBeenCalledOnce()
-    await tick(500)
-    expect(fallback).toHaveBeenCalledWith('/video', 170, true)
+    expect(fallback).toHaveBeenCalledWith('first', 170, true)
     expect(session.playerCore.value?.type).toBe(PlayerCoreType.Mp4)
     expect(host.childElementCount).toBe(0)
     if (mode !== '正常') {
@@ -1183,6 +1194,78 @@ it.each(['正常', '挂起', '迟到拒绝'])('aVPlayer 跳转挂起且销毁%s�
     release.resolve()
     pendingSeek.resolve()
     await session.dispose()
-    scope.stop()
   }
+})
+
+it('回收期间切集只播放新一集，旧实例迟到不会接管', async () => {
+  const { session, episode, fallback, release } = await stalledPlayback()
+  episode.value = 'next'
+  await tick(500)
+  expect(fallback).toHaveBeenCalledOnce()
+  expect(fallback).toHaveBeenCalledWith('next', 0, true)
+  release.resolve()
+  await tick(0)
+  expect(session.current.value?.url).toBe('next')
+  expect(destroy).toHaveBeenCalledOnce()
+})
+
+it('回收期间退出不再创建备用内核', async () => {
+  const { session, fallback, release } = await stalledPlayback()
+  const closing = session.dispose()
+  await tick(500)
+  await closing
+  release.resolve()
+  await tick(0)
+  expect(fallback).not.toHaveBeenCalled()
+  expect(destroy).toHaveBeenCalledOnce()
+})
+
+it('只有 AVPlayer 可用时提示重试，完成回收后能从目标重新播放', async () => {
+  const { session, release } = await stalledPlayback('mkv')
+  await tick(500)
+  expect(session.canRetry.value).toBe(true)
+  await session.retry()
+  expect(session.canRetry.value).toBe(true)
+  expect(load).toHaveBeenCalledOnce()
+  release.resolve()
+  await tick(0)
+  load.mockResolvedValueOnce(undefined)
+  await session.retry()
+  expect(session.canRetry.value).toBe(false)
+  expect(load).toHaveBeenCalledTimes(2)
+  await tick(1000)
+  expect(seek).toHaveBeenLastCalledWith(170000n)
+})
+
+it.each(['完成', '拒绝'])('限制回收超时后的新 AVPlayer 实例，迟到%s仅释放旧实例', async (outcome) => {
+  vi.useFakeTimers()
+  const release = deferred()
+  destroy.mockReturnValueOnce(release.promise)
+  const { core, container } = setup()
+  await core.init(container)
+  const stalePlay = handlers.get(playerEvents.PLAYED)!
+  const disposed = vi.fn()
+  const closing = core.destroy().then(disposed)
+  expect(container.childElementCount).toBe(0)
+  const next = document.createElement('video')
+  container.append(next)
+  await vi.advanceTimersByTimeAsync(499)
+  expect(disposed).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  await closing
+  await core.destroy()
+  expect(destroy).toHaveBeenCalledOnce()
+  stalePlay()
+  expect(core.paused.value).toBe(true)
+  const second = setup()
+  await expect(second.core.init(container)).rejects.toThrow('仍在释放')
+  if (outcome === '完成')
+    release.resolve()
+  else
+    release.reject(new Error('清理失败'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(container.firstElementChild).toBe(next)
+  const third = setup()
+  await third.core.init(third.container)
+  expect(third.container.querySelector('canvas')).not.toBeNull()
 })

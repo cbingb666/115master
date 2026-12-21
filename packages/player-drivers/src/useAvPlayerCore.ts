@@ -276,6 +276,33 @@ function collectUnsupportWasm(collect: Array<GetWasmArgs>, getWasmFn: (...args: 
   }
 }
 
+const DESTROY_TIMEOUT_MS = 500
+let overdueDisposals = 0
+
+function releasePlayer(player: AVPlayer, logger: PlayerDriverEnvironment['logger']) {
+  const disposal = player.destroy()
+  return new Promise<void>((resolve) => {
+    let overdue = false
+    const timer = setTimeout(() => {
+      overdue = true
+      overdueDisposals++
+      resolve()
+    }, DESTROY_TIMEOUT_MS)
+
+    function finish() {
+      clearTimeout(timer)
+      if (overdue)
+        overdueDisposals--
+      resolve()
+    }
+
+    void disposal.then(finish, (error) => {
+      logger.warn('释放 AVPlayer 失败', error)
+      finish()
+    })
+  })
+}
+
 /**
  * 使用 AvPlayerCore
  */
@@ -678,6 +705,8 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
         const { default: AVPlayer, Events: AVPlayerEvents } = await loadAvPlayerModule(environment)
         if (request !== revision)
           throw abortError()
+        if (overdueDisposals)
+          throw new Error('上一个 AVPlayer 仍在释放，暂时无法使用该内核')
         const stage = container.ownerDocument.createElement('div')
         stage.dataset.avplayerStage = ''
         stage.style.position = 'relative'
@@ -1105,12 +1134,23 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
       const stage = containerRef.value
       playerRef.value = null
       containerRef.value = null
+      stage?.remove()
+      if (!player)
+        return
+
+      for (const media of stage?.querySelectorAll<HTMLMediaElement>('video, audio') ?? []) {
+        media.muted = true
+        if (!media.paused)
+          media.pause()
+      }
       try {
-        await player?.destroy()
+        player.setVolume(0, true)
+        player.getAudioOutputNode?.()?.disconnect()
       }
-      finally {
-        stage?.remove()
+      catch (error) {
+        logger.warn('关闭 AVPlayer 音频输出失败', error)
       }
+      await releasePlayer(player, logger)
     },
   }
 
