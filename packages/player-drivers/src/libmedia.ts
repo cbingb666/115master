@@ -34,9 +34,10 @@ export function getAvPlayerWasmBaseUrl(environment: Pick<PlayerDriverEnvironment
   })
 }
 
-export function loadAvPlayerModule(environment: Pick<PlayerDriverEnvironment, 'libmediaBaseUrl' | 'loadModule'>) {
+export function loadAvPlayerModule(environment: Pick<PlayerDriverEnvironment, 'libmediaBaseUrl' | 'loadModule'>, frame?: HTMLIFrameElement) {
   return loadAvPlayerBlobModule({
     baseUrl: environment.libmediaBaseUrl,
     loadModule: environment.loadModule,
+    frame,
   })
 }

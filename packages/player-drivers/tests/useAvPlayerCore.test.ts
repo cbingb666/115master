@@ -213,7 +213,10 @@ it('页面只下载一次内核，每次播放使用独立的执行环境', asyn
   response.resolve()
   await initialized
   expect(loadModule).toHaveBeenCalledTimes(2)
-  expect(document.querySelectorAll('iframe')).toHaveLength(2)
+  const frames = document.querySelectorAll('iframe')
+  expect(frames).toHaveLength(2)
+  expect(loadModule.mock.calls[0]![0].frame).toBe(frames[0])
+  expect(loadModule.mock.calls[1]![0].frame).toBe(frames[1])
   await first.core.destroy()
   expect(document.querySelectorAll('iframe')).toHaveLength(1)
   expect(first.core.getRenderElement()).toBeNull()
@@ -626,7 +629,7 @@ it('使用外部模块的构造函数和事件初始化播放器并更新播放�
   expect(onError).toHaveBeenCalledWith(error)
 })
 
-it('模块载入失败后上报错误、释放 Blob URL 并允许重试', async () => {
+it('模块载入失败后释放执行环境，重试复用已校验的脚本', async () => {
   const { core, container, eventMitt } = setup()
   const onError = vi.fn()
   eventMitt.on('error', onError)
@@ -638,12 +641,13 @@ it('模块载入失败后上报错误、释放 Blob URL 并允许重试', async 
   expect(core.getRenderElement()).toBeNull()
   expect(core.loadError.value).toBe(error)
   expect(onError).toHaveBeenCalledWith(core.loadError.value)
-  expect(revokeObjectURL).toHaveBeenCalledWith('blob:avplayer-1')
+  expect(document.querySelector('iframe')).toBeNull()
 
   const retry = setup()
   await initCore(retry.core, retry.container)
   expect(retry.core.getRenderElement()).toBe(retry.container.querySelector('canvas'))
-  expect(fetchModule).toHaveBeenCalledTimes(2)
+  expect(fetchModule).toHaveBeenCalledOnce()
+  expect(loadModule).toHaveBeenCalledTimes(2)
 })
 
 it('有视频流但没有可用解码器时上报错误，让候选链回退', async () => {
@@ -1292,4 +1296,30 @@ it.each([true, false])('自动切换为 %s 时慢销毁不应阻止下一集 MKV
   expect(session.fatalError.value).toBeUndefined()
   expect(play).toHaveBeenCalledTimes(2)
   await session.dispose()
+})
+
+it('内核窗口返回的自动播放限制仍然等待用户手动播放', async () => {
+  const { core, container } = setup()
+  await core.init(container)
+  const child = document.querySelector('iframe')!.contentWindow as Window & typeof globalThis
+  play.mockRejectedValueOnce(new child.DOMException('', 'NotAllowedError'))
+  load.mockResolvedValueOnce(undefined)
+  await core.load('/movie.mkv', 0, true)
+  expect(core.manualStart.value).toBe('ready')
+  expect(core.loadError.value).toBeUndefined()
+})
+
+it('下载期间退出不执行迟到的模块，也不保留内核窗口', async () => {
+  const { core, container } = setup()
+  const response = deferred()
+  fetchModule.mockImplementationOnce(async () => {
+    await response.promise
+    return new Response('export {}')
+  })
+  const loading = core.init(container)
+  await core.destroy()
+  response.resolve()
+  await expect(loading).rejects.toMatchObject({ name: 'AbortError' })
+  expect(document.querySelector('iframe')).toBeNull()
+  expect(loadModule).not.toHaveBeenCalled()
 })

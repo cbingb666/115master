@@ -1,6 +1,7 @@
 export {
   createCdnBlobModuleLoader,
   createCdnModuleLoader,
+  importCdnModuleInWindow,
 } from './loader.ts'
 export type {
   CdnBlobModuleLoadCallOptions,
