@@ -269,3 +269,48 @@ it('最低档 HLS 超时换核后立即失败不反向升画质，保留重试�
   await session.retry()
   expect(drivers[2].adapter.load).toHaveBeenCalledWith(low.url, 12, true)
 })
+
+it.each(['resolve', 'reject'] as const)('松手后临时暂停不返回，10 秒后从目标恢复，忽略迟到的 %s', async (result) => {
+  const { drivers, session } = setup({ autoPlay: true })
+  await advance(0)
+  const core = session.playerCore.value!
+  const pause = deferred()
+  const { adapter, events } = drivers[0]
+  adapter.pause.mockReturnValueOnce(pause.promise)
+  const paused = core.pause().catch(() => {})
+  await advance(20000)
+  expect(drivers).toHaveLength(1)
+  const pending = core.prepareSeek?.(42)
+  adapter.currentTime.value = 75
+  await advance(5000)
+  adapter.paused.value = true
+  events.emit(EVENTS.PAUSED, undefined)
+  await advance(4999)
+  expect(drivers).toHaveLength(1)
+  await advance(1)
+  expect(drivers[1].adapter.load).toHaveBeenCalledWith(original.url, 42, true)
+  expect(pending.signal.aborted).toBe(true)
+  if (result === 'reject')
+    pause.reject(new Error('旧暂停'))
+  else
+    pause.resolve()
+  await paused
+  expect(adapter.seek).not.toHaveBeenCalled()
+  expect(adapter.play).not.toHaveBeenCalled()
+})
+
+it('临时暂停耗时计入同一次跳转预算，实际发出 seek 和 play 时不重新计时', async () => {
+  const { drivers, session } = setup({ autoPlay: true })
+  await advance(0)
+  const core = session.playerCore.value!
+  await core.pause()
+  core.prepareSeek?.(42)
+  await advance(7000)
+  drivers[0].adapter.seek.mockReturnValueOnce(deferred().promise)
+  void core.seek(42)
+  await core.play()
+  await advance(2999)
+  expect(drivers).toHaveLength(1)
+  await advance(1)
+  expect(drivers[1].adapter.load).toHaveBeenCalledWith(original.url, 42, true)
+})
