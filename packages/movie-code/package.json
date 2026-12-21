@@ -1,0 +1,48 @@
+{
+  "name": "@115master/movie-code",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@9.15.9",
+  "description": "Zero-dependency movie code recognition, TMDB query extraction, and OSHASH utilities for 115Master",
+  "author": "cbingb666",
+  "license": "MIT",
+  "homepage": "https://github.com/cbingb666/115master",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cbingb666/115master.git",
+    "directory": "/packages/movie-code"
+  },
+  "bugs": {
+    "url": "https://github.com/cbingb666/115master/issues"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "type-check": "tsc --noEmit",
+    "lint": "oxlint -c ../../.oxlintrc.json --no-error-on-unmatched-pattern . && eslint . --cache --cache-location node_modules/.cache/eslint/.eslintcache",
+    "lint:fix": "oxlint -c ../../.oxlintrc.json --fix --no-error-on-unmatched-pattern . && eslint . --fix",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "clean": "rm -rf dist node_modules/.tmp/tsconfig.tsbuildinfo"
+  },
+  "devDependencies": {
+    "@115master/eslint-config": "workspace:*",
+    "@115master/tsconfig": "workspace:*",
+    "@vitest/coverage-v8": "^4.1.10",
+    "typescript": "^5.7.3",
+    "vitest": "^4.1.10"
+  }
+}

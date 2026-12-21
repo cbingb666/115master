@@ -1,11 +1,16 @@
-import { file } from '@115master/utils'
+import { computeHttpRangeOshash } from '@115master/movie-code'
 import { GM_info } from 'vite-plugin-monkey/dist/client'
 import { setVideoCookie } from '@/pages/video'
 import { originalSourceRequests } from '@/pages/video/data/videoSourceRequests'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
 import { parseResourceUrl } from '@/utils/resourceUrl'
 
-export async function calculateStashDBOshash(
+/**
+ * 115 / ScriptCat / GM 平台传输薄适配器：
+ * 负责解析 115 原画直链、按需安装视频 CDN 授权 Cookie 并在跨域失败或 ScriptCat 环境下切至 GM Range 请求，
+ * HTTP 206 范围校验与首尾 64 KiB 限长计算委托给 @115master/movie-code 的 computeHttpRangeOshash。
+ */
+export async function calculateDriveOshash(
   { pickCode, size }: { pickCode: string, size: number },
   signal: AbortSignal,
 ): Promise<string> {
@@ -37,14 +42,14 @@ export async function calculateStashDBOshash(
   const credentials = authCookie || useScriptCatGM ? 'include' : 'same-origin'
   let useGM = useScriptCatGM
 
-  async function requestRange(range: string, length: number) {
+  return computeHttpRangeOshash(size, async ({ range, length }, activeSignal) => {
     const headers = { Range: range }
     if (!useGM) {
       try {
-        return await fetch(url.href, { signal, headers, credentials })
+        return await fetch(url.href, { signal: activeSignal, headers, credentials })
       }
       catch (error) {
-        signal.throwIfAborted()
+        activeSignal.throwIfAborted()
         if (!canUseGM || !(error instanceof TypeError))
           throw error
         useGM = true
@@ -53,7 +58,7 @@ export async function calculateStashDBOshash(
 
     try {
       return await GMRequestInstance.get(url.href, {
-        signal,
+        signal: activeSignal,
         headers,
         credentials: cookie ? 'omit' : credentials,
         ...(cookie ? { cookie } : {}),
@@ -63,49 +68,10 @@ export async function calculateStashDBOshash(
       })
     }
     catch (error) {
-      signal.throwIfAborted()
+      activeSignal.throwIfAborted()
       if (error instanceof RangeError)
         throw new RangeError('OSHASH 文件分片超出请求范围')
       throw new Error('OSHASH 文件分片请求失败，请重试')
     }
-  }
-
-  return file.calculateOshash({
-    size,
-    async read(offset, length) {
-      signal.throwIfAborted()
-      const end = offset + length - 1
-      const response = await requestRange(`bytes=${offset}-${end}`, length)
-      const range = response.headers.get('content-range')
-      const matchesRange = range === null && response.type === 'cors'
-        ? Number(response.headers.get('content-length')) === length
-        : range?.toLowerCase() === `bytes ${offset}-${end}/${size}`
-      if (response.status !== 206 || !matchesRange || !response.body) {
-        await response.body?.cancel()
-        throw new Error(`OSHASH 文件分片响应无效（HTTP ${response.status}）`)
-      }
-      return readChunk(response.body, length, signal)
-    },
-  })
-}
-
-async function readChunk(body: ReadableStream<Uint8Array>, length: number, signal: AbortSignal) {
-  const reader = body.getReader()
-  const bytes = new Uint8Array(length)
-  let written = 0
-  try {
-    while (true) {
-      signal.throwIfAborted()
-      const { done, value } = await reader.read()
-      if (done)
-        return bytes.subarray(0, written)
-      if (written + value.byteLength > length)
-        throw new RangeError('OSHASH 文件分片超出请求范围')
-      bytes.set(value, written)
-      written += value.byteLength
-    }
-  }
-  finally {
-    await reader.cancel().catch(() => {})
-  }
+  }, signal)
 }

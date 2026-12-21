@@ -25,7 +25,7 @@ export function getAvNumber(filename: string): string | null {
 }
 
 /** 逐行提取正文中的番号，保留原文范围，特殊格式优先于重叠的普通格式。 */
-export function findAvNumbers(text: string): MovieCodeMatch[] {
+export function findMovieCodesInText(text: string): MovieCodeMatch[] {
   const matches: MovieCodeMatch[] = []
   let offset = 0
   for (const line of text.split('\n')) {

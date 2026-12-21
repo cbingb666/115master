@@ -1,6 +1,7 @@
 import type { Actor, NfoMovie } from '../../model/nfo.ts'
 import type { MovieSourceResult } from '../../model/types.ts'
-import { matchMovieCode, withFallbackJavId } from '../../identify/movieCode.ts'
+import { matchMovieCode } from '@115master/movie-code'
+import { withFallbackJavId } from '../../identify/index.ts'
 import { parseActorSex, parseProductionDate } from '../../model/nfo.ts'
 import { DEFAULT_STASHDB_ORIGIN, STASHDB_CDN_ORIGIN } from '../../registry/index.ts'
 

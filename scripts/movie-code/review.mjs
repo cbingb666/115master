@@ -3,7 +3,11 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { DatabaseSync } from 'node:sqlite'
-import { getAvNumber } from '../../packages/utils/src/movie-code/index.ts'
+import { identifyMedia } from '@115master/movie-code'
+
+function getAvNumber(filename) {
+  return identifyMedia({ filename }).code ?? null
+}
 
 /** 仅对命中指定片段的输入做单因素对照。样例全部虚构。 */
 const rules = [

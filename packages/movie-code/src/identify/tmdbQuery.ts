@@ -1,5 +1,8 @@
-import type { TmdbQuery } from '../model/types.ts'
-import { movieCode } from '@115master/utils'
+import { getAvNumber } from '../code/index.ts'
+
+export type TmdbQuery
+  = | { id: number }
+    | { title: string, englishTitle?: string, year?: string }
 
 const TMDB_MARKER = /(?<![a-z\d])tmdb(?:id)?[\s:=_-]+(\d+)(?![a-z\d])/gi
 export const EPISODE_PATTERN = /(?:^|[^a-z\d])(?:s\d+(?:[ ._-]*e\d+)?|ep?\d+|\d{1,2}x\d{1,3})(?![a-z\d])|第\s*\d+\s*[季集]/iu
@@ -34,7 +37,7 @@ export function tmdbQuery(filename: string, nfoIds: readonly string[] = []): Tmd
       return { id: Number(id) }
     return undefined
   }
-  if (movieCode.getAvNumber(filename))
+  if (getAvNumber(filename))
     return undefined
   const stem = filename.replace(/\.[a-z][a-z\d]{1,4}$/i, '').normalize('NFKC')
   const year = stem.match(/(?:^|[\s.,_([-])((?:19|20)\d{2})(?=$|[\s.,_)\]-])/)

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { clearVideoSourceRequests, originalSourceRequests } from '@/pages/video/data/videoSourceRequests'
-import { calculateStashDBOshash } from '../stashDBOshash'
+import { calculateDriveOshash } from '../oshash'
 
 const boundary = vi.hoisted(() => ({
   info: { scriptHandler: 'Tampermonkey' },
@@ -55,7 +55,7 @@ it('复用播放页已经获取的原画地址', async () => {
   await originalSourceRequests.get(item.pickCode, 'playback')
   boundary.resolve.mockRejectedValue(new Error('Pro 暂不可用'))
 
-  await expect(calculateStashDBOshash(item, new AbortController().signal)).resolves.toBe('000000014000000a')
+  await expect(calculateDriveOshash(item, new AbortController().signal)).resolves.toBe('000000014000000a')
 
   expect(boundary.resolve).toHaveBeenCalledOnce()
   expect(boundary.resolveWeb).not.toHaveBeenCalled()
@@ -67,7 +67,7 @@ it('与播放页共用进行中的原画请求', async () => {
     .mockRejectedValue(new Error('Pro 暂不可用'))
   const playback = originalSourceRequests.get(item.pickCode, 'playback')
   await Promise.resolve()
-  const hash = calculateStashDBOshash(item, new AbortController().signal)
+  const hash = calculateDriveOshash(item, new AbortController().signal)
   resolve({ url: { url: downloadUrl } })
 
   await expect(hash).resolves.toBe('000000014000000a')
@@ -78,7 +78,7 @@ it('与播放页共用进行中的原画请求', async () => {
 it('解析一次下载地址，只请求文件首尾两个有界分片', async () => {
   const signal = new AbortController().signal
 
-  await expect(calculateStashDBOshash(item, signal)).resolves.toBe('000000014000000a')
+  await expect(calculateDriveOshash(item, signal)).resolves.toBe('000000014000000a')
 
   expect(boundary.resolve).toHaveBeenCalledOnce()
   expect(boundary.get).toHaveBeenCalledTimes(2)
@@ -97,7 +97,7 @@ it('先为 HTTPS 视频 CDN 安装下载授权，再携带凭据读取分片', a
   const signal = new AbortController().signal
   boundary.resolve.mockResolvedValue({ url: { url: videoCdnUrl, auth_cookie: authCookie } })
 
-  await expect(calculateStashDBOshash(item, signal)).resolves.toBe('000000014000000a')
+  await expect(calculateDriveOshash(item, signal)).resolves.toBe('000000014000000a')
 
   expect(boundary.authorize).toHaveBeenCalledExactlyOnceWith({
     name: authCookie.name,
@@ -125,7 +125,7 @@ it.each([
     return options.headers.Range.startsWith('bytes=0-') ? partialResponse(0, 1) : partialResponse(tailOffset, 2)
   })
 
-  await expect(calculateStashDBOshash(item, signal)).resolves.toBe('000000014000000a')
+  await expect(calculateDriveOshash(item, signal)).resolves.toBe('000000014000000a')
 
   if (authorization) {
     expect(boundary.authorize).toHaveBeenCalledExactlyOnceWith({
@@ -159,7 +159,7 @@ it('脚本猫的原画授权校验失败时停止读取分片', async () => {
   boundary.resolve.mockResolvedValue({ url: { url: videoCdnUrl, auth_cookie: authCookie } })
   boundary.authorize.mockRejectedValue(error)
 
-  await expect(calculateStashDBOshash(item, new AbortController().signal)).rejects.toBe(error)
+  await expect(calculateDriveOshash(item, new AbortController().signal)).rejects.toBe(error)
   expect(boundary.get).not.toHaveBeenCalled()
   expect(boundary.getGM).not.toHaveBeenCalled()
 })
@@ -173,7 +173,7 @@ it.each([
   boundary.get.mockReset().mockRejectedValue(new TypeError('Failed to fetch'))
   boundary.getGM.mockResolvedValueOnce(partialResponse(0, 1)).mockResolvedValueOnce(partialResponse(tailOffset, 2))
 
-  await expect(calculateStashDBOshash(item, signal)).resolves.toBe('000000014000000a')
+  await expect(calculateDriveOshash(item, signal)).resolves.toBe('000000014000000a')
 
   expect(boundary.get).toHaveBeenCalledOnce()
   expect(boundary.getGM).toHaveBeenCalledTimes(2)
@@ -198,7 +198,7 @@ it.each(['https://115.com/example.mp4', videoCdnUrl, 'blob:https://115.com/examp
     boundary.resolve.mockResolvedValue({ url: { url } })
     boundary.get.mockReset().mockRejectedValue(error)
 
-    await expect(calculateStashDBOshash(item, new AbortController().signal)).rejects.toBe(error)
+    await expect(calculateDriveOshash(item, new AbortController().signal)).rejects.toBe(error)
     expect(boundary.getGM).not.toHaveBeenCalled()
   },
 )
@@ -211,7 +211,7 @@ it('原生请求取消时停止读取，即使请求以网络错误结束', asyn
     throw new TypeError('Failed to fetch')
   })
 
-  await expect(calculateStashDBOshash(item, controller.signal)).rejects.toBe(reason)
+  await expect(calculateDriveOshash(item, controller.signal)).rejects.toBe(reason)
   expect(boundary.getGM).not.toHaveBeenCalled()
 })
 
@@ -222,7 +222,7 @@ it('用户脚本请求的 206 响应也必须提供准确的范围', async () =>
     headers: { 'Content-Length': String(chunkSize) },
   }))
 
-  await expect(calculateStashDBOshash(item, new AbortController().signal)).rejects.toThrow('OSHASH 文件分片响应无效（HTTP 206）')
+  await expect(calculateDriveOshash(item, new AbortController().signal)).rejects.toThrow('OSHASH 文件分片响应无效（HTTP 206）')
   expect(boundary.getGM).toHaveBeenCalledOnce()
 })
 
@@ -230,7 +230,7 @@ it('用户脚本请求失败时报错且隐藏下载地址', async () => {
   boundary.get.mockReset().mockRejectedValue(new TypeError('Failed to fetch'))
   boundary.getGM.mockRejectedValue(Object.assign(new Error(`下载失败 ${downloadUrl}`), { url: downloadUrl }))
 
-  const result = calculateStashDBOshash(item, new AbortController().signal)
+  const result = calculateDriveOshash(item, new AbortController().signal)
   await expect(result).rejects.toThrow('OSHASH 文件分片请求失败')
   await expect(result).rejects.not.toHaveProperty('url')
   expect(boundary.getGM).toHaveBeenCalledOnce()
@@ -243,7 +243,7 @@ it.each([
   boundary.info.scriptHandler = 'ScriptCat'
   boundary.resolve.mockResolvedValue({ url: { url, auth_cookie: authCookie } })
 
-  await expect(calculateStashDBOshash(item, new AbortController().signal)).resolves.toBe('000000014000000a')
+  await expect(calculateDriveOshash(item, new AbortController().signal)).resolves.toBe('000000014000000a')
 
   expect(boundary.authorize).not.toHaveBeenCalled()
   expect(boundary.getGM).not.toHaveBeenCalled()
@@ -253,7 +253,7 @@ it.each([
 it('服务器返回的文件大小不符时停止下载', async () => {
   boundary.resolve.mockResolvedValue({ file_size: size + 1, url: { url: downloadUrl } })
 
-  await expect(calculateStashDBOshash(item, new AbortController().signal)).rejects.toBeInstanceOf(RangeError)
+  await expect(calculateDriveOshash(item, new AbortController().signal)).rejects.toBeInstanceOf(RangeError)
 
   expect(boundary.get).not.toHaveBeenCalled()
 })
@@ -268,7 +268,7 @@ it.each([
   const headers = range ? { 'Content-Range': range } : undefined
   boundary.get.mockReset().mockResolvedValue(new Response(new Uint8Array(byteLength), { status: 206, headers }))
 
-  await expect(calculateStashDBOshash(item, new AbortController().signal)).rejects.toBeInstanceOf(Error)
+  await expect(calculateDriveOshash(item, new AbortController().signal)).rejects.toBeInstanceOf(Error)
 
   expect(boundary.get).toHaveBeenCalledOnce()
 })
@@ -281,7 +281,7 @@ it('读取期间取消时停止请求尾部分片', async () => {
     return partialResponse(0, 1)
   })
 
-  await expect(calculateStashDBOshash(item, controller.signal)).rejects.toBe(reason)
+  await expect(calculateDriveOshash(item, controller.signal)).rejects.toBe(reason)
 
   expect(boundary.get).toHaveBeenCalledOnce()
 })
@@ -298,7 +298,7 @@ it.each([200, 206])('忽略 Range 或分片超限时取消未读完的流，HTTP
   const headers = { 'Content-Range': `bytes 0-${chunkSize - 1}/${size}` }
   boundary.get.mockReset().mockResolvedValue(new Response(stream, { status, headers }))
 
-  await expect(calculateStashDBOshash(item, new AbortController().signal)).rejects.toThrow()
+  await expect(calculateDriveOshash(item, new AbortController().signal)).rejects.toThrow()
   expect(cancel).toHaveBeenCalledOnce()
   expect(boundary.get).toHaveBeenCalledOnce()
   expect(boundary.getGM).not.toHaveBeenCalled()
@@ -312,5 +312,5 @@ it('跨域响应未暴露 Content-Range 时只接受长度匹配的 206 分片',
   Object.defineProperty(response, 'type', { value: 'cors' })
   boundary.get.mockReset().mockResolvedValueOnce(response).mockResolvedValueOnce(partialResponse(tailOffset, 2))
 
-  await expect(calculateStashDBOshash(item, new AbortController().signal)).resolves.toBe('0000000140000009')
+  await expect(calculateDriveOshash(item, new AbortController().signal)).resolves.toBe('0000000140000009')
 })

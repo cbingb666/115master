@@ -1,7 +1,7 @@
 import type { NfoDocument, NfoMovie } from '../model/nfo.ts'
 import type { ArtworkHandle, MovieSourceResult, XmlDocumentParser } from '../model/types.ts'
 import type { NfoArtworkMatch, NfoDirectoryFile } from './artwork.ts'
-import { findStrictVideoNfo, localArtworkName, matchNfoArtwork, matchStrictNfoArtwork } from './artwork.ts'
+import { findStrictVideoNfo, isNfoFilename, localArtworkName, matchNfoArtwork, matchStrictNfoArtwork } from './artwork.ts'
 import { decodeNfoCp437, detectXmlDeclaredEncoding } from './encoding.ts'
 import { parseNfo, parseStrictNfoBytes } from './parse.ts'
 
@@ -127,6 +127,58 @@ async function findExtraArtwork<TFile extends NfoDirectoryFile>(
     port.searchImages!(item.parentId, keyword, signal).catch(() => [] as readonly TFile[])))
   signal.throwIfAborted()
   return matchNfoArtwork(item, declared, [...siblings, ...matches.flat()])
+}
+
+export interface VideoNfoLookupPort<TFile extends NfoDirectoryFile = NfoDirectoryFile> {
+  listDirectory: (parentId: string, signal: AbortSignal) => Promise<{ items: readonly TFile[], complete: boolean }>
+  searchFiles?: (parentId: string, keyword: string, signal: AbortSignal) => Promise<readonly TFile[]>
+}
+
+export interface VideoNfoLookupTarget {
+  id: string
+  parentId: string
+  name: string
+}
+
+export interface VideoNfoLookupResult<TFile extends NfoDirectoryFile = NfoDirectoryFile> {
+  item: TFile
+  items: readonly TFile[]
+  complete: boolean
+}
+
+/** 播放页等非严格场景下的本地 NFO 定位策略：先列首屏匹配同名 .nfo，不全则按完整文件名补查，完整单视频目录兜底 movie.nfo。 */
+export async function findVideoNfoWithPort<TFile extends NfoDirectoryFile>(
+  video: VideoNfoLookupTarget,
+  signal: AbortSignal,
+  port: VideoNfoLookupPort<TFile>,
+): Promise<VideoNfoLookupResult<TFile> | undefined> {
+  if (!video.parentId || !video.name)
+    return undefined
+  const { items, complete } = await port.listDirectory(video.parentId, signal)
+  signal.throwIfAborted()
+
+  const filename = `${video.name.replace(/\.[^.]+$/, '')}.nfo`
+  const match = (files: readonly TFile[], name: string) =>
+    files.find(file =>
+      file.parentId === video.parentId
+      && isNfoFilename(file.name)
+      && file.name.toLowerCase() === name.toLowerCase(),
+    )
+
+  let item = match(items, filename)
+  if (!item && !complete && port.searchFiles) {
+    const searched = await port.searchFiles(video.parentId, filename, signal)
+    signal.throwIfAborted()
+    item = match(searched, filename)
+  }
+  if (!item && complete) {
+    const videos = items.filter(file => file.parentId === video.parentId && Boolean(file.isVideo))
+    if (videos.length === 1 && videos[0]?.id === video.id)
+      item = match(items, 'movie.nfo')
+  }
+  if (item)
+    return { item, items, complete }
+  return undefined
 }
 
 export interface StrictLocalNfoPort<TFile extends NfoDirectoryFile, Ctx> {

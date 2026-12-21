@@ -6,6 +6,7 @@
  */
 
 export {
+  EPISODE_PATTERN,
   extractTmdbIds,
   identifyMedia,
   identifyStrictMovieCode,
@@ -64,6 +65,7 @@ export {
   detectXmlDeclaredEncoding,
   fileStem,
   findStrictVideoNfo,
+  findVideoNfoWithPort,
   getNfoDetails,
   isImageExtension,
   isNfoFilename,
@@ -87,6 +89,9 @@ export type {
   NfoDirectorySnapshot,
   StrictDirectoryArtwork,
   StrictLocalNfoPort,
+  VideoNfoLookupPort,
+  VideoNfoLookupResult,
+  VideoNfoLookupTarget,
 } from './nfo/index.ts'
 
 export {

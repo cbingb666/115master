@@ -9,10 +9,10 @@ import type { FileAction } from './fileActions'
 import type { DriveRating } from '@/app/driveRatings'
 import type { FileScore } from '@/utils/fileScore'
 import { unsafeWindow } from '$'
-import { getMovieTmdbIds, identifyMedia } from '@115master/movie-source'
+import { identifyMedia } from '@115master/movie-code'
+import { getMovieTmdbIds } from '@115master/movie-source'
 import { PlayerControlSurface, XPlayer } from '@115master/player-ui'
 import { Button, Drawer, useToast } from '@115master/ui'
-import { movieCode } from '@115master/utils'
 import { useMediaQuery, useTitle } from '@vueuse/core'
 import { cloneDeep } from 'lodash'
 import { computed, defineComponent, onScopeDispose, ref, shallowReactive, shallowRef, useId, watch } from 'vue'
@@ -275,20 +275,29 @@ export default defineComponent({
       const { file_id, parent_id, file_name } = DataFileInfo.state
       return { file_id, parent_id, file_name }
     })
+    const mediaIdentity = computed(() => {
+      if (!fileReady.value || !DataFileInfo.state.file_name)
+        return undefined
+      const tmdbIds = showPlayerMovieInfo.value && nfo.details.value
+        ? getMovieTmdbIds(nfo.details.value.movie)
+        : undefined
+      return identifyMedia({
+        filename: DataFileInfo.state.file_name,
+        nfoTmdbIds: tmdbIds,
+      })
+    })
     const movieInfo = useDataMovieInfo(() => {
       if (!showPlayerMovieInfo.value || !fileReady.value)
         return
-      const { pick_code, file_size, file_name, play_long } = DataFileInfo.state
+      const { pick_code, file_size, play_long } = DataFileInfo.state
       const duration = Number(play_long)
-      const tmdbIds = nfo.details.value ? getMovieTmdbIds(nfo.details.value.movie) : undefined
-      const identity = file_name ? identifyMedia({ filename: file_name, nfoTmdbIds: tmdbIds }) : undefined
+      const identity = mediaIdentity.value
+      const allowTmdb = !nfo.details.value || nfo.details.value.movie.kind === 'movie'
       return {
         pickCode: pick_code,
         size: Number(file_size),
         duration: Number.isFinite(duration) && duration > 0 ? duration : undefined,
-        filename: !nfo.details.value || nfo.details.value.movie.kind === 'movie' ? file_name : undefined,
-        tmdbIds,
-        avNumber: identity?.code,
+        identity: identity && !allowTmdb ? { ...identity, tmdb: undefined } : identity,
       }
     })
     const playlistReady = computed(() => {
@@ -848,7 +857,8 @@ export default defineComponent({
         fileInfo.then((res) => {
           if (!active())
             return
-          const avNumber = movieCode.getAvNumber(res.file_name)
+          const identity = mediaIdentity.value ?? (res.file_name ? identifyMedia({ filename: res.file_name }) : undefined)
+          const avNumber = identity?.code
           const shouldLoadPlaylist = isFirst || params.cid.value !== res.parent_id
 
           params.cid.value = res.parent_id

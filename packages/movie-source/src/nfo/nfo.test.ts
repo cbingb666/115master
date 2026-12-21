@@ -1,9 +1,10 @@
 import type { NfoDirectoryFile } from './artwork.ts'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { isScraperError } from '../model/errors.ts'
 import { getPrimaryRating } from '../model/nfo.ts'
 import {
   decodeNfoCp437,
+  findVideoNfoWithPort,
   getNfoDetails,
   loadStrictLocalNfo,
   matchNfoArtwork,
@@ -157,5 +158,69 @@ describe('nfo engine', () => {
     expect(loaded.poster?.id).toBe('NFO:6')
     expect(loaded.portraits.map(item => [item.actor, item.id])).toEqual([['示例甲', 'NFO:5']])
     expect(loaded.stills.map(item => item.id)).toEqual(['NFO:7'])
+  })
+
+  it('locates non-strict video NFO: prefers matching stem, searches incomplete pages, and falls back to movie.nfo only for single-video complete directories', async () => {
+    const signal = new AbortController().signal
+    const target = { id: '8', parentId: '42', name: '河岸.S01E03.mkv' }
+
+    const searchFiles = vi.fn(async () => [] as NfoDirectoryFile[])
+    const ownHit = await findVideoNfoWithPort(target, signal, {
+      listDirectory: async () => ({
+        items: [
+          file(target.name, '42', true, { id: '8' }),
+          file('movie.nfo', '42', false, { id: '2' }),
+          file('河岸.S01E03.NFO', '42', false, { id: '9' }),
+        ],
+        complete: true,
+      }),
+      searchFiles,
+    })
+    expect(ownHit?.item.id).toBe('9')
+    expect(ownHit?.complete).toBe(true)
+    expect(searchFiles).not.toHaveBeenCalled()
+
+    const fallbackHit = await findVideoNfoWithPort(target, signal, {
+      listDirectory: async () => ({
+        items: [
+          file(target.name, '42', true, { id: '8' }),
+          file('Movie.NFO', '42', false, { id: '2' }),
+        ],
+        complete: true,
+      }),
+    })
+    expect(fallbackHit?.item.id).toBe('2')
+
+    const multiVideoMiss = await findVideoNfoWithPort(target, signal, {
+      listDirectory: async () => ({
+        items: [
+          file(target.name, '42', true, { id: '8' }),
+          file('另一个.mkv', '42', true, { id: '11' }),
+          file('movie.nfo', '42', false, { id: '2' }),
+          file('河岸.S01E03.nfo', '404', false, { id: '9' }),
+          file('河岸.S01E030.nfo', '42', false, { id: '12' }),
+        ],
+        complete: true,
+      }),
+    })
+    expect(multiVideoMiss).toBeUndefined()
+
+    const pagedSearch = vi.fn(async () => [
+      file('河岸.S01E03.nfo', '43', false, { id: '10' }),
+      file('河岸.S01E03.nfo', '42', false, { id: '9' }),
+    ])
+    const pagedHit = await findVideoNfoWithPort(target, signal, {
+      listDirectory: async () => ({
+        items: [
+          file(target.name, '42', true, { id: '8' }),
+          file('movie.nfo', '42', false, { id: '2' }),
+        ],
+        complete: false,
+      }),
+      searchFiles: pagedSearch,
+    })
+    expect(pagedSearch).toHaveBeenCalledExactlyOnceWith('42', '河岸.S01E03.nfo', signal)
+    expect(pagedHit?.item.id).toBe('9')
+    expect(pagedHit?.complete).toBe(false)
   })
 })

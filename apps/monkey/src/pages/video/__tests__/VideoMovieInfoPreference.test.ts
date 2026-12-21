@@ -42,7 +42,7 @@ const playerControlsVisible = shallowRef(true)
 const stashConfig = { endpoint: 'https://stash.example.test/graphql', apiKey: 'example-key' }
 const thePornDBConfig = { apiKey: 'example-theporndb-key' }
 
-vi.mock('@/utils/stashDBOshash', () => ({ calculateStashDBOshash: mocks.hash }))
+vi.mock('@/adapters/movieSource/oshash', () => ({ calculateDriveOshash: mocks.hash }))
 vi.mock('..', () => ({ setVideoCookie: vi.fn() }))
 
 vi.mock('@/adapters/movieSource/clients', async (original) => {
@@ -770,4 +770,23 @@ it('播放器复用账号 TMDB 授权，普通片名延迟加载且重排不重�
   finally {
     request.mockRestore()
   }
+})
+
+it('含 [tmdb-42] 标记的文件名在字幕搜刮与影片资料识别中保持一致，不误判为番号', async () => {
+  stateHolder.fileNames.set('pc-a', '雾港来信 [tmdb-42].mp4')
+  stateHolder.fileNames.set('pc-b', 'ABC-123 [tmdb-42].mp4')
+  userSettings.value.showPlayerMovieInfo = true
+  saveTmdb(undefined, 'mock-only')
+  mountVideoPage()
+  const settings = useGallerySettings()
+  settings.apply(settings.available, settings.permission.revision, ['TMDB', 'JavDB'])
+
+  await vi.waitFor(() => expect(mocks.subtitlesExecute).toHaveBeenCalledWith(0, 'pc-a', '雾港来信 [tmdb-42].mp4', ''))
+  expect(mocks.javDBGetInfo).not.toHaveBeenCalled()
+  expect(mocks.javBusGetInfo).not.toHaveBeenCalled()
+  expect(movieInfo.sources.map(source => source.label)).toEqual(['TMDB'])
+
+  stateHolder.pickCodeRef.value = 'pc-b'
+  await vi.waitFor(() => expect(mocks.subtitlesExecute).toHaveBeenLastCalledWith(0, 'pc-b', 'ABC-123 [tmdb-42].mp4', 'ABC-123'))
+  await vi.waitFor(() => expect(mocks.javDBGetInfo).toHaveBeenCalledExactlyOnceWith('ABC-123'))
 })

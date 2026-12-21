@@ -1,7 +1,8 @@
 import type { PropType, VNode } from 'vue'
 import type { LoadMovieComments } from '@/pages/video/data/useDataMovieInfo'
+import { findMovieCodesInText } from '@115master/movie-code'
 import { Loading } from '@115master/ui'
-import { format, movieCode } from '@115master/utils'
+import { format } from '@115master/utils'
 import { defineComponent, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
 import { I, Icon } from '@/icons'
@@ -29,7 +30,7 @@ function renderCommentContent(
     const text = content.slice(offset, end)
     let start = 0
     const timestamps = playback ? findCommentTimestamps(text).filter(match => match.seconds < playback.duration) : []
-    const matches = [...movieCode.findAvNumbers(text), ...timestamps].sort((a, b) => a.index - b.index)
+    const matches = [...findMovieCodesInText(text), ...timestamps].sort((a, b) => a.index - b.index)
     for (const match of matches) {
       if (match.index < start)
         continue

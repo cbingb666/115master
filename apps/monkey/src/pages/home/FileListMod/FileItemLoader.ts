@@ -1,6 +1,6 @@
 import type { FileItemModBase, FileListMod } from './FileItemMod/base'
 import type { FileItemAttributes, FileListType, ItemInfo } from '@/pages/home/types'
-import { identifyMedia } from '@115master/movie-source'
+import { identifyMedia } from '@115master/movie-code'
 import { time } from '@115master/utils'
 
 /**

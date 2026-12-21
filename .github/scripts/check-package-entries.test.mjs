@@ -16,6 +16,56 @@ function parse(path) {
   return ts.createSourceFile(path, readFileSync(new URL(path, packages), 'utf8'), ts.ScriptTarget.Latest)
 }
 
+function collectFiles(dirUrl, matcher) {
+  const results = []
+  for (const entry of readdirSync(dirUrl, { withFileTypes: true })) {
+    const nextUrl = new URL(entry.isDirectory() ? `${entry.name}/` : entry.name, dirUrl)
+    if (entry.isDirectory())
+      results.push(...collectFiles(nextUrl, matcher))
+    else if (matcher(entry.name))
+      results.push(nextUrl)
+  }
+  return results
+}
+
+function collectModuleSpecifiers(sourceFile) {
+  const specifiers = []
+  function visit(node) {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier))
+      specifiers.push(node.moduleSpecifier.text)
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments[0] && ts.isStringLiteral(node.arguments[0]))
+      specifiers.push(node.arguments[0].text)
+    ts.forEachChild(node, visit)
+  }
+  visit(sourceFile)
+  return specifiers
+}
+
+test('movie-code 保持零运行时依赖且源码与产物无非相对路径导入', () => {
+  const pkg = JSON.parse(readFileSync(new URL('movie-code/package.json', packages), 'utf8'))
+  assert.deepEqual(Object.keys(pkg.dependencies ?? {}), [], 'packages/movie-code/package.json 的 dependencies 必须为空')
+
+  const srcDir = new URL('movie-code/src/', packages)
+  const srcFiles = collectFiles(srcDir, name => name.endsWith('.ts') && !name.endsWith('.test.ts') && !name.endsWith('.d.ts'))
+  assert(srcFiles.length > 0, 'packages/movie-code/src 应包含源码文件')
+  for (const fileUrl of srcFiles) {
+    const source = ts.createSourceFile(fileUrl.pathname, readFileSync(fileUrl, 'utf8'), ts.ScriptTarget.Latest)
+    for (const specifier of collectModuleSpecifiers(source))
+      assert(specifier.startsWith('.'), `${fileUrl.pathname} 禁止导入非相对路径依赖：${specifier}`)
+  }
+
+  const distDir = new URL('movie-code/dist/', packages)
+  if (existsSync(distDir)) {
+    const distFiles = collectFiles(distDir, name => name.endsWith('.js'))
+    assert(distFiles.length > 0, 'packages/movie-code/dist 应包含构建产物')
+    for (const fileUrl of distFiles) {
+      const source = ts.createSourceFile(fileUrl.pathname, readFileSync(fileUrl, 'utf8'), ts.ScriptTarget.Latest)
+      for (const specifier of collectModuleSpecifiers(source))
+        assert(specifier.startsWith('.'), `${fileUrl.pathname} 构建产物禁止导入非相对路径依赖：${specifier}`)
+    }
+  }
+})
+
 test('utils 按目录导出命名空间', () => {
   const entries = parse('utils/src/index.ts').statements.map((node) => {
     assert(ts.isExportDeclaration(node) && node.exportClause && ts.isNamespaceExport(node.exportClause), 'utils/src/index.ts 请用 export * as name from "./目录/index.ts" 聚合工具，具名导出放到子目录')

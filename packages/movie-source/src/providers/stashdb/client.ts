@@ -1,6 +1,6 @@
 import type { MovieSourceResult, MovieTransport } from '../../model/types.ts'
 import type { MovieSourceProvider, ProviderConnectionStatus, ProviderLookupOptions, ProviderLookupQuery } from '../types.ts'
-import { requireMovieCode } from '../../identify/movieCode.ts'
+import { requireMovieCode } from '@115master/movie-code'
 import { parseStashDBMovie, parseStashDBMovieByCode, STASH_DB_CODE_QUERY, STASH_DB_MOVIE_QUERY } from './parser.ts'
 
 const REQUEST_TIMEOUT = 10000

@@ -1,6 +1,6 @@
 import type { Share } from '@115master/drive115'
 import type { NfoDirectoryFile, NfoDirectoryPort, NfoDocument, NfoImageRole, NfoMovie } from '@115master/movie-source'
-import { getNfoDetails as buildNfoDetails, loadNfoWithPort, MAX_NFO_BYTES, NFO_SIZE_ERROR } from '@115master/movie-source'
+import { getNfoDetails as buildNfoDetails, findVideoNfoWithPort, loadNfoWithPort, MAX_NFO_BYTES, NFO_SIZE_ERROR } from '@115master/movie-source'
 import { imageUrl } from '@/components/FileInfo/image'
 import { fetchDriveListPage } from '@/hooks/useDriveList/query'
 import { drive115 } from '@/utils/drive115Instance'
@@ -120,6 +120,39 @@ function createDriveNfoPort(): NfoDirectoryPort<DriveNfoFile> {
       const { url, source_url, origin_url } = result.data
       return imageUrl(url) ?? imageUrl(source_url) ?? imageUrl(origin_url)
     },
+  }
+}
+
+export async function findDriveVideoNfo(
+  video: { file_id: string, parent_id: string, file_name: string },
+  signal: AbortSignal,
+) {
+  const result = await findVideoNfoWithPort(
+    { id: video.file_id, parentId: video.parent_id, name: video.file_name },
+    signal,
+    {
+      async listDirectory(parentId, activeSignal) {
+        const page = await fetchDriveListPage(nfoDirectoryRequest(parentId), activeSignal)
+        const files = page.items.filter((entry): entry is Share.Entity.FileItem => entry.fc === 1).map(toDriveNfoFile)
+        return { items: files, complete: page.items.length >= page.total }
+      },
+      async searchFiles(parentId, keyword, activeSignal) {
+        const page = await fetchDriveListPage({
+          ...nfoDirectoryRequest(parentId),
+          search: true,
+          keyword,
+          fc: '2',
+        }, activeSignal)
+        return page.items.filter((entry): entry is Share.Entity.FileItem => entry.fc === 1).map(toDriveNfoFile)
+      },
+    },
+  )
+  if (!result)
+    return undefined
+  return {
+    item: result.item.raw,
+    items: result.items.map(entry => entry.raw),
+    complete: result.complete,
   }
 }
 

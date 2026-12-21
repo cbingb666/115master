@@ -1,5 +1,5 @@
+import { tmdbQuery } from '@115master/movie-code'
 import { describe, expect, it, vi } from 'vitest'
-import { tmdbQuery } from '../../identify/tmdbQuery.ts'
 import { createTmdbClient } from './client.ts'
 
 const film = { id: 42, release_date: '2024-01-03', title: '雾港来信', original_title: 'Mist Harbor' }
