@@ -71,6 +71,13 @@
   border-radius: 50%;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .gallery-row:not(:hover, :has(:focus-visible)) > :is(.gallery-check, :has(> [data-gallery-control='more'])) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
 .gallery-scene {
   position: absolute;
   z-index: var(--ui-z-under);
