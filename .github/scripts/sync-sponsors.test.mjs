@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
 import { readFileSync } from 'node:fs'
-// eslint-disable-next-line test/no-import-node-test -- Keep workflow tests runnable with Node alone.
+// oxlint-disable-next-line vitest/no-import-node-test -- Keep workflow tests runnable with Node alone.
 import test from 'node:test'
 import { updateSponsors } from './sync-sponsors.mjs'
 

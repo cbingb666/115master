@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { globSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-// eslint-disable-next-line test/no-import-node-test -- CI runs these checks with node --test.
+// oxlint-disable-next-line vitest/no-import-node-test -- CI runs these checks with node --test.
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
@@ -133,6 +133,37 @@ export function load(moduleUrl: string) {
   assert.deepEqual(normalSourceErrors.map(error => error.line), [1])
   const sharedCdnBaseErrors = await lintRestricted(sharedEslint, baseSyntaxViolation, 'src/cdn/origins.ts', 'no-restricted-syntax')
   assert.deepEqual(sharedCdnBaseErrors.map(error => error.line), [1])
+})
+
+test('Oxlint 接管的常规规则在 ESLint 中自动关闭，避免重复扫描且不削弱仓库守卫', async () => {
+  const rootEslint = new ESLint({ cwd: root })
+  const tsConfig = await rootEslint.calculateConfigForFile('apps/monkey/src/app/index.ts')
+  const testConfig = await rootEslint.calculateConfigForFile('apps/monkey/src/app/index.test.ts')
+  const vueConfig = await rootEslint.calculateConfigForFile('apps/monkey/src/app/App.vue')
+
+  for (const migratedRule of [
+    'eqeqeq',
+    'prefer-const',
+    'import/first',
+    'unicorn/prefer-node-protocol',
+    'ts/explicit-member-accessibility',
+    'ts/no-require-imports',
+    'ts/consistent-type-imports',
+  ]) {
+    assert.equal(tsConfig.rules[migratedRule]?.[0] ?? 0, 0, `常规规则 ${migratedRule} 应由 Oxlint 接管并在 ESLint 中关闭`)
+  }
+
+  // .vue 模板绑定依赖 ESLint 识别，ts/consistent-type-imports 在 .vue 中保留开启
+  assert.notEqual(vueConfig.rules['ts/consistent-type-imports']?.[0] ?? 0, 0)
+  assert.equal(vueConfig.rules['vue/valid-define-props']?.[0] ?? 0, 0)
+
+  // 单测常规规则迁至 Oxlint vitest 插件
+  for (const migratedTestRule of ['test/consistent-test-it', 'test/no-only-tests', 'test/no-import-node-test'])
+    assert.equal(testConfig.rules[migratedTestRule]?.[0] ?? 0, 0, `测试规则 ${migratedTestRule} 应由 Oxlint 接管并在 ESLint 中关闭`)
+
+  // 仓库核心架构守卫仍保留在 ESLint
+  for (const guardRule of ['no-restricted-syntax', 'no-restricted-imports', 'ts/consistent-type-exports'])
+    assert.equal(tsConfig.rules[guardRule]?.[0], 2, `架构守卫 ${guardRule} 必须在 ESLint 中保持 error`)
 })
 
 // 放在最后：apps/monkey/eslint.config.js 会通过 baseConfig.append(...) 在当前进程内向共享 composer 追加包专属规则。

@@ -58,7 +58,7 @@ describe('handle 边界：InfraError -> Drive115Error 转换', () => {
       action: 'relogin',
     })
     expect(onError).toHaveBeenCalledTimes(1)
-    expect((onError.mock.calls[0]?.[0] as ErrorResult).action).toBe('relogin')
+    expect((onError.mock.calls[0]?.[0] as ErrorResult | undefined)?.action).toBe('relogin')
   })
 })
 

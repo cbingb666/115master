@@ -82,7 +82,7 @@ export async function decode(response: Response): Promise<unknown> {
       return size
     }
     // read() advances cursor and bounds-checks each byte.
-    // eslint-disable-next-line no-unmodified-loop-condition
+    // oxlint-disable-next-line no-unmodified-loop-condition
     while (cursor < end) {
       const token = read()
       const literals = extend(token >>> 4)

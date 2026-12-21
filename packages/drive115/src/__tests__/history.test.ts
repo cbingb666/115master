@@ -191,7 +191,7 @@ describe('files/history client methods', () => {
     expect(firstError.code).toBe(Drive115ErrorCode.RateLimited)
     expect(firstError.retryAfterMs).toBe(8000)
     expect(onError).toHaveBeenCalledTimes(1)
-    expect((onError.mock.calls[0]?.[0] as ErrorResult).retryAfterMs).toBe(8000)
+    expect((onError.mock.calls[0]?.[0] as ErrorResult | undefined)?.retryAfterMs).toBe(8000)
 
     const secondError = await client.updateFilesHistory(POST_HISTORY_DATA, {
       silentGlobalError: false,

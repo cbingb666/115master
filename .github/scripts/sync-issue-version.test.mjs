@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-// eslint-disable-next-line test/no-import-node-test -- CI runs these checks with node --test.
+// oxlint-disable-next-line vitest/no-import-node-test -- CI runs these checks with node --test.
 import { test } from 'node:test'
 import { updateIssueVersion } from './sync-issue-version.mjs'
 

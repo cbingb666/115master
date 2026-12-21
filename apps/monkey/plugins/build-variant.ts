@@ -108,7 +108,7 @@ function parseCoreSemver(raw: string, label: string): CoreSemver {
   const minor = Number(match[2])
   const patch = Number(match[3])
   if (!Number.isSafeInteger(major) || !Number.isSafeInteger(minor) || !Number.isSafeInteger(patch))
-    throw new Error(`Invalid ${label} version: "${raw}"`)
+    throw new TypeError(`Invalid ${label} version: "${raw}"`)
 
   return { major, minor, patch }
 }

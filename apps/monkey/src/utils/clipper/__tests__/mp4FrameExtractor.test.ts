@@ -69,7 +69,7 @@ describe('mp4FrameExtractor helpers', () => {
     const avcConfig = parseVideoDecoderConfigFromStsd(avcTrack.rawStsd, avcTrack.width, avcTrack.height)
     expect(avcConfig?.codec).toMatch(/^avc1\.[0-9a-f]{6}$/)
     expect(avcConfig?.description).toBeInstanceOf(Uint8Array)
-    expect((avcConfig?.description as Uint8Array).byteLength).toBeGreaterThan(10)
+    expect((avcConfig?.description as Uint8Array | undefined)?.byteLength).toBeGreaterThan(10)
     expect(isIdentityDisplayMatrix(avcTrack.matrix)).toBe(true)
 
     const hevcBytes = Uint8Array.from(readFileSync(new URL('../../../../dev/mock/public/mock-assets/liquid-spectrum-4k-hevc.mp4', import.meta.url)))

@@ -88,7 +88,7 @@ describe('node request', () => {
     const options = fetch.mock.calls.map(([, options]) => options)
     expect(options[0]?.body?.toString()).toBe('name=a+b')
     expect(options[1]?.body).toBe('{"name":"a b"}')
-    expect((options[2]?.body as FormData).get('file')).toBeInstanceOf(Blob)
+    expect((options[2]?.body as FormData | undefined)?.get('file')).toBeInstanceOf(Blob)
     expect(new Headers(options[2]?.headers).has('content-type')).toBe(false)
     expect(options[3]?.body).toBe(blob)
     expect(options[4]).toMatchObject({ duplex: 'half', body: stream })

@@ -55,8 +55,10 @@ export interface SkinTracker {
 }
 
 export function createSkinTracker(callbacks: SkinTrackerCallbacks): SkinTracker {
-  if (typeof OffscreenCanvas === 'undefined')
+  if (typeof OffscreenCanvas === 'undefined') {
+    // oxlint-disable-next-line unicorn/prefer-type-error -- 浏览器能力探测失败，非参数类型错误
     throw new Error('当前浏览器不支持语义分割离屏画布')
+  }
   const analysisCanvas = new OffscreenCanvas(1, 1)
   const maybeContext = analysisCanvas.getContext('2d', { alpha: false })
   if (!maybeContext)

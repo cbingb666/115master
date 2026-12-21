@@ -12,7 +12,8 @@
   },
   "scripts": {
     "type-check": "tsc --noEmit",
-    "lint": "eslint . --cache --cache-location node_modules/.cache/eslint/.eslintcache"
+    "lint": "oxlint -c ../../.oxlintrc.json --no-error-on-unmatched-pattern . && eslint . --cache --cache-location node_modules/.cache/eslint/.eslintcache",
+    "lint:fix": "oxlint -c ../../.oxlintrc.json --fix --no-error-on-unmatched-pattern . && eslint . --fix"
   },
   "dependencies": {
     "@napi-rs/keyring": "^2.1.2",

@@ -4,7 +4,7 @@ import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
-// eslint-disable-next-line test/no-import-node-test -- CI runs these checks with node --test.
+// oxlint-disable-next-line vitest/no-import-node-test -- CI runs these checks with node --test.
 import { test } from 'node:test'
 
 test('相对路径启动演示验证时忽略 CDPATH，拒绝非本机地址并分别记录失败', (t) => {
