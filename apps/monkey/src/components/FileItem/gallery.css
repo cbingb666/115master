@@ -138,6 +138,8 @@
 }
 
 .gallery-cover {
+  --gallery-cover-radius: 10px;
+
   position: relative;
   isolation: isolate;
   display: flex;
@@ -147,7 +149,7 @@
   width: var(--cover-width);
   height: var(--cover-height);
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: var(--gallery-cover-radius);
   clip-path: border-box;
   cursor: grab;
   container-type: inline-size;
