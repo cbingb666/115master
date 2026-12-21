@@ -9,6 +9,12 @@ export {
 export type { DriveNfoDetailsData, DriveNfoFile, NfoArtwork } from './driveNfoPort'
 export { calculateDriveOshash } from './oshash'
 export {
+  getEffectiveHostMovieConfigSnapshot,
+  hostMovieService,
+  monkeyMovieConfigPort,
+  watchHostJavOrigins,
+} from './service'
+export {
   createGalleryApiTransport,
   createGalleryHtmlTransport,
   gmAnonymousTransport,

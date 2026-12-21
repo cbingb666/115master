@@ -1,30 +1,11 @@
-import type { MovieSourceProvider } from '@115master/movie-source'
-import { getMovieAvNumber, lookupWithCacheFallback } from '@115master/movie-source'
+import { getMovieAvNumber } from '@115master/movie-source'
 import { Empty, errorFeedback, Image, StatusFeedback } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useAsyncState, useElementVisibility } from '@vueuse/core'
 import { computed, defineComponent, onScopeDispose, ref, watch } from 'vue'
-import { createHostJavBusClient, createHostJavDBClient } from '@/adapters/movieSource'
-import { defaultOrder, hasSavedSelection, normalizeOrder, readSelection } from '@/gallery/preferences/order'
-import { historySessionSignal, readUid } from '@/pages/video/data/historyAccount'
+import { hostMovieService, watchHostJavOrigins } from '@/adapters/movieSource'
+import { historySessionSignal } from '@/pages/video/data/historyAccount'
 import { createGMImageLoader } from '@/utils/imageLoader'
-import { userSettings } from '@/utils/userSettings'
-
-/** 官方列表每行独立挂载，同一会话的所有预览共享一次账号核验。 */
-const account = computed(() => readUid(historySessionSignal.value).catch(() => undefined))
-
-async function previewOrder() {
-  try {
-    if (!hasSavedSelection())
-      return defaultOrder
-    const uid = await account.value
-    const stored = uid && readSelection(uid)
-    if (stored)
-      return normalizeOrder(stored.order)
-  }
-  catch {}
-  return defaultOrder
-}
 
 export default defineComponent({
   name: 'ExtInfo',
@@ -39,24 +20,17 @@ export default defineComponent({
   setup(props) {
     const extInfoRef = ref<HTMLElement>()
     const extInfoRefVisible = useElementVisibility(extInfoRef)
-    let active: MovieSourceProvider[] | undefined
+    let active: symbol | undefined
     onScopeDispose(() => active = undefined)
 
     const extInfo = useAsyncState(
       async () => {
-        const { JavDB: javDBOrigin, JavBus: javBusOrigin } = userSettings.value.javOrigins
-        const providers: MovieSourceProvider[] = [createHostJavDBClient(javDBOrigin), createHostJavBusClient(javBusOrigin)]
-        active = providers
-        const session = historySessionSignal.value
-        const order = await previewOrder()
-        if (session.aborted || active !== providers)
-          return null
-        providers.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
-        const result = await lookupWithCacheFallback(providers, {
+        const token = Symbol('extInfo')
+        active = token
+        const result = await hostMovieService.lookupFallback({
           avNumber: props.avNumber,
-          signal: session,
-          isCancelled: () => active !== providers,
-        })
+          isCancelled: () => active !== token,
+        }, historySessionSignal.value)
         return result ?? null
       },
       null,
@@ -78,7 +52,7 @@ export default defineComponent({
     }
 
     watch(extInfoRefVisible, loadIfVisible)
-    onScopeDispose(userSettings.watch('javOrigins', () => {
+    onScopeDispose(watchHostJavOrigins(() => {
       active = undefined
       loadIfVisible()
     }))

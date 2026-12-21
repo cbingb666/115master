@@ -1,7 +1,9 @@
 import type { Share } from '@115master/drive115'
 import type { NfoMovie, OriginVerificationState } from '@115master/movie-source'
+import type { MovieLookupErrorKind } from '@115master/movie-source/service'
 import type { GalleryPermission } from '../preferences'
 import { createOriginVerificationState, DEFAULT_PORTRAIT_LIMIT } from '@115master/movie-source'
+import { MovieLookupError } from '@115master/movie-source/service'
 
 export { createOriginVerificationState }
 export type { OriginVerificationState }
@@ -69,15 +71,16 @@ export interface SourceOptions {
   }
 }
 
-export type SourceErrorKind = 'verification' | 'redirect'
+export type SourceErrorKind = MovieLookupErrorKind
 
-export class SourceError extends Error {
+export class SourceError extends MovieLookupError {
   constructor(
-    readonly status: Exclude<GalleryMeta['status'], 'ready'>,
-    readonly retryAt?: number,
-    readonly reason?: string,
-    readonly kind?: SourceErrorKind,
+    status: Exclude<GalleryMeta['status'], 'ready'>,
+    retryAt?: number,
+    reason?: string,
+    kind?: SourceErrorKind,
   ) {
-    super(status)
+    super(status, { retryAt, reason, kind })
+    this.name = 'SourceError'
   }
 }

@@ -1,26 +1,9 @@
-import { DEFAULT_STASHDB_ENDPOINT, normalizeStashDBEndpoint } from '@115master/movie-source'
+import type { StashDBConfig } from '@115master/movie-source/service'
+import { normalizeStashDBEndpoint } from '@115master/movie-source'
+import { DEFAULT_STASHDB_CONFIG, normalizeStashDBConfig } from '@115master/movie-source/service'
 
-export interface StashDBConfig {
-  endpoint: string
-  apiKey: string
-}
-
-export const DEFAULT_STASHDB_CONFIG: Readonly<StashDBConfig> = {
-  endpoint: DEFAULT_STASHDB_ENDPOINT,
-  apiKey: '',
-}
-
-export { normalizeStashDBEndpoint }
-
-export function normalizeStashDBConfig(stored?: unknown): StashDBConfig {
-  if (stored && typeof stored === 'object' && 'endpoint' in stored && 'apiKey' in stored
-    && typeof stored.endpoint === 'string' && typeof stored.apiKey === 'string') {
-    const endpoint = normalizeStashDBEndpoint(stored.endpoint)
-    if (endpoint)
-      return { endpoint, apiKey: stored.apiKey.trim() }
-  }
-  return { ...DEFAULT_STASHDB_CONFIG }
-}
+export type { StashDBConfig }
+export { DEFAULT_STASHDB_CONFIG, normalizeStashDBConfig, normalizeStashDBEndpoint }
 
 export function getEffectiveStashDBConfig(config: Readonly<StashDBConfig>): Readonly<StashDBConfig> {
   if (config.apiKey || !import.meta.env.DEV)

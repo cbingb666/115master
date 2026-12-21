@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
-import { DEFAULT_STASHDB_ENDPOINT } from '../packages/movie-source/src/registry/index.ts'
+import { DEFAULT_STASHDB_ENDPOINT } from '@115master/movie-source'
 import { readLocalEnv } from './local-env.mjs'
 
 const requestLimit = 64 * 1024

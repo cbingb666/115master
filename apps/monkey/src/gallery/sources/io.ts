@@ -1,93 +1,26 @@
+import type { PauseableClock } from '@115master/movie-source/service'
 import type { GalleryImage, GalleryRequest, OriginVerificationState, SourceContext } from './types'
 import { Share } from '@115master/drive115'
+import { untilAbort } from '@115master/movie-source'
+import { createPauseableClock, parseRetryAfter } from '@115master/movie-source/service'
 import { GalleryReadError, isRedirectStatus } from '../media/read'
 import { createOriginVerificationState, SourceError } from './types'
 
 export const WEB_API = Share.CONSTANT.URL_115.WEB_API
+export { untilAbort }
+
 const MiB = 1024 * 1024
 const NFO_LIMIT = 2 * MiB
 
-export function untilAbort<T>(value: Promise<T>, signal: AbortSignal): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const abort = () => reject(signal.reason)
-    signal.addEventListener('abort', abort, { once: true })
-    if (signal.aborted)
-      abort()
-    value.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
+export function sourceClock(): PauseableClock {
+  return createPauseableClock({
+    createTimeoutError: () => new SourceError('unavailable', undefined, '请求超时'),
   })
-}
-
-export function sourceClock() {
-  let pausedAt: number | undefined
-  let elapsedPause = 0
-  const isPaused = () => pausedAt !== undefined
-  const now = () => (pausedAt ?? Date.now()) - elapsedPause
-  const checks = new Set<() => void>()
-  function pause(value: boolean) {
-    if (value && pausedAt === undefined)
-      pausedAt = Date.now()
-    if (!value && pausedAt !== undefined) {
-      elapsedPause += Date.now() - pausedAt
-      pausedAt = undefined
-    }
-    checks.forEach(check => check())
-  }
-  async function within<T>(end: number, signal: AbortSignal, start: (signal: AbortSignal) => Promise<T>) {
-    const timeout = new AbortController()
-    const active = AbortSignal.any([signal, timeout.signal])
-    let timer: ReturnType<typeof setTimeout>
-    function check() {
-      clearTimeout(timer)
-      if (pausedAt === undefined)
-        timer = setTimeout(() => timeout.abort(timeoutError()), Math.max(0, end - now()))
-    }
-    while (isPaused()) {
-      let resume!: () => void
-      const pending = new Promise<void>((resolve) => {
-        resume = resolve
-        checks.add(resume)
-      })
-      try {
-        await untilAbort(pending, active)
-      }
-      finally {
-        checks.delete(resume)
-      }
-    }
-    if (now() >= end)
-      throw timeoutError()
-    checks.add(check)
-    check()
-    try {
-      active.throwIfAborted()
-      const result = await untilAbort(start(active), active)
-      active.throwIfAborted()
-      if (now() > end)
-        throw timeoutError()
-      return result
-    }
-    finally {
-      checks.delete(check)
-      clearTimeout(timer!)
-    }
-  }
-  return { pause, now, within }
-}
-
-function timeoutError() {
-  return new SourceError('unavailable', undefined, '请求超时')
-}
-
-function retryTime(header?: string) {
-  if (header && /^\d+$/.test(header))
-    return Date.now() + Number(header) * 1000
-  const date = Date.parse(header ?? '')
-  return date > Date.now() ? date : Date.now() + 30000
 }
 
 export function createIO(
   session: AbortSignal,
-  clock: ReturnType<typeof sourceClock>,
+  clock: PauseableClock,
   invalidate?: (origin: string) => void,
   verification: OriginVerificationState = createOriginVerificationState(),
 ) {
@@ -124,7 +57,7 @@ export function createIO(
       if (error?.status === 401 && !req.send)
         invalidate?.(origin)
       if (error?.status === 429) {
-        const until = retryTime(error.retryAfter)
+        const until = parseRetryAfter(error.retryAfter)
         limited.set(origin, until)
         throw new SourceError('unavailable', until, '请求过于频繁（HTTP 429）')
       }

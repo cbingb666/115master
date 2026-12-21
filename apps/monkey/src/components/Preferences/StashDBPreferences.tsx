@@ -2,7 +2,7 @@ import type { FieldRowSlotProps } from '@115master/ui'
 import type { StashDBConfig } from '@/preferences/stashDB'
 import { Button, FieldGroup, FieldRow, Input } from '@115master/ui'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref, shallowRef, useId } from 'vue'
-import { createHostStashDBClient } from '@/adapters/movieSource'
+import { hostMovieService } from '@/adapters/movieSource'
 import { DEFAULT_STASHDB_CONFIG, getEffectiveStashDBConfig, normalizeStashDBEndpoint } from '@/preferences/stashDB'
 import { userSettings } from '@/utils/userSettings'
 import { PreferenceHelp } from './PreferenceHelp'
@@ -93,7 +93,7 @@ export default defineComponent({
       }
       const controller = new AbortController()
       connection.value = { status: 'checking', controller }
-      const result = await createHostStashDBClient(draft).testConnection(controller.signal)
+      const result = await hostMovieService.testConnection('StashDB', draft, controller.signal)
       if (controller.signal.aborted)
         return
       if (result === 'connected') {

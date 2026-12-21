@@ -333,7 +333,7 @@ export const baseConfig = antfu({
   },
 }).append({
   name: '115master/app-import-boundaries',
-  files: ['apps/**/*.?([cm])[jt]s?(x)', 'apps/**/*.vue'],
+  files: ['apps/**/*.?([cm])[jt]s?(x)', 'apps/**/*.vue', 'scripts/**/*.?([cm])[jt]s'],
   ignores: [
     '**/*.test.*',
     '**/*.spec.*',

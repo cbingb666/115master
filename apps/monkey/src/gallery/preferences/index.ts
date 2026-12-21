@@ -1,22 +1,22 @@
+import type { ConfiguredMovieSource } from '@115master/movie-source/service'
 import type { GallerySite, SiteName } from './order'
+import { DEFAULT_JAV_ORIGINS } from '@115master/movie-source'
 import {
-  DEFAULT_JAV_ORIGINS,
-  MOVIE_SOURCE_REGISTRY,
-  resolveSourceImageOrigins,
-  THE_PORN_DB_API_ORIGIN,
-  TMDB_API_ORIGIN,
-} from '@115master/movie-source'
+  isSupportedHttpsOrigin,
+  normalizeAuthorizedSources,
+  resolveConfiguredSources,
+} from '@115master/movie-source/service'
 import { isEqual } from 'lodash'
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
+import { monkeyMovieConfigPort } from '@/adapters/movieSource'
 import { historyAccount, historySessionSignal } from '@/pages/video/data/historyAccount'
-import { normalizeJavOrigin } from '@/preferences/jav'
-import { readThePornDB, watchThePornDB } from '@/preferences/thePornDB'
-import { tmdbConfigId, watchTmdb } from '@/preferences/tmdb'
+import { watchThePornDB } from '@/preferences/thePornDB'
+import { watchTmdb } from '@/preferences/tmdb'
 import { useUserAqStore } from '@/store/userAq'
 import { randomUUID } from '@/utils/randomUUID'
 import { userSettings } from '@/utils/userSettings'
-import { defaultOrder, key, normalizeOrder, policy, readSelection } from './order'
+import { defaultOrder, key, policy, readSelection } from './order'
 
 export type { GallerySite } from './order'
 
@@ -36,57 +36,57 @@ export interface GalleryPermission {
 }
 
 const configPrefix = '115Master_gallery_config_'
+const NON_TMDB_SITES: readonly SiteName[] = ['JavBus', 'JavDB', 'StashDB', 'ThePornDB']
+
+export function toGallerySite(source: ConfiguredMovieSource): GallerySite {
+  return source.configId
+    ? { name: source.id, origin: source.origin, images: [...source.allowedImageOrigins], configId: source.configId }
+    : { name: source.id, origin: source.origin, images: [...source.allowedImageOrigins] }
+}
+
+export function toConfiguredSource(site: GallerySite): ConfiguredMovieSource {
+  return site.configId
+    ? { id: site.name, origin: site.origin, allowedImageOrigins: site.images, configId: site.configId }
+    : { id: site.name, origin: site.origin, allowedImageOrigins: site.images }
+}
 
 function configuredSites(): GallerySite[] {
-  const origins = userSettings.value.javOrigins
-  const sites: GallerySite[] = []
-  for (const entry of MOVIE_SOURCE_REGISTRY) {
-    if (entry.id === 'JavBus' || entry.id === 'JavDB') {
-      const origin = origins[entry.id]
-      sites.push({ name: entry.id, origin, images: resolveSourceImageOrigins(entry.id, origin) })
-    }
-    else if (entry.id === 'StashDB') {
-      const stash = userSettings.value.stashDB
-      if (stash.apiKey && stash.endpoint.startsWith('https://')) {
-        const { origin } = new URL(stash.endpoint)
-        sites.push({ name: 'StashDB', origin, images: resolveSourceImageOrigins('StashDB', origin) })
-      }
-    }
-    else if (entry.id === 'ThePornDB') {
-      if (readThePornDB()?.apiKey) {
-        sites.push({
-          name: 'ThePornDB',
-          origin: THE_PORN_DB_API_ORIGIN,
-          images: resolveSourceImageOrigins('ThePornDB', THE_PORN_DB_API_ORIGIN),
-        })
-      }
-    }
-  }
+  const sourceConfigIds: Partial<Record<SiteName, string>> = {}
   try {
-    for (const site of sites) {
-      const configId = localStorage.getItem(configPrefix + site.name)
+    for (const name of NON_TMDB_SITES) {
+      const configId = localStorage.getItem(configPrefix + name)
       if (configId)
-        site.configId = configId
+        sourceConfigIds[name] = configId
     }
   }
   catch {
     return []
   }
-  const configId = tmdbConfigId()
-  if (configId)
-    sites.push({ name: 'TMDB', origin: TMDB_API_ORIGIN, images: resolveSourceImageOrigins('TMDB', TMDB_API_ORIGIN), configId })
-  return sites
+  return resolveConfiguredSources({
+    ...monkeyMovieConfigPort.getSnapshot(),
+    sourceConfigIds,
+  }).map(toGallerySite)
 }
 
 export function supportedSite(site: GallerySite) {
-  return site.origin.startsWith('https://') && normalizeJavOrigin(site.origin) === site.origin
+  return isSupportedHttpsOrigin(site.origin)
 }
 
 function normalize(available: GallerySite[], selected: GallerySite[], order: SiteName[], nfo: boolean) {
-  const names = normalizeOrder(order)
-  const sites = names.flatMap(name => available.filter(site =>
-    site.name === name && supportedSite(site) && selected.some(item => isEqual(item, site))))
-  return { order: names, preferences: { nfo, online: sites.length > 0, sites } }
+  const normalized = normalizeAuthorizedSources(
+    available.map(toConfiguredSource),
+    selected.map(toConfiguredSource),
+    order,
+    nfo,
+  )
+  return {
+    order: normalized.order,
+    preferences: {
+      nfo: normalized.preferences.nfo,
+      online: normalized.preferences.online,
+      sites: normalized.preferences.sources.map(toGallerySite),
+    },
+  }
 }
 
 type Selection = ReturnType<typeof normalize>

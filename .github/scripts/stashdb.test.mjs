@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path'
 // oxlint-disable-next-line vitest/no-import-node-test -- CI runs these checks with node --test.
 import { test } from 'node:test'
 import { parseEnv } from 'node:util'
-import { DEFAULT_STASHDB_ENDPOINT } from '../../packages/movie-source/src/registry/index.ts'
+import { DEFAULT_STASHDB_ENDPOINT } from '@115master/movie-source'
 
 const fakeKey = 'fake-stashdb-test-key'
 
@@ -66,9 +66,14 @@ test('StashDB CLI validates stdin and sends GraphQL directly to the configured e
   await mkdir(scripts)
   for (const file of ['local-env.mjs', 'stashdb.mjs'])
     await copyFile(new URL(`../../scripts/${file}`, import.meta.url), join(scripts, file))
-  const registry = join(directory, 'packages/movie-source/src/registry')
-  await mkdir(registry, { recursive: true })
-  await writeFile(join(registry, 'index.ts'), `export const DEFAULT_STASHDB_ENDPOINT = '${defaultEndpoint}'\n`)
+  const pkgDir = join(directory, 'node_modules/@115master/movie-source')
+  await mkdir(pkgDir, { recursive: true })
+  await writeFile(join(pkgDir, 'package.json'), JSON.stringify({
+    name: '@115master/movie-source',
+    type: 'module',
+    exports: { '.': './index.js' },
+  }))
+  await writeFile(join(pkgDir, 'index.js'), `export const DEFAULT_STASHDB_ENDPOINT = '${defaultEndpoint}'\n`)
   const cliScript = join(scripts, 'stashdb.mjs')
   const file = join(directory, '.env.local')
   await writeFile(file, `STASHDB_ENDPOINT=${endpoint}\nSTASHDB_API_KEY=${fakeKey}\n`)

@@ -1,17 +1,13 @@
 import type { MediaIdentity } from '@115master/movie-code'
-import type { MovieCommentPage, MovieSourceResult } from '@115master/movie-source'
+import type { MovieSourceResult } from '@115master/movie-source'
+import type { LoadMovieComments, SingleLookupPlanEntry } from '@115master/movie-source/service'
 import type { SiteName } from '@/gallery/preferences/order'
 import type { JavOrigins } from '@/preferences/jav'
-import { lookupByCodeOrOshash } from '@115master/movie-source'
-import { promise } from '@115master/utils'
+import { prepareFileOshash } from '@115master/movie-source/service'
 import { computed, hasInjectionContext, inject, onScopeDispose, shallowRef, watch } from 'vue'
 import {
-  calculateDriveOshash,
-  createHostJavBusClient,
-  createHostJavDBClient,
-  createHostStashDBClient,
-  createHostThePornDBClient,
-  createHostTmdbClient,
+  getEffectiveHostMovieConfigSnapshot,
+  hostMovieService,
 } from '@/adapters/movieSource'
 import { defaultOrder, movieSourceOrderKey, tmdbAccessKey } from '@/gallery/preferences/order'
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
@@ -19,7 +15,7 @@ import { getEffectiveStashDBConfig } from '@/preferences/stashDB'
 import { getEffectiveThePornDBConfig, readThePornDB, watchThePornDB } from '@/preferences/thePornDB'
 import { userSettings } from '@/utils/userSettings'
 
-export type LoadMovieComments = (page: number, signal: AbortSignal) => Promise<MovieCommentPage>
+export type { LoadMovieComments }
 
 interface MovieFile {
   pickCode: string
@@ -66,103 +62,30 @@ function createMovieInfoState(getInfo: (signal: AbortSignal) => Promise<MovieSou
   return { state, isLoading, error, load, abort: () => controller.abort() }
 }
 
+function toMovieInfoSource(entry: SingleLookupPlanEntry): MovieInfoSource {
+  return {
+    label: entry.label,
+    lazy: entry.lazy || undefined,
+    info: createMovieInfoState(entry.load),
+    getSearchUrl: entry.getSearchUrl,
+    getCommentLoader: entry.getCommentLoader,
+    confirmMissingAvatar: entry.confirmMissingAvatar,
+  }
+}
+
 export function createJavSources(
   avNumber: string,
   origins: Readonly<JavOrigins> = DEFAULT_JAV_ORIGINS,
 ): MovieInfoSource[] {
-  const javDB = createHostJavDBClient(origins.JavDB)
-  const javBus = createHostJavBusClient(origins.JavBus)
-  return [{
-    label: 'JavDB',
-    getSearchUrl: code => javDB.getSearchUrl(code),
-    info: createMovieInfoState(signal => javDB.getInfo(avNumber, signal)),
-    getCommentLoader(result) {
-      const detailUrl = result.provider.detailUrl
-      const movieId = detailUrl ? javDB.getMovieId(detailUrl) : undefined
-      if (movieId)
-        return (page, signal) => javDB.getReviews(movieId, page, signal)
+  const plan = hostMovieService.planSingleLookup(
+    { identity: { ...hostMovieService.identify({ filename: avNumber }), code: avNumber } },
+    {
+      includeSources: ['JavDB', 'JavBus'],
+      sourceOrder: ['JavDB', 'JavBus'],
+      configSnapshot: getEffectiveHostMovieConfigSnapshot({ javOrigins: origins }),
     },
-    confirmMissingAvatar: (url, status, signal) => javDB.confirmMissingAvatar(url, status, signal),
-  }, {
-    label: 'JavBus',
-    info: createMovieInfoState(signal => javBus.getInfo(avNumber, signal)),
-  }]
-}
-
-function createFileOshash(file: MovieFile) {
-  let hash: string | undefined
-  let pending: { controller: AbortController, result: Promise<string> } | undefined
-
-  function load() {
-    if (hash !== undefined)
-      return Promise.resolve(hash)
-    if (pending)
-      return pending.result
-
-    const controller = new AbortController()
-    const result = calculateDriveOshash(file, controller.signal)
-      .then((value) => {
-        controller.signal.throwIfAborted()
-        hash = value
-        return value
-      })
-      .finally(() => {
-        if (pending?.controller === controller)
-          pending = undefined
-      })
-    pending = { controller, result }
-    return result
-  }
-
-  function cancel() {
-    const request = pending
-    pending = undefined
-    request?.controller.abort()
-  }
-
-  return { load, cancel }
-}
-
-interface ExternalMovieClient {
-  findMovieByCode: (code: string, signal: AbortSignal, duration?: number) => Promise<MovieSourceResult | undefined>
-  findMovieByOshash: (hash: string, signal: AbortSignal) => Promise<MovieSourceResult | undefined>
-}
-
-function useExternalSource<Config extends { apiKey: string }>(
-  label: SiteName,
-  config: () => Readonly<Config>,
-  lookup: () => {
-    oshash: ReturnType<typeof createFileOshash> | undefined
-    avNumber?: string
-    duration?: number
-  },
-  createClient: (config: Readonly<Config>) => ExternalMovieClient,
-) {
-  return computed<MovieInfoSource | undefined>(() => {
-    const current = config()
-    const { oshash, avNumber, duration } = lookup()
-    if (!current.apiKey || !oshash)
-      return
-    return {
-      label,
-      lazy: true,
-      info: createMovieInfoState(async (signal) => {
-        let client: ExternalMovieClient | undefined
-        const ensureClient = () => {
-          client ??= createClient(current)
-          return client
-        }
-        return lookupByCodeOrOshash({
-          avNumber,
-          duration,
-          signal,
-          findByCode: (code, active, length) => ensureClient().findMovieByCode(code, active, length),
-          findByOshash: (hash, active) => ensureClient().findMovieByOshash(hash, active),
-          loadOshash: () => oshash.load(),
-        })
-      }),
-    }
-  })
+  )
+  return plan.sources.map(toMovieInfoSource)
 }
 
 export function useDataMovieInfo(current: () => MovieFile | undefined) {
@@ -180,17 +103,19 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
   onScopeDispose(userSettings.watch('javOrigins', (_, next) => {
     origins.value = next
   }))
+
   const file = computed(current)
   const pickCode = computed(() => file.value?.pickCode)
   const size = computed(() => file.value?.size)
   const fileOshash = computed(() => {
     if (pickCode.value !== undefined && size.value !== undefined)
-      return createFileOshash({ pickCode: pickCode.value, size: size.value })
+      return hostMovieService.createFileOshash({ pickCode: pickCode.value, size: size.value })
   })
   watch(fileOshash, (oshash, _, onCleanup) => {
     if (oshash)
       onCleanup(oshash.cancel)
   }, { immediate: true, flush: 'sync' })
+
   const hasOshashSources = computed(() => !!(stashDBConfig.value.apiKey || thePornDBConfig.value.apiKey))
   watch(hasOshashSources, (enabled) => {
     if (!enabled)
@@ -198,41 +123,39 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
   })
 
   const avNumber = computed(() => file.value?.identity?.code)
-  const duration = computed(() => file.value?.duration)
-  const javSources = computed(() => avNumber.value ? createJavSources(avNumber.value, origins.value) : [])
-  function lookup() {
-    return { oshash: fileOshash.value, avNumber: avNumber.value, duration: duration.value }
-  }
-  const stashDB = useExternalSource('StashDB', () => stashDBConfig.value, lookup, createHostStashDBClient)
-  const thePornDB = useExternalSource('ThePornDB', () => thePornDBConfig.value, lookup, createHostThePornDBClient)
   const tmdbConfigId = computed(() => tmdbAccess?.())
-  const tmdbQueryKey = computed(() => {
-    const query = file.value?.identity?.tmdb
-    if (!query)
-      return ''
-    return 'id' in query
-      ? `id:${query.id}`
-      : `title:${query.title}\0${query.englishTitle ?? ''}\0${query.year ?? ''}`
-  })
-  const tmdb = computed<MovieInfoSource | undefined>(() => {
-    const configId = tmdbConfigId.value
-    if (!configId || !tmdbQueryKey.value)
-      return
-    const query = file.value?.identity?.tmdb
-    if (query) {
-      const client = createHostTmdbClient(configId)
-      return {
-        label: 'TMDB',
-        lazy: true,
-        info: createMovieInfoState(signal => client.findMovie(query, signal)),
-      }
+
+  let cachedByRevision = new Map<string, MovieInfoSource>()
+  const sources = computed<MovieInfoSource[]>(() => {
+    const currentFile = file.value
+    if (!currentFile) {
+      cachedByRevision = new Map()
+      return []
     }
+
+    const plan = hostMovieService.planSingleLookup(currentFile, {
+      sourceOrder: getOrder?.() ?? defaultOrder,
+      tmdbConfigId: tmdbConfigId.value,
+      oshashController: fileOshash.value,
+      configSnapshot: getEffectiveHostMovieConfigSnapshot({
+        javOrigins: origins.value,
+        stashDB: stashDBConfig.value,
+        thePornDB: thePornDBConfig.value,
+        tmdbConfigId: tmdbConfigId.value,
+      }),
+    })
+
+    const nextCache = new Map<string, MovieInfoSource>()
+    const list = plan.sources.map((entry) => {
+      const existing = cachedByRevision.get(entry.revisionKey)
+      const source = existing ?? toMovieInfoSource(entry)
+      nextCache.set(entry.revisionKey, source)
+      return source
+    })
+    cachedByRevision = nextCache
+    return list
   })
-  const sources = computed(() => {
-    const available = [...javSources.value, stashDB.value, thePornDB.value, tmdb.value].filter(source => source !== undefined)
-    const order = getOrder?.() ?? defaultOrder
-    return available.sort((a, b) => order.indexOf(a.label) - order.indexOf(b.label))
-  })
+
   watch(sources, (list, previous) => {
     for (const source of previous ?? []) {
       if (!list.includes(source))
@@ -243,6 +166,7 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
         void source.info.load()
     }
   }, { immediate: true, flush: 'sync' })
+
   let disposed = false
   onScopeDispose(() => {
     disposed = true
@@ -251,20 +175,7 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
 
   async function prepareOshash(fileInfo: Promise<unknown>, active: () => boolean) {
     const shouldPrepare = () => !disposed && hasOshashSources.value && active() && !avNumber.value
-    if (!shouldPrepare())
-      return
-
-    let waiting = true
-    try {
-      await promise.promiseWithTimeout(async () => {
-        await fileInfo
-        if (waiting && shouldPrepare())
-          await fileOshash.value?.load()
-      }, 1000)
-    }
-    finally {
-      waiting = false
-    }
+    await prepareFileOshash(fileInfo, () => fileOshash.value, shouldPrepare)
   }
 
   return {

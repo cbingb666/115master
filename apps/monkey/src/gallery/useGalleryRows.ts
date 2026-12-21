@@ -5,6 +5,7 @@ import type { GalleryPreferences } from './preferences'
 import type { GalleryMeta, OriginVerificationState } from './sources'
 import type { GalleryList, useGalleryDirectory } from './useGalleryDirectory'
 import type { GalleryPicture, GalleryRowData } from '@/components/FileItem'
+import { retainAllowedMovieSnapshot } from '@115master/movie-source/service'
 import { computed, inject, onScopeDispose, provide, shallowReactive, shallowRef, watch, watchEffect } from 'vue'
 import { galleryFileNames } from '@/components/FileItem/gallery'
 import { hlsSourceRequests } from '@/pages/video/data/videoSourceRequests'
@@ -21,28 +22,14 @@ const pageKey: InjectionKey<ReturnType<typeof createPage>> = Symbol('galleryPage
 
 /** 撤权后只展示已加载且仍获许可的内容，旧索引和加载闭包一律丢弃。 */
 function retainedGalleryState(state: State, preferences: GalleryPreferences): State | undefined {
-  const allowedSources = new Set<string>(preferences.sites.map(site => site.name))
-  if (preferences.nfo)
-    allowedSources.add('NFO')
-  const allowed = (id: string) => allowedSources.has(id.split(':')[0])
-  const items = state.items.filter(item => item.time !== undefined || allowed(item.id))
-  const poster = state.posterId && allowed(state.posterId) ? state.poster : undefined
-  const movie = state.meta?.movie
-  const movieSources = state.meta?.sources ?? state.meta?.source?.split(' · ') ?? []
-  const keepMovie = Boolean(movie && movieSources.length && movieSources.every(source => allowedSources.has(source)))
-  if (!poster && !keepMovie && !items.length)
+  const retained = retainAllowedMovieSnapshot(state, {
+    nfo: preferences.nfo,
+    sources: preferences.sites.map(site => ({ id: site.name })),
+  })
+  if (!retained)
     return
   return {
-    meta: {
-      status: 'ready',
-      movie: keepMovie && movie ? { ...movie, actors: undefined } : undefined,
-      source: keepMovie ? state.meta?.source : undefined,
-      sources: keepMovie ? movieSources : undefined,
-      stills: [],
-    },
-    items,
-    poster,
-    posterId: poster ? state.posterId : undefined,
+    ...retained,
     status: 'done',
     bad: new Set(),
     retryable: false,

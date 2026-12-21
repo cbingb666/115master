@@ -94,8 +94,10 @@ const badImports = [
   'import { getAvNumber } from \'../../../../packages/movie-code/src/code/index.ts\'\nexport const x = getAvNumber\n',
   'import { getAvNumber } from \'@115master/movie-code/src/code/index.ts\'\nexport const x = getAvNumber\n',
 ]
-for (const badImport of badImports)
+for (const badImport of badImports) {
   assert.equal((await messages(eslint, badImport, 'apps/monkey/src/pages/video/VideoPage.tsx', importRule)).length, 1)
+  assert.equal((await messages(eslint, badImport, 'scripts/theporndb.mjs', importRule)).length, 1)
+}
 
 const previousCwd = process.cwd()
 process.chdir(`${root}apps/monkey`)
