@@ -7,7 +7,7 @@ vi.mock('@/utils/drive115Instance', () => ({ drive115: { video: { webApiFilesDow
 vi.mock('@/utils/request/gmRequest', () => ({ GMRequestInstance: { get: boundary.get } }))
 vi.mock('../previewRequests', () => ({ schedulePreviewRequest: boundary.schedule }))
 
-function item(id = '1', extension = 'png', size = 1024): Share.Entity.FileItem {
+function item(id = '1', extension = 'png', size = 33): Share.Entity.FileItem {
   return { fc: 1, fid: id, pc: `pick-${id}`, sha: `hash-${id}`, n: `图片${id}.${extension}`, s: size, u: `https://img.example/${id}.jpg` } as Share.Entity.FileItem
 }
 
@@ -62,7 +62,7 @@ afterEach(() => {
 
 describe('原文件图片预览', () => {
   it('设备未上报内存时也允许高分辨率原图进入实际显示检测', async () => {
-    boundary.get.mockResolvedValueOnce(new Response(png(9000, 4000)))
+    boundary.get.mockResolvedValueOnce(new Response(png(9000, 4000, false, 16 * 1024 * 1024)))
     const result = await setup().load(item('large-photo', 'png', 16 * 1024 * 1024), new AbortController().signal)
     expect(result.original).toBe(true)
   })
@@ -167,6 +167,18 @@ describe('原文件图片预览', () => {
 })
 
 describe('相邻原图预加载', () => {
+  it('预取的 JPEG 缺失中间数据时保留预览图，下一张完整原图仍可加载', async () => {
+    const loader = setup()
+    const signal = new AbortController().signal
+    const next = { ...item('next', 'jpg', 1024), u: 'https://img.example/next_100.jpg' }
+    const partial = Uint8Array.of(0xFF, 0xD8, 0xFF, 0xC0, 0, 7, 8, 0, 60, 0, 80, 0xFF, 0xD9)
+    boundary.get.mockResolvedValueOnce(new Response(partial))
+
+    await loader.prefetch(next, signal)
+    expect(await loader.load(next, signal)).toMatchObject({ original: false, src: 'https://img.example/next_480.jpg' })
+    expect(await loader.load(item('after'), signal)).toMatchObject({ original: true })
+  })
+
   it('预取不解码，切为当前图时复用 blob，不再次请求接口或下载', async () => {
     const loader = setup()
     const preload = await loader.prefetch(item('next'), new AbortController().signal)
