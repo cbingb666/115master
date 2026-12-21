@@ -332,6 +332,11 @@
     height: calc(100% - 10px);
   }
 
+  .gallery-video {
+    align-self: start;
+    margin-block-start: 5px;
+  }
+
   .gallery-film {
     height: 54px;
   }
