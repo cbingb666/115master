@@ -202,7 +202,7 @@ it('切出长廊后停止测量骨架高度，切回时按当前高度铺满', a
   apps.push(app)
   app.mount(root)
   await nextTick()
-  expect(root.querySelectorAll('.gallery-skeleton')).toHaveLength(2)
+  expect(root.querySelectorAll('.gallery-skeleton')).toHaveLength(3)
 
   height.mockClear().mockReturnValue(630)
   viewType.value = 'list'
@@ -213,7 +213,7 @@ it('切出长廊后停止测量骨架高度，切回时按当前高度铺满', a
 
   viewType.value = 'gallery'
   await nextTick()
-  expect(root.querySelectorAll('.gallery-skeleton')).toHaveLength(3)
+  expect(root.querySelectorAll('.gallery-skeleton')).toHaveLength(4)
 })
 
 describe('fileList 加载骨架屏', () => {
@@ -423,6 +423,7 @@ describe('fileList 视口测量与滚动开销', () => {
   })
 
   it.each([
+    { viewType: 'gallery', columns: 1, height: 206, gap: 0, keys: ['30', '31'] },
     { viewType: 'list', columns: 1, height: 64, gap: 4, keys: ['30', '31'] },
     { viewType: 'card', columns: 3, height: 320, gap: 16, keys: ['91', '94'] },
     { viewType: 'card', columns: 3, height: 192, gap: 16, keys: ['91', '94'] },
@@ -464,11 +465,13 @@ describe('fileList 视口测量与滚动开销', () => {
     expect(viewport.value?.queryKeysInRect?.({ ...rect, left: 0, right: 39 })).toEqual([])
     if (viewType === 'card')
       expect(viewport.value?.queryKeysInRect?.({ ...rect, left: 372, right: 385 })).toEqual([])
-    expect(viewport.value?.queryKeysInRect?.({
-      ...rect,
-      top: 65 + 30 * (height + gap) + height + 1,
-      bottom: 65 + 31 * (height + gap) - 1,
-    })).toEqual([])
+    if (gap) {
+      expect(viewport.value?.queryKeysInRect?.({
+        ...rect,
+        top: 65 + 30 * (height + gap) + height + 1,
+        bottom: 65 + 31 * (height + gap) - 1,
+      })).toEqual([])
+    }
 
     active.value = false
     await nextTick()
@@ -786,12 +789,13 @@ describe('普通目录刷新', () => {
     const loadMore = vi.fn()
     const { root, items, scroll } = mountDirectory(loadMore)
     await nextTick()
-    Object.defineProperty(scroll, 'scrollHeight', { get: () => items.value.length * 210 })
+    const rowHeight = 206
+    Object.defineProperty(scroll, 'scrollHeight', { get: () => items.value.length * rowHeight })
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const top = this.hasAttribute('data-file-cell') ? Number(this.dataset.fileCell) * 210 - scroll.scrollTop : 0
-      return new DOMRect(0, top, 1024, this === scroll ? 420 : 206)
+      const top = this.hasAttribute('data-file-cell') ? Number(this.dataset.fileCell) * rowHeight - scroll.scrollTop : 0
+      return new DOMRect(0, top, 1024, this === scroll ? 420 : rowHeight)
     })
-    scroll.scrollTop = 255
+    scroll.scrollTop = rowHeight + 45
     const before = items.value
     const first = root.querySelector('[data-file-cell="1"]')!
     expect(first.getBoundingClientRect().top).toBe(-45)
