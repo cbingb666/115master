@@ -108,6 +108,8 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
       const slide = slides[index]
       if (!image || slide?.kind !== 'image')
         return
+      if (typeof options.download === 'function')
+        return options.download()
       const link = document.createElement('a')
       link.href = image.element.src
       link.download = slide.downloadFilename ?? link.href
@@ -380,7 +382,11 @@ export function openLightbox(items: readonly LightboxSlide[], options: LightboxO
     cleanupCustom = undefined
     const element = slideElement
     return () => {
-      previousImage?.element.removeAttribute('src')
+      if (previousImage && element.contains(previousImage.element)) {
+        if (!previousImage.element.complete)
+          previousImage.element.removeAttribute('src')
+        previousImage.element.remove()
+      }
       element.remove()
       cleanup?.()
     }

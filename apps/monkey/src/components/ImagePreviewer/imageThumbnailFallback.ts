@@ -25,7 +25,8 @@ export function createImageThumbnailFallback() {
       image.classList.remove('is-lazyloaded', 'has-lazyerror')
       image.classList.add('is-lazyloading')
     }
-    URL.revokeObjectURL(entry.url)
+    if (entry.url.startsWith('blob:'))
+      URL.revokeObjectURL(entry.url)
     thumbnails.delete(id)
   }
 
@@ -52,7 +53,7 @@ export function createImageThumbnailFallback() {
       image.addEventListener('error', entry.onError)
       return entry.url
     },
-    async reuse(id: string, getThumbnail: () => HTMLImageElement | undefined, source: HTMLImageElement, signal: AbortSignal) {
+    async reuse(id: string, getThumbnail: () => HTMLImageElement | undefined, source: HTMLImageElement, signal: AbortSignal, preview?: string) {
       pending?.abort()
       const image = getThumbnail()
       if (disposed || signal.aborted || !image || thumbnails.has(id) || !source.complete || !source.naturalWidth) {
@@ -85,27 +86,33 @@ export function createImageThumbnailFallback() {
         controller.signal.throwIfAborted()
         if (source.src !== originalSrc || !needsFallback())
           return
-        canvas = document.createElement('canvas')
-        const ratio = Math.min(1, THUMBNAIL_EDGE / Math.max(source.naturalWidth, source.naturalHeight))
-        canvas.width = Math.max(1, Math.round(source.naturalWidth * ratio))
-        canvas.height = Math.max(1, Math.round(source.naturalHeight * ratio))
-        const context = canvas.getContext('2d')
-        if (!context)
-          return
-        context.drawImage(source, 0, 0, canvas.width, canvas.height)
-        const thumbnail = canvas
-        const blob = await new Promise<Blob | null>(resolve => thumbnail.toBlob(resolve, 'image/webp', 0.85))
-        controller.signal.throwIfAborted()
-        if (!blob || !needsFallback())
-          return
-        url = URL.createObjectURL(blob)
-        const decoded = new Image()
-        decoded.src = url
-        try {
-          await decodeImage(decoded, controller.signal)
+        // 跨域直连原图不能导出 Canvas，缺图时改用小尺寸预览。
+        if (preview) {
+          url = preview
         }
-        finally {
-          decoded.src = ''
+        else {
+          canvas = document.createElement('canvas')
+          const ratio = Math.min(1, THUMBNAIL_EDGE / Math.max(source.naturalWidth, source.naturalHeight))
+          canvas.width = Math.max(1, Math.round(source.naturalWidth * ratio))
+          canvas.height = Math.max(1, Math.round(source.naturalHeight * ratio))
+          const context = canvas.getContext('2d')
+          if (!context)
+            return
+          context.drawImage(source, 0, 0, canvas.width, canvas.height)
+          const thumbnail = canvas
+          const blob = await new Promise<Blob | null>(resolve => thumbnail.toBlob(resolve, 'image/webp', 0.85))
+          controller.signal.throwIfAborted()
+          if (!blob || !needsFallback())
+            return
+          url = URL.createObjectURL(blob)
+          const decoded = new Image()
+          decoded.src = url
+          try {
+            await decodeImage(decoded, controller.signal)
+          }
+          finally {
+            decoded.src = ''
+          }
         }
         controller.signal.throwIfAborted()
         // 缩略图在分页后可能改用不同索引，虚拟列表也可能已卸载这个节点。
@@ -141,7 +148,7 @@ export function createImageThumbnailFallback() {
         }
       }
       finally {
-        if (url)
+        if (url?.startsWith('blob:'))
           URL.revokeObjectURL(url)
         if (canvas)
           canvas.width = canvas.height = 0

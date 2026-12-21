@@ -1,13 +1,13 @@
 import type { Share } from '@115master/drive115'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createOriginalImageLoader } from '../originalImage'
+import { createOriginalImageLoader, readOriginalDownload } from '../originalImage'
 
-const boundary = vi.hoisted(() => ({ resolve: vi.fn(), get: vi.fn(), decode: vi.fn(), schedule: vi.fn() }))
+const boundary = vi.hoisted(() => ({ resolve: vi.fn(), fetch: vi.fn(), gm: vi.fn(), decode: vi.fn(), schedule: vi.fn() }))
 vi.mock('@/utils/drive115Instance', () => ({ drive115: { video: { webApiFilesDownload: boundary.resolve } } }))
-vi.mock('@/utils/request/gmRequest', () => ({ GMRequestInstance: { get: boundary.get } }))
+vi.mock('@/utils/request/gmRequest', () => ({ GMRequestInstance: { get: boundary.gm } }))
 vi.mock('../previewRequests', () => ({ schedulePreviewRequest: boundary.schedule }))
 
-function item(id = '1', extension = 'png', size = 1024): Share.Entity.FileItem {
+function item(id = '1', extension = 'png', size = 33): Share.Entity.FileItem {
   return { fc: 1, fid: id, pc: `pick-${id}`, sha: `hash-${id}`, n: `图片${id}.${extension}`, s: size, u: `https://img.example/${id}.jpg` } as Share.Entity.FileItem
 }
 
@@ -35,21 +35,40 @@ function setup(options?: Parameters<typeof createOriginalImageLoader>[0]) {
 }
 let now = Date.now()
 
+const images: (EventTarget & { src: string })[] = []
+async function requestedImage() {
+  await vi.waitFor(() => expect(images[0]?.src).toBe('https://download.example/image'))
+  return images[0]!
+}
+
 beforeEach(() => {
+  images.length = 0
   vi.resetAllMocks()
   now += 120_000
   vi.spyOn(Date, 'now').mockReturnValue(now)
-  vi.stubGlobal('Image', class {
+  vi.stubGlobal('fetch', boundary.fetch)
+  vi.stubGlobal('Image', class extends EventTarget {
+    naturalWidth = 2160
+    naturalHeight = 1620
     src = ''
     decoding = ''
     decode = boundary.decode
+    constructor() {
+      super()
+      images.push(this)
+    }
+
+    removeAttribute() {
+      this.src = ''
+    }
   })
   boundary.schedule.mockImplementation((task: (signal: AbortSignal) => Promise<unknown>, signal: AbortSignal) => {
     signal.throwIfAborted()
     return task(signal)
   })
-  boundary.resolve.mockResolvedValue({ url: { url: 'https://download.example/image.png' } })
-  boundary.get.mockImplementation(async () => new Response(png()))
+  boundary.resolve.mockResolvedValue({ url: { url: 'https://download.example/image' } })
+  boundary.fetch.mockImplementation(async () => new Response(png()))
+  boundary.gm.mockImplementation(async () => new Response(png()))
   boundary.decode.mockResolvedValue(undefined)
 })
 
@@ -61,8 +80,87 @@ afterEach(() => {
 })
 
 describe('原文件图片预览', () => {
+  it('直接读取原图，完整数据不经过脚本管理器', async () => {
+    const photo = await setup().load(item(), new AbortController().signal)
+    expect(photo.original).toBe(true)
+    expect(boundary.fetch).toHaveBeenCalledOnce()
+    expect(boundary.gm).not.toHaveBeenCalled()
+  })
+
+  it('跨域不能读取 JPEG 时预取并复用同一张图片，不重取地址或二进制', async () => {
+    const loader = setup()
+    const signal = new AbortController().signal
+    const next = item('next', 'jpg')
+    boundary.fetch.mockRejectedValueOnce(new TypeError('CORS'))
+    const preload = loader.prefetch(next, signal)
+    const image = await requestedImage()
+    image.dispatchEvent(new Event('load'))
+    expect(await preload).toMatchObject({ original: true, image })
+    expect(await loader.load(next, signal)).toBe(await preload)
+    expect(boundary.resolve).toHaveBeenCalledOnce()
+    expect(boundary.fetch).toHaveBeenCalledOnce()
+    expect(boundary.gm).not.toHaveBeenCalled()
+    expect(boundary.decode).not.toHaveBeenCalled()
+  })
+
+  it('直连 JPEG 在加载途中取消时释放图片，不再发请求', async () => {
+    const loader = setup()
+    const controller = new AbortController()
+    boundary.fetch.mockRejectedValueOnce(new TypeError('CORS'))
+    const pending = loader.load(item('next', 'jpg'), controller.signal)
+    const image = await requestedImage()
+    controller.abort()
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    expect(image.src).toBe('')
+    expect(boundary.gm).not.toHaveBeenCalled()
+  })
+
+  it('原图传输超时后取消直连，不重试同一请求', async () => {
+    const deadline = new AbortController()
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
+    boundary.fetch.mockRejectedValueOnce(new TypeError('CORS'))
+    const pending = setup().load(item('slow', 'jpeg'), new AbortController().signal)
+    const image = await requestedImage()
+    deadline.abort(new DOMException('timeout', 'TimeoutError'))
+    expect(await pending).toMatchObject({ original: false })
+    expect(image.src).toBe('')
+    expect(boundary.gm).not.toHaveBeenCalled()
+  })
+
+  it('拒绝超过像素上限的跨域 JPEG，不重试下载', async () => {
+    boundary.fetch.mockRejectedValueOnce(new TypeError('CORS'))
+    const pending = setup().load(item('huge', 'jpg'), new AbortController().signal)
+    const image = await requestedImage()
+    Object.defineProperty(image, 'naturalWidth', { value: 100000 })
+    image.dispatchEvent(new Event('load'))
+    expect(await pending).toMatchObject({ original: false })
+    expect(boundary.gm).not.toHaveBeenCalled()
+  })
+
+  it('直连已返回过期错误时不再请求原图', async () => {
+    boundary.fetch.mockResolvedValueOnce(new Response(null, { status: 403 }))
+    expect((await setup().load(item('expired', 'jpg'), new AbortController().signal)).original).toBe(false)
+    expect(images).toHaveLength(0)
+    expect(boundary.gm).not.toHaveBeenCalled()
+  })
+
+  it('无法直接读取 PNG 时仍检查兼容请求的动图标记', async () => {
+    boundary.fetch.mockRejectedValueOnce(new TypeError('CORS'))
+    boundary.gm.mockResolvedValueOnce(new Response(png(400, 300, true)))
+    expect((await setup().load(item(), new AbortController().signal)).original).toBe(false)
+    expect(boundary.gm).toHaveBeenCalledOnce()
+  })
+
+  it('兼容请求丢块后不把可解码的文件头当作完整原图', async () => {
+    boundary.fetch.mockRejectedValueOnce(new TypeError('CORS'))
+    boundary.gm.mockResolvedValueOnce(new Response(png()))
+    const result = await setup().load(item('short', 'png', 1024), new AbortController().signal)
+    expect(result.original).toBe(false)
+    expect(boundary.gm).toHaveBeenCalledOnce()
+  })
+
   it('设备未上报内存时也允许高分辨率原图进入实际显示检测', async () => {
-    boundary.get.mockResolvedValueOnce(new Response(png(9000, 4000)))
+    boundary.fetch.mockResolvedValueOnce(new Response(png(9000, 4000, false, 16 * 1024 * 1024)))
     const result = await setup().load(item('large-photo', 'png', 16 * 1024 * 1024), new AbortController().signal)
     expect(result.original).toBe(true)
   })
@@ -77,7 +175,7 @@ describe('原文件图片预览', () => {
     expect(duplicate).toEqual(first)
     expect(await loader.load(item(), signal)).toEqual(first)
     expect(boundary.resolve).toHaveBeenCalledExactlyOnceWith('pick-1', expect.any(AbortSignal))
-    expect(boundary.get).toHaveBeenCalledTimes(1)
+    expect(boundary.fetch).toHaveBeenCalledTimes(1)
     loader.dispose()
     expect(revoke).toHaveBeenCalledWith(first.src)
   })
@@ -95,7 +193,7 @@ describe('原文件图片预览', () => {
   it('解码前拒绝高像素图、动图及错误文件内容', async () => {
     const loader = setup()
     const signal = new AbortController().signal
-    boundary.get.mockResolvedValueOnce(new Response(png(20_000, 20_000)))
+    boundary.fetch.mockResolvedValueOnce(new Response(png(20_000, 20_000)))
       .mockResolvedValueOnce(new Response(png(800, 600, true)))
       .mockResolvedValueOnce(new Response('not an image'))
     for (const id of ['large', 'animated', 'invalid'])
@@ -130,7 +228,7 @@ describe('原文件图片预览', () => {
     expect(await loader.load(item(), signal)).toMatchObject({ original: false })
     expect(await loader.load(item('2'), signal)).toMatchObject({ original: false })
     expect(boundary.resolve).toHaveBeenCalledTimes(1)
-    expect(boundary.get).not.toHaveBeenCalled()
+    expect(boundary.fetch).not.toHaveBeenCalled()
   })
 
   it('取消过期解析后不再拉取原图，重新访问同一文件可重新加载', async () => {
@@ -144,13 +242,13 @@ describe('原文件图片预览', () => {
     controller.abort()
     finish({ url: { url: 'https://download.example/stale.png' } })
     await rejected
-    expect(boundary.get).not.toHaveBeenCalled()
+    expect(boundary.fetch).not.toHaveBeenCalled()
     expect(await loader.load(item(), new AbortController().signal)).toMatchObject({ original: true })
   })
 
   it('关闭预览会取消进行中的文件传输', async () => {
     let transferSignal: AbortSignal | undefined
-    boundary.get.mockImplementationOnce((_url: string, options: { signal: AbortSignal }) => {
+    boundary.fetch.mockImplementationOnce((_url: string, options: { signal: AbortSignal }) => {
       transferSignal = options.signal
       return new Promise((_resolve, reject) => {
         options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true })
@@ -167,6 +265,19 @@ describe('原文件图片预览', () => {
 })
 
 describe('相邻原图预加载', () => {
+  it('预取的 JPEG 缺失中间数据时保留预览图，下一张完整原图仍可加载', async () => {
+    const loader = setup()
+    const signal = new AbortController().signal
+    const next = { ...item('next', 'jpg', 1024), u: 'https://img.example/next_100.jpg' }
+    const partial = Uint8Array.of(0xFF, 0xD8, 0xFF, 0xC0, 0, 7, 8, 0, 60, 0, 80, 0xFF, 0xD9)
+    boundary.fetch.mockResolvedValueOnce(new Response(partial))
+
+    await loader.prefetch(next, signal)
+    expect(await loader.load(next, signal)).toMatchObject({ original: false, src: 'https://img.example/next_480.jpg' })
+    expect(boundary.gm).not.toHaveBeenCalled()
+    expect(await loader.load(item('after'), signal)).toMatchObject({ original: true })
+  })
+
   it('预取不解码，切为当前图时复用 blob，不再次请求接口或下载', async () => {
     const loader = setup()
     const preload = await loader.prefetch(item('next'), new AbortController().signal)
@@ -174,7 +285,7 @@ describe('相邻原图预加载', () => {
     expect(await loader.load(item('next'), new AbortController().signal)).toBe(preload)
     expect(preload.original).toBe(true)
     expect(boundary.resolve).toHaveBeenCalledTimes(1)
-    expect(boundary.get).toHaveBeenCalledTimes(1)
+    expect(boundary.fetch).toHaveBeenCalledTimes(1)
     expect(boundary.decode).not.toHaveBeenCalled()
   })
 
@@ -225,7 +336,7 @@ describe('相邻原图预加载', () => {
 
   it('切离尚未被前台接管的预取会取消无人使用的请求', async () => {
     let transferSignal: AbortSignal | undefined
-    boundary.get.mockImplementationOnce((_url: string, options: { signal: AbortSignal }) => {
+    boundary.fetch.mockImplementationOnce((_url: string, options: { signal: AbortSignal }) => {
       transferSignal = options.signal
       return new Promise((_resolve, reject) => {
         options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true })
@@ -266,7 +377,7 @@ describe('相邻原图预加载', () => {
   it('预算不足的后台请求不调用 API，切为当前图后仍能加载并独占预算', async () => {
     const loader = setup({ maxCacheBytes: 96 })
     const signal = new AbortController().signal
-    boundary.get.mockResolvedValueOnce(new Response(png(800, 600, false, 60)))
+    boundary.fetch.mockResolvedValueOnce(new Response(png(800, 600, false, 60)))
       .mockResolvedValueOnce(new Response(png(800, 600, false, 120)))
     await loader.load(item('current', 'png', 60), signal)
     expect(await loader.prefetch(item('large', 'png', 120), signal)).toMatchObject({ original: false })
@@ -281,7 +392,7 @@ describe('相邻原图预加载', () => {
     const revoke = vi.spyOn(URL, 'revokeObjectURL')
     const loader = setup({ maxCacheBytes: 96 })
     const signal = new AbortController().signal
-    boundary.get.mockResolvedValueOnce(new Response(png(800, 600, false, 40)))
+    boundary.fetch.mockResolvedValueOnce(new Response(png(800, 600, false, 40)))
       .mockResolvedValueOnce(new Response(png(800, 600, false, 40)))
       .mockResolvedValueOnce(new Response(png(800, 600, false, 50)))
       .mockResolvedValueOnce(new Response(png(800, 600, false, 50)))
@@ -305,5 +416,44 @@ describe('相邻原图预加载', () => {
     expect(await loader.prefetch(item('second'), signal)).toMatchObject({ original: false })
     expect(await loader.load(item('current'), signal)).toMatchObject({ original: false })
     expect(boundary.resolve).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('下载原图', () => {
+  const file = { ...item('download', 'jpg', 3), sha: 'A9993E364706816ABA3E25717850C26C9CD0D89D' }
+  const signal = new AbortController().signal
+  const photo = { original: true, src: 'https://download.example/image', image: {} as HTMLImageElement }
+
+  it('跨域直连图按需读取 Blob，文件长度和摘要必须匹配', async () => {
+    boundary.gm.mockResolvedValueOnce(new Response('abc'))
+    const blob = await readOriginalDownload(file, photo, signal)
+    expect(await blob.text()).toBe('abc')
+    expect(boundary.gm).toHaveBeenCalledWith(photo.src, expect.objectContaining({ responseType: 'blob', maxResponseBytes: 3 }))
+  })
+
+  it.each([
+    ['https://cdnfhnfile.115cdn.net/file', 'include'],
+    ['https://dl.115cdn.net/file', 'include'],
+    ['https://dl.115cdn.net.example/file', 'omit'],
+    ['http://dl.115cdn.net/file', 'omit'],
+    ['https://dl.115cdn.net:8080/file', 'omit'],
+  ])('下载 %s 时仅允许已知 HTTPS 文件服务使用管理器默认请求', async (src, credentials) => {
+    boundary.gm.mockResolvedValueOnce(new Response('abc'))
+    await readOriginalDownload(file, { ...photo, src }, signal)
+    expect(boundary.gm).toHaveBeenCalledWith(src, expect.objectContaining({ managerRedirect: true, credentials }))
+  })
+
+  it.each(['ab', 'abd'])('拒绝缺失或等长损坏的内容 %s', async (body) => {
+    boundary.gm.mockResolvedValueOnce(new Response(body))
+    await expect(readOriginalDownload(file, photo, signal)).rejects.toThrow()
+  })
+
+  it('复用可读原图，预览图不能当作原图下载', async () => {
+    boundary.fetch.mockResolvedValueOnce(new Response('abc'))
+    const cached = { original: true, src: 'blob:original' }
+    expect((await readOriginalDownload(file, cached, signal)).size).toBe(3)
+    await expect(readOriginalDownload(file, { original: false, src: 'blob:preview' }, signal)).rejects.toThrow()
+    expect(boundary.fetch).toHaveBeenCalledOnce()
+    expect(boundary.gm).not.toHaveBeenCalled()
   })
 })

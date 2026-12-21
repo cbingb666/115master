@@ -2,6 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { LightboxInstance, LightboxOriginalState, LightboxSlide } from '@115master/ui'
 import type { OriginalImageResult } from './originalImage'
 import type { ImagePreviewSource } from '@/hooks/useDriveList/imagePreviewSource'
+import { downloadBlobUrl } from '@115master/player-features'
 import { LightboxImagePerformanceError, openLightbox, PopupHost, renderFileNameToElement, Tooltip, useModalAdapter } from '@115master/ui'
 import { h, onScopeDispose, render, shallowRef } from 'vue'
 import { getFilesItemId } from '@/utils/filesItem'
@@ -9,7 +10,7 @@ import { userSettings } from '@/utils/userSettings'
 import { Utils115 } from '@/utils/utils115'
 import { createImagePageBuffer, IMAGE_PAGE_PREFETCH_DISTANCE } from './imagePageBuffer'
 import { createImageThumbnailFallback } from './imageThumbnailFallback'
-import { createOriginalImageLoader } from './originalImage'
+import { createOriginalImageLoader, readOriginalDownload } from './originalImage'
 import { createOriginalImagePreloader } from './originalImagePreload'
 import './imagePreviewer.css'
 
@@ -102,6 +103,7 @@ export function useImagePreviewer(options: {
     let thumbnailBrowse: { first: number, last: number, direction: -1 | 1, requestedEdge?: string } | undefined
     let originalStatus: LightboxOriginalState['status'] = 'loading'
     let originalResult: OriginalImageResult | undefined
+    const downloads = new Map<string, 'downloading' | 'failed'>()
     let message = ''
     let errorMessage = ''
     let warningMount: HTMLElement | undefined
@@ -162,9 +164,9 @@ export function useImagePreviewer(options: {
           : null, warningMount)
       }
       const item = items[index]
+      const itemId = item ? getFilesItemId(item) : ''
       const filename = container.querySelector<HTMLElement>('[data-app-image-name]')
       if (filename) {
-        const itemId = item ? getFilesItemId(item) : ''
         if (itemId !== expandedNameId) {
           expandedNameId = itemId
           nameExpanded = false
@@ -195,8 +197,10 @@ export function useImagePreviewer(options: {
         const total = count?.total ?? (complete || !source ? items.length : '…')
         position.textContent = `${current}/${total}`
       }
-      if (detail)
-        detail.textContent = message
+      if (detail) {
+        const status = downloads.get(itemId)
+        detail.textContent = message || (status === 'downloading' ? '正在下载原图' : status === 'failed' ? '原图下载失败，请稍后重试' : '')
+      }
       const previous = container.querySelector<HTMLButtonElement>('[data-app-image-previous]')
       const next = container.querySelector<HTMLButtonElement>('[data-app-image-next]')
       if (previous)
@@ -209,7 +213,6 @@ export function useImagePreviewer(options: {
       return files.map(item => ({
         kind: 'image',
         src: Utils115.getScaleThumbnail(item.u),
-        downloadFilename: item.n,
         originalSrc: signal => loadOriginal(item, signal),
         thumbnail: item.u,
         alt: item.n,
@@ -383,6 +386,33 @@ export function useImagePreviewer(options: {
       }
     }
 
+    async function downloadOriginal() {
+      const item = items[index]
+      if (!item || session.signal.aborted)
+        return
+      const id = getFilesItemId(item)
+      if (downloads.get(id) === 'downloading')
+        return
+      downloads.set(id, 'downloading')
+      message = ''
+      updateControls()
+      try {
+        const result = originalResult ?? await loader.load(item, session.signal)
+        const blob = await readOriginalDownload(item, result, session.signal)
+        session.signal.throwIfAborted()
+        const url = URL.createObjectURL(blob)
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+        downloadBlobUrl(url, item.n)
+        downloads.delete(id)
+      }
+      catch {
+        if (session.signal.aborted)
+          return
+        downloads.set(id, 'failed')
+      }
+      updateControls()
+    }
+
     async function loadOriginal(item: Share.Entity.FilesItem, signal: AbortSignal) {
       originalPreloader.select(items, index, browseDirection, preloadPolicy())
       prefetch()
@@ -394,7 +424,7 @@ export function useImagePreviewer(options: {
       const result = await current
       signal.throwIfAborted()
       originalResult = result
-      return result.original ? result.src : undefined
+      return result.original ? result.image ?? result.src : undefined
     }
 
     async function move(direction: -1 | 1) {
@@ -510,7 +540,7 @@ export function useImagePreviewer(options: {
       loop: false,
       navigation: 'custom',
       thumbnails: true,
-      download: true,
+      download: downloadOriginal,
       fullscreen: true,
       upscaleImagesFrom: 480,
       clickZoom: userSettings.value.imageClickZoom,
@@ -562,8 +592,10 @@ export function useImagePreviewer(options: {
             break
           case 'ready': {
             const item = items[active.index]
-            if (item && active.image)
-              void thumbnailFallback.reuse(getFilesItemId(item), () => active.getThumbnail(active.index), active.image.element, signal)
+            if (item && active.image) {
+              const preview = originalResult?.image && Utils115.getScaleThumbnail(item.u)
+              void thumbnailFallback.reuse(getFilesItemId(item), () => active.getThumbnail(active.index), active.image.element, signal, preview)
+            }
             break
           }
           case 'error':

@@ -69,7 +69,8 @@
     "name": "横向图片.jpg",
     "pickcode": "mock-sample-jpg",
     "url": "/mock-assets/sample.jpg",
-    "size": 8446
+    "size": 8446,
+    "sha1": "a45c749b3c4be30c8e8482e315f3ab9aa9e887a9"
   },
   {
     "id": "219",
@@ -77,7 +78,8 @@
     "name": "透明竖图.png",
     "pickcode": "mock-sample-png",
     "url": "/mock-assets/sample.png",
-    "size": 3208
+    "size": 3208,
+    "sha1": "7780ac9a46161c9ccc91a160a1ebd0d6e9efab00"
   },
   {
     "id": "220",
@@ -85,7 +87,8 @@
     "name": "风景比例.webp",
     "pickcode": "mock-sample-webp",
     "url": "/mock-assets/sample.webp",
-    "size": 1576
+    "size": 1576,
+    "sha1": "1f5931ea5127d0e294fb87dcda6ea3b2a7232eed"
   },
   {
     "id": "221",

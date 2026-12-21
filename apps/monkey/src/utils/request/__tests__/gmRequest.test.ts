@@ -34,6 +34,15 @@ describe('gm request', () => {
     expect(mocks.abort).toHaveBeenCalledOnce()
   })
 
+  it('lets the manager handle redirects only for requests opting into its default', () => {
+    const request = new GMRequest()
+    void request.get('https://dl.115cdn.net/photo.jpg', { managerRedirect: true, credentials: 'include' })
+    expect(mocks.request.mock.calls[0]![0]).toMatchObject({ anonymous: false })
+    expect(mocks.request.mock.calls[0]![0].redirect).toBeUndefined()
+    void request.get('https://example.com/photo.jpg', { managerRedirect: true, redirect: 'error' })
+    expect(mocks.request.mock.calls[1]![0]).toMatchObject({ anonymous: true, redirect: 'error' })
+  })
+
   it('aborts the underlying request when its signal is cancelled', async () => {
     const controller = new AbortController()
     const pending = new GMRequest().get('https://example.com/image', {

@@ -1,6 +1,7 @@
 """生成虚构的本地素材和文件清单；需要 Python Pillow 与 FFmpeg（可设 FFMPEG_BIN）。"""
 
 import gzip
+import hashlib
 import io
 import json
 import os
@@ -57,6 +58,7 @@ for extension, size, mode, background in [
     filename = f'sample.{extension}'
     image.save(ASSETS / filename)
     sample('101', {'jpg': '横向图片.jpg', 'png': '透明竖图.png', 'webp': '风景比例.webp'}[extension], filename)
+    samples[-1]['sha1'] = hashlib.sha1((ASSETS / filename).read_bytes()).hexdigest()
 
 frames = []
 for offset in [0, 40, 80, 120]:

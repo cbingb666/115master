@@ -93,6 +93,19 @@ describe('底部缩略图复用已显示原图', () => {
     fixture.fallback.dispose()
   })
 
+  it('直连原图无法读取像素时用预览地址补底栏，不复制或重下原图', async () => {
+    const fixture = setup()
+    fixture.source.src = 'https://cdn.example/original'
+    const preview = 'https://thumbnail.example/photo_480.jpg'
+    const result = fixture.fallback.reuse('0', () => fixture.image(), fixture.source, fixture.controller.signal, preview)
+    await vi.advanceTimersByTimeAsync(0)
+    await result
+    expect(fixture.image().src).toBe(preview)
+    expect(drawImage).not.toHaveBeenCalled()
+    fixture.fallback.dispose()
+    expect(revokeObjectURL).not.toHaveBeenCalled()
+  })
+
   it('等待中的缩略图使用有界小图，保留原按钮和图片节点', async () => {
     const fixture = setup()
     const image = fixture.image()

@@ -50,22 +50,21 @@ it('keeps a request in the overlapping window and downloads only one neighbor at
   expect(prefetch).toHaveBeenCalledTimes(2)
 })
 
-it('protects the new current image before cancelling its background subscription', async () => {
-  let current = ''
-  let currentAtAbort = ''
+it('keeps an in-flight neighbor through a quick visit and cancels it outside the window', () => {
   const prefetch = vi.fn((_item: Share.Entity.FilesItem, signal: AbortSignal) => new Promise<typeof result>((_resolve, reject) => {
-    signal.addEventListener('abort', () => {
-      currentAtAbort = current
-      reject(signal.reason)
-    }, { once: true })
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true })
   }))
-  const preloader = createOriginalImagePreloader({ prefetch, setCurrent: item => current = item.fc === 1 ? item.fid : item.cid })
+  const preloader = createOriginalImagePreloader({ prefetch })
   preloader.select(files, 4, 1, policy)
   preloader.start()
+  const signal = prefetch.mock.calls[0]![1]
   preloader.select(files, 5, 1, policy)
-  await Promise.resolve()
-  expect(currentAtAbort).toBe('5')
-  expect(prefetch).toHaveBeenCalledTimes(1)
+  preloader.select(files, 4, -1, policy)
+  preloader.start()
+  expect(signal.aborted).toBe(false)
+  expect(prefetch).toHaveBeenCalledOnce()
+  preloader.select(files, 11, 1, policy)
+  expect(signal.aborted).toBe(true)
   preloader.dispose()
 })
 

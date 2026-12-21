@@ -4,6 +4,7 @@ import type { OriginalImageResult } from '../originalImage'
 import type { ImagePreviewSource } from '@/hooks/useDriveList/imagePreviewSource'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope } from 'vue'
+import * as originalImage from '../originalImage'
 import { useImagePreviewer } from '../useImagePreviewer'
 
 vi.mock('@115master/ui', async importOriginal => ({
@@ -123,6 +124,123 @@ describe('图片预览', () => {
     expect(find('[data-app-image-quality]').getAttribute('aria-label')).toBe('原图')
     expect(filename.firstElementChild).toBe(initialStartEl)
     expect(filename.dataset.name).toBe(item.n)
+  })
+
+  describe('交叠下载', () => {
+    const first = makeImage('first')
+    const second = makeImage('second')
+    const detail = () => find('[data-app-image-detail]').textContent
+    const click = () => find('button[aria-label="Download"]').click()
+    const saved: string[] = []
+    const pending: { signal: AbortSignal, finish: () => void, fail: () => void }[] = []
+
+    async function ready() {
+      await vi.advanceTimersByTimeAsync(160)
+      resolveLoad?.({ original: true, src: 'blob:photo' })
+      await vi.advanceTimersByTimeAsync(100)
+    }
+
+    beforeEach(async () => {
+      pending.length = saved.length = 0
+      vi.spyOn(originalImage, 'readOriginalDownload').mockImplementation((_item, _result, signal) => new Promise((resolve, reject) => {
+        pending.push({ signal, finish: () => resolve(new Blob()), fail: () => reject(new Error('读取失败')) })
+      }))
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        saved.push(this.download)
+      })
+      vi.stubGlobal('URL', class extends URL {
+        static createObjectURL() { return 'blob:download' }
+        static revokeObjectURL() {}
+      })
+      previewer.open([first, second], first)
+      await ready()
+    })
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('不同文件可同时下载，返回下载中的图片仍显示进度并防止重复请求', async () => {
+      click()
+      click()
+      expect(pending).toHaveLength(1)
+      find('[data-app-image-next]').click()
+      await ready()
+      expect(detail()).toBe('')
+      click()
+      expect(pending).toHaveLength(2)
+      expect(detail()).toBe('正在下载原图')
+      find('[data-app-image-previous]').click()
+      await ready()
+      click()
+      expect(pending).toHaveLength(2)
+      expect(detail()).toBe('正在下载原图')
+      pending[1]!.finish()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(detail()).toBe('正在下载原图')
+      pending[0]!.finish()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(detail()).toBe('')
+      expect(saved).toEqual([second.n, first.n])
+    })
+
+    it('失败只在所属图片提示，重试和其他下载随窗口一起取消', async () => {
+      click()
+      find('[data-app-image-next]').click()
+      await ready()
+      click()
+      pending[0]!.fail()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(detail()).toBe('正在下载原图')
+      find('[data-app-image-previous]').click()
+      await ready()
+      expect(detail()).toContain('下载失败')
+      click()
+      expect(pending).toHaveLength(3)
+      expect(detail()).toBe('正在下载原图')
+      previewer.close()
+      for (const request of pending.slice(1)) {
+        expect(request.signal.aborted).toBe(true)
+        request.finish()
+      }
+      await vi.advanceTimersByTimeAsync(0)
+      expect(saved).toEqual([])
+    })
+  })
+
+  it('仅有预览时下载按钮不能将预览另存为原图或打开新标签', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    try {
+      const item = makeImage('preview')
+      previewer.open([item], item)
+      await vi.advanceTimersByTimeAsync(160)
+      resolveLoad?.({ original: false, src: item.u })
+      await vi.advanceTimersByTimeAsync(0)
+      find('button[aria-label="Download"]').click()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(click).not.toHaveBeenCalled()
+      expect(find('[data-app-image-detail]').textContent).toContain('下载')
+    }
+    finally {
+      click.mockRestore()
+    }
+  })
+
+  it('直接使用已经加载的原图节点，翻走后不清空缓存节点', async () => {
+    const item = makeImage('photo')
+    previewer.open([item, makeImage('other')], item)
+    await vi.advanceTimersByTimeAsync(160)
+    const image = new Image()
+    image.src = 'https://cdn.example/photo.jpg'
+    Object.defineProperty(image, 'complete', { value: true })
+    resolveLoad?.({ src: image.src, original: true, image })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(find('.ui-lightbox-image__content')).toBe(image)
+    expect(image.alt).toBe(item.n)
+    find('[data-app-image-next]').click()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(image.isConnected).toBe(false)
+    expect(image.src).toBe('https://cdn.example/photo.jpg')
   })
 
   it('原图显示失败时仅通知对应缓存，保留预览图和错误入口', async () => {

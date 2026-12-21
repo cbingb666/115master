@@ -271,12 +271,18 @@ async function verifyPreviewMedia(page, origin, capture) {
   await page.mouse.click(selected.x + selected.width + 1, selected.y + selected.height / 2)
   const landscape = gallery.getByRole('img', { name: '横向图片.jpg', exact: true })
   await landscape.waitFor()
+  let extraTabs = 0
+  const countTab = () => extraTabs++
+  page.context().on('page', countTab)
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     gallery.getByRole('button', { name: 'Download', exact: true }).click(),
   ])
   assert.equal(download.suggestedFilename(), '横向图片.jpg', '切图后下载应使用当前网盘文件名')
   assert.equal(await download.failure(), null, '图片下载应完成')
+  page.context().off('page', countTab)
+  assert.equal(extraTabs, 0, '图片下载不应打开新标签页')
+  assert.deepEqual(await readFile(await download.path()), await readFile(new URL('./public/mock-assets/sample.jpg', import.meta.url)), '下载内容应与原图逐字节相同')
   await gallery.getByRole('img', { name: '原图', exact: true }).waitFor()
   const bounds = await landscape.boundingBox()
   assert(bounds, '横向图片应可见')
