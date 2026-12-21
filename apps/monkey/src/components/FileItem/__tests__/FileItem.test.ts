@@ -1199,6 +1199,40 @@ it('长廊头像忽略中央人脸，主图失效后清空旧色，逐次切换�
   }
 })
 
+it('长廊跨域头像保留原图并用已绘制的外圈漫映，只有头像失效后才用文件夹底色', async () => {
+  userSettings.value.showDriveActressAvatar = true
+  vi.mocked(actressFaceDB.findActress).mockResolvedValue({ url: portrait, folder: 'fixture', filename: 'avatar.svg', timestamp: 0 })
+  const drawImage = vi.fn()
+  const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    drawImage,
+    getImageData() { throw new DOMException('tainted', 'SecurityError') },
+  } as unknown as CanvasRenderingContext2D)
+  try {
+    const root = mountItem({
+      viewType: 'gallery',
+      data: { fc: 0, cid: '42', n: '演员示例' } as Share.Entity.FilesItem,
+    })
+    await vi.waitFor(() => expect(root.querySelector('.gallery-cover img')).toBeTruthy())
+    const image = root.querySelector<HTMLImageElement>('.gallery-cover img')!
+    loadMainImage(image)
+    await nextTick()
+    expect(root.querySelector('.gallery-icon-glow')).toBeNull()
+    expect(root.querySelectorAll('img')).toHaveLength(1)
+    expect(image.getAttribute('src')).toBe(portrait)
+    const canvas = root.querySelector<HTMLCanvasElement>('.gallery-scene canvas')!
+    expect(context.mock.instances).toContain(canvas)
+    expect(drawImage).toHaveBeenCalledExactlyOnceWith(image, 140, 0, 360, 360, 0, 0, canvas.width, canvas.height)
+    image.dispatchEvent(new Event('error'))
+    await nextTick()
+    expect(root.querySelector('.gallery-scene canvas')).toBeNull()
+    expect(root.querySelector('.gallery-icon-glow')).toBeTruthy()
+    expect(root.querySelector('[data-file-kind="folder"]')).toBeTruthy()
+  }
+  finally {
+    context.mockRestore()
+  }
+})
+
 it('长廊只采当前主图一次，跳过图带、小头像、迟到的旧封面和已卸载的行，跨域不可读时保留主图', async () => {
   const drawImage = vi.fn()
   const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
