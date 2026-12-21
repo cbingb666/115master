@@ -228,6 +228,7 @@
   font-size: inherit;
 }
 
+.gallery-badge-icon,
 .gallery-badges svg {
   width: 14px;
   height: 14px;
@@ -408,6 +409,7 @@
     column-gap: 4px;
   }
 
+  .gallery-badge-icon,
   .gallery-badges svg {
     width: 12px;
     height: 12px;

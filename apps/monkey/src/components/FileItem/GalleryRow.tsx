@@ -349,13 +349,13 @@ export default defineComponent({
         <div class="gallery-badges">
           {data.is_top === 1 && (
             <span>
-              <Icon name={I.TOP_SOLID} class="text-primary" />
+              <span class="gallery-badge-icon text-primary"><Icon name={I.TOP_SOLID} /></span>
               已置顶
             </span>
           )}
           {Number(data.m) === 1 && (
             <span>
-              <Icon name={I.BOOKMARK_FILL} class="text-primary" />
+              <span class="gallery-badge-icon text-primary"><Icon name={I.BOOKMARK_FILL} /></span>
               已收藏
             </span>
           )}
