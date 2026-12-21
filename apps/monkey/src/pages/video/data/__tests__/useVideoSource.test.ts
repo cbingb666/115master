@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { effectScope } from 'vue'
+import { effectScope, ref } from 'vue'
 
 const api = vi.hoisted(() => ({
   download: vi.fn(),
@@ -248,4 +248,39 @@ it('原画身份与已确认的文件不符时，拒绝旧地址及其认证信�
   expect(api.cookie).not.toHaveBeenCalled()
   await sources.fetch('A', 0, undefined, undefined, '101')
   expect(sources.initialList.value).toMatchObject([{ url: 'https://video.example/current.mp4' }])
+})
+
+it('首选原画悬挂时启用就绪的转码源，迟到原画不会抢回播放', async () => {
+  vi.useFakeTimers()
+  const download = deferred<{ url: { url: string } }>()
+  api.download.mockReturnValue(download.promise)
+  api.hls.mockResolvedValue([{ quality: 720, url: 'https://video.example/A.m3u8' }])
+  const sources = useDataVideoSources(() => true)
+  const ready = vi.fn()
+  const pending = sources.fetch('A', 0, ready)
+  await vi.advanceTimersByTimeAsync(14999)
+  expect(ready).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(sources.initialList.value).toMatchObject([{ type: 'hls' }])
+  download.resolve({ url: { url: 'https://video.example/A.mp4' } })
+  await pending
+  expect(ready).toHaveBeenCalledOnce()
+  expect(sources.initialList.value).toMatchObject([{ type: 'hls' }])
+})
+
+it('等待地址时关闭检测不再超时，重新开启后两路悬挂可以重试', async () => {
+  vi.useFakeTimers()
+  const enabled = ref(true)
+  api.download.mockReturnValue(deferred().promise)
+  api.hls.mockReturnValue(deferred().promise)
+  const sources = useDataVideoSources(() => enabled.value)
+  const pending = sources.fetch('A')
+  await vi.advanceTimersByTimeAsync(14000)
+  enabled.value = false
+  await vi.advanceTimersByTimeAsync(30000)
+  expect(sources.error.value).toBeUndefined()
+  enabled.value = true
+  await vi.advanceTimersByTimeAsync(15000)
+  expect(sources.error.value?.message).toContain('超时')
+  await pending
 })
