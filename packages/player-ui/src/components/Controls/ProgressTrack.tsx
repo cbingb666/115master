@@ -3,6 +3,7 @@ const geometry = {
   immersive: 'h-1 rounded-none',
   pip: 'h-(--x-player-pip-progress-size) rounded-full',
   card: 'h-full rounded-full',
+  gallery: 'h-full rounded-full',
 }
 
 export function ProgressTrack(props: {
@@ -12,6 +13,7 @@ export function ProgressTrack(props: {
   expanded?: boolean
   preview?: { visible: boolean, fraction: number }
 }) {
+  const gallery = props.layout === 'gallery'
   return (
     <span
       class={[
@@ -21,8 +23,12 @@ export function ProgressTrack(props: {
     >
       <span
         data-app-player-progress-value=""
-        class={['absolute h-full w-full origin-left bg-white transition-transform duration-100 ease-[var(--ui-ease-settle)] motion-reduce:transition-none', props.pending && 'transition-none']}
-        style={{ transform: `scaleX(${props.fraction})` }}
+        class={[
+          'absolute h-full w-full origin-left bg-white transition-transform duration-100 ease-[var(--ui-ease-settle)] motion-reduce:transition-none',
+          gallery && 'rounded-r-full',
+          props.pending && 'transition-none',
+        ]}
+        style={{ transform: gallery ? `translateX(${(props.fraction - 1) * 100}%)` : `scaleX(${props.fraction})` }}
       />
       {props.preview && (
         <span

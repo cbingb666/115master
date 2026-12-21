@@ -484,6 +484,7 @@ const FileItemVideoPreview = defineComponent({
                   {showTimeline && (
                     <FileItemVideoPreviewTimeline
                       key={JSON.stringify([props.scope, props.pickCode])}
+                      gallery={props.gallery}
                       pickCode={props.pickCode}
                       filename={props.filename}
                       duration={duration.value}

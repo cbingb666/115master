@@ -22,6 +22,7 @@ interface ThumbnailSampler {
 export default defineComponent({
   name: 'FileItemVideoPreviewTimeline',
   props: {
+    gallery: Boolean,
     pickCode: { type: String, required: true },
     filename: { type: String, required: true },
     previewHost: Object as PropType<HTMLElement>,
@@ -149,7 +150,7 @@ export default defineComponent({
                 : 'bottom-0 h-0.5 group-has-[:focus-visible]/seek:bottom-2 group-has-[:focus-visible]/seek:h-1',
             ]}
           >
-            <ProgressTrack layout="card" fraction={fraction.value} pending={timeline.isPositionPending.value || hoverPreview.value} />
+            <ProgressTrack layout={props.gallery ? 'gallery' : 'card'} fraction={fraction.value} pending={timeline.isPositionPending.value || hoverPreview.value} />
           </span>
         </TimelineSlider>
         {!previewVisible.value && (
