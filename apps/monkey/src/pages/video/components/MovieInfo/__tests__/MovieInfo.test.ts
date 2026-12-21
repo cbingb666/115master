@@ -631,6 +631,27 @@ it('缺少片商编号时显示番号并链接到在线详情', async () => {
   expect(copy).toHaveBeenCalledExactlyOnceWith('TST-001')
 })
 
+it('有编号时资料库移到首位不会自动外发，手选后重排不切换或重复请求', async () => {
+  const root = document.createElement('div')
+  const [db, bus] = createJavFixture().sources
+  const load = vi.fn()
+  const stash = { ...db, label: 'StashDB' as const, lazy: true, info: { ...db.info, load } }
+  const sources = shallowRef([stash, bus, db])
+  const app = createApp({ render: () => h(ModalHost, () => h(MovieInfo, { movieInfo: { sources: sources.value }, visible: true })) })
+  app.mount(root)
+  apps.push(app)
+  const active = () => root.querySelector('[aria-selected="true"]')?.textContent
+  expect(active()).toBe('JavBus')
+  expect(load).not.toHaveBeenCalled()
+  root.querySelector<HTMLButtonElement>('[data-app-movie-info-source="StashDB"]')!.click()
+  await nextTick()
+  expect(load).toHaveBeenCalledOnce()
+  sources.value = [db, bus, stash]
+  await nextTick()
+  expect(active()).toBe('StashDB')
+  expect(load).toHaveBeenCalledOnce()
+})
+
 it('无番号也能按指纹查 StashDB，用 NFO 展示查询结果并在切换来源时复用', async () => {
   userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, config)
   const copy = vi.fn().mockResolvedValue(undefined)

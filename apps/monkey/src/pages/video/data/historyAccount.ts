@@ -55,7 +55,7 @@ export function clearHistoryAccount(): void {
   notifyOtherTabs()
 }
 
-async function readUid(signal: AbortSignal) {
+export async function readUid(signal: AbortSignal) {
   const res = await drive115.user.getUserAq({}, { signal, silentGlobalError: true })
   const uid: unknown = res.state === true && (res.code ?? 0) === 0 ? res.data?.uid : undefined
   if (typeof uid === 'number' && Number.isSafeInteger(uid) && uid > 0)

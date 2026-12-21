@@ -2,10 +2,28 @@ import { Empty, errorFeedback, Image, StatusFeedback } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useAsyncState, useElementVisibility } from '@vueuse/core'
 import { computed, defineComponent, onScopeDispose, ref, watch } from 'vue'
+import { defaultOrder, hasSavedSelection, normalizeOrder, readSelection } from '@/gallery/preferences/order'
+import { historySessionSignal, readUid } from '@/pages/video/data/historyAccount'
 import { createGMImageLoader } from '@/utils/imageLoader'
 import { Jav, JavBus, JavDB } from '@/utils/jav'
 import { getAvNumber } from '@/utils/jav/fields'
 import { userSettings } from '@/utils/userSettings'
+
+/** 官方列表每行独立挂载，同一会话的所有预览共享一次账号核验。 */
+const account = computed(() => readUid(historySessionSignal.value).catch(() => undefined))
+
+async function previewOrder() {
+  try {
+    if (!hasSavedSelection())
+      return defaultOrder
+    const uid = await account.value
+    const stored = uid && readSelection(uid)
+    if (stored)
+      return normalizeOrder(stored.order)
+  }
+  catch {}
+  return defaultOrder
+}
 
 export default defineComponent({
   name: 'ExtInfo',
@@ -28,20 +46,25 @@ export default defineComponent({
         const { JavDB: javDBOrigin, JavBus: javBusOrigin } = userSettings.value.javOrigins
         const javs = [new JavDB(javDBOrigin), new JavBus(javBusOrigin)]
         active = javs
+        const session = historySessionSignal.value
+        const order = await previewOrder()
+        if (session.aborted || active !== javs)
+          return null
+        javs.sort((a, b) => order.indexOf(a.source) - order.indexOf(b.source))
         for (const jav of javs) {
           const info = await jav.getInfoByCache(props.avNumber)
-          if (active !== javs || info)
+          if (session.aborted || active !== javs || info)
             return info
         }
 
         for (const [index, jav] of javs.entries()) {
           try {
             const info = await jav.getInfo(props.avNumber)
-            if (active !== javs || info)
+            if (session.aborted || active !== javs || info)
               return info
           }
           catch (error) {
-            if (active !== javs)
+            if (session.aborted || active !== javs)
               return null
             if (index === javs.length - 1 && !(error instanceof Jav.NotFound))
               throw error

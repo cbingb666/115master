@@ -74,7 +74,14 @@ export default defineComponent({
     const availableSelection = computed(() => selectedLabel.value && labels.value.includes(selectedLabel.value)
       ? selectedLabel.value
       : undefined)
-    const activeLabel = computed(() => availableSelection.value ?? labels.value[0])
+    const activeLabel = computed(() => {
+      if (availableSelection.value)
+        return availableSelection.value
+      if (props.nfo)
+        return 'NFO'
+      // 有编号时，排在前面的资料库仍需手动选择，避免仅因排序就发送指纹。
+      return props.movieInfo.sources.find(source => !source.lazy)?.label ?? labels.value[0]
+    })
     const { cloudDownload } = useCloudDownloadAction()
     const openOfflineDownload = useLockFn((url: string) => cloudDownload(undefined, undefined, url))
 

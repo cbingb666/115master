@@ -3,17 +3,22 @@
 import type { JavInfo } from '@/utils/jav/jav'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h } from 'vue'
+import { key, policy } from '@/gallery/preferences/order'
+import { clearHistoryAccount } from '@/pages/video/data/historyAccount'
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import { JAV_SOURCE } from '@/utils/jav/jav'
 import { userSettings } from '@/utils/userSettings'
 
 const mocks = vi.hoisted(() => ({
+  account: vi.fn(),
   javDBCache: vi.fn<(avNumber: string) => Promise<JavInfo | undefined>>(),
   javDBInfo: vi.fn<(avNumber: string) => Promise<JavInfo | undefined>>(),
   javBusCache: vi.fn<(avNumber: string) => Promise<JavInfo | undefined>>(),
   javBusInfo: vi.fn<(avNumber: string) => Promise<JavInfo | undefined>>(),
   visible: undefined as unknown as { value: boolean },
 }))
+
+vi.mock('@/utils/drive115Instance', () => ({ drive115: { user: { getUserAq: mocks.account } } }))
 
 vi.mock('@vueuse/core', async (original) => {
   const actual = await original<typeof import('@vueuse/core')>()
@@ -55,6 +60,9 @@ const apps: ReturnType<typeof createApp>[] = []
 
 beforeEach(() => {
   vi.clearAllMocks()
+  clearHistoryAccount()
+  mocks.account.mockResolvedValue({ state: true, data: { uid: 101 } })
+  localStorage.setItem(key('101'), JSON.stringify({ policy, order: ['StashDB', 'JavDB', 'JavBus'], preferences: { sites: [] } }))
   mocks.javDBCache.mockResolvedValue(undefined)
   mocks.javBusCache.mockResolvedValue(undefined)
   mocks.javDBInfo.mockResolvedValue(undefined)
@@ -64,11 +72,37 @@ beforeEach(() => {
 afterEach(() => {
   apps.splice(0).forEach(app => app.unmount())
   document.body.replaceChildren()
+  localStorage.clear()
   userSettings.saveJavOrigin('JavDB', DEFAULT_JAV_ORIGINS.JavDB)
   userSettings.saveJavOrigin('JavBus', DEFAULT_JAV_ORIGINS.JavBus)
 })
 
 describe('official ExtInfo lookup sources', () => {
+  it('同页可见预览只核验一次账号，按当前账号的双站顺序先查缓存再回退', async () => {
+    function preview() {
+      const app = createApp(ExtInfo, { avNumber: 'ABC-123' })
+      app.mount(document.createElement('div'))
+      apps.push(app)
+      mocks.visible.value = true
+    }
+    const movie: JavInfo = { title: '灯塔', provider: { name: JAV_SOURCE.JAVDB, baseUrl: 'https://db.example.test', detailUrl: '', searchUrl: '' } }
+    mocks.javDBCache.mockResolvedValue(movie)
+    preview()
+    preview()
+    await vi.waitFor(() => expect(mocks.javDBCache).toHaveBeenCalledTimes(2))
+    expect(mocks.account).toHaveBeenCalledOnce()
+    expect(mocks.javBusCache).not.toHaveBeenCalled()
+    expect(mocks.javDBInfo).not.toHaveBeenCalled()
+    clearHistoryAccount()
+    mocks.account.mockResolvedValue({ state: true, data: { uid: 102 } })
+    mocks.javDBCache.mockResolvedValue(undefined)
+    mocks.javBusInfo.mockResolvedValue({ ...movie, provider: { ...movie.provider, name: JAV_SOURCE.JAVBUS } })
+    preview()
+    await vi.waitFor(() => expect(mocks.javBusInfo).toHaveBeenCalledOnce())
+    expect(mocks.account).toHaveBeenCalledTimes(2)
+    expect(mocks.javDBInfo).not.toHaveBeenCalled()
+  })
+
   it('uses both saved origins when the preview begins loading', async () => {
     const root = document.createElement('div')
     document.body.append(root)

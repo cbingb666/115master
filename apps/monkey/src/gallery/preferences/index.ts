@@ -1,4 +1,4 @@
-import type { JavOrigins } from '@/preferences/jav'
+import type { GallerySite, SiteName } from './order'
 import { isEqual } from 'lodash'
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
@@ -8,13 +8,9 @@ import { readThePornDB, watchThePornDB } from '@/preferences/thePornDB'
 import { useUserAqStore } from '@/store/userAq'
 import { randomUUID } from '@/utils/randomUUID'
 import { userSettings } from '@/utils/userSettings'
+import { defaultOrder, key, normalizeOrder, policy, readSelection } from './order'
 
-export interface GallerySite {
-  name: keyof JavOrigins | 'StashDB' | 'ThePornDB'
-  origin: string
-  images: string[]
-  configId?: string
-}
+export type { GallerySite } from './order'
 
 export interface GalleryPreferences {
   nfo: boolean
@@ -29,17 +25,6 @@ export interface GalleryPermission {
   revoked: boolean
   preferences: GalleryPreferences
   invalidate?: (origin: string) => void
-}
-
-const policy = {
-  version: 1,
-  nfo: ['cid', 'pagination', 'sort', 'pickcode'],
-  online: ['movieCode', 'detailId', 'imagePath'],
-  playback: ['pickcode', 'playlist', 'segments'],
-}
-
-function key(uid: string) {
-  return `115Master_gallery_${uid}`
 }
 
 const configPrefix = '115Master_gallery_config_'
@@ -80,11 +65,8 @@ export function supportedSite(site: GallerySite) {
   return site.origin.startsWith('https://') && normalizeJavOrigin(site.origin) === site.origin
 }
 
-type SiteName = GallerySite['name']
-const defaultOrder: SiteName[] = ['JavBus', 'JavDB', 'StashDB', 'ThePornDB']
-
 function normalize(available: GallerySite[], selected: GallerySite[], order: SiteName[], nfo: boolean) {
-  const names = [...new Set([...order.filter(name => defaultOrder.includes(name)), ...defaultOrder])]
+  const names = normalizeOrder(order)
   const sites = names.flatMap(name => available.filter(site =>
     site.name === name && supportedSite(site) && selected.some(item => isEqual(item, site))))
   return { order: names, preferences: { nfo, online: sites.length > 0, sites } }
@@ -105,8 +87,8 @@ function save(uid: string, selection: Selection) {
 function load(uid: string | undefined, available: GallerySite[], sync = false) {
   if (uid) {
     try {
-      const raw = localStorage.getItem(key(uid))
-      if (raw === null) {
+      const stored = readSelection(uid)
+      if (stored === null) {
         const defaults = available.filter(site => (site.name === 'JavBus' || site.name === 'JavDB')
           && site.origin === DEFAULT_JAV_ORIGINS[site.name])
         const selection = normalize(available, sync ? [] : defaults, defaultOrder, true)
@@ -114,10 +96,8 @@ function load(uid: string | undefined, available: GallerySite[], sync = false) {
           save(uid, selection)
         return selection
       }
-      const stored = JSON.parse(raw)
-      if (isEqual(stored?.policy, policy) && Array.isArray(stored.preferences?.sites)) {
-        const selected: GallerySite[] = stored.preferences.sites
-        const order = Array.isArray(stored.order) ? stored.order : selected.map(site => site?.name)
+      if (stored) {
+        const { sites: selected, order } = stored
         const selection = normalize(available, selected, order, true)
         if (!isEqual(selected, selection.preferences.sites))
           save(uid, selection)

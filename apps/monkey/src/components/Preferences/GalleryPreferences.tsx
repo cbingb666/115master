@@ -88,7 +88,7 @@ export default defineComponent({
         <li key={name} class={['relative rounded-lg', preview?.slot && 'bg-primary/15 ring-primary/50 ring-1 ring-inset']}>
           <div
             class={[
-              'bg-base-100 relative flex h-12 items-center gap-2 rounded-lg pr-1 text-sm',
+              'bg-base-100 relative flex h-12 items-center gap-2 rounded-lg pr-4 text-sm',
               moving && preview.source && 'ui-z-raised ring-primary text-primary shadow-md ring-2',
               moving && (!preview.source || sort.phase.value === 'settling') && 'motion-safe:transition-transform',
             ]}
@@ -96,7 +96,7 @@ export default defineComponent({
           >
             <button
               type="button"
-              class="ui-text-muted hover:bg-base-content/5 flex size-10 cursor-grab touch-none items-center justify-center rounded-lg active:cursor-grabbing"
+              class="ui-text-muted hover:bg-base-content/5 -mr-2 flex size-10 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg active:cursor-grabbing"
               disabled={!enabled.value}
               aria-label={`拖动排序：${name}`}
               aria-description="拖动调整顺序，按 Esc 取消。也可按 Alt 加上、下方向键调整位置"
@@ -130,13 +130,14 @@ export default defineComponent({
 
     return () => (
       <div class="flex flex-col gap-7">
-        <FieldGroup title="长廊搜刮顺序" label="长廊搜刮顺序">
-          <p class="ui-text-muted py-2 text-sm">长廊先读取同目录 NFO，缺少剧照时按顺序向已启用的站点发送影片编号。站点和图床可见 IP，不发送文件名、路径或视频指纹。密钥只发给对应接口。</p>
-          <ul ref={sort.list} class="isolate flex flex-col gap-1">{settings.order.map(renderSite)}</ul>
-          <p class={['py-2 text-xs', failed.value ? 'text-error' : 'ui-text-muted']} role="status">
-            {!enabled.value ? '账号尚未确认，长廊不会查询资料。' : failed.value ? feedback.value : '拖动手柄或按 Alt + ↑ / ↓ 排序。自动保存到当前账号，改址或换密钥后需重新启用。'}
-            {!failed.value && <span class="sr-only">{feedback.value}</span>}
-          </p>
+        <FieldGroup title="搜刮顺序" label="搜刮顺序">
+          <div class="py-3">
+            <p class="ui-text-muted mb-3 text-sm">各入口共用顺序，开关仅控制长廊。在线查询会发送影片编号，播放器还可能向资料库发送视频指纹。站点和图床可见 IP。</p>
+            <ul ref={sort.list} class="isolate flex flex-col gap-1">{settings.order.map(renderSite)}</ul>
+            <p role="status" class={!enabled.value || failed.value ? ['mt-2 text-xs', failed.value ? 'text-error' : 'ui-text-muted'] : 'sr-only'}>
+              {enabled.value ? feedback.value : '账号尚未确认，长廊不会查询资料。'}
+            </p>
+          </div>
         </FieldGroup>
         {settings.order.map(renderForm)}
       </div>

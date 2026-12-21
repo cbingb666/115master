@@ -1,9 +1,11 @@
+import type { SiteName } from '@/gallery/preferences/order'
 import type { JavOrigins } from '@/preferences/jav'
 import type { CommentPage, JavInfo } from '@/utils/jav/jav'
 import type { StashDBMovie } from '@/utils/stashDBMovie'
 import type { ThePornDBMovie } from '@/utils/thePornDBMovie'
 import { promise } from '@115master/utils'
-import { computed, onScopeDispose, shallowRef, watch } from 'vue'
+import { computed, hasInjectionContext, inject, onScopeDispose, shallowRef, watch } from 'vue'
+import { defaultOrder, movieSourceOrderKey } from '@/gallery/preferences/order'
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import { getEffectiveStashDBConfig } from '@/preferences/stashDB'
 import { getEffectiveThePornDBConfig, readThePornDB, watchThePornDB } from '@/preferences/thePornDB'
@@ -25,7 +27,7 @@ interface MovieFile {
 type OnlineMovie = JavInfo | StashDBMovie | ThePornDBMovie
 
 interface MovieInfoSource {
-  label: string
+  label: SiteName
   info: ReturnType<typeof createMovieInfoState>
   lazy?: boolean
   getSearchUrl?: (avNumber: string) => string
@@ -124,7 +126,7 @@ interface ExternalMovieClient {
 }
 
 function useExternalSource<Config extends { apiKey: string }>(
-  label: string,
+  label: SiteName,
   config: () => Readonly<Config>,
   lookup: () => {
     oshash: ReturnType<typeof createFileOshash> | undefined
@@ -159,6 +161,7 @@ function useExternalSource<Config extends { apiKey: string }>(
 }
 
 export function useDataMovieInfo(current: () => MovieFile | undefined) {
+  const getOrder = hasInjectionContext() ? inject(movieSourceOrderKey, undefined) : undefined
   const stashDBConfig = shallowRef(getEffectiveStashDBConfig(userSettings.value.stashDB))
   onScopeDispose(userSettings.watch('stashDB', (_, next) => {
     stashDBConfig.value = getEffectiveStashDBConfig(next)
@@ -196,10 +199,11 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
   }
   const stashDB = useExternalSource('StashDB', () => stashDBConfig.value, lookup, createStashDBClient)
   const thePornDB = useExternalSource('ThePornDB', () => thePornDBConfig.value, lookup, createThePornDBClient)
-  const sources = computed(() => [
-    ...javSources.value,
-    ...[stashDB.value, thePornDB.value].filter(source => source !== undefined),
-  ])
+  const sources = computed(() => {
+    const available = [...javSources.value, stashDB.value, thePornDB.value].filter(source => source !== undefined)
+    const order = getOrder?.() ?? defaultOrder
+    return available.sort((a, b) => order.indexOf(a.label) - order.indexOf(b.label))
+  })
   watch(sources, (list, previous) => {
     for (const source of previous ?? []) {
       if (!list.includes(source))
