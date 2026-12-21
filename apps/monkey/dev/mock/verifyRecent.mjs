@@ -95,6 +95,46 @@ async function verifyRecentViewport(page) {
   await page.setViewportSize(original)
 }
 
+async function verifyGalleryCover(page, row) {
+  const { promise, resolve } = Promise.withResolvers()
+  await page.route('**/mock-recent-6.m3u8', async (route) => {
+    await promise
+    await route.fulfill({ status: 503 })
+  })
+  const measure = () => row.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    const rect = selector => element.querySelector(selector)?.getBoundingClientRect()
+    const cover = rect('.gallery-cover')
+    const icon = rect('[data-file-kind]')
+    return {
+      cover: cover.y - box.y,
+      height: cover.height,
+      name: rect('[data-gallery-name]').y - box.y,
+      facts: rect('.gallery-file .gallery-facts').y - box.y,
+      centered: Math.abs(cover.y + cover.height / 2 - box.y - box.height / 2) < 1,
+      iconCentered: Math.abs(icon.x + icon.width / 2 - cover.x - cover.width / 2) < 1
+        && Math.abs(icon.y + icon.height / 2 - cover.y - cover.height / 2) < 1,
+      clipped: rect('[data-gallery-strip]')?.bottom > box.bottom,
+    }
+  })
+  try {
+    await page.getByRole('button', { name: /切换布局，当前/ }).click()
+    await page.getByRole('menuitem', { name: '长廊', exact: true }).click()
+    await row.locator('.gallery-cover').scrollIntoViewIfNeeded()
+    await row.locator('[data-gallery-strip] .skeleton').first().waitFor()
+    const before = await measure()
+    assert(before.centered && before.iconCentered, '封面应在行内垂直居中，图标应在封面中央')
+    assert(!before.clipped, '图带骨架应完整显示')
+    resolve()
+    await row.locator('[data-gallery-strip]').waitFor({ state: 'detached' })
+    assert.deepEqual(await measure(), before, '截帧失败后封面和已有文字应保持原位')
+  }
+  finally {
+    resolve()
+    await page.unroute('**/mock-recent-6.m3u8')
+  }
+}
+
 export async function verifyRecent(page, origin, capture) {
   page.setDefaultTimeout(12_000)
   const button = name => page.getByRole('button', { name, exact: true })
@@ -364,4 +404,5 @@ export async function verifyRecent(page, origin, capture) {
   await page.locator('[data-file-list-total="30"]').waitFor()
   await item(0).locator('[data-video-progress]').waitFor()
   await capture?.('recent-verified')
+  await verifyGalleryCover(page, item(6))
 }
