@@ -1,5 +1,5 @@
 import process from 'node:process'
-import { createThePornDBApi, ThePornDBError } from '../apps/monkey/src/utils/thePornDBApi.ts'
+import { createThePornDBClient, ThePornDBError } from '../packages/movie-source/src/providers/theporndb/client.ts'
 import { readLocalEnv } from './local-env.mjs'
 
 const errors = { unauthorized: 'UNAUTHORIZED', invalid: 'UPSTREAM_INVALID', unreachable: 'UPSTREAM_UNREACHABLE' }
@@ -13,7 +13,7 @@ async function run() {
   if (!apiKey)
     return { error: 'MISSING_API_KEY' }
 
-  const client = createThePornDBApi(apiKey, fetch)
+  const client = createThePornDBClient(apiKey, fetch)
   const { signal } = new AbortController()
   if (!hash) {
     const status = await client.testConnection(signal)
@@ -24,7 +24,7 @@ async function run() {
   if (!movie)
     return { status: 'not_found' }
 
-  const url = movie.provider.detailUrl
+  const url = movie.provider.detailUrl ?? ''
   return url.includes(apiKey) ? { error: 'UPSTREAM_INVALID' } : { status: 'matched', url }
 }
 

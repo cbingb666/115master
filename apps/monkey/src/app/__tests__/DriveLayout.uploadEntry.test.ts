@@ -60,7 +60,7 @@ vi.mock('localforage', async (original) => {
   }
 })
 
-vi.mock('@/utils/actressFaceDB', () => ({
+vi.mock('@/adapters/movieSource/actress', () => ({
   actressFaceDB: { init: vi.fn(), findActress: vi.fn() },
 }))
 

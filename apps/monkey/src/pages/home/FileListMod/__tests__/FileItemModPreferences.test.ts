@@ -62,7 +62,7 @@ vi.mock('@/pages/home/components/ExtVideoCover', () => ({
   }),
 }))
 
-vi.mock('@/utils/actressFaceDB', () => ({
+vi.mock('@/adapters/movieSource/actress', () => ({
   actressFaceDB: {
     init: mocks.initActressDB,
     findActress: mocks.findActress,

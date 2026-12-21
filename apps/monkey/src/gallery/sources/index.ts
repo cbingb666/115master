@@ -1,14 +1,36 @@
 import type { Share } from '@115master/drive115'
-import type { Artwork, GalleryResult, Movie, SourceContext, SourceOptions } from './types'
+import type {
+  ArtworkHandle,
+  BatchMergeSite,
+  BatchMergeSitePayload,
+  BatchMergeState,
+  MovieSourceResult,
+  TmdbQuery,
+} from '@115master/movie-source'
+import type { GallerySite } from '../preferences'
+import type { GalleryImage, GalleryResult, SourceContext, SourceOptions } from './types'
+import {
+  createJavBusClient,
+  createJavDBClient,
+  createOriginChallengeGuard,
+  createStashDBClient,
+  createThePornDBClient,
+  createTmdbClient,
+  extractOnlineArtworkHandles,
+  filterAvailablePayload,
+  loadStrictLocalNfo,
+  resolveBatchMerge,
+  ScraperError,
+} from '@115master/movie-source'
+import { createGalleryApiTransport, createGalleryHtmlTransport, toDriveNfoFile } from '@/adapters/movieSource'
+import { readThePornDB } from '@/preferences/thePornDB'
+import { tmdbToken } from '@/preferences/tmdb'
 import { getFilesItemParent } from '@/utils/filesItem'
-import { tmdbQuery, withoutTmdbId } from '@/utils/tmdbQuery'
+import { userSettings } from '@/utils/userSettings'
 import { failureReason } from '../failure'
-import { databaseSource } from './database'
 import { createDirectory } from './directory'
 import { createIO, sourceClock } from './io'
-import { localSource } from './local'
-import { identify, onlineSource } from './online'
-import { SourceError } from './types'
+import { galleryPortraitLimit, SourceError } from './types'
 
 export { createOriginVerificationState } from './types'
 export type { GalleryImage, GalleryMeta, GalleryRead, GalleryRequest, GalleryResult, OriginVerificationState, SourceContext, SourceOptions } from './types'
@@ -16,25 +38,38 @@ export type { GalleryImage, GalleryMeta, GalleryRead, GalleryRequest, GalleryRes
 interface Row {
   stage?: string
   deadline: number
-  resolved?: Artwork
-  local?: Artwork
-  online: Map<string, Artwork>
+  resolved?: BatchMergeSitePayload<SourceContext>
+  mergeState: BatchMergeState<SourceContext>
   failure?: SourceError
   pending?: { signal: AbortSignal, promise: Promise<GalleryResult> }
 }
 
-function merge(local?: Movie, remote?: Movie): Movie | undefined {
-  if (!local || !remote)
-    return local ?? remote
+function toGalleryImage(handle: ArtworkHandle<SourceContext>): GalleryImage {
   return {
-    source: `NFO · ${remote.source}`,
-    actors: local.actors?.length ? local.actors : remote.actors,
-    title: local.title ?? remote.title,
-    year: local.year ?? remote.year,
-    genres: local.genres ?? remote.genres,
-    rating: local.rating ?? remote.rating,
-    plot: local.plot ?? remote.plot,
+    id: handle.id,
+    source: handle.source,
+    online: handle.online,
+    load: ctx => handle.load ? handle.load(ctx) as Promise<Blob | null> : Promise.resolve(null),
   }
+}
+
+function toSourceError(cause: unknown): SourceError {
+  if (cause instanceof SourceError)
+    return cause
+  if (cause instanceof ScraperError) {
+    if (cause.code === 'ambiguous')
+      return new SourceError('ambiguous', cause.retryAt, cause.reason)
+    if (cause.kind === 'incomplete')
+      return new SourceError('incomplete', cause.retryAt, cause.reason)
+    if (cause.code === 'challenge' || cause.kind === 'verification')
+      return new SourceError('unavailable', cause.retryAt, cause.reason, 'verification')
+    if (cause.kind === 'redirect')
+      return new SourceError('unavailable', cause.retryAt, cause.reason, 'redirect')
+    if (cause.httpStatus !== undefined)
+      return new SourceError('unavailable', cause.retryAt, failureReason({ status: cause.httpStatus }))
+    return new SourceError('unavailable', cause.retryAt, cause.reason ?? failureReason(cause))
+  }
+  return new SourceError('unavailable', undefined, failureReason(cause))
 }
 
 function failureDetail(stage: string, failure: SourceError) {
@@ -49,25 +84,33 @@ function failureDetail(stage: string, failure: SourceError) {
   return '资料不可用，无法确认返回内容是否符合要求'
 }
 
-function result(art: Artwork, failure?: SourceError, stage = 'NFO'): GalleryResult {
+function toGalleryResult(payload: BatchMergeSitePayload<SourceContext>, failure?: SourceError, stage = 'NFO'): GalleryResult {
   const status = failure?.status ?? 'ready'
+  const poster = payload.poster ? toGalleryImage(payload.poster) : undefined
+  const stills = payload.stills.map(toGalleryImage)
+  const portraits = payload.portraits.map(toGalleryImage)
+  const actorPortraits = new Map<string, GalleryImage>()
+  for (const handle of payload.portraits) {
+    if (handle.actor && !actorPortraits.has(handle.actor))
+      actorPortraits.set(handle.actor, toGalleryImage(handle))
+  }
+  const sources = payload.result?.sources
   return {
-    meta: { status, detail: failure ? `${stage} · ${failureDetail(stage, failure)}` : undefined, movie: art.movie, stills: art.stills, retryAt: failure?.retryAt },
-    portraits: art.movie?.actors?.flatMap(actor => actor.portrait ?? []),
+    meta: {
+      status,
+      detail: failure ? `${stage} · ${failureDetail(stage, failure)}` : undefined,
+      movie: payload.result?.movie,
+      source: sources?.length ? sources.join(' · ') : undefined,
+      sources,
+      actorPortraits: actorPortraits.size ? actorPortraits : undefined,
+      stills,
+      retryAt: failure?.retryAt,
+    },
+    portraits,
     confirmed: !failure,
     status: failure ? 'unavailable' : undefined,
-    stills: art.stills,
-    poster: art.poster,
-  }
-}
-
-function available(art: Artwork, bad?: ReadonlySet<string>): Artwork {
-  if (!bad?.size)
-    return art
-  return {
-    movie: art.movie,
-    poster: art.poster && !bad.has(art.poster.id) ? art.poster : undefined,
-    stills: art.stills.filter(image => !bad.has(image.id)),
+    stills,
+    poster,
   }
 }
 
@@ -77,8 +120,10 @@ export function createGallerySources(options: SourceOptions) {
   const lifetime = new AbortController()
   const clock = sourceClock()
   const io = createIO(lifetime.signal, clock, permission.invalidate, options.verification)
+  const challengeGuard = createOriginChallengeGuard(io.verification)
   const directory = createDirectory(options, io, clock)
   const rows = new Map<string, Row>()
+
   function dispose() {
     permission.signal.removeEventListener('abort', dispose)
     lifetime.abort()
@@ -90,110 +135,184 @@ export function createGallerySources(options: SourceOptions) {
   else
     permission.signal.addEventListener('abort', dispose, { once: true })
 
-  async function lookup(video: Share.Entity.FileItem, ctx: SourceContext, row: Row) {
-    if (preferences.nfo && !row.local) {
-      row.stage = 'NFO'
-      const files = await directory.get(ctx)
-      ctx.signal.throwIfAborted()
-      /** 播放历史缺少文件更新时间。只接受父目录中标识与播放码都吻合的当前文件。 */
-      const current = options.history
-        ? files.find(file => file.fid === video.fid && file.pc === video.pc && file.n === video.n && (!video.sha || video.sha === file.sha))
-        : video
-      if (!current)
-        throw new SourceError('incomplete')
-      const art = await localSource(current, files, ctx, io)
-      ctx.signal.throwIfAborted()
-      row.local = art
-    }
-    const local = available(row.local ?? { stills: [] }, ctx.bad)
-    if (local.stills.length || !preferences.online)
-      return local
-    row.stage = '文件名'
-    let code: string | undefined
-    let codeFailure: unknown
-    try {
-      code = identify(withoutTmdbId(video.n))
-    }
-    catch (error) {
-      codeFailure = error
-    }
-    let first: Artwork | undefined
-    let blocked: { stage: string, error: SourceError } | undefined
-    for (const site of preferences.sites) {
-      ctx.signal.throwIfAborted()
-      const query = site.name === 'TMDB' ? tmdbQuery(video.n, local.movie?.tmdbIds) : code
-      if (!query)
-        continue
-      row.stage = site.name
-      let cached = row.online.get(site.name)
-      if (!cached) {
-        try {
-          cached = typeof query === 'string' && (site.name === 'JavDB' || site.name === 'JavBus')
-            ? await onlineSource(site, query, ctx, io)
-            : await databaseSource(site, query, video.play_long, ctx, io)
+  function wrapOnlineArtwork(site: GallerySite, result: MovieSourceResult): BatchMergeSitePayload<SourceContext> {
+    const artwork = extractOnlineArtworkHandles<SourceContext>(result, {
+      source: site.name,
+      origin: site.origin,
+      allowedImageOrigins: site.images,
+      portraitLimit: galleryPortraitLimit,
+      createHandle(role, id, url, actor) {
+        const image = io.image(site.name, id, role === 'fanart' ? 'still' : 'poster', url)
+        return {
+          id: image.id,
+          role,
+          actor,
+          source: site.name,
+          online: true,
+          url,
+          load: image.load,
         }
-        catch (error) {
-          ctx.signal.throwIfAborted()
-          if (site.name === 'TMDB') {
-            blocked ??= { stage: site.name, error: error instanceof SourceError ? error : new SourceError('unavailable', undefined, 'TMDB 查询失败') }
-            continue
-          }
-          if (error instanceof SourceError && error.kind === 'verification') {
-            blocked ??= { stage: site.name, error }
-            continue
-          }
-          throw error
-        }
-        ctx.signal.throwIfAborted()
-        row.online.set(site.name, cached)
-      }
-      const art = available(cached, ctx.bad)
-      const combined = { movie: merge(local.movie, art.movie), poster: local.poster ?? art.poster, stills: art.stills }
-      if (art.stills.length || (art.movie && (site.name !== 'JavDB' || !ctx.bad?.size)))
-        return combined
-      if (!first && art.movie)
-        first = combined
+      },
+    })
+    return {
+      result: { ...result, artwork },
+      poster: artwork.poster,
+      stills: artwork.stills,
+      portraits: artwork.portraits,
     }
-    if (first)
-      return first
-    if (blocked) {
-      row.stage = blocked.stage
-      throw blocked.error
-    }
-    if (codeFailure)
-      throw codeFailure
-    return local
   }
 
-  async function resolve(video: Share.Entity.FileItem, context: SourceContext, overrides?: Pick<SourceContext, 'retry' | 'bad'>): Promise<GalleryResult> {
+  async function resolveSite(
+    site: GallerySite,
+    query: string | TmdbQuery,
+    duration: number | undefined,
+    ctx: SourceContext,
+  ): Promise<BatchMergeSitePayload<SourceContext> | undefined> {
+    if (site.name === 'JavBus' || site.name === 'JavDB') {
+      if (!site.origin.startsWith('https://') || new URL(site.origin).origin !== site.origin)
+        throw new SourceError('unavailable', undefined, '来源地址无效，仅支持标准 HTTPS 主站地址')
+      if (typeof query !== 'string')
+        return undefined
+      const transport = createGalleryHtmlTransport(ctx, io)
+      const client = site.name === 'JavBus'
+        ? createJavBusClient({ baseUrl: site.origin, transport, allowRedirect: false, challengeGuard })
+        : createJavDBClient({ baseUrl: site.origin, transport, allowRedirect: false })
+      const data = await client.lookup({ code: query }, { signal: ctx.signal, strict: true, retry: ctx.retry })
+      return data ? wrapOnlineArtwork(site, data) : undefined
+    }
+
+    let failure: unknown
+    const transport = createGalleryApiTransport(site, ctx, io, (error) => {
+      failure = error
+    })
+
+    let lookupPromise: Promise<MovieSourceResult | undefined> | undefined
+    if (site.name === 'TMDB') {
+      if (typeof query === 'string' || !site.configId)
+        return undefined
+      const configId = site.configId
+      lookupPromise = createTmdbClient({ getToken: () => tmdbToken(configId), transport }).findMovie(query, ctx.signal)
+    }
+    else if (site.name === 'StashDB') {
+      const config = userSettings.value.stashDB
+      if (!config.apiKey || !site.origin.startsWith('https://') || new URL(config.endpoint).origin !== site.origin)
+        throw new SourceError('unavailable', undefined, '请在「影片外部源」检查配置并重新启用此来源')
+      if (typeof query !== 'string')
+        return undefined
+      lookupPromise = createStashDBClient(config, transport).findMovieByCode(query, ctx.signal, duration)
+    }
+    else if (site.name === 'ThePornDB') {
+      const config = readThePornDB()
+      if (!config?.apiKey)
+        throw new SourceError('unavailable', undefined, '请在「影片外部源」检查配置并重新启用此来源')
+      if (typeof query !== 'string')
+        return undefined
+      lookupPromise = createThePornDBClient(config.apiKey, transport).findMovieByCode(query, ctx.signal, duration)
+    }
+
+    if (!lookupPromise)
+      return undefined
+
+    const data = await lookupPromise.catch(() => {
+      ctx.signal.throwIfAborted()
+      throw failure ?? new SourceError('unavailable', undefined, '未能解析返回的资料，请检查「影片外部源」中的配置')
+    })
+    return data ? wrapOnlineArtwork(site, data) : undefined
+  }
+
+  async function lookup(video: Share.Entity.FileItem, ctx: SourceContext, row: Row): Promise<BatchMergeSitePayload<SourceContext>> {
+    const sites: BatchMergeSite<SourceContext>[] = preferences.sites.map(site => ({
+      id: site.name,
+      resolve: (query, context) => resolveSite(site, query, video.play_long, context),
+    }))
+
+    try {
+      return await resolveBatchMerge({
+        filename: video.n,
+        enableNfo: preferences.nfo,
+        enableOnline: preferences.online,
+        sites,
+        signal: ctx.signal,
+        bad: ctx.bad,
+        state: row.mergeState,
+        loadLocal: async () => {
+          const files = await directory.get(ctx)
+          ctx.signal.throwIfAborted()
+          /** 播放历史缺少文件更新时间。只接受父目录中标识与播放码都吻合的当前文件。 */
+          const current = options.history
+            ? files.find(file => file.fid === video.fid && file.pc === video.pc && file.n === video.n && (!video.sha || video.sha === file.sha))
+            : video
+          if (!current)
+            throw new SourceError('incomplete')
+
+          const loaded = await loadStrictLocalNfo(
+            toDriveNfoFile(current),
+            files.map(toDriveNfoFile),
+            ctx,
+            {
+              readNfoBytes: (nfoFile, context) => io.file(context, nfoFile.raw, 'nfo'),
+              createImageHandle(role, target, actor) {
+                const image = io.image('NFO', target.raw.fid, role === 'fanart' ? 'still' : 'poster', target.raw)
+                return {
+                  id: image.id,
+                  role,
+                  actor,
+                  source: 'NFO',
+                  online: false,
+                  load: image.load,
+                }
+              },
+              portraitLimit: galleryPortraitLimit,
+            },
+          )
+          ctx.signal.throwIfAborted()
+          return loaded
+        },
+      }, ctx)
+    }
+    finally {
+      row.stage = row.mergeState.stage
+    }
+  }
+
+  async function resolve(
+    video: Share.Entity.FileItem,
+    context: SourceContext,
+    overrides?: Pick<SourceContext, 'retry' | 'bad'>,
+  ): Promise<GalleryResult> {
     const signal = AbortSignal.any([lifetime.signal, context.signal])
     signal.throwIfAborted()
     if (!permission.uid || video.iv !== 1 || getFilesItemParent(video) !== cid)
-      return result({ stills: [] }, new SourceError('incomplete'))
+      return toGalleryResult({ stills: [], portraits: [] }, new SourceError('incomplete'))
+
     const ctx = overrides ? { ...context, ...overrides } : context
     const key = JSON.stringify([video.fid, video.n, video.sha, video.tu, video.s, video.play_long])
-    const row: Row = rows.get(key) ?? { deadline: clock.now() + 10000, online: new Map() }
+    const row: Row = rows.get(key) ?? {
+      deadline: clock.now() + 10000,
+      mergeState: { stage: 'NFO', online: new Map() },
+    }
     rows.set(key, row)
     if (row.pending && !row.pending.signal.aborted)
       return row.pending.promise
     if (row.resolved && !ctx.bad?.size && !row.failure)
-      return result(row.resolved)
+      return toGalleryResult(row.resolved)
     if (ctx.retry && !row.pending && (!row.failure?.retryAt || row.failure.retryAt <= Date.now())) {
       row.deadline = clock.now() + 10000
       row.failure = undefined
     }
     if (row.failure)
-      return result(available(row.local ?? { stills: [] }, ctx.bad), row.failure, row.stage)
+      return toGalleryResult(filterAvailablePayload(row.mergeState.local ?? { stills: [], portraits: [] }, ctx.bad), row.failure, row.stage)
+
     const promise = clock.within(row.deadline, signal, active => lookup(video, { ...ctx, signal: active }, row))
-      .then((art) => {
+      .then((payload) => {
         signal.throwIfAborted()
-        row.resolved = art
-        return result(art)
+        row.resolved = payload
+        return toGalleryResult(payload)
       })
       .catch((cause: unknown) => {
         signal.throwIfAborted()
-        row.failure = cause instanceof SourceError ? cause : new SourceError('unavailable', undefined, failureReason(cause))
-        return result(available(row.local ?? { stills: [] }, ctx.bad), row.failure, row.stage)
+        row.failure = toSourceError(cause)
+        return toGalleryResult(filterAvailablePayload(row.mergeState.local ?? { stills: [], portraits: [] }, ctx.bad), row.failure, row.stage)
       })
       .finally(() => {
         if (row.pending?.signal === signal)
@@ -202,5 +321,6 @@ export function createGallerySources(options: SourceOptions) {
     row.pending = { signal, promise }
     return promise
   }
+
   return { resolve, pause: clock.pause, dispose }
 }

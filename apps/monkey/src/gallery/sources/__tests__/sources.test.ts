@@ -2,6 +2,7 @@
 import type { Share } from '@115master/drive115'
 import type { GalleryRead, GalleryRequest, SourceOptions } from '..'
 import type { GalleryPreferences, GallerySite } from '../../preferences'
+import { getPrimaryRating } from '@115master/movie-source'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createGallerySources, createOriginVerificationState } from '..'
 
@@ -109,7 +110,7 @@ it('唯一专属优先，声明顺序、数字顺序、同校验值去重，头�
     ...Array.from({ length: 11 }, (_, i) => file(String(20 - i), `ABC-123.1080p-fanart${11 - i}.jpg`)),
   ])
   const result = await source.resolve(video, ctx)
-  expect(result.meta.movie).toMatchObject({ title: '风', year: '2025', genres: ['剧情'] })
+  expect(result.meta.movie).toMatchObject({ title: '风', year: '2025', genres: [{ name: '剧情' }] })
   expect(result.portraits?.map(image => image.id)).toEqual(['NFO:5'])
   expect(result.poster?.id).toBe('NFO:6')
   expect(result.stills.map(item => item.id)).toEqual(['NFO:7', ...Array.from({ length: 11 }, (_, i) => `NFO:${10 + i}`)])
@@ -127,7 +128,7 @@ it('具名默认评分优先，忽略个人分、无量表、缺来源和越界�
   const valid = '<rating name="甲" max="10"><value>8</value></rating><rating name="乙" max="5" default="true"><value>4.2</value></rating>'
   for (const ratings of [invalid, invalid + valid]) {
     const { source, ctx } = local(`<movie><userrating>9</userrating><ratings>${ratings}</ratings></movie>`, [file('5', 'ABC-123.1080p-fanart.jpg')])
-    expect((await source.resolve(video, ctx)).meta.movie?.rating).toEqual(ratings === invalid ? undefined : { name: '乙', value: 4.2, max: 5 })
+    expect(getPrimaryRating((await source.resolve(video, ctx)).meta.movie)).toEqual(ratings === invalid ? undefined : { name: '乙', value: 4.2, max: 5, default: true, votes: undefined })
   }
 })
 
@@ -167,7 +168,7 @@ it('本地 NFO 和在线资料都保留七位演员，只加载前三位有效�
     const result = await source.resolve(video, ctx)
     expect(result.meta.movie?.actors?.map(actor => actor.name)).toEqual(names)
     expect(result.portraits).toHaveLength(3)
-    expect(result.meta.movie?.actors?.filter(actor => actor.portrait).map(actor => actor.name)).toEqual(['林夏', '陈远', '沈青'])
+    expect([...(result.meta.actorPortraits?.keys() ?? [])]).toEqual(['林夏', '陈远', '沈青'])
   }
 })
 
@@ -450,7 +451,8 @@ it('javBus 编号命中但没有剧照也不查 JavDB，重复解析复用结果
   const { source, read, ctx } = setup({ online: true, sites: [bus, db] })
   read.mockResolvedValueOnce(response(busPage))
   const result = await source.resolve(video, ctx)
-  expect(result.meta.movie).toMatchObject({ source: 'JavBus', title: '远星' })
+  expect(result.meta.source).toBe('JavBus')
+  expect(result.meta.movie).toMatchObject({ title: '远星' })
   expect((await source.resolve(video, ctx)).confirmed).toBe(true)
   expect(read.mock.calls.map(([req]) => req.url)).toEqual(['https://bus.example.test/ABC-123'])
 })
@@ -460,7 +462,7 @@ it.each([404, 200])('javBus 明确未收录（%i）后才顺序查询 JavDB', as
   read.mockResolvedValueOnce({ ...response('<div class="error-page"></div>'), status })
     .mockResolvedValueOnce(search(hit))
     .mockResolvedValueOnce(detail([]))
-  expect((await source.resolve(video, ctx)).meta.movie?.source).toBe('JavDB')
+  expect((await source.resolve(video, ctx)).meta.source).toBe('JavDB')
   expect(read.mock.calls.map(([req]) => req.url)).toEqual([
     'https://bus.example.test/ABC-123',
     'https://db.example.test/search?q=ABC-123',
@@ -586,7 +588,8 @@ it.each([302, 301])('javBus 确认同源验证重定向（%i）时不误报网�
 
   const recovered = await firstDir.resolve(video, { ...ctx, retry: true })
   expect(recovered.confirmed).toBe(true)
-  expect(recovered.meta.movie).toMatchObject({ source: 'JavBus', title: '远星' })
+  expect(recovered.meta.source).toBe('JavBus')
+  expect(recovered.meta.movie).toMatchObject({ title: '远星' })
   expect(read).toHaveBeenCalledTimes(2)
   expect(verification.blocked.size).toBe(0)
 })
@@ -617,12 +620,14 @@ it('javBus 确认验证阻塞时，仅在已授权的其他来源中按顺序补
 
   const first = await source.resolve(video, ctx)
   expect(first.confirmed).toBe(true)
-  expect(first.meta.movie).toMatchObject({ source: 'JavDB', title: '站点标题' })
-  expect(first.meta.movie?.source).not.toBe('JavBus')
+  expect(first.meta.source).toBe('JavDB')
+  expect(first.meta.movie).toMatchObject({ title: '站点标题' })
+  expect(first.meta.source).not.toBe('JavBus')
 
   const second = await source.resolve(other, ctx)
   expect(second.confirmed).toBe(true)
-  expect(second.meta.movie).toMatchObject({ source: 'JavDB', title: '次站标题' })
+  expect(second.meta.source).toBe('JavDB')
+  expect(second.meta.movie).toMatchObject({ title: '次站标题' })
   expect(read.mock.calls.filter(([req]) => req.url.startsWith(bus.origin))).toHaveLength(1)
 })
 
@@ -637,7 +642,8 @@ it('javBus 验证阻塞且备选来源未收录或出错时保留本地资料与
     .mockResolvedValueOnce(search(''))
   const missed = await both.source.resolve(video, both.ctx)
   expect(missed.confirmed).toBe(false)
-  expect(missed.meta.movie).toMatchObject({ source: 'NFO', title: '本地标题' })
+  expect(missed.meta.source).toBe('NFO')
+  expect(missed.meta.movie).toMatchObject({ title: '本地标题' })
   expect(missed.meta.detail).toMatch(/JavBus.*验证/)
 
   both.read.mockResolvedValueOnce({ ...response(''), status: 503 })
@@ -648,7 +654,8 @@ it('javBus 验证阻塞且备选来源未收录或出错时保留本地资料与
   await vi.advanceTimersByTimeAsync(1000)
   const retriedFallback = await both.source.resolve(other, { ...both.ctx, retry: true })
   expect(retriedFallback.confirmed).toBe(true)
-  expect(retriedFallback.meta.movie).toMatchObject({ source: 'JavDB', title: '重试命中' })
+  expect(retriedFallback.meta.source).toBe('JavDB')
+  expect(retriedFallback.meta.movie).toMatchObject({ title: '重试命中' })
   expect(both.read.mock.calls.filter(([req]) => req.url.startsWith(bus.origin))).toHaveLength(1)
 })
 
@@ -669,7 +676,8 @@ it('javBus 编号已确认时，跳过不合规封面与剧照并保留文字、
   const first = await one.source.resolve(video, one.ctx)
   expect(first.confirmed).toBe(true)
   expect(first.meta.detail).toBeUndefined()
-  expect(first.meta.movie).toMatchObject({ source: 'JavBus', title: '远星', actors: [{ name: '星野晴' }] })
+  expect(first.meta.source).toBe('JavBus')
+  expect(first.meta.movie).toMatchObject({ title: '远星', actors: [{ name: '星野晴' }] })
   expect(first.poster?.id).toBe(`JavBus:${bus.origin}/pics/cover/ok_b.jpg`)
   expect(first.stills.map(item => item.id)).toEqual([
     `JavBus:${bus.origin}/pics/sample/1.jpg`,
@@ -685,7 +693,8 @@ it('javBus 编号已确认时，跳过不合规封面与剧照并保留文字、
   const second = await two.source.resolve(video, two.ctx)
   expect(second.confirmed).toBe(true)
   expect(second.meta.detail).toBeUndefined()
-  expect(second.meta.movie).toMatchObject({ source: 'JavBus', title: '远星' })
+  expect(second.meta.source).toBe('JavBus')
+  expect(second.meta.movie).toMatchObject({ title: '远星' })
   expect(second.poster).toBeUndefined()
   expect(second.stills).toEqual([])
   expect(two.read).toHaveBeenCalledTimes(1)

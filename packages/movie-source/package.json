@@ -1,0 +1,61 @@
+{
+  "name": "@115master/movie-source",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@9.15.9",
+  "description": "Unified movie metadata scraper, NFO engine, and orchestrator for 115Master",
+  "author": "cbingb666",
+  "license": "MIT",
+  "homepage": "https://github.com/cbingb666/115master",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cbingb666/115master.git",
+    "directory": "/packages/movie-source"
+  },
+  "bugs": {
+    "url": "https://github.com/cbingb666/115master/issues"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./actress": {
+      "types": "./dist/actress/index.d.ts",
+      "default": "./dist/actress/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "type-check": "tsc --noEmit",
+    "lint": "eslint --cache --cache-location node_modules/.cache/eslint/.eslintcache",
+    "lint:fix": "eslint --fix",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "clean": "rm -rf dist node_modules/.tmp/tsconfig.tsbuildinfo"
+  },
+  "dependencies": {
+    "@115master/shared": "workspace:*",
+    "@115master/utils": "workspace:*",
+    "blueimp-md5": "^2.19.0",
+    "dayjs": "^1.11.13",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@115master/eslint-config": "workspace:*",
+    "@115master/tsconfig": "workspace:*",
+    "@types/blueimp-md5": "^2.18.2",
+    "@vitest/coverage-v8": "^4.1.10",
+    "jsdom": "^29.1.1",
+    "typescript": "^5.7.3",
+    "vitest": "^4.1.10"
+  }
+}

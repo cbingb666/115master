@@ -1,19 +1,15 @@
 // @vitest-environment jsdom
 
+import type { Actor, ImageInfo, MovieSourceResult } from '@115master/movie-source'
 import type { DialogConfirmOptions } from '@115master/ui'
-import type { JavInfo } from '@/utils/jav/jav'
-import type { ImageInfo } from '@/utils/nfo'
+import { DEFAULT_JAV_ORIGINS, parseJavBusHtml, parseNfo, parseStashDBMovie } from '@115master/movie-source'
 import { ModalHost } from '@115master/ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, effectScope, h, nextTick, shallowRef } from 'vue'
+import { getDriveNfoDetails } from '@/adapters/movieSource'
 import { createJavSources, useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
 import { DEFAULT_STASHDB_CONFIG } from '@/preferences/stashDB'
 import { readThePornDB, saveThePornDB } from '@/preferences/thePornDB'
-import { JAV_SOURCE } from '@/utils/jav/jav'
-import { JavBus } from '@/utils/jav/javBus'
-import { parseNfo } from '@/utils/nfo'
-import { getNfoDetails } from '@/utils/nfoDetails'
-import { parseStashDBMovie } from '@/utils/stashDBMovie'
 import { userSettings } from '@/utils/userSettings'
 import MovieInfo from '../index'
 
@@ -32,18 +28,26 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/utils/stashDBOshash', () => ({ calculateStashDBOshash: mocks.hash }))
-vi.mock('@/utils/stashDB', () => ({ createStashDBClient: mocks.client }))
-vi.mock('@/utils/thePornDB', () => ({ createThePornDBClient: mocks.thePornDBClient }))
+vi.mock('@/adapters/movieSource/clients', async (original) => {
+  const actual = await original<typeof import('@/adapters/movieSource/clients')>()
+  return {
+    ...actual,
+    createHostStashDBClient: mocks.client,
+    createHostThePornDBClient: mocks.thePornDBClient,
+  }
+})
 
 const config = { endpoint: 'https://stash.example.test/graphql', apiKey: 'example-key' }
 const thePornDBConfig = { apiKey: 'example-theporndb-key' }
-const thePornDBMovie = {
-  title: '灯塔故事',
+const thePornDBMovie: MovieSourceResult = {
+  movie: { title: '灯塔故事' },
   provider: {
+    id: 'ThePornDB',
     name: 'ThePornDB',
     baseUrl: 'https://catalog.example.test',
     detailUrl: 'https://catalog.example.test/scenes/lighthouse',
   },
+  sources: ['ThePornDB'],
 }
 
 vi.mock('@/app/modal', () => ({
@@ -56,13 +60,17 @@ vi.mock('@/hooks/useDriveAction/useCloudDownloadAction', () => ({
 
 vi.mock('@/utils/request/gmRequest', () => ({
   GMRequest: class {
-    get(url: string, options?: unknown) {
+    request(url: string, options?: unknown) {
       return url.startsWith('https://jdforrepam.com/')
         ? mocks.getComments(url, options)
         : mocks.get(url, options)
     }
+
+    get(url: string, options?: unknown) {
+      return this.request(url, options)
+    }
   },
-  GMRequestInstance: { get: mocks.get },
+  GMRequestInstance: { get: mocks.get, request: mocks.get },
 }))
 
 vi.mock('@/utils/cache/imageCache', () => ({
@@ -75,7 +83,7 @@ function createJavFixture() {
   return { sources: createJavSources('TST-001') }
 }
 
-function mount(actors?: JavInfo['actors'], javBusInfo?: JavInfo, fanart?: ImageInfo[]) {
+function mount(actors?: Actor[], javBusInfo?: MovieSourceResult, fanart?: ImageInfo[]) {
   const root = document.createElement('div')
   const app = createApp({
     setup() {
@@ -83,15 +91,19 @@ function mount(actors?: JavInfo['actors'], javBusInfo?: JavInfo, fanart?: ImageI
       const [primarySource, secondarySource] = movieInfo.sources
       if (actors) {
         primarySource.info.state.value = {
-          actors,
-          title: '示例影片',
+          movie: {
+            actors,
+            title: '示例影片',
+            art: { fanart },
+          },
           provider: {
-            name: JAV_SOURCE.JAVDB,
+            id: 'JavDB',
+            name: 'JavDB',
             baseUrl: 'https://javdb.com',
             detailUrl: 'https://javdb.com/v/example',
             searchUrl: '',
           },
-          art: { fanart },
+          sources: ['JavDB'],
         }
       }
       else {
@@ -177,7 +189,7 @@ it('根据演员资料页区分 JavDB 头像返回 403 时的头像缺失与加�
 })
 
 it('切换到 JavBus 后显示真实头像，并为站点占位图和 404 使用灰色头像', async () => {
-  const javBusInfo = await new JavBus().parseInfo(`
+  const javBusInfo = parseJavBusHtml(`
     <div class="container"><div class="movie"><div class="info">
       <p class="header">演員</p></div>
       <ul>
@@ -187,7 +199,7 @@ it('切换到 JavBus 后显示真实头像，并为站点占位图和 404 使用
         <li><a href="/star/placeholder"><img title="站点占位" src="/pics/actress/nowprinting.gif?v=1"></a></li>
       </ul>
     </div></div>
-  `)
+  `, { baseUrl: DEFAULT_JAV_ORIGINS.JavBus })
   expect(javBusInfo).toBeDefined()
   vi.stubGlobal('URL', class extends URL {
     static override createObjectURL = () => 'blob:javbus-avatar'
@@ -497,7 +509,7 @@ it('支持垂直来源标签页的 ARIA 属性与方向键导航', async () => {
 
 it('默认显示 NFO，更新详情时保留用户选择的在线来源', async () => {
   const root = document.createElement('div')
-  const nfo = shallowRef(getNfoDetails({ title: '河岸', plot: '雨停了。' }, []))
+  const nfo = shallowRef(getDriveNfoDetails({ title: '河岸', plot: '雨停了。' }, []))
   const app = createApp({
     setup() {
       const movieInfo = createJavFixture()
@@ -513,7 +525,7 @@ it('默认显示 NFO，更新详情时保留用户选择的在线来源', async 
   tabs()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
   await nextTick()
   expect(root.textContent).toContain('影片信息错误')
-  nfo.value = getNfoDetails({ title: '河岸', plot: '雨停了。', year: '2025' }, [])
+  nfo.value = getDriveNfoDetails({ title: '河岸', plot: '雨停了。', year: '2025' }, [])
   await nextTick()
   expect(tabs()[1]?.getAttribute('aria-selected')).toBe('true')
   tabs()[0]!.click()
@@ -539,10 +551,11 @@ it('本地 NFO 和在线来源都将剧情放在片名下方、演员和详情�
     setup() {
       const movieInfo = createJavFixture()
       movieInfo.sources[0].info.state.value = {
-        ...movie,
-        provider: { name: JAV_SOURCE.JAVDB, baseUrl: 'https://example.test', detailUrl: 'https://example.test/film', searchUrl: '' },
+        movie,
+        provider: { id: 'JavDB', name: 'JavDB', baseUrl: 'https://example.test', detailUrl: 'https://example.test/film', searchUrl: '' },
+        sources: ['JavDB'],
       }
-      const nfo = getNfoDetails(movie, [])
+      const nfo = getDriveNfoDetails(movie, [])
       return () => h(ModalHost, () => h(MovieInfo, { movieInfo, nfo }))
     },
   })
@@ -585,7 +598,7 @@ it('显示本地 NFO 的片商编号、制作日期和标签说明，不启用�
     <tag><name>渡口</name><description>旅人上岸的地方。</description><url>https://example.test/tag</url></tag>
   </movie>`)
   const root = document.createElement('div')
-  const nfo = getNfoDetails(movie!, [])
+  const nfo = getDriveNfoDetails(movie!, [])
   const app = createApp({ render: () => h(ModalHost, () => h(MovieInfo, { movieInfo: { sources: [] }, nfo })) })
   app.mount(root)
   apps.push(app)
@@ -611,9 +624,12 @@ it('缺少片商编号时显示番号并链接到在线详情', async () => {
   vi.stubGlobal('navigator', { clipboard: { writeText: copy } })
   const detailUrl = 'https://example.test/film'
   const root = mount([], {
-    title: '示例影片',
-    uniqueIds: [{ type: 'jav', value: 'TST-001' }, { type: 'catalog', value: 'catalog-001' }],
-    provider: { name: JAV_SOURCE.JAVBUS, baseUrl: 'https://example.test', detailUrl, searchUrl: '' },
+    movie: {
+      title: '示例影片',
+      uniqueIds: [{ type: 'jav', value: 'TST-001' }, { type: 'catalog', value: 'catalog-001' }],
+    },
+    provider: { id: 'JavBus', name: 'JavBus', baseUrl: 'https://example.test', detailUrl, searchUrl: '' },
+    sources: ['JavBus'],
   })
   root.querySelector<HTMLButtonElement>('[data-app-movie-info-source="JavBus"]')!.click()
   await nextTick()
@@ -659,7 +675,7 @@ it('无番号也能按指纹查 StashDB，用 NFO 展示查询结果并在切换
   const root = document.createElement('div')
   const visible = shallowRef(false)
   const loading = shallowRef(true)
-  const nfo = shallowRef<ReturnType<typeof getNfoDetails>>()
+  const nfo = shallowRef<ReturnType<typeof getDriveNfoDetails>>()
   const file = { pickCode: 'example', size: 200000 }
   const baseUrl = 'https://stash.example.test'
   const sceneId = '11111111-1111-4111-8111-111111111111'
@@ -700,7 +716,7 @@ it('无番号也能按指纹查 StashDB，用 NFO 展示查询结果并在切换
   visible.value = true
   await nextTick()
   expect(mocks.hash).not.toHaveBeenCalled()
-  nfo.value = getNfoDetails({ title: '本地影片' }, [])
+  nfo.value = getDriveNfoDetails({ title: '本地影片' }, [])
   loading.value = false
   await nextTick()
   const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
@@ -791,15 +807,16 @@ it.each(['开发环境', '已保存'])('使用%s密钥时两个来源复用同�
   }
   const root = document.createElement('div')
   const file = { pickCode: 'example', size: 200000 }
-  const nfo = getNfoDetails({ title: '本地影片' }, [])
+  const nfo = getDriveNfoDetails({ title: '本地影片' }, [])
   const hash = '0000000000001234'
   let finishHash!: (value: string) => void
   mocks.hash.mockReturnValue(new Promise<string>((resolve) => {
     finishHash = resolve
   }))
   mocks.stash.mockResolvedValue({
-    title: '海上旅程',
-    provider: { name: 'StashDB', baseUrl: 'https://stash.example.test', detailUrl: 'https://stash.example.test/scenes/example' },
+    movie: { title: '海上旅程' },
+    provider: { id: 'StashDB', name: 'StashDB', baseUrl: 'https://stash.example.test', detailUrl: 'https://stash.example.test/scenes/example' },
+    sources: ['StashDB'],
   })
   mocks.thePornDB.mockRejectedValueOnce(new Error('查询失败')).mockResolvedValueOnce(thePornDBMovie)
   const app = createApp({
@@ -874,7 +891,7 @@ it('更新 ThePornDB 密钥时复用正在计算的指纹，并且只用新密�
     expect(mocks.thePornDB).toHaveBeenCalledExactlyOnceWith(hash, expect.any(AbortSignal))
     expect(mocks.stash).toHaveBeenCalledExactlyOnceWith(hash, expect.any(AbortSignal))
     expect(oldThePornDB!.info.state.value).toBeUndefined()
-    expect(thePornDB!.info.state.value?.title).toBe('灯塔故事')
+    expect(thePornDB!.info.state.value?.movie.title).toBe('灯塔故事')
   }
   finally {
     scope.stop()
@@ -933,7 +950,7 @@ it('nFO 优先，按顺序选择 TMDB，失败后仍可手动切换且不自动�
   const sources = shallowRef([tmdb, stash, db])
   const app = createApp({ render: () => h(ModalHost, () => h(MovieInfo, {
     movieInfo: { sources: sources.value },
-    nfo: local.value ? getNfoDetails({ title: '来自本地' }, []) : undefined,
+    nfo: local.value ? getDriveNfoDetails({ title: '来自本地' }, []) : undefined,
     visible: true,
   })) })
   app.mount(root)

@@ -1,6 +1,6 @@
 import { image as imageUtil } from '@115master/utils'
+import { actressFaceDB } from '@/adapters/movieSource'
 import { FileListType, FileType } from '@/pages/home/types'
-import { actressFaceDB } from '@/utils/actressFaceDB'
 import { imageCache } from '@/utils/cache'
 import { appLogger } from '@/utils/logger'
 import { userSettings } from '@/utils/userSettings'

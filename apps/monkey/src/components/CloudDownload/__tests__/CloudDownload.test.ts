@@ -12,7 +12,7 @@ vi.hoisted(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
 })
 
-vi.mock('@/utils/actressFaceDB', () => ({
+vi.mock('@/adapters/movieSource/actress', () => ({
   actressFaceDB: {
     init: vi.fn(),
     findActress: vi.fn().mockResolvedValue(null),

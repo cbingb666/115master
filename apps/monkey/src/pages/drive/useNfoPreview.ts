@@ -1,9 +1,9 @@
 import type { Share } from '@115master/drive115'
-import type { NfoDocument } from '@/utils/nfo'
-import type { NfoArtwork } from '@/utils/nfoArtwork'
+import type { NfoDocument } from '@115master/movie-source'
+import type { NfoArtwork } from '@/adapters/movieSource'
 import { onScopeDispose, shallowRef, watch } from 'vue'
+import { loadDriveNfo, NFO_SIZE_ERROR } from '@/adapters/movieSource'
 import { isNfoFile } from '@/utils/filesItem'
-import { loadNfo, NFO_SIZE_ERROR } from '@/utils/loadNfo'
 
 export type NfoPreviewState = { item: Share.Entity.FileItem } & (
   | { status: 'loading' }
@@ -36,7 +36,7 @@ export function useDriveNfoPreview(options: {
     const { signal } = controller
     state.value = { item, status: 'loading' }
     try {
-      await loadNfo(item, signal, () => ({
+      await loadDriveNfo(item, signal, () => ({
         items: options.items(),
         coverage: options.complete() ? 'complete' : 'partial',
       }), (document, artwork) => {

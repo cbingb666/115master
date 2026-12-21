@@ -5,8 +5,8 @@ import { Button, DrawerCloseButton, DrawerHeader, DrawerHeaderEnd, DrawerHeaderS
 import { string as stringUtils } from '@115master/utils'
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { computed, defineComponent, shallowRef, watch } from 'vue'
+import { getDriveNfoDetails } from '@/adapters/movieSource'
 import { NfoDetails } from '@/components/NfoDetails'
-import { getNfoDetails } from '@/utils/nfoDetails'
 
 const modes = [{ value: 'detail', label: '详情' }, { value: 'raw', label: '原文' }] as const
 
@@ -37,7 +37,7 @@ export const NfoPreview = defineComponent({
     const details = computed(() => {
       const state = props.state
       if (state.status === 'ready' && state.document.movie)
-        return getNfoDetails(state.document.movie, state.artwork)
+        return getDriveNfoDetails(state.document.movie, state.artwork)
     })
     const showDetails = computed(() => mode.value === 'detail' && Boolean(details.value))
     const rawText = computed(() => {

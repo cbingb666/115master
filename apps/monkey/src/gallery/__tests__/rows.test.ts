@@ -37,7 +37,7 @@ it('长廊缓存复用已加载的资料，但不保留已卸载的目录页面'
       const directory = useGalleryDirectory(store, computed(() => page.uid), ref('gallery'), () => false)
       const row = useGalleryRows(store, directory, ref(false))
       directory.onViewport({ start: 0, end: 1, scrollTop: 0, height: 400, scrolling: false })
-      return () => row(store.items[0]).title
+      return () => row(store.items[0]).movie?.title
     },
   }
   const app = createApp({

@@ -1,11 +1,12 @@
+import type { MovieSourceId } from '@115master/movie-source'
 import type { InjectionKey } from 'vue'
-import type { JavOrigins } from '@/preferences/jav'
+import { DEFAULT_MOVIE_SOURCE_ORDER, normalizeMovieSourceOrder } from '@115master/movie-source'
 import { isEqual } from 'lodash'
 
-export type SiteName = keyof JavOrigins | 'StashDB' | 'ThePornDB' | 'TMDB'
+export type SiteName = MovieSourceId
 export const tmdbAccessKey: InjectionKey<() => string | undefined> = Symbol('tmdbAccess')
 export const movieSourceOrderKey: InjectionKey<() => SiteName[]> = Symbol('movieSourceOrder')
-export const defaultOrder: SiteName[] = ['JavBus', 'JavDB', 'StashDB', 'ThePornDB', 'TMDB']
+export const defaultOrder: SiteName[] = [...DEFAULT_MOVIE_SOURCE_ORDER]
 
 export interface GallerySite {
   name: SiteName
@@ -32,7 +33,7 @@ export function hasSavedSelection() {
 }
 
 export function normalizeOrder(order: SiteName[]) {
-  return [...new Set([...order.filter(name => defaultOrder.includes(name)), ...defaultOrder])]
+  return normalizeMovieSourceOrder(order)
 }
 
 export function readSelection(uid: string) {

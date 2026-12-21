@@ -1,9 +1,14 @@
-import type { CommentPage, JavInfo } from '@/utils/jav/jav'
-import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
-import { getJavDBMovieId } from '@/utils/jav/fields'
-import { JAV_SOURCE } from '@/utils/jav/jav'
-
-export { Jav } from '@/utils/jav/jav'
+import type { MovieCommentPage, MovieSourceResult, StashDBClientConfig } from '@115master/movie-source'
+import type { ThePornDBConfig } from '@/preferences/thePornDB'
+import {
+  createStashDBClient,
+  createThePornDBClient,
+  createTmdbClient,
+  DEFAULT_JAV_ORIGINS,
+  getJavDBMovieId,
+} from '@115master/movie-source'
+import { gmBoundedTransport, gmRequestTransport } from '@/adapters/movieSource/transport'
+import { tmdbToken } from '@/preferences/tmdb'
 
 const MOCK_PREVIEW_ASSETS = [
   '/mock-assets/sample.jpg',
@@ -126,68 +131,51 @@ function normalizeCode(avNumber: string) {
   return avNumber.trim().toUpperCase() || 'DEMO-001'
 }
 
-export class JavDB {
-  source = JAV_SOURCE.JAVDB
-
-  constructor(readonly baseUrl: string = DEFAULT_JAV_ORIGINS.JavDB) {}
-
-  getMovieId(detailUrl: string) {
-    return getJavDBMovieId(detailUrl, this.baseUrl)
+export function createHostJavDBClient(baseUrl: string = DEFAULT_JAV_ORIGINS.JavDB) {
+  function getSearchUrl(avNumber: string) {
+    return `${baseUrl}/search?q=${encodeURIComponent(normalizeCode(avNumber))}`
   }
 
-  async confirmMissingAvatar(_url: string, _status: number, _signal: AbortSignal) {
-    return false
-  }
-
-  async testConnection(signal: AbortSignal): Promise<boolean> {
-    return !signal.aborted
-  }
-
-  getSearchUrl(avNumber: string) {
-    return `${this.baseUrl}/search?q=${encodeURIComponent(normalizeCode(avNumber))}`
-  }
-
-  async getInfoByCache(_avNumber: string) {
-    return undefined
-  }
-
-  async getInfo(avNumber: string): Promise<JavInfo> {
+  async function getInfo(avNumber: string): Promise<MovieSourceResult> {
     const code = normalizeCode(avNumber)
     const origin = localOrigin()
-    const detailUrl = `${this.baseUrl}/v/mock-${code.toLowerCase()}`
-    const searchUrl = this.getSearchUrl(code)
-
+    const detailUrl = `${baseUrl}/v/mock-${code.toLowerCase()}`
+    const searchUrl = getSearchUrl(code)
     const avatarUrl = new URL('/mock-assets/avatar.svg', origin).href
 
     return {
-      provider: { name: JAV_SOURCE.JAVDB, baseUrl: this.baseUrl, detailUrl, searchUrl },
-      uniqueIds: [{ type: 'jav', value: code, default: true }],
-      title: `${code} 本地演示影片信息`,
-      premiered: '2026-11-17',
-      runtime: 124,
-      directors: [{ name: '林野导演', url: searchUrl }],
-      actors: [
-        { name: '星野晴', sex: 1, thumb: avatarUrl, url: searchUrl },
-        { name: '白川遥', sex: 1, thumb: avatarUrl, url: searchUrl },
-        { name: '浅仓真', sex: 0, url: searchUrl },
-      ],
-      studios: [{ name: 'Mock Studio', url: searchUrl }],
-      sets: [{ name: '本地演示精选', url: searchUrl }],
-      genres: [
-        { name: '高清演示', url: searchUrl },
-        { name: '双源切换', url: searchUrl },
-        { name: '剧情', url: searchUrl },
-        { name: '单人特写', url: searchUrl },
-      ],
-      art: {
-        landscape: { url: '/mock-assets/sample.jpg', referer: origin },
-        poster: { url: '/mock-assets/sample.png', referer: origin },
-        fanart: MOCK_PREVIEW_ASSETS.map(src => ({ url: src, preview: src })),
+      provider: { id: 'JavDB', name: 'JavDB', baseUrl, detailUrl, searchUrl },
+      sources: ['JavDB'],
+      movie: {
+        uniqueIds: [{ type: 'jav', value: code, default: true }],
+        title: `${code} 本地演示影片信息`,
+        premiered: '2026-11-17',
+        year: '2026',
+        runtime: 124,
+        directors: [{ name: '林野导演', url: searchUrl }],
+        actors: [
+          { name: '星野晴', sex: 1, thumb: avatarUrl, url: searchUrl },
+          { name: '白川遥', sex: 1, thumb: avatarUrl, url: searchUrl },
+          { name: '浅仓真', sex: 0, url: searchUrl },
+        ],
+        studios: [{ name: 'Mock Studio', url: searchUrl }],
+        sets: [{ name: '本地演示精选', url: searchUrl }],
+        genres: [
+          { name: '高清演示', url: searchUrl },
+          { name: '双源切换', url: searchUrl },
+          { name: '剧情', url: searchUrl },
+          { name: '单人特写', url: searchUrl },
+        ],
+        art: {
+          landscape: { url: '/mock-assets/sample.jpg', referer: origin },
+          poster: { url: '/mock-assets/sample.png', referer: origin },
+          fanart: MOCK_PREVIEW_ASSETS.map(src => ({ url: src, preview: src })),
+        },
       },
     }
   }
 
-  async getReviews(_movieId: string, page: number, signal: AbortSignal): Promise<CommentPage> {
+  async function getReviews(_movieId: string, page: number, signal: AbortSignal): Promise<MovieCommentPage> {
     if (signal.aborted)
       throw new DOMException('Aborted', 'AbortError')
     if (page === 1)
@@ -196,55 +184,86 @@ export class JavDB {
       return { comments: MOCK_COMMENTS_PAGE_2.map(item => ({ ...item })), hasMore: false }
     return { comments: [], hasMore: false }
   }
+
+  return {
+    id: 'JavDB' as const,
+    baseUrl,
+    getMovieId: (detailUrl: string) => getJavDBMovieId(detailUrl, baseUrl),
+    confirmMissingAvatar: async () => false,
+    testConnection: async (signal: AbortSignal) => !signal.aborted,
+    getSearchUrl,
+    getCached: async () => undefined,
+    getInfoByCache: async () => undefined,
+    getInfo,
+    lookup: async ({ code }: { code?: string }) => code ? getInfo(code) : undefined,
+    getReviews,
+  }
 }
 
-export class JavBus {
-  source = JAV_SOURCE.JAVBUS
-
-  constructor(readonly baseUrl: string = DEFAULT_JAV_ORIGINS.JavBus) {}
-
-  async testConnection(signal: AbortSignal): Promise<boolean> {
-    return !signal.aborted
+export function createHostJavBusClient(baseUrl: string = DEFAULT_JAV_ORIGINS.JavBus) {
+  function getSearchUrl(avNumber: string) {
+    return `${baseUrl}/search/${encodeURIComponent(normalizeCode(avNumber))}`
   }
 
-  getSearchUrl(avNumber: string) {
-    return `${this.baseUrl}/search/${encodeURIComponent(normalizeCode(avNumber))}`
-  }
-
-  async getInfoByCache(_avNumber: string) {
-    return undefined
-  }
-
-  async getInfo(avNumber: string): Promise<JavInfo> {
+  async function getInfo(avNumber: string): Promise<MovieSourceResult> {
     const code = normalizeCode(avNumber)
     const origin = localOrigin()
-    const detailUrl = `${this.baseUrl}/${encodeURIComponent(code)}`
-    const searchUrl = this.getSearchUrl(code)
-
+    const detailUrl = `${baseUrl}/${encodeURIComponent(code)}`
+    const searchUrl = getSearchUrl(code)
     const avatarUrl = new URL('/mock-assets/avatar.svg', origin).href
 
     return {
-      provider: { name: JAV_SOURCE.JAVBUS, baseUrl: this.baseUrl, detailUrl, searchUrl },
-      uniqueIds: [{ type: 'jav', value: code, default: true }],
-      title: `${code} [JavBus] 本地演示影片信息条目`,
-      premiered: '2026-11-17',
-      runtime: 124,
-      directors: [{ name: '林野', url: searchUrl }],
-      actors: [
-        { name: '星野晴', thumb: avatarUrl, url: searchUrl },
-        { name: '白川遥', thumb: avatarUrl, url: searchUrl },
-      ],
-      studios: [{ name: 'Mock Studio (Bus)', url: searchUrl }],
-      sets: [{ name: '本地演示精选', url: searchUrl }],
-      genres: [
-        { name: '高清演示', url: searchUrl },
-        { name: 'JavBus 来源', url: searchUrl },
-      ],
-      art: {
-        landscape: { url: '/mock-assets/sample.webp', referer: origin },
-        poster: { url: '/mock-assets/sample.png', referer: origin },
-        fanart: MOCK_PREVIEW_ASSETS.slice(0, 6).map(src => ({ url: src, preview: src })),
+      provider: { id: 'JavBus', name: 'JavBus', baseUrl, detailUrl, searchUrl },
+      sources: ['JavBus'],
+      movie: {
+        uniqueIds: [{ type: 'jav', value: code, default: true }],
+        title: `${code} [JavBus] 本地演示影片信息条目`,
+        premiered: '2026-11-17',
+        year: '2026',
+        runtime: 124,
+        directors: [{ name: '林野', url: searchUrl }],
+        actors: [
+          { name: '星野晴', thumb: avatarUrl, url: searchUrl },
+          { name: '白川遥', thumb: avatarUrl, url: searchUrl },
+        ],
+        studios: [{ name: 'Mock Studio (Bus)', url: searchUrl }],
+        sets: [{ name: '本地演示精选', url: searchUrl }],
+        genres: [
+          { name: '高清演示', url: searchUrl },
+          { name: 'JavBus 来源', url: searchUrl },
+        ],
+        art: {
+          landscape: { url: '/mock-assets/sample.webp', referer: origin },
+          poster: { url: '/mock-assets/sample.png', referer: origin },
+          fanart: MOCK_PREVIEW_ASSETS.slice(0, 6).map(src => ({ url: src, preview: src })),
+        },
       },
     }
   }
+
+  return {
+    id: 'JavBus' as const,
+    baseUrl,
+    testConnection: async (signal: AbortSignal) => !signal.aborted,
+    getSearchUrl,
+    getCached: async () => undefined,
+    getInfoByCache: async () => undefined,
+    getInfo,
+    lookup: async ({ code }: { code?: string }) => code ? getInfo(code) : undefined,
+  }
+}
+
+export function createHostStashDBClient(config: Readonly<StashDBClientConfig>) {
+  return createStashDBClient(config, gmRequestTransport)
+}
+
+export function createHostThePornDBClient({ apiKey }: Readonly<ThePornDBConfig>) {
+  return createThePornDBClient(apiKey, gmRequestTransport)
+}
+
+export function createHostTmdbClient(configId: string) {
+  return createTmdbClient({
+    getToken: () => tmdbToken(configId),
+    transport: gmBoundedTransport,
+  })
 }

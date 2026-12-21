@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path'
 // eslint-disable-next-line test/no-import-node-test -- CI runs these checks with node --test.
 import { test } from 'node:test'
 import { parseEnv } from 'node:util'
-import { DEFAULT_STASHDB_CONFIG } from '../../apps/monkey/src/preferences/stashDB.ts'
+import { DEFAULT_STASHDB_ENDPOINT } from '../../packages/movie-source/src/registry/index.ts'
 
 const fakeKey = 'fake-stashdb-test-key'
 
@@ -28,7 +28,7 @@ function run(script, env, input, args) {
 
 test('the root template pre-fills the player default and leaves both keys empty', async () => {
   const template = parseEnv(await readFile(new URL('../../.env.example', import.meta.url), 'utf8'))
-  assert.ok(template.STASHDB_ENDPOINT && template.STASHDB_ENDPOINT === DEFAULT_STASHDB_CONFIG.endpoint)
+  assert.ok(template.STASHDB_ENDPOINT && template.STASHDB_ENDPOINT === DEFAULT_STASHDB_ENDPOINT)
   assert.ok(template.STASHDB_API_KEY === '' && template.THEPORNDB_API_KEY === '')
 })
 
@@ -66,9 +66,9 @@ test('StashDB CLI validates stdin and sends GraphQL directly to the configured e
   await mkdir(scripts)
   for (const file of ['local-env.mjs', 'stashdb.mjs'])
     await copyFile(new URL(`../../scripts/${file}`, import.meta.url), join(scripts, file))
-  const preferences = join(directory, 'apps/monkey/src/preferences')
-  await mkdir(preferences, { recursive: true })
-  await writeFile(join(preferences, 'stashDB.ts'), `export const DEFAULT_STASHDB_CONFIG = { endpoint: '${defaultEndpoint}' }\n`)
+  const registry = join(directory, 'packages/movie-source/src/registry')
+  await mkdir(registry, { recursive: true })
+  await writeFile(join(registry, 'index.ts'), `export const DEFAULT_STASHDB_ENDPOINT = '${defaultEndpoint}'\n`)
   const cliScript = join(scripts, 'stashdb.mjs')
   const file = join(directory, '.env.local')
   await writeFile(file, `STASHDB_ENDPOINT=${endpoint}\nSTASHDB_API_KEY=${fakeKey}\n`)

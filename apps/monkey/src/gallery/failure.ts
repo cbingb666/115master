@@ -1,8 +1,9 @@
+import { ScraperError } from '@115master/movie-source'
 import { SourceError } from './sources/types'
 
 /** 只返回固定文案和可确认的状态码。脚本管理器的异常可能含完整请求地址。 */
 export function failureReason(error: unknown, fallback = '请求失败，未取得可确认的响应状态。请检查网络和脚本管理器的访问权限') {
-  if (error instanceof SourceError)
+  if (error instanceof SourceError || error instanceof ScraperError)
     return error.reason ?? (error.retryAt ? '请求过于频繁，正在等待恢复' : '无法读取资料')
   const status = error && typeof error === 'object' && 'status' in error ? error.status : undefined
   if (typeof status === 'number' && Number.isInteger(status) && status >= 100 && status < 600) {

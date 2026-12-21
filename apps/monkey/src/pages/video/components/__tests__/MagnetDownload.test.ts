@@ -20,7 +20,7 @@ vi.mock('@/utils/drive115Instance', () => ({
   },
 }))
 
-vi.mock('@/utils/actressFaceDB', () => ({
+vi.mock('@/adapters/movieSource/actress', () => ({
   actressFaceDB: { init: vi.fn(), findActress: vi.fn() },
 }))
 

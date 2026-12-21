@@ -1,17 +1,11 @@
-import type { ActressImageInfo } from '@/types/actress'
+import type { ActressFaceCacheData, ActressImageEntry, ActressImageInfo } from '@115master/movie-source/actress'
 import { CacheCore } from '@115master/shared'
 import { appLogger } from '@/utils/logger'
 import { STORE_NAME } from './const'
 
 const ACTRESS_FACE_CACHE_KEY = 'actress_face_json_cache'
 
-// 定义缓存的数据结构
-export interface ActressFaceData {
-  imageMap: Array<
-    [string, { folder: string, filename: string, timestamp: number }[]]
-  >
-  timestamp: number
-}
+export type ActressFaceData = ActressFaceCacheData
 
 class ActressFaceCache extends CacheCore<ActressFaceData | ActressImageInfo> {
   constructor() {
@@ -22,21 +16,15 @@ class ActressFaceCache extends CacheCore<ActressFaceData | ActressImageInfo> {
     })
   }
 
-  /**
-   * 获取演员头像数据
-   */
+  /** 获取演员头像数据 */
   async getActressData(): Promise<ActressFaceData | null> {
     const cache = await this.get('actress_data')
     return cache ? (cache.value as ActressFaceData) : null
   }
 
-  /**
-   * 保存演员头像数据
-   */
+  /** 保存演员头像数据 */
   async saveActressData(
-    imageMap: Array<
-      [string, { folder: string, filename: string, timestamp: number }[]]
-    >,
+    imageMap: Array<[string, ActressImageEntry[]]>,
     timestamp: number,
   ): Promise<void> {
     await this.set('actress_data', {

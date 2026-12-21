@@ -2,12 +2,12 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, effectScope, h, nextTick, ref } from 'vue'
+import { actressFaceDB } from '@/adapters/movieSource/actress'
 import CloudDownloadDestination from '@/components/CloudDownload/CloudDownloadDestination'
-import { actressFaceDB } from '@/utils/actressFaceDB'
 import { userSettings } from '@/utils/userSettings'
 import { useActressAvatar, useActressAvatars } from '../useActressAvatar'
 
-vi.mock('@/utils/actressFaceDB', () => ({
+vi.mock('@/adapters/movieSource/actress', () => ({
   actressFaceDB: {
     init: vi.fn(),
     findActress: vi.fn(),

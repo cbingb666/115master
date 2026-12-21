@@ -1,4 +1,5 @@
 import type { Share } from '@115master/drive115'
+import type { NfoMovie } from '@115master/movie-source'
 import { getFilesItemId } from '@/utils/filesItem'
 
 export interface GalleryPicture {
@@ -11,15 +12,11 @@ export interface GalleryPicture {
 
 export interface GalleryRowData {
   reserveFilm?: boolean
-  actors?: { name: string, src?: string }[]
   filename?: string
-  title?: string
-  year?: string | number
-  genres?: readonly string[]
-  plot?: string
+  movie?: NfoMovie
   source?: string
+  actorPortraits?: ReadonlyMap<string, string>
   dimensions?: string
-  rating?: { name: string, value: number, max: number }
   poster?: string
   pictures?: readonly GalleryPicture[]
   incomplete?: boolean

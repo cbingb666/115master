@@ -1,7 +1,7 @@
 import { Button, FieldGroup } from '@115master/ui'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref, shallowRef, useId } from 'vue'
+import { createHostThePornDBClient } from '@/adapters/movieSource'
 import { DEFAULT_THEPORNDB_CONFIG, getEffectiveThePornDBConfig, readThePornDB, saveThePornDB } from '@/preferences/thePornDB'
-import { createThePornDBClient } from '@/utils/thePornDB'
 import { PreferenceHelp } from './PreferenceHelp'
 import { SourceApiKeyField } from './SourceApiKeyField'
 import { SourceConnectionStatus } from './SourceConnectionStatus'
@@ -57,7 +57,7 @@ export default defineComponent({
 
       const controller = new AbortController()
       connection.value = { status: 'checking', controller }
-      const result = await createThePornDBClient(draft).testConnection(controller.signal)
+      const result = await createHostThePornDBClient(draft).testConnection(controller.signal)
       if (controller.signal.aborted)
         return
       if (result === 'connected') {

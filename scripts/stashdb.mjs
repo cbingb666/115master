@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
-import { DEFAULT_STASHDB_CONFIG } from '../apps/monkey/src/preferences/stashDB.ts'
+import { DEFAULT_STASHDB_ENDPOINT } from '../packages/movie-source/src/registry/index.ts'
 import { readLocalEnv } from './local-env.mjs'
 
 const requestLimit = 64 * 1024
@@ -18,7 +18,7 @@ function readConfig() {
   if (!apiKey)
     return null
 
-  const endpoint = env.STASHDB_ENDPOINT || DEFAULT_STASHDB_CONFIG.endpoint
+  const endpoint = env.STASHDB_ENDPOINT || DEFAULT_STASHDB_ENDPOINT
   const authority = /^https?:\/\/([^/?#\\\s]+)/i.exec(endpoint)?.[1]
   if (!authority || authority.includes('@'))
     throw new Error('Invalid endpoint')
