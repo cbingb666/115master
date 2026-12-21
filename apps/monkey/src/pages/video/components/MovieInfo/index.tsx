@@ -4,6 +4,7 @@ import type { CommentPlayback } from './components/MovieComments'
 import type { DriveNfoDetailsData, NfoArtwork } from '@/adapters/movieSource'
 import type { useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
 import { getMovieAvNumber } from '@115master/movie-source'
+import { selectPrimaryMovieSource } from '@115master/movie-source/service'
 import { Empty, Image, useModalAdapter } from '@115master/ui'
 import { format } from '@115master/utils'
 import {
@@ -73,19 +74,16 @@ export default defineComponent({
     const availableSelection = computed(() => selectedLabel.value && labels.value.includes(selectedLabel.value)
       ? selectedLabel.value
       : undefined)
-    const activeLabel = computed(() => {
-      if (availableSelection.value)
-        return availableSelection.value
-      if (props.nfo)
-        return 'NFO'
-      /** 有编号时，排在前面的资料库仍需手动选择，避免仅因排序就发送指纹。 */
-      const sources = props.movieInfo.sources
-      const eager = sources.find(source => !source.lazy)
-      const first = eager ? sources.find(source => !source.lazy || source.label === 'TMDB') : sources[0]
-      if (first?.label === 'TMDB' && (first.info.error.value || first.info.state.value === null))
-        return (eager ?? sources[1] ?? first).label
-      return first?.label
-    })
+    const activeLabel = computed(() => selectPrimaryMovieSource({
+      hasNfo: Boolean(props.nfo),
+      selected: availableSelection.value,
+      sources: props.movieInfo.sources.map(source => ({
+        id: source.label,
+        lazy: source.lazy,
+        failed: Boolean(source.info.error.value),
+        empty: source.info.state.value === null,
+      })),
+    }))
     const { cloudDownload } = useCloudDownloadAction()
     const openOfflineDownload = useLockFn((url: string) => cloudDownload(undefined, undefined, url))
 

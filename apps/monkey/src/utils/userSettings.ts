@@ -3,6 +3,7 @@ import type { PlayerPreferences } from './playerPreferences'
 import type { ThemeMode } from './theme'
 import type { JavOrigins } from '@/preferences/jav'
 import type { StashDBConfig } from '@/preferences/stashDB'
+import { normalizeJavOriginsConfig } from '@115master/movie-source/service'
 import { isEqual, pick } from 'lodash'
 import { DEFAULT_JAV_ORIGINS, normalizeJavOrigin } from '@/preferences/jav'
 import { normalizeStashDBConfig } from '@/preferences/stashDB'
@@ -129,7 +130,7 @@ function normalizeSettings(value: unknown): Settings {
   if ('stashDB' in value)
     settings.stashDB = normalizeStashDBConfig(value.stashDB)
   if ('javOrigins' in value)
-    settings.javOrigins = normalizeJavOrigins(value.javOrigins)
+    settings.javOrigins = normalizeJavOriginsConfig(value.javOrigins)
   return settings
 }
 
@@ -138,16 +139,6 @@ function mergeStoredSettings(settings: Settings, stored: unknown): Settings {
   return typeof stored === 'object' && stored !== null
     ? normalizeSettings({ ...fallback, ...stored })
     : fallback
-}
-
-function normalizeJavOrigins(value: unknown): Readonly<JavOrigins> {
-  if (typeof value !== 'object' || value === null)
-    return DEFAULT_JAV_ORIGINS
-
-  return Object.freeze({
-    JavDB: normalizeJavOrigin('JavDB' in value ? value.JavDB : undefined) ?? DEFAULT_JAV_ORIGINS.JavDB,
-    JavBus: normalizeJavOrigin('JavBus' in value ? value.JavBus : undefined) ?? DEFAULT_JAV_ORIGINS.JavBus,
-  })
 }
 
 function normalizeImageClickZoom(value: unknown): ImageClickZoom {

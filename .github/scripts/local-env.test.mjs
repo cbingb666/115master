@@ -30,12 +30,20 @@ test('selects and trims requested keys without overwriting process values or exp
 test('ThePornDB reads the project key from another directory and reports missing keys without exposing values', (t) => {
   const { root, scripts, file } = fixture(t)
   copyFileSync(new URL('../../scripts/theporndb.mjs', import.meta.url), join(scripts, 'theporndb.mjs'))
-  const providerDir = join(root, 'packages/movie-source/src/providers/theporndb')
-  mkdirSync(providerDir, { recursive: true })
-  writeFileSync(join(providerDir, 'client.ts'), `
-    export class ThePornDBError extends Error {}
-    export function createThePornDBClient(key) {
-      return { testConnection: () => key === 'fake-key' ? 'connected' : 'unauthorized' }
+  const pkgDir = join(root, 'node_modules/@115master/movie-source')
+  mkdirSync(pkgDir, { recursive: true })
+  writeFileSync(join(pkgDir, 'package.json'), JSON.stringify({
+    name: '@115master/movie-source',
+    type: 'module',
+    exports: {
+      '.': './index.js',
+      './service': './service.js',
+    },
+  }))
+  writeFileSync(join(pkgDir, 'index.js'), 'export class ThePornDBError extends Error {}\n')
+  writeFileSync(join(pkgDir, 'service.js'), `
+    export function createMovieSourceClient(_id, { apiKey }) {
+      return { testConnection: () => apiKey === 'fake-key' ? 'connected' : 'unauthorized' }
     }
   `)
 

@@ -1,5 +1,6 @@
 import process from 'node:process'
-import { createThePornDBClient, ThePornDBError } from '../packages/movie-source/src/providers/theporndb/client.ts'
+import { ThePornDBError } from '@115master/movie-source'
+import { createMovieSourceClient } from '@115master/movie-source/service'
 import { readLocalEnv } from './local-env.mjs'
 
 const errors = { unauthorized: 'UNAUTHORIZED', invalid: 'UPSTREAM_INVALID', unreachable: 'UPSTREAM_UNREACHABLE' }
@@ -13,7 +14,7 @@ async function run() {
   if (!apiKey)
     return { error: 'MISSING_API_KEY' }
 
-  const client = createThePornDBClient(apiKey, fetch)
+  const client = createMovieSourceClient('ThePornDB', { apiKey }, fetch)
   const { signal } = new AbortController()
   if (!hash) {
     const status = await client.testConnection(signal)

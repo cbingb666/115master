@@ -25,6 +25,9 @@ importers:
       '@115master/movie-code':
         specifier: workspace:*
         version: link:packages/movie-code
+      '@115master/movie-source':
+        specifier: workspace:*
+        version: link:packages/movie-source
       '@changesets/changelog-github':
         specifier: ^0.5.2
         version: 0.5.2
