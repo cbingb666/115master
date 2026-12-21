@@ -24,6 +24,8 @@ export interface GalleryImage {
   load: (ctx: SourceContext) => Promise<Blob | null>
 }
 
+export const galleryPortraitLimit = 3
+
 export interface Movie {
   actors?: { name: string, portrait?: GalleryImage }[]
   source: string

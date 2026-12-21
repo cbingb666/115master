@@ -309,6 +309,13 @@
 }
 
 @container files (width >= 600px) {
+  .gallery-row:has([data-gallery-strip]) .gallery-cover {
+    align-self: stretch;
+    height: auto;
+    min-height: var(--cover-height);
+    margin-bottom: 5px;
+  }
+
   .gallery-film,
   .gallery-file {
     display: flex;

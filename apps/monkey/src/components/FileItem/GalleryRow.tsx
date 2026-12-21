@@ -10,6 +10,7 @@ import { router as applicationRouter } from '@/app/router'
 import FileRating from '@/components/FileRating/FileRating'
 import { FileTag } from '@/components/FileTag'
 import { pictureLabel, useFilmGallery } from '@/components/ImagePreviewer/useFilmGallery'
+import { galleryPortraitLimit } from '@/gallery/sources/types'
 import { useActressAvatars } from '@/hooks/useActressAvatar'
 import { I, Icon } from '@/icons'
 import { isUntranscodedVideo } from '@/transcode'
@@ -53,7 +54,7 @@ export default defineComponent({
         return /s\d+[ ._-]*e\d+|(?<![a-z\d])(?:ep?\d+|\d{1,2}x\d{1,3})|(?:第\d+季)?第\d+集/i.exec(filename.value)?.index
     })
     const { pictures, open, fail } = useFilmGallery(() => props.gallery, () => props.gallery.title || filename.value)
-    const avatars = useActressAvatars(() => props.gallery.actors?.filter(actor => !actor.src).map(actor => actor.name) ?? [])
+    const avatars = useActressAvatars(() => props.gallery.actors?.slice(0, galleryPortraitLimit).filter(actor => !actor.src).map(actor => actor.name) ?? [])
     const failedCover = shallowRef<string[]>([])
     const strip = shallowRef<HTMLElement>()
     const retrying = shallowRef(false)
@@ -313,14 +314,14 @@ export default defineComponent({
           )}
           <div class="gallery-details">
             <div class="gallery-badges">
-              {gallery.actors?.map(({ name, src }) => {
+              {gallery.actors?.map(({ name, src }, index) => {
                 const url = src || avatars.value[name]
                 return (
-                  <span key={name} title={name} class="max-w-28">
+                  <span key={`${index}-${name}`} title={name}>
                     {url && !failedCover.value.includes(url)
                       ? <img alt={name} src={url} draggable={false} class="size-6 shrink-0 rounded-full object-cover object-top" onError={() => failedCover.value = [...failedCover.value, url]} />
                       : <span class="bg-base-content/10 grid size-6 shrink-0 place-items-center rounded-full" aria-hidden="true">{Array.from(name)[0]}</span>}
-                    <span class="truncate">{name}</span>
+                    {name}
                   </span>
                 )
               })}

@@ -4,7 +4,7 @@ import type { Artwork, Movie, SourceContext } from './types'
 import { movieCode } from '@115master/utils'
 import { parseMovieCode } from '@/utils/movieCodeMatch'
 import { rating } from './local'
-import { SourceError } from './types'
+import { galleryPortraitLimit, SourceError } from './types'
 
 export function identify(filename: string) {
   const codes = new Set(movieCode.findAvNumbers(filename.replace(/\.[^.]+$/, '')).map(match => match.avNumber))
@@ -96,14 +96,15 @@ export async function onlineSource(site: GallerySite, code: string, ctx: SourceC
   const page = await read(path)
   const movie = metadata(page, site, code)
   const actors = page.querySelectorAll(db ? '.panel-block a[href^="/actors/"], .actors a' : '.star-box a, .star-name a')
-  movie.actors = [...actors].flatMap((actor) => {
+  movie.actors = []
+  for (const actor of actors) {
     const img = actor.querySelector('img')
     const name = actor.textContent.trim() || img?.getAttribute('alt')?.trim() || actor.getAttribute('title')?.trim()
     if (!name)
-      return []
+      continue
     const raw = img?.getAttribute('src')
     let portrait
-    if (raw) {
+    if (raw && movie.actors.length < galleryPortraitLimit) {
       try {
         const url = asset(raw, site, true)
         if (url)
@@ -111,8 +112,8 @@ export async function onlineSource(site: GallerySite, code: string, ctx: SourceC
       }
       catch {}
     }
-    return [{ name, portrait }]
-  }).slice(0, 3)
+    movie.actors.push({ name, portrait })
+  }
   const cover = page.querySelector(db ? 'img.video-cover' : '.bigImage img')?.getAttribute('src')
   const poster = cover ? asset(cover, site) : undefined
   const urls = new Map<string, string>()

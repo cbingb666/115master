@@ -152,6 +152,25 @@ function detail(urls: string[], extra = '') {
 }
 
 const images = 'https://img.example.test'
+
+it('本地 NFO 和在线资料都保留七位演员，只加载前三位有效演员的头像', async () => {
+  const names = ['林夏', '陈远', '沈青', '周遥', '李川', '温宁', '韩雪']
+  const actors = names.map(name => `<actor><name>${name}</name><thumb>${name}.jpg</thumb></actor>`).join('')
+  const nfo = local(`<movie><actor/><title>远星</title>${actors}</movie>`, [
+    file('4', 'ABC-123.1080p-fanart.jpg'),
+    ...names.map((name, i) => file(String(5 + i), `${name}.jpg`)),
+  ])
+  const online = setup({ online: true, sites: [db] })
+  const links = names.map((name, i) => `<a><img alt="${name}" src="${images}/${i}.jpg"></a>`).join('')
+  online.read.mockResolvedValueOnce(search(hit)).mockResolvedValueOnce(detail([], `<div class="actors"><a></a>${links}</div>`))
+  for (const { source, ctx } of [nfo, online]) {
+    const result = await source.resolve(video, ctx)
+    expect(result.meta.movie?.actors?.map(actor => actor.name)).toEqual(names)
+    expect(result.portraits).toHaveLength(3)
+    expect(result.meta.movie?.actors?.filter(actor => actor.portrait).map(actor => actor.name)).toEqual(['林夏', '陈远', '沈青'])
+  }
+})
+
 it.each([0, 2, 7])('索引 %i 处混入头像，保留原顺序和完整图集', async (index) => {
   const { source, read, ctx } = setup({ online: true })
   const stills = ['b', 'a', 'c', 'd', 'e', 'f', 'g'].map(name => `${images}/${name}.jpg`)

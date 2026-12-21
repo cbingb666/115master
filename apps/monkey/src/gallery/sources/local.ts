@@ -4,7 +4,7 @@ import type { Artwork, Movie, SourceContext } from './types'
 import { movieCode } from '@115master/utils'
 import { parseMovieCode } from '@/utils/movieCodeMatch'
 import { localArtworkName } from '@/utils/nfoArtwork'
-import { SourceError } from './types'
+import { galleryPortraitLimit, SourceError } from './types'
 
 type File = Share.Entity.FileItem
 
@@ -131,18 +131,20 @@ export async function localSource(video: File, files: File[], ctx: SourceContext
     add(named(file.n.toLowerCase()))
   const movie = root && localMovie(root)
   if (movie && root) {
-    movie.actors = [...root.querySelectorAll(':scope > actor')].flatMap((node) => {
+    movie.actors = []
+    for (const node of root.querySelectorAll(':scope > actor')) {
       const name = node.querySelector('name')?.textContent.trim()
       if (!name)
-        return []
+        continue
       const thumb = node.querySelector('thumb')
       const filename = thumb && localArtworkName(thumb.textContent.trim())
       const matches = filename && byName.get(filename.toLowerCase())
       const file = matches && matches.length === 1 ? matches[0] : undefined
       if (file)
         stills.delete(key(file))
-      return [{ name, portrait: file && io.image('NFO', file.fid, 'poster', file) }]
-    }).slice(0, 3)
+      const portrait = file && movie.actors.length < galleryPortraitLimit ? io.image('NFO', file.fid, 'poster', file) : undefined
+      movie.actors.push({ name, portrait })
+    }
   }
   return {
     movie,

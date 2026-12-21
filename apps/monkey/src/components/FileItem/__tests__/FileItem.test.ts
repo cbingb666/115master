@@ -779,6 +779,16 @@ describe('长廊', () => {
     expect(file?.querySelector('[data-file-rating]')?.getAttribute('aria-label')).toContain('4 星')
   })
 
+  it('七位演员均显示姓名，只有前三位缺少头像时查询头像库', async () => {
+    userSettings.value.showDriveActressAvatar = true
+    const actors = ['林夏', '陈远', '沈青', '周遥', '李川', '温宁', '韩雪'].map((name, i) => ({ name, src: i === 0 ? portrait : undefined }))
+    const root = mountItem({ viewType: 'gallery', data, gallery: { actors } })
+    const film = root.querySelector('[aria-label="影片信息"]')
+    for (const { name } of actors)
+      expect(film?.textContent).toContain(name)
+    await vi.waitFor(() => expect(vi.mocked(actressFaceDB.findActress).mock.calls).toEqual([['陈远'], ['沈青']]))
+  })
+
   it('没有影片资料时只展示文件信息', () => {
     const root = mountItem({ viewType: 'gallery', data })
     expect(root.querySelector('[aria-label="影片信息"]')).toBeNull()
