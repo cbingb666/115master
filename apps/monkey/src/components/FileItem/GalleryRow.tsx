@@ -1,7 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { PropType, SlotsType, VNodeChild } from 'vue'
 import type { GalleryPicture, GalleryRowData } from './gallery'
-import { Button, FileName } from '@115master/ui'
+import { Button, Dialog, FileName } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useTimeout, useTimeoutFn } from '@vueuse/core'
 import { computed, defineComponent, inject, nextTick, shallowRef, watch } from 'vue'
@@ -15,6 +15,7 @@ import { useActressAvatars } from '@/hooks/useActressAvatar'
 import { I, Icon } from '@/icons'
 import { isUntranscodedVideo } from '@/transcode'
 import { normalizeFileScore } from '@/utils/fileScore'
+import { getFilesItemId } from '@/utils/filesItem'
 import FileKindIcon from './FileKindIcon'
 import FileVideoProgress from './FileVideoProgress'
 import { galleryBaseName } from './gallery'
@@ -78,19 +79,27 @@ export default defineComponent({
         })
       }
     })
-    watch(() => props.gallery.signal, () => {
+    const detailsOpen = shallowRef(false)
+    const remaining = shallowRef(0)
+    watch([() => props.gallery.signal, () => getFilesItemId(props.data)], () => {
+      detailsOpen.value = false
       endPress()
       retryPrefix.value = undefined
     })
-    const coolingDown = shallowRef(false)
-    watch(() => props.gallery.retryAt, (deadline, _, cleanup) => {
-      const delay = (deadline ?? 0) - Date.now()
-      coolingDown.value = delay > 0
-      if (delay > 0) {
-        const timer = setTimeout(() => coolingDown.value = false, delay)
-        cleanup(() => clearTimeout(timer))
+    watch([detailsOpen, () => props.gallery.retryAt], ([open, deadline], _, cleanup) => {
+      remaining.value = 0
+      if (!open || !deadline)
+        return
+      let timer: ReturnType<typeof setTimeout>
+      function tick() {
+        const delay = deadline! - Date.now()
+        remaining.value = Math.max(0, Math.ceil(delay / 1000))
+        if (delay > 0)
+          timer = setTimeout(tick, Math.min(1000, delay))
       }
-    }, { immediate: true })
+      tick()
+      cleanup(() => clearTimeout(timer))
+    }, { flush: 'sync' })
     const cover = computed(() => {
       const ready = pictures.value.slice(0, 5).filter(picture => picture.src && !failedCover.value.includes(picture.src))
       return [props.actressUrl, props.data.u, props.gallery.poster].find(url => url && !failedCover.value.includes(url))
@@ -175,11 +184,13 @@ export default defineComponent({
     }
 
     async function retry(event: MouseEvent) {
-      if (!finishClick(event) || coolingDown.value)
+      event.stopPropagation()
+      if (!detailsOpen.value || !props.gallery.onRetry || (props.gallery.retryAt ?? 0) > Date.now()
+        || props.gallery.signal?.aborted || retryPrefix.value !== undefined) {
         return
+      }
+      detailsOpen.value = false
       holdRetry()
-      if (retryPrefix.value !== undefined)
-        return
       /** 补图占位会让图带重新吸附，保留当前滚动位置。 */
       const element = strip.value
       const left = element?.scrollLeft
@@ -224,19 +235,23 @@ export default defineComponent({
       )
     }
 
+    function resetHint() {
+      if (remaining.value)
+        return `请等待 ${remaining.value} 秒后再重置。`
+      if (props.gallery.onRetry)
+        return '重置只会重新获取当前文件失败的资料或预览，保留已加载的图片。'
+      return props.gallery.loading ? '预览仍在加载，请稍候。' : '当前无法重置，请检查访问权限后刷新页面。'
+    }
+
     function warning() {
-      const { gallery, selectMode } = props
+      const { gallery } = props
       const busy = retryPrefix.value !== undefined
-      const canRetry = !selectMode && (busy || (gallery.onRetry && !gallery.loading))
-      if (!canRetry && !gallery.message)
+      if (!busy && !gallery.onRetry && !gallery.message)
         return
-      const icon = <Icon name={I.STATUS_ERROR} size="sm" aria-hidden="true" />
-      const action = busy ? '正在重试' : coolingDown.value ? '请稍后重试' : '重试'
-      const label = [gallery.message, canRetry && action].filter(Boolean).join('，')
+      const label = busy ? '正在重试' : [gallery.message, '查看错误详情'].filter(Boolean).join('，')
       return (
         <div
           class="gallery-warning text-warning"
-          title={coolingDown.value ? label : undefined}
           onPointerdown={(event) => {
             event.stopPropagation()
             startPress(event)
@@ -248,24 +263,42 @@ export default defineComponent({
           onMousedown={event => event.stopPropagation()}
           onClick={event => event.stopPropagation()}
         >
-          {canRetry
-            ? (
-                <Button
-                  data-gallery-control="retry"
-                  variant="ghost"
-                  size="sm"
-                  shape="circle"
-                  class="aria-disabled:cursor-wait aria-disabled:opacity-50 pointer-coarse:size-11"
-                  disabled={coolingDown.value}
-                  aria-disabled={busy || coolingDown.value}
-                  title={label}
-                  aria-label={label}
-                  onClick={retry}
-                >
-                  {icon}
-                </Button>
-              )
-            : <span role="img" title={label} aria-label={label}>{icon}</span>}
+          <Button
+            data-gallery-control="retry"
+            variant="ghost"
+            size="sm"
+            shape="circle"
+            class="aria-disabled:cursor-wait aria-disabled:opacity-50 pointer-coarse:size-11"
+            aria-disabled={busy}
+            title={label}
+            aria-label={label}
+            aria-haspopup="dialog"
+            onClick={(event) => {
+              if (finishClick(event) && !busy)
+                detailsOpen.value = true
+            }}
+          >
+            <Icon name={I.STATUS_ERROR} size="sm" aria-hidden="true" />
+          </Button>
+          {detailsOpen.value && (
+            <Dialog open title="长廊错误详情" size="sm" onUpdate:open={open => detailsOpen.value = open}>
+              {{
+                default: () => (
+                  <div class="flex flex-col gap-3 text-sm">
+                    <p class="font-medium">{gallery.message}</p>
+                    {gallery.detail && <p class="wrap-anywhere">{gallery.detail}</p>}
+                    <p class="ui-text-muted">{resetHint()}</p>
+                  </div>
+                ),
+                actions: () => (
+                  <>
+                    <Button variant="ghost" onClick={() => detailsOpen.value = false}>取消</Button>
+                    <Button data-gallery-reset="" color="primary" disabled={!gallery.onRetry || !!remaining.value || busy} onClick={retry}>重置</Button>
+                  </>
+                ),
+              }}
+            </Dialog>
+          )}
         </div>
       )
     }

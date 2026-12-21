@@ -48,14 +48,6 @@
   align-self: start;
 }
 
-.gallery-warning [role='img'] {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  cursor: help;
-}
-
 .gallery-row > :has(> [data-gallery-control='more']) {
   grid-area: 1 / 6;
   align-self: start;

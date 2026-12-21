@@ -48,6 +48,7 @@ export interface GalleryMeta {
   movie?: Movie
   stills: GalleryImage[]
   retryAt?: number
+  detail?: string
 }
 
 export interface GalleryResult extends Artwork {
@@ -71,7 +72,7 @@ export interface SourceOptions {
 }
 
 export class SourceError extends Error {
-  constructor(readonly status: Exclude<GalleryMeta['status'], 'ready'>, readonly retryAt?: number) {
+  constructor(readonly status: Exclude<GalleryMeta['status'], 'ready'>, readonly retryAt?: number, readonly reason?: string) {
     super(status)
   }
 }

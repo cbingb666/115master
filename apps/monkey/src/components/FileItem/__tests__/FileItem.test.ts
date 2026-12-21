@@ -163,6 +163,13 @@ function mountRecent(gallery?: GalleryRowData) {
 }
 
 beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+    this.dispatchEvent(new Event('close'))
+  }
   vi.mocked(useSmartVideoCover).mockReturnValue({
     videoCover: { state: [], error: undefined, isReady: false, isLoading: false },
     retry: vi.fn(),

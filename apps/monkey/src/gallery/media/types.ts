@@ -10,6 +10,7 @@ export interface GalleryContext {
 }
 
 export interface GalleryImage {
+  source?: string
   id: string
   load: (context: GalleryContext) => Promise<Blob | Uint8Array | null>
 }
@@ -60,6 +61,7 @@ export interface GalleryState<Meta> {
   bad: ReadonlySet<string>
   status: 'loading' | 'done' | 'failed' | 'unavailable'
   videoFailure?: boolean
+  detail?: string
   retryable: boolean
   retryAt?: number
 }

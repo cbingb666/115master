@@ -1,6 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { Artwork, GalleryResult, Movie, SourceContext, SourceOptions } from './types'
 import { getFilesItemParent } from '@/utils/filesItem'
+import { failureReason } from '../failure'
 import { createDirectory } from './directory'
 import { createIO, sourceClock } from './io'
 import { localSource } from './local'
@@ -10,6 +11,7 @@ import { SourceError } from './types'
 export type { GalleryImage, GalleryMeta, GalleryRead, GalleryRequest, GalleryResult, SourceContext, SourceOptions } from './types'
 
 interface Row {
+  stage?: string
   deadline: number
   resolved?: Artwork
   local?: Artwork
@@ -32,13 +34,25 @@ function merge(local?: Movie, remote?: Movie): Movie | undefined {
   }
 }
 
-function result(art: Artwork, failure?: SourceError): GalleryResult {
+function failureDetail(stage: string, failure: SourceError) {
+  if (failure.reason)
+    return failure.reason
+  if (failure.retryAt)
+    return '请求过于频繁，正在等待恢复'
+  if (failure.status === 'ambiguous')
+    return stage === 'NFO' ? '同名资料存在冲突，无法确认对应文件' : '无法确认唯一匹配的影片编号'
+  if (failure.status === 'incomplete')
+    return stage === 'NFO' ? '目录或本地资料不完整，无法确认对应文件' : '返回的影片资料不完整'
+  return '资料不可用，无法确认返回内容是否符合要求'
+}
+
+function result(art: Artwork, failure?: SourceError, stage = 'NFO'): GalleryResult {
   const status = failure?.status ?? 'ready'
   return {
-    meta: { status, movie: art.movie, stills: art.stills, retryAt: failure?.retryAt },
+    meta: { status, detail: failure ? `${stage} · ${failureDetail(stage, failure)}` : undefined, movie: art.movie, stills: art.stills, retryAt: failure?.retryAt },
     portraits: art.movie?.actors?.flatMap(actor => actor.portrait ?? []),
     confirmed: !failure,
-    status: status === 'unavailable' ? status : undefined,
+    status: failure ? 'unavailable' : undefined,
     stills: art.stills,
     poster: art.poster,
   }
@@ -75,6 +89,7 @@ export function createGallerySources(options: SourceOptions) {
 
   async function lookup(video: Share.Entity.FileItem, ctx: SourceContext, row: Row) {
     if (preferences.nfo && !row.local) {
+      row.stage = 'NFO'
       const files = await directory.get(ctx)
       ctx.signal.throwIfAborted()
       /** 播放历史缺少文件更新时间。只接受父目录中标识与播放码都吻合的当前文件。 */
@@ -90,12 +105,14 @@ export function createGallerySources(options: SourceOptions) {
     const local = available(row.local ?? { stills: [] }, ctx.bad)
     if (local.stills.length || !preferences.online)
       return local
+    row.stage = '文件名'
     const code = identify(video.n)
     if (!code)
       return local
     let first: Artwork | undefined
     for (const site of preferences.sites) {
       ctx.signal.throwIfAborted()
+      row.stage = site.name
       let cached = row.online.get(site.name)
       if (!cached) {
         cached = await onlineSource(site, code, ctx, io)
@@ -130,7 +147,7 @@ export function createGallerySources(options: SourceOptions) {
       row.failure = undefined
     }
     if (row.failure)
-      return result(available(row.local ?? { stills: [] }, ctx.bad), row.failure)
+      return result(available(row.local ?? { stills: [] }, ctx.bad), row.failure, row.stage)
     const promise = clock.within(row.deadline, signal, active => lookup(video, { ...ctx, signal: active }, row))
       .then((art) => {
         signal.throwIfAborted()
@@ -139,8 +156,8 @@ export function createGallerySources(options: SourceOptions) {
       })
       .catch((cause: unknown) => {
         signal.throwIfAborted()
-        row.failure = cause instanceof SourceError ? cause : new SourceError('unavailable')
-        return result(available(row.local ?? { stills: [] }, ctx.bad), row.failure)
+        row.failure = cause instanceof SourceError ? cause : new SourceError('unavailable', undefined, failureReason(cause))
+        return result(available(row.local ?? { stills: [] }, ctx.bad), row.failure, row.stage)
       })
       .finally(() => {
         if (row.pending?.signal === signal)

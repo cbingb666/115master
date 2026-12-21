@@ -25,6 +25,7 @@ export interface GalleryRowData {
   incomplete?: boolean
   loading?: number
   message?: string
+  detail?: string
   onRetry?: () => void | Promise<void>
   retryAt?: number
   onPictureError?: (id: string) => void

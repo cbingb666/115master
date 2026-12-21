@@ -119,8 +119,8 @@ function message(state: State) {
   if (state.videoFailure)
     return state.items.length ? '部分截帧失败' : '视频预览失败'
   switch (state.meta?.status) {
-    case 'incomplete': return '目录尚未查全'
-    case 'ambiguous': return '同名资料，无法确认'
+    case 'incomplete': return state.meta.detail ? '资料不完整' : '目录尚未查全'
+    case 'ambiguous': return '无法确认资料匹配'
     case 'unavailable': return '资料暂时不可用'
   }
   switch (state.status) {
@@ -238,15 +238,17 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
     const state = enabled.value ? states.get(id) : undefined
     return {
       filename: names.value.get(id),
-      reserveFilm: file.fc === 1 && file.iv === 1 && canResolveFilm(getFilesItemParent(file)),
+      reserveFilm: file.fc === 1 && file.iv === 1 && canResolveFilm(getFilesItemParent(file))
+        && (!state || (state.status === 'loading' && !state.meta) || !!state.meta?.movie),
       ...state?.meta?.movie,
       actors: state?.meta?.movie?.actors?.map(({ name, portrait }) => ({ name, src: portrait && state.portraits?.get(portrait.id) })),
       poster: state?.poster,
       pictures: state && pictures(state),
       message: state && message(state),
+      detail: [state?.meta?.detail, state?.detail].filter(Boolean).join('。'),
       loading: state?.status === 'loading' ? 5 - state.items.length : 0,
       onRetry: state?.retryable ? () => scheduler.retry(id) : undefined,
-      retryAt: state?.retryable ? state.retryAt : undefined,
+      retryAt: state?.retryAt,
       onViewerChange: open => filmOpen.value = open,
       onPictureError: picture => scheduler.rejectPicture(id, picture),
       isPreviewPaused,

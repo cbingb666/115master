@@ -71,8 +71,14 @@ export function createDirectory({ cid, snapshot }: SourceOptions, io: SourceIO, 
     if (complete)
       return complete
     if (!pending) {
-      if (failure && (!ctx.retry || (failure instanceof SourceError && failure.status === 'incomplete')))
-        throw failure
+      if (failure) {
+        if (!ctx.retry)
+          throw failure
+        items.clear()
+        remaining = 5
+        total = snapshot?.total
+        failure = undefined
+      }
       if (deadline === undefined || ctx.retry)
         deadline = clock.now() + 10000
       const controller = new AbortController()

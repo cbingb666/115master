@@ -5,6 +5,7 @@ import type { VideoCoverRaw } from '@/hooks/useVideoCover'
 import { Core } from '@115master/drive115'
 import { getVideoCoversFromCache, saveVideoCover } from '@/hooks/useVideoCover/cache'
 import { getCoverCacheGeneration } from '@/hooks/useVideoCover/memory'
+import { failureReason } from '../failure'
 import { fingerprint, frameRequests, NoTranscode, openFrames } from './frames'
 import { loadImage } from './images'
 import { GalleryReadError } from './read'
@@ -30,7 +31,8 @@ export class PreviewRow<Meta> {
   turns = 0
   checkedCache = false
   items: Picture[] = []
-  private imageFailure = false
+  private imageFailure?: string
+  private videoDetail?: string
   private videoFailure = false
   private firstError?: { error: unknown }
   private retryAt?: number
@@ -56,6 +58,7 @@ export class PreviewRow<Meta> {
       bad: new Set(this.bad),
       status,
       videoFailure: this.videoFailure,
+      detail: [this.imageFailure, this.videoDetail].filter(Boolean).join('。'),
       retryable: status === 'failed',
       retryAt: this.retryAt,
     }
@@ -114,7 +117,8 @@ export class PreviewRow<Meta> {
       return false
     this.retryAt = undefined
     this.retried = true
-    this.imageFailure = false
+    this.imageFailure = undefined
+    this.videoDetail = undefined
     this.videoFailure = false
     this.status = 'loading'
     if (this.failed.length) {
@@ -256,6 +260,7 @@ export class PreviewRow<Meta> {
       return
     }
     this.videoFailure = !!this.input.pickCode
+    this.videoDetail = `视频预览 · ${failureReason(error)}`
     const blocked = error instanceof Core.Drive115Error && (error.action === 'relogin' || error.action === 'verify')
     const limited = error instanceof Core.Drive115Error && error.code === Core.Drive115ErrorCode.RateLimited
     const deadline = limited ? Date.now() + Math.max(60000, error.retryAfterMs ?? 0) : retryDeadline(error)
@@ -312,10 +317,10 @@ export class PreviewRow<Meta> {
     }
     catch (error) {
       ctx.signal.throwIfAborted()
-      if (!this.input.pickCode)
-        throw error
-      this.imageFailure = true
-      this.retryAt = retryDeadline(error)
+      this.imageFailure = `${image.source ?? '预览'}配图 · ${failureReason(error)}`
+      const deadline = retryDeadline(error)
+      if (deadline)
+        this.retryAt = Math.max(this.retryAt ?? 0, deadline)
       return null
     }
   }
@@ -360,6 +365,7 @@ export class PreviewRow<Meta> {
         ctx.signal.throwIfAborted()
         if (error instanceof GalleryReadError && (error.code === 'cache' || error.code === 'unsafe' || [401, 403, 429].includes(error.status ?? 0)))
           throw error
+        this.videoDetail = `视频截帧 · ${failureReason(error)}`
         this.failed.push(target)
       }
       this.targets?.shift()
@@ -370,7 +376,7 @@ export class PreviewRow<Meta> {
 
   private finish() {
     this.videoFailure = this.failed.length > 0
-    this.status = this.videoFailure || this.imageFailure || this.source?.status === 'unavailable' ? 'failed' : 'done'
+    this.status = this.videoFailure || !!this.imageFailure || this.source?.status === 'unavailable' ? 'failed' : 'done'
   }
 
   private add(picture: Omit<Picture, 'url'>, blob: Blob) {
