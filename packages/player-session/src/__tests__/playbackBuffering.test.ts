@@ -182,3 +182,45 @@ it('跳回较早位置后旧时钟未动，重试从新目标恢复', async () =
   await session.retry()
   expect(drivers[1].adapter.load).toHaveBeenCalledWith(low.url, 12, true)
 })
+
+it.each(['切换中', '恢复后', '恢复后保持开启'])('%s发生明确错误仍能使用剩余原画内核', async (phase) => {
+  const { drivers, preferences, session, configureNextDriver } = setup({ autoPlay: true, sources: [original] })
+  await advance(0)
+  if (phase === '切换中')
+    configureNextDriver.mockImplementationOnce(({ adapter }) => adapter.load.mockReturnValueOnce(deferred().promise))
+  await advance(15000)
+  const mp4 = drivers[1]
+  if (phase !== '切换中') {
+    mp4.adapter.currentTime.value = 45
+    await advance(500)
+    await session.playerCore.value!.pause()
+  }
+  if (phase !== '恢复后保持开启')
+    preferences.autoSwitchOnBuffering.value = false
+  await advance(15000)
+  expect(drivers).toHaveLength(2)
+  mp4.events.emit(EVENTS.ERROR, new Error('解码失败'))
+  await advance(0)
+  expect(drivers.map(driver => driver.adapter.type)).toEqual([PlayerCoreType.AvPlayer, PlayerCoreType.Mp4, PlayerCoreType.Native])
+  expect(drivers[2].adapter.load).toHaveBeenCalledWith(original.url, phase === '切换中' ? 5 : 45, phase === '切换中')
+  drivers[2].events.emit(EVENTS.ERROR, new Error('原生解码失败'))
+  await advance(0)
+  expect(session.canRetry.value).toBe(true)
+  expect(drivers).toHaveLength(3)
+})
+
+it('小窗拖动期间不切换，松手从最后的目标开始重新计时', async () => {
+  const { session, drivers } = setup({ autoPlay: true })
+  await advance(0)
+  drivers[0].adapter.currentTime.value = 8
+  await advance(9500)
+  session.scrubbing.value = true
+  await advance(13000)
+  expect(drivers).toHaveLength(1)
+  await session.playerCore.value!.seek(3)
+  session.scrubbing.value = false
+  await advance(9999)
+  expect(drivers).toHaveLength(1)
+  await advance(1)
+  expect(drivers[1].adapter.load).toHaveBeenCalledWith(original.url, 3, true)
+})

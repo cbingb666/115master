@@ -90,6 +90,7 @@ function mount(options: boolean | { withMain?: boolean, withFeedback?: boolean, 
     },
     rootEmit: vi.fn(),
     source: {
+      scrubbing: ref(false),
       current: ref(null),
       list: sources,
       recovery: shallowRef(undefined),
@@ -601,4 +602,33 @@ it('画中画内快捷键寻址遵循 300ms 缓冲延迟，切集冷启动 0ms �
   ctx.rootProps.mediaId = 'media-2'
   await nextTick()
   expect(target.querySelector(buffering)).not.toBeNull()
+})
+
+it.each(['pointerup', 'pointercancel', 'lostpointercapture', '离开小窗'])('小窗拖动只暂停缓冲检测，%s 后释放并保留播放意图', async (end) => {
+  const { slider, ctx, core, showPip } = mount()
+  Object.defineProperty(slider, 'setPointerCapture', { value: vi.fn() })
+  vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 16))
+  function pointer(type: string, clientX: number) {
+    const event = new MouseEvent(type, { bubbles: true, clientX })
+    Object.defineProperty(event, 'pointerId', { value: 3 })
+    slider.dispatchEvent(event)
+  }
+  pointer('pointerdown', 30)
+  pointer('pointermove', 60)
+  vi.advanceTimersByTime(13000)
+  expect(ctx.source.scrubbing.value).toBe(true)
+  if (end === '离开小窗') {
+    showPip.value = false
+    await nextTick()
+  }
+  else {
+    pointer(end, 65)
+  }
+  expect(ctx.source.scrubbing.value).toBe(false)
+  if (end === 'pointerup')
+    expect(core.seek).toHaveBeenCalledWith(65)
+  else
+    expect(core.seek).not.toHaveBeenCalled()
+  expect(core.play).not.toHaveBeenCalled()
+  expect(core.pause).not.toHaveBeenCalled()
 })
