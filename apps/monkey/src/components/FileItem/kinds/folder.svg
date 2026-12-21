@@ -4,7 +4,7 @@
   <stop offset=".65" stop-color="#1888ff"/>
   <stop offset="1" stop-color="#0871e8"/>
   </linearGradient>
-  <path fill="#208aff" d="M8 27Q8 18 18 18H38Q42 18 48 24L53 28H93Q104 28 104 39V82Q104 98 90 98H22Q8 98 8 83Z"/>
+  <path fill="#208aff" d="M8 48V32A10 10 0 0 1 18 22H38C45 22 47 28 56 28H94A10 10 0 0 1 104 38V48Z"/>
   <rect x="15" y="33" width="82" height="28" rx="5" fill="#b9e1ff" transform="rotate(-4 56 47)"/>
-  <rect x="8" y="39" width="96" height="60" rx="14" fill="url(#fg-folder)"/>
+  <rect x="8" y="38" width="96" height="57" rx="10" fill="url(#fg-folder)"/>
 </svg>
