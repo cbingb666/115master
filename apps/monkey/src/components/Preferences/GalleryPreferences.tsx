@@ -54,7 +54,7 @@ export default defineComponent({
               checked={index >= 0}
               onChange={() => {
                 if (index < 0)
-                  selected.push(site)
+                  draft.value.sites = settings.available.filter(item => item === site || selected.some(saved => saved.name === item.name))
                 else
                   selected.splice(index, 1)
                 feedback.value = ''

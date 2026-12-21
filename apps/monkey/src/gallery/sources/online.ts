@@ -93,7 +93,13 @@ export async function onlineSource(site: GallerySite, code: string, ctx: SourceC
   const path = db ? detailPath(await read(`/search?q=${encodeURIComponent(code)}`), code) : `/${encodeURIComponent(code)}`
   if (!path)
     return { stills: [] }
-  const page = await read(path)
+  const page = await read(path).catch((error: unknown) => {
+    if (!db && error instanceof Error && 'status' in error && error.status === 404)
+      return
+    throw error
+  })
+  if (!page || (!db && page.querySelector('.error-page')))
+    return { stills: [] }
   const movie = metadata(page, site, code)
   const actors = page.querySelectorAll(db ? '.panel-block a[href^="/actors/"], .actors a' : '.star-box a, .star-name a')
   movie.actors = []

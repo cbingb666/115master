@@ -104,7 +104,7 @@ export function createGallerySources(options: SourceOptions) {
       }
       const art = available(cached, ctx.bad)
       const combined = { movie: merge(local.movie, art.movie), poster: local.poster ?? art.poster, stills: art.stills }
-      if (art.stills.length)
+      if (art.stills.length || (site.name === 'JavBus' && art.movie))
         return combined
       if (!first && art.movie)
         first = combined

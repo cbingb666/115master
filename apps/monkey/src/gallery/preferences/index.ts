@@ -3,7 +3,7 @@ import { isEqual } from 'lodash'
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { historyAccount, historySessionSignal } from '@/pages/video/data/historyAccount'
-import { normalizeJavOrigin } from '@/preferences/jav'
+import { DEFAULT_JAV_ORIGINS, normalizeJavOrigin } from '@/preferences/jav'
 import { useUserAqStore } from '@/store/userAq'
 import { userSettings } from '@/utils/userSettings'
 
@@ -41,7 +41,7 @@ function key(uid: string) {
 
 function configuredSites(): GallerySite[] {
   const origins = userSettings.value.javOrigins
-  return (['JavDB', 'JavBus'] as const).map((name) => {
+  return (['JavBus', 'JavDB'] as const).map((name) => {
     const origin = origins[name]
     return { name, origin, images: name === 'JavDB' ? [origin, 'https://c0.jdbstatic.com'] : [origin] }
   })
@@ -71,8 +71,15 @@ function load(uid: string | undefined, available: GallerySite[]) {
   if (uid) {
     try {
       const stored = JSON.parse(localStorage.getItem(key(uid)) ?? 'null')
-      if (isEqual(stored?.policy, policy))
-        return normalize(stored.preferences, available)
+      if (isEqual(stored?.policy, policy)) {
+        const preferences = normalize(stored.preferences, available)
+        // 旧版没有排序标记，只迁移两个默认站点都获准且沿用旧顺序的配置。
+        if (!stored.orderVersion && isEqual(preferences.sites, [...available].reverse())
+          && available.every(site => site.origin === DEFAULT_JAV_ORIGINS[site.name])) {
+          preferences.sites.reverse()
+        }
+        return preferences
+      }
     }
     catch {}
   }
@@ -136,7 +143,7 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
       return false
     const preferences = normalize(draft, available.value)
     try {
-      localStorage.setItem(key(uid.value), JSON.stringify({ policy, preferences }))
+      localStorage.setItem(key(uid.value), JSON.stringify({ policy, preferences, orderVersion: 1 }))
     }
     catch {
       return false
