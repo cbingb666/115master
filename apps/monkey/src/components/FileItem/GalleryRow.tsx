@@ -98,13 +98,14 @@ export default defineComponent({
         || ready.find(picture => picture.seconds !== undefined)?.src || ready[0]?.src
     })
     const mainImage = shallowRef<HTMLImageElement>()
+    const avatarCanvas = shallowRef<HTMLCanvasElement>()
     const scene = shallowRef<ReturnType<typeof galleryScene>>()
     watch(mainImage, (image, _, cleanup) => {
       scene.value = undefined
       if (!image)
         return
       const paint = () => {
-        scene.value = galleryScene(image, cover.value === props.actressUrl)
+        scene.value = galleryScene(image, avatarCanvas.value)
       }
       if (image.complete) {
         paint()
@@ -423,8 +424,12 @@ export default defineComponent({
       const untranscoded = !props.history && data.vdi === 0 && isUntranscodedVideo(data) && !pictures.value.some(item => item.seconds !== undefined)
       return (
         <>
-          {scene.value
-            ? <span aria-hidden="true" class={['gallery-scene', avatar ? 'gallery-avatar-glow' : 'gallery-art-glow']} style={scene.value} />
+          {avatar || scene.value
+            ? (
+                <span aria-hidden="true" class={['gallery-scene', avatar ? 'gallery-avatar-glow' : 'gallery-art-glow']} style={scene.value}>
+                  {avatar && <canvas key={src} ref={avatarCanvas} hidden={!!scene.value} />}
+                </span>
+              )
             : <span aria-hidden="true" class="gallery-scene gallery-icon-glow" style={{ color: iconGlow[fileKind(data)] }} />}
           {slots.cover(avatar
             ? <img key={src} ref={mainImage} src={src} alt={data.n} class="aspect-square h-full max-w-full rounded-full object-cover object-top" draggable={false} onError={() => failedCover.value = [...failedCover.value, src]} />

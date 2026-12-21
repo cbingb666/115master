@@ -31,10 +31,6 @@
   animation-play-state: paused;
 }
 
-.gallery-row[data-stripe='even']:not(:hover) {
-  background-color: color-mix(in srgb, var(--color-base-content) 3%, transparent);
-}
-
 .gallery-warning {
   grid-area: 1 / 5;
   align-self: start;
@@ -90,46 +86,51 @@
 
 .gallery-art-glow {
   background:
-    radial-gradient(ellipse 37% 134% at 5% 0%, color-mix(in srgb, var(--top-left) 60%, transparent), transparent),
-    radial-gradient(ellipse 43% 116% at 15% 105%, color-mix(in srgb, var(--bottom-left) 73%, transparent), transparent),
-    radial-gradient(ellipse 45% 125% at 100% 0%, color-mix(in srgb, var(--top-right) 54%, transparent), transparent),
     radial-gradient(
-      ellipse 52% 114% at 92% 110%,
-      color-mix(in srgb, var(--bottom-right) 69%, transparent),
+      ellipse 30% 88% at var(--center) 22%,
+      color-mix(in srgb, var(--top-left) 38%, transparent),
       transparent
     ),
-    linear-gradient(
-      108deg,
-      color-mix(in srgb, var(--top-left) 28%, transparent),
-      color-mix(in srgb, var(--bottom-right) 33%, transparent)
-    );
-  mask-image: linear-gradient(90deg, #000e 16%, #0002 37%, #0001 50%, #0003 64%, #000a 95%);
+    radial-gradient(ellipse 36% 101% at 20% 105%, color-mix(in srgb, var(--bottom-left) 55%, transparent), transparent),
+    radial-gradient(ellipse 61% 83% at 70% 124%, color-mix(in srgb, var(--bottom-right) 35%, transparent), transparent),
+    linear-gradient(0deg, color-mix(in srgb, var(--top-right) 8%, transparent), transparent 60%);
 }
 
 .gallery-avatar-glow {
   background:
     radial-gradient(
-      ellipse 24% 115% at var(--center) 4%,
-      color-mix(in srgb, var(--top-left) 49%, transparent),
+      ellipse 19% 117% at var(--center) 10%,
+      color-mix(in srgb, var(--top-left) 55%, transparent),
       transparent
     ),
     radial-gradient(
-      ellipse 27% 106% at var(--center) 102%,
-      color-mix(in srgb, var(--bottom-left) 56%, transparent),
+      ellipse 24% 95% at var(--center) 96%,
+      color-mix(in srgb, var(--bottom-left) 62%, transparent),
       transparent
     ),
-    radial-gradient(
-      ellipse 73% 145% at var(--center) 82%,
-      color-mix(in srgb, var(--bottom-right) 26%, transparent),
-      transparent
-    ),
-    linear-gradient(112deg, color-mix(in srgb, var(--top-right) 22%, transparent), transparent);
-  mask-image: linear-gradient(90deg, black 15%, #0006 39%, #0009 74%, #0005);
+    radial-gradient(ellipse 62% 119% at 40% 89%, color-mix(in srgb, var(--top-right) 29%, transparent), transparent),
+    linear-gradient(110deg, color-mix(in srgb, var(--bottom-right) 23%, transparent), transparent);
+  mask-image: linear-gradient(90deg, black 15%, transparent 57%);
+}
+
+.gallery-avatar-glow:has(canvas:not([hidden])) {
+  background: none;
+  filter: blur(calc(var(--cover-width) * 0.18)) saturate(1.35);
+}
+
+.gallery-avatar-glow canvas {
+  position: absolute;
+  top: 50%;
+  left: var(--center);
+  width: var(--cover-width);
+  height: calc(var(--cover-height) * 1.32);
+  transform: translate(-50%, -50%);
+  mask-image: radial-gradient(ellipse closest-side, transparent 79%, black 81% 99%, transparent);
 }
 
 .gallery-icon-glow {
-  background: radial-gradient(ellipse 19% 103% at var(--center) 54%, currentColor, transparent);
-  opacity: 0.13;
+  background: radial-gradient(ellipse 14% 76% at var(--center) 53%, currentColor, transparent);
+  opacity: 0.1;
 }
 
 .gallery-row[data-checked='true'] .gallery-scene {
@@ -626,11 +627,11 @@
   }
 
   .gallery-art-glow {
-    mask-image: linear-gradient(90deg, #000a 14%, #0002 48%, #0004 80%, #0007);
+    mask-image: linear-gradient(90deg, black 16%, #0005 51%, #0009);
   }
 
   .gallery-avatar-glow {
-    mask-image: radial-gradient(circle at var(--center) 50%, black 8%, transparent 43%);
+    mask-image: radial-gradient(circle at var(--center) 50%, black 7cqw, transparent 25cqw);
   }
 
   .gallery-icon-glow {

@@ -14,11 +14,11 @@ export const iconGlow: Record<ReturnType<typeof fileKind>, string> = {
 const side = 32
 const half = side / 2
 
-function sample(image: HTMLImageElement, avatar: boolean) {
+function sample(image: HTMLImageElement, avatarCanvas?: HTMLCanvasElement) {
   const { naturalWidth: width, naturalHeight: height } = image
   if (!width || !height)
     return
-  const canvas = document.createElement('canvas')
+  const canvas = avatarCanvas ?? document.createElement('canvas')
   canvas.width = canvas.height = side
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx)
@@ -26,7 +26,7 @@ function sample(image: HTMLImageElement, avatar: boolean) {
   /** 与圆头像的 object-cover object-top 保持相同裁剪。 */
   const size = Math.min(width, height)
   try {
-    if (avatar)
+    if (avatarCanvas)
       ctx.drawImage(image, (width - size) / 2, 0, size, size, 0, 0, side, side)
     else
       ctx.drawImage(image, 0, 0, side, side)
@@ -38,14 +38,14 @@ function sample(image: HTMLImageElement, avatar: boolean) {
   }
 }
 
-export function galleryScene(image: HTMLImageElement, avatar: boolean) {
-  const pixels = sample(image, avatar)
+export function galleryScene(image: HTMLImageElement, avatarCanvas?: HTMLCanvasElement) {
+  const pixels = sample(image, avatarCanvas)
   if (!pixels)
     return
   const zones = Array.from({ length: 4 }, () => ({ red: 0, green: 0, blue: 0, weight: 0 }))
   for (let y = 0; y < side; y++) {
     for (let x = 0; x < side; x++) {
-      if (avatar) {
+      if (avatarCanvas) {
         const radius = Math.hypot(x + 0.5 - half, y + 0.5 - half)
         if (radius < half * 0.8 || radius > half)
           continue
@@ -73,7 +73,7 @@ export function galleryScene(image: HTMLImageElement, avatar: boolean) {
     const channels = rgb.map(value => Math.round(Math.min(255, Math.max(0, light + (value - mean) * 1.35))))
     return `rgb(${channels.join(' ')})`
   })
-  const square = !avatar && Math.abs(image.naturalWidth / image.naturalHeight - 1) < 0.1
+  const square = !avatarCanvas && Math.abs(image.naturalWidth / image.naturalHeight - 1) < 0.1
   return {
     '--top-left': colors[0],
     '--top-right': colors[1],

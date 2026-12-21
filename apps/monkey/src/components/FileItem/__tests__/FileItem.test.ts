@@ -1188,6 +1188,7 @@ it('长廊头像忽略中央人脸，主图失效后清空旧色，逐次切换�
       expect(new Set(zones.map(zone => scene().style.getPropertyValue(`--${zone}`))).size).toBe(4)
       const [r, , b] = color.match(/\d+/g)!.map(Number)
       expect(b > r).toBe(src === portrait)
+      expect(scene().querySelector('canvas:not([hidden])')).toBeNull()
       cover.dispatchEvent(new Event('error'))
       await nextTick()
     }
@@ -1199,7 +1200,7 @@ it('长廊头像忽略中央人脸，主图失效后清空旧色，逐次切换�
   }
 })
 
-it('长廊跨域头像保留原图并用已绘制的外圈漫映，只有头像失效后才用文件夹底色', async () => {
+it('长廊跨域头像保留原图并用已绘制的外圈生成柔光，只有头像失效后才用文件夹底色', async () => {
   userSettings.value.showDriveActressAvatar = true
   vi.mocked(actressFaceDB.findActress).mockResolvedValue({ url: portrait, folder: 'fixture', filename: 'avatar.svg', timestamp: 0 })
   const drawImage = vi.fn()
@@ -1220,6 +1221,7 @@ it('长廊跨域头像保留原图并用已绘制的外圈漫映，只有头像�
     expect(root.querySelectorAll('img')).toHaveLength(1)
     expect(image.getAttribute('src')).toBe(portrait)
     const canvas = root.querySelector<HTMLCanvasElement>('.gallery-scene canvas')!
+    expect(canvas.hidden).toBe(false)
     expect(context.mock.instances).toContain(canvas)
     expect(drawImage).toHaveBeenCalledExactlyOnceWith(image, 140, 0, 360, 360, 0, 0, canvas.width, canvas.height)
     image.dispatchEvent(new Event('error'))

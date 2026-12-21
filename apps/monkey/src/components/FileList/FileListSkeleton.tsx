@@ -25,7 +25,7 @@ const GallerySkeleton = defineComponent({
     const visible = useViewportVisibility(row)
     const reduced = useReducedMotion()
     return () => (
-      <div ref={row} class="gallery-row gallery-skeleton even:bg-base-content/[0.03] pointer-events-none" style={{ height: props.height && `${props.height}px` }} data-paused={!props.active || !visible.value || reduced.value || undefined}>
+      <div ref={row} class="gallery-row gallery-skeleton pointer-events-none" style={{ height: props.height && `${props.height}px` }} data-paused={!props.active || !visible.value || reduced.value || undefined}>
         <Skeleton class="gallery-cover" />
         <div class="gallery-video gallery-skeleton__info flex min-w-0 flex-col gap-3">
           <Skeleton shape="line" class={['h-4', LIST_SKELETON_WIDTHS[props.index % LIST_SKELETON_WIDTHS.length]]} />
