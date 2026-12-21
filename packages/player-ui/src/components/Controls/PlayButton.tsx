@@ -12,15 +12,14 @@ export default defineComponent({
   name: 'PlayButton',
 
   setup() {
-    const NAME = '播放/暂停'
-
     const ctx = usePlayerContext()
     const { playerCore, shortcuts } = ctx
     const paused = computed(() => playerCore.value?.paused ?? true)
 
+    const action = computed(() => paused.value ? '播放' : '暂停')
     const playTip = computed(() => {
       const tip = shortcuts.getShortcutsTip('togglePlay')
-      return `${NAME}${tip}`
+      return `${action.value}${tip}`
     })
 
     return () => (
@@ -29,7 +28,7 @@ export default defineComponent({
         shape="circle"
         class="x-player-toolbar-button"
         disabled={!playerCore.value?.canplay && playerCore.value?.manualStart !== 'ready'}
-        aria-label={paused.value ? '播放' : '暂停'}
+        aria-label={action.value}
         title={playTip.value}
         onClick={() => togglePlayback(ctx)}
       >

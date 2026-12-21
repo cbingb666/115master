@@ -276,6 +276,27 @@ function collectUnsupportWasm(collect: Array<GetWasmArgs>, getWasmFn: (...args: 
   }
 }
 
+function isPlaybackException(error: unknown): error is DOMException {
+  return Object.prototype.toString.call(error) === '[object DOMException]'
+}
+
+const DESTROY_TIMEOUT_MS = 500
+
+async function releasePlayer(player: AVPlayer, logger: PlayerDriverEnvironment['logger']) {
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      player.destroy().catch(error => logger.warn('释放 AVPlayer 失败', error)),
+      new Promise<void>((resolve) => {
+        timeout = setTimeout(resolve, DESTROY_TIMEOUT_MS)
+      }),
+    ])
+  }
+  finally {
+    clearTimeout(timeout)
+  }
+}
+
 /**
  * 使用 AvPlayerCore
  */
@@ -291,6 +312,7 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
   let awaitingFirstPlay = false
   let resumeSeekTimer: ReturnType<typeof setTimeout> | undefined
   let revision = 0
+  let runtime: HTMLIFrameElement | undefined
   let cancelLoad: ((error?: unknown) => void) | undefined
   const abortError = () => new DOMException('Loading canceled', 'AbortError')
   /** 播放器引用 */
@@ -674,8 +696,14 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
     init: async (container) => {
       const request = ++revision
       cancelSeeks()
+      /** 让每个播放器独占 libmedia 管线和实例表，渲染宿主仍可在主窗口与 PiP 间移动。 */
+      const frame = document.createElement('iframe')
+      frame.hidden = true
+      frame.name = crypto.randomUUID()
+      runtime = frame
+      document.body.append(frame)
       try {
-        const { default: AVPlayer, Events: AVPlayerEvents } = await loadAvPlayerModule(environment)
+        const { default: AVPlayer, Events: AVPlayerEvents } = await loadAvPlayerModule(environment, frame)
         if (request !== revision)
           throw abortError()
         const stage = container.ownerDocument.createElement('div')
@@ -763,6 +791,7 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
         player.on(AVPlayerEvents.PLAYED, () => {
           if (player !== playerRef.value || preparation?.player === player)
             return
+          state.manualStart.value = 'none'
           state.paused.value = false
           environment.events.emit(EVENTS.PLAYING, undefined)
         })
@@ -826,6 +855,10 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
       catch (error) {
         if (request !== revision)
           throw abortError()
+        if (!playerRef.value) {
+          frame.remove()
+          runtime = undefined
+        }
         logger.error('初始化 AVPlayer 失败')
         state.loadError.value = error as Error
         environment.events.emit(EVENTS.ERROR, error)
@@ -898,7 +931,9 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
               })
               .catch((error) => {
                 assertCurrent()
-                if (error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name))
+                if (isPlaybackException(error) && error.name === 'NotAllowedError')
+                  state.manualStart.value = 'ready'
+                if (isPlaybackException(error) && ['AbortError', 'NotAllowedError'].includes(error.name))
                   return
                 logger.error('播放失败')
                 state.loadError.value = error
@@ -1043,7 +1078,7 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
           audioResumeWarning.value = undefined
       }
       catch (cause) {
-        if (!isCurrent() || (cause instanceof DOMException && cause.name === 'AbortError'))
+        if (!isCurrent() || (isPlaybackException(cause) && cause.name === 'AbortError'))
           return
         const videoError = containerRef.value?.querySelector('video')?.error
         if (videoError) {
@@ -1102,11 +1137,31 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
       const stage = containerRef.value
       playerRef.value = null
       containerRef.value = null
+      const frame = runtime
+      runtime = undefined
+      stage?.remove()
+      if (!player) {
+        frame?.remove()
+        return
+      }
+
+      for (const media of stage?.querySelectorAll<HTMLMediaElement>('video, audio') ?? []) {
+        media.muted = true
+        if (!media.paused)
+          media.pause()
+      }
       try {
-        await player?.destroy()
+        player.setVolume(0, true)
+        player.getAudioOutputNode?.()?.disconnect()
+      }
+      catch (error) {
+        logger.warn('关闭 AVPlayer 音频输出失败', error)
+      }
+      try {
+        await releasePlayer(player, logger)
       }
       finally {
-        stage?.remove()
+        frame?.remove()
       }
     },
   }
@@ -1247,7 +1302,7 @@ export function useAvPlayerCore(environment: PlayerDriverEnvironment) {
       }
     }
     catch (error) {
-      if (!isCurrent() || (error instanceof DOMException && error.name === 'AbortError'))
+      if (!isCurrent() || (isPlaybackException(error) && error.name === 'AbortError'))
         return
       state.paused.value = player.getStatus() !== AVPlayerStatus.PLAYED
       state.loadError.value = error

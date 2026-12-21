@@ -128,6 +128,18 @@ const PlayerPreferences = defineComponent({
                 }}
               </FieldRow>
 
+              <FieldRow label="缓冲过久时自动切换" description="长时间无法播放时，自动尝试其他播放方式，必要时降低画质。">
+                {({ id, describedBy }: FieldRowSlotProps) => (
+                  <Switch
+                    id={id}
+                    size="sm"
+                    aria-describedby={describedBy}
+                    modelValue={preferences.value.autoSwitchOnBuffering}
+                    onUpdate:modelValue={value => preferences.value.autoSwitchOnBuffering = value}
+                  />
+                )}
+              </FieldRow>
+
               <FieldRow label="自动播放下一集">
                 {({ id }: FieldRowSlotProps) => (
                   <Switch

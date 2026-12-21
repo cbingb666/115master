@@ -22,6 +22,7 @@ function mountProgress(paused = false, initialPreview = true) {
   const seek = vi.fn<(time: number) => Promise<SeekResult>>().mockResolvedValue('completed')
   const pause = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
   const play = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+  const prepareSeek = vi.fn(() => new AbortController())
   const getRenderElement = vi.fn<() => HTMLCanvasElement | null>().mockReturnValue(null)
   const onThumbnailPreview = vi.fn()
   const sources = shallowRef<VideoSource[]>([])
@@ -30,7 +31,7 @@ function mountProgress(paused = false, initialPreview = true) {
     onThumbnailPreview: initialPreview ? onThumbnailPreview : undefined,
   })
   const ctx = {
-    playerCore: shallowRef<NonNullable<ProgressBarOptions['playerCore']['value']> | undefined>({ duration: 100, currentTime: 0, paused, seek, pause, play, getRenderElement }),
+    playerCore: shallowRef<NonNullable<ProgressBarOptions['playerCore']['value']> | undefined>({ duration: 100, currentTime: 0, paused, seek, pause, play, prepareSeek, getRenderElement }),
     sources,
     getThumbnailPreview: () => rootProps.onThumbnailPreview,
     setDragging: vi.fn(),
@@ -52,7 +53,7 @@ function mountProgress(paused = false, initialPreview = true) {
     for (const callback of queued)
       callback(16)
   }
-  return { progress, callbacks, rect, seek, frame, pause, play, ctx, getRenderElement, onThumbnailPreview, sources, rootProps }
+  return { progress, callbacks, rect, seek, frame, pause, play, prepareSeek, ctx, getRenderElement, onThumbnailPreview, sources, rootProps }
 }
 
 it('悬停和连续拖动直接发送最新光标位置，不等待图片请求', () => {
@@ -158,13 +159,14 @@ it('先冻结画面再请求暂停，防止暂停的未磨皮帧覆盖当前画�
 })
 
 it.each([false, true])('按下立即暂停，松开恢复原播放状态（原暂停：%s）', async (paused) => {
-  const { progress, pause, play, seek } = mountProgress(paused)
+  const { progress, pause, play, seek, prepareSeek } = mountProgress(paused)
   progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { isPrimary: true, clientX: 10 }))
   expect(pause).toHaveBeenCalledOnce()
   expect(seek).not.toHaveBeenCalled()
   document.dispatchEvent(new PointerEvent('pointerup', { clientX: 50 }))
   await vi.waitFor(() => expect(seek).toHaveBeenCalledWith(50))
   expect(play).toHaveBeenCalledTimes(paused ? 0 : 1)
+  expect(prepareSeek).toHaveBeenCalledExactlyOnceWith(50, !paused)
 })
 
 it('取消触屏拖动时恢复播放且不跳转，其他指针不能结束拖动', async () => {
@@ -343,4 +345,70 @@ it('跳转被取消时结束等待，无需等待下一次画面呈现', async (
   await vi.waitFor(() => expect(progress.isSeeking.value).toBe(false))
   expect(seek).toHaveBeenCalledOnce()
   expect(callbacks.size).toBe(0)
+})
+
+it('松手时同步交给会话观察最终目标，不等临时暂停，也不提前操作内核', async () => {
+  const { progress, prepareSeek, pause, seek, play } = mountProgress()
+  const pending = new AbortController()
+  prepareSeek.mockReturnValueOnce(pending)
+  let finishPause!: () => void
+  pause.mockReturnValueOnce(new Promise(resolve => finishPause = resolve))
+  progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { isPrimary: true, clientX: 10 }))
+  expect(prepareSeek).not.toHaveBeenCalled()
+  progress.setThumbnailRef({ getCurrentFrameTime: () => 59 })
+  document.dispatchEvent(new PointerEvent('pointerup', { clientX: 60 }))
+  expect(prepareSeek).toHaveBeenCalledExactlyOnceWith(59, true)
+  expect(seek).not.toHaveBeenCalled()
+  expect(play).not.toHaveBeenCalled()
+  app.unmount()
+  expect(pending.signal.aborted).toBe(true)
+  finishPause()
+  await Promise.resolve()
+  expect(play).not.toHaveBeenCalled()
+})
+
+it.each(['resolve', 'reject'] as const)('已撤销的松手请求不会因临时暂停迟到的 %s 重放', async (result) => {
+  const { progress, prepareSeek, pause, seek, play } = mountProgress()
+  const pending = new AbortController()
+  prepareSeek.mockReturnValueOnce(pending)
+  let finish!: () => void
+  pause.mockReturnValueOnce(new Promise((resolve, reject) => {
+    finish = result === 'resolve' ? resolve : () => reject(new Error('旧暂停'))
+  }))
+  progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { isPrimary: true, clientX: 10 }))
+  document.dispatchEvent(new PointerEvent('pointerup', { clientX: 60 }))
+  pending.abort()
+  expect(progress.isSeeking.value).toBe(false)
+  finish()
+  await new Promise(resolve => setImmediate(resolve))
+  expect(seek).not.toHaveBeenCalled()
+  expect(play).not.toHaveBeenCalled()
+})
+
+it.each([true, false])('等待临时暂停时改变播放意图，重拖仍只提交最后目标（原暂停：%s）', async (paused) => {
+  const { progress, pause, seek, play, ctx, prepareSeek } = mountProgress(paused)
+  let finishPause!: () => void
+  pause.mockReturnValueOnce(new Promise(resolve => finishPause = resolve))
+  for (const clientX of [40, 60]) {
+    progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { isPrimary: true, clientX: 10 }))
+    document.dispatchEvent(new PointerEvent('pointerup', { clientX }))
+    Object.assign(ctx.playerCore.value!, { paused: !paused })
+  }
+  expect(prepareSeek).toHaveBeenLastCalledWith(60, paused)
+  expect(seek).not.toHaveBeenCalled()
+  finishPause()
+  await vi.waitFor(() => expect(seek).toHaveBeenCalledExactlyOnceWith(60))
+  expect(play).toHaveBeenCalledTimes(paused ? 1 : 0)
+})
+
+it.each([true, false])('等待临时暂停时点击播放或暂停不丢目标（原暂停：%s）', async (paused) => {
+  const { progress, pause, seek, play, ctx } = mountProgress(paused)
+  let finishPause!: () => void
+  pause.mockReturnValueOnce(new Promise(resolve => finishPause = resolve))
+  progress.handleBarWrapperPointerDown(new PointerEvent('pointerdown', { isPrimary: true, clientX: 10 }))
+  document.dispatchEvent(new PointerEvent('pointerup', { clientX: 50 }))
+  Object.assign(ctx.playerCore.value!, { paused: !paused })
+  finishPause()
+  await vi.waitFor(() => expect(seek).toHaveBeenCalledExactlyOnceWith(50))
+  expect(play).toHaveBeenCalledTimes(paused ? 1 : 0)
 })

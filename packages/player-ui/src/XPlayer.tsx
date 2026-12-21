@@ -93,6 +93,7 @@ export default defineComponent({
     startTime: Number,
     lastTime: Number,
     autoLoadThumbnails: { type: Boolean, required: true },
+    autoSwitchOnBuffering: { type: Boolean, default: true },
     autoPlay: { type: Boolean, required: true },
     quality: { type: Number, default: 0 },
     disabledHDR: { type: Boolean, required: true },
@@ -192,6 +193,10 @@ export default defineComponent({
     } = ctx
 
     const toast = useToast()
+    watch(() => source.recovery.value?.cause, () => {
+      if (source.recovery.value?.reason === 'buffering')
+        toast.info('缓冲过久，正在尝试其他播放方式')
+    })
     const unregisterToastContext = toast.registerContext(() => {
       const safeTop = ctx.cssVar.safeAreaTop.value || '0px'
       const topStackOffset = (ctx.capture.hasActiveDock.value ? 48 : 0)
@@ -233,6 +238,7 @@ export default defineComponent({
           'dropped-frames': '视频严重丢帧',
           'playback-failed': '原播放方式不可用',
           'source-unavailable': '所选画质不可用',
+          'buffering': '视频缓冲过久',
           'buffer-full': '播放缓冲区已满',
         }[recovery.reason]
         let result = '仍在使用当前播放方式'
@@ -411,13 +417,15 @@ export default defineComponent({
         else if (source.canRetry.value)
           onRetry = source.retry
 
-        return (
+        const feedback = (
           <PlayerErrorFeedback
             error={error}
             onRetry={onRetry}
             action={props.sourceErrorAction}
           />
         )
+        const host = pictureInPicture.overlayHost.value
+        return host ? <Teleport to={host}>{feedback}</Teleport> : feedback
       }
 
       return <Loading />

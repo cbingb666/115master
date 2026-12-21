@@ -60,6 +60,7 @@ function mount(options: boolean | { withMain?: boolean, withFeedback?: boolean, 
     pause: vi.fn(async () => {}),
     play: vi.fn(async () => {}),
     getRenderElement: () => null,
+    prepareSeek: vi.fn(() => new AbortController()),
     seek: vi.fn(async (seconds: number) => {
       if (withFeedback)
         core.currentTime = Math.max(0, Math.min(core.duration, seconds))
@@ -90,6 +91,7 @@ function mount(options: boolean | { withMain?: boolean, withFeedback?: boolean, 
     },
     rootEmit: vi.fn(),
     source: {
+      scrubbing: ref(false),
       current: ref(null),
       list: sources,
       recovery: shallowRef(undefined),
@@ -402,6 +404,7 @@ it('主窗口保留更多与文件操作，小窗共用播控而且主进度条�
   track.dispatchEvent(new PointerEvent('pointerdown', { isPrimary: true, clientX: 30 }))
   document.dispatchEvent(new PointerEvent('pointerup', { clientX: 60 }))
   await vi.waitFor(() => expect(core.seek).toHaveBeenCalledWith(60))
+  expect(core.prepareSeek).toHaveBeenCalledWith(60, true)
   expect(ctx.rootProps.onThumbnailPreview).toHaveBeenCalledWith(expect.objectContaining({ kind: 'observe', time: 20 }))
 
   showPip.value = false
@@ -601,4 +604,88 @@ it('画中画内快捷键寻址遵循 300ms 缓冲延迟，切集冷启动 0ms �
   ctx.rootProps.mediaId = 'media-2'
   await nextTick()
   expect(target.querySelector(buffering)).not.toBeNull()
+})
+
+it.each(['pointerup', 'pointercancel', 'lostpointercapture', '离开小窗'])('小窗拖动只暂停缓冲检测，%s 后释放并保留播放意图', async (end) => {
+  const { slider, ctx, core, showPip } = mount()
+  Object.defineProperty(slider, 'setPointerCapture', { value: vi.fn() })
+  vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 16))
+  function pointer(type: string, clientX: number) {
+    const event = new MouseEvent(type, { bubbles: true, clientX })
+    Object.defineProperty(event, 'pointerId', { value: 3 })
+    slider.dispatchEvent(event)
+  }
+  pointer('pointerdown', 30)
+  pointer('pointermove', 60)
+  vi.advanceTimersByTime(13000)
+  expect(ctx.source.scrubbing.value).toBe(true)
+  if (end === '离开小窗') {
+    showPip.value = false
+    await nextTick()
+  }
+  else {
+    pointer(end, 65)
+  }
+  expect(ctx.source.scrubbing.value).toBe(false)
+  expect(core.prepareSeek).not.toHaveBeenCalled()
+  if (end === 'pointerup')
+    expect(core.seek).toHaveBeenCalledWith(65)
+  else
+    expect(core.seek).not.toHaveBeenCalled()
+  expect(core.play).not.toHaveBeenCalled()
+  expect(core.pause).not.toHaveBeenCalled()
+})
+
+it('临时暂停期间主窗与小窗共用按钮提示、图标和键盘切换后的续播意图', async () => {
+  const { core, host, button, pipWindow } = mount({ withMain: true })
+  await nextTick()
+  let finishPause!: () => void
+  core.pause.mockReturnValueOnce(new Promise(resolve => finishPause = resolve))
+  core.togglePlay.mockImplementation(async () => {
+    core.paused = !core.paused
+  })
+  const track = host.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 24))
+  track.dispatchEvent(new PointerEvent('pointerdown', { isPrimary: true, clientX: 20 }))
+  document.dispatchEvent(new PointerEvent('pointerup', { clientX: 60 }))
+  key(pipWindow, 'k')
+  await nextTick()
+  for (const control of [button('播放'), host.querySelector<HTMLButtonElement>('button[aria-label="播放"]')!]) {
+    expect(control.title).toBe('播放')
+    expect(control.querySelector('svg')?.getAttribute('data-paused')).toBe('true')
+  }
+  button('播放').click()
+  await nextTick()
+  expect(button('暂停').title).toBe('暂停')
+  expect(button('暂停').querySelector('svg')?.getAttribute('data-paused')).toBe('false')
+  expect(core.seek).not.toHaveBeenCalled()
+  finishPause()
+  await vi.waitFor(() => expect(core.seek).toHaveBeenCalledExactlyOnceWith(60))
+  expect(core.play).toHaveBeenCalledOnce()
+})
+
+it.each([false, true])('主窗临时暂停未完成时小窗改拖，只提交新目标并保留播放意图（主动暂停：%s）', async (paused) => {
+  const { core, host, slider, showPip } = mount({ withMain: true })
+  await nextTick()
+  let finishPause!: () => void
+  core.pause.mockReturnValueOnce(new Promise(resolve => finishPause = resolve))
+  const track = host.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 24))
+  track.dispatchEvent(new PointerEvent('pointerdown', { isPrimary: true, clientX: 10 }))
+  document.dispatchEvent(new PointerEvent('pointerup', { clientX: 50 }))
+  core.paused = paused
+  Object.defineProperty(slider, 'setPointerCapture', { value: vi.fn() })
+  vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 16))
+  slider.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 3, clientX: 50 }))
+  slider.dispatchEvent(new PointerEvent('pointerup', { pointerId: 3, clientX: 75 }))
+  await nextTick()
+  expect(core.seek).not.toHaveBeenCalled()
+  expect(core.pause).toHaveBeenCalledOnce()
+  expect(core.prepareSeek).toHaveBeenLastCalledWith(75, !paused)
+  expect(slider.getAttribute('aria-valuenow')).toBe('75')
+  showPip.value = false
+  await nextTick()
+  finishPause()
+  await vi.waitFor(() => expect(core.seek).toHaveBeenCalledExactlyOnceWith(75))
+  expect(core.play).toHaveBeenCalledTimes(paused ? 0 : 1)
 })

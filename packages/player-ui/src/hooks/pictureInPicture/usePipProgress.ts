@@ -6,7 +6,7 @@ function clampProgress(value: number) {
 }
 
 export function usePipProgress(wake: () => void) {
-  const { playerCore, logger } = usePlayerContext()
+  const { playerCore, logger, source, progressBar } = usePlayerContext()
   const drag = shallowRef<{ pointerId: number, progress: number } | null>(null)
   const dragging = computed(() => drag.value !== null)
   const duration = computed(() => {
@@ -17,7 +17,7 @@ export function usePipProgress(wake: () => void) {
     const core = playerCore.value
     return !!core && (core.canplay || core.manualStart === 'ready') && duration.value > 0
   })
-  const currentTime = computed(() => playerCore.value?.currentTime ?? 0)
+  const currentTime = computed(() => progressBar?.pendingSeekTime.value ?? playerCore.value?.currentTime ?? 0)
   const fraction = computed(() => drag.value?.progress ?? clampProgress(currentTime.value / duration.value))
   const elapsed = computed(() => drag.value ? drag.value.progress * duration.value : currentTime.value)
 
@@ -30,6 +30,8 @@ export function usePipProgress(wake: () => void) {
     if (!canSeek.value)
       return
     const target = Math.min(duration.value, Math.max(0, seconds))
+    if (progressBar?.retargetPendingSeek(target))
+      return
     void playerCore.value?.seek(target).catch(error => logger.error('画中画跳转失败', error))
   }
 
@@ -50,8 +52,8 @@ export function usePipProgress(wake: () => void) {
     if (drag.value?.pointerId !== event.pointerId)
       return
     const target = progressAt(event.currentTarget as HTMLElement, event.clientX) * duration.value
-    drag.value = null
     seek(target)
+    drag.value = null
     wake()
   }
 
@@ -76,9 +78,18 @@ export function usePipProgress(wake: () => void) {
     seek(targets[event.key])
   }
 
+  watch(dragging, (active, _, onCleanup) => {
+    if (!active)
+      return
+    source.scrubbing.value = true
+    onCleanup(() => {
+      source.scrubbing.value = false
+    })
+  }, { flush: 'sync' })
+
   watch(playerCore, () => {
     drag.value = null
-  })
+  }, { flush: 'sync' })
 
   return {
     dragging,

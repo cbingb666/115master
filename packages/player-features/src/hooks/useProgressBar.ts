@@ -5,8 +5,11 @@ import { xPlayerLogger } from '@115master/player-session'
 import { useElementSize } from '@vueuse/core'
 import { computed, onUnmounted, shallowRef, watch } from 'vue'
 
+type ProgressCore = Pick<PlaybackCore, 'currentTime' | 'duration' | 'paused' | 'pause' | 'play' | 'seek' | 'getRenderElement'>
+  & Partial<Pick<PlaybackCore, 'prepareSeek'>>
+
 export interface ProgressBarOptions {
-  playerCore: Readonly<Ref<Pick<PlaybackCore, 'currentTime' | 'duration' | 'paused' | 'pause' | 'play' | 'seek' | 'getRenderElement'> | undefined>>
+  playerCore: Readonly<Ref<ProgressCore | undefined>>
   sources?: Readonly<Ref<readonly VideoSource[]>>
   getThumbnailPreview: () => ((preview: ThumbnailPreview) => void) | undefined
   setDragging?: (dragging: boolean) => void
@@ -39,7 +42,8 @@ export function useProgressBar(options: ProgressBarOptions) {
   const isVideoPreviewVisible = computed(() => thumbnailRef.value?.videoPreviewVisible ?? false)
   let pointerFrame: number | undefined
   let pointerEvent: PointerEvent | undefined
-  let playback: { core: NonNullable<ProgressBarOptions['playerCore']['value']>, resume: boolean, paused: Promise<void> } | undefined
+  let playback: { core: ProgressCore, resume: boolean, paused: Promise<void>, pending?: AbortController } | undefined
+  const pendingSeekTime = shallowRef<number>()
   let presentation: { frame: number, resolve: () => void } | undefined
 
   function cancelPresentation() {
@@ -65,6 +69,7 @@ export function useProgressBar(options: ProgressBarOptions) {
   }
 
   watch(options.playerCore, () => {
+    playback?.pending?.abort()
     playback = undefined
     isSeeking.value = false
     cancelPresentation()
@@ -137,11 +142,13 @@ export function useProgressBar(options: ProgressBarOptions) {
     cancelPresentation()
     isSeeking.value = false
     const core = options.playerCore.value
-    const resume = core && (playback?.core === core ? playback.resume : !core.paused)
+    const resume = core && (playback?.core === core && !playback.pending ? playback.resume : !core.paused)
     const previousPause = playback?.core === core ? playback?.paused : undefined
+    playback?.pending?.abort()
     options.holdSeekPresentation?.()
+    const pause = core?.pause().catch(error => xPlayerLogger.warn('拖动时暂停失败', error))
     playback = core
-      ? { core, resume: !!resume, paused: Promise.all([previousPause, core.pause()]).then(() => {}, error => xPlayerLogger.warn('拖动时暂停失败', error)) }
+      ? { core, resume: !!resume, paused: Promise.all([previousPause, pause]).then(() => {}) }
       : undefined
     options.setDragging?.(true)
     options.setDisabledHideOnMouseLeave?.(true)
@@ -174,11 +181,24 @@ export function useProgressBar(options: ProgressBarOptions) {
 
   async function settlePlayback(session: NonNullable<typeof playback>, time?: number) {
     try {
+      if (time !== undefined && session.core.prepareSeek) {
+        session.pending = session.core.prepareSeek(time, session.resume)
+        pendingSeekTime.value = time
+        session.pending.signal.addEventListener('abort', () => {
+          if (playback === session) {
+            pendingSeekTime.value = undefined
+            playback = undefined
+            isSeeking.value = false
+          }
+        }, { once: true })
+      }
       await session.paused
       if (playback !== session || options.playerCore.value !== session.core)
         return
+      pendingSeekTime.value = undefined
+      const shouldResume = session.pending ? !session.core.paused : session.resume
       const seek = time === undefined ? undefined : session.core.seek(time)
-      const resume = session.resume ? session.core.play() : undefined
+      const resume = shouldResume ? session.core.play() : undefined
       const [outcome] = await Promise.all([seek, resume])
       if (seek && outcome !== 'cancelled' && playback === session && options.playerCore.value === session.core && session.core.getRenderElement())
         await waitForPresentation()
@@ -192,6 +212,17 @@ export function useProgressBar(options: ProgressBarOptions) {
         isSeeking.value = false
       }
     }
+  }
+
+  /** 小窗接手时复用主窗已发出的暂停，只有最后一次松手才能提交跳转。 */
+  function retargetPendingSeek(time: number) {
+    if (pendingSeekTime.value === undefined || !playback || playback.core !== options.playerCore.value)
+      return false
+    const { core, paused } = playback
+    playback = { core, paused, resume: !core.paused }
+    dragProgress.value = time / duration.value * 100
+    void settlePlayback(playback, time)
+    return true
   }
 
   /** 显示预览 */
@@ -312,6 +343,7 @@ export function useProgressBar(options: ProgressBarOptions) {
 
   onUnmounted(() => {
     options.getThumbnailPreview()?.({ kind: 'leave' })
+    playback?.pending?.abort()
     playback = undefined
     cancelPresentation()
     cancelPointerFrame()
@@ -324,6 +356,7 @@ export function useProgressBar(options: ProgressBarOptions) {
     isDragging,
     isSeeking,
     isPositionPending,
+    pendingSeekTime,
     displayedProgress,
     isInProgressBar,
     isHovering,
@@ -340,6 +373,7 @@ export function useProgressBar(options: ProgressBarOptions) {
 
     // 方法
     waitDragEnd,
+    retargetPendingSeek,
     handleBarWrapperPointerDown,
     handleBarWrapperPointerEnter,
     handleBarWrapperPointerMove,

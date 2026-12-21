@@ -320,6 +320,8 @@ export function useNativePlayerCore(
             videoElement.muted = true
             return methods.play()
           }
+          if (error instanceof DOMException && error.name === 'NotAllowedError')
+            state.manualStart.value = 'ready'
           environment.logger.error('播放失败')
           throw error
         })

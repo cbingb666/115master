@@ -144,6 +144,7 @@ it('将整组旧播放器偏好迁入统一设置，并补充自动连播和倒�
 
   expect(preferences.value).toMatchObject({
     ...legacy,
+    autoSwitchOnBuffering: true,
     autoPlayNext: true,
     autoPlayNextCountdownSeconds: 5,
     shortcutsPreference: { actionKeyBindings: { play: [], playbackInfo: ['Shift+s'] } },
@@ -164,6 +165,8 @@ it('播放器的嵌套修改、自动连播开关和倒计时统一持久化，�
   const preferences = usePlayerPreferences()
   expect(preferences.value.autoPlayNext).toBe(true)
   expect(preferences.value.autoPlayNextCountdownSeconds).toBe(5)
+  expect(preferences.value.autoSwitchOnBuffering).toBe(true)
+  preferences.value.autoSwitchOnBuffering = false
   preferences.value.autoPlayNext = false
   preferences.value.autoPlayNextCountdownSeconds = 12
   preferences.value.subtitleAppearance.position = 36
@@ -174,6 +177,7 @@ it('播放器的嵌套修改、自动连播开关和倒计时统一持久化，�
   vi.resetModules()
   const reopened = await import('../usePlayerPreferences')
   expect(reopened.usePlayerPreferences().value).toMatchObject({
+    autoSwitchOnBuffering: false,
     autoPlayNext: false,
     autoPlayNextCountdownSeconds: 12,
     subtitleAppearance: { position: 36 },

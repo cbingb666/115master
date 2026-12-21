@@ -4,7 +4,7 @@ import { ORIGINAL_VIDEO_QUALITY, selectInitialVideoSource, VIDEO_SOURCE_EXTENSIO
 import { formatError } from '@115master/ui'
 import { file } from '@115master/utils'
 import { tryOnScopeDispose } from '@vueuse/core'
-import { ref, shallowRef } from 'vue'
+import { ref, shallowRef, watch } from 'vue'
 import { appLogger } from '@/utils/logger'
 import { setVideoCookie } from '..'
 import { hlsSourceRequests, originalSourceRequests } from './videoSourceRequests'
@@ -125,7 +125,39 @@ export async function loadVideoThumbnailSources(pickCode: string, signal: AbortS
   return (await readSource('hls', pickCode, signal, 'preview')).list
 }
 
-export function useDataVideoSources() {
+function sourceDeadline(enabled: () => boolean, signal: AbortSignal) {
+  const request = new AbortController()
+  const expired = new Promise<SourceResult>((resolve) => {
+    request.signal.addEventListener('abort', () => resolve({ list: [], failure: request.signal.reason }))
+  })
+  const stop = watch(enabled, (active, _, onCleanup) => {
+    if (!active)
+      return
+    let ticks = 0
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden)
+        ticks = 0
+      else if (++ticks >= 15)
+        request.abort(new Error('获取视频地址超时，请重试'))
+    }, 1000)
+    onCleanup(() => clearInterval(timer))
+  }, { immediate: true, flush: 'sync' })
+  function cancel() {
+    request.abort()
+    stop()
+  }
+  signal.addEventListener('abort', cancel, { once: true })
+  return {
+    signal: request.signal,
+    expired,
+    finish() {
+      signal.removeEventListener('abort', cancel)
+      stop()
+    },
+  }
+}
+
+export function useDataVideoSources(autoSwitch = () => false, onSwitch?: () => void) {
   const list = ref<VideoSource[]>([])
   const initialList = ref<VideoSource[]>([])
   const fallbackSources = shallowRef<Promise<VideoSource[]>>()
@@ -153,11 +185,12 @@ export function useDataVideoSources() {
     const current = new AbortController()
     controller = current
     const { signal } = current
+    const deadline = sourceDeadline(autoSwitch, signal)
 
     async function publishInitial(sources: VideoSource[], fallback?: Promise<VideoSource[]>) {
       if (beforeOriginal && selectInitialVideoSource(sources, quality)?.type === 'auto') {
         try {
-          await beforeOriginal(signal)
+          await Promise.race([beforeOriginal(deadline.signal), deadline.expired])
         }
         catch {}
         if (signal.aborted)
@@ -169,28 +202,37 @@ export function useDataVideoSources() {
       onReady?.()
     }
 
-    const preferred = preferredVideoSourceKind(quality)
-    const original = readSource('original', pickCode, signal, 'playback', { takeOpen: true, expectedFileId })
-    const hls = readSource('hls', pickCode, signal, 'playback', { takeOpen: true })
-    const first = await (preferred === 'original' ? original : hls)
-    if (signal.aborted)
-      return
-    const firstCanStart = first.list.length > 0 && (preferred === 'original'
-      || selectInitialVideoSource([originalHint, ...first.list], quality)?.type === 'hls')
-    if (firstCanStart) {
-      await publishInitial(first.list, (preferred === 'original' ? hls : original).then(result => result.list))
+    try {
+      const preferred = preferredVideoSourceKind(quality)
+      const original = Promise.race([readSource('original', pickCode, deadline.signal, 'playback', { takeOpen: true, expectedFileId }), deadline.expired])
+      const hls = Promise.race([readSource('hls', pickCode, deadline.signal, 'playback', { takeOpen: true }), deadline.expired])
+      const first = await (preferred === 'original' ? original : hls)
       if (signal.aborted)
         return
-    }
+      const firstCanStart = first.list.length > 0 && (preferred === 'original'
+        || selectInitialVideoSource([originalHint, ...first.list], quality)?.type === 'hls')
+      if (firstCanStart) {
+        await publishInitial(first.list, (preferred === 'original' ? hls : original).then(result => result.list))
+        if (signal.aborted)
+          return
+      }
 
-    const [originalResult, hlsResult] = await Promise.all([original, hls])
-    if (signal.aborted)
-      return
-    const catalog = combineSources(originalResult, hlsResult)
-    if (!firstCanStart && catalog.list.length)
-      return publishInitial(catalog.list)
-    list.value = catalog.list
-    error.value = catalog.error
+      const [originalResult, hlsResult] = await Promise.all([original, hls])
+      if (signal.aborted)
+        return
+      const catalog = combineSources(originalResult, hlsResult)
+      if (!firstCanStart && catalog.list.length) {
+        if (deadline.signal.aborted)
+          onSwitch?.()
+        await publishInitial(catalog.list)
+        return
+      }
+      list.value = catalog.list
+      error.value = catalog.error
+    }
+    finally {
+      deadline.finish()
+    }
   }
 
   function useCatalog(sources: VideoSource[]) {

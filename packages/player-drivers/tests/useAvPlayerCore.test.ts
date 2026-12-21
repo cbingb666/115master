@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 
-import type { AvPlayerRuntimeInfo, MediaEvents } from '@115master/player-session'
+import type { AvPlayerRuntimeInfo, MediaEvents, PlayerCoreAdapter } from '@115master/player-session'
 import type { AVPlayerOptions } from '@libmedia/avplayer'
 import type { PlayerDriverEnvironment } from '../src/index.js'
 import type { Stream } from '../src/useAvPlayerCore.js'
-import { EventMitt, EVENTS } from '@115master/player-session'
+import { EventMitt, EVENTS, PlayerCoreType, usePlaybackSession } from '@115master/player-session'
 import { Logger } from '@115master/shared'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { effectScope, nextTick } from 'vue'
+import { effectScope, nextTick, ref, shallowRef } from 'vue'
 import { avPlayerIntegrity } from '../src/libmedia.js'
 
 let useAvPlayerCore: typeof import('../src/useAvPlayerCore.js').useAvPlayerCore
@@ -27,6 +27,9 @@ const getSelectedAudioStreamId = vi.fn(() => -1)
 const selectAudio = vi.fn<(id: number) => Promise<void>>()
 const resume = vi.fn<() => Promise<void>>()
 const isSuspended = vi.fn(() => false)
+const seek = vi.fn<() => Promise<void>>()
+const destroy = vi.fn<() => Promise<void>>()
+const disconnect = vi.fn()
 const play = vi.fn(async () => {})
 const pause = vi.fn(async () => {})
 const resize = vi.fn<(width: number, height: number) => void>()
@@ -60,6 +63,9 @@ beforeEach(async () => {
   playerOptions = undefined
   handlers.clear()
   load.mockReset()
+  seek.mockReset().mockResolvedValue(undefined)
+  destroy.mockReset().mockResolvedValue(undefined)
+  disconnect.mockReset()
   setVolume.mockReset()
   setPlaybackRate.mockReset()
   getRuntimeInfo.mockReset().mockResolvedValue({ mode: 'custom', videoDecoder: { backend: 'webcodecs', hardwareAcceleration: 'prefer-hardware' } })
@@ -90,6 +96,7 @@ beforeEach(async () => {
       load = load
       setVolume = setVolume
       setPlaybackRate = setPlaybackRate
+      seek = seek
       play = play
       pause = pause
       getStatus = getStatus
@@ -107,6 +114,7 @@ beforeEach(async () => {
         options.container.append(this.renderElement)
       }
 
+      getAudioOutputNode = () => ({ disconnect })
       hasVideo = () => true
       getDuration = () => 60000n
       getSelectedVideoStreamId = () => 0
@@ -119,7 +127,10 @@ beforeEach(async () => {
         handlers.set(event, handler)
       }
 
-      async destroy() { this.renderElement.remove() }
+      async destroy() {
+        await destroy()
+        this.renderElement.remove()
+      }
     },
     Events: playerEvents,
   }
@@ -182,7 +193,7 @@ it('向 AVPlayer 传递应用指定的网络重试次数和凭据策略', async 
   })
 })
 
-it('只在初始化 AVPlayer 时请求固定版本内核，并在页面内复用模块', async () => {
+it('页面只下载一次内核，每次播放使用独立的执行环境', async () => {
   const first = setup()
   const second = setup()
   const response = deferred()
@@ -201,8 +212,14 @@ it('只在初始化 AVPlayer 时请求固定版本内核，并在页面内复用
 
   response.resolve()
   await initialized
-  expect(loadModule).toHaveBeenCalledExactlyOnceWith({ pkgName: '@cbingb666/libmedia', moduleUrl: 'blob:avplayer-1' })
-  expect(first.core.getRenderElement()).toBe(first.container.querySelector('canvas'))
+  expect(loadModule).toHaveBeenCalledTimes(2)
+  const frames = document.querySelectorAll('iframe')
+  expect(frames).toHaveLength(2)
+  expect(loadModule.mock.calls[0]![0].frame).toBe(frames[0])
+  expect(loadModule.mock.calls[1]![0].frame).toBe(frames[1])
+  await first.core.destroy()
+  expect(document.querySelectorAll('iframe')).toHaveLength(1)
+  expect(first.core.getRenderElement()).toBeNull()
   expect(second.core.getRenderElement()).toBe(second.container.querySelector('canvas'))
 
   const third = setup()
@@ -612,7 +629,7 @@ it('使用外部模块的构造函数和事件初始化播放器并更新播放�
   expect(onError).toHaveBeenCalledWith(error)
 })
 
-it('模块载入失败后上报错误、释放 Blob URL 并允许重试', async () => {
+it('模块载入失败后释放执行环境，重试复用已校验的脚本', async () => {
   const { core, container, eventMitt } = setup()
   const onError = vi.fn()
   eventMitt.on('error', onError)
@@ -624,12 +641,13 @@ it('模块载入失败后上报错误、释放 Blob URL 并允许重试', async 
   expect(core.getRenderElement()).toBeNull()
   expect(core.loadError.value).toBe(error)
   expect(onError).toHaveBeenCalledWith(core.loadError.value)
-  expect(revokeObjectURL).toHaveBeenCalledWith('blob:avplayer-1')
+  expect(document.querySelector('iframe')).toBeNull()
 
   const retry = setup()
   await initCore(retry.core, retry.container)
   expect(retry.core.getRenderElement()).toBe(retry.container.querySelector('canvas'))
-  expect(fetchModule).toHaveBeenCalledTimes(2)
+  expect(fetchModule).toHaveBeenCalledOnce()
+  expect(loadModule).toHaveBeenCalledTimes(2)
 })
 
 it('有视频流但没有可用解码器时上报错误，让候选链回退', async () => {
@@ -1001,7 +1019,10 @@ it('让原生 MSE 视频的外部播放和暂停同步到 AVPlayer', async () =>
   expect(core.paused.value).toBe(false)
   video.dispatchEvent(new Event('pause'))
   expect(pause).toHaveBeenCalledOnce()
+  const stop = vi.spyOn(video, 'pause').mockImplementation(() => {})
   await core.destroy()
+  expect(stop).toHaveBeenCalledOnce()
+  expect(video.muted).toBe(true)
 })
 
 it('原生 MSE 自然播完触发 pause 后不覆盖 ENDED，快速反向播放不丢失且直接 pause 不重入', async () => {
@@ -1097,4 +1118,208 @@ it('隐藏播放信息时停止周期查询，展开后继续刷新', async () =
   await vi.advanceTimersByTimeAsync(1000)
   expect(getRuntimeInfo).toHaveBeenCalledOnce()
   expect(getStats).toHaveBeenCalledOnce()
+})
+
+const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+function createSession(extension: string, enabled = true) {
+  const host = document.createElement('div')
+  const scope = effectScope()
+  scopes.push(scope)
+  const fallback = vi.fn(async () => {})
+  const episode = ref('first')
+  const session = scope.run(() => usePlaybackSession<PlayerCoreAdapter>({
+    mediaId: () => episode.value,
+    sources: () => [{ type: 'auto', extension, name: '原画', url: episode.value, quality: 100 }],
+    sourceError: () => undefined,
+    startTime: () => 0,
+    preferredCore: () => 'auto',
+    playerElement: shallowRef(host),
+    preferences: {
+      autoSwitchOnBuffering: ref(enabled),
+      autoPlay: ref(true),
+      muted: ref(false),
+      playbackRate: ref(1),
+      volume: ref(50),
+      quality: ref(),
+    },
+    support: { supportsHls: () => false, supportsMp4: () => true, supportsNativeHls: () => false },
+    createDriver(type, environment) {
+      const core = useAvPlayerCore({ ...environment, loadModule })
+      if (type === PlayerCoreType.AvPlayer)
+        return core
+      return { ...core, type, init: async () => {}, load: fallback }
+    },
+  }))!
+
+  return { host, episode, fallback, session }
+}
+
+async function stalledPlayback(extension = 'mp4', slowDestroy = true) {
+  vi.useFakeTimers()
+  const pendingSeek = deferred()
+  const release = deferred()
+  load.mockResolvedValueOnce(undefined)
+  seek.mockReturnValueOnce(pendingSeek.promise)
+  if (slowDestroy)
+    destroy.mockReturnValueOnce(release.promise)
+  const { host, episode, fallback, session } = createSession(extension)
+  await tick(0)
+  const core = session.playerCore.value!
+  handlers.get(playerEvents.TIME)?.(12000)
+  await tick(500)
+  await core.pause()
+  const job = core.seek(170)
+  await core.play()
+  await tick(9999)
+  expect(seek).toHaveBeenCalledOnce()
+  expect(destroy).not.toHaveBeenCalled()
+  await tick(1)
+  expect(destroy).toHaveBeenCalledOnce()
+  return { host, release, pendingSeek, fallback, job, episode, session }
+}
+
+it.each(['正常', '挂起', '迟到拒绝'])('当 AVPlayer 跳转挂起且销毁%s时，备用内核从跳转位置继续播放', async (mode) => {
+  const { host, release, pendingSeek, fallback, job, session } = await stalledPlayback('mp4', mode !== '正常')
+  try {
+    await tick(500)
+    expect(fallback).toHaveBeenCalledWith('first', 170, true)
+    expect(session.playerCore.value?.type).toBe(PlayerCoreType.Mp4)
+    expect(host.childElementCount).toBe(0)
+    if (mode !== '正常') {
+      expect(setVolume).toHaveBeenLastCalledWith(0, true)
+      expect(disconnect).toHaveBeenCalledOnce()
+    }
+    await expect(job).resolves.toBe('cancelled')
+    if (mode === '迟到拒绝')
+      release.reject(new Error('回收失败'))
+    else
+      release.resolve()
+    pendingSeek.resolve()
+    handlers.get(playerEvents.ERROR)?.(new Error('旧事件'))
+    await tick(0)
+    expect(fallback).toHaveBeenCalledOnce()
+    expect(session.fatalError.value).toBeUndefined()
+    expect(destroy).toHaveBeenCalledOnce()
+  }
+  finally {
+    release.resolve()
+    pendingSeek.resolve()
+    await session.dispose()
+  }
+})
+
+it('回收期间切集只播放新一集，旧实例迟到不会接管', async () => {
+  const { session, episode, fallback, release } = await stalledPlayback()
+  episode.value = 'next'
+  await tick(500)
+  expect(fallback).not.toHaveBeenCalled()
+  expect(load).toHaveBeenLastCalledWith('next', expect.anything())
+  release.resolve()
+  await tick(0)
+  expect(session.current.value?.url).toBe('next')
+  expect(destroy).toHaveBeenCalledOnce()
+})
+
+it('回收期间退出不再创建备用内核', async () => {
+  const { session, fallback, release } = await stalledPlayback()
+  const closing = session.dispose()
+  await tick(500)
+  await closing
+  release.resolve()
+  await tick(0)
+  expect(fallback).not.toHaveBeenCalled()
+  expect(destroy).toHaveBeenCalledOnce()
+})
+
+it('只有 AVPlayer 可用时，即使旧实例一直挂起也能从目标重试', async () => {
+  const { session, release } = await stalledPlayback('mkv')
+  await tick(500)
+  expect(session.canRetry.value).toBe(true)
+  expect(document.querySelector('iframe')).toBeNull()
+  load.mockResolvedValueOnce(undefined)
+  await session.retry()
+  expect(session.canRetry.value).toBe(false)
+  expect(load).toHaveBeenCalledTimes(2)
+  await tick(1000)
+  expect(seek).toHaveBeenLastCalledWith(170000n)
+  release.resolve()
+  await session.dispose()
+})
+
+it.each(['完成', '拒绝'])('回收超时后允许新 AVPlayer 播放，迟到%s不影响新实例', async (outcome) => {
+  vi.useFakeTimers()
+  const release = deferred()
+  destroy.mockReturnValueOnce(release.promise)
+  const { core, container } = setup()
+  await core.init(container)
+  const stalePlay = handlers.get(playerEvents.PLAYED)!
+  const disposed = vi.fn()
+  const closing = core.destroy().then(disposed)
+  expect(container.childElementCount).toBe(0)
+  const next = document.createElement('video')
+  container.append(next)
+  await vi.advanceTimersByTimeAsync(499)
+  expect(disposed).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  await closing
+  await core.destroy()
+  expect(destroy).toHaveBeenCalledOnce()
+  stalePlay()
+  expect(core.paused.value).toBe(true)
+  const second = setup()
+  await second.core.init(container)
+  const current = second.core.getRenderElement()
+  expect(current).not.toBeNull()
+  if (outcome === '完成')
+    release.resolve()
+  else
+    release.reject(new Error('清理失败'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(container.firstElementChild).toBe(next)
+  expect(second.core.getRenderElement()).toBe(current)
+  expect(document.querySelectorAll('iframe')).toHaveLength(1)
+})
+
+it.each([true, false])('自动切换为 %s 时慢销毁不应阻止下一集 MKV 播放', async (enabled) => {
+  vi.useFakeTimers()
+  load.mockResolvedValue(undefined)
+  const release = deferred()
+  destroy.mockReturnValueOnce(release.promise)
+  const { session, episode } = createSession('mkv', enabled)
+  await tick(0)
+  episode.value = 'two'
+  await tick(1300)
+  release.resolve()
+  await tick(300)
+  expect(load).toHaveBeenLastCalledWith('two', expect.anything())
+  expect(session.fatalError.value).toBeUndefined()
+  expect(play).toHaveBeenCalledTimes(2)
+  await session.dispose()
+})
+
+it('内核窗口返回的自动播放限制仍然等待用户手动播放', async () => {
+  const { core, container } = setup()
+  await core.init(container)
+  const child = document.querySelector('iframe')!.contentWindow as Window & typeof globalThis
+  play.mockRejectedValueOnce(new child.DOMException('', 'NotAllowedError'))
+  load.mockResolvedValueOnce(undefined)
+  await core.load('/movie.mkv', 0, true)
+  expect(core.manualStart.value).toBe('ready')
+  expect(core.loadError.value).toBeUndefined()
+})
+
+it('下载期间退出不执行迟到的模块，也不保留内核窗口', async () => {
+  const { core, container } = setup()
+  const response = deferred()
+  fetchModule.mockImplementationOnce(async () => {
+    await response.promise
+    return new Response('export {}')
+  })
+  const loading = core.init(container)
+  await core.destroy()
+  response.resolve()
+  await expect(loading).rejects.toMatchObject({ name: 'AbortError' })
+  expect(document.querySelector('iframe')).toBeNull()
+  expect(loadModule).not.toHaveBeenCalled()
 })

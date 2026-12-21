@@ -100,6 +100,7 @@ export default defineComponent({
     /** 播放器 Ref */
     const xplayerRef = ref<XPlayerExposed>()
     const preferences = usePlayerPreferences()
+    const toast = useToast()
     const mobile = useMediaQuery('(pointer: coarse), (width < 40rem)')
     const showTaskActions = computed(() => !mobile.value && (preferences.value.showMagnetDownload || preferences.value.showUploadTasks))
 
@@ -157,7 +158,10 @@ export default defineComponent({
     const fileHidden = shallowRef(false)
     const previewHandoff = shallowRef<ReturnType<typeof takeVideoPreviewHandoff>>()
     /** 视频源 */
-    const DataVideoSources = useDataVideoSources()
+    const DataVideoSources = useDataVideoSources(
+      () => preferences.value.autoPlay && preferences.value.autoSwitchOnBuffering,
+      () => toast.info('获取视频地址超时，已切换播放方式'),
+    )
     const debugMode = useDebugMode()
     const DataThumbnails = usePlaybackThumbnails({
       autoLoad: () => preferences.value.autoLoadThumbnails,
@@ -181,7 +185,6 @@ export default defineComponent({
     const DataMark = useMark(DataFileInfo)
     /** 文件基础操作 */
     const fileAction = useFileAction()
-    const toast = useToast()
     const { showInfo } = useFileInfoAction()
     const { showFeedback } = useFileFeedbackAction()
     const { downloadBatch } = useDownloadAction()
@@ -1084,6 +1087,7 @@ export default defineComponent({
             thumbnailsSamplingInterval={preferences.value.thumbnailsSamplingInterval}
             onUpdate:thumbnailsSamplingInterval={value => preferences.value.thumbnailsSamplingInterval = value}
             autoPlay={preferences.value.autoPlay}
+            autoSwitchOnBuffering={preferences.value.autoSwitchOnBuffering}
             onUpdate:autoPlay={value => preferences.value.autoPlay = value}
             shortcutsPreference={preferences.value.shortcutsPreference}
             onUpdate:shortcutsPreference={value => preferences.value.shortcutsPreference = value}
