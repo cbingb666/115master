@@ -301,8 +301,15 @@ export default defineComponent({
       const { title, year, source, genres } = gallery
       const rating = filmRating(gallery.rating)
       const heading = title || year || source
-      if (!heading && !gallery.actors?.length && !genres?.length && !rating)
-        return
+      if (!heading && !gallery.actors?.length && !genres?.length && !rating) {
+        if (!gallery.reserveFilm)
+          return
+        return (
+          <div class="gallery-film" aria-hidden="true">
+            {(!gallery.pictures || !!gallery.loading) && <span class="skeleton h-5 w-2/3" />}
+          </div>
+        )
+      }
       return (
         <div class="gallery-film" role="group" aria-label="影片信息">
           {!!heading && (
@@ -388,6 +395,8 @@ export default defineComponent({
           )
         : <FileName name={name} title={data.n} directory={!data.fc} />
       const film = gallery.title
+      const secondary = film || gallery.reserveFilm
+      const video = props.history || (data.fc === 1 && data.iv === 1)
       const untranscoded = !props.history && data.vdi === 0 && isUntranscodedVideo(data) && !pictures.value.some(item => item.seconds !== undefined)
       return (
         <>
@@ -403,13 +412,13 @@ export default defineComponent({
                   </>
                 )
               : <FileKindIcon data={data} />)}
-          <div class="gallery-info">
+          <div class={['gallery-info', video && 'gallery-video']}>
             {filmInfo()}
             <div class="gallery-file" role="group" aria-label="文件信息">
               {slots.name({
                 content: (
-                  <span class={film ? 'flex items-center gap-1.5' : 'gallery-head'}>
-                    {film && <Icon name={I.DOCUMENT} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />}
+                  <span class={secondary ? 'flex items-center gap-1.5' : 'gallery-head'}>
+                    {secondary && <Icon name={I.DOCUMENT} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />}
                     {displayedName}
                   </span>
                 ),

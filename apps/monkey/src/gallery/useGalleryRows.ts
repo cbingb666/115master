@@ -146,12 +146,16 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
     }
   }, { flush: 'sync' })
 
+  function canResolveFilm(cid: string) {
+    const { preferences } = permission.value
+    return preferences.nfo ? !!cid : preferences.online
+  }
+
   let scroll = 0
   watch([enabled, scope, revoked], ([active, version, stopped], _, cleanup) => {
     if (!active || stopped)
       return
     const sources = sourcesFor(store, version)
-    const { preferences } = permission.value
     const stopPause = watch(paused, value => sources.forEach(source => source.pause(value)), { immediate: true, flush: 'sync' })
     let published = false
     const stop = watchEffect(() => {
@@ -163,7 +167,7 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
         const video = file.fc === 1 && file.iv === 1 ? file : undefined
         const cid = getFilesItemParent(file)
         let source = sources.get(cid)
-        if (video && (preferences.nfo ? cid : preferences.online)) {
+        if (video && canResolveFilm(cid)) {
           visibleParents.add(cid)
           if (!source) {
             source = createGallerySources({ cid, history: store.nav.area === 'recent', permission: permission.value, snapshot: cid === store.nav.cid ? snapshot(store) : undefined })
@@ -231,6 +235,7 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
     const state = enabled.value ? states.get(id) : undefined
     return {
       filename: names.value.get(id),
+      reserveFilm: file.fc === 1 && file.iv === 1 && canResolveFilm(getFilesItemParent(file)),
       ...state?.meta?.movie,
       actors: state?.meta?.movie?.actors?.map(({ name, portrait }) => ({ name, src: portrait && state.portraits?.get(portrait.id) })),
       poster: state?.poster,

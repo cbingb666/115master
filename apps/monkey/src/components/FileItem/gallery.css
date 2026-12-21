@@ -9,7 +9,7 @@
 
   display: grid;
   grid-template-columns: var(--check) var(--cover-width) var(--gutter) minmax(0, 1fr) auto var(--menu);
-  grid-template-rows: max-content var(--strip-height, 0px);
+  grid-template-rows: minmax(0, 1fr) var(--strip-height, 0px);
   align-content: center;
   align-items: center;
   height: var(--gallery-row-height, var(--row-height));
@@ -22,10 +22,10 @@
   );
 }
 
-.gallery-row:has([data-gallery-strip]) {
+.gallery-row:has(> .gallery-video) {
   --strip-height: calc(var(--shot) * 9 / 16 + 10px);
 
-  padding-block: 6px;
+  padding-block: 10px;
 }
 
 .gallery-row[data-stripe='even']:not(:hover) {
@@ -84,7 +84,10 @@
 .gallery-cover {
   position: relative;
   isolation: isolate;
+  display: flex;
   grid-area: 1 / 2 / -1;
+  align-items: center;
+  justify-content: center;
   width: var(--cover-width);
   height: var(--cover-height);
   overflow: hidden;
@@ -309,11 +312,12 @@
 }
 
 @container files (width >= 600px) {
-  .gallery-row:has([data-gallery-strip]) .gallery-cover {
-    align-self: stretch;
-    height: auto;
-    min-height: var(--cover-height);
-    margin-bottom: 5px;
+  .gallery-row:has(> .gallery-video) .gallery-cover {
+    height: calc(100% - 10px);
+  }
+
+  .gallery-film {
+    height: 54px;
   }
 
   .gallery-film,
@@ -327,6 +331,15 @@
     flex-flow: row wrap;
     align-items: center;
     gap: 3px 12px;
+  }
+
+  .gallery-film + .gallery-file .gallery-badges {
+    max-width: 55%;
+  }
+
+  .gallery-film + .gallery-file .gallery-facts {
+    flex: 1 1 0;
+    min-width: 0;
   }
 }
 
@@ -414,9 +427,10 @@
     display: none;
   }
 
-  .gallery-row:has([data-gallery-strip]) {
+  .gallery-row:has(> .gallery-video) {
     --strip-height: calc(var(--shot) * 9 / 16 + 8px);
 
+    grid-template-rows: 86px 20px 22px 24px var(--strip-height);
     padding-block: 3px;
   }
 
@@ -436,6 +450,7 @@
   .gallery-check {
     isolation: isolate;
     grid-row: 1 / 3;
+    max-height: 100%;
   }
 
   .gallery-info,
@@ -448,6 +463,14 @@
 
   .gallery-info {
     grid-area: 1 / 1 / 5 / -1;
+  }
+
+  .gallery-video > .gallery-file:first-child {
+    grid-row: 1 / 5;
+  }
+
+  .gallery-video > .gallery-file:first-child [data-gallery-name] {
+    grid-row: 1 / 3;
   }
 
   .gallery-film {

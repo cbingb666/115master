@@ -10,6 +10,7 @@ export interface GalleryPicture {
 }
 
 export interface GalleryRowData {
+  reserveFilm?: boolean
   actors?: { name: string, src?: string }[]
   filename?: string
   title?: string
