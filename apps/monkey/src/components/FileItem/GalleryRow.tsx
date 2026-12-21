@@ -296,13 +296,13 @@ export default defineComponent({
       )
     }
 
-    function filmInfo() {
+    function filmInfo(reserveFilm: boolean) {
       const { gallery } = props
       const { title, year, source, genres } = gallery
       const rating = filmRating(gallery.rating)
       const heading = title || year || source
       if (!heading && !gallery.actors?.length && !genres?.length && !rating) {
-        if (!gallery.reserveFilm)
+        if (!reserveFilm)
           return
         return (
           <div class="gallery-film" aria-hidden="true">
@@ -395,8 +395,11 @@ export default defineComponent({
           )
         : <FileName name={name} title={data.n} directory={!data.fc} />
       const film = gallery.title
-      const secondary = film || gallery.reserveFilm
       const video = props.history || (data.fc === 1 && data.iv === 1)
+      const stripContent = frames()
+      const emptyVideo = video && !src && !stripContent && !gallery.message && gallery.pictures !== undefined
+      const reserveFilm = !!gallery.reserveFilm && !emptyVideo
+      const secondary = film || reserveFilm
       const untranscoded = !props.history && data.vdi === 0 && isUntranscodedVideo(data) && !pictures.value.some(item => item.seconds !== undefined)
       return (
         <>
@@ -411,9 +414,9 @@ export default defineComponent({
                     {film && src === gallery.poster && <span class="gallery-lettering">{film}</span>}
                   </>
                 )
-              : <FileKindIcon data={data} />)}
-          <div class={['gallery-info', video && 'gallery-video']}>
-            {filmInfo()}
+              : <FileKindIcon data={data} class={video && 'gallery-video-icon'} />)}
+          <div class={['gallery-info', video && 'gallery-video', emptyVideo && 'gallery-video-empty']}>
+            {filmInfo(reserveFilm)}
             <div class="gallery-file" role="group" aria-label="文件信息">
               {slots.name({
                 content: (
@@ -441,7 +444,7 @@ export default defineComponent({
             </div>
           </div>
           {warning()}
-          {frames()}
+          {stripContent}
         </>
       )
     }

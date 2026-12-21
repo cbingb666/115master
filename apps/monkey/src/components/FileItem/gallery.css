@@ -116,6 +116,14 @@
   height: min(112px, 100%);
 }
 
+.gallery-cover:has(> .gallery-video-icon) {
+  background-color: color-mix(in srgb, var(--color-base-content) 8%, transparent);
+}
+
+.gallery-cover .gallery-video-icon {
+  height: min(72px, 52%);
+}
+
 .gallery-blur,
 .gallery-art {
   position: absolute;
@@ -342,7 +350,7 @@
     height: calc(100% - 10px);
   }
 
-  .gallery-video {
+  .gallery-video:not(.gallery-video-empty) {
     align-self: start;
     margin-block-start: 5px;
   }
@@ -604,6 +612,10 @@
     --shot: 86px;
     --row-height: 228px;
   }
+}
+
+.gallery-row:has(> .gallery-video-empty) {
+  --strip-height: 0px;
 }
 
 .gallery-cover [data-gallery-control='play'],
