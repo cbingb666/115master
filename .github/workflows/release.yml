@@ -107,6 +107,7 @@ jobs:
         run: |
           pnpm build
           pnpm --filter @115master/monkey build:cdn
+          node .github/scripts/userscript-artifacts.mjs cdn
 
       - name: Publish and verify CDN dependency
         run: bash .github/scripts/cdn-vendor.sh --publish
@@ -122,11 +123,16 @@ jobs:
           tag_name: v${{ steps.version.outputs.version }}
           name: v${{ steps.version.outputs.version }}
           body: ${{ steps.notes.outputs.body }}
+          fail_on_unmatched_files: true
           files: |
             apps/monkey/dist/cdn/115master.user.js
             apps/monkey/dist/cdn/115master.meta.js
             apps/monkey/dist/115master-magnet.user.js
             apps/monkey/dist/115master-magnet.meta.js
+
+      - name: Show Release Installers
+        run: |
+          echo '[安装 115Master](https://github.com/cbingb666/115master/releases/download/v${{ steps.version.outputs.version }}/115master.user.js) · [安装 115Master Magnet Helper](https://github.com/cbingb666/115master/releases/download/v${{ steps.version.outputs.version }}/115master-magnet.user.js)' >> "$GITHUB_STEP_SUMMARY"
 
   notify:
     needs: release

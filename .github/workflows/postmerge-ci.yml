@@ -62,7 +62,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - run: pnpm build
+      - run: node .github/scripts/userscript-artifacts.mjs stable
+      - uses: ./.github/actions/upload-userscripts
+        with:
+          channel: 主干常规构建（未发布）
+          sha: ${{ github.sha }}
       - run: pnpm --filter @115master/monkey build:cdn
+      - run: node .github/scripts/userscript-artifacts.mjs cdn
       - run: bash .github/scripts/cdn-vendor.sh --check
 
   test-packages:

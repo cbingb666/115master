@@ -200,3 +200,18 @@ test('detectCiChanges falls back safely on workflow_dispatch or missing base com
   })
   assert.deepEqual(calls[2], ['diff', '--name-only', '--no-renames', '-z', mergeBase, 'HEAD'])
 })
+
+test('standalone helper or preview pipeline edits alone trigger CI and PR Preview', () => {
+  for (const file of [
+    'apps/monkey/src/magnetHelper/main.ts',
+    'apps/monkey/vite.helper.config.ts',
+    '.github/actions/upload-userscripts/action.yml',
+    '.github/scripts/userscript-artifacts.mjs',
+    '.github/scripts/publish-preview-release.mjs',
+    '.github/workflows/preview-release.yml',
+  ]) {
+    const scope = classifyChangedFiles([file])
+    assert.equal(scope.code, true, file)
+    assert.equal(scope.monkey, true, file)
+  }
+})

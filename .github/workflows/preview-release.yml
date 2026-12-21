@@ -151,13 +151,15 @@ jobs:
         if: steps.preflight.outputs.should_continue == 'true'
         uses: ./.github/actions/setup
 
-      - name: Build Preview Userscript
+      - name: Build Preview Userscripts
         if: steps.preflight.outputs.should_continue == 'true'
         env:
           PREVIEW_BUILD_RUN_NUMBER: ${{ github.run_number }}
           PREVIEW_BUILD_VERSION: ${{ steps.preflight.outputs.build_version }}
           PREVIEW_BUILD_SHA: ${{ needs.gate.outputs.target_sha }}
-        run: pnpm build
+        run: |
+          pnpm build
+          node .github/scripts/userscript-artifacts.mjs preview
 
       - name: Publish Rolling Preview Release
         id: publish
@@ -197,6 +199,7 @@ jobs:
               echo '### 预览版发布完成'
             fi
             echo
+            echo '[安装 115Master](https://github.com/cbingb666/115master/releases/download/preview/115master.user.js) · [安装 115Master Magnet Helper](https://github.com/cbingb666/115master/releases/download/preview/115master-magnet.user.js)'
             printf -- '- 预览版本：`v%s`\n' "$PREVIEW_VERSION"
             printf -- '- 对应提交：`%s`\n' "$TARGET_SHA"
             printf -- '- 发布地址：[GitHub Preview Pre-release](%s)\n' "$PREVIEW_URL"

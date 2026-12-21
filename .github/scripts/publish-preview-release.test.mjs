@@ -51,6 +51,20 @@ function buildSampleHeader({
   ].join('\n')
 }
 
+const HELPER_USER = '115master-magnet.user.js'
+const HELPER_META = '115master-magnet.meta.js'
+
+function helperHeader(header) {
+  return header.replace('@name         115Master', '@name         115Master Magnet Helper')
+    .replaceAll('/115master.', '/115master-magnet.')
+}
+
+function writeHelper(dir) {
+  const header = helperHeader(readFileSync(join(dir, META_FILENAME), 'utf8'))
+  writeFileSync(join(dir, HELPER_META), header)
+  writeFileSync(join(dir, HELPER_USER), `${header}\nconsole.log("helper")\n`)
+}
+
 function createStatefulGithubMock({
   initialTagSha = null,
   initialRelease = null,
@@ -328,6 +342,8 @@ test('collectChangesSinceStable and formatPreviewReleaseBody produce structured 
     runUrl: `${REPO_URL}/actions/runs/999`,
   })
 
+  assert.ok(body.includes(`${REPO_URL}/releases/download/preview/115master-magnet.user.js`))
+  assert.ok(body.includes(`${REPO_URL}/releases/latest/download/115master-magnet.user.js`))
   assert.match(body, /^当前预览版本为 `v2\.3\.2-canary\.12`/)
   assert.match(body, /https:\/\/github\.com\/cbingb666\/115master\/releases\/download\/preview\/115master\.user\.js/)
   assert.match(body, /https:\/\/github\.com\/cbingb666\/115master\/releases\/latest\/download\/115master\.user\.js/)
@@ -455,8 +471,9 @@ test('expected_version repair requires identical commit and live version, and wo
   const repo = { owner: 'cbingb666', repo: '115master' }
   const dir = mkdtempSync(join(tmpdir(), 'preview-release-repair-'))
   try {
-    writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.11' })}\nconsole.log("repaired")\n`)
-    writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.11' })}\n`)
+    writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.11', description: '[Preview · 1111111] Repair' })}\nconsole.log("repaired")\n`)
+    writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.11', description: '[Preview · 1111111] Repair' })}\n`)
+    writeHelper(dir)
 
     const liveRelease = {
       id: 101,
@@ -538,6 +555,8 @@ test('expected_version repair requires identical commit and live version, and wo
     assert.deepEqual(mock.state().assets.map(a => [a.name, a.version]), [
       [USERSCRIPT_FILENAME, '2.3.2-canary.11'],
       [META_FILENAME, '2.3.2-canary.11'],
+      [HELPER_USER, '2.3.2-canary.11'],
+      [HELPER_META, '2.3.2-canary.11'],
     ])
   }
   finally {
@@ -550,6 +569,7 @@ test('first-ever release uses createRef only and handles concurrent 422 createRe
   try {
     writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader()}\nconsole.log("preview")\n`)
     writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader()}\n`)
+    writeHelper(dir)
 
     const mock = createStatefulGithubMock({
       compareResponses: { [`${COMMIT_SHA}...main`]: 'identical' },
@@ -617,6 +637,7 @@ test('response-lost on initial publish updateRelease with getRelease 502 conserv
   try {
     writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader()}\nconsole.log("preview")\n`)
     writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader()}\n`)
+    writeHelper(dir)
 
     const warnings = []
     const mock = createStatefulGithubMock({
@@ -650,6 +671,8 @@ test('response-lost on initial publish updateRelease with getRelease 502 conserv
     assert.deepEqual(mock.state().assets.map(a => [a.name, a.version]), [
       [USERSCRIPT_FILENAME, '2.3.2-canary.12'],
       [META_FILENAME, '2.3.2-canary.12'],
+      [HELPER_USER, '2.3.2-canary.12'],
+      [HELPER_META, '2.3.2-canary.12'],
     ])
   }
   finally {
@@ -662,6 +685,7 @@ test('response-lost on initial publish updateRelease preserves already-public re
   try {
     writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader()}\nconsole.log("preview")\n`)
     writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader()}\n`)
+    writeHelper(dir)
 
     const warnings = []
     const mock = createStatefulGithubMock({
@@ -690,6 +714,8 @@ test('response-lost on initial publish updateRelease preserves already-public re
     assert.deepEqual(mock.state().assets.map(a => [a.name, a.version]), [
       [USERSCRIPT_FILENAME, '2.3.2-canary.12'],
       [META_FILENAME, '2.3.2-canary.12'],
+      [HELPER_USER, '2.3.2-canary.12'],
+      [HELPER_META, '2.3.2-canary.12'],
     ])
     assert.ok(warnings.some(msg => msg.includes('already published remotely')))
   }
@@ -721,6 +747,15 @@ test('response-lost during every in-place rename, staging upload, or updateRef r
       failAfter: (op, params) => op === 'updateReleaseAsset' && params.asset_id !== 201 && params.name === META_FILENAME,
     },
     {
+      name: 'response lost while upgrading a legacy two-file release',
+      failAfter: (op, params) => op === 'updateReleaseAsset' && params.name === HELPER_USER,
+    },
+    {
+      name: 'response lost on last helper swap with existing helper assets',
+      hasHelper: true,
+      failAfter: (op, params) => op === 'updateReleaseAsset' && params.asset_id !== 204 && params.name === HELPER_META,
+    },
+    {
       name: 'response lost after updateRef (tag moved before updateRelease)',
       failAfter: (op, params) => op === 'updateRef' && params.sha === COMMIT_SHA,
     },
@@ -731,6 +766,7 @@ test('response-lost during every in-place rename, staging upload, or updateRef r
     try {
       writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.14' })}\nconsole.log("v14")\n`)
       writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.14' })}\n`)
+      writeHelper(dir)
 
       const mock = createStatefulGithubMock({
         initialTagSha: OLD_SHA,
@@ -743,6 +779,13 @@ test('response-lost during every in-place rename, staging upload, or updateRef r
           draft: false,
         },
         initialAssets: [
+          ...scenario.hasHelper
+            ? [HELPER_USER, HELPER_META].map((name, i) => ({
+                id: 203 + i,
+                name,
+                content: Buffer.from(helperHeader(buildSampleHeader({ version: '2.3.2-canary.13' }))),
+              }))
+            : [],
           { id: 201, name: META_FILENAME, content: Buffer.from(buildSampleHeader({ version: '2.3.2-canary.13' })) },
           { id: 202, name: USERSCRIPT_FILENAME, content: Buffer.from(`${buildSampleHeader({ version: '2.3.2-canary.13' })}\nconsole.log("v13")\n`) },
         ],
@@ -779,6 +822,7 @@ test('response-lost during every in-place rename, staging upload, or updateRef r
       assert.deepEqual(
         after.assets.map(a => [a.name, a.version]).sort(),
         [
+          ...scenario.hasHelper ? [[HELPER_META, '2.3.2-canary.13'], [HELPER_USER, '2.3.2-canary.13']] : [],
           [META_FILENAME, '2.3.2-canary.13'],
           [USERSCRIPT_FILENAME, '2.3.2-canary.13'],
         ],
@@ -796,6 +840,7 @@ test('response-lost after final in-place updateRelease treats committed release 
   try {
     writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.14' })}\nconsole.log("v14")\n`)
     writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.14' })}\n`)
+    writeHelper(dir)
 
     const warnings = []
     const mock = createStatefulGithubMock({
@@ -839,6 +884,8 @@ test('response-lost after final in-place updateRelease treats committed release 
     assert.deepEqual(mock.state().assets.map(a => [a.name, a.version]), [
       [USERSCRIPT_FILENAME, '2.3.2-canary.14'],
       [META_FILENAME, '2.3.2-canary.14'],
+      [HELPER_USER, '2.3.2-canary.14'],
+      [HELPER_META, '2.3.2-canary.14'],
     ])
     assert.ok(warnings.some(msg => msg.includes('already committed remotely')))
   }
@@ -852,6 +899,7 @@ test('response-lost after in-place updateRelease with getRef 502 aborts rollback
   try {
     writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.14' })}\nconsole.log("v14")\n`)
     writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.14' })}\n`)
+    writeHelper(dir)
 
     let getRefCalls = 0
     const mock = createStatefulGithubMock({
@@ -918,6 +966,7 @@ test('rollback retries single 502 on asset restore to recover consistent dual as
   try {
     writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.14' })}\nconsole.log("v14")\n`)
     writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.14' })}\n`)
+    writeHelper(dir)
 
     let singleRestoreFailCount = 0
     const transientMock = createStatefulGithubMock({
@@ -1031,6 +1080,8 @@ test('rollback retries single 502 on asset restore to recover consistent dual as
     assert.deepEqual(
       after.assets.map(a => [a.name, a.version]).sort(),
       [
+        [`${HELPER_META}.rollback-rb2`, '2.3.2-canary.14'],
+        [`${HELPER_USER}.rollback-rb2`, '2.3.2-canary.14'],
         [`${META_FILENAME}.backup-rb2`, '2.3.2-canary.13'],
         [`${META_FILENAME}.rollback-rb2`, '2.3.2-canary.14'],
         [USERSCRIPT_FILENAME, '2.3.2-canary.13'],
@@ -1081,8 +1132,9 @@ test('same-SHA same-version repair restores original fixed assets on 502 or resp
   for (const scenario of cases) {
     const dir = mkdtempSync(join(tmpdir(), 'preview-release-same-sha-repair-fail-'))
     try {
-      writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.11' })}\nconsole.log("repaired")\n`)
-      writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.11' })}\n`)
+      writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.11', description: '[Preview · 1111111] Repair' })}\nconsole.log("repaired")\n`)
+      writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.11', description: '[Preview · 1111111] Repair' })}\n`)
+      writeHelper(dir)
 
       const mock = createStatefulGithubMock({
         initialTagSha: OLD_SHA,
@@ -1145,6 +1197,7 @@ test('pre-upload cleanup preserves prior backup and rollback files when existing
   try {
     writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.15' })}\nconsole.log("v15")\n`)
     writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader({ version: '2.3.2-canary.15' })}\n`)
+    writeHelper(dir)
 
     const mock = createStatefulGithubMock({
       initialTagSha: OLD_SHA,
@@ -1215,6 +1268,7 @@ test('normal success and committed response-lost cleanup preserve backups if liv
 
       writeFileSync(join(dir, USERSCRIPT_FILENAME), userV14)
       writeFileSync(join(dir, META_FILENAME), metaV14)
+      writeHelper(dir)
 
       const mock = createStatefulGithubMock({
         initialTagSha: OLD_SHA,
@@ -1288,6 +1342,7 @@ test('deleteRef response-lost checks getRef before retrying and aborts without a
   try {
     writeFileSync(join(dir, USERSCRIPT_FILENAME), `${buildSampleHeader()}\nconsole.log("preview")\n`)
     writeFileSync(join(dir, META_FILENAME), `${buildSampleHeader()}\n`)
+    writeHelper(dir)
 
     const mock = createStatefulGithubMock({
       compareResponses: { [`${COMMIT_SHA}...main`]: 'identical' },

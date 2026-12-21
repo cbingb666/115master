@@ -1,15 +1,21 @@
-# 115Master 磁力助手
+# 115Master Magnet Helper
 
 在普通网页上用鼠标点一条 Magnet、ED2K 链接或正文中的孤立散列。浮层显示将要使用的完整内容。仅凭 40 位十六进制或 32 位 Base32 字符串无法判断它是否指向资源，尤其要注意 Git 提交号。
 
 ## 安装和授权
 
-1. 在桌面 Chrome 的 [ScriptCat](https://chromewebstore.google.com/detail/scriptcat/ndcooeababalnlpkfedmmbbbgkljhpjf) 1.5.2 或更高版本中先安装 [115Master](https://github.com/cbingb666/115master/releases/latest/download/115master.user.js)，再安装[独立磁力助手](https://github.com/cbingb666/115master/releases/latest/download/115master-magnet.user.js)。两份脚本应使用同一浏览器配置和管理器。测试 PR 时请用同一构建的两份文件。
-2. 登录后打开 [115Master 全部文件](https://115.com/web/lixian/master/#/drive/0)。若刚安装脚本，刷新该页。
-3. 在浏览器工具栏打开脚本猫，在主脚本菜单选择 **115Master · 授权磁力助手**，核对账号与默认目录再同意。复制弹出的配对码。此码允许直接添加任务，请勿分享或输入网页。
-4. 在同一页打开脚本猫，选择 **磁力助手 · 录入配对码**，将刚才的码粘贴到弹窗。完成后清除剪贴板中的配对码。回原网页重新点击资源。
+**旧测试版升级** 如果曾安装「115Master 磁力助手」，先在主脚本菜单撤销原授权，停用或删除中文名旧版，再安装下方两份脚本并重新配对。脚本猫 1.5.2 会把英文名助手当作新脚本，两个版本可以同时运行，新版不会继承旧配对。
 
-要停用直提，在上述全部文件页的主脚本菜单选择 **115Master · 撤销磁力助手授权**。换账号或更改默认目录后请重新配对。要完全停用网页识别，请在脚本猫中禁用或删除助手。
+1. 在桌面 Chrome 的 [ScriptCat](https://chromewebstore.google.com/detail/scriptcat/ndcooeababalnlpkfedmmbbbgkljhpjf) 1.5.2 或更高版本中先安装 [115Master](https://github.com/cbingb666/115master/releases/latest/download/115master.user.js)，再安装 [115Master Magnet Helper](https://github.com/cbingb666/115master/releases/latest/download/115master-magnet.user.js)。两份脚本应使用同一浏览器配置和管理器。测试 PR 时请用同一构建的两份文件。
+2. 登录后打开 [115Master 全部文件](https://115.com/web/lixian/master/#/drive/0)。若刚安装脚本，刷新该页。
+3. 在浏览器工具栏打开脚本猫，在主脚本菜单选择 **授权 115Master Magnet Helper**，核对账号与默认目录再同意。复制弹出的配对码。此码允许直接添加任务，请勿分享或输入网页。
+4. 在同一页打开脚本猫，选择 **115Master Magnet Helper · 录入配对码**，将刚才的码粘贴到弹窗。完成后清除剪贴板中的配对码。回原网页重新点击资源。
+
+![脚本猫中的主脚本和助手菜单](magnet-helper/menu.png)
+
+**授权入口** 在上方 115Master 菜单授权，再到下方 115Master Magnet Helper 菜单录入配对码。
+
+要停用直提，在上述全部文件页的主脚本菜单选择 **撤销 115Master Magnet Helper 授权**。换账号或更改默认目录后请重新配对。要完全停用网页识别，请在脚本猫中禁用或删除助手。
 
 ## 使用
 

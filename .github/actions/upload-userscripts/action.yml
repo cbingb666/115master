@@ -1,0 +1,51 @@
+name: Upload both userscripts
+description: Upload verified scripts and their metadata as separate files for this run
+inputs:
+  channel:
+    description: Build channel shown in the job summary
+    required: true
+  sha:
+    description: Commit used for this build
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: master
+      uses: actions/upload-artifact@v7
+      with:
+        path: apps/monkey/dist/115master.user.js
+        archive: false
+        if-no-files-found: error
+    - id: master-meta
+      uses: actions/upload-artifact@v7
+      with:
+        path: apps/monkey/dist/115master.meta.js
+        archive: false
+        if-no-files-found: error
+    - id: helper
+      uses: actions/upload-artifact@v7
+      with:
+        path: apps/monkey/dist/115master-magnet.user.js
+        archive: false
+        if-no-files-found: error
+    - id: helper-meta
+      uses: actions/upload-artifact@v7
+      with:
+        path: apps/monkey/dist/115master-magnet.meta.js
+        archive: false
+        if-no-files-found: error
+    - shell: bash
+      env:
+        CHANNEL: ${{ inputs.channel }}
+        SHA: ${{ inputs.sha }}
+        MASTER: ${{ steps.master.outputs.artifact-url }}
+        MASTER_META: ${{ steps.master-meta.outputs.artifact-url }}
+        HELPER: ${{ steps.helper.outputs.artifact-url }}
+        HELPER_META: ${{ steps.helper-meta.outputs.artifact-url }}
+      run: |
+        {
+          printf '### %s · `%s`\n\n' "$CHANNEL" "$SHA"
+          printf '1. [下载 115Master 安装文件](%s) · [更新元数据](%s)\n' "$MASTER" "$MASTER_META"
+          printf '2. [下载 115Master Magnet Helper 安装文件](%s) · [更新元数据](%s)\n\n' "$HELPER" "$HELPER_META"
+          echo '登录 GitHub 后下载，将 .user.js 文件依次拖入脚本管理器。'
+        } >> "$GITHUB_STEP_SUMMARY"

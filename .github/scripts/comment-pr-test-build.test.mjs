@@ -14,7 +14,11 @@ const marker = '<!-- 115master-pr-test-build run:123 attempt:1 -->'
 const validUserscript = [
   '// ==UserScript==',
   '// @name         115Master',
-  '// @version      2.2.1',
+  '// @namespace    115Master',
+  '// @version      2.2.1-pr.404.7',
+  `// @description  [PR #404 · ${merge7}] Test`,
+  `// @downloadURL  https://pr-builds.example.com/pr/404/${merge7}/115master.user.js`,
+  `// @updateURL    https://pr-builds.example.com/pr/404/${merge7}/115master.meta.js`,
   '// ==/UserScript==',
   'console.log("115Master")',
 ].join('\n')
@@ -81,11 +85,14 @@ function createZip(entries) {
   return Buffer.concat([...localParts, cdBuffer, eocd])
 }
 
-const defaultZip = createZip([
+const helper = validUserscript.replace('115Master', '115Master Magnet Helper').replaceAll('/115master.', '/115master-magnet.')
+const entries = [
   { name: '115master.user.js', content: validUserscript },
-  { name: '115master-magnet.user.js', content: validUserscript.replace('115Master', '115Master 磁力助手') },
-  { name: '115master.meta.js', content: '// ==UserScript==\n// ==/UserScript==' },
-])
+  { name: '115master.meta.js', content: validUserscript.split('\nconsole.log')[0] },
+  { name: '115master-magnet.user.js', content: helper },
+  { name: '115master-magnet.meta.js', content: helper.split('\nconsole.log')[0] },
+]
+const defaultZip = createZip(entries)
 
 function setup(options = {}) {
   const writes = []
@@ -141,6 +148,7 @@ function setup(options = {}) {
     payload: {
       workflow_run: {
         id: 123,
+        run_number: 7,
         run_attempt: options.attempt ?? 1,
         event: 'pull_request',
         head_sha: sha,
@@ -186,13 +194,15 @@ test('uploads extracted 115master.user.js to R2 and creates one PR comment with 
     archive_format: 'zip',
   })
 
-  assert.equal(state.uploads.length, 2)
+  assert.equal(state.uploads.length, 4)
   assert.equal(
     state.uploads[0].url,
     `https://account.r2.cloudflarestorage.com/115master-pr-builds/pr/404/${merge7}/115master.user.js`,
   )
-  assert.match(state.uploads[1].url, /115master-magnet\.user\.js$/)
-  assert.match(Buffer.from(state.uploads[1].init.body).toString('utf8'), /磁力助手/)
+  assert.match(state.uploads[1].url, /115master\.meta\.js$/)
+  assert.match(state.uploads[3].url, /115master-magnet\.meta\.js$/)
+  assert.match(state.uploads[2].url, /115master-magnet\.user\.js$/)
+  assert.match(Buffer.from(state.uploads[2].init.body).toString('utf8'), /115Master Magnet Helper/)
   assert.equal(state.uploads[0].init.method, 'PUT')
   assert.equal(state.uploads[0].init.headers['Content-Type'], 'text/javascript; charset=utf-8')
   assert.equal(state.uploads[0].init.headers['Cache-Control'], 'public, max-age=31536000, immutable')
@@ -209,7 +219,7 @@ test('uploads extracted 115master.user.js to R2 and creates one PR comment with 
     '<!-- 115master-pr-test-build run:123 attempt:1 -->',
     '### PR 测试脚本',
     '',
-    `[安装 115master.user.js](https://pr-builds.example.com/pr/404/${merge7}/115master.user.js) · [安装可选磁力助手](https://pr-builds.example.com/pr/404/${merge7}/115master-magnet.user.js) · [下载完整测试包（ZIP）](https://github.com/owner/repo/actions/runs/123/artifacts/789)`,
+    `[安装 115Master](https://pr-builds.example.com/pr/404/${merge7}/115master.user.js) · [安装 115Master Magnet Helper](https://pr-builds.example.com/pr/404/${merge7}/115master-magnet.user.js) · [下载完整测试包（ZIP）](https://github.com/owner/repo/actions/runs/123/artifacts/789)`,
     '',
     `PR 提交：\`${sha}\``,
     `构建提交：\`${merge}\``,
@@ -226,7 +236,7 @@ test('updates the existing GitHub Actions comment instead of adding another', as
     comments: [{ id: 99, user: { login: 'github-actions[bot]' }, body: '<!-- 115master-pr-test-build run:122 attempt:1 -->\nOld build' }],
   })
   await comment(state)
-  assert.equal(state.uploads.length, 2)
+  assert.equal(state.uploads.length, 4)
   assert.equal(state.writes.length, 1)
   assert.equal(state.writes[0].action, 'update')
   assert.equal(state.writes[0].comment_id, 99)
@@ -290,7 +300,7 @@ test('an older attempt cannot overwrite a newer attempt from the same run', asyn
 test('workflow_run handles an external fork PR even when pull_requests is empty', async () => {
   const state = setup({ fork: true })
   await comment(state)
-  assert.equal(state.uploads.length, 2)
+  assert.equal(state.uploads.length, 4)
   assert.equal(state.writes.length, 1)
   assert.equal(state.writes[0].issue_number, 404)
   assert.match(state.writes[0].body, new RegExp(`https://pr-builds\\.example\\.com/pr/404/${merge7}/115master\\.user\\.js`))
@@ -425,4 +435,23 @@ test('pr-build-comment.yml listens to PR Preview workflow and keeps secrets off 
   assert.match(previewWorkflow, /^name:\s*PR Preview\r?$/m)
   assert.doesNotMatch(previewWorkflow, /R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY|secrets\./)
   assert.match(commentWorkflow, /workflows:\s*\[PR Preview(?:,\s*CI)?\]/)
+})
+
+test('rejects incomplete, mixed-channel, stale or renamed helper files before publishing either script', async () => {
+  for (const invalid of [
+    entries.slice(0, 3),
+    ...[
+      ['115master-magnet.meta.js', '115master.meta.js'],
+      ['-pr.404.7', '-pr.404.6'],
+      ['115Master Magnet Helper', '115Master Magnet Helper\n// @name:zh-CN 旧名称'],
+      [merge7, '1234567'],
+    ].map(([from, to]) => entries.map(file => file.name.includes('-magnet')
+      ? { ...file, content: file.content.replace(from, to) }
+      : file)),
+  ]) {
+    const state = setup({ zipData: createZip(invalid) })
+    await assert.rejects(() => comment(state), /115master-magnet/)
+    assert.equal(state.uploads.length, 0)
+    assert.equal(state.writes.length, 0)
+  }
 })

@@ -4,6 +4,7 @@ export const PREVIEW_RELEASE_TAG = 'preview'
 
 export interface BuildVariantEnv {
   readonly [key: string]: string | undefined
+  readonly PR_BUILD_PUBLIC_BASE_URL?: string
   readonly PR_BUILD_NUMBER?: string
   readonly PR_BUILD_RUN_NUMBER?: string
   readonly PR_BUILD_SHA?: string
@@ -25,7 +26,10 @@ export interface PreviewVersionInput {
   runNumber: number
 }
 
+export type ScriptFile = '115master' | '115master-magnet'
+
 export interface BuildVariantInput {
+  file?: ScriptFile
   pkgVersion: string
   description: string
   homepage: string
@@ -37,8 +41,8 @@ export interface BuildVariantMetadata {
   version: string
   description: string
   iconDataUrl: string
-  downloadURL?: string
-  updateURL?: string
+  downloadURL: string
+  updateURL: string
 }
 
 interface CoreSemver {
@@ -208,15 +212,27 @@ export function createPreviewLogoSvg(logoSvgSource: string): string {
   return createVariantLogoSvg(logoSvgSource, PREVIEW_LOGO_SPEC)
 }
 
-export function buildPreviewReleaseUrls(homepage: string): { downloadURL: string, updateURL: string } {
+function scriptUrls(base: string, file: ScriptFile) {
+  return { downloadURL: `${base}/${file}.user.js`, updateURL: `${base}/${file}.meta.js` }
+}
+
+function prUrls(env: BuildVariantEnv, pr: number, sha: string | undefined, file: ScriptFile) {
+  const base = env.PR_BUILD_PUBLIC_BASE_URL?.trim()
+  // 没有可信托管地址的本地包和过渡期 ZIP 只允许手动更新。
+  if (!base || !sha)
+    return { downloadURL: 'none', updateURL: 'none' }
+  const url = new URL(base)
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || /\s/.test(base))
+    throw new Error('Invalid PR_BUILD_PUBLIC_BASE_URL')
+  return scriptUrls(`${base.replace(/\/+$/, '')}/pr/${pr}/${sha}`, file)
+}
+
+export function buildPreviewReleaseUrls(homepage: string, file: ScriptFile = '115master'): { downloadURL: string, updateURL: string } {
   const base = homepage.trim().replace(/\/+$/, '')
   if (!base)
     throw new Error('Invalid homepage: expected a non-empty repository URL')
 
-  return {
-    downloadURL: `${base}/releases/download/${PREVIEW_RELEASE_TAG}/115master.user.js`,
-    updateURL: `${base}/releases/download/${PREVIEW_RELEASE_TAG}/115master.meta.js`,
-  }
+  return scriptUrls(`${base}/releases/download/${PREVIEW_RELEASE_TAG}`, file)
 }
 
 export function resolveBuildVariant(
@@ -251,6 +267,7 @@ export function resolveBuildVariant(
     const prefix = sha7 ? `[PR #${prNumber} · ${sha7}]` : `[PR #${prNumber}]`
     return {
       kind: 'pr',
+      ...prUrls(env, prNumber, sha7, input.file ?? '115master'),
       version,
       description: `${prefix} ${input.description}`,
       iconDataUrl: encodeSvgDataUrl(createPrLogoSvg(input.logoSvgSource)),
@@ -273,7 +290,7 @@ export function resolveBuildVariant(
   }
   const sha7 = parseSha7(env.PREVIEW_BUILD_SHA, 'PREVIEW_BUILD_SHA')
   const prefix = sha7 ? `[Preview · ${sha7}]` : '[Preview]'
-  const urls = buildPreviewReleaseUrls(input.homepage)
+  const urls = buildPreviewReleaseUrls(input.homepage, input.file)
 
   return {
     kind: 'preview',

@@ -112,6 +112,22 @@ jobs:
             pnpm exec turbo run build --affected
           fi
 
+      - name: Verify Stable and Build Preview Userscripts
+        if: needs.changes.outputs.monkey == 'true'
+        env:
+          PREVIEW_BUILD_RUN_NUMBER: ${{ github.run_number }}
+          PREVIEW_BUILD_SHA: ${{ github.sha }}
+        run: |
+          node .github/scripts/userscript-artifacts.mjs stable
+          pnpm --filter @115master/monkey build
+          node .github/scripts/userscript-artifacts.mjs preview
+
+      - uses: ./.github/actions/upload-userscripts
+        if: needs.changes.outputs.monkey == 'true'
+        with:
+          channel: PRE 构建验证（未发布，更新地址指向主干滚动预览）
+          sha: ${{ github.sha }}
+
   test-packages:
     name: Test (packages)
     needs: changes

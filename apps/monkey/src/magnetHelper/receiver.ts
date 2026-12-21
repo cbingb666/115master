@@ -38,11 +38,11 @@ async function pair() {
   const folder = await destination()
   if (!folder)
     return status(directory)
-  if (location.href !== landing || !window.confirm(`允许独立磁力助手在你点击「115Master 下载」后，直接向账号 ${uid} 的默认目录「${folder.file_name}」添加单条任务？可随时通过脚本菜单撤销。`))
+  if (location.href !== landing || !window.confirm(`允许 115Master Magnet Helper 在你点击「115Master 下载」后，直接向账号 ${uid} 的默认目录「${folder.file_name}」添加单条任务？可随时通过脚本菜单撤销。`))
     return
   const pair = randomId()
   await GM.setValue(grantKey, { uid, cid: folder.file_id, pair } satisfies Grant)
-  window.prompt('复制配对码，再从「115Master 磁力助手」脚本菜单选择「录入配对码」。请勿分享。', pair)
+  window.prompt('复制配对码，再从「115Master Magnet Helper」脚本菜单选择「录入配对码」。请勿分享。', pair)
 }
 
 export function validPermit(data: Permit, id: string) {
@@ -121,10 +121,10 @@ async function consume(data: Permit, grant: Grant, signal: AbortSignal) {
 export function registerMagnetReceiver() {
   if (window !== window.top || location.href !== landing || !isolatedManager(GM_info.scriptHandler, GM_info.version) || !navigator.locks)
     return
-  GM_registerMenuCommand('115Master · 授权磁力助手', pair)
-  GM_registerMenuCommand('115Master · 撤销磁力助手授权', async () => {
+  GM_registerMenuCommand('授权 115Master Magnet Helper', pair)
+  GM_registerMenuCommand('撤销 115Master Magnet Helper 授权', async () => {
     await GM.setValue(grantKey, null)
-    status('已撤销磁力助手授权。')
+    status('已撤销 115Master Magnet Helper 授权。')
   })
   if (!window.opener || (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming)?.type !== 'navigate')
     return

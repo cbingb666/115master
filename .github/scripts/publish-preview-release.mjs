@@ -1,9 +1,9 @@
 import { Buffer } from 'node:buffer'
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { cwd as processCwd } from 'node:process'
 import { setTimeout as delay } from 'node:timers/promises'
+import { readArtifacts, RELEASE_ROOT, SCRIPT_FILES, verifyArtifacts } from './userscript-artifacts.mjs'
 
 export const PREVIEW_TAG = 'preview'
 export const MAIN_REF = 'refs/heads/main'
@@ -18,7 +18,7 @@ const TITLE_CANARY_RE = /(?:^|[\s(])v?(\d+\.\d+\.\d+-canary\.[1-9]\d*)(?:$|[\s)]
 const BODY_HEADER_CANARY_RE = /当前预览版本为\s*`v?(\d+\.\d+\.\d+-canary\.[1-9]\d*)`/
 const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)(?:-([\da-z.-]+))?$/i
 const HEX_SHA_RE = /^[0-9a-f]{40}$/i
-const TEMP_ASSET_RE = /^115master\.(?:user|meta)\.js\.(?:staging|backup|rollback)-.+$/
+const TEMP_ASSET_RE = /^115master(?:-magnet)?\.(?:user|meta)\.js\.(?:staging|backup|rollback)-.+$/
 const DEFAULT_RETRY_ATTEMPTS = 3
 const DEFAULT_RETRY_DELAY_MS = 500
 
@@ -124,7 +124,9 @@ export function parsePreviewUserscriptHeader(source, filename = USERSCRIPT_FILEN
     throw new Error(`${filename}: missing UserScript header`)
 
   const name = getHeaderValue(header, 'name')
-  if (name !== '115Master')
+  const helper = filename.startsWith('115master-magnet.')
+  const stem = helper ? '115master-magnet' : '115master'
+  if (name !== (helper ? '115Master Magnet Helper' : '115Master'))
     throw new Error(`${filename}: unexpected @name "${name ?? ''}"`)
 
   const namespace = getHeaderValue(header, 'namespace')
@@ -140,11 +142,11 @@ export function parsePreviewUserscriptHeader(source, filename = USERSCRIPT_FILEN
     throw new Error(`${filename}: @description missing [Preview prefix`)
 
   const downloadURL = getHeaderValue(header, 'downloadURL')
-  if (!downloadURL || !downloadURL.endsWith(`/releases/download/${PREVIEW_TAG}/${USERSCRIPT_FILENAME}`))
+  if (downloadURL !== `${RELEASE_ROOT}/download/${PREVIEW_TAG}/${stem}.user.js`)
     throw new Error(`${filename}: unexpected @downloadURL "${downloadURL ?? ''}"`)
 
   const updateURL = getHeaderValue(header, 'updateURL')
-  if (!updateURL || !updateURL.endsWith(`/releases/download/${PREVIEW_TAG}/${META_FILENAME}`))
+  if (updateURL !== `${RELEASE_ROOT}/download/${PREVIEW_TAG}/${stem}.meta.js`)
     throw new Error(`${filename}: unexpected @updateURL "${updateURL ?? ''}"`)
 
   return { version, description, downloadURL, updateURL }
@@ -262,13 +264,15 @@ export function formatPreviewReleaseBody({
     '',
     '## 安装与自动更新',
     '',
-    `- 一键安装：[安装 ${USERSCRIPT_FILENAME}](${previewInstallUrl})`,
-    '- 与正式版同槽安装（`@name 115Master`），共享全部设置、缓存与密钥，不会出现双脚本冲突。',
+    `- 一键安装：[安装 115Master](${previewInstallUrl})`,
+    `- 可选：[安装 115Master Magnet Helper](${baseRepoUrl}/releases/download/${PREVIEW_TAG}/115master-magnet.user.js)`,
+    '- 主脚本与正式版同槽安装（`@name 115Master`），共享全部设置、缓存与密钥，不会出现双脚本冲突。',
     '- 安装后，脚本管理器将通过本预发布通道自动检查并追更 `main` 最新预览构建。',
     '',
     '## 退回正式版',
     '',
-    `- 一键切回：[切回正式版 ${USERSCRIPT_FILENAME}](${stableInstallUrl})`,
+    `- 一键切回：[切回正式版 115Master](${stableInstallUrl})`,
+    `- 可选：[切回正式版 115Master Magnet Helper](${baseRepoUrl}/releases/latest/download/115master-magnet.user.js)`,
     '- 也可在 115Master「设置 → 关于」中点击「切回正式版」。脚本管理器提示降级确认时选择覆盖安装即可，配置与数据不会丢失。',
   )
 
@@ -708,8 +712,7 @@ async function verifyConsistentLiveAssets({
   github,
   repo,
   releaseId,
-  expectedUserAssetId,
-  expectedMetaAssetId,
+  expectedIds,
   expectedVersion,
   retryOptions,
 }) {
@@ -726,41 +729,31 @@ async function verifyConsistentLiveAssets({
     return { ok: false, assets: null, reason: `unable to list release assets: ${message}` }
   }
 
-  const userAsset = assets.find(asset => asset.name === USERSCRIPT_FILENAME) ?? null
-  const metaAsset = assets.find(asset => asset.name === META_FILENAME) ?? null
-  if (!userAsset || !metaAsset) {
-    const missing = [!userAsset && USERSCRIPT_FILENAME, !metaAsset && META_FILENAME].filter(Boolean).join(', ')
-    return { ok: false, assets, reason: `missing fixed asset(s): ${missing}` }
-  }
-  if (expectedUserAssetId && userAsset.id !== expectedUserAssetId) {
-    return { ok: false, assets, reason: `${USERSCRIPT_FILENAME} id mismatch (got ${userAsset.id}, expected ${expectedUserAssetId})` }
-  }
-  if (expectedMetaAssetId && metaAsset.id !== expectedMetaAssetId) {
-    return { ok: false, assets, reason: `${META_FILENAME} id mismatch (got ${metaAsset.id}, expected ${expectedMetaAssetId})` }
-  }
-
+  /** Legacy releases contain only the primary pair. Never discard a partial helper backup. */
+  const legacy = !SCRIPT_FILES.some(name => name.startsWith('115master-magnet.')
+    && (expectedIds.has(name) || assets.some(asset => asset.name === name)))
+  const names = legacy ? [USERSCRIPT_FILENAME, META_FILENAME] : SCRIPT_FILES
+  let version
   try {
-    const [userResp, metaResp] = await Promise.all([
-      retryAsync(() => github.rest.repos.getReleaseAsset({
+    for (const name of names) {
+      const asset = assets.find(item => item.name === name)
+      if (!asset)
+        return { ok: false, assets, reason: `missing fixed asset(s): ${name}` }
+      if (asset.id !== expectedIds.get(name))
+        return { ok: false, assets, reason: `${name} id mismatch` }
+      const response = await retryAsync(() => github.rest.repos.getReleaseAsset({
         ...repo,
-        asset_id: userAsset.id,
+        asset_id: asset.id,
         headers: { accept: 'application/octet-stream' },
-      }), retryOptions),
-      retryAsync(() => github.rest.repos.getReleaseAsset({
-        ...repo,
-        asset_id: metaAsset.id,
-        headers: { accept: 'application/octet-stream' },
-      }), retryOptions),
-    ])
-    const userVersion = parsePreviewUserscriptHeader(decodeBinaryPayload(userResp.data), USERSCRIPT_FILENAME).version
-    const metaVersion = parsePreviewUserscriptHeader(decodeBinaryPayload(metaResp.data), META_FILENAME).version
-    if (userVersion !== metaVersion) {
-      return { ok: false, assets, reason: `fixed asset version mismatch (${userVersion} vs ${metaVersion})` }
+      }), retryOptions)
+      const actual = parsePreviewUserscriptHeader(decodeBinaryPayload(response.data), name).version
+      version ??= actual
+      if (actual !== version)
+        return { ok: false, assets, reason: `fixed asset version mismatch (${version} vs ${actual})` }
     }
-    if (expectedVersion && userVersion !== expectedVersion) {
-      return { ok: false, assets, reason: `fixed asset version v${userVersion} does not match expected v${expectedVersion}` }
-    }
-    return { ok: true, assets, userAsset, metaAsset, version: userVersion }
+    if (expectedVersion && version !== expectedVersion)
+      return { ok: false, assets, reason: `fixed asset version v${version} does not match expected v${expectedVersion}` }
+    return { ok: true, assets, version }
   }
   catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -774,8 +767,7 @@ async function cleanupAssetsIfLiveVerified({
   releaseId,
   core,
   errors,
-  expectedUserAssetId,
-  expectedMetaAssetId,
+  expectedIds,
   expectedVersion,
   selectDeletable,
   retryOptions,
@@ -784,8 +776,7 @@ async function cleanupAssetsIfLiveVerified({
     github,
     repo,
     releaseId,
-    expectedUserAssetId,
-    expectedMetaAssetId,
+    expectedIds,
     expectedVersion,
     retryOptions,
   })
@@ -853,8 +844,7 @@ async function publishInitialPreviewRelease({
   eventName,
   title,
   body,
-  userScript,
-  metaScript,
+  files,
   retryOptions,
 }) {
   let release = existingDraft
@@ -898,21 +888,8 @@ async function publishInitialPreviewRelease({
       }
     }
 
-    await uploadVerifiedAsset({
-      github,
-      repo,
-      releaseId: release.id,
-      name: USERSCRIPT_FILENAME,
-      data: userScript,
-    })
-
-    await uploadVerifiedAsset({
-      github,
-      repo,
-      releaseId: release.id,
-      name: META_FILENAME,
-      data: metaScript,
-    })
+    for (const name of SCRIPT_FILES)
+      await uploadVerifiedAsset({ github, repo, releaseId: release.id, name, data: files[name] })
 
     const updated = await github.rest.repos.updateRelease({
       ...repo,
@@ -985,12 +962,9 @@ async function publishInitialPreviewRelease({
       core?.warning?.(`inspect ${PREVIEW_TAG} tag: ${message}`)
     }
 
-    const hasLiveUser = liveAssets.some(asset => asset.name === USERSCRIPT_FILENAME)
-    const hasLiveMeta = liveAssets.some(asset => asset.name === META_FILENAME)
     if (
       liveReleaseState === 'published'
-      && hasLiveUser
-      && hasLiveMeta
+      && SCRIPT_FILES.every(name => liveAssets.some(asset => asset.name === name))
       && liveTagKnown
       && liveTagSha?.toLowerCase() === commitSha.toLowerCase()
     ) {
@@ -1018,7 +992,7 @@ async function publishInitialPreviewRelease({
 
     if (liveReleaseState === 'draft') {
       for (const asset of liveAssets) {
-        if (asset.name === USERSCRIPT_FILENAME || asset.name === META_FILENAME) {
+        if (SCRIPT_FILES.includes(asset.name)) {
           await recordBestEffort(core, rollbackErrors, `delete draft asset ${asset.name}`, () =>
             retryAsync(() => github.rest.repos.deleteReleaseAsset({ ...repo, asset_id: asset.id }), retryOptions))
         }
@@ -1063,15 +1037,13 @@ async function publishInPlacePreviewRelease({
   version,
   title,
   body,
-  userScript,
-  metaScript,
+  files,
   nonce,
   retryOptions,
 }) {
-  const oldUserAsset = existingAssets.find(asset => asset.name === USERSCRIPT_FILENAME) ?? null
-  const oldMetaAsset = existingAssets.find(asset => asset.name === META_FILENAME) ?? null
-  const oldUserAssetId = oldUserAsset?.id ?? null
-  const oldMetaAssetId = oldMetaAsset?.id ?? null
+  const oldIds = new Map(existingAssets.filter(asset => SCRIPT_FILES.includes(asset.name)).map(asset => [asset.name, asset.id]))
+  const newIds = new Map()
+  const backups = new Set(oldIds.values())
   const previousTitle = release.name ?? ''
 
   if (existingAssets.some(asset => TEMP_ASSET_RE.test(asset.name))) {
@@ -1081,69 +1053,33 @@ async function publishInPlacePreviewRelease({
       releaseId: release.id,
       core,
       errors: null,
-      expectedUserAssetId: oldUserAssetId,
-      expectedMetaAssetId: oldMetaAssetId,
+      expectedIds: oldIds,
       expectedVersion: publishedVersion,
-      selectDeletable: assets => assets.filter(asset => TEMP_ASSET_RE.test(asset.name)),
+      selectDeletable: assets => assets.filter(asset => TEMP_ASSET_RE.test(asset.name)
+        && (oldIds.size === SCRIPT_FILES.length || !asset.name.startsWith('115master-magnet.'))),
       retryOptions,
     })
   }
 
-  const stagedUserName = `${USERSCRIPT_FILENAME}.staging-${nonce}`
-  const stagedMetaName = `${META_FILENAME}.staging-${nonce}`
-  const backupUserName = `${USERSCRIPT_FILENAME}.backup-${nonce}`
-  const backupMetaName = `${META_FILENAME}.backup-${nonce}`
-  const rollbackUserName = `${USERSCRIPT_FILENAME}.rollback-${nonce}`
-  const rollbackMetaName = `${META_FILENAME}.rollback-${nonce}`
-
-  let stagedUserAssetId = null
-  let stagedMetaAssetId = null
+  const rename = (id, name) => github.rest.repos.updateReleaseAsset({ ...repo, asset_id: id, name })
   let enteredUpdateRelease = false
 
   try {
-    const stagedUserAsset = await uploadVerifiedAsset({
-      github,
-      repo,
-      releaseId: release.id,
-      name: stagedUserName,
-      data: userScript,
-    })
-    stagedUserAssetId = stagedUserAsset.id
-
-    const stagedMetaAsset = await uploadVerifiedAsset({
-      github,
-      repo,
-      releaseId: release.id,
-      name: stagedMetaName,
-      data: metaScript,
-    })
-    stagedMetaAssetId = stagedMetaAsset.id
-
-    if (oldUserAssetId) {
-      await github.rest.repos.updateReleaseAsset({
-        ...repo,
-        asset_id: oldUserAssetId,
-        name: backupUserName,
+    for (const name of SCRIPT_FILES) {
+      const asset = await uploadVerifiedAsset({
+        github,
+        repo,
+        releaseId: release.id,
+        name: `${name}.staging-${nonce}`,
+        data: files[name],
       })
+      newIds.set(name, asset.id)
     }
-    await github.rest.repos.updateReleaseAsset({
-      ...repo,
-      asset_id: stagedUserAsset.id,
-      name: USERSCRIPT_FILENAME,
-    })
-
-    if (oldMetaAssetId) {
-      await github.rest.repos.updateReleaseAsset({
-        ...repo,
-        asset_id: oldMetaAssetId,
-        name: backupMetaName,
-      })
+    for (const name of SCRIPT_FILES) {
+      if (oldIds.has(name))
+        await rename(oldIds.get(name), `${name}.backup-${nonce}`)
+      await rename(newIds.get(name), name)
     }
-    await github.rest.repos.updateReleaseAsset({
-      ...repo,
-      asset_id: stagedMetaAsset.id,
-      name: META_FILENAME,
-    })
 
     await github.rest.git.updateRef({
       ...repo,
@@ -1166,17 +1102,16 @@ async function publishInPlacePreviewRelease({
     })
 
     const cleanupErrors = []
-    if (oldUserAssetId || oldMetaAssetId) {
+    if (oldIds.size) {
       await cleanupAssetsIfLiveVerified({
         github,
         repo,
         releaseId: release.id,
         core,
         errors: cleanupErrors,
-        expectedUserAssetId: stagedUserAssetId,
-        expectedMetaAssetId: stagedMetaAssetId,
+        expectedIds: newIds,
         expectedVersion: version,
-        selectDeletable: assets => assets.filter(asset => asset.id === oldUserAssetId || asset.id === oldMetaAssetId),
+        selectDeletable: assets => assets.filter(asset => backups.has(asset.id)),
         retryOptions,
       })
     }
@@ -1235,9 +1170,6 @@ async function publishInPlacePreviewRelease({
       throw new Error(`${baseMessage} (rollback diagnostics: ${rollbackErrors.join('; ')})`, { cause: error })
     }
 
-    const liveUserSlot = liveAssets.find(asset => asset.name === USERSCRIPT_FILENAME) ?? null
-    const liveMetaSlot = liveAssets.find(asset => asset.name === META_FILENAME) ?? null
-
     const candidateCommitted = Boolean(
       enteredUpdateRelease
       && liveRelease
@@ -1245,10 +1177,7 @@ async function publishInPlacePreviewRelease({
       && liveRelease.name === title
       && liveRelease.target_commitish === commitSha
       && liveTagSha?.toLowerCase() === commitSha.toLowerCase()
-      && liveUserSlot && liveUserSlot.id !== oldUserAssetId
-      && liveMetaSlot && liveMetaSlot.id !== oldMetaAssetId
-      && (!stagedUserAssetId || liveUserSlot.id === stagedUserAssetId)
-      && (!stagedMetaAssetId || liveMetaSlot.id === stagedMetaAssetId),
+      && SCRIPT_FILES.every(name => liveAssets.some(asset => asset.name === name && asset.id === newIds.get(name))),
     )
 
     if (candidateCommitted) {
@@ -1259,10 +1188,9 @@ async function publishInPlacePreviewRelease({
         releaseId: release.id,
         core,
         errors: committedCleanupErrors,
-        expectedUserAssetId: stagedUserAssetId,
-        expectedMetaAssetId: stagedMetaAssetId,
+        expectedIds: newIds,
         expectedVersion: version,
-        selectDeletable: assets => assets.filter(asset => asset.id === oldUserAssetId || asset.id === oldMetaAssetId),
+        selectDeletable: assets => assets.filter(asset => backups.has(asset.id)),
         retryOptions,
       })
       if (committedVerification.ok) {
@@ -1289,40 +1217,18 @@ async function publishInPlacePreviewRelease({
       throw new Error(`${baseMessage} (rollback diagnostics: ${rollbackErrors.join('; ')})`, { cause: error })
     }
 
-    const liveOldMeta = oldMetaAssetId ? liveAssets.find(asset => asset.id === oldMetaAssetId) ?? null : null
-    if (liveOldMeta && liveOldMeta.name !== META_FILENAME) {
-      if (liveMetaSlot && liveMetaSlot.id !== liveOldMeta.id) {
-        await recordBestEffort(core, rollbackErrors, `unstage ${META_FILENAME}`, () =>
-          retryAsync(() => github.rest.repos.updateReleaseAsset({
-            ...repo,
-            asset_id: liveMetaSlot.id,
-            name: rollbackMetaName,
-          }), retryOptions))
+    for (const name of [...SCRIPT_FILES].reverse()) {
+      const old = liveAssets.find(asset => asset.id === oldIds.get(name))
+      if (oldIds.has(name) && !old)
+        continue
+      if (liveAssets.some(asset => asset.name === name && asset.id === newIds.get(name))) {
+        await recordBestEffort(core, rollbackErrors, `unstage ${name}`, () =>
+          retryAsync(() => rename(newIds.get(name), `${name}.rollback-${nonce}`), retryOptions))
       }
-      await recordBestEffort(core, rollbackErrors, `restore ${META_FILENAME}`, () =>
-        retryAsync(() => github.rest.repos.updateReleaseAsset({
-          ...repo,
-          asset_id: liveOldMeta.id,
-          name: META_FILENAME,
-        }), retryOptions))
-    }
-
-    const liveOldUser = oldUserAssetId ? liveAssets.find(asset => asset.id === oldUserAssetId) ?? null : null
-    if (liveOldUser && liveOldUser.name !== USERSCRIPT_FILENAME) {
-      if (liveUserSlot && liveUserSlot.id !== liveOldUser.id) {
-        await recordBestEffort(core, rollbackErrors, `unstage ${USERSCRIPT_FILENAME}`, () =>
-          retryAsync(() => github.rest.repos.updateReleaseAsset({
-            ...repo,
-            asset_id: liveUserSlot.id,
-            name: rollbackUserName,
-          }), retryOptions))
+      if (old && old.name !== name) {
+        await recordBestEffort(core, rollbackErrors, `restore ${name}`, () =>
+          retryAsync(() => rename(old.id, name), retryOptions))
       }
-      await recordBestEffort(core, rollbackErrors, `restore ${USERSCRIPT_FILENAME}`, () =>
-        retryAsync(() => github.rest.repos.updateReleaseAsset({
-          ...repo,
-          asset_id: liveOldUser.id,
-          name: USERSCRIPT_FILENAME,
-        }), retryOptions))
     }
 
     await cleanupAssetsIfLiveVerified({
@@ -1331,19 +1237,11 @@ async function publishInPlacePreviewRelease({
       releaseId: release.id,
       core,
       errors: rollbackErrors,
-      expectedUserAssetId: oldUserAssetId,
-      expectedMetaAssetId: oldMetaAssetId,
+      expectedIds: oldIds,
       expectedVersion: publishedVersion,
       selectDeletable: assets => assets.filter(asset =>
-        asset.id !== oldUserAssetId
-        && asset.id !== oldMetaAssetId
-        && (
-          asset.name === stagedUserName
-          || asset.name === stagedMetaName
-          || asset.name === rollbackUserName
-          || asset.name === rollbackMetaName
-        ),
-      ),
+        !backups.has(asset.id) && SCRIPT_FILES.some(name =>
+          asset.name === `${name}.staging-${nonce}` || asset.name === `${name}.rollback-${nonce}`)),
       retryOptions,
     })
 
@@ -1378,12 +1276,16 @@ export async function publishPreviewRelease({
   retryOptions,
 }) {
   const normalizedExpected = expectedVersion?.trim() || undefined
-  const userScript = readFileSync(resolve(distDir, USERSCRIPT_FILENAME))
-  const metaScript = readFileSync(resolve(distDir, META_FILENAME))
+  const files = readArtifacts(distDir)
   const { version } = validatePreviewArtifacts({
-    userScript,
-    metaScript,
+    userScript: files[USERSCRIPT_FILENAME],
+    metaScript: files[META_FILENAME],
     expectedVersion: normalizedExpected,
+  })
+  verifyArtifacts(files, {
+    base: `${RELEASE_ROOT}/download/${PREVIEW_TAG}`,
+    marker: `[Preview · ${commitSha.slice(0, 7)}]`,
+    version,
   })
 
   const repo = context.repo
@@ -1440,8 +1342,7 @@ export async function publishPreviewRelease({
         version,
         title,
         body,
-        userScript,
-        metaScript,
+        files,
         nonce,
         retryOptions,
       })
@@ -1455,8 +1356,7 @@ export async function publishPreviewRelease({
         eventName: context.eventName,
         title,
         body,
-        userScript,
-        metaScript,
+        files,
         retryOptions,
       })
 

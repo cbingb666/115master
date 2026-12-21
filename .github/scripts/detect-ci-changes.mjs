@@ -89,9 +89,16 @@ export function isMonkeyAffectedFile(rawFile) {
     file.startsWith('patches/')
     || file.startsWith('packages/tsconfig/')
     || file === '.github/workflows/pr-preview.yml'
+    || file === '.github/workflows/preview-release.yml'
+    || file === '.github/workflows/pr-build-comment.yml'
+    || file === '.github/workflows/release.yml'
+    || file === '.github/scripts/userscript-artifacts.mjs'
+    || file === '.github/scripts/comment-pr-test-build.mjs'
+    || file === '.github/scripts/publish-preview-release.mjs'
     || file === '.github/workflows/blocking-ci.yml'
     || file === '.github/workflows/postmerge-ci.yml'
     || file.startsWith('.github/actions/setup/')
+    || file.startsWith('.github/actions/upload-userscripts/')
     || file === '.github/scripts/detect-ci-changes.mjs'
   )
 }

@@ -74,7 +74,7 @@ export function send(raw: string) {
     if (!event.isTrusted || sent || Date.now() > expires - lifetime + 10000 || event.source !== popup || event.origin !== origin115 || event.data?.reply !== id || !isFresh(expires))
       return
     if (event.data.version !== version) {
-      finish('请更新 115Master 和磁力助手。')
+      finish('请更新 115Master 和 115Master Magnet Helper。')
       return
     }
     if (!isId(event.data.target))
@@ -99,7 +99,7 @@ export function send(raw: string) {
 export function listen() {
   if (!supported() || location.href !== landing)
     return
-  GM_registerMenuCommand('磁力助手 · 录入配对码', () => {
+  GM_registerMenuCommand('115Master Magnet Helper · 录入配对码', () => {
     const key = window.prompt('仅粘贴由本页 115Master 脚本菜单生成的配对码。请勿使用他人提供的配对码。')
     if (isId(key)) {
       GM_setValue(pairing, { key, id: randomId() } satisfies Pair)
@@ -163,7 +163,7 @@ export function listen() {
     if (event.source !== document.defaultView || event.origin !== origin115 || !pending || msg?.operation !== pending.id)
       return
     if (msg.version !== version)
-      return stop('请更新 115Master 和磁力助手。')
+      return stop('请更新 115Master 和 115Master Magnet Helper。')
     if (msg.received && offered)
       return stop()
     if (msg.denied)
@@ -172,7 +172,7 @@ export function listen() {
       return
     const pair = GM_getValue<Pair>(pairing)
     if (!isId(pair?.key) || pair.id !== pairId)
-      return stop(`请先通过脚本菜单完成磁力助手配对。\n${manual}`)
+      return stop(`请先通过脚本菜单完成 115Master Magnet Helper 配对。\n${manual}`)
     offered = true
     const packet = await seal(pair.key, msg.challenge, pending).catch(() => null)
     if (packet && !controller.signal.aborted && location.href === landing && isFresh(pending.expires))

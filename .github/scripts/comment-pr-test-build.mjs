@@ -9,6 +9,7 @@ import {
   USERSCRIPT_FILENAME,
   validateUserscript,
 } from './pr-build-r2.mjs'
+import { SCRIPT_FILES, verifyArtifacts } from './userscript-artifacts.mjs'
 
 const HELPER_FILENAME = '115master-magnet.user.js'
 
@@ -17,7 +18,7 @@ function formatCommentBody({ run, buildSha, runUrl, zipArtifactId, scriptUrl, he
     `<!-- 115master-pr-test-build run:${run.id} attempt:${run.run_attempt} -->`,
     '### PR 测试脚本',
     '',
-    `[安装 115master.user.js](${scriptUrl}) · [安装可选磁力助手](${helperUrl}) · [下载完整测试包（ZIP）](${runUrl}/artifacts/${zipArtifactId})`,
+    `[安装 115Master](${scriptUrl}) · [安装 115Master Magnet Helper](${helperUrl}) · [下载完整测试包（ZIP）](${runUrl}/artifacts/${zipArtifactId})`,
     '',
     `PR 提交：\`${run.head_sha}\``,
     `构建提交：\`${buildSha}\``,
@@ -109,9 +110,20 @@ export default async function comment({
     artifact_id: archive.id,
     archive_format: 'zip',
   })
-  const scriptBuffer = validateUserscript(await extractUserscript(download.data))
-  const helperBuffer = validateUserscript(extractZipFile(download.data, HELPER_FILENAME))
-  for (const [target, buffer] of [[key, scriptBuffer], [helperKey, helperBuffer]]) {
+  const files = {}
+  for (const name of SCRIPT_FILES) {
+    files[name] = validateUserscript(name === USERSCRIPT_FILENAME
+      ? await extractUserscript(download.data)
+      : extractZipFile(download.data, name))
+  }
+  const sha = buildSha.slice(0, 7)
+  verifyArtifacts(files, {
+    base: buildPublicScriptUrl(config.publicBaseUrl, `pr/${number}/${sha}`),
+    marker: `[PR #${number} · ${sha}]`,
+    suffix: `-pr.${number}.${run.run_number}`,
+  })
+  for (const [name, buffer] of Object.entries(files)) {
+    const target = key.replace(USERSCRIPT_FILENAME, name)
     await uploadUserscript({
       config,
       key: target,

@@ -241,7 +241,7 @@ describe('resolveBuildVariant', () => {
     expect(resolveBuildVariant({ PREVIEW_BUILD_SHA: '2a0c95ed' }, input)).toBeUndefined()
   })
 
-  it('builds complete PR metadata without overriding stable update URLs', () => {
+  it('keeps an unhosted PR build off the release channels', () => {
     const result = resolveBuildVariant({
       PR_BUILD_NUMBER: '481',
       PR_BUILD_RUN_NUMBER: '522',
@@ -258,8 +258,8 @@ describe('resolveBuildVariant', () => {
     expect(result!.kind).toBe('pr')
     expect(result!.version).toBe('2.2.2-pr.481.522')
     expect(result!.description).toBe(`[PR #481 · 7bec7bb] ${DESCRIPTION}`)
-    expect(result!.downloadURL).toBeUndefined()
-    expect(result!.updateURL).toBeUndefined()
+    expect(result!.downloadURL).toBe('none')
+    expect(result!.updateURL).toBe('none')
     expect(result!.iconDataUrl.startsWith('data:image/svg+xml;base64,')).toBe(true)
 
     const decodedSvg = Buffer.from(
@@ -402,4 +402,16 @@ describe('resolveBuildVariant', () => {
       logoSvgSource,
     })).toThrow(/PREVIEW_BUILD_SHA/)
   })
+})
+
+it.each(['115master', '115master-magnet'] as const)('isolates %s PR and rolling preview channels', (file) => {
+  const input = { file, pkgVersion: '2.4.0', homepage: HOMEPAGE, description: DESCRIPTION, logoSvgSource }
+  const env = { PR_BUILD_NUMBER: '553', PR_BUILD_RUN_NUMBER: '9', PR_BUILD_SHA: 'abcdef012', PR_BUILD_PUBLIC_BASE_URL: 'https://pr.example.org/' }
+  const pr = resolveBuildVariant(env, input)
+  expect(pr?.downloadURL).toBe(`https://pr.example.org/pr/553/abcdef0/${file}.user.js`)
+  expect(pr?.updateURL).toBe(`https://pr.example.org/pr/553/abcdef0/${file}.meta.js`)
+  expect(() => resolveBuildVariant({ ...env, PR_BUILD_PUBLIC_BASE_URL: 'http://pr.example.org' }, input)).toThrow()
+  const pre = resolveBuildVariant({ PREVIEW_BUILD_RUN_NUMBER: '13' }, input)
+  expect(pre?.downloadURL).toBe(`${HOMEPAGE}/releases/download/preview/${file}.user.js`)
+  expect(pre?.updateURL).toBe(`${HOMEPAGE}/releases/download/preview/${file}.meta.js`)
 })
