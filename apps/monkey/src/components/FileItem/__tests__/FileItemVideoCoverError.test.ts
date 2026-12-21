@@ -41,7 +41,7 @@ vi.mock('@/utils/openFilesItem', () => ({
   resolveFileLink: () => ({ href: '#video' }),
 }))
 
-vi.mock('@/utils/actressFaceDB', () => ({
+vi.mock('@/adapters/movieSource/actress', () => ({
   actressFaceDB: {
     findActress: vi.fn(),
     init: vi.fn(),

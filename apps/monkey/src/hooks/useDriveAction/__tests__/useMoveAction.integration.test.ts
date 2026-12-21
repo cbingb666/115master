@@ -17,7 +17,7 @@ const api = vi.hoisted(() => ({
 }))
 vi.hoisted(() => vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null))
 vi.mock('@/utils/drive115Instance', () => ({ drive115: { file: api } }))
-vi.mock('@/utils/actressFaceDB', () => ({ actressFaceDB: { init: vi.fn(), findActress: vi.fn() } }))
+vi.mock('@/adapters/movieSource/actress', () => ({ actressFaceDB: { init: vi.fn(), findActress: vi.fn() } }))
 vi.mock('assjs', () => ({ default: vi.fn() }))
 vi.mock('$', async original => ({
   ...await original<typeof import('$')>(),

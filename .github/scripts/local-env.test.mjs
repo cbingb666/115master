@@ -30,11 +30,11 @@ test('selects and trims requested keys without overwriting process values or exp
 test('ThePornDB reads the project key from another directory and reports missing keys without exposing values', (t) => {
   const { root, scripts, file } = fixture(t)
   copyFileSync(new URL('../../scripts/theporndb.mjs', import.meta.url), join(scripts, 'theporndb.mjs'))
-  const utils = join(root, 'apps/monkey/src/utils')
-  mkdirSync(utils, { recursive: true })
-  writeFileSync(join(utils, 'thePornDBApi.ts'), `
+  const providerDir = join(root, 'packages/movie-source/src/providers/theporndb')
+  mkdirSync(providerDir, { recursive: true })
+  writeFileSync(join(providerDir, 'client.ts'), `
     export class ThePornDBError extends Error {}
-    export function createThePornDBApi(key) {
+    export function createThePornDBClient(key) {
       return { testConnection: () => key === 'fake-key' ? 'connected' : 'unauthorized' }
     }
   `)

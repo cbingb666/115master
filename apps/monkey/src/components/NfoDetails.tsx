@@ -1,6 +1,5 @@
 import type { PropType } from 'vue'
-import type { NfoArtwork } from '@/utils/nfoArtwork'
-import type { NfoDetailsData } from '@/utils/nfoDetails'
+import type { DriveNfoDetailsData, NfoArtwork } from '@/adapters/movieSource'
 import { defineComponent, shallowRef } from 'vue'
 import { useImagePreviewer } from '@/components/ImagePreviewer'
 import { Utils115 } from '@/utils/utils115'
@@ -10,7 +9,7 @@ const artLabels = { poster: '海报', thumb: '缩略图', fanart: '剧照' }
 export const NfoDetails = defineComponent({
   name: 'NfoDetails',
   props: {
-    data: { type: Object as PropType<NfoDetailsData>, required: true },
+    data: { type: Object as PropType<DriveNfoDetailsData>, required: true },
   },
   setup(props) {
     const viewer = useImagePreviewer()

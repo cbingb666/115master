@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
+import type { createHostThePornDBClient } from '@/adapters/movieSource/clients'
 import type { ThePornDBConfig } from '@/preferences/thePornDB'
-import type { createThePornDBClient } from '@/utils/thePornDB'
 import { PopupHost } from '@115master/ui'
 import { findByRole, findByText, fireEvent, getByLabelText, getByRole, getByText, queryByRole } from '@testing-library/dom'
 import * as gm from 'vite-plugin-monkey/dist/client'
@@ -12,11 +12,11 @@ import { readThePornDB, watchThePornDB } from '@/preferences/thePornDB'
 import ThePornDBPreferences from '../ThePornDBPreferences'
 
 const mocks = vi.hoisted(() => ({
-  createClient: vi.fn<(config: ThePornDBConfig) => Pick<ReturnType<typeof createThePornDBClient>, 'testConnection'>>(),
-  testConnection: vi.fn<ReturnType<typeof createThePornDBClient>['testConnection']>(),
+  createClient: vi.fn<(config: ThePornDBConfig) => Pick<ReturnType<typeof createHostThePornDBClient>, 'testConnection'>>(),
+  testConnection: vi.fn<ReturnType<typeof createHostThePornDBClient>['testConnection']>(),
 }))
 
-vi.mock('@/utils/thePornDB', () => ({ createThePornDBClient: mocks.createClient }))
+vi.mock('@/adapters/movieSource/clients', () => ({ createHostThePornDBClient: mocks.createClient }))
 
 const storageKey = GM_VALUE_KEY.THEPORNDB_API_KEY
 const apiKey = 'example-theporndb-key'

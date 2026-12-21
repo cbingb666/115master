@@ -9,6 +9,7 @@ import type { FileAction } from './fileActions'
 import type { DriveRating } from '@/app/driveRatings'
 import type { FileScore } from '@/utils/fileScore'
 import { unsafeWindow } from '$'
+import { getMovieTmdbIds, identifyMedia } from '@115master/movie-source'
 import { PlayerControlSurface, XPlayer } from '@115master/player-ui'
 import { Button, Drawer, useToast } from '@115master/ui'
 import { movieCode } from '@115master/utils'
@@ -46,7 +47,6 @@ import { normalizeFileScore } from '@/utils/fileScore'
 import { appLogger } from '@/utils/logger'
 import { isMac } from '@/utils/platform'
 import { goToPlayer } from '@/utils/route'
-import { withoutTmdbId } from '@/utils/tmdbQuery'
 import { webLinkIINA, webLinkShortcutsMpv } from '@/utils/weblink'
 import BackButton from './components/BackButton'
 import HeaderTags from './components/HeaderInfo/HeaderTags'
@@ -280,13 +280,15 @@ export default defineComponent({
         return
       const { pick_code, file_size, file_name, play_long } = DataFileInfo.state
       const duration = Number(play_long)
+      const tmdbIds = nfo.details.value ? getMovieTmdbIds(nfo.details.value.movie) : undefined
+      const identity = file_name ? identifyMedia({ filename: file_name, nfoTmdbIds: tmdbIds }) : undefined
       return {
         pickCode: pick_code,
         size: Number(file_size),
         duration: Number.isFinite(duration) && duration > 0 ? duration : undefined,
         filename: !nfo.details.value || nfo.details.value.movie.kind === 'movie' ? file_name : undefined,
-        tmdbIds: nfo.details.value?.movie.uniqueIds?.filter(id => id.type.toLowerCase() === 'tmdb').map(id => id.value),
-        avNumber: file_name ? movieCode.getAvNumber(withoutTmdbId(file_name)) ?? undefined : undefined,
+        tmdbIds,
+        avNumber: identity?.code,
       }
     })
     const playlistReady = computed(() => {

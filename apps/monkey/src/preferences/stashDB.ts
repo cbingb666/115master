@@ -1,25 +1,16 @@
+import { DEFAULT_STASHDB_ENDPOINT, normalizeStashDBEndpoint } from '@115master/movie-source'
+
 export interface StashDBConfig {
   endpoint: string
   apiKey: string
 }
 
 export const DEFAULT_STASHDB_CONFIG: Readonly<StashDBConfig> = {
-  endpoint: 'https://stashdb.org/graphql',
+  endpoint: DEFAULT_STASHDB_ENDPOINT,
   apiKey: '',
 }
 
-export function normalizeStashDBEndpoint(input: string): string | undefined {
-  const endpoint = input.trim()
-  if (!/^https?:\/\/[^/?#\s\\]/i.test(endpoint))
-    return
-
-  try {
-    const url = new URL(endpoint)
-    if (!url.username && !url.password)
-      return url.href
-  }
-  catch {}
-}
+export { normalizeStashDBEndpoint }
 
 export function normalizeStashDBConfig(stored?: unknown): StashDBConfig {
   if (stored && typeof stored === 'object' && 'endpoint' in stored && 'apiKey' in stored

@@ -1,5 +1,10 @@
 import type { Share } from '@115master/drive115'
+import type { NfoMovie, OriginVerificationState } from '@115master/movie-source'
 import type { GalleryPermission } from '../preferences'
+import { createOriginVerificationState, DEFAULT_PORTRAIT_LIMIT } from '@115master/movie-source'
+
+export { createOriginVerificationState }
+export type { OriginVerificationState }
 
 export interface GalleryRequest {
   url: string
@@ -28,52 +33,26 @@ export interface GalleryImage {
   load: (ctx: SourceContext) => Promise<Blob | null>
 }
 
-export const galleryPortraitLimit = 3
-
-export interface Movie {
-  tmdbIds?: string[]
-  actors?: { name: string, portrait?: GalleryImage }[]
-  source: string
-  title?: string
-  year?: string
-  genres?: string[]
-  plot?: string
-  rating?: { name: string, value: number, max: number }
-}
-
-export interface Artwork {
-  movie?: Movie
-  poster?: GalleryImage
-  stills: GalleryImage[]
-}
+export const galleryPortraitLimit = DEFAULT_PORTRAIT_LIMIT
 
 export interface GalleryMeta {
   status: 'ready' | 'incomplete' | 'ambiguous' | 'unavailable'
-  movie?: Movie
+  movie?: NfoMovie
+  source?: string
+  sources?: string[]
+  actorPortraits?: ReadonlyMap<string, GalleryImage>
   stills: GalleryImage[]
   retryAt?: number
   detail?: string
 }
 
-export interface GalleryResult extends Artwork {
+export interface GalleryResult {
+  poster?: GalleryImage
+  stills: GalleryImage[]
   portraits?: GalleryImage[]
   meta: GalleryMeta
   confirmed: boolean
   status?: 'unavailable'
-}
-
-export interface OriginVerificationState {
-  blocked: Map<string, number>
-  allowed: Set<string>
-  pending: Map<string, Promise<void>>
-}
-
-export function createOriginVerificationState(): OriginVerificationState {
-  return {
-    blocked: new Map(),
-    allowed: new Set(),
-    pending: new Map(),
-  }
 }
 
 export interface SourceOptions {

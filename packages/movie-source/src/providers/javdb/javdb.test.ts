@@ -1,0 +1,87 @@
+import { describe, expect, it, vi } from 'vitest'
+import { isScraperError } from '../../model/errors.ts'
+import { createJavDBClient } from './client.ts'
+
+function detailPage(
+  labels: string[],
+  values = [
+    '<a href="/video_codes/TST">TST</a>-123',
+    '2025-03-04',
+    '160 min',
+    '<a href="/directors/example">示例导演</a>',
+    '<a href="/makers/example">示例片商</a>',
+    '<a href="/series/example">示例系列</a>',
+    '<a href="/tags?example">示例分类</a>',
+    '<a href="/actors/example">示例演员</a><a>无链接演员</a>',
+  ],
+) {
+  return `
+    <div class="container">
+      <strong class="current-title">示例影片</strong>
+      <nav class="panel movie-panel-info">
+        ${labels.map((label, index) => `
+          <div class="panel-block"><strong>${label}:</strong><span class="value">${values[index]}</span></div>
+        `).join('')}
+      </nav>
+    </div>
+  `
+}
+
+describe('javDB provider', () => {
+  it.each([
+    { locale: '繁体中文', labels: ['番號', '日期', '時長', '導演', '片商', '系列', '類別', '演員'] },
+    { locale: '简体中文', labels: ['番号', '日期', '时长', '导演', '片商', '系列', '类别', '演员'] },
+    { locale: '英语', labels: ['ID', 'Released Date', 'Duration', 'Director', 'Maker', 'Series', 'Tags', 'Actor(s)'] },
+  ])('parses $locale detail pages into standard NfoMovie', ({ labels }) => {
+    const db = createJavDBClient({ transport: vi.fn() })
+    const result = db.parseInfo(detailPage(labels))
+    expect(result.movie).toMatchObject({
+      uniqueIds: [{ type: 'jav', value: 'TST-123', default: true }],
+      title: '示例影片',
+      premiered: '2025-03-04',
+      year: '2025',
+      runtime: 160,
+      directors: [{ name: '示例导演', url: 'https://javdb.com/directors/example' }],
+      studios: [{ name: '示例片商' }],
+      sets: [{ name: '示例系列' }],
+      genres: [{ name: '示例分类' }],
+      actors: [
+        { name: '示例演员', thumb: 'https://c0.jdbstatic.com/avatars/ex/example.jpg' },
+        { name: '无链接演员', thumb: undefined },
+      ],
+    })
+  })
+
+  it('supports strict single-page unique search matching and rejects paginated/ambiguous results', () => {
+    const db = createJavDBClient({ baseUrl: 'https://db.example.test', transport: vi.fn() })
+    const hit = '<div class="item"><a href="/v/demo"><span class="uid">ABC-123</span></a></div>'
+    expect(db.getDetailUrl(`<div class="movie-list">${hit}</div>`, true, 'ABC-123')).toBe('https://db.example.test/v/demo')
+    expect(db.getDetailUrl('<div class="movie-list"></div>', true, 'ABC-123')).toBeUndefined()
+    expect(() => db.getDetailUrl(`<div class="movie-list">${hit}<a rel="next"></a></div>`, true, 'ABC-123')).toThrow()
+    expect(() => db.getDetailUrl(`<div class="movie-list">${hit}${hit}</div>`, true, 'ABC-123')).toThrow()
+  })
+
+  it('fetches signed reviews and confirms 403 missing avatars', async () => {
+    const transport = vi.fn()
+      .mockResolvedValueOnce(Response.json({
+        success: 1,
+        data: {
+          reviews: [{ id: 1, username: '用户甲', content: '不错', score: 5, created_at: '2026-01-02 12:30:00', likes_count: 3 }],
+        },
+      }))
+      .mockResolvedValueOnce(new Response('<div class="actor-section-name">示例演员</div>'))
+
+    const db = createJavDBClient({ transport })
+    const signal = new AbortController().signal
+    const page = await db.getReviews('example', 1, signal)
+    expect(page.hasMore).toBe(false)
+    expect(page.comments[0]).toMatchObject({ id: '1', name: '用户甲', content: '不错', score: 5, likeCount: 3 })
+    expect(await db.confirmMissingAvatar('https://c0.jdbstatic.com/avatars/ex/example.jpg', 403, signal)).toBe(true)
+  })
+
+  it('rejects off-origin detail links in lenient mode', async () => {
+    const transport = vi.fn().mockResolvedValueOnce(new Response('<div class="movie-list"><div class="item"><a href="https://evil.test/v/x"></a></div></div>'))
+    const db = createJavDBClient({ baseUrl: 'https://db.example.test', transport })
+    await expect(db.getInfoByAvNumber('TST-123')).rejects.toSatisfy(error => isScraperError(error, 'network'))
+  })
+})

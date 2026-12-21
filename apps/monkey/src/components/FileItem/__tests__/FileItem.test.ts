@@ -5,19 +5,19 @@ import type { GalleryRowData } from '../gallery'
 import { DndRoot, ModalHost } from '@115master/ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, reactive, ref, shallowRef } from 'vue'
+import { actressFaceDB } from '@/adapters/movieSource/actress'
 import { createLocalizedModalService } from '@/app/modal'
 import { router } from '@/app/router'
 import { fileListScrollingKey } from '@/components/FileList/scrolling'
 import { useSmartVideoCover } from '@/hooks/useVideoCover'
 import RecentVideo, { recentGalleryFile } from '@/pages/recent/RecentVideo'
 import { prepareVideoIntent } from '@/pages/video/data/videoOpenIntent'
-import { actressFaceDB } from '@/utils/actressFaceDB'
 import { userSettings } from '@/utils/userSettings'
 import FileItem from '../FileItem'
 import { galleryFileNames } from '../gallery'
 
 vi.mock('@/app/router', () => ({ router: { push: vi.fn() } }))
-vi.mock('@/utils/actressFaceDB', () => ({ actressFaceDB: { init: vi.fn(), findActress: vi.fn() } }))
+vi.mock('@/adapters/movieSource/actress', () => ({ actressFaceDB: { init: vi.fn(), findActress: vi.fn() } }))
 
 vi.hoisted(() => {
   class MediaErrorStub {
@@ -760,13 +760,16 @@ describe('长廊', () => {
   const pictures = Array.from({ length: 7 }, (_, i) => ({ id: String(i), src: `blob:image-${i}` }))
 
   it.each(['潮声', undefined])('片名为 %s 时，影片和文件各自成组，文件名只显示文件名', (title) => {
-    const gallery = {
-      title,
-      year: 2025,
+    const gallery: GalleryRowData = {
+      movie: {
+        title,
+        year: '2025',
+        actors: [{ name: '林舟' }],
+        genres: [{ name: '纪录片' }],
+        ratings: [{ name: 'IMDb', value: 8, max: 10 }],
+      },
       source: 'NFO',
-      actors: [{ name: '林舟', src: portrait }],
-      genres: ['纪录片'],
-      rating: { name: 'IMDb', value: 8, max: 10 },
+      actorPortraits: new Map([['林舟', portrait]]),
       dimensions: '3840×2160',
     }
     const root = mountItem({ viewType: 'gallery', data, gallery })
@@ -788,8 +791,13 @@ describe('长廊', () => {
 
   it('七位演员均显示姓名，只有前三位缺少头像时查询头像库', async () => {
     userSettings.value.showDriveActressAvatar = true
-    const actors = ['林夏', '陈远', '沈青', '周遥', '李川', '温宁', '韩雪'].map((name, i) => ({ name, src: i === 0 ? portrait : undefined }))
-    const root = mountItem({ viewType: 'gallery', data, gallery: { actors } })
+    const names = ['林夏', '陈远', '沈青', '周遥', '李川', '温宁', '韩雪']
+    const actors = names.map(name => ({ name }))
+    const root = mountItem({
+      viewType: 'gallery',
+      data,
+      gallery: { movie: { actors }, actorPortraits: new Map([['林夏', portrait]]) },
+    })
     const film = root.querySelector('[aria-label="影片信息"]')
     for (const { name } of actors)
       expect(film?.textContent).toContain(name)
@@ -797,7 +805,7 @@ describe('长廊', () => {
   })
 
   it('海报上的播放进度保留，片名只在右侧影片信息显示', () => {
-    const root = mountItem({ viewType: 'gallery', data: { ...data, current_time: 3, play_long: 8 }, gallery: { title: '潮声', poster: 'blob:poster' } })
+    const root = mountItem({ viewType: 'gallery', data: { ...data, current_time: 3, play_long: 8 }, gallery: { movie: { title: '潮声' }, poster: 'blob:poster' } })
     const cover = root.querySelector('.gallery-cover')!
     expect(cover.querySelector('.gallery-art')?.getAttribute('src')).toBe('blob:poster')
     expect(cover.querySelector('[data-video-progress]')).not.toBeNull()
@@ -813,7 +821,7 @@ describe('长廊', () => {
 
   it.each(['潮声', undefined])('片名为 %s 时，悬停显示含扩展名的文件全名，重命名后同步更新', async (title) => {
     const file = reactive({ ...data })
-    const root = mountItem({ viewType: 'gallery', data: file, gallery: { title } })
+    const root = mountItem({ viewType: 'gallery', data: file, gallery: { movie: title ? { title } : undefined } })
     const name = () => root.querySelector('[data-gallery-name] .app-file-name')
     expect(name()?.getAttribute('title')).toBe('Coast.2160p.mp4')
     file.n = '北岸.S01E08.1080p.mkv'
@@ -823,7 +831,7 @@ describe('长廊', () => {
   })
 
   it('最近播放的收藏、星级和标签属于文件', () => {
-    const { root } = mountRecent({ title: '潮声' })
+    const { root } = mountRecent({ movie: { title: '潮声' } })
     const file = root.querySelector('[aria-label="文件信息"]')
     expect(file?.textContent).toContain('已收藏')
     expect(file?.querySelector('[data-file-rating]')?.getAttribute('aria-label')).toContain('3 星')
@@ -889,14 +897,15 @@ describe('长廊', () => {
 
   it('行内最多五张，坏图递补，资料分与个人分分离', async () => {
     const onPictureError = vi.fn()
-    const gallery = reactive({ title: '海岸', pictures, onPictureError, rating: { name: '图鉴', value: 4.5, max: 5 } })
+    const rating = reactive({ name: '图鉴', value: 4.5, max: 5 })
+    const gallery = reactive<GalleryRowData>({ movie: { title: '海岸', ratings: [rating] }, pictures, onPictureError })
     const root = mountItem({ viewType: 'gallery', data, gallery })
     expect(root.querySelectorAll('[data-gallery-image]')).toHaveLength(5)
     expect(root.querySelector('[data-gallery-image="4"]')?.textContent).toBe('+2')
     expect(root.textContent).toContain('图鉴 4.5/5')
     expect(root.querySelector('[data-file-rating]')?.getAttribute('aria-label')).toContain('4 星')
     root.querySelector('[data-gallery-image="4"] img')!.dispatchEvent(new Event('error'))
-    gallery.rating.max = 0
+    rating.max = 0
     await nextTick()
     expect(root.querySelector('[data-gallery-image="5"]')?.textContent).toBe('+1')
     expect(onPictureError).toHaveBeenCalledWith('4')

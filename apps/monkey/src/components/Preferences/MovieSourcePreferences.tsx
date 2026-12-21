@@ -3,8 +3,8 @@ import type { PropType } from 'vue'
 import type { JavOrigins } from '@/preferences/jav'
 import { Button, FieldGroup, FieldRow, Input } from '@115master/ui'
 import { defineComponent, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { createHostJavBusClient, createHostJavDBClient } from '@/adapters/movieSource'
 import { DEFAULT_JAV_ORIGINS, normalizeJavOrigin } from '@/preferences/jav'
-import { JavBus, JavDB } from '@/utils/jav'
 import { userSettings } from '@/utils/userSettings'
 import { SourceConnectionStatus } from './SourceConnectionStatus'
 
@@ -12,7 +12,10 @@ type ConnectionState
   = | { origin: string, status: 'checking', controller: AbortController }
     | { origin: string, status: 'connected' | 'disconnected' }
 
-const sourceClients = { JavDB, JavBus }
+const sourceClients = {
+  JavDB: createHostJavDBClient,
+  JavBus: createHostJavBusClient,
+}
 
 export default defineComponent({
   name: 'MovieSourcePreferences',
@@ -23,7 +26,7 @@ export default defineComponent({
 
   setup({ source }) {
     const defaultOrigin = DEFAULT_JAV_ORIGINS[source]
-    const Client = sourceClients[source]
+    const createClient = sourceClients[source]
     const origin = ref(userSettings.value.javOrigins[source])
     const originError = ref('')
     const connection = shallowRef<ConnectionState>()
@@ -52,7 +55,7 @@ export default defineComponent({
       clearConnection()
       const controller = new AbortController()
       connection.value = { origin: target, status: 'checking', controller }
-      const connected = await new Client(target).testConnection(controller.signal)
+      const connected = await createClient(target).testConnection(controller.signal)
       if (!controller.signal.aborted)
         connection.value = { origin: target, status: connected ? 'connected' : 'disconnected' }
     }

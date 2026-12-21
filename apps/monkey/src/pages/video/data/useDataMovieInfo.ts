@@ -1,24 +1,24 @@
+import type { MovieCommentPage, MovieSourceResult } from '@115master/movie-source'
 import type { SiteName } from '@/gallery/preferences/order'
 import type { JavOrigins } from '@/preferences/jav'
-import type { CommentPage, JavInfo } from '@/utils/jav/jav'
-import type { StashDBMovie } from '@/utils/stashDBMovie'
-import type { ThePornDBMovie } from '@/utils/thePornDBMovie'
-import type { TmdbMovie } from '@/utils/tmdb'
+import { lookupByCodeOrOshash, tmdbQuery } from '@115master/movie-source'
 import { promise } from '@115master/utils'
 import { computed, hasInjectionContext, inject, onScopeDispose, shallowRef, watch } from 'vue'
+import {
+  createHostJavBusClient,
+  createHostJavDBClient,
+  createHostStashDBClient,
+  createHostThePornDBClient,
+  createHostTmdbClient,
+} from '@/adapters/movieSource'
 import { defaultOrder, movieSourceOrderKey, tmdbAccessKey } from '@/gallery/preferences/order'
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import { getEffectiveStashDBConfig } from '@/preferences/stashDB'
 import { getEffectiveThePornDBConfig, readThePornDB, watchThePornDB } from '@/preferences/thePornDB'
-import { JavBus, JavDB } from '@/utils/jav'
-import { createStashDBClient } from '@/utils/stashDB'
 import { calculateStashDBOshash } from '@/utils/stashDBOshash'
-import { createThePornDBClient } from '@/utils/thePornDB'
-import { findTmdbMovie } from '@/utils/tmdb'
-import { tmdbQuery } from '@/utils/tmdbQuery'
 import { userSettings } from '@/utils/userSettings'
 
-export type LoadMovieComments = (page: number, signal: AbortSignal) => Promise<CommentPage>
+export type LoadMovieComments = (page: number, signal: AbortSignal) => Promise<MovieCommentPage>
 
 interface MovieFile {
   filename?: string
@@ -29,19 +29,17 @@ interface MovieFile {
   duration?: number
 }
 
-type OnlineMovie = JavInfo | StashDBMovie | ThePornDBMovie | TmdbMovie
-
 interface MovieInfoSource {
   label: SiteName
   info: ReturnType<typeof createMovieInfoState>
   lazy?: boolean
   getSearchUrl?: (avNumber: string) => string
-  getCommentLoader?: (movie: OnlineMovie) => LoadMovieComments | undefined
+  getCommentLoader?: (result: MovieSourceResult) => LoadMovieComments | undefined
   confirmMissingAvatar?: (url: string, status: number, signal: AbortSignal) => Promise<boolean>
 }
 
-function createMovieInfoState(getInfo: (signal: AbortSignal) => Promise<OnlineMovie | undefined>) {
-  const state = shallowRef<OnlineMovie | null>()
+function createMovieInfoState(getInfo: (signal: AbortSignal) => Promise<MovieSourceResult | undefined>) {
+  const state = shallowRef<MovieSourceResult | null>()
   const isLoading = shallowRef(false)
   const error = shallowRef<unknown>()
   const controller = new AbortController()
@@ -73,21 +71,22 @@ export function createJavSources(
   avNumber: string,
   origins: Readonly<JavOrigins> = DEFAULT_JAV_ORIGINS,
 ): MovieInfoSource[] {
-  const javDB = new JavDB(origins.JavDB)
-  const javBus = new JavBus(origins.JavBus)
+  const javDB = createHostJavDBClient(origins.JavDB)
+  const javBus = createHostJavBusClient(origins.JavBus)
   return [{
-    label: javDB.source,
+    label: 'JavDB',
     getSearchUrl: code => javDB.getSearchUrl(code),
-    info: createMovieInfoState(() => javDB.getInfo(avNumber)),
-    getCommentLoader(movie) {
-      const movieId = javDB.getMovieId(movie.provider.detailUrl)
+    info: createMovieInfoState(signal => javDB.getInfo(avNumber, signal)),
+    getCommentLoader(result) {
+      const detailUrl = result.provider.detailUrl
+      const movieId = detailUrl ? javDB.getMovieId(detailUrl) : undefined
       if (movieId)
         return (page, signal) => javDB.getReviews(movieId, page, signal)
     },
     confirmMissingAvatar: (url, status, signal) => javDB.confirmMissingAvatar(url, status, signal),
   }, {
-    label: javBus.source,
-    info: createMovieInfoState(() => javBus.getInfo(avNumber)),
+    label: 'JavBus',
+    info: createMovieInfoState(signal => javBus.getInfo(avNumber, signal)),
   }]
 }
 
@@ -126,8 +125,8 @@ function createFileOshash(file: MovieFile) {
 }
 
 interface ExternalMovieClient {
-  findMovieByCode: (code: string, signal: AbortSignal, duration?: number) => Promise<OnlineMovie | undefined>
-  findMovieByOshash: (hash: string, signal: AbortSignal) => Promise<OnlineMovie | undefined>
+  findMovieByCode: (code: string, signal: AbortSignal, duration?: number) => Promise<MovieSourceResult | undefined>
+  findMovieByOshash: (hash: string, signal: AbortSignal) => Promise<MovieSourceResult | undefined>
 }
 
 function useExternalSource<Config extends { apiKey: string }>(
@@ -150,16 +149,18 @@ function useExternalSource<Config extends { apiKey: string }>(
       lazy: true,
       info: createMovieInfoState(async (signal) => {
         let client: ExternalMovieClient | undefined
-        if (avNumber) {
-          client = createClient(current)
-          const movie = await client.findMovieByCode(avNumber, signal, duration)
-          signal.throwIfAborted()
-          if (movie)
-            return movie
+        const ensureClient = () => {
+          client ??= createClient(current)
+          return client
         }
-        const hash = await oshash.load()
-        signal.throwIfAborted()
-        return (client ?? createClient(current)).findMovieByOshash(hash, signal)
+        return lookupByCodeOrOshash({
+          avNumber,
+          duration,
+          signal,
+          findByCode: (code, active, length) => ensureClient().findMovieByCode(code, active, length),
+          findByOshash: (hash, active) => ensureClient().findMovieByOshash(hash, active),
+          loadOshash: () => oshash.load(),
+        })
       }),
     }
   })
@@ -203,8 +204,8 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
   function lookup() {
     return { oshash: fileOshash.value, avNumber: avNumber.value, duration: duration.value }
   }
-  const stashDB = useExternalSource('StashDB', () => stashDBConfig.value, lookup, createStashDBClient)
-  const thePornDB = useExternalSource('ThePornDB', () => thePornDBConfig.value, lookup, createThePornDBClient)
+  const stashDB = useExternalSource('StashDB', () => stashDBConfig.value, lookup, createHostStashDBClient)
+  const thePornDB = useExternalSource('ThePornDB', () => thePornDBConfig.value, lookup, createHostThePornDBClient)
   const tmdbConfigId = computed(() => tmdbAccess?.())
   const tmdb = computed<MovieInfoSource | undefined>(() => {
     const configId = tmdbConfigId.value
@@ -212,10 +213,11 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
       return
     const query = tmdbQuery(file.value.filename, file.value.tmdbIds)
     if (query) {
+      const client = createHostTmdbClient(configId)
       return {
         label: 'TMDB',
         lazy: true,
-        info: createMovieInfoState(signal => findTmdbMovie(query, configId, signal)),
+        info: createMovieInfoState(signal => client.findMovie(query, signal)),
       }
     }
   })

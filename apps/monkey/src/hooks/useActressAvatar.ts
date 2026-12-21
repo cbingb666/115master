@@ -1,7 +1,7 @@
 import type { MaybeRefOrGetter } from 'vue'
 import { shallowRef, toValue, watch } from 'vue'
+import { actressFaceDB } from '@/adapters/movieSource'
 import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
-import { actressFaceDB } from '@/utils/actressFaceDB'
 import { appLogger } from '@/utils/logger'
 
 /** 复用文件项的头像库；关闭偏好或切换名称时清空旧头像，仅接收最新一次查询结果。 */

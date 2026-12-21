@@ -5,11 +5,11 @@ import { PopupHost } from '@115master/ui'
 import { findByRole, fireEvent, getByLabelText, getByRole, getByText, queryByRole } from '@testing-library/dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
-import { createStashDBClient } from '@/utils/stashDB'
+import { createHostStashDBClient as createStashDBClient } from '@/adapters/movieSource/clients'
 import { userSettings } from '@/utils/userSettings'
 import StashDBPreferences from '../StashDBPreferences'
 
-vi.mock('@/utils/stashDB', () => ({ createStashDBClient: vi.fn() }))
+vi.mock('@/adapters/movieSource/clients', () => ({ createHostStashDBClient: vi.fn() }))
 
 const testConnection = vi.fn<ReturnType<typeof createStashDBClient>['testConnection']>()
 const storageKey = '115Master_user_settings'
@@ -64,7 +64,7 @@ function unmount() {
 
 beforeEach(() => {
   testConnection.mockResolvedValue('connected')
-  vi.mocked(createStashDBClient).mockReturnValue({ testConnection, findMovieByCode: vi.fn(), findMovieByOshash: vi.fn() })
+  vi.mocked(createStashDBClient).mockReturnValue({ id: 'StashDB', baseUrl: 'https://stashdb.org', lookup: vi.fn(), testConnection, findMovieByCode: vi.fn(), findMovieByOshash: vi.fn() })
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query.includes('min-width'),
     media: query,

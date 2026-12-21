@@ -1,10 +1,9 @@
 import type { Share } from '@115master/drive115'
-import type { NfoDetailsData } from '@/utils/nfoDetails'
+import type { DriveNfoDetailsData } from '@/adapters/movieSource'
 import { shallowRef, watch } from 'vue'
+import { getDriveNfoDetails, loadDriveNfo, nfoDirectoryRequest } from '@/adapters/movieSource'
 import { fetchDriveListPage } from '@/hooks/useDriveList/query'
 import { getFilesItemParent, isNfoFile } from '@/utils/filesItem'
-import { loadNfo, nfoDirectoryRequest } from '@/utils/loadNfo'
-import { getNfoDetails } from '@/utils/nfoDetails'
 
 interface VideoFile {
   file_id: string
@@ -38,7 +37,7 @@ async function findVideoNfo(video: VideoFile, signal: AbortSignal) {
 }
 
 export function useVideoNfo(current: () => VideoFile | undefined) {
-  const details = shallowRef<NfoDetailsData>()
+  const details = shallowRef<DriveNfoDetailsData>()
   const loading = shallowRef(false)
   watch(current, async (video, _, onCleanup) => {
     details.value = undefined
@@ -53,12 +52,12 @@ export function useVideoNfo(current: () => VideoFile | undefined) {
       const result = await findVideoNfo(video, signal)
       if (!result || signal.aborted)
         return
-      await loadNfo(result.item, signal, () => ({
+      await loadDriveNfo(result.item, signal, () => ({
         items: result.items,
         coverage: result.complete ? 'complete' : 'firstPage',
       }), (document, artwork) => {
         if (document.movie)
-          details.value = getNfoDetails(document.movie, artwork)
+          details.value = getDriveNfoDetails(document.movie, artwork)
       })
     }
     catch {

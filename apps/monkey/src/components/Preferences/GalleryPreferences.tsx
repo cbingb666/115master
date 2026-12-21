@@ -1,4 +1,5 @@
 import type { GallerySite } from '@/gallery/preferences'
+import { DEFAULT_MOVIE_SOURCE_ORDER } from '@115master/movie-source'
 import { FieldGroup, Switch } from '@115master/ui'
 import { getActivePinia } from 'pinia'
 import { computed, defineComponent, nextTick, ref, watch } from 'vue'
@@ -26,8 +27,10 @@ function renderForm(name: Name) {
 export default defineComponent({
   name: 'GalleryPreferences',
   setup() {
-    if (!getActivePinia())
-      return () => <div class="flex flex-col gap-7">{(['JavDB', 'JavBus', 'StashDB', 'ThePornDB', 'TMDB'] as const).map(renderForm)}</div>
+    if (!getActivePinia()) {
+      const fallbackOrder: Name[] = ['JavDB', 'JavBus', ...DEFAULT_MOVIE_SOURCE_ORDER.filter(id => id !== 'JavDB' && id !== 'JavBus')]
+      return () => <div class="flex flex-col gap-7">{fallbackOrder.map(renderForm)}</div>
+    }
 
     const settings = useGallerySettings()
     const feedback = ref('')

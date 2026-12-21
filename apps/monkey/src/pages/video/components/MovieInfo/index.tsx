@@ -1,9 +1,9 @@
+import type { Actor, NamedItem } from '@115master/movie-source'
 import type { PropType, VNodeChild } from 'vue'
 import type { CommentPlayback } from './components/MovieComments'
+import type { DriveNfoDetailsData, NfoArtwork } from '@/adapters/movieSource'
 import type { useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
-import type { Actor, NamedItem } from '@/utils/nfo'
-import type { NfoArtwork } from '@/utils/nfoArtwork'
-import type { NfoDetailsData } from '@/utils/nfoDetails'
+import { getMovieAvNumber } from '@115master/movie-source'
 import { Empty, Image, useModalAdapter } from '@115master/ui'
 import { format } from '@115master/utils'
 import {
@@ -13,14 +13,13 @@ import {
   ref,
   watch,
 } from 'vue'
+import { getDriveNfoDetails } from '@/adapters/movieSource'
 import { ErrorStatusFeedback } from '@/components/ErrorStatusFeedback'
 import { useImagePreviewer } from '@/components/ImagePreviewer'
 import { useImageGallery } from '@/components/ImagePreviewer/useImageGallery'
 import { useCloudDownloadAction } from '@/hooks/useDriveAction/useCloudDownloadAction'
 import { useLockFn } from '@/hooks/useLockFn'
 import { createGMImageLoader } from '@/utils/imageLoader'
-import { getAvNumber } from '@/utils/jav/fields'
-import { getNfoDetails } from '@/utils/nfoDetails'
 import CopyButton from './components/CopyButton'
 import MovieComments from './components/MovieComments'
 
@@ -57,7 +56,7 @@ function renderNamedItems(label: string, items?: NamedItem[], badge = false) {
 export default defineComponent({
   name: 'MovieInfo',
   props: {
-    nfo: Object as PropType<NfoDetailsData>,
+    nfo: Object as PropType<DriveNfoDetailsData>,
     nfoLoading: Boolean,
     visible: Boolean,
     commentPlayback: Object as PropType<CommentPlayback>,
@@ -97,8 +96,8 @@ export default defineComponent({
     const activeNfo = computed(() => {
       if (activeLabel.value === 'NFO')
         return props.nfo
-      const movie = activeSource.value?.info.state.value
-      return movie && getNfoDetails(movie, [])
+      const result = activeSource.value?.info.state.value
+      return result && getDriveNfoDetails(result.movie, [])
     })
     const pendingLocal = computed(() => props.nfoLoading && !props.nfo && !availableSelection.value
       && (!activeSource.value || activeSource.value.lazy))
@@ -228,7 +227,7 @@ export default defineComponent({
         return <Empty layout="page" title="未找到影片信息" />
 
       const { title, summary, movie: details } = nfo
-      const code = details.code || getAvNumber(details)
+      const code = details.code || getMovieAvNumber(details)
       const detailUrl = online?.provider.detailUrl
       const detailLink = detailUrl && (
         <a href={detailUrl} target="_blank" rel="noopener noreferrer" class="link">

@@ -1,6 +1,8 @@
 import type { Share } from '@115master/drive115'
+import type { Rating } from '@115master/movie-source'
 import type { PropType, SlotsType, VNodeChild } from 'vue'
 import type { GalleryPicture, GalleryRowData } from './gallery'
+import { getPrimaryRating } from '@115master/movie-source'
 import { Button, Dialog, FileName } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useTimeout, useTimeoutFn } from '@vueuse/core'
@@ -21,13 +23,8 @@ import FileVideoProgress from './FileVideoProgress'
 import { galleryBaseName } from './gallery'
 import './gallery.css'
 
-function filmRating(rating: GalleryRowData['rating']) {
-  const name = rating?.name.trim()
-  if (!rating || !name || /^nfo$/i.test(name) || !Number.isFinite(rating.max) || rating.max <= 0
-    || !Number.isFinite(rating.value) || rating.value < 0 || rating.value > rating.max) {
-    return
-  }
-  return `${name} ${rating.value}/${rating.max}`
+function filmRating(rating: Rating | undefined) {
+  return rating ? `${rating.name.trim()} ${rating.value}/${rating.max}` : undefined
 }
 
 export default defineComponent({
@@ -55,8 +52,10 @@ export default defineComponent({
       if (props.data.fc)
         return /s\d+[ ._-]*e\d+|(?<![a-z\d])(?:ep?\d+|\d{1,2}x\d{1,3})|(?:第\d+季)?第\d+集/i.exec(filename.value)?.index
     })
-    const { pictures, open, fail } = useFilmGallery(() => props.gallery, () => props.gallery.title || filename.value)
-    const avatars = useActressAvatars(() => props.gallery.actors?.slice(0, galleryPortraitLimit).filter(actor => !actor.src).map(actor => actor.name) ?? [])
+    const { pictures, open, fail } = useFilmGallery(() => props.gallery, () => props.gallery.movie?.title || filename.value)
+    const avatars = useActressAvatars(() => props.gallery.movie?.actors?.slice(0, galleryPortraitLimit)
+      .filter(actor => !props.gallery.actorPortraits?.get(actor.name))
+      .map(actor => actor.name) ?? [])
     const failedCover = shallowRef<string[]>([])
     const strip = shallowRef<HTMLElement>()
     const retrying = shallowRef(false)
@@ -336,10 +335,16 @@ export default defineComponent({
 
     function filmInfo() {
       const { gallery } = props
-      const { title, year, source, genres } = gallery
-      const rating = filmRating(gallery.rating)
+      const movie = gallery.movie
+      const title = movie?.title
+      const year = movie?.year ?? movie?.premiered?.slice(0, 4)
+      const source = gallery.source
+      const genres = (movie?.genres?.length ? movie.genres : movie?.tags)?.map(item => item.name).filter(Boolean)
+      const plot = movie?.plot ?? movie?.outline
+      const actors = movie?.actors
+      const rating = filmRating(getPrimaryRating(movie))
       const heading = title || year || source
-      if (!heading && !gallery.actors?.length && !genres?.length && !rating) {
+      if (!heading && !actors?.length && !genres?.length && !rating) {
         if (!gallery.reserveFilm)
           return
         return (
@@ -352,15 +357,15 @@ export default defineComponent({
         <div class="gallery-film" role="group" aria-label="影片信息">
           {!!heading && (
             <div class="gallery-head">
-              {title && <span class="truncate" title={gallery.plot || title}>{title}</span>}
+              {title && <span class="truncate" title={plot || title}>{title}</span>}
               {!!year && <small>{year}</small>}
               {source && <small class="gallery-source">{source}</small>}
             </div>
           )}
           <div class="gallery-details">
             <div class="gallery-badges">
-              {gallery.actors?.map(({ name, src }, index) => {
-                const url = src || avatars.value[name]
+              {actors?.map(({ name }, index) => {
+                const url = gallery.actorPortraits?.get(name) || avatars.value[name]
                 return (
                   <span key={`${index}-${name}`} title={name}>
                     {url && !failedCover.value.includes(url)
@@ -433,7 +438,7 @@ export default defineComponent({
             </span>
           )
         : <FileName name={name} title={data.n} directory={!data.fc} />
-      const film = gallery.title
+      const film = gallery.movie?.title
       const secondary = film || gallery.reserveFilm
       const video = props.history || (data.fc === 1 && data.iv === 1)
       const stripContent = frames()

@@ -21,18 +21,25 @@ const pageKey: InjectionKey<ReturnType<typeof createPage>> = Symbol('galleryPage
 
 /** 撤权后只展示已加载且仍获许可的内容，旧索引和加载闭包一律丢弃。 */
 function retainedGalleryState(state: State, preferences: GalleryPreferences): State | undefined {
-  const sources = new Set<string>(preferences.sites.map(site => site.name))
+  const allowedSources = new Set<string>(preferences.sites.map(site => site.name))
   if (preferences.nfo)
-    sources.add('NFO')
-  const allowed = (id: string) => sources.has(id.split(':')[0])
+    allowedSources.add('NFO')
+  const allowed = (id: string) => allowedSources.has(id.split(':')[0])
   const items = state.items.filter(item => item.time !== undefined || allowed(item.id))
   const poster = state.posterId && allowed(state.posterId) ? state.poster : undefined
   const movie = state.meta?.movie
-  const keepMovie = movie && movie.source.split(' · ').every(source => sources.has(source))
+  const movieSources = state.meta?.sources ?? state.meta?.source?.split(' · ') ?? []
+  const keepMovie = Boolean(movie && movieSources.length && movieSources.every(source => allowedSources.has(source)))
   if (!poster && !keepMovie && !items.length)
     return
   return {
-    meta: { status: 'ready', movie: keepMovie ? { ...movie, actors: undefined } : undefined, stills: [] },
+    meta: {
+      status: 'ready',
+      movie: keepMovie && movie ? { ...movie, actors: undefined } : undefined,
+      source: keepMovie ? state.meta?.source : undefined,
+      sources: keepMovie ? movieSources : undefined,
+      stills: [],
+    },
     items,
     poster,
     posterId: poster ? state.posterId : undefined,
@@ -239,6 +246,19 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
     return result.sort((a, b) => Number(!!b.src) - Number(!!a.src))
   }
 
+  function resolveActorPortraits(state: State | undefined): ReadonlyMap<string, string> | undefined {
+    const handles = state?.meta?.actorPortraits
+    if (!handles?.size || !state?.portraits?.size)
+      return undefined
+    const resolved = new Map<string, string>()
+    for (const [actor, image] of handles) {
+      const url = state.portraits.get(image.id)
+      if (url)
+        resolved.set(actor, url)
+    }
+    return resolved.size ? resolved : undefined
+  }
+
   return (file: Share.Entity.FilesItem): GalleryRowData => {
     const id = getFilesItemId(file)
     const state = enabled.value ? states.get(id) : undefined
@@ -247,8 +267,9 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
       filename: names.value.get(id),
       reserveFilm: file.fc === 1 && file.iv === 1 && canResolveFilm(getFilesItemParent(file))
         && (waitingForFilm || !!state?.meta?.movie),
-      ...state?.meta?.movie,
-      actors: state?.meta?.movie?.actors?.map(({ name, portrait }) => ({ name, src: portrait && state.portraits?.get(portrait.id) })),
+      movie: state?.meta?.movie,
+      source: state?.meta?.source,
+      actorPortraits: resolveActorPortraits(state),
       poster: state?.poster,
       pictures: state && pictures(state),
       message: state && message(state),

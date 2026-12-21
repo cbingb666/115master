@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createMockDrive115 } from '../api'
-import { JavBus, JavDB } from '../jav'
+import { createHostJavBusClient, createHostJavDBClient } from '../jav'
 import { createMockWorld } from '../world'
 
 const list = { aid: 1, cid: '0', offset: 0, limit: 1000 }
@@ -147,19 +147,19 @@ describe('本地网盘世界', () => {
     const video = world.byPickcode('mock-movie-video')
     expect(video.name).toBe('DEMO-001 影片信息演示.mp4')
 
-    const javDB = new JavDB(javDBOrigin)
-    const javBus = new JavBus(javBusOrigin)
+    const javDB = createHostJavDBClient(javDBOrigin)
+    const javBus = createHostJavBusClient(javBusOrigin)
     const dbInfo = await javDB.getInfo('DEMO-001')
     const busInfo = await javBus.getInfo('DEMO-001')
     const uniqueIds = [{ type: 'jav', value: 'DEMO-001', default: true }]
-    expect(dbInfo.uniqueIds).toEqual(uniqueIds)
-    expect(busInfo.uniqueIds).toEqual(uniqueIds)
-    expect(dbInfo.title).not.toBe(busInfo.title)
+    expect(dbInfo.movie.uniqueIds).toEqual(uniqueIds)
+    expect(busInfo.movie.uniqueIds).toEqual(uniqueIds)
+    expect(dbInfo.movie.title).not.toBe(busInfo.movie.title)
     expect(dbInfo.provider.detailUrl).toBe(`${javDBOrigin ?? 'https://javdb.com'}/v/mock-demo-001`)
     expect(busInfo.provider.detailUrl).toBe(`${javBusOrigin ?? 'https://www.javbus.com'}/DEMO-001`)
-    expect(dbInfo.art?.fanart?.every(item => item.url.startsWith('/mock-assets/'))).toBe(true)
+    expect(dbInfo.movie.art?.fanart?.every(item => item.url.startsWith('/mock-assets/'))).toBe(true)
 
-    const movieId = javDB.getMovieId(dbInfo.provider.detailUrl)
+    const movieId = javDB.getMovieId(dbInfo.provider.detailUrl!)
     expect(movieId).toBe('mock-demo-001')
     const controller = new AbortController()
     const page1 = await javDB.getReviews(movieId!, 1, controller.signal)

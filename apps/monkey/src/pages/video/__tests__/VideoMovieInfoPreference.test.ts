@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
+import type { MovieSourceResult } from '@115master/movie-source'
 import type { useDataMovieInfo } from '../data/useDataMovieInfo'
-import type { JavInfo } from '@/utils/jav/jav'
 import { createModalService, ModalHost, PopupHost } from '@115master/ui'
 import { createPinia, disposePinia } from 'pinia'
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,13 +12,14 @@ import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import { DEFAULT_STASHDB_CONFIG } from '@/preferences/stashDB'
 import { saveThePornDB } from '@/preferences/thePornDB'
 import { saveTmdb, tmdbConfigId } from '@/preferences/tmdb'
-import { JAV_SOURCE } from '@/utils/jav/jav'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
 import { userSettings } from '@/utils/userSettings'
 
 const mocks = vi.hoisted(() => ({
-  javDBGetInfo: vi.fn<(avNumber: string) => Promise<JavInfo | undefined>>(),
-  javBusGetInfo: vi.fn<(avNumber: string) => Promise<JavInfo | undefined>>(),
+  javDBOrigins: [] as string[],
+  javBusOrigins: [] as string[],
+  javDBGetInfo: vi.fn<(avNumber: string) => Promise<MovieSourceResult | undefined>>(),
+  javBusGetInfo: vi.fn<(avNumber: string) => Promise<MovieSourceResult | undefined>>(),
   subtitlesExecute: vi.fn(),
   list: vi.fn(),
   fileInfoExecute: vi.fn(),
@@ -42,41 +43,36 @@ const stashConfig = { endpoint: 'https://stash.example.test/graphql', apiKey: 'e
 const thePornDBConfig = { apiKey: 'example-theporndb-key' }
 
 vi.mock('@/utils/stashDBOshash', () => ({ calculateStashDBOshash: mocks.hash }))
-vi.mock('@/utils/stashDB', () => ({ createStashDBClient: () => ({ findMovieByCode: mocks.stashByCode, findMovieByOshash: mocks.stash }) }))
-vi.mock('@/utils/thePornDB', () => ({ createThePornDBClient: () => ({ findMovieByCode: mocks.thePornDBByCode, findMovieByOshash: mocks.thePornDB }) }))
 vi.mock('..', () => ({ setVideoCookie: vi.fn() }))
 
-vi.mock('@/utils/jav', () => ({
-  Jav: class {},
-  JavDB: class {
-    source = JAV_SOURCE.JAVDB
-    getInfo = mocks.javDBGetInfo
-
-    constructor(readonly baseUrl: string) {}
-
-    getMovieId() {
-      return undefined
-    }
-
-    async confirmMissingAvatar() {
-      return false
-    }
-
-    getSearchUrl(avNumber: string) {
-      return `${this.baseUrl}/search?q=${avNumber}`
-    }
-  },
-  JavBus: class {
-    source = JAV_SOURCE.JAVBUS
-    getInfo = mocks.javBusGetInfo
-
-    constructor(readonly baseUrl: string) {}
-
-    getSearchUrl(avNumber: string) {
-      return `${this.baseUrl}/search/${avNumber}`
-    }
-  },
-}))
+vi.mock('@/adapters/movieSource/clients', async (original) => {
+  const actual = await original<typeof import('@/adapters/movieSource/clients')>()
+  return {
+    ...actual,
+    createHostStashDBClient: () => ({ findMovieByCode: mocks.stashByCode, findMovieByOshash: mocks.stash }),
+    createHostThePornDBClient: () => ({ findMovieByCode: mocks.thePornDBByCode, findMovieByOshash: mocks.thePornDB }),
+    createHostJavDBClient: (baseUrl: string = DEFAULT_JAV_ORIGINS.JavDB) => {
+      mocks.javDBOrigins.push(baseUrl)
+      return {
+        id: 'JavDB' as const,
+        baseUrl,
+        getInfo: (avNumber: string) => mocks.javDBGetInfo(avNumber),
+        getMovieId: () => undefined,
+        confirmMissingAvatar: async () => false,
+        getSearchUrl: (avNumber: string) => `${baseUrl}/search?q=${avNumber}`,
+      }
+    },
+    createHostJavBusClient: (baseUrl: string = DEFAULT_JAV_ORIGINS.JavBus) => {
+      mocks.javBusOrigins.push(baseUrl)
+      return {
+        id: 'JavBus' as const,
+        baseUrl,
+        getInfo: (avNumber: string) => mocks.javBusGetInfo(avNumber),
+        getSearchUrl: (avNumber: string) => `${baseUrl}/search/${avNumber}`,
+      }
+    },
+  }
+})
 
 vi.mock('@115master/ui', async (original) => {
   const { defineComponent } = await import('vue')
@@ -121,7 +117,7 @@ vi.mock('../components/MovieInfo/index', async () => {
       props: ['movieInfo'],
       setup(props) {
         movieInfo = props.movieInfo
-        return () => h('section', { 'data-movie-info-panel': '' }, props.movieInfo.sources[0]?.info.state.value?.title ?? 'empty')
+        return () => h('section', { 'data-movie-info-panel': '' }, props.movieInfo.sources[0]?.info.state.value?.movie.title ?? 'empty')
       },
     }),
   }
@@ -248,16 +244,20 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
-function makeInfo(source: JAV_SOURCE, avNumber: string, title: string): JavInfo {
+function makeInfo(source: 'JavDB' | 'JavBus', avNumber: string, title: string): MovieSourceResult {
   return {
     provider: {
+      id: source,
       name: source,
-      baseUrl: source === JAV_SOURCE.JAVDB ? 'https://javdb.com' : 'https://www.javbus.com',
+      baseUrl: source === 'JavDB' ? 'https://javdb.com' : 'https://www.javbus.com',
       detailUrl: `https://example.test/${avNumber}`,
       searchUrl: `https://example.test/search?q=${avNumber}`,
     },
-    uniqueIds: [{ type: 'jav', value: avNumber, default: true }],
-    title,
+    sources: [source],
+    movie: {
+      uniqueIds: [{ type: 'jav', value: avNumber, default: true }],
+      title,
+    },
   }
 }
 
@@ -265,6 +265,8 @@ const apps: ReturnType<typeof createApp>[] = []
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.javDBOrigins.length = 0
+  mocks.javBusOrigins.length = 0
   clearVideoSourceRequests()
   localStorage.clear()
   user.state.data.uid = '101'
@@ -354,7 +356,7 @@ describe('video page movie info preference gating', () => {
   })
 
   it('replaces results with the saved origin while the video stays open', async () => {
-    const stale = deferred<JavInfo | undefined>()
+    const stale = deferred<MovieSourceResult | undefined>()
     const dbOrigin = 'https://db.example.test'
     const busOrigin = 'http://bus.example.test:8080'
     userSettings.saveJavOrigin('JavDB', dbOrigin)
@@ -362,21 +364,21 @@ describe('video page movie info preference gating', () => {
     userSettings.value.showPlayerMovieInfo = true
     mocks.javDBGetInfo
       .mockReturnValueOnce(stale.promise)
-      .mockResolvedValueOnce(makeInfo(JAV_SOURCE.JAVDB, 'ABC-123', '新主站结果'))
+      .mockResolvedValueOnce(makeInfo('JavDB', 'ABC-123', '新主站结果'))
     const root = mountVideoPage()
     const movieTitle = () => root.querySelector('[data-movie-info-panel]')?.textContent
 
     await vi.waitFor(() => expect(mocks.javDBGetInfo).toHaveBeenCalledExactlyOnceWith('ABC-123'))
-    expect(movieInfo.sources.map(source => source.label)).toEqual([JAV_SOURCE.JAVDB, JAV_SOURCE.JAVBUS])
-    expect(mocks.javDBGetInfo.mock.contexts[0]).toMatchObject({ baseUrl: dbOrigin })
-    expect(mocks.javBusGetInfo.mock.contexts[0]).toMatchObject({ baseUrl: busOrigin })
+    expect(movieInfo.sources.map(source => source.label)).toEqual(['JavDB', 'JavBus'])
+    expect(mocks.javDBOrigins[0]).toBe(dbOrigin)
+    expect(mocks.javBusOrigins[0]).toBe(busOrigin)
 
     const nextOrigin = 'https://next.example.test'
     userSettings.saveJavOrigin('JavDB', nextOrigin)
     await vi.waitFor(() => expect(movieTitle()).toBe('新主站结果'))
-    expect(mocks.javDBGetInfo.mock.contexts[1]).toMatchObject({ baseUrl: nextOrigin })
+    expect(mocks.javDBOrigins[1]).toBe(nextOrigin)
 
-    stale.resolve(makeInfo(JAV_SOURCE.JAVDB, 'ABC-123', '旧主站结果'))
+    stale.resolve(makeInfo('JavDB', 'ABC-123', '旧主站结果'))
     await Promise.resolve()
     await nextTick()
     expect(movieTitle()).toBe('新主站结果')
@@ -391,8 +393,8 @@ describe('video page movie info preference gating', () => {
     userSettings.value.showPlayerMovieInfo = true
     userSettings.saveStashDB(DEFAULT_STASHDB_CONFIG, stashConfig)
     saveThePornDB({ apiKey: '' }, thePornDBConfig)
-    mocks.stashByCode.mockResolvedValueOnce({ title: '示例影片甲' })
-    mocks.thePornDBByCode.mockResolvedValueOnce({ title: '示例影片乙' })
+    mocks.stashByCode.mockResolvedValueOnce({ movie: { title: '示例影片甲' }, provider: { id: 'StashDB', name: 'StashDB' }, sources: ['StashDB'] })
+    mocks.thePornDBByCode.mockResolvedValueOnce({ movie: { title: '示例影片乙' }, provider: { id: 'ThePornDB', name: 'ThePornDB' }, sources: ['ThePornDB'] })
     const root = mountVideoPage()
     await vi.waitFor(() => expect(root.querySelector('[data-xplayer-stub]')?.getAttribute('data-source')).toBe('https://video.example.test/movie.mp4'))
     expect(mocks.hash).not.toHaveBeenCalled()
@@ -402,13 +404,13 @@ describe('video page movie info preference gating', () => {
     const stash = movieSource('StashDB')
     await stash.load()
     expect(mocks.stashByCode).toHaveBeenCalledExactlyOnceWith('ABC-123', expect.any(AbortSignal), duration)
-    expect(stash.state.value?.title).toBe('示例影片甲')
+    expect(stash.state.value?.movie.title).toBe('示例影片甲')
     expect(mocks.thePornDBByCode).not.toHaveBeenCalled()
 
     const thePornDB = movieSource('ThePornDB')
     await thePornDB.load()
     expect(mocks.thePornDBByCode).toHaveBeenCalledExactlyOnceWith('ABC-123', expect.any(AbortSignal), duration)
-    expect(thePornDB.state.value?.title).toBe('示例影片乙')
+    expect(thePornDB.state.value?.movie.title).toBe('示例影片乙')
     expect(mocks.hash).not.toHaveBeenCalled()
     expect(mocks.stash).not.toHaveBeenCalled()
     expect(mocks.thePornDB).not.toHaveBeenCalled()
@@ -464,7 +466,7 @@ describe('video page movie info preference gating', () => {
 
   it('reports a failed code query without falling back to a fingerprint and allows retry', async () => {
     const error = new Error('身份验证失败')
-    mocks.thePornDBByCode.mockRejectedValueOnce(error).mockResolvedValueOnce({ title: '示例影片' })
+    mocks.thePornDBByCode.mockRejectedValueOnce(error).mockResolvedValueOnce({ movie: { title: '示例影片' }, provider: { id: 'ThePornDB', name: 'ThePornDB' }, sources: ['ThePornDB'] })
     userSettings.value.showPlayerMovieInfo = true
     saveThePornDB({ apiKey: '' }, thePornDBConfig)
     mountVideoPage()
@@ -473,7 +475,7 @@ describe('video page movie info preference gating', () => {
     await source.load()
     expect(source.error.value).toBe(error)
     await source.load()
-    expect(source.state.value?.title).toBe('示例影片')
+    expect(source.state.value?.movie.title).toBe('示例影片')
     expect(mocks.hash).not.toHaveBeenCalled()
     expect(mocks.thePornDB).not.toHaveBeenCalled()
   })
@@ -687,8 +689,8 @@ describe('video page movie info preference gating', () => {
   })
 
   it('fetches on toggle, drops stale responses on toggle-off and navigation, and skips non-movie files', async () => {
-    const reqA = deferred<JavInfo | undefined>()
-    const reqB = deferred<JavInfo | undefined>()
+    const reqA = deferred<MovieSourceResult | undefined>()
+    const reqB = deferred<MovieSourceResult | undefined>()
     mocks.javDBGetInfo
       .mockReturnValueOnce(reqA.promise)
       .mockReturnValueOnce(reqB.promise)
@@ -705,10 +707,10 @@ describe('video page movie info preference gating', () => {
     stateHolder.pickCodeRef.value = 'pc-b'
     await vi.waitFor(() => expect(mocks.javDBGetInfo).toHaveBeenLastCalledWith('DEF-456'))
 
-    reqB.resolve(makeInfo(JAV_SOURCE.JAVDB, 'DEF-456', '影片B标题'))
+    reqB.resolve(makeInfo('JavDB', 'DEF-456', '影片B标题'))
     await vi.waitFor(() => expect(root.querySelector('[data-movie-info-panel]')?.textContent).toBe('影片B标题'))
 
-    reqA.resolve(makeInfo(JAV_SOURCE.JAVDB, 'ABC-123', '过期的影片A'))
+    reqA.resolve(makeInfo('JavDB', 'ABC-123', '过期的影片A'))
     await Promise.resolve()
     await nextTick()
     expect(root.querySelector('[data-movie-info-panel]')?.textContent).toBe('影片B标题')
@@ -723,7 +725,7 @@ describe('video page movie info preference gating', () => {
     expect(mocks.list).toHaveBeenCalledTimes(3)
     expect(mocks.list).toHaveBeenLastCalledWith(expect.objectContaining({ cid: '42' }), expect.any(AbortSignal))
 
-    const reqAfterOff = deferred<JavInfo | undefined>()
+    const reqAfterOff = deferred<MovieSourceResult | undefined>()
     mocks.javDBGetInfo.mockReturnValueOnce(reqAfterOff.promise)
     stateHolder.pickCodeRef.value = 'pc-a'
     await vi.waitFor(() => expect(mocks.javDBGetInfo).toHaveBeenCalledTimes(callsBeforePlain + 1))
@@ -732,7 +734,7 @@ describe('video page movie info preference gating', () => {
     await nextTick()
     expect(root.querySelector('[data-movie-info-panel]')).toBeNull()
 
-    reqAfterOff.resolve(makeInfo(JAV_SOURCE.JAVDB, 'ABC-123', '关闭后返回的结果'))
+    reqAfterOff.resolve(makeInfo('JavDB', 'ABC-123', '关闭后返回的结果'))
     await Promise.resolve()
     await nextTick()
     expect(root.querySelector('[data-movie-info-panel]')).toBeNull()
@@ -756,7 +758,7 @@ it('播放器复用账号 TMDB 授权，普通片名延迟加载且重排不重�
     await vi.waitFor(() => expect(movieInfo.sources[0]?.label).toBe('TMDB'))
     expect(request).not.toHaveBeenCalled()
     await movieSource('TMDB').load()
-    expect(movieSource('TMDB').state.value?.title).toBe('雾港来信')
+    expect(movieSource('TMDB').state.value?.movie.title).toBe('雾港来信')
     settings.apply(settings.available, settings.permission.revision, ['JavDB'])
     await movieSource('TMDB').load()
     expect(request.mock.calls.map(([url]) => new URL(url).pathname)).toEqual(['/3/search/movie', '/3/movie/42'])

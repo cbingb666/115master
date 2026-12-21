@@ -1,12 +1,13 @@
+import type { MovieSourceProvider } from '@115master/movie-source'
+import { getMovieAvNumber, lookupWithCacheFallback } from '@115master/movie-source'
 import { Empty, errorFeedback, Image, StatusFeedback } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useAsyncState, useElementVisibility } from '@vueuse/core'
 import { computed, defineComponent, onScopeDispose, ref, watch } from 'vue'
+import { createHostJavBusClient, createHostJavDBClient } from '@/adapters/movieSource'
 import { defaultOrder, hasSavedSelection, normalizeOrder, readSelection } from '@/gallery/preferences/order'
 import { historySessionSignal, readUid } from '@/pages/video/data/historyAccount'
 import { createGMImageLoader } from '@/utils/imageLoader'
-import { Jav, JavBus, JavDB } from '@/utils/jav'
-import { getAvNumber } from '@/utils/jav/fields'
 import { userSettings } from '@/utils/userSettings'
 
 /** 官方列表每行独立挂载，同一会话的所有预览共享一次账号核验。 */
@@ -38,39 +39,25 @@ export default defineComponent({
   setup(props) {
     const extInfoRef = ref<HTMLElement>()
     const extInfoRefVisible = useElementVisibility(extInfoRef)
-    let active: Jav[] | undefined
+    let active: MovieSourceProvider[] | undefined
     onScopeDispose(() => active = undefined)
 
     const extInfo = useAsyncState(
       async () => {
         const { JavDB: javDBOrigin, JavBus: javBusOrigin } = userSettings.value.javOrigins
-        const javs = [new JavDB(javDBOrigin), new JavBus(javBusOrigin)]
-        active = javs
+        const providers: MovieSourceProvider[] = [createHostJavDBClient(javDBOrigin), createHostJavBusClient(javBusOrigin)]
+        active = providers
         const session = historySessionSignal.value
         const order = await previewOrder()
-        if (session.aborted || active !== javs)
+        if (session.aborted || active !== providers)
           return null
-        javs.sort((a, b) => order.indexOf(a.source) - order.indexOf(b.source))
-        for (const jav of javs) {
-          const info = await jav.getInfoByCache(props.avNumber)
-          if (session.aborted || active !== javs || info)
-            return info
-        }
-
-        for (const [index, jav] of javs.entries()) {
-          try {
-            const info = await jav.getInfo(props.avNumber)
-            if (session.aborted || active !== javs || info)
-              return info
-          }
-          catch (error) {
-            if (session.aborted || active !== javs)
-              return null
-            if (index === javs.length - 1 && !(error instanceof Jav.NotFound))
-              throw error
-          }
-        }
-        return null
+        providers.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+        const result = await lookupWithCacheFallback(providers, {
+          avNumber: props.avNumber,
+          signal: session,
+          isCancelled: () => active !== providers,
+        })
+        return result ?? null
       },
       null,
       {
@@ -79,7 +66,7 @@ export default defineComponent({
     )
 
     const coverLoader = computed(() => {
-      const referer = extInfo.state.value?.art?.landscape?.referer
+      const referer = extInfo.state.value?.movie.art?.landscape?.referer
       if (!referer)
         return undefined
       return createGMImageLoader({ referer })
@@ -109,8 +96,8 @@ export default defineComponent({
         return <div class="skeleton h-full w-full" />
       }
 
-      const info = extInfo.state.value
-      if (!info) {
+      const result = extInfo.state.value
+      if (!result) {
         return (
           <div class="flex flex-1 items-center justify-center">
             <Empty layout="compact" title={`未找到番号 [${props.avNumber}] 信息`} />
@@ -118,7 +105,8 @@ export default defineComponent({
         )
       }
 
-      const avNumber = getAvNumber(info)
+      const { movie: info, provider } = result
+      const avNumber = getMovieAvNumber(info)
       return (
         <>
           <div class="flex h-24 w-36 items-center justify-center">
@@ -135,13 +123,13 @@ export default defineComponent({
           <div class="flex flex-1 flex-col gap-2">
             <div class="text-md text-base-content/70 ml-2">
               <a
-                href={info.provider.detailUrl}
+                href={provider.detailUrl}
                 target="_blank"
                 title={info.title}
                 {...{ alt: info.title }}
                 class="hover:text-primary line-clamp-1 transition-colors ease-[var(--ui-ease-standard)] hover:underline"
               >
-                {`${info.provider.name} ${info.title ?? ''}`}
+                {`${provider.name} ${info.title ?? ''}`}
               </a>
             </div>
 
@@ -153,7 +141,7 @@ export default defineComponent({
                     {avNumber
                       ? (
                           <a
-                            href={info.provider.detailUrl}
+                            href={provider.detailUrl}
                             target="_blank"
                             {...{ alt: info.title }}
                             class="hover:text-primary transition-colors ease-[var(--ui-ease-standard)] hover:underline"

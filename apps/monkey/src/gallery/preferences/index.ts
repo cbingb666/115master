@@ -1,14 +1,20 @@
 import type { GallerySite, SiteName } from './order'
+import {
+  DEFAULT_JAV_ORIGINS,
+  MOVIE_SOURCE_REGISTRY,
+  resolveSourceImageOrigins,
+  THE_PORN_DB_API_ORIGIN,
+  TMDB_API_ORIGIN,
+} from '@115master/movie-source'
 import { isEqual } from 'lodash'
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { historyAccount, historySessionSignal } from '@/pages/video/data/historyAccount'
-import { DEFAULT_JAV_ORIGINS, normalizeJavOrigin } from '@/preferences/jav'
+import { normalizeJavOrigin } from '@/preferences/jav'
 import { readThePornDB, watchThePornDB } from '@/preferences/thePornDB'
 import { tmdbConfigId, watchTmdb } from '@/preferences/tmdb'
 import { useUserAqStore } from '@/store/userAq'
 import { randomUUID } from '@/utils/randomUUID'
-import { tmdbApi, tmdbImages } from '@/utils/tmdb'
 import { userSettings } from '@/utils/userSettings'
 import { defaultOrder, key, normalizeOrder, policy, readSelection } from './order'
 
@@ -33,22 +39,28 @@ const configPrefix = '115Master_gallery_config_'
 
 function configuredSites(): GallerySite[] {
   const origins = userSettings.value.javOrigins
-  const sites: GallerySite[] = (['JavBus', 'JavDB'] as const).map((name) => {
-    const origin = origins[name]
-    return { name, origin, images: name === 'JavDB' ? [origin, 'https://c0.jdbstatic.com'] : [origin] }
-  })
-  const stash = userSettings.value.stashDB
-  if (stash.apiKey && stash.endpoint.startsWith('https://')) {
-    const { origin } = new URL(stash.endpoint)
-    const images = origin === 'https://stashdb.org' ? [origin, 'https://cdn.stashdb.org'] : [origin]
-    sites.push({ name: 'StashDB', origin, images })
-  }
-  if (readThePornDB()?.apiKey) {
-    sites.push({
-      name: 'ThePornDB',
-      origin: 'https://api.theporndb.net',
-      images: ['https://theporndb.net', 'https://cdn.theporndb.net', 'https://thumb.theporndb.net'],
-    })
+  const sites: GallerySite[] = []
+  for (const entry of MOVIE_SOURCE_REGISTRY) {
+    if (entry.id === 'JavBus' || entry.id === 'JavDB') {
+      const origin = origins[entry.id]
+      sites.push({ name: entry.id, origin, images: resolveSourceImageOrigins(entry.id, origin) })
+    }
+    else if (entry.id === 'StashDB') {
+      const stash = userSettings.value.stashDB
+      if (stash.apiKey && stash.endpoint.startsWith('https://')) {
+        const { origin } = new URL(stash.endpoint)
+        sites.push({ name: 'StashDB', origin, images: resolveSourceImageOrigins('StashDB', origin) })
+      }
+    }
+    else if (entry.id === 'ThePornDB') {
+      if (readThePornDB()?.apiKey) {
+        sites.push({
+          name: 'ThePornDB',
+          origin: THE_PORN_DB_API_ORIGIN,
+          images: resolveSourceImageOrigins('ThePornDB', THE_PORN_DB_API_ORIGIN),
+        })
+      }
+    }
   }
   try {
     for (const site of sites) {
@@ -62,7 +74,7 @@ function configuredSites(): GallerySite[] {
   }
   const configId = tmdbConfigId()
   if (configId)
-    sites.push({ name: 'TMDB', origin: tmdbApi, images: [tmdbImages], configId })
+    sites.push({ name: 'TMDB', origin: TMDB_API_ORIGIN, images: resolveSourceImageOrigins('TMDB', TMDB_API_ORIGIN), configId })
   return sites
 }
 
