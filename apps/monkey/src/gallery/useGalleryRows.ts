@@ -239,7 +239,7 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
     return {
       filename: names.value.get(id),
       reserveFilm: file.fc === 1 && file.iv === 1 && canResolveFilm(getFilesItemParent(file))
-        && (!state || (state.status === 'loading' && !state.meta) || !!state.meta?.movie),
+        && ((!state && !revoked.value) || (state?.status === 'loading' && !state.meta) || !!state?.meta?.movie),
       ...state?.meta?.movie,
       actors: state?.meta?.movie?.actors?.map(({ name, portrait }) => ({ name, src: portrait && state.portraits?.get(portrait.id) })),
       poster: state?.poster,

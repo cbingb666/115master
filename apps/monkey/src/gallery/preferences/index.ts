@@ -4,11 +4,12 @@ import { defineStore } from 'pinia'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { historyAccount, historySessionSignal } from '@/pages/video/data/historyAccount'
 import { DEFAULT_JAV_ORIGINS, normalizeJavOrigin } from '@/preferences/jav'
+import { readThePornDB, watchThePornDB } from '@/preferences/thePornDB'
 import { useUserAqStore } from '@/store/userAq'
 import { userSettings } from '@/utils/userSettings'
 
 export interface GallerySite {
-  name: keyof JavOrigins
+  name: keyof JavOrigins | 'StashDB' | 'ThePornDB'
   origin: string
   images: string[]
 }
@@ -41,10 +42,24 @@ function key(uid: string) {
 
 function configuredSites(): GallerySite[] {
   const origins = userSettings.value.javOrigins
-  return (['JavBus', 'JavDB'] as const).map((name) => {
+  const sites: GallerySite[] = (['JavBus', 'JavDB'] as const).map((name) => {
     const origin = origins[name]
     return { name, origin, images: name === 'JavDB' ? [origin, 'https://c0.jdbstatic.com'] : [origin] }
   })
+  const stash = userSettings.value.stashDB
+  if (stash.apiKey && stash.endpoint.startsWith('https://')) {
+    const { origin } = new URL(stash.endpoint)
+    const images = origin === 'https://stashdb.org' ? [origin, 'https://cdn.stashdb.org'] : [origin]
+    sites.push({ name: 'StashDB', origin, images })
+  }
+  if (readThePornDB()?.apiKey) {
+    sites.push({
+      name: 'ThePornDB',
+      origin: 'https://api.theporndb.net',
+      images: ['https://theporndb.net', 'https://cdn.theporndb.net', 'https://thumb.theporndb.net'],
+    })
+  }
+  return sites
 }
 
 export function supportedSite(site: GallerySite) {
@@ -73,9 +88,11 @@ function load(uid: string | undefined, available: GallerySite[]) {
       const stored = JSON.parse(localStorage.getItem(key(uid)) ?? 'null')
       if (isEqual(stored?.policy, policy)) {
         const preferences = normalize(stored.preferences, available)
-        // 旧版没有排序标记，只迁移两个默认站点都获准且沿用旧顺序的配置。
-        if (!stored.orderVersion && isEqual(preferences.sites, [...available].reverse())
-          && available.every(site => site.origin === DEFAULT_JAV_ORIGINS[site.name])) {
+        /** 旧版没有排序标记，只迁移两个默认站点都获准且沿用旧顺序的配置。 */
+        const [db, bus] = preferences.sites
+        if (!stored.orderVersion && preferences.sites.length === 2
+          && db?.name === 'JavDB' && db.origin === DEFAULT_JAV_ORIGINS.JavDB
+          && bus?.name === 'JavBus' && bus.origin === DEFAULT_JAV_ORIGINS.JavBus) {
           preferences.sites.reverse()
         }
         return preferences
@@ -153,12 +170,18 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
   }
 
   watch(uid, id => replace(load(id, available.value)), { flush: 'sync' })
-  const stop = userSettings.watch('javOrigins', () => {
+  function refresh(changed?: GallerySite['name']) {
     available.value = configuredSites()
-    const next = normalize(permission.value.preferences, available.value)
+    const next = normalize(permission.value.preferences, available.value.filter(site => site.name !== changed))
     if (!isEqual(next, permission.value.preferences) && !apply(next, permission.value.revision))
       replace(next)
-  })
+  }
+  onScopeDispose(userSettings.watch('javOrigins', () => refresh()))
+  onScopeDispose(userSettings.watch('stashDB', (previous, next) => {
+    if (!isEqual(previous, next))
+      refresh('StashDB')
+  }))
+  onScopeDispose(watchThePornDB(() => refresh('ThePornDB')))
   function sync(event: StorageEvent) {
     if (uid.value && (event.key === null || event.key === key(uid.value)))
       replace(load(uid.value, available.value))
@@ -166,7 +189,6 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
   window.addEventListener('storage', sync)
   onScopeDispose(() => {
     controller.abort()
-    stop()
     window.removeEventListener('storage', sync)
   })
   return { permission, available, apply }

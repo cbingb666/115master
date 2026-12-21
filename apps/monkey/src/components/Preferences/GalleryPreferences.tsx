@@ -7,7 +7,7 @@ import { galleryDraft, usePreferencesDialogState } from './dialog'
 
 const rows = [
   ['nfo', '读取同目录 NFO', '仅向网盘及其分发服务发送父目录标识、排序、分页和文件提取码，读取唯一匹配的资料与同级配图。本机解析，不访问外链和其他目录。'],
-  ['online', '使用在线影片资料', '仅在 NFO 关闭或确认无剧照时，按下方顺序发送文件名中识别的影片编号，读取对应详情和图片。站点和图床可见 IP。不发送文件名、路径、网盘标识、凭据、来源页、NFO、原片或指纹。'],
+  ['online', '使用在线影片资料', '仅在 NFO 关闭或确认无剧照时，按下方顺序发送文件名中识别的影片编号，读取对应详情和图片。站点和图床可见 IP。不发送文件名、路径、网盘标识、网盘凭据、来源页、NFO、原片或指纹。'],
 ] as const
 
 export default defineComponent({
@@ -53,17 +53,23 @@ export default defineComponent({
               disabled={!supportedSite(site) || !settings.permission.uid}
               checked={index >= 0}
               onChange={() => {
-                if (index < 0)
-                  draft.value.sites = settings.available.filter(item => item === site || selected.some(saved => saved.name === item.name))
-                else
+                if (index < 0) {
+                  if (site.name === 'JavBus')
+                    selected.unshift(site)
+                  else
+                    selected.push(site)
+                }
+                else {
                   selected.splice(index, 1)
+                }
                 feedback.value = ''
               }}
             />
             {site.name}
             <span class="ui-text-muted mt-1 block text-xs">
-              {site.origin}
-              {supportedSite(site) ? ` · ${site.name === 'JavDB' ? '编号查询及站内详情' : '编号详情'} · 图床为本站${site.images.slice(1).map(origin => `及 ${origin}`).join('')}` : ' · 仅支持 HTTPS'}
+              {!site.origin
+                ? '请先在「影片外部源」保存 API Key，接口需使用 HTTPS。'
+                : `${site.origin} · ${supportedSite(site) ? `编号查询 · 图床为 ${site.images.join('、')}` : '仅支持 HTTPS'}`}
             </span>
           </label>
           {index >= 0 && (
@@ -97,8 +103,9 @@ export default defineComponent({
             </FieldRow>
             {key === 'online' && draft.value.online && (
               <div class="pb-2">
-                <p class="ui-text-muted text-sm">主站沿用「影片外部源」。请逐站勾选，未选时保持关闭。更换地址需重新授权。需登录或指纹的来源及无法核实季集的影片暂不支持。</p>
+                <p class="ui-text-muted text-sm">请逐站勾选并排序，未勾选的站点不会查询。StashDB 和 ThePornDB 沿用「影片外部源」的配置，密钥只发送到各自的接口，图片匿名读取。更换配置需重新勾选。仅在本机核对时长。</p>
                 {[...draft.value.sites, ...settings.available.filter(site => !draft.value.sites.some(item => item.name === site.name))].map(renderSite)}
+                {(['StashDB', 'ThePornDB'] as const).filter(name => !settings.available.some(site => site.name === name)).map(name => renderSite({ name, origin: '', images: [] }))}
               </div>
             )}
           </div>

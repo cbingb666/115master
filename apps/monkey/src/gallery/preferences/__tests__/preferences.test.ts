@@ -46,11 +46,11 @@ it('无站点时不授权，改变域名后原许可失效，切回也不复用'
   const site = store.available[0]!
   store.apply({ ...store.permission.preferences, online: true, sites: [site] }, store.permission.revision)
   const old = store.permission
-  userSettings.saveJavOrigin(site.name, 'https://changed.example.test')
+  userSettings.saveJavOrigin('JavBus', 'https://changed.example.test')
   expect(old.signal.aborted).toBe(true)
   expect(store.permission.revoked).toBe(true)
   expect(store.permission.preferences.online).toBe(false)
-  userSettings.saveJavOrigin(site.name, site.origin)
+  userSettings.saveJavOrigin('JavBus', site.origin)
   user.state.data.uid = '102'
   user.state.data.uid = '101'
   expect(store.permission.preferences.online).toBe(false)

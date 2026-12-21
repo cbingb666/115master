@@ -86,6 +86,10 @@ export default defineComponent({
       endPress()
       retryPrefix.value = undefined
     })
+    watch(() => props.gallery.message || props.gallery.onRetry, (failure) => {
+      if (!failure)
+        detailsOpen.value = false
+    })
     watch([detailsOpen, () => props.gallery.retryAt], ([open, deadline], _, cleanup) => {
       remaining.value = 0
       if (!open || !deadline)

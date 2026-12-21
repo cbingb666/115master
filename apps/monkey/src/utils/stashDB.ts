@@ -1,3 +1,4 @@
+import type { IRequest } from '@115master/shared'
 import type { StashDBConfig } from '@/preferences/stashDB'
 import { requireMovieCode } from '@/utils/movieCodeMatch'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
@@ -7,7 +8,7 @@ const REQUEST_TIMEOUT = 10000
 type QueryError = 'unauthorized' | 'invalid' | 'unreachable'
 type QueryResult<T> = { data: T, error?: never } | { data?: T, error: QueryError }
 
-export function createStashDBClient({ endpoint, apiKey }: Readonly<StashDBConfig>) {
+export function createStashDBClient({ endpoint, apiKey }: Readonly<StashDBConfig>, send: IRequest['request'] = (url, options) => GMRequestInstance.request(url, options)) {
   async function query<T extends object>(document: string, signal: AbortSignal, variables?: Record<string, unknown>): Promise<QueryResult<T>> {
     if (signal.aborted)
       return { error: 'unreachable' }
@@ -17,7 +18,7 @@ export function createStashDBClient({ endpoint, apiKey }: Readonly<StashDBConfig
     signal.addEventListener('abort', abort)
     const timeout = setTimeout(abort, REQUEST_TIMEOUT)
     try {
-      const response = await GMRequestInstance.request(endpoint, {
+      const response = await send(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'ApiKey': apiKey },
         body: JSON.stringify({ query: document, variables }),

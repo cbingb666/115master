@@ -111,3 +111,33 @@ it('两库按顺序查找，时长不符时才转下一库，冷却中禁止提�
   expect((await retry()).meta.movie?.source).toBe('StashDB')
   expect(request).toHaveBeenCalledTimes(3)
 })
+
+it('库密钥改变时终止在途查询，保留其他站点的授权且不再使用旧结果', async () => {
+  configure()
+  const request = vi.spyOn(GMRequestInstance, 'request').mockImplementationOnce(async (_, options) =>
+    new Promise((_, reject) => options?.signal?.addEventListener('abort', () => reject(new Error('已撤权')))))
+  const { source, ctx, settings } = setup(['ThePornDB', 'JavBus'])
+  const pending = source.resolve(file, ctx)
+  expect(request).toHaveBeenCalledOnce()
+  saveThePornDB(tp, { apiKey: 'sample-new' })
+  await expect(pending).rejects.toThrow()
+  expect(request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
+  expect(settings.permission.preferences.sites.map(site => site.name)).toEqual(['JavBus'])
+  expect(request).toHaveBeenCalledOnce()
+})
+
+it('库返回访问失败时不换站，重置仅请求该库，命中无图也结束', async () => {
+  configure()
+  const request = vi.spyOn(GMRequestInstance, 'request')
+    .mockResolvedValueOnce(new Response('secret', { status: 403 }))
+    .mockResolvedValueOnce(Response.json({ data: [scene] }))
+  const { source, ctx } = setup(['ThePornDB', 'StashDB'])
+  const first = await source.resolve(file, ctx)
+  expect(first.meta.detail).toMatch(/ThePornDB.*403/)
+  expect(first.meta.detail).not.toMatch(/secret|sample-/)
+  expect(request).toHaveBeenCalledOnce()
+  const next = await source.resolve(file, { ...ctx, retry: true })
+  expect(next.meta.movie?.source).toBe('ThePornDB')
+  expect(next.meta.detail).toBeUndefined()
+  expect(request).toHaveBeenCalledTimes(2)
+})

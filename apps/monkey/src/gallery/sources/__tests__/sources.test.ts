@@ -508,7 +508,7 @@ it('区分未收录、编号不符、HTTP 和未知请求失败，重置后不�
   const { source, read, ctx } = setup({ online: true, sites: [bus] })
   read.mockRejectedValueOnce(new Error('https://private.example.test/secret'))
     .mockResolvedValueOnce({ ...response(''), status: 503 })
-    .mockResolvedValueOnce(response(busPage.replaceAll('ABC-123', 'ABC-999')))
+    .mockResolvedValueOnce(response(busPage.replace(/ABC-123/g, 'ABC-999')))
     .mockResolvedValueOnce({ ...response(''), status: 404 })
   const retry = () => source.resolve(video, { ...ctx, retry: true })
   const first = await source.resolve(video, ctx)

@@ -7,6 +7,8 @@ export const IMAGE_CACHE_BYTES = 32 * MiB
 export interface GalleryRequest {
   url: string
   online?: boolean
+  /** 已授权的编号查询。身份信息只在客户端闭包内存在，不能沿用到配图。 */
+  send?: (signal: AbortSignal) => Promise<Response>
   kind: 'directory' | 'metadata' | 'nfo' | 'poster' | 'still' | 'source' | 'playlist' | 'segment'
   signal?: AbortSignal
   init?: RequestInit
@@ -92,7 +94,7 @@ function expectedLength(response: Response, { range, size }: GalleryRequest, lim
   return size ?? (compressed ? undefined : length)
 }
 
-interface Job { kind: GalleryRequest['kind'] | 'decode', video: string }
+interface Job { kind: GalleryRequest['kind'] | 'decode', video: string, authorized?: boolean }
 
 /** 已读满时只等流关闭。分块结束标志可能稍后到达，不能再读一个字节探测。 */
 async function confirmEnd(closed: Promise<void>, signal: AbortSignal) {
@@ -138,7 +140,7 @@ export class GalleryPool {
     if (init?.signal)
       signals.push(init.signal)
     const active = AbortSignal.any(signals)
-    return this.schedule({ kind, video }, active, () => {
+    return this.schedule({ kind, video, authorized: !!request.send }, active, () => {
       const origin = new URL(request.url).origin
       const deadline = this.retryAt.get(origin) ?? 0
       const delay = deadline - Date.now()
@@ -165,13 +167,15 @@ export class GalleryPool {
       start()
   }
 
-  private hasSlot({ kind, video }: Job) {
+  private hasSlot({ kind, video, authorized }: Job) {
     const running = [...this.running]
     if (kind === 'decode')
       return running.filter(job => job.kind === 'decode').length < 2
     if (running.filter(job => job.kind !== 'decode').length >= 4)
       return false
     const same = running.filter(job => job.kind === kind)
+    if (authorized && running.some(job => job.authorized))
+      return false
     if (kind === 'nfo')
       return !same.length
     if (kind === 'segment')
@@ -225,24 +229,30 @@ export class GalleryPool {
       headers.delete('Range')
       if (request.range)
         headers.set('Range', `bytes=${request.range.start}-${request.range.end}`)
-      response = request.online
-        ? await GMRequestInstance.get(request.url, {
-            credentials: 'omit',
-            signal,
-            redirect: 'error',
-            responseType: 'arraybuffer',
-            maxResponseBytes: limit,
-            cache: 'no-cache',
-          })
-        : await fetch(request.url, {
-            credentials: 'omit',
-            ...request.init,
-            signal,
-            headers,
-            redirect: 'error',
-            cache: 'no-store',
-            referrerPolicy: 'no-referrer',
-          })
+      if (request.send) {
+        response = await request.send(signal)
+      }
+      else if (request.online) {
+        response = await GMRequestInstance.get(request.url, {
+          credentials: 'omit',
+          signal,
+          redirect: 'error',
+          responseType: 'arraybuffer',
+          maxResponseBytes: limit,
+          cache: 'no-cache',
+        })
+      }
+      else {
+        response = await fetch(request.url, {
+          credentials: 'omit',
+          ...request.init,
+          signal,
+          headers,
+          redirect: 'error',
+          cache: 'no-store',
+          referrerPolicy: 'no-referrer',
+        })
+      }
       signal.throwIfAborted()
       const expected = expectedLength(response, request, limit)
       /** 限长资源用指定大小的缓冲区读取，避免收到超长尾块。 */

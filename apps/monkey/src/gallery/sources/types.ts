@@ -4,6 +4,8 @@ import type { GalleryPermission } from '../preferences'
 export interface GalleryRequest {
   url: string
   online?: boolean
+  /** 已授权的编号查询。身份信息只在客户端闭包内存在，不能沿用到配图。 */
+  send?: (signal: AbortSignal) => Promise<Response>
   kind: 'directory' | 'metadata' | 'nfo' | 'poster' | 'still'
   signal?: AbortSignal
   init?: RequestInit

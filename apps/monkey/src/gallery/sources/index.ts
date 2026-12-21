@@ -2,6 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { Artwork, GalleryResult, Movie, SourceContext, SourceOptions } from './types'
 import { getFilesItemParent } from '@/utils/filesItem'
 import { failureReason } from '../failure'
+import { databaseSource } from './database'
 import { createDirectory } from './directory'
 import { createIO, sourceClock } from './io'
 import { localSource } from './local'
@@ -115,13 +116,15 @@ export function createGallerySources(options: SourceOptions) {
       row.stage = site.name
       let cached = row.online.get(site.name)
       if (!cached) {
-        cached = await onlineSource(site, code, ctx, io)
+        cached = site.name === 'StashDB' || site.name === 'ThePornDB'
+          ? await databaseSource(site, code, video.play_long, ctx, io)
+          : await onlineSource(site, code, ctx, io)
         ctx.signal.throwIfAborted()
         row.online.set(site.name, cached)
       }
       const art = available(cached, ctx.bad)
       const combined = { movie: merge(local.movie, art.movie), poster: local.poster ?? art.poster, stills: art.stills }
-      if (art.stills.length || (site.name === 'JavBus' && art.movie))
+      if (art.stills.length || (art.movie && (site.name !== 'JavDB' || !ctx.bad?.size)))
         return combined
       if (!first && art.movie)
         first = combined
@@ -135,12 +138,12 @@ export function createGallerySources(options: SourceOptions) {
     if (!permission.uid || video.iv !== 1 || getFilesItemParent(video) !== cid)
       return result({ stills: [] }, new SourceError('incomplete'))
     const ctx = overrides ? { ...context, ...overrides } : context
-    const key = JSON.stringify([video.fid, video.n, video.sha, video.tu, video.s])
+    const key = JSON.stringify([video.fid, video.n, video.sha, video.tu, video.s, video.play_long])
     const row: Row = rows.get(key) ?? { deadline: clock.now() + 10000, online: new Map() }
     rows.set(key, row)
     if (row.pending && !row.pending.signal.aborted)
       return row.pending.promise
-    if (row.resolved && !ctx.bad?.size)
+    if (row.resolved && !ctx.bad?.size && !row.failure)
       return result(row.resolved)
     if (ctx.retry && !row.pending && (!row.failure?.retryAt || row.failure.retryAt <= Date.now())) {
       row.deadline = clock.now() + 10000

@@ -260,9 +260,10 @@ export class PreviewRow<Meta> {
       return
     }
     this.videoFailure = !!this.input.pickCode
-    this.videoDetail = `视频预览 · ${failureReason(error)}`
     const blocked = error instanceof Core.Drive115Error && (error.action === 'relogin' || error.action === 'verify')
     const limited = error instanceof Core.Drive115Error && error.code === Core.Drive115ErrorCode.RateLimited
+    const reason = blocked ? '网盘需要重新登录或完成验证' : limited ? '网盘请求过于频繁' : failureReason(error, '无法读取或解码视频，请稍后再试')
+    this.videoDetail = `视频预览 · ${reason}`
     const deadline = limited ? Date.now() + Math.max(60000, error.retryAfterMs ?? 0) : retryDeadline(error)
     if (deadline)
       this.retryAt = Math.max(this.retryAt ?? 0, deadline)
@@ -365,7 +366,7 @@ export class PreviewRow<Meta> {
         ctx.signal.throwIfAborted()
         if (error instanceof GalleryReadError && (error.code === 'cache' || error.code === 'unsafe' || [401, 403, 429].includes(error.status ?? 0)))
           throw error
-        this.videoDetail = `视频截帧 · ${failureReason(error)}`
+        this.videoDetail = `视频截帧 · ${failureReason(error, '未能提取部分画面，请稍后再试')}`
         this.failed.push(target)
       }
       this.targets?.shift()

@@ -38,7 +38,7 @@ export function sourceClock() {
     function check() {
       clearTimeout(timer)
       if (pausedAt === undefined)
-        timer = setTimeout(() => timeout.abort(new SourceError('unavailable', undefined, '请求超时')), Math.max(0, end - now()))
+        timer = setTimeout(() => timeout.abort(timeoutError()), Math.max(0, end - now()))
     }
     while (isPaused()) {
       let resume!: () => void
@@ -54,7 +54,7 @@ export function sourceClock() {
       }
     }
     if (now() >= end)
-      throw new SourceError('unavailable', undefined, '请求超时')
+      throw timeoutError()
     checks.add(check)
     check()
     try {
@@ -62,7 +62,7 @@ export function sourceClock() {
       const result = await untilAbort(start(active), active)
       active.throwIfAborted()
       if (now() > end)
-        throw new SourceError('unavailable', undefined, '请求超时')
+        throw timeoutError()
       return result
     }
     finally {
@@ -71,6 +71,10 @@ export function sourceClock() {
     }
   }
   return { pause, now, within }
+}
+
+function timeoutError() {
+  return new SourceError('unavailable', undefined, '请求超时')
 }
 
 function retryTime(header?: string) {
@@ -109,7 +113,7 @@ export function createIO(session: AbortSignal, clock: ReturnType<typeof sourceCl
     catch (cause) {
       signal.throwIfAborted()
       const error = cause as { status?: number, retryAfter?: string }
-      if (error?.status === 401)
+      if (error?.status === 401 && !req.send)
         invalidate?.(origin)
       if (error?.status === 429) {
         const until = retryTime(error.retryAfter)
