@@ -404,7 +404,7 @@ it('主窗口保留更多与文件操作，小窗共用播控而且主进度条�
   track.dispatchEvent(new PointerEvent('pointerdown', { isPrimary: true, clientX: 30 }))
   document.dispatchEvent(new PointerEvent('pointerup', { clientX: 60 }))
   await vi.waitFor(() => expect(core.seek).toHaveBeenCalledWith(60))
-  expect(core.prepareSeek).toHaveBeenCalledWith(60)
+  expect(core.prepareSeek).toHaveBeenCalledWith(60, true)
   expect(ctx.rootProps.onThumbnailPreview).toHaveBeenCalledWith(expect.objectContaining({ kind: 'observe', time: 20 }))
 
   showPip.value = false

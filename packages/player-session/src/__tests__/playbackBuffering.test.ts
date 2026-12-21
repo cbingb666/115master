@@ -333,7 +333,7 @@ it.each(['pause', 'togglePlay', 'ended', 'disabled', 'episode', 'dispose'] as co
   else
     await core[action]()
   await advance(1000)
-  expect(pending.signal.aborted).toBe(action !== 'disabled')
+  expect(pending.signal.aborted).toBe(['ended', 'episode', 'dispose'].includes(action))
   expect(drivers).toHaveLength(action === 'episode' ? 2 : 1)
   expect(drivers[0].adapter.play).not.toHaveBeenCalled()
   if (action === 'episode')
@@ -355,4 +355,48 @@ it('关闭自动播放后手动播放，再次拖动只以最新松手时刻和�
   expect(drivers).toHaveLength(1)
   await advance(1)
   expect(drivers[1].adapter.load).toHaveBeenCalledWith(original.url, 30, true)
+})
+
+it.each([false, true])('等待临时暂停时按当前意图切换，暂停保留目标，播放从目标恢复（原暂停：%s）', async (paused) => {
+  const { drivers, session } = setup({ autoPlay: !paused })
+  await advance(0)
+  const core = session.playerCore.value!
+  const { adapter, events } = drivers[0]
+  await core.pause()
+  const pending = core.prepareSeek(42, !paused)
+  expect(core.paused).toBe(paused)
+  await advance(2000)
+  if (!paused)
+    await core.togglePlay()
+  events.emit(EVENTS.PLAYING, undefined)
+  expect(core.paused).toBe(true)
+  await advance(16000)
+  expect(drivers).toHaveLength(1)
+  expect(pending.signal.aborted).toBe(false)
+  await core.togglePlay()
+  events.emit(EVENTS.PAUSED, undefined)
+  expect(core.paused).toBe(false)
+  expect(adapter.play).not.toHaveBeenCalled()
+  await advance(9999)
+  expect(drivers).toHaveLength(1)
+  await advance(1)
+  expect(drivers[1].adapter.load).toHaveBeenCalledWith(original.url, 42, true)
+})
+
+it('关闭检测时等待中的播放命令只更新意图，不抢在暂停返回前播放', async () => {
+  const { drivers, session, preferences } = setup({ autoPlay: true })
+  preferences.autoSwitchOnBuffering.value = false
+  await advance(0)
+  const core = session.playerCore.value!
+  await core.pause()
+  const pending = core.prepareSeek(42, true)
+  await core.pause()
+  expect(core.paused).toBe(true)
+  await core.play()
+  expect(core.paused).toBe(false)
+  await advance(20000)
+  expect(drivers).toHaveLength(1)
+  expect(pending.signal.aborted).toBe(false)
+  expect(drivers[0].adapter.play).not.toHaveBeenCalled()
+  expect(drivers[0].adapter.pause).toHaveBeenCalledOnce()
 })
