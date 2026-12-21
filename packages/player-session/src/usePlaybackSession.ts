@@ -296,8 +296,7 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
       },
     }))!
     const view = createCoreView({
-      onSeek: monitor.seek,
-      setPlaying: monitor.setPlaying,
+      monitor,
       adapter,
       signal: controller.signal,
       playbackRate,
@@ -322,8 +321,10 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
     const handleEvent: WildcardHandler<MediaEvents> = (event, payload) => {
       if (event === EVENTS.RENDER_HOST_CHANGE || !isActive(attempt) || active.value !== binding)
         return
-      if (event === EVENTS.PAUSED || event === EVENTS.ENDED)
+      if (event === EVENTS.ENDED)
         monitor.setPlaying(false)
+      else if (event === EVENTS.PAUSED)
+        monitor.syncPaused(true)
       else if (event === EVENTS.PLAY || event === EVENTS.PLAYING)
         monitor.setPlaying(true)
       events.emit(event, payload)

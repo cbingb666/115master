@@ -41,6 +41,7 @@ export function observeBuffering(options: BufferingOptions) {
   const { adapter, enabled, signal } = options
   const playing = shallowRef(options.play)
   let target: number | undefined
+  let pendingResume: AbortController | undefined
   let observation: Observation | undefined
   let recovering = options.recovering
   let started = false
@@ -65,18 +66,19 @@ export function observeBuffering(options: BufferingOptions) {
       return
     }
     const state = observation ??= begin(now)
-    const time = adapter.currentTime.value
     state.sampledAt = now
+    /** 提交跳转前，旧位置的时钟和缓存不能给新目标续期。 */
+    const time = adapter.currentTime.value
     const moved = time > state.observed + 0.01
     state.observed = time
-    if (!adapter.paused.value && moved && time > state.position + 0.01) {
+    if (!pendingResume && !adapter.paused.value && moved && time > state.position + 0.01) {
       started = true
       endRecovery()
       target = undefined
       observation = begin(now)
       return
     }
-    const buffered = bufferedEnd(adapter, state.position)
+    const buffered = pendingResume ? state.buffered : bufferedEnd(adapter, state.position)
     if (buffered > state.buffered + 0.25) {
       state.buffered = buffered
       state.lastProgress = now
@@ -88,6 +90,8 @@ export function observeBuffering(options: BufferingOptions) {
   }
 
   function setPlaying(value: boolean) {
+    if (!value)
+      pendingResume?.abort()
     playing.value = value
   }
 
@@ -98,7 +102,12 @@ export function observeBuffering(options: BufferingOptions) {
     }
   }
 
-  watch(adapter.paused, paused => setPlaying(!paused), { flush: 'sync' })
+  function syncPaused(paused: boolean) {
+    if (!pendingResume)
+      setPlaying(!paused)
+  }
+
+  watch(adapter.paused, syncPaused, { flush: 'sync' })
   const stop = watch([
     () => enabled?.value,
     () => !options.scrubbing.value && playing.value && adapter.manualStart.value === 'none'
@@ -115,11 +124,40 @@ export function observeBuffering(options: BufferingOptions) {
       observation = undefined
     })
   }, { immediate: true, flush: 'sync' })
-  signal.addEventListener('abort', stop, { once: true })
+  signal.addEventListener('abort', () => {
+    stop()
+    pendingResume?.abort()
+  }, { once: true })
 
   return {
     setPlaying,
+    syncPaused,
+    get awaitingPause() {
+      return !!pendingResume
+    },
+    prepareSeek(seconds: number) {
+      pendingResume?.abort()
+      const controller = new AbortController()
+      pendingResume = controller
+      controller.signal.addEventListener('abort', () => {
+        if (pendingResume === controller) {
+          pendingResume = undefined
+          target = undefined
+          playing.value = false
+        }
+      }, { once: true })
+      target = seconds
+      if (observation)
+        observation = begin(performance.now())
+      playing.value = true
+      return controller
+    },
     seek(seconds: number) {
+      if (pendingResume && target === seconds) {
+        pendingResume = undefined
+        return
+      }
+      pendingResume?.abort()
       target = seconds
       if (observation)
         observation = begin(performance.now())

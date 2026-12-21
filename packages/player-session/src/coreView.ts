@@ -1,4 +1,5 @@
 import type { Ref, UnwrapNestedRefs } from 'vue'
+import type { observeBuffering } from './buffering.js'
 import type { AvPlayerRuntimeInfo } from './diagnostics.js'
 import type { PlayerCoreAdapter } from './driver.js'
 import { toReactive } from '@vueuse/core'
@@ -7,6 +8,7 @@ import { shallowRef } from 'vue'
 export type SeekResult = 'completed' | 'cancelled'
 
 interface Commands {
+  prepareSeek: (seconds: number) => AbortController
   seekRequested: Ref<boolean>
   seek: (seconds: number) => Promise<SeekResult>
   adjustVolume: (delta: number) => void
@@ -29,8 +31,7 @@ interface CoreViewOptions<T extends PlayerCoreAdapter> {
   adapter: T
   signal: AbortSignal
   playbackRate: Ref<number>
-  onSeek: (seconds: number) => void
-  setPlaying: (value: boolean) => void
+  monitor: ReturnType<typeof observeBuffering>
   onSeekError: (cause: unknown) => void
 }
 
@@ -39,8 +40,7 @@ export function createCoreView<T extends PlayerCoreAdapter>({
   signal,
   playbackRate,
   onSeekError,
-  onSeek,
-  setPlaying,
+  monitor,
 }: CoreViewOptions<T>): ActivePlayerCore<T> {
   const { init: _init, load: _load, seek, destroy: _destroy, reset: _reset, ...state } = adapter
 
@@ -51,7 +51,7 @@ export function createCoreView<T extends PlayerCoreAdapter>({
     if (signal.aborted)
       return 'cancelled'
 
-    onSeek(seconds)
+    monitor.seek(seconds)
     seekRequested.value = true
     cancelPendingSeek?.()
     const attempt = { cancelled: false }
@@ -82,6 +82,7 @@ export function createCoreView<T extends PlayerCoreAdapter>({
   }
 
   const commands: Commands = {
+    prepareSeek: monitor.prepareSeek,
     seekRequested,
     seek: seekTo,
     adjustVolume(delta) {
@@ -97,15 +98,23 @@ export function createCoreView<T extends PlayerCoreAdapter>({
   const view = toReactive({
     ...state,
     ...commands,
+    togglePlay() {
+      // 临时暂停已经发出，此时用户再次暂停只需撤回松手后的续播意图。
+      if (monitor.awaitingPause) {
+        monitor.setPlaying(false)
+        return Promise.resolve()
+      }
+      return adapter.togglePlay()
+    },
     pause() {
-      setPlaying(false)
+      monitor.setPlaying(false)
       return adapter.pause()
     },
     play(): Promise<void> {
-      setPlaying(true)
+      monitor.setPlaying(true)
       return adapter.play().catch((cause) => {
         if (adapter.paused.value)
-          setPlaying(false)
+          monitor.setPlaying(false)
         throw cause
       })
     },

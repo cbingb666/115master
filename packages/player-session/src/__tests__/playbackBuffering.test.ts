@@ -280,7 +280,7 @@ it.each(['resolve', 'reject'] as const)('松手后临时暂停不返回，10 秒
   const paused = core.pause().catch(() => {})
   await advance(20000)
   expect(drivers).toHaveLength(1)
-  const pending = core.prepareSeek?.(42)
+  const pending = core.prepareSeek(42)
   adapter.currentTime.value = 75
   await advance(5000)
   adapter.paused.value = true
@@ -304,7 +304,7 @@ it('临时暂停耗时计入同一次跳转预算，实际发出 seek 和 play �
   await advance(0)
   const core = session.playerCore.value!
   await core.pause()
-  core.prepareSeek?.(42)
+  core.prepareSeek(42)
   await advance(7000)
   drivers[0].adapter.seek.mockReturnValueOnce(deferred().promise)
   void core.seek(42)
@@ -313,4 +313,46 @@ it('临时暂停耗时计入同一次跳转预算，实际发出 seek 和 play �
   expect(drivers).toHaveLength(1)
   await advance(1)
   expect(drivers[1].adapter.load).toHaveBeenCalledWith(original.url, 42, true)
+})
+
+it.each(['pause', 'togglePlay', 'ended', 'disabled', 'episode', 'dispose'] as const)('等待临时暂停时 %s 立即停止旧检测', async (action) => {
+  const { drivers, session, mediaId, preferences } = setup({ autoPlay: true })
+  await advance(0)
+  const core = session.playerCore.value!
+  await core.pause()
+  const pending = core.prepareSeek(42)
+  await advance(9999)
+  if (action === 'disabled')
+    preferences.autoSwitchOnBuffering.value = false
+  else if (action === 'ended')
+    drivers[0].events.emit(EVENTS.ENDED, undefined)
+  else if (action === 'episode')
+    mediaId.value = 'episode-2'
+  else if (action === 'dispose')
+    await session.dispose()
+  else
+    await core[action]()
+  await advance(1000)
+  expect(pending.signal.aborted).toBe(action !== 'disabled')
+  expect(drivers).toHaveLength(action === 'episode' ? 2 : 1)
+  expect(drivers[0].adapter.play).not.toHaveBeenCalled()
+  if (action === 'episode')
+    expect(drivers[1].adapter.load).toHaveBeenCalledWith(original.url, 5)
+})
+
+it('关闭自动播放后手动播放，再次拖动只以最新松手时刻和目标回退', async () => {
+  const { drivers, session } = setup()
+  await advance(0)
+  const core = session.playerCore.value!
+  await core.play()
+  await core.pause()
+  const previous = core.prepareSeek(90)
+  await advance(9000)
+  previous.abort()
+  await advance(20000)
+  core.prepareSeek(30)
+  await advance(9999)
+  expect(drivers).toHaveLength(1)
+  await advance(1)
+  expect(drivers[1].adapter.load).toHaveBeenCalledWith(original.url, 30, true)
 })

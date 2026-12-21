@@ -60,6 +60,7 @@ function mount(options: boolean | { withMain?: boolean, withFeedback?: boolean, 
     pause: vi.fn(async () => {}),
     play: vi.fn(async () => {}),
     getRenderElement: () => null,
+    prepareSeek: vi.fn(() => new AbortController()),
     seek: vi.fn(async (seconds: number) => {
       if (withFeedback)
         core.currentTime = Math.max(0, Math.min(core.duration, seconds))
@@ -403,6 +404,7 @@ it('主窗口保留更多与文件操作，小窗共用播控而且主进度条�
   track.dispatchEvent(new PointerEvent('pointerdown', { isPrimary: true, clientX: 30 }))
   document.dispatchEvent(new PointerEvent('pointerup', { clientX: 60 }))
   await vi.waitFor(() => expect(core.seek).toHaveBeenCalledWith(60))
+  expect(core.prepareSeek).toHaveBeenCalledWith(60)
   expect(ctx.rootProps.onThumbnailPreview).toHaveBeenCalledWith(expect.objectContaining({ kind: 'observe', time: 20 }))
 
   showPip.value = false
@@ -625,6 +627,7 @@ it.each(['pointerup', 'pointercancel', 'lostpointercapture', '离开小窗'])('�
     pointer(end, 65)
   }
   expect(ctx.source.scrubbing.value).toBe(false)
+  expect(core.prepareSeek).not.toHaveBeenCalled()
   if (end === 'pointerup')
     expect(core.seek).toHaveBeenCalledWith(65)
   else
