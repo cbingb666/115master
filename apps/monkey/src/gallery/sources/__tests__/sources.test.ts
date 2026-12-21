@@ -721,3 +721,23 @@ it('来源配置异常、超长响应与不可信网盘下载域名给出明确�
   expect(untrusted.meta.detail).toBe('NFO · 本地资料下载地址不在受信任的网盘分发域名')
   expect(untrusted.meta.detail).not.toMatch(/evil\.example|secret/)
 })
+
+it('在线配图标记 online 为真、本地 NFO 配图标记为假，且 JavBus 详情页真实 403 仍报不可用并允许重试', async () => {
+  const localHit = local('<movie><title>本地片名</title></movie>', [file('5', 'ABC-123.1080p-fanart.jpg', 100)])
+  const localRes = await localHit.source.resolve(video, localHit.ctx)
+  expect(localRes.stills[0]?.online).toBe(false)
+
+  const busHit = setup({ online: true, sites: [bus] })
+  busHit.read
+    .mockResolvedValueOnce({ status: 403, headers: new Headers(), bytes: new Uint8Array() })
+    .mockResolvedValueOnce(response('<div class="container"><h3>ABC-123 远星</h3><div class="movie"><a class="bigImage"><img src="/pics/cover/ok_b.jpg"></a><div class="info"><span class="header">識別碼:</span><span>ABC-123</span></div></div><div id="sample-waterfall"><a href="/pics/sample/1.jpg"></a></div></div>'))
+  const blocked = await busHit.source.resolve(video, busHit.ctx)
+  expect(blocked.confirmed).toBe(false)
+  expect(blocked.status).toBe('unavailable')
+  expect(blocked.meta.detail).toBe('JavBus · 访问被拒绝（HTTP 403），请检查对应来源的访问权限')
+
+  const retried = await busHit.source.resolve(video, { ...busHit.ctx, retry: true })
+  expect(retried.confirmed).toBe(true)
+  expect(retried.poster?.online).toBe(true)
+  expect(retried.stills[0]?.online).toBe(true)
+})

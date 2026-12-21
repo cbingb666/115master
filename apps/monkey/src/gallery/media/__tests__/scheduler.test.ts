@@ -475,3 +475,196 @@ it('缓存中的非空图片无法解码时只补该帧，写入失败仍显示�
   expect(capture.mock.calls.map(([t]) => t)).toEqual([50])
   expect(state('a')?.items.map(x => x.time)).toEqual([20, 35, 50, 65, 80])
 })
+
+function onlinePicture(id: string, status: number, log: string[], source = 'JavBus'): GalleryImage {
+  return {
+    id: `${source}:${id}`,
+    source,
+    online: true,
+    async load() {
+      log.push(id)
+      if (status !== 200)
+        throw new GalleryReadError('http', status)
+      return new Blob([id])
+    },
+  }
+}
+
+it('已确认资料的在线封面、头像和单张剧照返回 403 时跳过失败项，保留可用图与补帧且切回不重复请求', async () => {
+  const log: string[] = []
+  const resolve = vi.fn(async () => ({
+    confirmed: true,
+    meta: { status: 'ready', movie: { source: 'JavBus', title: '潮汐灯塔' } },
+    poster: onlinePicture('poster', 403, log),
+    portraits: [onlinePicture('p1', 200, log), onlinePicture('p2', 403, log)],
+    stills: [onlinePicture('s1', 200, log), onlinePicture('s2', 403, log), onlinePicture('s3', 200, log)],
+  }))
+  const row: GalleryRow<unknown> = { ...video('a', 0), resolve }
+  show([row])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(resolve).toHaveBeenCalledOnce()
+  expect(log).toEqual(['poster', 'p1', 'p2', 's1', 's2', 's3'])
+  expect(state('a')).toMatchObject({
+    status: 'done',
+    detail: '',
+    retryable: false,
+    poster: undefined,
+    meta: { status: 'ready', movie: { source: 'JavBus', title: '潮汐灯塔' } },
+  })
+  expect(state('a')?.portraits?.has('JavBus:p1')).toBe(true)
+  expect(state('a')?.portraits?.has('JavBus:p2')).toBe(false)
+  expect(state('a')?.items.map(item => item.id)).toEqual(['JavBus:s1', 'JavBus:s3', 'frame:20', 'frame:40', 'frame:80'])
+  expect(state('a')?.bad).toEqual(new Set(['JavBus:poster', 'JavBus:p2', 'JavBus:s2']))
+
+  show([])
+  show([row])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(log).toEqual(['poster', 'p1', 'p2', 's1', 's2', 's3'])
+  expect(resolve).toHaveBeenCalledOnce()
+})
+
+it('多张在线剧照连续 403 时有界停止遍历，不重查详情也不留无效总计', async () => {
+  const log: string[] = []
+  const stills = Array.from({ length: 10 }, (_, i) => onlinePicture(`s${i}`, 403, log))
+  const resolve = vi.fn(async () => ({
+    confirmed: true,
+    meta: { status: 'ready', movie: { source: 'JavBus', title: '北岸归帆' } },
+    poster: onlinePicture('poster', 403, log),
+    portraits: [onlinePicture('p1', 403, log)],
+    stills,
+  }))
+  const row: GalleryRow<unknown> = { ...video('b', 0), resolve }
+  show([row])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(resolve).toHaveBeenCalledOnce()
+  expect(log.filter(id => id.startsWith('s')).length).toBeLessThanOrEqual(3)
+  expect(state('b')).toMatchObject({
+    status: 'done',
+    detail: '',
+    retryable: false,
+    total: 5,
+    meta: { status: 'ready', movie: { source: 'JavBus', title: '北岸归帆' } },
+  })
+  expect(state('b')?.items.map(item => item.time)).toEqual([20, 35, 50, 65, 80])
+  for (const still of stills)
+    expect(state('b')?.bad.has(still.id)).toBe(true)
+
+  const before = [...log]
+  show([])
+  show([row])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(log).toEqual(before)
+  expect(resolve).toHaveBeenCalledOnce()
+})
+
+it('无转码时在线配图部分或全部 403 仍保留已确认资料与可用图，不误报资料不可用', async () => {
+  vi.mocked(openFrames).mockRejectedValue(new NoTranscode())
+  const partialLog: string[] = []
+  const partialResolve = vi.fn(async () => ({
+    confirmed: true,
+    meta: { status: 'ready', movie: { source: 'JavBus', title: '港湾夜灯' } },
+    poster: onlinePicture('poster', 200, partialLog),
+    stills: [onlinePicture('s1', 200, partialLog), onlinePicture('s2', 403, partialLog)],
+  }))
+  const noneLog: string[] = []
+  const noneResolve = vi.fn(async () => ({
+    confirmed: true,
+    meta: { status: 'ready', movie: { source: 'JavBus', title: '无图样片' } },
+    poster: onlinePicture('poster', 403, noneLog),
+    stills: [onlinePicture('s1', 403, noneLog), onlinePicture('s2', 403, noneLog)],
+  }))
+  show([
+    { ...video('p', 0), resolve: partialResolve },
+    { ...video('n', 0), resolve: noneResolve },
+  ])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(state('p')).toMatchObject({ status: 'done', videoFailure: false, detail: '', retryable: false })
+  expect(state('p')?.poster).toBeTruthy()
+  expect(state('p')?.items.map(item => item.id)).toEqual(['JavBus:s1'])
+  expect(state('n')).toMatchObject({ status: 'done', videoFailure: false, detail: '', retryable: false })
+  expect(state('n')?.meta).toMatchObject({ movie: { title: '无图样片' } })
+  expect(state('n')?.items).toEqual([])
+  expect(noneResolve).toHaveBeenCalledOnce()
+})
+
+it('在线配图 403 跳过后若视频预览或截帧失败，重置只重试失败视频且不重复请求被拒图片或详情', async () => {
+  const log: string[] = []
+  const resolve = vi.fn(async () => ({
+    confirmed: true,
+    meta: { status: 'ready', movie: { source: 'JavBus', title: '潮汐灯塔' } },
+    poster: onlinePicture('poster', 403, log),
+    stills: [onlinePicture('s1', 403, log)],
+  }))
+  capture.mockRejectedValueOnce(new Error('decode'))
+  show([{ ...video('r', 0), resolve }])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(state('r')).toMatchObject({ status: 'failed', videoFailure: true, retryable: true })
+  expect(state('r')?.detail).toMatch(/^视频截帧/)
+  expect(state('r')?.detail).not.toContain('配图')
+  expect(log).toEqual(['poster', 's1'])
+
+  scheduler.retry('r')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(state('r')).toMatchObject({ status: 'done', videoFailure: false, detail: '', retryable: false })
+  expect(state('r')?.items).toHaveLength(5)
+  expect(log).toEqual(['poster', 's1'])
+  expect(resolve).toHaveBeenCalledOnce()
+})
+
+it('保留本地 NFO 配图 403、在线非 403 异常与真实详情 403 错误语义，不误吞', async () => {
+  const nfo403: GalleryImage = {
+    id: 'NFO:poster',
+    source: 'NFO',
+    online: false,
+    async load() {
+      throw new GalleryReadError('http', 403)
+    },
+  }
+  const detailResolve = vi.fn(async () => ({
+    confirmed: false,
+    status: 'unavailable' as const,
+    meta: { status: 'unavailable', detail: 'JavBus · 访问被拒绝（HTTP 403），请检查对应来源的访问权限' },
+    stills: [],
+  }))
+  show([
+    { ...video('nfo', 0), resolve: async () => ({ confirmed: true, poster: nfo403, stills: [] }) },
+    { ...video('err500', 0), resolve: async () => ({ confirmed: true, stills: [onlinePicture('s500', 500, [])] }) },
+    { ...video('detail403', 0), resolve: detailResolve },
+  ])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(state('nfo')).toMatchObject({ status: 'failed', retryable: true })
+  expect(state('nfo')?.detail).toContain('NFO配图 · 访问被拒绝（HTTP 403）')
+  expect(state('err500')).toMatchObject({ status: 'failed', retryable: true })
+  expect(state('err500')?.detail).toContain('JavBus配图 · 服务器返回 HTTP 500')
+  expect(state('detail403')).toMatchObject({ status: 'failed', retryable: true })
+  expect(state('detail403')?.meta).toMatchObject({ detail: 'JavBus · 访问被拒绝（HTTP 403），请检查对应来源的访问权限' })
+
+  scheduler.retry('detail403')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(detailResolve).toHaveBeenCalledTimes(2)
+})
+
+it('交替 403 达总上限时保留已加载剧照并补帧，部分撤权后仅保留获准画面且不重查', async () => {
+  const log: string[] = []
+  const statuses = [200, 403, 403, 200, 403, 403, 200, 403, 200, 200]
+  const stills = statuses.map((status, i) => onlinePicture(`m${i}`, status, log))
+  const resolve = vi.fn(async () => ({
+    confirmed: true,
+    meta: { status: 'ready', movie: { source: 'JavBus', title: '交替样本' } },
+    stills,
+  }))
+  show([{ ...video('m', 0), resolve }])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(resolve).toHaveBeenCalledOnce()
+  expect(log).toEqual(['m0', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'])
+  expect(state('m')).toMatchObject({ status: 'done', detail: '', retryable: false, total: 5 })
+  expect(state('m')?.items.map(item => item.id)).toEqual(['JavBus:m0', 'JavBus:m3', 'JavBus:m6', 'frame:20', 'frame:80'])
+  expect(state('m')?.bad.has('JavBus:m8')).toBe(true)
+  expect(state('m')?.bad.has('JavBus:m9')).toBe(true)
+
+  scheduler.revoke((_id, previous) => ({ ...previous, items: previous.items.filter(item => item.time !== undefined) }))
+  await vi.advanceTimersByTimeAsync(500)
+  expect(state('m')?.items.map(item => item.id)).toEqual(['frame:20', 'frame:80'])
+  expect(log).toEqual(['m0', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'])
+  expect(resolve).toHaveBeenCalledOnce()
+})

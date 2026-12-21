@@ -10,9 +10,22 @@ import { fingerprint, frameRequests, NoTranscode, openFrames } from './frames'
 import { loadImage } from './images'
 import { GalleryReadError } from './read'
 
+const FORBIDDEN_STILL_STREAK = 3
+const FORBIDDEN_STILL_TOTAL = 5
+
 interface Picture extends GalleryPicture {
   fingerprint?: string
   target?: FrameRequest
+}
+
+type LoadResult
+  = | { status: 'ok', blob: Blob }
+    | { status: 'invalid' }
+    | { status: 'skipped' }
+    | { status: 'failed' }
+
+function isHttpForbidden(error: unknown) {
+  return !!error && typeof error === 'object' && 'status' in error && error.status === 403
 }
 
 /** 资料查询在 meta 中返回退避时间，图片与视频读取则直接抛出错误。 */
@@ -42,6 +55,8 @@ export class PreviewRow<Meta> {
   private stream?: Awaited<ReturnType<typeof openFrames>>
   private targets?: FrameRequest[]
   private failed: FrameRequest[] = []
+  private forbiddenStillStreak = 0
+  private forbiddenStills = 0
   private generation = getCoverCacheGeneration()
 
   constructor(public input: GalleryRow<Meta>, private images: GalleryImages) {}
@@ -185,12 +200,12 @@ export class PreviewRow<Meta> {
     if (status)
       this.retryAt ??= retryDeadline(this.source.meta)
     if (!this.imageFailure && poster && !this.input.hasCover && !this.poster && !this.bad.has(poster.id)) {
-      const blob = await this.load(poster, ctx)
+      const loaded = await this.load(poster, ctx)
       signal.throwIfAborted()
-      if (this.imageFailure)
+      if (loaded.status === 'failed')
         return
-      if (blob) {
-        this.poster = this.images.put(blob, this, () => {
+      if (loaded.status === 'ok') {
+        this.poster = this.images.put(loaded.blob, this, () => {
           this.poster = undefined
           this.resumeEvicted()
         })
@@ -222,17 +237,34 @@ export class PreviewRow<Meta> {
     }
     const still = stills.find(still => !this.items.some(item => item.id === still.id))
     if (!this.imageFailure && still && this.items.filter(item => item.time === undefined).length < 5) {
-      const blob = await this.load(still, ctx)
+      const loaded = await this.load(still, ctx)
       signal.throwIfAborted()
-      if (this.imageFailure)
+      if (loaded.status === 'failed')
         return
-      if (blob) {
+      if (loaded.status === 'ok') {
+        this.forbiddenStillStreak = 0
         const last = this.items[this.items.length - 1]
         if (this.items.length === 5 && last?.time !== undefined)
           this.images.remove(last.url)
-        this.add({ id: still.id }, blob)
+        this.add({ id: still.id }, loaded.blob)
         const order = (item: Picture) => item.time === undefined ? stills.findIndex(s => s.id === item.id) : stills.length
         this.items.sort((a, b) => order(a) - order(b))
+      }
+      else if (loaded.status === 'skipped') {
+        this.bad.add(still.id)
+        this.forbiddenStillStreak++
+        this.forbiddenStills++
+        if (this.forbiddenStillStreak >= FORBIDDEN_STILL_STREAK || this.forbiddenStills >= FORBIDDEN_STILL_TOTAL) {
+          const loadedIds = new Set(this.items.map(item => item.id))
+          for (const item of stills) {
+            if (!loadedIds.has(item.id))
+              this.bad.add(item.id)
+          }
+          this.source = { ...this.source, stills: stills.filter(item => loadedIds.has(item.id)) }
+        }
+        else {
+          this.source = { ...this.source, stills: stills.filter(item => item !== still) }
+        }
       }
       else {
         this.bad.add(still.id)
@@ -312,17 +344,20 @@ export class PreviewRow<Meta> {
       this.targets = undefined
   }
 
-  private async load(image: GalleryImage, ctx: GalleryContext) {
+  private async load(image: GalleryImage, ctx: GalleryContext): Promise<LoadResult> {
     try {
-      return await loadImage(image, ctx)
+      const blob = await loadImage(image, ctx)
+      return blob ? { status: 'ok', blob } : { status: 'invalid' }
     }
     catch (error) {
       ctx.signal.throwIfAborted()
+      if (this.source?.confirmed && image.online && isHttpForbidden(error))
+        return { status: 'skipped' }
       this.imageFailure = `${image.source ?? '预览'}配图 · ${failureReason(error)}`
       const deadline = retryDeadline(error)
       if (deadline)
         this.retryAt = Math.max(this.retryAt ?? 0, deadline)
-      return null
+      return { status: 'failed' }
     }
   }
 

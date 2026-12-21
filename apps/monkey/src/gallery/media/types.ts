@@ -11,6 +11,7 @@ export interface GalleryContext {
 
 export interface GalleryImage {
   source?: string
+  online?: boolean
   id: string
   load: (context: GalleryContext) => Promise<Blob | Uint8Array | null>
 }

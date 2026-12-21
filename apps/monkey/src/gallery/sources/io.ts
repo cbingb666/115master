@@ -153,6 +153,7 @@ export function createIO(
   function image(source: string, id: string, kind: 'poster' | 'still', target: string | Share.Entity.FileItem): GalleryImage {
     return {
       source,
+      online: typeof target === 'string',
       id: `${source}:${id}`,
       async load(ctx) {
         const bytes = typeof target === 'string'

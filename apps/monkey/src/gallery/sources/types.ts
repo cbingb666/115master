@@ -24,6 +24,7 @@ export interface SourceContext {
 export interface GalleryImage {
   id: string
   source: string
+  online?: boolean
   load: (ctx: SourceContext) => Promise<Blob | null>
 }
 
