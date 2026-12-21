@@ -1,6 +1,6 @@
 .gallery-row {
-  --cover-width: 270px;
-  --cover-height: 152px;
+  --cover-width: 311px;
+  --cover-height: calc(var(--cover-width) * 9 / 16);
   --shot: 112px;
   --check: 36px;
   --gutter: 22px;
@@ -9,7 +9,8 @@
 
   display: grid;
   grid-template-columns: var(--check) var(--cover-width) var(--gutter) minmax(0, 1fr) auto var(--menu);
-  grid-template-rows: minmax(0, 1fr) var(--strip-height, 0px);
+  grid-template-rows: max-content var(--strip-height, 0px);
+  align-content: center;
   align-items: center;
   height: var(--gallery-row-height, var(--row-height));
   padding: 12px 16px;
@@ -22,7 +23,7 @@
 }
 
 .gallery-row:has([data-gallery-strip]) {
-  --strip-height: calc(var(--shot) * 9 / 16 + 12px);
+  --strip-height: calc(var(--shot) * 9 / 16 + 10px);
 
   padding-block: 6px;
 }
@@ -132,7 +133,7 @@
   grid-area: 1 / 4;
   min-width: 0;
   flex-direction: column;
-  gap: 5px;
+  gap: 8px;
   font-size: 14px;
   line-height: 1.4;
 }
@@ -307,6 +308,21 @@
   font-size: 15px;
 }
 
+@container files (width >= 600px) {
+  .gallery-film,
+  .gallery-file {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .gallery-film + .gallery-file {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 3px 12px;
+  }
+}
+
 @container files (width <= 1020px) {
   .gallery-row {
     --cover-width: 230px;
@@ -380,7 +396,6 @@
 
     position: relative;
     grid-template-rows: repeat(4, max-content) var(--strip-height, 0px);
-    align-content: center;
     padding: 9px;
   }
 

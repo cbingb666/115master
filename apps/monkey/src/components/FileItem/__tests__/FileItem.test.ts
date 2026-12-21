@@ -785,6 +785,17 @@ describe('长廊', () => {
     expect(root.querySelector('[aria-label="文件信息"]')?.textContent).toContain('Coast.2160p')
   })
 
+  it.each(['潮声', undefined])('片名为 %s 时，悬停显示含扩展名的文件全名，重命名后同步更新', async (title) => {
+    const file = reactive({ ...data })
+    const root = mountItem({ viewType: 'gallery', data: file, gallery: { title } })
+    const name = () => root.querySelector('[data-gallery-name] .app-file-name')
+    expect(name()?.getAttribute('title')).toBe('Coast.2160p.mp4')
+    file.n = '北岸.S01E08.1080p.mkv'
+    await nextTick()
+    expect(name()?.textContent).toBe('北岸.S01E08.1080p')
+    expect(name()?.getAttribute('title')).toBe('北岸.S01E08.1080p.mkv')
+  })
+
   it('最近播放的收藏、星级和标签属于文件', () => {
     const { root } = mountRecent({ title: '潮声' })
     const file = root.querySelector('[aria-label="文件信息"]')

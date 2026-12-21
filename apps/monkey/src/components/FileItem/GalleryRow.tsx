@@ -405,7 +405,14 @@ export default defineComponent({
           <div class="gallery-info">
             {filmInfo()}
             <div class="gallery-file" role="group" aria-label="文件信息">
-              {slots.name({ content: film ? displayedName : <span class="gallery-head">{displayedName}</span> })}
+              {slots.name({
+                content: (
+                  <span class={film ? 'flex items-center gap-1.5' : 'gallery-head'}>
+                    {film && <Icon name={I.DOCUMENT} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />}
+                    {displayedName}
+                  </span>
+                ),
+              })}
               {badges()}
               <div class="gallery-facts ui-text-muted">
                 {(duration || gallery.dimensions || size) && (
