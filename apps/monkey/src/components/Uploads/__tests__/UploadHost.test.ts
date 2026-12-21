@@ -39,7 +39,7 @@ vi.mock('@/uploads/runtime', async () => {
     uploads: {
       tasks: shallowRef<readonly UploadTask[]>([]),
       open: ref(true),
-      dialogOpen: ref(false),
+      dialog: shallowRef(null),
       ready: ref(true),
       error: ref(''),
       location,
@@ -86,7 +86,7 @@ beforeEach(() => {
   mocks.clear.mockResolvedValue(undefined)
   mocks.authorize.mockResolvedValue(undefined)
   uploads.open.value = true
-  uploads.dialogOpen.value = false
+  uploads.dialog.value = null
   uploads.ready.value = true
   uploads.error.value = ''
   uploads.tasks.value = []
@@ -649,7 +649,7 @@ it('opens the upload dialog directly without opening the task panel first, conne
   uploads.open.value = false
   uploads.ready.value = false
   mocks.connect.mockImplementation(async () => {
-    if (uploads.dialogOpen.value || uploads.open.value)
+    if (uploads.dialog.value || uploads.open.value)
       uploads.ready.value = true
   })
   const router = createRouter({
@@ -672,27 +672,27 @@ it('opens the upload dialog directly without opening the task panel first, conne
   expect(uploads.open.value).toBe(false)
   expect(uploads.ready.value).toBe(false)
 
-  uploads.dialogOpen.value = true
+  uploads.dialog.value = 'current'
   await vi.waitFor(() => expect(dialog()).toBeDefined())
   await vi.waitFor(() => expect(button(dialog(), '选择文件').disabled).toBe(false))
   expect(uploads.open.value).toBe(false)
 
   button(dialog(), '取消').click()
-  await vi.waitFor(() => expect(uploads.dialogOpen.value).toBe(false))
+  await vi.waitFor(() => expect(uploads.dialog.value).toBeNull())
   expect(uploads.open.value).toBe(false)
 
-  uploads.dialogOpen.value = true
+  uploads.dialog.value = 'current'
   await vi.waitFor(() => expect(dialog()).toBeDefined())
   const selected = await select('直达上传.txt')
   button(dialog(), '上传（1）').click()
   await vi.waitFor(() => expect(mocks.enqueue).toHaveBeenCalledWith(selected, '42', '全部文件 / 工作'))
-  await vi.waitFor(() => expect(uploads.dialogOpen.value).toBe(false))
+  await vi.waitFor(() => expect(uploads.dialog.value).toBeNull())
   await vi.waitFor(() => expect(uploads.open.value).toBe(true))
 
   // Reopening the upload dialog from the task panel immediately after direct submit must work cleanly.
   await vi.waitFor(() => expect(taskUploadButton()).not.toBeNull())
   taskUploadButton()!.click()
-  await vi.waitFor(() => expect(uploads.dialogOpen.value).toBe(true))
+  await vi.waitFor(() => expect(uploads.dialog.value).toBe('current'))
   await vi.waitFor(() => expect(dialog()).toBeDefined())
 })
 

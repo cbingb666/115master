@@ -116,7 +116,7 @@ const Drive = defineComponent({
     }, { immediate: true })
     const canUpload = computed(() => store.nav.area === 'all' && !store.isSearch && !store.query.tags)
     function openUpload() {
-      uploads.dialogOpen.value = true
+      uploads.dialog.value = 'current'
     }
     const currentDestination = computed<UploadDestination | null>(() => {
       if (!store.active || !canUpload.value)

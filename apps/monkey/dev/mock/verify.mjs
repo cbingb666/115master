@@ -41,7 +41,7 @@ async function readOfflineState(page) {
   })
 }
 
-async function verifyShortcutSort(page, origin, capture) {
+async function verifyShortcuts(page, origin, capture) {
   await page.goto(`${origin}/`)
   const files = page.getByRole('list', { name: '文件列表', exact: true })
   const shortcuts = page.getByRole('navigation', { name: '快捷入口', exact: true })
@@ -115,6 +115,21 @@ async function verifyShortcutSort(page, origin, capture) {
   assert.deepEqual(await order(), initial)
   assert.deepEqual(await savedOrder(), initial)
   process.stdout.write('快捷入口轻拖、相邻项让位、松手保存、Esc 取消及键盘排序通过。\n')
+
+  const viewport = page.viewportSize()
+  assert.ok(viewport)
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const [action, target] of [['上传到此', '选择上传目录'], ['离线下载到此', '选择保存目录']]) {
+    await page.getByRole('button', { name: '打开菜单', exact: true }).click()
+    await video.hover()
+    await shortcuts.getByRole('button', { name: '更多操作：视频与字幕' }).click()
+    await page.getByRole('menuitem', { name: action, exact: true }).click()
+    await page.getByRole('button', { name: `${target}，当前：视频与字幕`, exact: true }).waitFor()
+    await page.getByRole('button', { name: '取消', exact: true }).click()
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  }
+  await page.setViewportSize(viewport)
+  process.stdout.write('窄屏快捷入口更多菜单可指定上传和离线下载目录。\n')
 }
 
 async function verifyOrganizeFiles(page, origin, capture) {
@@ -600,7 +615,7 @@ async function verifyScrolledMarquee(page) {
 }
 
 async function verifyAll(page, context, origin, capture) {
-  await verifyShortcutSort(page, origin, capture)
+  await verifyShortcuts(page, origin, capture)
   await verifyOrganizeFiles(page, origin, capture)
   await verifyPreferences(page, origin, capture)
 
@@ -756,7 +771,7 @@ async function main() {
         await verifyRecent(page, origin, capture)
         break
       case 'shortcut-sort':
-        await verifyShortcutSort(page, origin, capture)
+        await verifyShortcuts(page, origin, capture)
         break
       case 'organize-files':
         await verifyOrganizeFiles(page, origin, capture)

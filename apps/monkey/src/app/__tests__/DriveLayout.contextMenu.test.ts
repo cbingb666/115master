@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { Buffer } from 'node:buffer'
-import { getAllByRole, getByRole } from '@testing-library/dom'
+import { fireEvent, getAllByRole, getByRole } from '@testing-library/dom'
 import { expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick } from 'vue'
 import { appModal } from '@/app/modal'
@@ -15,6 +15,9 @@ import {
 
 const api = vi.hoisted(() => ({
   getShortcuts: vi.fn(),
+  setShortcuts: vi.fn(),
+  postOfflineAddUrls: vi.fn(),
+  getOfflineGetQuotaPackageInfo: vi.fn(),
   getLabels: vi.fn(),
   addLabels: vi.fn(),
   getRbList: vi.fn(),
@@ -36,7 +39,7 @@ const api = vi.hoisted(() => ({
 }))
 
 vi.mock('@/utils/drive115Instance', () => ({
-  drive115: { file: api, tag: { getLabels: api.getLabels, addLabels: api.addLabels }, upload: { account: api.account }, offline: { getOfflineDownloadPath: api.getOfflineDownloadPath } },
+  drive115: { file: api, tag: { getLabels: api.getLabels, addLabels: api.addLabels }, upload: { account: api.account }, offline: api },
 }))
 
 const databases = vi.hoisted(() => new Map<string, Map<string, unknown>>())
@@ -392,7 +395,7 @@ it.each([
 
 it.each([
   { section: '标签', name: '待整理', actions: ['编辑', '删除'] },
-  { section: '快捷入口', name: '旅行资料', actions: ['删除'] },
+  { section: '快捷入口', name: '旅行资料', actions: ['上传到此', '离线下载到此', '移除快捷入口'] },
 ])('点击 $section 更多打开原有菜单，不改变导航，关闭后恢复按钮状态和焦点', async ({ section, name, actions }) => {
   const root = await mount()
   const nav = root.querySelector(`nav[aria-label="${section}"]`)!
@@ -418,6 +421,61 @@ it.each([
     expect(document.activeElement).toBe(button)
   })
   expect(router.currentRoute.value.fullPath).toBe(path)
+})
+
+it.each(['上传到此', '离线下载到此'])('无效快捷入口执行%s时提示错误，不回退到默认目录', async (label) => {
+  api.getShortcuts.mockResolvedValue({ state: true, data: { list: [{ file_id: '0', file_name: '旅行资料', sort: '1' }] } })
+  const root = await mount('/drive/15')
+  const menu = await contextmenu(root.querySelector('[data-app-shortcut-id="0"]')!, '快捷入口操作')
+  getByRole(menu, 'menuitem', { name: label }).click()
+  const dialog = await vi.waitFor(() => getByRole(document.body, 'dialog', { name: '快捷入口无效' }))
+  getByRole(dialog, 'button', { name: '确认' }).click()
+  await vi.waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
+  expect(api.getOfflineDownloadPath).not.toHaveBeenCalled()
+  expect(router.currentRoute.value.path).toBe('/drive/15')
+})
+
+it('快捷入口离线下载取消后可换目标，普通入口仍使用浏览目录', async () => {
+  api.getShortcuts.mockResolvedValue({ state: true, data: { list: [
+    { file_id: '42', file_name: '旅行资料', sort: '2' },
+    { file_id: '43', file_name: '照片', sort: '1' },
+  ] } })
+  api.getFilesWithFallback.mockResolvedValue({ state: true, data: [], count: 0, path: [{ cid: '15', name: '工作' }] })
+  api.postOfflineAddUrls.mockResolvedValue({ state: true, result: [{ state: true }] })
+  const root = await mount('/drive/15')
+  const menu = await contextmenu(root.querySelector('[data-app-shortcut-id="42"]')!, '快捷入口操作')
+  expect([...menu.querySelectorAll('[role=menuitem], [role=separator]')].map(item => item.textContent || item.role)).toEqual(['上传到此', '离线下载到此', 'separator', '移除快捷入口'])
+  getByRole(menu, 'menuitem', { name: '离线下载到此' }).click()
+  const destination = (name: string) => vi.waitFor(() => getByRole(document.body, 'button', { name: `选择保存目录，当前：${name}` }))
+  await destination('旅行资料')
+  getByRole(document.body, 'button', { name: '取消' }).click()
+  await vi.waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
+  getByRole(root, 'button', { name: '离线下载' }).click()
+  await destination('工作')
+  getByRole(document.body, 'button', { name: '取消' }).click()
+  await vi.waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
+  getByRole(root, 'button', { name: '更多操作：照片' }).click()
+  const download = await vi.waitFor(() => getByRole(document.body, 'menuitem', { name: '离线下载到此' }))
+  download.click()
+  await destination('照片')
+  fireEvent.input(document.querySelector('dialog textarea')!, { target: { value: 'https://example.com/photo.jpg' } })
+  getByRole(document.body, 'button', { name: '开始下载' }).click()
+  await vi.waitFor(() => expect(api.postOfflineAddUrls).toHaveBeenCalledWith(expect.objectContaining({ wp_path_id: '43' })))
+  expect(api.getOfflineDownloadPath).not.toHaveBeenCalled()
+  expect(router.currentRoute.value.path).toBe('/drive/15')
+})
+
+it('移除快捷入口先确认，只取消快捷入口，不删除文件夹', async () => {
+  api.setShortcuts.mockResolvedValue({ state: true })
+  const root = await mount()
+  const menu = await contextmenu(root.querySelector('[data-app-shortcut-id="42"]')!, '快捷入口操作')
+  getByRole(menu, 'menuitem', { name: '移除快捷入口' }).click()
+  const dialog = await vi.waitFor(() => getByRole(document.body, 'dialog', { name: '移除快捷入口' }))
+  expect(dialog.textContent).toContain('确定移除快捷入口“旅行资料”吗？文件夹本身不会被删除。')
+  expect(api.setShortcuts).not.toHaveBeenCalled()
+  getByRole(dialog, 'button', { name: '移除' }).click()
+  await vi.waitFor(() => expect(api.setShortcuts).toHaveBeenCalledWith({ file_id: '42', op: 'delete' }))
+  expect(api.deleteFiles).not.toHaveBeenCalled()
 })
 
 it.each(['/drive/42', '/drive/star/0'])('%s 的页头刷新按钮显示最新文件且加载期间不可重复点击', async (path) => {

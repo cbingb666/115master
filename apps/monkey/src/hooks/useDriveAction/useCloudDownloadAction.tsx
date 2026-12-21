@@ -1,4 +1,3 @@
-import type { Share } from '@115master/drive115'
 import type { CloudDownloadNotice } from '@/components/CloudDownload/CloudDownload'
 import { Core } from '@115master/drive115'
 import { flyBadge, resolveDialogOrigin, useToast } from '@115master/ui'
@@ -92,7 +91,7 @@ export function useCloudDownloadAction() {
   /** 离线下载 */
   async function cloudDownload(
     pid: string = '',
-    path: Share.Entity.PathItem[] = [],
+    path: Path = [],
     urls: string = '',
     signal?: AbortSignal,
     notifySuccess: (message: string) => void = toast.success,
@@ -147,7 +146,7 @@ export function useCloudDownloadAction() {
 
     const directory = ref<{
       cid: string
-      path: Partial<Share.Entity.PathItem>[]
+      path: Path
     }>({
       cid: defaultPid,
       path: defaultPath,
