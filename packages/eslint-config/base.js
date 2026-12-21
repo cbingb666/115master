@@ -85,6 +85,26 @@ const NO_MCP_REAL_CLOCK_CONTROL_MESSAGE = 'packages/mcp 测试请使用 createTe
 const NO_MONKEY_CDN_IMPORT_MESSAGE = '禁止直接从 vite-plugin-monkey 导入 cdn，请统一使用 @115master/shared/cdn 中的 npmCdnUrl + withSriHash，并经由 pinnedCdn 生成带 SRI 校验的固定版本 CDN 地址。'
 const NO_HARDCODED_CDN_HOST_MESSAGE = '禁止硬编码第三方 CDN 域名或 MediaPipe 模型地址，请统一使用 @115master/shared/cdn（CDN_BASE_URL、CDN_HOST、npmCdnUrl、githubCdnUrl、EXTERNAL_CDN_ASSETS）；确需兜底或回退镜像时请按行使用 eslint-disable-next-line 并说明原因。'
 const NO_RAW_DYNAMIC_IMPORT_MESSAGE = '禁止直接编写非相对路径的动态 import(...)，加载远程 CDN 模块请统一使用 @115master/shared/cdn 中的 createCdnModuleLoader 或 createCdnBlobModuleLoader；确需本地特殊动态加载时请按行使用 eslint-disable-next-line 并说明原因。'
+const NO_DEEP_PACKAGE_SRC_IMPORT_MESSAGE = '禁止跨包深路径导入 packages/*/src/*，请通过目标包的公开 exports 入口导入。'
+const NO_MOVIE_CODE_RUNTIME_DEPENDENCY_MESSAGE = '@115master/movie-code 源码禁止引入任何外部或内部运行时依赖，仅允许相对路径导入包内模块。'
+
+export const DEEP_PACKAGE_IMPORT_PATTERNS = [
+  {
+    regex: '(?:^|/)packages/[^/]+/src(?:/|$)',
+    message: NO_DEEP_PACKAGE_SRC_IMPORT_MESSAGE,
+  },
+  {
+    regex: '^@115master/[^/]+/src(?:/|$)',
+    message: NO_DEEP_PACKAGE_SRC_IMPORT_MESSAGE,
+  },
+]
+
+export const MOVIE_CODE_ZERO_DEP_PATTERNS = [
+  {
+    regex: '^(?!\\.)',
+    message: NO_MOVIE_CODE_RUNTIME_DEPENDENCY_MESSAGE,
+  },
+]
 
 const HARDCODED_CDN_HOST_PATTERN = '(?:(?:[\\w-]+\\.)+jsdelivr\\.net|unpkg\\.com|cdnjs\\.cloudflare\\.com|\\besm\\.(?:sh|run)|bootcdn\\.net|raw\\.githubusercontent\\.com)|storage\\.googleapis\\.com\\/mediapipe-models'
 const CODE_FILE_RE = /\.(?:[cm]?[jt]sx?|vue)$/i
@@ -310,5 +330,40 @@ export const baseConfig = antfu({
       ...BASE_RESTRICTED_SYNTAX,
       ...CDN_HOST_RESTRICTED_SYNTAX,
     ],
+  },
+}).append({
+  name: '115master/app-import-boundaries',
+  files: ['apps/**/*.?([cm])[jt]s?(x)', 'apps/**/*.vue'],
+  ignores: [
+    '**/*.test.*',
+    '**/*.spec.*',
+    '**/__tests__/**',
+    '**/*.d.?([cm])ts',
+  ],
+  rules: {
+    'no-restricted-imports': ['error', {
+      paths: [
+        {
+          name: 'vite-plugin-monkey',
+          importNames: ['cdn'],
+          message: NO_MONKEY_CDN_IMPORT_MESSAGE,
+        },
+      ],
+      patterns: DEEP_PACKAGE_IMPORT_PATTERNS,
+    }],
+  },
+}).append({
+  name: '115master/movie-code-zero-dependencies',
+  files: ['packages/movie-code/src/**/*.?([cm])[jt]s?(x)'],
+  ignores: [
+    '**/*.test.*',
+    '**/*.spec.*',
+    '**/__tests__/**',
+    '**/*.d.?([cm])ts',
+  ],
+  rules: {
+    'no-restricted-imports': ['error', {
+      patterns: MOVIE_CODE_ZERO_DEP_PATTERNS,
+    }],
   },
 })

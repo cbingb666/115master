@@ -1,6 +1,6 @@
 import type { ArtworkHandle, MovieSourceArtwork, MovieSourceId, MovieSourceResult, TmdbQuery } from '../model/types.ts'
+import { tmdbQuery } from '@115master/movie-code'
 import { identifyStrictMovieCode } from '../identify/index.ts'
-import { tmdbQuery } from '../identify/tmdbQuery.ts'
 import { isScraperError, ScraperError } from '../model/errors.ts'
 import { getMovieTmdbIds } from '../model/nfo.ts'
 import { filterAllowedAssetUrl, filterTrustedImageOriginUrl, normalizeArtworkId } from '../providers/shared.ts'

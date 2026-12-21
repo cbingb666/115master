@@ -1,5 +1,8 @@
+import type { MediaIdentity, TmdbQuery } from '@115master/movie-code'
 import type { IRequest } from '@115master/shared'
 import type { NamedItem, NfoMovie } from './nfo.ts'
+
+export type { MediaIdentity, TmdbQuery }
 
 export type MovieSourceId = 'JavBus' | 'JavDB' | 'StashDB' | 'ThePornDB' | 'TMDB'
 
@@ -47,22 +50,6 @@ export interface MovieSourceResult<Ctx = unknown> {
   sources: string[]
   artwork?: MovieSourceArtwork<Ctx>
   extra?: MovieSourceExtra
-}
-
-export type TmdbQuery
-  = | { id: number }
-    | { title: string, englishTitle?: string, year?: string }
-
-export interface MediaIdentity {
-  filename: string
-  cleanFilename: string
-  code?: string
-  codeAmbiguous: boolean
-  isEpisodic: boolean
-  tmdb?: TmdbQuery
-  tmdbIds: string[]
-  duration?: number
-  oshash?: string
 }
 
 export type XmlDocumentParser = (raw: string) => Document

@@ -51,6 +51,7 @@
   },
   "devDependencies": {
     "@115master/eslint-config": "workspace:*",
+    "@115master/movie-code": "workspace:*",
     "@changesets/changelog-github": "^0.5.2",
     "@changesets/cli": "^2.29.8",
     "eslint": "^9.39.2",

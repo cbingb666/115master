@@ -1,5 +1,4 @@
-import type { NfoMovie } from '../model/nfo.ts'
-import { movieCode } from '@115master/utils'
+import { getAvNumber } from '../code/index.ts'
 
 export interface MovieCodeCandidate {
   id: string
@@ -16,10 +15,10 @@ export function parseMovieCode(value: string | undefined): string | undefined {
   if (/^(?:N\d{4}|\d{4,6}[-_]\d{2,4})$/.test(input))
     return input
   if (/^\d{1,4}[A-Z]{2,5}\d{3,5}$/.test(input))
-    return movieCode.getAvNumber(input) ?? undefined
+    return getAvNumber(input) ?? undefined
   const compact = input.match(/^([A-Z]{2,15})(\d{2,7})$/)
   if (compact)
-    return movieCode.getAvNumber(input) ?? `${compact[1]}-${compact[2]}`
+    return getAvNumber(input) ?? `${compact[1]}-${compact[2]}`
   const code = input.replace(/[ _]+/g, '-')
   if (/^(?:[A-Z][A-Z\d]{0,14}|FC2-PPV|TOKYO-HOT|MDX?-NS|MKY-NS|XXX-AV)-[A-Z]?\d{2,7}(?:-\d{3})?$/.test(code))
     return code
@@ -31,12 +30,6 @@ export function requireMovieCode(input: string): string {
   if (!code)
     throw new Error('影片查询需要有效的番号')
   return code
-}
-
-export function withFallbackJavId<T extends NfoMovie>(movie: T, code: string): T {
-  if (movie.code)
-    return movie
-  return { ...movie, uniqueIds: [...(movie.uniqueIds ?? []), { type: 'jav', value: code }] }
 }
 
 function positiveDuration(value: unknown): value is number {

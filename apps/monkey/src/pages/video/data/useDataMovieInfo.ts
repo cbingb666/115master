@@ -1,10 +1,12 @@
+import type { MediaIdentity } from '@115master/movie-code'
 import type { MovieCommentPage, MovieSourceResult } from '@115master/movie-source'
 import type { SiteName } from '@/gallery/preferences/order'
 import type { JavOrigins } from '@/preferences/jav'
-import { lookupByCodeOrOshash, tmdbQuery } from '@115master/movie-source'
+import { lookupByCodeOrOshash } from '@115master/movie-source'
 import { promise } from '@115master/utils'
 import { computed, hasInjectionContext, inject, onScopeDispose, shallowRef, watch } from 'vue'
 import {
+  calculateDriveOshash,
   createHostJavBusClient,
   createHostJavDBClient,
   createHostStashDBClient,
@@ -15,17 +17,14 @@ import { defaultOrder, movieSourceOrderKey, tmdbAccessKey } from '@/gallery/pref
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import { getEffectiveStashDBConfig } from '@/preferences/stashDB'
 import { getEffectiveThePornDBConfig, readThePornDB, watchThePornDB } from '@/preferences/thePornDB'
-import { calculateStashDBOshash } from '@/utils/stashDBOshash'
 import { userSettings } from '@/utils/userSettings'
 
 export type LoadMovieComments = (page: number, signal: AbortSignal) => Promise<MovieCommentPage>
 
 interface MovieFile {
-  filename?: string
-  tmdbIds?: string[]
   pickCode: string
   size: number
-  avNumber?: string
+  identity?: MediaIdentity
   duration?: number
 }
 
@@ -101,7 +100,7 @@ function createFileOshash(file: MovieFile) {
       return pending.result
 
     const controller = new AbortController()
-    const result = calculateStashDBOshash(file, controller.signal)
+    const result = calculateDriveOshash(file, controller.signal)
       .then((value) => {
         controller.signal.throwIfAborted()
         hash = value
@@ -198,7 +197,7 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
       fileOshash.value?.cancel()
   })
 
-  const avNumber = computed(() => file.value?.avNumber)
+  const avNumber = computed(() => file.value?.identity?.code)
   const duration = computed(() => file.value?.duration)
   const javSources = computed(() => avNumber.value ? createJavSources(avNumber.value, origins.value) : [])
   function lookup() {
@@ -207,11 +206,19 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
   const stashDB = useExternalSource('StashDB', () => stashDBConfig.value, lookup, createHostStashDBClient)
   const thePornDB = useExternalSource('ThePornDB', () => thePornDBConfig.value, lookup, createHostThePornDBClient)
   const tmdbConfigId = computed(() => tmdbAccess?.())
+  const tmdbQueryKey = computed(() => {
+    const query = file.value?.identity?.tmdb
+    if (!query)
+      return ''
+    return 'id' in query
+      ? `id:${query.id}`
+      : `title:${query.title}\0${query.englishTitle ?? ''}\0${query.year ?? ''}`
+  })
   const tmdb = computed<MovieInfoSource | undefined>(() => {
     const configId = tmdbConfigId.value
-    if (!configId || !file.value?.filename)
+    if (!configId || !tmdbQueryKey.value)
       return
-    const query = tmdbQuery(file.value.filename, file.value.tmdbIds)
+    const query = file.value?.identity?.tmdb
     if (query) {
       const client = createHostTmdbClient(configId)
       return {

@@ -27,7 +27,7 @@ const mocks = vi.hoisted(() => ({
   thePornDBClient: vi.fn(),
 }))
 
-vi.mock('@/utils/stashDBOshash', () => ({ calculateStashDBOshash: mocks.hash }))
+vi.mock('@/adapters/movieSource/oshash', () => ({ calculateDriveOshash: mocks.hash }))
 vi.mock('@/adapters/movieSource/clients', async (original) => {
   const actual = await original<typeof import('@/adapters/movieSource/clients')>()
   return {

@@ -3,7 +3,11 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { DatabaseSync } from 'node:sqlite'
-import { getAvNumber, getSeries } from '../../packages/utils/src/movie-code/index.ts'
+import { getSeries, identifyMedia } from '@115master/movie-code'
+
+function getAvNumber(filename) {
+  return identifyMedia({ filename }).code ?? null
+}
 
 /** 只用已确认系列的显式前置编号作为核查线索，不能当成人工标注。 */
 function leadingCode(name) {

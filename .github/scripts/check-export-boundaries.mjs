@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
 
@@ -88,4 +89,40 @@ for (const [filePath, source, lines] of [
   assert.deepEqual(await messages(eslint, current, filePath, typeRule), [])
 }
 
-console.log('导出边界检查通过：历史星号导出与纯类型值导出被拒绝，当前导出可用。')
+const importRule = 'no-restricted-imports'
+const badImports = [
+  'import { getAvNumber } from \'../../../../packages/movie-code/src/code/index.ts\'\nexport const x = getAvNumber\n',
+  'import { getAvNumber } from \'@115master/movie-code/src/code/index.ts\'\nexport const x = getAvNumber\n',
+]
+for (const badImport of badImports)
+  assert.equal((await messages(eslint, badImport, 'apps/monkey/src/pages/video/VideoPage.tsx', importRule)).length, 1)
+
+const previousCwd = process.cwd()
+process.chdir(`${root}apps/monkey`)
+try {
+  const monkey = new ESLint({ cwd: `${root}apps/monkey`, overrideConfig })
+  for (const badImport of badImports)
+    assert.equal((await messages(monkey, badImport, 'src/pages/video/VideoPage.tsx', importRule)).length, 1)
+  assert.deepEqual(
+    await messages(monkey, 'import { identifyMedia } from \'@115master/movie-code\'\nexport const x = identifyMedia\n', 'src/pages/video/VideoPage.tsx', importRule),
+    [],
+  )
+}
+finally {
+  process.chdir(previousCwd)
+}
+
+const movieCodeLinter = new ESLint({ cwd: `${root}packages/movie-code`, overrideConfig })
+for (const forbiddenDep of [
+  'import dayjs from \'dayjs\'\nexport const x = dayjs\n',
+  'import { time } from \'@115master/utils\'\nexport const x = time\n',
+]) {
+  assert.equal((await messages(eslint, forbiddenDep, 'packages/movie-code/src/index.ts', importRule)).length, 1)
+  assert.equal((await messages(movieCodeLinter, forbiddenDep, 'src/index.ts', importRule)).length, 1)
+}
+assert.deepEqual(
+  await messages(movieCodeLinter, 'import { getSeries } from \'./code/index.ts\'\nexport { getSeries }\n', 'src/index.ts', importRule),
+  [],
+)
+
+console.log('导出与导入边界检查通过：历史星号导出、纯类型值导出、跨包深路径导入与 @115master/movie-code 外部依赖均被拒绝，当前导出可用。')

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { findAvNumbers, getAvNumber } from './index.ts'
+import { findMovieCodesInText, getAvNumber } from './index.ts'
 
-describe('findAvNumbers', () => {
+describe('findMovieCodesInText', () => {
   it('按原文顺序返回所有番号的范围，优先识别完整的特殊格式', () => {
     const expected = [
       { text: 'abc-123', avNumber: 'ABC-123' },
@@ -12,12 +12,12 @@ describe('findAvNumbers', () => {
     ]
     const text = '推荐 abc-123、fc2ppv-123456！\n也可以看 ipx00123，HEYZO 1234 (042906_872)。'
 
-    expect(findAvNumbers(text)).toEqual(expected.map(match => ({ ...match, index: text.indexOf(match.text) })))
+    expect(findMovieCodesInText(text)).toEqual(expected.map(match => ({ ...match, index: text.indexOf(match.text) })))
   })
 
   it('保留重复番号，同时跳过未知系列的普通词组和跨行候选', () => {
     const text = 'abc-12；see 123。IPX\n456，再次 abc-12。'
-    expect(findAvNumbers(text)).toEqual([
+    expect(findMovieCodesInText(text)).toEqual([
       { index: text.indexOf('abc-12'), text: 'abc-12', avNumber: 'ABC-12' },
       { index: text.lastIndexOf('abc-12'), text: 'abc-12', avNumber: 'ABC-12' },
     ])

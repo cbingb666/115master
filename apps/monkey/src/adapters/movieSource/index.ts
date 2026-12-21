@@ -1,4 +1,5 @@
 export {
+  findDriveVideoNfo,
   getDriveNfoDetails,
   loadDriveNfo,
   NFO_SIZE_ERROR,
@@ -6,6 +7,7 @@ export {
   toDriveNfoFile,
 } from './driveNfoPort'
 export type { DriveNfoDetailsData, DriveNfoFile, NfoArtwork } from './driveNfoPort'
+export { calculateDriveOshash } from './oshash'
 export {
   createGalleryApiTransport,
   createGalleryHtmlTransport,

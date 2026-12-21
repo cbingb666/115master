@@ -1,6 +1,6 @@
 import type { Actor, NamedItem, NfoMovie } from '../../model/nfo.ts'
 import type { HtmlDocumentParser, MovieSourceResult } from '../../model/types.ts'
-import { parseMovieCode } from '../../identify/movieCode.ts'
+import { parseMovieCode } from '@115master/movie-code'
 import { ScraperError } from '../../model/errors.ts'
 import { DEFAULT_JAV_ORIGINS, JAVDB_AVATAR_ORIGIN } from '../../registry/index.ts'
 import {

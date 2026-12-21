@@ -1,6 +1,6 @@
 import type { MovieSourceResult, MovieTransport } from '../../model/types.ts'
 import type { MovieSourceProvider, ProviderConnectionStatus, ProviderLookupOptions, ProviderLookupQuery } from '../types.ts'
-import { requireMovieCode } from '../../identify/movieCode.ts'
+import { requireMovieCode } from '@115master/movie-code'
 import { THE_PORN_DB_API_ORIGIN, THE_PORN_DB_WEB_ORIGIN } from '../../registry/index.ts'
 import { parseThePornDBMovie, parseThePornDBMovieByCode, THE_PORN_DB_CATEGORIES, unwrapThePornDBData } from './parser.ts'
 

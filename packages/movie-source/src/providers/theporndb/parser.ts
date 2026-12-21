@@ -1,6 +1,7 @@
 import type { Actor, NfoMovie } from '../../model/nfo.ts'
 import type { MovieSourceResult } from '../../model/types.ts'
-import { matchMovieCode, parseMovieCode, withFallbackJavId } from '../../identify/movieCode.ts'
+import { matchMovieCode, parseMovieCode } from '@115master/movie-code'
+import { withFallbackJavId } from '../../identify/index.ts'
 import { parseActorSex, parseProductionDate } from '../../model/nfo.ts'
 import { THE_PORN_DB_IMAGE_ORIGINS, THE_PORN_DB_WEB_ORIGIN } from '../../registry/index.ts'
 
