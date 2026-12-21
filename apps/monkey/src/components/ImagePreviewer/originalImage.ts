@@ -225,6 +225,9 @@ export function createOriginalImageLoader(options: { maxCacheBytes?: number } = 
       }
       const bytes = await response.arrayBuffer()
       signal.throwIfAborted()
+      // 脚本管理器丢块后仍可能返回 200，残缺的 JPEG 也能解码。
+      if (bytes.byteLength < size)
+        return preview('原图数据不完整，使用预览图')
       sizes.delete(key)
       sizes.set(key, bytes.byteLength)
       if (sizes.size > 16)
