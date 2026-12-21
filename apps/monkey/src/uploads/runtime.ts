@@ -11,7 +11,7 @@ const database = localforage.createInstance({ name: '115master-uploads' })
 const sources = localforage.createInstance({ name: '115master-upload-sources', driver: localforage.INDEXEDDB })
 const tasks = shallowRef<readonly UploadTask[]>([])
 const open = ref(false)
-const dialogOpen = ref(false)
+const dialog = shallowRef<UploadDestination | 'current' | null>(null)
 const ready = ref(false)
 const error = ref('')
 const location = {
@@ -100,9 +100,9 @@ async function connect(userid: string) {
         listeners.forEach(listener => listener(cid))
     },
   })
-  if (!open.value && !dialogOpen.value) {
+  if (!open.value && !dialog.value) {
     await local.load()
-    if (open.value || dialogOpen.value || account !== userid || current !== generation)
+    if (open.value || dialog.value || account !== userid || current !== generation)
       return
     tasks.value = local.tasks
     if (!local.tasks.some(task => task.status === 'queued'))
@@ -152,7 +152,7 @@ async function act<T>(action: (queue: UploadQueue) => Promise<T>) {
 export const uploads = {
   tasks,
   open,
-  dialogOpen,
+  dialog,
   ready,
   error,
   location,

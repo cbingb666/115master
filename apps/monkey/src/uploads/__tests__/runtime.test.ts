@@ -12,12 +12,12 @@ vi.mock('@/utils/drive115Instance', () => ({
 
 afterEach(async () => {
   uploads.open.value = false
-  uploads.dialogOpen.value = false
+  uploads.dialog.value = null
   await uploads.connect('')
   vi.unstubAllGlobals()
 })
 
-it('connects and becomes ready when dialogOpen is true even with no queued tasks and panel closed', async () => {
+it('connects and becomes ready when the upload dialog is open even with no queued tasks and panel closed', async () => {
   read.mockResolvedValue({ version: 1, account: '2', tasks: [] })
   const request = vi.fn((_name: string, _options: object, acquire: (lock: object) => Promise<void>) => acquire({}))
   vi.stubGlobal('navigator', { locks: { request } })
@@ -26,7 +26,7 @@ it('connects and becomes ready when dialogOpen is true even with no queued tasks
   expect(request).not.toHaveBeenCalled()
   expect(uploads.ready.value).toBe(false)
 
-  uploads.dialogOpen.value = true
+  uploads.dialog.value = 'current'
   await uploads.connect('2')
   expect(request).toHaveBeenCalledOnce()
   expect(uploads.ready.value).toBe(true)

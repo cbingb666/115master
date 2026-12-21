@@ -22,6 +22,7 @@ import { useDriveStore } from '@/store/driveList'
 import { useDriveSpaceInfoStore } from '@/store/driveSpaceInfo'
 import { useShortcutStore } from '@/store/shortcutList'
 import { useTagStore } from '@/store/tagList'
+import { uploads } from '@/uploads/runtime'
 import { actionIcon } from '@/utils/action'
 import { FileDndTarget } from '../FileDnd'
 import LocationIcon from '../LocationIcon/LocationIcon'
@@ -111,26 +112,42 @@ const SiderContent = defineComponent({
       openPreferences(['account'])
     }
 
-    async function cloudDownload(defaultUrls = '') {
+    async function cloudDownload(cid = store.nav.cid, path: Partial<Share.Entity.PathItem>[] = store.path) {
       const refresh = store.beginRefresh()
-      if (await action.cloudDownload(store.nav.cid, store.path, defaultUrls))
+      if (await action.cloudDownload(cid, path))
         await refresh()
+    }
+
+    async function startAtShortcut(operation: 'upload' | 'offline') {
+      const target = shortcutContext.value
+      if (!target)
+        return
+      const { id, name } = target
+      if (!/^[1-9]\d*$/.test(id) || !name?.trim()) {
+        await modal.alert({ title: '快捷入口无效', content: '请刷新后重试。' })
+        return
+      }
+      await closeDrawer?.()
+      if (operation === 'upload')
+        uploads.dialog.value = { cid: id, label: name }
+      else
+        await cloudDownload(id, [{ cid: id, name }])
     }
 
     async function removeShortcut(id: string, name: string) {
       const confirmed = await modal.confirm({
-        title: '删除快捷入口',
+        title: '移除快捷入口',
         keepPreviousVisible: true,
         content: () => (
           <div class="max-h-32 overflow-y-auto">
             <p>
-              确定删除快捷入口“
+              确定移除快捷入口“
               <bdi class="app-file-name-wrap">{name}</bdi>
               ”吗？文件夹本身不会被删除。
             </p>
           </div>
         ),
-        confirmText: '删除',
+        confirmText: '移除',
         confirmColor: 'error',
         cancelText: '取消',
       })
@@ -138,16 +155,32 @@ const SiderContent = defineComponent({
         await action.setShortcut(id, false)
     }
 
-    const shortcutActions: ActionMenuGroup[] = [[{
-      id: 'delete',
-      label: '删除',
-      leading: actionIcon(I.DELETE),
-      tone: 'destructive',
-      onSelect: () => {
-        if (shortcutContext.value)
-          return removeShortcut(shortcutContext.value.id, shortcutContext.value.name)
-      },
-    }]]
+    const shortcutActions: ActionMenuGroup[] = [
+      [
+        {
+          id: 'upload',
+          label: '上传到此',
+          leading: actionIcon(I.FILE_UPLOAD),
+          onSelect: () => startAtShortcut('upload'),
+        },
+        {
+          id: 'offline',
+          label: '离线下载到此',
+          leading: actionIcon(I.ADD_LINK),
+          onSelect: () => startAtShortcut('offline'),
+        },
+      ],
+      [{
+        id: 'remove',
+        label: '移除快捷入口',
+        leading: actionIcon(I.DELETE),
+        tone: 'destructive',
+        onSelect: () => {
+          if (shortcutContext.value)
+            return removeShortcut(shortcutContext.value.id, shortcutContext.value.name)
+        },
+      }],
+    ]
 
     function position(event: MouseEvent) {
       event.preventDefault()
@@ -489,6 +522,7 @@ const SiderContent = defineComponent({
           )}
         <ActionMenu
           aria-label="快捷入口操作"
+          to={shortcutSort.viewport.value?.closest('dialog') ?? undefined}
           groups={shortcutActions}
           open={shortcutContext.value !== undefined}
           position={shortcutContext.value ?? { x: 0, y: 0 }}
