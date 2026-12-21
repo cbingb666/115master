@@ -20,58 +20,92 @@ afterEach(() => {
   window.dispatchEvent(new StorageEvent('storage'))
 })
 
-it('只保存当前账号明确应用的资料来源，隔离同文件 ID，切号拒绝旧草稿', () => {
+const key = '115Master_gallery_101'
+
+function restart() {
+  disposePinia(pinia)
+  pinia = createPinia()
+  setActivePinia(pinia)
+  return useGallerySettings()
+}
+
+it('新账号自动读取 NFO，按内置双站顺序查询，未确认账号不请求', () => {
   const store = useGallerySettings()
   const permission = useGalleryPermission()
-  const off = { nfo: false, online: false, sites: [] }
-  expect(permission.value.preferences).toEqual(off)
-  const on = { nfo: true, online: true, sites: [...store.available].reverse() }
-  expect(store.apply(on, permission.value.revision)).toBe(true)
+  expect(permission.value.preferences).toEqual({ nfo: true, online: true, sites: store.available })
+  expect(store.available.map(site => site.name)).toEqual(['JavBus', 'JavDB'])
+  expect(localStorage.getItem(key)).toBeNull()
   const previous = permission.value
-  user.state.data.uid = '102'
-  expect(previous.signal.aborted).toBe(true)
-  expect(permission.value.preferences).toEqual(off)
-  expect(store.apply(on, previous.revision)).toBe(false)
-  user.state.data.uid = '101'
-  expect(permission.value.preferences).toEqual(on)
   user.state.data.uid = ''
-  expect(permission.value.preferences).toEqual(off)
-  expect(store.apply(on, permission.value.revision)).toBe(false)
+  expect(previous.signal.aborted).toBe(true)
+  expect(permission.value.preferences).toEqual({ nfo: false, online: false, sites: [] })
+  expect(store.apply([], permission.value.revision)).toBe(false)
+  user.state.data.uid = '102'
+  expect(store.apply([], previous.revision)).toBe(false)
+  expect(permission.value.preferences.sites).toEqual(store.available)
 })
 
-it('无站点时不授权，改变域名后原许可失效，切回也不复用', () => {
+it('已有顺序优先，关闭全部后重启及切号不复活，再启用按排序查询', () => {
   const store = useGallerySettings()
-  store.apply({ ...store.permission.preferences, online: true }, 0)
-  expect(store.permission.preferences.online).toBe(false)
-  const site = store.available[0]!
-  store.apply({ ...store.permission.preferences, online: true, sites: [site] }, store.permission.revision)
-  const old = store.permission
+  const order = ['JavDB', 'StashDB', 'JavBus', 'ThePornDB'] as const
+  expect(store.apply(store.available, 0, [...order])).toBe(true)
+  expect(store.permission.preferences.sites).toEqual([...store.available].reverse())
+  expect(store.apply([], store.permission.revision)).toBe(true)
+  const next = restart()
+  expect(next.permission.preferences).toEqual({ nfo: true, online: false, sites: [] })
+  user.state.data.uid = '102'
+  expect(next.permission.preferences.sites).toEqual(next.available)
+  user.state.data.uid = '101'
+  expect(next.permission.preferences.sites).toEqual([])
+  expect(next.order).toEqual(order)
+  next.apply(next.available, next.permission.revision)
+  expect(next.permission.preferences.sites).toEqual([...next.available].reverse())
+})
+
+it('旧版总开关不限制 NFO，保留已保存的单站、双站顺序和空列表', () => {
+  const store = useGallerySettings()
+  store.apply([], 0)
+  const { policy } = JSON.parse(localStorage.getItem(key)!)
+  const [bus, db] = store.available
+  for (const sites of [[db, bus], [db], []]) {
+    localStorage.setItem(key, JSON.stringify({ policy, preferences: { nfo: false, online: sites.length > 0, sites } }))
+    window.dispatchEvent(new StorageEvent('storage', { key }))
+    expect(store.permission.preferences).toEqual({ nfo: true, online: sites.length > 0, sites })
+  }
+})
+
+it('坏数据或未知策略不启用在线站点', () => {
+  for (const raw of ['{', 'null', '{"policy":{}}']) {
+    localStorage.setItem(key, raw)
+    expect(restart().permission.preferences.sites).toEqual([])
+  }
+})
+
+it('新账号不默认授权自定义地址，改变域名后原许可失效，切回也不复用', () => {
   userSettings.saveJavOrigin('JavBus', 'https://changed.example.test')
+  const store = useGallerySettings()
+  expect(store.permission.preferences.sites).toEqual([store.available[1]])
+  store.apply([store.available[0]!], 0)
+  const old = store.permission
+  userSettings.saveJavOrigin('JavBus', 'https://second.example.test')
   expect(old.signal.aborted).toBe(true)
   expect(store.permission.revoked).toBe(true)
-  expect(store.permission.preferences.online).toBe(false)
-  userSettings.saveJavOrigin('JavBus', site.origin)
-  user.state.data.uid = '102'
-  user.state.data.uid = '101'
-  expect(store.permission.preferences.online).toBe(false)
+  userSettings.saveJavOrigin('JavBus', 'https://changed.example.test')
+  expect(restart().permission.preferences.online).toBe(false)
 })
 
-it('跨标签页清空授权会立即中止，重新应用才结束撤权暂停', () => {
+it('跨标签页清空授权会立即中止并保留空列表', () => {
   const store = useGallerySettings()
-  store.apply({ ...store.permission.preferences, nfo: true }, 0)
   const old = store.permission
   localStorage.clear()
   window.dispatchEvent(new StorageEvent('storage'))
   expect(old.signal.aborted).toBe(true)
   expect(store.permission.revoked).toBe(true)
-  expect(store.permission.preferences.nfo).toBe(false)
-  expect(store.apply(store.permission.preferences, store.permission.revision)).toBe(true)
-  expect(store.permission.revoked).toBe(false)
+  expect(restart().permission.preferences.sites).toEqual([])
 })
 
 it('站点授权失效只撤销该站，旧请求不能撤销新会话', () => {
   const store = useGallerySettings()
-  store.apply({ ...store.permission.preferences, nfo: true, online: true, sites: store.available }, 0)
   const old = store.permission
   old.invalidate?.(store.available[0]!.origin)
   expect(old.signal.aborted).toBe(true)
@@ -79,26 +113,16 @@ it('站点授权失效只撤销该站，旧请求不能撤销新会话', () => {
   expect(store.permission.preferences.nfo).toBe(true)
   expect(store.permission.preferences.sites).toEqual([store.available[1]])
   old.invalidate?.(store.available[1]!.origin)
-  expect(store.permission.preferences.sites).toHaveLength(1)
+  expect(restart().permission.preferences.sites).toEqual([store.available[1]])
 })
 
-it('默认先查 JavBus，旧版双站默认顺序迁移后仍可手动改回 JavDB 优先', () => {
+it('在其他账号改站再改回，不恢复旧账号曾授予该地址的许可', () => {
+  userSettings.saveJavOrigin('JavBus', 'https://first.example.test')
   const store = useGallerySettings()
-  const names = () => store.permission.preferences.sites.map(site => site.name)
-  const key = '115Master_gallery_101'
-  const sites = [...store.available].sort((a, b) => b.name.localeCompare(a.name))
-  const draft = { nfo: true, online: true, sites }
-  store.apply(draft, store.permission.revision)
-  const { policy } = JSON.parse(localStorage.getItem(key)!)
-  localStorage.setItem(key, JSON.stringify({ policy, preferences: draft }))
-  window.dispatchEvent(new StorageEvent('storage', { key }))
-  expect(names()).toEqual(['JavBus', 'JavDB'])
-  expect(store.available.map(site => site.name)).toEqual(names())
-  expect(store.permission.preferences.nfo).toBe(true)
-  store.apply(draft, store.permission.revision)
-  window.dispatchEvent(new StorageEvent('storage', { key }))
-  expect(names()).toEqual(['JavDB', 'JavBus'])
-  localStorage.setItem(key, JSON.stringify({ policy, preferences: { ...draft, sites: sites.slice(0, 1) } }))
-  window.dispatchEvent(new StorageEvent('storage', { key }))
-  expect(names()).toEqual(['JavDB'])
+  store.apply(store.available, 0)
+  user.state.data.uid = '102'
+  userSettings.saveJavOrigin('JavBus', 'https://second.example.test')
+  userSettings.saveJavOrigin('JavBus', 'https://first.example.test')
+  user.state.data.uid = '101'
+  expect(store.permission.preferences.sites.map(site => site.name)).toEqual(['JavDB'])
 })

@@ -10,7 +10,7 @@ import { galleryPortraitLimit, SourceError } from './types'
 
 const VERIFICATION_COOLDOWN_MS = 30_000
 const JAVBUS_VERIFY_PATH = /^\/(?:[a-z]{2}\/)?doc\/driver-verify\/?$/i
-const VERIFICATION_REASON = '站点要求完成验证，长廊匿名请求无法通过。仅跳转验证页不会生效，可启用同目录 NFO 或在设置中勾选其他已授权来源'
+const VERIFICATION_REASON = '站点要求完成验证，长廊匿名请求无法通过。仅跳转验证页不会生效，可在「影片外部源」启用其他来源'
 const REDIRECT_REASON = '服务器返回重定向，长廊不跟随跳转'
 
 function isVerificationLocation(site: GallerySite, requestUrl: string, location?: string) {

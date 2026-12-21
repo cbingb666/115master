@@ -51,7 +51,7 @@ export async function databaseSource(site: GallerySite, code: string, duration: 
       if (config?.apiKey)
         return createThePornDBApi(config.apiKey, send)
     }
-    throw new SourceError('unavailable', undefined, '请在「影片外部源」检查配置并重新勾选此来源')
+    throw new SourceError('unavailable', undefined, '请在「影片外部源」检查配置并重新启用此来源')
   }
 
   const data = await client().findMovieByCode(code, ctx.signal, duration).catch(() => {

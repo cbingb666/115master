@@ -1,130 +1,145 @@
-import type { FieldRowSlotProps } from '@115master/ui'
 import type { GallerySite } from '@/gallery/preferences'
-import { Button, FieldGroup, FieldRow, Switch } from '@115master/ui'
-import { defineComponent, ref, watch } from 'vue'
+import { FieldGroup, Switch } from '@115master/ui'
+import { getActivePinia } from 'pinia'
+import { computed, defineComponent, nextTick, ref, watch } from 'vue'
 import { supportedSite, useGallerySettings } from '@/gallery/preferences'
-import { galleryDraft, usePreferencesDialogState } from './dialog'
+import { useListSort } from '@/hooks/useListSort'
+import { I, Icon } from '@/icons'
+import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
+import MovieSourcePreferences from './MovieSourcePreferences'
+import StashDBPreferences from './StashDBPreferences'
+import ThePornDBPreferences from './ThePornDBPreferences'
 
-const rows = [
-  ['nfo', '读取同目录 NFO', '仅向网盘及其分发服务发送父目录标识、排序、分页和文件提取码，读取唯一匹配的资料与同级配图。本机解析，不访问外链和其他目录。'],
-  ['online', '使用在线影片资料', '仅在 NFO 关闭或确认无剧照时，按下方顺序发送文件名中识别的影片编号，读取对应详情和图片。站点和图床可见 IP。不发送文件名、路径、网盘标识、网盘凭据、来源页、NFO、原片或指纹。'],
-] as const
+type Name = GallerySite['name']
+
+function renderForm(name: Name) {
+  if (name === 'StashDB')
+    return <StashDBPreferences key={name} />
+  if (name === 'ThePornDB')
+    return <ThePornDBPreferences key={name} />
+  return <MovieSourcePreferences key={name} source={name} />
+}
 
 export default defineComponent({
   name: 'GalleryPreferences',
   setup() {
+    if (!getActivePinia())
+      return () => <div class="flex flex-col gap-7">{(['JavDB', 'JavBus', 'StashDB', 'ThePornDB'] as const).map(renderForm)}</div>
+
     const settings = useGallerySettings()
-    const { visible } = usePreferencesDialogState()
-    const pending = galleryDraft.value
-    const draft = ref(pending?.revision === settings.permission.revision ? pending.preferences : copyPreferences())
-    function copyPreferences() {
-      const saved = settings.permission.preferences
-      return { ...saved, sites: [...saved.sites] }
-    }
     const feedback = ref('')
-    function reset() {
-      draft.value = copyPreferences()
-      galleryDraft.value = undefined
+    const failed = ref(false)
+    const enabled = computed(() => !!settings.permission.uid)
+    const sort = useListSort({
+      ids: () => settings.order,
+      expanded: enabled,
+      move: (source, target) => move(settings.order.findIndex(name => name === source), settings.order.findIndex(name => name === target)),
+    })
+    watch(() => settings.permission, () => {
+      sort.cancel()
       feedback.value = ''
-    }
-    watch([() => settings.permission, visible], reset, { flush: 'sync' })
-    watch(draft, (preferences) => {
-      if (visible.value)
-        galleryDraft.value = { revision: settings.permission.revision, preferences }
-    }, { deep: true, flush: 'sync' })
-    watch(() => settings.available, () => {
-      draft.value.sites = draft.value.sites.filter(site => settings.available.some(next => next.name === site.name && next.origin === site.origin))
-    }, { immediate: true, flush: 'sync' })
-    function move(index: number, delta: number) {
-      const sites = draft.value.sites
-      sites.splice(index + delta, 0, ...sites.splice(index, 1))
-      feedback.value = ''
+      failed.value = false
+    }, { flush: 'sync' })
+
+    function save(sites: GallerySite[], order: Name[], message: string) {
+      failed.value = !settings.apply(sites, settings.permission.revision, order)
+      feedback.value = failed.value ? '保存失败，请重试' : message
     }
 
-    function renderSite(site: GallerySite) {
-      const selected = draft.value.sites
-      const index = selected.findIndex(item => item.name === site.name)
+    function move(from: number, to: number) {
+      const order = [...settings.order]
+      const name = order[from]
+      if (!name || !order[to] || from === to)
+        return
+      order.splice(from, 1)
+      order.splice(to, 0, name)
+      save(settings.permission.preferences.sites, order, `${name} 已移至第 ${to + 1} 位`)
+    }
+
+    function reorder(event: KeyboardEvent, index: number) {
+      if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key) || sort.phase.value)
+        return
+      event.preventDefault()
+      const handle = event.currentTarget as HTMLButtonElement
+      move(index, index + (event.key === 'ArrowUp' ? -1 : 1))
+      void nextTick(() => handle.focus())
+    }
+
+    function start(index: number, event: PointerEvent) {
+      let parent = sort.list.value?.parentElement
+      while (parent && !/auto|scroll/.test(getComputedStyle(parent).overflowY))
+        parent = parent.parentElement
+      sort.viewport.value = parent ?? document.documentElement
+      sort.start(index, event)
+    }
+
+    function renderSite(name: Name, index: number) {
+      const site = settings.available.find(item => item.name === name)
+      const selected = settings.permission.preferences.sites
+      const active = selected.some(item => item.name === name)
+      const hint = !site
+        ? '未配置'
+        : !supportedSite(site)
+            ? '需 HTTPS'
+            : (name === 'JavBus' || name === 'JavDB') && site.origin !== DEFAULT_JAV_ORIGINS[name] ? site.origin : ''
+      const preview = sort.row(index)
+      const moving = preview?.offset !== undefined
       return (
-        <div key={site.name} class="flex flex-wrap items-center gap-2 py-2">
-          <label class="min-w-0 flex-1 basis-48 text-sm wrap-anywhere">
-            <input
-              type="checkbox"
-              class="mr-2"
-              disabled={!supportedSite(site) || !settings.permission.uid}
-              checked={index >= 0}
-              onChange={() => {
-                if (index < 0) {
-                  if (site.name === 'JavBus')
-                    selected.unshift(site)
-                  else
-                    selected.push(site)
-                }
-                else {
-                  selected.splice(index, 1)
-                }
-                feedback.value = ''
+        <li key={name} class={['relative rounded-lg', preview?.slot && 'bg-primary/15 ring-primary/50 ring-1 ring-inset']}>
+          <div
+            class={[
+              'bg-base-100 relative flex h-12 items-center gap-2 rounded-lg pr-1 text-sm',
+              moving && preview.source && 'ui-z-raised ring-primary text-primary shadow-md ring-2',
+              moving && (!preview.source || sort.phase.value === 'settling') && 'motion-safe:transition-transform',
+            ]}
+            style={moving ? { transform: `translateY(${preview.offset}px)` } : undefined}
+          >
+            <button
+              type="button"
+              class="ui-text-muted hover:bg-base-content/5 flex size-10 cursor-grab touch-none items-center justify-center rounded-lg active:cursor-grabbing"
+              disabled={!enabled.value}
+              aria-label={`拖动排序：${name}`}
+              aria-description="拖动调整顺序，按 Esc 取消。也可按 Alt 加上、下方向键调整位置"
+              aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+              onPointerdown={event => start(index, event)}
+              onPointermove={sort.move}
+              onPointerup={sort.drop}
+              onPointercancel={sort.cancel}
+              onLostpointercapture={sort.cancel}
+              onKeydown={event => reorder(event, index)}
+            >
+              <Icon name={I.DRAG_HANDLE} size="sm" aria-hidden="true" />
+            </button>
+            <span class="ui-text-muted tabular-nums">{(preview?.position ?? index) + 1}</span>
+            <span class="mr-auto font-medium">{name}</span>
+            {hint && <span class="ui-text-muted truncate text-xs" title={hint}>{hint}</span>}
+            <Switch
+              size="sm"
+              aria-label={`长廊使用 ${name}`}
+              disabled={!enabled.value || !site || !supportedSite(site)}
+              modelValue={active}
+              onUpdate:modelValue={(checked) => {
+                if (site)
+                  save(checked ? [...selected, site] : selected.filter(item => item.name !== name), settings.order, `${name} 已${checked ? '启用' : '停用'}`)
               }}
             />
-            {site.name}
-            <span class="ui-text-muted mt-1 block text-xs">
-              {!site.origin
-                ? '请先在「影片外部源」保存 API Key，接口需使用 HTTPS。'
-                : `${site.origin} · ${supportedSite(site) ? `编号查询 · 图床为 ${site.images.join('、')}` : '仅支持 HTTPS'}`}
-            </span>
-          </label>
-          {index >= 0 && (
-            <div class="ml-auto flex gap-1">
-              <Button size="sm" variant="soft" aria-label={`上移 ${site.name}`} disabled={!index} onClick={() => move(index, -1)}>上移</Button>
-              <Button size="sm" variant="soft" aria-label={`下移 ${site.name}`} disabled={index === selected.length - 1} onClick={() => move(index, 1)}>下移</Button>
-            </div>
-          )}
-        </div>
+          </div>
+        </li>
       )
     }
+
     return () => (
-      <FieldGroup title="长廊预览" label="长廊预览">
-        <p class="ui-text-muted py-2 text-sm">仅对当前账号生效。剧照不足时自动从转码视频补帧，悬停封面可快览。点「应用」保存授权，关闭来源会立即清除相关预览。</p>
-        {rows.map(([key, label, description]) => (
-          <div key={key}>
-            <FieldRow label={label} description={description}>
-              {({ id, describedBy }: FieldRowSlotProps) => (
-                <Switch
-                  id={id}
-                  size="sm"
-                  aria-describedby={describedBy}
-                  disabled={!settings.permission.uid}
-                  modelValue={draft.value[key]}
-                  onUpdate:modelValue={(value) => {
-                    draft.value[key] = value
-                    feedback.value = ''
-                  }}
-                />
-              )}
-            </FieldRow>
-            {key === 'online' && draft.value.online && (
-              <div class="pb-2">
-                <p class="ui-text-muted text-sm">请逐站勾选并排序，未勾选的站点不会查询。StashDB 和 ThePornDB 沿用「影片外部源」的配置，密钥只发送到各自的接口，图片匿名读取。更换配置需重新勾选。仅在本机核对时长。</p>
-                {[...draft.value.sites, ...settings.available.filter(site => !draft.value.sites.some(item => item.name === site.name))].map(renderSite)}
-                {(['StashDB', 'ThePornDB'] as const).filter(name => !settings.available.some(site => site.name === name)).map(name => renderSite({ name, origin: '', images: [] }))}
-              </div>
-            )}
-          </div>
-        ))}
-        <div class="flex flex-wrap items-center justify-end gap-2 py-3">
-          <span role="status" class="ui-text-muted mr-auto text-sm">{settings.permission.uid ? feedback.value : '账号尚未确认，预览读取已关闭。'}</span>
-          <Button size="sm" variant="soft" onClick={reset}>取消</Button>
-          <Button
-            size="sm"
-            color="primary"
-            disabled={!settings.permission.uid}
-            onClick={() => {
-              feedback.value = settings.apply(draft.value, settings.permission.revision) ? '已应用' : '保存失败，请重试'
-            }}
-          >
-            应用
-          </Button>
-        </div>
-      </FieldGroup>
+      <div class="flex flex-col gap-7">
+        <FieldGroup title="长廊搜刮顺序" label="长廊搜刮顺序">
+          <p class="ui-text-muted py-2 text-sm">长廊先读取同目录 NFO，缺少剧照时按顺序向已启用的站点发送影片编号。站点和图床可见 IP，不发送文件名、路径或视频指纹。密钥只发给对应接口。</p>
+          <ul ref={sort.list} class="isolate flex flex-col gap-1">{settings.order.map(renderSite)}</ul>
+          <p class={['py-2 text-xs', failed.value ? 'text-error' : 'ui-text-muted']} role="status">
+            {!enabled.value ? '账号尚未确认，长廊不会查询资料。' : failed.value ? feedback.value : '拖动手柄或按 Alt + ↑ / ↓ 排序。自动保存到当前账号，改址或换密钥后需重新启用。'}
+            {!failed.value && <span class="sr-only">{feedback.value}</span>}
+          </p>
+        </FieldGroup>
+        {settings.order.map(renderForm)}
+      </div>
     )
   },
 })

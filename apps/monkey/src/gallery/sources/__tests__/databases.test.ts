@@ -42,11 +42,11 @@ function setup(names: string[]) {
   const settings = useGallerySettings()
   const sites = names.flatMap(name => settings.available.filter(site => site.name === name))
   expect(sites.map(site => site.name)).toEqual(names)
-  settings.apply({ nfo: false, online: true, sites }, settings.permission.revision)
+  settings.apply(sites, settings.permission.revision, sites.map(site => site.name))
   const { permission } = settings
   const pool = new GalleryPool()
   const read: GalleryRead = request => pool.read(request, '11', permission.signal)
-  const source = createGallerySources({ cid: '3', permission })
+  const source = createGallerySources({ cid: '3', permission, snapshot: { items: [file, { ...file, fid: '12', n: 'DEF-456.mp4' }], total: 2, order: 'file_name', asc: 1, fcMix: 0 } })
   const ctx = { read, signal: permission.signal }
   return { source, ctx, settings }
 }
@@ -118,7 +118,7 @@ it('库密钥改变时终止在途查询，保留其他站点的授权且不再�
     new Promise((_, reject) => options?.signal?.addEventListener('abort', () => reject(new Error('已撤权')))))
   const { source, ctx, settings } = setup(['ThePornDB', 'JavBus'])
   const pending = source.resolve(file, ctx)
-  expect(request).toHaveBeenCalledOnce()
+  await vi.waitFor(() => expect(request).toHaveBeenCalledOnce())
   saveThePornDB(tp, { apiKey: 'sample-new' })
   await expect(pending).rejects.toThrow()
   expect(request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)

@@ -11,7 +11,6 @@ import type { IconValue } from '@/icons'
 import type { ImageClickZoom } from '@/utils/userSettings'
 import { GM_info } from '$'
 import { ActionRow, FieldGroup, FieldRow, Input, scrollbar, Select, Switch, vScrollFade } from '@115master/ui'
-import { getActivePinia } from 'pinia'
 import { playerCoreMetadata } from 'virtual:player-core-metadata'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import PKG from '@/../package.json'
@@ -32,12 +31,9 @@ import AccountPreferences from './AccountPreferences'
 import CachePreferences from './CachePreferences'
 import GalleryPreferences from './GalleryPreferences'
 import { MotionPreferenceSelect } from './MotionPreferenceSelect'
-import MovieSourcePreferences from './MovieSourcePreferences'
 import PlayerPreferences from './PlayerPreferences'
 import { PreferenceHelp } from './PreferenceHelp'
 import { PLAYER_PREFERENCE_SECTIONS, PREFERENCE_SECTIONS } from './sections'
-import StashDBPreferences from './StashDBPreferences'
-import ThePornDBPreferences from './ThePornDBPreferences'
 
 const ICONS = {
   account: I.ACCOUNT,
@@ -163,7 +159,6 @@ const PreferencesContent = defineComponent({
   }>,
 
   setup(props, { emit, slots }) {
-    const hasAccountStore = !!getActivePinia()
     const mode = useDriveListMode()
     const browsing = useBrowsingPreferences()
     const search = useSearchPreferences()
@@ -353,7 +348,6 @@ const PreferencesContent = defineComponent({
                     </FieldRow>
                     {renderBrowsingRows(DRIVE_BROWSING_ROWS)}
                   </FieldGroup>
-                  {hasAccountStore && <GalleryPreferences />}
                   <FieldGroup title="官方文件浏览" label="官方文件浏览">
                     {renderBrowsingRows(OFFICIAL_BROWSING_ROWS)}
                   </FieldGroup>
@@ -441,14 +435,7 @@ const PreferencesContent = defineComponent({
                 />
               )}
 
-              {display.value === 'sources' && (
-                <div class="flex flex-col gap-7">
-                  <MovieSourcePreferences source="JavDB" />
-                  <MovieSourcePreferences source="JavBus" />
-                  <StashDBPreferences />
-                  <ThePornDBPreferences />
-                </div>
-              )}
+              {display.value === 'sources' && <GalleryPreferences />}
 
               {display.value === 'releases' && <ReleaseHistory />}
 

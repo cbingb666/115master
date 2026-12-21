@@ -6,12 +6,14 @@ import { historyAccount, historySessionSignal } from '@/pages/video/data/history
 import { DEFAULT_JAV_ORIGINS, normalizeJavOrigin } from '@/preferences/jav'
 import { readThePornDB, watchThePornDB } from '@/preferences/thePornDB'
 import { useUserAqStore } from '@/store/userAq'
+import { randomUUID } from '@/utils/randomUUID'
 import { userSettings } from '@/utils/userSettings'
 
 export interface GallerySite {
   name: keyof JavOrigins | 'StashDB' | 'ThePornDB'
   origin: string
   images: string[]
+  configId?: string
 }
 
 export interface GalleryPreferences {
@@ -40,6 +42,8 @@ function key(uid: string) {
   return `115Master_gallery_${uid}`
 }
 
+const configPrefix = '115Master_gallery_config_'
+
 function configuredSites(): GallerySite[] {
   const origins = userSettings.value.javOrigins
   const sites: GallerySite[] = (['JavBus', 'JavDB'] as const).map((name) => {
@@ -59,6 +63,16 @@ function configuredSites(): GallerySite[] {
       images: ['https://theporndb.net', 'https://cdn.theporndb.net', 'https://thumb.theporndb.net'],
     })
   }
+  try {
+    for (const site of sites) {
+      const configId = localStorage.getItem(configPrefix + site.name)
+      if (configId)
+        site.configId = configId
+    }
+  }
+  catch {
+    return []
+  }
   return sites
 }
 
@@ -66,41 +80,53 @@ export function supportedSite(site: GallerySite) {
   return site.origin.startsWith('https://') && normalizeJavOrigin(site.origin) === site.origin
 }
 
-function normalize(input: Partial<GalleryPreferences> | undefined, available: GallerySite[]): GalleryPreferences {
-  const sites: GallerySite[] = []
-  if (input?.online === true && Array.isArray(input.sites)) {
-    for (const candidate of input.sites) {
-      const site = available.find(item => isEqual(candidate, item))
-      if (site && supportedSite(site) && !sites.includes(site))
-        sites.push(site)
-    }
+type SiteName = GallerySite['name']
+const defaultOrder: SiteName[] = ['JavBus', 'JavDB', 'StashDB', 'ThePornDB']
+
+function normalize(available: GallerySite[], selected: GallerySite[], order: SiteName[], nfo: boolean) {
+  const names = [...new Set([...order.filter(name => defaultOrder.includes(name)), ...defaultOrder])]
+  const sites = names.flatMap(name => available.filter(site =>
+    site.name === name && supportedSite(site) && selected.some(item => isEqual(item, site))))
+  return { order: names, preferences: { nfo, online: sites.length > 0, sites } }
+}
+
+type Selection = ReturnType<typeof normalize>
+
+function save(uid: string, selection: Selection) {
+  try {
+    localStorage.setItem(key(uid), JSON.stringify({ policy, ...selection, orderVersion: 1 }))
+    return true
   }
-  return {
-    nfo: input?.nfo === true,
-    online: sites.length > 0,
-    sites,
+  catch {
+    return false
   }
 }
 
-function load(uid: string | undefined, available: GallerySite[]) {
+function load(uid: string | undefined, available: GallerySite[], sync = false) {
   if (uid) {
     try {
-      const stored = JSON.parse(localStorage.getItem(key(uid)) ?? 'null')
-      if (isEqual(stored?.policy, policy)) {
-        const preferences = normalize(stored.preferences, available)
-        /** 旧版没有排序标记，只迁移两个默认站点都获准且沿用旧顺序的配置。 */
-        const [db, bus] = preferences.sites
-        if (!stored.orderVersion && preferences.sites.length === 2
-          && db?.name === 'JavDB' && db.origin === DEFAULT_JAV_ORIGINS.JavDB
-          && bus?.name === 'JavBus' && bus.origin === DEFAULT_JAV_ORIGINS.JavBus) {
-          preferences.sites.reverse()
-        }
-        return preferences
+      const raw = localStorage.getItem(key(uid))
+      if (raw === null) {
+        const defaults = available.filter(site => (site.name === 'JavBus' || site.name === 'JavDB')
+          && site.origin === DEFAULT_JAV_ORIGINS[site.name])
+        const selection = normalize(available, sync ? [] : defaults, defaultOrder, true)
+        if (sync)
+          save(uid, selection)
+        return selection
+      }
+      const stored = JSON.parse(raw)
+      if (isEqual(stored?.policy, policy) && Array.isArray(stored.preferences?.sites)) {
+        const selected: GallerySite[] = stored.preferences.sites
+        const order = Array.isArray(stored.order) ? stored.order : selected.map(site => site?.name)
+        const selection = normalize(available, selected, order, true)
+        if (!isEqual(selected, selection.preferences.sites))
+          save(uid, selection)
+        return selection
       }
     }
     catch {}
   }
-  return normalize(undefined, available)
+  return normalize(available, [], defaultOrder, !!uid)
 }
 
 export const useGallerySettings = defineStore('gallerySettings', () => {
@@ -119,13 +145,15 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
     return /^[1-9]\d*$/.test(id) ? id : undefined
   })
   const available = shallowRef(configuredSites())
+  const initial = load(uid.value, available.value)
+  const order = shallowRef(initial.order)
   let controller = new AbortController()
   const permission = shallowRef<GalleryPermission>({
     uid: uid.value,
     revision: 0,
     signal: controller.signal,
     revoked: false,
-    preferences: load(uid.value, available.value),
+    preferences: initial.preferences,
     invalidate: invalidateFor(controller.signal),
   })
 
@@ -135,15 +163,18 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
         return
       const previous = permission.value.preferences
       const sites = previous.sites.filter(site => site.origin !== origin && !site.images.includes(origin))
-      const next = sites.length === previous.sites.length
-        ? { ...previous, nfo: false }
-        : { ...previous, online: sites.length > 0, sites }
-      if (!apply(next, permission.value.revision))
-        replace(next)
+      const next = normalize(available.value, sites, order.value, previous.nfo && sites.length !== previous.sites.length)
+      if (uid.value)
+        save(uid.value, next)
+      replace(next)
     }
   }
 
-  function replace(preferences: GalleryPreferences) {
+  function replace(selection: Selection) {
+    const { preferences } = selection
+    order.value = selection.order
+    if (uid.value === permission.value.uid && isEqual(preferences, permission.value.preferences))
+      return
     const previous = permission.value.preferences
     const revoked = uid.value === permission.value.uid && (
       (previous.nfo && !preferences.nfo)
@@ -155,43 +186,51 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
     old.abort()
   }
 
-  function apply(draft: GalleryPreferences, revision: number) {
+  function apply(sites: GallerySite[], revision: number, names = order.value) {
     if (!uid.value || revision !== permission.value.revision)
       return false
-    const preferences = normalize(draft, available.value)
-    try {
-      localStorage.setItem(key(uid.value), JSON.stringify({ policy, preferences, orderVersion: 1 }))
-    }
-    catch {
+    const next = normalize(available.value, sites, names, permission.value.preferences.nfo)
+    if (!save(uid.value, next))
       return false
-    }
-    replace(preferences)
+    replace(next)
     return true
   }
 
   watch(uid, id => replace(load(id, available.value)), { flush: 'sync' })
-  function refresh(changed?: GallerySite['name']) {
+  function refresh(...changed: SiteName[]) {
+    try {
+      for (const name of changed)
+        localStorage.setItem(configPrefix + name, randomUUID())
+    }
+    catch {}
     available.value = configuredSites()
-    const next = normalize(permission.value.preferences, available.value.filter(site => site.name !== changed))
-    if (!isEqual(next, permission.value.preferences) && !apply(next, permission.value.revision))
+    const previous = permission.value.preferences
+    const next = normalize(available.value.filter(site => !changed.includes(site.name)), previous.sites, order.value, previous.nfo)
+    if (uid.value && !isEqual(next.preferences, previous)) {
+      save(uid.value, next)
       replace(next)
+    }
   }
-  onScopeDispose(userSettings.watch('javOrigins', () => refresh()))
+  onScopeDispose(userSettings.watch('javOrigins', (previous, next) => {
+    refresh(...(['JavBus', 'JavDB'] as const).filter(name => previous[name] !== next[name]))
+  }))
   onScopeDispose(userSettings.watch('stashDB', (previous, next) => {
     if (!isEqual(previous, next))
       refresh('StashDB')
   }))
   onScopeDispose(watchThePornDB(() => refresh('ThePornDB')))
   function sync(event: StorageEvent) {
+    if (event.key?.startsWith(configPrefix))
+      refresh()
     if (uid.value && (event.key === null || event.key === key(uid.value)))
-      replace(load(uid.value, available.value))
+      replace(load(uid.value, available.value, true))
   }
   window.addEventListener('storage', sync)
   onScopeDispose(() => {
     controller.abort()
     window.removeEventListener('storage', sync)
   })
-  return { permission, available, apply }
+  return { permission, available, order, apply }
 })
 
 export function useGalleryPermission() {

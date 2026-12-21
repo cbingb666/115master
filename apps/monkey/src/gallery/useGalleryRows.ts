@@ -242,10 +242,11 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
   return (file: Share.Entity.FilesItem): GalleryRowData => {
     const id = getFilesItemId(file)
     const state = enabled.value ? states.get(id) : undefined
+    const waitingForFilm = store.nav.area !== 'recent' && !revoked.value && (!state || (state.status === 'loading' && !state.meta))
     return {
       filename: names.value.get(id),
       reserveFilm: file.fc === 1 && file.iv === 1 && canResolveFilm(getFilesItemParent(file))
-        && ((!state && !revoked.value) || (state?.status === 'loading' && !state.meta) || !!state?.meta?.movie),
+        && (waitingForFilm || !!state?.meta?.movie),
       ...state?.meta?.movie,
       actors: state?.meta?.movie?.actors?.map(({ name, portrait }) => ({ name, src: portrait && state.portraits?.get(portrait.id) })),
       poster: state?.poster,
