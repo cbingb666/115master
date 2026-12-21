@@ -16,6 +16,7 @@ import { I, Icon } from '@/icons'
 import { isUntranscodedVideo } from '@/transcode'
 import { normalizeFileScore } from '@/utils/fileScore'
 import FileKindIcon from './FileKindIcon'
+import FileVideoProgress from './FileVideoProgress'
 import { galleryBaseName } from './gallery'
 import './gallery.css'
 
@@ -296,13 +297,13 @@ export default defineComponent({
       )
     }
 
-    function filmInfo(reserveFilm: boolean) {
+    function filmInfo() {
       const { gallery } = props
       const { title, year, source, genres } = gallery
       const rating = filmRating(gallery.rating)
       const heading = title || year || source
       if (!heading && !gallery.actors?.length && !genres?.length && !rating) {
-        if (!reserveFilm)
+        if (!gallery.reserveFilm)
           return
         return (
           <div class="gallery-film" aria-hidden="true">
@@ -395,11 +396,11 @@ export default defineComponent({
           )
         : <FileName name={name} title={data.n} directory={!data.fc} />
       const film = gallery.title
+      const secondary = film || gallery.reserveFilm
       const video = props.history || (data.fc === 1 && data.iv === 1)
       const stripContent = frames()
-      const emptyVideo = video && !src && !stripContent && !gallery.message && gallery.pictures !== undefined
-      const reserveFilm = !!gallery.reserveFilm && !emptyVideo
-      const secondary = film || reserveFilm
+      const watched = data.current_time > 0 && duration ? format.durationFromSeconds(Math.min(data.current_time, data.play_long)) : undefined
+      const showProgress = video && !props.history && !props.pathSelect && !src && !stripContent && gallery.pictures !== undefined && watched
       const untranscoded = !props.history && data.vdi === 0 && isUntranscodedVideo(data) && !pictures.value.some(item => item.seconds !== undefined)
       return (
         <>
@@ -415,8 +416,8 @@ export default defineComponent({
                   </>
                 )
               : <FileKindIcon data={data} class={video && 'gallery-video-icon'} />)}
-          <div class={['gallery-info', video && 'gallery-video', emptyVideo && 'gallery-video-empty']}>
-            {filmInfo(reserveFilm)}
+          <div class={['gallery-info', video && 'gallery-video']}>
+            {filmInfo()}
             <div class="gallery-file" role="group" aria-label="文件信息">
               {slots.name({
                 content: (
@@ -432,10 +433,10 @@ export default defineComponent({
                   <span class="gallery-media">{[duration, gallery.dimensions, size].filter(Boolean).join(' · ')}</span>
                 )}
                 {!!data.t && <span class="gallery-date" title={format.dateTime(data.t)}>{`创建于 ${format.recentDateTime(data.t)}`}</span>}
-                {data.current_time > 0 && duration && (
+                {watched && (
                   <span class="sr-only">
                     已观看
-                    {format.durationFromSeconds(data.current_time)}
+                    {watched}
                   </span>
                 )}
                 {untranscoded && <span>未转码</span>}
@@ -445,6 +446,14 @@ export default defineComponent({
           </div>
           {warning()}
           {stripContent}
+          {showProgress && (
+            <div class="gallery-resume ui-text-muted flex items-center gap-3 text-xs tabular-nums" aria-hidden="true">
+              <span>{`已看至 ${watched}`}</span>
+              <span class="bg-base-content/10 relative h-[3px] min-w-0 flex-1 overflow-hidden rounded-full">
+                <FileVideoProgress seconds={data.current_time} duration={data.play_long} />
+              </span>
+            </div>
+          )}
         </>
       )
     }

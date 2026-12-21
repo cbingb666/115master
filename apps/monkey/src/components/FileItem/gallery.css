@@ -271,6 +271,15 @@
   margin-inline: 8px;
 }
 
+.gallery-resume {
+  grid-area: 2 / 4;
+  max-width: 320px;
+}
+
+.gallery-row:has(> .gallery-resume) .gallery-cover > [data-video-progress] {
+  display: none;
+}
+
 [data-gallery-strip] {
   display: flex;
   align-items: center;
@@ -350,7 +359,7 @@
     height: calc(100% - 10px);
   }
 
-  .gallery-video:not(.gallery-video-empty) {
+  .gallery-video {
     align-self: start;
     margin-block-start: 5px;
   }
@@ -586,7 +595,8 @@
     column-gap: 0;
   }
 
-  [data-gallery-strip] {
+  [data-gallery-strip],
+  .gallery-resume {
     grid-area: 5 / 1 / 6 / -1;
     gap: 7px;
   }
@@ -612,10 +622,6 @@
     --shot: 86px;
     --row-height: 228px;
   }
-}
-
-.gallery-row:has(> .gallery-video-empty) {
-  --strip-height: 0px;
 }
 
 .gallery-cover [data-gallery-control='play'],

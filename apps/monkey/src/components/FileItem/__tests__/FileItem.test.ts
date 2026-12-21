@@ -906,6 +906,31 @@ describe('长廊', () => {
     expect(strip.scrollLeft).toBe(left)
   })
 
+  it('未转码视频只在确认无图且有观看记录时显示已看时间，重试出帧后让位给图带', async () => {
+    const gallery = reactive<GalleryRowData>({})
+    const file = reactive({ ...data, vdi: 0, current_time: 62 })
+    const root = mountItem({ viewType: 'gallery', data: file, gallery })
+    expect(root.textContent).not.toContain('已看至')
+    gallery.pictures = []
+    gallery.loading = 5
+    await nextTick()
+    expect(root.textContent).not.toContain('已看至')
+    gallery.loading = 0
+    gallery.message = '视频预览失败'
+    gallery.onRetry = vi.fn()
+    await nextTick()
+    expect(root.textContent).toContain('已看至 01:02')
+    expect(root.querySelector('[data-gallery-control="retry"]')).not.toBeNull()
+    file.current_time = 0
+    await nextTick()
+    expect(root.textContent).not.toContain('已看至')
+    file.current_time = 62
+    gallery.pictures = [{ id: 'frame', seconds: 25, src: 'blob:frame' }]
+    await nextTick()
+    expect(root.textContent).not.toContain('已看至')
+    expect(root.querySelector('[data-gallery-image="frame"]')).not.toBeNull()
+  })
+
   it('长廊首图到达时，第二格的滚动吸附目标留在原位', async () => {
     const gallery = reactive<GalleryRowData>({ loading: 5 })
     const root = mountItem({ viewType: 'gallery', data, gallery })
