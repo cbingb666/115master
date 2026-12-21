@@ -101,10 +101,11 @@ it.each(['star', 'search', 'recent', 'browser'])('%s 按父目录共享资料，
 
 it('目录未查全且缺少 vdi 时仍用本片播放码补五帧', async () => {
   vi.useFakeTimers()
+  const digest = vi.spyOn(frames, 'fingerprint').mockImplementation(async blob => String(blob.size))
   const open = vi.spyOn(frames, 'openFrames').mockResolvedValue({
     duration: 100,
     close() {},
-    capture: async time => ({ time, blob: new Blob(['frame']), fingerprint: String(time) }),
+    capture: async time => ({ frameTime: time, seekTime: time, width: 320, height: 180, blob: new Blob([new Uint8Array(time)]) }),
   })
   const file = { fid: '1', cid: '12', fc: 1, iv: 1, pc: 'movie', n: '示例.mp4' } as DriveStore['items'][number]
   const store: GalleryList = {
@@ -143,6 +144,7 @@ it('目录未查全且缺少 vdi 时仍用本片播放码补五帧', async () =>
   finally {
     app.unmount()
     open.mockRestore()
+    digest.mockRestore()
     vi.useRealTimers()
   }
 })

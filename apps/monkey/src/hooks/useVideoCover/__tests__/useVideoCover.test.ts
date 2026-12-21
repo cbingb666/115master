@@ -2,6 +2,8 @@
 import type { Ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, shallowRef } from 'vue'
+import { createGalleryScheduler } from '@/gallery/media'
+import * as frames from '@/gallery/media/frames'
 import { clearHistoryAccount } from '@/pages/video/data/historyAccount'
 import { clearVideoSourceRequests } from '@/pages/video/data/videoSourceRequests'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
@@ -644,5 +646,51 @@ it('缓存读失败或数据损坏时回退取流', async () => {
   mount('read-error').visible.value = true
   mount('corrupt').visible.value = true
   await flush()
+  expect(pending).toHaveLength(2)
+})
+
+it('卡片与长廊双向复用同一文件的首帧，按请求秒数查找并交付实际秒数', async () => {
+  mockCoverFrames()
+  const disk = new Map()
+  environment.cacheGet.mockImplementation(async key => disk.get(key))
+  environment.cacheSet.mockImplementation(async (key, value) => disk.set(key, { value }))
+  mount('card').visible.value = true
+  await flush()
+  pending[0].resolve(master())
+  await flush()
+  pending[1].resolve(media())
+  await flush()
+
+  const capture = vi.fn(async (time: number) => ({
+    frameTime: time,
+    seekTime: time,
+    width: 320,
+    height: 180,
+    blob: new Blob([new Uint8Array(time)]),
+  }))
+  vi.spyOn(frames, 'fingerprint').mockImplementation(async blob => String(blob.size))
+  vi.spyOn(frames, 'openFrames').mockResolvedValue({ duration: 100, capture, close() {} })
+  const scheduler = createGalleryScheduler({ sourceUrl: id => id, update() {} })
+  try {
+    for (const sha1 of ['card', 'gallery']) {
+      scheduler.viewport({
+        scope: sha1,
+        rows: [{ id: sha1, version: '1', hasCover: false, sha1, pickCode: 'video', duration: 120 }],
+        height: 400,
+        paused: false,
+        scrolled: false,
+      })
+      await vi.advanceTimersByTimeAsync(150)
+    }
+    expect(capture.mock.calls.map(([time]) => time)).toEqual([35, 50, 65, 80, 20, 35, 50, 65, 80])
+  }
+  finally {
+    scheduler.dispose()
+  }
+
+  const card = mount('gallery')
+  card.visible.value = true
+  await flush()
+  expect(card.videoCover.state[0]).toMatchObject({ frameTime: 20, seekTime: 24 })
   expect(pending).toHaveLength(2)
 })

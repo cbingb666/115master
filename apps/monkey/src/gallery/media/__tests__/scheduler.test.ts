@@ -407,3 +407,21 @@ it('查缓存期间撤权不发布旧帧也不取流', async () => {
   expect(state('a')).toBeUndefined()
   expect(openFrames).not.toHaveBeenCalled()
 })
+
+it('缓存中的非空图片无法解码时只补该帧，写入失败仍显示新帧', async () => {
+  const broken = cover(50)
+  cache.get.mockImplementation(async (key) => {
+    const time = Number(key.split('_')[1])
+    return { value: time === 50 ? broken : cover(time) }
+  })
+  vi.stubGlobal('createImageBitmap', async (blob: Blob) => {
+    if (blob === broken.blob)
+      throw new DOMException('broken', 'InvalidStateError')
+    return { close() {} }
+  })
+  cache.set.mockRejectedValueOnce(new Error('quota'))
+  show([{ ...video('a', 0), sha1: 'sha', duration: 100 }])
+  await vi.advanceTimersByTimeAsync(150)
+  expect(capture.mock.calls.map(([t]) => t)).toEqual([50])
+  expect(state('a')?.items.map(x => x.time)).toEqual([20, 35, 50, 65, 80])
+})
