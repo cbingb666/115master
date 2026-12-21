@@ -89,7 +89,11 @@ const FileListViewport = defineComponent({
     let lastScrollOffset = 0
     let restoring = false
     let restoredTop: number | undefined
-    const gap = computed(() => props.viewType !== 'card' ? 4 : width.value >= 640 ? 16 : 8)
+    const gap = computed(() => {
+      if (props.viewType === 'card')
+        return width.value >= 640 ? 16 : 8
+      return props.viewType === 'gallery' ? 0 : 4
+    })
     /** 卡片以可用容器宽度排版；窄屏在每张仍有 160px 时保留双列。 */
     const columns = computed(() => props.viewType !== 'card'
       ? 1

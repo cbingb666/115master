@@ -56,8 +56,8 @@ const FileListSkeleton: FunctionalComponent<{
     <span class="sr-only">{props.label}</span>
     {props.viewType === 'gallery'
       ? (
-          <div aria-hidden="true" class="flex flex-col gap-1">
-            {Array.from({ length: Math.ceil((props.viewportHeight ?? window.innerHeight) / ((props.height ?? 206) + 4)) }, (_, index) => (
+          <div aria-hidden="true" class="flex flex-col">
+            {Array.from({ length: Math.ceil((props.viewportHeight ?? window.innerHeight) / (props.height ?? 206)) }, (_, index) => (
               <GallerySkeleton key={index} index={index} active={props.active} height={props.height} />
             ))}
           </div>
