@@ -431,6 +431,17 @@ describe('下载原图', () => {
     expect(boundary.gm).toHaveBeenCalledWith(photo.src, expect.objectContaining({ responseType: 'blob', maxResponseBytes: 3 }))
   })
 
+  it.each([
+    ['https://cdnfhnfile.115cdn.net/file', 'include'],
+    ['https://dl.115cdn.net/file', 'include'],
+    ['https://dl.115cdn.net.example/file', 'omit'],
+    ['http://dl.115cdn.net/file', 'omit'],
+  ])('下载 %s 时仅允许已知 HTTPS 文件服务使用管理器默认请求', async (src, credentials) => {
+    boundary.gm.mockResolvedValueOnce(new Response('abc'))
+    await readOriginalDownload(file, { ...photo, src }, signal)
+    expect(boundary.gm).toHaveBeenCalledWith(src, expect.objectContaining({ managerRedirect: true, credentials }))
+  })
+
   it.each(['ab', 'abd'])('拒绝缺失或等长损坏的内容 %s', async (body) => {
     boundary.gm.mockResolvedValueOnce(new Response(body))
     await expect(readOriginalDownload(file, photo, signal)).rejects.toThrow()
