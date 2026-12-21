@@ -235,4 +235,11 @@ export type { NfoArtworkMatch, NfoDirectoryFile, StrictDirectoryArtwork } from '
 export { getNfoDetails } from './details.ts'
 export type { NfoDetailsData } from './details.ts'
 export { decodeNfoCp437, detectXmlDeclaredEncoding } from './encoding.ts'
-export { parseNfo, parseStrictNfoBytes } from './parse.ts'
+export {
+  parseNfo,
+  parseStrictNfoBytes,
+  parseStrictNfoFacts,
+  STRICT_NFO_PARSER_REV,
+  verifyStrictNfoFactsForVideo,
+} from './parse.ts'
+export type { StrictNfoFacts } from './parse.ts'

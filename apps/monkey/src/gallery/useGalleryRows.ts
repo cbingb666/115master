@@ -5,9 +5,11 @@ import type { GalleryPreferences } from './preferences'
 import type { GalleryMeta, OriginVerificationState } from './sources'
 import type { GalleryList, useGalleryDirectory } from './useGalleryDirectory'
 import type { GalleryPicture, GalleryRowData } from '@/components/FileItem'
+import type { GalleryIndexRowProjection } from '@/mediaIndex'
 import { retainAllowedMovieSnapshot } from '@115master/movie-source/service'
 import { computed, inject, onScopeDispose, provide, shallowReactive, shallowRef, watch, watchEffect } from 'vue'
 import { galleryFileNames } from '@/components/FileItem/gallery'
+import { createGalleryDemandBridge, mediaIndexRuntime } from '@/mediaIndex'
 import { hlsSourceRequests } from '@/pages/video/data/videoSourceRequests'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { createGalleryScheduler } from './media'
@@ -48,6 +50,7 @@ function snapshot(store: GalleryList) {
 function createPage() {
   const permission = useGalleryPermission()
   const states = shallowReactive(new Map<string, State>())
+  const indexProjections = shallowReactive(new Map<string, GalleryIndexRowProjection>())
   const scheduler = createGalleryScheduler<GalleryMeta>({
     sources: (code, signal, load) => hlsSourceRequests.get(code, 'preview', signal, load),
     update(id, state) {
@@ -55,6 +58,15 @@ function createPage() {
         states.set(id, state)
       else
         states.delete(id)
+    },
+  })
+  const demandBridge = createGalleryDemandBridge({
+    runtime: mediaIndexRuntime,
+    onUpdate(fid, projection) {
+      if (projection)
+        indexProjections.set(fid, projection)
+      else
+        indexProjections.delete(fid)
     },
   })
   const directories = new Map<string, { scope: string, sources: Map<string, Sources> }>()
@@ -65,10 +77,20 @@ function createPage() {
       entry.sources.forEach(source => source.dispose())
     directories.clear()
   }
+  watch(() => mediaIndexRuntime.enabled.value, (indexEnabled) => {
+    // 切换接入模式：先结束旧资料会话、取消旧 resolve 与图句柄、清空旧订阅结果，禁止回退旧链路重查
+    disposeSources()
+    scheduler.clear()
+    indexProjections.clear()
+    if (!indexEnabled)
+      demandBridge.dispose()
+  }, { flush: 'sync' })
   watch(() => permission.value.uid, () => {
     verification.blocked.clear()
     verification.allowed.clear()
     verification.pending.clear()
+    indexProjections.clear()
+    demandBridge.dispose()
   }, { flush: 'sync' })
   watch(permission, (next) => {
     if (next.revoked)
@@ -78,6 +100,7 @@ function createPage() {
     disposeSources()
   }, { flush: 'sync' })
   onScopeDispose(() => {
+    demandBridge.dispose()
     scheduler.dispose()
     disposeSources()
   })
@@ -104,7 +127,7 @@ function createPage() {
     return sources
   }
 
-  return { permission, states, scheduler, sourcesFor, verification }
+  return { permission, states, indexProjections, demandBridge, scheduler, sourcesFor, verification }
 }
 
 export function provideGalleryPage() {
@@ -130,10 +153,11 @@ function message(state: State) {
 }
 
 export function useGalleryRows(store: GalleryList, directory: Directory, filmOpen: Ref<boolean>) {
-  const { permission, states, scheduler, sourcesFor, verification } = inject(pageKey)!
+  const { permission, states, indexProjections, demandBridge, scheduler, sourcesFor, verification } = inject(pageKey)!
   const names = computed(() => galleryFileNames(directory.items.value))
   const preview = shallowRef<string>()
   const revoked = shallowRef(false)
+  const indexMode = computed(() => mediaIndexRuntime.enabled.value && mediaIndexRuntime.activeUid.value === directory.account.value)
   const enabled = computed(() => directory.active.value && !!permission.value.uid && permission.value.uid === directory.account.value)
   const scope = computed(() => JSON.stringify([directory.version.value, permission.value.revision]))
   const paused = computed(() => directory.paused.value || !!preview.value)
@@ -147,13 +171,44 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
   }, { flush: 'sync' })
 
   function canResolveFilm(cid: string) {
+    if (indexMode.value)
+      return true
     const { preferences } = permission.value
     return preferences.nfo ? !!cid : preferences.online
   }
 
-  watch([enabled, scope, revoked], ([active, version, stopped], _, cleanup) => {
+  watch([enabled, scope, revoked, indexMode], ([active, version, stopped, useIndex], _, cleanup) => {
     if (!active || stopped)
       return
+    if (useIndex) {
+      /** 索引接入模式：仅走统一通用需求接口 openDemand / replace / onResult，严禁旁路旧 resolve */
+      const stopIndex = watchEffect(() => {
+        const isRecent = store.nav.area === 'recent'
+        const inActiveFilterScope = store.nav.area === 'all' && !store.query.keyword
+        demandBridge.syncViewport({
+          scopeKey: version,
+          paused: paused.value,
+          fast: directory.fast.value,
+          isRecentArea: isRecent,
+          inActiveFilterScope,
+          visible: directory.visible.value,
+          ahead: directory.ahead.value,
+        })
+      })
+      cleanup(() => {
+        stopIndex()
+        demandBridge.syncViewport({
+          scopeKey: version,
+          paused: true,
+          fast: false,
+          isRecentArea: store.nav.area === 'recent',
+          inActiveFilterScope: false,
+          visible: [],
+          ahead: [],
+        })
+      })
+      return
+    }
     const sources = sourcesFor(store, version)
     const stopPause = watch(paused, value => sources.forEach(source => source.pause(value)), { immediate: true, flush: 'sync' })
     let published = false
@@ -248,6 +303,40 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
 
   return (file: Share.Entity.FilesItem): GalleryRowData => {
     const id = getFilesItemId(file)
+    if (indexMode.value && enabled.value) {
+      const projection = indexProjections.get(id)
+      const isVideo = file.fc === 1 && file.iv === 1
+      const isPending = !projection || projection.status === 'pending' || projection.status === 'absent'
+      const indexMessage = projection?.status === 'ambiguous'
+        ? '无法确认资料匹配'
+        : projection?.status === 'failed' || projection?.status === 'blocked'
+          ? '资料暂时不可用'
+          : undefined
+      return {
+        filename: names.value.get(id),
+        reserveFilm: isVideo && (isPending || !!projection?.movie),
+        movie: projection?.movie,
+        source: projection?.source,
+        poster: projection?.posterRef && /^(?:https?:|\/|blob:|data:)/.test(projection.posterRef) ? projection.posterRef : undefined,
+        pictures: projection?.stillRefs
+          .filter(ref => /^(?:https?:|\/|blob:|data:)/.test(ref))
+          .map(ref => ({ id: ref, src: ref })),
+        message: indexMessage,
+        detail: projection?.stale ? '当前展示缓存资料（刷新失败）' : undefined,
+        loading: isVideo && isPending ? 3 : 0,
+        onViewerChange: open => filmOpen.value = open,
+        isPreviewPaused,
+        signal: signal.value,
+        scrollLeft: directory.strips.get(id),
+        onScroll: left => directory.strips.set(id, left),
+        onPreviewChange(mode) {
+          if (mode)
+            preview.value = id
+          else if (preview.value === id)
+            preview.value = undefined
+        },
+      }
+    }
     const state = enabled.value ? states.get(id) : undefined
     const waitingForFilm = store.nav.area !== 'recent' && !revoked.value && (!state || (state.status === 'loading' && !state.meta))
     return {

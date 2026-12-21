@@ -43,6 +43,7 @@
     "@115master/demuxer": "workspace:*",
     "@115master/drive115": "workspace:*",
     "@115master/login-ui": "workspace:*",
+    "@115master/media-index": "workspace:*",
     "@115master/movie-code": "workspace:*",
     "@115master/movie-source": "workspace:*",
     "@115master/player-drivers": "workspace:*",

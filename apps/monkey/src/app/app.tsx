@@ -13,6 +13,7 @@ import {
   SponsorDialog,
 } from '@/components'
 import BackgroundTaskTray from '@/components/BackgroundTasks/BackgroundTaskTray'
+import MediaIndexHost from '@/components/MediaIndex/MediaIndexHost'
 import OfflineTaskHost from '@/components/OfflineTasks/OfflineTaskHost'
 import { PreferencesDialog } from '@/components/Preferences'
 import UploadHost from '@/components/Uploads/UploadHost'
@@ -50,6 +51,7 @@ const App = defineComponent({
                 {showTasks.value && <BackgroundTaskTray />}
                 {showTasks.value && <UploadHost />}
                 {showTasks.value && <OfflineTaskHost />}
+                {showTasks.value && <MediaIndexHost />}
                 <DriveHistoryHost />
               </ToastHost>
               {import.meta.env.DEV && route.name !== 'video' && scriptName && (

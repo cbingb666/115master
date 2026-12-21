@@ -115,6 +115,10 @@ vi.mock('@/components/OfflineTasks/OfflineTaskHost', async () => {
   const { defineComponent, h } = await import('vue')
   return { default: defineComponent({ setup: () => () => h('div', { 'data-offline-task-host': '' }) }) }
 })
+vi.mock('@/components/MediaIndex/MediaIndexHost', async () => {
+  const { defineComponent, h } = await import('vue')
+  return { default: defineComponent({ setup: () => () => h('div', { 'data-media-index-host': '' }) }) }
+})
 vi.mock('@/components/BackgroundTasks/BackgroundTaskTray', async () => {
   const { defineComponent, h } = await import('vue')
   return { default: defineComponent({ setup: () => () => h('div', { 'data-background-task-tray': '' }) }) }
@@ -276,6 +280,7 @@ it.each(['drive', 'video'])('mounts the offline task center on the %s page', (na
   apps.push(app)
 
   expect(host.querySelector('[data-offline-task-host]')).not.toBeNull()
+  expect(host.querySelector('[data-media-index-host]')).not.toBeNull()
   expect(host.querySelector('[data-upload-host]')).not.toBeNull()
   expect(host.querySelector('[data-background-task-tray]')).not.toBeNull()
   expect(!!host.querySelector('[data-task-entry-dock]')).toBe(name !== 'video')
@@ -289,6 +294,7 @@ it.each(['mcp', 'login'])('does not show task entries or task windows on the %s 
   apps.push(app)
 
   expect(host.querySelector('[data-offline-task-host]')).toBeNull()
+  expect(host.querySelector('[data-media-index-host]')).toBeNull()
   expect(host.querySelector('[data-upload-host]')).toBeNull()
   expect(host.querySelector('[data-background-task-tray]')).toBeNull()
   expect(host.querySelector('[data-task-entry-dock]')).toBeNull()

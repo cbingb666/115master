@@ -80,6 +80,9 @@ export {
   NFO_SIZE_ERROR,
   parseNfo,
   parseStrictNfoBytes,
+  parseStrictNfoFacts,
+  STRICT_NFO_PARSER_REV,
+  verifyStrictNfoFactsForVideo,
 } from './nfo/index.ts'
 export type {
   NfoArtworkMatch,
@@ -89,6 +92,7 @@ export type {
   NfoDirectorySnapshot,
   StrictDirectoryArtwork,
   StrictLocalNfoPort,
+  StrictNfoFacts,
   VideoNfoLookupPort,
   VideoNfoLookupResult,
   VideoNfoLookupTarget,

@@ -19,6 +19,7 @@ import { usePathNav } from '@/hooks/useDriveNav'
 import { useListSort } from '@/hooks/useListSort'
 import { useTagManagement } from '@/hooks/useTagManagement'
 import { I, Icon } from '@/icons'
+import { mediaIndexRuntime } from '@/mediaIndex'
 import { useDriveStore } from '@/store/driveList'
 import { useDriveSpaceInfoStore } from '@/store/driveSpaceInfo'
 import { useShortcutStore } from '@/store/shortcutList'
@@ -110,6 +111,11 @@ const SiderContent = defineComponent({
     async function openAccountPreferences() {
       await closeDrawer?.()
       openPreferences(['account'])
+    }
+
+    async function openMediaIndexPanel() {
+      await closeDrawer?.()
+      mediaIndexRuntime.panelOpen.value = true
     }
 
     async function cloudDownload(cid = store.nav.cid, path: Partial<Share.Entity.PathItem>[] = store.path) {
@@ -520,6 +526,35 @@ const SiderContent = defineComponent({
               <Skeleton shape="line" class="h-1 w-full" />
             </div>
           )}
+        <button
+          type="button"
+          class="hover:bg-base-content/5 focus-visible:outline-primary mb-2 flex h-9 w-full flex-none cursor-pointer items-center gap-2.5 rounded-lg px-3 text-left text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 [@media(pointer:coarse)]:h-11"
+          aria-label={`影片刮削：${mediaIndexRuntime.sidebarStatus.value.label}`}
+          aria-haspopup="dialog"
+          aria-expanded={mediaIndexRuntime.panelOpen.value}
+          data-media-index-trigger=""
+          onClick={openMediaIndexPanel}
+        >
+          <span
+            class={[
+              'size-2 shrink-0 rounded-full',
+              mediaIndexRuntime.sidebarStatus.value.tone === 'error'
+                ? 'bg-error'
+                : mediaIndexRuntime.sidebarStatus.value.tone === 'warning'
+                  ? 'bg-warning'
+                  : mediaIndexRuntime.sidebarStatus.value.tone === 'active'
+                    ? 'bg-primary animate-pulse'
+                    : mediaIndexRuntime.sidebarStatus.value.tone === 'done'
+                      ? 'bg-success'
+                      : 'bg-base-content/35',
+            ]}
+            aria-hidden="true"
+          />
+          <span role="status" aria-live="polite" class="ui-text-muted min-w-0 flex-1 truncate">
+            {mediaIndexRuntime.sidebarStatus.value.label}
+          </span>
+          <Icon name={I.RIGHT} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
+        </button>
         <ActionMenu
           aria-label="快捷入口操作"
           to={shortcutSort.viewport.value?.closest('dialog') ?? undefined}

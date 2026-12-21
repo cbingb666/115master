@@ -20,7 +20,7 @@ export const NFO_IMAGE_EXTENSIONS = new Set([
   'heif-srgb-alpha-heif',
 ])
 
-const VIDEO_EXTENSION_RE = /\.(?:mkv|mp4|avi|mov|wmv|m4v|m2ts|ts|flv|webm)$/i
+const VIDEO_EXTENSION_RE = /\.(?:mkv|mp4|avi|mov|wmv|m4v|m2ts|ts|flv|webm|mpg|mpeg)$/i
 const MAX_ARTWORK = 10
 
 export interface NfoDirectoryFile {

@@ -5,6 +5,7 @@ import { computed, defineComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showLogin } from '@/app/login'
 import { useCloudDownloadAction } from '@/hooks/useDriveAction/useCloudDownloadAction'
+import { mediaIndexRuntime } from '@/mediaIndex'
 import { useUserAqStore } from '@/store/userAq'
 import { drive115 } from '@/utils/drive115Instance'
 import OfflineTaskPanel from './OfflineTaskPanel'
@@ -26,12 +27,15 @@ export default defineComponent({
     let creation: AbortController | undefined
     let scrollPosition: OfflineScrollPosition | undefined
 
-    watch(tasks.activeCount, (value) => {
+    watch(tasks.activeCount, (value, previous) => {
       offlineActiveCount.value = value
+      if (typeof previous === 'number' && value < previous && account.value)
+        void mediaIndexRuntime.notifyOfflineHint(`offline-active-drop:${account.value}:${previous}->${value}:${Date.now()}`)
     }, { immediate: true })
-    watch(offlineTasksRevision, () => {
+    watch(offlineTasksRevision, (rev) => {
       if (!account.value)
         return
+      void mediaIndexRuntime.notifyOfflineHint(`offline-rev:${account.value}:${rev}`)
       if (offlineTasksOpen.value && tasks.category.value === 'active')
         return
       void tasks.refreshActiveCount()

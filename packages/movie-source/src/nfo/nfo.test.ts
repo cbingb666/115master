@@ -4,12 +4,15 @@ import { isScraperError } from '../model/errors.ts'
 import { getPrimaryRating } from '../model/nfo.ts'
 import {
   decodeNfoCp437,
+  findStrictVideoNfo,
   findVideoNfoWithPort,
   getNfoDetails,
   loadStrictLocalNfo,
   matchNfoArtwork,
   parseNfo,
   parseStrictNfoBytes,
+  parseStrictNfoFacts,
+  verifyStrictNfoFactsForVideo,
 } from './index.ts'
 
 function file(name: string, parentId = '23', isVideo = false, extra: Partial<NfoDirectoryFile> = {}): NfoDirectoryFile {
@@ -222,5 +225,33 @@ describe('nfo engine', () => {
     expect(pagedSearch).toHaveBeenCalledExactlyOnceWith('42', '河岸.S01E03.nfo', signal)
     expect(pagedHit?.item.id).toBe('9')
     expect(pagedHit?.complete).toBe(false)
+  })
+
+  it('blocks generic movie.nfo when an mpg or mpeg candidate video exists in the same directory', () => {
+    const primary = file('alpha.mp4', '42', true, { id: '1', sha: 'a'.repeat(40), updatedAt: '100' })
+    const secondMpg = file('bonus.mpg', '42', false, { id: '2' })
+    const generic = file('movie.nfo', '42', false, { id: '3' })
+    const result = findStrictVideoNfo(primary, [primary, secondMpg, generic])
+    expect(result.nfo).toBeUndefined()
+    expect(result.videos.map(v => v.id)).toEqual(['1', '2'])
+  })
+
+  it('extracts reusable strict NFO facts and re-verifies per video without leaking prior pass verdicts', () => {
+    const raw = `<?xml version="1.0" encoding="UTF-8"?>
+<episodedetails>
+  <title>第一集</title>
+  <season>1</season>
+  <episode>1</episode>
+  <thumb aspect="poster">./ep1-poster.jpg</thumb>
+</episodedetails>`
+    const bytes = new TextEncoder().encode(raw)
+    const facts = parseStrictNfoFacts(bytes)
+    expect(facts.complete).toBe(true)
+    expect(facts.season).toBe(1)
+    expect(facts.episode).toBe(1)
+    expect(facts.declarations).toContain('ep1-poster.jpg')
+
+    expect(() => verifyStrictNfoFactsForVideo(facts, 'Show.S01E01.mp4')).not.toThrow()
+    expect(() => verifyStrictNfoFactsForVideo(facts, 'Show.S01E02.mp4')).toThrow()
   })
 })

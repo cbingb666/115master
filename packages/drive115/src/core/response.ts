@@ -127,6 +127,41 @@ export type Drive115Response<T> = T & {
   message: string
 }
 
+const RAW_RESPONSE_STATE = Symbol('drive115.rawState')
+
+/** 读取规范化前后端返回的原始 `state` 字段证据（避免 `'0'` 等字符串被布尔化后丢失原始类型）。 */
+export function getRawResponseState(response: unknown): unknown {
+  if (response && typeof response === 'object' && RAW_RESPONSE_STATE in response)
+    return (response as Record<symbol, unknown>)[RAW_RESPONSE_STATE]
+  if (response && typeof response === 'object' && 'state' in response)
+    return (response as { state?: unknown }).state
+  return undefined
+}
+
+function attachRawState<T extends object>(target: T, rawState: unknown): T {
+  Object.defineProperty(target, RAW_RESPONSE_STATE, {
+    value: rawState,
+    enumerable: false,
+    configurable: false,
+    writable: false,
+  })
+  return target
+}
+
+function parseResponseState(rawState: unknown): boolean {
+  if (typeof rawState === 'boolean')
+    return rawState
+  if (typeof rawState === 'number')
+    return rawState === 1
+  if (typeof rawState === 'string') {
+    const normalized = rawState.trim().toLowerCase()
+    if (normalized === '0' || normalized === 'false' || normalized === '')
+      return false
+    return normalized === '1' || normalized === 'true'
+  }
+  return false
+}
+
 /**
  * 将后端不一致的响应形状收敛为 Drive115Response
  *
@@ -145,7 +180,8 @@ export function normalizeResponse<T>(
   }
 
   const data = raw as Record<string, unknown>
-  const state = Boolean(data.state)
+  const rawState = data.state
+  const state = parseResponseState(rawState)
   const code = Number(data.errNo ?? data.errcode ?? data.code ?? data.msg_code ?? 0)
   const message = [data.error, data.error_msg, data.message, data.msg]
     .find((value): value is string => typeof value === 'string' && value.length > 0) ?? ''
@@ -185,8 +221,8 @@ export function normalizeResponse<T>(
         { cause: parsed.error },
       )
     }
-    return { ...parsed.data, state, code, message } as Drive115Response<T>
+    return attachRawState({ ...parsed.data, state, code, message }, rawState) as Drive115Response<T>
   }
 
-  return { ...data, state, code, message } as Drive115Response<T>
+  return attachRawState({ ...data, state, code, message }, rawState) as Drive115Response<T>
 }

@@ -73,6 +73,9 @@ importers:
       '@115master/login-ui':
         specifier: workspace:*
         version: link:../../packages/login-ui
+      '@115master/media-index':
+        specifier: workspace:*
+        version: link:../../packages/media-index
       '@115master/movie-code':
         specifier: workspace:*
         version: link:../../packages/movie-code
@@ -404,6 +407,40 @@ importers:
       vue:
         specifier: ^3.5.13
         version: 3.5.27(typescript@5.9.3)
+
+  packages/media-index:
+    dependencies:
+      '@115master/drive115':
+        specifier: workspace:*
+        version: link:../drive115
+      '@115master/movie-code':
+        specifier: workspace:*
+        version: link:../movie-code
+      '@115master/movie-source':
+        specifier: workspace:*
+        version: link:../movie-source
+      '@115master/shared':
+        specifier: workspace:*
+        version: link:../shared
+    devDependencies:
+      '@115master/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@115master/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@vitest/coverage-v8':
+        specifier: ^4.1.10
+        version: 4.1.12(@vitest/browser@4.1.12)(vitest@4.1.12)
+      jsdom:
+        specifier: ^29.1.1
+        version: 29.1.1(@noble/hashes@1.8.0)
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.10
+        version: 4.1.12(@types/node@25.2.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(happy-dom@20.10.3)(jsdom@29.1.1(@noble/hashes@1.8.0))(vite@8.3.6(@types/node@25.2.2)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.8.2))
 
   packages/movie-code:
     devDependencies:

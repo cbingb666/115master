@@ -185,12 +185,44 @@ export function parseNfo(raw: string, parseXml: XmlDocumentParser = defaultXmlPa
   }
 }
 
-/** 严格解析并核验本地 NFO（供长廊与影库批量消费）：拒绝 DOCTYPE/ENTITY/xml-stylesheet、同名 uniqueid 冲突、番号不一致及剧集错位。 */
-export function parseStrictNfoBytes(
+export const STRICT_NFO_PARSER_REV = 'strict-nfo-v2'
+
+export interface StrictNfoFacts {
+  parserRev: string
+  rootKind: 'movie' | 'episodedetails'
+  javId?: string
+  codes: string[]
+  season: number | null
+  episode: number | null
+  declarations: string[]
+  complete: boolean
+  movie: NfoMovie
+}
+
+function normalizeDeclaredLocalArt(movie: NfoMovie): string[] {
+  const seen = new Set<string>()
+  const declarations: string[] = []
+  for (const item of movie.artwork ?? []) {
+    const cleaned = item.name.replace(/^\.\//, '').trim()
+    if (!cleaned || cleaned.length > 255 || /[/\\:?\p{Cc}]/u.test(cleaned))
+      continue
+    if (!seen.has(cleaned.toLowerCase())) {
+      seen.add(cleaned.toLowerCase())
+      declarations.push(cleaned)
+    }
+  }
+  return declarations
+}
+
+/**
+ * 严格解析 NFO 字节为与特定视频无关的共享事实（`StrictNfoFacts`）。
+ * 拒绝 DOCTYPE / ENTITY / xml-stylesheet 及同名 uniqueid 冲突；
+ * 不将针对某一部视频的校验通过结论固化到共享事实中。
+ */
+export function parseStrictNfoFacts(
   bytes: Uint8Array,
-  filename: string,
   parseXml: XmlDocumentParser = defaultXmlParser,
-): Required<NfoDocument> {
+): StrictNfoFacts & { raw: string } {
   const encoding = new TextDecoder().decode(bytes.subarray(0, 256)).match(/^\s*<\?xml\s[^?]*\bencoding\s*=\s*["']([\w.-]+)["']/i)?.[1]
   let xml: string
   try {
@@ -222,21 +254,67 @@ export function parseStrictNfoBytes(
     ids.set(type, value)
   }
 
-  const code = identifyMedia({ filename }).code
-  if (code && ids.has('jav') && parseMovieCode(ids.get('jav')) !== code)
-    throw new ScraperError('ambiguous')
-
-  const episode = filename.match(/S(\d+)E(\d+)/i)
-  if (rootName === 'episodedetails' || episode) {
-    const season = Number(text(root, 'season'))
-    const ep = Number(text(root, 'episode'))
-    if (!episode || Number(episode[1]) !== season || Number(episode[2]) !== ep)
-      throw new ScraperError('ambiguous')
-  }
+  const rawSeason = text(root, 'season')
+  const rawEpisode = text(root, 'episode')
+  const seasonNum = rawSeason !== undefined && rawSeason.trim() !== '' && Number.isFinite(Number(rawSeason))
+    ? Number(rawSeason)
+    : null
+  const episodeNum = rawEpisode !== undefined && rawEpisode.trim() !== '' && Number.isFinite(Number(rawEpisode))
+    ? Number(rawEpisode)
+    : null
 
   const parsed = parseNfo(xml, parseXml)
   if (!parsed.movie)
     throw new ScraperError('ambiguous')
 
-  return { raw: parsed.raw, movie: parsed.movie }
+  const codes: string[] = []
+  if (parsed.movie.code)
+    codes.push(`code:${parsed.movie.code}`)
+  for (const [type, value] of ids)
+    codes.push(`${type}:${value}`)
+
+  return {
+    raw: parsed.raw,
+    parserRev: STRICT_NFO_PARSER_REV,
+    rootKind: rootName,
+    javId: ids.get('jav'),
+    codes,
+    season: seasonNum,
+    episode: episodeNum,
+    declarations: normalizeDeclaredLocalArt(parsed.movie),
+    complete: true,
+    movie: parsed.movie,
+  }
+}
+
+/** 针对指定视频文件名重放严格 NFO 校验（番号一致、季集一致），不复用跨视频结论。 */
+export function verifyStrictNfoFactsForVideo(
+  facts: Pick<StrictNfoFacts, 'rootKind' | 'javId' | 'season' | 'episode' | 'complete'>,
+  filename: string,
+): void {
+  if (!facts.complete)
+    throw new ScraperError('invalid_data', 'NFO 事实不完整，需重读验证')
+
+  const code = identifyMedia({ filename }).code
+  if (code && facts.javId && parseMovieCode(facts.javId) !== code)
+    throw new ScraperError('ambiguous')
+
+  const episode = filename.match(/S(\d+)E(\d+)/i)
+  if (facts.rootKind === 'episodedetails' || episode) {
+    if (!episode || facts.season === null || facts.episode === null
+      || Number(episode[1]) !== facts.season || Number(episode[2]) !== facts.episode) {
+      throw new ScraperError('ambiguous')
+    }
+  }
+}
+
+/** 严格解析并核验本地 NFO（供长廊与影库批量消费）：拒绝 DOCTYPE/ENTITY/xml-stylesheet、同名 uniqueid 冲突、番号不一致及剧集错位。 */
+export function parseStrictNfoBytes(
+  bytes: Uint8Array,
+  filename: string,
+  parseXml: XmlDocumentParser = defaultXmlParser,
+): Required<NfoDocument> {
+  const facts = parseStrictNfoFacts(bytes, parseXml)
+  verifyStrictNfoFactsForVideo(facts, filename)
+  return { raw: facts.raw, movie: facts.movie }
 }

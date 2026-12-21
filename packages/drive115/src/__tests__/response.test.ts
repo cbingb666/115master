@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Drive115Error, Drive115ErrorCode } from '../core/error.ts'
-import { normalizeResponse, parseJsonResponse } from '../core/response.ts'
+import { getRawResponseState, normalizeResponse, parseJsonResponse } from '../core/response.ts'
 
 function captchaError(raw: unknown) {
   try {
@@ -139,6 +139,17 @@ describe('normalizeResponse', () => {
   it('does not throw RateLimited when state is true', () => {
     const res = normalizeResponse({ state: true, errNo: 0, error: '操作过于频繁' })
     expect(res.state).toBe(true)
+    expect(getRawResponseState(res)).toBe(true)
+  })
+
+  it('does not coerce string "0" or "false" state into true and preserves raw state evidence', () => {
+    const zero = normalizeResponse({ state: '0', errNo: 0 })
+    expect(zero.state).toBe(false)
+    expect(getRawResponseState(zero)).toBe('0')
+
+    const falseStr = normalizeResponse({ state: 'false', errNo: 0 })
+    expect(falseStr.state).toBe(false)
+    expect(getRawResponseState(falseStr)).toBe('false')
   })
 })
 
