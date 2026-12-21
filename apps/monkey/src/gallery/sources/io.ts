@@ -1,6 +1,7 @@
-import type { GalleryImage, GalleryRequest, SourceContext } from './types'
+import type { GalleryImage, GalleryRequest, OriginVerificationState, SourceContext } from './types'
 import { Share } from '@115master/drive115'
-import { SourceError } from './types'
+import { GalleryReadError, isRedirectStatus } from '../media/read'
+import { createOriginVerificationState, SourceError } from './types'
 
 export const WEB_API = Share.CONSTANT.URL_115.WEB_API
 const MiB = 1024 * 1024
@@ -84,7 +85,12 @@ function retryTime(header?: string) {
   return date > Date.now() ? date : Date.now() + 30000
 }
 
-export function createIO(session: AbortSignal, clock: ReturnType<typeof sourceClock>, invalidate?: (origin: string) => void) {
+export function createIO(
+  session: AbortSignal,
+  clock: ReturnType<typeof sourceClock>,
+  invalidate?: (origin: string) => void,
+  verification: OriginVerificationState = createOriginVerificationState(),
+) {
   const limited = new Map<string, number>()
   async function request(ctx: SourceContext, req: GalleryRequest) {
     const signal = AbortSignal.any([session, ctx.signal])
@@ -104,6 +110,8 @@ export function createIO(session: AbortSignal, clock: ReturnType<typeof sourceCl
           cache: 'no-store',
         },
       }))
+      if (isRedirectStatus(response.status))
+        throw new GalleryReadError('redirect', response.status, undefined, response.headers.get('location') ?? undefined)
       if (response.status !== 200)
         throw Object.assign(new Error('资料请求失败'), { status: response.status, retryAfter: response.headers.get('retry-after') })
       if (response.bytes.byteLength > (req.limit ?? Infinity) || (req.size !== undefined && req.size !== response.bytes.byteLength))
@@ -156,7 +164,7 @@ export function createIO(session: AbortSignal, clock: ReturnType<typeof sourceCl
       },
     }
   }
-  return { request, file, image }
+  return { request, file, image, verification }
 }
 
 export type SourceIO = ReturnType<typeof createIO>

@@ -60,10 +60,25 @@ export interface GalleryResult extends Artwork {
   status?: 'unavailable'
 }
 
+export interface OriginVerificationState {
+  blocked: Map<string, number>
+  allowed: Set<string>
+  pending: Map<string, Promise<void>>
+}
+
+export function createOriginVerificationState(): OriginVerificationState {
+  return {
+    blocked: new Map(),
+    allowed: new Set(),
+    pending: new Map(),
+  }
+}
+
 export interface SourceOptions {
   history?: boolean
   cid: string
   permission: GalleryPermission
+  verification?: OriginVerificationState
   snapshot?: {
     items: readonly Share.Entity.FilesItem[]
     total: number
@@ -73,8 +88,15 @@ export interface SourceOptions {
   }
 }
 
+export type SourceErrorKind = 'verification' | 'redirect'
+
 export class SourceError extends Error {
-  constructor(readonly status: Exclude<GalleryMeta['status'], 'ready'>, readonly retryAt?: number, readonly reason?: string) {
+  constructor(
+    readonly status: Exclude<GalleryMeta['status'], 'ready'>,
+    readonly retryAt?: number,
+    readonly reason?: string,
+    readonly kind?: SourceErrorKind,
+  ) {
     super(status)
   }
 }

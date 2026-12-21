@@ -3,8 +3,27 @@ import type { SourceIO } from './io'
 import type { Artwork, Movie, SourceContext } from './types'
 import { movieCode } from '@115master/utils'
 import { parseMovieCode } from '@/utils/movieCodeMatch'
+import { GalleryReadError } from '../media/read'
+import { untilAbort } from './io'
 import { rating } from './local'
 import { galleryPortraitLimit, SourceError } from './types'
+
+const VERIFICATION_COOLDOWN_MS = 30_000
+const JAVBUS_VERIFY_PATH = /^\/(?:[a-z]{2}\/)?doc\/driver-verify\/?$/i
+const VERIFICATION_REASON = '站点要求完成验证，长廊匿名请求无法通过。仅跳转验证页不会生效，可启用同目录 NFO 或在设置中勾选其他已授权来源'
+const REDIRECT_REASON = '服务器返回重定向，长廊不跟随跳转'
+
+function isVerificationLocation(site: GallerySite, requestUrl: string, location?: string) {
+  if (site.name !== 'JavBus' || !location)
+    return false
+  try {
+    const target = new URL(location, requestUrl)
+    return target.origin === site.origin && JAVBUS_VERIFY_PATH.test(target.pathname)
+  }
+  catch {
+    return false
+  }
+}
 
 export function identify(filename: string) {
   const codes = new Set(movieCode.findAvNumbers(filename.replace(/\.[^.]+$/, '')).map(match => match.avNumber))
@@ -81,23 +100,76 @@ function metadata(page: DocumentFragment, site: GallerySite, code: string): Movi
 }
 
 export async function onlineSource(site: GallerySite, code: string, ctx: SourceContext, io: SourceIO): Promise<Artwork> {
-  async function read(path: string) {
-    const bytes = await io.request(ctx, { kind: 'metadata', url: new URL(path, site.origin).href, online: true, limit: 1024 * 1024 })
-    const template = document.createElement('template')
-    template.innerHTML = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-    return template.content
-  }
   if (!site.origin.startsWith('https://') || new URL(site.origin).origin !== site.origin)
     throw new SourceError('unavailable')
+  const { verification } = io
+  const checkBlocked = () => {
+    const blockedAt = verification.blocked.get(site.origin)
+    if (blockedAt !== undefined && (!ctx.retry || blockedAt > Date.now()))
+      throw new SourceError('unavailable', blockedAt > Date.now() ? blockedAt : undefined, VERIFICATION_REASON, 'verification')
+  }
+  checkBlocked()
+  let release: (() => void) | undefined
+  if (site.name === 'JavBus' && !verification.allowed.has(site.origin)) {
+    while (verification.pending.has(site.origin)) {
+      await untilAbort(verification.pending.get(site.origin)!, ctx.signal)
+      ctx.signal.throwIfAborted()
+      checkBlocked()
+    }
+    if (!verification.allowed.has(site.origin)) {
+      let done!: () => void
+      const gate = new Promise<void>((resolve) => {
+        done = resolve
+      })
+      verification.pending.set(site.origin, gate)
+      release = () => {
+        if (verification.pending.get(site.origin) === gate)
+          verification.pending.delete(site.origin)
+        done()
+      }
+    }
+  }
+  async function read(path: string) {
+    const url = new URL(path, site.origin).href
+    try {
+      const bytes = await io.request(ctx, { kind: 'metadata', url, online: true, limit: 1024 * 1024 })
+      verification.blocked.delete(site.origin)
+      verification.allowed.add(site.origin)
+      const template = document.createElement('template')
+      template.innerHTML = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+      return template.content
+    }
+    catch (error) {
+      if (error instanceof GalleryReadError && error.code === 'redirect') {
+        if (isVerificationLocation(site, url, error.location)) {
+          const until = Date.now() + VERIFICATION_COOLDOWN_MS
+          verification.allowed.delete(site.origin)
+          verification.blocked.set(site.origin, until)
+          throw new SourceError('unavailable', until, VERIFICATION_REASON, 'verification')
+        }
+        throw new SourceError('unavailable', undefined, REDIRECT_REASON, 'redirect')
+      }
+      throw error
+    }
+  }
   const db = site.name === 'JavDB'
-  const path = db ? detailPath(await read(`/search?q=${encodeURIComponent(code)}`), code) : `/${encodeURIComponent(code)}`
-  if (!path)
-    return { stills: [] }
-  const page = await read(path).catch((error: unknown) => {
-    if (!db && error instanceof Error && 'status' in error && error.status === 404)
-      return
-    throw error
-  })
+  let page: DocumentFragment | undefined
+  try {
+    const path = db ? detailPath(await read(`/search?q=${encodeURIComponent(code)}`), code) : `/${encodeURIComponent(code)}`
+    if (!path)
+      return { stills: [] }
+    page = await read(path).catch((error: unknown) => {
+      if (!db && error instanceof Error && 'status' in error && error.status === 404) {
+        verification.blocked.delete(site.origin)
+        verification.allowed.add(site.origin)
+        return undefined
+      }
+      throw error
+    })
+  }
+  finally {
+    release?.()
+  }
   if (!page || (!db && page.querySelector('.error-page')))
     return { stills: [] }
   const movie = metadata(page, site, code)

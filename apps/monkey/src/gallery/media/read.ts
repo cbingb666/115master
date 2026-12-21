@@ -3,6 +3,11 @@ import { GMRequestInstance } from '@/utils/request/gmRequest'
 const KiB = 1024
 const MiB = 1024 * KiB
 export const IMAGE_CACHE_BYTES = 32 * MiB
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+
+export function isRedirectStatus(status: number) {
+  return REDIRECT_STATUSES.has(status)
+}
 
 export interface GalleryRequest {
   url: string
@@ -28,9 +33,10 @@ export type GalleryRead = (request: GalleryRequest) => Promise<GalleryResponse>
 export class GalleryReadError extends Error {
   retryAt?: number
   constructor(
-    readonly code: 'cache' | 'range' | 'length' | 'unsafe' | 'http',
+    readonly code: 'cache' | 'range' | 'length' | 'unsafe' | 'http' | 'redirect',
     readonly status?: number,
     readonly retryAfter?: string,
+    readonly location?: string,
   ) {
     super(code)
   }
@@ -57,8 +63,12 @@ function requestLimit({ kind, range, size, limit }: GalleryRequest) {
 
 function expectedLength(response: Response, { range, size }: GalleryRequest, limit: number | undefined) {
   const { headers, status } = response
+  if (response.type === 'opaqueredirect')
+    throw new GalleryReadError('redirect')
   if (response.redirected || response.type === 'opaque')
     throw new GalleryReadError('unsafe')
+  if (isRedirectStatus(status))
+    throw new GalleryReadError('redirect', status, undefined, headers.get('location') ?? undefined)
   if (!response.ok)
     throw new GalleryReadError('http', status, headers.get('retry-after') ?? undefined)
   if (!response.body)
@@ -236,7 +246,7 @@ export class GalleryPool {
         response = await GMRequestInstance.get(request.url, {
           credentials: 'omit',
           signal,
-          redirect: 'error',
+          redirect: request.kind === 'metadata' ? 'manual' : 'error',
           responseType: 'arraybuffer',
           maxResponseBytes: limit,
           cache: 'no-cache',

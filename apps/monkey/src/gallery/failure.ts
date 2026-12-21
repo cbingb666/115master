@@ -19,6 +19,8 @@ export function failureReason(error: unknown, fallback = '请求失败，未取�
       return '无法解析返回的资料'
     if (error.message === 'unsafe')
       return '无法安全读取响应'
+    if (error.message === 'redirect')
+      return '服务器返回重定向，长廊不跟随跳转'
     if (error.message === 'length' || error.message === '响应内容超出大小限制')
       return '返回内容的大小不符合要求'
     if (error.message === 'range')

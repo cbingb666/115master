@@ -9,7 +9,8 @@ import { localSource } from './local'
 import { identify, onlineSource } from './online'
 import { SourceError } from './types'
 
-export type { GalleryImage, GalleryMeta, GalleryRead, GalleryRequest, GalleryResult, SourceContext, SourceOptions } from './types'
+export { createOriginVerificationState } from './types'
+export type { GalleryImage, GalleryMeta, GalleryRead, GalleryRequest, GalleryResult, OriginVerificationState, SourceContext, SourceOptions } from './types'
 
 interface Row {
   stage?: string
@@ -74,7 +75,7 @@ export function createGallerySources(options: SourceOptions) {
   const { preferences } = permission
   const lifetime = new AbortController()
   const clock = sourceClock()
-  const io = createIO(lifetime.signal, clock, permission.invalidate)
+  const io = createIO(lifetime.signal, clock, permission.invalidate, options.verification)
   const directory = createDirectory(options, io, clock)
   const rows = new Map<string, Row>()
   function dispose() {
@@ -111,14 +112,25 @@ export function createGallerySources(options: SourceOptions) {
     if (!code)
       return local
     let first: Artwork | undefined
+    let blocked: { stage: string, error: SourceError } | undefined
     for (const site of preferences.sites) {
       ctx.signal.throwIfAborted()
       row.stage = site.name
       let cached = row.online.get(site.name)
       if (!cached) {
-        cached = site.name === 'StashDB' || site.name === 'ThePornDB'
-          ? await databaseSource(site, code, video.play_long, ctx, io)
-          : await onlineSource(site, code, ctx, io)
+        try {
+          cached = site.name === 'StashDB' || site.name === 'ThePornDB'
+            ? await databaseSource(site, code, video.play_long, ctx, io)
+            : await onlineSource(site, code, ctx, io)
+        }
+        catch (error) {
+          ctx.signal.throwIfAborted()
+          if (error instanceof SourceError && error.kind === 'verification') {
+            blocked ??= { stage: site.name, error }
+            continue
+          }
+          throw error
+        }
         ctx.signal.throwIfAborted()
         row.online.set(site.name, cached)
       }
@@ -129,7 +141,13 @@ export function createGallerySources(options: SourceOptions) {
       if (!first && art.movie)
         first = combined
     }
-    return first ?? local
+    if (first)
+      return first
+    if (blocked) {
+      row.stage = blocked.stage
+      throw blocked.error
+    }
+    return local
   }
 
   async function resolve(video: Share.Entity.FileItem, context: SourceContext, overrides?: Pick<SourceContext, 'retry' | 'bad'>): Promise<GalleryResult> {

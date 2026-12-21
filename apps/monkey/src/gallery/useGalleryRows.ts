@@ -2,7 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { InjectionKey, Ref } from 'vue'
 import type { GalleryRow, GalleryState } from './media'
 import type { GalleryPreferences } from './preferences'
-import type { GalleryMeta } from './sources'
+import type { GalleryMeta, OriginVerificationState } from './sources'
 import type { GalleryList, useGalleryDirectory } from './useGalleryDirectory'
 import type { GalleryPicture, GalleryRowData } from '@/components/FileItem'
 import { computed, inject, onScopeDispose, provide, shallowReactive, shallowRef, watch, watchEffect } from 'vue'
@@ -64,12 +64,18 @@ function createPage() {
     },
   })
   const directories = new Map<string, { scope: string, sources: Map<string, Sources> }>()
+  const verification: OriginVerificationState = { blocked: new Map(), allowed: new Set(), pending: new Map() }
 
   function disposeSources() {
     for (const entry of directories.values())
       entry.sources.forEach(source => source.dispose())
     directories.clear()
   }
+  watch(() => permission.value.uid, () => {
+    verification.blocked.clear()
+    verification.allowed.clear()
+    verification.pending.clear()
+  }, { flush: 'sync' })
   watch(permission, (next) => {
     if (next.revoked)
       scheduler.revoke((_, state) => retainedGalleryState(state, next.preferences))
@@ -104,7 +110,7 @@ function createPage() {
     return sources
   }
 
-  return { permission, states, scheduler, sourcesFor }
+  return { permission, states, scheduler, sourcesFor, verification }
 }
 
 export function provideGalleryPage() {
@@ -130,7 +136,7 @@ function message(state: State) {
 }
 
 export function useGalleryRows(store: GalleryList, directory: Directory, filmOpen: Ref<boolean>) {
-  const { permission, states, scheduler, sourcesFor } = inject(pageKey)!
+  const { permission, states, scheduler, sourcesFor, verification } = inject(pageKey)!
   const names = computed(() => galleryFileNames(directory.items.value))
   const preview = shallowRef<string>()
   const revoked = shallowRef(false)
@@ -171,7 +177,7 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
         if (!ahead && video && canResolveFilm(cid)) {
           visibleParents.add(cid)
           if (!source) {
-            source = createGallerySources({ cid, history: store.nav.area === 'recent', permission: permission.value, snapshot: cid === store.nav.cid ? snapshot(store) : undefined })
+            source = createGallerySources({ cid, history: store.nav.area === 'recent', permission: permission.value, verification, snapshot: cid === store.nav.cid ? snapshot(store) : undefined })
             source.pause(paused.value)
             sources.set(cid, source)
           }
