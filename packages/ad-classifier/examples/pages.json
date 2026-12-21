@@ -1,0 +1,4 @@
+[
+  { "source": "demo", "offset": 0, "count": 2, "data": [{ "fid": "3", "cid": "8", "n": "扫码领福利.txt", "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }] },
+  { "source": "demo", "offset": 1, "count": 2, "data": [{ "fid": "4", "cid": "8", "n": "读书笔记.pdf" }] }
+]

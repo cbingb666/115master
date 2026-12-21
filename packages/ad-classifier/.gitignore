@@ -1,0 +1,13 @@
+.local/
+.venv/
+__pycache__/
+*.jsonl
+*.bin
+*.npy
+*.npz
+*.pkl
+*.json
+!package.json
+!tsconfig.json
+!examples/*.json*
+!training/tsconfig.json

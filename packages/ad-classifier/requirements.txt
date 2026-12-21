@@ -1,0 +1,6 @@
+joblib==1.5.2
+lightgbm==4.6.0
+numpy==2.2.6
+scikit-learn==1.7.2
+scipy==1.15.3
+threadpoolctl==3.6.0
