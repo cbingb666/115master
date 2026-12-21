@@ -21,6 +21,7 @@ export interface PlayerPreferences {
   thumbnailQuality: ThumbnailQuality
   disabledHDR: boolean
   thumbnailsSamplingInterval: number
+  autoSwitchOnBuffering: boolean
   autoPlay: boolean
   autoPlayNext: boolean
   autoPlayNextCountdownSeconds: number
@@ -56,6 +57,7 @@ const DEFAULT_PREFERENCES: PlayerPreferences = {
   thumbnailQuality: 'auto',
   disabledHDR: false,
   thumbnailsSamplingInterval: 60,
+  autoSwitchOnBuffering: true,
   autoPlay: true,
   autoPlayNext: true,
   autoPlayNextCountdownSeconds: AUTO_PLAY_NEXT_COUNTDOWN.defaultSeconds,
@@ -77,6 +79,7 @@ const DEFAULT_PREFERENCES: PlayerPreferences = {
 export function normalizePlayerPreferences(value?: unknown): PlayerPreferences {
   const storage = isPlainObject(value) ? value as Partial<PlayerPreferences> : {}
   const preferences = merge({}, DEFAULT_PREFERENCES, pick(storage, Object.keys(DEFAULT_PREFERENCES)))
+  preferences.autoSwitchOnBuffering = storage.autoSwitchOnBuffering !== false
   preferences.progressBarLayout = storage.progressBarLayout === 'compact' ? 'compact' : 'separate'
   preferences.thumbnailQuality = normalizeThumbnailQuality(storage.thumbnailQuality)
   const preferredCore = storage.preferredCore
