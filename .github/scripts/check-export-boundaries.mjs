@@ -67,20 +67,18 @@ export {
   EventMitt,
 } from '@115master/player-session'
 `
-/** fb7bc9d8^:apps/monkey/src/utils/cache/index.ts；f357dbbf7 引入。 */
-const historicalCache = `export { actressFaceCache, ActressFaceData } from './actressFaceCache'
-export { STORE_NAME } from './const'
-export { GMRequestCache, GMRequestCacheItem, SerializableResponse } from './gmRequestCache'
-export { imageCache } from './imageCache'
-export { javCache } from './javCache'
-export { SubtitleCache, subtitleCache } from './subtitleCache'
+/** 反例：apps/monkey/src/utils/cache/index.ts 混用值导出与类型导出（原 fb7bc9d8^ 案例随两层缓存重构同步模块名）。 */
+const historicalCache = `export { CACHE_LAYER_INFO, CacheLayerId } from './cacheManagement'
+export { CACHE_DB_NAME } from './const'
+export { HttpRequestCache, SerializableResponse } from './httpCache'
+export { dataCache, imageCache } from './twoLayerCache'
+export { ensureLegacyCachePurged, PurgeLegacyCacheResult } from './purgeLegacyCache'
 export { SubtitlePreference, subtitlePreference } from './subtitlePreference'
-export { videoCoverCache } from './videoCoverCache'
 `
 
 for (const [filePath, source, lines] of [
   ['packages/player-ui/src/events/index.ts', historicalEvents, [5]],
-  ['apps/monkey/src/utils/cache/index.ts', historicalCache, [1, 3, 7]],
+  ['apps/monkey/src/utils/cache/index.ts', historicalCache, [1, 3, 5, 6]],
 ]) {
   const errors = await messages(eslint, source, filePath, typeRule)
   assert.deepEqual(errors.map(error => error.line), lines)

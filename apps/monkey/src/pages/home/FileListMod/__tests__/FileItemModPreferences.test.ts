@@ -69,12 +69,17 @@ vi.mock('@/adapters/movieSource/actress', () => ({
   },
 }))
 
-vi.mock('@/utils/cache', () => ({
-  imageCache: {
-    get: mocks.getImageCache,
-    set: mocks.setImageCache,
-  },
-}))
+vi.mock('@/utils/cache', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/cache')>()
+  return {
+    ...actual,
+    imageCache: {
+      ...actual.imageCache,
+      get: mocks.getImageCache,
+      set: mocks.setImageCache,
+    },
+  }
+})
 
 vi.mock('@/styles/main.css?inline', () => ({ default: '' }))
 

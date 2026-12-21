@@ -33,8 +33,19 @@ vi.mock('@/utils/drive115Instance', () => ({
   drive115: { file: { getMoviesSubtitle: mocks.movies } },
 }))
 vi.mock('@/utils/request/gmRequest', () => ({ GMRequestInstance: {} }))
-vi.mock('@/utils/cache/subtitleCache', () => ({
-  subtitleCache: { getCache: mocks.cache, addCache: mocks.save },
+vi.mock('@/utils/cache', () => ({
+  DATA_CACHE_NAMESPACES: { subtitle: 'subtitle' },
+  SUBTITLE_CACHE_TTL_MS: 7 * 24 * 60 * 60 * 1000,
+  dataCache: {
+    get: (_ns: string, key: string) => {
+      const match = /^subtitlecat:(.+):([^:]+)$/.exec(key)
+      return match ? mocks.cache(match[1], match[2]) : mocks.cache(key)
+    },
+    set: (_ns: string, key: string, value: unknown) => {
+      const match = /^subtitlecat:(.+):([^:]+)$/.exec(key)
+      return match ? mocks.save(match[1], match[2], value) : mocks.save(key, value)
+    },
+  },
 }))
 vi.mock('@/utils/cache/subtitlePreference', () => ({
   subtitlePreference: { getPreference: mocks.preference },

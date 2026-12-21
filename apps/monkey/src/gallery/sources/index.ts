@@ -22,6 +22,8 @@ import {
   resolveBatchMerge,
   ScraperError,
 } from '@115master/movie-source'
+import { withMovieCache } from '@115master/movie-source/cache'
+import { createMemoryDataCache } from '@115master/shared'
 import { createGalleryApiTransport, createGalleryHtmlTransport, toDriveNfoFile } from '@/adapters/movieSource'
 import { readThePornDB } from '@/preferences/thePornDB'
 import { tmdbToken } from '@/preferences/tmdb'
@@ -34,6 +36,10 @@ import { galleryPortraitLimit, SourceError } from './types'
 
 export { createOriginVerificationState } from './types'
 export type { GalleryImage, GalleryMeta, GalleryRead, GalleryRequest, GalleryResult, OriginVerificationState, SourceContext, SourceOptions } from './types'
+
+const GALLERY_MEMORY_CACHE_MAX_ENTRIES = 512
+const GALLERY_MEMORY_CACHE_TTL_MS = 30 * 60 * 1000
+const GALLERY_MEMORY_NEGATIVE_TTL_MS = 5 * 60 * 1000
 
 interface Row {
   stage?: string
@@ -122,6 +128,11 @@ export function createGallerySources(options: SourceOptions) {
   const io = createIO(lifetime.signal, clock, permission.invalidate, options.verification)
   const challengeGuard = createOriginChallengeGuard(io.verification)
   const directory = createDirectory(options, io, clock)
+  /** 长廊第三方在线数据仅驻留纯内存，撤权（lifetime / permission.signal 中止）即刻清空不落盘。 */
+  const memoryCache = createMemoryDataCache({
+    maxEntries: GALLERY_MEMORY_CACHE_MAX_ENTRIES,
+    signal: lifetime.signal,
+  })
   const rows = new Map<string, Row>()
 
   function dispose() {
@@ -168,15 +179,24 @@ export function createGallerySources(options: SourceOptions) {
     duration: number | undefined,
     ctx: SourceContext,
   ): Promise<BatchMergeSitePayload<SourceContext> | undefined> {
+    const cacheOptions = {
+      cache: memoryCache,
+      ttlMs: GALLERY_MEMORY_CACHE_TTL_MS,
+      negativeTtlMs: GALLERY_MEMORY_NEGATIVE_TTL_MS,
+    }
+
     if (site.name === 'JavBus' || site.name === 'JavDB') {
       if (!site.origin.startsWith('https://') || new URL(site.origin).origin !== site.origin)
         throw new SourceError('unavailable', undefined, '来源地址无效，仅支持标准 HTTPS 主站地址')
       if (typeof query !== 'string')
         return undefined
       const transport = createGalleryHtmlTransport(ctx, io)
-      const client = site.name === 'JavBus'
-        ? createJavBusClient({ baseUrl: site.origin, transport, allowRedirect: false, challengeGuard })
-        : createJavDBClient({ baseUrl: site.origin, transport, allowRedirect: false })
+      const client = withMovieCache(
+        site.name === 'JavBus'
+          ? createJavBusClient({ baseUrl: site.origin, transport, allowRedirect: false, challengeGuard })
+          : createJavDBClient({ baseUrl: site.origin, transport, allowRedirect: false }),
+        cacheOptions,
+      )
       const data = await client.lookup({ code: query }, { signal: ctx.signal, strict: true, retry: ctx.retry })
       return data ? wrapOnlineArtwork(site, data) : undefined
     }
@@ -191,7 +211,8 @@ export function createGallerySources(options: SourceOptions) {
       if (typeof query === 'string' || !site.configId)
         return undefined
       const configId = site.configId
-      lookupPromise = createTmdbClient({ getToken: () => tmdbToken(configId), transport }).findMovie(query, ctx.signal)
+      const client = withMovieCache(createTmdbClient({ getToken: () => tmdbToken(configId), transport }), cacheOptions)
+      lookupPromise = client.lookup({ tmdb: query }, { signal: ctx.signal, strict: true, retry: ctx.retry })
     }
     else if (site.name === 'StashDB') {
       const config = userSettings.value.stashDB
@@ -199,7 +220,8 @@ export function createGallerySources(options: SourceOptions) {
         throw new SourceError('unavailable', undefined, '请在「影片外部源」检查配置并重新启用此来源')
       if (typeof query !== 'string')
         return undefined
-      lookupPromise = createStashDBClient(config, transport).findMovieByCode(query, ctx.signal, duration)
+      const client = withMovieCache(createStashDBClient(config, transport), cacheOptions)
+      lookupPromise = client.lookup({ code: query, duration }, { signal: ctx.signal, strict: true, retry: ctx.retry })
     }
     else if (site.name === 'ThePornDB') {
       const config = readThePornDB()
@@ -207,7 +229,8 @@ export function createGallerySources(options: SourceOptions) {
         throw new SourceError('unavailable', undefined, '请在「影片外部源」检查配置并重新启用此来源')
       if (typeof query !== 'string')
         return undefined
-      lookupPromise = createThePornDBClient(config.apiKey, transport).findMovieByCode(query, ctx.signal, duration)
+      const client = withMovieCache(createThePornDBClient(config.apiKey, transport), cacheOptions)
+      lookupPromise = client.lookup({ code: query, duration }, { signal: ctx.signal, strict: true, retry: ctx.retry })
     }
 
     if (!lookupPromise)

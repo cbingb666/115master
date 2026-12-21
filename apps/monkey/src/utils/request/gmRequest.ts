@@ -1,7 +1,7 @@
 import type { IRequest, IRequestCache, RequestOptions, ResponseType } from '@115master/shared'
 import { buildRequestUrl, InfraError, preparePost } from '@115master/shared'
 import { GM_info, GM_xmlhttpRequest } from 'vite-plugin-monkey/dist/client'
-import { gmRequestCache } from '@/utils/cache/gmRequestCache'
+import { httpRequestCache } from '@/utils/cache/httpCache'
 
 type GMRequestOptions = RequestOptions & { maxResponseBytes?: number, cookie?: string, managerRedirect?: boolean }
 
@@ -192,4 +192,4 @@ export class GMRequest implements IRequest {
 }
 
 /** 带缓存的 GMRequest 实例 */
-export const GMRequestInstance = new GMRequest({}, gmRequestCache)
+export const GMRequestInstance = new GMRequest({}, httpRequestCache)

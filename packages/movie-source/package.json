@@ -24,6 +24,10 @@
     "./actress": {
       "types": "./dist/actress/index.d.ts",
       "default": "./dist/actress/index.js"
+    },
+    "./cache": {
+      "types": "./dist/cache/index.d.ts",
+      "default": "./dist/cache/index.js"
     }
   },
   "main": "./dist/index.js",

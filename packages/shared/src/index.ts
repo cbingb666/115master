@@ -5,17 +5,42 @@
  */
 
 // 缓存
-export { CacheCore, MetaStore, QuotaManager } from './cache/index.ts'
+export {
+  cachedFetch,
+  createMemoryDataCache,
+  createTwoLayerCache,
+  DATA_STORE_NAME,
+  DEFAULT_ACCESS_TOUCH_INTERVAL_MS,
+  DEFAULT_CACHE_DB_NAME,
+  DEFAULT_DATA_MAX_BYTES,
+  DEFAULT_EVICT_BATCH_SIZE,
+  DEFAULT_IMAGE_MAX_BYTES,
+  estimateDataSize,
+  IMAGE_STORE_NAME,
+  withCache,
+} from './cache/index.ts'
+export type {
+  CacheStats,
+  DataCache,
+  DataCacheEntry,
+  DataCacheFetchOptions,
+  DataCacheGetEntryOptions,
+  DataCacheSetOptions,
+  ImageCache,
+  ImageCacheEntry,
+  ImageCacheSetOptions,
+  MemoryDataCacheOptions,
+  TwoLayerCache,
+  TwoLayerCacheOptions,
+} from './cache/index.ts'
 
-export type { CacheCoreOptions, CacheMetaItem, CacheStats, CacheValue, StorageUsage } from './cache/index.ts'
 // 错误
 export { InfraError } from './error/index.ts'
 
 // 日志
 export { Logger } from './logger/index.ts'
 export type { ILogger, LogEntry, LogLevel, LogMethod } from './logger/index.ts'
-// 请求
-export type { IRequest } from './request/index.ts'
 
+// 请求
 export { buildRequestUrl, FetchRequest, preparePost } from './request/index.ts'
-export type { IRequestCache, RequestOptions, ResponseType } from './request/index.ts'
+export type { IRequest, IRequestCache, RequestOptions, ResponseType } from './request/index.ts'

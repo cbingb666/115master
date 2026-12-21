@@ -12,7 +12,7 @@ import { createLocalizedModalService } from '@/app/modal'
 import * as releases from '@/components/Releases/releases'
 import { SponsorDialog } from '@/components/Sponsor'
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
-import { gmRequestCache } from '@/utils/cache/gmRequestCache'
+import { dataCache } from '@/utils/cache'
 import { GMRequest } from '@/utils/request/gmRequest'
 import { userSettings } from '@/utils/userSettings'
 import { closePreferencesDialog, openPreviousRelease, resetPreferencesDialog, usePreferencesDialog } from '../dialog'
@@ -771,9 +771,11 @@ describe('release history', () => {
   })
 
   it('keeps the release shifted onto the next page when reopening refreshed history', async () => {
-    const cache = gmRequestCache.getCacheCore()
-    await cache.storage.setDriver(cache.storage.LOCALSTORAGE)
-    vi.spyOn(cache.getQuotaManager(), 'recordAccess').mockResolvedValue(undefined)
+    const store = new Map<string, unknown>()
+    vi.spyOn(dataCache, 'get').mockImplementation(async (ns, key) => store.get(`${ns}:${key}`) as never)
+    vi.spyOn(dataCache, 'set').mockImplementation(async (ns, key, value) => {
+      store.set(`${ns}:${key}`, value)
+    })
     const oldest = { ...older, id: 3, tag_name: 'v0.0.1', published_at: '2025-12-01T00:00:00Z' }
     const latest = { ...current, id: 4, tag_name: 'v9.0.0', published_at: '2026-01-03T00:00:00Z' }
     const headers = { link: '<2>; rel="next"' }

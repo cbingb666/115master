@@ -12,7 +12,22 @@ vi.mock('../frames', async (original) => {
 })
 
 const cache = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn() }))
-vi.mock('@/utils/cache', () => ({ videoCoverCache: cache }))
+vi.mock('@/utils/cache', () => ({
+  IMAGE_CACHE_NAMESPACES: { remote: 'remote', videoCover: 'video-cover' },
+  VIDEO_COVER_CACHE_TTL_MS: 30 * 24 * 60 * 60 * 1000,
+  imageCache: {
+    get: async (_ns: string, key: string) => {
+      const hit = await cache.get(key)
+      if (!hit?.value)
+        return undefined
+      const { blob, ...meta } = hit.value
+      return { blob, meta }
+    },
+    set: (_ns: string, key: string, blob: Blob, options: { meta?: Record<string, unknown> }) =>
+      cache.set(key, { blob, ...options.meta }),
+    onClear: () => () => {},
+  },
+}))
 
 function cover(seekTime: number, frameTime = seekTime, content = String(frameTime)) {
   return { seekTime, frameTime, width: 320, height: 180, blob: new Blob([content]) }

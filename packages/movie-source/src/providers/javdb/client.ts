@@ -1,10 +1,9 @@
 import type { MovieCommentPage } from '../../model/comments.ts'
-import type { HtmlDocumentParser, MovieCachePort, MovieSourceResult, MovieTransport } from '../../model/types.ts'
+import type { HtmlDocumentParser, MovieSourceResult, MovieTransport } from '../../model/types.ts'
 import type { MovieSourceProvider, ProviderLookupOptions, ProviderLookupQuery } from '../types.ts'
 import md5 from 'blueimp-md5'
 import dayjs from 'dayjs'
 import { ScraperError } from '../../model/errors.ts'
-import { getMovieAvNumber } from '../../model/nfo.ts'
 import { DEFAULT_JAV_ORIGINS } from '../../registry/index.ts'
 import { getJavDBMovieId, parseHtml } from '../shared.ts'
 import { parseJavDBHtml, parseJavDBSearchDetailUrl } from './parser.ts'
@@ -36,16 +35,9 @@ function isReview(value: unknown): value is JavDBReview {
 export interface JavDBClientOptions {
   baseUrl?: string
   transport: MovieTransport
-  cache?: MovieCachePort<MovieSourceResult>
   allowRedirect?: boolean
   includeMicrodata?: boolean
   parseHtml?: HtmlDocumentParser
-}
-
-export function getJavDBCacheKey(baseUrl: string, avNumber: string): string {
-  return baseUrl === DEFAULT_JAV_ORIGINS.JavDB
-    ? `JavDB:${avNumber}`
-    : JSON.stringify(['JavDB', baseUrl, avNumber])
 }
 
 export function getJavDBSearchUrl(baseUrl: string, avNumber: string): string {
@@ -55,7 +47,6 @@ export function getJavDBSearchUrl(baseUrl: string, avNumber: string): string {
 
 export function createJavDBClient(options: JavDBClientOptions): Omit<MovieSourceProvider, 'testConnection'> & {
   getInfo: (avNumber: string, signal?: AbortSignal) => Promise<MovieSourceResult | undefined>
-  getInfoByCache: (avNumber: string) => Promise<MovieSourceResult | undefined>
   getInfoByAvNumber: (avNumber: string, lookupOptions?: Partial<ProviderLookupOptions>) => Promise<MovieSourceResult | undefined>
   getDetailUrl: (html: string, strict?: boolean, expectedCode?: string) => string | undefined
   parseInfo: (html: string, urls?: { detailUrl?: string, searchUrl?: string, expectedCode?: string }) => MovieSourceResult
@@ -135,13 +126,6 @@ export function createJavDBClient(options: JavDBClientOptions): Omit<MovieSource
     return Boolean(profile.querySelector('.actor-section-name')) && !profile.querySelector('.actor-avatar .avatar')
   }
 
-  async function getInfoByCache(avNumber: string): Promise<MovieSourceResult | undefined> {
-    if (!options.cache)
-      return undefined
-    const info = await options.cache.get(getJavDBCacheKey(baseUrl, avNumber))
-    return info && getMovieAvNumber(info.movie) ? info : undefined
-  }
-
   async function getPage(url: string, signal?: AbortSignal): Promise<string> {
     const response = await options.transport(url, {
       method: 'GET',
@@ -185,14 +169,7 @@ export function createJavDBClient(options: JavDBClientOptions): Omit<MovieSource
   }
 
   async function getInfo(avNumber: string, signal?: AbortSignal): Promise<MovieSourceResult | undefined> {
-    const cached = await getInfoByCache(avNumber)
-    if (cached)
-      return cached
-
-    const info = await getInfoByAvNumber(avNumber, { signal })
-    if (info && options.cache)
-      void options.cache.set(getJavDBCacheKey(baseUrl, avNumber), info)
-    return info
+    return getInfoByAvNumber(avNumber, { signal })
   }
 
   async function getReviews(movieId: string, page: number, signal: AbortSignal): Promise<MovieCommentPage> {
@@ -233,18 +210,14 @@ export function createJavDBClient(options: JavDBClientOptions): Omit<MovieSource
   async function lookup(query: ProviderLookupQuery, lookupOptions: ProviderLookupOptions): Promise<MovieSourceResult | undefined> {
     if (!query.code)
       return undefined
-    if (lookupOptions.strict)
-      return getInfoByAvNumber(query.code, lookupOptions)
-    return getInfo(query.code, lookupOptions.signal)
+    return getInfoByAvNumber(query.code, lookupOptions)
   }
 
   return {
     id: 'JavDB',
     baseUrl,
     lookup,
-    getCached: getInfoByCache,
     getInfo,
-    getInfoByCache,
     getInfoByAvNumber,
     getDetailUrl,
     parseInfo,

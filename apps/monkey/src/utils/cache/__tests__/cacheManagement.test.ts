@@ -1,125 +1,138 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { GMRequestInstance } from '../../request/gmRequest'
-import { clearAllCacheGroups, clearCacheGroup, getAllCacheGroupStats, getCacheGroupStats } from '../cacheManagement'
-import { gmRequestCache } from '../gmRequestCache'
-import { subtitlePreference } from '../subtitlePreference'
 
-const mocks = vi.hoisted(() => ({
-  stores: new Map<string, { getStats: ReturnType<typeof vi.fn>, clear: ReturnType<typeof vi.fn> }>(),
-}))
-
-vi.mock('@115master/shared', () => ({
-  CacheCore: class {
-    getStats: ReturnType<typeof vi.fn>
-    clear: ReturnType<typeof vi.fn>
-    constructor({ storeName }: { storeName: string }) {
-      this.getStats = vi.fn()
-      this.clear = vi.fn()
-      mocks.stores.set(storeName, this)
-    }
-  },
-  InfraError: class extends Error {},
-}))
-vi.mock('@/utils/logger', () => ({ appLogger: { sub: () => ({ info: vi.fn(), error: vi.fn() }) } }))
-vi.mock('vite-plugin-monkey/dist/client', () => ({ GM_info: undefined, GM_xmlhttpRequest: vi.fn() }))
-
-const groupStores = {
-  images: ['image_cache', 'video_cover_cache_v1', 'actress_face_json_cache'],
-  metadata: ['jav_cache'],
-  subtitles: ['subtitle_cache'],
-  network: ['gm-request-cache'],
-} as const
-
-beforeEach(() => {
-  for (const store of mocks.stores.values()) {
-    store.getStats.mockReset().mockResolvedValue({ itemCount: 2, estimatedSize: 100 })
-    store.clear.mockReset().mockResolvedValue(undefined)
+const mocks = vi.hoisted(() => {
+  const clearHooks: Array<() => void> = []
+  return {
+    clearHooks,
+    clearFilePreview: vi.fn(),
+    clearRecentCovers: vi.fn(),
+    data: {
+      getStats: vi.fn(),
+      clear: vi.fn(),
+    },
+    image: {
+      getStats: vi.fn(),
+      clear: vi.fn(async () => {
+        for (const fn of clearHooks)
+          fn()
+      }),
+      onClear: vi.fn((fn: () => void) => {
+        clearHooks.push(fn)
+        return () => {}
+      }),
+    },
   }
 })
 
-describe('cache management', () => {
-  it('aggregates only the stores belonging to each group', async () => {
-    for (const id of Object.keys(groupStores) as (keyof typeof groupStores)[]) {
-      await expect(getCacheGroupStats(id)).resolves.toEqual({
-        itemCount: groupStores[id].length * 2,
-        estimatedSize: groupStores[id].length * 100,
-      })
-    }
-    expect(subtitlePreference.getStats).not.toHaveBeenCalled()
+vi.mock('@115master/shared', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@115master/shared')>()
+  return {
+    ...actual,
+    createTwoLayerCache: () => ({
+      dbName: '115master_cache_v2',
+      data: mocks.data,
+      image: mocks.image,
+      close: vi.fn(),
+    }),
+  }
+})
+vi.mock('@/utils/cache/fileImagePreviewUrls', () => ({
+  clearFileImagePreviewUrls: mocks.clearFilePreview,
+  getFileImagePreview: vi.fn(),
+}))
+vi.mock('@/hooks/useVideoCover/memory', () => ({
+  clearRecentVideoCovers: mocks.clearRecentCovers,
+}))
+vi.mock('@/utils/logger', () => ({ appLogger: { sub: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) } }))
+vi.mock('vite-plugin-monkey/dist/client', () => ({ GM_info: undefined, GM_xmlhttpRequest: vi.fn() }))
+
+const { GMRequestInstance } = await import('../../request/gmRequest')
+const { httpRequestCache } = await import('../httpCache')
+const {
+  CACHE_LAYER_INFO,
+  clearAllCacheLayers,
+  clearCacheLayer,
+  getAllCacheLayerStats,
+  getCacheLayerStats,
+} = await import('../cacheManagement')
+
+beforeEach(() => {
+  mocks.clearFilePreview.mockClear()
+  mocks.clearRecentCovers.mockClear()
+  mocks.data.getStats.mockReset().mockResolvedValue({ itemCount: 3, estimatedSize: 150 })
+  mocks.data.clear.mockReset().mockResolvedValue(undefined)
+  mocks.image.getStats.mockReset().mockResolvedValue({ itemCount: 5, estimatedSize: 500 })
+  mocks.image.clear.mockReset().mockImplementation(async () => {
+    for (const fn of mocks.clearHooks)
+      fn()
+  })
+})
+
+describe('two-layer cache management', () => {
+  it('exposes exactly data and image layers with expected labels', () => {
+    expect(Object.keys(CACHE_LAYER_INFO)).toEqual(['data', 'image'])
+    expect(CACHE_LAYER_INFO.data.label).toBe('数据缓存')
+    expect(CACHE_LAYER_INFO.image.label).toBe('图像缓存')
   })
 
-  it('forwards cancellation to every store in a group', async () => {
+  it('reads stats independently for data and image layers and forwards AbortSignal', async () => {
     const controller = new AbortController()
-    await getCacheGroupStats('images', controller.signal)
-
-    for (const name of groupStores.images)
-      expect(mocks.stores.get(name)!.getStats).toHaveBeenCalledWith(controller.signal)
+    await expect(getCacheLayerStats('data', controller.signal)).resolves.toEqual({ itemCount: 3, estimatedSize: 150 })
+    await expect(getCacheLayerStats('image', controller.signal)).resolves.toEqual({ itemCount: 5, estimatedSize: 500 })
+    expect(mocks.data.getStats).toHaveBeenCalledWith(controller.signal)
+    expect(mocks.image.getStats).toHaveBeenCalledWith(controller.signal)
   })
 
-  it.each(Object.entries(groupStores))('clears only the %s group', async (id, storeNames) => {
-    await clearCacheGroup(id as keyof typeof groupStores)
-    for (const [name, store] of mocks.stores) {
-      expect(store.clear).toHaveBeenCalledTimes((storeNames as readonly string[]).includes(name) ? 1 : 0)
-    }
+  it('clears data layer without triggering image L1 hooks', async () => {
+    await clearCacheLayer('data')
+    expect(mocks.data.clear).toHaveBeenCalledOnce()
+    expect(mocks.image.clear).not.toHaveBeenCalled()
+    expect(mocks.clearFilePreview).not.toHaveBeenCalled()
+    expect(mocks.clearRecentCovers).not.toHaveBeenCalled()
   })
 
-  it('attempts every image store even when one clear fails', async () => {
+  it('clears image layer and invokes registered L1 memory hooks', async () => {
+    await clearCacheLayer('image')
+    expect(mocks.image.clear).toHaveBeenCalledOnce()
+    expect(mocks.data.clear).not.toHaveBeenCalled()
+    expect(mocks.clearFilePreview).toHaveBeenCalledOnce()
+    expect(mocks.clearRecentCovers).toHaveBeenCalledOnce()
+  })
+
+  it('reports settled stats and clear results even when one layer fails', async () => {
     const error = new Error('Storage unavailable')
-    mocks.stores.get('image_cache')!.clear.mockRejectedValue(error)
-    await expect(clearCacheGroup('images')).rejects.toBe(error)
-    for (const name of groupStores.images)
-      expect(mocks.stores.get(name)!.clear).toHaveBeenCalledOnce()
-  })
-
-  it('reports all stats even if one group fails', async () => {
-    const error = new Error('Storage unavailable')
-    mocks.stores.get('jav_cache')!.getStats.mockRejectedValue(error)
-    await expect(getAllCacheGroupStats()).resolves.toEqual([
-      { id: 'images', status: 'fulfilled', value: { itemCount: 6, estimatedSize: 300 } },
-      { id: 'metadata', status: 'rejected', reason: error },
-      { id: 'subtitles', status: 'fulfilled', value: { itemCount: 2, estimatedSize: 100 } },
-      { id: 'network', status: 'fulfilled', value: { itemCount: 2, estimatedSize: 100 } },
+    mocks.data.getStats.mockRejectedValueOnce(error)
+    await expect(getAllCacheLayerStats()).resolves.toEqual([
+      { id: 'data', status: 'rejected', reason: error },
+      { id: 'image', status: 'fulfilled', value: { itemCount: 5, estimatedSize: 500 } },
     ])
-  })
 
-  it('reports subtitle clear failures and still clears every other cache', async () => {
-    const error = new Error('Storage unavailable')
-    mocks.stores.get('subtitle_cache')!.clear.mockRejectedValue(error)
-    await expect(clearAllCacheGroups()).resolves.toEqual([
-      { id: 'images', status: 'fulfilled', value: undefined },
-      { id: 'metadata', status: 'fulfilled', value: undefined },
-      { id: 'subtitles', status: 'rejected', reason: error },
-      { id: 'network', status: 'fulfilled', value: undefined },
+    mocks.image.clear.mockRejectedValueOnce(error)
+    await expect(clearAllCacheLayers()).resolves.toEqual([
+      { id: 'data', status: 'fulfilled', value: undefined },
+      { id: 'image', status: 'rejected', reason: error },
     ])
-    for (const storeNames of Object.values(groupStores)) {
-      for (const storeName of storeNames)
-        expect(mocks.stores.get(storeName)!.clear).toHaveBeenCalledOnce()
-    }
+    expect(mocks.data.clear).toHaveBeenCalledOnce()
   })
 
-  it('does not clear subtitle preferences, settings or uploaded files', async () => {
+  it('does not touch localStorage settings or delete databases when clearing caches', async () => {
     const clearSettings = vi.fn()
     const removeSetting = vi.fn()
     vi.stubGlobal('localStorage', { clear: clearSettings, removeItem: removeSetting })
     const deleteDatabase = vi.fn()
     vi.stubGlobal('indexedDB', { deleteDatabase })
     try {
-      await clearAllCacheGroups()
-      expect(subtitlePreference.clear).not.toHaveBeenCalled()
+      await clearAllCacheLayers()
       expect(clearSettings).not.toHaveBeenCalled()
       expect(removeSetting).not.toHaveBeenCalled()
       expect(deleteDatabase).not.toHaveBeenCalled()
-      expect([...mocks.stores.keys()].sort()).toEqual([
-        ...Object.values(groupStores).flat(),
-        'subtitle_preference',
-      ].sort())
     }
     finally {
       vi.unstubAllGlobals()
     }
   })
 
-  it('manages the same network cache used by the request singleton', () => {
-    expect(GMRequestInstance.getCache()).toBe(gmRequestCache)
+  it('connects GMRequestInstance to httpRequestCache backed by data layer', () => {
+    expect(GMRequestInstance.getCache()).toBe(httpRequestCache)
   })
 })

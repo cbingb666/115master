@@ -73,9 +73,23 @@ vi.mock('@/utils/request/gmRequest', () => ({
   GMRequestInstance: { get: mocks.get, request: mocks.get },
 }))
 
-vi.mock('@/utils/cache/imageCache', () => ({
-  imageCache: { get: async () => null, set: async () => {} },
-}))
+vi.mock('@/utils/cache', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/cache')>()
+  return {
+    ...actual,
+    dataCache: {
+      get: async () => undefined,
+      getEntry: async () => undefined,
+      set: async () => {},
+      remove: async () => {},
+      clearNamespace: async () => {},
+      clear: async () => {},
+      getStats: async () => ({ itemCount: 0, estimatedSize: 0 }),
+      cachedFetch: async (_ns: string, _key: string, fetcher: () => Promise<unknown>) => fetcher(),
+    },
+    imageCache: { ...actual.imageCache, get: async () => undefined, set: async () => {}, remove: async () => {} },
+  }
+})
 
 const apps: ReturnType<typeof createApp>[] = []
 

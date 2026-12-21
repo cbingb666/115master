@@ -46,7 +46,6 @@ export type {
   ArtworkHandle,
   HtmlDocumentParser,
   MediaIdentity,
-  MovieCachePort,
   MovieSourceArtwork,
   MovieSourceAuthType,
   MovieSourceCapability,
@@ -117,7 +116,6 @@ export type { CodeOrOshashLookupOptions, FallbackLookupOptions } from './orchest
 
 export {
   createJavBusClient,
-  getJavBusCacheKey,
   getJavBusDetailUrl,
   getJavBusSearchUrl,
 } from './providers/javbus/client.ts'
@@ -127,7 +125,6 @@ export type { ParseJavBusOptions } from './providers/javbus/parser.ts'
 
 export {
   createJavDBClient,
-  getJavDBCacheKey,
   getJavDBSearchUrl,
 } from './providers/javdb/client.ts'
 export type { JavDBClientOptions } from './providers/javdb/client.ts'

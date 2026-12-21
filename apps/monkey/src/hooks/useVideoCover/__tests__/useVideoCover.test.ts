@@ -32,9 +32,24 @@ vi.mock('@vueuse/core', async (importOriginal) => {
   }
 })
 vi.mock('@/utils/cache', () => ({
-  videoCoverCache: {
-    get: environment.cacheGet,
-    set: environment.cacheSet,
+  IMAGE_CACHE_NAMESPACES: { remote: 'remote', videoCover: 'video-cover' },
+  VIDEO_COVER_CACHE_TTL_MS: 30 * 24 * 60 * 60 * 1000,
+  imageCache: {
+    get: async (_ns: string, key: string) => {
+      const hit = await environment.cacheGet(key)
+      if (!hit)
+        return undefined
+      if ('blob' in hit && 'meta' in hit)
+        return hit
+      const value = hit.value
+      if (!value)
+        return undefined
+      const { blob, ...meta } = value
+      return { blob, meta }
+    },
+    set: (_ns: string, key: string, blob: Blob, options: { meta?: Record<string, unknown> }) =>
+      environment.cacheSet(key, { blob, ...options.meta }),
+    onClear: () => () => {},
   },
 }))
 vi.mock('@/utils/drive115Instance', async () => {

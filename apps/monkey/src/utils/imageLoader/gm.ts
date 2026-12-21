@@ -1,6 +1,6 @@
 import type { ImageLoader, ImageResource } from '@115master/ui'
 import { image as imageUtil } from '@115master/utils'
-import { imageCache } from '@/utils/cache/imageCache'
+import { IMAGE_CACHE_NAMESPACES, IMAGE_CACHE_TTL_MS, imageCache } from '@/utils/cache'
 import { GMRequest } from '@/utils/request/gmRequest'
 
 interface TransformOptions {
@@ -20,7 +20,7 @@ interface GMImageLoaderOptions {
 }
 
 const CACHE_VERSION = 1
-const DEFAULT_MAX_AGE = 30 * 24 * 60 * 60 * 1000
+const DEFAULT_MAX_AGE = IMAGE_CACHE_TTL_MS
 const DEFAULT_TRANSFORM: TransformOptions = {
   maxWidth: 720,
   maxHeight: 720,
@@ -54,12 +54,10 @@ export function createGMImageLoader(options: GMImageLoaderOptions): ImageLoader 
     async load(url, signal) {
       const cacheKey = `gm-image:${JSON.stringify([cacheOptions, url])}`
       if (cache) {
-        const hit = await imageCache.get(cacheKey)
+        const hit = await imageCache.get(IMAGE_CACHE_NAMESPACES.remote, cacheKey)
         abort(signal)
-        if (hit && Date.now() - hit.updatedAt <= maxAge)
-          return resource(hit.value)
         if (hit)
-          await imageCache.remove(cacheKey)
+          return resource(hit.blob)
       }
 
       const response = await gm.get(url, {
@@ -81,7 +79,7 @@ export function createGMImageLoader(options: GMImageLoaderOptions): ImageLoader 
       const blob = transform ? await imageUtil.compress(original, transform) : original
       abort(signal)
       if (cache)
-        await imageCache.set(cacheKey, blob)
+        await imageCache.set(IMAGE_CACHE_NAMESPACES.remote, cacheKey, blob, { ttlMs: maxAge })
       abort(signal)
       return resource(blob)
     },

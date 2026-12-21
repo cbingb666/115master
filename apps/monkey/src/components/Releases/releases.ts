@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import PKG from '@/../package.json'
-import { gmRequestCache } from '@/utils/cache/gmRequestCache'
+import { DATA_CACHE_NAMESPACES, dataCache, HTTP_CACHE_TTL_MS } from '@/utils/cache'
 import { randomUUID } from '@/utils/randomUUID'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
 import { currentTag, isPreviewRelease, PREVIEW_RELEASE_TAG } from './version'
@@ -34,14 +34,19 @@ const pending = new Map<string, Promise<ReleasePage>>()
 const pendingPreview = new Map<string, Promise<Release | undefined>>()
 
 async function cachedPage(url: string) {
-  const response = await gmRequestCache.get(url).catch(() => null)
-  if (!response)
+  const cached = await dataCache.get<unknown>(DATA_CACHE_NAMESPACES.http, `release:${url}`).catch(() => undefined)
+  if (!cached)
     return
-  return cachedReleasePage.safeParse(await response.json().catch(() => null)).data
+  return cachedReleasePage.safeParse(cached).data
 }
 
 function cachePage(url: string, page: ReleasePage) {
-  return gmRequestCache.set(url, Response.json({ ...page, running: currentTag })).catch(() => {})
+  return dataCache.set(
+    DATA_CACHE_NAMESPACES.http,
+    `release:${url}`,
+    { ...page, running: currentTag },
+    { ttlMs: HTTP_CACHE_TTL_MS },
+  ).catch(() => {})
 }
 
 function currentBody(item: Release) {

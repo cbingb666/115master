@@ -50,9 +50,6 @@
     "test:coverage": "vitest run --coverage",
     "clean": "rm -rf dist"
   },
-  "dependencies": {
-    "localforage": "^1.10.0"
-  },
   "devDependencies": {
     "@115master/eslint-config": "workspace:*",
     "@115master/tsconfig": "workspace:*",
