@@ -14,6 +14,7 @@ import { ActionRow, FieldGroup, FieldRow, Input, scrollbar, Select, Switch, vScr
 import { playerCoreMetadata } from 'virtual:player-core-metadata'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import PKG from '@/../package.json'
+import tmdbLogo from '@/assets/tmdb.svg?url'
 import { ReleaseHistory } from '@/components/Releases/ReleaseHistory'
 import { isPreviewVersion } from '@/components/Releases/version'
 import { useSponsorDialog } from '@/components/Sponsor'
@@ -97,7 +98,7 @@ const PLAYER_BROWSING_ROWS: readonly BrowsingToggleRow[] = [
     id: 'pref-player-movie-info',
     label: '展示影片信息',
     helpTitle: '播放页展示影片信息帮助',
-    helpText: '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。\n配置后，StashDB 和 ThePornDB 优先按番号查询。没有番号或未匹配时，再按视频指纹查询。',
+    helpText: '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。启用 TMDB 后可按片名和年份或电影 ID 查询。\n配置后，StashDB 和 ThePornDB 优先按番号查询。没有番号或未匹配时，再按视频指纹查询。',
   },
 ]
 
@@ -484,6 +485,14 @@ const PreferencesContent = defineComponent({
                         }}
                       </ActionRow>
                     )}
+                  </FieldGroup>
+                  <FieldGroup title="影片资料" label="影片资料署名">
+                    <div class="flex flex-col items-start gap-2 py-3">
+                      <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer">
+                        <img src={tmdbLogo} width="92" alt="TMDB" />
+                      </a>
+                      <p class="ui-text-muted text-xs">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+                    </div>
                   </FieldGroup>
                   <FieldGroup title="调试" label="调试">
                     <FieldRow label="调试模式" htmlFor="debug-mode">

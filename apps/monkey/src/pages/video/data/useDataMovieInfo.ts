@@ -3,9 +3,10 @@ import type { JavOrigins } from '@/preferences/jav'
 import type { CommentPage, JavInfo } from '@/utils/jav/jav'
 import type { StashDBMovie } from '@/utils/stashDBMovie'
 import type { ThePornDBMovie } from '@/utils/thePornDBMovie'
+import type { TmdbMovie } from '@/utils/tmdb'
 import { promise } from '@115master/utils'
 import { computed, hasInjectionContext, inject, onScopeDispose, shallowRef, watch } from 'vue'
-import { defaultOrder, movieSourceOrderKey } from '@/gallery/preferences/order'
+import { defaultOrder, movieSourceOrderKey, tmdbAccessKey } from '@/gallery/preferences/order'
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import { getEffectiveStashDBConfig } from '@/preferences/stashDB'
 import { getEffectiveThePornDBConfig, readThePornDB, watchThePornDB } from '@/preferences/thePornDB'
@@ -13,18 +14,22 @@ import { JavBus, JavDB } from '@/utils/jav'
 import { createStashDBClient } from '@/utils/stashDB'
 import { calculateStashDBOshash } from '@/utils/stashDBOshash'
 import { createThePornDBClient } from '@/utils/thePornDB'
+import { findTmdbMovie } from '@/utils/tmdb'
+import { tmdbQuery } from '@/utils/tmdbQuery'
 import { userSettings } from '@/utils/userSettings'
 
 export type LoadMovieComments = (page: number, signal: AbortSignal) => Promise<CommentPage>
 
 interface MovieFile {
+  filename?: string
+  tmdbIds?: string[]
   pickCode: string
   size: number
   avNumber?: string
   duration?: number
 }
 
-type OnlineMovie = JavInfo | StashDBMovie | ThePornDBMovie
+type OnlineMovie = JavInfo | StashDBMovie | ThePornDBMovie | TmdbMovie
 
 interface MovieInfoSource {
   label: SiteName
@@ -162,6 +167,7 @@ function useExternalSource<Config extends { apiKey: string }>(
 
 export function useDataMovieInfo(current: () => MovieFile | undefined) {
   const getOrder = hasInjectionContext() ? inject(movieSourceOrderKey, undefined) : undefined
+  const tmdbAccess = hasInjectionContext() ? inject(tmdbAccessKey, undefined) : undefined
   const stashDBConfig = shallowRef(getEffectiveStashDBConfig(userSettings.value.stashDB))
   onScopeDispose(userSettings.watch('stashDB', (_, next) => {
     stashDBConfig.value = getEffectiveStashDBConfig(next)
@@ -199,8 +205,22 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
   }
   const stashDB = useExternalSource('StashDB', () => stashDBConfig.value, lookup, createStashDBClient)
   const thePornDB = useExternalSource('ThePornDB', () => thePornDBConfig.value, lookup, createThePornDBClient)
+  const tmdbConfigId = computed(() => tmdbAccess?.())
+  const tmdb = computed<MovieInfoSource | undefined>(() => {
+    const configId = tmdbConfigId.value
+    if (!configId || !file.value?.filename)
+      return
+    const query = tmdbQuery(file.value.filename, file.value.tmdbIds)
+    if (query) {
+      return {
+        label: 'TMDB',
+        lazy: true,
+        info: createMovieInfoState(signal => findTmdbMovie(query, configId, signal)),
+      }
+    }
+  })
   const sources = computed(() => {
-    const available = [...javSources.value, stashDB.value, thePornDB.value].filter(source => source !== undefined)
+    const available = [...javSources.value, stashDB.value, thePornDB.value, tmdb.value].filter(source => source !== undefined)
     const order = getOrder?.() ?? defaultOrder
     return available.sort((a, b) => order.indexOf(a.label) - order.indexOf(b.label))
   })

@@ -31,6 +31,7 @@ export interface GalleryImage {
 export const galleryPortraitLimit = 3
 
 export interface Movie {
+  tmdbIds?: string[]
   actors?: { name: string, portrait?: GalleryImage }[]
   source: string
   title?: string

@@ -4,6 +4,7 @@ import type { Artwork, Movie, SourceContext } from './types'
 import { movieCode } from '@115master/utils'
 import { parseMovieCode } from '@/utils/movieCodeMatch'
 import { localArtworkName } from '@/utils/nfoArtwork'
+import { withoutTmdbId } from '@/utils/tmdbQuery'
 import { galleryPortraitLimit, SourceError } from './types'
 
 type File = Share.Entity.FileItem
@@ -40,6 +41,7 @@ function localMovie(root: Element): Movie {
   const genres = [...root.querySelectorAll(':scope > genre')].map(item => item.textContent.trim()).filter(Boolean)
   return {
     source: 'NFO',
+    tmdbIds: Array.from(root.querySelectorAll(':scope > uniqueid[type="tmdb" i], :scope > tmdbid'), node => node.textContent.trim()),
     title: text('title'),
     year: text('year') ?? text('premiered')?.match(/^\d{4}/)?.[0],
     genres: genres.length ? genres : undefined,
@@ -66,7 +68,7 @@ function parse(bytes: Uint8Array, filename: string) {
       throw new SourceError('ambiguous')
     ids.set(type, value)
   }
-  const code = movieCode.getAvNumber(filename)
+  const code = movieCode.getAvNumber(withoutTmdbId(filename))
   if (code && ids.has('jav') && parseMovieCode(ids.get('jav')) !== code)
     throw new SourceError('ambiguous')
   const episode = filename.match(/S(\d+)E(\d+)/i)

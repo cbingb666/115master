@@ -5,8 +5,10 @@ import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { historyAccount, historySessionSignal } from '@/pages/video/data/historyAccount'
 import { DEFAULT_JAV_ORIGINS, normalizeJavOrigin } from '@/preferences/jav'
 import { readThePornDB, watchThePornDB } from '@/preferences/thePornDB'
+import { tmdbConfigId, watchTmdb } from '@/preferences/tmdb'
 import { useUserAqStore } from '@/store/userAq'
 import { randomUUID } from '@/utils/randomUUID'
+import { tmdbApi, tmdbImages } from '@/utils/tmdb'
 import { userSettings } from '@/utils/userSettings'
 import { defaultOrder, key, normalizeOrder, policy, readSelection } from './order'
 
@@ -58,6 +60,9 @@ function configuredSites(): GallerySite[] {
   catch {
     return []
   }
+  const configId = tmdbConfigId()
+  if (configId)
+    sites.push({ name: 'TMDB', origin: tmdbApi, images: [tmdbImages], configId })
   return sites
 }
 
@@ -199,6 +204,7 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
       refresh('StashDB')
   }))
   onScopeDispose(watchThePornDB(() => refresh('ThePornDB')))
+  onScopeDispose(watchTmdb(() => refresh()))
   function sync(event: StorageEvent) {
     if (event.key?.startsWith(configPrefix))
       refresh()

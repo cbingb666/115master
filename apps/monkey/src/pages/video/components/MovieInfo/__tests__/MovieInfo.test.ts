@@ -921,3 +921,36 @@ it.each([
   expect(lookup.mock.calls[0]![1].aborted).toBe(true)
   expect(root.querySelector('[role="tab"]')).toBeNull()
 })
+
+it('nFO 优先，按顺序选择 TMDB，失败后仍可手动切换且不自动查询编号资料库', async () => {
+  const root = document.createElement('div')
+  const [db, bus] = createJavFixture().sources
+  const load = vi.fn()
+  const stashLoad = vi.fn()
+  const stash = { ...db, label: 'StashDB' as const, lazy: true, info: { ...db.info, load: stashLoad } }
+  const tmdb = { ...bus, label: 'TMDB' as const, lazy: true, info: { ...bus.info, load } }
+  const local = shallowRef(true)
+  const sources = shallowRef([tmdb, stash, db])
+  const app = createApp({ render: () => h(ModalHost, () => h(MovieInfo, {
+    movieInfo: { sources: sources.value },
+    nfo: local.value ? getNfoDetails({ title: '来自本地' }, []) : undefined,
+    visible: true,
+  })) })
+  app.mount(root)
+  apps.push(app)
+  const active = () => root.querySelector('[aria-selected="true"]')?.textContent
+  expect(active()).toBe('NFO')
+  expect(load).not.toHaveBeenCalled()
+  local.value = false
+  await nextTick()
+  expect(active()).toBe('TMDB')
+  expect(load).toHaveBeenCalledOnce()
+  tmdb.info.error.value = new Error('限流')
+  await nextTick()
+  expect(active()).toBe('JavDB')
+  expect(stashLoad).not.toHaveBeenCalled()
+  root.querySelector<HTMLButtonElement>('[data-app-movie-info-source="TMDB"]')!.click()
+  await nextTick()
+  expect(active()).toBe('TMDB')
+  expect(load).toHaveBeenCalledTimes(2)
+})

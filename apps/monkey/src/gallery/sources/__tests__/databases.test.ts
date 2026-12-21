@@ -5,6 +5,7 @@ import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DEFAULT_STASHDB_CONFIG } from '@/preferences/stashDB'
 import { readThePornDB, saveThePornDB } from '@/preferences/thePornDB'
+import { saveTmdb, tmdbConfigId } from '@/preferences/tmdb'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
 import { userSettings } from '@/utils/userSettings'
 import { createGallerySources } from '..'
@@ -28,6 +29,7 @@ afterEach(() => {
   disposePinia(pinia)
   userSettings.saveStashDB(stash, DEFAULT_STASHDB_CONFIG)
   saveThePornDB(readThePornDB()!, { apiKey: '' })
+  saveTmdb(tmdbConfigId(), '')
   localStorage.clear()
   vi.restoreAllMocks()
   vi.useRealTimers()
@@ -38,7 +40,7 @@ function configure() {
   saveThePornDB(readThePornDB()!, tp)
 }
 
-function setup(names: string[]) {
+function setup(names: string[], video = file) {
   const settings = useGallerySettings()
   const sites = names.flatMap(name => settings.available.filter(site => site.name === name))
   expect(sites.map(site => site.name)).toEqual(names)
@@ -46,7 +48,7 @@ function setup(names: string[]) {
   const { permission } = settings
   const pool = new GalleryPool()
   const read: GalleryRead = request => pool.read(request, '11', permission.signal)
-  const source = createGallerySources({ cid: '3', permission, snapshot: { items: [file, { ...file, fid: '12', n: 'DEF-456.mp4' }], total: 2, order: 'file_name', asc: 1, fcMix: 0 } })
+  const source = createGallerySources({ cid: '3', permission, snapshot: { items: [video, { ...file, fid: '12', n: 'DEF-456.mp4' }], total: 2, order: 'file_name', asc: 1, fcMix: 0 } })
   const ctx = { read, signal: permission.signal }
   return { source, ctx, settings }
 }
@@ -161,4 +163,50 @@ it('javBus 确认验证阻塞后按序回退到已授权的资料库，并保留
   expect(request).toHaveBeenCalledTimes(2)
   userSettings.saveStashDB(stash, DEFAULT_STASHDB_CONFIG)
   expect(settings.permission.preferences.sites.map(site => site.name)).toEqual(['JavBus'])
+})
+
+it('tMDB 仅启用后查询，普通片名携带年份，复用资料且图片不带令牌', async () => {
+  const video = { ...file, n: '雾港来信 (2024).1080p.mp4' }
+  saveTmdb(undefined, 'sample-tmdb')
+  const film = { id: 42, title: '雾港来信', release_date: '2024-05-11' }
+  const request = vi.spyOn(GMRequestInstance, 'request')
+    .mockResolvedValueOnce(Response.json({ results: [film, { ...film, id: 5, release_date: '2025-05-01' }] }))
+    .mockResolvedValueOnce(Response.json({
+      ...film,
+      vote_average: 7.8,
+      vote_count: 22,
+      overview: '来自灯塔的信',
+      poster_path: '/poster.jpg',
+      credits: { cast: [{ name: '林舟' }] },
+      images: { backdrops: [{ file_path: '/scene.jpg' }, { file_path: '//other.test/bad.jpg' }] },
+    }))
+  const disabled = setup([], video)
+  await disabled.source.resolve(video, disabled.ctx)
+  expect(request).not.toHaveBeenCalled()
+  const { source, ctx } = setup(['TMDB'], video)
+  const result = await source.resolve(video, ctx)
+  expect(result.meta.movie).toMatchObject({ source: 'TMDB', title: film.title, plot: '来自灯塔的信', actors: [{ name: '林舟' }], rating: { value: 7.8 } })
+  await source.resolve(video, ctx)
+  expect(request).toHaveBeenCalledTimes(2)
+  const [url, init] = request.mock.calls[0]!
+  expect(Object.fromEntries(new URL(url).searchParams)).toEqual({ language: 'zh-CN', query: film.title, primary_release_year: '2024' })
+  expect(init).toMatchObject({ credentials: 'omit', redirect: 'error', cache: 'no-cache', headers: { Authorization: 'Bearer sample-tmdb' } })
+  expect(request.mock.calls[1]![0]).toContain('/movie/42?')
+  expect(result.stills).toHaveLength(1)
+  const get = vi.spyOn(GMRequestInstance, 'get').mockResolvedValueOnce(new Response('sample'))
+  await result.stills[0]!.load(ctx)
+  expect(get.mock.calls[0]![0]).toBe('https://image.tmdb.org/t/p/w780/scene.jpg')
+  expect(get.mock.calls[0]![1]?.headers).toBeUndefined()
+})
+
+it.each([404, 429, 503])('tMDB 按 ID 请求遇到 %s 时按顺序回退已授权的编号来源', async (status) => {
+  configure()
+  saveTmdb(undefined, 'sample-tmdb')
+  const video = { ...file, n: 'ABC-123 [tmdb-42].mp4' }
+  const request = vi.spyOn(GMRequestInstance, 'request')
+    .mockResolvedValueOnce(new Response('error', { status }))
+    .mockResolvedValueOnce(Response.json(tpHit))
+  const { source, ctx } = setup(['TMDB', 'ThePornDB'], video)
+  expect((await source.resolve(video, ctx)).meta.movie?.source).toBe('ThePornDB')
+  expect(request.mock.calls.map(([url]) => new URL(url).pathname)).toEqual(['/3/movie/42', '/jav'])
 })

@@ -1,6 +1,7 @@
 import type { Share } from '@115master/drive115'
 import type { Artwork, GalleryResult, Movie, SourceContext, SourceOptions } from './types'
 import { getFilesItemParent } from '@/utils/filesItem'
+import { tmdbQuery, withoutTmdbId } from '@/utils/tmdbQuery'
 import { failureReason } from '../failure'
 import { databaseSource } from './database'
 import { createDirectory } from './directory'
@@ -108,23 +109,35 @@ export function createGallerySources(options: SourceOptions) {
     if (local.stills.length || !preferences.online)
       return local
     row.stage = '文件名'
-    const code = identify(video.n)
-    if (!code)
-      return local
+    let code: string | undefined
+    let codeFailure: unknown
+    try {
+      code = identify(withoutTmdbId(video.n))
+    }
+    catch (error) {
+      codeFailure = error
+    }
     let first: Artwork | undefined
     let blocked: { stage: string, error: SourceError } | undefined
     for (const site of preferences.sites) {
       ctx.signal.throwIfAborted()
+      const query = site.name === 'TMDB' ? tmdbQuery(video.n, local.movie?.tmdbIds) : code
+      if (!query)
+        continue
       row.stage = site.name
       let cached = row.online.get(site.name)
       if (!cached) {
         try {
-          cached = site.name === 'StashDB' || site.name === 'ThePornDB'
-            ? await databaseSource(site, code, video.play_long, ctx, io)
-            : await onlineSource(site, code, ctx, io)
+          cached = typeof query === 'string' && (site.name === 'JavDB' || site.name === 'JavBus')
+            ? await onlineSource(site, query, ctx, io)
+            : await databaseSource(site, query, video.play_long, ctx, io)
         }
         catch (error) {
           ctx.signal.throwIfAborted()
+          if (site.name === 'TMDB') {
+            blocked ??= { stage: site.name, error: error instanceof SourceError ? error : new SourceError('unavailable', undefined, 'TMDB 查询失败') }
+            continue
+          }
           if (error instanceof SourceError && error.kind === 'verification') {
             blocked ??= { stage: site.name, error }
             continue
@@ -147,6 +160,8 @@ export function createGallerySources(options: SourceOptions) {
       row.stage = blocked.stage
       throw blocked.error
     }
+    if (codeFailure)
+      throw codeFailure
     return local
   }
 

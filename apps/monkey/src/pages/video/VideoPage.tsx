@@ -46,6 +46,7 @@ import { normalizeFileScore } from '@/utils/fileScore'
 import { appLogger } from '@/utils/logger'
 import { isMac } from '@/utils/platform'
 import { goToPlayer } from '@/utils/route'
+import { withoutTmdbId } from '@/utils/tmdbQuery'
 import { webLinkIINA, webLinkShortcutsMpv } from '@/utils/weblink'
 import BackButton from './components/BackButton'
 import HeaderTags from './components/HeaderInfo/HeaderTags'
@@ -283,7 +284,9 @@ export default defineComponent({
         pickCode: pick_code,
         size: Number(file_size),
         duration: Number.isFinite(duration) && duration > 0 ? duration : undefined,
-        avNumber: file_name ? movieCode.getAvNumber(file_name) ?? undefined : undefined,
+        filename: !nfo.details.value || nfo.details.value.movie.kind === 'movie' ? file_name : undefined,
+        tmdbIds: nfo.details.value?.movie.uniqueIds?.filter(id => id.type.toLowerCase() === 'tmdb').map(id => id.value),
+        avNumber: file_name ? movieCode.getAvNumber(withoutTmdbId(file_name)) ?? undefined : undefined,
       }
     })
     const playlistReady = computed(() => {

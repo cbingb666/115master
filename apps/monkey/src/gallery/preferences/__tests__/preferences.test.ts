@@ -2,6 +2,7 @@
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
+import { saveTmdb, tmdbConfigId } from '@/preferences/tmdb'
 import { userSettings } from '@/utils/userSettings'
 import { useGalleryPermission, useGallerySettings } from '..'
 
@@ -16,6 +17,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   disposePinia(pinia)
+  saveTmdb(tmdbConfigId(), '')
   localStorage.clear()
   window.dispatchEvent(new StorageEvent('storage'))
 })
@@ -57,7 +59,7 @@ it('已有顺序优先，关闭全部后重启及切号不复活，再启用按�
   expect(next.permission.preferences.sites).toEqual(next.available)
   user.state.data.uid = '101'
   expect(next.permission.preferences.sites).toEqual([])
-  expect(next.order).toEqual(order)
+  expect(next.order).toEqual([...order, 'TMDB'])
   next.apply(next.available, next.permission.revision)
   expect(next.permission.preferences.sites).toEqual([...next.available].reverse())
 })
@@ -97,6 +99,7 @@ it('新账号不默认授权自定义地址，改变域名后原许可失效，�
 it('跨标签页清空授权会立即中止并保留空列表', () => {
   const store = useGallerySettings()
   const old = store.permission
+  saveTmdb(tmdbConfigId(), '')
   localStorage.clear()
   window.dispatchEvent(new StorageEvent('storage'))
   expect(old.signal.aborted).toBe(true)
@@ -125,4 +128,28 @@ it('在其他账号改站再改回，不恢复旧账号曾授予该地址的许�
   userSettings.saveJavOrigin('JavBus', 'https://first.example.test')
   user.state.data.uid = '101'
   expect(store.permission.preferences.sites.map(site => site.name)).toEqual(['JavDB'])
+})
+
+it('旧账号只追加 TMDB 顺序，保存令牌不授权，账号独立且替换令牌后须重新开启', () => {
+  const store = useGallerySettings()
+  store.apply([store.available[1]!], 0, ['JavDB', 'JavBus'])
+  const old = JSON.parse(localStorage.getItem(key)!)
+  old.order.pop()
+  localStorage.setItem(key, JSON.stringify(old))
+  saveTmdb(undefined, 'mock-only-1')
+  const current = restart()
+  expect(current.order).toEqual(['JavDB', 'JavBus', 'StashDB', 'ThePornDB', 'TMDB'])
+  expect(current.permission.preferences.sites.map(site => site.name)).toEqual(['JavDB'])
+  current.apply(current.available, 0, ['TMDB', ...current.order])
+  expect(localStorage.getItem(key)).not.toContain('mock-only')
+  const reloaded = restart()
+  expect(reloaded.permission.preferences.sites[0]?.name).toBe('TMDB')
+  user.state.data.uid = '102'
+  expect(reloaded.permission.preferences.sites.map(site => site.name)).toEqual(['JavBus', 'JavDB'])
+  user.state.data.uid = '101'
+  const previous = reloaded.permission
+  saveTmdb(tmdbConfigId(), 'mock-only-2')
+  expect(previous.signal.aborted).toBe(true)
+  expect(reloaded.permission.preferences.sites.map(site => site.name)).toEqual(['JavDB', 'JavBus'])
+  expect(saveTmdb(undefined, 'stale')).toBe('changed')
 })

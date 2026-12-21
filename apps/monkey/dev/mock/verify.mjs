@@ -446,7 +446,7 @@ async function verifyPreferences(page, origin, capture) {
     [driveSection, '文件浏览预览演员头像帮助', '根据文件夹名称预览演员头像'],
     [officialSection, '官方文件浏览预览影片资料帮助', '根据文件命名匹配影片信息\n支持：JavDB、JavBus'],
     [officialSection, '官方文件浏览预览演员头像帮助', '根据文件夹名称预览演员头像'],
-    [playerSection, '播放页展示影片信息帮助', '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。\n配置后，StashDB 和 ThePornDB 优先按番号查询。没有番号或未匹配时，再按视频指纹查询。'],
+    [playerSection, '播放页展示影片信息帮助', '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。启用 TMDB 后可按片名和年份或电影 ID 查询。\n配置后，StashDB 和 ThePornDB 优先按番号查询。没有番号或未匹配时，再按视频指纹查询。'],
   ]) {
     const helpBtn = section.getByRole('button', { name: title, exact: true })
     await helpBtn.click()
@@ -516,6 +516,21 @@ async function verifyPreferences(page, origin, capture) {
   await handle('JavBus').press('Alt+ArrowUp')
   await handle('JavBus').press('Alt+ArrowUp')
   await firstSite('JavBus')
+  const tmdb = settings.getByRole('region', { name: 'TMDB', exact: true })
+  const token = tmdb.getByLabel('只读访问令牌', { exact: true })
+  const enabled = order.getByRole('switch', { name: '长廊和播放器使用 TMDB' })
+  assert.equal(await enabled.isDisabled(), true)
+  assert.equal(await token.getAttribute('type'), 'password')
+  await token.fill('mock-only')
+  await handle('TMDB').press('Alt+ArrowUp')
+  assert.equal(await token.inputValue(), 'mock-only')
+  await tmdb.getByRole('button', { name: '保存', exact: true }).click()
+  assert.equal(await token.inputValue(), '')
+  assert.equal(await enabled.isEnabled(), true)
+  assert.equal(await enabled.isChecked(), false)
+  assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes('mock-only')), false)
+  await tmdb.getByRole('button', { name: '清除令牌' }).click()
+  assert.equal(await enabled.isDisabled(), true)
   const thePornDB = settings.getByRole('region', { name: 'ThePornDB', exact: true })
   await thePornDB.getByText('未设置 API Key。', { exact: true }).waitFor()
   assert.equal(await thePornDB.getByLabel('API Key', { exact: true }).getAttribute('type'), 'password')

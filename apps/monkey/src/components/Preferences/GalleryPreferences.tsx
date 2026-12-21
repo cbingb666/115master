@@ -9,10 +9,13 @@ import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import MovieSourcePreferences from './MovieSourcePreferences'
 import StashDBPreferences from './StashDBPreferences'
 import ThePornDBPreferences from './ThePornDBPreferences'
+import TmdbPreferences from './TmdbPreferences'
 
 type Name = GallerySite['name']
 
 function renderForm(name: Name) {
+  if (name === 'TMDB')
+    return <TmdbPreferences key={name} />
   if (name === 'StashDB')
     return <StashDBPreferences key={name} />
   if (name === 'ThePornDB')
@@ -24,7 +27,7 @@ export default defineComponent({
   name: 'GalleryPreferences',
   setup() {
     if (!getActivePinia())
-      return () => <div class="flex flex-col gap-7">{(['JavDB', 'JavBus', 'StashDB', 'ThePornDB'] as const).map(renderForm)}</div>
+      return () => <div class="flex flex-col gap-7">{(['JavDB', 'JavBus', 'StashDB', 'ThePornDB', 'TMDB'] as const).map(renderForm)}</div>
 
     const settings = useGallerySettings()
     const feedback = ref('')
@@ -115,7 +118,7 @@ export default defineComponent({
             {hint && <span class="ui-text-muted truncate text-xs" title={hint}>{hint}</span>}
             <Switch
               size="sm"
-              aria-label={`长廊使用 ${name}`}
+              aria-label={name === 'TMDB' ? '长廊和播放器使用 TMDB' : `长廊使用 ${name}`}
               disabled={!enabled.value || !site || !supportedSite(site)}
               modelValue={active}
               onUpdate:modelValue={(checked) => {
@@ -132,7 +135,7 @@ export default defineComponent({
       <div class="flex flex-col gap-7">
         <FieldGroup title="搜刮顺序" label="搜刮顺序">
           <div class="py-3">
-            <p class="ui-text-muted mb-3 text-sm">各入口共用顺序，开关仅控制长廊。在线查询会发送影片编号，播放器还可能向资料库发送视频指纹。站点和图床可见 IP。</p>
+            <p class="ui-text-muted mb-3 text-sm">TMDB 在长廊和播放器按片名、年份或电影 ID 查询。其他开关仅控制长廊的编号查询。播放器还可能向资料库发送视频指纹。站点和图床可见 IP。</p>
             <ul ref={sort.list} class="isolate flex flex-col gap-1">{settings.order.map(renderSite)}</ul>
             <p role="status" class={!enabled.value || failed.value ? ['mt-2 text-xs', failed.value ? 'text-error' : 'ui-text-muted'] : 'sr-only'}>
               {enabled.value ? feedback.value : '账号尚未确认，长廊不会查询资料。'}

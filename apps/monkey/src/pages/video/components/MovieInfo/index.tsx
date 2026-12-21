@@ -79,8 +79,13 @@ export default defineComponent({
         return availableSelection.value
       if (props.nfo)
         return 'NFO'
-      // 有编号时，排在前面的资料库仍需手动选择，避免仅因排序就发送指纹。
-      return props.movieInfo.sources.find(source => !source.lazy)?.label ?? labels.value[0]
+      /** 有编号时，排在前面的资料库仍需手动选择，避免仅因排序就发送指纹。 */
+      const sources = props.movieInfo.sources
+      const eager = sources.find(source => !source.lazy)
+      const first = eager ? sources.find(source => !source.lazy || source.label === 'TMDB') : sources[0]
+      if (first?.label === 'TMDB' && (first.info.error.value || first.info.state.value === null))
+        return (eager ?? sources[1] ?? first).label
+      return first?.label
     })
     const { cloudDownload } = useCloudDownloadAction()
     const openOfflineDownload = useLockFn((url: string) => cloudDownload(undefined, undefined, url))
@@ -118,10 +123,14 @@ export default defineComponent({
       })
     })
 
+    const tmdbImages = createGMImageLoader({ referer: '', transform: false })
+    const previewLoader = computed(() => activeLabel.value === 'TMDB' ? tmdbImages : undefined)
     const previews = computed(() => {
-      return activeNfo.value?.movie.art?.fanart?.map(({ url }, index) => ({
+      const art = activeNfo.value?.movie.art
+      const images = art?.poster && activeLabel.value === 'TMDB' ? [art.poster, ...art.fanart ?? []] : art?.fanart
+      return images?.map(({ url }, index) => ({
         src: url,
-        alt: `影片剧照 ${index + 1}`,
+        alt: url === art?.poster?.url ? '海报' : `影片剧照 ${index + 1}`,
       })) ?? []
     })
     watch(previews, gallery.destroy, { flush: 'sync' })
@@ -291,10 +300,13 @@ export default defineComponent({
                   if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
                     return
                   event.preventDefault()
-                  gallery.open(previews.value, index, event.currentTarget)
+                  if (previewLoader.value)
+                    gallery.open(previews.value, index, event.currentTarget, previewLoader.value)
+                  else
+                    gallery.open(previews.value, index, event.currentTarget)
                 }}
               >
-                <Image src={image.src} alt={image.alt} class="size-full" fit="cover" lazy />
+                <Image src={image.src} loader={previewLoader.value} alt={image.alt} class="size-full" fit="cover" lazy />
               </a>
             ))}
           </div>

@@ -2,9 +2,10 @@ import type { InjectionKey } from 'vue'
 import type { JavOrigins } from '@/preferences/jav'
 import { isEqual } from 'lodash'
 
-export type SiteName = keyof JavOrigins | 'StashDB' | 'ThePornDB'
+export type SiteName = keyof JavOrigins | 'StashDB' | 'ThePornDB' | 'TMDB'
+export const tmdbAccessKey: InjectionKey<() => string | undefined> = Symbol('tmdbAccess')
 export const movieSourceOrderKey: InjectionKey<() => SiteName[]> = Symbol('movieSourceOrder')
-export const defaultOrder: SiteName[] = ['JavBus', 'JavDB', 'StashDB', 'ThePornDB']
+export const defaultOrder: SiteName[] = ['JavBus', 'JavDB', 'StashDB', 'ThePornDB', 'TMDB']
 
 export interface GallerySite {
   name: SiteName
