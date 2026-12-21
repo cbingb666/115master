@@ -635,3 +635,31 @@ it.each(['pointerup', 'pointercancel', 'lostpointercapture', '离开小窗'])('�
   expect(core.play).not.toHaveBeenCalled()
   expect(core.pause).not.toHaveBeenCalled()
 })
+
+it('临时暂停期间主窗与小窗共用按钮提示、图标和键盘切换后的续播意图', async () => {
+  const { core, host, button, pipWindow } = mount({ withMain: true })
+  await nextTick()
+  let finishPause!: () => void
+  core.pause.mockReturnValueOnce(new Promise(resolve => finishPause = resolve))
+  core.togglePlay.mockImplementation(async () => {
+    core.paused = !core.paused
+  })
+  const track = host.querySelector<HTMLElement>('[data-app-player-progress-track]')!
+  vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 24))
+  track.dispatchEvent(new PointerEvent('pointerdown', { isPrimary: true, clientX: 20 }))
+  document.dispatchEvent(new PointerEvent('pointerup', { clientX: 60 }))
+  key(pipWindow, 'k')
+  await nextTick()
+  for (const control of [button('播放'), host.querySelector<HTMLButtonElement>('button[aria-label="播放"]')!]) {
+    expect(control.title).toBe('播放')
+    expect(control.querySelector('svg')?.getAttribute('data-paused')).toBe('true')
+  }
+  button('播放').click()
+  await nextTick()
+  expect(button('暂停').title).toBe('暂停')
+  expect(button('暂停').querySelector('svg')?.getAttribute('data-paused')).toBe('false')
+  expect(core.seek).not.toHaveBeenCalled()
+  finishPause()
+  await vi.waitFor(() => expect(core.seek).toHaveBeenCalledExactlyOnceWith(60))
+  expect(core.play).toHaveBeenCalledOnce()
+})

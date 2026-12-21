@@ -141,7 +141,7 @@ export function useProgressBar(options: ProgressBarOptions) {
     cancelPresentation()
     isSeeking.value = false
     const core = options.playerCore.value
-    const resume = core && (playback?.core === core ? playback.resume : !core.paused)
+    const resume = core && (playback?.core === core && !playback.pending ? playback.resume : !core.paused)
     const previousPause = playback?.core === core ? playback?.paused : undefined
     playback?.pending?.abort()
     options.holdSeekPresentation?.()
@@ -180,8 +180,8 @@ export function useProgressBar(options: ProgressBarOptions) {
 
   async function settlePlayback(session: NonNullable<typeof playback>, time?: number) {
     try {
-      if (time !== undefined && session.resume && session.core.prepareSeek) {
-        session.pending = session.core.prepareSeek(time)
+      if (time !== undefined && session.core.prepareSeek) {
+        session.pending = session.core.prepareSeek(time, session.resume)
         session.pending.signal.addEventListener('abort', () => {
           if (playback === session) {
             playback = undefined
@@ -192,8 +192,9 @@ export function useProgressBar(options: ProgressBarOptions) {
       await session.paused
       if (playback !== session || options.playerCore.value !== session.core)
         return
+      const shouldResume = session.pending ? !session.core.paused : session.resume
       const seek = time === undefined ? undefined : session.core.seek(time)
-      const resume = session.resume ? session.core.play() : undefined
+      const resume = shouldResume ? session.core.play() : undefined
       const [outcome] = await Promise.all([seek, resume])
       if (seek && outcome !== 'cancelled' && playback === session && options.playerCore.value === session.core && session.core.getRenderElement())
         await waitForPresentation()

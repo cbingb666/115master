@@ -3,12 +3,12 @@ import type { observeBuffering } from './buffering.js'
 import type { AvPlayerRuntimeInfo } from './diagnostics.js'
 import type { PlayerCoreAdapter } from './driver.js'
 import { toReactive } from '@vueuse/core'
-import { shallowRef } from 'vue'
+import { computed, shallowRef } from 'vue'
 
 export type SeekResult = 'completed' | 'cancelled'
 
 interface Commands {
-  prepareSeek: (seconds: number) => AbortController
+  prepareSeek: (seconds: number, resume?: boolean) => AbortController
   seekRequested: Ref<boolean>
   seek: (seconds: number) => Promise<SeekResult>
   adjustVolume: (delta: number) => void
@@ -98,23 +98,27 @@ export function createCoreView<T extends PlayerCoreAdapter>({
   const view = toReactive({
     ...state,
     ...commands,
+    paused: computed(() => monitor.pendingPaused ?? adapter.paused.value),
     togglePlay() {
-      // 临时暂停已经发出，此时用户再次暂停只需撤回松手后的续播意图。
-      if (monitor.awaitingPause) {
-        monitor.setPlaying(false)
-        return Promise.resolve()
-      }
-      return adapter.togglePlay()
+      const paused = monitor.pendingPaused
+      if (paused === undefined)
+        return adapter.togglePlay()
+      monitor.setPlaying(paused)
+      return Promise.resolve()
     },
     pause() {
       monitor.setPlaying(false)
+      if (monitor.pendingPaused !== undefined)
+        return Promise.resolve()
       return adapter.pause()
     },
     play(): Promise<void> {
       monitor.setPlaying(true)
+      if (monitor.pendingPaused !== undefined)
+        return Promise.resolve()
       return adapter.play().catch((cause) => {
         if (adapter.paused.value)
-          monitor.setPlaying(false)
+          monitor.syncPaused(true)
         throw cause
       })
     },

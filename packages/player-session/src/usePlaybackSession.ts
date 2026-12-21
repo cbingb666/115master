@@ -145,7 +145,7 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
     driver: DriverPlayback<T>
     unbind: () => void
     initialized: boolean
-    setPlaying: (value: boolean) => void
+    stopPlayback: () => void
   }
 
   let revision = 0
@@ -309,7 +309,7 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
       controller,
       driver,
       initialized,
-      setPlaying: monitor.setPlaying,
+      stopPlayback: monitor.stopPlayback,
       unbind() {
         controller.abort()
         scope.stop()
@@ -322,11 +322,11 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
       if (event === EVENTS.RENDER_HOST_CHANGE || !isActive(attempt) || active.value !== binding)
         return
       if (event === EVENTS.ENDED)
-        monitor.setPlaying(false)
+        monitor.stopPlayback()
       else if (event === EVENTS.PAUSED)
         monitor.syncPaused(true)
       else if (event === EVENTS.PLAY || event === EVENTS.PLAYING)
-        monitor.setPlaying(true)
+        monitor.syncPaused(false)
       events.emit(event, payload)
       const data = { mediaId: attempt.mediaId, seconds: binding.view.currentTime }
       if (event === EVENTS.ERROR) {
@@ -557,7 +557,7 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
       await Promise.race([load, aborted]).catch((error: unknown) => {
         if (!(error instanceof DOMException && error.name === 'NotAllowedError'))
           throw error
-        binding.setPlaying(false)
+        binding.stopPlayback()
         attempt.buffering = undefined
       })
       if (!isActive(attempt) || binding !== active.value) {
@@ -739,7 +739,7 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
   /** 使用防抖的切换播放器核心方法 */
   const scheduleSwitch = useDebounceFn(switchPlayerCoreImpl, 300)
   function switchPlayerCore(type: PlayerCoreType) {
-    active.value?.setPlaying(false)
+    active.value?.stopPlayback()
     return scheduleSwitch(type, revision)
   }
 
