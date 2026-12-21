@@ -125,6 +125,22 @@ describe('图片预览', () => {
     expect(filename.dataset.name).toBe(item.n)
   })
 
+  it('直接使用已经加载的原图节点，翻走后不清空缓存节点', async () => {
+    const item = makeImage('photo')
+    previewer.open([item, makeImage('other')], item)
+    await vi.advanceTimersByTimeAsync(160)
+    const image = new Image()
+    image.src = 'https://cdn.example/photo.jpg'
+    resolveLoad?.({ src: image.src, original: true, image })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(find('.ui-lightbox-image__content')).toBe(image)
+    expect(image.alt).toBe(item.n)
+    find('[data-app-image-next]').click()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(image.isConnected).toBe(false)
+    expect(image.src).toBe('https://cdn.example/photo.jpg')
+  })
+
   it('原图显示失败时仅通知对应缓存，保留预览图和错误入口', async () => {
     const item = makeImage('failed')
     const onDisplayFailure = vi.fn()
