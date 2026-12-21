@@ -638,3 +638,11 @@ describe('封面加载的网络等待与任务生命周期', () => {
     expect(pending.some(request => request.url.includes('unmounted'))).toBe(false)
   })
 })
+
+it('缓存读失败或数据损坏时回退取流', async () => {
+  environment.cacheGet.mockRejectedValueOnce(new Error('read')).mockResolvedValueOnce({ value: { blob: 'bad' } })
+  mount('read-error').visible.value = true
+  mount('corrupt').visible.value = true
+  await flush()
+  expect(pending).toHaveLength(2)
+})

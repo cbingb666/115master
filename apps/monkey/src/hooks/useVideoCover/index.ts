@@ -6,10 +6,10 @@ import { useDebounceFn, useElementVisibility, useEventListener, useThrottleFn } 
 import { computed, onUnmounted, reactive, shallowRef, watch } from 'vue'
 import { historySessionSignal } from '@/pages/video/data/historyAccount'
 import { hlsSourceRequests } from '@/pages/video/data/videoSourceRequests'
-import { videoCoverCache } from '@/utils/cache'
 import { M3U8ClipperNew } from '@/utils/clipper/m3u8Clipper'
 import { drive115 } from '@/utils/drive115Instance'
 import { createScheduler } from '@/utils/scheduler'
+import { calculateVideoCoverTimes, getVideoCoversFromCache, saveVideoCover } from './cache'
 import { generateVideoCoverRaw } from './encode'
 import { clearRecentVideoCovers, createVideoCoverResource, getCoverCacheGeneration, getRecentVideoCover } from './memory'
 
@@ -104,47 +104,6 @@ type CoverJobRequest = ReturnType<typeof getCoverRequest> & {
   generation: number
   refresh: boolean
   cached: Map<number, VideoCoverRaw>
-}
-
-/**
- * 获取缓存键
- */
-const getCacheKey = (sha1: string, time: number): string => `${sha1}_${time}`
-
-/**
- * 计算视频封面时间点
- * @param duration 视频时长
- * @param coverNum 封面数量
- * @returns 视频封面时间点数组
- */
-function calculateVideoCoverTimes(duration: number, coverNum: number): number[] {
-  /** 偏移量 */
-  const offset = duration / 5
-  /** 获取最小时间 */
-  const minTime = offset
-  /** 获取最大时间 */
-  const maxTime = duration - offset
-  /** 范围 */
-  const range = maxTime - minTime
-
-  // 计算时间
-  return Array.from({ length: coverNum }, (_, i) =>
-    Math.floor(minTime + (range / coverNum) * i))
-}
-
-/**
- * 从缓存获取视频封面
- */
-async function getVideoCoversFromCache(sha1: string, times: number[]) {
-  const cached = new Map<number, VideoCoverRaw>()
-  if (sha1) {
-    await Promise.all(Array.from(new Set(times), async (time) => {
-      const cache = await videoCoverCache.get(getCacheKey(sha1, time))
-      if (cache)
-        cached.set(time, cache.value)
-    }))
-  }
-  return cached
 }
 
 /** 超时会中止底层请求，计时覆盖响应体读取；排队时间不计入。 */
@@ -325,11 +284,8 @@ async function runCoverJob(key: string, job: CoverJob) {
 
     const { sha1, resourceKey } = request
     const currentCache = generation === getCoverCacheGeneration()
-    if (currentCache && sha1) {
-      void Promise.allSettled(generated.map(cover =>
-        videoCoverCache.set(getCacheKey(sha1, cover.seekTime), cover),
-      ))
-    }
+    for (const cover of generated)
+      saveVideoCover(sha1, cover, generation)
     const memoryKey = currentCache && job.keepInMemory ? resourceKey : undefined
     if (memoryKey && !refresh) {
       const recent = getRecentVideoCover(memoryKey)
