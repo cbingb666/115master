@@ -67,6 +67,7 @@ describe('直提边界', () => {
   const permit: Permit = {
     id: randomId(),
     target: randomId(),
+    direct: false,
     documentTime: performance.timeOrigin,
     source: 'https://example.invalid',
     expires: Date.now() + lifetime,

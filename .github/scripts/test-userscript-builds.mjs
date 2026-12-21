@@ -24,6 +24,14 @@ function build(channel, args, variables, expected) {
     execFileSync(execPath, ['--check', '--input-type=commonjs'], { input: code })
     assert.ok(code.includes(name.includes('-magnet') ? '授权并下载' : 'masterMagnet'), `${name} missing handoff module`)
     assert.ok(!code.includes('录入配对码'))
+    if (name === '115master.user.js') {
+      assert.ok(code.slice(code.indexOf('// ==/UserScript==')).includes(`${expected.base}/115master-magnet.user.js`), 'Wrong preferences installer')
+    }
+    else {
+      assert.ok(code.includes('data-ui-toast-host-isolated'))
+      assert.ok(!code.includes('box-shadow:0 8px 32px #1113'))
+      assert.ok(!/^\/\/ @(?:connect|grant\s+GM[._](?:xmlhttpRequest|cookie))/im.test(code))
+    }
     if (channel === 'stable' || channel === 'cdn')
       assert.equal(code.match(/^\/\/ @icon\s+(\S+)/m)?.[1], stableIcon)
     const truncated = { ...files, [name]: files[name.replace('.user.js', '.meta.js')] }

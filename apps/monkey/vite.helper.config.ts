@@ -5,6 +5,7 @@ import { defineConfig } from 'vite'
 import monkey from 'vite-plugin-monkey'
 import pkg from './package.json' with { type: 'json' }
 import { resolveBuildVariant } from './plugins/build-variant.ts'
+import { tailwindcss } from './plugins/tailwind.ts'
 
 const description = '点击单条磁力或 ED2K 链接，核对后交给 115Master、复制或原生打开。'
 const file = '115master-magnet'
@@ -18,8 +19,8 @@ const variant = resolveBuildVariant(process.env, {
 })
 const base = `${pkg.homepage}/releases/latest/download/${file}`
 export default defineConfig({
-  build: { emptyOutDir: false, target: 'es2022' },
-  plugins: [monkey({
+  build: { emptyOutDir: false, minify: true, target: 'es2022' },
+  plugins: [tailwindcss(), monkey({
     entry: 'src/magnetHelper/main.ts',
     userscript: {
       'name': '115Master Magnet Helper',

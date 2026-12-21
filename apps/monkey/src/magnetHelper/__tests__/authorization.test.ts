@@ -22,17 +22,18 @@ vi.mock('$', () => ({
     deleteValue: async (key: string) => mock.store.delete(key),
   },
   GM_info: { scriptHandler: 'ScriptCat', version: '1.5.2' },
+  GM_addValueChangeListener: vi.fn(),
   GM_saveTab: vi.fn(),
   GM_getTabs: mock.tabs,
   GM_registerMenuCommand: mock.menu,
 }))
 vi.mock('../authorize', () => ({ authorize: mock.authorize }))
-vi.mock('../channel', async load => ({ ...await load<typeof import('../channel')>(), status: mock.message }))
+vi.mock('../feedback', () => ({ toast: () => ({ success: mock.message, error: mock.message }) }))
 
 let uid: number
 let folder: string
 let tasks: URLSearchParams[]
-const grant = 'magnet.authorization.v2'
+const grant = 'magnet.authorization.v3'
 function permit(name = 'demo'): Permit {
   const raw = `magnet:?xt=urn:btih:${'af'.repeat(20)}&dn=${name}`
   return {
@@ -40,13 +41,14 @@ function permit(name = 'demo'): Permit {
     bytes: encoder.encode(raw).length,
     target: randomId(),
     id: randomId(),
+    direct: !!mock.store.get(grant),
     documentTime: performance.timeOrigin,
     source: 'https://example.test',
     expires: Date.now() + lifetime,
   }
 }
 async function send(data = permit()) {
-  await receive(data, data.id)
+  return receive(data, data.id)
 }
 
 beforeEach(() => {
@@ -61,7 +63,7 @@ beforeEach(() => {
   const page = new EventTarget()
   vi.stubGlobal('window', Object.assign(page, { top: page }))
   vi.stubGlobal('document', Object.assign(new EventTarget(), { documentElement: { dataset: { masterMagnet: String(version) } } }))
-  vi.stubGlobal('location', { href: landing })
+  vi.stubGlobal('location', new URL(landing))
   let busy = false
   vi.stubGlobal('navigator', {
     locks: {
@@ -163,11 +165,41 @@ it('来自真实 opener 的网页消息不能替代管理器里的单次许可',
   mock.tabs.mockImplementationOnce(callback => callback({}))
   listen()
   const message = listener.mock.calls.find(([type]) => type === 'message')![1] as EventListener
-  message({ isTrusted: true, source: opener, origin: offer.source, data: { hello: offer.id, offer } } as unknown as MessageEvent)
+  message({ isTrusted: true, source: opener, origin: offer.source, data: { hello: offer.id, version, offer } } as unknown as MessageEvent)
   expect(opener.postMessage).toHaveBeenCalledOnce()
-  expect(mock.tabs).toHaveBeenCalledOnce()
+  expect(mock.tabs).not.toHaveBeenCalled()
   expect(mock.authorize).not.toHaveBeenCalled()
   expect(fetch).not.toHaveBeenCalled()
   window.dispatchEvent(new Event('pagehide'))
   vi.restoreAllMocks()
+})
+
+it('过期授权提示或撤销后的后台请求不能弹确认、续投或取得授权', async () => {
+  const request = { ...permit(), direct: true }
+  expect(await send(request)).toBe('revoked')
+  expect(mock.authorize).not.toHaveBeenCalled()
+  expect(fetch).not.toHaveBeenCalled()
+  registerRevocation()
+  expect(await send(permit('init'))).toBe('accepted')
+  const pending = permit('other')
+  await mock.menu.mock.calls[0]![1]()
+  expect(await send(pending)).toBe('revoked')
+  expect(mock.authorize).toHaveBeenCalledOnce()
+  expect(tasks).toHaveLength(1)
+})
+
+it('后台回执只返回状态码，不透出接口消息或链接；结果未知时不重试', async () => {
+  await send(permit('initial'))
+  const request = permit('unknown')
+  const dispatch = fetch
+  let calls = 0
+  vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
+    if (options.method !== 'POST')
+      return dispatch(url, options)
+    calls++
+    return Response.json({ state: true, message: request.raw })
+  })
+  expect(await send(request)).toBe('unknown')
+  expect(await send(request)).toBe('unknown')
+  expect(calls).toBe(1)
 })

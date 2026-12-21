@@ -11,6 +11,7 @@ import PKG from '@/../package.json'
 import { createLocalizedModalService } from '@/app/modal'
 import * as releases from '@/components/Releases/releases'
 import { SponsorDialog } from '@/components/Sponsor'
+import { stateEvent, version } from '@/magnetHelper/channel'
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import { dataCache } from '@/utils/cache'
 import { GMRequest } from '@/utils/request/gmRequest'
@@ -511,7 +512,7 @@ describe('preferences navigation rows', () => {
 
     expect(nav.querySelector('.ui-field-group')).not.toBeNull()
     const rows = [...nav.querySelectorAll<HTMLButtonElement>('button.ui-action-row')]
-    expect(rowLabels(nav)).toEqual(['账号', '显示与浏览', '搜索', '缓存空间', '播放器', '影片外部源', '发布日志', '关于'])
+    expect(rowLabels(nav)).toEqual(['账号', '显示与浏览', '搜索', '缓存空间', '磁力助手', '播放器', '影片外部源', '发布日志', '关于'])
     expect(rows.every(row => row.closest('.ui-field-group__body'))).toBe(true)
 
     rows.forEach(row => row.click())
@@ -520,6 +521,7 @@ describe('preferences navigation rows', () => {
       ['display'],
       ['search'],
       ['cache'],
+      ['magnet'],
       ['player'],
       ['sources'],
       ['releases'],
@@ -687,6 +689,7 @@ describe('preferences navigation rows', () => {
       '显示与浏览',
       '搜索',
       '缓存空间',
+      '磁力助手',
       '播放器',
       '播放',
       '控制栏',
@@ -695,14 +698,14 @@ describe('preferences navigation rows', () => {
       '发布日志',
       '关于',
     ])
-    const player = buttons[4]!
+    const player = buttons[5]!
     expect(player.getAttribute('aria-expanded')).toBe('true')
-    expect(buttons[6]!.getAttribute('aria-current')).toBe('page')
+    expect(buttons[7]!.getAttribute('aria-current')).toBe('page')
 
     buttons[1]!.click()
     player.click()
-    buttons[7]!.click()
     buttons[8]!.click()
+    buttons[9]!.click()
     expect(onUpdate.mock.calls.map(([section]) => section)).toEqual([
       ['display'],
       ['player', 'play'],
@@ -926,4 +929,51 @@ describe('release history', () => {
     const root = mountPreferences({ section: ['releases'] })
     await findByRole(root, 'article', { name: 'v0.1.0 发布说明' })
   })
+})
+
+it('助手页等待慢注入，展示真实版本和授权变更，重检超时后只提供构建内的下载地址', async () => {
+  vi.useFakeTimers()
+  const href = 'https://example.test/115master-magnet.user.js'
+  vi.stubEnv('MAGNET_INSTALL_URL', href)
+  try {
+    const root = mountPreferences({ section: ['magnet'] })
+    const report = (direct: boolean, protocol = version) => document.dispatchEvent(new CustomEvent(stateEvent, {
+      detail: JSON.stringify({ version: protocol, release: '2.4.1-pr.123.1', direct, supported: true, installer: 'https://wrong.test/' }),
+    }))
+    await vi.advanceTimersByTimeAsync(1200)
+    expect(root.textContent).toContain('正在检测')
+    expect(root.querySelector('a')).toBeNull()
+    report(false)
+    await nextTick()
+    expect(root.textContent).toContain('2.4.1-pr.123.1')
+    expect(root.textContent).toContain('已连接 · 未授权')
+    expect(root.querySelector('a')).toBeNull()
+    report(true)
+    await nextTick()
+    expect(root.textContent).toContain('已连接 · 已授权')
+    report(false, 1)
+    await nextTick()
+    expect(root.textContent).toContain('版本不兼容')
+    expect(root.querySelector('a')?.href).toBe(href)
+    getByRole(root, 'button', { name: '重新检测' }).click()
+    await vi.advanceTimersByTimeAsync(2100)
+    expect(root.textContent).toContain('未检测到助手')
+    expect(root.querySelector('a')?.href).toBe(href)
+  }
+  finally {
+    vi.unstubAllEnvs()
+    vi.useRealTimers()
+  }
+})
+
+it.each(['磁力', 'Magnet', 'ED2K', '离线下载'])('偏好设置搜索 %s 定位磁力助手', async (term) => {
+  const onUpdate = vi.fn()
+  const root = mountPreferences({ 'section': ['display'], 'onUpdate:section': onUpdate })
+  const input = getByLabelText(root, '搜索偏好设置') as HTMLInputElement
+  input.value = term
+  input.dispatchEvent(new Event('input'))
+  await nextTick()
+  const nav = getNav(root, '偏好设置分类')
+  getByRole(nav, 'button', { name: '磁力助手' }).click()
+  expect(onUpdate).toHaveBeenCalledWith(['magnet'])
 })

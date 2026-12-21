@@ -1,5 +1,6 @@
 import { anchorLink, candidates } from './candidate'
-import { encoder, status } from './channel'
+import { encoder } from './channel'
+import { toast } from './feedback'
 import style from './panel.css?inline'
 import { listen, send } from './transfer'
 
@@ -146,16 +147,16 @@ function display({ raw, inferred, node }: Candidate, event: MouseEvent) {
     close()
     send(raw)
   })
-  action('复制链接', async () => {
+  const copy = action('复制链接', async () => {
     try {
       await navigator.clipboard.writeText(raw)
       if (current())
-        caption.textContent = '已复制链接'
+        copy.textContent = '已复制'
     }
     catch {
       if (!current())
         return
-      caption.textContent = '无法写入剪贴板，请手动复制已选链接'
+      toast().warning('无法写入剪贴板，请手动复制已选链接')
       const range = new Range()
       range.selectNodeContents(candidate)
       getSelection()?.removeAllRanges()
@@ -191,7 +192,7 @@ function display({ raw, inferred, node }: Candidate, event: MouseEvent) {
       return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) !== host
     })) {
       close()
-      status('操作区被遮挡，请手动复制链接。')
+      toast().warning('操作区被遮挡，请手动复制链接。')
     }
   })
 }

@@ -31,6 +31,7 @@ import { ABOUT_LINKS, ABOUT_RELEASES, ABOUT_SPONSOR, ABOUT_STABLE_INSTALL } from
 import AccountPreferences from './AccountPreferences'
 import CachePreferences from './CachePreferences'
 import GalleryPreferences from './GalleryPreferences'
+import MagnetPreferences from './MagnetPreferences'
 import { MotionPreferenceSelect } from './MotionPreferenceSelect'
 import PlayerPreferences from './PlayerPreferences'
 import { PreferenceHelp } from './PreferenceHelp'
@@ -41,6 +42,7 @@ const ICONS = {
   display: I.THEME_LIGHT,
   search: I.SEARCH,
   cache: I.CACHE,
+  magnet: I.DOWNLOAD,
   player: I.PLAY,
   sources: I.LINK,
   releases: I.DOCUMENT,
@@ -197,6 +199,26 @@ const PreferencesContent = defineComponent({
       return isDesktop.value ? PREFERENCE_SECTIONS[0].id : null
     })
 
+    const filter = ref('')
+    const sections = computed(() => {
+      const query = filter.value.trim().toLowerCase()
+      return PREFERENCE_SECTIONS.filter(({ id, label }) => label.includes(query)
+        || (id === 'magnet' && '115master magnet helper ed2k 离线下载'.includes(query)))
+    })
+
+    function renderFilter() {
+      return (
+        <Input
+          size="sm"
+          type="search"
+          aria-label="搜索偏好设置"
+          placeholder="搜索偏好设置"
+          value={filter.value}
+          onInput={event => filter.value = (event.target as HTMLInputElement).value}
+        />
+      )
+    }
+
     function pick(section: PreferenceSection) {
       emit('update:section', section)
     }
@@ -213,6 +235,7 @@ const PreferencesContent = defineComponent({
       return (
         <div class="app-dialog-sider flex min-h-0 w-44 shrink-0 flex-col">
           {slots.sidebarHeader?.()}
+          <div class="px-3 pt-2">{renderFilter()}</div>
           <nav
             v-scroll-fade="compact"
             aria-label="偏好设置分类"
@@ -221,7 +244,8 @@ const PreferencesContent = defineComponent({
               'flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-y-none px-3 pt-5 pb-4',
             ]}
           >
-            {PREFERENCE_SECTIONS.map(section => (
+            {!sections.value.length && <p class="ui-text-muted px-3 py-2 text-sm">没有匹配的设置</p>}
+            {sections.value.map(section => (
               <div key={section.id} class="flex flex-col gap-1">
                 <button
                   type="button"
@@ -271,8 +295,10 @@ const PreferencesContent = defineComponent({
     function renderMobileNav() {
       return (
         <nav aria-label="偏好设置分类" class="w-full">
+          <div class="mb-3">{renderFilter()}</div>
           <FieldGroup>
-            {PREFERENCE_SECTIONS.map(section => (
+            {!sections.value.length && <p class="ui-text-muted px-3 py-2 text-sm">没有匹配的设置</p>}
+            {sections.value.map(section => (
               <ActionRow key={section.id} label={section.label} onClick={() => pick(section.target)}>
                 {{ leading: () => <Icon name={ICONS[section.id]} aria-hidden="true" /> }}
               </ActionRow>
@@ -411,6 +437,8 @@ const PreferencesContent = defineComponent({
                   </FieldGroup>
                 </div>
               )}
+
+              {display.value === 'magnet' && <MagnetPreferences />}
 
               {display.value === 'cache' && <CachePreferences />}
 

@@ -73,6 +73,11 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
   const iconSvg = buildVariant?.iconDataUrl ?? logoSvg
   return {
     ...app,
+    define: {
+      'import.meta.env.MAGNET_INSTALL_URL': JSON.stringify(command !== 'build' || buildVariant?.downloadURL === 'none'
+        ? ''
+        : buildVariant?.downloadURL.replace(/115master\.user\.js$/, '115master-magnet.user.js') ?? `${PKG.homepage}/releases/latest/download/115master-magnet.user.js`),
+    },
     optimizeDeps: {
       exclude: ['@libmedia/avplayer'],
     },

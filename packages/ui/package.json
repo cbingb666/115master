@@ -24,6 +24,7 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./toast.css": "./dist/styles/toast.css",
     "./styles.css": "./dist/styles/index.css"
   },
   "main": "./dist/index.js",

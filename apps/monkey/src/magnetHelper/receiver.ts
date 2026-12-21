@@ -1,27 +1,32 @@
 import type { Api, Core } from '@115master/drive115'
 import type { Permit } from './channel'
+import type { Receipt } from './feedback'
 import { GM, GM_registerMenuCommand } from '$'
 import { addOfflineUrls, normalizeResponse, offlineDirectory, offlineFields, parseJsonResponse, userAccount } from '@115master/drive115/offline-web'
 import { FetchRequest } from '@115master/shared'
 import { authorize } from './authorize'
 import { isSingleLink } from './candidate'
-import { encoder, isFresh, isId, landing, lifetime, randomId, status, version } from './channel'
+import { directKey, encoder, isFresh, isId, landing, lifetime, randomId, version } from './channel'
+
+import { toast } from './feedback'
 
 interface Grant {
+  since: number
   uid: string
   cid: string
   id: string
 }
 
-const grantKey = 'magnet.authorization.v2'
+const grantKey = 'magnet.authorization.v3'
 const getGrant = () => GM.getValue<Grant | null>(grantKey, null)
-const unknown = '结果未知，请在原账号核对任务，勿重复添加。'
-const login = '未能核实登录账号。请登录后核对账号并重新发起。'
-const directory = '默认目录不可用或已更改，请在「离线下载」手动选择目录。'
-const expired = '交接已失效，请重新发起。'
+async function revoke() {
+  await GM.setValue(grantKey, null)
+  await GM.setValue(directKey, false)
+}
+
 const request = new FetchRequest({ redirect: 'error', timeout: 8000 })
 
-function ready() {
+export function ready() {
   return window === window.top && location.href === landing && document.documentElement.dataset.masterMagnet === String(version)
 }
 
@@ -50,7 +55,7 @@ async function destination() {
 }
 
 export function validPermit(data: Permit, id: string) {
-  return data?.id === id && isId(id) && isId(data.target) && data.documentTime === performance.timeOrigin && isFresh(data.expires)
+  return typeof data?.direct === 'boolean' && data.id === id && isId(id) && isId(data.target) && data.documentTime === performance.timeOrigin && isFresh(data.expires)
     && typeof data.source === 'string' && /^https?:\/\//.test(data.source) && new URL(data.source).origin === data.source
     && typeof data.raw === 'string' && isSingleLink(data.raw) && encoder.encode(data.raw).length === data.bytes
 }
@@ -66,108 +71,129 @@ export function outcome(res: Core.Drive115Response<Api.OfflineApi.Res.OfflineAdd
 
 export function registerRevocation() {
   void GM.deleteValue('magnet.pair.v1')
+  void GM.deleteValue('magnet.authorization.v2')
   GM_registerMenuCommand('撤销 115Master Magnet Helper 授权', async () => {
-    await GM.setValue(grantKey, null)
-    status('已撤销 115Master Magnet Helper 授权。')
+    try {
+      await revoke()
+      toast().success('已撤销 115Master Magnet Helper 授权')
+    }
+    catch {
+      toast().error('撤销失败，请重试')
+    }
   })
 }
 
-async function consume(data: Permit, signal: AbortSignal) {
+async function consume(data: Permit, signal: AbortSignal, submitting: () => void): Promise<Receipt> {
   const live = () => !signal.aborted && ready() && isFresh(data.expires)
   const digest = await crypto.subtle.digest('SHA-256', encoder.encode(data.raw))
   const key = `magnet.sent.${btoa(String.fromCharCode(...new Uint8Array(digest)))}`
   // 串行核验授权和占用任务，第二个标签不能同时弹窗或提交。
   return navigator.locks.request(grantKey, { ifAvailable: true }, async (lock) => {
     if (!lock)
-      return '正在处理其他请求，请勿重复添加。'
+      return 'busy'
     const previous = await GM.getValue<number>(key, 0)
     if (previous === -1)
-      return unknown
+      return 'unknown'
     if (previous > Date.now())
-      return '刚刚已处理该链接，请先核对任务。'
+      return 'duplicate'
     let grant = await getGrant()
+    if (data.direct && (!grant || !Number.isFinite(grant.since) || grant.since > data.expires - lifetime)) {
+      if (!grant)
+        await GM.setValue(directKey, false)
+      return 'revoked'
+    }
+    if (!data.direct && grant)
+      return 'expired'
     const uid = await account()
     if (!uid)
-      return login
+      return 'login'
     if (grant && (!isId(grant.id) || grant.uid !== uid)) {
-      await GM.setValue(grantKey, null)
-      return '登录账号有变，已取消授权。请核对后重新发起。'
+      await revoke()
+      return 'account'
     }
     const folder = await destination()
     if (!folder)
-      return directory
+      return 'directory'
     if (!live() || (await getGrant())?.id !== grant?.id)
-      return expired
+      return 'expired'
     if (grant && grant.cid !== folder.file_id) {
-      await GM.setValue(grantKey, null)
-      return '默认目录已更改，已取消授权。请核对后重新发起。'
+      await revoke()
+      return 'changed'
     }
     if (!grant) {
       if (!await authorize(data, uid, folder.file_name, signal))
-        return
+        return signal.aborted ? 'expired' : 'cancelled'
       if (!live() || await getGrant())
-        return expired
+        return 'expired'
       const current = await destination()
       if (current?.file_id !== folder.file_id || current.file_name !== folder.file_name)
-        return directory
+        return 'directory'
     }
     if (await account() !== uid) {
       if (grant && (await getGrant())?.id === grant.id)
-        await GM.setValue(grantKey, null)
-      return '登录账号有变，请核对后重新发起。'
+        await revoke()
+      return 'account'
     }
     if (!live() || (await getGrant())?.id !== grant?.id)
-      return expired
+      return 'expired'
     if (!grant) {
-      grant = { uid, cid: folder.file_id, id: randomId() }
+      grant = { uid, cid: folder.file_id, id: randomId(), since: Date.now() }
       await GM.setValue(grantKey, grant)
+      try {
+        await GM.setValue(directKey, true)
+      }
+      catch {
+        await revoke()
+        return 'unavailable'
+      }
     }
-    const label = `账号 ${uid} · ${folder.file_name}\n`
     await GM.setValue(key, -1)
     if ((await getGrant())?.id !== grant.id || !live()) {
       await GM.deleteValue(key)
-      return expired
+      return 'expired'
     }
-    const close = status('已交接，正在提交离线任务…')
+    submitting()
     try {
       const fields = offlineFields([data.raw], grant.cid)
       const res = await addOfflineUrls(request, fields).then(read<Api.OfflineApi.Res.OfflineAddUrls>)
       const after = await account()
       if (after !== uid) {
         if ((await getGrant())?.id === grant.id)
-          await GM.setValue(grantKey, null)
-        return label + unknown
+          await revoke()
+        return 'unknown'
       }
       const result = outcome(res)
       if (result === 'unknown')
-        return label + unknown
+        return 'unknown'
       if (result === 'rejected') {
         await GM.deleteValue(key)
-        return `${label}添加被拒绝：${res.message || res.result?.[0]?.error_msg || '请检查链接及离线配额'}`
+        return 'rejected'
       }
       await GM.setValue(key, Date.now() + lifetime)
       document.dispatchEvent(new Event('115master:offline-changed'))
-      return `${label}已受理 1 个离线任务，下载进度请查看任务列表。`
+      return 'accepted'
     }
     catch {
-      return label + unknown
-    }
-    finally {
-      close()
+      return 'unknown'
     }
   })
 }
 
-export async function receive(data: Permit, id: string) {
+export async function receive(data: Permit, id: string, submitting = () => {}): Promise<Receipt> {
   if (!ready() || !navigator.locks || !validPermit(data, id))
-    return status(expired)
+    return 'expired'
   const controller = new AbortController()
   for (const type of ['pagehide', 'popstate', 'hashchange'])
     window.addEventListener(type, () => controller.abort(), { signal: controller.signal })
   const timer = setTimeout(() => controller.abort(), data.expires - Date.now())
-  const result = await consume(data, controller.signal).catch(() => unknown)
-  clearTimeout(timer)
-  if (ready() && (result || controller.signal.aborted))
-    status(result ?? expired)
-  controller.abort()
+  try {
+    return await consume(data, controller.signal, submitting)
+  }
+  catch {
+    return 'unknown'
+  }
+  finally {
+    clearTimeout(timer)
+    controller.abort()
+  }
 }

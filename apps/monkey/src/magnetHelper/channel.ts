@@ -1,7 +1,7 @@
 export const landing = 'https://115.com/web/lixian/master/#/drive/0'
 export const origin115 = 'https://115.com'
 export const lifetime = 30000
-export const version = 2
+export const version = 3
 export const encoder = new TextEncoder()
 
 export function randomId() {
@@ -19,6 +19,7 @@ export function isolatedManager(handler: string, release: string) {
 }
 
 export interface Permit {
+  direct: boolean
   id: string
   expires: number
   raw: string
@@ -32,17 +33,7 @@ export function isFresh(expires: number, now = Date.now()) {
   return Number.isSafeInteger(expires) && now < expires && expires <= now + lifetime
 }
 
-export function status(text: string) {
-  const card = document.createElement('div')
-  card.setAttribute('role', 'status')
-  card.style.cssText = 'position:fixed;inset:18px 0 auto;margin:auto;width:max-content;max-width:85vw;z-index:var(--ui-z-toast,2147483647);padding:14px 18px;border-radius:14px;background:#202938;color:white;box-shadow:0 8px 32px #1113;font:14px/1.65 system-ui;white-space:pre-line;overflow-wrap:anywhere'
-  card.textContent = text
-  document.documentElement.append(card)
-  const timeout = setTimeout(() => card.remove(), 15000)
-  function close() {
-    clearTimeout(timeout)
-    card.remove()
-  }
-  card.onclick = close
-  return close
-}
+export const directKey = 'magnet.direct.v3'
+export const probeEvent = '115master:magnet-probe'
+export const stateEvent = '115master:magnet-state'
+export const masterPath = new URL(landing).pathname
