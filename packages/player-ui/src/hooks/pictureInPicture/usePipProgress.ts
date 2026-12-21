@@ -6,7 +6,7 @@ function clampProgress(value: number) {
 }
 
 export function usePipProgress(wake: () => void) {
-  const { playerCore, logger } = usePlayerContext()
+  const { playerCore, logger, source } = usePlayerContext()
   const drag = shallowRef<{ pointerId: number, progress: number } | null>(null)
   const dragging = computed(() => drag.value !== null)
   const duration = computed(() => {
@@ -50,8 +50,8 @@ export function usePipProgress(wake: () => void) {
     if (drag.value?.pointerId !== event.pointerId)
       return
     const target = progressAt(event.currentTarget as HTMLElement, event.clientX) * duration.value
-    drag.value = null
     seek(target)
+    drag.value = null
     wake()
   }
 
@@ -76,9 +76,18 @@ export function usePipProgress(wake: () => void) {
     seek(targets[event.key])
   }
 
+  watch(dragging, (active, _, onCleanup) => {
+    if (!active)
+      return
+    source.scrubbing.value = true
+    onCleanup(() => {
+      source.scrubbing.value = false
+    })
+  }, { flush: 'sync' })
+
   watch(playerCore, () => {
     drag.value = null
-  })
+  }, { flush: 'sync' })
 
   return {
     dragging,

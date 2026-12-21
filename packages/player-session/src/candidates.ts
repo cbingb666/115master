@@ -78,22 +78,24 @@ export function getPlayerCandidates(
   return candidates
 }
 
-export function bufferingCandidates(support: DriverSupport, candidates: PlayerCandidate[], index: number, sources: VideoSource[]) {
-  const current = candidates[index]!
-  const tried = candidates.slice(0, index + 1)
-  const same = candidates[index + 1]
-  const result = [...tried]
-  if (index === 0 && same?.source.url === current.source.url)
-    result.push(same)
+export type BufferingStep = { kind: 'same-source' } | { kind: 'lower-quality', candidates: PlayerCandidate[] }
 
-  const lower = sources.filter(source => source.type === 'hls' && source.quality < current.source.quality)
+export function bufferingSteps(support: DriverSupport, candidates: PlayerCandidate[], index: number, sources: VideoSource[]) {
+  const current = candidates[index]!
+  const steps: BufferingStep[] = []
+  if (index === 0 && candidates[1]?.source.url === current.source.url)
+    steps.push({ kind: 'same-source' })
+
+  const tried = new Set(candidates.slice(0, index + 1).map(item => item.source.url))
+  const lower = sources.filter(source => source.type === 'hls' && source.quality < current.source.quality && !tried.has(source.url))
     .sort((a, b) => b.quality - a.quality)
   for (const source of [lower[0], lower[lower.length - 1]]) {
-    if (!source || result.some(item => item.source.url === source.url))
+    if (!source || tried.has(source.url))
       continue
-    const candidate = getPlayerCandidates(support, source, undefined)[0]
-    if (candidate)
-      result.push(candidate)
+    tried.add(source.url)
+    const cores = getPlayerCandidates(support, source, undefined)
+    if (cores.length)
+      steps.push({ kind: 'lower-quality', candidates: cores })
   }
-  return result
+  return steps
 }

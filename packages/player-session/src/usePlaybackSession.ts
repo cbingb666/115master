@@ -1,7 +1,7 @@
 import type { Logger } from '@115master/shared'
 import type { WildcardHandler } from 'mitt'
 import type { Ref, ShallowRef } from 'vue'
-import type { DriverSupport, PlayerCandidate } from './candidates.js'
+import type { BufferingStep, DriverSupport, PlayerCandidate } from './candidates.js'
 import type { PreferredPlayerCore } from './coreType.js'
 import type { ActivePlayerCore } from './coreView.js'
 import type { DriverEnvironment, PlayerCoreAdapter } from './driver.js'
@@ -10,7 +10,7 @@ import type { VideoSource } from './videoSource.js'
 import { syncRef, useDebounceFn } from '@vueuse/core'
 import { computed, effectScope, nextTick, onScopeDispose, shallowReactive, shallowRef, watch } from 'vue'
 import { observeBuffering } from './buffering.js'
-import { bufferingCandidates, getPlayerCandidates } from './candidates.js'
+import { bufferingSteps, getPlayerCandidates } from './candidates.js'
 import { PlayerCoreType } from './coreType.js'
 import { createCoreView } from './coreView.js'
 import { VIDEO_CATCH_ERROES } from './driver.js'
@@ -167,12 +167,13 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
     core?: CoreBinding
     loaded: boolean
     failed: boolean
-    buffering?: Error
+    buffering?: { cause: Error, remaining: BufferingStep[] }
     fallback?: Promise<void>
   }
   let activeAttempt: Attempt | undefined
   const isInterrupt = shallowRef(false)
   const isSwitching = shallowRef(false)
+  const scrubbing = shallowRef(false)
 
   function nextRequest() {
     fallbackWait?.finish()
@@ -272,26 +273,26 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
     const monitor = scope.run(() => observeBuffering({
       adapter,
       enabled: options.preferences.autoSwitchOnBuffering,
+      scrubbing,
       signal: controller.signal,
       host: options.playerElement,
       play: attempt.paused === undefined ? autoPlay.value : !attempt.paused,
       startTime: attempt.lastTime,
       recovering: !!attempt.buffering,
-      onProgress() {
+      endRecovery() {
         attempt.buffering = undefined
       },
       onTimeout(position) {
         if (!isActive(attempt))
           return
-        if (!attempt.buffering) {
-          attempt.candidates = bufferingCandidates(options.support, attempt.candidates, attempt.index, list.value)
-          attempt.fallbackSources = undefined
-          attempt.buffering = new Error('视频缓冲超时，请重试')
+        attempt.buffering ??= {
+          cause: new Error('视频缓冲超时，请重试'),
+          remaining: bufferingSteps(options.support, attempt.candidates, attempt.index, list.value),
         }
         attempt.loaded = false
         attempt.lastTime = position
         attempt.paused = false
-        void failAttempt(attempt, attempt.buffering)
+        void failAttempt(attempt, attempt.buffering.cause)
       },
     }))!
     const view = createCoreView({
@@ -431,12 +432,17 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
       return Promise.resolve()
 
     const core = attempt.core?.view
-    const timedOut = !!attempt.buffering && error === attempt.buffering
-    const retryMp4 = !attempt.buffering && core?.type === PlayerCoreType.Mp4 && !attempt.reducedMp4Buffer && isMp4BufferFull(error)
-    const nextIndex = retryMp4 ? attempt.index : attempt.index + 1
-    const { candidates } = attempt
+    const source = attempt.candidates[attempt.index]!.source
+    const recoveringHls = source.type === 'hls' ? attempt.buffering : undefined
+    const exhaustedHls = recoveringHls && attempt.candidates[attempt.index + 1]?.source.url !== source.url
+    const buffering = attempt.buffering?.cause === error || exhaustedHls ? attempt.buffering : undefined
+    const retryMp4 = core?.type === PlayerCoreType.Mp4 && !attempt.reducedMp4Buffer && isMp4BufferFull(error)
+    const next = buffering?.remaining.shift()
+    const lower = next?.kind === 'lower-quality'
+    const candidates = lower ? next.candidates : attempt.candidates
+    const nextIndex = lower ? 0 : retryMp4 ? attempt.index : attempt.index + 1
     const target = selection
-    const alternate = nextIndex >= candidates.length ? attempt.fallbackSources : undefined
+    const alternate = !buffering && nextIndex >= candidates.length ? attempt.fallbackSources : undefined
     function extendCandidates() {
       if (alternate?.sources && target) {
         appendAlternateCandidates(candidates, target, attempt.preferredCore, alternate.sources)
@@ -462,7 +468,7 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
     attempt.failed = true
     attempt.core?.controller.abort()
     let reason: RecoveryReason = 'playback-failed'
-    if (timedOut)
+    if (buffering)
       reason = 'buffering'
     else if (retryMp4)
       reason = 'buffer-full'
@@ -475,12 +481,16 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
       ? core?.paused ?? true
       : attempt.paused ?? !options.preferences.autoPlay.value)
     async function recover() {
-      if (nextIndex >= candidates.length) {
+      if ((buffering && !next) || nextIndex >= candidates.length) {
         feedback.value = { kind: 'fatal', cause: error ?? new Error('当前视频无法播放') }
         if (attempt.core)
           attempt.core.adapter.isLoading.value = false
-        if (timedOut)
+        if (buffering) {
+          attempt.lastTime = lastTime
+          attempt.paused = paused
+          attempt.loaded = false
           await transition(attempt.request).catch(cause => logger.error('销毁播放器失败', cause))
+        }
         return
       }
       feedback.value = { kind: 'switching', reason, cause: error }
@@ -490,13 +500,13 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
         mediaId: attempt.mediaId,
         candidates,
         preferredCore: attempt.preferredCore,
-        fallbackSources: attempt.fallbackSources,
+        fallbackSources: lower ? undefined : attempt.fallbackSources,
         index: nextIndex,
         lastTime,
         paused,
         expectVideoTrack: attempt.expectVideoTrack,
         reducedMp4Buffer: retryMp4,
-        buffering: attempt.buffering,
+        buffering: buffering ?? recoveringHls,
         loaded: false,
         failed: false,
       })
@@ -925,6 +935,7 @@ export function usePlaybackSession<T extends PlayerCoreAdapter>(options: Playbac
     resumeSource,
     isInterrupt,
     isSwitching,
+    scrubbing,
     switchPlayerCore,
   }
 }

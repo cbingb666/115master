@@ -168,7 +168,11 @@ it('回退后用户暂停再报错时保持暂停', async () => {
   await session.playerCore.value!.pause()
   drivers[1].events.emit(EVENTS.ERROR, new Error('解码失败'))
   await advance(0)
-  expect(drivers[2].adapter.load).toHaveBeenCalledWith(hls.url, 5, false)
+  expect(drivers[2].adapter.type).toBe(PlayerCoreType.Native)
+  expect(drivers[2].adapter.load).toHaveBeenCalledWith(original.url, 5, false)
+  drivers[2].events.emit(EVENTS.ERROR, new Error('原生解码失败'))
+  await advance(0)
+  expect(drivers[3].adapter.load).toHaveBeenCalledWith(hls.url, 5, false)
 })
 
 it('跳回较早位置后旧时钟未动，重试从新目标恢复', async () => {
@@ -223,4 +227,45 @@ it('小窗拖动期间不切换，松手从最后的目标开始重新计时', a
   expect(drivers).toHaveLength(1)
   await advance(1)
   expect(drivers[1].adapter.load).toHaveBeenCalledWith(original.url, 3, true)
+})
+
+it('超时切入较低画质后明确错误只尝试同档剩余内核', async () => {
+  const { drivers, session, preferences } = setup({ autoPlay: true, sources: [original, hls], support: { nativeHls: true } })
+  await advance(23000)
+  preferences.autoSwitchOnBuffering.value = false
+  drivers[2].events.emit(EVENTS.ERROR, new Error('转码解码失败'))
+  await advance(0)
+  expect(drivers[3].adapter.type).toBe(PlayerCoreType.Native)
+  expect(drivers[3].adapter.load).toHaveBeenCalledWith(hls.url, 5, true)
+  drivers[3].events.emit(EVENTS.ERROR, new Error('原生转码失败'))
+  await advance(0)
+  expect(drivers).toHaveLength(4)
+  expect(session.canRetry.value).toBe(true)
+})
+
+it('同源超时后仍保留迟到的后备源供明确错误使用', async () => {
+  const fallback = deferred<typeof hls[]>()
+  const { drivers, preferences } = setup({ autoPlay: true, sources: [original], fallbackSources: fallback.promise })
+  await advance(15000)
+  preferences.autoSwitchOnBuffering.value = false
+  drivers[1].events.emit(EVENTS.ERROR, new Error('解码失败'))
+  await advance(0)
+  drivers[2].events.emit(EVENTS.ERROR, new Error('原生解码失败'))
+  fallback.resolve([hls])
+  await advance(0)
+  expect(drivers[3].adapter.load).toHaveBeenCalledWith(hls.url, 5, true)
+})
+
+it('最低档 HLS 超时换核后立即失败不反向升画质，保留重试目标', async () => {
+  const { drivers, session } = setup({ autoPlay: true, sources: [low, original], quality: low.quality, support: { nativeHls: true } })
+  await advance(0)
+  await session.playerCore.value!.seek(12)
+  await advance(10000)
+  expect(drivers[1].adapter.load).toHaveBeenCalledWith(low.url, 12, true)
+  drivers[1].events.emit(EVENTS.ERROR, new Error('原生 HLS 不可用'))
+  await advance(0)
+  expect(drivers).toHaveLength(2)
+  expect(session.canRetry.value).toBe(true)
+  await session.retry()
+  expect(drivers[2].adapter.load).toHaveBeenCalledWith(low.url, 12, true)
 })

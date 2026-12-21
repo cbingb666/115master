@@ -27,12 +27,13 @@ function bufferedEnd(adapter: PlayerCoreAdapter, time: number) {
 interface BufferingOptions {
   adapter: PlayerCoreAdapter
   enabled?: Readonly<Ref<boolean>>
+  scrubbing: Readonly<Ref<boolean>>
   host: Readonly<Ref<HTMLElement | null>>
   signal: AbortSignal
   play: boolean
   startTime: number
   recovering: boolean
-  onProgress: () => void
+  endRecovery: () => void
   onTimeout: (position: number) => void
 }
 
@@ -70,10 +71,9 @@ export function observeBuffering(options: BufferingOptions) {
     state.observed = time
     if (!adapter.paused.value && moved && time > state.position + 0.01) {
       started = true
-      recovering = false
+      endRecovery()
       target = undefined
       observation = begin(now)
-      options.onProgress()
       return
     }
     const buffered = bufferedEnd(adapter, state.position)
@@ -91,10 +91,22 @@ export function observeBuffering(options: BufferingOptions) {
     playing.value = value
   }
 
+  function endRecovery() {
+    if (recovering) {
+      recovering = false
+      options.endRecovery()
+    }
+  }
+
   watch(adapter.paused, paused => setPlaying(!paused), { flush: 'sync' })
-  const stop = watch(() => enabled?.value && playing.value && adapter.manualStart.value === 'none'
-    && !(adapter.paused.value && adapter.isSuspended.value), (active, _, onCleanup) => {
-    if (!active)
+  const stop = watch([
+    () => enabled?.value,
+    () => !options.scrubbing.value && playing.value && adapter.manualStart.value === 'none'
+      && !(adapter.paused.value && adapter.isSuspended.value),
+  ], ([allowed, active], _, onCleanup) => {
+    if (!allowed)
+      endRecovery()
+    if (!allowed || !active)
       return
     observation = begin(performance.now())
     const timer = setInterval(sample, 500)
