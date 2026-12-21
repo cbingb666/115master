@@ -81,3 +81,24 @@ it('站点授权失效只撤销该站，旧请求不能撤销新会话', () => {
   old.invalidate?.(store.available[1]!.origin)
   expect(store.permission.preferences.sites).toHaveLength(1)
 })
+
+it('默认先查 JavBus，旧版双站默认顺序迁移后仍可手动改回 JavDB 优先', () => {
+  const store = useGallerySettings()
+  const names = () => store.permission.preferences.sites.map(site => site.name)
+  const key = '115Master_gallery_101'
+  const sites = [...store.available].sort((a, b) => b.name.localeCompare(a.name))
+  const draft = { nfo: true, online: true, sites }
+  store.apply(draft, store.permission.revision)
+  const { policy } = JSON.parse(localStorage.getItem(key)!)
+  localStorage.setItem(key, JSON.stringify({ policy, preferences: draft }))
+  window.dispatchEvent(new StorageEvent('storage', { key }))
+  expect(names()).toEqual(['JavBus', 'JavDB'])
+  expect(store.available.map(site => site.name)).toEqual(names())
+  expect(store.permission.preferences.nfo).toBe(true)
+  store.apply(draft, store.permission.revision)
+  window.dispatchEvent(new StorageEvent('storage', { key }))
+  expect(names()).toEqual(['JavDB', 'JavBus'])
+  localStorage.setItem(key, JSON.stringify({ policy, preferences: { ...draft, sites: sites.slice(0, 1) } }))
+  window.dispatchEvent(new StorageEvent('storage', { key }))
+  expect(names()).toEqual(['JavDB'])
+})

@@ -434,3 +434,41 @@ it('主动暂停时跨过共享目录等待，后续请求等恢复，撤权时�
   await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
   expect(two.read).not.toHaveBeenCalled()
 })
+
+const busPage = `<div class="container"><h3>ABC-123 远星</h3>
+<div class="movie"><div class="info"><span class="header">識別碼:</span><span>ABC-123</span></div></div></div>`
+
+it('javBus 编号命中但没有剧照也不查 JavDB，重复解析复用结果', async () => {
+  const { source, read, ctx } = setup({ online: true, sites: [bus, db] })
+  read.mockResolvedValueOnce(response(busPage))
+  const result = await source.resolve(video, ctx)
+  expect(result.meta.movie).toMatchObject({ source: 'JavBus', title: '远星' })
+  expect((await source.resolve(video, ctx)).confirmed).toBe(true)
+  expect(read.mock.calls.map(([req]) => req.url)).toEqual(['https://bus.example.test/ABC-123'])
+})
+
+it.each([404, 200])('javBus 明确未收录（%i）后才顺序查询 JavDB', async (status) => {
+  const { source, read, ctx } = setup({ online: true, sites: [bus, db] })
+  read.mockResolvedValueOnce({ ...response('<div class="error-page"></div>'), status })
+    .mockResolvedValueOnce(search(hit))
+    .mockResolvedValueOnce(detail([]))
+  expect((await source.resolve(video, ctx)).meta.movie?.source).toBe('JavDB')
+  expect(read.mock.calls.map(([req]) => req.url)).toEqual([
+    'https://bus.example.test/ABC-123',
+    'https://db.example.test/search?q=ABC-123',
+    'https://db.example.test/v/demo',
+  ])
+})
+
+it('javBus 编号冲突及限流均不换站，冷却期间其他行也不发请求', async () => {
+  vi.useFakeTimers()
+  const { source, read, ctx } = setup({ online: true, sites: [bus, db] })
+  read.mockResolvedValueOnce(response(busPage.replaceAll('ABC-123', 'DEF-456')))
+    .mockRejectedValueOnce({ status: 429, retryAfter: '60' })
+  expect((await source.resolve(video, ctx)).meta.status).toBe('ambiguous')
+  const retryAt = Date.now() + 60000
+  expect((await source.resolve(other, ctx)).meta.retryAt).toBe(retryAt)
+  await vi.advanceTimersByTimeAsync(59999)
+  expect((await source.resolve(file('3', 'GHI-789.mp4'), ctx)).meta.retryAt).toBe(retryAt)
+  expect(read).toHaveBeenCalledTimes(2)
+})
