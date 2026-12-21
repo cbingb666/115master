@@ -72,12 +72,9 @@ pnpm analyze          # 构建分析
 
 ### CI 检查
 
-- PR 运行 lint、类型检查、单测和生产构建。
-- 推送到 `main` 时，额外运行 UI Storybook 的全部浏览器测试。
-- 手动运行完整 CI 时，在 PR 检查的基础上运行 UI Storybook 的全部浏览器测试和构建。
-- 日常 CI 对仅修改 `README.md`、`CHANGELOG.md`（含各级子目录）或 `docs/` 下 Markdown 的变更保留 Changes 和 Lint（含 CI 脚本测试）。`main` 还保留 Storybook Tests 状态汇总。`AGENTS.md` 变更或无法确定比较基线时执行常规检查。
-
-详细配置见 [CI 工作流](.github/workflows/ci.yml)。
+- **PR Preview**（[`.github/workflows/pr-preview.yml`](.github/workflows/pr-preview.yml)）：改动影响 `@115master/monkey` 或其上游 workspace 依赖时独立极速构建 PR 测试包并上传 Artifact，不等待全仓 CI 与单测；完成后由 **PR Build Comment** 上传 R2 并在 PR 中发布安装链接。
+- **Blocking CI**（[`.github/workflows/blocking-ci.yml`](.github/workflows/blocking-ci.yml)）：PR 阻塞门禁。纯文档与发版说明（`README.md`、`CHANGELOG.md`、`docs/**`、`.changeset/**`、`apps/monkey/release-notes/**`、`.github/ISSUE_TEMPLATE/**`、`CONTRIBUTING.md`、`AGENTS.md`、`CLAUDE.md`）走快通，仅检查变更文档；代码改动按受影响范围运行 Lint、Type Check、Build 与 `packages/*` 单测，根配置或 CI 变更自动回退全量。`@115master/monkey` 单测在 Draft PR 期仅运行变更相关用例（`--changed`），转 Ready 后以 4 分片并行跑全量；`video-beauty` 回归与 `verify:cdn` 仅在命中相关路径时触发。
+- **Postmerge CI**（[`.github/workflows/postmerge-ci.yml`](.github/workflows/postmerge-ci.yml)）：合入 `main` 后执行全量兜底，涵盖全仓 Lint、Type Check、Build（含 `build:cdn` 与 `cdn-vendor.sh --check`）、`packages/*` 与 `apps/monkey` 4 分片全量单测、`video-beauty` 回归、`verify:cdn` 与 UI Storybook 全部浏览器测试，同时保留 `workflow_dispatch` 触发 `Storybook Build`；`Build` 成功后自动触发 **Preview Release** 发布滚动预览版。
 
 ## 版本管理
 
@@ -139,13 +136,13 @@ Fork 仓库并在新分支上完成开发。新增功能或修复问题时，由
 
 ### 下载 PR 测试包
 
-创建或更新 PR 后，CI 会在普通版构建成功时，通过独立任务 **Upload PR Test Build** 上传完整测试包 ZIP（保留时长遵循仓库 Actions 默认配置，到期自动删除）。该任务复用上游依赖包的 Build Turbo 缓存，并注入 `PR_BUILD_NUMBER`、`PR_BUILD_RUN_NUMBER`、`PR_BUILD_SHA`、`PR_BUILD_BASE_VERSION` 环境变量重新构建 `@115master/monkey`。
+创建或更新 PR 后，若改动影响 `@115master/monkey`（或其上游 workspace 依赖、构建配置），独立工作流 **PR Preview** 会直接复用主干构建缓存，注入 `PR_BUILD_NUMBER`、`PR_BUILD_RUN_NUMBER`、`PR_BUILD_SHA`、`PR_BUILD_BASE_VERSION` 环境变量构建测试包并上传完整测试包 ZIP（保留时长遵循仓库 Actions 默认配置，到期自动删除），无需等待全仓构建或单测结束。
 
-CI 结束后，独立工作流 **PR Build Comment** 会提取测试包中的 `115master.user.js` 并托管到对象存储，在 PR 的 **Conversation** 中维护一条 **PR 测试脚本** 评论，提供安装链接、完整测试包 ZIP、提交信息与 CI 入口；后续构建更新同一条评论，不重复发帖。
+**PR Preview** 结束后，独立工作流 **PR Build Comment** 会提取测试包中的 `115master.user.js` 并托管到对象存储，在 PR 的 **Conversation** 中维护一条 **PR 测试脚本** 评论，提供安装链接、完整测试包 ZIP、提交信息与构建日志入口；后续构建更新同一条评论，不重复发帖。
 
 1. 在 PR 的 **PR 测试脚本** 评论中点击 **安装 115master.user.js**，脚本管理器会直接打开安装或更新确认页。
-2. 需要 `115master.meta.js` 时，可点击评论或 **CI** 任务摘要中的 **下载完整测试包（ZIP）** 链接，或下载名为 `115master-pr-<PR编号>-<构建SHA>` 的产物，解压获取 `115master.user.js` 和 `115master.meta.js`。
+2. 需要 `115master.meta.js` 时，可点击评论或 **PR Preview** 任务摘要中的 **下载完整测试包（ZIP）** 链接，或下载名为 `115master-pr-<PR编号>-<构建SHA>` 的产物，解压获取 `115master.user.js` 和 `115master.meta.js`。
 
-构建 SHA 对应 CI 检出的 PR 合并提交。更新 PR 后，请选择最新运行的产物。测试包在构建成功后即可下载，使用前请检查其他 CI 测试结果。
+构建 SHA 对应工作流检出的 PR 合并提交。更新 PR 后，请选择最新运行的产物。测试包在构建成功后即可下载，使用前请检查 **Blocking CI** 结果。
 
-仅修改 `README.md`、`CHANGELOG.md`（含各级子目录）或 `docs/` 下 Markdown 文档时，CI 会跳过构建，不生成测试包。测试包沿用正式版的 `@name`、`@namespace` 和更新地址，但采用 `X.Y.Z-pr.<PR编号>.<运行号>` 版本号、带 `[PR #<PR编号> · <sha7>]` 前缀的 `@description` 和琥珀色带 `PR` 徽章的脚本图标。
+仅修改纯文档、发版说明或未影响 `@115master/monkey` 的独立包（如 `packages/mcp`）时，**PR Preview** 会跳过构建，不生成测试包。测试包沿用正式版的 `@name`、`@namespace` 和更新地址，但采用 `X.Y.Z-pr.<PR编号>.<运行号>` 版本号、带 `[PR #<PR编号> · <sha7>]` 前缀的 `@description` 和琥珀色带 `PR` 徽章的脚本图标。

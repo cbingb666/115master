@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
+import { readFileSync } from 'node:fs'
 // eslint-disable-next-line test/no-import-node-test -- Keep workflow tests runnable with Node alone.
 import test from 'node:test'
 import { crc32, deflateRawSync } from 'node:zlib'
@@ -411,4 +412,14 @@ test('fails without posting comment or leaking credentials when R2 upload reject
       && !error.message.includes(defaultR2Env.R2_SECRET_ACCESS_KEY),
   )
   assert.equal(state.writes.length, 0)
+})
+
+test('pr-build-comment.yml listens to PR Preview workflow and keeps secrets off pull_request', () => {
+  const workflowsDir = new URL('../workflows/', import.meta.url)
+  const previewWorkflow = readFileSync(new URL('pr-preview.yml', workflowsDir), 'utf8')
+  const commentWorkflow = readFileSync(new URL('pr-build-comment.yml', workflowsDir), 'utf8')
+
+  assert.match(previewWorkflow, /^name:\s*PR Preview\r?$/m)
+  assert.doesNotMatch(previewWorkflow, /R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY|secrets\./)
+  assert.match(commentWorkflow, /workflows:\s*\[PR Preview(?:,\s*CI)?\]/)
 })

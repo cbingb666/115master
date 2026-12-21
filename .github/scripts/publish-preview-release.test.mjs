@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 // eslint-disable-next-line test/no-import-node-test -- Keep workflow tests runnable with Node alone.
@@ -254,12 +254,30 @@ test('shouldPublishFromCiJobs only returns true when Build succeeded', () => {
     { name: 'Changes', conclusion: 'success' },
     { name: 'Lint', conclusion: 'success' },
     { name: 'Build', conclusion: 'skipped' },
+    { name: 'Storybook Tests', conclusion: 'success' },
   ]), false)
   assert.equal(shouldPublishFromCiJobs([
     { name: 'Changes', conclusion: 'success' },
     { name: 'Lint', conclusion: 'success' },
+    { name: 'Type Check', conclusion: 'success' },
     { name: 'Build', conclusion: 'success' },
+    { name: 'Test (packages)', conclusion: 'success' },
+    { name: 'Test (monkey · 1/4)', conclusion: 'success' },
+    { name: 'Video Beauty Regression', conclusion: 'success' },
+    { name: 'Verify CDN', conclusion: 'success' },
+    { name: 'Storybook Tests (ui)', conclusion: 'success' },
+    { name: 'Storybook Tests', conclusion: 'success' },
   ]), true)
+})
+
+test('preview-release.yml listens to Postmerge CI and matches its Build job name', () => {
+  const workflowsDir = new URL('../workflows/', import.meta.url)
+  const previewWorkflow = readFileSync(new URL('preview-release.yml', workflowsDir), 'utf8')
+  const postmergeWorkflow = readFileSync(new URL('postmerge-ci.yml', workflowsDir), 'utf8')
+
+  assert.match(postmergeWorkflow, /^name:\s*Postmerge CI\r?$/m)
+  assert.match(postmergeWorkflow, /^\s+build:\r?\n\s+name:\s*Build\r?$/m)
+  assert.match(previewWorkflow, /workflows:\s*\[Postmerge CI\]/)
 })
 
 test('parsePreviewUserscriptHeader & validatePreviewArtifacts enforce preview metadata contract', () => {

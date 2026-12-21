@@ -1,0 +1,230 @@
+name: Blocking CI
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blocking-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+      full_scope: ${{ steps.changes.outputs.full_scope }}
+      monkey: ${{ steps.changes.outputs.monkey }}
+      packages: ${{ steps.changes.outputs.packages }}
+      video_beauty: ${{ steps.changes.outputs.video_beauty }}
+      cdn: ${{ steps.changes.outputs.cdn }}
+      base_sha: ${{ steps.changes.outputs.base_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node .github/scripts/detect-ci-changes.mjs
+
+  lint:
+    name: Lint
+    needs: changes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          eslint-cache: 'true'
+      - name: Lint Changed Docs
+        if: needs.changes.outputs.code == 'false'
+        env:
+          BASE_SHA: ${{ needs.changes.outputs.base_sha }}
+        run: node scripts/lint-changed.mjs --base "$BASE_SHA" -- --cache-strategy content
+      - name: Lint Workspaces
+        if: needs.changes.outputs.code == 'true'
+        env:
+          FULL_SCOPE: ${{ needs.changes.outputs.full_scope }}
+          TURBO_SCM_BASE: ${{ needs.changes.outputs.base_sha }}
+        run: |
+          if [[ "$FULL_SCOPE" == true || -z "$TURBO_SCM_BASE" ]]; then
+            pnpm exec turbo run lint -- --cache-strategy content
+          else
+            pnpm exec turbo run lint --affected -- --cache-strategy content
+          fi
+      - name: Lint Root & Repo Contracts
+        if: needs.changes.outputs.code == 'true'
+        run: |
+          pnpm exec eslint --cache --cache-location node_modules/.cache/eslint/.eslintcache --cache-strategy content .github README.md package.json turbo.json scripts vitest.shared.ts eslint.config.js pnpm-workspace.yaml CONTRIBUTING.md CLAUDE.md
+          node --test .github/scripts/*.test.mjs
+          node .github/scripts/check-export-boundaries.mjs
+          node .github/scripts/check-test-timing-boundaries.mjs
+
+  type-check:
+    name: Type Check
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Type Check Workspaces
+        env:
+          FULL_SCOPE: ${{ needs.changes.outputs.full_scope }}
+          TURBO_SCM_BASE: ${{ needs.changes.outputs.base_sha }}
+        run: |
+          if [[ "$FULL_SCOPE" == true || -z "$TURBO_SCM_BASE" ]]; then
+            pnpm type-check
+          else
+            pnpm exec turbo run type-check --affected
+          fi
+
+  build:
+    name: Build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Build Workspaces
+        env:
+          FULL_SCOPE: ${{ needs.changes.outputs.full_scope }}
+          TURBO_SCM_BASE: ${{ needs.changes.outputs.base_sha }}
+        run: |
+          if [[ "$FULL_SCOPE" == true || -z "$TURBO_SCM_BASE" ]]; then
+            pnpm build
+          else
+            pnpm exec turbo run build --affected
+          fi
+
+  test-packages:
+    name: Test (packages)
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.packages == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Run Package Unit Tests
+        env:
+          FULL_SCOPE: ${{ needs.changes.outputs.full_scope }}
+          TURBO_SCM_BASE: ${{ needs.changes.outputs.base_sha }}
+        run: |
+          if [[ "$FULL_SCOPE" == true || -z "$TURBO_SCM_BASE" ]]; then
+            pnpm exec turbo run test --filter=!@115master/monkey
+          else
+            pnpm exec turbo run test --affected --filter=!@115master/monkey
+          fi
+
+  test-monkey-changed:
+    name: Test (monkey · changed)
+    needs: changes
+    if: >-
+      needs.changes.outputs.code == 'true'
+      && needs.changes.outputs.monkey == 'true'
+      && github.event_name == 'pull_request'
+      && github.event.pull_request.draft == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          cache-job: build
+      - name: Build Monkey Dependencies
+        run: pnpm exec turbo run build --filter=@115master/monkey^...
+      - name: Run Changed Monkey Unit Tests
+        env:
+          BASE_SHA: ${{ needs.changes.outputs.base_sha }}
+        run: pnpm --filter @115master/monkey exec vitest run --project=unit --changed="$BASE_SHA" --passWithNoTests
+
+  test-monkey:
+    name: Test (monkey · ${{ matrix.shard }}/4)
+    needs: changes
+    if: >-
+      needs.changes.outputs.code == 'true'
+      && needs.changes.outputs.monkey == 'true'
+      && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          cache-job: build
+          cache: monkey-shard-${{ matrix.shard }}
+      - name: Build Monkey Dependencies
+        run: pnpm exec turbo run build --filter=@115master/monkey^...
+      - name: Run Monkey Unit Tests (Shard ${{ matrix.shard }}/4)
+        run: pnpm --filter @115master/monkey exec vitest run --project=unit --shard=${{ matrix.shard }}/4
+
+  video-beauty:
+    name: Video Beauty Regression
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.video_beauty == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: setup
+        uses: ./.github/actions/setup
+        with:
+          cache-job: build
+          playwright-cache: chromium-shell
+      - name: Install Playwright Chromium Shell
+        if: steps.setup.outputs.playwright-cache-hit != 'true'
+        run: pnpm --filter @115master/monkey exec playwright install --with-deps --only-shell chromium
+      - name: Install Playwright System Dependencies
+        if: steps.setup.outputs.playwright-cache-hit == 'true'
+        run: pnpm --filter @115master/monkey exec playwright install-deps chromium
+      - name: Test video beauty display color
+        run: node apps/monkey/dev/fixtures/video-beauty/regress-display.mjs
+      - name: Test video skin smoothing
+        run: node apps/monkey/dev/fixtures/video-beauty/regress-smoothing.mjs
+      - name: Test video color grading and sharpness
+        run: node apps/monkey/dev/fixtures/video-beauty/regress-color.mjs
+
+  verify-cdn:
+    name: Verify CDN
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.cdn == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: setup
+        uses: ./.github/actions/setup
+        with:
+          cache-job: build
+          playwright-cache: chromium-shell
+      - name: Build Userscript and CDN Vendor Bundle
+        run: |
+          pnpm exec turbo run build --filter=@115master/monkey...
+          pnpm --filter @115master/monkey build:cdn
+          bash .github/scripts/cdn-vendor.sh --check
+      - name: Install Playwright Chromium Shell
+        if: steps.setup.outputs.playwright-cache-hit != 'true'
+        run: pnpm --filter @115master/monkey exec playwright install --with-deps --only-shell chromium
+      - name: Install Playwright System Dependencies
+        if: steps.setup.outputs.playwright-cache-hit == 'true'
+        run: pnpm --filter @115master/monkey exec playwright install-deps chromium
+      - name: Verify CDN userscript runtime
+        run: pnpm --filter @115master/monkey verify:cdn

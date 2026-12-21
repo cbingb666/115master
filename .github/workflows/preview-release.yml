@@ -2,7 +2,7 @@ name: Preview Release
 
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [Postmerge CI]
     types: [completed]
   workflow_dispatch:
     inputs:

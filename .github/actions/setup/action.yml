@@ -1,5 +1,5 @@
 name: Setup Environment
-description: Checkout, setup pnpm & Node.js, install dependencies
+description: Setup pnpm & Node.js, install dependencies, and restore shared Turbo / ESLint / Playwright caches
 
 inputs:
   cache:
@@ -8,6 +8,17 @@ inputs:
   cache-job:
     description: Job namespace for reusing another job's Turbo cache
     default: ''
+  eslint-cache:
+    description: Restore and save ESLint cache across workspaces
+    default: 'false'
+  playwright-cache:
+    description: Playwright browser cache profile ('' | 'chromium-shell' | 'chromium')
+    default: ''
+
+outputs:
+  playwright-cache-hit:
+    description: Whether Playwright browser cache was restored
+    value: ${{ steps.playwright-cache.outputs.cache-hit || 'false' }}
 
 runs:
   using: composite
@@ -19,9 +30,29 @@ runs:
         cache: pnpm
     - run: pnpm install --frozen-lockfile
       shell: bash
-    - uses: actions/cache@v4
+    - name: Cache Turbo
+      uses: actions/cache@v4
       with:
         path: .turbo
-        key: ${{ runner.os }}-${{ runner.arch }}-node24-turbo-v1-${{ github.workflow }}-${{ inputs.cache-job || github.job }}-${{ inputs.cache }}-${{ github.event_name }}-${{ github.sha }}
+        key: ${{ runner.os }}-${{ runner.arch }}-node24-turbo-v2-${{ inputs.cache-job || github.job }}-${{ inputs.cache }}-${{ github.sha }}
         restore-keys: |
-          ${{ runner.os }}-${{ runner.arch }}-node24-turbo-v1-${{ github.workflow }}-${{ inputs.cache-job || github.job }}-${{ inputs.cache }}-${{ github.event_name }}-
+          ${{ runner.os }}-${{ runner.arch }}-node24-turbo-v2-${{ inputs.cache-job || github.job }}-${{ inputs.cache }}-
+          ${{ runner.os }}-${{ runner.arch }}-node24-turbo-v2-build-default-
+    - name: Cache ESLint
+      if: inputs.eslint-cache == 'true'
+      uses: actions/cache@v4
+      with:
+        path: |
+          node_modules/.cache/eslint
+          apps/*/node_modules/.cache/eslint
+          packages/*/node_modules/.cache/eslint
+        key: ${{ runner.os }}-${{ runner.arch }}-node24-eslint-v1-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.js', 'packages/eslint-config/**') }}-${{ github.sha }}
+        restore-keys: |
+          ${{ runner.os }}-${{ runner.arch }}-node24-eslint-v1-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.js', 'packages/eslint-config/**') }}-
+    - name: Cache Playwright Browsers
+      id: playwright-cache
+      if: inputs.playwright-cache != ''
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ runner.os }}-${{ runner.arch }}-playwright-v1-${{ inputs.playwright-cache }}-${{ hashFiles('pnpm-lock.yaml') }}

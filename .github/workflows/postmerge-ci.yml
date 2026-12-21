@@ -1,0 +1,189 @@
+name: Postmerge CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: postmerge-ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.before }}
+        run: node .github/scripts/detect-ci-changes.mjs
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          eslint-cache: 'true'
+      - run: pnpm exec turbo run lint -- --cache-strategy content
+      - run: pnpm exec eslint --cache --cache-location node_modules/.cache/eslint/.eslintcache --cache-strategy content .github README.md package.json turbo.json scripts vitest.shared.ts eslint.config.js pnpm-workspace.yaml CONTRIBUTING.md CLAUDE.md
+      - run: node --test .github/scripts/*.test.mjs
+      - run: node .github/scripts/check-export-boundaries.mjs
+      - run: node .github/scripts/check-test-timing-boundaries.mjs
+
+  type-check:
+    name: Type Check
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pnpm type-check
+
+  build:
+    name: Build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pnpm build
+      - run: pnpm --filter @115master/monkey build:cdn
+      - run: bash .github/scripts/cdn-vendor.sh --check
+
+  test-packages:
+    name: Test (packages)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pnpm exec turbo run test --filter=!@115master/monkey
+
+  test-monkey:
+    name: Test (monkey · ${{ matrix.shard }}/4)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          cache-job: build
+          cache: monkey-shard-${{ matrix.shard }}
+      - run: pnpm exec turbo run build --filter=@115master/monkey^...
+      - run: pnpm --filter @115master/monkey exec vitest run --project=unit --shard=${{ matrix.shard }}/4
+
+  video-beauty:
+    name: Video Beauty Regression
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: setup
+        uses: ./.github/actions/setup
+        with:
+          cache-job: build
+          playwright-cache: chromium-shell
+      - name: Install Playwright Chromium Shell
+        if: steps.setup.outputs.playwright-cache-hit != 'true'
+        run: pnpm --filter @115master/monkey exec playwright install --with-deps --only-shell chromium
+      - name: Install Playwright System Dependencies
+        if: steps.setup.outputs.playwright-cache-hit == 'true'
+        run: pnpm --filter @115master/monkey exec playwright install-deps chromium
+      - name: Test video beauty display color
+        run: node apps/monkey/dev/fixtures/video-beauty/regress-display.mjs
+      - name: Test video skin smoothing
+        run: node apps/monkey/dev/fixtures/video-beauty/regress-smoothing.mjs
+      - name: Test video color grading and sharpness
+        run: node apps/monkey/dev/fixtures/video-beauty/regress-color.mjs
+
+  verify-cdn:
+    name: Verify CDN
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: setup
+        uses: ./.github/actions/setup
+        with:
+          cache-job: build
+          playwright-cache: chromium-shell
+      - name: Build CDN Userscript
+        run: |
+          pnpm exec turbo run build --filter=@115master/monkey^...
+          pnpm --filter @115master/monkey build:cdn
+      - name: Install Playwright Chromium Shell
+        if: steps.setup.outputs.playwright-cache-hit != 'true'
+        run: pnpm --filter @115master/monkey exec playwright install --with-deps --only-shell chromium
+      - name: Install Playwright System Dependencies
+        if: steps.setup.outputs.playwright-cache-hit == 'true'
+        run: pnpm --filter @115master/monkey exec playwright install-deps chromium
+      - name: Verify CDN userscript runtime
+        run: pnpm --filter @115master/monkey verify:cdn
+
+  storybook:
+    name: Storybook Tests (ui)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v4
+      - id: setup
+        uses: ./.github/actions/setup
+        with:
+          cache: ui
+          playwright-cache: chromium
+      - name: Install Playwright Chromium
+        if: steps.setup.outputs.playwright-cache-hit != 'true'
+        run: pnpm --filter @115master/ui exec playwright install --with-deps chromium
+      - name: Install Playwright System Dependencies
+        if: steps.setup.outputs.playwright-cache-hit == 'true'
+        run: pnpm --filter @115master/ui exec playwright install-deps chromium
+      - run: pnpm exec turbo run test:stories --filter=@115master/ui --concurrency=1
+
+  storybook-tests:
+    name: Storybook Tests
+    needs: [changes, storybook]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          STORIES: ${{ needs.storybook.result }}
+        run: |
+          [[ "$CHANGES" == success ]] && { [[ "$CODE" == false ]] || [[ "$STORIES" == success ]]; }
+
+  storybook-build:
+    name: Storybook Build
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pnpm build-storybook --concurrency=1
