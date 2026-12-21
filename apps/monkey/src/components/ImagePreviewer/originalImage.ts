@@ -23,6 +23,41 @@ function abortError(signal: AbortSignal) {
   return signal.reason ?? new DOMException('请求已取消', 'AbortError')
 }
 
+export async function readOriginalDownload(item: Share.Entity.FilesItem, result: OriginalImageResult, signal: AbortSignal) {
+  signal.throwIfAborted()
+  const size = Number(item.s)
+  if (!result.original || !Number.isSafeInteger(size) || size <= 0 || size > MAX_BYTES || !/^[a-f0-9]{40}$/i.test(item.sha))
+    throw new Error('原图或校验信息不可用')
+
+  let response: Response
+  if (result.image) {
+    /** ScriptCat 1.5.2 在设置 redirect 或 anonymous 为 true 时会走可能丢块的传输路径。 */
+    const fileHost = ['https://dl.115cdn.net', 'https://cdnfhnfile.115cdn.net'].includes(new URL(result.src).origin)
+    response = await GMRequestInstance.get(result.src, {
+      signal,
+      responseType: 'blob',
+      credentials: fileHost ? 'include' : 'omit',
+      managerRedirect: true,
+      maxResponseBytes: size,
+      timeout: 30000,
+    })
+  }
+  else {
+    response = await fetch(result.src, { signal })
+  }
+  if (!response.ok)
+    throw new Error('原图下载失败')
+  const blob = await response.blob()
+  if (blob.size !== size)
+    throw new Error('原图大小不匹配')
+  const digest = await crypto.subtle.digest('SHA-1', await blob.arrayBuffer())
+  const sha = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+  if (sha !== item.sha.toLowerCase())
+    throw new Error('原图校验失败')
+  signal.throwIfAborted()
+  return blob
+}
+
 function loadJPEG(src: string, signal: AbortSignal) {
   signal.throwIfAborted()
   return new Promise<HTMLImageElement>((resolve, reject) => {

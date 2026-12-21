@@ -436,6 +436,7 @@ describe('下载原图', () => {
     ['https://dl.115cdn.net/file', 'include'],
     ['https://dl.115cdn.net.example/file', 'omit'],
     ['http://dl.115cdn.net/file', 'omit'],
+    ['https://dl.115cdn.net:8080/file', 'omit'],
   ])('下载 %s 时仅允许已知 HTTPS 文件服务使用管理器默认请求', async (src, credentials) => {
     boundary.gm.mockResolvedValueOnce(new Response('abc'))
     await readOriginalDownload(file, { ...photo, src }, signal)

@@ -3,7 +3,7 @@ import { buildRequestUrl, InfraError, preparePost } from '@115master/shared'
 import { GM_info, GM_xmlhttpRequest } from 'vite-plugin-monkey/dist/client'
 import { gmRequestCache } from '@/utils/cache/gmRequestCache'
 
-type GMRequestOptions = RequestOptions & { maxResponseBytes?: number, cookie?: string }
+type GMRequestOptions = RequestOptions & { maxResponseBytes?: number, cookie?: string, managerRedirect?: boolean }
 
 /** 默认请求选项 */
 const DEFAULT_OPTIONS: RequestOptions = {
@@ -40,7 +40,7 @@ export class GMRequest implements IRequest {
     const trusted = target.protocol === 'https:' && (target.hostname === '115.com' || target.hostname.endsWith('.115.com'))
     const anonymous = options.credentials === 'omit'
       || (options.credentials === 'same-origin' ? target.origin !== location.origin : !trusted && options.credentials !== 'include')
-    const redirect = options.redirect ?? (isChrome() ? 'manual' : 'follow')
+    const redirect = options.redirect ?? (options.managerRedirect ? undefined : isChrome() ? 'manual' : 'follow')
 
     /** 检查是否启用缓存 */
     const useCache = options.cache !== 'no-cache' && this.cache

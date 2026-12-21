@@ -2,6 +2,7 @@ import type { Share } from '@115master/drive115'
 import type { LightboxInstance, LightboxOriginalState, LightboxSlide } from '@115master/ui'
 import type { OriginalImageResult } from './originalImage'
 import type { ImagePreviewSource } from '@/hooks/useDriveList/imagePreviewSource'
+import { downloadBlobUrl } from '@115master/player-features'
 import { LightboxImagePerformanceError, openLightbox, PopupHost, renderFileNameToElement, Tooltip, useModalAdapter } from '@115master/ui'
 import { h, onScopeDispose, render, shallowRef } from 'vue'
 import { getFilesItemId } from '@/utils/filesItem'
@@ -9,7 +10,7 @@ import { userSettings } from '@/utils/userSettings'
 import { Utils115 } from '@/utils/utils115'
 import { createImagePageBuffer, IMAGE_PAGE_PREFETCH_DISTANCE } from './imagePageBuffer'
 import { createImageThumbnailFallback } from './imageThumbnailFallback'
-import { createOriginalImageLoader } from './originalImage'
+import { createOriginalImageLoader, readOriginalDownload } from './originalImage'
 import { createOriginalImagePreloader } from './originalImagePreload'
 import './imagePreviewer.css'
 
@@ -209,7 +210,6 @@ export function useImagePreviewer(options: {
       return files.map(item => ({
         kind: 'image',
         src: Utils115.getScaleThumbnail(item.u),
-        downloadFilename: item.n,
         originalSrc: signal => loadOriginal(item, signal),
         thumbnail: item.u,
         alt: item.n,
@@ -383,6 +383,36 @@ export function useImagePreviewer(options: {
       }
     }
 
+    let downloading = false
+    async function downloadOriginal() {
+      const item = items[index]
+      if (!item || downloading)
+        return
+      downloading = true
+      message = '正在下载原图'
+      updateControls()
+      try {
+        const result = originalResult ?? await loader.load(item, session.signal)
+        const blob = await readOriginalDownload(item, result, session.signal)
+        const url = URL.createObjectURL(blob)
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+        downloadBlobUrl(url, item.n)
+        if (items[index] === item) {
+          message = ''
+          updateControls()
+        }
+      }
+      catch {
+        if (!session.signal.aborted && items[index] === item) {
+          message = '原图下载失败，请稍后重试'
+          updateControls()
+        }
+      }
+      finally {
+        downloading = false
+      }
+    }
+
     async function loadOriginal(item: Share.Entity.FilesItem, signal: AbortSignal) {
       originalPreloader.select(items, index, browseDirection, preloadPolicy())
       prefetch()
@@ -510,7 +540,7 @@ export function useImagePreviewer(options: {
       loop: false,
       navigation: 'custom',
       thumbnails: true,
-      download: true,
+      download: downloadOriginal,
       fullscreen: true,
       upscaleImagesFrom: 480,
       clickZoom: userSettings.value.imageClickZoom,

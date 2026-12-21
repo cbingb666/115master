@@ -50,7 +50,6 @@ export function createOriginalImagePreloader(loader: PreloadLoader) {
   function refresh(files: Share.Entity.FilesItem[], index: number, direction: -1 | 1, policy: PreloadPolicy) {
     if (disposed || !files[index])
       return
-    // 必须先保护当前项，再撤销它原来的预取订阅，才能沿用正在进行的下载。
     loader.setCurrent?.(files[index]!)
     const count = originalPreloadCount(policy)
     const budget = policy.maxCacheBytes ?? 96 * 1024 * 1024
@@ -79,7 +78,8 @@ export function createOriginalImagePreloader(loader: PreloadLoader) {
       if (!ids.has(id))
         attempted.delete(id)
     }
-    if (active && !ids.has(active.id))
+    // 快翻可能在前台接管前就离开当前图，保留仍在窗口内的预取。
+    if (active && active.id !== getFilesItemId(files[index]!) && !ids.has(active.id))
       active.controller.abort()
     pump()
   }

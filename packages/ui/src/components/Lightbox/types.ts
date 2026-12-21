@@ -50,7 +50,7 @@ export interface LightboxOptions {
   thumbnails?: boolean
   /** Preload original sources for neighboring images. Defaults to true. */
   preloadOriginals?: boolean
-  download?: boolean
+  download?: boolean | (() => void)
   fullscreen?: boolean
   /** Allow fitting a small source to the viewport once its longest edge reaches this size. */
   upscaleImagesFrom?: number
