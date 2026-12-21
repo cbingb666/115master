@@ -31,7 +31,10 @@ export async function readOriginalDownload(item: Share.Entity.FilesItem, result:
 
   let response: Response
   if (result.image) {
-    /** ScriptCat 1.5.2 在设置 redirect 或 anonymous 为 true 时会走可能丢块的传输路径。 */
+    /**
+     * 保留管理器默认重定向，避免 ScriptCat 1.5.2 因显式指定 redirect 切到 GM 的 fetch 路径。
+     * anonymous: true 也会触发该路径，但仅对以下文件源允许非匿名请求。
+     */
     const fileHost = ['https://dl.115cdn.net', 'https://cdnfhnfile.115cdn.net'].includes(new URL(result.src).origin)
     response = await GMRequestInstance.get(result.src, {
       signal,
@@ -280,6 +283,12 @@ export function createOriginalImageLoader(options: { maxCacheBytes?: number } = 
       const transfer = AbortSignal.any([signal, AbortSignal.timeout(8000)])
       let response: Response
       try {
+        /**
+         * 优先用浏览器原生 fetch。115 浏览器 36.0.1 配 ScriptCat 1.5.2 时，GM_xmlhttpRequest
+         * 的 fetch: true 路径中转大块响应可能栈溢出丢块，即使返回 200 且 JPEG 可解码也可能花屏。
+         * 花屏反馈 https://github.com/cbingb666/115master/issues/538
+         * 上游复现 https://github.com/scriptscat/scriptcat/issues/1914
+         */
         response = await fetch(href, { signal: transfer, credentials: 'omit', referrerPolicy: 'no-referrer' })
       }
       catch {
@@ -307,7 +316,6 @@ export function createOriginalImageLoader(options: { maxCacheBytes?: number } = 
       }
       const bytes = await response.arrayBuffer()
       transfer.throwIfAborted()
-      // 脚本管理器丢块后仍可能返回 200，残缺的 JPEG 也能解码。
       if (bytes.byteLength < size)
         return preview('原图数据不完整，使用预览图')
       sizes.delete(key)

@@ -103,6 +103,7 @@ export function useImagePreviewer(options: {
     let thumbnailBrowse: { first: number, last: number, direction: -1 | 1, requestedEdge?: string } | undefined
     let originalStatus: LightboxOriginalState['status'] = 'loading'
     let originalResult: OriginalImageResult | undefined
+    const downloads = new Map<string, 'downloading' | 'failed'>()
     let message = ''
     let errorMessage = ''
     let warningMount: HTMLElement | undefined
@@ -163,9 +164,9 @@ export function useImagePreviewer(options: {
           : null, warningMount)
       }
       const item = items[index]
+      const itemId = item ? getFilesItemId(item) : ''
       const filename = container.querySelector<HTMLElement>('[data-app-image-name]')
       if (filename) {
-        const itemId = item ? getFilesItemId(item) : ''
         if (itemId !== expandedNameId) {
           expandedNameId = itemId
           nameExpanded = false
@@ -196,8 +197,10 @@ export function useImagePreviewer(options: {
         const total = count?.total ?? (complete || !source ? items.length : '…')
         position.textContent = `${current}/${total}`
       }
-      if (detail)
-        detail.textContent = message
+      if (detail) {
+        const status = downloads.get(itemId)
+        detail.textContent = message || (status === 'downloading' ? '正在下载原图' : status === 'failed' ? '原图下载失败，请稍后重试' : '')
+      }
       const previous = container.querySelector<HTMLButtonElement>('[data-app-image-previous]')
       const next = container.querySelector<HTMLButtonElement>('[data-app-image-next]')
       if (previous)
@@ -383,34 +386,31 @@ export function useImagePreviewer(options: {
       }
     }
 
-    let downloading = false
     async function downloadOriginal() {
       const item = items[index]
-      if (!item || downloading)
+      if (!item || session.signal.aborted)
         return
-      downloading = true
-      message = '正在下载原图'
+      const id = getFilesItemId(item)
+      if (downloads.get(id) === 'downloading')
+        return
+      downloads.set(id, 'downloading')
+      message = ''
       updateControls()
       try {
         const result = originalResult ?? await loader.load(item, session.signal)
         const blob = await readOriginalDownload(item, result, session.signal)
+        session.signal.throwIfAborted()
         const url = URL.createObjectURL(blob)
         setTimeout(() => URL.revokeObjectURL(url), 1000)
         downloadBlobUrl(url, item.n)
-        if (items[index] === item) {
-          message = ''
-          updateControls()
-        }
+        downloads.delete(id)
       }
       catch {
-        if (!session.signal.aborted && items[index] === item) {
-          message = '原图下载失败，请稍后重试'
-          updateControls()
-        }
+        if (session.signal.aborted)
+          return
+        downloads.set(id, 'failed')
       }
-      finally {
-        downloading = false
-      }
+      updateControls()
     }
 
     async function loadOriginal(item: Share.Entity.FilesItem, signal: AbortSignal) {
