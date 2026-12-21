@@ -1,4 +1,5 @@
 /* eslint-disable perfectionist/sort-imports */
+import { retiredMagnetPage } from './pages/magnet'
 import '@115master/shared/115polyfills'
 import './styles/layers.css'
 
@@ -7,7 +8,6 @@ import { createMasterApp } from './app/index'
 import ROUTE_MATCH from './constants/route.match'
 import HomePage from './pages/home/index'
 import { mountSpaceInvite } from './pages/home/SpaceInvite'
-import { magnetPage, registerMagnetProtocolHandler } from './pages/magnet'
 import { videoTokenPage } from './pages/video'
 import { ensureLegacyCachePurged } from './utils/cache/purgeLegacyCache'
 import { checkUserAgent } from './utils/checkUserAgent'
@@ -16,9 +16,7 @@ import { runDefaultEntryRedirect } from './utils/defaultEntry'
 import { registerDefaultEntryMenu } from './utils/defaultEntryMenu'
 import { initMotionPreference } from './utils/motion'
 
-const redirectedToMaster = runDefaultEntryRedirect()
-
-if (!redirectedToMaster) {
+if (!retiredMagnetPage && !runDefaultEntryRedirect()) {
   if (window === window.top)
     registerDefaultEntryMenu()
 
@@ -38,10 +36,6 @@ if (!redirectedToMaster) {
     {
       match: matches(ROUTE_MATCH.VIDEO_TOKEN),
       exec: () => videoTokenPage(),
-    },
-    {
-      match: matches(ROUTE_MATCH.MAGNET),
-      exec: () => magnetPage(),
     },
   ].filter(route => route.match)
 
@@ -69,7 +63,6 @@ if (!redirectedToMaster) {
 
     debugInfo.bootstrapInfo()
     checkUserAgent()
-    registerMagnetProtocolHandler()
     void ensureLegacyCachePurged()
 
     onDocumentReady(() => {

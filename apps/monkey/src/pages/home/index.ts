@@ -1,4 +1,3 @@
-import { registerMagnetTaskHandler } from '@/pages/magnet'
 import { onHistoryStorage } from '@/pages/video/data/historyAccount'
 import { ModManager } from './BaseMod'
 import FileListMod from './FileListMod'
@@ -33,7 +32,6 @@ class HomePage {
    */
   private async init(): Promise<void> {
     window.addEventListener('storage', onHistoryStorage)
-    registerMagnetTaskHandler()
     this.modManager = new ModManager([
       new FileListMod(),
       new TopFilePathMod(),

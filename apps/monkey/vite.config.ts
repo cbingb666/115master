@@ -132,6 +132,7 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
             'https://115.com/storage/*',
             'https://115.com/web/lixian/master*',
             'https://dl.115cdn.net/video/token',
+            'https://dl.115cdn.net/web/lixian/master/magnet/*',
           ],
           'exclude': [
             'https://*.115.com/bridge*',
