@@ -88,6 +88,7 @@
   height: var(--cover-height);
   overflow: hidden;
   border-radius: 10px;
+  clip-path: border-box;
   cursor: grab;
   container-type: inline-size;
 }
