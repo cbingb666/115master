@@ -69,12 +69,12 @@ jobs:
             const run = process.env.PR_BUILD_RUN_NUMBER
             const versionRe = new RegExp(`^// @version\\s+\\d+\\.\\d+\\.\\d+-pr\\.${pr}\\.${run}\\r?$`, "m")
             const descRe = new RegExp(`^// @description\\s+\\[PR #${pr}(?: · [0-9a-f]{7})?\\] `, "m")
-            for (const file of ["apps/monkey/dist/115master.user.js", "apps/monkey/dist/115master.meta.js"]) {
+            for (const file of ["apps/monkey/dist/115master.user.js", "apps/monkey/dist/115master.meta.js", "apps/monkey/dist/115master-magnet.user.js", "apps/monkey/dist/115master-magnet.meta.js"]) {
               const text = fs.readFileSync(file, "utf8")
               const header = text.match(/\/\/ ==UserScript==[\s\S]*?\/\/ ==\/UserScript==/)?.[0]
               if (!header)
                 throw new Error(`${file}: missing UserScript header`)
-              if (!/^\/\/ @name\s+115Master\r?$/m.test(header))
+              if (header.match(/^\/\/ @name\s+(.+)$/m)?.[1].trim() !== (file.includes("-magnet") ? "115Master 磁力助手" : "115Master"))
                 throw new Error(`${file}: unexpected @name`)
               if (!versionRe.test(header))
                 throw new Error(`${file}: @version does not match -pr.${pr}.${run}`)
@@ -92,6 +92,16 @@ jobs:
           path: |
             apps/monkey/dist/115master.user.js
             apps/monkey/dist/115master.meta.js
+            apps/monkey/dist/115master-magnet.user.js
+            apps/monkey/dist/115master-magnet.meta.js
+          if-no-files-found: error
+
+      - name: Upload standalone magnet helper
+        if: steps.changes.outputs.monkey == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: 115master-magnet-pr-${{ github.event.pull_request.number }}-${{ github.sha }}
+          path: apps/monkey/dist/115master-magnet.user.js
           if-no-files-found: error
 
       - name: Show PR Test Build
@@ -105,5 +115,5 @@ jobs:
             echo
             printf '[下载完整测试包（ZIP）](%s)\n\n' "$ARTIFACT_URL"
             printf '构建提交：`%s`。\n\n' "$BUILD_SHA"
-            echo 'ZIP 同时包含 `115master.user.js` 和 `115master.meta.js`。测试脚本安装链接将在 PR Preview 完成后由独立工作流发布到 PR 评论。'
+            echo 'ZIP 包含主脚本和可选磁力助手的安装与更新文件。测试脚本安装链接将在 PR Preview 完成后由独立工作流发布到 PR 评论。'
           } >> "$GITHUB_STEP_SUMMARY"

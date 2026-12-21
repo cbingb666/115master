@@ -125,6 +125,8 @@ jobs:
           files: |
             apps/monkey/dist/cdn/115master.user.js
             apps/monkey/dist/cdn/115master.meta.js
+            apps/monkey/dist/115master-magnet.user.js
+            apps/monkey/dist/115master-magnet.meta.js
 
   notify:
     needs: release

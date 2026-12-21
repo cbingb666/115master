@@ -83,6 +83,7 @@ function createZip(entries) {
 
 const defaultZip = createZip([
   { name: '115master.user.js', content: validUserscript },
+  { name: '115master-magnet.user.js', content: validUserscript.replace('115Master', '115Master 磁力助手') },
   { name: '115master.meta.js', content: '// ==UserScript==\n// ==/UserScript==' },
 ])
 
@@ -185,11 +186,13 @@ test('uploads extracted 115master.user.js to R2 and creates one PR comment with 
     archive_format: 'zip',
   })
 
-  assert.equal(state.uploads.length, 1)
+  assert.equal(state.uploads.length, 2)
   assert.equal(
     state.uploads[0].url,
     `https://account.r2.cloudflarestorage.com/115master-pr-builds/pr/404/${merge7}/115master.user.js`,
   )
+  assert.match(state.uploads[1].url, /115master-magnet\.user\.js$/)
+  assert.match(Buffer.from(state.uploads[1].init.body).toString('utf8'), /磁力助手/)
   assert.equal(state.uploads[0].init.method, 'PUT')
   assert.equal(state.uploads[0].init.headers['Content-Type'], 'text/javascript; charset=utf-8')
   assert.equal(state.uploads[0].init.headers['Cache-Control'], 'public, max-age=31536000, immutable')
@@ -206,7 +209,7 @@ test('uploads extracted 115master.user.js to R2 and creates one PR comment with 
     '<!-- 115master-pr-test-build run:123 attempt:1 -->',
     '### PR 测试脚本',
     '',
-    `[安装 115master.user.js](https://pr-builds.example.com/pr/404/${merge7}/115master.user.js) · [下载完整测试包（ZIP）](https://github.com/owner/repo/actions/runs/123/artifacts/789)`,
+    `[安装 115master.user.js](https://pr-builds.example.com/pr/404/${merge7}/115master.user.js) · [安装可选磁力助手](https://pr-builds.example.com/pr/404/${merge7}/115master-magnet.user.js) · [下载完整测试包（ZIP）](https://github.com/owner/repo/actions/runs/123/artifacts/789)`,
     '',
     `PR 提交：\`${sha}\``,
     `构建提交：\`${merge}\``,
@@ -223,7 +226,7 @@ test('updates the existing GitHub Actions comment instead of adding another', as
     comments: [{ id: 99, user: { login: 'github-actions[bot]' }, body: '<!-- 115master-pr-test-build run:122 attempt:1 -->\nOld build' }],
   })
   await comment(state)
-  assert.equal(state.uploads.length, 1)
+  assert.equal(state.uploads.length, 2)
   assert.equal(state.writes.length, 1)
   assert.equal(state.writes[0].action, 'update')
   assert.equal(state.writes[0].comment_id, 99)
@@ -287,7 +290,7 @@ test('an older attempt cannot overwrite a newer attempt from the same run', asyn
 test('workflow_run handles an external fork PR even when pull_requests is empty', async () => {
   const state = setup({ fork: true })
   await comment(state)
-  assert.equal(state.uploads.length, 1)
+  assert.equal(state.uploads.length, 2)
   assert.equal(state.writes.length, 1)
   assert.equal(state.writes[0].issue_number, 404)
   assert.match(state.writes[0].body, new RegExp(`https://pr-builds\\.example\\.com/pr/404/${merge7}/115master\\.user\\.js`))

@@ -10,12 +10,14 @@ import {
   validateUserscript,
 } from './pr-build-r2.mjs'
 
-function formatCommentBody({ run, buildSha, runUrl, zipArtifactId, scriptUrl }) {
+const HELPER_FILENAME = '115master-magnet.user.js'
+
+function formatCommentBody({ run, buildSha, runUrl, zipArtifactId, scriptUrl, helperUrl }) {
   return [
     `<!-- 115master-pr-test-build run:${run.id} attempt:${run.run_attempt} -->`,
     '### PR 测试脚本',
     '',
-    `[安装 115master.user.js](${scriptUrl}) · [下载完整测试包（ZIP）](${runUrl}/artifacts/${zipArtifactId})`,
+    `[安装 115master.user.js](${scriptUrl}) · [安装可选磁力助手](${helperUrl}) · [下载完整测试包（ZIP）](${runUrl}/artifacts/${zipArtifactId})`,
     '',
     `PR 提交：\`${run.head_sha}\``,
     `构建提交：\`${buildSha}\``,
@@ -86,12 +88,14 @@ export default async function comment({
 
   const runUrl = `${context.serverUrl}/${repo.owner}/${repo.repo}/actions/runs/${run.id}`
   const key = buildPrScriptKey(number, buildSha)
+  const helperKey = key.replace(USERSCRIPT_FILENAME, HELPER_FILENAME)
   const renderBody = baseUrl => formatCommentBody({
     run,
     buildSha,
     runUrl,
     zipArtifactId: archive.id,
     scriptUrl: buildPublicScriptUrl(baseUrl, key),
+    helperUrl: buildPublicScriptUrl(baseUrl, helperKey),
   })
   const previewBaseUrl = existing ? tryParsePublicBaseUrl(env.R2_PUBLIC_BASE_URL) : null
   if (previewBaseUrl && existing.body === renderBody(previewBaseUrl))
@@ -106,12 +110,15 @@ export default async function comment({
     archive_format: 'zip',
   })
   const scriptBuffer = validateUserscript(await extractUserscript(download.data))
-  await uploadUserscript({
-    config,
-    key,
-    body: scriptBuffer,
-    ...(fetchImpl ? { fetchImpl } : {}),
-  })
+  const helperBuffer = validateUserscript(extractZipFile(download.data, HELPER_FILENAME))
+  for (const [target, buffer] of [[key, scriptBuffer], [helperKey, helperBuffer]]) {
+    await uploadUserscript({
+      config,
+      key: target,
+      body: buffer,
+      ...(fetchImpl ? { fetchImpl } : {}),
+    })
+  }
 
   const result = existing
     ? await github.rest.issues.updateComment({ ...repo, comment_id: existing.id, body })

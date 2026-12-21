@@ -1,0 +1,36 @@
+import { readFileSync } from 'node:fs'
+import process from 'node:process'
+import { defineConfig } from 'vite'
+import monkey from 'vite-plugin-monkey'
+import pkg from './package.json' with { type: 'json' }
+import { resolveBuildVariant } from './plugins/build-variant.ts'
+
+const description = '点击单条磁力或 ED2K 链接，核对后交给 115Master、复制或原生打开。'
+const variant = resolveBuildVariant(process.env, {
+  description,
+  homepage: pkg.homepage,
+  pkgVersion: pkg.version,
+  logoSvgSource: readFileSync('src/assets/logo.svg', 'utf8'),
+})
+const file = '115master-magnet'
+const base = `${pkg.homepage}/releases/latest/download/${file}`
+export default defineConfig({
+  build: { emptyOutDir: false, target: 'es2022' },
+  plugins: [monkey({
+    entry: 'src/magnetHelper/main.ts',
+    userscript: {
+      'name': '115Master 磁力助手',
+      'namespace': '115Master',
+      'version': variant?.version ?? pkg.version,
+      'description': variant?.description ?? description,
+      'match': ['http://*/*', 'https://*/*'],
+      'noframes': true,
+      'run-at': 'document-end',
+      'inject-into': 'content',
+      'sandbox': 'DOM',
+      'downloadURL': `${base}.user.js`,
+      'updateURL': `${base}.meta.js`,
+    },
+    build: { fileName: `${file}.user.js`, metaFileName: `${file}.meta.js` },
+  })],
+})
