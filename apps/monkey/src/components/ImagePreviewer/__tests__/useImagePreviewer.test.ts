@@ -93,6 +93,24 @@ describe('图片预览', () => {
     vi.useRealTimers()
   })
 
+  it('混合图集从点击的截帧打开，可用图片预览按钮和键盘翻过第五张', async () => {
+    const pictures: GalleryPicture[] = Array.from({ length: 4 }, (_, i) => ({ id: String(i), src: `blob:still-${i}` }))
+    pictures.push({ id: 'frame', src: 'blob:frame', seconds: 12 }, { id: 'last', load: async () => 'blob:last' })
+    const gallery = scope.run(() => useFilmGallery(() => ({ pictures }), () => '海岸'))!
+    gallery.open(4, document.body)
+    expect(find('.ui-lightbox-image__content').getAttribute('src')).toBe('blob:frame')
+    expect(find('[data-app-image-name]').textContent).toBe('海岸 · 截帧 00:12')
+    find('button[aria-label="下一张"]').click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(find('.ui-lightbox-image__content').getAttribute('src')).toBe('blob:last')
+    expect(find('[data-app-image-position]').textContent).toBe('6/6')
+    expect(find<HTMLButtonElement>('[data-app-image-next]').disabled).toBe(true)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp' }))
+    expect(find('[data-app-image-position]').textContent).toBe('5/6')
+    find('button[aria-label="上一张"]').click()
+    expect(find('[data-app-image-name]').textContent).toBe('海岸 · 剧照 4')
+  })
+
   it('本片图集插入新帧时保留当前图，来源撤销时关闭并还焦', async () => {
     const first = { id: 'frame-a', src: 'blob:frame-a', seconds: 20 }
     const second = { id: 'frame-b', src: 'blob:frame-b', seconds: 30 }
@@ -103,11 +121,11 @@ describe('图片预览', () => {
     const image = find('.ui-lightbox-image__content')
     pictures.value = [{ id: 'earlier', src: 'blob:frame-c', seconds: 10 }, first, second]
     await nextTick()
-    expect(find('.gallery-viewer small').textContent).toBe('2/3')
+    expect(find('[data-app-image-position]').textContent).toBe('2/3')
     expect(find('.ui-lightbox-image__content')).toBe(image)
     pictures.value = [second]
     await nextTick()
-    expect(document.querySelector('.gallery-viewer')).toBeNull()
+    expect(document.querySelector('.app-image-preview')).toBeNull()
     expect(document.activeElement).toBe(trigger)
   })
 
@@ -124,13 +142,13 @@ describe('图片预览', () => {
     const gallery = scope.run(() => useFilmGallery(() => ({ pictures, signal: source.signal }), () => '海岸'))!
     const trigger = document.body.appendChild(document.createElement('button'))
     gallery.open(0, trigger)
-    Object.assign(find('.gallery-viewer'), { marker: new GalleryResource() })
+    Object.assign(find('.app-image-preview'), { marker: new GalleryResource() })
     await vi.advanceTimersByTimeAsync(0)
     expect(queryObjects(GalleryResource)).toBe(2)
 
     source.abort()
     await vi.advanceTimersByTimeAsync(0)
-    expect(document.querySelector('.gallery-viewer')).toBeNull()
+    expect(document.querySelector('.app-image-preview')).toBeNull()
     expect(document.activeElement).toBe(trigger)
     expect(queryObjects(GalleryResource)).toBe(0)
     expect(gallery.pictures.value).toHaveLength(1)
@@ -143,12 +161,12 @@ describe('图片预览', () => {
     pictures.push({ id: 'bad', load }, { id: 'last', load: pending })
     const gallery = scope.run(() => useFilmGallery(() => ({ pictures }), () => '海岸'))!
     gallery.open(4, document.body)
-    expect(find('.gallery-viewer small').textContent).toBe('5/7')
+    expect(find('[data-app-image-position]').textContent).toBe('5/7')
     expect(load).not.toHaveBeenCalled()
-    find('button[aria-label="Next"]').click()
+    find('button[aria-label="下一张"]').click()
     await vi.advanceTimersByTimeAsync(0)
     expect(load).toHaveBeenCalledOnce()
-    expect(find('.gallery-viewer small').textContent).toBe('6/6')
+    expect(find('[data-app-image-position]').textContent).toBe('6/6')
     expect(pending).toHaveBeenCalledOnce()
     find('button[aria-label="Close"]').click()
     expect(pending.mock.calls[0]?.[0].aborted).toBe(true)

@@ -133,6 +133,23 @@ async function verifyGalleryCover(page, row) {
     resolve()
     await page.unroute('**/mock-recent-6.m3u8')
   }
+
+  await page.route('**/mock-recent-6.m3u8', route => route.fulfill({
+    body: '#EXTM3U\n#EXT-X-STREAM-INF:NAME="HD"\n/mock-assets/liquid-spectrum-360p.m3u8\n',
+  }), { times: 1 })
+  await row.getByRole('button', { name: /重试/ }).click()
+  const frames = row.locator('[data-gallery-picture]')
+  await frames.nth(1).waitFor()
+  const labels = row.locator('[data-gallery-picture] time:visible')
+  assert.equal(await labels.count(), 0)
+  for (const index of [0, 1]) {
+    const frame = frames.nth(index)
+    await frame.hover()
+    assert.equal(await labels.count(), 1)
+    assert(await frame.locator('time').isVisible())
+  }
+  await row.locator('[data-gallery-name]').hover()
+  assert.equal(await labels.count(), 0)
 }
 
 export async function verifyRecent(page, origin, capture) {
