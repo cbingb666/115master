@@ -146,3 +146,7 @@ pnpm --silent samples --private --input .local/pages.jsonl --snapshot .local/nam
 按快照种子打乱，每层最多 4 项、每族最多 1 项，全页不重复。训练区展示教师与组合树分歧、原弃权补标。测试区展示疑似误报和漏报、两树分歧、弃权候选、全量至多 8 行的小家族弱正、弱正最多的原连通组命中和常规负例。过滤后空层省略。训练分数和教师票不能用于估计真实精度。
 
 可选 `--comparison .local/comparison.json` 追加两位教师分歧。文件格式为 `{"snapshot":"虚构摘要","votes":["A","D"]}`，摘要须等于训练报告的 `snapshot`，对照票按快照 `labels` 顺序逐项填 A、B、C 或 D。仅用于展示。
+
+## 家族留出与树模型
+
+[第三轮复现与局限](ROUND3.md) 给出分区审计、开发池选阈值、一次性确认和离线回放步骤。树推理入口为 `@115master/ad-classifier/tree`，只读取单个文件的原名与字节数。没有随包发布的权重。
