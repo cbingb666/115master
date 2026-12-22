@@ -12,12 +12,12 @@ import type {
   MediaLibrarySnapshot,
   OfflineCompletedNotice,
   RecentMatchedItem,
-} from '@115master/media-library'
+} from '@115master/media-library/legacy'
 import {
   computeMediaLibraryPercent,
   createMediaLibraryEngine,
   deriveMediaLibraryDisplayState,
-} from '@115master/media-library'
+} from '@115master/media-library/legacy'
 import { createDefaultCategorySourceOrders } from '@115master/movie-source'
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'

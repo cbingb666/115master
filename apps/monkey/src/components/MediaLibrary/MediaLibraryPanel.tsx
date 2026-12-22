@@ -1,4 +1,4 @@
-import type { LibraryScope } from '@115master/media-library'
+import type { LibraryScope } from '@115master/media-library/legacy'
 import type { DraftScopeFolder } from './MediaLibraryFolderPicker'
 import { Button, SegmentedControl } from '@115master/ui'
 import { getActivePinia } from 'pinia'

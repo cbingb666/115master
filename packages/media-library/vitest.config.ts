@@ -4,7 +4,7 @@ import { sharedVitestTestConfig } from '../../vitest.shared.ts'
 export default defineConfig({
   test: {
     ...sharedVitestTestConfig,
-    environment: 'jsdom',
+    environment: 'node',
     globals: true,
     coverage: {
       provider: 'v8',

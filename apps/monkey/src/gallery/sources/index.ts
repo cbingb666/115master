@@ -1,5 +1,5 @@
 import type { Share } from '@115master/drive115'
-import type { MediaRecordRow } from '@115master/media-library'
+import type { MediaRecordRow } from '@115master/media-library/legacy'
 import type { ArtworkHandle } from '@115master/movie-source'
 import type {
   BatchSessionItem,

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import type { MovieSourceResult } from '@115master/movie-source'
 import type {
   DriveVideoEntry,
