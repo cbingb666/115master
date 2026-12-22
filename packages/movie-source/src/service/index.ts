@@ -6,6 +6,7 @@ export {
   DEFAULT_BATCH_ROW_TIMEOUT_MS,
 } from './batchSession.ts'
 export type {
+  BatchPreferencesUpdateResult,
   BatchSessionContext,
   BatchSessionDeps,
   BatchSessionItem,
@@ -15,12 +16,18 @@ export type {
 } from './batchSession.ts'
 export { createMovieSourceClient } from './clientFactory.ts'
 export type {
+  AniListProviderConfig,
+  BangumiProviderConfig,
+  DoubanProviderConfig,
+  ImdbProviderConfig,
   JavBusProviderConfig,
   JavDBProviderConfig,
+  JustWatchProviderConfig,
   MovieSourceClientConfigMap,
   MovieSourceClientFactory,
   MovieSourceClientMap,
   TmdbProviderConfig,
+  TvMazeProviderConfig,
 } from './clientFactory.ts'
 export { createPauseableClock } from './clock.ts'
 export type { PauseableClock, PauseableClockOptions } from './clock.ts'

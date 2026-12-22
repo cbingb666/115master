@@ -7,7 +7,14 @@ import { createPinia, disposePinia } from 'pinia'
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, reactive, shallowRef } from 'vue'
 import { useGallerySettings } from '@/gallery/preferences'
-import { key, movieSourceOrderKey, policy, tmdbAccessKey } from '@/gallery/preferences/order'
+import {
+  key,
+  movieCategoryOrdersKey,
+  movieEnabledSourcesKey,
+  movieSourceOrderKey,
+  policy,
+  tmdbAccessKey,
+} from '@/gallery/preferences/order'
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import { DEFAULT_STASHDB_CONFIG } from '@/preferences/stashDB'
 import { saveThePornDB } from '@/preferences/thePornDB'
@@ -319,6 +326,8 @@ function mountVideoPage() {
   app.use(pinia)
   const settings = useGallerySettings(pinia)
   app.provide(movieSourceOrderKey, () => settings.order)
+  app.provide(movieCategoryOrdersKey, () => settings.categoryOrders)
+  app.provide(movieEnabledSourcesKey, () => settings.permission.preferences.sites.map(site => site.name))
   app.provide(tmdbAccessKey, () => settings.permission.preferences.sites.find(site => site.name === 'TMDB')?.configId)
   app.onUnmount(() => disposePinia(pinia))
   app.mount(root)
@@ -345,7 +354,7 @@ describe('video page movie info preference gating', () => {
     expect(settings.apply([], settings.permission.revision, ['ThePornDB', 'JavBus', 'StashDB', 'JavDB'])).toBe(true)
     expect(labels()).toEqual(['ThePornDB', 'JavBus', 'StashDB', 'JavDB'])
     user.state.data.uid = '102'
-    expect(labels()).toEqual(['JavBus', 'JavDB', 'StashDB', 'ThePornDB'])
+    expect(labels()).toEqual(['JavDB', 'JavBus', 'StashDB', 'ThePornDB'])
     user.state.data.uid = '101'
     expect(labels()).toEqual(['ThePornDB', 'JavBus', 'StashDB', 'JavDB'])
     expect(mocks.javDBGetInfo).toHaveBeenCalledOnce()
@@ -741,7 +750,7 @@ describe('video page movie info preference gating', () => {
   })
 })
 
-it('播放器复用账号 TMDB 授权，普通片名延迟加载且重排不重复查询', async () => {
+it('播放器复用账号 TMDB 授权与免 Key 常规源，普通片名延迟加载且重排不重复查询', async () => {
   stateHolder.fileNames.set('pc-a', '雾港来信 (2024).mp4')
   userSettings.value.showPlayerMovieInfo = true
   saveTmdb(undefined, 'mock-only')
@@ -753,9 +762,10 @@ it('播放器复用账号 TMDB 授权，普通片名延迟加载且重排不重�
     mountVideoPage()
     const settings = useGallerySettings()
     await vi.waitFor(() => expect(stateHolder.fileState.file_name).toContain('雾港来信'))
-    expect(movieInfo.sources.some(source => source.label === 'TMDB')).toBe(false)
+    // beforeEach 中已显式关闭所有在线源，未开启前播放页不出现常规源
+    expect(movieInfo.sources).toHaveLength(0)
     settings.apply(settings.available, settings.permission.revision, ['TMDB'])
-    await vi.waitFor(() => expect(movieInfo.sources[0]?.label).toBe('TMDB'))
+    await vi.waitFor(() => expect(movieInfo.sources.map(source => source.label)).toEqual(['TMDB', 'Douban', 'JustWatch', 'IMDb', 'Bangumi']))
     expect(request).not.toHaveBeenCalled()
     await movieSource('TMDB').load()
     expect(movieSource('TMDB').state.value?.movie.title).toBe('雾港来信')
@@ -784,7 +794,7 @@ it('含 [tmdb-42] 标记的文件名在字幕搜刮与影片资料识别中保�
   await vi.waitFor(() => expect(mocks.subtitlesExecute).toHaveBeenCalledWith(0, 'pc-a', '雾港来信 [tmdb-42].mp4', ''))
   expect(mocks.javDBGetInfo).not.toHaveBeenCalled()
   expect(mocks.javBusGetInfo).not.toHaveBeenCalled()
-  expect(movieInfo.sources.map(source => source.label)).toEqual(['TMDB'])
+  expect(movieInfo.sources.map(source => source.label)).toEqual(['TMDB', 'Douban', 'JustWatch', 'IMDb', 'Bangumi'])
 
   stateHolder.pickCodeRef.value = 'pc-b'
   await vi.waitFor(() => expect(mocks.subtitlesExecute).toHaveBeenLastCalledWith(0, 'pc-b', 'ABC-123 [tmdb-42].mp4', 'ABC-123'))

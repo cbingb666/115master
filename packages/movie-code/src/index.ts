@@ -9,22 +9,33 @@ export type { MovieCodeMatch, MovieCodeSeries } from './code/index.ts'
 
 export {
   EPISODE_PATTERN,
+  extractEpisodeInfo,
+  extractExplicitIds,
+  extractQualityTags,
   extractTmdbIds,
   identifyMedia,
   identifyStrictMovieCode,
   isEpisodicFilename,
   matchMovieCode,
   MovieCodeAmbiguousError,
+  parseMediaIdentity,
   parseMovieCode,
   requireMovieCode,
   tmdbQuery,
   withoutTmdbId,
 } from './identify/index.ts'
 export type {
+  EpisodeParseResult,
+  ExplicitMediaIds,
   IdentifyMediaInput,
   IdentifyMediaOptions,
+  MediaCategory,
+  MediaConfidence,
+  MediaContextOptions,
   MediaIdentity,
   MovieCodeCandidate,
+  ParsedMediaIdentity,
+  ParseMediaIdentityOptions,
   TmdbQuery,
 } from './identify/index.ts'
 

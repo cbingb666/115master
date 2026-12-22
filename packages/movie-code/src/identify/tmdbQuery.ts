@@ -1,11 +1,13 @@
+import type { MediaContextOptions } from './mediaIdentity.ts'
 import { getAvNumber } from '../code/index.ts'
+import { parseMediaIdentity } from './mediaIdentity.ts'
 
 export type TmdbQuery
-  = | { id: number }
-    | { title: string, englishTitle?: string, year?: string }
+  = | { id: number, mediaType?: 'movie' | 'tv' }
+    | { title: string, englishTitle?: string, year?: string, mediaType?: 'movie' | 'tv', season?: number, episode?: number }
 
 const TMDB_MARKER = /(?<![a-z\d])tmdb(?:id)?[\s:=_-]+(\d+)(?![a-z\d])/gi
-export const EPISODE_PATTERN = /(?:^|[^a-z\d])(?:s\d+(?:[ ._-]*e\d+)?|ep?\d+|\d{1,2}x\d{1,3})(?![a-z\d])|第\s*\d+\s*[季集]/iu
+export const EPISODE_PATTERN = /(?:^|[^a-z\d])(?:s\d+(?:[ ._-]*e\d+)?|ep?\d+|\d{1,2}x\d{1,3})(?![a-z\d])|第\s*\d+\s*[季集话話]/iu
 
 export function withoutTmdbId(filename: string): string {
   return filename.replace(TMDB_MARKER, '')
@@ -25,20 +27,60 @@ export function isEpisodicFilename(filename: string): boolean {
   return EPISODE_PATTERN.test(filename)
 }
 
-export function tmdbQuery(filename: string, nfoIds: readonly string[] = []): TmdbQuery | undefined {
-  if (!filename || /[/\\@\p{Cc}]/u.test(filename) || EPISODE_PATTERN.test(filename))
+export function tmdbQuery(
+  filename: string,
+  nfoIds: readonly string[] = [],
+  context?: Pick<MediaContextOptions, 'parentDirName' | 'parentDirNames'>,
+): TmdbQuery | undefined {
+  if (!filename || /[/\\@\p{Cc}]/u.test(filename))
     return undefined
   const ids = new Set([...filename.matchAll(TMDB_MARKER)].map(match => match[1]))
-  for (const nfoId of nfoIds)
-    ids.add(nfoId.trim())
+  for (const nfoId of nfoIds) {
+    const trimmed = nfoId.trim()
+    if (trimmed)
+      ids.add(trimmed)
+  }
   if (ids.size) {
     const [id] = ids
-    if (ids.size === 1 && /^[1-9]\d{0,9}$/.test(id))
-      return { id: Number(id) }
+    if (ids.size === 1 && /^[1-9]\d{0,9}$/.test(id)) {
+      const episodic = isEpisodicFilename(withoutTmdbId(filename))
+      return episodic ? { id: Number(id), mediaType: 'tv' } : { id: Number(id) }
+    }
     return undefined
   }
   if (getAvNumber(filename))
     return undefined
+
+  /** 统一交由四分类识别器解析剧集/动画与无意义拍摄名，避免 IMG_20250101_123456 等漏网及 [ANi] xxx - 01 误当电影 */
+  const parsed = parseMediaIdentity(filename, {
+    nfoTmdbIds: nfoIds,
+    parentDirName: context?.parentDirName,
+    parentDirNames: context?.parentDirNames,
+  })
+  if (parsed.category === 'unknown' || parsed.category === 'jav_code')
+    return undefined
+
+  if (parsed.category === 'tv_episode' || parsed.category === 'anime') {
+    if (!parsed.title)
+      return undefined
+    const result: Extract<TmdbQuery, { title: string }> = {
+      title: parsed.title,
+      mediaType: 'tv',
+    }
+    if (parsed.altTitle && (parsed.year !== undefined || /^[a-z]/i.test(parsed.altTitle)))
+      result.englishTitle = parsed.altTitle
+    if (parsed.year !== undefined)
+      result.year = String(parsed.year)
+    if (parsed.season !== undefined)
+      result.season = parsed.season
+    if (parsed.episode !== undefined)
+      result.episode = parsed.episode
+    return result
+  }
+
+  if (isEpisodicFilename(filename))
+    return undefined
+
   const stem = filename.replace(/\.[a-z][a-z\d]{1,4}$/i, '').normalize('NFKC')
   const year = stem.match(/(?:^|[\s.,_([-])((?:19|20)\d{2})(?=$|[\s.,_)\]-])/)
   const prefix = stem.slice(0, year?.index)
@@ -54,5 +96,5 @@ export function tmdbQuery(filename: string, nfoIds: readonly string[] = []): Tmd
   const [, chineseTitle, englishTitle] = title.match(/^(\p{Script=Han}[\p{Script=Han}\d]*) ([a-z].*)$/iu) ?? []
   if (year && chineseTitle && englishTitle)
     return { title: chineseTitle, englishTitle, year: year[1] }
-  return { title, year: year?.[1] }
+  return year ? { title, year: year[1] } : { title }
 }

@@ -1,14 +1,26 @@
 import type { WithMovieCacheOptions } from '../cache/middleware.ts'
 import type { HtmlDocumentParser, MovieSourceId, MovieTransport } from '../model/types.ts'
 import type { OriginChallengeGuard } from '../orchestrator/challengeGuard.ts'
+import type { AniListClientOptions } from '../providers/anilist/client.ts'
+import type { BangumiClientOptions } from '../providers/bangumi/client.ts'
+import type { DoubanClientOptions } from '../providers/douban/client.ts'
+import type { ImdbClientOptions } from '../providers/imdb/client.ts'
+import type { JustWatchClientOptions } from '../providers/justwatch/client.ts'
 import type { StashDBClientConfig } from '../providers/stashdb/client.ts'
+import type { TvMazeClientOptions } from '../providers/tvmaze/client.ts'
 import type { ThePornDBConfig } from './config.ts'
 import { withMovieCache } from '../cache/middleware.ts'
+import { createAniListClient } from '../providers/anilist/client.ts'
+import { createBangumiClient } from '../providers/bangumi/client.ts'
+import { createDoubanClient } from '../providers/douban/client.ts'
+import { createImdbClient } from '../providers/imdb/client.ts'
 import { createJavBusClient } from '../providers/javbus/client.ts'
 import { createJavDBClient } from '../providers/javdb/client.ts'
+import { createJustWatchClient } from '../providers/justwatch/client.ts'
 import { createStashDBClient } from '../providers/stashdb/client.ts'
 import { createThePornDBClient } from '../providers/theporndb/client.ts'
 import { createTmdbClient } from '../providers/tmdb/client.ts'
+import { createTvMazeClient } from '../providers/tvmaze/client.ts'
 
 export interface JavBusProviderConfig {
   baseUrl?: string
@@ -30,9 +42,22 @@ export interface TmdbProviderConfig {
   getToken: () => string | undefined
 }
 
+export type DoubanProviderConfig = Omit<DoubanClientOptions, 'transport'>
+export type JustWatchProviderConfig = Omit<JustWatchClientOptions, 'transport'>
+export type BangumiProviderConfig = Omit<BangumiClientOptions, 'transport'>
+export type ImdbProviderConfig = Omit<ImdbClientOptions, 'transport'>
+export type TvMazeProviderConfig = Omit<TvMazeClientOptions, 'transport'>
+export type AniListProviderConfig = Omit<AniListClientOptions, 'transport'>
+
 export interface MovieSourceClientConfigMap {
   JavBus: JavBusProviderConfig
   JavDB: JavDBProviderConfig
+  Douban: DoubanProviderConfig
+  JustWatch: JustWatchProviderConfig
+  IMDb: ImdbProviderConfig
+  TVmaze: TvMazeProviderConfig
+  Bangumi: BangumiProviderConfig
+  AniList: AniListProviderConfig
   StashDB: Readonly<StashDBClientConfig>
   ThePornDB: Readonly<ThePornDBConfig>
   TMDB: TmdbProviderConfig
@@ -41,6 +66,12 @@ export interface MovieSourceClientConfigMap {
 export interface MovieSourceClientMap {
   JavBus: ReturnType<typeof createJavBusClient>
   JavDB: ReturnType<typeof createJavDBClient>
+  Douban: ReturnType<typeof createDoubanClient>
+  JustWatch: ReturnType<typeof createJustWatchClient>
+  IMDb: ReturnType<typeof createImdbClient>
+  TVmaze: ReturnType<typeof createTvMazeClient>
+  Bangumi: ReturnType<typeof createBangumiClient>
+  AniList: ReturnType<typeof createAniListClient>
   StashDB: ReturnType<typeof createStashDBClient>
   ThePornDB: ReturnType<typeof createThePornDBClient>
   TMDB: ReturnType<typeof createTmdbClient>
@@ -54,7 +85,7 @@ export type MovieSourceClientFactory = <Id extends MovieSourceId>(
 ) => MovieSourceClientMap[Id]
 
 /**
- * 统一影片源 Provider 工厂：收口 5 个外部数据源实例化与可选缓存中间件装配。
+ * 统一影片源 Provider 工厂：收口全部 11 个外部数据源实例化与可选缓存中间件装配。
  */
 export function createMovieSourceClient<Id extends MovieSourceId>(
   sourceId: Id,
@@ -75,6 +106,46 @@ export function createMovieSourceClient<Id extends MovieSourceId>(
     case 'JavDB': {
       const options = config as JavDBProviderConfig
       client = createJavDBClient({
+        ...options,
+        transport,
+      })
+      break
+    }
+    case 'Douban': {
+      const options = config as DoubanProviderConfig
+      client = createDoubanClient({
+        ...options,
+        transport,
+      })
+      break
+    }
+    case 'JustWatch': {
+      const options = config as JustWatchProviderConfig
+      client = createJustWatchClient({
+        ...options,
+        transport,
+      })
+      break
+    }
+    case 'IMDb': {
+      client = createImdbClient({ transport })
+      break
+    }
+    case 'TVmaze': {
+      client = createTvMazeClient({ transport })
+      break
+    }
+    case 'Bangumi': {
+      const options = config as BangumiProviderConfig
+      client = createBangumiClient({
+        ...options,
+        transport,
+      })
+      break
+    }
+    case 'AniList': {
+      const options = config as AniListProviderConfig
+      client = createAniListClient({
         ...options,
         transport,
       })

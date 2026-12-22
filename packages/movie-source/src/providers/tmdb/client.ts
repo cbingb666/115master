@@ -1,6 +1,6 @@
-import type { NfoMovie } from '../../model/nfo.ts'
+import type { NfoMovie, UniqueId } from '../../model/nfo.ts'
 import type { MovieSourceResult, MovieTransport, TmdbQuery } from '../../model/types.ts'
-import type { MovieSourceProvider, ProviderLookupOptions, ProviderLookupQuery } from '../types.ts'
+import type { MediaLookupQuery, MovieSourceProvider, ProviderLookupOptions, ProviderLookupQuery } from '../types.ts'
 import { z } from 'zod'
 import { TMDB_API_ORIGIN, TMDB_IMAGE_ORIGIN, TMDB_WEB_ORIGIN } from '../../registry/index.ts'
 
@@ -11,12 +11,40 @@ const movieSchema = z.object({
   release_date: z.string().nullish(),
 })
 
+const tvSchema = z.object({
+  id: z.number().int().positive(),
+  name: z.string().trim().min(1),
+  original_name: z.string().nullish(),
+  first_air_date: z.string().nullish(),
+})
+
 const namedSchema = z.object({ name: z.string().trim().min(1) })
 const searchResultSchema = z.object({ results: z.array(movieSchema), total_pages: z.number().optional() })
+const tvSearchResultSchema = z.object({ results: z.array(tvSchema), total_pages: z.number().optional() })
+
+const creditsSchema = z.object({
+  cast: z.array(namedSchema.extend({ character: z.string().nullish(), profile_path: z.string().nullish() })),
+  crew: z.array(namedSchema.extend({ job: z.string() })).optional(),
+}).optional()
+
+const imagesSchema = z.object({
+  backdrops: z.array(z.object({ file_path: z.string() })),
+}).optional()
+
+const translationsSchema = z.object({
+  translations: z.array(z.object({
+    iso_639_1: z.string(),
+    data: z.object({ title: z.string().nullish(), name: z.string().nullish() }),
+  })),
+}).optional()
+
+const externalIdsSchema = z.object({
+  imdb_id: z.string().nullish(),
+}).optional()
+
 const detailSchema = movieSchema.extend({
-  translations: z.object({
-    translations: z.array(z.object({ iso_639_1: z.string(), data: z.object({ title: z.string().nullish() }) })),
-  }).optional(),
+  translations: translationsSchema,
+  external_ids: externalIdsSchema,
   overview: z.string().nullish(),
   runtime: z.number().positive().nullish(),
   vote_average: z.number().min(0).max(10).nullish(),
@@ -24,11 +52,23 @@ const detailSchema = movieSchema.extend({
   genres: z.array(namedSchema).optional(),
   poster_path: z.string().nullish(),
   backdrop_path: z.string().nullish(),
-  images: z.object({ backdrops: z.array(z.object({ file_path: z.string() })) }).optional(),
-  credits: z.object({
-    cast: z.array(namedSchema.extend({ character: z.string().nullish(), profile_path: z.string().nullish() })),
-    crew: z.array(namedSchema.extend({ job: z.string() })).optional(),
-  }).optional(),
+  images: imagesSchema,
+  credits: creditsSchema,
+})
+
+const tvDetailSchema = tvSchema.extend({
+  translations: translationsSchema,
+  external_ids: externalIdsSchema,
+  overview: z.string().nullish(),
+  episode_run_time: z.array(z.number().positive()).optional(),
+  vote_average: z.number().min(0).max(10).nullish(),
+  vote_count: z.number().nullish(),
+  genres: z.array(namedSchema).optional(),
+  created_by: z.array(namedSchema).optional(),
+  poster_path: z.string().nullish(),
+  backdrop_path: z.string().nullish(),
+  images: imagesSchema,
+  credits: creditsSchema,
 })
 
 function image(path: string | undefined | null, size: string) {
@@ -37,11 +77,15 @@ function image(path: string | undefined | null, size: string) {
   return undefined
 }
 
-function toResult(data: z.infer<typeof detailSchema>): MovieSourceResult {
+function toMovieResult(data: z.infer<typeof detailSchema>): MovieSourceResult {
   const backdrops = new Set([data.backdrop_path, ...data.images?.backdrops.map(item => item.file_path) ?? []])
+  const uniqueIds: UniqueId[] = [{ type: 'tmdb', value: String(data.id), default: true }]
+  if (data.external_ids?.imdb_id)
+    uniqueIds.push({ type: 'imdb', value: data.external_ids.imdb_id, default: false })
+
   const movie: NfoMovie = {
     kind: 'movie',
-    uniqueIds: [{ type: 'tmdb', value: String(data.id), default: true }],
+    uniqueIds,
     title: data.title,
     originalTitle: data.original_title ?? undefined,
     plot: data.overview || undefined,
@@ -75,20 +119,91 @@ function toResult(data: z.infer<typeof detailSchema>): MovieSourceResult {
   }
 }
 
-function matches(query: Extract<TmdbQuery, { title: string }>, item: z.infer<typeof detailSchema>) {
-  const normalize = (title: string) => title.normalize('NFKC').toLowerCase().replace(/[\s._-]+/g, '')
-  if (query.year && item.release_date?.slice(0, 4) !== query.year)
+function toTvResult(data: z.infer<typeof tvDetailSchema>): MovieSourceResult {
+  const backdrops = new Set([data.backdrop_path, ...data.images?.backdrops.map(item => item.file_path) ?? []])
+  const uniqueIds: UniqueId[] = [{ type: 'tmdb', value: String(data.id), default: true }]
+  if (data.external_ids?.imdb_id)
+    uniqueIds.push({ type: 'imdb', value: data.external_ids.imdb_id, default: false })
+
+  const directors = data.created_by?.length
+    ? data.created_by.map(({ name }) => ({ name }))
+    : data.credits?.crew?.filter(item => item.job === 'Director').map(({ name }) => ({ name }))
+
+  const movie: NfoMovie = {
+    kind: 'tvshow',
+    uniqueIds,
+    title: data.name,
+    originalTitle: data.original_name ?? undefined,
+    plot: data.overview || undefined,
+    premiered: data.first_air_date || undefined,
+    year: data.first_air_date?.slice(0, 4),
+    runtime: data.episode_run_time?.[0],
+    ratings: data.vote_average && data.vote_count !== 0
+      ? [{ name: 'TMDB', max: 10, value: Number(data.vote_average.toFixed(1)) }]
+      : undefined,
+    genres: data.genres,
+    directors: directors?.length ? directors : undefined,
+    actors: data.credits?.cast.slice(0, 30).map(actor => ({
+      name: actor.name,
+      role: actor.character || undefined,
+      thumb: image(actor.profile_path, 'w185')?.url,
+    })),
+    art: {
+      poster: image(data.poster_path, 'w500'),
+      fanart: [...backdrops].flatMap(path => image(path, 'w780') ?? []).slice(0, 20),
+    },
+  }
+  return {
+    movie,
+    provider: {
+      id: 'TMDB',
+      name: 'TMDB',
+      baseUrl: TMDB_WEB_ORIGIN,
+      detailUrl: `${TMDB_WEB_ORIGIN}/tv/${data.id}`,
+    },
+    sources: ['TMDB'],
+  }
+}
+
+function normalizeTitle(title: string) {
+  return title.normalize('NFKC').toLowerCase().replace(/[\s._-]+/g, '')
+}
+
+function matchesItem(
+  query: Extract<TmdbQuery, { title: string }>,
+  item: {
+    title?: string | null
+    originalTitle?: string | null
+    date?: string | null
+    translations?: z.infer<typeof translationsSchema>
+  },
+) {
+  if (query.year && item.date?.slice(0, 4) !== query.year)
     return false
-  const titles = [item.title, item.original_title]
-  const candidates = [normalize(query.title)]
+  const titles = [item.title, item.originalTitle]
+  const candidates = [normalizeTitle(query.title)]
   if (query.englishTitle) {
-    candidates.push(normalize(query.englishTitle))
+    candidates.push(normalizeTitle(query.englishTitle))
     for (const translation of item.translations?.translations ?? []) {
       if (translation.iso_639_1 === 'en')
-        titles.push(translation.data.title)
+        titles.push(translation.data.title ?? translation.data.name)
     }
   }
-  return titles.some(value => value && candidates.includes(normalize(value)))
+  return titles.some(value => value && candidates.includes(normalizeTitle(value)))
+}
+
+function mediaQueryToTmdbQuery(media: MediaLookupQuery): TmdbQuery {
+  const mediaType: 'movie' | 'tv' = media.category === 'movie' ? 'movie' : 'tv'
+  if (media.explicitIds?.tmdb && /^[1-9]\d{0,9}$/.test(media.explicitIds.tmdb))
+    return { id: Number(media.explicitIds.tmdb), mediaType }
+  return {
+    title: media.title,
+    ...(media.altTitle ? { englishTitle: media.altTitle } : {}),
+    ...(media.year !== undefined ? { year: String(media.year) } : {}),
+    mediaType,
+    ...(media.season !== undefined ? { season: media.season } : {}),
+    ...(media.episode !== undefined ? { episode: media.episode } : {}),
+  }
 }
 
 export interface TmdbClientOptions {
@@ -101,6 +216,8 @@ export async function findTmdbMovie(
   signal: AbortSignal,
   options: TmdbClientOptions,
 ): Promise<MovieSourceResult | undefined> {
+  const isTv = query.mediaType === 'tv'
+
   async function get(path: string, params: Record<string, string>) {
     signal.throwIfAborted()
     const token = options.getToken()
@@ -129,38 +246,81 @@ export async function findTmdbMovie(
     }
     else {
       const ids = new Set<number>()
-      for (const title of [query.title, query.englishTitle]) {
-        if (!title)
-          continue
-        const payload = await get('search/movie', {
+      const searchTitles = [query.title, query.englishTitle].filter((value): value is string => Boolean(value))
+      for (const title of searchTitles) {
+        const searchPath = isTv ? 'search/tv' : 'search/movie'
+        const yearParam = isTv ? 'first_air_date_year' : 'primary_release_year'
+        const payload = await get(searchPath, {
           query: title,
           language: title === query.englishTitle ? 'en-US' : 'zh-CN',
-          ...(query.year && { primary_release_year: query.year }),
+          ...(query.year && { [yearParam]: query.year }),
         })
         if (!payload)
           return undefined
-        const result = searchResultSchema.parse(payload)
-        if ((result.total_pages ?? 1) > 1)
-          return undefined
-        for (const item of result.results) {
-          if (matches(query, item))
-            ids.add(item.id)
+
+        if (isTv) {
+          const result = tvSearchResultSchema.parse(payload)
+          if ((result.total_pages ?? 1) > 1 && result.results.length > 20)
+            return undefined
+          for (const item of result.results) {
+            if (matchesItem(query, { title: item.name, originalTitle: item.original_name, date: item.first_air_date }))
+              ids.add(item.id)
+          }
         }
+        else {
+          const result = searchResultSchema.parse(payload)
+          if ((result.total_pages ?? 1) > 1)
+            return undefined
+          for (const item of result.results) {
+            if (matchesItem(query, { title: item.title, originalTitle: item.original_title, date: item.release_date }))
+              ids.add(item.id)
+          }
+        }
+
         if (ids.size > 1)
           return undefined
+        // 首跳标题检索已唯一命中时，跳过无谓的双语第二跳串行请求
+        if (ids.size === 1)
+          break
       }
       const [match] = ids
       if (!match)
         return undefined
       id = match
     }
-    const append = 'englishTitle' in query ? 'credits,images,translations' : 'credits,images'
-    const raw = await get(`movie/${id}`, { append_to_response: append, include_image_language: 'zh,en,null' })
+
+    const append = 'englishTitle' in query
+      ? 'credits,images,translations,external_ids'
+      : 'credits,images,external_ids'
+    const raw = await get(`${isTv ? 'tv' : 'movie'}/${id}`, {
+      append_to_response: append,
+      include_image_language: 'zh,en,null',
+    })
     if (!raw)
       return undefined
+
+    if (isTv) {
+      const data = tvDetailSchema.parse(raw)
+      if (data.id === id && ('id' in query || matchesItem(query, {
+        title: data.name,
+        originalTitle: data.original_name,
+        date: data.first_air_date,
+        translations: data.translations,
+      }))) {
+        return toTvResult(data)
+      }
+      return undefined
+    }
+
     const data = detailSchema.parse(raw)
-    if (data.id === id && ('id' in query || matches(query, data)))
-      return toResult(data)
+    if (data.id === id && ('id' in query || matchesItem(query, {
+      title: data.title,
+      originalTitle: data.original_title,
+      date: data.release_date,
+      translations: data.translations,
+    }))) {
+      return toMovieResult(data)
+    }
     return undefined
   }
   catch {
@@ -177,9 +337,11 @@ export function createTmdbClient(options: TmdbClientOptions): MovieSourceProvide
   }
 
   async function lookup(query: ProviderLookupQuery, lookupOptions: ProviderLookupOptions): Promise<MovieSourceResult | undefined> {
-    if (!query.tmdb)
-      return undefined
-    return findMovie(query.tmdb, lookupOptions.signal)
+    if (query.tmdb)
+      return findMovie(query.tmdb, lookupOptions.signal)
+    if (query.media)
+      return findMovie(mediaQueryToTmdbQuery(query.media), lookupOptions.signal)
+    return undefined
   }
 
   return {

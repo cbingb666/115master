@@ -12,6 +12,8 @@ export function isRedirectStatus(status: number) {
 export interface GalleryRequest {
   url: string
   online?: boolean
+  /** 可选图片或元数据防盗链 Referer（如豆瓣图床要求 https://m.douban.com/），仅经 GM_xmlhttpRequest 匿名发送。 */
+  referer?: string
   /** 已授权的编号查询。身份信息只在客户端闭包内存在，不能沿用到配图。 */
   send?: (signal: AbortSignal) => Promise<Response>
   kind: 'directory' | 'metadata' | 'nfo' | 'poster' | 'still' | 'source' | 'playlist' | 'segment'
@@ -104,7 +106,15 @@ function expectedLength(response: Response, { range, size }: GalleryRequest, lim
   return size ?? (compressed ? undefined : length)
 }
 
-interface Job { kind: GalleryRequest['kind'] | 'decode', video: string, authorized?: boolean }
+interface Job { kind: GalleryRequest['kind'] | 'decode', video: string, origin?: string }
+
+function isDriveIoKind(kind: Job['kind']): boolean {
+  return kind === 'directory' || kind === 'nfo' || kind === 'source' || kind === 'playlist' || kind === 'segment'
+}
+
+function isImageKind(kind: Job['kind']): boolean {
+  return kind === 'poster' || kind === 'still'
+}
 
 /** 已读满时只等流关闭。分块结束标志可能稍后到达，不能再读一个字节探测。 */
 async function confirmEnd(closed: Promise<void>, signal: AbortSignal) {
@@ -150,8 +160,8 @@ export class GalleryPool {
     if (init?.signal)
       signals.push(init.signal)
     const active = AbortSignal.any(signals)
-    return this.schedule({ kind, video, authorized: !!request.send }, active, () => {
-      const origin = new URL(request.url).origin
+    const origin = new URL(request.url).origin
+    return this.schedule({ kind, video, origin }, active, () => {
       const deadline = this.retryAt.get(origin) ?? 0
       const delay = deadline - Date.now()
       if (delay > 0) {
@@ -177,19 +187,44 @@ export class GalleryPool {
       start()
   }
 
-  private hasSlot({ kind, video, authorized }: Job) {
+  /**
+   * 三层舱壁隔离：
+   * - 解码池：并发 ≤ 2
+   * - 舱壁 A（115 网盘 I/O 池：directory / nfo / source / playlist / segment）：总并发 ≤ 4，directory ≤ 2，nfo ≤ 2，segment ≤ 2 且同视频互斥
+   * - 舱壁 B（外部元数据池：metadata）：与网盘 I/O 和图片池彻底隔离，由上层分源限流桶控制各源速率，总上限 8
+   * - 舱壁 C（图片加载池：poster / still）：总并发 ≤ 6，单域名图床 ≤ 3
+   */
+  private hasSlot({ kind, video, origin }: Job) {
     const running = [...this.running]
     if (kind === 'decode')
       return running.filter(job => job.kind === 'decode').length < 2
-    if (running.filter(job => job.kind !== 'decode').length >= 4)
-      return false
-    const same = running.filter(job => job.kind === kind)
-    if (authorized && running.some(job => job.authorized))
-      return false
-    if (kind === 'nfo')
-      return !same.length
-    if (kind === 'segment')
-      return same.length < 2 && same.every(job => job.video !== video)
+
+    if (kind === 'metadata')
+      return running.filter(job => job.kind === 'metadata').length < 8
+
+    if (isImageKind(kind)) {
+      const images = running.filter(job => isImageKind(job.kind))
+      if (images.length >= 6)
+        return false
+      if (origin && images.filter(job => job.origin === origin).length >= 3)
+        return false
+      return true
+    }
+
+    if (isDriveIoKind(kind)) {
+      const driveIo = running.filter(job => isDriveIoKind(job.kind))
+      if (driveIo.length >= 4)
+        return false
+      const same = driveIo.filter(job => job.kind === kind)
+      if (kind === 'directory')
+        return same.length < 2
+      if (kind === 'nfo')
+        return same.length < 2
+      if (kind === 'segment')
+        return same.length < 2 && same.every(job => job.video !== video)
+      return true
+    }
+
     return true
   }
 
@@ -250,6 +285,7 @@ export class GalleryPool {
           responseType: 'arraybuffer',
           maxResponseBytes: limit,
           cache: 'no-cache',
+          ...(request.referer ? { headers: { Referer: request.referer } } : {}),
         })
       }
       else {

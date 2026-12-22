@@ -6,7 +6,7 @@ import { ScraperError } from '../model/errors.ts'
 import {
   DEFAULT_JAV_ORIGINS,
   DEFAULT_STASHDB_ENDPOINT,
-  JAVDB_AVATAR_ORIGIN,
+  JAVDB_IMAGE_ORIGINS,
   STASHDB_CDN_ORIGIN,
   THE_PORN_DB_API_ORIGIN,
   THE_PORN_DB_IMAGE_ORIGINS,
@@ -88,21 +88,52 @@ describe('配置归一化与可用来源计算', () => {
       sourceConfigIds: { JavDB: 'cfg-db' },
     }))
 
-    expect(sources).toEqual([
-      { id: 'JavBus', origin: 'http://bus.example.test', allowedImageOrigins: ['http://bus.example.test'] },
-      { id: 'JavDB', origin: 'https://db.example.test', allowedImageOrigins: ['https://db.example.test', JAVDB_AVATAR_ORIGIN], configId: 'cfg-db' },
-      { id: 'StashDB', origin: 'https://stashdb.org', allowedImageOrigins: ['https://stashdb.org', STASHDB_CDN_ORIGIN] },
-      { id: 'ThePornDB', origin: THE_PORN_DB_API_ORIGIN, allowedImageOrigins: [...THE_PORN_DB_IMAGE_ORIGINS] },
-      { id: 'TMDB', origin: TMDB_API_ORIGIN, allowedImageOrigins: [TMDB_IMAGE_ORIGIN], configId: 'tmdb-1' },
+    expect(sources.map(item => item.id)).toEqual([
+      'JavDB',
+      'JavBus',
+      'Douban',
+      'JustWatch',
+      'IMDb',
+      'TVmaze',
+      'Bangumi',
+      'AniList',
+      'TMDB',
+      'StashDB',
+      'ThePornDB',
     ])
+    expect(sources.find(item => item.id === 'JavDB')).toEqual({
+      id: 'JavDB',
+      origin: 'https://db.example.test',
+      allowedImageOrigins: ['https://db.example.test', ...JAVDB_IMAGE_ORIGINS],
+      configId: 'cfg-db',
+    })
+    expect(sources.find(item => item.id === 'StashDB')).toEqual({
+      id: 'StashDB',
+      origin: 'https://stashdb.org',
+      allowedImageOrigins: ['https://stashdb.org', STASHDB_CDN_ORIGIN],
+    })
+    expect(sources.find(item => item.id === 'ThePornDB')).toEqual({
+      id: 'ThePornDB',
+      origin: THE_PORN_DB_API_ORIGIN,
+      allowedImageOrigins: [...THE_PORN_DB_IMAGE_ORIGINS],
+    })
+    expect(sources.find(item => item.id === 'TMDB')).toEqual({
+      id: 'TMDB',
+      origin: TMDB_API_ORIGIN,
+      allowedImageOrigins: [TMDB_IMAGE_ORIGIN],
+      configId: 'tmdb-1',
+    })
 
+    const javBus = sources.find(item => item.id === 'JavBus')!
+    const javDB = sources.find(item => item.id === 'JavDB')!
+    const tmdb = sources.find(item => item.id === 'TMDB')!
     const normalized = normalizeAuthorizedSources(
       sources,
-      [sources[0]!, sources[1]!, sources[4]!],
+      [javBus, javDB, tmdb],
       ['TMDB', 'JavDB'],
       true,
     )
-    expect(normalized.order).toEqual(['TMDB', 'JavDB', 'JavBus', 'StashDB', 'ThePornDB'])
+    expect(normalized.order.slice(0, 3)).toEqual(['TMDB', 'JavDB', 'JavBus'])
     expect(normalized.preferences.nfo).toBe(true)
     expect(normalized.preferences.online).toBe(true)
     // http:// 的 JavBus 被排除，仅保留 HTTPS 的 TMDB 与 JavDB
@@ -552,5 +583,39 @@ describe('createMovieScraperService 统一服务门面', () => {
     expect(await service.testConnection('ThePornDB', { apiKey: ' ' }, signal)).toBe('invalid')
     expect(await service.testConnection('TMDB', { token: 't' }, signal)).toBe('connected')
     expect(await service.testConnection('TMDB', { token: '' }, signal)).toBe('invalid')
+  })
+
+  it('planSingleLookup 按四分类独立顺序与启用开关接入 6 个免 Key 源，并透传豆瓣 Referer；testConnection 真实探测 6 源', async () => {
+    const anonymous = vi.fn<MovieTransport>(async (url) => {
+      if (url.includes('subject_suggest'))
+        return Response.json([{ id: '1889243', title: '星际穿越' }])
+      if (url.includes('justwatch.com'))
+        return Response.json({ data: { __typename: 'Query' } })
+      if (url.includes('api.bgm.tv'))
+        return Response.json({ data: [{ id: 1 }] })
+      if (url.includes('media-imdb.com'))
+        return Response.json({ d: [{ id: 'tt0816692' }] })
+      if (url.includes('tvmaze.com'))
+        return Response.json([{ show: { id: 169 } }])
+      if (url.includes('anilist.co'))
+        return Response.json({ data: { __typename: 'Query' } })
+      return new Response('not found', { status: 404 })
+    })
+    const service = createMovieScraperService({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous, credential: anonymous, bounded: anonymous },
+    })
+
+    const animePlan = service.planSingleLookup(
+      { filename: '[ANi] 葬送的芙莉莲 - 01 [1080P].mp4' },
+      { enabledSources: ['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb'] },
+    )
+    expect(animePlan.sources.map(s => s.id)).toEqual(['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb'])
+    expect(animePlan.sources.find(s => s.id === 'Douban')?.imageReferer).toBe('https://m.douban.com/')
+
+    const signal = new AbortController().signal
+    for (const id of ['Douban', 'JustWatch', 'Bangumi', 'IMDb', 'TVmaze', 'AniList'] as const)
+      expect(await service.testConnection(id, {}, signal), id).toBe('connected')
+    expect(anonymous).toHaveBeenCalledTimes(6)
   })
 })

@@ -2,11 +2,13 @@ import type { MovieTransport } from '@115master/movie-source'
 import type { GallerySite } from '@/gallery/preferences'
 import type { SourceIO } from '@/gallery/sources/io'
 import type { SourceContext } from '@/gallery/sources/types'
+import { DOUBAN_REXXAR_ORIGIN, DOUBAN_WEB_ORIGIN } from '@115master/movie-source'
 import { GalleryReadError } from '@/gallery/media/read'
 import { SourceError } from '@/gallery/sources/types'
 import { GMRequest, GMRequestInstance } from '@/utils/request/gmRequest'
 
 const METADATA_LIMIT = 1024 * 1024
+const KEY_FREE_API_SOURCES = new Set<GallerySite['name']>(['Douban', 'JustWatch', 'IMDb', 'TVmaze', 'Bangumi', 'AniList'])
 let anonymousGMRequest: GMRequest | undefined
 
 function getAnonymousGMRequest() {
@@ -14,7 +16,7 @@ function getAnonymousGMRequest() {
   return anonymousGMRequest
 }
 
-/** 匿名 GM 传输（用于 JavBus / JavDB 播放页、旧列表与连接测试）。 */
+/** 匿名 GM 传输（用于免 Key 源单文件查询、旧列表与连接测试）。 */
 export const gmAnonymousTransport: MovieTransport = (url, options) => {
   const client = getAnonymousGMRequest()
   if (!options?.method || options.method.toUpperCase() === 'GET')
@@ -53,32 +55,65 @@ export function createGalleryHtmlTransport(ctx: SourceContext, io: SourceIO): Mo
   }
 }
 
-/** 将长廊授权 API 请求（StashDB / ThePornDB / TMDB）适配到 GalleryPool + SourceIO。 */
+function isAllowedApiOrigin(site: GallerySite, origin: string): boolean {
+  if (site.name === 'Douban')
+    return origin === DOUBAN_WEB_ORIGIN || origin === DOUBAN_REXXAR_ORIGIN
+  return origin === site.origin
+}
+
+/** 将长廊 API 请求（含免 Key JSON/GraphQL 源与授权 API 源）适配到 GalleryPool + SourceIO。 */
 export function createGalleryApiTransport(
   site: GallerySite,
   ctx: SourceContext,
   io: SourceIO,
   onFailure: (error: unknown) => void,
 ): MovieTransport {
+  const isKeyFree = KEY_FREE_API_SOURCES.has(site.name)
+
   return async (url, options) => {
-    if (new URL(url).origin !== site.origin)
+    if (!isAllowedApiOrigin(site, new URL(url).origin))
       throw new SourceError('unavailable', undefined, '请求地址与已授权来源不一致')
     try {
-      const bytes = await io.request(ctx, {
+      const response = await io.requestResponse(ctx, {
         url,
         online: true,
         kind: 'metadata',
         limit: METADATA_LIMIT,
         send: signal => GMRequestInstance.request(url, {
           ...options,
+          ...(isKeyFree ? { credentials: 'omit' } : {}),
           signal,
           maxResponseBytes: METADATA_LIMIT,
           responseType: 'arraybuffer',
         }),
       })
-      return new Response(bytes)
+      return new Response(response.bytes, {
+        status: response.status,
+        headers: response.headers,
+      })
     }
     catch (error) {
+      if (isKeyFree) {
+        if (error instanceof GalleryReadError && error.code === 'redirect') {
+          const headers = new Headers()
+          if (error.location)
+            headers.set('location', error.location)
+          return new Response(null, { status: error.status ?? 302, headers })
+        }
+        const status = error && typeof error === 'object'
+          ? (typeof (error as { httpStatus?: unknown }).httpStatus === 'number'
+              ? (error as { httpStatus: number }).httpStatus
+              : typeof (error as { status?: unknown }).status === 'number'
+                ? (error as { status: number }).status
+                : undefined)
+          : undefined
+        if (status !== undefined) {
+          const headers = new Headers()
+          if ('retryAfter' in (error as Record<string, unknown>) && typeof (error as { retryAfter?: unknown }).retryAfter === 'string')
+            headers.set('retry-after', (error as { retryAfter: string }).retryAfter)
+          return new Response(null, { status, headers })
+        }
+      }
       if ((site.name === 'ThePornDB' || site.name === 'TMDB') && error instanceof Error && 'status' in error && error.status === 404)
         return new Response(null, { status: 404 })
       onFailure(error)

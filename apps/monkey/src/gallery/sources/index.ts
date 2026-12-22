@@ -49,12 +49,14 @@ function toPermissionPort(permission: GalleryPermission): MoviePermissionPort {
       nfo: permission.preferences.nfo,
       online: permission.preferences.online,
       sources: permission.preferences.sites.map(toConfiguredSource),
+      categoryOrders: permission.preferences.categoryOrders,
+      sourcePolicyVersion: permission.preferences.sourcePolicyVersion,
     },
   }
 }
 
 function toGalleryResult(result: BatchSessionResult<SourceContext>): GalleryResult {
-  const { payload, failure, status, detail, retryAt, confirmed } = result
+  const { payload, failure, status, detail, retryAt, confirmed, category } = result
   const poster = payload.poster ? toGalleryImage(payload.poster) : undefined
   const stills = payload.stills.map(toGalleryImage)
   const portraits = payload.portraits.map(toGalleryImage)
@@ -67,6 +69,7 @@ function toGalleryResult(result: BatchSessionResult<SourceContext>): GalleryResu
   return {
     meta: {
       status,
+      category,
       detail,
       movie: payload.result?.movie,
       source: sources?.length ? sources.join(' · ') : undefined,
@@ -94,12 +97,16 @@ export function createGallerySources(options: SourceOptions) {
     permission: toPermissionPort(permission),
     clock,
     verification: options.verification,
+    rateLimiter: options.rateLimiter,
+    circuitBreaker: options.circuitBreaker,
     portraitLimit: galleryPortraitLimit,
+    isLocalFast: () => directory.isComplete(),
+    localNfoWindowMs: options.localNfoWindowMs,
     onDispose: () => directory?.clear(),
     createHtmlTransport: (_source, ctx) => createGalleryHtmlTransport(ctx, io),
     createApiTransport: (source, ctx, onFailure) => createGalleryApiTransport(toGallerySite(source), ctx, io, onFailure),
-    createOnlineArtworkHandle(source, role, id, url, actor) {
-      const image = io.image(source.id, id, role === 'fanart' ? 'still' : 'poster', url)
+    createOnlineArtworkHandle(source, role, id, url, actor, referer) {
+      const image = io.image(source.id, id, role === 'fanart' ? 'still' : 'poster', url, referer)
       return {
         id: image.id,
         role,
@@ -107,6 +114,7 @@ export function createGallerySources(options: SourceOptions) {
         source: source.id,
         online: true,
         url,
+        ...(referer ? { referer } : {}),
         load: image.load,
       }
     },
@@ -170,6 +178,7 @@ export function createGallerySources(options: SourceOptions) {
     const item: GalleryVideoItem = {
       key: JSON.stringify([video.fid, video.n, video.sha, video.tu, video.s, video.play_long]),
       filename: video.n,
+      ...(options.parentDirNames?.length ? { parentDirNames: options.parentDirNames } : {}),
       duration: video.play_long,
       video,
     }
@@ -177,5 +186,15 @@ export function createGallerySources(options: SourceOptions) {
     return toGalleryResult(result)
   }
 
-  return { resolve, pause: session.pause, dispose: session.dispose }
+  function updatePreferences(nextPermission: GalleryPermission) {
+    return session.updatePreferences({
+      nfo: nextPermission.preferences.nfo,
+      online: nextPermission.preferences.online,
+      sources: nextPermission.preferences.sites.map(toConfiguredSource),
+      categoryOrders: nextPermission.preferences.categoryOrders,
+      sourcePolicyVersion: nextPermission.preferences.sourcePolicyVersion,
+    })
+  }
+
+  return { resolve, updatePreferences, pause: session.pause, dispose: session.dispose }
 }

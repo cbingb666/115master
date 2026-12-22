@@ -1,3 +1,4 @@
+import type { MediaCategory } from '@115master/movie-code'
 import type { MovieSourceAuthType, MovieSourceCapability, MovieSourceId } from '../model/types.ts'
 
 export type JavSourceId = 'JavBus' | 'JavDB'
@@ -24,32 +25,108 @@ export const TMDB_API_ORIGIN = 'https://api.themoviedb.org'
 export const TMDB_IMAGE_ORIGIN = 'https://image.tmdb.org'
 export const TMDB_WEB_ORIGIN = 'https://www.themoviedb.org'
 
+export const DOUBAN_WEB_ORIGIN = 'https://movie.douban.com'
+export const DOUBAN_REXXAR_ORIGIN = 'https://m.douban.com'
+export const DOUBAN_IMAGE_REFERER = 'https://m.douban.com/'
+export const DOUBAN_IMAGE_ORIGINS = Object.freeze([
+  'https://img1.doubanio.com',
+  'https://img2.doubanio.com',
+  'https://img3.doubanio.com',
+  'https://img9.doubanio.com',
+] as const)
+
+export const JUSTWATCH_API_ORIGIN = 'https://apis.justwatch.com'
+export const JUSTWATCH_WEB_ORIGIN = 'https://www.justwatch.com'
+export const JUSTWATCH_IMAGE_ORIGIN = 'https://images.justwatch.com'
+
+export const IMDB_SUGGEST_ORIGIN = 'https://v3.sg.media-imdb.com'
+export const IMDB_WEB_ORIGIN = 'https://www.imdb.com'
+export const IMDB_IMAGE_ORIGINS = Object.freeze([
+  'https://m.media-amazon.com',
+  'https://images-na.ssl-images-amazon.com',
+] as const)
+
+export const TVMAZE_API_ORIGIN = 'https://api.tvmaze.com'
+export const TVMAZE_WEB_ORIGIN = 'https://www.tvmaze.com'
+export const TVMAZE_IMAGE_ORIGIN = 'https://static.tvmaze.com'
+
+export const BANGUMI_API_ORIGIN = 'https://api.bgm.tv'
+export const BANGUMI_WEB_ORIGIN = 'https://bgm.tv'
+export const BANGUMI_IMAGE_ORIGIN = 'https://lain.bgm.tv'
+
+export const ANILIST_API_ORIGIN = 'https://graphql.anilist.co'
+export const ANILIST_WEB_ORIGIN = 'https://anilist.co'
+export const ANILIST_IMAGE_ORIGIN = 'https://s4.anilist.co'
+
 export const JAVDB_AVATAR_ORIGIN = 'https://c0.jdbstatic.com'
+export const JAVDB_IMAGE_ORIGINS = Object.freeze([
+  'https://c0.jdbstatic.com',
+  'https://c1.jdbstatic.com',
+  'https://c2.jdbstatic.com',
+  'https://tp.jdbstatic.com',
+] as const)
+
+export type ScrapableMediaCategory = Exclude<MediaCategory, 'unknown'>
+export type CategorySourceOrders = Record<ScrapableMediaCategory, MovieSourceId[]>
+
+export const SCRAPABLE_MEDIA_CATEGORIES: readonly ScrapableMediaCategory[] = Object.freeze([
+  'movie',
+  'tv_episode',
+  'anime',
+  'jav_code',
+] as const)
+
+export const MEDIA_CATEGORY_LABELS: Readonly<Record<ScrapableMediaCategory, string>> = Object.freeze({
+  movie: '电影',
+  tv_episode: '剧集',
+  anime: '动画',
+  jav_code: '番号',
+})
+
+/**
+ * 四分类默认完整顺位表（严格对齐设计规范第 6 节）：
+ * 每组包含该分类适用的全部来源（含默认关闭的需密钥源），顺位即实际调度执行契约。
+ */
+export const DEFAULT_CATEGORY_SOURCE_ORDERS: Readonly<Record<ScrapableMediaCategory, readonly MovieSourceId[]>> = Object.freeze({
+  movie: Object.freeze(['Douban', 'JustWatch', 'IMDb', 'Bangumi', 'TMDB'] as const),
+  tv_episode: Object.freeze(['Douban', 'JustWatch', 'IMDb', 'TVmaze', 'Bangumi', 'TMDB'] as const),
+  anime: Object.freeze(['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb', 'TMDB'] as const),
+  jav_code: Object.freeze(['JavDB', 'JavBus', 'StashDB', 'ThePornDB'] as const),
+})
+
+/** 各分类默认首选来源（仅当该项处于启用状态且排在该组第 1 位时展示「推荐首选」）。 */
+export const DEFAULT_CATEGORY_PRIMARY_SOURCE: Readonly<Record<ScrapableMediaCategory, MovieSourceId>> = Object.freeze({
+  movie: 'Douban',
+  tv_episode: 'Douban',
+  anime: 'Bangumi',
+  jav_code: 'JavDB',
+})
 
 export interface MovieSourceRegistryEntry {
   readonly id: MovieSourceId
   readonly name: string
+  readonly description: string
+  readonly recommended: boolean
+  readonly categories: readonly MediaCategory[]
   readonly defaultOrigin: string
   readonly defaultEndpoint?: string
   readonly capabilities: readonly MovieSourceCapability[]
   readonly authType: MovieSourceAuthType
   readonly eagerInPlayer: boolean
   readonly defaultEnabledInGallery: boolean
+  readonly imageReferer?: string
 }
 
+/**
+ * 统一数据源注册表（默认顺位严格对齐设计规范：免 Key 源全前置默认开启，需 Key 源排后默认关闭）。
+ */
 export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object.freeze([
-  Object.freeze({
-    id: 'JavBus',
-    name: 'JavBus',
-    defaultOrigin: DEFAULT_JAV_ORIGINS.JavBus,
-    capabilities: Object.freeze(['code'] as const),
-    authType: 'none',
-    eagerInPlayer: true,
-    defaultEnabledInGallery: true,
-  }),
   Object.freeze({
     id: 'JavDB',
     name: 'JavDB',
+    description: '番号主力，支持详情与评论',
+    recommended: true,
+    categories: Object.freeze(['jav_code'] as const),
     defaultOrigin: DEFAULT_JAV_ORIGINS.JavDB,
     capabilities: Object.freeze(['code', 'comments'] as const),
     authType: 'none',
@@ -57,8 +134,108 @@ export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object
     defaultEnabledInGallery: true,
   }),
   Object.freeze({
+    id: 'JavBus',
+    name: 'JavBus',
+    description: '番号备选，支持自定义主站',
+    recommended: false,
+    categories: Object.freeze(['jav_code'] as const),
+    defaultOrigin: DEFAULT_JAV_ORIGINS.JavBus,
+    capabilities: Object.freeze(['code'] as const),
+    authType: 'none',
+    eagerInPlayer: true,
+    defaultEnabledInGallery: true,
+  }),
+  Object.freeze({
+    id: 'Douban',
+    name: '豆瓣',
+    description: '常规电影、剧集与动画主力',
+    recommended: true,
+    categories: Object.freeze(['movie', 'tv_episode', 'anime'] as const),
+    defaultOrigin: DOUBAN_REXXAR_ORIGIN,
+    capabilities: Object.freeze(['mediaQuery', 'titleYear', 'tv', 'anime'] as const),
+    authType: 'none',
+    eagerInPlayer: false,
+    defaultEnabledInGallery: true,
+    imageReferer: DOUBAN_IMAGE_REFERER,
+  }),
+  Object.freeze({
+    id: 'JustWatch',
+    name: 'JustWatch',
+    description: '常规电影、剧集极速主力，含双评分与背景图',
+    recommended: true,
+    categories: Object.freeze(['movie', 'tv_episode', 'anime'] as const),
+    defaultOrigin: JUSTWATCH_API_ORIGIN,
+    capabilities: Object.freeze(['mediaQuery', 'titleYear', 'tv', 'anime'] as const),
+    authType: 'none',
+    eagerInPlayer: false,
+    defaultEnabledInGallery: true,
+  }),
+  Object.freeze({
+    id: 'IMDb',
+    name: 'IMDb',
+    description: '常规电影、剧集轻量兜底',
+    recommended: false,
+    categories: Object.freeze(['movie', 'tv_episode', 'anime'] as const),
+    defaultOrigin: IMDB_SUGGEST_ORIGIN,
+    capabilities: Object.freeze(['mediaQuery', 'titleYear', 'tv'] as const),
+    authType: 'none',
+    eagerInPlayer: false,
+    defaultEnabledInGallery: true,
+  }),
+  Object.freeze({
+    id: 'TVmaze',
+    name: 'TVmaze',
+    description: '欧美剧集免密钥补充',
+    recommended: false,
+    categories: Object.freeze(['tv_episode'] as const),
+    defaultOrigin: TVMAZE_API_ORIGIN,
+    capabilities: Object.freeze(['mediaQuery', 'tv'] as const),
+    authType: 'none',
+    eagerInPlayer: false,
+    defaultEnabledInGallery: true,
+  }),
+  Object.freeze({
+    id: 'Bangumi',
+    name: 'Bangumi',
+    description: '动画优先，兼作影视中文兜底',
+    recommended: true,
+    categories: Object.freeze(['anime', 'movie', 'tv_episode'] as const),
+    defaultOrigin: BANGUMI_API_ORIGIN,
+    capabilities: Object.freeze(['mediaQuery', 'anime', 'tv'] as const),
+    authType: 'none',
+    eagerInPlayer: false,
+    defaultEnabledInGallery: true,
+  }),
+  Object.freeze({
+    id: 'AniList',
+    name: 'AniList',
+    description: '英文与罗马音动画补充',
+    recommended: false,
+    categories: Object.freeze(['anime'] as const),
+    defaultOrigin: ANILIST_API_ORIGIN,
+    capabilities: Object.freeze(['mediaQuery', 'anime'] as const),
+    authType: 'none',
+    eagerInPlayer: false,
+    defaultEnabledInGallery: true,
+  }),
+  Object.freeze({
+    id: 'TMDB',
+    name: 'TMDB',
+    description: '电影与剧集（需自配 Token）',
+    recommended: false,
+    categories: Object.freeze(['movie', 'tv_episode', 'anime'] as const),
+    defaultOrigin: TMDB_API_ORIGIN,
+    capabilities: Object.freeze(['tmdbId', 'titleYear', 'mediaQuery', 'tv'] as const),
+    authType: 'bearerToken',
+    eagerInPlayer: false,
+    defaultEnabledInGallery: false,
+  }),
+  Object.freeze({
     id: 'StashDB',
     name: 'StashDB',
+    description: '番号与指纹查询（需自配 API Key）',
+    recommended: false,
+    categories: Object.freeze(['jav_code'] as const),
     defaultOrigin: DEFAULT_STASHDB_ORIGIN,
     defaultEndpoint: DEFAULT_STASHDB_ENDPOINT,
     capabilities: Object.freeze(['code', 'oshash'] as const),
@@ -69,17 +246,11 @@ export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object
   Object.freeze({
     id: 'ThePornDB',
     name: 'ThePornDB',
+    description: '番号与指纹查询（需自配 Token）',
+    recommended: false,
+    categories: Object.freeze(['jav_code'] as const),
     defaultOrigin: THE_PORN_DB_API_ORIGIN,
     capabilities: Object.freeze(['code', 'oshash'] as const),
-    authType: 'bearerToken',
-    eagerInPlayer: false,
-    defaultEnabledInGallery: false,
-  }),
-  Object.freeze({
-    id: 'TMDB',
-    name: 'TMDB',
-    defaultOrigin: TMDB_API_ORIGIN,
-    capabilities: Object.freeze(['tmdbId', 'titleYear'] as const),
     authType: 'bearerToken',
     eagerInPlayer: false,
     defaultEnabledInGallery: false,
@@ -88,6 +259,10 @@ export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object
 
 export const DEFAULT_MOVIE_SOURCE_ORDER: readonly MovieSourceId[] = Object.freeze(
   MOVIE_SOURCE_REGISTRY.map(entry => entry.id),
+)
+
+export const DEFAULT_KEY_FREE_MOVIE_SOURCES: readonly MovieSourceId[] = Object.freeze(
+  MOVIE_SOURCE_REGISTRY.filter(entry => entry.authType === 'none' && entry.defaultEnabledInGallery).map(entry => entry.id),
 )
 
 const REGISTRY_MAP = new Map<MovieSourceId, MovieSourceRegistryEntry>(
@@ -102,9 +277,179 @@ export function getMovieSourceMeta(id: MovieSourceId): MovieSourceRegistryEntry 
   return REGISTRY_MAP.get(id)!
 }
 
+export function isSourceSupportedForCategory(id: MovieSourceId, category: MediaCategory): boolean {
+  if (category === 'unknown')
+    return false
+  return getMovieSourceMeta(id).categories.includes(category)
+}
+
+export function filterSourcesForCategory(ids: readonly MovieSourceId[], category: MediaCategory): MovieSourceId[] {
+  if (category === 'unknown')
+    return []
+  return ids.filter(id => isSourceSupportedForCategory(id, category))
+}
+
 export function normalizeMovieSourceOrder(order: readonly unknown[]): MovieSourceId[] {
   const valid = order.filter(isMovieSourceId)
   return [...new Set([...valid, ...DEFAULT_MOVIE_SOURCE_ORDER])]
+}
+
+export function createDefaultCategorySourceOrders(): CategorySourceOrders {
+  return {
+    movie: [...DEFAULT_CATEGORY_SOURCE_ORDERS.movie],
+    tv_episode: [...DEFAULT_CATEGORY_SOURCE_ORDERS.tv_episode],
+    anime: [...DEFAULT_CATEGORY_SOURCE_ORDERS.anime],
+    jav_code: [...DEFAULT_CATEGORY_SOURCE_ORDERS.jav_code],
+  }
+}
+
+export function normalizeCategorySourceOrder(
+  category: ScrapableMediaCategory,
+  order: readonly unknown[] | undefined,
+): MovieSourceId[] {
+  const allowed = DEFAULT_CATEGORY_SOURCE_ORDERS[category]
+  const allowedSet = new Set<MovieSourceId>(allowed)
+  const valid = (order ?? []).filter((item): item is MovieSourceId => isMovieSourceId(item) && allowedSet.has(item))
+  return [...new Set([...valid, ...allowed])]
+}
+
+export function normalizeCategorySourceOrders(
+  input?: Partial<Record<ScrapableMediaCategory, readonly unknown[]>>,
+): CategorySourceOrders {
+  return {
+    movie: normalizeCategorySourceOrder('movie', input?.movie),
+    tv_episode: normalizeCategorySourceOrder('tv_episode', input?.tv_episode),
+    anime: normalizeCategorySourceOrder('anime', input?.anime),
+    jav_code: normalizeCategorySourceOrder('jav_code', input?.jav_code),
+  }
+}
+
+export function areCategorySourceOrdersDefault(
+  orders: Readonly<Record<ScrapableMediaCategory, readonly MovieSourceId[]>>,
+): boolean {
+  return SCRAPABLE_MEDIA_CATEGORIES.every((category) => {
+    const current = orders[category]
+    const fallback = DEFAULT_CATEGORY_SOURCE_ORDERS[category]
+    return current.length === fallback.length && current.every((id, index) => id === fallback[index])
+  })
+}
+
+const LEGACY_V1_DEFAULT_PREFIXES: readonly (readonly MovieSourceId[])[] = [
+  ['JavBus', 'JavDB', 'StashDB', 'ThePornDB', 'TMDB'],
+  ['JavBus', 'JavDB', 'TMDB', 'StashDB', 'ThePornDB'],
+  ['JavDB', 'JavBus', 'StashDB', 'ThePornDB', 'TMDB'],
+  ['JavDB', 'JavBus', 'TMDB', 'StashDB', 'ThePornDB'],
+]
+
+const LEGACY_M1_APPENDED_TAIL: readonly MovieSourceId[] = ['Douban', 'JustWatch', 'IMDb', 'TVmaze', 'Bangumi', 'AniList']
+
+function isKnownHistoricalDefaultOrder(order: readonly MovieSourceId[]): boolean {
+  if (!order.length)
+    return true
+  if (order.length === DEFAULT_MOVIE_SOURCE_ORDER.length && order.every((id, i) => id === DEFAULT_MOVIE_SOURCE_ORDER[i]))
+    return true
+  for (const prefix of LEGACY_V1_DEFAULT_PREFIXES) {
+    if (order.length === prefix.length && order.every((id, i) => id === prefix[i]))
+      return true
+    const combined = [...prefix, ...LEGACY_M1_APPENDED_TAIL]
+    if (order.length === combined.length && order.every((id, i) => id === combined[i]))
+      return true
+  }
+  return false
+}
+
+/**
+ * 将历史全局单数组顺位迁移为四分类独立顺序：
+ * - 可识别的历史默认序列或旧版升级自动追加序列，直接采用新版四分类默认顺序；
+ * - 显式自定义顺序按各组适用集合投影，缺项按该组默认位置插入，不颠倒已有自定义项的相对次序。
+ */
+export function migrateLegacySourceOrderToCategoryOrders(
+  legacyOrder: readonly unknown[] | undefined,
+  options: { preserveExplicit?: boolean } = {},
+): CategorySourceOrders {
+  const cleaned = [...new Set((legacyOrder ?? []).filter(isMovieSourceId))]
+  if (!cleaned.length || (!options.preserveExplicit && isKnownHistoricalDefaultOrder(cleaned)))
+    return createDefaultCategorySourceOrders()
+
+  const result = createDefaultCategorySourceOrders()
+  for (const category of SCRAPABLE_MEDIA_CATEGORIES) {
+    const defaults = DEFAULT_CATEGORY_SOURCE_ORDERS[category]
+    const allowedSet = new Set<MovieSourceId>(defaults)
+    const present = cleaned.filter(id => allowedSet.has(id))
+    if (!present.length) {
+      result[category] = [...defaults]
+      continue
+    }
+    const presentSet = new Set<MovieSourceId>(present)
+    // 若自定义序列里明确将某项置顶（如旧版手动把 TMDB 拖到第 1 位），保留其置顶意图；
+    // 否则按默认槽位构造，将已有自定义项依次填入其原有槽位以保留相对次序，缺项按默认位置插入。
+    if (present.length === 1 && cleaned[0] === present[0]) {
+      result[category] = normalizeCategorySourceOrder(category, [...present, ...defaults])
+      continue
+    }
+    const merged: MovieSourceId[] = []
+    let presentCursor = 0
+    for (const id of defaults) {
+      if (presentSet.has(id)) {
+        merged.push(present[presentCursor++]!)
+      }
+      else {
+        merged.push(id)
+      }
+    }
+    result[category] = normalizeCategorySourceOrder(category, merged)
+  }
+  return result
+}
+
+/** 将四分类顺序派生为扁平顺序（仅用于向后兼容旧只读调用方）。 */
+export function flattenCategorySourceOrders(
+  orders: Readonly<Record<ScrapableMediaCategory, readonly MovieSourceId[]>>,
+): MovieSourceId[] {
+  return normalizeMovieSourceOrder([
+    ...orders.jav_code,
+    ...orders.movie,
+    ...orders.tv_episode,
+    ...orders.anime,
+  ])
+}
+
+/**
+ * 重排指定分类中的启用项顺序，同时保留未启用项的记忆位置：
+ * 例如电影组完整顺位为 [Douban, JustWatch(关), IMDb, Bangumi, TMDB(关)]，
+ * 把 IMDb 移到首位后，启用项变为 [IMDb, Douban, Bangumi]，
+ * 完整顺位中 JustWatch 仍记忆在第 2 位，重开即插回得到 [IMDb, JustWatch, Douban, Bangumi]。
+ */
+export function reorderCategoryEnabledSources(
+  fullOrder: readonly MovieSourceId[],
+  enabledIds: ReadonlySet<MovieSourceId>,
+  nextEnabledOrder: readonly MovieSourceId[],
+): MovieSourceId[] {
+  const queue = [...nextEnabledOrder]
+  const result: MovieSourceId[] = []
+  for (const id of fullOrder) {
+    if (enabledIds.has(id)) {
+      const next = queue.shift()
+      if (next)
+        result.push(next)
+    }
+    else {
+      result.push(id)
+    }
+  }
+  for (const rest of queue) {
+    if (!result.includes(rest))
+      result.push(rest)
+  }
+  return result
+}
+
+export function getEffectiveCategorySources(
+  category: ScrapableMediaCategory,
+  orders: Readonly<Record<ScrapableMediaCategory, readonly MovieSourceId[]>>,
+  enabledIds: ReadonlySet<MovieSourceId>,
+): MovieSourceId[] {
+  return normalizeCategorySourceOrder(category, orders[category]).filter(id => enabledIds.has(id))
 }
 
 export function normalizeOrigin(input: unknown): string | undefined {
@@ -142,7 +487,19 @@ export function resolveSourceImageOrigins(id: MovieSourceId, origin: string): st
     case 'JavBus':
       return [origin]
     case 'JavDB':
-      return [origin, JAVDB_AVATAR_ORIGIN]
+      return [origin, ...JAVDB_IMAGE_ORIGINS]
+    case 'Douban':
+      return [...DOUBAN_IMAGE_ORIGINS]
+    case 'JustWatch':
+      return [JUSTWATCH_IMAGE_ORIGIN]
+    case 'IMDb':
+      return [...IMDB_IMAGE_ORIGINS]
+    case 'TVmaze':
+      return [TVMAZE_IMAGE_ORIGIN]
+    case 'Bangumi':
+      return [BANGUMI_IMAGE_ORIGIN]
+    case 'AniList':
+      return [ANILIST_IMAGE_ORIGIN]
     case 'StashDB':
       return origin === DEFAULT_STASHDB_ORIGIN ? [origin, STASHDB_CDN_ORIGIN] : [origin]
     case 'ThePornDB':

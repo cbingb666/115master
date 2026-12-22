@@ -56,9 +56,9 @@ function setup(names: string[], video = file) {
 it('未配置和未勾选的资料库均不发起请求', async () => {
   const request = vi.spyOn(GMRequestInstance, 'request')
   const settings = useGallerySettings()
-  expect(settings.available.map(site => site.name)).toEqual(['JavBus', 'JavDB'])
+  expect(settings.available.map(site => site.name)).toEqual(['JavDB', 'JavBus', 'Douban', 'JustWatch', 'IMDb', 'TVmaze', 'Bangumi', 'AniList'])
   configure()
-  expect(settings.available.map(site => site.name)).toEqual(['JavBus', 'JavDB', 'StashDB', 'ThePornDB'])
+  expect(settings.available.map(site => site.name)).toEqual(['JavDB', 'JavBus', 'Douban', 'JustWatch', 'IMDb', 'TVmaze', 'Bangumi', 'AniList', 'StashDB', 'ThePornDB'])
   const { source, ctx } = setup([])
   await source.resolve(file, ctx)
   expect(request).not.toHaveBeenCalled()
@@ -97,14 +97,14 @@ it.each(['StashDB', 'ThePornDB'])('%s 单站复用编号匹配和已加载资料
   await expect(source.resolve(file, ctx)).rejects.toThrow()
 })
 
-it('两库按顺序查找，时长不符时才转下一库，冷却中禁止提前重置', async () => {
+it('两库按顺序查找，时长不符时才转下一库，遇 429 冷却中禁止提前重置，冷却期满重试恢复', async () => {
   vi.useFakeTimers()
   configure()
   const request = vi.spyOn(GMRequestInstance, 'request')
     .mockResolvedValueOnce(Response.json({ data: [{ ...scene, duration: 300 }] }))
     .mockResolvedValueOnce(new Response('', { status: 429, headers: { 'retry-after': '3' } }))
     .mockResolvedValueOnce(Response.json(stashHit))
-  const { source, ctx } = setup(['ThePornDB', 'StashDB', 'JavDB'])
+  const { source, ctx } = setup(['ThePornDB', 'StashDB'])
   const result = await source.resolve(file, ctx)
   expect(result.meta.detail).toMatch(/StashDB.*429/)
   const retry = () => source.resolve(file, { ...ctx, retry: true })
@@ -129,17 +129,26 @@ it('库密钥改变时终止在途查询，保留其他站点的授权且不再�
   expect(request).toHaveBeenCalledOnce()
 })
 
-it('库返回访问失败时不换站，重置仅请求该库，命中无图也结束', async () => {
+it('单库返回访问失败时自动切至后续健康源；仅单库启用时展示脱敏错误且允许重试恢复', async () => {
   configure()
   const request = vi.spyOn(GMRequestInstance, 'request')
     .mockResolvedValueOnce(new Response('secret', { status: 403 }))
+    .mockResolvedValueOnce(Response.json(stashHit))
+  const multi = setup(['ThePornDB', 'StashDB'])
+  const fallbackHit = await multi.source.resolve(file, multi.ctx)
+  expect(fallbackHit.meta.source).toBe('StashDB')
+  expect(request).toHaveBeenCalledTimes(2)
+
+  request.mockClear()
+  request
+    .mockResolvedValueOnce(new Response('secret', { status: 403 }))
     .mockResolvedValueOnce(Response.json({ data: [scene] }))
-  const { source, ctx } = setup(['ThePornDB', 'StashDB'])
-  const first = await source.resolve(file, ctx)
+  const single = setup(['ThePornDB'])
+  const first = await single.source.resolve(file, single.ctx)
   expect(first.meta.detail).toMatch(/ThePornDB.*403/)
   expect(first.meta.detail).not.toMatch(/secret|sample-/)
   expect(request).toHaveBeenCalledOnce()
-  const next = await source.resolve(file, { ...ctx, retry: true })
+  const next = await single.source.resolve(file, { ...single.ctx, retry: true })
   expect(next.meta.source).toBe('ThePornDB')
   expect(next.meta.detail).toBeUndefined()
   expect(request).toHaveBeenCalledTimes(2)

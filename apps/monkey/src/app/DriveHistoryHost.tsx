@@ -4,7 +4,12 @@ import type { DriveStore } from '@/store/driveList'
 import { computed, defineAsyncComponent, defineComponent, onScopeDispose, provide, shallowReactive, shallowRef, watch } from 'vue'
 import { RouterView, useRouter } from 'vue-router'
 import { useGallerySettings } from '@/gallery/preferences'
-import { movieSourceOrderKey, tmdbAccessKey } from '@/gallery/preferences/order'
+import {
+  movieCategoryOrdersKey,
+  movieEnabledSourcesKey,
+  movieSourceOrderKey,
+  tmdbAccessKey,
+} from '@/gallery/preferences/order'
 import { provideGalleryPage } from '@/gallery/useGalleryRows'
 import { useRootFileScroll } from '@/hooks/useRootFileScroll'
 import { historySessionSignal } from '@/pages/video/data/historyAccount'
@@ -75,6 +80,8 @@ export default defineComponent({
     provideGalleryPage()
     const settings = useGallerySettings()
     provide(movieSourceOrderKey, () => settings.order)
+    provide(movieCategoryOrdersKey, () => settings.categoryOrders)
+    provide(movieEnabledSourcesKey, () => settings.permission.preferences.sites.map(site => site.name))
     provide(tmdbAccessKey, () => settings.permission.preferences.sites.find(site => site.name === 'TMDB')?.configId)
     const user = useUserAqStore()
     watch(() => user.state?.data.uid, (_, previous) => {

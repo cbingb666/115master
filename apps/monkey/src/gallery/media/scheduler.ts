@@ -226,12 +226,27 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
     return url
   }
 
+  function requeueAffected(affectedCategories: readonly string[]) {
+    if (!affectedCategories.length)
+      return
+    let touchedVisible = false
+    for (const [key, row] of records) {
+      if (row.requeueIfUnmatched(affectedCategories) && visible.has(key)) {
+        update(row.input.id, row.snapshot())
+        touchedVisible = true
+      }
+    }
+    if (touchedVisible)
+      pump()
+  }
+
   return {
     viewport,
     forget,
     retry,
     openImage,
     rejectPicture,
+    requeueAffected,
     revoke,
     clear,
     dispose() {

@@ -1,10 +1,20 @@
 import type { FieldRowSlotProps } from '@115master/ui'
 import { Button, FieldGroup, FieldRow, Input } from '@115master/ui'
-import { defineComponent, ref } from 'vue'
-import { saveTmdb, tmdbConfigId } from '@/preferences/tmdb'
+import { defineComponent, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { hostMovieService } from '@/adapters/movieSource'
+import { saveTmdb, tmdbConfigId, tmdbToken } from '@/preferences/tmdb'
 import { PreferenceHelp } from './PreferenceHelp'
+import { SourceConnectionStatus } from './SourceConnectionStatus'
 
 const tokenLabel = 'API Read Access Token'
+
+type ConnectionState = { status: 'checking', controller: AbortController } | { status: 'connected' }
+
+const connectionErrors = {
+  unauthorized: `身份验证失败，请检查 ${tokenLabel}。`,
+  invalid: 'TMDB 响应异常，请稍后重试。',
+  unreachable: '无法连接到 TMDB，请检查网络。',
+}
 
 export default defineComponent({
   name: 'TmdbPreferences',
@@ -13,8 +23,44 @@ export default defineComponent({
     const draft = ref('')
     const message = ref('')
     const failed = ref(false)
+    const connection = shallowRef<ConnectionState>()
+
+    function clearConnection() {
+      if (connection.value?.status === 'checking')
+        connection.value.controller.abort()
+      connection.value = undefined
+    }
+
+    onBeforeUnmount(clearConnection)
+
+    async function testConnection() {
+      if (connection.value?.status === 'checking')
+        return
+      clearConnection()
+      message.value = ''
+      failed.value = false
+      const token = draft.value.trim() || (saved.value ? (tmdbToken(saved.value) ?? '').trim() : '')
+      if (!token) {
+        message.value = `请先填写 ${tokenLabel}。`
+        failed.value = true
+        return
+      }
+      const controller = new AbortController()
+      connection.value = { status: 'checking', controller }
+      const result = await hostMovieService.testConnection('TMDB', { token }, controller.signal)
+      if (controller.signal.aborted)
+        return
+      if (result === 'connected') {
+        connection.value = { status: 'connected' }
+        return
+      }
+      connection.value = undefined
+      message.value = connectionErrors[result]
+      failed.value = true
+    }
 
     function save(value: string) {
+      clearConnection()
       const status = saveTmdb(saved.value, value)
       failed.value = status !== 'saved'
       if (status === 'failed') {
@@ -64,14 +110,19 @@ export default defineComponent({
                 modelValue={draft.value}
                 onUpdate:modelValue={(value) => {
                   draft.value = String(value)
+                  clearConnection()
                   message.value = ''
+                  failed.value = false
                 }}
               />
             )}
           </FieldRow>
           <div class="flex min-h-13 flex-wrap items-center justify-between gap-2 py-2.5">
-            <span class="ui-text-muted text-xs">{saved.value ? '已配置' : '未配置'}</span>
+            {connection.value?.status === 'connected'
+              ? <SourceConnectionStatus status="connected" />
+              : <span class="ui-text-muted text-xs">{saved.value ? '已配置' : '未配置'}</span>}
             <div class="ml-auto flex items-center gap-2">
+              <Button size="sm" type="button" variant="soft" loading={connection.value?.status === 'checking'} onClick={testConnection}>测试连接</Button>
               <Button size="sm" type="button" variant="soft" aria-label={`清除 ${tokenLabel}`} disabled={!saved.value} onClick={() => save('')}>清除</Button>
               <Button size="sm" type="submit" color="primary" disabled={!draft.value.trim()}>保存</Button>
             </div>

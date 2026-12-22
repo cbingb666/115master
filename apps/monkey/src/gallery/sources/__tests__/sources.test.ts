@@ -2,7 +2,7 @@
 import type { Share } from '@115master/drive115'
 import type { GalleryRead, GalleryRequest, SourceOptions } from '..'
 import type { GalleryPreferences, GallerySite } from '../../preferences'
-import { getPrimaryRating } from '@115master/movie-source'
+import { createSourceRateLimiterPool, getPrimaryRating } from '@115master/movie-source'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createGallerySources, createOriginVerificationState } from '..'
 
@@ -10,6 +10,24 @@ const db: GallerySite = { name: 'JavDB', origin: 'https://db.example.test', imag
 const bus: GallerySite = { name: 'JavBus', origin: 'https://bus.example.test', images: ['https://bus.example.test'] }
 const defaults = { nfo: false, online: false, sites: [db, bus] }
 const text = new TextEncoder()
+
+function zeroDelayLimiter() {
+  return createSourceRateLimiterPool({
+    policies: {
+      JavDB: { minIntervalMs: 0 },
+      JavBus: { minIntervalMs: 0 },
+      Douban: { minIntervalMs: 0 },
+      JustWatch: { minIntervalMs: 0 },
+      Bangumi: { minIntervalMs: 0 },
+      IMDb: { minIntervalMs: 0 },
+      TVmaze: { minIntervalMs: 0 },
+      AniList: { minIntervalMs: 0 },
+      TMDB: { minIntervalMs: 0 },
+      StashDB: { minIntervalMs: 0 },
+      ThePornDB: { minIntervalMs: 0 },
+    },
+  })
+}
 
 function file(fid: string, n: string, size = 3): Share.Entity.FileItem {
   return { fid, n, fc: 1, iv: Number(n.endsWith('.mp4')), s: size, pc: `pick-${fid}`, cid: '42' } as Share.Entity.FileItem
@@ -19,12 +37,20 @@ const other = file('2', 'DEF-456.mp4')
 function response(body: string | object) {
   return { status: 200, headers: new Headers(), bytes: text.encode(typeof body === 'string' ? body : JSON.stringify(body)) }
 }
-function setup(prefs: Partial<GalleryPreferences> = {}, items?: Share.Entity.FileItem[], total = items?.length ?? 0) {
+function setup(
+  prefs: Partial<GalleryPreferences> = {},
+  items?: Share.Entity.FileItem[],
+  total = items?.length ?? 0,
+  extra: Partial<SourceOptions> = {},
+) {
   const controller = new AbortController()
   const options: SourceOptions = {
     cid: '42',
     permission: { uid: '101', signal: controller.signal, revision: 1, revoked: false, preferences: { ...defaults, ...prefs } },
     snapshot: items && { items, total, order: 'file_name', asc: 1, fcMix: 0 },
+    rateLimiter: zeroDelayLimiter(),
+    localNfoWindowMs: 0,
+    ...extra,
   }
   const source = createGallerySources(options)
   const read = vi.fn<GalleryRead>()
@@ -244,14 +270,14 @@ it('匿名按编号精确查询、详情和获准图床，保留本地资料，�
   expect(read.mock.calls[5]?.[0].url).toBe('https://bus.example.test/ABC-123')
 })
 
-it('编号多解、邻集、站外详情、不完整查询不换站，已匹配详情跳过跨域图床并保留文字', async () => {
+it('编号多解、邻集不发起请求，单站站外详情或不完整查询报不可用，已匹配详情跳过跨域图床并保留文字', async () => {
   for (const name of ['ABC-123 DEF-456.mp4', 'ABC-123.S01E02.mp4']) {
     const { source, read, ctx } = setup({ online: true })
     expect((await source.resolve(file('1', name), ctx)).meta.status).toBe('ambiguous')
     expect(read).not.toHaveBeenCalled()
   }
   for (const answer of [search(hit + hit), search(hit.replace('/v/demo', '//bad.test/v/demo')), search(`${hit}<a rel="next">`)]) {
-    const { source, read, ctx } = setup({ online: true })
+    const { source, read, ctx } = setup({ online: true, sites: [db] })
     read.mockResolvedValueOnce(answer)
     expect((await source.resolve(video, ctx)).confirmed).toBe(false)
     expect(read.mock.calls.every(([request]) => request.url.startsWith(db.origin))).toBe(true)
@@ -281,9 +307,9 @@ it('429 至少等待 30 秒，手动重试合并，响应超长不判无图', as
   expect(read).toHaveBeenCalledTimes(2)
 })
 
-it('每请求限 5 秒，主动暂停不计，迟到结果不能替查', async () => {
+it('单源预算（3.5s）与单条硬超时（5s）在主动暂停时不计，恢复后按剩余预算中止', async () => {
   vi.useFakeTimers()
-  const { source, read, ctx } = setup({ online: true })
+  const { source, read, ctx } = setup({ online: true, sites: [db] })
   let signal: AbortSignal | undefined
   read.mockImplementation((request: GalleryRequest) => {
     signal = request.signal
@@ -293,7 +319,7 @@ it('每请求限 5 秒，主动暂停不计，迟到结果不能替查', async (
   source.pause(true)
   await vi.advanceTimersByTimeAsync(9000)
   source.pause(false)
-  await vi.advanceTimersByTimeAsync(4999)
+  await vi.advanceTimersByTimeAsync(3499)
   expect(signal?.aborted).toBe(false)
   await vi.advanceTimersByTimeAsync(1)
   expect(signal?.aborted).toBe(true)
@@ -303,7 +329,7 @@ it('每请求限 5 秒，主动暂停不计，迟到结果不能替查', async (
 
 it('旧行退出后新查询仍合并，真实限流跨取消保留', async () => {
   vi.useFakeTimers()
-  const { source, read, ctx } = setup({ online: true })
+  const { source, read, ctx } = setup({ online: true, sites: [db] })
   const row = new AbortController()
   let fail!: () => void
   const barrier = new Promise<void>(resolve => fail = resolve)
@@ -323,9 +349,9 @@ it('旧行退出后新查询仍合并，真实限流跨取消保留', async () =
   expect(read).toHaveBeenCalledTimes(2)
 })
 
-it('手动重试期间反复切换视图仍共用十秒行时限', async () => {
+it('手动重试期间反复切换视图仍共用五秒行硬时限', async () => {
   vi.useFakeTimers()
-  const { source, read, ctx } = setup({ online: true })
+  const { source, read, ctx } = setup({ online: true, sites: [db] })
   read.mockRejectedValueOnce(new Error('暂时不可用')).mockImplementation(() => new Promise(() => {}))
   expect((await source.resolve(video, ctx)).status).toBe('unavailable')
   await vi.advanceTimersByTimeAsync(15000)
@@ -333,14 +359,14 @@ it('手动重试期间反复切换视图仍共用十秒行时限', async () => {
   const retry = () => source.resolve(video, { ...ctx, retry: true, signal: row.signal })
   let pending = retry()
   for (let i = 0; i < 2; i++) {
-    await vi.advanceTimersByTimeAsync(4000)
+    await vi.advanceTimersByTimeAsync(2000)
     row.abort()
     row = new AbortController()
     const next = retry()
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
     pending = next
   }
-  await vi.advanceTimersByTimeAsync(1999)
+  await vi.advanceTimersByTimeAsync(999)
   expect(read.mock.calls[3]?.[0].signal?.aborted).toBe(false)
   await vi.advanceTimersByTimeAsync(1)
   expect(read.mock.calls[3]?.[0].signal?.aborted).toBe(true)
@@ -378,28 +404,22 @@ it('共享目录最后一行撤销才中止，撤权拦截旧结果', async () =
   expect(read).toHaveBeenCalledTimes(1)
 })
 
-it('目录和行累计限时 10 秒，后来者不能延长共享目录等待', async () => {
+it('目录和行在五秒硬时限内收敛，大目录未查全时并行 600ms 本地优先窗口立即吐出在线结果', async () => {
   vi.useFakeTimers()
-  const { source, read, ctx } = setup({ nfo: true, online: true }, [video, other], 602)
-  const data = Array.from({ length: 600 }, (_, i) => file(String(i + 3), '配套.txt'))
-  const release: (() => void)[] = []
-  read.mockImplementation(request => new Promise((resolve) => {
-    const offset = Number(new URL(request.url).searchParams.get('offset'))
-    release.push(() => resolve(page(data.slice(offset - 2, offset + 198), 602, offset)))
-  }))
-  const one = source.resolve(video, ctx)
-  await vi.advanceTimersByTimeAsync(4000)
-  release[0]!()
-  await vi.advanceTimersByTimeAsync(4000)
-  release[1]!()
-  const two = source.resolve(other, ctx)
-  await vi.advanceTimersByTimeAsync(2000)
-  expect((await one).meta.status).toBe('unavailable')
-  expect((await two).meta.status).toBe('unavailable')
-  expect(read).toHaveBeenCalledTimes(3)
-  release[2]!()
-  expect((await source.resolve(other, ctx)).confirmed).toBe(false)
-  expect(read).toHaveBeenCalledTimes(3)
+  const { source, read, ctx } = setup({ nfo: true, online: true, sites: [db] }, [video, other], 602, { localNfoWindowMs: 600 })
+  read.mockImplementation((request) => {
+    if (request.kind === 'directory')
+      return new Promise(() => {})
+    if (request.url.includes('/search?'))
+      return Promise.resolve(search(hit))
+    return Promise.resolve(detail([`${images}/scene.jpg`]))
+  })
+  const pending = source.resolve(video, ctx)
+  await vi.advanceTimersByTimeAsync(600)
+  const resolved = await pending
+  expect(resolved.confirmed).toBe(true)
+  expect(resolved.meta.source).toBe('JavDB')
+  expect(resolved.meta.movie?.title).toBe('站点标题')
 })
 
 it('确认无编号可补帧，完成的查询滚动返回不再查站', async () => {
@@ -470,17 +490,21 @@ it.each([404, 200])('javBus 明确未收录（%i）后才顺序查询 JavDB', as
   ])
 })
 
-it('javBus 编号冲突及限流均不换站，冷却期间其他行也不发请求', async () => {
+it('javBus 限流自动熔断并切源 JavDB，冷却期间其他行 0ms 跳过 JavBus', async () => {
   vi.useFakeTimers()
   const { source, read, ctx } = setup({ online: true, sites: [bus, db] })
-  read.mockResolvedValueOnce(response(busPage.replace('>ABC-123<', '>DEF-456<')))
-    .mockRejectedValueOnce({ status: 429, retryAfter: '60' })
-  expect((await source.resolve(video, ctx)).meta.status).toBe('ambiguous')
-  const retryAt = Date.now() + 60000
-  expect((await source.resolve(other, ctx)).meta.retryAt).toBe(retryAt)
-  await vi.advanceTimersByTimeAsync(59999)
-  expect((await source.resolve(file('3', 'GHI-789.mp4'), ctx)).meta.retryAt).toBe(retryAt)
-  expect(read).toHaveBeenCalledTimes(2)
+  read.mockRejectedValueOnce({ status: 429, retryAfter: '60' })
+    .mockResolvedValueOnce(search(hit))
+    .mockResolvedValueOnce(detail([]))
+    .mockResolvedValueOnce(search('<div class="item"><a href="/v/two"><span class="uid">DEF-456</span></a></div>'))
+    .mockResolvedValueOnce(response(`<div class="panel-block"><strong>番号:</strong><span class="value">DEF-456</span></div><strong class="current-title">次站命中</strong>`))
+  const first = await source.resolve(video, ctx)
+  expect(first.confirmed).toBe(true)
+  expect(first.meta.source).toBe('JavDB')
+  const second = await source.resolve(other, ctx)
+  expect(second.confirmed).toBe(true)
+  expect(second.meta.source).toBe('JavDB')
+  expect(read.mock.calls.filter(([req]) => req.url.startsWith(bus.origin))).toHaveLength(1)
 })
 
 it('在线详情和配图共用匿名脚本请求，限流不再转用页面请求', async () => {
@@ -490,7 +514,7 @@ it('在线详情和配图共用匿名脚本请求，限流不再转用页面请�
   const fetcher = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('CORS'))
   try {
     const pool = new GalleryPool()
-    const { source, ctx } = setup({ online: true, sites: [bus, db] })
+    const { source, ctx } = setup({ online: true, sites: [bus] })
     ctx.read.mockImplementation(req => pool.read(req, '1', ctx.signal))
     get.mockResolvedValueOnce(new Response(`${busPage}<div id="sample-waterfall"><a href="/scene.jpg"></a></div>`))
       .mockResolvedValueOnce(new Response('image'))
@@ -553,12 +577,12 @@ function redirectResponse(status: number, location?: string) {
   return { status, headers, bytes: new Uint8Array() }
 }
 
-it.each([302, 301])('javBus 确认同源验证重定向（%i）时不误报网络错、不反复请求，冷却后可单项重置恢复', async (status) => {
+it.each([302, 301])('javBus 确认同源验证重定向（%i）时不误报网络错、15 分钟冷却期内 0ms 跳过，期满可单项重置恢复', async (status) => {
   vi.useFakeTimers()
   const verification = createOriginVerificationState()
   const controller = new AbortController()
   const permission = { uid: '101', signal: controller.signal, revision: 1, revoked: false, preferences: { nfo: false, online: true, sites: [bus] } }
-  const firstDir = createGallerySources({ cid: '42', permission, verification })
+  const firstDir = createGallerySources({ cid: '42', permission, verification, rateLimiter: zeroDelayLimiter() })
   const read = vi.fn<GalleryRead>()
   const ctx = { read, signal: new AbortController().signal }
   const verifyUrl = `${bus.origin}/doc/driver-verify?referer=${encodeURIComponent(`${bus.origin}/ABC-123`)}`
@@ -569,18 +593,18 @@ it.each([302, 301])('javBus 确认同源验证重定向（%i）时不误报网�
   expect(first.meta.status).toBe('unavailable')
   expect(first.meta.detail).toMatch(/JavBus.*验证/)
   expect(first.meta.detail).not.toMatch(/driver-verify|网络|脚本管理器/)
-  const retryAt = Date.now() + 30_000
+  const retryAt = Date.now() + 15 * 60_000
   expect(first.meta.retryAt).toBe(retryAt)
   expect(second.meta.detail).toMatch(/JavBus.*验证/)
   expect(second.meta.retryAt).toBe(retryAt)
   expect(read).toHaveBeenCalledTimes(1)
 
-  await vi.advanceTimersByTimeAsync(29_999)
+  await vi.advanceTimersByTimeAsync(15 * 60_000 - 1)
   await firstDir.resolve(video, { ...ctx, retry: true })
   expect(read).toHaveBeenCalledTimes(1)
 
   await vi.advanceTimersByTimeAsync(1)
-  const secondDir = createGallerySources({ cid: '43', permission, verification })
+  const secondDir = createGallerySources({ cid: '43', permission, verification, rateLimiter: zeroDelayLimiter() })
   const third = await secondDir.resolve({ ...file('3', 'GHI-789.mp4'), cid: '43' }, ctx)
   expect(third.meta.detail).toMatch(/JavBus.*验证/)
   expect(third.meta.retryAt).toBeUndefined()
@@ -598,8 +622,8 @@ it.each([
   ['缺少 Location', redirectResponse(302)],
   ['跨域验证路径', redirectResponse(302, 'https://evil.example.test/doc/driver-verify')],
   ['非验证路径', redirectResponse(302, `${bus.origin}/other`)],
-])('javBus 未确认重定向（%s）时不误报验证，也不换站', async (_label, answer) => {
-  const { source, read, ctx } = setup({ online: true, sites: [bus, db] })
+])('javBus 单站未确认重定向（%s）时不误报验证且给出脱敏重定向说明', async (_label, answer) => {
+  const { source, read, ctx } = setup({ online: true, sites: [bus] })
   read.mockResolvedValueOnce(answer)
   const result = await source.resolve(video, ctx)
   expect(result.confirmed).toBe(false)

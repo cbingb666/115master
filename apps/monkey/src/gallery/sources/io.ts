@@ -25,13 +25,18 @@ export function createIO(
   verification: OriginVerificationState = createOriginVerificationState(),
 ) {
   const limited = new Map<string, number>()
-  async function request(ctx: SourceContext, req: GalleryRequest) {
+  async function requestResponse(ctx: SourceContext, req: GalleryRequest) {
     const signal = AbortSignal.any([session, ctx.signal])
     signal.throwIfAborted()
     const origin = new URL(req.url).origin
     const retryAt = limited.get(origin)
-    if (retryAt && retryAt > Date.now())
-      throw new SourceError('unavailable', retryAt)
+    if (retryAt && retryAt > Date.now()) {
+      const error = Object.assign(new SourceError('unavailable', retryAt, '请求过于频繁（HTTP 429）'), {
+        httpStatus: 429,
+        retryAfter: String(Math.max(1, Math.ceil((retryAt - Date.now()) / 1000))),
+      })
+      throw error
+    }
     try {
       const response = await clock.within(clock.now() + 5000, signal, active => ctx.read({
         ...req,
@@ -49,7 +54,7 @@ export function createIO(
         throw Object.assign(new Error('资料请求失败'), { status: response.status, retryAfter: response.headers.get('retry-after') })
       if (response.bytes.byteLength > (req.limit ?? Infinity) || (req.size !== undefined && req.size !== response.bytes.byteLength))
         throw new SourceError('unavailable', undefined, '返回内容的大小不符合要求')
-      return response.bytes
+      return response
     }
     catch (cause) {
       signal.throwIfAborted()
@@ -59,10 +64,17 @@ export function createIO(
       if (error?.status === 429) {
         const until = parseRetryAfter(error.retryAfter)
         limited.set(origin, until)
-        throw new SourceError('unavailable', until, '请求过于频繁（HTTP 429）')
+        throw Object.assign(new SourceError('unavailable', until, '请求过于频繁（HTTP 429）'), {
+          httpStatus: 429,
+          retryAfter: error.retryAfter ?? String(Math.max(1, Math.ceil((until - Date.now()) / 1000))),
+        })
       }
       throw cause
     }
+  }
+  async function request(ctx: SourceContext, req: GalleryRequest) {
+    const response = await requestResponse(ctx, req)
+    return response.bytes
   }
   async function file(ctx: SourceContext, item: Share.Entity.FileItem, kind: 'nfo' | 'poster' | 'still') {
     const size = Number(item.s)
@@ -83,14 +95,20 @@ export function createIO(
     }
     return request(ctx, { kind, url: resource.href, size, limit: size })
   }
-  function image(source: string, id: string, kind: 'poster' | 'still', target: string | Share.Entity.FileItem): GalleryImage {
+  function image(
+    source: string,
+    id: string,
+    kind: 'poster' | 'still',
+    target: string | Share.Entity.FileItem,
+    referer?: string,
+  ): GalleryImage {
     return {
       source,
       online: typeof target === 'string',
       id: `${source}:${id}`,
       async load(ctx) {
         const bytes = typeof target === 'string'
-          ? await request(ctx, { kind, url: target, online: true, limit: 3 * MiB })
+          ? await request(ctx, { kind, url: target, online: true, limit: 3 * MiB, ...(referer ? { referer } : {}) })
           : await file(ctx, target, kind)
         session.throwIfAborted()
         ctx.signal.throwIfAborted()
@@ -98,7 +116,7 @@ export function createIO(
       },
     }
   }
-  return { request, file, image, verification }
+  return { request, requestResponse, file, image, verification }
 }
 
 export type SourceIO = ReturnType<typeof createIO>

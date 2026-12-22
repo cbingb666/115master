@@ -23,7 +23,14 @@ import {
   createHostThePornDBClient,
   createHostTmdbClient,
 } from '@/adapters/movieSource/clients'
-import { defaultOrder, hasSavedSelection, normalizeOrder, readSelection } from '@/gallery/preferences/order'
+import {
+  defaultCategoryOrders,
+  defaultOrder,
+  hasSavedSelection,
+  normalizeOrder,
+  readSelection,
+  resolveStoredCategoryOrders,
+} from '@/gallery/preferences/order'
 import { historySessionSignal, readUid } from '@/pages/video/data/historyAccount'
 import { getEffectiveStashDBConfig } from '@/preferences/stashDB'
 import { getEffectiveThePornDBConfig, readThePornDB } from '@/preferences/thePornDB'
@@ -49,6 +56,19 @@ async function readAccountSourceOrder(): Promise<MovieSourceId[]> {
   return defaultOrder
 }
 
+async function readAccountCategoryOrders() {
+  try {
+    if (!hasSavedSelection())
+      return defaultCategoryOrders
+    const uid = await sessionAccountUid.value
+    const stored = uid && readSelection(uid)
+    if (stored)
+      return resolveStoredCategoryOrders(stored)
+  }
+  catch {}
+  return defaultCategoryOrders
+}
+
 /** 宿主配置端口：桥接 userSettings / GM_getValue，100% 保持既有存储键名与格式不变。 */
 export const monkeyMovieConfigPort: MovieSourceConfigPort = {
   getSnapshot(): MovieSourceConfigSnapshot {
@@ -63,6 +83,7 @@ export const monkeyMovieConfigPort: MovieSourceConfigPort = {
     }
   },
   getSourceOrder: readAccountSourceOrder,
+  getCategoryOrders: readAccountCategoryOrders,
 }
 
 /** 播放页生效配置快照（含开发环境环境变量预填）。 */
@@ -98,8 +119,15 @@ const hostClientFactory: MovieSourceClientFactory = <Id extends MovieSourceId>(
   cacheOptions?: Parameters<MovieSourceClientFactory>[3],
 ): MovieSourceClientMap[Id] => {
   switch (sourceId) {
-    case 'JavBus':
-      return createHostJavBusClient((config as JavBusProviderConfig).baseUrl) as MovieSourceClientMap[Id]
+    case 'JavBus': {
+      const options = config as JavBusProviderConfig
+      return createHostJavBusClient(
+        options.baseUrl,
+        options.challengeGuard || options.allowRedirect !== undefined
+          ? { allowRedirect: options.allowRedirect, challengeGuard: options.challengeGuard }
+          : undefined,
+      ) as MovieSourceClientMap[Id]
+    }
     case 'JavDB':
       return createHostJavDBClient((config as JavDBProviderConfig).baseUrl) as MovieSourceClientMap[Id]
     case 'StashDB':
@@ -112,6 +140,13 @@ const hostClientFactory: MovieSourceClientFactory = <Id extends MovieSourceId>(
         return createHostTmdbClient(options.configId) as MovieSourceClientMap[Id]
       return createMovieSourceClient('TMDB', options, transport, cacheOptions) as MovieSourceClientMap[Id]
     }
+    case 'Douban':
+    case 'JustWatch':
+    case 'IMDb':
+    case 'TVmaze':
+    case 'Bangumi':
+    case 'AniList':
+      return createMovieSourceClient(sourceId, config, transport, cacheOptions)
     default: {
       const _exhaustive: never = sourceId
       return _exhaustive

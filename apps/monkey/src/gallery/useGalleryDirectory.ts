@@ -13,6 +13,7 @@ export interface GalleryList {
   items: DriveStore['items']
   total: number
   nav: { cid: string, area: string }
+  path?: ReadonlyArray<{ cid: string, name: string }>
   query: Partial<DriveStore['query']>
   selection?: Pick<DriveStore['selection'], 'values' | 'clear'>
   order?: DriveStore['order']

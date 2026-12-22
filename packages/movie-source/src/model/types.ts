@@ -1,12 +1,23 @@
-import type { MediaIdentity, TmdbQuery } from '@115master/movie-code'
+import type { ExplicitMediaIds, MediaCategory, MediaIdentity, ParsedMediaIdentity, TmdbQuery } from '@115master/movie-code'
 import type { IRequest } from '@115master/shared'
 import type { NamedItem, NfoMovie } from './nfo.ts'
 
-export type { MediaIdentity, TmdbQuery }
+export type { ExplicitMediaIds, MediaCategory, MediaIdentity, ParsedMediaIdentity, TmdbQuery }
 
-export type MovieSourceId = 'JavBus' | 'JavDB' | 'StashDB' | 'ThePornDB' | 'TMDB'
+export type MovieSourceId
+  = | 'JavDB'
+    | 'JavBus'
+    | 'Douban'
+    | 'JustWatch'
+    | 'IMDb'
+    | 'TVmaze'
+    | 'Bangumi'
+    | 'AniList'
+    | 'TMDB'
+    | 'StashDB'
+    | 'ThePornDB'
 
-export type MovieSourceCapability = 'code' | 'oshash' | 'tmdbId' | 'titleYear' | 'comments'
+export type MovieSourceCapability = 'code' | 'oshash' | 'tmdbId' | 'titleYear' | 'mediaQuery' | 'tv' | 'anime' | 'comments'
 
 export type MovieSourceAuthType = 'none' | 'apiKey' | 'bearerToken'
 

@@ -108,10 +108,16 @@ export function createDirectory({ cid, snapshot }: SourceOptions, io: SourceIO, 
     }
   }
 
+  function isComplete() {
+    if (complete)
+      return true
+    return snapshot !== undefined && Number.isSafeInteger(snapshot.total) && snapshot.items.length >= snapshot.total
+  }
+
   function clear() {
     pending?.controller.abort()
     items.clear()
     complete = undefined
   }
-  return { get, clear }
+  return { get, isComplete, clear }
 }

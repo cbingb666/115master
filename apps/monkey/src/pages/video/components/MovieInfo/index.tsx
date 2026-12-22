@@ -108,12 +108,13 @@ export default defineComponent({
     const avatarLoader = computed(() => {
       if (!activeSource.value)
         return undefined
-      const { info, confirmMissingAvatar } = activeSource.value
+      const { info, confirmMissingAvatar, imageReferer } = activeSource.value
       const baseUrl = info.state.value?.provider.baseUrl
-      if (!baseUrl)
+      const referer = imageReferer ?? (baseUrl ? new URL('/', baseUrl).href : undefined)
+      if (!referer)
         return undefined
       return createGMImageLoader({
-        referer: new URL('/', baseUrl).href,
+        referer,
         transform: false,
         missingSrc: DEFAULT_AVATAR,
         confirmMissing: confirmMissingAvatar,
@@ -121,10 +122,26 @@ export default defineComponent({
     })
 
     const tmdbImages = createGMImageLoader({ referer: '', transform: false })
-    const previewLoader = computed(() => activeLabel.value === 'TMDB' ? tmdbImages : undefined)
+    const refererImageLoaders = new Map<string, ReturnType<typeof createGMImageLoader>>()
+    function getRefererLoader(referer: string) {
+      let loader = refererImageLoaders.get(referer)
+      if (!loader) {
+        loader = createGMImageLoader({ referer, transform: false })
+        refererImageLoaders.set(referer, loader)
+      }
+      return loader
+    }
+    const previewLoader = computed(() => {
+      const referer = activeSource.value?.imageReferer
+      if (referer)
+        return getRefererLoader(referer)
+      return activeLabel.value === 'TMDB' ? tmdbImages : undefined
+    })
+    const MEDIA_POSTER_SOURCES = new Set(['TMDB', 'Douban', 'JustWatch', 'IMDb', 'TVmaze', 'Bangumi', 'AniList'])
     const previews = computed(() => {
       const art = activeNfo.value?.movie.art
-      const images = art?.poster && activeLabel.value === 'TMDB' ? [art.poster, ...art.fanart ?? []] : art?.fanart
+      const includePoster = Boolean(art?.poster && activeLabel.value && MEDIA_POSTER_SOURCES.has(activeLabel.value))
+      const images = includePoster ? [art!.poster!, ...art!.fanart ?? []] : art?.fanart
       return images?.map(({ url }, index) => ({
         src: url,
         alt: url === art?.poster?.url ? '海报' : `影片剧照 ${index + 1}`,

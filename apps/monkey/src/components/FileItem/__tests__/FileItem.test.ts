@@ -1185,7 +1185,7 @@ it('长廊撤权移除图带后，取消原图片上的触摸合成点击', asyn
   expect(end.defaultPrevented).toBe(true)
 })
 
-it('长廊头像失效后依次回退到网盘封面、海报和文件夹图标', async () => {
+it('长廊头像失效后依次回退到海报、网盘封面和文件夹图标', async () => {
   userSettings.value.showDriveActressAvatar = true
   vi.mocked(actressFaceDB.findActress).mockResolvedValue({ url: portrait, folder: 'fixture', filename: 'avatar.svg', timestamp: 0 })
   const root = mountItem({
@@ -1195,7 +1195,7 @@ it('长廊头像失效后依次回退到网盘封面、海报和文件夹图标'
   })
   const cover = () => root.querySelector<HTMLImageElement>('.gallery-cover img:not(.gallery-blur)')
   await vi.waitFor(() => expect(cover()?.getAttribute('src')).toBe(portrait))
-  for (const src of [portrait, 'blob:drive', 'blob:poster']) {
+  for (const src of [portrait, 'blob:poster', 'blob:drive']) {
     const image = cover()!
     expect(image.getAttribute('src')).toBe(src)
     image.dispatchEvent(new Event('error'))
