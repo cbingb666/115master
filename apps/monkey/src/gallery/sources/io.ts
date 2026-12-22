@@ -83,14 +83,20 @@ export function createIO(
     }
     return request(ctx, { kind, url: resource.href, size, limit: size })
   }
-  function image(source: string, id: string, kind: 'poster' | 'still', target: string | Share.Entity.FileItem): GalleryImage {
+  function image(
+    source: string,
+    id: string,
+    kind: 'poster' | 'still',
+    target: string | Share.Entity.FileItem,
+    referer?: string,
+  ): GalleryImage {
     return {
       source,
       online: typeof target === 'string',
       id: `${source}:${id}`,
       async load(ctx) {
         const bytes = typeof target === 'string'
-          ? await request(ctx, { kind, url: target, online: true, limit: 3 * MiB })
+          ? await request(ctx, { kind, url: target, online: true, limit: 3 * MiB, ...(referer ? { referer } : {}) })
           : await file(ctx, target, kind)
         session.throwIfAborted()
         ctx.signal.throwIfAborted()

@@ -80,17 +80,21 @@ describe('长廊资源读取', () => {
     expect(fetcher).toHaveBeenCalledOnce()
   })
 
-  it('两份 2 MiB NFO 串行读完，单份超长仍拒绝', async () => {
+  it('nfo 舱壁并发上限为 2，单份超长仍拒绝', async () => {
     const pool = new GalleryPool()
     const nfo = { url, kind: 'nfo', size: 2048 * KiB } as const
-    const fetcher = vi.fn(async () => new Response(new Uint8Array(nfo.size)))
+    const pending = Array.from({ length: 3 }, pendingResponse)
+    let i = 0
+    const fetcher = vi.fn(() => pending[i++]!.promise)
     vi.stubGlobal('fetch', fetcher)
-    const requests = ['one', 'two'].map(id => pool.read(nfo, id, signal))
-    expect(fetcher).toHaveBeenCalledOnce()
+    const requests = ['one', 'two', 'three'].map(id => pool.read(nfo, id, signal))
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    for (const item of pending)
+      item.resolve(new Response(new Uint8Array(nfo.size)))
     for (const result of await Promise.all(requests))
       expect(result.bytes).toHaveLength(nfo.size)
     await expect(pool.read({ ...nfo, size: nfo.size + 1 }, 'one', signal)).rejects.toThrow('length')
-    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(fetcher).toHaveBeenCalledTimes(3)
   })
 
   it('超长资料不影响下一次读取，超出图片缓存的文件不下载', async () => {
@@ -143,21 +147,28 @@ it('遵守限流等待且默认至少三十秒，其他域名独立', async () =
   await read()
 })
 
-it('多行共用网络和解码名额', async () => {
+it('三层舱壁隔离：图片池单域名并发 3 / 总并发 6、与外部元数据池互不阻塞、解码并发 2', async () => {
   const pool = new GalleryPool()
   pool.configure(false)
-  const requests = Array.from({ length: 8 }, pendingResponse)
+  const requests = Array.from({ length: 10 }, pendingResponse)
   let index = 0
-  const fetcher = vi.fn(() => requests[index++].promise)
-  const decode = vi.fn(() => requests[0].promise)
+  const fetcher = vi.fn(() => requests[index++]!.promise)
+  const decode = vi.fn(() => requests[0]!.promise)
   vi.stubGlobal('fetch', fetcher)
-  const tasks = requests.map(() => pool.read({ url, kind: 'still' }, 'one', signal))
-  const frames = requests.map(() => pool.decode(signal, decode))
-  expect(fetcher).toHaveBeenCalledTimes(4)
+  /** 同域名 4 张图片受单域名上限 3 限制 */
+  const sameOrigin = Array.from({ length: 4 }, () => pool.read({ url, kind: 'still' }, 'one', signal))
+  expect(fetcher).toHaveBeenCalledTimes(3)
+  /** 跨域名图片可继续用到总图片上限 6 */
+  const secondOrigin = Array.from({ length: 4 }, () => pool.read({ url: 'https://cdn2.example.test/file', kind: 'still' }, 'two', signal))
+  expect(fetcher).toHaveBeenCalledTimes(6)
+  /** 元数据池独立于图片池，不受图片池满槽阻塞 */
+  const metaTask = pool.read({ url: 'https://api.example.test/meta', kind: 'metadata' }, 'three', signal)
+  expect(fetcher).toHaveBeenCalledTimes(7)
+  const frames = [0, 1, 2].map(() => pool.decode(signal, decode))
   expect(decode).toHaveBeenCalledTimes(2)
   for (const request of requests)
     request.resolve(new Response('image'))
-  await Promise.all([...tasks, ...frames])
+  await Promise.all([...sameOrigin, ...secondOrigin, metaTask, ...frames])
 })
 
 it.each(['chunked', 'gzip', 'nfo', 'fixed', 'segment'])('%s 到限后只接受已关闭的流，不再主动读一字节', async (kind) => {
@@ -260,6 +271,21 @@ it('在线资料请求采用 manual 不跟随重定向并携带 Location，图�
     expect(get.mock.calls[0]?.[1]).toMatchObject({ credentials: 'omit', redirect: 'manual' })
     await pool.read({ kind: 'still', url: 'https://bus.example.test/s.jpg', online: true }, 'one', signal)
     expect(get.mock.calls[1]?.[1]).toMatchObject({ credentials: 'omit', redirect: 'error' })
+    expect(get.mock.calls[1]?.[1]?.headers).toBeUndefined()
+
+    // 豆瓣等防盗链图床携带 Referer 时经 GM_xmlhttpRequest 匿名注入
+    get.mockResolvedValueOnce(new Response('douban-img'))
+    await pool.read({
+      kind: 'poster',
+      url: 'https://img1.doubanio.com/view/photo/s_ratio_poster/public/p1.jpg',
+      online: true,
+      referer: 'https://m.douban.com/',
+    }, 'one', signal)
+    expect(get.mock.calls[2]?.[1]).toMatchObject({
+      credentials: 'omit',
+      redirect: 'error',
+      headers: { Referer: 'https://m.douban.com/' },
+    })
   }
   finally {
     get.mockRestore()

@@ -112,6 +112,13 @@ const hostClientFactory: MovieSourceClientFactory = <Id extends MovieSourceId>(
         return createHostTmdbClient(options.configId) as MovieSourceClientMap[Id]
       return createMovieSourceClient('TMDB', options, transport, cacheOptions) as MovieSourceClientMap[Id]
     }
+    case 'Douban':
+    case 'JustWatch':
+    case 'IMDb':
+    case 'TVmaze':
+    case 'Bangumi':
+    case 'AniList':
+      return createMovieSourceClient(sourceId, config, transport, cacheOptions)
     default: {
       const _exhaustive: never = sourceId
       return _exhaustive

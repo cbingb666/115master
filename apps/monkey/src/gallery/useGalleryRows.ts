@@ -5,6 +5,7 @@ import type { GalleryPreferences } from './preferences'
 import type { GalleryMeta, OriginVerificationState } from './sources'
 import type { GalleryList, useGalleryDirectory } from './useGalleryDirectory'
 import type { GalleryPicture, GalleryRowData } from '@/components/FileItem'
+import { createSourceCircuitBreaker, createSourceRateLimiterPool } from '@115master/movie-source'
 import { retainAllowedMovieSnapshot } from '@115master/movie-source/service'
 import { computed, inject, onScopeDispose, provide, shallowReactive, shallowRef, watch, watchEffect } from 'vue'
 import { galleryFileNames } from '@/components/FileItem/gallery'
@@ -59,6 +60,8 @@ function createPage() {
   })
   const directories = new Map<string, { scope: string, sources: Map<string, Sources> }>()
   const verification: OriginVerificationState = { blocked: new Map(), allowed: new Set(), pending: new Map() }
+  const rateLimiter = createSourceRateLimiterPool()
+  const circuitBreaker = createSourceCircuitBreaker()
 
   function disposeSources() {
     for (const entry of directories.values())
@@ -69,6 +72,7 @@ function createPage() {
     verification.blocked.clear()
     verification.allowed.clear()
     verification.pending.clear()
+    circuitBreaker.reset()
   }, { flush: 'sync' })
   watch(permission, (next) => {
     if (next.revoked)
@@ -80,6 +84,7 @@ function createPage() {
   onScopeDispose(() => {
     scheduler.dispose()
     disposeSources()
+    rateLimiter.dispose()
   })
 
   function forget(cid: string) {
@@ -104,7 +109,7 @@ function createPage() {
     return sources
   }
 
-  return { permission, states, scheduler, sourcesFor, verification }
+  return { permission, states, scheduler, sourcesFor, verification, rateLimiter, circuitBreaker }
 }
 
 export function provideGalleryPage() {
@@ -130,7 +135,7 @@ function message(state: State) {
 }
 
 export function useGalleryRows(store: GalleryList, directory: Directory, filmOpen: Ref<boolean>) {
-  const { permission, states, scheduler, sourcesFor, verification } = inject(pageKey)!
+  const { permission, states, scheduler, sourcesFor, verification, rateLimiter, circuitBreaker } = inject(pageKey)!
   const names = computed(() => galleryFileNames(directory.items.value))
   const preview = shallowRef<string>()
   const revoked = shallowRef(false)
@@ -171,7 +176,19 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
         if (!ahead && video && canResolveFilm(cid)) {
           visibleParents.add(cid)
           if (!source) {
-            source = createGallerySources({ cid, history: store.nav.area === 'recent', permission: permission.value, verification, snapshot: cid === store.nav.cid ? snapshot(store) : undefined })
+            const parentDirNames = cid === store.nav.cid && store.path?.length
+              ? [...store.path].reverse().map(node => node.name).filter(Boolean)
+              : undefined
+            source = createGallerySources({
+              cid,
+              parentDirNames,
+              history: store.nav.area === 'recent',
+              permission: permission.value,
+              verification,
+              rateLimiter,
+              circuitBreaker,
+              snapshot: cid === store.nav.cid ? snapshot(store) : undefined,
+            })
             source.pause(paused.value)
             sources.set(cid, source)
           }

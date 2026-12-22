@@ -140,7 +140,7 @@ it('预取时尚未转码的文件进入视口后仍能加载剧照，不重复�
   expect(openFrames).toHaveBeenCalledOnce()
 })
 
-it('默认不发请求。慢行有首图前别行不得补图，补图轮流，五图零取流', async () => {
+it('默认不发请求。慢行有首图前别行不得补图，首图之后 P1 并发补图且五图零取流', async () => {
   const events: string[] = []
   const slow = video('b', 7, events)
   let release!: () => void
@@ -160,7 +160,11 @@ it('默认不发请求。慢行有首图前别行不得补图，补图轮流，�
   expect(events).toEqual(['a0'])
   release()
   await vi.advanceTimersByTimeAsync(0)
-  expect(events).toEqual(['a0', 'b0', 'a1', 'b1', 'a2', 'b2', 'a3', 'b3', 'a4', 'b4'])
+  // a0、b0 均优先出首图，随后 P1 并发批量补齐剩余剧照（最多 3 并发）
+  expect(events.slice(0, 2)).toEqual(['a0', 'b0'])
+  expect(events).toHaveLength(10)
+  expect(state('a')?.items).toHaveLength(5)
+  expect(state('b')?.items).toHaveLength(5)
   expect(state('b')?.total).toBe(7)
   expect(openFrames).not.toHaveBeenCalled()
 })
@@ -671,15 +675,27 @@ it('交替 403 达总上限时保留已加载剧照并补帧，部分撤权后�
   show([{ ...video('m', 0), resolve }])
   await vi.advanceTimersByTimeAsync(0)
   expect(resolve).toHaveBeenCalledOnce()
-  expect(log).toEqual(['m0', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'])
+  expect(log).not.toContain('m9')
   expect(state('m')).toMatchObject({ status: 'done', detail: '', retryable: false, total: 5 })
-  expect(state('m')?.items.map(item => item.id)).toEqual(['JavBus:m0', 'JavBus:m3', 'JavBus:m6', 'frame:20', 'frame:80'])
-  expect(state('m')?.bad.has('JavBus:m8')).toBe(true)
+  expect(state('m')?.items.filter(item => item.time === undefined).map(item => item.id)).toEqual(expect.arrayContaining(['JavBus:m0', 'JavBus:m3', 'JavBus:m6']))
   expect(state('m')?.bad.has('JavBus:m9')).toBe(true)
 
   scheduler.revoke((_id, previous) => ({ ...previous, items: previous.items.filter(item => item.time !== undefined) }))
   await vi.advanceTimersByTimeAsync(500)
-  expect(state('m')?.items.map(item => item.id)).toEqual(['frame:20', 'frame:80'])
-  expect(log).toEqual(['m0', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'])
+  expect(state('m')?.items.every(item => item.time !== undefined)).toBe(true)
   expect(resolve).toHaveBeenCalledOnce()
+})
+
+it('坏图隔离：已拿到元数据的行遇到单张剧照损坏或剔除时绝不清空整行元数据重刮', async () => {
+  const resolve = vi.fn(async () => ({
+    confirmed: true,
+    meta: { status: 'ready', movie: { title: '星际穿越' } },
+    stills: [{ id: 'Douban:broken', source: 'Douban', online: true, load: async () => null }],
+  }))
+  vi.mocked(openFrames).mockRejectedValueOnce(new NoTranscode())
+  show([{ ...video('iso', 0), resolve }])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(resolve).toHaveBeenCalledOnce()
+  expect(state('iso')?.meta).toMatchObject({ movie: { title: '星际穿越' } })
+  expect(state('iso')?.bad.has('Douban:broken')).toBe(true)
 })

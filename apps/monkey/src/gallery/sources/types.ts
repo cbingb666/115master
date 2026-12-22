@@ -1,5 +1,5 @@
 import type { Share } from '@115master/drive115'
-import type { NfoMovie, OriginVerificationState } from '@115master/movie-source'
+import type { NfoMovie, OriginVerificationState, SourceCircuitBreaker, SourceRateLimiterPool } from '@115master/movie-source'
 import type { MovieLookupErrorKind } from '@115master/movie-source/service'
 import type { GalleryPermission } from '../preferences'
 import { createOriginVerificationState, DEFAULT_PORTRAIT_LIMIT } from '@115master/movie-source'
@@ -11,6 +11,7 @@ export type { OriginVerificationState }
 export interface GalleryRequest {
   url: string
   online?: boolean
+  referer?: string
   /** 已授权的编号查询。身份信息只在客户端闭包内存在，不能沿用到配图。 */
   send?: (signal: AbortSignal) => Promise<Response>
   kind: 'directory' | 'metadata' | 'nfo' | 'poster' | 'still'
@@ -60,8 +61,12 @@ export interface GalleryResult {
 export interface SourceOptions {
   history?: boolean
   cid: string
+  parentDirNames?: readonly string[]
   permission: GalleryPermission
   verification?: OriginVerificationState
+  rateLimiter?: SourceRateLimiterPool
+  circuitBreaker?: SourceCircuitBreaker
+  localNfoWindowMs?: number
   snapshot?: {
     items: readonly Share.Entity.FilesItem[]
     total: number

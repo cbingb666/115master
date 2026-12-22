@@ -12,6 +12,8 @@ import { GalleryReadError } from './read'
 
 const FORBIDDEN_STILL_STREAK = 3
 const FORBIDDEN_STILL_TOTAL = 5
+const P1_STILL_CONCURRENCY = 3
+const P1_PORTRAIT_CONCURRENCY = 3
 
 interface Picture extends GalleryPicture {
   fingerprint?: string
@@ -121,7 +123,8 @@ export class PreviewRow<Meta> {
       this.targets = undefined
     }
     this.source = { ...this.source, stills: this.source.stills.filter(image => image.id !== id) }
-    if (!this.items.length && !this.source.stills.length)
+    // 已拿到影片元数据时绝不清空整行 source 触发整行重刮，仅跳过坏图
+    if (!this.items.length && !this.source.stills.length && !this.source.meta)
       this.source = undefined
     if (this.status === 'done')
       this.status = 'loading'
@@ -195,6 +198,11 @@ export class PreviewRow<Meta> {
         return true
       })
       this.source = { ...result, stills }
+      if (this.source.status)
+        this.retryAt ??= retryDeadline(this.source.meta)
+      // P0 渐进渲染：拿到元数据后立即退出当前 Turn 刷新 UI（标题/评分/简介先出屏），再加载主海报与 P1 剧照
+      if (this.source.meta)
+        return
     }
     const { poster, stills, status } = this.source
     if (status)
@@ -215,61 +223,85 @@ export class PreviewRow<Meta> {
       }
       return
     }
-    const portrait = this.source.portraits?.find(image => !this.portraits.has(image.id) && !this.bad.has(image.id))
-    if (portrait && !this.imageFailure) {
-      try {
-        const blob = await loadImage(portrait, ctx)
-        signal.throwIfAborted()
-        if (blob) {
-          const url = this.images.put(blob, this, () => {
-            this.portraits.delete(portrait.id)
-            this.resumeEvicted()
-          })
-          this.portraits.set(portrait.id, url)
-          return
+    /** P1 演员头像并行拉取（最多 3 并发），单张失败仅跳过该图 */
+    const pendingPortraits = (this.source.portraits ?? [])
+      .filter(image => !this.portraits.has(image.id) && !this.bad.has(image.id))
+      .slice(0, P1_PORTRAIT_CONCURRENCY)
+    if (pendingPortraits.length && !this.imageFailure) {
+      await Promise.all(pendingPortraits.map(async (portrait) => {
+        try {
+          const blob = await loadImage(portrait, ctx)
+          signal.throwIfAborted()
+          if (blob) {
+            const url = this.images.put(blob, this, () => {
+              this.portraits.delete(portrait.id)
+              this.resumeEvicted()
+            })
+            this.portraits.set(portrait.id, url)
+            return
+          }
         }
-      }
-      catch {
-        signal.throwIfAborted()
-      }
-      this.bad.add(portrait.id)
+        catch {
+          signal.throwIfAborted()
+        }
+        this.bad.add(portrait.id)
+      }))
+      signal.throwIfAborted()
       return
     }
-    const still = stills.find(still => !this.items.some(item => item.id === still.id))
-    if (!this.imageFailure && still && this.items.filter(item => item.time === undefined).length < 5) {
-      const loaded = await this.load(still, ctx)
+    /** P1 剧照加载：首图单张快速出屏，后续最多 3 张并发拉取；单张坏图或 403 仅跳过该图，绝不清空元数据重刮 */
+    const loadedStillCount = this.items.filter(item => item.time === undefined).length
+    const neededStills = Math.max(0, 5 - loadedStillCount)
+    const remainingStills = stills.filter(still => !this.items.some(item => item.id === still.id) && !this.bad.has(still.id))
+    if (!this.imageFailure && neededStills > 0 && remainingStills.length) {
+      const batchSize = this.items.length === 0 ? 1 : Math.min(P1_STILL_CONCURRENCY, neededStills)
+      const batch = remainingStills.slice(0, batchSize)
+      const results = await Promise.all(batch.map(async still => ({ still, loaded: await this.load(still, ctx) })))
       signal.throwIfAborted()
-      if (loaded.status === 'failed')
-        return
-      if (loaded.status === 'ok') {
-        this.forbiddenStillStreak = 0
-        const last = this.items[this.items.length - 1]
-        if (this.items.length === 5 && last?.time !== undefined)
-          this.images.remove(last.url)
-        this.add({ id: still.id }, loaded.blob)
+
+      let stopForbidden = false
+      const dropped = new Set<GalleryImage>()
+      for (const { still, loaded } of results) {
+        if (loaded.status === 'failed')
+          continue
+        if (loaded.status === 'ok') {
+          this.forbiddenStillStreak = 0
+          const last = this.items[this.items.length - 1]
+          if (this.items.length === 5 && last?.time !== undefined)
+            this.images.remove(last.url)
+          this.add({ id: still.id }, loaded.blob)
+        }
+        else if (loaded.status === 'skipped') {
+          this.bad.add(still.id)
+          dropped.add(still)
+          this.forbiddenStillStreak++
+          this.forbiddenStills++
+          if (this.forbiddenStillStreak >= FORBIDDEN_STILL_STREAK || this.forbiddenStills >= FORBIDDEN_STILL_TOTAL)
+            stopForbidden = true
+        }
+        else {
+          this.bad.add(still.id)
+          dropped.add(still)
+        }
+      }
+
+      if (this.items.length) {
         const order = (item: Picture) => item.time === undefined ? stills.findIndex(s => s.id === item.id) : stills.length
         this.items.sort((a, b) => order(a) - order(b))
       }
-      else if (loaded.status === 'skipped') {
-        this.bad.add(still.id)
-        this.forbiddenStillStreak++
-        this.forbiddenStills++
-        if (this.forbiddenStillStreak >= FORBIDDEN_STILL_STREAK || this.forbiddenStills >= FORBIDDEN_STILL_TOTAL) {
-          const loadedIds = new Set(this.items.map(item => item.id))
-          for (const item of stills) {
-            if (!loadedIds.has(item.id))
-              this.bad.add(item.id)
-          }
-          this.source = { ...this.source, stills: stills.filter(item => loadedIds.has(item.id)) }
+
+      if (stopForbidden) {
+        const loadedIds = new Set(this.items.map(item => item.id))
+        for (const item of stills) {
+          if (!loadedIds.has(item.id))
+            this.bad.add(item.id)
         }
-        else {
-          this.source = { ...this.source, stills: stills.filter(item => item !== still) }
-        }
+        this.source = { ...this.source, stills: stills.filter(item => loadedIds.has(item.id)) }
       }
-      else {
-        this.bad.add(still.id)
-        this.source = { ...this.source, stills: stills.filter(item => item !== still) }
-        if (!this.items.length && !this.source.stills.length)
+      else if (dropped.size) {
+        this.source = { ...this.source, stills: stills.filter(item => !dropped.has(item)) }
+        // 仅在无任何元数据时才允许回退重查，绝不清空已确认元数据
+        if (!this.items.length && !this.source.stills.length && !this.source.meta)
           this.source = undefined
       }
       return

@@ -103,6 +103,7 @@ describe('official ExtInfo lookup sources', () => {
     expect(mocks.javDBInfo).not.toHaveBeenCalled()
     clearHistoryAccount()
     mocks.account.mockResolvedValue({ state: true, data: { uid: 102 } })
+    localStorage.setItem(key('102'), JSON.stringify({ policy, order: ['JavBus', 'JavDB'], preferences: { sites: [] } }))
     mocks.javDBCache.mockResolvedValue(undefined)
     mocks.javBusInfo.mockResolvedValue({ ...movie, provider: { ...movie.provider, id: 'JavBus', name: 'JavBus' }, sources: ['JavBus'] })
     preview()

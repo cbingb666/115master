@@ -1,6 +1,10 @@
 import type { ConfiguredMovieSource } from '@115master/movie-source/service'
-import type { GallerySite, SiteName } from './order'
-import { DEFAULT_JAV_ORIGINS } from '@115master/movie-source'
+import type { GallerySite, SiteName, SourceListId } from './order'
+import {
+  DEFAULT_JAV_ORIGINS,
+  DEFAULT_KEY_FREE_MOVIE_SOURCES,
+  DEFAULT_MOVIE_SOURCE_ORDER,
+} from '@115master/movie-source'
 import {
   isSupportedHttpsOrigin,
   normalizeAuthorizedSources,
@@ -16,9 +20,17 @@ import { watchTmdb } from '@/preferences/tmdb'
 import { useUserAqStore } from '@/store/userAq'
 import { randomUUID } from '@/utils/randomUUID'
 import { userSettings } from '@/utils/userSettings'
-import { defaultOrder, key, policy, readSelection } from './order'
+import {
+  defaultDisplayOrder,
+  defaultOrder,
+  extractOnlineOrder,
+  key,
+  normalizeDisplayOrder,
+  policy,
+  readSelection,
+} from './order'
 
-export type { GallerySite } from './order'
+export type { GallerySite, SourceListId } from './order'
 
 export interface GalleryPreferences {
   nfo: boolean
@@ -35,8 +47,16 @@ export interface GalleryPermission {
   invalidate?: (origin: string) => void
 }
 
+export interface GalleryApplyOptions {
+  nfo?: boolean
+  displayOrder?: SourceListId[]
+}
+
 const configPrefix = '115Master_gallery_config_'
 const NON_TMDB_SITES: readonly SiteName[] = ['JavBus', 'JavDB', 'StashDB', 'ThePornDB']
+const KEY_FREE_DEFAULTS = new Set<SiteName>(DEFAULT_KEY_FREE_MOVIE_SOURCES)
+const LEGACY_V1_SOURCES = new Set<SiteName>(['JavBus', 'JavDB', 'StashDB', 'ThePornDB', 'TMDB'])
+const NEW_KEY_FREE_SOURCES: readonly SiteName[] = DEFAULT_KEY_FREE_MOVIE_SOURCES.filter(id => !LEGACY_V1_SOURCES.has(id))
 
 export function toGallerySite(source: ConfiguredMovieSource): GallerySite {
   return source.configId
@@ -72,15 +92,36 @@ export function supportedSite(site: GallerySite) {
   return isSupportedHttpsOrigin(site.origin)
 }
 
-function normalize(available: GallerySite[], selected: GallerySite[], order: SiteName[], nfo: boolean) {
+function defaultEnabledSites(available: readonly GallerySite[]): GallerySite[] {
+  return available.filter((site) => {
+    if (!KEY_FREE_DEFAULTS.has(site.name))
+      return false
+    // 自定义 JavBus / JavDB 镜像域名仍需显式授权，默认仅自动启用官方默认地址与内置免 Key 源
+    if (site.name === 'JavBus' || site.name === 'JavDB')
+      return site.origin === DEFAULT_JAV_ORIGINS[site.name]
+    return true
+  })
+}
+
+function normalize(
+  available: GallerySite[],
+  selected: GallerySite[],
+  order: SiteName[],
+  nfo: boolean,
+  displayOrder?: SourceListId[],
+) {
   const normalized = normalizeAuthorizedSources(
     available.map(toConfiguredSource),
     selected.map(toConfiguredSource),
     order,
     nfo,
   )
+  const nextDisplayOrder = displayOrder
+    ? normalizeDisplayOrder(displayOrder, normalized.order)
+    : normalizeDisplayOrder(['NFO', ...normalized.order], normalized.order)
   return {
     order: normalized.order,
+    displayOrder: nextDisplayOrder,
     preferences: {
       nfo: normalized.preferences.nfo,
       online: normalized.preferences.online,
@@ -93,7 +134,12 @@ type Selection = ReturnType<typeof normalize>
 
 function save(uid: string, selection: Selection) {
   try {
-    localStorage.setItem(key(uid), JSON.stringify({ policy, ...selection, orderVersion: 1 }))
+    localStorage.setItem(key(uid), JSON.stringify({
+      policy,
+      ...selection,
+      orderVersion: 2,
+      knownSources: [...DEFAULT_MOVIE_SOURCE_ORDER],
+    }))
     return true
   }
   catch {
@@ -101,29 +147,41 @@ function save(uid: string, selection: Selection) {
   }
 }
 
-function load(uid: string | undefined, available: GallerySite[], sync = false) {
+function load(uid: string | undefined, available: GallerySite[], sync = false): Selection {
   if (uid) {
     try {
       const stored = readSelection(uid)
       if (stored === null) {
-        const defaults = available.filter(site => (site.name === 'JavBus' || site.name === 'JavDB')
-          && site.origin === DEFAULT_JAV_ORIGINS[site.name])
-        const selection = normalize(available, sync ? [] : defaults, defaultOrder, true)
+        const defaults = defaultEnabledSites(available)
+        const selection = normalize(available, sync ? [] : defaults, defaultOrder, true, defaultDisplayOrder)
         if (sync)
           save(uid, selection)
         return selection
       }
       if (stored) {
-        const { sites: selected, order } = stored
-        const selection = normalize(available, selected, order, true)
-        if (!isEqual(selected, selection.preferences.sites))
+        let selected = stored.sites
+        let migrated = false
+        // 老用户平滑迁移：保留已有显式关闭、排序、自定义主站与已配 Key 源；
+        // 仅当老版未记录新免 Key 源且在线功能未全部关闭时，按推荐顺序补入新增免 Key 源。
+        if (!stored.knownSources && stored.orderVersion === 1 && stored.sites.length > 0) {
+          const added = available.filter(site =>
+            NEW_KEY_FREE_SOURCES.includes(site.name)
+            && !selected.some(existing => existing.name === site.name),
+          )
+          if (added.length) {
+            selected = [...selected, ...added]
+            migrated = true
+          }
+        }
+        const selection = normalize(available, selected, stored.order, stored.nfo, stored.displayOrder)
+        if (migrated || !isEqual(stored.sites, selection.preferences.sites))
           save(uid, selection)
         return selection
       }
     }
     catch {}
   }
-  return normalize(available, [], defaultOrder, !!uid)
+  return normalize(available, [], defaultOrder, !!uid, defaultDisplayOrder)
 }
 
 export const useGallerySettings = defineStore('gallerySettings', () => {
@@ -144,6 +202,7 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
   const available = shallowRef(configuredSites())
   const initial = load(uid.value, available.value)
   const order = shallowRef(initial.order)
+  const displayOrder = shallowRef(initial.displayOrder)
   let controller = new AbortController()
   const permission = shallowRef<GalleryPermission>({
     uid: uid.value,
@@ -160,7 +219,13 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
         return
       const previous = permission.value.preferences
       const sites = previous.sites.filter(site => site.origin !== origin && !site.images.includes(origin))
-      const next = normalize(available.value, sites, order.value, previous.nfo && sites.length !== previous.sites.length)
+      const next = normalize(
+        available.value,
+        sites,
+        order.value,
+        previous.nfo && sites.length !== previous.sites.length,
+        displayOrder.value,
+      )
       if (uid.value)
         save(uid.value, next)
       replace(next)
@@ -170,6 +235,7 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
   function replace(selection: Selection) {
     const { preferences } = selection
     order.value = selection.order
+    displayOrder.value = selection.displayOrder
     if (uid.value === permission.value.uid && isEqual(preferences, permission.value.preferences))
       return
     const previous = permission.value.preferences
@@ -183,10 +249,20 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
     old.abort()
   }
 
-  function apply(sites: GallerySite[], revision: number, names = order.value) {
+  function apply(
+    sites: GallerySite[],
+    revision: number,
+    names: SiteName[] = order.value,
+    options: GalleryApplyOptions = {},
+  ) {
     if (!uid.value || revision !== permission.value.revision)
       return false
-    const next = normalize(available.value, sites, names, permission.value.preferences.nfo)
+    const nextNfo = options.nfo ?? permission.value.preferences.nfo
+    const nextDisplayOrder = options.displayOrder
+      ? normalizeDisplayOrder(options.displayOrder, names)
+      : undefined
+    const nextOnlineOrder = nextDisplayOrder ? extractOnlineOrder(nextDisplayOrder) : names
+    const next = normalize(available.value, sites, nextOnlineOrder, nextNfo, nextDisplayOrder)
     if (!save(uid.value, next))
       return false
     replace(next)
@@ -202,7 +278,13 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
     catch {}
     available.value = configuredSites()
     const previous = permission.value.preferences
-    const next = normalize(available.value.filter(site => !changed.includes(site.name)), previous.sites, order.value, previous.nfo)
+    const next = normalize(
+      available.value.filter(site => !changed.includes(site.name)),
+      previous.sites,
+      order.value,
+      previous.nfo,
+      displayOrder.value,
+    )
     if (uid.value && !isEqual(next.preferences, previous)) {
       save(uid.value, next)
       replace(next)
@@ -228,7 +310,7 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
     controller.abort()
     window.removeEventListener('storage', sync)
   })
-  return { permission, available, order, apply }
+  return { permission, available, order, displayOrder, apply }
 })
 
 export function useGalleryPermission() {
