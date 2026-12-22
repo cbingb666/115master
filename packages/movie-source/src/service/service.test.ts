@@ -6,7 +6,7 @@ import { ScraperError } from '../model/errors.ts'
 import {
   DEFAULT_JAV_ORIGINS,
   DEFAULT_STASHDB_ENDPOINT,
-  JAVDB_AVATAR_ORIGIN,
+  JAVDB_IMAGE_ORIGINS,
   STASHDB_CDN_ORIGIN,
   THE_PORN_DB_API_ORIGIN,
   THE_PORN_DB_IMAGE_ORIGINS,
@@ -104,7 +104,7 @@ describe('配置归一化与可用来源计算', () => {
     expect(sources.find(item => item.id === 'JavDB')).toEqual({
       id: 'JavDB',
       origin: 'https://db.example.test',
-      allowedImageOrigins: ['https://db.example.test', JAVDB_AVATAR_ORIGIN],
+      allowedImageOrigins: ['https://db.example.test', ...JAVDB_IMAGE_ORIGINS],
       configId: 'cfg-db',
     })
     expect(sources.find(item => item.id === 'StashDB')).toEqual({
@@ -583,5 +583,39 @@ describe('createMovieScraperService 统一服务门面', () => {
     expect(await service.testConnection('ThePornDB', { apiKey: ' ' }, signal)).toBe('invalid')
     expect(await service.testConnection('TMDB', { token: 't' }, signal)).toBe('connected')
     expect(await service.testConnection('TMDB', { token: '' }, signal)).toBe('invalid')
+  })
+
+  it('planSingleLookup 按四分类独立顺序与启用开关接入 6 个免 Key 源，并透传豆瓣 Referer；testConnection 真实探测 6 源', async () => {
+    const anonymous = vi.fn<MovieTransport>(async (url) => {
+      if (url.includes('subject_suggest'))
+        return Response.json([{ id: '1889243', title: '星际穿越' }])
+      if (url.includes('justwatch.com'))
+        return Response.json({ data: { __typename: 'Query' } })
+      if (url.includes('api.bgm.tv'))
+        return Response.json({ data: [{ id: 1 }] })
+      if (url.includes('media-imdb.com'))
+        return Response.json({ d: [{ id: 'tt0816692' }] })
+      if (url.includes('tvmaze.com'))
+        return Response.json([{ show: { id: 169 } }])
+      if (url.includes('anilist.co'))
+        return Response.json({ data: { __typename: 'Query' } })
+      return new Response('not found', { status: 404 })
+    })
+    const service = createMovieScraperService({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous, credential: anonymous, bounded: anonymous },
+    })
+
+    const animePlan = service.planSingleLookup(
+      { filename: '[ANi] 葬送的芙莉莲 - 01 [1080P].mp4' },
+      { enabledSources: ['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb'] },
+    )
+    expect(animePlan.sources.map(s => s.id)).toEqual(['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb'])
+    expect(animePlan.sources.find(s => s.id === 'Douban')?.imageReferer).toBe('https://m.douban.com/')
+
+    const signal = new AbortController().signal
+    for (const id of ['Douban', 'JustWatch', 'Bangumi', 'IMDb', 'TVmaze', 'AniList'] as const)
+      expect(await service.testConnection(id, {}, signal), id).toBe('connected')
+    expect(anonymous).toHaveBeenCalledTimes(6)
   })
 })

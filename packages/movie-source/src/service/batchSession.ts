@@ -4,10 +4,12 @@ import type { OriginChallengeGuard, OriginVerificationState } from '../orchestra
 import type { SourceCircuitBreaker } from '../orchestrator/circuitBreaker.ts'
 import type { SourceRateLimiterPool } from '../orchestrator/sourcePool.ts'
 import type { MediaLookupQuery } from '../providers/types.ts'
+import type { CategorySourceOrders, ScrapableMediaCategory } from '../registry/index.ts'
 import type { PauseableClock } from './clock.ts'
 import type {
   ConfiguredMovieSource,
   MoviePermissionPort,
+  MoviePermissionPreferences,
   MovieSourceConfigPort,
   MovieTransportFactory,
 } from './config.ts'
@@ -28,9 +30,14 @@ import {
 import { createSourceCircuitBreaker } from '../orchestrator/circuitBreaker.ts'
 import { DEFAULT_HARD_DEADLINE_MS, DEFAULT_HEDGE_DELAY_MS } from '../orchestrator/hedged.ts'
 import { createSourceRateLimiterPool } from '../orchestrator/sourcePool.ts'
+import {
+  createDefaultCategorySourceOrders,
+  getEffectiveCategorySources,
+  SCRAPABLE_MEDIA_CATEGORIES,
+} from '../registry/index.ts'
 import { createMovieSourceClient } from './clientFactory.ts'
 import { createPauseableClock } from './clock.ts'
-import { isSupportedHttpsOrigin } from './config.ts'
+import { isSameConfiguredSource, isSupportedHttpsOrigin } from './config.ts'
 import { formatMovieFailureDetail, MovieLookupError as LookupError, normalizeMovieLookupError } from './failure.ts'
 
 export const DEFAULT_BATCH_ROW_TIMEOUT_MS = DEFAULT_HARD_DEADLINE_MS
@@ -66,9 +73,18 @@ export interface BatchSessionResult<Ctx> {
   status: MovieLookupStatus
   confirmed: boolean
   stage: string
+  category?: ScrapableMediaCategory
+  policyVersion?: number
   failure?: MovieLookupError
   detail?: string
   retryAt?: number
+}
+
+export interface BatchPreferencesUpdateResult {
+  policyVersion: number
+  affectedCategories: ScrapableMediaCategory[]
+  revokedSources: MovieSourceId[]
+  invalidatedKeys: string[]
 }
 
 export interface MovieBatchSessionOptions<
@@ -117,22 +133,31 @@ export interface MovieBatchSession<
   readonly challengeGuard: OriginChallengeGuard
   readonly rateLimiter: SourceRateLimiterPool
   readonly circuitBreaker: SourceCircuitBreaker
+  readonly policyVersion: number
   resolve: (
     item: TItem,
     ctx: Ctx,
     overrides?: Pick<BatchSessionContext, 'retry' | 'bad'>,
   ) => Promise<BatchSessionResult<Ctx>>
+  /** 平滑更新源顺序与开关，保留已完成命中行与正缓存，仅重排受影响分类的未匹配/失败行。 */
+  updatePreferences: (next: MoviePermissionPreferences) => BatchPreferencesUpdateResult
   pause: (paused: boolean) => void
   dispose: () => void
 }
 
 interface BatchRowState<Ctx> {
   stage: string
+  category?: ScrapableMediaCategory
+  policyVersion: number
   deadline: number
   resolved?: BatchMergeSitePayload<Ctx>
   mergeState: BatchMergeState<Ctx>
   failure?: MovieLookupError
-  pending?: { signal: AbortSignal, promise: Promise<BatchSessionResult<Ctx>> }
+  pending?: {
+    signal: AbortSignal
+    policyVersion: number
+    promise: Promise<BatchSessionResult<Ctx>>
+  }
 }
 
 export interface BatchSessionDeps {
@@ -145,16 +170,40 @@ function buildResult<Ctx>(
   payload: BatchMergeSitePayload<Ctx>,
   stage: string,
   failure?: MovieLookupError,
+  extra?: { category?: ScrapableMediaCategory, policyVersion?: number },
 ): BatchSessionResult<Ctx> {
   return {
     payload,
     status: failure?.status ?? 'ready',
     confirmed: !failure,
     stage,
+    category: extra?.category,
+    policyVersion: extra?.policyVersion,
     failure,
     detail: failure ? `${stage} · ${formatMovieFailureDetail(stage, failure)}` : undefined,
     retryAt: failure?.retryAt,
   }
+}
+
+function hasEffectiveMatch<Ctx>(payload: BatchMergeSitePayload<Ctx> | undefined): boolean {
+  if (!payload)
+    return false
+  return Boolean(payload.result?.movie || payload.poster || payload.stills.length)
+}
+
+function effectiveOrdersForPreferences(prefs: MoviePermissionPreferences): CategorySourceOrders {
+  if (prefs.categoryOrders)
+    return prefs.categoryOrders as CategorySourceOrders
+  const fallback = createDefaultCategorySourceOrders()
+  const ids = prefs.sources.map(source => source.id)
+  if (!ids.length)
+    return fallback
+  for (const category of SCRAPABLE_MEDIA_CATEGORIES) {
+    const allowed = new Set(fallback[category])
+    const present = ids.filter(id => allowed.has(id))
+    fallback[category] = [...new Set([...present, ...fallback[category]])]
+  }
+  return fallback
 }
 
 function isMediaLookupQuery(query: BatchMergeQuery): query is MediaLookupQuery {
@@ -177,7 +226,8 @@ export function createMovieBatchSession<
   options: MovieBatchSessionOptions<Ctx, TItem>,
 ): MovieBatchSession<Ctx, TItem> {
   const { permission } = options
-  const { preferences } = permission
+  let currentPreferences: MoviePermissionPreferences = permission.preferences
+  let currentPolicyVersion = permission.preferences.sourcePolicyVersion ?? permission.revision ?? 0
   const lifetime = new AbortController()
   const clock = options.clock ?? createPauseableClock()
   const verification = options.verification ?? createOriginVerificationState()
@@ -380,7 +430,8 @@ export function createMovieBatchSession<
     ctx: Ctx,
     row: BatchRowState<Ctx>,
   ): Promise<BatchMergeSitePayload<Ctx>> {
-    const sites: BatchMergeSite<Ctx>[] = preferences.sources.map(source => ({
+    const prefs = currentPreferences
+    const sites: BatchMergeSite<Ctx>[] = prefs.sources.map(source => ({
       id: source.id,
       resolve: (query, context) => resolveSite(source, query, item.duration, context),
     }))
@@ -391,9 +442,10 @@ export function createMovieBatchSession<
         filename: item.filename,
         parentDirName: item.parentDirName,
         parentDirNames: item.parentDirNames,
-        enableNfo: preferences.nfo,
-        enableOnline: preferences.online,
+        enableNfo: prefs.nfo,
+        enableOnline: prefs.online,
         sites,
+        categoryOrders: prefs.categoryOrders,
         signal: ctx.signal,
         bad: ctx.bad,
         state: row.mergeState,
@@ -410,6 +462,77 @@ export function createMovieBatchSession<
     }
     finally {
       row.stage = row.mergeState.stage
+      row.category = row.mergeState.category
+    }
+  }
+
+  function updatePreferences(next: MoviePermissionPreferences): BatchPreferencesUpdateResult {
+    const previous = currentPreferences
+    const prevEnabled = new Set(previous.sources.map(source => source.id))
+    const nextEnabled = new Set(next.sources.map(source => source.id))
+    const prevOrders = effectiveOrdersForPreferences(previous)
+    const nextOrders = effectiveOrdersForPreferences(next)
+
+    const revokedSources = previous.sources
+      .filter(source => !next.sources.some(candidate => isSameConfiguredSource(source, candidate)))
+      .map(source => source.id)
+    const revokedSet = new Set(revokedSources)
+    const nfoTurnedOn = !previous.nfo && next.nfo
+    const nfoTurnedOff = previous.nfo && !next.nfo
+
+    const affectedCategories = SCRAPABLE_MEDIA_CATEGORIES.filter((category) => {
+      if (nfoTurnedOn || nfoTurnedOff)
+        return true
+      const before = getEffectiveCategorySources(category, prevOrders, prevEnabled)
+      const after = getEffectiveCategorySources(category, nextOrders, nextEnabled)
+      return before.length !== after.length || before.some((id, index) => id !== after[index])
+    })
+    const affectedSet = new Set(affectedCategories)
+
+    currentPreferences = next
+    currentPolicyVersion = next.sourcePolicyVersion !== undefined && next.sourcePolicyVersion > currentPolicyVersion
+      ? next.sourcePolicyVersion
+      : currentPolicyVersion + 1
+
+    const invalidatedKeys: string[] = []
+    for (const [key, row] of rows) {
+      // 清除已被撤销来源的在线缓存
+      if (revokedSet.size) {
+        for (const sourceId of revokedSet)
+          row.mergeState.online.delete(sourceId)
+      }
+      if (nfoTurnedOff)
+        row.mergeState.local = undefined
+
+      const winningSources = row.resolved?.result?.sources ?? []
+      const usedRevokedSource = winningSources.some(id => id === 'NFO' ? nfoTurnedOff : revokedSet.has(id as MovieSourceId))
+      const matched = hasEffectiveMatch(row.resolved)
+
+      // 已完成且有效命中且来源仍获许可的行：绝对保留，零重复请求
+      if (matched && !usedRevokedSource && !row.failure)
+        continue
+
+      const categoryAffected = !row.category || affectedSet.has(row.category)
+      if (!usedRevokedSource && !categoryAffected)
+        continue
+
+      // 未匹配 / 失败 / 已撤销行：清理空/失效状态，保留其他来源正缓存供新顺序复用
+      row.resolved = undefined
+      row.failure = undefined
+      row.deadline = clock.now() + rowTimeoutMs
+      row.policyVersion = currentPolicyVersion
+      for (const [sourceId, payload] of row.mergeState.online) {
+        if (!hasEffectiveMatch(payload))
+          row.mergeState.online.delete(sourceId)
+      }
+      invalidatedKeys.push(key)
+    }
+
+    return {
+      policyVersion: currentPolicyVersion,
+      affectedCategories,
+      revokedSources,
+      invalidatedKeys,
     }
   }
 
@@ -426,23 +549,24 @@ export function createMovieBatchSession<
     if (!row) {
       row = {
         stage: 'NFO',
+        policyVersion: currentPolicyVersion,
         deadline: clock.now() + rowTimeoutMs,
         mergeState: { stage: 'NFO', online: new Map() },
       }
       rows.set(item.key, row)
     }
 
-    if (row.pending && !row.pending.signal.aborted)
+    if (row.pending && !row.pending.signal.aborted && row.pending.policyVersion === currentPolicyVersion)
       return row.pending.promise
 
     if (row.resolved && !ctx.bad?.size && !row.failure)
-      return buildResult(row.resolved, row.stage)
+      return buildResult(row.resolved, row.stage, undefined, { category: row.category, policyVersion: row.policyVersion })
 
     if (ctx.retry && !row.pending && (!row.failure?.retryAt || row.failure.retryAt <= Date.now())) {
       row.deadline = clock.now() + rowTimeoutMs
       row.failure = undefined
       // 用户主动点击重试且无冷却截止时间（非 429/验证冷却）时，允许单次探针恢复
-      if (row.stage && preferences.sources.some(source => source.id === row.stage)) {
+      if (row.stage && currentPreferences.sources.some(source => source.id === row.stage)) {
         const sourceId = row.stage as MovieSourceId
         const cooldown = circuitBreaker.getCooldownUntil(sourceId)
         if (!cooldown || cooldown <= Date.now() || row.failure === undefined) {
@@ -459,22 +583,33 @@ export function createMovieBatchSession<
         filterAvailablePayload(row.mergeState.local ?? { stills: [], portraits: [] }, ctx.bad),
         row.stage,
         row.failure,
+        { category: row.category, policyVersion: row.policyVersion },
       )
     }
 
+    const attemptVersion = currentPolicyVersion
     const promise = clock.within(row.deadline, signal, active => lookup(item, { ...ctx, signal: active }, row))
       .then((payload) => {
         signal.throwIfAborted()
-        row.resolved = payload
-        return buildResult(payload, row.stage)
+        // 防止迟到的旧版本空结果覆盖新版调序后的状态
+        if (attemptVersion === currentPolicyVersion || hasEffectiveMatch(payload)) {
+          row.resolved = payload
+          row.policyVersion = attemptVersion
+        }
+        return buildResult(payload, row.stage, undefined, { category: row.category, policyVersion: attemptVersion })
       })
       .catch((cause: unknown) => {
         signal.throwIfAborted()
-        row.failure = normalizeMovieLookupError(cause)
+        const failure = normalizeMovieLookupError(cause)
+        if (attemptVersion === currentPolicyVersion) {
+          row.failure = failure
+          row.policyVersion = attemptVersion
+        }
         return buildResult(
           filterAvailablePayload(row.mergeState.local ?? { stills: [], portraits: [] }, ctx.bad),
           row.stage,
-          row.failure,
+          failure,
+          { category: row.category, policyVersion: attemptVersion },
         )
       })
       .finally(() => {
@@ -482,7 +617,7 @@ export function createMovieBatchSession<
           row.pending = undefined
       })
 
-    row.pending = { signal, promise }
+    row.pending = { signal, policyVersion: attemptVersion, promise }
     return promise
   }
 
@@ -493,7 +628,11 @@ export function createMovieBatchSession<
     challengeGuard,
     rateLimiter,
     circuitBreaker,
+    get policyVersion() {
+      return currentPolicyVersion
+    },
     resolve,
+    updatePreferences,
     pause: clock.pause,
     dispose,
   }

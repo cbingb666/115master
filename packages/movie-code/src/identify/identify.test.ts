@@ -183,6 +183,11 @@ describe('identify', () => {
       episode: 1,
       confidence: 'high',
     })
+    expect(ani1.tmdb).toEqual({
+      title: '葬送的芙莉莲',
+      mediaType: 'tv',
+      episode: 1,
+    })
     expect(ani1.parsed.qualityTags).toEqual(expect.arrayContaining(['1080P', 'AVC', 'WEB-DL', '中字']))
 
     const ani2 = identifyMedia({ filename: '[LoliHouse] Sousou no Frieren - 12 [WebRip 1080p HEVC-10bit].mkv' }, { mode: 'strict' })
@@ -227,9 +232,10 @@ describe('identify', () => {
       episode: 5,
     })
 
-    // 6. unknown（无意义拍摄名、纯数字、无父目录裸集名、严格模式番号冲突 → 0 网络请求）
+    // 6. unknown（无意义拍摄名、纯数字、无父目录裸集名、严格模式番号冲突 → 0 网络请求，tmdb 亦必须为 undefined）
     for (const name of [
       'IMG_1234.mp4',
+      'IMG_20250101_123456.mp4',
       'VID_20250101_123456.mp4',
       'PXL_20240501.mp4',
       'WeChat_20250101.mp4',
@@ -241,9 +247,17 @@ describe('identify', () => {
     ]) {
       const result = identifyMedia({ filename: name }, { mode: 'strict' })
       expect(result.parsed.category, name).toBe('unknown')
+      expect(result.tmdb, name).toBeUndefined()
     }
 
-    // 7. 独立辅助函数
+    /** 7. 独立辅助函数与显式 ID 标记不被误判为番号 */
+    const explicitMovie = identifyMedia({ filename: '雾港来信 [tmdb-42].mp4' })
+    expect(explicitMovie.code).toBeUndefined()
+    expect(explicitMovie.parsed).toMatchObject({
+      category: 'movie',
+      title: '雾港来信',
+      explicitIds: { tmdb: '42' },
+    })
     expect(extractExplicitIds('片名 [tmdb-123] [tt0816692] [douban-1889243].mkv')).toEqual({
       tmdb: '123',
       imdb: 'tt0816692',

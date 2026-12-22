@@ -51,34 +51,35 @@ export function tmdbQuery(
   if (getAvNumber(filename))
     return undefined
 
-  /** 剧集与动画模式：解除 EPISODE_PATTERN 阻断，通过统一四分类识别器提取剧名/季集/年份 */
-  const episodic = isEpisodicFilename(filename)
-  if (episodic || context?.parentDirName || context?.parentDirNames?.length) {
-    const parsed = parseMediaIdentity(filename, {
-      nfoTmdbIds: nfoIds,
-      parentDirName: context?.parentDirName,
-      parentDirNames: context?.parentDirNames,
-    })
-    if ((parsed.category === 'tv_episode' || parsed.category === 'anime') && parsed.title) {
-      const result: Extract<TmdbQuery, { title: string }> = {
-        title: parsed.title,
-        mediaType: 'tv',
-      }
-      if (parsed.altTitle && parsed.year)
-        result.englishTitle = parsed.altTitle
-      else if (parsed.altTitle && /^[a-z]/i.test(parsed.altTitle))
-        result.englishTitle = parsed.altTitle
-      if (parsed.year !== undefined)
-        result.year = String(parsed.year)
-      if (parsed.season !== undefined)
-        result.season = parsed.season
-      if (parsed.episode !== undefined)
-        result.episode = parsed.episode
-      return result
-    }
-    if (episodic)
+  /** 统一交由四分类识别器解析剧集/动画与无意义拍摄名，避免 IMG_20250101_123456 等漏网及 [ANi] xxx - 01 误当电影 */
+  const parsed = parseMediaIdentity(filename, {
+    nfoTmdbIds: nfoIds,
+    parentDirName: context?.parentDirName,
+    parentDirNames: context?.parentDirNames,
+  })
+  if (parsed.category === 'unknown' || parsed.category === 'jav_code')
+    return undefined
+
+  if (parsed.category === 'tv_episode' || parsed.category === 'anime') {
+    if (!parsed.title)
       return undefined
+    const result: Extract<TmdbQuery, { title: string }> = {
+      title: parsed.title,
+      mediaType: 'tv',
+    }
+    if (parsed.altTitle && (parsed.year !== undefined || /^[a-z]/i.test(parsed.altTitle)))
+      result.englishTitle = parsed.altTitle
+    if (parsed.year !== undefined)
+      result.year = String(parsed.year)
+    if (parsed.season !== undefined)
+      result.season = parsed.season
+    if (parsed.episode !== undefined)
+      result.episode = parsed.episode
+    return result
   }
+
+  if (isEpisodicFilename(filename))
+    return undefined
 
   const stem = filename.replace(/\.[a-z][a-z\d]{1,4}$/i, '').normalize('NFKC')
   const year = stem.match(/(?:^|[\s.,_([-])((?:19|20)\d{2})(?=$|[\s.,_)\]-])/)

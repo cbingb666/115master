@@ -320,4 +320,82 @@ describe('key-free media providers', () => {
       },
     })
   })
+
+  it('justWatch 简中查港译正片时不被衍生纪录片抢分，无年份查动画不误选第二季', async () => {
+    const movieTransport: MovieTransport = async () => Response.json({
+      data: {
+        popularTitles: {
+          edges: [
+            {
+              node: {
+                objectType: 'MOVIE',
+                content: {
+                  title: '星際啟示錄',
+                  originalTitle: 'Interstellar',
+                  originalReleaseYear: 2014,
+                  scoring: { imdbScore: 8.7, imdbVotes: 2_648_991, tmdbPopularity: 76.5 },
+                  externalIds: { imdbId: 'tt0816692', tmdbId: 157336 },
+                },
+              },
+            },
+            {
+              node: {
+                objectType: 'MOVIE',
+                content: {
+                  title: '星际穿越中的科学',
+                  originalTitle: 'The Science of Interstellar',
+                  originalReleaseYear: 2014,
+                  scoring: { imdbScore: 7.1, imdbVotes: 726, tmdbPopularity: 2.4 },
+                  externalIds: { imdbId: 'tt4415360' },
+                },
+              },
+            },
+          ],
+        },
+      },
+    })
+    const movieResult = await createJustWatchClient({ transport: movieTransport }).lookup(
+      { media: { category: 'movie', title: '星际穿越', year: 2014 } },
+      { signal: new AbortController().signal, strict: true },
+    )
+    expect(movieResult?.movie.title).toBe('星際啟示錄')
+    expect(movieResult?.movie.originalTitle).toBe('Interstellar')
+
+    const animeTransport: MovieTransport = async () => Response.json({
+      data: {
+        popularTitles: {
+          edges: [
+            {
+              node: {
+                objectType: 'SHOW',
+                content: {
+                  title: '葬送的芙莉莲 第二季',
+                  originalTitle: '葬送のフリーレン 第2期',
+                  originalReleaseYear: 2026,
+                  scoring: { tmdbScore: 10, tmdbPopularity: 12 },
+                },
+              },
+            },
+            {
+              node: {
+                objectType: 'SHOW',
+                content: {
+                  title: '葬送的芙莉莲',
+                  originalTitle: '葬送のフリーレン',
+                  originalReleaseYear: 2023,
+                  scoring: { imdbScore: 8.9, imdbVotes: 60_000, tmdbPopularity: 65 },
+                },
+              },
+            },
+          ],
+        },
+      },
+    })
+    const animeResult = await createJustWatchClient({ transport: animeTransport }).lookup(
+      { media: { category: 'anime', title: '葬送的芙莉莲', episode: 1 } },
+      { signal: new AbortController().signal, strict: true },
+    )
+    expect(animeResult?.movie.title).toBe('葬送的芙莉莲')
+    expect(animeResult?.movie.year).toBe('2023')
+  })
 })

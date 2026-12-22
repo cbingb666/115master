@@ -232,17 +232,24 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     expect(resolved.result?.sources).toEqual(['JustWatch'])
     expect(resolved.result?.movie.title).toBe('庆余年')
 
-    // 无意义拍摄名 IMG_1234.mp4 触发 0 次外部请求
+    // 无意义拍摄名 IMG_20250101_123456.mp4 即使开启 TMDB 也触发 0 次外部请求
     called.length = 0
     const unknownState: BatchMergeState<unknown> = { stage: 'NFO', online: new Map() }
     const unknownRes = await resolveBatchMerge({
-      filename: 'IMG_1234.mp4',
+      filename: 'IMG_20250101_123456.mp4',
       enableNfo: false,
       enableOnline: true,
       signal: new AbortController().signal,
       state: unknownState,
       loadLocal: async () => ({ stills: [], portraits: [] }),
       sites: [
+        {
+          id: 'TMDB',
+          resolve: async () => {
+            called.push('TMDB')
+            return undefined
+          },
+        },
         {
           id: 'Douban',
           resolve: async () => {
@@ -261,6 +268,43 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     }, {})
     expect(called).toEqual([])
     expect(unknownRes.result).toBeUndefined()
+
+    // 四分类独立顺序：即使 sites 扁平列表把 Douban 排在前面，动画仍按 categoryOrders.anime 优先调用 Bangumi
+    called.length = 0
+    const animeState: BatchMergeState<unknown> = { stage: 'NFO', online: new Map() }
+    const animeRes = await resolveBatchMerge({
+      filename: '[ANi] 葬送的芙莉莲 - 01 [1080P].mp4',
+      enableNfo: false,
+      enableOnline: true,
+      signal: new AbortController().signal,
+      state: animeState,
+      rateLimiter: pool,
+      categoryOrders: {
+        movie: ['Douban', 'JustWatch', 'IMDb', 'Bangumi', 'TMDB'],
+        tv_episode: ['Douban', 'JustWatch', 'IMDb', 'TVmaze', 'Bangumi', 'TMDB'],
+        anime: ['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb', 'TMDB'],
+        jav_code: ['JavDB', 'JavBus', 'StashDB', 'ThePornDB'],
+      },
+      loadLocal: async () => ({ stills: [], portraits: [] }),
+      sites: [
+        {
+          id: 'Douban',
+          resolve: async () => {
+            called.push('Douban')
+            return payloadFor('Douban', '葬送的芙莉莲')
+          },
+        },
+        {
+          id: 'Bangumi',
+          resolve: async () => {
+            called.push('Bangumi')
+            return payloadFor('Bangumi', '葬送的芙莉莲')
+          },
+        },
+      ],
+    }, {})
+    expect(called).toEqual(['Bangumi'])
+    expect(animeRes.result?.sources).toEqual(['Bangumi'])
     pool.dispose()
   })
 })

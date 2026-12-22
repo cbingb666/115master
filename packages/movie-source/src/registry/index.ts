@@ -59,6 +59,48 @@ export const ANILIST_WEB_ORIGIN = 'https://anilist.co'
 export const ANILIST_IMAGE_ORIGIN = 'https://s4.anilist.co'
 
 export const JAVDB_AVATAR_ORIGIN = 'https://c0.jdbstatic.com'
+export const JAVDB_IMAGE_ORIGINS = Object.freeze([
+  'https://c0.jdbstatic.com',
+  'https://c1.jdbstatic.com',
+  'https://c2.jdbstatic.com',
+  'https://tp.jdbstatic.com',
+] as const)
+
+export type ScrapableMediaCategory = Exclude<MediaCategory, 'unknown'>
+export type CategorySourceOrders = Record<ScrapableMediaCategory, MovieSourceId[]>
+
+export const SCRAPABLE_MEDIA_CATEGORIES: readonly ScrapableMediaCategory[] = Object.freeze([
+  'movie',
+  'tv_episode',
+  'anime',
+  'jav_code',
+] as const)
+
+export const MEDIA_CATEGORY_LABELS: Readonly<Record<ScrapableMediaCategory, string>> = Object.freeze({
+  movie: '电影',
+  tv_episode: '剧集',
+  anime: '动画',
+  jav_code: '番号',
+})
+
+/**
+ * 四分类默认完整顺位表（严格对齐设计规范第 6 节）：
+ * 每组包含该分类适用的全部来源（含默认关闭的需密钥源），顺位即实际调度执行契约。
+ */
+export const DEFAULT_CATEGORY_SOURCE_ORDERS: Readonly<Record<ScrapableMediaCategory, readonly MovieSourceId[]>> = Object.freeze({
+  movie: Object.freeze(['Douban', 'JustWatch', 'IMDb', 'Bangumi', 'TMDB'] as const),
+  tv_episode: Object.freeze(['Douban', 'JustWatch', 'IMDb', 'TVmaze', 'Bangumi', 'TMDB'] as const),
+  anime: Object.freeze(['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb', 'TMDB'] as const),
+  jav_code: Object.freeze(['JavDB', 'JavBus', 'StashDB', 'ThePornDB'] as const),
+})
+
+/** 各分类默认首选来源（仅当该项处于启用状态且排在该组第 1 位时展示「推荐首选」）。 */
+export const DEFAULT_CATEGORY_PRIMARY_SOURCE: Readonly<Record<ScrapableMediaCategory, MovieSourceId>> = Object.freeze({
+  movie: 'Douban',
+  tv_episode: 'Douban',
+  anime: 'Bangumi',
+  jav_code: 'JavDB',
+})
 
 export interface MovieSourceRegistryEntry {
   readonly id: MovieSourceId
@@ -252,6 +294,164 @@ export function normalizeMovieSourceOrder(order: readonly unknown[]): MovieSourc
   return [...new Set([...valid, ...DEFAULT_MOVIE_SOURCE_ORDER])]
 }
 
+export function createDefaultCategorySourceOrders(): CategorySourceOrders {
+  return {
+    movie: [...DEFAULT_CATEGORY_SOURCE_ORDERS.movie],
+    tv_episode: [...DEFAULT_CATEGORY_SOURCE_ORDERS.tv_episode],
+    anime: [...DEFAULT_CATEGORY_SOURCE_ORDERS.anime],
+    jav_code: [...DEFAULT_CATEGORY_SOURCE_ORDERS.jav_code],
+  }
+}
+
+export function normalizeCategorySourceOrder(
+  category: ScrapableMediaCategory,
+  order: readonly unknown[] | undefined,
+): MovieSourceId[] {
+  const allowed = DEFAULT_CATEGORY_SOURCE_ORDERS[category]
+  const allowedSet = new Set<MovieSourceId>(allowed)
+  const valid = (order ?? []).filter((item): item is MovieSourceId => isMovieSourceId(item) && allowedSet.has(item))
+  return [...new Set([...valid, ...allowed])]
+}
+
+export function normalizeCategorySourceOrders(
+  input?: Partial<Record<ScrapableMediaCategory, readonly unknown[]>>,
+): CategorySourceOrders {
+  return {
+    movie: normalizeCategorySourceOrder('movie', input?.movie),
+    tv_episode: normalizeCategorySourceOrder('tv_episode', input?.tv_episode),
+    anime: normalizeCategorySourceOrder('anime', input?.anime),
+    jav_code: normalizeCategorySourceOrder('jav_code', input?.jav_code),
+  }
+}
+
+export function areCategorySourceOrdersDefault(
+  orders: Readonly<Record<ScrapableMediaCategory, readonly MovieSourceId[]>>,
+): boolean {
+  return SCRAPABLE_MEDIA_CATEGORIES.every((category) => {
+    const current = orders[category]
+    const fallback = DEFAULT_CATEGORY_SOURCE_ORDERS[category]
+    return current.length === fallback.length && current.every((id, index) => id === fallback[index])
+  })
+}
+
+const LEGACY_V1_DEFAULT_PREFIXES: readonly (readonly MovieSourceId[])[] = [
+  ['JavBus', 'JavDB', 'StashDB', 'ThePornDB', 'TMDB'],
+  ['JavBus', 'JavDB', 'TMDB', 'StashDB', 'ThePornDB'],
+  ['JavDB', 'JavBus', 'StashDB', 'ThePornDB', 'TMDB'],
+  ['JavDB', 'JavBus', 'TMDB', 'StashDB', 'ThePornDB'],
+]
+
+const LEGACY_M1_APPENDED_TAIL: readonly MovieSourceId[] = ['Douban', 'JustWatch', 'IMDb', 'TVmaze', 'Bangumi', 'AniList']
+
+function isKnownHistoricalDefaultOrder(order: readonly MovieSourceId[]): boolean {
+  if (!order.length)
+    return true
+  if (order.length === DEFAULT_MOVIE_SOURCE_ORDER.length && order.every((id, i) => id === DEFAULT_MOVIE_SOURCE_ORDER[i]))
+    return true
+  for (const prefix of LEGACY_V1_DEFAULT_PREFIXES) {
+    if (order.length === prefix.length && order.every((id, i) => id === prefix[i]))
+      return true
+    const combined = [...prefix, ...LEGACY_M1_APPENDED_TAIL]
+    if (order.length === combined.length && order.every((id, i) => id === combined[i]))
+      return true
+  }
+  return false
+}
+
+/**
+ * 将历史全局单数组顺位迁移为四分类独立顺序：
+ * - 可识别的历史默认序列或旧版升级自动追加序列，直接采用新版四分类默认顺序；
+ * - 显式自定义顺序按各组适用集合投影，缺项按该组默认位置插入，不颠倒已有自定义项的相对次序。
+ */
+export function migrateLegacySourceOrderToCategoryOrders(
+  legacyOrder: readonly unknown[] | undefined,
+  options: { preserveExplicit?: boolean } = {},
+): CategorySourceOrders {
+  const cleaned = [...new Set((legacyOrder ?? []).filter(isMovieSourceId))]
+  if (!cleaned.length || (!options.preserveExplicit && isKnownHistoricalDefaultOrder(cleaned)))
+    return createDefaultCategorySourceOrders()
+
+  const result = createDefaultCategorySourceOrders()
+  for (const category of SCRAPABLE_MEDIA_CATEGORIES) {
+    const defaults = DEFAULT_CATEGORY_SOURCE_ORDERS[category]
+    const allowedSet = new Set<MovieSourceId>(defaults)
+    const present = cleaned.filter(id => allowedSet.has(id))
+    if (!present.length) {
+      result[category] = [...defaults]
+      continue
+    }
+    const presentSet = new Set<MovieSourceId>(present)
+    // 若自定义序列里明确将某项置顶（如旧版手动把 TMDB 拖到第 1 位），保留其置顶意图；
+    // 否则按默认槽位构造，将已有自定义项依次填入其原有槽位以保留相对次序，缺项按默认位置插入。
+    if (present.length === 1 && cleaned[0] === present[0]) {
+      result[category] = normalizeCategorySourceOrder(category, [...present, ...defaults])
+      continue
+    }
+    const merged: MovieSourceId[] = []
+    let presentCursor = 0
+    for (const id of defaults) {
+      if (presentSet.has(id)) {
+        merged.push(present[presentCursor++]!)
+      }
+      else {
+        merged.push(id)
+      }
+    }
+    result[category] = normalizeCategorySourceOrder(category, merged)
+  }
+  return result
+}
+
+/** 将四分类顺序派生为扁平顺序（仅用于向后兼容旧只读调用方）。 */
+export function flattenCategorySourceOrders(
+  orders: Readonly<Record<ScrapableMediaCategory, readonly MovieSourceId[]>>,
+): MovieSourceId[] {
+  return normalizeMovieSourceOrder([
+    ...orders.jav_code,
+    ...orders.movie,
+    ...orders.tv_episode,
+    ...orders.anime,
+  ])
+}
+
+/**
+ * 重排指定分类中的启用项顺序，同时保留未启用项的记忆位置：
+ * 例如电影组完整顺位为 [Douban, JustWatch(关), IMDb, Bangumi, TMDB(关)]，
+ * 把 IMDb 移到首位后，启用项变为 [IMDb, Douban, Bangumi]，
+ * 完整顺位中 JustWatch 仍记忆在第 2 位，重开即插回得到 [IMDb, JustWatch, Douban, Bangumi]。
+ */
+export function reorderCategoryEnabledSources(
+  fullOrder: readonly MovieSourceId[],
+  enabledIds: ReadonlySet<MovieSourceId>,
+  nextEnabledOrder: readonly MovieSourceId[],
+): MovieSourceId[] {
+  const queue = [...nextEnabledOrder]
+  const result: MovieSourceId[] = []
+  for (const id of fullOrder) {
+    if (enabledIds.has(id)) {
+      const next = queue.shift()
+      if (next)
+        result.push(next)
+    }
+    else {
+      result.push(id)
+    }
+  }
+  for (const rest of queue) {
+    if (!result.includes(rest))
+      result.push(rest)
+  }
+  return result
+}
+
+export function getEffectiveCategorySources(
+  category: ScrapableMediaCategory,
+  orders: Readonly<Record<ScrapableMediaCategory, readonly MovieSourceId[]>>,
+  enabledIds: ReadonlySet<MovieSourceId>,
+): MovieSourceId[] {
+  return normalizeCategorySourceOrder(category, orders[category]).filter(id => enabledIds.has(id))
+}
+
 export function normalizeOrigin(input: unknown): string | undefined {
   if (typeof input !== 'string')
     return undefined
@@ -287,7 +487,7 @@ export function resolveSourceImageOrigins(id: MovieSourceId, origin: string): st
     case 'JavBus':
       return [origin]
     case 'JavDB':
-      return [origin, JAVDB_AVATAR_ORIGIN]
+      return [origin, ...JAVDB_IMAGE_ORIGINS]
     case 'Douban':
       return [...DOUBAN_IMAGE_ORIGINS]
     case 'JustWatch':

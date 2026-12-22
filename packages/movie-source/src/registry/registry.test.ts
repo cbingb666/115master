@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   ANILIST_IMAGE_ORIGIN,
+  areCategorySourceOrdersDefault,
   BANGUMI_IMAGE_ORIGIN,
+  createDefaultCategorySourceOrders,
+  DEFAULT_CATEGORY_PRIMARY_SOURCE,
+  DEFAULT_CATEGORY_SOURCE_ORDERS,
   DEFAULT_JAV_ORIGINS,
   DEFAULT_KEY_FREE_MOVIE_SOURCES,
   DEFAULT_MOVIE_SOURCE_ORDER,
@@ -13,12 +17,14 @@ import {
   IMDB_IMAGE_ORIGINS,
   isMovieSourceId,
   isSourceSupportedForCategory,
-  JAVDB_AVATAR_ORIGIN,
+  JAVDB_IMAGE_ORIGINS,
   JUSTWATCH_IMAGE_ORIGIN,
+  migrateLegacySourceOrderToCategoryOrders,
   MOVIE_SOURCE_REGISTRY,
   normalizeMovieSourceOrder,
   normalizeOrigin,
   normalizeStashDBEndpoint,
+  reorderCategoryEnabledSources,
   resolveSourceImageOrigins,
   STASHDB_CDN_ORIGIN,
   THE_PORN_DB_IMAGE_ORIGINS,
@@ -100,7 +106,7 @@ describe('registry', () => {
 
   it('resolves image origins per source', () => {
     expect(resolveSourceImageOrigins('JavBus', DEFAULT_JAV_ORIGINS.JavBus)).toEqual([DEFAULT_JAV_ORIGINS.JavBus])
-    expect(resolveSourceImageOrigins('JavDB', 'https://db.example.test')).toEqual(['https://db.example.test', JAVDB_AVATAR_ORIGIN])
+    expect(resolveSourceImageOrigins('JavDB', 'https://db.example.test')).toEqual(['https://db.example.test', ...JAVDB_IMAGE_ORIGINS])
     expect(resolveSourceImageOrigins('Douban', 'https://m.douban.com')).toEqual([...DOUBAN_IMAGE_ORIGINS])
     expect(resolveSourceImageOrigins('JustWatch', 'https://apis.justwatch.com')).toEqual([JUSTWATCH_IMAGE_ORIGIN])
     expect(resolveSourceImageOrigins('IMDb', 'https://v3.sg.media-imdb.com')).toEqual([...IMDB_IMAGE_ORIGINS])
@@ -111,5 +117,48 @@ describe('registry', () => {
     expect(resolveSourceImageOrigins('StashDB', 'https://custom.stash.test')).toEqual(['https://custom.stash.test'])
     expect(resolveSourceImageOrigins('ThePornDB', 'https://api.theporndb.net')).toEqual([...THE_PORN_DB_IMAGE_ORIGINS])
     expect(resolveSourceImageOrigins('TMDB', 'https://api.themoviedb.org')).toEqual([TMDB_IMAGE_ORIGIN])
+  })
+
+  it('defines four-category default orders, primary sources, legacy migration, and remembered-slot reordering', () => {
+    expect(DEFAULT_CATEGORY_SOURCE_ORDERS.movie).toEqual(['Douban', 'JustWatch', 'IMDb', 'Bangumi', 'TMDB'])
+    expect(DEFAULT_CATEGORY_SOURCE_ORDERS.tv_episode).toEqual(['Douban', 'JustWatch', 'IMDb', 'TVmaze', 'Bangumi', 'TMDB'])
+    expect(DEFAULT_CATEGORY_SOURCE_ORDERS.anime).toEqual(['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb', 'TMDB'])
+    expect(DEFAULT_CATEGORY_SOURCE_ORDERS.jav_code).toEqual(['JavDB', 'JavBus', 'StashDB', 'ThePornDB'])
+    expect(DEFAULT_CATEGORY_PRIMARY_SOURCE).toEqual({
+      movie: 'Douban',
+      tv_episode: 'Douban',
+      anime: 'Bangumi',
+      jav_code: 'JavDB',
+    })
+    expect(areCategorySourceOrdersDefault(createDefaultCategorySourceOrders())).toBe(true)
+
+    /** 旧版默认顺序及自动追加序列直接映射到新版四分类默认顺序 */
+    const fromOldDefault = migrateLegacySourceOrderToCategoryOrders([
+      'JavBus',
+      'JavDB',
+      'StashDB',
+      'ThePornDB',
+      'TMDB',
+      'Douban',
+      'JustWatch',
+      'IMDb',
+      'TVmaze',
+      'Bangumi',
+      'AniList',
+    ])
+    expect(areCategorySourceOrdersDefault(fromOldDefault)).toBe(true)
+
+    /** 显式手调顺序按各组适用集合投影且不颠倒用户手调次序 */
+    const fromCustom = migrateLegacySourceOrderToCategoryOrders(['JavBus', 'StashDB', 'JavDB', 'JustWatch', 'Douban'])
+    expect(fromCustom.jav_code).toEqual(['JavBus', 'StashDB', 'JavDB', 'ThePornDB'])
+    expect(fromCustom.movie).toEqual(['JustWatch', 'Douban', 'IMDb', 'Bangumi', 'TMDB'])
+    expect(fromCustom.anime).toEqual(['Bangumi', 'AniList', 'JustWatch', 'Douban', 'IMDb', 'TMDB'])
+    expect(areCategorySourceOrdersDefault(fromCustom)).toBe(false)
+
+    /** 关闭 JustWatch 后把 IMDb 移到首位，重开后 JustWatch 回到记忆位置（第 2 位） */
+    const full = ['Douban', 'JustWatch', 'IMDb', 'Bangumi', 'TMDB'] as const
+    const enabled = new Set<'Douban' | 'IMDb' | 'Bangumi'>(['Douban', 'IMDb', 'Bangumi'])
+    const reordered = reorderCategoryEnabledSources(full, enabled, ['IMDb', 'Douban', 'Bangumi'])
+    expect(reordered).toEqual(['IMDb', 'JustWatch', 'Douban', 'Bangumi', 'TMDB'])
   })
 })

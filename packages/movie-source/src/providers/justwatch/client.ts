@@ -119,15 +119,22 @@ function resolveJustWatchImageUrl(template: string | null | undefined, profile: 
   return safe ? { url: safe } : undefined
 }
 
+const DERIVATIVE_TITLE_PATTERN = /中的科学|的奥德赛|幕后|特辑|花絮|制作特辑|纪录片|science of|making of|behind the scenes|odyssey|featurette|documentary|specials?/i
+const LATER_SEASON_PATTERN = /第\s*[二三四五六七八九十2-9]\s*[季期]|season\s*[2-9]|part\s*[2-9]|\bs[2-9]\b/i
+
 function pickBestNode(
   edges: readonly z.infer<typeof edgeSchema>[],
   query: MediaLookupQuery,
 ): z.infer<typeof edgeSchema>['node'] | undefined {
   const queryTitles = [query.title, query.altTitle].filter(Boolean)
+  const normalizedQueryAll = queryTitles.join(' ')
+  const queryWantsDerivative = DERIVATIVE_TITLE_PATTERN.test(normalizedQueryAll)
+  const queryWantsLaterSeason = (query.season !== undefined && query.season >= 2) || LATER_SEASON_PATTERN.test(normalizedQueryAll)
   const expectedType = query.category === 'movie' ? 'MOVIE' : query.category === 'tv_episode' ? 'SHOW' : undefined
+  const maxVotes = Math.max(0, ...edges.map(edge => edge.node.content.scoring?.imdbVotes ?? 0))
   let best: { node: z.infer<typeof edgeSchema>['node'], score: number } | undefined
 
-  for (const { node } of edges) {
+  for (const [index, { node }] of edges.entries()) {
     const { content } = node
     if (expectedType && node.objectType !== expectedType)
       continue
@@ -141,22 +148,38 @@ function pickBestNode(
       return node
 
     let score = scoreTitleMatch([content.title, content.originalTitle], queryTitles)
-    // 港译主标题场景（如简中搜「星际穿越」返回「星際啟示錄」+ originalTitle「Interstellar」）：
-    // 若查询仅含简中且与候选年份精确吻合，允许按高人气首位候选谨慎采纳
+    const votes = content.scoring?.imdbVotes ?? 0
+    const popularity = content.scoring?.tmdbPopularity ?? 0
+    const hasYearMatch = query.year !== undefined && content.originalReleaseYear === query.year
+    const isTopCandidate = index === 0
+
+    // 港译/繁简主标题场景（如简中搜「星际穿越」返回首位「星際啟示錄」+ originalTitle「Interstellar」）：
+    // JustWatch 相关性首位且年份吻合或具备显著人气/投票数时，给予与字面匹配竞争的合理基分，避免被衍生纪录片抢分
     if (score === 0) {
-      const hasYearMatch = query.year !== undefined && content.originalReleaseYear === query.year
-      const isTopCandidate = edges[0]?.node === node
-      const hasPopularity = (content.scoring?.imdbVotes ?? 0) >= 1000 || (content.scoring?.tmdbPopularity ?? 0) >= 15
+      const hasHighPopularity = votes >= 10_000 || popularity >= 30
+      const hasPopularity = votes >= 1_000 || popularity >= 15
       if (isTopCandidate && (hasYearMatch || hasPopularity))
-        score = hasYearMatch ? 65 : 56
+        score = hasYearMatch && hasHighPopularity ? 84 : hasYearMatch ? 72 : hasHighPopularity ? 74 : 58
       else
         continue
     }
 
-    if (query.year !== undefined && content.originalReleaseYear === query.year)
+    // 避免衍生纪录片/花絮凭标题包含关键字抢走正片（如《星际穿越中的科学》抢走《星際啟示錄》）
+    if (!queryWantsDerivative && (DERIVATIVE_TITLE_PATTERN.test(content.title) || DERIVATIVE_TITLE_PATTERN.test(content.originalTitle ?? '')))
+      score -= 28
+
+    // 未指定第 2+ 季时，避免《葬送的芙莉莲 第二季》抢走本体/第一季
+    if (!queryWantsLaterSeason && (LATER_SEASON_PATTERN.test(content.title) || LATER_SEASON_PATTERN.test(content.originalTitle ?? '')))
+      score -= 24
+
+    if (hasYearMatch)
       score += 15
-    if (content.scoring?.imdbVotes && content.scoring.imdbVotes > 10_000)
-      score += 5
+    if (isTopCandidate)
+      score += 6
+    if (votes > 0)
+      score += Math.min(18, Math.round(Math.log10(votes + 1) * 3))
+    if (maxVotes >= 50_000 && votes > 0 && votes < maxVotes * 0.02)
+      score -= 12
 
     if (!best || score > best.score)
       best = { node, score }

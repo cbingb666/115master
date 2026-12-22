@@ -1,5 +1,5 @@
 import type { MovieSourceId, MovieTransport } from '../model/types.ts'
-import type { JavOrigins } from '../registry/index.ts'
+import type { CategorySourceOrders, JavOrigins } from '../registry/index.ts'
 import {
   DEFAULT_JAV_ORIGINS,
   DEFAULT_STASHDB_ENDPOINT,
@@ -39,12 +39,14 @@ export interface MovieSourceConfigSnapshot {
   thePornDB: Readonly<ThePornDBConfig>
   tmdb?: Readonly<TmdbConfig>
   sourceOrder?: readonly MovieSourceId[]
+  categoryOrders?: Readonly<CategorySourceOrders>
   sourceConfigIds?: Partial<Record<MovieSourceId, string>>
 }
 
 export interface MovieSourceConfigPort {
   getSnapshot: () => MovieSourceConfigSnapshot
   getSourceOrder?: () => MovieSourceId[] | Promise<MovieSourceId[]>
+  getCategoryOrders?: () => CategorySourceOrders | Promise<CategorySourceOrders>
   getAuthorizedConfigId?: (sourceId: MovieSourceId) => string | undefined
 }
 
@@ -52,6 +54,10 @@ export interface MoviePermissionPreferences {
   nfo: boolean
   online: boolean
   sources: readonly ConfiguredMovieSource[]
+  /** 四分类独立顺位（不传时按 sources 顺序兜底） */
+  categoryOrders?: Readonly<CategorySourceOrders>
+  /** 策略版本号（供长廊与 M2 后台刮削平滑动态调序与去重） */
+  sourcePolicyVersion?: number
 }
 
 export interface MoviePermissionPort {

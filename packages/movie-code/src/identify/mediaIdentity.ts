@@ -615,9 +615,9 @@ export function parseMediaIdentity(
 
   const stem = stripVideoExtension(filename).normalize('NFKC')
   const episodeInfo = extractEpisodeInfo(stem)
-  const javCode = options.javCode !== undefined
+  const javCode = 'javCode' in options
     ? options.javCode
-    : (options.codeAmbiguous ? undefined : (getAvNumber(filename) ?? undefined))
+    : (options.codeAmbiguous ? undefined : (getAvNumber(stripExplicitIdMarkers(filename)) ?? undefined))
 
   // 1. 番号类（无歧义且非明确季集，如 ABC-123.mp4；而 ABC-123.S01E02.mp4 在严格模式下 codeAmbiguous=true）
   if (javCode && !options.codeAmbiguous && !episodeInfo) {

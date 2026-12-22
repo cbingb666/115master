@@ -1,5 +1,6 @@
 import type { ArtworkHandle, MovieSourceArtwork, MovieSourceId, MovieSourceResult, TmdbQuery } from '../model/types.ts'
 import type { MediaLookupQuery } from '../providers/types.ts'
+import type { CategorySourceOrders, ScrapableMediaCategory } from '../registry/index.ts'
 import type { SourceCircuitBreaker } from './circuitBreaker.ts'
 import type { ScrapePriority, SourceRateLimiterPool } from './sourcePool.ts'
 import { identifyMedia } from '@115master/movie-code'
@@ -7,7 +8,11 @@ import { identifyStrictMovieCode } from '../identify/index.ts'
 import { isScraperError } from '../model/errors.ts'
 import { getMovieTmdbIds } from '../model/nfo.ts'
 import { filterAllowedAssetUrl, filterTrustedImageOriginUrl, normalizeArtworkId } from '../providers/shared.ts'
-import { getMovieSourceMeta, isSourceSupportedForCategory } from '../registry/index.ts'
+import {
+  getMovieSourceMeta,
+  isSourceSupportedForCategory,
+  normalizeCategorySourceOrder,
+} from '../registry/index.ts'
 import { DEFAULT_HARD_DEADLINE_MS, DEFAULT_HEDGE_DELAY_MS, runHedgedCandidates } from './hedged.ts'
 import { mergeNfoMovie } from './merge.ts'
 
@@ -90,6 +95,8 @@ export interface BatchMergeSitePayload<Ctx> {
 
 export interface BatchMergeState<Ctx> {
   stage: string
+  /** 最近一次识别出的媒体分类（供动态调序精准筛选受影响分类） */
+  category?: ScrapableMediaCategory
   local?: BatchMergeSitePayload<Ctx>
   online: Map<MovieSourceId, BatchMergeSitePayload<Ctx>>
 }
@@ -101,6 +108,8 @@ export interface BatchMergeOptions<Ctx> {
   enableNfo: boolean
   enableOnline: boolean
   sites: readonly BatchMergeSite<Ctx>[]
+  /** 四分类独立顺位表（传入时调度严格按识别分类的独立顺序执行） */
+  categoryOrders?: Readonly<CategorySourceOrders>
   signal: AbortSignal
   bad?: ReadonlySet<string>
   state: BatchMergeState<Ctx>
@@ -175,14 +184,21 @@ function resolveSiteQuery(
   identity: ReturnType<typeof identifyMedia>,
   strictCode: string | undefined,
 ): BatchMergeQuery | undefined {
+  const { parsed } = identity
+
+  // 未知/无意义文件名（如 IMG_20250101_123456.mp4 等）除非携带显式 TMDB ID，否则一律 0 网络请求
+  if (parsed.category === 'unknown' && !strictCode) {
+    if (siteId === 'TMDB' && parsed.explicitIds?.tmdb && identity.tmdb)
+      return identity.tmdb
+    return undefined
+  }
+
   // TMDB 显式 ID 优先（兼容如 ABC-123 [tmdb-42].mp4 场景）
   if (siteId === 'TMDB') {
     if (identity.tmdb)
       return identity.tmdb
     return undefined
   }
-
-  const { parsed } = identity
 
   // 番号类仅打番号源，绝不打豆瓣/JustWatch/Bangumi/TVmaze
   if (strictCode || parsed.category === 'jav_code') {
@@ -191,12 +207,8 @@ function resolveSiteQuery(
     return strictCode ?? parsed.javCode
   }
 
-  // 未知/无意义文件名（IMG_1234 等）0 网络请求
-  if (parsed.category === 'unknown')
-    return undefined
-
   // 常规电影/剧集/动画按内容类型精准路由
-  if (!isSourceSupportedForCategory(siteId, parsed.category))
+  if (parsed.category === 'unknown' || !isSourceSupportedForCategory(siteId, parsed.category))
     return undefined
 
   if (!parsed.title && !parsed.explicitIds)
@@ -211,6 +223,17 @@ function resolveSiteQuery(
     ...(parsed.episode !== undefined ? { episode: parsed.episode } : {}),
     ...(parsed.explicitIds ? { explicitIds: parsed.explicitIds } : {}),
   }
+}
+
+function resolveEffectiveCategory(
+  identity: ReturnType<typeof identifyMedia>,
+  strictCode: string | undefined,
+): ScrapableMediaCategory | undefined {
+  if (strictCode || identity.parsed.category === 'jav_code')
+    return 'jav_code'
+  if (identity.parsed.category === 'movie' || identity.parsed.category === 'tv_episode' || identity.parsed.category === 'anime')
+    return identity.parsed.category
+  return undefined
 }
 
 function isAcceptedRemotePayload<Ctx>(
@@ -243,6 +266,7 @@ export async function resolveBatchMerge<Ctx>(
     enableNfo,
     enableOnline,
     sites,
+    categoryOrders,
     signal,
     bad,
     state,
@@ -309,10 +333,27 @@ export async function resolveBatchMerge<Ctx>(
     nfoTmdbIds: localTmdbIds,
   }, { mode: 'strict' })
 
+  const effectiveCategory = resolveEffectiveCategory(identity, strictCode)
+  state.category = effectiveCategory
+
+  /** 若传入四分类独立顺位，则严格按该分类的顺位排列可用站点（如动画优先 Bangumi → AniList → 豆瓣）；若文件名显式带 [tmdb-ID]，TMDB 优先于番号回退 */
+  const orderedSites = (() => {
+    if (!categoryOrders || !effectiveCategory)
+      return sites
+    const categoryOrder = normalizeCategorySourceOrder(effectiveCategory, categoryOrders[effectiveCategory])
+    const rank = new Map(categoryOrder.map((id, index) => [id, index]))
+    const explicitTmdbFirst = Boolean(identity.parsed.explicitIds?.tmdb && !rank.has('TMDB'))
+    return [...sites].sort((a, b) => {
+      const rankA = a.id === 'TMDB' && explicitTmdbFirst ? -1 : (rank.get(a.id) ?? categoryOrder.length)
+      const rankB = b.id === 'TMDB' && explicitTmdbFirst ? -1 : (rank.get(b.id) ?? categoryOrder.length)
+      return rankA - rankB
+    })
+  })()
+
   /** 构建经内容类型路由筛选的候选源列表：已缓存的源 0ms 复用，未缓存的源才进限流/对冲编排 */
   let cachedFallback: { sourceId: MovieSourceId, payload: BatchMergeSitePayload<Ctx> } | undefined
   const candidateEntries: Array<{ site: BatchMergeSite<Ctx>, query: BatchMergeQuery }> = []
-  for (const site of sites) {
+  for (const site of orderedSites) {
     const query = resolveSiteQuery(site.id, identity, strictCode)
     if (!query)
       continue

@@ -6,6 +6,7 @@ export {
   DEFAULT_BATCH_ROW_TIMEOUT_MS,
 } from './batchSession.ts'
 export type {
+  BatchPreferencesUpdateResult,
   BatchSessionContext,
   BatchSessionDeps,
   BatchSessionItem,

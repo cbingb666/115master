@@ -2,7 +2,8 @@ import type { IdentifyMediaInput, IdentifyMediaOptions, MediaIdentity } from '@1
 import type { WithMovieCacheOptions } from '../cache/middleware.ts'
 import type { MovieCommentPage } from '../model/comments.ts'
 import type { HtmlDocumentParser, MovieSourceId, MovieSourceResult, TmdbQuery } from '../model/types.ts'
-import type { MovieSourceProvider, ProviderConnectionStatus } from '../providers/types.ts'
+import type { MediaLookupQuery, MovieSourceProvider, ProviderConnectionStatus } from '../providers/types.ts'
+import type { CategorySourceOrders, ScrapableMediaCategory } from '../registry/index.ts'
 import type {
   BatchSessionContext,
   BatchSessionItem,
@@ -18,13 +19,24 @@ import type {
   MovieTransportFactory,
 } from './config.ts'
 import { identifyMedia } from '@115master/movie-code'
+import { createOriginChallengeGuard, createOriginVerificationState } from '../orchestrator/challengeGuard.ts'
 import { lookupByCodeOrOshash, lookupWithCacheFallback } from '../orchestrator/single.ts'
 import {
+  ANILIST_API_ORIGIN,
+  BANGUMI_API_ORIGIN,
+  DEFAULT_CATEGORY_SOURCE_ORDERS,
   DEFAULT_MOVIE_SOURCE_ORDER,
+  DOUBAN_WEB_ORIGIN,
+  getMovieSourceMeta,
+  IMDB_SUGGEST_ORIGIN,
+  isSourceSupportedForCategory,
+  JUSTWATCH_API_ORIGIN,
+  normalizeCategorySourceOrder,
   normalizeMovieSourceOrder,
   normalizeOrigin,
   normalizeStashDBEndpoint,
   TMDB_API_ORIGIN,
+  TVMAZE_API_ORIGIN,
 } from '../registry/index.ts'
 import { createMovieBatchSession } from './batchSession.ts'
 import { createMovieSourceClient } from './clientFactory.ts'
@@ -63,6 +75,9 @@ export interface SingleLookupFile {
 
 export interface SingleLookupOptions {
   sourceOrder?: readonly MovieSourceId[]
+  categoryOrders?: Readonly<CategorySourceOrders>
+  /** 当前已启用的在线源集合（用于免 Key 常规/剧集/动画源与播放页开关同步） */
+  enabledSources?: readonly MovieSourceId[] | ReadonlySet<MovieSourceId>
   configSnapshot?: MovieSourceConfigSnapshot
   tmdbConfigId?: string
   oshashController?: FileOshashController
@@ -76,6 +91,8 @@ export interface SingleLookupPlanEntry {
   readonly lazy: boolean
   /** 决定来源实例是否需要重建的稳定标识（不含排序，用于重排时复用已加载状态） */
   readonly revisionKey: string
+  /** 图片防盗链 Referer（如豆瓣要求 https://m.douban.com/），供播放器按需经 GM_xmlhttpRequest 加载 */
+  readonly imageReferer?: string
   load: (signal: AbortSignal) => Promise<MovieSourceResult | undefined>
   getSearchUrl?: (code: string) => string
   getCommentLoader?: (result: MovieSourceResult) => LoadMovieComments | undefined
@@ -261,8 +278,14 @@ export function selectPrimaryMovieSource(
 
   const eager = sources.find(source => !source.lazy)
   const first = eager ? sources.find(source => !source.lazy || source.id === 'TMDB') : sources[0]
-  if (first?.id === 'TMDB' && (first.failed || first.empty))
-    return (eager ?? sources[1] ?? first).id
+  if (first?.lazy && (first.failed || first.empty)) {
+    const nextViable = sources.find(source => source !== first && !source.failed && !source.empty && (!eager || !source.lazy))
+      ?? sources.find(source => source !== first && !source.failed && !source.empty)
+    if (nextViable)
+      return nextViable.id
+    if (first.id === 'TMDB')
+      return (eager ?? sources[1] ?? first).id
+  }
   return first?.id
 }
 
@@ -272,12 +295,35 @@ function normalizeConnectionStatus(result: boolean | ProviderConnectionStatus): 
   return result
 }
 
+const KEY_FREE_MEDIA_SOURCE_IDS: readonly MovieSourceId[] = [
+  'Douban',
+  'JustWatch',
+  'IMDb',
+  'TVmaze',
+  'Bangumi',
+  'AniList',
+]
+
+function serializeMediaLookupQuery(query: MediaLookupQuery): string {
+  return JSON.stringify([
+    query.category,
+    query.title,
+    query.altTitle ?? '',
+    query.year ?? '',
+    query.season ?? '',
+    query.episode ?? '',
+    query.explicitIds ?? null,
+  ])
+}
+
 /**
  * 统一影片刮削应用服务门面（零 UI、零 GM_*、零 localStorage）：
  * 供播放页、Space 长廊、官方旧列表、偏好设置连接测试及未来影库 / Node / MCP 共享。
  */
 export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieScraperService {
   const clientFactory = deps.createClient ?? createMovieSourceClient
+  const singleVerification = createOriginVerificationState()
+  const singleChallengeGuard = createOriginChallengeGuard(singleVerification, 15 * 60_000)
 
   function instantiateClient<Id extends MovieSourceId>(
     sourceId: Id,
@@ -304,7 +350,11 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
     const avNumber = identity.code
     const duration = file.duration
     const allowedSet = options.includeSources ? new Set<MovieSourceId>(options.includeSources) : undefined
+    const enabledSet = options.enabledSources
+      ? (options.enabledSources instanceof Set ? options.enabledSources : new Set<MovieSourceId>(options.enabledSources))
+      : undefined
     const allowSource = (id: MovieSourceId) => !allowedSet || allowedSet.has(id)
+    const allowKeyFreeMediaSource = (id: MovieSourceId) => allowSource(id) && (!enabledSet || enabledSet.has(id))
 
     const oshash = options.oshashController
       ?? (deps.oshash && file.pickCode !== undefined && file.size !== undefined
@@ -346,7 +396,12 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
         const baseUrl = snapshot.javOrigins.JavBus
         let client: MovieSourceClientMap['JavBus'] | undefined
         const ensureClient = () => {
-          client ??= instantiateClient('JavBus', { baseUrl, parseHtml: deps.parseHtml })
+          client ??= instantiateClient('JavBus', {
+            baseUrl,
+            allowRedirect: false,
+            challengeGuard: singleChallengeGuard,
+            parseHtml: deps.parseHtml,
+          })
           return client
         }
         entries.push({
@@ -357,6 +412,46 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
           load: signal => ensureClient().getInfo
             ? ensureClient().getInfo(avNumber, signal)
             : ensureClient().lookup({ code: avNumber }, { signal, strict: false }),
+        })
+      }
+    }
+
+    /** 常规电影 / 剧集 / 动画：按识别分类全面接入 6 个免 Key 数据源（豆瓣/JustWatch/IMDb/TVmaze/Bangumi/AniList） */
+    const parsed = identity.parsed
+    const effectiveCategory: ScrapableMediaCategory | undefined = avNumber || parsed.category === 'jav_code'
+      ? 'jav_code'
+      : (parsed.category === 'movie' || parsed.category === 'tv_episode' || parsed.category === 'anime')
+          ? parsed.category
+          : undefined
+
+    if (!avNumber && effectiveCategory && effectiveCategory !== 'jav_code' && (parsed.title || parsed.explicitIds)) {
+      const mediaQuery: MediaLookupQuery = {
+        category: effectiveCategory,
+        title: parsed.title ?? '',
+        ...(parsed.altTitle ? { altTitle: parsed.altTitle } : {}),
+        ...(parsed.year !== undefined ? { year: parsed.year } : {}),
+        ...(parsed.season !== undefined ? { season: parsed.season } : {}),
+        ...(parsed.episode !== undefined ? { episode: parsed.episode } : {}),
+        ...(parsed.explicitIds ? { explicitIds: parsed.explicitIds } : {}),
+      }
+      const mediaQueryKey = serializeMediaLookupQuery(mediaQuery)
+
+      for (const sourceId of KEY_FREE_MEDIA_SOURCE_IDS) {
+        if (!isSourceSupportedForCategory(sourceId, effectiveCategory) || !allowKeyFreeMediaSource(sourceId))
+          continue
+        const meta = getMovieSourceMeta(sourceId)
+        let client: MovieSourceProvider | undefined
+        const ensureClient = () => {
+          client ??= instantiateClient(sourceId, {} as never)
+          return client
+        }
+        entries.push({
+          id: sourceId,
+          label: sourceId,
+          lazy: true,
+          revisionKey: `${sourceId}:${mediaQueryKey}`,
+          ...(meta.imageReferer ? { imageReferer: meta.imageReferer } : {}),
+          load: signal => ensureClient().lookup({ media: mediaQuery }, { signal, strict: false }),
         })
       }
     }
@@ -434,11 +529,15 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
       })
     }
 
-    const order = normalizeMovieSourceOrder(
-      options.sourceOrder
-      ?? snapshot.sourceOrder
-      ?? DEFAULT_MOVIE_SOURCE_ORDER,
-    )
+    const categoryOrders = options.categoryOrders ?? snapshot.categoryOrders
+    const explicitFlatOrder = options.sourceOrder ?? snapshot.sourceOrder
+    const order = effectiveCategory && categoryOrders
+      ? normalizeMovieSourceOrder(normalizeCategorySourceOrder(effectiveCategory, categoryOrders[effectiveCategory]))
+      : explicitFlatOrder
+        ? normalizeMovieSourceOrder(explicitFlatOrder)
+        : effectiveCategory
+          ? normalizeMovieSourceOrder(DEFAULT_CATEGORY_SOURCE_ORDERS[effectiveCategory])
+          : normalizeMovieSourceOrder(DEFAULT_MOVIE_SOURCE_ORDER)
     entries.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
 
     return {
@@ -545,13 +644,131 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
         const client = instantiateClient('ThePornDB', { apiKey }, false)
         return normalizeConnectionStatus(await client.testConnection(signal))
       }
-      case 'Douban':
-      case 'JustWatch':
-      case 'IMDb':
-      case 'TVmaze':
-      case 'Bangumi':
-      case 'AniList':
-        return 'connected'
+      case 'Douban': {
+        try {
+          const response = await deps.transports.anonymous(`${DOUBAN_WEB_ORIGIN}/j/subject_suggest?q=interstellar`, {
+            method: 'GET',
+            headers: { Referer: `${DOUBAN_WEB_ORIGIN}/`, Accept: 'application/json' },
+            credentials: 'omit',
+            redirect: 'manual',
+            cache: 'no-cache',
+            signal,
+          })
+          if (signal.aborted || response.status >= 300 || !response.ok)
+            return 'unreachable'
+          const payload = await response.json().catch(() => null)
+          return Array.isArray(payload) ? 'connected' : 'invalid'
+        }
+        catch {
+          return 'unreachable'
+        }
+      }
+      case 'JustWatch': {
+        try {
+          const response = await deps.transports.anonymous(`${JUSTWATCH_API_ORIGIN}/graphql`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({ query: '{ __typename }' }),
+            credentials: 'omit',
+            redirect: 'error',
+            cache: 'no-cache',
+            signal,
+          })
+          if (signal.aborted || !response.ok)
+            return 'unreachable'
+          const payload = await response.json().catch(() => null)
+          return payload && typeof payload === 'object' && 'data' in payload ? 'connected' : 'invalid'
+        }
+        catch {
+          return 'unreachable'
+        }
+      }
+      case 'Bangumi': {
+        try {
+          const response = await deps.transports.anonymous(`${BANGUMI_API_ORIGIN}/v0/search/subjects?limit=1`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'User-Agent': '115Master/1.0 (https://github.com/cbingb666/115master)',
+            },
+            body: JSON.stringify({ keyword: 'frieren', filter: { type: [2] } }),
+            credentials: 'omit',
+            redirect: 'error',
+            cache: 'no-cache',
+            signal,
+          })
+          if (signal.aborted || !response.ok)
+            return 'unreachable'
+          const payload = await response.json().catch(() => null)
+          return payload && typeof payload === 'object' && Array.isArray((payload as { data?: unknown }).data)
+            ? 'connected'
+            : 'invalid'
+        }
+        catch {
+          return 'unreachable'
+        }
+      }
+      case 'IMDb': {
+        try {
+          const response = await deps.transports.anonymous(`${IMDB_SUGGEST_ORIGIN}/suggestion/i/interstellar.json`, {
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+            credentials: 'omit',
+            redirect: 'error',
+            cache: 'no-cache',
+            signal,
+          })
+          if (signal.aborted || !response.ok)
+            return 'unreachable'
+          const payload = await response.json().catch(() => null)
+          return payload && typeof payload === 'object' && Array.isArray((payload as { d?: unknown }).d)
+            ? 'connected'
+            : 'invalid'
+        }
+        catch {
+          return 'unreachable'
+        }
+      }
+      case 'TVmaze': {
+        try {
+          const response = await deps.transports.anonymous(`${TVMAZE_API_ORIGIN}/search/shows?q=breaking+bad`, {
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+            credentials: 'omit',
+            redirect: 'error',
+            cache: 'no-cache',
+            signal,
+          })
+          if (signal.aborted || !response.ok)
+            return 'unreachable'
+          const payload = await response.json().catch(() => null)
+          return Array.isArray(payload) ? 'connected' : 'invalid'
+        }
+        catch {
+          return 'unreachable'
+        }
+      }
+      case 'AniList': {
+        try {
+          const response = await deps.transports.anonymous(ANILIST_API_ORIGIN, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({ query: '{ __typename }' }),
+            credentials: 'omit',
+            redirect: 'error',
+            cache: 'no-cache',
+            signal,
+          })
+          if (signal.aborted || !response.ok)
+            return 'unreachable'
+          const payload = await response.json().catch(() => null)
+          return payload && typeof payload === 'object' && 'data' in payload ? 'connected' : 'invalid'
+        }
+        catch {
+          return 'unreachable'
+        }
+      }
       case 'TMDB': {
         const token = (draft as ConnectionTestDraftMap['TMDB']).token.trim()
         if (!token)
