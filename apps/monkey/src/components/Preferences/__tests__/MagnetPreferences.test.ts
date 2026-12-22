@@ -182,7 +182,7 @@ describe('magnet preferences', () => {
     expect(bareToggle.disabled).toBe(true)
 
     // 校验精简文案、短 placeholder 与折叠标题
-    expect(root.textContent).toContain('识别磁力和电驴链接')
+    expect(root.textContent).toContain('识别磁力与电驴（ED2K）链接')
     expect(root.textContent).toContain('识别正文中的哈希值')
     expect(root.textContent).toContain('可能误识别提交号或校验值')
     expect(root.textContent).toContain('如何禁止脚本在这些网站运行')
