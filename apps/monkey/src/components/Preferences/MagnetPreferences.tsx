@@ -4,6 +4,7 @@ import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
 import {
   addExcludedHost,
+  failClosedMagnetSettings,
   getQuickFolder,
   readMagnetSettings,
   removeExcludedHost,
@@ -128,6 +129,10 @@ export default defineComponent({
 
     onMounted(() => {
       unsubscribe = subscribeMagnetSettings((next) => {
+        if (!next) {
+          settings.value = failClosedMagnetSettings()
+          return
+        }
         const prevCid = uid.value ? getQuickFolder(uid.value, settings.value) : null
         const nextCid = uid.value ? getQuickFolder(uid.value, next) : null
         settings.value = next

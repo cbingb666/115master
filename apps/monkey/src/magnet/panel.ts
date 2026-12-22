@@ -20,6 +20,8 @@ export interface ActivePanel {
 export interface PanelHooks {
   onFault?: (error: unknown, fatal: boolean) => void
   onChooseLocation?: (raw: string) => void
+  /** 由宿主根据事件特征判定的键盘激活标记（兼容 Firefox Enter 生成 detail=1 的 click）。 */
+  keyboard?: boolean
 }
 
 interface PointerDownSnapshot {
@@ -44,6 +46,41 @@ function isPrimaryMouseClick(down: PointerDownSnapshot, up: MouseEvent): boolean
     && Math.hypot(up.clientX - down.x, up.clientY - down.y) <= 6
 }
 
+function isRectInsideViewport(rect: DOMRect): boolean {
+  return rect.width > 0
+    && rect.height > 0
+    && rect.left >= 0
+    && rect.top >= 0
+    && rect.right <= innerWidth
+    && rect.bottom <= innerHeight
+}
+
+function isButtonUsable(button: HTMLElement, host: HTMLElement, box: HTMLElement, natives: ReturnType<typeof getNatives>): boolean {
+  const elementFromPoint = natives.elementFromPoint
+  if (!elementFromPoint)
+    return false
+  const rect = button.getBoundingClientRect()
+  if (!isRectInsideViewport(rect))
+    return false
+  const boxRect = box.getBoundingClientRect()
+  if (rect.left < boxRect.left || rect.top < boxRect.top || rect.right > boxRect.right || rect.bottom > boxRect.bottom)
+    return false
+  return elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === host
+}
+
+function isPanelUsable(host: HTMLElement, box: HTMLElement, actions: HTMLElement, natives: ReturnType<typeof getNatives>): boolean {
+  if (!host.isConnected || host.parentNode !== document.documentElement)
+    return false
+  if (!isRectInsideViewport(box.getBoundingClientRect()))
+    return false
+  if (!natives.elementFromPoint)
+    return false
+  const buttons = Array.from(actions.children) as HTMLElement[]
+  if (!buttons.length)
+    return false
+  return buttons.every(button => isButtonUsable(button, host, box, natives))
+}
+
 /**
  * 构造并挂载预览浮层。任意关键步骤（attachShadow / showPopover / 挂载）抛错时
  * 会立即回滚清理所有残余 DOM 与监听器并向上抛出，由事务化点击处理器放行原生跳转。
@@ -52,7 +89,7 @@ export function displayMagnetPanel(
   { raw, inferred, node }: MagnetCandidate,
   event: MouseEvent,
   hooks: PanelHooks = {},
-): ActivePanel {
+): ActivePanel | undefined {
   const natives = getNatives()
   const host = natives.call.call(natives.createElement, document, 'div') as HTMLDivElement
   const controller = new natives.AbortController()
@@ -182,9 +219,7 @@ export function displayMagnetPanel(
       button.onclick = (e) => {
         if (!isTrustedEvent(e) || e.defaultPrevented || isModified(e) || !current() || !document.hasFocus())
           return
-        const rect = button.getBoundingClientRect()
-        const hitEl = natives.elementFromPoint?.(rect.x + rect.width / 2, rect.y + rect.height / 2)
-        if (hitEl !== host)
+        if (!isButtonUsable(button, host, box, natives))
           return
         if (e.detail ? !down || !isPrimaryMouseClick(down, e) : !keyboard || shadow.activeElement !== button)
           return
@@ -298,7 +333,7 @@ export function displayMagnetPanel(
       box.showPopover()
     }
 
-    const keyboard = event.detail === 0
+    const keyboard = hooks.keyboard ?? event.detail === 0
     const rect = node instanceof Element ? node.getBoundingClientRect() : null
     const x = keyboard && rect ? rect.left : event.clientX
     const y = keyboard && rect ? rect.bottom : event.clientY
@@ -307,22 +342,14 @@ export function displayMagnetPanel(
     box.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, x - width / 2))}px`
     box.style.top = `${Math.max(8, Math.min(innerHeight - height - 8, y + height + 20 > innerHeight ? y - height - 12 : y + 12))}px`
 
+    // 同步验证浮层与全部操作按钮已挂载且可命中；视口过小或操作区被裁切时回退原生点击
+    if (!isPanelUsable(host, box, actions, natives)) {
+      close()
+      return undefined
+    }
+
     if (keyboard)
       primary.focus({ preventScroll: true })
-
-    requestAnimationFrame(() => {
-      try {
-        if (current() && Array.from(actions.children).some((button) => {
-          const r = button.getBoundingClientRect()
-          const hitEl = natives.elementFromPoint?.(r.x + r.width / 2, r.y + r.height / 2)
-          return hitEl !== host
-        })) {
-          close()
-          trackStaticToast(toast().warning('操作区被遮挡，请手动复制链接。'))
-        }
-      }
-      catch {}
-    })
 
     return { host, close }
   }
