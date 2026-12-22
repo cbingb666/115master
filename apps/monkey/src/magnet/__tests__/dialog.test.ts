@@ -131,6 +131,34 @@ describe('offsite magnet dialog reusing shared FileBrowser & CloudDownload compo
     expect(capturedShadow!.textContent).toContain('已添加 1 个任务，1 个已存在，仅保留失败链接')
   })
 
+  it('isolates outer toast() errors after successful batch submit so dialog closes cleanly without misreporting unknown', async () => {
+    vi.spyOn(magnetService, 'defaultFolder').mockResolvedValue({ cid: '202', name: '云下载' })
+    vi.spyOn(magnetService, 'browseFolders').mockResolvedValue({
+      uid: '1001',
+      path: [{ cid: '0', name: '全部文件' }],
+      folders: [],
+    })
+    vi.spyOn(magnetService, 'submitBatch').mockResolvedValue({
+      accepted: 1,
+      exists: 0,
+      failed: [],
+    })
+    vi.spyOn(feedbackModule, 'toast').mockImplementation(() => {
+      throw new Error('outer toast failed')
+    })
+
+    openMagnetDialog(magnetA)
+
+    await vi.waitFor(() => expect(findButton(capturedShadow!, '下一步')).toBeDefined())
+    findButton(capturedShadow!, '下一步')!.click()
+
+    await vi.waitFor(() => expect(findButton(capturedShadow!, '开始下载')).toBeDefined())
+    findButton(capturedShadow!, '开始下载')!.click()
+
+    await vi.waitFor(() => expect(capturedShadow!.querySelector('dialog[open]')).toBeNull())
+    expect(capturedShadow!.textContent).not.toContain('暂时无法确认提交结果')
+  })
+
   it('enforces offsite security boundary: dialog & reused components never import drive115Instance, GM_cookie, actressFaceDB, or localStorage', () => {
     const files = [
       resolve(import.meta.dirname, '../dialog.tsx'),

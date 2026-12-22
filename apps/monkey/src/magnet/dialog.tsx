@@ -311,7 +311,10 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
               return false
             }
             const summary = summarizeBatchToast(reply)
-            trackStaticToast(toast()[summary.type](summary.message))
+            try {
+              trackStaticToast(toast()[summary.type](summary.message))
+            }
+            catch {}
           }
           catch {
             if (live())

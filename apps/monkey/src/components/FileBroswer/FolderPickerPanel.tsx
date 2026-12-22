@@ -1,5 +1,5 @@
 import type { Share } from '@115master/drive115'
-import type { PropType } from 'vue'
+import type { ComponentPublicInstance, PropType } from 'vue'
 import type { LocationCatalog } from './locations/locationCatalog'
 import {
   Button,
@@ -19,6 +19,7 @@ import { breakpointsTailwind, useBreakpoints } from '@vueuse/core'
 import { computed, defineComponent, onMounted, ref, shallowRef } from 'vue'
 import FilePath from '@/components/FilePath/FilePath'
 import LocationIcon from '@/components/LocationIcon/LocationIcon'
+import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
 import { I, Icon } from '@/icons'
 import FileBrowserLocations from './locations/FileBrowserLocations'
 
@@ -92,6 +93,11 @@ export default defineComponent({
   setup(props) {
     const modal = useModal()
     const isMobile = useBreakpoints(breakpointsTailwind).smaller('sm')
+    const headerRef = shallowRef<ComponentPublicInstance>()
+    const headerHeight = useFixedHeaderHeight(headerRef, () => true)
+    const scrollStyle = computed(() => headerHeight.value === undefined
+      ? undefined
+      : { '--file-browser-header-height': `${headerHeight.value}px` })
     const listing = shallowRef<FolderPickerListing>()
     const currentCid = ref(props.initialCid || '0')
     const loading = ref(false)
@@ -274,7 +280,7 @@ export default defineComponent({
             </aside>
           )}
           <div class="file-browser__main relative flex min-h-0 min-w-0 flex-1 flex-col">
-            <DialogHeader class="file-browser__header">
+            <DialogHeader ref={headerRef} class="file-browser__header">
               <div class="relative flex min-h-15 items-center">
                 {isMobile.value && (
                   <h2
@@ -299,6 +305,7 @@ export default defineComponent({
                 ...scrollbar('md', 'native'),
                 'file-browser__scroll relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-y-contain',
               ]}
+              style={scrollStyle.value}
               data-file-browser-scroll
               data-ui-scrollbar-scroll-only=""
             >
