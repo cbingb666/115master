@@ -11,6 +11,7 @@ import { computed, inject, onScopeDispose, provide, shallowReactive, shallowRef,
 import { galleryFileNames } from '@/components/FileItem/gallery'
 import { hlsSourceRequests } from '@/pages/video/data/videoSourceRequests'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
+import { setGalleryMatchingRowCount } from './matchingState'
 import { createGalleryScheduler } from './media'
 import { useGalleryPermission } from './preferences'
 import { createGallerySources } from './sources'
@@ -49,6 +50,15 @@ function snapshot(store: GalleryList) {
 function createPage() {
   const permission = useGalleryPermission()
   const states = shallowReactive(new Map<string, State>())
+  function syncMatchingCount() {
+    let loadingCount = 0
+    for (const state of states.values()) {
+      if (state.status === 'loading')
+        loadingCount++
+    }
+    setGalleryMatchingRowCount(loadingCount)
+  }
+
   const scheduler = createGalleryScheduler<GalleryMeta>({
     sources: (code, signal, load) => hlsSourceRequests.get(code, 'preview', signal, load),
     update(id, state) {
@@ -56,6 +66,7 @@ function createPage() {
         states.set(id, state)
       else
         states.delete(id)
+      syncMatchingCount()
     },
   })
   const directories = new Map<string, { scope: string, sources: Map<string, Sources> }>()
@@ -75,6 +86,16 @@ function createPage() {
     circuitBreaker.reset()
   }, { flush: 'sync' })
   watch(permission, (next) => {
+    // 刮削阶段平滑动态调序 / 新增启用：绝不清屏重刮，保留已完成行、正缓存与目录快照，仅对受影响分类的未匹配/失败行补排
+    if (next.changeKind === 'reordered' || next.changeKind === 'expanded') {
+      for (const entry of directories.values()) {
+        for (const source of entry.sources.values())
+          source.updatePreferences(next)
+      }
+      if (next.affectedCategories?.length)
+        scheduler.requeueAffected(next.affectedCategories)
+      return
+    }
     if (next.revoked)
       scheduler.revoke((_, state) => retainedGalleryState(state, next.preferences))
     else
@@ -85,6 +106,7 @@ function createPage() {
     scheduler.dispose()
     disposeSources()
     rateLimiter.dispose()
+    setGalleryMatchingRowCount(0)
   })
 
   function forget(cid: string) {

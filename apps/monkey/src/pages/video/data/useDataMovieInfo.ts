@@ -9,7 +9,13 @@ import {
   getEffectiveHostMovieConfigSnapshot,
   hostMovieService,
 } from '@/adapters/movieSource'
-import { defaultOrder, movieSourceOrderKey, tmdbAccessKey } from '@/gallery/preferences/order'
+import {
+  defaultOrder,
+  movieCategoryOrdersKey,
+  movieEnabledSourcesKey,
+  movieSourceOrderKey,
+  tmdbAccessKey,
+} from '@/gallery/preferences/order'
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import { getEffectiveStashDBConfig } from '@/preferences/stashDB'
 import { getEffectiveThePornDBConfig, readThePornDB, watchThePornDB } from '@/preferences/thePornDB'
@@ -28,6 +34,7 @@ interface MovieInfoSource {
   label: SiteName
   info: ReturnType<typeof createMovieInfoState>
   lazy?: boolean
+  imageReferer?: string
   getSearchUrl?: (avNumber: string) => string
   getCommentLoader?: (result: MovieSourceResult) => LoadMovieComments | undefined
   confirmMissingAvatar?: (url: string, status: number, signal: AbortSignal) => Promise<boolean>
@@ -66,6 +73,7 @@ function toMovieInfoSource(entry: SingleLookupPlanEntry): MovieInfoSource {
   return {
     label: entry.label,
     lazy: entry.lazy || undefined,
+    imageReferer: entry.imageReferer,
     info: createMovieInfoState(entry.load),
     getSearchUrl: entry.getSearchUrl,
     getCommentLoader: entry.getCommentLoader,
@@ -90,6 +98,8 @@ export function createJavSources(
 
 export function useDataMovieInfo(current: () => MovieFile | undefined) {
   const getOrder = hasInjectionContext() ? inject(movieSourceOrderKey, undefined) : undefined
+  const getCategoryOrders = hasInjectionContext() ? inject(movieCategoryOrdersKey, undefined) : undefined
+  const getEnabledSources = hasInjectionContext() ? inject(movieEnabledSourcesKey, undefined) : undefined
   const tmdbAccess = hasInjectionContext() ? inject(tmdbAccessKey, undefined) : undefined
   const stashDBConfig = shallowRef(getEffectiveStashDBConfig(userSettings.value.stashDB))
   onScopeDispose(userSettings.watch('stashDB', (_, next) => {
@@ -135,6 +145,8 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
 
     const plan = hostMovieService.planSingleLookup(currentFile, {
       sourceOrder: getOrder?.() ?? defaultOrder,
+      categoryOrders: getCategoryOrders?.(),
+      enabledSources: getEnabledSources?.(),
       tmdbConfigId: tmdbConfigId.value,
       oshashController: fileOshash.value,
       configSnapshot: getEffectiveHostMovieConfigSnapshot({

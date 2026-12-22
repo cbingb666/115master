@@ -1,5 +1,5 @@
 import type { Share } from '@115master/drive115'
-import type { NfoMovie, OriginVerificationState, SourceCircuitBreaker, SourceRateLimiterPool } from '@115master/movie-source'
+import type { NfoMovie, OriginVerificationState, ScrapableMediaCategory, SourceCircuitBreaker, SourceRateLimiterPool } from '@115master/movie-source'
 import type { MovieLookupErrorKind } from '@115master/movie-source/service'
 import type { GalleryPermission } from '../preferences'
 import { createOriginVerificationState, DEFAULT_PORTRAIT_LIMIT } from '@115master/movie-source'
@@ -40,6 +40,7 @@ export const galleryPortraitLimit = DEFAULT_PORTRAIT_LIMIT
 
 export interface GalleryMeta {
   status: 'ready' | 'incomplete' | 'ambiguous' | 'unavailable'
+  category?: ScrapableMediaCategory
   movie?: NfoMovie
   source?: string
   sources?: string[]

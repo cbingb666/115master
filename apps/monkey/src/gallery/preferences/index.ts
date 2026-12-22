@@ -1,9 +1,18 @@
+import type { CategorySourceOrders, ScrapableMediaCategory } from '@115master/movie-source'
 import type { ConfiguredMovieSource } from '@115master/movie-source/service'
 import type { GallerySite, SiteName, SourceListId } from './order'
 import {
+  areCategorySourceOrdersDefault,
+  createDefaultCategorySourceOrders,
   DEFAULT_JAV_ORIGINS,
   DEFAULT_KEY_FREE_MOVIE_SOURCES,
   DEFAULT_MOVIE_SOURCE_ORDER,
+  flattenCategorySourceOrders,
+  getEffectiveCategorySources,
+  migrateLegacySourceOrderToCategoryOrders,
+  normalizeCategorySourceOrders,
+  reorderCategoryEnabledSources,
+  SCRAPABLE_MEDIA_CATEGORIES,
 } from '@115master/movie-source'
 import {
   isSupportedHttpsOrigin,
@@ -22,25 +31,32 @@ import { randomUUID } from '@/utils/randomUUID'
 import { userSettings } from '@/utils/userSettings'
 import {
   defaultDisplayOrder,
-  defaultOrder,
   extractOnlineOrder,
   key,
   normalizeDisplayOrder,
   policy,
   readSelection,
+  resolveStoredCategoryOrders,
 } from './order'
 
-export type { GallerySite, SourceListId } from './order'
+export type { CategorySourceOrders, GallerySite, ScrapableMediaCategory, SourceListId } from './order'
+
+export type GalleryPermissionChangeKind = 'init' | 'account' | 'revoked' | 'reordered' | 'expanded'
 
 export interface GalleryPreferences {
   nfo: boolean
   online: boolean
   sites: GallerySite[]
+  categoryOrders?: CategorySourceOrders
+  sourcePolicyVersion?: number
 }
 
 export interface GalleryPermission {
   uid?: string
   revision: number
+  policyVersion?: number
+  changeKind?: GalleryPermissionChangeKind
+  affectedCategories?: ScrapableMediaCategory[]
   signal: AbortSignal
   revoked: boolean
   preferences: GalleryPreferences
@@ -50,6 +66,12 @@ export interface GalleryPermission {
 export interface GalleryApplyOptions {
   nfo?: boolean
   displayOrder?: SourceListId[]
+  categoryOrders?: CategorySourceOrders
+}
+
+export interface GalleryOrderChangeResult {
+  saved: boolean
+  affectedCategories: ScrapableMediaCategory[]
 }
 
 const configPrefix = '115Master_gallery_config_'
@@ -103,17 +125,39 @@ function defaultEnabledSites(available: readonly GallerySite[]): GallerySite[] {
   })
 }
 
+function computeAffectedCategories(
+  prevSites: readonly GallerySite[],
+  prevOrders: Readonly<CategorySourceOrders>,
+  prevNfo: boolean,
+  nextSites: readonly GallerySite[],
+  nextOrders: Readonly<CategorySourceOrders>,
+  nextNfo: boolean,
+): ScrapableMediaCategory[] {
+  if (prevNfo !== nextNfo)
+    return [...SCRAPABLE_MEDIA_CATEGORIES]
+  const prevEnabled = new Set(prevSites.map(site => site.name))
+  const nextEnabled = new Set(nextSites.map(site => site.name))
+  return SCRAPABLE_MEDIA_CATEGORIES.filter((category) => {
+    const before = getEffectiveCategorySources(category, prevOrders, prevEnabled)
+    const after = getEffectiveCategorySources(category, nextOrders, nextEnabled)
+    return before.length !== after.length || before.some((id, index) => id !== after[index])
+  })
+}
+
 function normalize(
   available: GallerySite[],
   selected: GallerySite[],
-  order: SiteName[],
+  categoryOrders: CategorySourceOrders,
   nfo: boolean,
   displayOrder?: SourceListId[],
+  sourcePolicyVersion = 0,
 ) {
+  const normalizedCategoryOrders = normalizeCategorySourceOrders(categoryOrders)
+  const flatOrder = flattenCategorySourceOrders(normalizedCategoryOrders)
   const normalized = normalizeAuthorizedSources(
     available.map(toConfiguredSource),
     selected.map(toConfiguredSource),
-    order,
+    flatOrder,
     nfo,
   )
   const nextDisplayOrder = displayOrder
@@ -121,11 +165,14 @@ function normalize(
     : normalizeDisplayOrder(['NFO', ...normalized.order], normalized.order)
   return {
     order: normalized.order,
+    categoryOrders: normalizedCategoryOrders,
     displayOrder: nextDisplayOrder,
     preferences: {
       nfo: normalized.preferences.nfo,
       online: normalized.preferences.online,
       sites: normalized.preferences.sources.map(toGallerySite),
+      categoryOrders: normalizedCategoryOrders,
+      sourcePolicyVersion,
     },
   }
 }
@@ -136,8 +183,15 @@ function save(uid: string, selection: Selection) {
   try {
     localStorage.setItem(key(uid), JSON.stringify({
       policy,
-      ...selection,
-      orderVersion: 2,
+      order: selection.order,
+      categoryOrders: selection.categoryOrders,
+      displayOrder: selection.displayOrder,
+      preferences: {
+        nfo: selection.preferences.nfo,
+        online: selection.preferences.online,
+        sites: selection.preferences.sites,
+      },
+      orderVersion: 3,
       knownSources: [...DEFAULT_MOVIE_SOURCE_ORDER],
     }))
     return true
@@ -153,27 +207,48 @@ function load(uid: string | undefined, available: GallerySite[], sync = false): 
       const stored = readSelection(uid)
       if (stored === null) {
         const defaults = defaultEnabledSites(available)
-        const selection = normalize(available, sync ? [] : defaults, defaultOrder, true, defaultDisplayOrder)
+        const selection = normalize(available, sync ? [] : defaults, createDefaultCategorySourceOrders(), true, defaultDisplayOrder)
         if (sync)
           save(uid, selection)
         return selection
       }
       if (stored) {
         let selected = stored.sites
-        let migrated = false
-        // 老用户平滑迁移：保留已有显式关闭、排序、自定义主站与已配 Key 源；
-        // 仅当老版未记录新免 Key 源且在线功能未全部关闭时，按推荐顺序补入新增免 Key 源。
-        if (!stored.knownSources && stored.orderVersion === 1 && stored.sites.length > 0) {
-          const added = available.filter(site =>
-            NEW_KEY_FREE_SOURCES.includes(site.name)
-            && !selected.some(existing => existing.name === site.name),
-          )
-          if (added.length) {
-            selected = [...selected, ...added]
-            migrated = true
+        let migrated = stored.orderVersion < 3
+        const categoryOrders = resolveStoredCategoryOrders(stored)
+
+        // 老账号平滑迁移（覆盖无版本、v0、v1、v2）：
+        // 1) 同 name + origin + configId 的已授权内置源同步最新受信任图床子域（如 JavDB 扩展 c1/c2/tp.jdbstatic.com），防止静默掉授权；
+        // 2) 显式关闭优先；仅对从未记录过的新免 Key 来源补开（若用户已全部关闭在线源则尊重关闭），缺凭据源绝不自动开启。
+        if (stored.orderVersion < 3) {
+          selected = selected.map((existing) => {
+            const matched = available.find(site =>
+              site.name === existing.name
+              && site.origin === existing.origin
+              && site.configId === existing.configId,
+            )
+            if (matched && !isEqual(existing.images, matched.images)) {
+              migrated = true
+              return matched
+            }
+            return existing
+          })
+          const knownSet = stored.knownSources ? new Set<SiteName>(stored.knownSources) : LEGACY_V1_SOURCES
+          if (stored.sites.length > 0) {
+            const added = available.filter(site =>
+              KEY_FREE_DEFAULTS.has(site.name)
+              && !knownSet.has(site.name)
+              && (NEW_KEY_FREE_SOURCES.includes(site.name) || !LEGACY_V1_SOURCES.has(site.name))
+              && !selected.some(existing => existing.name === site.name),
+            )
+            if (added.length) {
+              selected = [...selected, ...added]
+              migrated = true
+            }
           }
         }
-        const selection = normalize(available, selected, stored.order, stored.nfo, stored.displayOrder)
+
+        const selection = normalize(available, selected, categoryOrders, stored.nfo)
         if (migrated || !isEqual(stored.sites, selection.preferences.sites))
           save(uid, selection)
         return selection
@@ -181,7 +256,7 @@ function load(uid: string | undefined, available: GallerySite[], sync = false): 
     }
     catch {}
   }
-  return normalize(available, [], defaultOrder, !!uid, defaultDisplayOrder)
+  return normalize(available, [], createDefaultCategorySourceOrders(), !!uid, defaultDisplayOrder)
 }
 
 export const useGallerySettings = defineStore('gallerySettings', () => {
@@ -201,12 +276,17 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
   })
   const available = shallowRef(configuredSites())
   const initial = load(uid.value, available.value)
-  const order = shallowRef(initial.order)
-  const displayOrder = shallowRef(initial.displayOrder)
+  const categoryOrders = shallowRef<CategorySourceOrders>(initial.categoryOrders)
+  const order = computed<SiteName[]>(() => flattenCategorySourceOrders(categoryOrders.value))
+  const displayOrder = shallowRef<SourceListId[]>(initial.displayOrder)
+  const isDefaultOrder = computed(() => areCategorySourceOrdersDefault(categoryOrders.value))
   let controller = new AbortController()
   const permission = shallowRef<GalleryPermission>({
     uid: uid.value,
     revision: 0,
+    policyVersion: 0,
+    changeKind: 'init',
+    affectedCategories: [],
     signal: controller.signal,
     revoked: false,
     preferences: initial.preferences,
@@ -222,9 +302,10 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
       const next = normalize(
         available.value,
         sites,
-        order.value,
+        categoryOrders.value,
         previous.nfo && sites.length !== previous.sites.length,
         displayOrder.value,
+        (permission.value.policyVersion ?? 0) + 1,
       )
       if (uid.value)
         save(uid.value, next)
@@ -232,41 +313,204 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
     }
   }
 
-  function replace(selection: Selection) {
-    const { preferences } = selection
-    order.value = selection.order
+  function replace(selection: Selection): ScrapableMediaCategory[] {
+    const previousPermission = permission.value
+    const previous = previousPermission.preferences
+    const prevCategoryOrders = previous.categoryOrders ?? createDefaultCategorySourceOrders()
+    const sameAccount = uid.value === previousPermission.uid
+    const nextCategoryOrders = selection.categoryOrders
+    categoryOrders.value = nextCategoryOrders
     displayOrder.value = selection.displayOrder
-    if (uid.value === permission.value.uid && isEqual(preferences, permission.value.preferences))
-      return
-    const previous = permission.value.preferences
-    const revoked = uid.value === permission.value.uid && (
-      (previous.nfo && !preferences.nfo)
-      || previous.sites.some(site => !preferences.sites.some(next => isEqual(site, next)))
+
+    const affectedCategories = sameAccount
+      ? computeAffectedCategories(
+          previous.sites,
+          prevCategoryOrders,
+          previous.nfo,
+          selection.preferences.sites,
+          nextCategoryOrders,
+          selection.preferences.nfo,
+        )
+      : [...SCRAPABLE_MEDIA_CATEGORIES]
+
+    const sitesChanged = !isEqual(previous.sites, selection.preferences.sites)
+    const nfoChanged = previous.nfo !== selection.preferences.nfo
+    const ordersChanged = !isEqual(prevCategoryOrders, nextCategoryOrders)
+
+    if (sameAccount && !sitesChanged && !nfoChanged && !ordersChanged)
+      return []
+
+    const revoked = sameAccount && (
+      (previous.nfo && !selection.preferences.nfo)
+      || previous.sites.some(site => !selection.preferences.sites.some(next => isEqual(site, next)))
     )
-    const old = controller
-    controller = new AbortController()
-    permission.value = { uid: uid.value, revision: permission.value.revision + 1, signal: controller.signal, revoked, preferences, invalidate: invalidateFor(controller.signal) }
-    old.abort()
+    const expanded = sameAccount && !revoked && (
+      (!previous.nfo && selection.preferences.nfo)
+      || selection.preferences.sites.some(next => !previous.sites.some(site => isEqual(site, next)))
+    )
+
+    const changeKind: GalleryPermissionChangeKind = !sameAccount
+      ? 'account'
+      : revoked
+        ? 'revoked'
+        : expanded
+          ? 'expanded'
+          : 'reordered'
+
+    /** 仅在切换账号或撤权时中止旧长廊信号；平滑调序与新增启用保持旧 signal 存活，不清空已完成行！ */
+    const shouldAbortOld = !sameAccount || revoked
+    const nextPolicyVersion = (previousPermission.policyVersion ?? 0) + 1
+    const nextPreferences: GalleryPreferences = {
+      ...selection.preferences,
+      categoryOrders: nextCategoryOrders,
+      sourcePolicyVersion: nextPolicyVersion,
+    }
+
+    if (shouldAbortOld) {
+      const old = controller
+      controller = new AbortController()
+      permission.value = {
+        uid: uid.value,
+        revision: previousPermission.revision + 1,
+        policyVersion: nextPolicyVersion,
+        changeKind,
+        affectedCategories,
+        signal: controller.signal,
+        revoked,
+        preferences: nextPreferences,
+        invalidate: invalidateFor(controller.signal),
+      }
+      old.abort()
+    }
+    else {
+      // 平滑动态调序 / 新增启用：保持 revision 与 signal 不变，递增 policyVersion 通知长廊增量更新
+      permission.value = {
+        ...previousPermission,
+        policyVersion: nextPolicyVersion,
+        changeKind,
+        affectedCategories,
+        revoked: false,
+        preferences: nextPreferences,
+      }
+    }
+
+    return affectedCategories
   }
 
   function apply(
     sites: GallerySite[],
     revision: number,
-    names: SiteName[] = order.value,
+    names?: SiteName[],
     options: GalleryApplyOptions = {},
   ) {
     if (!uid.value || revision !== permission.value.revision)
       return false
     const nextNfo = options.nfo ?? permission.value.preferences.nfo
-    const nextDisplayOrder = options.displayOrder
-      ? normalizeDisplayOrder(options.displayOrder, names)
-      : undefined
-    const nextOnlineOrder = nextDisplayOrder ? extractOnlineOrder(nextDisplayOrder) : names
-    const next = normalize(available.value, sites, nextOnlineOrder, nextNfo, nextDisplayOrder)
+    let nextCategoryOrders = options.categoryOrders
+      ? normalizeCategorySourceOrders(options.categoryOrders)
+      : categoryOrders.value
+    if (!options.categoryOrders) {
+      const flatNames = options.displayOrder
+        ? extractOnlineOrder(options.displayOrder)
+        : names
+      if (flatNames && !isEqual(flatNames, order.value))
+        nextCategoryOrders = migrateLegacySourceOrderToCategoryOrders(flatNames, { preserveExplicit: true })
+    }
+    const next = normalize(
+      available.value,
+      sites,
+      nextCategoryOrders,
+      nextNfo,
+      options.displayOrder,
+      (permission.value.policyVersion ?? 0) + 1,
+    )
     if (!save(uid.value, next))
       return false
     replace(next)
     return true
+  }
+
+  function setCategoryOrder(
+    category: ScrapableMediaCategory,
+    nextEnabledOrder: readonly SiteName[],
+  ): GalleryOrderChangeResult {
+    if (!uid.value)
+      return { saved: false, affectedCategories: [] }
+    const enabledSet = new Set(permission.value.preferences.sites.map(site => site.name))
+    const nextCategoryOrders: CategorySourceOrders = {
+      ...categoryOrders.value,
+      [category]: reorderCategoryEnabledSources(categoryOrders.value[category], enabledSet, nextEnabledOrder),
+    }
+    const next = normalize(
+      available.value,
+      permission.value.preferences.sites,
+      nextCategoryOrders,
+      permission.value.preferences.nfo,
+      undefined,
+      (permission.value.policyVersion ?? 0) + 1,
+    )
+    if (!save(uid.value, next))
+      return { saved: false, affectedCategories: [] }
+    const affectedCategories = replace(next)
+    return { saved: true, affectedCategories }
+  }
+
+  function toggleSource(id: SiteName, enabled: boolean): GalleryOrderChangeResult {
+    if (!uid.value)
+      return { saved: false, affectedCategories: [] }
+    const site = available.value.find(item => item.name === id)
+    if (enabled && (!site || !supportedSite(site)))
+      return { saved: false, affectedCategories: [] }
+    const current = permission.value.preferences.sites
+    const nextSites = enabled
+      ? (current.some(item => item.name === id) ? current : [...current, site!])
+      : current.filter(item => item.name !== id)
+    const next = normalize(
+      available.value,
+      nextSites,
+      categoryOrders.value,
+      permission.value.preferences.nfo,
+      undefined,
+      (permission.value.policyVersion ?? 0) + 1,
+    )
+    if (!save(uid.value, next))
+      return { saved: false, affectedCategories: [] }
+    const affectedCategories = replace(next)
+    return { saved: true, affectedCategories }
+  }
+
+  function setNfo(enabled: boolean): GalleryOrderChangeResult {
+    if (!uid.value)
+      return { saved: false, affectedCategories: [] }
+    const next = normalize(
+      available.value,
+      permission.value.preferences.sites,
+      categoryOrders.value,
+      enabled,
+      undefined,
+      (permission.value.policyVersion ?? 0) + 1,
+    )
+    if (!save(uid.value, next))
+      return { saved: false, affectedCategories: [] }
+    const affectedCategories = replace(next)
+    return { saved: true, affectedCategories }
+  }
+
+  function resetAllOrders(): GalleryOrderChangeResult {
+    if (!uid.value)
+      return { saved: false, affectedCategories: [] }
+    const next = normalize(
+      available.value,
+      permission.value.preferences.sites,
+      createDefaultCategorySourceOrders(),
+      permission.value.preferences.nfo,
+      defaultDisplayOrder,
+      (permission.value.policyVersion ?? 0) + 1,
+    )
+    if (!save(uid.value, next))
+      return { saved: false, affectedCategories: [] }
+    const affectedCategories = replace(next)
+    return { saved: true, affectedCategories }
   }
 
   watch(uid, id => replace(load(id, available.value)), { flush: 'sync' })
@@ -281,11 +525,12 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
     const next = normalize(
       available.value.filter(site => !changed.includes(site.name)),
       previous.sites,
-      order.value,
+      categoryOrders.value,
       previous.nfo,
       displayOrder.value,
+      (permission.value.policyVersion ?? 0) + 1,
     )
-    if (uid.value && !isEqual(next.preferences, previous)) {
+    if (uid.value && !isEqual(next.preferences.sites, previous.sites)) {
       save(uid.value, next)
       replace(next)
     }
@@ -310,7 +555,19 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
     controller.abort()
     window.removeEventListener('storage', sync)
   })
-  return { permission, available, order, displayOrder, apply }
+  return {
+    permission,
+    available,
+    order,
+    categoryOrders,
+    displayOrder,
+    isDefaultOrder,
+    apply,
+    setCategoryOrder,
+    toggleSource,
+    setNfo,
+    resetAllOrders,
+  }
 })
 
 export function useGalleryPermission() {

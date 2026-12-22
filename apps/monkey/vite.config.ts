@@ -175,6 +175,7 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
             'lain.bgm.tv',
             'v3.sg.media-imdb.com',
             'm.media-amazon.com',
+            'images-na.ssl-images-amazon.com',
             'api.tvmaze.com',
             'static.tvmaze.com',
             'graphql.anilist.co',

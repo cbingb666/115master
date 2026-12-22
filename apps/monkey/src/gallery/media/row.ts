@@ -148,6 +148,31 @@ export class PreviewRow<Meta> {
     return true
   }
 
+  /**
+   * 刮削期平滑动态调序：
+   * - 已完成且有效命中（有元数据、海报或在线剧照且非 unavailable）的行绝对保留，零闪白、零重查；
+   * - 仅对未匹配或失败、且所属分类受本次调序影响的行清除 source 标记重新入队（保留已有 115 视频截帧）。
+   */
+  requeueIfUnmatched(affectedCategories: readonly string[]) {
+    if (!this.input.resolve)
+      return false
+    if (!this.source)
+      return this.status === 'loading'
+    const meta = this.source.meta as { movie?: unknown, category?: string, status?: string } | undefined
+    const hasOnlineStills = this.items.some(item => item.time === undefined)
+    const matched = Boolean((meta?.movie || this.poster || hasOnlineStills) && !this.source.status && meta?.status !== 'unavailable')
+    if (matched)
+      return false
+    if (meta?.category && !affectedCategories.includes(meta.category))
+      return false
+    this.cancel()
+    this.source = undefined
+    this.retryAt = undefined
+    this.imageFailure = undefined
+    this.status = 'loading'
+    return true
+  }
+
   canPreview() {
     return !!this.input.pickCode && !this.firstError && !this.failed.length
   }
@@ -207,7 +232,8 @@ export class PreviewRow<Meta> {
     const { poster, stills, status } = this.source
     if (status)
       this.retryAt ??= retryDeadline(this.source.meta)
-    if (!this.imageFailure && poster && !this.input.hasCover && !this.poster && !this.bad.has(poster.id)) {
+    // 刮削获取正式主海报时优先拉取并替换 115 默认视频截图（无海报或加载失败时由 GalleryRow 兜底展示 file.u）
+    if (!this.imageFailure && poster && !this.poster && !this.bad.has(poster.id)) {
       const loaded = await this.load(poster, ctx)
       signal.throwIfAborted()
       if (loaded.status === 'failed')

@@ -1,4 +1,4 @@
-import type { StashDBClientConfig } from '@115master/movie-source'
+import type { OriginChallengeGuard, StashDBClientConfig } from '@115master/movie-source'
 import type { ThePornDBConfig } from '@/preferences/thePornDB'
 import { DEFAULT_JAV_ORIGINS } from '@115master/movie-source'
 import { createMovieSourceClient } from '@115master/movie-source/service'
@@ -12,8 +12,11 @@ const hostMovieCacheOptions = {
   negativeTtlMs: MOVIE_NEGATIVE_TTL_MS,
 } as const
 
-export function createHostJavBusClient(baseUrl: string = DEFAULT_JAV_ORIGINS.JavBus) {
-  return createMovieSourceClient('JavBus', { baseUrl }, gmAnonymousTransport, hostMovieCacheOptions)
+export function createHostJavBusClient(
+  baseUrl: string = DEFAULT_JAV_ORIGINS.JavBus,
+  options?: { allowRedirect?: boolean, challengeGuard?: OriginChallengeGuard },
+) {
+  return createMovieSourceClient('JavBus', { baseUrl, ...options }, gmAnonymousTransport, hostMovieCacheOptions)
 }
 
 export function createHostJavDBClient(baseUrl: string = DEFAULT_JAV_ORIGINS.JavDB) {

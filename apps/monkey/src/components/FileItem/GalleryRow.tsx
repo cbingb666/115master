@@ -105,7 +105,8 @@ export default defineComponent({
     }, { flush: 'sync' })
     const cover = computed(() => {
       const ready = pictures.value.slice(0, 5).filter(picture => picture.src && !failedCover.value.includes(picture.src))
-      return [props.actressUrl, props.data.u, props.gallery.poster].find(url => url && !failedCover.value.includes(url))
+      // 刮削主海报优先替换 115 默认视频截图，加载中、无海报或海报失效时自动兜底展示 file.u
+      return [props.actressUrl, props.gallery.poster, props.data.u].find(url => url && !failedCover.value.includes(url))
         || ready.find(picture => picture.seconds !== undefined)?.src || ready[0]?.src
     })
     const inline = computed(() => {

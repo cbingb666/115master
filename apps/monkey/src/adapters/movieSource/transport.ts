@@ -74,7 +74,7 @@ export function createGalleryApiTransport(
     if (!isAllowedApiOrigin(site, new URL(url).origin))
       throw new SourceError('unavailable', undefined, '请求地址与已授权来源不一致')
     try {
-      const bytes = await io.request(ctx, {
+      const response = await io.requestResponse(ctx, {
         url,
         online: true,
         kind: 'metadata',
@@ -87,7 +87,10 @@ export function createGalleryApiTransport(
           responseType: 'arraybuffer',
         }),
       })
-      return new Response(bytes)
+      return new Response(response.bytes, {
+        status: response.status,
+        headers: response.headers,
+      })
     }
     catch (error) {
       if (isKeyFree) {
@@ -97,8 +100,12 @@ export function createGalleryApiTransport(
             headers.set('location', error.location)
           return new Response(null, { status: error.status ?? 302, headers })
         }
-        const status = error && typeof error === 'object' && 'status' in error && typeof error.status === 'number'
-          ? error.status
+        const status = error && typeof error === 'object'
+          ? (typeof (error as { httpStatus?: unknown }).httpStatus === 'number'
+              ? (error as { httpStatus: number }).httpStatus
+              : typeof (error as { status?: unknown }).status === 'number'
+                ? (error as { status: number }).status
+                : undefined)
           : undefined
         if (status !== undefined) {
           const headers = new Headers()
