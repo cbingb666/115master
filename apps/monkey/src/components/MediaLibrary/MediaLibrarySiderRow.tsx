@@ -72,7 +72,7 @@ export const MediaLibrarySiderRow = defineComponent({
           class={[
             'inline-flex shrink-0 items-center gap-1 text-xs tabular-nums',
             statusMeta.value.tone === 'warn'
-              ? 'text-warning'
+              ? 'ml-status-warn'
               : statusMeta.value.tone === 'primary'
                 ? 'text-primary'
                 : 'ui-text-muted',

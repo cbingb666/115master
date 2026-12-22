@@ -351,9 +351,7 @@ export default defineComponent({
     const policyHint = computed(() => {
       if (!enabled.value)
         return '账号尚未确认，长廊不会查询资料。'
-      if (mediaLibrary.sourcePolicyHint)
-        return mediaLibrary.sourcePolicyHint
-      if (matchingActive.value)
+      if (!mediaLibrary.sourcePolicyHint && matchingActive.value)
         return '长廊匹配中。调序后保留已有封面，未匹配和失败项自动重试。'
       return '排序适用于长廊和影库。播放页仅支持部分来源。'
     })
@@ -362,7 +360,6 @@ export default defineComponent({
       <div class="flex flex-col gap-7">
         {mediaLibrary.sourcePolicyHint && (
           <div
-            role="status"
             aria-live="polite"
             data-media-library-policy-banner=""
             class="border-primary/20 bg-primary/8 text-base-content flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
@@ -406,15 +403,8 @@ export default defineComponent({
               </Button>
             ),
             footer: () => (
-              <div class="mt-2 flex flex-col gap-1 px-1">
+              <div class="mt-2 px-1">
                 <p class="ui-text-muted text-xs">{policyHint.value}</p>
-                <p
-                  role="status"
-                  aria-live="polite"
-                  class={feedback.value ? ['text-xs', failed.value ? 'text-error' : 'text-primary'] : 'sr-only'}
-                >
-                  {feedback.value}
-                </p>
               </div>
             ),
           }}
@@ -464,6 +454,20 @@ export default defineComponent({
             </div>
           </div>
         </FieldGroup>
+
+        <div
+          role="status"
+          aria-live="polite"
+          data-source-feedback-toast=""
+          class={feedback.value
+            ? [
+                'ui-z-toast pointer-events-none fixed bottom-7 left-1/2 max-w-[90vw] -translate-x-1/2 rounded-full px-4.5 py-2 text-xs font-medium whitespace-nowrap shadow-lg',
+                failed.value ? 'bg-error text-error-content' : 'bg-base-content text-base-100',
+              ]
+            : 'sr-only'}
+        >
+          {feedback.value}
+        </div>
 
         {CONFIGURABLE_SOURCES.map(renderForm)}
       </div>

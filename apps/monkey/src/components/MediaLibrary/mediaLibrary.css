@@ -213,13 +213,13 @@
 }
 
 .ml-state-icon--ok {
-  background-color: color-mix(in oklab, var(--color-success) 14%, transparent);
-  color: var(--color-success);
+  background-color: color-mix(in oklab, var(--ml-green) 12%, transparent);
+  color: var(--ml-green);
 }
 
 .ml-state-icon--warn {
-  background-color: color-mix(in oklab, var(--color-warning) 16%, transparent);
-  color: var(--color-warning);
+  background-color: color-mix(in oklab, var(--ml-warn) 14%, transparent);
+  color: var(--ml-warn);
 }
 
 .ml-recent-poster {
@@ -245,4 +245,39 @@
   padding: 16px 0;
   border-bottom: 1px solid color-mix(in oklab, var(--color-base-content) 10%, transparent);
   overflow-wrap: anywhere;
+}
+
+:root {
+  --ml-green: #117a43;
+  --ml-warn: #964700;
+  --ml-red: #bc3329;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --ml-green: #61d792;
+    --ml-warn: #ffbb69;
+    --ml-red: #ff948b;
+  }
+}
+
+[data-theme='dark'] {
+  --ml-green: #61d792;
+  --ml-warn: #ffbb69;
+  --ml-red: #ff948b;
+}
+
+.ml-status-matched {
+  color: var(--ml-green);
+  font-weight: 500;
+}
+
+.ml-status-warn {
+  color: var(--ml-warn);
+  font-weight: 500;
+}
+
+.ml-status-failed {
+  color: var(--ml-red);
+  font-weight: 500;
 }

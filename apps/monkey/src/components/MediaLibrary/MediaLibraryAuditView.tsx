@@ -69,12 +69,12 @@ function formatLeftMeta(row: AuditRow): string {
 
 function formatRightStatus(row: AuditRow): { label: string, tone: string } {
   if (row.status === 'matched')
-    return { label: '已匹配', tone: 'text-success' }
+    return { label: '已匹配', tone: 'ml-status-matched' }
   if (row.status === 'unmatched')
     return { label: '未匹配', tone: 'ui-text-muted' }
   if (row.status === 'failed') {
     const reason = row.failureReason?.trim()
-    return { label: reason ? `失败 · ${reason}` : '失败', tone: 'text-error' }
+    return { label: reason ? `失败 · ${reason}` : '失败', tone: 'ml-status-failed' }
   }
   return { label: '待处理', tone: 'ui-text-muted' }
 }
