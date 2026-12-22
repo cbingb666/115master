@@ -145,4 +145,25 @@ assert.deepEqual(
   [],
 )
 
-console.log('导出与导入边界检查通过：历史星号导出、纯类型值导出、跨包深路径导入、@115master/movie-code 外部依赖与 @115master/media-library 无 UI 边界均已生效，当前导出可用。')
+const fileIndexLinter = new ESLint({ cwd: `${root}packages/file-index`, overrideConfig })
+for (const forbiddenDep of [
+  'import { identifyMedia } from \'@115master/movie-code\'\nexport const x = identifyMedia\n',
+  'import { createMovieScraperService } from \'@115master/movie-source\'\nexport const x = createMovieScraperService\n',
+  'import { ref } from \'vue\'\nexport const x = ref\n',
+  'import Database from \'better-sqlite3\'\nexport const x = Database\n',
+]) {
+  assert.equal((await messages(fileIndexLinter, forbiddenDep, 'src/index.ts', importRule)).length, 1)
+}
+for (const forbiddenGlobal of [
+  'export const host = window.location\n',
+  'export const el = document.body\n',
+  'export const db = indexedDB\n',
+]) {
+  assert.equal((await messages(fileIndexLinter, forbiddenGlobal, 'src/engine.ts', 'no-restricted-globals')).length, 1)
+}
+assert.deepEqual(
+  await messages(fileIndexLinter, 'export const ok = 1\n', 'src/engine.ts', importRule),
+  [],
+)
+
+console.log('导出与导入边界检查通过：历史星号导出、纯类型值导出、跨包深路径导入、@115master/movie-code 与 @115master/file-index 零依赖边界及 @115master/media-library 无 UI 边界均已生效，当前导出可用。')
