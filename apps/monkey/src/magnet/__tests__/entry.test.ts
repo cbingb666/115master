@@ -82,6 +82,10 @@ describe('offsite magnet entry frame boundaries and 115 route boundaries', () =>
     expect(isOffsiteMagnetDocument(loc, { isTopFrame: false, ancestorOrigins: ['null'] })).toBe(true)
     expect(isOffsiteMagnetDocument(loc, { isTopFrame: false, ancestorOrigins: [], referrer: 'https://cu.sofan1.top/' })).toBe(true)
 
+    // 子帧从 115 导航到普通域后：ancestorOrigins 可用时忽略旧 referrer，缺少时才回退 referrer
+    expect(isOffsiteMagnetDocument(loc, { isTopFrame: false, ancestorOrigins: ['https://normal.example'], referrer: 'https://115.com/' })).toBe(true)
+    expect(isOffsiteMagnetDocument(loc, { isTopFrame: false, ancestorOrigins: [], referrer: 'https://115.com/' })).toBe(false)
+
     // 顶层页面从 115 跳转而来时的 document.referrer 不是祖先帧，不能误伤站外磁力检测
     expect(isOffsiteMagnetDocument(loc, { isTopFrame: true, ancestorOrigins: ['https://115.com'], referrer: 'https://115.com/' })).toBe(true)
   })

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { FrameDocumentContext } from '../origin'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import GM_VALUE_KEY from '@/constants/gm.value.key'
 import * as nativesModule from '../natives'
@@ -20,16 +21,24 @@ const gm = vi.hoisted(() => {
   const menus = new Map<number, { caption: string, cb: () => void }>()
   let nextListenerId = 1
   let nextMenuId = 1
+  let failRead = false
   return {
     store,
     listeners,
     menus,
+    get failRead() {
+      return failRead
+    },
+    set failRead(value: boolean) {
+      failRead = value
+    },
     reset() {
       store.clear()
       listeners.clear()
       menus.clear()
       nextListenerId = 1
       nextMenuId = 1
+      failRead = false
     },
     setValue(key: string, value: unknown) {
       const prev = store.get(key)
@@ -38,6 +47,8 @@ const gm = vi.hoisted(() => {
         cb(key, prev, value)
     },
     getValue(key: string, fallback: unknown) {
+      if (failRead)
+        throw new Error('GM_getValue unavailable')
       return store.has(key) ? store.get(key) : fallback
     },
     addListener(_key: string, cb: (key: string, prev: unknown, next: unknown) => void) {
@@ -73,13 +84,83 @@ vi.mock('$', () => ({
 
 const magnetHref = `magnet:?xt=urn:btih:${'cd'.repeat(20)}`
 
-function dispatchTrustedClick(target: HTMLElement) {
-  vi.spyOn(nativesModule, 'isTrustedEvent').mockReturnValue(true)
-  const down = new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 20, clientY: 20, button: 0 })
+function createRect(left: number, top: number, width: number, height: number): DOMRect {
+  return {
+    x: left,
+    y: top,
+    left,
+    top,
+    width,
+    height,
+    right: left + width,
+    bottom: top + height,
+    toJSON: () => ({}),
+  } as DOMRect
+}
+
+function createMockRect(element: Element): DOMRect {
+  const width = window.innerWidth
+  const height = window.innerHeight
+  if (element.tagName === 'SECTION') {
+    const contentHeight = width <= 410 ? 205 : 140
+    return createRect(9, 8, Math.min(456, width - 18), Math.min(contentHeight, height - 16))
+  }
+  if (element.tagName === 'BUTTON') {
+    const index = Array.from(element.parentElement?.children ?? []).indexOf(element)
+    if (width <= 410) {
+      const half = (width - 45) / 2
+      const rects = [
+        createRect(20, 80, width - 40, 40),
+        createRect(20, 125, half, 40),
+        createRect(20 + half + 5, 125, half, 40),
+        createRect(20, 170, width - 40, 40),
+      ]
+      return rects[index] ?? createRect(0, 0, 0, 0)
+    }
+    return createRect(20 + index * 95, 80, 88, 40)
+  }
+  return createRect(0, 0, 0, 0)
+}
+
+function installPanelLayout(options: { width?: number, height?: number, hitTestable?: boolean } = {}) {
+  const width = options.width ?? 1024
+  const height = options.height ?? 768
+  const hitTestable = options.hitTestable ?? true
+  vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(width)
+  vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(height)
+
+  const hosts: HTMLElement[] = []
+  const shadows: ShadowRoot[] = []
+  let currentHost: HTMLElement | null = null
+  const origAttachShadow = Element.prototype.attachShadow
+  vi.spyOn(Element.prototype, 'attachShadow').mockImplementation(function (this: Element, init: ShadowRootInit) {
+    const root = origAttachShadow.call(this, init)
+    currentHost = this as HTMLElement
+    hosts.push(currentHost)
+    shadows.push(root)
+    return root
+  })
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return createMockRect(this)
+  })
+  Object.defineProperty(document, 'elementFromPoint', {
+    configurable: true,
+    value: (x: number, y: number) => {
+      if (!hitTestable || x < 0 || x > width || y < 0 || y > height)
+        return null
+      return currentHost
+    },
+  })
+  resetNativesForTest()
+  return { hosts, shadows }
+}
+
+function dispatchTrustedClick(target: HTMLElement, init: MouseEventInit = {}, detail = 1) {
+  const down = new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 20, clientY: 20, button: 0, ...init })
   Object.defineProperty(down, 'pointerType', { value: 'mouse' })
   target.dispatchEvent(down)
 
-  const click = new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 20, clientY: 20, button: 0, detail: 1 })
+  const click = new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 20, clientY: 20, button: 0, detail, ...init })
   target.dispatchEvent(click)
   return click
 }
@@ -88,6 +169,7 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
   beforeEach(() => {
     gm.reset()
     resetNativesForTest()
+    vi.spyOn(nativesModule, 'isTrustedEvent').mockReturnValue(true)
     document.head.replaceChildren()
     document.body.replaceChildren()
   })
@@ -163,8 +245,8 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
     }
   })
 
-  it('applies outer page exclusion rules to child frames via ancestor origins or referrer hosts', () => {
-    writeMagnetSettings({ ...readMagnetSettings(), excludedHosts: ['cu.sofan1.top'] })
+  it('applies outer page exclusion rules to child frames and ignores stale referrers when ancestorOrigins exist', () => {
+    writeMagnetSettings({ ...readMagnetSettings(), excludedHosts: ['cu.sofan1.top', 'old.example'] })
 
     const byAncestor = new MagnetRuntime({
       hostname: 'cdn.sofan.one',
@@ -192,9 +274,44 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
     finally {
       byReferrer.destroy()
     }
+
+    /** 子帧从旧域导航到正常域后，ancestorOrigins 可用时不再沿用旧 document.referrer 误停 */
+    const afterNavigation = new MagnetRuntime({
+      hostname: 'normal.example',
+      isTopFrame: false,
+      frameContext: { isTopFrame: false, ancestorOrigins: ['https://normal.example'], referrer: 'https://old.example/' },
+    })
+    afterNavigation.start()
+    try {
+      expect(afterNavigation.isMounted).toBe(true)
+    }
+    finally {
+      afterNavigation.destroy()
+    }
   })
 
-  it('captures magnet anchors at document capture and stops later navigation handlers only after panel mounts', () => {
+  it('refreshes frame context on re-initialization and settings synchronization', () => {
+    writeMagnetSettings({ ...readMagnetSettings(), excludedHosts: ['excluded.example'] })
+    let context: FrameDocumentContext = { isTopFrame: false, ancestorOrigins: ['https://excluded.example'] }
+    const runtime = new MagnetRuntime({
+      hostname: 'cdn.sofan.one',
+      isTopFrame: false,
+      frameContext: () => context,
+    })
+    runtime.start()
+    try {
+      expect(runtime.isMounted).toBe(false)
+      context = { isTopFrame: false, ancestorOrigins: ['https://allowed.example'] }
+      writeMagnetSettings({ ...readMagnetSettings() })
+      expect(runtime.isMounted).toBe(true)
+    }
+    finally {
+      runtime.destroy()
+    }
+  })
+
+  it('captures magnet anchors in child frames with a real mounted panel before stopping later handlers', () => {
+    const { hosts } = installPanelLayout({ width: 800, height: 480 })
     const anchor = document.createElement('a')
     anchor.href = magnetHref
     anchor.textContent = 'Magnet Link'
@@ -203,21 +320,106 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
     const pageBubble = vi.fn()
     const pageCaptureAfterRuntime = vi.fn()
     anchor.addEventListener('click', pageBubble)
-    const closed = vi.fn()
-    const panelHost = document.createElement('div')
-    const displayPanel = vi.fn(() => ({ host: panelHost, close: closed }))
-    const runtime = new MagnetRuntime({ hostname: 'cdn.sofan.one', displayPanel, isTopFrame: false })
+    const runtime = new MagnetRuntime({ hostname: 'cdn.sofan.one', isTopFrame: false })
     runtime.start()
     document.addEventListener('click', pageCaptureAfterRuntime, { capture: true })
     try {
       const click = dispatchTrustedClick(anchor)
-      expect(displayPanel).toHaveBeenCalledOnce()
       expect(click.defaultPrevented).toBe(true)
       expect(pageCaptureAfterRuntime).not.toHaveBeenCalled()
       expect(pageBubble).not.toHaveBeenCalled()
+      expect(hosts).toHaveLength(1)
+      expect(hosts[0]!.isConnected).toBe(true)
+      expect(document.documentElement.contains(hosts[0]!)).toBe(true)
     }
     finally {
       document.removeEventListener('click', pageCaptureAfterRuntime, { capture: true })
+      runtime.destroy()
+    }
+  })
+
+  it('does not swallow clicks in a default 300x150 iframe when the panel cannot fit a usable action area', () => {
+    const { hosts } = installPanelLayout({ width: 300, height: 150 })
+    const anchor = document.createElement('a')
+    anchor.href = magnetHref
+    anchor.textContent = 'Magnet Link'
+    document.body.append(anchor)
+    const pageHandler = vi.fn()
+    anchor.addEventListener('click', pageHandler)
+
+    const runtime = new MagnetRuntime({ hostname: 'cdn.sofan.one', isTopFrame: false })
+    runtime.start()
+    try {
+      const click = dispatchTrustedClick(anchor)
+      expect(click.defaultPrevented).toBe(false)
+      expect(pageHandler).toHaveBeenCalledOnce()
+      expect(hosts.every(host => !host.isConnected)).toBe(true)
+      expect(document.documentElement.children).toHaveLength(2)
+    }
+    finally {
+      runtime.destroy()
+    }
+  })
+
+  it('keeps top-level page custom click handlers working before or without 115Master interception', () => {
+    const { hosts, shadows } = installPanelLayout({ width: 1024, height: 768 })
+    const customPrevented = document.createElement('a')
+    customPrevented.href = magnetHref
+    customPrevented.textContent = 'Custom Prevent'
+    document.body.append(customPrevented)
+
+    const runtime = new MagnetRuntime({ hostname: 'forum.example.com', isTopFrame: true })
+    runtime.start()
+    try {
+      const customHandler = vi.fn((event: Event) => {
+        event.preventDefault()
+      })
+      customPrevented.addEventListener('click', customHandler)
+      const first = dispatchTrustedClick(customPrevented)
+      expect(customHandler).toHaveBeenCalledOnce()
+      expect(first.defaultPrevented).toBe(true)
+      expect(hosts).toHaveLength(0)
+
+      const customThenPanel = document.createElement('a')
+      customThenPanel.href = magnetHref
+      customThenPanel.textContent = 'Custom Then Panel'
+      document.body.append(customThenPanel)
+      const observed = vi.fn()
+      customThenPanel.addEventListener('click', observed)
+      const second = dispatchTrustedClick(customThenPanel)
+      expect(observed).toHaveBeenCalledOnce()
+      expect(second.defaultPrevented).toBe(true)
+      expect(hosts).toHaveLength(1)
+      expect(hosts[0]!.isConnected).toBe(true)
+      expect(shadows[0]!.querySelectorAll('button')).toHaveLength(4)
+    }
+    finally {
+      runtime.destroy()
+    }
+  })
+
+  it('keeps a usable panel after a double click instead of swallowing the second click without UI', () => {
+    const { hosts } = installPanelLayout({ width: 1024, height: 768 })
+    const anchor = document.createElement('a')
+    anchor.href = magnetHref
+    anchor.textContent = 'Magnet Link'
+    document.body.append(anchor)
+
+    const runtime = new MagnetRuntime({ hostname: 'forum.example.com', isTopFrame: true })
+    runtime.start()
+    try {
+      const first = dispatchTrustedClick(anchor, {}, 1)
+      expect(first.defaultPrevented).toBe(true)
+      expect(hosts).toHaveLength(1)
+      expect(hosts[0]!.isConnected).toBe(true)
+
+      const second = dispatchTrustedClick(anchor, {}, 2)
+      expect(second.defaultPrevented).toBe(true)
+      expect(hosts).toHaveLength(2)
+      expect(hosts[0]!.isConnected).toBe(false)
+      expect(hosts[1]!.isConnected).toBe(true)
+    }
+    finally {
       runtime.destroy()
     }
   })
@@ -233,12 +435,10 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
     magnet.textContent = 'Magnet Link'
     document.body.append(magnet)
 
-    const displayPanel = vi.fn(() => ({ host: document.createElement('div'), close: vi.fn() }))
+    const displayPanel = vi.fn(() => undefined)
     const runtime = new MagnetRuntime({ hostname: 'cdn.sofan.one', displayPanel, isTopFrame: false })
     runtime.start()
     try {
-      vi.spyOn(nativesModule, 'isTrustedEvent').mockReturnValue(true)
-
       let normalPreventedAtPage = false
       normal.addEventListener('click', (event) => {
         normalPreventedAtPage = event.defaultPrevented
@@ -299,13 +499,39 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
       expect(runtime.isMounted).toBe(true)
       expect([...gm.menus.values()].map(m => m.caption)).toEqual(['停用磁力检测（forum.example.com）'])
 
-      // 模拟全局关闭 -> 实时热卸载
+      // 模拟全局关闭 -> 实时卸载
       gm.setValue(GM_VALUE_KEY.MAGNET_SETTINGS, { ...readMagnetSettings(), enabled: false })
       expect(runtime.isMounted).toBe(false)
       expect([...gm.menus.values()].map(m => m.caption)).toEqual(['全局开启站外磁力检测'])
     }
     finally {
       runtime.destroy()
+    }
+  })
+
+  it('fails closed and lets native clicks pass when GM settings read throws', () => {
+    gm.failRead = true
+    const anchor = document.createElement('a')
+    anchor.href = magnetHref
+    anchor.textContent = 'Magnet Link'
+    document.body.append(anchor)
+    const pageHandler = vi.fn()
+    anchor.addEventListener('click', pageHandler)
+
+    const runtime = new MagnetRuntime({ hostname: 'cdn.sofan.one', isTopFrame: false })
+    runtime.start()
+    try {
+      expect(readMagnetSettings().enabled).toBe(false)
+      expect(runtime.isMounted).toBe(false)
+      expect(gm.menus.size).toBe(0)
+
+      const click = dispatchTrustedClick(anchor)
+      expect(click.defaultPrevented).toBe(false)
+      expect(pageHandler).toHaveBeenCalledOnce()
+    }
+    finally {
+      runtime.destroy()
+      gm.failRead = false
     }
   })
 
@@ -411,7 +637,6 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
   })
 
   it('deduplicates capture and bubble click events on #magnet-table so a single fault counts once', () => {
-    vi.spyOn(nativesModule, 'isTrustedEvent').mockReturnValue(true)
     const table = document.createElement('table')
     table.id = 'magnet-table'
     const anchor = document.createElement('a')

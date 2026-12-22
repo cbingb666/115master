@@ -6,14 +6,14 @@ import { anchorLink, candidates } from './candidate'
 import { closeActiveMagnetDialog } from './dialogState'
 import { unmountMagnetToast } from './feedback'
 import { getNatives, isTrustedEvent } from './natives'
-import { frameAncestorHostnames } from './origin'
+import { frameAncestorHostnames, readFrameDocumentContext } from './origin'
 import { displayMagnetPanel } from './panel'
 import {
   addExcludedHost,
   findMatchingExcludedRules,
   matchesExcludedHost,
   normalizeHostname,
-  readMagnetSettings,
+  readMagnetSettingsResult,
   removeRulesMatchingHost,
   subscribeMagnetSettings,
   updateMagnetSettings,
@@ -57,13 +57,13 @@ interface PointerDownState {
 
 export interface MagnetRuntimeOptions {
   hostname?: string
-  displayPanel?: (hit: MagnetCandidate, event: MouseEvent, hooks: PanelHooks) => ActivePanel
+  displayPanel?: (hit: MagnetCandidate, event: MouseEvent, hooks: PanelHooks) => ActivePanel | undefined
   maxFaults?: number
   onTrip?: (error?: unknown) => void
   /** 是否顶层窗口；第三方子帧仅捕获点击，不注册脚本菜单。 */
   isTopFrame?: boolean
-  /** 子帧上下文；用于让外层站点的停用规则同样作用于内嵌 iframe。 */
-  frameContext?: FrameDocumentContext
+  /** 子帧上下文；传入函数时每次状态检查都会重新读取，避免文档导航后沿用旧上下文。 */
+  frameContext?: FrameDocumentContext | (() => FrameDocumentContext)
 }
 
 function isModified(e: MouseEvent | KeyboardEvent): boolean {
@@ -120,13 +120,14 @@ export function identifyCandidate(event: MouseEvent, detectBareHash: boolean): M
 
 export class MagnetRuntime {
   private readonly hostname: string
-  private readonly renderPanel: (hit: MagnetCandidate, event: MouseEvent, hooks: PanelHooks) => ActivePanel
+  private readonly renderPanel: (hit: MagnetCandidate, event: MouseEvent, hooks: PanelHooks) => ActivePanel | undefined
   private readonly maxFaults: number
   private readonly onTrip?: (error?: unknown) => void
   private readonly isTopFrame: boolean
-  private readonly ancestorHostnames: readonly string[]
+  private readonly frameContext?: FrameDocumentContext | (() => FrameDocumentContext)
 
   private settings: MagnetSettings
+  private settingsAvailable = false
   private rootController: AbortController | undefined
   private activePanel: ActivePanel | undefined
   private pointerDown: PointerDownState | undefined
@@ -143,8 +144,10 @@ export class MagnetRuntime {
     this.maxFaults = options.maxFaults ?? MAX_CONSECUTIVE_FAULTS
     this.onTrip = options.onTrip
     this.isTopFrame = options.isTopFrame ?? detectTopFrame()
-    this.ancestorHostnames = options.frameContext ? frameAncestorHostnames(options.frameContext) : []
-    this.settings = readMagnetSettings()
+    this.frameContext = options.frameContext
+    const read = readMagnetSettingsResult()
+    this.settings = read.settings
+    this.settingsAvailable = read.ok
   }
 
   get isMounted(): boolean {
@@ -159,7 +162,11 @@ export class MagnetRuntime {
     if (this.destroyed)
       return
     try {
-      this.settings = readMagnetSettings()
+      this.unsubscribeSettings?.()
+      this.unsubscribeSettings = undefined
+      const read = readMagnetSettingsResult()
+      this.settings = read.settings
+      this.settingsAvailable = read.ok
       this.unsubscribeSettings = subscribeMagnetSettings((next) => {
         this.applySettings(next)
       })
@@ -200,17 +207,32 @@ export class MagnetRuntime {
   }
 
   private shouldBeActive(): boolean {
-    if (this.destroyed || this.tripped)
+    if (this.destroyed || this.tripped || !this.settingsAvailable)
       return false
     if (!this.settings.enabled)
       return false
-    if ([this.hostname, ...this.ancestorHostnames].some(host => matchesExcludedHost(host, this.settings.excludedHosts)))
+    const ancestorHostnames = this.currentAncestorHostnames()
+    if (!ancestorHostnames)
+      return false
+    if ([this.hostname, ...ancestorHostnames].some(host => matchesExcludedHost(host, this.settings.excludedHosts)))
       return false
     return true
   }
 
+  private currentAncestorHostnames(): readonly string[] | null {
+    try {
+      const source = this.frameContext
+      const ctx = typeof source === 'function' ? source() : source ?? readFrameDocumentContext()
+      return frameAncestorHostnames(ctx)
+    }
+    catch {
+      return null
+    }
+  }
+
   private applySettings(next: MagnetSettings): void {
     this.settings = next
+    this.settingsAvailable = true
     this.syncState()
   }
 
@@ -290,14 +312,17 @@ export class MagnetRuntime {
           if (!hit)
             return
 
-          // 事务化点击拦截：必须先成功渲染并挂载浮层，再调用 preventDefault / stopPropagation
-          if (e.detail === 0 || e.detail === 1) {
-            this.closePanel()
-            this.activePanel = this.renderPanel(hit, e, {
-              onFault: (err, fatal) => this.recordFault(err, fatal),
-            })
-            this.consecutiveFaults = 0
+          // 事务化点击拦截：必须先成功渲染并挂载可用的浮层，再调用 preventDefault / stopPropagation
+          this.closePanel()
+          const panel = this.renderPanel(hit, e, {
+            onFault: (err, fatal) => this.recordFault(err, fatal),
+          })
+          if (!panel || !panel.host.isConnected) {
+            panel?.close()
+            return
           }
+          this.activePanel = panel
+          this.consecutiveFaults = 0
 
           if (hit.node instanceof Element) {
             e.preventDefault()
@@ -319,14 +344,14 @@ export class MagnetRuntime {
       natives.windowAddEventListener('pointercancel', clearPointerDown, { capture: true, signal })
       natives.windowAddEventListener('blur', clearPointerDown, { signal })
 
-      // 早期捕获：在 document capture 阶段拦截协议锚点，避免页面冒泡处理器先行触发导航；
-      // 仅在浮层成功挂载后才 preventDefault / stopImmediatePropagation，渲染失败仍放行原生点击。
+      // 早期捕获仅用于需要抢占的第三方子帧；顶层页面沿用原有冒泡阶段路径，保留站点自定义 click 处理器。
+      // 仅在浮层成功挂载且可用后才 preventDefault / 阻断传播，渲染失败或视口过小仍放行原生点击。
       natives.documentAddEventListener('click', (e: Event) => {
         if (e.target instanceof Element && e.target.closest(':is(#magnet-table, #magnet-links) a[href]')) {
           handleClick(e, 'propagation')
           return
         }
-        if (isProtocolAnchorEvent(e))
+        if (!this.isTopFrame && isProtocolAnchorEvent(e))
           handleClick(e, 'immediate')
       }, { capture: true, signal })
 
@@ -368,7 +393,7 @@ export class MagnetRuntime {
   }
 
   private registerMenu(): void {
-    if (!this.isTopFrame || this.destroyed || typeof GM_registerMenuCommand !== 'function')
+    if (!this.isTopFrame || !this.settingsAvailable || this.destroyed || typeof GM_registerMenuCommand !== 'function')
       return
 
     this.unregisterMenu()

@@ -16,6 +16,22 @@ export function is115Site(loc: OriginLocation = location): boolean {
   )
 }
 
+function httpAncestorOrigins(ctx: FrameDocumentContext): string[] {
+  const origins = ctx.ancestorOrigins ?? []
+  if (!origins.length)
+    return []
+  const usable: string[] = []
+  for (const value of origins) {
+    try {
+      const url = new URL(value)
+      if (url.protocol === 'http:' || url.protocol === 'https:')
+        usable.push(value)
+    }
+    catch {}
+  }
+  return usable
+}
+
 function is115UrlLike(value: string): boolean {
   try {
     const url = new URL(value)
@@ -57,8 +73,9 @@ export function readFrameDocumentContext(): FrameDocumentContext {
 export function has115AncestorFrame(ctx: FrameDocumentContext): boolean {
   if (ctx.isTopFrame)
     return false
-  if (ctx.ancestorOrigins?.some(is115UrlLike))
-    return true
+  const origins = httpAncestorOrigins(ctx)
+  if (origins.length > 0)
+    return origins.some(is115UrlLike)
   return Boolean(ctx.referrer && is115UrlLike(ctx.referrer))
 }
 
@@ -66,10 +83,10 @@ export function has115AncestorFrame(ctx: FrameDocumentContext): boolean {
 export function frameAncestorHostnames(ctx: FrameDocumentContext): string[] {
   if (ctx.isTopFrame)
     return []
+  const origins = httpAncestorOrigins(ctx)
+  const sources = origins.length > 0 ? origins : (ctx.referrer ? [ctx.referrer] : [])
   const hosts = new Set<string>()
-  for (const value of [...(ctx.ancestorOrigins ?? []), ctx.referrer ?? '']) {
-    if (!value)
-      continue
+  for (const value of sources) {
     try {
       const url = new URL(value)
       if (url.protocol === 'http:' || url.protocol === 'https:')

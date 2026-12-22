@@ -5,14 +5,19 @@ let activeRuntime: MagnetRuntime | undefined
 
 export function bootstrapOffsiteMagnet(): MagnetRuntime | undefined {
   const frameContext = readFrameDocumentContext()
-  if (!isOffsiteMagnetDocument(location, frameContext))
+  if (!isOffsiteMagnetDocument(location, frameContext)) {
+    activeRuntime?.destroy()
+    activeRuntime = undefined
     return undefined
+  }
 
-  if (activeRuntime)
+  if (activeRuntime) {
+    activeRuntime.start()
     return activeRuntime
+  }
 
   try {
-    const runtime = new MagnetRuntime({ frameContext })
+    const runtime = new MagnetRuntime({ frameContext: readFrameDocumentContext })
     activeRuntime = runtime
     runtime.start()
     return runtime

@@ -25,20 +25,68 @@ vi.mock('$', () => ({
 
 const magnetHref = `magnet:?xt=urn:btih:${'ef'.repeat(20)}`
 
+function createRect(left: number, top: number, width: number, height: number): DOMRect {
+  return {
+    x: left,
+    y: top,
+    left,
+    top,
+    width,
+    height,
+    right: left + width,
+    bottom: top + height,
+    toJSON: () => ({}),
+  } as DOMRect
+}
+
+function createMockRect(element: Element): DOMRect {
+  const width = window.innerWidth
+  const height = window.innerHeight
+  if (element.tagName === 'SECTION') {
+    const contentHeight = width <= 410 ? 205 : 140
+    return createRect(9, 8, Math.min(456, width - 18), Math.min(contentHeight, height - 16))
+  }
+  if (element.tagName === 'BUTTON') {
+    const index = Array.from(element.parentElement?.children ?? []).indexOf(element)
+    if (width <= 410) {
+      const half = (width - 45) / 2
+      const rects = [
+        createRect(20, 80, width - 40, 40),
+        createRect(20, 125, half, 40),
+        createRect(20 + half + 5, 125, half, 40),
+        createRect(20, 170, width - 40, 40),
+      ]
+      return rects[index] ?? createRect(0, 0, 0, 0)
+    }
+    return createRect(20 + index * 95, 80, 88, 40)
+  }
+  return createRect(0, 0, 0, 0)
+}
+
 describe('magnet panel fallback, selectionchange guard, and toast fault isolation', () => {
   let capturedShadow: ShadowRoot | undefined
+  let mountedHost: HTMLElement | null = null
 
   beforeEach(() => {
     gmMocks.setClipboard.mockReset()
     capturedShadow = undefined
+    mountedHost = null
     document.body.replaceChildren()
     nativesModule.resetNativesForTest()
 
     const origAttachShadow = Element.prototype.attachShadow
     vi.spyOn(Element.prototype, 'attachShadow').mockImplementation(function (this: Element, init: ShadowRootInit) {
       const root = origAttachShadow.call(this, init)
+      mountedHost = this as HTMLElement
       capturedShadow = root
       return root
+    })
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return createMockRect(this)
+    })
+    Object.defineProperty(document, 'elementFromPoint', {
+      configurable: true,
+      value: (x: number, y: number) => (x >= 0 && x <= window.innerWidth && y >= 0 && y <= window.innerHeight ? mountedHost : null),
     })
     vi.spyOn(nativesModule, 'isTrustedEvent').mockReturnValue(true)
     vi.spyOn(document, 'hasFocus').mockReturnValue(true)
@@ -52,11 +100,6 @@ describe('magnet panel fallback, selectionchange guard, and toast fault isolatio
   })
 
   function mountPanel(inferred = false) {
-    let mountedHost: HTMLElement | null = null
-    Object.defineProperty(document, 'elementFromPoint', {
-      configurable: true,
-      value: () => mountedHost,
-    })
     nativesModule.resetNativesForTest()
 
     const anchor = document.createElement('a')
@@ -66,7 +109,8 @@ describe('magnet panel fallback, selectionchange guard, and toast fault isolatio
 
     const click = new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 50, clientY: 50, detail: 1 })
     const panel = displayMagnetPanel({ raw: magnetHref, inferred, node: anchor }, click)
-    mountedHost = panel.host
+    if (!panel)
+      throw new Error('expected usable panel')
     return { panel, shadow: capturedShadow! }
   }
 
@@ -92,6 +136,21 @@ describe('magnet panel fallback, selectionchange guard, and toast fault isolatio
     finally {
       inferred.panel.close()
     }
+  })
+
+  it('returns undefined and removes host when clipped action area is not fully usable', () => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(300)
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(150)
+    const anchor = document.createElement('a')
+    anchor.href = magnetHref
+    anchor.textContent = 'Demo'
+    document.body.append(anchor)
+    nativesModule.resetNativesForTest()
+
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 50, clientY: 50, detail: 1 })
+    const panel = displayMagnetPanel({ raw: magnetHref, inferred: false, node: anchor }, click)
+    expect(panel).toBeUndefined()
+    expect(document.documentElement.children).toHaveLength(2)
   })
 
   function clickShadowButton(shadow: ShadowRoot, label: string) {

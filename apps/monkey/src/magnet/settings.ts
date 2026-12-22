@@ -182,15 +182,32 @@ export function normalizeMagnetSettings(raw: unknown): MagnetSettings {
   }
 }
 
-export function readMagnetSettings(): MagnetSettings {
+export interface MagnetSettingsReadResult {
+  ok: boolean
+  settings: MagnetSettings
+}
+
+function failClosedMagnetSettings(): MagnetSettings {
+  return {
+    ...normalizeMagnetSettings(undefined),
+    enabled: false,
+  }
+}
+
+/** 读取设置并返回可用状态；GM 读取异常或缺失时按 fail-closed 返回禁用配置，避免默认接管点击。 */
+export function readMagnetSettingsResult(): MagnetSettingsReadResult {
   try {
     if (typeof GM_getValue !== 'function')
-      return normalizeMagnetSettings(undefined)
-    return normalizeMagnetSettings(GM_getValue(GM_VALUE_KEY.MAGNET_SETTINGS, undefined))
+      return { ok: false, settings: failClosedMagnetSettings() }
+    return { ok: true, settings: normalizeMagnetSettings(GM_getValue(GM_VALUE_KEY.MAGNET_SETTINGS, undefined)) }
   }
   catch {
-    return normalizeMagnetSettings(undefined)
+    return { ok: false, settings: failClosedMagnetSettings() }
   }
+}
+
+export function readMagnetSettings(): MagnetSettings {
+  return readMagnetSettingsResult().settings
 }
 
 export function writeMagnetSettings(next: MagnetSettings): MagnetSettings {
