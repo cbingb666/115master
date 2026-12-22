@@ -6,7 +6,7 @@ import { DEFAULT_JAV_ORIGINS, parseJavBusHtml, parseNfo, parseStashDBMovie } fro
 import { ModalHost } from '@115master/ui'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, effectScope, h, nextTick, shallowRef } from 'vue'
-import { getDriveNfoDetails } from '@/adapters/movieSource'
+import { getDriveNfoDetails, resetHostResilienceState } from '@/adapters/movieSource'
 import { createJavSources, useDataMovieInfo } from '@/pages/video/data/useDataMovieInfo'
 import { DEFAULT_STASHDB_CONFIG } from '@/preferences/stashDB'
 import { readThePornDB, saveThePornDB } from '@/preferences/thePornDB'
@@ -161,6 +161,7 @@ afterEach(() => {
   mocks.thePornDBClient.mockReset()
   userSettings.saveStashDB(config, DEFAULT_STASHDB_CONFIG)
   saveThePornDB(readThePornDB()!, { apiKey: '' })
+  resetHostResilienceState()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
 })

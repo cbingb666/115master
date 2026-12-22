@@ -306,7 +306,12 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
       signal: controller.signal,
     })
     expect(videoPage.items).toHaveLength(2)
-    expect(videoPage.items[0]!.ext).toEqual({ pickCode: 'pc_301', durationSec: 5400, vdi: 5 })
+    expect(videoPage.items[0]!.ext).toEqual({
+      pickCode: 'pc_301',
+      durationSec: 5400,
+      vdi: 5,
+      ptimeMs: nowMs,
+    })
     expect(videoPage.nextCursor).toBe('nfo:0')
 
     const nfoPage = await source.listEntries({
@@ -364,5 +369,206 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     expect(bytes).toBeInstanceOf(Uint8Array)
     expect(bytes?.byteLength).toBe(7)
     fetchSpy.mockRestore()
+  })
+
+  it('aligns listDelta watermark with user_ptime (raw.t), skips zero timestamps across pages, and dedupes multi-level ancestor folders', async () => {
+    const nowMs = 1_800_000_000_000
+    const watermarkMs = nowMs - 120_000
+    /** 第 1 页：页末是 t=0 的异常文件，不能触发提前终止；且第 1 条 t 较新但 tu 较旧，不能被 tu 误判提前停止 */
+    const page1 = [
+      { ...makeFileItem('401', '最新影片.2026.mkv', '100', Math.floor(nowMs / 1000)), tu: Math.floor((watermarkMs - 500_000) / 1000) },
+      { ...makeFileItem('402', '页末零时间戳.2026.mkv', '100', 0), tu: Math.floor(nowMs / 1000) },
+    ]
+    /** 第 2 页：包含新文件 403 与旧文件 404（tu 被改名刷新但 t 仍在水位线前），应由 404 的 raw.t 触发终止 */
+    const page2 = [
+      { ...makeFileItem('403', '第二页新片.2026.mkv', '100', Math.floor((nowMs - 30_000) / 1000)), tu: Math.floor((nowMs - 30_000) / 1000) },
+      { ...makeFileItem('404', '旧文件改名.2019.mkv', '100', Math.floor((watermarkMs - 300_000) / 1000)), tu: Math.floor(nowMs / 1000) },
+    ]
+    const mockDrive = {
+      file: {
+        getFiles: vi.fn(async (params: { offset?: number }) => {
+          const offset = params.offset ?? 0
+          return {
+            state: true,
+            count: 4,
+            data: offset === 0 ? page1 : page2,
+          }
+        }),
+        searchFiles: vi.fn(async () => ({ state: true, count: 0, data: [] })),
+        getFileInfo: vi.fn(async ({ cid }: { cid: string }) => {
+          if (cid === 'gp') {
+            return {
+              state: true,
+              data: { file_id: 'gp', file_name: '电影总库', parent_id: '0', availability_state: 0, file_category: 0, paths: [{ file_id: 0, file_name: '根目录' }] },
+            }
+          }
+          if (cid === 'grandchild') {
+            return {
+              state: true,
+              data: {
+                file_id: 'grandchild',
+                file_name: '科幻4K',
+                parent_id: 'parent',
+                availability_state: 0,
+                file_category: 0,
+                paths: [
+                  { file_id: 0, file_name: '根目录' },
+                  { file_id: 'gp', file_name: '电影总库' },
+                  { file_id: 'parent', file_name: '科幻' },
+                ],
+              },
+            }
+          }
+          return {
+            state: true,
+            data: { file_id: cid, file_name: `Folder-${cid}`, parent_id: '0', availability_state: 0, file_category: 0, paths: [] },
+          }
+        }),
+      },
+      video: { getFileDownloadUrl: vi.fn() },
+    } as unknown as Drive115
+
+    const source = createDrive115FileSource(mockDrive, '999', { now: () => nowMs })
+    const cursor = encodeDrive115DeltaCursor(watermarkMs, nowMs)
+    const first = await source.listDelta!({
+      cursor,
+      scopeId: 'all',
+      rootNativeId: '0',
+      signal: new AbortController().signal,
+    })
+    // 第 1 页页末 t=0 不触发截断，必须继续翻页
+    expect(first.events.map(e => e.nativeId)).toEqual(['401'])
+    expect(first.hasMore).toBe(true)
+
+    const second = await source.listDelta!({
+      cursor: first.nextCursor,
+      scopeId: 'all',
+      rootNativeId: '0',
+      signal: new AbortController().signal,
+    })
+    // 第 2 页收集 403，404 虽然 tu 新但 t 在水位线前，正确触发终止
+    expect(second.events.map(e => e.nativeId)).toEqual(['403'])
+    expect(second.hasMore).toBe(false)
+
+    /** 祖父 + 孙目录去重：grandchild 的 paths 包含 gp，应自动被剔除仅保留 gp */
+    const validated = await source.validateAndDedupeFolders({
+      mode: 'folders',
+      folders: [
+        { cid: 'grandchild', name: '科幻4K' },
+        { cid: 'gp', name: '电影总库' },
+      ],
+    }, new AbortController().signal)
+    expect(validated).toEqual(['gp'])
+  })
+
+  it('wakes accountWaiters on logout, resets totalKnown on cleared, and filters notifyOfflineCompleted by folder scope', async () => {
+    const { useGallerySettings } = await import('@/gallery/preferences')
+    const { useMediaLibraryStore } = await import('../store')
+    const { drive115 } = await import('@/utils/drive115Instance')
+    const gallerySettings = useGallerySettings()
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    await store.enable()
+
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+    expect(store.snapshot.totalKnown).toBe(true)
+
+    // 切到 folders 模式（仅选中目录 100），通知无关目录 999 时不应触发网盘拉取
+    await store.updateScope({ mode: 'folders', folders: [{ cid: '100', name: '电影' }] })
+    const getFilesSpy = vi.mocked(drive115.file.getFiles)
+    getFilesSpy.mockClear()
+    const ignored = await store.notifyOfflineCompleted({ dirId: '999' })
+    expect(ignored).toBe(0)
+    expect(getFilesSpy).not.toHaveBeenCalled()
+
+    // 通知范围内目录 100 时触发增量刷新
+    await store.notifyOfflineCompleted({ dirId: '100' })
+    expect(getFilesSpy).toHaveBeenCalled()
+
+    // 清空影库后 totalKnown 必须复位为 false，不残留历史已扫描态
+    await store.clearLibraryData()
+    expect(store.snapshot.totalKnown).toBe(false)
+    expect(store.recentMatched).toEqual([])
+
+    // 退出登录（uid 变空）时 whenReady() 不应卡死等待
+    gallerySettings.permission.uid = undefined
+    await expect(store.whenReady()).resolves.toBeUndefined()
+    expect(store.snapshot.uid).toBe('')
+  })
+
+  it('debounces burst BroadcastChannel updates and resets totalKnown + recentMatched on remote cleared broadcast', async () => {
+    const channelListeners = new Map<string, Set<(event: { data: unknown }) => void>>()
+    class FakeBroadcastChannel {
+      name: string
+      constructor(name: string) {
+        this.name = name
+        if (!channelListeners.has(name))
+          channelListeners.set(name, new Set())
+      }
+
+      addEventListener(type: string, listener: (event: { data: unknown }) => void) {
+        if (type === 'message')
+          channelListeners.get(this.name)?.add(listener)
+      }
+
+      removeEventListener(type: string, listener: (event: { data: unknown }) => void) {
+        if (type === 'message')
+          channelListeners.get(this.name)?.delete(listener)
+      }
+
+      postMessage(data: unknown) {
+        for (const listener of channelListeners.get(this.name) ?? [])
+          listener({ data })
+      }
+
+      close() {}
+    }
+
+    vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel)
+    try {
+      const { useMediaLibraryStore } = await import('../store')
+      const store = useMediaLibraryStore()
+      await store.whenReady()
+      await store.enable()
+      await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+      expect(store.snapshot.totalKnown).toBe(true)
+
+      const libraryStore = testCtx.libraryStores.get('115master_media_library_1001')!
+      const getCountsSpy = vi.spyOn(libraryStore, 'getCounts')
+      getCountsSpy.mockClear()
+
+      vi.useFakeTimers()
+      const remoteChannel = new FakeBroadcastChannel('115master-media-library-1001')
+      // 突发 5 条来自其他标签页的 record-updated 广播 -> 120ms 内仅防抖合并刷新 1 次
+      for (let i = 0; i < 5; i++) {
+        remoteChannel.postMessage({
+          uid: '1001',
+          senderId: 'remote-tab',
+          type: 'record-updated',
+          fileUid: '115:1001::200',
+        })
+      }
+      expect(getCountsSpy).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(130)
+      expect(getCountsSpy).toHaveBeenCalledTimes(1)
+
+      // 模拟其他标签页清空影库并发出 cleared 广播 -> 防抖刷新后清空 recentMatched 且复位 totalKnown
+      await libraryStore.resetDerivedState({ keepManualOverrides: false })
+      remoteChannel.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'cleared' })
+      expect(store.recentMatched).toEqual([])
+      await vi.advanceTimersByTimeAsync(130)
+      expect(store.snapshot.counts.totalFiles).toBe(0)
+      expect(store.snapshot.totalKnown).toBe(false)
+      expect(store.recentMatched).toEqual([])
+
+      // 模拟其他标签页更新策略并发出 policy-updated 广播 -> 同步刷新不报错
+      remoteChannel.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'policy-updated' })
+      await vi.advanceTimersByTimeAsync(130)
+      expect(store.snapshot.totalKnown).toBe(false)
+    }
+    finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
   })
 })

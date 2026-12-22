@@ -17,6 +17,7 @@ export {
   hostRateLimiter,
   hostScraperEngine,
   monkeyMovieConfigPort,
+  resetHostResilienceState,
   watchHostJavOrigins,
 } from './service'
 export {

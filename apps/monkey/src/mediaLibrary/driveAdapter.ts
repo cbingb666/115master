@@ -33,6 +33,8 @@ export interface Drive115EntryExt {
   pickCode?: string
   durationSec?: number
   vdi?: number
+  /** 115 `user_ptime`（毫秒），与 `o: 'user_ptime'` 倒序增量水位线严格同源 */
+  ptimeMs?: number
 }
 
 export class Drive115SourceError extends Error {
@@ -98,6 +100,7 @@ export function extractDrive115Ext(entry: Pick<IndexedEntry, 'ext'>): Drive115En
     ...(typeof raw.pickCode === 'string' ? { pickCode: raw.pickCode } : {}),
     ...(typeof raw.durationSec === 'number' && Number.isFinite(raw.durationSec) ? { durationSec: raw.durationSec } : {}),
     ...(typeof raw.vdi === 'number' && Number.isFinite(raw.vdi) ? { vdi: raw.vdi } : {}),
+    ...(typeof raw.ptimeMs === 'number' && Number.isFinite(raw.ptimeMs) && raw.ptimeMs > 0 ? { ptimeMs: raw.ptimeMs } : {}),
   }
 }
 
@@ -110,15 +113,18 @@ export function filesItemToSourceEntryInput(item: Share.Entity.FilesItem): Sourc
       ? 'video'
       : classifyEntryKind(name)
 
+  const ptimeMs = toTimestampMs(item.t)
+  const utimeMs = toTimestampMs(item.tu)
   const ext: Drive115EntryExt | undefined = isDirectory
     ? undefined
     : {
         ...(item.pc ? { pickCode: item.pc } : {}),
         ...(typeof item.play_long === 'number' && item.play_long > 0 ? { durationSec: item.play_long } : {}),
         ...(typeof item.vdi === 'number' ? { vdi: item.vdi } : {}),
+        ...(ptimeMs > 0 ? { ptimeMs } : {}),
       }
 
-  const modifiedAtMs = Math.max(toTimestampMs(item.t), toTimestampMs(item.tu))
+  const modifiedAtMs = Math.max(ptimeMs, utimeMs)
   return {
     nativeId: getFilesItemId(item),
     parentNativeId: getFilesItemParent(item) || '0',
@@ -480,21 +486,25 @@ export function createDrive115FileSource(
     const rawItems = response.data ?? []
     let maxSeenMs = parsed.maxSeenMs ?? parsed.maxTimeMs
     const events: FileSourceDeltaEvent[] = []
-    let lastItemTimeMs = Number.POSITIVE_INFINITY
+    let lastValidPtimeMs: number | undefined
 
     for (const raw of rawItems) {
       if (raw.fc !== 1)
         continue
       const entry = filesItemToSourceEntryInput(raw)
-      lastItemTimeMs = entry.modifiedAtMs
-      if (entry.modifiedAtMs > maxSeenMs)
-        maxSeenMs = entry.modifiedAtMs
-      if (entry.modifiedAtMs >= watermarkMs) {
-        events.push({
-          type: 'upsert',
-          nativeId: entry.nativeId,
-          entry,
-        })
+      /** 提前终止与水位线推进严格与排序字段 o='user_ptime'（raw.t）对齐，跳过 0 时间戳防止误截断，不与 tu 混比 */
+      const ptimeMs = toTimestampMs(raw.t)
+      if (ptimeMs > 0) {
+        lastValidPtimeMs = ptimeMs
+        if (ptimeMs > maxSeenMs)
+          maxSeenMs = ptimeMs
+        if (ptimeMs >= watermarkMs) {
+          events.push({
+            type: 'upsert',
+            nativeId: entry.nativeId,
+            entry,
+          })
+        }
       }
     }
 
@@ -502,7 +512,8 @@ export function createDrive115FileSource(
       ? response.count
       : undefined
     const nextOffset = offset + rawItems.length
-    const hitWatermark = rawItems.length === 0 || lastItemTimeMs < watermarkMs
+    const hitWatermark = rawItems.length === 0
+      || (lastValidPtimeMs !== undefined && lastValidPtimeMs < watermarkMs)
     const exhausted = hitWatermark
       || (totalCount !== undefined && nextOffset >= totalCount)
       || (totalCount === undefined && rawItems.length < DRIVE115_PAGE_LIMIT)
@@ -570,22 +581,33 @@ export function createDrive115FileSource(
 
   async function getFolderInfo(cid: string, signal: AbortSignal): Promise<DriveFolderInfo | undefined> {
     if (!cid || cid === '0') {
-      return { cid: '0', name: '全部文件', parentId: '0', parentNames: [], available: true }
+      return { cid: '0', name: '全部文件', parentId: '0', ancestorIds: [], parentNames: [], available: true }
     }
     const response = await drive.file.getFileInfo({ cid }, signal)
     if (!response?.state || !response.data)
       return { cid, name: cid, available: false }
     const data = response.data
+    const resolvedCid = String(data.file_id || cid)
     const available = data.availability_state !== 1 && data.file_category === 0
     const paths = Array.isArray(data.paths) ? data.paths : []
     const parentNames = [...paths]
       .reverse()
       .map(node => node.file_name)
       .filter((name): name is string => Boolean(name && name !== '全部文件'))
+    const ancestorSet = new Set<string>()
+    for (const node of paths) {
+      const nodeId = node?.file_id !== undefined && node?.file_id !== null ? String(node.file_id).trim() : ''
+      if (nodeId && nodeId !== '0' && nodeId !== resolvedCid)
+        ancestorSet.add(nodeId)
+    }
+    const parentId = data.parent_id ? String(data.parent_id).trim() : undefined
+    if (parentId && parentId !== '0' && parentId !== resolvedCid)
+      ancestorSet.add(parentId)
     return {
-      cid: String(data.file_id || cid),
+      cid: resolvedCid,
       name: data.file_name || cid,
-      parentId: data.parent_id ? String(data.parent_id) : undefined,
+      parentId,
+      ancestorIds: [...ancestorSet],
       parentNames,
       available,
     }
@@ -634,6 +656,8 @@ export function createDrive115FileSource(
         const set = new Set<string>()
         if (info.parentId)
           set.add(info.parentId)
+        for (const ancestorId of info.ancestorIds ?? [])
+          set.add(ancestorId)
         ancestorsByCid.set(cid, set)
       }
       catch (error) {

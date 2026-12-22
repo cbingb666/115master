@@ -41,6 +41,7 @@ import {
   createDrive115Capabilities,
   createDrive115FileSource,
   encodeDrive115DeltaCursor,
+  extractDrive115Ext,
 } from './driveAdapter'
 import { normalizeLibraryScope } from './types'
 
@@ -167,6 +168,11 @@ interface AccountRuntime {
   libraryEngine: MediaLibraryEngine
   coordinator: BrowserMediaLibraryCoordinator
   readyPromise: Promise<void>
+  wasLeader: boolean
+  initialOpenSyncTriggered: boolean
+  broadcastRefreshTimer?: ReturnType<typeof setTimeout>
+  pendingBroadcastCleared: boolean
+  pendingBroadcastPolicy: boolean
   activeSyncController?: AbortController
   unsubscribeSnapshot?: () => void
   unsubscribeRecord?: () => void
@@ -226,7 +232,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       scope: active.scope,
       indexPhase: error ? 'error' : active.indexPhase,
       syncing,
-      totalKnown: active.totalKnown || baseRest.totalKnown || baseRest.counts.totalFiles > 0,
+      totalKnown: active.totalKnown || baseRest.counts.totalFiles > 0,
       hasPendingWork: syncing || baseRest.hasPendingWork,
       ...(lastSyncAtMs !== undefined ? { lastSyncAtMs, lastSyncAt: lastSyncAtMs } : {}),
       ...(error ? { error } : {}),
@@ -275,6 +281,10 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       return
     const prev = runtime
     runtime = null
+    if (prev.broadcastRefreshTimer !== undefined) {
+      clearTimeout(prev.broadcastRefreshTimer)
+      prev.broadcastRefreshTimer = undefined
+    }
     abortActiveSync(prev)
     prev.unsubscribeSnapshot?.()
     prev.unsubscribeRecord?.()
@@ -314,12 +324,15 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
 
   async function persistDeltaCursorAfterFullSync(active: AccountRuntime, scopeIds: readonly string[], nowMs: number) {
     const entries = await active.fileIndexStore.listEntriesBySource(active.sourceId)
-    let maxModifiedAtMs = 0
+    let maxPtimeMs = 0
     for (const entry of entries) {
-      if (entry.kind === 'video' && entry.modifiedAtMs > maxModifiedAtMs)
-        maxModifiedAtMs = entry.modifiedAtMs
+      if (entry.kind !== 'video')
+        continue
+      const ptimeMs = extractDrive115Ext(entry).ptimeMs ?? entry.modifiedAtMs
+      if (ptimeMs > maxPtimeMs)
+        maxPtimeMs = ptimeMs
     }
-    const deltaCursor = encodeDrive115DeltaCursor(maxModifiedAtMs, nowMs)
+    const deltaCursor = encodeDrive115DeltaCursor(maxPtimeMs, nowMs)
     const states = await active.fileIndexStore.listScopeStates(active.sourceId)
     const scopeIdSet = new Set(scopeIds)
     for (const state of states) {
@@ -425,6 +438,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       snapshot.value = createEmptySnapshot('')
       panelOpen.value = false
       panelView.value = 'home'
+      // 退出登录时立即唤醒等待账号就绪的调用方，避免白等超时
+      notifyAccountWaiters()
       return
     }
 
@@ -473,6 +488,10 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       libraryEngine,
       coordinator,
       readyPromise,
+      wasLeader: false,
+      initialOpenSyncTriggered: false,
+      pendingBroadcastCleared: false,
+      pendingBroadcastPolicy: false,
     }
     runtime = nextRuntime
     notifyAccountWaiters()
@@ -480,7 +499,13 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     publishSnapshot(nextRuntime, libraryEngine.getSnapshot())
 
     nextRuntime.unsubscribeSnapshot = libraryEngine.subscribe((next) => {
+      const becameLeader = !nextRuntime.wasLeader && next.isLeader
+      nextRuntime.wasLeader = next.isLeader
       publishSnapshot(nextRuntime, next)
+      if (becameLeader && next.enabled && !nextRuntime.initialOpenSyncTriggered) {
+        nextRuntime.initialOpenSyncTriggered = true
+        void triggerIncrementalSync({ reason: 'open' })
+      }
     })
 
     nextRuntime.unsubscribeRecord = libraryEngine.onRecordUpdated((event) => {
@@ -498,6 +523,43 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       })
     })
 
+    function scheduleFollowerBroadcastRefresh(active: AccountRuntime) {
+      if (active.broadcastRefreshTimer !== undefined)
+        return
+      active.broadcastRefreshTimer = setTimeout(() => {
+        active.broadcastRefreshTimer = undefined
+        if (runtime !== active)
+          return
+        const cleared = active.pendingBroadcastCleared
+        const policyUpdated = active.pendingBroadcastPolicy
+        active.pendingBroadcastCleared = false
+        active.pendingBroadcastPolicy = false
+        void (async () => {
+          let snap = await active.libraryEngine.init()
+          if (runtime !== active)
+            return
+          if (policyUpdated) {
+            await active.libraryEngine.updateSourcePolicy(buildCurrentPolicy())
+            if (runtime !== active)
+              return
+            snap = active.libraryEngine.getSnapshot()
+          }
+          if (cleared) {
+            active.totalKnown = false
+            recentMatched.value = []
+          }
+          else if (snap.counts.totalFiles > 0) {
+            active.totalKnown = true
+          }
+          publishSnapshot(active, snap)
+          if (snap.enabled && !cleared)
+            recentMatched.value = await active.libraryEngine.getRecentMatched(3, active.sourceId)
+          else if (!snap.enabled || cleared)
+            recentMatched.value = []
+        })().catch(() => {})
+      }, 120)
+    }
+
     nextRuntime.unsubscribeBroadcast = coordinator.subscribe((message) => {
       if (runtime !== nextRuntime)
         return
@@ -512,8 +574,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
             mediaKey: message.mediaKey,
           })
         }
-        void libraryEngine.init().then(snap => publishSnapshot(nextRuntime, snap)).catch(() => {})
-        scheduleRecentMatchedRefresh()
+        scheduleFollowerBroadcastRefresh(nextRuntime)
         return
       }
       nextRuntime.scope = readStoredScope(uid)
@@ -522,29 +583,31 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         nextRuntime.lastSyncAtMs = undefined
         nextRuntime.hostError = undefined
         nextRuntime.indexPhase = 'idle'
+        nextRuntime.pendingBroadcastCleared = true
         recentMatched.value = []
       }
-      void libraryEngine.init().then(async (snap) => {
-        if (runtime !== nextRuntime)
-          return
-        publishSnapshot(nextRuntime, snap)
-        if (snap.enabled)
-          recentMatched.value = await libraryEngine.getRecentMatched(3, sourceId)
-      }).catch(() => {})
+      else if (message.type === 'policy-updated') {
+        nextRuntime.pendingBroadcastPolicy = true
+      }
+      scheduleFollowerBroadcastRefresh(nextRuntime)
     })
 
     void libraryEngine.init().then(async (initial) => {
       if (runtime !== nextRuntime)
         return
       writeStoredEnabledHint(uid, initial.enabled)
+      nextRuntime.wasLeader = initial.isLeader
       if (initial.counts.totalFiles > 0)
         nextRuntime.totalKnown = true
       publishSnapshot(nextRuntime, initial)
       resolveReady()
       if (initial.enabled) {
         recentMatched.value = await libraryEngine.getRecentMatched(3, sourceId)
-        // 已有启用态时静默拉取最新索引增量，确保挂载即与双库收敛
-        void triggerIncrementalSync({ reason: 'open' })
+        // 仅 leader 标签页在挂载时执行增量同步，避免非 leader 标签页提前调用网盘校验接口
+        if (initial.isLeader && !nextRuntime.initialOpenSyncTriggered) {
+          nextRuntime.initialOpenSyncTriggered = true
+          void triggerIncrementalSync({ reason: 'open' })
+        }
       }
     }).catch(() => {
       resolveReady()
@@ -577,6 +640,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
 
   onScopeDispose(() => {
     teardownRuntime()
+    notifyAccountWaiters()
     externalRecordListeners.clear()
   })
 
@@ -748,6 +812,21 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     const active = runtime
     const controller = new AbortController()
     try {
+      // 选定目录模式下按已选范围过滤，仅扫描落在已选目录或其子目录中的离线落盘目录
+      if (active.scope.mode === 'folders' && active.scope.folders.length > 0) {
+        const selectedIds = new Set(active.scope.folders.map(folder => folder.cid))
+        if (!selectedIds.has(dirId)) {
+          const info = await active.driveSource.getFolderInfo(dirId, controller.signal)
+          if (!info || !info.available)
+            return 0
+          const inSelectedScope = selectedIds.has(info.cid)
+            || Boolean(info.parentId && selectedIds.has(info.parentId))
+            || Boolean(info.ancestorIds?.some(id => selectedIds.has(id)))
+          if (!inSelectedScope)
+            return 0
+        }
+      }
+
       const summary = await active.fileIndexEngine.syncFull({
         id: `offline:${dirId}`,
         sourceId: active.sourceId,
@@ -757,6 +836,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       }, { signal: controller.signal })
       await active.libraryEngine.syncFromIndex(active.sourceId, { signal: controller.signal })
       publishSnapshot(active)
+      active.coordinator.broadcast({ type: 'state-changed' })
       return summary.added
     }
     catch {

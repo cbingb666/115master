@@ -242,6 +242,7 @@ vi.mock('../data/useDataFileInfo', async () => {
 
 const { default: VideoPage } = await import('../VideoPage')
 const { clearVideoSourceRequests } = await import('../data/videoSourceRequests')
+const { resetHostResilienceState } = await import('@/adapters/movieSource')
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -306,6 +307,7 @@ afterEach(() => {
   saveThePornDB(thePornDBConfig, { apiKey: '' })
   userSettings.saveJavOrigin('JavDB', DEFAULT_JAV_ORIGINS.JavDB)
   userSettings.saveJavOrigin('JavBus', DEFAULT_JAV_ORIGINS.JavBus)
+  resetHostResilienceState()
   localStorage.clear()
   vi.useRealTimers()
 })
@@ -713,6 +715,7 @@ describe('video page movie info preference gating', () => {
     expect(mocks.javBusGetInfo).toHaveBeenCalledExactlyOnceWith('ABC-123')
     expect(root.querySelector('[data-movie-info-panel]')).not.toBeNull()
 
+    resetHostResilienceState()
     stateHolder.pickCodeRef.value = 'pc-b'
     await vi.waitFor(() => expect(mocks.javDBGetInfo).toHaveBeenLastCalledWith('DEF-456'))
 
@@ -734,6 +737,7 @@ describe('video page movie info preference gating', () => {
     expect(mocks.list).toHaveBeenCalledTimes(3)
     expect(mocks.list).toHaveBeenLastCalledWith(expect.objectContaining({ cid: '42' }), expect.any(AbortSignal))
 
+    resetHostResilienceState()
     const reqAfterOff = deferred<MovieSourceResult | undefined>()
     mocks.javDBGetInfo.mockReturnValueOnce(reqAfterOff.promise)
     stateHolder.pickCodeRef.value = 'pc-a'

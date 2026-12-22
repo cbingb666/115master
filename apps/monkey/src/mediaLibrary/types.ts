@@ -26,6 +26,7 @@ export interface DriveFolderInfo {
   cid: string
   name: string
   parentId?: string
+  ancestorIds?: string[]
   parentNames?: string[]
   available: boolean
 }

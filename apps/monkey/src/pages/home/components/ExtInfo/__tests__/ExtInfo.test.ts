@@ -4,6 +4,7 @@ import type { MovieSourceResult } from '@115master/movie-source'
 import { ScraperError } from '@115master/movie-source'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h } from 'vue'
+import { resetHostResilienceState } from '@/adapters/movieSource'
 import { key, policy } from '@/gallery/preferences/order'
 import { clearHistoryAccount } from '@/pages/video/data/historyAccount'
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
@@ -79,6 +80,7 @@ afterEach(() => {
   localStorage.clear()
   userSettings.saveJavOrigin('JavDB', DEFAULT_JAV_ORIGINS.JavDB)
   userSettings.saveJavOrigin('JavBus', DEFAULT_JAV_ORIGINS.JavBus)
+  resetHostResilienceState()
 })
 
 describe('official ExtInfo lookup sources', () => {
