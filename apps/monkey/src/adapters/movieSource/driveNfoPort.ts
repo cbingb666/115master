@@ -26,7 +26,7 @@ export function toDriveNfoFile(item: Share.Entity.FileItem): DriveNfoFile {
     size: Number(item.s),
     sha: item.sha,
     updatedAt: item.tu,
-    pickCode: item.pc,
+    assetId: item.pc,
     thumbnailUrl: item.u,
     raw: item,
   }

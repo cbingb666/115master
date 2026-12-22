@@ -26,6 +26,7 @@ import {
   normalizeStashDBEndpoint,
   reorderCategoryEnabledSources,
   resolveSourceImageOrigins,
+  shouldSkipSourceForTitle,
   STASHDB_CDN_ORIGIN,
   THE_PORN_DB_IMAGE_ORIGINS,
   TMDB_IMAGE_ORIGIN,
@@ -63,6 +64,12 @@ describe('registry', () => {
     expect(getMovieSourceMeta('TMDB').defaultEnabledInGallery).toBe(false)
     expect(getMovieSourceMeta('StashDB').defaultEnabledInGallery).toBe(false)
     expect(getMovieSourceMeta('ThePornDB').defaultEnabledInGallery).toBe(false)
+    expect(getMovieSourceMeta('Douban').backgroundMinIntervalMs).toBe(2_500)
+    expect(getMovieSourceMeta('Douban').tripOnHttpStatuses).toEqual([403, 418, 429, 302])
+    expect(getMovieSourceMeta('AniList').skipPureCjkTitle).toBe(true)
+    expect(shouldSkipSourceForTitle('AniList', '葬送的芙莉莲')).toBe(true)
+    expect(shouldSkipSourceForTitle('AniList', '葬送的芙莉莲', 'Sousou no Frieren')).toBe(false)
+    expect(shouldSkipSourceForTitle('Bangumi', '葬送的芙莉莲')).toBe(false)
     expect(isMovieSourceId('Douban')).toBe(true)
     expect(isMovieSourceId('Unknown')).toBe(false)
   })

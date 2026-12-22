@@ -103,7 +103,7 @@ export function createMonkeyScrapePort(): LibraryScrapePort {
           parentDirNames: req.parentDirNames,
           identity: effectiveIdentity,
           size: file.sizeBytes,
-          pickCode: file.pickCode,
+          fileKey: file.pickCode,
           duration: file.videoDurationSec,
         },
         {

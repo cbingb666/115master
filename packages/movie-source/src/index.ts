@@ -5,6 +5,7 @@
  * 全部数据源统一输出标准 NFO 字段模型（NfoMovie）。
  */
 
+export { createMemoryKeyValueCache } from './cache/memory.ts'
 export {
   EPISODE_PATTERN,
   extractEpisodeInfo,
@@ -61,7 +62,15 @@ export type {
 export type {
   ArtworkHandle,
   HtmlDocumentParser,
+  HttpRequestOptions,
+  HttpTransport,
+  KeyValueCache,
+  KeyValueCacheEntry,
+  KeyValueCacheFetchOptions,
+  KeyValueCacheGetEntryOptions,
+  KeyValueCacheSetOptions,
   MediaIdentity,
+  MemoryKeyValueCacheOptions,
   MovieSourceArtwork,
   MovieSourceAuthType,
   MovieSourceCapability,
@@ -164,7 +173,7 @@ export type {
 
 export { createAniListClient, findAniListAnime } from './providers/anilist/client.ts'
 export type { AniListClientOptions, AniListRateLimitInfo } from './providers/anilist/client.ts'
-export { createBangumiClient, findBangumiMedia } from './providers/bangumi/client.ts'
+export { createBangumiClient, DEFAULT_BANGUMI_USER_AGENT, findBangumiMedia } from './providers/bangumi/client.ts'
 export type { BangumiClientOptions } from './providers/bangumi/client.ts'
 export { createDoubanClient, findDoubanMedia } from './providers/douban/client.ts'
 export type { DoubanClientOptions } from './providers/douban/client.ts'
@@ -276,6 +285,7 @@ export {
   reorderCategoryEnabledSources,
   resolveSourceImageOrigins,
   SCRAPABLE_MEDIA_CATEGORIES,
+  shouldSkipSourceForTitle,
   STASHDB_CDN_ORIGIN,
   THE_PORN_DB_API_ORIGIN,
   THE_PORN_DB_IMAGE_ORIGINS,
@@ -294,3 +304,13 @@ export type {
   MovieSourceRegistryEntry,
   ScrapableMediaCategory,
 } from './registry/index.ts'
+export { createScraperEngine } from './service/scraperEngine.ts'
+export type {
+  ScrapeInput,
+  ScrapeLocalNfoHelpers,
+  ScrapeOneRequest,
+  ScrapeOutcome,
+  ScrapePolicy,
+  ScraperEngine,
+  ScraperEngineOptions,
+} from './service/scraperEngine.ts'

@@ -70,7 +70,8 @@ export interface MoviePermissionPort {
 }
 
 export interface MovieOshashTarget {
-  pickCode: string
+  /** 宿主提供的通用文件标识（与具体存储平台解耦） */
+  fileKey: string
   size: number
 }
 

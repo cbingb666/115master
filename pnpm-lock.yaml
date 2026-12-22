@@ -480,9 +480,6 @@ importers:
       '@115master/movie-code':
         specifier: workspace:*
         version: link:../movie-code
-      '@115master/shared':
-        specifier: workspace:*
-        version: link:../shared
       blueimp-md5:
         specifier: ^2.19.0
         version: 2.19.0

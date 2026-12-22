@@ -10,7 +10,7 @@ import {
 import { isYearCompatible, scoreTitleMatch, toProviderHttpError } from '../matching.ts'
 import { filterTrustedImageOriginUrl } from '../shared.ts'
 
-const BANGUMI_USER_AGENT = '115Master/1.0 (https://github.com/cbingb666/115master)'
+export const DEFAULT_BANGUMI_USER_AGENT = 'MovieSourceScraper/1.0'
 
 const subjectSchema = z.object({
   id: z.number().int().positive(),
@@ -128,7 +128,7 @@ export async function findBangumiMedia(
     headers: {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
-      'User-Agent': options.userAgent ?? BANGUMI_USER_AGENT,
+      'User-Agent': options.userAgent ?? DEFAULT_BANGUMI_USER_AGENT,
     },
     body: JSON.stringify({
       keyword,

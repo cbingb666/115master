@@ -1,6 +1,7 @@
 import type { MovieSourceId } from '../model/types.ts'
 import type { SourceRateLimitPolicy } from './sourcePool.ts'
 import { isScraperError } from '../model/errors.ts'
+import { getMovieSourceMeta } from '../registry/index.ts'
 import { SOURCE_RATE_LIMIT_POLICIES } from './sourcePool.ts'
 
 export type CircuitState = 'closed' | 'open' | 'half_open'
@@ -55,8 +56,12 @@ export interface SourceCircuitBreaker {
 function getHttpStatus(error: unknown): number | undefined {
   if (isScraperError(error))
     return error.httpStatus
-  if (error && typeof error === 'object' && 'status' in error && typeof error.status === 'number')
-    return error.status
+  if (error && typeof error === 'object') {
+    if ('httpStatus' in error && typeof error.httpStatus === 'number')
+      return error.httpStatus
+    if ('status' in error && typeof error.status === 'number')
+      return error.status
+  }
   return undefined
 }
 
@@ -72,9 +77,7 @@ function isImmediateTripError(sourceId: MovieSourceId, error: unknown): boolean 
   if (error && typeof error === 'object' && 'kind' in error && error.kind === 'verification')
     return true
   const status = getHttpStatus(error)
-  if (status === 429 || status === 418)
-    return true
-  if (status === 403 && (sourceId === 'Douban' || sourceId === 'JavBus' || sourceId === 'JavDB' || sourceId === 'JustWatch'))
+  if (status !== undefined && getMovieSourceMeta(sourceId).tripOnHttpStatuses.includes(status))
     return true
   return false
 }

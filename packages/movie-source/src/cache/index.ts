@@ -5,6 +5,7 @@ export {
   GFRIENDS_CACHE_KEY,
   MOVIE_CACHE_NAMESPACE,
 } from './keys.ts'
+export { createMemoryKeyValueCache } from './memory.ts'
 export {
   createCachedMovieLookup,
   DEFAULT_MOVIE_CACHE_TTL_MS,

@@ -1,5 +1,4 @@
-import type { DataCache } from '@115master/shared'
-import type { MovieSourceResult, TmdbQuery } from '../model/types.ts'
+import type { KeyValueCache, MovieSourceResult, TmdbQuery } from '../model/types.ts'
 import type { MovieSourceProvider, ProviderLookupOptions, ProviderLookupQuery } from '../providers/types.ts'
 import { isScraperError } from '../model/errors.ts'
 import { getMovieAvNumber } from '../model/nfo.ts'
@@ -9,8 +8,8 @@ export const DEFAULT_MOVIE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 export const DEFAULT_MOVIE_NEGATIVE_TTL_MS = 10 * 60 * 1000
 
 export interface WithMovieCacheOptions {
-  /** 统一数据缓存（持久化 DataCache 或纯内存 MemoryDataCache） */
-  cache: DataCache
+  /** 统一键值缓存（宿主持久化缓存或包内 createMemoryKeyValueCache） */
+  cache: KeyValueCache
   /** 缓存命名空间，默认 'movie' */
   namespace?: string
   /** 命中结果的 TTL（毫秒），默认 7 天 */

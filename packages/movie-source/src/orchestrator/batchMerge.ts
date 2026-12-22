@@ -12,6 +12,7 @@ import {
   getMovieSourceMeta,
   isSourceSupportedForCategory,
   normalizeCategorySourceOrder,
+  shouldSkipSourceForTitle,
 } from '../registry/index.ts'
 import { DEFAULT_HARD_DEADLINE_MS, DEFAULT_HEDGE_DELAY_MS, runHedgedCandidates } from './hedged.ts'
 import { mergeNfoMovie } from './merge.ts'
@@ -212,6 +213,9 @@ function resolveSiteQuery(
     return undefined
 
   if (!parsed.title && !parsed.explicitIds)
+    return undefined
+
+  if (shouldSkipSourceForTitle(siteId, parsed.title, parsed.altTitle))
     return undefined
 
   return {

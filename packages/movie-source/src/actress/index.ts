@@ -1,8 +1,4 @@
-export {
-  GFRIENDS_FILETREE_URLS,
-  GFRIENDS_REPO_CDN_URL,
-  GfriendsActressDB,
-} from './gfriends.ts'
+export { GfriendsActressDB } from './gfriends.ts'
 
 export type {
   ActressFaceCacheData,
