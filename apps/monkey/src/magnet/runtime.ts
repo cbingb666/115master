@@ -98,6 +98,7 @@ export class MagnetRuntime {
   private rootController: AbortController | undefined
   private activePanel: ActivePanel | undefined
   private pointerDown: PointerDownState | undefined
+  private readonly handledClicks = new WeakSet<Event>()
   private menuCommandId: string | number | undefined
   private unsubscribeSettings: (() => void) | undefined
   private consecutiveFaults = 0
@@ -234,6 +235,9 @@ export class MagnetRuntime {
       }
 
       const handleClick = (event: Event, table = false) => {
+        if (this.handledClicks.has(event))
+          return
+        this.handledClicks.add(event)
         const down = this.pointerDown
         this.pointerDown = undefined
         try {

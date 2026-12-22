@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import GM_VALUE_KEY from '@/constants/gm.value.key'
 import * as nativesModule from '../natives'
 import { resetNativesForTest } from '../natives'
-import { is115Origin } from '../origin'
+import { is115AppRoute, is115Site } from '../origin'
 import { displayMagnetPanel } from '../panel'
 import { MagnetRuntime } from '../runtime'
 import {
@@ -68,6 +68,7 @@ vi.mock('$', () => ({
   GM_registerMenuCommand: gm.registerMenu,
   GM_unregisterMenuCommand: gm.unregisterMenu,
   GM_xmlhttpRequest: vi.fn(),
+  GM_setClipboard: vi.fn(),
 }))
 
 const magnetHref = `magnet:?xt=urn:btih:${'cd'.repeat(20)}`
@@ -98,17 +99,24 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
     document.body.replaceChildren()
   })
 
-  it('routes only exact 115 origins to 115 bootstrap', () => {
-    expect(is115Origin({ protocol: 'https:', hostname: '115.com' })).toBe(true)
-    expect(is115Origin({ protocol: 'https:', hostname: 'dl.115cdn.net' })).toBe(true)
-    expect(is115Origin({ protocol: 'http:', hostname: '115.com' })).toBe(false)
-    expect(is115Origin({ protocol: 'https:', hostname: '115.com.evil.test' })).toBe(false)
-    expect(is115Origin({ protocol: 'https:', hostname: 'example.com' })).toBe(false)
+  it('routes only 115 app routes to bootstrap while blocking offsite magnet on all 115 subdomains', () => {
+    expect(is115Site({ protocol: 'https:', hostname: '115.com' })).toBe(true)
+    expect(is115Site({ protocol: 'https:', hostname: 'my.115.com' })).toBe(true)
+    expect(is115Site({ protocol: 'https:', hostname: 'dl.115cdn.net' })).toBe(true)
+    expect(is115AppRoute({ protocol: 'https:', hostname: '115.com', pathname: '/s/abc', search: '' })).toBe(false)
+    expect(is115AppRoute({ protocol: 'https:', hostname: '115.com', pathname: '/storage', search: '' })).toBe(true)
+    expect(is115Site({ protocol: 'http:', hostname: '115.com' })).toBe(false)
+    expect(is115Site({ protocol: 'https:', hostname: '115.com.evil.test' })).toBe(false)
+    expect(is115Site({ protocol: 'https:', hostname: 'example.com' })).toBe(false)
   })
 
-  it('normalizes and matches exact and wildcard exclusion rules accurately', () => {
+  it('normalizes and matches exact, wildcard, and IPv6 exclusion rules accurately', () => {
     expect(normalizeHostRule('https://Sub.Example.COM:8443/path?a=1')).toBe('sub.example.com')
     expect(normalizeHostRule('*.Example.com')).toBe('*.example.com')
+    expect(normalizeHostRule('[::1]')).toBe('[::1]')
+    expect(normalizeHostRule('::1')).toBe('[::1]')
+    expect(normalizeHostRule('[2001:DB8::1]:8080')).toBe('[2001:db8::1]')
+    expect(normalizeHostRule('https://[2001:db8::1]:8443/path')).toBe('[2001:db8::1]')
     expect(normalizeHostRule('*.com')).toBeNull()
     expect(normalizeHostRule('foo.*.com')).toBeNull()
     expect(normalizeHostRule('not a host')).toBeNull()
@@ -119,6 +127,8 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
     expect(matchesExcludedHost('a.b.example.com', ['*.example.com'])).toBe(true)
     expect(matchesExcludedHost('example.com', ['*.example.com'])).toBe(true)
     expect(matchesExcludedHost('notexample.com', ['*.example.com'])).toBe(false)
+    expect(matchesExcludedHost('::1', ['[::1]'])).toBe(true)
+    expect(matchesExcludedHost('[2001:db8::1]', ['2001:DB8::1'])).toBe(true)
   })
 
   it('keeps zero DOM styles and zero localStorage access on third-party cold start', () => {
@@ -255,6 +265,36 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
       // 熔断后再点击不再调用 displayPanel
       dispatchTrustedClick(anchor)
       expect(displayPanel).toHaveBeenCalledTimes(3)
+    }
+    finally {
+      runtime.destroy()
+    }
+  })
+
+  it('deduplicates capture and bubble click events on #magnet-table so a single fault counts once', () => {
+    vi.spyOn(nativesModule, 'isTrustedEvent').mockReturnValue(true)
+    const table = document.createElement('table')
+    table.id = 'magnet-table'
+    const anchor = document.createElement('a')
+    anchor.href = magnetHref
+    anchor.textContent = 'Table Magnet'
+    table.append(anchor)
+    document.body.append(table)
+
+    const displayPanel = vi.fn(() => {
+      throw new Error('render boom')
+    })
+    const runtime = new MagnetRuntime({
+      hostname: 'table.example.com',
+      displayPanel,
+    })
+    runtime.start()
+    try {
+      /** 模拟键盘 Enter（detail=0），事件先经 document capture 再冒泡到 window */
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, detail: 0 })
+      anchor.dispatchEvent(click)
+      expect(displayPanel).toHaveBeenCalledTimes(1)
+      expect(runtime.isTripped).toBe(false)
     }
     finally {
       runtime.destroy()

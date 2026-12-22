@@ -196,7 +196,16 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
           metaFileName: '115master.meta.js',
           systemjs: 'inline',
           cssSideEffects: `(c) => {
-            if (location.protocol !== 'https:' || (location.hostname !== '115.com' && location.hostname !== 'dl.115cdn.net')) return;
+            const { protocol: pr, hostname: h, pathname: p, search: q } = location;
+            const isApp = pr === 'https:' && (
+              (h === '115.com' && (
+                (p === '/' && (q === '' || q.startsWith('?ct') || q.startsWith('?aid') || q.startsWith('?mode=wangpan') || q.startsWith('?mode=search') || /^\\?.*&mode=(?:wangpan|search)/.test(q)))
+                || p === '/storage' || p.startsWith('/storage/')
+                || p.startsWith('/web/lixian/master')
+              ))
+              || (h === 'dl.115cdn.net' && ((p === '/video/token' && q === '') || p.startsWith('/web/lixian/master/magnet/')))
+            );
+            if (!isApp) return;
             if (typeof GM_addStyle === 'function') { GM_addStyle(c); return; }
             const s = document.createElement('style'); s.textContent = c; (document.head || document.documentElement).append(s);
           }`,

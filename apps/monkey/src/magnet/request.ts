@@ -21,6 +21,9 @@ const ALLOWED_ENDPOINTS: readonly AllowedEndpoint[] = Object.freeze([
 ])
 
 export function assertAllowedMagnetEndpoint(method: string, target: URL): void {
+  if (target.username || target.password)
+    throw new InfraError('禁止携带非法的 URL 凭据', target.href)
+
   const upperMethod = method.toUpperCase()
   const allowed = ALLOWED_ENDPOINTS.some(entry =>
     entry.method === upperMethod
@@ -31,7 +34,9 @@ export function assertAllowedMagnetEndpoint(method: string, target: URL): void {
     throw new InfraError('禁止访问非白名单 115 磁力接口', target.href)
 
   if (target.origin === 'https://my.115.com' && target.pathname === '/') {
-    if (target.searchParams.get('ct') !== 'ajax' || target.searchParams.get('ac') !== 'get_user_aq')
+    const ctValues = target.searchParams.getAll('ct')
+    const acValues = target.searchParams.getAll('ac')
+    if (ctValues.length !== 1 || ctValues[0] !== 'ajax' || acValues.length !== 1 || acValues[0] !== 'get_user_aq')
       throw new InfraError('禁止访问非白名单账号参数', target.href)
   }
 }
@@ -160,6 +165,13 @@ export class MagnetDirectRequest implements IRequest {
               fail(new InfraError('115 接口发生非预期重定向', target.href, status))
               return
             }
+            try {
+              assertAllowedMagnetEndpoint(method, finalTarget)
+            }
+            catch {
+              fail(new InfraError('115 接口发生非预期重定向', target.href, status))
+              return
+            }
           }
 
           const textBody = typeof rawResponse.responseText === 'string'
@@ -177,7 +189,11 @@ export class MagnetDirectRequest implements IRequest {
             statusText: rawResponse.statusText ?? '',
             headers: responseHeaders,
           })
-          // 使用 document-start 快照的 JSON.parse，防页面篡改 Response.prototype.json / JSON.parse
+          // 锁定 text() 与 json() 为实例自有属性并使用 document-start 快照，防页面篡改 Response.prototype.text / JSON.parse
+          Object.defineProperty(response, 'text', {
+            value: async () => textBody,
+            configurable: true,
+          })
           Object.defineProperty(response, 'json', {
             value: async () => natives.jsonParse(textBody),
             configurable: true,

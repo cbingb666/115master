@@ -1,4 +1,6 @@
-import { showReceipt, toast } from './feedback'
+import type { ToastHandle } from '@115master/ui'
+import { GM_setClipboard } from '$'
+import { showReceipt, toast, trackStaticToast } from './feedback'
 import { getNatives, isTrustedEvent } from './natives'
 import panelCss from './panel.css?inline'
 import { magnetService } from './service'
@@ -59,6 +61,7 @@ export function displayMagnetPanel(
   const { signal } = controller
   let observer: MutationObserver | undefined
   let checkTimer: ReturnType<typeof setInterval> | undefined
+  let selectingInPanel = false
   let closed = false
 
   const close = () => {
@@ -95,10 +98,21 @@ export function displayMagnetPanel(
     candidateEl.textContent = raw
     candidateEl.id = 'candidate'
 
+    let fallbackTextarea: HTMLTextAreaElement | undefined
+
     const actions = natives.call.call(natives.createElement, document, 'div') as HTMLDivElement
     box.append(caption, candidateEl, actions)
     shadow.append(box)
     document.documentElement.append(host)
+
+    // 在浮层内部划选文字或手动复制时标记状态，避免被外部 selectionchange 误关闭
+    natives.call.call(natives.addEventListener, box, 'pointerdown', () => {
+      selectingInPanel = true
+    }, { signal })
+    natives.windowAddEventListener('pointerup', () => {
+      if (selectingInPanel && !fallbackTextarea)
+        setTimeout(() => { selectingInPanel = false }, 0)
+    }, { capture: true, signal })
 
     const route = location.href
     const current = () =>
@@ -124,7 +138,9 @@ export function displayMagnetPanel(
     }, { capture: true, signal })
     natives.documentAddEventListener('visibilitychange', close, { signal })
     natives.documentAddEventListener('selectionchange', () => {
-      if (!getSelection()?.isCollapsed && !shadow.activeElement)
+      if (selectingInPanel || shadow.activeElement || host.matches(':focus-within'))
+        return
+      if (!getSelection()?.isCollapsed)
         close()
     }, { signal })
     natives.windowAddEventListener('keydown', (e: Event) => {
@@ -192,13 +208,23 @@ export function displayMagnetPanel(
 
     const primary = addAction('一键下载', async () => {
       close()
-      const progress = toast().loading('正在提交离线任务…', { duration: 0, closable: false })
+      let progress: ToastHandle | undefined
+      try {
+        progress = toast().loading('正在提交离线任务…', { duration: 0, closable: false })
+      }
+      catch {}
       try {
         const receipt = await magnetService.quickDownload(raw)
-        showReceipt(receipt, progress)
+        try {
+          showReceipt(receipt, progress)
+        }
+        catch {}
       }
       catch {
-        showReceipt('unknown', progress)
+        try {
+          showReceipt('unknown', progress)
+        }
+        catch {}
       }
     })
 
@@ -212,7 +238,7 @@ export function displayMagnetPanel(
         .then(m => m.openMagnetDialog(raw, { onFault: hooks.onFault }))
         .catch((err) => {
           try {
-            toast().error('无法打开目录选择器，请稍后重试')
+            trackStaticToast(toast().error('无法打开目录选择器，请稍后重试'))
           }
           catch {}
           hooks.onFault?.(err, false)
@@ -224,19 +250,42 @@ export function displayMagnetPanel(
         await navigator.clipboard.writeText(raw)
         if (current())
           copyButton.textContent = '已复制'
+        return
       }
       catch {
-        if (!current())
-          return
-        try {
-          toast().warning('无法写入剪贴板，请手动复制已选链接')
+        // 回退至 GM_setClipboard（在非安全上下文或受限权限页仍可用）
+        if (typeof GM_setClipboard === 'function') {
+          try {
+            GM_setClipboard(raw, 'text')
+            if (current())
+              copyButton.textContent = '已复制'
+            return
+          }
+          catch {}
         }
-        catch {}
-        const range = new Range()
-        range.selectNodeContents(candidateEl)
-        getSelection()?.removeAllRanges()
-        getSelection()?.addRange(range)
       }
+
+      if (!current())
+        return
+      // Closed Shadow DOM 下避免对 <code> 调用 document.getSelection().addRange()，改用可选中只读文本框
+      selectingInPanel = true
+      if (!fallbackTextarea) {
+        const ta = natives.call.call(natives.createElement, document, 'textarea') as HTMLTextAreaElement
+        ta.className = 'copy-fallback'
+        ta.readOnly = true
+        ta.rows = 3
+        ta.id = candidateEl.id
+        ta.setAttribute('aria-label', '手动复制链接')
+        ta.value = raw
+        candidateEl.replaceWith(ta)
+        fallbackTextarea = ta
+      }
+      fallbackTextarea.focus({ preventScroll: true })
+      fallbackTextarea.select()
+      try {
+        trackStaticToast(toast().warning('无法自动复制，请按 Ctrl+C / Cmd+C 复制已选链接'))
+      }
+      catch {}
     })
 
     addAction('原生打开', () => {
@@ -270,7 +319,7 @@ export function displayMagnetPanel(
           return hitEl !== host
         })) {
           close()
-          toast().warning('操作区被遮挡，请手动复制链接。')
+          trackStaticToast(toast().warning('操作区被遮挡，请手动复制链接。'))
         }
       }
       catch {}

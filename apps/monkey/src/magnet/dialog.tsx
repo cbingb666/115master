@@ -8,7 +8,7 @@ import FolderIcon from '@/icons/custom/folder.svg'
 import { isDownloadLink } from '@/utils/downloadLink'
 import { hasActiveMagnetDialog, registerActiveMagnetDialog } from './dialogState'
 import styles from './download.css?inline'
-import { feedback, toast } from './feedback'
+import { dismissStaticMagnetToasts, feedback, toast, trackStaticToast } from './feedback'
 import { getNatives } from './natives'
 import { magnetService } from './service'
 import { applyShadowStyles, isolateHostElement } from './styles'
@@ -32,6 +32,9 @@ function folderName(name: string) {
 export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): void {
   if (hasActiveMagnetDialog())
     return
+
+  // 打开选目录弹窗前清理旧的静态警告/重复提示 Toast，保留仍在进行中的加载回执
+  dismissStaticMagnetToasts()
 
   const natives = getNatives()
   const host = natives.call.call(natives.createElement, document, 'div') as HTMLDivElement
@@ -152,7 +155,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
             }
             else {
               close()
-              toast().success(`已受理 ${reply.accepted} 个离线任务，下载进度请查看任务列表`)
+              trackStaticToast(toast().success(`已受理 ${reply.accepted} 个离线任务，下载进度请查看任务列表`))
             }
           }
           catch {

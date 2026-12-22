@@ -174,6 +174,12 @@ describe('magnet preferences', () => {
     expect(readMagnetSettings().enabled).toBe(false)
     expect(bareToggle.disabled).toBe(true)
 
+    // 校验精简文案、短 placeholder 与折叠标题
+    expect(root.textContent).toContain('点击站外磁力或电驴链接，可用 115 离线下载')
+    expect(root.textContent).toContain('识别网页中的哈希值，可能误识别其他文本')
+    expect(root.textContent).toContain('如何让脚本在这些网站完全停用')
+    expect(hostInput.placeholder).toBe('输入域名或通配符')
+
     // 折叠指引包含三大脚本管理器说明
     expect(root.textContent).toContain('ScriptCat')
     expect(root.textContent).toContain('Tampermonkey')

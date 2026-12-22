@@ -3,22 +3,36 @@
 import type { IRequest, RequestOptions, ResponseType } from '@115master/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import GM_VALUE_KEY from '@/constants/gm.value.key'
-import { createMagnetService, digestKey, outcome } from '../service'
+import { captureNatives, resetNativesForTest } from '../natives'
+import { MagnetDirectRequest } from '../request'
+import {
+  createMagnetService,
+  digestKey,
+  MAX_SENT_MAP_ENTRIES,
+  outcome,
+  UNKNOWN_SENTINEL_TTL_MS,
+} from '../service'
 import { setQuickFolder } from '../settings'
 
-const gmStore = vi.hoisted(() => new Map<string, unknown>())
+const gmMocks = vi.hoisted(() => ({
+  store: new Map<string, unknown>(),
+  xhr: vi.fn(),
+}))
 
 vi.mock('$', () => ({
-  GM_getValue: (key: string, fallback: unknown) => (gmStore.has(key) ? gmStore.get(key) : fallback),
+  GM_getValue: (key: string, fallback: unknown) => (gmMocks.store.has(key) ? gmMocks.store.get(key) : fallback),
   GM_setValue: (key: string, value: unknown) => {
-    gmStore.set(key, value)
+    gmMocks.store.set(key, value)
   },
   GM_deleteValue: (key: string) => {
-    gmStore.delete(key)
+    gmMocks.store.delete(key)
   },
   GM_addValueChangeListener: vi.fn(),
   GM_removeValueChangeListener: vi.fn(),
+  GM_xmlhttpRequest: gmMocks.xhr,
 }))
+
+const gmStore = gmMocks.store
 
 const magnetA = `magnet:?xt=urn:btih:${'aa'.repeat(20)}&dn=alpha`
 const magnetB = `magnet:?xt=urn:btih:${'bb'.repeat(20)}&dn=beta`
@@ -139,17 +153,108 @@ describe('direct magnet service', () => {
     expect(await service.quickDownload(magnetB)).toBe('accepted')
   })
 
-  it('keeps unknown sentinel to avoid auto-retrying ambiguous failures', async () => {
-    submitResponder = async () => {
-      throw new Error('network timeout')
-    }
-    const service = createMagnetService(makeMockRequest())
-    expect(await service.quickDownload(magnetA)).toBe('unknown')
-    expect(submitCalls).toHaveLength(1)
+  it('keeps unknown sentinel with finite TTL and unlocks automatically after expiry', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-12-22T00:00:00Z'))
+      submitResponder = async () => {
+        throw new Error('network timeout')
+      }
+      const service = createMagnetService(makeMockRequest())
+      expect(await service.quickDownload(magnetA)).toBe('unknown')
+      expect(submitCalls).toHaveLength(1)
 
-    // 再次提交相同链接仍返回 unknown 且不再发起网络 POST
-    expect(await service.quickDownload(magnetA)).toBe('unknown')
-    expect(submitCalls).toHaveLength(1)
+      // 有限 TTL 窗口内不自动重投
+      expect(await service.quickDownload(magnetA)).toBe('unknown')
+      expect(submitCalls).toHaveLength(1)
+
+      // TTL 到期后自动解锁，可再次提交
+      vi.advanceTimersByTime(UNKNOWN_SENTINEL_TTL_MS + 1000)
+      submitResponder = async urls => Response.json({ state: true, result: urls.map(url => ({ state: true, url })) })
+      expect(await service.quickDownload(magnetA)).toBe('accepted')
+      expect(submitCalls).toHaveLength(2)
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('clears sentinel without deadlock on SessionExpired, RateLimited, and CaptchaRequired errors', async () => {
+    const service = createMagnetService(makeMockRequest())
+
+    submitResponder = async () => Response.json({ state: false, errNo: 990001, message: 'login expired' })
+    expect(await service.quickDownload(magnetA)).toBe('login')
+    expect(gmStore.get(GM_VALUE_KEY.MAGNET_SENT_MAP)).toEqual({})
+
+    submitResponder = async () => Response.json({ state: false, errNo: 590075, message: '操作过于频繁' })
+    expect(await service.quickDownload(magnetA)).toBe('rejected')
+    expect(gmStore.get(GM_VALUE_KEY.MAGNET_SENT_MAP)).toEqual({})
+
+    submitResponder = async () => Response.json({ state: false, errNo: 911, message: '需要验证' })
+    expect(await service.quickDownload(magnetA)).toBe('rejected')
+    expect(gmStore.get(GM_VALUE_KEY.MAGNET_SENT_MAP)).toEqual({})
+
+    /** 恢复正常后立即可以提交，无死锁 */
+    submitResponder = async urls => Response.json({ state: true, result: urls.map(url => ({ state: true, url })) })
+    expect(await service.quickDownload(magnetA)).toBe('accepted')
+  })
+
+  it('prunes expired records and caps magnet.sentMap size', async () => {
+    const now = Date.now()
+    const oversized: Record<string, { state: 'accepted', expiresAt: number }> = {
+      expiredKey: { state: 'accepted', expiresAt: now - 1000 },
+    }
+    for (let i = 0; i < MAX_SENT_MAP_ENTRIES + 25; i++)
+      oversized[`k_${i}`] = { state: 'accepted', expiresAt: now + 10_000 + i }
+    gmStore.set(GM_VALUE_KEY.MAGNET_SENT_MAP, oversized)
+
+    const service = createMagnetService(makeMockRequest())
+    expect(await service.quickDownload(magnetA)).toBe('accepted')
+
+    const map = gmStore.get(GM_VALUE_KEY.MAGNET_SENT_MAP) as Record<string, unknown>
+    expect(map.expiredKey).toBeUndefined()
+    expect(Object.keys(map).length).toBeLessThanOrEqual(MAX_SENT_MAP_ENTRIES)
+  })
+
+  it('remains immune when page tampers with global JSON.parse and Response.prototype.text across all 4 endpoints', async () => {
+    resetNativesForTest()
+    captureNatives()
+    gmMocks.xhr.mockImplementation((details: { url: string, onload: (res: unknown) => void }) => {
+      const target = new URL(details.url)
+      let body = '{"state":true}'
+      if (target.hostname === 'my.115.com')
+        body = JSON.stringify({ state: true, data: { uid: 1001 } })
+      else if (target.pathname === '/offine/downpath')
+        body = JSON.stringify({ state: true, data: [{ file_id: '202', file_name: '云下载' }] })
+      else if (target.pathname === '/files')
+        body = JSON.stringify({ state: true, data: [{ cid: '303', fc: 0, n: '电影' }], path: [{ cid: '0', name: '根目录' }], count: 1 })
+      else if (target.hostname === 'clouddownload.115.com')
+        body = JSON.stringify({ state: true, result: [{ state: true, url: magnetA }] })
+
+      details.onload({
+        status: 200,
+        statusText: 'OK',
+        finalUrl: details.url,
+        responseText: body,
+        responseHeaders: 'content-type: application/json',
+      })
+      return { abort: vi.fn() }
+    })
+
+    const hijackJson = vi.spyOn(JSON, 'parse').mockImplementation(() => {
+      throw new Error('global JSON.parse tampered')
+    })
+    const hijackText = vi.spyOn(Response.prototype, 'text').mockImplementation(() => {
+      throw new Error('Response.prototype.text tampered')
+    })
+
+    const service = createMagnetService(new MagnetDirectRequest())
+    expect(await service.account()).toBe('1001')
+    const listing = await service.browseFolders('0', 0)
+    expect(typeof listing).toBe('object')
+    expect(await service.quickDownload(magnetA)).toBe('accepted')
+    expect(hijackJson).not.toHaveBeenCalled()
+    expect(hijackText).not.toHaveBeenCalled()
   })
 
   it('computes identical SHA-256 digest key even without crypto.subtle (http:// fallback)', async () => {

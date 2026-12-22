@@ -1,19 +1,23 @@
 import type { Api, Core } from '@115master/drive115'
 import type { IRequest } from '@115master/shared'
 import type { Receipt } from './feedback'
-import { GM_deleteValue, GM_getValue, GM_setValue } from '$'
+import { GM_getValue, GM_setValue } from '$'
 import {
   addOfflineUrls,
+  checkWafResponse,
+  Drive115Error,
+  Drive115ErrorCode,
   listFiles,
   normalizeResponse,
   offlineDirectory,
   offlineFields,
-  parseJsonResponse,
+  readCheckedText,
   userAccount,
 } from '@115master/drive115/offline-web'
 import GM_VALUE_KEY from '@/constants/gm.value.key'
 import { isDownloadLink } from '@/utils/downloadLink'
 import { isSingleLink } from './candidate'
+import { getNatives } from './natives'
 import { magnetRequest } from './request'
 import { getQuickFolder, validCid, validUid } from './settings'
 
@@ -36,8 +40,15 @@ export interface SubmitResult {
 
 export type MagnetReply = Receipt | Listing | SubmitResult
 
+export interface SentRecord {
+  state: 'accepted' | 'unknown'
+  expiresAt: number
+}
+
 const PAGE_SIZE = 100
 export const DEDUPE_LIFETIME_MS = 30_000
+export const UNKNOWN_SENTINEL_TTL_MS = 90_000
+export const MAX_SENT_MAP_ENTRIES = 200
 const encoder = new TextEncoder()
 
 /** 同页并发互斥锁，兼容非安全上下文（http:// 下 navigator.locks 不可用）。 */
@@ -198,18 +209,39 @@ export async function digestKey(uid: string, url: string): Promise<string> {
   const hashBytes = subtle
     ? new Uint8Array(await subtle.digest('SHA-256', bytes))
     : sha256Fallback(bytes)
-  return `magnet.sent.${btoa(String.fromCharCode(...hashBytes))}`
+  return btoa(String.fromCharCode(...hashBytes))
 }
 
-async function readResponse<T>(response: Response) {
-  const json = await parseJsonResponse(response)
+/**
+ * 使用 document-start 快照的 JSON.parse 与实例锁定 text() 读取响应，
+ * 避免第三方页面篡改全局 JSON.parse 或 Response.prototype.text。
+ */
+async function readResponse<T>(response: Response): Promise<Core.Drive115Response<T>> {
+  const text = await readCheckedText(response)
+
+  let json: unknown
+  try {
+    json = getNatives().jsonParse(text)
+  }
+  catch (cause) {
+    checkWafResponse(response, text)
+    throw new Drive115Error('Invalid JSON response', Drive115ErrorCode.DecodeError, {
+      statusCode: response.status || undefined,
+      url: response.url || undefined,
+      cause,
+    })
+  }
+
   if (
     !json
     || typeof json !== 'object'
     || !('state' in json)
     || (typeof json.state !== 'boolean' && json.state !== 1 && json.state !== 0)
   ) {
-    throw new Error('无效响应')
+    throw new Drive115Error('无效响应', Drive115ErrorCode.DecodeError, {
+      statusCode: response.status || undefined,
+      url: response.url || undefined,
+    })
   }
   return normalizeResponse<T>(json, undefined, response)
 }
@@ -223,28 +255,73 @@ export function outcome(res: Core.Drive115Response<Api.OfflineApi.Res.OfflineAdd
   return 'unknown'
 }
 
-function readSentState(key: string): number {
+function pruneSentMap(raw: unknown, now: number): Record<string, SentRecord> {
+  const result: Record<string, SentRecord> = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+    return result
+
+  const validEntries: Array<[string, SentRecord]> = []
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!value || typeof value !== 'object')
+      continue
+    const rec = value as Record<string, unknown>
+    const state = rec.state
+    const expiresAt = rec.expiresAt
+    if (
+      (state === 'accepted' || state === 'unknown')
+      && typeof expiresAt === 'number'
+      && Number.isFinite(expiresAt)
+      && expiresAt > now
+    ) {
+      validEntries.push([key, { state, expiresAt }])
+    }
+  }
+
+  if (validEntries.length > MAX_SENT_MAP_ENTRIES) {
+    validEntries.sort((a, b) => b[1].expiresAt - a[1].expiresAt)
+    validEntries.length = MAX_SENT_MAP_ENTRIES
+  }
+
+  for (const [key, rec] of validEntries)
+    result[key] = rec
+  return result
+}
+
+function readSentMap(now = Date.now()): Record<string, SentRecord> {
   try {
-    const val = GM_getValue(key, 0)
-    return typeof val === 'number' ? val : 0
+    if (typeof GM_getValue !== 'function')
+      return {}
+    return pruneSentMap(GM_getValue(GM_VALUE_KEY.MAGNET_SENT_MAP, undefined), now)
   }
   catch {
-    return 0
+    return {}
   }
 }
 
-function writeSentState(key: string, value: number): void {
+function writeSentMap(map: Record<string, SentRecord>, now = Date.now()): void {
   try {
-    GM_setValue(key, value)
+    if (typeof GM_setValue === 'function')
+      GM_setValue(GM_VALUE_KEY.MAGNET_SENT_MAP, pruneSentMap(map, now))
   }
   catch {}
 }
 
-function deleteSentState(key: string): void {
-  try {
-    GM_deleteValue(key)
+function updateSentKeys(updates: Record<string, SentRecord | null>, now = Date.now()): void {
+  const map = readSentMap(now)
+  for (const [key, record] of Object.entries(updates)) {
+    if (record === null)
+      delete map[key]
+    else
+      map[key] = record
   }
-  catch {}
+  writeSentMap(map, now)
+}
+
+function deleteSentKeys(keys: readonly string[]): void {
+  const patch: Record<string, null> = {}
+  for (const key of keys)
+    patch[key] = null
+  updateSentKeys(patch)
 }
 
 function notifyOfflineChanged(): void {
@@ -347,10 +424,12 @@ export function createMagnetService(request: IRequest = magnetRequest) {
 
       const keys = await Promise.all(urls.map(url => digestKey(uid, url)))
       return await withSubmitLock<SubmitResult | Receipt>(async () => {
-        const previous = keys.map(key => readSentState(key))
-        if (previous.includes(-1))
+        const now = Date.now()
+        const sentMap = readSentMap(now)
+        const existing = keys.map(key => sentMap[key]).filter((item): item is SentRecord => Boolean(item))
+        if (existing.some(item => item.state === 'unknown'))
           return 'unknown'
-        if (previous.some(time => time > Date.now()))
+        if (existing.some(item => item.state === 'accepted'))
           return 'duplicate'
 
         const selected = mode === 'quick' ? getQuickFolder(uid) : (targetCid ?? null)
@@ -358,18 +437,38 @@ export function createMagnetService(request: IRequest = magnetRequest) {
         if (!cid)
           return 'directory'
 
+        /** 提交前写入有限 TTL 占位，避免崩溃或网络中断造成永久死锁 */
+        const pendingPatch: Record<string, SentRecord> = {}
+        const pendingExpires = Date.now() + UNKNOWN_SENTINEL_TTL_MS
         for (const key of keys)
-          writeSentState(key, -1)
+          pendingPatch[key] = { state: 'unknown', expiresAt: pendingExpires }
+        updateSentKeys(pendingPatch)
 
         const sameAccount = await account() === uid
         if (!sameAccount || (mode === 'quick' && getQuickFolder(uid) !== selected)) {
-          for (const key of keys)
-            deleteSentState(key)
+          deleteSentKeys(keys)
           return sameAccount ? 'directory' : 'account'
         }
 
-        const res = await addOfflineUrls(request, offlineFields(urls, cid))
-          .then(readResponse<Api.OfflineApi.Res.OfflineAddUrls>)
+        let res: Core.Drive115Response<Api.OfflineApi.Res.OfflineAddUrls>
+        try {
+          res = await addOfflineUrls(request, offlineFields(urls, cid))
+            .then(readResponse<Api.OfflineApi.Res.OfflineAddUrls>)
+        }
+        catch (error) {
+          if (error instanceof Drive115Error) {
+            if (error.action === 'relogin') {
+              deleteSentKeys(keys)
+              return 'login'
+            }
+            if (error.action === 'verify' || error.code === Drive115ErrorCode.RateLimited) {
+              deleteSentKeys(keys)
+              return 'rejected'
+            }
+          }
+          // 真正未知的网络异常保留有限 TTL 占位（到期自动解锁），不自动补投
+          return 'unknown'
+        }
 
         if (await account() !== uid)
           return 'unknown'
@@ -389,13 +488,17 @@ export function createMagnetService(request: IRequest = magnetRequest) {
           result: rejected ? [] : [keyed ? byUrl.get(url)! : results[index]],
         }))
 
-        const expiresAt = Date.now() + DEDUPE_LIFETIME_MS
+        const finishNow = Date.now()
+        const finalPatch: Record<string, SentRecord | null> = {}
         for (let i = 0; i < keys.length; i++) {
           if (states[i] === 'accepted')
-            writeSentState(keys[i]!, expiresAt)
+            finalPatch[keys[i]!] = { state: 'accepted', expiresAt: finishNow + DEDUPE_LIFETIME_MS }
           else if (states[i] === 'rejected')
-            deleteSentState(keys[i]!)
+            finalPatch[keys[i]!] = null
+          else
+            finalPatch[keys[i]!] = { state: 'unknown', expiresAt: finishNow + UNKNOWN_SENTINEL_TTL_MS }
         }
+        updateSentKeys(finalPatch, finishNow)
 
         const accepted = states.filter(state => state === 'accepted').length
         if (accepted > 0)

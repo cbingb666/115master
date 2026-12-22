@@ -42,7 +42,20 @@ function isValidExactHostname(host: string): boolean {
   return labels.every(label => HOST_LABEL.test(label))
 }
 
-/** 归一化排除域名规则，支持精确域名（example.com）与子域通配符（*.example.com）。 */
+function normalizeIpv6Hostname(input: string): string | null {
+  const bare = input.startsWith('[') && input.endsWith(']') ? input.slice(1, -1) : input
+  if (!bare.includes(':'))
+    return null
+  try {
+    const parsed = new URL(`http://[${bare}]/`)
+    return parsed.hostname.toLowerCase()
+  }
+  catch {
+    return null
+  }
+}
+
+/** 归一化排除域名规则，支持精确域名（example.com）、通配符（*.example.com）与 IPv4/IPv6 主机名。 */
 export function normalizeHostRule(input: string): string | null {
   let raw = input.trim().toLowerCase()
   if (!raw)
@@ -59,9 +72,23 @@ export function normalizeHostRule(input: string): string | null {
   }
   else {
     raw = raw.split(/[/?#]/, 1)[0] ?? ''
-    if (!raw.startsWith('['))
+    if (raw.startsWith('[')) {
+      const endBracket = raw.indexOf(']')
+      if (endBracket < 0)
+        return null
+      const rest = raw.slice(endBracket + 1)
+      if (rest && !/^:\d+$/.test(rest))
+        return null
+      raw = raw.slice(0, endBracket + 1)
+    }
+    else if (raw.indexOf(':') === raw.lastIndexOf(':')) {
       raw = raw.replace(/:\d+$/, '')
+    }
   }
+
+  const ipv6 = normalizeIpv6Hostname(raw)
+  if (ipv6)
+    return ipv6
 
   raw = raw.replace(/\.+$/, '')
   if (!raw)
@@ -81,7 +108,11 @@ export function normalizeHostRule(input: string): string | null {
 }
 
 export function normalizeHostname(hostname: string): string {
-  return hostname.trim().toLowerCase().replace(/\.+$/, '')
+  const trimmed = hostname.trim().toLowerCase()
+  const ipv6 = normalizeIpv6Hostname(trimmed)
+  if (ipv6)
+    return ipv6
+  return trimmed.replace(/\.+$/, '')
 }
 
 export function matchesHostRule(hostname: string, rule: string): boolean {

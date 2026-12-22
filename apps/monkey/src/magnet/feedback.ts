@@ -3,6 +3,7 @@ import { mountHostToast } from '@115master/ui'
 import styles from '@115master/ui/toast.css?inline'
 
 let activeToastHost: HostToastHandle | undefined
+const staticToastHandles = new Set<ToastHandle>()
 
 /** 第三方页面使用 Closed Shadow DOM 并挂载在 documentElement，避免触发 SPA body hydration 告警。 */
 export function toast() {
@@ -16,7 +17,24 @@ export function toast() {
   return activeToastHost.service
 }
 
+export function trackStaticToast(handle: ToastHandle): ToastHandle {
+  staticToastHandles.add(handle)
+  return handle
+}
+
+/** 关闭之前的静态提示/警告 Toast，保留仍在进行中的提交加载回执。 */
+export function dismissStaticMagnetToasts(): void {
+  for (const handle of [...staticToastHandles]) {
+    staticToastHandles.delete(handle)
+    try {
+      handle.dismiss()
+    }
+    catch {}
+  }
+}
+
 export function unmountMagnetToast(): void {
+  staticToastHandles.clear()
   try {
     activeToastHost?.unmount()
   }
@@ -39,8 +57,25 @@ export type Receipt = keyof typeof feedback
 
 export function showReceipt(result: Receipt, progress?: ToastHandle): void {
   const [type, content] = feedback[result]
-  if (progress)
-    progress.update({ type, content, closable: true })
-  else
-    toast().create({ type, content })
+  if (progress) {
+    progress.update({
+      type,
+      content,
+      closable: true,
+      onClose: () => {
+        staticToastHandles.delete(progress)
+      },
+    })
+    staticToastHandles.add(progress)
+  }
+  else {
+    const handle = toast().create({
+      type,
+      content,
+      onClose: () => {
+        staticToastHandles.delete(handle)
+      },
+    })
+    staticToastHandles.add(handle)
+  }
 }

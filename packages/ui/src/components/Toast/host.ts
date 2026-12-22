@@ -15,19 +15,24 @@ function applyHostStyles(shadowRoot: ShadowRoot, styles: string | undefined): vo
   const doc = shadowRoot.ownerDocument
   const Sheet = doc.defaultView?.CSSStyleSheet
   if (Sheet?.prototype.replaceSync && 'adoptedStyleSheets' in shadowRoot) {
-    let map = sheetsByDocument.get(doc)
-    if (!map) {
-      map = new Map()
-      sheetsByDocument.set(doc, map)
+    try {
+      let map = sheetsByDocument.get(doc)
+      if (!map) {
+        map = new Map()
+        sheetsByDocument.set(doc, map)
+      }
+      let sheet = map.get(styles)
+      if (!sheet) {
+        sheet = new Sheet()
+        sheet.replaceSync(styles)
+        map.set(styles, sheet)
+      }
+      shadowRoot.adoptedStyleSheets = [sheet]
+      return
     }
-    let sheet = map.get(styles)
-    if (!sheet) {
-      sheet = new Sheet()
-      sheet.replaceSync(styles)
-      map.set(styles, sheet)
+    catch {
+      // Constructable Stylesheets 在受限或被篡改的宿主环境失败时降级到 <style>
     }
-    shadowRoot.adoptedStyleSheets = [sheet]
-    return
   }
   const styleEl = doc.createElement('style')
   styleEl.textContent = styles
@@ -78,6 +83,9 @@ export function mountHostToast(options: HostToastOptions = {}): HostToastHandle 
     host.style.setProperty('display', 'block', 'important')
     host.style.setProperty('visibility', 'visible', 'important')
     host.style.setProperty('opacity', '1', 'important')
+    host.style.setProperty('transform', 'none', 'important')
+    host.style.setProperty('filter', 'none', 'important')
+    host.style.setProperty('clip-path', 'none', 'important')
     host.style.setProperty('color-scheme', 'light', 'important')
   }
   const shadowRoot = host.attachShadow({ mode: options.shadowMode ?? 'open' })
@@ -93,6 +101,7 @@ export function mountHostToast(options: HostToastOptions = {}): HostToastHandle 
     name: 'HostToastRoot',
     render: () => h(ToastHost, { service, hostIsolated: true }),
   })
+  app.config.errorHandler = () => {}
   app.mount(root)
 
   let unmounted = false

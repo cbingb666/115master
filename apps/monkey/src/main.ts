@@ -1,9 +1,10 @@
 import { captureNatives } from './magnet/natives'
-import { is115Origin } from './magnet/origin'
+import { is115AppRoute, is115Site } from './magnet/origin'
 
 export function bootstrapEntry(): void {
-  if (is115Origin(location)) {
-    void import('./bootstrap115')
+  if (is115Site(location)) {
+    if (is115AppRoute(location))
+      void import('./bootstrap115')
     return
   }
 

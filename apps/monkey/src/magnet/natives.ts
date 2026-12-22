@@ -34,9 +34,14 @@ export function captureNatives(): NativeSnapshot {
   const ElementCtor = win?.Element ?? Element
   const DocumentCtor = win?.Document ?? Document
   const AbortControllerCtor = win?.AbortController ?? AbortController
-  const isTrustedDesc = EventCtor
-    ? Object.getOwnPropertyDescriptor(EventCtor.prototype, 'isTrusted')
-    : undefined
+  let isTrustedDesc: PropertyDescriptor | undefined
+  if (EventCtor) {
+    try {
+      isTrustedDesc = Object.getOwnPropertyDescriptor(new EventCtor(''), 'isTrusted')
+    }
+    catch {}
+    isTrustedDesc ??= Object.getOwnPropertyDescriptor(EventCtor.prototype, 'isTrusted')
+  }
 
   const sheetCtor = typeof win?.CSSStyleSheet === 'function'
     ? win.CSSStyleSheet

@@ -144,7 +144,7 @@ export default defineComponent({
           <FieldRow
             label="站外磁力检测"
             htmlFor="pref-magnet-enabled"
-            description="在第三方网页点击 magnet / ed2k 链接时弹出核对浮层，直调 115 离线下载。关闭后所有已打开的第三方页面会实时卸载监听。"
+            description="点击站外磁力或电驴链接，可用 115 离线下载"
           >
             {({ id, describedBy }: FieldRowSlotProps) => (
               <Switch
@@ -160,13 +160,13 @@ export default defineComponent({
           <FieldRow
             label="识别正文裸哈希"
             htmlFor="pref-magnet-bare-hash"
-            description="识别正文中孤立的 40 位十六进制或 32 位 Base32 散列。可能匹配 Git Commit SHA 等文本，按需关闭以减少误触。"
+            description="识别网页中的哈希值，可能误识别其他文本"
           >
             {{
               labelAddon: () => (
                 <PreferenceHelp
                   title="识别正文裸哈希帮助"
-                  text="开启后点击正文中的 40 位十六进制或 32 位 Base32 哈希会弹出候选浮层并提示核对；关闭后仍正常识别明确的 magnet: 与 ed2k: 链接。"
+                  text="开启后会识别正文中孤立的 40 位十六进制或 32 位 Base32 散列（例如 Git 提交号或校验值），点击时弹出核对浮层；关闭后仍正常识别明确的 magnet: 与 ed2k: 链接。"
                 />
               ),
               default: ({ id, describedBy }: FieldRowSlotProps) => (
@@ -188,7 +188,7 @@ export default defineComponent({
             label="默认保存位置"
             htmlFor={false}
             description={folderLabel.value}
-            class="flex-wrap gap-y-2"
+            class="[&_.ui-field-row__description]:wrap-anywhere [&>.ui-field-row__main]:flex-wrap [&>.ui-field-row__main]:gap-y-2"
           >
             {() => (
               <div class="flex flex-wrap items-center gap-2">
@@ -230,7 +230,7 @@ export default defineComponent({
                 size="sm"
                 class="min-w-0 flex-1"
                 aria-label="添加已停用网站"
-                placeholder="输入域名或通配符，例如 *.example.com"
+                placeholder="输入域名或通配符"
                 value={hostInput.value}
                 onInput={(event) => {
                   hostInput.value = (event.target as HTMLInputElement).value
@@ -246,7 +246,7 @@ export default defineComponent({
             {hostFeedback.value && (
               <p
                 role={hostFeedback.value.error ? 'alert' : 'status'}
-                class={['text-xs', hostFeedback.value.error ? 'text-error' : 'ui-text-muted']}
+                class={['text-xs wrap-anywhere', hostFeedback.value.error ? 'text-error' : 'ui-text-muted']}
               >
                 {hostFeedback.value.text}
               </p>
@@ -257,10 +257,11 @@ export default defineComponent({
                   <ul aria-label="已停用网站列表" class="divide-base-content/10 border-base-content/10 divide-y rounded-lg border">
                     {settings.value.excludedHosts.map(host => (
                       <li key={host} class="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                        <span class="truncate font-mono text-xs">{host}</span>
+                        <span class="min-w-0 flex-1 truncate font-mono text-xs" title={host}>{host}</span>
                         <Button
                           size="xs"
                           variant="ghost"
+                          class="shrink-0"
                           aria-label={`移除 ${host}`}
                           onClick={() => handleRemoveHost(host)}
                         >
@@ -276,7 +277,7 @@ export default defineComponent({
 
             <details class="bg-base-200/50 rounded-lg px-3 py-2 text-xs">
               <summary class="ui-text-muted hover:text-base-content cursor-pointer font-medium select-none">
-                需要彻底零注入？查看脚本管理器「用户排除」设置方法
+                如何让脚本在这些网站完全停用
               </summary>
               <ul class="ui-text-muted mt-2 list-disc space-y-1 pl-4 leading-relaxed">
                 <li>

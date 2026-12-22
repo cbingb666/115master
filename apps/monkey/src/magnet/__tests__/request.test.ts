@@ -21,7 +21,7 @@ describe('magnet whitelisted direct requestor', () => {
     vi.restoreAllMocks()
   })
 
-  it('rejects non-whitelisted origins, paths, methods, and account query params', async () => {
+  it('rejects non-whitelisted origins, paths, methods, userinfo, and HPP account query params', async () => {
     const req = new MagnetDirectRequest()
 
     await expect(req.get('https://evil.example/files')).rejects.toThrow('非白名单')
@@ -30,6 +30,9 @@ describe('magnet whitelisted direct requestor', () => {
     await expect(req.post('https://webapi.115.com/files', { data: {} })).rejects.toThrow('非白名单')
     await expect(req.get('https://clouddownload.115.com/web/')).rejects.toThrow('非白名单')
     await expect(req.get('https://my.115.com/?ct=ajax&ac=other')).rejects.toThrow('非白名单')
+    await expect(req.get('https://my.115.com/?ct=ajax&ct=login&ac=get_user_aq')).rejects.toThrow('非白名单')
+    await expect(req.get('https://my.115.com/?ct=ajax&ac=get_user_aq&ac=evil')).rejects.toThrow('非白名单')
+    await expect(req.get('https://user:pass@my.115.com/?ct=ajax&ac=get_user_aq')).rejects.toThrow('凭据')
     expect(gmMocks.xhr).not.toHaveBeenCalled()
   })
 
@@ -72,13 +75,24 @@ describe('magnet whitelisted direct requestor', () => {
     )
   })
 
-  it('rejects 302 redirect via finalUrl mismatch and rejects non-2xx HTTP status', async () => {
+  it('rejects 302 redirect via finalUrl mismatch (cross-origin and same-path query redirect) and rejects non-2xx HTTP status', async () => {
     const req = new MagnetDirectRequest()
 
     gmMocks.xhr.mockImplementationOnce((details: { onload: (res: unknown) => void }) => {
       details.onload({
         status: 200,
         finalUrl: 'https://passport.115.com/login',
+        responseText: '<html>login</html>',
+        responseHeaders: '',
+      })
+      return { abort: vi.fn() }
+    })
+    await expect(req.get('https://my.115.com/?ct=ajax&ac=get_user_aq')).rejects.toThrow('重定向')
+
+    gmMocks.xhr.mockImplementationOnce((details: { onload: (res: unknown) => void }) => {
+      details.onload({
+        status: 200,
+        finalUrl: 'https://my.115.com/?ct=login',
         responseText: '<html>login</html>',
         responseHeaders: '',
       })
@@ -98,7 +112,7 @@ describe('magnet whitelisted direct requestor', () => {
     await expect(req.get('https://webapi.115.com/offine/downpath?limit=1150')).rejects.toThrow('非 2xx')
   })
 
-  it('uses document-start captured JSON.parse even if page overrides global JSON.parse', async () => {
+  it('locks response.text() and uses document-start captured JSON.parse even if page overrides globals', async () => {
     const req = new MagnetDirectRequest()
     gmMocks.xhr.mockImplementationOnce((details: { onload: (res: unknown) => void, url: string }) => {
       details.onload({
@@ -111,11 +125,16 @@ describe('magnet whitelisted direct requestor', () => {
     })
 
     const res = await req.get('https://my.115.com/?ct=ajax&ac=get_user_aq')
-    const hijack = vi.spyOn(JSON, 'parse').mockImplementation(() => {
-      throw new Error('hijacked')
+    const hijackJson = vi.spyOn(JSON, 'parse').mockImplementation(() => {
+      throw new Error('hijacked json')
     })
+    const hijackText = vi.spyOn(Response.prototype, 'text').mockImplementation(() => {
+      throw new Error('hijacked text')
+    })
+    expect(await res.text()).toBe('{"state":true,"data":{"uid":12345}}')
     expect(await res.json()).toEqual({ state: true, data: { uid: 12345 } })
-    expect(hijack).not.toHaveBeenCalled()
+    expect(hijackJson).not.toHaveBeenCalled()
+    expect(hijackText).not.toHaveBeenCalled()
     expect(Object.getPrototypeOf(createNullObject())).toBeNull()
     expect(() => assertAllowedMagnetEndpoint('GET', new URL('https://webapi.115.com/files'))).not.toThrow()
   })
