@@ -20,7 +20,7 @@ const CloudDownload = defineComponent({
     linkError: String,
     placeholder: {
       type: String,
-      default: '支持HTTP、HTTPS、FTP、磁力链和电驴链接，换行可添加多个',
+      default: '支持HTTP、HTTPS、FTP、磁力链和电驴（ED2K）链接，换行可添加多个',
     },
     textareaClass: String,
     notice: Object as PropType<CloudDownloadNotice>,
