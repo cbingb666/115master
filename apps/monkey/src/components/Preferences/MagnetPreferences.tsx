@@ -151,7 +151,7 @@ export default defineComponent({
     return () => (
       <div class="flex flex-col gap-7">
         <FieldGroup title="站外检测" label="站外磁力检测">
-          <FieldRow label="识别磁力和电驴链接" htmlFor="pref-magnet-enabled">
+          <FieldRow label="识别磁力与电驴（ED2K）链接" htmlFor="pref-magnet-enabled">
             {({ id }: FieldRowSlotProps) => (
               <Switch
                 id={id}
@@ -171,7 +171,7 @@ export default defineComponent({
               labelAddon: () => (
                 <PreferenceHelp
                   title="哈希识别"
-                  text="识别独立的 40 位十六进制或 32 位 Base32 字符串，关闭不影响磁力和电驴链接"
+                  text="识别独立的 40 位十六进制或 32 位 Base32 字符串，关闭不影响磁力和电驴（ED2K）链接"
                 />
               ),
               default: ({ id, describedBy }: FieldRowSlotProps) => (
