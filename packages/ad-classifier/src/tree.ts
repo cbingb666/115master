@@ -1,11 +1,12 @@
 import { features, normalize } from './index.ts'
+import { intent } from './intent.ts'
 
 interface FileInput {
   name: string
   size?: number
 }
 
-export type TreeKind = 'base' | 'shape' | 'joint'
+export type TreeKind = 'base' | 'shape' | 'joint' | 'intent'
 
 export function treeFeatures(file: FileInput, kind: TreeKind) {
   const text = normalize(file.name)
@@ -28,6 +29,8 @@ export function treeFeatures(file: FileInput, kind: TreeKind) {
       return [runs.length, runs.reduce((m, s) => Math.max(m, s.length), 0), runs.join('').length]
     }),
   )
+  if (kind === 'intent')
+    return x.concat(intent(file.name))
   return kind === 'joint' ? x.concat(features('grams', file)) : x
 }
 
@@ -43,7 +46,7 @@ export interface Forest {
 
 export function createTree(model: Forest) {
   const { kind, threshold, mean, scale, trees } = model
-  const length = { base: 8, shape: 28, joint: 1052 }[kind]
+  const length = { base: 8, shape: 28, intent: 44, joint: 1052 }[kind]
   function valid(n: Node, depth = 0): boolean {
     if (typeof n === 'number')
       return Number.isFinite(n)
