@@ -716,7 +716,7 @@ describe('preferences navigation rows', () => {
   it('filters sections by magnet download keywords', async () => {
     const root = mountPreferences({ section: ['display'] })
     const search = getByLabelText(root, '搜索偏好设置') as HTMLInputElement
-    for (const keyword of ['ed2k', '电驴', '电驴磁力']) {
+    for (const keyword of ['ed2k', '电驴', '电驴磁力', '一键打开', '离线任务', '一键离线']) {
       search.value = keyword
       search.dispatchEvent(new Event('input', { bubbles: true }))
       await nextTick()

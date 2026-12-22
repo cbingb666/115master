@@ -182,11 +182,13 @@ describe('magnet preferences', () => {
     expect(bareToggle.disabled).toBe(true)
 
     // 校验精简文案、短 placeholder 与折叠标题
-    expect(root.textContent).toContain('识别磁力与电驴（ED2K）链接')
+    expect(root.textContent).toContain('点击磁力/电驴（ED2K）链接一键离线')
+    expect(root.textContent).toContain('关闭后链接交回浏览器或默认应用处理')
     expect(root.textContent).toContain('识别正文中的哈希值')
     expect(root.textContent).toContain('可能误识别提交号或校验值')
     expect(root.textContent).toContain('如何禁止脚本在这些网站运行')
     expect(hostInput.placeholder).toBe('输入域名或通配符')
+    expect(getByRole(root, 'button', { name: '站外磁力检测帮助' })).toBeTruthy()
 
     // 折叠指引包含三大脚本管理器说明
     expect(root.textContent).toContain('ScriptCat')
