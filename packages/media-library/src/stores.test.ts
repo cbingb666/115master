@@ -466,6 +466,49 @@ function defineStoreContractSuite(
         cleanup()
       }
     })
+
+    it('returns all distinct recent matched titles when 40 episodes of one show are newer than older movies', async () => {
+      const { store, cleanup } = createStore()
+      try {
+        const src = createSourceId('local', 'recent')
+        const movie1 = makeRecord('tmdb:movie:1', '旧电影甲')
+        const movie2 = makeRecord('tmdb:movie:2', '旧电影乙')
+        const show = {
+          ...makeRecord('tmdb:tv:99', '四十集新剧'),
+          mediaType: 'tv' as const,
+        }
+
+        await store.commitMatch(movie1, [
+          makeBinding(src, 'm1', 'Movie1.2020.mkv', {
+            status: 'matched',
+            mediaKey: movie1.mediaKey,
+            scrapedAtMs: 1_000,
+          }),
+        ])
+        await store.commitMatch(movie2, [
+          makeBinding(src, 'm2', 'Movie2.2021.mkv', {
+            status: 'matched',
+            mediaKey: movie2.mediaKey,
+            scrapedAtMs: 2_000,
+          }),
+        ])
+        const episodes = Array.from({ length: 40 }, (_, i) =>
+          makeBinding(src, `ep_${i + 1}`, `NewShow.S01E${String(i + 1).padStart(2, '0')}.mkv`, {
+            status: 'matched',
+            mediaKey: show.mediaKey,
+            season: 1,
+            episode: i + 1,
+            scrapedAtMs: 3_000 + i,
+          }))
+        await store.commitMatch(show, episodes)
+
+        const recent = await store.getRecentMatched(3)
+        expect(recent.map(item => item.title)).toEqual(['四十集新剧', '旧电影乙', '旧电影甲'])
+      }
+      finally {
+        cleanup()
+      }
+    })
   })
 }
 

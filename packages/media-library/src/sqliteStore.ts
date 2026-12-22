@@ -631,29 +631,33 @@ export class SqliteMediaLibraryStore implements MediaLibraryStore {
     const sourceFilter = sourceId !== undefined ? 'AND b.source_id = ?' : ''
     if (sourceId !== undefined)
       params.push(sourceId)
-    // Fetch extra rows so deduplicating by media_key still reaches `safeLimit`
-    params.push(Math.max(safeLimit * 8, 32))
+    params.push(safeLimit)
 
     const rows = this.db.prepare(`
-      SELECT
-        b.data_json AS binding_json,
-        r.data_json AS record_json
-      FROM bindings b
-      INNER JOIN records r ON r.media_key = b.media_key
-      WHERE b.presence = 'present' AND b.status = 'matched' AND b.media_key IS NOT NULL ${sourceFilter}
-      ORDER BY COALESCE(b.scraped_at_ms, b.updated_at_ms) DESC
+      WITH ranked AS (
+        SELECT
+          b.data_json AS binding_json,
+          r.data_json AS record_json,
+          COALESCE(b.scraped_at_ms, b.updated_at_ms) AS sort_ts,
+          ROW_NUMBER() OVER (
+            PARTITION BY b.media_key
+            ORDER BY COALESCE(b.scraped_at_ms, b.updated_at_ms) DESC, b.file_uid ASC
+          ) AS rn
+        FROM bindings b
+        INNER JOIN records r ON r.media_key = b.media_key
+        WHERE b.presence = 'present' AND b.status = 'matched' AND b.media_key IS NOT NULL ${sourceFilter}
+      )
+      SELECT binding_json, record_json
+      FROM ranked
+      WHERE rn = 1
+      ORDER BY sort_ts DESC
       LIMIT ?
     `).all(...params) as Array<{ binding_json: string, record_json: string }>
 
-    const seenKeys = new Set<string>()
-    const result: RecentMatchedItem[] = []
-    for (const row of rows) {
+    return rows.map((row) => {
       const binding = parseBinding(row.binding_json)
-      if (!binding.mediaKey || seenKeys.has(binding.mediaKey))
-        continue
-      seenKeys.add(binding.mediaKey)
       const record = parseRecord(row.record_json)
-      result.push({
+      return {
         fileUid: binding.fileUid,
         sourceId: binding.sourceId,
         mediaKey: record.mediaKey,
@@ -662,11 +666,8 @@ export class SqliteMediaLibraryStore implements MediaLibraryStore {
         ...(record.year !== undefined ? { year: record.year } : {}),
         ...(record.poster ? { poster: record.poster } : {}),
         scrapedAtMs: binding.scrapedAtMs ?? record.scrapedAtMs,
-      })
-      if (result.length >= safeLimit)
-        break
-    }
-    return result
+      }
+    })
   }
 
   async gcMissingAndOrphans(

@@ -119,6 +119,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
   let settings: MediaLibrarySettingsRow = createDefaultSettings(currentPolicy.version, clock.now())
   let isLeader = !leaderGuard
   let activeSyncCount = 0
+  let resettingDerivedState = false
   let totalKnown = false
   let lastSyncAtMs: number | undefined
   let errorInfo: { message: string } | undefined
@@ -198,7 +199,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     if (!autoSyncOnChanges || unsubscribeIndexChanges || disposed)
       return
     unsubscribeIndexChanges = indexReader.onChanges((sourceId) => {
-      if (disposed || !settings.enabled || !isLeader)
+      if (disposed || !settings.enabled || !isLeader || resettingDerivedState)
         return
       knownSources.add(sourceId)
       void syncFromIndex(sourceId).catch(() => {})
@@ -658,6 +659,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
         }])
         counters.markedMissing += 1
       }
+      scheduler.removeFromBackground([event.uid])
       dequeueUids.add(event.uid)
       return
     }
@@ -786,7 +788,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       const dequeueUids = new Set<FileUid>()
 
       let currentSeq = cursor!.lastSeq
-      let currentIncarnation = firstBatch.storeIncarnation
+      const baseIncarnation = firstBatch.storeIncarnation
       let latestHeadSeq = firstBatch.headSeq
       let processedEvents = 0
       let batch = firstBatch
@@ -794,11 +796,14 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       while (true) {
         signal?.throwIfAborted()
 
-        if (batch.storeIncarnation !== currentIncarnation) {
+        if (batch.storeIncarnation !== baseIncarnation) {
           return await runFullReconcile(sourceId, batch.storeIncarnation, batch.headSeq, 'incarnation_changed', signal)
         }
         if (batch.minAvailableSeq > 0 && currentSeq + 1 < batch.minAvailableSeq) {
           return await runFullReconcile(sourceId, batch.storeIncarnation, batch.headSeq, 'compaction_gap', signal)
+        }
+        if (currentSeq > batch.headSeq) {
+          return await runFullReconcile(sourceId, batch.storeIncarnation, batch.headSeq, 'cursor_ahead', signal)
         }
 
         latestHeadSeq = batch.headSeq
@@ -816,7 +821,6 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
           break
 
         batch = await indexReader.readChangesSince(sourceId, currentSeq, batchSize)
-        currentIncarnation = batch.storeIncarnation
       }
 
       if (dequeueUids.size > 0)
@@ -826,7 +830,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       if (processedEvents > 0 || currentSeq !== cursor!.lastSeq) {
         await store.saveCursor({
           sourceId,
-          storeIncarnation: currentIncarnation,
+          storeIncarnation: baseIncarnation,
           lastSeq: currentSeq,
           updatedAtMs: clock.now(),
         })
@@ -848,7 +852,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
         processedEvents,
         ...counters,
         headSeq: latestHeadSeq,
-        storeIncarnation: currentIncarnation,
+        storeIncarnation: baseIncarnation,
       }
     }
     catch (error) {
@@ -1006,26 +1010,36 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     if (disposed)
       return
     const keepManualOverrides = resetOptions?.keepManualOverrides ?? true
+    resettingDerivedState = true
     scheduler.clearQueues()
 
-    /** 收集需要零重扫重建绑定的来源列表 */
-    const sourcesToResync = new Set<SourceId>(knownSources)
-    if (resetOptions?.resyncSources) {
-      for (const s of resetOptions.resyncSources)
-        sourcesToResync.add(s)
+    try {
+      /** 等待当前所有在途同步收尾，避免旧同步在清空后回写脏绑定或旧游标 */
+      while (syncInFlightBySource.size > 0)
+        await Promise.allSettled([...syncInFlightBySource.values()])
+
+      /** 收集需要零重扫重建绑定的来源列表 */
+      const sourcesToResync = new Set<SourceId>(knownSources)
+      if (resetOptions?.resyncSources) {
+        for (const s of resetOptions.resyncSources)
+          sourcesToResync.add(s)
+      }
+      for (const b of await store.listAllBindings())
+        sourcesToResync.add(b.sourceId)
+      for (const o of await store.listAllOverrides())
+        sourcesToResync.add(o.sourceId)
+
+      await store.resetDerivedState({ keepManualOverrides })
+      errorInfo = undefined
+
+      for (const sourceId of sourcesToResync)
+        await syncFromIndex(sourceId)
+
+      await refreshSnapshot()
     }
-    for (const b of await store.listAllBindings())
-      sourcesToResync.add(b.sourceId)
-    for (const o of await store.listAllOverrides())
-      sourcesToResync.add(o.sourceId)
-
-    await store.resetDerivedState({ keepManualOverrides })
-    errorInfo = undefined
-
-    for (const sourceId of sourcesToResync)
-      await syncFromIndex(sourceId)
-
-    await refreshSnapshot()
+    finally {
+      resettingDerivedState = false
+    }
   }
 
   async function setManualOverride(
@@ -1036,6 +1050,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     if (disposed)
       return
     const now = clock.now()
+    scheduler.removeFromBackground([fileUid])
     const existing = await store.getBinding(fileUid)
     const sourceId = existing?.sourceId ?? parseFileUid(fileUid).sourceId
     knownSources.add(sourceId)
@@ -1058,7 +1073,6 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
         next.retryCount = 0
         next.retryNotBeforeMs = undefined
         next.scrapedAtMs = override.lockedAtMs
-        scheduler.removeFromBackground([fileUid])
         await store.upsertBindings([next])
         for (const listener of [...recordListeners])
           listener({ fileUid, mediaKey: override.mediaKey })
@@ -1071,7 +1085,6 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
         next.failureReason = '已手动忽略'
         next.retryCount = 0
         next.retryNotBeforeMs = undefined
-        scheduler.removeFromBackground([fileUid])
         await store.upsertBindings([next])
         for (const listener of [...recordListeners])
           listener({ fileUid })
@@ -1096,6 +1109,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     if (disposed)
       return
     const now = clock.now()
+    scheduler.removeFromBackground([fileUid])
     await store.deleteOverride(fileUid)
     const existing = await store.getBinding(fileUid)
     if (existing && existing.presence === 'present') {

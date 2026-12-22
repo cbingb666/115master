@@ -30,7 +30,7 @@ import {
   DEFAULT_FILE_BACKOFF_SCHEDULE_MS,
   DEFAULT_MAX_AUTO_RETRIES,
 } from './types.ts'
-import { cloneBinding, createAbortError, extractPathParentNames } from './utils.ts'
+import { cloneBinding, createAbortError, extractPathParentNames, isSameContentHash } from './utils.ts'
 
 export const DEFAULT_BACKGROUND_TICK_DELAY_MS = 50
 export const DEFAULT_FOREGROUND_TIMEOUT_MS = 5000
@@ -232,6 +232,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
   let bgPaused = false
   let bgRunning = false
   let bgController: AbortController | null = null
+  let bgActiveUid: FileUid | null = null
   let bgTimer: ReturnType<typeof setTimeout> | undefined
   let fgActiveCount = 0
 
@@ -271,6 +272,33 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     return {}
   }
 
+  async function resolveWritableBinding(
+    startedBinding: MediaBinding,
+    initialOverrideLockedAtMs?: number,
+  ): Promise<{ latest: MediaBinding, stale: boolean, override?: ManualOverride }> {
+    const [latest, override] = await Promise.all([
+      store.getBinding(startedBinding.fileUid),
+      store.getOverride(startedBinding.fileUid),
+    ])
+
+    if (override?.mode === 'pinned_media' || override?.mode === 'ignored')
+      return { latest: latest ?? startedBinding, stale: true, override }
+
+    if (override?.mode === 'custom_query' && override.lockedAtMs !== initialOverrideLockedAtMs)
+      return { latest: latest ?? startedBinding, stale: true, override }
+
+    if (!latest || latest.presence !== 'present')
+      return { latest: latest ?? startedBinding, stale: true, override }
+
+    const snapChanged = latest.fileSnapshot.sizeBytes !== startedBinding.fileSnapshot.sizeBytes
+      || latest.fileSnapshot.modifiedAtMs !== startedBinding.fileSnapshot.modifiedAtMs
+      || !isSameContentHash(latest.fileSnapshot.contentHash, startedBinding.fileSnapshot.contentHash)
+    if (snapChanged)
+      return { latest, stale: true, override }
+
+    return { latest, stale: false, override }
+  }
+
   async function settleBindingWithRecord(
     binding: MediaBinding,
     record: MediaRecordRow,
@@ -278,10 +306,20 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     elapsedMs: number,
     policyVersion: number,
     commitRecord: boolean,
-  ): Promise<MediaBinding> {
+    initialOverrideLockedAtMs?: number,
+  ): Promise<{ binding: MediaBinding, stale: boolean, override?: ManualOverride }> {
+    const guard = await resolveWritableBinding(binding, initialOverrideLockedAtMs)
+    if (guard.stale)
+      return { binding: guard.latest, stale: true, override: guard.override }
+
     const now = clock.now()
+    const mergedDerived = guard.latest.derived ?? binding.derived
     const updated: MediaBinding = {
-      ...cloneBinding(binding),
+      ...cloneBinding(guard.latest),
+      parsedIdentity: structuredClone(binding.parsedIdentity),
+      ...(binding.season !== undefined ? { season: binding.season } : {}),
+      ...(binding.episode !== undefined ? { episode: binding.episode } : {}),
+      ...(mergedDerived !== undefined ? { derived: mergedDerived } : {}),
       mediaKey: record.mediaKey,
       dedupeQueryKey: binding.dedupeQueryKey ?? record.dedupeQueryKey ?? buildDedupeQueryKey(binding.parsedIdentity),
       status: 'matched',
@@ -295,13 +333,13 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       updatedAtMs: now,
       policyVersion,
     }
-    if (commitRecord)
+    if (commitRecord || record.unreferencedSinceMs !== undefined)
       await store.commitMatch(record, [updated])
     else
       await store.upsertBindings([updated])
     onRecordUpdated?.({ fileUid: updated.fileUid, mediaKey: record.mediaKey })
     onProgressChanged?.()
-    return updated
+    return { binding: updated, stale: false, override: guard.override }
   }
 
   async function settleBindingUnmatched(
@@ -309,10 +347,18 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     failureReason: string | undefined,
     elapsedMs: number,
     policyVersion: number,
-  ): Promise<MediaBinding> {
+    initialOverrideLockedAtMs?: number,
+  ): Promise<{ binding: MediaBinding, stale: boolean }> {
+    const guard = await resolveWritableBinding(binding, initialOverrideLockedAtMs)
+    if (guard.stale)
+      return { binding: guard.latest, stale: true }
+
     const now = clock.now()
+    const mergedDerived = guard.latest.derived ?? binding.derived
     const updated: MediaBinding = {
-      ...cloneBinding(binding),
+      ...cloneBinding(guard.latest),
+      parsedIdentity: structuredClone(binding.parsedIdentity),
+      ...(mergedDerived !== undefined ? { derived: mergedDerived } : {}),
       mediaKey: undefined,
       matchedSource: undefined,
       status: 'unmatched',
@@ -328,7 +374,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     await store.upsertBindings([updated])
     onRecordUpdated?.({ fileUid: updated.fileUid })
     onProgressChanged?.()
-    return updated
+    return { binding: updated, stale: false }
   }
 
   async function settleBindingFailedWithBackoff(
@@ -337,14 +383,22 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     failureReason: string,
     elapsedMs: number,
     policyVersion: number,
-  ): Promise<{ binding: MediaBinding, nextRetryAtMs?: number }> {
+    initialOverrideLockedAtMs?: number,
+  ): Promise<{ binding: MediaBinding, nextRetryAtMs?: number, stale: boolean }> {
+    const guard = await resolveWritableBinding(binding, initialOverrideLockedAtMs)
+    if (guard.stale)
+      return { binding: guard.latest, stale: true }
+
     const now = clock.now()
-    const nextRetryCount = binding.retryCount + 1
+    const nextRetryCount = guard.latest.retryCount + 1
     const backoffDelay = fileBackoffScheduleMs[Math.min(nextRetryCount - 1, fileBackoffScheduleMs.length - 1)] ?? 300_000
     const nextRetryAtMs = nextRetryCount <= maxAutoRetries ? now + backoffDelay : undefined
+    const mergedDerived = guard.latest.derived ?? binding.derived
 
     const updated: MediaBinding = {
-      ...cloneBinding(binding),
+      ...cloneBinding(guard.latest),
+      parsedIdentity: structuredClone(binding.parsedIdentity),
+      ...(mergedDerived !== undefined ? { derived: mergedDerived } : {}),
       status: 'failed',
       ...(matchedSource ? { matchedSource } : {}),
       elapsedMs,
@@ -359,7 +413,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     await store.upsertBindings([updated])
     onRecordUpdated?.({ fileUid: updated.fileUid })
     onProgressChanged?.()
-    return { binding: updated, nextRetryAtMs }
+    return { binding: updated, nextRetryAtMs, stale: false }
   }
 
   function awaitSharedRun(
@@ -411,6 +465,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
 
     /** 1. 遵循 manual_overrides 单真相源 */
     const override = await store.getOverride(binding.fileUid)
+    const initialOverrideLockedAtMs = override?.lockedAtMs
     if (override?.mode === 'pinned_media') {
       const pinnedRecord = await store.getRecord(override.mediaKey)
       if (binding.status !== 'matched' || binding.mediaKey !== override.mediaKey || binding.pendingRetry) {
@@ -442,10 +497,26 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     }
 
     if (override?.mode === 'ignored') {
-      const settled = binding.status === 'unmatched' && !binding.pendingRetry
-        ? binding
-        : await settleBindingUnmatched(binding, '已手动忽略', 0, policy.version)
-      return { hit: 'unmatched', binding: settled, elapsedMs: 0, failureReason: '已手动忽略' }
+      if (binding.status === 'unmatched' && !binding.pendingRetry)
+        return { hit: 'unmatched', binding, elapsedMs: 0, failureReason: '已手动忽略' }
+      const now = clock.now()
+      const updated: MediaBinding = {
+        ...cloneBinding(binding),
+        mediaKey: undefined,
+        matchedSource: undefined,
+        status: 'unmatched',
+        elapsedMs: 0,
+        failureReason: '已手动忽略',
+        pendingRetry: false,
+        retryCount: 0,
+        retryNotBeforeMs: undefined,
+        scrapedAtMs: now,
+        updatedAtMs: now,
+        policyVersion: policy.version,
+      }
+      await store.upsertBindings([updated])
+      onProgressChanged?.()
+      return { hit: 'unmatched', binding: updated, elapsedMs: 0, failureReason: '已手动忽略' }
     }
 
     /** 2. 补查父目录名（仅无剧名纯集数文件或缺少目录上下文时按需解析） */
@@ -495,8 +566,8 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       && !injectOshash
       && override?.mode !== 'custom_query'
     ) {
-      const settled = await settleBindingUnmatched(binding, '未识别出影片名称或番号', 0, policy.version)
-      return { hit: 'unmatched', binding: settled, elapsedMs: 0, failureReason: settled.failureReason }
+      const settled = await settleBindingUnmatched(binding, '未识别出影片名称或番号', 0, policy.version, initialOverrideLockedAtMs)
+      return { hit: 'unmatched', binding: settled.binding, elapsedMs: 0, failureReason: settled.binding.failureReason }
     }
 
     const dedupeKey = override?.mode === 'custom_query'
@@ -520,10 +591,22 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
           Math.max(0, clock.now() - startedAt),
           policy.version,
           false,
+          initialOverrideLockedAtMs,
         )
+        if (settled.stale) {
+          const pinnedRecord = settled.override?.mode === 'pinned_media'
+            ? await store.getRecord(settled.override.mediaKey)
+            : undefined
+          return {
+            hit: 'local',
+            binding: settled.binding,
+            ...(pinnedRecord ? { record: pinnedRecord } : {}),
+            elapsedMs: Math.max(0, clock.now() - startedAt),
+          }
+        }
         return {
           hit: 'local',
-          binding: settled,
+          binding: settled.binding,
           record: existingRecord,
           elapsedMs: Math.max(0, clock.now() - startedAt),
         }
@@ -538,15 +621,28 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         const shared = await awaitSharedRun(active, signal)
         const elapsedMs = Math.max(0, clock.now() - startedAt)
         if (shared.outcome.status === 'matched' && shared.record) {
+          /** 统一原子提交 record + binding，避免领头方提前取消导致等待方留下悬空 mediaKey */
           const settled = await settleBindingWithRecord(
             binding,
             shared.record,
             shared.outcome.matchedSource,
             elapsedMs,
             policy.version,
-            false,
+            true,
+            initialOverrideLockedAtMs,
           )
-          return { hit: 'scraped', binding: settled, record: shared.record, elapsedMs }
+          if (settled.stale) {
+            const pinnedRecord = settled.override?.mode === 'pinned_media'
+              ? await store.getRecord(settled.override.mediaKey)
+              : undefined
+            return {
+              hit: 'local',
+              binding: settled.binding,
+              ...(pinnedRecord ? { record: pinnedRecord } : {}),
+              elapsedMs,
+            }
+          }
+          return { hit: 'scraped', binding: settled.binding, record: shared.record, elapsedMs }
         }
         if (shared.outcome.status === 'failed' && shared.outcome.allSourcesCooldown) {
           const sleepMs = Math.max(
@@ -568,12 +664,13 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
             shared.outcome.failureReason,
             elapsedMs,
             policy.version,
+            initialOverrideLockedAtMs,
           )
           return { hit: 'failed', binding: settled, elapsedMs, failureReason: settled.failureReason, nextRetryAtMs }
         }
         const unmatchedReason = shared.outcome.status === 'unmatched' ? shared.outcome.failureReason : undefined
-        const settled = await settleBindingUnmatched(binding, unmatchedReason, elapsedMs, policy.version)
-        return { hit: 'unmatched', binding: settled, elapsedMs, failureReason: settled.failureReason }
+        const settled = await settleBindingUnmatched(binding, unmatchedReason, elapsedMs, policy.version, initialOverrideLockedAtMs)
+        return { hit: 'unmatched', binding: settled.binding, elapsedMs, failureReason: settled.binding.failureReason }
       }
     }
 
@@ -614,18 +711,41 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
           const entry = await indexReader.getEntry(binding.fileUid)
           if (!entry)
             return null
+          if (
+            entry.sizeBytes !== binding.fileSnapshot.sizeBytes
+            || entry.modifiedAtMs !== binding.fileSnapshot.modifiedAtMs
+          ) {
+            return null
+          }
           const hash = await oshashCap.computeOshash(entry, hashSignal)
           if (hash) {
+            const oshashCache = {
+              value: hash,
+              sizeBytes: entry.sizeBytes,
+              modifiedAtMs: entry.modifiedAtMs,
+            }
             binding.derived = {
               ...binding.derived,
-              oshash: {
-                value: hash,
-                sizeBytes: binding.fileSnapshot.sizeBytes,
-                modifiedAtMs: binding.fileSnapshot.modifiedAtMs,
-              },
+              oshash: oshashCache,
             }
-            binding.updatedAtMs = clock.now()
-            await store.upsertBindings([binding])
+            const latest = await store.getBinding(binding.fileUid)
+            if (
+              latest
+              && latest.presence === 'present'
+              && latest.fileSnapshot.sizeBytes === entry.sizeBytes
+              && latest.fileSnapshot.modifiedAtMs === entry.modifiedAtMs
+              && isSameContentHash(latest.fileSnapshot.contentHash, entry.contentHash)
+            ) {
+              const mergedLatest: MediaBinding = {
+                ...cloneBinding(latest),
+                derived: {
+                  ...latest.derived,
+                  oshash: oshashCache,
+                },
+                updatedAtMs: clock.now(),
+              }
+              await store.upsertBindings([mergedLatest])
+            }
           }
           return hash
         }
@@ -686,8 +806,20 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         elapsedMs,
         policy.version,
         true,
+        initialOverrideLockedAtMs,
       )
-      return { hit: 'scraped', binding: settled, record, elapsedMs }
+      if (settled.stale) {
+        const pinnedRecord = settled.override?.mode === 'pinned_media'
+          ? await store.getRecord(settled.override.mediaKey)
+          : undefined
+        return {
+          hit: 'local',
+          binding: settled.binding,
+          ...(pinnedRecord ? { record: pinnedRecord } : {}),
+          elapsedMs,
+        }
+      }
+      return { hit: 'scraped', binding: settled.binding, record, elapsedMs }
     }
 
     // 全源熔断冷却：调度器休眠至 retryAfterMs，严禁累加文件 retryCount 或误标 failed
@@ -712,13 +844,14 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         outcome.failureReason,
         elapsedMs,
         policy.version,
+        initialOverrideLockedAtMs,
       )
       return { hit: 'failed', binding: settled, elapsedMs, failureReason: settled.failureReason, nextRetryAtMs }
     }
 
     const unmatchedReason = outcome.status === 'unmatched' ? outcome.failureReason : undefined
-    const settled = await settleBindingUnmatched(binding, unmatchedReason, elapsedMs, policy.version)
-    return { hit: 'unmatched', binding: settled, elapsedMs, failureReason: settled.failureReason }
+    const settled = await settleBindingUnmatched(binding, unmatchedReason, elapsedMs, policy.version, initialOverrideLockedAtMs)
+    return { hit: 'unmatched', binding: settled.binding, elapsedMs, failureReason: settled.binding.failureReason }
   }
 
   function scheduleNextBgTick(delayMs = backgroundTickDelayMs) {
@@ -749,6 +882,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     bgRunning = true
     const controller = new AbortController()
     bgController = controller
+    bgActiveUid = next.fileUid
 
     try {
       const binding = await store.getBinding(next.fileUid)
@@ -801,8 +935,10 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       }
     }
     finally {
-      if (bgController === controller)
+      if (bgController === controller) {
         bgController = null
+        bgActiveUid = null
+      }
       bgRunning = false
       if (!disposed && !bgPaused && isBackgroundAllowed() && bgQueue.size > 0)
         scheduleNextBgTick(backgroundTickDelayMs)
@@ -835,8 +971,14 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
   }
 
   function removeFromBackground(fileUids: readonly FileUid[]) {
-    for (const fileUid of fileUids)
+    for (const fileUid of fileUids) {
       bgQueue.delete(fileUid)
+      if (bgActiveUid === fileUid) {
+        bgController?.abort(createAbortError('Background item cancelled'))
+        bgController = null
+        bgActiveUid = null
+      }
+    }
   }
 
   async function loadPendingFromStore(): Promise<number> {
@@ -886,6 +1028,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     clearBgTimer()
     bgController?.abort(createAbortError('Background paused'))
     bgController = null
+    bgActiveUid = null
   }
 
   function resumeBackground() {
@@ -1112,6 +1255,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       clearBgTimer()
       bgController?.abort(createAbortError('Queues cleared'))
       bgController = null
+      bgActiveUid = null
     },
     dispose() {
       disposed = true
@@ -1124,6 +1268,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       inFlightByUid.clear()
       bgController?.abort(createAbortError('Scheduler disposed'))
       bgController = null
+      bgActiveUid = null
     },
   }
 }

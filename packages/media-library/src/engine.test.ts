@@ -1,4 +1,4 @@
-import type { FileSourcePort, LeaderGuardPort, SourceEntryInput, SourceId } from '@115master/file-index'
+import type { ChangeBatch, FileIndexReader, FileSourcePort, LeaderGuardPort, SourceEntryInput, SourceId } from '@115master/file-index'
 import type { MovieSourceResult, ScrapeInput, ScrapeOutcome, ScrapePolicy, ScraperEngine } from '@115master/movie-source'
 import type { FileCapabilitiesPort, LibraryClockPort, MediaLibraryStore } from './types.ts'
 import { createFileIndexEngine, createFileUid, createMemoryFileIndexStore, createSourceId } from '@115master/file-index'
@@ -19,7 +19,7 @@ function createVirtualClock(initialMs = 1_760_000_000_000): LibraryClockPort & {
   const timers = new Map<number, { due: number, fn: () => void }>()
 
   async function flushMicrotasks() {
-    for (let i = 0; i < 12; i += 1)
+    for (let i = 0; i < 40; i += 1)
       await Promise.resolve()
   }
 
@@ -1012,5 +1012,329 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     library.dispose()
     realScraper.dispose()
     expect(clock.activeTimers()).toBe(0)
+  })
+
+  it('triggers full reconcile when storeIncarnation changes between pages of paginated readChangesSince', async () => {
+    const srcId = createSourceId('local', 'paged-inc')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock()
+    const { source, setItems } = createMutableSource(srcId, [
+      makeVideoInput('v1', 'Movie1.2021.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    let interceptActive = false
+    let pageCalls = 0
+    const baseReader = indexEngine.asReader()
+    const proxyReader: FileIndexReader = {
+      getEntry: uid => baseReader.getEntry(uid),
+      listSiblings: (target, kinds) => baseReader.listSiblings(target, kinds),
+      listAllVideos: (s, cursor, limit) => baseReader.listAllVideos(s, cursor, limit),
+      onChanges: listener => baseReader.onChanges(listener),
+      async readChangesSince(s, afterSeq, limit): Promise<ChangeBatch> {
+        const batch = await baseReader.readChangesSince(s, afterSeq, limit)
+        if (interceptActive) {
+          pageCalls += 1
+          if (pageCalls === 1) {
+            // Simulate index DB clear & rebuild with new storeIncarnation before page 2 is fetched
+            await indexEngine.clearSource()
+            setItems([makeVideoInput('v_rebuilt', 'Rebuilt.2025.mkv')])
+            await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+          }
+        }
+        return batch
+      },
+    }
+
+    const library = createMediaLibraryEngine({
+      indexReader: proxyReader,
+      store: libStore,
+      scraper: createStubScraper(async () => ({ status: 'unmatched', elapsedMs: 1 })),
+      initialPolicy: makePolicy(),
+      clock,
+      autoSyncOnChanges: false,
+    })
+
+    // Initial sync establishes cursor on inc_v1
+    await library.syncFromIndex(srcId)
+
+    // Produce 2 incremental events so batchSize=1 requires 2 pages
+    setItems([
+      makeVideoInput('v1', 'Movie1.2021.mkv'),
+      makeVideoInput('v2', 'Movie2.2022.mkv'),
+      makeVideoInput('v3', 'Movie3.2023.mkv'),
+    ])
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    interceptActive = true
+    const res = await library.syncFromIndex(srcId, { batchSize: 1 })
+    expect(res.mode).toBe('reconcile')
+    expect(res.reason).toBe('incarnation_changed')
+    expect(res.storeIncarnation).toBe(await indexStore.getStoreIncarnation())
+    expect((await libStore.getBinding(createFileUid(srcId, 'v_rebuilt')))?.presence).toBe('present')
+    expect((await libStore.getBinding(createFileUid(srcId, 'v1')))?.presence).toBe('missing')
+
+    library.dispose()
+  })
+
+  it('prevents in-flight foreground/background scrapes from overwriting concurrent manual_overrides and aborts active background scrape', async () => {
+    const srcId = createSourceId('local', 'race-override')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock()
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('fg1', 'ForegroundRace.2024.mkv'),
+      makeVideoInput('bg1', 'BackgroundRace.2024.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    let resolveFg!: (outcome: ScrapeOutcome) => void
+    let bgSignal: AbortSignal | undefined
+    let resolveBg!: (outcome: ScrapeOutcome) => void
+
+    const scraper = createStubScraper(async ({ input, signal }) => {
+      if (input.fileName.startsWith('ForegroundRace')) {
+        return await new Promise<ScrapeOutcome>((resolve) => {
+          resolveFg = resolve
+        })
+      }
+      bgSignal = signal
+      return await new Promise<ScrapeOutcome>((resolve, reject) => {
+        resolveBg = resolve
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      })
+    })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 5,
+      autoSyncOnChanges: false,
+    })
+
+    await library.syncFromIndex(srcId)
+    const fgUid = createFileUid(srcId, 'fg1')
+    const bgUid = createFileUid(srcId, 'bg1')
+    const pinnedFgKey = createMediaKey('tmdb:movie:8888')
+    const pinnedBgKey = createMediaKey('tmdb:movie:7777')
+
+    /** 1. Foreground scrape in-flight while user pins manual override */
+    const fgPromise = library.requestForeground(fgUid, 0)
+    await Promise.resolve()
+    await Promise.resolve()
+    await library.setManualOverride(fgUid, {
+      mode: 'pinned_media',
+      mediaKey: pinnedFgKey,
+      lockedAtMs: clock.now(),
+    })
+    resolveFg({
+      status: 'matched',
+      result: makeResult('StaleOnlineResult', { tmdbId: '1111' }),
+      matchedSource: 'JustWatch',
+      elapsedMs: 50,
+    })
+    await fgPromise
+
+    const fgBinding = await libStore.getBinding(fgUid)
+    expect(fgBinding?.mediaKey).toBe(pinnedFgKey)
+    expect(fgBinding?.matchedSource).toBe('Manual')
+
+    // 2. Background scrape in-flight -> setManualOverride cancels active background signal and preserves lock
+    await library.enable()
+    await clock.advance(20)
+    expect(bgSignal).toBeDefined()
+    expect(bgSignal?.aborted).toBe(false)
+
+    await library.setManualOverride(bgUid, {
+      mode: 'pinned_media',
+      mediaKey: pinnedBgKey,
+      lockedAtMs: clock.now(),
+    })
+    expect(bgSignal?.aborted).toBe(true)
+    resolveBg({
+      status: 'matched',
+      result: makeResult('StaleBgResult', { tmdbId: '2222' }),
+      matchedSource: 'JustWatch',
+      elapsedMs: 50,
+    })
+    await clock.advance(50)
+
+    const bgBinding = await libStore.getBinding(bgUid)
+    expect(bgBinding?.mediaKey).toBe(pinnedBgKey)
+    expect(bgBinding?.matchedSource).toBe('Manual')
+
+    library.dispose()
+  })
+
+  it('commits record for shared inFlightByDedupeKey waiter even when the leader aborts before completion', async () => {
+    const srcId = createSourceId('local', 'waiter-commit')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock()
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('ep1', 'Severance.S01E01.1080p.mkv'),
+      makeVideoInput('ep2', 'Severance.S01E02.1080p.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    let resolveScrape!: (outcome: ScrapeOutcome) => void
+    let scrapeCalls = 0
+    const scraper = createStubScraper(async () => {
+      scrapeCalls += 1
+      return await new Promise<ScrapeOutcome>((resolve) => {
+        resolveScrape = resolve
+      })
+    })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(),
+      clock,
+      autoSyncOnChanges: false,
+    })
+
+    await library.syncFromIndex(srcId)
+    const ep1Uid = createFileUid(srcId, 'ep1')
+    const ep2Uid = createFileUid(srcId, 'ep2')
+
+    const leaderController = new AbortController()
+    const p1 = library.requestForeground(ep1Uid, 0, { signal: leaderController.signal })
+    await clock.advance(0)
+    const p2 = library.requestForeground(ep2Uid, 0)
+    await clock.advance(0)
+
+    // Leader aborts while ep2 is already subscribed as a shared waiter
+    leaderController.abort(new Error('leader cancelled'))
+    await expect(p1).rejects.toThrow(/leader cancelled/)
+
+    resolveScrape({
+      status: 'matched',
+      result: makeResult('人生切割术', { tmdbId: '95396' }),
+      matchedSource: 'JustWatch',
+      elapsedMs: 30,
+    })
+
+    const res2 = await p2
+    expect(scrapeCalls).toBe(1)
+    expect(res2.hit).toBe('scraped')
+    expect(res2.binding?.mediaKey).toBe(createMediaKey('tmdb:tv:95396'))
+    /** Record MUST exist in store (no dangling mediaKey!) */
+    const persistedRecord = await libStore.getRecord(res2.binding!.mediaKey!)
+    expect(persistedRecord?.title).toBe('人生切割术')
+
+    library.dispose()
+  })
+
+  it('waits for in-flight syncFromIndex during resetDerivedState and guards stale OSHASH cache write-back on concurrent replace', async () => {
+    const srcId = createSourceId('local', 'boundary-guards')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock()
+    const { source, setItems } = createMutableSource(srcId, [
+      makeVideoInput('j1', 'SSIS-009.mp4', { sizeBytes: 1_000, modifiedAtMs: 1_000 }),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    /** 1. Guard stale OSHASH cache write-back when file is replaced while computeOshash is suspended */
+    let resolveOshash!: (hash: string) => void
+    const capabilities: FileCapabilitiesPort = {
+      oshash: {
+        computeOshash: async () => await new Promise<string>((resolve) => {
+          resolveOshash = resolve
+        }),
+      },
+    }
+
+    const scraper = createStubScraper(async ({ input, signal }) => {
+      await input.computeOshash?.(signal)
+      return {
+        status: 'matched',
+        result: makeResult('SSIS-009', { javCode: 'SSIS-009', source: 'StashDB' }),
+        matchedSource: 'StashDB',
+        elapsedMs: 10,
+      }
+    })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      capabilitiesFor: () => capabilities,
+      initialPolicy: makePolicy(1, { enabledSources: [...DEFAULT_KEY_FREE_MOVIE_SOURCES, 'StashDB'] }),
+      clock,
+      autoSyncOnChanges: false,
+    })
+
+    await library.syncFromIndex(srcId)
+    const j1Uid = createFileUid(srcId, 'j1')
+    const fgPromise = library.requestForeground(j1Uid, 0)
+    for (let i = 0; i < 6; i += 1)
+      await Promise.resolve()
+
+    // Replace file in index & library while computeOshash is still pending
+    setItems([makeVideoInput('j1', 'SSIS-009.mp4', { sizeBytes: 2_000, modifiedAtMs: 2_000, contentHash: { algo: 'sha1', value: 'sha_v2' } })])
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+    await library.syncFromIndex(srcId)
+
+    resolveOshash('stalehash1234567')
+    await fgPromise
+
+    const j1After = await libStore.getBinding(j1Uid)
+    expect(j1After?.fileSnapshot.sizeBytes).toBe(2_000)
+    expect(j1After?.derived?.oshash).toBeUndefined()
+    expect(j1After?.status).toBe('pending')
+
+    /** 2. resetDerivedState waits for an in-flight syncFromIndex before resetting and re-syncing */
+    let releaseReadChanges!: () => void
+    let blockNextRead = true
+    const baseReader = indexEngine.asReader()
+    const blockingReader: FileIndexReader = {
+      getEntry: uid => baseReader.getEntry(uid),
+      listSiblings: (target, kinds) => baseReader.listSiblings(target, kinds),
+      listAllVideos: (s, cursor, limit) => baseReader.listAllVideos(s, cursor, limit),
+      onChanges: listener => baseReader.onChanges(listener),
+      async readChangesSince(s, afterSeq, limit) {
+        if (blockNextRead) {
+          blockNextRead = false
+          await new Promise<void>((resolve) => {
+            releaseReadChanges = resolve
+          })
+        }
+        return baseReader.readChangesSince(s, afterSeq, limit)
+      },
+    }
+
+    const library2 = createMediaLibraryEngine({
+      indexReader: blockingReader,
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(),
+      clock,
+      autoSyncOnChanges: false,
+    })
+
+    const inFlightSync = library2.syncFromIndex(srcId)
+    await Promise.resolve()
+    await Promise.resolve()
+    const resetPromise = library2.resetDerivedState({ keepManualOverrides: true })
+    await Promise.resolve()
+    releaseReadChanges()
+    await Promise.all([inFlightSync, resetPromise])
+
+    expect((await libStore.getCursor(srcId))?.storeIncarnation).toBe(await indexStore.getStoreIncarnation())
+    expect((await libStore.getBinding(j1Uid))?.fileSnapshot.sizeBytes).toBe(2_000)
+
+    library.dispose()
+    library2.dispose()
   })
 })
