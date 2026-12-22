@@ -1,0 +1,47 @@
+export { createFileIndexEngine, mergeOverlappingScopes } from './engine.ts'
+export type { CreateFileIndexEngineOptions, FileIndexEngine } from './engine.ts'
+export { createMemoryFileIndexStore, MemoryFileIndexStore } from './memoryStore.ts'
+export type { MemoryFileIndexStoreOptions } from './memoryStore.ts'
+export {
+  classifyEntryKind,
+  createFileUid,
+  createSourceId,
+  MassDeleteGuardError,
+  parseFileUid,
+} from './types.ts'
+export type {
+  ChangeBatch,
+  ChangeLogPruneResult,
+  ContentHash,
+  ContentHashAlgo,
+  EntryKind,
+  FileChangeEvent,
+  FileChangeType,
+  FileIndexBatchMutation,
+  FileIndexBatchResult,
+  FileIndexQuery,
+  FileIndexQueryResult,
+  FileIndexReader,
+  FileIndexStore,
+  FileSourceCapabilities,
+  FileSourceDeltaEvent,
+  FileSourceDeltaPage,
+  FileSourceDeltaRequest,
+  FileSourceListPage,
+  FileSourceListRequest,
+  FileSourcePort,
+  FileUid,
+  IndexedEntry,
+  LeaderGuardPort,
+  MassDeleteGuardOptions,
+  NewFileChangeEvent,
+  ScopeState,
+  SourceEntryInput,
+  SourceId,
+  SourceProviderKind,
+  StoreChangeLogPolicy,
+  SyncOptions,
+  SyncPageFetchedInfo,
+  SyncScope,
+  SyncSummary,
+} from './types.ts'
