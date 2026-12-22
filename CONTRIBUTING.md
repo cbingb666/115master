@@ -142,7 +142,7 @@ Fork 仓库并在新分支上完成开发。新增功能或修复问题时，由
 
 **PR Preview** 结束后，独立工作流 **PR Build Comment** 从默认分支读取发布脚本，校验并托管四个文件到对象存储，在 PR 的 **Conversation** 中维护一条 **PR 测试脚本** 评论，提供安装链接、完整测试包 ZIP、提交信息与构建日志入口；后续构建更新同一条评论，不重复发帖。
 
-1. 在 PR 评论中先安装 **115Master**，需要网页链接识别时再安装 **115Master Magnet Helper**，参阅[安装和使用说明](docs/magnet-helper.md)。
+1. 在 PR 评论中先安装 **115Master**。需要网页链接识别时，在「偏好设置 → 磁力助手」下载内置的同版本助手 ZIP，打开脚本猫管理面板的「工具」，导入 ZIP 并确认安装。此方式也适用于默认分支只托管主脚本的过渡期。参阅[安装和使用说明](docs/magnet-helper.md)。
 2. 也可登录 GitHub，在 **PR Preview** 摘要中分别下载 `115master.user.js`、`115master-magnet.user.js` 或各自的 `.meta.js`。完整 ZIP 名为 `115master-pr-<PR编号>-<构建SHA>`。
 
 构建 SHA 对应工作流检出的 PR 合并提交。更新 PR 后，请选择最新运行的产物。测试包在构建成功后即可下载，使用前请检查 **Blocking CI** 结果。

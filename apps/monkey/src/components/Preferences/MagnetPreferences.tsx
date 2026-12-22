@@ -20,6 +20,10 @@ export default defineComponent({
   name: 'MagnetPreferences',
   setup() {
     const installer = import.meta.env.MAGNET_INSTALL_URL
+    const archive = installer?.startsWith('data:application/zip;base64,')
+    const instructions = archive
+      ? 'PR 测试版附带同版本助手。请在脚本猫 1.5.2 或更高版本的管理面板「工具」中导入 ZIP 并确认安装，返回本页会自动检测。'
+      : '使用桌面 Chrome 和脚本猫 1.5.2 或更高版本安装助手，返回本页会自动检测。'
     const state = ref<State>()
     const checking = ref(true)
     const picker = useFileBrowserDialog()
@@ -169,14 +173,16 @@ export default defineComponent({
               <>
                 <p class="ui-text-muted leading-relaxed">
                   {guide
-                    ? '使用桌面 Chrome 和脚本猫 1.5.2 或更高版本安装助手，返回本页会自动检测。'
+                    ? instructions
                     : !current.supported
                         ? '请使用脚本猫 1.5.2 或更高版本。'
                         : '在网页上点击 Magnet 或 ED2K 链接即可一键下载。选择位置下载时可编辑和追加链接，所选目录仅本次生效。'}
                 </p>
                 <div class="flex flex-wrap items-center gap-2">
                   {guide && (installer
-                    ? <a class="btn btn-primary btn-sm" href={installer} target="_blank" rel="noopener noreferrer">下载安装</a>
+                    ? archive
+                      ? <a class="btn btn-primary btn-sm" href={installer} download="115master-magnet.zip">下载助手 ZIP</a>
+                      : <a class="btn btn-primary btn-sm" href={installer} target="_blank" rel="noopener noreferrer">下载安装</a>
                     : <span class="ui-text-muted text-xs">当前构建未提供安装地址</span>)}
                   <Button size="sm" onClick={() => check()}>重新检测</Button>
                 </div>

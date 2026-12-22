@@ -6,6 +6,7 @@ import { resolve } from 'node:path'
 import { playerCoreMetadataPlugin } from '@115master/player-drivers/vite'
 import { CDN_HOST, npmCdnUrl, withSriHash } from '@115master/shared/cdn'
 import vueJsx from '@vitejs/plugin-vue-jsx'
+import { zipSync } from 'fflate'
 import { visualizer } from 'rollup-plugin-visualizer'
 import { defineConfig, loadEnv } from 'vite'
 import monkey, { util } from 'vite-plugin-monkey'
@@ -56,6 +57,14 @@ function appConfig() {
   } satisfies UserConfig
 }
 
+/** PR 的评论工作流取自默认分支，可能只托管主脚本。导入包仅含同次构建的助手。 */
+function helperArchive() {
+  const file = '115master-magnet.user.js'
+  const script = readFileSync(resolve(import.meta.dirname, 'dist', file))
+  const zip = zipSync({ [file]: script }, { mtime: new Date(2000, 0, 1) })
+  return `data:application/zip;base64,${Buffer.from(zip).toString('base64')}`
+}
+
 const app = appConfig()
 
 export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
@@ -73,10 +82,14 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
   const iconSvg = buildVariant?.iconDataUrl ?? logoSvg
   return {
     ...app,
+    // 双脚本构建由助手先清空 dist，主脚本保留助手产物。CDN 构建仍独立清理。
+    build: { ...app.build, emptyOutDir: mode === 'cdn' },
     define: {
-      'import.meta.env.MAGNET_INSTALL_URL': JSON.stringify(command !== 'build' || buildVariant?.downloadURL === 'none'
-        ? ''
-        : buildVariant?.downloadURL.replace(/115master\.user\.js$/, '115master-magnet.user.js') ?? `${PKG.homepage}/releases/latest/download/115master-magnet.user.js`),
+      'import.meta.env.MAGNET_INSTALL_URL': JSON.stringify(buildVariant?.kind === 'pr'
+        ? helperArchive()
+        : command === 'build'
+          ? buildVariant?.downloadURL.replace(/115master\.user\.js$/, '115master-magnet.user.js') ?? `${PKG.homepage}/releases/latest/download/115master-magnet.user.js`
+          : ''),
     },
     optimizeDeps: {
       exclude: ['@libmedia/avplayer'],

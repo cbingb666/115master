@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
+import { Buffer } from 'node:buffer'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { env, execPath } from 'node:process'
 import comment from './comment-pr-test-build.mjs'
 import { createZip, defaultR2Env, merge, merge7, setup } from './pr-build-fixture.mjs'
+import { extractZipFile } from './pr-build-r2.mjs'
 import { readArtifacts, RELEASE_ROOT, SCRIPT_FILES, verifyArtifacts } from './userscript-artifacts.mjs'
 
 const dist = 'apps/monkey/dist'
@@ -25,7 +27,16 @@ function build(channel, args, variables, expected) {
     assert.ok(code.includes(name.includes('-magnet') ? '选择位置下载' : 'masterMagnet'), `${name} missing handoff module`)
     assert.ok(!code.includes('录入配对码'))
     if (name === '115master.user.js') {
-      assert.ok(code.slice(code.indexOf('// ==/UserScript==')).includes(`${expected.base}/115master-magnet.user.js`), 'Wrong preferences installer')
+      const installer = code.match(/data:application\/zip;base64,([\w+/=]+)/)?.[1]
+      if (channel === 'pr') {
+        assert.ok(installer, 'PR missing bundled helper')
+        const helper = extractZipFile(Buffer.from(installer, 'base64'), '115master-magnet.user.js')
+        assert.deepEqual(helper, files['115master-magnet.user.js'])
+      }
+      else {
+        assert.equal(installer, undefined)
+        assert.ok(code.slice(code.indexOf('// ==/UserScript==')).includes(`${expected.base}/115master-magnet.user.js`), 'Wrong preferences installer')
+      }
     }
     else {
       assert.ok(code.includes('data-ui-toast-host-isolated'))

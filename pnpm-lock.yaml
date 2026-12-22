@@ -206,6 +206,9 @@ importers:
       eslint:
         specifier: ^9.39.2
         version: 9.39.2(jiti@2.7.0)
+      fflate:
+        specifier: 0.8.2
+        version: 0.8.2
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1(@noble/hashes@1.8.0)

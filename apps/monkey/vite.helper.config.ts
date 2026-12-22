@@ -23,7 +23,7 @@ const variant = resolveBuildVariant(process.env, {
 const base = `${pkg.homepage}/releases/latest/download/${file}`
 export default defineConfig({
   resolve: { alias: { '@/icons': resolve(import.meta.dirname, 'src/magnetHelper/icons.tsx'), '@': resolve(import.meta.dirname, 'src') } },
-  build: { emptyOutDir: false, minify: true, target: 'es2022' },
+  build: { minify: true, target: 'es2022' },
   plugins: [vueJsx(), svgLoader(), tailwindcss(), monkey({
     entry: 'src/magnetHelper/main.ts',
     userscript: {

@@ -933,6 +933,29 @@ describe('release history', () => {
   })
 })
 
+it('pR 测试版从当前偏好页下载内置助手包，下载后仍等待助手实际响应', async () => {
+  vi.useFakeTimers()
+  const href = 'data:application/zip;base64,UEsDBA=='
+  vi.stubEnv('MAGNET_INSTALL_URL', href)
+  try {
+    const root = mountPreferences({ section: ['magnet'] })
+    await vi.advanceTimersByTimeAsync(2100)
+    const link = getByRole(root, 'link', { name: '下载助手 ZIP' })
+    expect(link.getAttribute('href')).toBe(href)
+    expect(link.getAttribute('download')).toBe('115master-magnet.zip')
+    expect(link.hasAttribute('target')).toBe(false)
+    expect(root.textContent).toContain('导入 ZIP 并确认安装')
+    link.addEventListener('click', event => event.preventDefault())
+    link.click()
+    await nextTick()
+    expect(root.textContent).toContain('未检测到助手')
+  }
+  finally {
+    vi.unstubAllEnvs()
+    vi.useRealTimers()
+  }
+})
+
 it('助手页等待慢注入，展示实际版本并区分不兼容，重检超时后只提供构建内的下载地址', async () => {
   vi.useFakeTimers()
   const href = 'https://example.test/115master-magnet.user.js'

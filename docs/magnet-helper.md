@@ -5,8 +5,12 @@
 ## 安装
 
 1. 在桌面 Chrome 的 [脚本猫](https://chromewebstore.google.com/detail/scriptcat/ndcooeababalnlpkfedmmbbbgkljhpjf) 1.5.2 或更高版本中安装 [115Master](https://github.com/cbingb666/115master/releases/latest/download/115master.user.js)，登录 115。
-2. 在 115Master「偏好设置」中搜索「磁力助手」，点击「下载安装」。也可直接安装[正式版助手](https://github.com/cbingb666/115master/releases/latest/download/115master-magnet.user.js)。测试 PR 时使用同一构建的两个脚本。曾安装「115Master 磁力助手」的用户请先停用旧脚本。
+2. 在 115Master「偏好设置」中搜索「磁力助手」，点击「下载安装」。也可直接安装[正式版助手](https://github.com/cbingb666/115master/releases/latest/download/115master-magnet.user.js)。使用 PR 测试版时，点「下载助手 ZIP」，在脚本猫管理面板的「工具」中导入该 ZIP，确认安装同版本助手。曾安装「115Master 磁力助手」的用户请先停用旧脚本。
 3. 返回原偏好页，等待自动检测版本。未检测到时，请检查两个脚本是否位于同一浏览器配置、是否启用并允许访问对应网站，然后点「重新检测」。版本不兼容时请一并更新两个脚本。安装前已打开的第三方网页需重新载入才能识别链接。
+
+![PR 测试版的助手下载入口](magnet-helper/install-pr.png)
+
+**PR 测试版** 下载的 ZIP 只含本次构建的助手。更换测试版本时请先更新主脚本，再安装配套助手。
 
 ![安装后的偏好页](magnet-helper/installed.png)
 
