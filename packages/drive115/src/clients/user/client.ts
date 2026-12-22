@@ -3,6 +3,7 @@ import type { HandleOptions } from '../base.ts'
 import type { Req, Res } from './index.ts'
 import { URL_115 } from '../../share/constant.ts'
 import { BaseApiClient } from '../base.ts'
+import { userAccount } from '../offline/web.ts'
 
 function normalizeUserState(raw: unknown) {
   return raw && typeof raw === 'object' && 'state' in raw
@@ -59,17 +60,7 @@ export class UserApiClient extends BaseApiClient {
   /** 获取用户信息 */
   async getUserAq(data: Req.UserAq = {}, options?: HandleOptions & { signal?: AbortSignal }): Promise<Drive115Response<Res.UserAq>> {
     return this.handle<Res.UserAq>(
-      this.fetchRequest.get(
-        new URL('/', URL_115.MY).href,
-        {
-          params: {
-            ct: 'ajax',
-            ac: 'get_user_aq',
-          },
-          data,
-          signal: options?.signal,
-        },
-      ),
+      userAccount(this.fetchRequest, data, options?.signal),
       undefined,
       { ...options, transform: normalizeUserState },
     )

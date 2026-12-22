@@ -89,13 +89,21 @@ export class GMRequest implements IRequest {
         return true
       }
 
+      const requestHeaders = new Headers(options.headers)
+      let requestData: BodyInit | undefined = options.body as BodyInit | undefined
+      if (requestData instanceof URLSearchParams) {
+        requestData = requestData.toString()
+        if (!requestHeaders.has('content-type'))
+          requestHeaders.set('content-type', 'application/x-www-form-urlencoded;charset=UTF-8')
+      }
+
       request = GM_xmlhttpRequest({
         method: options.method || 'GET',
         url: requestUrl,
         anonymous,
         ...(options.cookie === undefined ? {} : { cookie: options.cookie }),
-        headers: Object.fromEntries(new Headers(options.headers)),
-        data: options.body as BodyInit,
+        headers: Object.fromEntries(requestHeaders),
+        data: requestData,
         timeout: options.timeout || 5000,
         responseType: options.responseType,
         nocache: !useCache,
@@ -108,6 +116,14 @@ export class GMRequest implements IRequest {
             },
         onload: async (rawResponse) => {
           try {
+            if (redirect === 'error' && rawResponse.finalUrl) {
+              const finalTarget = new URL(rawResponse.finalUrl, target)
+              if (finalTarget.origin !== target.origin || finalTarget.pathname !== target.pathname) {
+                fail(new InfraError('请求发生非预期重定向', requestUrl, undefined, true))
+                return
+              }
+            }
+
             /** 解析响应头 */
             const headers = this.parseResponseHeaders(
               rawResponse.responseHeaders,
@@ -129,6 +145,12 @@ export class GMRequest implements IRequest {
               statusText: rawResponse.statusText,
               headers: responseHeaders,
             })
+            if (rawResponse.finalUrl) {
+              Object.defineProperty(response, 'url', {
+                value: rawResponse.finalUrl,
+                configurable: true,
+              })
+            }
 
             // 如果启用缓存，将响应存入缓存
             if (useCache)

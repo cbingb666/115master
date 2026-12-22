@@ -1,8 +1,9 @@
-import { Api } from '@115master/drive115'
+import type { Api } from '@115master/drive115'
+import { FILE_SCORE_VALUES } from '@115master/drive115/offline-web'
 
 export type FileScore = Api.FileApi.Req.FileScore
 
-const scores = Api.FileApi.Req.FILE_SCORE_VALUES
+const scores = FILE_SCORE_VALUES
 export const fileScoreStars = scores.slice(1)
 
 export function normalizeFileScore(value: unknown): FileScore {

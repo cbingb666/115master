@@ -1,0 +1,62 @@
+@utility app-dialog-sider {
+  margin-block: calc(var(--spacing) * 2);
+  margin-inline-start: calc(var(--spacing) * 2);
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  border: var(--border) solid color-mix(in oklab, var(--color-base-content) 10%, transparent);
+  background-color: var(--ui-surface-subtle-bg);
+}
+
+@utility app-field-choice {
+  background-color: var(--ui-field-surface);
+
+  @variant hover {
+    &:enabled {
+      background-color: color-mix(in oklab, var(--ui-field-surface) 90%, var(--color-base-content));
+    }
+  }
+
+  &:disabled {
+    background-color: var(--ui-field-muted);
+    color: color-mix(in oklab, var(--color-base-content) 45%, var(--ui-field-muted));
+    cursor: not-allowed;
+  }
+}
+
+@layer components {
+  .ui-dialog__content:has(> .file-browser) {
+    overflow: hidden;
+
+    & + .ui-dialog__actions {
+      --ui-dialog-immersive-fade: var(--ui-scroll-fade-compact);
+    }
+  }
+
+  .ui-dialog--immersive .ui-dialog__immersive-header.file-browser__header {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+  }
+
+  .file-browser__main > .file-browser__scroll {
+    --file-browser-header-height: calc(3.75rem + var(--ui-dialog-handle-size, 0px));
+    --ui-scrollbar-track-inset-start: max(0.5rem, var(--file-browser-header-height));
+    --ui-scrollbar-track-inset-end: max(0.5rem, var(--ui-dialog-actions-height, 0px));
+
+    background-color: var(--ui-surface-bg);
+    padding-block: var(--file-browser-header-height) var(--ui-dialog-actions-height, 0px);
+    scroll-padding-block: var(--file-browser-header-height) var(--ui-dialog-actions-height, 0px);
+  }
+
+  @media (width >= 40rem) {
+    /* 用继承值定位操作栏，避免 :has() 匹配后代或兄弟节点时整窗重算样式。 */
+    .ui-dialog--immersive [data-ui-dialog-panel]:has(> .ui-dialog__content > .file-browser) {
+      --app-dialog-actions-left: 13.5rem;
+    }
+
+    .ui-dialog--immersive .ui-dialog__actions {
+      left: var(--app-dialog-actions-left, 0);
+    }
+  }
+}

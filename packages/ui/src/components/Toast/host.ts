@@ -1,6 +1,7 @@
 import type { HostToastHandle, HostToastOptions } from './types'
 import { createApp, h } from 'vue'
 import { bindMotionRoot } from '../../motion'
+import { normalizeShadowCss } from '../../styles/shadow'
 import { getDefaultToastService } from './service'
 import { ToastHost } from './ToastHost'
 
@@ -12,25 +13,31 @@ const sheetsByDocument = new WeakMap<Document, Map<string, CSSStyleSheet>>()
 function applyHostStyles(shadowRoot: ShadowRoot, styles: string | undefined): void {
   if (!styles)
     return
+  const normalized = normalizeShadowCss(styles)
   const doc = shadowRoot.ownerDocument
   const Sheet = doc.defaultView?.CSSStyleSheet
   if (Sheet?.prototype.replaceSync && 'adoptedStyleSheets' in shadowRoot) {
-    let map = sheetsByDocument.get(doc)
-    if (!map) {
-      map = new Map()
-      sheetsByDocument.set(doc, map)
+    try {
+      let map = sheetsByDocument.get(doc)
+      if (!map) {
+        map = new Map()
+        sheetsByDocument.set(doc, map)
+      }
+      let sheet = map.get(normalized)
+      if (!sheet) {
+        sheet = new Sheet()
+        sheet.replaceSync(normalized)
+        map.set(normalized, sheet)
+      }
+      shadowRoot.adoptedStyleSheets = [sheet]
+      return
     }
-    let sheet = map.get(styles)
-    if (!sheet) {
-      sheet = new Sheet()
-      sheet.replaceSync(styles)
-      map.set(styles, sheet)
+    catch {
+      // Constructable Stylesheets 在受限或被篡改的宿主环境失败时降级到 <style>
     }
-    shadowRoot.adoptedStyleSheets = [sheet]
-    return
   }
   const styleEl = doc.createElement('style')
-  styleEl.textContent = styles
+  styleEl.textContent = normalized
   shadowRoot.append(styleEl)
 }
 
@@ -66,7 +73,33 @@ export function mountHostToast(options: HostToastOptions = {}): HostToastHandle 
   const host = doc.createElement('div')
   host.id = id
   host.setAttribute('data-ui-toast-shadow-host', '')
-  const shadowRoot = host.attachShadow({ mode: 'open' })
+  if (options.shadowMode === 'closed') {
+    host.style.setProperty('all', 'initial', 'important')
+    host.style.setProperty('position', 'fixed', 'important')
+    host.style.setProperty('z-index', '2147483647', 'important')
+    host.style.setProperty('top', '0', 'important')
+    host.style.setProperty('left', '0', 'important')
+    host.style.setProperty('width', '0', 'important')
+    host.style.setProperty('height', '0', 'important')
+    host.style.setProperty('overflow', 'visible', 'important')
+    host.style.setProperty('display', 'block', 'important')
+    host.style.setProperty('visibility', 'visible', 'important')
+    host.style.setProperty('opacity', '1', 'important')
+    host.style.setProperty('transform', 'none', 'important')
+    host.style.setProperty('filter', 'none', 'important')
+    host.style.setProperty('clip-path', 'none', 'important')
+    host.style.setProperty('color-scheme', 'light', 'important')
+    host.style.setProperty('font-size', '16px', 'important')
+    host.style.setProperty('line-height', '1.5', 'important')
+    host.style.setProperty('letter-spacing', 'normal', 'important')
+    host.style.setProperty('word-spacing', 'normal', 'important')
+    host.style.setProperty('text-align', 'left', 'important')
+    host.style.setProperty('text-transform', 'none', 'important')
+    host.style.setProperty('font-weight', '400', 'important')
+    host.style.setProperty('font-style', 'normal', 'important')
+    host.style.setProperty('direction', 'ltr', 'important')
+  }
+  const shadowRoot = host.attachShadow({ mode: options.shadowMode ?? 'open' })
   applyHostStyles(shadowRoot, options.styles)
 
   const root = doc.createElement('div')
@@ -79,6 +112,7 @@ export function mountHostToast(options: HostToastOptions = {}): HostToastHandle 
     name: 'HostToastRoot',
     render: () => h(ToastHost, { service, hostIsolated: true }),
   })
+  app.config.errorHandler = () => {}
   app.mount(root)
 
   let unmounted = false

@@ -143,3 +143,25 @@ it.each(['save', 'upload', 'move'] as const)('keeps the %s directory selection r
     : { cid: '42', path: [{ cid: '42', name: '电影' }] })
   expect(mocks.dispose).toHaveBeenCalledOnce()
 })
+
+it('supports custom title, confirmText, and emptyTitle overrides while keeping save flow intact', async () => {
+  const promise = useFileBrowserDialog().pick({
+    intent: 'save',
+    initialCid: '0',
+    title: '选择保存位置',
+    confirmText: '下一步',
+    emptyTitle: '没有子文件夹',
+  })
+  expect(mocks.modal.open).toHaveBeenCalledWith(expect.objectContaining({
+    label: '选择保存位置',
+    confirmText: '下一步',
+    showConfirm: true,
+    showCancel: true,
+  }))
+  const options = mocks.modal.open.mock.calls[0]![0]
+  const content: VNode = options.content()
+  const browser = (content.children as VNode[])[0]!
+  expect(browser.props?.title).toBe('选择保存位置')
+  expect(browser.props?.emptyTitle).toBe('没有子文件夹')
+  await expect(promise).resolves.toBe(false)
+})

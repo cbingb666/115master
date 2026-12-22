@@ -1,6 +1,6 @@
 import type { Api } from '@115master/drive115'
 import type { IconValue } from '@/icons'
-import { Share } from '@115master/drive115'
+import { URL_115, VIDEO_QUALITY_BY_VDI } from '@115master/drive115/offline-web'
 
 import { I } from '@/icons'
 import { isImageExtension } from './imageType'
@@ -229,7 +229,7 @@ export class Utils115 {
 
   /** 获取视频图标 */
   static getVideoIcon(vdi: number): IconUrl {
-    const quality = Share.CONSTANT.VIDEO_QUALITY_BY_VDI.get(vdi)
+    const quality = VIDEO_QUALITY_BY_VDI.get(vdi)
     if (quality) {
       return `https://cdnres.115.com/site/static/style_v10.0/file/images/file_type/video_quality/${quality}.svg`
     }
@@ -285,7 +285,7 @@ export class Utils115 {
     if (ico === 'txt') {
       params.set('t', '1')
     }
-    return new URL(`?${params.toString()}`, Share.CONSTANT.URL_115.NORMAL)
+    return new URL(`?${params.toString()}`, URL_115.NORMAL)
   }
 
   /**

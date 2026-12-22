@@ -353,20 +353,61 @@ export const Popup = defineComponent({
         finishLeave()
     })
 
+    let shadowRoot: ShadowRoot | undefined
+
+    function documentKeydown(event: KeyboardEvent) {
+      if (shadowRoot && event.composedPath().includes(shadowRoot.host))
+        return
+      keydown(event)
+    }
+
+    function documentOutside(event: Event) {
+      if (shadowRoot && event.composedPath().includes(shadowRoot.host))
+        return
+      outside(event)
+    }
+
     onMounted(() => {
       mounted = true
-      document.addEventListener('keydown', keydown, true)
-      document.addEventListener('pointerdown', outside, true)
-      document.addEventListener('pointerup', outside, true)
-      document.addEventListener('click', outside, true)
+      const root = host.target.value?.getRootNode()
+      if (typeof ShadowRoot !== 'undefined' && root instanceof ShadowRoot) {
+        shadowRoot = root
+        shadowRoot.addEventListener('keydown', keydown as EventListener, true)
+        shadowRoot.addEventListener('pointerdown', outside, true)
+        shadowRoot.addEventListener('pointerup', outside, true)
+        shadowRoot.addEventListener('click', outside, true)
+        document.addEventListener('keydown', documentKeydown, true)
+        document.addEventListener('pointerdown', documentOutside, true)
+        document.addEventListener('pointerup', documentOutside, true)
+        document.addEventListener('click', documentOutside, true)
+      }
+      else {
+        document.addEventListener('keydown', keydown, true)
+        document.addEventListener('pointerdown', outside, true)
+        document.addEventListener('pointerup', outside, true)
+        document.addEventListener('click', outside, true)
+      }
       activate(props.open)
     })
     onBeforeUnmount(() => {
       mounted = false
-      document.removeEventListener('keydown', keydown, true)
-      document.removeEventListener('pointerdown', outside, true)
-      document.removeEventListener('pointerup', outside, true)
-      document.removeEventListener('click', outside, true)
+      if (shadowRoot) {
+        shadowRoot.removeEventListener('keydown', keydown as EventListener, true)
+        shadowRoot.removeEventListener('pointerdown', outside, true)
+        shadowRoot.removeEventListener('pointerup', outside, true)
+        shadowRoot.removeEventListener('click', outside, true)
+        document.removeEventListener('keydown', documentKeydown, true)
+        document.removeEventListener('pointerdown', documentOutside, true)
+        document.removeEventListener('pointerup', documentOutside, true)
+        document.removeEventListener('click', documentOutside, true)
+        shadowRoot = undefined
+      }
+      else {
+        document.removeEventListener('keydown', keydown, true)
+        document.removeEventListener('pointerdown', outside, true)
+        document.removeEventListener('pointerup', outside, true)
+        document.removeEventListener('click', outside, true)
+      }
       host.settle(id)
     })
 

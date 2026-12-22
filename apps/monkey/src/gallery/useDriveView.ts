@@ -1,16 +1,12 @@
 import type { Ref } from 'vue'
+import type { DriveView } from '@/components/FileViewType/driveViews'
 import type { ViewType } from '@/components/FileViewType/FileViewType'
 import type { DriveStore } from '@/store/driveList'
 import { computed, watch } from 'vue'
-import { VIEW_TYPE_OPTIONS } from '@/components/FileViewType'
-import { I } from '@/icons'
+import { DRIVE_VIEWS } from '@/components/FileViewType/driveViews'
 
-export type DriveView = ViewType | 'gallery'
-
-export const DRIVE_VIEWS = [
-  ...VIEW_TYPE_OPTIONS,
-  { value: 'gallery', label: '长廊', icon: I.FILE_VIDEO },
-] as const
+export type { DriveView }
+export { DRIVE_VIEWS }
 
 export function useDriveView(store: DriveStore, account: Ref<string>) {
   const ordinary = computed(() => store.nav.area === 'all' && !store.query.tags && !store.query.keyword)

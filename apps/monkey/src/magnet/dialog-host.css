@@ -1,0 +1,52 @@
+/* Closed Shadow DOM 宿主桥接壳：直接原样导入站内完整 UI 与组件样式，不维护第二套弹窗 CSS。
+ * 注意：带 @reference 的组件样式（CloudDownload.css / FilePath.css）由 dialog.tsx 作为独立内联样式表加载，
+ * 避免 Tailwind v4 将本入口的 @layer theme（--spacing / --radius-xl 等）置空。 */
+@import '@115master/ui/styles.css';
+@import '../styles/daisy-overrides.css';
+@import '../styles/app.css';
+@import '../components/FileItem/appearance.css';
+@import '../components/FileItem/search.css';
+@import '../components/FileItem/gallery.css';
+
+@source '../components/CloudDownload/';
+@source '../components/FileBroswer/';
+@source '../components/FileFeedback/';
+@source '../components/FileIcon/';
+@source '../components/FileInfo/';
+@source '../components/FileItem/';
+@source '../components/FileList/';
+@source '../components/FileNewFolderButton/';
+@source '../components/FilePath/';
+@source '../components/FileRating/';
+@source '../components/FileSortSelector/';
+@source '../components/FileTag/';
+@source '../components/FileViewType/';
+@source '../components/LocationCapsule/';
+@source '../components/LocationIcon/';
+@source '../components/RenameForm/';
+@source '../icons/';
+@source './dialog.tsx';
+@source './fileBrowserAdapter.tsx';
+
+/* 严格 default-src 'self' / style-src 'self' CSP 兼容：消除 data:image SVG 噪声与遮罩。 */
+:host,
+:root,
+[data-theme] {
+  --fx-noise: none;
+}
+
+:host {
+  all: initial !important;
+  color-scheme: light !important;
+  font-size: 16px !important;
+  line-height: 1.5 !important;
+}
+
+.loading-spinner {
+  border: 2px solid color-mix(in oklab, currentColor 25%, transparent);
+  border-top-color: currentColor;
+  border-radius: 9999px;
+  background: transparent;
+  mask-image: none;
+  -webkit-mask-image: none;
+}

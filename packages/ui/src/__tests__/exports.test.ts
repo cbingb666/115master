@@ -65,6 +65,7 @@ it('imports the narrow runtime contract without browser globals', async () => {
     'getDefaultToastService',
     'installOverlayScrollbars',
     'mountHostToast',
+    'normalizeShadowCss',
     'openLightbox',
     'provideToastService',
     'renderFileNameToElement',

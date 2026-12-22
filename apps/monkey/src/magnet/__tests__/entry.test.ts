@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { bootstrapOffsiteMagnet, resetOffsiteMagnetForTest } from '../entry'
+import { is115AppRoute, is115Site } from '../origin'
+
+const gm = vi.hoisted(() => ({
+  getValue: vi.fn(),
+  registerMenu: vi.fn(),
+  addListener: vi.fn(),
+}))
+
+vi.mock('$', () => ({
+  GM_getValue: gm.getValue,
+  GM_setValue: vi.fn(),
+  GM_deleteValue: vi.fn(),
+  GM_registerMenuCommand: gm.registerMenu,
+  GM_unregisterMenuCommand: vi.fn(),
+  GM_addValueChangeListener: gm.addListener,
+  GM_removeValueChangeListener: vi.fn(),
+  GM_xmlhttpRequest: vi.fn(),
+  GM_setClipboard: vi.fn(),
+}))
+
+function toRoute(href: string) {
+  const url = new URL(href)
+  return { protocol: url.protocol, hostname: url.hostname, pathname: url.pathname, search: url.search }
+}
+
+describe('offsite magnet entry short-circuit and 115 route boundaries', () => {
+  afterEach(() => {
+    resetOffsiteMagnetForTest()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    gm.getValue.mockReset()
+    gm.registerMenu.mockReset()
+    gm.addListener.mockReset()
+  })
+
+  it('short-circuits immediately inside third-party iframes with zero listeners, storage reads, or menus', () => {
+    const fakeParent = {} as Window
+    vi.spyOn(window, 'top', 'get').mockReturnValue(fakeParent)
+    const addListenerSpy = vi.spyOn(window, 'addEventListener')
+
+    const runtime = bootstrapOffsiteMagnet()
+    expect(runtime).toBeUndefined()
+    expect(gm.getValue).not.toHaveBeenCalled()
+    expect(gm.registerMenu).not.toHaveBeenCalled()
+    expect(gm.addListener).not.toHaveBeenCalled()
+    expect(addListenerSpy).not.toHaveBeenCalled()
+  })
+
+  it('matches all 14 115 app routes while keeping non-app 115 pages and subdomains isolated', () => {
+    const appRoutes = [
+      'https://115.com/',
+      'https://115.com/?ct=file&ac=userfile',
+      'https://115.com/?aid=1&cid=0',
+      'https://115.com/?mode=wangpan',
+      'https://115.com/?cid=0&mode=wangpan',
+      'https://115.com/?mode=search&search_value=demo',
+      'https://115.com/?cid=0&mode=search',
+      'https://115.com/storage',
+      'https://115.com/storage?tab=1',
+      'https://115.com/storage#/drive',
+      'https://115.com/storage/sub',
+      'https://115.com/web/lixian/master/#/drive',
+      'https://dl.115cdn.net/video/token',
+      'https://dl.115cdn.net/web/lixian/master/magnet/open',
+    ]
+
+    for (const href of appRoutes) {
+      const route = toRoute(href)
+      expect(is115Site(route), `is115Site(${href})`).toBe(true)
+      expect(is115AppRoute(route), `is115AppRoute(${href})`).toBe(true)
+    }
+
+    /** 非应用 115 页面及 115 子域：既不注入 115 bootstrap/CSS，也不启用站外磁力 */
+    const nonApp115Pages = [
+      'https://115.com/s/sw3abc123',
+      'https://115.com/web/lixian/',
+      'https://115.com/about',
+      'https://my.115.com/settings',
+      'https://webapi.115.com/files',
+      'https://q.115.com/',
+      'https://dl.115cdn.net/other',
+    ]
+
+    for (const href of nonApp115Pages) {
+      const route = toRoute(href)
+      expect(is115Site(route), `is115Site(${href})`).toBe(true)
+      expect(is115AppRoute(route), `is115AppRoute(${href})`).toBe(false)
+    }
+
+    // 第三方站点
+    for (const href of ['https://example.com/', 'https://115.com.evil.test/', 'http://115.com/']) {
+      const route = toRoute(href)
+      expect(is115Site(route), `is115Site(${href})`).toBe(false)
+      expect(is115AppRoute(route), `is115AppRoute(${href})`).toBe(false)
+    }
+  })
+})

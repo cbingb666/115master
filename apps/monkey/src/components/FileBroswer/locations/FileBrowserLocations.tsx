@@ -33,7 +33,7 @@ const props = {
 const FileBrowserLocations = defineComponent({
   name: 'FileBrowserLocations',
   props,
-  setup(props) {
+  setup(props, { slots }) {
     const expanded = ref(false)
     const opened = ref<string[]>([])
 
@@ -54,14 +54,28 @@ const FileBrowserLocations = defineComponent({
     }
 
     const locations = computed(() => props.groups.flatMap(group => values(group).map(value => ({ group, value }))))
+    const activeKey = computed(() => {
+      if (!props.activeCid)
+        return undefined
+      for (const group of props.groups) {
+        const match = group.items.find(entry => entry.cid === props.activeCid)
+        if (match)
+          return match.key
+      }
+      return undefined
+    })
 
     function open(cid: string) {
       expanded.value = false
       props.onOpen(cid)
     }
 
+    function isActive(value: LocationItem) {
+      return activeKey.value !== undefined && activeKey.value === value.key
+    }
+
     function locationClass(value: LocationItem) {
-      return props.activeCid === value.cid
+      return isActive(value)
         ? 'bg-primary/10 hover:bg-primary/15 text-primary font-medium'
         : 'hover:bg-base-content/5'
     }
@@ -71,7 +85,7 @@ const FileBrowserLocations = defineComponent({
         <li key={value.key}>
           <button
             type="button"
-            aria-current={props.activeCid === value.cid ? 'location' : undefined}
+            aria-current={isActive(value) ? 'location' : undefined}
             aria-label={`${group.label}：${value.label}`}
             class={[
               'focus-visible:ring-primary flex w-full items-center gap-2 rounded-lg px-3 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none',
@@ -82,8 +96,9 @@ const FileBrowserLocations = defineComponent({
             onClick={() => open(value.cid)}
           >
             {group.key === 'root' && <Icon name={I.ALL_FILE} size="sm" />}
+            {group.key === 'default' && <LocationIcon icon={value.cid === '0' ? I.ALL_FILE : I.FILE_FOLDER} />}
             {group.key === 'shortcuts' && <LocationIcon avatar={props.avatars?.[value.label.trim()]} />}
-            <FileName name={value.label} directory title={false} />
+            {slots.label?.(value) ?? <FileName name={value.label} directory title={false} />}
           </button>
         </li>
       )
@@ -94,7 +109,7 @@ const FileBrowserLocations = defineComponent({
         <button
           key={value.key}
           type="button"
-          aria-current={props.activeCid === value.cid ? 'location' : undefined}
+          aria-current={isActive(value) ? 'location' : undefined}
           aria-label={`${group.label}：${value.label}`}
           class={[
             'focus-visible:ring-primary flex h-9 min-w-0 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm focus-visible:ring-2 focus-visible:outline-none',
@@ -104,6 +119,7 @@ const FileBrowserLocations = defineComponent({
           onClick={() => open(value.cid)}
         >
           {group.key === 'root' && <Icon name={I.ALL_FILE} size="xs" />}
+          {group.key === 'default' && <LocationIcon icon={value.cid === '0' ? I.ALL_FILE : I.FILE_FOLDER} size="sm" />}
           {group.key === 'shortcuts' && <LocationIcon avatar={props.avatars?.[value.label.trim()]} size="sm" />}
           <FileName class="max-w-28" name={value.label} directory truncate="end" title={false} />
         </button>

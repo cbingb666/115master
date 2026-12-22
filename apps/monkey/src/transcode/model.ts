@@ -1,5 +1,8 @@
-import type { Api, Drive115 } from '@115master/drive115'
-import { Api as Drive115Api, Share } from '@115master/drive115'
+import type { Api, Drive115, Share } from '@115master/drive115'
+import { Api as Drive115Api } from '@115master/drive115'
+import { isTranscodedVideo, isUntranscodedVideo } from './videoState'
+
+export { isTranscodedVideo, isUntranscodedVideo }
 
 export const MAPLE_COIN_COST = 100
 export const MAPLE_COIN_RECHARGE_URL = 'https://pay.115.com/?p=video_turn'
@@ -29,14 +32,6 @@ export interface TranscodeSingleTarget {
 export interface TranscodeFeedback {
   kind: 'insufficient-coins' | 'error'
   message: string
-}
-
-export function isTranscodedVideo(item: Pick<Share.Entity.FilesItem, 'fc' | 'iv' | 'vdi'>): boolean {
-  return item.fc === 1 && item.iv === 1 && Share.CONSTANT.VIDEO_QUALITY_BY_VDI.has(item.vdi ?? 0)
-}
-
-export function isUntranscodedVideo(item: Pick<Share.Entity.FilesItem, 'fc' | 'iv' | 'pc' | 'vdi'>): boolean {
-  return item.fc === 1 && item.iv === 1 && Boolean(item.pc) && !isTranscodedVideo(item)
 }
 
 export function isSingleAcceleratableVideo(item: Share.Entity.FilesItem): item is Share.Entity.FileItem {

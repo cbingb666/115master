@@ -3,9 +3,8 @@ import type { Ref } from 'vue'
 import type { FileItemVideoPreviewHandle } from './FileItemVideoPreview'
 import { computed, inject, onBeforeUnmount, shallowRef, watch } from 'vue'
 import { fileCoverModeKey, fileListScrollingKey } from '@/components/FileList/scrolling'
-import { useSmartVideoCover } from '@/hooks/useVideoCover'
 import { useViewportVisibility } from '@/hooks/useViewportVisibility'
-import { prepareVideoIntent } from '@/pages/video/data/videoOpenIntent'
+import { getFileItemMediaRuntime } from './mediaRuntime'
 
 type VideoItem = Pick<Share.Entity.FilesItem, 'pc' | 'sha' | 'play_long' | 'n' | 'ico'>
 
@@ -16,8 +15,9 @@ export function useFileItemVideoCover(data: () => VideoItem | undefined, options
   const itemRef = shallowRef<HTMLElement>()
   const inViewport = useViewportVisibility(itemRef)
   const active = computed(() => !!data()?.pc && (options.active?.() ?? true))
-  const videoCoverResult = data()
-    ? useSmartVideoCover(computed(() => {
+  const media = getFileItemMediaRuntime()
+  const videoCoverResult = data() && media
+    ? media.useSmartVideoCover(computed(() => {
         const item = data()
         return {
           pickCode: item?.pc ?? '',
@@ -105,7 +105,7 @@ export function useFileItemVideoPreview(options: {
     const timer = setTimeout(() => {
       const item = options.data()
       if (item && canPrefetch.value && !document.hidden)
-        prepareVideoIntent(item, 'hover')
+        getFileItemMediaRuntime()?.prepareVideoIntent(item, 'hover')
     }, VIDEO_INTENT_DELAY)
     intent = { type, timer }
   }

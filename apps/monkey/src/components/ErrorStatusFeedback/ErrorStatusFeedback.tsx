@@ -5,7 +5,7 @@ import type {
 import type { PropType } from 'vue'
 import { formatError, StatusFeedback } from '@115master/ui'
 import { computed, defineComponent, mergeProps } from 'vue'
-import { useAppModal } from '@/app/modal'
+import { useAppModal } from '@/app/modalContext'
 import { I, Icon } from '@/icons'
 
 const props = {

@@ -18,6 +18,11 @@ const CloudDownload = defineComponent({
     disabled: Boolean,
     hasTorrent: Boolean,
     linkError: String,
+    placeholder: {
+      type: String,
+      default: '支持HTTP、HTTPS、FTP、磁力链和电驴链接，换行可添加多个',
+    },
+    textareaClass: String,
     notice: Object as PropType<CloudDownloadNotice>,
     inputValue: {
       type: String,
@@ -125,10 +130,10 @@ const CloudDownload = defineComponent({
               aria-label="下载链接"
               aria-invalid={!!props.linkError || undefined}
               aria-describedby={props.linkError ? linkErrorId : undefined}
-              class="ui-field-soft field-sizing-content min-h-36 w-full resize-none"
+              class={['ui-field-soft field-sizing-content min-h-36 w-full resize-none', props.textareaClass]}
               autofocus
               disabled={props.disabled}
-              placeholder="支持HTTP、HTTPS、FTP、磁力链和电驴链接，换行可添加多个"
+              placeholder={props.placeholder}
               rows={5}
               value={props.inputValue}
               onInput={e => props.onInput((e.target as HTMLTextAreaElement).value)}

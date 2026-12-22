@@ -1,3 +1,5 @@
+export const DEFAULT_PORTRAIT_LIMIT = 3
+
 export interface UniqueId {
   type: string
   value: string

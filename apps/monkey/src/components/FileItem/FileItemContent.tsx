@@ -4,13 +4,12 @@ import type { PropType, VNodeChild } from 'vue'
 import { FileName } from '@115master/ui'
 import { format } from '@115master/utils'
 import { escapeRegExp } from 'lodash'
-import { computed, defineComponent, inject } from 'vue'
-import { routerKey } from 'vue-router'
-import { router as applicationRouter } from '@/app/router'
+import { computed, defineComponent, h } from 'vue'
+import { useOptionalRouter } from '@/app/optionalRouter'
 import { normalizeFileScore } from '@/utils/fileScore'
 import { decodeTagIds, encodeTagIds } from '@/utils/tagFilter'
-import AvNumberDebug from './AvNumberDebug'
 import FileItemBadges from './FileItemBadges'
+import { getFileItemMediaRuntime } from './mediaRuntime'
 
 let htmlParser: HTMLTemplateElement | undefined
 
@@ -79,7 +78,11 @@ const FileItemContent = defineComponent({
     },
   },
   setup(props, { slots }) {
-    const router = inject(routerKey, applicationRouter)
+    const router = useOptionalRouter()
+    const media = getFileItemMediaRuntime()
+    function avDebug(className?: string) {
+      return !props.pathSelect && media ? h(media.AvNumberDebug, { class: className, filename: props.data.n }) : null
+    }
     const name = computed(() => {
       /** 优先按当前搜索词匹配原文，避免 ns 缺少高亮标记时丢失命中反馈。 */
       if (props.keyword.trim()) {
@@ -115,6 +118,8 @@ const FileItemContent = defineComponent({
     const created = computed(() => format.dateTime(props.data.t))
 
     function handleTagClick(tag: { id: string }) {
+      if (!router)
+        return
       const route = props.search ? router.currentRoute.value : undefined
       if (route?.name === 'drive' && route.params.area === 'search') {
         void router.push({
@@ -193,7 +198,7 @@ const FileItemContent = defineComponent({
               <>
                 <div class="file-search-content min-w-0">
                   {slots.name?.({ content: filename() }) ?? filename()}
-                  {!props.pathSelect && <AvNumberDebug class="block" filename={props.data.n} />}
+                  {avDebug('block')}
                   {slots.location?.()}
                   {hasMetadata && <span class="file-search-tags text-xs">{tags(statusContent)}</span>}
                 </div>
@@ -206,7 +211,7 @@ const FileItemContent = defineComponent({
           : (
               <div class="file-search-content min-w-0">
                 {slots.name?.({ content: filename() }) ?? filename()}
-                {!props.pathSelect && <AvNumberDebug class="block" filename={props.data.n} />}
+                {avDebug('block')}
                 {slots.location?.()}
                 <div class="file-search-summary flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                   <span class="ui-text-muted flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -238,7 +243,7 @@ const FileItemContent = defineComponent({
             <span class="relative flex min-w-0 flex-col text-left">
               {/* 文件名 */}
               {slots.name?.({ content: filename() }) ?? filename()}
-              {!props.pathSelect && <AvNumberDebug class="block" filename={props.data.n} />}
+              {avDebug('block')}
             </span>
 
             {hasMetadata && (

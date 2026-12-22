@@ -132,6 +132,7 @@ export interface HostToastOptions {
   styles?: string
   theme?: 'light' | 'dark' | (() => 'light' | 'dark')
   container?: HTMLElement
+  shadowMode?: 'open' | 'closed'
 }
 
 export interface HostToastHandle {

@@ -4,10 +4,10 @@ import { Image } from '@115master/ui'
 import { image as imageUtil } from '@115master/utils'
 import { computed, defineComponent, shallowRef, watch } from 'vue'
 import FileIcon from '@/components/FileIcon/FileIcon'
-import { isVideoCoverNotTranscodedError } from '@/hooks/useVideoCover'
 import { getFileImagePreview } from '@/utils/cache/fileImagePreviewUrls'
 import { ErrorStatusFeedback } from '../ErrorStatusFeedback'
 import FileKindIcon from './FileKindIcon'
+import { getFileItemMediaRuntime } from './mediaRuntime'
 
 export interface FileItemThumbnailParts {
   cover: VNodeChild
@@ -77,6 +77,7 @@ const FileItemThumbnail = defineComponent({
     layout?: (parts: FileItemThumbnailParts) => VNodeChild
   }>,
   setup(props, { slots }) {
+    const isNotTranscoded = (error: unknown) => getFileItemMediaRuntime()?.isVideoCoverNotTranscodedError(error) ?? false
     const imageReady = shallowRef(props.videoCover?.displayed ?? false)
     const imageError = shallowRef<Error | string>()
     const imagePreview = computed(() => getFileImagePreview(props.data.u))
@@ -177,7 +178,7 @@ const FileItemThumbnail = defineComponent({
           error={error}
           title="视频封面加载失败"
           iconOnly={!inline}
-          inlineLabel={inline ? (isVideoCoverNotTranscodedError(error) ? '未转码' : '封面加载失败') : undefined}
+          inlineLabel={inline ? (isNotTranscoded(error) ? '未转码' : '封面加载失败') : undefined}
           layout="compact"
           padded={false}
           detailLabel={inline ? '查看原因' : '查看视频封面加载错误'}
@@ -259,7 +260,7 @@ const FileItemThumbnail = defineComponent({
 
       const error = coverError.value
       if (props.isVideo && error) {
-        const hideNotTranscodedError = isVideoCoverNotTranscodedError(error)
+        const hideNotTranscodedError = isNotTranscoded(error)
           && (props.hideUntranscodedError || props.selectMode)
         const feedback = hideNotTranscodedError ? undefined : renderCoverError(error, inline)
         return {

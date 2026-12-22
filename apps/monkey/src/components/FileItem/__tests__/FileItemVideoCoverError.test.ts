@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 import RecentVideo from '@/pages/recent/RecentVideo'
 import FileItem from '../FileItem'
+import '../inAppMediaRuntime'
 
 const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
@@ -16,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   covers: [] as Array<{ img: string, width: number, height: number, displayed?: boolean }>,
 }))
 
-vi.mock('@/app/modal', () => ({
+vi.mock('@/app/modalContext', () => ({
   useAppModal: () => ({
     alert: vi.fn(),
     confirm: mocks.confirm,

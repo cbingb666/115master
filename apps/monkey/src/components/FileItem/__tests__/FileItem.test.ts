@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, reactive, ref, shallowRef } from 'vue'
 import { actressFaceDB } from '@/adapters/movieSource/actress'
 import { createLocalizedModalService } from '@/app/modal'
+import { registerFallbackRouter } from '@/app/optionalRouter'
 import { router } from '@/app/router'
 import { fileListScrollingKey } from '@/components/FileList/scrolling'
 import { useSmartVideoCover } from '@/hooks/useVideoCover'
@@ -15,8 +16,10 @@ import { prepareVideoIntent } from '@/pages/video/data/videoOpenIntent'
 import { userSettings } from '@/utils/userSettings'
 import FileItem from '../FileItem'
 import { galleryFileNames } from '../gallery'
+import '../inAppMediaRuntime'
 
 vi.mock('@/app/router', () => ({ router: { push: vi.fn() } }))
+registerFallbackRouter(router as never)
 vi.mock('@/adapters/movieSource/actress', () => ({ actressFaceDB: { init: vi.fn(), findActress: vi.fn() } }))
 
 vi.hoisted(() => {

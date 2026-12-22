@@ -1,16 +1,18 @@
 import type { OfflineScrollPosition } from './OfflineTaskPanel'
+import { GM_addValueChangeListener, GM_removeValueChangeListener } from '$'
 import { Drawer } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { getActivePinia } from 'pinia'
 import { computed, defineComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showLogin } from '@/app/login'
+import GM_VALUE_KEY from '@/constants/gm.value.key'
 import { useCloudDownloadAction } from '@/hooks/useDriveAction/useCloudDownloadAction'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import { useUserAqStore } from '@/store/userAq'
 import { drive115 } from '@/utils/drive115Instance'
 import OfflineTaskPanel from './OfflineTaskPanel'
-import { offlineActiveCount, offlineTasksOpen, offlineTasksRevision } from './runtime'
+import { notifyOfflineTasksChanged, offlineActiveCount, offlineTasksOpen, offlineTasksRevision } from './runtime'
 import { useOfflineTasks } from './useOfflineTasks'
 
 export default defineComponent({
@@ -71,7 +73,23 @@ export default defineComponent({
       if (previous && value !== previous)
         offlineTasksOpen.value = false
     }, { flush: 'sync' })
+    let magnetListenerId: number | string | undefined
+    try {
+      if (typeof GM_addValueChangeListener === 'function') {
+        magnetListenerId = GM_addValueChangeListener(GM_VALUE_KEY.MAGNET_OFFLINE_CHANGED_AT, (_key, _prev, next) => {
+          if (typeof next === 'number')
+            notifyOfflineTasksChanged()
+        })
+      }
+    }
+    catch {}
     onBeforeUnmount(() => {
+      if (magnetListenerId !== undefined && typeof GM_removeValueChangeListener === 'function') {
+        try {
+          GM_removeValueChangeListener(magnetListenerId)
+        }
+        catch {}
+      }
       offlineTasksOpen.value = false
       offlineActiveCount.value = 0
     })

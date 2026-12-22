@@ -7,8 +7,7 @@ import FolderSvg from '@/icons/custom/folder.svg?component'
 import ImageFileSvg from '@/icons/custom/image-file.svg?component'
 import { resolveFileDragIcon } from './resolveFileDragIcon'
 
-// 预热异步图标数据，确保首次跟随层渲染时图标已经就绪。
-loadIcons([I.FILE_VIDEO, I.AUDIO_TRACK, I.DOCUMENT])
+let dragIconsWarmed = false
 
 /** 自定义图标在 Icon 内异步加载；跟随层首帧改用静态组件，避免短暂空白。 */
 const CUSTOM: Record<string, FunctionalComponent<SVGAttributes>> = {
@@ -26,6 +25,11 @@ const FileDragPreview = defineComponent({
     },
   },
   setup: (props) => {
+    if (!dragIconsWarmed) {
+      dragIconsWarmed = true
+      // 首次挂载拖拽跟随层时预热异步图标数据，避免模块导入阶段在站外触发外部 Iconify 请求。
+      loadIcons([I.FILE_VIDEO, I.AUDIO_TRACK, I.DOCUMENT])
+    }
     return () => {
       const count = props.items.length
       const name = resolveFileDragIcon(props.items[0])

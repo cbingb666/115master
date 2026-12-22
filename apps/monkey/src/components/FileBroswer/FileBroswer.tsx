@@ -1,19 +1,16 @@
 import type { Share } from '@115master/drive115'
 import type { PropType, Ref } from 'vue'
 import type { LocationCatalog } from './locations/locationCatalog'
+import type { FileBrowserRuntime } from './runtime'
 import type { DriveListMode } from '@/hooks/useDriveListMode'
 import type { HistoryNav, NavEntry } from '@/hooks/useDriveNav/types'
 import { PopupHost, scrollbar } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints } from '@vueuse/core'
 import { computed, defineComponent, ref, shallowReactive, shallowRef, watch, watchEffect } from 'vue'
-import { provideGalleryPage } from '@/gallery/useGalleryRows'
-import { useActressAvatars } from '@/hooks/useActressAvatar'
-import { useDriveListMode } from '@/hooks/useDriveListMode'
-import { useStackNav } from '@/hooks/useDriveNav'
-import { useFilePageSize } from '@/hooks/useFilePageSize'
-import { useRootFileScroll } from '@/hooks/useRootFileScroll'
+import { useStackNav } from '@/hooks/useDriveNav/useStackNav'
 import FileBrowserView from './FileBrowserView'
 import FileBrowserLocations from './locations/FileBrowserLocations'
+import { provideFileBrowserRuntime } from './runtime'
 
 /** 弹窗的每次目录访问保留独立视图；外部确认目标与分页只跟随当前访问。 */
 export default defineComponent({
@@ -30,18 +27,21 @@ export default defineComponent({
     currentPathRef: Object as PropType<Ref<Partial<Share.Entity.PathItem>[] | null>>,
     nav: Object as PropType<HistoryNav>,
     locations: { type: Object as PropType<LocationCatalog>, required: true },
+    runtime: { type: Object as PropType<FileBrowserRuntime>, required: true },
     emptyTitle: String,
     fileExtensions: Array as PropType<readonly string[]>,
     onPickFile: Function as PropType<(file: Share.Entity.FileItem) => void>,
   },
   setup(props) {
-    provideGalleryPage()
+    provideFileBrowserRuntime(props.runtime)
+    props.runtime.setupPage?.()
     const nav = props.nav ?? useStackNav(props.defaultCid)
-    const pageSize = useFilePageSize()
-    const loadMode = useDriveListMode()
+    const pageSize = props.runtime.usePageSize()
+    const loadMode = props.runtime.useLoadMode()
     const isMobile = useBreakpoints(breakpointsTailwind).smaller('sm')
     const shortcuts = computed(() => props.locations.groups.value.find(group => group.key === 'shortcuts')?.items)
-    const locationAvatars = useActressAvatars(() => shortcuts.value?.map(item => item.label) ?? [])
+    const emptyAvatars = shallowRef<Readonly<Record<string, string | undefined>>>(Object.create(null))
+    const locationAvatars = props.runtime.useLocationAvatars?.(() => shortcuts.value?.map(item => item.label) ?? []) ?? emptyAvatars
     let initialized = false
     function visit(entry: NavEntry) {
       const first = !initialized
@@ -75,7 +75,7 @@ export default defineComponent({
     }, { immediate: true, flush: 'sync' })
     const current = computed(() => nav.current.value && visits.get(nav.current.value.id))
     const activeLocationCid = computed(() => current.value?.keyword.value ? '' : current.value?.entry.cid.value ?? '')
-    useRootFileScroll(() => current.value?.entry.active.value === true)
+    props.runtime.useRootScroll?.(() => current.value?.entry.active.value === true)
     let syncing = false
     watch(() => props.page?.value, (value) => {
       if (!syncing && value !== undefined && current.value)
@@ -169,6 +169,7 @@ export default defineComponent({
                 currentPathRef={visit.path}
                 locations={props.locations}
                 locationAvatars={locationAvatars}
+                runtime={props.runtime}
                 onOpenLocation={visit.openLocation}
                 isMobile={isMobile.value}
                 emptyTitle={props.emptyTitle}

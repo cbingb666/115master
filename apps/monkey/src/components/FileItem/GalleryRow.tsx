@@ -1,27 +1,30 @@
 import type { Share } from '@115master/drive115'
-import type { Rating } from '@115master/movie-source'
+import type { Rating } from '@115master/movie-source/model'
 import type { PropType, SlotsType, VNodeChild } from 'vue'
 import type { GalleryPicture, GalleryRowData } from './gallery'
-import { getPrimaryRating } from '@115master/movie-source'
+import { DEFAULT_PORTRAIT_LIMIT, getPrimaryRating } from '@115master/movie-source/model'
 import { Button, Dialog, FileName } from '@115master/ui'
 import { format } from '@115master/utils'
 import { useTimeout, useTimeoutFn } from '@vueuse/core'
-import { computed, defineComponent, inject, nextTick, shallowRef, watch } from 'vue'
-import { routerKey } from 'vue-router'
-import { router as applicationRouter } from '@/app/router'
+import { computed, defineComponent, nextTick, shallowRef, watch } from 'vue'
+import { useOptionalRouter } from '@/app/optionalRouter'
+import { useFileBrowserRuntime } from '@/components/FileBroswer/runtime'
+import FileIcon from '@/components/FileIcon/FileIcon'
 import FileRating from '@/components/FileRating/FileRating'
 import { FileTag } from '@/components/FileTag'
-import { pictureLabel, useFilmGallery } from '@/components/ImagePreviewer/useFilmGallery'
-import { galleryPortraitLimit } from '@/gallery/sources/types'
-import { useActressAvatars } from '@/hooks/useActressAvatar'
 import { I, Icon } from '@/icons'
-import { isUntranscodedVideo } from '@/transcode'
+import { isUntranscodedVideo } from '@/transcode/videoState'
 import { normalizeFileScore } from '@/utils/fileScore'
 import { getFilesItemId } from '@/utils/filesItem'
 import FileKindIcon from './FileKindIcon'
 import FileVideoProgress from './FileVideoProgress'
 import { galleryBaseName } from './gallery'
+import { getFileItemMediaRuntime } from './mediaRuntime'
 import './gallery.css'
+
+function pictureLabel(picture: GalleryPicture, index: number) {
+  return picture.seconds === undefined ? `剧照 ${index + 1}` : `截帧 ${format.durationFromSeconds(picture.seconds)}`
+}
 
 function filmRating(rating: Rating | undefined) {
   return rating ? `${rating.name.trim()} ${rating.value}/${rating.max}` : undefined
@@ -46,16 +49,22 @@ export default defineComponent({
     badges?: () => VNodeChild
   }>,
   setup(props, { slots }) {
-    const router = inject(routerKey, applicationRouter)
+    const router = useOptionalRouter()
+    const media = getFileItemMediaRuntime()
+    const offsite = useFileBrowserRuntime()?.offsite === true
     const filename = computed(() => props.gallery.filename ?? galleryBaseName(props.data))
     const episodeStart = computed(() => {
       if (props.data.fc)
         return /s\d+[ ._-]*e\d+|(?<![a-z\d])(?:ep?\d+|\d{1,2}x\d{1,3})|(?:第\d+季)?第\d+集/i.exec(filename.value)?.index
     })
-    const { pictures, open, fail } = useFilmGallery(() => props.gallery, () => props.gallery.movie?.title || filename.value)
-    const avatars = useActressAvatars(() => props.gallery.movie?.actors?.slice(0, galleryPortraitLimit)
+    const emptyPictures = computed<readonly GalleryPicture[]>(() => [])
+    const { pictures, open, fail } = media
+      ? media.useFilmGallery(() => props.gallery, () => props.gallery.movie?.title || filename.value)
+      : { pictures: emptyPictures, open: () => {}, fail: () => {} }
+    const emptyAvatars = shallowRef<Readonly<Record<string, string | undefined>>>(Object.create(null))
+    const avatars = media?.useActressAvatars(() => props.gallery.movie?.actors?.slice(0, DEFAULT_PORTRAIT_LIMIT)
       .filter(actor => !props.gallery.actorPortraits?.get(actor.name))
-      .map(actor => actor.name) ?? [])
+      .map(actor => actor.name) ?? []) ?? emptyAvatars
     const failedCover = shallowRef<string[]>([])
     const strip = shallowRef<HTMLElement>()
     const retrying = shallowRef(false)
@@ -411,7 +420,7 @@ export default defineComponent({
               data-file-tag=""
               color={tag.color}
               aria-label={props.selectMode ? selection.value : `筛选标签：${tag.name}`}
-              onClick={event => activate(event, () => void router.push({ name: 'drive', query: { tags: tag.id } }))}
+              onClick={event => activate(event, () => void router?.push({ name: 'drive', query: { tags: tag.id } }))}
             >
               {tag.name}
             </FileTag>
@@ -457,7 +466,9 @@ export default defineComponent({
                     <img key={src} class="gallery-art" loading="lazy" draggable={false} src={src} alt="" onError={() => { failedCover.value = [...failedCover.value, src] }} />
                   </>
                 )
-              : <FileKindIcon data={data} class={video && 'gallery-video-icon'} />)}
+              : offsite
+                ? <FileIcon data={data} fill grab={false} />
+                : <FileKindIcon data={data} class={video && 'gallery-video-icon'} />)}
           <div class={['gallery-info', video && 'gallery-video']}>
             {filmInfo()}
             <div class="gallery-file" role="group" aria-label="文件信息">

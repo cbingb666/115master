@@ -1,0 +1,14 @@
+/* Standalone host users only need the shared Toast component and its tokens. */
+@import 'tailwindcss' source(none);
+@import './motion.css';
+@import './themes.css';
+@import './tokens.css';
+@import './loading.css';
+@import '../components/Toast/Toast.css';
+
+@source inline('sr-only ui-z-toast ui-font-time mt-0.5');
+
+:host {
+  font-size: 16px;
+  line-height: 1.5;
+}

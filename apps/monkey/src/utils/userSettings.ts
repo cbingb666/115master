@@ -416,5 +416,18 @@ export class UserSettings {
   }
 }
 
-/** 用户设置实例 */
-export const userSettings = new UserSettings()
+let userSettingsInstance: UserSettings | undefined
+
+function getUserSettings(): UserSettings {
+  userSettingsInstance ??= new UserSettings()
+  return userSettingsInstance
+}
+
+/** 用户设置实例（延迟初始化，避免被共享 chunk 引用时在非 115 第三方页面访问 localStorage）。 */
+export const userSettings = new Proxy({} as UserSettings, {
+  get(_target, prop) {
+    const instance = getUserSettings()
+    const value = Reflect.get(instance, prop, instance)
+    return typeof value === 'function' ? value.bind(instance) : value
+  },
+})
