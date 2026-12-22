@@ -1,9 +1,9 @@
-/* Closed Shadow DOM 宿主桥接壳：直接原样导入站内完整 UI 与组件样式，不维护第二套弹窗 CSS。 */
+/* Closed Shadow DOM 宿主桥接壳：直接原样导入站内完整 UI 与组件样式，不维护第二套弹窗 CSS。
+ * 注意：带 @reference 的组件样式（CloudDownload.css / FilePath.css）由 dialog.tsx 作为独立内联样式表加载，
+ * 避免 Tailwind v4 将本入口的 @layer theme（--spacing / --radius-xl 等）置空。 */
 @import '@115master/ui/styles.css';
 @import '../styles/daisy-overrides.css';
 @import '../styles/app.css';
-@import '../components/CloudDownload/CloudDownload.css';
-@import '../components/FilePath/FilePath.css';
 @import '../components/FileItem/appearance.css';
 @import '../components/FileItem/search.css';
 @import '../components/FileItem/gallery.css';

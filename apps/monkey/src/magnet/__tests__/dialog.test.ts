@@ -52,6 +52,34 @@ describe('offsite magnet dialog reusing native FileBrowserDialog & CloudDownload
     HTMLDialogElement.prototype.close = function () {
       this.removeAttribute('open')
     }
+    if (typeof document.elementFromPoint !== 'function')
+      Object.defineProperty(document, 'elementFromPoint', { value: vi.fn(() => null), configurable: true })
+    if (typeof globalThis.DOMRect === 'undefined') {
+      vi.stubGlobal('DOMRect', class {
+        x: number
+        y: number
+        width: number
+        height: number
+        top: number
+        left: number
+        right: number
+        bottom: number
+        constructor(x = 0, y = 0, width = 0, height = 0) {
+          this.x = x
+          this.y = y
+          this.width = width
+          this.height = height
+          this.top = y
+          this.left = x
+          this.right = x + width
+          this.bottom = y + height
+        }
+
+        toJSON() {
+          return this
+        }
+      })
+    }
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query.includes('min-width'),
       media: query,
@@ -287,6 +315,129 @@ describe('offsite magnet dialog reusing native FileBrowserDialog & CloudDownload
 
     await vi.waitFor(() => expect(capturedShadow!.querySelector('dialog[open]')).toBeNull())
     expect(capturedShadow!.textContent).not.toContain('暂时无法确认提交结果')
+  })
+
+  it('hides rename/delete/feedback in offsite contextmenu, sorts locally without POST /files/order, blocks newFolder on account switch, and masks raw backend messages', async () => {
+    let currentUid: string | null = '1001'
+    vi.spyOn(magnetService, 'account').mockImplementation(async () => currentUid)
+    vi.spyOn(magnetService, 'recentFolders').mockResolvedValue([{ cid: '202', name: '云下载' }])
+    vi.spyOn(magnetService, 'shortcuts').mockResolvedValue([])
+
+    const getCalls: Array<{ url: string, params?: Record<string, unknown> }> = []
+    vi.spyOn(magnetRequest, 'get').mockImplementation(async (url, options) => {
+      const params = options?.params as Record<string, unknown> | undefined
+      getCalls.push({ url, params })
+      if (url.includes('/category/get')) {
+        return jsonResponse({ state: false, message: 'SECRET_BACKEND_INTERNAL_ERROR_INFO' })
+      }
+      return jsonResponse({
+        state: true,
+        count: 1,
+        order: typeof params?.o === 'string' ? params.o : 'user_ptime',
+        is_asc: typeof params?.asc === 'number' ? params.asc : 0,
+        fc_mix: 0,
+        path: [{ cid: '0', name: '根目录', pid: '0' }],
+        data: [{ fc: 0, cid: '301', pid: '0', n: '电影收藏', t: '1700000000' }],
+      })
+    })
+    const postSpy = vi.spyOn(magnetRequest, 'post').mockResolvedValue(
+      jsonResponse({ state: false, message: 'SECRET_ADD_FOLDER_BACKEND_MSG' }),
+    )
+
+    openMagnetDialog(magnetA)
+
+    await vi.waitFor(() => {
+      expect(capturedShadow?.textContent).toContain('电影收藏')
+    })
+
+    /** 1. 右键菜单在站外仅展示「文件信息」，隐藏「重命名」「删除」「反馈错误」 */
+    const folderItem = capturedShadow!.querySelector<HTMLElement>('[data-app-file-browser-active="true"] [data-file-list-index="0"]')!
+    folderItem.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 160 }))
+    await vi.waitFor(() => {
+      expect(capturedShadow!.textContent).toContain('文件信息')
+    })
+    expect(capturedShadow!.textContent).not.toContain('重命名')
+    expect(capturedShadow!.textContent).not.toContain('反馈错误')
+    expect([...capturedShadow!.querySelectorAll('[role="menuitem"]')].map(el => el.textContent?.trim())).toEqual(['文件信息'])
+
+    // 点击「文件信息」验证不透传后端原始 message
+    capturedShadow!.querySelector<HTMLElement>('[role="menuitem"]')!.click()
+    await vi.waitFor(() => {
+      expect(capturedShadow!.textContent).toContain('读取文件信息失败，请重试')
+    })
+    expect(capturedShadow!.textContent).not.toContain('SECRET_BACKEND_INTERNAL_ERROR_INFO')
+    const closeButtons = [...capturedShadow!.querySelectorAll<HTMLButtonElement>('button[aria-label="关闭"]')]
+    closeButtons[closeButtons.length - 1]!.click()
+    await vi.waitFor(() => {
+      expect(capturedShadow!.textContent).not.toContain('读取文件信息失败，请重试')
+    })
+
+    /** 2. 切换排序仅携带会话查询参数 o/asc 重新 GET /files，不调用 POST /files/order */
+    const sortTrigger = capturedShadow!.querySelector<HTMLButtonElement>('[data-app-file-browser-active="true"] button[aria-label^="当前排序："]')!
+    sortTrigger.click()
+    await vi.waitFor(() => {
+      expect(capturedShadow!.querySelector('input[type="radio"][aria-label="名称 A–Z"]')).not.toBeNull()
+    })
+    const nameSortRadio = capturedShadow!.querySelector<HTMLInputElement>('input[type="radio"][aria-label="名称 A–Z"]')!
+    nameSortRadio.click()
+    await vi.waitFor(() => {
+      expect(getCalls.some(call => call.url.includes('/files') && call.params?.o === 'file_name' && call.params?.asc === 1)).toBe(true)
+    })
+    expect(postSpy).not.toHaveBeenCalled()
+
+    // 3. 写操作前实时校验换号：账号切换后中止 POST /files/add 并提示「账号已切换，请重新打开」
+    currentUid = '2002'
+    capturedShadow!.querySelector<HTMLButtonElement>('[data-app-file-browser-active="true"] button[aria-label="新建文件夹"]')!.click()
+    await vi.waitFor(() => expect(capturedShadow!.querySelector('input[placeholder="请输入文件夹名称"]')).not.toBeNull())
+    const folderInput = capturedShadow!.querySelector<HTMLInputElement>('input[placeholder="请输入文件夹名称"]')!
+    folderInput.value = '换号测试'
+    folderInput.dispatchEvent(new Event('input', { bubbles: true }))
+    await Promise.resolve()
+    findButton(capturedShadow!, '确认')!.click()
+
+    await vi.waitFor(() => {
+      expect(capturedShadow!.textContent).toContain('账号已切换，请重新打开')
+    })
+    expect(postSpy).not.toHaveBeenCalled()
+    findButton(capturedShadow!, '确认')!.click()
+    await vi.waitFor(() => {
+      expect(capturedShadow!.textContent).not.toContain('账号已切换，请重新打开')
+    })
+
+    // 4. 未登录时中止 POST /files/add 并提示「请先登录 115」
+    currentUid = null
+    capturedShadow!.querySelector<HTMLButtonElement>('[data-app-file-browser-active="true"] button[aria-label="新建文件夹"]')!.click()
+    await vi.waitFor(() => expect(capturedShadow!.querySelector('input[placeholder="请输入文件夹名称"]')).not.toBeNull())
+    const folderInputLogin = capturedShadow!.querySelector<HTMLInputElement>('input[placeholder="请输入文件夹名称"]')!
+    folderInputLogin.value = '未登录测试'
+    folderInputLogin.dispatchEvent(new Event('input', { bubbles: true }))
+    await Promise.resolve()
+    findButton(capturedShadow!, '确认')!.click()
+
+    await vi.waitFor(() => {
+      expect(capturedShadow!.textContent).toContain('请先登录 115')
+    })
+    expect(postSpy).not.toHaveBeenCalled()
+    findButton(capturedShadow!, '确认')!.click()
+    await vi.waitFor(() => {
+      expect(capturedShadow!.textContent).not.toContain('请先登录 115')
+    })
+
+    // 5. 同账号下新建文件夹失败时不透传后端原始 res.message
+    currentUid = '1001'
+    capturedShadow!.querySelector<HTMLButtonElement>('[data-app-file-browser-active="true"] button[aria-label="新建文件夹"]')!.click()
+    await vi.waitFor(() => expect(capturedShadow!.querySelector('input[placeholder="请输入文件夹名称"]')).not.toBeNull())
+    const folderInput2 = capturedShadow!.querySelector<HTMLInputElement>('input[placeholder="请输入文件夹名称"]')!
+    folderInput2.value = '报错脱敏测试'
+    folderInput2.dispatchEvent(new Event('input', { bubbles: true }))
+    await Promise.resolve()
+    findButton(capturedShadow!, '确认')!.click()
+
+    await vi.waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith('https://webapi.115.com/files/add', expect.anything())
+      expect(capturedShadow!.textContent).toContain('新建文件夹失败，请重试')
+    })
+    expect(capturedShadow!.textContent).not.toContain('SECRET_ADD_FOLDER_BACKEND_MSG')
   })
 
   it('removes custom FolderPickerPanel/dialog.css and enforces offsite security boundary across all reused native components', () => {

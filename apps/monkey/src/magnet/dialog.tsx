@@ -4,6 +4,7 @@ import type { FileBrowserPathSelection } from '@/components/FileBroswer/openFile
 import { createModalService, createToastService, DndRoot, ModalHost, PopupHost, provideToastService, ToastHost } from '@115master/ui'
 import { createApp, ref, shallowRef } from 'vue'
 import CloudDownload from '@/components/CloudDownload/CloudDownload'
+import cloudDownloadStyles from '@/components/CloudDownload/CloudDownload.css?inline'
 import CloudDownloadDestinationCard from '@/components/CloudDownload/CloudDownloadDestinationCard'
 import { createLocationCatalog } from '@/components/FileBroswer/locations/locationCatalog'
 import {
@@ -14,6 +15,7 @@ import {
   shareOfflineDownloadPath,
 } from '@/components/FileBroswer/locations/locationSources'
 import { openFileBrowserDialog } from '@/components/FileBroswer/openFileBrowserDialog'
+import filePathStyles from '@/components/FilePath/FilePath.css?inline'
 import { useStackNav } from '@/hooks/useDriveNav/useStackNav'
 import { isDownloadLink } from '@/utils/downloadLink'
 import dialogHostStyles from './dialog-host.css?inline'
@@ -97,7 +99,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
   try {
     isolateHostElement(host)
     const shadow = natives.call.call(natives.attachShadow, host, { mode: 'closed' }) as ShadowRoot
-    applyShadowStyles(shadow, dialogHostStyles)
+    applyShadowStyles(shadow, [dialogHostStyles, cloudDownloadStyles, filePathStyles])
     const mountRoot = natives.call.call(natives.createElement, document, 'div') as HTMLDivElement
     mountRoot.setAttribute('data-theme', 'light')
     mountRoot.className = 'text-base-content font-sans antialiased'
@@ -174,8 +176,24 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
       return accountRequest
     }
 
+    async function verifyAccountForWrite(): Promise<'ok' | 'login' | 'switched' | 'error'> {
+      try {
+        const currentUid = await magnetService.account()
+        if (!currentUid)
+          return 'login'
+        if (sessionUid && currentUid !== sessionUid)
+          return 'switched'
+        sessionUid = currentUid
+        return 'ok'
+      }
+      catch {
+        return 'error'
+      }
+    }
+
     const { runtime, prefs } = createOffsiteFileBrowserRuntime({
       ensureAccount,
+      verifyAccountForWrite,
     })
 
     function createOffsiteLocations() {

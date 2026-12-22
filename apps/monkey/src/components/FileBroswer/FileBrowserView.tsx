@@ -258,40 +258,45 @@ const FileBrowserView = defineComponent({
         await commit([{ id: getFilesItemId(item), remove: true }])
     }
 
-    const contextmenuActions = computed<ActionMenuGroup[]>(() => [
-      [
-        {
-          id: 'info',
-          label: '文件信息',
-          leading: actionIcon(I.FILE_INFO),
-          onSelect: () => {
-            if (props.active && contextmenuItem.value)
-              showItemInfo(contextmenuItem.value)
-          },
+    const contextmenuActions = computed<ActionMenuGroup[]>(() => {
+      const infoAction = {
+        id: 'info',
+        label: '文件信息',
+        leading: actionIcon(I.FILE_INFO),
+        onSelect: () => {
+          if (props.active && contextmenuItem.value)
+            showItemInfo(contextmenuItem.value)
         },
-        {
-          id: 'feedback',
-          label: '反馈错误',
-          leading: actionIcon(I.FEEDBACK),
-          onSelect: () => {
-            if (props.active && contextmenuItem.value)
-              showFeedback(contextmenuItem.value.n)
+      }
+      if (props.runtime.offsite)
+        return [[infoAction]]
+      return [
+        [
+          infoAction,
+          {
+            id: 'feedback',
+            label: '反馈错误',
+            leading: actionIcon(I.FEEDBACK),
+            onSelect: () => {
+              if (props.active && contextmenuItem.value)
+                showFeedback(contextmenuItem.value.n)
+            },
           },
-        },
-      ],
-      [
-        {
-          id: 'rename',
-          label: '重命名',
-          leading: actionIcon(I.RENAME),
-          onSelect: () => {
-            if (contextmenuItem.value)
-              return handleRename(contextmenuItem.value)
+        ],
+        [
+          {
+            id: 'rename',
+            label: '重命名',
+            leading: actionIcon(I.RENAME),
+            onSelect: () => {
+              if (contextmenuItem.value)
+                return handleRename(contextmenuItem.value)
+            },
           },
-        },
-        { id: 'delete', label: '删除', leading: actionIcon(I.DELETE), tone: 'destructive', onSelect: handleDelete },
-      ],
-    ])
+          { id: 'delete', label: '删除', leading: actionIcon(I.DELETE), tone: 'destructive', onSelect: handleDelete },
+        ],
+      ]
+    })
 
     watch(() => props.active, (active) => {
       if (active)
@@ -844,6 +849,7 @@ const FileBrowserView = defineComponent({
                   groups={contextmenuActions.value}
                   open={contextmenuShow.value}
                   position={contextmenuPosition.value}
+                  to={scrollRef.value?.closest<HTMLElement>('[data-ui-modal-root]') ?? undefined}
                   onUpdate:open={open => contextmenuShow.value = open}
                 />
               ),

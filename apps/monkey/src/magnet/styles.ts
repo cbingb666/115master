@@ -4,26 +4,35 @@ import { getNatives } from './natives'
 const sheetCache = new WeakMap<Document, Map<string, CSSStyleSheet>>()
 
 /** 优先使用 Constructable Stylesheets（绕过严格 style-src CSP），不支持或失败时降级为 <style>。 */
-export function applyShadowStyles(shadow: ShadowRoot, cssText: string): void {
-  const normalized = normalizeShadowCss(cssText)
+export function applyShadowStyles(shadow: ShadowRoot, cssInput: string | readonly string[]): void {
+  const normalizedList = (typeof cssInput === 'string' ? [cssInput] : cssInput)
+    .filter(Boolean)
+    .map(cssText => normalizeShadowCss(cssText))
+  if (!normalizedList.length)
+    return
+
   const natives = getNatives()
   const doc = shadow.ownerDocument
   const Sheet = natives.CSSStyleSheet ?? doc.defaultView?.CSSStyleSheet
+  const replaceSync = natives.replaceSync
 
-  if (Sheet && typeof natives.replaceSync === 'function' && 'adoptedStyleSheets' in shadow) {
+  if (Sheet && typeof replaceSync === 'function' && 'adoptedStyleSheets' in shadow) {
     try {
       let map = sheetCache.get(doc)
       if (!map) {
         map = new Map()
         sheetCache.set(doc, map)
       }
-      let sheet = map.get(normalized)
-      if (!sheet) {
-        sheet = new Sheet()
-        natives.call.call(natives.replaceSync, sheet, normalized)
-        map.set(normalized, sheet)
-      }
-      shadow.adoptedStyleSheets = [sheet]
+      const sheets = normalizedList.map((normalized) => {
+        let sheet = map.get(normalized)
+        if (!sheet) {
+          sheet = new Sheet()
+          natives.call.call(replaceSync, sheet, normalized)
+          map.set(normalized, sheet)
+        }
+        return sheet
+      })
+      shadow.adoptedStyleSheets = sheets
       return
     }
     catch {
@@ -31,9 +40,11 @@ export function applyShadowStyles(shadow: ShadowRoot, cssText: string): void {
     }
   }
 
-  const styleEl = natives.call.call(natives.createElement, doc, 'style') as HTMLStyleElement
-  styleEl.textContent = normalized
-  shadow.append(styleEl)
+  for (const normalized of normalizedList) {
+    const styleEl = natives.call.call(natives.createElement, doc, 'style') as HTMLStyleElement
+    styleEl.textContent = normalized
+    shadow.append(styleEl)
+  }
 }
 
 /** 对挂载在第三方页面的 Shadow Host 写入高优先级内联样式，隔离宿主 CSS（如全局隐藏 div、暗色滤镜、根字号与继承字体属性等）。 */

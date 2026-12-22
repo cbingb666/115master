@@ -13,8 +13,9 @@ interface AllowedEndpoint {
 }
 
 /**
- * 第三方页面硬编码白名单：仅放行 4 个官方主机 × 12 条精确路径
- * （覆盖账号校验、原装 FileBrowserDialog 目录浏览/搜索/排序/新建/重命名/移入回收站/文件夹信息、快捷入口、默认与最近保存目录、添加离线任务）。
+ * 第三方页面硬编码白名单：仅放行 4 个官方主机 × 9 条精确路径
+ * （覆盖账号校验、原装 FileBrowserDialog 目录浏览/自然排序回退/搜索/文件夹信息、快捷入口、默认与最近保存目录、新建文件夹、添加离线任务；
+ * 显式禁止删除、重命名与修改 115 全局目录排序）。
  */
 const ALLOWED_ENDPOINTS: readonly AllowedEndpoint[] = Object.freeze([
   { method: 'GET', origin: 'https://my.115.com', pathname: '/' },
@@ -25,9 +26,6 @@ const ALLOWED_ENDPOINTS: readonly AllowedEndpoint[] = Object.freeze([
   { method: 'GET', origin: 'https://webapi.115.com', pathname: '/category/get' },
   { method: 'GET', origin: 'https://webapi.115.com', pathname: '/offine/downpath' },
   { method: 'POST', origin: 'https://webapi.115.com', pathname: '/files/add' },
-  { method: 'POST', origin: 'https://webapi.115.com', pathname: '/files/order' },
-  { method: 'POST', origin: 'https://webapi.115.com', pathname: '/files/batch_rename' },
-  { method: 'POST', origin: 'https://webapi.115.com', pathname: '/rb/delete' },
   { method: 'POST', origin: 'https://clouddownload.115.com', pathname: '/web/' },
 ])
 

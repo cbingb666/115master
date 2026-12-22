@@ -44,9 +44,13 @@ describe('normalizeShadowCss', () => {
     expect(result).toContain('.content-\\[\\\'1rem\\\'\\] { margin-top: 8px; }')
   })
 
-  it('converts direct declarations inside nested @-rules and declaration @-rules', () => {
+  it('converts direct declarations inside nested @-rules and declaration @-rules, and synthesizes Shadow DOM @layer properties fallback', () => {
     const input = [
       '@property --dialog-pad { syntax: "<length>"; inherits: false; initial-value: 1.25rem; }',
+      '@property --tw-border-style { syntax: "*"; inherits: false; initial-value: solid; }',
+      '@property --tw-translate-y { syntax: "*"; inherits: false; initial-value: 0; }',
+      '@property --tw-rotate-x { syntax: "*"; inherits: false; }',
+      '@property --radialprogress { syntax: "<percentage>"; inherits: true; initial-value: 0%; }',
       '@page { margin: 2rem; }',
       '.panel { padding: 1rem; @media (min-width: 40rem) { padding: 1.5rem; } @starting-style { transform: translateY(0.5rem); } }',
     ].join('\n')
@@ -56,6 +60,21 @@ describe('normalizeShadowCss', () => {
     expect(result).toContain('@page { margin: 32px; }')
     expect(result).toContain('@media (min-width: 640px) { padding: 24px; }')
     expect(result).toContain('@starting-style { transform: translateY(8px); }')
+    expect(result.startsWith('@layer properties{')).toBe(true)
+    expect(result).toContain(':host{--radialprogress:0%;}')
+    expect(result).toContain('*,::before,::after,::backdrop{--dialog-pad:20px;--tw-border-style:solid;--tw-translate-y:0;--tw-rotate-x:initial;}')
+  })
+
+  it('synthesizes @layer properties fallback even when stylesheet has no rem units and ignores commented @property', () => {
+    const input = [
+      '/* @property --ignored { syntax: "*"; inherits: false; initial-value: bad; } */',
+      '@property --tw-border-style { syntax: "*"; inherits: false; initial-value: solid; }',
+      '.box { border-style: var(--tw-border-style); }',
+    ].join('\n')
+
+    const result = normalizeShadowCss(input)
+    expect(result.startsWith('@layer properties{*,::before,::after,::backdrop{--tw-border-style:solid;}}')).toBe(true)
+    expect(result).not.toContain('--ignored:bad')
   })
 
   it('never corrupts identifiers, custom property names, strings, unquoted url(), or comments containing rem', () => {

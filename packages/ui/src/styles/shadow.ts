@@ -35,17 +35,74 @@ function isConditionalAtRule(name: string): boolean {
   return name === '@media' || name === '@container' || name === '@supports'
 }
 
+const AT_PROPERTY_RE = /@property\s+(--[\w-]+)\s*\{([^}]*)\}/gi
+
+function extractPropertyField(body: string, key: string): string | undefined {
+  const re = new RegExp(`(?:^|;)\\s*${key}\\s*:\\s*([^;]+)`, 'i')
+  const match = re.exec(body)
+  return match?.[1]?.trim()
+}
+
+/**
+ * Shadow DOM 内的 `@property` 规则在 Chromium 等浏览器中不会注册到全局作用域，
+ * 而 Tailwind v4 自带的 `@supports` 降级条件在支持 `@property` 的浏览器上为假，
+ * 导致 `--tw-border-style: solid`、`--tw-translate-y: 0` 等 60+ 初始值全部未定义。
+ * 在样式表最前部合成位于最低层叠层的 `@layer properties` 初始值规则，与 Tailwind v4 语义保持一致。
+ */
+function synthesizeShadowProperties(css: string): string {
+  if (!css.includes('@property'))
+    return css
+
+  const inheritedDecls: string[] = []
+  const localDecls: string[] = []
+  const seen = new Set<string>()
+  const stripped = css.replace(/\/\*[\s\S]*?\*\//g, '')
+
+  for (const match of stripped.matchAll(AT_PROPERTY_RE)) {
+    const name = match[1]
+    const body = match[2] ?? ''
+    if (!name || seen.has(name))
+      continue
+    seen.add(name)
+
+    const inherits = extractPropertyField(body, 'inherits')?.toLowerCase() === 'true'
+    const initialValue = extractPropertyField(body, 'initial-value')
+    if (inherits) {
+      if (initialValue !== undefined)
+        inheritedDecls.push(`${name}:${initialValue}`)
+    }
+    else {
+      localDecls.push(`${name}:${initialValue !== undefined ? initialValue : 'initial'}`)
+    }
+  }
+
+  if (!inheritedDecls.length && !localDecls.length)
+    return css
+
+  const rules: string[] = []
+  if (inheritedDecls.length)
+    rules.push(`:host{${inheritedDecls.join(';')};}`)
+  if (localDecls.length)
+    rules.push(`*,::before,::after,::backdrop{${localDecls.join(';')};}`)
+  return `@layer properties{${rules.join('')}}\n${css}`
+}
+
 /**
  * 将 Shadow DOM 内联样式表中的 `rem` 长度单位按固定基准（默认 1rem = 16px）归一化为 `px`，
- * 避免第三方站点设置 `html { font-size: 10px }`（Bootstrap 3）或 `100px` 时缩放 Shadow DOM UI。
+ * 并合成 Shadow DOM 生效的 `@layer properties` 初始值，
+ * 避免第三方站点设置 `html { font-size: 10px }`（Bootstrap 3）或 `100px` 时缩放 Shadow DOM UI，
+ * 以及避免 Chromium 忽略 ShadowRoot 内 `@property` 导致的 Tailwind v4 边线/位移失效。
  *
  * 仅转换 CSS 声明值与 `@media` / `@container` / `@supports` 条件中的 `rem`，
  * 完整保留选择器（含 Tailwind 转义类名如 `.rounded-\[1\.375rem\]`、`.\@container`）、
  * 字符串字面量、注释与无引号 `url(...)`。
  */
 export function normalizeShadowCss(cssText: string, rootPx = 16): string {
-  if (!cssText || !cssText.includes('rem'))
+  if (!cssText || (!cssText.includes('rem') && !cssText.includes('@property')))
     return cssText
+
+  if (!cssText.includes('rem'))
+    return synthesizeShadowProperties(cssText)
 
   const out: string[] = []
   let i = 0
@@ -223,5 +280,5 @@ export function normalizeShadowCss(cssText: string, rootPx = 16): string {
   }
 
   flushRaw(len)
-  return out.join('')
+  return synthesizeShadowProperties(out.join(''))
 }
