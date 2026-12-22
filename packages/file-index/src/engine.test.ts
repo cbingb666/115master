@@ -416,6 +416,169 @@ describe('fileIndexEngine', () => {
     expect(mergedByTree.map(s => s.id)).toEqual(['s1'])
   })
 
+  it('does not delete sibling scope entries when running syncFull on an empty ID-only scope', async () => {
+    const sourceId = createSourceId('115', 'sibling-isolation')
+    const store = createMemoryFileIndexStore()
+
+    const scopeA: SyncScope = { id: 'scope-a', sourceId, rootNativeId: 'dir_a' }
+    const scopeB: SyncScope = { id: 'scope-b', sourceId, rootNativeId: 'dir_b' }
+
+    const engine = createFileIndexEngine({
+      source: createMockSource({
+        sourceId,
+        listEntries: async (req) => {
+          if (req.rootNativeId === 'dir_a') {
+            return {
+              items: [
+                {
+                  nativeId: 'fid_1',
+                  parentNativeId: 'dir_a',
+                  name: 'MovieA.mkv',
+                  kind: 'video',
+                  sizeBytes: 1000,
+                  modifiedAtMs: 1_700_000_000_000,
+                },
+                {
+                  nativeId: 'fid_2',
+                  parentNativeId: 'dir_a',
+                  name: 'MovieB.mkv',
+                  kind: 'video',
+                  sizeBytes: 2000,
+                  modifiedAtMs: 1_700_000_000_000,
+                },
+              ],
+            }
+          }
+          return { items: [] }
+        },
+      }),
+      store,
+    })
+
+    const resA = await engine.syncFull(scopeA)
+    expect(resA.added).toBe(2)
+
+    const resB = await engine.syncFull(scopeB)
+    expect(resB.deleted).toBe(0)
+    expect((await store.listEntriesBySource(sourceId)).map(e => e.nativeId)).toEqual(['fid_1', 'fid_2'])
+  })
+
+  it('preserves non-covered kinds per scope when syncScopes combines scopes with different kinds', async () => {
+    const sourceId = createSourceId('local', 'heterogeneous-kinds')
+    const store = createMemoryFileIndexStore()
+
+    await store.applyBatch({
+      sourceId,
+      upserts: [
+        {
+          uid: createFileUid(sourceId, 'm_keep'),
+          sourceId,
+          nativeId: 'm_keep',
+          parentNativeId: 'dir_movies',
+          name: 'Keep.mkv',
+          path: '/movies/Keep.mkv',
+          kind: 'video',
+          sizeBytes: 1000,
+          modifiedAtMs: 100,
+          scanEpoch: 1,
+        },
+        {
+          uid: createFileUid(sourceId, 'm_stale'),
+          sourceId,
+          nativeId: 'm_stale',
+          parentNativeId: 'dir_movies',
+          name: 'Stale.mkv',
+          path: '/movies/Stale.mkv',
+          kind: 'video',
+          sizeBytes: 1000,
+          modifiedAtMs: 100,
+          scanEpoch: 1,
+        },
+        {
+          uid: createFileUid(sourceId, 'm_poster'),
+          sourceId,
+          nativeId: 'm_poster',
+          parentNativeId: 'dir_movies',
+          name: 'poster.jpg',
+          path: '/movies/poster.jpg',
+          kind: 'image',
+          sizeBytes: 500,
+          modifiedAtMs: 100,
+          scanEpoch: 1,
+        },
+        {
+          uid: createFileUid(sourceId, 'p_keep'),
+          sourceId,
+          nativeId: 'p_keep',
+          parentNativeId: 'dir_posters',
+          name: 'cover.jpg',
+          path: '/posters/cover.jpg',
+          kind: 'image',
+          sizeBytes: 500,
+          modifiedAtMs: 100,
+          scanEpoch: 1,
+        },
+        {
+          uid: createFileUid(sourceId, 'p_stale'),
+          sourceId,
+          nativeId: 'p_stale',
+          parentNativeId: 'dir_posters',
+          name: 'old.jpg',
+          path: '/posters/old.jpg',
+          kind: 'image',
+          sizeBytes: 500,
+          modifiedAtMs: 100,
+          scanEpoch: 1,
+        },
+        {
+          uid: createFileUid(sourceId, 'p_video'),
+          sourceId,
+          nativeId: 'p_video',
+          parentNativeId: 'dir_posters',
+          name: 'teaser.mkv',
+          path: '/posters/teaser.mkv',
+          kind: 'video',
+          sizeBytes: 2000,
+          modifiedAtMs: 100,
+          scanEpoch: 1,
+        },
+      ],
+    })
+
+    const engine = createFileIndexEngine({
+      source: createMockSource({
+        sourceId,
+        listEntries: async (req) => {
+          if (req.rootNativeId === 'dir_movies') {
+            return {
+              items: [
+                makeInput('m_keep', { parentNativeId: 'dir_movies', name: 'Keep.mkv', path: '/movies/Keep.mkv', kind: 'video', sizeBytes: 1000, modifiedAtMs: 100 }),
+              ],
+            }
+          }
+          if (req.rootNativeId === 'dir_posters') {
+            return {
+              items: [
+                makeInput('p_keep', { parentNativeId: 'dir_posters', name: 'cover.jpg', path: '/posters/cover.jpg', kind: 'image', sizeBytes: 500, modifiedAtMs: 100 }),
+              ],
+            }
+          }
+          return { items: [] }
+        },
+      }),
+      store,
+    })
+
+    const summary = await engine.syncScopes([
+      { id: 'movies', sourceId, rootNativeId: 'dir_movies', rootPath: '/movies', kinds: ['video'] },
+      { id: 'posters', sourceId, rootNativeId: 'dir_posters', rootPath: '/posters', kinds: ['image'] },
+    ])
+
+    expect(summary.deleted).toBe(2)
+    const remainingIds = (await store.listEntriesBySource(sourceId)).map(e => e.nativeId)
+    expect(remainingIds).toEqual(['m_keep', 'm_poster', 'p_keep', 'p_video'])
+  })
+
   it('consumes multi-page incremental delta atomically and falls back to syncFull on resetRequired', async () => {
     const sourceId = createSourceId('115', 'delta-test')
     const db = new DatabaseSync(':memory:')

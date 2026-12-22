@@ -252,7 +252,7 @@ export class SqliteFileIndexStore implements FileIndexStore {
   private readonly stmtInsertChangeLog: SqliteStatementLike
   private readonly stmtReadChangesSince: SqliteStatementLike
   private readonly stmtDeleteChangeLogBelowSeq: SqliteStatementLike
-  private readonly stmtDeleteChangeLogBeforeMs: SqliteStatementLike
+  private readonly stmtGetFirstNonExpiredSeq: SqliteStatementLike
   private readonly stmtGetMinChangeLogSeq: SqliteStatementLike
   private readonly stmtDeleteEntriesBySource: SqliteStatementLike
   private readonly stmtDeleteScopesBySource: SqliteStatementLike
@@ -344,8 +344,8 @@ export class SqliteFileIndexStore implements FileIndexStore {
     this.stmtDeleteChangeLogBelowSeq = this.db.prepare(
       'DELETE FROM change_log WHERE source_id = ? AND seq < ?',
     )
-    this.stmtDeleteChangeLogBeforeMs = this.db.prepare(
-      'DELETE FROM change_log WHERE source_id = ? AND occurred_at_ms < ?',
+    this.stmtGetFirstNonExpiredSeq = this.db.prepare(
+      'SELECT MIN(seq) AS min_keep_seq FROM change_log WHERE source_id = ? AND occurred_at_ms >= ?',
     )
     this.stmtGetMinChangeLogSeq = this.db.prepare(
       'SELECT MIN(seq) AS min_seq FROM change_log WHERE source_id = ?',
@@ -735,23 +735,26 @@ export class SqliteFileIndexStore implements FileIndexStore {
     }
 
     const prevMin = seqState.minAvailableSeq
-    let didDelete = false
+    let minKeepSeq = seqState.minAvailableSeq
 
     if (maxAgeMs !== undefined) {
       const cutoffMs = nowMs - maxAgeMs
-      this.stmtDeleteChangeLogBeforeMs.run(sourceId, cutoffMs)
-      didDelete = true
+      const keepRow = this.stmtGetFirstNonExpiredSeq.get(sourceId, cutoffMs) as { min_keep_seq: number | bigint | null } | undefined
+      const ageFloorSeq = keepRow?.min_keep_seq !== null && keepRow?.min_keep_seq !== undefined
+        ? Number(keepRow.min_keep_seq)
+        : seqState.headSeq + 1
+      if (ageFloorSeq > minKeepSeq)
+        minKeepSeq = ageFloorSeq
     }
 
     if (maxEvents !== undefined) {
-      const minKeepSeq = maxEvents === 0 ? seqState.headSeq + 1 : seqState.headSeq - maxEvents + 1
-      if (minKeepSeq > seqState.minAvailableSeq) {
-        this.stmtDeleteChangeLogBelowSeq.run(sourceId, minKeepSeq)
-        didDelete = true
-      }
+      const countFloorSeq = maxEvents === 0 ? seqState.headSeq + 1 : seqState.headSeq - maxEvents + 1
+      if (countFloorSeq > minKeepSeq)
+        minKeepSeq = countFloorSeq
     }
 
-    if (didDelete) {
+    if (minKeepSeq > seqState.minAvailableSeq) {
+      this.stmtDeleteChangeLogBelowSeq.run(sourceId, minKeepSeq)
       const minRow = this.stmtGetMinChangeLogSeq.get(sourceId) as { min_seq: number | bigint | null } | undefined
       seqState.minAvailableSeq = minRow?.min_seq !== null && minRow?.min_seq !== undefined
         ? Number(minRow.min_seq)

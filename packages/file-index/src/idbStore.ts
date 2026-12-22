@@ -57,7 +57,6 @@ const INDEX_SOURCE_ID = 'sourceId'
 const INDEX_SOURCE_PARENT = 'source_parent'
 const INDEX_SOURCE_KIND = 'source_kind'
 const INDEX_SOURCE_KIND_UID = 'source_kind_uid'
-const INDEX_SOURCE_SEQ = 'source_seq'
 
 interface MetaIncarnationRecord {
   key: typeof META_INCARNATION_KEY
@@ -125,6 +124,8 @@ export class IdbFileIndexStore implements FileIndexStore {
   private dbPromise: Promise<IDBDatabase> | undefined
   private openDb: IDBDatabase | undefined
   private cachedIncarnation: string | undefined
+  private closed = false
+  private openGeneration = 0
 
   constructor(options?: IdbFileIndexStoreOptions) {
     this.dbName = options?.dbName?.trim()
@@ -462,25 +463,46 @@ export class IdbFileIndexStore implements FileIndexStore {
     const keyRange = this.requireKeyRange()
     const maxCount = normalizePositiveLimit(limit, DEFAULT_LIST_ALL_VIDEOS_LIMIT)
     const seqMetaKey = makeSeqMetaKey(sourceId)
-    const storeIncarnation = await this.getStoreIncarnation()
 
-    return await new Promise<ChangeBatch>((resolve, reject) => {
+    const snapshot = await new Promise<{ missingIncarnation?: boolean, batch: ChangeBatch }>((resolve, reject) => {
       const tx = db.transaction([STORE_META, STORE_CHANGE_LOG], 'readonly')
       const metaStore = tx.objectStore(STORE_META)
       const changeLogStore = tx.objectStore(STORE_CHANGE_LOG)
 
-      const seqReq = metaStore.get(seqMetaKey) as IDBRequest<MetaSeqRecord | undefined>
-      seqReq.onerror = () => reject(toError(seqReq.error, `Failed to read sequence metadata for "${sourceId}".`))
-      seqReq.onsuccess = () => {
-        const seqRow = seqReq.result
+      let pendingReads = 2
+      let incRow: MetaIncarnationRecord | undefined
+      let seqRow: MetaSeqRecord | undefined
+
+      const onMetaReady = () => {
         const headSeq = seqRow?.headSeq ?? 0
         const minAvailableSeq = seqRow?.minAvailableSeq ?? 0
+        const storeIncarnation = incRow?.value
+
+        if (!storeIncarnation && headSeq === 0) {
+          resolve({
+            missingIncarnation: true,
+            batch: {
+              storeIncarnation: '',
+              minAvailableSeq: 0,
+              headSeq: 0,
+              events: [],
+            },
+          })
+          return
+        }
+
+        const resolvedIncarnation = storeIncarnation ?? this.cachedIncarnation ?? ''
+        if (storeIncarnation)
+          this.cachedIncarnation = storeIncarnation
+
         if (headSeq === 0 || afterSeq >= headSeq) {
           resolve({
-            storeIncarnation,
-            minAvailableSeq,
-            headSeq,
-            events: [],
+            batch: {
+              storeIncarnation: resolvedIncarnation,
+              minAvailableSeq,
+              headSeq,
+              events: [],
+            },
           })
           return
         }
@@ -488,44 +510,77 @@ export class IdbFileIndexStore implements FileIndexStore {
         const startSeq = Math.max(afterSeq + 1, minAvailableSeq)
         if (startSeq > headSeq) {
           resolve({
-            storeIncarnation,
-            minAvailableSeq,
-            headSeq,
-            events: [],
+            batch: {
+              storeIncarnation: resolvedIncarnation,
+              minAvailableSeq,
+              headSeq,
+              events: [],
+            },
           })
           return
         }
 
-        const index = changeLogStore.index(INDEX_SOURCE_SEQ)
         const range = keyRange.bound([sourceId, startSeq], [sourceId, headSeq])
         const events: FileChangeEvent[] = []
-        const cursorReq = index.openCursor(range)
+        const cursorReq = changeLogStore.openCursor(range)
         cursorReq.onerror = () => reject(toError(cursorReq.error, `Failed to read change log for "${sourceId}".`))
         cursorReq.onsuccess = () => {
           const cur = cursorReq.result
           if (!cur || events.length >= maxCount) {
             resolve({
-              storeIncarnation,
-              minAvailableSeq,
-              headSeq,
-              events,
+              batch: {
+                storeIncarnation: resolvedIncarnation,
+                minAvailableSeq,
+                headSeq,
+                events,
+              },
             })
             return
           }
           events.push(cloneChangeEvent(cur.value as FileChangeEvent))
           if (events.length >= maxCount) {
             resolve({
-              storeIncarnation,
-              minAvailableSeq,
-              headSeq,
-              events,
+              batch: {
+                storeIncarnation: resolvedIncarnation,
+                minAvailableSeq,
+                headSeq,
+                events,
+              },
             })
             return
           }
           cur.continue()
         }
       }
+
+      const incReq = metaStore.get(META_INCARNATION_KEY) as IDBRequest<MetaIncarnationRecord | undefined>
+      incReq.onerror = () => reject(toError(incReq.error, 'Failed to read storeIncarnation from IndexedDB.'))
+      incReq.onsuccess = () => {
+        incRow = incReq.result
+        pendingReads -= 1
+        if (pendingReads === 0)
+          onMetaReady()
+      }
+
+      const seqReq = metaStore.get(seqMetaKey) as IDBRequest<MetaSeqRecord | undefined>
+      seqReq.onerror = () => reject(toError(seqReq.error, `Failed to read sequence metadata for "${sourceId}".`))
+      seqReq.onsuccess = () => {
+        seqRow = seqReq.result
+        pendingReads -= 1
+        if (pendingReads === 0)
+          onMetaReady()
+      }
     })
+
+    if (snapshot.missingIncarnation) {
+      const storeIncarnation = await this.ensureIncarnation(db)
+      return {
+        ...snapshot.batch,
+        storeIncarnation,
+      }
+    }
+
+    return snapshot.batch
   }
 
   async pruneChangeLog(
@@ -648,6 +703,8 @@ export class IdbFileIndexStore implements FileIndexStore {
   }
 
   close(): void {
+    this.closed = true
+    this.openGeneration += 1
     this.listeners.clear()
     if (this.openDb) {
       this.openDb.close()
@@ -669,6 +726,8 @@ export class IdbFileIndexStore implements FileIndexStore {
     if (!this.idbFactory)
       return Promise.reject(new Error('IndexedDB is unavailable in current environment; provide options.idbFactory.'))
 
+    this.closed = false
+    const generation = this.openGeneration
     const factory = this.idbFactory
     this.dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
       const openReq = factory.open(this.dbName, DB_VERSION)
@@ -693,11 +752,15 @@ export class IdbFileIndexStore implements FileIndexStore {
         if (!db.objectStoreNames.contains(STORE_CHANGE_LOG)) {
           const changeLogStore = db.createObjectStore(STORE_CHANGE_LOG, { keyPath: ['sourceId', 'seq'] })
           changeLogStore.createIndex(INDEX_SOURCE_ID, 'sourceId', { unique: false })
-          changeLogStore.createIndex(INDEX_SOURCE_SEQ, ['sourceId', 'seq'], { unique: true })
         }
       }
       openReq.onsuccess = () => {
         const db = openReq.result
+        if (this.closed || generation !== this.openGeneration) {
+          db.close()
+          reject(new Error(`IdbFileIndexStore "${this.dbName}" was closed before IndexedDB finished opening.`))
+          return
+        }
         this.openDb = db
         db.onversionchange = () => {
           db.close()
@@ -708,7 +771,8 @@ export class IdbFileIndexStore implements FileIndexStore {
         resolve(db)
       }
       openReq.onerror = () => {
-        this.dbPromise = undefined
+        if (generation === this.openGeneration)
+          this.dbPromise = undefined
         reject(toError(openReq.error, `Failed to open IndexedDB "${this.dbName}".`))
       }
     })
