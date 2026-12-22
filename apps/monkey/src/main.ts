@@ -1,5 +1,5 @@
 import { captureNatives } from './magnet/natives'
-import { is115AppRoute, is115Site } from './magnet/origin'
+import { is115AppRoute, is115Site, isOffsiteMagnetDocument } from './magnet/origin'
 
 export function bootstrapEntry(): void {
   if (is115Site(location)) {
@@ -8,7 +8,7 @@ export function bootstrapEntry(): void {
     return
   }
 
-  if (window !== window.top || (location.protocol !== 'http:' && location.protocol !== 'https:'))
+  if (!isOffsiteMagnetDocument(location))
     return
 
   captureNatives()

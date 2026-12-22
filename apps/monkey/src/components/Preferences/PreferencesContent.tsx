@@ -205,7 +205,7 @@ const PreferencesContent = defineComponent({
       if (!query)
         return PREFERENCE_SECTIONS
       return PREFERENCE_SECTIONS.filter(({ id, label }) => label.toLowerCase().includes(query)
-        || (id === 'magnet' && '磁力 磁力下载 magnet ed2k 离线下载 排除 裸哈希'.includes(query)))
+        || (id === 'magnet' && '磁力 磁力下载 magnet ed2k 电驴 电驴磁力 离线下载 排除 裸哈希'.includes(query)))
     })
 
     function renderFilter() {
