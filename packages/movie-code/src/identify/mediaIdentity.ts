@@ -1,0 +1,734 @@
+import { getAvNumber } from '../code/index.ts'
+
+export type MediaCategory = 'jav_code' | 'movie' | 'tv_episode' | 'anime' | 'unknown'
+export type MediaConfidence = 'high' | 'medium' | 'low'
+
+export interface ExplicitMediaIds {
+  tmdb?: string
+  imdb?: string
+  douban?: string
+}
+
+export interface ParsedMediaIdentity {
+  category: MediaCategory
+  /** 番号类：归一化番号，如 SSIS-001 */
+  javCode?: string
+  /** 常规/剧集/动画：清洗后的主搜索片名 */
+  title?: string
+  /** 双语文件名拆出的英文/原名副标题 */
+  altTitle?: string
+  /** 发行年份（1900–2099） */
+  year?: number
+  /** 剧集/动画季号 */
+  season?: number
+  /** 剧集/动画集号 */
+  episode?: number
+  /** 文件名或 NFO 显式携带的外部 ID */
+  explicitIds?: ExplicitMediaIds
+  /** 画质与音轨/字幕线索 */
+  qualityTags: string[]
+  /** 识别置信度 */
+  confidence: MediaConfidence
+}
+
+export interface EpisodeParseResult {
+  season?: number
+  episode?: number
+  matchIndex: number
+  isBracketEpisode: boolean
+}
+
+export interface MediaContextOptions {
+  /** 可选父目录名（用于 S01E01.mkv / 01.mkv 等无剧名文件回退提取剧名） */
+  parentDirName?: string
+  /** 可选祖先目录名列表（从近到远，如 ['Season 1', '庆余年 (2019)']） */
+  parentDirNames?: readonly string[]
+  /** NFO 显式携带的 TMDB ID 列表 */
+  nfoTmdbIds?: readonly string[]
+}
+
+const TMDB_MARKER = /(?<![a-z\d])tmdb(?:id)?[\s:=_-]+(\d+)(?![a-z\d])/gi
+const IMDB_MARKER = /(?<![a-z\d])(?:imdb(?:id)?[\s:=_-]+)?(tt\d{7,9})(?![a-z\d])/gi
+const DOUBAN_MARKER = /(?<![a-z\d])douban(?:id)?[\s:=_-]+(\d{5,10})(?![a-z\d])/gi
+
+const VIDEO_EXT_PATTERN = /\.(?:mp4|mkv|avi|mov|wmv|flv|webm|m4v|ts|m2ts|rmvb|rm|mpg|mpeg|vob|iso|3gp|f4v|asf|ogm|ogv)$/i
+const GENERIC_EXT_PATTERN = /\.[a-z][a-z\d]{1,4}$/i
+
+/** 仅表示季目录或附属目录的名称，回退提取剧名时跳过并继续上溯父目录 */
+const SEASON_DIR_PATTERN = /^(?:season[\s._-]*\d{1,2}|s\d{1,2}|第\s*[零一二三四五六七八九十百\d]+\s*季|specials?|sp|ova|oad|extras?|bonus|特典|剧场版|花絮)$/iu
+
+/** 无意义拍摄名、录屏名、微信导出名、纯数字或纯哈希 */
+const MEANINGLESS_TITLE_PATTERN = /^(?:\d{1,12}|(?:img|dsc|dscn|vid|pxl|mov|mvi|dcim|mvimg|cimg|p|clip|video|rec|recording|capture|camera|screenshot|screen[\s._-]?recording|rpreplay|wechat|mmexport|wx_camera|qq录屏|微信视频|录屏|屏幕录制|新建文件夹|未命名|untitled|sample|test|output|movie)[\d\s._-]*|[a-f\d]{16,64}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[a-z]{2,8}-\d+)$/iu
+
+const QUALITY_TAG_RULES: ReadonlyArray<{ tag: string, pattern: RegExp }> = [
+  { tag: '4K', pattern: /(?<![a-z\d])(?:2160p|4k|uhd)(?![a-z\d])/i },
+  { tag: '1080P', pattern: /(?<![a-z\d])(?:1080[pi]|fhd)(?![a-z\d])/i },
+  { tag: '720P', pattern: /(?<![a-z\d])720p(?![a-z\d])/i },
+  { tag: 'HDR', pattern: /(?<![a-z\d])hdr(?:10\+?|vivid)?(?![a-z\d])/i },
+  { tag: 'DV', pattern: /(?<![a-z\d])(?:dolby[\s._-]?vision|dovi|dv)(?![a-z\d])/i },
+  { tag: 'HEVC', pattern: /(?<![a-z\d])(?:hevc|[hx]\.?265|ma10p)(?![a-z\d])/i },
+  { tag: 'AVC', pattern: /(?<![a-z\d])(?:avc|[hx]\.?264)(?![a-z\d])/i },
+  { tag: 'AV1', pattern: /(?<![a-z\d])av1(?![a-z\d])/i },
+  { tag: 'REMUX', pattern: /(?<![a-z\d])remux(?![a-z\d])/i },
+  { tag: 'BluRay', pattern: /(?<![a-z\d])(?:blu-?ray|bdrip|bdmv|bdr)(?![a-z\d])/i },
+  { tag: 'WEB-DL', pattern: /(?<![a-z\d])(?:web-?dl|webrip|baha|amzn|nf)(?![a-z\d])/i },
+  { tag: '10bit', pattern: /(?<![a-z\d])(?:10-?bit|hi10p|ma10p)(?![a-z\d])/i },
+  { tag: '60FPS', pattern: /(?<![a-z\d])60fps(?![a-z\d])/i },
+  { tag: 'Atmos', pattern: /(?<![a-z\d])(?:atmos|ddp?5\.1|truehd)(?![a-z\d])/i },
+  { tag: 'DTS', pattern: /(?<![a-z\d])dts(?:-?hd)?(?![a-z\d])/i },
+  { tag: '中字', pattern: /(?:中字|中文字幕|简繁|双语|简日|繁日|内封|内嵌|(?<![a-z\d])(?:chs|cht|gb|big5|subbed)(?![a-z\d]))/i },
+  { tag: '国语', pattern: /(?:国语|国配|国粤)/u },
+  { tag: '粤语', pattern: /(?:粤语|粤配|国粤)/u },
+]
+
+/** 常见动画字幕组或压制组前缀 */
+const KNOWN_ANIME_GROUPS = new Set([
+  'ani',
+  'lolihouse',
+  'lilith-raws',
+  'nc-raws',
+  'skymoon-raws',
+  'snow-raws',
+  'vcb-studio',
+  'sweetsub',
+  'nekomoe kissaten',
+  'sakurato',
+  'moozzi2',
+  'reinforce',
+  'kamigami',
+  'dmg',
+  'sumisora',
+  'airota',
+  'gm-team',
+  'billion meta lab',
+  'subsplease',
+  'erai-raws',
+  'horriblesubs',
+  'judas',
+  'ember',
+  'asw',
+  'commie',
+  'damedesuyo',
+  'mtbb',
+  'yameii',
+  'toonshub',
+  'kawaiika-raws',
+  'beatrice-raws',
+  'ohys-raws',
+  'leopard-raws',
+  'zeroraws',
+  '喵萌奶茶屋',
+  '桜都字幕组',
+  '樱都字幕组',
+  '幻樱字幕组',
+  '澄空学园',
+  '华盟字幕社',
+  '漫猫字幕组',
+  '动漫国字幕组',
+  '北宇治字幕组',
+  '织梦字幕组',
+  '悠哈璃羽字幕社',
+  '千夏字幕组',
+  '极影字幕社',
+  '诸神字幕组',
+  '轻之国度',
+  '拨雪寻春',
+  '霜庭云花sub',
+  '风之圣殿',
+  '天月动漫画室',
+  '星空字幕组',
+  '动漫先锋',
+  '梦蓝字幕组',
+])
+
+const NON_FANSUB_BRACKET_PATTERN = /^(?:(?:19|20)\d{2}|(?:2160|1080|720|480)[pi]?|4k|uhd|hdr\d*|hevc|avc|[hx]\.?26[45]|remux|bluray|blu-ray|bdrip|web-?dl|webrip|mp4|mkv|aac|flac|dts|atmos|10bit|8bit|60fps|中字|中文字幕|国语|粤语|双语|无删减|导演剪辑版|高码版|重制版|tmdb(?:id)?[\s:=_-]+\d+|imdb(?:id)?[\s:=_-]+tt\d+|tt\d{7,9}|douban(?:id)?[\s:=_-]+\d+)$/iu
+
+const KANA_PATTERN = /[\p{Script=Hiragana}\p{Script=Katakana}]/u
+const ANIME_SIGNAL_PATTERN = /字幕组|字幕社|压制组|简日|繁日|简繁日|(?<![a-z\d])(?:baha|ova|oad|tvrip|bdrip|ma10p|hi10p|big5|chs|cht|raws|subsplease|lolihouse|vcb-studio)(?![a-z\d])/iu
+const RELEASE_MARKER_PATTERN = /(?:^|[\s.,_([-])(?:2160p|1080[pi]|720p|480p|4k|uhd|fhd|web[- .]?dl|webrip|blu-?ray|b[dr]rip|bdmv|remux|hdtv|dvdrip|x26[45]|h\.?26[45]|hevc|avc|av1|hdr(?:10\+?)?|dovi|dolby|10bit|ma10p|aac|ac3|ddp|dts|atmos|flac|60fps|chs|cht|gb|big5|baha|subbed|中字|简繁|双语|国语|粤语|内封|内嵌|无删减|导演剪辑版|加长版|重制版)(?=$|[\s.,_)\]-]|[^\p{ASCII}])/iu
+
+const CN_DIGIT_MAP: Record<string, number> = {
+  零: 0,
+  〇: 0,
+  一: 1,
+  二: 2,
+  两: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  七: 7,
+  八: 8,
+  九: 9,
+}
+
+function parseChineseOrArabicNumber(raw: string): number | undefined {
+  const trimmed = raw.trim()
+  if (/^\d+$/.test(trimmed))
+    return Number(trimmed)
+  if (!trimmed)
+    return undefined
+  if (trimmed === '十')
+    return 10
+  const tenIndex = trimmed.indexOf('十')
+  if (tenIndex !== -1) {
+    const tens = tenIndex === 0 ? 1 : CN_DIGIT_MAP[trimmed.slice(0, tenIndex)]
+    const ones = tenIndex === trimmed.length - 1 ? 0 : CN_DIGIT_MAP[trimmed.slice(tenIndex + 1)]
+    if (tens !== undefined && ones !== undefined)
+      return tens * 10 + ones
+    return undefined
+  }
+  if (trimmed.length === 1 && CN_DIGIT_MAP[trimmed] !== undefined)
+    return CN_DIGIT_MAP[trimmed]
+  return undefined
+}
+
+function stripVideoExtension(filename: string): string {
+  if (VIDEO_EXT_PATTERN.test(filename))
+    return filename.replace(VIDEO_EXT_PATTERN, '')
+  return filename.replace(GENERIC_EXT_PATTERN, '')
+}
+
+function stripExplicitIdMarkers(text: string): string {
+  return text
+    .replace(TMDB_MARKER, ' ')
+    .replace(IMDB_MARKER, ' ')
+    .replace(DOUBAN_MARKER, ' ')
+}
+
+export function extractQualityTags(filename: string): string[] {
+  const tags: string[] = []
+  for (const { tag, pattern } of QUALITY_TAG_RULES) {
+    if (pattern.test(filename))
+      tags.push(tag)
+  }
+  return tags
+}
+
+export function extractExplicitIds(
+  filename: string,
+  nfoTmdbIds: readonly string[] = [],
+): ExplicitMediaIds | undefined {
+  const tmdbSet = new Set([...filename.matchAll(TMDB_MARKER)].map(match => match[1]!).filter(id => /^[1-9]\d{0,9}$/.test(id)))
+  for (const raw of nfoTmdbIds) {
+    const trimmed = raw.trim()
+    if (/^[1-9]\d{0,9}$/.test(trimmed))
+      tmdbSet.add(trimmed)
+  }
+  const imdbSet = new Set([...filename.matchAll(IMDB_MARKER)].map(match => match[1]!.toLowerCase()))
+  const doubanSet = new Set([...filename.matchAll(DOUBAN_MARKER)].map(match => match[1]!))
+
+  const result: ExplicitMediaIds = {}
+  if (tmdbSet.size === 1)
+    result.tmdb = [...tmdbSet][0]
+  if (imdbSet.size === 1)
+    result.imdb = [...imdbSet][0]
+  if (doubanSet.size === 1)
+    result.douban = [...doubanSet][0]
+
+  return (result.tmdb || result.imdb || result.douban) ? result : undefined
+}
+
+function isPlausibleEpisodeNumber(num: number): boolean {
+  if (!Number.isInteger(num) || num < 0 || num > 1999)
+    return false
+  // 排除常见年份与分辨率/编码误判
+  if (num >= 1900 && num <= 2099)
+    return false
+  if (num === 264 || num === 265 || num === 480 || num === 720 || num === 1080 || num === 2160)
+    return false
+  return true
+}
+
+/** 提取季号与集号及其在 stem 中的起始位置 */
+export function extractEpisodeInfo(stem: string): EpisodeParseResult | undefined {
+  /** 1. S01E02 / S1.E2 / S01_E02-E03 */
+  const sxe = stem.match(/(?:^|[^a-z\d])s(\d{1,2})[\s._-]*e(\d{1,4})(?![a-z\d])/i)
+  if (sxe && sxe.index !== undefined) {
+    return {
+      season: Number(sxe[1]),
+      episode: Number(sxe[2]),
+      matchIndex: sxe.index,
+      isBracketEpisode: false,
+    }
+  }
+
+  /** 2. 1x02 / 01x12 */
+  const xEp = stem.match(/(?:^|[^a-z\d])(\d{1,2})x(\d{1,3})(?![a-z\d])/i)
+  if (xEp && xEp.index !== undefined) {
+    return {
+      season: Number(xEp[1]),
+      episode: Number(xEp[2]),
+      matchIndex: xEp.index,
+      isBracketEpisode: false,
+    }
+  }
+
+  /** 3. 第1季第02集 / 第01季 第02话 */
+  const cnSeasonEp = stem.match(/第\s*([零〇一二两三四五六七八九十\d]+)\s*季[\s._-]*第\s*([零〇一二两三四五六七八九十\d]+)\s*[集话話回]/u)
+  if (cnSeasonEp && cnSeasonEp.index !== undefined) {
+    const season = parseChineseOrArabicNumber(cnSeasonEp[1]!)
+    const episode = parseChineseOrArabicNumber(cnSeasonEp[2]!)
+    if (season !== undefined && episode !== undefined) {
+      return {
+        season,
+        episode,
+        matchIndex: cnSeasonEp.index,
+        isBracketEpisode: false,
+      }
+    }
+  }
+
+  /** 4. 第02集 / 第02话 */
+  const cnEp = stem.match(/第\s*(\d{1,4}|[零〇一二两三四五六七八九十]{1,3})\s*[集话話回]/u)
+  if (cnEp && cnEp.index !== undefined) {
+    const episode = parseChineseOrArabicNumber(cnEp[1]!)
+    if (episode !== undefined) {
+      const seasonMatch = stem.match(/第\s*([零〇一二两三四五六七八九十\d]+)\s*季/u)
+        ?? stem.match(/(?:^|[^a-z\d])(?:s|season[\s._-]*)(\d{1,2})(?![a-z\d])/i)
+      const season = seasonMatch ? parseChineseOrArabicNumber(seasonMatch[1]!) : undefined
+      return {
+        season,
+        episode,
+        matchIndex: Math.min(cnEp.index, seasonMatch?.index ?? cnEp.index),
+        isBracketEpisode: false,
+      }
+    }
+  }
+
+  /** 5. EP01 / E01（排除独立词中嵌套） */
+  const epOnly = stem.match(/(?:^|[\s._[(-])(?:ep|e)[\s._-]?(\d{1,4})(?=$|[\s._)\]-]|[^\p{ASCII}])/iu)
+  if (epOnly && epOnly.index !== undefined) {
+    const episode = Number(epOnly[1])
+    if (isPlausibleEpisodeNumber(episode)) {
+      const seasonMatch = stem.match(/(?:^|[^a-z\d])(?:s|season[\s._-]*)(\d{1,2})(?![a-z\d])/i)
+        ?? stem.match(/第\s*([零〇一二两三四五六七八九十\d]+)\s*季/u)
+      const season = seasonMatch ? parseChineseOrArabicNumber(seasonMatch[1]!) : undefined
+      return {
+        season,
+        episode,
+        matchIndex: Math.min(epOnly.index, seasonMatch?.index ?? epOnly.index),
+        isBracketEpisode: false,
+      }
+    }
+  }
+
+  /** 6. 动画常见方括号集数：[01] / [01v2] / 【01】 */
+  const bracketEp = stem.match(/(?:\[|【)\s*(\d{2,3})(?:v\d)?\s*(?:\]|】)/u)
+  if (bracketEp && bracketEp.index !== undefined) {
+    const episode = Number(bracketEp[1])
+    if (isPlausibleEpisodeNumber(episode)) {
+      const seasonMatch = stem.match(/(?:^|[^a-z\d])(?:s|season[\s._-]*)(\d{1,2})(?![a-z\d])/i)
+        ?? stem.match(/第\s*([零〇一二两三四五六七八九十\d]+)\s*季/u)
+      const season = seasonMatch ? parseChineseOrArabicNumber(seasonMatch[1]!) : undefined
+      return {
+        season,
+        episode,
+        matchIndex: Math.min(bracketEp.index, seasonMatch?.index ?? bracketEp.index),
+        isBracketEpisode: true,
+      }
+    }
+  }
+
+  /** 7. 动画常见破折号集数："葬送的芙莉莲 - 01 [1080P]" 或 "Frieren - 01v2 (WEB)" */
+  const dashEp = stem.match(/\s+-\s+(\d{2,3})(?:v\d)?(?=$|[\s[(【])/u)
+  if (dashEp && dashEp.index !== undefined) {
+    const episode = Number(dashEp[1])
+    if (isPlausibleEpisodeNumber(episode)) {
+      const seasonMatch = stem.match(/(?:^|[^a-z\d])(?:s|season[\s._-]*)(\d{1,2})(?![a-z\d])/i)
+        ?? stem.match(/第\s*([零〇一二两三四五六七八九十\d]+)\s*季/u)
+      const season = seasonMatch ? parseChineseOrArabicNumber(seasonMatch[1]!) : undefined
+      return {
+        season,
+        episode,
+        matchIndex: Math.min(dashEp.index, seasonMatch?.index ?? dashEp.index),
+        isBracketEpisode: true,
+      }
+    }
+  }
+
+  /** 8. 仅带季标记：S01 / Season 1 / 第1季 */
+  const seasonOnly = stem.match(/(?:^|[^a-z\d])(?:s(\d{1,2})|season[\s._-]*(\d{1,2}))(?![a-z\d])/i)
+    ?? stem.match(/第\s*([零〇一二两三四五六七八九十\d]+)\s*季/u)
+  if (seasonOnly && seasonOnly.index !== undefined) {
+    const season = parseChineseOrArabicNumber(seasonOnly[1] ?? seasonOnly[2] ?? '')
+    if (season !== undefined && season >= 1 && season <= 50) {
+      return {
+        season,
+        matchIndex: seasonOnly.index,
+        isBracketEpisode: false,
+      }
+    }
+  }
+
+  /** 9. 纯数字集数文件名（如 "01" / "12"，仅作为裸集号，需父目录回退剧名） */
+  const bareNumber = stem.trim().match(/^(\d{1,3})$/)
+  if (bareNumber) {
+    const episode = Number(bareNumber[1])
+    if (episode >= 1 && episode <= 500) {
+      return {
+        episode,
+        matchIndex: 0,
+        isBracketEpisode: false,
+      }
+    }
+  }
+
+  return undefined
+}
+
+function hasFansubPrefix(stem: string): { isKnownGroup: boolean, isFansubLike: boolean } {
+  const match = stem.trim().match(/^(?:\[([^\]]{1,40})\]|【([^】]{1,40})】)/u)
+  if (!match)
+    return { isKnownGroup: false, isFansubLike: false }
+  const tag = (match[1] ?? match[2] ?? '').trim()
+  if (!tag || NON_FANSUB_BRACKET_PATTERN.test(tag))
+    return { isKnownGroup: false, isFansubLike: false }
+  const normalized = tag.toLowerCase()
+  if (KNOWN_ANIME_GROUPS.has(normalized))
+    return { isKnownGroup: true, isFansubLike: true }
+  if (/字幕|sub|raws|studio|team|压制|动漫|动画/i.test(tag))
+    return { isKnownGroup: true, isFansubLike: true }
+  // 泛化字幕组标签（非纯数字、非域名、长度合理）
+  if (!/^\d+$/.test(tag) && !/\.(?:com|net|org|cc|tv|me|cn)$/i.test(tag))
+    return { isKnownGroup: false, isFansubLike: true }
+  return { isKnownGroup: false, isFansubLike: false }
+}
+
+function isLikelyAnime(stem: string, episodeInfo?: EpisodeParseResult): boolean {
+  const { isKnownGroup, isFansubLike } = hasFansubPrefix(stem)
+  if (isKnownGroup)
+    return true
+  if (KANA_PATTERN.test(stem))
+    return true
+  if (ANIME_SIGNAL_PATTERN.test(stem))
+    return true
+  if (isFansubLike && (episodeInfo?.isBracketEpisode || episodeInfo?.episode !== undefined))
+    return true
+  return false
+}
+
+function extractSeasonFromDirName(dirName: string): number | undefined {
+  const sMatch = dirName.trim().match(/^(?:season[\s._-]*|s)(\d{1,2})$/i)
+  if (sMatch)
+    return Number(sMatch[1])
+  const cnMatch = dirName.trim().match(/^第\s*([零〇一二两三四五六七八九十\d]+)\s*季$/u)
+  if (cnMatch)
+    return parseChineseOrArabicNumber(cnMatch[1]!)
+  return undefined
+}
+
+interface ExtractedTitleFields {
+  title?: string
+  altTitle?: string
+  year?: number
+}
+
+function splitBilingualTitle(cleaned: string): { title: string, altTitle?: string } {
+  /** 形式 1: "葬送的芙莉莲 / Sousou no Frieren" 或 "流浪地球 / The Wandering Earth" */
+  const slashParts = cleaned.split(/\s*[/｜|]\s*/).map(part => part.trim()).filter(Boolean)
+  if (slashParts.length >= 2) {
+    const first = slashParts[0]!
+    const second = slashParts[1]!
+    if (first && second && first.toLowerCase() !== second.toLowerCase())
+      return { title: first, altTitle: second }
+  }
+
+  /** 形式 2: "雾港来信 Mist Harbor" / "星际穿越 Interstellar" */
+  const hanThenLatin = cleaned.match(/^(\p{Script=Han}[\p{Script=Han}\d：:·\-—!?！？《》]*)\s+([a-z][\p{L}\d\s'":,&!?.-]*)$/iu)
+  if (hanThenLatin) {
+    const zh = hanThenLatin[1]!.trim()
+    const en = hanThenLatin[2]!.trim()
+    if (zh && en && en.length >= 2)
+      return { title: zh, altTitle: en }
+  }
+
+  /** 形式 3: "Interstellar 星际穿越" */
+  const latinThenHan = cleaned.match(/^([a-z][a-z\d'":,&!?.-]*(?:\s+[a-z\d'":,&!?.-]+)*)\s+(\p{Script=Han}[\p{Script=Han}\d：:·\-—!?！？]*)$/iu)
+  if (latinThenHan) {
+    const en = latinThenHan[1]!.trim()
+    const zh = latinThenHan[2]!.trim()
+    if (zh && en)
+      return { title: zh, altTitle: en }
+  }
+
+  return { title: cleaned }
+}
+
+function cleanTitleFromText(rawText: string, cutIndex?: number): ExtractedTitleFields {
+  const normalized = stripExplicitIdMarkers(rawText).normalize('NFKC')
+
+  /** 先提取年份（优先使用 cutIndex 前后都允许，但如果片名本身以年份开头如 "2001太空漫游" / "1917" 不截断片名） */
+  let year: number | undefined
+  let yearIndex: number | undefined
+  let yearMatchedPrefix = ''
+  const yearRegex = /(?:^|[\s.,_([-])((?:19|20)\d{2})(?=$|[\s.,_)\]-])/g
+  for (const match of normalized.matchAll(yearRegex)) {
+    const candidateYear = Number(match[1])
+    if (candidateYear < 1900 || candidateYear > 2099)
+      continue
+    const idx = match.index ?? 0
+    // 若年份在字符串最开头（如 "1917.2019.1080p"），先看后面是否还有更靠后的年份
+    if (idx === 0) {
+      year ??= candidateYear
+      continue
+    }
+    year = candidateYear
+    yearIndex = idx
+    yearMatchedPrefix = match[0]
+    break
+  }
+
+  /** 确定截断位置：取 cutIndex（季集标记位置）和 yearIndex 中较早的有效位置 */
+  let sliceEnd = normalized.length
+  if (cutIndex !== undefined && cutIndex >= 0 && cutIndex < sliceEnd)
+    sliceEnd = cutIndex
+  if (yearIndex !== undefined && yearIndex > 0 && yearIndex < sliceEnd)
+    sliceEnd = yearIndex
+
+  let prefix = normalized.slice(0, sliceEnd)
+
+  /** 去掉画质/压制信息后缀 */
+  const releaseMatch = prefix.match(RELEASE_MARKER_PATTERN)
+  const commaSeparated = yearMatchedPrefix.startsWith(',') || Boolean(releaseMatch?.[0].startsWith(','))
+  if (releaseMatch?.index !== undefined && releaseMatch.index > 0)
+    prefix = prefix.slice(0, releaseMatch.index)
+
+  /** 若整个前缀是纯括号包裹的片名（如 "[ANi] [葬送的芙莉莲]"），先去掉前置字幕组括号，但保留方括号中的片名仅当剩余为空 */
+  const withoutBrackets = prefix.replace(/\[[^\]]*\]|【[^】]*】/g, ' ')
+  let cleaned = withoutBrackets
+    .replace(/\(\s*\)|（\s*）/g, ' ')
+    .replace(commaSeparated ? /[.,_]+/g : /[._]+/g, ' ')
+    .replace(/[\s-]+$/g, '')
+    .replace(/^[\s-]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  // 兜底：若去掉所有方括号后为空，但里面存在非字幕组/非技术标签的方括号内容（如 "[字幕组][葬送的芙莉莲][01]"）
+  if (!cleaned) {
+    const bracketTexts = [...prefix.matchAll(/\[([^\]]+)\]|【([^】]+)】/gu)]
+      .map(m => (m[1] ?? m[2] ?? '').trim())
+      .filter(Boolean)
+    const candidate = bracketTexts.find((item, idx) => {
+      if (idx === 0 && KNOWN_ANIME_GROUPS.has(item.toLowerCase()))
+        return false
+      if (NON_FANSUB_BRACKET_PATTERN.test(item))
+        return false
+      if (/^\d{1,3}(?:v\d)?$/i.test(item))
+        return false
+      if (/字幕组|字幕社|raws|studio|sub/i.test(item))
+        return false
+      return true
+    })
+    if (candidate) {
+      cleaned = candidate
+        .replace(/[._]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    }
+  }
+
+  // 去除尾部孤立季标记（如 "庆余年 第一季" -> 保留或剥离 "第1季" 视情况：季号已单独提取时剥离）
+  cleaned = cleaned
+    .replace(/(?:\s+|^)(?:season[\s._-]*\d{1,2}|s\d{1,2}|第\s*[零〇一二两三四五六七八九十\d]+\s*季)$/iu, '')
+    .replace(/[\s-]+$/g, '')
+    .trim()
+
+  if (!cleaned || cleaned.length > 100 || MEANINGLESS_TITLE_PATTERN.test(cleaned))
+    return { year }
+
+  const { title, altTitle } = splitBilingualTitle(cleaned)
+  if (!title || MEANINGLESS_TITLE_PATTERN.test(title))
+    return { year }
+
+  return { title, altTitle, year }
+}
+
+function collectParentDirs(options?: MediaContextOptions): string[] {
+  const dirs: string[] = []
+  if (options?.parentDirName?.trim())
+    dirs.push(options.parentDirName.trim())
+  if (options?.parentDirNames?.length) {
+    for (const dir of options.parentDirNames) {
+      const trimmed = dir.trim()
+      if (trimmed && !dirs.includes(trimmed))
+        dirs.push(trimmed)
+    }
+  }
+  return dirs
+}
+
+function fallbackTitleFromParentDirs(
+  dirs: readonly string[],
+): { title?: string, altTitle?: string, year?: number, season?: number } {
+  let inheritedSeason: number | undefined
+  for (const dir of dirs) {
+    const trimmed = dir.trim()
+    if (!trimmed)
+      continue
+    if (SEASON_DIR_PATTERN.test(trimmed)) {
+      inheritedSeason ??= extractSeasonFromDirName(trimmed)
+      continue
+    }
+    const epInDir = extractEpisodeInfo(trimmed)
+    if (epInDir?.season !== undefined)
+      inheritedSeason ??= epInDir.season
+    const extracted = cleanTitleFromText(trimmed, epInDir?.matchIndex)
+    if (extracted.title) {
+      return {
+        ...extracted,
+        season: inheritedSeason,
+      }
+    }
+  }
+  return { season: inheritedSeason }
+}
+
+export interface ParseMediaIdentityOptions extends MediaContextOptions {
+  /** 已识别的番号（由 identifyMedia 传入，避免重复解析） */
+  javCode?: string
+  /** 严格模式下是否出现番号歧义 */
+  codeAmbiguous?: boolean
+  /** 识别模式 */
+  mode?: 'lenient' | 'strict'
+}
+
+/**
+ * 四分类统一媒体识别引擎：
+ * 输出 jav_code / movie / tv_episode / anime / unknown 及片名、副标题、年份、季集、显式 ID、画质标签与置信度。
+ */
+export function parseMediaIdentity(
+  filename: string,
+  options: ParseMediaIdentityOptions = {},
+): ParsedMediaIdentity {
+  const qualityTags = extractQualityTags(filename)
+  const explicitIds = extractExplicitIds(filename, options.nfoTmdbIds)
+
+  if (!filename || /[/\\\p{Cc}]/u.test(filename)) {
+    return {
+      category: 'unknown',
+      explicitIds,
+      qualityTags,
+      confidence: 'low',
+    }
+  }
+
+  const stem = stripVideoExtension(filename).normalize('NFKC')
+  const episodeInfo = extractEpisodeInfo(stem)
+  const javCode = options.javCode !== undefined
+    ? options.javCode
+    : (options.codeAmbiguous ? undefined : (getAvNumber(filename) ?? undefined))
+
+  // 1. 番号类（无歧义且非明确季集，如 ABC-123.mp4；而 ABC-123.S01E02.mp4 在严格模式下 codeAmbiguous=true）
+  if (javCode && !options.codeAmbiguous && !episodeInfo) {
+    return {
+      category: 'jav_code',
+      javCode,
+      explicitIds,
+      qualityTags,
+      confidence: 'high',
+    }
+  }
+
+  // 严格模式下存在番号歧义（多番号或番号+季集冲突），判为 unknown，不误打常规影视源
+  if (options.codeAmbiguous) {
+    return {
+      category: 'unknown',
+      explicitIds,
+      qualityTags,
+      confidence: 'low',
+    }
+  }
+
+  // 含 @ 且不是番号（如 演示@站点.mp4）按无效文件名处理
+  if (/@/.test(filename) && !explicitIds) {
+    return {
+      category: 'unknown',
+      qualityTags,
+      confidence: 'low',
+    }
+  }
+
+  const animeSignal = isLikelyAnime(stem, episodeInfo)
+  const extracted = cleanTitleFromText(stem, episodeInfo?.matchIndex)
+  let title = extracted.title
+  let altTitle = extracted.altTitle
+  let year = extracted.year
+  let season = episodeInfo?.season
+  const episode = episodeInfo?.episode
+
+  /** 若文件名未提取出剧名（如 S01E01.mkv / 01.mkv / EP03.mp4），尝试从父目录名回退提取 */
+  const parentDirs = collectParentDirs(options)
+  let usedParentFallback = false
+  if (!title && episodeInfo && parentDirs.length) {
+    const fallback = fallbackTitleFromParentDirs(parentDirs)
+    if (fallback.title) {
+      title = fallback.title
+      altTitle ??= fallback.altTitle
+      year ??= fallback.year
+      season ??= fallback.season
+      usedParentFallback = true
+    }
+  }
+
+  // 若仍无有效片名且无显式外部 ID → unknown（0 网络请求）
+  if (!title && !explicitIds) {
+    return {
+      category: 'unknown',
+      season,
+      episode,
+      qualityTags,
+      confidence: 'low',
+    }
+  }
+
+  // 2. 动画类
+  if (animeSignal && (episodeInfo || title || explicitIds)) {
+    const confidence: MediaConfidence = explicitIds || (title && (year !== undefined || episode !== undefined))
+      ? 'high'
+      : 'medium'
+    return {
+      category: 'anime',
+      title,
+      altTitle,
+      year,
+      season,
+      episode,
+      explicitIds,
+      qualityTags,
+      confidence,
+    }
+  }
+
+  // 3. 剧集类（解除 EPISODE_PATTERN 拦截）
+  if (episodeInfo && (title || explicitIds)) {
+    const confidence: MediaConfidence = explicitIds || (title && (year !== undefined || season !== undefined || episode !== undefined))
+      ? (usedParentFallback && year === undefined ? 'medium' : 'high')
+      : 'medium'
+    return {
+      category: 'tv_episode',
+      title,
+      altTitle,
+      year,
+      season,
+      episode,
+      explicitIds,
+      qualityTags,
+      confidence,
+    }
+  }
+
+  /** 4. 常规电影类 */
+  const confidence: MediaConfidence = explicitIds || year !== undefined
+    ? 'high'
+    : (title && title.length >= 2 ? 'medium' : 'low')
+  return {
+    category: 'movie',
+    title,
+    altTitle,
+    year,
+    explicitIds,
+    qualityTags,
+    confidence,
+  }
+}
