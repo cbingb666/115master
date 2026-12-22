@@ -147,10 +147,11 @@ describe('key-free media providers', () => {
     })
   })
 
-  it('bangumi searches anime and live-action with proper User-Agent', async () => {
+  it('bangumi searches anime and live-action with default and custom User-Agent', async () => {
+    const seenAgents: Array<string | null> = []
     const transport = vi.fn<MovieTransport>(async (_url, init) => {
       const headers = new Headers(init?.headers)
-      expect(headers.get('user-agent')).toContain('115Master/')
+      seenAgents.push(headers.get('user-agent'))
       expect(init?.credentials).toBe('omit')
       return Response.json({
         data: [
@@ -169,11 +170,12 @@ describe('key-free media providers', () => {
       })
     })
 
-    const client = createBangumiClient({ transport })
-    const result = await client.lookup(
+    const defaultClient = createBangumiClient({ transport })
+    const result = await defaultClient.lookup(
       { media: { category: 'anime', title: '葬送的芙莉莲', year: 2023 } },
       { signal: new AbortController().signal },
     )
+    expect(seenAgents[0]).toBe('MovieSourceScraper/1.0')
     expect(result).toMatchObject({
       provider: { id: 'Bangumi', detailUrl: 'https://bgm.tv/subject/400602' },
       movie: {
@@ -186,6 +188,13 @@ describe('key-free media providers', () => {
         art: { poster: { url: 'https://lain.bgm.tv/pic/cover/l/13/c5/400602_12345.jpg' } },
       },
     })
+
+    const customClient = createBangumiClient({ transport, userAgent: 'CustomHost/2.0' })
+    await customClient.lookup(
+      { media: { category: 'anime', title: '葬送的芙莉莲', year: 2023 } },
+      { signal: new AbortController().signal },
+    )
+    expect(seenAgents[1]).toBe('CustomHost/2.0')
   })
 
   it('imdb Suggestion supports Chinese query, resizes poster URL, and extracts tt ID', async () => {

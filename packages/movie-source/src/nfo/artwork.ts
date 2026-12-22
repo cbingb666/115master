@@ -31,7 +31,8 @@ export interface NfoDirectoryFile {
   size?: number
   sha?: string
   updatedAt?: string | number
-  pickCode?: string
+  /** 可用于按需解析本地配图地址的通用资产标识 */
+  assetId?: string
   thumbnailUrl?: string
 }
 
@@ -72,7 +73,7 @@ export function matchNfoArtwork<TFile extends NfoDirectoryFile>(
   const siblings = nearby.filter(file => file.parentId === item.parentId)
   const images = new Map<string, TFile>()
   for (const file of siblings) {
-    if ((file.thumbnailUrl || file.pickCode) && isImageExtension(file.name.split('.').pop()?.toLowerCase() ?? ''))
+    if ((file.thumbnailUrl || file.assetId) && isImageExtension(file.name.split('.').pop()?.toLowerCase() ?? ''))
       images.set(file.name.toLowerCase(), file)
   }
 

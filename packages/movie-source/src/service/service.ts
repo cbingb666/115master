@@ -1,7 +1,8 @@
 import type { IdentifyMediaInput, IdentifyMediaOptions, MediaIdentity } from '@115master/movie-code'
 import type { WithMovieCacheOptions } from '../cache/middleware.ts'
 import type { MovieCommentPage } from '../model/comments.ts'
-import type { HtmlDocumentParser, MovieSourceId, MovieSourceResult, TmdbQuery } from '../model/types.ts'
+import type { NfoDocument } from '../model/nfo.ts'
+import type { HtmlDocumentParser, MovieSourceId, MovieSourceResult, TmdbQuery, XmlDocumentParser } from '../model/types.ts'
 import type { MediaLookupQuery, MovieSourceProvider, ProviderConnectionStatus } from '../providers/types.ts'
 import type { CategorySourceOrders, ScrapableMediaCategory } from '../registry/index.ts'
 import type {
@@ -19,8 +20,10 @@ import type {
   MovieTransportFactory,
 } from './config.ts'
 import { identifyMedia } from '@115master/movie-code'
+import { parseNfo } from '../nfo/parse.ts'
 import { createOriginChallengeGuard, createOriginVerificationState } from '../orchestrator/challengeGuard.ts'
 import { lookupByCodeOrOshash, lookupWithCacheFallback } from '../orchestrator/single.ts'
+import { DEFAULT_BANGUMI_USER_AGENT } from '../providers/bangumi/client.ts'
 import {
   ANILIST_API_ORIGIN,
   BANGUMI_API_ORIGIN,
@@ -66,7 +69,8 @@ export interface PrimarySourceSelectionOptions {
 }
 
 export interface SingleLookupFile {
-  pickCode?: string
+  /** 宿主提供的通用文件标识（仅用于本地 OSHASH 回调，与具体存储平台解耦） */
+  fileKey?: string
   size?: number
   filename?: string
   parentDirName?: string
@@ -140,10 +144,13 @@ export interface MovieScraperServiceDeps {
   oshash?: MovieOshashPort
   createClient?: MovieSourceClientFactory
   parseHtml?: HtmlDocumentParser
+  parseXml?: XmlDocumentParser
+  userAgent?: string
 }
 
 export interface MovieScraperService {
   identify: (input: IdentifyMediaInput, options?: IdentifyMediaOptions) => MediaIdentity
+  parseNfo: (raw: string) => NfoDocument
   createFileOshash: (target: MovieOshashTarget) => FileOshashController | undefined
   planSingleLookup: (file: SingleLookupFile, options?: SingleLookupOptions) => SingleLookupPlan
   lookupFallback: (input: FallbackLookupInput, signal?: AbortSignal) => Promise<MovieSourceResult | undefined>
@@ -363,8 +370,8 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
     const allowKeyFreeMediaSource = (id: MovieSourceId) => allowSource(id) && (!enabledSet || enabledSet.has(id))
 
     const oshash = options.oshashController
-      ?? (deps.oshash && file.pickCode !== undefined && file.size !== undefined
-        ? createFileOshashController({ pickCode: file.pickCode, size: file.size }, deps.oshash)
+      ?? (deps.oshash && file.fileKey !== undefined && file.size !== undefined
+        ? createFileOshashController({ fileKey: file.fileKey, size: file.size }, deps.oshash)
         : undefined)
 
     const entries: SingleLookupPlanEntry[] = []
@@ -448,7 +455,11 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
         const meta = getMovieSourceMeta(sourceId)
         let client: MovieSourceProvider | undefined
         const ensureClient = () => {
-          client ??= instantiateClient(sourceId, {} as never)
+          if (!client) {
+            client = sourceId === 'Bangumi'
+              ? instantiateClient('Bangumi', { userAgent: deps.userAgent })
+              : instantiateClient(sourceId, {} as never)
+          }
           return client
         }
         entries.push({
@@ -495,7 +506,7 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
       const stashConfig = snapshot.stashDB
       entries.push(createOshashDatabaseEntry(
         'StashDB',
-        `StashDB:${stashConfig.endpoint}:${stashConfig.apiKey}:${oshash.target.pickCode}:${oshash.target.size}:${avNumber ?? ''}:${duration ?? ''}`,
+        `StashDB:${stashConfig.endpoint}:${stashConfig.apiKey}:${oshash.target.fileKey}:${oshash.target.size}:${avNumber ?? ''}:${duration ?? ''}`,
         () => instantiateClient('StashDB', stashConfig),
       ))
     }
@@ -505,7 +516,7 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
       const thePornDBConfig = snapshot.thePornDB
       entries.push(createOshashDatabaseEntry(
         'ThePornDB',
-        `ThePornDB:${thePornDBConfig.apiKey}:${oshash.target.pickCode}:${oshash.target.size}:${avNumber ?? ''}:${duration ?? ''}`,
+        `ThePornDB:${thePornDBConfig.apiKey}:${oshash.target.fileKey}:${oshash.target.size}:${avNumber ?? ''}:${duration ?? ''}`,
         () => instantiateClient('ThePornDB', thePornDBConfig),
       ))
     }
@@ -606,7 +617,13 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
     TItem extends BatchSessionItem = BatchSessionItem,
   >(options: MovieBatchSessionOptions<Ctx, TItem>): MovieBatchSession<Ctx, TItem> {
     return createMovieBatchSession(
-      { config: deps.config, transports: deps.transports, parseHtml: deps.parseHtml },
+      {
+        config: deps.config,
+        transports: deps.transports,
+        parseHtml: deps.parseHtml,
+        parseXml: deps.parseXml,
+        userAgent: deps.userAgent,
+      },
       options,
     )
   }
@@ -696,7 +713,7 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
             headers: {
               'Content-Type': 'application/json',
               'Accept': 'application/json',
-              'User-Agent': '115Master/1.0 (https://github.com/cbingb666/115master)',
+              'User-Agent': deps.userAgent ?? DEFAULT_BANGUMI_USER_AGENT,
             },
             body: JSON.stringify({ keyword: 'frieren', filter: { type: [2] } }),
             credentials: 'omit',
@@ -812,6 +829,7 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
 
   return {
     identify: identifyMedia,
+    parseNfo: raw => parseNfo(raw, deps.parseXml),
     createFileOshash,
     planSingleLookup,
     lookupFallback,

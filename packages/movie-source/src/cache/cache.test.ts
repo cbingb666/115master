@@ -1,5 +1,4 @@
 import type { MovieSourceResult } from '../model/types.ts'
-import { createMemoryDataCache } from '@115master/shared'
 import { describe, expect, it, vi } from 'vitest'
 import { ScraperError } from '../model/errors.ts'
 import { lookupWithCacheFallback } from '../orchestrator/single.ts'
@@ -10,6 +9,7 @@ import { createThePornDBClient } from '../providers/theporndb/client.ts'
 import { createTmdbClient } from '../providers/tmdb/client.ts'
 import {
   createCachedMovieLookup,
+  createMemoryKeyValueCache,
   getMovieCacheKey,
   getMovieCodeCacheKey,
   withMovieCache,
@@ -54,7 +54,7 @@ describe('@115master/movie-source/cache', () => {
     await statelessBus.getInfo('TST-123')
     expect(busTransport).toHaveBeenCalledTimes(2)
 
-    const cache = createMemoryDataCache()
+    const cache = createMemoryKeyValueCache()
     const cachedBus = withMovieCache(statelessBus, { cache })
     await cachedBus.getInfo('TST-123')
     await cachedBus.getInfo('TST-123')
@@ -78,7 +78,7 @@ describe('@115master/movie-source/cache', () => {
 
   it('caches StashDB, ThePornDB, and TMDB through the same middleware with negative cache & TTL', async () => {
     let clock = 10_000
-    const cache = createMemoryDataCache({ now: () => clock })
+    const cache = createMemoryKeyValueCache({ now: () => clock })
     const lookupHelper = createCachedMovieLookup({ cache, ttlMs: 60_000, negativeTtlMs: 5_000 })
     const signal = new AbortController().signal
 
@@ -133,7 +133,7 @@ describe('@115master/movie-source/cache', () => {
   })
 
   it('negative-caches not_found ScraperError, skips caching network errors, and integrates with lookupWithCacheFallback', async () => {
-    const cache = createMemoryDataCache()
+    const cache = createMemoryKeyValueCache()
     const busTransport = vi.fn()
       .mockResolvedValueOnce(new Response('Not Found', { status: 404 }))
       .mockResolvedValueOnce(new Response('Server Error', { status: 500 }))
@@ -166,7 +166,7 @@ describe('@115master/movie-source/cache', () => {
 
   it('clears gallery memory cache immediately on AbortSignal revocation', async () => {
     const controller = new AbortController()
-    const memoryCache = createMemoryDataCache({ maxEntries: 32, signal: controller.signal })
+    const memoryCache = createMemoryKeyValueCache({ maxEntries: 32, signal: controller.signal })
     const transport = vi.fn(async () => new Response(javBusHtml))
     const bus = withMovieCache(createJavBusClient({ transport }), { cache: memoryCache })
 

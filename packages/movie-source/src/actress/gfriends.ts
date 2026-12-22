@@ -1,6 +1,4 @@
-import type { DataCache } from '@115master/shared'
-import type { MovieTransport } from '../model/types.ts'
-import { githubCdnUrl } from '@115master/shared/cdn'
+import type { KeyValueCache, MovieTransport } from '../model/types.ts'
 import { ACTRESS_CACHE_NAMESPACE, GFRIENDS_CACHE_KEY } from '../cache/keys.ts'
 
 export interface ActressImageEntry {
@@ -32,7 +30,11 @@ export interface ActressFaceLogger {
 
 export interface GfriendsActressDBOptions {
   transport: MovieTransport
-  cache?: DataCache
+  /** 演员头像仓库基础地址（由宿主按自身 CDN 策略注入） */
+  repoBaseUrl: string
+  /** Filetree.json 候选下载地址列表（按顺序尝试，主源失败时自动回退） */
+  filetreeUrls: readonly string[]
+  cache?: KeyValueCache
   cacheNamespace?: string
   cacheKey?: string
   notify?: (message: string) => void
@@ -40,29 +42,14 @@ export interface GfriendsActressDBOptions {
   cacheDurationMs?: number
 }
 
-export const GFRIENDS_REPO_CDN_URL = githubCdnUrl({
-  owner: 'gfriends',
-  repo: 'gfriends',
-  ref: 'latest',
-})
-
-export const GFRIENDS_FILETREE_URLS = [
-  githubCdnUrl({
-    owner: 'gfriends',
-    repo: 'gfriends',
-    ref: 'latest',
-    path: 'Filetree.json',
-  }),
-  // eslint-disable-next-line no-restricted-syntax -- 历史故障兜底：jsDelivr 更新 Filetree.json 失败时回退 GitHub 源站（e24760c0）
-  'https://raw.githubusercontent.com/gfriends/gfriends/master/Filetree.json',
-] as const
-
 const DEFAULT_CACHE_DURATION_MS = 24 * 60 * 60 * 1000
 
 export class GfriendsActressDB {
   private readonly cacheDurationMs: number
   private readonly cacheNamespace: string
   private readonly cacheKey: string
+  private readonly repoBaseUrl: string
+  private readonly filetreeUrls: readonly string[]
   private imageMap: ActressImageMap = new Map()
   private lastUpdateTime = -1
   private initPromise: Promise<void> | null = null
@@ -71,6 +58,8 @@ export class GfriendsActressDB {
     this.cacheDurationMs = options.cacheDurationMs ?? DEFAULT_CACHE_DURATION_MS
     this.cacheNamespace = options.cacheNamespace ?? ACTRESS_CACHE_NAMESPACE
     this.cacheKey = options.cacheKey ?? GFRIENDS_CACHE_KEY
+    this.repoBaseUrl = options.repoBaseUrl.replace(/\/+$/, '')
+    this.filetreeUrls = [...options.filetreeUrls]
   }
 
   /** 初始化数据库，重复调用复用同一次初始化 Promise。 */
@@ -90,8 +79,10 @@ export class GfriendsActressDB {
   /** 从远程拉取并刷新演员头像索引，主源失败时自动回退备用源。 */
   async updateDB(): Promise<void> {
     try {
+      if (!this.filetreeUrls.length)
+        throw new Error('未配置头像索引数据源地址')
       this.options.notify?.('️正在更新头像数据库...')
-      for (const [index, url] of GFRIENDS_FILETREE_URLS.entries()) {
+      for (const [index, url] of this.filetreeUrls.entries()) {
         try {
           const response = await this.options.transport(url, {
             method: 'GET',
@@ -108,7 +99,7 @@ export class GfriendsActressDB {
         }
         catch (error) {
           this.options.logger?.warn('头像数据源更新失败:', url, error)
-          if (index === GFRIENDS_FILETREE_URLS.length - 1)
+          if (index === this.filetreeUrls.length - 1)
             throw error
         }
       }
@@ -132,7 +123,7 @@ export class GfriendsActressDB {
     const file = actress[0]!
     return {
       ...file,
-      url: `${GFRIENDS_REPO_CDN_URL}/Content/${file.folder}/${file.filename}`,
+      url: `${this.repoBaseUrl}/Content/${file.folder}/${file.filename}`,
     }
   }
 
