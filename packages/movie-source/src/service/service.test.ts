@@ -88,21 +88,52 @@ describe('配置归一化与可用来源计算', () => {
       sourceConfigIds: { JavDB: 'cfg-db' },
     }))
 
-    expect(sources).toEqual([
-      { id: 'JavBus', origin: 'http://bus.example.test', allowedImageOrigins: ['http://bus.example.test'] },
-      { id: 'JavDB', origin: 'https://db.example.test', allowedImageOrigins: ['https://db.example.test', JAVDB_AVATAR_ORIGIN], configId: 'cfg-db' },
-      { id: 'StashDB', origin: 'https://stashdb.org', allowedImageOrigins: ['https://stashdb.org', STASHDB_CDN_ORIGIN] },
-      { id: 'ThePornDB', origin: THE_PORN_DB_API_ORIGIN, allowedImageOrigins: [...THE_PORN_DB_IMAGE_ORIGINS] },
-      { id: 'TMDB', origin: TMDB_API_ORIGIN, allowedImageOrigins: [TMDB_IMAGE_ORIGIN], configId: 'tmdb-1' },
+    expect(sources.map(item => item.id)).toEqual([
+      'JavDB',
+      'JavBus',
+      'Douban',
+      'JustWatch',
+      'IMDb',
+      'TVmaze',
+      'Bangumi',
+      'AniList',
+      'TMDB',
+      'StashDB',
+      'ThePornDB',
     ])
+    expect(sources.find(item => item.id === 'JavDB')).toEqual({
+      id: 'JavDB',
+      origin: 'https://db.example.test',
+      allowedImageOrigins: ['https://db.example.test', JAVDB_AVATAR_ORIGIN],
+      configId: 'cfg-db',
+    })
+    expect(sources.find(item => item.id === 'StashDB')).toEqual({
+      id: 'StashDB',
+      origin: 'https://stashdb.org',
+      allowedImageOrigins: ['https://stashdb.org', STASHDB_CDN_ORIGIN],
+    })
+    expect(sources.find(item => item.id === 'ThePornDB')).toEqual({
+      id: 'ThePornDB',
+      origin: THE_PORN_DB_API_ORIGIN,
+      allowedImageOrigins: [...THE_PORN_DB_IMAGE_ORIGINS],
+    })
+    expect(sources.find(item => item.id === 'TMDB')).toEqual({
+      id: 'TMDB',
+      origin: TMDB_API_ORIGIN,
+      allowedImageOrigins: [TMDB_IMAGE_ORIGIN],
+      configId: 'tmdb-1',
+    })
 
+    const javBus = sources.find(item => item.id === 'JavBus')!
+    const javDB = sources.find(item => item.id === 'JavDB')!
+    const tmdb = sources.find(item => item.id === 'TMDB')!
     const normalized = normalizeAuthorizedSources(
       sources,
-      [sources[0]!, sources[1]!, sources[4]!],
+      [javBus, javDB, tmdb],
       ['TMDB', 'JavDB'],
       true,
     )
-    expect(normalized.order).toEqual(['TMDB', 'JavDB', 'JavBus', 'StashDB', 'ThePornDB'])
+    expect(normalized.order.slice(0, 3)).toEqual(['TMDB', 'JavDB', 'JavBus'])
     expect(normalized.preferences.nfo).toBe(true)
     expect(normalized.preferences.online).toBe(true)
     // http:// 的 JavBus 被排除，仅保留 HTTPS 的 TMDB 与 JavDB

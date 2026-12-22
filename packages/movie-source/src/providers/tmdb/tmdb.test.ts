@@ -47,4 +47,44 @@ describe('tMDB provider', () => {
     token = 'tok-2'
     await expect(client.findMovie({ id: 42 }, new AbortController().signal)).rejects.toThrow(/^TMDB 查询失败，请稍后重试或检查访问令牌。$/)
   })
+
+  it('supports TMDB TV search and detail API and avoids redundant second search hop when first hit is unique', async () => {
+    const query = tmdbQuery('庆余年.S01E02.2019.1080p.mkv')!
+    const transport = vi.fn()
+      .mockResolvedValueOnce(Response.json({
+        results: [{ id: 95826, name: '庆余年', original_name: '庆余年', first_air_date: '2019-11-26' }],
+        total_pages: 1,
+      }))
+      .mockResolvedValueOnce(Response.json({
+        id: 95826,
+        name: '庆余年',
+        original_name: '庆余年',
+        first_air_date: '2019-11-26',
+        overview: '范闲初入京都的故事',
+        episode_run_time: [46],
+        vote_average: 8.2,
+        vote_count: 150,
+        poster_path: '/qyn.jpg',
+        external_ids: { imdb_id: 'tt11398736' },
+      }))
+
+    const client = createTmdbClient({ getToken: () => 'mock-token', transport })
+    const result = await client.findMovie(query, new AbortController().signal)
+    expect(transport).toHaveBeenCalledTimes(2)
+    expect(transport.mock.calls[0]?.[0]).toContain('/3/search/tv?')
+    expect(transport.mock.calls[1]?.[0]).toContain('/3/tv/95826?')
+    expect(result).toMatchObject({
+      provider: { id: 'TMDB', detailUrl: 'https://www.themoviedb.org/tv/95826' },
+      movie: {
+        kind: 'tvshow',
+        title: '庆余年',
+        year: '2019',
+        runtime: 46,
+        uniqueIds: [
+          { type: 'tmdb', value: '95826', default: true },
+          { type: 'imdb', value: 'tt11398736', default: false },
+        ],
+      },
+    })
+  })
 })

@@ -7,18 +7,33 @@
 
 export {
   EPISODE_PATTERN,
+  extractEpisodeInfo,
+  extractExplicitIds,
+  extractQualityTags,
   extractTmdbIds,
   identifyMedia,
   identifyStrictMovieCode,
   isEpisodicFilename,
   matchMovieCode,
+  parseMediaIdentity,
   parseMovieCode,
   requireMovieCode,
   tmdbQuery,
   withFallbackJavId,
   withoutTmdbId,
 } from './identify/index.ts'
-export type { IdentifyMediaInput, IdentifyMediaOptions, MovieCodeCandidate } from './identify/index.ts'
+export type {
+  EpisodeParseResult,
+  ExplicitMediaIds,
+  IdentifyMediaInput,
+  IdentifyMediaOptions,
+  MediaCategory,
+  MediaConfidence,
+  MediaContextOptions,
+  MovieCodeCandidate,
+  ParsedMediaIdentity,
+  ParseMediaIdentityOptions,
+} from './identify/index.ts'
 
 export type { MovieComment, MovieCommentPage } from './model/comments.ts'
 export { isScraperError, ScraperError } from './model/errors.ts'
@@ -95,6 +110,7 @@ export type {
 } from './nfo/index.ts'
 
 export {
+  DEFAULT_LOCAL_NFO_WINDOW_MS,
   DEFAULT_PORTRAIT_LIMIT,
   extractOnlineArtworkHandles,
   filterAvailablePayload,
@@ -102,6 +118,7 @@ export {
 } from './orchestrator/batchMerge.ts'
 export type {
   BatchMergeOptions,
+  BatchMergeQuery,
   BatchMergeSite,
   BatchMergeSitePayload,
   BatchMergeState,
@@ -115,10 +132,44 @@ export {
   VERIFICATION_REASON,
 } from './orchestrator/challengeGuard.ts'
 export type { OriginChallengeGuard, OriginVerificationState } from './orchestrator/challengeGuard.ts'
+export { createSourceCircuitBreaker } from './orchestrator/circuitBreaker.ts'
+export type {
+  CircuitState,
+  SourceCircuitBreaker,
+  SourceCircuitBreakerOptions,
+  SourceHealthSnapshot,
+  SourceHealthStatus,
+} from './orchestrator/circuitBreaker.ts'
+export {
+  DEFAULT_HARD_DEADLINE_MS,
+  DEFAULT_HEDGE_DELAY_MS,
+  MIN_HEDGE_REMAINING_MS,
+  runHedgedCandidates,
+} from './orchestrator/hedged.ts'
+export type { HedgedCandidate, HedgedRunOptions, HedgedRunResult } from './orchestrator/hedged.ts'
 export { mergeMovieSourceResults, mergeNfoMovie } from './orchestrator/merge.ts'
 export { lookupByCodeOrOshash, lookupWithCacheFallback } from './orchestrator/single.ts'
 export type { CodeOrOshashLookupOptions, FallbackLookupOptions } from './orchestrator/single.ts'
+export {
+  createSourceRateLimiterPool,
+  getSourceRateLimitPolicy,
+  SOURCE_RATE_LIMIT_POLICIES,
+} from './orchestrator/sourcePool.ts'
+export type {
+  ScrapePriority,
+  SourceRateLimiterPool,
+  SourceRateLimiterPoolOptions,
+  SourceRateLimitPolicy,
+} from './orchestrator/sourcePool.ts'
 
+export { createAniListClient, findAniListAnime } from './providers/anilist/client.ts'
+export type { AniListClientOptions, AniListRateLimitInfo } from './providers/anilist/client.ts'
+export { createBangumiClient, findBangumiMedia } from './providers/bangumi/client.ts'
+export type { BangumiClientOptions } from './providers/bangumi/client.ts'
+export { createDoubanClient, findDoubanMedia } from './providers/douban/client.ts'
+export type { DoubanClientOptions } from './providers/douban/client.ts'
+export { createImdbClient, findImdbMedia } from './providers/imdb/client.ts'
+export type { ImdbClientOptions } from './providers/imdb/client.ts'
 export {
   createJavBusClient,
   getJavBusDetailUrl,
@@ -136,6 +187,8 @@ export type { JavDBClientOptions } from './providers/javdb/client.ts'
 export { parseJavDBHtml, parseJavDBSearchDetailUrl } from './providers/javdb/parser.ts'
 export type { ParseJavDBDetailOptions, ParseJavDBSearchOptions } from './providers/javdb/parser.ts'
 
+export { createJustWatchClient, findJustWatchMedia } from './providers/justwatch/client.ts'
+export type { JustWatchClientOptions } from './providers/justwatch/client.ts'
 export {
   filterAllowedAssetUrl,
   filterTrustedImageOriginUrl,
@@ -150,6 +203,7 @@ export {
   parseUrl,
 } from './providers/shared.ts'
 export { createStashDBClient } from './providers/stashdb/client.ts'
+
 export type { StashDBClientConfig } from './providers/stashdb/client.ts'
 export {
   parseStashDBMovie,
@@ -167,7 +221,10 @@ export {
 export type { ThePornDBCategory } from './providers/theporndb/parser.ts'
 export { createTmdbClient, findTmdbMovie } from './providers/tmdb/client.ts'
 export type { TmdbClientOptions } from './providers/tmdb/client.ts'
+export { createTvMazeClient, findTvMazeShow } from './providers/tvmaze/client.ts'
+export type { TvMazeClientOptions } from './providers/tvmaze/client.ts'
 export type {
+  MediaLookupQuery,
   MovieSourceProvider,
   ProviderConnectionStatus,
   ProviderLookupOptions,
@@ -175,13 +232,32 @@ export type {
 } from './providers/types.ts'
 
 export {
+  ANILIST_API_ORIGIN,
+  ANILIST_IMAGE_ORIGIN,
+  ANILIST_WEB_ORIGIN,
+  BANGUMI_API_ORIGIN,
+  BANGUMI_IMAGE_ORIGIN,
+  BANGUMI_WEB_ORIGIN,
   DEFAULT_JAV_ORIGINS,
+  DEFAULT_KEY_FREE_MOVIE_SOURCES,
   DEFAULT_MOVIE_SOURCE_ORDER,
   DEFAULT_STASHDB_ENDPOINT,
   DEFAULT_STASHDB_ORIGIN,
+  DOUBAN_IMAGE_ORIGINS,
+  DOUBAN_IMAGE_REFERER,
+  DOUBAN_REXXAR_ORIGIN,
+  DOUBAN_WEB_ORIGIN,
+  filterSourcesForCategory,
   getMovieSourceMeta,
+  IMDB_IMAGE_ORIGINS,
+  IMDB_SUGGEST_ORIGIN,
+  IMDB_WEB_ORIGIN,
   isMovieSourceId,
+  isSourceSupportedForCategory,
   JAVDB_AVATAR_ORIGIN,
+  JUSTWATCH_API_ORIGIN,
+  JUSTWATCH_IMAGE_ORIGIN,
+  JUSTWATCH_WEB_ORIGIN,
   MOVIE_SOURCE_REGISTRY,
   normalizeMovieSourceOrder,
   normalizeOrigin,
@@ -194,5 +270,8 @@ export {
   TMDB_API_ORIGIN,
   TMDB_IMAGE_ORIGIN,
   TMDB_WEB_ORIGIN,
+  TVMAZE_API_ORIGIN,
+  TVMAZE_IMAGE_ORIGIN,
+  TVMAZE_WEB_ORIGIN,
 } from './registry/index.ts'
 export type { JavOrigins, JavSourceId, MovieSourceRegistryEntry } from './registry/index.ts'

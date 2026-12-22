@@ -1,0 +1,323 @@
+import type { MovieTransport } from '../model/types.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { isScraperError } from '../model/errors.ts'
+import { DOUBAN_IMAGE_REFERER } from '../registry/index.ts'
+import { createAniListClient } from './anilist/client.ts'
+import { createBangumiClient } from './bangumi/client.ts'
+import { createDoubanClient } from './douban/client.ts'
+import { createImdbClient } from './imdb/client.ts'
+import { createJustWatchClient } from './justwatch/client.ts'
+import { createTvMazeClient } from './tvmaze/client.ts'
+
+describe('key-free media providers', () => {
+  it('douban uses Suggest + Rexxar with Referer, filters signed URLs, and maps 418/302 to challenge', async () => {
+    const calls: Array<{ url: string, referer?: string, credentials?: RequestCredentials }> = []
+    const transport: MovieTransport = async (url, init) => {
+      const headers = new Headers(init?.headers)
+      calls.push({ url, referer: headers.get('referer') ?? undefined, credentials: init?.credentials })
+      if (url.includes('subject_suggest')) {
+        return Response.json([
+          { id: '1889243', title: '星际穿越', sub_title: 'Interstellar', year: '2014', type: 'movie', episode: '' },
+        ])
+      }
+      if (url.includes('/photos')) {
+        return Response.json({
+          photos: [
+            { image: { large: { url: 'https://img1.doubanio.com/view/photo/l/public/p2206088801.jpg' } } },
+            { image: { large: { url: 'https://qnmob3-sign.doubanio.com/photo/signed.jpg?auth_key=expired' } } },
+          ],
+        })
+      }
+      return Response.json({
+        id: '1889243',
+        title: '星际穿越',
+        original_title: 'Interstellar',
+        year: '2014',
+        pubdate: ['2014-11-12(中国大陆)'],
+        durations: ['169分钟'],
+        intro: '近未来的地球黄沙遍野',
+        genres: ['剧情', '科幻'],
+        countries: ['美国'],
+        rating: { value: 9.4, max: 10, count: 2000000 },
+        pic: { large: 'https://img3.doubanio.com/view/photo/s_ratio_poster/public/p2614988097.jpg' },
+        directors: [{ name: '克里斯托弗·诺兰' }],
+        actors: [{ name: '马修·麦康纳', character: '库珀', avatar: { normal: 'https://img2.doubanio.com/view/celebrity/s_ratio_celebrity/public/p1392653727.jpg' } }],
+      })
+    }
+
+    const client = createDoubanClient({ transport })
+    const result = await client.lookup(
+      { media: { category: 'movie', title: '星际穿越', altTitle: 'Interstellar', year: 2014 } },
+      { signal: new AbortController().signal },
+    )
+
+    expect(result).toMatchObject({
+      provider: { id: 'Douban', name: '豆瓣', detailUrl: 'https://movie.douban.com/subject/1889243/' },
+      sources: ['Douban'],
+      movie: {
+        kind: 'movie',
+        title: '星际穿越',
+        originalTitle: 'Interstellar',
+        year: '2014',
+        premiered: '2014-11-12',
+        runtime: 169,
+        plot: '近未来的地球黄沙遍野',
+        uniqueIds: [{ type: 'douban', value: '1889243', default: true }],
+        ratings: [{ name: '豆瓣', value: 9.4, max: 10, votes: 2000000, default: true }],
+        art: {
+          poster: { url: 'https://img3.doubanio.com/view/photo/s_ratio_poster/public/p2614988097.jpg', referer: DOUBAN_IMAGE_REFERER },
+          fanart: [{ url: 'https://img1.doubanio.com/view/photo/l/public/p2206088801.jpg', referer: DOUBAN_IMAGE_REFERER }],
+        },
+      },
+    })
+    expect(calls.every(c => c.credentials === 'omit')).toBe(true)
+    expect(calls[1]?.referer).toBe('https://m.douban.com/movie/subject/1889243/')
+
+    const blockedClient = createDoubanClient({
+      transport: async () => new Response('', { status: 418 }),
+    })
+    await expect(
+      blockedClient.lookup({ media: { category: 'movie', title: '星际穿越' } }, { signal: new AbortController().signal }),
+    ).rejects.toSatisfy(error => isScraperError(error, 'challenge'))
+  })
+
+  it('justWatch resolves single-hop GraphQL with dual ratings, external IDs, and image templates', async () => {
+    const transport: MovieTransport = async (_url, init) => {
+      expect(init?.credentials).toBe('omit')
+      return Response.json({
+        data: {
+          popularTitles: {
+            edges: [
+              {
+                node: {
+                  id: 'tm157336',
+                  objectId: 157336,
+                  objectType: 'MOVIE',
+                  content: {
+                    title: '星際啟示錄',
+                    originalTitle: 'Interstellar',
+                    originalReleaseYear: 2014,
+                    runtime: 169,
+                    shortDescription: '探索虫洞拯救人类的故事',
+                    fullPath: '/hk/movie/interstellar',
+                    posterUrl: '/poster/12345/{profile}',
+                    backdrops: [{ backdropUrl: '/backdrop/67890/{profile}' }],
+                    scoring: { imdbScore: 8.7, imdbVotes: 2200000, tmdbScore: 8.4, tmdbPopularity: 120 },
+                    externalIds: { imdbId: 'tt0816692', tmdbId: '157336' },
+                    genres: [{ translation: '科幻' }],
+                    credits: [
+                      { name: 'Christopher Nolan', role: 'DIRECTOR' },
+                      { name: 'Matthew McConaughey', role: 'ACTOR', characterName: 'Cooper' },
+                    ],
+                  },
+                },
+              },
+            ],
+          },
+        },
+      })
+    }
+
+    const client = createJustWatchClient({ transport })
+    const result = await client.lookup(
+      { media: { category: 'movie', title: '星际穿越', altTitle: 'Interstellar', year: 2014 } },
+      { signal: new AbortController().signal },
+    )
+    expect(result).toMatchObject({
+      provider: { id: 'JustWatch', name: 'JustWatch', detailUrl: 'https://www.justwatch.com/hk/movie/interstellar' },
+      movie: {
+        kind: 'movie',
+        title: '星際啟示錄',
+        originalTitle: 'Interstellar',
+        year: '2014',
+        plot: '探索虫洞拯救人类的故事',
+        uniqueIds: [
+          { type: 'imdb', value: 'tt0816692', default: true },
+          { type: 'tmdb', value: '157336', default: false },
+        ],
+        ratings: [
+          { name: 'IMDb', value: 8.7, max: 10, votes: 2200000, default: true },
+          { name: 'TMDB', value: 8.4, max: 10, default: false },
+        ],
+        art: {
+          poster: { url: 'https://images.justwatch.com/poster/12345/s718.jpg' },
+          fanart: [{ url: 'https://images.justwatch.com/backdrop/67890/s1440.jpg' }],
+        },
+      },
+    })
+  })
+
+  it('bangumi searches anime and live-action with proper User-Agent', async () => {
+    const transport = vi.fn<MovieTransport>(async (_url, init) => {
+      const headers = new Headers(init?.headers)
+      expect(headers.get('user-agent')).toContain('115Master/')
+      expect(init?.credentials).toBe('omit')
+      return Response.json({
+        data: [
+          {
+            id: 400602,
+            type: 2,
+            name: '葬送のフリーレン',
+            name_cn: '葬送的芙莉莲',
+            summary: '打倒魔王后的奇幻旅途',
+            date: '2023-09-29',
+            rating: { score: 8.6, total: 35000 },
+            images: { large: 'https://lain.bgm.tv/pic/cover/l/13/c5/400602_12345.jpg' },
+            tags: [{ name: '奇幻' }, { name: '治愈' }],
+          },
+        ],
+      })
+    })
+
+    const client = createBangumiClient({ transport })
+    const result = await client.lookup(
+      { media: { category: 'anime', title: '葬送的芙莉莲', year: 2023 } },
+      { signal: new AbortController().signal },
+    )
+    expect(result).toMatchObject({
+      provider: { id: 'Bangumi', detailUrl: 'https://bgm.tv/subject/400602' },
+      movie: {
+        kind: 'tvshow',
+        title: '葬送的芙莉莲',
+        originalTitle: '葬送のフリーレン',
+        premiered: '2023-09-29',
+        year: '2023',
+        ratings: [{ name: 'Bangumi', value: 8.6, max: 10, votes: 35000, default: true }],
+        art: { poster: { url: 'https://lain.bgm.tv/pic/cover/l/13/c5/400602_12345.jpg' } },
+      },
+    })
+  })
+
+  it('imdb Suggestion supports Chinese query, resizes poster URL, and extracts tt ID', async () => {
+    const transport: MovieTransport = async (url, init) => {
+      expect(init?.credentials).toBe('omit')
+      expect(url).toContain('v3.sg.media-imdb.com/suggestion/')
+      return Response.json({
+        d: [
+          {
+            id: 'tt0816692',
+            l: 'Interstellar',
+            qid: 'movie',
+            y: 2014,
+            s: 'Matthew McConaughey, Anne Hathaway',
+            i: { imageUrl: 'https://m.media-amazon.com/images/M/MV5B_sample._V1_.jpg' },
+          },
+        ],
+      })
+    }
+
+    const client = createImdbClient({ transport })
+    const result = await client.lookup(
+      { media: { category: 'movie', title: '星际穿越', year: 2014 } },
+      { signal: new AbortController().signal },
+    )
+    expect(result).toMatchObject({
+      provider: { id: 'IMDb', detailUrl: 'https://www.imdb.com/title/tt0816692/' },
+      movie: {
+        kind: 'movie',
+        title: 'Interstellar',
+        year: '2014',
+        uniqueIds: [{ type: 'imdb', value: 'tt0816692', default: true }],
+        actors: [{ name: 'Matthew McConaughey', order: 0 }, { name: 'Anne Hathaway', order: 1 }],
+        art: { poster: { url: 'https://m.media-amazon.com/images/M/MV5B_sample._V1_UX500_.jpg' } },
+      },
+    })
+  })
+
+  it('tVmaze handles TV shows only and strips HTML summaries', async () => {
+    const transport = vi.fn<MovieTransport>(async () => Response.json([
+      {
+        score: 0.9,
+        show: {
+          id: 169,
+          name: 'Breaking Bad',
+          url: 'https://www.tvmaze.com/shows/169/breaking-bad',
+          premiered: '2008-01-20',
+          averageRuntime: 60,
+          genres: ['Drama', 'Crime'],
+          summary: '<p><b>Breaking Bad</b> follows Walter White.</p>',
+          rating: { average: 9.2 },
+          externals: { imdb: 'tt0903747' },
+          image: { original: 'https://static.tvmaze.com/uploads/images/original_untouched/0/2400.jpg' },
+        },
+      },
+    ]))
+
+    const client = createTvMazeClient({ transport })
+    // 电影类别不应触发 TVmaze 请求
+    expect(await client.lookup({ media: { category: 'movie', title: 'Breaking Bad' } }, { signal: new AbortController().signal })).toBeUndefined()
+    expect(transport).not.toHaveBeenCalled()
+
+    const result = await client.lookup(
+      { media: { category: 'tv_episode', title: '绝命毒师', altTitle: 'Breaking Bad', year: 2008 } },
+      { signal: new AbortController().signal },
+    )
+    expect(result).toMatchObject({
+      provider: { id: 'TVmaze', detailUrl: 'https://www.tvmaze.com/shows/169/breaking-bad' },
+      movie: {
+        kind: 'tvshow',
+        title: 'Breaking Bad',
+        plot: 'Breaking Bad follows Walter White.',
+        year: '2008',
+        runtime: 60,
+        uniqueIds: [
+          { type: 'tvmaze', value: '169', default: true },
+          { type: 'imdb', value: 'tt0903747', default: false },
+        ],
+        ratings: [{ name: 'TVmaze', value: 9.2, max: 10, default: true }],
+      },
+    })
+  })
+
+  it('aniList skips pure Chinese queries, parses Romaji/English anime, and reports rate-limit headers', async () => {
+    const onRateLimit = vi.fn()
+    const transport = vi.fn<MovieTransport>(async () => new Response(JSON.stringify({
+      data: {
+        Page: {
+          media: [{
+            id: 154587,
+            format: 'TV',
+            title: { romaji: 'Sousou no Frieren', english: 'Frieren: Beyond Journey\'s End', native: '葬送のフリーレン' },
+            startDate: { year: 2023, month: 9, day: 29 },
+            episodes: 28,
+            duration: 24,
+            averageScore: 91,
+            description: 'After a ten-year quest.<br>A new journey begins.',
+            genres: ['Adventure', 'Fantasy'],
+            coverImage: { extraLarge: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx154587.jpg' },
+            bannerImage: 'https://s4.anilist.co/file/anilistcdn/media/anime/banner/154587.jpg',
+            siteUrl: 'https://anilist.co/anime/154587',
+          }],
+        },
+      },
+    }), {
+      status: 200,
+      headers: {
+        'content-type': 'application/json',
+        'x-ratelimit-limit': '30',
+        'x-ratelimit-remaining': '12',
+      },
+    }))
+
+    const client = createAniListClient({ transport, onRateLimit })
+    // 纯中文名跳过无效请求
+    expect(await client.lookup({ media: { category: 'anime', title: '葬送的芙莉莲' } }, { signal: new AbortController().signal })).toBeUndefined()
+    expect(transport).not.toHaveBeenCalled()
+
+    const result = await client.lookup(
+      { media: { category: 'anime', title: '葬送的芙莉莲', altTitle: 'Sousou no Frieren', year: 2023 } },
+      { signal: new AbortController().signal },
+    )
+    expect(onRateLimit).toHaveBeenCalledWith(expect.objectContaining({ limit: 30, remaining: 12 }))
+    expect(result).toMatchObject({
+      provider: { id: 'AniList', detailUrl: 'https://anilist.co/anime/154587' },
+      movie: {
+        kind: 'tvshow',
+        title: 'Frieren: Beyond Journey\'s End',
+        originalTitle: '葬送のフリーレン',
+        premiered: '2023-09-29',
+        ratings: [{ name: 'AniList', value: 9.1, max: 10, default: true }],
+      },
+    })
+  })
+})

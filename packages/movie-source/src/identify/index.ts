@@ -25,17 +25,28 @@ export function withFallbackJavId<T extends NfoMovie>(movie: T, code: string): T
 
 export {
   EPISODE_PATTERN,
+  extractEpisodeInfo,
+  extractExplicitIds,
+  extractQualityTags,
   extractTmdbIds,
   identifyMedia,
   isEpisodicFilename,
   matchMovieCode,
+  parseMediaIdentity,
   parseMovieCode,
   requireMovieCode,
   tmdbQuery,
   withoutTmdbId,
 } from '@115master/movie-code'
 export type {
+  EpisodeParseResult,
+  ExplicitMediaIds,
   IdentifyMediaInput,
   IdentifyMediaOptions,
+  MediaCategory,
+  MediaConfidence,
+  MediaContextOptions,
   MovieCodeCandidate,
+  ParsedMediaIdentity,
+  ParseMediaIdentityOptions,
 } from '@115master/movie-code'

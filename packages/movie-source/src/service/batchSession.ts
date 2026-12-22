@@ -1,6 +1,9 @@
-import type { ArtworkHandle, HtmlDocumentParser, MovieSourceResult, MovieTransport, TmdbQuery } from '../model/types.ts'
-import type { BatchMergeSite, BatchMergeSitePayload, BatchMergeState } from '../orchestrator/batchMerge.ts'
+import type { ArtworkHandle, HtmlDocumentParser, MovieSourceId, MovieSourceResult, MovieTransport } from '../model/types.ts'
+import type { BatchMergeQuery, BatchMergeSite, BatchMergeSitePayload, BatchMergeState } from '../orchestrator/batchMerge.ts'
 import type { OriginChallengeGuard, OriginVerificationState } from '../orchestrator/challengeGuard.ts'
+import type { SourceCircuitBreaker } from '../orchestrator/circuitBreaker.ts'
+import type { SourceRateLimiterPool } from '../orchestrator/sourcePool.ts'
+import type { MediaLookupQuery } from '../providers/types.ts'
 import type { PauseableClock } from './clock.ts'
 import type {
   ConfiguredMovieSource,
@@ -10,7 +13,9 @@ import type {
 } from './config.ts'
 import type { MovieLookupError, MovieLookupStatus } from './failure.ts'
 import { createMemoryDataCache } from '@115master/shared'
+import { isScraperError } from '../model/errors.ts'
 import {
+  DEFAULT_LOCAL_NFO_WINDOW_MS,
   DEFAULT_PORTRAIT_LIMIT,
   extractOnlineArtworkHandles,
   filterAvailablePayload,
@@ -20,19 +25,33 @@ import {
   createOriginChallengeGuard,
   createOriginVerificationState,
 } from '../orchestrator/challengeGuard.ts'
+import { createSourceCircuitBreaker } from '../orchestrator/circuitBreaker.ts'
+import { DEFAULT_HARD_DEADLINE_MS, DEFAULT_HEDGE_DELAY_MS } from '../orchestrator/hedged.ts'
+import { createSourceRateLimiterPool } from '../orchestrator/sourcePool.ts'
 import { createMovieSourceClient } from './clientFactory.ts'
 import { createPauseableClock } from './clock.ts'
 import { isSupportedHttpsOrigin } from './config.ts'
 import { formatMovieFailureDetail, MovieLookupError as LookupError, normalizeMovieLookupError } from './failure.ts'
 
-export const DEFAULT_BATCH_ROW_TIMEOUT_MS = 10_000
+export const DEFAULT_BATCH_ROW_TIMEOUT_MS = DEFAULT_HARD_DEADLINE_MS
 export const DEFAULT_BATCH_MEMORY_CACHE_MAX_ENTRIES = 512
 export const DEFAULT_BATCH_MEMORY_CACHE_TTL_MS = 30 * 60 * 1000
 export const DEFAULT_BATCH_MEMORY_NEGATIVE_TTL_MS = 5 * 60 * 1000
 
+const KEY_FREE_MEDIA_SOURCES = new Set<MovieSourceId>([
+  'Douban',
+  'JustWatch',
+  'IMDb',
+  'TVmaze',
+  'Bangumi',
+  'AniList',
+])
+
 export interface BatchSessionItem {
   key: string
   filename: string
+  parentDirName?: string
+  parentDirNames?: readonly string[]
   duration?: number
 }
 
@@ -58,9 +77,15 @@ export interface MovieBatchSessionOptions<
 > {
   permission: MoviePermissionPort
   verification?: OriginVerificationState
+  rateLimiter?: SourceRateLimiterPool
+  circuitBreaker?: SourceCircuitBreaker
   clock?: PauseableClock
   portraitLimit?: number
   rowTimeoutMs?: number
+  hedgeDelayMs?: number
+  /** 目录快照是否完整，决定是否启用本地 NFO 600ms 并行优先窗口 */
+  isLocalFast?: () => boolean
+  localNfoWindowMs?: number
   cacheMaxEntries?: number
   cacheTtlMs?: number
   cacheNegativeTtlMs?: number
@@ -71,6 +96,7 @@ export interface MovieBatchSessionOptions<
     id: string,
     url: string,
     actor?: string,
+    referer?: string,
   ) => ArtworkHandle<Ctx>
   createHtmlTransport?: (source: ConfiguredMovieSource, ctx: Ctx) => MovieTransport
   createApiTransport?: (
@@ -89,6 +115,8 @@ export interface MovieBatchSession<
   readonly clock: PauseableClock
   readonly verification: OriginVerificationState
   readonly challengeGuard: OriginChallengeGuard
+  readonly rateLimiter: SourceRateLimiterPool
+  readonly circuitBreaker: SourceCircuitBreaker
   resolve: (
     item: TItem,
     ctx: Ctx,
@@ -129,12 +157,16 @@ function buildResult<Ctx>(
   }
 }
 
+function isMediaLookupQuery(query: BatchMergeQuery): query is MediaLookupQuery {
+  return typeof query === 'object' && query !== null && 'category' in query
+}
+
 /**
  * 会话级批量影片刮削器（供 Space 长廊与未来影库共享）：
  * - 行去重与在途 Promise 复用
- * - 暂停感知时钟与单行超时控制
- * - 429 冷却期间禁止提前重置、JavBus 302 冷却门闸、403 熔断不换站
- * - 严格本地 NFO 优先 + 在线按序合并 + 坏图切源重试
+ * - 暂停感知时钟与单行 5 秒硬超时控制
+ * - 分源独立限流桶 + 源级半开熔断 + 阶梯对冲编排
+ * - 本地 NFO 与在线 600ms 优先窗口解耦 + 字段级合并
  * - 第三方在线结果仅驻留纯内存缓存，撤权信号触发即刻清空不落盘
  */
 export function createMovieBatchSession<
@@ -149,9 +181,14 @@ export function createMovieBatchSession<
   const lifetime = new AbortController()
   const clock = options.clock ?? createPauseableClock()
   const verification = options.verification ?? createOriginVerificationState()
-  const challengeGuard = createOriginChallengeGuard(verification)
+  const challengeGuard = createOriginChallengeGuard(verification, 15 * 60_000)
+  const ownsRateLimiter = !options.rateLimiter
+  const rateLimiter = options.rateLimiter ?? createSourceRateLimiterPool()
+  const circuitBreaker = options.circuitBreaker ?? createSourceCircuitBreaker()
   const portraitLimit = options.portraitLimit ?? DEFAULT_PORTRAIT_LIMIT
   const rowTimeoutMs = options.rowTimeoutMs ?? DEFAULT_BATCH_ROW_TIMEOUT_MS
+  const hedgeDelayMs = options.hedgeDelayMs ?? DEFAULT_HEDGE_DELAY_MS
+  const localNfoWindowMs = options.localNfoWindowMs ?? DEFAULT_LOCAL_NFO_WINDOW_MS
   const cacheTtlMs = options.cacheTtlMs ?? DEFAULT_BATCH_MEMORY_CACHE_TTL_MS
   const cacheNegativeTtlMs = options.cacheNegativeTtlMs ?? DEFAULT_BATCH_MEMORY_NEGATIVE_TTL_MS
 
@@ -171,6 +208,8 @@ export function createMovieBatchSession<
     permission.signal.removeEventListener('abort', dispose)
     lifetime.abort()
     rows.clear()
+    if (ownsRateLimiter)
+      rateLimiter.dispose()
     options.onDispose?.()
   }
 
@@ -188,8 +227,8 @@ export function createMovieBatchSession<
       origin: source.origin,
       allowedImageOrigins: source.allowedImageOrigins,
       portraitLimit,
-      createHandle: (role, id, url, actor) =>
-        options.createOnlineArtworkHandle(source, role, id, url, actor),
+      createHandle: (role, id, url, actor, referer) =>
+        options.createOnlineArtworkHandle(source, role, id, url, actor, referer),
     })
     return {
       result: { ...result, artwork },
@@ -201,7 +240,7 @@ export function createMovieBatchSession<
 
   async function resolveSite(
     source: ConfiguredMovieSource,
-    query: string | TmdbQuery,
+    query: BatchMergeQuery,
     duration: number | undefined,
     ctx: Ctx,
   ): Promise<BatchMergeSitePayload<Ctx> | undefined> {
@@ -230,6 +269,60 @@ export function createMovieBatchSession<
       return data ? wrapOnlineArtwork(source, data) : undefined
     }
 
+    if (KEY_FREE_MEDIA_SOURCES.has(source.id)) {
+      if (!isMediaLookupQuery(query))
+        return undefined
+      let failure: unknown
+      const onFailure = (error: unknown) => {
+        failure = error
+      }
+      const transport = options.createApiTransport?.(source, ctx, onFailure)
+        ?? deps.transports.createBatchApi?.(source, ctx, onFailure)
+        ?? deps.transports.anonymous
+
+      let data: MovieSourceResult | undefined
+      try {
+        if (source.id === 'Douban') {
+          const client = createMovieSourceClient('Douban', {}, transport, cacheOptions)
+          data = await client.lookup({ media: query }, { signal: ctx.signal, strict: true, retry: ctx.retry })
+        }
+        else if (source.id === 'JustWatch') {
+          const client = createMovieSourceClient('JustWatch', {}, transport, cacheOptions)
+          data = await client.lookup({ media: query }, { signal: ctx.signal, strict: true, retry: ctx.retry })
+        }
+        else if (source.id === 'Bangumi') {
+          const client = createMovieSourceClient('Bangumi', {}, transport, cacheOptions)
+          data = await client.lookup({ media: query }, { signal: ctx.signal, strict: true, retry: ctx.retry })
+        }
+        else if (source.id === 'IMDb') {
+          const client = createMovieSourceClient('IMDb', {}, transport, cacheOptions)
+          data = await client.lookup({ media: query }, { signal: ctx.signal, strict: true, retry: ctx.retry })
+        }
+        else if (source.id === 'TVmaze') {
+          const client = createMovieSourceClient('TVmaze', {}, transport, cacheOptions)
+          data = await client.lookup({ media: query }, { signal: ctx.signal, strict: true, retry: ctx.retry })
+        }
+        else if (source.id === 'AniList') {
+          const client = createMovieSourceClient('AniList', {
+            onRateLimit: (info) => {
+              if (info.remaining !== undefined && info.remaining <= 1) {
+                const until = info.resetAt && info.resetAt > Date.now() ? info.resetAt : Date.now() + 60_000
+                rateLimiter.penalize('AniList', until)
+              }
+            },
+          }, transport, cacheOptions)
+          data = await client.lookup({ media: query }, { signal: ctx.signal, strict: true, retry: ctx.retry })
+        }
+      }
+      catch (error) {
+        ctx.signal.throwIfAborted()
+        if (isScraperError(error))
+          throw error
+        throw failure ?? error
+      }
+      return data ? wrapOnlineArtwork(source, data) : undefined
+    }
+
     let failure: unknown
     const onFailure = (error: unknown) => {
       failure = error
@@ -249,7 +342,9 @@ export function createMovieBatchSession<
         configId,
         getToken: () => deps.config.getSnapshot().tmdb?.getToken(configId),
       }, transport, cacheOptions)
-      lookupPromise = client.lookup({ tmdb: query }, { signal: ctx.signal, strict: true, retry: ctx.retry })
+      lookupPromise = isMediaLookupQuery(query)
+        ? client.lookup({ media: query }, { signal: ctx.signal, strict: true, retry: ctx.retry })
+        : client.lookup({ tmdb: query }, { signal: ctx.signal, strict: true, retry: ctx.retry })
     }
     else if (source.id === 'StashDB') {
       const config = snapshot.stashDB
@@ -290,15 +385,26 @@ export function createMovieBatchSession<
       resolve: (query, context) => resolveSite(source, query, item.duration, context),
     }))
 
+    const remainingMs = Math.max(200, row.deadline - clock.now())
     try {
       return await resolveBatchMerge({
         filename: item.filename,
+        parentDirName: item.parentDirName,
+        parentDirNames: item.parentDirNames,
         enableNfo: preferences.nfo,
         enableOnline: preferences.online,
         sites,
         signal: ctx.signal,
         bad: ctx.bad,
         state: row.mergeState,
+        isLocalFast: options.isLocalFast ? options.isLocalFast() : true,
+        localNfoWindowMs,
+        rateLimiter,
+        circuitBreaker,
+        clock,
+        hardDeadlineMs: Math.min(rowTimeoutMs, remainingMs),
+        hedgeDelayMs,
+        withSignal: (context, activeSignal) => ({ ...context, signal: activeSignal }),
         loadLocal: () => options.loadLocal(item, ctx),
       }, ctx)
     }
@@ -335,6 +441,17 @@ export function createMovieBatchSession<
     if (ctx.retry && !row.pending && (!row.failure?.retryAt || row.failure.retryAt <= Date.now())) {
       row.deadline = clock.now() + rowTimeoutMs
       row.failure = undefined
+      // 用户主动点击重试且无冷却截止时间（非 429/验证冷却）时，允许单次探针恢复
+      if (row.stage && preferences.sources.some(source => source.id === row.stage)) {
+        const sourceId = row.stage as MovieSourceId
+        const cooldown = circuitBreaker.getCooldownUntil(sourceId)
+        if (!cooldown || cooldown <= Date.now() || row.failure === undefined) {
+          const lastErr = circuitBreaker.getLastError(sourceId)
+          const hasRetryAt = lastErr && typeof lastErr === 'object' && 'retryAt' in lastErr && typeof lastErr.retryAt === 'number' && lastErr.retryAt > Date.now()
+          if (!hasRetryAt)
+            circuitBreaker.reset(sourceId)
+        }
+      }
     }
 
     if (row.failure) {
@@ -374,6 +491,8 @@ export function createMovieBatchSession<
     clock,
     verification,
     challengeGuard,
+    rateLimiter,
+    circuitBreaker,
     resolve,
     pause: clock.pause,
     dispose,

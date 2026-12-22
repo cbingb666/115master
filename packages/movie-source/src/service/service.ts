@@ -103,6 +103,12 @@ export interface FallbackLookupInput {
 export interface ConnectionTestDraftMap {
   JavBus: { origin: string }
   JavDB: { origin: string }
+  Douban: Record<string, never>
+  JustWatch: Record<string, never>
+  IMDb: Record<string, never>
+  TVmaze: Record<string, never>
+  Bangumi: Record<string, never>
+  AniList: Record<string, never>
   StashDB: { endpoint: string, apiKey: string }
   ThePornDB: { apiKey: string }
   TMDB: { token: string }
@@ -138,8 +144,8 @@ function serializeTmdbQuery(query: TmdbQuery | undefined): string {
   if (!query)
     return ''
   return 'id' in query
-    ? `id:${query.id}`
-    : `title:${query.title}\0${query.englishTitle ?? ''}\0${query.year ?? ''}`
+    ? `id:${query.mediaType ?? 'movie'}:${query.id}`
+    : `title:${query.mediaType ?? 'movie'}:${query.title}\0${query.englishTitle ?? ''}\0${query.year ?? ''}`
 }
 
 async function runWithTimeout(task: () => Promise<void>, timeoutMs: number): Promise<void> {
@@ -278,11 +284,11 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
     config: MovieSourceClientConfigMap[Id],
     useCache = true,
   ): MovieSourceClientMap[Id] {
-    const transport = sourceId === 'JavBus' || sourceId === 'JavDB'
-      ? deps.transports.anonymous
-      : sourceId === 'TMDB'
-        ? deps.transports.bounded
-        : deps.transports.credential
+    const transport = sourceId === 'TMDB'
+      ? deps.transports.bounded
+      : sourceId === 'StashDB' || sourceId === 'ThePornDB'
+        ? deps.transports.credential
+        : deps.transports.anonymous
     return clientFactory(sourceId, config, transport, useCache ? deps.cache : undefined)
   }
 
@@ -539,6 +545,13 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
         const client = instantiateClient('ThePornDB', { apiKey }, false)
         return normalizeConnectionStatus(await client.testConnection(signal))
       }
+      case 'Douban':
+      case 'JustWatch':
+      case 'IMDb':
+      case 'TVmaze':
+      case 'Bangumi':
+      case 'AniList':
+        return 'connected'
       case 'TMDB': {
         const token = (draft as ConnectionTestDraftMap['TMDB']).token.trim()
         if (!token)

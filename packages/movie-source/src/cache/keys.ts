@@ -1,10 +1,16 @@
 import type { MovieSourceId } from '../model/types.ts'
 import type { ProviderLookupQuery } from '../providers/types.ts'
 import {
+  ANILIST_API_ORIGIN,
+  BANGUMI_API_ORIGIN,
   DEFAULT_JAV_ORIGINS,
   DEFAULT_STASHDB_ORIGIN,
+  DOUBAN_REXXAR_ORIGIN,
+  IMDB_SUGGEST_ORIGIN,
+  JUSTWATCH_API_ORIGIN,
   THE_PORN_DB_WEB_ORIGIN,
   TMDB_WEB_ORIGIN,
+  TVMAZE_API_ORIGIN,
 } from '../registry/index.ts'
 
 export const MOVIE_CACHE_NAMESPACE = 'movie'
@@ -14,6 +20,12 @@ export const GFRIENDS_CACHE_KEY = 'gfriends:filetree'
 const DEFAULT_ORIGINS: Record<MovieSourceId, string> = {
   JavBus: DEFAULT_JAV_ORIGINS.JavBus,
   JavDB: DEFAULT_JAV_ORIGINS.JavDB,
+  Douban: DOUBAN_REXXAR_ORIGIN,
+  JustWatch: JUSTWATCH_API_ORIGIN,
+  IMDb: IMDB_SUGGEST_ORIGIN,
+  TVmaze: TVMAZE_API_ORIGIN,
+  Bangumi: BANGUMI_API_ORIGIN,
+  AniList: ANILIST_API_ORIGIN,
   StashDB: DEFAULT_STASHDB_ORIGIN,
   ThePornDB: THE_PORN_DB_WEB_ORIGIN,
   TMDB: TMDB_WEB_ORIGIN,
@@ -45,7 +57,7 @@ export function getMovieCodeCacheKey(
   return parts.join('|')
 }
 
-/** 构造统一影片源查询缓存键，覆盖全部 5 个线上 Provider（code / oshash / tmdb） */
+/** 构造统一影片源查询缓存键，覆盖全部线上 Provider（code / oshash / tmdb / media） */
 export function getMovieCacheKey(
   sourceId: MovieSourceId,
   query: ProviderLookupQuery,
@@ -69,7 +81,7 @@ export function getMovieCacheKey(
 
   if (query.tmdb) {
     if ('id' in query.tmdb) {
-      prefix.push(`tmdb-id=${query.tmdb.id}`)
+      prefix.push(`tmdb-id=${query.tmdb.mediaType === 'tv' ? 'tv:' : ''}${query.tmdb.id}`)
       return prefix.join('|')
     }
     const titleKey = JSON.stringify([
@@ -77,7 +89,21 @@ export function getMovieCacheKey(
       query.tmdb.englishTitle ?? '',
       query.tmdb.year ?? '',
     ])
-    prefix.push(`tmdb-title=${titleKey}`)
+    prefix.push(`${query.tmdb.mediaType === 'tv' ? 'tmdb-tv-title' : 'tmdb-title'}=${titleKey}`)
+    return prefix.join('|')
+  }
+
+  if (query.media) {
+    const mediaKey = JSON.stringify([
+      query.media.category,
+      query.media.title.trim().toLowerCase(),
+      query.media.altTitle?.trim().toLowerCase() ?? '',
+      query.media.year ?? '',
+      query.media.explicitIds?.douban ?? '',
+      query.media.explicitIds?.imdb ?? '',
+      query.media.explicitIds?.tmdb ?? '',
+    ])
+    prefix.push(`media=${mediaKey}`)
     return prefix.join('|')
   }
 

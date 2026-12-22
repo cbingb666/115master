@@ -1,13 +1,25 @@
+import type { ExplicitMediaIds, MediaCategory } from '@115master/movie-code'
 import type { MovieCommentPage } from '../model/comments.ts'
 import type { MovieSourceId, MovieSourceResult, TmdbQuery } from '../model/types.ts'
 
 export type ProviderConnectionStatus = 'connected' | 'unauthorized' | 'invalid' | 'unreachable'
+
+export interface MediaLookupQuery {
+  category: Exclude<MediaCategory, 'jav_code' | 'unknown'>
+  title: string
+  altTitle?: string
+  year?: number
+  season?: number
+  episode?: number
+  explicitIds?: ExplicitMediaIds
+}
 
 export interface ProviderLookupQuery {
   code?: string
   duration?: number
   oshash?: string
   tmdb?: TmdbQuery
+  media?: MediaLookupQuery
 }
 
 export interface ProviderLookupOptions {

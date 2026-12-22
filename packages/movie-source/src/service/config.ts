@@ -156,6 +156,15 @@ export function resolveConfiguredSources(snapshot: MovieSourceConfigSnapshot): C
         ...(configId ? { configId } : {}),
       })
     }
+    else if (entry.authType === 'none') {
+      const configId = configIds?.[entry.id]
+      sources.push({
+        id: entry.id,
+        origin: entry.defaultOrigin,
+        allowedImageOrigins: resolveSourceImageOrigins(entry.id, entry.defaultOrigin),
+        ...(configId ? { configId } : {}),
+      })
+    }
     else if (entry.id === 'StashDB') {
       const { apiKey, endpoint } = snapshot.stashDB
       if (apiKey && endpoint.startsWith('https://')) {
