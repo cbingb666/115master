@@ -5,7 +5,10 @@
   "private": true,
   "exports": {
     "./sessionStore": "./src/sessionStore.ts",
-    "./fileLock": "./src/fileLock.ts"
+    "./fileLock": "./src/fileLock.ts",
+    "./fileSources": "./src/fileSources/index.ts",
+    "./leaderGuard": "./src/leaderGuard.ts",
+    "./parsers": "./src/parsers.ts"
   },
   "engines": {
     "node": ">=22.19.0"
@@ -13,16 +16,25 @@
   "scripts": {
     "type-check": "tsc --noEmit",
     "lint": "oxlint -c ../../.oxlintrc.json --no-error-on-unmatched-pattern . && eslint . --cache --cache-location node_modules/.cache/eslint/.eslintcache",
-    "lint:fix": "oxlint -c ../../.oxlintrc.json --fix --no-error-on-unmatched-pattern . && eslint . --fix"
+    "lint:fix": "oxlint -c ../../.oxlintrc.json --fix --no-error-on-unmatched-pattern . && eslint . --fix",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@115master/file-index": "workspace:*",
+    "@115master/media-library": "workspace:*",
+    "@115master/movie-code": "workspace:*",
+    "@115master/movie-source": "workspace:*",
     "@napi-rs/keyring": "^2.1.2",
+    "linkedom": "^0.18.15",
     "tough-cookie": "^6.0.0",
     "zod": "^4.2.0"
   },
   "devDependencies": {
     "@115master/tsconfig": "workspace:*",
     "@types/node": "^25.2.2",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "vitest": "^4.1.10"
   }
 }
