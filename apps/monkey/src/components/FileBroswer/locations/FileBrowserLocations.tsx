@@ -33,7 +33,7 @@ const props = {
 const FileBrowserLocations = defineComponent({
   name: 'FileBrowserLocations',
   props,
-  setup(props) {
+  setup(props, { slots }) {
     const expanded = ref(false)
     const opened = ref<string[]>([])
 
@@ -83,7 +83,7 @@ const FileBrowserLocations = defineComponent({
           >
             {group.key === 'root' && <Icon name={I.ALL_FILE} size="sm" />}
             {group.key === 'shortcuts' && <LocationIcon avatar={props.avatars?.[value.label.trim()]} />}
-            <FileName name={value.label} directory title={false} />
+            {slots.label?.(value) ?? <FileName name={value.label} directory title={false} />}
           </button>
         </li>
       )

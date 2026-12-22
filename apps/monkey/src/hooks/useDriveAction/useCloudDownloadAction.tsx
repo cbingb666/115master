@@ -15,6 +15,7 @@ import { ALL_FILES_LABEL } from '@/constants'
 import { useOfflineQuotaPackageInfoStore } from '@/store/offlineQuotaPackageInfo'
 import { isDownloadLink } from '@/utils/downloadLink'
 import { drive115 } from '@/utils/drive115Instance'
+import { submitOffline as submit } from '@/utils/submitOffline'
 import { summarizeErrors } from './helpers'
 import { useTorrentDownload } from './useTorrentDownload'
 
@@ -45,14 +46,6 @@ export function useCloudDownloadAction() {
       cid: result.cid,
       path: result.path,
     }
-  }
-
-  /** 提交离线任务 */
-  async function submit(urls: string[], pid: string) {
-    return drive115.offline.postOfflineAddUrls({
-      ...Object.assign({}, ...urls.map((url, index) => ({ [`url[${index}]`]: url }))),
-      wp_path_id: pid,
-    })
   }
 
   /** 处理提交结果反馈 */

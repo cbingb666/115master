@@ -66,7 +66,21 @@ export function mountHostToast(options: HostToastOptions = {}): HostToastHandle 
   const host = doc.createElement('div')
   host.id = id
   host.setAttribute('data-ui-toast-shadow-host', '')
-  const shadowRoot = host.attachShadow({ mode: 'open' })
+  if (options.shadowMode === 'closed') {
+    host.style.setProperty('all', 'initial', 'important')
+    host.style.setProperty('position', 'fixed', 'important')
+    host.style.setProperty('z-index', '2147483647', 'important')
+    host.style.setProperty('top', '0', 'important')
+    host.style.setProperty('left', '0', 'important')
+    host.style.setProperty('width', '0', 'important')
+    host.style.setProperty('height', '0', 'important')
+    host.style.setProperty('overflow', 'visible', 'important')
+    host.style.setProperty('display', 'block', 'important')
+    host.style.setProperty('visibility', 'visible', 'important')
+    host.style.setProperty('opacity', '1', 'important')
+    host.style.setProperty('color-scheme', 'light', 'important')
+  }
+  const shadowRoot = host.attachShadow({ mode: options.shadowMode ?? 'open' })
   applyHostStyles(shadowRoot, options.styles)
 
   const root = doc.createElement('div')

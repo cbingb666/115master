@@ -8,7 +8,7 @@ import { CDN_HOST, npmCdnUrl, withSriHash } from '@115master/shared/cdn'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { visualizer } from 'rollup-plugin-visualizer'
 import { defineConfig, loadEnv } from 'vite'
-import monkey, { util } from 'vite-plugin-monkey'
+import monkey from 'vite-plugin-monkey'
 import svgLoader from 'vite-svg-loader'
 import PKG from './package.json' with { type: 'json' }
 import { resolveBuildVariant } from './plugins/build-variant.ts'
@@ -118,21 +118,9 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
           ...(vendor && { require: [vendor.url] }),
           'supportURL': PKG.bugs?.url,
           'run-at': 'document-start',
-          'include': [
-            'https://115.com/',
-            'https://115.com/?ct*',
-            'https://115.com/?aid*',
-            'https://115.com/?mode=wangpan*',
-            'https://115.com/?*&mode=wangpan*',
-            'https://115.com/?mode=search*',
-            'https://115.com/?*&mode=search*',
-            'https://115.com/storage',
-            'https://115.com/storage?*',
-            'https://115.com/storage#*',
-            'https://115.com/storage/*',
-            'https://115.com/web/lixian/master*',
-            'https://dl.115cdn.net/video/token',
-            'https://dl.115cdn.net/web/lixian/master/magnet/*',
+          'match': [
+            'http://*/*',
+            'https://*/*',
           ],
           'exclude': [
             'https://*.115.com/bridge*',
@@ -145,6 +133,8 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
             '*',
             '127.0.0.1',
             '115.com',
+            'my.115.com',
+            'clouddownload.115.com',
             '115vod.com',
             'aps.115.com',
             'webapi.115.com',
@@ -205,17 +195,22 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
           fileName: '115master.user.js',
           metaFileName: '115master.meta.js',
           systemjs: 'inline',
+          cssSideEffects: `(c) => {
+            if (location.protocol !== 'https:' || (location.hostname !== '115.com' && location.hostname !== 'dl.115cdn.net')) return;
+            if (typeof GM_addStyle === 'function') { GM_addStyle(c); return; }
+            const s = document.createElement('style'); s.textContent = c; (document.head || document.documentElement).append(s);
+          }`,
           externalGlobals: {
-            'vue': pinnedCdn('Vue', 'dist/vue.global.prod.js'),
-            'localforage': pinnedCdn('localforage', 'dist/localforage.min.js'),
-            'lodash': pinnedCdn('_', 'lodash.min.js'),
-            'blueimp-md5': pinnedCdn('md5', 'js/md5.min.js'),
-            'dayjs': pinnedCdn('dayjs', 'dayjs.min.js').concat(
-              util.dataUrl(';window.dayjs=dayjs;'),
-            ),
-            'hls.js': pinnedCdn('Hls', 'dist/hls.min.js'),
-            'm3u8-parser': pinnedCdn('m3u8Parser', 'dist/m3u8-parser.min.js'),
-            ...vendor?.externalGlobals,
+            vue: pinnedCdn('Vue', 'dist/vue.global.prod.js'),
+            ...(vendor && {
+              'localforage': pinnedCdn('localforage', 'dist/localforage.min.js'),
+              'lodash': pinnedCdn('_', 'lodash.min.js'),
+              'blueimp-md5': pinnedCdn('md5', 'js/md5.min.js'),
+              'dayjs': pinnedCdn('dayjs', 'dayjs.min.js'),
+              'hls.js': pinnedCdn('Hls', 'dist/hls.min.js'),
+              'm3u8-parser': pinnedCdn('m3u8Parser', 'dist/m3u8-parser.min.js'),
+              ...vendor.externalGlobals,
+            }),
           },
         },
       }),

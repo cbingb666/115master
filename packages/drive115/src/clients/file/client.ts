@@ -6,6 +6,7 @@ import { URL_115 } from '../../share/constant.ts'
 import { BaseApiClient } from '../base.ts'
 import { SCORE_FILES_BATCH_SIZE } from './req.ts'
 import { DeleteVideoHistoryResponseSchema, FileInfoResponseSchema, VideoHistoryResponseSchema } from './schema.ts'
+import { listFiles } from './web.ts'
 
 export interface GetFilesHistoryOptions {
   signal?: AbortSignal
@@ -456,9 +457,6 @@ export class FileApiClient extends BaseApiClient {
   }
 
   private async getFilesRaw(params: Req.GetFiles, signal?: AbortSignal) {
-    return this.fetchRequest.get(
-      new URL('/files', URL_115.WEB_API).href,
-      { params, signal },
-    )
+    return listFiles(this.fetchRequest, params, signal)
   }
 }

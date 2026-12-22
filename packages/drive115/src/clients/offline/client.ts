@@ -3,6 +3,7 @@ import type { Req, Res } from './index.ts'
 import { URL_115 } from '../../share/constant.ts'
 import { BaseApiClient } from '../base.ts'
 import { parseTorrent } from './schema.ts'
+import { addOfflineUrls, offlineDirectory } from './web.ts'
 
 /**
  * 离线下载（云下载）相关 API
@@ -44,15 +45,7 @@ export class OfflineApiClient extends BaseApiClient {
   /** 获取云下载默认保存目录 */
   async getOfflineDownloadPath(data: Req.OfflineDownloadPath = {}): Promise<Drive115Response<Res.OfflineDownloadPath>> {
     return this.handle<Res.OfflineDownloadPath>(
-      this.fetchRequest.get(
-        new URL('/offine/downpath', URL_115.WEB_API).href,
-        {
-          params: {
-            limit: 1150,
-            ...data,
-          },
-        },
-      ),
+      offlineDirectory(this.fetchRequest, data),
     )
   }
 
@@ -108,16 +101,7 @@ export class OfflineApiClient extends BaseApiClient {
   /** 添加一组离线任务 */
   async postOfflineAddUrls(data: Req.OfflineAddUrls): Promise<Drive115Response<Res.OfflineAddUrls>> {
     return this.handle<Res.OfflineAddUrls>(
-      this.fetchRequest.post(
-        new URL('/web/', URL_115.CLOUD_DOWNLOAD).href,
-        {
-          data: {
-            ...data,
-            ac: 'add_task_urls',
-          },
-          credentials: 'include',
-        },
-      ),
+      addOfflineUrls(this.fetchRequest, data),
     )
   }
 

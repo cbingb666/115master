@@ -511,7 +511,7 @@ describe('preferences navigation rows', () => {
 
     expect(nav.querySelector('.ui-field-group')).not.toBeNull()
     const rows = [...nav.querySelectorAll<HTMLButtonElement>('button.ui-action-row')]
-    expect(rowLabels(nav)).toEqual(['账号', '显示与浏览', '搜索', '缓存空间', '播放器', '影片外部源', '发布日志', '关于'])
+    expect(rowLabels(nav)).toEqual(['账号', '显示与浏览', '搜索', '缓存空间', '磁力下载', '播放器', '影片外部源', '发布日志', '关于'])
     expect(rows.every(row => row.closest('.ui-field-group__body'))).toBe(true)
 
     rows.forEach(row => row.click())
@@ -520,6 +520,7 @@ describe('preferences navigation rows', () => {
       ['display'],
       ['search'],
       ['cache'],
+      ['magnet'],
       ['player'],
       ['sources'],
       ['releases'],
@@ -687,6 +688,7 @@ describe('preferences navigation rows', () => {
       '显示与浏览',
       '搜索',
       '缓存空间',
+      '磁力下载',
       '播放器',
       '播放',
       '控制栏',
@@ -695,20 +697,31 @@ describe('preferences navigation rows', () => {
       '发布日志',
       '关于',
     ])
-    const player = buttons[4]!
+    const player = buttons[5]!
     expect(player.getAttribute('aria-expanded')).toBe('true')
-    expect(buttons[6]!.getAttribute('aria-current')).toBe('page')
+    expect(buttons[7]!.getAttribute('aria-current')).toBe('page')
 
     buttons[1]!.click()
     player.click()
-    buttons[7]!.click()
     buttons[8]!.click()
+    buttons[9]!.click()
     expect(onUpdate.mock.calls.map(([section]) => section)).toEqual([
       ['display'],
       ['player', 'play'],
       ['player', 'shortcuts'],
       ['sources'],
     ])
+  })
+
+  it('filters sections by magnet download keywords', async () => {
+    const root = mountPreferences({ section: ['display'] })
+    const search = getByLabelText(root, '搜索偏好设置') as HTMLInputElement
+    search.value = 'ed2k'
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    const nav = getNav(root, '偏好设置分类')
+    const buttons = [...nav.querySelectorAll<HTMLButtonElement>('button')]
+    expect(buttons.map(b => b.textContent?.trim())).toEqual(['磁力下载'])
   })
 })
 

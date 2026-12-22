@@ -1,0 +1,445 @@
+import type { Api, Core } from '@115master/drive115'
+import type { IRequest } from '@115master/shared'
+import type { Receipt } from './feedback'
+import { GM_deleteValue, GM_getValue, GM_setValue } from '$'
+import {
+  addOfflineUrls,
+  listFiles,
+  normalizeResponse,
+  offlineDirectory,
+  offlineFields,
+  parseJsonResponse,
+  userAccount,
+} from '@115master/drive115/offline-web'
+import GM_VALUE_KEY from '@/constants/gm.value.key'
+import { isDownloadLink } from '@/utils/downloadLink'
+import { isSingleLink } from './candidate'
+import { magnetRequest } from './request'
+import { getQuickFolder, validCid, validUid } from './settings'
+
+export interface Folder {
+  cid: string
+  name: string
+}
+
+export interface Listing {
+  uid: string
+  path: Folder[]
+  folders: Folder[]
+  nextOffset?: number
+}
+
+export interface SubmitResult {
+  accepted: number
+  failed: number[]
+}
+
+export type MagnetReply = Receipt | Listing | SubmitResult
+
+const PAGE_SIZE = 100
+export const DEDUPE_LIFETIME_MS = 30_000
+const encoder = new TextEncoder()
+
+/** 同页并发互斥锁，兼容非安全上下文（http:// 下 navigator.locks 不可用）。 */
+let inFlightSubmit = false
+
+async function withSubmitLock<T>(run: () => Promise<T>, onBusy: () => T): Promise<T> {
+  if (inFlightSubmit)
+    return onBusy()
+  inFlightSubmit = true
+  try {
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
+    if (locks && typeof locks.request === 'function') {
+      return await locks.request<Promise<T>>('115master.magnet.submit', { ifAvailable: true }, async (lock) => {
+        if (!lock)
+          return onBusy()
+        return run()
+      })
+    }
+    return await run()
+  }
+  finally {
+    inFlightSubmit = false
+  }
+}
+
+/** 纯 JS SHA-256 兜底，仅在 http:// 非安全上下文缺少 crypto.subtle 时启用。 */
+function sha256Fallback(data: Uint8Array): Uint8Array {
+  const K = new Uint32Array([
+    0x428A2F98,
+    0x71374491,
+    0xB5C0FBCF,
+    0xE9B5DBA5,
+    0x3956C25B,
+    0x59F111F1,
+    0x923F82A4,
+    0xAB1C5ED5,
+    0xD807AA98,
+    0x12835B01,
+    0x243185BE,
+    0x550C7DC3,
+    0x72BE5D74,
+    0x80DEB1FE,
+    0x9BDC06A7,
+    0xC19BF174,
+    0xE49B69C1,
+    0xEFBE4786,
+    0x0FC19DC6,
+    0x240CA1CC,
+    0x2DE92C6F,
+    0x4A7484AA,
+    0x5CB0A9DC,
+    0x76F988DA,
+    0x983E5152,
+    0xA831C66D,
+    0xB00327C8,
+    0xBF597FC7,
+    0xC6E00BF3,
+    0xD5A79147,
+    0x06CA6351,
+    0x14292967,
+    0x27B70A85,
+    0x2E1B2138,
+    0x4D2C6DFC,
+    0x53380D13,
+    0x650A7354,
+    0x766A0ABB,
+    0x81C2C92E,
+    0x92722C85,
+    0xA2BFE8A1,
+    0xA81A664B,
+    0xC24B8B70,
+    0xC76C51A3,
+    0xD192E819,
+    0xD6990624,
+    0xF40E3585,
+    0x106AA070,
+    0x19A4C116,
+    0x1E376C08,
+    0x2748774C,
+    0x34B0BCB5,
+    0x391C0CB3,
+    0x4ED8AA4A,
+    0x5B9CCA4F,
+    0x682E6FF3,
+    0x748F82EE,
+    0x78A5636F,
+    0x84C87814,
+    0x8CC70208,
+    0x90BEFFFA,
+    0xA4506CEB,
+    0xBEF9A3F7,
+    0xC67178F2,
+  ])
+  const H = new Uint32Array([
+    0x6A09E667,
+    0xBB67AE85,
+    0x3C6EF372,
+    0xA54FF53A,
+    0x510E527F,
+    0x9B05688C,
+    0x1F83D9AB,
+    0x5BE0CD19,
+  ])
+  const bitLen = data.length * 8
+  const paddedLen = Math.ceil((data.length + 9) / 64) * 64
+  const padded = new Uint8Array(paddedLen)
+  padded.set(data)
+  padded[data.length] = 0x80
+  const view = new DataView(padded.buffer)
+  view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false)
+  view.setUint32(paddedLen - 4, bitLen >>> 0, false)
+  const w = new Uint32Array(64)
+  const rotr = (x: number, n: number) => (x >>> n) | (x << (32 - n))
+  for (let offset = 0; offset < paddedLen; offset += 64) {
+    for (let i = 0; i < 16; i++)
+      w[i] = view.getUint32(offset + i * 4, false)
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15]!, 7) ^ rotr(w[i - 15]!, 18) ^ (w[i - 15]! >>> 3)
+      const s1 = rotr(w[i - 2]!, 17) ^ rotr(w[i - 2]!, 19) ^ (w[i - 2]! >>> 10)
+      w[i] = (w[i - 16]! + s0 + w[i - 7]! + s1) >>> 0
+    }
+    let [a, b, c, d, e, f, g, h] = H
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e!, 6) ^ rotr(e!, 11) ^ rotr(e!, 25)
+      const ch = (e! & f!) ^ (~e! & g!)
+      const temp1 = (h! + S1 + ch + K[i]! + w[i]!) >>> 0
+      const S0 = rotr(a!, 2) ^ rotr(a!, 13) ^ rotr(a!, 22)
+      const maj = (a! & b!) ^ (a! & c!) ^ (b! & c!)
+      const temp2 = (S0 + maj) >>> 0
+      h = g
+      g = f
+      f = e
+      e = (d! + temp1) >>> 0
+      d = c
+      c = b
+      b = a
+      a = (temp1 + temp2) >>> 0
+    }
+    H[0] = (H[0]! + a!) >>> 0
+    H[1] = (H[1]! + b!) >>> 0
+    H[2] = (H[2]! + c!) >>> 0
+    H[3] = (H[3]! + d!) >>> 0
+    H[4] = (H[4]! + e!) >>> 0
+    H[5] = (H[5]! + f!) >>> 0
+    H[6] = (H[6]! + g!) >>> 0
+    H[7] = (H[7]! + h!) >>> 0
+  }
+  const out = new Uint8Array(32)
+  const outView = new DataView(out.buffer)
+  for (let i = 0; i < 8; i++)
+    outView.setUint32(i * 4, H[i]!, false)
+  return out
+}
+
+export async function digestKey(uid: string, url: string): Promise<string> {
+  const bytes = encoder.encode(`${uid}:${url}`)
+  const subtle = globalThis.crypto?.subtle
+  const hashBytes = subtle
+    ? new Uint8Array(await subtle.digest('SHA-256', bytes))
+    : sha256Fallback(bytes)
+  return `magnet.sent.${btoa(String.fromCharCode(...hashBytes))}`
+}
+
+async function readResponse<T>(response: Response) {
+  const json = await parseJsonResponse(response)
+  if (
+    !json
+    || typeof json !== 'object'
+    || !('state' in json)
+    || (typeof json.state !== 'boolean' && json.state !== 1 && json.state !== 0)
+  ) {
+    throw new Error('无效响应')
+  }
+  return normalizeResponse<T>(json, undefined, response)
+}
+
+export function outcome(res: Core.Drive115Response<Api.OfflineApi.Res.OfflineAddUrls>): 'accepted' | 'rejected' | 'unknown' {
+  const item = Array.isArray(res.result) && res.result.length === 1 ? res.result[0] : undefined
+  if (res.state === true && !res.code && item?.state === true)
+    return 'accepted'
+  if ((res.state === false && (res.code || res.message)) || item?.state === false)
+    return 'rejected'
+  return 'unknown'
+}
+
+function readSentState(key: string): number {
+  try {
+    const val = GM_getValue(key, 0)
+    return typeof val === 'number' ? val : 0
+  }
+  catch {
+    return 0
+  }
+}
+
+function writeSentState(key: string, value: number): void {
+  try {
+    GM_setValue(key, value)
+  }
+  catch {}
+}
+
+function deleteSentState(key: string): void {
+  try {
+    GM_deleteValue(key)
+  }
+  catch {}
+}
+
+function notifyOfflineChanged(): void {
+  try {
+    GM_setValue(GM_VALUE_KEY.MAGNET_OFFLINE_CHANGED_AT, Date.now())
+  }
+  catch {}
+}
+
+export function createMagnetService(request: IRequest = magnetRequest) {
+  async function account(): Promise<string | null> {
+    const result = await userAccount(request).then(readResponse<Api.UserApi.Res.UserAq>).catch(() => null)
+    const uid = String(result?.data?.uid ?? '')
+    return result?.state && !result.code && validUid(uid) ? uid : null
+  }
+
+  async function browse(uid: string, cid: string, offset: number, limit = PAGE_SIZE): Promise<Listing | undefined> {
+    const res = await listFiles(request, {
+      aid: 1,
+      cid,
+      offset,
+      limit,
+      show_dir: 1,
+      nf: '1',
+      format: 'json',
+      o: 'file_name',
+      asc: 1,
+      custom_order: 1,
+    }).then(readResponse<Api.FileApi.Res.Files>).catch(() => null)
+    if (
+      !res?.state
+      || res.code
+      || !Array.isArray(res.path)
+      || !Array.isArray(res.data)
+      || String(res.path[res.path.length - 1]?.cid) !== cid
+    ) {
+      return undefined
+    }
+    const path = res.path.map(item => ({
+      cid: String(item.cid),
+      name: String(item.cid) === '0' ? '全部文件' : item.name,
+    }))
+    const folders = res.data.flatMap(item =>
+      item.fc === 0 && validCid(String(item.cid)) && typeof item.n === 'string'
+        ? [{ cid: String(item.cid), name: item.n }]
+        : [],
+    )
+    const next = offset + res.data.length
+    return {
+      uid,
+      path,
+      folders,
+      nextOffset: next > offset && next < res.count ? next : undefined,
+    }
+  }
+
+  async function resolveDestination(uid: string, selected: string | null): Promise<string | undefined> {
+    if (selected !== null)
+      return validCid(selected) && await browse(uid, selected, 0, 1) ? selected : undefined
+    const result = await offlineDirectory(request).then(readResponse<Api.OfflineApi.Res.OfflineDownloadPath>).catch(() => null)
+    const folder = result?.data?.[0]
+    if (result?.state && !result.code && Array.isArray(result.data) && validCid(folder?.file_id) && folder.file_name?.trim())
+      return folder.file_id
+    return undefined
+  }
+
+  async function browseFolders(cid = '0', offset = 0, expectedUid?: string): Promise<Listing | Receipt> {
+    try {
+      if (!validCid(cid) || !Number.isSafeInteger(offset) || offset < 0)
+        return 'directory'
+      const uid = await account()
+      if (!uid)
+        return 'login'
+      if (expectedUid !== undefined && expectedUid !== uid)
+        return 'account'
+      const listing = await browse(uid, cid, offset)
+      if (!listing)
+        return 'directory'
+      if (await account() !== uid)
+        return 'account'
+      return listing
+    }
+    catch {
+      return 'unknown'
+    }
+  }
+
+  async function submitInternal(
+    mode: 'quick' | 'batch',
+    urls: string[],
+    targetCid?: string,
+    expectedUid?: string,
+  ): Promise<SubmitResult | Receipt> {
+    try {
+      const uid = await account()
+      if (!uid)
+        return 'login'
+      if (expectedUid !== undefined && expectedUid !== uid)
+        return 'account'
+
+      const keys = await Promise.all(urls.map(url => digestKey(uid, url)))
+      return await withSubmitLock<SubmitResult | Receipt>(async () => {
+        const previous = keys.map(key => readSentState(key))
+        if (previous.includes(-1))
+          return 'unknown'
+        if (previous.some(time => time > Date.now()))
+          return 'duplicate'
+
+        const selected = mode === 'quick' ? getQuickFolder(uid) : (targetCid ?? null)
+        const cid = await resolveDestination(uid, selected)
+        if (!cid)
+          return 'directory'
+
+        for (const key of keys)
+          writeSentState(key, -1)
+
+        const sameAccount = await account() === uid
+        if (!sameAccount || (mode === 'quick' && getQuickFolder(uid) !== selected)) {
+          for (const key of keys)
+            deleteSentState(key)
+          return sameAccount ? 'directory' : 'account'
+        }
+
+        const res = await addOfflineUrls(request, offlineFields(urls, cid))
+          .then(readResponse<Api.OfflineApi.Res.OfflineAddUrls>)
+
+        if (await account() !== uid)
+          return 'unknown'
+
+        const rejected = res.state === false && Boolean(res.code || res.message)
+        if (!rejected && (!Array.isArray(res.result) || res.result.length !== keys.length))
+          return 'unknown'
+
+        const results = rejected ? [] : res.result
+        const byUrl = new Map(results.map(item => [item.url, item]))
+        const keyed = urls.length > 1 && results.some(item => item.url)
+        if (keyed && !urls.every(url => byUrl.has(url)))
+          return 'unknown'
+
+        const states = urls.map((url, index) => outcome({
+          ...res,
+          result: rejected ? [] : [keyed ? byUrl.get(url)! : results[index]],
+        }))
+
+        const expiresAt = Date.now() + DEDUPE_LIFETIME_MS
+        for (let i = 0; i < keys.length; i++) {
+          if (states[i] === 'accepted')
+            writeSentState(keys[i]!, expiresAt)
+          else if (states[i] === 'rejected')
+            deleteSentState(keys[i]!)
+        }
+
+        const accepted = states.filter(state => state === 'accepted').length
+        if (accepted > 0)
+          notifyOfflineChanged()
+
+        if (states.includes('unknown'))
+          return 'unknown'
+        if (mode === 'quick' || accepted === 0)
+          return states[0]!
+        return {
+          accepted,
+          failed: states.flatMap((state, i) => state === 'rejected' ? [i] : []),
+        }
+      }, () => 'busy')
+    }
+    catch {
+      return 'unknown'
+    }
+  }
+
+  async function quickDownload(raw: string): Promise<Receipt> {
+    if (!isSingleLink(raw))
+      return 'rejected'
+    const reply = await submitInternal('quick', [raw])
+    return typeof reply === 'string' ? reply : 'accepted'
+  }
+
+  async function submitBatch(uid: string, cid: string, urls: string[]): Promise<SubmitResult | Receipt> {
+    if (!validUid(uid))
+      return 'account'
+    if (!validCid(cid))
+      return 'directory'
+    const unique = [...new Set(urls)]
+    if (!unique.length || unique.length !== urls.length || !unique.every(url => !/[\r\n]/.test(url) && isDownloadLink(url)))
+      return 'rejected'
+    return submitInternal('batch', unique, cid, uid)
+  }
+
+  return {
+    account,
+    browseFolders,
+    quickDownload,
+    submitBatch,
+  }
+}
+
+export const magnetService = createMagnetService()

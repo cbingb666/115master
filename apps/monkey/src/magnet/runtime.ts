@@ -1,0 +1,374 @@
+import type { ActivePanel, MagnetCandidate, PanelHooks } from './panel'
+import type { MagnetSettings } from './settings'
+import { GM_registerMenuCommand, GM_unregisterMenuCommand } from '$'
+import { anchorLink, candidates } from './candidate'
+import { closeActiveMagnetDialog } from './dialogState'
+import { unmountMagnetToast } from './feedback'
+import { getNatives, isTrustedEvent } from './natives'
+import { displayMagnetPanel } from './panel'
+import {
+  addExcludedHost,
+  matchesExcludedHost,
+  normalizeHostname,
+  readMagnetSettings,
+  removeRulesMatchingHost,
+  subscribeMagnetSettings,
+  updateMagnetSettings,
+} from './settings'
+
+const EXCLUDE_SELECTOR = 'input,textarea,button,select,option,pre,code,kbd,samp,script,style,[role="textbox"],[contenteditable]'
+const MAX_CONSECUTIVE_FAULTS = 3
+const WINDOW_SCAN_RADIUS = 4096
+
+interface PointerDownState {
+  x: number
+  y: number
+  pointerType: string
+  button: number
+  modified: boolean
+  ts: number
+}
+
+export interface MagnetRuntimeOptions {
+  hostname?: string
+  displayPanel?: (hit: MagnetCandidate, event: MouseEvent, hooks: PanelHooks) => ActivePanel
+  maxFaults?: number
+  onTrip?: (error?: unknown) => void
+}
+
+function isModified(e: MouseEvent | KeyboardEvent): boolean {
+  return e.ctrlKey || e.altKey || e.metaKey || e.shiftKey
+}
+
+function isMousePointerDown(down: PointerDownState, up: MouseEvent): boolean {
+  const upType = up instanceof PointerEvent ? up.pointerType : 'mouse'
+  return down.pointerType === 'mouse'
+    && down.button === 0
+    && !down.modified
+    && upType === 'mouse'
+    && up.button === 0
+    && Math.hypot(up.clientX - down.x, up.clientY - down.y) <= 6
+}
+
+export function identifyCandidate(event: MouseEvent, detectBareHash: boolean): MagnetCandidate | undefined {
+  const path = event.composedPath().filter((item): item is Element => item instanceof Element)
+  const el = path[0]
+  if (!el || path.some(item => item.matches(EXCLUDE_SELECTOR)) || document.designMode === 'on')
+    return undefined
+
+  const link = path.find(item => item.matches('a'))
+  if (link) {
+    const raw = anchorLink(link.getAttribute('href') ?? '')
+    return raw ? { raw, inferred: false, node: link } : undefined
+  }
+
+  if (event.detail === 0)
+    return undefined
+
+  const { clientX: x, clientY: y } = event
+  const caret = document.caretPositionFromPoint?.(x, y)
+  const caretRange = caret ? undefined : document.caretRangeFromPoint?.(x, y)
+  const node = caret?.offsetNode ?? caretRange?.startContainer
+  const offset = caret?.offset ?? caretRange?.startOffset
+
+  if (!(node instanceof Text) || !el.contains(node) || node.parentElement?.closest(`a,${EXCLUDE_SELECTOR}`))
+    return undefined
+
+  const range = new Range()
+  for (const { raw, inferred, start, end } of candidates(node.data, {
+    detectBareHash,
+    offset,
+    windowRadius: WINDOW_SCAN_RADIUS,
+  })) {
+    range.setStart(node, start)
+    range.setEnd(node, end)
+    if (Array.from(range.getClientRects()).some(r => x >= r.left && x < r.right && y >= r.top && y < r.bottom))
+      return { node, raw, inferred }
+  }
+  return undefined
+}
+
+export class MagnetRuntime {
+  private readonly hostname: string
+  private readonly renderPanel: (hit: MagnetCandidate, event: MouseEvent, hooks: PanelHooks) => ActivePanel
+  private readonly maxFaults: number
+  private readonly onTrip?: (error?: unknown) => void
+
+  private settings: MagnetSettings
+  private rootController: AbortController | undefined
+  private activePanel: ActivePanel | undefined
+  private pointerDown: PointerDownState | undefined
+  private menuCommandId: string | number | undefined
+  private unsubscribeSettings: (() => void) | undefined
+  private consecutiveFaults = 0
+  private tripped = false
+  private destroyed = false
+
+  constructor(options: MagnetRuntimeOptions = {}) {
+    this.hostname = normalizeHostname(options.hostname ?? location.hostname)
+    this.renderPanel = options.displayPanel ?? displayMagnetPanel
+    this.maxFaults = options.maxFaults ?? MAX_CONSECUTIVE_FAULTS
+    this.onTrip = options.onTrip
+    this.settings = readMagnetSettings()
+  }
+
+  get isMounted(): boolean {
+    return Boolean(this.rootController && !this.rootController.signal.aborted)
+  }
+
+  get isTripped(): boolean {
+    return this.tripped
+  }
+
+  start(): void {
+    if (this.destroyed)
+      return
+    try {
+      this.settings = readMagnetSettings()
+      this.unsubscribeSettings = subscribeMagnetSettings((next) => {
+        this.applySettings(next)
+      })
+      this.syncState()
+    }
+    catch (error) {
+      this.trip(error)
+    }
+  }
+
+  /** 完全卸载监听器、浮层、弹窗与 Toast（保留菜单与配置订阅供用户恢复或热切换）。 */
+  teardown(): void {
+    this.pointerDown = undefined
+    if (this.rootController) {
+      this.rootController.abort()
+      this.rootController = undefined
+    }
+    this.closePanel()
+    closeActiveMagnetDialog()
+    unmountMagnetToast()
+  }
+
+  /** 彻底销毁实例（包含菜单与配置监听），用于测试清理或彻底停止。 */
+  destroy(): void {
+    this.destroyed = true
+    this.teardown()
+    this.unregisterMenu()
+    this.unsubscribeSettings?.()
+    this.unsubscribeSettings = undefined
+  }
+
+  private closePanel(): void {
+    try {
+      this.activePanel?.close()
+    }
+    catch {}
+    this.activePanel = undefined
+  }
+
+  private shouldBeActive(): boolean {
+    if (this.destroyed || this.tripped)
+      return false
+    if (!this.settings.enabled)
+      return false
+    if (matchesExcludedHost(this.hostname, this.settings.excludedHosts))
+      return false
+    return true
+  }
+
+  private applySettings(next: MagnetSettings): void {
+    this.settings = next
+    this.syncState()
+  }
+
+  private syncState(): void {
+    if (this.shouldBeActive()) {
+      if (!this.isMounted)
+        this.mountListeners()
+    }
+    else {
+      this.teardown()
+    }
+    this.registerMenu()
+  }
+
+  private mountListeners(): void {
+    try {
+      const natives = getNatives()
+      const controller = new natives.AbortController()
+      const { signal } = controller
+      this.rootController = controller
+
+      const onPointerDown = (event: Event) => {
+        try {
+          const e = event as PointerEvent
+          if (!isTrustedEvent(e))
+            return
+          this.pointerDown = {
+            x: e.clientX,
+            y: e.clientY,
+            pointerType: e.pointerType,
+            button: e.button,
+            modified: isModified(e),
+            ts: Date.now(),
+          }
+          if (this.activePanel && e.target !== this.activePanel.host && e.pointerType === 'mouse' && e.button === 0)
+            this.closePanel()
+        }
+        catch (error) {
+          this.recordFault(error, false)
+        }
+      }
+
+      const onPointerMove = (event: Event) => {
+        try {
+          const e = event as PointerEvent
+          if (this.pointerDown && isTrustedEvent(e) && Math.hypot(this.pointerDown.x - e.clientX, this.pointerDown.y - e.clientY) > 6)
+            this.pointerDown = undefined
+        }
+        catch (error) {
+          this.recordFault(error, false)
+        }
+      }
+
+      const clearPointerDown = () => {
+        this.pointerDown = undefined
+      }
+
+      const handleClick = (event: Event, table = false) => {
+        const down = this.pointerDown
+        this.pointerDown = undefined
+        try {
+          const e = event as MouseEvent
+          const touchCap = (e as MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } }).sourceCapabilities
+          if (!isTrustedEvent(e) || e.target === this.activePanel?.host || !e.cancelable || e.defaultPrevented || e.button !== 0 || isModified(e))
+            return
+          if ((e instanceof PointerEvent && e.pointerType === 'touch') || touchCap?.firesTouchEvents)
+            return
+          if (!getSelection()?.isCollapsed)
+            return
+          if (e.detail && (!down || !isMousePointerDown(down, e)))
+            return
+
+          const hit = identifyCandidate(e, this.settings.detectBareHash)
+          if (!hit)
+            return
+
+          // 事务化点击拦截：必须先成功渲染并挂载浮层，再调用 preventDefault / stopPropagation
+          if (e.detail === 0 || e.detail === 1) {
+            this.closePanel()
+            this.activePanel = this.renderPanel(hit, e, {
+              onFault: (err, fatal) => this.recordFault(err, fatal),
+            })
+            this.consecutiveFaults = 0
+          }
+
+          if (hit.node instanceof Element) {
+            e.preventDefault()
+            if (table)
+              e.stopPropagation()
+          }
+        }
+        catch (error) {
+          // 绝不阻止原生点击！让浏览器按默认行为继续处理原链接
+          this.closePanel()
+          this.recordFault(error, false)
+        }
+      }
+
+      natives.windowAddEventListener('pointerdown', onPointerDown, { capture: true, signal })
+      natives.windowAddEventListener('pointermove', onPointerMove, { capture: true, signal })
+      natives.windowAddEventListener('pointercancel', clearPointerDown, { capture: true, signal })
+      natives.windowAddEventListener('blur', clearPointerDown, { signal })
+
+      // 专用磁力表格可在行事件内自行打开协议或截断冒泡，仅提前接管明确命中的锚点
+      natives.documentAddEventListener('click', (e: Event) => {
+        if (e.target instanceof Element && e.target.closest(':is(#magnet-table, #magnet-links) a[href]'))
+          handleClick(e, true)
+      }, { capture: true, signal })
+
+      natives.windowAddEventListener('click', (e: Event) => {
+        handleClick(e, false)
+      }, { signal })
+    }
+    catch (error) {
+      this.trip(error)
+    }
+  }
+
+  private recordFault(error: unknown, fatal: boolean): void {
+    if (this.tripped || this.destroyed)
+      return
+    this.consecutiveFaults++
+    if (fatal || this.consecutiveFaults >= this.maxFaults)
+      this.trip(error)
+  }
+
+  private trip(error: unknown): void {
+    if (this.tripped)
+      return
+    this.tripped = true
+    this.teardown()
+    this.registerMenu()
+    console.warn('[115Master] 站外磁力检测在当前页面遇到异常，已自动暂停以保障页面正常使用')
+    this.onTrip?.(error)
+  }
+
+  private unregisterMenu(): void {
+    if (this.menuCommandId !== undefined && typeof GM_unregisterMenuCommand === 'function') {
+      try {
+        GM_unregisterMenuCommand(this.menuCommandId)
+      }
+      catch {}
+    }
+    this.menuCommandId = undefined
+  }
+
+  private registerMenu(): void {
+    if (this.destroyed || typeof GM_registerMenuCommand !== 'function')
+      return
+
+    this.unregisterMenu()
+    const host = this.hostname
+
+    let caption: string
+    let onClick: () => void
+
+    if (!this.settings.enabled) {
+      caption = '站外磁力检测已全局关闭（点击开启）'
+      onClick = () => {
+        this.tripped = false
+        this.consecutiveFaults = 0
+        const next = updateMagnetSettings(cur => ({ ...cur, enabled: true }))
+        this.applySettings(next)
+      }
+    }
+    else if (matchesExcludedHost(host, this.settings.excludedHosts)) {
+      caption = `在此网站重新启用磁力检测（${host}）`
+      onClick = () => {
+        this.tripped = false
+        this.consecutiveFaults = 0
+        const next = removeRulesMatchingHost(host)
+        this.applySettings(next)
+      }
+    }
+    else if (this.tripped) {
+      caption = `磁力检测已自动暂停（点击重试 · ${host}）`
+      onClick = () => {
+        this.tripped = false
+        this.consecutiveFaults = 0
+        this.syncState()
+      }
+    }
+    else {
+      caption = `在此网站停用磁力检测（${host}）`
+      onClick = () => {
+        const result = addExcludedHost(host)
+        this.applySettings(result.settings)
+      }
+    }
+
+    try {
+      this.menuCommandId = GM_registerMenuCommand(caption, onClick)
+    }
+    catch {}
+  }
+}

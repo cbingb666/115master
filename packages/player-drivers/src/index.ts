@@ -1,6 +1,5 @@
 import type { PlayerDriverEnvironment } from './environment.js'
 import { PlayerCoreType } from '@115master/player-session'
-import Hls from 'hls.js'
 import { effectScope } from 'vue'
 import MP4Plugin from 'xgplayer-mp4'
 import { useAvPlayerCore } from './useAvPlayerCore.js'
@@ -12,8 +11,42 @@ export { getAvPlayerRuntimeItems } from './avPlayerRuntimeInfo.js'
 export type { PlayerDriverEnvironment } from './environment.js'
 export { loadAvPlayerModule } from './libmedia.js'
 
+interface MediaSourceCtor {
+  isTypeSupported?: (mimeType: string) => boolean
+}
+
+interface SourceBufferCtor {
+  prototype?: {
+    appendBuffer?: unknown
+    remove?: unknown
+  }
+}
+
+/** 与 hls.js isSupported() 保持等价的轻量 MSE 探测，避免在未播放 HLS 前加载 hls.js。 */
 export function supportsHls(): boolean {
-  return Hls.isSupported()
+  const scope = globalThis as typeof globalThis & {
+    ManagedMediaSource?: MediaSourceCtor
+    MediaSource?: MediaSourceCtor
+    WebKitMediaSource?: MediaSourceCtor
+    SourceBuffer?: SourceBufferCtor
+    WebKitSourceBuffer?: SourceBufferCtor
+  }
+  const mediaSource = scope.MediaSource ?? scope.ManagedMediaSource ?? scope.WebKitMediaSource
+  if (typeof mediaSource?.isTypeSupported !== 'function')
+    return false
+  const sourceBuffer = scope.SourceBuffer ?? scope.WebKitSourceBuffer
+  if (
+    sourceBuffer
+    && (!sourceBuffer.prototype
+      || typeof sourceBuffer.prototype.appendBuffer !== 'function'
+      || typeof sourceBuffer.prototype.remove !== 'function')
+  ) {
+    return false
+  }
+  return ['avc1.42E01E,mp4a.40.2', 'av01.0.01M.08', 'vp09.00.50.08']
+    .some(codec => mediaSource.isTypeSupported!(`video/mp4;codecs=${codec}`))
+    || ['mp4a.40.2', 'fLaC']
+      .some(codec => mediaSource.isTypeSupported!(`audio/mp4;codecs=${codec}`))
 }
 
 export function supportsMp4(): boolean {

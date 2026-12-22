@@ -1,8 +1,8 @@
 import type { PlayerCoreMethods } from '@115master/player-session'
+import type Hls from 'hls.js'
 import type { ErrorData, HlsConfig } from 'hls.js'
 import type { PlayerDriverEnvironment } from './environment.js'
 import { EVENTS, PlayerCoreType, VIDEO_CATCH_ERROES } from '@115master/player-session'
-import Hls from 'hls.js'
 import { shallowRef } from 'vue'
 import { useNativePlayerCore } from './useNativePlayerCore.js'
 
@@ -32,6 +32,7 @@ export function useHlsPlayerCore(
   preview = false,
 ) {
   const hlsRef = shallowRef<Hls | null>(null)
+  let hlsCtor: typeof Hls | null = null
   const playbackConfig = { ...DEFAULT_CONFIG, ...environment.hlsConfig }
 
   /** 继承原生驱动 */
@@ -53,10 +54,16 @@ export function useHlsPlayerCore(
   const onHlsError = (_event: string, data: ErrorData) => {
     if (destroyed || failed)
       return
-    if (data.fatal)
+    if (data.fatal) {
       reportError(data.error ?? new Error(data.details))
-    else if (!data.levelRetry && [Hls.ErrorDetails.AUDIO_TRACK_LOAD_ERROR, Hls.ErrorDetails.AUDIO_TRACK_LOAD_TIMEOUT].includes(data.details))
+    }
+    else if (
+      hlsCtor
+      && !data.levelRetry
+      && [hlsCtor.ErrorDetails.AUDIO_TRACK_LOAD_ERROR, hlsCtor.ErrorDetails.AUDIO_TRACK_LOAD_TIMEOUT].includes(data.details)
+    ) {
       audioWarning.value = { message: '音轨加载失败', cause: data.error ?? new Error(data.details) }
+    }
   }
   const clearAudioWarning = () => {
     audioWarning.value = undefined
@@ -79,7 +86,11 @@ export function useHlsPlayerCore(
       await videoNative.init(container)
       if (destroyed)
         throw new DOMException('HLS initialization canceled', 'AbortError')
-      hlsRef.value = new Hls(preview
+      const { default: HlsCtor } = await import('hls.js')
+      if (destroyed)
+        throw new DOMException('HLS initialization canceled', 'AbortError')
+      hlsCtor = HlsCtor
+      hlsRef.value = new HlsCtor(preview
         ? {
             ...playbackConfig,
             maxBufferLength: 4,
@@ -89,8 +100,8 @@ export function useHlsPlayerCore(
             lowLatencyMode: false,
           }
         : playbackConfig)
-      hlsRef.value.on(Hls.Events.ERROR, onHlsError)
-      hlsRef.value.on(Hls.Events.AUDIO_TRACK_LOADED, clearAudioWarning)
+      hlsRef.value.on(HlsCtor.Events.ERROR, onHlsError)
+      hlsRef.value.on(HlsCtor.Events.AUDIO_TRACK_LOADED, clearAudioWarning)
     },
     load: (url: string, lastTime?: number, autoPlay = videoNative.autoPlay.value) => {
       failed = false
@@ -109,7 +120,10 @@ export function useHlsPlayerCore(
       return loading
     },
     promotePlayback: preview
-      ? () => Object.assign(getHlsRef().config, { maxBufferSize: Hls.DefaultConfig.maxBufferSize, ...playbackConfig })
+      ? () => Object.assign(getHlsRef().config, {
+          ...(hlsCtor?.DefaultConfig ? { maxBufferSize: hlsCtor.DefaultConfig.maxBufferSize } : {}),
+          ...playbackConfig,
+        })
       : undefined,
     destroy: async () => {
       destroyed = true
@@ -118,10 +132,13 @@ export function useHlsPlayerCore(
       videoNative.offListeners()
       videoNative.stopMonitoring()
       const hls = hlsRef.value
+      const HlsCtor = hlsCtor
       hlsRef.value = null
       try {
-        hls?.off(Hls.Events.ERROR, onHlsError)
-        hls?.off(Hls.Events.AUDIO_TRACK_LOADED, clearAudioWarning)
+        if (hls && HlsCtor) {
+          hls.off(HlsCtor.Events.ERROR, onHlsError)
+          hls.off(HlsCtor.Events.AUDIO_TRACK_LOADED, clearAudioWarning)
+        }
         hls?.destroy()
       }
       finally {

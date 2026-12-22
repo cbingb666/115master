@@ -106,3 +106,46 @@ it('sends pre-encoded Pro payloads with the default form header', () => {
     data: 'data=a%2Bb',
   }))
 })
+
+it('serializes URLSearchParams bodies to plain strings and rejects redirects when redirect=error', async () => {
+  const params = new URLSearchParams()
+  params.append('url[0]', 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567')
+  params.append('wp_path_id', '0')
+  params.append('ac', 'add_task_urls')
+
+  mocks.request.mockImplementationOnce((options) => {
+    options.onload({
+      status: 200,
+      statusText: 'OK',
+      finalUrl: 'https://clouddownload.115.com/web/',
+      response: '{"state":true}',
+      responseHeaders: 'content-type: application/json',
+    })
+    return { abort: mocks.abort }
+  })
+
+  const okRes = await new GMRequest().post('https://clouddownload.115.com/web/', {
+    body: params,
+    redirect: 'error',
+  })
+  expect(typeof mocks.request.mock.calls[0]![0].data).toBe('string')
+  expect(mocks.request.mock.calls[0]![0].data).toBe(
+    'url%5B0%5D=magnet%3A%3Fxt%3Durn%3Abtih%3A0123456789abcdef0123456789abcdef01234567&wp_path_id=0&ac=add_task_urls',
+  )
+  expect(okRes.url).toBe('https://clouddownload.115.com/web/')
+
+  mocks.request.mockImplementationOnce((options) => {
+    options.onload({
+      status: 200,
+      statusText: 'OK',
+      finalUrl: 'https://passport.115.com/login',
+      response: '<html>login</html>',
+      responseHeaders: '',
+    })
+    return { abort: mocks.abort }
+  })
+
+  await expect(new GMRequest().get('https://my.115.com/?ct=ajax&ac=get_user_aq', {
+    redirect: 'error',
+  })).rejects.toThrow('重定向')
+})
