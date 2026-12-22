@@ -398,4 +398,85 @@ describe('key-free media providers', () => {
     expect(animeResult?.movie.title).toBe('葬送的芙莉莲')
     expect(animeResult?.movie.year).toBe('2023')
   })
+
+  it('douban falls back to Rexxar search when subject_suggest soft-limits with empty array and disambiguates seasons', async () => {
+    const urls: string[] = []
+    const transport: MovieTransport = async (url, init) => {
+      urls.push(url)
+      expect(init?.credentials).toBe('omit')
+      if (url.includes('subject_suggest'))
+        return Response.json([])
+      if (url.includes('/rexxar/api/v2/search/weixin')) {
+        return Response.json({
+          items: [
+            { target_type: 'tv', target: { id: '25853071', title: '庆余年 第一季', year: '2019', rating: { value: 7.9 } } },
+            { target_type: 'tv', target: { id: '34937650', title: '庆余年 第二季', year: '2024', rating: { value: 7.3 } } },
+          ],
+        })
+      }
+      if (url.includes('/photos'))
+        return Response.json({ photos: [] })
+      return Response.json({
+        id: '34937650',
+        title: '庆余年 第二季',
+        year: '2024',
+        type: 'tv',
+        episodes_count: 36,
+        rating: { value: 7.3, max: 10, count: 350000 },
+        pic: { large: 'https://img9.doubanio.com/view/photo/s_ratio_poster/public/p2908123456.jpg' },
+      })
+    }
+
+    const client = createDoubanClient({ transport })
+    const result = await client.lookup(
+      { media: { category: 'tv_episode', title: '庆余年', season: 2, episode: 5 } },
+      { signal: new AbortController().signal },
+    )
+    expect(urls.some(u => u.includes('/rexxar/api/v2/search/weixin'))).toBe(true)
+    expect(urls.some(u => u.includes('/rexxar/api/v2/tv/34937650'))).toBe(true)
+    expect(result?.movie.title).toBe('庆余年 第二季')
+    expect(result?.movie.art?.poster?.url).toBe('https://img9.doubanio.com/view/photo/s_ratio_poster/public/p2908123456.jpg')
+  })
+
+  it('justWatch prevents sequel mismatch (Dune 2 vs Dune) and matches traditional/simplified titles', async () => {
+    const transport: MovieTransport = async () => Response.json({
+      data: {
+        popularTitles: {
+          edges: [
+            {
+              node: {
+                objectType: 'MOVIE',
+                content: {
+                  title: '沙丘瀚戰',
+                  originalTitle: 'Dune',
+                  originalReleaseYear: 2021,
+                  scoring: { imdbScore: 8.0, imdbVotes: 900_000, tmdbPopularity: 90 },
+                  externalIds: { imdbId: 'tt1160419', tmdbId: '438631' },
+                },
+              },
+            },
+            {
+              node: {
+                objectType: 'MOVIE',
+                content: {
+                  title: '沙丘瀚戰：第二章',
+                  originalTitle: 'Dune: Part Two',
+                  originalReleaseYear: 2024,
+                  scoring: { imdbScore: 8.5, imdbVotes: 600_000, tmdbPopularity: 120 },
+                  externalIds: { imdbId: 'tt15239678', tmdbId: '693134' },
+                },
+              },
+            },
+          ],
+        },
+      },
+    })
+    const client = createJustWatchClient({ transport })
+    const result = await client.lookup(
+      { media: { category: 'movie', title: '沙丘2', altTitle: 'Dune Part Two', year: 2024 } },
+      { signal: new AbortController().signal },
+    )
+    expect(result?.movie.originalTitle).toBe('Dune: Part Two')
+    expect(result?.movie.year).toBe('2024')
+  })
 })

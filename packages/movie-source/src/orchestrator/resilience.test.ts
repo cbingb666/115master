@@ -60,14 +60,14 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
 
     releaseFirst()
     await douban1
-    // 间隔未满 900ms 前不发下一条豆瓣
-    await vi.advanceTimersByTimeAsync(899)
+    // 豆瓣最小间隔 1200ms：间隔未满前不发下一条豆瓣
+    await vi.advanceTimersByTimeAsync(1199)
     expect(order).toEqual(['douban-1', 'justwatch-1'])
     await vi.advanceTimersByTimeAsync(1)
     expect(await doubanHigh).toBe('d0')
     expect(order).toEqual(['douban-1', 'justwatch-1', 'douban-p0'])
 
-    await vi.advanceTimersByTimeAsync(900)
+    await vi.advanceTimersByTimeAsync(1200)
     expect(await doubanLow).toBe('d3')
     expect(order).toEqual(['douban-1', 'justwatch-1', 'douban-p0', 'douban-p3'])
     pool.dispose()

@@ -69,6 +69,8 @@ export interface SingleLookupFile {
   pickCode?: string
   size?: number
   filename?: string
+  parentDirName?: string
+  parentDirNames?: readonly string[]
   duration?: number
   identity?: MediaIdentity
 }
@@ -346,7 +348,11 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
 
   function planSingleLookup(file: SingleLookupFile, options: SingleLookupOptions = {}): SingleLookupPlan {
     const snapshot = options.configSnapshot ?? deps.config.getSnapshot()
-    const identity = file.identity ?? identifyMedia({ filename: file.filename ?? '' })
+    const identity = file.identity ?? identifyMedia({
+      filename: file.filename ?? '',
+      parentDirName: file.parentDirName,
+      parentDirNames: file.parentDirNames,
+    })
     const avNumber = identity.code
     const duration = file.duration
     const allowedSet = options.includeSources ? new Set<MovieSourceId>(options.includeSources) : undefined

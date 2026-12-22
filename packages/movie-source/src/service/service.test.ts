@@ -617,5 +617,19 @@ describe('createMovieScraperService 统一服务门面', () => {
     for (const id of ['Douban', 'JustWatch', 'Bangumi', 'IMDb', 'TVmaze', 'AniList'] as const)
       expect(await service.testConnection(id, {}, signal), id).toBe('connected')
     expect(anonymous).toHaveBeenCalledTimes(6)
+
+    /** 裸集文件名通过 parentDirNames 上溯提取剧名后，planSingleLookup 必须正常生成剧集候选源 */
+    const bareEpPlan = service.planSingleLookup(
+      { filename: '01.mkv', parentDirNames: ['第1季', '庆余年 (2019)'] },
+      { enabledSources: ['Douban', 'JustWatch', 'TVmaze'] },
+    )
+    expect(bareEpPlan.identity.parsed).toMatchObject({
+      category: 'tv_episode',
+      title: '庆余年',
+      year: 2019,
+      season: 1,
+      episode: 1,
+    })
+    expect(bareEpPlan.sources.map(s => s.id)).toEqual(['Douban', 'JustWatch', 'TVmaze'])
   })
 })

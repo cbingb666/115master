@@ -648,4 +648,97 @@ describe('@115master/media-library', () => {
     engine1.dispose()
     engine2.dispose()
   })
+
+  it('sleeps background queue on all-sources cooldown without falsely marking failed and skips Douban pacing while cooling down', async () => {
+    const idb = createFakeIndexedDB()
+    const clock = createVirtualClock(1_000_000)
+    let javAttempts = 0
+    let movieAttempts = 0
+    const movieTimestamps: number[] = []
+    let javCooling = true
+
+    const engine = createMediaLibraryEngine({
+      uid: '40001',
+      storage: idb.storage,
+      clock,
+      drive: {
+        listVideos: async ({ offset }) => {
+          if (offset > 0)
+            return { items: [], totalCount: 0 }
+          return {
+            items: [
+              makeVideo('j1', 'SSIS-001.mp4', 100),
+              makeVideo('m1', '星际穿越.2014.mkv', 101),
+              makeVideo('m2', '盗梦空间.2010.mkv', 102),
+            ],
+            totalCount: 3,
+          }
+        },
+      },
+      scraper: {
+        getSourceHealth: () => [
+          { id: 'Douban', state: 'open', health: 'cooldown', cooldownUntil: clock.now() + 300_000, consecutiveFailures: 1 },
+        ],
+        scrape: async ({ file }) => {
+          if (file.parsedIdentity.category === 'jav_code') {
+            javAttempts++
+            if (javCooling) {
+              return {
+                status: 'failed',
+                matchedSource: 'JavDB',
+                failureReason: '来源冷却中，稍后重试',
+                allSourcesCooldown: true,
+                retryAt: clock.now() + 5000,
+                elapsedMs: 0,
+              }
+            }
+            return {
+              status: 'matched',
+              result: makeMovieResult('SSIS-001 作品', { javCode: 'SSIS-001' }),
+              matchedSource: 'JavDB',
+              elapsedMs: 120,
+            }
+          }
+          movieAttempts++
+          movieTimestamps.push(clock.now())
+          return {
+            status: 'matched',
+            result: makeMovieResult(file.parsedIdentity.title || file.fileName, { doubanId: file.fid }),
+            matchedSource: 'JustWatch',
+            elapsedMs: 80,
+          }
+        },
+      },
+      initialPolicy: createPolicy(1),
+      backgroundDoubanMinIntervalMs: 2200,
+      backgroundTickDelayMs: 20,
+    })
+
+    await engine.enable({ mode: 'all', folders: [] })
+    await clock.advance(300)
+
+    // 1. 全源冷却的番号不被标成 failed，且未阻塞其他电影分类推进；
+    // 2. 豆瓣处于 cooldown 时，两部电影无需傻等 2200ms 豆瓣间隔，300ms 内全部走 JustWatch 完成！
+    expect(javAttempts).toBe(1)
+    expect(movieAttempts).toBe(2)
+    expect(movieTimestamps[1]! - movieTimestamps[0]!).toBeLessThan(200)
+    expect(engine.getSnapshot().counts).toMatchObject({
+      totalFiles: 3,
+      matched: 2,
+      failed: 0,
+      pending: 1,
+    })
+
+    // 冷却期满后自动唤醒完成番号匹配
+    javCooling = false
+    await clock.advance(5500)
+    expect(javAttempts).toBe(2)
+    expect(engine.getSnapshot().counts).toMatchObject({
+      totalFiles: 3,
+      matched: 3,
+      failed: 0,
+      pending: 0,
+    })
+    engine.dispose()
+  })
 })

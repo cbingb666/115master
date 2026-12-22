@@ -198,7 +198,7 @@
   height: 100%;
   border-radius: 999px;
   background-color: var(--color-primary);
-  transition: width 360ms ease;
+  transition: width 160ms ease-out;
 }
 
 .ml-state-icon {

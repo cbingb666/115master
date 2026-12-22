@@ -84,4 +84,17 @@ describe('javDB provider', () => {
     const db = createJavDBClient({ baseUrl: 'https://db.example.test', transport })
     await expect(db.getInfoByAvNumber('TST-123')).rejects.toSatisfy(error => isScraperError(error, 'network'))
   })
+
+  it('classifies HTTP 403 and 302 login redirect as challenge to trip circuit breaker immediately', async () => {
+    const transport403 = vi.fn().mockResolvedValueOnce(new Response('Forbidden', { status: 403 }))
+    const db403 = createJavDBClient({ baseUrl: 'https://db.example.test', transport: transport403 })
+    await expect(db403.getInfoByAvNumber('TST-123')).rejects.toSatisfy(error => isScraperError(error, 'challenge'))
+
+    const transportLogin = vi.fn().mockResolvedValueOnce(new Response(null, {
+      status: 302,
+      headers: { location: 'https://db.example.test/login' },
+    }))
+    const dbLogin = createJavDBClient({ baseUrl: 'https://db.example.test', transport: transportLogin, allowRedirect: false })
+    await expect(dbLogin.getInfoByAvNumber('TST-123')).rejects.toSatisfy(error => isScraperError(error, 'challenge'))
+  })
 })

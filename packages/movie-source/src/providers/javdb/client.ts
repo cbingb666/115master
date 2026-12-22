@@ -135,7 +135,22 @@ export function createJavDBClient(options: JavDBClientOptions): Omit<MovieSource
     })
     if (response.status === 404)
       throw new ScraperError('not_found', '未找到番号', { httpStatus: 404 })
+    if (response.status === 403 || response.status === 429) {
+      throw new ScraperError(response.status === 429 ? 'rate_limited' : 'challenge', `JavDB 访问受限（HTTP ${response.status}）`, {
+        httpStatus: response.status,
+        kind: 'verification',
+        reason: `JavDB 触发风控冷却（HTTP ${response.status}）`,
+      })
+    }
     if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location') ?? ''
+      if (/\/login|verify|challenge|captcha/i.test(location)) {
+        throw new ScraperError('challenge', 'JavDB 需要登录或验证，已触发冷却', {
+          httpStatus: response.status,
+          kind: 'verification',
+          reason: 'JavDB 触发登录校验冷却',
+        })
+      }
       throw new ScraperError('network', '服务器返回重定向，长廊不跟随跳转', {
         httpStatus: response.status,
         reason: '服务器返回重定向，长廊不跟随跳转',
