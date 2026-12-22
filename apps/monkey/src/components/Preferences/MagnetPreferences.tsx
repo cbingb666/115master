@@ -151,15 +151,28 @@ export default defineComponent({
     return () => (
       <div class="flex flex-col gap-7">
         <FieldGroup title="站外检测" label="站外磁力检测">
-          <FieldRow label="识别磁力与电驴（ED2K）链接" htmlFor="pref-magnet-enabled">
-            {({ id }: FieldRowSlotProps) => (
-              <Switch
-                id={id}
-                size="sm"
-                modelValue={settings.value.enabled}
-                onUpdate:modelValue={toggleEnabled}
-              />
-            )}
+          <FieldRow
+            label="点击磁力/电驴（ED2K）链接一键离线"
+            htmlFor="pref-magnet-enabled"
+            description="关闭后链接交回浏览器或默认应用处理"
+          >
+            {{
+              labelAddon: () => (
+                <PreferenceHelp
+                  title="站外磁力检测帮助"
+                  text={'开启后，在站外网页点击磁力、电驴（ED2K）链接或正文裸哈希时，由 115Master 拦截并打开浮层，可一键下载或选择位置下载。\n关闭后不再拦截站外磁力、电驴链接和裸哈希点击，也不弹浮层，交回浏览器或默认应用处理；裸哈希识别同时停用。'}
+                />
+              ),
+              default: ({ id, describedBy }: FieldRowSlotProps) => (
+                <Switch
+                  id={id}
+                  aria-describedby={describedBy}
+                  size="sm"
+                  modelValue={settings.value.enabled}
+                  onUpdate:modelValue={toggleEnabled}
+                />
+              ),
+            }}
           </FieldRow>
 
           <FieldRow

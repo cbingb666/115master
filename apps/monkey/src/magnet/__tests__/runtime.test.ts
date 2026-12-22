@@ -87,6 +87,17 @@ vi.mock('$', () => ({
 
 const magnetHref = `magnet:?xt=urn:btih:${'cd'.repeat(20)}`
 
+function menuCaptions(): string[] {
+  return [...gm.menus.values()].map(menu => menu.caption)
+}
+
+function getMenu(caption: string) {
+  const menu = [...gm.menus.values()].find(item => item.caption === caption)
+  if (!menu)
+    throw new Error(`未找到脚本菜单：${caption}`)
+  return menu
+}
+
 function createRect(left: number, top: number, width: number, height: number): DOMRect {
   return {
     x: left,
@@ -252,7 +263,7 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
       expect(document.body.children).toHaveLength(0)
       expect(getItemSpy).not.toHaveBeenCalled()
       expect(setItemSpy).not.toHaveBeenCalled()
-      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['停用磁力检测（forum.example.com）'])
+      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['全局停用站外磁力检测', '停用磁力检测（forum.example.com）'])
     }
     finally {
       runtime.destroy()
@@ -509,22 +520,22 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
     runtime.start()
     try {
       expect(runtime.isMounted).toBe(true)
-      const disableMenu = [...gm.menus.values()][0]!
+      const disableMenu = getMenu('停用磁力检测（forum.example.com）')
       disableMenu.cb()
 
       expect(runtime.isMounted).toBe(false)
       expect(readMagnetSettings().excludedHosts).toEqual(['forum.example.com'])
-      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['恢复磁力检测（forum.example.com）'])
+      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['全局停用站外磁力检测', '恢复磁力检测（forum.example.com）'])
 
       // 命中通配符排除规则时，恢复菜单展示实际规则而非仅域名
       writeMagnetSettings({ ...readMagnetSettings(), excludedHosts: ['*.example.com'] })
       expect(runtime.isMounted).toBe(false)
-      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['恢复磁力检测（*.example.com）'])
+      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['全局停用站外磁力检测', '恢复磁力检测（*.example.com）'])
 
       // 模拟在另一标签页的偏好设置中移除该域名 -> 自动热挂载
       writeMagnetSettings({ ...readMagnetSettings(), excludedHosts: [] })
       expect(runtime.isMounted).toBe(true)
-      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['停用磁力检测（forum.example.com）'])
+      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['全局停用站外磁力检测', '停用磁力检测（forum.example.com）'])
 
       // 模拟全局关闭 -> 实时卸载
       gm.setValue(GM_VALUE_KEY.MAGNET_SETTINGS, { ...readMagnetSettings(), enabled: false })
@@ -534,6 +545,65 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
     finally {
       runtime.destroy()
     }
+  })
+
+  it('toggles global detection from the script menu in both directions and preserves exclusions and quick folders', () => {
+    const original = {
+      enabled: true,
+      detectBareHash: false,
+      excludedHosts: ['keep.example'],
+      quickFolderByUid: { 1001: '888' },
+    }
+    const { hosts } = installPanelLayout({ width: 1024, height: 768 })
+    const anchor = document.createElement('a')
+    anchor.href = magnetHref
+    anchor.textContent = 'Magnet Link'
+    document.body.append(anchor)
+    writeMagnetSettings(original)
+
+    const runtime = new MagnetRuntime({ hostname: 'forum.example.com' })
+    runtime.start()
+    try {
+      expect(menuCaptions()).toEqual(['全局停用站外磁力检测', '停用磁力检测（forum.example.com）'])
+
+      getMenu('全局停用站外磁力检测').cb()
+      expect(readMagnetSettings()).toEqual({ ...original, enabled: false })
+      expect(runtime.isMounted).toBe(false)
+      expect(menuCaptions()).toEqual(['全局开启站外磁力检测'])
+      const click = dispatchTrustedClick(anchor)
+      expect(click.defaultPrevented).toBe(false)
+      expect(hosts).toHaveLength(0)
+
+      getMenu('全局开启站外磁力检测').cb()
+      expect(readMagnetSettings()).toEqual(original)
+      expect(runtime.isMounted).toBe(true)
+      expect(menuCaptions()).toEqual(['全局停用站外磁力检测', '停用磁力检测（forum.example.com）'])
+    }
+    finally {
+      runtime.destroy()
+    }
+  })
+
+  it('unregisters every registered script menu command without leaking stale entries', () => {
+    const runtime = new MagnetRuntime({ hostname: 'forum.example.com' })
+    runtime.start()
+    try {
+      expect(gm.menus.size).toBe(2)
+      runtime.start()
+      expect(gm.menus.size).toBe(2)
+
+      gm.setValue(GM_VALUE_KEY.MAGNET_SETTINGS, { ...readMagnetSettings(), enabled: false })
+      expect(gm.menus.size).toBe(1)
+      expect(menuCaptions()).toEqual(['全局开启站外磁力检测'])
+
+      gm.setValue(GM_VALUE_KEY.MAGNET_SETTINGS, { ...readMagnetSettings(), enabled: true })
+      expect(gm.menus.size).toBe(2)
+      expect(menuCaptions()).toEqual(['全局停用站外磁力检测', '停用磁力检测（forum.example.com）'])
+    }
+    finally {
+      runtime.destroy()
+    }
+    expect(gm.menus.size).toBe(0)
   })
 
   it('fails closed and lets native clicks pass when GM settings read throws', () => {
@@ -574,7 +644,7 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
     runtime.start()
     try {
       expect(runtime.isMounted).toBe(true)
-      const disableMenu = [...gm.menus.values()][0]!
+      const disableMenu = getMenu('停用磁力检测（forum.example.com）')
       expect(disableMenu.caption).toBe('停用磁力检测（forum.example.com）')
 
       gm.failRead = true
@@ -622,7 +692,7 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
       })
       expect(runtime.isMounted).toBe(true)
       expect(readMagnetSettings().detectBareHash).toBe(false)
-      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['停用磁力检测（forum.example.com）'])
+      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['全局停用站外磁力检测', '停用磁力检测（forum.example.com）'])
     }
     finally {
       runtime.destroy()
@@ -816,7 +886,7 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
       expect(runtime.isMounted).toBe(false)
       expect(onTrip).toHaveBeenCalledOnce()
       expect(warnSpy).toHaveBeenCalledOnce()
-      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['磁力检测已暂停，重试（broken.example.com）'])
+      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['全局停用站外磁力检测', '磁力检测已暂停，重试（broken.example.com）'])
 
       // 熔断后再点击不再调用 displayPanel
       dispatchTrustedClick(anchor)

@@ -147,7 +147,7 @@ export class MagnetRuntime {
   private activePanel: ActivePanel | undefined
   private pointerDown: PointerDownState | undefined
   private readonly handledClicks = new WeakSet<Event>()
-  private menuCommandId: string | number | undefined
+  private menuCommandIds: Array<string | number> = []
   private unsubscribeSettings: (() => void) | undefined
   private consecutiveFaults = 0
   private tripped = false
@@ -418,13 +418,16 @@ export class MagnetRuntime {
   }
 
   private unregisterMenu(): void {
-    if (this.menuCommandId !== undefined && typeof GM_unregisterMenuCommand === 'function') {
+    const ids = this.menuCommandIds
+    this.menuCommandIds = []
+    if (typeof GM_unregisterMenuCommand !== 'function')
+      return
+    for (const id of ids) {
       try {
-        GM_unregisterMenuCommand(this.menuCommandId)
+        GM_unregisterMenuCommand(id)
       }
       catch {}
     }
-    this.menuCommandId = undefined
   }
 
   private registerMenu(): void {
@@ -435,53 +438,71 @@ export class MagnetRuntime {
 
     this.unregisterMenu()
     const host = this.hostname
-
-    let caption: string
-    let onClick: () => void
-
-    const matchedRules = findMatchingExcludedRules(host, this.settings.excludedHosts)
+    const commands: Array<{ caption: string, onClick: () => void }> = []
 
     if (!this.settings.enabled) {
-      caption = '全局开启站外磁力检测'
-      onClick = () => {
-        this.tripped = false
-        this.consecutiveFaults = 0
-        const result = updateMagnetSettingsResult(cur => ({ ...cur, enabled: true }))
-        this.applySettingsResult(result)
-      }
-    }
-    else if (matchedRules.length > 0) {
-      caption = `恢复磁力检测（${matchedRules.join('、')}）`
-      onClick = () => {
-        this.tripped = false
-        this.consecutiveFaults = 0
-        this.applySettingsResult(removeRulesMatchingHost(host))
-      }
-    }
-    else if (this.tripped) {
-      caption = `磁力检测已暂停，重试（${host}）`
-      onClick = () => {
-        this.tripped = false
-        this.consecutiveFaults = 0
-        this.syncState()
-      }
+      commands.push({
+        caption: '全局开启站外磁力检测',
+        onClick: () => {
+          this.tripped = false
+          this.consecutiveFaults = 0
+          const result = updateMagnetSettingsResult(cur => ({ ...cur, enabled: true }))
+          this.applySettingsResult(result)
+        },
+      })
     }
     else {
-      caption = `停用磁力检测（${host}）`
-      onClick = () => {
-        const result = addExcludedHost(host)
-        if (!result.ok) {
-          if (result.unavailable)
-            this.setSettingsUnavailable(result.settings)
-          return
-        }
-        this.applySettings(result.settings)
+      commands.push({
+        caption: '全局停用站外磁力检测',
+        onClick: () => {
+          const result = updateMagnetSettingsResult(cur => ({ ...cur, enabled: false }))
+          this.applySettingsResult(result)
+        },
+      })
+
+      const matchedRules = findMatchingExcludedRules(host, this.settings.excludedHosts)
+      if (matchedRules.length > 0) {
+        commands.push({
+          caption: `恢复磁力检测（${matchedRules.join('、')}）`,
+          onClick: () => {
+            this.tripped = false
+            this.consecutiveFaults = 0
+            this.applySettingsResult(removeRulesMatchingHost(host))
+          },
+        })
+      }
+      else if (this.tripped) {
+        commands.push({
+          caption: `磁力检测已暂停，重试（${host}）`,
+          onClick: () => {
+            this.tripped = false
+            this.consecutiveFaults = 0
+            this.syncState()
+          },
+        })
+      }
+      else {
+        commands.push({
+          caption: `停用磁力检测（${host}）`,
+          onClick: () => {
+            const result = addExcludedHost(host)
+            if (!result.ok) {
+              if (result.unavailable)
+                this.setSettingsUnavailable(result.settings)
+              return
+            }
+            this.applySettings(result.settings)
+          },
+        })
       }
     }
 
-    try {
-      this.menuCommandId = GM_registerMenuCommand(caption, onClick)
+    for (const command of commands) {
+      try {
+        const id = GM_registerMenuCommand(command.caption, command.onClick)
+        this.menuCommandIds.push(id)
+      }
+      catch {}
     }
-    catch {}
   }
 }
