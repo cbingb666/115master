@@ -29,6 +29,10 @@
       "types": "./dist/cache/index.d.ts",
       "default": "./dist/cache/index.js"
     },
+    "./model": {
+      "types": "./dist/model/nfo.d.ts",
+      "default": "./dist/model/nfo.js"
+    },
     "./service": {
       "types": "./dist/service/index.d.ts",
       "default": "./dist/service/index.js"

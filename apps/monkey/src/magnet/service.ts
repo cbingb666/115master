@@ -221,7 +221,7 @@ export async function digestKey(uid: string, url: string): Promise<string> {
  * 使用 document-start 快照的 JSON.parse 与实例锁定 text() 读取响应，
  * 避免第三方页面篡改全局 JSON.parse 或 Response.prototype.text。
  */
-async function readResponse<T>(response: Response): Promise<Core.Drive115Response<T>> {
+export async function readMagnetResponse<T>(response: Response): Promise<Core.Drive115Response<T>> {
   const text = await readCheckedText(response)
 
   let json: unknown
@@ -250,6 +250,8 @@ async function readResponse<T>(response: Response): Promise<Core.Drive115Respons
   }
   return normalizeResponse<T>(json, undefined, response)
 }
+
+const readResponse = readMagnetResponse
 
 const EXISTS_MESSAGE_PATTERN = /任务已存在|已存在.*重复|请勿输入重复|链接已添加|已在离线|重复.*(?:任务|链接)/
 const LOGIN_MESSAGE_PATTERN = /未登录|请先登录|登录已过期|重新登录/

@@ -2,7 +2,8 @@ import type { Share } from '@115master/drive115'
 import type { ActionMenuGroup, InputHandle } from '@115master/ui'
 import type { ComponentPublicInstance, PropType, Ref } from 'vue'
 import type { LocationCatalog } from './locations/locationCatalog'
-import type { DriveView } from '@/gallery/useDriveView'
+import type { FileBrowserRuntime } from './runtime'
+import type { DriveView } from '@/components/FileViewType/driveViews'
 import type { DriveListMode } from '@/hooks/useDriveListMode'
 import type { HistoryNav, NavSource } from '@/hooks/useDriveNav/types'
 import {
@@ -25,36 +26,22 @@ import {
   StatusFeedback,
   Tooltip,
 } from '@115master/ui'
-import { useStorage, watchDebounced } from '@vueuse/core'
+import { watchDebounced } from '@vueuse/core'
 import { computed, defineComponent, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
-import { useAppModal } from '@/app/modal'
-import {
-  FileItem,
-  FileItemThumbnail,
-  FileList,
-  FileNewFolderButton,
-  FilePath,
-  FileSortSelector,
-  SORT_OPTIONS,
-  SortOptions,
-} from '@/components'
+import { useAppModal } from '@/app/modalContext'
+import FileItem from '@/components/FileItem/FileItem'
+import FileItemThumbnail from '@/components/FileItem/FileItemThumbnail'
+import FileList from '@/components/FileList/FileList'
+import FileNewFolderButton from '@/components/FileNewFolderButton/FileNewFolderButton'
+import FilePath from '@/components/FilePath/FilePath'
+import { FileSortSelector, SORT_OPTIONS, SortOptions } from '@/components/FileSortSelector'
 import DriveLayoutMenu from '@/components/FileViewType/DriveLayoutMenu'
-import { DRIVE_VIEWS, useGalleryView } from '@/gallery/useDriveView'
-import { useGalleryDirectory } from '@/gallery/useGalleryDirectory'
-import { useGalleryRows } from '@/gallery/useGalleryRows'
+import { DRIVE_VIEWS } from '@/components/FileViewType/driveViews'
 import { useActivePreference } from '@/hooks/useActivePreference'
-import { useActressAvatar } from '@/hooks/useActressAvatar'
-import { useDeleteAction } from '@/hooks/useDriveAction/useDeleteAction'
-import { useFileAction } from '@/hooks/useDriveAction/useFileAction'
-import { useFileFeedbackAction } from '@/hooks/useDriveAction/useFileFeedbackAction'
-import { useFileInfoAction } from '@/hooks/useDriveAction/useFileInfoAction'
-import { useDriveList } from '@/hooks/useDriveList'
-import { useDriveListMode } from '@/hooks/useDriveListMode'
-import { useFilePageSize } from '@/hooks/useFilePageSize'
+import { useDriveListCore } from '@/hooks/useDriveList/core'
 import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
 import { useLockFn } from '@/hooks/useLockFn'
 import { I, Icon } from '@/icons'
-import { useUserAqStore } from '@/store/userAq'
 import { actionIcon } from '@/utils/action'
 import { getFilesItemId } from '@/utils/filesItem'
 import { canPickFile } from './fileSelection'
@@ -123,6 +110,10 @@ const FileBrowserView = defineComponent({
       type: Object as PropType<Readonly<Ref<Readonly<Record<string, string | undefined>>>>>,
       required: true,
     },
+    runtime: {
+      type: Object as PropType<FileBrowserRuntime>,
+      required: true,
+    },
     onOpenLocation: {
       type: Function as PropType<(cid: string) => void>,
       required: true,
@@ -143,7 +134,7 @@ const FileBrowserView = defineComponent({
     const scrollStyle = computed(() => headerHeight.value === undefined
       ? undefined
       : { '--file-browser-header-height': `${headerHeight.value}px` })
-    const layout = useStorage<DriveView>('115Master_file_browser_view_type', 'list')
+    const layout = props.runtime.useLayout()
     const menus = shallowRef(0)
     const sheets = new Set<ReturnType<typeof modal.open>>()
     let activation = 0
@@ -156,10 +147,11 @@ const FileBrowserView = defineComponent({
       area: computed(() => keyword.value.trim() ? 'search' : nav.area.value),
     }
     const page = props.page ?? shallowRef(1)
-    const size = useActivePreference<number>(useFilePageSize(), () => props.active, props.size)
-    const mode = useActivePreference<DriveListMode>(useDriveListMode(), () => props.active, props.mode)
+    const size = useActivePreference<number>(props.runtime.usePageSize(), () => props.active, props.size)
+    const mode = useActivePreference<DriveListMode>(props.runtime.useLoadMode(), () => props.active, props.mode)
     const paginated = computed(() => mode.value === 'pagination')
-    const explorer = useDriveList({
+    const explorer = useDriveListCore({
+      client: props.runtime.driveList,
       source: {
         cid: source.cid,
         area: source.area,
@@ -175,13 +167,18 @@ const FileBrowserView = defineComponent({
         nf: () => props.onPickFile ? '' : '1',
       },
     })
-    const { newFolder, renameItem } = useFileAction({ keepPreviousVisible: true })
-    const { deleteBatch } = useDeleteAction({ keepPreviousVisible: true })
-    const { showItemInfo } = useFileInfoAction(() => props.active, { keepPreviousVisible: () => !props.isMobile })
-    const { showFeedback } = useFileFeedbackAction(() => props.active, { keepPreviousVisible: true })
+    const {
+      newFolder,
+      renameItem,
+      deleteBatch,
+      showItemInfo,
+      showFeedback,
+    } = props.runtime.useActions({
+      active: () => props.active,
+      isMobile: () => props.isMobile,
+      onOpenLocation: props.onOpenLocation,
+    })
     const contextmenuShow = shallowRef(false)
-    const accountStore = useUserAqStore()
-    const account = computed(() => String(accountStore.state?.data?.uid ?? ''))
     const layoutOpen = shallowRef(false)
     const filmOpen = shallowRef(false)
     const list = {
@@ -195,9 +192,25 @@ const FileBrowserView = defineComponent({
       get nav() { return { area: 'browser', cid: source.cid.value } },
       get query() { return { keyword: keyword.value } },
     }
-    const viewType = useGalleryView(list, account, () => true, true)
-    const gallery = useGalleryDirectory(list, account, viewType, () => contextmenuShow.value || layoutOpen.value || (searchExpanded.value && keywordInput.value !== keyword.value))
-    const galleryRow = useGalleryRows(list, gallery, filmOpen)
+    const fallbackGalleryVersion = shallowRef('offsite')
+    const galleryBindings = props.runtime.useGallery
+      ? props.runtime.useGallery({
+          list,
+          blocked: () => contextmenuShow.value || layoutOpen.value || (searchExpanded.value && keywordInput.value !== keyword.value),
+          filmOpen,
+        })
+      : {
+          viewType: layout,
+          version: fallbackGalleryVersion,
+          onViewport: () => {},
+          row: () => ({}),
+        }
+    const viewType = galleryBindings.viewType
+    const gallery = {
+      version: galleryBindings.version,
+      onViewport: galleryBindings.onViewport,
+    }
+    const galleryRow = galleryBindings.row
     const contextmenuPosition = shallowRef({ x: 0, y: 0 })
     const contextmenuItem = shallowRef<Share.Entity.FilesItem | null>(null)
 
@@ -331,9 +344,10 @@ const FileBrowserView = defineComponent({
     /** 搜索默认收起为纯 icon 按钮，点击展开；移动端展开时隐藏操作按钮 */
     const showSearchBox = computed(() => searchExpanded.value)
     const showActions = computed(() => !searchExpanded.value)
-    const avatar = useActressAvatar(() => keyword.value.trim() || nav.cid.value === '0'
+    const emptyAvatar = shallowRef<string | undefined>(undefined)
+    const avatar = props.runtime.useHeaderAvatar?.(() => keyword.value.trim() || nav.cid.value === '0'
       ? undefined
-      : explorer.path.value[explorer.path.value.length - 1]?.name)
+      : explorer.path.value[explorer.path.value.length - 1]?.name) ?? emptyAvatar
     const currentLocation = computed(() => {
       const path = explorer.path.value
       if (path?.length)

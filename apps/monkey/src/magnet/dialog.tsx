@@ -1,11 +1,10 @@
 import type { SubmitResult } from './service'
 import type { CloudDownloadNotice } from '@/components/CloudDownload/CloudDownload'
-import type { FolderPickerSelection } from '@/components/FileBroswer/FolderPickerPanel'
-import { createModalService, createToastService, ModalHost, PopupHost, provideToastService, ToastHost } from '@115master/ui'
+import type { FileBrowserPathSelection } from '@/components/FileBroswer/openFileBrowserDialog'
+import { createModalService, createToastService, DndRoot, ModalHost, PopupHost, provideToastService, ToastHost } from '@115master/ui'
 import { createApp, ref, shallowRef } from 'vue'
 import CloudDownload from '@/components/CloudDownload/CloudDownload'
 import CloudDownloadDestinationCard from '@/components/CloudDownload/CloudDownloadDestinationCard'
-import FolderPickerPanel from '@/components/FileBroswer/FolderPickerPanel'
 import { createLocationCatalog } from '@/components/FileBroswer/locations/locationCatalog'
 import {
   createDefaultLocationSource,
@@ -14,10 +13,13 @@ import {
   createShortcutLocationSource,
   shareOfflineDownloadPath,
 } from '@/components/FileBroswer/locations/locationSources'
+import { openFileBrowserDialog } from '@/components/FileBroswer/openFileBrowserDialog'
+import { useStackNav } from '@/hooks/useDriveNav/useStackNav'
 import { isDownloadLink } from '@/utils/downloadLink'
 import dialogHostStyles from './dialog-host.css?inline'
 import { hasActiveMagnetDialog, registerActiveMagnetDialog } from './dialogState'
 import { dismissStaticMagnetToasts, feedback, toast, trackStaticToast } from './feedback'
+import { createOffsiteFileBrowserRuntime } from './fileBrowserAdapter'
 import { getNatives } from './natives'
 import { registerOfflineMagnetIcons } from './offlineIcons'
 import { magnetService } from './service'
@@ -132,11 +134,13 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
       setup() {
         provideToastService(dialogToast)
         return () => (
-          <PopupHost>
-            <ModalHost service={modal}>
-              <ToastHost service={dialogToast} />
-            </ModalHost>
-          </PopupHost>
+          <DndRoot>
+            <PopupHost>
+              <ModalHost service={modal}>
+                <ToastHost service={dialogToast} />
+              </ModalHost>
+            </PopupHost>
+          </DndRoot>
         )
       },
     })
@@ -153,6 +157,26 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
     app.mount(mountRoot)
 
     let sessionUid: string | undefined
+    let accountRequest: Promise<string | null> | undefined
+
+    function ensureAccount(): Promise<string | null> {
+      if (sessionUid)
+        return Promise.resolve(sessionUid)
+      if (!accountRequest) {
+        accountRequest = magnetService.account().then((uid) => {
+          if (uid)
+            sessionUid = uid
+          return uid
+        }).finally(() => {
+          accountRequest = undefined
+        })
+      }
+      return accountRequest
+    }
+
+    const { runtime, prefs } = createOffsiteFileBrowserRuntime({
+      ensureAccount,
+    })
 
     function createOffsiteLocations() {
       const sharedOffline = shareOfflineDownloadPath({
@@ -182,71 +206,38 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
       return catalog
     }
 
-    async function pickFolder(initialCid: string, confirmText: string): Promise<FolderPickerSelection | null> {
+    async function pickFolder(initialCid: string, confirmText: string): Promise<FileBrowserPathSelection | null> {
       if (!live())
         return null
-      const state = shallowRef<{ selection?: FolderPickerSelection, busy: boolean, error: string }>({
-        busy: true,
-        error: '',
-      })
       const locations = createOffsiteLocations()
-      let chosen: FolderPickerSelection | null = null
-
-      const instance = modal.open({
-        label: '选择保存位置',
-        confirmText,
-        showConfirm: true,
-        showCancel: true,
-        confirmOnEnter: false,
-        closeOnBackdrop: true,
-        size: 'xl',
-        immersive: 'translucent',
-        inset: false,
-        initialFocus: '[data-file-browser-title]',
-        content: () => (
-          <FolderPickerPanel
-            title="选择保存位置"
-            initialCid={initialCid}
-            emptyTitle="没有子文件夹"
-            locations={locations}
-            load={async (cid, offset) => {
-              const reply = await magnetService.browseFolders(cid, offset, sessionUid)
-              if (typeof reply === 'string') {
-                if (reply === 'unknown')
-                  return '目录读取失败，请重试'
-                if (reply === 'directory')
-                  return '目录不可用，请重新选择'
-                return feedback[reply][1]
-              }
-              sessionUid = reply.uid
-              return {
-                path: reply.path,
-                folders: reply.folders,
-                nextOffset: reply.nextOffset,
-              }
-            }}
-            onStateChange={(next) => {
-              state.value = next
-            }}
-          />
-        ),
-        onConfirm: () => {
-          if (!live() || state.value.busy || state.value.error || !state.value.selection)
-            return false
-          chosen = state.value.selection
+      const picked = await openFileBrowserDialog(
+        {
+          intent: 'save',
+          initialCid,
+          title: '选择保存位置',
+          confirmText,
+          emptyTitle: '没有子文件夹',
+          signal,
         },
-      })
+        {
+          modal,
+          runtime,
+          locations,
+          pageSize: prefs.pageSize,
+          loadMode: prefs.loadMode,
+          createNav: ({ defaultCid }) => useStackNav(defaultCid),
+        },
+      ).catch(() => false as const)
 
-      const outcome = await instance.closed.catch(() => null)
-      if (!live() || !outcome || outcome.reason !== 'confirm')
+      if (!live() || !picked || 'fc' in picked)
         return null
-      return chosen
+      return picked
     }
 
-    async function openBatchDownload(initialSelection: FolderPickerSelection): Promise<void> {
+    async function openBatchDownload(initialSelection: FileBrowserPathSelection): Promise<void> {
       if (!live())
         return
-      const directory = ref<FolderPickerSelection>(initialSelection)
+      const directory = ref<FileBrowserPathSelection>(initialSelection)
       const input = ref(raw)
       const busy = ref(false)
       const linkError = ref('')
@@ -301,13 +292,14 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
             reportNotice('error', linkError.value)
             return false
           }
-          if (!sessionUid) {
-            reportNotice('warning', feedback.account[1])
+          const uid = sessionUid ?? await ensureAccount()
+          if (!uid) {
+            reportNotice('warning', feedback.login[1])
             return false
           }
           busy.value = true
           try {
-            const reply = await magnetService.submitBatch(sessionUid, directory.value.cid, urls)
+            const reply = await magnetService.submitBatch(uid, directory.value.cid, urls)
             if (!live())
               return false
             if (typeof reply === 'string') {

@@ -1,8 +1,8 @@
 import type { PropType } from 'vue'
-import type { DriveView } from '@/gallery/useDriveView'
+import type { DriveView } from '@/components/FileViewType/driveViews'
 import { ActionMenu, Button, Tooltip } from '@115master/ui'
 import { computed, defineComponent, shallowRef, watch } from 'vue'
-import { DRIVE_VIEWS } from '@/gallery/useDriveView'
+import { DRIVE_VIEWS } from '@/components/FileViewType/driveViews'
 import { Icon } from '@/icons'
 import { actionIcon } from '@/utils/action'
 

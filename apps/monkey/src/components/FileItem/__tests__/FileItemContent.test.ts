@@ -3,6 +3,7 @@ import type { Share } from '@115master/drive115'
 import { getByRole, queryByRole } from '@testing-library/dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h } from 'vue'
+import { registerFallbackRouter } from '@/app/optionalRouter'
 import { router } from '@/app/router'
 import FileItemContent from '../FileItemContent'
 
@@ -19,6 +20,7 @@ vi.mock('@/app/router', () => ({
     },
   },
 }))
+registerFallbackRouter(router as never)
 
 const apps: ReturnType<typeof createApp>[] = []
 

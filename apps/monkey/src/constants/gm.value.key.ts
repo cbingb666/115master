@@ -4,6 +4,7 @@ const GM_VALUE_KEY = {
   MAGNET_SETTINGS: 'magnet.settings',
   MAGNET_SENT_MAP: 'magnet.sentMap',
   MAGNET_OFFLINE_CHANGED_AT: 'magnet.offlineChangedAt',
+  MAGNET_BROWSER_PREFS: 'magnet.browserPrefs',
 }
 
 export default GM_VALUE_KEY

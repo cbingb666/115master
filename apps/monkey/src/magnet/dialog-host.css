@@ -1,23 +1,52 @@
-/* Closed Shadow DOM 宿主桥接壳：直接复用 @115master/ui 与站内组件共享样式，不维护第二套弹窗 CSS。 */
-@import '@115master/ui/dialog.css';
-@import '../styles/dialog-shared.css';
+/* Closed Shadow DOM 宿主桥接壳：直接原样导入站内完整 UI 与组件样式，不维护第二套弹窗 CSS。 */
+@import '@115master/ui/styles.css';
+@import '../styles/daisy-overrides.css';
+@import '../styles/app.css';
 @import '../components/CloudDownload/CloudDownload.css';
 @import '../components/FilePath/FilePath.css';
+@import '../components/FileItem/appearance.css';
+@import '../components/FileItem/search.css';
+@import '../components/FileItem/gallery.css';
 
-@source '../components/CloudDownload/CloudDownload.tsx';
-@source '../components/CloudDownload/CloudDownloadDestinationCard.tsx';
-@source '../components/FileBroswer/FolderPickerPanel.tsx';
-@source '../components/FileBroswer/locations/FileBrowserLocations.tsx';
-@source '../components/FilePath/FilePath.tsx';
-@source '../components/FilePath/FilePathSummary.tsx';
-@source '../components/LocationCapsule/LocationCapsule.tsx';
-@source '../components/LocationIcon/LocationIcon.tsx';
-@source '../icons/icon.tsx';
+@source '../components/CloudDownload/';
+@source '../components/FileBroswer/';
+@source '../components/FileFeedback/';
+@source '../components/FileIcon/';
+@source '../components/FileInfo/';
+@source '../components/FileItem/';
+@source '../components/FileList/';
+@source '../components/FileNewFolderButton/';
+@source '../components/FilePath/';
+@source '../components/FileRating/';
+@source '../components/FileSortSelector/';
+@source '../components/FileTag/';
+@source '../components/FileViewType/';
+@source '../components/LocationCapsule/';
+@source '../components/LocationIcon/';
+@source '../components/RenameForm/';
+@source '../icons/';
 @source './dialog.tsx';
+@source './fileBrowserAdapter.tsx';
+
+/* 严格 default-src 'self' / style-src 'self' CSP 兼容：消除 data:image SVG 噪声与遮罩。 */
+:host,
+:root,
+[data-theme] {
+  --fx-noise: none;
+}
 
 :host {
   all: initial !important;
   color-scheme: light !important;
   font-size: 16px !important;
   line-height: 1.5 !important;
+}
+
+.loading-spinner {
+  border: 2px solid color-mix(in oklab, currentColor 25%, transparent);
+  border-top-color: currentColor;
+  border-radius: 9999px;
+  background: transparent;
+  mask-image: none;
+  -webkit-mask-image: none;
 }

@@ -12,12 +12,22 @@ interface AllowedEndpoint {
   readonly pathname: string
 }
 
-/** 第三方页面硬编码白名单：仅放行 3 个主机 × 5 条精确路径（其中 4 条只读 GET + 1 条添加离线任务 POST）。 */
+/**
+ * 第三方页面硬编码白名单：仅放行 4 个官方主机 × 12 条精确路径
+ * （覆盖账号校验、原装 FileBrowserDialog 目录浏览/搜索/排序/新建/重命名/移入回收站/文件夹信息、快捷入口、默认与最近保存目录、添加离线任务）。
+ */
 const ALLOWED_ENDPOINTS: readonly AllowedEndpoint[] = Object.freeze([
   { method: 'GET', origin: 'https://my.115.com', pathname: '/' },
   { method: 'GET', origin: 'https://webapi.115.com', pathname: '/files' },
+  { method: 'GET', origin: 'https://aps.115.com', pathname: '/natsort/files.php' },
+  { method: 'GET', origin: 'https://webapi.115.com', pathname: '/files/search' },
   { method: 'GET', origin: 'https://webapi.115.com', pathname: '/category/shortcut' },
+  { method: 'GET', origin: 'https://webapi.115.com', pathname: '/category/get' },
   { method: 'GET', origin: 'https://webapi.115.com', pathname: '/offine/downpath' },
+  { method: 'POST', origin: 'https://webapi.115.com', pathname: '/files/add' },
+  { method: 'POST', origin: 'https://webapi.115.com', pathname: '/files/order' },
+  { method: 'POST', origin: 'https://webapi.115.com', pathname: '/files/batch_rename' },
+  { method: 'POST', origin: 'https://webapi.115.com', pathname: '/rb/delete' },
   { method: 'POST', origin: 'https://clouddownload.115.com', pathname: '/web/' },
 ])
 

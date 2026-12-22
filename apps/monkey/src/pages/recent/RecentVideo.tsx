@@ -19,6 +19,7 @@ import GalleryRow from '@/components/FileItem/GalleryRow'
 import { useFileItemVideoCover, useFileItemVideoPreview } from '@/components/FileItem/useFileItemVideo'
 import { I, Icon } from '@/icons'
 import { normalizeFileScore } from '@/utils/fileScore'
+import '@/components/FileItem/inAppMediaRuntime'
 
 export const blockedReason = {
   trash: '已移入回收站',

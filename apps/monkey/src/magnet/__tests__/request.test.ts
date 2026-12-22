@@ -28,6 +28,10 @@ describe('magnet whitelisted direct requestor', () => {
     await expect(req.get('https://115.com/web/lixian/')).rejects.toThrow('非白名单')
     await expect(req.get('https://webapi.115.com/user/info')).rejects.toThrow('非白名单')
     await expect(req.post('https://webapi.115.com/files', { data: {} })).rejects.toThrow('非白名单')
+    await expect(req.post('https://webapi.115.com/files/search', { data: {} })).rejects.toThrow('非白名单')
+    await expect(req.get('https://webapi.115.com/files/add')).rejects.toThrow('非白名单')
+    await expect(req.get('https://webapi.115.com/rb/delete')).rejects.toThrow('非白名单')
+    await expect(req.post('https://webapi.115.com/rb/clean', { data: {} })).rejects.toThrow('非白名单')
     await expect(req.post('https://webapi.115.com/category/shortcut', { data: {} })).rejects.toThrow('非白名单')
     await expect(req.get('https://clouddownload.115.com/web/')).rejects.toThrow('非白名单')
     await expect(req.get('https://my.115.com/?ct=ajax&ac=other')).rejects.toThrow('非白名单')
@@ -37,7 +41,7 @@ describe('magnet whitelisted direct requestor', () => {
     expect(gmMocks.xhr).not.toHaveBeenCalled()
   })
 
-  it('allows all 5 whitelisted endpoints and forces 115 Origin/Referer headers', async () => {
+  it('allows all 12 whitelisted endpoints and forces 115 Origin/Referer headers', async () => {
     gmMocks.xhr.mockImplementation((details: { onload: (res: unknown) => void, url: string }) => {
       details.onload({
         status: 200,
@@ -54,13 +58,20 @@ describe('magnet whitelisted direct requestor', () => {
       headers: { Origin: 'https://leaked-third-party.test', Referer: 'https://leaked-third-party.test/secret' },
     })
     await req.get('https://webapi.115.com/files', { params: { cid: '0' } })
+    await req.get('https://aps.115.com/natsort/files.php', { params: { cid: '0' } })
+    await req.get('https://webapi.115.com/files/search', { params: { search_value: '电影' } })
     await req.get('https://webapi.115.com/category/shortcut', { params: { offset: 0, limit: 115 } })
+    await req.get('https://webapi.115.com/category/get', { params: { aid: 1, cid: '301' } })
     await req.get('https://webapi.115.com/offine/downpath', { params: { limit: 1150 } })
+    await req.post('https://webapi.115.com/files/add', { data: { pid: '0', cname: '新建目录' } })
+    await req.post('https://webapi.115.com/files/order', { data: { file_id: '0', user_order: 'file_name', user_asc: 1, fc_mix: 0 } })
+    await req.post('https://webapi.115.com/files/batch_rename', { data: { 'files_new_name[301]': '新名称' } })
+    await req.post('https://webapi.115.com/rb/delete', { data: { 'pid': '0', 'fid[0]': '301' } })
     await req.post('https://clouddownload.115.com/web/', {
       data: { 'url[0]': 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567', 'wp_path_id': '0', 'ac': 'add_task_urls' },
     })
 
-    expect(gmMocks.xhr).toHaveBeenCalledTimes(5)
+    expect(gmMocks.xhr).toHaveBeenCalledTimes(12)
     for (const [details] of gmMocks.xhr.mock.calls) {
       expect(Object.getPrototypeOf(details)).toBeNull()
       expect(Object.getPrototypeOf(details.headers)).toBeNull()
@@ -70,7 +81,7 @@ describe('magnet whitelisted direct requestor', () => {
       expect(details.headers.Referer).toBe('https://115.com/')
     }
 
-    const postDetails = gmMocks.xhr.mock.calls[4]![0]
+    const postDetails = gmMocks.xhr.mock.calls[11]![0]
     expect(typeof postDetails.data).toBe('string')
     expect(postDetails.data).toBe(
       'url%5B0%5D=magnet%3A%3Fxt%3Durn%3Abtih%3A0123456789abcdef0123456789abcdef01234567&wp_path_id=0&ac=add_task_urls',

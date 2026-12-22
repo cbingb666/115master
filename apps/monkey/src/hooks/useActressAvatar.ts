@@ -1,13 +1,16 @@
 import type { MaybeRefOrGetter } from 'vue'
 import { shallowRef, toValue, watch } from 'vue'
-import { actressFaceDB } from '@/adapters/movieSource'
+import { useFileBrowserRuntime } from '@/components/FileBroswer/runtime'
 import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { appLogger } from '@/utils/logger'
 
 /** 复用文件项的头像库；关闭偏好或切换名称时清空旧头像，仅接收最新一次查询结果。 */
 export function useActressAvatar(name: MaybeRefOrGetter<string | undefined>) {
-  const { showDriveActressAvatar } = useBrowsingPreferences()
   const state = shallowRef<string | undefined>(undefined)
+  if (useFileBrowserRuntime()?.offsite)
+    return state
+
+  const { showDriveActressAvatar } = useBrowsingPreferences()
 
   watch(
     [() => showDriveActressAvatar.value, () => toValue(name)?.trim()],
@@ -21,6 +24,7 @@ export function useActressAvatar(name: MaybeRefOrGetter<string | undefined>) {
         return
 
       try {
+        const { actressFaceDB } = await import('@/adapters/movieSource/actress')
         await actressFaceDB.init()
         if (!active)
           return
@@ -41,8 +45,11 @@ export function useActressAvatar(name: MaybeRefOrGetter<string | undefined>) {
 
 /** 列表按名称批量查询；关闭偏好时清空并跳过查询，启用时保留已有头像直至新结果返回。 */
 export function useActressAvatars(names: MaybeRefOrGetter<readonly string[]>) {
-  const { showDriveActressAvatar } = useBrowsingPreferences()
   const state = shallowRef<Record<string, string | undefined>>(Object.create(null))
+  if (useFileBrowserRuntime()?.offsite)
+    return state
+
+  const { showDriveActressAvatar } = useBrowsingPreferences()
 
   watch(
     [
@@ -60,6 +67,7 @@ export function useActressAvatars(names: MaybeRefOrGetter<readonly string[]>) {
         active = false
       })
       try {
+        const { actressFaceDB } = await import('@/adapters/movieSource/actress')
         await actressFaceDB.init()
         if (!active)
           return

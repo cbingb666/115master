@@ -2,6 +2,7 @@
 import { retiredMagnetPage } from './pages/magnet'
 import '@115master/shared/115polyfills'
 import './styles/layers.css'
+import './components/FileItem/inAppMediaRuntime'
 
 import globToRegex from 'glob-to-regexp'
 import { createMasterApp } from './app/index'

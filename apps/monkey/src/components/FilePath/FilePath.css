@@ -1,4 +1,4 @@
-@reference '@115master/ui/dialog.css';
+@reference '@115master/ui/styles.css';
 
 .app-file-path-origin--hidden {
   opacity: 0;

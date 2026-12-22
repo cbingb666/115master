@@ -54,6 +54,10 @@ vi.mock('@/app/modal', () => ({
   useAppModal: () => ({ confirm: mocks.confirm }),
 }))
 
+vi.mock('@/app/modalContext', () => ({
+  useAppModal: () => ({ confirm: mocks.confirm }),
+}))
+
 vi.mock('@/hooks/useDriveAction/useCloudDownloadAction', () => ({
   useCloudDownloadAction: () => ({ cloudDownload: mocks.cloudDownload }),
 }))

@@ -6,7 +6,6 @@ import { showLogin } from '@/app/login'
 import { appLogger } from '@/utils/logger'
 import { GMRequest } from '@/utils/request/gmRequest'
 
-const fetchRequest = new FetchRequest()
 let captchaApi: Parameters<typeof showCaptcha>[0] | undefined
 
 export function handleDrive115Error(result: Core.ErrorResult) {
@@ -25,14 +24,27 @@ export function handleDrive115Error(result: Core.ErrorResult) {
   }
 }
 
-const instance = new Drive115({
-  fetchRequest,
-  proApiRequest: new GMRequest(),
-  logger: appLogger,
-  crypto115: new Crypto115(),
-  onError: handleDrive115Error,
+let instance: Drive115 | undefined
+
+function getDrive115(): Drive115 {
+  if (!instance) {
+    instance = new Drive115({
+      fetchRequest: new FetchRequest(),
+      proApiRequest: new GMRequest(),
+      logger: appLogger,
+      crypto115: new Crypto115(),
+      onError: handleDrive115Error,
+    })
+    captchaApi = instance.auth
+  }
+  return instance
+}
+
+/** 延迟初始化站内 Drive115 客户端，确保即使被共享 chunk 引用也不会在站外页面实例化。 */
+export const drive115 = new Proxy({} as Drive115, {
+  get(_target, prop) {
+    const client = getDrive115()
+    const value = Reflect.get(client, prop, client)
+    return typeof value === 'function' ? value.bind(client) : value
+  },
 })
-
-captchaApi = instance.auth
-
-export const drive115 = instance

@@ -1,6 +1,7 @@
 import type { LocationQuery, RouteLocationNormalized, RouterScrollBehavior } from 'vue-router'
 import globToRegex from 'glob-to-regexp'
 import { createMemoryHistory, createRouter, createWebHashHistory } from 'vue-router'
+import { registerFallbackRouter } from '@/app/optionalRouter'
 import { routes } from '@/app/routes'
 import { MASTER_BASE_URL } from '@/constants'
 import ROUTE_MATCH from '@/constants/route.match'
@@ -62,3 +63,5 @@ export const router = createRouter({
   routes,
   scrollBehavior: usesMemoryHistory ? undefined : scrollBehavior,
 })
+
+registerFallbackRouter(router)

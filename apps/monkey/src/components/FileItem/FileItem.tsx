@@ -6,17 +6,12 @@ import type { FileItemThumbnailParts } from './FileItemThumbnail'
 import type { GalleryRowData } from './gallery'
 import { Button, FileName } from '@115master/ui'
 import { unrefElement } from '@vueuse/core'
-import { computed, defineComponent, inject, shallowRef, watch, watchPostEffect } from 'vue'
-import { routerKey } from 'vue-router'
-import { router as applicationRouter } from '@/app/router'
+import { computed, defineComponent, h, shallowRef, watch, watchPostEffect } from 'vue'
+import { useOptionalRouter } from '@/app/optionalRouter'
 import FilePathSummary from '@/components/FilePath/FilePathSummary'
 import { ALL_FILES_LABEL } from '@/constants'
-import { useActressAvatar } from '@/hooks/useActressAvatar'
-import { isVideoCoverNotTranscodedError } from '@/hooks/useVideoCover'
 import { I, Icon } from '@/icons'
-import { prepareVideoIntent } from '@/pages/video/data/videoOpenIntent'
-import { openVideoFromPreview } from '@/pages/video/data/videoPreviewHandoff'
-import { isUntranscodedVideo } from '@/transcode'
+import { isUntranscodedVideo } from '@/transcode/videoState'
 import { getFilesItemId, getFilesItemParent, isNfoFile } from '@/utils/filesItem'
 import { FileDndSource, FileDndTarget } from '../FileDnd'
 import { Link } from '../Link'
@@ -24,9 +19,9 @@ import { appearance, cardMoreButtonHover, useFileItemHover } from './appearance'
 import FileItemCheckbox from './FileItemCheckbox'
 import FileItemContent from './FileItemContent'
 import FileItemThumbnail from './FileItemThumbnail'
-import FileItemVideoPreview from './FileItemVideoPreview'
 import FileVideoProgress from './FileVideoProgress'
 import GalleryRow from './GalleryRow'
+import { getFileItemMediaRuntime } from './mediaRuntime'
 import { useFileItem } from './useFileItem'
 import { useFileItemVideoPreview } from './useFileItemVideo'
 import './search.css'
@@ -146,7 +141,8 @@ const FileItem = defineComponent({
     },
   },
   setup: (props, { slots, attrs }) => {
-    const router = inject(routerKey, applicationRouter)
+    const router = useOptionalRouter()
+    const media = getFileItemMediaRuntime()
     const {
       itemRef,
       inViewport,
@@ -164,7 +160,7 @@ const FileItem = defineComponent({
       onPreview: props.onPreview,
       onOpenVideo: (item) => {
         if (props.viewType !== 'gallery' && props.videoPreview !== undefined)
-          prepareVideoIntent(item, 'open')
+          media?.prepareVideoIntent(item, 'open')
       },
       onNfoPreview: props.onNfoPreview,
       onSubtitlePreview: props.onSubtitlePreview,
@@ -174,7 +170,8 @@ const FileItem = defineComponent({
     const locationPath = computed(() => props.location?.path || (parent.value === '0' ? ALL_FILES_LABEL : undefined))
     const location = computed(() => locationPath.value ?? (parent.value ? '所在文件夹' : '所在目录未知'))
     const locationSegments = computed(() => location.value.split(' / '))
-    const avatar = useActressAvatar(() => props.search && inViewport.value && parent.value && parent.value !== '0' ? props.location?.name : undefined)
+    const emptyAvatar = shallowRef<string | undefined>(undefined)
+    const avatar = media?.useActressAvatar(() => props.search && inViewport.value && parent.value && parent.value !== '0' ? props.location?.name : undefined) ?? emptyAvatar
     const failed = shallowRef<string>()
     const buttonAction = computed(() => !props.pathSelect && (
       (!!props.onNfoPreview && isNfoFile(props.data)) || (props.viewType === 'gallery' && !link.value)
@@ -234,9 +231,9 @@ const FileItem = defineComponent({
       if (!props.selectMode && !props.pathSelect && event.button === 0
         && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
         const playback = preview.value?.takePlayback()
-        if (playback) {
+        if (playback && router && media) {
           event.preventDefault()
-          void openVideoFromPreview(router, playback)
+          void media.openVideoFromPreview(router, playback)
           return
         }
       }
@@ -272,7 +269,7 @@ const FileItem = defineComponent({
       if (
         !props.selectMode
         && props.onAccelerate
-        && (isUntranscodedVideo(props.data) || isVideoCoverNotTranscodedError(videoCoverProps.value.videoCoverError))
+        && (isUntranscodedVideo(props.data) || (media?.isVideoCoverNotTranscodedError(videoCoverProps.value.videoCoverError) ?? false))
       ) {
         return (
           <button
@@ -351,7 +348,7 @@ const FileItem = defineComponent({
                 class="file-search-location ui-text-muted hover:text-primary focus-visible:text-primary active:text-primary min-w-0 justify-start gap-1.5 px-0 text-xs font-normal no-underline underline-offset-2 hover:underline"
                 onClick={(event: MouseEvent) => {
                   event.stopPropagation()
-                  void router.push(parent.value === '0' ? '/drive' : `/drive/${parent.value}`)
+                  void router?.push(parent.value === '0' ? '/drive' : `/drive/${parent.value}`)
                 }}
               >
                 {avatar.value && avatar.value !== failed.value && (
@@ -427,21 +424,17 @@ const FileItem = defineComponent({
               cover,
               isVideo.value && !props.pathSelect && <FileVideoProgress seconds={props.data.current_time} duration={props.data.play_long} />,
             ]
-            if (!previewProps.value)
+            if (!previewProps.value || !media)
               return <span {...coverAttrs}>{content()}</span>
 
-            return (
-              <FileItemVideoPreview
-                {...coverAttrs}
-                ref={preview}
-                {...previewProps.value}
-                gallery={props.viewType === 'gallery'}
-                fileId={props.viewType === 'gallery' ? getFilesItemId(props.data) : undefined}
-                onPreviewChange={props.gallery?.onPreviewChange}
-              >
-                {{ default: content }}
-              </FileItemVideoPreview>
-            )
+            return h(media.FileItemVideoPreview, {
+              ...coverAttrs,
+              ref: preview,
+              ...previewProps.value,
+              gallery: props.viewType === 'gallery',
+              fileId: props.viewType === 'gallery' ? getFilesItemId(props.data) : undefined,
+              onPreviewChange: props.gallery?.onPreviewChange,
+            }, { default: content })
           } }}
         </FileDndSource>
       )

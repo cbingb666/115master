@@ -16,14 +16,21 @@ function createPreference<K extends BrowsingPreferenceKey | 'imageClickZoom'>(ke
   })
 }
 
-const preferences = {
-  showOfficialMoviePreview: createPreference('showOfficialMoviePreview'),
-  showOfficialActressAvatar: createPreference('showOfficialActressAvatar'),
-  showDriveActressAvatar: createPreference('showDriveActressAvatar'),
-  showPlayerMovieInfo: createPreference('showPlayerMovieInfo'),
-  imageClickZoom: createPreference('imageClickZoom'),
-}
+let preferences: {
+  showOfficialMoviePreview: ReturnType<typeof createPreference<'showOfficialMoviePreview'>>
+  showOfficialActressAvatar: ReturnType<typeof createPreference<'showOfficialActressAvatar'>>
+  showDriveActressAvatar: ReturnType<typeof createPreference<'showDriveActressAvatar'>>
+  showPlayerMovieInfo: ReturnType<typeof createPreference<'showPlayerMovieInfo'>>
+  imageClickZoom: ReturnType<typeof createPreference<'imageClickZoom'>>
+} | undefined
 
 export function useBrowsingPreferences() {
+  preferences ??= {
+    showOfficialMoviePreview: createPreference('showOfficialMoviePreview'),
+    showOfficialActressAvatar: createPreference('showOfficialActressAvatar'),
+    showDriveActressAvatar: createPreference('showDriveActressAvatar'),
+    showPlayerMovieInfo: createPreference('showPlayerMovieInfo'),
+    imageClickZoom: createPreference('imageClickZoom'),
+  }
   return preferences
 }

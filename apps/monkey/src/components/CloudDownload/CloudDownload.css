@@ -1,4 +1,4 @@
-@reference '@115master/ui/dialog.css';
+@reference '@115master/ui/styles.css';
 
 @layer utilities {
   .ui-dialog__content:has(> .app-cloud-download) {

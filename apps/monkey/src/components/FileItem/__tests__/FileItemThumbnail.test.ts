@@ -5,12 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { clearFileImagePreviewUrls } from '@/utils/cache/fileImagePreviewUrls'
 import FileItemThumbnail from '../FileItemThumbnail'
+import '../inAppMediaRuntime'
 
 const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
 }))
 
-vi.mock('@/app/modal', () => ({
+vi.mock('@/app/modalContext', () => ({
   useAppModal: () => ({ confirm: mocks.confirm }),
 }))
 

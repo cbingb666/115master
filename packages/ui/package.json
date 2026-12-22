@@ -24,7 +24,6 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./dialog.css": "./dist/styles/dialog.css",
     "./toast.css": "./dist/styles/toast.css",
     "./styles.css": "./dist/styles/index.css"
   },

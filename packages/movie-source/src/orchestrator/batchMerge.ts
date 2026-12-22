@@ -6,7 +6,7 @@ import type { ScrapePriority, SourceRateLimiterPool } from './sourcePool.ts'
 import { identifyMedia } from '@115master/movie-code'
 import { identifyStrictMovieCode } from '../identify/index.ts'
 import { isScraperError } from '../model/errors.ts'
-import { getMovieTmdbIds } from '../model/nfo.ts'
+import { DEFAULT_PORTRAIT_LIMIT, getMovieTmdbIds } from '../model/nfo.ts'
 import { filterAllowedAssetUrl, filterTrustedImageOriginUrl, normalizeArtworkId } from '../providers/shared.ts'
 import {
   getMovieSourceMeta,
@@ -16,7 +16,7 @@ import {
 import { DEFAULT_HARD_DEADLINE_MS, DEFAULT_HEDGE_DELAY_MS, runHedgedCandidates } from './hedged.ts'
 import { mergeNfoMovie } from './merge.ts'
 
-export const DEFAULT_PORTRAIT_LIMIT = 3
+export { DEFAULT_PORTRAIT_LIMIT }
 export const DEFAULT_LOCAL_NFO_WINDOW_MS = 600
 
 export type BatchMergeQuery = string | TmdbQuery | MediaLookupQuery
