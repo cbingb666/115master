@@ -26,6 +26,9 @@ const PROPFIND_BODY = `<?xml version="1.0" encoding="utf-8"?>
 </d:propfind>`
 
 const HTTP_STATUS_OK_RE = /\s200(?:\s|$)/
+const DEFAULT_MAX_REDIRECTS = 5
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+const SAFE_CROSS_ORIGIN_PROTOCOL_HEADERS = new Set(['range', 'depth', 'content-type', 'accept'])
 
 export interface WebDavCommonOptions {
   baseUrl: string
@@ -35,6 +38,8 @@ export interface WebDavCommonOptions {
   headers?: HeadersInit
   username?: string
   password?: string
+  /** 最大允许的 HTTP 重定向跳数，默认 `5`。 */
+  maxRedirects?: number
 }
 
 export interface WebDavFileSourceOptions extends WebDavCommonOptions {
@@ -116,17 +121,126 @@ function buildRequestUrl(endpoint: ParsedDavEndpoint, relativeCanonicalPath: str
   return `${endpoint.origin}${finalPath}`
 }
 
-function createRequestHeaders(options: WebDavCommonOptions, extra?: Record<string, string>): Headers {
+function createHopHeaders(
+  options: WebDavCommonOptions,
+  protocolHeaders: Readonly<Record<string, string>> | undefined,
+  includeTrustedHeaders: boolean,
+): Headers {
+  if (!includeTrustedHeaders) {
+    const safeHeaders = new Headers()
+    if (protocolHeaders) {
+      for (const [key, value] of Object.entries(protocolHeaders)) {
+        if (SAFE_CROSS_ORIGIN_PROTOCOL_HEADERS.has(key.toLowerCase()))
+          safeHeaders.set(key, value)
+      }
+    }
+    return safeHeaders
+  }
+
   const headers = new Headers(options.headers)
   if ((options.username !== undefined || options.password !== undefined) && !headers.has('authorization')) {
     const token = Buffer.from(`${options.username ?? ''}:${options.password ?? ''}`, 'utf8').toString('base64')
     headers.set('authorization', `Basic ${token}`)
   }
-  if (extra) {
-    for (const [key, value] of Object.entries(extra))
+  if (protocolHeaders) {
+    for (const [key, value] of Object.entries(protocolHeaders))
       headers.set(key, value)
   }
   return headers
+}
+
+interface SafeRedirectFetchRequest {
+  url: string
+  method: string
+  protocolHeaders?: Readonly<Record<string, string>>
+  body?: string
+  signal: AbortSignal
+}
+
+/**
+ * 显式可控的 WebDAV 重定向请求助手（`redirect: 'manual'`）：
+ * - 同源跳转保留认证头与用户自定义头
+ * - 一旦发生跨源跳转，永久标记已离开初始授信源，后续所有跳（含跳回初始源）均严格剥离认证头、Cookie 与全部用户自定义头
+ * - 拒绝非 `http:`/`https:` 协议跳转、重定向环路与超过 `maxRedirects` 的跳转
+ */
+async function fetchWithSafeRedirects(
+  fetchImpl: typeof globalThis.fetch,
+  options: WebDavCommonOptions,
+  request: SafeRedirectFetchRequest,
+): Promise<Response> {
+  const maxRedirects = options.maxRedirects === undefined
+    ? DEFAULT_MAX_REDIRECTS
+    : Math.max(0, Math.floor(options.maxRedirects))
+
+  let currentUrl = new URL(request.url)
+  let currentMethod = request.method
+  let currentBody = request.body
+  let currentProtocolHeaders: Record<string, string> | undefined = request.protocolHeaders
+    ? { ...request.protocolHeaders }
+    : undefined
+  let leftTrustedOrigin = false
+  let redirects = 0
+  const visited = new Set<string>([`${currentMethod} ${currentUrl.href}`])
+
+  while (true) {
+    request.signal.throwIfAborted()
+
+    const response = await fetchImpl(currentUrl.href, {
+      method: currentMethod,
+      headers: createHopHeaders(options, currentProtocolHeaders, !leftTrustedOrigin),
+      ...(currentBody !== undefined ? { body: currentBody } : {}),
+      redirect: 'manual',
+      signal: request.signal,
+    })
+
+    if (!REDIRECT_STATUSES.has(response.status))
+      return response
+
+    const location = response.headers.get('location')?.trim()
+    if (!location)
+      return response
+
+    await response.body?.cancel().catch(() => {})
+
+    if (redirects >= maxRedirects)
+      throw new Error(`WebDAV redirect limit exceeded (max ${maxRedirects}).`)
+
+    let nextUrl: URL
+    try {
+      nextUrl = new URL(location, currentUrl)
+    }
+    catch {
+      throw new Error('WebDAV redirect failed: invalid Location header.')
+    }
+
+    if (nextUrl.protocol !== 'http:' && nextUrl.protocol !== 'https:')
+      throw new Error(`WebDAV redirect blocked: unsupported protocol "${nextUrl.protocol}".`)
+
+    if (nextUrl.origin !== currentUrl.origin)
+      leftTrustedOrigin = true
+
+    if (response.status === 303 && currentMethod !== 'GET' && currentMethod !== 'HEAD') {
+      currentMethod = 'GET'
+      currentBody = undefined
+      if (currentProtocolHeaders) {
+        const nextHeaders: Record<string, string> = {}
+        for (const [key, value] of Object.entries(currentProtocolHeaders)) {
+          const lower = key.toLowerCase()
+          if (lower !== 'content-type' && lower !== 'depth')
+            nextHeaders[key] = value
+        }
+        currentProtocolHeaders = nextHeaders
+      }
+    }
+
+    const visitKey = `${currentMethod} ${nextUrl.href}`
+    if (visited.has(visitKey))
+      throw new Error('WebDAV redirect loop detected.')
+    visited.add(visitKey)
+
+    currentUrl = nextUrl
+    redirects += 1
+  }
 }
 
 function localTagName(element: Element): string {
@@ -333,12 +447,13 @@ export function createWebDavFileSource(options: WebDavFileSourceOptions): FileSo
       knownDirectories.add(currentDir)
 
       const url = buildRequestUrl(endpoint, currentDir, true)
-      const response = await fetchImpl(url, {
+      const response = await fetchWithSafeRedirects(fetchImpl, options, {
+        url,
         method: 'PROPFIND',
-        headers: createRequestHeaders(options, {
+        protocolHeaders: {
           'Depth': '1',
           'Content-Type': 'application/xml; charset=utf-8',
-        }),
+        },
         body: PROPFIND_BODY,
         signal: req.signal,
       })
@@ -440,9 +555,9 @@ export function createWebDavCapabilities(options: WebDavCapabilitiesOptions): Fi
       async readBytes(entry, maxBytes, signal) {
         signal.throwIfAborted()
         const url = resolveEntryUrl(entry)
-        const response = await fetchImpl(url, {
+        const response = await fetchWithSafeRedirects(fetchImpl, options, {
+          url,
           method: 'GET',
-          headers: createRequestHeaders(options),
           signal,
         })
         if (response.status === 404 || response.status === 410) {
@@ -469,9 +584,10 @@ export function createWebDavCapabilities(options: WebDavCapabilitiesOptions): Fi
           return await computeHttpRangeOshash(
             entry.sizeBytes,
             async (request, activeSignal) => {
-              const response = await fetchImpl(url, {
+              const response = await fetchWithSafeRedirects(fetchImpl, options, {
+                url,
                 method: 'GET',
-                headers: createRequestHeaders(options, { Range: request.range }),
+                protocolHeaders: { Range: request.range },
                 signal: activeSignal,
               })
               const expectedContentRange = `bytes ${request.offset}-${request.end}/${entry.sizeBytes}`
