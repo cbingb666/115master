@@ -188,7 +188,7 @@ export default defineComponent({
             label="默认保存位置"
             htmlFor={false}
             description={folderLabel.value}
-            class="[&_.ui-field-row__description]:wrap-anywhere [&>.ui-field-row__main]:flex-wrap [&>.ui-field-row__main]:gap-y-2"
+            class="wrap-anywhere [&>div]:flex-wrap [&>div]:gap-y-2"
           >
             {() => (
               <div class="flex flex-wrap items-center gap-2">
