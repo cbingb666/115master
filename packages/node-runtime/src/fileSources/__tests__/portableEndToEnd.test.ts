@@ -335,7 +335,7 @@ describe('portable Node runtime end-to-end verification (PR-5)', () => {
     )
     expect(new TextDecoder().decode(bounded!)).toBe('012345')
 
-    // Reject path traversal outside rootDir.
+    /** Reject path traversal outside rootDir and intermediate symlink directories. */
     await expect(
       caps.sidecar!.readBytes(
         {
@@ -354,6 +354,46 @@ describe('portable Node runtime end-to-end verification (PR-5)', () => {
         new AbortController().signal,
       ),
     ).rejects.toThrow(/escapes root/i)
+
+    await symlink(outsideDir, join(rootDir, 'outside-dir-link'))
+    await expect(
+      caps.sidecar!.readBytes(
+        {
+          uid: createFileUid(sourceId, 'escape-parent'),
+          sourceId,
+          nativeId: 'escape-parent',
+          parentNativeId: null,
+          name: 'secret.txt',
+          path: 'outside-dir-link/secret.txt',
+          kind: 'nfo',
+          sizeBytes: 10,
+          modifiedAtMs: 0,
+          scanEpoch: 1,
+        },
+        1024,
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow(/escapes root/i)
+
+    await symlink(join(rootDir, 'Show Name'), join(rootDir, 'inside-dir-link'))
+    await expect(
+      caps.sidecar!.readBytes(
+        {
+          uid: createFileUid(sourceId, 'inside-parent-link'),
+          sourceId,
+          nativeId: 'inside-parent-link',
+          parentNativeId: null,
+          name: 'S01E01.nfo',
+          path: 'inside-dir-link/Season 1/S01E01.nfo',
+          kind: 'nfo',
+          sizeBytes: 16,
+          modifiedAtMs: 0,
+          scanEpoch: 1,
+        },
+        1024,
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow(/symbolic link/i)
 
     /** 100MB sparse local file OSHASH benchmark: reads only 64KB head + 64KB tail (<= 20ms). */
     const largePath = join(rootDir, 'Sparse.100MB.mkv')
@@ -480,6 +520,31 @@ describe('portable Node runtime end-to-end verification (PR-5)', () => {
       new AbortController().signal,
     )
     expect(hashFallback).toBeNull()
+
+    /** Server returns 206 with null body -> graceful null instead of throwing. */
+    const nullBodyCaps = createWebDavCapabilities({
+      baseUrl: dav.baseUrl,
+      fetch: async () => new Response(null, {
+        status: 206,
+        headers: { 'Content-Range': `bytes 0-65535/${videoBytes.byteLength}` },
+      }),
+    })
+    const nullBodyHash = await nullBodyCaps.oshash!.computeOshash(
+      {
+        uid: createFileUid(sourceId, '/影视 库/沙丘 2024.mkv'),
+        sourceId,
+        nativeId: '/影视 库/沙丘 2024.mkv',
+        parentNativeId: '/影视 库',
+        name: '沙丘 2024.mkv',
+        path: '/影视 库/沙丘 2024.mkv',
+        kind: 'video',
+        sizeBytes: videoBytes.byteLength,
+        modifiedAtMs: Date.now(),
+        scanEpoch: 1,
+      },
+      new AbortController().signal,
+    )
+    expect(nullBodyHash).toBeNull()
   })
 
   it('path 1 (file-index only): indexes LocalFS + WebDAV into standalone file-index.sqlite without scraper or media-library', async () => {

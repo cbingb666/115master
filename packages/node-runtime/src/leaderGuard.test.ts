@@ -255,4 +255,175 @@ describe('createFileLockLeaderGuard', () => {
       childB?.kill()
     }
   })
+
+  it('prevents dual-leader TOCTOU across 10 rounds of dual-process concurrent dead-lock recovery', async () => {
+    const dir = await makeTempDir()
+    const guardModuleUrl = pathToFileURL(join(import.meta.dirname, 'leaderGuard.ts')).href
+
+    /** Spawn a guaranteed dead PID for pre-seeding stale locks. */
+    const deadChild = spawn(process.execPath, ['-e', 'process.exit(0)'])
+    const deadPid = deadChild.pid!
+    await new Promise<void>((resolve, reject) => {
+      deadChild.once('exit', () => resolve())
+      deadChild.once('error', reject)
+    })
+
+    const racerScript = `
+      import { readFile } from 'node:fs/promises';
+      import { join } from 'node:path';
+      import { createFileLockLeaderGuard } from ${JSON.stringify(guardModuleUrl)};
+
+      const label = process.argv[1];
+      let buf = '';
+      process.stdin.setEncoding('utf8');
+      process.stdin.on('data', (chunk) => {
+        buf += chunk;
+        let idx;
+        while ((idx = buf.indexOf('\\n')) >= 0) {
+          const line = buf.slice(0, idx).trim();
+          buf = buf.slice(idx + 1);
+          if (!line) continue;
+          if (line === 'QUIT') {
+            process.exit(0);
+          }
+          const [cmd, roundStr, lockPath] = line.split(' ');
+          if (cmd === 'ROUND') {
+            const guard = createFileLockLeaderGuard({ lockPath, staleMs: 60_000, retryIntervalMs: 2 });
+            const controller = new AbortController();
+            let releaseFn;
+            releaseFn = guard.acquireLeader('race-' + roundStr, controller.signal, async (leaderSignal) => {
+              process.stdout.write('ACQUIRED ' + roundStr + ' ' + label + ' ' + process.pid + '\\n');
+              await new Promise(r => setTimeout(r, 20));
+              let ownerPid = -1;
+              try {
+                const meta = JSON.parse(await readFile(join(lockPath, 'owner.json'), 'utf8'));
+                ownerPid = meta.pid;
+              } catch {}
+              const ok = !leaderSignal.aborted && ownerPid === process.pid;
+              releaseFn();
+              process.stdout.write('RELEASED ' + roundStr + ' ' + label + ' ' + (ok ? 'OK' : 'CORRUPT:' + ownerPid) + '\\n');
+            });
+          }
+        }
+      });
+    `
+
+    const procA = spawn(process.execPath, ['--input-type=module', '-e', racerScript, 'A'], {
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+    const procB = spawn(process.execPath, ['--input-type=module', '-e', racerScript, 'B'], {
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+
+    const roundEvents = new Map<number, string[]>()
+    const roundResolvers = new Map<number, () => void>()
+
+    const attachReader = (child: ReturnType<typeof spawn>) => {
+      let lineBuf = ''
+      child.stdout?.on('data', (chunk: Buffer) => {
+        lineBuf += chunk.toString('utf8')
+        let nl = lineBuf.indexOf('\n')
+        while (nl >= 0) {
+          const line = lineBuf.slice(0, nl).trim()
+          lineBuf = lineBuf.slice(nl + 1)
+          if (line) {
+            const parts = line.split(' ')
+            const round = Number(parts[1])
+            const list = roundEvents.get(round) ?? []
+            list.push(line)
+            roundEvents.set(round, list)
+            if (list.length === 4)
+              roundResolvers.get(round)?.()
+          }
+          nl = lineBuf.indexOf('\n')
+        }
+      })
+    }
+
+    attachReader(procA)
+    attachReader(procB)
+
+    const rounds = 10
+    try {
+      for (let r = 0; r < rounds; r += 1) {
+        const lockPath = join(dir, `race-${r}.lock`)
+        await mkdir(lockPath, { recursive: true })
+        await writeFile(join(lockPath, 'owner.json'), JSON.stringify({
+          pid: deadPid,
+          ownerId: `${deadPid}-stale-${r}`,
+          lockKey: `race-${r}`,
+          acquiredAtMs: Date.now() - 10_000,
+          heartbeatAtMs: Date.now() - 10_000,
+        }))
+
+        const done = new Promise<void>((resolve) => {
+          roundResolvers.set(r, resolve)
+        })
+
+        /** Trigger both OS processes on the same tick to contend for stale lock recovery. */
+        const cmd = `ROUND ${r} ${lockPath}\n`
+        procA.stdin?.write(cmd)
+        procB.stdin?.write(cmd)
+        await done
+
+        const events = roundEvents.get(r) ?? []
+        expect(events).toHaveLength(4)
+
+        /** Verify strict mutual exclusion: active count never exceeds 1 and ownership stays intact. */
+        let active = 0
+        for (const ev of events) {
+          if (ev.startsWith('ACQUIRED ')) {
+            active += 1
+            expect(active).toBe(1)
+          }
+          else if (ev.startsWith('RELEASED ')) {
+            expect(ev.endsWith(' OK')).toBe(true)
+            active -= 1
+            expect(active).toBe(0)
+          }
+        }
+        expect(active).toBe(0)
+      }
+    }
+    finally {
+      procA.stdin?.write('QUIT\n')
+      procB.stdin?.write('QUIT\n')
+      procA.kill()
+      procB.kill()
+    }
+  })
+
+  it('refreshes heartbeat faster than staleMs when staleMs < 50 and cleans abort listener on non-conflict errors', async () => {
+    const dir = await makeTempDir()
+
+    /** 1) Small staleMs (< 50ms): heartbeat keeps refreshing so leader does not expire prematurely. */
+    const fastLockPath = join(dir, 'fast-heartbeat.lock')
+    const guardA = createFileLockLeaderGuard({ lockPath: fastLockPath, staleMs: 30, retryIntervalMs: 5 })
+    const cA = new AbortController()
+    let releaseA: (() => void) | undefined
+    await new Promise<void>((resolve) => {
+      releaseA = guardA.acquireLeader('fast', cA.signal, () => resolve())
+    })
+    const initialMeta = JSON.parse(await readFile(join(fastLockPath, 'owner.json'), 'utf8')) as { heartbeatAtMs: number }
+    await vi.waitFor(async () => {
+      const updated = JSON.parse(await readFile(join(fastLockPath, 'owner.json'), 'utf8')) as { heartbeatAtMs: number }
+      expect(updated.heartbeatAtMs).toBeGreaterThan(initialMeta.heartbeatAtMs)
+    })
+    releaseA?.()
+    await vi.waitFor(async () => {
+      await expect(stat(fastLockPath)).rejects.toThrow()
+    })
+
+    /** 2) Non-conflict mkdir error (parent is a regular file -> ENOTDIR) removes abort listener. */
+    const blockingFile = join(dir, 'not-a-dir')
+    await writeFile(blockingFile, 'x')
+    const badLockPath = join(blockingFile, 'child.lock')
+    const guardBad = createFileLockLeaderGuard({ lockPath: badLockPath, retryIntervalMs: 5 })
+    const cBad = new AbortController()
+    const removeSpy = vi.spyOn(cBad.signal, 'removeEventListener')
+    guardBad.acquireLeader('bad', cBad.signal, () => {})
+    await vi.waitFor(() => {
+      expect(removeSpy).toHaveBeenCalledWith('abort', expect.any(Function))
+    })
+  })
 })

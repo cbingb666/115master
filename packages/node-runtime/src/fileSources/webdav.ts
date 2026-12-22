@@ -476,7 +476,7 @@ export function createWebDavCapabilities(options: WebDavCapabilitiesOptions): Fi
               })
               const expectedContentRange = `bytes ${request.offset}-${request.end}/${entry.sizeBytes}`
               const actualContentRange = response.headers.get('content-range')?.toLowerCase()
-              if (response.status !== 206 || actualContentRange !== expectedContentRange)
+              if (response.status !== 206 || actualContentRange !== expectedContentRange || response.body === null)
                 rangeUnsupported = true
               return response
             },

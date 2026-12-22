@@ -10,7 +10,7 @@ import type {
 import type { FileCapabilitiesPort } from '@115master/media-library'
 import { Buffer } from 'node:buffer'
 import { lstat, open, readdir, realpath, stat } from 'node:fs/promises'
-import { join, relative, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { classifyEntryKind } from '@115master/file-index'
 import { calculateOshash } from '@115master/movie-code'
 import { hasCode } from '../fileLock.ts'
@@ -69,6 +69,10 @@ async function resolveSafePathWithinRoot(
   if (!isWithinRealRoot(realRoot, candidate))
     throw new Error(`Path "${relativePath}" escapes root directory.`)
 
+  const parentReal = await realpath(dirname(candidate))
+  if (!isWithinRealRoot(realRoot, parentReal))
+    throw new Error(`Parent directory for "${relativePath}" escapes root directory.`)
+
   const linkStats = await lstat(candidate)
   if (linkStats.isSymbolicLink() && !followSymlinks)
     throw new Error(`Symbolic link access denied for "${relativePath}".`)
@@ -76,6 +80,9 @@ async function resolveSafePathWithinRoot(
   const resolvedReal = await realpath(candidate)
   if (!isWithinRealRoot(realRoot, resolvedReal))
     throw new Error(`Resolved path for "${relativePath}" escapes root directory.`)
+
+  if (!followSymlinks && resolvedReal !== candidate)
+    throw new Error(`Symbolic link ancestor access denied for "${relativePath}".`)
 
   return resolvedReal
 }
