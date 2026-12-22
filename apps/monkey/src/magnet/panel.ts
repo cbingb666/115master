@@ -20,6 +20,8 @@ export interface ActivePanel {
 export interface PanelHooks {
   onFault?: (error: unknown, fatal: boolean) => void
   onChooseLocation?: (raw: string) => void
+  /** 由宿主根据事件特征判定的键盘激活标记（兼容 Firefox Enter 生成 detail=1 的 click）。 */
+  keyboard?: boolean
 }
 
 interface PointerDownSnapshot {
@@ -53,22 +55,30 @@ function isRectInsideViewport(rect: DOMRect): boolean {
     && rect.bottom <= innerHeight
 }
 
+function isButtonUsable(button: HTMLElement, host: HTMLElement, box: HTMLElement, natives: ReturnType<typeof getNatives>): boolean {
+  const elementFromPoint = natives.elementFromPoint
+  if (!elementFromPoint)
+    return false
+  const rect = button.getBoundingClientRect()
+  if (!isRectInsideViewport(rect))
+    return false
+  const boxRect = box.getBoundingClientRect()
+  if (rect.left < boxRect.left || rect.top < boxRect.top || rect.right > boxRect.right || rect.bottom > boxRect.bottom)
+    return false
+  return elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === host
+}
+
 function isPanelUsable(host: HTMLElement, box: HTMLElement, actions: HTMLElement, natives: ReturnType<typeof getNatives>): boolean {
   if (!host.isConnected || host.parentNode !== document.documentElement)
     return false
   if (!isRectInsideViewport(box.getBoundingClientRect()))
     return false
-  const buttons = Array.from(actions.children)
+  if (!natives.elementFromPoint)
+    return false
+  const buttons = Array.from(actions.children) as HTMLElement[]
   if (!buttons.length)
     return false
-  return buttons.every((button) => {
-    const rect = button.getBoundingClientRect()
-    if (!isRectInsideViewport(rect))
-      return false
-    if (!natives.elementFromPoint)
-      return true
-    return natives.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === host
-  })
+  return buttons.every(button => isButtonUsable(button, host, box, natives))
 }
 
 /**
@@ -209,9 +219,7 @@ export function displayMagnetPanel(
       button.onclick = (e) => {
         if (!isTrustedEvent(e) || e.defaultPrevented || isModified(e) || !current() || !document.hasFocus())
           return
-        const rect = button.getBoundingClientRect()
-        const hitEl = natives.elementFromPoint?.(rect.x + rect.width / 2, rect.y + rect.height / 2)
-        if (hitEl !== host)
+        if (!isButtonUsable(button, host, box, natives))
           return
         if (e.detail ? !down || !isPrimaryMouseClick(down, e) : !keyboard || shadow.activeElement !== button)
           return
@@ -325,7 +333,7 @@ export function displayMagnetPanel(
       box.showPopover()
     }
 
-    const keyboard = event.detail === 0
+    const keyboard = hooks.keyboard ?? event.detail === 0
     const rect = node instanceof Element ? node.getBoundingClientRect() : null
     const x = keyboard && rect ? rect.left : event.clientX
     const y = keyboard && rect ? rect.bottom : event.clientY

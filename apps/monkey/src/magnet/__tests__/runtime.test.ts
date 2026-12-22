@@ -9,9 +9,12 @@ import { is115AppRoute, is115Site } from '../origin'
 import { displayMagnetPanel } from '../panel'
 import { MagnetRuntime } from '../runtime'
 import {
+  addExcludedHost,
   matchesExcludedHost,
   normalizeHostRule,
   readMagnetSettings,
+  setQuickFolder,
+  updateMagnetSettings,
   writeMagnetSettings,
 } from '../settings'
 
@@ -122,7 +125,13 @@ function createMockRect(element: Element): DOMRect {
   return createRect(0, 0, 0, 0)
 }
 
-function installPanelLayout(options: { width?: number, height?: number, hitTestable?: boolean } = {}) {
+function installPanelLayout(options: {
+  width?: number
+  height?: number
+  hitTestable?: boolean
+  hasElementFromPoint?: boolean
+  rect?: (element: Element) => DOMRect
+} = {}) {
   const width = options.width ?? 1024
   const height = options.height ?? 768
   const hitTestable = options.hitTestable ?? true
@@ -141,15 +150,17 @@ function installPanelLayout(options: { width?: number, height?: number, hitTesta
     return root
   })
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    return createMockRect(this)
+    return options.rect ? options.rect(this) : createMockRect(this)
   })
   Object.defineProperty(document, 'elementFromPoint', {
     configurable: true,
-    value: (x: number, y: number) => {
-      if (!hitTestable || x < 0 || x > width || y < 0 || y > height)
-        return null
-      return currentHost
-    },
+    value: options.hasElementFromPoint === false
+      ? undefined
+      : (x: number, y: number) => {
+          if (!hitTestable || x < 0 || x > width || y < 0 || y > height)
+            return null
+          return currentHost
+        },
   })
   resetNativesForTest()
   return { hosts, shadows }
@@ -161,6 +172,22 @@ function dispatchTrustedClick(target: HTMLElement, init: MouseEventInit = {}, de
   target.dispatchEvent(down)
 
   const click = new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 20, clientY: 20, button: 0, detail, ...init })
+  target.dispatchEvent(click)
+  return click
+}
+
+function dispatchKeyboardClick(target: HTMLElement, detail = 1) {
+  const click = new MouseEvent('click', {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    buttons: 0,
+    clientX: 0,
+    clientY: 0,
+    detail,
+  })
+  Object.defineProperty(click, 'pointerType', { value: '' })
+  Object.defineProperty(click, 'pointerId', { value: -1 })
   target.dispatchEvent(click)
   return click
 }
@@ -532,6 +559,170 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
     finally {
       runtime.destroy()
       gm.failRead = false
+    }
+  })
+
+  it('fails closed on settings writes and unregisters stale menus when GM reads fail', () => {
+    const original = {
+      enabled: true,
+      detectBareHash: false,
+      excludedHosts: ['keep.example'],
+      quickFolderByUid: { 1001: '888' },
+    }
+    writeMagnetSettings(original)
+    const runtime = new MagnetRuntime({ hostname: 'forum.example.com' })
+    runtime.start()
+    try {
+      expect(runtime.isMounted).toBe(true)
+      const disableMenu = [...gm.menus.values()][0]!
+      expect(disableMenu.caption).toBe('停用磁力检测（forum.example.com）')
+
+      gm.failRead = true
+      disableMenu.cb()
+      expect(gm.store.get(GM_VALUE_KEY.MAGNET_SETTINGS)).toEqual(original)
+      expect(runtime.isMounted).toBe(false)
+      expect(gm.menus.size).toBe(0)
+
+      runtime.start()
+      expect(gm.menus.size).toBe(0)
+
+      expect(updateMagnetSettings(cur => ({ ...cur, enabled: false }))).toMatchObject({ enabled: false })
+      writeMagnetSettings({ ...original, enabled: false })
+      expect(addExcludedHost('other.example')).toMatchObject({ ok: false, unavailable: true })
+      expect(setQuickFolder('2002', '999')).toMatchObject({ enabled: false })
+      expect(gm.store.get(GM_VALUE_KEY.MAGNET_SETTINGS)).toEqual(original)
+    }
+    finally {
+      runtime.destroy()
+      gm.failRead = false
+    }
+  })
+
+  it('stays disabled on null or undefined settings notifications and reactivates on a valid update', () => {
+    const runtime = new MagnetRuntime({ hostname: 'forum.example.com' })
+    runtime.start()
+    try {
+      expect(runtime.isMounted).toBe(true)
+      gm.failRead = true
+      gm.setValue(GM_VALUE_KEY.MAGNET_SETTINGS, null)
+      expect(runtime.isMounted).toBe(false)
+      expect(gm.menus.size).toBe(0)
+
+      gm.setValue(GM_VALUE_KEY.MAGNET_SETTINGS, undefined)
+      expect(runtime.isMounted).toBe(false)
+      expect(gm.menus.size).toBe(0)
+      expect(readMagnetSettings().enabled).toBe(false)
+
+      gm.failRead = false
+      gm.setValue(GM_VALUE_KEY.MAGNET_SETTINGS, {
+        enabled: true,
+        detectBareHash: false,
+        excludedHosts: [],
+        quickFolderByUid: {},
+      })
+      expect(runtime.isMounted).toBe(true)
+      expect(readMagnetSettings().detectBareHash).toBe(false)
+      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['停用磁力检测（forum.example.com）'])
+    }
+    finally {
+      runtime.destroy()
+      gm.failRead = false
+    }
+  })
+
+  it('falls back when a panel button is clipped by the scrollport even if its center is hit-testable', () => {
+    const { hosts } = installPanelLayout({
+      width: 320,
+      height: 160,
+      rect: (element) => {
+        if (element.tagName === 'SECTION')
+          return createRect(9, 8, 302, 144)
+        if (element.tagName === 'BUTTON') {
+          const index = Array.from(element.parentElement?.children ?? []).indexOf(element)
+          const rects = [
+            createRect(20, 20, 260, 30),
+            createRect(20, 55, 125, 30),
+            createRect(155, 55, 125, 30),
+            createRect(20, 118.8, 260, 40),
+          ]
+          return rects[index] ?? createRect(0, 0, 0, 0)
+        }
+        return createRect(0, 0, 0, 0)
+      },
+    })
+    const anchor = document.createElement('a')
+    anchor.href = magnetHref
+    anchor.textContent = 'Magnet Link'
+    document.body.append(anchor)
+    const pageHandler = vi.fn()
+    anchor.addEventListener('click', pageHandler)
+
+    const runtime = new MagnetRuntime({ hostname: 'cdn.sofan.one', isTopFrame: false })
+    runtime.start()
+    try {
+      const click = dispatchTrustedClick(anchor)
+      expect(click.defaultPrevented).toBe(false)
+      expect(pageHandler).toHaveBeenCalledOnce()
+      expect(hosts.every(host => !host.isConnected)).toBe(true)
+    }
+    finally {
+      runtime.destroy()
+    }
+  })
+
+  it('falls back consistently when elementFromPoint is unavailable', () => {
+    const { hosts } = installPanelLayout({ width: 800, height: 480, hasElementFromPoint: false })
+    const anchor = document.createElement('a')
+    anchor.href = magnetHref
+    anchor.textContent = 'Magnet Link'
+    document.body.append(anchor)
+    const pageHandler = vi.fn()
+    anchor.addEventListener('click', pageHandler)
+
+    const runtime = new MagnetRuntime({ hostname: 'cdn.sofan.one', isTopFrame: false })
+    runtime.start()
+    try {
+      const click = dispatchTrustedClick(anchor)
+      expect(click.defaultPrevented).toBe(false)
+      expect(pageHandler).toHaveBeenCalledOnce()
+      expect(hosts.every(host => !host.isConnected)).toBe(true)
+    }
+    finally {
+      runtime.destroy()
+    }
+  })
+
+  it('intercepts Firefox-style keyboard activation clicks without breaking normal keyboard links', () => {
+    const { hosts, shadows } = installPanelLayout({ width: 1024, height: 768 })
+    const anchor = document.createElement('a')
+    anchor.href = magnetHref
+    anchor.textContent = 'Magnet Link'
+    document.body.append(anchor)
+    const normal = document.createElement('a')
+    normal.href = 'https://example.com/'
+    normal.textContent = 'Normal'
+    document.body.append(normal)
+
+    const runtime = new MagnetRuntime({ hostname: 'forum.example.com', isTopFrame: true })
+    runtime.start()
+    try {
+      let normalPreventedAtPage = false
+      normal.addEventListener('click', (event) => {
+        normalPreventedAtPage = event.defaultPrevented
+        event.preventDefault()
+      })
+      dispatchKeyboardClick(normal, 1)
+      expect(normalPreventedAtPage).toBe(false)
+      expect(hosts).toHaveLength(0)
+
+      const click = dispatchKeyboardClick(anchor, 1)
+      expect(click.defaultPrevented).toBe(true)
+      expect(hosts).toHaveLength(1)
+      expect(hosts[0]!.isConnected).toBe(true)
+      expect(shadows[0]!.activeElement?.textContent).toBe('一键下载')
+    }
+    finally {
+      runtime.destroy()
     }
   })
 

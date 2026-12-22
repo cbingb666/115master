@@ -1,6 +1,6 @@
 import type { FrameDocumentContext } from './origin'
 import type { ActivePanel, MagnetCandidate, PanelHooks } from './panel'
-import type { MagnetSettings } from './settings'
+import type { MagnetSettings, MagnetSettingsReadResult } from './settings'
 import { GM_registerMenuCommand, GM_unregisterMenuCommand } from '$'
 import { anchorLink, candidates } from './candidate'
 import { closeActiveMagnetDialog } from './dialogState'
@@ -10,13 +10,14 @@ import { frameAncestorHostnames, readFrameDocumentContext } from './origin'
 import { displayMagnetPanel } from './panel'
 import {
   addExcludedHost,
+  failClosedMagnetSettings,
   findMatchingExcludedRules,
   matchesExcludedHost,
   normalizeHostname,
   readMagnetSettingsResult,
   removeRulesMatchingHost,
   subscribeMagnetSettings,
-  updateMagnetSettings,
+  updateMagnetSettingsResult,
 } from './settings'
 
 const EXCLUDE_SELECTOR = 'input,textarea,button,select,option,pre,code,kbd,samp,script,style,[role="textbox"],[contenteditable]'
@@ -78,6 +79,20 @@ function isMousePointerDown(down: PointerDownState, up: MouseEvent): boolean {
     && upType === 'mouse'
     && up.button === 0
     && Math.hypot(up.clientX - down.x, up.clientY - down.y) <= 6
+}
+
+function isKeyboardActivation(e: MouseEvent, down: PointerDownState | undefined): boolean {
+  if (e.detail === 0)
+    return true
+  if (down)
+    return false
+  const pointerType = (e as MouseEvent & { pointerType?: string }).pointerType
+  const pointerId = (e as MouseEvent & { pointerId?: number }).pointerId
+  return (pointerType === undefined || pointerType === '')
+    && (pointerId === undefined || pointerId === -1)
+    && e.clientX === 0
+    && e.clientY === 0
+    && e.buttons === 0
 }
 
 export function identifyCandidate(event: MouseEvent, detectBareHash: boolean): MagnetCandidate | undefined {
@@ -230,10 +245,28 @@ export class MagnetRuntime {
     }
   }
 
-  private applySettings(next: MagnetSettings): void {
+  private setSettingsUnavailable(settings: MagnetSettings = failClosedMagnetSettings()): void {
+    this.settings = settings
+    this.settingsAvailable = false
+    this.syncState()
+  }
+
+  private applySettings(next: MagnetSettings | null): void {
+    if (!next) {
+      this.setSettingsUnavailable()
+      return
+    }
     this.settings = next
     this.settingsAvailable = true
     this.syncState()
+  }
+
+  private applySettingsResult(result: MagnetSettingsReadResult): void {
+    if (!result.ok) {
+      this.setSettingsUnavailable(result.settings)
+      return
+    }
+    this.applySettings(result.settings)
   }
 
   private syncState(): void {
@@ -305,7 +338,8 @@ export class MagnetRuntime {
             return
           if (!getSelection()?.isCollapsed)
             return
-          if (e.detail && (!down || !isMousePointerDown(down, e)))
+          const keyboard = isKeyboardActivation(e, down)
+          if (e.detail && !keyboard && (!down || !isMousePointerDown(down, e)))
             return
 
           const hit = identifyCandidate(e, this.settings.detectBareHash)
@@ -316,6 +350,7 @@ export class MagnetRuntime {
           this.closePanel()
           const panel = this.renderPanel(hit, e, {
             onFault: (err, fatal) => this.recordFault(err, fatal),
+            keyboard,
           })
           if (!panel || !panel.host.isConnected) {
             panel?.close()
@@ -393,8 +428,10 @@ export class MagnetRuntime {
   }
 
   private registerMenu(): void {
-    if (!this.isTopFrame || !this.settingsAvailable || this.destroyed || typeof GM_registerMenuCommand !== 'function')
+    if (!this.isTopFrame || !this.settingsAvailable || this.destroyed || typeof GM_registerMenuCommand !== 'function') {
+      this.unregisterMenu()
       return
+    }
 
     this.unregisterMenu()
     const host = this.hostname
@@ -409,8 +446,8 @@ export class MagnetRuntime {
       onClick = () => {
         this.tripped = false
         this.consecutiveFaults = 0
-        const next = updateMagnetSettings(cur => ({ ...cur, enabled: true }))
-        this.applySettings(next)
+        const result = updateMagnetSettingsResult(cur => ({ ...cur, enabled: true }))
+        this.applySettingsResult(result)
       }
     }
     else if (matchedRules.length > 0) {
@@ -418,8 +455,7 @@ export class MagnetRuntime {
       onClick = () => {
         this.tripped = false
         this.consecutiveFaults = 0
-        const next = removeRulesMatchingHost(host)
-        this.applySettings(next)
+        this.applySettingsResult(removeRulesMatchingHost(host))
       }
     }
     else if (this.tripped) {
@@ -434,6 +470,11 @@ export class MagnetRuntime {
       caption = `停用磁力检测（${host}）`
       onClick = () => {
         const result = addExcludedHost(host)
+        if (!result.ok) {
+          if (result.unavailable)
+            this.setSettingsUnavailable(result.settings)
+          return
+        }
         this.applySettings(result.settings)
       }
     }

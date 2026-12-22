@@ -66,11 +66,17 @@ function createMockRect(element: Element): DOMRect {
 describe('magnet panel fallback, selectionchange guard, and toast fault isolation', () => {
   let capturedShadow: ShadowRoot | undefined
   let mountedHost: HTMLElement | null = null
+  let rectOverride: ((element: Element) => DOMRect) | undefined
+
+  function setRectOverride(override: ((element: Element) => DOMRect) | undefined) {
+    rectOverride = override
+  }
 
   beforeEach(() => {
     gmMocks.setClipboard.mockReset()
     capturedShadow = undefined
     mountedHost = null
+    rectOverride = undefined
     document.body.replaceChildren()
     nativesModule.resetNativesForTest()
 
@@ -82,7 +88,7 @@ describe('magnet panel fallback, selectionchange guard, and toast fault isolatio
       return root
     })
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      return createMockRect(this)
+      return rectOverride ? rectOverride(this) : createMockRect(this)
     })
     Object.defineProperty(document, 'elementFromPoint', {
       configurable: true,
@@ -150,6 +156,48 @@ describe('magnet panel fallback, selectionchange guard, and toast fault isolatio
     const click = new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 50, clientY: 50, detail: 1 })
     const panel = displayMagnetPanel({ raw: magnetHref, inferred: false, node: anchor }, click)
     expect(panel).toBeUndefined()
+    expect(document.documentElement.children).toHaveLength(2)
+  })
+
+  it('rejects buttons clipped by the panel scrollport even when their centers are hit-testable', () => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(320)
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(160)
+    setRectOverride((element) => {
+      if (element.tagName === 'SECTION')
+        return createRect(9, 8, 302, 144)
+      if (element.tagName === 'BUTTON') {
+        const index = Array.from(element.parentElement?.children ?? []).indexOf(element)
+        const rects = [
+          createRect(20, 20, 260, 30),
+          createRect(20, 55, 125, 30),
+          createRect(155, 55, 125, 30),
+          createRect(20, 118.8, 260, 40),
+        ]
+        return rects[index] ?? createRect(0, 0, 0, 0)
+      }
+      return createRect(0, 0, 0, 0)
+    })
+    const anchor = document.createElement('a')
+    anchor.href = magnetHref
+    anchor.textContent = 'Demo'
+    document.body.append(anchor)
+    nativesModule.resetNativesForTest()
+
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 50, clientY: 50, detail: 1 })
+    expect(displayMagnetPanel({ raw: magnetHref, inferred: false, node: anchor }, click)).toBeUndefined()
+    expect(document.documentElement.children).toHaveLength(2)
+  })
+
+  it('degrades safely when elementFromPoint is unavailable instead of allowing dead buttons', () => {
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: undefined })
+    const anchor = document.createElement('a')
+    anchor.href = magnetHref
+    anchor.textContent = 'Demo'
+    document.body.append(anchor)
+    nativesModule.resetNativesForTest()
+
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 50, clientY: 50, detail: 1 })
+    expect(displayMagnetPanel({ raw: magnetHref, inferred: false, node: anchor }, click)).toBeUndefined()
     expect(document.documentElement.children).toHaveLength(2)
   })
 
