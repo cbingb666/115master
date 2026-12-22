@@ -413,6 +413,42 @@ export function mergeOverlappingScopes(
   return kept
 }
 
+function scopeCoversKind(scope: SyncScope, kind: EntryKind): boolean {
+  if (!scope.kinds || scope.kinds.length === 0)
+    return true
+  return scope.kinds.includes(kind)
+}
+
+function areScopeKindsHomogeneous(scopes: readonly SyncScope[]): boolean {
+  if (scopes.length <= 1)
+    return true
+  const normalizeKey = (kinds: readonly EntryKind[] | undefined): string => {
+    if (!kinds || kinds.length === 0)
+      return '*'
+    return [...new Set(kinds)].sort().join(',')
+  }
+  const firstKey = normalizeKey(scopes[0]!.kinds)
+  return scopes.every(scope => normalizeKey(scope.kinds) === firstKey)
+}
+
+function intersectScopeKinds(scopes: readonly SyncScope[]): Set<EntryKind> | undefined {
+  let intersection: Set<EntryKind> | undefined
+  for (const scope of scopes) {
+    if (!scope.kinds || scope.kinds.length === 0)
+      continue
+    const scopeSet = new Set(scope.kinds)
+    if (!intersection) {
+      intersection = scopeSet
+      continue
+    }
+    for (const kind of [...intersection]) {
+      if (!scopeSet.has(kind))
+        intersection.delete(kind)
+    }
+  }
+  return intersection
+}
+
 function isEntryInScope(
   entry: IndexedEntry,
   scope: SyncScope,
@@ -649,19 +685,35 @@ export function createFileIndexEngine(options: CreateFileIndexEngineOptions): Fi
       parentByNativeId.set(entry.nativeId, entry.parentNativeId)
     }
 
+    const hasAnyPath = existingEntries.some(entry => entry.path !== undefined)
+    const canPartitionScope = (scope: SyncScope): boolean => {
+      const canPartitionByPath = scope.rootPath !== undefined && hasAnyPath
+      const canPartitionByTree = existingEntries.some(
+        entry => entry.nativeId === scope.rootNativeId || entry.parentNativeId === scope.rootNativeId,
+      )
+      return canPartitionByPath || canPartitionByTree
+    }
+
     let eligibleExisting: IndexedEntry[]
     if (sourceWideSweep) {
-      const hasUnrestrictedKinds = mergedScopes.some(scope => !scope.kinds || scope.kinds.length === 0)
-      if (hasUnrestrictedKinds) {
-        eligibleExisting = existingEntries
+      if (areScopeKindsHomogeneous(mergedScopes)) {
+        const sharedKinds = mergedScopes[0]?.kinds
+        const kindSet = sharedKinds && sharedKinds.length > 0 ? new Set(sharedKinds) : undefined
+        eligibleExisting = kindSet
+          ? existingEntries.filter(entry => kindSet.has(entry.kind))
+          : existingEntries
       }
       else {
-        const unionKinds = new Set<EntryKind>()
-        for (const scope of mergedScopes) {
-          for (const kind of scope.kinds ?? [])
-            unionKinds.add(kind)
-        }
-        eligibleExisting = existingEntries.filter(entry => unionKinds.has(entry.kind))
+        const partitionableScopes = mergedScopes.filter(canPartitionScope)
+        const commonKinds = intersectScopeKinds(mergedScopes)
+        eligibleExisting = existingEntries.filter((entry) => {
+          const matchingScopes = partitionableScopes.filter(scope =>
+            isEntryInScope(entry, scope, parentByNativeId),
+          )
+          if (matchingScopes.length > 0)
+            return matchingScopes.some(scope => scopeCoversKind(scope, entry.kind))
+          return commonKinds ? commonKinds.has(entry.kind) : true
+        })
       }
     }
     else {
@@ -675,14 +727,9 @@ export function createFileIndexEngine(options: CreateFileIndexEngineOptions): Fi
           : existingEntries
       }
       else {
-        const canPartitionByPath = targetScope.rootPath !== undefined
-          && existingEntries.some(entry => entry.path !== undefined)
-        const canPartitionByTree = existingEntries.some(
-          entry => entry.nativeId === targetScope.rootNativeId || entry.parentNativeId === targetScope.rootNativeId,
-        )
-        const scoped = canPartitionByPath || canPartitionByTree
+        const scoped = canPartitionScope(targetScope)
           ? existingEntries.filter(entry => isEntryInScope(entry, targetScope, parentByNativeId))
-          : existingEntries
+          : []
         eligibleExisting = kindSet
           ? scoped.filter(entry => kindSet.has(entry.kind))
           : scoped

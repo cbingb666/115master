@@ -550,6 +550,42 @@ describe.each(harnesses)('fileIndexStore contract: $name', (harness) => {
     }
   })
 
+  it('prunes change_log by maxAgeMs as a contiguous prefix even with out-of-order timestamps', async () => {
+    const ctx = harness.create({ maxEvents: 100 })
+    try {
+      const { store } = ctx
+      const sourceId = createSourceId('local', 'ooo-prune')
+      const timestamps = [1_000, 5_000, 2_000, 6_000]
+      const entries = timestamps.map((_, i) => makeEntry(sourceId, `o${i + 1}`))
+
+      await store.applyBatch({
+        sourceId,
+        upserts: entries,
+        events: entries.map((entry, idx) => ({
+          sourceId,
+          uid: entry.uid,
+          kind: 'added' as const,
+          entry,
+          occurredAtMs: timestamps[idx]!,
+        })),
+        nowMs: 6_000,
+      })
+
+      const pruned = await store.pruneChangeLog(sourceId, { maxAgeMs: 2_500, nowMs: 6_000 })
+      expect(pruned.headSeq).toBe(4)
+      expect(pruned.minAvailableSeq).toBe(2)
+      expect(pruned.prunedCount).toBe(1)
+
+      const batch = await store.readChangesSince(sourceId, 1, 20)
+      expect(batch.minAvailableSeq).toBe(2)
+      expect(batch.headSeq).toBe(4)
+      expect(batch.events.map(e => e.seq)).toEqual([2, 3, 4])
+    }
+    finally {
+      ctx.cleanup()
+    }
+  })
+
   it('preserves storeIncarnation across reopen and rotates it on clearSource / clearAll without touching other sources', async () => {
     const ctx = harness.create()
     try {
@@ -640,6 +676,47 @@ describe('idbFileIndexStore specific guarantees', () => {
     store1.close()
     store2.close()
     expect(env.stats.closeCount - closeBefore).toBe(2)
+  })
+
+  it('reads storeIncarnation, seq metadata, and change_log in a single readonly transaction and closes immediately if close() races open()', async () => {
+    const env = createFakeIdbEnvironment()
+    const store = createIdbFileIndexStore({
+      namespace: 'atomic_read',
+      idbFactory: env.idbFactory,
+      keyRange: env.keyRange,
+    })
+    const sourceId = createSourceId('115', 'atomic_read')
+    const entry = makeEntry(sourceId, 'f_1')
+
+    await store.applyBatch({
+      sourceId,
+      upserts: [entry],
+      events: [{ sourceId, uid: entry.uid, kind: 'added', entry, occurredAtMs: 1000 }],
+    })
+
+    const readonlyBefore = env.stats.readonlyTransactions
+    const batch = await store.readChangesSince(sourceId, 0, 10)
+    expect(env.stats.readonlyTransactions - readonlyBefore).toBe(1)
+    expect(batch.storeIncarnation.length).toBeGreaterThan(0)
+    expect(batch.headSeq).toBe(1)
+    expect(batch.events.map(e => e.seq)).toEqual([1])
+    store.close()
+
+    /** Calling close() while factory.open() is still pending must close the opened handle immediately on success. */
+    const raceStore = createIdbFileIndexStore({
+      namespace: 'close_race',
+      idbFactory: env.idbFactory,
+      keyRange: env.keyRange,
+    })
+    const closeBeforeRace = env.stats.closeCount
+    const pendingOpen = raceStore.getStoreIncarnation()
+    raceStore.close()
+    await expect(pendingOpen).rejects.toThrow(/closed before IndexedDB finished opening/)
+    expect(env.stats.closeCount - closeBeforeRace).toBe(1)
+
+    /** Subsequent calls after close() reopen cleanly. */
+    expect((await raceStore.getStoreIncarnation()).length).toBeGreaterThan(0)
+    raceStore.close()
   })
 })
 
