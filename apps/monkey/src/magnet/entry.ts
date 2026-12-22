@@ -1,16 +1,18 @@
+import { isOffsiteMagnetDocument, readFrameDocumentContext } from './origin'
 import { MagnetRuntime } from './runtime'
 
 let activeRuntime: MagnetRuntime | undefined
 
 export function bootstrapOffsiteMagnet(): MagnetRuntime | undefined {
-  if (window !== window.top || (location.protocol !== 'http:' && location.protocol !== 'https:'))
+  const frameContext = readFrameDocumentContext()
+  if (!isOffsiteMagnetDocument(location, frameContext))
     return undefined
 
   if (activeRuntime)
     return activeRuntime
 
   try {
-    const runtime = new MagnetRuntime()
+    const runtime = new MagnetRuntime({ frameContext })
     activeRuntime = runtime
     runtime.start()
     return runtime

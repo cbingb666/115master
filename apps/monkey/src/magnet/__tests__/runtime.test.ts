@@ -150,6 +150,133 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
     }
   })
 
+  it('skips script menu registration inside child frames while staying mounted', () => {
+    const runtime = new MagnetRuntime({ hostname: 'cdn.sofan.one', isTopFrame: false })
+    runtime.start()
+    try {
+      expect(runtime.isMounted).toBe(true)
+      expect(gm.menus.size).toBe(0)
+      expect(document.body.children).toHaveLength(0)
+    }
+    finally {
+      runtime.destroy()
+    }
+  })
+
+  it('applies outer page exclusion rules to child frames via ancestor origins or referrer hosts', () => {
+    writeMagnetSettings({ ...readMagnetSettings(), excludedHosts: ['cu.sofan1.top'] })
+
+    const byAncestor = new MagnetRuntime({
+      hostname: 'cdn.sofan.one',
+      isTopFrame: false,
+      frameContext: { isTopFrame: false, ancestorOrigins: ['https://cu.sofan1.top'] },
+    })
+    byAncestor.start()
+    try {
+      expect(byAncestor.isMounted).toBe(false)
+      expect(gm.menus.size).toBe(0)
+    }
+    finally {
+      byAncestor.destroy()
+    }
+
+    const byReferrer = new MagnetRuntime({
+      hostname: 'cdn.sofan.one',
+      isTopFrame: false,
+      frameContext: { isTopFrame: false, referrer: 'https://cu.sofan1.top/hash/demo' },
+    })
+    byReferrer.start()
+    try {
+      expect(byReferrer.isMounted).toBe(false)
+    }
+    finally {
+      byReferrer.destroy()
+    }
+  })
+
+  it('captures magnet anchors at document capture and stops later navigation handlers only after panel mounts', () => {
+    const anchor = document.createElement('a')
+    anchor.href = magnetHref
+    anchor.textContent = 'Magnet Link'
+    document.body.append(anchor)
+
+    const pageBubble = vi.fn()
+    const pageCaptureAfterRuntime = vi.fn()
+    anchor.addEventListener('click', pageBubble)
+    const closed = vi.fn()
+    const panelHost = document.createElement('div')
+    const displayPanel = vi.fn(() => ({ host: panelHost, close: closed }))
+    const runtime = new MagnetRuntime({ hostname: 'cdn.sofan.one', displayPanel, isTopFrame: false })
+    runtime.start()
+    document.addEventListener('click', pageCaptureAfterRuntime, { capture: true })
+    try {
+      const click = dispatchTrustedClick(anchor)
+      expect(displayPanel).toHaveBeenCalledOnce()
+      expect(click.defaultPrevented).toBe(true)
+      expect(pageCaptureAfterRuntime).not.toHaveBeenCalled()
+      expect(pageBubble).not.toHaveBeenCalled()
+    }
+    finally {
+      document.removeEventListener('click', pageCaptureAfterRuntime, { capture: true })
+      runtime.destroy()
+    }
+  })
+
+  it('does not intercept normal links or modifier and non-primary clicks', () => {
+    const normal = document.createElement('a')
+    normal.href = 'https://example.com/file'
+    normal.textContent = 'Normal Link'
+    document.body.append(normal)
+
+    const magnet = document.createElement('a')
+    magnet.href = magnetHref
+    magnet.textContent = 'Magnet Link'
+    document.body.append(magnet)
+
+    const displayPanel = vi.fn(() => ({ host: document.createElement('div'), close: vi.fn() }))
+    const runtime = new MagnetRuntime({ hostname: 'cdn.sofan.one', displayPanel, isTopFrame: false })
+    runtime.start()
+    try {
+      vi.spyOn(nativesModule, 'isTrustedEvent').mockReturnValue(true)
+
+      let normalPreventedAtPage = false
+      normal.addEventListener('click', (event) => {
+        normalPreventedAtPage = event.defaultPrevented
+        event.preventDefault()
+      })
+      dispatchTrustedClick(normal)
+      expect(displayPanel).not.toHaveBeenCalled()
+      expect(normalPreventedAtPage).toBe(false)
+
+      for (const init of [
+        { ctrlKey: true },
+        { shiftKey: true },
+        { altKey: true },
+        { metaKey: true },
+        { button: 1 },
+        { button: 2 },
+      ]) {
+        let magnetPreventedAtPage = false
+        const listener = (event: MouseEvent) => {
+          magnetPreventedAtPage = event.defaultPrevented
+          event.preventDefault()
+        }
+        magnet.addEventListener('click', listener)
+        const down = new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 20, clientY: 20, button: 0, ...init })
+        Object.defineProperty(down, 'pointerType', { value: 'mouse' })
+        magnet.dispatchEvent(down)
+        const click = new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 20, clientY: 20, detail: 1, ...init })
+        magnet.dispatchEvent(click)
+        magnet.removeEventListener('click', listener)
+        expect(magnetPreventedAtPage).toBe(false)
+      }
+      expect(displayPanel).not.toHaveBeenCalled()
+    }
+    finally {
+      runtime.destroy()
+    }
+  })
+
   it('hot-unmounts immediately via extension menu and hot-remounts when removed from preferences', () => {
     const runtime = new MagnetRuntime({ hostname: 'forum.example.com' })
     runtime.start()
@@ -187,6 +314,8 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
     anchor.href = magnetHref
     anchor.textContent = 'Magnet Link'
     document.body.append(anchor)
+    const pageBubble = vi.fn()
+    anchor.addEventListener('click', pageBubble)
 
     vi.spyOn(Element.prototype, 'attachShadow').mockImplementation(() => {
       throw new Error('attachShadow sabotaged')
@@ -195,13 +324,18 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
 
     const runtime = new MagnetRuntime({ hostname: 'hostile.example.com' })
     runtime.start()
+    const laterDocumentCapture = vi.fn()
+    document.addEventListener('click', laterDocumentCapture, { capture: true })
     try {
       const click = dispatchTrustedClick(anchor)
       expect(click.defaultPrevented).toBe(false)
+      expect(pageBubble).toHaveBeenCalledOnce()
+      expect(laterDocumentCapture).toHaveBeenCalledOnce()
       // 没有残留浮层 host 挂在 documentElement 上
       expect(document.documentElement.children).toHaveLength(2) // head + body
     }
     finally {
+      document.removeEventListener('click', laterDocumentCapture, { capture: true })
       runtime.destroy()
     }
   })

@@ -1,3 +1,4 @@
+import type { FrameDocumentContext } from './origin'
 import type { ActivePanel, MagnetCandidate, PanelHooks } from './panel'
 import type { MagnetSettings } from './settings'
 import { GM_registerMenuCommand, GM_unregisterMenuCommand } from '$'
@@ -5,6 +6,7 @@ import { anchorLink, candidates } from './candidate'
 import { closeActiveMagnetDialog } from './dialogState'
 import { unmountMagnetToast } from './feedback'
 import { getNatives, isTrustedEvent } from './natives'
+import { frameAncestorHostnames } from './origin'
 import { displayMagnetPanel } from './panel'
 import {
   addExcludedHost,
@@ -20,6 +22,29 @@ import {
 const EXCLUDE_SELECTOR = 'input,textarea,button,select,option,pre,code,kbd,samp,script,style,[role="textbox"],[contenteditable]'
 const MAX_CONSECUTIVE_FAULTS = 3
 const WINDOW_SCAN_RADIUS = 4096
+const PROTOCOL_HREF = /^(?:magnet|ed2k):/i
+const HREF_TRIM = /^[\t\n\f\r ]+|[\t\n\f\r ]+$/g
+
+function detectTopFrame(): boolean {
+  if (typeof window === 'undefined')
+    return true
+  try {
+    return window === window.top
+  }
+  catch {
+    return false
+  }
+}
+
+function isProtocolAnchorEvent(event: Event): boolean {
+  for (const item of event.composedPath()) {
+    if (!(item instanceof Element) || !item.matches('a[href]'))
+      continue
+    const href = (item.getAttribute('href') ?? '').replace(HREF_TRIM, '')
+    return PROTOCOL_HREF.test(href)
+  }
+  return false
+}
 
 interface PointerDownState {
   x: number
@@ -35,6 +60,10 @@ export interface MagnetRuntimeOptions {
   displayPanel?: (hit: MagnetCandidate, event: MouseEvent, hooks: PanelHooks) => ActivePanel
   maxFaults?: number
   onTrip?: (error?: unknown) => void
+  /** 是否顶层窗口；第三方子帧仅捕获点击，不注册脚本菜单。 */
+  isTopFrame?: boolean
+  /** 子帧上下文；用于让外层站点的停用规则同样作用于内嵌 iframe。 */
+  frameContext?: FrameDocumentContext
 }
 
 function isModified(e: MouseEvent | KeyboardEvent): boolean {
@@ -94,6 +123,8 @@ export class MagnetRuntime {
   private readonly renderPanel: (hit: MagnetCandidate, event: MouseEvent, hooks: PanelHooks) => ActivePanel
   private readonly maxFaults: number
   private readonly onTrip?: (error?: unknown) => void
+  private readonly isTopFrame: boolean
+  private readonly ancestorHostnames: readonly string[]
 
   private settings: MagnetSettings
   private rootController: AbortController | undefined
@@ -111,6 +142,8 @@ export class MagnetRuntime {
     this.renderPanel = options.displayPanel ?? displayMagnetPanel
     this.maxFaults = options.maxFaults ?? MAX_CONSECUTIVE_FAULTS
     this.onTrip = options.onTrip
+    this.isTopFrame = options.isTopFrame ?? detectTopFrame()
+    this.ancestorHostnames = options.frameContext ? frameAncestorHostnames(options.frameContext) : []
     this.settings = readMagnetSettings()
   }
 
@@ -171,7 +204,7 @@ export class MagnetRuntime {
       return false
     if (!this.settings.enabled)
       return false
-    if (matchesExcludedHost(this.hostname, this.settings.excludedHosts))
+    if ([this.hostname, ...this.ancestorHostnames].some(host => matchesExcludedHost(host, this.settings.excludedHosts)))
       return false
     return true
   }
@@ -235,7 +268,7 @@ export class MagnetRuntime {
         this.pointerDown = undefined
       }
 
-      const handleClick = (event: Event, table = false) => {
+      const handleClick = (event: Event, stopMode: 'none' | 'propagation' | 'immediate' = 'none') => {
         if (this.handledClicks.has(event))
           return
         this.handledClicks.add(event)
@@ -268,7 +301,9 @@ export class MagnetRuntime {
 
           if (hit.node instanceof Element) {
             e.preventDefault()
-            if (table)
+            if (stopMode === 'immediate')
+              e.stopImmediatePropagation()
+            else if (stopMode === 'propagation')
               e.stopPropagation()
           }
         }
@@ -284,14 +319,19 @@ export class MagnetRuntime {
       natives.windowAddEventListener('pointercancel', clearPointerDown, { capture: true, signal })
       natives.windowAddEventListener('blur', clearPointerDown, { signal })
 
-      // 专用磁力表格可在行事件内自行打开协议或截断冒泡，仅提前接管明确命中的锚点
+      // 早期捕获：在 document capture 阶段拦截协议锚点，避免页面冒泡处理器先行触发导航；
+      // 仅在浮层成功挂载后才 preventDefault / stopImmediatePropagation，渲染失败仍放行原生点击。
       natives.documentAddEventListener('click', (e: Event) => {
-        if (e.target instanceof Element && e.target.closest(':is(#magnet-table, #magnet-links) a[href]'))
-          handleClick(e, true)
+        if (e.target instanceof Element && e.target.closest(':is(#magnet-table, #magnet-links) a[href]')) {
+          handleClick(e, 'propagation')
+          return
+        }
+        if (isProtocolAnchorEvent(e))
+          handleClick(e, 'immediate')
       }, { capture: true, signal })
 
       natives.windowAddEventListener('click', (e: Event) => {
-        handleClick(e, false)
+        handleClick(e, 'none')
       }, { signal })
     }
     catch (error) {
@@ -328,7 +368,7 @@ export class MagnetRuntime {
   }
 
   private registerMenu(): void {
-    if (this.destroyed || typeof GM_registerMenuCommand !== 'function')
+    if (!this.isTopFrame || this.destroyed || typeof GM_registerMenuCommand !== 'function')
       return
 
     this.unregisterMenu()
