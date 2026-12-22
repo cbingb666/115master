@@ -1,6 +1,6 @@
-import type { MediaRecordRow } from '@115master/media-library/legacy'
+import type { MediaRecordRow } from '@115master/media-library'
 import type { GalleryImage, GalleryResult, SourceContext } from '@/gallery/sources/types'
-import { mediaRecordToNfoMovie } from '@115master/media-library/legacy'
+import { mediaRecordToNfoMovie } from '@115master/media-library'
 import { galleryPortraitLimit } from '@/gallery/sources/types'
 
 interface ImageHandleFactory {

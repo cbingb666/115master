@@ -10,7 +10,12 @@ export type { DriveNfoDetailsData, DriveNfoFile, NfoArtwork } from './driveNfoPo
 export { calculateDriveOshash } from './oshash'
 export {
   getEffectiveHostMovieConfigSnapshot,
+  HOST_USER_AGENT,
+  hostCircuitBreaker,
   hostMovieService,
+  hostOriginVerification,
+  hostRateLimiter,
+  hostScraperEngine,
   monkeyMovieConfigPort,
   watchHostJavOrigins,
 } from './service'

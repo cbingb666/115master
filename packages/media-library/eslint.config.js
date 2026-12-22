@@ -41,7 +41,6 @@ export default baseConfig.append({
   files: ['src/**/*.ts'],
   ignores: [
     'src/idbStore.ts',
-    'src/legacy/**',
     'src/**/*.test.ts',
   ],
   rules: {

@@ -1,5 +1,5 @@
-import type { LibraryScope } from '@115master/media-library/legacy'
 import type { DraftScopeFolder } from './MediaLibraryFolderPicker'
+import type { LibraryScope } from '@/mediaLibrary'
 import { Button, SegmentedControl } from '@115master/ui'
 import { getActivePinia } from 'pinia'
 import { computed, defineComponent, nextTick, onBeforeUnmount, ref, watch } from 'vue'
@@ -334,7 +334,7 @@ export const MediaLibraryPanel = defineComponent({
       const snap = mediaLibrary.snapshot
       const state = mediaLibrary.displayState
       const pct = mediaLibrary.percent
-      const total = snap.counts.totalFiles
+      const total = snap.counts.presentFiles
       const processed = snap.counts.processed
       const showProgress = state !== 'ready' && snap.totalKnown && total > 0 && pct !== undefined
       const isEmptyReady = state === 'ready' && total === 0

@@ -289,11 +289,12 @@ export default defineComponent({
     const movieInfo = useDataMovieInfo(() => {
       if (!showPlayerMovieInfo.value || !fileReady.value)
         return
-      const { pick_code, file_size, play_long } = DataFileInfo.state
+      const { file_id, pick_code, file_size, play_long } = DataFileInfo.state
       const duration = Number(play_long)
       const identity = mediaIdentity.value
       const allowTmdb = !nfo.details.value || nfo.details.value.movie.kind === 'movie'
       return {
+        fid: String(file_id),
         pickCode: pick_code,
         size: Number(file_size),
         duration: Number.isFinite(duration) && duration > 0 ? duration : undefined,

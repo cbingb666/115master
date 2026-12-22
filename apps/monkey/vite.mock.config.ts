@@ -24,7 +24,7 @@ export default defineConfig({
       { find: '@/utils/drive115Instance', replacement: resolve(mock, 'drive115Instance.ts') },
       { find: '@/adapters/movieSource/actress', replacement: resolve(mock, 'actressFaceDB.ts') },
       { find: '@/adapters/movieSource/clients', replacement: resolve(mock, 'jav.ts') },
-      { find: '@/mediaLibrary/scraperAdapter', replacement: resolve(mock, 'mediaLibraryScraper.ts') },
+      { find: '@/adapters/movieSource/scraper', replacement: resolve(mock, 'mediaLibraryScraper.ts') },
       { find: '@/uploads/transport', replacement: resolve(mock, 'upload-runtime.ts') },
       { find: /^@115master\/subtitle-source$/, replacement: resolve(mock, 'subtitle-source.ts') },
       { find: /^\$$/, replacement: resolve(mock, 'userscript.ts') },

@@ -70,6 +70,9 @@ importers:
       '@115master/drive115':
         specifier: workspace:*
         version: link:../../packages/drive115
+      '@115master/file-index':
+        specifier: workspace:*
+        version: link:../../packages/file-index
       '@115master/login-ui':
         specifier: workspace:*
         version: link:../../packages/login-ui
