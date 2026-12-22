@@ -143,7 +143,7 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
       expect(document.body.children).toHaveLength(0)
       expect(getItemSpy).not.toHaveBeenCalled()
       expect(setItemSpy).not.toHaveBeenCalled()
-      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['在此网站停用磁力检测（forum.example.com）'])
+      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['停用磁力检测（forum.example.com）'])
     }
     finally {
       runtime.destroy()
@@ -160,17 +160,22 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
 
       expect(runtime.isMounted).toBe(false)
       expect(readMagnetSettings().excludedHosts).toEqual(['forum.example.com'])
-      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['在此网站重新启用磁力检测（forum.example.com）'])
+      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['恢复磁力检测（forum.example.com）'])
+
+      // 命中通配符排除规则时，恢复菜单展示实际规则而非仅域名
+      writeMagnetSettings({ ...readMagnetSettings(), excludedHosts: ['*.example.com'] })
+      expect(runtime.isMounted).toBe(false)
+      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['恢复磁力检测（*.example.com）'])
 
       // 模拟在另一标签页的偏好设置中移除该域名 -> 自动热挂载
       writeMagnetSettings({ ...readMagnetSettings(), excludedHosts: [] })
       expect(runtime.isMounted).toBe(true)
-      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['在此网站停用磁力检测（forum.example.com）'])
+      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['停用磁力检测（forum.example.com）'])
 
       // 模拟全局关闭 -> 实时热卸载
       gm.setValue(GM_VALUE_KEY.MAGNET_SETTINGS, { ...readMagnetSettings(), enabled: false })
       expect(runtime.isMounted).toBe(false)
-      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['站外磁力检测已全局关闭（点击开启）'])
+      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['全局开启站外磁力检测'])
     }
     finally {
       runtime.destroy()
@@ -260,7 +265,7 @@ describe('exclusion rules, zero-side-effect routing, transactional interception,
       expect(runtime.isMounted).toBe(false)
       expect(onTrip).toHaveBeenCalledOnce()
       expect(warnSpy).toHaveBeenCalledOnce()
-      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['磁力检测已自动暂停（点击重试 · broken.example.com）'])
+      expect([...gm.menus.values()].map(m => m.caption)).toEqual(['磁力检测已暂停，重试（broken.example.com）'])
 
       // 熔断后再点击不再调用 displayPanel
       dispatchTrustedClick(anchor)

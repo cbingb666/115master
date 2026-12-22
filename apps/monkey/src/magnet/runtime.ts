@@ -8,6 +8,7 @@ import { getNatives, isTrustedEvent } from './natives'
 import { displayMagnetPanel } from './panel'
 import {
   addExcludedHost,
+  findMatchingExcludedRules,
   matchesExcludedHost,
   normalizeHostname,
   readMagnetSettings,
@@ -336,8 +337,10 @@ export class MagnetRuntime {
     let caption: string
     let onClick: () => void
 
+    const matchedRules = findMatchingExcludedRules(host, this.settings.excludedHosts)
+
     if (!this.settings.enabled) {
-      caption = '站外磁力检测已全局关闭（点击开启）'
+      caption = '全局开启站外磁力检测'
       onClick = () => {
         this.tripped = false
         this.consecutiveFaults = 0
@@ -345,8 +348,8 @@ export class MagnetRuntime {
         this.applySettings(next)
       }
     }
-    else if (matchesExcludedHost(host, this.settings.excludedHosts)) {
-      caption = `在此网站重新启用磁力检测（${host}）`
+    else if (matchedRules.length > 0) {
+      caption = `恢复磁力检测（${matchedRules.join('、')}）`
       onClick = () => {
         this.tripped = false
         this.consecutiveFaults = 0
@@ -355,7 +358,7 @@ export class MagnetRuntime {
       }
     }
     else if (this.tripped) {
-      caption = `磁力检测已自动暂停（点击重试 · ${host}）`
+      caption = `磁力检测已暂停，重试（${host}）`
       onClick = () => {
         this.tripped = false
         this.consecutiveFaults = 0
@@ -363,7 +366,7 @@ export class MagnetRuntime {
       }
     }
     else {
-      caption = `在此网站停用磁力检测（${host}）`
+      caption = `停用磁力检测（${host}）`
       onClick = () => {
         const result = addExcludedHost(host)
         this.applySettings(result.settings)

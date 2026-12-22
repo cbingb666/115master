@@ -7,7 +7,7 @@ section {
   z-index: var(--ui-z-dropdown, 2147483647);
   inset: auto;
   box-sizing: border-box;
-  width: min(420px, calc(100vw - 18px));
+  width: min(456px, calc(100vw - 18px));
   max-height: calc(100vh - 16px);
   overflow: auto;
   padding: 10px;
@@ -76,13 +76,13 @@ button:focus-visible {
   outline: 2px solid #1668e3;
   outline-offset: 2px;
 }
-@media (max-width: 395px) {
+@media (max-width: 440px) {
   button {
     font-size: 13px;
-    padding: 0 6px;
+    padding: 0 7px;
   }
 }
-@media (max-width: 385px) {
+@media (max-width: 410px) {
   div {
     flex-wrap: wrap;
   }

@@ -30,8 +30,6 @@ interface PointerDownSnapshot {
   modified: boolean
 }
 
-const encoder = new TextEncoder()
-
 function isModified(e: MouseEvent | KeyboardEvent): boolean {
   return e.ctrlKey || e.altKey || e.metaKey || e.shiftKey
 }
@@ -89,10 +87,6 @@ export function displayMagnetPanel(
     applyShadowStyles(shadow, panelCss)
 
     const box = natives.call.call(natives.createElement, document, 'section') as HTMLElement
-    const caption = natives.call.call(natives.createElement, document, 'p') as HTMLParagraphElement
-    caption.textContent = inferred
-      ? '裸哈希候选 · 可能是 Git SHA，请核对'
-      : `${/^ed2k:/i.test(raw) ? 'ED2K' : 'Magnet'} · ${encoder.encode(raw).length} B`
 
     const candidateEl = natives.call.call(natives.createElement, document, 'code') as HTMLElement
     candidateEl.textContent = raw
@@ -101,7 +95,12 @@ export function displayMagnetPanel(
     let fallbackTextarea: HTMLTextAreaElement | undefined
 
     const actions = natives.call.call(natives.createElement, document, 'div') as HTMLDivElement
-    box.append(caption, candidateEl, actions)
+    if (inferred) {
+      const caption = natives.call.call(natives.createElement, document, 'p') as HTMLParagraphElement
+      caption.textContent = '可能不是磁力链接，请核对'
+      box.append(caption)
+    }
+    box.append(candidateEl, actions)
     shadow.append(box)
     document.documentElement.append(host)
 
@@ -210,7 +209,7 @@ export function displayMagnetPanel(
       close()
       let progress: ToastHandle | undefined
       try {
-        progress = toast().loading('正在提交离线任务…', { duration: 0, closable: false })
+        progress = toast().loading('正在提交…', { duration: 0, closable: false })
       }
       catch {}
       try {
@@ -238,7 +237,7 @@ export function displayMagnetPanel(
         .then(m => m.openMagnetDialog(raw, { onFault: hooks.onFault }))
         .catch((err) => {
           try {
-            trackStaticToast(toast().error('无法打开目录选择器，请稍后重试'))
+            trackStaticToast(toast().error('无法打开目录，请重试'))
           }
           catch {}
           hooks.onFault?.(err, false)
@@ -283,12 +282,12 @@ export function displayMagnetPanel(
       fallbackTextarea.focus({ preventScroll: true })
       fallbackTextarea.select()
       try {
-        trackStaticToast(toast().warning('无法自动复制，请按 Ctrl+C / Cmd+C 复制已选链接'))
+        trackStaticToast(toast().warning('请按 Ctrl+C 或 ⌘C 复制'))
       }
       catch {}
     })
 
-    addAction('原生打开', () => {
+    addAction('用默认应用打开', () => {
       close()
       location.assign(raw)
     })

@@ -128,11 +128,15 @@ export function matchesHostRule(hostname: string, rule: string): boolean {
   return host === normalizedRule
 }
 
-export function matchesExcludedHost(hostname: string, rules: readonly string[]): boolean {
+export function findMatchingExcludedRules(hostname: string, rules: readonly string[]): string[] {
   const host = normalizeHostname(hostname)
   if (!host)
-    return false
-  return rules.some(rule => matchesHostRule(host, rule))
+    return []
+  return rules.filter(rule => matchesHostRule(host, rule))
+}
+
+export function matchesExcludedHost(hostname: string, rules: readonly string[]): boolean {
+  return findMatchingExcludedRules(hostname, rules).length > 0
 }
 
 export function normalizeMagnetSettings(raw: unknown): MagnetSettings {

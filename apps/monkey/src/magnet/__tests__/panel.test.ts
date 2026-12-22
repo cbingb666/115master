@@ -51,7 +51,7 @@ describe('magnet panel fallback, selectionchange guard, and toast fault isolatio
     document.body.replaceChildren()
   })
 
-  function mountPanel() {
+  function mountPanel(inferred = false) {
     let mountedHost: HTMLElement | null = null
     Object.defineProperty(document, 'elementFromPoint', {
       configurable: true,
@@ -65,10 +65,34 @@ describe('magnet panel fallback, selectionchange guard, and toast fault isolatio
     document.body.append(anchor)
 
     const click = new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 50, clientY: 50, detail: 1 })
-    const panel = displayMagnetPanel({ raw: magnetHref, inferred: false, node: anchor }, click)
+    const panel = displayMagnetPanel({ raw: magnetHref, inferred, node: anchor }, click)
     mountedHost = panel.host
     return { panel, shadow: capturedShadow! }
   }
+
+  it('omits caption for normal magnet links and shows warning caption only for inferred hashes', () => {
+    const normal = mountPanel(false)
+    try {
+      expect(normal.shadow.querySelector('p')).toBeNull()
+      expect([...normal.shadow.querySelectorAll('button')].map(btn => btn.textContent)).toEqual([
+        '一键下载',
+        '选择位置下载',
+        '复制链接',
+        '用默认应用打开',
+      ])
+    }
+    finally {
+      normal.panel.close()
+    }
+
+    const inferred = mountPanel(true)
+    try {
+      expect(inferred.shadow.querySelector('p')?.textContent).toBe('可能不是磁力链接，请核对')
+    }
+    finally {
+      inferred.panel.close()
+    }
+  })
 
   function clickShadowButton(shadow: ShadowRoot, label: string) {
     const button = [...shadow.querySelectorAll('button')].find(btn => btn.textContent === label)!

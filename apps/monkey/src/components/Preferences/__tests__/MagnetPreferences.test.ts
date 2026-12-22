@@ -144,7 +144,7 @@ describe('magnet preferences', () => {
     await fireEvent.input(hostInput, { target: { value: 'bad host!!' } })
     getByRole(root, 'button', { name: '添加' }).click()
     await nextTick()
-    expect(getByRole(root, 'alert').textContent).toContain('合法域名或通配符')
+    expect(getByRole(root, 'alert').textContent).toContain('域名或通配符格式有误')
 
     // 添加精确域名与通配符域名
     await fireEvent.input(hostInput, { target: { value: '*.Example.COM' } })
@@ -152,12 +152,19 @@ describe('magnet preferences', () => {
     await nextTick()
     expect(readMagnetSettings().excludedHosts).toEqual(['*.example.com'])
     expect(root.textContent).toContain('*.example.com')
+    expect(queryByRole(root, 'alert')).toBeNull()
 
-    // 移除已排除域名
+    // 重复添加同一规则 -> 显示可见重复提示
+    await fireEvent.input(hostInput, { target: { value: '*.example.com' } })
+    getByRole(root, 'button', { name: '添加' }).click()
+    await nextTick()
+    expect(root.textContent).toContain('*.example.com 已在列表中')
+
+    // 移除已排除域名 -> 列表直接清空，无空占位文案
     getByRole(root, 'button', { name: '移除 *.example.com' }).click()
     await nextTick()
     expect(readMagnetSettings().excludedHosts).toEqual([])
-    expect(root.textContent).toContain('暂无已停用网站')
+    expect(root.textContent).not.toContain('暂无已停用网站')
 
     /** 切换裸哈希开关与总开关 */
     const bareToggle = root.querySelector<HTMLInputElement>('#pref-magnet-bare-hash')!
@@ -175,9 +182,10 @@ describe('magnet preferences', () => {
     expect(bareToggle.disabled).toBe(true)
 
     // 校验精简文案、短 placeholder 与折叠标题
-    expect(root.textContent).toContain('点击站外磁力或电驴链接，可用 115 离线下载')
-    expect(root.textContent).toContain('识别网页中的哈希值，可能误识别其他文本')
-    expect(root.textContent).toContain('如何让脚本在这些网站完全停用')
+    expect(root.textContent).toContain('识别磁力和电驴链接')
+    expect(root.textContent).toContain('识别正文中的哈希值')
+    expect(root.textContent).toContain('可能误识别提交号或校验值')
+    expect(root.textContent).toContain('如何禁止脚本在这些网站运行')
     expect(hostInput.placeholder).toBe('输入域名或通配符')
 
     // 折叠指引包含三大脚本管理器说明

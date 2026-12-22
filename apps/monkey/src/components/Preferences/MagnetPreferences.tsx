@@ -34,6 +34,7 @@ export default defineComponent({
     const folderBusy = ref(false)
     const hostInput = ref('')
     const hostFeedback = ref<{ text: string, error: boolean } | null>(null)
+    const hostAnnouncement = ref('')
 
     let generation = 0
     let unsubscribe: (() => void) | undefined
@@ -106,19 +107,23 @@ export default defineComponent({
         return
       const result = addExcludedHost(raw)
       if (!result.ok || !result.rule) {
-        hostFeedback.value = { text: '请输入合法域名或通配符，例如 example.com 或 *.example.com', error: true }
+        hostFeedback.value = { text: '域名或通配符格式有误', error: true }
         return
       }
       settings.value = result.settings
       hostInput.value = ''
-      hostFeedback.value = result.duplicate
-        ? { text: `${result.rule} 已在排除列表中`, error: false }
-        : { text: `已停用 ${result.rule}`, error: false }
+      if (result.duplicate) {
+        hostFeedback.value = { text: `${result.rule} 已在列表中`, error: false }
+        return
+      }
+      hostFeedback.value = null
+      hostAnnouncement.value = `已停用 ${result.rule}`
     }
 
     function handleRemoveHost(rule: string) {
       settings.value = removeExcludedHost(rule)
-      hostFeedback.value = { text: `已恢复 ${rule}`, error: false }
+      hostFeedback.value = null
+      hostAnnouncement.value = `已恢复 ${rule}`
     }
 
     onMounted(() => {
@@ -141,15 +146,10 @@ export default defineComponent({
     return () => (
       <div class="flex flex-col gap-7">
         <FieldGroup title="站外检测" label="站外磁力检测">
-          <FieldRow
-            label="站外磁力检测"
-            htmlFor="pref-magnet-enabled"
-            description="点击站外磁力或电驴链接，可用 115 离线下载"
-          >
-            {({ id, describedBy }: FieldRowSlotProps) => (
+          <FieldRow label="识别磁力和电驴链接" htmlFor="pref-magnet-enabled">
+            {({ id }: FieldRowSlotProps) => (
               <Switch
                 id={id}
-                aria-describedby={describedBy}
                 size="sm"
                 modelValue={settings.value.enabled}
                 onUpdate:modelValue={toggleEnabled}
@@ -158,15 +158,15 @@ export default defineComponent({
           </FieldRow>
 
           <FieldRow
-            label="识别正文裸哈希"
+            label="识别正文中的哈希值"
             htmlFor="pref-magnet-bare-hash"
-            description="识别网页中的哈希值，可能误识别其他文本"
+            description="可能误识别提交号或校验值"
           >
             {{
               labelAddon: () => (
                 <PreferenceHelp
-                  title="识别正文裸哈希帮助"
-                  text="开启后会识别正文中孤立的 40 位十六进制或 32 位 Base32 散列（例如 Git 提交号或校验值），点击时弹出核对浮层；关闭后仍正常识别明确的 magnet: 与 ed2k: 链接。"
+                  title="哈希识别"
+                  text="识别独立的 40 位十六进制或 32 位 Base32 字符串，关闭不影响磁力和电驴链接"
                 />
               ),
               default: ({ id, describedBy }: FieldRowSlotProps) => (
@@ -218,11 +218,10 @@ export default defineComponent({
         <FieldGroup title="已停用网站" label="已停用网站">
           <div class="flex flex-col gap-3 py-3">
             <p class="ui-text-muted text-xs leading-relaxed">
-              这些网站将停用站外磁力检测，并与脚本管理器扩展菜单中的「在此网站停用」双向实时同步。支持精确域名（
               <code class="font-mono">example.com</code>
-              ）与通配符（
+              {' 仅匹配该域名，'}
               <code class="font-mono">*.example.com</code>
-              ）。
+              {' 还包含其子域名'}
             </p>
 
             <form class="flex items-center gap-2" onSubmit={handleAddHost}>
@@ -234,7 +233,7 @@ export default defineComponent({
                 value={hostInput.value}
                 onInput={(event) => {
                   hostInput.value = (event.target as HTMLInputElement).value
-                  if (hostFeedback.value?.error)
+                  if (hostFeedback.value)
                     hostFeedback.value = null
                 }}
               />
@@ -252,50 +251,54 @@ export default defineComponent({
               </p>
             )}
 
-            {settings.value.excludedHosts.length > 0
-              ? (
-                  <ul aria-label="已停用网站列表" class="divide-base-content/10 border-base-content/10 divide-y rounded-lg border">
-                    {settings.value.excludedHosts.map(host => (
-                      <li key={host} class="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                        <span class="min-w-0 flex-1 truncate font-mono text-xs" title={host}>{host}</span>
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          class="shrink-0"
-                          aria-label={`移除 ${host}`}
-                          onClick={() => handleRemoveHost(host)}
-                        >
-                          移除
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                )
-              : (
-                  <p class="ui-text-muted text-xs">暂无已停用网站</p>
-                )}
+            <p role="status" class="sr-only">
+              {hostAnnouncement.value}
+            </p>
+
+            {settings.value.excludedHosts.length > 0 && (
+              <ul aria-label="已停用网站列表" class="divide-base-content/10 border-base-content/10 divide-y rounded-lg border">
+                {settings.value.excludedHosts.map(host => (
+                  <li key={host} class="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                    <span class="min-w-0 flex-1 truncate font-mono text-xs" title={host}>{host}</span>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      class="shrink-0"
+                      aria-label={`移除 ${host}`}
+                      onClick={() => handleRemoveHost(host)}
+                    >
+                      移除
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
 
             <details class="bg-base-200/50 rounded-lg px-3 py-2 text-xs">
               <summary class="ui-text-muted hover:text-base-content cursor-pointer font-medium select-none">
-                如何让脚本在这些网站完全停用
+                如何禁止脚本在这些网站运行
               </summary>
-              <ul class="ui-text-muted mt-2 list-disc space-y-1 pl-4 leading-relaxed">
-                <li>
-                  <strong class="text-base-content font-medium">ScriptCat</strong>
-                  ：脚本列表 → 115Master → 设置 → 用户排除，添加
-                  <code class="font-mono">*://目标域名/*</code>
-                </li>
-                <li>
-                  <strong class="text-base-content font-medium">Tampermonkey</strong>
-                  ：管理面板 → 115Master → 设置 → 用户排除（User excludes），添加
-                  <code class="font-mono">*://目标域名/*</code>
-                </li>
-                <li>
-                  <strong class="text-base-content font-medium">Violentmonkey</strong>
-                  ：编辑 115Master → 设置 → 自定义排除规则，添加
-                  <code class="font-mono">*://目标域名/*</code>
-                </li>
-              </ul>
+              <div class="ui-text-muted mt-2 space-y-1.5 leading-relaxed">
+                <p>
+                  {'在脚本管理器排除规则中添加 '}
+                  <code class="font-mono">*://example.com/*</code>
+                  ：
+                </p>
+                <ul class="list-disc space-y-1 pl-4">
+                  <li>
+                    <strong class="text-base-content font-medium">ScriptCat</strong>
+                    ：脚本列表 → 115Master → 设置 → 用户排除
+                  </li>
+                  <li>
+                    <strong class="text-base-content font-medium">Tampermonkey</strong>
+                    ：管理面板 → 115Master → 设置 → 用户排除（User excludes）
+                  </li>
+                  <li>
+                    <strong class="text-base-content font-medium">Violentmonkey</strong>
+                    ：编辑 115Master → 设置 → 自定义排除规则
+                  </li>
+                </ul>
+              </div>
             </details>
           </div>
         </FieldGroup>

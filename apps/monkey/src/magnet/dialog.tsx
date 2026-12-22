@@ -112,7 +112,12 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
             if (!live())
               return
             if (typeof reply === 'string') {
-              message.value = feedback[reply][1]
+              if (reply === 'unknown')
+                message.value = '目录读取失败，请重试'
+              else if (reply === 'directory')
+                message.value = '目录不可用，请重新选择'
+              else
+                message.value = feedback[reply][1]
               return
             }
             if (offset > 0 && current)
@@ -121,7 +126,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
           }
           catch {
             if (live())
-              message.value = feedback.unknown[1]
+              message.value = '目录读取失败，请重试'
           }
           finally {
             if (live())
@@ -136,7 +141,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
           const urls = [...new Set(input.value.split('\n').map(line => line.trim()).filter(Boolean))]
           const invalid = urls.findIndex(url => !isDownloadLink(url))
           if (!urls.length || invalid >= 0) {
-            message.value = urls.length ? `第 ${invalid + 1} 条下载链接格式不正确` : '请输入下载链接'
+            message.value = urls.length ? `第 ${invalid + 1} 条链接格式有误` : '请输入下载链接'
             return
           }
           message.value = ''
@@ -151,11 +156,12 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
             }
             else if (reply.failed.length) {
               input.value = reply.failed.map(index => urls[index]).join('\n')
-              message.value = `已受理 ${reply.accepted}/${urls.length} 个离线任务，已保留失败链接`
+              message.value = `已受理 ${reply.accepted}/${urls.length} 个任务，仅保留失败链接`
             }
             else {
               close()
-              trackStaticToast(toast().success(`已受理 ${reply.accepted} 个离线任务，下载进度请查看任务列表`))
+              const text = reply.accepted === 1 ? '已受理离线任务' : `已受理 ${reply.accepted} 个离线任务`
+              trackStaticToast(toast().success(text))
             }
           }
           catch {
@@ -179,8 +185,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
           return (
             <>
               <header>
-                <strong>{picking.value ? '保存到' : '离线下载'}</strong>
-                <small>115Master · 仅本次使用</small>
+                <strong>{picking.value ? '选择保存位置' : '离线下载'}</strong>
               </header>
               {picking.value
                 ? (
@@ -215,7 +220,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
                             }}
                             onOpen={cid => void browse(cid)}
                           />
-                          {!current.folders.length && <p>没有子文件夹，可保存到这里</p>}
+                          {!current.folders.length && <p>没有子文件夹</p>}
                           {current.nextOffset !== undefined && (
                             <button type="button" disabled={busy} onClick={() => void browse(target.cid, current.nextOffset)}>
                               加载更多
@@ -230,6 +235,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
                     <>
                       <CloudDownload
                         inputValue={input.value}
+                        placeholder="每行一个链接，支持磁力、电驴、HTTP、HTTPS 和 FTP"
                         disabled={busy}
                         onInput={(value) => {
                           message.value = ''
@@ -254,7 +260,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
                         disabled={busy || !target || !!message.value}
                         onClick={() => { picking.value = false }}
                       >
-                        保存到此目录
+                        下一步
                       </button>
                     )
                   : (
@@ -272,7 +278,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
     app.config.errorHandler = (error) => {
       close()
       try {
-        toast().error('选目录窗口发生异常，已安全关闭')
+        toast().error('下载窗口异常关闭，请重试')
       }
       catch {}
       options.onFault?.(error, true)

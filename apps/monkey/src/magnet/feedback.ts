@@ -43,14 +43,14 @@ export function unmountMagnetToast(): void {
 }
 
 export const feedback = {
-  busy: ['warning', '正在处理其他请求，请勿重复添加'],
-  duplicate: ['warning', '刚刚已处理该链接，请先核对任务'],
-  account: ['warning', '登录账号已改变，请核对后重新发起'],
-  login: ['warning', '请先登录 115 后重新发起'],
-  directory: ['warning', '目录不可用，请重新选择目录或在「磁力下载」偏好设置中恢复默认'],
-  unknown: ['warning', '结果未知，请在 115 离线任务列表核对，勿重复添加'],
-  rejected: ['error', '添加被拒绝，请检查链接及离线配额'],
-  accepted: ['success', '已受理 1 个离线任务，下载进度请查看任务列表'],
+  busy: ['warning', '其他任务正在提交，请稍后重试'],
+  duplicate: ['warning', '有链接已受理，请核对任务列表'],
+  account: ['warning', '账号已切换，请核对后重试'],
+  login: ['warning', '请先登录 115'],
+  directory: ['warning', '目录不可用，请重新选择或在「磁力下载」中恢复默认'],
+  unknown: ['warning', '提交结果未知，请先核对 115 任务列表，勿重复提交'],
+  rejected: ['error', '添加失败，请检查链接和离线配额'],
+  accepted: ['success', '已受理离线任务'],
 } satisfies Record<string, [ToastType, string]>
 
 export type Receipt = keyof typeof feedback
