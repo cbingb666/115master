@@ -5,7 +5,7 @@ import type {
   DriveVideoEntry,
   DriveVideoPage,
   LibraryDrivePort,
-} from '@115master/media-library'
+} from '@115master/media-library/legacy'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 
 function toTimestampSeconds(raw: unknown): number {

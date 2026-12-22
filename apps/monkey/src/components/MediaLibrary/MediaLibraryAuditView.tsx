@@ -1,4 +1,4 @@
-import type { AuditQueryResult, AuditRow, LibraryFileStatus } from '@115master/media-library'
+import type { AuditQueryResult, AuditRow, LibraryFileStatus } from '@115master/media-library/legacy'
 import { Button, Loading, SegmentedControl } from '@115master/ui'
 import { computed, defineComponent, ref, shallowRef, watch } from 'vue'
 import { I, Icon } from '@/icons'

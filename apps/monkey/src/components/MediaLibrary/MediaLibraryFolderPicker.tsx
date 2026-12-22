@@ -1,4 +1,4 @@
-import type { DriveDirectoryEntry, LibraryScopeFolder } from '@115master/media-library'
+import type { DriveDirectoryEntry, LibraryScopeFolder } from '@115master/media-library/legacy'
 import type { PropType } from 'vue'
 import { Button, Loading } from '@115master/ui'
 import { computed, defineComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'

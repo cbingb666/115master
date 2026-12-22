@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { AuditQueryResult, MediaLibrarySnapshot, RecentMatchedItem } from '@115master/media-library'
+import type { AuditQueryResult, MediaLibrarySnapshot, RecentMatchedItem } from '@115master/media-library/legacy'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
@@ -60,7 +60,7 @@ vi.mock('@/components/Preferences/dialog', async () => {
 
 vi.mock('@/mediaLibrary', async () => {
   const { computed, shallowRef } = await import('vue')
-  const { computeMediaLibraryPercent, deriveMediaLibraryDisplayState } = await import('@115master/media-library')
+  const { computeMediaLibraryPercent, deriveMediaLibraryDisplayState } = await import('@115master/media-library/legacy')
   const { defineStore } = await import('pinia')
 
   const useMediaLibraryStore = defineStore('mediaLibrary', () => {

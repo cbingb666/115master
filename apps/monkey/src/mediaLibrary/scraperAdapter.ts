@@ -1,6 +1,6 @@
-import type { LibraryScrapeOutcome, LibraryScrapePort, LibraryScrapeRequest } from '@115master/media-library'
+import type { LibraryScrapeOutcome, LibraryScrapePort, LibraryScrapeRequest } from '@115master/media-library/legacy'
 import type { MovieSourceId, MovieSourceResult, ScrapableMediaCategory } from '@115master/movie-source'
-import { toNumericScrapePriority } from '@115master/media-library'
+import { toNumericScrapePriority } from '@115master/media-library/legacy'
 import {
   createSourceCircuitBreaker,
   createSourceRateLimiterPool,

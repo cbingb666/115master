@@ -1,79 +1,38 @@
+import type { FileIndexReader, FileUid, IndexedEntry, LeaderGuardPort, SourceId } from '@115master/file-index'
 import type { MediaCategory, ParsedMediaIdentity } from '@115master/movie-code'
 import type {
-  CategorySourceOrders,
-  MovieSourceId,
-  MovieSourceResult,
   ScrapableMediaCategory,
+  ScrapePolicy,
   ScrapePriority,
+  ScraperEngine,
   SourceHealthSnapshot,
 } from '@115master/movie-source'
 
-export type LibraryPriority = 'P0' | 'P1' | 'P2' | 'P3'
+export const MEDIA_LIBRARY_SCHEMA_VERSION = 2
 
-export function toNumericScrapePriority(priority: LibraryPriority): ScrapePriority {
-  if (priority === 'P0')
-    return 0
-  if (priority === 'P1')
-    return 1
-  if (priority === 'P2')
-    return 2
-  return 3
+export const DEFAULT_MISSING_GRACE_MS = 7 * 24 * 60 * 60 * 1000
+export const DEFAULT_ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000
+export const DEFAULT_FILE_BACKOFF_SCHEDULE_MS: readonly number[] = Object.freeze([
+  5 * 60 * 1000,
+  30 * 60 * 1000,
+  2 * 60 * 60 * 1000,
+  12 * 60 * 60 * 1000,
+  24 * 60 * 60 * 1000,
+])
+export const DEFAULT_MAX_AUTO_RETRIES = DEFAULT_FILE_BACKOFF_SCHEDULE_MS.length
+
+export type MediaKey = string & { readonly __brand: 'MediaKey' }
+
+export function createMediaKey(raw: string): MediaKey {
+  const trimmed = raw.trim()
+  if (!trimmed)
+    throw new Error('MediaKey must not be empty.')
+  return trimmed as MediaKey
 }
 
-export const MEDIA_LIBRARY_DB_PREFIX = '115master_media_library_'
-export const MEDIA_LIBRARY_DB_VERSION = 1
-export const MEDIA_LIBRARY_SCHEMA_VERSION = 1
-
-export const STORE_FILES = 'files'
-export const STORE_MEDIA_RECORDS = 'media_records'
-export const STORE_SYNC_STATE = 'sync_state'
-export const STORE_SETTINGS = 'settings'
-
-export type LibraryFileStatus = 'pending' | 'matched' | 'unmatched' | 'failed'
+export type MatchStatus = 'pending' | 'matched' | 'unmatched' | 'failed'
+export type PresenceStatus = 'present' | 'missing'
 export type MediaRecordType = 'movie' | 'tv' | 'anime' | 'jav'
-export type LibraryScopeMode = 'all' | 'folders'
-export type LibraryIndexPhase = 'idle' | 'scanning_full' | 'syncing_incremental' | 'error'
-export type LibraryErrorKind = 'network' | 'auth' | 'folder_unavailable' | 'unknown'
-
-export interface LibraryScopeFolder {
-  cid: string
-  name: string
-  /** 可选上级路径展示文本，用于区分同名目录 */
-  path?: string
-}
-
-export interface LibraryScope {
-  mode: LibraryScopeMode
-  folders: LibraryScopeFolder[]
-}
-
-/** 表 1：files（115 视频清单 + 识别审计表） */
-export interface LibraryFileRow {
-  fid: string
-  parentId: string
-  pickCode: string
-  fileName: string
-  sizeBytes: number
-  sha1?: string
-  videoDurationSec?: number
-  vdi?: number
-  updatedAt: number
-  qualityTags: string[]
-  parsedIdentity: ParsedMediaIdentity
-  mediaKey?: string
-  dedupeQueryKey?: string
-  season?: number
-  episode?: number
-  status: LibraryFileStatus
-  matchedSource?: string
-  elapsedMs?: number
-  failureReason?: string
-  scrapedAt?: number
-  policyVersion?: number
-  /** 运行中动态调序/重排标记：重试期间仍保留旧结果计数，队列收尾前百分比最高 99% */
-  pendingRetry?: boolean
-  scanEpoch: number
-}
 
 export interface MediaExternalIds {
   douban?: string
@@ -120,9 +79,96 @@ export interface MediaRecordStill {
   source: string
 }
 
-/** 表 2：media_records（厚实、长期演进的影片实体表） */
+export interface MediaStreamInfo {
+  durationSec?: number
+  width?: number
+  height?: number
+  videoCodec?: string
+  audioCodec?: string
+  bitrateBps?: number
+  container?: string
+}
+
+export interface DerivedFileCache {
+  oshash?: {
+    value: string
+    sizeBytes: number
+    modifiedAtMs: number
+  }
+  stream?: {
+    info: MediaStreamInfo
+    sizeBytes: number
+    modifiedAtMs: number
+  }
+}
+
+/**
+ * 独立于 bindings 的手工纠错单真相源，存于 manual_overrides 表。
+ */
+export type ManualOverride
+  = | {
+    mode: 'pinned_media'
+    mediaKey: MediaKey
+    lockedAtMs: number
+    note?: string
+  }
+  | {
+    mode: 'custom_query'
+    externalIds?: Partial<MediaExternalIds>
+    customTitle?: string
+    customYear?: number
+    lockedAtMs: number
+    note?: string
+  }
+  | {
+    mode: 'ignored'
+    lockedAtMs: number
+    note?: string
+  }
+
+export interface ManualOverrideRow {
+  fileUid: FileUid
+  sourceId: SourceId
+  override: ManualOverride
+}
+
+export type BindingFileSnapshot = Pick<
+  IndexedEntry,
+  'name' | 'parentNativeId' | 'path' | 'sizeBytes' | 'modifiedAtMs' | 'contentHash'
+>
+
+/** 表 1：bindings（按 fileUid 的媒体绑定、识别结果、匹配状态与派生缓存） */
+export interface MediaBinding {
+  fileUid: FileUid
+  sourceId: SourceId
+  fileSnapshot: BindingFileSnapshot
+  presence: PresenceStatus
+  missingAtMs?: number
+  parsedIdentity: ParsedMediaIdentity
+  qualityTags: string[]
+  season?: number
+  episode?: number
+  edition?: string
+  partIndex?: number
+  status: MatchStatus
+  mediaKey?: MediaKey
+  dedupeQueryKey?: string
+  matchedSource?: string
+  elapsedMs?: number
+  contentChangedWarning?: boolean
+  derived?: DerivedFileCache
+  policyVersion: number
+  pendingRetry?: boolean
+  retryCount: number
+  retryNotBeforeMs?: number
+  failureReason?: string
+  scrapedAtMs?: number
+  updatedAtMs: number
+}
+
+/** 表 3：records（按 mediaKey 聚合的影片元数据实体，支持两阶段孤儿 GC） */
 export interface MediaRecordRow {
-  mediaKey: string
+  mediaKey: MediaKey
   mediaType: MediaRecordType
   title: string
   originalTitle?: string
@@ -154,90 +200,115 @@ export interface MediaRecordRow {
   sources: string[]
   detailUrl?: string
   schemaVersion: number
-  scrapedAt: number
-  updatedAt: number
+  scrapedAtMs: number
+  updatedAtMs: number
   dedupeQueryKey?: string
+  /** 两阶段孤儿 GC 打标时间；重新被引用时清零，超过孤儿宽限期后物理删除 */
+  unreferencedSinceMs?: number
 }
 
-/** 表 3：sync_state（增量水位线表） */
-export interface SyncStateRow {
-  scopeKey: string
-  lastMaxTime: number
-  lastFullScanAt?: number
-  lastIncrementalAt?: number
-  currentEpoch: number
-  totalVideoCount: number
+/** 表 4：cursors（按 sourceId 记录索引消费水位线与 storeIncarnation） */
+export interface IndexCursorRow {
+  sourceId: SourceId
+  storeIncarnation: string
+  lastSeq: number
+  updatedAtMs?: number
 }
 
-/** 表 4：settings（影库轻量配置表） */
-export interface LibrarySettingRow {
+/** 表 5：settings（影库运行态轻量配置） */
+export interface MediaLibrarySettingsRow {
   key: 'config'
   enabled: boolean
   backgroundPaused: boolean
-  scopeMode: LibraryScopeMode
-  folders: LibraryScopeFolder[]
-  updatedAt: number
+  policyVersion: number
+  updatedAtMs: number
+}
+
+/** 按来源注入的可选扩展能力端口（侧车读取、OSHASH、媒体流探测） */
+export interface FileCapabilitiesPort {
+  sidecar?: {
+    readBytes: (entry: IndexedEntry, maxBytes: number, signal: AbortSignal) => Promise<Uint8Array | null>
+  }
+  oshash?: {
+    computeOshash: (entry: IndexedEntry, signal: AbortSignal) => Promise<string | null>
+  }
+  probe?: {
+    probe: (entry: IndexedEntry, signal: AbortSignal) => Promise<MediaStreamInfo | null>
+  }
+}
+
+export interface LibraryClockPort {
+  now: () => number
+  setTimeout: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>
+  clearTimeout: (handle: ReturnType<typeof setTimeout>) => void
 }
 
 export interface LibraryCounts {
   totalFiles: number
+  presentFiles: number
+  missingFiles: number
   matched: number
   unmatched: number
   failed: number
   pending: number
-  /** 已完成终态（matched + unmatched + failed）数量 */
+  /** 已完成终态（matched + unmatched + failed）的在库文件数量 */
   processed: number
-  /** 动态调序待重试文件数（存在时进度保持构建中且整数百分比最多 99%） */
+  /** 动态重排或侧车触发的待重刮文件数 */
   pendingRetry: number
 }
 
 export interface LibraryErrorInfo {
-  kind: LibraryErrorKind
   message: string
-  /** 仅当 folder_unavailable 时携带不可用的目录 ID */
-  unavailableFolderIds?: string[]
 }
 
 export interface MediaLibrarySnapshot {
-  uid: string
   enabled: boolean
   backgroundPaused: boolean
-  scope: LibraryScope
-  indexPhase: LibraryIndexPhase
-  /** 首轮目录总数是否已确定（false 时侧栏显示「扫描中」不猜百分比） */
+  syncing: boolean
   totalKnown: boolean
   counts: LibraryCounts
-  /** 是否仍有待推进的后台匹配或调序重试任务 */
   hasPendingWork: boolean
   activeSources: SourceHealthSnapshot[]
-  lastSyncAt?: number
+  lastSyncAtMs?: number
   error?: LibraryErrorInfo
   policyVersion: number
   isLeader: boolean
 }
 
 export interface AuditQuery {
-  status?: 'all' | LibraryFileStatus
+  sourceId?: SourceId
+  status?: 'all' | MatchStatus
+  presence?: 'all' | PresenceStatus
   mediaType?: MediaCategory
   keyword?: string
+  contentChangedOnly?: boolean
   offset: number
   limit: number
 }
 
 export interface AuditRow {
-  fid: string
-  parentId: string
+  fileUid: FileUid
+  sourceId: SourceId
+  parentNativeId: string | null
   fileName: string
+  path?: string
+  presence: PresenceStatus
   parsedIdentity: ParsedMediaIdentity
-  status: LibraryFileStatus
+  status: MatchStatus
   matchedTitle?: string
   matchedYear?: number
   matchedSource?: string
   ids?: MediaExternalIds
   elapsedMs?: number
   failureReason?: string
-  scrapedAt?: number
-  mediaKey?: string
+  scrapedAtMs?: number
+  mediaKey?: MediaKey
+  edition?: string
+  partIndex?: number
+  contentChangedWarning?: boolean
+  overrideMode?: ManualOverride['mode']
+  retryCount: number
+  retryNotBeforeMs?: number
 }
 
 export interface AuditQueryResult {
@@ -247,225 +318,202 @@ export interface AuditQueryResult {
 }
 
 export interface RecentMatchedItem {
-  fid: string
-  mediaKey: string
+  fileUid: FileUid
+  sourceId: SourceId
+  mediaKey: MediaKey
   title: string
   mediaType: MediaRecordType
   year?: number
   poster?: MediaRecordArtwork
-  scrapedAt: number
+  scrapedAtMs: number
 }
 
-export interface OfflineCompletedNotice {
-  dirId: string
-  taskHash?: string
-}
-
-/** 115 视频文件条目（由宿主 drive115 适配注入，零 SDK 耦合） */
-export interface DriveVideoEntry {
-  fid: string
-  parentId: string
-  pickCode: string
+export interface MediaVersionItem {
+  fileUid: FileUid
+  sourceId: SourceId
   fileName: string
+  path?: string
   sizeBytes: number
-  sha1?: string
-  videoDurationSec?: number
-  vdi?: number
-  /** 115 文件时间 max(t, tu)，秒级时间戳 */
-  updatedAt: number
+  presence: PresenceStatus
+  qualityTags: string[]
+  season?: number
+  episode?: number
+  edition?: string
+  partIndex?: number
+  matchedSource?: string
+  contentChangedWarning?: boolean
 }
 
-export interface DriveVideoPage {
-  items: DriveVideoEntry[]
-  /** 115 接口返回的列表总数（若已知） */
-  totalCount?: number
-  /** 若服务端明确返回目录不存在等异常，直接抛错或标记 */
-  hasMore?: boolean
+export interface MediaVersionGroup {
+  mediaKey: MediaKey
+  record?: MediaRecordRow
+  versions: MediaVersionItem[]
+  totalCount: number
+  presentCount: number
 }
 
-export interface DriveListVideosRequest {
-  cid: string
-  offset: number
-  limit: number
-  order?: 'user_ptime' | 'user_utime' | 'file_name'
-  asc?: 0 | 1
-  /** 0 = 递归全范围/子树；1 = 仅当前目录 */
-  cur?: 0 | 1
-  signal: AbortSignal
+export interface GcResult {
+  purgedBindings: number
+  purgedOverrides: number
+  markedOrphans: number
+  purgedRecords: number
 }
 
-export interface DriveDirectoryEntry {
-  cid: string
-  parentId: string
-  name: string
-}
+export type ReconcileReason = 'no_cursor' | 'incarnation_changed' | 'compaction_gap' | 'cursor_ahead'
 
-export interface LibraryDrivePort {
-  /** 拉取视频文件页（全盘 cid='0', cur=0, type=4, show_dir=0, limit=1150） */
-  listVideos: (req: DriveListVideosRequest) => Promise<DriveVideoPage>
-  /** 拉取指定目录下的直接子目录列表（用于选定目录递归兜底或目录校验） */
-  listSubfolders?: (cid: string, signal: AbortSignal) => Promise<DriveDirectoryEntry[]>
-  /** 查询目录名称与祖先路径（仅对无剧名剧集按 parentId 聚合轻量补查，及校验所选目录可用性） */
-  getFolderInfo?: (cid: string, signal: AbortSignal) => Promise<{
-    cid: string
-    name: string
-    parentId?: string
-    parentNames?: string[]
-    available: boolean
-  } | undefined>
-}
-
-export interface LibrarySourcePolicy {
-  version: number
-  nfoEnabled: boolean
-  enabledSources: readonly MovieSourceId[]
-  categoryOrders: Readonly<CategorySourceOrders>
-}
-
-export interface LibraryScrapeRequest {
-  file: LibraryFileRow
-  priority: LibraryPriority
-  policy: LibrarySourcePolicy
-  parentDirNames?: readonly string[]
-  /** 是否允许后台保守限流（P3 豆瓣并发=1、最小间隔 ≥ 1.5s） */
-  backgroundConservative: boolean
-  signal: AbortSignal
-}
-
-export type LibraryScrapeOutcome
-  = | {
-    status: 'matched'
-    result: MovieSourceResult
-    mediaKey?: string
-    matchedSource: string
-    elapsedMs: number
-  }
-  | {
-    status: 'unmatched'
-    matchedSource?: string
-    failureReason?: string
-    elapsedMs: number
-  }
-  | {
-    status: 'failed'
-    matchedSource?: string
-    failureReason: string
-    retryAt?: number
-    /** 所有候选源均处于熔断冷却态（后台 P2/P3 自动休眠至 retryAt，不空转也不误标失败） */
-    allSourcesCooldown?: boolean
-    elapsedMs: number
-  }
-
-export interface LibraryScrapePort {
-  scrape: (req: LibraryScrapeRequest) => Promise<LibraryScrapeOutcome>
-  getSourceHealth?: () => SourceHealthSnapshot[]
-}
-
-export interface LibraryClockPort {
-  now: () => number
-  setTimeout: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>
-  clearTimeout: (handle: ReturnType<typeof setTimeout>) => void
-}
-
-export interface LibraryLockPort {
-  /**
-   * 尝试获取同一账号的后台单写锁。
-   * 拿到锁后执行 `task(releaseSignal)`，并在失去锁或返回时释放。
-   * 若无原生 navigator.locks 环境则默认直通执行。
-   */
-  acquireLeader?: (
-    name: string,
-    signal: AbortSignal,
-    onGranted: (leaderSignal: AbortSignal) => Promise<void> | void,
-  ) => () => void
-}
-
-export interface LibraryBroadcastMessage {
-  type: 'record-updated' | 'state-changed' | 'policy-updated' | 'cleared'
-  uid: string
-  senderId: string
-  fid?: string
-  mediaKey?: string
-  policyVersion?: number
-}
-
-export interface LibraryBroadcastPort {
-  postMessage: (message: LibraryBroadcastMessage) => void
-  subscribe: (listener: (message: LibraryBroadcastMessage) => void) => () => void
-  close: () => void
-}
-
-export interface LibraryIndexedDBPort {
-  indexedDB: IDBFactory
-  IDBKeyRange?: typeof IDBKeyRange
-}
-
-export interface MediaLibraryEngineOptions {
-  uid: string
-  drive: LibraryDrivePort
-  scraper: LibraryScrapePort
-  initialPolicy: LibrarySourcePolicy
-  storage?: LibraryIndexedDBPort
-  clock?: LibraryClockPort
-  locks?: LibraryLockPort
-  broadcast?: LibraryBroadcastPort
-  /** 后台 P3 豆瓣最小请求间隔（默认 1500ms） */
-  backgroundDoubanMinIntervalMs?: number
-  /** 后台 P2/P3 通用最小调度间隔（默认 150ms） */
-  backgroundTickDelayMs?: number
-  /** 前台 P0/P1 硬超时上限（默认 5000ms） */
-  foregroundTimeoutMs?: number
-  /** 24 小时全量巡检间隔（默认 24 * 60 * 60 * 1000） */
-  fullRescanIntervalMs?: number
-  /** 打开 Space 自动增量最小间隔（默认 2 * 60 * 1000） */
-  openSyncMinIntervalMs?: number
-  /** 页面前台空闲周期增量间隔（默认 20 * 60 * 1000） */
-  idleSyncIntervalMs?: number
+export interface SyncFromIndexResult {
+  sourceId: SourceId
+  mode: 'incremental' | 'reconcile'
+  reason?: ReconcileReason
+  processedEvents: number
+  added: number
+  updated: number
+  renamed: number
+  moved: number
+  replaced: number
+  markedMissing: number
+  restored: number
+  sidecarRequeued: number
+  headSeq: number
+  storeIncarnation: string
 }
 
 export interface ForegroundLookupResult {
   hit: 'local' | 'scraped' | 'unmatched' | 'failed'
-  file?: LibraryFileRow
+  binding?: MediaBinding
   record?: MediaRecordRow
   elapsedMs: number
   failureReason?: string
 }
 
+export interface MediaLibraryStore {
+  getBinding: (fileUid: FileUid) => Promise<MediaBinding | undefined>
+  getBindings: (fileUids: readonly FileUid[]) => Promise<MediaBinding[]>
+  upsertBindings: (bindings: readonly MediaBinding[]) => Promise<void>
+  deleteBindings: (fileUids: readonly FileUid[]) => Promise<void>
+  listBindingUidsBySource: (sourceId: SourceId) => Promise<FileUid[]>
+  listBindingsBySource: (sourceId: SourceId) => Promise<MediaBinding[]>
+  listBindingsByMediaKey: (mediaKey: MediaKey) => Promise<MediaBinding[]>
+  listAllBindings: () => Promise<MediaBinding[]>
+  listPendingBindings: () => Promise<MediaBinding[]>
+
+  getOverride: (fileUid: FileUid) => Promise<ManualOverride | undefined>
+  listOverridesBySource: (sourceId: SourceId) => Promise<ManualOverrideRow[]>
+  listAllOverrides: () => Promise<ManualOverrideRow[]>
+  upsertOverride: (fileUid: FileUid, sourceId: SourceId, override: ManualOverride) => Promise<void>
+  deleteOverride: (fileUid: FileUid) => Promise<void>
+  migrateOverrideUid: (previousUid: FileUid, nextUid: FileUid, sourceId: SourceId) => Promise<boolean>
+
+  getRecord: (mediaKey: MediaKey) => Promise<MediaRecordRow | undefined>
+  findRecordByDedupeKey: (dedupeQueryKey: string) => Promise<MediaRecordRow | undefined>
+  upsertRecord: (record: MediaRecordRow) => Promise<void>
+  /** 单事务原子提交影片实体与关联绑定 */
+  commitMatch: (record: MediaRecordRow, bindings: readonly MediaBinding[]) => Promise<void>
+  listAllRecords: () => Promise<MediaRecordRow[]>
+
+  getCounts: (sourceId?: SourceId) => Promise<LibraryCounts>
+  queryAudit: (query: AuditQuery) => Promise<AuditQueryResult>
+  getRecentMatched: (limit?: number, sourceId?: SourceId) => Promise<RecentMatchedItem[]>
+
+  gcMissingAndOrphans: (
+    nowMs: number,
+    missingGraceMs: number,
+    orphanGraceMs: number,
+  ) => Promise<GcResult>
+
+  getCursor: (sourceId: SourceId) => Promise<IndexCursorRow | undefined>
+  saveCursor: (cursor: IndexCursorRow) => Promise<void>
+  deleteCursor: (sourceId: SourceId) => Promise<void>
+
+  getSettings: () => Promise<MediaLibrarySettingsRow | undefined>
+  saveSettings: (settings: MediaLibrarySettingsRow) => Promise<void>
+
+  resetDerivedState: (options: { keepManualOverrides: boolean }) => Promise<void>
+  close: () => Promise<void> | void
+}
+
+export interface MediaLibraryEngineOptions {
+  indexReader: FileIndexReader
+  store: MediaLibraryStore
+  scraper: ScraperEngine
+  initialPolicy: ScrapePolicy
+  capabilitiesFor?: (sourceId: SourceId) => FileCapabilitiesPort | undefined
+  resolveParentDirNames?: (
+    sourceId: SourceId,
+    parentNativeId: string,
+    signal: AbortSignal,
+  ) => Promise<readonly string[] | undefined>
+  leaderGuard?: LeaderGuardPort
+  leaderLockKey?: string
+  clock?: LibraryClockPort
+  /** 后台每条调度最小间隔（毫秒），默认 50 */
+  backgroundTickDelayMs?: number
+  /** 前台 P0/P1 超时上限（毫秒），默认 5000 */
+  foregroundTimeoutMs?: number
+  /** 单文件瞬态失败阶梯退避表（毫秒），默认 [5m, 30m, 2h, 12h, 24h] */
+  fileBackoffScheduleMs?: readonly number[]
+  /** 单文件自动重试上限次数，默认 5 */
+  maxAutoRetries?: number
+  /** 软删除保留宽限期（毫秒），默认 7 天 */
+  missingGraceMs?: number
+  /** 无引用影片记录保留宽限期（毫秒），默认 24 小时 */
+  orphanGraceMs?: number
+  /** 每次增量读取事件页大小，默认 500 */
+  syncBatchSize?: number
+  /** 是否自动订阅 indexReader.onChanges 增量推送，默认 true */
+  autoSyncOnChanges?: boolean
+  /** dispose 时是否顺带关闭传入 store，默认 false */
+  closeStoreOnDispose?: boolean
+}
+
 export interface MediaLibraryEngine {
-  readonly uid: string
   init: () => Promise<MediaLibrarySnapshot>
   getSnapshot: () => MediaLibrarySnapshot
   subscribe: (listener: (snapshot: MediaLibrarySnapshot) => void) => () => void
-  /** 订阅单条媒体记录更新（含跨标签页 record-updated 广播） */
-  onRecordUpdated: (listener: (event: { fid?: string, mediaKey?: string }) => void) => () => void
+  onRecordUpdated: (listener: (event: { fileUid?: FileUid, mediaKey?: MediaKey }) => void) => () => void
 
-  /** 标准面板动作 */
-  enable: (scope?: LibraryScope) => Promise<void>
+  enable: () => Promise<void>
   disable: () => Promise<void>
-  updateScope: (scope: LibraryScope) => Promise<void>
   pauseBackground: () => Promise<void>
   resumeBackground: () => Promise<void>
-  triggerIncrementalSync: (options?: { force?: boolean, reason?: 'open' | 'idle' | 'manual' }) => Promise<void>
-  retryItems: (fids: readonly string[]) => Promise<void>
-  retryAllFailed: () => Promise<void>
-  clearLibraryData: () => Promise<void>
 
-  /** 增量与动态策略 */
-  notifyOfflineCompleted: (notice: OfflineCompletedNotice) => Promise<number>
-  updateSourcePolicy: (policy: LibrarySourcePolicy, affectedCategories?: readonly ScrapableMediaCategory[]) => Promise<void>
+  /** 从只读文件索引消费增量或自动集合对账，先幂等落盘绑定最后提交游标 */
+  syncFromIndex: (sourceId: SourceId, options?: { signal?: AbortSignal, batchSize?: number }) => Promise<SyncFromIndexResult>
+  /** 执行两阶段软删除与孤儿记录 GC */
+  runGc: (nowMs?: number) => Promise<GcResult>
+  /** 逻辑重建派生状态，默认保留 manual_overrides 与其锁定的 records 并零重扫重建绑定 */
+  resetDerivedState: (options?: {
+    keepManualOverrides?: boolean
+    resyncSources?: readonly SourceId[]
+  }) => Promise<void>
 
-  /** 消费端查询与前台抢占（Space 长廊 / 播放页） */
-  getLocalRecordForFile: (fid: string) => Promise<{ file?: LibraryFileRow, record?: MediaRecordRow }>
+  /** 手工纠错（独立 manual_overrides 表单真相源） */
+  setManualOverride: (
+    fileUid: FileUid,
+    override: ManualOverride,
+    options?: { record?: MediaRecordRow },
+  ) => Promise<void>
+  clearManualOverride: (fileUid: FileUid) => Promise<void>
+  getManualOverride: (fileUid: FileUid) => Promise<ManualOverride | undefined>
+
+  /** 重试与策略热更新 */
+  retryItems: (fileUids: readonly FileUid[]) => Promise<number>
+  retryAllFailed: () => Promise<number>
+  updateSourcePolicy: (policy: ScrapePolicy, affectedCategories?: readonly ScrapableMediaCategory[]) => Promise<number>
+
+  /** 前台查询与抢占（供长廊、播放页、桌面端媒体墙消费） */
+  getLocalRecordForFile: (fileUid: FileUid) => Promise<{ binding?: MediaBinding, record?: MediaRecordRow }>
   requestForeground: (
-    entry: DriveVideoEntry,
-    priority?: Extract<LibraryPriority, 'P0' | 'P1'>,
+    target: FileUid | IndexedEntry,
+    priority?: Extract<ScrapePriority, 0 | 1>,
     options?: { parentDirNames?: readonly string[], signal?: AbortSignal },
   ) => Promise<ForegroundLookupResult>
 
-  /** 错漏查看与最近匹配 */
+  /** 审计分页、最近匹配与多版本/分卷聚合视图 */
   queryAudit: (query: AuditQuery) => Promise<AuditQueryResult>
-  getRecentMatched: (limit?: number) => Promise<RecentMatchedItem[]>
+  getRecentMatched: (limit?: number, sourceId?: SourceId) => Promise<RecentMatchedItem[]>
+  getMediaVersions: (mediaKey: MediaKey) => Promise<MediaVersionGroup>
+  listVersionGroups: (options?: { sourceId?: SourceId, includeMissing?: boolean }) => Promise<MediaVersionGroup[]>
 
-  /** 生命周期与切号隔离 */
   dispose: () => void
 }

@@ -1,8 +1,9 @@
 import type { ParsedMediaIdentity } from '@115master/movie-code'
 import type { MovieSourceResult, NfoMovie } from '@115master/movie-source'
 import type {
-  LibraryFileRow,
+  MediaBinding,
   MediaExternalIds,
+  MediaKey,
   MediaRecordActor,
   MediaRecordArtwork,
   MediaRecordPerson,
@@ -12,10 +13,18 @@ import type {
   MediaRecordType,
 } from './types.ts'
 import { getPrimaryRating } from '@115master/movie-source'
-import { MEDIA_LIBRARY_SCHEMA_VERSION } from './types.ts'
+import { createMediaKey, MEDIA_LIBRARY_SCHEMA_VERSION } from './types.ts'
 
-const EPHEMERAL_DOUBAN_HOST_RE = /^qnmob\d*-sign\.doubanio\.com$/i
+const EPHEMERAL_SIGNED_HOST_RE = /^qnmob\d*-sign\.doubanio\.com$/i
 const EPHEMERAL_QUERY_PARAM_RE = /(?:^|&)(?:sig|sign|signature|token|expires?|auth_key|t)=/i
+
+export interface MediaRecordBuildInput {
+  fileUid: string
+  fileName: string
+  parsedIdentity: ParsedMediaIdentity
+  dedupeQueryKey?: string
+  durationSec?: number
+}
 
 /** 规范化查询字符串，用于同剧多集与同片多版本去重键 */
 export function normalizeDedupeText(value: string | undefined): string {
@@ -31,9 +40,9 @@ export function normalizeDedupeText(value: string | undefined): string {
 /**
  * 为视频文件生成同剧多集 / 同片多版本去重查询键：
  * - 番号类：`jav:SSIS-001`
- * - 剧集类：`tv:{normalizedTitle}:{year}`（40 集同一剧集完全共享）
+ * - 剧集类：`tv:{normalizedTitle}:{year}`
  * - 动画类：`anime:{normalizedTitle}:{year}`
- * - 电影类：`movie:{normalizedTitle}:{year}`（4K/1080P 同片多版本共享）
+ * - 电影类：`movie:{normalizedTitle}:{year}`
  * - 未识别：`undefined`
  */
 export function buildDedupeQueryKey(identity: ParsedMediaIdentity): string | undefined {
@@ -62,7 +71,7 @@ export function buildDedupeQueryKey(identity: ParsedMediaIdentity): string | und
   return `${prefix}:${titleKey}:${identity.year ?? ''}`
 }
 
-/** 仅允许无时效签名的稳定图床 URL 落库（防止 qnmob3-sign.doubanio.com 等过期签名 URL 落盘失效） */
+/** 仅允许无时效签名的稳定图床 URL 落库（防止带过期签名的图片 URL 落盘失效） */
 export function isPersistableImageUrl(rawUrl: string | undefined): boolean {
   if (!rawUrl || !rawUrl.trim())
     return false
@@ -70,7 +79,7 @@ export function isPersistableImageUrl(rawUrl: string | undefined): boolean {
     const parsed = new URL(rawUrl)
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')
       return false
-    if (EPHEMERAL_DOUBAN_HOST_RE.test(parsed.hostname))
+    if (EPHEMERAL_SIGNED_HOST_RE.test(parsed.hostname))
       return false
     if (/\.doubanio\.com$/i.test(parsed.hostname) && parsed.search && EPHEMERAL_QUERY_PARAM_RE.test(parsed.search.slice(1)))
       return false
@@ -130,28 +139,28 @@ export function resolveMediaRecordType(category: ParsedMediaIdentity['category']
 
 /**
  * 构建稳定可跨源聚合的 mediaKey：
- * 优先级：jav > douban > imdb > tmdb > bangumi > stashdb > theporndb > local:${fid}
+ * 优先级：jav > douban > imdb > tmdb > bangumi > stashdb > theporndb > local:${fileUid}
  */
 export function buildMediaKey(
-  fid: string,
+  fileUid: string,
   mediaType: MediaRecordType,
   ids: MediaExternalIds,
-): string {
+): MediaKey {
   if (ids.javCode)
-    return `jav:${ids.javCode.toUpperCase()}`
+    return createMediaKey(`jav:${ids.javCode.toUpperCase()}`)
   if (ids.douban)
-    return `douban:${ids.douban}`
+    return createMediaKey(`douban:${ids.douban}`)
   if (ids.imdb)
-    return `imdb:${ids.imdb.toLowerCase()}`
+    return createMediaKey(`imdb:${ids.imdb.toLowerCase()}`)
   if (ids.tmdb)
-    return `tmdb:${mediaType === 'tv' ? 'tv' : 'movie'}:${ids.tmdb}`
+    return createMediaKey(`tmdb:${mediaType === 'tv' ? 'tv' : 'movie'}:${ids.tmdb}`)
   if (ids.bangumi)
-    return `bgm:${ids.bangumi}`
+    return createMediaKey(`bgm:${ids.bangumi}`)
   if (ids.stashdb)
-    return `stashdb:${ids.stashdb}`
+    return createMediaKey(`stashdb:${ids.stashdb}`)
   if (ids.theporndb)
-    return `tpdb:${ids.theporndb}`
-  return `local:${fid}`
+    return createMediaKey(`tpdb:${ids.theporndb}`)
+  return createMediaKey(`local:${fileUid}`)
 }
 
 function parseYear(movie: NfoMovie, fallbackYear?: number): number | undefined {
@@ -163,7 +172,7 @@ function parseYear(movie: NfoMovie, fallbackYear?: number): number | undefined {
   if (movie.premiered) {
     const match = /(\d{4})/.exec(movie.premiered)
     if (match) {
-      const parsed = Number.parseInt(match[1], 10)
+      const parsed = Number.parseInt(match[1]!, 10)
       if (parsed >= 1880 && parsed <= 2100)
         return parsed
     }
@@ -219,17 +228,31 @@ function toPersistableArtwork(
   }
 }
 
+function toRecordBuildInput(source: MediaBinding | MediaRecordBuildInput): MediaRecordBuildInput {
+  if ('fileSnapshot' in source) {
+    return {
+      fileUid: source.fileUid,
+      fileName: source.fileSnapshot.name,
+      parsedIdentity: source.parsedIdentity,
+      dedupeQueryKey: source.dedupeQueryKey,
+      durationSec: source.derived?.stream?.info.durationSec,
+    }
+  }
+  return source
+}
+
 export function buildMediaRecordFromResult(
-  file: LibraryFileRow,
+  source: MediaBinding | MediaRecordBuildInput,
   result: MovieSourceResult,
-  now: number,
+  nowMs: number,
   existing?: MediaRecordRow,
 ): MediaRecordRow {
+  const file = toRecordBuildInput(source)
   const movie = result.movie
   const primarySource = result.provider.name || result.sources[0] || 'Unknown'
   const mediaType = resolveMediaRecordType(file.parsedIdentity.category, movie)
   const ids = { ...existing?.ids, ...extractExternalIds(movie, file.parsedIdentity) }
-  const mediaKey = existing?.mediaKey || buildMediaKey(file.fid, mediaType, ids)
+  const mediaKey = existing?.mediaKey ?? buildMediaKey(file.fileUid, mediaType, ids)
 
   const title = movie.title?.trim() || existing?.title || file.parsedIdentity.title || file.fileName
   const originalTitle = movie.originalTitle?.trim() || existing?.originalTitle
@@ -299,7 +322,7 @@ export function buildMediaRecordFromResult(
   const publisher = movie.studios?.[1]?.name?.trim() || existing?.publisher
   const durationSec = movie.runtime && movie.runtime > 0
     ? movie.runtime * 60
-    : existing?.durationSec ?? file.videoDurationSec
+    : existing?.durationSec ?? file.durationSec
   const plot = movie.plot?.trim() || movie.outline?.trim() || existing?.plot
   const sources = uniqueStrings([...(existing?.sources ?? []), ...(result.sources ?? []), primarySource])
   const dedupeQueryKey = file.dedupeQueryKey ?? buildDedupeQueryKey(file.parsedIdentity) ?? existing?.dedupeQueryKey
@@ -337,8 +360,8 @@ export function buildMediaRecordFromResult(
     sources,
     ...(result.provider.detailUrl ? { detailUrl: result.provider.detailUrl } : existing?.detailUrl ? { detailUrl: existing.detailUrl } : {}),
     schemaVersion: MEDIA_LIBRARY_SCHEMA_VERSION,
-    scrapedAt: existing?.scrapedAt ?? now,
-    updatedAt: now,
+    scrapedAtMs: existing?.scrapedAtMs ?? nowMs,
+    updatedAtMs: nowMs,
     ...(dedupeQueryKey ? { dedupeQueryKey } : {}),
   }
 }

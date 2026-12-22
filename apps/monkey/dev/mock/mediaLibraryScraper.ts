@@ -1,4 +1,4 @@
-import type { LibraryScrapeOutcome, LibraryScrapePort, LibraryScrapeRequest } from '@115master/media-library'
+import type { LibraryScrapeOutcome, LibraryScrapePort, LibraryScrapeRequest } from '@115master/media-library/legacy'
 import type { MovieSourceId, ScrapableMediaCategory } from '@115master/movie-source'
 import { getEffectiveCategorySources, getMovieSourceMeta } from '@115master/movie-source'
 

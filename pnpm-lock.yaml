@@ -431,6 +431,9 @@ importers:
 
   packages/media-library:
     dependencies:
+      '@115master/file-index':
+        specifier: workspace:*
+        version: link:../file-index
       '@115master/movie-code':
         specifier: workspace:*
         version: link:../movie-code
@@ -444,6 +447,9 @@ importers:
       '@115master/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
+      '@types/node':
+        specifier: ^25.2.2
+        version: 25.2.2
       '@vitest/coverage-v8':
         specifier: ^4.1.10
         version: 4.1.12(@vitest/browser@4.1.12)(vitest@4.1.12)

@@ -1,32 +1,12 @@
 /**
  * @115master/media-library
  *
- * 无 UI 4 表本地影库核心包（files / media_records / sync_state / settings）、
- * 解耦全速索引引擎、双机制轻量增量、P0–P3 抢占调度器与多标签页轻协调。
+ * 存储无关、来源无关、宿主无关的独立影库编排引擎。
+ * 内置 MemoryMediaLibraryStore，另通过 ./idb 与 ./sqlite 子路径提供持久化存储适配器。
  */
 
-export {
-  createDefaultBroadcastPort,
-  createDefaultLockPort,
-  createLibraryCoordinator,
-  getMediaLibraryChannelName,
-  getMediaLibraryLockName,
-} from './coordination.ts'
-export type { LibraryCoordinator } from './coordination.ts'
-export {
-  createMediaLibraryEngine,
-  DEFAULT_IDLE_SYNC_INTERVAL_MS,
-  DEFAULT_OPEN_SYNC_MIN_INTERVAL_MS,
-} from './engine.ts'
-export {
-  buildLibraryFileRow,
-  createIndexEngine,
-  DEFAULT_FULL_RESCAN_INTERVAL_MS,
-  FULL_SCAN_PAGE_LIMIT,
-  INCREMENTAL_WATERMARK_OVERLAP_SEC,
-  LibraryIndexError,
-} from './indexEngine.ts'
-export type { IndexEngine, IndexEngineOptions, IndexScanCallbacks } from './indexEngine.ts'
+export { createMediaLibraryEngine } from './engine.ts'
+export { createMemoryMediaLibraryStore, MemoryMediaLibraryStore } from './memoryStore.ts'
 export {
   computeMediaLibraryPercent,
   deriveMediaLibraryDisplayState,
@@ -42,67 +22,46 @@ export {
   normalizeDedupeText,
   resolveMediaRecordType,
 } from './recordBuilder.ts'
+export type { MediaRecordBuildInput } from './recordBuilder.ts'
 export {
-  createScrapeScheduler,
-  DEFAULT_BACKGROUND_DOUBAN_MIN_INTERVAL_MS,
+  createMediaScrapeScheduler,
   DEFAULT_BACKGROUND_TICK_DELAY_MS,
   DEFAULT_FOREGROUND_TIMEOUT_MS,
-} from './scrapeScheduler.ts'
-export type { ScrapeScheduler, ScrapeSchedulerOptions } from './scrapeScheduler.ts'
+  findMatchingSidecarNfo,
+} from './scheduler.ts'
+export type { MediaScrapeScheduler, MediaScrapeSchedulerOptions } from './scheduler.ts'
 export {
-  computeCountsFromFiles,
-  createDefaultSettings,
-  createLibraryStore,
-  getMediaLibraryDbName,
-  isSameScope,
-  mergeIncomingFileRow,
-  normalizeLibraryScope,
-} from './store.ts'
-export type { LibraryStore } from './store.ts'
-export {
-  MEDIA_LIBRARY_DB_PREFIX,
-  MEDIA_LIBRARY_DB_VERSION,
+  createMediaKey,
+  DEFAULT_FILE_BACKOFF_SCHEDULE_MS,
+  DEFAULT_MAX_AUTO_RETRIES,
+  DEFAULT_MISSING_GRACE_MS,
+  DEFAULT_ORPHAN_GRACE_MS,
   MEDIA_LIBRARY_SCHEMA_VERSION,
-  STORE_FILES,
-  STORE_MEDIA_RECORDS,
-  STORE_SETTINGS,
-  STORE_SYNC_STATE,
-  toNumericScrapePriority,
 } from './types.ts'
 export type {
   AuditQuery,
   AuditQueryResult,
   AuditRow,
-  DriveDirectoryEntry,
-  DriveListVideosRequest,
-  DriveVideoEntry,
-  DriveVideoPage,
+  BindingFileSnapshot,
+  DerivedFileCache,
+  FileCapabilitiesPort,
   ForegroundLookupResult,
-  LibraryBroadcastMessage,
-  LibraryBroadcastPort,
+  GcResult,
+  IndexCursorRow,
   LibraryClockPort,
   LibraryCounts,
-  LibraryDrivePort,
   LibraryErrorInfo,
-  LibraryErrorKind,
-  LibraryFileRow,
-  LibraryFileStatus,
-  LibraryIndexedDBPort,
-  LibraryIndexPhase,
-  LibraryLockPort,
-  LibraryPriority,
-  LibraryScope,
-  LibraryScopeFolder,
-  LibraryScopeMode,
-  LibraryScrapeOutcome,
-  LibraryScrapePort,
-  LibraryScrapeRequest,
-  LibrarySettingRow,
-  LibrarySourcePolicy,
+  ManualOverride,
+  ManualOverrideRow,
+  MatchStatus,
+  MediaBinding,
   MediaExternalIds,
+  MediaKey,
   MediaLibraryEngine,
   MediaLibraryEngineOptions,
+  MediaLibrarySettingsRow,
   MediaLibrarySnapshot,
+  MediaLibraryStore,
   MediaRecordActor,
   MediaRecordArtwork,
   MediaRecordPerson,
@@ -110,7 +69,21 @@ export type {
   MediaRecordRow,
   MediaRecordStill,
   MediaRecordType,
-  OfflineCompletedNotice,
+  MediaStreamInfo,
+  MediaVersionGroup,
+  MediaVersionItem,
+  PresenceStatus,
   RecentMatchedItem,
-  SyncStateRow,
+  ReconcileReason,
+  SyncFromIndexResult,
 } from './types.ts'
+export {
+  buildMediaBindingFromEntry,
+  buildMediaVersionGroup,
+  computeCountsFromBindings,
+  extractEdition,
+  extractPartIndex,
+  isBareEpisodeFilename,
+  isContentReplaced,
+  isSameCoreIdentity,
+} from './utils.ts'
