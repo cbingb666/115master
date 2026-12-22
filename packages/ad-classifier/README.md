@@ -150,3 +150,5 @@ pnpm --silent samples --private --input .local/pages.jsonl --snapshot .local/nam
 ## 家族留出与树模型
 
 [第三轮复现与局限](ROUND3.md) 给出分区审计、开发池选阈值、一次性确认和离线回放步骤。树推理入口为 `@115master/ad-classifier/tree`，只读取单个文件的原名与字节数。没有随包发布的权重。
+
+[第四轮开发与离线回放](ROUND4.md) 说明补标快照、语言与目录特征对照、阈值选择和外测限制。
