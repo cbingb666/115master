@@ -1,10 +1,12 @@
 import type { OfflineScrollPosition } from './OfflineTaskPanel'
 import { Drawer } from '@115master/ui'
 import { useMediaQuery } from '@vueuse/core'
+import { getActivePinia } from 'pinia'
 import { computed, defineComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showLogin } from '@/app/login'
 import { useCloudDownloadAction } from '@/hooks/useDriveAction/useCloudDownloadAction'
+import { useMediaLibraryStore } from '@/mediaLibrary'
 import { useUserAqStore } from '@/store/userAq'
 import { drive115 } from '@/utils/drive115Instance'
 import OfflineTaskPanel from './OfflineTaskPanel'
@@ -21,14 +23,33 @@ export default defineComponent({
     const desktop = useMediaQuery('(min-width: 40rem)')
     const creating = ref(false)
     const action = useCloudDownloadAction()
+    const mediaLibrary = getActivePinia() ? useMediaLibraryStore() : undefined
     const tasks = useOfflineTasks({ account, enabled: offlineTasksOpen, offline: drive115.offline })
+    const notifiedCompletedHashes = new Set<string>()
     let generation = 0
     let creation: AbortController | undefined
     let scrollPosition: OfflineScrollPosition | undefined
 
-    watch(tasks.activeCount, (value) => {
+    watch(tasks.activeCount, (value, previous) => {
       offlineActiveCount.value = value
+      // 活动离线任务数量减少时（代表有任务刚落盘），若影库已开启则轻量触发一次检查
+      if (previous !== undefined && value < previous && mediaLibrary?.isEnabled)
+        void mediaLibrary.triggerIncrementalSync({ reason: 'manual' })
     }, { immediate: true })
+    watch(tasks.read, (readState) => {
+      if (readState.kind !== 'ready' || !mediaLibrary?.isEnabled)
+        return
+      for (const task of readState.page.tasks) {
+        const completed = task.status === 2 && (task.move === 1 || task.move === 2)
+        if (!completed || !task.directoryId || notifiedCompletedHashes.has(task.hash))
+          continue
+        notifiedCompletedHashes.add(task.hash)
+        void mediaLibrary.notifyOfflineCompleted({
+          dirId: task.directoryId,
+          taskHash: task.hash,
+        })
+      }
+    })
     watch(offlineTasksRevision, () => {
       if (!account.value)
         return
@@ -46,6 +67,7 @@ export default defineComponent({
     }, { immediate: true, flush: 'sync' })
     watch(account, (value, previous) => {
       scrollPosition = undefined
+      notifiedCompletedHashes.clear()
       if (previous && value !== previous)
         offlineTasksOpen.value = false
     }, { flush: 'sync' })

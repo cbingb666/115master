@@ -346,12 +346,21 @@
   }
 
   .gallery-film + .gallery-file .gallery-badges {
-    max-width: 55%;
+    max-width: 100%;
   }
 
   .gallery-film + .gallery-file .gallery-facts {
-    flex: 1 1 0;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    row-gap: 2px;
     min-width: 0;
+    overflow-x: visible;
+  }
+
+  .gallery-file .gallery-facts {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    overflow-x: visible;
   }
 }
 

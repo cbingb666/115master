@@ -127,4 +127,22 @@ assert.deepEqual(
   [],
 )
 
-console.log('导出与导入边界检查通过：历史星号导出、纯类型值导出、跨包深路径导入与 @115master/movie-code 外部依赖均被拒绝，当前导出可用。')
+const mediaLibraryLinter = new ESLint({ cwd: `${root}packages/media-library`, overrideConfig })
+for (const forbiddenSource of [
+  'import { ref } from \'vue\'\nexport const x = ref\n',
+  'import { GM_xmlhttpRequest } from \'vite-plugin-monkey/dist/client\'\nexport const x = GM_xmlhttpRequest\n',
+]) {
+  assert.equal((await messages(mediaLibraryLinter, forbiddenSource, 'src/index.ts', importRule)).length, 1)
+}
+for (const forbiddenGlobal of [
+  'export const host = window.location\n',
+  'export const el = document.body\n',
+]) {
+  assert.equal((await messages(mediaLibraryLinter, forbiddenGlobal, 'src/index.ts', 'no-restricted-globals')).length, 1)
+}
+assert.deepEqual(
+  await messages(mediaLibraryLinter, 'import { parseMediaIdentity } from \'@115master/movie-code\'\nexport const x = parseMediaIdentity\n', 'src/index.ts', importRule),
+  [],
+)
+
+console.log('导出与导入边界检查通过：历史星号导出、纯类型值导出、跨包深路径导入、@115master/movie-code 外部依赖与 @115master/media-library 无 UI 边界均已生效，当前导出可用。')

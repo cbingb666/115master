@@ -1,0 +1,666 @@
+import type { LibraryScope } from '@115master/media-library'
+import type { DraftScopeFolder } from './MediaLibraryFolderPicker'
+import { Button, SegmentedControl } from '@115master/ui'
+import { getActivePinia } from 'pinia'
+import { computed, defineComponent, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { usePreferencesDialog, usePreferencesDialogState } from '@/components/Preferences/dialog'
+import { I, Icon } from '@/icons'
+import { useMediaLibraryStore } from '@/mediaLibrary'
+import MediaLibraryAuditView from './MediaLibraryAuditView'
+import MediaLibraryFolderPicker from './MediaLibraryFolderPicker'
+import './mediaLibrary.css'
+
+const SCOPE_OPTIONS = [
+  { value: 'all' as const, label: '整个网盘' },
+  { value: 'folders' as const, label: '仅选定目录' },
+]
+
+function formatCount(n: number): string {
+  return n.toLocaleString('en-US')
+}
+
+function formatScopeSummary(scope: LibraryScope): string {
+  if (scope.mode === 'all' || scope.folders.length === 0)
+    return '整个网盘'
+  if (scope.folders.length === 1)
+    return scope.folders[0]!.name
+  return `${scope.folders.length} 个目录`
+}
+
+function formatUpdatedRelative(timestampMs: number | undefined): string {
+  if (!timestampMs)
+    return '刚刚更新'
+  const diffMin = Math.floor((Date.now() - timestampMs) / 60_000)
+  if (diffMin < 1)
+    return '刚刚更新'
+  if (diffMin < 60)
+    return `${diffMin} 分钟前更新`
+  const diffHour = Math.floor(diffMin / 60)
+  if (diffHour < 24)
+    return `${diffHour} 小时前更新`
+  return `${Math.floor(diffHour / 24)} 天前更新`
+}
+
+export const MediaLibraryPanel = defineComponent({
+  name: 'MediaLibraryPanel',
+  setup() {
+    if (!getActivePinia())
+      return () => null
+
+    const mediaLibrary = useMediaLibraryStore()
+    const openPreferences = usePreferencesDialog()
+    const preferencesState = usePreferencesDialogState()
+    const panelRef = ref<HTMLElement | null>(null)
+    const sourcesRowRef = ref<HTMLButtonElement | null>(null)
+
+    const draftMode = ref<'all' | 'folders'>('all')
+    const draftFolders = ref<DraftScopeFolder[]>([])
+    const previousDraftMode = ref<'all' | 'folders'>('all')
+    const previousDraftFolders = ref<DraftScopeFolder[]>([])
+    const submitting = ref(false)
+    const liveMessage = ref('')
+
+    function syncDraftFromSnapshot() {
+      const scope = mediaLibrary.snapshot.scope
+      draftMode.value = scope.mode
+      draftFolders.value = scope.folders.map(item => ({ ...item }))
+    }
+
+    watch(
+      () => mediaLibrary.panelOpen,
+      (open, wasOpen) => {
+        if (open) {
+          syncDraftFromSnapshot()
+          void nextTick(() => {
+            panelRef.value?.focus({ preventScroll: true })
+          })
+        }
+        else if (wasOpen) {
+          const target = mediaLibrary.returnFocusTarget
+            ?? document.getElementById('app-media-library-sider-btn')
+          target?.focus({ preventScroll: true })
+        }
+      },
+    )
+
+    // 关闭「影片外部源」偏好设置弹窗后，若影库面板仍处于打开状态，把焦点温和还给面板内的「影片外部源」行
+    watch(
+      () => preferencesState.visible.value,
+      (visible, wasVisible) => {
+        if (!visible && wasVisible && mediaLibrary.panelOpen) {
+          void nextTick(() => {
+            (sourcesRowRef.value ?? panelRef.value)?.focus({ preventScroll: true })
+          })
+        }
+      },
+    )
+
+    watch(
+      () => mediaLibrary.displayState,
+      (state, prev) => {
+        if (state === prev)
+          return
+        if (state === 'ready')
+          liveMessage.value = '影库已就绪'
+        else if (state === 'paused')
+          liveMessage.value = '影库后台已暂停'
+        else if (state === 'error')
+          liveMessage.value = '影库需要处理'
+      },
+    )
+
+    function handleKeydown(event: KeyboardEvent) {
+      if (!mediaLibrary.panelOpen || preferencesState.visible.value)
+        return
+      if (event.key !== 'Escape')
+        return
+      event.preventDefault()
+      handleBack()
+    }
+
+    if (typeof window !== 'undefined')
+      window.addEventListener('keydown', handleKeydown)
+
+    onBeforeUnmount(() => {
+      if (typeof window !== 'undefined')
+        window.removeEventListener('keydown', handleKeydown)
+    })
+
+    function handleBack() {
+      const view = mediaLibrary.panelView
+      if (view === 'pick') {
+        // 返回还原上一次范围草稿，绝不把空选解释为全盘
+        draftMode.value = previousDraftMode.value
+        draftFolders.value = previousDraftFolders.value.map(item => ({ ...item }))
+        mediaLibrary.setPanelView(mediaLibrary.displayState === 'unopened' ? 'home' : 'scope')
+        return
+      }
+      if (view === 'scope' || view === 'results') {
+        syncDraftFromSnapshot()
+        mediaLibrary.setPanelView('home')
+        return
+      }
+      mediaLibrary.closePanel()
+    }
+
+    function openFolderPicker() {
+      previousDraftMode.value = draftMode.value
+      previousDraftFolders.value = draftFolders.value.map(item => ({ ...item }))
+      draftMode.value = 'folders'
+      mediaLibrary.setPanelView('pick')
+    }
+
+    function handleScopeModeChange(mode: 'all' | 'folders') {
+      if (mode === 'folders') {
+        openFolderPicker()
+        return
+      }
+      draftMode.value = 'all'
+    }
+
+    function handleFolderPickerConfirm() {
+      if (draftFolders.value.length === 0)
+        return
+      draftMode.value = 'folders'
+      mediaLibrary.setPanelView(mediaLibrary.displayState === 'unopened' ? 'home' : 'scope')
+    }
+
+    async function handleEnable() {
+      if (submitting.value)
+        return
+      if (draftMode.value === 'folders' && draftFolders.value.length === 0)
+        return
+      submitting.value = true
+      try {
+        const nextScope: LibraryScope = draftMode.value === 'all'
+          ? { mode: 'all', folders: [] }
+          : {
+              mode: 'folders',
+              folders: draftFolders.value.map(({ cid, name, path }) => ({ cid, name, ...(path ? { path } : {}) })),
+            }
+        await mediaLibrary.enable(nextScope)
+        mediaLibrary.setPanelView('home')
+      }
+      finally {
+        submitting.value = false
+      }
+    }
+
+    async function handleApplyScope() {
+      if (submitting.value)
+        return
+      if (draftMode.value === 'folders' && draftFolders.value.length === 0)
+        return
+      submitting.value = true
+      try {
+        const nextScope: LibraryScope = draftMode.value === 'all'
+          ? { mode: 'all', folders: [] }
+          : {
+              mode: 'folders',
+              folders: draftFolders.value.map(({ cid, name, path }) => ({ cid, name, ...(path ? { path } : {}) })),
+            }
+        await mediaLibrary.updateScope(nextScope)
+        mediaLibrary.setPanelView('home')
+      }
+      finally {
+        submitting.value = false
+      }
+    }
+
+    async function handleRetry() {
+      if (mediaLibrary.snapshot.error?.kind === 'folder_unavailable') {
+        syncDraftFromSnapshot()
+        openFolderPicker()
+        return
+      }
+      if (mediaLibrary.snapshot.backgroundPaused)
+        await mediaLibrary.triggerIncrementalSync({ force: true, reason: 'manual' })
+      else
+        await mediaLibrary.resumeBackground()
+    }
+
+    function openSources() {
+      openPreferences(['sources'])
+    }
+
+    const panelTitle = computed(() => {
+      switch (mediaLibrary.panelView) {
+        case 'scope': return '扫描范围'
+        case 'pick': return '选择目录'
+        case 'results': return '匹配记录'
+        default: return '影库'
+      }
+    })
+
+    function renderScopeSelector() {
+      const selectedSummary = draftFolders.value.length
+        ? formatScopeSummary({ mode: 'folders', folders: draftFolders.value })
+        : '选择目录'
+      const pathHint = draftFolders.value.length
+        ? draftFolders.value.map(item => `/ ${item.path || item.name}`).join('、')
+        : '请至少选择一个目录。'
+
+      return (
+        <div class="flex flex-col gap-2">
+          <h3 class="ui-text-muted text-[13px] font-medium">扫描范围</h3>
+          <SegmentedControl
+            data-ml-scope-choice=""
+            class="w-full"
+            size="sm"
+            aria-label="扫描范围"
+            options={SCOPE_OPTIONS}
+            modelValue={draftMode.value}
+            onUpdate:modelValue={handleScopeModeChange}
+          />
+          {draftMode.value === 'folders' && (
+            <>
+              <div class="ml-group">
+                <button
+                  type="button"
+                  class="ml-cell"
+                  data-ml-pick-folders=""
+                  onClick={openFolderPicker}
+                >
+                  <Icon name={I.FILE_FOLDER} size="md" class="ui-text-muted shrink-0" aria-hidden="true" />
+                  <span class="min-w-0 flex-1 truncate">{selectedSummary}</span>
+                  {draftFolders.value.length > 0 && (
+                    <span class="ui-text-muted text-[13px]">更改</span>
+                  )}
+                  <Icon name={I.RIGHT} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
+                </button>
+              </div>
+              <p class="ui-text-muted text-xs leading-relaxed">{pathHint}</p>
+            </>
+          )}
+        </div>
+      )
+    }
+
+    function renderFirstOnboarding() {
+      const disabled = submitting.value || (draftMode.value === 'folders' && draftFolders.value.length === 0)
+      return (
+        <div class="flex flex-col" data-ml-view="first">
+          <div class="ml-fan" aria-hidden="true">
+            <div class="ml-fan-poster">
+              <span class="text-[11px] font-semibold tracking-wider opacity-90">潮汐来信</span>
+              <span class="text-[8px] tracking-widest opacity-60">TIDE LETTER</span>
+            </div>
+            <div class="ml-fan-poster">
+              <span class="text-xs font-bold tracking-wider">星际远航</span>
+              <span class="text-[8px] tracking-widest opacity-70">STAR VOYAGE</span>
+            </div>
+            <div class="ml-fan-poster">
+              <span class="text-[11px] font-semibold tracking-wider opacity-90">环星纪</span>
+              <span class="text-[8px] tracking-widest opacity-60">CHRONICLE</span>
+            </div>
+          </div>
+
+          <div class="mb-6 text-center">
+            <h1 class="text-[23px] font-bold tracking-[-0.5px]">开启影库</h1>
+            <p class="ui-text-muted mx-auto mt-2.5 max-w-[23em] text-sm leading-relaxed">
+              开启后会扫描网盘视频，自动匹配海报与简介，优先在长廊中展示。
+            </p>
+          </div>
+
+          {renderScopeSelector()}
+
+          <Button
+            color="primary"
+            variant="solid"
+            class="mt-5 mb-4 h-11 w-full rounded-xl font-semibold"
+            disabled={disabled}
+            data-ml-enable-btn=""
+            onClick={handleEnable}
+          >
+            开启
+          </Button>
+
+          <button
+            ref={sourcesRowRef}
+            type="button"
+            class="ui-text-muted hover:text-base-content hover:bg-base-content/5 flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg text-[13px] transition-colors"
+            data-ml-sources-btn=""
+            onClick={openSources}
+          >
+            <Icon name={I.SETTINGS} size="sm" aria-hidden="true" />
+            <span>影片外部源</span>
+            <Icon name={I.RIGHT} size="xs" aria-hidden="true" />
+          </button>
+        </div>
+      )
+    }
+
+    function renderActiveHome() {
+      const snap = mediaLibrary.snapshot
+      const state = mediaLibrary.displayState
+      const pct = mediaLibrary.percent
+      const total = snap.counts.totalFiles
+      const processed = snap.counts.processed
+      const showProgress = state !== 'ready' && snap.totalKnown && total > 0 && pct !== undefined
+      const isEmptyReady = state === 'ready' && total === 0
+      const isFolderError = state === 'error' && snap.error?.kind === 'folder_unavailable'
+
+      const heroMeta = (() => {
+        if (state === 'building') {
+          if (!snap.totalKnown) {
+            return {
+              icon: I.MEDIA_LIBRARY,
+              iconClass: 'ml-state-icon',
+              title: '正在查找视频',
+              description: '找到视频后，海报和简介会陆续出现。',
+            }
+          }
+          return {
+            icon: I.MEDIA_LIBRARY,
+            iconClass: 'ml-state-icon',
+            title: '正在匹配海报与简介',
+            description: `已找到 ${formatCount(total)} 个视频。可以边看边等。`,
+          }
+        }
+        if (state === 'paused') {
+          return {
+            icon: I.PAUSE,
+            iconClass: 'ml-state-icon',
+            title: '后台已暂停',
+            description: '浏览长廊时，眼前和接下来的视频仍会优先加载封面。',
+          }
+        }
+        if (state === 'error') {
+          return {
+            icon: I.MEDIA_LIBRARY_WARN,
+            iconClass: 'ml-state-icon ml-state-icon--warn',
+            title: isFolderError ? '所选目录已不可用' : '暂时无法连接网盘',
+            description: isFolderError
+              ? '原目录可能已被移动或删除，请重新选择扫描目录。'
+              : '请检查网络后重试。已匹配的影片仍可查看。',
+          }
+        }
+        return {
+          icon: I.CHECK,
+          iconClass: 'ml-state-icon ml-state-icon--ok',
+          title: '影库已就绪',
+          description: isEmptyReady
+            ? '这个范围里还没有视频。添加后会自动匹配。'
+            : '新视频会自动匹配海报与简介。',
+        }
+      })()
+
+      return (
+        <div class="flex flex-col" data-ml-view={state}>
+          <div class="pt-4 pb-6">
+            <div class={heroMeta.iconClass} aria-hidden="true">
+              <Icon name={heroMeta.icon} size="lg" />
+            </div>
+            <h1 class="mt-3 mb-1.5 text-[23px] font-bold tracking-[-0.5px]">{heroMeta.title}</h1>
+            <p class="ui-text-muted text-sm leading-relaxed">{heroMeta.description}</p>
+
+            {showProgress && (
+              <>
+                <div
+                  class="ml-progress-track"
+                  role="progressbar"
+                  aria-label="视频处理进度"
+                  aria-valuemin={0}
+                  aria-valuemax={total}
+                  aria-valuenow={processed}
+                >
+                  <b class="ml-progress-fill" style={{ width: `${pct}%` }} />
+                </div>
+                <div class="ui-text-muted flex items-center justify-between text-xs">
+                  <span data-ml-progress-count="">{`已处理 ${formatCount(processed)} / ${formatCount(total)} 个视频`}</span>
+                  <b class="text-base-content font-semibold" data-ml-progress-pct="">{`${pct}%`}</b>
+                </div>
+              </>
+            )}
+
+            {state === 'building' && (
+              <>
+                <Button
+                  variant="soft"
+                  class="mt-5 mb-2.5 h-11 w-full gap-2 rounded-xl font-semibold"
+                  data-ml-pause-btn=""
+                  onClick={() => mediaLibrary.pauseBackground()}
+                >
+                  <Icon name={I.PAUSE} size="sm" aria-hidden="true" />
+                  <span>暂停</span>
+                </Button>
+                {snap.totalKnown && (
+                  <p class="ui-text-muted text-center text-[13px]">
+                    暂停后台任务后，长廊仍会加载封面。
+                  </p>
+                )}
+              </>
+            )}
+
+            {state === 'paused' && (
+              <Button
+                color="primary"
+                variant="solid"
+                class="mt-5 h-11 w-full gap-2 rounded-xl font-semibold"
+                data-ml-resume-btn=""
+                onClick={() => mediaLibrary.resumeBackground()}
+              >
+                <Icon name={I.PLAY} size="sm" aria-hidden="true" />
+                <span>继续</span>
+              </Button>
+            )}
+
+            {state === 'error' && (
+              <Button
+                color="primary"
+                variant="solid"
+                class="mt-5 h-11 w-full rounded-xl font-semibold"
+                data-ml-retry-btn=""
+                onClick={handleRetry}
+              >
+                {isFolderError ? '重新选择' : '重试'}
+              </Button>
+            )}
+
+            {state === 'ready' && isEmptyReady && (
+              <Button
+                variant="soft"
+                class="mt-5 h-11 w-full rounded-xl font-semibold"
+                data-ml-change-scope-btn=""
+                onClick={() => {
+                  syncDraftFromSnapshot()
+                  mediaLibrary.setPanelView('scope')
+                }}
+              >
+                更改范围
+              </Button>
+            )}
+
+            {state === 'ready' && !isEmptyReady && (
+              <p class="ui-text-muted mt-2.5 text-xs" data-ml-ready-summary="">
+                {`${formatUpdatedRelative(snap.lastSyncAt)} · 已处理 ${formatCount(total)} 个视频`}
+              </p>
+            )}
+          </div>
+
+          <div class="ml-group">
+            <button
+              type="button"
+              class="ml-cell"
+              data-ml-results-btn=""
+              onClick={() => mediaLibrary.setPanelView('results')}
+            >
+              <Icon name={I.LIST} size="md" class="ui-text-muted shrink-0" aria-hidden="true" />
+              <span class="min-w-0 flex-1 truncate">匹配记录</span>
+              <Icon name={I.RIGHT} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div class="ml-group">
+            <button
+              type="button"
+              class="ml-cell"
+              data-ml-scope-btn=""
+              onClick={() => {
+                syncDraftFromSnapshot()
+                mediaLibrary.setPanelView('scope')
+              }}
+            >
+              <Icon name={I.FILE_FOLDER} size="md" class="ui-text-muted shrink-0" aria-hidden="true" />
+              <span class="shrink-0">扫描范围</span>
+              <span class="ui-text-muted ml-auto truncate text-[13px]">{formatScopeSummary(snap.scope)}</span>
+              <Icon name={I.RIGHT} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
+            </button>
+
+            <button
+              ref={sourcesRowRef}
+              type="button"
+              class="ml-cell"
+              data-ml-sources-btn=""
+              onClick={openSources}
+            >
+              <Icon name={I.SETTINGS} size="md" class="ui-text-muted shrink-0" aria-hidden="true" />
+              <span class="min-w-0 flex-1 truncate">影片外部源</span>
+              <Icon name={I.RIGHT} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
+            </button>
+          </div>
+
+          {state === 'ready' && mediaLibrary.recentMatched.length > 0 && (
+            <div class="mt-6" data-ml-recent-matched="">
+              <div class="ui-text-muted mb-2.5 text-[13px] font-medium">最近匹配</div>
+              <div class="grid grid-cols-3 gap-2.5">
+                {mediaLibrary.recentMatched.slice(0, 3).map(item => (
+                  <div key={item.mediaKey} class="ml-recent-poster" title={item.title}>
+                    {item.poster?.url && (
+                      <img
+                        src={item.poster.url}
+                        alt=""
+                        class="absolute inset-0 size-full object-cover"
+                        loading="lazy"
+                      />
+                    )}
+                    <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
+                    <span class="ui-z-raised relative line-clamp-2 text-[11px] leading-tight font-semibold text-white">
+                      {item.title}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )
+    }
+
+    function renderScopeView() {
+      const disabled = submitting.value || (draftMode.value === 'folders' && draftFolders.value.length === 0)
+      return (
+        <div class="flex flex-col" data-ml-view="scope">
+          {renderScopeSelector()}
+          <Button
+            color="primary"
+            variant="solid"
+            class="mt-5 h-11 w-full rounded-xl font-semibold"
+            disabled={disabled}
+            data-ml-apply-scope-btn=""
+            onClick={handleApplyScope}
+          >
+            应用
+          </Button>
+          <div class="mt-6 flex items-center justify-center gap-4 text-xs">
+            <button
+              type="button"
+              class="ui-text-muted hover:text-base-content cursor-pointer py-1"
+              data-ml-disable-btn=""
+              onClick={async () => {
+                await mediaLibrary.disable()
+                mediaLibrary.setPanelView('home')
+              }}
+            >
+              关闭影库
+            </button>
+            <button
+              type="button"
+              class="ui-text-muted hover:text-error cursor-pointer py-1"
+              data-ml-clear-btn=""
+              onClick={async () => {
+                await mediaLibrary.clearLibraryData()
+                mediaLibrary.setPanelView('home')
+              }}
+            >
+              清空影库数据
+            </button>
+          </div>
+        </div>
+      )
+    }
+
+    return () => {
+      if (!mediaLibrary.panelOpen)
+        return null
+
+      const view = mediaLibrary.panelView
+      return (
+        <>
+          <div
+            class="ml-backdrop"
+            aria-hidden="true"
+            onClick={() => mediaLibrary.closePanel()}
+          />
+          <section
+            id="app-media-library-panel"
+            ref={panelRef}
+            class="ml-panel"
+            role="region"
+            aria-labelledby="app-media-library-panel-title"
+            tabindex={-1}
+            data-media-library-panel=""
+          >
+            <header class="ml-head">
+              {view !== 'home' && (
+                <Button
+                  variant="ghost"
+                  shape="circle"
+                  size="sm"
+                  aria-label="返回"
+                  data-ml-back-btn=""
+                  onClick={handleBack}
+                >
+                  <Icon name={I.LEFT} size="md" aria-hidden="true" />
+                </Button>
+              )}
+              <h2 id="app-media-library-panel-title" class="text-[17px] font-semibold">
+                {panelTitle.value}
+              </h2>
+              <div class="ml-auto">
+                <Button
+                  variant="ghost"
+                  shape="circle"
+                  size="sm"
+                  aria-label="关闭面板"
+                  data-ml-close-btn=""
+                  onClick={() => mediaLibrary.closePanel()}
+                >
+                  <Icon name={I.CLOSE} size="md" aria-hidden="true" />
+                </Button>
+              </div>
+            </header>
+
+            <div class="ml-body">
+              {view === 'home' && (mediaLibrary.displayState === 'unopened' ? renderFirstOnboarding() : renderActiveHome())}
+              {view === 'scope' && renderScopeView()}
+              {view === 'pick' && (
+                <MediaLibraryFolderPicker
+                  draft={draftFolders.value}
+                  confirmLabel="完成"
+                  onUpdateDraft={next => draftFolders.value = next}
+                  onConfirm={handleFolderPickerConfirm}
+                />
+              )}
+              {view === 'results' && <MediaLibraryAuditView />}
+            </div>
+
+            <span class="sr-only" role="status" aria-live="polite">{liveMessage.value}</span>
+          </section>
+        </>
+      )
+    }
+  },
+})
+
+export default MediaLibraryPanel

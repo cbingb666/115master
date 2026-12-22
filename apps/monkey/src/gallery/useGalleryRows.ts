@@ -7,8 +7,10 @@ import type { GalleryList, useGalleryDirectory } from './useGalleryDirectory'
 import type { GalleryPicture, GalleryRowData } from '@/components/FileItem'
 import { createSourceCircuitBreaker, createSourceRateLimiterPool } from '@115master/movie-source'
 import { retainAllowedMovieSnapshot } from '@115master/movie-source/service'
+import { getActivePinia } from 'pinia'
 import { computed, inject, onScopeDispose, provide, shallowReactive, shallowRef, watch, watchEffect } from 'vue'
 import { galleryFileNames } from '@/components/FileItem/gallery'
+import { filesItemToDriveVideoEntry, useMediaLibraryStore } from '@/mediaLibrary'
 import { hlsSourceRequests } from '@/pages/video/data/videoSourceRequests'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { setGalleryMatchingRowCount } from './matchingState'
@@ -156,13 +158,43 @@ function message(state: State) {
   }
 }
 
+/** 独立于目录页面实例的影库优先解析函数，确保缓存行不持有页面 store 引用导致内存泄漏。 */
+function bindLibraryAwareResolve(
+  mediaLibrary: ReturnType<typeof useMediaLibraryStore> | undefined,
+  source: Sources,
+  video: Share.Entity.FileItem,
+  ahead: boolean,
+  parentDirNames: readonly string[] | undefined,
+) {
+  if (!mediaLibrary?.isEnabled)
+    return source.resolve.bind(source, video)
+  return async (ctx: Parameters<Sources['resolve']>[1], overrides?: Parameters<Sources['resolve']>[2]) => {
+    const fid = getFilesItemId(video)
+    const local = await mediaLibrary.getLocalRecordForFile(fid)
+    ctx.signal.throwIfAborted()
+    if (local.record)
+      return source.fromMediaRecord(local.record)
+
+    const fg = await mediaLibrary.requestForeground(
+      filesItemToDriveVideoEntry(video),
+      ahead ? 'P1' : 'P0',
+      { parentDirNames, signal: ctx.signal },
+    )
+    ctx.signal.throwIfAborted()
+    if (fg?.record)
+      return source.fromMediaRecord(fg.record)
+    return source.resolve(video, ctx, overrides)
+  }
+}
+
 export function useGalleryRows(store: GalleryList, directory: Directory, filmOpen: Ref<boolean>) {
   const { permission, states, scheduler, sourcesFor, verification, rateLimiter, circuitBreaker } = inject(pageKey)!
+  const mediaLibrary = getActivePinia() ? useMediaLibraryStore() : undefined
   const names = computed(() => galleryFileNames(directory.items.value))
   const preview = shallowRef<string>()
   const revoked = shallowRef(false)
   const enabled = computed(() => directory.active.value && !!permission.value.uid && permission.value.uid === directory.account.value)
-  const scope = computed(() => JSON.stringify([directory.version.value, permission.value.revision]))
+  const scope = computed(() => JSON.stringify([directory.version.value, permission.value.revision, mediaLibrary?.isEnabled ? 1 : 0]))
   const paused = computed(() => directory.paused.value || !!preview.value)
   const signal = computed(() => AbortSignal.any([directory.signal.value, permission.value.signal]))
   watch(permission, next => revoked.value = store.active && next.revoked, { flush: 'sync' })
@@ -174,6 +206,8 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
   }, { flush: 'sync' })
 
   function canResolveFilm(cid: string) {
+    if (mediaLibrary?.isEnabled)
+      return true
     const { preferences } = permission.value
     return preferences.nfo ? !!cid : preferences.online
   }
@@ -195,12 +229,12 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
         const video = file.fc === 1 && file.iv === 1 ? file : undefined
         const cid = getFilesItemParent(file)
         let source = sources.get(cid)
+        const parentDirNames = !ahead && video && cid === store.nav.cid && store.path?.length
+          ? [...store.path].reverse().map(node => node.name).filter(Boolean)
+          : undefined
         if (!ahead && video && canResolveFilm(cid)) {
           visibleParents.add(cid)
           if (!source) {
-            const parentDirNames = cid === store.nav.cid && store.path?.length
-              ? [...store.path].reverse().map(node => node.name).filter(Boolean)
-              : undefined
             source = createGallerySources({
               cid,
               parentDirNames,
@@ -225,7 +259,9 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
           sha1: video?.sha,
           duration: video?.play_long,
           // 返回目录时复用缓存行，只绑定资料源和视频，避免保留旧页面。
-          resolve: !ahead && video && source ? source.resolve.bind(source, video) : undefined,
+          resolve: !ahead && video && source
+            ? bindLibraryAwareResolve(mediaLibrary, source, video, ahead, parentDirNames)
+            : undefined,
         }
       })
       for (const [cid, source] of sources) {

@@ -1,4 +1,5 @@
 import type { Share } from '@115master/drive115'
+import type { MediaRecordRow } from '@115master/media-library'
 import type { ArtworkHandle } from '@115master/movie-source'
 import type {
   BatchSessionItem,
@@ -16,6 +17,7 @@ import {
   hostMovieService,
   toDriveNfoFile,
 } from '@/adapters/movieSource'
+import { mediaRecordToGalleryResult } from '@/mediaLibrary/galleryBridge'
 import { getFilesItemParent } from '@/utils/filesItem'
 import { toConfiguredSource, toGallerySite } from '../preferences'
 import { createDirectory } from './directory'
@@ -196,5 +198,9 @@ export function createGallerySources(options: SourceOptions) {
     })
   }
 
-  return { resolve, updatePreferences, pause: session.pause, dispose: session.dispose }
+  function fromMediaRecord(record: MediaRecordRow): GalleryResult {
+    return mediaRecordToGalleryResult(record, io)
+  }
+
+  return { resolve, fromMediaRecord, updatePreferences, pause: session.pause, dispose: session.dispose }
 }
