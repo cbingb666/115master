@@ -1,4 +1,13 @@
-const FRAGMENT_REM_RE = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\*[\s\S]*?\*\/|(?<![\w.-])(-?(?:\d+\.\d+|\d+|\.\d+))rem(?![\w-])/g
+const FRAGMENT_REM_RE = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\*[\s\S]*?\*\/|url\(\s*[^)"'\s][^)]*\)|(?<![\w.-])(-?(?:\d+\.\d+|\d+|\.\d+))rem(?![\w-])/gi
+
+const DECLARATION_AT_RULES = new Set([
+  '@property',
+  '@font-face',
+  '@page',
+  '@counter-style',
+  '@font-palette-values',
+  '@position-try',
+])
 
 function formatPx(remValue: string, rootPx: number): string {
   const px = Number(remValue) * rootPx
@@ -15,9 +24,15 @@ function replaceRemInFragment(fragment: string, rootPx: number): string {
   ))
 }
 
-function isAtRuleHeaderStart(css: string, index: number): boolean {
-  const rest = css.slice(index).toLowerCase()
-  return rest.startsWith('@media') || rest.startsWith('@container') || rest.startsWith('@supports')
+function readAtRuleName(css: string, index: number): string {
+  let end = index + 1
+  while (end < css.length && /[\w-]/.test(css[end]!))
+    end++
+  return css.slice(index, end).toLowerCase()
+}
+
+function isConditionalAtRule(name: string): boolean {
+  return name === '@media' || name === '@container' || name === '@supports'
 }
 
 /**
@@ -25,7 +40,8 @@ function isAtRuleHeaderStart(css: string, index: number): boolean {
  * 避免第三方站点设置 `html { font-size: 10px }`（Bootstrap 3）或 `100px` 时缩放 Shadow DOM UI。
  *
  * 仅转换 CSS 声明值与 `@media` / `@container` / `@supports` 条件中的 `rem`，
- * 完整保留选择器（含 Tailwind 任意值转义类名如 `.rounded-\[1\.375rem\]`）、字符串字面量与注释。
+ * 完整保留选择器（含 Tailwind 转义类名如 `.rounded-\[1\.375rem\]`、`.\@container`）、
+ * 字符串字面量、注释与无引号 `url(...)`。
  */
 export function normalizeShadowCss(cssText: string, rootPx = 16): string {
   if (!cssText || !cssText.includes('rem'))
@@ -36,12 +52,13 @@ export function normalizeShadowCss(cssText: string, rootPx = 16): string {
   const len = cssText.length
   /**
    * 追踪嵌套花括号栈：
-   * - 'at': 条件/层块（@media / @layer / @supports / @container），内部仍会出现选择器，不直接把冒号当声明值
-   * - 'rule': 规则声明块，内部包含 `prop: value;`（也可能包含 CSS 嵌套规则，通过区分 `:` 与 `{` 处理）
+   * - 'at': 顶层分组/层块（@media / @layer / @supports / @container），内部先出现选择器
+   * - 'rule': 规则声明块（或声明型 @ 规则、或规则内嵌套的 @media/@starting-style），内部包含 `prop: value;`
    */
   const blockStack: Array<'at' | 'rule'> = []
   let inAtRulePrelude = false
   let convertAtRulePrelude = false
+  let declarationAtRule = false
   let pendingStart = 0
 
   const flushRaw = (end: number) => {
@@ -53,6 +70,12 @@ export function normalizeShadowCss(cssText: string, rootPx = 16): string {
 
   while (i < len) {
     const ch = cssText[i]!
+
+    // 0. 跳过 CSS 反斜杠转义（防止 Tailwind 转义选择器如 .\@container / .\@[40rem]\:p-4 / \' 误入状态机）
+    if (ch === '\\') {
+      i = Math.min(i + 2, len)
+      continue
+    }
 
     // 1. 跳过注释 /* ... */
     if (ch === '/' && cssText[i + 1] === '*') {
@@ -79,11 +102,13 @@ export function normalizeShadowCss(cssText: string, rootPx = 16): string {
       continue
     }
 
-    // 3. 识别 @media / @container / @supports / 其他 @ 规则头部
+    // 3. 识别 @ 规则头部
     if (ch === '@') {
       flushRaw(i)
+      const atName = readAtRuleName(cssText, i)
       inAtRulePrelude = true
-      convertAtRulePrelude = isAtRuleHeaderStart(cssText, i)
+      convertAtRulePrelude = isConditionalAtRule(atName)
+      declarationAtRule = DECLARATION_AT_RULES.has(atName)
       i++
       continue
     }
@@ -94,9 +119,11 @@ export function normalizeShadowCss(cssText: string, rootPx = 16): string {
           out.push(replaceRemInFragment(cssText.slice(pendingStart, i), rootPx))
           pendingStart = i
         }
+        const parentIsRule = blockStack[blockStack.length - 1] === 'rule'
+        blockStack.push(declarationAtRule || parentIsRule ? 'rule' : 'at')
         inAtRulePrelude = false
         convertAtRulePrelude = false
-        blockStack.push('at')
+        declarationAtRule = false
       }
       else {
         flushRaw(i)
@@ -111,6 +138,7 @@ export function normalizeShadowCss(cssText: string, rootPx = 16): string {
       blockStack.pop()
       inAtRulePrelude = false
       convertAtRulePrelude = false
+      declarationAtRule = false
       i++
       continue
     }
@@ -119,6 +147,7 @@ export function normalizeShadowCss(cssText: string, rootPx = 16): string {
       flushRaw(i + 1)
       inAtRulePrelude = false
       convertAtRulePrelude = false
+      declarationAtRule = false
       i++
       continue
     }

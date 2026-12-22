@@ -154,4 +154,42 @@ describe('file browser locations', () => {
     expect(host.textContent).toContain('刷新失败')
     expect(host.textContent).toContain('重新加载快捷入口')
   })
+
+  it('highlights only the first matching group item when the same cid appears in multiple groups while keeping all entries clickable', () => {
+    const open = vi.fn()
+    const host = document.createElement('div')
+    const app = createApp(FileBrowserLocations, {
+      activeCid: '202',
+      groups: [
+        groups[0],
+        {
+          key: 'default',
+          label: '默认目录',
+          order: 15,
+          state: 'ready',
+          items: [{ key: 'default:202', label: '云下载', cid: '202' }],
+        },
+        {
+          key: 'recent',
+          label: '最近保存',
+          order: 30,
+          state: 'ready',
+          items: [{ key: 'recent:202', label: '云下载', cid: '202' }],
+        },
+      ],
+      variant: 'rail',
+      onOpen: open,
+    })
+    app.mount(host)
+    apps.push(app)
+
+    const defaultBtn = host.querySelector<HTMLButtonElement>('button[aria-label="默认目录：云下载"]')!
+    const recentBtn = host.querySelector<HTMLButtonElement>('button[aria-label="最近保存：云下载"]')!
+    expect(defaultBtn.getAttribute('aria-current')).toBe('location')
+    expect(recentBtn.getAttribute('aria-current')).toBeNull()
+    expect(host.querySelectorAll('button[aria-current="location"]')).toHaveLength(1)
+
+    recentBtn.click()
+    expect(open).toHaveBeenCalledWith('202')
+  })
 })
