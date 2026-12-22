@@ -41,6 +41,8 @@ vi.mock('$', () => ({
   },
 }))
 
+vi.mock('@/components/FileBroswer/useFileBrowserDialog', () => ({ useFileBrowserDialog: () => ({ pick: vi.fn() }) }))
+
 vi.mock('virtual:player-core-metadata', () => ({
   playerCoreMetadata: [],
 }))
@@ -931,27 +933,24 @@ describe('release history', () => {
   })
 })
 
-it('助手页等待慢注入，展示真实版本和授权变更，重检超时后只提供构建内的下载地址', async () => {
+it('助手页等待慢注入，展示实际版本并区分不兼容，重检超时后只提供构建内的下载地址', async () => {
   vi.useFakeTimers()
   const href = 'https://example.test/115master-magnet.user.js'
   vi.stubEnv('MAGNET_INSTALL_URL', href)
   try {
     const root = mountPreferences({ section: ['magnet'] })
-    const report = (direct: boolean, protocol = version) => document.dispatchEvent(new CustomEvent(stateEvent, {
-      detail: JSON.stringify({ version: protocol, release: '2.4.1-pr.123.1', direct, supported: true, installer: 'https://wrong.test/' }),
+    const report = (protocol = version) => document.dispatchEvent(new CustomEvent(stateEvent, {
+      detail: JSON.stringify({ version: protocol, release: '2.4.1-pr.123.1', supported: true, installer: 'https://wrong.test/' }),
     }))
     await vi.advanceTimersByTimeAsync(1200)
     expect(root.textContent).toContain('正在检测')
     expect(root.querySelector('a')).toBeNull()
-    report(false)
+    report()
     await nextTick()
     expect(root.textContent).toContain('2.4.1-pr.123.1')
-    expect(root.textContent).toContain('已连接 · 未授权')
+    expect(root.textContent).toContain('已安装')
     expect(root.querySelector('a')).toBeNull()
-    report(true)
-    await nextTick()
-    expect(root.textContent).toContain('已连接 · 已授权')
-    report(false, 1)
+    report(1)
     await nextTick()
     expect(root.textContent).toContain('版本不兼容')
     expect(root.querySelector('a')?.href).toBe(href)
@@ -959,6 +958,20 @@ it('助手页等待慢注入，展示真实版本和授权变更，重检超时�
     await vi.advanceTimersByTimeAsync(2100)
     expect(root.textContent).toContain('未检测到助手')
     expect(root.querySelector('a')?.href).toBe(href)
+    window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(200)
+    const frame = document.querySelector('iframe')!
+    const nonce = new URL(frame.src).searchParams.get('magnet-probe')
+    const data = { release: '2.5.0', supported: true, version, nonce }
+    const origin = 'https://115.com'
+    window.dispatchEvent(new MessageEvent('message', { source: window, origin, data }))
+    await nextTick()
+    expect(root.textContent).not.toContain('2.5.0')
+    window.dispatchEvent(new MessageEvent('message', { source: frame.contentWindow, origin, data }))
+    await nextTick()
+    expect(root.textContent).toContain('已安装')
+    expect(root.textContent).toContain('v2.5.0')
+    expect(frame.isConnected).toBe(false)
   }
   finally {
     vi.unstubAllEnvs()

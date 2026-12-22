@@ -7,20 +7,18 @@ import { toast } from '../feedback'
 import { send } from '../transfer'
 
 const gm = vi.hoisted(() => ({
-  get: vi.fn(),
   open: vi.fn(),
   snapshot: vi.fn(),
   save: vi.fn(),
 }))
 
 vi.mock('$', () => ({
-  GM: { getValue: gm.get, setValue: vi.fn() },
+  GM: { setValue: vi.fn() },
   GM_addValueChangeListener: vi.fn(),
   GM_getTabs: gm.snapshot,
   GM_saveTab: gm.save,
   GM_openInTab: gm.open,
   GM_info: { scriptHandler: 'ScriptCat', version: '1.5.2' },
-  GM_registerMenuCommand: vi.fn(),
 }))
 
 const raw = `magnet:?xt=urn:btih:${'ba'.repeat(20)}`
@@ -32,7 +30,6 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.spyOn(window, 'open').mockReturnValue(null)
   gm.open.mockClear()
-  gm.get.mockResolvedValue(true)
   gm.save.mockReset().mockImplementation(tab => offer = tab.offer)
   gm.snapshot.mockReset()
 })
@@ -52,7 +49,7 @@ it.each(['accepted', 'rejected', 'unknown'] as const)('只向一个接收端交�
   gm.snapshot.mockImplementation(cb => cb({ 1: peer(target, result), 2: peer(other, 'login') }))
   const run = send(raw)
   await vi.advanceTimersByTimeAsync(100)
-  expect(offer).toMatchObject({ raw, target, direct: true })
+  expect(offer).toMatchObject({ raw, target, kind: 'quick' })
   const id = toast().entries.value[0]!.id
   await send(raw)
   await vi.advanceTimersByTimeAsync(300)

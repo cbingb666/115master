@@ -140,6 +140,7 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
             'https://dl.115cdn.net/web/lixian/master/magnet/*',
           ],
           'exclude': [
+            'https://115.com/web/lixian/master/?magnet-probe=*',
             'https://*.115.com/bridge*',
             'https://*.115.com/static*',
             'https://q.115.com/*',

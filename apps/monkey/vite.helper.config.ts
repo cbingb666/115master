@@ -1,8 +1,11 @@
 import { Buffer } from 'node:buffer'
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import process from 'node:process'
+import vueJsx from '@vitejs/plugin-vue-jsx'
 import { defineConfig } from 'vite'
 import monkey from 'vite-plugin-monkey'
+import svgLoader from 'vite-svg-loader'
 import pkg from './package.json' with { type: 'json' }
 import { resolveBuildVariant } from './plugins/build-variant.ts'
 import { tailwindcss } from './plugins/tailwind.ts'
@@ -19,8 +22,9 @@ const variant = resolveBuildVariant(process.env, {
 })
 const base = `${pkg.homepage}/releases/latest/download/${file}`
 export default defineConfig({
+  resolve: { alias: { '@/icons': resolve(import.meta.dirname, 'src/magnetHelper/icons.tsx'), '@': resolve(import.meta.dirname, 'src') } },
   build: { emptyOutDir: false, minify: true, target: 'es2022' },
-  plugins: [tailwindcss(), monkey({
+  plugins: [vueJsx(), svgLoader(), tailwindcss(), monkey({
     entry: 'src/magnetHelper/main.ts',
     userscript: {
       'name': '115Master Magnet Helper',
@@ -29,13 +33,12 @@ export default defineConfig({
       'version': variant?.version ?? pkg.version,
       'description': variant?.description ?? description,
       'match': ['http://*/*', 'https://*/*'],
-      'noframes': true,
       'run-at': 'document-start',
       'inject-into': 'content',
       'sandbox': 'DOM',
       'downloadURL': variant?.downloadURL ?? `${base}.user.js`,
       'updateURL': variant?.updateURL ?? `${base}.meta.js`,
     },
-    build: { fileName: `${file}.user.js`, metaFileName: `${file}.meta.js` },
+    build: { cssSideEffects: () => {}, fileName: `${file}.user.js`, metaFileName: `${file}.meta.js` },
   })],
 })

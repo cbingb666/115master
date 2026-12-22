@@ -90,7 +90,7 @@ https://github.com/user-attachments/assets/28da651a-f960-46c6-b386-74f6722be092
 
 ### 115Master Magnet Helper
 
-在桌面 Chrome 的脚本猫 1.5.2 或以上版本中[单独安装 115Master Magnet Helper 并在首次下载时授权](docs/magnet-helper.md)，即可在网页上核对单条 Magnet 或 ED2K 链接后下载、复制或原生打开。
+在桌面 Chrome 的脚本猫 1.5.2 或以上版本中[单独安装 115Master Magnet Helper](docs/magnet-helper.md)，即可在网页上一键下载 Magnet 或 ED2K 链接、选择位置批量下载、复制链接或原生打开。
 
 ### 旧版磁力链接接管已停用
 

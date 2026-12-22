@@ -113,10 +113,12 @@ try {
     await delay(120)
     const prevented = await page.evaluate(() => window.observed?.defaultPrevented ?? false)
     const actions = await buttons()
+    if (intercept)
+      assert.deepEqual(actions.map(button => button.name.value), ['一键下载', '选择位置下载', '复制链接', '原生打开'])
     console.log(JSON.stringify({ name, prevented, actions: actions.length, external, popups, submits }))
     results.push([name, prevented, actions.length, intercept ? popups + external : 0, submits, intercept, mode])
     if (env.MAGNET_EVIDENCE && mode === 'stop')
-      await page.screenshot({ path: join(env.MAGNET_EVIDENCE, 'table.png'), clip: { x: 0, y: 30, width: 470, height: 320 } })
+      await page.screenshot({ path: join(env.MAGNET_EVIDENCE, 'table.png'), clip: { x: 0, y: 30, width: 490, height: 320 } })
     if (mode === 'native') {
       const button = actions.find(n => n.name.value === '原生打开')
       const { model } = await session.send('DOM.getBoxModel', { backendNodeId: button.backendDOMNodeId })
@@ -132,7 +134,7 @@ try {
     await page.keyboard.press('Escape')
   }
   for (const [name, prevented, count, attempts, sent, hit, mode] of results)
-    assert.deepEqual([prevented, count, attempts, sent], [hit || mode === 'cancel' || mode === 'bubble', hit ? 3 : 0, 0, 0], name)
+    assert.deepEqual([prevented, count, attempts, sent], [hit || mode === 'cancel' || mode === 'bubble', hit ? 4 : 0, 0, 0], name)
 }
 finally {
   await context?.close()

@@ -4,7 +4,7 @@ import { anchorLink, candidates, isSingleLink } from '../candidate'
 import { encoder, isFresh, isolatedManager, lifetime, randomId } from '../channel'
 import { outcome, validPermit } from '../receiver'
 
-vi.mock('$', () => ({ GM: {}, GM_registerMenuCommand: vi.fn() }))
+vi.mock('$', () => ({ GM: {} }))
 
 const hash = 'ab'.repeat(20)
 const base32 = 'K'.repeat(32)
@@ -67,9 +67,8 @@ describe('直提边界', () => {
   const permit: Permit = {
     id: randomId(),
     target: randomId(),
-    direct: false,
+    kind: 'quick',
     documentTime: performance.timeOrigin,
-    source: 'https://example.invalid',
     expires: Date.now() + lifetime,
     raw: long,
     bytes: encoder.encode(long).length,

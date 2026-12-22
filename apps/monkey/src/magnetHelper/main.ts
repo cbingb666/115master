@@ -1,5 +1,6 @@
 import { anchorLink, candidates } from './candidate'
 import { encoder } from './channel'
+import { chooseLocation } from './download'
 import { toast } from './feedback'
 import style from './panel.css?inline'
 import { listen, send } from './transfer'
@@ -143,9 +144,13 @@ function display({ raw, inferred, node }: Candidate, event: MouseEvent) {
     return button
   }
 
-  const primary = action('115Master 下载', () => {
+  const primary = action('一键下载', () => {
     close()
     send(raw)
+  })
+  action('选择位置下载', () => {
+    close()
+    chooseLocation(raw)
   })
   const copy = action('复制链接', async () => {
     try {
@@ -238,7 +243,7 @@ function install() {
   window.addEventListener('click', e => handleClick(e))
 }
 
+listen()
 if (window === window.top && /^https?:$/.test(location.protocol)) {
-  listen()
   install()
 }
