@@ -14,6 +14,7 @@ import { useGalleryMatchingActive } from '@/gallery/matchingState'
 import { supportedSite, useGallerySettings } from '@/gallery/preferences'
 import { useListSort } from '@/hooks/useListSort'
 import { I, Icon } from '@/icons'
+import { useMediaLibraryStore } from '@/mediaLibrary'
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import MovieSourcePreferences from './MovieSourcePreferences'
 import StashDBPreferences from './StashDBPreferences'
@@ -54,6 +55,7 @@ export default defineComponent({
     }
 
     const settings = useGallerySettings()
+    const mediaLibrary = useMediaLibraryStore()
     const matchingActive = useGalleryMatchingActive()
     const activeGroup = ref<ScrapableMediaCategory>('movie')
     const inactiveExpanded = ref(false)
@@ -124,9 +126,13 @@ export default defineComponent({
     })
 
     function formatOrderSuffix(affectedCount: number): string {
-      if (!affectedCount || !matchingActive.value)
+      if (!affectedCount)
         return ''
-      return '，后续匹配按新顺序进行'
+      if (mediaLibrary.sourceOrderToastSuffix)
+        return mediaLibrary.sourceOrderToastSuffix
+      if (matchingActive.value)
+        return '，后续匹配按新顺序进行'
+      return ''
     }
 
     function move(from: number, to: number) {
@@ -345,13 +351,26 @@ export default defineComponent({
     const policyHint = computed(() => {
       if (!enabled.value)
         return '账号尚未确认，长廊不会查询资料。'
+      if (mediaLibrary.sourcePolicyHint)
+        return mediaLibrary.sourcePolicyHint
       if (matchingActive.value)
         return '长廊匹配中。调序后保留已有封面，未匹配和失败项自动重试。'
-      return '排序适用于长廊、影库和播放页。按序查询，拖动手柄或按 Alt + ↑ / ↓ 调整。'
+      return '排序适用于长廊和影库。播放页仅支持部分来源。'
     })
 
     return () => (
       <div class="flex flex-col gap-7">
+        {mediaLibrary.sourcePolicyHint && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-media-library-policy-banner=""
+            class="border-primary/20 bg-primary/8 text-base-content flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+          >
+            <Icon name={mediaLibrary.displayState === 'paused' ? I.PAUSE : I.TOAST_INFO} size="sm" class="text-primary shrink-0" aria-hidden="true" />
+            <span>{mediaLibrary.sourcePolicyHint}</span>
+          </div>
+        )}
         <FieldGroup label="优先读取本地 NFO">
           <div class="flex min-h-14 items-center justify-between gap-4 py-2.5">
             <div class="flex min-w-0 flex-col gap-0.5">

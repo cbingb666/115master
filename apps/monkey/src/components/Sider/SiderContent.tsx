@@ -27,12 +27,13 @@ import { uploads } from '@/uploads/runtime'
 import { actionIcon } from '@/utils/action'
 import { FileDndTarget } from '../FileDnd'
 import LocationIcon from '../LocationIcon/LocationIcon'
+import { MediaLibrarySiderRow } from '../MediaLibrary'
 import { siderDrawerCloseKey } from './drawerClose'
 
 const { LabelColor } = Api.TagApi.Req
 const rowClass = 'flex h-(--sider-row-height) w-full items-center gap-2.5 rounded-lg pr-10 pl-3 text-sm [@media(pointer:coarse)]:pr-12'
 const groupToggleClass = 'hover:bg-base-content/5 flex h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-medium sm:h-9 [@media(pointer:coarse)]:h-11'
-const spaceCardClass = 'bg-base-300 mt-4 mb-2 flex flex-none flex-col gap-2 rounded-xl p-3 [@media(height<=44rem)]:mt-2'
+const spaceCardClass = 'bg-base-300 mt-1 mb-2 flex flex-none flex-col gap-2 rounded-xl p-3'
 const tagSkeletonWidths = ['w-16', 'w-24', 'w-20', 'w-14'] as const
 
 interface ShortcutMenu {
@@ -482,6 +483,7 @@ const SiderContent = defineComponent({
             </nav>
           </div>
         </div>
+        <MediaLibrarySiderRow />
         {spaceInfo.state?.state === true
           ? (
               <button
