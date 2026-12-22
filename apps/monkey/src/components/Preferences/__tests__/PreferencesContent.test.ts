@@ -716,12 +716,14 @@ describe('preferences navigation rows', () => {
   it('filters sections by magnet download keywords', async () => {
     const root = mountPreferences({ section: ['display'] })
     const search = getByLabelText(root, '搜索偏好设置') as HTMLInputElement
-    search.value = 'ed2k'
-    search.dispatchEvent(new Event('input', { bubbles: true }))
-    await nextTick()
-    const nav = getNav(root, '偏好设置分类')
-    const buttons = [...nav.querySelectorAll<HTMLButtonElement>('button')]
-    expect(buttons.map(b => b.textContent?.trim())).toEqual(['磁力下载'])
+    for (const keyword of ['ed2k', '电驴', '电驴磁力']) {
+      search.value = keyword
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+      await nextTick()
+      const nav = getNav(root, '偏好设置分类')
+      const buttons = [...nav.querySelectorAll<HTMLButtonElement>('button')]
+      expect(buttons.map(b => b.textContent?.trim())).toEqual(['磁力下载'])
+    }
   })
 })
 

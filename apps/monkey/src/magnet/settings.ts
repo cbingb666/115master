@@ -182,41 +182,118 @@ export function normalizeMagnetSettings(raw: unknown): MagnetSettings {
   }
 }
 
-export function readMagnetSettings(): MagnetSettings {
-  try {
-    if (typeof GM_getValue !== 'function')
-      return normalizeMagnetSettings(undefined)
-    return normalizeMagnetSettings(GM_getValue(GM_VALUE_KEY.MAGNET_SETTINGS, undefined))
-  }
-  catch {
-    return normalizeMagnetSettings(undefined)
+export interface MagnetSettingsReadResult {
+  ok: boolean
+  settings: MagnetSettings
+}
+
+export function failClosedMagnetSettings(): MagnetSettings {
+  return {
+    ...normalizeMagnetSettings(undefined),
+    enabled: false,
   }
 }
 
-export function writeMagnetSettings(next: MagnetSettings): MagnetSettings {
+function isValidMagnetSettingsPayload(raw: unknown): raw is Record<string, unknown> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+    return false
+  const record = raw as Record<string, unknown>
+  if (typeof record.enabled !== 'boolean')
+    return false
+  if ('detectBareHash' in record && typeof record.detectBareHash !== 'boolean')
+    return false
+  if ('excludedHosts' in record && !Array.isArray(record.excludedHosts))
+    return false
+  if ('quickFolderByUid' in record && (!record.quickFolderByUid || typeof record.quickFolderByUid !== 'object' || Array.isArray(record.quickFolderByUid)))
+    return false
+  return true
+}
+
+/** 读取设置并返回可用状态；GM 读取异常、缺失或存储值非法时按 fail-closed 返回禁用配置，避免默认接管点击。 */
+export function readMagnetSettingsResult(): MagnetSettingsReadResult {
+  try {
+    if (typeof GM_getValue !== 'function')
+      return { ok: false, settings: failClosedMagnetSettings() }
+    const raw = GM_getValue(GM_VALUE_KEY.MAGNET_SETTINGS, undefined)
+    if (raw === undefined)
+      return { ok: true, settings: normalizeMagnetSettings(undefined) }
+    if (!isValidMagnetSettingsPayload(raw))
+      return { ok: false, settings: failClosedMagnetSettings() }
+    return { ok: true, settings: normalizeMagnetSettings(raw) }
+  }
+  catch {
+    return { ok: false, settings: failClosedMagnetSettings() }
+  }
+}
+
+export function readMagnetSettings(): MagnetSettings {
+  return readMagnetSettingsResult().settings
+}
+
+function persistMagnetSettings(next: MagnetSettings): MagnetSettings {
   const normalized = normalizeMagnetSettings(next)
   if (typeof GM_setValue === 'function')
     GM_setValue(GM_VALUE_KEY.MAGNET_SETTINGS, normalized)
   return normalized
 }
 
-export function updateMagnetSettings(updater: (current: MagnetSettings) => MagnetSettings): MagnetSettings {
-  const current = readMagnetSettings()
-  return writeMagnetSettings(updater(current))
+/** 写入设置前确认读取可用；读取失败时不持久化，避免用 fail-closed 临时值覆盖用户偏好。 */
+export function writeMagnetSettings(next: MagnetSettings): MagnetSettings {
+  const read = readMagnetSettingsResult()
+  if (!read.ok)
+    return read.settings
+  try {
+    return persistMagnetSettings(next)
+  }
+  catch {
+    return failClosedMagnetSettings()
+  }
 }
 
-export function addExcludedHost(rule: string): { ok: boolean, rule?: string, duplicate?: boolean, settings: MagnetSettings } {
+export function updateMagnetSettingsResult(updater: (current: MagnetSettings) => MagnetSettings): MagnetSettingsReadResult {
+  const read = readMagnetSettingsResult()
+  if (!read.ok)
+    return read
+  try {
+    return { ok: true, settings: persistMagnetSettings(updater(read.settings)) }
+  }
+  catch {
+    return { ok: false, settings: failClosedMagnetSettings() }
+  }
+}
+
+export function updateMagnetSettings(updater: (current: MagnetSettings) => MagnetSettings): MagnetSettings {
+  return updateMagnetSettingsResult(updater).settings
+}
+
+export interface AddExcludedHostResult {
+  ok: boolean
+  rule?: string
+  duplicate?: boolean
+  unavailable?: boolean
+  settings: MagnetSettings
+}
+
+export function addExcludedHost(rule: string): AddExcludedHostResult {
   const normalized = normalizeHostRule(rule)
-  const current = readMagnetSettings()
+  const read = readMagnetSettingsResult()
+  if (!read.ok)
+    return { ok: false, unavailable: true, settings: read.settings }
+  const current = read.settings
   if (!normalized)
     return { ok: false, settings: current }
   if (current.excludedHosts.includes(normalized))
     return { ok: true, rule: normalized, duplicate: true, settings: current }
-  const settings = writeMagnetSettings({
-    ...current,
-    excludedHosts: [...current.excludedHosts, normalized],
-  })
-  return { ok: true, rule: normalized, settings }
+  try {
+    const settings = persistMagnetSettings({
+      ...current,
+      excludedHosts: [...current.excludedHosts, normalized],
+    })
+    return { ok: true, rule: normalized, settings }
+  }
+  catch {
+    return { ok: false, unavailable: true, settings: failClosedMagnetSettings() }
+  }
 }
 
 export function removeExcludedHost(rule: string): MagnetSettings {
@@ -227,11 +304,11 @@ export function removeExcludedHost(rule: string): MagnetSettings {
   }))
 }
 
-export function removeRulesMatchingHost(hostname: string): MagnetSettings {
+export function removeRulesMatchingHost(hostname: string): MagnetSettingsReadResult {
   const host = normalizeHostname(hostname)
   if (!host)
-    return readMagnetSettings()
-  return updateMagnetSettings(current => ({
+    return readMagnetSettingsResult()
+  return updateMagnetSettingsResult(current => ({
     ...current,
     excludedHosts: current.excludedHosts.filter(rule => !matchesHostRule(host, rule)),
   }))
@@ -257,7 +334,7 @@ export function setQuickFolder(uid: string, cid: string | null): MagnetSettings 
   })
 }
 
-export function subscribeMagnetSettings(listener: (next: MagnetSettings) => void): () => void {
+export function subscribeMagnetSettings(listener: (next: MagnetSettings | null) => void): () => void {
   if (typeof GM_addValueChangeListener !== 'function')
     return () => {}
 
@@ -265,7 +342,7 @@ export function subscribeMagnetSettings(listener: (next: MagnetSettings) => void
   try {
     listenerId = GM_addValueChangeListener(GM_VALUE_KEY.MAGNET_SETTINGS, (_key, _prev, next) => {
       try {
-        listener(normalizeMagnetSettings(next))
+        listener(isValidMagnetSettingsPayload(next) ? normalizeMagnetSettings(next) : null)
       }
       catch {}
     })
