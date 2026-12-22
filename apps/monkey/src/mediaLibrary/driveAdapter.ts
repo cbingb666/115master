@@ -1,137 +1,765 @@
 import type { Drive115, Share } from '@115master/drive115'
 import type {
-  DriveDirectoryEntry,
-  DriveListVideosRequest,
-  DriveVideoEntry,
-  DriveVideoPage,
-  LibraryDrivePort,
-} from '@115master/media-library/legacy'
+  EntryKind,
+  FileSourceCapabilities,
+  FileSourceDeltaEvent,
+  FileSourceDeltaPage,
+  FileSourceDeltaRequest,
+  FileSourceListPage,
+  FileSourceListRequest,
+  FileSourcePort,
+  IndexedEntry,
+  SourceEntryInput,
+  SourceId,
+} from '@115master/file-index'
+import type { FileCapabilitiesPort } from '@115master/media-library'
+import type { DriveDirectoryEntry, DriveFolderInfo, LibraryErrorKind, LibraryScope } from './types'
+import {
+  classifyEntryKind,
+  createFileUid,
+  createSourceId,
+} from '@115master/file-index'
+import { calculateDriveOshash } from '@/adapters/movieSource/oshash'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
+import { GMRequestInstance } from '@/utils/request/gmRequest'
+import { parseResourceUrl } from '@/utils/resourceUrl'
+import { normalizeLibraryScope } from './types'
 
-function toTimestampSeconds(raw: unknown): number {
-  const num = typeof raw === 'string' ? Number(raw) : typeof raw === 'number' ? raw : 0
-  if (!Number.isFinite(num) || num <= 0)
-    return 0
-  return num > 10_000_000_000 ? Math.floor(num / 1000) : Math.floor(num)
+export const DRIVE115_PAGE_LIMIT = 1150
+export const DRIVE115_INCREMENTAL_OVERLAP_MS = 60_000
+export const DRIVE115_FULL_RESCAN_INTERVAL_MS = 24 * 60 * 60 * 1000
+
+export interface Drive115EntryExt {
+  pickCode?: string
+  durationSec?: number
+  vdi?: number
+  /** 115 `user_ptime`（毫秒），与 `o: 'user_ptime'` 倒序增量水位线严格同源 */
+  ptimeMs?: number
 }
 
-export function filesItemToDriveVideoEntry(item: Share.Entity.FileItem): DriveVideoEntry {
-  const updatedAt = Math.max(toTimestampSeconds(item.t), toTimestampSeconds(item.tu))
-  return {
-    fid: getFilesItemId(item),
-    parentId: getFilesItemParent(item) || '0',
-    pickCode: item.pc || '',
-    fileName: item.n || '',
-    sizeBytes: Number(item.s) || 0,
-    ...(item.sha ? { sha1: item.sha } : {}),
-    ...(typeof item.play_long === 'number' && item.play_long > 0 ? { videoDurationSec: item.play_long } : {}),
-    ...(typeof item.vdi === 'number' ? { vdi: item.vdi } : {}),
-    updatedAt,
+export class Drive115SourceError extends Error {
+  constructor(
+    readonly kind: LibraryErrorKind,
+    message: string,
+    readonly unavailableFolderIds?: string[],
+    readonly retryAfterMs?: number,
+  ) {
+    super(message)
+    this.name = 'Drive115SourceError'
   }
 }
 
-export function createMonkeyDrivePort(drive: Drive115): LibraryDrivePort {
-  return {
-    async listVideos(req: DriveListVideosRequest): Promise<DriveVideoPage> {
-      const response = await drive.file.getFiles({
-        aid: 1,
-        cid: req.cid,
-        offset: req.offset,
-        limit: req.limit,
-        type: 4,
-        show_dir: 0,
-        cur: req.cur ?? 0,
-        o: req.order ?? 'user_ptime',
-        asc: req.asc ?? 0,
-        custom_order: 1,
-      }, req.signal)
+/** 将 115 专有错误码（code === 99 / relogin / 404 / 429）全部收口在宿主适配层。 */
+export function classifyDrive115Error(error: unknown): Drive115SourceError {
+  if (error instanceof Drive115SourceError)
+    return error
+  const err = error as {
+    code?: string | number
+    errNo?: string | number
+    status?: number
+    action?: string
+    retryAfterMs?: number
+    message?: string
+  } | undefined
 
-      if (!response?.state) {
-        const err = new Error(response?.error || '暂时无法连接网盘') as Error & { code?: number }
-        if (response?.errNo)
-          err.code = Number(response.errNo)
-        throw err
+  const numericCode = Number(err?.code ?? err?.errNo)
+  if (
+    err?.action === 'relogin'
+    || err?.status === 401
+    || err?.code === 'SESSION_EXPIRED'
+    || numericCode === 99
+  ) {
+    return new Drive115SourceError('auth', '登录状态已失效，请重新登录后重试。')
+  }
+  if (err?.status === 404 || err?.code === 'NOT_FOUND') {
+    return new Drive115SourceError('folder_unavailable', '所选目录已不可用，请重新选择目录。')
+  }
+  if (err?.status === 429 || err?.code === 'RATE_LIMITED') {
+    return new Drive115SourceError(
+      'network',
+      '网盘请求过于频繁，请稍后重试。',
+      undefined,
+      err.retryAfterMs ?? 30_000,
+    )
+  }
+  return new Drive115SourceError('network', err?.message || '暂时无法连接网盘，请检查网络后重试。')
+}
+
+function toTimestampMs(raw: unknown): number {
+  const num = typeof raw === 'string' ? Number(raw) : typeof raw === 'number' ? raw : 0
+  if (!Number.isFinite(num) || num <= 0)
+    return 0
+  return num > 10_000_000_000 ? Math.floor(num) : Math.floor(num * 1000)
+}
+
+export function extractDrive115Ext(entry: Pick<IndexedEntry, 'ext'>): Drive115EntryExt {
+  const raw = entry.ext
+  if (!raw || typeof raw !== 'object')
+    return {}
+  return {
+    ...(typeof raw.pickCode === 'string' ? { pickCode: raw.pickCode } : {}),
+    ...(typeof raw.durationSec === 'number' && Number.isFinite(raw.durationSec) ? { durationSec: raw.durationSec } : {}),
+    ...(typeof raw.vdi === 'number' && Number.isFinite(raw.vdi) ? { vdi: raw.vdi } : {}),
+    ...(typeof raw.ptimeMs === 'number' && Number.isFinite(raw.ptimeMs) && raw.ptimeMs > 0 ? { ptimeMs: raw.ptimeMs } : {}),
+  }
+}
+
+export function filesItemToSourceEntryInput(item: Share.Entity.FilesItem): SourceEntryInput {
+  const isDirectory = item.fc === 0
+  const name = item.n || ''
+  const kind: EntryKind = isDirectory
+    ? 'directory'
+    : item.iv === 1
+      ? 'video'
+      : classifyEntryKind(name)
+
+  const ptimeMs = toTimestampMs(item.t)
+  const utimeMs = toTimestampMs(item.tu)
+  const ext: Drive115EntryExt | undefined = isDirectory
+    ? undefined
+    : {
+        ...(item.pc ? { pickCode: item.pc } : {}),
+        ...(typeof item.play_long === 'number' && item.play_long > 0 ? { durationSec: item.play_long } : {}),
+        ...(typeof item.vdi === 'number' ? { vdi: item.vdi } : {}),
+        ...(ptimeMs > 0 ? { ptimeMs } : {}),
       }
 
-      const items: DriveVideoEntry[] = []
-      for (const raw of response.data ?? []) {
+  const modifiedAtMs = Math.max(ptimeMs, utimeMs)
+  return {
+    nativeId: getFilesItemId(item),
+    parentNativeId: getFilesItemParent(item) || '0',
+    name,
+    kind,
+    sizeBytes: isDirectory ? 0 : (Number(item.s) || 0),
+    modifiedAtMs,
+    ...(!isDirectory && item.sha ? { contentHash: { algo: 'sha1' as const, value: item.sha } } : {}),
+    ...(ext && Object.keys(ext).length > 0 ? { ext: Object.freeze(ext) } : {}),
+  }
+}
+
+export function filesItemToIndexedEntry(
+  item: Share.Entity.FilesItem,
+  sourceId: SourceId,
+  scanEpoch = 0,
+): IndexedEntry {
+  const input = filesItemToSourceEntryInput(item)
+  return {
+    ...input,
+    uid: createFileUid(sourceId, input.nativeId),
+    sourceId,
+    scanEpoch,
+  }
+}
+
+interface Drive115ListCursor {
+  phase: 'video' | 'nfo' | 'direct'
+  offset: number
+}
+
+function encodeListCursor(cursor: Drive115ListCursor): string {
+  return `${cursor.phase}:${cursor.offset}`
+}
+
+function decodeListCursor(raw: string | undefined, defaultPhase: Drive115ListCursor['phase']): Drive115ListCursor {
+  if (!raw)
+    return { phase: defaultPhase, offset: 0 }
+  const sep = raw.indexOf(':')
+  if (sep <= 0) {
+    const parsed = Number(raw)
+    return { phase: defaultPhase, offset: Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : 0 }
+  }
+  const phase = raw.slice(0, sep) as Drive115ListCursor['phase']
+  const offset = Number(raw.slice(sep + 1))
+  if ((phase !== 'video' && phase !== 'nfo' && phase !== 'direct') || !Number.isFinite(offset) || offset < 0)
+    return { phase: defaultPhase, offset: 0 }
+  return { phase, offset: Math.floor(offset) }
+}
+
+interface Drive115DeltaCursor {
+  v: 1
+  maxTimeMs: number
+  lastFullAtMs: number
+  offset?: number
+  maxSeenMs?: number
+}
+
+export function encodeDrive115DeltaCursor(maxTimeMs: number, lastFullAtMs: number): string {
+  const payload: Drive115DeltaCursor = {
+    v: 1,
+    maxTimeMs: Math.max(0, Math.floor(maxTimeMs)),
+    lastFullAtMs: Math.max(0, Math.floor(lastFullAtMs)),
+  }
+  return JSON.stringify(payload)
+}
+
+function decodeDrive115DeltaCursor(raw: string | undefined): Drive115DeltaCursor | undefined {
+  if (!raw)
+    return undefined
+  try {
+    const parsed = JSON.parse(raw) as Partial<Drive115DeltaCursor>
+    if (
+      parsed.v === 1
+      && typeof parsed.maxTimeMs === 'number'
+      && Number.isFinite(parsed.maxTimeMs)
+      && typeof parsed.lastFullAtMs === 'number'
+      && Number.isFinite(parsed.lastFullAtMs)
+    ) {
+      return {
+        v: 1,
+        maxTimeMs: parsed.maxTimeMs,
+        lastFullAtMs: parsed.lastFullAtMs,
+        ...(typeof parsed.offset === 'number' && Number.isFinite(parsed.offset) ? { offset: parsed.offset } : {}),
+        ...(typeof parsed.maxSeenMs === 'number' && Number.isFinite(parsed.maxSeenMs) ? { maxSeenMs: parsed.maxSeenMs } : {}),
+      }
+    }
+  }
+  catch {}
+  return undefined
+}
+
+async function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
+  if (ms <= 0)
+    return
+  await new Promise<void>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
+      return
+    }
+    let timer: ReturnType<typeof setTimeout>
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
+    }
+    timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+export interface Drive115FileSource extends FileSourcePort {
+  listSubfolders: (cid: string, signal: AbortSignal) => Promise<DriveDirectoryEntry[]>
+  getFolderInfo: (cid: string, signal: AbortSignal) => Promise<DriveFolderInfo | undefined>
+  validateAndDedupeFolders: (scope: LibraryScope, signal: AbortSignal) => Promise<string[]>
+  clearCaches: () => void
+}
+
+export interface CreateDrive115FileSourceOptions {
+  now?: () => number
+  fullRescanIntervalMs?: number
+}
+
+/**
+ * 115 网盘文件来源适配器：
+ * 实现 `@115master/file-index` 的 `FileSourcePort`，将所有 115 专有参数
+ * （`cid`/`fid`/`offset`/`limit=1150`/`cur`/`user_ptime`/`code===99`/侧车 `.nfo` 拉取）完全收口在宿主层。
+ */
+export function createDrive115FileSource(
+  drive: Drive115,
+  uid: string,
+  options: CreateDrive115FileSourceOptions = {},
+): Drive115FileSource {
+  const sourceId = createSourceId('115', uid)
+  const now = options.now ?? (() => Date.now())
+  const fullRescanIntervalMs = options.fullRescanIntervalMs ?? DRIVE115_FULL_RESCAN_INTERVAL_MS
+  const capabilities: Readonly<FileSourceCapabilities> = Object.freeze({
+    incrementalDelta: true,
+    recursiveListing: true,
+    stableNativeId: true,
+  })
+  const ancestorCache = new Map<string, string[] | null>()
+
+  async function callWithRetry<T>(
+    signal: AbortSignal,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    let attempt = 0
+    while (true) {
+      signal.throwIfAborted()
+      try {
+        return await fn()
+      }
+      catch (error) {
+        if (signal.aborted)
+          throw error
+        const classified = classifyDrive115Error(error)
+        if (classified.kind === 'auth' || classified.kind === 'folder_unavailable' || attempt >= 2)
+          throw classified
+        attempt += 1
+        await sleepAbortable(classified.retryAfterMs ?? (attempt * 400), signal)
+      }
+    }
+  }
+
+  function assertDriveResponseOk(response: { state?: boolean, error?: string, errNo?: number | string } | undefined, fallback: string) {
+    if (!response?.state) {
+      const err = new Error(response?.error || fallback) as Error & { code?: number, errNo?: number | string }
+      if (response?.errNo !== undefined) {
+        err.errNo = response.errNo
+        err.code = Number(response.errNo)
+      }
+      throw classifyDrive115Error(err)
+    }
+  }
+
+  async function listEntries(req: FileSourceListRequest): Promise<FileSourceListPage> {
+    const limit = Math.max(1, Math.min(DRIVE115_PAGE_LIMIT, Math.floor(req.pageSize ?? DRIVE115_PAGE_LIMIT)))
+    const kindSet = req.kinds && req.kinds.length > 0 ? new Set<EntryKind>(req.kinds) : undefined
+    const wantVideos = !kindSet || kindSet.has('video')
+    const wantNfo = !kindSet || kindSet.has('nfo')
+
+    if (!req.recursive) {
+      const { offset } = decodeListCursor(req.cursor, 'direct')
+      const response = await callWithRetry(req.signal, async () => {
+        const res = await drive.file.getFiles({
+          aid: 1,
+          cid: req.rootNativeId,
+          offset,
+          limit,
+          show_dir: 1,
+          cur: 1,
+          fc_mix: 1,
+          o: 'user_ptime',
+          asc: 0,
+          custom_order: 1,
+        }, req.signal)
+        assertDriveResponseOk(res, '暂时无法连接网盘')
+        return res
+      })
+
+      const rawItems = response.data ?? []
+      const items: SourceEntryInput[] = []
+      for (const raw of rawItems) {
+        const entry = filesItemToSourceEntryInput(raw)
+        if (kindSet && !kindSet.has(entry.kind))
+          continue
+        items.push(entry)
+      }
+      const totalCount = typeof response.count === 'number' && Number.isFinite(response.count)
+        ? response.count
+        : undefined
+      const nextOffset = offset + rawItems.length
+      const hasMore = rawItems.length > 0 && (
+        totalCount !== undefined ? nextOffset < totalCount : rawItems.length >= limit
+      )
+      return {
+        items,
+        ...(hasMore ? { nextCursor: encodeListCursor({ phase: 'direct', offset: nextOffset }) } : {}),
+        ...(totalCount !== undefined ? { totalHint: totalCount } : {}),
+      }
+    }
+
+    const defaultPhase: Drive115ListCursor['phase'] = wantVideos ? 'video' : 'nfo'
+    const cursor = decodeListCursor(req.cursor, defaultPhase)
+
+    if (cursor.phase === 'video' && wantVideos) {
+      const response = await callWithRetry(req.signal, async () => {
+        const res = await drive.file.getFiles({
+          aid: 1,
+          cid: req.rootNativeId,
+          offset: cursor.offset,
+          limit,
+          type: 4,
+          show_dir: 0,
+          cur: 0,
+          o: 'user_ptime',
+          asc: 0,
+          custom_order: 1,
+        }, req.signal)
+        assertDriveResponseOk(res, '暂时无法连接网盘')
+        return res
+      })
+
+      const rawItems = response.data ?? []
+      const items: SourceEntryInput[] = []
+      for (const raw of rawItems) {
         if (raw.fc !== 1)
           continue
-        items.push(filesItemToDriveVideoEntry(raw))
+        items.push(filesItemToSourceEntryInput(raw))
       }
 
       const totalCount = typeof response.count === 'number' && Number.isFinite(response.count)
         ? response.count
         : undefined
-      const hasMore = totalCount !== undefined
-        ? req.offset + items.length < totalCount
-        : items.length >= req.limit
+      const nextOffset = cursor.offset + rawItems.length
+      const hasMoreVideos = rawItems.length > 0 && (
+        totalCount !== undefined ? nextOffset < totalCount : rawItems.length >= limit
+      )
 
-      return { items, totalCount, hasMore }
-    },
+      const nextCursor = hasMoreVideos
+        ? encodeListCursor({ phase: 'video', offset: nextOffset })
+        : wantNfo
+          ? encodeListCursor({ phase: 'nfo', offset: 0 })
+          : undefined
 
-    async listSubfolders(cid: string, signal: AbortSignal): Promise<DriveDirectoryEntry[]> {
-      const result: DriveDirectoryEntry[] = []
-      let offset = 0
-      const limit = 1150
-
-      while (true) {
-        signal.throwIfAborted()
-        const response = await drive.file.getFiles({
-          aid: 1,
-          cid,
-          offset,
-          limit,
-          show_dir: 1,
-          cur: 1,
-          fc_mix: 0,
-          o: 'file_name',
-          asc: 1,
-          custom_order: 1,
-        }, signal)
-        if (!response?.state)
-          throw new Error(response?.error || '无法加载目录列表')
-
-        const pageItems = response.data ?? []
-        for (const item of pageItems) {
-          if (item.fc === 0) {
-            result.push({
-              cid: item.cid,
-              parentId: item.pid || cid,
-              name: item.n,
-            })
-          }
-        }
-        offset += pageItems.length
-        const total = typeof response.count === 'number' ? response.count : undefined
-        if (!pageItems.length || (total !== undefined && offset >= total) || pageItems.length < limit)
-          break
-      }
-
-      return result
-    },
-
-    async getFolderInfo(cid: string, signal: AbortSignal) {
-      if (!cid || cid === '0') {
-        return { cid: '0', name: '全部文件', parentId: '0', parentNames: [], available: true }
-      }
-      const response = await drive.file.getFileInfo({ cid }, signal)
-      if (!response?.state || !response.data)
-        return { cid, name: cid, available: false }
-      const data = response.data
-      const available = data.availability_state !== 1 && data.file_category === 0
-      const paths = Array.isArray(data.paths) ? data.paths : []
-      const parentNames = [...paths]
-        .reverse()
-        .map(node => node.file_name)
-        .filter((name): name is string => Boolean(name && name !== '全部文件'))
       return {
-        cid: String(data.file_id || cid),
-        name: data.file_name || cid,
-        parentId: data.parent_id ? String(data.parent_id) : undefined,
-        parentNames,
-        available,
+        items,
+        ...(nextCursor ? { nextCursor } : {}),
+        ...(cursor.offset === 0 && totalCount !== undefined ? { totalHint: totalCount } : {}),
       }
+    }
+
+    if (cursor.phase === 'nfo' && wantNfo) {
+      if (typeof drive.file.searchFiles !== 'function')
+        return { items: [] }
+
+      try {
+        const response = await drive.file.searchFiles({
+          aid: 1,
+          cid: req.rootNativeId,
+          offset: cursor.offset,
+          limit,
+          search_value: '.nfo',
+          suffix: 'nfo',
+          show_dir: 0,
+          fc: 2,
+          o: 'user_ptime',
+          asc: 0,
+        }, req.signal)
+        if (!response?.state)
+          return { items: [] }
+
+        const rawItems = response.data ?? []
+        const items: SourceEntryInput[] = []
+        for (const raw of rawItems) {
+          if (raw.fc !== 1)
+            continue
+          const entry = filesItemToSourceEntryInput(raw)
+          if (entry.kind === 'nfo')
+            items.push(entry)
+        }
+        const totalCount = typeof response.count === 'number' && Number.isFinite(response.count)
+          ? response.count
+          : undefined
+        const nextOffset = cursor.offset + rawItems.length
+        const hasMore = rawItems.length > 0 && (
+          totalCount !== undefined ? nextOffset < totalCount : rawItems.length >= limit
+        )
+        return {
+          items,
+          ...(hasMore ? { nextCursor: encodeListCursor({ phase: 'nfo', offset: nextOffset }) } : {}),
+        }
+      }
+      catch (error) {
+        if (req.signal.aborted)
+          throw error
+        // 侧车 .nfo 递归搜索为增强能力，失败不阻断视频主索引
+        return { items: [] }
+      }
+    }
+
+    return { items: [] }
+  }
+
+  async function listDelta(req: FileSourceDeltaRequest): Promise<FileSourceDeltaPage> {
+    const parsed = decodeDrive115DeltaCursor(req.cursor)
+    const currentMs = now()
+    if (!parsed || (currentMs - parsed.lastFullAtMs) >= fullRescanIntervalMs) {
+      return {
+        events: [],
+        nextCursor: '',
+        hasMore: false,
+        resetRequired: true,
+      }
+    }
+
+    const watermarkMs = Math.max(0, parsed.maxTimeMs - DRIVE115_INCREMENTAL_OVERLAP_MS)
+    const offset = parsed.offset ?? 0
+    const response = await callWithRetry(req.signal, async () => {
+      const res = await drive.file.getFiles({
+        aid: 1,
+        cid: req.rootNativeId,
+        offset,
+        limit: DRIVE115_PAGE_LIMIT,
+        type: 4,
+        show_dir: 0,
+        cur: 0,
+        o: 'user_ptime',
+        asc: 0,
+        custom_order: 1,
+      }, req.signal)
+      assertDriveResponseOk(res, '暂时无法连接网盘')
+      return res
+    })
+
+    const rawItems = response.data ?? []
+    let maxSeenMs = parsed.maxSeenMs ?? parsed.maxTimeMs
+    const events: FileSourceDeltaEvent[] = []
+    let lastValidPtimeMs: number | undefined
+
+    for (const raw of rawItems) {
+      if (raw.fc !== 1)
+        continue
+      const entry = filesItemToSourceEntryInput(raw)
+      /** 提前终止与水位线推进严格与排序字段 o='user_ptime'（raw.t）对齐，跳过 0 时间戳防止误截断，不与 tu 混比 */
+      const ptimeMs = toTimestampMs(raw.t)
+      if (ptimeMs > 0) {
+        lastValidPtimeMs = ptimeMs
+        if (ptimeMs > maxSeenMs)
+          maxSeenMs = ptimeMs
+        if (ptimeMs >= watermarkMs) {
+          events.push({
+            type: 'upsert',
+            nativeId: entry.nativeId,
+            entry,
+          })
+        }
+      }
+    }
+
+    const totalCount = typeof response.count === 'number' && Number.isFinite(response.count)
+      ? response.count
+      : undefined
+    const nextOffset = offset + rawItems.length
+    const hitWatermark = rawItems.length === 0
+      || (lastValidPtimeMs !== undefined && lastValidPtimeMs < watermarkMs)
+    const exhausted = hitWatermark
+      || (totalCount !== undefined && nextOffset >= totalCount)
+      || (totalCount === undefined && rawItems.length < DRIVE115_PAGE_LIMIT)
+
+    if (exhausted) {
+      return {
+        events,
+        nextCursor: encodeDrive115DeltaCursor(maxSeenMs, parsed.lastFullAtMs),
+        hasMore: false,
+      }
+    }
+
+    const continuation: Drive115DeltaCursor = {
+      v: 1,
+      maxTimeMs: parsed.maxTimeMs,
+      lastFullAtMs: parsed.lastFullAtMs,
+      offset: nextOffset,
+      maxSeenMs,
+    }
+    return {
+      events,
+      nextCursor: JSON.stringify(continuation),
+      hasMore: true,
+    }
+  }
+
+  async function listSubfolders(cid: string, signal: AbortSignal): Promise<DriveDirectoryEntry[]> {
+    const result: DriveDirectoryEntry[] = []
+    let offset = 0
+
+    while (true) {
+      signal.throwIfAborted()
+      const response = await drive.file.getFiles({
+        aid: 1,
+        cid,
+        offset,
+        limit: DRIVE115_PAGE_LIMIT,
+        show_dir: 1,
+        cur: 1,
+        fc_mix: 0,
+        o: 'file_name',
+        asc: 1,
+        custom_order: 1,
+      }, signal)
+      assertDriveResponseOk(response, '无法加载目录列表')
+
+      const pageItems = response.data ?? []
+      for (const item of pageItems) {
+        if (item.fc === 0) {
+          result.push({
+            cid: item.cid,
+            parentId: item.pid || cid,
+            name: item.n,
+          })
+        }
+      }
+      offset += pageItems.length
+      const total = typeof response.count === 'number' ? response.count : undefined
+      if (!pageItems.length || (total !== undefined && offset >= total) || pageItems.length < DRIVE115_PAGE_LIMIT)
+        break
+    }
+
+    return result
+  }
+
+  async function getFolderInfo(cid: string, signal: AbortSignal): Promise<DriveFolderInfo | undefined> {
+    if (!cid || cid === '0') {
+      return { cid: '0', name: '全部文件', parentId: '0', ancestorIds: [], parentNames: [], available: true }
+    }
+    const response = await drive.file.getFileInfo({ cid }, signal)
+    if (!response?.state || !response.data)
+      return { cid, name: cid, available: false }
+    const data = response.data
+    const resolvedCid = String(data.file_id || cid)
+    const available = data.availability_state !== 1 && data.file_category === 0
+    const paths = Array.isArray(data.paths) ? data.paths : []
+    const parentNames = [...paths]
+      .reverse()
+      .map(node => node.file_name)
+      .filter((name): name is string => Boolean(name && name !== '全部文件'))
+    const ancestorSet = new Set<string>()
+    for (const node of paths) {
+      const nodeId = node?.file_id !== undefined && node?.file_id !== null ? String(node.file_id).trim() : ''
+      if (nodeId && nodeId !== '0' && nodeId !== resolvedCid)
+        ancestorSet.add(nodeId)
+    }
+    const parentId = data.parent_id ? String(data.parent_id).trim() : undefined
+    if (parentId && parentId !== '0' && parentId !== resolvedCid)
+      ancestorSet.add(parentId)
+    return {
+      cid: resolvedCid,
+      name: data.file_name || cid,
+      parentId,
+      ancestorIds: [...ancestorSet],
+      parentNames,
+      available,
+    }
+  }
+
+  async function getAncestorNames(nativeId: string, signal: AbortSignal): Promise<readonly string[]> {
+    if (!nativeId || nativeId === '0')
+      return []
+    if (ancestorCache.has(nativeId))
+      return ancestorCache.get(nativeId) ?? []
+    try {
+      const info = await getFolderInfo(nativeId, signal)
+      signal.throwIfAborted()
+      if (!info || !info.available) {
+        ancestorCache.set(nativeId, null)
+        return []
+      }
+      const names = [info.name, ...(info.parentNames ?? [])].map(s => s.trim()).filter(Boolean)
+      ancestorCache.set(nativeId, names.length ? names : null)
+      return names
+    }
+    catch (error) {
+      if (signal.aborted)
+        throw error
+      return []
+    }
+  }
+
+  async function validateAndDedupeFolders(scope: LibraryScope, signal: AbortSignal): Promise<string[]> {
+    const normalized = normalizeLibraryScope(scope)
+    const folderIds = normalized.folders.map(item => item.cid)
+    if (!folderIds.length)
+      return []
+
+    const unavailable: string[] = []
+    const ancestorsByCid = new Map<string, Set<string>>()
+
+    for (const cid of folderIds) {
+      signal.throwIfAborted()
+      try {
+        const info = await getFolderInfo(cid, signal)
+        if (!info || !info.available) {
+          unavailable.push(cid)
+          continue
+        }
+        const set = new Set<string>()
+        if (info.parentId)
+          set.add(info.parentId)
+        for (const ancestorId of info.ancestorIds ?? [])
+          set.add(ancestorId)
+        ancestorsByCid.set(cid, set)
+      }
+      catch (error) {
+        if (signal.aborted)
+          throw error
+        const classified = classifyDrive115Error(error)
+        if (classified.kind === 'folder_unavailable')
+          unavailable.push(cid)
+        else
+          throw classified
+      }
+    }
+
+    if (unavailable.length) {
+      throw new Drive115SourceError(
+        'folder_unavailable',
+        '所选目录已不可用，请重新选择目录。',
+        unavailable,
+      )
+    }
+
+    const selectedSet = new Set(folderIds)
+    return folderIds.filter((cid) => {
+      const ancestors = ancestorsByCid.get(cid)
+      if (!ancestors)
+        return true
+      for (const ancestor of ancestors) {
+        if (selectedSet.has(ancestor))
+          return false
+      }
+      return true
+    })
+  }
+
+  return {
+    sourceId,
+    provider: '115',
+    capabilities,
+    listEntries,
+    listDelta,
+    getAncestorNames,
+    listSubfolders,
+    getFolderInfo,
+    validateAndDedupeFolders,
+    clearCaches() {
+      ancestorCache.clear()
+    },
+  }
+}
+
+/**
+ * 115 扩展能力端口（侧车 `.nfo` 读取 + HTTP Range OSHASH）：
+ * 仅由宿主根据 `entry.ext.pickCode` 消费 115 私有字段，核心包零感知。
+ */
+export function createDrive115Capabilities(drive: Drive115): FileCapabilitiesPort {
+  return {
+    sidecar: {
+      async readBytes(entry, maxBytes, signal) {
+        signal.throwIfAborted()
+        const { pickCode } = extractDrive115Ext(entry)
+        if (!pickCode?.trim())
+          return null
+        if (entry.sizeBytes > maxBytes)
+          return null
+
+        const result = await drive.video.getFileDownloadUrl(pickCode, signal)
+        signal.throwIfAborted()
+        if (result.file_size !== undefined && Number(result.file_size) > maxBytes)
+          return null
+
+        const parsedUrl = parseResourceUrl(result.url.url)
+        const isSameOrigin = typeof location !== 'undefined' && parsedUrl.origin === location.origin
+        const response = isSameOrigin
+          ? await fetch(parsedUrl.href, { signal })
+          : await GMRequestInstance.get(parsedUrl.href, {
+              signal,
+              responseType: 'arraybuffer',
+              redirect: 'follow',
+              maxResponseBytes: maxBytes,
+            })
+        signal.throwIfAborted()
+        if (!response.ok)
+          return null
+        const contentLength = Number(response.headers.get('content-length'))
+        if (Number.isFinite(contentLength) && contentLength > maxBytes)
+          return null
+        const buffer = await response.arrayBuffer()
+        signal.throwIfAborted()
+        if (buffer.byteLength > maxBytes)
+          return null
+        return new Uint8Array(buffer)
+      },
+    },
+
+    oshash: {
+      async computeOshash(entry, signal) {
+        signal.throwIfAborted()
+        const { pickCode } = extractDrive115Ext(entry)
+        if (!pickCode?.trim() || !Number.isSafeInteger(entry.sizeBytes) || entry.sizeBytes <= 8)
+          return null
+        return await calculateDriveOshash({ pickCode, size: entry.sizeBytes }, signal)
+      },
     },
   }
 }

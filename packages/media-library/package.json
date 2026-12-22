@@ -28,10 +28,6 @@
     "./sqlite": {
       "types": "./dist/sqliteStore.d.ts",
       "default": "./dist/sqliteStore.js"
-    },
-    "./legacy": {
-      "types": "./dist/legacy/index.d.ts",
-      "default": "./dist/legacy/index.js"
     }
   },
   "main": "./dist/index.js",

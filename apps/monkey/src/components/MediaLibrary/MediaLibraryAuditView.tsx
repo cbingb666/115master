@@ -1,10 +1,12 @@
-import type { AuditQueryResult, AuditRow, LibraryFileStatus } from '@115master/media-library/legacy'
+import type { AuditQueryResult, AuditRow, MatchStatus } from '@115master/media-library'
+import { parseFileUid } from '@115master/file-index'
+import { getMovieSourceMeta, isMovieSourceId } from '@115master/movie-source'
 import { Button, Loading, SegmentedControl } from '@115master/ui'
 import { computed, defineComponent, ref, shallowRef, watch } from 'vue'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 
-type AuditFilterTab = 'all' | Extract<LibraryFileStatus, 'matched' | 'unmatched' | 'failed'>
+type AuditFilterTab = 'all' | Extract<MatchStatus, 'matched' | 'unmatched' | 'failed'>
 
 const AUDIT_TAB_OPTIONS: Array<{ value: AuditFilterTab, label: string }> = [
   { value: 'all', label: '全部' },
@@ -52,16 +54,23 @@ function formatRecognitionLine(row: AuditRow): string {
   return `电影 · ${title}${year ? ` (${year})` : ''}`
 }
 
+function formatSourceLabel(raw: string | undefined, fallback: string): string {
+  const trimmed = raw?.trim()
+  if (!trimmed)
+    return fallback
+  return isMovieSourceId(trimmed) ? getMovieSourceMeta(trimmed).name : trimmed
+}
+
 function formatLeftMeta(row: AuditRow): string {
   const duration = formatDuration(row.elapsedMs)
   if (row.status === 'matched') {
-    const source = row.matchedSource || '本地影库'
+    const source = formatSourceLabel(row.matchedSource, '本地影库')
     return duration ? `${source} · ${duration}` : source
   }
   if (row.status === 'unmatched')
     return '无命中来源'
   if (row.status === 'failed') {
-    const source = row.matchedSource || '在线查询'
+    const source = formatSourceLabel(row.matchedSource, '在线查询')
     return duration ? `${source} · ${duration}` : source
   }
   return '排队等待中'
@@ -184,8 +193,9 @@ export const MediaLibraryAuditView = defineComponent({
                 <div role="list" aria-label="匹配记录列表">
                   {result.value.rows.map((row) => {
                     const right = formatRightStatus(row)
+                    const rowId = row.fileUid.includes('::') ? parseFileUid(row.fileUid).nativeId : row.fileUid
                     return (
-                      <article key={row.fid} role="listitem" class="ml-log-row" data-ml-audit-row={row.fid}>
+                      <article key={row.fileUid} role="listitem" class="ml-log-row" data-ml-audit-row={rowId}>
                         <div class="ui-text-muted text-[13px] select-text">{row.fileName}</div>
                         <div class="flex items-center gap-1.5 text-sm">
                           <Icon name={I.SUBDIRECTORY} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />

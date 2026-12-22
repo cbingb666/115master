@@ -1,6 +1,18 @@
-import type { LibraryScrapeOutcome, LibraryScrapePort, LibraryScrapeRequest } from '@115master/media-library/legacy'
-import type { MovieSourceId, ScrapableMediaCategory } from '@115master/movie-source'
-import { getEffectiveCategorySources, getMovieSourceMeta } from '@115master/movie-source'
+import type {
+  MovieSourceId,
+  ScrapableMediaCategory,
+  ScrapeOneRequest,
+  ScrapeOutcome,
+  ScraperEngine,
+} from '@115master/movie-source'
+import {
+  decodeNfoDocument,
+  DEFAULT_MOVIE_SOURCE_ORDER,
+  getEffectiveCategorySources,
+  getMovieSourceMeta,
+  parseNfo,
+} from '@115master/movie-source'
+import { hostCircuitBreaker } from '@/adapters/movieSource/service'
 
 const MOCK_POSTERS = [
   '/mock-assets/tide-poster.svg',
@@ -22,21 +34,56 @@ function isScrapableCategory(category: string): category is ScrapableMediaCatego
   return category === 'movie' || category === 'tv_episode' || category === 'anime' || category === 'jav_code'
 }
 
+function hashText(text: string): number {
+  let hash = 0
+  for (let i = 0; i < text.length; i += 1)
+    hash = ((hash * 31) + text.charCodeAt(i)) >>> 0
+  return hash
+}
+
 /**
- * 本地演示模式（dev:mock）专用的离线影库刮削适配器：
- * 100% 离线、零外网请求、遵循当前分类源顺序并支持构建中/暂停态动态调序与前台抢占验证。
+ * 本地演示模式（dev:mock）专用的离线影库 ScraperEngine：
+ * - 优先执行本地侧车 NFO 回调（验证 `Drive115Capabilities.sidecar.readBytes` 与本地 NFO 解析）
+ * - 100% 离线、零外网请求，遵循当前分类源顺序并共享全局 `hostCircuitBreaker` 状态
  */
-export function createMonkeyScrapePort(): LibraryScrapePort {
+export function createMockScraperEngine(): ScraperEngine {
+  const localNfoHelpers = {
+    parseNfo: (raw: string) => parseNfo(raw),
+    decodeNfoDocument: (bytes: Uint8Array, contentType?: string) => decodeNfoDocument(bytes, contentType),
+  }
+
   return {
     getSourceHealth() {
-      return []
+      return hostCircuitBreaker.getAllHealth(DEFAULT_MOVIE_SOURCE_ORDER)
     },
 
-    async scrape(req: LibraryScrapeRequest): Promise<LibraryScrapeOutcome> {
-      const startedAt = Date.now()
-      const { file, policy, priority, signal } = req
-      const delayMs = priority === 'P0' ? 120 : 220
+    parseNfo: (raw: string) => parseNfo(raw),
 
+    dispose() {},
+
+    async scrapeOne(req: ScrapeOneRequest): Promise<ScrapeOutcome> {
+      const startedAt = Date.now()
+      const { input, policy, priority, signal } = req
+      signal.throwIfAborted()
+
+      if (policy.nfoEnabled && input.loadLocalNfo) {
+        const localMovie = await input.loadLocalNfo(signal, localNfoHelpers)
+        signal.throwIfAborted()
+        if (localMovie?.title) {
+          return {
+            status: 'matched',
+            matchedSource: 'NFO',
+            elapsedMs: Math.max(0, Date.now() - startedAt),
+            result: {
+              movie: localMovie,
+              provider: { id: 'NFO', name: 'NFO' },
+              sources: ['NFO'],
+            },
+          }
+        }
+      }
+
+      const delayMs = priority <= 1 ? 80 : 120
       await new Promise<void>((resolve, reject) => {
         if (signal.aborted) {
           reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
@@ -54,13 +101,17 @@ export function createMonkeyScrapePort(): LibraryScrapePort {
         signal.addEventListener('abort', onAbort, { once: true })
       })
 
-      const id = file.parsedIdentity
-      const category = id.category
-      if (!isScrapableCategory(category)) {
+      const id = input.identity.parsed
+      const category = input.identity.code || id.category === 'jav_code'
+        ? 'jav_code'
+        : isScrapableCategory(id.category)
+          ? id.category
+          : undefined
+      if (!category) {
         return {
           status: 'unmatched',
           failureReason: '未识别出影片名称或番号',
-          elapsedMs: Date.now() - startedAt,
+          elapsedMs: Math.max(0, Date.now() - startedAt),
         }
       }
 
@@ -71,46 +122,36 @@ export function createMonkeyScrapePort(): LibraryScrapePort {
         return {
           status: 'unmatched',
           failureReason: '未启用可用在线来源',
-          elapsedMs: Date.now() - startedAt,
+          elapsedMs: Math.max(0, Date.now() - startedAt),
         }
       }
 
       const sourceName = getMovieSourceMeta(firstSource).name
-      const lower = file.fileName.toLowerCase()
+      const lower = input.fileName.toLowerCase()
 
-      // 模拟一个依赖调序/重试才能命中的示例条目（用于演示失败筛选与调序自动重试）
-      if (lower.includes('本地演示') && firstSource === 'Douban') {
-        return {
-          status: 'failed',
-          matchedSource: sourceName,
-          failureReason: '来源限流冷却中',
-          elapsedMs: Date.now() - startedAt,
-        }
-      }
-
-      // 模拟一个确定未命中的演示视频样本
       if (lower.includes('180p') || lower.includes('test-clip') || lower.endsWith('.mov')) {
         return {
           status: 'unmatched',
           failureReason: '无命中来源',
-          elapsedMs: Date.now() - startedAt,
+          elapsedMs: Math.max(0, Date.now() - startedAt),
         }
       }
 
-      const title = id.category === 'jav_code'
-        ? `${id.javCode} 本地演示影片信息`
-        : id.title || file.fileName.replace(/\.[^.]+$/, '')
-      const hash = [...file.fid].reduce((acc, ch) => acc + ch.charCodeAt(0), 0)
+      const javCode = input.identity.code ?? id.javCode
+      const title = category === 'jav_code'
+        ? `${javCode} 本地演示影片信息`
+        : id.title || input.fileName.replace(/\.[^.]+$/, '')
+      const hash = hashText(`${input.fileName}:${input.sizeBytes ?? 0}`)
       const poster = localUrl(MOCK_POSTERS[hash % MOCK_POSTERS.length]!)
       const backdrop = localUrl(MOCK_STILLS[hash % MOCK_STILLS.length]!)
-      const uniqueIds = id.category === 'jav_code'
-        ? [{ type: 'jav', value: id.javCode || 'DEMO-001', default: true }]
-        : [{ type: 'douban', value: `mock_${file.fid}`, default: true }]
+      const uniqueIds = category === 'jav_code'
+        ? [{ type: 'jav', value: javCode || 'DEMO-001', default: true }]
+        : [{ type: 'douban', value: `mock_${hash}`, default: true }]
 
       return {
         status: 'matched',
-        matchedSource: sourceName,
-        elapsedMs: Date.now() - startedAt,
+        matchedSource: firstSource,
+        elapsedMs: Math.max(0, Date.now() - startedAt),
         result: {
           provider: {
             id: firstSource,
@@ -122,9 +163,9 @@ export function createMonkeyScrapePort(): LibraryScrapePort {
             title,
             year: String(id.year ?? 2026),
             premiered: `${id.year ?? 2026}-06-15`,
-            runtime: Math.max(1, Math.round((file.videoDurationSec ?? 5400) / 60)),
-            plot: `${title} 是一部用于验证本地影库与 Space 长廊即时呈现的虚构示例影片，包含海报、剧照、评分与演职员元数据。`,
-            genres: [{ name: id.category === 'tv_episode' ? '剧集' : '剧情' }, { name: '科幻' }],
+            runtime: Math.max(1, Math.round((input.durationSec ?? 5400) / 60)),
+            plot: `${title} 是一部用于验证本地影库与播放页零网络即时复用的虚构示例影片，包含海报、剧照、评分与演职员元数据。`,
+            genres: [{ name: category === 'tv_episode' ? '剧集' : '剧情' }, { name: '科幻' }],
             directors: [{ name: '林野' }],
             actors: [
               { name: '周野', role: '主角', order: 0, thumb: localUrl('/mock-assets/avatar.svg') },
@@ -143,3 +184,5 @@ export function createMonkeyScrapePort(): LibraryScrapePort {
     },
   }
 }
+
+export const hostScraperEngine = createMockScraperEngine()

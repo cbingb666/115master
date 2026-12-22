@@ -5,12 +5,17 @@ import type { GalleryPreferences } from './preferences'
 import type { GalleryMeta, OriginVerificationState } from './sources'
 import type { GalleryList, useGalleryDirectory } from './useGalleryDirectory'
 import type { GalleryPicture, GalleryRowData } from '@/components/FileItem'
-import { createSourceCircuitBreaker, createSourceRateLimiterPool } from '@115master/movie-source'
+import { createSourceId } from '@115master/file-index'
 import { retainAllowedMovieSnapshot } from '@115master/movie-source/service'
 import { getActivePinia } from 'pinia'
 import { computed, inject, onScopeDispose, provide, shallowReactive, shallowRef, watch, watchEffect } from 'vue'
+import {
+  hostCircuitBreaker,
+  hostOriginVerification,
+  hostRateLimiter,
+} from '@/adapters/movieSource'
 import { galleryFileNames } from '@/components/FileItem/gallery'
-import { filesItemToDriveVideoEntry, useMediaLibraryStore } from '@/mediaLibrary'
+import { filesItemToIndexedEntry, useMediaLibraryStore } from '@/mediaLibrary'
 import { hlsSourceRequests } from '@/pages/video/data/videoSourceRequests'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { setGalleryMatchingRowCount } from './matchingState'
@@ -72,9 +77,9 @@ function createPage() {
     },
   })
   const directories = new Map<string, { scope: string, sources: Map<string, Sources> }>()
-  const verification: OriginVerificationState = { blocked: new Map(), allowed: new Set(), pending: new Map() }
-  const rateLimiter = createSourceRateLimiterPool()
-  const circuitBreaker = createSourceCircuitBreaker()
+  const verification: OriginVerificationState = hostOriginVerification
+  const rateLimiter = hostRateLimiter
+  const circuitBreaker = hostCircuitBreaker
 
   function disposeSources() {
     for (const entry of directories.values())
@@ -107,7 +112,6 @@ function createPage() {
   onScopeDispose(() => {
     scheduler.dispose()
     disposeSources()
-    rateLimiter.dispose()
     setGalleryMatchingRowCount(0)
   })
 
@@ -175,14 +179,18 @@ function bindLibraryAwareResolve(
     if (local.record)
       return source.fromMediaRecord(local.record)
 
-    const fg = await mediaLibrary.requestForeground(
-      filesItemToDriveVideoEntry(video),
-      ahead ? 'P1' : 'P0',
-      { parentDirNames, signal: ctx.signal },
-    )
-    ctx.signal.throwIfAborted()
-    if (fg?.record)
-      return source.fromMediaRecord(fg.record)
+    const sourceId = mediaLibrary.getCurrentSourceId()
+      ?? (mediaLibrary.snapshot.uid ? createSourceId('115', mediaLibrary.snapshot.uid) : undefined)
+    if (sourceId) {
+      const fg = await mediaLibrary.requestForeground(
+        filesItemToIndexedEntry(video, sourceId),
+        ahead ? 1 : 0,
+        { parentDirNames, signal: ctx.signal },
+      )
+      ctx.signal.throwIfAborted()
+      if (fg?.record)
+        return source.fromMediaRecord(fg.record)
+    }
     return source.resolve(video, ctx, overrides)
   }
 }

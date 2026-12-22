@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-import type { AuditQueryResult, MediaLibrarySnapshot, RecentMatchedItem } from '@115master/media-library/legacy'
+import type { AuditQueryResult, RecentMatchedItem } from '@115master/media-library'
+import type { HostMediaLibrarySnapshot } from '@/mediaLibrary'
+import { createFileUid, createSourceId } from '@115master/file-index'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { MediaLibraryPanel, MediaLibrarySiderRow } from '../index'
 
 const mockState = {
-  snapshot: null as unknown as MediaLibrarySnapshot,
+  snapshot: null as unknown as HostMediaLibrarySnapshot,
   recentMatched: [] as RecentMatchedItem[],
   auditResult: null as unknown as AuditQueryResult,
   subfolders: new Map<string, Array<{ cid: string, parentId: string, name: string }>>(),
@@ -21,16 +23,19 @@ const mockState = {
   openPreferences: vi.fn(),
 }
 
-function makeSnapshot(overrides: Partial<MediaLibrarySnapshot> = {}): MediaLibrarySnapshot {
+function makeSnapshot(overrides: Partial<HostMediaLibrarySnapshot> = {}): HostMediaLibrarySnapshot {
   return {
     uid: '100000001',
     enabled: false,
     backgroundPaused: false,
     scope: { mode: 'all', folders: [] },
     indexPhase: 'idle',
+    syncing: false,
     totalKnown: false,
     counts: {
       totalFiles: 0,
+      presentFiles: 0,
+      missingFiles: 0,
       matched: 0,
       unmatched: 0,
       failed: 0,
@@ -60,11 +65,11 @@ vi.mock('@/components/Preferences/dialog', async () => {
 
 vi.mock('@/mediaLibrary', async () => {
   const { computed, shallowRef } = await import('vue')
-  const { computeMediaLibraryPercent, deriveMediaLibraryDisplayState } = await import('@115master/media-library/legacy')
+  const { computeMediaLibraryPercent, deriveMediaLibraryDisplayState } = await import('@115master/media-library')
   const { defineStore } = await import('pinia')
 
   const useMediaLibraryStore = defineStore('mediaLibrary', () => {
-    const snapshot = shallowRef<MediaLibrarySnapshot>(mockState.snapshot)
+    const snapshot = shallowRef<HostMediaLibrarySnapshot>(mockState.snapshot)
     const recentMatched = shallowRef<RecentMatchedItem[]>(mockState.recentMatched)
     const panelOpen = shallowRef(false)
     const panelView = shallowRef<'home' | 'scope' | 'pick' | 'results'>('home')
@@ -141,41 +146,51 @@ describe('mediaLibrary UI components', () => {
       ]],
       ['20', []],
     ])
+    const sourceId = createSourceId('115', '100000001')
     mockState.auditResult = {
-      counts: { totalFiles: 3, matched: 1, unmatched: 1, failed: 1, pending: 0, processed: 3, pendingRetry: 0 },
+      counts: { totalFiles: 3, presentFiles: 3, missingFiles: 0, matched: 1, unmatched: 1, failed: 1, pending: 0, processed: 3, pendingRetry: 0 },
       total: 3,
       rows: [
         {
-          fid: '1',
-          parentId: '10',
+          fileUid: createFileUid(sourceId, '1'),
+          sourceId,
+          parentNativeId: '10',
           fileName: '庆余年.S01E02.1080P.mkv',
+          presence: 'present',
           parsedIdentity: { category: 'tv_episode', title: '庆余年', season: 1, episode: 2, qualityTags: ['1080P'], confidence: 'high' },
           status: 'matched',
           matchedTitle: '庆余年',
           matchedSource: 'JustWatch',
           elapsedMs: 1200,
-          scrapedAt: 300,
+          scrapedAtMs: 300,
+          retryCount: 0,
         },
         {
-          fid: '2',
-          parentId: '10',
+          fileUid: createFileUid(sourceId, '2'),
+          sourceId,
+          parentNativeId: '10',
           fileName: 'IMG_20250101.mp4',
+          presence: 'present',
           parsedIdentity: { category: 'unknown', qualityTags: [], confidence: 'low' },
           status: 'unmatched',
           failureReason: '未识别出影片名称或番号',
           elapsedMs: 0,
-          scrapedAt: 200,
+          scrapedAtMs: 200,
+          retryCount: 0,
         },
         {
-          fid: '3',
-          parentId: '10',
+          fileUid: createFileUid(sourceId, '3'),
+          sourceId,
+          parentNativeId: '10',
           fileName: '星际穿越.2014.4K.mkv',
+          presence: 'present',
           parsedIdentity: { category: 'movie', title: '星际穿越', year: 2014, qualityTags: ['4K'], confidence: 'high' },
           status: 'failed',
           matchedSource: '豆瓣',
           failureReason: '豆瓣限流冷却中',
           elapsedMs: 2400,
-          scrapedAt: 100,
+          scrapedAtMs: 100,
+          retryCount: 1,
         },
       ],
     }
@@ -213,7 +228,7 @@ describe('mediaLibrary UI components', () => {
     expect(host.querySelector('[data-ml-view="first"]')?.textContent).toContain('开启后会扫描网盘视频，自动匹配海报与简介，优先在长廊中展示。')
 
     // Building without totalKnown -> 扫描中
-    store.snapshot = makeSnapshot({ enabled: true, indexPhase: 'scanning_full', totalKnown: false })
+    store.snapshot = makeSnapshot({ enabled: true, indexPhase: 'scanning_full', syncing: true, totalKnown: false })
     await nextTick()
     expect(btn.querySelector('[data-media-library-sider-status]')?.textContent).toBe('扫描中')
 
@@ -221,8 +236,9 @@ describe('mediaLibrary UI components', () => {
     store.snapshot = makeSnapshot({
       enabled: true,
       indexPhase: 'idle',
+      syncing: false,
       totalKnown: true,
-      counts: { totalFiles: 100, matched: 60, unmatched: 2, failed: 0, pending: 38, processed: 62, pendingRetry: 0 },
+      counts: { totalFiles: 100, presentFiles: 100, missingFiles: 0, matched: 60, unmatched: 2, failed: 0, pending: 38, processed: 62, pendingRetry: 0 },
     })
     await nextTick()
     expect(btn.querySelector('[data-media-library-sider-status]')?.textContent).toBe('62%')
@@ -241,8 +257,9 @@ describe('mediaLibrary UI components', () => {
     store.snapshot = makeSnapshot({
       enabled: true,
       indexPhase: 'idle',
+      syncing: false,
       totalKnown: true,
-      counts: { totalFiles: 100, matched: 98, unmatched: 2, failed: 0, pending: 0, processed: 100, pendingRetry: 0 },
+      counts: { totalFiles: 100, presentFiles: 100, missingFiles: 0, matched: 98, unmatched: 2, failed: 0, pending: 0, processed: 100, pendingRetry: 0 },
       lastSyncAt: Date.now(),
     })
     await nextTick()

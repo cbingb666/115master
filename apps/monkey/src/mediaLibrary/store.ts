@@ -1,43 +1,144 @@
+import type { FileIndexEngine, FileUid, IndexedEntry, SourceId, SyncScope } from '@115master/file-index'
+import type { IdbFileIndexStore } from '@115master/file-index/idb'
 import type {
   AuditQuery,
   AuditQueryResult,
-  DriveDirectoryEntry,
-  DriveVideoEntry,
   ForegroundLookupResult,
-  LibraryPriority,
-  LibraryScope,
-  LibrarySourcePolicy,
   MediaLibraryDisplayState,
   MediaLibraryEngine,
   MediaLibrarySnapshot,
-  OfflineCompletedNotice,
   RecentMatchedItem,
-} from '@115master/media-library/legacy'
+} from '@115master/media-library'
+import type { IdbMediaLibraryStore } from '@115master/media-library/idb'
+import type { ScrapePolicy, ScrapePriority } from '@115master/movie-source'
+import type { BrowserMediaLibraryCoordinator } from './coordination'
+import type { Drive115FileSource } from './driveAdapter'
+import type {
+  DriveDirectoryEntry,
+  HostLibraryErrorInfo,
+  HostMediaLibrarySnapshot,
+  LibraryIndexPhase,
+  LibraryScope,
+  OfflineCompletedNotice,
+} from './types'
+import { createFileIndexEngine, createFileUid, createSourceId, parseFileUid } from '@115master/file-index'
+import { createIdbFileIndexStore } from '@115master/file-index/idb'
 import {
   computeMediaLibraryPercent,
   createMediaLibraryEngine,
   deriveMediaLibraryDisplayState,
-} from '@115master/media-library/legacy'
+} from '@115master/media-library'
+import { createIdbMediaLibraryStore } from '@115master/media-library/idb'
 import { createDefaultCategorySourceOrders } from '@115master/movie-source'
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
+import { hostScraperEngine } from '@/adapters/movieSource/scraper'
 import { useGallerySettings } from '@/gallery/preferences'
-import { createMonkeyScrapePort } from '@/mediaLibrary/scraperAdapter'
 import { drive115 } from '@/utils/drive115Instance'
-import { createMonkeyDrivePort } from './driveAdapter'
+import { createBrowserMediaLibraryCoordinator } from './coordination'
+import {
+  classifyDrive115Error,
+  createDrive115Capabilities,
+  createDrive115FileSource,
+  encodeDrive115DeltaCursor,
+  extractDrive115Ext,
+} from './driveAdapter'
+import { normalizeLibraryScope } from './types'
 
 export type MediaLibraryPanelView = 'home' | 'scope' | 'pick' | 'results'
 
-function createEmptySnapshot(uid = ''): MediaLibrarySnapshot {
+const OPEN_SYNC_MIN_INTERVAL_MS = 2 * 60 * 1000
+const SCOPE_STORAGE_PREFIX = '115Master_media_library_scope_'
+const ENABLED_HINT_STORAGE_PREFIX = '115Master_media_library_enabled_'
+
+export function hasStoredMediaLibraryEnabledHint(uid: string | undefined): boolean {
+  if (!uid || typeof localStorage === 'undefined')
+    return false
+  try {
+    return localStorage.getItem(`${ENABLED_HINT_STORAGE_PREFIX}${uid}`) === '1'
+  }
+  catch {
+    return false
+  }
+}
+
+export function hasAnyStoredMediaLibraryEnabledHint(): boolean {
+  if (typeof localStorage === 'undefined')
+    return false
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i)
+      if (key?.startsWith(ENABLED_HINT_STORAGE_PREFIX) && localStorage.getItem(key) === '1')
+        return true
+    }
+  }
+  catch {}
+  return false
+}
+
+function writeStoredEnabledHint(uid: string, enabled: boolean): void {
+  if (!uid || typeof localStorage === 'undefined')
+    return
+  try {
+    if (enabled)
+      localStorage.setItem(`${ENABLED_HINT_STORAGE_PREFIX}${uid}`, '1')
+    else
+      localStorage.removeItem(`${ENABLED_HINT_STORAGE_PREFIX}${uid}`)
+  }
+  catch {
+    // Ignore storage quota or private mode errors
+  }
+}
+
+function readStoredScope(uid: string): LibraryScope {
+  if (!uid || typeof localStorage === 'undefined')
+    return { mode: 'all', folders: [] }
+  try {
+    const raw = localStorage.getItem(`${SCOPE_STORAGE_PREFIX}${uid}`)
+    if (!raw)
+      return { mode: 'all', folders: [] }
+    return normalizeLibraryScope(JSON.parse(raw) as LibraryScope)
+  }
+  catch {
+    return { mode: 'all', folders: [] }
+  }
+}
+
+function writeStoredScope(uid: string, scope: LibraryScope): void {
+  if (!uid || typeof localStorage === 'undefined')
+    return
+  try {
+    localStorage.setItem(`${SCOPE_STORAGE_PREFIX}${uid}`, JSON.stringify(normalizeLibraryScope(scope)))
+  }
+  catch {
+    // Ignore storage quota or private mode errors
+  }
+}
+
+function removeStoredScope(uid: string): void {
+  if (!uid || typeof localStorage === 'undefined')
+    return
+  try {
+    localStorage.removeItem(`${SCOPE_STORAGE_PREFIX}${uid}`)
+  }
+  catch {
+    // Ignore
+  }
+}
+
+function createEmptySnapshot(uid = ''): HostMediaLibrarySnapshot {
   return {
     uid,
     enabled: false,
     backgroundPaused: false,
     scope: { mode: 'all', folders: [] },
     indexPhase: 'idle',
+    syncing: false,
     totalKnown: false,
     counts: {
       totalFiles: 0,
+      presentFiles: 0,
+      missingFiles: 0,
       matched: 0,
       unmatched: 0,
       failed: 0,
@@ -52,12 +153,43 @@ function createEmptySnapshot(uid = ''): MediaLibrarySnapshot {
   }
 }
 
+interface AccountRuntime {
+  uid: string
+  sourceId: SourceId
+  scope: LibraryScope
+  indexPhase: LibraryIndexPhase
+  totalKnown: boolean
+  lastSyncAtMs?: number
+  hostError?: HostLibraryErrorInfo
+  driveSource: Drive115FileSource
+  fileIndexStore: IdbFileIndexStore
+  libraryStore: IdbMediaLibraryStore
+  fileIndexEngine: FileIndexEngine
+  libraryEngine: MediaLibraryEngine
+  coordinator: BrowserMediaLibraryCoordinator
+  readyPromise: Promise<void>
+  wasLeader: boolean
+  initialOpenSyncTriggered: boolean
+  broadcastRefreshTimer?: ReturnType<typeof setTimeout>
+  pendingBroadcastCleared: boolean
+  pendingBroadcastPolicy: boolean
+  activeSyncController?: AbortController
+  unsubscribeSnapshot?: () => void
+  unsubscribeRecord?: () => void
+  unsubscribeBroadcast?: () => void
+}
+
+function isAbortLike(error: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted)
+    return true
+  return error instanceof DOMException && error.name === 'AbortError'
+}
+
 export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   const gallerySettings = useGallerySettings()
-  const drivePort = createMonkeyDrivePort(drive115)
-  const scrapePort = createMonkeyScrapePort()
+  const driveCapabilities = createDrive115Capabilities(drive115)
 
-  const snapshot = shallowRef<MediaLibrarySnapshot>(createEmptySnapshot())
+  const snapshot = shallowRef<HostMediaLibrarySnapshot>(createEmptySnapshot())
   const recentMatched = shallowRef<RecentMatchedItem[]>([])
   const panelOpen = shallowRef(false)
   const panelView = shallowRef<MediaLibraryPanelView>('home')
@@ -65,13 +197,18 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   const recordRevision = shallowRef(0)
   const lastUpdatedFid = shallowRef<string | undefined>()
 
-  let engine: MediaLibraryEngine | null = null
-  let unsubscribeSnapshot: (() => void) | undefined
-  let unsubscribeRecord: (() => void) | undefined
+  let runtime: AccountRuntime | null = null
   let recentRefreshTimer: ReturnType<typeof setTimeout> | undefined
-  const externalRecordListeners = new Set<(event: { fid?: string, mediaKey?: string }) => void>()
+  const accountWaiters = new Set<() => void>()
+  const externalRecordListeners = new Set<(event: { fid?: string, fileUid?: FileUid, mediaKey?: string }) => void>()
 
-  function buildCurrentPolicy(): LibrarySourcePolicy {
+  function notifyAccountWaiters() {
+    for (const resolve of [...accountWaiters])
+      resolve()
+    accountWaiters.clear()
+  }
+
+  function buildCurrentPolicy(): ScrapePolicy {
     const perm = gallerySettings.permission
     return {
       version: perm.policyVersion ?? 0,
@@ -81,76 +218,400 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     }
   }
 
+  function composeSnapshot(base: MediaLibrarySnapshot, active: AccountRuntime): HostMediaLibrarySnapshot {
+    const { error: baseError, ...baseRest } = base
+    const syncing = baseRest.syncing
+      || active.indexPhase === 'scanning_full'
+      || active.indexPhase === 'syncing_incremental'
+    const error: HostLibraryErrorInfo | undefined = active.hostError
+      ?? (baseError ? { kind: 'network', message: baseError.message } : undefined)
+    const lastSyncAtMs = active.lastSyncAtMs ?? baseRest.lastSyncAtMs
+    return {
+      ...baseRest,
+      uid: active.uid,
+      scope: active.scope,
+      indexPhase: error ? 'error' : active.indexPhase,
+      syncing,
+      totalKnown: active.totalKnown || baseRest.counts.totalFiles > 0,
+      hasPendingWork: syncing || baseRest.hasPendingWork,
+      ...(lastSyncAtMs !== undefined ? { lastSyncAtMs, lastSyncAt: lastSyncAtMs } : {}),
+      ...(error ? { error } : {}),
+    }
+  }
+
+  function publishSnapshot(active: AccountRuntime, base?: MediaLibrarySnapshot) {
+    if (runtime !== active)
+      return
+    const next = composeSnapshot(base ?? active.libraryEngine.getSnapshot(), active)
+    snapshot.value = next
+    if (next.enabled && next.counts.matched > 0)
+      scheduleRecentMatchedRefresh()
+    else if (!next.counts.matched)
+      recentMatched.value = []
+  }
+
   function scheduleRecentMatchedRefresh() {
     if (recentRefreshTimer !== undefined)
       return
     recentRefreshTimer = setTimeout(() => {
       recentRefreshTimer = undefined
-      if (!engine)
+      if (!runtime)
         return
-      void engine.getRecentMatched(3).then((items) => {
-        recentMatched.value = items
+      const active = runtime
+      void active.libraryEngine.getRecentMatched(3, active.sourceId).then((items) => {
+        if (runtime === active)
+          recentMatched.value = items
       }).catch(() => {})
     }, 120)
   }
 
-  function teardownEngine() {
+  function abortActiveSync(active: AccountRuntime) {
+    if (active.activeSyncController) {
+      active.activeSyncController.abort(new DOMException('Sync superseded', 'AbortError'))
+      active.activeSyncController = undefined
+    }
+  }
+
+  function teardownRuntime() {
     if (recentRefreshTimer !== undefined) {
       clearTimeout(recentRefreshTimer)
       recentRefreshTimer = undefined
     }
-    unsubscribeSnapshot?.()
-    unsubscribeSnapshot = undefined
-    unsubscribeRecord?.()
-    unsubscribeRecord = undefined
-    engine?.dispose()
-    engine = null
+    if (!runtime)
+      return
+    const prev = runtime
+    runtime = null
+    if (prev.broadcastRefreshTimer !== undefined) {
+      clearTimeout(prev.broadcastRefreshTimer)
+      prev.broadcastRefreshTimer = undefined
+    }
+    abortActiveSync(prev)
+    prev.unsubscribeSnapshot?.()
+    prev.unsubscribeRecord?.()
+    prev.unsubscribeBroadcast?.()
+    prev.libraryEngine.dispose()
+    prev.fileIndexEngine.dispose()
+    prev.coordinator.dispose()
+    prev.driveSource.clearCaches()
+    // 显式关闭两个独立 IndexedDB 连接，严格保留旧账号本地数据不删除
+    void prev.fileIndexStore.close()
+    void prev.libraryStore.close()
     recentMatched.value = []
   }
 
+  async function resolveSyncScopes(active: AccountRuntime, signal: AbortSignal): Promise<SyncScope[]> {
+    if (active.scope.mode === 'all' || active.scope.folders.length === 0) {
+      return [{
+        id: 'all',
+        sourceId: active.sourceId,
+        rootNativeId: '0',
+        label: '全部文件',
+        recursive: true,
+        kinds: ['video', 'nfo'],
+      }]
+    }
+    const validCids = await active.driveSource.validateAndDedupeFolders(active.scope, signal)
+    const labelByCid = new Map(active.scope.folders.map(folder => [folder.cid, folder.name]))
+    return validCids.map(cid => ({
+      id: `folder:${cid}`,
+      sourceId: active.sourceId,
+      rootNativeId: cid,
+      label: labelByCid.get(cid) ?? cid,
+      recursive: true,
+      kinds: ['video', 'nfo'],
+    }))
+  }
+
+  async function persistDeltaCursorAfterFullSync(active: AccountRuntime, scopeIds: readonly string[], nowMs: number) {
+    const entries = await active.fileIndexStore.listEntriesBySource(active.sourceId)
+    let maxPtimeMs = 0
+    for (const entry of entries) {
+      if (entry.kind !== 'video')
+        continue
+      const ptimeMs = extractDrive115Ext(entry).ptimeMs ?? entry.modifiedAtMs
+      if (ptimeMs > maxPtimeMs)
+        maxPtimeMs = ptimeMs
+    }
+    const deltaCursor = encodeDrive115DeltaCursor(maxPtimeMs, nowMs)
+    const states = await active.fileIndexStore.listScopeStates(active.sourceId)
+    const scopeIdSet = new Set(scopeIds)
+    for (const state of states) {
+      if (!scopeIdSet.has(state.scopeId))
+        continue
+      await active.fileIndexStore.saveScopeState({
+        ...state,
+        deltaCursor,
+        updatedAtMs: nowMs,
+      })
+    }
+  }
+
+  async function runIndexSync(
+    active: AccountRuntime,
+    options: { mode: 'full' | 'delta', forcePrune?: boolean },
+  ): Promise<void> {
+    if (runtime !== active)
+      return
+    abortActiveSync(active)
+    const controller = new AbortController()
+    active.activeSyncController = controller
+    const { signal } = controller
+
+    active.hostError = undefined
+    active.indexPhase = options.mode === 'full' ? 'scanning_full' : 'syncing_incremental'
+    publishSnapshot(active)
+
+    try {
+      const scopes = await resolveSyncScopes(active, signal)
+      signal.throwIfAborted()
+      if (runtime !== active)
+        return
+
+      if (options.mode === 'full') {
+        const summary = await active.fileIndexEngine.syncScopes(scopes, {
+          signal,
+          forcePrune: options.forcePrune,
+          onPageFetched(info) {
+            if (runtime !== active)
+              return
+            if (info.totalHint !== undefined && !active.totalKnown) {
+              active.totalKnown = true
+              publishSnapshot(active)
+            }
+          },
+        })
+        signal.throwIfAborted()
+        await persistDeltaCursorAfterFullSync(active, summary.scopeIds, Date.now())
+      }
+      else {
+        let fellBackToFull = false
+        for (const scope of scopes) {
+          signal.throwIfAborted()
+          const summary = await active.fileIndexEngine.syncDelta(scope, { signal })
+          if (summary.mode === 'delta_fallback_full') {
+            fellBackToFull = true
+            await persistDeltaCursorAfterFullSync(active, summary.scopeIds, Date.now())
+          }
+        }
+        if (fellBackToFull && scopes.length > 1) {
+          const summary = await active.fileIndexEngine.syncScopes(scopes, { signal })
+          await persistDeltaCursorAfterFullSync(active, summary.scopeIds, Date.now())
+        }
+      }
+
+      signal.throwIfAborted()
+      if (runtime !== active)
+        return
+
+      await active.libraryEngine.syncFromIndex(active.sourceId, { signal })
+      if (runtime !== active)
+        return
+
+      active.totalKnown = true
+      active.lastSyncAtMs = Date.now()
+      active.indexPhase = 'idle'
+      active.hostError = undefined
+      publishSnapshot(active)
+      active.coordinator.broadcast({ type: 'state-changed' })
+    }
+    catch (error) {
+      if (isAbortLike(error, signal) || runtime !== active)
+        return
+      const classified = classifyDrive115Error(error)
+      active.hostError = {
+        kind: classified.kind,
+        message: classified.message,
+        ...(classified.unavailableFolderIds ? { unavailableFolderIds: classified.unavailableFolderIds } : {}),
+      }
+      active.indexPhase = 'error'
+      publishSnapshot(active)
+    }
+    finally {
+      if (active.activeSyncController === controller)
+        active.activeSyncController = undefined
+    }
+  }
+
   function mountEngineForAccount(uid: string | undefined) {
-    teardownEngine()
+    teardownRuntime()
     if (!uid) {
       snapshot.value = createEmptySnapshot('')
       panelOpen.value = false
       panelView.value = 'home'
+      // 退出登录时立即唤醒等待账号就绪的调用方，避免白等超时
+      notifyAccountWaiters()
       return
     }
-    const instance = createMediaLibraryEngine({
-      uid,
-      drive: drivePort,
-      scraper: scrapePort,
+
+    const sourceId = createSourceId('115', uid)
+    const driveSource = createDrive115FileSource(drive115, uid)
+    const fileIndexStore = createIdbFileIndexStore({ namespace: uid })
+    const libraryStore = createIdbMediaLibraryStore({ namespace: uid })
+    const coordinator = createBrowserMediaLibraryCoordinator(uid)
+
+    const fileIndexEngine = createFileIndexEngine({
+      source: driveSource,
+      store: fileIndexStore,
+      leaderGuard: coordinator.leaderGuard,
+      leaderLockKey: coordinator.fileIndexLockKey,
+    })
+
+    const libraryEngine = createMediaLibraryEngine({
+      indexReader: fileIndexEngine.asReader(),
+      store: libraryStore,
+      scraper: hostScraperEngine,
       initialPolicy: buildCurrentPolicy(),
+      capabilitiesFor: targetSourceId => (targetSourceId === sourceId ? driveCapabilities : undefined),
+      resolveParentDirNames: (targetSourceId, parentNativeId, signal) =>
+        targetSourceId === sourceId && driveSource.getAncestorNames
+          ? driveSource.getAncestorNames(parentNativeId, signal)
+          : Promise.resolve(undefined),
+      leaderGuard: coordinator.leaderGuard,
+      leaderLockKey: coordinator.mediaLibraryLockKey,
     })
-    engine = instance
-    snapshot.value = instance.getSnapshot()
-    unsubscribeSnapshot = instance.subscribe((next) => {
-      if (engine !== instance)
-        return
-      snapshot.value = next
-      if (next.enabled && next.counts.matched > 0)
-        scheduleRecentMatchedRefresh()
-      else if (!next.counts.matched)
-        recentMatched.value = []
+
+    let resolveReady!: () => void
+    const readyPromise = new Promise<void>((resolve) => {
+      resolveReady = resolve
     })
-    unsubscribeRecord = instance.onRecordUpdated((event) => {
-      if (engine !== instance)
-        return
-      lastUpdatedFid.value = event.fid
-      recordRevision.value++
-      for (const listener of externalRecordListeners)
-        listener(event)
-    })
-    void instance.init().then(async (initial) => {
-      if (engine !== instance)
-        return
-      snapshot.value = initial
-      if (initial.enabled) {
-        recentMatched.value = await instance.getRecentMatched(3)
-        // 打开 Space 且距上次同步 > 2min 时静默触发轻量时间倒排增量
-        void instance.triggerIncrementalSync({ reason: 'open' })
+
+    const nextRuntime: AccountRuntime = {
+      uid,
+      sourceId,
+      scope: readStoredScope(uid),
+      indexPhase: 'idle',
+      totalKnown: false,
+      driveSource,
+      fileIndexStore,
+      libraryStore,
+      fileIndexEngine,
+      libraryEngine,
+      coordinator,
+      readyPromise,
+      wasLeader: false,
+      initialOpenSyncTriggered: false,
+      pendingBroadcastCleared: false,
+      pendingBroadcastPolicy: false,
+    }
+    runtime = nextRuntime
+    notifyAccountWaiters()
+
+    publishSnapshot(nextRuntime, libraryEngine.getSnapshot())
+
+    nextRuntime.unsubscribeSnapshot = libraryEngine.subscribe((next) => {
+      const becameLeader = !nextRuntime.wasLeader && next.isLeader
+      nextRuntime.wasLeader = next.isLeader
+      publishSnapshot(nextRuntime, next)
+      if (becameLeader && next.enabled && !nextRuntime.initialOpenSyncTriggered) {
+        nextRuntime.initialOpenSyncTriggered = true
+        void triggerIncrementalSync({ reason: 'open' })
       }
-    }).catch(() => {})
+    })
+
+    nextRuntime.unsubscribeRecord = libraryEngine.onRecordUpdated((event) => {
+      if (runtime !== nextRuntime)
+        return
+      const fid = event.fileUid ? parseFileUid(event.fileUid).nativeId : undefined
+      lastUpdatedFid.value = fid
+      recordRevision.value += 1
+      for (const listener of externalRecordListeners)
+        listener({ fid, fileUid: event.fileUid, mediaKey: event.mediaKey })
+      nextRuntime.coordinator.broadcast({
+        type: 'record-updated',
+        ...(event.fileUid ? { fileUid: event.fileUid } : {}),
+        ...(event.mediaKey ? { mediaKey: event.mediaKey } : {}),
+      })
+    })
+
+    function scheduleFollowerBroadcastRefresh(active: AccountRuntime) {
+      if (active.broadcastRefreshTimer !== undefined)
+        return
+      active.broadcastRefreshTimer = setTimeout(() => {
+        active.broadcastRefreshTimer = undefined
+        if (runtime !== active)
+          return
+        const cleared = active.pendingBroadcastCleared
+        const policyUpdated = active.pendingBroadcastPolicy
+        active.pendingBroadcastCleared = false
+        active.pendingBroadcastPolicy = false
+        void (async () => {
+          let snap = await active.libraryEngine.init()
+          if (runtime !== active)
+            return
+          if (policyUpdated) {
+            await active.libraryEngine.updateSourcePolicy(buildCurrentPolicy())
+            if (runtime !== active)
+              return
+            snap = active.libraryEngine.getSnapshot()
+          }
+          if (cleared) {
+            active.totalKnown = false
+            recentMatched.value = []
+          }
+          else if (snap.counts.totalFiles > 0) {
+            active.totalKnown = true
+          }
+          publishSnapshot(active, snap)
+          if (snap.enabled && !cleared)
+            recentMatched.value = await active.libraryEngine.getRecentMatched(3, active.sourceId)
+          else if (!snap.enabled || cleared)
+            recentMatched.value = []
+        })().catch(() => {})
+      }, 120)
+    }
+
+    nextRuntime.unsubscribeBroadcast = coordinator.subscribe((message) => {
+      if (runtime !== nextRuntime)
+        return
+      if (message.type === 'record-updated') {
+        const fid = message.fileUid ? parseFileUid(message.fileUid).nativeId : undefined
+        lastUpdatedFid.value = fid
+        recordRevision.value += 1
+        for (const listener of externalRecordListeners) {
+          listener({
+            fid,
+            ...(message.fileUid ? { fileUid: message.fileUid as FileUid } : {}),
+            mediaKey: message.mediaKey,
+          })
+        }
+        scheduleFollowerBroadcastRefresh(nextRuntime)
+        return
+      }
+      nextRuntime.scope = readStoredScope(uid)
+      if (message.type === 'cleared') {
+        nextRuntime.totalKnown = false
+        nextRuntime.lastSyncAtMs = undefined
+        nextRuntime.hostError = undefined
+        nextRuntime.indexPhase = 'idle'
+        nextRuntime.pendingBroadcastCleared = true
+        recentMatched.value = []
+      }
+      else if (message.type === 'policy-updated') {
+        nextRuntime.pendingBroadcastPolicy = true
+      }
+      scheduleFollowerBroadcastRefresh(nextRuntime)
+    })
+
+    void libraryEngine.init().then(async (initial) => {
+      if (runtime !== nextRuntime)
+        return
+      writeStoredEnabledHint(uid, initial.enabled)
+      nextRuntime.wasLeader = initial.isLeader
+      if (initial.counts.totalFiles > 0)
+        nextRuntime.totalKnown = true
+      publishSnapshot(nextRuntime, initial)
+      resolveReady()
+      if (initial.enabled) {
+        recentMatched.value = await libraryEngine.getRecentMatched(3, sourceId)
+        // 仅 leader 标签页在挂载时执行增量同步，避免非 leader 标签页提前调用网盘校验接口
+        if (initial.isLeader && !nextRuntime.initialOpenSyncTriggered) {
+          nextRuntime.initialOpenSyncTriggered = true
+          void triggerIncrementalSync({ reason: 'open' })
+        }
+      }
+    }).catch(() => {
+      resolveReady()
+    })
   }
 
   watch(
@@ -164,17 +625,22 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   watch(
     () => gallerySettings.permission,
     (perm) => {
-      if (!engine || !perm.uid || perm.uid !== engine.uid)
+      if (!runtime || !perm.uid || perm.uid !== runtime.uid)
         return
       if (perm.changeKind === 'reordered' || perm.changeKind === 'expanded' || perm.changeKind === 'revoked') {
-        void engine.updateSourcePolicy(buildCurrentPolicy(), perm.affectedCategories).catch(() => {})
+        const active = runtime
+        void active.libraryEngine.updateSourcePolicy(buildCurrentPolicy(), perm.affectedCategories).then(() => {
+          if (runtime === active)
+            active.coordinator.broadcast({ type: 'policy-updated', policyVersion: perm.policyVersion })
+        }).catch(() => {})
       }
     },
     { flush: 'sync' },
   )
 
   onScopeDispose(() => {
-    teardownEngine()
+    teardownRuntime()
+    notifyAccountWaiters()
     externalRecordListeners.clear()
   })
 
@@ -183,7 +649,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   const isEnabled = computed(() => snapshot.value.enabled)
   const isAccountReady = computed(() => Boolean(gallerySettings.permission.uid))
 
-  /** 供统一「影片外部源」页面顶部动态展示影库联动提示（精确对齐 Codex §4 & §6.4） */
+  /** 供统一「影片外部源」页面顶部动态展示影库联动提示 */
   const sourcePolicyHint = computed<string | undefined>(() => {
     if (!snapshot.value.enabled)
       return undefined
@@ -223,100 +689,230 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   }
 
   async function enable(scope?: LibraryScope) {
-    if (!engine)
+    if (!runtime)
       return
-    await engine.enable(scope)
+    const active = runtime
+    if (scope) {
+      active.scope = normalizeLibraryScope(scope)
+      writeStoredScope(active.uid, active.scope)
+    }
+    await active.libraryEngine.enable()
+    writeStoredEnabledHint(active.uid, true)
+    publishSnapshot(active)
+    // PR-3 约定：MediaLibraryEngine.enable() 不主动同步索引，由宿主驱动 FileIndexEngine 后再 syncFromIndex
+    await runIndexSync(active, { mode: 'full' })
   }
 
   async function disable() {
-    if (!engine)
+    if (!runtime)
       return
-    await engine.disable()
+    const active = runtime
+    abortActiveSync(active)
+    active.indexPhase = 'idle'
+    active.hostError = undefined
+    await active.libraryEngine.disable()
+    writeStoredEnabledHint(active.uid, false)
+    publishSnapshot(active)
+    active.coordinator.broadcast({ type: 'state-changed' })
   }
 
   async function updateScope(scope: LibraryScope) {
-    if (!engine)
+    if (!runtime)
       return
-    await engine.updateScope(scope)
+    const active = runtime
+    active.scope = normalizeLibraryScope(scope)
+    writeStoredScope(active.uid, active.scope)
+    active.totalKnown = false
+    publishSnapshot(active)
+    if (active.libraryEngine.getSnapshot().enabled)
+      await runIndexSync(active, { mode: 'full', forcePrune: true })
   }
 
   async function pauseBackground() {
-    if (!engine)
+    if (!runtime)
       return
-    await engine.pauseBackground()
+    const active = runtime
+    await active.libraryEngine.pauseBackground()
+    publishSnapshot(active)
+    active.coordinator.broadcast({ type: 'state-changed' })
   }
 
   async function resumeBackground() {
-    if (!engine)
+    if (!runtime)
       return
-    await engine.resumeBackground()
+    const active = runtime
+    active.hostError = undefined
+    await active.libraryEngine.resumeBackground()
+    publishSnapshot(active)
+    active.coordinator.broadcast({ type: 'state-changed' })
+    if (active.indexPhase === 'error' || !active.totalKnown)
+      await runIndexSync(active, { mode: 'full' })
   }
 
   async function triggerIncrementalSync(options?: { force?: boolean, reason?: 'open' | 'idle' | 'manual' }) {
-    if (!engine)
+    if (!runtime || !snapshot.value.enabled)
       return
-    await engine.triggerIncrementalSync(options)
+    const active = runtime
+    if (!options?.force && options?.reason === 'open' && active.lastSyncAtMs !== undefined) {
+      if ((Date.now() - active.lastSyncAtMs) < OPEN_SYNC_MIN_INTERVAL_MS)
+        return
+    }
+    await runIndexSync(active, { mode: options?.force ? 'full' : 'delta' })
   }
 
-  async function retryItems(fids: readonly string[]) {
-    if (!engine)
+  async function retryItems(fidsOrUids: readonly string[]) {
+    if (!runtime || !fidsOrUids.length)
       return
-    await engine.retryItems(fids)
+    const active = runtime
+    const uids: FileUid[] = fidsOrUids.map(raw =>
+      raw.includes('::') ? (raw as FileUid) : createFileUid(active.sourceId, raw),
+    )
+    await active.libraryEngine.retryItems(uids)
+    publishSnapshot(active)
   }
 
   async function retryAllFailed() {
-    if (!engine)
+    if (!runtime)
       return
-    await engine.retryAllFailed()
+    const active = runtime
+    await active.libraryEngine.retryAllFailed()
+    publishSnapshot(active)
   }
 
+  /**
+   * 清空影库数据：仅清空 `115master_media_library_${uid}` 中的派生状态与手工记录，
+   * 严禁清空独立文件索引库 `115master_file_index_${uid}`。
+   */
   async function clearLibraryData() {
-    if (!engine)
+    if (!runtime)
       return
-    await engine.clearLibraryData()
+    const active = runtime
+    abortActiveSync(active)
+    await active.libraryEngine.disable()
+    await active.libraryStore.resetDerivedState({ keepManualOverrides: false })
+    active.scope = { mode: 'all', folders: [] }
+    removeStoredScope(active.uid)
+    writeStoredEnabledHint(active.uid, false)
+    active.indexPhase = 'idle'
+    active.totalKnown = false
+    active.lastSyncAtMs = undefined
+    active.hostError = undefined
     recentMatched.value = []
+    const refreshed = await active.libraryEngine.init()
+    publishSnapshot(active, refreshed)
+    active.coordinator.broadcast({ type: 'cleared' })
   }
 
   async function notifyOfflineCompleted(notice: OfflineCompletedNotice): Promise<number> {
-    if (!engine)
+    if (!runtime || !snapshot.value.enabled)
       return 0
-    return engine.notifyOfflineCompleted(notice)
+    const dirId = notice.dirId?.trim()
+    if (!dirId)
+      return 0
+    const active = runtime
+    const controller = new AbortController()
+    try {
+      // 选定目录模式下按已选范围过滤，仅扫描落在已选目录或其子目录中的离线落盘目录
+      if (active.scope.mode === 'folders' && active.scope.folders.length > 0) {
+        const selectedIds = new Set(active.scope.folders.map(folder => folder.cid))
+        if (!selectedIds.has(dirId)) {
+          const info = await active.driveSource.getFolderInfo(dirId, controller.signal)
+          if (!info || !info.available)
+            return 0
+          const inSelectedScope = selectedIds.has(info.cid)
+            || Boolean(info.parentId && selectedIds.has(info.parentId))
+            || Boolean(info.ancestorIds?.some(id => selectedIds.has(id)))
+          if (!inSelectedScope)
+            return 0
+        }
+      }
+
+      const summary = await active.fileIndexEngine.syncFull({
+        id: `offline:${dirId}`,
+        sourceId: active.sourceId,
+        rootNativeId: dirId,
+        recursive: true,
+        kinds: ['video', 'nfo'],
+      }, { signal: controller.signal })
+      await active.libraryEngine.syncFromIndex(active.sourceId, { signal: controller.signal })
+      publishSnapshot(active)
+      active.coordinator.broadcast({ type: 'state-changed' })
+      return summary.added
+    }
+    catch {
+      return 0
+    }
   }
 
-  async function getLocalRecordForFile(fid: string) {
-    if (!engine || !snapshot.value.enabled)
+  async function getLocalRecordForFile(fid: string | number) {
+    const normalized = String(fid ?? '').trim()
+    if (!runtime || !snapshot.value.enabled || !normalized)
       return {}
-    return engine.getLocalRecordForFile(fid)
+    const fileUid = normalized.includes('::') ? (normalized as FileUid) : createFileUid(runtime.sourceId, normalized)
+    return runtime.libraryEngine.getLocalRecordForFile(fileUid)
   }
 
   async function requestForeground(
-    entry: DriveVideoEntry,
-    priority: Extract<LibraryPriority, 'P0' | 'P1'> = 'P0',
+    entry: IndexedEntry | FileUid,
+    priority: Extract<ScrapePriority, 0 | 1> = 0,
     options?: { parentDirNames?: readonly string[], signal?: AbortSignal },
   ): Promise<ForegroundLookupResult | undefined> {
-    if (!engine || !snapshot.value.enabled)
+    if (!runtime || !snapshot.value.enabled)
       return undefined
-    return engine.requestForeground(entry, priority, options)
+    return runtime.libraryEngine.requestForeground(entry, priority, options)
   }
 
   async function queryAudit(query: AuditQuery): Promise<AuditQueryResult> {
-    if (!engine) {
+    if (!runtime) {
       return {
         rows: [],
         total: 0,
         counts: snapshot.value.counts,
       }
     }
-    return engine.queryAudit(query)
+    return runtime.libraryEngine.queryAudit({
+      ...query,
+      sourceId: query.sourceId ?? runtime.sourceId,
+    })
   }
 
   async function listSubfolders(cid: string, signal: AbortSignal): Promise<DriveDirectoryEntry[]> {
-    if (!drivePort.listSubfolders)
-      return []
-    return drivePort.listSubfolders(cid, signal)
+    if (runtime)
+      return runtime.driveSource.listSubfolders(cid, signal)
+    const fallbackUid = gallerySettings.permission.uid || 'guest'
+    return createDrive115FileSource(drive115, fallbackUid).listSubfolders(cid, signal)
   }
 
-  function onRecordUpdated(listener: (event: { fid?: string, mediaKey?: string }) => void) {
+  function getCurrentSourceId(): SourceId | undefined {
+    return runtime?.sourceId
+  }
+
+  async function whenReady(): Promise<void> {
+    if (!runtime) {
+      if (!hasAnyStoredMediaLibraryEnabledHint())
+        return
+      await new Promise<void>((resolve) => {
+        let settled = false
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const done = () => {
+          if (settled)
+            return
+          settled = true
+          if (timer !== undefined)
+            clearTimeout(timer)
+          accountWaiters.delete(done)
+          resolve()
+        }
+        timer = setTimeout(done, 1500)
+        accountWaiters.add(done)
+      })
+    }
+    if (!runtime)
+      return
+    await runtime.readyPromise
+  }
+
+  function onRecordUpdated(listener: (event: { fid?: string, fileUid?: FileUid, mediaKey?: string }) => void) {
     externalRecordListeners.add(listener)
     return () => {
       externalRecordListeners.delete(listener)
@@ -354,6 +950,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     requestForeground,
     queryAudit,
     listSubfolders,
+    getCurrentSourceId,
+    whenReady,
     onRecordUpdated,
   }
 })

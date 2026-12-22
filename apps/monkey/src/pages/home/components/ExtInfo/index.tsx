@@ -21,17 +21,38 @@ export default defineComponent({
     const extInfoRef = ref<HTMLElement>()
     const extInfoRefVisible = useElementVisibility(extInfoRef)
     let active: symbol | undefined
-    onScopeDispose(() => active = undefined)
+    let activeController: AbortController | undefined
+    function cancelActive() {
+      active = undefined
+      activeController?.abort()
+      activeController = undefined
+    }
+    onScopeDispose(cancelActive)
 
     const extInfo = useAsyncState(
       async () => {
+        activeController?.abort()
+        const controller = new AbortController()
+        activeController = controller
+        const sessionSignal = historySessionSignal.value
+        const onSessionAbort = () => controller.abort(sessionSignal.reason)
+        if (sessionSignal.aborted)
+          controller.abort(sessionSignal.reason)
+        else
+          sessionSignal.addEventListener('abort', onSessionAbort, { once: true })
+
         const token = Symbol('extInfo')
         active = token
-        const result = await hostMovieService.lookupFallback({
-          avNumber: props.avNumber,
-          isCancelled: () => active !== token,
-        }, historySessionSignal.value)
-        return result ?? null
+        try {
+          const result = await hostMovieService.lookupFallback({
+            avNumber: props.avNumber,
+            isCancelled: () => active !== token,
+          }, controller.signal)
+          return result ?? null
+        }
+        finally {
+          sessionSignal.removeEventListener('abort', onSessionAbort)
+        }
       },
       null,
       {
@@ -53,7 +74,7 @@ export default defineComponent({
 
     watch(extInfoRefVisible, loadIfVisible)
     onScopeDispose(watchHostJavOrigins(() => {
-      active = undefined
+      cancelActive()
       loadIfVisible()
     }))
 
