@@ -13,7 +13,14 @@ import { drive115 } from '@/utils/drive115Instance'
 import FileBroswer from './FileBroswer'
 import { canPickFile } from './fileSelection'
 import { createLocationCatalog } from './locations/locationCatalog'
-import { createMoveLocationSource, createRecentLocationSource, createRootLocationSource, createShortcutLocationSource } from './locations/locationSources'
+import {
+  createDefaultLocationSource,
+  createMoveLocationSource,
+  createRecentLocationSource,
+  createRootLocationSource,
+  createShortcutLocationSource,
+  shareOfflineDownloadPath,
+} from './locations/locationSources'
 
 export interface FileBrowserPathSelection {
   cid: string
@@ -79,11 +86,15 @@ export function useFileBrowserDialog() {
     const size = shallowRef(pageSize.value)
     const mode = shallowRef(loadMode.value)
     const total = shallowRef(0)
+    const sharedOffline = options.intent !== 'move'
+      ? shareOfflineDownloadPath(drive115.offline)
+      : undefined
     const locations = createLocationCatalog([
       createRootLocationSource(),
+      ...(sharedOffline ? [createDefaultLocationSource(sharedOffline)] : []),
       createShortcutLocationSource(shortcuts),
-      ...(options.intent !== 'move'
-        ? [createRecentLocationSource(drive115.offline)]
+      ...(sharedOffline
+        ? [createRecentLocationSource(sharedOffline)]
         : [createMoveLocationSource(drive115.file)]),
     ])
     void locations.load()

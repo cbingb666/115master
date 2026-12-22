@@ -82,6 +82,7 @@ const FileBrowserLocations = defineComponent({
             onClick={() => open(value.cid)}
           >
             {group.key === 'root' && <Icon name={I.ALL_FILE} size="sm" />}
+            {group.key === 'default' && <LocationIcon icon={value.cid === '0' ? I.ALL_FILE : I.FILE_FOLDER} />}
             {group.key === 'shortcuts' && <LocationIcon avatar={props.avatars?.[value.label.trim()]} />}
             {slots.label?.(value) ?? <FileName name={value.label} directory title={false} />}
           </button>
@@ -104,6 +105,7 @@ const FileBrowserLocations = defineComponent({
           onClick={() => open(value.cid)}
         >
           {group.key === 'root' && <Icon name={I.ALL_FILE} size="xs" />}
+          {group.key === 'default' && <LocationIcon icon={value.cid === '0' ? I.ALL_FILE : I.FILE_FOLDER} size="sm" />}
           {group.key === 'shortcuts' && <LocationIcon avatar={props.avatars?.[value.label.trim()]} size="sm" />}
           <FileName class="max-w-28" name={value.label} directory truncate="end" title={false} />
         </button>

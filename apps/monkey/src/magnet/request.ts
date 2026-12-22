@@ -12,10 +12,11 @@ interface AllowedEndpoint {
   readonly pathname: string
 }
 
-/** 第三方页面硬编码白名单：仅放行 3 个主机 × 4 条精确路径。 */
+/** 第三方页面硬编码白名单：仅放行 3 个主机 × 5 条精确路径（其中 4 条只读 GET + 1 条添加离线任务 POST）。 */
 const ALLOWED_ENDPOINTS: readonly AllowedEndpoint[] = Object.freeze([
   { method: 'GET', origin: 'https://my.115.com', pathname: '/' },
   { method: 'GET', origin: 'https://webapi.115.com', pathname: '/files' },
+  { method: 'GET', origin: 'https://webapi.115.com', pathname: '/category/shortcut' },
   { method: 'GET', origin: 'https://webapi.115.com', pathname: '/offine/downpath' },
   { method: 'POST', origin: 'https://clouddownload.115.com', pathname: '/web/' },
 ])

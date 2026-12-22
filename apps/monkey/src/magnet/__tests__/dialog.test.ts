@@ -71,7 +71,13 @@ describe('offsite magnet dialog reusing shared FileBrowser & CloudDownload compo
   }
 
   it('mounts reused FolderPickerPanel and CloudDownload inside Closed Shadow DOM with zero document.head style injection', async () => {
-    vi.spyOn(magnetService, 'defaultFolder').mockResolvedValue({ cid: '202', name: '云下载' })
+    vi.spyOn(magnetService, 'recentFolders').mockResolvedValue([
+      { cid: '202', name: '云下载' },
+      { cid: '302', name: '纪录片归档' },
+    ])
+    vi.spyOn(magnetService, 'shortcuts').mockResolvedValue([
+      { cid: '301', name: '电影收藏' },
+    ])
     vi.spyOn(magnetService, 'browseFolders').mockImplementation(async (cid) => {
       if (cid === '301') {
         return {
@@ -98,7 +104,10 @@ describe('offsite magnet dialog reusing shared FileBrowser & CloudDownload compo
     await vi.waitFor(() => {
       expect(capturedShadow).toBeDefined()
       expect(capturedShadow!.textContent).toContain('选择保存位置')
-      expect(capturedShadow!.textContent).toContain('电影收藏')
+      expect(capturedShadow!.textContent).toContain('默认目录')
+      expect(capturedShadow!.textContent).toContain('快捷入口')
+      expect(capturedShadow!.textContent).toContain('最近保存')
+      expect(capturedShadow!.textContent).toContain('纪录片归档')
     })
 
     // 严守零样式污染：document.head 不应被注入任何 <style>
@@ -132,7 +141,8 @@ describe('offsite magnet dialog reusing shared FileBrowser & CloudDownload compo
   })
 
   it('isolates outer toast() errors after successful batch submit so dialog closes cleanly without misreporting unknown', async () => {
-    vi.spyOn(magnetService, 'defaultFolder').mockResolvedValue({ cid: '202', name: '云下载' })
+    vi.spyOn(magnetService, 'recentFolders').mockResolvedValue([{ cid: '202', name: '云下载' }])
+    vi.spyOn(magnetService, 'shortcuts').mockResolvedValue([])
     vi.spyOn(magnetService, 'browseFolders').mockResolvedValue({
       uid: '1001',
       path: [{ cid: '0', name: '全部文件' }],
@@ -163,6 +173,7 @@ describe('offsite magnet dialog reusing shared FileBrowser & CloudDownload compo
     const files = [
       resolve(import.meta.dirname, '../dialog.tsx'),
       resolve(import.meta.dirname, '../../components/FileBroswer/FolderPickerPanel.tsx'),
+      resolve(import.meta.dirname, '../../components/FileBroswer/locations/locationSources.ts'),
       resolve(import.meta.dirname, '../../components/CloudDownload/CloudDownloadDestinationCard.tsx'),
       resolve(import.meta.dirname, '../../components/FilePath/FilePath.tsx'),
     ]

@@ -7,7 +7,13 @@ import CloudDownload from '@/components/CloudDownload/CloudDownload'
 import CloudDownloadDestinationCard from '@/components/CloudDownload/CloudDownloadDestinationCard'
 import FolderPickerPanel from '@/components/FileBroswer/FolderPickerPanel'
 import { createLocationCatalog } from '@/components/FileBroswer/locations/locationCatalog'
-import { ALL_FILES_LABEL } from '@/constants'
+import {
+  createDefaultLocationSource,
+  createRecentLocationSource,
+  createRootLocationSource,
+  createShortcutLocationSource,
+  shareOfflineDownloadPath,
+} from '@/components/FileBroswer/locations/locationSources'
 import { isDownloadLink } from '@/utils/downloadLink'
 import dialogHostStyles from './dialog-host.css?inline'
 import { hasActiveMagnetDialog, registerActiveMagnetDialog } from './dialogState'
@@ -149,24 +155,28 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
     let sessionUid: string | undefined
 
     function createOffsiteLocations() {
+      const sharedOffline = shareOfflineDownloadPath({
+        async getOfflineDownloadPath() {
+          const folders = await magnetService.recentFolders()
+          return {
+            state: true,
+            data: folders.map(folder => ({ file_id: folder.cid, file_name: folder.name })),
+          }
+        },
+      })
+      const shortcutStore = {
+        items: [] as Array<{ id: string, name: string }>,
+        error: null as Error | null,
+        async load() {
+          const folders = await magnetService.shortcuts()
+          shortcutStore.items = folders.map(folder => ({ id: folder.cid, name: folder.name }))
+        },
+      }
       const catalog = createLocationCatalog([
-        {
-          key: 'root',
-          label: '位置',
-          order: 10,
-          load: async () => [{ key: 'root:0', label: ALL_FILES_LABEL, cid: '0' }],
-        },
-        {
-          key: 'recent',
-          label: '默认保存',
-          order: 20,
-          load: async () => {
-            const folder = await magnetService.defaultFolder()
-            if (!folder || folder.cid === '0')
-              return []
-            return [{ key: `recent:${folder.cid}`, label: folder.name, cid: folder.cid }]
-          },
-        },
+        createRootLocationSource(),
+        createDefaultLocationSource(sharedOffline),
+        createShortcutLocationSource(shortcutStore),
+        createRecentLocationSource(sharedOffline),
       ])
       void catalog.load()
       return catalog

@@ -1,9 +1,11 @@
+import { normalizeShadowCss } from '@115master/ui'
 import { getNatives } from './natives'
 
 const sheetCache = new WeakMap<Document, Map<string, CSSStyleSheet>>()
 
 /** 优先使用 Constructable Stylesheets（绕过严格 style-src CSP），不支持或失败时降级为 <style>。 */
 export function applyShadowStyles(shadow: ShadowRoot, cssText: string): void {
+  const normalized = normalizeShadowCss(cssText)
   const natives = getNatives()
   const doc = shadow.ownerDocument
   const Sheet = natives.CSSStyleSheet ?? doc.defaultView?.CSSStyleSheet
@@ -15,11 +17,11 @@ export function applyShadowStyles(shadow: ShadowRoot, cssText: string): void {
         map = new Map()
         sheetCache.set(doc, map)
       }
-      let sheet = map.get(cssText)
+      let sheet = map.get(normalized)
       if (!sheet) {
         sheet = new Sheet()
-        natives.call.call(natives.replaceSync, sheet, cssText)
-        map.set(cssText, sheet)
+        natives.call.call(natives.replaceSync, sheet, normalized)
+        map.set(normalized, sheet)
       }
       shadow.adoptedStyleSheets = [sheet]
       return
@@ -30,11 +32,11 @@ export function applyShadowStyles(shadow: ShadowRoot, cssText: string): void {
   }
 
   const styleEl = natives.call.call(natives.createElement, doc, 'style') as HTMLStyleElement
-  styleEl.textContent = cssText
+  styleEl.textContent = normalized
   shadow.append(styleEl)
 }
 
-/** 对挂载在第三方页面的 Shadow Host 写入高优先级内联样式，隔离宿主 CSS（如全局隐藏 div、暗色滤镜等）。 */
+/** 对挂载在第三方页面的 Shadow Host 写入高优先级内联样式，隔离宿主 CSS（如全局隐藏 div、暗色滤镜、根字号与继承字体属性等）。 */
 export function isolateHostElement(host: HTMLElement): void {
   const { style } = host
   style.setProperty('all', 'initial', 'important')
@@ -52,4 +54,13 @@ export function isolateHostElement(host: HTMLElement): void {
   style.setProperty('filter', 'none', 'important')
   style.setProperty('clip-path', 'none', 'important')
   style.setProperty('color-scheme', 'light', 'important')
+  style.setProperty('font-size', '16px', 'important')
+  style.setProperty('line-height', '1.5', 'important')
+  style.setProperty('letter-spacing', 'normal', 'important')
+  style.setProperty('word-spacing', 'normal', 'important')
+  style.setProperty('text-align', 'left', 'important')
+  style.setProperty('text-transform', 'none', 'important')
+  style.setProperty('font-weight', '400', 'important')
+  style.setProperty('font-style', 'normal', 'important')
+  style.setProperty('direction', 'ltr', 'important')
 }

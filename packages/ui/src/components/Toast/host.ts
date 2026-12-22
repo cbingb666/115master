@@ -1,6 +1,7 @@
 import type { HostToastHandle, HostToastOptions } from './types'
 import { createApp, h } from 'vue'
 import { bindMotionRoot } from '../../motion'
+import { normalizeShadowCss } from '../../styles/shadow'
 import { getDefaultToastService } from './service'
 import { ToastHost } from './ToastHost'
 
@@ -12,6 +13,7 @@ const sheetsByDocument = new WeakMap<Document, Map<string, CSSStyleSheet>>()
 function applyHostStyles(shadowRoot: ShadowRoot, styles: string | undefined): void {
   if (!styles)
     return
+  const normalized = normalizeShadowCss(styles)
   const doc = shadowRoot.ownerDocument
   const Sheet = doc.defaultView?.CSSStyleSheet
   if (Sheet?.prototype.replaceSync && 'adoptedStyleSheets' in shadowRoot) {
@@ -21,11 +23,11 @@ function applyHostStyles(shadowRoot: ShadowRoot, styles: string | undefined): vo
         map = new Map()
         sheetsByDocument.set(doc, map)
       }
-      let sheet = map.get(styles)
+      let sheet = map.get(normalized)
       if (!sheet) {
         sheet = new Sheet()
-        sheet.replaceSync(styles)
-        map.set(styles, sheet)
+        sheet.replaceSync(normalized)
+        map.set(normalized, sheet)
       }
       shadowRoot.adoptedStyleSheets = [sheet]
       return
@@ -35,7 +37,7 @@ function applyHostStyles(shadowRoot: ShadowRoot, styles: string | undefined): vo
     }
   }
   const styleEl = doc.createElement('style')
-  styleEl.textContent = styles
+  styleEl.textContent = normalized
   shadowRoot.append(styleEl)
 }
 
@@ -87,6 +89,15 @@ export function mountHostToast(options: HostToastOptions = {}): HostToastHandle 
     host.style.setProperty('filter', 'none', 'important')
     host.style.setProperty('clip-path', 'none', 'important')
     host.style.setProperty('color-scheme', 'light', 'important')
+    host.style.setProperty('font-size', '16px', 'important')
+    host.style.setProperty('line-height', '1.5', 'important')
+    host.style.setProperty('letter-spacing', 'normal', 'important')
+    host.style.setProperty('word-spacing', 'normal', 'important')
+    host.style.setProperty('text-align', 'left', 'important')
+    host.style.setProperty('text-transform', 'none', 'important')
+    host.style.setProperty('font-weight', '400', 'important')
+    host.style.setProperty('font-style', 'normal', 'important')
+    host.style.setProperty('direction', 'ltr', 'important')
   }
   const shadowRoot = host.attachShadow({ mode: options.shadowMode ?? 'open' })
   applyHostStyles(shadowRoot, options.styles)

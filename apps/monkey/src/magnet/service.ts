@@ -8,6 +8,7 @@ import {
   Drive115Error,
   Drive115ErrorCode,
   listFiles,
+  listShortcuts,
   normalizeResponse,
   offlineDirectory,
   offlineFields,
@@ -440,12 +441,31 @@ export function createMagnetService(request: IRequest = magnetRequest) {
     }
   }
 
-  async function defaultFolder(): Promise<Folder | undefined> {
+  async function recentFolders(): Promise<Folder[]> {
     const result = await offlineDirectory(request).then(readResponse<Api.OfflineApi.Res.OfflineDownloadPath>).catch(() => null)
-    const folder = result?.data?.[0]
-    if (result?.state && !result.code && Array.isArray(result.data) && validCid(folder?.file_id) && folder.file_name?.trim())
-      return { cid: folder.file_id, name: folder.file_id === '0' ? '全部文件' : folder.file_name.trim() }
-    return undefined
+    if (!result?.state || result.code || !Array.isArray(result.data))
+      return []
+    return result.data.flatMap(folder =>
+      validCid(folder?.file_id) && folder.file_name?.trim()
+        ? [{ cid: folder.file_id, name: folder.file_id === '0' ? '全部文件' : folder.file_name.trim() }]
+        : [],
+    )
+  }
+
+  async function shortcuts(): Promise<Folder[]> {
+    const result = await listShortcuts(request).then(readResponse<Api.FileApi.Res.GetShortcuts>).catch(() => null)
+    const list = result?.data?.list
+    if (!result?.state || result.code || !Array.isArray(list))
+      return []
+    return list.flatMap(item =>
+      validCid(item?.file_id) && item.file_name?.trim()
+        ? [{ cid: item.file_id, name: item.file_id === '0' ? '全部文件' : item.file_name.trim() }]
+        : [],
+    )
+  }
+
+  async function defaultFolder(): Promise<Folder | undefined> {
+    return (await recentFolders())[0]
   }
 
   async function resolveDestination(uid: string, selected: string | null): Promise<string | undefined> {
@@ -617,6 +637,8 @@ export function createMagnetService(request: IRequest = magnetRequest) {
   return {
     account,
     defaultFolder,
+    recentFolders,
+    shortcuts,
     browseFolders,
     quickDownload,
     submitBatch,
