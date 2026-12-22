@@ -146,7 +146,7 @@ export function normalizeResponse<T>(
 
   const data = raw as Record<string, unknown>
   const state = Boolean(data.state)
-  const code = Number(data.errNo ?? data.errcode ?? data.code ?? data.msg_code ?? 0)
+  const code = Number(data.errNo ?? data.errcode ?? data.errno ?? data.code ?? data.msg_code ?? 0)
   const message = [data.error, data.error_msg, data.message, data.msg]
     .find((value): value is string => typeof value === 'string' && value.length > 0) ?? ''
 

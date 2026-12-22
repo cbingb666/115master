@@ -1,32 +1,53 @@
-import type { Listing } from './service'
-import { provideToastService } from '@115master/ui'
-import { addIcon } from '@iconify/vue'
-import { createApp, onMounted, ref, shallowRef } from 'vue'
+import type { SubmitResult } from './service'
+import type { CloudDownloadNotice } from '@/components/CloudDownload/CloudDownload'
+import type { FolderPickerSelection } from '@/components/FileBroswer/FolderPickerPanel'
+import { createModalService, createToastService, ModalHost, PopupHost, provideToastService, ToastHost } from '@115master/ui'
+import { createApp, ref, shallowRef } from 'vue'
 import CloudDownload from '@/components/CloudDownload/CloudDownload'
-import FileBrowserLocations from '@/components/FileBroswer/locations/FileBrowserLocations'
-import FolderIcon from '@/icons/custom/folder.svg'
+import CloudDownloadDestinationCard from '@/components/CloudDownload/CloudDownloadDestinationCard'
+import FolderPickerPanel from '@/components/FileBroswer/FolderPickerPanel'
+import { createLocationCatalog } from '@/components/FileBroswer/locations/locationCatalog'
+import { ALL_FILES_LABEL } from '@/constants'
 import { isDownloadLink } from '@/utils/downloadLink'
+import dialogHostStyles from './dialog-host.css?inline'
 import { hasActiveMagnetDialog, registerActiveMagnetDialog } from './dialogState'
-import styles from './download.css?inline'
 import { dismissStaticMagnetToasts, feedback, toast, trackStaticToast } from './feedback'
 import { getNatives } from './natives'
+import { registerOfflineMagnetIcons } from './offlineIcons'
 import { magnetService } from './service'
 import { applyShadowStyles, isolateHostElement } from './styles'
-
-// 离线注册剪贴板图标，避免严格 connect-src CSP 的第三方站点触发外部 Iconify 请求
-addIcon('ion:clipboard-outline', {
-  width: 512,
-  height: 512,
-  body: '<path fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="32" d="M336 64h32a48 48 0 0 1 48 48v320a48 48 0 0 1-48 48H144a48 48 0 0 1-48-48V112a48 48 0 0 1 48-48h32"/><rect width="160" height="64" x="176" y="32" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="32" rx="26.13" ry="26.13"/>',
-})
 
 export interface OpenDialogOptions {
   onFault?: (error: unknown, fatal: boolean) => void
 }
 
-/** 文件夹名由伪元素渲染，避免将网盘目录名暴露给页面文本选取或全局文本检索。 */
-function folderName(name: string) {
-  return <bdi data-folder={name} />
+function summarizeBatchToast(reply: SubmitResult): { type: 'success' | 'info', message: string } {
+  if (reply.accepted === 0 && reply.exists > 0) {
+    return {
+      type: 'info',
+      message: reply.exists === 1 ? feedback.exists[1] : '这些任务已在离线列表中',
+    }
+  }
+  if (reply.exists > 0) {
+    return {
+      type: 'success',
+      message: `已添加 ${reply.accepted} 个任务，另有 ${reply.exists} 个已存在`,
+    }
+  }
+  return {
+    type: 'success',
+    message: reply.accepted === 1 ? feedback.accepted[1] : `已添加 ${reply.accepted} 个离线任务`,
+  }
+}
+
+function summarizePartialFailure(reply: SubmitResult, total: number): string {
+  if (reply.accepted > 0 && reply.exists > 0)
+    return `已添加 ${reply.accepted} 个任务，${reply.exists} 个已存在，仅保留失败链接`
+  if (reply.accepted > 0)
+    return `已添加 ${reply.accepted}/${total} 个任务，仅保留失败链接`
+  if (reply.exists > 0)
+    return `有 ${reply.exists} 个任务已存在，仅保留失败链接`
+  return reply.failureReason ? feedback[reply.failureReason][1] : feedback.rejected[1]
 }
 
 export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): void {
@@ -35,13 +56,13 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
 
   // 打开选目录弹窗前清理旧的静态警告/重复提示 Toast，保留仍在进行中的加载回执
   dismissStaticMagnetToasts()
+  registerOfflineMagnetIcons()
 
   const natives = getNatives()
   const host = natives.call.call(natives.createElement, document, 'div') as HTMLDivElement
   const controller = new natives.AbortController()
   const { signal } = controller
   let app: ReturnType<typeof createApp> | undefined
-  let dialog: HTMLDialogElement | undefined
   let timer: ReturnType<typeof setInterval> | undefined
   let unregisterDialog: (() => void) | undefined
 
@@ -58,11 +79,6 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
     }
     catch {}
     try {
-      if (dialog?.open)
-        dialog.close()
-    }
-    catch {}
-    try {
       host.remove()
     }
     catch {}
@@ -73,10 +89,11 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
   try {
     isolateHostElement(host)
     const shadow = natives.call.call(natives.attachShadow, host, { mode: 'closed' }) as ShadowRoot
-    applyShadowStyles(shadow, styles)
-    dialog = natives.call.call(natives.createElement, document, 'dialog') as HTMLDialogElement
-    dialog.setAttribute('aria-label', '选择位置下载')
-    shadow.append(dialog)
+    applyShadowStyles(shadow, dialogHostStyles)
+    const mountRoot = natives.call.call(natives.createElement, document, 'div') as HTMLDivElement
+    mountRoot.setAttribute('data-theme', 'light')
+    mountRoot.className = 'text-base-content font-sans antialiased'
+    shadow.append(mountRoot)
     document.documentElement.append(host)
 
     const route = location.href
@@ -85,193 +102,36 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
     unregisterDialog = registerActiveMagnetDialog(close)
     for (const type of ['pagehide', 'popstate', 'hashchange'])
       natives.windowAddEventListener(type, close, { signal })
-    natives.call.call(natives.addEventListener, dialog, 'cancel', (e: Event) => {
-      e.preventDefault()
-      close()
-    }, { signal })
+
+    const dialogToast = createToastService()
+    const modal = createModalService({
+      messages: {
+        confirm: '确认',
+        cancel: '取消',
+        inputLabel: '输入',
+        requiredError: '此项为必填。',
+      },
+      onError: (error) => {
+        close()
+        try {
+          toast().error('下载窗口异常关闭，请重试')
+        }
+        catch {}
+        options.onFault?.(error, true)
+      },
+    })
 
     app = createApp({
-      name: 'MagnetLocationDownload',
+      name: 'MagnetModalRoot',
       setup() {
-        provideToastService(toast())
-        const listing = shallowRef<Listing>()
-        const loading = ref(false)
-        const submitting = ref(false)
-        const picking = ref(true)
-        const input = ref(raw)
-        const message = ref('')
-
-        async function browse(cid = '0', offset = 0) {
-          if (loading.value || submitting.value || !live())
-            return
-          loading.value = true
-          message.value = ''
-          const current = listing.value
-          try {
-            const reply = await magnetService.browseFolders(cid, offset, current?.uid)
-            if (!live())
-              return
-            if (typeof reply === 'string') {
-              if (reply === 'unknown')
-                message.value = '目录读取失败，请重试'
-              else if (reply === 'directory')
-                message.value = '目录不可用，请重新选择'
-              else
-                message.value = feedback[reply][1]
-              return
-            }
-            if (offset > 0 && current)
-              reply.folders = current.folders.concat(reply.folders)
-            listing.value = reply
-          }
-          catch {
-            if (live())
-              message.value = '目录读取失败，请重试'
-          }
-          finally {
-            if (live())
-              loading.value = false
-          }
-        }
-
-        async function submit() {
-          const current = listing.value
-          if (!current || submitting.value || !live() || picking.value)
-            return
-          const urls = [...new Set(input.value.split('\n').map(line => line.trim()).filter(Boolean))]
-          const invalid = urls.findIndex(url => !isDownloadLink(url))
-          if (!urls.length || invalid >= 0) {
-            message.value = urls.length ? `第 ${invalid + 1} 条链接格式有误` : '请输入下载链接'
-            return
-          }
-          message.value = ''
-          submitting.value = true
-          try {
-            const targetCid = current.path[current.path.length - 1]!.cid
-            const reply = await magnetService.submitBatch(current.uid, targetCid, urls)
-            if (!live())
-              return
-            if (typeof reply === 'string') {
-              message.value = feedback[reply][1]
-            }
-            else if (reply.failed.length) {
-              input.value = reply.failed.map(index => urls[index]).join('\n')
-              message.value = `已受理 ${reply.accepted}/${urls.length} 个任务，仅保留失败链接`
-            }
-            else {
-              close()
-              const text = reply.accepted === 1 ? '已受理离线任务' : `已受理 ${reply.accepted} 个离线任务`
-              trackStaticToast(toast().success(text))
-            }
-          }
-          catch {
-            if (live())
-              message.value = feedback.unknown[1]
-          }
-          finally {
-            if (live())
-              submitting.value = false
-          }
-        }
-
-        onMounted(() => {
-          void browse()
-        })
-
-        return () => {
-          const current = listing.value
-          const target = current?.path[current.path.length - 1]
-          const busy = loading.value || submitting.value
-          return (
-            <>
-              <header>
-                <strong>{picking.value ? '选择保存位置' : '离线下载'}</strong>
-              </header>
-              {picking.value
-                ? (
-                    <main>
-                      {current && target && (
-                        <>
-                          <div class="path">
-                            {current.path.map(part => (
-                              <button key={part.cid} type="button" disabled={busy} onClick={() => void browse(part.cid)}>
-                                {folderName(part.name)}
-                              </button>
-                            ))}
-                          </div>
-                          <FileBrowserLocations
-                            key={target.cid}
-                            activeCid={target.cid}
-                            variant="rail"
-                            groups={[{
-                              key: 'folders',
-                              label: '子文件夹',
-                              state: 'ready',
-                              order: 1,
-                              items: current.folders.map(f => ({ key: f.cid, cid: f.cid, label: f.name })),
-                            }]}
-                            v-slots={{
-                              label: ({ label }: { label: string }) => (
-                                <>
-                                  <FolderIcon />
-                                  {folderName(label)}
-                                </>
-                              ),
-                            }}
-                            onOpen={cid => void browse(cid)}
-                          />
-                          {!current.folders.length && <p>没有子文件夹</p>}
-                          {current.nextOffset !== undefined && (
-                            <button type="button" disabled={busy} onClick={() => void browse(target.cid, current.nextOffset)}>
-                              加载更多
-                            </button>
-                          )}
-                        </>
-                      )}
-                      {loading.value && <p>正在读取目录…</p>}
-                    </main>
-                  )
-                : (
-                    <>
-                      <CloudDownload
-                        inputValue={input.value}
-                        placeholder="每行一个链接，支持磁力、电驴、HTTP、HTTPS 和 FTP"
-                        disabled={busy}
-                        onInput={(value) => {
-                          message.value = ''
-                          input.value = value
-                        }}
-                      />
-                      <button type="button" class="destination" disabled={busy} onClick={() => { picking.value = true }}>
-                        <FolderIcon />
-                        <span>保存到</span>
-                        {current && folderName(current.path.map(f => f.name).join(' / '))}
-                      </button>
-                    </>
-                  )}
-              {message.value && <p role="alert">{message.value}</p>}
-              <footer>
-                <button type="button" disabled={submitting.value} onClick={close}>取消</button>
-                {picking.value
-                  ? (
-                      <button
-                        key="choose"
-                        type="button"
-                        disabled={busy || !target || !!message.value}
-                        onClick={() => { picking.value = false }}
-                      >
-                        下一步
-                      </button>
-                    )
-                  : (
-                      <button key="submit" type="button" disabled={busy} onClick={() => void submit()}>
-                        {submitting.value ? '正在提交…' : '开始下载'}
-                      </button>
-                    )}
-              </footer>
-            </>
-          )
-        }
+        provideToastService(dialogToast)
+        return () => (
+          <PopupHost>
+            <ModalHost service={modal}>
+              <ToastHost service={dialogToast} />
+            </ModalHost>
+          </PopupHost>
+        )
       },
     })
 
@@ -284,12 +144,206 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
       options.onFault?.(error, true)
     }
 
-    app.mount(dialog)
-    dialog.showModal()
+    app.mount(mountRoot)
+
+    let sessionUid: string | undefined
+
+    function createOffsiteLocations() {
+      const catalog = createLocationCatalog([
+        {
+          key: 'root',
+          label: '位置',
+          order: 10,
+          load: async () => [{ key: 'root:0', label: ALL_FILES_LABEL, cid: '0' }],
+        },
+        {
+          key: 'recent',
+          label: '默认保存',
+          order: 20,
+          load: async () => {
+            const folder = await magnetService.defaultFolder()
+            if (!folder || folder.cid === '0')
+              return []
+            return [{ key: `recent:${folder.cid}`, label: folder.name, cid: folder.cid }]
+          },
+        },
+      ])
+      void catalog.load()
+      return catalog
+    }
+
+    async function pickFolder(initialCid: string, confirmText: string): Promise<FolderPickerSelection | null> {
+      if (!live())
+        return null
+      const state = shallowRef<{ selection?: FolderPickerSelection, busy: boolean, error: string }>({
+        busy: true,
+        error: '',
+      })
+      const locations = createOffsiteLocations()
+      let chosen: FolderPickerSelection | null = null
+
+      const instance = modal.open({
+        label: '选择保存位置',
+        confirmText,
+        showConfirm: true,
+        showCancel: true,
+        confirmOnEnter: false,
+        closeOnBackdrop: true,
+        size: 'xl',
+        immersive: 'translucent',
+        inset: false,
+        initialFocus: '[data-file-browser-title]',
+        content: () => (
+          <FolderPickerPanel
+            title="选择保存位置"
+            initialCid={initialCid}
+            emptyTitle="没有子文件夹"
+            locations={locations}
+            load={async (cid, offset) => {
+              const reply = await magnetService.browseFolders(cid, offset, sessionUid)
+              if (typeof reply === 'string') {
+                if (reply === 'unknown')
+                  return '目录读取失败，请重试'
+                if (reply === 'directory')
+                  return '目录不可用，请重新选择'
+                return feedback[reply][1]
+              }
+              sessionUid = reply.uid
+              return {
+                path: reply.path,
+                folders: reply.folders,
+                nextOffset: reply.nextOffset,
+              }
+            }}
+            onStateChange={(next) => {
+              state.value = next
+            }}
+          />
+        ),
+        onConfirm: () => {
+          if (!live() || state.value.busy || state.value.error || !state.value.selection)
+            return false
+          chosen = state.value.selection
+        },
+      })
+
+      const outcome = await instance.closed.catch(() => null)
+      if (!live() || !outcome || outcome.reason !== 'confirm')
+        return null
+      return chosen
+    }
+
+    async function openBatchDownload(initialSelection: FolderPickerSelection): Promise<void> {
+      if (!live())
+        return
+      const directory = ref<FolderPickerSelection>(initialSelection)
+      const input = ref(raw)
+      const busy = ref(false)
+      const linkError = ref('')
+      const notice = shallowRef<CloudDownloadNotice>()
+
+      function reportNotice(type: 'error' | 'warning', message: string) {
+        notice.value = { type, message }
+      }
+
+      async function reselectFolder() {
+        if (busy.value || !live())
+          return
+        const next = await pickFolder(directory.value.cid, '保存到此目录')
+        if (next && live())
+          directory.value = next
+      }
+
+      const instance = modal.open({
+        title: '离线下载',
+        closeOnBackdrop: true,
+        size: 'lg',
+        confirmOnEnter: false,
+        confirmText: '开始下载',
+        actions: () => (
+          <CloudDownloadDestinationCard
+            disabled={busy.value}
+            path={directory.value.path}
+            onSelectDirectory={() => void reselectFolder()}
+          />
+        ),
+        content: () => (
+          <CloudDownload
+            disabled={busy.value}
+            notice={notice.value}
+            linkError={linkError.value}
+            placeholder="每行一个链接，支持磁力、电驴、HTTP、HTTPS 和 FTP"
+            textareaClass="font-mono break-all text-xs leading-relaxed"
+            inputValue={input.value}
+            onInput={(value) => {
+              linkError.value = ''
+              input.value = value
+            }}
+          />
+        ),
+        onConfirm: async () => {
+          if (!live() || busy.value)
+            return false
+          const urls = [...new Set(input.value.split('\n').map(line => line.trim()).filter(Boolean))]
+          const invalid = urls.findIndex(url => !isDownloadLink(url))
+          if (!urls.length || invalid >= 0) {
+            linkError.value = urls.length ? `第 ${invalid + 1} 条链接格式有误` : '请输入下载链接'
+            reportNotice('error', linkError.value)
+            return false
+          }
+          if (!sessionUid) {
+            reportNotice('warning', feedback.account[1])
+            return false
+          }
+          busy.value = true
+          try {
+            const reply = await magnetService.submitBatch(sessionUid, directory.value.cid, urls)
+            if (!live())
+              return false
+            if (typeof reply === 'string') {
+              const [type, message] = feedback[reply]
+              reportNotice(type === 'error' ? 'error' : 'warning', message)
+              return false
+            }
+            if (reply.failed.length > 0) {
+              input.value = reply.failed.map(index => urls[index]).join('\n')
+              reportNotice(reply.accepted > 0 || reply.exists > 0 ? 'warning' : 'error', summarizePartialFailure(reply, urls.length))
+              return false
+            }
+            const summary = summarizeBatchToast(reply)
+            trackStaticToast(toast()[summary.type](summary.message))
+          }
+          catch {
+            if (live())
+              reportNotice('warning', feedback.unknown[1])
+            return false
+          }
+          finally {
+            if (live())
+              busy.value = false
+          }
+        },
+      })
+
+      await instance.closed.catch(() => undefined)
+    }
+
     timer = setInterval(() => {
       if (!live())
         close()
     }, 300)
+
+    void (async () => {
+      try {
+        const picked = await pickFolder('0', '下一步')
+        if (!picked || !live())
+          return
+        await openBatchDownload(picked)
+      }
+      finally {
+        close()
+      }
+    })()
   }
   catch (error) {
     close()

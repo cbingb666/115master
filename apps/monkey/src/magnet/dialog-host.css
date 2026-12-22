@@ -1,0 +1,21 @@
+/* Closed Shadow DOM 宿主桥接壳：直接复用 @115master/ui 与站内组件共享样式，不维护第二套弹窗 CSS。 */
+@import '@115master/ui/dialog.css';
+@import '../styles/dialog-shared.css';
+@import '../components/CloudDownload/CloudDownload.css';
+@import '../components/FilePath/FilePath.css';
+
+@source '../components/CloudDownload/CloudDownload.tsx';
+@source '../components/CloudDownload/CloudDownloadDestinationCard.tsx';
+@source '../components/FileBroswer/FolderPickerPanel.tsx';
+@source '../components/FileBroswer/locations/FileBrowserLocations.tsx';
+@source '../components/FilePath/FilePath.tsx';
+@source '../components/FilePath/FilePathSummary.tsx';
+@source '../components/LocationCapsule/LocationCapsule.tsx';
+@source '../components/LocationIcon/LocationIcon.tsx';
+@source '../icons/icon.tsx';
+@source './dialog.tsx';
+
+:host {
+  all: initial !important;
+  color-scheme: light !important;
+}

@@ -1,14 +1,12 @@
 import type { Share } from '@115master/drive115'
-import type { ButtonProps } from '@115master/ui'
+import type { ButtonProps, DndTargetBindings as FileDndTargetBindings } from '@115master/ui'
 import type { ComponentPublicInstance, PropType, SlotsType, VNodeChild } from 'vue'
-import type { FileDndTargetBindings } from '../FileDnd'
 import type { IconValue } from '@/icons'
-import { Button, DrawerCloseButton, DrawerHeader, DrawerTitle, FileName, PanelScrollArea, Popup, scrollbar, Skeleton, Tooltip } from '@115master/ui'
+import { Button, DrawerCloseButton, DrawerHeader, DrawerTitle, FileName, PanelScrollArea, Popup, scrollbar, Skeleton, Tooltip, useModal } from '@115master/ui'
 import { breakpointsTailwind, useBreakpoints, useEventListener } from '@vueuse/core'
 import { computed, defineComponent, mergeProps, onBeforeUnmount, shallowRef, useId, watch } from 'vue'
-import { useAppModal } from '@/app/modal'
 import { I, Icon } from '@/icons'
-import { FileDndTarget } from '../FileDnd'
+import FileDndTarget from '../FileDnd/FileDndTarget'
 import LocationCapsule from '../LocationCapsule/LocationCapsule'
 import LocationIcon from '../LocationIcon/LocationIcon'
 import FilePathSummary from './FilePathSummary'
@@ -68,7 +66,7 @@ export default defineComponent({
     actions?: () => VNodeChild
   }>,
   setup(props, { slots }) {
-    const modal = useAppModal()
+    const modal = useModal()
     const mobile = useBreakpoints(breakpointsTailwind).smaller('sm')
     const anchor = shallowRef<HTMLDivElement>()
     const capsule = shallowRef<ComponentPublicInstance>()

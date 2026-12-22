@@ -35,8 +35,12 @@ export interface Listing {
 
 export interface SubmitResult {
   accepted: number
+  exists: number
   failed: number[]
+  failureReason?: Receipt
 }
+
+export type OfflineOutcome = 'accepted' | 'exists' | 'quota' | 'invalidLink' | 'verify' | 'login' | 'rejected' | 'unknown'
 
 export type MagnetReply = Receipt | Listing | SubmitResult
 
@@ -246,12 +250,70 @@ async function readResponse<T>(response: Response): Promise<Core.Drive115Respons
   return normalizeResponse<T>(json, undefined, response)
 }
 
-export function outcome(res: Core.Drive115Response<Api.OfflineApi.Res.OfflineAddUrls>): 'accepted' | 'rejected' | 'unknown' {
+const EXISTS_MESSAGE_PATTERN = /任务已存在|已存在.*重复|请勿输入重复|链接已添加|已在离线|重复.*(?:任务|链接)/
+const LOGIN_MESSAGE_PATTERN = /未登录|请先登录|登录已过期|重新登录/
+const VERIFY_MESSAGE_PATTERN = /验证|频繁|风控|拦截/
+const QUOTA_MESSAGE_PATTERN = /配额|空间不足|容量不足|剩余.*不足|次数.*(?:不足|用完|上限)|任务.*(?:上限|已满|过多)/
+const INVALID_LINK_MESSAGE_PATTERN = /链接.*(?:无效|错误|失效|不支持|格式)|不支持.*(?:协议|链接)|错误的链接|无效.*链接|解析.*失败/
+
+const EXISTS_ERROR_CODES = new Set([10008])
+const LOGIN_ERROR_CODES = new Set([99, 990001])
+const VERIFY_ERROR_CODES = new Set([911, 590075])
+const QUOTA_ERROR_CODES = new Set([10009, 10010, 10015, 10016, 10017])
+const INVALID_LINK_ERROR_CODES = new Set([10004, 10005])
+
+function extractErrorCode(record: unknown): number {
+  if (!record || typeof record !== 'object')
+    return 0
+  const data = record as Record<string, unknown>
+  for (const key of ['errcode', 'errno', 'errNo', 'code', 'msg_code']) {
+    const value = Number(data[key])
+    if (Number.isFinite(value) && value !== 0)
+      return value
+  }
+  return 0
+}
+
+function extractErrorMessage(record: unknown): string {
+  if (!record || typeof record !== 'object')
+    return ''
+  const data = record as Record<string, unknown>
+  for (const key of ['error_msg', 'error', 'message', 'msg']) {
+    const value = data[key]
+    if (typeof value === 'string' && value.trim())
+      return value.trim()
+  }
+  return ''
+}
+
+/** 将 115 原始错误码与文案归类为受控状态，绝不向第三方网页透传原始报错正文。 */
+export function classifyOfflineRejection(code: number, message: string): Exclude<OfflineOutcome, 'accepted' | 'unknown'> {
+  if (EXISTS_ERROR_CODES.has(code) || EXISTS_MESSAGE_PATTERN.test(message))
+    return 'exists'
+  if (LOGIN_ERROR_CODES.has(code) || LOGIN_MESSAGE_PATTERN.test(message))
+    return 'login'
+  if (VERIFY_ERROR_CODES.has(code) || VERIFY_MESSAGE_PATTERN.test(message))
+    return 'verify'
+  if (QUOTA_ERROR_CODES.has(code) || QUOTA_MESSAGE_PATTERN.test(message))
+    return 'quota'
+  if (INVALID_LINK_ERROR_CODES.has(code) || INVALID_LINK_MESSAGE_PATTERN.test(message))
+    return 'invalidLink'
+  return 'rejected'
+}
+
+export function outcome(res: Core.Drive115Response<Api.OfflineApi.Res.OfflineAddUrls>): OfflineOutcome {
   const item = Array.isArray(res.result) && res.result.length === 1 ? res.result[0] : undefined
   if (res.state === true && !res.code && item?.state === true)
     return 'accepted'
-  if ((res.state === false && (res.code || res.message)) || item?.state === false)
-    return 'rejected'
+  const topCode = extractErrorCode(res) || res.code
+  const topMessage = extractErrorMessage(res) || res.message
+  if (item?.state === false) {
+    const itemCode = extractErrorCode(item) || topCode
+    const itemMessage = extractErrorMessage(item) || topMessage
+    return classifyOfflineRejection(itemCode, itemMessage)
+  }
+  if (res.state === false && (topCode || topMessage))
+    return classifyOfflineRejection(topCode, topMessage)
   return 'unknown'
 }
 
@@ -378,14 +440,18 @@ export function createMagnetService(request: IRequest = magnetRequest) {
     }
   }
 
-  async function resolveDestination(uid: string, selected: string | null): Promise<string | undefined> {
-    if (selected !== null)
-      return validCid(selected) && await browse(uid, selected, 0, 1) ? selected : undefined
+  async function defaultFolder(): Promise<Folder | undefined> {
     const result = await offlineDirectory(request).then(readResponse<Api.OfflineApi.Res.OfflineDownloadPath>).catch(() => null)
     const folder = result?.data?.[0]
     if (result?.state && !result.code && Array.isArray(result.data) && validCid(folder?.file_id) && folder.file_name?.trim())
-      return folder.file_id
+      return { cid: folder.file_id, name: folder.file_id === '0' ? '全部文件' : folder.file_name.trim() }
     return undefined
+  }
+
+  async function resolveDestination(uid: string, selected: string | null): Promise<string | undefined> {
+    if (selected !== null)
+      return validCid(selected) && await browse(uid, selected, 0, 1) ? selected : undefined
+    return (await defaultFolder())?.cid
   }
 
   async function browseFolders(cid = '0', offset = 0, expectedUid?: string): Promise<Listing | Receipt> {
@@ -463,7 +529,7 @@ export function createMagnetService(request: IRequest = magnetRequest) {
             }
             if (error.action === 'verify' || error.code === Drive115ErrorCode.RateLimited) {
               deleteSentKeys(keys)
-              return 'rejected'
+              return 'verify'
             }
           }
           // 真正未知的网络异常保留有限 TTL 占位（到期自动解锁），不自动补投
@@ -473,11 +539,11 @@ export function createMagnetService(request: IRequest = magnetRequest) {
         if (await account() !== uid)
           return 'unknown'
 
-        const rejected = res.state === false && Boolean(res.code || res.message)
-        if (!rejected && (!Array.isArray(res.result) || res.result.length !== keys.length))
+        const topRejected = res.state === false && Boolean(extractErrorCode(res) || res.code || extractErrorMessage(res) || res.message)
+        if (!topRejected && (!Array.isArray(res.result) || res.result.length !== keys.length))
           return 'unknown'
 
-        const results = rejected ? [] : res.result
+        const results = topRejected ? [] : res.result
         const byUrl = new Map(results.map(item => [item.url, item]))
         const keyed = urls.length > 1 && results.some(item => item.url)
         if (keyed && !urls.every(url => byUrl.has(url)))
@@ -485,7 +551,7 @@ export function createMagnetService(request: IRequest = magnetRequest) {
 
         const states = urls.map((url, index) => outcome({
           ...res,
-          result: rejected ? [] : [keyed ? byUrl.get(url)! : results[index]],
+          result: topRejected ? [] : [keyed ? byUrl.get(url)! : results[index]],
         }))
 
         const finishNow = Date.now()
@@ -493,24 +559,35 @@ export function createMagnetService(request: IRequest = magnetRequest) {
         for (let i = 0; i < keys.length; i++) {
           if (states[i] === 'accepted')
             finalPatch[keys[i]!] = { state: 'accepted', expiresAt: finishNow + DEDUPE_LIFETIME_MS }
-          else if (states[i] === 'rejected')
-            finalPatch[keys[i]!] = null
-          else
+          else if (states[i] === 'unknown')
             finalPatch[keys[i]!] = { state: 'unknown', expiresAt: finishNow + UNKNOWN_SENTINEL_TTL_MS }
+          else
+            finalPatch[keys[i]!] = null
         }
         updateSentKeys(finalPatch, finishNow)
 
         const accepted = states.filter(state => state === 'accepted').length
+        const exists = states.filter(state => state === 'exists').length
         if (accepted > 0)
           notifyOfflineChanged()
 
         if (states.includes('unknown'))
           return 'unknown'
-        if (mode === 'quick' || accepted === 0)
+        if (mode === 'quick')
           return states[0]!
+
+        const failed = states.flatMap((state, i) => (state !== 'accepted' && state !== 'exists' ? [i] : []))
+        const failureReasons = [...new Set(failed.map(index => states[index]!))]
+        const failureReason = failureReasons.length === 1 ? failureReasons[0] : undefined
+
+        if (accepted === 0 && exists === 0)
+          return failureReason ?? 'rejected'
+
         return {
           accepted,
-          failed: states.flatMap((state, i) => state === 'rejected' ? [i] : []),
+          exists,
+          failed,
+          ...(failureReason ? { failureReason } : {}),
         }
       }, () => 'busy')
     }
@@ -521,7 +598,7 @@ export function createMagnetService(request: IRequest = magnetRequest) {
 
   async function quickDownload(raw: string): Promise<Receipt> {
     if (!isSingleLink(raw))
-      return 'rejected'
+      return 'invalidLink'
     const reply = await submitInternal('quick', [raw])
     return typeof reply === 'string' ? reply : 'accepted'
   }
@@ -533,12 +610,13 @@ export function createMagnetService(request: IRequest = magnetRequest) {
       return 'directory'
     const unique = [...new Set(urls)]
     if (!unique.length || unique.length !== urls.length || !unique.every(url => !/[\r\n]/.test(url) && isDownloadLink(url)))
-      return 'rejected'
+      return 'invalidLink'
     return submitInternal('batch', unique, cid, uid)
   }
 
   return {
     account,
+    defaultFolder,
     browseFolders,
     quickDownload,
     submitBatch,

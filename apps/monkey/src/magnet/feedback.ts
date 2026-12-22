@@ -43,14 +43,18 @@ export function unmountMagnetToast(): void {
 }
 
 export const feedback = {
-  busy: ['warning', '其他任务正在提交，请稍后重试'],
-  duplicate: ['warning', '有链接已受理，请核对任务列表'],
-  account: ['warning', '账号已切换，请核对后重试'],
+  busy: ['warning', '还有任务正在提交，请稍等片刻'],
+  duplicate: ['warning', '刚才已经提交过了，无需重复添加'],
+  exists: ['info', '离线任务里已有这个链接了'],
+  quota: ['error', '离线配额或空间不足，请先清理后再试'],
+  invalidLink: ['error', '链接格式不受支持，请检查后重试'],
+  verify: ['warning', '操作太频繁或需要验证，请稍后再试'],
+  account: ['warning', '115 账号已切换，请重试'],
   login: ['warning', '请先登录 115'],
-  directory: ['warning', '目录不可用，请重新选择或在「磁力下载」中恢复默认'],
-  unknown: ['warning', '提交结果未知，请先核对 115 任务列表，勿重复提交'],
-  rejected: ['error', '添加失败，请检查链接和离线配额'],
-  accepted: ['success', '已受理离线任务'],
+  directory: ['warning', '保存目录不可用，请重新选择或在「磁力下载」中恢复默认'],
+  unknown: ['warning', '暂时无法确认提交结果，请先查看 115 任务列表，避免重复添加'],
+  rejected: ['error', '添加失败，请稍后重试'],
+  accepted: ['success', '已添加离线任务'],
 } satisfies Record<string, [ToastType, string]>
 
 export type Receipt = keyof typeof feedback

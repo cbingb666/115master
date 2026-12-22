@@ -3,9 +3,11 @@
 import type { IRequest, RequestOptions, ResponseType } from '@115master/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import GM_VALUE_KEY from '@/constants/gm.value.key'
+import { feedback } from '../feedback'
 import { captureNatives, resetNativesForTest } from '../natives'
 import { MagnetDirectRequest } from '../request'
 import {
+  classifyOfflineRejection,
   createMagnetService,
   digestKey,
   MAX_SENT_MAP_ENTRIES,
@@ -144,7 +146,7 @@ describe('direct magnet service', () => {
     })
     const service = createMagnetService(makeMockRequest())
     const reply = await service.submitBatch('1001', '303', [magnetA, magnetB])
-    expect(reply).toEqual({ accepted: 1, failed: [1] })
+    expect(reply).toEqual({ accepted: 1, exists: 0, failed: [1], failureReason: 'rejected' })
 
     // 已受理的 magnetA 在 30 秒防重窗口内
     expect(await service.quickDownload(magnetA)).toBe('duplicate')
@@ -187,11 +189,11 @@ describe('direct magnet service', () => {
     expect(gmStore.get(GM_VALUE_KEY.MAGNET_SENT_MAP)).toEqual({})
 
     submitResponder = async () => Response.json({ state: false, errNo: 590075, message: '操作过于频繁' })
-    expect(await service.quickDownload(magnetA)).toBe('rejected')
+    expect(await service.quickDownload(magnetA)).toBe('verify')
     expect(gmStore.get(GM_VALUE_KEY.MAGNET_SENT_MAP)).toEqual({})
 
     submitResponder = async () => Response.json({ state: false, errNo: 911, message: '需要验证' })
-    expect(await service.quickDownload(magnetA)).toBe('rejected')
+    expect(await service.quickDownload(magnetA)).toBe('verify')
     expect(gmStore.get(GM_VALUE_KEY.MAGNET_SENT_MAP)).toEqual({})
 
     /** 恢复正常后立即可以提交，无死锁 */
@@ -257,12 +259,91 @@ describe('direct magnet service', () => {
     expect(hijackText).not.toHaveBeenCalled()
   })
 
+  it('classifies existing tasks, quota exhaustion, invalid links, and unknown rejections without leaking raw backend messages', async () => {
+    const magnetC = `magnet:?xt=urn:btih:${'cc'.repeat(20)}&dn=gamma`
+    const service = createMagnetService(makeMockRequest())
+
+    /** 单条 errcode=10008（任务已存在）-> 返回 exists 且清除占位不死锁 */
+    submitResponder = async () => Response.json({
+      state: true,
+      result: [{ state: false, url: magnetA, errcode: 10008, errtype: 'war', error_msg: '任务已存在，请勿输入重复的链接地址' }],
+    })
+    expect(await service.quickDownload(magnetA)).toBe('exists')
+    expect(gmStore.get(GM_VALUE_KEY.MAGNET_SENT_MAP)).toEqual({})
+
+    // 小写 errno=10008 与纯文案匹配同样识别为 exists
+    expect(classifyOfflineRejection(10008, '')).toBe('exists')
+    expect(classifyOfflineRejection(0, '任务已存在，请勿输入重复的链接地址')).toBe('exists')
+    expect(outcome({ state: false, errno: 10008, error_msg: '已存在' } as never)).toBe('exists')
+
+    /** 配额/空间不足 -> quota */
+    submitResponder = async () => Response.json({
+      state: true,
+      result: [{ state: false, url: magnetA, errcode: 10010, error_msg: '本月离线配额不足，剩余 0 次' }],
+    })
+    expect(await service.quickDownload(magnetA)).toBe('quota')
+
+    /** 无效链接 -> invalidLink */
+    submitResponder = async () => Response.json({
+      state: true,
+      result: [{ state: false, url: magnetA, errcode: 10004, error_msg: '不支持的链接格式' }],
+    })
+    expect(await service.quickDownload(magnetA)).toBe('invalidLink')
+
+    /** 未知拒绝兜底 -> rejected（不指责配额/链接，不暴露敏感后端原文） */
+    submitResponder = async () => Response.json({
+      state: true,
+      result: [{ state: false, url: magnetA, errcode: 99999, error_msg: 'internal_secret_token_xyz' }],
+    })
+    const unknownRejection = await service.quickDownload(magnetA)
+    expect(unknownRejection).toBe('rejected')
+    expect(feedback[unknownRejection][1]).toBe('添加失败，请稍后重试')
+    expect(feedback[unknownRejection][1]).not.toContain('配额')
+    expect(feedback[unknownRejection][1]).not.toContain('internal_secret_token_xyz')
+
+    /** 批量混合：1 新添加 + 1 已存在 + 1 真失败 -> 仅将真失败放进 failed，绝不把已存在当失败重试 */
+    submitResponder = async () => Response.json({
+      state: true,
+      result: [
+        { state: true, url: magnetA },
+        { state: false, url: magnetB, errcode: 10008, error_msg: '任务已存在，请勿输入重复的链接地址' },
+        { state: false, url: magnetC, errcode: 10004, error_msg: '链接失效' },
+      ],
+    })
+    const mixed = await service.submitBatch('1001', '303', [magnetA, magnetB, magnetC])
+    expect(mixed).toEqual({
+      accepted: 1,
+      exists: 1,
+      failed: [2],
+      failureReason: 'invalidLink',
+    })
+
+    /** 批量全部已存在 -> failed 为空，exists 计数准确 */
+    submitResponder = async () => Response.json({
+      state: true,
+      result: [
+        { state: false, url: magnetB, errcode: 10008, error_msg: '任务已存在' },
+        { state: false, url: magnetC, errcode: 10008, error_msg: '任务已存在' },
+      ],
+    })
+    expect(await service.submitBatch('1001', '303', [magnetB, magnetC])).toEqual({
+      accepted: 0,
+      exists: 2,
+      failed: [],
+    })
+
+    // 检查自然口吻文案
+    expect(feedback.duplicate[1]).toBe('刚才已经提交过了，无需重复添加')
+    expect(feedback.exists[1]).toBe('离线任务里已有这个链接了')
+  })
+
   it('computes identical SHA-256 digest key even without crypto.subtle (http:// fallback)', async () => {
     const webCryptoKey = await digestKey('1001', magnetA)
     vi.stubGlobal('crypto', {})
     const fallbackKey = await digestKey('1001', magnetA)
     expect(fallbackKey).toBe(webCryptoKey)
     expect(outcome({ state: true, result: [{ state: true }] } as never)).toBe('accepted')
-    expect(outcome({ state: false, code: 10008, message: 'err' } as never)).toBe('rejected')
+    expect(outcome({ state: false, code: 10008, message: 'err' } as never)).toBe('exists')
+    expect(outcome({ state: false, code: 50001, message: 'unknown err' } as never)).toBe('rejected')
   })
 })
