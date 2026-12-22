@@ -12,9 +12,11 @@ import type {
 } from './types.ts'
 import { buildDedupeQueryKey, buildMediaRecordFromResult } from './recordBuilder.ts'
 
-export const DEFAULT_BACKGROUND_DOUBAN_MIN_INTERVAL_MS = 1500
+export const DEFAULT_BACKGROUND_DOUBAN_MIN_INTERVAL_MS = 2500
 export const DEFAULT_BACKGROUND_TICK_DELAY_MS = 50
 export const DEFAULT_FOREGROUND_TIMEOUT_MS = 5000
+const MIN_COOLDOWN_SLEEP_MS = 1000
+const MAX_COOLDOWN_SLEEP_MS = 10 * 60_000
 
 const PRIORITY_RANK: Record<LibraryPriority, number> = {
   P0: 0,
@@ -27,6 +29,8 @@ interface BackgroundQueueItem {
   fid: string
   priority: Extract<LibraryPriority, 'P2' | 'P3'>
   enqueuedAt: number
+  /** 当该分类全部候选源冷却时，延迟至该时间戳后再尝试，避免空转且不阻塞其他分类 */
+  notBefore?: number
 }
 
 interface InFlightDedupeEntry {
@@ -138,9 +142,17 @@ export function createScrapeScheduler(options: ScrapeSchedulerOptions): ScrapeSc
     }
   }
 
-  function nextBackgroundItem(): BackgroundQueueItem | undefined {
+  function nextBackgroundItem(): { item?: BackgroundQueueItem, nextWakeDelayMs?: number } {
+    const now = clock.now()
     let best: BackgroundQueueItem | undefined
+    let earliestFuture = Number.POSITIVE_INFINITY
+
     for (const item of bgQueue.values()) {
+      if (item.notBefore !== undefined && item.notBefore > now) {
+        if (item.notBefore < earliestFuture)
+          earliestFuture = item.notBefore
+        continue
+      }
       if (!best) {
         best = item
         continue
@@ -149,9 +161,21 @@ export function createScrapeScheduler(options: ScrapeSchedulerOptions): ScrapeSc
       if (rankDiff < 0 || (rankDiff === 0 && item.enqueuedAt < best.enqueuedAt))
         best = item
     }
-    if (best)
+    if (best) {
       bgQueue.delete(best.fid)
-    return best
+      return { item: best }
+    }
+    if (Number.isFinite(earliestFuture))
+      return { nextWakeDelayMs: Math.max(MIN_COOLDOWN_SLEEP_MS, Math.min(MAX_COOLDOWN_SLEEP_MS, earliestFuture - now)) }
+    return {}
+  }
+
+  function isDoubanCoolingDown(): boolean {
+    const healthList = scraper.getSourceHealth?.()
+    if (!healthList?.length)
+      return false
+    const douban = healthList.find(item => item.id === 'Douban')
+    return douban?.health === 'cooldown'
   }
 
   async function settleFileWithRecord(
@@ -286,7 +310,7 @@ export function createScrapeScheduler(options: ScrapeSchedulerOptions): ScrapeSc
           : undefined)
 
     const isBackgroundP3 = priority === 'P3'
-    if (isBackgroundP3 && usesDoubanInPolicy(policy, file.parsedIdentity.category)) {
+    if (isBackgroundP3 && usesDoubanInPolicy(policy, file.parsedIdentity.category) && !isDoubanCoolingDown()) {
       const elapsedSinceLast = clock.now() - lastBgDoubanAt
       if (lastBgDoubanAt > 0 && elapsedSinceLast < backgroundDoubanMinIntervalMs)
         await waitWithClock(clock, backgroundDoubanMinIntervalMs - elapsedSinceLast, signal)
@@ -334,6 +358,20 @@ export function createScrapeScheduler(options: ScrapeSchedulerOptions): ScrapeSc
       return { hit: 'scraped', file: settled, record, elapsedMs }
     }
 
+    // 后台 P2/P3 遇全源熔断冷却时，不将文件标为 failed，交由 pumpBackground 按 retryAt 自动休眠等待恢复
+    if ((priority === 'P2' || priority === 'P3') && outcome.status === 'failed' && outcome.allSourcesCooldown) {
+      const sleepMs = outcome.retryAt !== undefined
+        ? Math.max(MIN_COOLDOWN_SLEEP_MS, Math.min(MAX_COOLDOWN_SLEEP_MS, outcome.retryAt - clock.now()))
+        : 60_000
+      return {
+        hit: 'failed',
+        file,
+        elapsedMs,
+        failureReason: outcome.failureReason,
+        ...(sleepMs > 0 ? { cooldownSleepMs: sleepMs } : {}),
+      } as ForegroundLookupResult & { cooldownSleepMs?: number }
+    }
+
     const failureReason = outcome.status === 'matched' ? undefined : outcome.failureReason
     const status = outcome.status === 'failed' ? 'failed' : 'unmatched'
     const settled = await settleFileWithoutMatch(
@@ -366,13 +404,17 @@ export function createScrapeScheduler(options: ScrapeSchedulerOptions): ScrapeSc
       return
     }
 
-    const next = nextBackgroundItem()
-    if (!next)
+    const { item: next, nextWakeDelayMs } = nextBackgroundItem()
+    if (!next) {
+      if (nextWakeDelayMs !== undefined)
+        scheduleNextBgTick(nextWakeDelayMs)
       return
+    }
 
     bgRunning = true
     const controller = new AbortController()
     bgController = controller
+    const nextTickDelay = backgroundTickDelayMs
 
     try {
       const file = await store.getFile(next.fid)
@@ -384,7 +426,11 @@ export function createScrapeScheduler(options: ScrapeSchedulerOptions): ScrapeSc
       if (file.status !== 'pending' && !file.pendingRetry)
         return
 
-      await executeScrapeForFile(file, next.priority, controller.signal)
+      const result = await executeScrapeForFile(file, next.priority, controller.signal) as ForegroundLookupResult & { cooldownSleepMs?: number }
+      if (result.cooldownSleepMs && !controller.signal.aborted && !disposed) {
+        const wakeAt = clock.now() + result.cooldownSleepMs
+        bgQueue.set(next.fid, { ...next, notBefore: wakeAt })
+      }
     }
     catch (error) {
       if (!controller.signal.aborted && !disposed) {
@@ -405,7 +451,7 @@ export function createScrapeScheduler(options: ScrapeSchedulerOptions): ScrapeSc
         bgController = null
       bgRunning = false
       if (!disposed && !bgPaused && isBackgroundAllowed() && bgQueue.size > 0)
-        scheduleNextBgTick()
+        scheduleNextBgTick(nextTickDelay)
     }
   }
 

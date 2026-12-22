@@ -1,15 +1,55 @@
 import { ScraperError } from '../model/errors.ts'
 import { parseRetryAfter } from '../service/failure.ts'
 
-/** 归一化标题用于跨源消歧比较（忽略空白、常见标点、全角半角与大小写）。 */
+/** 常见影视繁简字符映射表（零依赖，提升豆瓣/JustWatch 港台繁简标题消歧准确率） */
+const TRADITIONAL_TO_SIMPLIFIED_PAIRS = '際际啟启錄录間间諜谍進进擊击劇剧電电夢梦盜盗謎谜殺杀國国愛爱風风雲云龍龙無无雙双語语華华義义戰战場场滅灭劍剑鍊炼術术師师獨独搖摇滾滚馬马麗丽亞亚歐欧來来時时開开關关門门頭头記记實实機机體体點点線线號号聲声樂乐畫画書书話话與与為为這这個个們们後后從从對对會会說说還还過过達达運运遠远選选邊边響响驚惊俠侠傳传紀纪終终絕绝紅红藍蓝銀银鐵铁鋼钢車车軍军醫医藥药聖圣將将園园島岛嶺岭峽峡灣湾漢汉廣广東东長长萬万億亿飛飞鳥鸟魚鱼獸兽貓猫獅狮鷹鹰櫻樱蘭兰葉叶樹树陽阳陰阴晝昼歲岁歷历舊旧殘残傷伤淚泪宮宫飯饭館馆廳厅樓楼橋桥鎮镇鄉乡臺台尋寻環环遊游權权戲戏偵侦蓮莲輝辉讓让賽赛緣缘靈灵膽胆輕轻瘋疯動动飆飙隱隐覺觉榮荣魷鱿獵猎變变檔档復复聯联歸归數数碼码寶宝貝贝學学總总員员監监獄狱贖赎麥麦'
+
+const TRADITIONAL_TO_SIMPLIFIED: ReadonlyMap<string, string> = (() => {
+  const map = new Map<string, string>()
+  for (let i = 0; i + 1 < TRADITIONAL_TO_SIMPLIFIED_PAIRS.length; i += 2)
+    map.set(TRADITIONAL_TO_SIMPLIFIED_PAIRS[i]!, TRADITIONAL_TO_SIMPLIFIED_PAIRS[i + 1]!)
+  return map
+})()
+
+function toSimplifiedChars(text: string): string {
+  let out = ''
+  for (const ch of text)
+    out += TRADITIONAL_TO_SIMPLIFIED.get(ch) ?? ch
+  return out
+}
+
+/** 归一化标题用于跨源消歧比较（忽略空白、常见标点、全角半角、大小写及常见繁简差异）。 */
 export function normalizeTitleForMatch(text: string | null | undefined): string {
   if (!text)
     return ''
-  return text
-    .normalize('NFKC')
+  return toSimplifiedChars(text.normalize('NFKC'))
     .toLowerCase()
-    .replace(/[\s·•:：\-—–_.,，。!?！？'"“”‘’()（）[\]【】《》/\\|]+/g, '')
+    .replace(/[\s·•:：\-—–_.,，。!?！？'"“”‘’()（）[\]【】《》/\\|×]+/g, '')
     .trim()
+}
+
+/** 提取片名尾部的明确续集序号（如 "流浪地球2" / "沙丘2" / "Dune Part Two" / "Matrix II"），排除 4 位年份。 */
+export function extractSequelNumber(text: string | null | undefined): number | undefined {
+  if (!text)
+    return undefined
+  const normalized = text.normalize('NFKC').trim()
+  // 排除 4 位年份片名本身（如 1917 / 请回答1988 / 2001太空漫游）
+  if (/(?:19|20)\d{2}$/.test(normalized))
+    return undefined
+  const partMatch = normalized.match(/(?:part|vol\.?|chapter)\s*(two|three|four|five|ii|iii|iv|[2-9v])$/i)
+  if (partMatch) {
+    const map: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, ii: 2, iii: 3, iv: 4, v: 5 }
+    return map[partMatch[1]!.toLowerCase()] ?? Number(partMatch[1])
+  }
+  const romanMatch = normalized.match(/\s+(ii|iii|iv|v)$/i)
+  if (romanMatch) {
+    const map: Record<string, number> = { ii: 2, iii: 3, iv: 4, v: 5 }
+    return map[romanMatch[1]!.toLowerCase()]
+  }
+  const trailingDigit = normalized.match(/(?:^|[\p{Script=Han}\s:-])([2-9])$/u)
+  if (trailingDigit)
+    return Number(trailingDigit[1])
+  return undefined
 }
 
 /** 比较候选年份与查询年份（默认容差 ±1 年）。 */
@@ -38,6 +78,11 @@ export function scoreTitleMatch(
   if (!normalizedCandidates.length || !normalizedQueries.length)
     return 0
 
+  const querySequels = queryTitles.map(extractSequelNumber).filter((n): n is number => n !== undefined)
+  const candidateSequels = candidateTitles.map(extractSequelNumber).filter((n): n is number => n !== undefined)
+  const sequelMismatch = (querySequels.length > 0 && !querySequels.some(n => candidateSequels.includes(n)))
+    || (querySequels.length === 0 && candidateSequels.length > 0)
+
   let best = 0
   for (const query of normalizedQueries) {
     for (const candidate of normalizedCandidates) {
@@ -55,6 +100,8 @@ export function scoreTitleMatch(
       }
     }
   }
+  if (best > 0 && sequelMismatch)
+    best = Math.max(0, best - 30)
   return best
 }
 

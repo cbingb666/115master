@@ -73,6 +73,34 @@ const rexxarPhotosSchema = z.object({
   })).optional(),
 })
 
+const rexxarSearchItemSchema = z.object({
+  target_type: z.string().nullish(),
+  target: z.object({
+    id: z.union([z.string(), z.number()]).transform(String),
+    title: z.string().trim().min(1),
+    year: z.union([z.string(), z.number()]).transform(String).nullish(),
+    rating: z.object({
+      value: z.number().nullish(),
+      count: z.number().nullish(),
+    }).nullish(),
+  }).nullish(),
+})
+
+const rexxarSearchResponseSchema = z.object({
+  items: z.array(z.unknown()).optional(),
+})
+
+const DOUBAN_DERIVATIVE_RE = /走进|幕后|特辑|花絮|制作特辑|纪录片|十周年|周年|番外|making of|behind the scenes|science of/i
+const DOUBAN_LATER_SEASON_RE = /第\s*[二三四五六七八九十2-9]\s*[季期部]|season\s*[2-9]|\bs[2-9]\b/i
+const CN_SEASON_NUMS = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'] as const
+
+function matchesExplicitSeason(title: string, season: number): boolean {
+  const cn = CN_SEASON_NUMS[season]
+  if (cn && new RegExp(`第\\s*${cn}\\s*[季期]`).test(title))
+    return true
+  return new RegExp(`(?:第\\s*${season}\\s*[季期]|season\\s*${season}\\b|\\bs0?${season}\\b)`, 'i').test(title)
+}
+
 export interface DoubanClientOptions {
   transport: MovieTransport
   /** 是否并发获取剧照列表（默认 true） */
@@ -93,6 +121,9 @@ function pickBestSuggest(
   query: MediaLookupQuery,
 ): z.infer<typeof suggestItemSchema> | undefined {
   const queryTitles = [query.title, query.altTitle].filter(Boolean)
+  const queryAll = queryTitles.join(' ')
+  const queryWantsDerivative = DOUBAN_DERIVATIVE_RE.test(queryAll)
+  const queryWantsLaterSeason = (query.season !== undefined && query.season >= 2) || DOUBAN_LATER_SEASON_RE.test(queryAll)
   const expectTv = query.category === 'tv_episode'
   let best: { item: z.infer<typeof suggestItemSchema>, score: number } | undefined
 
@@ -114,8 +145,74 @@ function pickBestSuggest(
     else if (query.category === 'movie' && isEpisodeItem)
       score -= 10
 
+    if (!queryWantsDerivative && DOUBAN_DERIVATIVE_RE.test(item.title))
+      score -= 28
+    if (query.season !== undefined && query.season >= 2) {
+      if (matchesExplicitSeason(item.title, query.season))
+        score += 18
+    }
+    else if (!queryWantsLaterSeason && DOUBAN_LATER_SEASON_RE.test(item.title)) {
+      score -= 20
+    }
+
     if (query.year !== undefined && item.year && Number(item.year) === query.year)
       score += 15
+
+    if (!best || score > best.score)
+      best = { item, score }
+  }
+
+  return best && best.score >= 55 ? best.item : undefined
+}
+
+interface RexxarSubjectCandidate {
+  id: string
+  rexxarType: 'movie' | 'tv'
+  title: string
+  year?: string | null
+  ratingValue?: number | null
+}
+
+function pickBestRexxarCandidate(
+  items: readonly RexxarSubjectCandidate[],
+  query: MediaLookupQuery,
+): RexxarSubjectCandidate | undefined {
+  const queryTitles = [query.title, query.altTitle].filter(Boolean)
+  const queryAll = queryTitles.join(' ')
+  const queryWantsDerivative = DOUBAN_DERIVATIVE_RE.test(queryAll)
+  const queryWantsLaterSeason = (query.season !== undefined && query.season >= 2) || DOUBAN_LATER_SEASON_RE.test(queryAll)
+  const expectTv = query.category === 'tv_episode'
+  let best: { item: RexxarSubjectCandidate, score: number } | undefined
+
+  for (const item of items) {
+    if (!isYearCompatible(item.year, query.year, 1))
+      continue
+
+    let score = scoreTitleMatch([item.title], queryTitles)
+    if (score === 0)
+      continue
+
+    if (expectTv && item.rexxarType === 'tv')
+      score += 12
+    else if (query.category === 'movie' && item.rexxarType === 'movie')
+      score += 10
+    else if (query.category === 'movie' && item.rexxarType === 'tv')
+      score -= 12
+
+    if (!queryWantsDerivative && DOUBAN_DERIVATIVE_RE.test(item.title))
+      score -= 28
+    if (query.season !== undefined && query.season >= 2) {
+      if (matchesExplicitSeason(item.title, query.season))
+        score += 18
+    }
+    else if (!queryWantsLaterSeason && DOUBAN_LATER_SEASON_RE.test(item.title)) {
+      score -= 20
+    }
+
+    if (query.year !== undefined && item.year && Number(item.year) === query.year)
+      score += 15
+    if (item.ratingValue && item.ratingValue > 0)
+      score += 4
 
     if (!best || score > best.score)
       best = { item, score }
@@ -216,41 +313,96 @@ export async function findDoubanMedia(
   let rexxarType: 'movie' | 'tv' = query.category === 'tv_episode' ? 'tv' : 'movie'
 
   if (!subjectId) {
-    const keyword = query.title.trim() || query.altTitle?.trim()
-    if (!keyword)
+    const keywords = [query.title.trim(), query.altTitle?.trim()].filter((v, i, arr): v is string => Boolean(v) && arr.indexOf(v) === i)
+    if (!keywords.length)
       return undefined
 
-    const suggestUrl = `${DOUBAN_WEB_ORIGIN}/j/subject_suggest?q=${encodeURIComponent(keyword)}`
-    const suggestResp = await transport(suggestUrl, {
-      method: 'GET',
-      headers: {
-        Referer: `${DOUBAN_WEB_ORIGIN}/`,
-        Accept: 'application/json',
-      },
-      credentials: 'omit',
-      redirect: 'manual',
-      cache: 'no-cache',
-      signal,
-    })
-    signal.throwIfAborted()
+    let suggestSoftLimited = false
+    for (const keyword of keywords) {
+      const suggestUrl = `${DOUBAN_WEB_ORIGIN}/j/subject_suggest?q=${encodeURIComponent(keyword)}`
+      const suggestResp = await transport(suggestUrl, {
+        method: 'GET',
+        headers: {
+          Referer: `${DOUBAN_WEB_ORIGIN}/`,
+          Accept: 'application/json',
+        },
+        credentials: 'omit',
+        redirect: 'manual',
+        cache: 'no-cache',
+        signal,
+      })
+      signal.throwIfAborted()
 
-    if (!suggestResp.ok || suggestResp.status >= 300)
-      throw toProviderHttpError('豆瓣', suggestResp, { challengeStatuses: DOUBAN_CHALLENGE_STATUSES, challengeLocationPattern: DOUBAN_SEC_REDIRECT })
+      if (!suggestResp.ok || suggestResp.status >= 300)
+        throw toProviderHttpError('豆瓣', suggestResp, { challengeStatuses: DOUBAN_CHALLENGE_STATUSES, challengeLocationPattern: DOUBAN_SEC_REDIRECT })
 
-    const rawSuggest = await suggestResp.json().catch(() => null)
-    const parsedSuggest = suggestSchema.safeParse(rawSuggest)
-    if (!parsedSuggest.success || !parsedSuggest.data.length)
+      const rawSuggest = await suggestResp.json().catch(() => null)
+      const parsedSuggest = suggestSchema.safeParse(rawSuggest)
+      if (parsedSuggest.success && parsedSuggest.data.length > 0) {
+        const matched = pickBestSuggest(parsedSuggest.data, query)
+        if (matched) {
+          subjectId = matched.id
+          if (matched.episode?.trim())
+            rexxarType = 'tv'
+          else if (query.category === 'movie')
+            rexxarType = 'movie'
+          break
+        }
+      }
+      else if (parsedSuggest.success && parsedSuggest.data.length === 0) {
+        // 实测豆瓣 subject_suggest 高频时静默返回 200 []，回退移动端 Rexxar 搜索
+        suggestSoftLimited = true
+        break
+      }
+    }
+
+    if (!subjectId && suggestSoftLimited) {
+      const rexxarSearchUrl = `${DOUBAN_REXXAR_ORIGIN}/rexxar/api/v2/search/weixin?q=${encodeURIComponent(keywords[0]!)}`
+      const searchResp = await transport(rexxarSearchUrl, {
+        method: 'GET',
+        headers: {
+          Referer: `${DOUBAN_REXXAR_ORIGIN}/search/`,
+          Accept: 'application/json',
+        },
+        credentials: 'omit',
+        redirect: 'manual',
+        cache: 'no-cache',
+        signal,
+      })
+      signal.throwIfAborted()
+
+      if (!searchResp.ok || searchResp.status >= 300)
+        throw toProviderHttpError('豆瓣', searchResp, { challengeStatuses: DOUBAN_CHALLENGE_STATUSES, challengeLocationPattern: DOUBAN_SEC_REDIRECT })
+
+      const rawSearch = await searchResp.json().catch(() => null)
+      const parsedSearch = rexxarSearchResponseSchema.safeParse(rawSearch)
+      if (parsedSearch.success && parsedSearch.data.items?.length) {
+        const candidates: RexxarSubjectCandidate[] = []
+        for (const entry of parsedSearch.data.items) {
+          const parsedItem = rexxarSearchItemSchema.safeParse(entry)
+          if (!parsedItem.success || !parsedItem.data.target)
+            continue
+          const type = parsedItem.data.target_type
+          if (type !== 'movie' && type !== 'tv')
+            continue
+          candidates.push({
+            id: parsedItem.data.target.id,
+            rexxarType: type,
+            title: parsedItem.data.target.title,
+            year: parsedItem.data.target.year,
+            ratingValue: parsedItem.data.target.rating?.value,
+          })
+        }
+        const matched = pickBestRexxarCandidate(candidates, query)
+        if (matched) {
+          subjectId = matched.id
+          rexxarType = matched.rexxarType
+        }
+      }
+    }
+
+    if (!subjectId)
       return undefined
-
-    const matched = pickBestSuggest(parsedSuggest.data, query)
-    if (!matched)
-      return undefined
-
-    subjectId = matched.id
-    if (matched.episode?.trim())
-      rexxarType = 'tv'
-    else if (query.category === 'movie')
-      rexxarType = 'movie'
   }
 
   const rexxarReferer = `${DOUBAN_REXXAR_ORIGIN}/movie/subject/${subjectId}/`

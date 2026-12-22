@@ -18,7 +18,7 @@ export const FULL_SCAN_PAGE_LIMIT = 1150
 export const INCREMENTAL_WATERMARK_OVERLAP_SEC = 60
 export const DEFAULT_FULL_RESCAN_INTERVAL_MS = 24 * 60 * 60 * 1000
 
-const BARE_EPISODE_FILE_RE = /^(?:(?:s\d{1,2}[ ._-]*)?ep?\d{1,4}|\d{1,2}x\d{1,4}|第?\s*\d{1,4}\s*[集话話回]|\[?\d{1,4}\]?)(?:[ ._-].*)?\.[a-z0-9]{2,5}$/i
+const BARE_EPISODE_FILE_RE = /^(?:s\d{1,2}[ ._-]?e\d{1,4}|(?:(?:season[ ._-]?\d{1,2}|第[ \t]*[零〇一二两三四五六七八九十\d]+[ \t]*季)[ ._-])?(?:(?:ep?|ova|oad|sp)[ ._-]?\d{1,4}|\d{1,2}x\d{1,4}|第?[ \t]*[零〇一二两三四五六七八九十\d]{1,4}[ \t]*[集话話回]|\[?\d{1,4}(?:v\d)?\]?))(?:[ ._-].*)?\.[a-z0-9]{2,5}$/iu
 
 export class LibraryIndexError extends Error {
   constructor(

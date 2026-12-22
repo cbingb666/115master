@@ -25,8 +25,8 @@ export interface SourceRateLimitPolicy {
  */
 export const SOURCE_RATE_LIMIT_POLICIES: Readonly<Record<MovieSourceId, SourceRateLimitPolicy>> = Object.freeze({
   JavDB: Object.freeze({
-    maxConcurrency: 2,
-    minIntervalMs: 400,
+    maxConcurrency: 1,
+    minIntervalMs: 1_000,
     requestTimeoutMs: 2_000,
     sourceBudgetMs: 3_500,
     cooldownMs: 60_000,
@@ -44,7 +44,7 @@ export const SOURCE_RATE_LIMIT_POLICIES: Readonly<Record<MovieSourceId, SourceRa
   }),
   Douban: Object.freeze({
     maxConcurrency: 1,
-    minIntervalMs: 900,
+    minIntervalMs: 1_200,
     requestTimeoutMs: 2_000,
     sourceBudgetMs: 3_500,
     cooldownMs: 5 * 60_000,

@@ -274,4 +274,142 @@ describe('identify', () => {
       confidence: 'high',
     })
   })
+
+  it('handles M3 real-world edge cases: multi-season, anime variants, numeric titles, non-JAV guards, and camera/screen recordings', () => {
+    /** 1. 标题内置 4 位年份不被误当发行年份（如 请回答1988 / 银翼杀手2049） */
+    expect(identifyMedia({ filename: '请回答1988.Reply.1988.S01E01.1080p.mkv' }, { mode: 'strict' }).parsed).toMatchObject({
+      category: 'tv_episode',
+      title: '请回答1988',
+      altTitle: 'Reply 1988',
+      year: undefined,
+      season: 1,
+      episode: 1,
+    })
+    expect(identifyMedia({ filename: '银翼杀手2049.Blade.Runner.2049.2017.2160p.BluRay.mkv' }, { mode: 'strict' }).parsed).toMatchObject({
+      category: 'movie',
+      title: '银翼杀手2049',
+      altTitle: 'Blade Runner 2049',
+      year: 2017,
+    })
+
+    /** 2. 经典纯数字片名带发行年份或画质标签不被误拦为 unknown */
+    expect(identifyMedia({ filename: '1917.2019.2160p.BluRay.HDR.mkv' }, { mode: 'strict' }).parsed).toMatchObject({
+      category: 'movie',
+      title: '1917',
+      year: 2019,
+      confidence: 'high',
+    })
+    expect(identifyMedia({ filename: '2012.2009.1080p.BluRay-CHD.mkv' }, { mode: 'strict' }).parsed).toMatchObject({
+      category: 'movie',
+      title: '2012',
+      year: 2009,
+    })
+    expect(identifyMedia({ filename: '300.2006.1080p.REMUX-WiKi.mkv' }, { mode: 'strict' }).parsed).toMatchObject({
+      category: 'movie',
+      title: '300',
+      year: 2006,
+    })
+
+    /** 3. 多季剧集、无"第"字集数、压制组尾缀与裸集多级父目录回退 */
+    expect(identifyMedia({ filename: '庆余年.第二季.第05集.4K修复.mp4' }, { mode: 'strict' }).parsed).toMatchObject({
+      category: 'tv_episode',
+      title: '庆余年',
+      season: 2,
+      episode: 5,
+    })
+    expect(identifyMedia({ filename: '琅琊榜 05集 1080p-FRDS.mkv' }, { mode: 'strict' }).parsed).toMatchObject({
+      category: 'tv_episode',
+      title: '琅琊榜',
+      episode: 5,
+    })
+    expect(identifyMedia({
+      filename: 'SP01.mkv',
+      parentDirNames: ['Specials', '葬送的芙莉莲 (2023)'],
+    }, { mode: 'strict' }).parsed).toMatchObject({
+      category: 'tv_episode',
+      title: '葬送的芙莉莲',
+      year: 2023,
+      episode: 1,
+    })
+
+    /** 4. 动画双语斜杠分隔、[01v2]/[12END]、OVA/SP 与剧场版区分 */
+    expect(identifyMedia({
+      filename: '[喵萌奶茶屋] 间谍过家家 / SPY×FAMILY [01][1080p][简日双语].mp4',
+    }, { mode: 'strict' }).parsed).toMatchObject({
+      category: 'anime',
+      title: '间谍过家家',
+      altTitle: 'SPY×FAMILY',
+      episode: 1,
+      confidence: 'high',
+    })
+    expect(identifyMedia({
+      filename: '[桜都字幕组] 孤独摇滚！ [01v2][1080p][简体内嵌].mp4',
+    }, { mode: 'strict' }).parsed).toMatchObject({
+      category: 'anime',
+      title: '孤独摇滚!',
+      episode: 1,
+    })
+    expect(identifyMedia({
+      filename: '[ANi] 迷宫饭 - 24 END [1080P][Baha].mp4',
+    }, { mode: 'strict' }).parsed).toMatchObject({
+      category: 'anime',
+      title: '迷宫饭',
+      episode: 24,
+    })
+    expect(identifyMedia({
+      filename: '[LoliHouse] 进击的巨人 OVA01 [1080p].mkv',
+    }, { mode: 'strict' }).parsed).toMatchObject({
+      category: 'anime',
+      title: '进击的巨人',
+      episode: 1,
+    })
+    const animeMovie = identifyMedia({
+      filename: '[VCB-Studio] 紫罗兰永恒花园 剧场版 [Ma10p_1080p].mkv',
+    }, { mode: 'strict' }).parsed
+    expect(animeMovie).toMatchObject({
+      category: 'anime',
+      title: '紫罗兰永恒花园 剧场版',
+    })
+    expect(animeMovie.episode).toBeUndefined()
+
+    /** 5. 非番号防误判（技术编码/数据库ID/剧集/日期/分辨率）并守住主流番号召回 */
+    for (const nonJav of [
+      '星际穿越.H264.1080p.mkv',
+      '星际穿越.HEVC-10BIT.mkv',
+      '星际穿越.TMDB-42.mkv',
+      '庆余年.S01E01.4K-60FPS.mkv',
+      '测试电影.2024-01.1080p.mp4',
+      '测试电影.HDR-10.WEB-DL.mkv',
+      '测试电影.PART-01.1080p.mkv',
+    ]) {
+      const id = identifyMedia({ filename: nonJav }, { mode: 'strict' })
+      expect(id.code, nonJav).toBeUndefined()
+      expect(id.parsed.category, nonJav).not.toBe('jav_code')
+    }
+    for (const javName of ['SSIS-001.mp4', 'IPX-534.1080p.mp4', 'MIDV-001.mkv', 'FC2-PPV-1234567.mp4']) {
+      expect(identifyMedia({ filename: javName }, { mode: 'strict' }).parsed.category, javName).toBe('jav_code')
+    }
+
+    /** 6. 无意义拍摄/录屏/社交导出/纯时间戳全部拦截为 unknown（0 外部请求） */
+    for (const junk of [
+      'IMG_20250101_123456.mp4',
+      'VID_20250101_120000.mp4',
+      'MOV_0123.mov',
+      'DJI_0042.mp4',
+      'GOPR0123.mp4',
+      'C0012.mp4',
+      'Screen Recording 2025-01-01 at 12.00.00.mov',
+      'RPReplay_Final1700000000.mp4',
+      '微信视频20250101_120000.mp4',
+      'mmexport1700000000000.mp4',
+      '2025-01-01 12-00-00.mp4',
+      '20250101_120000.mp4',
+      '1735689600.mp4',
+      'demo/片名.mp4',
+    ]) {
+      const id = identifyMedia({ filename: junk }, { mode: 'strict' })
+      expect(id.parsed.category, junk).toBe('unknown')
+      expect(id.tmdb, junk).toBeUndefined()
+    }
+  })
 })

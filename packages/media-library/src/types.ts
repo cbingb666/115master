@@ -351,6 +351,8 @@ export type LibraryScrapeOutcome
     matchedSource?: string
     failureReason: string
     retryAt?: number
+    /** 所有候选源均处于熔断冷却态（后台 P2/P3 自动休眠至 retryAt，不空转也不误标失败） */
+    allSourcesCooldown?: boolean
     elapsedMs: number
   }
 

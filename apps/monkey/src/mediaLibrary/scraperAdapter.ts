@@ -88,9 +88,20 @@ export function createMonkeyScrapePort(): LibraryScrapePort {
         }
       }
 
+      const baseIdentity = hostMovieService.identify({
+        filename: file.fileName,
+        parentDirNames: req.parentDirNames,
+      })
+      /** 若 IndexEngine 已在建库时融合父目录解析出有效片名，优先保留更完整的 parsedIdentity */
+      const effectiveIdentity = (!baseIdentity.parsed.title && file.parsedIdentity.title)
+        ? { ...baseIdentity, parsed: file.parsedIdentity }
+        : baseIdentity
+
       const plan = hostMovieService.planSingleLookup(
         {
           filename: file.fileName,
+          parentDirNames: req.parentDirNames,
+          identity: effectiveIdentity,
           size: file.sizeBytes,
           pickCode: file.pickCode,
           duration: file.videoDurationSec,
@@ -176,10 +187,18 @@ export function createMonkeyScrapePort(): LibraryScrapePort {
       }
 
       if (run.allSkippedCooldown) {
+        let earliestRetryAt: number | undefined
+        for (const id of orderedIds) {
+          const until = circuitBreaker.getCooldownUntil(id)
+          if (until !== undefined && (earliestRetryAt === undefined || until < earliestRetryAt))
+            earliestRetryAt = until
+        }
         return {
           status: 'failed',
           matchedSource: orderedIds[0] ? getMovieSourceMeta(orderedIds[0]).name : undefined,
           failureReason: '来源冷却中，稍后重试',
+          allSourcesCooldown: true,
+          ...(earliestRetryAt !== undefined ? { retryAt: earliestRetryAt } : {}),
           elapsedMs,
         }
       }
