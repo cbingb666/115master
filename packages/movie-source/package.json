@@ -56,7 +56,6 @@
   },
   "dependencies": {
     "@115master/movie-code": "workspace:*",
-    "@115master/shared": "workspace:*",
     "blueimp-md5": "^2.19.0",
     "dayjs": "^1.11.13",
     "zod": "^4.2.0"

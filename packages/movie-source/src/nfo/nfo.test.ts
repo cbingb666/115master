@@ -18,7 +18,7 @@ function file(name: string, parentId = '23', isVideo = false, extra: Partial<Nfo
     parentId,
     name,
     isVideo,
-    pickCode: `pc-${name}`,
+    assetId: `asset-${name}`,
     thumbnailUrl: 'https://images.example/art',
     ...extra,
   }

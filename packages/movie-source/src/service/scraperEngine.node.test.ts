@@ -1,0 +1,395 @@
+// @vitest-environment node
+import type { MovieTransport } from '../model/types.ts'
+import type { MovieSourceConfigSnapshot } from './config.ts'
+import type { ScrapePolicy } from './scraperEngine.ts'
+import { identifyMedia } from '@115master/movie-code'
+import { JSDOM } from 'jsdom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  createDefaultCategorySourceOrders,
+  DEFAULT_JAV_ORIGINS,
+} from '../registry/index.ts'
+import { DEFAULT_STASHDB_CONFIG, DEFAULT_THEPORNDB_CONFIG } from './config.ts'
+import { createScraperEngine } from './scraperEngine.ts'
+
+function createSnapshot(overrides: Partial<MovieSourceConfigSnapshot> = {}): MovieSourceConfigSnapshot {
+  return {
+    javOrigins: DEFAULT_JAV_ORIGINS,
+    stashDB: DEFAULT_STASHDB_CONFIG,
+    thePornDB: DEFAULT_THEPORNDB_CONFIG,
+    ...overrides,
+  }
+}
+
+function createPolicy(overrides: Partial<ScrapePolicy> = {}): ScrapePolicy {
+  return {
+    version: 1,
+    nfoEnabled: false,
+    enabledSources: ['Douban', 'JustWatch', 'Bangumi', 'AniList', 'JavBus', 'JavDB'],
+    categoryOrders: createDefaultCategorySourceOrders(),
+    ...overrides,
+  }
+}
+
+const nodeXmlParser = (raw: string) => new JSDOM(raw, { contentType: 'application/xml' }).window.document
+const nodeHtmlParser = (html: string) => new JSDOM(html, { contentType: 'text/html' }).window.document
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe('createScraperEngine (pure Node environment without DOMParser or DB)', () => {
+  it('runs storage-free JSON scrape with configurable Bangumi User-Agent and no global DOMParser', async () => {
+    expect(typeof globalThis.DOMParser).toBe('undefined')
+
+    const seenHeaders: Array<string | null> = []
+    const transport = vi.fn<MovieTransport>(async (_url, init) => {
+      seenHeaders.push(new Headers(init?.headers).get('user-agent'))
+      return Response.json({
+        data: [
+          {
+            id: 400602,
+            type: 2,
+            name: '葬送のフリーレン',
+            name_cn: '葬送的芙莉莲',
+            summary: '打倒魔王后的奇幻旅途',
+            date: '2023-09-29',
+            rating: { score: 8.6, total: 35000 },
+            images: { large: 'https://lain.bgm.tv/pic/cover/l/13/c5/400602_12345.jpg' },
+          },
+        ],
+      })
+    })
+
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+      userAgent: 'PortableCLI/2.0',
+    })
+
+    const fileName = '[ANi] 葬送的芙莉莲 - 01 [1080P].mp4'
+    const outcome = await engine.scrapeOne({
+      input: {
+        identity: identifyMedia({ filename: fileName }),
+        fileName,
+      },
+      policy: createPolicy({ enabledSources: ['Bangumi'] }),
+      priority: 0,
+      signal: new AbortController().signal,
+    })
+
+    expect(outcome.status).toBe('matched')
+    if (outcome.status === 'matched') {
+      expect(outcome.matchedSource).toBe('Bangumi')
+      expect(outcome.result.movie).toMatchObject({
+        kind: 'tvshow',
+        title: '葬送的芙莉莲',
+        originalTitle: '葬送のフリーレン',
+        year: '2023',
+      })
+    }
+    expect(seenHeaders).toEqual(['PortableCLI/2.0'])
+    engine.dispose()
+  })
+
+  it('passes parseXml and parseHtml through without global DOMParser for NFO and HTML providers', async () => {
+    expect(typeof globalThis.DOMParser).toBe('undefined')
+
+    const javBusHtml = `
+      <div class="container">
+        <h3>ABC-123 纯节点测试影片</h3>
+        <div class="movie">
+          <div class="info"><p><span class="header">識別碼:</span><span>ABC-123</span></p></div>
+        </div>
+      </div>
+    `
+    const transport = vi.fn<MovieTransport>(async () => new Response(javBusHtml, { status: 200 }))
+
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+      parseXml: nodeXmlParser,
+      parseHtml: nodeHtmlParser,
+    })
+
+    const nfoXml = '<?xml version="1.0" encoding="UTF-8"?><movie><title>本地灯塔</title><year>2025</year></movie>'
+    const localOutcome = await engine.scrapeOne({
+      input: {
+        identity: identifyMedia({ filename: '本地灯塔.2025.mkv' }),
+        fileName: '本地灯塔.2025.mkv',
+        loadLocalNfo: async (_signal, helpers) => helpers.parseNfo(nfoXml).movie ?? null,
+      },
+      policy: createPolicy({ nfoEnabled: true, enabledSources: ['Douban'] }),
+      priority: 0,
+      signal: new AbortController().signal,
+    })
+
+    expect(localOutcome.status).toBe('matched')
+    if (localOutcome.status === 'matched') {
+      expect(localOutcome.matchedSource).toBe('NFO')
+      expect(localOutcome.result.movie.title).toBe('本地灯塔')
+    }
+    expect(transport).not.toHaveBeenCalled()
+
+    const htmlOutcome = await engine.scrapeOne({
+      input: {
+        identity: identifyMedia({ filename: 'ABC-123.mp4' }),
+        fileName: 'ABC-123.mp4',
+      },
+      policy: createPolicy({ nfoEnabled: false, enabledSources: ['JavBus'] }),
+      priority: 0,
+      signal: new AbortController().signal,
+    })
+
+    expect(htmlOutcome.status).toBe('matched')
+    if (htmlOutcome.status === 'matched') {
+      expect(htmlOutcome.matchedSource).toBe('JavBus')
+      expect(htmlOutcome.result.movie.title).toBe('纯节点测试影片')
+    }
+    expect(transport).toHaveBeenCalledOnce()
+    engine.dispose()
+  })
+
+  it('enforces registry risk metadata: Douban 418/403 cooldown + allSourcesCooldown/retryAfterMs and AniList pure CJK skip', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    const calls: string[] = []
+    const transport = vi.fn<MovieTransport>(async (url) => {
+      calls.push(url)
+      if (url.includes('douban.com'))
+        return new Response('', { status: 418 })
+      return new Response('', { status: 404 })
+    })
+
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+    })
+
+    /** AniList 自动跳过纯中文无副标题查询（0 网络请求） */
+    const pureCjkAnime = await engine.scrapeOne({
+      input: {
+        identity: identifyMedia({ filename: '[ANi] 葬送的芙莉莲 - 01.mp4' }),
+        fileName: '[ANi] 葬送的芙莉莲 - 01.mp4',
+      },
+      policy: createPolicy({ enabledSources: ['AniList'] }),
+      priority: 2,
+      signal: new AbortController().signal,
+    })
+    expect(pureCjkAnime.status).toBe('unmatched')
+    expect(calls).toEqual([])
+
+    /** Douban 首次遇 418 立即触发熔断并标记全源冷却 + retryAfterMs */
+    const firstDouban = await engine.scrapeOne({
+      input: {
+        identity: identifyMedia({ filename: '星际穿越.2014.mkv' }),
+        fileName: '星际穿越.2014.mkv',
+      },
+      policy: createPolicy({ enabledSources: ['Douban'] }),
+      priority: 3,
+      signal: new AbortController().signal,
+    })
+    expect(firstDouban.status).toBe('failed')
+    if (firstDouban.status === 'failed') {
+      expect(firstDouban.allSourcesCooldown).toBe(true)
+      expect(firstDouban.retryAfterMs).toBe(5 * 60_000)
+    }
+    expect(calls).toHaveLength(1)
+
+    const health = engine.getSourceHealth().find(item => item.id === 'Douban')
+    expect(health).toMatchObject({ id: 'Douban', state: 'open', health: 'cooldown' })
+
+    // 冷却期内再次请求 0ms 跳过不发网络请求，并返回剩余 retryAfterMs
+    vi.advanceTimersByTime(60_000)
+    const secondDouban = await engine.scrapeOne({
+      input: {
+        identity: identifyMedia({ filename: '盗梦空间.2010.mkv' }),
+        fileName: '盗梦空间.2010.mkv',
+      },
+      policy: createPolicy({ enabledSources: ['Douban'] }),
+      priority: 3,
+      signal: new AbortController().signal,
+    })
+    expect(secondDouban.status).toBe('failed')
+    if (secondDouban.status === 'failed') {
+      expect(secondDouban.allSourcesCooldown).toBe(true)
+      expect(secondDouban.retryAfterMs).toBe(4 * 60_000)
+    }
+    expect(calls).toHaveLength(1)
+    engine.dispose()
+  })
+
+  it('deduplicates concurrent in-flight scrapes for same series/query and isolates single-caller aborts', async () => {
+    let resolveNetwork!: (resp: Response) => void
+    const transport = vi.fn<MovieTransport>(() => new Promise<Response>((resolve) => {
+      resolveNetwork = resolve
+    }))
+
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+    })
+
+    const policy = createPolicy({ enabledSources: ['Bangumi'] })
+    const abortA = new AbortController()
+    const abortB = new AbortController()
+
+    const reqA = engine.scrapeOne({
+      input: {
+        identity: identifyMedia({ filename: '[ANi] 葬送的芙莉莲 - 01 [1080P].mp4' }),
+        fileName: '[ANi] 葬送的芙莉莲 - 01 [1080P].mp4',
+      },
+      policy,
+      priority: 2,
+      signal: abortA.signal,
+    })
+    const reqB = engine.scrapeOne({
+      input: {
+        identity: identifyMedia({ filename: '[ANi] 葬送的芙莉莲 - 02 [1080P].mp4' }),
+        fileName: '[ANi] 葬送的芙莉莲 - 02 [1080P].mp4',
+      },
+      policy,
+      priority: 2,
+      signal: abortB.signal,
+    })
+    const reqC = engine.scrapeOne({
+      input: {
+        identity: identifyMedia({ filename: '[ANi] 葬送的芙莉莲 - 03 [1080P].mp4' }),
+        fileName: '[ANi] 葬送的芙莉莲 - 03 [1080P].mp4',
+      },
+      policy,
+      priority: 0,
+      signal: new AbortController().signal,
+    })
+
+    expect(transport).toHaveBeenCalledOnce()
+
+    // 取消 A 不应中断 B 和 C 共用的在途请求
+    abortA.abort(new DOMException('caller A aborted', 'AbortError'))
+    await expect(reqA).rejects.toThrow()
+
+    resolveNetwork(Response.json({
+      data: [{
+        id: 400602,
+        type: 2,
+        name: '葬送のフリーレン',
+        name_cn: '葬送的芙莉莲',
+        date: '2023-09-29',
+      }],
+    }))
+
+    const [resB, resC] = await Promise.all([reqB, reqC])
+    expect(resB.status).toBe('matched')
+    expect(resC.status).toBe('matched')
+    expect(transport).toHaveBeenCalledOnce()
+    engine.dispose()
+  })
+
+  it('supports stateless computeOshash closure without leaking host storage identifiers', async () => {
+    const computeOshash = vi.fn(async () => '0123456789abcdef')
+    const transport = vi.fn<MovieTransport>(async (_url, init) => {
+      const body = String(init?.body ?? '')
+      if (body.includes('findScenesBySceneFingerprints')) {
+        return Response.json({
+          data: {
+            findScenesBySceneFingerprints: [[{
+              id: '11111111-1111-4111-8111-111111111111',
+              deleted: false,
+              title: '指纹命中影片',
+              code: 'TST-999',
+              fingerprints: [{ hash: '0123456789abcdef', algorithm: 'OSHASH' }],
+            }]],
+          },
+        })
+      }
+      return Response.json({
+        data: { queryScenes: { scenes: [] }, byTitle: { scenes: [] } },
+      })
+    })
+
+    const engine = createScraperEngine({
+      config: {
+        getSnapshot: () => createSnapshot({
+          stashDB: { endpoint: 'https://stashdb.org/graphql', apiKey: 'test-key' },
+        }),
+      },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+    })
+
+    const outcome = await engine.scrapeOne({
+      input: {
+        identity: identifyMedia({ filename: 'TST-999.mp4' }),
+        fileName: 'TST-999.mp4',
+        durationSec: 120,
+        computeOshash,
+      },
+      policy: createPolicy({ enabledSources: ['StashDB'] }),
+      priority: 0,
+      signal: new AbortController().signal,
+    })
+
+    expect(outcome.status).toBe('matched')
+    if (outcome.status === 'matched') {
+      expect(outcome.matchedSource).toBe('StashDB')
+      expect(outcome.result.movie.title).toBe('指纹命中影片')
+    }
+    expect(computeOshash).toHaveBeenCalledOnce()
+    engine.dispose()
+  })
+
+  it('automatically applies Douban backgroundMinIntervalMs for P3 scrapes inside ScraperEngine', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    const requestTimestamps: number[] = []
+    const transport = vi.fn<MovieTransport>(async (url) => {
+      requestTimestamps.push(Date.now())
+      if (url.includes('subject_suggest')) {
+        return Response.json([
+          { id: '1889243', title: '星际穿越', sub_title: 'Interstellar', year: '2014', type: 'movie', episode: '' },
+        ])
+      }
+      if (url.includes('/photos'))
+        return Response.json({ photos: [] })
+      return Response.json({
+        id: '1889243',
+        title: '星际穿越',
+        year: '2014',
+        rating: { value: 9.4, max: 10, count: 1000 },
+      })
+    })
+
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+    })
+    const policy = createPolicy({ enabledSources: ['Douban'] })
+
+    const first = await engine.scrapeOne({
+      input: { identity: identifyMedia({ filename: '星际穿越.2014.mkv' }), fileName: '星际穿越.2014.mkv' },
+      policy,
+      priority: 3,
+      signal: new AbortController().signal,
+    })
+    expect(first.status).toBe('matched')
+    const firstEndCalls = requestTimestamps.length
+
+    const secondPromise = engine.scrapeOne({
+      input: { identity: identifyMedia({ filename: '星际穿越2.2014.mkv' }), fileName: '星际穿越2.2014.mkv' },
+      policy,
+      priority: 3,
+      signal: new AbortController().signal,
+    })
+
+    // 2499ms 内不应发出下一条豆瓣后台请求（遵循注册表 backgroundMinIntervalMs=2500）
+    await vi.advanceTimersByTimeAsync(2_499)
+    expect(requestTimestamps.length).toBe(firstEndCalls)
+
+    await vi.advanceTimersByTimeAsync(1)
+    await secondPromise
+    expect(requestTimestamps.length).toBeGreaterThan(firstEndCalls)
+    engine.dispose()
+  })
+})

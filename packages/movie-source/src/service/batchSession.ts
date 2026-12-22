@@ -1,4 +1,4 @@
-import type { ArtworkHandle, HtmlDocumentParser, MovieSourceId, MovieSourceResult, MovieTransport } from '../model/types.ts'
+import type { ArtworkHandle, HtmlDocumentParser, MovieSourceId, MovieSourceResult, MovieTransport, XmlDocumentParser } from '../model/types.ts'
 import type { BatchMergeQuery, BatchMergeSite, BatchMergeSitePayload, BatchMergeState } from '../orchestrator/batchMerge.ts'
 import type { OriginChallengeGuard, OriginVerificationState } from '../orchestrator/challengeGuard.ts'
 import type { SourceCircuitBreaker } from '../orchestrator/circuitBreaker.ts'
@@ -14,7 +14,7 @@ import type {
   MovieTransportFactory,
 } from './config.ts'
 import type { MovieLookupError, MovieLookupStatus } from './failure.ts'
-import { createMemoryDataCache } from '@115master/shared'
+import { createMemoryKeyValueCache } from '../cache/memory.ts'
 import { isScraperError } from '../model/errors.ts'
 import {
   DEFAULT_LOCAL_NFO_WINDOW_MS,
@@ -164,6 +164,8 @@ export interface BatchSessionDeps {
   config: MovieSourceConfigPort
   transports: MovieTransportFactory
   parseHtml?: HtmlDocumentParser
+  parseXml?: XmlDocumentParser
+  userAgent?: string
 }
 
 function buildResult<Ctx>(
@@ -242,7 +244,7 @@ export function createMovieBatchSession<
   const cacheTtlMs = options.cacheTtlMs ?? DEFAULT_BATCH_MEMORY_CACHE_TTL_MS
   const cacheNegativeTtlMs = options.cacheNegativeTtlMs ?? DEFAULT_BATCH_MEMORY_NEGATIVE_TTL_MS
 
-  const memoryCache = createMemoryDataCache({
+  const memoryCache = createMemoryKeyValueCache({
     maxEntries: options.cacheMaxEntries ?? DEFAULT_BATCH_MEMORY_CACHE_MAX_ENTRIES,
     signal: lifetime.signal,
   })
@@ -341,7 +343,7 @@ export function createMovieBatchSession<
           data = await client.lookup({ media: query }, { signal: ctx.signal, strict: true, retry: ctx.retry })
         }
         else if (source.id === 'Bangumi') {
-          const client = createMovieSourceClient('Bangumi', {}, transport, cacheOptions)
+          const client = createMovieSourceClient('Bangumi', { userAgent: deps.userAgent }, transport, cacheOptions)
           data = await client.lookup({ media: query }, { signal: ctx.signal, strict: true, retry: ctx.retry })
         }
         else if (source.id === 'IMDb') {

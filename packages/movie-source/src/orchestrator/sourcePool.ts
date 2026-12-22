@@ -1,4 +1,5 @@
 import type { MovieSourceId } from '../model/types.ts'
+import { getMovieSourceMeta } from '../registry/index.ts'
 
 export type ScrapePriority = 0 | 1 | 2 | 3
 
@@ -7,6 +8,8 @@ export interface SourceRateLimitPolicy {
   readonly maxConcurrency: number
   /** 两次请求最小发包间隔（毫秒） */
   readonly minIntervalMs: number
+  /** 后台低优先级（P2/P3）最小发包间隔（毫秒） */
+  readonly backgroundMinIntervalMs?: number
   /** 单 HTTP 请求超时（毫秒） */
   readonly requestTimeoutMs: number
   /** 单源总超时预算（毫秒） */
@@ -126,7 +129,11 @@ export const SOURCE_RATE_LIMIT_POLICIES: Readonly<Record<MovieSourceId, SourceRa
 })
 
 export function getSourceRateLimitPolicy(sourceId: MovieSourceId): SourceRateLimitPolicy {
-  return SOURCE_RATE_LIMIT_POLICIES[sourceId]
+  const base = SOURCE_RATE_LIMIT_POLICIES[sourceId]
+  const backgroundMinIntervalMs = getMovieSourceMeta(sourceId).backgroundMinIntervalMs
+  return backgroundMinIntervalMs !== undefined
+    ? { ...base, backgroundMinIntervalMs }
+    : base
 }
 
 interface QueuedEntry {
@@ -142,6 +149,7 @@ interface SourceBucket {
   lastStartedAt: number
   blockedUntil: number
   timer?: ReturnType<typeof setTimeout>
+  timerTargetAt?: number
   queue: QueuedEntry[]
 }
 
@@ -181,7 +189,7 @@ export function createSourceRateLimiterPool(
   let seqCounter = 0
 
   function getPolicy(sourceId: MovieSourceId): SourceRateLimitPolicy {
-    const base = SOURCE_RATE_LIMIT_POLICIES[sourceId]
+    const base = getSourceRateLimitPolicy(sourceId)
     const override = options.policies?.[sourceId]
     return override ? { ...base, ...override } : base
   }
@@ -195,11 +203,18 @@ export function createSourceRateLimiterPool(
     return bucket
   }
 
-  function nextAvailableDelay(sourceId: MovieSourceId, bucket: SourceBucket): number {
+  function nextAvailableDelay(
+    sourceId: MovieSourceId,
+    bucket: SourceBucket,
+    priority: ScrapePriority = 0,
+  ): number {
     const policy = getPolicy(sourceId)
     const current = now()
+    const effectiveMinIntervalMs = priority >= 2 && policy.backgroundMinIntervalMs !== undefined
+      ? Math.max(policy.minIntervalMs, policy.backgroundMinIntervalMs)
+      : policy.minIntervalMs
     const intervalRemaining = bucket.lastStartedAt > 0
-      ? Math.max(0, bucket.lastStartedAt + policy.minIntervalMs - current)
+      ? Math.max(0, bucket.lastStartedAt + effectiveMinIntervalMs - current)
       : 0
     const penaltyRemaining = Math.max(0, bucket.blockedUntil - current)
     return Math.max(intervalRemaining, penaltyRemaining)
@@ -214,19 +229,40 @@ export function createSourceRateLimiterPool(
     if (bucket.running >= policy.maxConcurrency)
       return
 
-    const delay = nextAvailableDelay(sourceId, bucket)
+    // 先按优先级（数值最小优先，同优先级 FIFO）排序，再以队首优先级计算等待间隔
+    bucket.queue.sort((a, b) => a.priority - b.priority || a.seq - b.seq)
+    while (bucket.queue.length && bucket.queue[0]!.signal?.aborted) {
+      const stale = bucket.queue.shift()!
+      stale.signal?.removeEventListener('abort', stale.onAbort)
+    }
+    const head = bucket.queue[0]
+    if (!head)
+      return
+
+    const delay = nextAvailableDelay(sourceId, bucket, head.priority)
     if (delay > 0) {
-      if (!bucket.timer) {
-        bucket.timer = setTimeout(() => {
-          bucket.timer = undefined
-          pump(sourceId)
-        }, delay)
+      const targetAt = now() + delay
+      if (bucket.timer && bucket.timerTargetAt !== undefined && bucket.timerTargetAt <= targetAt)
+        return
+      if (bucket.timer) {
+        clearTimeout(bucket.timer)
+        bucket.timer = undefined
       }
+      bucket.timerTargetAt = targetAt
+      bucket.timer = setTimeout(() => {
+        bucket.timer = undefined
+        bucket.timerTargetAt = undefined
+        pump(sourceId)
+      }, delay)
       return
     }
 
-    // 弹出最高优先级（数值最小，同优先级 FIFO）的未取消项
-    bucket.queue.sort((a, b) => a.priority - b.priority || a.seq - b.seq)
+    if (bucket.timer) {
+      clearTimeout(bucket.timer)
+      bucket.timer = undefined
+      bucket.timerTargetAt = undefined
+    }
+
     const entry = bucket.queue.shift()
     if (!entry)
       return
@@ -313,6 +349,7 @@ export function createSourceRateLimiterPool(
       if (bucket.timer) {
         clearTimeout(bucket.timer)
         bucket.timer = undefined
+        bucket.timerTargetAt = undefined
       }
       for (const entry of bucket.queue)
         entry.signal?.removeEventListener('abort', entry.onAbort)

@@ -168,7 +168,8 @@ export const hostMovieService = createMovieScraperService({
     negativeTtlMs: MOVIE_NEGATIVE_TTL_MS,
   },
   oshash: {
-    compute: calculateDriveOshash,
+    compute: ({ fileKey, size }, signal) => calculateDriveOshash({ pickCode: fileKey, size }, signal),
   },
   createClient: hostClientFactory,
+  userAgent: '115Master/1.0 (https://github.com/cbingb666/115master)',
 })

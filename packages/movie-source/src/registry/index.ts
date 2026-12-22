@@ -115,7 +115,17 @@ export interface MovieSourceRegistryEntry {
   readonly eagerInPlayer: boolean
   readonly defaultEnabledInGallery: boolean
   readonly imageReferer?: string
+  /** 后台低优先级（P2/P3）最小请求间隔（毫秒）；未设置时复用前台最小间隔 */
+  readonly backgroundMinIntervalMs?: number
+  /** 命中后立即触发源级半开熔断的 HTTP 状态码 */
+  readonly tripOnHttpStatuses: readonly number[]
+  /** 跳过仅含纯中文且无英文/罗马音副标题的查询 */
+  readonly skipPureCjkTitle?: boolean
 }
+
+const DEFAULT_TRIP_HTTP_STATUSES = Object.freeze([418, 429] as const)
+const STRICT_TRIP_HTTP_STATUSES = Object.freeze([403, 418, 429] as const)
+const REDIRECT_TRIP_HTTP_STATUSES = Object.freeze([403, 418, 429, 302] as const)
 
 /**
  * 统一数据源注册表（默认顺位严格对齐设计规范：免 Key 源全前置默认开启，需 Key 源排后默认关闭）。
@@ -132,6 +142,8 @@ export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object
     authType: 'none',
     eagerInPlayer: true,
     defaultEnabledInGallery: true,
+    backgroundMinIntervalMs: 1_500,
+    tripOnHttpStatuses: STRICT_TRIP_HTTP_STATUSES,
   }),
   Object.freeze({
     id: 'JavBus',
@@ -144,6 +156,8 @@ export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object
     authType: 'none',
     eagerInPlayer: true,
     defaultEnabledInGallery: true,
+    backgroundMinIntervalMs: 1_200,
+    tripOnHttpStatuses: REDIRECT_TRIP_HTTP_STATUSES,
   }),
   Object.freeze({
     id: 'Douban',
@@ -157,6 +171,8 @@ export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object
     eagerInPlayer: false,
     defaultEnabledInGallery: true,
     imageReferer: DOUBAN_IMAGE_REFERER,
+    backgroundMinIntervalMs: 2_500,
+    tripOnHttpStatuses: REDIRECT_TRIP_HTTP_STATUSES,
   }),
   Object.freeze({
     id: 'JustWatch',
@@ -169,6 +185,7 @@ export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object
     authType: 'none',
     eagerInPlayer: false,
     defaultEnabledInGallery: true,
+    tripOnHttpStatuses: STRICT_TRIP_HTTP_STATUSES,
   }),
   Object.freeze({
     id: 'IMDb',
@@ -181,6 +198,7 @@ export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object
     authType: 'none',
     eagerInPlayer: false,
     defaultEnabledInGallery: true,
+    tripOnHttpStatuses: DEFAULT_TRIP_HTTP_STATUSES,
   }),
   Object.freeze({
     id: 'TVmaze',
@@ -193,6 +211,7 @@ export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object
     authType: 'none',
     eagerInPlayer: false,
     defaultEnabledInGallery: true,
+    tripOnHttpStatuses: DEFAULT_TRIP_HTTP_STATUSES,
   }),
   Object.freeze({
     id: 'Bangumi',
@@ -205,6 +224,7 @@ export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object
     authType: 'none',
     eagerInPlayer: false,
     defaultEnabledInGallery: true,
+    tripOnHttpStatuses: DEFAULT_TRIP_HTTP_STATUSES,
   }),
   Object.freeze({
     id: 'AniList',
@@ -217,6 +237,9 @@ export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object
     authType: 'none',
     eagerInPlayer: false,
     defaultEnabledInGallery: true,
+    backgroundMinIntervalMs: 2_500,
+    tripOnHttpStatuses: DEFAULT_TRIP_HTTP_STATUSES,
+    skipPureCjkTitle: true,
   }),
   Object.freeze({
     id: 'TMDB',
@@ -229,6 +252,7 @@ export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object
     authType: 'bearerToken',
     eagerInPlayer: false,
     defaultEnabledInGallery: false,
+    tripOnHttpStatuses: DEFAULT_TRIP_HTTP_STATUSES,
   }),
   Object.freeze({
     id: 'StashDB',
@@ -242,6 +266,7 @@ export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object
     authType: 'apiKey',
     eagerInPlayer: false,
     defaultEnabledInGallery: false,
+    tripOnHttpStatuses: DEFAULT_TRIP_HTTP_STATUSES,
   }),
   Object.freeze({
     id: 'ThePornDB',
@@ -254,6 +279,7 @@ export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object
     authType: 'bearerToken',
     eagerInPlayer: false,
     defaultEnabledInGallery: false,
+    tripOnHttpStatuses: DEFAULT_TRIP_HTTP_STATUSES,
   }),
 ])
 
@@ -273,8 +299,27 @@ export function isMovieSourceId(value: unknown): value is MovieSourceId {
   return typeof value === 'string' && REGISTRY_MAP.has(value as MovieSourceId)
 }
 
+const PURE_CJK_TITLE_RE = /^[\u4E00-\u9FFF\s\d·：:《》\-—–_()（）[\]【】]+$/
+
 export function getMovieSourceMeta(id: MovieSourceId): MovieSourceRegistryEntry {
   return REGISTRY_MAP.get(id)!
+}
+
+/** 依据注册表声明的过滤策略判断该数据源是否应跳过当前标题查询（如纯中文无副标题跳过 AniList）。 */
+export function shouldSkipSourceForTitle(
+  id: MovieSourceId,
+  title?: string,
+  altTitle?: string,
+): boolean {
+  if (!getMovieSourceMeta(id).skipPureCjkTitle)
+    return false
+  const trimmedTitle = title?.trim()
+  if (!trimmedTitle)
+    return false
+  const trimmedAlt = altTitle?.trim()
+  if (trimmedAlt && !PURE_CJK_TITLE_RE.test(trimmedAlt))
+    return false
+  return PURE_CJK_TITLE_RE.test(trimmedTitle)
 }
 
 export function isSourceSupportedForCategory(id: MovieSourceId, category: MediaCategory): boolean {

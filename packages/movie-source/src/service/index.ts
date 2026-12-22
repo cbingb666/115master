@@ -77,6 +77,18 @@ export type {
   RetainableMovieSnapshot,
   RetainedMovieSnapshot,
 } from './revoke.ts'
+export { createScraperEngine } from './scraperEngine.ts'
+export type {
+  ScrapeInput,
+  ScrapeLocalNfoHelpers,
+  ScrapeOneRequest,
+  ScrapeOutcome,
+  ScrapePolicy,
+  ScrapePriority,
+  ScraperEngine,
+  ScraperEngineOptions,
+  SourceHealthSnapshot,
+} from './scraperEngine.ts'
 export {
   createFileOshashController,
   createMovieScraperService,

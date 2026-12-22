@@ -119,7 +119,7 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
   const size = computed(() => file.value?.size)
   const fileOshash = computed(() => {
     if (pickCode.value !== undefined && size.value !== undefined)
-      return hostMovieService.createFileOshash({ pickCode: pickCode.value, size: size.value })
+      return hostMovieService.createFileOshash({ fileKey: pickCode.value, size: size.value })
   })
   watch(fileOshash, (oshash, _, onCleanup) => {
     if (oshash)
@@ -143,7 +143,12 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
       return []
     }
 
-    const plan = hostMovieService.planSingleLookup(currentFile, {
+    const plan = hostMovieService.planSingleLookup({
+      fileKey: currentFile.pickCode,
+      size: currentFile.size,
+      identity: currentFile.identity,
+      duration: currentFile.duration,
+    }, {
       sourceOrder: getOrder?.() ?? defaultOrder,
       categoryOrders: getCategoryOrders?.(),
       enabledSources: getEnabledSources?.(),

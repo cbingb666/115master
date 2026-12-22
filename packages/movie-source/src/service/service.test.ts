@@ -1,7 +1,7 @@
 import type { MovieSourceResult, MovieTransport } from '../model/types.ts'
 import type { ConfiguredMovieSource, MovieSourceConfigSnapshot } from './config.ts'
-import { createMemoryDataCache } from '@115master/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryKeyValueCache } from '../cache/memory.ts'
 import { ScraperError } from '../model/errors.ts'
 import {
   DEFAULT_JAV_ORIGINS,
@@ -144,7 +144,7 @@ describe('配置归一化与可用来源计算', () => {
 describe('单一 Provider 工厂', () => {
   it('支持装配全部 5 个外部影片源并可按需挂载缓存中间件', async () => {
     const transport = vi.fn<MovieTransport>(async () => new Response('<html></html>', { status: 404 }))
-    const cache = createMemoryDataCache({ maxEntries: 16 })
+    const cache = createMemoryKeyValueCache({ maxEntries: 16 })
 
     const javBus = createMovieSourceClient('JavBus', { baseUrl: 'https://bus.example.test' }, transport, { cache })
     const javDB = createMovieSourceClient('JavDB', { baseUrl: 'https://db.example.test' }, transport, { cache })
@@ -319,7 +319,7 @@ describe('createMovieScraperService 统一服务门面', () => {
     })
 
     const plan = service.planSingleLookup({
-      pickCode: 'pc-1',
+      fileKey: 'file-1',
       size: 200000,
       filename: 'ABC-123 [tmdb-42].mp4',
       duration: 120,
@@ -359,7 +359,7 @@ describe('createMovieScraperService 统一服务门面', () => {
 
     /** 预热超过 1s 窗口后不阻塞且晚到信号不再触发指纹计算 */
     const slowCompute = vi.fn(async () => '1111111111111111')
-    const oshashCtrl = createFileOshashController({ pickCode: 'pc-2', size: 200000 }, { compute: slowCompute })
+    const oshashCtrl = createFileOshashController({ fileKey: 'file-2', size: 200000 }, { compute: slowCompute })
     let resolveReady!: () => void
     const ready = new Promise<void>((resolve) => {
       resolveReady = resolve
