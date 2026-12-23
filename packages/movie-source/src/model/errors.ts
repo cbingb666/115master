@@ -3,6 +3,7 @@ export type ScraperErrorCode
     | 'ambiguous'
     | 'challenge'
     | 'rate_limited'
+    | 'queue_timeout'
     | 'unauthorized'
     | 'network'
     | 'invalid_data'

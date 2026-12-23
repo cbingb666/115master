@@ -1,6 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isScraperError } from '../../model/errors.ts'
 import { createJavDBClient } from './client.ts'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 function detailPage(
   labels: string[],
@@ -96,5 +100,27 @@ describe('javDB provider', () => {
     }))
     const dbLogin = createJavDBClient({ baseUrl: 'https://db.example.test', transport: transportLogin, allowRedirect: false })
     await expect(dbLogin.getInfoByAvNumber('TST-123')).rejects.toSatisfy(error => isScraperError(error, 'challenge'))
+  })
+
+  it('throws rate_limited ScraperError with clamped retryAt on HTTP 429 + Retry-After', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const transport = vi.fn()
+      .mockResolvedValueOnce(new Response('Too Many Requests', { status: 429, headers: { 'Retry-After': '45' } }))
+      .mockResolvedValueOnce(new Response('Too Many Requests', { status: 429, headers: { 'Retry-After': '5' } }))
+
+    const db = createJavDBClient({ baseUrl: 'https://db.example.test', transport, allowRedirect: false })
+    await expect(db.getInfoByAvNumber('TST-123')).rejects.toSatisfy((error: unknown) => (
+      isScraperError(error, 'rate_limited')
+      && error.httpStatus === 429
+      && error.retryAt === Date.now() + 45_000
+    ))
+
+    // 过短 Retry-After (5s) 夹紧至 JavDB minClamp (15s)
+    await expect(db.getInfoByAvNumber('TST-123')).rejects.toSatisfy((error: unknown) => (
+      isScraperError(error, 'rate_limited')
+      && error.httpStatus === 429
+      && error.retryAt === Date.now() + 15_000
+    ))
   })
 })

@@ -1,4 +1,4 @@
-import type { KeyValueCache, MovieSourceResult, TmdbQuery } from '../model/types.ts'
+import type { KeyValueCache, MovieSourceId, MovieSourceResult, TmdbQuery } from '../model/types.ts'
 import type { MovieSourceProvider, ProviderLookupOptions, ProviderLookupQuery } from '../providers/types.ts'
 import { isScraperError } from '../model/errors.ts'
 import { getMovieAvNumber } from '../model/nfo.ts'
@@ -18,10 +18,48 @@ export interface WithMovieCacheOptions {
   negativeTtlMs?: number
 }
 
-function isValidCachedResult(providerId: MovieSourceProvider['id'], result: MovieSourceResult): boolean {
+export type MovieCacheLookupStatus
+  = | { readonly status: 'hit', readonly value: MovieSourceResult }
+    | { readonly status: 'negative' }
+    | { readonly status: 'miss' }
+
+function isValidCachedResult(providerId: MovieSourceId, result: MovieSourceResult): boolean {
   if (providerId === 'JavDB')
     return Boolean(getMovieAvNumber(result.movie))
   return true
+}
+
+/**
+ * 只读前置缓存查询：在进入限流桶与熔断检查之前直接区分正缓存命中、有效负缓存命中与未命中，
+ * 避免本地缓存命中占用限流槽或被熔断 Open 态阻断。
+ */
+export async function lookupMovieCacheEntry(
+  options: WithMovieCacheOptions,
+  sourceId: MovieSourceId,
+  query: ProviderLookupQuery,
+  lookupOptions: { baseUrl?: string, strict?: boolean, retry?: boolean } = {},
+): Promise<MovieCacheLookupStatus> {
+  if (lookupOptions.retry)
+    return { status: 'miss' }
+  const key = getMovieCacheKey(sourceId, query, lookupOptions.baseUrl, Boolean(lookupOptions.strict))
+  if (!key)
+    return { status: 'miss' }
+  const namespace = options.namespace ?? MOVIE_CACHE_NAMESPACE
+  let entry: Awaited<ReturnType<KeyValueCache['getEntry']>>
+  try {
+    entry = await options.cache.getEntry<MovieSourceResult>(namespace, key)
+  }
+  catch {
+    return { status: 'miss' }
+  }
+  if (!entry)
+    return { status: 'miss' }
+  const typedEntry = entry as { value: MovieSourceResult | null, negative?: boolean }
+  if (typedEntry.negative || typedEntry.value === null || typedEntry.value === undefined)
+    return { status: 'negative' }
+  if (!isValidCachedResult(sourceId, typedEntry.value))
+    return { status: 'miss' }
+  return { status: 'hit', value: typedEntry.value }
 }
 
 /**

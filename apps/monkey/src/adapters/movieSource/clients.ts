@@ -1,6 +1,6 @@
-import type { OriginChallengeGuard, StashDBClientConfig } from '@115master/movie-source'
+import type { MovieTransport, OriginChallengeGuard, StashDBClientConfig } from '@115master/movie-source'
 import type { ThePornDBConfig } from '@/preferences/thePornDB'
-import { DEFAULT_JAV_ORIGINS } from '@115master/movie-source'
+import { DEFAULT_JAV_ORIGINS, getMemberFlowPolicy } from '@115master/movie-source'
 import { createMovieSourceClient } from '@115master/movie-source/service'
 import { tmdbToken } from '@/preferences/tmdb'
 import { dataCache, MOVIE_CACHE_TTL_MS, MOVIE_NEGATIVE_TTL_MS } from '@/utils/cache'
@@ -14,26 +14,58 @@ const hostMovieCacheOptions = {
 
 export function createHostJavBusClient(
   baseUrl: string = DEFAULT_JAV_ORIGINS.JavBus,
-  options?: { allowRedirect?: boolean, challengeGuard?: OriginChallengeGuard },
+  options?: { allowRedirect?: boolean, challengeGuard?: OriginChallengeGuard, transport?: MovieTransport },
 ) {
-  return createMovieSourceClient('JavBus', { baseUrl, ...options }, gmAnonymousTransport, hostMovieCacheOptions)
+  const { transport, ...clientOptions } = options ?? {}
+  return createMovieSourceClient(
+    'JavBus',
+    {
+      baseUrl,
+      allowRedirect: getMemberFlowPolicy('JavBus').errorSignals.allowRedirect ?? false,
+      ...clientOptions,
+    },
+    transport ?? gmAnonymousTransport,
+    hostMovieCacheOptions,
+  )
 }
 
-export function createHostJavDBClient(baseUrl: string = DEFAULT_JAV_ORIGINS.JavDB) {
-  return createMovieSourceClient('JavDB', { baseUrl }, gmAnonymousTransport, hostMovieCacheOptions)
+export function createHostJavDBClient(
+  baseUrl: string = DEFAULT_JAV_ORIGINS.JavDB,
+  options?: { allowRedirect?: boolean, transport?: MovieTransport },
+) {
+  const { transport, ...clientOptions } = options ?? {}
+  return createMovieSourceClient(
+    'JavDB',
+    {
+      baseUrl,
+      allowRedirect: getMemberFlowPolicy('JavDB').errorSignals.allowRedirect ?? false,
+      ...clientOptions,
+    },
+    transport ?? gmAnonymousTransport,
+    hostMovieCacheOptions,
+  )
 }
 
-export function createHostStashDBClient(config: Readonly<StashDBClientConfig>) {
-  return createMovieSourceClient('StashDB', config, gmRequestTransport, hostMovieCacheOptions)
+export function createHostStashDBClient(
+  config: Readonly<StashDBClientConfig>,
+  transport: MovieTransport = gmRequestTransport,
+) {
+  return createMovieSourceClient('StashDB', config, transport, hostMovieCacheOptions)
 }
 
-export function createHostThePornDBClient(config: Readonly<ThePornDBConfig>) {
-  return createMovieSourceClient('ThePornDB', config, gmRequestTransport, hostMovieCacheOptions)
+export function createHostThePornDBClient(
+  config: Readonly<ThePornDBConfig>,
+  transport: MovieTransport = gmRequestTransport,
+) {
+  return createMovieSourceClient('ThePornDB', config, transport, hostMovieCacheOptions)
 }
 
-export function createHostTmdbClient(configId: string) {
+export function createHostTmdbClient(
+  configId: string,
+  transport: MovieTransport = gmBoundedTransport,
+) {
   return createMovieSourceClient('TMDB', {
     configId,
     getToken: () => tmdbToken(configId),
-  }, gmBoundedTransport, hostMovieCacheOptions)
+  }, transport, hostMovieCacheOptions)
 }

@@ -1,16 +1,19 @@
 import type { Api } from '@115master/drive115'
 import { Core } from '@115master/drive115'
+import { getMemberFlowPolicy } from '@115master/movie-source'
 import { watch } from 'vue'
 import { drive115, handleDrive115Error } from '@/utils/drive115Instance'
 import { historyAccount, historySessionSignal } from './historyAccount'
 
-type RequestMode = 'playback' | 'preview' | 'prefetch'
+type RequestMode = 'playback' | 'preview' | 'prefetch' | 'background'
+type IsolationDomain = 'drive115:playback' | 'drive115:background'
 
 interface SourceRequest<T> {
   controller: AbortController
   result: Promise<T>
   keepAlive: boolean
   playback: boolean
+  isolationGroup: IsolationDomain
   users: number
 }
 
@@ -24,9 +27,14 @@ const COOLDOWN_KEY = '115_master_video_source_cooldown_until'
 let nextPrefetch = 0
 let prefetchRunning = false
 let cooldownUntil = 0
+let backgroundCooldownUntil = 0
 let authPause: { until: number, error: Core.Drive115Error } | undefined
 
-function readCooldown() {
+function isolationGroupForMode(mode: RequestMode): IsolationDomain {
+  return mode === 'background' ? 'drive115:background' : 'drive115:playback'
+}
+
+function readPlaybackCooldown() {
   try {
     const saved = Number(localStorage.getItem(COOLDOWN_KEY))
     return Math.max(cooldownUntil, Number.isFinite(saved) ? saved : 0)
@@ -36,18 +44,27 @@ function readCooldown() {
   }
 }
 
-function recordCooldown(error: Core.Drive115Error) {
+function recordCooldown(error: Core.Drive115Error, isolationGroup: IsolationDomain) {
   if (error.code !== Core.Drive115ErrorCode.RateLimited)
     return
-  cooldownUntil = Math.max(readCooldown(), Date.now() + Math.max(error.retryAfterMs ?? 0, RATE_BACKOFF))
+  if (isolationGroup === 'drive115:background') {
+    const policy = getMemberFlowPolicy('drive115:oshash')
+    const [minClamp, maxClamp] = policy.circuitBreaker.retryAfterClampMs
+    const raw = error.retryAfterMs ?? policy.circuitBreaker.baseCooldownMs
+    const clamped = Math.min(maxClamp, Math.max(minClamp, Math.round(raw)))
+    backgroundCooldownUntil = Math.max(backgroundCooldownUntil, Date.now() + clamped)
+    return
+  }
+  cooldownUntil = Math.max(readPlaybackCooldown(), Date.now() + Math.max(error.retryAfterMs ?? 0, RATE_BACKOFF))
   try {
     localStorage.setItem(COOLDOWN_KEY, String(cooldownUntil))
   }
   catch {}
 }
 
-function pendingCooldown() {
-  const remaining = readCooldown() - Date.now()
+function pendingCooldown(isolationGroup: IsolationDomain = 'drive115:playback') {
+  const until = isolationGroup === 'drive115:background' ? backgroundCooldownUntil : readPlaybackCooldown()
+  const remaining = until - Date.now()
   if (remaining > 0) {
     return new Core.Drive115Error('视频片源请求过于频繁，请稍后再试', Core.Drive115ErrorCode.RateLimited, {
       retryAfterMs: remaining,
@@ -91,6 +108,7 @@ function createSourceRequests<T>(
   expiration: (value: T, now: number) => number,
 ) {
   const requests = new Map<string, SourceRequest<T>>()
+  const backgroundRequests = new Map<string, SourceRequest<T>>()
   const cache = new Map<string, { value: T, expiresAt: number }>()
   let opening: { pickCode: string, result: Promise<T>, expiresAt: number } | undefined
 
@@ -112,7 +130,7 @@ function createSourceRequests<T>(
   }
 
   function get(pickCode: string, mode: 'preview', signal: AbortSignal, load: (signal: AbortSignal) => Promise<T>): Promise<T>
-  function get(pickCode: string, mode: 'playback' | 'preview', signal?: AbortSignal): Promise<T>
+  function get(pickCode: string, mode: 'playback' | 'preview' | 'background', signal?: AbortSignal): Promise<T>
   function get(pickCode: string, mode: 'prefetch', signal?: AbortSignal): Promise<T | undefined>
   async function get(pickCode: string, mode: RequestMode, signal?: AbortSignal, load?: (signal: AbortSignal) => Promise<T>) {
     signal?.throwIfAborted()
@@ -120,16 +138,28 @@ function createSourceRequests<T>(
     const cached = cache.get(pickCode)
     if (cached && cached.expiresAt > now)
       return cached.value
-    const existing = requests.get(pickCode)
-    if (existing && !existing.controller.signal.aborted) {
-      existing.playback ||= mode === 'playback'
-      existing.keepAlive ||= !signal
-      return join(existing, signal)
+
+    const isolationGroup = isolationGroupForMode(mode)
+    const isBackground = isolationGroup === 'drive115:background'
+    const existingForeground = requests.get(pickCode)
+    if (existingForeground && !existingForeground.controller.signal.aborted) {
+      if (!isBackground) {
+        existingForeground.playback ||= mode === 'playback'
+        existingForeground.keepAlive ||= !signal
+      }
+      return join(existingForeground, signal)
     }
-    const cooldown = pendingCooldown()
+
+    if (isBackground) {
+      const existingBg = backgroundRequests.get(pickCode)
+      if (existingBg && !existingBg.controller.signal.aborted)
+        return join(existingBg, signal)
+    }
+
+    const cooldown = pendingCooldown(isolationGroup)
     if (cooldown)
       throw cooldown
-    if (mode !== 'playback' && authPause && now < authPause.until)
+    if (!isBackground && mode !== 'playback' && authPause && now < authPause.until)
       throw authPause.error
     const prefetch = mode === 'prefetch'
     if (prefetch) {
@@ -139,8 +169,9 @@ function createSourceRequests<T>(
       nextPrefetch = now + PREFETCH_INTERVAL
     }
 
+    const bucket = isBackground ? backgroundRequests : requests
     const controller = new AbortController()
-    const keepAlive = prefetch || !signal
+    const keepAlive = !isBackground && (prefetch || !signal)
     const timeout = keepAlive
       ? setTimeout(() => controller.abort(new DOMException('获取视频片源超时', 'TimeoutError')), REQUEST_TIMEOUT)
       : undefined
@@ -148,6 +179,7 @@ function createSourceRequests<T>(
       controller,
       keepAlive,
       playback: mode === 'playback',
+      isolationGroup,
       users: 0,
       result: Promise.resolve().then(async () => {
         controller.signal.throwIfAborted()
@@ -155,7 +187,7 @@ function createSourceRequests<T>(
         controller.signal.throwIfAborted()
         const completedAt = Date.now()
         const expiresAt = expiration(value, completedAt)
-        if (expiresAt > completedAt && requests.get(pickCode) === request) {
+        if (expiresAt > completedAt && bucket.get(pickCode) === request) {
           cache.delete(pickCode)
           cache.set(pickCode, { value, expiresAt })
           const oldest = cache.keys().next().value
@@ -164,11 +196,11 @@ function createSourceRequests<T>(
         }
         return value
       }).catch((cause: unknown) => {
-        if (requests.get(pickCode) !== request)
+        if (bucket.get(pickCode) !== request)
           throw cause
         const error = Core.toDrive115Error(cause)
-        recordCooldown(error)
-        if (error.action === 'relogin' || error.action === 'verify') {
+        recordCooldown(error, isolationGroup)
+        if (!isBackground && (error.action === 'relogin' || error.action === 'verify')) {
           authPause = { until: Date.now() + RATE_BACKOFF, error }
           cache.clear()
           if (request.playback && !controller.signal.aborted)
@@ -177,14 +209,14 @@ function createSourceRequests<T>(
         throw cause
       }).finally(() => {
         clearTimeout(timeout)
-        if (requests.get(pickCode) === request) {
-          requests.delete(pickCode)
+        if (bucket.get(pickCode) === request) {
+          bucket.delete(pickCode)
           if (prefetch)
             prefetchRunning = false
         }
       }),
     }
-    requests.set(pickCode, request)
+    bucket.set(pickCode, request)
     return join(request, signal)
   }
 
@@ -192,8 +224,11 @@ function createSourceRequests<T>(
     if (cancel) {
       for (const request of requests.values())
         request.controller.abort()
+      for (const request of backgroundRequests.values())
+        request.controller.abort()
     }
     requests.clear()
+    backgroundRequests.clear()
     cache.clear()
     opening = undefined
   }
@@ -233,6 +268,7 @@ export function clearVideoSourceRequests(cancel = true) {
   hlsSourceRequests.clear(cancel)
   authPause = undefined
   prefetchRunning = false
+  backgroundCooldownUntil = 0
 }
 
 watch(() => historyAccount.value?.signal ?? historySessionSignal.value, () => clearVideoSourceRequests(), { flush: 'sync' })

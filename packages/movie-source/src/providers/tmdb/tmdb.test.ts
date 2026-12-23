@@ -1,6 +1,11 @@
 import { tmdbQuery } from '@115master/movie-code'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { isScraperError } from '../../model/errors.ts'
 import { createTmdbClient } from './client.ts'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 const film = { id: 42, release_date: '2024-01-03', title: '雾港来信', original_title: 'Mist Harbor' }
 
@@ -86,5 +91,27 @@ describe('tMDB provider', () => {
         ],
       },
     })
+  })
+
+  it('throws rate_limited ScraperError with clamped retryAt on HTTP 429 + Retry-After', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const transport = vi.fn()
+      .mockResolvedValueOnce(new Response('', { status: 429, headers: { 'Retry-After': '45' } }))
+      .mockResolvedValueOnce(new Response('', { status: 429, headers: { 'Retry-After': '7200' } }))
+
+    const client = createTmdbClient({ getToken: () => 'mock-token', transport })
+
+    await expect(client.findMovie({ id: 42 }, new AbortController().signal)).rejects.toSatisfy((error: unknown) => (
+      isScraperError(error, 'rate_limited')
+      && error.httpStatus === 429
+      && error.retryAt === Date.now() + 45_000
+    ))
+
+    await expect(client.findMovie({ id: 42 }, new AbortController().signal)).rejects.toSatisfy((error: unknown) => (
+      isScraperError(error, 'rate_limited')
+      && error.httpStatus === 429
+      && error.retryAt === Date.now() + 5 * 60_000
+    ))
   })
 })

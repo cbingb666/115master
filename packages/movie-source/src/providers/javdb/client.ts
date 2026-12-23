@@ -5,6 +5,7 @@ import md5 from 'blueimp-md5'
 import dayjs from 'dayjs'
 import { ScraperError } from '../../model/errors.ts'
 import { DEFAULT_JAV_ORIGINS } from '../../registry/index.ts'
+import { toProviderHttpError } from '../matching.ts'
 import { getJavDBMovieId, parseHtml } from '../shared.ts'
 import { parseJavDBHtml, parseJavDBSearchDetailUrl } from './parser.ts'
 
@@ -135,12 +136,8 @@ export function createJavDBClient(options: JavDBClientOptions): Omit<MovieSource
     })
     if (response.status === 404)
       throw new ScraperError('not_found', '未找到番号', { httpStatus: 404 })
-    if (response.status === 403 || response.status === 429) {
-      throw new ScraperError(response.status === 429 ? 'rate_limited' : 'challenge', `JavDB 访问受限（HTTP ${response.status}）`, {
-        httpStatus: response.status,
-        kind: 'verification',
-        reason: `JavDB 触发风控冷却（HTTP ${response.status}）`,
-      })
+    if (response.status === 403 || response.status === 418 || response.status === 429) {
+      throw toProviderHttpError('JavDB', response, { sourceId: 'JavDB' })
     }
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get('location') ?? ''

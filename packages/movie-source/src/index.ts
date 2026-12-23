@@ -6,6 +6,8 @@
  */
 
 export { createMemoryKeyValueCache } from './cache/memory.ts'
+export { lookupMovieCacheEntry } from './cache/middleware.ts'
+export type { MovieCacheLookupStatus } from './cache/middleware.ts'
 export {
   EPISODE_PATTERN,
   extractEpisodeInfo,
@@ -150,12 +152,38 @@ export type {
   SourceHealthStatus,
 } from './orchestrator/circuitBreaker.ts'
 export {
+  createFlowPolicyRegistry,
+  DEFAULT_MEMBER_FLOW_POLICIES,
+  DRIVE115_CHANNEL_IDS,
+  FLOW_MEMBER_IDS,
+  getMemberFlowPolicy,
+  isDrive115ChannelId,
+  isFlowMemberId,
+  mergeMemberFlowPolicy,
+} from './orchestrator/flowPolicy.ts'
+export type {
+  Drive115ChannelId,
+  FlowIsolationGroup,
+  FlowMemberId,
+  FlowMemberKind,
+  FlowPolicyRegistry,
+  MemberFlowAdaptivePacing,
+  MemberFlowPolicy,
+  MemberFlowPolicyOverride,
+} from './orchestrator/flowPolicy.ts'
+export {
   DEFAULT_HARD_DEADLINE_MS,
   DEFAULT_HEDGE_DELAY_MS,
   MIN_HEDGE_REMAINING_MS,
   runHedgedCandidates,
 } from './orchestrator/hedged.ts'
-export type { HedgedCandidate, HedgedRunOptions, HedgedRunResult } from './orchestrator/hedged.ts'
+export type {
+  HedgedCandidate,
+  HedgedCandidateCacheResult,
+  HedgedCandidateRunMeta,
+  HedgedRunOptions,
+  HedgedRunResult,
+} from './orchestrator/hedged.ts'
 export { mergeMovieSourceResults, mergeNfoMovie } from './orchestrator/merge.ts'
 export { lookupByCodeOrOshash, lookupWithCacheFallback } from './orchestrator/single.ts'
 export type { CodeOrOshashLookupOptions, FallbackLookupOptions } from './orchestrator/single.ts'

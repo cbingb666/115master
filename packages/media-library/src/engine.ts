@@ -162,6 +162,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
         listener(event)
     },
     backgroundTickDelayMs: options.backgroundTickDelayMs,
+    maxBackgroundConcurrency: options.maxBackgroundConcurrency,
     foregroundTimeoutMs: options.foregroundTimeoutMs,
     fileBackoffScheduleMs: options.fileBackoffScheduleMs,
     maxAutoRetries: options.maxAutoRetries,
@@ -448,6 +449,12 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     const toEnqueueP2: FileUid[] = []
     const toEnqueueP3: FileUid[] = []
     const toDequeue: FileUid[] = []
+    const categories = new Map<FileUid, ScrapableMediaCategory>()
+    const recordCategory = (binding: MediaBinding) => {
+      const cat = binding.parsedIdentity.category
+      if (cat === 'movie' || cat === 'tv_episode' || cat === 'anime' || cat === 'jav_code')
+        categories.set(binding.fileUid, cat)
+    }
 
     let added = 0
     let updated = 0
@@ -474,8 +481,10 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
           })
           toUpsert.push(fresh)
           added += 1
-          if (fresh.status === 'pending')
+          if (fresh.status === 'pending') {
+            recordCategory(fresh)
             toEnqueueP3.push(fresh.fileUid)
+          }
           continue
         }
 
@@ -486,8 +495,10 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
           || existing.fileSnapshot.path !== entry.path
 
         if (!wasMissing && !isReplaced && !isRenamed && !isMoved) {
-          if (existing.status === 'pending' || existing.pendingRetry)
+          if (existing.status === 'pending' || existing.pendingRetry) {
+            recordCategory(existing)
             toEnqueueP3.push(existing.fileUid)
+          }
           continue
         }
 
@@ -521,6 +532,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
           updated += 1
 
         if (result.shouldEnqueue) {
+          recordCategory(result.binding)
           if (result.enqueuePriority === 2)
             toEnqueueP2.push(result.binding.fileUid)
           else
@@ -564,9 +576,9 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     })
 
     if (toEnqueueP2.length)
-      scheduler.enqueueBackground(toEnqueueP2, 2)
+      scheduler.enqueueBackground(toEnqueueP2, 2, { categories })
     if (toEnqueueP3.length)
-      scheduler.enqueueBackground(toEnqueueP3, 3)
+      scheduler.enqueueBackground(toEnqueueP3, 3, { categories })
 
     totalKnown = true
     lastSyncAtMs = clock.now()

@@ -5,6 +5,11 @@ import { originalSourceRequests } from '@/pages/video/data/videoSourceRequests'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
 import { parseResourceUrl } from '@/utils/resourceUrl'
 
+export interface CalculateDriveOshashOptions {
+  /** 调用语义：前台看片传 'playback'，影库后台传 'background'（严格与看片冷却域和弹窗隔离） */
+  mode?: 'playback' | 'background'
+}
+
 /**
  * 115 / ScriptCat / GM 平台传输薄适配器：
  * 负责解析 115 原画直链、按需安装视频 CDN 授权 Cookie 并在跨域失败或 ScriptCat 环境下切至 GM Range 请求，
@@ -13,6 +18,7 @@ import { parseResourceUrl } from '@/utils/resourceUrl'
 export async function calculateDriveOshash(
   { pickCode, size }: { pickCode: string, size: number },
   signal: AbortSignal,
+  options: CalculateDriveOshashOptions = {},
 ): Promise<string> {
   signal.throwIfAborted()
   if (!pickCode.trim())
@@ -20,7 +26,8 @@ export async function calculateDriveOshash(
   if (!Number.isSafeInteger(size) || size <= 8)
     throw new RangeError('OSHASH 需要大于 8 字节的安全整数文件大小')
 
-  const result = await originalSourceRequests.get(pickCode, 'playback', signal)
+  const mode = options.mode ?? 'playback'
+  const result = await originalSourceRequests.get(pickCode, mode, signal)
   signal.throwIfAborted()
   if (result.file_size !== undefined && Number(result.file_size) !== size)
     throw new RangeError('文件大小已变化，请刷新文件列表后重试')

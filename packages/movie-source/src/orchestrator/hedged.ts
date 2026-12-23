@@ -1,6 +1,7 @@
 import type { MovieSourceId } from '../model/types.ts'
 import type { SourceCircuitBreaker } from './circuitBreaker.ts'
 import type { ScrapePriority, SourceRateLimiterPool } from './sourcePool.ts'
+import { isScraperError, ScraperError } from '../model/errors.ts'
 import { createSourceCircuitBreaker } from './circuitBreaker.ts'
 import { createSourceRateLimiterPool } from './sourcePool.ts'
 
@@ -8,9 +9,19 @@ export const DEFAULT_HARD_DEADLINE_MS = 5_000
 export const DEFAULT_HEDGE_DELAY_MS = 1_000
 export const MIN_HEDGE_REMAINING_MS = 1_500
 
+export interface HedgedCandidateRunMeta {
+  readonly requestBudgetMs: number
+}
+
+export interface HedgedCandidateCacheResult<T> {
+  readonly hit: boolean
+  readonly value?: T
+}
+
 export interface HedgedCandidate<T> {
   readonly id: MovieSourceId
-  readonly run: (signal: AbortSignal) => Promise<T | undefined>
+  readonly readCache?: () => Promise<HedgedCandidateCacheResult<T>>
+  readonly run: (signal: AbortSignal, meta?: HedgedCandidateRunMeta) => Promise<T | undefined>
 }
 
 export interface HedgedRunOptions<T> {
@@ -47,6 +58,8 @@ export interface HedgedRunResult<T> {
   allSkippedCooldown: boolean
   /** 是否触达单条硬超时 */
   timedOut: boolean
+  /** 是否存在本地排队超时（不触发源级熔断） */
+  queueTimedOut: boolean
   /** 端到端耗时（毫秒） */
   elapsedMs: number
 }
@@ -58,11 +71,11 @@ function isAbortError(error: unknown, signal?: AbortSignal): boolean {
 }
 
 /**
- * 阶梯对冲 + 分源独立限流 + 源级半开熔断 + 5 秒硬超时编排器：
+ * 阶梯对冲 + 缓存前置旁路 + 分源独立限流 + 源级半开熔断 + 硬超时编排器：
+ * - 本地正/负缓存命中在进限流桶与熔断检查前 0ms 返回，不占槽、不改 lastStartedAt、不受 Open 态阻断
+ * - 本地排队预算（queueBudgetMs）与真实发包预算（requestBudgetMs）严格分离；排队超时归类 queue_timeout，不触发熔断与延迟污染
  * - 熔断 Open 源 0ms 跳过
- * - 首源快速失败/空结果时 0ms 立即推进次源
- * - 首源长尾超过 hedgeDelayMs（默认 1000ms）且剩余预算充裕、次源桶空闲时并行补发次源，谁先返回有效结果即胜出并 abort 另一路
- * - 触达 hardDeadlineMs（默认 5000ms）立即中止全部在途请求，杜绝 10–20s 挂起
+ * - 首源长尾超过 hedgeDelayMs 且剩余预算充裕、次源桶空闲时并行补发次源，胜出即取消另一路
  */
 export async function runHedgedCandidates<T>(
   options: HedgedRunOptions<T>,
@@ -82,6 +95,51 @@ export async function runHedgedCandidates<T>(
   } = options
 
   const startedAt = now()
+  let fallback: { value: T, sourceId: MovieSourceId } | undefined
+
+  /** 阶段 0（R5）：缓存前置查询——在进限流桶与熔断检查之前直接旁路命中正/负缓存 */
+  const uncachedCandidates: HedgedCandidate<T>[] = []
+  let cacheResolvedCount = 0
+  for (const candidate of candidates) {
+    if (signal.aborted)
+      throw signal.reason
+    const flowPolicy = rateLimiter.getFlowPolicy(candidate.id)
+    if (candidate.readCache && flowPolicy.cache.bypassLimiterOnHit) {
+      const cached = await candidate.readCache()
+      if (signal.aborted)
+        throw signal.reason
+      if (cached.hit) {
+        cacheResolvedCount++
+        if (isAccepted(cached.value, candidate.id)) {
+          return {
+            value: cached.value,
+            sourceId: candidate.id,
+            allSkippedCooldown: false,
+            timedOut: false,
+            queueTimedOut: false,
+            elapsedMs: Math.max(0, now() - startedAt),
+          }
+        }
+        if (cached.value !== undefined && !fallback)
+          fallback = { value: cached.value, sourceId: candidate.id }
+        continue
+      }
+    }
+    uncachedCandidates.push(candidate)
+  }
+
+  if (!uncachedCandidates.length) {
+    return {
+      value: fallback?.value,
+      sourceId: fallback?.sourceId,
+      fallback,
+      allSkippedCooldown: false,
+      timedOut: false,
+      queueTimedOut: false,
+      elapsedMs: Math.max(0, now() - startedAt),
+    }
+  }
+
   const deadlineAt = startedAt + hardDeadlineMs
   const deadlineController = new AbortController()
   let timedOut = false
@@ -96,47 +154,120 @@ export async function runHedgedCandidates<T>(
   const combinedSignal = AbortSignal.any([signal, deadlineController.signal])
 
   let firstError: { sourceId: MovieSourceId, error: unknown } | undefined
+  let firstQueueError: { sourceId: MovieSourceId, error: unknown } | undefined
   let firstCooldownError: { sourceId: MovieSourceId, error: unknown } | undefined
-  let fallback: { value: T, sourceId: MovieSourceId } | undefined
   let attemptedCount = 0
   let skippedCooldownCount = 0
+  let queueTimedOut = false
 
   interface AttemptOutcome {
     sourceId: MovieSourceId
-    status: 'accepted' | 'fallback' | 'empty' | 'error'
+    status: 'accepted' | 'fallback' | 'empty' | 'error' | 'queue_timeout'
     value?: T
     error?: unknown
+  }
+
+  function recordOutcome(outcome: AttemptOutcome) {
+    if (outcome.status === 'fallback' && !fallback && outcome.value !== undefined)
+      fallback = { value: outcome.value, sourceId: outcome.sourceId }
+    if (outcome.status === 'error' && !firstError)
+      firstError = { sourceId: outcome.sourceId, error: outcome.error }
+    if (outcome.status === 'queue_timeout') {
+      queueTimedOut = true
+      if (!firstQueueError)
+        firstQueueError = { sourceId: outcome.sourceId, error: outcome.error }
+    }
   }
 
   function launchCandidate(candidate: HedgedCandidate<T>): {
     controller: AbortController
     promise: Promise<AttemptOutcome>
   } {
-    const remainingMs = Math.max(0, deadlineAt - now())
-    const sourceBudgetMs = Math.min(rateLimiter.getPolicy(candidate.id).sourceBudgetMs, remainingMs)
+    const flowPolicy = rateLimiter.getFlowPolicy(candidate.id)
+    const remainingBeforeQueue = Math.max(0, deadlineAt - now())
+    const queueBudgetMs = Math.min(flowPolicy.timeout.queueBudgetMs, remainingBeforeQueue)
     const attemptController = new AbortController()
     const attemptSignal = AbortSignal.any([combinedSignal, attemptController.signal])
-    let sourceTimedOut = false
-    const sourceTimer = !clock && sourceBudgetMs > 0
-      ? setTimeout(() => {
-          sourceTimedOut = true
-          attemptController.abort(new DOMException('单源请求超时', 'TimeoutError'))
-        }, sourceBudgetMs)
-      : undefined
 
-    if (sourceBudgetMs <= 0)
-      attemptController.abort(new DOMException('单条刮削超时', 'TimeoutError'))
+    let executed = false
+    let queueTimeoutFired = false
+    let requestTimeoutFired = false
+    let attemptStartedAt = 0
+    let requestTimer: ReturnType<typeof setTimeout> | undefined
+    let queueTimer: ReturnType<typeof setTimeout> | undefined
 
-    attemptedCount++
-    circuitBreaker.beginAttempt(candidate.id)
-    const attemptStartedAt = now()
-
-    const executeRun = (activeSignal?: AbortSignal) => {
-      const effectiveSignal = activeSignal ?? attemptSignal
-      if (clock) {
-        return clock.within(clock.now() + sourceBudgetMs, effectiveSignal, budgetedSignal => candidate.run(budgetedSignal))
+    const clearQueueTimer = () => {
+      if (queueTimer !== undefined) {
+        clearTimeout(queueTimer)
+        queueTimer = undefined
       }
-      return candidate.run(effectiveSignal)
+    }
+
+    if (queueBudgetMs <= 0) {
+      queueTimeoutFired = true
+      attemptController.abort(new ScraperError('queue_timeout', '本地排队超时', { reason: '本地排队超时' }))
+    }
+    else if (!clock) {
+      queueTimer = setTimeout(() => {
+        if (!executed) {
+          queueTimeoutFired = true
+          attemptController.abort(new ScraperError('queue_timeout', '本地排队超时', { reason: '本地排队超时' }))
+        }
+      }, queueBudgetMs)
+    }
+
+    const executeRun = async (activeSignal?: AbortSignal): Promise<T | undefined> => {
+      clearQueueTimer()
+      const effectiveSignal = activeSignal ?? attemptSignal
+      if (effectiveSignal.aborted)
+        throw effectiveSignal.reason
+
+      if (!circuitBreaker.canAttempt(candidate.id)) {
+        skippedCooldownCount++
+        const lastError = circuitBreaker.getLastError(candidate.id)
+        if (!firstCooldownError && lastError)
+          firstCooldownError = { sourceId: candidate.id, error: lastError }
+        return undefined
+      }
+
+      const remainingAtExecution = Math.max(0, deadlineAt - now())
+      if (remainingAtExecution <= 0) {
+        queueTimeoutFired = true
+        throw new ScraperError('queue_timeout', '本地排队超时', { reason: '本地排队超时' })
+      }
+
+      const effectiveRequestBudgetMs = Math.min(flowPolicy.timeout.requestBudgetMs, remainingAtExecution)
+      const requestController = new AbortController()
+      const requestSignal = AbortSignal.any([effectiveSignal, requestController.signal])
+
+      executed = true
+      attemptedCount++
+      attemptStartedAt = now()
+      circuitBreaker.beginAttempt(candidate.id)
+
+      if (!clock && effectiveRequestBudgetMs > 0) {
+        requestTimer = setTimeout(() => {
+          requestTimeoutFired = true
+          requestController.abort(new DOMException('单源请求超时', 'TimeoutError'))
+        }, effectiveRequestBudgetMs)
+      }
+
+      try {
+        if (clock) {
+          return await clock.within(
+            clock.now() + effectiveRequestBudgetMs,
+            requestSignal,
+            budgetedSignal => candidate.run(budgetedSignal, { requestBudgetMs: effectiveRequestBudgetMs }),
+          )
+        }
+        return await candidate.run(requestSignal, { requestBudgetMs: effectiveRequestBudgetMs })
+      }
+      finally {
+        if (requestTimer !== undefined) {
+          clearTimeout(requestTimer)
+          requestTimer = undefined
+        }
+      }
     }
 
     const promise = rateLimiter.schedule(
@@ -144,6 +275,8 @@ export async function runHedgedCandidates<T>(
       executeRun,
       { signal: attemptSignal, priority },
     ).then((value): AttemptOutcome => {
+      if (!executed)
+        return { sourceId: candidate.id, status: 'empty' }
       const elapsed = Math.max(0, now() - attemptStartedAt)
       circuitBreaker.recordSuccess(candidate.id, elapsed)
       if (isAccepted(value, candidate.id))
@@ -152,31 +285,42 @@ export async function runHedgedCandidates<T>(
         return { sourceId: candidate.id, status: 'fallback', value }
       return { sourceId: candidate.id, status: 'empty' }
     }, (error): AttemptOutcome => {
-      // 若是被外部调用方主动 abort，直接向上抛出取消
       if (signal.aborted)
         throw signal.reason
-      // 若是因为胜出方取消了另一路对冲，不计为源失败
-      if (attemptController.signal.aborted && !sourceTimedOut && !deadlineController.signal.aborted)
+
+      if (attemptController.signal.aborted && !queueTimeoutFired && !requestTimeoutFired && !deadlineController.signal.aborted)
         return { sourceId: candidate.id, status: 'empty' }
 
-      const normalizedError = sourceTimedOut
+      /** 未拿到执行槽即超时或被硬超时截断 -> 归类 queue_timeout，严禁计入源熔断 */
+      if (!executed || queueTimeoutFired || isScraperError(error, 'queue_timeout')) {
+        const qtError = isScraperError(error, 'queue_timeout')
+          ? error
+          : new ScraperError('queue_timeout', '本地排队超时', { reason: '本地排队超时' })
+        onCandidateError?.(candidate.id, qtError)
+        return { sourceId: candidate.id, status: 'queue_timeout', error: qtError }
+      }
+
+      const normalizedError = requestTimeoutFired || deadlineController.signal.aborted
         ? new DOMException('请求超时', 'TimeoutError')
         : error
-      circuitBreaker.recordFailure(candidate.id, normalizedError)
+      if (!isAbortError(normalizedError, signal))
+        circuitBreaker.recordFailure(candidate.id, normalizedError)
       onCandidateError?.(candidate.id, normalizedError)
       return { sourceId: candidate.id, status: 'error', error: normalizedError }
     }).finally(() => {
-      if (sourceTimer !== undefined)
-        clearTimeout(sourceTimer)
+      clearQueueTimer()
+      if (requestTimer !== undefined) {
+        clearTimeout(requestTimer)
+        requestTimer = undefined
+      }
     })
 
     return { controller: attemptController, promise }
   }
 
   try {
-    /** 过滤熔断冷却中的候选源（0ms 跳过），同时保留首个冷却错误仅作全源冷却兜底 */
     const eligible: HedgedCandidate<T>[] = []
-    for (const candidate of candidates) {
+    for (const candidate of uncachedCandidates) {
       if (!circuitBreaker.canAttempt(candidate.id)) {
         skippedCooldownCount++
         const lastError = circuitBreaker.getLastError(candidate.id)
@@ -206,20 +350,17 @@ export async function runHedgedCandidates<T>(
           return {
             value: outcome.value,
             sourceId: outcome.sourceId,
-            firstError,
+            firstError: firstError ?? firstQueueError,
             allSkippedCooldown: false,
             timedOut,
+            queueTimedOut,
             elapsedMs: Math.max(0, now() - startedAt),
           }
         }
-        if (outcome.status === 'fallback' && !fallback && outcome.value !== undefined)
-          fallback = { value: outcome.value, sourceId: outcome.sourceId }
-        if (outcome.status === 'error' && !firstError)
-          firstError = { sourceId: outcome.sourceId, error: outcome.error }
+        recordOutcome(outcome)
         continue
       }
 
-      // 等待首源在 hedgeDelayMs 内完成，或到期检查次源是否空闲以发起对冲
       type RaceTag = { tag: 'primary', outcome: AttemptOutcome } | { tag: 'hedge' }
       let hedgeTimer: ReturnType<typeof setTimeout> | undefined
       const hedgeWait = new Promise<RaceTag>((resolve) => {
@@ -238,21 +379,17 @@ export async function runHedgedCandidates<T>(
           return {
             value: outcome.value,
             sourceId: outcome.sourceId,
-            firstError,
+            firstError: firstError ?? firstQueueError,
             allSkippedCooldown: false,
             timedOut,
+            queueTimedOut,
             elapsedMs: Math.max(0, now() - startedAt),
           }
         }
-        if (outcome.status === 'fallback' && !fallback && outcome.value !== undefined)
-          fallback = { value: outcome.value, sourceId: outcome.sourceId }
-        if (outcome.status === 'error' && !firstError)
-          firstError = { sourceId: outcome.sourceId, error: outcome.error }
-        // 首源快速失败/空结果 → 立即进入下一轮执行 nextCandidate（0ms 无等待）
+        recordOutcome(outcome)
         continue
       }
 
-      /** 到达阶梯对冲点：检查剩余预算与次源空闲态，满足则并行补发次源 */
       const remainingAtHedge = deadlineAt - now()
       const shouldLaunchHedge = !combinedSignal.aborted
         && remainingAtHedge >= MIN_HEDGE_REMAINING_MS
@@ -266,20 +403,17 @@ export async function runHedgedCandidates<T>(
           return {
             value: outcome.value,
             sourceId: outcome.sourceId,
-            firstError,
+            firstError: firstError ?? firstQueueError,
             allSkippedCooldown: false,
             timedOut,
+            queueTimedOut,
             elapsedMs: Math.max(0, now() - startedAt),
           }
         }
-        if (outcome.status === 'fallback' && !fallback && outcome.value !== undefined)
-          fallback = { value: outcome.value, sourceId: outcome.sourceId }
-        if (outcome.status === 'error' && !firstError)
-          firstError = { sourceId: outcome.sourceId, error: outcome.error }
+        recordOutcome(outcome)
         continue
       }
 
-      // 消费 nextCandidate 并与 primary 并行竞速
       index++
       const secondaryAttempt = launchCandidate(nextCandidate)
 
@@ -290,44 +424,37 @@ export async function runHedgedCandidates<T>(
       ])
 
       if (firstFinished.outcome.status === 'accepted') {
-        // 胜出方立即取消另一路在途请求
         if (firstFinished.which === 'primary')
           secondaryAttempt.controller.abort()
         else
           primaryAttempt.controller.abort()
-        // 静默吸收被取消路的 promise 避免 unhandledRejection
         void (firstFinished.which === 'primary' ? secondaryAttempt.promise : primaryAttempt.promise).catch(() => {})
         return {
           value: firstFinished.outcome.value,
           sourceId: firstFinished.outcome.sourceId,
-          firstError,
+          firstError: firstError ?? firstQueueError,
           allSkippedCooldown: false,
           timedOut,
+          queueTimedOut,
           elapsedMs: Math.max(0, now() - startedAt),
         }
       }
 
-      if (firstFinished.outcome.status === 'fallback' && !fallback && firstFinished.outcome.value !== undefined)
-        fallback = { value: firstFinished.outcome.value, sourceId: firstFinished.outcome.sourceId }
-      if (firstFinished.outcome.status === 'error' && !firstError)
-        firstError = { sourceId: firstFinished.outcome.sourceId, error: firstFinished.outcome.error }
+      recordOutcome(firstFinished.outcome)
 
-      /** 等待另一路完成 */
       const secondOutcome = await (firstFinished.which === 'primary' ? secondaryAttempt.promise : primaryAttempt.promise)
       if (secondOutcome.status === 'accepted') {
         return {
           value: secondOutcome.value,
           sourceId: secondOutcome.sourceId,
-          firstError,
+          firstError: firstError ?? firstQueueError,
           allSkippedCooldown: false,
           timedOut,
+          queueTimedOut,
           elapsedMs: Math.max(0, now() - startedAt),
         }
       }
-      if (secondOutcome.status === 'fallback' && !fallback && secondOutcome.value !== undefined)
-        fallback = { value: secondOutcome.value, sourceId: secondOutcome.sourceId }
-      if (secondOutcome.status === 'error' && !firstError)
-        firstError = { sourceId: secondOutcome.sourceId, error: secondOutcome.error }
+      recordOutcome(secondOutcome)
     }
 
     if (signal.aborted)
@@ -337,9 +464,10 @@ export async function runHedgedCandidates<T>(
       value: fallback?.value,
       sourceId: fallback?.sourceId,
       fallback,
-      firstError: firstError ?? firstCooldownError,
-      allSkippedCooldown: attemptedCount === 0 && skippedCooldownCount > 0,
+      firstError: firstError ?? firstQueueError ?? firstCooldownError,
+      allSkippedCooldown: attemptedCount === 0 && cacheResolvedCount === 0 && !queueTimedOut && skippedCooldownCount > 0,
       timedOut,
+      queueTimedOut,
       elapsedMs: Math.max(0, now() - startedAt),
     }
   }

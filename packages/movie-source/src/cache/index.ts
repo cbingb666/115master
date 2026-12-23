@@ -10,6 +10,7 @@ export {
   createCachedMovieLookup,
   DEFAULT_MOVIE_CACHE_TTL_MS,
   DEFAULT_MOVIE_NEGATIVE_TTL_MS,
+  lookupMovieCacheEntry,
   withMovieCache,
 } from './middleware.ts'
-export type { WithMovieCacheOptions } from './middleware.ts'
+export type { MovieCacheLookupStatus, WithMovieCacheOptions } from './middleware.ts'

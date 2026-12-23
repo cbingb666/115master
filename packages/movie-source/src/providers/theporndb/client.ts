@@ -1,7 +1,9 @@
+import type { ScraperError } from '../../model/errors.ts'
 import type { MovieSourceResult, MovieTransport } from '../../model/types.ts'
 import type { MovieSourceProvider, ProviderConnectionStatus, ProviderLookupOptions, ProviderLookupQuery } from '../types.ts'
 import { requireMovieCode } from '@115master/movie-code'
 import { THE_PORN_DB_API_ORIGIN, THE_PORN_DB_WEB_ORIGIN } from '../../registry/index.ts'
+import { toProviderHttpError } from '../matching.ts'
 import { parseThePornDBMovie, parseThePornDBMovieByCode, THE_PORN_DB_CATEGORIES, unwrapThePornDBData } from './parser.ts'
 
 const REQUEST_TIMEOUT = 10000
@@ -12,7 +14,10 @@ const REQUEST_ERRORS = {
 }
 
 type RequestError = keyof typeof REQUEST_ERRORS
-type RequestResult = { status: 'ok', payload: unknown } | { status: 'missing' | RequestError }
+type RequestResult
+  = | { status: 'ok', payload: unknown }
+    | { status: 'rate_limited', scraperError: ScraperError }
+    | { status: 'missing' | RequestError }
 
 function isThePornDBUser(payload: unknown): boolean {
   const user = unwrapThePornDBData(payload)
@@ -59,6 +64,8 @@ export function createThePornDBClient(
         return { status: 'unreachable' }
       if (response.status === 401 || response.status === 403)
         return { status: 'unauthorized' }
+      if (response.status === 429)
+        return { status: 'rate_limited', scraperError: toProviderHttpError('ThePornDB', response, { sourceId: 'ThePornDB' }) }
       if (response.status === 404)
         return { status: 'missing' }
       if (!response.ok)
@@ -83,7 +90,7 @@ export function createThePornDBClient(
       return 'invalid'
 
     const result = await request('/auth/user', signal)
-    if (signal.aborted || result.status === 'missing')
+    if (signal.aborted || result.status === 'missing' || result.status === 'rate_limited')
       return 'unreachable'
     if (result.status !== 'ok')
       return result.status
@@ -103,6 +110,8 @@ export function createThePornDBClient(
       signal.throwIfAborted()
       if (result.status === 'missing')
         continue
+      if (result.status === 'rate_limited')
+        throw result.scraperError
       if (result.status !== 'ok')
         throw new ThePornDBError(result.status)
 
@@ -123,6 +132,8 @@ export function createThePornDBClient(
     signal.throwIfAborted()
     if (result.status === 'missing')
       return undefined
+    if (result.status === 'rate_limited')
+      throw result.scraperError
     if (result.status !== 'ok')
       throw new ThePornDBError(result.status)
     return parseThePornDBMovieByCode(result.payload, search, duration)

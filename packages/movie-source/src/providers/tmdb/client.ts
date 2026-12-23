@@ -2,7 +2,9 @@ import type { NfoMovie, UniqueId } from '../../model/nfo.ts'
 import type { MovieSourceResult, MovieTransport, TmdbQuery } from '../../model/types.ts'
 import type { MediaLookupQuery, MovieSourceProvider, ProviderLookupOptions, ProviderLookupQuery } from '../types.ts'
 import { z } from 'zod'
+import { isScraperError } from '../../model/errors.ts'
 import { TMDB_API_ORIGIN, TMDB_IMAGE_ORIGIN, TMDB_WEB_ORIGIN } from '../../registry/index.ts'
+import { toProviderHttpError } from '../matching.ts'
 
 const movieSchema = z.object({
   id: z.number().int().positive(),
@@ -235,7 +237,7 @@ export async function findTmdbMovie(
     if (response.status === 404)
       return undefined
     if (!response.ok || response.redirected)
-      throw new Error('TMDB 未返回可用资料')
+      throw toProviderHttpError('TMDB', response, { sourceId: 'TMDB' })
     return response.json()
   }
 
@@ -323,8 +325,10 @@ export async function findTmdbMovie(
     }
     return undefined
   }
-  catch {
+  catch (error) {
     signal.throwIfAborted()
+    if (isScraperError(error) && (error.code === 'rate_limited' || error.code === 'challenge' || error.code === 'unauthorized'))
+      throw error
     throw new Error('TMDB 查询失败，请稍后重试或检查访问令牌。')
   }
 }

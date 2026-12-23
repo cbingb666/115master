@@ -86,4 +86,19 @@ describe('javBus provider', () => {
     await expect(bus.getInfoByAvNumber('ABC-123', { strict: true, retry: true })).rejects.toSatisfy(error => isScraperError(error, 'ambiguous'))
     expect(transport).toHaveBeenCalledTimes(2)
   })
+
+  it('throws rate_limited ScraperError with clamped retryAt on HTTP 429 + Retry-After', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const transport = vi.fn().mockResolvedValueOnce(
+      new Response('Too Many Requests', { status: 429, headers: { 'Retry-After': '120' } }),
+    )
+    const bus = createJavBusClient({ baseUrl: 'https://bus.example.test', transport, allowRedirect: false })
+
+    await expect(bus.getInfoByAvNumber('ABC-123')).rejects.toSatisfy((error: unknown) => (
+      isScraperError(error, 'rate_limited')
+      && error.httpStatus === 429
+      && error.retryAt === Date.now() + 120_000
+    ))
+  })
 })
