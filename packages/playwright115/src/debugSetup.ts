@@ -1,101 +1,62 @@
+import type { PlaywrightCliDebugConfig, ScriptManagerPaths } from './scriptManagers.ts'
 import { Buffer } from 'node:buffer'
-import { randomUUID } from 'node:crypto'
-import { access, mkdir, open, rename, rm } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { chmod, mkdir, rm } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { MASTER_115_COOKIE_ENV } from './cookieEnv.ts'
-import { extractScriptCat, installScriptCatUserScript, InvalidUserScriptError } from './scriptCat.ts'
+import { closeStrayWelcomeTabs } from './liveInit.ts'
+import {
+  buildPlaywrightCliConfig,
+  DEFAULT_SCRIPT_MANAGER,
+  defaultDebugCacheDir,
+  ExtensionUnavailableError,
+  getScriptManagerAdapter,
+  InvalidScriptManagerError,
+  isBuiltinScriptManager,
+  resolveManagerPaths,
+  sanitizeChildEnv,
+  writeConfigAtomic,
+} from './scriptManagers.ts'
+
+export {
+  buildPlaywrightCliConfig,
+  defaultDebugCacheDir,
+  resolveManagerPaths,
+  sanitizeChildEnv,
+}
+export type { PlaywrightCliDebugConfig, ScriptManagerPaths }
+
+class InvalidDevUserScriptError extends Error {}
 
 export const DEFAULT_DEBUG_PORT = 5247
-export const SCRIPTCAT_DIR_NAME = 'scriptcat-1.5.2'
-
-export interface DebugPaths {
-  cacheDir: string
-  scriptCatDir: string
-  profileDir: string
-  configPath: string
-  initPagePath: string
-}
-
-export interface PlaywrightCliDebugConfig {
-  browser: {
-    browserName: 'chromium'
-    isolated: false
-    userDataDir: string
-    launchOptions: {
-      channel?: 'chromium'
-      executablePath?: string
-      headless: true
-      args: string[]
-    }
-    initPage: string[]
-  }
-}
 
 const help = `pnpm playwright:115-debug:setup [options]
 
+  --manager NAME         脚本管理器名称（默认 ${DEFAULT_SCRIPT_MANAGER}，仅允许 [a-z0-9-]+）
+  --extension-dir PATH   已解包的 MV3 扩展目录（自定义管理器必填，内置 scriptcat 可选覆盖）
+  --scriptcat-dir PATH   --extension-dir 的脚本猫兼容别名（仅 --manager scriptcat 可用）
   --port PORT            Vite dev server 端口（默认 ${DEFAULT_DEBUG_PORT}，需先运行 BRANCH_PORT=<PORT> MONKEY_DEV_NAME=115M-live pnpm dev）
   --cache-dir PATH       调试缓存目录（默认 ~/.cache/115master-playwright/live-debug）
-  --scriptcat-dir PATH   已解包的脚本猫目录（默认自动解包固定版本 1.5.2 到缓存目录）
+  --headed               以有头模式运行本次安装，用于 Tampermonkey 等需人工点按确认的脚本管理器
   --help                 显示帮助
 `
 
-const DEFAULT_INIT_PAGE_PATH = fileURLToPath(new URL('./initLiveCookies.cjs', import.meta.url))
-
-export function defaultDebugCacheDir(env: NodeJS.ProcessEnv = process.env): string {
-  const cacheHome = env.XDG_CACHE_HOME
-  const base = cacheHome && isAbsolute(cacheHome) ? cacheHome : join(homedir(), '.cache')
-  return join(base, '115master-playwright', 'live-debug')
-}
-
 export function resolveDebugPaths(options: {
+  manager?: string
   cacheDir?: string
+  extensionDir?: string
   scriptCatDir?: string
   initPagePath?: string
   env?: NodeJS.ProcessEnv
-} = {}): DebugPaths {
-  const cacheDir = resolve(options.cacheDir ?? defaultDebugCacheDir(options.env))
-  return {
-    cacheDir,
-    scriptCatDir: options.scriptCatDir ? resolve(options.scriptCatDir) : join(cacheDir, SCRIPTCAT_DIR_NAME),
-    profileDir: join(cacheDir, 'profile'),
-    configPath: join(cacheDir, 'cli.config.json'),
-    initPagePath: resolve(options.initPagePath ?? DEFAULT_INIT_PAGE_PATH),
-  }
-}
-
-/** Build the Playwright CLI config JSON (never includes cookies or launchOptions.env secrets). */
-export function buildPlaywrightCliConfig(paths: DebugPaths, executablePath?: string): PlaywrightCliDebugConfig {
-  return {
-    browser: {
-      browserName: 'chromium',
-      isolated: false,
-      userDataDir: paths.profileDir,
-      launchOptions: {
-        ...(executablePath ? { executablePath } : { channel: 'chromium' as const }),
-        headless: true,
-        args: [
-          `--disable-extensions-except=${paths.scriptCatDir}`,
-          `--load-extension=${paths.scriptCatDir}`,
-        ],
-      },
-      initPage: [paths.initPagePath],
-    },
-  }
-}
-
-export function sanitizeChildEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  const {
-    DEBUG: _debug,
-    DEBUG_FILE: _debugFile,
-    PWDEBUG: _pwdebug,
-    [MASTER_115_COOKIE_ENV]: _cookie,
-    ...rest
-  } = env
-  return rest
+} = {}): ScriptManagerPaths {
+  return resolveManagerPaths({
+    manager: options.manager,
+    cacheDir: options.cacheDir,
+    extensionDir: options.extensionDir ?? options.scriptCatDir,
+    initPagePath: options.initPagePath,
+    env: options.env,
+  })
 }
 
 function parsePort(raw?: string): number | undefined {
@@ -107,9 +68,12 @@ function parsePort(raw?: string): number | undefined {
   return Number.isInteger(value) && value >= 1 && value <= 65535 ? value : undefined
 }
 
+function devInstallScriptUrl(port: number): string {
+  return `http://127.0.0.1:${port}/__vite-plugin-monkey.install.user.js`
+}
+
 async function fetchDevInstallScript(port: number, signal: AbortSignal): Promise<Buffer> {
-  const url = `http://127.0.0.1:${port}/__vite-plugin-monkey.install.user.js`
-  const response = await fetch(url, {
+  const response = await fetch(devInstallScriptUrl(port), {
     redirect: 'error',
     signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
   })
@@ -117,66 +81,36 @@ async function fetchDevInstallScript(port: number, signal: AbortSignal): Promise
     throw new Error(`Dev server returned HTTP ${response.status}`)
   const body = Buffer.from(await response.arrayBuffer())
   if (!body.includes('// ==UserScript==') || !body.includes('// ==/UserScript=='))
-    throw new InvalidUserScriptError('Dev installer missing userscript metadata')
+    throw new InvalidDevUserScriptError('Dev installer missing userscript metadata')
   return body
 }
 
-async function ensureExtractedScriptCat(scriptCatDir: string, explicit: boolean, signal: AbortSignal): Promise<void> {
-  if (explicit) {
-    await access(join(scriptCatDir, 'manifest.json'))
-    return
-  }
-  const hasManifest = await access(join(scriptCatDir, 'manifest.json')).then(() => true, () => false)
-  if (hasManifest)
-    return
-
-  const staging = `${scriptCatDir}.${randomUUID()}.tmp`
-  try {
-    await extractScriptCat(staging, signal)
-    await access(join(staging, 'manifest.json'))
-    await rm(scriptCatDir, { recursive: true, force: true })
-    await rename(staging, scriptCatDir)
-  }
-  finally {
-    await rm(staging, { recursive: true, force: true })
-  }
-}
-
-async function writeConfigAtomic(configPath: string, config: PlaywrightCliDebugConfig): Promise<void> {
-  await mkdir(dirname(configPath), { recursive: true, mode: 0o700 })
-  const staging = `${configPath}.${randomUUID()}.tmp`
-  try {
-    const file = await open(staging, 'wx', 0o600)
-    try {
-      await file.writeFile(`${JSON.stringify(config, null, 2)}\n`, 'utf8')
-      await file.sync()
-    }
-    finally {
-      await file.close()
-    }
-    await rename(staging, configPath)
-  }
-  finally {
-    await rm(staging, { force: true })
-  }
-}
-
-async function warmPersistentProfile(paths: DebugPaths, script: Buffer, signal: AbortSignal): Promise<string> {
+async function warmPersistentProfile(options: {
+  paths: ScriptManagerPaths
+  devScript: Buffer
+  installUrl: string
+  headed: boolean
+  signal: AbortSignal
+}): Promise<string> {
+  const { paths, devScript, installUrl, headed, signal } = options
+  const adapter = getScriptManagerAdapter(paths.name)
   const { chromium } = await import('playwright')
   const executablePath = chromium.executablePath()
   await rm(paths.profileDir, { recursive: true, force: true })
   await mkdir(paths.profileDir, { recursive: true, mode: 0o700 })
+  if (process.platform !== 'win32')
+    await chmod(paths.profileDir, 0o700).catch(() => undefined)
 
   const env = sanitizeChildEnv(process.env)
   const profile = await chromium.launchPersistentContext(paths.profileDir, {
     env: Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
     channel: 'chromium',
-    headless: true,
+    headless: !headed,
     acceptDownloads: false,
     args: [
       '--lang=en-US',
-      `--disable-extensions-except=${paths.scriptCatDir}`,
-      `--load-extension=${paths.scriptCatDir}`,
+      `--disable-extensions-except=${paths.extensionDir}`,
+      `--load-extension=${paths.extensionDir}`,
     ],
   })
   const closeProfile = () => {
@@ -191,7 +125,15 @@ async function warmPersistentProfile(paths: DebugPaths, script: Buffer, signal: 
         timeout: 15_000,
       })
     await worker.evaluate(() => true)
-    await installScriptCatUserScript(profile, worker, script, signal)
+    await adapter.installDevScript({
+      context: profile,
+      extension: worker,
+      devScript,
+      installUrl,
+      headed,
+      signal,
+    })
+    await closeStrayWelcomeTabs(profile)
     return executablePath
   }
   finally {
@@ -203,9 +145,12 @@ async function warmPersistentProfile(paths: DebugPaths, script: Buffer, signal: 
 async function run(signal: AbortSignal) {
   const { values } = parseArgs({
     options: {
+      'manager': { type: 'string' },
+      'extension-dir': { type: 'string' },
+      'scriptcat-dir': { type: 'string' },
       'port': { type: 'string' },
       'cache-dir': { type: 'string' },
-      'scriptcat-dir': { type: 'string' },
+      'headed': { type: 'boolean' },
       'help': { type: 'boolean' },
     },
   })
@@ -215,32 +160,68 @@ async function run(signal: AbortSignal) {
   }
 
   const port = parsePort(values.port)
-  if (!port || (values['cache-dir'] !== undefined && !values['cache-dir'].trim())
-    || (values['scriptcat-dir'] !== undefined && !values['scriptcat-dir'].trim())) {
+  const rawExtensionDir = values['extension-dir']?.trim()
+  const rawScriptCatDir = values['scriptcat-dir']?.trim()
+  if (
+    !port
+    || (values['cache-dir'] !== undefined && !values['cache-dir'].trim())
+    || (values['extension-dir'] !== undefined && !rawExtensionDir)
+    || (values['scriptcat-dir'] !== undefined && !rawScriptCatDir)
+    || (rawExtensionDir && rawScriptCatDir)
+  ) {
     return { status: 'invalid_arguments' as const }
   }
 
-  const paths = resolveDebugPaths({
-    cacheDir: values['cache-dir']?.trim(),
-    scriptCatDir: values['scriptcat-dir']?.trim(),
-  })
-  if (paths.scriptCatDir.includes(','))
-    return { status: 'invalid_arguments' as const }
-
-  let failure = 'dev_server_unavailable'
+  let paths: ScriptManagerPaths
   try {
+    paths = resolveManagerPaths({
+      manager: values.manager ?? DEFAULT_SCRIPT_MANAGER,
+      cacheDir: values['cache-dir']?.trim(),
+      extensionDir: rawExtensionDir ?? rawScriptCatDir,
+    })
+  }
+  catch (error) {
+    if (error instanceof InvalidScriptManagerError)
+      return { status: 'invalid_arguments' as const, error: error.message }
+    throw error
+  }
+
+  if (rawScriptCatDir && paths.name !== DEFAULT_SCRIPT_MANAGER)
+    return { status: 'invalid_arguments' as const, error: '--scriptcat-dir is only valid with --manager scriptcat' }
+
+  if (paths.extensionDir.includes(','))
+    return { status: 'invalid_arguments' as const, error: 'Extension directory path must not contain commas' }
+
+  const adapter = getScriptManagerAdapter(paths.name)
+  const explicitExtensionDir = Boolean(rawExtensionDir ?? rawScriptCatDir)
+
+  let failure = 'extension_unavailable'
+  try {
+    failure = 'cache_unavailable'
+    await mkdir(paths.cacheDir, { recursive: true, mode: 0o700 })
+    await mkdir(paths.managerDir, { recursive: true, mode: 0o700 })
+    if (process.platform !== 'win32') {
+      await chmod(paths.cacheDir, 0o700).catch(() => undefined)
+      await chmod(paths.managerDir, 0o700).catch(() => undefined)
+    }
+
+    failure = isBuiltinScriptManager(paths.name) ? 'scriptcat_unavailable' : 'extension_unavailable'
+    await adapter.prepareExtension({ paths, explicitExtensionDir, signal })
+    signal.throwIfAborted()
+
+    failure = 'dev_server_unavailable'
+    const installUrl = devInstallScriptUrl(port)
     const devScript = await fetchDevInstallScript(port, signal)
     signal.throwIfAborted()
 
-    failure = 'cache_unavailable'
-    await mkdir(paths.cacheDir, { recursive: true, mode: 0o700 })
-
-    failure = 'scriptcat_unavailable'
-    await ensureExtractedScriptCat(paths.scriptCatDir, Boolean(values['scriptcat-dir']), signal)
-    signal.throwIfAborted()
-
-    failure = 'scriptcat_setup_failed'
-    const executablePath = await warmPersistentProfile(paths, devScript, signal)
+    failure = 'manager_setup_failed'
+    const executablePath = await warmPersistentProfile({
+      paths,
+      devScript,
+      installUrl,
+      headed: Boolean(values.headed),
+      signal,
+    })
     signal.throwIfAborted()
 
     failure = 'config_unavailable'
@@ -249,18 +230,27 @@ async function run(signal: AbortSignal) {
 
     return {
       status: 'ready' as const,
+      manager: paths.name,
+      kind: adapter.kind,
       port,
       configPath: paths.configPath,
       profileDir: paths.profileDir,
-      scriptCatDir: paths.scriptCatDir,
+      extensionDir: paths.extensionDir,
     }
   }
   catch (error) {
     if (signal.aborted)
       return { status: 'cancelled' as const }
-    if (error instanceof InvalidUserScriptError)
+    if (error instanceof InvalidScriptManagerError)
+      return { status: 'invalid_arguments' as const, error: error.message }
+    if (error instanceof ExtensionUnavailableError)
+      return { status: 'extension_unavailable' as const, error: error.message }
+    if (error instanceof InvalidDevUserScriptError)
       return { status: 'userscript_unavailable' as const }
-    return { status: failure }
+    return {
+      status: failure,
+      ...(error instanceof Error && error.message ? { error: error.message } : {}),
+    }
   }
 }
 

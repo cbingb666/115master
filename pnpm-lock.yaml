@@ -34,6 +34,9 @@ importers:
       '@changesets/cli':
         specifier: ^2.29.8
         version: 2.29.8(@types/node@25.2.2)
+      '@playwright/cli':
+        specifier: ^0.1.27
+        version: 0.1.27
       eslint:
         specifier: ^9.39.2
         version: 9.39.2(jiti@2.7.0)
@@ -795,6 +798,9 @@ importers:
       '@115master/shared':
         specifier: workspace:*
         version: link:../shared
+      '@playwright/cli':
+        specifier: ^0.1.27
+        version: 0.1.27
       fflate:
         specifier: 0.8.2
         version: 0.8.2
@@ -2285,6 +2291,11 @@ packages:
   '@pkgr/core@0.2.9':
     resolution: {integrity: sha512-QNqXyfVS2wm9hweSYD2O7F0G06uurj9kZ96TRQE5Y9hU7+tgdZwIkbAKc5Ocy1HxEY2kuDQa6cQ1WRs/O5LFKA==}
     engines: {node: ^12.20.0 || ^14.18.0 || >=16.0.0}
+
+  '@playwright/cli@0.1.27':
+    resolution: {integrity: sha512-DME+yOl1kdojXje+0sOSUUNaH+/tcRD2mfOCpvS1S0vgRf+UMuq4u8phMCUUNLcfEk/S1e+Ho47S8y4OUgFm5Q==}
+    engines: {node: '>=20'}
+    hasBin: true
 
   '@polka/url@1.0.0-next.29':
     resolution: {integrity: sha512-wwQAWhWSuHaag8c4q/KN/vCoeOJYshAIvMQwD4GpSb3OiZklFfvAgmj0VCBBImRpuF/aFgIRzllXlVX93Jevww==}
@@ -5049,8 +5060,18 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
+  playwright-core@1.67.0-alpha-2026-12-17:
+    resolution: {integrity: sha512-LymChEMSLzy078m76/4pJppfkzZvLmxzh/B0HGxWD/c5sKZgFidW+FWrKTZLhgws1l+83xIWSbbBuKeoZ9bzgA==}
+    engines: {node: '>=20'}
+    hasBin: true
+
   playwright@1.62.0:
     resolution: {integrity: sha512-Z14dG305dgaLu6foB1TXQagFiW8JfSUIUaUuPaKQ6NtBPKF1P/qXcqfh6c6K/icPqdy37JmjbiBXf6JNg6Sylw==}
+    engines: {node: '>=20'}
+    hasBin: true
+
+  playwright@1.67.0-alpha-2026-12-17:
+    resolution: {integrity: sha512-jj00ij7YPDBogv8AoxQwwf88fpXatfeDM/BJ3D7u+9i9/jQzvKJVvdqh7a8O7yQqmS2YpthvQRnwX2NPIKaYng==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -7166,6 +7187,11 @@ snapshots:
 
   '@pkgr/core@0.2.9': {}
 
+  '@playwright/cli@0.1.27':
+    dependencies:
+      playwright: 1.67.0-alpha-2026-12-17
+      playwright-core: 1.67.0-alpha-2026-12-17
+
   '@polka/url@1.0.0-next.29': {}
 
   '@rolldown/binding-android-arm-eabi@1.2.16':
@@ -7702,6 +7728,20 @@ snapshots:
       - msw
       - utf-8-validate
       - vite
+
+  '@vitest/browser-playwright@4.1.12(playwright@1.67.0-alpha-2026-12-17)(vite@8.3.6(@types/node@25.2.2)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.8.2))(vitest@4.1.12)':
+    dependencies:
+      '@vitest/browser': 4.1.12(vite@8.3.6(@types/node@25.2.2)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.8.2))(vitest@4.1.12)
+      '@vitest/mocker': 4.1.12(vite@8.3.6(@types/node@25.2.2)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.8.2))
+      playwright: 1.67.0-alpha-2026-12-17
+      tinyrainbow: 3.1.0
+      vitest: 4.1.12(@types/node@25.2.2)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(happy-dom@20.10.3)(jsdom@29.1.1(@noble/hashes@1.8.0))(vite@8.3.6(@types/node@25.2.2)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.8.2))
+    transitivePeerDependencies:
+      - bufferutil
+      - msw
+      - utf-8-validate
+      - vite
+    optional: true
 
   '@vitest/browser@4.1.12(vite@8.3.6(@types/node@25.2.2)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.8.2))(vitest@4.1.12)':
     dependencies:
@@ -10122,11 +10162,17 @@ snapshots:
 
   playwright-core@1.62.0: {}
 
+  playwright-core@1.67.0-alpha-2026-12-17: {}
+
   playwright@1.62.0:
     dependencies:
       playwright-core: 1.62.0
     optionalDependencies:
       fsevents: 2.3.2
+
+  playwright@1.67.0-alpha-2026-12-17:
+    dependencies:
+      playwright-core: 1.67.0-alpha-2026-12-17
 
   pluralize@8.0.0: {}
 
@@ -10777,7 +10823,7 @@ snapshots:
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@types/node': 25.2.2
-      '@vitest/browser-playwright': 4.1.12(playwright@1.62.0)(vite@8.3.6(@types/node@25.2.2)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.8.2))(vitest@4.1.12)
+      '@vitest/browser-playwright': 4.1.12(playwright@1.67.0-alpha-2026-12-17)(vite@8.3.6(@types/node@25.2.2)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.8.2))(vitest@4.1.12)
       '@vitest/coverage-v8': 4.1.12(@vitest/browser@4.1.12)(vitest@4.1.12)
       '@vitest/ui': 4.1.12(vitest@4.1.12)
       happy-dom: 20.10.3
