@@ -56,9 +56,9 @@ function devServer(branchPort?: string) {
   }
 }
 
-function logBanner(branch: string) {
+function logBanner(branch: string, name: string) {
   console.log(`[monkey-dev] branch : ${branch || '(empty)'}`)
-  console.log(`[monkey-dev] name   : ${devName(branch)}`)
+  console.log(`[monkey-dev] name   : ${name}`)
 }
 
 /**
@@ -66,17 +66,19 @@ function logBanner(branch: string) {
  * 生产构建不调此函数。
  *
  * @param branchPort 可选的手动端口覆盖，来自 env.BRANCH_PORT
+ * @param devScriptName 可选的脚本名覆盖，来自 env.MONKEY_DEV_NAME（跨分支复用持久化调试 profile 时使用）
  */
-export function devConfig(branchPort?: string) {
+export function devConfig(branchPort?: string, devScriptName = process.env.MONKEY_DEV_NAME) {
   const branch = detectBranch()
   const server = devServer(branchPort)
+  const name = devScriptName?.trim() || devName(branch)
 
-  logBanner(branch)
+  logBanner(branch, name)
 
   return {
     server,
     userscript: {
-      name: devName(branch),
+      name,
     },
   }
 }
