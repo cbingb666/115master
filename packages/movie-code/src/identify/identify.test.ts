@@ -675,6 +675,97 @@ describe('glued episode markers and parent directory context', () => {
     })
   })
 
+  it('parses attached episode digits after Chinese season markers without misreading year/quality', () => {
+    expect(parseMediaIdentity('示例剧第三季01.rmvb')).toMatchObject({
+      category: 'tv_episode',
+      title: '示例剧',
+      season: 3,
+      episode: 1,
+    })
+    expect(parseMediaIdentity('示例剧第三季03.rmvb')).toMatchObject({
+      category: 'tv_episode',
+      title: '示例剧',
+      season: 3,
+      episode: 3,
+    })
+    expect(parseMediaIdentity('示例剧第三季01集.mkv')).toMatchObject({
+      category: 'tv_episode',
+      title: '示例剧',
+      season: 3,
+      episode: 1,
+    })
+    const yearAfterSeason = parseMediaIdentity('示例剧第三季2024.mkv')
+    expect(yearAfterSeason).toMatchObject({ season: 3 })
+    expect(yearAfterSeason.episode).toBeUndefined()
+    const qualityAfterSeason = parseMediaIdentity('示例剧第三季1080p.mkv')
+    expect(qualityAfterSeason).toMatchObject({ season: 3, qualityTags: ['1080P'] })
+    expect(qualityAfterSeason.episode).toBeUndefined()
+    const ordinaryWord = parseMediaIdentity('示例剧 第12回合.mp4')
+    expect(ordinaryWord.category).toBe('movie')
+    expect(ordinaryWord.episode).toBeUndefined()
+  })
+
+  it('parses titles starting with digits plus CJK and keeps title years before release year', () => {
+    expect(parseMediaIdentity('12回声.12 Echoes (2009) - 1080p.mkv')).toMatchObject({
+      category: 'movie',
+      title: '12回声',
+      altTitle: '12 Echoes',
+      year: 2009,
+    })
+    expect(parseMediaIdentity('12回声.2009.1080p.mkv')).toMatchObject({
+      category: 'movie',
+      title: '12回声',
+      year: 2009,
+    })
+    expect(parseMediaIdentity('The.Story.of.1984.1998.BluRay.1080p.mkv')).toMatchObject({
+      category: 'movie',
+      title: 'The Story of 1984',
+      year: 1998,
+    })
+    expect(parseMediaIdentity('Studio.Film.2001.2020.1080p.mkv')).toMatchObject({
+      category: 'movie',
+      title: 'Studio Film 2001',
+      year: 2020,
+    })
+    expect(parseMediaIdentity('Sample.Film.1998.1080p.mkv')).toMatchObject({
+      category: 'movie',
+      title: 'Sample Film',
+      year: 1998,
+    })
+  })
+
+  it('strips release-group watermarks with non-ASCII separators while keeping invalid @ filenames rejected', () => {
+    expect(parseMediaIdentity('The.Sample.Files.S04E24.1996.1080p.Blu-ray.x265.10bit.AC3￡cXcY@FRDS.mkv')).toMatchObject({
+      category: 'tv_episode',
+      title: 'The Sample Files',
+      year: 1996,
+      season: 4,
+      episode: 24,
+    })
+    expect(parseMediaIdentity('演示@站点.mp4').category).toBe('unknown')
+    expect(parseMediaIdentity('Demo@Site.mp4').category).toBe('unknown')
+  })
+
+  it('splits Chinese and ASCII titles at the first script boundary without breaking internal English dashes', () => {
+    expect(parseMediaIdentity('示例片：终章（上）.Sample Film - The Final Chapter (2023) - 2160p.Remux.mkv')).toMatchObject({
+      category: 'movie',
+      title: '示例片:终章(上)',
+      altTitle: 'Sample Film - The Final Chapter',
+      year: 2023,
+    })
+    expect(parseMediaIdentity('示例片.Example Film (2023) - 1080p.mkv')).toMatchObject({
+      category: 'movie',
+      title: '示例片',
+      altTitle: 'Example Film',
+      year: 2023,
+    })
+    expect(parseMediaIdentity('Sample Film - The Final Chapter (2023).mkv')).toMatchObject({
+      category: 'movie',
+      title: 'Sample Film - The Final Chapter',
+      year: 2023,
+    })
+  })
+
   it('normalizes single-dash bilingual titles, release-group prefixes, and promotions from altTitle', () => {
     expect(parseMediaIdentity('Пример - Example.2000.1080p.mkv')).toMatchObject({
       category: 'movie',
