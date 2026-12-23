@@ -384,6 +384,9 @@ export interface ForegroundLookupResult {
   record?: MediaRecordRow
   elapsedMs: number
   failureReason?: string
+  allSourcesCooldown?: boolean
+  retryAfterMs?: number
+  onlineCompleted?: boolean
 }
 
 export interface MediaLibraryStore {
@@ -448,6 +451,8 @@ export interface MediaLibraryEngineOptions {
   clock?: LibraryClockPort
   /** 后台每条调度最小间隔（毫秒），默认 50 */
   backgroundTickDelayMs?: number
+  /** 后台最大有界并发槽位数，默认 4 */
+  maxBackgroundConcurrency?: number
   /** 前台 P0/P1 超时上限（毫秒），默认 5000 */
   foregroundTimeoutMs?: number
   /** 单文件瞬态失败阶梯退避表（毫秒），默认 [5m, 30m, 2h, 12h, 24h] */

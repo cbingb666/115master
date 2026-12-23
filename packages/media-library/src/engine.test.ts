@@ -1337,4 +1337,194 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     library.dispose()
     library2.dispose()
   })
+
+  it('skips cooled-down movie category to run anime and jav_code in parallel without HOL or 50ms spin, and advances idle sources while foreground P0 is active', async () => {
+    const srcId = createSourceId('local', 'mixed-flow')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(1_000_000)
+
+    const movieInputs = Array.from({ length: 12 }, (_, i) =>
+      makeVideoInput(`m_${i}`, `Film${i}.2024.mkv`))
+    const animeInput = makeVideoInput('a_1', '[SubsPlease] Sousou no Frieren - 01 [1080p].mkv')
+    const javInput = makeVideoInput('j_1', 'SSIS-001.mp4')
+    const fgMovieInput = makeVideoInput('fg_1', 'ForegroundBlock.2024.mkv')
+
+    const { source } = createMutableSource(srcId, [...movieInputs, animeInput, javInput, fgMovieInput])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    let movieCooldownUntil = clock.now() + 60_000
+    let movieScrapeCalls = 0
+    let activeParallel = 0
+    let maxParallel = 0
+    let resolveAnime!: (outcome: ScrapeOutcome) => void
+    let resolveJav!: (outcome: ScrapeOutcome) => void
+    let resolveFg!: (outcome: ScrapeOutcome) => void
+
+    const scraper: ScraperEngine = {
+      getSourceHealth: () => [
+        { id: 'Douban', state: clock.now() < movieCooldownUntil ? 'open' : 'closed', health: clock.now() < movieCooldownUntil ? 'cooldown' : 'healthy', cooldownUntil: movieCooldownUntil, consecutiveFailures: 3 },
+        { id: 'JustWatch', state: clock.now() < movieCooldownUntil ? 'open' : 'closed', health: clock.now() < movieCooldownUntil ? 'cooldown' : 'healthy', cooldownUntil: movieCooldownUntil, consecutiveFailures: 3 },
+        { id: 'AniList', state: 'closed', health: 'healthy', consecutiveFailures: 0 },
+        { id: 'JavDB', state: 'closed', health: 'healthy', consecutiveFailures: 0 },
+      ],
+      parseNfo: raw => parseNfo(raw, nodeParseXml),
+      dispose: () => {},
+      async scrapeOne({ input, priority }) {
+        if (input.identity.parsed.category === 'movie') {
+          if (priority === 0) {
+            return await new Promise<ScrapeOutcome>((resolve) => {
+              resolveFg = resolve
+            })
+          }
+          movieScrapeCalls += 1
+          return {
+            status: 'failed',
+            failureReason: '全源冷却中',
+            allSourcesCooldown: true,
+            retryAfterMs: 60_000,
+            elapsedMs: 1,
+          }
+        }
+        activeParallel += 1
+        maxParallel = Math.max(maxParallel, activeParallel)
+        try {
+          if (input.identity.parsed.category === 'anime') {
+            return await new Promise<ScrapeOutcome>((resolve) => {
+              resolveAnime = resolve
+            })
+          }
+          return await new Promise<ScrapeOutcome>((resolve) => {
+            resolveJav = resolve
+          })
+        }
+        finally {
+          activeParallel -= 1
+        }
+      },
+    }
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(1, {
+        enabledSources: ['Douban', 'JustWatch', 'AniList', 'JavDB'],
+        categoryOrders: {
+          movie: ['Douban', 'JustWatch'],
+          tv_episode: ['Douban', 'JustWatch'],
+          anime: ['AniList'],
+          jav_code: ['JavDB'],
+        },
+      }),
+      clock,
+      backgroundTickDelayMs: 50,
+      maxBackgroundConcurrency: 4,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+
+    // 1. 电影全源冷却 60s 时，跳过全部 12 条电影（0 次电影 scrapeOne 调用），动画与番号在同一轮立刻并行启动！
+    await clock.advance(10)
+    expect(movieScrapeCalls).toBe(0)
+    expect(maxParallel).toBe(2)
+
+    resolveAnime({
+      status: 'matched',
+      result: makeResult('葬送的芙莉莲', { tmdbId: '209867' }),
+      matchedSource: 'AniList',
+      elapsedMs: 20,
+    })
+    resolveJav({
+      status: 'matched',
+      result: makeResult('SSIS-001', { javCode: 'SSIS-001' }),
+      matchedSource: 'JavDB',
+      elapsedMs: 20,
+    })
+    await clock.advance(20)
+
+    expect((await libStore.getBinding(createFileUid(srcId, 'a_1')))?.status).toBe('matched')
+    expect((await libStore.getBinding(createFileUid(srcId, 'j_1')))?.status).toBe('matched')
+    // 电影全源冷却期间即使推进 5s 也不应以 50ms 间隔空转调用电影刮削
+    await clock.advance(5_000)
+    expect(movieScrapeCalls).toBe(0)
+
+    // 2. 前台 P0 活跃阻塞在电影期间，空闲源（番号）的后台任务依然持续推进
+    movieCooldownUntil = 0
+    const fgPromise = library.requestForeground(createFileUid(srcId, 'fg_1'), 0)
+    await clock.advance(5)
+
+    // 重新将 j_1 标为待重试，在 fg_1 阻塞 3000ms 期间，番号后台应直接启动并完成
+    await library.retryItems([createFileUid(srcId, 'j_1')])
+    await clock.advance(100)
+    expect(resolveJav).toBeDefined()
+    resolveJav({
+      status: 'matched',
+      result: makeResult('SSIS-001-Re', { javCode: 'SSIS-001' }),
+      matchedSource: 'JavDB',
+      elapsedMs: 10,
+    })
+    await clock.advance(20)
+    expect((await libStore.getBinding(createFileUid(srcId, 'j_1')))?.status).toBe('matched')
+
+    resolveFg({
+      status: 'matched',
+      result: makeResult('ForegroundBlock', { tmdbId: '9999' }),
+      matchedSource: 'JustWatch',
+      elapsedMs: 3_000,
+    })
+    await clock.advance(20)
+    const fgResult = await fgPromise
+    expect(fgResult.hit).toBe('scraped')
+
+    library.dispose()
+    expect(clock.activeTimers()).toBe(0)
+  })
+
+  it('uses short 15s-60s backoff for queue_timeout failures instead of 5m+ schedule', async () => {
+    const srcId = createSourceId('local', 'qt-backoff')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(2_000_000)
+
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('q1', 'QueueTimedOut.2024.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    const scraper = createStubScraper(async () => ({
+      status: 'failed',
+      failureReason: '排队等待超时',
+      errorCode: 'queue_timeout',
+      elapsedMs: 3_500,
+    }))
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 5,
+      fileBackoffScheduleMs: [5 * 60_000, 30 * 60_000],
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(20)
+
+    const q1Binding = await libStore.getBinding(createFileUid(srcId, 'q1'))
+    expect(q1Binding?.status).toBe('failed')
+    expect(q1Binding?.retryCount).toBe(1)
+    const delayMs = (q1Binding?.retryNotBeforeMs ?? 0) - clock.now()
+    expect(delayMs).toBeGreaterThanOrEqual(15_000 - 20)
+    expect(delayMs).toBeLessThanOrEqual(60_000)
+
+    library.dispose()
+  })
 })
