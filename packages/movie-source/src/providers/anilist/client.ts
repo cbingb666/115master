@@ -7,7 +7,7 @@ import {
   ANILIST_IMAGE_ORIGIN,
   ANILIST_WEB_ORIGIN,
 } from '../../registry/index.ts'
-import { isYearCompatible, scoreTitleMatch, stripHtmlSummary, toProviderHttpError } from '../matching.ts'
+import { hasSufficientTitleEvidence, isYearCompatible, scoreTitleMatch, stripHtmlSummary, toProviderHttpError } from '../matching.ts'
 import { filterTrustedImageOriginUrl } from '../shared.ts'
 
 const ANILIST_SEARCH_QUERY = `
@@ -106,7 +106,7 @@ function pickBestAnime(
       continue
 
     let score = scoreTitleMatch([item.title.romaji, item.title.english, item.title.native], queryTitles)
-    if (score === 0)
+    if (!hasSufficientTitleEvidence(score, query))
       continue
 
     if (query.year !== undefined && item.startDate?.year === query.year)

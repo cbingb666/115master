@@ -1,6 +1,6 @@
 import type { Actor, NamedItem, NfoMovie } from '../../model/nfo.ts'
 import type { HtmlDocumentParser, MovieSourceResult } from '../../model/types.ts'
-import { parseMovieCode } from '@115master/movie-code'
+import { areMovieCodesEquivalent, parseMovieCode } from '@115master/movie-code'
 import { ScraperError } from '../../model/errors.ts'
 import { DEFAULT_JAV_ORIGINS, JAVDB_AVATAR_ORIGIN } from '../../registry/index.ts'
 import {
@@ -35,7 +35,7 @@ export function parseJavDBSearchDetailUrl(html: string, options: ParseJavDBSearc
       const id = item.querySelector('.video-title strong, .video-title .uid, .uid')?.textContent.trim()
       if (!id)
         throw new ScraperError('ambiguous', '无法确认唯一匹配的影片编号')
-      return parseMovieCode(id) === expectedCode
+      return areMovieCodesEquivalent(parseMovieCode(id), expectedCode)
     })
     if (!matches.length)
       return undefined
@@ -123,7 +123,7 @@ export function parseJavDBHtml(html: string, options: ParseJavDBDetailOptions): 
     const idNodes = headers
       .filter(node => /^(?:識別碼|识别码|番号|番號|ID)[:：]?$/i.test(node.textContent.trim()))
       .map(node => node.parentElement?.querySelector('.value'))
-    if (idNodes.length !== 1 || parseMovieCode(idNodes[0]?.textContent ?? undefined) !== expectedCode)
+    if (idNodes.length !== 1 || !areMovieCodesEquivalent(parseMovieCode(idNodes[0]?.textContent ?? undefined), expectedCode))
       throw new ScraperError('ambiguous', '无法确认唯一匹配的影片编号')
   }
 

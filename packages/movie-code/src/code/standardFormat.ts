@@ -6,6 +6,7 @@ interface Candidate {
   readonly prefix: string
   readonly rawPrefix: string
   readonly serial: string
+  readonly numericPrefix: string
   readonly style: 'compact' | 'separated' | 'spaced'
   readonly index: number
   readonly text: string
@@ -35,7 +36,7 @@ const inputFormats = [
 ] satisfies { style: Candidate['style'], separator: string, prefixMax: number, minDigits: number, numberEnd: string }[]
 const standardRules = inputFormats.map(({ style, separator, prefixMax, minDigits, numberEnd }) => ({
   style,
-  pattern: new RegExp(String.raw`(?:^|[^a-z\d])\d{0,4}(([a-z]{2,${prefixMax}})${separator}(\d{${minDigits},5}))${numberEnd}`, 'gi'),
+  pattern: new RegExp(String.raw`(?:^|[^a-z\d])(\d{0,4})(([a-z]{2,${prefixMax}})${separator}(\d{${minDigits},5}))${numberEnd}`, 'gi'),
 }))
 
 const excludedPrefixes = new Set([
@@ -114,18 +115,23 @@ function isBareIosRandomName(filename: string): boolean {
 function* findCandidates(filename: string): Generator<Candidate> {
   for (const { pattern, style } of standardRules) {
     for (const match of filename.matchAll(pattern)) {
-      const rawPrefix = match[2]
+      const rawPrefix = match[3]!
       const prefix = rawPrefix.toUpperCase()
       if (style === 'compact' && isParenthesizedHandle(match) && !getSeries(prefix))
         continue
-      const index = match.index + match[0].indexOf(match[1])
+      const leadingDigits = match[1] ?? ''
+      /** 显式分隔格式的三位数字前缀常属于番号本身（如 200GANA-1986），紧凑格式仍视为平台编号。 */
+      const numericPrefix = style === 'separated' && leadingDigits.length === 3 ? leadingDigits : ''
+      const fixedText = match[2]!
+      const index = match.index + match[0].indexOf(fixedText) - numericPrefix.length
       yield {
         prefix,
         rawPrefix,
-        serial: match[3],
+        serial: match[4]!,
+        numericPrefix,
         style,
         index,
-        text: match[1],
+        text: `${numericPrefix}${fixedText}`,
         matchedText: match[0],
         before: filename.slice(0, index),
         rest: filename.slice(match.index + match[0].length),
@@ -155,11 +161,11 @@ function isRejectedCandidate(candidate: Candidate): boolean {
     || (series?.compactSerialNormalization !== 'trim-five-digit-padding' && recordingTimestampPattern.test(rest))
 }
 
-function normalizeCandidate({ prefix, serial, style }: Candidate): string {
+function normalizeCandidate({ prefix, serial, style, numericPrefix }: Candidate): string {
   const trimPadding = style === 'compact'
     && serial.length === 5
     && (serial.startsWith('00') || getSeries(prefix)?.compactSerialNormalization === 'trim-five-digit-padding')
-  return `${prefix}-${trimPadding ? serial.replace(/^0+(?=\d{3})/, '') : serial}`
+  return `${numericPrefix}${prefix}-${trimPadding ? serial.replace(/^0+(?=\d{3})/, '') : serial}`
 }
 
 /** 只为已知系列补分隔符，避免任意英文单词或未知全大写尾缀变成编号。 */

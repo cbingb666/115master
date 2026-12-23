@@ -77,7 +77,7 @@ describe('getAvNumber', () => {
     expect(getAvNumber('ABCD-12345')).toBe('ABCD-12345')
     expect(getAvNumber('abc123')).toBe('ABC-123')
     expect(getAvNumber('[ABC-123]')).toBe('ABC-123')
-    expect(getAvNumber('123ABC-123')).toBe('ABC-123')
+    expect(getAvNumber('123ABC-123')).toBe('123ABC-123')
   })
 
   it('带有额外信息的文件名', () => {

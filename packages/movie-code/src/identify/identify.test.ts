@@ -413,3 +413,143 @@ describe('identify', () => {
     }
   })
 })
+
+describe('filename identity parsing regressions', () => {
+  it('strips known site prefixes and decorations while preserving invalid filename guards', () => {
+    expect(parseMediaIdentity('www.98T.la@ The Tudors S01E01 - 1080p.BluRay.REMUX.AVC.TrueHD.5.1-NOGRP.mkv')).toMatchObject({
+      category: 'tv_episode',
+      title: 'The Tudors',
+      season: 1,
+      episode: 1,
+    })
+    expect(parseMediaIdentity('www.98T.la@1 (1).mp4', { parentDirName: 'www.98T.la@一箱情缘 (2024)' })).toMatchObject({
+      category: 'tv_episode',
+      title: '一箱情缘',
+      year: 2024,
+      season: 1,
+      episode: 1,
+    })
+    expect(parseMediaIdentity('www.98T.la@1991_情事.mkv')).toMatchObject({
+      category: 'movie',
+      title: '情事',
+      year: 1991,
+    })
+    expect(parseMediaIdentity('Portrait.of.a.Beauty.2008.1080p.BluRay.x264.DTS-10012@MKVHome.mkv')).toMatchObject({
+      category: 'movie',
+      title: 'Portrait of a Beauty',
+      year: 2008,
+    })
+    expect(parseMediaIdentity('演示@站点.mp4').category).toBe('unknown')
+    expect(parseMediaIdentity('www.98T.la@演示@站点.mp4').category).toBe('unknown')
+    expect(parseMediaIdentity('www.98T.la@share_db86f06fdfbf31573ca6828ac0716d22').category).toBe('unknown')
+    expect(parseMediaIdentity('剪辑.mp4').category).toBe('unknown')
+    expect(parseMediaIdentity('www.98T.la@莫妮卡贝鲁奇床戏大合集-意大利国宝级女星iris2.mp4').category).toBe('unknown')
+    expect(tmdbQuery('演示@站点.mp4')).toBeUndefined()
+    expect(tmdbQuery('www.98T.la@1 (1).mp4', [], { parentDirNames: ['www.98T.la@一箱情缘 (2024)'] })).toEqual({
+      title: '一箱情缘',
+      year: '2024',
+      mediaType: 'tv',
+      season: 1,
+      episode: 1,
+    })
+  })
+
+  it('keeps CHS/CHT as subtitle tags rather than anime signals', () => {
+    expect(parseMediaIdentity('Fanta.G.Spot.2022.EP01.HD1080P.X264.AAC.Korean.CHS.BDYS.mp4')).toMatchObject({
+      category: 'tv_episode',
+      title: 'Fanta G Spot',
+      year: 2022,
+      season: 1,
+      episode: 1,
+    })
+    for (const subtitleTag of ['CHS', 'CHT']) {
+      expect(parseMediaIdentity(`五感图.${subtitleTag}.1080p.mp4`), subtitleTag).toMatchObject({
+        category: 'movie',
+        title: '五感图',
+      })
+    }
+    expect(parseMediaIdentity('[SubsPlease] Frieren - 01 (1080p) [CHT].mkv')).toMatchObject({
+      category: 'anime',
+      title: 'Frieren',
+      episode: 1,
+    })
+  })
+
+  it('extracts fan-sub group, title, and default season from bracketed anime filenames', () => {
+    expect(parseMediaIdentity('[Comicat][Kuzu no Honkai][BDRIP][01][GB][720P][x264_AAC].mp4')).toMatchObject({
+      category: 'anime',
+      title: 'Kuzu no Honkai',
+      season: 1,
+      episode: 1,
+    })
+    expect(parseMediaIdentity('[SomeGroup][Generic Title][02][BDRIP][1080p].mkv')).toMatchObject({
+      category: 'anime',
+      title: 'Generic Title',
+      season: 1,
+      episode: 2,
+    })
+  })
+
+  it('normalizes bilingual titles, release-group prefixes, dashes, and year suffixes', () => {
+    expect(parseMediaIdentity('3D肉蒲团之极乐宝鉴.3-D Sex and Zen Extreme Ecstasy (2011) - 1080p.Blu-ray Remux.H.264.DTS-HD 5.1.ts')).toMatchObject({
+      category: 'movie',
+      title: '3D肉蒲团之极乐宝鉴',
+      altTitle: '3-D Sex and Zen Extreme Ecstasy',
+      year: 2011,
+    })
+    const releaseGroupTitle = parseMediaIdentity('47BT.纯真时代.2015.BluRay.1080p.10Bit.HEVC.DDP5.1.mkv')
+    expect(releaseGroupTitle).toMatchObject({
+      category: 'movie',
+      title: '纯真时代',
+      year: 2015,
+    })
+    expect(releaseGroupTitle.altTitle).toBeUndefined()
+    expect(parseMediaIdentity('Малена--Malèna.2000.драма.США.MPEG4-AVC.BluRay-Remux 1080p.RUS.ITA.mkv')).toMatchObject({
+      category: 'movie',
+      title: 'Malèna',
+      altTitle: 'Малена',
+      year: 2000,
+    })
+    expect(parseMediaIdentity('外出2005.mp4')).toMatchObject({
+      category: 'movie',
+      title: '外出',
+      year: 2005,
+    })
+    expect(parseMediaIdentity('www.98T.la@1997_泰坦尼克号.mkv')).toMatchObject({
+      category: 'movie',
+      title: '泰坦尼克号',
+      year: 1997,
+    })
+    expect(tmdbQuery('外出2005.mp4')).toEqual({ title: '外出', year: '2005' })
+    expect(tmdbQuery('47BT.纯真时代.2015.BluRay.1080p.10Bit.HEVC.DDP5.1.mkv')).toEqual({ title: '纯真时代', year: '2015' })
+  })
+
+  it('parses numeric-prefixed codes and matches short source records equivalently', () => {
+    expect(parseMovieCode('200GANA-1986')).toBe('200GANA-1986')
+    expect(parseMovieCode('200 GANA 1986')).toBe('200GANA-1986')
+    expect(parseMovieCode('261ARA-340')).toBe('261ARA-340')
+    expect(parseMovieCode('200GANA1986')).toBe('GANA-1986')
+    expect(identifyMedia({ filename: 'jpsao.com-200GANA-1986.mp4' }, { mode: 'strict' })).toMatchObject({
+      code: '200GANA-1986',
+      parsed: { category: 'jav_code', javCode: '200GANA-1986' },
+    })
+
+    const shortCandidate = [{ id: 'short', scene: { duration: 1200 }, codes: ['GANA-1986'], titles: [], fingerprintDurations: [] }]
+    expect(matchMovieCode('200GANA-1986', shortCandidate)?.id).toBe('short')
+    expect(matchMovieCode('GANA-1986', [
+      { id: 'full', scene: {}, codes: ['200GANA-1986'], titles: [], fingerprintDurations: [] },
+    ])?.id).toBe('full')
+    expect(matchMovieCode('200GANA-1986', [
+      { id: 'other-prefix', scene: {}, codes: ['261GANA-1986'], titles: [], fingerprintDurations: [] },
+    ])).toBeUndefined()
+    expect(matchMovieCode('200GANA-1986', [
+      { id: 'title-full', scene: {}, codes: [], titles: ['Title 200GANA-1986'], fingerprintDurations: [] },
+    ])?.id).toBe('title-full')
+    expect(matchMovieCode('200GANA-1986', [
+      { id: 'title-short', scene: {}, codes: [], titles: ['Title GANA-1986'], fingerprintDurations: [] },
+    ])?.id).toBe('title-short')
+    expect(matchMovieCode('GANA-1986', [
+      { id: 'title-prefixed', scene: {}, codes: [], titles: ['261GANA-1986'], fingerprintDurations: [] },
+    ])?.id).toBe('title-prefixed')
+  })
+})

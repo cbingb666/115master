@@ -1,6 +1,6 @@
 import type { Actor, NamedItem, NfoDocument, NfoMovie, NfoStream, Rating, UniqueId } from '../model/nfo.ts'
 import type { XmlDocumentParser } from '../model/types.ts'
-import { identifyMedia, parseMovieCode } from '@115master/movie-code'
+import { areMovieCodesEquivalent, identifyMedia, parseMovieCode } from '@115master/movie-code'
 import { ScraperError } from '../model/errors.ts'
 import { parseActorSex, parseProductionDate } from '../model/nfo.ts'
 
@@ -223,7 +223,7 @@ export function parseStrictNfoBytes(
   }
 
   const code = identifyMedia({ filename }).code
-  if (code && ids.has('jav') && parseMovieCode(ids.get('jav')) !== code)
+  if (code && ids.has('jav') && !areMovieCodesEquivalent(parseMovieCode(ids.get('jav')), code))
     throw new ScraperError('ambiguous')
 
   const episode = filename.match(/S(\d+)E(\d+)/i)

@@ -3,6 +3,7 @@ import { extractSpecialNumber, findSpecialNumbers } from './specialFormats.ts'
 import { extractStandardNumber, findStandardNumbers } from './standardFormat.ts'
 import { isDatedSceneRelease, isEnglishSceneTitle, isNamedWesternSceneRelease } from './westernScene.ts'
 
+export { areMovieCodesEquivalent, normalizeMovieCodeKey } from './normalize.ts'
 export { getSeries } from './seriesDictionary.ts'
 export type { MovieCodeSeries } from './seriesDictionary.ts'
 
