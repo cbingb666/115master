@@ -8,6 +8,7 @@ export type MovieSourceId
     | 'JavBus'
     | 'Douban'
     | 'JustWatch'
+    | 'Cinemeta'
     | 'IMDb'
     | 'TVmaze'
     | 'Bangumi'

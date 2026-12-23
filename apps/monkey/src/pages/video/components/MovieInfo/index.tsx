@@ -137,7 +137,7 @@ export default defineComponent({
         return getRefererLoader(referer)
       return activeLabel.value === 'TMDB' ? tmdbImages : undefined
     })
-    const MEDIA_POSTER_SOURCES = new Set(['TMDB', 'Douban', 'JustWatch', 'IMDb', 'TVmaze', 'Bangumi', 'AniList'])
+    const MEDIA_POSTER_SOURCES = new Set(['TMDB', 'Douban', 'JustWatch', 'Cinemeta', 'IMDb', 'TVmaze', 'Bangumi', 'AniList'])
     const previews = computed(() => {
       const art = activeNfo.value?.movie.art
       const includePoster = Boolean(art?.poster && activeLabel.value && MEDIA_POSTER_SOURCES.has(activeLabel.value))

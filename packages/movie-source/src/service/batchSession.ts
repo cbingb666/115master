@@ -51,6 +51,7 @@ export const DEFAULT_BATCH_MEMORY_NEGATIVE_TTL_MS = 5 * 60 * 1000
 const KEY_FREE_MEDIA_SOURCES = new Set<MovieSourceId>([
   'Douban',
   'JustWatch',
+  'Cinemeta',
   'IMDb',
   'TVmaze',
   'Bangumi',
@@ -355,6 +356,10 @@ export function createMovieBatchSession<
         }
         else if (source.id === 'JustWatch') {
           const client = createMovieSourceClient('JustWatch', {}, transport, cacheOptions)
+          data = await client.lookup({ media: query }, { signal: ctx.signal, strict: true, retry: ctx.retry })
+        }
+        else if (source.id === 'Cinemeta') {
+          const client = createMovieSourceClient('Cinemeta', {}, transport, cacheOptions)
           data = await client.lookup({ media: query }, { signal: ctx.signal, strict: true, retry: ctx.retry })
         }
         else if (source.id === 'Bangumi') {

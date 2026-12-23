@@ -39,6 +39,10 @@ export const JUSTWATCH_API_ORIGIN = 'https://apis.justwatch.com'
 export const JUSTWATCH_WEB_ORIGIN = 'https://www.justwatch.com'
 export const JUSTWATCH_IMAGE_ORIGIN = 'https://images.justwatch.com'
 
+export const CINEMETA_API_ORIGIN = 'https://v3-cinemeta.strem.io'
+export const CINEMETA_WEB_ORIGIN = 'https://www.stremio.com'
+export const CINEMETA_IMAGE_ORIGIN = 'https://images.metahub.space'
+
 export const IMDB_SUGGEST_ORIGIN = 'https://v3.sg.media-imdb.com'
 export const IMDB_WEB_ORIGIN = 'https://www.imdb.com'
 export const IMDB_IMAGE_ORIGINS = Object.freeze([
@@ -88,8 +92,8 @@ export const MEDIA_CATEGORY_LABELS: Readonly<Record<ScrapableMediaCategory, stri
  * 每组包含该分类适用的全部来源（含默认关闭的需密钥源），顺位即实际调度执行契约。
  */
 export const DEFAULT_CATEGORY_SOURCE_ORDERS: Readonly<Record<ScrapableMediaCategory, readonly MovieSourceId[]>> = Object.freeze({
-  movie: Object.freeze(['Douban', 'IMDb', 'Bangumi', 'JustWatch', 'TMDB'] as const),
-  tv_episode: Object.freeze(['Douban', 'IMDb', 'TVmaze', 'Bangumi', 'JustWatch', 'TMDB'] as const),
+  movie: Object.freeze(['Douban', 'Cinemeta', 'IMDb', 'Bangumi', 'JustWatch', 'TMDB'] as const),
+  tv_episode: Object.freeze(['Douban', 'Cinemeta', 'IMDb', 'TVmaze', 'Bangumi', 'JustWatch', 'TMDB'] as const),
   anime: Object.freeze(['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb', 'TMDB'] as const),
   jav_code: Object.freeze(['JavDB', 'JavBus', 'StashDB', 'ThePornDB'] as const),
 })
@@ -185,6 +189,20 @@ export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object
     authType: 'none',
     eagerInPlayer: false,
     defaultEnabledInGallery: true,
+    tripOnHttpStatuses: STRICT_TRIP_HTTP_STATUSES,
+  }),
+  Object.freeze({
+    id: 'Cinemeta',
+    name: 'Cinemeta',
+    description: '欧美电影与剧集免密钥主力，含简介、评分与分集',
+    recommended: true,
+    categories: Object.freeze(['movie', 'tv_episode'] as const),
+    defaultOrigin: CINEMETA_API_ORIGIN,
+    capabilities: Object.freeze(['mediaQuery', 'titleYear', 'tv'] as const),
+    authType: 'none',
+    eagerInPlayer: false,
+    defaultEnabledInGallery: true,
+    backgroundMinIntervalMs: 500,
     tripOnHttpStatuses: STRICT_TRIP_HTTP_STATUSES,
   }),
   Object.freeze({
@@ -537,6 +555,8 @@ export function resolveSourceImageOrigins(id: MovieSourceId, origin: string): st
       return [...DOUBAN_IMAGE_ORIGINS]
     case 'JustWatch':
       return [JUSTWATCH_IMAGE_ORIGIN]
+    case 'Cinemeta':
+      return [CINEMETA_IMAGE_ORIGIN]
     case 'IMDb':
       return [...IMDB_IMAGE_ORIGINS]
     case 'TVmaze':

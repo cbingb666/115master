@@ -338,7 +338,7 @@ async function verifyPreviewMedia(page, origin, capture) {
     await movie.getByRole('img', { name }).evaluate(image => image.decode())
   assert.deepEqual(
     await movie.getByRole('tab').allTextContents(),
-    ['NFO', 'Douban', 'IMDb', 'Bangumi', 'JustWatch'],
+    ['NFO', 'Douban', 'Cinemeta', 'IMDb', 'Bangumi', 'JustWatch'],
     '无番号常规电影在播放页应展示 NFO 与四分类电影免 Key 源（默认聚焦 NFO 且不预发外网请求）',
   )
   await movie.locator('[data-app-movie-info-scroll]').focus()
@@ -502,10 +502,10 @@ async function verifyPreferences(page, origin, capture) {
   const resetOrderBtn = order.getByRole('button', { name: '恢复全部默认排序', exact: true })
 
   await handle('电影', '豆瓣').waitFor()
-  assert.equal(await order.getByRole('listitem').count(), 4, '电影组默认应展示 4 项已启用在线来源')
+  assert.equal(await order.getByRole('listitem').count(), 5, '电影组默认应展示 5 项已启用在线来源')
   assert.equal(await resetOrderBtn.isDisabled(), true, '四组均为默认顺序时「恢复全部默认排序」应禁用')
   assert.match(await order.getByRole('listitem').first().textContent() ?? '', /豆瓣.*推荐首选/)
-  for (const site of ['豆瓣', 'JustWatch', 'IMDb', 'Bangumi'])
+  for (const site of ['豆瓣', 'Cinemeta', 'JustWatch', 'IMDb', 'Bangumi'])
     assert.equal(await toggle(site).isChecked(), true, `${site} 应默认开启`)
 
   // 切到动画组验证 Bangumi 第 1 位带「推荐首选」，AniList 带「跳过纯中文」
@@ -520,7 +520,7 @@ async function verifyPreferences(page, origin, capture) {
   await originInput.fill('https://draft.example.test')
   await handle('电影', '豆瓣').scrollIntoViewIfNeeded()
   const first = await handle('电影', '豆瓣').boundingBox()
-  const second = await handle('电影', 'JustWatch').boundingBox()
+  const second = await handle('电影', 'Cinemeta').boundingBox()
   const x = first.x + first.width / 2
   await page.mouse.move(x, first.y + first.height / 2)
   await page.mouse.down()
@@ -528,7 +528,7 @@ async function verifyPreferences(page, origin, capture) {
   await capture?.('gallery-sorting')
   await page.mouse.up()
   const itemAt = (index, name) => order.getByRole('listitem').nth(index).getByText(name, { exact: true }).waitFor()
-  await itemAt(0, 'JustWatch')
+  await itemAt(0, 'Cinemeta')
   await itemAt(1, '豆瓣')
   assert.equal(await resetOrderBtn.isEnabled(), true, '调序后「恢复全部默认排序」应启用')
   assert.doesNotMatch(await order.getByRole('listitem').first().textContent() ?? '', /推荐首选/, '首选移离第 1 位后应隐藏推荐首选徽章')
@@ -538,7 +538,7 @@ async function verifyPreferences(page, origin, capture) {
   await page.reload()
   await page.getByRole('button', { name: '偏好设置', exact: true }).click()
   await settings.getByRole('button', { name: '影片外部源', exact: true }).click()
-  await itemAt(0, 'JustWatch')
+  await itemAt(0, 'Cinemeta')
   await handle('电影', '豆瓣').press('Alt+ArrowUp')
   await itemAt(0, '豆瓣')
   assert.equal(await resetOrderBtn.isDisabled(), true, '移回默认顺序后「恢复全部默认排序」应重新禁用')

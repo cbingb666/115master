@@ -3,6 +3,7 @@ import type { HtmlDocumentParser, MovieSourceId, MovieTransport } from '../model
 import type { OriginChallengeGuard } from '../orchestrator/challengeGuard.ts'
 import type { AniListClientOptions } from '../providers/anilist/client.ts'
 import type { BangumiClientOptions } from '../providers/bangumi/client.ts'
+import type { CinemetaClientOptions } from '../providers/cinemeta/client.ts'
 import type { DoubanClientOptions } from '../providers/douban/client.ts'
 import type { ImdbClientOptions } from '../providers/imdb/client.ts'
 import type { JustWatchClientOptions } from '../providers/justwatch/client.ts'
@@ -12,6 +13,7 @@ import type { ThePornDBConfig } from './config.ts'
 import { withMovieCache } from '../cache/middleware.ts'
 import { createAniListClient } from '../providers/anilist/client.ts'
 import { createBangumiClient } from '../providers/bangumi/client.ts'
+import { createCinemetaClient } from '../providers/cinemeta/client.ts'
 import { createDoubanClient } from '../providers/douban/client.ts'
 import { createImdbClient } from '../providers/imdb/client.ts'
 import { createJavBusClient } from '../providers/javbus/client.ts'
@@ -44,6 +46,7 @@ export interface TmdbProviderConfig {
 
 export type DoubanProviderConfig = Omit<DoubanClientOptions, 'transport'>
 export type JustWatchProviderConfig = Omit<JustWatchClientOptions, 'transport'>
+export type CinemetaProviderConfig = Omit<CinemetaClientOptions, 'transport'>
 export type BangumiProviderConfig = Omit<BangumiClientOptions, 'transport'>
 export type ImdbProviderConfig = Omit<ImdbClientOptions, 'transport'>
 export type TvMazeProviderConfig = Omit<TvMazeClientOptions, 'transport'>
@@ -54,6 +57,7 @@ export interface MovieSourceClientConfigMap {
   JavDB: JavDBProviderConfig
   Douban: DoubanProviderConfig
   JustWatch: JustWatchProviderConfig
+  Cinemeta: CinemetaProviderConfig
   IMDb: ImdbProviderConfig
   TVmaze: TvMazeProviderConfig
   Bangumi: BangumiProviderConfig
@@ -68,6 +72,7 @@ export interface MovieSourceClientMap {
   JavDB: ReturnType<typeof createJavDBClient>
   Douban: ReturnType<typeof createDoubanClient>
   JustWatch: ReturnType<typeof createJustWatchClient>
+  Cinemeta: ReturnType<typeof createCinemetaClient>
   IMDb: ReturnType<typeof createImdbClient>
   TVmaze: ReturnType<typeof createTvMazeClient>
   Bangumi: ReturnType<typeof createBangumiClient>
@@ -125,6 +130,10 @@ export function createMovieSourceClient<Id extends MovieSourceId>(
         ...options,
         transport,
       })
+      break
+    }
+    case 'Cinemeta': {
+      client = createCinemetaClient({ transport })
       break
     }
     case 'IMDb': {
