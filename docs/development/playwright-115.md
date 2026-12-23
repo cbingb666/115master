@@ -71,8 +71,8 @@ pnpm playwright:115-debug:setup --manager tampermonkey --extension-dir /path/to/
 保持 `BRANCH_PORT=5247 MONKEY_DEV_NAME=115M-live pnpm dev` 运行后，在任意终端或 Agent 环境中直接调用统一的 `pnpm playwright:115-debug` 命令（无需安装外部全局 CLI 或手动传递配置文件）：
 
 ```bash
-# 查看已配置的脚本管理器列表（JSON 输出）
-pnpm playwright:115-debug --list-managers
+# 查看已配置的脚本管理器列表（JSON 输出；通过管道解析 JSON 时建议加 --silent 去掉 pnpm 横幅）
+pnpm --silent playwright:115-debug --list-managers
 
 # 使用默认管理器（scriptcat，可通过 MASTER_115_DEBUG_MANAGER 环境变量覆盖默认选择）
 pnpm playwright:115-debug open 'https://115.com/web/lixian/master/#/drive'
@@ -85,6 +85,9 @@ pnpm playwright:115-debug close
 pnpm playwright:115-debug --manager tampermonkey open 'https://115.com/web/lixian/master/#/drive'
 pnpm playwright:115-debug --manager tampermonkey snapshot
 pnpm playwright:115-debug --manager tampermonkey close
+
+# 调试结束后清理本地 .playwright-cli/ 页面快照与控制台日志产物
+pnpm clean:artifacts
 ```
 
 - **跨工作树自动同步 `initPage`**：每次 `open` 前会自动将对应管理器的 `cli.config.json` 中 `browser.initPage` 同步到当前仓库/工作树的 `packages/playwright115/src/initLiveCookies.cjs`，避免旧工作树删除后失效。
@@ -95,5 +98,5 @@ pnpm playwright:115-debug --manager tampermonkey close
 ### 安全约束
 
 - Cookie 仅保存在仓库外的 `~/.config/115master/live-cookie.env`（`0600`），严禁写入仓库、添加 `VITE_` 前缀或注入 Vite 客户端模块 / 页面 UI。
-- `pnpm playwright:115-debug` 内置拦截并拒绝 `cookie-set`、`cookie-list`、`cookie-get` 与 `tracing-start`，防止真实账号 Cookie 或 trace 被回显或落盘。
-- 调试网络时勿对携带 Cookie 的请求导出 `request-headers` 或保存含真实账号信息的截图/快照到公共目录。
+- `pnpm playwright:115-debug` 内置拦截并拒绝 `cookie-set`、`cookie-list`、`cookie-get`、`state-save`、`request-headers`、`request` 与 `tracing-start`，防止真实账号 `HttpOnly` Cookie、原始 `Cookie` 请求头或 trace 被回显或落盘。
+- 调试结束后运行 `pnpm clean:artifacts` 清理仓库下生成的 `.playwright-cli/` 快照与日志产物，避免将含真实账号信息的截图/快照留存或提交到仓库。

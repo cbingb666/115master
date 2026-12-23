@@ -5,7 +5,6 @@ import { access } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { sanitizeChildEnv } from './debugSetup.ts'
 import {
   DEFAULT_SCRIPT_MANAGER,
   defaultDebugCacheDir,
@@ -14,6 +13,7 @@ import {
   MASTER_115_DEBUG_MANAGER_ENV,
   resolveManagerPaths,
   resolveScriptManagerName,
+  sanitizeChildEnv,
   syncConfigInitPage,
 } from './scriptManagers.ts'
 
@@ -21,6 +21,9 @@ export const BLOCKED_LIVE_DEBUG_COMMANDS = new Set([
   'cookie-set',
   'cookie-list',
   'cookie-get',
+  'state-save',
+  'request-headers',
+  'request',
   'tracing-start',
 ])
 
@@ -56,7 +59,7 @@ Examples:
   pnpm playwright:115-debug requests
   pnpm playwright:115-debug close
 
-安全限制：禁止执行 cookie-set、cookie-list、cookie-get 与 tracing-start。
+安全限制：禁止执行 cookie-set、cookie-list、cookie-get、state-save、request-headers、request 与 tracing-start。
 `
 
 export interface ParsedDebugCliArgs {
@@ -67,6 +70,7 @@ export interface ParsedDebugCliArgs {
   subcommand?: string
   hasExplicitSession: boolean
   hasExplicitConfig: boolean
+  hasHelpFlag: boolean
 }
 
 export interface DebugCliInvocation {
@@ -101,9 +105,11 @@ function inspectForwardedArgs(args: readonly string[], env: NodeJS.ProcessEnv): 
   subcommand?: string
   hasExplicitSession: boolean
   hasExplicitConfig: boolean
+  hasHelpFlag: boolean
 } {
   let hasExplicitSession = Boolean(env.PLAYWRIGHT_CLI_SESSION?.trim())
   let hasExplicitConfig = false
+  let hasHelpFlag = false
   let subcommand: string | undefined
   let afterDoubleDash = false
 
@@ -115,6 +121,10 @@ function inspectForwardedArgs(args: readonly string[], env: NodeJS.ProcessEnv): 
     }
 
     if (!afterDoubleDash && arg.startsWith('-')) {
+      if (arg === '--help' || arg === '-h') {
+        hasHelpFlag = true
+        continue
+      }
       if (arg === '-s' || arg === '--session') {
         hasExplicitSession = true
         i++
@@ -144,10 +154,10 @@ function inspectForwardedArgs(args: readonly string[], env: NodeJS.ProcessEnv): 
       subcommand = arg.toLowerCase()
   }
 
-  return { subcommand, hasExplicitSession, hasExplicitConfig }
+  return { subcommand, hasExplicitSession, hasExplicitConfig, hasHelpFlag }
 }
 
-/** Parse wrapper flags (`--manager`, `--cache-dir`, `--list-managers`) and validate forwarded playwright-cli args. */
+/** Parse wrapper flags (`--manager`, `--cache-dir`, `--list-managers`) before the subcommand and validate forwarded playwright-cli args. */
 export function parseDebugCliArgs(
   argv: readonly string[],
   env: NodeJS.ProcessEnv = process.env,
@@ -162,8 +172,6 @@ export function parseDebugCliArgs(
     const arg = argv[i]!
     if (!stopWrapperFlags && arg === '--') {
       stopWrapperFlags = true
-      if (forwardedArgs.length > 0)
-        forwardedArgs.push(arg)
       continue
     }
 
@@ -200,16 +208,23 @@ export function parseDebugCliArgs(
         cacheDir = value
         continue
       }
-      if ((arg === '--help' || arg === '-h') && forwardedArgs.length === 0 && !listManagers) {
-        return {
-          mode: 'help',
-          manager: DEFAULT_SCRIPT_MANAGER,
-          cacheDir,
-          forwardedArgs: [],
-          hasExplicitSession: false,
-          hasExplicitConfig: false,
+      if (arg === '--help' || arg === '-h') {
+        if (i === argv.length - 1 && !listManagers) {
+          return {
+            mode: 'help',
+            manager: DEFAULT_SCRIPT_MANAGER,
+            cacheDir,
+            forwardedArgs: [],
+            hasExplicitSession: false,
+            hasExplicitConfig: false,
+            hasHelpFlag: true,
+          }
         }
+        stopWrapperFlags = true
+        forwardedArgs.push(arg)
+        continue
       }
+      stopWrapperFlags = true
     }
 
     forwardedArgs.push(arg)
@@ -225,6 +240,7 @@ export function parseDebugCliArgs(
       forwardedArgs: [],
       hasExplicitSession: false,
       hasExplicitConfig: false,
+      hasHelpFlag: false,
     }
   }
 
@@ -246,10 +262,11 @@ export function parseDebugCliArgs(
       forwardedArgs: [],
       hasExplicitSession: false,
       hasExplicitConfig: false,
+      hasHelpFlag: false,
     }
   }
 
-  const { subcommand, hasExplicitSession, hasExplicitConfig } = inspectForwardedArgs(forwardedArgs, env)
+  const { subcommand, hasExplicitSession, hasExplicitConfig, hasHelpFlag } = inspectForwardedArgs(forwardedArgs, env)
   if (subcommand && BLOCKED_LIVE_DEBUG_COMMANDS.has(subcommand)) {
     throw new DebugCliError(
       'BLOCKED_COMMAND',
@@ -265,6 +282,7 @@ export function parseDebugCliArgs(
     subcommand,
     hasExplicitSession,
     hasExplicitConfig,
+    hasHelpFlag,
   }
 }
 
@@ -289,7 +307,7 @@ export function buildPlaywrightCliInvocation(
     args.push(`-s=${defaultSessionName(parsed.manager)}`)
   args.push(...parsed.forwardedArgs)
 
-  const shouldSyncConfig = parsed.subcommand === 'open' && !parsed.hasExplicitConfig
+  const shouldSyncConfig = parsed.subcommand === 'open' && !parsed.hasExplicitConfig && !parsed.hasHelpFlag
   if (shouldSyncConfig)
     args.push('--config', paths.configPath)
 

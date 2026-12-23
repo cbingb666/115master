@@ -89,12 +89,98 @@ describe('debugCli', () => {
     expect(withEnvSession.args).toEqual(['snapshot'])
   })
 
-  it('rejects cookie-set, cookie-list, cookie-get, and tracing-start even after flags', () => {
+  it('rejects cookie, state-save, request-headers, request, and tracing-start commands even after flags', () => {
+    expect([...BLOCKED_LIVE_DEBUG_COMMANDS].sort()).toEqual([
+      'cookie-get',
+      'cookie-list',
+      'cookie-set',
+      'request',
+      'request-headers',
+      'state-save',
+      'tracing-start',
+    ])
+
     for (const cmd of BLOCKED_LIVE_DEBUG_COMMANDS) {
       expect(() => parseDebugCliArgs([cmd], {})).toThrow(DebugCliError)
       expect(() => parseDebugCliArgs(['--manager', 'scriptcat', '-s=foo', cmd, 'extra'], {})).toThrow(DebugCliError)
       expect(() => parseDebugCliArgs(['--session', 'foo', '--json', cmd], {})).toThrow(DebugCliError)
     }
+
+    for (const cmd of ['state-save', 'request-headers', 'request']) {
+      try {
+        parseDebugCliArgs([cmd, 'arg'], {})
+        expect.unreachable(`Expected ${cmd} to be blocked`)
+      }
+      catch (error) {
+        expect(error).toBeInstanceOf(DebugCliError)
+        expect((error as DebugCliError).code).toBe('BLOCKED_COMMAND')
+      }
+    }
+  })
+
+  it('stops consuming wrapper flags after the subcommand so find --manager and find --list-managers pass through intact', () => {
+    const findManager = parseDebugCliArgs(['find', '--manager', 'foo'], {})
+    expect(findManager.mode).toBe('command')
+    expect(findManager.manager).toBe('scriptcat')
+    expect(findManager.subcommand).toBe('find')
+    expect(findManager.forwardedArgs).toEqual(['find', '--manager', 'foo'])
+
+    const findList = parseDebugCliArgs(['find', '--list-managers'], {})
+    expect(findList.mode).toBe('command')
+    expect(findList.subcommand).toBe('find')
+    expect(findList.forwardedArgs).toEqual(['find', '--list-managers'])
+
+    const scopedFind = parseDebugCliArgs(['--manager', 'tampermonkey', 'find', '--manager', 'foo'], {})
+    expect(scopedFind.manager).toBe('tampermonkey')
+    expect(scopedFind.forwardedArgs).toEqual(['find', '--manager', 'foo'])
+  })
+
+  it('forwards --help open and open --help to native playwright-cli with shouldSyncConfig=false even when unconfigured', async () => {
+    expect(parseDebugCliArgs([], {}).mode).toBe('help')
+    expect(parseDebugCliArgs(['--help'], {}).mode).toBe('help')
+    expect(parseDebugCliArgs(['-h'], {}).mode).toBe('help')
+    expect(parseDebugCliArgs(['--manager', 'scriptcat', '--help'], {}).mode).toBe('help')
+
+    const helpBeforeSubcommand = parseDebugCliArgs(['--help', 'open'], {})
+    expect(helpBeforeSubcommand.mode).toBe('command')
+    expect(helpBeforeSubcommand.subcommand).toBe('open')
+    expect(helpBeforeSubcommand.hasHelpFlag).toBe(true)
+    expect(helpBeforeSubcommand.forwardedArgs).toEqual(['--help', 'open'])
+
+    const helpBeforeInv = buildPlaywrightCliInvocation(helpBeforeSubcommand, { env: {} })
+    expect(helpBeforeInv.shouldSyncConfig).toBe(false)
+    expect(helpBeforeInv.args).toEqual(['-s=115-live-scriptcat', '--help', 'open'])
+
+    const helpAfterSubcommand = parseDebugCliArgs(['open', '--help'], {})
+    expect(helpAfterSubcommand.mode).toBe('command')
+    expect(helpAfterSubcommand.subcommand).toBe('open')
+    expect(helpAfterSubcommand.hasHelpFlag).toBe(true)
+    expect(helpAfterSubcommand.forwardedArgs).toEqual(['open', '--help'])
+
+    const helpAfterInv = buildPlaywrightCliInvocation(helpAfterSubcommand, { env: {} })
+    expect(helpAfterInv.shouldSyncConfig).toBe(false)
+    expect(helpAfterInv.args).toEqual(['-s=115-live-scriptcat', 'open', '--help'])
+
+    const root = await makeTempDir()
+    const fakeBin = join(root, 'playwright-cli')
+    await writeFile(fakeBin, '#!/bin/sh\nexit 0\n')
+    const spawnSpy = vi.fn(async () => 0)
+    const errBuf = createBufferWritable()
+    const code = await runDebugCli({
+      argv: ['--cache-dir', root, '--manager', 'unconfigured-mgr', 'open', '--help'],
+      env: {},
+      binaryPath: fakeBin,
+      output: createBufferWritable().stream,
+      errorOutput: errBuf.stream,
+      spawnCommand: spawnSpy,
+    })
+    expect(code).toBe(0)
+    expect(errBuf.read()).toBe('')
+    expect(spawnSpy).toHaveBeenCalledWith(
+      fakeBin,
+      ['-s=115-live-unconfigured-mgr', 'open', '--help'],
+      { NO_UPDATE_NOTIFIER: '1' },
+    )
   })
 
   it('resolves local node_modules/.bin/playwright-cli without external skill paths', () => {

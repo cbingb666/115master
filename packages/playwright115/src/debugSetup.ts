@@ -5,9 +5,7 @@ import { resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { MASTER_115_COOKIE_ENV } from './cookieEnv.ts'
 import { closeStrayWelcomeTabs } from './liveInit.ts'
-import { InvalidUserScriptError } from './scriptCat.ts'
 import {
   buildPlaywrightCliConfig,
   DEFAULT_SCRIPT_MANAGER,
@@ -17,6 +15,7 @@ import {
   InvalidScriptManagerError,
   isBuiltinScriptManager,
   resolveManagerPaths,
+  sanitizeChildEnv,
   writeConfigAtomic,
 } from './scriptManagers.ts'
 
@@ -24,8 +23,11 @@ export {
   buildPlaywrightCliConfig,
   defaultDebugCacheDir,
   resolveManagerPaths,
+  sanitizeChildEnv,
 }
 export type { PlaywrightCliDebugConfig, ScriptManagerPaths }
+
+class InvalidDevUserScriptError extends Error {}
 
 export const DEFAULT_DEBUG_PORT = 5247
 
@@ -57,17 +59,6 @@ export function resolveDebugPaths(options: {
   })
 }
 
-export function sanitizeChildEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  const {
-    DEBUG: _debug,
-    DEBUG_FILE: _debugFile,
-    PWDEBUG: _pwdebug,
-    [MASTER_115_COOKIE_ENV]: _cookie,
-    ...rest
-  } = env
-  return rest
-}
-
 function parsePort(raw?: string): number | undefined {
   if (raw === undefined)
     return DEFAULT_DEBUG_PORT
@@ -90,7 +81,7 @@ async function fetchDevInstallScript(port: number, signal: AbortSignal): Promise
     throw new Error(`Dev server returned HTTP ${response.status}`)
   const body = Buffer.from(await response.arrayBuffer())
   if (!body.includes('// ==UserScript==') || !body.includes('// ==/UserScript=='))
-    throw new InvalidUserScriptError('Dev installer missing userscript metadata')
+    throw new InvalidDevUserScriptError('Dev installer missing userscript metadata')
   return body
 }
 
@@ -254,7 +245,7 @@ async function run(signal: AbortSignal) {
       return { status: 'invalid_arguments' as const, error: error.message }
     if (error instanceof ExtensionUnavailableError)
       return { status: 'extension_unavailable' as const, error: error.message }
-    if (error instanceof InvalidUserScriptError)
+    if (error instanceof InvalidDevUserScriptError)
       return { status: 'userscript_unavailable' as const }
     return {
       status: failure,

@@ -59,6 +59,7 @@
     "@115master/movie-source": "workspace:*",
     "@changesets/changelog-github": "^0.5.2",
     "@changesets/cli": "^2.29.8",
+    "@playwright/cli": "^0.1.27",
     "eslint": "^9.39.2",
     "lint-staged": "^15.5.2",
     "mdast-util-from-markdown": "2.0.2",

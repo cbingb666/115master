@@ -7,8 +7,8 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import process from 'node:process'
 import { setTimeout } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import { MASTER_115_COOKIE_ENV } from './cookieEnv.ts'
 import { closeStrayWelcomeTabs } from './liveInit.ts'
-import { extractScriptCat, installScriptCatUserScript } from './scriptCat.ts'
 
 export const DEFAULT_SCRIPT_MANAGER = 'scriptcat'
 export const MASTER_115_DEBUG_MANAGER_ENV = 'MASTER_115_DEBUG_MANAGER'
@@ -113,6 +113,17 @@ export function defaultDebugCacheDir(env: NodeJS.ProcessEnv = process.env): stri
 
 export function defaultInitPagePath(): string {
   return DEFAULT_INIT_PAGE_PATH
+}
+
+export function sanitizeChildEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const {
+    DEBUG: _debug,
+    DEBUG_FILE: _debugFile,
+    PWDEBUG: _pwdebug,
+    [MASTER_115_COOKIE_ENV]: _cookie,
+    ...rest
+  } = env
+  return rest
 }
 
 export function resolveManagerPaths(options: {
@@ -332,6 +343,7 @@ async function ensureExtractedScriptCat(
   await mkdir(dirname(extensionDir), { recursive: true, mode: 0o700 })
   const staging = `${extensionDir}.${randomUUID()}.tmp`
   try {
+    const { extractScriptCat } = await import('./scriptCat.ts')
     await extractScriptCat(staging, signal)
     await validateUnpackedExtensionDir(staging)
     await rm(extensionDir, { recursive: true, force: true })
@@ -349,6 +361,7 @@ const scriptCatAdapter: ScriptManagerAdapter = {
     await ensureExtractedScriptCat(paths.extensionDir, explicitExtensionDir, signal)
   },
   async installDevScript({ context, extension, devScript, signal }) {
+    const { installScriptCatUserScript } = await import('./scriptCat.ts')
     await installScriptCatUserScript(context, extension, devScript, signal)
     await closeStrayWelcomeTabs(context)
   },
