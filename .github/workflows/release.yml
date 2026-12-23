@@ -20,6 +20,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm exec eslint .github README.md package.json turbo.json scripts vitest.shared.ts eslint.config.js pnpm-workspace.yaml CONTRIBUTING.md CLAUDE.md
       - run: node --test .github/scripts/*.test.mjs
+      - run: pnpm check:docs
       - run: node .github/scripts/check-export-boundaries.mjs
       - run: node .github/scripts/check-test-timing-boundaries.mjs
       - run: pnpm type-check
