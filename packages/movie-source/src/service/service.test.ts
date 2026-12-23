@@ -630,6 +630,6 @@ describe('createMovieScraperService 统一服务门面', () => {
       season: 1,
       episode: 1,
     })
-    expect(bareEpPlan.sources.map(s => s.id)).toEqual(['Douban', 'JustWatch', 'TVmaze'])
+    expect(bareEpPlan.sources.map(s => s.id)).toEqual(['Douban', 'TVmaze', 'JustWatch'])
   })
 })

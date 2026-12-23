@@ -64,7 +64,7 @@ describe('registry', () => {
     expect(getMovieSourceMeta('TMDB').defaultEnabledInGallery).toBe(false)
     expect(getMovieSourceMeta('StashDB').defaultEnabledInGallery).toBe(false)
     expect(getMovieSourceMeta('ThePornDB').defaultEnabledInGallery).toBe(false)
-    expect(getMovieSourceMeta('Douban').backgroundMinIntervalMs).toBe(2_500)
+    expect(getMovieSourceMeta('Douban').backgroundMinIntervalMs).toBe(800)
     expect(getMovieSourceMeta('Douban').tripOnHttpStatuses).toEqual([403, 418, 429, 302])
     expect(getMovieSourceMeta('AniList').skipPureCjkTitle).toBe(true)
     expect(shouldSkipSourceForTitle('AniList', '葬送的芙莉莲')).toBe(true)
@@ -127,8 +127,8 @@ describe('registry', () => {
   })
 
   it('defines four-category default orders, primary sources, legacy migration, and remembered-slot reordering', () => {
-    expect(DEFAULT_CATEGORY_SOURCE_ORDERS.movie).toEqual(['Douban', 'JustWatch', 'IMDb', 'Bangumi', 'TMDB'])
-    expect(DEFAULT_CATEGORY_SOURCE_ORDERS.tv_episode).toEqual(['Douban', 'JustWatch', 'IMDb', 'TVmaze', 'Bangumi', 'TMDB'])
+    expect(DEFAULT_CATEGORY_SOURCE_ORDERS.movie).toEqual(['Douban', 'IMDb', 'Bangumi', 'JustWatch', 'TMDB'])
+    expect(DEFAULT_CATEGORY_SOURCE_ORDERS.tv_episode).toEqual(['Douban', 'IMDb', 'TVmaze', 'Bangumi', 'JustWatch', 'TMDB'])
     expect(DEFAULT_CATEGORY_SOURCE_ORDERS.anime).toEqual(['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb', 'TMDB'])
     expect(DEFAULT_CATEGORY_SOURCE_ORDERS.jav_code).toEqual(['JavDB', 'JavBus', 'StashDB', 'ThePornDB'])
     expect(DEFAULT_CATEGORY_PRIMARY_SOURCE).toEqual({
@@ -158,7 +158,7 @@ describe('registry', () => {
     /** 显式手调顺序按各组适用集合投影且不颠倒用户手调次序 */
     const fromCustom = migrateLegacySourceOrderToCategoryOrders(['JavBus', 'StashDB', 'JavDB', 'JustWatch', 'Douban'])
     expect(fromCustom.jav_code).toEqual(['JavBus', 'StashDB', 'JavDB', 'ThePornDB'])
-    expect(fromCustom.movie).toEqual(['JustWatch', 'Douban', 'IMDb', 'Bangumi', 'TMDB'])
+    expect(fromCustom.movie).toEqual(['JustWatch', 'IMDb', 'Bangumi', 'Douban', 'TMDB'])
     expect(fromCustom.anime).toEqual(['Bangumi', 'AniList', 'JustWatch', 'Douban', 'IMDb', 'TMDB'])
     expect(areCategorySourceOrdersDefault(fromCustom)).toBe(false)
 

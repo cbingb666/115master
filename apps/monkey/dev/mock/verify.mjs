@@ -338,7 +338,7 @@ async function verifyPreviewMedia(page, origin, capture) {
     await movie.getByRole('img', { name }).evaluate(image => image.decode())
   assert.deepEqual(
     await movie.getByRole('tab').allTextContents(),
-    ['NFO', 'Douban', 'JustWatch', 'IMDb', 'Bangumi'],
+    ['NFO', 'Douban', 'IMDb', 'Bangumi', 'JustWatch'],
     '无番号常规电影在播放页应展示 NFO 与四分类电影免 Key 源（默认聚焦 NFO 且不预发外网请求）',
   )
   await movie.locator('[data-app-movie-info-scroll]').focus()

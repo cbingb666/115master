@@ -1,13 +1,17 @@
 import type { MovieTransport } from '../model/types.ts'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isScraperError } from '../model/errors.ts'
 import { DOUBAN_IMAGE_REFERER } from '../registry/index.ts'
 import { createAniListClient } from './anilist/client.ts'
 import { createBangumiClient } from './bangumi/client.ts'
-import { createDoubanClient } from './douban/client.ts'
+import { createDoubanClient, DOUBAN_WEIXIN_FALLBACK_COOLDOWN_MS } from './douban/client.ts'
 import { createImdbClient } from './imdb/client.ts'
 import { createJustWatchClient } from './justwatch/client.ts'
 import { createTvMazeClient } from './tvmaze/client.ts'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('key-free media providers', () => {
   it('douban uses Suggest + Rexxar with Referer, filters signed URLs, and maps 418/302 to challenge', async () => {
@@ -487,5 +491,91 @@ describe('key-free media providers', () => {
     )
     expect(result?.movie.originalTitle).toBe('Dune: Part Two')
     expect(result?.movie.year).toBe('2024')
+  })
+
+  it('douban isolates /rexxar/api/v2/search/weixin 403 into sub-endpoint cooldown and serializes detail -> photos', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    let inFlight = 0
+    let maxInFlight = 0
+    const calledUrls: string[] = []
+    let weixinCalls = 0
+
+    const transport: MovieTransport = async (url) => {
+      calledUrls.push(url)
+      inFlight++
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      try {
+        await new Promise(resolve => setTimeout(resolve, 20))
+        if (url.includes('subject_suggest')) {
+          if (url.includes(encodeURIComponent('星际穿越'))) {
+            return Response.json([
+              { id: '1889243', title: '星际穿越', sub_title: 'Interstellar', year: '2014', type: 'movie', episode: '' },
+            ])
+          }
+          return Response.json([])
+        }
+        if (url.includes('/rexxar/api/v2/search/weixin')) {
+          weixinCalls++
+          return new Response('forbidden', { status: 403 })
+        }
+        if (url.includes('/photos')) {
+          return Response.json({
+            photos: [{ image: { large: { url: 'https://img1.doubanio.com/view/photo/l/public/p1.jpg' } } }],
+          })
+        }
+        return Response.json({
+          id: '1889243',
+          title: '星际穿越',
+          year: '2014',
+          rating: { value: 9.4, max: 10, count: 1000 },
+        })
+      }
+      finally {
+        inFlight--
+      }
+    }
+
+    const client = createDoubanClient({ transport })
+
+    /** 1. 未命中 subject_suggest -> weixin 返回 403：不抛错、返回 undefined 并冷却 weixin 子端点 */
+    const miss1Promise = client.lookup(
+      { media: { category: 'movie', title: '冷门片甲', year: 2024 } },
+      { signal: new AbortController().signal },
+    )
+    await vi.advanceTimersByTimeAsync(100)
+    expect(await miss1Promise).toBeUndefined()
+    expect(weixinCalls).toBe(1)
+
+    /** 2. 冷却期内再次未命中：跳过 weixin 子端点（0 次请求） */
+    const miss2Promise = client.lookup(
+      { media: { category: 'movie', title: '冷门片乙', year: 2024 } },
+      { signal: new AbortController().signal },
+    )
+    await vi.advanceTimersByTimeAsync(100)
+    expect(await miss2Promise).toBeUndefined()
+    expect(weixinCalls).toBe(1)
+
+    /** 3. 紧随其后主路径 subject_suggest 命中：正常串行请求 detail -> photos 且 maxInFlight === 1 */
+    const hitPromise = client.lookup(
+      { media: { category: 'movie', title: '星际穿越', year: 2014 } },
+      { signal: new AbortController().signal },
+    )
+    await vi.advanceTimersByTimeAsync(200)
+    const hit = await hitPromise
+    expect(hit?.movie.title).toBe('星际穿越')
+    expect(hit?.movie.art?.fanart).toHaveLength(1)
+    expect(maxInFlight).toBe(1)
+
+    // 4. 冷却到期后重新允许探测 weixin 子端点
+    vi.advanceTimersByTime(DOUBAN_WEIXIN_FALLBACK_COOLDOWN_MS)
+    const miss3Promise = client.lookup(
+      { media: { category: 'movie', title: '冷门片丙', year: 2024 } },
+      { signal: new AbortController().signal },
+    )
+    await vi.advanceTimersByTimeAsync(100)
+    expect(await miss3Promise).toBeUndefined()
+    expect(weixinCalls).toBe(2)
   })
 })
