@@ -112,6 +112,7 @@ export const DEFAULT_ACTION_KEY_BINDINGS = {
   progress: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
   playbackRateUp: [],
   playbackRateDown: [],
+  playbackRateReset: [],
 
   // sound
   volumeUp: ['='],

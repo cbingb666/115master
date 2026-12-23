@@ -134,6 +134,13 @@ export const DEFAULT_SHORTCUT_HANDLERS = {
     },
   },
 
+  playbackRateReset: {
+    keydown: (ctx) => {
+      ctx.playbackRate?.reset()
+      ctx.hud?.showPlaybackRate()
+    },
+  },
+
   volumeUp: {
     allowRepeat: true,
     keydown: (ctx) => {
