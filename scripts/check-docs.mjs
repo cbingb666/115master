@@ -1,8 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, extname, relative, resolve } from 'node:path'
 import process from 'node:process'
-import { fromMarkdown } from 'mdast-util-from-markdown'
-import { toString } from 'mdast-util-to-string'
+import { fromMarkdown, toString } from './markdown-ast.mjs'
 
 const DEV_DOC_REL_PATH = 'docs/development.md'
 const DEV_DOC_REDIRECT_HINT = `开发/构建/贡献细节请写入 ${DEV_DOC_REL_PATH}。`
