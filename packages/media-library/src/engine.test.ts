@@ -2154,4 +2154,104 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     library.dispose()
     expect(clock.activeTimers()).toBe(0)
   })
+
+  it('fills missing parsedIdentity.year from a matched 4-digit record year and keeps dedupeQueryKey consistent', async () => {
+    const srcId = createSourceId('local', 'matched-year-fill')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(8_000_000)
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('fill', '无年份电影.mkv'),
+      makeVideoInput('fill_dup', '无年份电影.1080p.mkv'),
+      makeVideoInput('fill_with_year', '无年份电影.2024.mkv'),
+      makeVideoInput('keep', '核准年份.2021.mkv'),
+      makeVideoInput('unmatched', '未命中电影.mkv'),
+      makeVideoInput('failed', '失败电影.mkv'),
+      makeVideoInput('invalid_year', '无效年份电影.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    const onlineTitles: string[] = []
+    const scraper = createStubScraper(async ({ input }) => {
+      onlineTitles.push(input.fileName)
+      if (input.fileName.startsWith('未命中电影'))
+        return { status: 'unmatched', failureReason: '无命中来源', elapsedMs: 3 }
+      if (input.fileName.startsWith('失败电影'))
+        return { status: 'failed', failureReason: '网络错误', elapsedMs: 3 }
+      if (input.fileName.startsWith('无效年份电影')) {
+        return {
+          status: 'matched',
+          result: {
+            ...makeResult('无效年份电影'),
+            movie: { title: '无效年份电影', year: '24' },
+          },
+          matchedSource: 'JustWatch',
+          elapsedMs: 4,
+        }
+      }
+      return {
+        status: 'matched',
+        result: makeResult(input.identity.parsed.title ?? input.fileName),
+        matchedSource: 'JustWatch',
+        elapsedMs: 4,
+      }
+    })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 5,
+      maxBackgroundConcurrency: 1,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(300)
+
+    const fillUid = createFileUid(srcId, 'fill')
+    const fillBinding = await libStore.getBinding(fillUid)
+    expect(fillBinding?.status).toBe('matched')
+    expect(fillBinding?.parsedIdentity.year).toBe(2024)
+    expect(fillBinding?.dedupeQueryKey).toBe('movie:无年份电影:2024')
+    const fillRecord = await libStore.getRecord(fillBinding!.mediaKey!)
+    expect(fillRecord?.year).toBe(2024)
+    /** 记录保留原无年份去重键，后续缺年份同片文件仍可 0 请求命中本地缓存 */
+    expect(fillRecord?.dedupeQueryKey).toBe('movie:无年份电影:')
+
+    for (const nativeId of ['fill_dup', 'fill_with_year']) {
+      const duplicate = await libStore.getBinding(createFileUid(srcId, nativeId))
+      expect(duplicate?.status).toBe('matched')
+      expect(duplicate?.parsedIdentity.year).toBe(2024)
+      expect(duplicate?.dedupeQueryKey).toBe('movie:无年份电影:2024')
+      expect(duplicate?.mediaKey).toBe(fillBinding?.mediaKey)
+    }
+    expect(onlineTitles.filter(name => name.startsWith('无年份电影'))).toHaveLength(1)
+
+    const keepBinding = await libStore.getBinding(createFileUid(srcId, 'keep'))
+    expect(keepBinding?.status).toBe('matched')
+    expect(keepBinding?.parsedIdentity.year).toBe(2021)
+    expect(keepBinding?.dedupeQueryKey).toBe('movie:核准年份:2021')
+
+    const unmatchedBinding = await libStore.getBinding(createFileUid(srcId, 'unmatched'))
+    expect(unmatchedBinding?.status).toBe('unmatched')
+    expect(unmatchedBinding?.parsedIdentity.year).toBeUndefined()
+    expect(unmatchedBinding?.dedupeQueryKey).toBe('movie:未命中电影:')
+
+    const failedBinding = await libStore.getBinding(createFileUid(srcId, 'failed'))
+    expect(failedBinding?.status).toBe('failed')
+    expect(failedBinding?.parsedIdentity.year).toBeUndefined()
+    expect(failedBinding?.dedupeQueryKey).toBe('movie:失败电影:')
+
+    const invalidBinding = await libStore.getBinding(createFileUid(srcId, 'invalid_year'))
+    expect(invalidBinding?.status).toBe('matched')
+    expect(invalidBinding?.parsedIdentity.year).toBeUndefined()
+
+    library.dispose()
+    expect(clock.activeTimers()).toBe(0)
+  })
 })
