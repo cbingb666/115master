@@ -166,6 +166,31 @@ it('老用户 v1 显式自定义顺序迁移：保留显式关闭的 JavBus、�
   expect(enabledNames).toEqual(expect.arrayContaining(['Douban', 'JustWatch', 'Cinemeta', 'IMDb', 'TVmaze', 'Bangumi', 'AniList']))
 })
 
+it('v3 旧记录仅补开从未记录过的新免 Key 源并升级原默认顺位，用户关闭后不再自动开启', () => {
+  const store = useGallerySettings()
+  store.apply(store.available, store.permission.revision)
+  const saved = JSON.parse(localStorage.getItem(key)!)
+  saved.preferences.sites = saved.preferences.sites.filter((site: { name: string }) => site.name !== 'Cinemeta')
+  saved.knownSources = saved.knownSources.filter((name: string) => name !== 'Cinemeta')
+  saved.categoryOrders = {
+    movie: ['Douban', 'IMDb', 'Bangumi', 'JustWatch', 'TMDB'],
+    tv_episode: ['Douban', 'IMDb', 'TVmaze', 'Bangumi', 'JustWatch', 'TMDB'],
+    anime: ['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb', 'TMDB'],
+    jav_code: ['JavDB', 'JavBus', 'StashDB', 'ThePornDB'],
+  }
+  localStorage.setItem(key, JSON.stringify(saved))
+
+  const migrated = restart()
+  expect(migrated.permission.preferences.sites.map(site => site.name)).toContain('Cinemeta')
+  expect(migrated.categoryOrders.movie).toEqual(['Douban', 'Cinemeta', 'IMDb', 'Bangumi', 'JustWatch', 'TMDB'])
+  expect(migrated.categoryOrders.tv_episode).toEqual(['Douban', 'Cinemeta', 'IMDb', 'TVmaze', 'Bangumi', 'JustWatch', 'TMDB'])
+  expect(migrated.isDefaultOrder).toBe(true)
+
+  expect(migrated.toggleSource('Cinemeta', false).saved).toBe(true)
+  const reloaded = restart()
+  expect(reloaded.permission.preferences.sites.map(site => site.name)).not.toContain('Cinemeta')
+})
+
 it('坏数据或未知策略不启用在线站点', () => {
   for (const raw of ['{', 'null', '{"policy":{}}']) {
     localStorage.setItem(key, raw)
