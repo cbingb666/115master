@@ -1,8 +1,8 @@
 import { constants } from 'node:fs'
 import { open } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { homedir } from 'node:os'
+import { isAbsolute, join, resolve } from 'node:path'
 import process from 'node:process'
-import { fileURLToPath } from 'node:url'
 import { parseEnv } from 'node:util'
 
 export type LiveCookieName = 'UID' | 'CID' | 'SEID' | 'KID'
@@ -31,7 +31,6 @@ export type CookieLoadResult
 
 export interface ResolveCookieFileOptions {
   cookieFile?: string
-  repoRoot?: string
   env?: NodeJS.ProcessEnv
 }
 
@@ -40,6 +39,8 @@ export interface LoadCookieFileOptions {
   checkPermissions?: boolean
 }
 
+export interface LoadLiveCookiesOptions extends ResolveCookieFileOptions, LoadCookieFileOptions {}
+
 export const MASTER_115_COOKIE_ENV = 'MASTER_115_COOKIE'
 export const MASTER_115_COOKIE_FILE_ENV = 'MASTER_115_COOKIE_FILE'
 
@@ -47,7 +48,6 @@ const CANONICAL_COOKIE_ORDER: readonly LiveCookieName[] = ['UID', 'CID', 'SEID',
 const LIVE_COOKIE_NAMES = new Set<string>(CANONICAL_COOKIE_ORDER)
 const MAX_COOKIE_FILE_BYTES = 256 * 1024
 const MAX_COOKIE_VALUE_LENGTH = 4096
-const DEFAULT_REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 
 export class CookieEnvError extends Error {
   readonly code: CookieEnvErrorCode
@@ -196,13 +196,26 @@ export function parseLiveCookies(raw: string, nowSeconds = Date.now() / 1000): P
   return parseHeaderCookies(trimmed)
 }
 
+/** Format whitelisted 115 auth cookies into a single normalized env line. */
+export function formatLiveCookieEnvLine(cookies: readonly PlaywrightLiveCookie[]): string {
+  const header = cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ')
+  const encoded = header.includes('\'') ? JSON.stringify(header) : `'${header}'`
+  return `${MASTER_115_COOKIE_ENV}=${encoded}\n`
+}
+
+/** User-level global cookie file path (~/.config/115master/live-cookie.env, respecting XDG_CONFIG_HOME). */
+export function defaultSharedCookieFilePath(env: NodeJS.ProcessEnv = process.env): string {
+  const configHome = env.XDG_CONFIG_HOME?.trim()
+  const base = configHome && isAbsolute(configHome) ? configHome : join(homedir(), '.config')
+  return join(base, '115master', 'live-cookie.env')
+}
+
 export function resolveCookieFilePath(options: ResolveCookieFileOptions = {}): string {
   const env = options.env ?? process.env
   const explicit = options.cookieFile?.trim() || env[MASTER_115_COOKIE_FILE_ENV]?.trim()
   if (explicit)
     return resolve(explicit)
-  const root = options.repoRoot ? resolve(options.repoRoot) : DEFAULT_REPO_ROOT
-  return join(root, '.env.local')
+  return defaultSharedCookieFilePath(env)
 }
 
 function extractRawCookieValue(content: string): string | undefined {
@@ -265,7 +278,11 @@ export async function loadLiveCookiesFromFile(
   }
   catch (error) {
     if (hasErrnoCode(error, 'ENOENT')) {
-      return { ok: false, code: 'COOKIE_FILE_MISSING', message: 'Cookie file does not exist' }
+      return {
+        ok: false,
+        code: 'COOKIE_FILE_MISSING',
+        message: 'Cookie file does not exist (run pnpm playwright:115-debug:cookie to configure ~/.config/115master/live-cookie.env)',
+      }
     }
     return { ok: false, code: 'COOKIE_FILE_UNREADABLE', message: 'Cannot read cookie file' }
   }
@@ -287,4 +304,16 @@ export async function loadLiveCookiesFromFile(
       return { ok: false, code: error.code, message: error.message }
     return { ok: false, code: 'COOKIE_INVALID', message: 'Failed to parse 115 auth cookies' }
   }
+}
+
+/**
+ * Load 115 auth cookies from MASTER_115_COOKIE_FILE (if set) or the global
+ * user cookie file (~/.config/115master/live-cookie.env, respecting XDG_CONFIG_HOME).
+ */
+export async function loadLiveCookies(options: LoadLiveCookiesOptions = {}): Promise<CookieLoadResult> {
+  const filePath = resolveCookieFilePath(options)
+  return loadLiveCookiesFromFile(filePath, {
+    nowSeconds: options.nowSeconds,
+    checkPermissions: options.checkPermissions,
+  })
 }

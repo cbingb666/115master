@@ -7,6 +7,7 @@
     "node": ">=22.19.0"
   },
   "scripts": {
+    "debug:cookie": "node src/cookieSetup.ts",
     "debug:setup": "node src/debugSetup.ts",
     "type-check": "tsc --noEmit",
     "test": "vitest run",

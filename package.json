@@ -23,6 +23,7 @@
     "type-check": "turbo run type-check",
     "test": "turbo run test",
     "playwright:115-live": "node packages/playwright115/src/cli.ts",
+    "playwright:115-debug:cookie": "node packages/playwright115/src/cookieSetup.ts",
     "playwright:115-debug:setup": "node packages/playwright115/src/debugSetup.ts",
     "stashdb": "node scripts/stashdb.mjs",
     "theporndb": "node scripts/theporndb.mjs",

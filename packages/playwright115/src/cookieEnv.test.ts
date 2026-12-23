@@ -1,9 +1,12 @@
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import {
   CookieEnvError,
+  defaultSharedCookieFilePath,
+  formatLiveCookieEnvLine,
+  loadLiveCookies,
   loadLiveCookiesFromFile,
   MASTER_115_COOKIE_FILE_ENV,
   parseLiveCookies,
@@ -16,6 +19,11 @@ async function makeTempDir() {
     await rm(dir, { recursive: true, force: true })
   })
   return dir
+}
+
+async function writeSecretFile(path: string, content: string, mode = 0o600) {
+  await writeFile(path, content, { mode })
+  await chmod(path, mode)
 }
 
 describe('parseLiveCookies', () => {
@@ -59,6 +67,11 @@ describe('parseLiveCookies', () => {
     ])
   })
 
+  it('formats normalized whitelisted cookies cleanly into an env line', () => {
+    const cookies = parseLiveCookies('foo=drop; SEID=s-val; UID=u-val')
+    expect(formatLiveCookieEnvLine(cookies)).toBe('MASTER_115_COOKIE=\'UID=u-val; SEID=s-val\'\n')
+  })
+
   it('never leaks raw cookie secrets in thrown error messages', () => {
     const secret = 'SUPER_SECRET_DUMMY_TOKEN_987654'
     let caught: unknown
@@ -85,17 +98,18 @@ describe('parseLiveCookies', () => {
   })
 })
 
-describe('loadLiveCookiesFromFile', () => {
-  it('loads MASTER_115_COOKIE from a 0600 .env.local file', async () => {
+describe('loadLiveCookies & global path resolution', () => {
+  it('loads from the global XDG_CONFIG_HOME/115master/live-cookie.env path by default', async () => {
     const dir = await makeTempDir()
-    const envFile = join(dir, '.env.local')
-    await writeFile(envFile, 'STASHDB_API_KEY=ignored\nMASTER_115_COOKIE="UID=dummy-u; CID=dummy-c; SEID=dummy-s; KID=dummy-k"\n', { mode: 0o600 })
-    await chmod(envFile, 0o600)
+    const xdgConfig = join(dir, 'xdg')
+    await mkdir(join(xdgConfig, '115master'), { recursive: true })
+    const globalFile = join(xdgConfig, '115master', 'live-cookie.env')
+    await writeSecretFile(globalFile, 'MASTER_115_COOKIE=\'UID=dummy-u; CID=dummy-c; SEID=dummy-s; KID=dummy-k\'\n')
 
-    const result = await loadLiveCookiesFromFile(envFile)
+    const result = await loadLiveCookies({ env: { XDG_CONFIG_HOME: xdgConfig } })
     expect(result).toEqual({
       ok: true,
-      sourcePath: envFile,
+      sourcePath: globalFile,
       cookies: [
         { name: 'UID', value: 'dummy-u', domain: '.115.com', path: '/', secure: true, httpOnly: true, sameSite: 'Lax' },
         { name: 'CID', value: 'dummy-c', domain: '.115.com', path: '/', secure: true, httpOnly: true, sameSite: 'Lax' },
@@ -105,12 +119,35 @@ describe('loadLiveCookiesFromFile', () => {
     })
   })
 
+  it('prefers MASTER_115_COOKIE_FILE override exclusively and does not fall back on error', async () => {
+    const dir = await makeTempDir()
+    const xdgConfig = join(dir, 'xdg')
+    await mkdir(join(xdgConfig, '115master'), { recursive: true })
+    await writeSecretFile(join(xdgConfig, '115master', 'live-cookie.env'), 'MASTER_115_COOKIE=\'UID=global-uid\'\n')
+
+    const explicitFile = join(dir, 'custom.env')
+    await writeSecretFile(explicitFile, 'MASTER_115_COOKIE=\'UID=custom-uid\'\n')
+
+    const customOk = await loadLiveCookies({
+      env: { [MASTER_115_COOKIE_FILE_ENV]: explicitFile, XDG_CONFIG_HOME: xdgConfig },
+    })
+    expect(customOk).toMatchObject({
+      ok: true,
+      sourcePath: explicitFile,
+      cookies: [{ name: 'UID', value: 'custom-uid' }],
+    })
+
+    const missingCustom = await loadLiveCookies({
+      env: { [MASTER_115_COOKIE_FILE_ENV]: join(dir, 'missing.env'), XDG_CONFIG_HOME: xdgConfig },
+    })
+    expect(missingCustom).toMatchObject({ ok: false, code: 'COOKIE_FILE_MISSING' })
+  })
+
   it('rejects files with group/world readable permissions (non-0600) without echoing content', async () => {
     const dir = await makeTempDir()
-    const envFile = join(dir, '.env.local')
+    const envFile = join(dir, 'live-cookie.env')
     const secret = 'SECRET_SHOULD_NOT_LEAK_12345'
-    await writeFile(envFile, `MASTER_115_COOKIE="UID=${secret}"\n`)
-    await chmod(envFile, 0o644)
+    await writeSecretFile(envFile, `MASTER_115_COOKIE="UID=${secret}"\n`, 0o644)
 
     const result = await loadLiveCookiesFromFile(envFile, { checkPermissions: true })
     expect(result.ok).toBe(false)
@@ -120,33 +157,36 @@ describe('loadLiveCookiesFromFile', () => {
     }
   })
 
-  it('returns COOKIE_FILE_MISSING when file does not exist and COOKIE_MISSING when key is absent', async () => {
+  it('returns COOKIE_FILE_MISSING with setup hint when global file is absent and COOKIE_MISSING when empty', async () => {
     const dir = await makeTempDir()
-    const missing = await loadLiveCookiesFromFile(join(dir, 'absent.env'))
-    expect(missing).toMatchObject({ ok: false, code: 'COOKIE_FILE_MISSING' })
+    const missing = await loadLiveCookies({ env: { XDG_CONFIG_HOME: join(dir, 'absent-xdg') } })
+    expect(missing.ok).toBe(false)
+    if (!missing.ok) {
+      expect(missing.code).toBe('COOKIE_FILE_MISSING')
+      expect(missing.message).toContain('playwright:115-debug:cookie')
+      expect(missing.message).toContain('~/.config/115master/live-cookie.env')
+    }
 
-    const envFile = join(dir, '.env.local')
-    await writeFile(envFile, 'THEPORNDB_API_KEY=dummy\n', { mode: 0o600 })
-    await chmod(envFile, 0o600)
-    const noKey = await loadLiveCookiesFromFile(envFile)
+    const emptyFile = join(dir, 'empty.env')
+    await writeSecretFile(emptyFile, 'OTHER_VAR=1\n')
+    const noKey = await loadLiveCookiesFromFile(emptyFile)
     expect(noKey).toMatchObject({ ok: false, code: 'COOKIE_MISSING' })
   })
 
-  it('resolves explicit cookieFile > MASTER_115_COOKIE_FILE env > repoRoot/.env.local', () => {
+  it('resolves explicit cookieFile > MASTER_115_COOKIE_FILE > XDG_CONFIG_HOME/115master/live-cookie.env', () => {
     expect(resolveCookieFilePath({
       cookieFile: '/tmp/explicit.env',
-      repoRoot: '/tmp/repo',
-      env: { [MASTER_115_COOKIE_FILE_ENV]: '/tmp/from-env.env' },
+      env: { [MASTER_115_COOKIE_FILE_ENV]: '/tmp/from-env.env', XDG_CONFIG_HOME: '/tmp/xdg' },
     })).toBe('/tmp/explicit.env')
 
     expect(resolveCookieFilePath({
-      repoRoot: '/tmp/repo',
-      env: { [MASTER_115_COOKIE_FILE_ENV]: '/tmp/from-env.env' },
+      env: { [MASTER_115_COOKIE_FILE_ENV]: '/tmp/from-env.env', XDG_CONFIG_HOME: '/tmp/xdg' },
     })).toBe('/tmp/from-env.env')
 
     expect(resolveCookieFilePath({
-      repoRoot: '/tmp/repo',
-      env: {},
-    })).toBe('/tmp/repo/.env.local')
+      env: { XDG_CONFIG_HOME: '/tmp/xdg' },
+    })).toBe('/tmp/xdg/115master/live-cookie.env')
+
+    expect(defaultSharedCookieFilePath({ XDG_CONFIG_HOME: '/custom/config' })).toBe('/custom/config/115master/live-cookie.env')
   })
 })
