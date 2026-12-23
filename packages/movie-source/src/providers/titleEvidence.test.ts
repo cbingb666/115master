@@ -44,17 +44,29 @@ describe('低信息量片名匹配验收门槛', () => {
     })
   })
 
-  it('imdb keeps chinese top-candidate mapping for short non-generic titles', async () => {
+  it('imdb keeps chinese top-candidate mapping only when year confirms, and requires title evidence without year', async () => {
     const transport: MovieTransport = async () => suggestionResponse([
       { id: 'tt0808357', l: 'Lust, Caution', qid: 'movie', y: 2007 },
     ])
     const client = createImdbClient({ transport })
     const result = await client.lookup(
-      { media: { category: 'movie', title: '色戒' } },
+      { media: { category: 'movie', title: '色戒', year: 2007 } },
       { signal: new AbortController().signal },
     )
     expect(result?.movie.title).toBe('Lust, Caution')
     expect(result?.movie.year).toBe('2007')
+
+    const noYear = await client.lookup(
+      { media: { category: 'movie', title: '色戒' } },
+      { signal: new AbortController().signal },
+    )
+    expect(noYear).toBeUndefined()
+
+    const alias = await client.lookup(
+      { media: { category: 'movie', title: '色戒', altTitle: 'Lust, Caution' } },
+      { signal: new AbortController().signal },
+    )
+    expect(alias?.movie.title).toBe('Lust, Caution')
   })
 
   it('justWatch skips popularity and year fallback for low-information titles and only accepts exact matches', async () => {

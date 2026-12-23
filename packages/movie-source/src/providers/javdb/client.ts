@@ -166,7 +166,7 @@ export function createJavDBClient(options: JavDBClientOptions): Omit<MovieSource
     const searchUrl = getSearchUrl(avNumber)
     const strict = Boolean(lookupOptions.strict)
     const searchHtml = await getPage(searchUrl, lookupOptions.signal)
-    const detailUrl = getDetailUrl(searchHtml, strict, strict ? avNumber : undefined)
+    const detailUrl = getDetailUrl(searchHtml, strict, avNumber)
     if (!detailUrl) {
       if (strict)
         return undefined
