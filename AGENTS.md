@@ -4,6 +4,7 @@
 
 | 规则                                                                                   | 强制手段                                                                                                                  |
 | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| PR 标题与正文遵循 pstack opening-a-pr 规范                                       | [`.github/workflows/pr-format.yml`](.github/workflows/pr-format.yml) + [`.github/scripts/check-pr-format.mjs`](.github/scripts/check-pr-format.mjs) |
 | `README.md` 终端用户边界、总览预算、去机械复读、通俗用语、标题层级、链接与真实命令校验 | 架构拆分（[`docs/development.md`](docs/development.md)）+ `pnpm check:docs` + CI（`blocking-ci.yml`、`postmerge-ci.yml`） |
 | 静态 CDN 地址与动态远程模块加载统一经由 `@115master/shared/cdn`                        | ESLint `115master/cdn-guards`                                                                                             |
 | 跨包深路径导入、导出契约、包零依赖与单测虚拟时钟边界                                   | ESLint + `pnpm test:scripts`                                                                                              |
@@ -22,3 +23,4 @@
 - **StashDB 凭据隔离**：调试 StashDB 仅用 `pnpm --silent stashdb` 执行用户授权的读写。凭据由开发者[配置](docs/development/stashdb.md)。禁止索取、读取、输出真实端点和 API Key，包括通过配置、环境、接口或改写脚本获取。
 - **检索与校验节奏**：用 `rg` 和 `rg --files` 检索。迭代先跑相关单测或 `pnpm lint:changed`，收口前做全量检查。
 - **Issue 与 PR 流程**：[Issues](https://github.com/cbingb666/115master/issues) 先查重，一事一单；缺陷写明复现步骤、实际与预期、证据和验收条件。
+- **PR 标题与正文**：遵循 pstack opening-a-pr 规范，按 [`.github/pull_request_template.md`](.github/pull_request_template.md) 填写，由 [`.github/workflows/pr-format.yml`](.github/workflows/pr-format.yml) 校验；提交前用 `node .github/scripts/check-pr-format.mjs --event <事件 JSON>` 或 `--title`、`--body-file` 在本地自检，格式说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。

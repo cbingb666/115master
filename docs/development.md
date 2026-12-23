@@ -49,7 +49,7 @@ pnpm dev
 ### 脚本、文档与配置目录
 
 - `scripts/`：仓库级开发与校验脚本，包括变更文件检查（[`scripts/lint-changed.mjs`](../scripts/lint-changed.mjs)）、文档边界校验（[`scripts/check-docs.mjs`](../scripts/check-docs.mjs)）和外部源调试命令。
-- `.github/scripts/`：CI 变更分流、导出边界检查、单测时钟边界检查与发版脚本，以及配套的 `node --test` 单测。
+- `.github/scripts/`：CI 变更分流、导出边界检查、单测时钟边界检查、PR 标题与正文格式校验与发版脚本，以及配套的 `node --test` 单测。
 - `docs/`：文档目录，按主题分为 `docs/development/`（专题开发指南）与 `docs/integrations/`（对外集成接口）。
 - 仓库架构概览也可查阅 [DeepWiki 上的 115Master 仓库文档](https://deepwiki.com/cbingb666/115master)。
 
@@ -110,6 +110,7 @@ pnpm --filter @115master/monkey verify:cdn
 
 仓库通过以下 GitHub Actions 工作流保护主干质量：
 
+- **PR Format**（[`.github/workflows/pr-format.yml`](../.github/workflows/pr-format.yml)）：校验 PR 标题与正文格式，草稿与机器人 PR 跳过。
 - **PR Preview**（[`.github/workflows/pr-preview.yml`](../.github/workflows/pr-preview.yml)）：改动影响 `@115master/monkey` 时快速构建 PR 测试包，并由 PR Build Comment 在 PR 中发布安装链接。
 - **Blocking CI**（[`.github/workflows/blocking-ci.yml`](../.github/workflows/blocking-ci.yml)）：PR 阻塞门禁。纯文档 PR 走快通，执行变更文档 Lint 与 `pnpm check:docs`；代码 PR 按变更范围执行全仓或受影响包的 Lint、`pnpm check:docs`、脚本契约测试、类型检查、构建、单测及按需触发的美颜与 CDN 校验。
 - **Postmerge CI**（[`.github/workflows/postmerge-ci.yml`](../.github/workflows/postmerge-ci.yml)）：合入 `main` 后执行全量兜底，涵盖全仓 Lint、`pnpm check:docs`、脚本契约、类型检查、构建、4 分片全量单测、美颜回归、CDN 验证与 Storybook 浏览器测试。
