@@ -11,6 +11,7 @@ import {
   checkHeadings,
   checkLinks,
   checkReadmeBoundary,
+  checkReadmeCopyQuality,
   githubSlug,
   loadRepoCatalog,
 } from '../../scripts/check-docs.mjs'
@@ -80,15 +81,13 @@ const VALID_README = `# 115Master
 
 ## 功能
 
-### XPlayer 视频播放器
+### 在线看原画视频
 
-支持多种视频格式，详见[播放格式](#播放格式)。
+点开网盘里的视频就能直接播放，不用下载到本地。
 
-## 播放格式
+### 独立的网盘文件管理
 
-| 格式 | 兼容情况 |
-| --- | --- |
-| MP4 | 支持 |
+打开独立文件管理界面，搜文件和批量整理都更顺手。
 
 ## 赞助
 
@@ -293,4 +292,73 @@ test('githubSlug 与 GitHub 标题锚点规则一致', () => {
   assert.equal(githubSlug('XPlayer 播放格式'), 'xplayer-播放格式')
   assert.equal(githubSlug('提交 Pull Request'), '提交-pull-request')
   assert.equal(githubSlug('应用（`apps/`）'), '应用apps')
+})
+
+test('文案质量校验拦截机械复读开头、超总览预算、多层菜单路径、规格明细表与非普通用户黑话', () => {
+  const verboseReadme = `# 115Master
+
+## 功能
+
+### 播放器
+
+- 支持原画播放（Ultra）
+- 支持拖动预览和 A-B 片段截取
+- 支持接入外部影片信息源
+- 支持单帧截图与快速录制
+- 支持查看 NFO 原文和切换至原文
+
+### 磁力下载
+
+在 **偏好设置 → 磁力下载 → 站外检测** 中可以管理裸哈希与核对浮层，旧版协议接管会自动尝试注销。
+
+## 播放格式
+
+| 格式 | 说明 |
+| --- | --- |
+| HLS | 转码流与 BD-J |
+`
+  const errors = checkReadmeCopyQuality(verboseReadme, { fileLabel: 'README.md' })
+
+  assert.ok(errors.some(err => err.includes('README.md:7') && err.includes('连续 5 条以「支持」开头')))
+  assert.ok(errors.some(err => err.includes('README.md:5') && err.includes('包含 5 条清单，超过总览上限')))
+  assert.ok(errors.some(err => err.includes('README.md:15') && err.includes('偏好设置 → 磁力下载 → 站外检测')))
+  assert.ok(errors.some(err => err.includes('README.md:19') && err.includes('堆砌规格或格式兼容明细表')))
+  assert.ok(errors.some(err => err.includes('README.md:7') && err.includes('原画播放（Ultra）')))
+  assert.ok(errors.some(err => err.includes('README.md:8') && err.includes('A-B 片段')))
+  assert.ok(errors.some(err => err.includes('README.md:9') && err.includes('外部影片信息源')))
+  assert.ok(errors.some(err => err.includes('README.md:15') && err.includes('裸哈希')))
+  assert.ok(errors.some(err => err.includes('README.md:15') && err.includes('核对浮层')))
+  assert.ok(errors.some(err => err.includes('README.md:15') && err.includes('协议接管')))
+  assert.ok(errors.some(err => err.includes('README.md:15') && err.includes('自动尝试注销')))
+  assert.ok(errors.some(err => err.includes('README.md:21') && err.includes('转码流')))
+  assert.ok(errors.some(err => err.includes('README.md:21') && err.includes('BD-J')))
+})
+
+test('文案质量校验拦截功能区总清单超限、单条过长、篇幅超限与 > 多层菜单路径', () => {
+  const longItem = '这是一条非常非常长的功能说明，用来测试单条列表项如果把整段操作教程、各种二级三级菜单路径、异常兜底说明和一堆细碎开关细节全部塞进 README 功能总览区时，是否会被单条总览字数上限准确拦截下来并提示精简合并。'
+  const items = Array.from({ length: 11 }, (_, i) => `- 条目 ${i + 1}：简短说明`).join('\n')
+  const doc = `# 115Master
+
+## 功能
+
+- ${longItem}
+
+### 分组一
+
+${items}
+
+在 设置 > 高级 > 调试 中切换单脚本直调回退链条。
+`
+  const errors = checkReadmeCopyQuality(doc, { fileLabel: 'README.md' })
+
+  assert.ok(errors.some(err => err.includes('功能条目过长')))
+  assert.ok(errors.some(err => err.includes('功能区总清单条数为 12 条，超过总览上限')))
+  assert.ok(errors.some(err => err.includes('设置 > 高级 > 调试')))
+  assert.ok(errors.some(err => err.includes('单脚本')))
+  assert.ok(errors.some(err => err.includes('直调')))
+  assert.ok(errors.some(err => err.includes('回退链条')))
+})
+
+test('精炼总览式 README 文案不触发文案质量误报', () => {
+  assert.deepEqual(checkReadmeCopyQuality(VALID_README, { fileLabel: 'README.md' }), [])
 })

@@ -6,6 +6,38 @@ import { toString } from 'mdast-util-to-string'
 
 const DEV_DOC_REL_PATH = 'docs/development.md'
 const DEV_DOC_REDIRECT_HINT = `开发/构建/贡献细节请写入 ${DEV_DOC_REL_PATH}。`
+const README_OVERVIEW_HINT = `README.md 功能区只用于让用户总览插件的核心用途，不要堆积细碎功能、设置路径或规格明细（用户细则请精简合并或放入独立用户文档，开发/构建/贡献细节请写入 ${DEV_DOC_REL_PATH}）。`
+
+const FEATURE_SECTION_HEADING_RE = /^(?:功能|核心功能|主要功能|功能总览|features?)$/i
+const README_FEATURE_BUDGET = {
+  maxSubsectionListItems: 4,
+  maxTotalListItems: 10,
+  maxNonEmptyLines: 35,
+  maxChars: 900,
+  maxListItemChars: 80,
+}
+const README_CONSECUTIVE_PREFIX_LIMIT = 3
+const MECHANICAL_PREFIX_RE = /^(支持使用|支持|提供|可以|允许|能够|可|supports|support|provides|provide|allows|allow|enables|enable)(?:[\s\u4E00-\u9FFF\w]|$)/i
+const MULTILEVEL_ARROW_MENU_RE = /(?:[^\s`"'<>|→-]{1,20}\s*(?:→|->)\s*){2,}[^\s`"'<>|→-]{1,20}/
+const MULTILEVEL_GT_MENU_RE = /(?:[\p{L}\p{N}_-]{1,20}\s*>\s*){2,}[\p{L}\p{N}_-]{1,20}/u
+const MARKDOWN_TABLE_SEPARATOR_RE = /^\|?(?:[ \t]*:?-{3,}:?[ \t]*\|)+[ \t]*:?-{3,}:?[ \t]*\|?$/
+
+const README_JARGON_RULES = [
+  { pattern: /裸哈希/g, suggestion: '改用「磁力或电驴链接」或删去细碎识别机制' },
+  { pattern: /核对浮层/g, suggestion: '改用「下载确认提示」或直接说明结果' },
+  { pattern: /协议接管|协议处理程序/g, suggestion: '改用「旧版磁力跳转」，并将清理细节下沉至 docs/retire-magnet.md' },
+  { pattern: /自动尝试注销/g, suggestion: '改用通俗描述或下沉至 docs/retire-magnet.md' },
+  { pattern: /A-B\s*片段/gi, suggestion: '删去细碎操作项或改用通俗描述' },
+  { pattern: /\bBD-J\b/gi, suggestion: '光盘技术术语请下沉至 docs/playback-formats.md' },
+  { pattern: /转码流/g, suggestion: '改用「转码视频」或下沉至 docs/playback-formats.md' },
+  { pattern: /单脚本/g, suggestion: '内部架构词，改用「安装脚本后」或直接删去' },
+  { pattern: /回退链条/g, suggestion: '内部实现词，改用「自动尝试其他可用播放方式」' },
+  { pattern: /直调/g, suggestion: '内部实现词，改用「直接提交到 115」' },
+  { pattern: /原画播放（Ultra）|Ultra\s*画质/gi, suggestion: '直接写「原画视频」或「原画播放」' },
+  { pattern: /NFO\s*原文|切换(?:至|到)原文/g, suggestion: '细碎功能细节请从 README 总览中移除' },
+  { pattern: /外部影片信息源|影片外部源/g, suggestion: '内部功能术语，非总览核心请精简移除' },
+  { pattern: /\bMod\b/g, suggestion: '内部模块代号，改用「旧版 115 页面」' },
+]
 
 const SHELL_LANGS = new Set(['', 'sh', 'bash', 'shell', 'zsh', 'console'])
 
@@ -677,6 +709,248 @@ export function checkReadmeBoundary(markdown, { fileLabel = 'README.md', rootDir
   return errors
 }
 
+function listItemFirstLineText(listItem) {
+  const firstBlock = listItem.children?.[0]
+  if (!firstBlock)
+    return ''
+  return toString(firstBlock, { includeHtml: false, includeImageAlt: false }).trim()
+}
+
+function extractMechanicalPrefix(text) {
+  const cleaned = text.replace(/^[「『【(["'`]+/, '').trim()
+  const match = cleaned.match(MECHANICAL_PREFIX_RE)
+  return match ? match[1].toLowerCase() : null
+}
+
+function countCompactChars(text) {
+  return text.replace(/\s+/g, '').length
+}
+
+function findFeatureSection(tree) {
+  const children = tree.children ?? []
+  const startIndex = children.findIndex(
+    node => node.type === 'heading' && node.depth === 2 && FEATURE_SECTION_HEADING_RE.test(headingVisibleText(node)),
+  )
+  if (startIndex === -1)
+    return null
+
+  let endIndex = children.length
+  for (let i = startIndex + 1; i < children.length; i++) {
+    if (children[i].type === 'heading' && children[i].depth <= 2) {
+      endIndex = i
+      break
+    }
+  }
+
+  return {
+    heading: children[startIndex],
+    blocks: children.slice(startIndex + 1, endIndex),
+  }
+}
+
+export function checkReadmeCopyQuality(markdown, { fileLabel = 'README.md' } = {}) {
+  const errors = []
+  const { tree } = collectHeadingsAndAnchors(markdown)
+
+  visitAst(tree, (node) => {
+    if (node.type !== 'list')
+      return
+    let runPrefix = null
+    let runStartLine = 1
+    let runCount = 0
+
+    const flushRun = () => {
+      if (runPrefix && runCount >= README_CONSECUTIVE_PREFIX_LIMIT) {
+        errors.push(
+          formatError(
+            fileLabel,
+            runStartLine,
+            `列表连续 ${runCount} 条以「${runPrefix}」开头，过于机械。请用自然的人话概括核心用途，不要写「${runPrefix}……」流水账。`,
+          ),
+        )
+      }
+    }
+
+    for (const item of node.children ?? []) {
+      const prefix = extractMechanicalPrefix(listItemFirstLineText(item))
+      const line = item.position?.start?.line ?? 1
+      if (prefix && prefix === runPrefix) {
+        runCount++
+      }
+      else {
+        flushRun()
+        runPrefix = prefix
+        runStartLine = line
+        runCount = prefix ? 1 : 0
+      }
+    }
+    flushRun()
+  })
+
+  const featureSection = findFeatureSection(tree)
+  if (featureSection) {
+    const sectionLine = featureSection.heading.position?.start?.line ?? 1
+    let totalListItems = 0
+    let currentSubheading = null
+    let currentSubheadingItems = 0
+
+    const flushSubheadingBudget = () => {
+      if (currentSubheading && currentSubheadingItems > README_FEATURE_BUDGET.maxSubsectionListItems) {
+        errors.push(
+          formatError(
+            fileLabel,
+            currentSubheading.line,
+            `功能子节「${currentSubheading.text}」包含 ${currentSubheadingItems} 条清单，超过总览上限（最多 ${README_FEATURE_BUDGET.maxSubsectionListItems} 条）。${README_OVERVIEW_HINT}`,
+          ),
+        )
+      }
+    }
+
+    for (const block of featureSection.blocks) {
+      if (block.type === 'heading' && block.depth >= 3) {
+        flushSubheadingBudget()
+        currentSubheading = {
+          text: headingVisibleText(block),
+          line: block.position?.start?.line ?? sectionLine,
+        }
+        currentSubheadingItems = 0
+        continue
+      }
+
+      if (block.type === 'list') {
+        const items = block.children ?? []
+        totalListItems += items.length
+        currentSubheadingItems += items.length
+        for (const item of items) {
+          const itemText = toString(item, { includeHtml: false, includeImageAlt: false }).trim()
+          const itemChars = countCompactChars(itemText)
+          if (itemChars > README_FEATURE_BUDGET.maxListItemChars) {
+            errors.push(
+              formatError(
+                fileLabel,
+                item.position?.start?.line ?? sectionLine,
+                `功能条目过长（${itemChars} 字，上限 ${README_FEATURE_BUDGET.maxListItemChars} 字）。${README_OVERVIEW_HINT}`,
+              ),
+            )
+          }
+        }
+      }
+    }
+    flushSubheadingBudget()
+
+    if (totalListItems > README_FEATURE_BUDGET.maxTotalListItems) {
+      errors.push(
+        formatError(
+          fileLabel,
+          sectionLine,
+          `功能区总清单条数为 ${totalListItems} 条，超过总览上限（最多 ${README_FEATURE_BUDGET.maxTotalListItems} 条）。${README_OVERVIEW_HINT}`,
+        ),
+      )
+    }
+
+    const lines = markdown.split('\n')
+    const startLine = (featureSection.heading.position?.end?.line ?? sectionLine) + 1
+    const lastBlock = featureSection.blocks.at(-1)
+    const endLine = lastBlock?.position?.end?.line ?? startLine - 1
+    const nonEmptyLines = lines
+      .slice(Math.max(0, startLine - 1), Math.max(0, endLine))
+      .filter(line => line.trim().length > 0)
+      .length
+
+    if (nonEmptyLines > README_FEATURE_BUDGET.maxNonEmptyLines) {
+      errors.push(
+        formatError(
+          fileLabel,
+          sectionLine,
+          `功能区有效行数为 ${nonEmptyLines} 行，超过总览篇幅上限（最多 ${README_FEATURE_BUDGET.maxNonEmptyLines} 行）。${README_OVERVIEW_HINT}`,
+        ),
+      )
+    }
+
+    const plainText = featureSection.blocks
+      .map(block => toString(block, { includeHtml: false, includeImageAlt: false }))
+      .join('')
+    const totalChars = countCompactChars(plainText)
+    if (totalChars > README_FEATURE_BUDGET.maxChars) {
+      errors.push(
+        formatError(
+          fileLabel,
+          sectionLine,
+          `功能区有效字数为 ${totalChars} 字，超过总览字数上限（最多 ${README_FEATURE_BUDGET.maxChars} 字）。${README_OVERVIEW_HINT}`,
+        ),
+      )
+    }
+  }
+
+  const masked = maskAllowedSponsorAssets(markdown)
+  const maskedLines = masked.split('\n')
+  let inFence = false
+  let fenceChar = ''
+
+  for (let i = 0; i < maskedLines.length; i++) {
+    const lineNum = i + 1
+    const rawLine = maskedLines[i]
+    const trimmed = rawLine.trimStart()
+
+    const fenceMatch = trimmed.match(/^(`{3,}|~{3,})/)
+    if (fenceMatch) {
+      if (!inFence) {
+        inFence = true
+        fenceChar = fenceMatch[1][0]
+      }
+      else if (fenceMatch[1][0] === fenceChar) {
+        inFence = false
+        fenceChar = ''
+      }
+      continue
+    }
+    if (inFence)
+      continue
+
+    if (
+      i > 0
+      && MARKDOWN_TABLE_SEPARATOR_RE.test(trimmed)
+      && maskedLines[i - 1].includes('|')
+    ) {
+      errors.push(
+        formatError(
+          fileLabel,
+          lineNum - 1,
+          `禁止在 README.md 中堆砌规格或格式兼容明细表。${README_OVERVIEW_HINT}`,
+        ),
+      )
+    }
+
+    const scanLine = stripUrlsForPathScan(rawLine).replace(/<[^>]+>/g, ' ')
+    const arrowMenuMatch = scanLine.match(MULTILEVEL_ARROW_MENU_RE)
+    const gtMenuMatch = !trimmed.startsWith('>') ? scanLine.match(MULTILEVEL_GT_MENU_RE) : null
+    const menuMatch = arrowMenuMatch ?? gtMenuMatch
+    if (menuMatch) {
+      errors.push(
+        formatError(
+          fileLabel,
+          lineNum,
+          `禁止在 README.md 中写入多层设置菜单路径「${menuMatch[0].trim()}」。${README_OVERVIEW_HINT}`,
+        ),
+      )
+    }
+
+    for (const rule of README_JARGON_RULES) {
+      for (const match of scanLine.matchAll(rule.pattern)) {
+        errors.push(
+          formatError(
+            fileLabel,
+            lineNum,
+            `包含非普通用户术语「${match[0]}」，建议：${rule.suggestion}。`,
+          ),
+        )
+      }
+    }
+  }
+
+  return errors
+}
+
 function tokenizeCommand(command) {
   const tokens = []
   const tokenRe = /"([^"]*)"|'([^']*)'|(\S+)/g
@@ -956,8 +1230,10 @@ export function checkCommands(markdown, { catalog, rootDir, fileLabel }) {
 export function checkDocument(markdown, { fileLabel, baseDir, rootDir, catalog, isReadme = false, anchorCache = new Map() }) {
   const errors = []
   errors.push(...checkHeadings(markdown, fileLabel))
-  if (isReadme)
+  if (isReadme) {
     errors.push(...checkReadmeBoundary(markdown, { fileLabel, rootDir }))
+    errors.push(...checkReadmeCopyQuality(markdown, { fileLabel }))
+  }
   errors.push(...checkLinks(markdown, { fileLabel, baseDir, rootDir, anchorCache }))
   errors.push(...checkCommands(markdown, { catalog, rootDir, fileLabel }))
   return errors
