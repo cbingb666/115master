@@ -101,10 +101,26 @@ function matchesExplicitSeason(title: string, season: number): boolean {
   return new RegExp(`(?:第\\s*${season}\\s*[季期]|season\\s*${season}\\b|\\bs0?${season}\\b)`, 'i').test(title)
 }
 
+export const DOUBAN_WEIXIN_FALLBACK_COOLDOWN_MS = 10 * 60_000
+
+export interface DoubanFallbackCooldownState {
+  blockedUntil: number
+}
+
+export function createDoubanFallbackCooldownState(): DoubanFallbackCooldownState {
+  return { blockedUntil: 0 }
+}
+
 export interface DoubanClientOptions {
   transport: MovieTransport
-  /** 是否并发获取剧照列表（默认 true） */
+  /** 是否获取剧照列表（默认 true） */
   includePhotos?: boolean
+  /** `/rexxar/api/v2/search/weixin` 回退子端点独立冷却状态（与豆瓣主路径隔离） */
+  fallbackCooldownState?: DoubanFallbackCooldownState
+  /** 回退子端点冷却时长（毫秒，默认 10 分钟） */
+  fallbackCooldownMs?: number
+  /** 时钟函数（便于虚拟时钟测试） */
+  now?: () => number
 }
 
 const DOUBAN_CHALLENGE_STATUSES = [403, 418] as const
@@ -308,7 +324,13 @@ export async function findDoubanMedia(
   signal: AbortSignal,
   options: DoubanClientOptions,
 ): Promise<MovieSourceResult | undefined> {
-  const { transport, includePhotos = true } = options
+  const {
+    transport,
+    includePhotos = true,
+    fallbackCooldownState,
+    fallbackCooldownMs = DOUBAN_WEIXIN_FALLBACK_COOLDOWN_MS,
+    now = () => Date.now(),
+  } = options
   let subjectId = query.explicitIds?.douban
   let rexxarType: 'movie' | 'tv' = query.category === 'tv_episode' ? 'tv' : 'movie'
 
@@ -357,46 +379,61 @@ export async function findDoubanMedia(
     }
 
     if (!subjectId && suggestSoftLimited) {
-      const rexxarSearchUrl = `${DOUBAN_REXXAR_ORIGIN}/rexxar/api/v2/search/weixin?q=${encodeURIComponent(keywords[0]!)}`
-      const searchResp = await transport(rexxarSearchUrl, {
-        method: 'GET',
-        headers: {
-          Referer: `${DOUBAN_REXXAR_ORIGIN}/search/`,
-          Accept: 'application/json',
-        },
-        credentials: 'omit',
-        redirect: 'manual',
-        cache: 'no-cache',
-        signal,
-      })
-      signal.throwIfAborted()
+      const currentTime = now()
+      const fallbackBlocked = fallbackCooldownState !== undefined && currentTime < fallbackCooldownState.blockedUntil
+      if (!fallbackBlocked) {
+        const rexxarSearchUrl = `${DOUBAN_REXXAR_ORIGIN}/rexxar/api/v2/search/weixin?q=${encodeURIComponent(keywords[0]!)}`
+        const searchResp = await transport(rexxarSearchUrl, {
+          method: 'GET',
+          headers: {
+            Referer: `${DOUBAN_REXXAR_ORIGIN}/search/`,
+            Accept: 'application/json',
+          },
+          credentials: 'omit',
+          redirect: 'manual',
+          cache: 'no-cache',
+          signal,
+        })
+        signal.throwIfAborted()
 
-      if (!searchResp.ok || searchResp.status >= 300)
-        throw toProviderHttpError('豆瓣', searchResp, { challengeStatuses: DOUBAN_CHALLENGE_STATUSES, challengeLocationPattern: DOUBAN_SEC_REDIRECT })
-
-      const rawSearch = await searchResp.json().catch(() => null)
-      const parsedSearch = rexxarSearchResponseSchema.safeParse(rawSearch)
-      if (parsedSearch.success && parsedSearch.data.items?.length) {
-        const candidates: RexxarSubjectCandidate[] = []
-        for (const entry of parsedSearch.data.items) {
-          const parsedItem = rexxarSearchItemSchema.safeParse(entry)
-          if (!parsedItem.success || !parsedItem.data.target)
-            continue
-          const type = parsedItem.data.target_type
-          if (type !== 'movie' && type !== 'tv')
-            continue
-          candidates.push({
-            id: parsedItem.data.target.id,
-            rexxarType: type,
-            title: parsedItem.data.target.title,
-            year: parsedItem.data.target.year,
-            ratingValue: parsedItem.data.target.rating?.value,
-          })
+        // `/rexxar/api/v2/search/weixin` 的 403/418/3xx 仅冷却该回退子端点并跳过，严禁连坐熔断整个豆瓣主路径
+        if (
+          searchResp.status === 403
+          || searchResp.status === 418
+          || (searchResp.status >= 300 && searchResp.status < 400)
+        ) {
+          if (fallbackCooldownState)
+            fallbackCooldownState.blockedUntil = Math.max(fallbackCooldownState.blockedUntil, now() + fallbackCooldownMs)
+          return undefined
         }
-        const matched = pickBestRexxarCandidate(candidates, query)
-        if (matched) {
-          subjectId = matched.id
-          rexxarType = matched.rexxarType
+
+        if (!searchResp.ok)
+          throw toProviderHttpError('豆瓣', searchResp, { challengeStatuses: DOUBAN_CHALLENGE_STATUSES, challengeLocationPattern: DOUBAN_SEC_REDIRECT })
+
+        const rawSearch = await searchResp.json().catch(() => null)
+        const parsedSearch = rexxarSearchResponseSchema.safeParse(rawSearch)
+        if (parsedSearch.success && parsedSearch.data.items?.length) {
+          const candidates: RexxarSubjectCandidate[] = []
+          for (const entry of parsedSearch.data.items) {
+            const parsedItem = rexxarSearchItemSchema.safeParse(entry)
+            if (!parsedItem.success || !parsedItem.data.target)
+              continue
+            const type = parsedItem.data.target_type
+            if (type !== 'movie' && type !== 'tv')
+              continue
+            candidates.push({
+              id: parsedItem.data.target.id,
+              rexxarType: type,
+              title: parsedItem.data.target.title,
+              year: parsedItem.data.target.year,
+              ratingValue: parsedItem.data.target.rating?.value,
+            })
+          }
+          const matched = pickBestRexxarCandidate(candidates, query)
+          if (matched) {
+            subjectId = matched.id
+            rexxarType = matched.rexxarType
+          }
         }
       }
     }
@@ -409,7 +446,8 @@ export async function findDoubanMedia(
   const detailUrl = `${DOUBAN_REXXAR_ORIGIN}/rexxar/api/v2/${rexxarType}/${subjectId}`
   const photosUrl = `${DOUBAN_REXXAR_ORIGIN}/rexxar/api/v2/${rexxarType}/${subjectId}/photos?start=0&count=5`
 
-  const detailPromise = transport(detailUrl, {
+  /** 严格串行请求 detail -> photos，消除单次 lookup 内 maxInFlight=2 并行突刺，且 detail 失败时不浪费 photos 请求 */
+  const detailResp = await transport(detailUrl, {
     method: 'GET',
     headers: {
       Referer: rexxarReferer,
@@ -420,22 +458,6 @@ export async function findDoubanMedia(
     cache: 'no-cache',
     signal,
   })
-
-  const photosPromise = includePhotos
-    ? transport(photosUrl, {
-        method: 'GET',
-        headers: {
-          Referer: rexxarReferer,
-          Accept: 'application/json',
-        },
-        credentials: 'omit',
-        redirect: 'manual',
-        cache: 'no-cache',
-        signal,
-      }).catch(() => undefined)
-    : Promise.resolve(undefined)
-
-  const [detailResp, photosResp] = await Promise.all([detailPromise, photosPromise])
   signal.throwIfAborted()
 
   if (detailResp.status === 404)
@@ -447,6 +469,21 @@ export async function findDoubanMedia(
   const parsedDetail = rexxarDetailSchema.safeParse(rawDetail)
   if (!parsedDetail.success)
     return undefined
+
+  const photosResp = includePhotos
+    ? await transport(photosUrl, {
+        method: 'GET',
+        headers: {
+          Referer: rexxarReferer,
+          Accept: 'application/json',
+        },
+        credentials: 'omit',
+        redirect: 'manual',
+        cache: 'no-cache',
+        signal,
+      }).catch(() => undefined)
+    : undefined
+  signal.throwIfAborted()
 
   const photos: ImageInfo[] = []
   if (photosResp?.ok) {
@@ -467,8 +504,14 @@ export async function findDoubanMedia(
 export function createDoubanClient(options: DoubanClientOptions): MovieSourceProvider & {
   findMedia: (query: MediaLookupQuery, signal: AbortSignal) => Promise<MovieSourceResult | undefined>
 } {
+  const fallbackCooldownState = options.fallbackCooldownState ?? createDoubanFallbackCooldownState()
+  const resolvedOptions: DoubanClientOptions = {
+    ...options,
+    fallbackCooldownState,
+  }
+
   async function findMedia(query: MediaLookupQuery, signal: AbortSignal) {
-    return findDoubanMedia(query, signal, options)
+    return findDoubanMedia(query, signal, resolvedOptions)
   }
 
   async function lookup(query: ProviderLookupQuery, lookupOptions: ProviderLookupOptions): Promise<MovieSourceResult | undefined> {

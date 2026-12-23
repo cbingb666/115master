@@ -12,6 +12,7 @@ export {
   getEffectiveHostMovieConfigSnapshot,
   HOST_USER_AGENT,
   hostCircuitBreaker,
+  hostDoubanFallbackCooldown,
   hostMovieService,
   hostOriginVerification,
   hostRateLimiter,

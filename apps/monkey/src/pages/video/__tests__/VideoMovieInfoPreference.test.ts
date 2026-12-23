@@ -769,7 +769,7 @@ it('播放器复用账号 TMDB 授权与免 Key 常规源，普通片名延迟�
     // beforeEach 中已显式关闭所有在线源，未开启前播放页不出现常规源
     expect(movieInfo.sources).toHaveLength(0)
     settings.apply(settings.available, settings.permission.revision, ['TMDB'])
-    await vi.waitFor(() => expect(movieInfo.sources.map(source => source.label)).toEqual(['TMDB', 'Douban', 'JustWatch', 'IMDb', 'Bangumi']))
+    await vi.waitFor(() => expect(movieInfo.sources.map(source => source.label)).toEqual(['TMDB', 'Douban', 'IMDb', 'Bangumi', 'JustWatch']))
     expect(request).not.toHaveBeenCalled()
     await movieSource('TMDB').load()
     expect(movieSource('TMDB').state.value?.movie.title).toBe('雾港来信')
@@ -798,7 +798,7 @@ it('含 [tmdb-42] 标记的文件名在字幕搜刮与影片资料识别中保�
   await vi.waitFor(() => expect(mocks.subtitlesExecute).toHaveBeenCalledWith(0, 'pc-a', '雾港来信 [tmdb-42].mp4', ''))
   expect(mocks.javDBGetInfo).not.toHaveBeenCalled()
   expect(mocks.javBusGetInfo).not.toHaveBeenCalled()
-  expect(movieInfo.sources.map(source => source.label)).toEqual(['TMDB', 'Douban', 'JustWatch', 'IMDb', 'Bangumi'])
+  expect(movieInfo.sources.map(source => source.label)).toEqual(['TMDB', 'Douban', 'IMDb', 'Bangumi', 'JustWatch'])
 
   stateHolder.pickCodeRef.value = 'pc-b'
   await vi.waitFor(() => expect(mocks.subtitlesExecute).toHaveBeenLastCalledWith(0, 'pc-b', 'ABC-123 [tmdb-42].mp4', 'ABC-123'))

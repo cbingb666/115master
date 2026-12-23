@@ -1,5 +1,6 @@
 import type { MovieSourceId, MovieSourceProvider, MovieSourceResult, StashDBClientConfig } from '@115master/movie-source'
 import type {
+  DoubanProviderConfig,
   JavBusProviderConfig,
   JavDBProviderConfig,
   MovieScraperService,
@@ -15,6 +16,7 @@ import type {
   TmdbProviderConfig,
 } from '@115master/movie-source/service'
 import {
+  createDoubanFallbackCooldownState,
   createOriginChallengeGuard,
   createOriginVerificationState,
   createScraperEngine,
@@ -24,6 +26,7 @@ import {
   getMemberFlowPolicy,
   getMovieSourceMeta,
   identifyMedia,
+  isScraperError,
   lookupWithCacheFallback,
   normalizeMovieSourceOrder,
   ScraperError,
@@ -83,6 +86,9 @@ export const hostCircuitBreaker = createSourceCircuitBreaker()
 /** 全局唯一共享来源人机验证态：长廊、播放页、旧列表与影库后台共享同一份验证冷却记录。 */
 export const hostOriginVerification = createOriginVerificationState()
 
+/** 全局唯一共享豆瓣回退搜索子端点冷却态：与豆瓣主路径隔离，避免 weixin 403 连坐整源熔断。 */
+export const hostDoubanFallbackCooldown = createDoubanFallbackCooldownState()
+
 const hostChallengeGuard = createOriginChallengeGuard(hostOriginVerification, 15 * 60_000)
 
 /** 用户切换 JavDB / JavBus 主站地址时，清除旧域名的熔断冷却与最小发包间隔，避免新站点被旧域名阻塞。 */
@@ -101,6 +107,7 @@ userSettings.watch('javOrigins', (next, prev) => {
 export function resetHostResilienceState(): void {
   hostRateLimiter.dispose()
   hostCircuitBreaker.reset()
+  hostDoubanFallbackCooldown.blockedUntil = 0
   hostOriginVerification.blocked.clear()
   hostOriginVerification.allowed.clear()
   hostOriginVerification.pending.clear()
@@ -234,7 +241,13 @@ const hostClientFactory: MovieSourceClientFactory = <Id extends MovieSourceId>(
       }
       return createMovieSourceClient('TMDB', options, transport, cacheOptions) as MovieSourceClientMap[Id]
     }
-    case 'Douban':
+    case 'Douban': {
+      const doubanConfig = config as DoubanProviderConfig
+      return createMovieSourceClient('Douban', {
+        fallbackCooldownState: hostDoubanFallbackCooldown,
+        ...doubanConfig,
+      }, transport, cacheOptions) as MovieSourceClientMap[Id]
+    }
     case 'JustWatch':
     case 'IMDb':
     case 'TVmaze':
@@ -266,6 +279,7 @@ export const hostScraperEngine = createScraperEngine({
   rateLimiter: hostRateLimiter,
   circuitBreaker: hostCircuitBreaker,
   verification: hostOriginVerification,
+  doubanFallbackCooldown: hostDoubanFallbackCooldown,
 })
 
 function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -314,7 +328,7 @@ function runWithSharedResilience<T>(
 
   return hostRateLimiter.schedule(
     sourceId,
-    (scheduledSignal) => {
+    (scheduledSignal, taskContext) => {
       const activeSignal = scheduledSignal ?? signal ?? new AbortController().signal
       if (activeSignal.aborted)
         return Promise.reject(activeSignal.reason)
@@ -330,24 +344,44 @@ function runWithSharedResilience<T>(
         ))
       }
       hostCircuitBreaker.beginAttempt(sourceId)
+      const flowPolicy = hostRateLimiter.getFlowPolicy(sourceId)
       const startedAt = Date.now()
+      const recordErrorOutcome = (error: unknown) => {
+        const elapsed = Math.max(0, Date.now() - startedAt - (taskContext?.getLocalPacingDelayMs() ?? 0))
+        if (isScraperError(error, 'rate_limited'))
+          hostRateLimiter.recordOutcome(sourceId, 'rate_limited', { elapsedMs: elapsed, priority: 0 })
+        else if (isScraperError(error, 'challenge'))
+          hostRateLimiter.recordOutcome(sourceId, 'challenge', { elapsedMs: elapsed, priority: 0 })
+        else if ((error instanceof DOMException && error.name === 'TimeoutError') || elapsed > flowPolicy.circuitBreaker.degradedLatencyMs)
+          hostRateLimiter.recordOutcome(sourceId, 'latency_degraded', { elapsedMs: elapsed, priority: 0 })
+      }
       let promise: Promise<T>
       try {
         promise = raceWithAbort(Promise.resolve(task(activeSignal)), activeSignal)
       }
       catch (error) {
-        if (!isAbortLikeError(error, activeSignal))
+        if (!isAbortLikeError(error, activeSignal)) {
           hostCircuitBreaker.recordFailure(sourceId, error)
+          recordErrorOutcome(error)
+        }
         return Promise.reject(error)
       }
       return promise.then(
         (result) => {
-          hostCircuitBreaker.recordSuccess(sourceId, Date.now() - startedAt)
+          const elapsed = Math.max(0, Date.now() - startedAt - (taskContext?.getLocalPacingDelayMs() ?? 0))
+          hostCircuitBreaker.recordSuccess(sourceId, elapsed)
+          hostRateLimiter.recordOutcome(
+            sourceId,
+            elapsed > flowPolicy.circuitBreaker.degradedLatencyMs ? 'latency_degraded' : 'success',
+            { elapsedMs: elapsed, priority: 0 },
+          )
           return result
         },
         (error) => {
-          if (!isAbortLikeError(error, activeSignal))
+          if (!isAbortLikeError(error, activeSignal)) {
             hostCircuitBreaker.recordFailure(sourceId, error)
+            recordErrorOutcome(error)
+          }
           throw error
         },
       )
@@ -397,7 +431,10 @@ export const hostMovieService: MovieScraperService = {
   parseNfo: baseHostMovieService.parseNfo,
   createFileOshash: baseHostMovieService.createFileOshash,
   testConnection: baseHostMovieService.testConnection,
-  createBatchSession: baseHostMovieService.createBatchSession,
+  createBatchSession: options => baseHostMovieService.createBatchSession({
+    doubanFallbackCooldown: hostDoubanFallbackCooldown,
+    ...options,
+  }),
 
   planSingleLookup(file: SingleLookupFile, options?: SingleLookupOptions): SingleLookupPlan {
     const plan = baseHostMovieService.planSingleLookup(file, options)

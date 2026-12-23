@@ -1,6 +1,7 @@
 import type { MovieSourceId } from '../model/types.ts'
 import type { SourceCircuitBreaker } from './circuitBreaker.ts'
-import type { ScrapePriority, SourceRateLimiterPool } from './sourcePool.ts'
+import type { MemberFlowPolicy } from './flowPolicy.ts'
+import type { AdaptivePacingSignal, ScheduledTaskContext, ScrapePriority, SourceRateLimiterPool } from './sourcePool.ts'
 import { isScraperError, ScraperError } from '../model/errors.ts'
 import { createSourceCircuitBreaker } from './circuitBreaker.ts'
 import { createSourceRateLimiterPool } from './sourcePool.ts'
@@ -11,6 +12,8 @@ export const MIN_HEDGE_REMAINING_MS = 1_500
 
 export interface HedgedCandidateRunMeta {
   readonly requestBudgetMs: number
+  /** 当成员声明 `pacing.scope === 'http'` 时，对内部每次 HTTP 请求施加串行与节拍 */
+  readonly paceHttp?: ScheduledTaskContext['paceHttp']
 }
 
 export interface HedgedCandidateCacheResult<T> {
@@ -68,6 +71,67 @@ function isAbortError(error: unknown, signal?: AbortSignal): boolean {
   if (signal?.aborted)
     return true
   return error instanceof DOMException && error.name === 'AbortError'
+}
+
+function getHttpStatus(error: unknown): number | undefined {
+  if (isScraperError(error))
+    return error.httpStatus
+  if (error && typeof error === 'object') {
+    if ('httpStatus' in error && typeof error.httpStatus === 'number')
+      return error.httpStatus
+    if ('statusCode' in error && typeof error.statusCode === 'number')
+      return error.statusCode
+    if ('status' in error && typeof error.status === 'number')
+      return error.status
+  }
+  return undefined
+}
+
+function getErrorCode(error: unknown): number | string | undefined {
+  if (error && typeof error === 'object') {
+    if ('code' in error && (typeof error.code === 'number' || typeof error.code === 'string'))
+      return error.code
+    if ('errNo' in error && (typeof error.errNo === 'number' || typeof error.errNo === 'string'))
+      return error.errNo
+  }
+  return undefined
+}
+
+function classifyAdaptiveErrorSignal(
+  policy: MemberFlowPolicy,
+  error: unknown,
+  elapsedMs: number,
+  requestTimedOut: boolean,
+): AdaptivePacingSignal | undefined {
+  if (isScraperError(error, 'not_found') || isScraperError(error, 'ambiguous') || isScraperError(error, 'queue_timeout'))
+    return undefined
+  if (isScraperError(error, 'rate_limited'))
+    return 'rate_limited'
+  if (isScraperError(error, 'challenge'))
+    return 'challenge'
+  if (error && typeof error === 'object' && 'kind' in error && error.kind === 'verification')
+    return 'challenge'
+
+  const status = getHttpStatus(error)
+  if (status !== undefined) {
+    if (policy.errorSignals.rateLimitStatuses.includes(status))
+      return 'rate_limited'
+    if (policy.errorSignals.challengeStatuses?.includes(status))
+      return 'challenge'
+  }
+
+  const code = getErrorCode(error)
+  if (code !== undefined) {
+    if (policy.errorSignals.rateLimitCodes?.includes(code))
+      return 'rate_limited'
+    if (policy.errorSignals.challengeCodes?.includes(code))
+      return 'challenge'
+  }
+
+  if (requestTimedOut || (error instanceof DOMException && error.name === 'TimeoutError') || elapsedMs > policy.circuitBreaker.degradedLatencyMs)
+    return 'latency_degraded'
+
+  return undefined
 }
 
 /**
@@ -193,6 +257,7 @@ export async function runHedgedCandidates<T>(
     let queueTimeoutFired = false
     let requestTimeoutFired = false
     let attemptStartedAt = 0
+    let activeTaskContext: ScheduledTaskContext | undefined
     let requestTimer: ReturnType<typeof setTimeout> | undefined
     let queueTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -216,8 +281,9 @@ export async function runHedgedCandidates<T>(
       }, queueBudgetMs)
     }
 
-    const executeRun = async (activeSignal?: AbortSignal): Promise<T | undefined> => {
+    const executeRun = async (activeSignal?: AbortSignal, taskContext?: ScheduledTaskContext): Promise<T | undefined> => {
       clearQueueTimer()
+      activeTaskContext = taskContext
       const effectiveSignal = activeSignal ?? attemptSignal
       if (effectiveSignal.aborted)
         throw effectiveSignal.reason
@@ -252,15 +318,20 @@ export async function runHedgedCandidates<T>(
         }, effectiveRequestBudgetMs)
       }
 
+      const runMeta: HedgedCandidateRunMeta = {
+        requestBudgetMs: effectiveRequestBudgetMs,
+        ...(taskContext ? { paceHttp: taskContext.paceHttp } : {}),
+      }
+
       try {
         if (clock) {
           return await clock.within(
             clock.now() + effectiveRequestBudgetMs,
             requestSignal,
-            budgetedSignal => candidate.run(budgetedSignal, { requestBudgetMs: effectiveRequestBudgetMs }),
+            budgetedSignal => candidate.run(budgetedSignal, runMeta),
           )
         }
-        return await candidate.run(requestSignal, { requestBudgetMs: effectiveRequestBudgetMs })
+        return await candidate.run(requestSignal, runMeta)
       }
       finally {
         if (requestTimer !== undefined) {
@@ -277,8 +348,13 @@ export async function runHedgedCandidates<T>(
     ).then((value): AttemptOutcome => {
       if (!executed)
         return { sourceId: candidate.id, status: 'empty' }
-      const elapsed = Math.max(0, now() - attemptStartedAt)
-      circuitBreaker.recordSuccess(candidate.id, elapsed)
+      const rawElapsed = Math.max(0, now() - attemptStartedAt)
+      const networkElapsed = Math.max(0, rawElapsed - (activeTaskContext?.getLocalPacingDelayMs() ?? 0))
+      circuitBreaker.recordSuccess(candidate.id, networkElapsed)
+      const adaptiveSignal: AdaptivePacingSignal = networkElapsed > flowPolicy.circuitBreaker.degradedLatencyMs
+        ? 'latency_degraded'
+        : 'success'
+      rateLimiter.recordOutcome(candidate.id, adaptiveSignal, { elapsedMs: networkElapsed, priority })
       if (isAccepted(value, candidate.id))
         return { sourceId: candidate.id, status: 'accepted', value }
       if (value !== undefined)
@@ -303,8 +379,19 @@ export async function runHedgedCandidates<T>(
       const normalizedError = requestTimeoutFired || deadlineController.signal.aborted
         ? new DOMException('请求超时', 'TimeoutError')
         : error
-      if (!isAbortError(normalizedError, signal))
+      if (!isAbortError(normalizedError, signal)) {
         circuitBreaker.recordFailure(candidate.id, normalizedError)
+        const rawElapsed = Math.max(0, now() - attemptStartedAt)
+        const networkElapsed = Math.max(0, rawElapsed - (activeTaskContext?.getLocalPacingDelayMs() ?? 0))
+        const adaptiveSignal = classifyAdaptiveErrorSignal(
+          flowPolicy,
+          normalizedError,
+          networkElapsed,
+          requestTimeoutFired || deadlineController.signal.aborted,
+        )
+        if (adaptiveSignal)
+          rateLimiter.recordOutcome(candidate.id, adaptiveSignal, { elapsedMs: networkElapsed, priority })
+      }
       onCandidateError?.(candidate.id, normalizedError)
       return { sourceId: candidate.id, status: 'error', error: normalizedError }
     }).finally(() => {

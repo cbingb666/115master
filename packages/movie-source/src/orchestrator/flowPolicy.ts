@@ -127,7 +127,17 @@ export const DEFAULT_MEMBER_FLOW_POLICIES: Readonly<Record<FlowMemberId, MemberF
     kind: 'movie-source',
     isolationGroup: 'JavDB',
     concurrency: { max: 1 },
-    pacing: { scope: 'lookup', foregroundMinIntervalMs: 1_000, backgroundMinIntervalMs: 1_500 },
+    pacing: {
+      scope: 'lookup',
+      foregroundMinIntervalMs: 1_000,
+      backgroundMinIntervalMs: 1_500,
+      adaptive: {
+        maxIntervalMs: 6_000,
+        backoffFactor: 2,
+        recoverStepRatio: 0.15,
+        recoverAfterSuccesses: 4,
+      },
+    },
     timeout: { queueBudgetMs: 3_500, requestBudgetMs: 3_500 },
     circuitBreaker: {
       failureThreshold: 3,
@@ -171,8 +181,18 @@ export const DEFAULT_MEMBER_FLOW_POLICIES: Readonly<Record<FlowMemberId, MemberF
     kind: 'movie-source',
     isolationGroup: 'Douban',
     concurrency: { max: 1 },
-    pacing: { scope: 'lookup', foregroundMinIntervalMs: 1_200, backgroundMinIntervalMs: 2_500 },
-    timeout: { queueBudgetMs: 3_500, requestBudgetMs: 3_500 },
+    pacing: {
+      scope: 'http',
+      foregroundMinIntervalMs: 400,
+      backgroundMinIntervalMs: 800,
+      adaptive: {
+        maxIntervalMs: 1_600,
+        backoffFactor: 1.5,
+        recoverStepRatio: 0.15,
+        recoverAfterSuccesses: 3,
+      },
+    },
+    timeout: { queueBudgetMs: 3_500, requestBudgetMs: 4_000 },
     circuitBreaker: {
       failureThreshold: 3,
       degradedLatencyMs: 2_500,
@@ -213,11 +233,21 @@ export const DEFAULT_MEMBER_FLOW_POLICIES: Readonly<Record<FlowMemberId, MemberF
     kind: 'movie-source',
     isolationGroup: 'Bangumi',
     concurrency: { max: 2 },
-    pacing: { scope: 'lookup', foregroundMinIntervalMs: 500, backgroundMinIntervalMs: 500 },
-    timeout: { queueBudgetMs: 3_500, requestBudgetMs: 3_500 },
+    pacing: {
+      scope: 'lookup',
+      foregroundMinIntervalMs: 500,
+      backgroundMinIntervalMs: 500,
+      adaptive: {
+        maxIntervalMs: 3_000,
+        backoffFactor: 1.5,
+        recoverStepRatio: 0.2,
+        recoverAfterSuccesses: 3,
+      },
+    },
+    timeout: { queueBudgetMs: 3_000, requestBudgetMs: 2_800 },
     circuitBreaker: {
       failureThreshold: 3,
-      degradedLatencyMs: 2_500,
+      degradedLatencyMs: 2_000,
       baseCooldownMs: 60_000,
       maxCooldownMs: 5 * 60_000,
       retryAfterClampMs: [10_000, 5 * 60_000],
@@ -234,7 +264,7 @@ export const DEFAULT_MEMBER_FLOW_POLICIES: Readonly<Record<FlowMemberId, MemberF
     kind: 'movie-source',
     isolationGroup: 'IMDb',
     concurrency: { max: 2 },
-    pacing: { scope: 'lookup', foregroundMinIntervalMs: 300, backgroundMinIntervalMs: 300 },
+    pacing: { scope: 'lookup', foregroundMinIntervalMs: 200, backgroundMinIntervalMs: 200 },
     timeout: { queueBudgetMs: 2_000, requestBudgetMs: 2_000 },
     circuitBreaker: {
       failureThreshold: 3,

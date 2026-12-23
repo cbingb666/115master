@@ -32,7 +32,7 @@ function restart() {
 }
 
 const DEFAULT_FREE_NAMES = ['JavDB', 'JavBus', 'Douban', 'JustWatch', 'IMDb', 'TVmaze', 'Bangumi', 'AniList']
-const DEFAULT_FLATTENED_FREE_NAMES = ['JavDB', 'JavBus', 'Douban', 'JustWatch', 'IMDb', 'Bangumi', 'TVmaze', 'AniList']
+const DEFAULT_FLATTENED_FREE_NAMES = ['JavDB', 'JavBus', 'Douban', 'IMDb', 'Bangumi', 'JustWatch', 'TVmaze', 'AniList']
 
 it('新账号自动读取 NFO，按四分类默认顺序查询，未确认账号不请求', () => {
   const store = useGallerySettings()
@@ -42,8 +42,8 @@ it('新账号自动读取 NFO，按四分类默认顺序查询，未确认账号
   expect(permission.value.preferences.sites.map(site => site.name)).toEqual(DEFAULT_FLATTENED_FREE_NAMES)
   expect(store.available.map(site => site.name)).toEqual(DEFAULT_FREE_NAMES)
   expect(store.categoryOrders).toEqual({
-    movie: ['Douban', 'JustWatch', 'IMDb', 'Bangumi', 'TMDB'],
-    tv_episode: ['Douban', 'JustWatch', 'IMDb', 'TVmaze', 'Bangumi', 'TMDB'],
+    movie: ['Douban', 'IMDb', 'Bangumi', 'JustWatch', 'TMDB'],
+    tv_episode: ['Douban', 'IMDb', 'TVmaze', 'Bangumi', 'JustWatch', 'TMDB'],
     anime: ['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb', 'TMDB'],
     jav_code: ['JavDB', 'JavBus', 'StashDB', 'ThePornDB'],
   })
@@ -63,7 +63,7 @@ it('四分类独立排序、关闭记忆槽位插回、平滑动态调序不中�
   const store = useGallerySettings()
   const initialSignal = store.permission.signal
 
-  // 1. 电影组关闭 JustWatch（全局同步），再将 IMDb 拖至第 1 位，重开 JustWatch 回到记忆第 2 位
+  // 1. 电影组关闭 JustWatch（全局同步），再将 IMDb 拖至第 1 位，重开 JustWatch 回到记忆第 4 位
   expect(store.toggleSource('JustWatch', false).saved).toBe(true)
   expect(store.permission.revoked).toBe(true)
   expect(initialSignal.aborted).toBe(true)
@@ -74,16 +74,16 @@ it('四分类独立排序、关闭记忆槽位插回、平滑动态调序不中�
   expect(afterDisableSignal.aborted).toBe(false)
   expect(store.permission.changeKind).toBe('reordered')
   expect(store.permission.affectedCategories).toEqual(['movie'])
-  expect(store.categoryOrders.movie).toEqual(['IMDb', 'JustWatch', 'Douban', 'Bangumi', 'TMDB'])
+  expect(store.categoryOrders.movie).toEqual(['IMDb', 'Douban', 'Bangumi', 'JustWatch', 'TMDB'])
   // 动画组不受电影组调序影响
   expect(store.categoryOrders.anime).toEqual(['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb', 'TMDB'])
   expect(store.isDefaultOrder).toBe(false)
 
-  // 重开 JustWatch（expanded）：不中断 signal，JustWatch 回到记忆第 2 位
+  // 重开 JustWatch（expanded）：不中断 signal，JustWatch 回到记忆第 4 位
   expect(store.toggleSource('JustWatch', true).saved).toBe(true)
   expect(afterDisableSignal.aborted).toBe(false)
   expect(store.permission.changeKind).toBe('expanded')
-  expect(store.categoryOrders.movie).toEqual(['IMDb', 'JustWatch', 'Douban', 'Bangumi', 'TMDB'])
+  expect(store.categoryOrders.movie).toEqual(['IMDb', 'Douban', 'Bangumi', 'JustWatch', 'TMDB'])
 
   // 关闭 NFO 与 JavBus，再点击「恢复全部默认排序」：仅恢复四组顺序，开关与 NFO 原样保留
   expect(store.setNfo(false).saved).toBe(true)

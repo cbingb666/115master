@@ -61,15 +61,15 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
 
     releaseFirst()
     await douban1
-    // 豆瓣前台 P0 遵守 minIntervalMs=1200ms
-    await vi.advanceTimersByTimeAsync(1199)
+    // 豆瓣前台 P0 遵守 HTTP 级 foregroundMinIntervalMs=400ms
+    await vi.advanceTimersByTimeAsync(399)
     expect(order).toEqual(['douban-1', 'justwatch-1'])
     await vi.advanceTimersByTimeAsync(1)
     expect(await doubanHigh).toBe('d0')
     expect(order).toEqual(['douban-1', 'justwatch-1', 'douban-p0'])
 
-    // 豆瓣后台 P3 自动遵守注册表声明的 backgroundMinIntervalMs=2500ms
-    await vi.advanceTimersByTimeAsync(2499)
+    // 豆瓣后台 P3 自动遵守声明式 backgroundMinIntervalMs=800ms
+    await vi.advanceTimersByTimeAsync(799)
     expect(order).toEqual(['douban-1', 'justwatch-1', 'douban-p0'])
     await vi.advanceTimersByTimeAsync(1)
     expect(await doubanLow).toBe('d3')
@@ -114,7 +114,11 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
 
   it('staggered hedging launches backup after 1000ms, cancels loser, and enforces 5s hard deadline', async () => {
     vi.useFakeTimers()
-    const pool = createSourceRateLimiterPool()
+    const pool = createSourceRateLimiterPool({
+      flowPolicies: {
+        Douban: { pacing: { foregroundMinIntervalMs: 1_200 }, timeout: { queueBudgetMs: 3_500 } },
+      },
+    })
     const breaker = createSourceCircuitBreaker()
     let primaryAborted = false
 
@@ -185,7 +189,11 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
 
   it('resolveBatchMerge falls back across 5xx/429/timeout, routes by category, and decouples slow local NFO with 600ms window', async () => {
     vi.useFakeTimers()
-    const pool = createSourceRateLimiterPool()
+    const pool = createSourceRateLimiterPool({
+      flowPolicies: {
+        Douban: { pacing: { foregroundMinIntervalMs: 1_200 }, timeout: { queueBudgetMs: 3_500 } },
+      },
+    })
     const breaker = createSourceCircuitBreaker()
     const called: string[] = []
 
@@ -316,7 +324,11 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
 
-    const pool = createSourceRateLimiterPool()
+    const pool = createSourceRateLimiterPool({
+      flowPolicies: {
+        Douban: { pacing: { foregroundMinIntervalMs: 1_200 }, timeout: { queueBudgetMs: 3_500 } },
+      },
+    })
     const breaker = createSourceCircuitBreaker()
     const recordFailureSpy = vi.spyOn(breaker, 'recordFailure')
     const seenBudgets: number[] = []
@@ -369,7 +381,7 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     expect(health.consecutiveFailures).toBe(0)
     expect(health.ewmaLatencyMs).toBe(80)
     expect(seenBudgets.length).toBe(3)
-    expect(seenBudgets.every(budget => budget > 0 && budget <= 3_500)).toBe(true)
+    expect(seenBudgets.every(budget => budget > 0 && budget <= 4_000)).toBe(true)
     pool.dispose()
   })
 
@@ -377,7 +389,11 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
 
-    const pool = createSourceRateLimiterPool()
+    const pool = createSourceRateLimiterPool({
+      flowPolicies: {
+        Douban: { pacing: { foregroundMinIntervalMs: 1_200 }, timeout: { queueBudgetMs: 3_500 } },
+      },
+    })
     const breaker = createSourceCircuitBreaker()
     const scheduleSpy = vi.spyOn(pool, 'schedule')
 
@@ -467,6 +483,171 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     expect(breaker.canAttempt('drive115:oshash')).toBe(false)
     expect(breaker.canAttempt('drive115:list')).toBe(false)
     expect(breaker.canAttempt('drive115:playback')).toBe(true)
+    pool.dispose()
+  })
+
+  it('implements declarative AIMD multiplicative decrease, additive increase, resetSource, and static fallback for non-adaptive members', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    // 验证 Phase 2 声明式策略：Douban/Bangumi/JavDB 开启 adaptive，IMDb 适度提速且保持静态
+    expect(DEFAULT_MEMBER_FLOW_POLICIES.Douban.pacing.scope).toBe('http')
+    expect(DEFAULT_MEMBER_FLOW_POLICIES.Douban.pacing.adaptive).toBeDefined()
+    expect(DEFAULT_MEMBER_FLOW_POLICIES.Bangumi.pacing.adaptive).toBeDefined()
+    expect(DEFAULT_MEMBER_FLOW_POLICIES.JavDB.pacing.adaptive).toBeDefined()
+    expect(DEFAULT_MEMBER_FLOW_POLICIES.IMDb.pacing.adaptive).toBeUndefined()
+    expect(DEFAULT_MEMBER_FLOW_POLICIES.IMDb.pacing.backgroundMinIntervalMs).toBe(200)
+    expect(DEFAULT_MEMBER_FLOW_POLICIES.Bangumi.timeout.requestBudgetMs).toBeLessThan(3_500)
+
+    const pool = createSourceRateLimiterPool({
+      flowPolicies: {
+        Bangumi: {
+          pacing: {
+            foregroundMinIntervalMs: 500,
+            backgroundMinIntervalMs: 500,
+            adaptive: {
+              maxIntervalMs: 2_000,
+              backoffFactor: 2,
+              recoverStepRatio: 0.25,
+              recoverAfterSuccesses: 3,
+            },
+          },
+          circuitBreaker: {
+            degradedLatencyMs: 1_500,
+          },
+        },
+      },
+    })
+
+    // 1. 乘性减（429 / 延迟劣化）按 backoffFactor 拉长并被 maxIntervalMs 夹紧
+    expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(500)
+    pool.recordOutcome('Bangumi', 'rate_limited')
+    expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(1_000)
+    pool.recordOutcome('Bangumi', 'latency_degraded')
+    expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(2_000)
+    pool.recordOutcome('Bangumi', 'challenge')
+    expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(2_000)
+
+    // 2. 未达 recoverAfterSuccesses 时保持当前间隔；中途遇延迟劣化重置连击
+    pool.recordOutcome('Bangumi', 'success', { elapsedMs: 200 })
+    pool.recordOutcome('Bangumi', 'success', { elapsedMs: 200 })
+    expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(2_000)
+    // 成功但 elapsedMs > degradedLatencyMs 自动归类延迟劣化并重置连击
+    pool.recordOutcome('Bangumi', 'success', { elapsedMs: 1_800 })
+    expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(2_000)
+    pool.recordOutcome('Bangumi', 'success', { elapsedMs: 200 })
+    expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(2_000)
+
+    // 3. 连续成功达 recoverAfterSuccesses=3 次后按 recoverStepRatio=0.25 逐步缩短，最终夹紧至基础 500ms
+    pool.recordOutcome('Bangumi', 'success', { elapsedMs: 200 })
+    pool.recordOutcome('Bangumi', 'success', { elapsedMs: 200 })
+    expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(1_500)
+
+    for (let cycle = 0; cycle < 10; cycle++) {
+      pool.recordOutcome('Bangumi', 'success', { elapsedMs: 200 })
+      pool.recordOutcome('Bangumi', 'success', { elapsedMs: 200 })
+      pool.recordOutcome('Bangumi', 'success', { elapsedMs: 200 })
+    }
+    expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(500)
+
+    // 4. resetSource 同步清空 AIMD 动态状态，并立即恢复静态基础节拍
+    pool.recordOutcome('Bangumi', 'rate_limited')
+    expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(1_000)
+    pool.resetSource('Bangumi')
+    expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(500)
+
+    // 5. 未配置 adaptive 的成员（如 IMDb）在任何信号下均保持静态节拍不变
+    expect(pool.getEffectiveIntervalMs('IMDb', 3)).toBe(200)
+    pool.recordOutcome('IMDb', 'rate_limited', { priority: 3 })
+    pool.recordOutcome('IMDb', 'latency_degraded', { priority: 3 })
+    expect(pool.getEffectiveIntervalMs('IMDb', 3)).toBe(200)
+    pool.dispose()
+  })
+
+  it('wires AIMD outcomes through runHedgedCandidates and falls back rapidly when Bangumi hits requestBudgetMs', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    const pool = createSourceRateLimiterPool()
+    const breaker = createSourceCircuitBreaker()
+
+    /** 1. Bangumi 挂死超过 requestBudgetMs (2800ms) 后自动中止，并在 5000ms 硬超时内迅速顺延给 IMDb 成功返回 */
+    const called: string[] = []
+    const runPromise = runHedgedCandidates<string>({
+      candidates: [
+        {
+          id: 'Bangumi',
+          run: signal => new Promise<string>((_resolve, reject) => {
+            called.push('Bangumi')
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+          }),
+        },
+        {
+          id: 'IMDb',
+          run: async () => {
+            called.push('IMDb')
+            return 'imdb-ok'
+          },
+        },
+      ],
+      signal: new AbortController().signal,
+      hardDeadlineMs: 5_000,
+      hedgeDelayMs: 5_000, // 保守后台模式：无对冲，纯靠预算超时顺延
+      priority: 3,
+      rateLimiter: pool,
+      circuitBreaker: breaker,
+    })
+
+    await vi.advanceTimersByTimeAsync(2_800)
+    const outcome = await runPromise
+    expect(called).toEqual(['Bangumi', 'IMDb'])
+    expect(outcome.value).toBe('imdb-ok')
+    expect(outcome.sourceId).toBe('IMDb')
+    expect(outcome.timedOut).toBe(false)
+    expect(outcome.elapsedMs).toBeLessThan(3_500)
+
+    // Bangumi 超时应向 AIMD 反馈 latency_degraded，将动态间隔从 500ms 乘性拉长至 750ms
+    expect(pool.getEffectiveIntervalMs('Bangumi', 3)).toBe(750)
+
+    /** 2. pacing.scope='http' 在单次调度内串行化并按动态间隔发包，且本地节拍等待不污染真实网络耗时 */
+    const httpStarts: number[] = []
+    let inFlight = 0
+    let maxInFlight = 0
+    const doubanRun = runHedgedCandidates<string>({
+      candidates: [
+        {
+          id: 'Douban',
+          run: async (signal, meta) => {
+            const callHttp = () => meta!.paceHttp!(async () => {
+              inFlight++
+              maxInFlight = Math.max(maxInFlight, inFlight)
+              httpStarts.push(Date.now())
+              await new Promise(resolve => setTimeout(resolve, 60))
+              inFlight--
+              return 'ok'
+            }, signal)
+            // 即使调用方并发 Promise.all，paceHttp 也必须严格串行并按 400ms 间隔发包
+            await Promise.all([callHttp(), callHttp(), callHttp()])
+            return 'douban-ok'
+          },
+        },
+      ],
+      signal: new AbortController().signal,
+      hardDeadlineMs: 5_000,
+      hedgeDelayMs: 5_000,
+      priority: 0,
+      rateLimiter: pool,
+      circuitBreaker: breaker,
+    })
+
+    await vi.advanceTimersByTimeAsync(1_200)
+    const doubanRes = await doubanRun
+    expect(doubanRes.value).toBe('douban-ok')
+    expect(maxInFlight).toBe(1)
+    expect(httpStarts.map(t => t - httpStarts[0]!)).toEqual([0, 400, 800])
+    // 3 次 60ms 网络请求，本地节拍等待被扣除，EWMA 反映真实网络耗时而非总时长
+    expect(breaker.getHealth('Douban').ewmaLatencyMs).toBeLessThan(300)
+    expect(pool.getEffectiveIntervalMs('Douban', 0)).toBe(400)
     pool.dispose()
   })
 })

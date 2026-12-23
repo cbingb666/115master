@@ -342,17 +342,103 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     engine.dispose()
   })
 
-  it('automatically applies Douban backgroundMinIntervalMs for P3 scrapes inside ScraperEngine', async () => {
+  it('automatically applies Douban HTTP-level background pacing and maxInFlight <= 1 for P3 scrapes inside ScraperEngine', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
 
     const requestTimestamps: number[] = []
+    let inFlight = 0
+    let maxInFlight = 0
     const transport = vi.fn<MovieTransport>(async (url) => {
+      inFlight++
+      maxInFlight = Math.max(maxInFlight, inFlight)
       requestTimestamps.push(Date.now())
+      try {
+        await new Promise(resolve => setTimeout(resolve, 40))
+        if (url.includes('subject_suggest')) {
+          return Response.json([
+            { id: '1889243', title: '星际穿越', sub_title: 'Interstellar', year: '2014', type: 'movie', episode: '' },
+          ])
+        }
+        if (url.includes('/photos'))
+          return Response.json({ photos: [] })
+        return Response.json({
+          id: '1889243',
+          title: '星际穿越',
+          year: '2014',
+          rating: { value: 9.4, max: 10, count: 1000 },
+        })
+      }
+      finally {
+        inFlight--
+      }
+    })
+
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+    })
+    const policy = createPolicy({ enabledSources: ['Douban'] })
+
+    const firstPromise = engine.scrapeOne({
+      input: { identity: identifyMedia({ filename: '星际穿越.2014.mkv' }), fileName: '星际穿越.2014.mkv' },
+      policy,
+      priority: 3,
+      signal: new AbortController().signal,
+    })
+
+    // Douban pacing.scope='http', backgroundMinIntervalMs=800：subject_suggest(0) -> detail(800) -> photos(1600)
+    await vi.advanceTimersByTimeAsync(1_700)
+    const first = await firstPromise
+    expect(first.status).toBe('matched')
+    expect(maxInFlight).toBe(1)
+    expect(requestTimestamps).toHaveLength(3)
+    const baseTime = requestTimestamps[0]!
+    expect(requestTimestamps.map(t => t - baseTime)).toEqual([0, 800, 1_600])
+
+    const secondPromise = engine.scrapeOne({
+      input: { identity: identifyMedia({ filename: '星际穿越2.2014.mkv' }), fileName: '星际穿越2.2014.mkv' },
+      policy,
+      priority: 3,
+      signal: new AbortController().signal,
+    })
+
+    // 距离上一笔 HTTP 请求 (1600ms) 未满 800ms（当前 1700ms，还需 700ms）前不应发包
+    await vi.advanceTimersByTimeAsync(699)
+    expect(requestTimestamps).toHaveLength(3)
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(requestTimestamps).toHaveLength(4)
+    expect(requestTimestamps[3]! - baseTime).toBe(2_400)
+
+    await vi.advanceTimersByTimeAsync(2_000)
+    await secondPromise
+    expect(maxInFlight).toBe(1)
+    engine.dispose()
+  })
+
+  it('keeps Douban circuitBreaker closed on weixin fallback 403 and lets next movie succeed via subject_suggest', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    let weixinCalls = 0
+    const transport = vi.fn<MovieTransport>(async (url) => {
       if (url.includes('subject_suggest')) {
-        return Response.json([
-          { id: '1889243', title: '星际穿越', sub_title: 'Interstellar', year: '2014', type: 'movie', episode: '' },
-        ])
+        if (url.includes(encodeURIComponent('星际穿越'))) {
+          return Response.json([
+            { id: '1889243', title: '星际穿越', sub_title: 'Interstellar', year: '2014', type: 'movie', episode: '' },
+          ])
+        }
+        return Response.json([])
+      }
+      if (url.includes('/rexxar/api/v2/search/weixin')) {
+        weixinCalls++
+        return new Response('forbidden', { status: 403 })
+      }
+      if (url.includes('media-imdb.com')) {
+        return Response.json({
+          d: [{ id: 'tt9999999', l: 'Unlisted Film', qid: 'movie', y: 2024 }],
+        })
       }
       if (url.includes('/photos'))
         return Response.json({ photos: [] })
@@ -364,35 +450,58 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
       })
     })
 
+    const circuitBreaker = createSourceCircuitBreaker()
     const engine = createScraperEngine({
       config: { getSnapshot: () => createSnapshot() },
       transports: { anonymous: transport, credential: transport, bounded: transport },
+      circuitBreaker,
     })
-    const policy = createPolicy({ enabledSources: ['Douban'] })
 
-    const first = await engine.scrapeOne({
+    /** 1. 仅启豆瓣时，subject_suggest 未命中 + weixin 403 返回 unmatched，绝不熔断 Douban */
+    const onlyDoubanPromise = engine.scrapeOne({
+      input: { identity: identifyMedia({ filename: '冷门片.2024.mkv' }), fileName: '冷门片.2024.mkv' },
+      policy: createPolicy({ enabledSources: ['Douban'] }),
+      priority: 3,
+      signal: new AbortController().signal,
+    })
+    await vi.advanceTimersByTimeAsync(1_000)
+    const onlyDouban = await onlyDoubanPromise
+    expect(onlyDouban.status).toBe('unmatched')
+    expect(weixinCalls).toBe(1)
+    expect(circuitBreaker.getHealth('Douban').state).toBe('closed')
+
+    // 2. 紧随其后的下一条影片仍可正常命中豆瓣 subject_suggest 返回 200
+    await vi.advanceTimersByTimeAsync(1_000)
+    const nextMoviePromise = engine.scrapeOne({
       input: { identity: identifyMedia({ filename: '星际穿越.2014.mkv' }), fileName: '星际穿越.2014.mkv' },
-      policy,
+      policy: createPolicy({ enabledSources: ['Douban'] }),
       priority: 3,
       signal: new AbortController().signal,
     })
-    expect(first.status).toBe('matched')
-    const firstEndCalls = requestTimestamps.length
+    await vi.advanceTimersByTimeAsync(2_000)
+    const nextMovie = await nextMoviePromise
+    expect(nextMovie.status).toBe('matched')
+    if (nextMovie.status === 'matched') {
+      expect(nextMovie.matchedSource).toBe('Douban')
+      expect(nextMovie.result.movie.title).toBe('星际穿越')
+    }
+    expect(circuitBreaker.getHealth('Douban').state).toBe('closed')
 
-    const secondPromise = engine.scrapeOne({
-      input: { identity: identifyMedia({ filename: '星际穿越2.2014.mkv' }), fileName: '星际穿越2.2014.mkv' },
-      policy,
+    // 3. 冷却期内再遇未命中，直接跳过 weixin 并交由默认顺位第 2 的 IMDb 命中（无需经过 403 的 JustWatch）
+    await vi.advanceTimersByTimeAsync(1_000)
+    const fallbackToImdbPromise = engine.scrapeOne({
+      input: { identity: identifyMedia({ filename: 'Unlisted Film.2024.mkv' }), fileName: 'Unlisted Film.2024.mkv' },
+      policy: createPolicy({ enabledSources: ['Douban', 'IMDb', 'Bangumi', 'JustWatch'] }),
       priority: 3,
       signal: new AbortController().signal,
     })
-
-    // 2499ms 内不应发出下一条豆瓣后台请求（遵循注册表 backgroundMinIntervalMs=2500）
-    await vi.advanceTimersByTimeAsync(2_499)
-    expect(requestTimestamps.length).toBe(firstEndCalls)
-
-    await vi.advanceTimersByTimeAsync(1)
-    await secondPromise
-    expect(requestTimestamps.length).toBeGreaterThan(firstEndCalls)
+    await vi.advanceTimersByTimeAsync(1_000)
+    const fallbackToImdb = await fallbackToImdbPromise
+    expect(fallbackToImdb.status).toBe('matched')
+    if (fallbackToImdb.status === 'matched')
+      expect(fallbackToImdb.matchedSource).toBe('IMDb')
+    expect(weixinCalls).toBe(1)
+    expect(circuitBreaker.getHealth('Douban').state).toBe('closed')
     engine.dispose()
   })
 

@@ -2,6 +2,7 @@ import type { ArtworkHandle, MovieSourceArtwork, MovieSourceId, MovieSourceResul
 import type { MediaLookupQuery } from '../providers/types.ts'
 import type { CategorySourceOrders, ScrapableMediaCategory } from '../registry/index.ts'
 import type { SourceCircuitBreaker } from './circuitBreaker.ts'
+import type { HedgedCandidateRunMeta } from './hedged.ts'
 import type { ScrapePriority, SourceRateLimiterPool } from './sourcePool.ts'
 import { identifyMedia } from '@115master/movie-code'
 import { identifyStrictMovieCode } from '../identify/index.ts'
@@ -131,8 +132,8 @@ export interface BatchMergeOptions<Ctx> {
   priority?: ScrapePriority
   /** 暂停感知时钟（用于暂停时冻结单条硬超时与单源超时计时） */
   clock?: { now: () => number, within: <T>(deadline: number, signal: AbortSignal, run: (signal: AbortSignal) => Promise<T>) => Promise<T> }
-  /** 构造子任务上下文（用于为每个候选源传入独立的超时/取消 AbortSignal） */
-  withSignal?: (ctx: Ctx, signal: AbortSignal) => Ctx
+  /** 构造子任务上下文（用于为每个候选源传入独立的超时/取消 AbortSignal 与 HTTP 级节拍元数据） */
+  withSignal?: (ctx: Ctx, signal: AbortSignal, meta?: HedgedCandidateRunMeta) => Ctx
 }
 
 export function filterAvailablePayload<Ctx>(
@@ -401,10 +402,10 @@ export async function resolveBatchMerge<Ctx>(
   const hedgedPromise = runHedgedCandidates<BatchMergeSitePayload<Ctx>>({
     candidates: candidateEntries.map(({ site, query }) => ({
       id: site.id,
-      run: async (attemptSignal) => {
+      run: async (attemptSignal, meta) => {
         attemptSignal.throwIfAborted()
         state.stage = site.id
-        const attemptCtx = withSignal ? withSignal(ctx, attemptSignal) : ctx
+        const attemptCtx = withSignal ? withSignal(ctx, attemptSignal, meta) : ctx
         const resolved = (await site.resolve(query, attemptCtx)) ?? { stills: [], portraits: [] }
         attemptSignal.throwIfAborted()
         state.online.set(site.id, resolved)

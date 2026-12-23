@@ -88,8 +88,8 @@ export const MEDIA_CATEGORY_LABELS: Readonly<Record<ScrapableMediaCategory, stri
  * 每组包含该分类适用的全部来源（含默认关闭的需密钥源），顺位即实际调度执行契约。
  */
 export const DEFAULT_CATEGORY_SOURCE_ORDERS: Readonly<Record<ScrapableMediaCategory, readonly MovieSourceId[]>> = Object.freeze({
-  movie: Object.freeze(['Douban', 'JustWatch', 'IMDb', 'Bangumi', 'TMDB'] as const),
-  tv_episode: Object.freeze(['Douban', 'JustWatch', 'IMDb', 'TVmaze', 'Bangumi', 'TMDB'] as const),
+  movie: Object.freeze(['Douban', 'IMDb', 'Bangumi', 'JustWatch', 'TMDB'] as const),
+  tv_episode: Object.freeze(['Douban', 'IMDb', 'TVmaze', 'Bangumi', 'JustWatch', 'TMDB'] as const),
   anime: Object.freeze(['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb', 'TMDB'] as const),
   jav_code: Object.freeze(['JavDB', 'JavBus', 'StashDB', 'ThePornDB'] as const),
 })
@@ -171,7 +171,7 @@ export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object
     eagerInPlayer: false,
     defaultEnabledInGallery: true,
     imageReferer: DOUBAN_IMAGE_REFERER,
-    backgroundMinIntervalMs: 2_500,
+    backgroundMinIntervalMs: 800,
     tripOnHttpStatuses: REDIRECT_TRIP_HTTP_STATUSES,
   }),
   Object.freeze({
