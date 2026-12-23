@@ -2052,4 +2052,106 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     library.dispose()
     expect(clock.activeTimers()).toBe(0)
   })
+
+  it('resolves parent directory names for movie/tv/anime identities missing year, season, or title and persists the enriched identity', async () => {
+    const srcId = createSourceId('local', 'parent-dir-identity')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(6_500_000)
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('tv_no_year', '一箱情缘.S01E01.mkv', { parentNativeId: 'folder_tv_year' }),
+      makeVideoInput('tv_no_season', '星港纪事 - EP01 - 1080p.mkv', { parentNativeId: 'folder_tv_season' }),
+      makeVideoInput('movie_no_year', '雾港来信.mkv', { parentNativeId: 'folder_movie_year' }),
+      makeVideoInput('movie_with_year', '已有年份.2021.mkv', { parentNativeId: 'folder_with_year' }),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    const parentsByNativeId: Record<string, readonly string[] | undefined> = {
+      folder_tv_year: ['www.98T.la@一箱情缘 (2024)'],
+      folder_tv_season: ['Season 5', '星港纪事 (2015)'],
+      folder_movie_year: ['雾港来信 (2019)'],
+      folder_with_year: ['已有年份 (2021)'],
+    }
+    const resolverCalls: string[] = []
+    const seenInputs = new Map<string, ScrapeInput>()
+    const scraper = createStubScraper(async ({ input }) => {
+      seenInputs.set(input.fileName, input)
+      const base = makeResult(input.identity.parsed.title ?? input.fileName)
+      return {
+        status: 'matched',
+        result: {
+          ...base,
+          movie: {
+            ...base.movie,
+            ...(input.identity.parsed.year !== undefined ? { year: String(input.identity.parsed.year) } : {}),
+          },
+        },
+        matchedSource: 'JustWatch',
+        elapsedMs: 8,
+      }
+    })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      resolveParentDirNames: async (_sourceId, parentNativeId) => {
+        resolverCalls.push(parentNativeId)
+        return parentsByNativeId[parentNativeId]
+      },
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 5,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(300)
+
+    const tvYearInput = seenInputs.get('一箱情缘.S01E01.mkv')
+    expect(tvYearInput?.parentDirNames).toEqual(['www.98T.la@一箱情缘 (2024)'])
+    expect(tvYearInput?.identity.parsed).toMatchObject({
+      category: 'tv_episode',
+      title: '一箱情缘',
+      year: 2024,
+      season: 1,
+      episode: 1,
+    })
+    const tvYear = await libStore.getBinding(createFileUid(srcId, 'tv_no_year'))
+    expect(tvYear?.status).toBe('matched')
+    expect(tvYear?.parsedIdentity).toMatchObject({ title: '一箱情缘', year: 2024, season: 1, episode: 1 })
+    expect(tvYear?.dedupeQueryKey).toBe('tv:一箱情缘:2024')
+
+    const tvSeasonInput = seenInputs.get('星港纪事 - EP01 - 1080p.mkv')
+    expect(tvSeasonInput?.parentDirNames).toEqual(['Season 5', '星港纪事 (2015)'])
+    expect(tvSeasonInput?.identity.parsed).toMatchObject({
+      category: 'tv_episode',
+      title: '星港纪事',
+      year: 2015,
+      season: 5,
+      episode: 1,
+    })
+    const tvSeason = await libStore.getBinding(createFileUid(srcId, 'tv_no_season'))
+    expect(tvSeason?.status).toBe('matched')
+    expect(tvSeason?.parsedIdentity).toMatchObject({ year: 2015, season: 5, episode: 1 })
+    expect(tvSeason?.dedupeQueryKey).toBe('tv:星港纪事:2015')
+
+    const movieInput = seenInputs.get('雾港来信.mkv')
+    expect(movieInput?.parentDirNames).toEqual(['雾港来信 (2019)'])
+    expect(movieInput?.identity.parsed).toMatchObject({ category: 'movie', title: '雾港来信', year: 2019 })
+    const movie = await libStore.getBinding(createFileUid(srcId, 'movie_no_year'))
+    expect(movie?.status).toBe('matched')
+    expect(movie?.parsedIdentity).toMatchObject({ title: '雾港来信', year: 2019 })
+    expect(movie?.dedupeQueryKey).toBe('movie:雾港来信:2019')
+
+    /** 文件名已有年份时无需额外解析父目录，也不应触发 115 查询 */
+    expect(seenInputs.get('已有年份.2021.mkv')?.identity.parsed).toMatchObject({ title: '已有年份', year: 2021 })
+    expect(resolverCalls).not.toContain('folder_with_year')
+    expect(resolverCalls).toEqual(expect.arrayContaining(['folder_tv_year', 'folder_tv_season', 'folder_movie_year']))
+
+    library.dispose()
+    expect(clock.activeTimers()).toBe(0)
+  })
 })
