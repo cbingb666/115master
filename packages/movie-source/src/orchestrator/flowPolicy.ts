@@ -228,6 +228,37 @@ export const DEFAULT_MEMBER_FLOW_POLICIES: Readonly<Record<FlowMemberId, MemberF
     },
     cache: { bypassLimiterOnHit: true },
   }),
+  'Cinemeta': freezePolicy({
+    id: 'Cinemeta',
+    kind: 'movie-source',
+    isolationGroup: 'Cinemeta',
+    concurrency: { max: 2 },
+    pacing: {
+      scope: 'http',
+      foregroundMinIntervalMs: 350,
+      backgroundMinIntervalMs: 500,
+      adaptive: {
+        maxIntervalMs: 3_000,
+        backoffFactor: 1.5,
+        recoverStepRatio: 0.15,
+        recoverAfterSuccesses: 3,
+      },
+    },
+    timeout: { queueBudgetMs: 3_000, requestBudgetMs: 3_500 },
+    circuitBreaker: {
+      failureThreshold: 3,
+      degradedLatencyMs: 2_500,
+      baseCooldownMs: 60_000,
+      maxCooldownMs: 5 * 60_000,
+      retryAfterClampMs: [10_000, 5 * 60_000],
+      jitterRatio: 0.1,
+    },
+    errorSignals: {
+      rateLimitStatuses: RATE_LIMIT_429,
+      challengeStatuses: CHALLENGE_STRICT,
+    },
+    cache: { bypassLimiterOnHit: true },
+  }),
   'Bangumi': freezePolicy({
     id: 'Bangumi',
     kind: 'movie-source',

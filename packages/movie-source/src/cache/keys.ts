@@ -3,6 +3,7 @@ import type { ProviderLookupQuery } from '../providers/types.ts'
 import {
   ANILIST_API_ORIGIN,
   BANGUMI_API_ORIGIN,
+  CINEMETA_API_ORIGIN,
   DEFAULT_JAV_ORIGINS,
   DEFAULT_STASHDB_ORIGIN,
   DOUBAN_REXXAR_ORIGIN,
@@ -22,6 +23,7 @@ const DEFAULT_ORIGINS: Record<MovieSourceId, string> = {
   JavDB: DEFAULT_JAV_ORIGINS.JavDB,
   Douban: DOUBAN_REXXAR_ORIGIN,
   JustWatch: JUSTWATCH_API_ORIGIN,
+  Cinemeta: CINEMETA_API_ORIGIN,
   IMDb: IMDB_SUGGEST_ORIGIN,
   TVmaze: TVMAZE_API_ORIGIN,
   Bangumi: BANGUMI_API_ORIGIN,

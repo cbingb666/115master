@@ -248,6 +248,7 @@ const hostClientFactory: MovieSourceClientFactory = <Id extends MovieSourceId>(
       }, transport, cacheOptions) as MovieSourceClientMap[Id]
     }
     case 'JustWatch':
+    case 'Cinemeta':
     case 'IMDb':
     case 'TVmaze':
     case 'Bangumi':

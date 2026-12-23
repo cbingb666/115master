@@ -144,6 +144,7 @@ interface InFlightScrapeEntry {
 const KEY_FREE_MEDIA_SOURCES = new Set<MovieSourceId>([
   'Douban',
   'JustWatch',
+  'Cinemeta',
   'IMDb',
   'TVmaze',
   'Bangumi',

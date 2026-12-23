@@ -8,7 +8,7 @@ import { SourceError } from '@/gallery/sources/types'
 import { GMRequest, GMRequestInstance } from '@/utils/request/gmRequest'
 
 const METADATA_LIMIT = 1024 * 1024
-const KEY_FREE_API_SOURCES = new Set<GallerySite['name']>(['Douban', 'JustWatch', 'IMDb', 'TVmaze', 'Bangumi', 'AniList'])
+const KEY_FREE_API_SOURCES = new Set<GallerySite['name']>(['Douban', 'JustWatch', 'Cinemeta', 'IMDb', 'TVmaze', 'Bangumi', 'AniList'])
 let anonymousGMRequest: GMRequest | undefined
 
 function getAnonymousGMRequest() {

@@ -28,6 +28,7 @@ import { DEFAULT_BANGUMI_USER_AGENT } from '../providers/bangumi/client.ts'
 import {
   ANILIST_API_ORIGIN,
   BANGUMI_API_ORIGIN,
+  CINEMETA_API_ORIGIN,
   DEFAULT_CATEGORY_SOURCE_ORDERS,
   DEFAULT_MOVIE_SOURCE_ORDER,
   DOUBAN_WEB_ORIGIN,
@@ -129,6 +130,7 @@ export interface ConnectionTestDraftMap {
   JavDB: { origin: string }
   Douban: Record<string, never>
   JustWatch: Record<string, never>
+  Cinemeta: Record<string, never>
   IMDb: Record<string, never>
   TVmaze: Record<string, never>
   Bangumi: Record<string, never>
@@ -308,6 +310,7 @@ function normalizeConnectionStatus(result: boolean | ProviderConnectionStatus): 
 const KEY_FREE_MEDIA_SOURCE_IDS: readonly MovieSourceId[] = [
   'Douban',
   'JustWatch',
+  'Cinemeta',
   'IMDb',
   'TVmaze',
   'Bangumi',
@@ -738,6 +741,27 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
             return 'unreachable'
           const payload = await response.json().catch(() => null)
           return payload && typeof payload === 'object' && Array.isArray((payload as { data?: unknown }).data)
+            ? 'connected'
+            : 'invalid'
+        }
+        catch {
+          return 'unreachable'
+        }
+      }
+      case 'Cinemeta': {
+        try {
+          const response = await deps.transports.anonymous(`${CINEMETA_API_ORIGIN}/catalog/movie/top/search=interstellar.json`, {
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+            credentials: 'omit',
+            redirect: 'error',
+            cache: 'no-cache',
+            signal,
+          })
+          if (signal.aborted || !response.ok)
+            return 'unreachable'
+          const payload = await response.json().catch(() => null)
+          return payload && typeof payload === 'object' && Array.isArray((payload as { metas?: unknown }).metas)
             ? 'connected'
             : 'invalid'
         }

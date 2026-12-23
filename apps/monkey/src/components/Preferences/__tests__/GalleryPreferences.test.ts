@@ -77,9 +77,9 @@ describe('galleryPreferences 新版「NFO 独立置顶 + 四分类独立排序 +
     expect(nfoSection.textContent).not.toContain('推荐')
     expect(nfoSection.querySelector('button')).toBeNull()
 
-    /** 2. 默认展示「电影」分组：豆瓣(推荐首选) -> IMDb -> Bangumi -> JustWatch，折叠未启用 TMDB */
+    /** 2. 默认展示「电影」分组：豆瓣(推荐首选) -> Cinemeta -> IMDb -> Bangumi -> JustWatch，折叠未启用 TMDB */
     const activeIds = () => [...root.querySelectorAll<HTMLLIElement>('li[data-source-active="true"]')].map(el => el.dataset.sourceId)
-    expect(activeIds()).toEqual(['Douban', 'IMDb', 'Bangumi', 'JustWatch'])
+    expect(activeIds()).toEqual(['Douban', 'Cinemeta', 'IMDb', 'Bangumi', 'JustWatch'])
     const movieBadges = [...root.querySelectorAll('li[data-source-active="true"]')]
       .filter(el => el.textContent?.includes('推荐首选'))
       .map(el => (el as HTMLLIElement).dataset.sourceId)

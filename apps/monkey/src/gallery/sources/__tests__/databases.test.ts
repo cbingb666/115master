@@ -56,9 +56,9 @@ function setup(names: string[], video = file) {
 it('未配置和未勾选的资料库均不发起请求', async () => {
   const request = vi.spyOn(GMRequestInstance, 'request')
   const settings = useGallerySettings()
-  expect(settings.available.map(site => site.name)).toEqual(['JavDB', 'JavBus', 'Douban', 'JustWatch', 'IMDb', 'TVmaze', 'Bangumi', 'AniList'])
+  expect(settings.available.map(site => site.name)).toEqual(['JavDB', 'JavBus', 'Douban', 'JustWatch', 'Cinemeta', 'IMDb', 'TVmaze', 'Bangumi', 'AniList'])
   configure()
-  expect(settings.available.map(site => site.name)).toEqual(['JavDB', 'JavBus', 'Douban', 'JustWatch', 'IMDb', 'TVmaze', 'Bangumi', 'AniList', 'StashDB', 'ThePornDB'])
+  expect(settings.available.map(site => site.name)).toEqual(['JavDB', 'JavBus', 'Douban', 'JustWatch', 'Cinemeta', 'IMDb', 'TVmaze', 'Bangumi', 'AniList', 'StashDB', 'ThePornDB'])
   const { source, ctx } = setup([])
   await source.resolve(file, ctx)
   expect(request).not.toHaveBeenCalled()
