@@ -8,7 +8,8 @@ import {
   IMDB_WEB_ORIGIN,
 } from '../../registry/index.ts'
 import {
-  hasSufficientTitleEvidence,
+  hasSequelMismatch,
+  hasSufficientCandidateEvidence,
   isLowInformationQuery,
   isSeasonCompatible,
   isYearCompatibleForQuery,
@@ -58,6 +59,8 @@ function isTvQid(qid: string | null | undefined): boolean {
   return /tv|series|mini/i.test(qid)
 }
 
+const DERIVATIVE_SUGGESTION_PATTERN = /\b(?:making of|behind the scenes|featurettes?|documentary|specials?|bloopers?|outtakes?|cast interviews?|trailers?|teasers?|previews?|recaps?|reactions?|extras?|bonus)\b|幕后|特辑|花絮|纪录片|制作特辑|番外|特别篇|预告|解说/i
+
 function pickBestSuggestion(
   items: readonly z.infer<typeof suggestionItemSchema>[],
   query: MediaLookupQuery,
@@ -71,6 +74,7 @@ function pickBestSuggestion(
   const lowInformation = isLowInformationQuery(query)
   const expectTv = query.category !== 'movie'
   let best: { item: z.infer<typeof suggestionItemSchema>, score: number } | undefined
+  let expectedTypeTopIndex: number | undefined
 
   for (const [index, item] of titleItems.entries()) {
     if (query.explicitIds?.imdb && item.id.toLowerCase() === query.explicitIds.imdb.toLowerCase())
@@ -85,21 +89,34 @@ function pickBestSuggestion(
       continue
     if (expectTv && !isSeasonCompatible([item.l], query))
       continue
+    const matchesExpectedType = expectTv ? tv : !tv
+    if (matchesExpectedType)
+      expectedTypeTopIndex ??= index
 
     let score = scoreTitleMatch([item.l], queryTitles)
+    let crossLanguageFallback = false
     if (lowInformation) {
       // 低信息量/泛化片名只能由候选标题精确命中，禁用排首位兜底与模糊包含
       if (score < LOW_INFORMATION_TITLE_MIN_SCORE)
         continue
     }
     else if (score === 0) {
-      // 仅在查询年份明确且与首位候选完全一致时允许跨语言主标题映射；
-      // 无年份时禁止凭排名接受任意年份候选。
-      if (hasAsciiQuery || index !== 0 || query.year === undefined || item.y !== query.year)
+      // 简中片名无年份时恢复安全的英文主标题兜底：仅限同类型首位候选，排除泛化词、衍生片与续集错配
+      if (hasAsciiQuery || index !== expectedTypeTopIndex || !matchesExpectedType)
         continue
-      score = 70
+      if (DERIVATIVE_SUGGESTION_PATTERN.test(item.l) || hasSequelMismatch([item.l], queryTitles))
+        continue
+      if (query.year !== undefined) {
+        if (item.y !== query.year)
+          continue
+        score = 70
+      }
+      else {
+        score = 58
+      }
+      crossLanguageFallback = true
     }
-    if (!hasSufficientTitleEvidence(score, query))
+    if (!crossLanguageFallback && !hasSufficientCandidateEvidence(score, query, item.y))
       continue
 
     score += seasonMatchBonus([item.l], query)

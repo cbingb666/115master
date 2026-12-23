@@ -9,7 +9,7 @@ import {
   DOUBAN_WEB_ORIGIN,
 } from '../../registry/index.ts'
 import {
-  hasSufficientTitleEvidence,
+  hasSufficientCandidateEvidence,
   isSeasonCompatible,
   isYearCompatibleForQuery,
   resolveQuerySeason,
@@ -155,7 +155,7 @@ function pickBestSuggest(
       continue
 
     let score = scoreTitleMatch([item.title, item.sub_title], queryTitles)
-    if (!hasSufficientTitleEvidence(score, query))
+    if (!hasSufficientCandidateEvidence(score, query, item.year))
       continue
 
     const isEpisodeItem = Boolean(item.episode?.trim())
@@ -211,7 +211,7 @@ function pickBestRexxarCandidate(
       continue
 
     const score = scoreTitleMatch([item.title], queryTitles)
-    if (!hasSufficientTitleEvidence(score, query))
+    if (!hasSufficientCandidateEvidence(score, query, item.year))
       continue
 
     let finalScore = score
