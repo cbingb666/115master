@@ -36,7 +36,7 @@ import {
 import { cloneBinding, createAbortError, extractPathParentNames, isSameContentHash } from './utils.ts'
 
 export const DEFAULT_BACKGROUND_TICK_DELAY_MS = 50
-export const DEFAULT_MAX_BACKGROUND_CONCURRENCY = 8
+export const DEFAULT_MAX_BACKGROUND_CONCURRENCY = 24
 export const DEFAULT_FOREGROUND_TIMEOUT_MS = 5000
 const MIN_COOLDOWN_SLEEP_MS = 1000
 const MAX_COOLDOWN_SLEEP_MS = 10 * 60_000

@@ -202,7 +202,7 @@ export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object
     authType: 'none',
     eagerInPlayer: false,
     defaultEnabledInGallery: true,
-    backgroundMinIntervalMs: 500,
+    backgroundMinIntervalMs: 25,
     tripOnHttpStatuses: STRICT_TRIP_HTTP_STATUSES,
   }),
   Object.freeze({
@@ -255,7 +255,7 @@ export const MOVIE_SOURCE_REGISTRY: readonly MovieSourceRegistryEntry[] = Object
     authType: 'none',
     eagerInPlayer: false,
     defaultEnabledInGallery: true,
-    backgroundMinIntervalMs: 2_500,
+    backgroundMinIntervalMs: 700,
     tripOnHttpStatuses: DEFAULT_TRIP_HTTP_STATUSES,
     skipPureCjkTitle: true,
   }),
