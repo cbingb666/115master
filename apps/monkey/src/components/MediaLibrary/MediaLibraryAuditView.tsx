@@ -1,19 +1,63 @@
-import type { AuditQueryResult, AuditRow, MatchStatus } from '@115master/media-library'
+import type { AuditQueryResult, AuditRow, LibraryCounts } from '@115master/media-library'
 import { parseFileUid } from '@115master/file-index'
 import { getMovieSourceMeta, isMovieSourceId } from '@115master/movie-source'
-import { Button, Loading, SegmentedControl } from '@115master/ui'
+import { Button, Loading, SegmentedControl, useToast } from '@115master/ui'
 import { computed, defineComponent, ref, shallowRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 
-type AuditFilterTab = 'all' | Extract<MatchStatus, 'matched' | 'unmatched' | 'failed'>
+const AUDIT_TABS = [
+  { value: 'all', label: '全部', counts: ['matched', 'unmatched', 'failed', 'pending'] },
+  { value: 'matched', label: '已匹配', counts: ['matched'] },
+  { value: 'unmatched', label: '未匹配', counts: ['unmatched'] },
+  { value: 'failed', label: '失败', counts: ['failed'] },
+] as const
 
-const AUDIT_TAB_OPTIONS: Array<{ value: AuditFilterTab, label: string }> = [
-  { value: 'all', label: '全部' },
-  { value: 'matched', label: '已匹配' },
-  { value: 'unmatched', label: '未匹配' },
-  { value: 'failed', label: '失败' },
-]
+type AuditTab = (typeof AUDIT_TABS)[number]
+type AuditFilterTab = AuditTab['value']
+
+const NUMERIC_ID_RE = /^\d+$/
+
+type AuditLocateTarget
+  = | { ok: true, parentId: string, fileId: string }
+    | { ok: false, reason: string }
+
+function countForTab(tab: AuditTab, counts: LibraryCounts): number {
+  return tab.counts.reduce((sum, key) => sum + counts[key], 0)
+}
+
+function resolveNativeFileId(fileUid: string): string | undefined {
+  try {
+    const nativeId = fileUid.includes('::') ? parseFileUid(fileUid).nativeId : fileUid
+    return NUMERIC_ID_RE.test(nativeId) ? nativeId : undefined
+  }
+  catch {
+    return undefined
+  }
+}
+
+function resolveAuditLocateTarget(row: AuditRow): AuditLocateTarget {
+  if (row.presence === 'missing')
+    return { ok: false, reason: '文件已不存在，无法定位' }
+  const parentId = typeof row.parentNativeId === 'string' ? row.parentNativeId.trim() : ''
+  if (!parentId || !NUMERIC_ID_RE.test(parentId))
+    return { ok: false, reason: '无法确认文件所在目录' }
+  const fileId = resolveNativeFileId(row.fileUid)
+  if (!fileId)
+    return { ok: false, reason: '无法识别文件位置' }
+  return { ok: true, parentId, fileId }
+}
+
+function hasTextSelectionWithin(element: HTMLElement): boolean {
+  if (typeof window === 'undefined' || typeof window.getSelection !== 'function')
+    return false
+  const selection = window.getSelection()
+  if (!selection || selection.isCollapsed || !selection.toString().trim())
+    return false
+  const anchor = selection.anchorNode
+  return Boolean(anchor && element.contains(anchor))
+}
 
 function formatDuration(elapsedMs: number | undefined): string {
   if (elapsedMs === undefined || !Number.isFinite(elapsedMs))
@@ -102,6 +146,8 @@ export const MediaLibraryAuditView = defineComponent({
   name: 'MediaLibraryAuditView',
   setup() {
     const mediaLibrary = useMediaLibraryStore()
+    const router = useRouter()
+    const toast = useToast()
     const activeTab = ref<AuditFilterTab>('all')
     const result = shallowRef<AuditQueryResult>({
       rows: [],
@@ -116,6 +162,8 @@ export const MediaLibraryAuditView = defineComponent({
       try {
         result.value = await mediaLibrary.queryAudit({
           status: activeTab.value,
+          // 只列出仍在库中的绑定，与 counts 的状态字段口径一致
+          presence: 'present',
           offset: 0,
           limit: 200,
         })
@@ -150,16 +198,57 @@ export const MediaLibraryAuditView = defineComponent({
       }
     }
 
+    async function activateRow(target: AuditLocateTarget) {
+      if (!target.ok) {
+        toast.info(target.reason)
+        return
+      }
+      mediaLibrary.closePanel()
+      try {
+        await router.push({ path: `/drive/${target.parentId}`, query: { locate: target.fileId } })
+      }
+      catch {
+        toast.error('无法打开文件所在目录，请重试')
+      }
+    }
+
+    function handleRowClick(target: AuditLocateTarget, event: MouseEvent) {
+      if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+        return
+      if (event.currentTarget instanceof HTMLElement && hasTextSelectionWithin(event.currentTarget))
+        return
+      void activateRow(target)
+    }
+
+    function handleRowKeydown(target: AuditLocateTarget, event: KeyboardEvent) {
+      if (event.target !== event.currentTarget || event.repeat)
+        return
+      if (event.key !== 'Enter' && event.key !== ' ')
+        return
+      event.preventDefault()
+      void activateRow(target)
+    }
+
     return () => (
       <div class="flex flex-col gap-3" data-media-library-audit="">
-        <SegmentedControl
+        <SegmentedControl<AuditFilterTab, AuditTab>
           data-ml-audit-tabs=""
-          class="w-full"
+          class="ml-audit-tabs w-full"
           size="sm"
           aria-label="匹配状态筛选"
-          options={AUDIT_TAB_OPTIONS}
+          options={AUDIT_TABS}
           modelValue={activeTab.value}
           onUpdate:modelValue={value => activeTab.value = value}
+          v-slots={{
+            option: ({ option }) => (
+              <span class="ml-audit-tab">
+                <span class="ml-audit-tab__label">{option.label}</span>
+                <span class="ml-audit-tab__count" data-ml-audit-count={option.value}>
+                  {countForTab(option, result.value.counts)}
+                </span>
+              </span>
+            ),
+          }}
         />
 
         {activeTab.value === 'failed' && result.value.counts.failed > 0 && (
@@ -193,19 +282,37 @@ export const MediaLibraryAuditView = defineComponent({
                 <div role="list" aria-label="匹配记录列表">
                   {result.value.rows.map((row) => {
                     const right = formatRightStatus(row)
-                    const rowId = row.fileUid.includes('::') ? parseFileUid(row.fileUid).nativeId : row.fileUid
+                    const target = resolveAuditLocateTarget(row)
+                    const rowId = resolveNativeFileId(row.fileUid) ?? row.fileUid
                     return (
-                      <article key={row.fileUid} role="listitem" class="ml-log-row" data-ml-audit-row={rowId}>
-                        <div class="ui-text-muted text-[13px] select-text">{row.fileName}</div>
-                        <div class="flex items-center gap-1.5 text-sm">
-                          <Icon name={I.SUBDIRECTORY} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
-                          <b class="font-semibold">{formatRecognitionLine(row)}</b>
+                      <div key={row.fileUid} role="listitem" class="ml-log-row-item">
+                        <div
+                          role="button"
+                          tabindex={0}
+                          class="ml-log-row"
+                          data-ml-audit-row={rowId}
+                          data-ml-audit-locatable={target.ok ? 'true' : 'false'}
+                          aria-disabled={target.ok ? undefined : 'true'}
+                          title={target.ok ? undefined : target.reason}
+                          onClick={(event: MouseEvent) => handleRowClick(target, event)}
+                          onKeydown={(event: KeyboardEvent) => handleRowKeydown(target, event)}
+                        >
+                          <div class="ui-text-muted text-[13px] select-text">{row.fileName}</div>
+                          <div class="flex items-center gap-1.5 text-sm">
+                            <Icon name={I.SUBDIRECTORY} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
+                            <b class="font-semibold">{formatRecognitionLine(row)}</b>
+                          </div>
+                          <div class="flex items-center justify-between gap-2 text-xs">
+                            <span class="ui-text-muted truncate">{formatLeftMeta(row)}</span>
+                            <span class={['shrink-0', right.tone]}>{right.label}</span>
+                          </div>
+                          {!target.ok && (
+                            <div class="ui-text-muted text-xs" data-ml-audit-locate-hint="">
+                              {target.reason}
+                            </div>
+                          )}
                         </div>
-                        <div class="flex items-center justify-between gap-2 text-xs">
-                          <span class="ui-text-muted truncate">{formatLeftMeta(row)}</span>
-                          <span class={['shrink-0', right.tone]}>{right.label}</span>
-                        </div>
-                      </article>
+                      </div>
                     )
                   })}
                 </div>
