@@ -215,11 +215,10 @@ function matchesItem(
   const context = toLookupContext(query)
   if (query.mediaType === 'tv' && !isSeasonCompatible(titles, context))
     return false
-  if (query.year) {
-    if (!item.date || !isYearCompatibleForQuery(item.date, context, titles))
-      return false
-  }
-  return titles.some(value => value && candidates.includes(normalizeTitle(value)))
+  if (!titles.some(value => value && candidates.includes(normalizeTitle(value))))
+    return false
+  /** 候选缺少年份时仅在归一化标题精确命中时放行 */
+  return !query.year || !item.date || isYearCompatibleForQuery(item.date, context, titles)
 }
 
 function matchesTvDetail(query: TmdbQuery, data: z.infer<typeof tvDetailSchema>): boolean {
