@@ -41,10 +41,22 @@ function positiveDuration(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
 }
 
+/** 紧凑写法中的三位数字厂商前缀会被 getAvNumber 当成平台前缀丢弃，匹配时需保留该证据以区分不同前缀。 */
+function parseMovieCodeForMatch(value: string | undefined): string | undefined {
+  const raw = value?.normalize('NFKC').trim().toUpperCase()
+  const parsed = parseMovieCode(raw)
+  if (!raw || !parsed)
+    return parsed
+  const compactPrefixed = raw.match(/^(\d{3})[A-Z]{2,5}\d{3,5}$/)
+  if (compactPrefixed && !parsed.startsWith(compactPrefixed[1]))
+    return `${compactPrefixed[1]}${parsed}`
+  return parsed
+}
+
 function movieCodeAliases(code: string): string[] {
   const normalized = parseMovieCode(code) ?? code.trim().toUpperCase()
   const aliases = new Set([normalized])
-  const short = normalized.replace(/^\d{3}(?=[A-Z]{2})/, '')
+  const short = normalized.replace(/^\d{3}(?=[A-Z]{2,}[\s_-]*\d)/, '')
   if (short && short !== normalized)
     aliases.add(short)
   return [...aliases]
@@ -73,7 +85,7 @@ function codePattern(code: string, allowNumericPrefix: boolean) {
 }
 
 export function matchMovieCode(code: string, candidates: MovieCodeCandidate[], duration?: number) {
-  const expectedCode = parseMovieCode(code) ?? code.normalize('NFKC').trim().toUpperCase()
+  const expectedCode = parseMovieCodeForMatch(code) ?? code.normalize('NFKC').trim().toUpperCase()
   const hasNumericPrefix = /^\d{3}[A-Z]{2}/.test(expectedCode)
   const pattern = codePattern(expectedCode, !hasNumericPrefix)
   const embedded = new RegExp(`(?<![a-z0-9])(?:${pattern})(?![a-z0-9])`, 'i')
@@ -81,7 +93,7 @@ export function matchMovieCode(code: string, candidates: MovieCodeCandidate[], d
   for (const candidate of candidates) {
     const codes = candidate.codes.filter(value => value !== undefined)
     const matchesCode = codes.length
-      ? codes.every(value => areMovieCodesEquivalent(parseMovieCode(value) ?? value, expectedCode))
+      ? codes.every(value => areMovieCodesEquivalent(parseMovieCodeForMatch(value) ?? value, expectedCode))
       : candidate.titles.some(value => value && embedded.test(value))
     if (matchesCode)
       matches.set(candidate.id, candidate)

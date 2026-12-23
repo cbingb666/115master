@@ -386,7 +386,12 @@ describe('带数字前缀番号与等价比较', () => {
     ['200GANA_1986', 'GANA 1986', true],
     ['261ARA-340', 'ARA-340', true],
     ['200GANA-1986', '261GANA-1986', false],
+    ['100ABC-123', '200ABC-123', false],
+    ['100ABC-123', 'ABC-123', true],
+    ['100ABC123', 'ABC123', true],
+    ['200GANA-1986', '2024GANA-1986', false],
     ['2024GANA-1986', 'GANA-1986', false],
+    ['123ABCDEF', 'ABCDEF', false],
     ['ABC-123', 'ABC-124', false],
     ['', 'ABC-123', false],
   ])('番号等价比较：%s ↔ %s = %s', (left, right, expected) => {

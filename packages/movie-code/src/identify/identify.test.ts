@@ -551,6 +551,18 @@ describe('filename identity parsing regressions', () => {
     expect(matchMovieCode('GANA-1986', [
       { id: 'title-prefixed', scene: {}, codes: [], titles: ['261GANA-1986'], fingerprintDurations: [] },
     ])?.id).toBe('title-prefixed')
+
+    const candidate = (id: string, code: string) => ({ id, scene: {}, codes: [code], titles: [], fingerprintDurations: [] })
+    expect(matchMovieCode('100ABC123', [candidate('same', '100ABC-123')])?.id).toBe('same')
+    expect(matchMovieCode('100ABC123', [candidate('short', 'ABC-123')])?.id).toBe('short')
+    expect(matchMovieCode('100ABC123', [candidate('other-prefix', '200ABC-123')])).toBeUndefined()
+    expect(matchMovieCode('100ABC-123', [candidate('other-prefix', '200ABC-123')])).toBeUndefined()
+    expect(matchMovieCode('100ABC-123', [candidate('other-compact', '200ABC123')])).toBeUndefined()
+    expect(matchMovieCode('200GANA1986', [candidate('same', '200GANA-1986')])?.id).toBe('same')
+    expect(matchMovieCode('200GANA1986', [candidate('other-prefix', '261GANA-1986')])).toBeUndefined()
+    expect(matchMovieCode('200GANA-1986', [
+      { id: 'other-title-prefix', scene: {}, codes: [], titles: ['Title 261GANA-1986'], fingerprintDurations: [] },
+    ])).toBeUndefined()
   })
 })
 
