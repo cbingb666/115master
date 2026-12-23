@@ -62,7 +62,7 @@ const LEADING_SITE_PREFIX_PATTERNS = [
   new RegExp(String.raw`^(?:[\w-]+@)?${SITE_DOMAIN_PATTERN}@\s*`, 'iu'),
   new RegExp(String.raw`^${SITE_DOMAIN_PATTERN}[-_]\s*`, 'iu'),
 ]
-const TRAILING_SITE_WATERMARK_PATTERN = /[\s._-][A-Za-z0-9]{1,24}@[A-Za-z0-9]{1,24}$/u
+const TRAILING_SITE_WATERMARK_PATTERN = /[^\p{L}\p{N}_][A-Za-z0-9]{1,24}@[A-Za-z0-9]{1,24}$/u
 
 /** 剥离已知站点/域名前缀与尾部带 @ 的发布组站点水印；剩余 @ 仍按无效文件名保护。 */
 export function stripKnownSiteDecorations(input: string): string {
@@ -328,9 +328,24 @@ export function extractEpisodeInfo(stem: string): EpisodeParseResult | undefined
     }
   }
 
-  /** 4. 第02集 / 第02话 / 无"第"字的 "02集" / "02话"（排除 "全46集"） */
-  const cnEp = stem.match(/第\s*(\d{1,4}|[零〇一二两三四五六七八九十]{1,3})\s*[集话話回]/u)
-    ?? stem.match(/(?:^|[\s._[(-])(\d{1,4})\s*[集话話回](?=$|[\s._)\]\P{ASCII}-])/u)
+  /** 3b. 第3季01 / 第三季03：季标记后紧贴或分隔的纯数字集号 */
+  const cnSeasonAttachedEp = stem.match(/第\s*([零〇一二两三四五六七八九十\d]+)\s*季[\s._-]*(?:第\s*)?(\d{1,3})[集话話回]?(?=$|[\s._-])/u)
+  if (cnSeasonAttachedEp && cnSeasonAttachedEp.index !== undefined) {
+    const season = parseChineseOrArabicNumber(cnSeasonAttachedEp[1]!)
+    const episode = Number(cnSeasonAttachedEp[2])
+    if (season !== undefined && episode >= 1 && isPlausibleEpisodeNumber(episode)) {
+      return {
+        season,
+        episode,
+        matchIndex: cnSeasonAttachedEp.index,
+        isBracketEpisode: false,
+      }
+    }
+  }
+
+  /** 4. 第02集 / 第02话 / 无"第"字的 "02集" / "02话"（排除 "全46集" 与 "12回合"） */
+  const cnEp = stem.match(/第\s*(\d{1,4}|[零〇一二两三四五六七八九十]{1,3})\s*[集话話回](?=$|[^\p{L}\p{N}])/u)
+    ?? stem.match(/(?:^|[\s._[(-])(\d{1,4})\s*[集话話回](?=$|[^\p{L}\p{N}])/u)
   if (cnEp && cnEp.index !== undefined) {
     const episode = parseChineseOrArabicNumber(cnEp[1]!)
     if (episode !== undefined && isPlausibleEpisodeNumber(episode)) {
@@ -551,13 +566,18 @@ function cleanTitlePart(value: string): string {
 function isCrossScriptPair(left: string, right: string): boolean {
   const leftHan = HAN_SCRIPT_PATTERN.test(left)
   const rightHan = HAN_SCRIPT_PATTERN.test(right)
+  const leftLatin = LATIN_SCRIPT_PATTERN.test(left)
+  const rightLatin = LATIN_SCRIPT_PATTERN.test(right)
   const leftCyrillic = CYRILLIC_SCRIPT_PATTERN.test(left)
   const rightCyrillic = CYRILLIC_SCRIPT_PATTERN.test(right)
-  if (leftHan !== rightHan)
-    return true
-  if (leftCyrillic !== rightCyrillic)
-    return true
-  return false
+  const leftPureHan = leftHan && !leftLatin && !leftCyrillic
+  const rightPureHan = rightHan && !rightLatin && !rightCyrillic
+  const leftPureCyrillic = leftCyrillic && !leftLatin && !leftHan
+  const rightPureCyrillic = rightCyrillic && !rightLatin && !rightHan
+  return (leftPureHan && !rightHan)
+    || (rightPureHan && !leftHan)
+    || (leftPureCyrillic && !rightCyrillic)
+    || (rightPureCyrillic && !leftCyrillic)
 }
 
 function splitBilingualTitle(cleaned: string): { title: string, altTitle?: string } {
@@ -627,6 +647,7 @@ function cleanTitleFromText(rawText: string, cutIndex?: number): ExtractedTitleF
   let yearIndex: number | undefined
   let yearMatchedPrefix = ''
   const yearRegex = /(?:^|[\s.,_([-])((?:19|20)\d{2})(?=$|[\s.,_)\]-])/g
+  const releaseMarkerIndex = body.match(RELEASE_MARKER_PATTERN)?.index ?? body.length
   for (const match of body.matchAll(yearRegex)) {
     const candidateStr = match[1]!
     const candidateYear = Number(candidateStr)
@@ -636,6 +657,9 @@ function cleanTitleFromText(rawText: string, cutIndex?: number): ExtractedTitleF
     // 若年份在字符串最开头（如 "1917.2019.1080p"），先继续向后找真正的发行年份
     if (idx === 0)
       continue
+    /** 画质/发布标签之后的数字不属于发行年份 */
+    if (idx >= releaseMarkerIndex)
+      continue
     /** 若前文片名本身已自带同一个 4 位数字（如 "请回答1988.Reply.1988"、"银翼杀手2049.Blade.Runner.2049.2017"），跳过副标题重复数字 */
     const beforeCandidate = body.slice(0, idx)
     if (beforeCandidate.includes(candidateStr))
@@ -644,10 +668,10 @@ function cleanTitleFromText(rawText: string, cutIndex?: number): ExtractedTitleF
     const afterCandidate = body.slice(idx + match[0].length)
     if (/^[-_.]?(?:0[1-9]|1[0-2])[-_.]?(?:0[1-9]|[12]\d|3[01])(?=$|\D)/.test(afterCandidate))
       continue
+    /** 取画质标签前最后一个年份作为发行年（如 "The Story of 1984.1998.BluRay" 取 1998，片名保留 1984） */
     year = candidateYear
     yearIndex = idx
     yearMatchedPrefix = match[0]
-    break
   }
 
   /** 紧贴中文片名的末尾年份（如 "外出2005" / "外出2005.1080p"），避免无分隔符时整段当片名 */
