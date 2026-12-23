@@ -162,6 +162,18 @@ export async function findMatchingSidecarNfo(
   return undefined
 }
 
+function needsParentDirContext(identity: MediaIdentity['parsed']): boolean {
+  if (identity.category !== 'movie' && identity.category !== 'tv_episode' && identity.category !== 'anime')
+    return false
+  if (!identity.title)
+    return true
+  if (identity.year === undefined)
+    return true
+  const episodic = identity.category === 'tv_episode'
+    || (identity.category === 'anime' && identity.episode !== undefined)
+  return episodic && identity.season === undefined
+}
+
 function buildScrapeIdentity(
   binding: MediaBinding,
   override: ManualOverride | undefined,
@@ -800,15 +812,14 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       return { hit: 'unmatched', binding: updated, elapsedMs: 0, failureReason: '已手动忽略' }
     }
 
-    /** 2. 补查父目录名（仅无剧名纯集数文件或缺少目录上下文时按需解析） */
+    /** 2. 补查父目录名（常规电影/剧集/动画缺片名、年份或剧集缺季号时按需解析，供识别器补齐身份） */
     let resolvedParents = parentDirNames?.length
       ? parentDirNames
       : extractPathParentNames(binding.fileSnapshot.path)
     if (
-      !resolvedParents?.length
-      && resolveParentDirNames
-      && !binding.parsedIdentity.title
+      resolveParentDirNames
       && binding.fileSnapshot.parentNativeId
+      && needsParentDirContext(binding.parsedIdentity)
     ) {
       const fetched = await resolveParentDirNames(binding.sourceId, binding.fileSnapshot.parentNativeId, signal)
       signal.throwIfAborted()
@@ -854,8 +865,10 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     const dedupeKey = override?.mode === 'custom_query'
       ? undefined
       : (buildDedupeQueryKey(identity.parsed) ?? binding.dedupeQueryKey)
-    if (dedupeKey)
+    if (dedupeKey) {
       binding.dedupeQueryKey = dedupeKey
+      dedupeKeyByUid.set(binding.fileUid, dedupeKey)
+    }
 
     const bypassLocalRecordCache = Boolean(matchingNfo)
       || override?.mode === 'custom_query'
