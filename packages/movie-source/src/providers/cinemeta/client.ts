@@ -12,7 +12,6 @@ import {
   extractSequelNumber,
   hasSufficientTitleEvidence,
   isLowInformationQuery,
-  isYearCompatible,
   scoreTitleMatch,
   stripHtmlSummary,
   toProviderHttpError,
@@ -96,10 +95,10 @@ function trimStrings(items: readonly string[] | undefined): string[] {
 }
 
 function hasRequestedSeason(
-  meta: z.infer<typeof metaResponseSchema>['meta'],
+  meta: NonNullable<z.infer<typeof metaResponseSchema>['meta']>,
   query: MediaLookupQuery,
 ): boolean {
-  if (!meta || query.season === undefined || !meta.videos?.length)
+  if (query.season === undefined || meta.videos === undefined)
     return true
   return meta.videos.some(video => video.season === query.season)
 }
@@ -122,17 +121,17 @@ function pickBestSearchItem(
       continue
     if (query.explicitIds?.imdb && item.id.toLowerCase() === query.explicitIds.imdb.toLowerCase())
       return item
-    if (!isYearCompatible(extractYear(item.releaseInfo), query.year, 1))
+    const candidateYear = extractYear(item.releaseInfo)
+    if (query.year !== undefined && candidateYear !== query.year)
       continue
 
     let score = scoreTitleMatch([item.name], queryTitles)
-    // 中文查询命中时 Cinemeta 返回英文主标题：无英文副标题且非低信息量查询时，仅当查询带年份且候选年份在 ±1 年内才允许采纳首位候选
+    // 中文查询命中时 Cinemeta 返回英文主标题：无英文副标题且非低信息量查询时，仅当查询带年份且候选年份与查询年份一致才允许采纳首位候选
     if (score === 0 && !lowInformation && !hasAsciiQuery && index === 0) {
       const candidateSequel = extractSequelNumber(item.name)
       if ((querySequel !== undefined && candidateSequel !== querySequel) || (querySequel === undefined && candidateSequel !== undefined))
         continue
-      const candidateYear = extractYear(item.releaseInfo)
-      if (query.year === undefined || candidateYear === undefined || !isYearCompatible(candidateYear, query.year, 1))
+      if (query.year === undefined || candidateYear !== query.year)
         continue
       score = 70
     }
@@ -153,11 +152,16 @@ function pickBestSearchItem(
 
 function toResult(
   meta: NonNullable<z.infer<typeof metaResponseSchema>['meta']>,
-  category: MediaLookupQuery['category'],
+  query: MediaLookupQuery,
   fallbackImdbId?: string,
+  searchYear?: number,
 ): MovieSourceResult | undefined {
   const rawImdbId = meta.imdb_id?.trim() || meta.id?.trim() || fallbackImdbId?.trim()
   if (!rawImdbId || !/^tt\d+$/i.test(rawImdbId))
+    return undefined
+
+  const year = searchYear ?? extractYear(meta.released) ?? extractYear(meta.year)
+  if (query.year !== undefined && year !== query.year)
     return undefined
 
   const uniqueIds: UniqueId[] = [{ type: 'imdb', value: rawImdbId, default: true }]
@@ -174,12 +178,12 @@ function toResult(
   const writers = trimStrings(meta.writer).map(name => ({ name }))
   const actors: Actor[] = trimStrings(meta.cast).map((name, order) => ({ name, order }))
   const countries = meta.country?.split(',').map(item => item.trim()).filter(Boolean)
-  const premiered = parsePremiered(meta.released?.slice(0, 10))
-  const year = extractYear(meta.released) ?? extractYear(meta.year)
+  const premieredDate = parsePremiered(meta.released?.slice(0, 10))
+  const premiered = premieredDate && (year === undefined || premieredDate.startsWith(String(year))) ? premieredDate : undefined
   const runtime = parseRuntime(meta.runtime ?? undefined)
 
   const movie: NfoMovie = {
-    kind: category === 'movie' ? 'movie' : 'tvshow',
+    kind: query.category === 'movie' ? 'movie' : 'tvshow',
     uniqueIds,
     title: meta.name.trim(),
     plot: stripHtmlSummary(meta.description),
@@ -220,31 +224,68 @@ function toResult(
   }
 }
 
+function withAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted)
+    return Promise.reject(signal.reason)
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(signal.reason)
+    signal.addEventListener('abort', abort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', abort)
+        resolve(value)
+      },
+      (error) => {
+        signal.removeEventListener('abort', abort)
+        reject(error)
+      },
+    )
+  })
+}
+
+async function readJson(response: Response, signal: AbortSignal): Promise<unknown> {
+  signal.throwIfAborted()
+  const raw = await withAbort(response.json(), signal).catch(() => null)
+  signal.throwIfAborted()
+  return raw
+}
+
+async function fetchResponse(
+  url: string,
+  signal: AbortSignal,
+  options: CinemetaClientOptions,
+): Promise<Response> {
+  signal.throwIfAborted()
+  const response = await withAbort(options.transport(url, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    credentials: 'omit',
+    redirect: 'error',
+    cache: 'no-cache',
+    signal,
+  }), signal)
+  signal.throwIfAborted()
+  return response
+}
+
 async function fetchSearchItems(
   keyword: string,
   type: CinemetaMediaType,
   signal: AbortSignal,
   options: CinemetaClientOptions,
 ): Promise<z.infer<typeof searchItemSchema>[]> {
-  const response = await options.transport(
+  const response = await fetchResponse(
     `${CINEMETA_API_ORIGIN}/catalog/${type}/top/search=${encodeURIComponent(keyword)}.json`,
-    {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      credentials: 'omit',
-      redirect: 'error',
-      cache: 'no-cache',
-      signal,
-    },
+    signal,
+    options,
   )
-  signal.throwIfAborted()
 
   if (response.status === 404)
     return []
   if (!response.ok)
     throw toProviderHttpError('Cinemeta', response, { sourceId: 'Cinemeta' })
 
-  const raw = await response.json().catch(() => null)
+  const raw = await readJson(response, signal)
   const parsed = searchResponseSchema.safeParse(raw)
   if (!parsed.success)
     return []
@@ -260,25 +301,18 @@ async function fetchMeta(
   signal: AbortSignal,
   options: CinemetaClientOptions,
 ): Promise<NonNullable<z.infer<typeof metaResponseSchema>['meta']> | undefined> {
-  const response = await options.transport(
+  const response = await fetchResponse(
     `${CINEMETA_API_ORIGIN}/meta/${type}/${encodeURIComponent(imdbId)}.json`,
-    {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      credentials: 'omit',
-      redirect: 'error',
-      cache: 'no-cache',
-      signal,
-    },
+    signal,
+    options,
   )
-  signal.throwIfAborted()
 
   if (response.status === 404)
     return undefined
   if (!response.ok)
     throw toProviderHttpError('Cinemeta', response, { sourceId: 'Cinemeta' })
 
-  const raw = await response.json().catch(() => null)
+  const raw = await readJson(response, signal)
   const parsed = metaResponseSchema.safeParse(raw)
   return parsed.success ? parsed.data.meta ?? undefined : undefined
 }
@@ -290,12 +324,13 @@ export async function findCinemetaMedia(
 ): Promise<MovieSourceResult | undefined> {
   if (query.category !== 'movie' && query.category !== 'tv_episode')
     return undefined
+  signal.throwIfAborted()
   const type: CinemetaMediaType = query.category === 'movie' ? 'movie' : 'series'
 
   const explicitImdb = query.explicitIds?.imdb?.trim().toLowerCase()
   if (explicitImdb && /^tt\d+$/.test(explicitImdb)) {
     const meta = await fetchMeta(explicitImdb, type, signal, options)
-    return meta && hasRequestedSeason(meta, query) ? toResult(meta, query.category, explicitImdb) : undefined
+    return meta && hasRequestedSeason(meta, query) ? toResult(meta, query, explicitImdb) : undefined
   }
 
   const primary = query.title.trim()
@@ -305,6 +340,7 @@ export async function findCinemetaMedia(
     return undefined
 
   for (const keyword of keywords) {
+    signal.throwIfAborted()
     const items = await fetchSearchItems(keyword, type, signal, options)
     const matched = pickBestSearchItem(items, query)
     if (!matched)
@@ -312,7 +348,7 @@ export async function findCinemetaMedia(
     const meta = await fetchMeta(matched.id, type, signal, options)
     if (!meta || !hasRequestedSeason(meta, query))
       continue
-    const result = toResult(meta, query.category, matched.id)
+    const result = toResult(meta, query, matched.id, extractYear(matched.releaseInfo))
     if (result)
       return result
   }

@@ -186,20 +186,123 @@ describe('cinemeta provider', () => {
     expect(missingYearRequests).toEqual([`${SEARCH_BASE}/movie/top/search=${encodeURIComponent('情事')}.json`])
   })
 
-  it('allows the top English result for a Chinese query when the candidate year is within one year', async () => {
+  it('rejects candidates whose search year differs from the query year, even by one year or when missing', async () => {
+    const requests: string[] = []
     const transport: MovieTransport = async (url) => {
-      if (url === `${SEARCH_BASE}/movie/top/search=${encodeURIComponent('星际穿越')}.json`)
+      requests.push(url)
+      if (url === `${SEARCH_BASE}/movie/top/search=${encodeURIComponent('星际穿越')}.json`) {
         return Response.json({ metas: [{ id: 'tt0816692', type: 'movie', name: 'Interstellar', releaseInfo: '2013' }] })
-      if (url === `${META_BASE}/movie/tt0816692.json`)
-        return Response.json({ meta: { imdb_id: 'tt0816692', name: 'Interstellar', released: '2014-11-07T00:00:00.000Z' } })
+      }
+      if (url === `${SEARCH_BASE}/series/top/search=Breaking%20Bad.json`) {
+        return Response.json({ metas: [{ id: 'tt0903747', type: 'series', name: 'Breaking Bad', releaseInfo: '2009–2013' }] })
+      }
+      if (url === `${SEARCH_BASE}/movie/top/search=Missing%20Year.json`) {
+        return Response.json({ metas: [{ id: 'tt7654325', type: 'movie', name: 'Missing Year' }] })
+      }
       throw new Error(`unexpected request ${url}`)
     }
+    const client = createCinemetaClient({ transport })
 
-    const result = await createCinemetaClient({ transport }).lookup(
+    await expect(client.lookup(
       { media: { category: 'movie', title: '星际穿越', year: 2014 } },
       { signal: mediaSignal() },
+    )).resolves.toBeUndefined()
+    await expect(client.lookup(
+      { media: { category: 'tv_episode', title: 'Breaking Bad', year: 2008, season: 1, episode: 1 } },
+      { signal: mediaSignal() },
+    )).resolves.toBeUndefined()
+    await expect(client.lookup(
+      { media: { category: 'movie', title: 'Missing Year', year: 1999 } },
+      { signal: mediaSignal() },
+    )).resolves.toBeUndefined()
+    expect(requests).toEqual([
+      `${SEARCH_BASE}/movie/top/search=${encodeURIComponent('星际穿越')}.json`,
+      `${SEARCH_BASE}/series/top/search=Breaking%20Bad.json`,
+      `${SEARCH_BASE}/movie/top/search=Missing%20Year.json`,
+    ])
+  })
+
+  it('records the matched search item year over a later meta release year', async () => {
+    const requests: string[] = []
+    const transport: MovieTransport = async (url) => {
+      requests.push(url)
+      if (url === `${SEARCH_BASE}/movie/top/search=${encodeURIComponent('初映年份')}.json`) {
+        return Response.json({ metas: [{ id: 'tt7654321', type: 'movie', name: 'Festival Cut', releaseInfo: '2016' }] })
+      }
+      if (url === `${META_BASE}/movie/tt7654321.json`) {
+        return Response.json({
+          meta: { imdb_id: 'tt7654321', name: 'Festival Cut', released: '2017-03-10T00:00:00.000Z', year: '2017' },
+        })
+      }
+      if (url === `${SEARCH_BASE}/series/top/search=${encodeURIComponent('初映剧集')}.json`) {
+        return Response.json({ metas: [{ id: 'tt7654322', type: 'series', name: 'Festival Show', releaseInfo: '2008–2012' }] })
+      }
+      if (url === `${META_BASE}/series/tt7654322.json`) {
+        return Response.json({
+          meta: {
+            imdb_id: 'tt7654322',
+            name: 'Festival Show',
+            released: '2009-01-05T00:00:00.000Z',
+            year: '2009',
+            videos: [{ name: 'Pilot', season: 1, number: 1 }],
+          },
+        })
+      }
+      throw new Error(`unexpected request ${url}`)
+    }
+    const client = createCinemetaClient({ transport })
+
+    const movie = await client.lookup(
+      { media: { category: 'movie', title: '初映年份', year: 2016 } },
+      { signal: mediaSignal() },
     )
-    expect(result?.movie.title).toBe('Interstellar')
+    expect(movie?.movie.year).toBe('2016')
+    expect(movie?.movie.premiered).toBeUndefined()
+
+    const series = await client.lookup(
+      { media: { category: 'tv_episode', title: '初映剧集', year: 2008, season: 1, episode: 1 } },
+      { signal: mediaSignal() },
+    )
+    expect(series?.movie.year).toBe('2008')
+    expect(series?.movie.premiered).toBeUndefined()
+  })
+
+  it('falls back to the meta year only when the matched search item has no year', async () => {
+    const transport: MovieTransport = async (url) => {
+      if (url.startsWith(`${SEARCH_BASE}/`))
+        return Response.json({ metas: [{ id: 'tt7654323', type: 'movie', name: 'Untitled Premiere' }] })
+      if (url === `${META_BASE}/movie/tt7654323.json`)
+        return Response.json({ meta: { imdb_id: 'tt7654323', name: 'Untitled Premiere', released: '1998-05-01T00:00:00.000Z' } })
+      throw new Error(`unexpected request ${url}`)
+    }
+    const result = await createCinemetaClient({ transport }).lookup(
+      { media: { category: 'movie', title: 'Untitled Premiere' } },
+      { signal: mediaSignal() },
+    )
+    expect(result?.movie.year).toBe('1998')
+    expect(result?.movie.premiered).toBe('1998-05-01')
+  })
+
+  it('rejects an explicit IMDb result whose record year differs from the query year', async () => {
+    let calls = 0
+    const transport: MovieTransport = async (url) => {
+      calls++
+      if (url === `${META_BASE}/movie/tt7654324.json`)
+        return Response.json({ meta: { imdb_id: 'tt7654324', name: 'Late Release', released: '2017-02-01T00:00:00.000Z', year: '2017' } })
+      throw new Error(`unexpected request ${url}`)
+    }
+    const client = createCinemetaClient({ transport })
+
+    await expect(client.lookup(
+      { media: { category: 'movie', title: '迟到上映', explicitIds: { imdb: 'tt7654324' }, year: 2016 } },
+      { signal: mediaSignal() },
+    )).resolves.toBeUndefined()
+    const result = await client.lookup(
+      { media: { category: 'movie', title: '迟到上映', explicitIds: { imdb: 'tt7654324' } } },
+      { signal: mediaSignal() },
+    )
+    expect(result?.movie.year).toBe('2017')
+    expect(calls).toBe(2)
   })
 
   it('keeps Chinese sequel queries aligned with the sequel number returned by Cinemeta', async () => {
@@ -328,6 +431,67 @@ describe('cinemeta provider', () => {
     expect(metaCalls).toBe(2)
   })
 
+  it('resolves a Chinese TV title through its English altTitle with the requested season', async () => {
+    const requests: string[] = []
+    const transport: MovieTransport = async (url) => {
+      requests.push(url)
+      if (url === `${SEARCH_BASE}/series/top/search=${encodeURIComponent('超市特工')}.json`)
+        return Response.json({ metas: [] })
+      if (url === `${SEARCH_BASE}/series/top/search=Chuck.json`)
+        return Response.json({ metas: [{ id: 'tt0934814', type: 'series', name: 'Chuck', releaseInfo: '2007–2012' }] })
+      if (url === `${META_BASE}/series/tt0934814.json`) {
+        return Response.json({
+          meta: {
+            imdb_id: 'tt0934814',
+            type: 'series',
+            name: 'Chuck',
+            released: '2007-09-24T00:00:00.000Z',
+            year: '2007–2012',
+            videos: [
+              { name: 'Chuck Versus the Intersect', season: 1, number: 1 },
+              { name: 'Chuck Versus the Ring', season: 2, number: 22 },
+              { name: 'Chuck Versus the Pink Slip', season: 3, number: 1 },
+            ],
+          },
+        })
+      }
+      throw new Error(`unexpected request ${url}`)
+    }
+    const client = createCinemetaClient({ transport })
+
+    const result = await client.lookup(
+      { media: { category: 'tv_episode', title: '超市特工', altTitle: 'Chuck', season: 3, episode: 1 } },
+      { signal: mediaSignal() },
+    )
+    expect(result?.movie).toMatchObject({ kind: 'tvshow', title: 'Chuck', year: '2007' })
+    expect(requests).toEqual([
+      `${SEARCH_BASE}/series/top/search=${encodeURIComponent('超市特工')}.json`,
+      `${SEARCH_BASE}/series/top/search=Chuck.json`,
+      `${META_BASE}/series/tt0934814.json`,
+    ])
+
+    await expect(client.lookup(
+      { media: { category: 'tv_episode', title: '超市特工', altTitle: 'Chuck', season: 4, episode: 1 } },
+      { signal: mediaSignal() },
+    )).resolves.toBeUndefined()
+    expect(requests.filter(url => url.startsWith(META_BASE))).toHaveLength(2)
+  })
+
+  it('rejects a requested season when the detail payload has an empty episode list', async () => {
+    const transport: MovieTransport = async (url) => {
+      if (url.startsWith(`${SEARCH_BASE}/`))
+        return Response.json({ metas: [{ id: 'tt7654326', type: 'series', name: 'Empty Episodes', releaseInfo: '2020–2021' }] })
+      if (url === `${META_BASE}/series/tt7654326.json`)
+        return Response.json({ meta: { imdb_id: 'tt7654326', name: 'Empty Episodes', released: '2020-01-01T00:00:00.000Z', videos: [] } })
+      throw new Error(`unexpected request ${url}`)
+    }
+
+    await expect(createCinemetaClient({ transport }).lookup(
+      { media: { category: 'tv_episode', title: 'Empty Episodes', year: 2020, season: 1, episode: 1 } },
+      { signal: mediaSignal() },
+    )).resolves.toBeUndefined()
+  })
+
   it('uses explicit IMDb IDs directly without a catalog search and normalizes the ID', async () => {
     const requests: string[] = []
     const transport: MovieTransport = async (url) => {
@@ -444,6 +608,91 @@ describe('cinemeta provider', () => {
       },
     })
     await expect(missingDetail.lookup(query, { signal: mediaSignal() })).resolves.toBeUndefined()
+  })
+
+  it('aborts a hanging search transport and propagates the abort reason', async () => {
+    let calls = 0
+    let started!: () => void
+    const transportStarted = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    const transport: MovieTransport = () => {
+      calls++
+      started()
+      return new Promise<Response>(() => {})
+    }
+    const controller = new AbortController()
+    const reason = new DOMException('单源请求超时', 'TimeoutError')
+    const pending = createCinemetaClient({ transport }).lookup(
+      { media: { category: 'movie', title: 'Hanging Search', year: 2020 } },
+      { signal: controller.signal },
+    )
+    await transportStarted
+    controller.abort(reason)
+    await expect(pending).rejects.toBe(reason)
+    expect(calls).toBe(1)
+  })
+
+  it('aborts a hanging meta transport after a successful search', async () => {
+    const requests: string[] = []
+    let metaStarted!: () => void
+    const metaStartedPromise = new Promise<void>((resolve) => {
+      metaStarted = resolve
+    })
+    const transport: MovieTransport = (url) => {
+      requests.push(url)
+      if (url === `${SEARCH_BASE}/movie/top/search=Hanging%20Meta.json`) {
+        return Promise.resolve(Response.json({ metas: [{ id: 'tt7654327', type: 'movie', name: 'Hanging Meta', releaseInfo: '2020' }] }))
+      }
+      if (url === `${META_BASE}/movie/tt7654327.json`) {
+        metaStarted()
+        return new Promise<Response>(() => {})
+      }
+      return Promise.reject(new Error(`unexpected request ${url}`))
+    }
+    const controller = new AbortController()
+    const reason = new DOMException('单源请求超时', 'TimeoutError')
+    const pending = createCinemetaClient({ transport }).lookup(
+      { media: { category: 'movie', title: 'Hanging Meta', year: 2020 } },
+      { signal: controller.signal },
+    )
+    await metaStartedPromise
+    controller.abort(reason)
+    await expect(pending).rejects.toBe(reason)
+    expect(requests).toEqual([
+      `${SEARCH_BASE}/movie/top/search=Hanging%20Meta.json`,
+      `${META_BASE}/movie/tt7654327.json`,
+    ])
+  })
+
+  it('aborts while reading a hanging response body and does not start meta', async () => {
+    let calls = 0
+    let started!: () => void
+    const bodyStarted = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    const response = {
+      status: 200,
+      ok: true,
+      json: () => {
+        started()
+        return new Promise<unknown>(() => {})
+      },
+    } as unknown as Response
+    const transport: MovieTransport = async () => {
+      calls++
+      return response
+    }
+    const controller = new AbortController()
+    const reason = new DOMException('单源请求超时', 'TimeoutError')
+    const pending = createCinemetaClient({ transport }).lookup(
+      { media: { category: 'movie', title: 'Hanging Body', year: 2020 } },
+      { signal: controller.signal },
+    )
+    await bodyStarted
+    controller.abort(reason)
+    await expect(pending).rejects.toBe(reason)
+    expect(calls).toBe(1)
   })
 
   it('ignores unsupported categories and empty queries without issuing requests', async () => {
