@@ -50,6 +50,8 @@ jobs:
         env:
           BASE_SHA: ${{ needs.changes.outputs.base_sha }}
         run: node scripts/lint-changed.mjs --base "$BASE_SHA" -- --cache-strategy content
+      - name: Check Docs Boundaries & Links
+        run: pnpm check:docs
       - name: Lint Workspaces
         if: needs.changes.outputs.code == 'true'
         env:
