@@ -1,6 +1,6 @@
 import type { MediaContextOptions } from './mediaIdentity.ts'
 import { getAvNumber } from '../code/index.ts'
-import { parseMediaIdentity } from './mediaIdentity.ts'
+import { normalizeFilenameStem, parseMediaIdentity } from './mediaIdentity.ts'
 
 export type TmdbQuery
   = | { id: number, mediaType?: 'movie' | 'tv' }
@@ -32,7 +32,10 @@ export function tmdbQuery(
   nfoIds: readonly string[] = [],
   context?: Pick<MediaContextOptions, 'parentDirName' | 'parentDirNames'>,
 ): TmdbQuery | undefined {
-  if (!filename || /[/\\@\p{Cc}]/u.test(filename))
+  if (!filename || /[/\\\p{Cc}]/u.test(filename))
+    return undefined
+  const normalizedStem = normalizeFilenameStem(filename)
+  if (/@/.test(normalizedStem))
     return undefined
   const ids = new Set([...filename.matchAll(TMDB_MARKER)].map(match => match[1]))
   for (const nfoId of nfoIds) {
@@ -43,12 +46,12 @@ export function tmdbQuery(
   if (ids.size) {
     const [id] = ids
     if (ids.size === 1 && /^[1-9]\d{0,9}$/.test(id)) {
-      const episodic = isEpisodicFilename(withoutTmdbId(filename))
+      const episodic = isEpisodicFilename(withoutTmdbId(normalizedStem))
       return episodic ? { id: Number(id), mediaType: 'tv' } : { id: Number(id) }
     }
     return undefined
   }
-  if (getAvNumber(filename))
+  if (getAvNumber(normalizedStem))
     return undefined
 
   /** 统一交由四分类识别器解析剧集/动画与无意义拍摄名，避免 IMG_20250101_123456 等漏网及 [ANi] xxx - 01 误当电影 */
@@ -78,23 +81,12 @@ export function tmdbQuery(
     return result
   }
 
-  if (isEpisodicFilename(filename))
+  if (isEpisodicFilename(normalizedStem) || !parsed.title)
     return undefined
-
-  const stem = filename.replace(/\.[a-z][a-z\d]{1,4}$/i, '').normalize('NFKC')
-  const year = stem.match(/(?:^|[\s.,_([-])((?:19|20)\d{2})(?=$|[\s.,_)\]-])/)
-  const prefix = stem.slice(0, year?.index)
-  const release = prefix.match(/(?:^|[\s.,_-])(?:2160p|1080[pi]|720p|4k|uhd|web[- .]?dl|blu-?ray|b[dr]rip|remux|x26[45]|hevc|hdr)\b/i)
-  const commaSeparated = year?.[0].startsWith(',') || release?.[0].startsWith(',')
-  const title = prefix.slice(0, release?.index)
-    .replace(/\[[^\]]*\]|【[^】]*】/g, ' ')
-    .replace(commaSeparated ? /[.,_]+/g : /[._]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-  if (!title || title.length > 100 || /^(?:\d+|(?:img|dsc|vid|pxl)[ -]?\d+|[a-z]{2,8}-\d+)$/i.test(title))
-    return undefined
-  const [, chineseTitle, englishTitle] = title.match(/^(\p{Script=Han}[\p{Script=Han}\d]*) ([a-z].*)$/iu) ?? []
-  if (year && chineseTitle && englishTitle)
-    return { title: chineseTitle, englishTitle, year: year[1] }
-  return year ? { title, year: year[1] } : { title }
+  const result: Extract<TmdbQuery, { title: string }> = { title: parsed.title }
+  if (parsed.altTitle && /\p{Script=Latin}/u.test(parsed.altTitle))
+    result.englishTitle = parsed.altTitle
+  if (parsed.year !== undefined)
+    result.year = String(parsed.year)
+  return result
 }

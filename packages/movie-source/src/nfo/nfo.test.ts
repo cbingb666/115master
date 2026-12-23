@@ -122,6 +122,17 @@ describe('nfo engine', () => {
       }
     }
 
+    for (const [filename, id] of [['ABC-123.mp4', 'DEF-456'], ['200GANA-1986.mp4', 'OTHER-999']]) {
+      expect(() => parseStrictNfoBytes(encoder.encode(
+        `<movie><uniqueid type="jav">${id}</uniqueid></movie>`,
+      ), filename!)).toThrow()
+    }
+    const equivalent = parseStrictNfoBytes(
+      encoder.encode('<movie><title>示例</title><uniqueid type="jav">GANA-1986</uniqueid></movie>'),
+      '200GANA-1986.mp4',
+    )
+    expect(equivalent.movie).toMatchObject({ title: '示例', uniqueIds: [{ type: 'jav', value: 'GANA-1986' }] })
+
     const xml = `<movie><title>风</title><premiered>2025-11-01</premiered><genre>剧情</genre><director>林一</director>
       <poster>poster.jpg</poster><actor><name>示例甲</name><thumb>actor.jpg</thumb></actor>
       <fanart><thumb>scene.jpg</thumb></fanart><thumb aspect="fanart">scene-copy.jpg</thumb></movie>`
