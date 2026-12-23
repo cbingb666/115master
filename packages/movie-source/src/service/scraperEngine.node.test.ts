@@ -916,4 +916,52 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     }
     engine.dispose()
   })
+
+  it('applies parent directory year/season context when the caller only passes parentDirNames with a stale identity', async () => {
+    const requested: string[] = []
+    const transport = vi.fn<MovieTransport>(async (url) => {
+      requested.push(url)
+      if (url.includes('subject_suggest')) {
+        return Response.json([
+          { id: '1', title: '风骚律师 第五季', sub_title: 'Better Call Saul', year: '1988', type: 'movie', episode: '' },
+          { id: '2', title: '风骚律师 第五季', sub_title: 'Better Call Saul', year: '2015', type: 'movie', episode: '' },
+        ])
+      }
+      if (url.includes('/photos'))
+        return Response.json({ photos: [] })
+      if (url.includes('/tv/2')) {
+        return Response.json({
+          id: '2',
+          title: '风骚律师 第五季',
+          original_title: 'Better Call Saul',
+          year: '2015',
+          type: 'tv',
+          episodes_count: 10,
+          pic: { large: 'https://img3.doubanio.com/view/photo/s_ratio_poster/public/p2250000002.jpg' },
+        })
+      }
+      return Response.json({ id: '1', title: '风骚律师 第五季', year: '1988', type: 'tv' })
+    })
+
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+    })
+    const fileName = '风骚律师 - S05E01 - 1080p.mkv'
+    const outcome = await engine.scrapeOne({
+      input: {
+        identity: identifyMedia({ filename: fileName }),
+        fileName,
+        parentDirNames: ['Season 5', '风骚律师 (2015)'],
+      },
+      policy: createPolicy({ enabledSources: ['Douban'] }),
+      priority: 0,
+      signal: new AbortController().signal,
+    })
+    expect(outcome.status).toBe('matched')
+    expect(requested.some(url => url.includes('/tv/2'))).toBe(true)
+    if (outcome.status === 'matched')
+      expect(outcome.result.movie.title).toBe('风骚律师 第五季')
+    engine.dispose()
+  })
 })

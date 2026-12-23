@@ -553,3 +553,177 @@ describe('filename identity parsing regressions', () => {
     ])?.id).toBe('title-prefixed')
   })
 })
+
+describe('glued episode markers and parent directory context', () => {
+  it('parses glued EP markers after letter/CJK titles inside release-tag noise', () => {
+    expect(parseMediaIdentity('TianDaoEP01.mkv')).toMatchObject({
+      category: 'tv_episode',
+      title: 'TianDao',
+      season: 1,
+      episode: 1,
+    })
+    expect(parseMediaIdentity('TianDaoEP24.1080p.WEB-DL.mkv')).toMatchObject({
+      category: 'tv_episode',
+      title: 'TianDao',
+      episode: 24,
+    })
+    expect(parseMediaIdentity('[Group]TianDaoEP05[1080p].mkv')).toMatchObject({
+      title: 'TianDao',
+      episode: 5,
+      qualityTags: ['1080P'],
+    })
+    expect(parseMediaIdentity('[Group][TianDaoEP07][1080p].mkv')).toMatchObject({
+      title: 'TianDao',
+      episode: 7,
+    })
+    expect(parseMediaIdentity('www.98T.la@TianDaoEP09.1080p.mkv')).toMatchObject({
+      category: 'tv_episode',
+      title: 'TianDao',
+      episode: 9,
+    })
+    expect(parseMediaIdentity('天道EP01.mkv')).toMatchObject({
+      category: 'tv_episode',
+      title: '天道',
+      season: 1,
+      episode: 1,
+    })
+    expect(parseMediaIdentity('天道ep02.mkv')).toMatchObject({
+      category: 'tv_episode',
+      title: '天道',
+      episode: 2,
+    })
+    expect(parseMediaIdentity('TianDaoEp03.mkv')).toMatchObject({ title: 'TianDao', episode: 3 })
+    expect(parseMediaIdentity('TianDaoE04.mkv')).toMatchObject({ title: 'TianDao', episode: 4 })
+    expect(parseMediaIdentity('TianDaoEP01-02.mkv')).toMatchObject({ title: 'TianDao', episode: 1 })
+    expect(parseMediaIdentity('TianDaoEP01v2.mkv')).toMatchObject({ title: 'TianDao', episode: 1 })
+
+    const identified = identifyMedia({ filename: 'TianDaoEP01.mkv' })
+    expect(identified.isEpisodic).toBe(true)
+    expect(identified.tmdb).toEqual({ title: 'TianDao', mediaType: 'tv', season: 1, episode: 1 })
+    expect(tmdbQuery('TianDaoEP01.mkv')).toEqual({ title: 'TianDao', mediaType: 'tv', season: 1, episode: 1 })
+    expect(EPISODE_PATTERN.test('TianDaoEP01.mkv')).toBe(true)
+    expect(isEpisodicFilename('TianDaoEP01.mkv')).toBe(true)
+  })
+
+  it('does not turn ordinary words ending in ep into episode markers', () => {
+    expect(parseMediaIdentity('Sleep.2023.1080p.mkv')).toMatchObject({ category: 'movie', title: 'Sleep', year: 2023 })
+    expect(parseMediaIdentity('Keep.mp4')).toMatchObject({ category: 'movie', title: 'Keep' })
+    for (const stem of ['Sleep01', 'Keep01', 'Step01', 'GONE01']) {
+      const parsed = parseMediaIdentity(`${stem}.mkv`)
+      expect(parsed.title, stem).toBe(stem)
+      expect(parsed.episode, stem).toBeUndefined()
+    }
+    expect(EPISODE_PATTERN.test('Sleep.mkv')).toBe(false)
+    expect(EPISODE_PATTERN.test('Keep01.mkv')).toBe(false)
+  })
+
+  it('propagates parent directory year, season, and title into identity and TMDB query', () => {
+    const parentDirNames = ['Season 5', '风骚律师 (2015)']
+    expect(parseMediaIdentity('风骚律师 - S05E01 - 1080p.mkv', { parentDirName: '风骚律师 (2015)' })).toMatchObject({
+      category: 'tv_episode',
+      title: '风骚律师',
+      year: 2015,
+      season: 5,
+      episode: 1,
+    })
+    expect(parseMediaIdentity('风骚律师 - S05E01 - 1080p.mkv', { parentDirName: 'Season 5', parentDirNames })).toMatchObject({
+      title: '风骚律师',
+      year: 2015,
+      season: 5,
+      episode: 1,
+    })
+    expect(parseMediaIdentity('风骚律师 - EP01 - 1080p.mkv', { parentDirNames })).toMatchObject({
+      category: 'tv_episode',
+      title: '风骚律师',
+      year: 2015,
+      season: 5,
+      episode: 1,
+    })
+    expect(parseMediaIdentity('S05E01.mkv', { parentDirNames })).toMatchObject({
+      category: 'tv_episode',
+      title: '风骚律师',
+      year: 2015,
+      season: 5,
+      episode: 1,
+    })
+    expect(parseMediaIdentity('风骚律师 - S05E01 - 2020.mkv', { parentDirNames })).toMatchObject({
+      title: '风骚律师',
+      year: 2020,
+      season: 5,
+      episode: 1,
+    })
+
+    const identified = identifyMedia({
+      filename: '风骚律师 - S05E01 - 1080p.mkv',
+      parentDirName: 'Season 5',
+      parentDirNames,
+    })
+    expect(identified.parsed).toMatchObject({ title: '风骚律师', year: 2015, season: 5, episode: 1 })
+    expect(identified.tmdb).toEqual({
+      title: '风骚律师',
+      mediaType: 'tv',
+      year: '2015',
+      season: 5,
+      episode: 1,
+    })
+    expect(tmdbQuery('风骚律师 - S05E01 - 1080p.mkv', [], { parentDirNames })).toEqual({
+      title: '风骚律师',
+      mediaType: 'tv',
+      year: '2015',
+      season: 5,
+      episode: 1,
+    })
+  })
+
+  it('normalizes single-dash bilingual titles, release-group prefixes, and promotions from altTitle', () => {
+    expect(parseMediaIdentity('Малена - Malèna.2000.1080p.mkv')).toMatchObject({
+      category: 'movie',
+      title: 'Malèna',
+      altTitle: 'Малена',
+      year: 2000,
+    })
+    expect(parseMediaIdentity('3D肉蒲团之极乐宝鉴 - 3-D Sex and Zen (2011).mkv')).toMatchObject({
+      category: 'movie',
+      title: '3D肉蒲团之极乐宝鉴',
+      altTitle: '3-D Sex and Zen',
+      year: 2011,
+    })
+    expect(parseMediaIdentity('47BT-纯真时代.2015.1080p.mkv')).toMatchObject({
+      category: 'movie',
+      title: '纯真时代',
+      year: 2015,
+    })
+    expect(parseMediaIdentity('47BT 纯真时代.2015.1080p.mkv')).toMatchObject({
+      title: '纯真时代',
+      year: 2015,
+    })
+    expect(parseMediaIdentity('www.98T.la@外出2005.mp4')).toMatchObject({
+      title: '外出',
+      year: 2005,
+    })
+    expect(parseMediaIdentity('[ThZu.Cc]1991_情事.mkv')).toMatchObject({
+      title: '情事',
+      year: 1991,
+    })
+    expect(parseMediaIdentity('剪辑--The.Clip.Movie.2021.1080p.mkv')).toMatchObject({
+      category: 'movie',
+      title: 'The Clip Movie',
+      year: 2021,
+    })
+    expect(tmdbQuery('47BT-纯真时代.2015.1080p.mkv')).toEqual({ title: '纯真时代', year: '2015' })
+  })
+
+  it('rejects generic clip titles while keeping titles containing broad media words', () => {
+    for (const generic of ['剪辑.mp4', '精彩片段.mp4', '片段剪辑.mp4', '影视剪辑.mp4', '大合集.mp4', '精华合集.mp4'])
+      expect(parseMediaIdentity(generic).category, generic).toBe('unknown')
+    for (const [filename, title] of [
+      ['电影少女.2020.1080p.mkv', '电影少女'],
+      ['记忆片段.2020.1080p.mkv', '记忆片段'],
+      ['作品合集.2020.1080p.mkv', '作品合集'],
+      ['一部电影的诞生.2020.1080p.mkv', '一部电影的诞生'],
+      ['电视剧集.2020.1080p.mkv', '电视剧集'],
+    ] as const) {
+      expect(parseMediaIdentity(filename), filename).toMatchObject({ category: 'movie', title })
+    }
+  })
+})
