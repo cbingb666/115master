@@ -101,8 +101,8 @@ function pickBestSuggestion(
         continue
     }
     else if (score === 0) {
-      // 简中片名无年份时恢复安全的英文主标题兜底：仅限同类型首位候选，排除泛化词、衍生片与续集错配
-      if (hasAsciiQuery || index !== expectedTypeTopIndex || !matchesExpectedType)
+      // 有年份时允许任意脚本查询命中首位同类型同年候选；无年份仅保留非 ASCII 查询的安全兜底
+      if (index !== expectedTypeTopIndex || !matchesExpectedType)
         continue
       if (DERIVATIVE_SUGGESTION_PATTERN.test(item.l) || hasSequelMismatch([item.l], queryTitles))
         continue
@@ -112,6 +112,8 @@ function pickBestSuggestion(
         score = 70
       }
       else {
+        if (hasAsciiQuery)
+          continue
         score = 58
       }
       crossLanguageFallback = true
