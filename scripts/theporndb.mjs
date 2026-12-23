@@ -1,7 +1,7 @@
 import process from 'node:process'
 import { ThePornDBError } from '@115master/movie-source'
 import { createMovieSourceClient } from '@115master/movie-source/service'
-import { readLocalEnv } from './local-env.mjs'
+import { resolveCredentialsSync, THEPORNDB_API_KEY_ENV } from '@115master/node-runtime/credentials'
 
 const errors = { unauthorized: 'UNAUTHORIZED', invalid: 'UPSTREAM_INVALID', unreachable: 'UPSTREAM_UNREACHABLE' }
 
@@ -10,7 +10,10 @@ async function run() {
   if (process.argv.length > 3 || (hash !== undefined && !/^[\da-f]{16}$/.test(hash)))
     return { error: 'INVALID_OSHASH' }
 
-  const { THEPORNDB_API_KEY: apiKey } = readLocalEnv(['THEPORNDB_API_KEY'])
+  const resolved = resolveCredentialsSync([THEPORNDB_API_KEY_ENV])
+  if (!resolved.ok)
+    return { error: 'MISSING_API_KEY' }
+  const apiKey = resolved.values[THEPORNDB_API_KEY_ENV]
   if (!apiKey)
     return { error: 'MISSING_API_KEY' }
 

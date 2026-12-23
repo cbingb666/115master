@@ -38,13 +38,13 @@ pnpm playwright:115-live --case open-space --session-format encrypted
 
 ### 一次性准备
 
-1. 执行一键配置命令并粘贴浏览器导出的 115 Cookie（支持 DevTools `Cookie` 请求头字符串或 Cookie-Editor 导出的 JSON 数组；交互粘贴不回显明文）：
+1. 执行统一凭据配置命令并粘贴浏览器导出的 115 Cookie（支持 DevTools `Cookie` 请求头字符串或 Cookie-Editor 导出的 JSON 数组；交互粘贴不回显明文）：
 
 ```bash
-pnpm playwright:115-debug:cookie
+pnpm dev:setup cookie
 ```
 
-命令会自动校验并仅保留 `.115.com` 的白名单登录键（`UID`、`CID`、`SEID`、`KID`），创建 `0700` 目录并写入 `0600` 权限的全局文件 `~/.config/115master/live-cookie.env`（支持 `XDG_CONFIG_HOME`）。需要临时指定其他路径时可传 `--file PATH`，或在运行时通过 `MASTER_115_COOKIE_FILE` 环境变量覆盖。
+命令会自动校验格式与过期时间，仅保留 `.115.com` 的白名单登录键（`UID`、`CID`、`SEID`、`KID`），创建 `0700` 目录并以原子合并方式写入 `0600` 权限的用户级凭据文件 `~/.config/115master/credentials.env`（`MASTER_115_COOKIE` 键，支持 `XDG_CONFIG_HOME`）。需要临时指定其他路径时可传 `--file PATH`，或在运行时通过 `MASTER_115_CREDENTIALS_FILE` 环境变量覆盖。旧版 `pnpm playwright:115-debug:cookie`、`live-cookie.env` 与 `MASTER_115_COOKIE_FILE` 已移除，请直接运行 `pnpm dev:setup cookie` 重新配置。
 
 2. 启动固定端口与固定脚本名的开发服务（默认端口 `5247`）：
 
@@ -92,11 +92,11 @@ pnpm clean:artifacts
 
 - **跨工作树自动同步 `initPage`**：每次 `open` 前会自动将对应管理器的 `cli.config.json` 中 `browser.initPage` 同步到当前仓库/工作树的 `packages/playwright115/src/initLiveCookies.cjs`，避免旧工作树删除后失效。
 - **冷启动零手工操作**：`initPage` 在首次上下文初始化时会自动以幂等方式通过 CDP 为 `https://115.com` 与 `https://dl.115cdn.net` 授予 `loopback-network` 权限（兼容 Chromium 151 Local Network Access）、等待已加载扩展 Service Worker 的 `chrome.userScripts.getScripts()` 就绪（管理器无关），并关闭残余脚本猫欢迎页，确保首次 `open` 即可直接挂载 115Master UI。
-- **自动注入 `HttpOnly` Cookie 与免重启刷新**：`initPage` 在 Playwright CLI 的 Node daemon 内直接读取 `0600` 权限的 `~/.config/115master/live-cookie.env`（或 `MASTER_115_COOKIE_FILE`）并写入上下文 `HttpOnly` `.115.com` Cookie，零临时文件、不进前端 JS、不回显明文。中途重新运行 `pnpm playwright:115-debug:cookie` 更新文件后，执行 `pnpm playwright:115-debug tab-new 'https://115.com/web/lixian/master/#/drive'` 即可重新触发注入。
+- **自动注入 `HttpOnly` Cookie 与免重启刷新**：`initPage` 在 Playwright CLI 的 Node daemon 内直接读取 `0600` 权限的 `~/.config/115master/credentials.env`（或 `MASTER_115_CREDENTIALS_FILE`）中的 `MASTER_115_COOKIE` 并写入上下文 `HttpOnly` `.115.com` Cookie，零临时文件、不进前端 JS、不回显明文。中途重新运行 `pnpm dev:setup cookie` 更新文件后，执行 `pnpm playwright:115-debug tab-new 'https://115.com/web/lixian/master/#/drive'` 即可重新触发注入。
 - **默认防误写护栏**：`initPage` 会自动拦截 115 网盘写接口（新建、移动、重命名、删除、回收站、离线写、上传、转码提交与 OSS 写入）并返回 HTTP 403；仅在明确需要写操作调试时显式设置 `MASTER_115_ALLOW_WRITES=1`。
 
 ### 安全约束
 
-- Cookie 仅保存在仓库外的 `~/.config/115master/live-cookie.env`（`0600`），严禁写入仓库、添加 `VITE_` 前缀或注入 Vite 客户端模块 / 页面 UI。
+- Cookie 仅保存在仓库外的 `~/.config/115master/credentials.env`（`0600`），严禁写入仓库、添加 `VITE_` 前缀或注入 Vite 客户端模块 / 页面 UI。
 - `pnpm playwright:115-debug` 内置拦截并拒绝 `cookie-set`、`cookie-list`、`cookie-get`、`state-save`、`request-headers`、`request` 与 `tracing-start`，防止真实账号 `HttpOnly` Cookie、原始 `Cookie` 请求头或 trace 被回显或落盘。
 - 调试结束后运行 `pnpm clean:artifacts` 清理仓库下生成的 `.playwright-cli/` 快照与日志产物，避免将含真实账号信息的截图/快照留存或提交到仓库。

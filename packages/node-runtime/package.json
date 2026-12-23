@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "private": true,
   "exports": {
+    "./credentials": "./src/credentials.ts",
     "./sessionStore": "./src/sessionStore.ts",
     "./fileLock": "./src/fileLock.ts",
     "./fileSources": "./src/fileSources/index.ts",

@@ -74,6 +74,7 @@
   },
   "devDependencies": {
     "@115master/eslint-config": "workspace:*",
+    "@115master/node-runtime": "workspace:*",
     "@115master/tsconfig": "workspace:*",
     "@iconify-json/ion": "^1.2.7",
     "@tailwindcss/node": "4.3.1",

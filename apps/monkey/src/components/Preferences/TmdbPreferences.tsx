@@ -1,8 +1,8 @@
 import type { FieldRowSlotProps } from '@115master/ui'
 import { Button, FieldGroup, FieldRow, Input } from '@115master/ui'
-import { defineComponent, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { computed, defineComponent, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { hostMovieService } from '@/adapters/movieSource'
-import { saveTmdb, tmdbConfigId, tmdbToken } from '@/preferences/tmdb'
+import { getEffectiveTmdbConfig, saveTmdb, tmdbConfigId, tmdbToken } from '@/preferences/tmdb'
 import { PreferenceHelp } from './PreferenceHelp'
 import { SourceConnectionStatus } from './SourceConnectionStatus'
 
@@ -20,7 +20,11 @@ export default defineComponent({
   name: 'TmdbPreferences',
   setup() {
     const saved = ref(tmdbConfigId())
-    const draft = ref('')
+    const effective = computed(() => {
+      void saved.value
+      return getEffectiveTmdbConfig()
+    })
+    const draft = ref(!saved.value && effective.value.source === 'dev' ? effective.value.token : '')
     const message = ref('')
     const failed = ref(false)
     const connection = shallowRef<ConnectionState>()
@@ -39,7 +43,8 @@ export default defineComponent({
       clearConnection()
       message.value = ''
       failed.value = false
-      const token = draft.value.trim() || (saved.value ? (tmdbToken(saved.value) ?? '').trim() : '')
+      const token = draft.value.trim()
+        || (saved.value ? (tmdbToken(saved.value) ?? '').trim() : effective.value.token.trim())
       if (!token) {
         message.value = `请先填写 ${tokenLabel}。`
         failed.value = true
@@ -68,7 +73,8 @@ export default defineComponent({
         return
       }
       saved.value = tmdbConfigId()
-      draft.value = ''
+      const nextEffective = getEffectiveTmdbConfig()
+      draft.value = !saved.value && nextEffective.source === 'dev' ? nextEffective.token : ''
       message.value = status === 'changed'
         ? `其他标签页已更新 ${tokenLabel}，请重新输入。`
         : saved.value ? `${tokenLabel} 已保存。` : `${tokenLabel} 已清除。`
@@ -120,7 +126,11 @@ export default defineComponent({
           <div class="flex min-h-13 flex-wrap items-center justify-between gap-2 py-2.5">
             {connection.value?.status === 'connected'
               ? <SourceConnectionStatus status="connected" />
-              : <span class="ui-text-muted text-xs">{saved.value ? '已配置' : '未配置'}</span>}
+              : (
+                  <span class="ui-text-muted text-xs">
+                    {saved.value ? '已配置' : effective.value.source === 'dev' ? '已配置（开发环境）' : '未配置'}
+                  </span>
+                )}
             <div class="ml-auto flex items-center gap-2">
               <Button size="sm" type="button" variant="soft" loading={connection.value?.status === 'checking'} onClick={testConnection}>测试连接</Button>
               <Button size="sm" type="button" variant="soft" aria-label={`清除 ${tokenLabel}`} disabled={!saved.value} onClick={() => save('')}>清除</Button>

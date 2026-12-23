@@ -30,20 +30,31 @@ pnpm build
 
 使用已有 MCP 会话验证真实账号，见[用 Playwright 测试真实 115Master 文件页](docs/development/playwright-115.md)。
 
-### 影片外部源调试
+### 开发环境凭据配置
 
-在仓库根目录运行以下命令，按需填写 `.env.local` 中的变量。已有该文件时，参照 [`.env.example`](.env.example) 补齐缺少的字段。旧版用户目录下的配置需手动迁移。
+在仓库根目录运行统一凭据配置助手（交互菜单或指定单项；也可在未安装 `node_modules` 时直接运行 `node scripts/dev-setup.ts`）：
 
 ```bash
-(umask 077 && cp -n .env.example .env.local)
+pnpm dev:setup                                  # 交互菜单，查看状态并逐项配置
+pnpm dev:setup cookie|stashdb|theporndb|tmdb    # 配置单项（非交互模式从 stdin 读取，不回显密钥）
+pnpm dev:setup --status                         # 查看各项状态、来源与作用（加 --json 输出纯 JSON）
+pnpm dev:setup --check                          # 验证所有已配置项（格式/过期或连接测试）
 ```
 
-- [StashDB](docs/development/stashdb.md) 通过 `pnpm --silent stashdb` 执行授权的 GraphQL 查询和写入。
-- [ThePornDB](docs/development/theporndb.md) 可在命令行验证令牌或按视频指纹查询影片。
+凭据统一保存在仓库外的用户级文件 `~/.config/115master/credentials.env`（`XDG_CONFIG_HOME` 为绝对路径时优先；可用 `MASTER_115_CREDENTIALS_FILE` 或 `--file PATH` 覆盖），目录权限 `0700`、文件权限 `0600`，按需原子合并写入，不会影响其它键。同名进程环境变量优先于凭据文件。
 
-同名进程环境变量优先。`.env.local` 已由 Git 忽略。请勿给密钥加上 `VITE_` 前缀。
+各配置项及配置后的用途：
 
-`pnpm dev` 下，偏好设置和播放器优先使用已保存的密钥，缺少时直接使用 `STASHDB_API_KEY` 或 `THEPORNDB_API_KEY`，无需手动保存。StashDB 的 Endpoint 需与本地配置一致。配置密钥后，开发模块会包含密钥，开发服务仅监听本机。
+| 配置项      | 对应环境变量                          | 配置后的用途                                                                                                                                                       |
+| ----------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cookie`    | `MASTER_115_COOKIE`                   | 为 `pnpm playwright:115-debug*` 持久调试 Profile 自动注入 `.115.com` 登录态（仅保留白名单键 `UID`/`CID`/`SEID`/`KID`，严禁注入 Vite 前端模块）                     |
+| `stashdb`   | `STASHDB_ENDPOINT`、`STASHDB_API_KEY` | 用于 `pnpm --silent stashdb` 授权 GraphQL 请求，以及 `pnpm dev` 下偏好设置、长廊/影库与播放器直接使用（见 [StashDB 调试说明](docs/development/stashdb.md)）        |
+| `theporndb` | `THEPORNDB_API_KEY`                   | 用于 `pnpm --silent theporndb` 令牌校验与指纹查询，以及 `pnpm dev` 下播放器、长廊/影库与偏好设置直接使用（见 [ThePornDB 调试说明](docs/development/theporndb.md)） |
+| `tmdb`      | `TMDB_API_KEY`                        | 用于长廊/影库和播放器的 TMDB 影片信息查询（按片名与年份或电影 ID），以及 `pnpm dev` 下偏好设置中的 TMDB 连接测试与自动启用                                         |
+
+旧版仓库内 `.env.local`、`~/.config/115master/live-cookie.env`、`MASTER_115_COOKIE_FILE` 与 `pnpm playwright:115-debug:cookie` 已移除且不再读取，请直接重新运行 `pnpm dev:setup` 配置。
+
+请勿给密钥加上 `VITE_` 前缀。`pnpm dev` 下，偏好设置、长廊/影库与播放器优先使用用户脚本管理器中已保存的密钥，缺少时自动回退使用 `credentials.env` 或进程环境中的 `STASHDB_API_KEY`、`THEPORNDB_API_KEY` 与 `TMDB_API_KEY`（StashDB 的 Endpoint 须与配置一致）。启用开发密钥后，开发服务仅监听 `127.0.0.1` 并限制 CORS 原点为 `https://115.com` 和 `https://dl.115cdn.net`。
 
 ## libmedia 播放内核
 

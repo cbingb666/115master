@@ -34,7 +34,6 @@ import {
 import {
   createMovieScraperService,
   createMovieSourceClient,
-  DEFAULT_THEPORNDB_CONFIG,
 } from '@115master/movie-source/service'
 import { computed } from 'vue'
 import {
@@ -55,7 +54,7 @@ import {
 import { historySessionSignal, readUid } from '@/pages/video/data/historyAccount'
 import { getEffectiveStashDBConfig } from '@/preferences/stashDB'
 import { getEffectiveThePornDBConfig, readThePornDB } from '@/preferences/thePornDB'
-import { tmdbConfigId, tmdbToken } from '@/preferences/tmdb'
+import { getEffectiveTmdbConfigId, getEffectiveTmdbToken } from '@/preferences/tmdb'
 import { dataCache, MOVIE_CACHE_TTL_MS, MOVIE_NEGATIVE_TTL_MS } from '@/utils/cache'
 import { userSettings } from '@/utils/userSettings'
 import { calculateDriveOshash } from './oshash'
@@ -147,11 +146,11 @@ export const monkeyMovieConfigPort: MovieSourceConfigPort = {
   getSnapshot(): MovieSourceConfigSnapshot {
     return {
       javOrigins: userSettings.value.javOrigins,
-      stashDB: userSettings.value.stashDB,
-      thePornDB: readThePornDB() ?? DEFAULT_THEPORNDB_CONFIG,
+      stashDB: getEffectiveStashDBConfig(userSettings.value.stashDB),
+      thePornDB: getEffectiveThePornDBConfig(readThePornDB()),
       tmdb: {
-        configId: tmdbConfigId(),
-        getToken: tmdbToken,
+        configId: getEffectiveTmdbConfigId(),
+        getToken: getEffectiveTmdbToken,
       },
     }
   },
@@ -171,8 +170,8 @@ export function getEffectiveHostMovieConfigSnapshot(overrides: {
     stashDB: overrides.stashDB ?? getEffectiveStashDBConfig(userSettings.value.stashDB),
     thePornDB: overrides.thePornDB ?? getEffectiveThePornDBConfig(readThePornDB()),
     tmdb: {
-      configId: overrides.tmdbConfigId ?? tmdbConfigId(),
-      getToken: tmdbToken,
+      configId: 'tmdbConfigId' in overrides ? overrides.tmdbConfigId : getEffectiveTmdbConfigId(),
+      getToken: getEffectiveTmdbToken,
     },
   }
 }

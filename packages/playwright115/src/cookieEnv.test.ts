@@ -1,16 +1,17 @@
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { CookieParseError } from '@115master/node-runtime/credentials'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import {
-  CookieEnvError,
-  defaultSharedCookieFilePath,
+  defaultCredentialsFilePath,
   formatLiveCookieEnvLine,
   loadLiveCookies,
   loadLiveCookiesFromFile,
-  MASTER_115_COOKIE_FILE_ENV,
+  MASTER_115_COOKIE_ENV,
+  MASTER_115_CREDENTIALS_FILE_ENV,
   parseLiveCookies,
-  resolveCookieFilePath,
+  resolveCredentialsFilePath,
 } from './cookieEnv.ts'
 
 async function makeTempDir() {
@@ -23,7 +24,8 @@ async function makeTempDir() {
 
 async function writeSecretFile(path: string, content: string, mode = 0o600) {
   await writeFile(path, content, { mode })
-  await chmod(path, mode)
+  if (process.platform !== 'win32')
+    await chmod(path, mode)
 }
 
 describe('parseLiveCookies', () => {
@@ -81,8 +83,8 @@ describe('parseLiveCookies', () => {
     catch (error) {
       caught = error
     }
-    expect(caught).toBeInstanceOf(CookieEnvError)
-    expect((caught as CookieEnvError).code).toBe('COOKIE_INVALID')
+    expect(caught).toBeInstanceOf(CookieParseError)
+    expect((caught as CookieParseError).code).toBe('COOKIE_INVALID')
     expect((caught as Error).message).not.toContain(secret)
 
     let caughtForeign: unknown
@@ -92,23 +94,24 @@ describe('parseLiveCookies', () => {
     catch (error) {
       caughtForeign = error
     }
-    expect(caughtForeign).toBeInstanceOf(CookieEnvError)
-    expect((caughtForeign as CookieEnvError).code).toBe('COOKIE_INVALID')
+    expect(caughtForeign).toBeInstanceOf(CookieParseError)
+    expect((caughtForeign as CookieParseError).code).toBe('COOKIE_INVALID')
     expect((caughtForeign as Error).message).not.toContain(secret)
   })
 })
 
-describe('loadLiveCookies & global path resolution', () => {
-  it('loads from the global XDG_CONFIG_HOME/115master/live-cookie.env path by default', async () => {
+describe('loadLiveCookies & unified credentials.env resolution', () => {
+  it('loads from the global XDG_CONFIG_HOME/115master/credentials.env path by default', async () => {
     const dir = await makeTempDir()
     const xdgConfig = join(dir, 'xdg')
     await mkdir(join(xdgConfig, '115master'), { recursive: true })
-    const globalFile = join(xdgConfig, '115master', 'live-cookie.env')
+    const globalFile = join(xdgConfig, '115master', 'credentials.env')
     await writeSecretFile(globalFile, 'MASTER_115_COOKIE=\'UID=dummy-u; CID=dummy-c; SEID=dummy-s; KID=dummy-k\'\n')
 
     const result = await loadLiveCookies({ env: { XDG_CONFIG_HOME: xdgConfig } })
     expect(result).toEqual({
       ok: true,
+      source: 'file',
       sourcePath: globalFile,
       cookies: [
         { name: 'UID', value: 'dummy-u', domain: '.115.com', path: '/', secure: true, httpOnly: true, sameSite: 'Lax' },
@@ -119,33 +122,54 @@ describe('loadLiveCookies & global path resolution', () => {
     })
   })
 
-  it('prefers MASTER_115_COOKIE_FILE override exclusively and does not fall back on error', async () => {
+  it('prefers process env MASTER_115_COOKIE over credentials.env', async () => {
     const dir = await makeTempDir()
     const xdgConfig = join(dir, 'xdg')
     await mkdir(join(xdgConfig, '115master'), { recursive: true })
-    await writeSecretFile(join(xdgConfig, '115master', 'live-cookie.env'), 'MASTER_115_COOKIE=\'UID=global-uid\'\n')
+    await writeSecretFile(join(xdgConfig, '115master', 'credentials.env'), 'MASTER_115_COOKIE=\'UID=file-uid\'\n')
+
+    const fromEnv = await loadLiveCookies({
+      env: { [MASTER_115_COOKIE_ENV]: 'UID=env-uid; CID=env-cid', XDG_CONFIG_HOME: xdgConfig },
+    })
+    expect(fromEnv).toMatchObject({
+      ok: true,
+      source: 'env',
+      sourcePath: 'env',
+      cookies: [
+        { name: 'UID', value: 'env-uid' },
+        { name: 'CID', value: 'env-cid' },
+      ],
+    })
+  })
+
+  it('prefers MASTER_115_CREDENTIALS_FILE override exclusively and ignores legacy files', async () => {
+    const dir = await makeTempDir()
+    const xdgConfig = join(dir, 'xdg')
+    await mkdir(join(xdgConfig, '115master'), { recursive: true })
+    await writeSecretFile(join(xdgConfig, '115master', 'credentials.env'), 'MASTER_115_COOKIE=\'UID=global-uid\'\n')
 
     const explicitFile = join(dir, 'custom.env')
     await writeSecretFile(explicitFile, 'MASTER_115_COOKIE=\'UID=custom-uid\'\n')
 
     const customOk = await loadLiveCookies({
-      env: { [MASTER_115_COOKIE_FILE_ENV]: explicitFile, XDG_CONFIG_HOME: xdgConfig },
+      env: { [MASTER_115_CREDENTIALS_FILE_ENV]: explicitFile, XDG_CONFIG_HOME: xdgConfig },
     })
     expect(customOk).toMatchObject({
       ok: true,
+      source: 'file',
       sourcePath: explicitFile,
       cookies: [{ name: 'UID', value: 'custom-uid' }],
     })
 
     const missingCustom = await loadLiveCookies({
-      env: { [MASTER_115_COOKIE_FILE_ENV]: join(dir, 'missing.env'), XDG_CONFIG_HOME: xdgConfig },
+      env: { [MASTER_115_CREDENTIALS_FILE_ENV]: join(dir, 'missing.env'), XDG_CONFIG_HOME: xdgConfig },
     })
     expect(missingCustom).toMatchObject({ ok: false, code: 'COOKIE_FILE_MISSING' })
   })
 
   it('rejects files with group/world readable permissions (non-0600) without echoing content', async () => {
     const dir = await makeTempDir()
-    const envFile = join(dir, 'live-cookie.env')
+    const envFile = join(dir, 'credentials.env')
     const secret = 'SECRET_SHOULD_NOT_LEAK_12345'
     await writeSecretFile(envFile, `MASTER_115_COOKIE="UID=${secret}"\n`, 0o644)
 
@@ -157,14 +181,14 @@ describe('loadLiveCookies & global path resolution', () => {
     }
   })
 
-  it('returns COOKIE_FILE_MISSING with setup hint when global file is absent and COOKIE_MISSING when empty', async () => {
+  it('returns COOKIE_FILE_MISSING with dev:setup hint when global file is absent and COOKIE_MISSING when empty', async () => {
     const dir = await makeTempDir()
     const missing = await loadLiveCookies({ env: { XDG_CONFIG_HOME: join(dir, 'absent-xdg') } })
     expect(missing.ok).toBe(false)
     if (!missing.ok) {
       expect(missing.code).toBe('COOKIE_FILE_MISSING')
-      expect(missing.message).toContain('playwright:115-debug:cookie')
-      expect(missing.message).toContain('~/.config/115master/live-cookie.env')
+      expect(missing.message).toContain('pnpm dev:setup cookie')
+      expect(missing.message).toContain('~/.config/115master/credentials.env')
     }
 
     const emptyFile = join(dir, 'empty.env')
@@ -173,20 +197,20 @@ describe('loadLiveCookies & global path resolution', () => {
     expect(noKey).toMatchObject({ ok: false, code: 'COOKIE_MISSING' })
   })
 
-  it('resolves explicit cookieFile > MASTER_115_COOKIE_FILE > XDG_CONFIG_HOME/115master/live-cookie.env', () => {
-    expect(resolveCookieFilePath({
-      cookieFile: '/tmp/explicit.env',
-      env: { [MASTER_115_COOKIE_FILE_ENV]: '/tmp/from-env.env', XDG_CONFIG_HOME: '/tmp/xdg' },
+  it('resolves explicit filePath > MASTER_115_CREDENTIALS_FILE > XDG_CONFIG_HOME/115master/credentials.env', () => {
+    expect(resolveCredentialsFilePath({
+      filePath: '/tmp/explicit.env',
+      env: { [MASTER_115_CREDENTIALS_FILE_ENV]: '/tmp/from-env.env', XDG_CONFIG_HOME: '/tmp/xdg' },
     })).toBe('/tmp/explicit.env')
 
-    expect(resolveCookieFilePath({
-      env: { [MASTER_115_COOKIE_FILE_ENV]: '/tmp/from-env.env', XDG_CONFIG_HOME: '/tmp/xdg' },
+    expect(resolveCredentialsFilePath({
+      env: { [MASTER_115_CREDENTIALS_FILE_ENV]: '/tmp/from-env.env', XDG_CONFIG_HOME: '/tmp/xdg' },
     })).toBe('/tmp/from-env.env')
 
-    expect(resolveCookieFilePath({
+    expect(resolveCredentialsFilePath({
       env: { XDG_CONFIG_HOME: '/tmp/xdg' },
-    })).toBe('/tmp/xdg/115master/live-cookie.env')
+    })).toBe('/tmp/xdg/115master/credentials.env')
 
-    expect(defaultSharedCookieFilePath({ XDG_CONFIG_HOME: '/custom/config' })).toBe('/custom/config/115master/live-cookie.env')
+    expect(defaultCredentialsFilePath({ XDG_CONFIG_HOME: '/custom/config' })).toBe('/custom/config/115master/credentials.env')
   })
 })

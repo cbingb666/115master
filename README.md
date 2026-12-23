@@ -92,4 +92,4 @@ https://github.com/user-attachments/assets/28da651a-f960-46c6-b386-74f6722be092
 
 ---
 
-需要搭建本地环境、了解仓库架构、运行测试或参与代码贡献，请阅读[开发者与贡献者指南](docs/development.md)。
+需要搭建本地环境、配置开发凭据、了解仓库架构、运行测试或参与代码贡献，请阅读[开发者与贡献者指南](docs/development.md)。

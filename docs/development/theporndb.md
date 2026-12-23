@@ -8,7 +8,9 @@
 
 ## 配置本地命令
 
-按[影片外部源调试说明](../../CONTRIBUTING.md#影片外部源调试)在仓库根目录的 `.env.local` 中填写 `THEPORNDB_API_KEY`。命令优先使用同名进程环境变量。令牌不会写入用户脚本或发布包。
+运行 `pnpm dev:setup theporndb`（详见[开发环境凭据配置](../../CONTRIBUTING.md#开发环境凭据配置)），连接验证通过后会自动将 `THEPORNDB_API_KEY` 保存到 `0600` 权限的用户级文件 `~/.config/115master/credentials.env`（支持 `XDG_CONFIG_HOME` 与 `MASTER_115_CREDENTIALS_FILE` 覆盖）。配置后可用于 `pnpm --silent theporndb` 命令行调试，以及 `pnpm dev` 下播放器、长廊/影库与偏好设置直接使用。
+
+同名进程环境变量优先。旧版 `.env.local` 已不再支持，请重新运行 `pnpm dev:setup theporndb`。令牌不会写入正式版用户脚本或发布包。
 
 ## 验证连接和查询
 

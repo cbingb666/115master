@@ -2,7 +2,7 @@ import type { MovieTransport, OriginChallengeGuard, StashDBClientConfig } from '
 import type { ThePornDBConfig } from '@/preferences/thePornDB'
 import { DEFAULT_JAV_ORIGINS, getMemberFlowPolicy } from '@115master/movie-source'
 import { createMovieSourceClient } from '@115master/movie-source/service'
-import { tmdbToken } from '@/preferences/tmdb'
+import { getEffectiveTmdbToken } from '@/preferences/tmdb'
 import { dataCache, MOVIE_CACHE_TTL_MS, MOVIE_NEGATIVE_TTL_MS } from '@/utils/cache'
 import { gmAnonymousTransport, gmBoundedTransport, gmRequestTransport } from './transport'
 
@@ -66,6 +66,6 @@ export function createHostTmdbClient(
 ) {
   return createMovieSourceClient('TMDB', {
     configId,
-    getToken: () => tmdbToken(configId),
+    getToken: () => getEffectiveTmdbToken(configId),
   }, transport, hostMovieCacheOptions)
 }
