@@ -162,6 +162,10 @@ export async function findMatchingSidecarNfo(
   return undefined
 }
 
+function isValidRecordYear(year: number | undefined): year is number {
+  return typeof year === 'number' && Number.isInteger(year) && year >= 1000 && year <= 9999
+}
+
 function needsParentDirContext(identity: MediaIdentity['parsed']): boolean {
   if (identity.category !== 'movie' && identity.category !== 'tv_episode' && identity.category !== 'anime')
     return false
@@ -512,14 +516,22 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
 
     const now = clock.now()
     const mergedDerived = guard.latest.derived ?? binding.derived
+    const parsedIdentity = structuredClone(binding.parsedIdentity)
+    /** 文件名与祖先目录均无年份时，以已命中记录的有效 4 位年份补齐身份；已有年份绝不覆盖 */
+    const filledYear = parsedIdentity.year === undefined && isValidRecordYear(record.year)
+    if (filledYear)
+      parsedIdentity.year = record.year
+    const dedupeQueryKey = filledYear
+      ? (buildDedupeQueryKey(parsedIdentity) ?? binding.dedupeQueryKey ?? record.dedupeQueryKey)
+      : (binding.dedupeQueryKey ?? record.dedupeQueryKey ?? buildDedupeQueryKey(parsedIdentity))
     const updated: MediaBinding = {
       ...cloneBinding(guard.latest),
-      parsedIdentity: structuredClone(binding.parsedIdentity),
+      parsedIdentity,
       ...(binding.season !== undefined ? { season: binding.season } : {}),
       ...(binding.episode !== undefined ? { episode: binding.episode } : {}),
       ...(mergedDerived !== undefined ? { derived: mergedDerived } : {}),
       mediaKey: record.mediaKey,
-      dedupeQueryKey: binding.dedupeQueryKey ?? record.dedupeQueryKey ?? buildDedupeQueryKey(binding.parsedIdentity),
+      dedupeQueryKey,
       status: 'matched',
       matchedSource,
       elapsedMs,
@@ -531,6 +543,9 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       updatedAtMs: now,
       policyVersion,
     }
+    if (dedupeQueryKey)
+      dedupeKeyByUid.set(updated.fileUid, dedupeQueryKey)
+    /** 记录原 dedupeQueryKey 保持可被同剧缺年份的其他绑定命中，避免补齐年份后本地去重缓存失效 */
     if (commitRecord || record.unreferencedSinceMs !== undefined)
       await store.commitMatch(record, [updated])
     else
@@ -876,7 +891,16 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
 
     // 6. 本地 records 去重命中（0ms / 0 次外部请求）
     if (dedupeKey && !bypassLocalRecordCache) {
-      const existingRecord = await store.findRecordByDedupeKey(dedupeKey)
+      let existingRecord = await store.findRecordByDedupeKey(dedupeKey)
+      if (!existingRecord && identity.parsed.year !== undefined) {
+        /** 命中记录补年改写过 binding 键后，再按无年份键兜底查找同剧记录（需年份兼容） */
+        const withoutYearKey = buildDedupeQueryKey({ ...identity.parsed, year: undefined })
+        if (withoutYearKey && withoutYearKey !== dedupeKey) {
+          const candidate = await store.findRecordByDedupeKey(withoutYearKey)
+          if (candidate && (candidate.year === undefined || candidate.year === identity.parsed.year))
+            existingRecord = candidate
+        }
+      }
       if (existingRecord) {
         const settled = await settleBindingWithRecord(
           binding,
