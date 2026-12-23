@@ -133,6 +133,52 @@ describe('低信息量片名匹配验收门槛', () => {
     )).toBeUndefined()
   })
 
+  it('imdb 有年份时允许任意脚本首位同年兜底并保留安全限制', async () => {
+    const signal = new AbortController().signal
+    const lookup = (media: MediaLookupQuery, items: Array<{ id: string, l: string, qid?: string, y?: number }>) =>
+      createImdbClient({ transport: async () => suggestionResponse(items) }).lookup(
+        { media },
+        { signal },
+      )
+
+    const movie = await lookup(
+      { category: 'movie', title: 'Originale', year: 2000 },
+      [{ id: 'tt201', l: 'Localized Film', qid: 'movie', y: 2000 }],
+    )
+    expect(movie?.movie).toMatchObject({ title: 'Localized Film', kind: 'movie', year: '2000' })
+
+    const tv = await lookup(
+      { category: 'tv_episode', title: 'Originale Show', season: 1, year: 2020 },
+      [{ id: 'tt202', l: 'Localized Show', qid: 'tvSeries', y: 2020 }],
+    )
+    expect(tv?.movie).toMatchObject({ title: 'Localized Show', kind: 'tvshow', season: 1, year: '2020' })
+
+    expect(await lookup(
+      { category: 'movie', title: 'Originale', year: 2000 },
+      [{ id: 'tt203', l: 'Localized Film', qid: 'movie', y: 2001 }],
+    )).toBeUndefined()
+    expect(await lookup(
+      { category: 'movie', title: 'Originale', year: 2000 },
+      [{ id: 'tt204', l: 'Localized Film', qid: 'tvSeries', y: 2000 }],
+    )).toBeUndefined()
+    expect(await lookup(
+      { category: 'movie', title: 'Originale', year: 2000 },
+      [{ id: 'tt205', l: 'Localized Film: Behind the Scenes', qid: 'movie', y: 2000 }],
+    )).toBeUndefined()
+    expect(await lookup(
+      { category: 'movie', title: 'Originale 2', year: 2000 },
+      [{ id: 'tt206', l: 'Localized Film', qid: 'movie', y: 2000 }],
+    )).toBeUndefined()
+    expect(await lookup(
+      { category: 'movie', title: 'The Clip', year: 2000 },
+      [{ id: 'tt207', l: 'Localized Film', qid: 'movie', y: 2000 }],
+    )).toBeUndefined()
+    expect(await lookup(
+      { category: 'movie', title: 'Originale' },
+      [{ id: 'tt208', l: 'Localized Film', qid: 'movie', y: 2000 }],
+    )).toBeUndefined()
+  })
+
   it('justWatch skips popularity and year fallback for low-information titles and only accepts exact matches', async () => {
     const unrelatedTransport: MovieTransport = async () => Response.json({
       data: {
