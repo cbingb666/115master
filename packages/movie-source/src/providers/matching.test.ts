@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   extractSeasonNumber,
+  hasSequelMismatch,
+  hasSufficientCandidateEvidence,
   hasSufficientTitleEvidence,
   isExactYearMatch,
   isLowInformationQuery,
@@ -8,6 +10,7 @@ import {
   isSeasonCompatible,
   isYearCompatibleForQuery,
   LOW_INFORMATION_TITLE_MIN_SCORE,
+  MISSING_YEAR_CANDIDATE_TITLE_MIN_SCORE,
   resolveQuerySeason,
   scoreTitleMatch,
 } from './matching.ts'
@@ -92,25 +95,45 @@ describe('季号与年份一致性', () => {
     expect(isSeasonCompatible(['示例剧 第一季'], query)).toBe(false)
     expect(isSeasonCompatible(['示例剧 第二季'], query)).toBe(true)
     expect(isSeasonCompatible(['示例剧'], query)).toBe(true)
+    expect(isSeasonCompatible(['示例剧 第二季'], { category: 'tv_episode', title: '示例剧', season: 1 })).toBe(false)
+    expect(isSeasonCompatible(['示例剧 第一季'], { category: 'tv_episode', title: '示例剧', season: 1 })).toBe(true)
     expect(isSeasonCompatible(['示例剧 第二季'], { category: 'tv_episode', title: '示例剧' })).toBe(false)
     expect(isSeasonCompatible(['示例剧 第一季'], { category: 'tv_episode', title: '示例剧' })).toBe(true)
+    expect(isSeasonCompatible(['示例剧 第三季'], { category: 'tv_episode', title: '示例剧 第二季' })).toBe(false)
+    expect(isSeasonCompatible(['示例剧 第二季'], { category: 'tv_episode', title: '示例剧 第二季' })).toBe(true)
   })
 
-  it('电影年份精确匹配，电视剧同季允许首播年与季记录年跨度', () => {
+  it('严格年份：影视与剧集均要求精确年份，仅同季标记记录例外', () => {
     expect(isYearCompatibleForQuery(2023, { category: 'movie', title: '示例片', year: 2024 })).toBe(false)
     expect(isYearCompatibleForQuery(2024, { category: 'movie', title: '示例片', year: 2024 })).toBe(true)
+    expect(isYearCompatibleForQuery(2021, { category: 'tv_episode', title: '示例剧', season: 1, year: 2018 }, ['示例剧'])).toBe(false)
+    expect(isYearCompatibleForQuery(2018, { category: 'tv_episode', title: '示例剧', season: 1, year: 2018 }, ['示例剧'])).toBe(true)
+    expect(isYearCompatibleForQuery(2021, { category: 'tv_episode', title: '示例剧', year: 2018 }, ['示例剧'])).toBe(false)
+    expect(isYearCompatibleForQuery(2008, { category: 'tv_episode', title: '示例剧', year: 2006 }, ['Example Show'])).toBe(false)
     expect(isYearCompatibleForQuery(2022, { category: 'tv_episode', title: '示例剧', season: 6, year: 2015 }, ['示例剧 第六季'])).toBe(true)
     expect(isYearCompatibleForQuery(2022, { category: 'tv_episode', title: '示例剧', season: 6, year: 2015 }, ['示例剧 第五季'])).toBe(false)
-    expect(isYearCompatibleForQuery(2022, { category: 'tv_episode', title: '示例剧', season: 6, year: 2015 }, ['示例剧'])).toBe(true)
-    expect(isYearCompatibleForQuery(2021, { category: 'tv_episode', title: '示例剧', year: 2020 }, ['示例剧'])).toBe(false)
-    expect(isYearCompatibleForQuery(2020, { category: 'tv_episode', title: '示例剧', year: 2020 }, ['示例剧'])).toBe(true)
-    expect(isYearCompatibleForQuery(1988, { category: 'tv_episode', title: '示例剧', season: 6, year: 2015 }, ['示例剧 第六季'])).toBe(false)
+    expect(isYearCompatibleForQuery(2022, { category: 'tv_episode', title: '示例剧', season: 6, year: 2015 }, ['示例剧'])).toBe(false)
+    expect(isYearCompatibleForQuery(1988, { category: 'tv_episode', title: '示例剧', season: 6, year: 2015 }, ['示例剧 第六季'])).toBe(true)
     expect(isExactYearMatch('2024-03-01', 2024)).toBe(true)
     expect(isExactYearMatch(2023, 2024)).toBe(false)
   })
 
-  it('查询明确续集序号时拒绝缺少续集序号的候选', () => {
+  it('候选缺年份时要求强标题证据，显式年份候选不受影响', () => {
+    const query = { title: '示例剧', year: 2018 }
+    expect(hasSufficientCandidateEvidence(MISSING_YEAR_CANDIDATE_TITLE_MIN_SCORE - 1, query, undefined)).toBe(false)
+    expect(hasSufficientCandidateEvidence(MISSING_YEAR_CANDIDATE_TITLE_MIN_SCORE, query, undefined)).toBe(true)
+    expect(hasSufficientCandidateEvidence(65, query, 2018)).toBe(true)
+    expect(hasSufficientCandidateEvidence(65, query, '2018-01-01')).toBe(true)
+    expect(hasSufficientCandidateEvidence(65, { title: '剪辑', year: 2018 }, 2018)).toBe(false)
+    expect(hasSufficientCandidateEvidence(58, { title: '示例片' }, 2018)).toBe(false)
+  })
+
+  it('查询明确续集序号时拒绝缺少续集序号的候选，并检测跨语言续集错配', () => {
     expect(scoreTitleMatch(['Sand Dunes'], ['Sand Dunes 2'])).toBe(0)
     expect(scoreTitleMatch(['Dune: Part Two'], ['Dune Part Two'])).toBe(100)
+    expect(hasSequelMismatch(['Example Show'], ['示例剧2'])).toBe(true)
+    expect(hasSequelMismatch(['Example Show Part Two'], ['示例剧'])).toBe(true)
+    expect(hasSequelMismatch(['Example Show Part Two'], ['示例剧2'])).toBe(false)
+    expect(hasSequelMismatch(['Example Show'], ['示例剧'])).toBe(false)
   })
 })

@@ -8,7 +8,7 @@ import {
   ANILIST_WEB_ORIGIN,
 } from '../../registry/index.ts'
 import {
-  hasSufficientTitleEvidence,
+  hasSufficientCandidateEvidence,
   isSeasonCompatible,
   isYearCompatibleForQuery,
   resolveQuerySeason,
@@ -120,7 +120,7 @@ function pickBestAnime(
       continue
 
     const score = scoreTitleMatch(titles, queryTitles)
-    if (!hasSufficientTitleEvidence(score, query))
+    if (!hasSufficientCandidateEvidence(score, query, item.startDate?.year))
       continue
 
     let finalScore = score + seasonMatchBonus(titles, query)

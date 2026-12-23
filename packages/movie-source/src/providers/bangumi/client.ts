@@ -8,7 +8,7 @@ import {
   BANGUMI_WEB_ORIGIN,
 } from '../../registry/index.ts'
 import {
-  hasSufficientTitleEvidence,
+  hasSufficientCandidateEvidence,
   isSeasonCompatible,
   isYearCompatibleForQuery,
   resolveQuerySeason,
@@ -71,7 +71,7 @@ function pickBestSubject(
     }
 
     const score = scoreTitleMatch([item.name_cn, item.name], queryTitles)
-    if (!hasSufficientTitleEvidence(score, query))
+    if (!hasSufficientCandidateEvidence(score, query, item.date))
       continue
 
     let finalScore = score + seasonMatchBonus([item.name_cn, item.name], query)

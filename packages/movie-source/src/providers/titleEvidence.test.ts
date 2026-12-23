@@ -1,4 +1,5 @@
 import type { MovieTransport } from '../model/types.ts'
+import type { MediaLookupQuery } from './types.ts'
 import { describe, expect, it } from 'vitest'
 import { createBangumiClient } from './bangumi/client.ts'
 import { createDoubanClient } from './douban/client.ts'
@@ -44,7 +45,7 @@ describe('低信息量片名匹配验收门槛', () => {
     })
   })
 
-  it('imdb keeps chinese top-candidate mapping only when year confirms, and requires title evidence without year', async () => {
+  it('imdb 保留有年份确认的中文首位映射，并恢复无年份安全跨语言兜底', async () => {
     const transport: MovieTransport = async () => suggestionResponse([
       { id: 'tt0808357', l: 'Lust, Caution', qid: 'movie', y: 2007 },
     ])
@@ -60,13 +61,76 @@ describe('低信息量片名匹配验收门槛', () => {
       { media: { category: 'movie', title: '色戒' } },
       { signal: new AbortController().signal },
     )
-    expect(noYear).toBeUndefined()
+    expect(noYear?.movie.title).toBe('Lust, Caution')
 
     const alias = await client.lookup(
       { media: { category: 'movie', title: '色戒', altTitle: 'Lust, Caution' } },
       { signal: new AbortController().signal },
     )
     expect(alias?.movie.title).toBe('Lust, Caution')
+  })
+
+  it('imdb 无年份跨语言兜底仅接受同类型首位非衍生非续集错配候选', async () => {
+    const signal = new AbortController().signal
+    const lookup = (media: MediaLookupQuery, items: Array<{ id: string, l: string, qid?: string, y?: number }>) =>
+      createImdbClient({ transport: async () => suggestionResponse(items) }).lookup(
+        { media },
+        { signal },
+      )
+
+    const tv = await lookup(
+      { category: 'tv_episode', title: '示例剧', season: 1 },
+      [{ id: 'tt101', l: 'Example Show', qid: 'tvSeries', y: 2020 }],
+    )
+    expect(tv?.movie).toMatchObject({ title: 'Example Show', kind: 'tvshow', season: 1, year: '2020' })
+
+    const movie = await lookup(
+      { category: 'movie', title: '示例电影' },
+      [{ id: 'tt102', l: 'Example Film', qid: 'movie', y: 2020 }],
+    )
+    expect(movie?.movie).toMatchObject({ title: 'Example Film', kind: 'movie', year: '2020' })
+
+    const afterWrongType = await lookup(
+      { category: 'tv_episode', title: '示例剧', season: 1 },
+      [
+        { id: 'tt103', l: 'Wrong Movie', qid: 'movie', y: 2020 },
+        { id: 'tt104', l: 'Example Show', qid: 'tvSeries', y: 2020 },
+      ],
+    )
+    expect(afterWrongType?.movie.uniqueIds).toContainEqual(expect.objectContaining({ value: 'tt104' }))
+
+    expect(await lookup(
+      { category: 'tv_episode', title: '示例剧', season: 1 },
+      [{ id: 'tt105', l: 'Example Show', qid: 'movie', y: 2020 }],
+    )).toBeUndefined()
+    expect(await lookup(
+      { category: 'movie', title: '示例电影' },
+      [{ id: 'tt106', l: 'Example Film', qid: 'tvSeries', y: 2020 }],
+    )).toBeUndefined()
+    expect(await lookup(
+      { category: 'tv_episode', title: '示例剧', season: 1 },
+      [{ id: 'tt107', l: 'Example Show: Behind the Scenes', qid: 'tvSeries', y: 2020 }],
+    )).toBeUndefined()
+    expect(await lookup(
+      { category: 'tv_episode', title: '示例剧', season: 1 },
+      [{ id: 'tt107b', l: 'Example Show Trailer', qid: 'tvSeries', y: 2020 }],
+    )).toBeUndefined()
+    expect(await lookup(
+      { category: 'tv_episode', title: '示例剧2', season: 1 },
+      [{ id: 'tt108', l: 'Example Show', qid: 'tvSeries', y: 2020 }],
+    )).toBeUndefined()
+    expect(await lookup(
+      { category: 'tv_episode', title: '示例剧', season: 1 },
+      [{ id: 'tt109', l: 'Example Show Part Two', qid: 'tvSeries', y: 2020 }],
+    )).toBeUndefined()
+    expect(await lookup(
+      { category: 'movie', title: '电影片段' },
+      [{ id: 'tt110', l: 'Example Film', qid: 'movie', y: 2020 }],
+    )).toBeUndefined()
+    expect(await lookup(
+      { category: 'movie', title: 'Example Missing' },
+      [{ id: 'tt111', l: 'Other Film', qid: 'movie', y: 2020 }],
+    )).toBeUndefined()
   })
 
   it('justWatch skips popularity and year fallback for low-information titles and only accepts exact matches', async () => {
