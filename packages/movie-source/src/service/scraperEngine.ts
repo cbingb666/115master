@@ -159,9 +159,10 @@ function isScrapableCategory(category: string): category is ScrapableMediaCatego
 function serializeTmdbQuery(query: TmdbQuery | undefined): string {
   if (!query)
     return ''
-  return 'id' in query
-    ? `id:${query.mediaType ?? 'movie'}:${query.id}`
-    : `title:${query.mediaType ?? 'movie'}:${query.title.trim().toLowerCase()}\0${(query.englishTitle ?? '').trim().toLowerCase()}\0${query.year ?? ''}`
+  if ('id' in query)
+    return `id:${query.mediaType ?? 'movie'}:${query.id}`
+  const seasonPart = query.season !== undefined ? `\0${query.season}` : ''
+  return `title:${query.mediaType ?? 'movie'}:${query.title.trim().toLowerCase()}\0${(query.englishTitle ?? '').trim().toLowerCase()}\0${query.year ?? ''}${seasonPart}`
 }
 
 function buildDedupeQueryKey(

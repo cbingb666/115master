@@ -1,11 +1,14 @@
 // @vitest-environment node
-import type { MovieTransport } from '../model/types.ts'
+import type { WithMovieCacheOptions } from '../cache/index.ts'
+import type { MovieSourceId, MovieSourceResult, MovieTransport } from '../model/types.ts'
+import type { ProviderLookupQuery } from '../providers/types.ts'
+import type { MovieSourceClientFactory } from './clientFactory.ts'
 import type { MovieSourceConfigSnapshot } from './config.ts'
 import type { ScrapePolicy } from './scraperEngine.ts'
 import { identifyMedia } from '@115master/movie-code'
 import { JSDOM } from 'jsdom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createMemoryKeyValueCache } from '../cache/memory.ts'
+import { createMemoryKeyValueCache, withMovieCache } from '../cache/index.ts'
 import { createSourceCircuitBreaker } from '../orchestrator/circuitBreaker.ts'
 import { createSourceRateLimiterPool } from '../orchestrator/sourcePool.ts'
 import {
@@ -287,6 +290,71 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     expect(resB.status).toBe('matched')
     expect(resC.status).toBe('matched')
     expect(transport).toHaveBeenCalledOnce()
+    engine.dispose()
+  })
+
+  it('isolates in-flight and cached scrapes across seasons while sharing same-season episode lookups', async () => {
+    const cache = createMemoryKeyValueCache()
+    const pending = new Map<number, () => void>()
+    const lookup = vi.fn((query: ProviderLookupQuery) => {
+      const season = query.media?.season ?? 0
+      return new Promise<MovieSourceResult>((resolve) => {
+        pending.set(season, () => resolve({
+          provider: { id: 'Cinemeta', name: 'Cinemeta' },
+          sources: ['Cinemeta'],
+          movie: { title: `风骚律师 第${season}季`, year: '2015' },
+        }))
+      })
+    })
+    const createClient = ((
+      sourceId: MovieSourceId,
+      _config: unknown,
+      _transport: MovieTransport,
+      cacheOptions?: WithMovieCacheOptions,
+    ) => withMovieCache({
+      id: sourceId,
+      baseUrl: 'https://cinemeta.example.test',
+      lookup: (query: ProviderLookupQuery) => lookup(query),
+    }, { cache: cacheOptions?.cache ?? cache })) as unknown as MovieSourceClientFactory
+    const transport = vi.fn<MovieTransport>(async () => new Response('', { status: 500 }))
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+      cache: { cache },
+      createClient,
+    })
+    const policy = createPolicy({ enabledSources: ['Cinemeta'] })
+    const scrape = (fileName: string) => engine.scrapeOne({
+      input: { identity: identifyMedia({ filename: fileName }), fileName },
+      policy,
+      priority: 0,
+      signal: new AbortController().signal,
+    })
+
+    const season5 = scrape('风骚律师.S05E01.2015.mkv')
+    const season6 = scrape('风骚律师.S06E01.2015.mkv')
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalledTimes(2))
+    expect(lookup.mock.calls.map(([query]) => query.media?.season).sort()).toEqual([5, 6])
+    pending.get(5)!()
+    pending.get(6)!()
+    const [result5, result6] = await Promise.all([season5, season6])
+    expect(result5.status).toBe('matched')
+    expect(result6.status).toBe('matched')
+    if (result5.status === 'matched')
+      expect(result5.result.movie.title).toBe('风骚律师 第5季')
+    if (result6.status === 'matched')
+      expect(result6.result.movie.title).toBe('风骚律师 第6季')
+
+    /** 同季不同集共享同一条缓存结果；跨季不共享 */
+    const episode2 = await scrape('风骚律师.S05E02.2015.mkv')
+    expect(episode2.status).toBe('matched')
+    if (episode2.status === 'matched')
+      expect(episode2.result.movie.title).toBe('风骚律师 第5季')
+    const season6Episode2 = await scrape('风骚律师.S06E02.2015.mkv')
+    expect(season6Episode2.status).toBe('matched')
+    if (season6Episode2.status === 'matched')
+      expect(season6Episode2.result.movie.title).toBe('风骚律师 第6季')
+    expect(lookup).toHaveBeenCalledTimes(2)
     engine.dispose()
   })
 

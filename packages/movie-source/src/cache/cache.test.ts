@@ -1,4 +1,5 @@
 import type { MovieSourceResult } from '../model/types.ts'
+import type { ProviderLookupQuery } from '../providers/types.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { ScraperError } from '../model/errors.ts'
 import { lookupWithCacheFallback } from '../orchestrator/single.ts'
@@ -44,6 +45,77 @@ describe('@115master/movie-source/cache', () => {
     expect(getMovieCacheKey('ThePornDB', { oshash: '0123456789abcdef' })).toBe('ThePornDB|oshash=0123456789abcdef')
     expect(getMovieCacheKey('TMDB', { tmdb: { id: 550 } })).toBe('TMDB|tmdb-id=550')
     expect(getMovieCacheKey('TMDB', { tmdb: { title: '海风', year: '2024' } })).toBe('TMDB|tmdb-title=["海风","","2024"]')
+  })
+
+  it('includes resolved season in episodic media/tmdb cache keys while sharing same-season episodes and keeping movie keys unchanged', () => {
+    const tvQuery = (season: number, episode: number): ProviderLookupQuery => ({
+      media: { category: 'tv_episode', title: '风骚律师', year: 2015, season, episode },
+    })
+    const s5e1 = getMovieCacheKey('Douban', tvQuery(5, 1))
+    const s5e2 = getMovieCacheKey('Douban', tvQuery(5, 2))
+    const s6e1 = getMovieCacheKey('Douban', tvQuery(6, 1))
+    expect(s5e1).toBe('Douban|media=["tv_episode","风骚律师","",2015,"","",""]|season=s5')
+    expect(s5e1).toBe(s5e2)
+    expect(s5e1).not.toBe(s6e1)
+    expect(s6e1).toContain('season=s6')
+
+    const anime5 = getMovieCacheKey('Bangumi', {
+      media: { category: 'anime', title: '葬送的芙莉莲', year: 2023, season: 5, episode: 1 },
+    })
+    const anime6 = getMovieCacheKey('Bangumi', {
+      media: { category: 'anime', title: '葬送的芙莉莲', year: 2023, season: 6, episode: 1 },
+    })
+    expect(anime5).toContain('season=s5')
+    expect(anime6).toContain('season=s6')
+    expect(anime5).not.toBe(anime6)
+
+    expect(getMovieCacheKey('Douban', {
+      media: { category: 'movie', title: '星际穿越', year: 2014 },
+    })).toBe('Douban|media=["movie","星际穿越","",2014,"","",""]')
+
+    const tmdb5 = getMovieCacheKey('TMDB', {
+      tmdb: { title: '风骚律师', year: '2015', mediaType: 'tv', season: 5, episode: 1 },
+    })
+    const tmdb5e2 = getMovieCacheKey('TMDB', {
+      tmdb: { title: '风骚律师', year: '2015', mediaType: 'tv', season: 5, episode: 2 },
+    })
+    const tmdb6 = getMovieCacheKey('TMDB', {
+      tmdb: { title: '风骚律师', year: '2015', mediaType: 'tv', season: 6, episode: 1 },
+    })
+    expect(tmdb5).toBe(tmdb5e2)
+    expect(tmdb5).toContain('season=s5')
+    expect(tmdb6).toContain('season=s6')
+    expect(tmdb5).not.toBe(tmdb6)
+  })
+
+  it('isolates cached provider results across seasons while sharing same-season episode lookups', async () => {
+    const cache = createMemoryKeyValueCache()
+    const lookup = vi.fn(async (query: ProviderLookupQuery): Promise<MovieSourceResult> => {
+      const media = query.media
+      const season = media?.season ?? 0
+      return {
+        provider: { id: 'Douban', name: 'Douban' },
+        sources: ['Douban'],
+        movie: { title: `风骚律师 第${season}季`, year: '2015' },
+      }
+    })
+    const provider = withMovieCache({
+      id: 'Douban' as const,
+      baseUrl: 'https://douban.example.test',
+      lookup,
+    }, { cache })
+    const signal = new AbortController().signal
+    const query = (season: number, episode: number): ProviderLookupQuery => ({
+      media: { category: 'tv_episode', title: '风骚律师', year: 2015, season, episode },
+    })
+
+    expect((await provider.lookup(query(5, 1), { signal }))?.movie.title).toBe('风骚律师 第5季')
+    expect((await provider.lookup(query(5, 2), { signal }))?.movie.title).toBe('风骚律师 第5季')
+    expect(lookup).toHaveBeenCalledTimes(1)
+    expect((await provider.lookup(query(6, 1), { signal }))?.movie.title).toBe('风骚律师 第6季')
+    expect(lookup).toHaveBeenCalledTimes(2)
+    expect((await provider.lookup(query(6, 2), { signal }))?.movie.title).toBe('风骚律师 第6季')
+    expect(lookup).toHaveBeenCalledTimes(2)
   })
 
   it('keeps JavBus and JavDB providers stateless without middleware and caches via withMovieCache', async () => {
