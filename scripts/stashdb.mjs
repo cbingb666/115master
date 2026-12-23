@@ -1,33 +1,27 @@
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
 import { DEFAULT_STASHDB_ENDPOINT } from '@115master/movie-source'
-import { readLocalEnv } from './local-env.mjs'
+import { resolveStashDBCredentialsSync, validateStashDBEndpoint } from '@115master/node-runtime/credentials'
 
 const requestLimit = 64 * 1024
 const responseLimit = 4 * 1024 * 1024
 const requestFields = new Set(['query', 'variables', 'operationName'])
 
 function readConfig() {
-  if (process.env.STASHDB_ENDPOINT !== undefined && process.env.STASHDB_API_KEY === undefined)
-    throw new Error('Endpoint override requires an API key')
+  const resolved = resolveStashDBCredentialsSync()
+  if (!resolved.ok)
+    throw new Error(resolved.message)
 
-  const env = readLocalEnv(['STASHDB_ENDPOINT', 'STASHDB_API_KEY'])
-  if (!Object.hasOwn(env, 'STASHDB_API_KEY'))
-    throw new Error('Unreadable local configuration')
-  const apiKey = env.STASHDB_API_KEY
+  const apiKey = resolved.apiKey
   if (!apiKey)
     return null
 
-  const endpoint = env.STASHDB_ENDPOINT || DEFAULT_STASHDB_ENDPOINT
-  const authority = /^https?:\/\/([^/?#\\\s]+)/i.exec(endpoint)?.[1]
-  if (!authority || authority.includes('@'))
-    throw new Error('Invalid endpoint')
+  const endpoint = resolved.endpoint || DEFAULT_STASHDB_ENDPOINT
+  const validated = validateStashDBEndpoint(endpoint)
+  if (!validated.ok)
+    throw new Error(validated.message)
 
-  const url = new URL(endpoint)
-  const localHttp = url.protocol === 'http:' && url.hostname === '127.0.0.1'
-  if ((url.protocol !== 'https:' && !localHttp) || url.username || url.password)
-    throw new Error('Invalid endpoint')
-
+  const url = validated.url
   const headers = new Headers({ 'Content-Type': 'application/json', 'ApiKey': apiKey })
   return { url, headers, secrets: [endpoint, url.href, apiKey] }
 }

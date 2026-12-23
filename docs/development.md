@@ -23,6 +23,7 @@ pnpm dev
 `pnpm dev` 会通过 Turbo 并行监听 `@115master/monkey#dev` 与 `@115master/mcp#build`。常见入口如下：
 
 - 启动无需登录 115 的本地模拟页面：运行 `pnpm dev:mock`，详细参数与演示数据见[本地调试 MASTER 页面](development/local-mock.md)。
+- 配置本地调试凭据（115 调试 Cookie 与 StashDB / ThePornDB / TMDB 密钥）：运行 `pnpm dev:setup`，统一写入 `~/.config/115master/credentials.env`（`0600`），详见[开发环境凭据配置](../CONTRIBUTING.md#开发环境凭据配置)。
 - 构建全仓应用与 workspace 包：运行 `pnpm build`。
 - 启动 `@115master/ui` 组件库预览：运行 `pnpm storybook:ui`。
 
@@ -60,6 +61,7 @@ pnpm dev
 | 命令 | 用途 |
 | --- | --- |
 | `pnpm dev` | 启动主脚本开发服务并监听 MCP 构建 |
+| `pnpm dev:setup` | 交互式配置、查看（`--status`）与校验（`--check`）115 调试 Cookie 与 StashDB / ThePornDB / TMDB 开发凭据 |
 | `pnpm dev:mock` | 启动无需登录 115 的本地模拟演示环境 |
 | `pnpm build` | 通过 Turbo 构建所有 workspace 包与应用 |
 | `pnpm type-check` | 运行全仓 TypeScript 类型检查 |
@@ -91,9 +93,9 @@ pnpm --filter @115master/monkey verify:cdn
 每项专题流程只在对应文档中维护完整细节，以下提供摘要与入口：
 
 - [本地调试 MASTER 页面](development/local-mock.md)：`pnpm dev:mock` 场景参数、模拟数据、Playwright 冒烟校验与素材生成脚本。
-- [用 Playwright 测试真实 115Master 文件页](development/playwright-115.md)：使用 `pnpm playwright:115-live` 基于只读 MCP 会话验证真实账号页面。
-- [在本地调试 StashDB](development/stashdb.md)：配置 `.env.local` 并通过 `pnpm --silent stashdb` 发送授权 GraphQL 请求。
-- [在本地调试 ThePornDB](development/theporndb.md)：配置 `.env.local` 并通过 `pnpm --silent theporndb` 验证令牌或按视频指纹查询。
+- [用 Playwright 测试真实 115Master 文件页](development/playwright-115.md)：使用 `pnpm playwright:115-live` 基于只读 MCP 会话验证，或经由 `pnpm dev:setup cookie` 与 `pnpm playwright:115-debug` 交互式调试真实账号页面。
+- [在本地调试 StashDB](development/stashdb.md)：通过 `pnpm dev:setup stashdb` 配置全局凭据，使用 `pnpm --silent stashdb` 发送授权 GraphQL 请求并在 `pnpm dev` 中自动复用。
+- [在本地调试 ThePornDB](development/theporndb.md)：通过 `pnpm dev:setup theporndb` 配置全局凭据，使用 `pnpm --silent theporndb` 验证令牌或按视频指纹查询，并在 `pnpm dev` 中自动复用。
 - [验证解复用器](development/demuxer.md)：`@115master/demuxer` 兼容测试与性能基准对比。
 - [用种子元数据核查影片代码提取](development/movie-code-audit.md)：采集样本并核查番号识别变更。
 - [初始化美颜回归样本](development/video-beauty-samples.md)：WebGL2 色彩引擎与人像美颜的视觉回归样本及脚本。

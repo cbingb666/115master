@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { loadLiveCookies } from './cookieEnv.ts'
 import { closeStrayWelcomeTabs } from './liveInit.ts'
 import {
   buildPlaywrightCliConfig,
@@ -32,6 +33,8 @@ class InvalidDevUserScriptError extends Error {}
 export const DEFAULT_DEBUG_PORT = 5247
 
 const help = `pnpm playwright:115-debug:setup [options]
+
+前置步骤：请先运行 pnpm dev:setup cookie 配置 115 登录 Cookie（保存于 ~/.config/115master/credentials.env）。
 
   --manager NAME         脚本管理器名称（默认 ${DEFAULT_SCRIPT_MANAGER}，仅允许 [a-z0-9-]+）
   --extension-dir PATH   已解包的 MV3 扩展目录（自定义管理器必填，内置 scriptcat 可选覆盖）
@@ -227,6 +230,13 @@ async function run(signal: AbortSignal) {
     failure = 'config_unavailable'
     const config = buildPlaywrightCliConfig(paths, executablePath)
     await writeConfigAtomic(paths.configPath, config)
+
+    const cookieCheck = await loadLiveCookies()
+    if (!cookieCheck.ok) {
+      process.stderr.write(
+        '[115master-live-debug] 提示：尚未检测到有效的 115 登录 Cookie，请先运行 `pnpm dev:setup cookie` 后再启动调试会话。\n',
+      )
+    }
 
     return {
       status: 'ready' as const,

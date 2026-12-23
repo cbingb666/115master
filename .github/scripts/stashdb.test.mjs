@@ -2,14 +2,13 @@ import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
 import { execFile } from 'node:child_process'
 import { once } from 'node:events'
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import process from 'node:process'
 // oxlint-disable-next-line vitest/no-import-node-test -- CI runs these checks with node --test.
 import { test } from 'node:test'
-import { parseEnv } from 'node:util'
-import { DEFAULT_STASHDB_ENDPOINT } from '../../packages/movie-source/src/registry/index.ts'
 
 const fakeKey = 'fake-stashdb-test-key'
 
@@ -26,13 +25,13 @@ function run(script, env, input, args) {
   })
 }
 
-test('the root template pre-fills the player default and leaves both keys empty', async () => {
-  const template = parseEnv(await readFile(new URL('../../.env.example', import.meta.url), 'utf8'))
-  assert.ok(template.STASHDB_ENDPOINT && template.STASHDB_ENDPOINT === DEFAULT_STASHDB_ENDPOINT)
-  assert.ok(template.STASHDB_API_KEY === '' && template.THEPORNDB_API_KEY === '')
-})
+async function writeSecretFile(path, content, mode = 0o600) {
+  await writeFile(path, content, { mode })
+  if (process.platform !== 'win32')
+    await chmod(path, mode)
+}
 
-test('StashDB CLI validates stdin and sends GraphQL directly to the configured endpoint', { timeout: 30_000 }, async (t) => {
+test('StashDB CLI reads unified credentials.env, validates stdin, and forwards GraphQL directly', { timeout: 30_000 }, async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'stashdb-test-'))
   const requests = []
   const redirected = '/redirect-destination'
@@ -64,23 +63,39 @@ test('StashDB CLI validates stdin and sends GraphQL directly to the configured e
 
   const scripts = join(directory, 'scripts')
   await mkdir(scripts)
-  for (const file of ['local-env.mjs', 'stashdb.mjs'])
-    await copyFile(new URL(`../../scripts/${file}`, import.meta.url), join(scripts, file))
-  const pkgDir = join(directory, 'node_modules/@115master/movie-source')
-  await mkdir(pkgDir, { recursive: true })
-  await writeFile(join(pkgDir, 'package.json'), JSON.stringify({
+  await copyFile(new URL('../../scripts/stashdb.mjs', import.meta.url), join(scripts, 'stashdb.mjs'))
+
+  const movieSourceDir = join(directory, 'node_modules/@115master/movie-source')
+  await mkdir(movieSourceDir, { recursive: true })
+  await writeFile(join(movieSourceDir, 'package.json'), JSON.stringify({
     name: '@115master/movie-source',
     type: 'module',
     exports: { '.': './index.js' },
   }))
-  await writeFile(join(pkgDir, 'index.js'), `export const DEFAULT_STASHDB_ENDPOINT = '${defaultEndpoint}'\n`)
+  await writeFile(join(movieSourceDir, 'index.js'), `export const DEFAULT_STASHDB_ENDPOINT = '${defaultEndpoint}'\n`)
+
+  const nodeRuntimePkg = join(directory, 'packages/node-runtime')
+  await mkdir(join(nodeRuntimePkg, 'src'), { recursive: true })
+  await writeFile(join(nodeRuntimePkg, 'package.json'), JSON.stringify({
+    name: '@115master/node-runtime',
+    type: 'module',
+    exports: { './credentials': './src/credentials.ts' },
+  }))
+  await copyFile(
+    new URL('../../packages/node-runtime/src/credentials.ts', import.meta.url),
+    join(nodeRuntimePkg, 'src/credentials.ts'),
+  )
+  await symlink(nodeRuntimePkg, join(directory, 'node_modules/@115master/node-runtime'), 'dir')
+
   const cliScript = join(scripts, 'stashdb.mjs')
-  const file = join(directory, '.env.local')
-  await writeFile(file, `STASHDB_ENDPOINT=${endpoint}\nSTASHDB_API_KEY=${fakeKey}\n`)
+  const xdgDir = join(directory, 'xdg')
+  await mkdir(join(xdgDir, '115master'), { recursive: true })
+  const file = join(xdgDir, '115master', 'credentials.env')
+  await writeSecretFile(file, `STASHDB_ENDPOINT='${endpoint}'\nSTASHDB_API_KEY='${fakeKey}'\n`)
 
   async function check(operation, expected, env = {}, args = []) {
     const input = typeof operation === 'string' || Buffer.isBuffer(operation) ? operation : JSON.stringify(operation)
-    const result = await run(cliScript, env, input, args)
+    const result = await run(cliScript, { XDG_CONFIG_HOME: xdgDir, HOME: directory, ...env }, input, args)
     assert.equal(result.code, expected.errors ? 1 : 0)
     assert.equal(result.stderr, '')
     assert.deepEqual(JSON.parse(result.stdout), expected)
@@ -187,26 +202,43 @@ test('StashDB CLI validates stdin and sends GraphQL directly to the configured e
     assert.equal(requests.length, before)
   })
 
-  await t.test('prefers process values and uses the player default for an empty endpoint', async () => {
+  await t.test('prefers process values, supports MASTER_115_CREDENTIALS_FILE, and uses default for empty endpoint', async () => {
     const expected = { data: { me: null } }
     upstream = { status: 200, body: JSON.stringify(expected) }
     const key = 'fake-process-key'
     const before = requests.length
     await check(query, expected, { STASHDB_API_KEY: key })
     await check(query, expected, { STASHDB_ENDPOINT: `${origin}/override`, STASHDB_API_KEY: key })
-    await writeFile(file, `STASHDB_ENDPOINT=\nSTASHDB_API_KEY=${fakeKey}\n`)
+    await writeSecretFile(file, `STASHDB_ENDPOINT=\nSTASHDB_API_KEY='${fakeKey}'\n`)
     await check(query, expected)
+
+    const customFile = join(directory, 'custom-creds.env')
+    await writeSecretFile(customFile, `STASHDB_ENDPOINT='${origin}/from-custom'\nSTASHDB_API_KEY='custom-file-key'\n`)
+    await check(query, expected, { MASTER_115_CREDENTIALS_FILE: customFile })
+
     assert.deepEqual(requests.slice(before).map(req => [req.path, req.apiKey]), [
       ['/fake-stashdb-graphql', key],
       ['/override', key],
       ['/default', fakeKey],
+      ['/from-custom', 'custom-file-key'],
     ])
   })
 
-  await t.test('fails closed for missing or empty keys and unreadable local configuration', async () => {
+  await t.test('fails closed for missing/empty keys, insecure permissions, symlinks, and unreadable credentials file', async () => {
     const before = requests.length
     const missing = { data: null, errors: [{ code: 'MISSING_API_KEY' }] }
     await check(query, missing, { STASHDB_API_KEY: ' ' })
+
+    if (process.platform !== 'win32') {
+      await chmod(file, 0o644)
+      await check(query, { data: null, errors: [{ code: 'INVALID_CONFIG' }] })
+      await chmod(file, 0o600)
+
+      const linkFile = join(directory, 'link.env')
+      await symlink(file, linkFile)
+      await check(query, { data: null, errors: [{ code: 'INVALID_CONFIG' }] }, { MASTER_115_CREDENTIALS_FILE: linkFile })
+    }
+
     await rm(file)
     await check(query, missing)
     await mkdir(file)

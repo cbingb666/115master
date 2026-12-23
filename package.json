@@ -14,17 +14,20 @@
   "bugs": {
     "url": "https://github.com/cbingb666/115master/issues"
   },
+  "imports": {
+    "#credentials": "./packages/node-runtime/src/credentials.ts"
+  },
   "engines": {
     "node": ">=22.19.0 <25"
   },
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo watch @115master/monkey#dev @115master/mcp#build --concurrency=16",
+    "dev:setup": "node scripts/dev-setup.ts",
     "type-check": "turbo run type-check",
     "test": "turbo run test",
     "playwright:115-live": "node packages/playwright115/src/cli.ts",
     "playwright:115-debug": "node packages/playwright115/src/debugCli.ts",
-    "playwright:115-debug:cookie": "node packages/playwright115/src/cookieSetup.ts",
     "playwright:115-debug:setup": "node packages/playwright115/src/debugSetup.ts",
     "stashdb": "node scripts/stashdb.mjs",
     "theporndb": "node scripts/theporndb.mjs",
@@ -57,6 +60,7 @@
     "@115master/eslint-config": "workspace:*",
     "@115master/movie-code": "workspace:*",
     "@115master/movie-source": "workspace:*",
+    "@115master/node-runtime": "workspace:*",
     "@changesets/changelog-github": "^0.5.2",
     "@changesets/cli": "^2.29.8",
     "@playwright/cli": "^0.1.27",

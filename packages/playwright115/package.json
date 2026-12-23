@@ -8,7 +8,6 @@
   },
   "scripts": {
     "debug": "node src/debugCli.ts",
-    "debug:cookie": "node src/cookieSetup.ts",
     "debug:setup": "node src/debugSetup.ts",
     "type-check": "tsc --noEmit",
     "test": "vitest run",

@@ -7,13 +7,14 @@ import { playerCoreMetadataPlugin } from '@115master/player-drivers/vite'
 import { CDN_HOST, npmCdnUrl, withSriHash } from '@115master/shared/cdn'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import { visualizer } from 'rollup-plugin-visualizer'
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig } from 'vite'
 import monkey from 'vite-plugin-monkey'
 import svgLoader from 'vite-svg-loader'
 import PKG from './package.json' with { type: 'json' }
 import { resolveBuildVariant } from './plugins/build-variant.ts'
 import { buildCdnVendor } from './plugins/cdn-vendor.ts'
 import { devGmClient } from './plugins/dev-gm.ts'
+import { devSourceKeysPlugin } from './plugins/dev-source-keys.ts'
 import { devSpaceInviteInstaller } from './plugins/dev-space-invite.ts'
 import { devConfig } from './plugins/dev.ts'
 import { tailwindcss } from './plugins/tailwind.ts'
@@ -87,22 +88,7 @@ export default defineConfig(async ({ command, mode }): Promise<UserConfig> => {
         gzipSize: true,
         brotliSize: true,
       }),
-      dev && !env.VITEST && {
-        name: '115master:dev-source-keys',
-        apply: 'serve',
-        configResolved({ mode, server, env: client }) {
-          const local = loadEnv(mode, resolve(import.meta.dirname, '../..'), ['STASHDB_', 'THEPORNDB_'])
-          if (env.STASHDB_ENDPOINT !== undefined && env.STASHDB_API_KEY === undefined)
-            delete local.STASHDB_API_KEY
-          if (!local.STASHDB_API_KEY && !local.THEPORNDB_API_KEY)
-            return
-          server.host = '127.0.0.1'
-          server.cors = { origin: ['https://115.com', 'https://dl.115cdn.net'] }
-          client.STASHDB_ENDPOINT = local.STASHDB_ENDPOINT?.trim()
-          client.STASHDB_API_KEY = local.STASHDB_API_KEY?.trim()
-          client.THEPORNDB_API_KEY = local.THEPORNDB_API_KEY?.trim()
-        },
-      },
+      dev && !env.VITEST && devSourceKeysPlugin({ env }),
       dev && devSpaceInviteInstaller(appConfig),
       dev && devGmClient(dev.userscript.name, namespace),
       monkey({

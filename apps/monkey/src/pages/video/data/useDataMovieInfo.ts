@@ -8,7 +8,7 @@ import { mediaRecordToNfoMovie } from '@115master/media-library'
 import { getMovieSourceMeta, isMovieSourceId, MOVIE_SOURCE_REGISTRY } from '@115master/movie-source'
 import { prepareFileOshash } from '@115master/movie-source/service'
 import { getActivePinia } from 'pinia'
-import { computed, hasInjectionContext, inject, onScopeDispose, shallowRef, watch } from 'vue'
+import { computed, hasInjectionContext, inject, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import {
   getEffectiveHostMovieConfigSnapshot,
   hostMovieService,
@@ -28,6 +28,7 @@ import {
 import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import { getEffectiveStashDBConfig } from '@/preferences/stashDB'
 import { getEffectiveThePornDBConfig, readThePornDB, watchThePornDB } from '@/preferences/thePornDB'
+import { getEffectiveTmdbConfigId, watchTmdb } from '@/preferences/tmdb'
 import { userSettings } from '@/utils/userSettings'
 import { historyAccount } from './historyAccount'
 
@@ -292,7 +293,14 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
   })
 
   const avNumber = computed(() => file.value?.identity?.code)
-  const tmdbConfigId = computed(() => tmdbAccess?.())
+  const tmdbRevision = ref(0)
+  onScopeDispose(watchTmdb(() => {
+    tmdbRevision.value += 1
+  }))
+  const tmdbConfigId = computed(() => {
+    void tmdbRevision.value
+    return tmdbAccess ? tmdbAccess() : getEffectiveTmdbConfigId()
+  })
 
   let disposed = false
   let localLookupGeneration = 0

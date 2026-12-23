@@ -1,10 +1,12 @@
 # 在本地调试 StashDB
 
-在仓库根目录配置一次 `.env.local`，之后每次运行 `pnpm --silent stashdb` 就能直接发送一次 GraphQL 请求。命令执行完即退出，修改配置后下次调用生效。
+通过 `pnpm dev:setup stashdb` 在用户级凭据文件 `~/.config/115master/credentials.env` 配置一次后，每次运行 `pnpm --silent stashdb` 就能直接发送一次 GraphQL 请求，同时 `pnpm dev` 下偏好设置、长廊/影库与播放器也会自动使用该密钥查询影片信息。命令执行完即退出，修改配置后下次调用生效。
 
 ## 配置
 
-按[影片外部源调试说明](../../CONTRIBUTING.md#影片外部源调试)创建 `.env.local`，由开发者填写 `STASHDB_API_KEY`。模板已预填 `STASHDB_ENDPOINT`，省略或留空时使用播放器的默认端点。自定义服务需要完整的 HTTPS GraphQL 地址。本机模拟服务可用 `http://127.0.0.1`。
+运行 `pnpm dev:setup stashdb`（或 `pnpm dev:setup` 菜单，详见[开发环境凭据配置](../../CONTRIBUTING.md#开发环境凭据配置)），按提示填写 `STASHDB_API_KEY` 与可选的 `STASHDB_ENDPOINT`。留空端点时使用默认端点 `https://stashdb.org/graphql`。自定义服务需要完整的 HTTPS GraphQL 地址；本机模拟服务可用 `http://127.0.0.1`。
+
+凭据文件默认位于 `~/.config/115master/credentials.env`（支持 `XDG_CONFIG_HOME` 与 `MASTER_115_CREDENTIALS_FILE` 覆盖，权限 `0600`）。旧版仓库根目录 `.env.local` 已不再读取，请直接重新运行 `pnpm dev:setup stashdb` 配置。
 
 同名进程环境变量优先。如果通过进程环境指定端点，必须同时提供对应的密钥，防止将文件中的密钥发给另一个服务。请勿把密钥写入命令行、聊天记录或 agent 的环境。
 
@@ -22,7 +24,7 @@ JSON
 
 命令在内部添加 `ApiKey` 请求头，只向标准输出写入 JSON。业务结果在 `data` 中。包含完整端点或 API Key 的字符串会被替换为 `null`，包含这些值的字段名会被移除。其他业务数据仍可能含有个人信息。
 
-同一系统账号下，能读 `.env.local` 的进程依然有权访问文件。需要强制隔离时，应通过操作系统权限或沙箱限制 agent 的文件访问，并让受信任的命令单独获得读取权限。
+同一系统账号下，能读 `~/.config/115master/credentials.env` 的进程依然有权访问文件。需要强制隔离时，应通过操作系统权限或沙箱限制 agent 的文件访问，并让受信任的命令单独获得读取权限。
 
 ## 排查错误
 

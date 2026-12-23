@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { MASTER_115_COOKIE_ENV, MASTER_115_COOKIE_FILE_ENV } from './cookieEnv.ts'
+import { MASTER_115_COOKIE_ENV, MASTER_115_CREDENTIALS_FILE_ENV } from './cookieEnv.ts'
 import { buildPlaywrightCliConfig, resolveDebugPaths, sanitizeChildEnv } from './debugSetup.ts'
 import {
   closeStrayWelcomeTabs,
@@ -185,15 +185,15 @@ describe('installWriteGuard, liveInit & initLiveCookies.cjs', () => {
     await writeFile(envFile, 'MASTER_115_COOKIE="UID=tab-uid; CID=tab-cid; SEID=tab-seid; KID=tab-kid"\n', { mode: 0o600 })
     await chmod(envFile, 0o600)
 
-    const previousFile = process.env[MASTER_115_COOKIE_FILE_ENV]
+    const previousFile = process.env[MASTER_115_CREDENTIALS_FILE_ENV]
     const previousAllow = process.env[MASTER_115_ALLOW_WRITES_ENV]
-    process.env[MASTER_115_COOKIE_FILE_ENV] = envFile
+    process.env[MASTER_115_CREDENTIALS_FILE_ENV] = envFile
     delete process.env[MASTER_115_ALLOW_WRITES_ENV]
     onTestFinished(() => {
       if (previousFile === undefined)
-        delete process.env[MASTER_115_COOKIE_FILE_ENV]
+        delete process.env[MASTER_115_CREDENTIALS_FILE_ENV]
       else
-        process.env[MASTER_115_COOKIE_FILE_ENV] = previousFile
+        process.env[MASTER_115_CREDENTIALS_FILE_ENV] = previousFile
       if (previousAllow === undefined)
         delete process.env[MASTER_115_ALLOW_WRITES_ENV]
       else

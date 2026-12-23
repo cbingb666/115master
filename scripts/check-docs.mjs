@@ -138,7 +138,7 @@ const README_FORBIDDEN_DETAIL_PATTERNS = [
   /\?scenario=[\w-]+/i,
   /\?recent=[\w-]+/i,
   /\/#\/video\/mock-[\w-]+/i,
-  /\b(?:CHROME_PATH|FFMPEG_BIN|STASHDB_API_KEY|THEPORNDB_API_KEY|PR_BUILD_NUMBER|BRANCH_PORT)\b/,
+  /\b(?:CHROME_PATH|FFMPEG_BIN|STASHDB_API_KEY|THEPORNDB_API_KEY|TMDB_API_KEY|PR_BUILD_NUMBER|BRANCH_PORT)\b/,
   /@115master\/(?!mcp\b)[a-z0-9-]+/i,
   /\b(?:monorepo|vite-plugin-monkey|changesets?)\b/i,
   /workspace\s*构建缓存|TypeScript\s*类型检查|热重载/i,
