@@ -21,6 +21,7 @@ import {
   createSourceCircuitBreaker,
   createSourceRateLimiterPool,
   DEFAULT_MOVIE_SOURCE_ORDER,
+  getMemberFlowPolicy,
   getMovieSourceMeta,
   identifyMedia,
   lookupWithCacheFallback,
@@ -73,48 +74,10 @@ function isAbortLikeError(error: unknown, signal?: AbortSignal): boolean {
   return error instanceof DOMException && error.name === 'AbortError'
 }
 
-const hostRateLimiterClockOffsets = new Map<MovieSourceId, number>()
-const hostRateLimiterPools = new Map<MovieSourceId, ReturnType<typeof createSourceRateLimiterPool>>()
-
-function getSourcePool(sourceId: MovieSourceId) {
-  let pool = hostRateLimiterPools.get(sourceId)
-  if (!pool) {
-    pool = createSourceRateLimiterPool({
-      now: () => Date.now() + (hostRateLimiterClockOffsets.get(sourceId) ?? 0),
-    })
-    hostRateLimiterPools.set(sourceId, pool)
-  }
-  return pool
-}
-
-function resetSourceRateLimitInterval(sourceId: MovieSourceId): void {
-  const pool = hostRateLimiterPools.get(sourceId)
-  if (!pool)
-    return
-  const policy = pool.getPolicy(sourceId)
-  const step = Math.max(policy.minIntervalMs, policy.backgroundMinIntervalMs ?? 0, 1_000)
-  hostRateLimiterClockOffsets.set(sourceId, (hostRateLimiterClockOffsets.get(sourceId) ?? 0) + step)
-}
-
 /** 全局唯一共享限流池：长廊、播放页、旧列表与影库后台统一排队，P0/P1 前台自动抢占 P2/P3 后台。 */
-export const hostRateLimiter: ReturnType<typeof createSourceRateLimiterPool> = {
-  getPolicy: sourceId => getSourcePool(sourceId).getPolicy(sourceId),
-  isIdle: sourceId => getSourcePool(sourceId).isIdle(sourceId),
-  getRunningCount: sourceId => getSourcePool(sourceId).getRunningCount(sourceId),
-  penalize: (sourceId, untilMs) => {
-    const offset = hostRateLimiterClockOffsets.get(sourceId) ?? 0
-    getSourcePool(sourceId).penalize(sourceId, untilMs + offset)
-  },
-  schedule: (sourceId, task, options) => getSourcePool(sourceId).schedule(sourceId, task, options),
-  dispose: () => {
-    for (const pool of hostRateLimiterPools.values())
-      pool.dispose()
-    hostRateLimiterPools.clear()
-    hostRateLimiterClockOffsets.clear()
-  },
-}
+export const hostRateLimiter = createSourceRateLimiterPool()
 
-/** 全局唯一共享半开熔断器：任一端触发豆瓣/JavBus 等源风控冷却，全端即时共享冷却态。 */
+/** 全局唯一共享半开熔断器：按声明式 isolationGroup 隔离冷却域，全端即时共享冷却态。 */
 export const hostCircuitBreaker = createSourceCircuitBreaker()
 
 /** 全局唯一共享来源人机验证态：长廊、播放页、旧列表与影库后台共享同一份验证冷却记录。 */
@@ -126,11 +89,11 @@ const hostChallengeGuard = createOriginChallengeGuard(hostOriginVerification, 15
 userSettings.watch('javOrigins', (next, prev) => {
   if (!prev || next.JavDB !== prev.JavDB) {
     hostCircuitBreaker.reset('JavDB')
-    resetSourceRateLimitInterval('JavDB')
+    hostRateLimiter.resetSource('JavDB')
   }
   if (!prev || next.JavBus !== prev.JavBus) {
     hostCircuitBreaker.reset('JavBus')
-    resetSourceRateLimitInterval('JavBus')
+    hostRateLimiter.resetSource('JavBus')
   }
 })
 
@@ -211,6 +174,12 @@ export function watchHostJavOrigins(onChange: () => void) {
   return userSettings.watch('javOrigins', () => onChange())
 }
 
+const hostTransports = {
+  anonymous: gmAnonymousTransport,
+  credential: gmRequestTransport,
+  bounded: gmBoundedTransport,
+} as const
+
 /**
  * 经由 `@/adapters/movieSource/clients` 路由单文件 / 旧列表 / 连接测试 / 影库客户端创建，
  * 保证 `vite.mock.config.ts` 的 mock alias 与现有测试替身继续无缝生效，
@@ -228,21 +197,41 @@ const hostClientFactory: MovieSourceClientFactory = <Id extends MovieSourceId>(
       return createHostJavBusClient(
         options.baseUrl,
         {
-          allowRedirect: options.allowRedirect,
+          allowRedirect: options.allowRedirect ?? getMemberFlowPolicy('JavBus').errorSignals.allowRedirect ?? false,
           challengeGuard: hostChallengeGuard,
+          ...(transport !== hostTransports.anonymous ? { transport } : {}),
         },
       ) as MovieSourceClientMap[Id]
     }
-    case 'JavDB':
-      return createHostJavDBClient((config as JavDBProviderConfig).baseUrl) as MovieSourceClientMap[Id]
-    case 'StashDB':
-      return createHostStashDBClient(config as Readonly<StashDBClientConfig>) as MovieSourceClientMap[Id]
-    case 'ThePornDB':
-      return createHostThePornDBClient(config as Readonly<ThePornDBConfig>) as MovieSourceClientMap[Id]
+    case 'JavDB': {
+      const options = config as JavDBProviderConfig
+      return createHostJavDBClient(
+        options.baseUrl,
+        {
+          allowRedirect: options.allowRedirect ?? getMemberFlowPolicy('JavDB').errorSignals.allowRedirect ?? false,
+          ...(transport !== hostTransports.anonymous ? { transport } : {}),
+        },
+      ) as MovieSourceClientMap[Id]
+    }
+    case 'StashDB': {
+      const stashConfig = config as Readonly<StashDBClientConfig>
+      return (transport !== hostTransports.credential
+        ? createHostStashDBClient(stashConfig, transport)
+        : createHostStashDBClient(stashConfig)) as MovieSourceClientMap[Id]
+    }
+    case 'ThePornDB': {
+      const tpConfig = config as Readonly<ThePornDBConfig>
+      return (transport !== hostTransports.credential
+        ? createHostThePornDBClient(tpConfig, transport)
+        : createHostThePornDBClient(tpConfig)) as MovieSourceClientMap[Id]
+    }
     case 'TMDB': {
       const options = config as TmdbProviderConfig
-      if (options.configId)
-        return createHostTmdbClient(options.configId) as MovieSourceClientMap[Id]
+      if (options.configId) {
+        return (transport !== hostTransports.bounded
+          ? createHostTmdbClient(options.configId, transport)
+          : createHostTmdbClient(options.configId)) as MovieSourceClientMap[Id]
+      }
       return createMovieSourceClient('TMDB', options, transport, cacheOptions) as MovieSourceClientMap[Id]
     }
     case 'Douban':
@@ -258,12 +247,6 @@ const hostClientFactory: MovieSourceClientFactory = <Id extends MovieSourceId>(
     }
   }
 }
-
-const hostTransports = {
-  anonymous: gmAnonymousTransport,
-  credential: gmRequestTransport,
-  bounded: gmBoundedTransport,
-} as const
 
 const hostCacheOptions = {
   cache: dataCache,

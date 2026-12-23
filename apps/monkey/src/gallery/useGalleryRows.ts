@@ -1,8 +1,10 @@
 import type { Share } from '@115master/drive115'
+import type { ForegroundLookupResult } from '@115master/media-library'
+import type { ScrapableMediaCategory } from '@115master/movie-source'
 import type { InjectionKey, Ref } from 'vue'
 import type { GalleryRow, GalleryState } from './media'
 import type { GalleryPreferences } from './preferences'
-import type { GalleryMeta, OriginVerificationState } from './sources'
+import type { GalleryMeta, GalleryResult, OriginVerificationState } from './sources'
 import type { GalleryList, useGalleryDirectory } from './useGalleryDirectory'
 import type { GalleryPicture, GalleryRowData } from '@/components/FileItem'
 import { createSourceId } from '@115master/file-index'
@@ -28,6 +30,72 @@ type Directory = ReturnType<typeof useGalleryDirectory>
 type State = GalleryState<GalleryMeta>
 type Sources = ReturnType<typeof createGallerySources>
 const pageKey: InjectionKey<ReturnType<typeof createPage>> = Symbol('galleryPage')
+export const MAX_GALLERY_FOREGROUND_CONCURRENCY = 5
+
+export interface ForegroundConcurrencyGate {
+  run: <T>(signal: AbortSignal, task: () => Promise<T>) => Promise<T>
+  getActiveCount: () => number
+}
+
+export function createForegroundConcurrencyGate(
+  limit: number = MAX_GALLERY_FOREGROUND_CONCURRENCY,
+): ForegroundConcurrencyGate {
+  const maxActive = Math.max(1, Math.floor(limit))
+  let active = 0
+  const waiters: Array<{
+    signal: AbortSignal
+    onAbort: () => void
+    grant: () => void
+  }> = []
+
+  function pump() {
+    while (active < maxActive && waiters.length > 0) {
+      const next = waiters.shift()!
+      next.signal.removeEventListener('abort', next.onAbort)
+      if (next.signal.aborted)
+        continue
+      active += 1
+      next.grant()
+    }
+  }
+
+  async function run<T>(signal: AbortSignal, task: () => Promise<T>): Promise<T> {
+    signal.throwIfAborted()
+    if (active < maxActive) {
+      active += 1
+    }
+    else {
+      await new Promise<void>((resolve, reject) => {
+        const waiter = {
+          signal,
+          onAbort: () => {
+            const idx = waiters.indexOf(waiter)
+            if (idx !== -1)
+              waiters.splice(idx, 1)
+            reject(signal.reason)
+          },
+          grant: () => resolve(),
+        }
+        signal.addEventListener('abort', waiter.onAbort, { once: true })
+        waiters.push(waiter)
+      })
+    }
+
+    try {
+      signal.throwIfAborted()
+      return await task()
+    }
+    finally {
+      active = Math.max(0, active - 1)
+      pump()
+    }
+  }
+
+  return {
+    run,
+    getActiveCount: () => active,
+  }
+}
 
 /** 撤权后只展示已加载且仍获许可的内容，旧索引和加载闭包一律丢弃。 */
 function retainedGalleryState(state: State, preferences: GalleryPreferences): State | undefined {
@@ -80,6 +148,7 @@ function createPage() {
   const verification: OriginVerificationState = hostOriginVerification
   const rateLimiter = hostRateLimiter
   const circuitBreaker = hostCircuitBreaker
+  const foregroundGate = createForegroundConcurrencyGate(MAX_GALLERY_FOREGROUND_CONCURRENCY)
 
   function disposeSources() {
     for (const entry of directories.values())
@@ -137,7 +206,7 @@ function createPage() {
     return sources
   }
 
-  return { permission, states, scheduler, sourcesFor, verification, rateLimiter, circuitBreaker }
+  return { permission, states, scheduler, sourcesFor, verification, rateLimiter, circuitBreaker, foregroundGate }
 }
 
 export function provideGalleryPage() {
@@ -162,17 +231,63 @@ function message(state: State) {
   }
 }
 
+function toScrapableCategory(raw: string | undefined): ScrapableMediaCategory | undefined {
+  return raw === 'movie' || raw === 'tv_episode' || raw === 'anime' || raw === 'jav_code'
+    ? raw
+    : undefined
+}
+
+function mapTerminalForegroundToGalleryResult(fg: ForegroundLookupResult): GalleryResult {
+  const category = toScrapableCategory(fg.binding?.parsedIdentity.category)
+  if (fg.hit === 'unmatched') {
+    return {
+      meta: {
+        status: 'ready',
+        category,
+        detail: fg.failureReason,
+        stills: [],
+      },
+      stills: [],
+      portraits: [],
+      confirmed: true,
+    }
+  }
+
+  const retryAt = fg.retryAfterMs !== undefined ? Date.now() + fg.retryAfterMs : undefined
+  return {
+    meta: {
+      status: 'unavailable',
+      category,
+      detail: fg.failureReason,
+      stills: [],
+      ...(retryAt !== undefined ? { retryAt } : {}),
+    },
+    stills: [],
+    portraits: [],
+    confirmed: false,
+    status: 'unavailable',
+  }
+}
+
 /** 独立于目录页面实例的影库优先解析函数，确保缓存行不持有页面 store 引用导致内存泄漏。 */
-function bindLibraryAwareResolve(
-  mediaLibrary: ReturnType<typeof useMediaLibraryStore> | undefined,
-  source: Sources,
+export function bindLibraryAwareResolve(
+  mediaLibrary: Pick<
+    ReturnType<typeof useMediaLibraryStore>,
+    'isEnabled' | 'getLocalRecordForFile' | 'getCurrentSourceId' | 'requestForeground' | 'snapshot'
+  > | undefined,
+  source: Pick<Sources, 'resolve' | 'fromMediaRecord'>,
   video: Share.Entity.FileItem,
   ahead: boolean,
   parentDirNames: readonly string[] | undefined,
+  foregroundGate?: ForegroundConcurrencyGate,
 ) {
   if (!mediaLibrary?.isEnabled)
     return source.resolve.bind(source, video)
   return async (ctx: Parameters<Sources['resolve']>[1], overrides?: Parameters<Sources['resolve']>[2]) => {
+    const needsBadArtworkFallback = Boolean(overrides?.bad?.size || ctx.bad?.size)
+    if (needsBadArtworkFallback)
+      return source.resolve(video, ctx, overrides)
+
     const fid = getFilesItemId(video)
     const local = await mediaLibrary.getLocalRecordForFile(fid)
     ctx.signal.throwIfAborted()
@@ -182,21 +297,26 @@ function bindLibraryAwareResolve(
     const sourceId = mediaLibrary.getCurrentSourceId()
       ?? (mediaLibrary.snapshot.uid ? createSourceId('115', mediaLibrary.snapshot.uid) : undefined)
     if (sourceId) {
-      const fg = await mediaLibrary.requestForeground(
+      const request = () => mediaLibrary.requestForeground(
         filesItemToIndexedEntry(video, sourceId),
         ahead ? 1 : 0,
         { parentDirNames, signal: ctx.signal },
       )
+      const fg = foregroundGate
+        ? await foregroundGate.run(ctx.signal, request)
+        : await request()
       ctx.signal.throwIfAborted()
       if (fg?.record)
         return source.fromMediaRecord(fg.record)
+      if (fg && (fg.hit === 'unmatched' || fg.allSourcesCooldown || fg.onlineCompleted || fg.hit === 'failed'))
+        return mapTerminalForegroundToGalleryResult(fg)
     }
     return source.resolve(video, ctx, overrides)
   }
 }
 
 export function useGalleryRows(store: GalleryList, directory: Directory, filmOpen: Ref<boolean>) {
-  const { permission, states, scheduler, sourcesFor, verification, rateLimiter, circuitBreaker } = inject(pageKey)!
+  const { permission, states, scheduler, sourcesFor, verification, rateLimiter, circuitBreaker, foregroundGate } = inject(pageKey)!
   const mediaLibrary = getActivePinia() ? useMediaLibraryStore() : undefined
   const names = computed(() => galleryFileNames(directory.items.value))
   const preview = shallowRef<string>()
@@ -268,7 +388,7 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
           duration: video?.play_long,
           // 返回目录时复用缓存行，只绑定资料源和视频，避免保留旧页面。
           resolve: !ahead && video && source
-            ? bindLibraryAwareResolve(mediaLibrary, source, video, ahead, parentDirNames)
+            ? bindLibraryAwareResolve(mediaLibrary, source, video, ahead, parentDirNames, foregroundGate)
             : undefined,
         }
       })

@@ -1,3 +1,4 @@
+import { Core } from '@115master/drive115'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { clearVideoSourceRequests, originalSourceRequests } from '@/pages/video/data/videoSourceRequests'
 import { calculateDriveOshash } from '../oshash'
@@ -313,4 +314,33 @@ it('跨域响应未暴露 Content-Range 时只接受长度匹配的 206 分片',
   boundary.get.mockReset().mockResolvedValueOnce(response).mockResolvedValueOnce(partialResponse(tailOffset, 2))
 
   await expect(calculateDriveOshash(item, new AbortController().signal)).resolves.toBe('0000000140000009')
+})
+
+it('后台 OSHASH 遇 115 限流或人机验证时不写前台 playback 冷却键也不触发弹窗，前台看片不受影响', async () => {
+  const storage = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => storage.get(k) ?? null,
+    setItem: (k: string, v: string) => { storage.set(k, v) },
+    removeItem: (k: string) => { storage.delete(k) },
+  })
+
+  boundary.resolve.mockRejectedValueOnce(new Core.Drive115Error(
+    '请求过于频繁',
+    Core.Drive115ErrorCode.RateLimited,
+    { statusCode: 429, retryAfterMs: 30_000, retryable: true },
+  ))
+
+  await expect(calculateDriveOshash(item, new AbortController().signal, { mode: 'background' }))
+    .rejects
+    .toMatchObject({ code: Core.Drive115ErrorCode.RateLimited })
+
+  // 严禁污染前台看片 60s 全局冷却键，也不得触发全局错误弹窗或降级 webApiFilesDownload
+  expect(storage.get('115_master_video_source_cooldown_until')).toBeUndefined()
+  expect(boundary.handleError).not.toHaveBeenCalled()
+  expect(boundary.resolveWeb).not.toHaveBeenCalled()
+
+  // 前台看片 playback 仍能立刻正常获取片源，不受后台 OSHASH 冷却影响
+  boundary.resolve.mockResolvedValueOnce({ file_size: String(size), url: { url: downloadUrl } })
+  const playbackRes = await originalSourceRequests.get(item.pickCode, 'playback', new AbortController().signal)
+  expect(playbackRes.url.url).toBe(downloadUrl)
 })

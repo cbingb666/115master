@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   javBusOptions: [] as Array<{ allowRedirect?: boolean, challengeGuard?: OriginChallengeGuard }>,
+  javDBOptions: [] as Array<{ allowRedirect?: boolean }>,
   javBusLookup: vi.fn(),
   javDBLookup: vi.fn(),
 }))
@@ -32,17 +33,23 @@ vi.mock('@/adapters/movieSource/clients', async (original) => {
         getSearchUrl: (code: string) => `${baseUrl}/search/${code}`,
       }
     },
-    createHostJavDBClient: (baseUrl = 'https://javdb.com') => ({
-      id: 'JavDB' as const,
-      baseUrl,
-      getInfo: async (code: string, signal?: AbortSignal) => mocks.javDBLookup(code, signal, baseUrl),
-      lookup: async ({ code }: { code?: string }, lookupOpts: { signal: AbortSignal }) => (
-        code ? mocks.javDBLookup(code, lookupOpts.signal, baseUrl) : undefined
-      ),
-      getSearchUrl: (code: string) => `${baseUrl}/search?q=${code}`,
-      getMovieId: () => undefined,
-      confirmMissingAvatar: async () => false,
-    }),
+    createHostJavDBClient: (
+      baseUrl = 'https://javdb.com',
+      options: { allowRedirect?: boolean } = {},
+    ) => {
+      mocks.javDBOptions.push(options)
+      return {
+        id: 'JavDB' as const,
+        baseUrl,
+        getInfo: async (code: string, signal?: AbortSignal) => mocks.javDBLookup(code, signal, baseUrl),
+        lookup: async ({ code }: { code?: string }, lookupOpts: { signal: AbortSignal }) => (
+          code ? mocks.javDBLookup(code, lookupOpts.signal, baseUrl) : undefined
+        ),
+        getSearchUrl: (code: string) => `${baseUrl}/search?q=${code}`,
+        getMovieId: () => undefined,
+        confirmMissingAvatar: async () => false,
+      }
+    },
   }
 })
 
@@ -58,6 +65,7 @@ const {
 describe('shared host ScraperEngine & resilience singletons', () => {
   afterEach(() => {
     mocks.javBusOptions.length = 0
+    mocks.javDBOptions.length = 0
     mocks.javBusLookup.mockReset()
     mocks.javDBLookup.mockReset()
     resetHostResilienceState()
@@ -179,5 +187,6 @@ describe('shared host ScraperEngine & resilience singletons', () => {
     })
     expect(fallback?.movie.title).toBe('DEF-456 旧列表结果')
     expect(scheduleSpy).toHaveBeenCalledWith('JavDB', expect.any(Function), expect.objectContaining({ priority: 0 }))
+    expect(mocks.javDBOptions[mocks.javDBOptions.length - 1]?.allowRedirect).toBe(false)
   })
 })

@@ -14,11 +14,13 @@ import type {
 } from '@115master/file-index'
 import type { FileCapabilitiesPort } from '@115master/media-library'
 import type { DriveDirectoryEntry, DriveFolderInfo, LibraryErrorKind, LibraryScope } from './types'
+import { Core } from '@115master/drive115'
 import {
   classifyEntryKind,
   createFileUid,
   createSourceId,
 } from '@115master/file-index'
+import { getMemberFlowPolicy } from '@115master/movie-source'
 import { calculateDriveOshash } from '@/adapters/movieSource/oshash'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
@@ -37,51 +39,124 @@ export interface Drive115EntryExt {
   ptimeMs?: number
 }
 
+export interface Drive115SourceErrorMeta {
+  readonly retryable?: boolean
+  readonly rateLimited?: boolean
+  readonly captchaRequired?: boolean
+  readonly code?: number | string
+}
+
 export class Drive115SourceError extends Error {
+  readonly retryable: boolean
+  readonly rateLimited: boolean
+  readonly captchaRequired: boolean
+  readonly code?: number | string
+
   constructor(
     readonly kind: LibraryErrorKind,
     message: string,
     readonly unavailableFolderIds?: string[],
     readonly retryAfterMs?: number,
+    meta: Drive115SourceErrorMeta = {},
   ) {
     super(message)
     this.name = 'Drive115SourceError'
+    this.retryable = meta.retryable ?? (kind === 'network')
+    this.rateLimited = Boolean(meta.rateLimited)
+    this.captchaRequired = Boolean(meta.captchaRequired)
+    this.code = meta.code
   }
 }
 
-/** 将 115 专有错误码（code === 99 / relogin / 404 / 429）全部收口在宿主适配层。 */
+function clampDrive115RetryAfterMs(rawRetryAfterMs: number | undefined): number {
+  const policy = getMemberFlowPolicy('drive115:list')
+  const [minClamp, maxClamp] = policy.circuitBreaker.retryAfterClampMs
+  if (typeof rawRetryAfterMs === 'number' && Number.isFinite(rawRetryAfterMs) && rawRetryAfterMs > 0)
+    return Math.min(maxClamp, Math.max(minClamp, Math.round(rawRetryAfterMs)))
+  return policy.circuitBreaker.baseCooldownMs
+}
+
+/** 将 115 专有错误码（99/990001/911/590075/404/405/429）按声明表全部收口在宿主适配层。 */
 export function classifyDrive115Error(error: unknown): Drive115SourceError {
   if (error instanceof Drive115SourceError)
     return error
+
+  const policy = getMemberFlowPolicy('drive115:list')
   const err = error as {
     code?: string | number
     errNo?: string | number
     status?: number
+    statusCode?: number
     action?: string
     retryAfterMs?: number
     message?: string
   } | undefined
 
-  const numericCode = Number(err?.code ?? err?.errNo)
+  const status = typeof err?.statusCode === 'number'
+    ? err.statusCode
+    : (typeof err?.status === 'number' ? err.status : undefined)
+  const rawCode = err?.code ?? err?.errNo
+  const numericCode = typeof rawCode === 'number'
+    ? rawCode
+    : (typeof rawCode === 'string' && /^-?\d+$/.test(rawCode.trim()) ? Number(rawCode) : Number.NaN)
+
   if (
     err?.action === 'relogin'
-    || err?.status === 401
-    || err?.code === 'SESSION_EXPIRED'
+    || status === 401
+    || rawCode === 'SESSION_EXPIRED'
     || numericCode === 99
+    || numericCode === 990001
   ) {
-    return new Drive115SourceError('auth', '登录状态已失效，请重新登录后重试。')
+    return new Drive115SourceError('auth', '登录状态已失效，请重新登录后重试。', undefined, undefined, {
+      retryable: false,
+      code: Number.isNaN(numericCode) ? rawCode : numericCode,
+    })
   }
-  if (err?.status === 404 || err?.code === 'NOT_FOUND') {
-    return new Drive115SourceError('folder_unavailable', '所选目录已不可用，请重新选择目录。')
+
+  const isCaptcha = err?.action === 'verify'
+    || (rawCode !== undefined && policy.errorSignals.challengeCodes?.includes(rawCode))
+    || (!Number.isNaN(numericCode) && Boolean(policy.errorSignals.challengeCodes?.includes(numericCode)))
+  if (isCaptcha) {
+    return new Drive115SourceError(
+      'network',
+      err?.message || '网盘操作过于频繁，请完成人机验证后重试。',
+      undefined,
+      undefined,
+      {
+        retryable: false,
+        captchaRequired: true,
+        code: Number.isNaN(numericCode) ? (rawCode ?? 911) : numericCode,
+      },
+    )
   }
-  if (err?.status === 429 || err?.code === 'RATE_LIMITED') {
+
+  if (status === 404 || rawCode === 'NOT_FOUND') {
+    return new Drive115SourceError('folder_unavailable', '所选目录已不可用，请重新选择目录。', undefined, undefined, {
+      retryable: false,
+      code: Number.isNaN(numericCode) ? rawCode : numericCode,
+    })
+  }
+
+  const isRateLimited = (status !== undefined && policy.errorSignals.rateLimitStatuses.includes(status))
+    || (rawCode !== undefined && policy.errorSignals.rateLimitCodes?.includes(rawCode))
+    || (!Number.isNaN(numericCode) && (
+      numericCode === Core.Drive115ErrorCode.RateLimited
+      || policy.errorSignals.rateLimitCodes?.includes(numericCode)
+    ))
+  if (isRateLimited) {
     return new Drive115SourceError(
       'network',
       '网盘请求过于频繁，请稍后重试。',
       undefined,
-      err.retryAfterMs ?? 30_000,
+      clampDrive115RetryAfterMs(err?.retryAfterMs),
+      {
+        retryable: true,
+        rateLimited: true,
+        code: Number.isNaN(numericCode) ? rawCode : numericCode,
+      },
     )
   }
+
   return new Drive115SourceError('network', err?.message || '暂时无法连接网盘，请检查网络后重试。')
 }
 
@@ -248,6 +323,8 @@ export interface Drive115FileSource extends FileSourcePort {
 export interface CreateDrive115FileSourceOptions {
   now?: () => number
   fullRescanIntervalMs?: number
+  /** 页间节流最小间隔（毫秒），默认读取声明表 `drive115:list` 配置 */
+  pageIntervalMs?: number
 }
 
 /**
@@ -263,12 +340,34 @@ export function createDrive115FileSource(
   const sourceId = createSourceId('115', uid)
   const now = options.now ?? (() => Date.now())
   const fullRescanIntervalMs = options.fullRescanIntervalMs ?? DRIVE115_FULL_RESCAN_INTERVAL_MS
+  const listPolicy = getMemberFlowPolicy('drive115:list')
+  const basePageIntervalMs = Math.max(0, options.pageIntervalMs ?? listPolicy.pacing.backgroundMinIntervalMs)
+  const maxPageIntervalMs = Math.max(basePageIntervalMs, 2_000)
   const capabilities: Readonly<FileSourceCapabilities> = Object.freeze({
     incrementalDelta: true,
     recursiveListing: true,
     stableNativeId: true,
   })
   const ancestorCache = new Map<string, string[] | null>()
+  const ancestorInFlight = new Map<string, {
+    controller: AbortController
+    subscribers: Set<AbortSignal>
+    promise: Promise<readonly string[]>
+  }>()
+
+  let lastPageRequestAt = 0
+  let currentPageIntervalMs = basePageIntervalMs
+
+  async function pacePageRequest(signal: AbortSignal): Promise<void> {
+    if (currentPageIntervalMs <= 0)
+      return
+    if (lastPageRequestAt > 0) {
+      const remaining = lastPageRequestAt + currentPageIntervalMs - now()
+      if (remaining > 0)
+        await sleepAbortable(remaining, signal)
+    }
+    lastPageRequestAt = now()
+  }
 
   async function callWithRetry<T>(
     signal: AbortSignal,
@@ -278,16 +377,29 @@ export function createDrive115FileSource(
     while (true) {
       signal.throwIfAborted()
       try {
-        return await fn()
+        const result = await fn()
+        if (currentPageIntervalMs > basePageIntervalMs)
+          currentPageIntervalMs = Math.max(basePageIntervalMs, Math.floor(currentPageIntervalMs * 0.85))
+        return result
       }
       catch (error) {
         if (signal.aborted)
           throw error
         const classified = classifyDrive115Error(error)
-        if (classified.kind === 'auth' || classified.kind === 'folder_unavailable' || attempt >= 2)
+        if (classified.rateLimited && currentPageIntervalMs > 0)
+          currentPageIntervalMs = Math.min(maxPageIntervalMs, currentPageIntervalMs * 2)
+        if (
+          classified.kind === 'auth'
+          || classified.kind === 'folder_unavailable'
+          || classified.captchaRequired
+          || !classified.retryable
+          || attempt >= 2
+        ) {
           throw classified
+        }
         attempt += 1
-        await sleepAbortable(classified.retryAfterMs ?? (attempt * 400), signal)
+        const waitMs = classified.retryAfterMs ?? (attempt * 400)
+        await sleepAbortable(waitMs, signal)
       }
     }
   }
@@ -312,6 +424,7 @@ export function createDrive115FileSource(
     if (!req.recursive) {
       const { offset } = decodeListCursor(req.cursor, 'direct')
       const response = await callWithRetry(req.signal, async () => {
+        await pacePageRequest(req.signal)
         const res = await drive.file.getFiles({
           aid: 1,
           cid: req.rootNativeId,
@@ -355,6 +468,7 @@ export function createDrive115FileSource(
 
     if (cursor.phase === 'video' && wantVideos) {
       const response = await callWithRetry(req.signal, async () => {
+        await pacePageRequest(req.signal)
         const res = await drive.file.getFiles({
           aid: 1,
           cid: req.rootNativeId,
@@ -405,6 +519,7 @@ export function createDrive115FileSource(
         return { items: [] }
 
       try {
+        await pacePageRequest(req.signal)
         const response = await drive.file.searchFiles({
           aid: 1,
           cid: req.rootNativeId,
@@ -467,6 +582,7 @@ export function createDrive115FileSource(
     const watermarkMs = Math.max(0, parsed.maxTimeMs - DRIVE115_INCREMENTAL_OVERLAP_MS)
     const offset = parsed.offset ?? 0
     const response = await callWithRetry(req.signal, async () => {
+      await pacePageRequest(req.signal)
       const res = await drive.file.getFiles({
         aid: 1,
         cid: req.rootNativeId,
@@ -546,6 +662,7 @@ export function createDrive115FileSource(
 
     while (true) {
       signal.throwIfAborted()
+      await pacePageRequest(signal)
       const response = await drive.file.getFiles({
         aid: 1,
         cid,
@@ -614,26 +731,74 @@ export function createDrive115FileSource(
   }
 
   async function getAncestorNames(nativeId: string, signal: AbortSignal): Promise<readonly string[]> {
+    signal.throwIfAborted()
     if (!nativeId || nativeId === '0')
       return []
     if (ancestorCache.has(nativeId))
       return ancestorCache.get(nativeId) ?? []
-    try {
-      const info = await getFolderInfo(nativeId, signal)
-      signal.throwIfAborted()
-      if (!info || !info.available) {
-        ancestorCache.set(nativeId, null)
-        return []
+
+    let shared = ancestorInFlight.get(nativeId)
+    if (!shared || shared.controller.signal.aborted) {
+      const controller = new AbortController()
+      const entry = {
+        controller,
+        subscribers: new Set<AbortSignal>(),
+        promise: (async (): Promise<readonly string[]> => {
+          try {
+            const info = await getFolderInfo(nativeId, controller.signal)
+            controller.signal.throwIfAborted()
+            if (!info || !info.available) {
+              ancestorCache.set(nativeId, null)
+              return []
+            }
+            const names = [info.name, ...(info.parentNames ?? [])].map(s => s.trim()).filter(Boolean)
+            ancestorCache.set(nativeId, names.length ? names : null)
+            return names
+          }
+          catch (error) {
+            if (controller.signal.aborted)
+              throw error
+            return []
+          }
+        })().finally(() => {
+          if (ancestorInFlight.get(nativeId) === entry)
+            ancestorInFlight.delete(nativeId)
+        }),
       }
-      const names = [info.name, ...(info.parentNames ?? [])].map(s => s.trim()).filter(Boolean)
-      ancestorCache.set(nativeId, names.length ? names : null)
-      return names
+      void entry.promise.catch(() => {})
+      ancestorInFlight.set(nativeId, entry)
+      shared = entry
     }
-    catch (error) {
-      if (signal.aborted)
-        throw error
-      return []
-    }
+
+    const active = shared
+    active.subscribers.add(signal)
+    return new Promise<readonly string[]>((resolve, reject) => {
+      const cleanup = () => {
+        signal.removeEventListener('abort', onAbort)
+        active.subscribers.delete(signal)
+      }
+      function onAbort() {
+        cleanup()
+        if (active.subscribers.size === 0)
+          active.controller.abort(signal.reason)
+        reject(signal.reason)
+      }
+      signal.addEventListener('abort', onAbort, { once: true })
+      active.promise.then(
+        (names) => {
+          cleanup()
+          if (signal.aborted) {
+            reject(signal.reason)
+            return
+          }
+          resolve(names)
+        },
+        (error) => {
+          cleanup()
+          reject(error)
+        },
+      )
+    })
   }
 
   async function validateAndDedupeFolders(scope: LibraryScope, signal: AbortSignal): Promise<string[]> {
@@ -704,6 +869,9 @@ export function createDrive115FileSource(
     validateAndDedupeFolders,
     clearCaches() {
       ancestorCache.clear()
+      for (const shared of ancestorInFlight.values())
+        shared.controller.abort(new DOMException('Cleared', 'AbortError'))
+      ancestorInFlight.clear()
     },
   }
 }
@@ -758,7 +926,7 @@ export function createDrive115Capabilities(drive: Drive115): FileCapabilitiesPor
         const { pickCode } = extractDrive115Ext(entry)
         if (!pickCode?.trim() || !Number.isSafeInteger(entry.sizeBytes) || entry.sizeBytes <= 8)
           return null
-        return await calculateDriveOshash({ pickCode, size: entry.sizeBytes }, signal)
+        return await calculateDriveOshash({ pickCode, size: entry.sizeBytes }, signal, { mode: 'background' })
       },
     },
   }

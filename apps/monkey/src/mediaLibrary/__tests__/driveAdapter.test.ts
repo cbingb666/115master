@@ -1,0 +1,141 @@
+// @vitest-environment jsdom
+import type { Drive115 } from '@115master/drive115'
+import { Core } from '@115master/drive115'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { classifyDrive115Error, createDrive115FileSource } from '../driveAdapter'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('drive115 adapter rate-limit classification, pacing & ancestor dedupe', () => {
+  it('classifies Drive115Error(RateLimited 590075, statusCode 429/405) with clamped retryAfterMs and CaptchaRequired (911) as non-retryable', () => {
+    const rateLimited = new Core.Drive115Error(
+      '请求过于频繁',
+      Core.Drive115ErrorCode.RateLimited,
+      { statusCode: 429, retryAfterMs: 12_000, retryable: true },
+    )
+    const classified429 = classifyDrive115Error(rateLimited)
+    expect(classified429.kind).toBe('network')
+    expect(classified429.rateLimited).toBe(true)
+    expect(classified429.retryable).toBe(true)
+    expect(classified429.retryAfterMs).toBe(12_000)
+
+    /** 过短 retryAfterMs (500ms) 夹紧至声明的 minClamp (5s)；过长 (1h) 夹紧至 maxClamp (5m) */
+    const short429 = classifyDrive115Error(new Core.Drive115Error(
+      '限流',
+      Core.Drive115ErrorCode.RateLimited,
+      { statusCode: 429, retryAfterMs: 500, retryable: true },
+    ))
+    expect(short429.retryAfterMs).toBe(5_000)
+
+    const long405 = classifyDrive115Error(new Core.Drive115Error(
+      'WAF 拦截',
+      Core.Drive115ErrorCode.RateLimited,
+      { statusCode: 405, retryAfterMs: 3_600_000, retryable: true },
+    ))
+    expect(long405.rateLimited).toBe(true)
+    expect(long405.retryAfterMs).toBe(5 * 60_000)
+
+    /** 911 人机验证必须不可重试，防止继续撞风控 */
+    const captcha911 = classifyDrive115Error(new Core.Drive115Error(
+      '请通过人机验证',
+      Core.Drive115ErrorCode.CaptchaRequired,
+    ))
+    expect(captcha911.captchaRequired).toBe(true)
+    expect(captcha911.retryable).toBe(false)
+    expect(captcha911.code).toBe(Core.Drive115ErrorCode.CaptchaRequired)
+  })
+
+  it('stops retrying immediately on 911 captcha error and paces multi-page listEntries requests', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    const getFiles = vi.fn()
+      .mockRejectedValueOnce(new Core.Drive115Error('请完成人机验证', Core.Drive115ErrorCode.CaptchaRequired))
+    const drive = { file: { getFiles } } as unknown as Drive115
+    const source = createDrive115FileSource(drive, 'u1')
+
+    await expect(source.listEntries({
+      rootNativeId: '0',
+      recursive: true,
+      signal: new AbortController().signal,
+    })).rejects.toMatchObject({ captchaRequired: true, retryable: false })
+    expect(getFiles).toHaveBeenCalledTimes(1)
+
+    /** 验证全量翻页页间节流（默认 200ms） */
+    const timestamps: number[] = []
+    getFiles.mockReset().mockImplementation(async ({ offset }: { offset: number }) => {
+      timestamps.push(Date.now())
+      if (offset === 0) {
+        return {
+          state: true,
+          count: 2,
+          data: [{ fid: '1', cid: '0', fc: 1, iv: 1, n: 'A.mkv', s: 100, t: '1700000000' }],
+        }
+      }
+      return {
+        state: true,
+        count: 2,
+        data: [{ fid: '2', cid: '0', fc: 1, iv: 1, n: 'B.mkv', s: 100, t: '1700000000' }],
+      }
+    })
+
+    const pagedSource = createDrive115FileSource(drive, 'u2')
+    const page1 = await pagedSource.listEntries({
+      rootNativeId: '0',
+      recursive: true,
+      pageSize: 1,
+      kinds: ['video'],
+      signal: new AbortController().signal,
+    })
+    expect(page1.nextCursor).toBe('video:1')
+
+    const page2Promise = pagedSource.listEntries({
+      rootNativeId: '0',
+      recursive: true,
+      pageSize: 1,
+      kinds: ['video'],
+      cursor: page1.nextCursor,
+      signal: new AbortController().signal,
+    })
+    await vi.advanceTimersByTimeAsync(199)
+    expect(timestamps).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await page2Promise
+    expect(timestamps).toHaveLength(2)
+    expect(timestamps[1]! - timestamps[0]!).toBeGreaterThanOrEqual(200)
+  })
+
+  it('deduplicates concurrent in-flight getAncestorNames calls for the same directory', async () => {
+    let resolveInfo!: (value: unknown) => void
+    const getFileInfo = vi.fn(() => new Promise((resolve) => {
+      resolveInfo = resolve
+    }))
+    const drive = { file: { getFileInfo } } as unknown as Drive115
+    const source = createDrive115FileSource(drive, 'u1')
+
+    const p1 = source.getAncestorNames!('dir_42', new AbortController().signal)
+    const p2 = source.getAncestorNames!('dir_42', new AbortController().signal)
+    const p3 = source.getAncestorNames!('dir_42', new AbortController().signal)
+
+    expect(getFileInfo).toHaveBeenCalledTimes(1)
+
+    resolveInfo({
+      state: true,
+      data: {
+        file_id: 'dir_42',
+        file_name: 'Season 1',
+        file_category: 0,
+        availability_state: 0,
+        paths: [{ file_id: '10', file_name: 'Breaking Bad' }],
+      },
+    })
+
+    const [r1, r2, r3] = await Promise.all([p1, p2, p3])
+    expect(r1).toEqual(['Season 1', 'Breaking Bad'])
+    expect(r2).toEqual(['Season 1', 'Breaking Bad'])
+    expect(r3).toEqual(['Season 1', 'Breaking Bad'])
+    expect(getFileInfo).toHaveBeenCalledTimes(1)
+  })
+})
