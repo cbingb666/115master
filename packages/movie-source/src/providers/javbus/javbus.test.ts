@@ -87,6 +87,21 @@ describe('javBus provider', () => {
     expect(transport).toHaveBeenCalledTimes(2)
   })
 
+  it('accepts equivalent short and numeric-prefixed codes in strict parsing', () => {
+    const bus = createJavBusClient({ baseUrl: 'https://bus.example.test', transport: vi.fn() })
+    const html = `
+      <div class="container">
+        <h3>GANA-1986 示例影片</h3>
+        <div class="movie">
+          <div class="info">
+            <p><span class="header">識別碼:</span><span>GANA-1986</span></p>
+          </div>
+        </div>
+      </div>`
+    const result = bus.parseInfo(html, { expectedCode: '200GANA-1986' })
+    expect(result?.movie?.uniqueIds).toContainEqual(expect.objectContaining({ type: 'jav', value: 'GANA-1986' }))
+  })
+
   it('throws rate_limited ScraperError with clamped retryAt on HTTP 429 + Retry-After', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))

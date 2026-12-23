@@ -1,6 +1,6 @@
 import type { Actor, NamedItem, NfoMovie } from '../../model/nfo.ts'
 import type { HtmlDocumentParser, MovieSourceExtra, MovieSourceResult } from '../../model/types.ts'
-import { parseMovieCode } from '@115master/movie-code'
+import { areMovieCodesEquivalent, parseMovieCode } from '@115master/movie-code'
 import { ScraperError } from '../../model/errors.ts'
 import {
   javIds,
@@ -90,7 +90,7 @@ export function parseJavBusHtml(html: string, options: ParseJavBusOptions): Movi
     const idNodes = headers
       .filter(node => /^(?:識別碼|识别码|番号|番號|ID)[:：]?$/i.test(node.textContent.trim()))
       .map(node => node.nextElementSibling)
-    if (idNodes.length !== 1 || parseMovieCode(idNodes[0]?.textContent ?? undefined) !== expectedCode)
+    if (idNodes.length !== 1 || !areMovieCodesEquivalent(parseMovieCode(idNodes[0]?.textContent ?? undefined), expectedCode))
       throw new ScraperError('ambiguous', '无法确认唯一匹配的影片编号')
   }
 

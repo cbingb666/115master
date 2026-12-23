@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getAvNumber } from './index.ts'
+import { areMovieCodesEquivalent, getAvNumber } from './index.ts'
 import { cleanFilename } from './mediaMetadata.ts'
 
 describe('文件名清理与候选优先级', () => {
@@ -96,7 +96,7 @@ describe('特殊系列和数字边界', () => {
     { scenario: '连续 heydouga 前缀', filename: 'heydouga4030-2131.wmv', expected: '4030-2131' },
     { scenario: '复合 XXX-AV 前缀', filename: 'site99.la@XXX-AV-20845_sample2.mkv', expected: 'XXX-AV-20845' },
     { scenario: '字母数字混合前缀', filename: 'T28-123.mp4', expected: 'T28-123' },
-    { scenario: '平台前缀数字不进入番号', filename: '200GANA-1703.mp4', expected: 'GANA-1703' },
+    { scenario: '带三位数字前缀的显式分隔番号保留前缀', filename: '200GANA-1703.mp4', expected: '200GANA-1703' },
     { scenario: '下划线后平台数字前缀去补零', filename: 'h_295abc00123.mp4', expected: 'ABC-123' },
     { scenario: 'MMDDYY 日期番号与连字符', filename: 'site99.la@011015-780-carib-1080p.mp4', expected: '011015-780' },
     { scenario: 'MMDDYY 日期番号与两位序号', filename: '123114_01.mp4', expected: '123114_01' },
@@ -359,5 +359,37 @@ describe('发布组、画质、校验码、动画和音乐标签', () => {
     ['DAILY-123.mkv', 'DAILY-123'],
   ])('保留 %s 中的真实编号', (filename, expected) => {
     expect(getAvNumber(filename)).toBe(expected)
+  })
+})
+
+describe('带数字前缀番号与等价比较', () => {
+  it.each([
+    ['200GANA-1986.mp4', '200GANA-1986'],
+    ['jpsao.com-261ARA-340.mp4', '261ARA-340'],
+    ['332NAMA-034.mp4', '332NAMA-034'],
+    ['259LUXU-1017.mp4', '259LUXU-1017'],
+    ['259LUXU-990.mp4', '259LUXU-990'],
+    ['261ARA-331.mp4', '261ARA-331'],
+    ['[site99.la] 123ABC-123.mkv', '123ABC-123'],
+  ])('显式分隔格式保留三位数字前缀：%s', (filename, expected) => {
+    expect(getAvNumber(filename)).toBe(expected)
+  })
+
+  it('仅紧凑格式仍按平台数字前缀处理', () => {
+    expect(getAvNumber('118abp00123.mp4')).toBe('ABP-123')
+    expect(getAvNumber('200GANA1986.mp4')).toBe('GANA-1986')
+  })
+
+  it.each([
+    ['200GANA-1986', 'GANA-1986', true],
+    ['GANA-1986', '200GANA-1986', true],
+    ['200GANA_1986', 'GANA 1986', true],
+    ['261ARA-340', 'ARA-340', true],
+    ['200GANA-1986', '261GANA-1986', false],
+    ['2024GANA-1986', 'GANA-1986', false],
+    ['ABC-123', 'ABC-124', false],
+    ['', 'ABC-123', false],
+  ])('番号等价比较：%s ↔ %s = %s', (left, right, expected) => {
+    expect(areMovieCodesEquivalent(left, right)).toBe(expected)
   })
 })

@@ -63,6 +63,14 @@ describe('javDB provider', () => {
     expect(db.getDetailUrl('<div class="movie-list"></div>', true, 'ABC-123')).toBeUndefined()
     expect(() => db.getDetailUrl(`<div class="movie-list">${hit}<a rel="next"></a></div>`, true, 'ABC-123')).toThrow()
     expect(() => db.getDetailUrl(`<div class="movie-list">${hit}${hit}</div>`, true, 'ABC-123')).toThrow()
+
+    const shortHit = '<div class="item"><a href="/v/short"><span class="uid">GANA-1986</span></a></div>'
+    expect(db.getDetailUrl(`<div class="movie-list">${shortHit}</div>`, true, '200GANA-1986')).toBe('https://db.example.test/v/short')
+    const detail = db.parseInfo(
+      detailPage(['番號', '日期'], ['<a href="/video_codes/GANA">GANA</a>-1986', '2025-03-04']),
+      { expectedCode: '200GANA-1986' },
+    )
+    expect(detail.movie?.uniqueIds).toContainEqual(expect.objectContaining({ type: 'jav', value: 'GANA-1986' }))
   })
 
   it('fetches signed reviews and confirms 403 missing avatars', async () => {

@@ -101,6 +101,7 @@ export function identifyMedia(input: IdentifyMediaInput, options: IdentifyMediaO
   }
 }
 
+export { areMovieCodesEquivalent } from '../code/normalize.ts'
 export { MovieCodeAmbiguousError } from './errors.ts'
 export {
   extractEpisodeInfo,
