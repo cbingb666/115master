@@ -7,7 +7,7 @@ import {
   JUSTWATCH_IMAGE_ORIGIN,
   JUSTWATCH_WEB_ORIGIN,
 } from '../../registry/index.ts'
-import { isYearCompatible, scoreTitleMatch, toProviderHttpError } from '../matching.ts'
+import { isLowInformationQuery, isYearCompatible, LOW_INFORMATION_TITLE_MIN_SCORE, scoreTitleMatch, toProviderHttpError } from '../matching.ts'
 import { filterTrustedImageOriginUrl } from '../shared.ts'
 
 const JUSTWATCH_SEARCH_QUERY = `
@@ -130,6 +130,7 @@ function pickBestNode(
   const normalizedQueryAll = queryTitles.join(' ')
   const queryWantsDerivative = DERIVATIVE_TITLE_PATTERN.test(normalizedQueryAll)
   const queryWantsLaterSeason = (query.season !== undefined && query.season >= 2) || LATER_SEASON_PATTERN.test(normalizedQueryAll)
+  const lowInformation = isLowInformationQuery(query)
   const expectedType = query.category === 'movie' ? 'MOVIE' : query.category === 'tv_episode' ? 'SHOW' : undefined
   const maxVotes = Math.max(0, ...edges.map(edge => edge.node.content.scoring?.imdbVotes ?? 0))
   let best: { node: z.infer<typeof edgeSchema>['node'], score: number } | undefined
@@ -148,6 +149,8 @@ function pickBestNode(
       return node
 
     let score = scoreTitleMatch([content.title, content.originalTitle], queryTitles)
+    if (lowInformation && score < LOW_INFORMATION_TITLE_MIN_SCORE)
+      continue
     const votes = content.scoring?.imdbVotes ?? 0
     const popularity = content.scoring?.tmdbPopularity ?? 0
     const hasYearMatch = query.year !== undefined && content.originalReleaseYear === query.year

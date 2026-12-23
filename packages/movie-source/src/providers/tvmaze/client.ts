@@ -7,7 +7,7 @@ import {
   TVMAZE_IMAGE_ORIGIN,
   TVMAZE_WEB_ORIGIN,
 } from '../../registry/index.ts'
-import { isYearCompatible, scoreTitleMatch, stripHtmlSummary, toProviderHttpError } from '../matching.ts'
+import { hasSufficientTitleEvidence, isYearCompatible, scoreTitleMatch, stripHtmlSummary, toProviderHttpError } from '../matching.ts'
 import { filterTrustedImageOriginUrl } from '../shared.ts'
 
 const showSchema = z.object({
@@ -54,7 +54,7 @@ function pickBestShow(
       continue
 
     let score = scoreTitleMatch([show.name], queryTitles)
-    if (score === 0)
+    if (!hasSufficientTitleEvidence(score, query))
       continue
 
     if (query.year !== undefined && show.premiered?.startsWith(String(query.year)))

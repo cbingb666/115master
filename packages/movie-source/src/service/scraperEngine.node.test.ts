@@ -563,4 +563,60 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     expect(rateLimiter.getLastStartedAt('Bangumi')).toBe(lastStartedBefore)
     engine.dispose()
   })
+
+  it('leaves generic filename unmatched when IMDb only returns a top-ranked unrelated film, while keeping exact title match', async () => {
+    const transport = vi.fn<MovieTransport>(async (url) => {
+      if (url.includes(encodeURIComponent('Sometimes I Want to Be a Porn Star'))) {
+        return Response.json({
+          d: [{
+            id: 'tt6072380',
+            l: 'Sometimes I Want to Be a Porn Star',
+            qid: 'movie',
+            y: 2015,
+          }],
+        })
+      }
+      return Response.json({
+        d: [{
+          id: 'tt0082085',
+          l: 'Blow Out',
+          qid: 'movie',
+          y: 1981,
+        }],
+      })
+    })
+
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+    })
+    const policy = createPolicy({ enabledSources: ['IMDb'] })
+
+    const genericName = '剪辑.mp4'
+    const generic = await engine.scrapeOne({
+      input: { identity: identifyMedia({ filename: genericName }), fileName: genericName },
+      policy,
+      priority: 0,
+      signal: new AbortController().signal,
+    })
+    expect(generic.status).toBe('unmatched')
+
+    const exactName = 'Sometimes.I.Want.to.Be.a.Porn.Star.mp4'
+    const exact = await engine.scrapeOne({
+      input: { identity: identifyMedia({ filename: exactName }), fileName: exactName },
+      policy,
+      priority: 0,
+      signal: new AbortController().signal,
+    })
+    expect(exact.status).toBe('matched')
+    if (exact.status === 'matched') {
+      expect(exact.matchedSource).toBe('IMDb')
+      expect(exact.result.movie).toMatchObject({
+        kind: 'movie',
+        title: 'Sometimes I Want to Be a Porn Star',
+        year: '2015',
+      })
+    }
+    engine.dispose()
+  })
 })

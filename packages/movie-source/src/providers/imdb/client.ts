@@ -7,7 +7,7 @@ import {
   IMDB_SUGGEST_ORIGIN,
   IMDB_WEB_ORIGIN,
 } from '../../registry/index.ts'
-import { isYearCompatible, scoreTitleMatch, toProviderHttpError } from '../matching.ts'
+import { isLowInformationQuery, isYearCompatible, LOW_INFORMATION_TITLE_MIN_SCORE, scoreTitleMatch, toProviderHttpError } from '../matching.ts'
 import { filterTrustedImageOriginUrl } from '../shared.ts'
 
 const suggestionItemSchema = z.object({
@@ -58,6 +58,7 @@ function pickBestSuggestion(
 
   const queryTitles = [query.title, query.altTitle].filter(Boolean)
   const hasAsciiQuery = queryTitles.some(text => text && /[a-z]/i.test(text))
+  const lowInformation = isLowInformationQuery(query)
   const expectTv = query.category === 'tv_episode'
   let best: { item: z.infer<typeof suggestionItemSchema>, score: number } | undefined
 
@@ -74,9 +75,15 @@ function pickBestSuggestion(
       continue
 
     let score = scoreTitleMatch([item.l], queryTitles)
-    // IMDb 简中检索会返回对应英文主标题：无英文副标题时允许采纳排首位的同类型/同年候选
-    if (score === 0 && !hasAsciiQuery && index === 0)
+    if (lowInformation) {
+      // 低信息量/泛化片名只能由候选标题精确命中，禁用排首位兜底与模糊包含
+      if (score < LOW_INFORMATION_TITLE_MIN_SCORE)
+        continue
+    }
+    else if (score === 0 && !hasAsciiQuery && index === 0) {
+      // IMDb 简中检索会返回对应英文主标题：无英文副标题时允许采纳排首位的同类型/同年候选
       score = query.year !== undefined && item.y === query.year ? 70 : 58
+    }
     if (score === 0)
       continue
 
