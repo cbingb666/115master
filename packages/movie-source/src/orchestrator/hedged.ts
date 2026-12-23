@@ -42,6 +42,12 @@ export interface HedgedRunOptions<T> {
   readyDispatch?: {
     /** 设为 false 可关闭队列溢出跳过（默认开启） */
     allowQueueOverflowSkip?: boolean
+    /**
+     * 必须至少尝试一次的关键来源判定（如纯中文无英文副标题查询的 Douban/Bangumi）：
+     * - 溢出主源会在查询开始即排队（其它候选命中时取消排队，不增加成功路径上的请求）；
+     * - 即使排队估算不满足普通回退条件，其它候选全部未命中后仍会补尝试一次，仍受源级排队预算/熔断/节流约束。
+     */
+    ensureAttempt?: (sourceId: MovieSourceId) => boolean
   }
   /** 任务优先级（P0=0 最高） */
   priority?: ScrapePriority
@@ -247,6 +253,7 @@ export async function runHedgedCandidates<T>(
   let attemptedCount = 0
   let skippedCooldownCount = 0
   let queueTimedOut = false
+  let cleanupEager: (() => void) | undefined
 
   function noteCooldownSkip(sourceId: MovieSourceId) {
     skippedCooldownCount++
@@ -467,11 +474,44 @@ export async function runHedgedCandidates<T>(
     const readyDispatch = options.readyDispatch
     if (readyDispatch && eligible.length) {
       const allowOverflowSkip = readyDispatch.allowQueueOverflowSkip !== false
+      const ensureAttempt = readyDispatch.ensureAttempt
       const remaining = [...eligible]
       /** 仅当整次查询从一开始就只有让行源可用时才保留探测；若曾有其他可用源且全部未命中，不再回头打扰让行源 */
       const onlyYieldedAtStart = eligible.every(candidate => rateLimiter.isYielding(candidate.id))
       /** 被队列溢出跳过一次的高优先源，在后续候选未命中后优先回头尝试，再继续降到更低优先源 */
       const deferredOverflow = new Set<MovieSourceId>()
+      const launchedIds = new Set<MovieSourceId>()
+      const eagerRuns: Array<{
+        candidate: HedgedCandidate<T>
+        controller: AbortController
+        promise: Promise<AttemptOutcome>
+      }> = []
+      cleanupEager = () => {
+        for (const run of eagerRuns)
+          run.controller.abort()
+      }
+      /** 关键溢出主源提前入队，避免被普通溢出估算永久跳过；其它源命中时由外层 finally 取消排队 */
+      if (ensureAttempt) {
+        for (const candidate of eligible) {
+          if (!ensureAttempt(candidate.id))
+            continue
+          if (rateLimiter.getFlowPolicy(candidate.id).queueOverflow === undefined)
+            continue
+          if (rateLimiter.isYielding(candidate.id) || !circuitBreaker.canAttempt(candidate.id))
+            continue
+          const index = remaining.indexOf(candidate)
+          if (index >= 0)
+            remaining.splice(index, 1)
+          launchedIds.add(candidate.id)
+          const attempt = launchCandidate(candidate, true)
+          void attempt.promise.catch(() => {})
+          eagerRuns.push({
+            candidate,
+            controller: attempt.controller,
+            promise: attempt.promise,
+          })
+        }
+      }
 
       while (remaining.length && !combinedSignal.aborted) {
         for (let i = remaining.length - 1; i >= 0; i -= 1) {
@@ -559,10 +599,64 @@ export async function runHedgedCandidates<T>(
           break
 
         remaining.splice(remaining.indexOf(chosen), 1)
+        if (ensureAttempt?.(chosen.id))
+          launchedIds.add(chosen.id)
         const outcome = await launchCandidate(
           chosen,
           rateLimiter.getFlowPolicy(chosen.id).queueOverflow !== undefined,
         ).promise
+        if (outcome.status === 'accepted') {
+          return {
+            value: outcome.value,
+            sourceId: outcome.sourceId,
+            firstError: firstError ?? firstQueueError,
+            allSkippedCooldown: false,
+            timedOut,
+            queueTimedOut,
+            elapsedMs: Math.max(0, now() - startedAt),
+          }
+        }
+        recordOutcome(outcome)
+      }
+
+      /** 关键来源兜底：即使此前因让行/溢出估算被跳过，也在其它候选均未命中后至少尝试一次 */
+      if (ensureAttempt) {
+        for (const candidate of eligible) {
+          if (launchedIds.has(candidate.id) || !ensureAttempt(candidate.id))
+            continue
+          if (combinedSignal.aborted || !circuitBreaker.canAttempt(candidate.id))
+            continue
+          launchedIds.add(candidate.id)
+          const outcome = await launchCandidate(
+            candidate,
+            rateLimiter.getFlowPolicy(candidate.id).queueOverflow !== undefined,
+          ).promise
+          if (outcome.status === 'accepted') {
+            return {
+              value: outcome.value,
+              sourceId: outcome.sourceId,
+              firstError: firstError ?? firstQueueError,
+              allSkippedCooldown: false,
+              timedOut,
+              queueTimedOut,
+              elapsedMs: Math.max(0, now() - startedAt),
+            }
+          }
+          recordOutcome(outcome)
+        }
+      }
+
+      /** 等待提前入队的关键溢出候选结果；命中则同样胜出，否则并入现有失败/回退归因 */
+      for (const run of eagerRuns) {
+        let outcome: AttemptOutcome
+        try {
+          outcome = await run.promise
+        }
+        catch (error) {
+          if (signal.aborted)
+            throw error
+          continue
+        }
         if (outcome.status === 'accepted') {
           return {
             value: outcome.value,
@@ -740,6 +834,7 @@ export async function runHedgedCandidates<T>(
     throw error
   }
   finally {
+    cleanupEager?.()
     if (deadlineTimer !== undefined)
       clearTimeout(deadlineTimer)
   }

@@ -241,6 +241,19 @@ function resolveEffectiveCategory(identity: MediaIdentity): ScrapableMediaCatego
   return undefined
 }
 
+/**
+ * 纯中文标题且无拉丁文副标题： Douban/Bangumi 是核心命中源，
+ * 不能被队列溢出估算或让行回退永久跳过（成功路径仍不重复外发请求）。
+ */
+function isPureChineseQuery(identity: MediaIdentity): boolean {
+  const { title, altTitle } = identity.parsed
+  const primary = title ?? altTitle ?? ''
+  if (!/[\u3400-\u9FFF]/u.test(primary))
+    return false
+  const hasLatin = (value: string | undefined) => Boolean(value && /[A-Z]/i.test(value))
+  return !hasLatin(title) && !hasLatin(altTitle)
+}
+
 function buildMediaQuery(category: ScrapableMediaCategory, identity: MediaIdentity): MediaLookupQuery | undefined {
   if (category === 'jav_code')
     return undefined
@@ -697,7 +710,9 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
         signal: runSignal,
         hardDeadlineMs,
         hedgeDelayMs,
-        readyDispatch: {},
+        readyDispatch: isPureChineseQuery(effectiveInput.identity)
+          ? { ensureAttempt: sourceId => sourceId === 'Douban' || sourceId === 'Bangumi' }
+          : {},
         priority,
         rateLimiter,
         circuitBreaker,
