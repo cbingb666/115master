@@ -264,6 +264,67 @@ export function scoreTitleMatch(
   return best
 }
 
+const CJK_TITLE_CHAR_PATTERN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+
+function countCjkTitleChars(text: string): number {
+  let count = 0
+  for (const char of text) {
+    if (CJK_TITLE_CHAR_PATTERN.test(char))
+      count++
+  }
+  return count
+}
+
+function getSharedPrefixLength(first: string, second: string): number {
+  const limit = Math.min(first.length, second.length)
+  let length = 0
+  while (length < limit && first[length] === second[length])
+    length++
+  return length
+}
+
+/**
+ * 受控 CJK 中文异译名标题证据：仅当两侧均有 ≥8 个 CJK 字符、去标点后共享 ≥6 字符前缀，
+ * 且规范化字符集合 Jaccard ≥0.5 时给出低于精确/包含匹配的兜底分（阈值 80）。
+ * 仅用于 Bangumi 等对异译名需要兜底的场景，不改变原有严格标题匹配结果。
+ */
+export function scoreCjkLocalizedTitleMatch(
+  candidateTitles: readonly (string | null | undefined)[],
+  queryTitles: readonly (string | null | undefined)[],
+): number {
+  const normalizedCandidates = candidateTitles.map(normalizeTitleForMatch).filter(Boolean)
+  const normalizedQueries = queryTitles.map(normalizeTitleForMatch).filter(Boolean)
+  if (!normalizedCandidates.length || !normalizedQueries.length || hasSequelMismatch(candidateTitles, queryTitles))
+    return 0
+
+  let best = 0
+  for (const query of normalizedQueries) {
+    if (countCjkTitleChars(query) < 8)
+      continue
+    const queryChars = new Set([...query])
+    for (const candidate of normalizedCandidates) {
+      if (countCjkTitleChars(candidate) < 8)
+        continue
+      if (getSharedPrefixLength(query, candidate) < 6)
+        continue
+      const candidateChars = new Set([...candidate])
+      let intersection = 0
+      for (const char of queryChars) {
+        if (candidateChars.has(char))
+          intersection++
+      }
+      const union = queryChars.size + candidateChars.size - intersection
+      if (!union)
+        continue
+      const similarity = intersection / union
+      if (similarity < 0.5)
+        continue
+      best = Math.max(best, Math.round(70 + similarity * 20))
+    }
+  }
+  return best
+}
+
 /** 常见通用剪辑/片段/花絮词，不携带可唯一识别影片的信息 */
 const GENERIC_CJK_TITLE_TERMS = [
   '导演剪辑版',

@@ -890,6 +890,61 @@ describe('季号、年份与候选筛选规则', () => {
     expect(bangumiWeakYearless).toBeUndefined()
   })
 
+  it('bangumi 仅在 CJK 异译名门控满足且类型年份兼容时兜底命中剧集候选', async () => {
+    const signal = new AbortController().signal
+    const query = { category: 'tv_episode' as const, title: '吉尔莫·德尔·托罗之珍奇柜', season: 1 }
+    const cabinet = {
+      id: 396417,
+      type: 6,
+      name: 'Guillermo del Toro\'s Cabinet of Curiosities',
+      name_cn: '吉尔莫·德尔·托罗的奇思妙想',
+      date: '2022-10-25',
+      eps: 8,
+      total_episodes: 8,
+    }
+    const pinocchio = {
+      id: 410944,
+      type: 2,
+      name: 'Guillermo del Toro\'s Pinocchio',
+      name_cn: '吉尔莫·德尔·托罗的匹诺曹',
+      date: '2022-11-11',
+      eps: 1,
+      total_episodes: 1,
+    }
+    const lookup = (items: unknown[], media: MediaLookupQuery = query) =>
+      createBangumiClient({ transport: async () => json({ data: items }) }).lookup(
+        { media },
+        { signal },
+      )
+
+    const accepted = await lookup([pinocchio, cabinet])
+    expect(accepted?.movie).toMatchObject({
+      title: '吉尔莫·德尔·托罗的奇思妙想',
+      originalTitle: 'Guillermo del Toro\'s Cabinet of Curiosities',
+      kind: 'tvshow',
+      season: 1,
+      year: '2022',
+    })
+    expect(accepted?.movie.uniqueIds).toContainEqual(expect.objectContaining({ value: '396417' }))
+
+    // 同前缀其他译名电影（Jaccard < 0.5 且类型不符）拒绝
+    expect(await lookup([pinocchio])).toBeUndefined()
+    // 共享前缀但字符集合相似度不足的无关剧集拒绝
+    expect(await lookup([{
+      ...cabinet,
+      id: 500001,
+      name_cn: '吉尔莫·德尔·托罗的午夜怪谈',
+    }])).toBeUndefined()
+    // 年份冲突仍按严格年份拒绝
+    expect(await lookup([cabinet], { ...query, year: 2023 })).toBeUndefined()
+    // 类别/类型不兼容或类型缺失不得走模糊
+    expect(await lookup([{ ...cabinet, type: 2 }])).toBeUndefined()
+    expect(await lookup([{ ...cabinet, type: undefined }])).toBeUndefined()
+    expect(await lookup([cabinet], { category: 'movie', title: query.title })).toBeUndefined()
+    // 候选年份缺失不得走模糊
+    expect(await lookup([{ ...cabinet, date: null }])).toBeUndefined()
+  })
+
   it('imdb 严格年份与季号下保留正确的英文副标题匹配', async () => {
     const signal = new AbortController().signal
     const lookup = (items: unknown[], media: MediaLookupQuery) =>

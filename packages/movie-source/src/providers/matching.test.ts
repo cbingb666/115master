@@ -12,6 +12,7 @@ import {
   LOW_INFORMATION_TITLE_MIN_SCORE,
   MISSING_YEAR_CANDIDATE_TITLE_MIN_SCORE,
   resolveQuerySeason,
+  scoreCjkLocalizedTitleMatch,
   scoreTitleMatch,
 } from './matching.ts'
 
@@ -137,8 +138,17 @@ describe('季号与年份一致性', () => {
     expect(hasSequelMismatch(['Example Show'], ['示例剧'])).toBe(false)
   })
 
-  it('长前缀相同但后缀异译的中文标题不产生标题证据', () => {
+  it('长前缀相同但后缀异译的中文标题不产生严格标题证据', () => {
     expect(scoreTitleMatch(['示例导演的奇想'], ['示例导演之秘柜'])).toBe(0)
     expect(scoreTitleMatch(['示例导演的匹诺曹'], ['示例导演之秘柜'])).toBe(0)
+  })
+
+  it('受控 CJK 异译名兜底只接受长度、前缀与字符集合相似度同时达标的候选', () => {
+    expect(scoreCjkLocalizedTitleMatch(['吉尔莫·德尔·托罗的奇思妙想'], ['吉尔莫·德尔·托罗之珍奇柜'])).toBe(80)
+    expect(scoreCjkLocalizedTitleMatch(['吉尔莫·德尔·托罗的匹诺曹'], ['吉尔莫·德尔·托罗之珍奇柜'])).toBe(0)
+    expect(scoreCjkLocalizedTitleMatch(['吉尔莫·德尔·托罗的午夜怪谈'], ['吉尔莫·德尔·托罗之珍奇柜'])).toBe(0)
+    expect(scoreCjkLocalizedTitleMatch(['示例导演的奇想'], ['示例导演之秘柜'])).toBe(0)
+    expect(scoreCjkLocalizedTitleMatch(['Example Show 示例奇想'], ['Example Show 示例秘柜'])).toBe(0)
+    expect(scoreCjkLocalizedTitleMatch(['吉尔莫·德尔·托罗的奇思妙想2'], ['吉尔莫·德尔·托罗之珍奇柜'])).toBe(0)
   })
 })
