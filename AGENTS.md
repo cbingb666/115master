@@ -2,14 +2,14 @@
 
 ## 规则与强制手段
 
-| 规则                                                                                   | 强制手段                                                                                                                  |
-| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| PR 标题与正文遵循 pstack opening-a-pr 规范                                       | [`.github/workflows/pr-format.yml`](.github/workflows/pr-format.yml) + [`.github/scripts/check-pr-format.mjs`](.github/scripts/check-pr-format.mjs) |
-| `README.md` 终端用户边界、总览预算、去机械复读、通俗用语、标题层级、链接与真实命令校验 | 架构拆分（[`docs/development.md`](docs/development.md)）+ `pnpm check:docs` + CI（`blocking-ci.yml`、`postmerge-ci.yml`） |
-| 静态 CDN 地址与动态远程模块加载统一经由 `@115master/shared/cdn`                        | ESLint `115master/cdn-guards`                                                                                             |
-| 跨包深路径导入、导出契约、包零依赖与单测虚拟时钟边界                                   | ESLint + `pnpm test:scripts`                                                                                              |
-| 包管理器固定使用 `pnpm`                                                                | `package.json` `preinstall`（`only-allow pnpm`）                                                                          |
-| `README.md` 语义与总览取舍、外部应用前提与平台、凭据脱敏与 `pnpm changeset` 归属       | 仅人工/Agent 判断（见下方）                                                                                               |
+| 规则                                                                                   | 强制手段                                                                                                                                            |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PR 标题与正文遵循 pstack opening-a-pr 规范                                             | [`.github/workflows/pr-format.yml`](.github/workflows/pr-format.yml) + [`.github/scripts/check-pr-format.mjs`](.github/scripts/check-pr-format.mjs) |
+| `README.md` 终端用户边界、总览预算、去机械复读、通俗用语、标题层级、链接与真实命令校验 | 架构拆分（[`docs/development.md`](docs/development.md)）+ `pnpm check:docs` + CI（`blocking-ci.yml`、`postmerge-ci.yml`）                           |
+| 静态 CDN 地址与动态远程模块加载统一经由 `@115master/shared/cdn`                        | ESLint `115master/cdn-guards`                                                                                                                       |
+| 跨包深路径导入、导出契约、包零依赖与单测虚拟时钟边界                                   | ESLint + `pnpm test:scripts`                                                                                                                        |
+| 包管理器固定使用 `pnpm`                                                                | `package.json` `preinstall`（`only-allow pnpm`）                                                                                                    |
+| `README.md` 语义与总览取舍、外部应用前提与平台、凭据脱敏与 `pnpm changeset` 归属       | 仅人工/Agent 判断（见下方）                                                                                                                         |
 
 ## 人工与 Agent 判断规则
 
