@@ -8,7 +8,7 @@ import {
   DOUBAN_REXXAR_ORIGIN,
   DOUBAN_WEB_ORIGIN,
 } from '../../registry/index.ts'
-import { isYearCompatible, scoreTitleMatch, toProviderHttpError } from '../matching.ts'
+import { hasSufficientTitleEvidence, isYearCompatible, scoreTitleMatch, toProviderHttpError } from '../matching.ts'
 import { filterTrustedImageOriginUrl, parsePremiered, parseRuntime } from '../shared.ts'
 
 const suggestItemSchema = z.object({
@@ -150,7 +150,7 @@ function pickBestSuggest(
       continue
 
     let score = scoreTitleMatch([item.title, item.sub_title], queryTitles)
-    if (score === 0)
+    if (!hasSufficientTitleEvidence(score, query))
       continue
 
     const isEpisodeItem = Boolean(item.episode?.trim())
@@ -205,7 +205,7 @@ function pickBestRexxarCandidate(
       continue
 
     let score = scoreTitleMatch([item.title], queryTitles)
-    if (score === 0)
+    if (!hasSufficientTitleEvidence(score, query))
       continue
 
     if (expectTv && item.rexxarType === 'tv')

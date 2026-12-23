@@ -7,7 +7,7 @@ import {
   BANGUMI_IMAGE_ORIGIN,
   BANGUMI_WEB_ORIGIN,
 } from '../../registry/index.ts'
-import { isYearCompatible, scoreTitleMatch, toProviderHttpError } from '../matching.ts'
+import { hasSufficientTitleEvidence, isYearCompatible, scoreTitleMatch, toProviderHttpError } from '../matching.ts'
 import { filterTrustedImageOriginUrl } from '../shared.ts'
 
 export const DEFAULT_BANGUMI_USER_AGENT = 'MovieSourceScraper/1.0'
@@ -54,7 +54,7 @@ function pickBestSubject(
       continue
 
     let score = scoreTitleMatch([item.name_cn, item.name], queryTitles)
-    if (score === 0)
+    if (!hasSufficientTitleEvidence(score, query))
       continue
 
     if (query.category === 'anime' && item.type === 2)

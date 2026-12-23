@@ -1,4 +1,5 @@
 import type { MovieSourceId } from '../model/types.ts'
+import type { MediaLookupQuery } from './types.ts'
 import { ScraperError } from '../model/errors.ts'
 import { getMemberFlowPolicy } from '../orchestrator/flowPolicy.ts'
 import { parseRetryAfter } from '../service/failure.ts'
@@ -105,6 +106,147 @@ export function scoreTitleMatch(
   if (best > 0 && sequelMismatch)
     best = Math.max(0, best - 30)
   return best
+}
+
+/** 常见通用剪辑/片段/花絮词，不携带可唯一识别影片的信息 */
+const GENERIC_CJK_TITLE_TERMS = [
+  '导演剪辑版',
+  '剪辑版',
+  '剪辑',
+  '剪接',
+  '混剪',
+  '片段',
+  '片断',
+  '花絮',
+  '合集',
+  '集锦',
+  '精选',
+  '精彩',
+  '幕后',
+  '预告片',
+  '预告',
+  '片花',
+  '抢先看',
+  '名场面',
+  '高能',
+  '录屏',
+  '录像',
+  '录影',
+  '视频',
+  '短片',
+  '电影',
+  '影视',
+  '电视剧',
+  '完整版',
+  '未删减',
+  '无删减',
+  '加长版',
+  '番外',
+  '特辑',
+] as const
+
+const GENERIC_CJK_TITLE_PATTERN = new RegExp(GENERIC_CJK_TITLE_TERMS.join('|'), 'gu')
+
+const GENERIC_LATIN_TITLE_TERMS = new Set([
+  'clip',
+  'clips',
+  'compilation',
+  'compilations',
+  'cut',
+  'cuts',
+  'edit',
+  'edited',
+  'edits',
+  'excerpt',
+  'excerpts',
+  'featurette',
+  'featurettes',
+  'film',
+  'films',
+  'footage',
+  'highlight',
+  'highlights',
+  'montage',
+  'movie',
+  'movies',
+  'preview',
+  'previews',
+  'promo',
+  'promos',
+  'reel',
+  'reels',
+  'scene',
+  'scenes',
+  'sequence',
+  'sequences',
+  'short',
+  'shorts',
+  'snippet',
+  'snippets',
+  'teaser',
+  'teasers',
+  'trailer',
+  'trailers',
+  'video',
+  'videos',
+])
+
+const TITLE_GLUE_TERMS = new Set([
+  '4k',
+  'a',
+  'an',
+  'and',
+  'best',
+  'full',
+  'hd',
+  'new',
+  'of',
+  'official',
+  'or',
+  'the',
+  'top',
+])
+
+/** 判断片名是否仅为通用媒体词、剪辑词、连接词或单字（无法据此唯一锁定影片）。 */
+export function isLowInformationTitle(title: string | null | undefined): boolean {
+  const trimmed = title?.trim()
+  if (!trimmed)
+    return true
+  const normalized = toSimplifiedChars(trimmed.normalize('NFKC')).toLowerCase().replace(/[\p{P}\p{S}\d]+/gu, ' ')
+  let residual = ''
+  for (const token of normalized.split(/\s+/)) {
+    if (!token)
+      continue
+    const stripped = token.replace(GENERIC_CJK_TITLE_PATTERN, '')
+    if (!stripped || GENERIC_LATIN_TITLE_TERMS.has(stripped) || TITLE_GLUE_TERMS.has(stripped))
+      continue
+    residual += stripped
+  }
+  return [...residual].length <= 1
+}
+
+export type TitleEvidenceQuery = Pick<MediaLookupQuery, 'title' | 'altTitle' | 'explicitIds'>
+
+/** 低信息量/泛化片名要求的候选标题证据分：必须精确命中归一化片名，不能依赖排名兜底或模糊包含。 */
+export const LOW_INFORMATION_TITLE_MIN_SCORE = 100
+
+/** 查询是否缺少可区分影片的片名信息（所有查询标题均为通用/单字且无显式外部 ID）。 */
+export function isLowInformationQuery(query: TitleEvidenceQuery): boolean {
+  if (query.explicitIds && (query.explicitIds.imdb || query.explicitIds.tmdb || query.explicitIds.douban))
+    return false
+  const titles = [query.title, query.altTitle]
+    .map(title => title?.trim())
+    .filter((title): title is string => Boolean(title))
+  if (!titles.length)
+    return true
+  return titles.every(title => isLowInformationTitle(title))
+}
+
+/** 检查候选标题分是否达到采纳门槛：非低信息量查询允许常规零分兜底，低信息量查询必须精确命中。 */
+export function hasSufficientTitleEvidence(titleScore: number, query: TitleEvidenceQuery): boolean {
+  if (titleScore <= 0)
+    return false
+  return !isLowInformationQuery(query) || titleScore >= LOW_INFORMATION_TITLE_MIN_SCORE
 }
 
 /** 去除简介中的轻量 HTML 标签与实体。 */
