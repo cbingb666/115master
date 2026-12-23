@@ -95,4 +95,16 @@ describe('devConfig', () => {
       strictPort: true,
     })
   })
+
+  it('honors an explicit dev script name override across branches', () => {
+    expect(devConfig('5247', '115M-live').userscript.name).toBe('115M-live')
+
+    vi.stubEnv('MONKEY_DEV_NAME', '115M-live')
+    try {
+      expect(devConfig('5247').userscript.name).toBe('115M-live')
+    }
+    finally {
+      vi.unstubAllEnvs()
+    }
+  })
 })
