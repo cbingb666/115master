@@ -19,6 +19,7 @@ import type { MediaLookupQuery, ProviderLookupQuery } from '../providers/types.t
 import type { ScrapableMediaCategory } from '../registry/index.ts'
 import type { MovieSourceClientConfigMap, MovieSourceClientFactory, MovieSourceClientMap } from './clientFactory.ts'
 import type { MovieSourceConfigPort, MovieSourceConfigSnapshot, MovieTransportFactory } from './config.ts'
+import { identifyMedia } from '@115master/movie-code'
 import { lookupMovieCacheEntry } from '../cache/middleware.ts'
 import { isScraperError } from '../model/errors.ts'
 import { decodeNfoDocument } from '../nfo/index.ts'
@@ -242,16 +243,61 @@ function buildMediaQuery(category: ScrapableMediaCategory, identity: MediaIdenti
   if (category === 'jav_code')
     return undefined
   const parsed = identity.parsed
-  if (!parsed.title && !parsed.explicitIds)
+  const title = parsed.title ?? parsed.altTitle
+  if (!title && !parsed.explicitIds)
     return undefined
+  const altTitle = parsed.title ? parsed.altTitle : undefined
   return {
     category,
-    title: parsed.title ?? '',
-    ...(parsed.altTitle ? { altTitle: parsed.altTitle } : {}),
+    title: title ?? '',
+    ...(altTitle ? { altTitle } : {}),
     ...(parsed.year !== undefined ? { year: parsed.year } : {}),
     ...(parsed.season !== undefined ? { season: parsed.season } : {}),
     ...(parsed.episode !== undefined ? { episode: parsed.episode } : {}),
     ...(parsed.explicitIds ? { explicitIds: parsed.explicitIds } : {}),
+  }
+}
+
+/** 调用方只提供父目录上下文时，按同一文件名补算年份/季号/标题，保留原始身份中的番号与覆盖字段。 */
+function resolveContextualIdentity(input: ScrapeInput): MediaIdentity {
+  const parentDirs = input.parentDirNames?.filter(dir => dir.trim()) ?? []
+  if (!parentDirs.length)
+    return input.identity
+  const base = input.identity.parsed
+  const needsContext = base.category === 'unknown' || !base.title || base.year === undefined || base.season === undefined
+  if (!needsContext)
+    return input.identity
+  const contextual = identifyMedia({
+    filename: input.fileName,
+    parentDirName: parentDirs[0],
+    parentDirNames: parentDirs,
+    duration: input.durationSec,
+    nfoTmdbIds: base.explicitIds?.tmdb ? [base.explicitIds.tmdb] : [],
+  })
+  const contextualParsed = contextual.parsed
+  if (!contextualParsed.title && !contextualParsed.explicitIds)
+    return input.identity
+  const parsed = base.category === 'unknown' || !base.title
+    ? {
+        ...contextualParsed,
+        ...(base.explicitIds ? { explicitIds: base.explicitIds } : {}),
+      }
+    : {
+        ...base,
+        title: base.title,
+        altTitle: base.altTitle ?? contextualParsed.altTitle,
+        year: base.year ?? contextualParsed.year,
+        season: contextualParsed.season ?? base.season,
+        episode: base.episode ?? contextualParsed.episode,
+        explicitIds: base.explicitIds ?? contextualParsed.explicitIds,
+      }
+  return {
+    ...input.identity,
+    code: input.identity.code ?? contextual.code,
+    isEpisodic: input.identity.isEpisodic || contextual.isEpisodic,
+    tmdb: input.identity.tmdb ?? contextual.tmdb,
+    tmdbIds: input.identity.tmdbIds.length ? input.identity.tmdbIds : contextual.tmdbIds,
+    parsed,
   }
 }
 
@@ -569,8 +615,9 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     }
 
     const enabledSet = new Set<MovieSourceId>(policy.enabledSources)
-    const category = resolveEffectiveCategory(input.identity)
-    const explicitTmdbOnly = !category && Boolean(input.identity.tmdb && enabledSet.has('TMDB'))
+    const effectiveInput: ScrapeInput = { ...input, identity: resolveContextualIdentity(input) }
+    const category = resolveEffectiveCategory(effectiveInput.identity)
+    const explicitTmdbOnly = !category && Boolean(effectiveInput.identity.tmdb && enabledSet.has('TMDB'))
     if (!category && !explicitTmdbOnly) {
       return {
         status: 'unmatched',
@@ -591,7 +638,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     }
 
     const snapshot = options.config.getSnapshot()
-    const mediaQuery = category ? buildMediaQuery(category, input.identity) : undefined
+    const mediaQuery = category ? buildMediaQuery(category, effectiveInput.identity) : undefined
 
     let cachedOshashPromise: Promise<string | null> | undefined
     const loadOshash = (activeSignal: AbortSignal): Promise<string | null> => {
@@ -606,9 +653,9 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
 
     const candidates: HedgedCandidate<MovieSourceResult>[] = []
     for (const id of orderedIds) {
-      if (shouldSkipSourceForTitle(id, input.identity.parsed.title, input.identity.parsed.altTitle))
+      if (shouldSkipSourceForTitle(id, effectiveInput.identity.parsed.title, effectiveInput.identity.parsed.altTitle))
         continue
-      const candidate = createCandidate(id, snapshot, input, mediaQuery, loadOshash)
+      const candidate = createCandidate(id, snapshot, effectiveInput, mediaQuery, loadOshash)
       if (candidate)
         candidates.push(candidate)
     }
@@ -624,7 +671,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     const candidateIds = candidates.map(candidate => candidate.id)
     const canDedupe = !input.computeOshash
     const dedupeKey = canDedupe && category
-      ? buildDedupeQueryKey(policy.version, category, candidateIds, input.identity)
+      ? buildDedupeQueryKey(policy.version, category, candidateIds, effectiveInput.identity)
       : undefined
 
     if (dedupeKey) {
