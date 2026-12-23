@@ -49,7 +49,7 @@ pnpm dev
 ### 脚本、文档与配置目录
 
 - `scripts/`：仓库级开发与校验脚本，包括变更文件检查（[`scripts/lint-changed.mjs`](../scripts/lint-changed.mjs)）、文档边界校验（[`scripts/check-docs.mjs`](../scripts/check-docs.mjs)）和外部源调试命令。
-- `.github/scripts/`：CI 变更分流、导出边界检查、单测时钟边界检查、PR 正文校验与发版脚本，以及配套的 `node --test` 单测。
+- `.github/scripts/`：CI 变更分流、导出边界检查、单测时钟边界检查与发版脚本，以及配套的 `node --test` 单测。
 - `docs/`：文档目录，按主题分为 `docs/development/`（专题开发指南）与 `docs/integrations/`（对外集成接口）。
 - 仓库架构概览也可查阅 [DeepWiki 上的 115Master 仓库文档](https://deepwiki.com/cbingb666/115master)。
 
@@ -102,8 +102,7 @@ pnpm --filter @115master/monkey verify:cdn
 
 ## 贡献流程与版本发布
 
-- **代码提交、Changesets 与 PR 规范**：完整的环境说明、`libmedia` 内核升级步骤、Changesets 版本记录、PR 模板填写、证据逐图批注与 PR 测试包下载方式见[贡献指南](../CONTRIBUTING.md)。
-- **PR 正文提交前校验**：填写 `.audit/pr.md` 后，使用 `node .github/scripts/check-pr-body.mjs .audit/pr.md` 校验格式与批注。
+- **代码提交、Changesets 与 PR 规范**：完整的环境说明、`libmedia` 内核升级步骤、Changesets 版本记录与 PR 测试包下载方式见[贡献指南](../CONTRIBUTING.md)。
 - **版本发布日志**：用户向 Release 正文与维护向 `CHANGELOG.md` 的双轨发布流程见[双发布日志设计](development/release-notes.md)。
 - **发布工作流**：用户脚本由 [Release 工作流](../.github/workflows/release.yml) 发布，`@115master/mcp` 由独立的 [Release MCP 工作流](../.github/workflows/release-mcp.yml) 发布至 npm。`pnpm changeset` 仅由开发者或维护者按需执行。
 

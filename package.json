@@ -62,8 +62,6 @@
     "@playwright/cli": "^0.1.27",
     "eslint": "^9.39.2",
     "lint-staged": "^15.5.2",
-    "mdast-util-from-markdown": "2.0.2",
-    "mdast-util-to-string": "4.0.0",
     "oxlint": "^1.98.0",
     "simple-git-hooks": "^2.13.1",
     "turbo": "^2.11.13",
