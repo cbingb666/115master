@@ -12,6 +12,7 @@ import {
   isSeasonCompatible,
   isYearCompatibleForQuery,
   resolveQuerySeason,
+  scoreCjkLocalizedTitleMatch,
   scoreTitleMatch,
   seasonMatchBonus,
   toProviderHttpError,
@@ -52,6 +53,20 @@ export interface BangumiClientOptions {
   userAgent?: string
 }
 
+const BANGUMI_FUZZY_TYPES: Readonly<Record<MediaLookupQuery['category'], readonly number[]>> = {
+  movie: [2],
+  tv_episode: [6],
+  anime: [2],
+}
+
+function isFuzzyTypeCompatible(category: MediaLookupQuery['category'], type: number | undefined): boolean {
+  return type !== undefined && BANGUMI_FUZZY_TYPES[category].includes(type)
+}
+
+function hasKnownReleaseYear(date: string | null | undefined): boolean {
+  return Boolean(date && /^(?:19|20)\d{2}(?=$|-)/.test(date.trim()))
+}
+
 function pickBestSubject(
   items: readonly z.infer<typeof subjectSchema>[],
   query: MediaLookupQuery,
@@ -70,7 +85,13 @@ function pickBestSubject(
         continue
     }
 
-    const score = scoreTitleMatch([item.name_cn, item.name], queryTitles)
+    const strictScore = scoreTitleMatch([item.name_cn, item.name], queryTitles)
+    const fuzzyScore = strictScore === 0
+      && hasKnownReleaseYear(item.date)
+      && isFuzzyTypeCompatible(query.category, item.type)
+      ? scoreCjkLocalizedTitleMatch([item.name_cn, item.name], queryTitles)
+      : 0
+    const score = strictScore > 0 ? strictScore : fuzzyScore
     if (!hasSufficientCandidateEvidence(score, query, item.date))
       continue
 
