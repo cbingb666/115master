@@ -108,6 +108,26 @@ Fork 仓库并在新分支上完成开发。新增功能或修复问题时，由
 
 创建 PR 时用简体中文写清变更内容、验证情况和影响范围，提交后关注 CI 检查与评审反馈。
 
+### 标题与正文格式
+
+PR 标题使用 Conventional Commits 格式 `type(scope): subject`：`scope` 可选，`type` 使用 `feat`、`fix`、`docs`、`refactor`、`test`、`chore`、`perf`、`build`、`ci`、`style` 或 `revert`；`subject` 非空、简短、使用祈使语气且末尾不加句号。
+
+PR 正文按 [`.github/pull_request_template.md`](.github/pull_request_template.md) 使用以下二级标题并保持顺序，不要用加粗段落代替二级标题：
+
+- `## Why`（必填）：问题与做法，1–3 句话。
+- `## What changed`（必填）：改动内容，1–3 条短列表。
+- `## Scope`（必填）：覆盖范围与明确不包含的事项。
+- `## Tradeoffs`（可选）：真实取舍或被否决的替代方案，没有时删除本节。
+- `## Blast Radius`（必填）：影响范围以及安全或风险说明，1–2 句话。
+- `## Verification`（必填）：1–3 条非空列表项，写明实际运行的验证路径与结果。
+
+CI 的 [PR Format](.github/workflows/pr-format.yml) 工作流会校验标题和正文，草稿 PR 与机器人 PR 跳过。提交前可在本地运行：
+
+```bash
+node .github/scripts/check-pr-format.mjs --event path/to/event.json
+node .github/scripts/check-pr-format.mjs --title "chore(pr): 示例标题" --body-file pr-body.md
+```
+
 ### 下载 PR 测试包
 
 创建或更新 PR 后，若改动影响 `@115master/monkey`（或其上游 workspace 依赖、构建配置），独立工作流 **PR Preview** 会直接复用主干构建缓存，注入 `PR_BUILD_NUMBER`、`PR_BUILD_RUN_NUMBER`、`PR_BUILD_SHA`、`PR_BUILD_BASE_VERSION` 环境变量构建测试包并上传完整测试包 ZIP（保留时长遵循仓库 Actions 默认配置，到期自动删除），无需等待全仓构建或单测结束。
