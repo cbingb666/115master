@@ -1,3 +1,4 @@
+import type { LiveInitCdpSession, LiveInitContext, LiveInitPage, LiveInitWorker } from './liveInit.ts'
 import type { GuardableContext, GuardableRoute } from './writeGuard.ts'
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -6,6 +7,12 @@ import { join } from 'node:path'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { MASTER_115_COOKIE_ENV, MASTER_115_COOKIE_FILE_ENV } from './cookieEnv.ts'
 import { buildPlaywrightCliConfig, resolveDebugPaths, sanitizeChildEnv } from './debugSetup.ts'
+import {
+  closeStrayWelcomeTabs,
+  grantLoopbackNetworkPermissions,
+  LOOPBACK_PERMISSION_ORIGINS,
+  waitForExtensionUserScripts,
+} from './liveInit.ts'
 import { checkWriteGuard, installWriteGuard, MASTER_115_ALLOW_WRITES_ENV } from './writeGuard.ts'
 
 const require = createRequire(import.meta.url)
@@ -46,7 +53,7 @@ describe('checkWriteGuard', () => {
   })
 })
 
-describe('installWriteGuard & initLiveCookies.cjs', () => {
+describe('installWriteGuard, liveInit & initLiveCookies.cjs', () => {
   it('installs route handler once per context and blocks mutating requests with HTTP 403', async () => {
     let registeredHandler: ((route: GuardableRoute) => Promise<void>) | undefined
     const routeSpy = vi.fn(async (_pattern: RegExp, handler: (route: GuardableRoute) => Promise<void>) => {
@@ -76,7 +83,103 @@ describe('installWriteGuard & initLiveCookies.cjs', () => {
     expect(cont).toHaveBeenCalledTimes(1)
   })
 
-  it('initLiveCookies.cjs refreshes cookies on every tab while installing write-guard only once', async () => {
+  it('grants loopback-network permission once per context via browser CDP and keeps session alive until context close', async () => {
+    const send = vi.fn(async () => ({}))
+    const detach = vi.fn(async () => {})
+    const cdp: LiveInitCdpSession = { send, detach }
+    const newBrowserCDPSession = vi.fn(async () => cdp)
+    let onClose: (() => void) | undefined
+    const context = {
+      browser: () => ({ newBrowserCDPSession }),
+      once: (_event: 'close', listener: () => void) => {
+        onClose = listener
+      },
+    }
+    const page: LiveInitPage = { context: () => context as unknown as LiveInitContext }
+
+    expect(await grantLoopbackNetworkPermissions(context, page)).toBe(true)
+    expect(await grantLoopbackNetworkPermissions(context, page)).toBe(true)
+
+    expect(newBrowserCDPSession).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledTimes(LOOPBACK_PERMISSION_ORIGINS.length)
+    for (const origin of LOOPBACK_PERMISSION_ORIGINS) {
+      expect(send).toHaveBeenCalledWith('Browser.setPermission', {
+        origin,
+        permission: { name: 'loopback-network' },
+        setting: 'granted',
+      })
+    }
+    expect(detach).not.toHaveBeenCalled()
+    onClose?.()
+    expect(detach).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits once per context for MV3 extension service worker and chrome.userScripts.getScripts() >= 1', async () => {
+    let calls = 0
+    const worker: LiveInitWorker = {
+      url: () => 'chrome-extension://abcdefghijklmnop/background.js',
+      evaluate: vi.fn(async () => {
+        calls++
+        return calls >= 2 ? 1 : 0
+      }) as LiveInitWorker['evaluate'],
+    }
+    let workerStarted = false
+    const waitForEvent = vi.fn(async () => {
+      workerStarted = true
+      return worker
+    })
+    const context = {
+      serviceWorkers: () => (workerStarted ? [worker] : []),
+      waitForEvent,
+    }
+
+    expect(await waitForExtensionUserScripts(context, { timeoutMs: 2_000, pollIntervalMs: 10 })).toBe(true)
+    expect(await waitForExtensionUserScripts(context, { timeoutMs: 2_000, pollIntervalMs: 10 })).toBe(true)
+    expect(waitForEvent).toHaveBeenCalledTimes(1)
+    expect(worker.evaluate).toHaveBeenCalledTimes(2)
+  })
+
+  it('resolves false gracefully when no MV3 userScripts register before timeout', async () => {
+    const worker: LiveInitWorker = {
+      url: () => 'chrome-extension://emptyext/sw.js',
+      evaluate: vi.fn(async () => 0) as LiveInitWorker['evaluate'],
+    }
+    const context = {
+      serviceWorkers: () => [worker],
+    }
+
+    expect(await waitForExtensionUserScripts(context, { timeoutMs: 30, pollIntervalMs: 10 })).toBe(false)
+  })
+
+  it('closes stray ScriptCat welcome tabs without closing active or unrelated pages', async () => {
+    const welcomeClose = vi.fn(async () => {})
+    const activeClose = vi.fn(async () => {})
+    const driveClose = vi.fn(async () => {})
+
+    const welcomeTab = {
+      url: () => 'https://docs.scriptcat.org/docs/use/install_comple/',
+      isClosed: () => false,
+      close: welcomeClose,
+    }
+    const activeTab = {
+      url: () => 'https://docs.scriptcat.org/docs/use/install_comple/',
+      isClosed: () => false,
+      close: activeClose,
+    }
+    const driveTab = {
+      url: () => 'https://115.com/web/lixian/master/#/drive',
+      isClosed: () => false,
+      close: driveClose,
+    }
+
+    const closedCount = await closeStrayWelcomeTabs({ pages: () => [welcomeTab, activeTab, driveTab] }, activeTab)
+    expect(closedCount).toBe(1)
+    expect(welcomeClose).toHaveBeenCalledTimes(1)
+    expect(activeClose).not.toHaveBeenCalled()
+    expect(driveClose).not.toHaveBeenCalled()
+  })
+
+  it('initLiveCookies.cjs refreshes cookies on every tab while running context-level init only once', async () => {
     const dir = await makeTempDir()
     const envFile = join(dir, 'dummy.env')
     await writeFile(envFile, 'MASTER_115_COOKIE="UID=tab-uid; CID=tab-cid; SEID=tab-seid; KID=tab-kid"\n', { mode: 0o600 })
@@ -98,17 +201,45 @@ describe('installWriteGuard & initLiveCookies.cjs', () => {
     })
 
     const { default: initLiveCookies } = require('./initLiveCookies.cjs') as {
-      default: (arg: { page: { context: () => unknown } }) => Promise<void>
+      default: (arg: { page: LiveInitPage }) => Promise<void>
     }
 
     const addCookies = vi.fn(async () => {})
     const route = vi.fn(async () => {})
-    const sharedContext = { addCookies, route }
+    const send = vi.fn(async () => ({}))
+    const detach = vi.fn(async () => {})
+    const newCDPSession = vi.fn(async () => ({ send, detach }))
+    const evaluate = vi.fn(async () => 1)
+    const worker: LiveInitWorker = {
+      url: () => 'chrome-extension://ext-id/sw.js',
+      evaluate: evaluate as LiveInitWorker['evaluate'],
+    }
+    const welcomeClose = vi.fn(async () => {})
+    let welcomeClosed = false
+    const welcomeTab = {
+      url: () => 'https://docs.scriptcat.org/zh-CN/docs/use/install_comple',
+      isClosed: () => welcomeClosed,
+      close: async () => {
+        welcomeClosed = true
+        await welcomeClose()
+      },
+    }
+
+    const sharedContext: LiveInitContext = {
+      addCookies,
+      route,
+      newCDPSession,
+      serviceWorkers: () => [worker],
+      pages: () => [welcomeTab],
+    }
 
     await initLiveCookies({ page: { context: () => sharedContext } })
     await initLiveCookies({ page: { context: () => sharedContext } })
 
     expect(route).toHaveBeenCalledTimes(1)
+    expect(newCDPSession).toHaveBeenCalledTimes(1)
+    expect(evaluate).toHaveBeenCalledTimes(1)
+    expect(welcomeClose).toHaveBeenCalledTimes(1)
     expect(addCookies).toHaveBeenCalledTimes(2)
     expect(addCookies).toHaveBeenLastCalledWith([
       { name: 'UID', value: 'tab-uid', domain: '.115.com', path: '/', secure: true, httpOnly: true, sameSite: 'Lax' },
@@ -128,13 +259,13 @@ describe('debugSetup helpers', () => {
       browser: {
         browserName: 'chromium',
         isolated: false,
-        userDataDir: '/tmp/live-debug-fixture/profile',
+        userDataDir: '/tmp/live-debug-fixture/managers/scriptcat/profile',
         launchOptions: {
           channel: 'chromium',
           headless: true,
           args: [
-            '--disable-extensions-except=/tmp/live-debug-fixture/scriptcat-1.5.2',
-            '--load-extension=/tmp/live-debug-fixture/scriptcat-1.5.2',
+            '--disable-extensions-except=/tmp/live-debug-fixture/managers/scriptcat/extension',
+            '--load-extension=/tmp/live-debug-fixture/managers/scriptcat/extension',
           ],
         },
         initPage: [paths.initPagePath],

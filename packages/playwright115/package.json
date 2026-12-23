@@ -7,6 +7,7 @@
     "node": ">=22.19.0"
   },
   "scripts": {
+    "debug": "node src/debugCli.ts",
     "debug:cookie": "node src/cookieSetup.ts",
     "debug:setup": "node src/debugSetup.ts",
     "type-check": "tsc --noEmit",
@@ -17,6 +18,7 @@
   "dependencies": {
     "@115master/node-runtime": "workspace:*",
     "@115master/shared": "workspace:*",
+    "@playwright/cli": "^0.1.27",
     "fflate": "0.8.2",
     "playwright": "^1.57.0",
     "tough-cookie": "^6.0.0"
