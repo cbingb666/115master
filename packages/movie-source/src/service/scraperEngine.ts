@@ -648,6 +648,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
         signal: runSignal,
         hardDeadlineMs,
         hedgeDelayMs,
+        readyDispatch: {},
         priority,
         rateLimiter,
         circuitBreaker,

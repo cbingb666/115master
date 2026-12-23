@@ -1783,4 +1783,189 @@ describe('@115master/media-library v2 engine & scheduler', () => {
 
     library.dispose()
   })
+
+  it('runs distinct movie keys concurrently instead of serializing behind the primary lookup source', async () => {
+    const srcId = createSourceId('local', 'parallel-movies')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(5_000_000)
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('m1', 'MovieAlpha.2024.mkv'),
+      makeVideoInput('m2', 'MovieBeta.2024.mkv'),
+      makeVideoInput('m3', 'MovieGamma.2024.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    let active = 0
+    let maxActive = 0
+    const pending: Array<() => void> = []
+    const scraper = createStubScraper(async ({ input }) => {
+      active += 1
+      maxActive = Math.max(maxActive, active)
+      try {
+        await new Promise<void>((resolve) => {
+          pending.push(resolve)
+        })
+        return {
+          status: 'matched',
+          result: makeResult(input.identity.parsed.title ?? input.fileName, { tmdbId: input.fileName.length.toString() }),
+          matchedSource: 'IMDb',
+          elapsedMs: 30,
+        }
+      }
+      finally {
+        active -= 1
+      }
+    })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 10,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(30)
+
+    // 豆瓣为主源但声明 queueOverflow：调度器不再把所有电影/剧集键串行在 1 个并发上
+    expect(maxActive).toBe(3)
+    for (const resolve of pending.splice(0))
+      resolve()
+    await clock.advance(50)
+
+    expect((await libStore.getBinding(createFileUid(srcId, 'm1')))?.status).toBe('matched')
+    expect((await libStore.getBinding(createFileUid(srcId, 'm2')))?.status).toBe('matched')
+    expect((await libStore.getBinding(createFileUid(srcId, 'm3')))?.status).toBe('matched')
+    library.dispose()
+  })
+
+  it('caps non-overflow primary categories at their source concurrency so slow-paced sources do not pile up', async () => {
+    const srcId = createSourceId('local', 'jav-category-cap')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(6_000_000)
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('j1', 'SSIS-001.mp4'),
+      makeVideoInput('j2', 'SSIS-002.mp4'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    let calls = 0
+    let active = 0
+    let maxActive = 0
+    const pending: Array<() => void> = []
+    const scraper = createStubScraper(async ({ input }) => {
+      calls += 1
+      active += 1
+      maxActive = Math.max(maxActive, active)
+      try {
+        await new Promise<void>((resolve) => {
+          pending.push(resolve)
+        })
+        const code = input.fileName.includes('SSIS-001') ? 'SSIS-001' : 'SSIS-002'
+        return {
+          status: 'matched',
+          result: makeResult(code, { javCode: code }),
+          matchedSource: 'JavDB',
+          elapsedMs: 20,
+        }
+      }
+      finally {
+        active -= 1
+      }
+    })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 10,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(30)
+
+    // JavDB 单并发且无 queueOverflow：同分类同时只放 1 个任务进入，其余留在调度队列等待
+    expect(calls).toBe(1)
+    expect(maxActive).toBe(1)
+    pending.splice(0).forEach(resolve => resolve())
+    await clock.advance(50)
+    expect(calls).toBe(2)
+    expect(maxActive).toBe(1)
+    pending.splice(0).forEach(resolve => resolve())
+    await clock.advance(50)
+    expect((await libStore.getBinding(createFileUid(srcId, 'j1')))?.status).toBe('matched')
+    expect((await libStore.getBinding(createFileUid(srcId, 'j2')))?.status).toBe('matched')
+    library.dispose()
+  })
+
+  it('defers duplicate dedupe-key files so they do not occupy background slots while the leader lookup runs', async () => {
+    const srcId = createSourceId('local', 'dedupe-slot-sharing')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(7_000_000)
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('tv1', 'Same.Show.S01E01.2020.mkv'),
+      makeVideoInput('tv2', 'Same.Show.S01E02.2020.mkv'),
+      makeVideoInput('m1', 'Other.Movie.2020.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    const startedCategories: string[] = []
+    const pending: Array<() => void> = []
+    const scraper = createStubScraper(async ({ input }) => {
+      startedCategories.push(input.identity.parsed.category)
+      await new Promise<void>((resolve) => {
+        pending.push(resolve)
+      })
+      return {
+        status: 'matched',
+        result: makeResult(input.identity.parsed.title ?? input.fileName, { tmdbId: '12345' }),
+        matchedSource: 'IMDb',
+        elapsedMs: 25,
+      }
+    })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 10,
+      maxBackgroundConcurrency: 2,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(30)
+
+    // 两个槽位分别给 tv 领头者与另一部电影，而不是被同一 dedupe key 的 E02 占满
+    expect(pending).toHaveLength(2)
+    expect(startedCategories.sort()).toEqual(['movie', 'tv_episode'])
+
+    for (const resolve of pending.splice(0))
+      resolve()
+    await clock.advance(80)
+
+    // E02 由本地 record 命中结算（0 次在线刮削）
+    expect(startedCategories.filter(category => category === 'tv_episode')).toHaveLength(1)
+    expect((await libStore.getBinding(createFileUid(srcId, 'tv1')))?.status).toBe('matched')
+    expect((await libStore.getBinding(createFileUid(srcId, 'tv2')))?.status).toBe('matched')
+    expect((await libStore.getBinding(createFileUid(srcId, 'm1')))?.status).toBe('matched')
+    library.dispose()
+  })
 })

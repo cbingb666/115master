@@ -36,7 +36,7 @@ import {
 import { cloneBinding, createAbortError, extractPathParentNames, isSameContentHash } from './utils.ts'
 
 export const DEFAULT_BACKGROUND_TICK_DELAY_MS = 50
-export const DEFAULT_MAX_BACKGROUND_CONCURRENCY = 4
+export const DEFAULT_MAX_BACKGROUND_CONCURRENCY = 8
 export const DEFAULT_FOREGROUND_TIMEOUT_MS = 5000
 const MIN_COOLDOWN_SLEEP_MS = 1000
 const MAX_COOLDOWN_SLEEP_MS = 10 * 60_000
@@ -57,6 +57,8 @@ interface ActiveBackgroundTask {
   controller: AbortController
   category?: ScrapableMediaCategory
   primarySource?: MovieSourceId
+  /** 同剧多集 / 同片多版本去重键，用于避免重复文件占满并发槽 */
+  dedupeKey?: string
 }
 
 interface SharedDedupeRun {
@@ -96,7 +98,11 @@ export interface MediaScrapeScheduler {
   enqueueBackground: (
     fileUids: readonly FileUid[],
     priority: Extract<ScrapePriority, 2 | 3>,
-    options?: { notBeforeMs?: number, categories?: ReadonlyMap<FileUid, ScrapableMediaCategory> },
+    options?: {
+      notBeforeMs?: number
+      categories?: ReadonlyMap<FileUid, ScrapableMediaCategory>
+      dedupeKeys?: ReadonlyMap<FileUid, string>
+    },
   ) => void
   removeFromBackground: (fileUids: readonly FileUid[]) => void
   loadPendingFromStore: () => Promise<number>
@@ -244,6 +250,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
 
   const bgQueue = new Map<FileUid, BackgroundQueueItem>()
   const categoryByUid = new Map<FileUid, MediaCategory>()
+  const dedupeKeyByUid = new Map<FileUid, string>()
   const categoryCooldownUntil = new Map<ScrapableMediaCategory, number>()
   const categoryCooldownStreak = new Map<ScrapableMediaCategory, number>()
   const activeBgTasks = new Map<FileUid, ActiveBackgroundTask>()
@@ -278,20 +285,41 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     return map
   }
 
-  function getActiveCountForSource(sourceId: MovieSourceId): number {
-    let count = activeFgSources.get(sourceId) ?? 0
+  function isDedupeKeyActive(dedupeKey: string): boolean {
     for (const task of activeBgTasks.values()) {
-      if (task.primarySource === sourceId)
+      if (task.dedupeKey === dedupeKey)
+        return true
+    }
+    return false
+  }
+
+  function getActiveCategoryCount(category: ScrapableMediaCategory): number {
+    let count = 0
+    for (const task of activeBgTasks.values()) {
+      const taskCategory = task.category ?? categoryByUid.get(task.item.fileUid)
+      if (taskCategory === category)
         count += 1
     }
     return count
   }
 
-  function getSourceBgLimit(sourceId: MovieSourceId): number {
-    const flowPolicy = getMemberFlowPolicy(sourceId)
-    if (flowPolicy.concurrency.foregroundReserve !== undefined && flowPolicy.concurrency.foregroundReserve > 0)
-      return Math.max(1, flowPolicy.concurrency.max - flowPolicy.concurrency.foregroundReserve)
-    return Math.max(1, flowPolicy.concurrency.max)
+  /**
+   * 分类后台准入上限：
+   * - 主源声明了 queueOverflow（如 Douban）时不限制，让引擎把排队较久的键导向后续可用源；
+   * - 否则限制为「主源后台并发上限」，避免同分类任务在慢节拍源上堆积成队列超时，同时保持源级并发语义
+   *   （例如 JavDB 单并发时，仅 1 个同分类任务处于执行/排队中，其余留在调度队列）。
+   */
+  function getCategoryActiveCap(category: ScrapableMediaCategory, policy: ScrapePolicy): number | undefined {
+    const enabledSet = new Set<MovieSourceId>(policy.enabledSources)
+    const effectiveSources = getEffectiveCategorySources(category, policy.categoryOrders, enabledSet)
+    const primarySource = effectiveSources[0]
+    if (!primarySource)
+      return undefined
+    const flowPolicy = getMemberFlowPolicy(primarySource)
+    if (flowPolicy.queueOverflow)
+      return undefined
+    const reserve = flowPolicy.concurrency.foregroundReserve ?? 0
+    return Math.max(1, flowPolicy.concurrency.max - reserve)
   }
 
   function resolveCategorySchedulingState(
@@ -339,9 +367,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       return !health || health.state !== 'open' || (health.cooldownUntil !== undefined && health.cooldownUntil <= now)
     }) ?? effectiveSources[0]
 
-    if (primarySource && getActiveCountForSource(primarySource) >= getSourceBgLimit(primarySource))
-      return { status: 'busy' }
-
     return { status: 'ready', primarySource }
   }
 
@@ -363,6 +388,9 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     for (const item of bgQueue.values()) {
       if (activeBgTasks.has(item.fileUid))
         continue
+      const itemDedupeKey = dedupeKeyByUid.get(item.fileUid)
+      if (itemDedupeKey && isDedupeKeyActive(itemDedupeKey))
+        continue
       if (item.notBeforeMs !== undefined && item.notBeforeMs > now) {
         if (item.notBeforeMs < earliestFuture)
           earliestFuture = item.notBeforeMs
@@ -373,6 +401,9 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       const category = rawCategory && isScrapableCategory(rawCategory) ? rawCategory : undefined
       let primarySource: MovieSourceId | undefined
       if (category) {
+        const activeCap = getCategoryActiveCap(category, policy)
+        if (activeCap !== undefined && getActiveCategoryCount(category) >= activeCap)
+          continue
         const state = resolveCategorySchedulingState(category, policy, healthMap, now)
         if (state.status === 'cooldown') {
           if (state.until < earliestFuture)
@@ -1181,11 +1212,13 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     initialPrimarySource: MovieSourceId | undefined,
   ) {
     const controller = new AbortController()
+    const queuedDedupeKey = dedupeKeyByUid.get(next.fileUid)
     const taskState: ActiveBackgroundTask = {
       item: next,
       controller,
       category: initialCategory,
       primarySource: initialPrimarySource,
+      ...(queuedDedupeKey ? { dedupeKey: queuedDedupeKey } : {}),
     }
     activeBgTasks.set(next.fileUid, taskState)
     const taskStartedAt = clock.now()
@@ -1196,6 +1229,11 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         return
 
       categoryByUid.set(next.fileUid, binding.parsedIdentity.category)
+      const resolvedDedupeKey = binding.dedupeQueryKey ?? buildDedupeQueryKey(binding.parsedIdentity)
+      if (resolvedDedupeKey) {
+        taskState.dedupeKey = resolvedDedupeKey
+        dedupeKeyByUid.set(next.fileUid, resolvedDedupeKey)
+      }
       const resolvedCategory = isScrapableCategory(binding.parsedIdentity.category)
         ? binding.parsedIdentity.category
         : undefined
@@ -1322,7 +1360,11 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
   function enqueueBackground(
     fileUids: readonly FileUid[],
     priority: Extract<ScrapePriority, 2 | 3>,
-    enqueueOptions?: { notBeforeMs?: number, categories?: ReadonlyMap<FileUid, ScrapableMediaCategory> },
+    enqueueOptions?: {
+      notBeforeMs?: number
+      categories?: ReadonlyMap<FileUid, ScrapableMediaCategory>
+      dedupeKeys?: ReadonlyMap<FileUid, string>
+    },
   ) {
     if (disposed || !fileUids.length)
       return
@@ -1331,6 +1373,9 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       const providedCategory = enqueueOptions?.categories?.get(fileUid)
       if (providedCategory)
         categoryByUid.set(fileUid, providedCategory)
+      const providedDedupeKey = enqueueOptions?.dedupeKeys?.get(fileUid)
+      if (providedDedupeKey)
+        dedupeKeyByUid.set(fileUid, providedDedupeKey)
       const existing = bgQueue.get(fileUid)
       const shouldReplace = !existing
         || priority < existing.priority
@@ -1368,6 +1413,9 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       if (binding.presence !== 'present')
         continue
       categoryByUid.set(binding.fileUid, binding.parsedIdentity.category)
+      const pendingDedupeKey = binding.dedupeQueryKey ?? buildDedupeQueryKey(binding.parsedIdentity)
+      if (pendingDedupeKey)
+        dedupeKeyByUid.set(binding.fileUid, pendingDedupeKey)
       if (binding.status === 'pending' || binding.pendingRetry) {
         const existing = bgQueue.get(binding.fileUid)
         if (!existing) {
@@ -1501,6 +1549,9 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       const override = await store.getOverride(fileUid)
       if (override?.mode === 'ignored' || override?.mode === 'pinned_media')
         continue
+      const retryDedupeKey = binding.dedupeQueryKey ?? buildDedupeQueryKey(binding.parsedIdentity)
+      if (retryDedupeKey)
+        dedupeKeyByUid.set(fileUid, retryDedupeKey)
       toUpdate.push({
         ...binding,
         pendingRetry: true,
@@ -1673,6 +1724,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       clearBgTimer()
       bgQueue.clear()
       categoryByUid.clear()
+      dedupeKeyByUid.clear()
       categoryCooldownUntil.clear()
       categoryCooldownStreak.clear()
       for (const shared of inFlightByDedupeKey.values())
