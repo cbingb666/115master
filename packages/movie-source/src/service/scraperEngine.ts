@@ -119,8 +119,8 @@ export interface ScraperEngine {
 }
 
 type SharedScrapeOutcome
-  = | { status: 'matched', result: MovieSourceResult, matchedSource: MovieSourceId | 'NFO' }
-    | { status: 'unmatched', failureReason?: string }
+  = | { status: 'matched', result: MovieSourceResult, matchedSource: MovieSourceId | 'NFO', elapsedMs?: number }
+    | { status: 'unmatched', failureReason?: string, elapsedMs?: number }
     | {
       status: 'failed'
       matchedSource?: MovieSourceId | 'NFO'
@@ -128,6 +128,7 @@ type SharedScrapeOutcome
       errorCode?: ScraperErrorCode
       retryAfterMs?: number
       allSourcesCooldown?: boolean
+      elapsedMs?: number
     }
 
 interface SharedScrapeResult {
@@ -189,7 +190,15 @@ function buildDedupeQueryKey(
   return `v${policyVersion}|${category}|${sourcesPart}|${title}|${altTitle}|${parsed.year ?? ''}|${parsed.season ?? ''}|${explicitIds}|${tmdbPart}`
 }
 
-function formatScrapeFailureReason(sourceId: MovieSourceId | undefined, error: unknown): string {
+function formatDeadlineFailureReason(hardDeadlineMs: number): string {
+  return `超时 ${Math.max(1, Math.round(hardDeadlineMs / 1000))}s`
+}
+
+function formatScrapeFailureReason(
+  sourceId: MovieSourceId | undefined,
+  error: unknown,
+  hardDeadlineMs: number = DEFAULT_HARD_DEADLINE_MS,
+): string {
   const sourceName = sourceId ? getMovieSourceMeta(sourceId).name : ''
   if (isScraperError(error)) {
     if (error.code === 'queue_timeout')
@@ -203,11 +212,22 @@ function formatScrapeFailureReason(sourceId: MovieSourceId | undefined, error: u
     if (error.code === 'network')
       return '网络连接失败'
   }
-  if (error instanceof DOMException && error.name === 'TimeoutError')
-    return '超时 5s'
+  if (error instanceof DOMException && error.name === 'TimeoutError') {
+    if (error.message.includes('单条刮削超时'))
+      return formatDeadlineFailureReason(hardDeadlineMs)
+    return '请求超时'
+  }
   if (error instanceof Error && /timeout|超时/i.test(error.message))
-    return '超时 5s'
+    return '请求超时'
   return '查询未能完成'
+}
+
+/** 全源冷却跳过时不得把熔断器里陈旧的上一次超时复用为当前“超时 5s”失败原因。 */
+function formatCooldownFailureReason(sourceId: MovieSourceId | undefined, error: unknown): string {
+  if (isScraperError(error) && (error.code === 'challenge' || error.code === 'rate_limited'))
+    return formatScrapeFailureReason(sourceId, error)
+  const sourceName = sourceId ? getMovieSourceMeta(sourceId).name : ''
+  return sourceName ? `${sourceName}冷却中，稍后重试` : '来源冷却中，稍后重试'
 }
 
 function resolveEffectiveCategory(identity: MediaIdentity): ScrapableMediaCategory | undefined {
@@ -515,7 +535,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
           }
           resolve({
             ...shared.outcome,
-            elapsedMs: Math.max(0, now() - startedAt),
+            elapsedMs: Math.max(shared.outcome.elapsedMs ?? 0, Math.max(0, now() - startedAt)),
           })
         },
         (error) => {
@@ -618,6 +638,11 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     const hedgeDelayMs = policy.hedgeDelayMs ?? (isBackgroundConservative ? hardDeadlineMs : DEFAULT_HEDGE_DELAY_MS)
 
     const executeOnline = async (runSignal: AbortSignal): Promise<SharedScrapeResult> => {
+      const onlineStartedAt = now()
+      const finish = <T extends SharedScrapeOutcome>(outcome: T): T => ({
+        ...outcome,
+        elapsedMs: Math.max(0, now() - onlineStartedAt),
+      })
       const run = await runHedgedCandidates<MovieSourceResult>({
         candidates,
         signal: runSignal,
@@ -635,11 +660,11 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
         : run.fallback
       if (winner) {
         return {
-          outcome: {
+          outcome: finish({
             status: 'matched',
             result: winner.value,
             matchedSource: winner.sourceId,
-          },
+          }),
         }
       }
 
@@ -659,57 +684,57 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
         const retryAfterMs = earliestCooldownUntil !== undefined
           ? Math.max(0, earliestCooldownUntil - now())
           : undefined
+        const cooldownSourceId = run.firstError?.sourceId ?? run.cooldown?.sourceId ?? candidateIds[0]
+        const cooldownError = run.firstError?.error ?? run.cooldown?.error
         return {
-          outcome: {
+          outcome: finish({
             status: 'failed',
-            matchedSource: run.firstError?.sourceId ?? candidateIds[0],
-            failureReason: run.firstError
-              ? formatScrapeFailureReason(run.firstError.sourceId, run.firstError.error)
-              : '来源冷却中，稍后重试',
+            matchedSource: cooldownSourceId,
+            failureReason: formatCooldownFailureReason(cooldownSourceId, cooldownError),
             allSourcesCooldown: true,
             ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
-          },
+          }),
         }
       }
 
       if (run.queueTimedOut && (!run.firstError || isScraperError(run.firstError.error, 'queue_timeout'))) {
         return {
-          outcome: {
+          outcome: finish({
             status: 'failed',
             matchedSource: run.firstError?.sourceId,
             failureReason: '排队等待超时',
             errorCode: 'queue_timeout',
-          },
+          }),
         }
       }
 
       if (run.timedOut) {
         return {
-          outcome: {
+          outcome: finish({
             status: 'failed',
             matchedSource: run.firstError?.sourceId,
-            failureReason: '超时 5s',
-          },
+            failureReason: formatDeadlineFailureReason(hardDeadlineMs),
+          }),
         }
       }
 
       if (run.firstError) {
         const errorCode = isScraperError(run.firstError.error) ? run.firstError.error.code : undefined
         return {
-          outcome: {
+          outcome: finish({
             status: 'failed',
             matchedSource: run.firstError.sourceId,
-            failureReason: formatScrapeFailureReason(run.firstError.sourceId, run.firstError.error),
+            failureReason: formatScrapeFailureReason(run.firstError.sourceId, run.firstError.error, hardDeadlineMs),
             ...(errorCode ? { errorCode } : {}),
-          },
+          }),
         }
       }
 
       return {
-        outcome: {
+        outcome: finish({
           status: 'unmatched',
           failureReason: '无命中来源',
-        },
+        }),
       }
     }
 
@@ -717,7 +742,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
       const shared = await executeOnline(signal)
       return {
         ...shared.outcome,
-        elapsedMs: Math.max(0, now() - startedAt),
+        elapsedMs: Math.max(shared.outcome.elapsedMs ?? 0, Math.max(0, now() - startedAt)),
       }
     }
 

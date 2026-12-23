@@ -650,4 +650,86 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     expect(pool.getEffectiveIntervalMs('Douban', 0)).toBe(400)
     pool.dispose()
   })
+  it('reports allSkippedCooldown when remaining uncached candidates are open even if negatives resolved from cache', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    const pool = createSourceRateLimiterPool()
+    const breaker = createSourceCircuitBreaker({ random: () => 0 })
+    const timeoutError = new DOMException('单源请求超时', 'TimeoutError')
+    for (let i = 0; i < 3; i += 1)
+      breaker.recordFailure('Bangumi', timeoutError)
+    expect(breaker.canAttempt('Bangumi')).toBe(false)
+
+    const networkRun = vi.fn(async () => 'should-not-run')
+    const result = await runHedgedCandidates<string>({
+      candidates: [
+        { id: 'Bangumi', run: networkRun },
+        { id: 'AniList', readCache: async () => ({ hit: true, value: undefined }), run: networkRun },
+      ],
+      signal: new AbortController().signal,
+      hardDeadlineMs: 5_000,
+      hedgeDelayMs: 1_000,
+      rateLimiter: pool,
+      circuitBreaker: breaker,
+    })
+
+    expect(result.value).toBeUndefined()
+    expect(result.allSkippedCooldown).toBe(true)
+    expect(result.cooldown?.sourceId).toBe('Bangumi')
+    expect(result.cooldown?.error).toBe(timeoutError)
+    expect(result.firstError).toBeUndefined()
+    expect(networkRun).not.toHaveBeenCalled()
+    pool.dispose()
+  })
+
+  it('starts hard deadline after cache pre-check so slow cache does not shrink request budget', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    const pool = createSourceRateLimiterPool({
+      flowPolicies: {
+        Douban: {
+          pacing: { foregroundMinIntervalMs: 0, backgroundMinIntervalMs: 0 },
+          timeout: { queueBudgetMs: 3_500, requestBudgetMs: 4_000 },
+        },
+      },
+    })
+    const breaker = createSourceCircuitBreaker({ random: () => 0 })
+    let seenBudget: number | undefined
+    let releaseCache!: () => void
+    const cacheGate = new Promise<void>((resolve) => {
+      releaseCache = resolve
+    })
+
+    const promise = runHedgedCandidates<string>({
+      candidates: [
+        {
+          id: 'Douban',
+          readCache: async () => {
+            await cacheGate
+            return { hit: false }
+          },
+          run: async (_signal, meta) => {
+            seenBudget = meta?.requestBudgetMs
+            return 'ok'
+          },
+        },
+      ],
+      signal: new AbortController().signal,
+      hardDeadlineMs: 5_000,
+      hedgeDelayMs: 1_000,
+      rateLimiter: pool,
+      circuitBreaker: breaker,
+    })
+
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(seenBudget).toBeUndefined()
+    releaseCache()
+    await vi.advanceTimersByTimeAsync(0)
+    const result = await promise
+    expect(result.value).toBe('ok')
+    expect(seenBudget).toBe(4_000)
+    pool.dispose()
+  })
 })

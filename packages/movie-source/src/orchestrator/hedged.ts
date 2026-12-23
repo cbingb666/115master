@@ -63,6 +63,8 @@ export interface HedgedRunResult<T> {
   timedOut: boolean
   /** 是否存在本地排队超时（不触发源级熔断） */
   queueTimedOut: boolean
+  /** 全源进入冷却时首个被跳过的候选源信息（用于区分陈旧超时与当前冷却原因） */
+  cooldown?: { sourceId: MovieSourceId, error?: unknown }
   /** 端到端耗时（毫秒） */
   elapsedMs: number
 }
@@ -163,7 +165,6 @@ export async function runHedgedCandidates<T>(
 
   /** 阶段 0（R5）：缓存前置查询——在进限流桶与熔断检查之前直接旁路命中正/负缓存 */
   const uncachedCandidates: HedgedCandidate<T>[] = []
-  let cacheResolvedCount = 0
   for (const candidate of candidates) {
     if (signal.aborted)
       throw signal.reason
@@ -173,7 +174,6 @@ export async function runHedgedCandidates<T>(
       if (signal.aborted)
         throw signal.reason
       if (cached.hit) {
-        cacheResolvedCount++
         if (isAccepted(cached.value, candidate.id)) {
           return {
             value: cached.value,
@@ -204,7 +204,9 @@ export async function runHedgedCandidates<T>(
     }
   }
 
-  const deadlineAt = startedAt + hardDeadlineMs
+  /** 在线阶段硬超时预算从缓存前置检查完成后开始计时，避免本地缓存抖动吞掉请求预算 */
+  const onlineStartedAt = now()
+  const deadlineAt = onlineStartedAt + hardDeadlineMs
   const deadlineController = new AbortController()
   let timedOut = false
   let deadlineTimer: ReturnType<typeof setTimeout> | undefined
@@ -219,10 +221,18 @@ export async function runHedgedCandidates<T>(
 
   let firstError: { sourceId: MovieSourceId, error: unknown } | undefined
   let firstQueueError: { sourceId: MovieSourceId, error: unknown } | undefined
-  let firstCooldownError: { sourceId: MovieSourceId, error: unknown } | undefined
+  let firstCooldown: { sourceId: MovieSourceId, error?: unknown } | undefined
   let attemptedCount = 0
   let skippedCooldownCount = 0
   let queueTimedOut = false
+
+  function noteCooldownSkip(sourceId: MovieSourceId) {
+    skippedCooldownCount++
+    if (!firstCooldown) {
+      const lastError = circuitBreaker.getLastError(sourceId)
+      firstCooldown = { sourceId, ...(lastError !== undefined ? { error: lastError } : {}) }
+    }
+  }
 
   interface AttemptOutcome {
     sourceId: MovieSourceId
@@ -289,10 +299,7 @@ export async function runHedgedCandidates<T>(
         throw effectiveSignal.reason
 
       if (!circuitBreaker.canAttempt(candidate.id)) {
-        skippedCooldownCount++
-        const lastError = circuitBreaker.getLastError(candidate.id)
-        if (!firstCooldownError && lastError)
-          firstCooldownError = { sourceId: candidate.id, error: lastError }
+        noteCooldownSkip(candidate.id)
         return undefined
       }
 
@@ -376,9 +383,11 @@ export async function runHedgedCandidates<T>(
         return { sourceId: candidate.id, status: 'queue_timeout', error: qtError }
       }
 
-      const normalizedError = requestTimeoutFired || deadlineController.signal.aborted
-        ? new DOMException('请求超时', 'TimeoutError')
-        : error
+      const normalizedError = deadlineController.signal.aborted
+        ? new DOMException('单条刮削超时', 'TimeoutError')
+        : requestTimeoutFired
+          ? new DOMException('单源请求超时', 'TimeoutError')
+          : error
       if (!isAbortError(normalizedError, signal)) {
         circuitBreaker.recordFailure(candidate.id, normalizedError)
         const rawElapsed = Math.max(0, now() - attemptStartedAt)
@@ -409,10 +418,7 @@ export async function runHedgedCandidates<T>(
     const eligible: HedgedCandidate<T>[] = []
     for (const candidate of uncachedCandidates) {
       if (!circuitBreaker.canAttempt(candidate.id)) {
-        skippedCooldownCount++
-        const lastError = circuitBreaker.getLastError(candidate.id)
-        if (!firstCooldownError && lastError)
-          firstCooldownError = { sourceId: candidate.id, error: lastError }
+        noteCooldownSkip(candidate.id)
         continue
       }
       eligible.push(candidate)
@@ -551,8 +557,9 @@ export async function runHedgedCandidates<T>(
       value: fallback?.value,
       sourceId: fallback?.sourceId,
       fallback,
-      firstError: firstError ?? firstQueueError ?? firstCooldownError,
-      allSkippedCooldown: attemptedCount === 0 && cacheResolvedCount === 0 && !queueTimedOut && skippedCooldownCount > 0,
+      firstError: firstError ?? firstQueueError,
+      ...(firstCooldown !== undefined ? { cooldown: firstCooldown } : {}),
+      allSkippedCooldown: attemptedCount === 0 && !queueTimedOut && skippedCooldownCount > 0,
       timedOut,
       queueTimedOut,
       elapsedMs: Math.max(0, now() - startedAt),
