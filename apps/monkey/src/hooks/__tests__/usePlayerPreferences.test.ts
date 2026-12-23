@@ -124,7 +124,7 @@ it('新旧播放信息快捷键同时存在时保留新绑定', async () => {
   expect(usePlayerPreferences().value.shortcutsPreference.actionKeyBindings).toEqual({ playbackInfo: [] })
 })
 
-it('保存并恢复自定义还原倍速快捷键，默认保持不绑定', async () => {
+it('保存并恢复自定义重置倍速快捷键，默认保持不绑定', async () => {
   const { usePlayerPreferences } = await import('../usePlayerPreferences')
   const preferences = usePlayerPreferences()
   expect(preferences.value.shortcutsPreference).toEqual({ actionKeyBindings: {} })

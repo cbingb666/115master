@@ -43,9 +43,9 @@ it('冲突检测与事件匹配均忽略修饰键顺序和大小写', () => {
   expect(conflicts.get(second)).toMatchObject([{ actionKey: 'togglePlay' }])
 })
 
-it('还原倍速动作默认不绑定且不引入默认冲突', () => {
+it('重置倍速动作默认不绑定且不引入默认冲突', () => {
   expect(DEFAULT_ACTION_CATALOG.playbackRateReset).toMatchObject({
-    name: '还原倍速',
+    name: '重置倍速',
     group: ACTION_GROUPS.PLAY,
   })
   expect(DEFAULT_ACTION_KEY_BINDINGS.playbackRateReset).toEqual([])
@@ -54,7 +54,7 @@ it('还原倍速动作默认不绑定且不引入默认冲突', () => {
   expect(DEFAULT_SHORTCUT_HANDLERS.playbackRateReset.allowRepeat).toBeUndefined()
 })
 
-it('还原倍速处理器调用 reset 并显示倍速 HUD', () => {
+it('重置倍速处理器调用 reset 并显示倍速 HUD', () => {
   const reset = vi.fn()
   const showPlaybackRate = vi.fn()
   const controls = {
@@ -68,7 +68,7 @@ it('还原倍速处理器调用 reset 并显示倍速 HUD', () => {
   expect(showPlaybackRate).toHaveBeenCalledOnce()
 })
 
-it('还原倍速绑定后重复按键只触发一次', () => {
+it('重置倍速绑定后重复按键只触发一次', () => {
   const reset = vi.fn()
   const showPlaybackRate = vi.fn()
   const controls = {

@@ -69,7 +69,7 @@ export function usePlaybackRate(ctx: Pick<PlayerContext, 'playerCore' | 'source'
     setByIndex(currentRateIndex.value - 1)
   }
 
-  /** 还原为正常倍速 */
+  /** 重置为正常倍速 */
   const reset = () => {
     if (current.value === NORMAL_RATE)
       return

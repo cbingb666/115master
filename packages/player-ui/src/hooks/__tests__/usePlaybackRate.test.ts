@@ -38,7 +38,7 @@ function setup(initialRate: number) {
   return { playbackRate, rate, effectiveRate, setPlaybackRate, setTemporaryPlaybackRate }
 }
 
-it.each([0.3, 0.5, 1.5, 15])('从 %s 倍速还原到 1×', (initialRate) => {
+it.each([0.3, 0.5, 1.5, 15])('从 %s 倍速重置到 1×', (initialRate) => {
   const { playbackRate, rate, setPlaybackRate } = setup(initialRate)
 
   playbackRate.reset()
@@ -47,7 +47,7 @@ it.each([0.3, 0.5, 1.5, 15])('从 %s 倍速还原到 1×', (initialRate) => {
   expect(rate.value).toBe(1)
 })
 
-it('已在 1× 时还原保持幂等，不重复写倍速', () => {
+it('已在 1× 时重置保持幂等，不重复写倍速', () => {
   const { playbackRate, setPlaybackRate } = setup(1)
 
   playbackRate.reset()
@@ -55,7 +55,7 @@ it('已在 1× 时还原保持幂等，不重复写倍速', () => {
   expect(setPlaybackRate).not.toHaveBeenCalled()
 })
 
-it('长按临时倍速期间还原只改基础倍速，松手后回到 1×', () => {
+it('长按临时倍速期间重置只改基础倍速，松手后回到 1×', () => {
   const { playbackRate, rate, effectiveRate, setPlaybackRate, setTemporaryPlaybackRate } = setup(2)
 
   playbackRate.startLongPressFastForward()
