@@ -197,9 +197,9 @@ export function isExactYearMatch(
 export type YearLookupQuery = Pick<MediaLookupQuery, 'category' | 'year' | 'season' | 'title' | 'altTitle'>
 
 /**
- * 按查询类别校验年份：电影要求年份精确一致；电视剧/动画在同一季号下允许
- * 首播年与季记录年存在合理跨度，无季号时要求首播年一致。
- * 候选缺少年份或查询缺少年份时不在年份层拒绝，由标题/季号证据决定。
+ * 按查询类别校验年份：电影与剧集/动画都要求候选年份精确一致；唯一例外是候选标题
+ * 显式携带与查询相同的季号标记（季记录使用季首播年而非剧集首播年）。
+ * 候选缺少年份时不在年份层拒绝，由 {@link hasSufficientCandidateEvidence} 要求强标题证据。
  */
 export function isYearCompatibleForQuery(
   candidateYear: number | string | undefined | null,
@@ -215,17 +215,14 @@ export function isYearCompatibleForQuery(
     return parsed === query.year
 
   const querySeason = resolveQuerySeason(query)
-  const candidateSeason = extractSeasonNumber(...candidateTitles)
-  if (candidateSeason !== undefined) {
-    if (querySeason === undefined)
-      return candidateSeason === 1 ? parsed === query.year : false
-    if (candidateSeason !== querySeason)
+  if (querySeason !== undefined) {
+    const candidateSeason = extractSeasonNumber(...candidateTitles)
+    if (candidateSeason === querySeason)
+      return true
+    if (candidateSeason !== undefined)
       return false
   }
-  if (querySeason === undefined)
-    return parsed === query.year
-  const tolerance = querySeason <= 1 ? 1 : Math.min(12, querySeason * 3)
-  return Math.abs(parsed - query.year) <= tolerance
+  return parsed === query.year
 }
 
 /** 计算候选标题列表与目标查询词列表的匹配分（0 = 不匹配，最高 100）。 */
@@ -393,6 +390,9 @@ export const LOW_INFORMATION_TITLE_MIN_SCORE = 100
 /** 查询缺少年份时必须达到的最小标题证据分，避免仅凭排名/低分包含接受任意年份候选。 */
 export const NO_YEAR_TITLE_MIN_SCORE = 80
 
+/** 查询有年份但候选缺少年份时要求的强标题证据分。 */
+export const MISSING_YEAR_CANDIDATE_TITLE_MIN_SCORE = 80
+
 /** 查询是否缺少可区分影片的片名信息（所有查询标题均为通用/单字且无显式外部 ID）。 */
 export function isLowInformationQuery(query: TitleEvidenceQuery): boolean {
   if (query.explicitIds && (query.explicitIds.imdb || query.explicitIds.tmdb || query.explicitIds.douban))
@@ -414,6 +414,31 @@ export function hasSufficientTitleEvidence(titleScore: number, query: TitleEvide
   if (query.year === undefined)
     return titleScore >= NO_YEAR_TITLE_MIN_SCORE
   return true
+}
+
+/** 结合候选年份检查标题证据：查询有年份而候选缺年份时仍须达到强标题证据门槛。 */
+export function hasSufficientCandidateEvidence(
+  titleScore: number,
+  query: TitleEvidenceQuery,
+  candidateYear: number | string | undefined | null,
+): boolean {
+  if (!hasSufficientTitleEvidence(titleScore, query))
+    return false
+  if (query.year !== undefined && parseCandidateYear(candidateYear) === undefined)
+    return titleScore >= MISSING_YEAR_CANDIDATE_TITLE_MIN_SCORE
+  return true
+}
+
+/** 候选与查询是否存在明确续集序号冲突（查询序号缺失或候选多出序号）。 */
+export function hasSequelMismatch(
+  candidateTitles: readonly (string | null | undefined)[],
+  queryTitles: readonly (string | null | undefined)[],
+): boolean {
+  const querySequels = queryTitles.map(extractSequelNumber).filter((n): n is number => n !== undefined)
+  const candidateSequels = candidateTitles.map(extractSequelNumber).filter((n): n is number => n !== undefined)
+  if (querySequels.length > 0)
+    return !querySequels.some(n => candidateSequels.includes(n))
+  return candidateSequels.length > 0
 }
 
 /** 去除简介中的轻量 HTML 标签与实体。 */

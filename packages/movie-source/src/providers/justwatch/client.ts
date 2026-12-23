@@ -8,7 +8,7 @@ import {
   JUSTWATCH_WEB_ORIGIN,
 } from '../../registry/index.ts'
 import {
-  hasSufficientTitleEvidence,
+  hasSufficientCandidateEvidence,
   isExactYearMatch,
   isSeasonCompatible,
   isYearCompatibleForQuery,
@@ -177,7 +177,7 @@ function pickBestNode(
         continue
       }
     }
-    if (!hasSufficientTitleEvidence(score, query))
+    if (!hasSufficientCandidateEvidence(score, query, content.originalReleaseYear))
       continue
 
     // 避免衍生纪录片/花絮凭标题包含关键字抢走正片（如《星际穿越中的科学》抢走《星際啟示錄》）
