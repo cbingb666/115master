@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
+  extractSeasonNumber,
   hasSufficientTitleEvidence,
+  isExactYearMatch,
   isLowInformationQuery,
   isLowInformationTitle,
+  isSeasonCompatible,
+  isYearCompatibleForQuery,
   LOW_INFORMATION_TITLE_MIN_SCORE,
+  resolveQuerySeason,
+  scoreTitleMatch,
 } from './matching.ts'
 
 describe('低信息量片名判定', () => {
@@ -56,6 +62,55 @@ describe('低信息量片名判定', () => {
     expect(hasSufficientTitleEvidence(LOW_INFORMATION_TITLE_MIN_SCORE - 1, { title: '剪辑' })).toBe(false)
     expect(hasSufficientTitleEvidence(LOW_INFORMATION_TITLE_MIN_SCORE, { title: '剪辑' })).toBe(true)
     expect(hasSufficientTitleEvidence(0, { title: '色戒' })).toBe(false)
-    expect(hasSufficientTitleEvidence(58, { title: '色戒' })).toBe(true)
+    expect(hasSufficientTitleEvidence(58, { title: '色戒', year: 2007 })).toBe(true)
+    expect(hasSufficientTitleEvidence(58, { title: '色戒' })).toBe(false)
+    expect(hasSufficientTitleEvidence(80, { title: '色戒' })).toBe(true)
+  })
+
+  it('正常作品名包含通用词时不被误判为低信息量', () => {
+    for (const title of ['记忆片段', '电影少女', '剧集人生', '合集之家', '短片故事'])
+      expect(isLowInformationTitle(title), title).toBe(false)
+    for (const title of ['电影', '剧集', '片段', '合集', '电影片段'])
+      expect(isLowInformationTitle(title), title).toBe(true)
+  })
+})
+
+describe('季号与年份一致性', () => {
+  it('提取中英文季号并解析查询季号', () => {
+    expect(extractSeasonNumber('示例剧 第二季')).toBe(2)
+    expect(extractSeasonNumber('示例剧 第十二季')).toBe(12)
+    expect(extractSeasonNumber('Example Show Season 3')).toBe(3)
+    expect(extractSeasonNumber('Example Show S02')).toBe(2)
+    expect(extractSeasonNumber('Example Show 2nd Season')).toBe(2)
+    expect(extractSeasonNumber('Example Show Second Season')).toBe(2)
+    expect(resolveQuerySeason({ season: 4, title: '示例剧', altTitle: undefined })).toBe(4)
+    expect(resolveQuerySeason({ title: '示例剧 第三季' })).toBe(3)
+  })
+
+  it('拒绝不同明确季号，未指定季号时不接受后季记录', () => {
+    const query = { category: 'tv_episode' as const, title: '示例剧', season: 2 }
+    expect(isSeasonCompatible(['示例剧 第一季'], query)).toBe(false)
+    expect(isSeasonCompatible(['示例剧 第二季'], query)).toBe(true)
+    expect(isSeasonCompatible(['示例剧'], query)).toBe(true)
+    expect(isSeasonCompatible(['示例剧 第二季'], { category: 'tv_episode', title: '示例剧' })).toBe(false)
+    expect(isSeasonCompatible(['示例剧 第一季'], { category: 'tv_episode', title: '示例剧' })).toBe(true)
+  })
+
+  it('电影年份精确匹配，电视剧同季允许首播年与季记录年跨度', () => {
+    expect(isYearCompatibleForQuery(2023, { category: 'movie', title: '示例片', year: 2024 })).toBe(false)
+    expect(isYearCompatibleForQuery(2024, { category: 'movie', title: '示例片', year: 2024 })).toBe(true)
+    expect(isYearCompatibleForQuery(2022, { category: 'tv_episode', title: '示例剧', season: 6, year: 2015 }, ['示例剧 第六季'])).toBe(true)
+    expect(isYearCompatibleForQuery(2022, { category: 'tv_episode', title: '示例剧', season: 6, year: 2015 }, ['示例剧 第五季'])).toBe(false)
+    expect(isYearCompatibleForQuery(2022, { category: 'tv_episode', title: '示例剧', season: 6, year: 2015 }, ['示例剧'])).toBe(true)
+    expect(isYearCompatibleForQuery(2021, { category: 'tv_episode', title: '示例剧', year: 2020 }, ['示例剧'])).toBe(false)
+    expect(isYearCompatibleForQuery(2020, { category: 'tv_episode', title: '示例剧', year: 2020 }, ['示例剧'])).toBe(true)
+    expect(isYearCompatibleForQuery(1988, { category: 'tv_episode', title: '示例剧', season: 6, year: 2015 }, ['示例剧 第六季'])).toBe(false)
+    expect(isExactYearMatch('2024-03-01', 2024)).toBe(true)
+    expect(isExactYearMatch(2023, 2024)).toBe(false)
+  })
+
+  it('查询明确续集序号时拒绝缺少续集序号的候选', () => {
+    expect(scoreTitleMatch(['Sand Dunes'], ['Sand Dunes 2'])).toBe(0)
+    expect(scoreTitleMatch(['Dune: Part Two'], ['Dune Part Two'])).toBe(100)
   })
 })

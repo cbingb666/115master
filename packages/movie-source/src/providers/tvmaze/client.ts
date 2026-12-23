@@ -7,7 +7,7 @@ import {
   TVMAZE_IMAGE_ORIGIN,
   TVMAZE_WEB_ORIGIN,
 } from '../../registry/index.ts'
-import { hasSufficientTitleEvidence, isYearCompatible, scoreTitleMatch, stripHtmlSummary, toProviderHttpError } from '../matching.ts'
+import { hasSufficientTitleEvidence, isSeasonCompatible, isYearCompatibleForQuery, resolveQuerySeason, scoreTitleMatch, seasonMatchBonus, stripHtmlSummary, toProviderHttpError } from '../matching.ts'
 import { filterTrustedImageOriginUrl } from '../shared.ts'
 
 const showSchema = z.object({
@@ -50,32 +50,35 @@ function pickBestShow(
   for (const { show } of items) {
     if (query.explicitIds?.imdb && show.externals?.imdb?.toLowerCase() === query.explicitIds.imdb.toLowerCase())
       return show
-    if (!isYearCompatible(show.premiered, query.year, 1))
+    if (!isSeasonCompatible([show.name], query))
+      continue
+    if (!isYearCompatibleForQuery(show.premiered, query, [show.name]))
       continue
 
-    let score = scoreTitleMatch([show.name], queryTitles)
+    const score = scoreTitleMatch([show.name], queryTitles)
     if (!hasSufficientTitleEvidence(score, query))
       continue
-
+    let finalScore = score + seasonMatchBonus([show.name], query)
     if (query.year !== undefined && show.premiered?.startsWith(String(query.year)))
-      score += 15
+      finalScore += 15
     if (show.image?.original || show.image?.medium)
-      score += 3
+      finalScore += 3
 
-    if (!best || score > best.score)
-      best = { show, score }
+    if (!best || finalScore > best.score)
+      best = { show, score: finalScore }
   }
 
   return best && best.score >= 55 ? best.show : undefined
 }
 
-function toResult(show: z.infer<typeof showSchema>): MovieSourceResult {
+function toResult(show: z.infer<typeof showSchema>, query: MediaLookupQuery): MovieSourceResult {
   const uniqueIds: UniqueId[] = [{ type: 'tvmaze', value: String(show.id), default: true }]
   if (show.externals?.imdb)
     uniqueIds.push({ type: 'imdb', value: show.externals.imdb, default: false })
 
   const posterUrl = filterTrustedImageOriginUrl(show.image?.original ?? show.image?.medium, [TVMAZE_IMAGE_ORIGIN])
   const ratingValue = show.rating?.average
+  const season = resolveQuerySeason(query)
 
   const movie: NfoMovie = {
     kind: 'tvshow',
@@ -84,6 +87,7 @@ function toResult(show: z.infer<typeof showSchema>): MovieSourceResult {
     plot: stripHtmlSummary(show.summary),
     premiered: show.premiered && /^\d{4}-\d{2}-\d{2}$/.test(show.premiered) ? show.premiered : undefined,
     year: show.premiered?.slice(0, 4) || undefined,
+    ...(season !== undefined ? { season } : {}),
     runtime: show.averageRuntime ?? show.runtime ?? undefined,
     ratings: ratingValue && ratingValue > 0
       ? [{ name: 'TVmaze', value: Number(ratingValue.toFixed(1)), max: 10, default: true }]
@@ -111,30 +115,34 @@ export async function findTvMazeShow(
 ): Promise<MovieSourceResult | undefined> {
   if (query.category !== 'tv_episode')
     return undefined
-  const keyword = query.altTitle?.trim() || query.title.trim()
-  if (!keyword)
+  const keywords = [query.altTitle?.trim(), query.title.trim()].filter((value, index, arr): value is string => Boolean(value) && arr.indexOf(value) === index)
+  if (!keywords.length)
     return undefined
 
-  const response = await options.transport(`${TVMAZE_API_ORIGIN}/search/shows?q=${encodeURIComponent(keyword)}`, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-    credentials: 'omit',
-    redirect: 'error',
-    cache: 'no-cache',
-    signal,
-  })
-  signal.throwIfAborted()
+  for (const keyword of keywords) {
+    const response = await options.transport(`${TVMAZE_API_ORIGIN}/search/shows?q=${encodeURIComponent(keyword)}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'omit',
+      redirect: 'error',
+      cache: 'no-cache',
+      signal,
+    })
+    signal.throwIfAborted()
 
-  if (!response.ok)
-    throw toProviderHttpError('TVmaze', response)
+    if (!response.ok)
+      throw toProviderHttpError('TVmaze', response)
 
-  const raw = await response.json().catch(() => null)
-  const parsed = searchResultSchema.safeParse(raw)
-  if (!parsed.success || !parsed.data.length)
-    return undefined
+    const raw = await response.json().catch(() => null)
+    const parsed = searchResultSchema.safeParse(raw)
+    if (!parsed.success || !parsed.data.length)
+      continue
 
-  const matched = pickBestShow(parsed.data, query)
-  return matched ? toResult(matched) : undefined
+    const matched = pickBestShow(parsed.data, query)
+    if (matched)
+      return toResult(matched, query)
+  }
+  return undefined
 }
 
 export function createTvMazeClient(options: TvMazeClientOptions): MovieSourceProvider & {
