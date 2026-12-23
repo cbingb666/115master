@@ -22,6 +22,7 @@ import type {
 import { identifyMedia } from '@115master/movie-code'
 import { parseNfo } from '../nfo/parse.ts'
 import { createOriginChallengeGuard, createOriginVerificationState } from '../orchestrator/challengeGuard.ts'
+import { getMemberFlowPolicy } from '../orchestrator/flowPolicy.ts'
 import { lookupByCodeOrOshash, lookupWithCacheFallback } from '../orchestrator/single.ts'
 import { DEFAULT_BANGUMI_USER_AGENT } from '../providers/bangumi/client.ts'
 import {
@@ -381,7 +382,11 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
         const baseUrl = snapshot.javOrigins.JavDB
         let client: MovieSourceClientMap['JavDB'] | undefined
         const ensureClient = () => {
-          client ??= instantiateClient('JavDB', { baseUrl, parseHtml: deps.parseHtml })
+          client ??= instantiateClient('JavDB', {
+            baseUrl,
+            allowRedirect: getMemberFlowPolicy('JavDB').errorSignals.allowRedirect ?? false,
+            parseHtml: deps.parseHtml,
+          })
           return client
         }
         entries.push({
@@ -582,14 +587,22 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
     const providers: MovieSourceProvider[] = []
 
     for (const id of requestedIds) {
-      if (id === 'JavDB')
-        providers.push(instantiateClient('JavDB', { baseUrl: snapshot.javOrigins.JavDB, parseHtml: deps.parseHtml }))
-      else if (id === 'JavBus')
+      if (id === 'JavDB') {
+        providers.push(instantiateClient('JavDB', {
+          baseUrl: snapshot.javOrigins.JavDB,
+          allowRedirect: getMemberFlowPolicy('JavDB').errorSignals.allowRedirect ?? false,
+          parseHtml: deps.parseHtml,
+        }))
+      }
+      else if (id === 'JavBus') {
         providers.push(instantiateClient('JavBus', { baseUrl: snapshot.javOrigins.JavBus, parseHtml: deps.parseHtml }))
-      else if (id === 'StashDB' && snapshot.stashDB.apiKey)
+      }
+      else if (id === 'StashDB' && snapshot.stashDB.apiKey) {
         providers.push(instantiateClient('StashDB', snapshot.stashDB))
-      else if (id === 'ThePornDB' && snapshot.thePornDB.apiKey)
+      }
+      else if (id === 'ThePornDB' && snapshot.thePornDB.apiKey) {
         providers.push(instantiateClient('ThePornDB', snapshot.thePornDB))
+      }
     }
 
     if (!providers.length)

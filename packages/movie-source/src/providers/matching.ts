@@ -1,4 +1,6 @@
+import type { MovieSourceId } from '../model/types.ts'
 import { ScraperError } from '../model/errors.ts'
+import { getMemberFlowPolicy } from '../orchestrator/flowPolicy.ts'
 import { parseRetryAfter } from '../service/failure.ts'
 
 /** 常见影视繁简字符映射表（零依赖，提升豆瓣/JustWatch 港台繁简标题消歧准确率） */
@@ -124,21 +126,47 @@ export function stripHtmlSummary(raw: string | null | undefined): string | undef
   return text || undefined
 }
 
-/** 统一将免 Key API 的非 200 响应转换为分类明确的 ScraperError，驱动熔断与自动切源。 */
+function parseClampedRetryAt(
+  header: string | null,
+  sourceId?: MovieSourceId,
+  now: number = Date.now(),
+): number | undefined {
+  const trimmed = header?.trim()
+  if (!trimmed)
+    return undefined
+  const parsed = parseRetryAfter(trimmed, now, 0)
+  const rawDelayMs = parsed - now
+  if (!Number.isFinite(rawDelayMs) || rawDelayMs <= 0)
+    return undefined
+  if (!sourceId)
+    return now + rawDelayMs
+  const [minClamp, maxClamp] = getMemberFlowPolicy(sourceId).circuitBreaker.retryAfterClampMs
+  const clamped = Math.min(maxClamp, Math.max(minClamp, Math.round(rawDelayMs)))
+  return now + clamped
+}
+
+/** 统一将外部数据源的非 200 响应转换为分类明确的 ScraperError，保留 httpStatus 与按声明表夹紧后的 retryAt。 */
 export function toProviderHttpError(
   sourceName: string,
   response: Response,
-  options: { challengeStatuses?: readonly number[], challengeLocationPattern?: RegExp } = {},
+  options: {
+    sourceId?: MovieSourceId
+    challengeStatuses?: readonly number[]
+    challengeLocationPattern?: RegExp
+    now?: number
+  } = {},
 ): ScraperError {
   const status = response.status
   const location = response.headers.get('location') ?? undefined
+  const policy = options.sourceId ? getMemberFlowPolicy(options.sourceId) : undefined
+  const retryAt = parseClampedRetryAt(response.headers.get('retry-after'), options.sourceId, options.now)
+  const challengeStatuses = options.challengeStatuses ?? policy?.errorSignals.challengeStatuses
 
-  if (status === 429) {
-    const retryAt = parseRetryAfter(response.headers.get('retry-after'))
+  if (status === 429 || policy?.errorSignals.rateLimitStatuses.includes(status)) {
     return new ScraperError('rate_limited', `${sourceName} 请求过于频繁`, {
-      httpStatus: 429,
-      retryAt,
-      reason: '请求过于频繁（HTTP 429）',
+      httpStatus: status,
+      ...(retryAt !== undefined ? { retryAt } : {}),
+      reason: `请求过于频繁（HTTP ${status}）`,
     })
   }
 
@@ -146,20 +174,23 @@ export function toProviderHttpError(
     if (options.challengeLocationPattern && location && options.challengeLocationPattern.test(location)) {
       return new ScraperError('challenge', `${sourceName} 触发安全验证`, {
         httpStatus: status,
+        ...(retryAt !== undefined ? { retryAt } : {}),
         kind: 'verification',
         reason: `${sourceName} 触发安全验证，已自动切换其他来源`,
       })
     }
     return new ScraperError('challenge', `${sourceName} 返回重定向`, {
       httpStatus: status,
+      ...(retryAt !== undefined ? { retryAt } : {}),
       kind: 'redirect',
       reason: '服务器返回重定向，已跳过',
     })
   }
 
-  if (options.challengeStatuses?.includes(status)) {
+  if (challengeStatuses?.includes(status)) {
     return new ScraperError('challenge', `${sourceName} 访问受限（HTTP ${status}）`, {
       httpStatus: status,
+      ...(retryAt !== undefined ? { retryAt } : {}),
       kind: 'verification',
       reason: `访问受限（HTTP ${status}），已自动切换其他来源`,
     })
@@ -168,12 +199,14 @@ export function toProviderHttpError(
   if (status === 401 || status === 403) {
     return new ScraperError('unauthorized', `${sourceName} 访问被拒绝（HTTP ${status}）`, {
       httpStatus: status,
+      ...(retryAt !== undefined ? { retryAt } : {}),
       reason: `访问被拒绝（HTTP ${status}）`,
     })
   }
 
   return new ScraperError('network', `${sourceName} 返回 HTTP ${status}`, {
     httpStatus: status,
+    ...(retryAt !== undefined ? { retryAt } : {}),
     reason: `服务器返回 HTTP ${status}`,
   })
 }

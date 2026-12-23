@@ -1,5 +1,16 @@
 import type { MovieSourceId } from '../model/types.ts'
-import { getMovieSourceMeta } from '../registry/index.ts'
+import type {
+  FlowMemberId,
+  FlowPolicyRegistry,
+  MemberFlowPolicy,
+  MemberFlowPolicyOverride,
+} from './flowPolicy.ts'
+import { DEFAULT_MOVIE_SOURCE_ORDER } from '../registry/index.ts'
+import {
+  createFlowPolicyRegistry,
+  DEFAULT_MEMBER_FLOW_POLICIES,
+  mergeMemberFlowPolicy,
+} from './flowPolicy.ts'
 
 export type ScrapePriority = 0 | 1 | 2 | 3
 
@@ -22,118 +33,61 @@ export interface SourceRateLimitPolicy {
   readonly failureThreshold: number
 }
 
+function toLegacyPolicy(policy: MemberFlowPolicy): SourceRateLimitPolicy {
+  return Object.freeze({
+    maxConcurrency: policy.concurrency.max,
+    minIntervalMs: policy.pacing.foregroundMinIntervalMs,
+    backgroundMinIntervalMs: policy.pacing.backgroundMinIntervalMs,
+    requestTimeoutMs: policy.timeout.requestBudgetMs,
+    sourceBudgetMs: policy.timeout.requestBudgetMs,
+    cooldownMs: policy.circuitBreaker.baseCooldownMs,
+    maxCooldownMs: policy.circuitBreaker.maxCooldownMs,
+    failureThreshold: policy.circuitBreaker.failureThreshold,
+  })
+}
+
+function legacyOverrideToFlowOverride(override: Partial<SourceRateLimitPolicy>): MemberFlowPolicyOverride {
+  return {
+    ...(override.maxConcurrency !== undefined ? { concurrency: { max: override.maxConcurrency } } : {}),
+    ...(override.minIntervalMs !== undefined || override.backgroundMinIntervalMs !== undefined
+      ? {
+          pacing: {
+            ...(override.minIntervalMs !== undefined ? { foregroundMinIntervalMs: override.minIntervalMs } : {}),
+            ...(override.backgroundMinIntervalMs !== undefined ? { backgroundMinIntervalMs: override.backgroundMinIntervalMs } : {}),
+          },
+        }
+      : {}),
+    ...(override.requestTimeoutMs !== undefined || override.sourceBudgetMs !== undefined
+      ? {
+          timeout: {
+            ...(override.sourceBudgetMs !== undefined ? { queueBudgetMs: override.sourceBudgetMs } : {}),
+            requestBudgetMs: override.requestTimeoutMs ?? override.sourceBudgetMs,
+          },
+        }
+      : {}),
+    ...(override.cooldownMs !== undefined || override.maxCooldownMs !== undefined || override.failureThreshold !== undefined
+      ? {
+          circuitBreaker: {
+            ...(override.cooldownMs !== undefined ? { baseCooldownMs: override.cooldownMs } : {}),
+            ...(override.maxCooldownMs !== undefined ? { maxCooldownMs: override.maxCooldownMs } : {}),
+            ...(override.failureThreshold !== undefined ? { failureThreshold: override.failureThreshold } : {}),
+          },
+        }
+      : {}),
+  }
+}
+
 /**
- * 各数据源独立限流与熔断策略表（严格对齐 PRD §4.4）：
- * 废除全局 4 并发混池与授权 API 并发 1 瓶颈，按源隔离并发、间隔、单源预算与冷却时长。
+ * 各数据源独立限流与熔断策略表（从 `DEFAULT_MEMBER_FLOW_POLICIES` 单一声明源派生）。
  */
-export const SOURCE_RATE_LIMIT_POLICIES: Readonly<Record<MovieSourceId, SourceRateLimitPolicy>> = Object.freeze({
-  JavDB: Object.freeze({
-    maxConcurrency: 1,
-    minIntervalMs: 1_000,
-    requestTimeoutMs: 2_000,
-    sourceBudgetMs: 3_500,
-    cooldownMs: 60_000,
-    maxCooldownMs: 5 * 60_000,
-    failureThreshold: 3,
-  }),
-  JavBus: Object.freeze({
-    maxConcurrency: 1,
-    minIntervalMs: 600,
-    requestTimeoutMs: 2_000,
-    sourceBudgetMs: 2_500,
-    cooldownMs: 15 * 60_000,
-    maxCooldownMs: 30 * 60_000,
-    failureThreshold: 3,
-  }),
-  Douban: Object.freeze({
-    maxConcurrency: 1,
-    minIntervalMs: 1_200,
-    requestTimeoutMs: 2_000,
-    sourceBudgetMs: 3_500,
-    cooldownMs: 5 * 60_000,
-    maxCooldownMs: 10 * 60_000,
-    failureThreshold: 3,
-  }),
-  JustWatch: Object.freeze({
-    maxConcurrency: 2,
-    minIntervalMs: 300,
-    requestTimeoutMs: 2_000,
-    sourceBudgetMs: 2_500,
-    cooldownMs: 60_000,
-    maxCooldownMs: 5 * 60_000,
-    failureThreshold: 3,
-  }),
-  Bangumi: Object.freeze({
-    maxConcurrency: 2,
-    minIntervalMs: 500,
-    requestTimeoutMs: 2_500,
-    sourceBudgetMs: 3_500,
-    cooldownMs: 60_000,
-    maxCooldownMs: 5 * 60_000,
-    failureThreshold: 3,
-  }),
-  IMDb: Object.freeze({
-    maxConcurrency: 2,
-    minIntervalMs: 300,
-    requestTimeoutMs: 2_000,
-    sourceBudgetMs: 2_000,
-    cooldownMs: 60_000,
-    maxCooldownMs: 5 * 60_000,
-    failureThreshold: 3,
-  }),
-  TVmaze: Object.freeze({
-    maxConcurrency: 2,
-    minIntervalMs: 500,
-    requestTimeoutMs: 2_000,
-    sourceBudgetMs: 2_500,
-    cooldownMs: 30_000,
-    maxCooldownMs: 5 * 60_000,
-    failureThreshold: 3,
-  }),
-  AniList: Object.freeze({
-    maxConcurrency: 1,
-    minIntervalMs: 2_100,
-    requestTimeoutMs: 2_000,
-    sourceBudgetMs: 2_500,
-    cooldownMs: 60_000,
-    maxCooldownMs: 5 * 60_000,
-    failureThreshold: 3,
-  }),
-  TMDB: Object.freeze({
-    maxConcurrency: 3,
-    minIntervalMs: 150,
-    requestTimeoutMs: 2_000,
-    sourceBudgetMs: 3_500,
-    cooldownMs: 30_000,
-    maxCooldownMs: 5 * 60_000,
-    failureThreshold: 3,
-  }),
-  StashDB: Object.freeze({
-    maxConcurrency: 2,
-    minIntervalMs: 300,
-    requestTimeoutMs: 3_000,
-    sourceBudgetMs: 4_000,
-    cooldownMs: 30_000,
-    maxCooldownMs: 5 * 60_000,
-    failureThreshold: 3,
-  }),
-  ThePornDB: Object.freeze({
-    maxConcurrency: 2,
-    minIntervalMs: 300,
-    requestTimeoutMs: 3_000,
-    sourceBudgetMs: 4_000,
-    cooldownMs: 30_000,
-    maxCooldownMs: 5 * 60_000,
-    failureThreshold: 3,
-  }),
-})
+export const SOURCE_RATE_LIMIT_POLICIES: Readonly<Record<MovieSourceId, SourceRateLimitPolicy>> = Object.freeze(
+  Object.fromEntries(
+    DEFAULT_MOVIE_SOURCE_ORDER.map(id => [id, toLegacyPolicy(DEFAULT_MEMBER_FLOW_POLICIES[id])] as const),
+  ) as Record<MovieSourceId, SourceRateLimitPolicy>,
+)
 
 export function getSourceRateLimitPolicy(sourceId: MovieSourceId): SourceRateLimitPolicy {
-  const base = SOURCE_RATE_LIMIT_POLICIES[sourceId]
-  const backgroundMinIntervalMs = getMovieSourceMeta(sourceId).backgroundMinIntervalMs
-  return backgroundMinIntervalMs !== undefined
-    ? { ...base, backgroundMinIntervalMs }
-    : base
+  return SOURCE_RATE_LIMIT_POLICIES[sourceId]
 }
 
 interface QueuedEntry {
@@ -154,22 +108,37 @@ interface SourceBucket {
 }
 
 export interface SourceRateLimiterPoolOptions {
+  /** 统一声明式流控策略注册表（优先于局部覆写） */
+  policyRegistry?: FlowPolicyRegistry
+  /** 按成员 ID 覆盖声明式流控策略 */
+  flowPolicies?: Partial<Record<FlowMemberId, MemberFlowPolicyOverride>>
+  /** 兼容旧版源级扁平策略覆写 */
   policies?: Partial<Record<MovieSourceId, Partial<SourceRateLimitPolicy>>>
   now?: () => number
 }
 
 export interface SourceRateLimiterPool {
-  /** 获取某源当前策略 */
-  getPolicy: (sourceId: MovieSourceId) => SourceRateLimitPolicy
+  /** 获取某成员当前兼容策略视图 */
+  getPolicy: (sourceId: FlowMemberId) => SourceRateLimitPolicy
+  /** 获取某成员完整声明式流控策略 */
+  getFlowPolicy: <Id extends FlowMemberId>(memberId: Id) => MemberFlowPolicy<Id>
+  /** 运行时覆盖单个成员的声明式策略 */
+  setFlowPolicyOverride: <Id extends FlowMemberId>(memberId: Id, override: MemberFlowPolicyOverride) => MemberFlowPolicy<Id>
   /** 某源此刻是否有空闲并发槽且无排队/间隔等待（供阶梯对冲判断是否可立即补发） */
-  isIdle: (sourceId: MovieSourceId) => boolean
+  isIdle: (sourceId: FlowMemberId) => boolean
   /** 某源当前正在执行的任务数 */
-  getRunningCount: (sourceId: MovieSourceId) => number
+  getRunningCount: (sourceId: FlowMemberId) => number
+  /** 某源下一次允许发包的时间戳（毫秒） */
+  getNextReadyAt: (sourceId: FlowMemberId, priority?: ScrapePriority) => number
+  /** 某源最近一次真正开始执行的时间戳（0 表示尚未执行或已重置） */
+  getLastStartedAt: (sourceId: FlowMemberId) => number
   /** 动态增加冷却/避让时间（如 AniList x-ratelimit-remaining=0 或 429） */
-  penalize: (sourceId: MovieSourceId, untilMs: number) => void
+  penalize: (sourceId: FlowMemberId, untilMs: number) => void
+  /** 显式重置单个成员的间隔与惩罚状态（替代时钟偏移 hack） */
+  resetSource: (sourceId: FlowMemberId) => void
   /** 将任务按优先级提交到该源独立限流桶 */
   schedule: <T>(
-    sourceId: MovieSourceId,
+    sourceId: FlowMemberId,
     task: (signal?: AbortSignal) => Promise<T>,
     options?: { signal?: AbortSignal, priority?: ScrapePriority },
   ) => Promise<T>
@@ -178,23 +147,41 @@ export interface SourceRateLimiterPool {
 }
 
 /**
- * 分源独立限流桶（Per-Source Token Bucket + 优先级队列）：
- * 不同源之间完全隔离并行，单源严格遵守并发上限与最小请求间隔，支持 P0 > P1 > P2 > P3 抢占。
+ * 分源独立限流桶（Per-Member Concurrency + Pacing + Priority Queue）：
+ * 不同成员之间完全隔离并行，单成员严格遵守声明式并发上限、前台保留槽与最小请求间隔，支持 P0 > P1 > P2 > P3 抢占。
  */
 export function createSourceRateLimiterPool(
   options: SourceRateLimiterPoolOptions = {},
 ): SourceRateLimiterPool {
   const now = options.now ?? (() => Date.now())
-  const buckets = new Map<MovieSourceId, SourceBucket>()
+  const registry = options.policyRegistry ?? createFlowPolicyRegistry(options.flowPolicies)
+  const buckets = new Map<FlowMemberId, SourceBucket>()
   let seqCounter = 0
 
-  function getPolicy(sourceId: MovieSourceId): SourceRateLimitPolicy {
-    const base = getSourceRateLimitPolicy(sourceId)
-    const override = options.policies?.[sourceId]
-    return override ? { ...base, ...override } : base
+  function getFlowPolicy<Id extends FlowMemberId>(memberId: Id): MemberFlowPolicy<Id> {
+    let policy = registry.get(memberId)
+    if (options.policyRegistry && options.flowPolicies?.[memberId])
+      policy = mergeMemberFlowPolicy(policy, options.flowPolicies[memberId])
+    const legacyOverride = options.policies?.[memberId as MovieSourceId]
+    if (legacyOverride)
+      policy = mergeMemberFlowPolicy(policy, legacyOverrideToFlowOverride(legacyOverride))
+    return policy
   }
 
-  function getBucket(sourceId: MovieSourceId): SourceBucket {
+  function getPolicy(sourceId: FlowMemberId): SourceRateLimitPolicy {
+    return toLegacyPolicy(getFlowPolicy(sourceId))
+  }
+
+  function setFlowPolicyOverride<Id extends FlowMemberId>(
+    memberId: Id,
+    override: MemberFlowPolicyOverride,
+  ): MemberFlowPolicy<Id> {
+    const next = registry.setOverride(memberId, override)
+    pump(memberId)
+    return next
+  }
+
+  function getBucket(sourceId: FlowMemberId): SourceBucket {
     let bucket = buckets.get(sourceId)
     if (!bucket) {
       bucket = { running: 0, lastStartedAt: 0, blockedUntil: 0, queue: [] }
@@ -204,15 +191,15 @@ export function createSourceRateLimiterPool(
   }
 
   function nextAvailableDelay(
-    sourceId: MovieSourceId,
+    sourceId: FlowMemberId,
     bucket: SourceBucket,
     priority: ScrapePriority = 0,
   ): number {
-    const policy = getPolicy(sourceId)
+    const policy = getFlowPolicy(sourceId)
     const current = now()
-    const effectiveMinIntervalMs = priority >= 2 && policy.backgroundMinIntervalMs !== undefined
-      ? Math.max(policy.minIntervalMs, policy.backgroundMinIntervalMs)
-      : policy.minIntervalMs
+    const effectiveMinIntervalMs = priority >= 2
+      ? Math.max(policy.pacing.foregroundMinIntervalMs, policy.pacing.backgroundMinIntervalMs)
+      : policy.pacing.foregroundMinIntervalMs
     const intervalRemaining = bucket.lastStartedAt > 0
       ? Math.max(0, bucket.lastStartedAt + effectiveMinIntervalMs - current)
       : 0
@@ -220,16 +207,21 @@ export function createSourceRateLimiterPool(
     return Math.max(intervalRemaining, penaltyRemaining)
   }
 
-  function pump(sourceId: MovieSourceId) {
+  function maxConcurrencyForPriority(policy: MemberFlowPolicy, priority: ScrapePriority): number {
+    if (priority >= 2 && policy.concurrency.foregroundReserve !== undefined && policy.concurrency.foregroundReserve > 0)
+      return Math.max(0, policy.concurrency.max - policy.concurrency.foregroundReserve)
+    return policy.concurrency.max
+  }
+
+  function pump(sourceId: FlowMemberId) {
     const bucket = buckets.get(sourceId)
     if (!bucket || !bucket.queue.length)
       return
 
-    const policy = getPolicy(sourceId)
-    if (bucket.running >= policy.maxConcurrency)
+    const policy = getFlowPolicy(sourceId)
+    if (bucket.running >= policy.concurrency.max)
       return
 
-    // 先按优先级（数值最小优先，同优先级 FIFO）排序，再以队首优先级计算等待间隔
     bucket.queue.sort((a, b) => a.priority - b.priority || a.seq - b.seq)
     while (bucket.queue.length && bucket.queue[0]!.signal?.aborted) {
       const stale = bucket.queue.shift()!
@@ -237,6 +229,9 @@ export function createSourceRateLimiterPool(
     }
     const head = bucket.queue[0]
     if (!head)
+      return
+
+    if (bucket.running >= maxConcurrencyForPriority(policy, head.priority))
       return
 
     const delay = nextAvailableDelay(sourceId, bucket, head.priority)
@@ -276,32 +271,58 @@ export function createSourceRateLimiterPool(
     bucket.lastStartedAt = now()
     entry.start()
 
-    // 若还有并发槽且最小间隔为 0，继续推进
-    if (bucket.running < policy.maxConcurrency && bucket.queue.length)
+    if (bucket.running < policy.concurrency.max && bucket.queue.length)
       pump(sourceId)
   }
 
-  function isIdle(sourceId: MovieSourceId): boolean {
+  function isIdle(sourceId: FlowMemberId): boolean {
     const bucket = buckets.get(sourceId)
-    const policy = getPolicy(sourceId)
+    const policy = getFlowPolicy(sourceId)
     if (!bucket)
-      return policy.maxConcurrency > 0
-    return bucket.running < policy.maxConcurrency
+      return policy.concurrency.max > 0
+    return bucket.running < policy.concurrency.max
       && bucket.queue.length === 0
       && nextAvailableDelay(sourceId, bucket) === 0
   }
 
-  function getRunningCount(sourceId: MovieSourceId): number {
+  function getRunningCount(sourceId: FlowMemberId): number {
     return buckets.get(sourceId)?.running ?? 0
   }
 
-  function penalize(sourceId: MovieSourceId, untilMs: number) {
+  function getNextReadyAt(sourceId: FlowMemberId, priority: ScrapePriority = 0): number {
+    const current = now()
+    const bucket = buckets.get(sourceId)
+    if (!bucket)
+      return current
+    return current + nextAvailableDelay(sourceId, bucket, priority)
+  }
+
+  function getLastStartedAt(sourceId: FlowMemberId): number {
+    return buckets.get(sourceId)?.lastStartedAt ?? 0
+  }
+
+  function penalize(sourceId: FlowMemberId, untilMs: number) {
     const bucket = getBucket(sourceId)
     bucket.blockedUntil = Math.max(bucket.blockedUntil, untilMs)
   }
 
+  function resetSource(sourceId: FlowMemberId) {
+    const bucket = buckets.get(sourceId)
+    if (!bucket)
+      return
+    bucket.lastStartedAt = 0
+    bucket.blockedUntil = 0
+    if (bucket.timer) {
+      clearTimeout(bucket.timer)
+      bucket.timer = undefined
+      bucket.timerTargetAt = undefined
+    }
+    if (bucket.queue.length)
+      pump(sourceId)
+  }
+
   function schedule<T>(
-    sourceId: MovieSourceId,
+    sourceId: FlowMemberId,
     task: (signal?: AbortSignal) => Promise<T>,
     scheduleOptions: { signal?: AbortSignal, priority?: ScrapePriority } = {},
   ): Promise<T> {
@@ -322,20 +343,29 @@ export function createSourceRateLimiterPool(
           reject(signal?.reason)
         },
         start: () => {
+          const finish = () => {
+            bucket.running = Math.max(0, bucket.running - 1)
+            pump(sourceId)
+          }
           let promise: Promise<T>
           try {
             promise = Promise.resolve(task(signal))
           }
           catch (error) {
-            bucket.running = Math.max(0, bucket.running - 1)
-            pump(sourceId)
+            finish()
             reject(error)
             return
           }
-          promise.then(resolve, reject).finally(() => {
-            bucket.running = Math.max(0, bucket.running - 1)
-            pump(sourceId)
-          })
+          promise.then(
+            (value) => {
+              finish()
+              resolve(value)
+            },
+            (error) => {
+              finish()
+              reject(error)
+            },
+          )
         },
       }
       signal?.addEventListener('abort', entry.onAbort, { once: true })
@@ -360,9 +390,14 @@ export function createSourceRateLimiterPool(
 
   return {
     getPolicy,
+    getFlowPolicy,
+    setFlowPolicyOverride,
     isIdle,
     getRunningCount,
+    getNextReadyAt,
+    getLastStartedAt,
     penalize,
+    resetSource,
     schedule,
     dispose,
   }

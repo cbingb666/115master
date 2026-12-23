@@ -1,11 +1,13 @@
+import type { ScraperError } from '../../model/errors.ts'
 import type { MovieSourceResult, MovieTransport } from '../../model/types.ts'
 import type { MovieSourceProvider, ProviderConnectionStatus, ProviderLookupOptions, ProviderLookupQuery } from '../types.ts'
 import { requireMovieCode } from '@115master/movie-code'
+import { toProviderHttpError } from '../matching.ts'
 import { parseStashDBMovie, parseStashDBMovieByCode, STASH_DB_CODE_QUERY, STASH_DB_MOVIE_QUERY } from './parser.ts'
 
 const REQUEST_TIMEOUT = 10000
 type QueryError = Exclude<ProviderConnectionStatus, 'connected'>
-type QueryResult<T> = { data: T, error?: never } | { data?: T, error: QueryError }
+type QueryResult<T> = { data: T, error?: never, scraperError?: never } | { data?: T, error: QueryError, scraperError?: ScraperError }
 
 export interface StashDBClientConfig {
   endpoint: string
@@ -45,6 +47,8 @@ export function createStashDBClient(
       })
       if (response.status === 401 || response.status === 403)
         return { error: 'unauthorized' }
+      if (response.status === 429)
+        return { error: 'unreachable', scraperError: toProviderHttpError('StashDB', response, { sourceId: 'StashDB' }) }
       if (!response.ok)
         return { error: 'unreachable' }
 
@@ -78,8 +82,10 @@ export function createStashDBClient(
     if (!apiKey)
       throw new Error('请先在「影片外部源」中配置 StashDB')
 
-    const { data, error } = await query<Record<string, unknown>>(document, signal, variables)
+    const { data, error, scraperError } = await query<Record<string, unknown>>(document, signal, variables)
     signal.throwIfAborted()
+    if (scraperError)
+      throw scraperError
     if (error === 'unauthorized')
       throw new Error('StashDB 身份验证失败，请检查「影片外部源」中的 API Key')
     if (error === 'unreachable')

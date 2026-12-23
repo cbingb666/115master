@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { isScraperError } from '../../model/errors.ts'
 import { createThePornDBClient, ThePornDBError } from './client.ts'
 import { parseThePornDBMovie } from './parser.ts'
 
@@ -85,5 +86,27 @@ describe('thePornDB provider', () => {
     expect(byCode?.movie.title).toBe('海边')
 
     await expect(client.findMovieByCode('SEA-123', signal)).rejects.toBeInstanceOf(ThePornDBError)
+  })
+
+  it('throws rate_limited ScraperError with clamped retryAt on HTTP 429 + Retry-After', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const transport = vi.fn()
+      .mockResolvedValueOnce(new Response('', { status: 429, headers: { 'Retry-After': '45' } }))
+      .mockResolvedValueOnce(new Response('', { status: 429, headers: { 'Retry-After': '9999' } }))
+
+    const client = createThePornDBClient(apiKey, transport)
+
+    await expect(client.findMovieByCode('SEA-123', new AbortController().signal)).rejects.toSatisfy((error: unknown) => (
+      isScraperError(error, 'rate_limited')
+      && error.httpStatus === 429
+      && error.retryAt === Date.now() + 45_000
+    ))
+
+    await expect(client.findMovieByCode('SEA-123', new AbortController().signal)).rejects.toSatisfy((error: unknown) => (
+      isScraperError(error, 'rate_limited')
+      && error.httpStatus === 429
+      && error.retryAt === Date.now() + 5 * 60_000
+    ))
   })
 })

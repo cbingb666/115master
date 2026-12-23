@@ -3,6 +3,7 @@ import type { OriginChallengeGuard } from '../../orchestrator/challengeGuard.ts'
 import type { MovieSourceProvider, ProviderLookupOptions, ProviderLookupQuery } from '../types.ts'
 import { ScraperError } from '../../model/errors.ts'
 import { DEFAULT_JAV_ORIGINS } from '../../registry/index.ts'
+import { toProviderHttpError } from '../matching.ts'
 import { parseHtml } from '../shared.ts'
 import { parseJavBusHtml } from './parser.ts'
 
@@ -92,6 +93,8 @@ export function createJavBusClient(options: JavBusClientOptions): Omit<MovieSour
           kind: 'redirect',
         })
       }
+      if (response.status === 429 || response.status === 403 || response.status === 418)
+        throw toProviderHttpError('JavBus', response, { sourceId: 'JavBus' })
       if (response.status !== 200)
         throw new ScraperError('network', '请求页面错误', { httpStatus: response.status })
 

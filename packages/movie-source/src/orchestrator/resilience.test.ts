@@ -1,9 +1,10 @@
 import type { MovieSourceResult } from '../model/types.ts'
 import type { BatchMergeSitePayload, BatchMergeState } from './batchMerge.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ScraperError } from '../model/errors.ts'
+import { isScraperError, ScraperError } from '../model/errors.ts'
 import { resolveBatchMerge } from './batchMerge.ts'
 import { createSourceCircuitBreaker } from './circuitBreaker.ts'
+import { createFlowPolicyRegistry, DEFAULT_MEMBER_FLOW_POLICIES } from './flowPolicy.ts'
 import { runHedgedCandidates } from './hedged.ts'
 import { createSourceRateLimiterPool } from './sourcePool.ts'
 
@@ -308,6 +309,164 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     }, {})
     expect(called).toEqual(['Bangumi'])
     expect(animeRes.result?.sources).toEqual(['Bangumi'])
+    pool.dispose()
+  })
+
+  it('does not trip circuit breaker or pollute ewmaLatencyMs when 10 concurrent P0 requests queue-timeout on Douban', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    const pool = createSourceRateLimiterPool()
+    const breaker = createSourceCircuitBreaker()
+    const recordFailureSpy = vi.spyOn(breaker, 'recordFailure')
+    const seenBudgets: number[] = []
+    let executedCount = 0
+
+    const runs = Array.from({ length: 10 }, (_, idx) =>
+      runHedgedCandidates<string>({
+        candidates: [
+          {
+            id: 'Douban',
+            run: (signal, meta) => {
+              executedCount += 1
+              if (meta)
+                seenBudgets.push(meta.requestBudgetMs)
+              return new Promise<string>((resolve, reject) => {
+                const timer = setTimeout(() => resolve(`ok-${idx}`), 80)
+                signal.addEventListener('abort', () => {
+                  clearTimeout(timer)
+                  reject(signal.reason)
+                }, { once: true })
+              })
+            },
+          },
+        ],
+        signal: new AbortController().signal,
+        hardDeadlineMs: 5_000,
+        hedgeDelayMs: 1_000,
+        priority: 0,
+        rateLimiter: pool,
+        circuitBreaker: breaker,
+      }))
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    const results = await Promise.all(runs)
+
+    const matched = results.filter(r => r.value !== undefined)
+    const queueTimedOut = results.filter(r => r.queueTimedOut)
+
+    // 豆瓣并发 1、间隔 1200ms、queueBudgetMs 3500ms：前 3 个在 0/1200/2400ms 发包成功，后 7 个在本地排队阶段超时
+    expect(executedCount).toBe(3)
+    expect(matched).toHaveLength(3)
+    expect(queueTimedOut).toHaveLength(7)
+    expect(queueTimedOut.every(r => isScraperError(r.firstError?.error, 'queue_timeout'))).toBe(true)
+
+    // 排队超时绝不触发 recordFailure，豆瓣保持 closed，EWMA 仅反映真实网络耗时（120ms），不含 1200ms/2400ms 排队耗时
+    expect(recordFailureSpy).not.toHaveBeenCalled()
+    const health = breaker.getHealth('Douban')
+    expect(health.state).toBe('closed')
+    expect(health.health).toBe('healthy')
+    expect(health.consecutiveFailures).toBe(0)
+    expect(health.ewmaLatencyMs).toBe(80)
+    expect(seenBudgets.length).toBe(3)
+    expect(seenBudgets.every(budget => budget > 0 && budget <= 3_500)).toBe(true)
+    pool.dispose()
+  })
+
+  it('bypasses rateLimiter and open circuitBreaker in 0ms on cache hits without mutating lastStartedAt', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    const pool = createSourceRateLimiterPool()
+    const breaker = createSourceCircuitBreaker()
+    const scheduleSpy = vi.spyOn(pool, 'schedule')
+
+    // 将豆瓣直接打入 open 熔断冷却态
+    breaker.recordFailure('Douban', new ScraperError('challenge', '418', { httpStatus: 418 }))
+    expect(breaker.canAttempt('Douban')).toBe(false)
+    const initialLastStartedAt = pool.getLastStartedAt('Douban')
+
+    const networkRun = vi.fn(async () => 'should-not-run')
+    const hitResult = await runHedgedCandidates<string>({
+      candidates: [
+        {
+          id: 'Douban',
+          readCache: async () => ({ hit: true, value: 'cached-movie' }),
+          run: networkRun,
+        },
+      ],
+      signal: new AbortController().signal,
+      rateLimiter: pool,
+      circuitBreaker: breaker,
+    })
+
+    expect(hitResult.value).toBe('cached-movie')
+    expect(hitResult.sourceId).toBe('Douban')
+    expect(hitResult.elapsedMs).toBe(0)
+    expect(hitResult.allSkippedCooldown).toBe(false)
+    expect(scheduleSpy).not.toHaveBeenCalled()
+    expect(networkRun).not.toHaveBeenCalled()
+    expect(pool.getLastStartedAt('Douban')).toBe(initialLastStartedAt)
+
+    /** 有效负缓存同样 0ms 跳过，不占限流槽、不改 lastStartedAt */
+    const negativeResult = await runHedgedCandidates<string>({
+      candidates: [
+        {
+          id: 'Douban',
+          readCache: async () => ({ hit: true, value: undefined }),
+          run: networkRun,
+        },
+      ],
+      signal: new AbortController().signal,
+      rateLimiter: pool,
+      circuitBreaker: breaker,
+    })
+
+    expect(negativeResult.value).toBeUndefined()
+    expect(negativeResult.elapsedMs).toBe(0)
+    expect(negativeResult.allSkippedCooldown).toBe(false)
+    expect(scheduleSpy).not.toHaveBeenCalled()
+    expect(pool.getLastStartedAt('Douban')).toBe(initialLastStartedAt)
+    pool.dispose()
+  })
+
+  it('supports declarative MemberFlowPolicy overrides, retryAfter clamping with jitter, resetSource, and isolationGroup separation', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    const registry = createFlowPolicyRegistry({
+      Douban: { pacing: { foregroundMinIntervalMs: 800 } },
+    })
+    expect(registry.get('Douban').pacing.foregroundMinIntervalMs).toBe(800)
+    expect(DEFAULT_MEMBER_FLOW_POLICIES['drive115:oshash'].isolationGroup).toBe('drive115:background')
+    expect(DEFAULT_MEMBER_FLOW_POLICIES['drive115:playback'].isolationGroup).toBe('drive115:playback')
+
+    const pool = createSourceRateLimiterPool({ policyRegistry: registry })
+    await pool.schedule('Douban', async () => 'first')
+    expect(pool.getLastStartedAt('Douban')).toBe(Date.now())
+    expect(pool.isIdle('Douban')).toBe(false)
+
+    // resetSource 显式重置最小间隔，无需时钟偏移 hack
+    pool.resetSource('Douban')
+    expect(pool.getLastStartedAt('Douban')).toBe(0)
+    expect(pool.isIdle('Douban')).toBe(true)
+
+    /** circuitBreaker 对 explicitRetryAt 夹紧至 retryAfterClampMs 并叠加正向抖动，且按 isolationGroup 隔离 */
+    const breaker = createSourceCircuitBreaker({ policyRegistry: registry, random: () => 0.5 })
+    const now = Date.now()
+    // 过短 Retry-After (1s) 被夹紧到 TMDB minClamp (10s) + 0.1 * 0.5 = 10.5s
+    breaker.recordFailure('TMDB', new ScraperError('rate_limited', '429', { httpStatus: 429, retryAt: now + 1_000 }))
+    expect(breaker.getCooldownUntil('TMDB')).toBe(now + 10_500)
+
+    // 过长 Retry-After (1h) 被夹紧到 JavDB maxClamp (5m = 300s)
+    breaker.recordFailure('JavDB', new ScraperError('rate_limited', '429', { httpStatus: 429, retryAt: now + 3_600_000 }))
+    expect(breaker.getCooldownUntil('JavDB')).toBe(now + 5 * 60_000)
+
+    // drive115:oshash 熔断隔离在 drive115:background，绝不影响 drive115:playback
+    breaker.recordFailure('drive115:oshash', new ScraperError('rate_limited', '590075', { httpStatus: 429 }))
+    expect(breaker.canAttempt('drive115:oshash')).toBe(false)
+    expect(breaker.canAttempt('drive115:list')).toBe(false)
+    expect(breaker.canAttempt('drive115:playback')).toBe(true)
     pool.dispose()
   })
 })

@@ -5,6 +5,9 @@ import type { ScrapePolicy } from './scraperEngine.ts'
 import { identifyMedia } from '@115master/movie-code'
 import { JSDOM } from 'jsdom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryKeyValueCache } from '../cache/memory.ts'
+import { createSourceCircuitBreaker } from '../orchestrator/circuitBreaker.ts'
+import { createSourceRateLimiterPool } from '../orchestrator/sourcePool.ts'
 import {
   createDefaultCategorySourceOrders,
   DEFAULT_JAV_ORIGINS,
@@ -390,6 +393,65 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     await vi.advanceTimersByTimeAsync(1)
     await secondPromise
     expect(requestTimestamps.length).toBeGreaterThan(firstEndCalls)
+    engine.dispose()
+  })
+
+  it('returns cached movie results in 0ms inside ScraperEngine even when source circuit breaker is open without occupying limiter', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    const cache = createMemoryKeyValueCache({ now: () => Date.now() })
+    const rateLimiter = createSourceRateLimiterPool()
+    const circuitBreaker = createSourceCircuitBreaker()
+    const scheduleSpy = vi.spyOn(rateLimiter, 'schedule')
+
+    const transport = vi.fn<MovieTransport>(async () => Response.json({
+      data: [{
+        id: 400602,
+        type: 2,
+        name: '葬送のフリーレン',
+        name_cn: '葬送的芙莉莲',
+        date: '2023-09-29',
+      }],
+    }))
+
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+      cache: { cache },
+      rateLimiter,
+      circuitBreaker,
+    })
+
+    const fileName = '[ANi] 葬送的芙莉莲 - 01 [1080P].mp4'
+    const first = await engine.scrapeOne({
+      input: { identity: identifyMedia({ filename: fileName }), fileName },
+      policy: createPolicy({ enabledSources: ['Bangumi'] }),
+      priority: 0,
+      signal: new AbortController().signal,
+    })
+    expect(first.status).toBe('matched')
+    expect(transport).toHaveBeenCalledTimes(1)
+    expect(scheduleSpy).toHaveBeenCalledTimes(1)
+
+    // 强制将 Bangumi 熔断为 open，并记录 lastStartedAt
+    circuitBreaker.recordFailure('Bangumi', { httpStatus: 429 })
+    expect(circuitBreaker.canAttempt('Bangumi')).toBe(false)
+    const lastStartedBefore = rateLimiter.getLastStartedAt('Bangumi')
+
+    vi.advanceTimersByTime(100)
+    const cachedHit = await engine.scrapeOne({
+      input: { identity: identifyMedia({ filename: fileName }), fileName },
+      policy: createPolicy({ enabledSources: ['Bangumi'] }),
+      priority: 3,
+      signal: new AbortController().signal,
+    })
+
+    expect(cachedHit.status).toBe('matched')
+    expect(cachedHit.elapsedMs).toBe(0)
+    expect(transport).toHaveBeenCalledTimes(1)
+    expect(scheduleSpy).toHaveBeenCalledTimes(1)
+    expect(rateLimiter.getLastStartedAt('Bangumi')).toBe(lastStartedBefore)
     engine.dispose()
   })
 })

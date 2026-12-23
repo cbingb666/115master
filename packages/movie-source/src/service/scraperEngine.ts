@@ -1,20 +1,24 @@
 import type { MediaIdentity } from '@115master/movie-code'
 import type { WithMovieCacheOptions } from '../cache/middleware.ts'
+import type { ScraperErrorCode } from '../model/errors.ts'
 import type { NfoDocument, NfoMovie } from '../model/nfo.ts'
 import type {
   HtmlDocumentParser,
   MovieSourceId,
   MovieSourceResult,
+  MovieTransport,
   TmdbQuery,
   XmlDocumentParser,
 } from '../model/types.ts'
 import type { OriginVerificationState } from '../orchestrator/challengeGuard.ts'
 import type { SourceCircuitBreaker, SourceHealthSnapshot } from '../orchestrator/circuitBreaker.ts'
+import type { HedgedCandidate, HedgedCandidateCacheResult, HedgedCandidateRunMeta } from '../orchestrator/hedged.ts'
 import type { ScrapePriority, SourceRateLimiterPool } from '../orchestrator/sourcePool.ts'
-import type { MediaLookupQuery } from '../providers/types.ts'
+import type { MediaLookupQuery, ProviderLookupQuery } from '../providers/types.ts'
 import type { ScrapableMediaCategory } from '../registry/index.ts'
 import type { MovieSourceClientConfigMap, MovieSourceClientFactory, MovieSourceClientMap } from './clientFactory.ts'
 import type { MovieSourceConfigPort, MovieSourceConfigSnapshot, MovieTransportFactory } from './config.ts'
+import { lookupMovieCacheEntry } from '../cache/middleware.ts'
 import { isScraperError } from '../model/errors.ts'
 import { decodeNfoDocument } from '../nfo/index.ts'
 import { parseNfo } from '../nfo/parse.ts'
@@ -79,6 +83,7 @@ export type ScrapeOutcome
       status: 'failed'
       matchedSource?: MovieSourceId | 'NFO'
       failureReason: string
+      errorCode?: ScraperErrorCode
       retryAfterMs?: number
       allSourcesCooldown?: boolean
       elapsedMs: number
@@ -116,6 +121,7 @@ type SharedScrapeOutcome
       status: 'failed'
       matchedSource?: MovieSourceId | 'NFO'
       failureReason: string
+      errorCode?: ScraperErrorCode
       retryAfterMs?: number
       allSourcesCooldown?: boolean
     }
@@ -182,6 +188,8 @@ function buildDedupeQueryKey(
 function formatScrapeFailureReason(sourceId: MovieSourceId | undefined, error: unknown): string {
   const sourceName = sourceId ? getMovieSourceMeta(sourceId).name : ''
   if (isScraperError(error)) {
+    if (error.code === 'queue_timeout')
+      return '排队等待超时'
     if (error.code === 'rate_limited')
       return `${sourceName || '数据源'}限流冷却中`
     if (error.code === 'challenge')
@@ -247,31 +255,64 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
   function instantiateClient<Id extends MovieSourceId>(
     sourceId: Id,
     config: MovieSourceClientConfigMap[Id],
+    requestBudgetMs?: number,
   ): MovieSourceClientMap[Id] {
-    const transport = sourceId === 'TMDB'
+    const baseTransport = sourceId === 'TMDB'
       ? options.transports.bounded
       : sourceId === 'StashDB' || sourceId === 'ThePornDB'
         ? options.transports.credential
         : options.transports.anonymous
+    const effectiveBudget = requestBudgetMs ?? rateLimiter.getFlowPolicy(sourceId).timeout.requestBudgetMs
+    const transport: MovieTransport = (url, init) => {
+      const timeout = init?.timeout !== undefined ? Math.min(init.timeout, effectiveBudget) : effectiveBudget
+      return baseTransport(url, { ...init, timeout })
+    }
     return clientFactory(sourceId, config, transport, options.cache)
   }
 
-  function createCandidateRunner(
+  function createCacheReader(
+    sourceId: MovieSourceId,
+    query: ProviderLookupQuery | undefined,
+    readOptions: { baseUrl?: string, bypassOnNegative?: boolean } = {},
+  ): (() => Promise<HedgedCandidateCacheResult<MovieSourceResult>>) | undefined {
+    if (!options.cache || !query)
+      return undefined
+    const cacheOpts = options.cache
+    return async () => {
+      const status = await lookupMovieCacheEntry(cacheOpts, sourceId, query, {
+        baseUrl: readOptions.baseUrl,
+        strict: false,
+      })
+      if (status.status === 'hit')
+        return { hit: true, value: status.value }
+      if (status.status === 'negative' && readOptions.bypassOnNegative !== false)
+        return { hit: true, value: undefined }
+      return { hit: false }
+    }
+  }
+
+  function createCandidate(
     sourceId: MovieSourceId,
     snapshot: MovieSourceConfigSnapshot,
     input: ScrapeInput,
     mediaQuery: MediaLookupQuery | undefined,
     loadOshash: (signal: AbortSignal) => Promise<string | null>,
-  ): ((signal: AbortSignal) => Promise<MovieSourceResult | undefined>) | undefined {
+  ): HedgedCandidate<MovieSourceResult> | undefined {
     const avNumber = input.identity.code ?? input.identity.parsed.javCode
+    const flowPolicy = rateLimiter.getFlowPolicy(sourceId)
 
     if (sourceId === 'JavDB') {
       if (!avNumber)
         return undefined
       const baseUrl = snapshot.javOrigins.JavDB
-      return (signal) => {
-        const client = instantiateClient('JavDB', { baseUrl, parseHtml: options.parseHtml })
-        return client.lookup({ code: avNumber }, { signal, strict: false })
+      const allowRedirect = flowPolicy.errorSignals.allowRedirect ?? false
+      return {
+        id: sourceId,
+        readCache: createCacheReader(sourceId, { code: avNumber }, { baseUrl }),
+        run: (signal, meta?: HedgedCandidateRunMeta) => {
+          const client = instantiateClient('JavDB', { baseUrl, allowRedirect, parseHtml: options.parseHtml }, meta?.requestBudgetMs)
+          return client.lookup({ code: avNumber }, { signal, strict: false })
+        },
       }
     }
 
@@ -279,42 +320,60 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
       if (!avNumber)
         return undefined
       const baseUrl = snapshot.javOrigins.JavBus
-      return (signal) => {
-        const client = instantiateClient('JavBus', {
-          baseUrl,
-          allowRedirect: false,
-          challengeGuard,
-          parseHtml: options.parseHtml,
-        })
-        return client.lookup({ code: avNumber }, { signal, strict: false })
+      const allowRedirect = flowPolicy.errorSignals.allowRedirect ?? false
+      return {
+        id: sourceId,
+        readCache: createCacheReader(sourceId, { code: avNumber }, { baseUrl }),
+        run: (signal, meta?: HedgedCandidateRunMeta) => {
+          const client = instantiateClient('JavBus', {
+            baseUrl,
+            allowRedirect,
+            challengeGuard,
+            parseHtml: options.parseHtml,
+          }, meta?.requestBudgetMs)
+          return client.lookup({ code: avNumber }, { signal, strict: false })
+        },
       }
     }
 
     if (KEY_FREE_MEDIA_SOURCES.has(sourceId)) {
       if (!mediaQuery)
         return undefined
+      const readCache = createCacheReader(sourceId, { media: mediaQuery })
       if (sourceId === 'Bangumi') {
-        return (signal) => {
-          const client = instantiateClient('Bangumi', { userAgent: options.userAgent })
-          return client.lookup({ media: mediaQuery }, { signal, strict: false })
+        return {
+          id: sourceId,
+          readCache,
+          run: (signal, meta?: HedgedCandidateRunMeta) => {
+            const client = instantiateClient('Bangumi', { userAgent: options.userAgent }, meta?.requestBudgetMs)
+            return client.lookup({ media: mediaQuery }, { signal, strict: false })
+          },
         }
       }
       if (sourceId === 'AniList') {
-        return (signal) => {
-          const client = instantiateClient('AniList', {
-            onRateLimit: (info) => {
-              if (info.remaining !== undefined && info.remaining <= 1) {
-                const until = info.resetAt && info.resetAt > now() ? info.resetAt : now() + 60_000
-                rateLimiter.penalize('AniList', until)
-              }
-            },
-          })
-          return client.lookup({ media: mediaQuery }, { signal, strict: false })
+        return {
+          id: sourceId,
+          readCache,
+          run: (signal, meta?: HedgedCandidateRunMeta) => {
+            const client = instantiateClient('AniList', {
+              onRateLimit: (info) => {
+                if (info.remaining !== undefined && info.remaining <= 1) {
+                  const until = info.resetAt && info.resetAt > now() ? info.resetAt : now() + 60_000
+                  rateLimiter.penalize('AniList', until)
+                }
+              },
+            }, meta?.requestBudgetMs)
+            return client.lookup({ media: mediaQuery }, { signal, strict: false })
+          },
         }
       }
-      return (signal) => {
-        const client = instantiateClient(sourceId, {} as never)
-        return client.lookup({ media: mediaQuery }, { signal, strict: false })
+      return {
+        id: sourceId,
+        readCache,
+        run: (signal, meta?: HedgedCandidateRunMeta) => {
+          const client = instantiateClient(sourceId, {} as never, meta?.requestBudgetMs)
+          return client.lookup({ media: mediaQuery }, { signal, strict: false })
+        },
       }
     }
 
@@ -325,14 +384,19 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
       const tmdbQuery = input.identity.tmdb
       if (!tmdbQuery && !mediaQuery)
         return undefined
-      return (signal) => {
-        const client = instantiateClient('TMDB', {
-          configId,
-          getToken: () => options.config.getSnapshot().tmdb?.getToken(configId),
-        })
-        return tmdbQuery
-          ? client.lookup({ tmdb: tmdbQuery }, { signal, strict: false })
-          : client.lookup({ media: mediaQuery! }, { signal, strict: false })
+      const cacheQuery: ProviderLookupQuery = tmdbQuery ? { tmdb: tmdbQuery } : { media: mediaQuery! }
+      return {
+        id: sourceId,
+        readCache: createCacheReader(sourceId, cacheQuery),
+        run: (signal, meta?: HedgedCandidateRunMeta) => {
+          const client = instantiateClient('TMDB', {
+            configId,
+            getToken: () => options.config.getSnapshot().tmdb?.getToken(configId),
+          }, meta?.requestBudgetMs)
+          return tmdbQuery
+            ? client.lookup({ tmdb: tmdbQuery }, { signal, strict: false })
+            : client.lookup({ media: mediaQuery! }, { signal, strict: false })
+        },
       }
     }
 
@@ -340,18 +404,28 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
       if (!snapshot.stashDB.apiKey || (!avNumber && !input.computeOshash))
         return undefined
       const stashConfig = snapshot.stashDB
-      return (signal) => {
-        const client = instantiateClient('StashDB', stashConfig)
-        if (!input.computeOshash)
-          return client.findMovieByCode(avNumber!, signal, input.durationSec)
-        return lookupByCodeOrOshash({
-          avNumber,
-          duration: input.durationSec,
-          signal,
-          findByCode: (code, active, length) => client.findMovieByCode(code, active, length),
-          findByOshash: (hash, active) => hash ? client.findMovieByOshash(hash, active) : Promise.resolve(undefined),
-          loadOshash: async () => (await loadOshash(signal)) ?? '',
-        })
+      const baseUrl = URL.canParse(stashConfig.endpoint) ? new URL(stashConfig.endpoint).origin : stashConfig.endpoint
+      return {
+        id: sourceId,
+        readCache: avNumber
+          ? createCacheReader(sourceId, { code: avNumber, duration: input.durationSec }, {
+              baseUrl,
+              bypassOnNegative: !input.computeOshash,
+            })
+          : undefined,
+        run: (signal, meta?: HedgedCandidateRunMeta) => {
+          const client = instantiateClient('StashDB', stashConfig, meta?.requestBudgetMs)
+          if (!input.computeOshash)
+            return client.findMovieByCode(avNumber!, signal, input.durationSec)
+          return lookupByCodeOrOshash({
+            avNumber,
+            duration: input.durationSec,
+            signal,
+            findByCode: (code, active, length) => client.findMovieByCode(code, active, length),
+            findByOshash: (hash, active) => hash ? client.findMovieByOshash(hash, active) : Promise.resolve(undefined),
+            loadOshash: async () => (await loadOshash(signal)) ?? '',
+          })
+        },
       }
     }
 
@@ -359,18 +433,26 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
       if (!snapshot.thePornDB.apiKey || (!avNumber && !input.computeOshash))
         return undefined
       const tpConfig = snapshot.thePornDB
-      return (signal) => {
-        const client = instantiateClient('ThePornDB', tpConfig)
-        if (!input.computeOshash)
-          return client.findMovieByCode(avNumber!, signal, input.durationSec)
-        return lookupByCodeOrOshash({
-          avNumber,
-          duration: input.durationSec,
-          signal,
-          findByCode: (code, active, length) => client.findMovieByCode(code, active, length),
-          findByOshash: (hash, active) => hash ? client.findMovieByOshash(hash, active) : Promise.resolve(undefined),
-          loadOshash: async () => (await loadOshash(signal)) ?? '',
-        })
+      return {
+        id: sourceId,
+        readCache: avNumber
+          ? createCacheReader(sourceId, { code: avNumber, duration: input.durationSec }, {
+              bypassOnNegative: !input.computeOshash,
+            })
+          : undefined,
+        run: (signal, meta?: HedgedCandidateRunMeta) => {
+          const client = instantiateClient('ThePornDB', tpConfig, meta?.requestBudgetMs)
+          if (!input.computeOshash)
+            return client.findMovieByCode(avNumber!, signal, input.durationSec)
+          return lookupByCodeOrOshash({
+            avNumber,
+            duration: input.durationSec,
+            signal,
+            findByCode: (code, active, length) => client.findMovieByCode(code, active, length),
+            findByOshash: (hash, active) => hash ? client.findMovieByOshash(hash, active) : Promise.resolve(undefined),
+            loadOshash: async () => (await loadOshash(signal)) ?? '',
+          })
+        },
       }
     }
 
@@ -480,13 +562,13 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
       return cachedOshashPromise
     }
 
-    const candidates: Array<{ id: MovieSourceId, run: (activeSignal: AbortSignal) => Promise<MovieSourceResult | undefined> }> = []
+    const candidates: HedgedCandidate<MovieSourceResult>[] = []
     for (const id of orderedIds) {
       if (shouldSkipSourceForTitle(id, input.identity.parsed.title, input.identity.parsed.altTitle))
         continue
-      const run = createCandidateRunner(id, snapshot, input, mediaQuery, loadOshash)
-      if (run)
-        candidates.push({ id, run })
+      const candidate = createCandidate(id, snapshot, input, mediaQuery, loadOshash)
+      if (candidate)
+        candidates.push(candidate)
     }
 
     if (!candidates.length) {
@@ -568,6 +650,17 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
         }
       }
 
+      if (run.queueTimedOut && (!run.firstError || isScraperError(run.firstError.error, 'queue_timeout'))) {
+        return {
+          outcome: {
+            status: 'failed',
+            matchedSource: run.firstError?.sourceId,
+            failureReason: '排队等待超时',
+            errorCode: 'queue_timeout',
+          },
+        }
+      }
+
       if (run.timedOut) {
         return {
           outcome: {
@@ -579,11 +672,13 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
       }
 
       if (run.firstError) {
+        const errorCode = isScraperError(run.firstError.error) ? run.firstError.error.code : undefined
         return {
           outcome: {
             status: 'failed',
             matchedSource: run.firstError.sourceId,
             failureReason: formatScrapeFailureReason(run.firstError.sourceId, run.firstError.error),
+            ...(errorCode ? { errorCode } : {}),
           },
         }
       }

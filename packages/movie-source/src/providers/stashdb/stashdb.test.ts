@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { isScraperError } from '../../model/errors.ts'
 import { createStashDBClient } from './client.ts'
 
 const config = { endpoint: 'https://stash.example.test/graphql', apiKey: 'example-stashdb-key' }
@@ -111,5 +112,28 @@ describe('stashDB provider', () => {
       code: undefined,
       uniqueIds: [{ value: OTHER_SCENE_ID }, { type: 'jav', value: 'SEA-123' }],
     })
+  })
+
+  it('throws rate_limited ScraperError with clamped retryAt on HTTP 429 + Retry-After', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    const transport = vi.fn()
+      .mockResolvedValueOnce(new Response('', { status: 429, headers: { 'Retry-After': '45' } }))
+      .mockResolvedValueOnce(new Response('', { status: 429, headers: { 'Retry-After': '2' } }))
+
+    const client = createStashDBClient(config, transport)
+
+    await expect(client.findMovieByCode('SEA-123', new AbortController().signal)).rejects.toSatisfy((error: unknown) => (
+      isScraperError(error, 'rate_limited')
+      && error.httpStatus === 429
+      && error.retryAt === Date.now() + 45_000
+    ))
+
+    // 过短 Retry-After (2s) 夹紧至 StashDB minClamp (10s)
+    await expect(client.findMovieByCode('SEA-123', new AbortController().signal)).rejects.toSatisfy((error: unknown) => (
+      isScraperError(error, 'rate_limited')
+      && error.httpStatus === 429
+      && error.retryAt === Date.now() + 10_000
+    ))
   })
 })
