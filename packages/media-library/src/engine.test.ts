@@ -2122,7 +2122,7 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     const tvYear = await libStore.getBinding(createFileUid(srcId, 'tv_no_year'))
     expect(tvYear?.status).toBe('matched')
     expect(tvYear?.parsedIdentity).toMatchObject({ title: '一箱情缘', year: 2024, season: 1, episode: 1 })
-    expect(tvYear?.dedupeQueryKey).toBe('tv:一箱情缘:2024')
+    expect(tvYear?.dedupeQueryKey).toBe('tv:一箱情缘:2024:s1')
 
     const tvSeasonInput = seenInputs.get('星港纪事 - EP01 - 1080p.mkv')
     expect(tvSeasonInput?.parentDirNames).toEqual(['Season 5', '星港纪事 (2015)'])
@@ -2136,7 +2136,7 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     const tvSeason = await libStore.getBinding(createFileUid(srcId, 'tv_no_season'))
     expect(tvSeason?.status).toBe('matched')
     expect(tvSeason?.parsedIdentity).toMatchObject({ year: 2015, season: 5, episode: 1 })
-    expect(tvSeason?.dedupeQueryKey).toBe('tv:星港纪事:2015')
+    expect(tvSeason?.dedupeQueryKey).toBe('tv:星港纪事:2015:s5')
 
     const movieInput = seenInputs.get('雾港来信.mkv')
     expect(movieInput?.parentDirNames).toEqual(['雾港来信 (2019)'])
@@ -2250,6 +2250,80 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     const invalidBinding = await libStore.getBinding(createFileUid(srcId, 'invalid_year'))
     expect(invalidBinding?.status).toBe('matched')
     expect(invalidBinding?.parsedIdentity.year).toBeUndefined()
+
+    library.dispose()
+    expect(clock.activeTimers()).toBe(0)
+  })
+
+  it('isolates dedupe keys and records across seasons while sharing same-season episode lookups', async () => {
+    const srcId = createSourceId('local', 'season-dedupe-isolation')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(7_500_000)
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('s5e1', '风骚律师.S05E01.2015.mkv'),
+      makeVideoInput('s5e2', '风骚律师.S05E02.2015.mkv'),
+      makeVideoInput('s6e1', '风骚律师.S06E01.2015.mkv'),
+      makeVideoInput('s6e2', '风骚律师.S06E02.2015.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    const onlineSeasons: number[] = []
+    const scraper = createStubScraper(async ({ input }) => {
+      const season = input.identity.parsed.season ?? 0
+      onlineSeasons.push(season)
+      return {
+        status: 'matched',
+        result: {
+          provider: { id: 'JustWatch', name: 'JustWatch' },
+          sources: ['JustWatch'],
+          movie: {
+            title: `风骚律师 第${season}季`,
+            year: '2015',
+            uniqueIds: [{ type: 'douban', value: `900${season}` }],
+          },
+        },
+        matchedSource: 'JustWatch',
+        elapsedMs: 10,
+      }
+    })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 5,
+      maxBackgroundConcurrency: 1,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(300)
+
+    /** S05 与 S06 各执行一次在线 lookup；同季 E02 走本地记录命中，不复用另一季记录 */
+    expect([...onlineSeasons].sort()).toEqual([5, 6])
+    expect(onlineSeasons).toHaveLength(2)
+
+    const s5e1 = await libStore.getBinding(createFileUid(srcId, 's5e1'))
+    const s5e2 = await libStore.getBinding(createFileUid(srcId, 's5e2'))
+    const s6e1 = await libStore.getBinding(createFileUid(srcId, 's6e1'))
+    const s6e2 = await libStore.getBinding(createFileUid(srcId, 's6e2'))
+    expect(s5e1?.dedupeQueryKey).toBe('tv:风骚律师:2015:s5')
+    expect(s5e2?.dedupeQueryKey).toBe('tv:风骚律师:2015:s5')
+    expect(s6e1?.dedupeQueryKey).toBe('tv:风骚律师:2015:s6')
+    expect(s6e2?.dedupeQueryKey).toBe('tv:风骚律师:2015:s6')
+    expect(s5e1?.mediaKey).toBe(createMediaKey('douban:9005'))
+    expect(s5e2?.mediaKey).toBe(createMediaKey('douban:9005'))
+    expect(s6e1?.mediaKey).toBe(createMediaKey('douban:9006'))
+    expect(s6e2?.mediaKey).toBe(createMediaKey('douban:9006'))
+    expect(s5e1?.mediaKey).not.toBe(s6e1?.mediaKey)
+
+    expect((await libStore.getRecord(createMediaKey('douban:9005')))?.title).toBe('风骚律师 第5季')
+    expect((await libStore.getRecord(createMediaKey('douban:9006')))?.title).toBe('风骚律师 第6季')
 
     library.dispose()
     expect(clock.activeTimers()).toBe(0)

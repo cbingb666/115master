@@ -92,6 +92,8 @@ export function getMovieCacheKey(
       query.tmdb.year ?? '',
     ])
     prefix.push(`${query.tmdb.mediaType === 'tv' ? 'tmdb-tv-title' : 'tmdb-title'}=${titleKey}`)
+    if (query.tmdb.mediaType === 'tv' && query.tmdb.season !== undefined)
+      prefix.push(`season=s${query.tmdb.season}`)
     return prefix.join('|')
   }
 
@@ -106,6 +108,8 @@ export function getMovieCacheKey(
       query.media.explicitIds?.tmdb ?? '',
     ])
     prefix.push(`media=${mediaKey}`)
+    if ((query.media.category === 'tv_episode' || query.media.category === 'anime') && query.media.season !== undefined)
+      prefix.push(`season=s${query.media.season}`)
     return prefix.join('|')
   }
 
