@@ -92,6 +92,87 @@ const MEANINGLESS_TITLE_PATTERN = /^(?:\d{1,14}|(?:19|20)\d{2}[-_.]?(?:0[1-9]|1[
 /** 影视片段剪辑/合集类文件名不代表单一作品，避免拼接内容误匹配具体影片 */
 const CLIP_COMPILATION_TITLE_PATTERN = /片段剪辑|精彩片段|影视剪辑|电影剪辑|混剪|大合集|精华合集|^剪辑$/u
 
+/** 父目录标题作为 altTitle 时，仅接受含 CJK 字符的有效片名，避免未知英文目录污染查询 */
+const CJK_SCRIPT_PATTERN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+
+/** 父目录/祖目录中不代表单部作品的通用目录名（规范化去除空格/标点后比较） */
+const GENERIC_PARENT_DIR_NAMES = new Set([
+  '最近接收',
+  '最近添加',
+  '最近',
+  '接收',
+  '下载',
+  '已下载',
+  '下载中',
+  '下载目录',
+  '下载文件夹',
+  '电影',
+  '电影库',
+  '影片',
+  '影片库',
+  '影视',
+  '视频',
+  '电视剧',
+  '剧集',
+  '剧集库',
+  '动漫',
+  '动画',
+  '番剧',
+  '综艺',
+  '纪录片',
+  '未分类',
+  '分类',
+  '其他',
+  '其它',
+  '默认',
+  '共享',
+  '共享文件夹',
+  '文件',
+  '文件夹',
+  '新建文件夹',
+  '临时',
+  '待整理',
+  '整理',
+  '资源',
+  '资源库',
+  '网盘',
+  '媒体库',
+  '收藏',
+  '收藏夹',
+  '已完成',
+  '完成',
+  '花絮',
+  '预告',
+  '预告片',
+  '特辑',
+  '片段',
+  '合集',
+  'extras',
+  'bonus',
+  'trailer',
+  'trailers',
+  'featurette',
+  'featurettes',
+  'download',
+  'downloads',
+  'movie',
+  'movies',
+  'tv',
+  'tvshows',
+  'show',
+  'shows',
+  'video',
+  'videos',
+  'inbox',
+  'recent',
+  'newfolder',
+  'temp',
+  'tmp',
+])
+
+const PARENT_DIR_YEAR_PATTERN = /^(?:19|20)\d{2}年?$/u
+const PARENT_TITLE_PUNCTUATION_PATTERN = /[\s·•:：\-—–_.,，。!?！？'"“”‘’()（）[\]【】《》/\\|×]+/g
+
 /** 3–4 位经典纯数字电影名（如 1917 / 2012 / 300 / 1984 / 2046），仅当带独立发行年份或影视发行标签时放行 */
 const CLASSIC_NUMERIC_TITLE_PATTERN = /^[1-9]\d{2,3}$/
 
@@ -784,6 +865,39 @@ function cleanTitleFromText(rawText: string, cutIndex?: number): ExtractedTitleF
   return { title, altTitle, year }
 }
 
+function normalizeParentTitleForCompare(text: string): string {
+  return text.normalize('NFKC').toLowerCase().replace(PARENT_TITLE_PUNCTUATION_PATTERN, '').trim()
+}
+
+function isGenericParentDirectoryTitle(title: string): boolean {
+  const normalized = title.normalize('NFKC').trim().toLowerCase()
+  const compact = normalized.replace(/[\s._\-/\\]+/u, '')
+  if (GENERIC_PARENT_DIR_NAMES.has(compact))
+    return true
+  const tokens = normalized.split(/[\s._\-/\\]+/u).filter(Boolean)
+  return tokens.length > 1 && tokens.every(token => GENERIC_PARENT_DIR_NAMES.has(token))
+}
+
+/** 文件名已有有效标题时，判断父目录标题是否可作为互补的 CJK altTitle 注入查询。 */
+function isUsableParentAltTitle(parentTitle: string, currentTitle: string): boolean {
+  const trimmed = parentTitle.trim()
+  if (!trimmed || trimmed.length < 2 || trimmed.length > 100)
+    return false
+  if (!CJK_SCRIPT_PATTERN.test(trimmed) || PARENT_DIR_YEAR_PATTERN.test(trimmed))
+    return false
+  if (SEASON_DIR_PATTERN.test(trimmed))
+    return false
+  if (CLIP_COMPILATION_TITLE_PATTERN.test(trimmed) || MEANINGLESS_TITLE_PATTERN.test(trimmed))
+    return false
+  if (isGenericParentDirectoryTitle(trimmed))
+    return false
+  const parentNorm = normalizeParentTitleForCompare(trimmed)
+  const currentNorm = normalizeParentTitleForCompare(currentTitle)
+  if (!parentNorm || !currentNorm || parentNorm === currentNorm)
+    return false
+  return true
+}
+
 function collectParentDirs(options?: MediaContextOptions): string[] {
   const dirs: string[] = []
   if (options?.parentDirName?.trim())
@@ -946,6 +1060,10 @@ export function parseMediaIdentity(
     title = parentContext.title
     altTitle ??= parentContext.altTitle
     usedParentFallback = true
+  }
+  else if (!altTitle && title && parentContext.title && isUsableParentAltTitle(parentContext.title, title)) {
+    // 文件名是拉丁/ASCII 标题而父目录是中文片名时（如 TianDaoEP01.mkv + 天道 (2006)），保留原查询并补充中文 altTitle
+    altTitle = parentContext.title
   }
 
   // 若仍无有效片名且无显式外部 ID → unknown（0 网络请求）
