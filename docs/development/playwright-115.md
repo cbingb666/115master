@@ -31,3 +31,49 @@ pnpm playwright:115-live --case open-space --session-format encrypted
 - `unconfirmed` 表示本次运行未能确认文件区已加载。
 
 用 `--script PATH` 测试另一个可信构建。用 `--screenshot PATH` 在成功后保存页面截图，目标路径须不存在。截图可能包含账号和文件信息，保存到你控制的目录。
+
+## 用 Playwright CLI 交互式调试真实账号与脚本猫
+
+需要反复导航、快照、查控制台或配合 `pnpm dev` 热重载调试真实 115 账号时，使用预热的持久化脚本猫 Profile 搭配 `@playwright/cli`。该流程只预热一次，后续启动约 1–2 秒、单步交互百毫秒级，无需每次重新构建和配置扩展。
+
+### 一次性准备
+
+1. 创建权限为 `0600` 的 `.env.local`，填入从浏览器导出的 `MASTER_115_COOKIE`（支持 `UID=...; CID=...; SEID=...; KID=...` 请求头字符串，或 Cookie-Editor 导出的 JSON 数组）：
+
+```bash
+(umask 077 && cp -n .env.example .env.local)
+chmod 600 .env.local
+```
+
+2. 启动固定端口与固定脚本名的开发服务，并执行一次预热初始化（默认端口 `5247`，可用 `--port` 和 `--cache-dir` 覆盖）：
+
+```bash
+BRANCH_PORT=5247 MONKEY_DEV_NAME=115M-live pnpm dev
+pnpm playwright:115-debug:setup --port 5247
+```
+
+初始化命令会将固定版本脚本猫 1.5.2 解包到 `~/.cache/115master-playwright/live-debug/scriptcat-1.5.2`，创建开启「允许用户脚本」并预装 `115M-live` dev-loader 的独立持久化 `profile/`，同时生成 `0600` 权限的 `cli.config.json`。固定 `MONKEY_DEV_NAME=115M-live` 可确保跨分支、跨工作树复用同一预热 Profile 时 `GM_*` 通道持续匹配。
+
+### 日常交互式调试
+
+保持 `BRANCH_PORT=5247 MONKEY_DEV_NAME=115M-live pnpm dev` 运行后，直接用 `playwright-cli`（或其封装脚本）加载上述配置：
+
+```bash
+PWCFG="$HOME/.cache/115master-playwright/live-debug/cli.config.json"
+
+playwright-cli -s=115-live open 'https://115.com/web/lixian/master/#/drive' --config "$PWCFG"
+playwright-cli -s=115-live snapshot
+playwright-cli -s=115-live console warning
+playwright-cli -s=115-live requests
+playwright-cli -s=115-live close
+```
+
+- **自动注入 `HttpOnly` Cookie**：`cli.config.json` 通过 `browser.initPage` 在 Playwright CLI 的 Node daemon 内调用 `packages/playwright115/src/initLiveCookies.cjs`，直接读取 `0600` 权限的 `.env.local`（或 `MASTER_115_COOKIE_FILE`）并写入无痕/上下文 `HttpOnly` `.115.com` Cookie，零临时文件、不进前端 JS、不回显明文。
+- **中途刷新 Cookie（免重启）**：更新 `.env.local` 后执行 `playwright-cli -s=115-live tab-new 'https://115.com/web/lixian/master/#/drive'` 即可重新触发 `initPage` 注入。
+- **默认防误写护栏**：`initPage` 会自动拦截 115 网盘写接口（新建、移动、重命名、删除、回收站、离线写、上传、转码提交与 OSS 写入）并返回 HTTP 403；仅在明确需要写操作调试时显式设置 `MASTER_115_ALLOW_WRITES=1`。
+
+### 安全约束
+
+- 严禁给 `MASTER_115_COOKIE` 添加 `VITE_` 前缀，也不得注入 Vite 客户端模块或页面 UI。
+- 严禁在真实账号会话中执行 `playwright-cli cookie-set`、`cookie-list` 或 `cookie-get`（这些命令会将明文 Cookie 回显到终端或会话日志）。
+- 调试网络时勿对携带 Cookie 的请求导出 `request-headers` 或保存含真实账号信息的 Playwright trace。
