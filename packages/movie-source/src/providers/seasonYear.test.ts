@@ -50,6 +50,90 @@ describe('季号、年份与候选筛选规则', () => {
     expect(urls.some(url => url.includes('/rexxar/api/v2/tv/s1'))).toBe(false)
   })
 
+  it('豆瓣在 title 无合格候选时继续用 altTitle 命中精确年份剧集记录', async () => {
+    const requested: string[] = []
+    const transport: MovieTransport = async (url) => {
+      const decoded = decodeURIComponent(url)
+      requested.push(decoded)
+      if (url.includes('subject_suggest')) {
+        if (decoded.includes('q=TianDao')) {
+          return json([
+            { id: 'wrong-year', title: 'TianDao', sub_title: '', year: '2010', type: 'tv', episode: '' },
+          ])
+        }
+        if (decoded.includes('q=天道')) {
+          return json([
+            { id: 'td', title: '天道', sub_title: 'Tian Dao', year: '2006', type: 'tv', episode: '' },
+          ])
+        }
+        return json([])
+      }
+      if (url.includes('/photos'))
+        return json({ photos: [] })
+      if (url.includes('/rexxar/api/v2/tv/td')) {
+        return json({
+          id: 'td',
+          title: '天道',
+          original_title: 'Tian Dao',
+          year: '2006',
+          type: 'tv',
+          episodes_count: 24,
+        })
+      }
+      return json({})
+    }
+
+    const result = await createDoubanClient({ transport }).lookup(
+      { media: { category: 'tv_episode', title: 'TianDao', altTitle: '天道', year: 2006, season: 1, episode: 1 } },
+      { signal: new AbortController().signal },
+    )
+    expect(result?.movie).toMatchObject({ title: '天道', kind: 'tvshow', season: 1 })
+    expect(requested.some(url => url.includes('q=TianDao'))).toBe(true)
+    expect(requested.some(url => url.includes('q=天道'))).toBe(true)
+    expect(requested.some(url => url.includes('wrong-year'))).toBe(false)
+  })
+
+  it('豆瓣纯中文无年份查询经 weixin 精确标题可命中，但拒绝仅共享长前缀的异译名', async () => {
+    const makeTransport = (candidateTitle: string): MovieTransport => async (url) => {
+      if (url.includes('subject_suggest'))
+        return json([])
+      if (url.includes('/rexxar/api/v2/search/weixin')) {
+        return json({
+          items: [
+            { target_type: 'tv', target: { id: 'candidate', title: candidateTitle, year: '2022' } },
+          ],
+        })
+      }
+      if (url.includes('/photos'))
+        return json({ photos: [] })
+      if (url.includes('/rexxar/api/v2/tv/candidate')) {
+        return json({
+          id: 'candidate',
+          title: candidateTitle,
+          original_title: 'Example Cabinet',
+          year: '2022',
+          type: 'tv',
+          episodes_count: 8,
+        })
+      }
+      return json({})
+    }
+    const signal = new AbortController().signal
+    const query = { category: 'tv_episode' as const, title: '示例导演之秘柜', season: 1, episode: 1 }
+
+    const exact = await createDoubanClient({ transport: makeTransport('示例导演之秘柜') }).lookup(
+      { media: query },
+      { signal },
+    )
+    expect(exact?.movie).toMatchObject({ title: '示例导演之秘柜', kind: 'tvshow', season: 1 })
+
+    const variant = await createDoubanClient({ transport: makeTransport('示例导演的奇想') }).lookup(
+      { media: query },
+      { signal },
+    )
+    expect(variant).toBeUndefined()
+  })
+
   it('豆瓣详情页季号与查询不符时拒绝该记录', async () => {
     const transport: MovieTransport = async (url) => {
       if (url.includes('subject_suggest')) {

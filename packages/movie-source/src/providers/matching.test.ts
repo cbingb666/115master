@@ -136,4 +136,9 @@ describe('季号与年份一致性', () => {
     expect(hasSequelMismatch(['Example Show Part Two'], ['示例剧2'])).toBe(false)
     expect(hasSequelMismatch(['Example Show'], ['示例剧'])).toBe(false)
   })
+
+  it('长前缀相同但后缀异译的中文标题不产生标题证据', () => {
+    expect(scoreTitleMatch(['示例导演的奇想'], ['示例导演之秘柜'])).toBe(0)
+    expect(scoreTitleMatch(['示例导演的匹诺曹'], ['示例导演之秘柜'])).toBe(0)
+  })
 })
