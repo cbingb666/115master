@@ -2,7 +2,9 @@ import type { ArtworkHandle, HtmlDocumentParser, MovieSourceId, MovieSourceResul
 import type { BatchMergeQuery, BatchMergeSite, BatchMergeSitePayload, BatchMergeState } from '../orchestrator/batchMerge.ts'
 import type { OriginChallengeGuard, OriginVerificationState } from '../orchestrator/challengeGuard.ts'
 import type { SourceCircuitBreaker } from '../orchestrator/circuitBreaker.ts'
+import type { HedgedCandidateRunMeta } from '../orchestrator/hedged.ts'
 import type { SourceRateLimiterPool } from '../orchestrator/sourcePool.ts'
+import type { DoubanFallbackCooldownState } from '../providers/douban/client.ts'
 import type { MediaLookupQuery } from '../providers/types.ts'
 import type { CategorySourceOrders, ScrapableMediaCategory } from '../registry/index.ts'
 import type { PauseableClock } from './clock.ts'
@@ -30,6 +32,7 @@ import {
 import { createSourceCircuitBreaker } from '../orchestrator/circuitBreaker.ts'
 import { DEFAULT_HARD_DEADLINE_MS, DEFAULT_HEDGE_DELAY_MS } from '../orchestrator/hedged.ts'
 import { createSourceRateLimiterPool } from '../orchestrator/sourcePool.ts'
+import { createDoubanFallbackCooldownState } from '../providers/douban/client.ts'
 import {
   createDefaultCategorySourceOrders,
   getEffectiveCategorySources,
@@ -93,6 +96,7 @@ export interface MovieBatchSessionOptions<
 > {
   permission: MoviePermissionPort
   verification?: OriginVerificationState
+  doubanFallbackCooldown?: DoubanFallbackCooldownState
   rateLimiter?: SourceRateLimiterPool
   circuitBreaker?: SourceCircuitBreaker
   clock?: PauseableClock
@@ -233,7 +237,9 @@ export function createMovieBatchSession<
   const lifetime = new AbortController()
   const clock = options.clock ?? createPauseableClock()
   const verification = options.verification ?? createOriginVerificationState()
+  const doubanFallbackCooldown = options.doubanFallbackCooldown ?? createDoubanFallbackCooldownState()
   const challengeGuard = createOriginChallengeGuard(verification, 15 * 60_000)
+  const paceHttpByCtx = new WeakMap<object, HedgedCandidateRunMeta['paceHttp']>()
   const ownsRateLimiter = !options.rateLimiter
   const rateLimiter = options.rateLimiter ?? createSourceRateLimiterPool()
   const circuitBreaker = options.circuitBreaker ?? createSourceCircuitBreaker()
@@ -328,14 +334,23 @@ export function createMovieBatchSession<
       const onFailure = (error: unknown) => {
         failure = error
       }
-      const transport = options.createApiTransport?.(source, ctx, onFailure)
+      const baseTransport = options.createApiTransport?.(source, ctx, onFailure)
         ?? deps.transports.createBatchApi?.(source, ctx, onFailure)
         ?? deps.transports.anonymous
+      const paceHttp = paceHttpByCtx.get(ctx)
+      const transport: MovieTransport = paceHttp
+        ? (url, init) => paceHttp(
+            activeSignal => baseTransport(url, { ...init, ...(activeSignal ? { signal: activeSignal } : {}) }),
+            init?.signal ?? undefined,
+          )
+        : baseTransport
 
       let data: MovieSourceResult | undefined
       try {
         if (source.id === 'Douban') {
-          const client = createMovieSourceClient('Douban', {}, transport, cacheOptions)
+          const client = createMovieSourceClient('Douban', {
+            fallbackCooldownState: doubanFallbackCooldown,
+          }, transport, cacheOptions)
           data = await client.lookup({ media: query }, { signal: ctx.signal, strict: true, retry: ctx.retry })
         }
         else if (source.id === 'JustWatch') {
@@ -458,7 +473,12 @@ export function createMovieBatchSession<
         clock,
         hardDeadlineMs: Math.min(rowTimeoutMs, remainingMs),
         hedgeDelayMs,
-        withSignal: (context, activeSignal) => ({ ...context, signal: activeSignal }),
+        withSignal: (context, activeSignal, meta) => {
+          const next = { ...context, signal: activeSignal }
+          if (meta?.paceHttp)
+            paceHttpByCtx.set(next, meta.paceHttp)
+          return next
+        },
         loadLocal: () => options.loadLocal(item, ctx),
       }, ctx)
     }

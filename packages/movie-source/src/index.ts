@@ -193,6 +193,9 @@ export {
   SOURCE_RATE_LIMIT_POLICIES,
 } from './orchestrator/sourcePool.ts'
 export type {
+  AdaptivePacingSignal,
+  RecordOutcomeOptions,
+  ScheduledTaskContext,
   ScrapePriority,
   SourceRateLimiterPool,
   SourceRateLimiterPoolOptions,
@@ -203,8 +206,13 @@ export { createAniListClient, findAniListAnime } from './providers/anilist/clien
 export type { AniListClientOptions, AniListRateLimitInfo } from './providers/anilist/client.ts'
 export { createBangumiClient, DEFAULT_BANGUMI_USER_AGENT, findBangumiMedia } from './providers/bangumi/client.ts'
 export type { BangumiClientOptions } from './providers/bangumi/client.ts'
-export { createDoubanClient, findDoubanMedia } from './providers/douban/client.ts'
-export type { DoubanClientOptions } from './providers/douban/client.ts'
+export {
+  createDoubanClient,
+  createDoubanFallbackCooldownState,
+  DOUBAN_WEIXIN_FALLBACK_COOLDOWN_MS,
+  findDoubanMedia,
+} from './providers/douban/client.ts'
+export type { DoubanClientOptions, DoubanFallbackCooldownState } from './providers/douban/client.ts'
 export { createImdbClient, findImdbMedia } from './providers/imdb/client.ts'
 export type { ImdbClientOptions } from './providers/imdb/client.ts'
 export {

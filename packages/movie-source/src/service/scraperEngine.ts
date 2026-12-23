@@ -14,6 +14,7 @@ import type { OriginVerificationState } from '../orchestrator/challengeGuard.ts'
 import type { SourceCircuitBreaker, SourceHealthSnapshot } from '../orchestrator/circuitBreaker.ts'
 import type { HedgedCandidate, HedgedCandidateCacheResult, HedgedCandidateRunMeta } from '../orchestrator/hedged.ts'
 import type { ScrapePriority, SourceRateLimiterPool } from '../orchestrator/sourcePool.ts'
+import type { DoubanFallbackCooldownState } from '../providers/douban/client.ts'
 import type { MediaLookupQuery, ProviderLookupQuery } from '../providers/types.ts'
 import type { ScrapableMediaCategory } from '../registry/index.ts'
 import type { MovieSourceClientConfigMap, MovieSourceClientFactory, MovieSourceClientMap } from './clientFactory.ts'
@@ -27,6 +28,7 @@ import { createSourceCircuitBreaker } from '../orchestrator/circuitBreaker.ts'
 import { DEFAULT_HARD_DEADLINE_MS, DEFAULT_HEDGE_DELAY_MS, runHedgedCandidates } from '../orchestrator/hedged.ts'
 import { lookupByCodeOrOshash } from '../orchestrator/single.ts'
 import { createSourceRateLimiterPool } from '../orchestrator/sourcePool.ts'
+import { createDoubanFallbackCooldownState } from '../providers/douban/client.ts'
 import {
   DEFAULT_MOVIE_SOURCE_ORDER,
   getEffectiveCategorySources,
@@ -103,6 +105,8 @@ export interface ScraperEngineOptions {
   circuitBreaker?: SourceCircuitBreaker
   /** 可选来源人机验证状态；默认在引擎内部创建唯一实例 */
   verification?: OriginVerificationState
+  /** 可选豆瓣回退搜索子端点独立冷却状态；默认在引擎内部创建唯一实例 */
+  doubanFallbackCooldown?: DoubanFallbackCooldownState
   /** 可注入时钟（便于虚拟时钟测试） */
   now?: () => number
 }
@@ -244,6 +248,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
   const rateLimiter = options.rateLimiter ?? createSourceRateLimiterPool({ now })
   const circuitBreaker = options.circuitBreaker ?? createSourceCircuitBreaker({ now })
   const verification = options.verification ?? createOriginVerificationState()
+  const doubanFallbackCooldown = options.doubanFallbackCooldown ?? createDoubanFallbackCooldownState()
   const challengeGuard = createOriginChallengeGuard(verification, 15 * 60_000)
   const inFlight = new Map<string, InFlightScrapeEntry>()
 
@@ -255,17 +260,21 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
   function instantiateClient<Id extends MovieSourceId>(
     sourceId: Id,
     config: MovieSourceClientConfigMap[Id],
-    requestBudgetMs?: number,
+    runMeta?: HedgedCandidateRunMeta,
   ): MovieSourceClientMap[Id] {
     const baseTransport = sourceId === 'TMDB'
       ? options.transports.bounded
       : sourceId === 'StashDB' || sourceId === 'ThePornDB'
         ? options.transports.credential
         : options.transports.anonymous
-    const effectiveBudget = requestBudgetMs ?? rateLimiter.getFlowPolicy(sourceId).timeout.requestBudgetMs
+    const effectiveBudget = runMeta?.requestBudgetMs ?? rateLimiter.getFlowPolicy(sourceId).timeout.requestBudgetMs
+    const paceHttp = runMeta?.paceHttp
     const transport: MovieTransport = (url, init) => {
       const timeout = init?.timeout !== undefined ? Math.min(init.timeout, effectiveBudget) : effectiveBudget
-      return baseTransport(url, { ...init, timeout })
+      const requestSignal = init?.signal ?? undefined
+      const runRequest = (activeSignal?: AbortSignal) =>
+        baseTransport(url, { ...init, ...(activeSignal ? { signal: activeSignal } : {}), timeout })
+      return paceHttp ? paceHttp(runRequest, requestSignal) : runRequest(requestSignal)
     }
     return clientFactory(sourceId, config, transport, options.cache)
   }
@@ -310,7 +319,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
         id: sourceId,
         readCache: createCacheReader(sourceId, { code: avNumber }, { baseUrl }),
         run: (signal, meta?: HedgedCandidateRunMeta) => {
-          const client = instantiateClient('JavDB', { baseUrl, allowRedirect, parseHtml: options.parseHtml }, meta?.requestBudgetMs)
+          const client = instantiateClient('JavDB', { baseUrl, allowRedirect, parseHtml: options.parseHtml }, meta)
           return client.lookup({ code: avNumber }, { signal, strict: false })
         },
       }
@@ -330,7 +339,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
             allowRedirect,
             challengeGuard,
             parseHtml: options.parseHtml,
-          }, meta?.requestBudgetMs)
+          }, meta)
           return client.lookup({ code: avNumber }, { signal, strict: false })
         },
       }
@@ -340,12 +349,25 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
       if (!mediaQuery)
         return undefined
       const readCache = createCacheReader(sourceId, { media: mediaQuery })
+      if (sourceId === 'Douban') {
+        return {
+          id: sourceId,
+          readCache,
+          run: (signal, meta?: HedgedCandidateRunMeta) => {
+            const client = instantiateClient('Douban', {
+              fallbackCooldownState: doubanFallbackCooldown,
+              now,
+            }, meta)
+            return client.lookup({ media: mediaQuery }, { signal, strict: false })
+          },
+        }
+      }
       if (sourceId === 'Bangumi') {
         return {
           id: sourceId,
           readCache,
           run: (signal, meta?: HedgedCandidateRunMeta) => {
-            const client = instantiateClient('Bangumi', { userAgent: options.userAgent }, meta?.requestBudgetMs)
+            const client = instantiateClient('Bangumi', { userAgent: options.userAgent }, meta)
             return client.lookup({ media: mediaQuery }, { signal, strict: false })
           },
         }
@@ -362,7 +384,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
                   rateLimiter.penalize('AniList', until)
                 }
               },
-            }, meta?.requestBudgetMs)
+            }, meta)
             return client.lookup({ media: mediaQuery }, { signal, strict: false })
           },
         }
@@ -371,7 +393,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
         id: sourceId,
         readCache,
         run: (signal, meta?: HedgedCandidateRunMeta) => {
-          const client = instantiateClient(sourceId, {} as never, meta?.requestBudgetMs)
+          const client = instantiateClient(sourceId, {} as never, meta)
           return client.lookup({ media: mediaQuery }, { signal, strict: false })
         },
       }
@@ -392,7 +414,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
           const client = instantiateClient('TMDB', {
             configId,
             getToken: () => options.config.getSnapshot().tmdb?.getToken(configId),
-          }, meta?.requestBudgetMs)
+          }, meta)
           return tmdbQuery
             ? client.lookup({ tmdb: tmdbQuery }, { signal, strict: false })
             : client.lookup({ media: mediaQuery! }, { signal, strict: false })
@@ -414,7 +436,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
             })
           : undefined,
         run: (signal, meta?: HedgedCandidateRunMeta) => {
-          const client = instantiateClient('StashDB', stashConfig, meta?.requestBudgetMs)
+          const client = instantiateClient('StashDB', stashConfig, meta)
           if (!input.computeOshash)
             return client.findMovieByCode(avNumber!, signal, input.durationSec)
           return lookupByCodeOrOshash({
@@ -441,7 +463,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
             })
           : undefined,
         run: (signal, meta?: HedgedCandidateRunMeta) => {
-          const client = instantiateClient('ThePornDB', tpConfig, meta?.requestBudgetMs)
+          const client = instantiateClient('ThePornDB', tpConfig, meta)
           if (!input.computeOshash)
             return client.findMovieByCode(avNumber!, signal, input.durationSec)
           return lookupByCodeOrOshash({
