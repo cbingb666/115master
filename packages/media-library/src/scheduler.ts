@@ -20,7 +20,7 @@ import type {
   MediaLibraryStore,
   MediaRecordRow,
 } from './types.ts'
-import { identifyMedia } from '@115master/movie-code'
+import { EPISODE_PATTERN, identifyMedia } from '@115master/movie-code'
 import {
   fileStem,
   getEffectiveCategorySources,
@@ -166,7 +166,14 @@ function isValidRecordYear(year: number | undefined): year is number {
   return typeof year === 'number' && Number.isInteger(year) && year >= 1000 && year <= 9999
 }
 
-function needsParentDirContext(identity: MediaIdentity['parsed']): boolean {
+function needsParentDirContext(identity: MediaIdentity['parsed'], fileName?: string): boolean {
+  if (identity.category === 'unknown') {
+    /** 仅当文件名已给出明确季/集证据（S01E01 / 第1集 / EP01 等）时才按需解析父目录补片名；纯数字/相机/录屏等无关 unknown 不触发 */
+    if (identity.title)
+      return false
+    return identity.season !== undefined
+      || (identity.episode !== undefined && Boolean(fileName && EPISODE_PATTERN.test(fileName)))
+  }
   if (identity.category !== 'movie' && identity.category !== 'tv_episode' && identity.category !== 'anime')
     return false
   if (!identity.title)
@@ -834,7 +841,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     if (
       resolveParentDirNames
       && binding.fileSnapshot.parentNativeId
-      && needsParentDirContext(binding.parsedIdentity)
+      && needsParentDirContext(binding.parsedIdentity, binding.fileSnapshot.name)
     ) {
       const fetched = await resolveParentDirNames(binding.sourceId, binding.fileSnapshot.parentNativeId, signal)
       signal.throwIfAborted()
@@ -1355,8 +1362,9 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     finally {
       if (activeBgTasks.get(next.fileUid)?.controller === controller)
         activeBgTasks.delete(next.fileUid)
+      /** 释放槽位后以 0ms 续泵，避免串行补位/同剧缓存命中逐条等待默认 50ms 背景节拍 */
       if (!disposed && !bgPaused && isBackgroundAllowed() && bgQueue.size > 0)
-        scheduleNextBgTick(backgroundTickDelayMs)
+        scheduleNextBgTick(0)
     }
   }
 

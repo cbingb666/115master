@@ -734,6 +734,70 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     engine.dispose()
   })
 
+  it('does not let a single-source 403 cooldown block another season of the same show with a distinct dedupe key', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    const cache = createMemoryKeyValueCache({ now: () => Date.now() })
+    const circuitBreaker = createSourceCircuitBreaker({ random: () => 0 })
+    let imdbCalls = 0
+    let doubanCalls = 0
+    const transport = vi.fn<MovieTransport>(async (url) => {
+      if (url.includes('douban.com')) {
+        doubanCalls += 1
+        return new Response('', { status: 403 })
+      }
+      if (url.includes('v3.sg.media-imdb.com')) {
+        imdbCalls += 1
+        if (imdbCalls === 1)
+          return Response.json({ d: [] })
+        return Response.json({
+          d: [{ id: 'tt1000001', l: 'Show A', qid: 'tvSeries', y: 2024 }],
+        })
+      }
+      throw new Error(`unexpected transport url: ${url}`)
+    })
+
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+      cache: { cache },
+      circuitBreaker,
+    })
+    const policy = createPolicy({ enabledSources: ['Douban', 'IMDb'] })
+    const scrape = (fileName: string) => engine.scrapeOne({
+      input: { identity: identifyMedia({ filename: fileName }), fileName },
+      policy,
+      priority: 0,
+      signal: new AbortController().signal,
+    })
+
+    const firstPending = scrape('Show A.S01E01.mkv')
+    await vi.advanceTimersByTimeAsync(1_000)
+    const first = await firstPending
+    expect(first.status).toBe('failed')
+    if (first.status === 'failed') {
+      expect(first.failureReason).toBe('豆瓣触发风控冷却')
+      expect(first.allSourcesCooldown).toBeUndefined()
+    }
+    expect(doubanCalls).toBe(1)
+    expect(imdbCalls).toBe(1)
+    expect(circuitBreaker.getHealth('Douban').state).toBe('open')
+
+    /** 第二季是不同 dedupe key：不能被第一季的单源 403 连同负缓存判成全源冷却失败 */
+    const secondPending = scrape('Show A.S02E01.mkv')
+    await vi.advanceTimersByTimeAsync(1_000)
+    const second = await secondPending
+    expect(second.status).toBe('matched')
+    if (second.status === 'matched') {
+      expect(second.matchedSource).toBe('IMDb')
+      expect(second.result.movie.title).toBe('Show A')
+    }
+    expect(imdbCalls).toBe(2)
+    expect(doubanCalls).toBe(1)
+    engine.dispose()
+  })
+
   it('chains JavDB 403 into circuit cooldown with bounded half-open probes, never treats 403 as success, and recovers after cooldown', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
