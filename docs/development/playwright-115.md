@@ -32,9 +32,9 @@ pnpm playwright:115-live --case open-space --session-format encrypted
 
 用 `--script PATH` 测试另一个可信构建。用 `--screenshot PATH` 在成功后保存页面截图，目标路径须不存在。截图可能包含账号和文件信息，保存到你控制的目录。
 
-## 用 Playwright CLI 交互式调试真实账号与脚本猫
+## 用 Playwright CLI 交互式调试真实账号与脚本管理器
 
-需要反复导航、快照、查控制台或配合 `pnpm dev` 热重载调试真实 115 账号时，使用预热的持久化脚本猫 Profile 搭配 `@playwright/cli`。该流程只需配置一次全局 Cookie 与一次预热 Profile，即可跨分支、跨工作树复用，无需每次重新构建和配置扩展。
+需要反复导航、快照、查控制台或配合 `pnpm dev` 热重载调试真实 115 账号时，使用仓库内置 `@playwright/cli` 与统一封装命令 `pnpm playwright:115-debug`。该流程通过适配器注册表支持任意 MV3 脚本管理器（默认内置零配置的 `scriptcat`，也支持 Tampermonkey、Violentmonkey MV3 等自定义解包扩展），每个管理器在 `~/.cache/115master-playwright/live-debug/managers/<name>/` 下拥有独立的持久化 `profile/`、`extension/` 与 `cli.config.json`，可跨分支、跨工作树与任意 Agent/Shell 环境复用。
 
 ### 一次性准备
 
@@ -46,35 +46,54 @@ pnpm playwright:115-debug:cookie
 
 命令会自动校验并仅保留 `.115.com` 的白名单登录键（`UID`、`CID`、`SEID`、`KID`），创建 `0700` 目录并写入 `0600` 权限的全局文件 `~/.config/115master/live-cookie.env`（支持 `XDG_CONFIG_HOME`）。需要临时指定其他路径时可传 `--file PATH`，或在运行时通过 `MASTER_115_COOKIE_FILE` 环境变量覆盖。
 
-2. 启动固定端口与固定脚本名的开发服务，并执行一次预热初始化（默认端口 `5247`，可用 `--port` 和 `--cache-dir` 覆盖）：
+2. 启动固定端口与固定脚本名的开发服务（默认端口 `5247`）：
 
 ```bash
 BRANCH_PORT=5247 MONKEY_DEV_NAME=115M-live pnpm dev
-pnpm playwright:115-debug:setup --port 5247
 ```
 
-初始化命令会将固定版本脚本猫 1.5.2 解包到 `~/.cache/115master-playwright/live-debug/scriptcat-1.5.2`，创建开启「允许用户脚本」并预装 `115M-live` dev-loader 的独立持久化 `profile/`，同时生成 `0600` 权限的 `cli.config.json`。固定 `MONKEY_DEV_NAME=115M-live` 可确保跨分支、跨工作树复用同一预热 Profile 时 `GM_*` 通道持续匹配。
+固定 `MONKEY_DEV_NAME=115M-live` 可确保跨分支、跨工作树复用同一预热 Profile 时 `GM_*` 通道持续匹配。
+
+3. 初始化脚本管理器（零配置默认 `scriptcat`，或通过 `--manager <name> --extension-dir <path>` 接入任意解包 MV3 脚本管理器）：
+
+```bash
+# 默认零配置：自动解包脚本猫 1.5.2、开启允许用户脚本、安装 dev-loader 并清理欢迎页
+pnpm playwright:115-debug:setup --port 5247
+
+# 自定义 MV3 脚本管理器（例如 Tampermonkey、Violentmonkey MV3；如安装界面需人工点按确认可加 --headed）
+pnpm playwright:115-debug:setup --manager tampermonkey --extension-dir /path/to/unpacked-extension --port 5247 --headed
+```
+
+初始化命令会在 `~/.cache/115master-playwright/live-debug/managers/<name>/` 下生成独立的 `profile/`（`0700`）与 `cli.config.json`（`0600`）。管理器名称仅允许 `[a-z0-9-]+`，可用 `--cache-dir PATH` 覆盖默认缓存目录。
 
 ### 日常交互式调试
 
-保持 `BRANCH_PORT=5247 MONKEY_DEV_NAME=115M-live pnpm dev` 运行后，直接用 `playwright-cli`（或其封装脚本）加载上述配置：
+保持 `BRANCH_PORT=5247 MONKEY_DEV_NAME=115M-live pnpm dev` 运行后，在任意终端或 Agent 环境中直接调用统一的 `pnpm playwright:115-debug` 命令（无需安装外部全局 CLI 或手动传递配置文件）：
 
 ```bash
-PWCFG="$HOME/.cache/115master-playwright/live-debug/cli.config.json"
+# 查看已配置的脚本管理器列表（JSON 输出）
+pnpm playwright:115-debug --list-managers
 
-playwright-cli -s=115-live open 'https://115.com/web/lixian/master/#/drive' --config "$PWCFG"
-playwright-cli -s=115-live snapshot
-playwright-cli -s=115-live console warning
-playwright-cli -s=115-live requests
-playwright-cli -s=115-live close
+# 使用默认管理器（scriptcat，可通过 MASTER_115_DEBUG_MANAGER 环境变量覆盖默认选择）
+pnpm playwright:115-debug open 'https://115.com/web/lixian/master/#/drive'
+pnpm playwright:115-debug snapshot
+pnpm playwright:115-debug console warning
+pnpm playwright:115-debug requests
+pnpm playwright:115-debug close
+
+# 按次切换已配置的其他脚本管理器（独立会话 -s=115-live-<manager>，互不冲突）
+pnpm playwright:115-debug --manager tampermonkey open 'https://115.com/web/lixian/master/#/drive'
+pnpm playwright:115-debug --manager tampermonkey snapshot
+pnpm playwright:115-debug --manager tampermonkey close
 ```
 
-- **自动注入 `HttpOnly` Cookie**：`cli.config.json` 通过 `browser.initPage` 在 Playwright CLI 的 Node daemon 内调用 `packages/playwright115/src/initLiveCookies.cjs`，直接读取 `0600` 权限的 `~/.config/115master/live-cookie.env`（或 `MASTER_115_COOKIE_FILE`）并写入上下文 `HttpOnly` `.115.com` Cookie，零临时文件、不进前端 JS、不回显明文。
-- **中途刷新 Cookie（免重启）**：重新运行 `pnpm playwright:115-debug:cookie` 更新全局文件后，执行 `playwright-cli -s=115-live tab-new 'https://115.com/web/lixian/master/#/drive'` 即可重新触发 `initPage` 注入。
+- **跨工作树自动同步 `initPage`**：每次 `open` 前会自动将对应管理器的 `cli.config.json` 中 `browser.initPage` 同步到当前仓库/工作树的 `packages/playwright115/src/initLiveCookies.cjs`，避免旧工作树删除后失效。
+- **冷启动零手工操作**：`initPage` 在首次上下文初始化时会自动以幂等方式通过 CDP 为 `https://115.com` 与 `https://dl.115cdn.net` 授予 `loopback-network` 权限（兼容 Chromium 151 Local Network Access）、等待已加载扩展 Service Worker 的 `chrome.userScripts.getScripts()` 就绪（管理器无关），并关闭残余脚本猫欢迎页，确保首次 `open` 即可直接挂载 115Master UI。
+- **自动注入 `HttpOnly` Cookie 与免重启刷新**：`initPage` 在 Playwright CLI 的 Node daemon 内直接读取 `0600` 权限的 `~/.config/115master/live-cookie.env`（或 `MASTER_115_COOKIE_FILE`）并写入上下文 `HttpOnly` `.115.com` Cookie，零临时文件、不进前端 JS、不回显明文。中途重新运行 `pnpm playwright:115-debug:cookie` 更新文件后，执行 `pnpm playwright:115-debug tab-new 'https://115.com/web/lixian/master/#/drive'` 即可重新触发注入。
 - **默认防误写护栏**：`initPage` 会自动拦截 115 网盘写接口（新建、移动、重命名、删除、回收站、离线写、上传、转码提交与 OSS 写入）并返回 HTTP 403；仅在明确需要写操作调试时显式设置 `MASTER_115_ALLOW_WRITES=1`。
 
 ### 安全约束
 
 - Cookie 仅保存在仓库外的 `~/.config/115master/live-cookie.env`（`0600`），严禁写入仓库、添加 `VITE_` 前缀或注入 Vite 客户端模块 / 页面 UI。
-- 严禁在真实账号会话中执行 `playwright-cli cookie-set`、`cookie-list` 或 `cookie-get`（这些命令会将明文 Cookie 回显到终端或会话日志）。
-- 调试网络时勿对携带 Cookie 的请求导出 `request-headers` 或保存含真实账号信息的 Playwright trace。
+- `pnpm playwright:115-debug` 内置拦截并拒绝 `cookie-set`、`cookie-list`、`cookie-get` 与 `tracing-start`，防止真实账号 Cookie 或 trace 被回显或落盘。
+- 调试网络时勿对携带 Cookie 的请求导出 `request-headers` 或保存含真实账号信息的截图/快照到公共目录。
