@@ -384,18 +384,23 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         await persistDeltaCursorAfterFullSync(active, summary.scopeIds, Date.now())
       }
       else {
-        let fellBackToFull = false
-        for (const scope of scopes) {
+        /**
+         * 新作用域缺少增量游标时直接合并为一次全量多作用域扫描：
+         * 避免逐作用域 fallback 后再次整轮 syncScopes 造成重复网盘请求，并让同批文件一次性入索引。
+         */
+        const states = await active.fileIndexStore.listScopeStates(active.sourceId)
+        const cursorScopeIds = new Set(states.filter(state => Boolean(state.deltaCursor)).map(state => state.scopeId))
+        const freshScopes = scopes.filter(scope => !cursorScopeIds.has(scope.id))
+        const deltaScopes = scopes.filter(scope => cursorScopeIds.has(scope.id))
+        if (freshScopes.length) {
+          const summary = await active.fileIndexEngine.syncScopes(freshScopes, { signal })
+          await persistDeltaCursorAfterFullSync(active, summary.scopeIds, Date.now())
+        }
+        for (const scope of deltaScopes) {
           signal.throwIfAborted()
           const summary = await active.fileIndexEngine.syncDelta(scope, { signal })
-          if (summary.mode === 'delta_fallback_full') {
-            fellBackToFull = true
+          if (summary.mode === 'delta_fallback_full')
             await persistDeltaCursorAfterFullSync(active, summary.scopeIds, Date.now())
-          }
-        }
-        if (fellBackToFull && scopes.length > 1) {
-          const summary = await active.fileIndexEngine.syncScopes(scopes, { signal })
-          await persistDeltaCursorAfterFullSync(active, summary.scopeIds, Date.now())
         }
       }
 

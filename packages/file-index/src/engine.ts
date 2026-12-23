@@ -535,8 +535,13 @@ export function createFileIndexEngine(options: CreateFileIndexEngineOptions): Fi
   ): Promise<Map<FileUid, IndexedEntry>> {
     const fetchedByUid = new Map<FileUid, IndexedEntry>()
     let fetchedTotal = 0
+    /** 多作用域最多 2 路并行（与 drive115:list 声明并发上限一致），底层适配层仍串行执行节拍 */
+    const results: Array<Map<FileUid, IndexedEntry> | undefined> = scopes.map(() => undefined)
+    let nextScopeIndex = 0
+    let firstError: unknown
 
-    for (const scope of scopes) {
+    async function fetchScope(scope: SyncScope): Promise<Map<FileUid, IndexedEntry>> {
+      const entries = new Map<FileUid, IndexedEntry>()
       let cursor: string | undefined
       let pageIndex = 0
       const seenCursors = new Set<string>()
@@ -559,7 +564,7 @@ export function createFileIndexEngine(options: CreateFileIndexEngineOptions): Fi
 
         for (const item of page.items) {
           const entry = toIndexedEntry(sourceId, item, nextEpoch)
-          fetchedByUid.set(entry.uid, entry)
+          entries.set(entry.uid, entry)
         }
 
         fetchedTotal += page.items.length
@@ -579,6 +584,34 @@ export function createFileIndexEngine(options: CreateFileIndexEngineOptions): Fi
         seenCursors.add(page.nextCursor)
         cursor = page.nextCursor
       }
+
+      return entries
+    }
+
+    async function worker(): Promise<void> {
+      while (!firstError) {
+        const index = nextScopeIndex
+        nextScopeIndex += 1
+        if (index >= scopes.length)
+          return
+        try {
+          results[index] = await fetchScope(scopes[index]!)
+        }
+        catch (error) {
+          firstError ??= error
+        }
+      }
+    }
+
+    await Promise.all(Array.from({ length: Math.min(2, scopes.length) }, () => worker()))
+    if (firstError)
+      throw firstError
+
+    for (const scopeEntries of results) {
+      if (!scopeEntries)
+        continue
+      for (const [uid, entry] of scopeEntries)
+        fetchedByUid.set(uid, entry)
     }
 
     return fetchedByUid
