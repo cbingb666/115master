@@ -450,10 +450,13 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     const toEnqueueP3: FileUid[] = []
     const toDequeue: FileUid[] = []
     const categories = new Map<FileUid, ScrapableMediaCategory>()
+    const dedupeKeys = new Map<FileUid, string>()
     const recordCategory = (binding: MediaBinding) => {
       const cat = binding.parsedIdentity.category
       if (cat === 'movie' || cat === 'tv_episode' || cat === 'anime' || cat === 'jav_code')
         categories.set(binding.fileUid, cat)
+      if (binding.dedupeQueryKey)
+        dedupeKeys.set(binding.fileUid, binding.dedupeQueryKey)
     }
 
     let added = 0
@@ -576,9 +579,9 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     })
 
     if (toEnqueueP2.length)
-      scheduler.enqueueBackground(toEnqueueP2, 2, { categories })
+      scheduler.enqueueBackground(toEnqueueP2, 2, { categories, dedupeKeys })
     if (toEnqueueP3.length)
-      scheduler.enqueueBackground(toEnqueueP3, 3, { categories })
+      scheduler.enqueueBackground(toEnqueueP3, 3, { categories, dedupeKeys })
 
     totalKnown = true
     lastSyncAtMs = clock.now()
@@ -618,6 +621,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     enqueueP2: Set<FileUid>,
     enqueueP3: Set<FileUid>,
     dequeueUids: Set<FileUid>,
+    dedupeKeys: Map<FileUid, string>,
   ): Promise<void> {
     const now = clock.now()
     const eventKind = event.entry?.kind ?? event.previousEntry?.kind
@@ -643,6 +647,8 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
         const binding = await store.getBinding(video.uid)
         if (!binding || binding.presence !== 'present')
           continue
+        if (binding.dedupeQueryKey)
+          dedupeKeys.set(video.uid, binding.dedupeQueryKey)
         toUpdate.push({
           ...cloneBinding(binding),
           pendingRetry: true,
@@ -699,8 +705,11 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       })
       await store.upsertBindings([fresh])
       counters.added += 1
-      if (fresh.status === 'pending')
+      if (fresh.status === 'pending') {
+        if (fresh.dedupeQueryKey)
+          dedupeKeys.set(fresh.fileUid, fresh.dedupeQueryKey)
         enqueueP3.add(fresh.fileUid)
+      }
       return
     }
 
@@ -744,6 +753,8 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       counters.updated += 1
 
     if (updatedResult.shouldEnqueue) {
+      if (updatedResult.binding.dedupeQueryKey)
+        dedupeKeys.set(updatedResult.binding.fileUid, updatedResult.binding.dedupeQueryKey)
       if (updatedResult.enqueuePriority === 2)
         enqueueP2.add(updatedResult.binding.fileUid)
       else
@@ -801,6 +812,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
 
       let currentSeq = cursor!.lastSeq
       const baseIncarnation = firstBatch.storeIncarnation
+      const dedupeKeys = new Map<FileUid, string>()
       let latestHeadSeq = firstBatch.headSeq
       let processedEvents = 0
       let batch = firstBatch
@@ -824,7 +836,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
 
         for (const event of batch.events) {
           signal?.throwIfAborted()
-          await applySingleChangeEvent(event, counters, enqueueP2, enqueueP3, dequeueUids)
+          await applySingleChangeEvent(event, counters, enqueueP2, enqueueP3, dequeueUids, dedupeKeys)
           currentSeq = event.seq
           processedEvents += 1
         }
@@ -849,9 +861,9 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       }
 
       if (enqueueP2.size > 0)
-        scheduler.enqueueBackground([...enqueueP2], 2)
+        scheduler.enqueueBackground([...enqueueP2], 2, { dedupeKeys })
       if (enqueueP3.size > 0)
-        scheduler.enqueueBackground([...enqueueP3], 3)
+        scheduler.enqueueBackground([...enqueueP3], 3, { dedupeKeys })
 
       totalKnown = true
       lastSyncAtMs = clock.now()

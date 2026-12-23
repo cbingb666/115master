@@ -20,6 +20,21 @@ export interface MemberFlowAdaptivePacing {
   readonly recoverAfterSuccesses: number
 }
 
+/**
+ * 软限流让行退避：当源连续返回「快速空结果」（如软限流时仍 200 但始终无命中）时，
+ * 暂时跳过该源并让其他源先服务，冷却到期后允许探测恢复；真实匹配成功即清零。
+ */
+export interface MemberFlowYieldBackoff {
+  /** 仅当真实网络耗时不超过该值时才计入快速空结果 */
+  readonly maxElapsedMs: number
+  /** 连续快速空结果达到该次数后让行 */
+  readonly threshold: number
+  /** 首次让行冷却时长（毫秒） */
+  readonly cooldownMs: number
+  /** 指数退避后的冷却上限（毫秒） */
+  readonly maxCooldownMs: number
+}
+
 export interface MemberFlowPolicy<Id extends FlowMemberId = FlowMemberId> {
   readonly id: Id
   readonly kind: FlowMemberKind
@@ -56,6 +71,14 @@ export interface MemberFlowPolicy<Id extends FlowMemberId = FlowMemberId> {
   readonly cache: {
     readonly bypassLimiterOnHit: boolean
   }
+  /**
+   * 队列溢出让行阈值：当此源预计排队等待超过阈值时，本次查询允许先尝试下一候选源，
+   * 避免慢节拍主源把其他键堵在队列里；此源仍保留在剩余候选中，其他源未命中时继续按顺序回退。
+   */
+  readonly queueOverflow?: {
+    readonly thresholdMs: number
+  }
+  readonly yieldBackoff?: MemberFlowYieldBackoff
 }
 
 export interface MemberFlowPolicyOverride {
@@ -68,6 +91,8 @@ export interface MemberFlowPolicyOverride {
   readonly circuitBreaker?: Partial<MemberFlowPolicy['circuitBreaker']>
   readonly errorSignals?: Partial<MemberFlowPolicy['errorSignals']>
   readonly cache?: Partial<MemberFlowPolicy['cache']>
+  readonly queueOverflow?: MemberFlowPolicy['queueOverflow']
+  readonly yieldBackoff?: MemberFlowYieldBackoff
 }
 
 export interface FlowPolicyRegistry {
@@ -118,6 +143,8 @@ function freezePolicy<Id extends FlowMemberId>(policy: MemberFlowPolicy<Id>): Me
       ...(policy.errorSignals.challengeCodes ? { challengeCodes: Object.freeze([...policy.errorSignals.challengeCodes]) } : {}),
     }),
     cache: Object.freeze({ ...policy.cache }),
+    ...(policy.queueOverflow ? { queueOverflow: Object.freeze({ ...policy.queueOverflow }) } : {}),
+    ...(policy.yieldBackoff ? { yieldBackoff: Object.freeze({ ...policy.yieldBackoff }) } : {}),
   })
 }
 
@@ -206,6 +233,13 @@ export const DEFAULT_MEMBER_FLOW_POLICIES: Readonly<Record<FlowMemberId, MemberF
       challengeStatuses: CHALLENGE_REDIRECT,
     },
     cache: { bypassLimiterOnHit: true },
+    queueOverflow: { thresholdMs: 600 },
+    yieldBackoff: {
+      maxElapsedMs: 350,
+      threshold: 4,
+      cooldownMs: 15_000,
+      maxCooldownMs: 120_000,
+    },
   }),
   'JustWatch': freezePolicy({
     id: 'JustWatch',
@@ -587,6 +621,17 @@ export function mergeMemberFlowPolicy<Id extends FlowMemberId>(
       ...base.cache,
       ...override.cache,
     },
+    ...(override.queueOverflow !== undefined || base.queueOverflow !== undefined
+      ? { queueOverflow: override.queueOverflow ?? base.queueOverflow }
+      : {}),
+    ...(override.yieldBackoff !== undefined || base.yieldBackoff !== undefined
+      ? {
+          yieldBackoff: {
+            ...(base.yieldBackoff ?? { maxElapsedMs: 500, threshold: 4, cooldownMs: 15_000, maxCooldownMs: 120_000 }),
+            ...override.yieldBackoff,
+          },
+        }
+      : {}),
   })
 }
 
@@ -634,6 +679,8 @@ export function createFlowPolicyRegistry(
       circuitBreaker: next.circuitBreaker,
       errorSignals: next.errorSignals,
       cache: next.cache,
+      ...(next.queueOverflow ? { queueOverflow: next.queueOverflow } : {}),
+      ...(next.yieldBackoff ? { yieldBackoff: next.yieldBackoff } : {}),
     })
     return next
   }

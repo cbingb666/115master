@@ -1,0 +1,359 @@
+{
+  "description": "Fixed unique dedupe keys derived from the public regression sample metadata (sanitized: only synthetic-root-relative file names and up to 3 parent directory labels; no file ids, pickcodes, source ids or scopes).",
+  "keys": [
+    {
+      "fileName": "黑镜 - S02E01 - 马上回来.mkv",
+      "parentDirNames": [
+        " Season 2",
+        "黑镜 (2011) "
+      ]
+    },
+    {
+      "fileName": "黑土无言 - S01E01 - 严红桥离奇中枪身亡.mp4",
+      "parentDirNames": [
+        " Season 1",
+        "黑土无言 (2024) "
+      ]
+    },
+    {
+      "fileName": "[Comicat][Kuzu no Honkai][BDRIP][01][GB][720P][x264_AAC].mp4",
+      "parentDirNames": [
+        "人渣的本愿 (2017)"
+      ]
+    },
+    {
+      "fileName": "[44x.me]mxsps-562-2.mp4",
+      "parentDirNames": [
+        " [44x.me]mxsps-562",
+        "旧收藏 "
+      ]
+    },
+    {
+      "fileName": "[44x.me]xrw-602.mp4",
+      "parentDirNames": [
+        " [44x.me]xrw-602",
+        "旧收藏 "
+      ]
+    },
+    {
+      "fileName": "ipx-217-C.mp4",
+      "parentDirNames": [
+        " [7sht.me]ipx-217-C",
+        "旧收藏 "
+      ]
+    },
+    {
+      "fileName": "ipx-219-1.mp4",
+      "parentDirNames": [
+        " [7sht.me]ipx-219",
+        "旧收藏 "
+      ]
+    },
+    {
+      "fileName": "[Thz.la]mxgs-909.mp4",
+      "parentDirNames": [
+        " [Thz.la]mxgs-909",
+        "旧收藏 "
+      ]
+    },
+    {
+      "fileName": "[ThZu.Cc]261ARA-340.mp4",
+      "parentDirNames": [
+        " [ThZu.Cc]261ARA-340",
+        "旧收藏 "
+      ]
+    },
+    {
+      "fileName": "AVZG-024.mp4",
+      "parentDirNames": [
+        " AVZG-024.mp4",
+        "旧收藏 "
+      ]
+    },
+    {
+      "fileName": "jpsao.com-200GANA-1986.mp4",
+      "parentDirNames": [
+        " jpsao.com-200GANA-1986.mp4",
+        "旧收藏 "
+      ]
+    },
+    {
+      "fileName": "SIRO-3098.HD.mp4",
+      "parentDirNames": [
+        " SIRO-3098.HD",
+        "旧收藏 "
+      ]
+    },
+    {
+      "fileName": "STARS-013A.mp4",
+      "parentDirNames": [
+        " STARS-013",
+        "旧收藏 "
+      ]
+    },
+    {
+      "fileName": "[Thz.la]abp-627.mp4",
+      "parentDirNames": [
+        "旧收藏"
+      ]
+    },
+    {
+      "fileName": "[ThZu.Cc]332NAMA-034.mp4",
+      "parentDirNames": [
+        "旧收藏"
+      ]
+    },
+    {
+      "fileName": "259LUXU-1017.mp4",
+      "parentDirNames": [
+        "旧收藏"
+      ]
+    },
+    {
+      "fileName": "259LUXU-990.mp4",
+      "parentDirNames": [
+        "旧收藏"
+      ]
+    },
+    {
+      "fileName": "261ARA-331.mp4",
+      "parentDirNames": [
+        "旧收藏"
+      ]
+    },
+    {
+      "fileName": "Secret.Sharer.2014.1080p.AMZN.WEB-DL.DDP5.1.H.264-TEPES.mkv",
+      "parentDirNames": [
+        " Secret.Sharer.2014.1080p.AMZN.WEBRip.DDP5.1.x264-TEPES",
+        "11. 🎞 Movies Of Rate R "
+      ]
+    },
+    {
+      "fileName": "www.98T.la@1 (1).mp4",
+      "parentDirNames": [
+        " www.98T.la@一箱情缘",
+        "11. 🎞 Movies Of Rate R "
+      ]
+    },
+    {
+      "fileName": "[takedoc.net]不可撤销.Irreversible.2002.720p.BluRay.x264.AC3-CNXP.mkv",
+      "parentDirNames": [
+        " 不可撤销.Irreversible.2002.BD720P&1080P",
+        "11. 🎞 Movies Of Rate R "
+      ]
+    },
+    {
+      "fileName": "Fanta.G.Spot.2022.EP01.HD1080P.X264.AAC.Korean.CHS.BDYS.mp4",
+      "parentDirNames": [
+        " 幻想G点.Fanta.G.Spot.2022.EP01-08.HD1080P.X264.AAC.Korean.CHS.BDYS",
+        "11. 🎞 Movies Of Rate R "
+      ]
+    },
+    {
+      "fileName": "www.98T.la@ The Tudors S01E01 - 1080p.BluRay.REMUX.AVC.TrueHD.5.1-NOGRP.mkv",
+      "parentDirNames": [
+        " Season 01",
+        " 都铎王朝 The Tudors (2007) ",
+        "11. 🎞 Movies Of Rate R "
+      ]
+    },
+    {
+      "fileName": "[银娇]A.Muse.2012.BluRay.720p.x264.AC3-CnSCG[韩语中字3G].mkv",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "10-Day Lover (2023).mkv",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "3D肉蒲团之极乐宝鉴.3-D Sex and Zen Extreme Ecstasy (2011) - 1080p.Blu-ray Remux.H.264.DTS-HD 5.1.ts",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "47BT.纯真时代.2015.BluRay.1080p.10Bit.HEVC.DDP5.1.mkv",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "Hidden.Face.2024.1080p.HamiVideo.WEB-DL.AAC2.0.H.264-DreamHD.mkv",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "Histoire.dO.1975.1080p.BluRay.x264-PTP.mkv",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "Portrait.of.a.Beauty.2008.1080p.BluRay.x264.DTS-10012@MKVHome.mkv",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "Serve.the.People.2022.1080p.WEB-DL.DDP5.1.H264-HAMR.mkv",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "Sometimes.I.Want.to.Be.a.Porn.Star.mp4",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "The.Handmaiden.2016.BluRay.1080p.DTS-HD.MA.5.1.x265.10bit-Xiaomi.mkv",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "www.98T.la@1991_情事.mkv",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "www.98T.la@1997_泰坦尼克号.mkv",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "www.98T.la@娜塔莉的情人.Natalie 2010 1080p Bluray REMUX AVC DTS-HD MA 5.1  .mkv",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "www.98T.la@漫威二姐「红女巫」伊丽莎白·奥尔森露点片段剪辑-会说话的眼睛，会勾人的大奶.mp4",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "www.98T.la@莫妮卡贝鲁奇床戏大合集-意大利国宝级女星iris2.mp4",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "Малена--Malèna.2000.драма.США.MPEG4-AVC.BluRay-Remux 1080p.RUS.ITA.mkv",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "골라먹는 원나잇 섹스 노삭제.mkv",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "下女 The Housemaid 2010 MiniBD 720p x264 AC3-CnSCG.mkv",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "五感图.Five.Senses.of.Eros.2009.HD1080P.HEVC.DDP2.0.Korean.CHS.mkv",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "人间中毒.Obsessed.2014.BD1080P.X264.AAC.Korean.CHS.OFA.mp4",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "剪辑.mp4",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "外出2005.mp4",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "奸臣.The.Treacherous.mp4",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "情事.Jeongsa.2014.1080p.WEB-DL.X264.AAC.CHS-BT4K.mp4",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "挑战赛游戏.Challenge.Game.2016.HD1080P.X264.AACKorean.CHT.mp4",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "法利赛人.mp4",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "热线女孩.P.S.Girls.2016.KR.1080p.WEB-DL.X264.mkv",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "爱情与灵药.Love.And.Other.Drugs.2010.BD1080P.X264.AAC.English.CHS-ENG.52movieba.mp4",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "禁止的爱：善良的小姨子(2015)720p.HDRip.X264.AAC-ob2.mp4",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "色戒.mkv",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "隐藏的面孔.HiddenFace.2024.1080p.WEB-DL.AAC.H.264.mp4",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "霜花店.A.Frozen.Flower.2008.DC.1080p.BluRay.DTS.x265-BBQDDQ.mkv",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    },
+    {
+      "fileName": "韩国气质尤物美女女星 Viki姜恩惠 经典电影情色精华合集刺激到爆 不敢独享.mp4",
+      "parentDirNames": [
+        "11. 🎞 Movies Of Rate R"
+      ]
+    }
+  ]
+}
