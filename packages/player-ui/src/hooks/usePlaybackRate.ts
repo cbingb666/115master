@@ -69,6 +69,13 @@ export function usePlaybackRate(ctx: Pick<PlayerContext, 'playerCore' | 'source'
     setByIndex(currentRateIndex.value - 1)
   }
 
+  /** 重置为正常倍速 */
+  const reset = () => {
+    if (current.value === NORMAL_RATE)
+      return
+    set(NORMAL_RATE)
+  }
+
   /** 长按快速前进 */
   const startLongPressFastForward = () => {
     if (!ctx.playerCore.value || fastForward.value)
@@ -117,6 +124,7 @@ export function usePlaybackRate(ctx: Pick<PlayerContext, 'playerCore' | 'source'
     up,
     down,
     downWithLowerLimit,
+    reset,
     longPressRate,
     startLongPressFastForward,
     stopLongPressFastForward,

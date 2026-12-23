@@ -36,6 +36,7 @@ export const DEFAULT_ACTION_CATALOG = {
     },
     playbackRateUp: { name: '倍速 +' },
     playbackRateDown: { name: '倍速 -' },
+    playbackRateReset: { name: '重置倍速' },
   }, ACTION_GROUPS.PLAY),
   ...withGroup({
     volumeUp: { name: '音量 +' },

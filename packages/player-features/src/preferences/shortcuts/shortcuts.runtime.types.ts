@@ -21,6 +21,7 @@ export interface ShortcutControls {
     up: () => void
     down: () => void
     downWithLowerLimit: () => void
+    reset: () => void
   }
   seekFeedback: {
     hold: (rate: number) => void

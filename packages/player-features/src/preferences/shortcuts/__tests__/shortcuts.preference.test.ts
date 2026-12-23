@@ -222,4 +222,32 @@ describe('shortcuts preference boundary', () => {
     const model = useShortcutsModel(preference)
     expect(model.hasCustomConfig.value).toBe(false)
   })
+
+  it('merges, saves, exports and resets the playback rate reset binding', () => {
+    const preference = ref<ShortcutsPreference>({ actionKeyBindings: {} })
+    const model = useShortcutsModel(preference)
+
+    expect(model.mergedActionKeyBindings.value.playbackRateReset).toEqual([])
+    expect(model.getActionList().find(action => action.key === 'playbackRateReset')?.keyBindings).toEqual([])
+    expect(model.hasCustomConfig.value).toBe(false)
+
+    model.updateActionKeyBindings('playbackRateReset', ['r'])
+
+    expect(preference.value.actionKeyBindings).toEqual({ playbackRateReset: ['r'] })
+    expect(model.mergedActionKeyBindings.value.playbackRateReset).toEqual(['r'])
+    expect(model.hasCustomConfig.value).toBe(true)
+    const exported = model.exportPreference()
+    expect(normalizeShortcutsPreference(JSON.parse(exported))).toEqual({
+      actionKeyBindings: { playbackRateReset: ['r'] },
+    })
+    const imported = useShortcutsModel(ref<ShortcutsPreference>({ actionKeyBindings: {} }))
+    expect(imported.importPreference(exported)).toBe(true)
+    expect(imported.mergedActionKeyBindings.value.playbackRateReset).toEqual(['r'])
+
+    model.resetActionKeyBindings('playbackRateReset')
+
+    expect(model.mergedActionKeyBindings.value.playbackRateReset).toEqual([])
+    expect(model.hasCustomConfig.value).toBe(false)
+    expect(JSON.parse(model.exportPreference())).toEqual({ actionKeyBindings: {} })
+  })
 })

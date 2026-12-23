@@ -124,6 +124,22 @@ it('新旧播放信息快捷键同时存在时保留新绑定', async () => {
   expect(usePlayerPreferences().value.shortcutsPreference.actionKeyBindings).toEqual({ playbackInfo: [] })
 })
 
+it('保存并恢复自定义重置倍速快捷键，默认保持不绑定', async () => {
+  const { usePlayerPreferences } = await import('../usePlayerPreferences')
+  const preferences = usePlayerPreferences()
+  expect(preferences.value.shortcutsPreference).toEqual({ actionKeyBindings: {} })
+
+  preferences.value.shortcutsPreference.actionKeyBindings.playbackRateReset = ['r']
+  await nextTick()
+
+  expect(JSON.parse(localStorage.getItem('115Master_user_settings')!).player.shortcutsPreference).toEqual({
+    actionKeyBindings: { playbackRateReset: ['r'] },
+  })
+  vi.resetModules()
+  const reopened = await import('../usePlayerPreferences')
+  expect(reopened.usePlayerPreferences().value.shortcutsPreference.actionKeyBindings).toEqual({ playbackRateReset: ['r'] })
+})
+
 it('新用户使用经典描边，所选风格在重新打开后保留', async () => {
   const { usePlayerPreferences } = await import('../usePlayerPreferences')
   const preferences = usePlayerPreferences()
