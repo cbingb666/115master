@@ -14,6 +14,25 @@ import {
 
 export type ScrapePriority = 0 | 1 | 2 | 3
 
+export type AdaptivePacingSignal = 'success' | 'latency_degraded' | 'rate_limited' | 'challenge'
+
+export interface RecordOutcomeOptions {
+  /** 真实网络耗时（毫秒，不含本地排队与本地节拍等待） */
+  readonly elapsedMs?: number
+  /** 发起本次请求时的优先级（用于选择基础间隔基线） */
+  readonly priority?: ScrapePriority
+}
+
+export interface ScheduledTaskContext {
+  /**
+   * 当成员声明 `pacing.scope === 'http'` 时，对单次调度内的每次 HTTP 请求施加串行与最小间隔节拍；
+   * `pacing.scope === 'lookup'` 时直接透传执行。
+   */
+  readonly paceHttp: <R>(task: (signal?: AbortSignal) => Promise<R>, signal?: AbortSignal) => Promise<R>
+  /** 返回当前调度内因本地 HTTP 节拍等待累计的毫秒数（供编排器扣减，避免污染真实网络延迟）。 */
+  readonly getLocalPacingDelayMs: () => number
+}
+
 export interface SourceRateLimitPolicy {
   /** 单源最大并发数 */
   readonly maxConcurrency: number
@@ -102,8 +121,11 @@ interface SourceBucket {
   running: number
   lastStartedAt: number
   blockedUntil: number
+  adaptiveIntervalMs?: number
+  consecutiveSuccesses: number
   timer?: ReturnType<typeof setTimeout>
   timerTargetAt?: number
+  httpTimers: Set<ReturnType<typeof setTimeout>>
   queue: QueuedEntry[]
 }
 
@@ -132,12 +154,22 @@ export interface SourceRateLimiterPool {
   getNextReadyAt: (sourceId: FlowMemberId, priority?: ScrapePriority) => number
   /** 某源最近一次真正开始执行的时间戳（0 表示尚未执行或已重置） */
   getLastStartedAt: (sourceId: FlowMemberId) => number
+  /** 获取某成员当前生效的最小发包间隔（含 AIMD 动态调整） */
+  getEffectiveIntervalMs: (sourceId: FlowMemberId, priority?: ScrapePriority) => number
+  /** 向声明式 AIMD 引擎反馈一次真实请求结果信号（未配置 adaptive 的成员静默忽略） */
+  recordOutcome: (sourceId: FlowMemberId, signal: AdaptivePacingSignal, options?: RecordOutcomeOptions) => void
   /** 动态增加冷却/避让时间（如 AniList x-ratelimit-remaining=0 或 429） */
   penalize: (sourceId: FlowMemberId, untilMs: number) => void
-  /** 显式重置单个成员的间隔与惩罚状态（替代时钟偏移 hack） */
+  /** 显式重置单个成员的间隔、惩罚与 AIMD 动态状态（替代时钟偏移 hack） */
   resetSource: (sourceId: FlowMemberId) => void
   /** 将任务按优先级提交到该源独立限流桶 */
   schedule: <T>(
+    sourceId: FlowMemberId,
+    task: (signal?: AbortSignal, context?: ScheduledTaskContext) => Promise<T>,
+    options?: { signal?: AbortSignal, priority?: ScrapePriority },
+  ) => Promise<T>
+  /** 对单次 HTTP 请求施加成员级并发与节拍约束（适用于 `pacing.scope: 'http'` 独立通道） */
+  scheduleHttp: <T>(
     sourceId: FlowMemberId,
     task: (signal?: AbortSignal) => Promise<T>,
     options?: { signal?: AbortSignal, priority?: ScrapePriority },
@@ -184,10 +216,35 @@ export function createSourceRateLimiterPool(
   function getBucket(sourceId: FlowMemberId): SourceBucket {
     let bucket = buckets.get(sourceId)
     if (!bucket) {
-      bucket = { running: 0, lastStartedAt: 0, blockedUntil: 0, queue: [] }
+      bucket = {
+        running: 0,
+        lastStartedAt: 0,
+        blockedUntil: 0,
+        consecutiveSuccesses: 0,
+        httpTimers: new Set(),
+        queue: [],
+      }
       buckets.set(sourceId, bucket)
     }
     return bucket
+  }
+
+  function getBaseIntervalMs(policy: MemberFlowPolicy, priority: ScrapePriority = 0): number {
+    return priority >= 2
+      ? Math.max(policy.pacing.foregroundMinIntervalMs, policy.pacing.backgroundMinIntervalMs)
+      : policy.pacing.foregroundMinIntervalMs
+  }
+
+  function getEffectiveIntervalMs(sourceId: FlowMemberId, priority: ScrapePriority = 0): number {
+    const policy = getFlowPolicy(sourceId)
+    const base = getBaseIntervalMs(policy, priority)
+    const adaptive = policy.pacing.adaptive
+    if (!adaptive)
+      return base
+    const dynamic = buckets.get(sourceId)?.adaptiveIntervalMs
+    if (dynamic === undefined)
+      return base
+    return Math.max(base, Math.min(adaptive.maxIntervalMs, dynamic))
   }
 
   function nextAvailableDelay(
@@ -195,16 +252,38 @@ export function createSourceRateLimiterPool(
     bucket: SourceBucket,
     priority: ScrapePriority = 0,
   ): number {
-    const policy = getFlowPolicy(sourceId)
     const current = now()
-    const effectiveMinIntervalMs = priority >= 2
-      ? Math.max(policy.pacing.foregroundMinIntervalMs, policy.pacing.backgroundMinIntervalMs)
-      : policy.pacing.foregroundMinIntervalMs
+    const effectiveMinIntervalMs = getEffectiveIntervalMs(sourceId, priority)
     const intervalRemaining = bucket.lastStartedAt > 0
       ? Math.max(0, bucket.lastStartedAt + effectiveMinIntervalMs - current)
       : 0
     const penaltyRemaining = Math.max(0, bucket.blockedUntil - current)
     return Math.max(intervalRemaining, penaltyRemaining)
+  }
+
+  function waitHttpDelay(bucket: SourceBucket, delayMs: number, signal?: AbortSignal): Promise<void> {
+    if (delayMs <= 0)
+      return Promise.resolve()
+    if (signal?.aborted)
+      return Promise.reject(signal.reason)
+    return new Promise<void>((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const onAbort = () => {
+        if (timer !== undefined) {
+          clearTimeout(timer)
+          bucket.httpTimers.delete(timer)
+        }
+        reject(signal?.reason)
+      }
+      timer = setTimeout(() => {
+        if (timer !== undefined)
+          bucket.httpTimers.delete(timer)
+        signal?.removeEventListener('abort', onAbort)
+        resolve()
+      }, delayMs)
+      bucket.httpTimers.add(timer)
+      signal?.addEventListener('abort', onAbort, { once: true })
+    })
   }
 
   function maxConcurrencyForPriority(policy: MemberFlowPolicy, priority: ScrapePriority): number {
@@ -301,6 +380,54 @@ export function createSourceRateLimiterPool(
     return buckets.get(sourceId)?.lastStartedAt ?? 0
   }
 
+  function recordOutcome(
+    sourceId: FlowMemberId,
+    signal: AdaptivePacingSignal,
+    outcomeOptions: RecordOutcomeOptions = {},
+  ) {
+    const policy = getFlowPolicy(sourceId)
+    const adaptive = policy.pacing.adaptive
+    if (!adaptive)
+      return
+
+    const bucket = getBucket(sourceId)
+    const priority = outcomeOptions.priority ?? 0
+    const effectiveSignal: AdaptivePacingSignal = signal === 'success'
+      && outcomeOptions.elapsedMs !== undefined
+      && Number.isFinite(outcomeOptions.elapsedMs)
+      && outcomeOptions.elapsedMs > policy.circuitBreaker.degradedLatencyMs
+      ? 'latency_degraded'
+      : signal
+
+    if (effectiveSignal === 'success') {
+      if (bucket.adaptiveIntervalMs === undefined) {
+        bucket.consecutiveSuccesses = 0
+        return
+      }
+      bucket.consecutiveSuccesses += 1
+      const threshold = Math.max(1, Math.floor(adaptive.recoverAfterSuccesses))
+      if (bucket.consecutiveSuccesses < threshold)
+        return
+      bucket.consecutiveSuccesses = 0
+      const floorMs = Math.max(0, policy.pacing.foregroundMinIntervalMs)
+      const ratio = Math.min(1, Math.max(0, adaptive.recoverStepRatio))
+      const step = Math.max(1, Math.round(bucket.adaptiveIntervalMs * ratio))
+      const next = bucket.adaptiveIntervalMs - step
+      bucket.adaptiveIntervalMs = next <= floorMs ? undefined : next
+      pump(sourceId)
+      return
+    }
+
+    // 乘性减（Multiplicative Decrease）：拉长动态间隔并重置成功连击
+    bucket.consecutiveSuccesses = 0
+    const base = getBaseIntervalMs(policy, priority)
+    const maxIntervalMs = Math.max(base, adaptive.maxIntervalMs)
+    const factor = adaptive.backoffFactor > 1 ? adaptive.backoffFactor : 1
+    const current = Math.max(bucket.adaptiveIntervalMs ?? 0, base)
+    const seed = current > 0 ? current : Math.min(maxIntervalMs, Math.max(50, policy.pacing.backgroundMinIntervalMs || 100))
+    bucket.adaptiveIntervalMs = Math.min(maxIntervalMs, Math.round(seed * factor))
+  }
+
   function penalize(sourceId: FlowMemberId, untilMs: number) {
     const bucket = getBucket(sourceId)
     bucket.blockedUntil = Math.max(bucket.blockedUntil, untilMs)
@@ -312,6 +439,8 @@ export function createSourceRateLimiterPool(
       return
     bucket.lastStartedAt = 0
     bucket.blockedUntil = 0
+    bucket.adaptiveIntervalMs = undefined
+    bucket.consecutiveSuccesses = 0
     if (bucket.timer) {
       clearTimeout(bucket.timer)
       bucket.timer = undefined
@@ -323,7 +452,7 @@ export function createSourceRateLimiterPool(
 
   function schedule<T>(
     sourceId: FlowMemberId,
-    task: (signal?: AbortSignal) => Promise<T>,
+    task: (signal?: AbortSignal, context?: ScheduledTaskContext) => Promise<T>,
     scheduleOptions: { signal?: AbortSignal, priority?: ScrapePriority } = {},
   ): Promise<T> {
     const { signal, priority = 0 } = scheduleOptions
@@ -347,9 +476,54 @@ export function createSourceRateLimiterPool(
             bucket.running = Math.max(0, bucket.running - 1)
             pump(sourceId)
           }
+
+          let httpChain: Promise<void> = Promise.resolve()
+          let isFirstHttp = true
+          let localPacingDelayMs = 0
+
+          const taskContext: ScheduledTaskContext = {
+            getLocalPacingDelayMs: () => localPacingDelayMs,
+            paceHttp: <R>(httpTask: (activeSignal?: AbortSignal) => Promise<R>, httpSignal?: AbortSignal): Promise<R> => {
+              const effectiveSignal = httpSignal ?? signal
+              if (getFlowPolicy(sourceId).pacing.scope !== 'http')
+                return Promise.resolve(httpTask(effectiveSignal))
+
+              const run = async (): Promise<R> => {
+                if (effectiveSignal?.aborted)
+                  throw effectiveSignal.reason
+                if (isFirstHttp) {
+                  isFirstHttp = false
+                  const penalty = Math.max(0, bucket.blockedUntil - now())
+                  if (penalty > 0) {
+                    const waitStart = now()
+                    await waitHttpDelay(bucket, penalty, effectiveSignal)
+                    localPacingDelayMs += Math.max(0, now() - waitStart)
+                  }
+                }
+                else {
+                  let delay = nextAvailableDelay(sourceId, bucket, priority)
+                  while (delay > 0) {
+                    const waitStart = now()
+                    await waitHttpDelay(bucket, delay, effectiveSignal)
+                    localPacingDelayMs += Math.max(0, now() - waitStart)
+                    delay = nextAvailableDelay(sourceId, bucket, priority)
+                  }
+                }
+                if (effectiveSignal?.aborted)
+                  throw effectiveSignal.reason
+                bucket.lastStartedAt = now()
+                return httpTask(effectiveSignal)
+              }
+
+              const resultPromise = httpChain.then(run, run)
+              httpChain = resultPromise.then(() => undefined, () => undefined)
+              return resultPromise
+            },
+          }
+
           let promise: Promise<T>
           try {
-            promise = Promise.resolve(task(signal))
+            promise = Promise.resolve(task(signal, taskContext))
           }
           catch (error) {
             finish()
@@ -374,6 +548,18 @@ export function createSourceRateLimiterPool(
     })
   }
 
+  function scheduleHttp<T>(
+    sourceId: FlowMemberId,
+    task: (signal?: AbortSignal) => Promise<T>,
+    scheduleOptions: { signal?: AbortSignal, priority?: ScrapePriority } = {},
+  ): Promise<T> {
+    return schedule(
+      sourceId,
+      (activeSignal, context) => context ? context.paceHttp(task, activeSignal) : task(activeSignal),
+      scheduleOptions,
+    )
+  }
+
   function dispose() {
     for (const bucket of buckets.values()) {
       if (bucket.timer) {
@@ -381,6 +567,9 @@ export function createSourceRateLimiterPool(
         bucket.timer = undefined
         bucket.timerTargetAt = undefined
       }
+      for (const timer of bucket.httpTimers)
+        clearTimeout(timer)
+      bucket.httpTimers.clear()
       for (const entry of bucket.queue)
         entry.signal?.removeEventListener('abort', entry.onAbort)
       bucket.queue.length = 0
@@ -396,9 +585,12 @@ export function createSourceRateLimiterPool(
     getRunningCount,
     getNextReadyAt,
     getLastStartedAt,
+    getEffectiveIntervalMs,
+    recordOutcome,
     penalize,
     resetSource,
     schedule,
+    scheduleHttp,
     dispose,
   }
 }
