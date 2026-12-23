@@ -687,6 +687,33 @@ describe('glued episode markers and parent directory context', () => {
     })
   })
 
+  it('falls back to valid CJK parent directory title as altTitle while blocking generic directories', () => {
+    const expected = {
+      category: 'tv_episode',
+      title: 'TianDao',
+      altTitle: '天道',
+      year: 2006,
+      season: 1,
+      episode: 1,
+    }
+    expect(parseMediaIdentity('TianDaoEP01.mkv', { parentDirName: '天道 (2006)' })).toMatchObject(expected)
+    expect(parseMediaIdentity('TianDaoEP01.mkv', { parentDirNames: ['天道 (2006)'] })).toMatchObject(expected)
+    expect(parseMediaIdentity('TianDaoEP01.mkv', { parentDirNames: ['Season 1', '天道 (2006)'] })).toMatchObject(expected)
+    expect(identifyMedia({ filename: 'TianDaoEP01.mkv', parentDirName: '天道 (2006)' }).parsed).toMatchObject(expected)
+
+    for (const parent of ['最近接收', '电影', '下载', '2006年', 'Season 1', 'Extras', 'Downloads']) {
+      const parsed = parseMediaIdentity('SampleShowEP01.mkv', { parentDirName: parent })
+      expect(parsed.altTitle, parent).toBeUndefined()
+    }
+    expect(parseMediaIdentity('SampleShowEP01.mkv', { parentDirName: '最近接收 2024' }).altTitle).toBeUndefined()
+    expect(parseMediaIdentity('SampleShowEP01.mkv', { parentDirName: '电影 下载' }).altTitle).toBeUndefined()
+
+    // 已有双语 altTitle 或规范化后与主标题相同时不重复注入
+    expect(parseMediaIdentity('SampleShow.示例频道.S01E01.mkv', { parentDirName: '另一片名 (2020)' }).altTitle).toBe('SampleShow')
+    expect(parseMediaIdentity('天道.S01E01.mkv', { parentDirName: '天道 (2006)' }).altTitle).toBeUndefined()
+    expect(parseMediaIdentity('示例频道外传.S01E01.mkv', { parentDirName: '示例频道 (2020)' }).altTitle).toBe('示例频道')
+  })
+
   it('parses attached episode digits after Chinese season markers without misreading year/quality', () => {
     expect(parseMediaIdentity('示例剧第三季01.rmvb')).toMatchObject({
       category: 'tv_episode',
