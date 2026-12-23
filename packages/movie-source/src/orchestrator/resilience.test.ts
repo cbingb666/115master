@@ -496,7 +496,7 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     expect(DEFAULT_MEMBER_FLOW_POLICIES.Bangumi.pacing.adaptive).toBeDefined()
     expect(DEFAULT_MEMBER_FLOW_POLICIES.JavDB.pacing.adaptive).toBeDefined()
     expect(DEFAULT_MEMBER_FLOW_POLICIES.IMDb.pacing.adaptive).toBeUndefined()
-    expect(DEFAULT_MEMBER_FLOW_POLICIES.IMDb.pacing.backgroundMinIntervalMs).toBe(200)
+    expect(DEFAULT_MEMBER_FLOW_POLICIES.IMDb.pacing.backgroundMinIntervalMs).toBe(30)
     expect(DEFAULT_MEMBER_FLOW_POLICIES.Bangumi.timeout.requestBudgetMs).toBeLessThan(3_500)
 
     const pool = createSourceRateLimiterPool({
@@ -557,10 +557,10 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(500)
 
     // 5. 未配置 adaptive 的成员（如 IMDb）在任何信号下均保持静态节拍不变
-    expect(pool.getEffectiveIntervalMs('IMDb', 3)).toBe(200)
+    expect(pool.getEffectiveIntervalMs('IMDb', 3)).toBe(30)
     pool.recordOutcome('IMDb', 'rate_limited', { priority: 3 })
     pool.recordOutcome('IMDb', 'latency_degraded', { priority: 3 })
-    expect(pool.getEffectiveIntervalMs('IMDb', 3)).toBe(200)
+    expect(pool.getEffectiveIntervalMs('IMDb', 3)).toBe(30)
     pool.dispose()
   })
 
@@ -606,8 +606,8 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     expect(outcome.timedOut).toBe(false)
     expect(outcome.elapsedMs).toBeLessThan(3_500)
 
-    // Bangumi 超时应向 AIMD 反馈 latency_degraded，将动态间隔从 500ms 乘性拉长至 750ms
-    expect(pool.getEffectiveIntervalMs('Bangumi', 3)).toBe(750)
+    // Bangumi 超时应向 AIMD 反馈 latency_degraded，将动态间隔从 100ms 乘性拉长至 150ms
+    expect(pool.getEffectiveIntervalMs('Bangumi', 3)).toBe(150)
 
     /** 2. pacing.scope='http' 在单次调度内串行化并按动态间隔发包，且本地节拍等待不污染真实网络耗时 */
     const httpStarts: number[] = []

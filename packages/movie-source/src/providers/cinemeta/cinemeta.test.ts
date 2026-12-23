@@ -739,8 +739,8 @@ describe('cinemeta registration and policy', () => {
     expect(policy).toMatchObject({
       kind: 'movie-source',
       isolationGroup: 'Cinemeta',
-      concurrency: { max: 2 },
-      pacing: { scope: 'http', foregroundMinIntervalMs: 350, backgroundMinIntervalMs: 500 },
+      concurrency: { max: 24 },
+      pacing: { scope: 'http', foregroundMinIntervalMs: 25, backgroundMinIntervalMs: 25 },
       timeout: { queueBudgetMs: 3_000, requestBudgetMs: 3_500 },
       circuitBreaker: {
         failureThreshold: 3,
