@@ -273,7 +273,7 @@ export function extractExplicitIds(
 const EPISODE_SUFFIX_PATTERN = String.raw`(?:v\d|end|fin|fix)?`
 const EPISODE_END_PATTERN = String.raw`(?=$|[\P{ASCII}\s._)\-\][])`
 const EPISODE_BOUNDARY_PATTERN = new RegExp(String.raw`(?:^|[\s._[(-])(ep|e|ova|oad|sp)[\s._-]?(\d{1,4})${EPISODE_SUFFIX_PATTERN}${EPISODE_END_PATTERN}`, 'iu')
-/** 紧贴标题的集数标记（如 TianDaoEP01 / 天道EP01）；拉丁标题后只接受大写 E 开头的标记，避免 Sleep/Keep/Step 等词尾 ep 误判 */
+/** 紧贴标题的集数标记（如 ShowEP01 / 剧名EP01）；拉丁标题后只接受大写 E 开头的标记，避免 Sleep/Keep/Step 等词尾 ep 误判 */
 const EPISODE_GLUED_CJK_PATTERN = new RegExp(String.raw`(?<=\p{Script=Han})(ep|e|ova|oad|sp)[\s._-]?(\d{1,4})${EPISODE_SUFFIX_PATTERN}${EPISODE_END_PATTERN}`, 'iu')
 const EPISODE_GLUED_LATIN_PATTERN = new RegExp(String.raw`(?<=[A-Za-z])(EP|Ep|OVA|OAD|SP)[\s._-]?(\d{1,4})(?:[vV]\d|[Ee][Nn][Dd]|[Ff][Ii][Nn]|[Ff][Ii][Xx])?${EPISODE_END_PATTERN}`, 'u')
 const EPISODE_GLUED_UPPER_E_PATTERN = new RegExp(String.raw`(?<=[a-z])E[\s._-]?(\d{1,4})(?:[vV]\d|[Ee][Nn][Dd]|[Ff][Ii][Nn]|[Ff][Ii][Xx])?${EPISODE_END_PATTERN}`, 'u')
@@ -577,7 +577,7 @@ function splitBilingualTitle(cleaned: string): { title: string, altTitle?: strin
       return chosen
   }
 
-  /** 形式 2b: 空格连接的单破折号双语标题（如 "Малена - Malèna" / "3D肉蒲团之极乐宝鉴 - 3-D Sex"），仅跨语种拆分，避免拆开英文副标题 */
+  /** 形式 2b: 空格连接的单破折号双语标题（如 "Название - Title" / "片名 - English Title"），仅跨语种拆分，避免拆开英文副标题 */
   const spacedDashParts = cleaned.split(/\s+[-—–]\s+/u).map(cleanTitlePart).filter(Boolean)
   if (spacedDashParts.length >= 2 && isCrossScriptPair(spacedDashParts[0]!, spacedDashParts[1]!)) {
     const chosen = chooseTitleSides(spacedDashParts[0]!, spacedDashParts[1]!)
@@ -671,7 +671,7 @@ function cleanTitleFromText(rawText: string, cutIndex?: number): ExtractedTitleF
 
   let prefix = body.slice(0, sliceEnd)
 
-  /** 去掉紧邻中文片名的发布组字母数字前缀（如 "47BT-纯真时代" / "47BT.纯真时代"） */
+  /** 去掉紧邻中文片名的发布组字母数字前缀（如 "AB12-片名" / "AB12.片名"） */
   prefix = prefix.replace(/^(?:[A-Za-z]{1,5}\d{1,4}|\d{2,4}[A-Za-z]{1,5})[\s._-]+(?=\p{Script=Han})/u, '')
 
   /** 去掉画质/压制信息后缀 */
