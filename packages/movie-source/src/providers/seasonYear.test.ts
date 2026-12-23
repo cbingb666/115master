@@ -576,6 +576,26 @@ describe('季号、年份与候选筛选规则', () => {
     expect(wrongYear).toBeUndefined()
     expect(noSeasonUrls.some(url => url.includes('/3/tv/8'))).toBe(false)
 
+    const missingDateTransport: MovieTransport = async (url) => {
+      if (url.includes('/3/search/tv')) {
+        return json({
+          results: [{ id: 10, name: 'Example Show', original_name: 'Example Show' }],
+          total_pages: 1,
+        })
+      }
+      return json({
+        id: 10,
+        name: 'Example Show',
+        original_name: 'Example Show',
+        seasons: [{ season_number: 2, episode_count: 10 }],
+      })
+    }
+    const missingDate = await createTmdbClient({ getToken: () => 'mock-token', transport: missingDateTransport }).findMovie(
+      { title: 'Example Show', year: '2020', mediaType: 'tv', season: 2, episode: 3 },
+      new AbortController().signal,
+    )
+    expect(missingDate?.movie).toMatchObject({ kind: 'tvshow', title: 'Example Show', season: 2 })
+
     const wrongSeasonTransport: MovieTransport = async (url) => {
       if (url.includes('/3/search/tv')) {
         return json({
