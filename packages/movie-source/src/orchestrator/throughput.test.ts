@@ -373,6 +373,101 @@ describe('readyDispatch hedging', () => {
     void occupied
   })
 
+  it('ensures a protected overflow primary is attempted even when ordinary fallback estimation skips', async () => {
+    vi.useFakeTimers()
+    const pool = createSourceRateLimiterPool()
+    const breaker = createSourceCircuitBreaker()
+    let releaseOccupied!: () => void
+    const occupied = pool.schedule('Douban', () => new Promise<void>((resolve) => {
+      releaseOccupied = resolve
+    }), { priority: 3 })
+    // 估算整次查询约 4s，普通溢出回退会因余量不足而放弃；ensureAttempt 下仍须尝试一次
+    pool.recordOutcome('Douban', 'success', { elapsedMs: 150, lookupElapsedMs: 4_000, priority: 3, matched: true })
+
+    const called: string[] = []
+    const run = runHedgedCandidates<string>({
+      candidates: [
+        {
+          id: 'Douban',
+          run: () => {
+            called.push('Douban')
+            return Promise.resolve('douban-match')
+          },
+        },
+        {
+          id: 'IMDb',
+          run: () => {
+            called.push('IMDb')
+            return Promise.resolve(undefined)
+          },
+        },
+      ],
+      signal: new AbortController().signal,
+      hardDeadlineMs: 5_000,
+      priority: 3,
+      readyDispatch: { ensureAttempt: sourceId => sourceId === 'Douban' },
+      rateLimiter: pool,
+      circuitBreaker: breaker,
+    })
+
+    await vi.advanceTimersByTimeAsync(0)
+    expect(called).toEqual(['IMDb'])
+    releaseOccupied()
+    await occupied
+    await vi.advanceTimersByTimeAsync(1_000)
+    const result = await run
+    expect(called).toEqual(['IMDb', 'Douban'])
+    expect(result.sourceId).toBe('Douban')
+    expect(result.value).toBe('douban-match')
+    pool.dispose()
+  })
+
+  it('cancels a queued protected overflow attempt when another source already matches', async () => {
+    vi.useFakeTimers()
+    const pool = createSourceRateLimiterPool()
+    const breaker = createSourceCircuitBreaker()
+    let releaseOccupied!: () => void
+    const occupied = pool.schedule('Douban', () => new Promise<void>((resolve) => {
+      releaseOccupied = resolve
+    }), { priority: 3 })
+
+    const called: string[] = []
+    const run = runHedgedCandidates<string>({
+      candidates: [
+        {
+          id: 'Douban',
+          run: () => {
+            called.push('Douban')
+            return Promise.resolve('douban-match')
+          },
+        },
+        {
+          id: 'IMDb',
+          run: () => {
+            called.push('IMDb')
+            return Promise.resolve('imdb-match')
+          },
+        },
+      ],
+      signal: new AbortController().signal,
+      hardDeadlineMs: 5_000,
+      priority: 3,
+      readyDispatch: { ensureAttempt: sourceId => sourceId === 'Douban' },
+      rateLimiter: pool,
+      circuitBreaker: breaker,
+    })
+
+    await vi.advanceTimersByTimeAsync(0)
+    const result = await run
+    expect(result.sourceId).toBe('IMDb')
+    expect(called).toEqual(['IMDb'])
+    releaseOccupied()
+    await occupied
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(called).toEqual(['IMDb'])
+    pool.dispose()
+  })
+
   it('repays overflow-source queue wait from the hard deadline so a queued lookup completes instead of timing out', async () => {
     vi.useFakeTimers()
     const pool = createSourceRateLimiterPool()

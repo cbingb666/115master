@@ -734,6 +734,43 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     engine.dispose()
   })
 
+  it('attempts both Douban and Bangumi once for a pure Chinese title without amplifying successful paths', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    const calls: string[] = []
+    const transport = vi.fn<MovieTransport>(async (url) => {
+      calls.push(url)
+      if (url.includes('movie.douban.com'))
+        return Response.json([])
+      if (url.includes('m.douban.com'))
+        return Response.json({ items: [] })
+      if (url.includes('api.bgm.tv'))
+        return Response.json({ data: [] })
+      throw new Error(`unexpected transport url: ${url}`)
+    })
+
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+    })
+    const fileName = '吉尔莫·德尔·托罗之珍奇柜.S01E01.mkv'
+    const pending = engine.scrapeOne({
+      input: { identity: identifyMedia({ filename: fileName }), fileName },
+      policy: createPolicy({ enabledSources: ['Douban', 'Bangumi'] }),
+      priority: 3,
+      signal: new AbortController().signal,
+    })
+    for (let i = 0; i < 40; i += 1)
+      await vi.advanceTimersByTimeAsync(100)
+    const outcome = await pending
+    expect(outcome.status).toBe('unmatched')
+    expect(calls.filter(url => url.includes('movie.douban.com/j/subject_suggest'))).toHaveLength(1)
+    expect(calls.filter(url => url.includes('api.bgm.tv'))).toHaveLength(1)
+
+    engine.dispose()
+  })
+
   it('does not let a single-source 403 cooldown block another season of the same show with a distinct dedupe key', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
