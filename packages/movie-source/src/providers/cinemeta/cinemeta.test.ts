@@ -150,6 +150,58 @@ describe('cinemeta provider', () => {
     expect(requested).toHaveLength(1)
   })
 
+  it('rejects an unrelated top English result for a Chinese query without a year or with a missing candidate year', async () => {
+    const requests: string[] = []
+    const transport: MovieTransport = async (url) => {
+      requests.push(url)
+      if (url === `${SEARCH_BASE}/movie/top/search=${encodeURIComponent('情事')}.json`) {
+        return Response.json({
+          metas: [{ id: 'tt0145487', type: 'movie', name: 'The Affair', releaseInfo: '2014' }],
+        })
+      }
+      throw new Error(`unexpected request ${url}`)
+    }
+    const client = createCinemetaClient({ transport })
+
+    await expect(client.lookup(
+      { media: { category: 'movie', title: '情事' } },
+      { signal: mediaSignal() },
+    )).resolves.toBeUndefined()
+    expect(requests).toEqual([`${SEARCH_BASE}/movie/top/search=${encodeURIComponent('情事')}.json`])
+
+    const missingYearRequests: string[] = []
+    const missingYearTransport: MovieTransport = async (url) => {
+      missingYearRequests.push(url)
+      if (url === `${SEARCH_BASE}/movie/top/search=${encodeURIComponent('情事')}.json`) {
+        return Response.json({
+          metas: [{ id: 'tt0145487', type: 'movie', name: 'The Affair' }],
+        })
+      }
+      throw new Error(`unexpected request ${url}`)
+    }
+    await expect(createCinemetaClient({ transport: missingYearTransport }).lookup(
+      { media: { category: 'movie', title: '情事', year: 2024 } },
+      { signal: mediaSignal() },
+    )).resolves.toBeUndefined()
+    expect(missingYearRequests).toEqual([`${SEARCH_BASE}/movie/top/search=${encodeURIComponent('情事')}.json`])
+  })
+
+  it('allows the top English result for a Chinese query when the candidate year is within one year', async () => {
+    const transport: MovieTransport = async (url) => {
+      if (url === `${SEARCH_BASE}/movie/top/search=${encodeURIComponent('星际穿越')}.json`)
+        return Response.json({ metas: [{ id: 'tt0816692', type: 'movie', name: 'Interstellar', releaseInfo: '2013' }] })
+      if (url === `${META_BASE}/movie/tt0816692.json`)
+        return Response.json({ meta: { imdb_id: 'tt0816692', name: 'Interstellar', released: '2014-11-07T00:00:00.000Z' } })
+      throw new Error(`unexpected request ${url}`)
+    }
+
+    const result = await createCinemetaClient({ transport }).lookup(
+      { media: { category: 'movie', title: '星际穿越', year: 2014 } },
+      { signal: mediaSignal() },
+    )
+    expect(result?.movie.title).toBe('Interstellar')
+  })
+
   it('keeps Chinese sequel queries aligned with the sequel number returned by Cinemeta', async () => {
     const transport: MovieTransport = async (url) => {
       if (url === `${SEARCH_BASE}/movie/top/search=${encodeURIComponent('沙丘2')}.json`) {

@@ -126,13 +126,15 @@ function pickBestSearchItem(
       continue
 
     let score = scoreTitleMatch([item.name], queryTitles)
-    // 中文查询命中时 Cinemeta 返回英文主标题：无英文副标题且非低信息量查询时，允许采纳首位同年候选
+    // 中文查询命中时 Cinemeta 返回英文主标题：无英文副标题且非低信息量查询时，仅当查询带年份且候选年份在 ±1 年内才允许采纳首位候选
     if (score === 0 && !lowInformation && !hasAsciiQuery && index === 0) {
       const candidateSequel = extractSequelNumber(item.name)
       if ((querySequel !== undefined && candidateSequel !== querySequel) || (querySequel === undefined && candidateSequel !== undefined))
         continue
-      const year = extractYear(item.releaseInfo)
-      score = query.year !== undefined && year === query.year ? 70 : 58
+      const candidateYear = extractYear(item.releaseInfo)
+      if (query.year === undefined || candidateYear === undefined || !isYearCompatible(candidateYear, query.year, 1))
+        continue
+      score = 70
     }
     if (!hasSufficientTitleEvidence(score, query))
       continue
