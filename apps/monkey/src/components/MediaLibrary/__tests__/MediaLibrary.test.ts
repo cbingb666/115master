@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
-import type { AuditQueryResult, RecentMatchedItem } from '@115master/media-library'
+import type { AuditQueryResult, AuditRow, RecentMatchedItem } from '@115master/media-library'
+import type { ToastService } from '@115master/ui'
+import type { Router } from 'vue-router'
 import type { HostMediaLibrarySnapshot } from '@/mediaLibrary'
 import { createFileUid, createSourceId } from '@115master/file-index'
+import { toastServiceKey } from '@115master/ui'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { MediaLibraryPanel, MediaLibrarySiderRow } from '../index'
 
 const mockState = {
@@ -21,6 +25,32 @@ const mockState = {
   retryAllFailed: vi.fn(async () => {}),
   clearLibraryData: vi.fn(async () => {}),
   openPreferences: vi.fn(),
+  queryAudit: vi.fn(async (query: { status?: string }) => {
+    const all = mockState.auditResult.rows
+    const rows = !query.status || query.status === 'all' ? all : all.filter(r => r.status === query.status)
+    return { rows, total: rows.length, counts: mockState.auditResult.counts }
+  }),
+  toastInfo: vi.fn(),
+  toastError: vi.fn(),
+}
+
+function makeAuditRow(nativeId: string, overrides: Partial<AuditRow> = {}): AuditRow {
+  const sourceId = createSourceId('115', '100000001')
+  return {
+    fileUid: createFileUid(sourceId, nativeId),
+    sourceId,
+    parentNativeId: '10',
+    fileName: `示例.${nativeId}.mkv`,
+    presence: 'present',
+    parsedIdentity: { category: 'movie', title: '示例', qualityTags: [], confidence: 'high' },
+    status: 'matched',
+    matchedTitle: '示例',
+    matchedSource: '豆瓣',
+    elapsedMs: 1200,
+    scrapedAtMs: Number(nativeId) || 0,
+    retryCount: 0,
+    ...overrides,
+  }
 }
 
 function makeSnapshot(overrides: Partial<HostMediaLibrarySnapshot> = {}): HostMediaLibrarySnapshot {
@@ -110,11 +140,7 @@ vi.mock('@/mediaLibrary', async () => {
       triggerIncrementalSync: mockState.triggerIncrementalSync,
       retryAllFailed: mockState.retryAllFailed,
       clearLibraryData: mockState.clearLibraryData,
-      queryAudit: vi.fn(async ({ status }) => {
-        const all = mockState.auditResult.rows
-        const rows = !status || status === 'all' ? all : all.filter(r => r.status === status)
-        return { rows, total: rows.length, counts: mockState.auditResult.counts }
-      }),
+      queryAudit: mockState.queryAudit,
       listSubfolders: vi.fn(async (cid: string) => mockState.subfolders.get(cid) ?? []),
     }
   })
@@ -125,12 +151,20 @@ vi.mock('@/mediaLibrary', async () => {
 describe('mediaLibrary UI components', () => {
   let host: HTMLDivElement
   let pinia: ReturnType<typeof createPinia>
+  let router: Router
   let unmount: (() => void) | undefined
 
   beforeEach(() => {
     vi.clearAllMocks()
     pinia = createPinia()
     setActivePinia(pinia)
+    router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', component: { render: () => null } },
+        { path: '/drive/:area?/:cid?', name: 'drive', component: { render: () => null } },
+      ],
+    })
     host = document.createElement('div')
     document.body.appendChild(host)
     mockState.snapshot = makeSnapshot()
@@ -201,18 +235,25 @@ describe('mediaLibrary UI components', () => {
     host.remove()
   })
 
-  function mountBoth() {
+  async function mountBoth() {
     const app = createApp({
       render: () => h('div', [h(MediaLibrarySiderRow), h(MediaLibraryPanel)]),
     })
     app.use(pinia)
+    app.use(router)
+    app.provide(toastServiceKey, {
+      info: mockState.toastInfo,
+      error: mockState.toastError,
+    } as unknown as ToastService)
     app.mount(host)
+    await router.push('/')
+    await router.isReady()
     unmount = () => app.unmount()
   }
 
   it('renders exact 5 sidebar states in priority order and opens first-time onboarding without auto-starting', async () => {
     const { useMediaLibraryStore } = await import('@/mediaLibrary')
-    mountBoth()
+    await mountBoth()
     const store = useMediaLibraryStore()
 
     const btn = host.querySelector<HTMLButtonElement>('[data-media-library-sider]')!
@@ -268,7 +309,7 @@ describe('mediaLibrary UI components', () => {
   })
 
   it('merges parent/child folders in folder picker, disables confirm when empty, and restores scope on back', async () => {
-    mountBoth()
+    await mountBoth()
     host.querySelector<HTMLButtonElement>('[data-media-library-sider]')!.click()
     await nextTick()
 
@@ -317,7 +358,7 @@ describe('mediaLibrary UI components', () => {
 
   it('displays 4-tab audit records and shows retry button only on failed tab', async () => {
     const { useMediaLibraryStore } = await import('@/mediaLibrary')
-    mountBoth()
+    await mountBoth()
     const store = useMediaLibraryStore()
     store.snapshot = makeSnapshot({
       enabled: true,
@@ -344,5 +385,176 @@ describe('mediaLibrary UI components', () => {
     retryBtn.click()
     await nextTick()
     expect(mockState.retryAllFailed).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows per-tab counts that include pending in 全部 and match the filtered rows', async () => {
+    const rows = [
+      makeAuditRow('1', { status: 'matched' }),
+      makeAuditRow('2', { status: 'matched' }),
+      makeAuditRow('3', { status: 'unmatched', parsedIdentity: { category: 'unknown', qualityTags: [], confidence: 'low' } }),
+      makeAuditRow('4', { status: 'failed', failureReason: '豆瓣限流冷却中' }),
+      makeAuditRow('5', { status: 'pending' }),
+      makeAuditRow('6', { status: 'pending' }),
+    ]
+    mockState.auditResult = {
+      rows,
+      total: rows.length,
+      counts: { totalFiles: 6, presentFiles: 6, missingFiles: 0, matched: 2, unmatched: 1, failed: 1, pending: 2, processed: 4, pendingRetry: 0 },
+    }
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({ enabled: true, totalKnown: true, counts: mockState.auditResult.counts, lastSyncAt: Date.now() })
+    store.openPanel('home')
+    await nextTick()
+    host.querySelector<HTMLButtonElement>('[data-ml-results-btn]')!.click()
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(6))
+
+    const tabs = [
+      { value: 'all', label: '全部', count: 6 },
+      { value: 'matched', label: '已匹配', count: 2 },
+      { value: 'unmatched', label: '未匹配', count: 1 },
+      { value: 'failed', label: '失败', count: 1 },
+    ] as const
+    for (const tab of tabs) {
+      const input = host.querySelector<HTMLInputElement>(`[data-ml-audit-tabs] input[value="${tab.value}"]`)!
+      expect(input.getAttribute('aria-label')).toContain(tab.label)
+      const option = input.closest('label')!.querySelector('.ui-segmented__option')!
+      expect(option.querySelector('.ml-audit-tab__label')?.textContent).toBe(tab.label)
+      expect(host.querySelector(`[data-ml-audit-count="${tab.value}"]`)?.textContent).toBe(String(tab.count))
+    }
+
+    for (const tab of [...tabs.slice(1), tabs[0]!]) {
+      host.querySelector<HTMLInputElement>(`[data-ml-audit-tabs] input[value="${tab.value}"]`)!.click()
+      await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(tab.count))
+    }
+    expect(mockState.queryAudit).toHaveBeenCalledWith(expect.objectContaining({
+      presence: 'present',
+      status: 'all',
+    }))
+  })
+
+  it('opens the located file directory on row click, Enter and Space', async () => {
+    mockState.auditResult = {
+      rows: [
+        makeAuditRow('1', { parentNativeId: '10' }),
+        makeAuditRow('2', { parentNativeId: '20' }),
+        makeAuditRow('3', { parentNativeId: '30' }),
+      ],
+      total: 3,
+      counts: { totalFiles: 3, presentFiles: 3, missingFiles: 0, matched: 3, unmatched: 0, failed: 0, pending: 0, processed: 3, pendingRetry: 0 },
+    }
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({ enabled: true, totalKnown: true, counts: mockState.auditResult.counts, lastSyncAt: Date.now() })
+    store.openPanel('home')
+    await nextTick()
+    host.querySelector<HTMLButtonElement>('[data-ml-results-btn]')!.click()
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(3))
+
+    const first = host.querySelector<HTMLElement>('[data-ml-audit-row="1"]')!
+    expect(first.getAttribute('role')).toBe('button')
+    expect(first.getAttribute('tabindex')).toBe('0')
+    first.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/10'))
+    expect(router.currentRoute.value.query.locate).toBe('1')
+    expect(store.panelOpen).toBe(false)
+
+    store.openPanel('results')
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-audit-row="2"]')).toBeTruthy())
+    const second = host.querySelector<HTMLElement>('[data-ml-audit-row="2"]')!
+    second.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/20'))
+    expect(router.currentRoute.value.query.locate).toBe('2')
+    expect(store.panelOpen).toBe(false)
+
+    store.openPanel('results')
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-audit-row="3"]')).toBeTruthy())
+    const third = host.querySelector<HTMLElement>('[data-ml-audit-row="3"]')!
+    const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
+    third.dispatchEvent(space)
+    expect(space.defaultPrevented).toBe(true)
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/30'))
+    expect(router.currentRoute.value.query.locate).toBe('3')
+    expect(store.panelOpen).toBe(false)
+  })
+
+  it('keeps the filename selectable and skips navigation while text is selected', async () => {
+    mockState.auditResult = {
+      rows: [makeAuditRow('1')],
+      total: 1,
+      counts: { totalFiles: 1, presentFiles: 1, missingFiles: 0, matched: 1, unmatched: 0, failed: 0, pending: 0, processed: 1, pendingRetry: 0 },
+    }
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({ enabled: true, totalKnown: true, counts: mockState.auditResult.counts, lastSyncAt: Date.now() })
+    store.openPanel('home')
+    await nextTick()
+    host.querySelector<HTMLButtonElement>('[data-ml-results-btn]')!.click()
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(1))
+
+    const row = host.querySelector<HTMLElement>('[data-ml-audit-row="1"]')!
+    const filename = row.querySelector('.select-text')!
+    const selection = {
+      isCollapsed: false,
+      toString: () => filename.textContent ?? '',
+      anchorNode: filename.firstChild,
+    } as unknown as Selection
+    const getSelection = vi.spyOn(window, 'getSelection').mockReturnValue(selection)
+    row.click()
+    await nextTick()
+    expect(router.currentRoute.value.fullPath).toBe('/')
+    expect(store.panelOpen).toBe(true)
+    getSelection.mockRestore()
+
+    row.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/10'))
+    expect(router.currentRoute.value.query.locate).toBe('1')
+  })
+
+  it('does not navigate and explains why when a row lacks a safe locate target', async () => {
+    const sourceId = createSourceId('115', '100000001')
+    const invalidUid = createFileUid(sourceId, 'abc')
+    mockState.auditResult = {
+      rows: [
+        makeAuditRow('1', { parentNativeId: null, fileName: '无目录.mkv' }),
+        makeAuditRow('2', { parentNativeId: 'not-a-dir', fileName: '异常目录.mkv' }),
+        makeAuditRow('3', { presence: 'missing', fileName: '已删除.mkv' }),
+        makeAuditRow('4', { fileUid: invalidUid, fileName: '异常文件.mkv' }),
+      ],
+      total: 4,
+      counts: { totalFiles: 4, presentFiles: 3, missingFiles: 1, matched: 4, unmatched: 0, failed: 0, pending: 0, processed: 4, pendingRetry: 0 },
+    }
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({ enabled: true, totalKnown: true, counts: mockState.auditResult.counts, lastSyncAt: Date.now() })
+    store.openPanel('home')
+    await nextTick()
+    host.querySelector<HTMLButtonElement>('[data-ml-results-btn]')!.click()
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(4))
+
+    const row1 = host.querySelector<HTMLElement>('[data-ml-audit-row="1"]')!
+    expect(row1.getAttribute('aria-disabled')).toBe('true')
+    expect(row1.getAttribute('data-ml-audit-locatable')).toBe('false')
+    expect(row1.querySelector('.select-text')?.textContent).toBe('无目录.mkv')
+    expect(row1.querySelector('[data-ml-audit-locate-hint]')?.textContent).toBe('无法确认文件所在目录')
+    expect(host.querySelector('[data-ml-audit-row="2"] [data-ml-audit-locate-hint]')?.textContent).toBe('无法确认文件所在目录')
+    expect(host.querySelector('[data-ml-audit-row="3"] [data-ml-audit-locate-hint]')?.textContent).toBe('文件已不存在，无法定位')
+    expect(host.querySelector(`[data-ml-audit-row="${invalidUid}"] [data-ml-audit-locate-hint]`)?.textContent).toBe('无法识别文件位置')
+
+    const before = router.currentRoute.value.fullPath
+    row1.click()
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    row1.dispatchEvent(enter)
+    host.querySelector<HTMLElement>('[data-ml-audit-row="3"]')!.click()
+    await nextTick()
+    expect(enter.defaultPrevented).toBe(true)
+    expect(router.currentRoute.value.fullPath).toBe(before)
+    expect(store.panelOpen).toBe(true)
+    expect(mockState.toastInfo).toHaveBeenCalledWith('无法确认文件所在目录')
+    expect(mockState.toastInfo).toHaveBeenCalledWith('文件已不存在，无法定位')
   })
 })
