@@ -245,7 +245,8 @@ export const DEFAULT_MEMBER_FLOW_POLICIES: Readonly<Record<FlowMemberId, MemberF
     id: 'JustWatch',
     kind: 'movie-source',
     isolationGroup: 'JustWatch',
-    concurrency: { max: 2 },
+    /** 保守单并发：403 challenge 立即熔断期间避免并发第二路请求放大风控计数 */
+    concurrency: { max: 1 },
     pacing: { scope: 'lookup', foregroundMinIntervalMs: 300, backgroundMinIntervalMs: 300 },
     timeout: { queueBudgetMs: 2_500, requestBudgetMs: 2_500 },
     circuitBreaker: {

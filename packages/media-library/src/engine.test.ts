@@ -2325,6 +2325,88 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(clock.activeTimers()).toBe(0)
   })
 
+  it('recovers a failed no-year TianDao episode once siblings resolve parent context and match a year record', async () => {
+    const srcId = createSourceId('local', 'tiandao-late-parent')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(6_900_000)
+    const epInput = (ep: number) => makeVideoInput(
+      `td_late_${ep}`,
+      `TianDaoEP${String(ep).padStart(2, '0')}.mkv`,
+      { parentNativeId: 'folder_tiandao_late' },
+    )
+    const { source, setItems } = createMutableSource(srcId, [epInput(1)])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    let resolverCalls = 0
+    const scrapedInputs: ScrapeInput[] = []
+    const scraper = createStubScraper(async ({ input }) => {
+      scrapedInputs.push(input)
+      if (input.fileName === 'TianDaoEP01.mkv' && scrapedInputs.length === 1) {
+        return { status: 'failed', failureReason: '请求超时', matchedSource: 'IMDb', elapsedMs: 5000 }
+      }
+      return {
+        status: 'matched',
+        result: {
+          ...makeResult('天道'),
+          movie: { ...makeResult('天道').movie, year: '2006' },
+        },
+        matchedSource: 'Bangumi',
+        elapsedMs: 5,
+      }
+    })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      resolveParentDirNames: async () => {
+        resolverCalls += 1
+        /** 首轮父目录解析失败（两次尝试均空），后续解析才拿到与同目录一致的年份上下文 */
+        return resolverCalls <= 2 ? [] : ['天道 (2006)']
+      },
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 5,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    for (let i = 0; i < 40; i += 1)
+      await clock.advance(25)
+
+    const failedFirst = await libStore.getBinding(createFileUid(srcId, 'td_late_1'))
+    expect(failedFirst?.status).toBe('failed')
+    expect(failedFirst?.failureReason).toBe('请求超时')
+    expect(failedFirst?.dedupeQueryKey).toBe('tv:tiandao::s1')
+
+    /** 其余 22 集同时启动：共享父目录解析与同一在线查询，命中后生成带年份记录并回填治愈首集 */
+    const episodes = Array.from({ length: 22 }, (_, index) => index + 2)
+    setItems([epInput(1), ...episodes.map(ep => epInput(ep))])
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+    await library.syncFromIndex(srcId)
+    for (let i = 0; i < 120; i += 1)
+      await clock.advance(25)
+
+    expect(resolverCalls).toBe(3)
+    const bindings = await Promise.all(
+      [1, ...episodes].map(ep => libStore.getBinding(createFileUid(srcId, `td_late_${ep}`))),
+    )
+    expect(bindings.filter(binding => binding?.status === 'matched')).toHaveLength(23)
+    expect(bindings.filter(binding => binding?.status === 'failed')).toHaveLength(0)
+    expect(bindings.filter(binding => /冷却|风控/.test(binding?.failureReason ?? ''))).toHaveLength(0)
+    for (const binding of bindings) {
+      expect(binding?.parsedIdentity).toMatchObject({ category: 'tv_episode', title: 'TianDao', year: 2006, season: 1 })
+      expect(binding?.dedupeQueryKey).toBe('tv:tiandao:2006:s1')
+    }
+    expect(scrapedInputs).toHaveLength(2)
+
+    library.dispose()
+    expect(clock.activeTimers()).toBe(0)
+  })
+
   it('fills missing parsedIdentity.year from a matched 4-digit record year and keeps dedupeQueryKey consistent', async () => {
     const srcId = createSourceId('local', 'matched-year-fill')
     const indexStore = createMemoryFileIndexStore()
