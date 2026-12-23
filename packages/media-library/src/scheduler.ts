@@ -252,7 +252,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
   const categoryByUid = new Map<FileUid, MediaCategory>()
   const dedupeKeyByUid = new Map<FileUid, string>()
   const categoryCooldownUntil = new Map<ScrapableMediaCategory, number>()
-  const categoryCooldownStreak = new Map<ScrapableMediaCategory, number>()
   const activeBgTasks = new Map<FileUid, ActiveBackgroundTask>()
   const activeFgSources = new Map<MovieSourceId, number>()
   const inFlightByDedupeKey = new Map<string, SharedDedupeRun>()
@@ -1279,11 +1278,11 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         const wakeAt = result.nextRetryAtMs ?? (clock.now() + result.cooldownSleepMs)
         bgQueue.set(next.fileUid, { ...next, notBeforeMs: wakeAt })
         if (activeCategory) {
-          const streak = (categoryCooldownStreak.get(activeCategory) ?? 0) + 1
-          categoryCooldownStreak.set(activeCategory, streak)
           const healthMap = getHealthMap()
           const catState = resolveCategorySchedulingState(activeCategory, getPolicy(), healthMap, clock.now())
+          /** 仅当该分类所有启用有效源都处于冷却（或全源健康冷却）时才共享整分类冷却；单源冷却只影响当前文件，允许回退健康源 */
           if (catState.status === 'cooldown') {
+            categoryCooldownUntil.set(activeCategory, Math.max(categoryCooldownUntil.get(activeCategory) ?? 0, wakeAt))
             await propagateCategoryCooldown(
               activeCategory,
               wakeAt,
@@ -1291,15 +1290,11 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
               next.fileUid,
             )
           }
-          if (catState.status === 'cooldown' || streak >= 2)
-            categoryCooldownUntil.set(activeCategory, Math.max(categoryCooldownUntil.get(activeCategory) ?? 0, wakeAt))
         }
       }
       else {
-        if (activeCategory) {
-          categoryCooldownStreak.delete(activeCategory)
+        if (activeCategory)
           categoryCooldownUntil.delete(activeCategory)
-        }
         if (result.nextRetryAtMs !== undefined && !controller.signal.aborted && !disposed)
           bgQueue.set(next.fileUid, { ...next, priority: 3, notBeforeMs: result.nextRetryAtMs })
       }
@@ -1479,7 +1474,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       return 0
     for (const category of affectedCategories) {
       categoryCooldownUntil.delete(category)
-      categoryCooldownStreak.delete(category)
     }
     const affectedSet = new Set<string>(affectedCategories)
     const allBindings = await store.listAllBindings()
@@ -1714,7 +1708,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     clearQueues() {
       bgQueue.clear()
       categoryCooldownUntil.clear()
-      categoryCooldownStreak.clear()
       clearBgTimer()
       abortAllActiveBg('Queues cleared')
     },
@@ -1726,7 +1719,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       categoryByUid.clear()
       dedupeKeyByUid.clear()
       categoryCooldownUntil.clear()
-      categoryCooldownStreak.clear()
       for (const shared of inFlightByDedupeKey.values())
         shared.controller.abort(createAbortError('Scheduler disposed'))
       inFlightByDedupeKey.clear()

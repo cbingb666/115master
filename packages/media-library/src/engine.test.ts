@@ -1968,4 +1968,88 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect((await libStore.getBinding(createFileUid(srcId, 'm1')))?.status).toBe('matched')
     library.dispose()
   })
+
+  it('keeps single-source cooldown per file when another enabled source is healthy so remaining bindings still process', async () => {
+    const srcId = createSourceId('local', 'single-source-cooldown')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(6_000_000)
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('c1', 'CooldownOne.2024.mkv'),
+      makeVideoInput('c2', 'CooldownTwo.2024.mkv'),
+      makeVideoInput('c3', 'HealthyFallback.2024.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    const cooldownUntil = clock.now() + 60_000
+    let scrapeCalls = 0
+    const scraper: ScraperEngine = {
+      ...createStubScraper(async ({ input }) => {
+        scrapeCalls += 1
+        if (scrapeCalls <= 2) {
+          return {
+            status: 'failed',
+            failureReason: 'JustWatch冷却中，稍后重试',
+            allSourcesCooldown: true,
+            retryAfterMs: 60_000,
+            elapsedMs: 2,
+          }
+        }
+        return {
+          status: 'matched',
+          result: makeResult(input.identity.parsed.title ?? input.fileName, { tmdbId: '333' }),
+          matchedSource: 'JustWatch',
+          elapsedMs: 5,
+        }
+      }),
+      getSourceHealth: () => [
+        {
+          id: 'Douban',
+          state: 'open',
+          health: 'cooldown',
+          cooldownUntil,
+          consecutiveFailures: 3,
+        },
+        {
+          id: 'JustWatch',
+          state: 'closed',
+          health: 'healthy',
+          consecutiveFailures: 0,
+        },
+      ],
+    }
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(1, { enabledSources: ['Douban', 'JustWatch'] }),
+      clock,
+      backgroundTickDelayMs: 5,
+      maxBackgroundConcurrency: 1,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(200)
+
+    /** 单源冷却只推迟前两个文件自身；第三文件必须继续处理，不能被整分类冷却标记失败或长期滞留 */
+    expect(scrapeCalls).toBe(3)
+    const bindings = await Promise.all(
+      ['c1', 'c2', 'c3'].map(nativeId => libStore.getBinding(createFileUid(srcId, nativeId))),
+    )
+    expect(bindings.filter(binding => binding?.status === 'matched')).toHaveLength(1)
+    const failed = bindings.filter(binding => binding?.status === 'failed')
+    expect(failed).toHaveLength(2)
+    for (const binding of failed) {
+      expect(binding?.failureReason).toBe('JustWatch冷却中，稍后重试')
+      expect(binding?.retryCount).toBe(0)
+      expect((binding?.retryNotBeforeMs ?? 0) - clock.now()).toBeGreaterThan(50_000)
+    }
+
+    library.dispose()
+    expect(clock.activeTimers()).toBe(0)
+  })
 })
