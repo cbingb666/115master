@@ -321,8 +321,8 @@ describe('季号、年份与候选筛选规则', () => {
             node: {
               objectType: 'MOVIE',
               content: {
-                title: '海港谜雾',
-                originalTitle: 'Mist Harbor',
+                title: '样例译名',
+                originalTitle: 'Sample Film',
                 originalReleaseYear: 2024,
                 scoring: { imdbVotes: 2_000_000, tmdbPopularity: 90 },
               },
@@ -332,16 +332,16 @@ describe('季号、年份与候选筛选规则', () => {
       },
     }
     const noYear = await createJustWatchClient({ transport: makeTransport(candidatePayload) }).lookup(
-      { media: { category: 'movie', title: '雾港来信' } },
+      { media: { category: 'movie', title: '样例影片' } },
       { signal: new AbortController().signal },
     )
     expect(noYear).toBeUndefined()
 
     const withYear = await createJustWatchClient({ transport: makeTransport(candidatePayload) }).lookup(
-      { media: { category: 'movie', title: '雾港来信', year: 2024 } },
+      { media: { category: 'movie', title: '样例影片', year: 2024 } },
       { signal: new AbortController().signal },
     )
-    expect(withYear?.movie.title).toBe('海港谜雾')
+    expect(withYear?.movie.title).toBe('样例译名')
   })
 
   it('justWatch 首个关键词无结果时改用 altTitle 搜索', async () => {
