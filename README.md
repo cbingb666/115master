@@ -4,7 +4,7 @@
 
 # 115Master
 
-115Master 是适用于 115 网盘的浏览器用户脚本，提供独立文件管理界面、在线视频播放器和旧版官方页面增强功能。
+115Master 是适用于 115 网盘的浏览器脚本，装上后可以在浏览器里直接看原画视频、用更顺手的独立界面管理文件，还能在逛网页时随手建离线任务。
 
 [![GitHub Release](https://img.shields.io/github/v/release/cbingb666/115master?logo=github)](https://github.com/cbingb666/115master/releases/latest)
 [![GitHub Downloads](https://img.shields.io/github/downloads/cbingb666/115master/115master.user.js?displayAssetName=false&logo=Github)](https://github.com/cbingb666/115master/releases)
@@ -18,102 +18,40 @@ https://github.com/user-attachments/assets/28da651a-f960-46c6-b386-74f6722be092
 
 ## 安装
 
-推荐使用 **Chrome 130 及以上版本**与 **ScriptCat（脚本猫）**。按以下步骤安装：
+推荐使用 **Chrome 130 及以上版本**搭配 **ScriptCat（脚本猫）**：
 
 1. 安装[脚本猫浏览器扩展](https://chromewebstore.google.com/detail/scriptcat/ndcooeababalnlpkfedmmbbbgkljhpjf)。
-2. 打开 `chrome://extensions/`，按 Chrome 版本[启用用户脚本权限](https://docs.scriptcat.org/docs/use/open-dev/)。
-   - Chrome 138 及以上版本：在脚本猫详情页开启 **允许运行用户脚本**。
-   - Chrome 130 至 137：在扩展程序页面开启 **开发者模式**。
-3. 打开 [115Master 脚本安装地址](https://github.com/cbingb666/115master/releases/latest/download/115master.user.js)，在脚本猫中确认安装。
-4. 打开或刷新 [115 网盘文件列表](https://115.com/storage/allfiles?cid=0&mode=wangpan)。页面右下角出现 **进入 Space** 按钮，表示安装完成。
+2. 打开 `chrome://extensions/`，按 Chrome 版本[开启用户脚本权限](https://docs.scriptcat.org/docs/use/open-dev/)（Chrome 138 及以上在脚本猫详情页开启 **允许运行用户脚本**；Chrome 130 至 137 在扩展程序页面开启 **开发者模式**）。
+3. 打开 [115Master 脚本安装地址](https://github.com/cbingb666/115master/releases/latest/download/115master.user.js)，确认安装。
+4. 打开或刷新 [115 网盘文件列表](https://115.com/storage/allfiles?cid=0&mode=wangpan)。页面右下角出现 **进入 Space** 按钮，说明已生效。
 
-115Master 也支持 115 浏览器 35 及以上版本，部分页面体验可能不如 Chrome。脚本管理器也可以选用[篡改猴（Tampermonkey）](https://www.tampermonkey.net/) v5.3.3 及以上版本。
+也支持 115 浏览器 35 及以上版本（部分页面体验可能不如 Chrome），脚本管理器可选用[篡改猴（Tampermonkey）](https://www.tampermonkey.net/) v5.3.3 及以上版本。
 
 ## 功能
 
-### XPlayer 视频播放器
+装上 115Master 后，日常看视频、管文件和存资源都能直接在浏览器里完成。
 
-在 [115Master Space](https://115.com/web/lixian/master/#/drive) 中点击视频，或在旧版 115 官方文件列表中点击视频文件名，即可打开 XPlayer。
+### 在线看原画视频
 
-- 支持原画播放（Ultra）
-- 支持进度条悬停与拖动预览
-- 支持多种视频格式，详见[XPlayer 播放格式](#xplayer-播放格式)
-- 支持倍速播放、画中画、画面缩放与平移
-- 支持单帧截图、快速录制 GIF 与 A-B 片段截取
-- 支持色彩调整与人像美颜
-- 支持未转码视频加速转码
-- 支持调用本地 [IINA 播放器](https://iina.io/)（仅 macOS，需预先安装 IINA）
-- 支持播放列表与自动连播
-- 支持接入外部影片信息源
-- 支持识别评论中的时间点、番号和磁力链接
-- 支持自定义快捷键与控制栏
-- 支持在线字幕搜索与本地字幕导入
-- 支持字幕时间轴浏览与台词跳转
-- 支持字幕时间偏移与外观调整
+点开网盘里的视频就能直接播放，不用下载到本地。看片时可以拖动进度条预览画面、在线找字幕和自动连播；macOS 用户也可以唤起本地 [IINA 播放器](https://iina.io/)（需提前安装）。
 
-### 网盘文件管理
+### 独立的网盘文件管理
 
-独立的 115 网盘界面，用于浏览文件和处理日常任务。在 115 网盘页面右下角点击 **进入 Space** 可打开 [115Master Space](https://115.com/web/lixian/master/#/drive)；收起后点击 **115Master** 按钮即可重新展开。
+点页面右下角的 **进入 Space** 即可打开独立文件管理界面，搜文件、看图、上传、批量整理和离线下载都更顺手。如果你还在用旧版 115 页面，脚本也会自动补上视频封面和快捷导航。
 
-- 支持列表视图与卡片视图
-- 支持分页加载或无限滚动
-- 支持文件搜索、标签管理、评分与条件筛选
-- 支持查看最近播放列表
-- 支持快捷入口与拖拽排序
-- 支持文件管理、批量操作与拖拽移动
-- 支持图片预览与文件信息查看
-- 支持打开 NFO 文件查看影片详情、同目录海报和剧照，并可切换至原文
-- 支持文件与文件夹上传，支持断点续传
-- 支持多选文件下载（不支持文件夹）
-- 支持磁力链接与种子离线下载
-- 支持离线任务管理
-- 支持压缩包云解压
-- 支持回收站管理
+### 网页里顺手建离线下载
 
-### 旧版官方页面增强
+在任意网页点击磁力或电驴链接，就能直接把任务提交到 115 离线下载，省去来回复制粘贴。不想在某个网站弹出提示时，在脚本管理器菜单里一键关闭即可。
 
-仅适用于旧版 115 官方文件列表，为其补充封面预览、目录导航与下载能力。使用新版 115 页面时，请通过右下角浮窗进入 115Master Space。
+### 用 AI 助手管理网盘
 
-- 显示视频封面
-- 在标签页标题中显示当前文件夹路径
-- 提供返回上级文件夹按钮
-- 记忆列表滚动位置
-- 打开云下载窗口时不刷新页面
-- 支持单文件下载
-- 中键点击文件夹时在新标签页打开
-
-### 站外磁力与电驴（ED2K）下载
-
-在任意网页点击 `magnet:` 链接、`ed2k:` 链接或选中正文中的裸哈希，页面会弹出核对浮层，可直接提交 **一键下载** 或 **选择位置下载**。
-
-- 在 **偏好设置 → 磁力下载 → 站外检测** 中可以管理总开关、裸哈希识别、一键下载目录与已停用网站。关闭总开关后，浏览器会将链接交回系统默认应用处理。
-- 在脚本管理器扩展菜单中可以全局停用或开启站外检测，也可以停用或恢复当前网站，修改后免刷新生效。
-
-> 旧版浏览器 `magnet:` 协议接管已停用，访问 [115 首页](https://115.com/) 时会自动尝试注销。如果点击磁力链接仍跳转到旧页面，请查看[手动移除旧版磁力处理程序步骤](docs/retire-magnet.md)。
-
-### 通过 AI 助手管理网盘（MCP）
-
-通过 MCP 将 115 网盘接入 AI 助手，用对话方式管理文件和离线任务。服务需通过 [npm 上的 `@115master/mcp` 包](https://www.npmjs.com/package/@115master/mcp) 安装，要求本地安装 Node.js 22.19 或更高版本，具体配置见 npm 包页面说明。
-
-## XPlayer 播放格式
-
-以下为在线播放的格式兼容情况。实际能否正常播放取决于音视频编码、文件完整性和浏览器能力。
-
-| 格式                | 兼容情况                                                                                                       |
-| ------------------- | -------------------------------------------------------------------------------------------------------------- |
-| MP4、MOV            | 支持                                                                                                           |
-| MKV、AVI            | 支持                                                                                                           |
-| RM、RMVB            | 支持                                                                                                           |
-| WMV、ASF            | 支持                                                                                                           |
-| HLS（M3U8）         | 支持转码流；独立 `.ts` 文件原画播放取决于浏览器原生支持或可用转码流                                            |
-| ISO（蓝光/DVD）     | 支持未加密的光盘镜像，默认播放时长最长的可播放内容。暂不支持手动选择标题、光盘菜单、BD-J（蓝光交互功能）或解密 |
-| 其他格式（如 WebM） | 取决于浏览器原生支持                                                                                           |
-
-原画无法播放时，播放器会自动尝试其他可用播放方式，包括已生成的转码视频。
+通过 [npm 上的 `@115master/mcp`](https://www.npmjs.com/package/@115master/mcp) 把 115 接入 AI 助手，直接用对话帮你找文件和管理离线任务。该服务需要本地安装 Node.js 22.19 或更高版本。
 
 ## 常见问题
 
-遇到安装或使用问题，可以前往 [GitHub Discussions 问答区](https://github.com/cbingb666/115master/discussions/categories/q-a) 查找解答或发起提问。
+- 遇到安装或使用问题，可以到 [GitHub Discussions 问答区](https://github.com/cbingb666/115master/discussions/categories/q-a) 查找解答或提问。
+- 想了解具体支持哪些视频格式，见[播放器格式支持说明](docs/playback-formats.md)。
+- 如果点击磁力链接仍跳转到旧版页面，见[旧版磁力清理步骤](docs/retire-magnet.md)。
 
 ## 鸣谢
 
