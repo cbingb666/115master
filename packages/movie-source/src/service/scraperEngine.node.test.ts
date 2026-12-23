@@ -563,4 +563,301 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     expect(rateLimiter.getLastStartedAt('Bangumi')).toBe(lastStartedBefore)
     engine.dispose()
   })
+  it('classifies negative-cache plus open circuit cooldown as allSourcesCooldown without fake timeout, then probes and recovers', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    const cache = createMemoryKeyValueCache({ now: () => Date.now() })
+    const circuitBreaker = createSourceCircuitBreaker({ random: () => 0 })
+    let bangumiCalls = 0
+    let imdbCalls = 0
+    let bangumiMode: 'timeout' | 'ok' = 'timeout'
+
+    const transport = vi.fn<MovieTransport>(async (url, init) => {
+      if (url.includes('api.bgm.tv')) {
+        bangumiCalls += 1
+        if (bangumiMode === 'timeout') {
+          return await new Promise<Response>((_resolve, reject) => {
+            const signal = init?.signal
+            if (!signal) {
+              reject(new Error('missing abort signal'))
+              return
+            }
+            if (signal.aborted) {
+              reject(signal.reason)
+              return
+            }
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+          })
+        }
+        return Response.json({
+          data: [{ id: 400602, type: 2, name: 'Test Show A', name_cn: 'Test Show A', date: '2024-01-01' }],
+        })
+      }
+      if (url.includes('v3.sg.media-imdb.com')) {
+        imdbCalls += 1
+        return Response.json({ d: [] })
+      }
+      throw new Error(`unexpected transport url: ${url}`)
+    })
+
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+      cache: { cache },
+      circuitBreaker,
+    })
+    const policy = createPolicy({ enabledSources: ['Bangumi', 'IMDb'] })
+    const makeRequest = (letter: string) => {
+      const fileName = `[ANi] Test Show ${letter} - 01 [1080P].mp4`
+      return {
+        input: { identity: identifyMedia({ filename: fileName }), fileName },
+        policy,
+        priority: 3 as const,
+        signal: new AbortController().signal,
+      }
+    }
+
+    for (const letter of ['A', 'B', 'C']) {
+      const pending = engine.scrapeOne(makeRequest(letter))
+      await vi.advanceTimersByTimeAsync(3_000)
+      const failed = await pending
+      expect(failed.status).toBe('failed')
+      if (failed.status === 'failed') {
+        expect(failed.failureReason).toBe('请求超时')
+        expect(failed.elapsedMs).toBeGreaterThanOrEqual(2_799)
+      }
+    }
+    expect(imdbCalls).toBe(3)
+    expect(circuitBreaker.getHealth('Bangumi').state).toBe('open')
+    expect(circuitBreaker.canAttempt('Bangumi')).toBe(false)
+
+    /** 重试时健康源命中负缓存，未缓存源处于熔断冷却：0 请求但必须归类全源冷却，而非 0ms 假“超时 5s” */
+    const transportCallsBefore = transport.mock.calls.length
+    const bangumiCallsBefore = bangumiCalls
+    const skippedPromise = engine.scrapeOne(makeRequest('A'))
+    await vi.advanceTimersByTimeAsync(0)
+    const skipped = await skippedPromise
+    expect(skipped.status).toBe('failed')
+    if (skipped.status === 'failed') {
+      expect(skipped.allSourcesCooldown).toBe(true)
+      expect(skipped.matchedSource).toBe('Bangumi')
+      expect(skipped.failureReason).toBe('Bangumi冷却中，稍后重试')
+      expect(skipped.failureReason).not.toContain('超时')
+      expect(skipped.retryAfterMs).toBeGreaterThan(0)
+      expect(skipped.retryAfterMs).toBeLessThanOrEqual(60_000)
+    }
+    expect(transport.mock.calls.length).toBe(transportCallsBefore)
+    expect(bangumiCalls).toBe(bangumiCallsBefore)
+
+    /** 冷却到期后真实探测一次并恢复，不再长期 pending */
+    bangumiMode = 'ok'
+    const cooldownUntil = circuitBreaker.getCooldownUntil('Bangumi')!
+    expect(cooldownUntil).toBeGreaterThan(Date.now())
+    await vi.advanceTimersByTimeAsync(cooldownUntil - Date.now() + 1)
+    const recoveryPromise = engine.scrapeOne(makeRequest('A'))
+    await vi.advanceTimersByTimeAsync(100)
+    const recovered = await recoveryPromise
+    expect(recovered.status).toBe('matched')
+    if (recovered.status === 'matched')
+      expect(recovered.matchedSource).toBe('Bangumi')
+    expect(bangumiCalls).toBe(bangumiCallsBefore + 1)
+    expect(circuitBreaker.getHealth('Bangumi').state).toBe('closed')
+    engine.dispose()
+  })
+
+  it('chains JavDB 403 into circuit cooldown with bounded half-open probes, never treats 403 as success, and recovers after cooldown', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    let javdbMode: '403' | 'ok' = '403'
+    const calls: string[] = []
+    const searchHtml = '<div class="movie-list"><div class="item"><a href="/v/demo123"></a></div></div>'
+    const detailHtml = '<div class="container"><strong class="current-title">SSIS-001 测试影片</strong><nav class="panel movie-panel-info"><div class="panel-block"><strong>番號:</strong><span class="value">SSIS-001</span></div></nav></div>'
+    const transport = vi.fn<MovieTransport>(async (url) => {
+      calls.push(url)
+      if (url.startsWith('https://javdb.com')) {
+        if (javdbMode === '403')
+          return new Response('', { status: 403 })
+        return new Response(url.includes('/search') ? searchHtml : detailHtml, { status: 200 })
+      }
+      if (url.startsWith('https://www.javbus.com'))
+        return new Response('', { status: 403 })
+      throw new Error(`unexpected transport url: ${url}`)
+    })
+
+    const circuitBreaker = createSourceCircuitBreaker({ random: () => 0 })
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+      circuitBreaker,
+      parseHtml: nodeHtmlParser,
+    })
+    const policy = createPolicy({ enabledSources: ['JavDB', 'JavBus'] })
+    const scrape = async (code: string, advanceMs = 0) => {
+      const fileName = `${code}.mp4`
+      const pending = engine.scrapeOne({
+        input: { identity: identifyMedia({ filename: fileName }), fileName },
+        policy,
+        priority: 3,
+        signal: new AbortController().signal,
+      })
+      await vi.advanceTimersByTimeAsync(advanceMs)
+      return pending
+    }
+
+    const first = await scrape('SSIS-001', 100)
+    expect(first.status).toBe('failed')
+    if (first.status === 'failed') {
+      expect(first.allSourcesCooldown).toBe(true)
+      expect(first.matchedSource).toBe('JavDB')
+      expect(first.failureReason).toBe('JavDB触发风控冷却')
+      expect(first.retryAfterMs).toBeGreaterThan(50_000)
+      expect(first.retryAfterMs).toBeLessThanOrEqual(60_000)
+    }
+    expect(calls).toHaveLength(2)
+    expect(calls[0]).toContain('javdb.com')
+    expect(calls[1]).toContain('javbus.com')
+    expect(circuitBreaker.getHealth('JavDB')).toMatchObject({ state: 'open', health: 'cooldown' })
+    expect(circuitBreaker.getHealth('JavBus')).toMatchObject({ state: 'open', health: 'cooldown' })
+
+    const callsDuringCooldown = calls.length
+    const duringCooldown = await scrape('SSIS-002')
+    expect(calls.length).toBe(callsDuringCooldown)
+    expect(duringCooldown.status).toBe('failed')
+    if (duringCooldown.status === 'failed') {
+      expect(duringCooldown.allSourcesCooldown).toBe(true)
+      expect(duringCooldown.failureReason).toBe('JavDB触发风控冷却')
+      expect(duringCooldown.retryAfterMs).toBeGreaterThan(0)
+    }
+
+    /** 首次冷却到期只放行一次 JavDB 半开探针；JavBus 仍处于 15 分钟冷却，不发起请求 */
+    const firstCooldownEnd = circuitBreaker.getCooldownUntil('JavDB')!
+    await vi.advanceTimersByTimeAsync(firstCooldownEnd - Date.now() + 1)
+    const javdbBeforeProbe = calls.filter(url => url.includes('javdb.com')).length
+    const javbusBeforeProbe = calls.filter(url => url.includes('javbus.com')).length
+    const probe = await scrape('SSIS-001', 200)
+    expect(probe.status).toBe('failed')
+    if (probe.status === 'failed') {
+      expect(probe.allSourcesCooldown).toBe(true)
+      expect(probe.failureReason).toBe('JavDB触发风控冷却')
+      expect(probe.retryAfterMs).toBeGreaterThan(100_000)
+      expect(probe.retryAfterMs).toBeLessThanOrEqual(120_000)
+    }
+    expect(calls.filter(url => url.includes('javdb.com')).length).toBe(javdbBeforeProbe + 1)
+    expect(calls.filter(url => url.includes('javbus.com')).length).toBe(javbusBeforeProbe)
+    expect(circuitBreaker.getHealth('JavDB').state).toBe('open')
+
+    /** 第二次冷却内同样 0 请求 */
+    const callsBeforeSecondCooldown = calls.length
+    const duringSecondCooldown = await scrape('SSIS-003')
+    expect(calls.length).toBe(callsBeforeSecondCooldown)
+    expect(duringSecondCooldown.status).toBe('failed')
+    if (duringSecondCooldown.status === 'failed')
+      expect(duringSecondCooldown.allSourcesCooldown).toBe(true)
+
+    /** 冷却到期后 JavDB 恢复 200，探针成功并关闭熔断 */
+    const secondCooldownEnd = circuitBreaker.getCooldownUntil('JavDB')!
+    await vi.advanceTimersByTimeAsync(secondCooldownEnd - Date.now() + 1)
+    javdbMode = 'ok'
+    const callsBeforeRecovery = calls.length
+    const recovered = await scrape('SSIS-001', 200)
+    expect(recovered.status).toBe('matched')
+    if (recovered.status === 'matched') {
+      expect(recovered.matchedSource).toBe('JavDB')
+      expect(recovered.result.movie.title).toContain('测试影片')
+    }
+    expect(calls.length).toBe(callsBeforeRecovery + 2)
+    expect(calls.slice(callsBeforeRecovery).every(url => url.includes('javdb.com'))).toBe(true)
+    expect(circuitBreaker.getHealth('JavDB').state).toBe('closed')
+    engine.dispose()
+  })
+
+  it('enforces hard deadline with truthful elapsedMs and timeout reason for hung sources', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    const transport = vi.fn<MovieTransport>(async (_url, init) => await new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal
+      if (!signal) {
+        reject(new Error('missing abort signal'))
+        return
+      }
+      if (signal.aborted) {
+        reject(signal.reason)
+        return
+      }
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+    }))
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+    })
+    const policy = createPolicy({ enabledSources: ['Bangumi'], hardDeadlineMs: 2_000 })
+    const fileName = '[ANi] Test Show A - 01 [1080P].mp4'
+    const pending = engine.scrapeOne({
+      input: { identity: identifyMedia({ filename: fileName }), fileName },
+      policy,
+      priority: 3,
+      signal: new AbortController().signal,
+    })
+    await vi.advanceTimersByTimeAsync(2_000)
+    const failed = await pending
+    expect(failed.status).toBe('failed')
+    if (failed.status === 'failed') {
+      expect(failed.failureReason).toBe('超时 2s')
+      expect(failed.elapsedMs).toBeGreaterThanOrEqual(1_999)
+      expect(failed.elapsedMs).toBeLessThanOrEqual(2_050)
+    }
+    engine.dispose()
+  })
+
+  it('reports shared in-flight elapsedMs truthfully to both leader and later deduped subscriber', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    let resolveNetwork!: (response: Response) => void
+    const transport = vi.fn<MovieTransport>(() => new Promise<Response>((resolve) => {
+      resolveNetwork = resolve
+    }))
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+    })
+    const policy = createPolicy({ enabledSources: ['Bangumi'] })
+    const makeRequest = (episode: number) => {
+      const fileName = `[ANi] 葬送的芙莉莲 - 0${episode} [1080P].mp4`
+      return {
+        input: { identity: identifyMedia({ filename: fileName }), fileName },
+        policy,
+        priority: 2 as const,
+        signal: new AbortController().signal,
+      }
+    }
+
+    const reqA = engine.scrapeOne(makeRequest(1))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(transport).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(1_000)
+    const reqB = engine.scrapeOne(makeRequest(2))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(transport).toHaveBeenCalledOnce()
+
+    resolveNetwork(Response.json({
+      data: [{
+        id: 400602,
+        type: 2,
+        name: '葬送のフリーレン',
+        name_cn: '葬送的芙莉莲',
+        date: '2023-09-29',
+      }],
+    }))
+    const [resA, resB] = await Promise.all([reqA, reqB])
+    expect(resA.status).toBe('matched')
+    expect(resB.status).toBe('matched')
+    expect(resA.elapsedMs).toBeGreaterThanOrEqual(1_000)
+    expect(resB.elapsedMs).toBeGreaterThanOrEqual(1_000)
+    expect(Math.abs(resA.elapsedMs - resB.elapsedMs)).toBeLessThanOrEqual(50)
+    engine.dispose()
+  })
 })

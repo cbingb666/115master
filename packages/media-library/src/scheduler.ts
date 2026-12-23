@@ -299,24 +299,32 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     policy: ScrapePolicy,
     healthMap: ReadonlyMap<MovieSourceId, SourceHealthSnapshot>,
     now: number,
-  ): { status: 'cooldown', until: number } | { status: 'busy' } | { status: 'ready', primarySource?: MovieSourceId } {
+  ): { status: 'cooldown', until: number, sourceId?: MovieSourceId } | { status: 'busy' } | { status: 'ready', primarySource?: MovieSourceId } {
     const enabledSet = new Set<MovieSourceId>(policy.enabledSources)
     const effectiveSources = getEffectiveCategorySources(category, policy.categoryOrders, enabledSet)
 
     if (effectiveSources.length > 0) {
       let allReportedOpen = true
       let earliestCooldownUntil = Number.POSITIVE_INFINITY
+      let earliestCooldownSourceId: MovieSourceId | undefined
       for (const sourceId of effectiveSources) {
         const health = healthMap.get(sourceId)
         if (!health || health.state !== 'open' || health.cooldownUntil === undefined || health.cooldownUntil <= now) {
           allReportedOpen = false
           break
         }
-        if (health.cooldownUntil < earliestCooldownUntil)
+        if (health.cooldownUntil < earliestCooldownUntil) {
           earliestCooldownUntil = health.cooldownUntil
+          earliestCooldownSourceId = sourceId
+        }
       }
-      if (allReportedOpen && Number.isFinite(earliestCooldownUntil))
-        return { status: 'cooldown', until: earliestCooldownUntil }
+      if (allReportedOpen && Number.isFinite(earliestCooldownUntil)) {
+        return {
+          status: 'cooldown',
+          until: earliestCooldownUntil,
+          ...(earliestCooldownSourceId ? { sourceId: earliestCooldownSourceId } : {}),
+        }
+      }
     }
 
     const manualCooldown = categoryCooldownUntil.get(category)
@@ -345,10 +353,12 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     category?: ScrapableMediaCategory
     primarySource?: MovieSourceId
     nextWakeDelayMs?: number
+    cooldown?: { category: ScrapableMediaCategory, until: number, sourceId?: MovieSourceId }
   } {
     const now = clock.now()
     let best: { item: BackgroundQueueItem, category?: ScrapableMediaCategory, primarySource?: MovieSourceId } | undefined
     let earliestFuture = Number.POSITIVE_INFINITY
+    let earliestCooldown: { category: ScrapableMediaCategory, until: number, sourceId?: MovieSourceId } | undefined
 
     for (const item of bgQueue.values()) {
       if (activeBgTasks.has(item.fileUid))
@@ -367,6 +377,13 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         if (state.status === 'cooldown') {
           if (state.until < earliestFuture)
             earliestFuture = state.until
+          if (!earliestCooldown || state.until < earliestCooldown.until) {
+            earliestCooldown = {
+              category,
+              until: state.until,
+              ...(state.sourceId ? { sourceId: state.sourceId } : {}),
+            }
+          }
           continue
         }
         if (state.status === 'busy')
@@ -385,11 +402,23 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
 
     if (best) {
       bgQueue.delete(best.item.fileUid)
-      return best
+      return {
+        ...best,
+        ...(earliestCooldown ? { cooldown: earliestCooldown } : {}),
+      }
     }
-    if (Number.isFinite(earliestFuture))
-      return { nextWakeDelayMs: Math.max(10, earliestFuture - now) }
+    if (Number.isFinite(earliestFuture)) {
+      return {
+        nextWakeDelayMs: Math.max(10, earliestFuture - now),
+        ...(earliestCooldown ? { cooldown: earliestCooldown } : {}),
+      }
+    }
     return {}
+  }
+
+  function formatHealthCooldownReason(sourceId?: MovieSourceId): string {
+    const sourceName = sourceId ? getMovieSourceMeta(sourceId).name : ''
+    return sourceName ? `${sourceName}冷却中，稍后重试` : '来源冷却中，稍后重试'
   }
 
   function computeQueueTimeoutBackoffMs(retryCount: number): number {
@@ -546,6 +575,98 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     return { binding: updated, nextRetryAtMs, stale: false }
   }
 
+  /**
+   * 全源冷却落盘为可观察失败态但不消耗文件级 retryCount：
+   * 保留自动恢复机会（retryNotBeforeMs 到期由后台重试），同时让计数/面板与审计看到真实失败原因与等待截止时间。
+   */
+  async function settleBindingCooldown(
+    binding: MediaBinding,
+    failureReason: string,
+    retryAtMs: number,
+    elapsedMs: number | undefined,
+    policyVersion: number,
+    matchedSource?: string,
+    initialOverrideLockedAtMs?: number,
+  ): Promise<{ binding: MediaBinding, stale: boolean }> {
+    const guard = await resolveWritableBinding(binding, initialOverrideLockedAtMs)
+    if (guard.stale)
+      return { binding: guard.latest, stale: true }
+
+    const latest = guard.latest
+    if (latest.presence !== 'present' || latest.status === 'matched' || latest.status === 'unmatched')
+      return { binding: latest, stale: true }
+
+    const now = clock.now()
+    const mergedDerived = latest.derived ?? binding.derived
+    const updated: MediaBinding = {
+      ...cloneBinding(latest),
+      parsedIdentity: structuredClone(binding.parsedIdentity),
+      ...(mergedDerived !== undefined ? { derived: mergedDerived } : {}),
+      status: 'failed',
+      ...(matchedSource ? { matchedSource } : {}),
+      failureReason,
+      pendingRetry: false,
+      retryCount: latest.retryCount ?? 0,
+      retryNotBeforeMs: retryAtMs,
+      scrapedAtMs: now,
+      updatedAtMs: now,
+      policyVersion,
+    }
+    if (elapsedMs !== undefined)
+      updated.elapsedMs = elapsedMs
+    else
+      delete updated.elapsedMs
+    await store.upsertBindings([updated])
+    onRecordUpdated?.({ fileUid: updated.fileUid })
+    onProgressChanged?.()
+    return { binding: updated, stale: false }
+  }
+
+  /** 同分类所有排队中任务共享同一源级冷却窗口，立即落盘 wait 状态避免静默 pending 长时间滞留。 */
+  async function propagateCategoryCooldown(
+    category: ScrapableMediaCategory,
+    retryAtMs: number,
+    failureReason: string,
+    excludeUid?: FileUid,
+  ): Promise<void> {
+    if (disposed)
+      return
+    const targets: FileUid[] = []
+    for (const [uid, item] of bgQueue) {
+      if (uid === excludeUid || activeBgTasks.has(uid))
+        continue
+      if (categoryByUid.get(uid) !== category)
+        continue
+      if (item.notBeforeMs !== retryAtMs)
+        bgQueue.set(uid, { ...item, notBeforeMs: retryAtMs })
+      targets.push(uid)
+    }
+    if (!targets.length)
+      return
+
+    const policyVersion = getPolicy().version
+    await Promise.all(targets.map(async (uid) => {
+      if (disposed)
+        return
+      const current = await store.getBinding(uid)
+      if (!current || current.presence !== 'present')
+        return
+      if (current.parsedIdentity.category !== category)
+        return
+      if (current.status === 'matched' || current.status === 'unmatched')
+        return
+      if (
+        current.status === 'failed'
+        && !current.pendingRetry
+        && current.retryNotBeforeMs === retryAtMs
+        && current.failureReason === failureReason
+      ) {
+        return
+      }
+      await settleBindingCooldown(current, failureReason, retryAtMs, undefined, policyVersion)
+    }))
+  }
+
   function awaitSharedRun(
     shared: SharedDedupeRun,
     callerSignal: AbortSignal,
@@ -588,7 +709,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     priority: ScrapePriority,
     signal: AbortSignal,
     parentDirNames?: readonly string[],
-  ): Promise<ForegroundLookupResult & { cooldownSleepMs?: number, nextRetryAtMs?: number }> {
+  ): Promise<ForegroundLookupResult & { cooldownSleepMs?: number, nextRetryAtMs?: number, failureReason?: string }> {
     const startedAt = clock.now()
     const policy = getPolicy()
     const binding = cloneBinding(initialBinding)
@@ -749,7 +870,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       const active = inFlightByDedupeKey.get(dedupeKey)
       if (active && active.policyVersion === policy.version && !active.controller.signal.aborted) {
         const shared = await awaitSharedRun(active, signal)
-        const elapsedMs = Math.max(0, clock.now() - startedAt)
+        const elapsedMs = Math.max(shared.outcome.elapsedMs ?? 0, Math.max(0, clock.now() - startedAt))
         if (shared.outcome.status === 'matched' && shared.record) {
           /** 统一原子提交 record + binding，避免领头方提前取消导致等待方留下悬空 mediaKey */
           const settled = await settleBindingWithRecord(
@@ -779,15 +900,27 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
             MIN_COOLDOWN_SLEEP_MS,
             Math.min(MAX_COOLDOWN_SLEEP_MS, shared.outcome.retryAfterMs ?? DEFAULT_COOLDOWN_SLEEP_MS),
           )
+          const retryAtMs = clock.now() + sleepMs
+          const settled = await settleBindingCooldown(
+            binding,
+            shared.outcome.failureReason,
+            retryAtMs,
+            elapsedMs,
+            policy.version,
+            shared.outcome.matchedSource,
+            initialOverrideLockedAtMs,
+          )
+          const shouldReschedule = !settled.stale
+            || (settled.binding.status !== 'matched' && settled.binding.status !== 'unmatched')
           return {
             hit: 'failed',
-            binding,
+            binding: settled.binding,
             elapsedMs,
             failureReason: shared.outcome.failureReason,
             allSourcesCooldown: true,
             retryAfterMs: sleepMs,
             onlineCompleted: true,
-            cooldownSleepMs: sleepMs,
+            ...(shouldReschedule ? { cooldownSleepMs: sleepMs, nextRetryAtMs: retryAtMs } : {}),
           }
         }
         if (shared.outcome.status === 'failed') {
@@ -969,21 +1102,33 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       return { hit: 'scraped', binding: settled.binding, record, elapsedMs }
     }
 
-    // 全源熔断冷却：调度器休眠至 retryAfterMs，严禁累加文件 retryCount 或误标 failed
+    // 全源熔断冷却：落盘可观察失败 + retryNotBeforeMs，保持 retryCount 不累加并等待冷却到期自动恢复
     if (outcome.status === 'failed' && outcome.allSourcesCooldown) {
       const sleepMs = Math.max(
         MIN_COOLDOWN_SLEEP_MS,
         Math.min(MAX_COOLDOWN_SLEEP_MS, outcome.retryAfterMs ?? DEFAULT_COOLDOWN_SLEEP_MS),
       )
+      const retryAtMs = clock.now() + sleepMs
+      const settled = await settleBindingCooldown(
+        binding,
+        outcome.failureReason,
+        retryAtMs,
+        elapsedMs,
+        policy.version,
+        outcome.matchedSource,
+        initialOverrideLockedAtMs,
+      )
+      const shouldReschedule = !settled.stale
+        || (settled.binding.status !== 'matched' && settled.binding.status !== 'unmatched')
       return {
         hit: 'failed',
-        binding,
+        binding: settled.binding,
         elapsedMs,
         failureReason: outcome.failureReason,
         allSourcesCooldown: true,
         retryAfterMs: sleepMs,
         onlineCompleted: true,
-        cooldownSleepMs: sleepMs,
+        ...(shouldReschedule ? { cooldownSleepMs: sleepMs, nextRetryAtMs: retryAtMs } : {}),
       }
     }
 
@@ -1043,6 +1188,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       primarySource: initialPrimarySource,
     }
     activeBgTasks.set(next.fileUid, taskState)
+    const taskStartedAt = clock.now()
 
     try {
       const binding = await store.getBinding(next.fileUid)
@@ -1059,6 +1205,9 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         const healthMap = getHealthMap()
         const state = resolveCategorySchedulingState(resolvedCategory, policy, healthMap, clock.now())
         if (state.status === 'cooldown') {
+          const reason = formatHealthCooldownReason(state.sourceId)
+          await settleBindingCooldown(binding, reason, state.until, undefined, policy.version)
+          await propagateCategoryCooldown(resolvedCategory, state.until, reason, next.fileUid)
           bgQueue.set(next.fileUid, { ...next, notBeforeMs: state.until })
           return
         }
@@ -1089,13 +1238,21 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       const result = await executeScrapeForBinding(binding, next.priority, controller.signal)
       const activeCategory = resolvedCategory ?? taskState.category
       if (result.cooldownSleepMs && !controller.signal.aborted && !disposed) {
-        const wakeAt = clock.now() + result.cooldownSleepMs
+        const wakeAt = result.nextRetryAtMs ?? (clock.now() + result.cooldownSleepMs)
         bgQueue.set(next.fileUid, { ...next, notBeforeMs: wakeAt })
         if (activeCategory) {
           const streak = (categoryCooldownStreak.get(activeCategory) ?? 0) + 1
           categoryCooldownStreak.set(activeCategory, streak)
           const healthMap = getHealthMap()
           const catState = resolveCategorySchedulingState(activeCategory, getPolicy(), healthMap, clock.now())
+          if (catState.status === 'cooldown') {
+            await propagateCategoryCooldown(
+              activeCategory,
+              wakeAt,
+              result.failureReason ?? formatHealthCooldownReason(catState.sourceId),
+              next.fileUid,
+            )
+          }
           if (catState.status === 'cooldown' || streak >= 2)
             categoryCooldownUntil.set(activeCategory, Math.max(categoryCooldownUntil.get(activeCategory) ?? 0, wakeAt))
         }
@@ -1115,7 +1272,8 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         if (current && current.presence === 'present' && (current.status === 'pending' || current.pendingRetry || current.status === 'failed')) {
           const policy = getPolicy()
           const msg = error instanceof Error ? error.message : '刮削失败'
-          const { nextRetryAtMs } = await settleBindingFailedWithBackoff(current, undefined, msg, 0, policy.version)
+          const elapsedMs = Math.max(0, clock.now() - taskStartedAt)
+          const { nextRetryAtMs } = await settleBindingFailedWithBackoff(current, undefined, msg, elapsedMs, policy.version)
           if (nextRetryAtMs !== undefined && !disposed)
             bgQueue.set(next.fileUid, { ...next, priority: 3, notBeforeMs: nextRetryAtMs })
         }
@@ -1145,6 +1303,13 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
 
     while (activeBgTasks.size < capacity) {
       const picked = nextBackgroundItem(policy, healthMap)
+      if (picked.cooldown) {
+        void propagateCategoryCooldown(
+          picked.cooldown.category,
+          picked.cooldown.until,
+          formatHealthCooldownReason(picked.cooldown.sourceId),
+        ).catch(() => {})
+      }
       if (!picked.item) {
         if (activeBgTasks.size === 0 && picked.nextWakeDelayMs !== undefined)
           scheduleNextBgTick(picked.nextWakeDelayMs)

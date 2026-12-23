@@ -7,6 +7,7 @@ import { JSDOM } from 'jsdom'
 import { describe, expect, it, vi } from 'vitest'
 import { createMediaLibraryEngine } from './engine.ts'
 import { createMemoryMediaLibraryStore } from './memoryStore.ts'
+import { computeMediaLibraryPercent, deriveMediaLibraryDisplayState } from './progress.ts'
 import { createMediaKey, DEFAULT_MISSING_GRACE_MS, DEFAULT_ORPHAN_GRACE_MS } from './types.ts'
 import { extractEdition, extractPartIndex } from './utils.ts'
 
@@ -758,9 +759,11 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     const c1Uid = createFileUid(srcId, 'c1')
     const f1Uid = createFileUid(srcId, 'f1')
 
-    /** All-sources cooldown MUST NOT increment retryCount or mark failed! */
+    /** All-sources cooldown 落盘可观察失败态与 retryNotBeforeMs，但不累加文件 retryCount */
     const c1Binding = await libStore.getBinding(c1Uid)
-    expect(c1Binding?.status).toBe('pending')
+    expect(c1Binding?.status).toBe('failed')
+    expect(c1Binding?.failureReason).toBe('全源冷却中')
+    expect(c1Binding?.retryNotBeforeMs).toBeGreaterThan(clock.now())
     expect(c1Binding?.retryCount).toBe(0)
 
     /** Single-file transient failure increments retryCount and persists absolute retryNotBeforeMs! */
@@ -1524,6 +1527,259 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     const delayMs = (q1Binding?.retryNotBeforeMs ?? 0) - clock.now()
     expect(delayMs).toBeGreaterThanOrEqual(15_000 - 20)
     expect(delayMs).toBeLessThanOrEqual(60_000)
+
+    library.dispose()
+  })
+
+  it('settles queued bindings as observable cooldown failures, keeps counts/panel consistent, and recovers at retryNotBeforeMs', async () => {
+    const srcId = createSourceId('local', 'cooldown-visible')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(3_000_000)
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('j1', 'SSIS-001.mp4'),
+      makeVideoInput('j2', 'SSIS-002.mp4'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    let scrapeCalls = 0
+    let cooldownUntil = 0
+    const scraper: ScraperEngine = {
+      ...createStubScraper(async ({ input }) => {
+        scrapeCalls += 1
+        if (scrapeCalls === 1) {
+          cooldownUntil = clock.now() + 60_000
+          return {
+            status: 'failed',
+            failureReason: 'JavDB触发风控冷却',
+            allSourcesCooldown: true,
+            retryAfterMs: 60_000,
+            elapsedMs: 240,
+          }
+        }
+        const code = input.fileName.includes('SSIS-001') ? 'SSIS-001' : 'SSIS-002'
+        return {
+          status: 'matched',
+          result: makeResult(code, { javCode: code }),
+          matchedSource: 'JavDB',
+          elapsedMs: 10,
+        }
+      }),
+      getSourceHealth: () => [
+        {
+          id: 'JavDB',
+          state: cooldownUntil > clock.now() ? 'open' : 'closed',
+          health: cooldownUntil > clock.now() ? 'cooldown' : 'healthy',
+          ...(cooldownUntil > clock.now() ? { cooldownUntil } : {}),
+          consecutiveFailures: cooldownUntil > clock.now() ? 1 : 0,
+        },
+      ],
+    }
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(1, { enabledSources: ['JavDB'] }),
+      clock,
+      backgroundTickDelayMs: 10,
+      fileBackoffScheduleMs: [300_000],
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(50)
+
+    const j1Uid = createFileUid(srcId, 'j1')
+    const j2Uid = createFileUid(srcId, 'j2')
+    const b1 = await libStore.getBinding(j1Uid)
+    const b2 = await libStore.getBinding(j2Uid)
+
+    /** 首个任务 403 全源冷却：自身与同分类排队任务立即落盘失败态 + 共享 retryNotBeforeMs，不滞留 pending */
+    expect(scrapeCalls).toBe(1)
+    expect(b1?.status).toBe('failed')
+    expect(b1?.failureReason).toBe('JavDB触发风控冷却')
+    expect(b1?.retryCount).toBe(0)
+    expect(b1?.elapsedMs).toBe(240)
+    expect(b2?.status).toBe('failed')
+    expect(b2?.failureReason).toBe('JavDB触发风控冷却')
+    expect(b2?.retryCount).toBe(0)
+    expect(b1?.retryNotBeforeMs).toBeDefined()
+    expect(b2?.retryNotBeforeMs).toBe(b1?.retryNotBeforeMs)
+
+    const snapshot = library.getSnapshot()
+    expect(snapshot.counts).toMatchObject({ presentFiles: 2, failed: 2, pending: 0, processed: 2, pendingRetry: 0 })
+    expect(deriveMediaLibraryDisplayState(snapshot)).toBe('ready')
+    expect(computeMediaLibraryPercent(snapshot)).toBe(100)
+
+    /** 冷却期内零新请求，不出现重试风暴 */
+    const retryAt = b1!.retryNotBeforeMs!
+    await clock.advance(Math.max(0, retryAt - clock.now() - 1))
+    expect(scrapeCalls).toBe(1)
+    expect((await libStore.getBinding(j2Uid))?.status).toBe('failed')
+
+    /** retryNotBeforeMs 到期后实际重新请求并恢复匹配 */
+    await clock.advance(1 + 100)
+    expect(scrapeCalls).toBe(3)
+    expect((await libStore.getBinding(j1Uid))?.status).toBe('matched')
+    expect((await libStore.getBinding(j2Uid))?.status).toBe('matched')
+    expect((await libStore.getBinding(j1Uid))?.retryCount).toBe(0)
+    expect((await libStore.getBinding(j2Uid))?.failureReason).toBeUndefined()
+
+    library.dispose()
+  })
+
+  it('persists health-driven category cooldown on queued pending bindings and resumes after expiry', async () => {
+    const srcId = createSourceId('local', 'health-cooldown')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(4_000_000)
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('m1', 'Arrival.2016.mkv'),
+      makeVideoInput('m2', 'Dune.2021.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    let sourceOpen = true
+    const cooldownUntil = clock.now() + 60_000
+    let scrapeCalls = 0
+    const scraper: ScraperEngine = {
+      ...createStubScraper(async ({ input }) => {
+        scrapeCalls += 1
+        const title = input.fileName.startsWith('Arrival') ? 'Arrival' : 'Dune'
+        return {
+          status: 'matched',
+          result: makeResult(title, { tmdbId: title === 'Arrival' ? '329865' : '438631' }),
+          matchedSource: 'Douban',
+          elapsedMs: 20,
+        }
+      }),
+      getSourceHealth: () => [
+        { id: 'Douban', state: sourceOpen ? 'open' : 'closed', health: sourceOpen ? 'cooldown' : 'healthy', ...(sourceOpen ? { cooldownUntil } : {}), consecutiveFailures: sourceOpen ? 3 : 0 },
+        { id: 'JustWatch', state: sourceOpen ? 'open' : 'closed', health: sourceOpen ? 'cooldown' : 'healthy', ...(sourceOpen ? { cooldownUntil } : {}), consecutiveFailures: sourceOpen ? 3 : 0 },
+      ],
+    }
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(1, { enabledSources: ['Douban', 'JustWatch'] }),
+      clock,
+      backgroundTickDelayMs: 10,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(50)
+
+    const m1Uid = createFileUid(srcId, 'm1')
+    const m2Uid = createFileUid(srcId, 'm2')
+    expect(scrapeCalls).toBe(0)
+    for (const uid of [m1Uid, m2Uid]) {
+      const binding = await libStore.getBinding(uid)
+      expect(binding?.status).toBe('failed')
+      expect(binding?.retryNotBeforeMs).toBe(cooldownUntil)
+      expect(binding?.failureReason).toBe('豆瓣冷却中，稍后重试')
+      expect(binding?.retryCount).toBe(0)
+    }
+    const snapshot = library.getSnapshot()
+    expect(snapshot.counts).toMatchObject({ pending: 0, failed: 2, processed: 2 })
+    expect(deriveMediaLibraryDisplayState(snapshot)).toBe('ready')
+    expect(computeMediaLibraryPercent(snapshot)).toBe(100)
+
+    sourceOpen = false
+    await clock.advance(cooldownUntil - clock.now() + 100)
+    expect(scrapeCalls).toBe(2)
+    expect((await libStore.getBinding(m1Uid))?.status).toBe('matched')
+    expect((await libStore.getBinding(m2Uid))?.status).toBe('matched')
+
+    library.dispose()
+  })
+
+  it('handles 5-minute retry followed by allSourcesCooldown without burning retryCount or faking timeout, then recovers', async () => {
+    const srcId = createSourceId('local', 'five-minute-cooldown')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(5_000_000)
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('m1', 'Interstellar.2014.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    let scrapeCalls = 0
+    const scraper = createStubScraper(async () => {
+      scrapeCalls += 1
+      if (scrapeCalls === 1)
+        return { status: 'failed', failureReason: '请求超时', elapsedMs: 2_800 }
+      if (scrapeCalls === 2) {
+        return {
+          status: 'failed',
+          failureReason: 'Bangumi冷却中，稍后重试',
+          allSourcesCooldown: true,
+          retryAfterMs: 120_000,
+          elapsedMs: 3,
+        }
+      }
+      return {
+        status: 'matched',
+        result: makeResult('Interstellar', { tmdbId: '157336' }),
+        matchedSource: 'JustWatch',
+        elapsedMs: 25,
+      }
+    })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(1, { enabledSources: ['Douban', 'JustWatch'] }),
+      clock,
+      backgroundTickDelayMs: 10,
+      fileBackoffScheduleMs: [300_000, 1_800_000],
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(30)
+
+    const uid = createFileUid(srcId, 'm1')
+    const first = await libStore.getBinding(uid)
+    expect(scrapeCalls).toBe(1)
+    expect(first).toMatchObject({ status: 'failed', failureReason: '请求超时', retryCount: 1, elapsedMs: 2_800 })
+    const fiveMinuteRetryAt = first!.retryNotBeforeMs!
+    expect(fiveMinuteRetryAt).toBeGreaterThanOrEqual(clock.now() + 299_000)
+
+    /** 5 分钟后重试命中全源冷却：不累加 retryCount、不写假“超时 5s”，按冷却时长等待 */
+    await clock.advance(fiveMinuteRetryAt - clock.now() + 20)
+    const second = await libStore.getBinding(uid)
+    expect(scrapeCalls).toBe(2)
+    expect(second?.status).toBe('failed')
+    expect(second?.failureReason).toBe('Bangumi冷却中，稍后重试')
+    expect(second?.failureReason).not.toContain('超时')
+    expect(second?.retryCount).toBe(1)
+    expect(second?.elapsedMs).toBe(3)
+    const cooldownRetryAt = second!.retryNotBeforeMs!
+    expect(cooldownRetryAt - clock.now()).toBeGreaterThan(110_000)
+    expect(cooldownRetryAt - clock.now()).toBeLessThanOrEqual(120_000)
+
+    /** 冷却窗口内不产生额外请求 */
+    await clock.advance(cooldownRetryAt - clock.now() - 100)
+    expect(scrapeCalls).toBe(2)
+
+    /** 冷却到期后再次实际请求并恢复匹配 */
+    await clock.advance(100 + 50)
+    expect(scrapeCalls).toBe(3)
+    const finalBinding = await libStore.getBinding(uid)
+    expect(finalBinding?.status).toBe('matched')
+    expect(finalBinding?.retryCount).toBe(0)
+    expect(finalBinding?.failureReason).toBeUndefined()
 
     library.dispose()
   })
