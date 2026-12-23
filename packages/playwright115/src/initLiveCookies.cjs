@@ -3,25 +3,13 @@
 /**
  * Playwright CLI `browser.initPage` hook loaded inside the CLI Node daemon.
  * Injects HttpOnly `.115.com` cookies from `MASTER_115_COOKIE_FILE` or
- * `~/.config/115master/live-cookie.env` and installs the idempotent read-only write guard.
+ * `~/.config/115master/live-cookie.env`, installs the idempotent read-only write guard,
+ * grants Chromium Local Network Access (`loopback-network`) permission, waits for MV3
+ * `chrome.userScripts` readiness on cold start, and closes stray ScriptCat welcome tabs.
  */
 async function initLiveCookies({ page }) {
-  const [
-    { loadLiveCookies },
-    { installWriteGuard },
-  ] = await Promise.all([
-    import('./cookieEnv.ts'),
-    import('./writeGuard.ts'),
-  ])
-
-  const context = page.context()
-  await installWriteGuard(context)
-
-  const loaded = await loadLiveCookies()
-  if (!loaded.ok)
-    throw new Error(`[115master-live-debug] ${loaded.code}: ${loaded.message}`)
-
-  await context.addCookies(loaded.cookies)
+  const { initLiveDebugPage } = await import('./liveInit.ts')
+  await initLiveDebugPage(page)
 }
 
 module.exports = {
