@@ -806,6 +806,134 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(clock.activeTimers()).toBe(0)
   })
 
+  it('restores and runs the last scheduled auto retry when retryCount equals maxAutoRetries after restart', async () => {
+    const srcId = createSourceId('local', 'last-retry-reload')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(1_200_000)
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('m1', 'LastRetry.2024.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    let calls = 0
+    const scraper = createStubScraper(async () => {
+      calls += 1
+      if (calls === 1)
+        return { status: 'failed', failureReason: '网络超时', elapsedMs: 10 }
+      return {
+        status: 'matched',
+        result: makeResult('LastRetry', { tmdbId: '99' }),
+        matchedSource: 'JustWatch',
+        elapsedMs: 5,
+      }
+    })
+    const makeEngine = () => createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 10,
+      fileBackoffScheduleMs: [60_000],
+      maxAutoRetries: 1,
+      autoSyncOnChanges: false,
+    })
+
+    const uid = createFileUid(srcId, 'm1')
+    const engine1 = makeEngine()
+    await engine1.enable()
+    await engine1.syncFromIndex(srcId)
+    await clock.advance(50)
+
+    const first = await libStore.getBinding(uid)
+    expect(calls).toBe(1)
+    expect(first).toMatchObject({ status: 'failed', retryCount: 1 })
+    const retryAt = first!.retryNotBeforeMs!
+    expect(retryAt).toBeGreaterThan(clock.now())
+    expect(engine1.getSnapshot().counts).toMatchObject({ failed: 1, pending: 0, pendingRetry: 0, retrying: 1 })
+    expect(deriveMediaLibraryDisplayState(engine1.getSnapshot())).toBe('retrying')
+
+    /** 模拟刷新：retryCount 已达 maxAutoRetries 的最后一次已排程重试仍须恢复并执行 */
+    engine1.dispose()
+    const engine2 = makeEngine()
+    await engine2.init()
+    expect(engine2.getSnapshot().counts).toMatchObject({ failed: 1, retrying: 1 })
+    expect(deriveMediaLibraryDisplayState(engine2.getSnapshot())).toBe('retrying')
+
+    await clock.advance(Math.max(0, retryAt - clock.now() - 100))
+    expect(calls).toBe(1)
+    expect((await libStore.getBinding(uid))?.status).toBe('failed')
+
+    await clock.advance(100 + 50)
+    expect(calls).toBe(2)
+    expect((await libStore.getBinding(uid))?.status).toBe('matched')
+    expect((await libStore.getBinding(uid))?.retryCount).toBe(0)
+    expect(engine2.getSnapshot().counts).toMatchObject({ matched: 1, failed: 0, retrying: 0 })
+    expect(deriveMediaLibraryDisplayState(engine2.getSnapshot())).toBe('ready')
+
+    engine2.dispose()
+    expect(clock.activeTimers()).toBe(0)
+  })
+
+  it('clears retrying when the last scheduled auto retry exhausts maxAutoRetries', async () => {
+    const srcId = createSourceId('local', 'retry-exhausted')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(1_300_000)
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('m1', 'Exhausted.2024.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    let calls = 0
+    const scraper = createStubScraper(async () => {
+      calls += 1
+      return { status: 'failed', failureReason: '网络超时', elapsedMs: 10 }
+    })
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 10,
+      fileBackoffScheduleMs: [30_000],
+      maxAutoRetries: 1,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(50)
+
+    const uid = createFileUid(srcId, 'm1')
+    const first = await libStore.getBinding(uid)
+    expect(calls).toBe(1)
+    expect(first).toMatchObject({ status: 'failed', retryCount: 1 })
+    const retryAt = first!.retryNotBeforeMs!
+    expect(library.getSnapshot().counts).toMatchObject({ failed: 1, pending: 0, pendingRetry: 0, retrying: 1 })
+    expect(library.getSnapshot().hasPendingWork).toBe(true)
+    expect(deriveMediaLibraryDisplayState(library.getSnapshot())).toBe('retrying')
+
+    await clock.advance(retryAt - clock.now() + 50)
+    expect(calls).toBe(2)
+    const exhausted = await libStore.getBinding(uid)
+    expect(exhausted).toMatchObject({ status: 'failed', retryCount: 2 })
+    expect(exhausted?.retryNotBeforeMs).toBeUndefined()
+    expect(library.getSnapshot().counts).toMatchObject({ failed: 1, pending: 0, pendingRetry: 0, processed: 1, retrying: 0 })
+    expect(library.getSnapshot().hasPendingWork).toBe(false)
+    expect(deriveMediaLibraryDisplayState(library.getSnapshot())).toBe('ready')
+
+    await clock.advance(10 * 60_000)
+    expect(calls).toBe(2)
+
+    library.dispose()
+    expect(clock.activeTimers()).toBe(0)
+  })
+
   it('respects LeaderGuardPort and supports foreground preemption while background is paused', async () => {
     const srcId = createSourceId('local', 'leader')
     const indexStore = createMemoryFileIndexStore()
@@ -1610,8 +1738,8 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(b2?.retryNotBeforeMs).toBe(b1?.retryNotBeforeMs)
 
     const snapshot = library.getSnapshot()
-    expect(snapshot.counts).toMatchObject({ presentFiles: 2, failed: 2, pending: 0, processed: 2, pendingRetry: 0 })
-    expect(deriveMediaLibraryDisplayState(snapshot)).toBe('ready')
+    expect(snapshot.counts).toMatchObject({ presentFiles: 2, failed: 2, pending: 0, processed: 2, pendingRetry: 0, retrying: 2 })
+    expect(deriveMediaLibraryDisplayState(snapshot)).toBe('retrying')
     expect(computeMediaLibraryPercent(snapshot)).toBe(100)
 
     /** 冷却期内零新请求，不出现重试风暴 */
@@ -1627,6 +1755,9 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect((await libStore.getBinding(j2Uid))?.status).toBe('matched')
     expect((await libStore.getBinding(j1Uid))?.retryCount).toBe(0)
     expect((await libStore.getBinding(j2Uid))?.failureReason).toBeUndefined()
+    const recovered = library.getSnapshot()
+    expect(recovered.counts).toMatchObject({ matched: 2, failed: 0, retrying: 0 })
+    expect(deriveMediaLibraryDisplayState(recovered)).toBe('ready')
 
     library.dispose()
   })
@@ -1688,8 +1819,8 @@ describe('@115master/media-library v2 engine & scheduler', () => {
       expect(binding?.retryCount).toBe(0)
     }
     const snapshot = library.getSnapshot()
-    expect(snapshot.counts).toMatchObject({ pending: 0, failed: 2, processed: 2 })
-    expect(deriveMediaLibraryDisplayState(snapshot)).toBe('ready')
+    expect(snapshot.counts).toMatchObject({ pending: 0, failed: 2, processed: 2, retrying: 2 })
+    expect(deriveMediaLibraryDisplayState(snapshot)).toBe('retrying')
     expect(computeMediaLibraryPercent(snapshot)).toBe(100)
 
     sourceOpen = false
@@ -1697,6 +1828,9 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(scrapeCalls).toBe(2)
     expect((await libStore.getBinding(m1Uid))?.status).toBe('matched')
     expect((await libStore.getBinding(m2Uid))?.status).toBe('matched')
+    const recovered = library.getSnapshot()
+    expect(recovered.counts).toMatchObject({ matched: 2, failed: 0, retrying: 0 })
+    expect(deriveMediaLibraryDisplayState(recovered)).toBe('ready')
 
     library.dispose()
   })
@@ -1753,6 +1887,8 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     const first = await libStore.getBinding(uid)
     expect(scrapeCalls).toBe(1)
     expect(first).toMatchObject({ status: 'failed', failureReason: '请求超时', retryCount: 1, elapsedMs: 2_800 })
+    expect(library.getSnapshot().counts).toMatchObject({ failed: 1, pending: 0, pendingRetry: 0, retrying: 1 })
+    expect(deriveMediaLibraryDisplayState(library.getSnapshot())).toBe('retrying')
     const fiveMinuteRetryAt = first!.retryNotBeforeMs!
     expect(fiveMinuteRetryAt).toBeGreaterThanOrEqual(clock.now() + 299_000)
 
@@ -1765,6 +1901,8 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(second?.failureReason).not.toContain('超时')
     expect(second?.retryCount).toBe(1)
     expect(second?.elapsedMs).toBe(3)
+    expect(library.getSnapshot().counts).toMatchObject({ failed: 1, retrying: 1 })
+    expect(deriveMediaLibraryDisplayState(library.getSnapshot())).toBe('retrying')
     const cooldownRetryAt = second!.retryNotBeforeMs!
     expect(cooldownRetryAt - clock.now()).toBeGreaterThan(110_000)
     expect(cooldownRetryAt - clock.now()).toBeLessThanOrEqual(120_000)
@@ -1780,6 +1918,8 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(finalBinding?.status).toBe('matched')
     expect(finalBinding?.retryCount).toBe(0)
     expect(finalBinding?.failureReason).toBeUndefined()
+    expect(library.getSnapshot().counts).toMatchObject({ matched: 1, failed: 0, retrying: 0 })
+    expect(deriveMediaLibraryDisplayState(library.getSnapshot())).toBe('ready')
 
     library.dispose()
   })

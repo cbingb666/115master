@@ -849,6 +849,7 @@ function defineStoreContractSuite(
           failed: 3,
           pending: 1,
           pendingRetry: 1,
+          retrying: 1,
         })
 
         const matchedPage = await store.queryAudit({
@@ -916,6 +917,73 @@ function defineStoreContractSuite(
         expect(recentScoped[0]?.scrapedAtMs).toBe(7_777)
         const recentOther = await store.getRecentMatched(5, srcB)
         expect(recentOther.map(item => item.title)).toEqual(['他源片'])
+      }
+      finally {
+        cleanup()
+      }
+    })
+
+    it('tracks retrying separately from pendingRetry across failure, cooldown, success, exhaustion and missing', async () => {
+      const { store, cleanup } = createStore()
+      try {
+        const src = createSourceId('local', 'retrying')
+        const other = createSourceId('local', 'other')
+        const failedRetry = makeBinding(src, 'r1', 'Retry.2024.mkv', {
+          status: 'failed',
+          retryCount: 1,
+          retryNotBeforeMs: 9_000,
+        })
+        const cooldown = makeBinding(src, 'r2', 'Cooldown.2024.mkv', {
+          status: 'failed',
+          retryCount: 0,
+          retryNotBeforeMs: 9_000,
+          failureReason: '全源冷却中',
+        })
+        const pendingRetry = makeBinding(src, 'r3', 'PendingRetry.2024.mkv', {
+          status: 'failed',
+          pendingRetry: true,
+          retryNotBeforeMs: 9_000,
+        })
+        const exhausted = makeBinding(src, 'r4', 'Exhausted.2024.mkv', {
+          status: 'failed',
+          retryCount: 6,
+        })
+        const missing = makeBinding(src, 'r5', 'Missing.2024.mkv', {
+          presence: 'missing',
+          status: 'failed',
+          retryCount: 1,
+          retryNotBeforeMs: 9_000,
+        })
+        const otherSource = makeBinding(other, 'o1', 'Other.2024.mkv', {
+          status: 'failed',
+          retryCount: 1,
+          retryNotBeforeMs: 9_000,
+        })
+
+        await store.upsertBindings([failedRetry, cooldown, pendingRetry, exhausted, missing, otherSource])
+        expect(await store.getCounts()).toMatchObject({ failed: 5, pendingRetry: 1, retrying: 3 })
+        expect(await store.getCounts(src)).toMatchObject({ failed: 4, pendingRetry: 1, retrying: 2 })
+        expect(await store.getCounts(other)).toMatchObject({ failed: 1, pendingRetry: 0, retrying: 1 })
+
+        /** 冷却项成功匹配后自动重试计数归零，不残留 */
+        await store.upsertBindings([{
+          ...cooldown,
+          status: 'matched',
+          matchedSource: 'JustWatch',
+          retryNotBeforeMs: undefined,
+          failureReason: undefined,
+        }])
+        expect(await store.getCounts(src)).toMatchObject({ matched: 1, failed: 3, pendingRetry: 1, retrying: 1 })
+
+        /** 退避耗尽清空 retryNotBeforeMs 后不再显示等待自动重试 */
+        await store.upsertBindings([{ ...failedRetry, retryCount: 2, retryNotBeforeMs: undefined }])
+        expect(await store.getCounts(src)).toMatchObject({ failed: 3, pendingRetry: 1, retrying: 0 })
+
+        await store.deleteBindings([pendingRetry.fileUid, missing.fileUid, exhausted.fileUid])
+        expect(await store.getCounts(src)).toMatchObject({ totalFiles: 2, failed: 1, pendingRetry: 0, retrying: 0 })
+
+        await store.resetDerivedState({ keepManualOverrides: true })
+        expect(await store.getCounts()).toMatchObject({ totalFiles: 0, pendingRetry: 0, retrying: 0 })
       }
       finally {
         cleanup()
@@ -1016,9 +1084,9 @@ describe('idbMediaLibraryStore specific invariants', () => {
     const a = makeBinding(source, '1', 'a.mkv', { status: 'failed', pendingRetry: true })
     const b = makeBinding(other, '1', 'b.mkv', { status: 'unmatched' })
     await writer.upsertBindings([a, b, a])
-    expect(await reader.getCounts()).toMatchObject({ totalFiles: 2, failed: 1, unmatched: 1, pendingRetry: 1 })
+    expect(await reader.getCounts()).toMatchObject({ totalFiles: 2, failed: 1, unmatched: 1, pendingRetry: 1, retrying: 0 })
     await writer.upsertBindings([{ ...a, status: 'matched' }, { ...a, presence: 'missing', missingAtMs: 1 }])
-    expect(await reader.getCounts(source)).toMatchObject({ totalFiles: 1, missingFiles: 1, processed: 0, pendingRetry: 0 })
+    expect(await reader.getCounts(source)).toMatchObject({ totalFiles: 1, missingFiles: 1, processed: 0, pendingRetry: 0, retrying: 0 })
     await writer.gcMissingAndOrphans(10, 1, 1)
     expect(await reader.getCounts(source)).toMatchObject({ totalFiles: 0, missingFiles: 0 })
     expect(await reader.getCounts()).toEqual(await reader.getCounts(other))
@@ -1026,7 +1094,7 @@ describe('idbMediaLibraryStore specific invariants', () => {
     expect(await reader.getCounts()).toMatchObject({ totalFiles: 0, processed: 0 })
     await writer.upsertBindings([a, b])
     await writer.resetDerivedState({ keepManualOverrides: true })
-    expect(await reader.getCounts()).toMatchObject({ totalFiles: 0, pendingRetry: 0 })
+    expect(await reader.getCounts()).toMatchObject({ totalFiles: 0, pendingRetry: 0, retrying: 0 })
     writer.close()
     reader.close()
   })
@@ -1135,6 +1203,7 @@ describe('idbMediaLibraryStore specific invariants', () => {
         failed: 2,
         pending: 0,
         pendingRetry: 1,
+        retrying: 1,
       })
       expect((await store.listPendingBindings()).map(binding => binding.fileUid).sort()).toEqual([
         bFailedRetry.fileUid,
@@ -1152,6 +1221,62 @@ describe('idbMediaLibraryStore specific invariants', () => {
       expect(audit.total).toBe(1)
       expect(audit.rows[0]?.fileUid).toBe(bMatched.fileUid)
       expect(await store.getBinding(bMatched.fileUid)).toEqual(bMatched)
+    }
+    finally {
+      store.close()
+    }
+  })
+
+  it('upgrades existing v4 summary missing retrying and keeps the field exact within write transactions', async () => {
+    const env = createFakeIdbEnv()
+    const src = createSourceId('local', 'summary-upgrade')
+    const retryingBinding = makeBinding(src, 's1', 'Retrying.2024.mkv', {
+      status: 'failed',
+      retryCount: 1,
+      retryNotBeforeMs: 9_000,
+    })
+    const exhaustedBinding = makeBinding(src, 's2', 'Exhausted.2024.mkv', {
+      status: 'failed',
+      retryCount: 6,
+    })
+    const oldCounts = {
+      totalFiles: 2,
+      presentFiles: 2,
+      missingFiles: 0,
+      matched: 0,
+      unmatched: 0,
+      failed: 2,
+      pending: 0,
+      processed: 2,
+      pendingRetry: 0,
+    }
+    const oldSummary = {
+      key: 'bindingSummary',
+      counts: oldCounts,
+      bySource: new Map([[src, { counts: oldCounts, unindexedRecent: 0 }]]),
+    }
+    env.seedDatabase('summary_upgrade', 4, {
+      bindings: {
+        keyPath: 'fileUid',
+        records: [retryingBinding, exhaustedBinding] as unknown as Array<Record<string, unknown>>,
+      },
+      manual_overrides: { keyPath: 'fileUid', records: [] },
+      records: { keyPath: 'mediaKey', records: [] },
+      cursors: { keyPath: 'sourceId', records: [] },
+      settings: { keyPath: 'key', records: [oldSummary as unknown as Record<string, unknown>] },
+    })
+    const store = createIdbMediaLibraryStore({
+      dbName: 'summary_upgrade',
+      idbFactory: env.factory,
+      keyRange: env.keyRange,
+    })
+    try {
+      expect(await store.getCounts()).toMatchObject({ totalFiles: 2, failed: 2, pendingRetry: 0, retrying: 1 })
+      expect(await store.getCounts(src)).toMatchObject({ failed: 2, retrying: 1 })
+      await store.upsertBindings([{ ...retryingBinding, retryNotBeforeMs: undefined }])
+      expect(await store.getCounts()).toMatchObject({ failed: 2, retrying: 0 })
+      await store.upsertBindings([{ ...retryingBinding, status: 'matched', matchedSource: 'Local', retryNotBeforeMs: undefined }])
+      expect(await store.getCounts()).toMatchObject({ matched: 1, failed: 1, retrying: 0 })
     }
     finally {
       store.close()

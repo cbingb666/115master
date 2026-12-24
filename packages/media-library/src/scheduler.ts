@@ -33,7 +33,14 @@ import {
   DEFAULT_FILE_BACKOFF_SCHEDULE_MS,
   DEFAULT_MAX_AUTO_RETRIES,
 } from './types.ts'
-import { cloneBinding, createAbortError, extractPathParentNames, isSameContentHash } from './utils.ts'
+import {
+  canScheduleAutoRetry,
+  cloneBinding,
+  createAbortError,
+  extractPathParentNames,
+  isAutoRetryScheduled,
+  isSameContentHash,
+} from './utils.ts'
 
 export const DEFAULT_BACKGROUND_TICK_DELAY_MS = 50
 export const DEFAULT_MAX_BACKGROUND_CONCURRENCY = 24
@@ -892,7 +899,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     const backoffDelay = backoffOptions?.isQueueTimeout
       ? computeQueueTimeoutBackoffMs(nextRetryCount)
       : (fileBackoffScheduleMs[Math.min(nextRetryCount - 1, fileBackoffScheduleMs.length - 1)] ?? 300_000)
-    const nextRetryAtMs = nextRetryCount <= maxAutoRetries ? now + backoffDelay : undefined
+    const nextRetryAtMs = canScheduleAutoRetry(nextRetryCount, maxAutoRetries) ? now + backoffDelay : undefined
     const mergedDerived = guard.latest.derived ?? binding.derived
 
     const resolvedDedupeKey = binding.dedupeQueryKey
@@ -1670,7 +1677,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       if (binding.status === 'unmatched' && !binding.pendingRetry)
         return
 
-      if (binding.status === 'failed' && !binding.pendingRetry && binding.retryCount >= maxAutoRetries)
+      if (binding.status === 'failed' && !binding.pendingRetry && !canScheduleAutoRetry(binding.retryCount, maxAutoRetries))
         return
 
       const result = await executeScrapeForBinding(binding, next.priority, controller.signal)
@@ -1824,11 +1831,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         }
         loaded += 1
       }
-      else if (
-        binding.status === 'failed'
-        && binding.retryNotBeforeMs !== undefined
-        && binding.retryCount < maxAutoRetries
-      ) {
+      else if (isAutoRetryScheduled(binding, maxAutoRetries)) {
         const existing = bgQueue.get(binding.fileUid)
         if (!existing) {
           bgQueue.set(binding.fileUid, {

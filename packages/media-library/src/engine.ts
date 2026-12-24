@@ -57,6 +57,7 @@ function createEmptyCounts(): LibraryCounts {
     pending: 0,
     processed: 0,
     pendingRetry: 0,
+    retrying: 0,
   }
 }
 
@@ -209,7 +210,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       syncing,
       totalKnown,
       counts,
-      hasPendingWork: syncing || counts.pending > 0 || counts.pendingRetry > 0,
+      hasPendingWork: syncing || counts.pending > 0 || counts.pendingRetry > 0 || counts.retrying > 0,
       activeSources: scraper.getSourceHealth(),
       ...(lastSyncAtMs !== undefined ? { lastSyncAtMs } : {}),
       ...(errorInfo ? { error: errorInfo } : {}),

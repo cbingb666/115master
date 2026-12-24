@@ -82,6 +82,7 @@ function makeSnapshot(overrides: Partial<HostMediaLibrarySnapshot> = {}): HostMe
       pending: 0,
       processed: 0,
       pendingRetry: 0,
+      retrying: 0,
     },
     hasPendingWork: false,
     activeSources: [],
@@ -196,7 +197,7 @@ describe('mediaLibrary UI components', () => {
     ])
     const sourceId = createSourceId('115', '100000001')
     mockState.auditResult = {
-      counts: { totalFiles: 3, presentFiles: 3, missingFiles: 0, matched: 1, unmatched: 1, failed: 1, pending: 0, processed: 3, pendingRetry: 0 },
+      counts: { totalFiles: 3, presentFiles: 3, missingFiles: 0, matched: 1, unmatched: 1, failed: 1, pending: 0, processed: 3, pendingRetry: 0, retrying: 0 },
       total: 3,
       rows: [
         {
@@ -265,7 +266,7 @@ describe('mediaLibrary UI components', () => {
     unmount = () => app.unmount()
   }
 
-  it('renders exact 5 sidebar states in priority order and opens first-time onboarding without auto-starting', async () => {
+  it('renders exact 6 sidebar states in priority order and opens first-time onboarding without auto-starting', async () => {
     const { useMediaLibraryStore } = await import('@/mediaLibrary')
     await mountBoth()
     const store = useMediaLibraryStore()
@@ -293,7 +294,7 @@ describe('mediaLibrary UI components', () => {
       indexPhase: 'idle',
       syncing: false,
       totalKnown: true,
-      counts: { totalFiles: 100, presentFiles: 100, missingFiles: 0, matched: 60, unmatched: 2, failed: 0, pending: 38, processed: 62, pendingRetry: 0 },
+      counts: { totalFiles: 100, presentFiles: 100, missingFiles: 0, matched: 60, unmatched: 2, failed: 0, pending: 38, processed: 62, pendingRetry: 0, retrying: 0 },
     })
     await nextTick()
     expect(btn.querySelector('[data-media-library-sider-status]')?.textContent).toBe('62%')
@@ -308,13 +309,26 @@ describe('mediaLibrary UI components', () => {
     await nextTick()
     expect(btn.querySelector('[data-media-library-sider-status]')?.textContent).toBe('需处理')
 
+    // Retrying -> 明确提示等待自动重试，不伪装已就绪
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      indexPhase: 'idle',
+      syncing: false,
+      totalKnown: true,
+      counts: { totalFiles: 2, presentFiles: 2, missingFiles: 0, matched: 1, unmatched: 0, failed: 1, pending: 0, processed: 2, pendingRetry: 0, retrying: 1 },
+      lastSyncAt: Date.now(),
+    })
+    await nextTick()
+    expect(btn.querySelector('[data-media-library-sider-status]')?.textContent).toBe('1 项重试')
+    expect(btn.getAttribute('aria-label')).toBe('影库，1 项等待自动重试，打开管理面板')
+
     // Ready -> empty right text, accessible aria-label says 已就绪
     store.snapshot = makeSnapshot({
       enabled: true,
       indexPhase: 'idle',
       syncing: false,
       totalKnown: true,
-      counts: { totalFiles: 100, presentFiles: 100, missingFiles: 0, matched: 98, unmatched: 2, failed: 0, pending: 0, processed: 100, pendingRetry: 0 },
+      counts: { totalFiles: 100, presentFiles: 100, missingFiles: 0, matched: 98, unmatched: 2, failed: 0, pending: 0, processed: 100, pendingRetry: 0, retrying: 0 },
       lastSyncAt: Date.now(),
     })
     await nextTick()
@@ -450,7 +464,7 @@ describe('mediaLibrary UI components', () => {
     mockState.auditResult = {
       rows,
       total: rows.length,
-      counts: { totalFiles: 6, presentFiles: 6, missingFiles: 0, matched: 2, unmatched: 1, failed: 1, pending: 2, processed: 4, pendingRetry: 0 },
+      counts: { totalFiles: 6, presentFiles: 6, missingFiles: 0, matched: 2, unmatched: 1, failed: 1, pending: 2, processed: 4, pendingRetry: 0, retrying: 0 },
     }
     const { useMediaLibraryStore } = await import('@/mediaLibrary')
     await mountBoth()
@@ -493,7 +507,7 @@ describe('mediaLibrary UI components', () => {
         makeAuditRow('3', { parentNativeId: '30' }),
       ],
       total: 3,
-      counts: { totalFiles: 3, presentFiles: 3, missingFiles: 0, matched: 3, unmatched: 0, failed: 0, pending: 0, processed: 3, pendingRetry: 0 },
+      counts: { totalFiles: 3, presentFiles: 3, missingFiles: 0, matched: 3, unmatched: 0, failed: 0, pending: 0, processed: 3, pendingRetry: 0, retrying: 0 },
     }
     const { useMediaLibraryStore } = await import('@/mediaLibrary')
     await mountBoth()
@@ -535,7 +549,7 @@ describe('mediaLibrary UI components', () => {
     mockState.auditResult = {
       rows: [makeAuditRow('1')],
       total: 1,
-      counts: { totalFiles: 1, presentFiles: 1, missingFiles: 0, matched: 1, unmatched: 0, failed: 0, pending: 0, processed: 1, pendingRetry: 0 },
+      counts: { totalFiles: 1, presentFiles: 1, missingFiles: 0, matched: 1, unmatched: 0, failed: 0, pending: 0, processed: 1, pendingRetry: 0, retrying: 0 },
     }
     const { useMediaLibraryStore } = await import('@/mediaLibrary')
     await mountBoth()
@@ -576,7 +590,7 @@ describe('mediaLibrary UI components', () => {
         makeAuditRow('4', { fileUid: invalidUid, fileName: '异常文件.mkv' }),
       ],
       total: 4,
-      counts: { totalFiles: 4, presentFiles: 3, missingFiles: 1, matched: 4, unmatched: 0, failed: 0, pending: 0, processed: 4, pendingRetry: 0 },
+      counts: { totalFiles: 4, presentFiles: 3, missingFiles: 1, matched: 4, unmatched: 0, failed: 0, pending: 0, processed: 4, pendingRetry: 0, retrying: 0 },
     }
     const { useMediaLibraryStore } = await import('@/mediaLibrary')
     await mountBoth()
@@ -613,7 +627,7 @@ describe('mediaLibrary UI components', () => {
     const { useMediaLibraryStore } = await import('@/mediaLibrary')
     await mountBoth()
     const store = useMediaLibraryStore()
-    const buildingCounts = { totalFiles: 10, presentFiles: 10, missingFiles: 0, matched: 5, unmatched: 0, failed: 0, pending: 5, processed: 5, pendingRetry: 0 }
+    const buildingCounts = { totalFiles: 10, presentFiles: 10, missingFiles: 0, matched: 5, unmatched: 0, failed: 0, pending: 5, processed: 5, pendingRetry: 0, retrying: 0 }
     store.snapshot = makeSnapshot({
       enabled: true,
       totalKnown: true,
@@ -663,7 +677,7 @@ describe('mediaLibrary UI components', () => {
       enabled: true,
       totalKnown: true,
       scope: folderScope,
-      counts: { totalFiles: 2, presentFiles: 2, missingFiles: 0, matched: 2, unmatched: 0, failed: 0, pending: 0, processed: 2, pendingRetry: 0 },
+      counts: { totalFiles: 2, presentFiles: 2, missingFiles: 0, matched: 2, unmatched: 0, failed: 0, pending: 0, processed: 2, pendingRetry: 0, retrying: 0 },
       lastSyncAt: Date.now(),
     })
     store.openPanel('scope')
@@ -674,7 +688,7 @@ describe('mediaLibrary UI components', () => {
       store.snapshot = makeSnapshot({
         enabled: false,
         scope: folderScope,
-        counts: { totalFiles: 0, presentFiles: 0, missingFiles: 0, matched: 0, unmatched: 0, failed: 0, pending: 0, processed: 0, pendingRetry: 0 },
+        counts: { totalFiles: 0, presentFiles: 0, missingFiles: 0, matched: 0, unmatched: 0, failed: 0, pending: 0, processed: 0, pendingRetry: 0, retrying: 0 },
       })
     })
     host.querySelector<HTMLButtonElement>('[data-ml-clear-btn]')!.click()
@@ -695,7 +709,7 @@ describe('mediaLibrary UI components', () => {
       enabled: true,
       totalKnown: true,
       scope: folderScope,
-      counts: { totalFiles: 2, presentFiles: 2, missingFiles: 0, matched: 2, unmatched: 0, failed: 0, pending: 0, processed: 2, pendingRetry: 0 },
+      counts: { totalFiles: 2, presentFiles: 2, missingFiles: 0, matched: 2, unmatched: 0, failed: 0, pending: 0, processed: 2, pendingRetry: 0, retrying: 0 },
       lastSyncAt: Date.now(),
     })
     store.openPanel('scope')
@@ -707,7 +721,7 @@ describe('mediaLibrary UI components', () => {
     store.snapshot = makeSnapshot({
       enabled: false,
       scope: folderScope,
-      counts: { totalFiles: 0, presentFiles: 0, missingFiles: 0, matched: 0, unmatched: 0, failed: 0, pending: 0, processed: 0, pendingRetry: 0 },
+      counts: { totalFiles: 0, presentFiles: 0, missingFiles: 0, matched: 0, unmatched: 0, failed: 0, pending: 0, processed: 0, pendingRetry: 0, retrying: 0 },
     })
     await nextTick()
     expect(host.querySelector<HTMLInputElement>('[data-ml-scope-choice] input[value="folders"]')!.checked).toBe(true)
@@ -721,7 +735,7 @@ describe('mediaLibrary UI components', () => {
     store.snapshot = makeSnapshot({
       enabled: true,
       totalKnown: true,
-      counts: { totalFiles: 2, presentFiles: 2, missingFiles: 0, matched: 2, unmatched: 0, failed: 0, pending: 0, processed: 2, pendingRetry: 0 },
+      counts: { totalFiles: 2, presentFiles: 2, missingFiles: 0, matched: 2, unmatched: 0, failed: 0, pending: 0, processed: 2, pendingRetry: 0, retrying: 0 },
       lastSyncAt: Date.now(),
     })
     store.openPanel('scope')
@@ -746,7 +760,7 @@ describe('mediaLibrary UI components', () => {
     mockState.auditResult = {
       rows: [makeAuditRow('1', { fileUid: createFileUid(firstSource, '1') })],
       total: 1,
-      counts: { totalFiles: 1, presentFiles: 1, missingFiles: 0, matched: 1, unmatched: 0, failed: 0, pending: 0, processed: 1, pendingRetry: 0 },
+      counts: { totalFiles: 1, presentFiles: 1, missingFiles: 0, matched: 1, unmatched: 0, failed: 0, pending: 0, processed: 1, pendingRetry: 0, retrying: 0 },
     }
     store.snapshot = makeSnapshot({
       uid: '100000001',
@@ -766,7 +780,7 @@ describe('mediaLibrary UI components', () => {
         fileName: '新账号.mkv',
       })],
       total: 1,
-      counts: { totalFiles: 1, presentFiles: 1, missingFiles: 0, matched: 1, unmatched: 0, failed: 0, pending: 0, processed: 1, pendingRetry: 0 },
+      counts: { totalFiles: 1, presentFiles: 1, missingFiles: 0, matched: 1, unmatched: 0, failed: 0, pending: 0, processed: 1, pendingRetry: 0, retrying: 0 },
     }
     store.snapshot = makeSnapshot({
       uid: '200000002',
@@ -812,7 +826,7 @@ describe('mediaLibrary UI components', () => {
     store.snapshot = makeSnapshot({
       enabled: true,
       totalKnown: true,
-      counts: { totalFiles: 2, presentFiles: 2, missingFiles: 0, matched: 2, unmatched: 0, failed: 0, pending: 0, processed: 2, pendingRetry: 0 },
+      counts: { totalFiles: 2, presentFiles: 2, missingFiles: 0, matched: 2, unmatched: 0, failed: 0, pending: 0, processed: 2, pendingRetry: 0, retrying: 0 },
       lastSyncAt: Date.now(),
     })
     store.openPanel('scope')
@@ -839,7 +853,7 @@ describe('mediaLibrary UI components', () => {
       indexPhase: 'scanning_full',
       syncing: true,
       totalKnown: true,
-      counts: { totalFiles: 5, presentFiles: 5, missingFiles: 0, matched: 5, unmatched: 0, failed: 0, pending: 0, processed: 5, pendingRetry: 0 },
+      counts: { totalFiles: 5, presentFiles: 5, missingFiles: 0, matched: 5, unmatched: 0, failed: 0, pending: 0, processed: 5, pendingRetry: 0, retrying: 0 },
       scanProgress: { discoveredVideos: 5, totalHintVideos: 5 },
     })
     store.openPanel('home')
@@ -862,7 +876,7 @@ describe('mediaLibrary UI components', () => {
       syncing: true,
       totalKnown: true,
       progressTotal: 15765,
-      counts: { totalFiles: 15765, presentFiles: 15765, missingFiles: 0, matched: 2813, unmatched: 0, failed: 0, pending: 12952, processed: 2813, pendingRetry: 0 },
+      counts: { totalFiles: 15765, presentFiles: 15765, missingFiles: 0, matched: 2813, unmatched: 0, failed: 0, pending: 12952, processed: 2813, pendingRetry: 0, retrying: 0 },
     })
     await nextTick()
     expect(home.textContent).toContain('正在匹配海报与简介')
@@ -909,7 +923,7 @@ describe('mediaLibrary UI components', () => {
       syncing: true,
       totalKnown: true,
       progressTotal: 100,
-      counts: { totalFiles: 100, presentFiles: 100, missingFiles: 0, matched: 10, unmatched: 0, failed: 0, pending: 90, processed: 10, pendingRetry: 0 },
+      counts: { totalFiles: 100, presentFiles: 100, missingFiles: 0, matched: 10, unmatched: 0, failed: 0, pending: 90, processed: 10, pendingRetry: 0, retrying: 0 },
     })
     await nextTick()
     const pauseBtn = host.querySelector<HTMLButtonElement>('[data-ml-pause-btn]')!
@@ -930,7 +944,7 @@ describe('mediaLibrary UI components', () => {
       enabled: true,
       backgroundPaused: true,
       totalKnown: true,
-      counts: { totalFiles: 10, presentFiles: 10, missingFiles: 0, matched: 5, unmatched: 0, failed: 0, pending: 5, processed: 5, pendingRetry: 0 },
+      counts: { totalFiles: 10, presentFiles: 10, missingFiles: 0, matched: 5, unmatched: 0, failed: 0, pending: 5, processed: 5, pendingRetry: 0, retrying: 0 },
       error: { kind: 'network', message: '网盘请求被拦截 (405)' },
       lastSyncAt: Date.now(),
     })
@@ -941,5 +955,60 @@ describe('mediaLibrary UI components', () => {
     await vi.waitFor(() => expect(mockState.triggerIncrementalSync).toHaveBeenCalledTimes(1))
     expect(mockState.triggerIncrementalSync).toHaveBeenCalledWith({ reason: 'manual' })
     expect(mockState.resumeBackground).not.toHaveBeenCalled()
+  })
+
+  it('shows waiting-for-auto-retry count on home and converges to fully ready when retrying clears', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts: { totalFiles: 5, presentFiles: 5, missingFiles: 0, matched: 3, unmatched: 0, failed: 2, pending: 0, processed: 5, pendingRetry: 0, retrying: 2 },
+      lastSyncAt: Date.now(),
+    })
+    store.openPanel('home')
+    await nextTick()
+
+    const retryingView = host.querySelector('[data-ml-view="retrying"]')
+    expect(retryingView).toBeTruthy()
+    expect(retryingView?.textContent).toContain('2 项等待自动重试')
+    expect(retryingView?.textContent).toContain('到期后会自动重试，匹配记录会继续更新')
+    expect(retryingView?.textContent).not.toContain('影库已就绪')
+    const retryingSummary = host.querySelector('[data-ml-retrying-summary]')?.textContent ?? ''
+    expect(retryingSummary).toContain('共 5 个视频')
+    expect(retryingSummary).toContain('已处理 5 个')
+    expect(retryingSummary).toContain('失败 2 个')
+    expect(retryingSummary).toContain('2 项等待自动重试')
+    expect(host.querySelector('[data-ml-progress-count]')).toBeNull()
+
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts: { totalFiles: 5, presentFiles: 5, missingFiles: 0, matched: 3, unmatched: 0, failed: 2, pending: 0, processed: 5, pendingRetry: 0, retrying: 0 },
+      lastSyncAt: Date.now(),
+    })
+    await nextTick()
+    const readyView = host.querySelector('[data-ml-view="ready"]')
+    expect(readyView).toBeTruthy()
+    expect(readyView?.textContent).toContain('影库已就绪')
+    expect(readyView?.textContent).not.toContain('等待自动重试')
+    const readySummary = host.querySelector('[data-ml-ready-summary]')?.textContent ?? ''
+    expect(readySummary).toContain('共 5 个视频')
+    expect(readySummary).toContain('已处理 5 个')
+    expect(readySummary).toContain('失败 2 个')
+
+    /** 摘要的「已处理」必须以 processed 为准，不能把 presentFiles 当作已处理数量 */
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts: { totalFiles: 5, presentFiles: 5, missingFiles: 0, matched: 2, unmatched: 0, failed: 0, pending: 0, processed: 3, pendingRetry: 0, retrying: 0 },
+      lastSyncAt: Date.now(),
+    })
+    await nextTick()
+    const driftedSummary = host.querySelector('[data-ml-ready-summary]')?.textContent ?? ''
+    expect(driftedSummary).toContain('共 5 个视频')
+    expect(driftedSummary).toContain('已处理 3 个')
+    expect(driftedSummary).not.toContain('已处理 5 个')
   })
 })
