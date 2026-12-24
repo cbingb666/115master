@@ -44,7 +44,7 @@ export interface IdbFileIndexStoreOptions {
   now?: () => number
 }
 
-const DB_VERSION = 1
+const DB_VERSION = 2
 const DEFAULT_DB_PREFIX = '115master_file_index'
 
 const STORE_META = 'meta'
@@ -55,6 +55,7 @@ const STORE_CHANGE_LOG = 'change_log'
 const META_INCARNATION_KEY = 'storeIncarnation'
 const INDEX_SOURCE_ID = 'sourceId'
 const INDEX_SOURCE_PARENT = 'source_parent'
+const INDEX_SOURCE_PARENT_KIND = 'source_parent_kind'
 const INDEX_SOURCE_KIND = 'source_kind'
 const INDEX_SOURCE_KIND_UID = 'source_kind_uid'
 
@@ -201,18 +202,28 @@ export class IdbFileIndexStore implements FileIndexStore {
     const db = await this.getDb()
     const keyRange = this.requireKeyRange()
     const tx = db.transaction([STORE_ENTRIES], 'readonly')
-    const index = tx.objectStore(STORE_ENTRIES).index(INDEX_SOURCE_PARENT)
-    const rows = await requestToPromise(
-      index.getAll(keyRange.only([target.sourceId, toParentKey(target.parentNativeId)])) as IDBRequest<IdbEntryRow[]>,
-      `Failed to list siblings for source "${target.sourceId}" from IndexedDB.`,
-    )
-    const kindSet = kinds && kinds.length > 0 ? new Set(kinds) : undefined
-    const result: IndexedEntry[] = []
-    for (const row of rows) {
-      if (kindSet && !kindSet.has(row.kind))
-        continue
-      result.push(fromIdbEntryRow(row))
+    const store = tx.objectStore(STORE_ENTRIES)
+    const parentKey = toParentKey(target.parentNativeId)
+    const kindSet = kinds && kinds.length > 0 ? [...new Set(kinds)] : undefined
+    let rows: IdbEntryRow[]
+    if (kindSet) {
+      const index = store.index(INDEX_SOURCE_PARENT_KIND)
+      const pages = await Promise.all(kindSet.map(kind =>
+        requestToPromise(
+          index.getAll(keyRange.only([target.sourceId, parentKey, kind])) as IDBRequest<IdbEntryRow[]>,
+          `Failed to list siblings for source "${target.sourceId}" from IndexedDB.`,
+        ),
+      ))
+      rows = pages.flat()
     }
+    else {
+      const index = store.index(INDEX_SOURCE_PARENT)
+      rows = await requestToPromise(
+        index.getAll(keyRange.only([target.sourceId, parentKey])) as IDBRequest<IdbEntryRow[]>,
+        `Failed to list siblings for source "${target.sourceId}" from IndexedDB.`,
+      )
+    }
+    const result = rows.map(fromIdbEntryRow)
     result.sort(compareUidAsc)
     return result
   }
@@ -733,15 +744,31 @@ export class IdbFileIndexStore implements FileIndexStore {
       const openReq = factory.open(this.dbName, DB_VERSION)
       openReq.onupgradeneeded = () => {
         const db = openReq.result
+        const upgradeTx = openReq.transaction
         if (!db.objectStoreNames.contains(STORE_META))
           db.createObjectStore(STORE_META, { keyPath: 'key' })
 
-        if (!db.objectStoreNames.contains(STORE_ENTRIES)) {
-          const entriesStore = db.createObjectStore(STORE_ENTRIES, { keyPath: 'uid' })
-          entriesStore.createIndex(INDEX_SOURCE_ID, 'sourceId', { unique: false })
-          entriesStore.createIndex(INDEX_SOURCE_PARENT, ['sourceId', 'parentKey'], { unique: false })
-          entriesStore.createIndex(INDEX_SOURCE_KIND, ['sourceId', 'kind'], { unique: false })
-          entriesStore.createIndex(INDEX_SOURCE_KIND_UID, ['sourceId', 'kind', 'uid'], { unique: true })
+        let entriesStore: IDBObjectStore | undefined
+        if (!db.objectStoreNames.contains(STORE_ENTRIES))
+          entriesStore = db.createObjectStore(STORE_ENTRIES, { keyPath: 'uid' })
+        else if (upgradeTx)
+          entriesStore = upgradeTx.objectStore(STORE_ENTRIES)
+        if (entriesStore) {
+          const ensureIndex = (name: string, keyPath: string | string[], unique = false) => {
+            if (entriesStore!.indexNames?.contains?.(name))
+              return
+            try {
+              entriesStore!.createIndex(name, keyPath, { unique })
+            }
+            catch {
+              // Index already exists from an earlier schema version.
+            }
+          }
+          ensureIndex(INDEX_SOURCE_ID, 'sourceId')
+          ensureIndex(INDEX_SOURCE_PARENT, ['sourceId', 'parentKey'])
+          ensureIndex(INDEX_SOURCE_PARENT_KIND, ['sourceId', 'parentKey', 'kind'])
+          ensureIndex(INDEX_SOURCE_KIND, ['sourceId', 'kind'])
+          ensureIndex(INDEX_SOURCE_KIND_UID, ['sourceId', 'kind', 'uid'], true)
         }
 
         if (!db.objectStoreNames.contains(STORE_SCOPES)) {

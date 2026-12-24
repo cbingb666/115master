@@ -303,6 +303,37 @@ export function computeCountsFromBindings(bindings: Iterable<MediaBinding>, sour
   }
 }
 
+export function buildAuditRow(
+  binding: MediaBinding,
+  record: MediaRecordRow | undefined,
+  override?: ManualOverride,
+): AuditRow {
+  return {
+    fileUid: binding.fileUid,
+    sourceId: binding.sourceId,
+    parentNativeId: binding.fileSnapshot.parentNativeId,
+    fileName: binding.fileSnapshot.name,
+    ...(binding.fileSnapshot.path !== undefined ? { path: binding.fileSnapshot.path } : {}),
+    presence: binding.presence,
+    parsedIdentity: binding.parsedIdentity,
+    status: binding.status,
+    ...(record?.title ? { matchedTitle: record.title } : {}),
+    ...(record?.year !== undefined ? { matchedYear: record.year } : {}),
+    ...(binding.matchedSource ? { matchedSource: binding.matchedSource } : {}),
+    ...(record?.ids ? { ids: record.ids } : {}),
+    ...(binding.elapsedMs !== undefined ? { elapsedMs: binding.elapsedMs } : {}),
+    ...(binding.failureReason ? { failureReason: binding.failureReason } : {}),
+    ...(binding.scrapedAtMs !== undefined ? { scrapedAtMs: binding.scrapedAtMs } : {}),
+    ...(binding.mediaKey ? { mediaKey: binding.mediaKey } : {}),
+    ...(binding.edition ? { edition: binding.edition } : {}),
+    ...(binding.partIndex !== undefined ? { partIndex: binding.partIndex } : {}),
+    ...(binding.contentChangedWarning ? { contentChangedWarning: true } : {}),
+    ...(override ? { overrideMode: override.mode } : {}),
+    retryCount: binding.retryCount,
+    ...(binding.retryNotBeforeMs !== undefined ? { retryNotBeforeMs: binding.retryNotBeforeMs } : {}),
+  }
+}
+
 export function buildAuditRowsAndFilter(
   bindings: Iterable<MediaBinding>,
   recordLookup: (mediaKey: MediaBinding['mediaKey']) => MediaRecordRow | undefined,
@@ -343,30 +374,7 @@ export function buildAuditRowsAndFilter(
         continue
     }
 
-    filtered.push({
-      fileUid: binding.fileUid,
-      sourceId: binding.sourceId,
-      parentNativeId: binding.fileSnapshot.parentNativeId,
-      fileName: binding.fileSnapshot.name,
-      ...(binding.fileSnapshot.path !== undefined ? { path: binding.fileSnapshot.path } : {}),
-      presence: binding.presence,
-      parsedIdentity: binding.parsedIdentity,
-      status: binding.status,
-      ...(record?.title ? { matchedTitle: record.title } : {}),
-      ...(record?.year !== undefined ? { matchedYear: record.year } : {}),
-      ...(binding.matchedSource ? { matchedSource: binding.matchedSource } : {}),
-      ...(record?.ids ? { ids: record.ids } : {}),
-      ...(binding.elapsedMs !== undefined ? { elapsedMs: binding.elapsedMs } : {}),
-      ...(binding.failureReason ? { failureReason: binding.failureReason } : {}),
-      ...(binding.scrapedAtMs !== undefined ? { scrapedAtMs: binding.scrapedAtMs } : {}),
-      ...(binding.mediaKey ? { mediaKey: binding.mediaKey } : {}),
-      ...(binding.edition ? { edition: binding.edition } : {}),
-      ...(binding.partIndex !== undefined ? { partIndex: binding.partIndex } : {}),
-      ...(binding.contentChangedWarning ? { contentChangedWarning: true } : {}),
-      ...(override ? { overrideMode: override.mode } : {}),
-      retryCount: binding.retryCount,
-      ...(binding.retryNotBeforeMs !== undefined ? { retryNotBeforeMs: binding.retryNotBeforeMs } : {}),
-    })
+    filtered.push(buildAuditRow(binding, record, override))
   }
 
   filtered.sort((a, b) => (b.scrapedAtMs ?? 0) - (a.scrapedAtMs ?? 0) || a.fileName.localeCompare(b.fileName))

@@ -48,6 +48,8 @@ import { normalizeLibraryScope } from './types'
 export type MediaLibraryPanelView = 'home' | 'scope' | 'pick' | 'results'
 
 const OPEN_SYNC_MIN_INTERVAL_MS = 2 * 60 * 1000
+const RECENT_MATCHED_REFRESH_DELAY_MS = 120
+const RECORD_EVENT_FLUSH_DELAY_MS = 120
 const SCOPE_STORAGE_PREFIX = '115Master_media_library_scope_'
 const ENABLED_HINT_STORAGE_PREFIX = '115Master_media_library_enabled_'
 
@@ -171,6 +173,8 @@ interface AccountRuntime {
   wasLeader: boolean
   initialOpenSyncTriggered: boolean
   broadcastRefreshTimer?: ReturnType<typeof setTimeout>
+  recordFlushTimer?: ReturnType<typeof setTimeout>
+  pendingRecordEvents?: Array<{ fileUid?: FileUid, mediaKey?: string, fid?: string }>
   pendingBroadcastCleared: boolean
   pendingBroadcastPolicy: boolean
   activeSyncController?: AbortController
@@ -239,30 +243,41 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     }
   }
 
+  function shouldRefreshRecentMatched(): boolean {
+    return snapshot.value.enabled
+      && snapshot.value.counts.matched > 0
+      && panelOpen.value
+      && panelView.value === 'home'
+  }
+
   function publishSnapshot(active: AccountRuntime, base?: MediaLibrarySnapshot) {
     if (runtime !== active)
       return
     const next = composeSnapshot(base ?? active.libraryEngine.getSnapshot(), active)
     snapshot.value = next
-    if (next.enabled && next.counts.matched > 0)
-      scheduleRecentMatchedRefresh()
-    else if (!next.counts.matched)
+    if (next.enabled && next.counts.matched > 0) {
+      /** 最近匹配仅在「首页」可见时按需加载，后台刮削不再驱动隐藏区域反复读库 */
+      if (panelOpen.value && panelView.value === 'home')
+        scheduleRecentMatchedRefresh()
+    }
+    else if (!next.counts.matched) {
       recentMatched.value = []
+    }
   }
 
   function scheduleRecentMatchedRefresh() {
-    if (recentRefreshTimer !== undefined)
+    if (recentRefreshTimer !== undefined || !shouldRefreshRecentMatched())
       return
     recentRefreshTimer = setTimeout(() => {
       recentRefreshTimer = undefined
-      if (!runtime)
+      if (!runtime || !shouldRefreshRecentMatched())
         return
       const active = runtime
       void active.libraryEngine.getRecentMatched(3, active.sourceId).then((items) => {
-        if (runtime === active)
+        if (runtime === active && shouldRefreshRecentMatched())
           recentMatched.value = items
       }).catch(() => {})
-    }, 120)
+    }, RECENT_MATCHED_REFRESH_DELAY_MS)
   }
 
   function abortActiveSync(active: AccountRuntime) {
@@ -285,6 +300,11 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       clearTimeout(prev.broadcastRefreshTimer)
       prev.broadcastRefreshTimer = undefined
     }
+    if (prev.recordFlushTimer !== undefined) {
+      clearTimeout(prev.recordFlushTimer)
+      prev.recordFlushTimer = undefined
+    }
+    prev.pendingRecordEvents = undefined
     abortActiveSync(prev)
     prev.unsubscribeSnapshot?.()
     prev.unsubscribeRecord?.()
@@ -511,14 +531,34 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         return
       const fid = event.fileUid ? parseFileUid(event.fileUid).nativeId : undefined
       lastUpdatedFid.value = fid
-      recordRevision.value += 1
-      for (const listener of externalRecordListeners)
-        listener({ fid, fileUid: event.fileUid, mediaKey: event.mediaKey })
-      nextRuntime.coordinator.broadcast({
-        type: 'record-updated',
+      nextRuntime.pendingRecordEvents ??= []
+      nextRuntime.pendingRecordEvents.push({
         ...(event.fileUid ? { fileUid: event.fileUid } : {}),
         ...(event.mediaKey ? { mediaKey: event.mediaKey } : {}),
+        ...(fid !== undefined ? { fid } : {}),
       })
+      /** 合并同一批次内的连续刮削完成事件为一次响应式版本推进，同时保留每条事件给订阅方 */
+      if (nextRuntime.recordFlushTimer !== undefined)
+        return
+      nextRuntime.recordFlushTimer = setTimeout(() => {
+        nextRuntime.recordFlushTimer = undefined
+        if (runtime !== nextRuntime)
+          return
+        const pendingEvents = nextRuntime.pendingRecordEvents ?? []
+        nextRuntime.pendingRecordEvents = undefined
+        if (!pendingEvents.length)
+          return
+        recordRevision.value += 1
+        for (const pending of pendingEvents) {
+          for (const listener of externalRecordListeners)
+            listener(pending)
+          nextRuntime.coordinator.broadcast({
+            type: 'record-updated',
+            ...(pending.fileUid ? { fileUid: pending.fileUid } : {}),
+            ...(pending.mediaKey ? { mediaKey: pending.mediaKey } : {}),
+          })
+        }
+      }, RECORD_EVENT_FLUSH_DELAY_MS)
     })
 
     function scheduleFollowerBroadcastRefresh(active: AccountRuntime) {
@@ -550,9 +590,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
             active.totalKnown = true
           }
           publishSnapshot(active, snap)
-          if (snap.enabled && !cleared)
-            recentMatched.value = await active.libraryEngine.getRecentMatched(3, active.sourceId)
-          else if (!snap.enabled || cleared)
+          if (!snap.enabled || cleared)
             recentMatched.value = []
         })().catch(() => {})
       }, 120)
@@ -600,7 +638,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       publishSnapshot(nextRuntime, initial)
       resolveReady()
       if (initial.enabled) {
-        recentMatched.value = await libraryEngine.getRecentMatched(3, sourceId)
         // 仅 leader 标签页在挂载时执行增量同步，避免非 leader 标签页提前调用网盘校验接口
         if (initial.isLeader && !nextRuntime.initialOpenSyncTriggered) {
           nextRuntime.initialOpenSyncTriggered = true
@@ -675,15 +712,23 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       returnFocusTarget.value = trigger
     panelView.value = view
     panelOpen.value = true
+    if (view === 'home' && snapshot.value.enabled && snapshot.value.counts.matched > 0)
+      scheduleRecentMatchedRefresh()
   }
 
   function closePanel() {
     panelOpen.value = false
     panelView.value = 'home'
+    if (recentRefreshTimer !== undefined) {
+      clearTimeout(recentRefreshTimer)
+      recentRefreshTimer = undefined
+    }
   }
 
   function setPanelView(view: MediaLibraryPanelView) {
     panelView.value = view
+    if (view === 'home' && panelOpen.value && snapshot.value.enabled && snapshot.value.counts.matched > 0)
+      scheduleRecentMatchedRefresh()
   }
 
   async function enable(scope?: LibraryScope) {
