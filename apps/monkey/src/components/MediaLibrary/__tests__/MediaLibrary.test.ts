@@ -921,4 +921,25 @@ describe('mediaLibrary UI components', () => {
     enablePending.resolve()
     await vi.waitFor(() => expect(mockState.pauseBackground).toHaveBeenCalledTimes(1))
   })
+
+  it('retries a paused error with incremental sync instead of forcing a full scan', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      backgroundPaused: true,
+      totalKnown: true,
+      counts: { totalFiles: 10, presentFiles: 10, missingFiles: 0, matched: 5, unmatched: 0, failed: 0, pending: 5, processed: 5, pendingRetry: 0 },
+      error: { kind: 'network', message: '网盘请求被拦截 (405)' },
+      lastSyncAt: Date.now(),
+    })
+    store.openPanel('home')
+    await nextTick()
+
+    host.querySelector<HTMLButtonElement>('[data-ml-retry-btn]')!.click()
+    await vi.waitFor(() => expect(mockState.triggerIncrementalSync).toHaveBeenCalledTimes(1))
+    expect(mockState.triggerIncrementalSync).toHaveBeenCalledWith({ reason: 'manual' })
+    expect(mockState.resumeBackground).not.toHaveBeenCalled()
+  })
 })

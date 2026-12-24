@@ -174,6 +174,8 @@ interface AccountRuntime {
   pendingBroadcastCleared: boolean
   pendingBroadcastPolicy: boolean
   remoteSyncing: boolean
+  /** 远端标签页已明确广播 totalKnown=false（如扫描/改范围），在重新确认前不得用旧计数恢复 */
+  remoteTotalKnownInvalidated: boolean
   activeSyncController?: AbortController
   unsubscribeSnapshot?: () => void
   unsubscribeRecord?: () => void
@@ -253,6 +255,19 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       ...(lastSyncAtMs !== undefined ? { lastSyncAtMs, lastSyncAt: lastSyncAtMs } : {}),
       ...(error ? { error } : {}),
     }
+  }
+
+  function restoreKnownStateFromExisting(
+    active: AccountRuntime,
+    counts: Pick<MediaLibrarySnapshot['counts'], 'totalFiles' | 'presentFiles'>,
+  ) {
+    if (active.indexPhase === 'scanning_full' || active.remoteTotalKnownInvalidated)
+      return
+    if (counts.totalFiles <= 0)
+      return
+    active.totalKnown = true
+    if (active.progressTotal === undefined && counts.presentFiles > 0)
+      active.progressTotal = counts.presentFiles
   }
 
   function shouldRefreshRecentMatched(): boolean {
@@ -567,6 +582,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       pendingBroadcastCleared: false,
       pendingBroadcastPolicy: false,
       remoteSyncing: false,
+      remoteTotalKnownInvalidated: false,
     }
     runtime = nextRuntime
     notifyAccountWaiters()
@@ -672,12 +688,15 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
             active.scanTotalHintVideos = undefined
             recentMatched.value = []
           }
-          else if (active.totalKnown) {
-            if (active.progressTotal === undefined && snap.counts.presentFiles > 0)
-              active.progressTotal = snap.counts.presentFiles
-          }
           else {
-            active.progressTotal = undefined
+            restoreKnownStateFromExisting(active, snap.counts)
+            if (active.totalKnown) {
+              if (active.progressTotal === undefined && snap.counts.presentFiles > 0)
+                active.progressTotal = snap.counts.presentFiles
+            }
+            else {
+              active.progressTotal = undefined
+            }
           }
           publishSnapshot(active, snap)
           if (!snap.enabled || wasCleared)
@@ -725,6 +744,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         nextRuntime.hostError = undefined
         nextRuntime.indexPhase = 'idle'
         nextRuntime.remoteSyncing = false
+        nextRuntime.remoteTotalKnownInvalidated = false
         nextRuntime.pendingBroadcastCleared = true
         invalidateRecentMatchedRefresh()
         recentMatched.value = []
@@ -738,8 +758,14 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
           nextRuntime.remoteSyncing = message.syncing
         if (typeof message.totalKnown === 'boolean') {
           nextRuntime.totalKnown = message.totalKnown
-          if (!message.totalKnown)
+          if (message.totalKnown) {
+            nextRuntime.remoteTotalKnownInvalidated = false
+          }
+          else {
             nextRuntime.progressTotal = undefined
+            if (message.syncing === true)
+              nextRuntime.remoteTotalKnownInvalidated = true
+          }
         }
       }
       scheduleFollowerBroadcastRefresh(nextRuntime)
@@ -761,6 +787,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         return
       writeStoredEnabledHint(uid, initial.enabled)
       nextRuntime.wasLeader = initial.isLeader
+      restoreKnownStateFromExisting(nextRuntime, initial.counts)
       publishSnapshot(nextRuntime, initial)
       resolveReady()
       if (initial.enabled) {
@@ -935,8 +962,9 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       return
     publishSnapshot(active)
     active.coordinator.broadcast({ type: 'state-changed' })
-    if (engineHadError || active.indexPhase === 'error' || !active.totalKnown)
-      await runIndexSync(active, { mode: 'full' })
+    const syncInFlight = active.indexPhase === 'scanning_full' || active.indexPhase === 'syncing_incremental'
+    if (!syncInFlight && (engineHadError || active.indexPhase === 'error' || !active.totalKnown))
+      await runIndexSync(active, { mode: 'delta' })
   }
 
   async function triggerIncrementalSync(options?: { force?: boolean, reason?: 'open' | 'idle' | 'manual' }) {

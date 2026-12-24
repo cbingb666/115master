@@ -230,7 +230,7 @@ export const MediaLibraryPanel = defineComponent({
       actionPending.value = true
       try {
         if (mediaLibrary.snapshot.backgroundPaused)
-          await mediaLibrary.triggerIncrementalSync({ force: true, reason: 'manual' })
+          await mediaLibrary.triggerIncrementalSync({ reason: 'manual' })
         else
           await mediaLibrary.resumeBackground()
       }
