@@ -1,6 +1,6 @@
 import type { ChangeBatch, FileIndexReader, FileSourcePort, LeaderGuardPort, SourceEntryInput, SourceId } from '@115master/file-index'
 import type { MovieSourceResult, ScrapeInput, ScrapeOutcome, ScrapePolicy, ScraperEngine } from '@115master/movie-source'
-import type { FileCapabilitiesPort, LibraryClockPort, MediaLibraryStore } from './types.ts'
+import type { FileCapabilitiesPort, LibraryClockPort, LibraryCounts, MediaLibraryStore } from './types.ts'
 import { createFileIndexEngine, createFileUid, createMemoryFileIndexStore, createSourceId } from '@115master/file-index'
 import { createDefaultCategorySourceOrders, createScraperEngine, decodeNfoDocument, DEFAULT_KEY_FREE_MOVIE_SOURCES, parseNfo } from '@115master/movie-source'
 import { JSDOM } from 'jsdom'
@@ -2579,5 +2579,62 @@ describe('@115master/media-library v2 engine & scheduler', () => {
 
     library.dispose()
     expect(clock.activeTimers()).toBe(0)
+  })
+
+  it('serializes snapshot reads so an older counts read cannot overwrite a newer update', async () => {
+    const srcId = createSourceId('local', 'snapshot-order')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock()
+    const { source } = createMutableSource(srcId, [])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    const scraper = createStubScraper(async () => ({ status: 'unmatched', elapsedMs: 0 }))
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(),
+      clock,
+      autoSyncOnChanges: false,
+    })
+    await library.init()
+
+    const empty = await libStore.getCounts()
+    const oldCounts: LibraryCounts = { ...empty, totalFiles: 7, presentFiles: 7, matched: 7, processed: 7 }
+    const newCounts: LibraryCounts = { ...empty, totalFiles: 9, presentFiles: 9, matched: 9, processed: 9 }
+    let resolveFirst!: (counts: LibraryCounts) => void
+    let countCalls = 0
+    const getCountsSpy = vi.spyOn(libStore, 'getCounts').mockImplementation(() => {
+      countCalls += 1
+      if (countCalls === 1) {
+        return new Promise<LibraryCounts>((resolve) => {
+          resolveFirst = resolve
+        })
+      }
+      return Promise.resolve(newCounts)
+    })
+    try {
+      const first = library.updateSourcePolicy(makePolicy(2))
+      for (let i = 0; i < 10; i += 1) {
+        await Promise.resolve()
+        if (countCalls > 0)
+          break
+      }
+      expect(countCalls).toBe(1)
+
+      const second = library.updateSourcePolicy(makePolicy(3))
+      for (let i = 0; i < 10; i += 1)
+        await Promise.resolve()
+
+      resolveFirst(oldCounts)
+      await Promise.all([first, second])
+
+      expect(library.getSnapshot().counts.totalFiles).toBe(9)
+      expect(library.getSnapshot().counts.matched).toBe(9)
+    }
+    finally {
+      getCountsSpy.mockRestore()
+      library.dispose()
+    }
   })
 })

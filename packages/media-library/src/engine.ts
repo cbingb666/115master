@@ -125,6 +125,8 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
   let errorInfo: { message: string } | undefined
   let progressRefreshInFlight = false
   let progressRefreshQueued = false
+  let snapshotRefreshInFlight: Promise<MediaLibrarySnapshot> | undefined
+  let snapshotRefreshQueued: Promise<MediaLibrarySnapshot> | undefined
 
   const lifecycleController = new AbortController()
   let releaseLeader: (() => void) | undefined
@@ -194,10 +196,12 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     })
   }
 
-  async function refreshSnapshot(): Promise<MediaLibrarySnapshot> {
+  async function readSnapshot(): Promise<MediaLibrarySnapshot> {
     if (disposed)
       return cachedSnapshot
     const counts = await store.getCounts()
+    if (disposed)
+      return cachedSnapshot
     const syncing = activeSyncCount > 0
     const next: MediaLibrarySnapshot = {
       enabled: settings.enabled,
@@ -214,6 +218,29 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     }
     emitSnapshot(next)
     return next
+  }
+
+  /** 串行化计数读取与快照发布：旧读请求晚返回时只用于已完成的那一轮，绝不覆盖更晚一轮的快照 */
+  function refreshSnapshot(): Promise<MediaLibrarySnapshot> {
+    if (disposed)
+      return Promise.resolve(cachedSnapshot)
+    if (!snapshotRefreshInFlight) {
+      const run = readSnapshot().finally(() => {
+        if (snapshotRefreshInFlight === run)
+          snapshotRefreshInFlight = undefined
+      })
+      snapshotRefreshInFlight = run
+      return run
+    }
+    if (!snapshotRefreshQueued) {
+      const queued = snapshotRefreshInFlight.catch(() => {}).then(() => {
+        if (snapshotRefreshQueued === queued)
+          snapshotRefreshQueued = undefined
+        return refreshSnapshot()
+      })
+      snapshotRefreshQueued = queued
+    }
+    return snapshotRefreshQueued
   }
 
   function ensureIndexSubscription() {
@@ -1047,10 +1074,12 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
   async function resetDerivedState(resetOptions?: {
     keepManualOverrides?: boolean
     resyncSources?: readonly SourceId[]
+    resync?: boolean
   }): Promise<void> {
     if (disposed)
       return
     const keepManualOverrides = resetOptions?.keepManualOverrides ?? true
+    const shouldResync = resetOptions?.resync !== false
     resettingDerivedState = true
     scheduler.clearQueues()
 
@@ -1059,28 +1088,37 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       while (syncInFlightBySource.size > 0)
         await Promise.allSettled([...syncInFlightBySource.values()])
 
-      /** 收集需要零重扫重建绑定的来源列表 */
-      const sourcesToResync = new Set<SourceId>(knownSources)
-      if (resetOptions?.resyncSources) {
-        for (const s of resetOptions.resyncSources)
-          sourcesToResync.add(s)
+      let sourcesToResync: Set<SourceId> | undefined
+      if (shouldResync) {
+        /** 收集需要零重扫重建绑定的来源列表 */
+        sourcesToResync = new Set<SourceId>(knownSources)
+        if (resetOptions?.resyncSources) {
+          for (const s of resetOptions.resyncSources)
+            sourcesToResync.add(s)
+        }
+        if (store.listBindingSourceIds) {
+          for (const sourceId of await store.listBindingSourceIds())
+            sourcesToResync.add(sourceId)
+        }
+        else {
+          for (const b of await store.listAllBindings())
+            sourcesToResync.add(b.sourceId)
+        }
+        for (const o of await store.listAllOverrides())
+          sourcesToResync.add(o.sourceId)
       }
-      if (store.listBindingSourceIds) {
-        for (const sourceId of await store.listBindingSourceIds())
-          sourcesToResync.add(sourceId)
-      }
-      else {
-        for (const b of await store.listAllBindings())
-          sourcesToResync.add(b.sourceId)
-      }
-      for (const o of await store.listAllOverrides())
-        sourcesToResync.add(o.sourceId)
 
       await store.resetDerivedState({ keepManualOverrides })
       errorInfo = undefined
 
-      for (const sourceId of sourcesToResync)
-        await syncFromIndex(sourceId)
+      if (sourcesToResync) {
+        for (const sourceId of sourcesToResync)
+          await syncFromIndex(sourceId)
+      }
+      else {
+        totalKnown = false
+        lastSyncAtMs = undefined
+      }
 
       await refreshSnapshot()
     }

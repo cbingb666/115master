@@ -391,7 +391,11 @@ export function buildRecentMatchedFromBindings(
       continue
     candidates.push(binding)
   }
-  candidates.sort((a, b) => (b.scrapedAtMs ?? b.updatedAtMs) - (a.scrapedAtMs ?? a.updatedAtMs))
+  candidates.sort((a, b) =>
+    (b.scrapedAtMs ?? b.updatedAtMs) - (a.scrapedAtMs ?? a.updatedAtMs)
+    || a.fileSnapshot.name.localeCompare(b.fileSnapshot.name)
+    || a.fileUid.localeCompare(b.fileUid),
+  )
 
   const seenKeys = new Set<string>()
   const result: RecentMatchedItem[] = []

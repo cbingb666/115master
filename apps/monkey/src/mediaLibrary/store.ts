@@ -170,9 +170,12 @@ interface AccountRuntime {
   libraryEngine: MediaLibraryEngine
   coordinator: BrowserMediaLibraryCoordinator
   readyPromise: Promise<void>
+  markReady: () => void
   wasLeader: boolean
   initialOpenSyncTriggered: boolean
   broadcastRefreshTimer?: ReturnType<typeof setTimeout>
+  broadcastRefreshInFlight: boolean
+  broadcastRefreshPending: boolean
   recordFlushTimer?: ReturnType<typeof setTimeout>
   pendingRecordEvents?: Array<{ fileUid?: FileUid, mediaKey?: string, fid?: string }>
   pendingBroadcastCleared: boolean
@@ -203,6 +206,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
 
   let runtime: AccountRuntime | null = null
   let recentRefreshTimer: ReturnType<typeof setTimeout> | undefined
+  let recentMatchedSeq = 0
   const accountWaiters = new Set<() => void>()
   const externalRecordListeners = new Set<(event: { fid?: string, fileUid?: FileUid, mediaKey?: string }) => void>()
 
@@ -261,20 +265,30 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         scheduleRecentMatchedRefresh()
     }
     else if (!next.counts.matched) {
+      invalidateRecentMatchedRefresh()
       recentMatched.value = []
+    }
+  }
+
+  function invalidateRecentMatchedRefresh() {
+    recentMatchedSeq += 1
+    if (recentRefreshTimer !== undefined) {
+      clearTimeout(recentRefreshTimer)
+      recentRefreshTimer = undefined
     }
   }
 
   function scheduleRecentMatchedRefresh() {
     if (recentRefreshTimer !== undefined || !shouldRefreshRecentMatched())
       return
+    const seq = ++recentMatchedSeq
     recentRefreshTimer = setTimeout(() => {
       recentRefreshTimer = undefined
-      if (!runtime || !shouldRefreshRecentMatched())
+      if (!runtime || !shouldRefreshRecentMatched() || seq !== recentMatchedSeq)
         return
       const active = runtime
       void active.libraryEngine.getRecentMatched(3, active.sourceId).then((items) => {
-        if (runtime === active && shouldRefreshRecentMatched())
+        if (runtime === active && seq === recentMatchedSeq && shouldRefreshRecentMatched())
           recentMatched.value = items
       }).catch(() => {})
     }, RECENT_MATCHED_REFRESH_DELAY_MS)
@@ -288,18 +302,19 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   }
 
   function teardownRuntime() {
-    if (recentRefreshTimer !== undefined) {
-      clearTimeout(recentRefreshTimer)
-      recentRefreshTimer = undefined
-    }
+    invalidateRecentMatchedRefresh()
     if (!runtime)
       return
     const prev = runtime
     runtime = null
+    /** 退出或切换账号时立刻唤醒等待旧账号就绪的调用方，避免 readyPromise 永久挂起 */
+    prev.markReady()
     if (prev.broadcastRefreshTimer !== undefined) {
       clearTimeout(prev.broadcastRefreshTimer)
       prev.broadcastRefreshTimer = undefined
     }
+    prev.broadcastRefreshInFlight = false
+    prev.broadcastRefreshPending = false
     if (prev.recordFlushTimer !== undefined) {
       clearTimeout(prev.recordFlushTimer)
       prev.recordFlushTimer = undefined
@@ -317,6 +332,10 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     void prev.fileIndexStore.close()
     void prev.libraryStore.close()
     recentMatched.value = []
+    /** 账号切换后关闭面板并复位视图，避免旧账号的目录选择、范围草稿或审计列表泄漏到新账号 */
+    panelOpen.value = false
+    panelView.value = 'home'
+    returnFocusTarget.value = null
   }
 
   async function resolveSyncScopes(active: AccountRuntime, signal: AbortSignal): Promise<SyncScope[]> {
@@ -443,6 +462,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       }
       active.indexPhase = 'error'
       publishSnapshot(active)
+      active.coordinator.broadcast({ type: 'state-changed' })
     }
     finally {
       if (active.activeSyncController === controller)
@@ -506,8 +526,11 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       libraryEngine,
       coordinator,
       readyPromise,
+      markReady: () => resolveReady(),
       wasLeader: false,
       initialOpenSyncTriggered: false,
+      broadcastRefreshInFlight: false,
+      broadcastRefreshPending: false,
       pendingBroadcastCleared: false,
       pendingBroadcastPolicy: false,
     }
@@ -562,17 +585,40 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     })
 
     function scheduleFollowerBroadcastRefresh(active: AccountRuntime) {
+      if (runtime !== active)
+        return
+      if (active.broadcastRefreshInFlight) {
+        active.broadcastRefreshPending = true
+        return
+      }
       if (active.broadcastRefreshTimer !== undefined)
         return
       active.broadcastRefreshTimer = setTimeout(() => {
         active.broadcastRefreshTimer = undefined
-        if (runtime !== active)
-          return
-        const cleared = active.pendingBroadcastCleared
-        const policyUpdated = active.pendingBroadcastPolicy
-        active.pendingBroadcastCleared = false
-        active.pendingBroadcastPolicy = false
-        void (async () => {
+        void runFollowerBroadcastRefresh(active)
+      }, 120)
+    }
+
+    /** 单飞合并远端广播刷新：重叠消息排队到当前一轮结束后再读，避免旧 init 结果晚返回覆盖新快照 */
+    async function runFollowerBroadcastRefresh(active: AccountRuntime) {
+      if (runtime !== active || active.broadcastRefreshInFlight)
+        return
+      active.broadcastRefreshInFlight = true
+      let cleared = false
+      let policyUpdated = false
+      let keepRefreshing = true
+      try {
+        do {
+          keepRefreshing = false
+          active.broadcastRefreshPending = false
+          if (active.pendingBroadcastCleared) {
+            cleared = true
+            active.pendingBroadcastCleared = false
+          }
+          if (active.pendingBroadcastPolicy) {
+            policyUpdated = true
+            active.pendingBroadcastPolicy = false
+          }
           let snap = await active.libraryEngine.init()
           if (runtime !== active)
             return
@@ -580,9 +626,12 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
             await active.libraryEngine.updateSourcePolicy(buildCurrentPolicy())
             if (runtime !== active)
               return
+            policyUpdated = false
             snap = active.libraryEngine.getSnapshot()
           }
-          if (cleared) {
+          const wasCleared = cleared
+          cleared = false
+          if (wasCleared) {
             active.totalKnown = false
             recentMatched.value = []
           }
@@ -590,10 +639,22 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
             active.totalKnown = true
           }
           publishSnapshot(active, snap)
-          if (!snap.enabled || cleared)
+          if (!snap.enabled || wasCleared)
             recentMatched.value = []
-        })().catch(() => {})
-      }, 120)
+          keepRefreshing = active.broadcastRefreshPending && runtime === active
+        } while (keepRefreshing)
+      }
+      catch {
+        if (runtime === active) {
+          if (cleared)
+            active.pendingBroadcastCleared = true
+          if (policyUpdated)
+            active.pendingBroadcastPolicy = true
+        }
+      }
+      finally {
+        active.broadcastRefreshInFlight = false
+      }
     }
 
     nextRuntime.unsubscribeBroadcast = coordinator.subscribe((message) => {
@@ -620,7 +681,9 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         nextRuntime.hostError = undefined
         nextRuntime.indexPhase = 'idle'
         nextRuntime.pendingBroadcastCleared = true
+        invalidateRecentMatchedRefresh()
         recentMatched.value = []
+        recordRevision.value += 1
       }
       else if (message.type === 'policy-updated') {
         nextRuntime.pendingBroadcastPolicy = true
@@ -714,21 +777,22 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     panelOpen.value = true
     if (view === 'home' && snapshot.value.enabled && snapshot.value.counts.matched > 0)
       scheduleRecentMatchedRefresh()
+    else
+      invalidateRecentMatchedRefresh()
   }
 
   function closePanel() {
     panelOpen.value = false
     panelView.value = 'home'
-    if (recentRefreshTimer !== undefined) {
-      clearTimeout(recentRefreshTimer)
-      recentRefreshTimer = undefined
-    }
+    invalidateRecentMatchedRefresh()
   }
 
   function setPanelView(view: MediaLibraryPanelView) {
     panelView.value = view
     if (view === 'home' && panelOpen.value && snapshot.value.enabled && snapshot.value.counts.matched > 0)
       scheduleRecentMatchedRefresh()
+    else if (view !== 'home')
+      invalidateRecentMatchedRefresh()
   }
 
   async function enable(scope?: LibraryScope) {
@@ -740,6 +804,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       writeStoredScope(active.uid, active.scope)
     }
     await active.libraryEngine.enable()
+    if (runtime !== active)
+      return
     writeStoredEnabledHint(active.uid, true)
     publishSnapshot(active)
     // PR-3 约定：MediaLibraryEngine.enable() 不主动同步索引，由宿主驱动 FileIndexEngine 后再 syncFromIndex
@@ -754,6 +820,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     active.indexPhase = 'idle'
     active.hostError = undefined
     await active.libraryEngine.disable()
+    if (runtime !== active)
+      return
     writeStoredEnabledHint(active.uid, false)
     publishSnapshot(active)
     active.coordinator.broadcast({ type: 'state-changed' })
@@ -767,6 +835,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     writeStoredScope(active.uid, active.scope)
     active.totalKnown = false
     publishSnapshot(active)
+    /** 范围写入须立刻广播，让其他标签页同步范围，即使影库未开启或后续同步失败 */
+    active.coordinator.broadcast({ type: 'state-changed' })
     if (active.libraryEngine.getSnapshot().enabled)
       await runIndexSync(active, { mode: 'full', forcePrune: true })
   }
@@ -776,6 +846,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       return
     const active = runtime
     await active.libraryEngine.pauseBackground()
+    if (runtime !== active)
+      return
     publishSnapshot(active)
     active.coordinator.broadcast({ type: 'state-changed' })
   }
@@ -784,11 +856,14 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     if (!runtime)
       return
     const active = runtime
+    const engineHadError = Boolean(active.libraryEngine.getSnapshot().error)
     active.hostError = undefined
     await active.libraryEngine.resumeBackground()
+    if (runtime !== active)
+      return
     publishSnapshot(active)
     active.coordinator.broadcast({ type: 'state-changed' })
-    if (active.indexPhase === 'error' || !active.totalKnown)
+    if (engineHadError || active.indexPhase === 'error' || !active.totalKnown)
       await runIndexSync(active, { mode: 'full' })
   }
 
@@ -811,6 +886,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       raw.includes('::') ? (raw as FileUid) : createFileUid(active.sourceId, raw),
     )
     await active.libraryEngine.retryItems(uids)
+    if (runtime !== active)
+      return
     publishSnapshot(active)
   }
 
@@ -819,6 +896,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       return
     const active = runtime
     await active.libraryEngine.retryAllFailed()
+    if (runtime !== active)
+      return
     publishSnapshot(active)
   }
 
@@ -832,7 +911,12 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     const active = runtime
     abortActiveSync(active)
     await active.libraryEngine.disable()
-    await active.libraryStore.resetDerivedState({ keepManualOverrides: false })
+    if (runtime !== active)
+      return
+    /** 经引擎等待在途 syncFromIndex 收尾后再清空，避免旧同步在清空后回写绑定与游标 */
+    await active.libraryEngine.resetDerivedState({ keepManualOverrides: false, resync: false })
+    if (runtime !== active)
+      return
     active.scope = { mode: 'all', folders: [] }
     removeStoredScope(active.uid)
     writeStoredEnabledHint(active.uid, false)
@@ -840,9 +924,13 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     active.totalKnown = false
     active.lastSyncAtMs = undefined
     active.hostError = undefined
+    invalidateRecentMatchedRefresh()
     recentMatched.value = []
     const refreshed = await active.libraryEngine.init()
+    if (runtime !== active)
+      return
     publishSnapshot(active, refreshed)
+    recordRevision.value += 1
     active.coordinator.broadcast({ type: 'cleared' })
   }
 
@@ -877,7 +965,11 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         recursive: true,
         kinds: ['video', 'nfo'],
       }, { signal: controller.signal })
+      if (runtime !== active)
+        return 0
       await active.libraryEngine.syncFromIndex(active.sourceId, { signal: controller.signal })
+      if (runtime !== active)
+        return 0
       publishSnapshot(active)
       active.coordinator.broadcast({ type: 'state-changed' })
       return summary.added

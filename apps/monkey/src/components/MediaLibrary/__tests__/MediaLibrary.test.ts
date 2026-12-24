@@ -53,6 +53,16 @@ function makeAuditRow(nativeId: string, overrides: Partial<AuditRow> = {}): Audi
   }
 }
 
+function createDeferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
 function makeSnapshot(overrides: Partial<HostMediaLibrarySnapshot> = {}): HostMediaLibrarySnapshot {
   return {
     uid: '100000001',
@@ -593,5 +603,166 @@ describe('mediaLibrary UI components', () => {
     expect(store.panelOpen).toBe(true)
     expect(mockState.toastInfo).toHaveBeenCalledWith('无法确认文件所在目录')
     expect(mockState.toastInfo).toHaveBeenCalledWith('文件已不存在，无法定位')
+  })
+
+  it('ignores repeated pause and retry clicks while the action is pending', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    const buildingCounts = { totalFiles: 10, presentFiles: 10, missingFiles: 0, matched: 5, unmatched: 0, failed: 0, pending: 5, processed: 5, pendingRetry: 0 }
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts: buildingCounts,
+      lastSyncAt: Date.now(),
+    })
+    store.openPanel('home')
+    await nextTick()
+    const pause = createDeferred<void>()
+    mockState.pauseBackground.mockImplementationOnce(() => pause.promise)
+    const pauseBtn = host.querySelector<HTMLButtonElement>('[data-ml-pause-btn]')!
+    pauseBtn.click()
+    pauseBtn.click()
+    expect(mockState.pauseBackground).toHaveBeenCalledTimes(1)
+    await nextTick()
+    expect(pauseBtn.disabled).toBe(true)
+    pause.resolve()
+    await vi.waitFor(() => expect(pauseBtn.disabled).toBe(false))
+    pauseBtn.click()
+    await vi.waitFor(() => expect(mockState.pauseBackground).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(pauseBtn.disabled).toBe(false))
+
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts: buildingCounts,
+      error: { kind: 'network', message: '网络异常' },
+      lastSyncAt: Date.now(),
+    })
+    await nextTick()
+    const resume = createDeferred<void>()
+    mockState.resumeBackground.mockImplementationOnce(() => resume.promise)
+    const retryBtn = host.querySelector<HTMLButtonElement>('[data-ml-retry-btn]')!
+    retryBtn.click()
+    retryBtn.click()
+    expect(mockState.resumeBackground).toHaveBeenCalledTimes(1)
+    resume.resolve()
+    await vi.waitFor(() => expect(retryBtn.disabled).toBe(false))
+  })
+
+  it('ignores repeated clear clicks while clearing is pending', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts: { totalFiles: 2, presentFiles: 2, missingFiles: 0, matched: 2, unmatched: 0, failed: 0, pending: 0, processed: 2, pendingRetry: 0 },
+      lastSyncAt: Date.now(),
+    })
+    store.openPanel('scope')
+    await nextTick()
+    const clear = createDeferred<void>()
+    mockState.clearLibraryData.mockImplementationOnce(() => clear.promise)
+    const clearBtn = host.querySelector<HTMLButtonElement>('[data-ml-clear-btn]')!
+    clearBtn.click()
+    clearBtn.click()
+    expect(mockState.clearLibraryData).toHaveBeenCalledTimes(1)
+    await nextTick()
+    expect(clearBtn.disabled).toBe(true)
+    clear.resolve()
+    await vi.waitFor(() => expect(store.panelView).toBe('home'))
+  })
+
+  it('re-queries and replaces stale audit rows when the active account changes', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    const firstSource = createSourceId('115', '100000001')
+    mockState.auditResult = {
+      rows: [makeAuditRow('1', { fileUid: createFileUid(firstSource, '1') })],
+      total: 1,
+      counts: { totalFiles: 1, presentFiles: 1, missingFiles: 0, matched: 1, unmatched: 0, failed: 0, pending: 0, processed: 1, pendingRetry: 0 },
+    }
+    store.snapshot = makeSnapshot({
+      uid: '100000001',
+      enabled: true,
+      totalKnown: true,
+      counts: mockState.auditResult.counts,
+      lastSyncAt: Date.now(),
+    })
+    store.openPanel('results')
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-audit-row="1"]')).toBeTruthy())
+
+    const secondSource = createSourceId('115', '200000002')
+    mockState.auditResult = {
+      rows: [makeAuditRow('9', {
+        fileUid: createFileUid(secondSource, '9'),
+        sourceId: secondSource,
+        fileName: '新账号.mkv',
+      })],
+      total: 1,
+      counts: { totalFiles: 1, presentFiles: 1, missingFiles: 0, matched: 1, unmatched: 0, failed: 0, pending: 0, processed: 1, pendingRetry: 0 },
+    }
+    store.snapshot = makeSnapshot({
+      uid: '200000002',
+      enabled: true,
+      totalKnown: true,
+      counts: mockState.auditResult.counts,
+      lastSyncAt: Date.now(),
+    })
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-audit-row="9"]')).toBeTruthy())
+    expect(host.querySelector('[data-ml-audit-row="1"]')).toBeNull()
+    expect(mockState.queryAudit.mock.calls.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('clears previous tab rows while the newly selected filter query is pending', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts: mockState.auditResult.counts,
+      lastSyncAt: Date.now(),
+    })
+    store.openPanel('results')
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(3))
+
+    const filtered = createDeferred<AuditQueryResult>()
+    mockState.queryAudit.mockImplementationOnce(() => filtered.promise)
+    host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="failed"]')!.click()
+    await nextTick()
+    expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(0)
+
+    const failedRows = mockState.auditResult.rows.filter(row => row.status === 'failed')
+    filtered.resolve({ rows: failedRows, total: failedRows.length, counts: mockState.auditResult.counts })
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(1))
+    expect(host.querySelector('[data-ml-audit-row="3"]')).toBeTruthy()
+  })
+
+  it('syncs the scope draft when the stored scope resolves after the panel opened', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts: { totalFiles: 2, presentFiles: 2, missingFiles: 0, matched: 2, unmatched: 0, failed: 0, pending: 0, processed: 2, pendingRetry: 0 },
+      lastSyncAt: Date.now(),
+    })
+    store.openPanel('scope')
+    await nextTick()
+    expect(host.querySelector('[data-ml-pick-folders]')).toBeNull()
+
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      scope: { mode: 'folders', folders: [{ cid: '10', name: '电影', path: '电影' }] },
+      counts: store.snapshot.counts,
+      lastSyncAt: Date.now(),
+    })
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-pick-folders]')?.textContent).toContain('电影'))
+    expect(host.querySelector('[data-ml-pick-folders]')?.textContent).toContain('更改')
   })
 })
