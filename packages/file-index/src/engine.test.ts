@@ -79,6 +79,7 @@ describe('fileIndexEngine', () => {
     ]
 
     const pageCallbacks: number[] = []
+    const fetchedVideoTotals: number[] = []
     const engine = createFileIndexEngine({
       source: createMockSource({
         sourceId,
@@ -92,9 +93,13 @@ describe('fileIndexEngine', () => {
     })
 
     const first = await engine.syncFull(scope, {
-      onPageFetched: info => pageCallbacks.push(info.pageCount),
+      onPageFetched: (info) => {
+        pageCallbacks.push(info.pageCount)
+        fetchedVideoTotals.push(info.fetchedVideoTotal)
+      },
     })
     expect(pageCallbacks).toEqual([4, 3])
+    expect(fetchedVideoTotals).toEqual([2, 5])
     expect(first.mode).toBe('full')
     expect(first.committedEpoch).toBe(1)
     expect(first.added).toBe(7)

@@ -535,6 +535,7 @@ export function createFileIndexEngine(options: CreateFileIndexEngineOptions): Fi
   ): Promise<Map<FileUid, IndexedEntry>> {
     const fetchedByUid = new Map<FileUid, IndexedEntry>()
     let fetchedTotal = 0
+    let fetchedVideoTotal = 0
     /** 多作用域最多 2 路并行（与 drive115:list 声明并发上限一致），底层适配层仍串行执行节拍 */
     const results: Array<Map<FileUid, IndexedEntry> | undefined> = scopes.map(() => undefined)
     let nextScopeIndex = 0
@@ -562,17 +563,22 @@ export function createFileIndexEngine(options: CreateFileIndexEngineOptions): Fi
         if (signal.aborted)
           throw createAbortError(signal.reason)
 
+        let pageVideoCount = 0
         for (const item of page.items) {
           const entry = toIndexedEntry(sourceId, item, nextEpoch)
+          if (entry.kind === 'video')
+            pageVideoCount += 1
           entries.set(entry.uid, entry)
         }
 
         fetchedTotal += page.items.length
+        fetchedVideoTotal += pageVideoCount
         syncOptions?.onPageFetched?.({
           scopeId: scope.id,
           pageIndex,
           pageCount: page.items.length,
           fetchedTotal,
+          fetchedVideoTotal,
           totalHint: page.totalHint,
         })
 

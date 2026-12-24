@@ -203,6 +203,20 @@
   transition: width 160ms ease-out;
 }
 
+.ml-progress-fill--indeterminate {
+  width: 35%;
+  animation: ml-progress-indeterminate 1.2s ease-in-out infinite;
+}
+
+@keyframes ml-progress-indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
 .ml-state-icon {
   display: inline-flex;
   align-items: center;

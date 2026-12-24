@@ -22,6 +22,8 @@ const testCtx = vi.hoisted(() => {
   const state = {
     settingsGate: undefined as Promise<void> | undefined,
     filesGate: undefined as Promise<void> | undefined,
+    scrapeGate: undefined as Promise<void> | undefined,
+    scrapeCalls: 0,
   }
   const permissionState = {
     uid: '1001' as string | undefined,
@@ -128,6 +130,9 @@ vi.mock('@/adapters/movieSource/scraper', () => {
     parseNfo: () => ({ raw: '', movie: {} }),
     dispose() {},
     async scrapeOne({ input }) {
+      testCtx.state.scrapeCalls += 1
+      if (testCtx.state.scrapeGate)
+        await testCtx.state.scrapeGate
       const title = input.identity.parsed.title || input.fileName.replace(/\.[^.]+$/, '')
       return {
         status: 'matched',
@@ -208,6 +213,8 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     testCtx.mockDriveFiles.clear()
     testCtx.state.settingsGate = undefined
     testCtx.state.filesGate = undefined
+    testCtx.state.scrapeGate = undefined
+    testCtx.state.scrapeCalls = 0
     testCtx.permissionState.uid = '1001'
     testCtx.mockDriveFiles.set('1001', [
       makeFileItem('200', '星际穿越.2014.4K.mkv', '100'),
@@ -957,6 +964,125 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     }
     finally {
       getCursorSpy.mockRestore()
+    }
+  })
+
+  it('keeps scan progress separate from matching progress and freezes the denominator after full reconcile', async () => {
+    const files = Array.from({ length: 8 }, (_, index) =>
+      makeFileItem(`${210 + index}`, `影片${index + 1}.2024.mkv`, '100'))
+    testCtx.mockDriveFiles.set('1001', files)
+    let releaseFiles!: () => void
+    testCtx.state.filesGate = new Promise<void>((resolve) => {
+      releaseFiles = resolve
+    })
+    const { useMediaLibraryStore, filesItemToIndexedEntry } = await import('@/mediaLibrary')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    const seenSnapshots: Array<{ indexPhase: string, totalKnown: boolean, discoveredVideos?: number, progressTotal?: number, percent?: number }> = []
+    const stopSubscribe = store.$subscribe(() => {
+      seenSnapshots.push({
+        indexPhase: store.snapshot.indexPhase,
+        totalKnown: store.snapshot.totalKnown,
+        discoveredVideos: store.snapshot.scanProgress?.discoveredVideos,
+        progressTotal: store.snapshot.progressTotal,
+        percent: store.percent,
+      })
+    }, { flush: 'sync' })
+    try {
+      const enabling = store.enable()
+      await vi.waitFor(() => expect(store.snapshot.indexPhase).toBe('scanning_full'))
+      expect(store.snapshot.enabled).toBe(true)
+      expect(store.snapshot.totalKnown).toBe(false)
+      expect(store.percent).toBeUndefined()
+      expect(store.snapshot.scanProgress?.discoveredVideos).toBe(0)
+
+      const sourceId = store.getCurrentSourceId()!
+      const foregroundEntries = files.slice(0, 5).map(item =>
+        filesItemToIndexedEntry(item as unknown as Share.Entity.FilesItem, sourceId))
+      const foregroundResults = await Promise.all(foregroundEntries.map(entry => store.requestForeground(entry, 0)))
+      expect(foregroundResults.every(result => result?.hit === 'scraped')).toBe(true)
+
+      await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(5))
+      expect(store.snapshot.totalKnown).toBe(false)
+      expect(store.snapshot.progressTotal).toBeUndefined()
+      expect(store.percent).toBeUndefined()
+
+      releaseFiles()
+      await enabling
+      expect(store.snapshot.indexPhase).toBe('idle')
+      expect(store.snapshot.totalKnown).toBe(true)
+      expect(store.snapshot.progressTotal).toBe(8)
+      expect(seenSnapshots.some(snapshot =>
+        snapshot.indexPhase === 'scanning_full'
+        && snapshot.totalKnown === false
+        && snapshot.discoveredVideos === 8,
+      )).toBe(true)
+
+      const extraEntry = filesItemToIndexedEntry(
+        makeFileItem('299', '新片.2025.mkv', '100') as unknown as Share.Entity.FilesItem,
+        sourceId,
+      )
+      const extraResult = await store.requestForeground(extraEntry, 0)
+      expect(extraResult?.hit).toBe('scraped')
+      await vi.waitFor(() => expect(store.snapshot.counts.presentFiles).toBe(9))
+      expect(store.snapshot.progressTotal).toBe(8)
+    }
+    finally {
+      stopSubscribe()
+      releaseFiles()
+      testCtx.state.filesGate = undefined
+    }
+  })
+
+  it('cancels and waits for in-flight foreground scrapes before clearing so late results cannot write back', async () => {
+    let releaseScrape!: () => void
+    testCtx.state.scrapeGate = new Promise<void>((resolve) => {
+      releaseScrape = resolve
+    })
+    const { useMediaLibraryStore, filesItemToIndexedEntry } = await import('@/mediaLibrary')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    try {
+      await store.enable()
+      expect(store.snapshot.totalKnown).toBe(true)
+      await vi.waitFor(() => expect(testCtx.state.scrapeCalls).toBeGreaterThanOrEqual(1))
+
+      const sourceId = store.getCurrentSourceId()!
+      const entry = filesItemToIndexedEntry(
+        testCtx.mockDriveFiles.get('1001')![0] as unknown as Share.Entity.FilesItem,
+        sourceId,
+      )
+      const foregroundCallsBefore = testCtx.state.scrapeCalls
+      const foreground = store.requestForeground(entry, 0)
+      await vi.waitFor(() => expect(testCtx.state.scrapeCalls).toBeGreaterThan(foregroundCallsBefore))
+
+      let clearDone = false
+      const clearing = store.clearLibraryData().then(() => {
+        clearDone = true
+      })
+      for (let i = 0; i < 20; i += 1)
+        await Promise.resolve()
+      expect(clearDone).toBe(false)
+
+      releaseScrape()
+      await clearing
+      const foregroundResult = await foreground
+      expect(foregroundResult?.hit).toBe('failed')
+
+      const libraryStore = testCtx.libraryStores.get('115master_media_library_1001')!
+      expect(await libraryStore.listAllBindings()).toEqual([])
+      expect(await libraryStore.listAllRecords()).toEqual([])
+      expect(store.snapshot.enabled).toBe(false)
+      expect(store.snapshot.totalKnown).toBe(false)
+      expect(store.percent).toBeUndefined()
+
+      await new Promise(resolve => setTimeout(resolve, 0))
+      expect(await libraryStore.listAllBindings()).toEqual([])
+      expect(await libraryStore.listAllRecords()).toEqual([])
+    }
+    finally {
+      releaseScrape()
+      testCtx.state.scrapeGate = undefined
     }
   })
 })

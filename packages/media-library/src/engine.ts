@@ -207,7 +207,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       enabled: settings.enabled,
       backgroundPaused: settings.backgroundPaused,
       syncing,
-      totalKnown: totalKnown || counts.totalFiles > 0,
+      totalKnown,
       counts,
       hasPendingWork: syncing || counts.pending > 0 || counts.pendingRetry > 0,
       activeSources: scraper.getSourceHealth(),
@@ -978,10 +978,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
         await scheduler.loadPendingFromStore()
     }
 
-    const snapshot = await refreshSnapshot()
-    if (snapshot.counts.totalFiles > 0)
-      totalKnown = true
-    return snapshot
+    return await refreshSnapshot()
   }
 
   async function ensureInitialized() {
@@ -1086,7 +1083,8 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     scheduler.clearQueues()
 
     try {
-      /** 等待当前所有在途同步收尾，避免旧同步在清空后回写脏绑定或旧游标 */
+      /** 等待在途前台刮削与索引同步收尾，避免旧写入在清空后回写脏绑定或旧游标 */
+      await scheduler.waitForForeground()
       while (syncInFlightBySource.size > 0)
         await Promise.allSettled([...syncInFlightBySource.values()])
 
@@ -1275,7 +1273,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     priority: Extract<ScrapePriority, 0 | 1> = 0,
     reqOptions?: { parentDirNames?: readonly string[], signal?: AbortSignal },
   ): Promise<ForegroundLookupResult> {
-    if (disposed)
+    if (disposed || resettingDerivedState)
       return { hit: 'failed', elapsedMs: 0, failureReason: '影库已关闭' }
 
     const fileUid = typeof target === 'string' ? target : target.uid

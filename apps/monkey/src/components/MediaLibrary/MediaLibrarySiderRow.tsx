@@ -27,6 +27,8 @@ export const MediaLibrarySiderRow = defineComponent({
       if (state === 'paused')
         return { text: '已暂停', spoken: '已暂停', tone: 'muted' as const, icon: I.PAUSE }
       if (state === 'building') {
+        if (mediaLibrary.snapshot.indexPhase === 'scanning_full')
+          return { text: '扫描中', spoken: '扫描中', tone: 'primary' as const, icon: undefined }
         const pct = mediaLibrary.percent
         const label = pct !== undefined ? `${pct}%` : '扫描中'
         return { text: label, spoken: label, tone: 'primary' as const, icon: undefined }

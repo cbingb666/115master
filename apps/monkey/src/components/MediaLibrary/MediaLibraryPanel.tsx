@@ -58,6 +58,8 @@ export const MediaLibraryPanel = defineComponent({
     const previousDraftMode = ref<'all' | 'folders'>('all')
     const previousDraftFolders = ref<DraftScopeFolder[]>([])
     const submitting = ref(false)
+    /** 暂停/继续/重试仅对自身请求防重入，不阻塞全量扫描期间的按钮交互 */
+    const actionPending = ref(false)
     const liveMessage = ref('')
 
     function syncDraftFromSnapshot() {
@@ -218,14 +220,14 @@ export const MediaLibraryPanel = defineComponent({
     }
 
     async function handleRetry() {
-      if (submitting.value)
+      if (actionPending.value)
         return
       if (mediaLibrary.snapshot.error?.kind === 'folder_unavailable') {
         syncDraftFromSnapshot()
         openFolderPicker()
         return
       }
-      submitting.value = true
+      actionPending.value = true
       try {
         if (mediaLibrary.snapshot.backgroundPaused)
           await mediaLibrary.triggerIncrementalSync({ force: true, reason: 'manual' })
@@ -233,31 +235,31 @@ export const MediaLibraryPanel = defineComponent({
           await mediaLibrary.resumeBackground()
       }
       finally {
-        submitting.value = false
+        actionPending.value = false
       }
     }
 
     async function handlePause() {
-      if (submitting.value)
+      if (actionPending.value)
         return
-      submitting.value = true
+      actionPending.value = true
       try {
         await mediaLibrary.pauseBackground()
       }
       finally {
-        submitting.value = false
+        actionPending.value = false
       }
     }
 
     async function handleResume() {
-      if (submitting.value)
+      if (actionPending.value)
         return
-      submitting.value = true
+      actionPending.value = true
       try {
         await mediaLibrary.resumeBackground()
       }
       finally {
-        submitting.value = false
+        actionPending.value = false
       }
     }
 
@@ -404,14 +406,32 @@ export const MediaLibraryPanel = defineComponent({
       const snap = mediaLibrary.snapshot
       const state = mediaLibrary.displayState
       const pct = mediaLibrary.percent
-      const total = snap.counts.presentFiles
+      const isScanning = state === 'building' && snap.indexPhase === 'scanning_full'
+      const total = snap.progressTotal ?? snap.counts.presentFiles
       const processed = snap.counts.processed
-      const showProgress = state !== 'ready' && snap.totalKnown && total > 0 && pct !== undefined
-      const isEmptyReady = state === 'ready' && total === 0
+      const discoveredVideos = snap.scanProgress?.discoveredVideos ?? 0
+      const totalHintVideos = snap.scanProgress?.totalHintVideos
+      const showProgress = !isScanning && state !== 'ready' && snap.totalKnown && total > 0 && pct !== undefined
+      const isEmptyReady = state === 'ready' && snap.counts.presentFiles === 0
       const isFolderError = state === 'error' && snap.error?.kind === 'folder_unavailable'
+      const scanCountText = discoveredVideos > 0
+        ? totalHintVideos !== undefined && totalHintVideos > 0
+          ? `已发现 ${formatCount(discoveredVideos)} / ${formatCount(totalHintVideos)} 个视频`
+          : `已发现 ${formatCount(discoveredVideos)} 个视频`
+        : '正在统计视频总数'
 
       const heroMeta = (() => {
         if (state === 'building') {
+          if (isScanning) {
+            return {
+              icon: I.MEDIA_LIBRARY,
+              iconClass: 'ml-state-icon',
+              title: '正在扫描网盘视频目录',
+              description: discoveredVideos > 0
+                ? '扫描完成后会自动匹配海报与简介。'
+                : '正在统计视频总数，扫描完成后会自动匹配海报与简介。',
+            }
+          }
           if (!snap.totalKnown) {
             return {
               icon: I.MEDIA_LIBRARY,
@@ -424,7 +444,7 @@ export const MediaLibraryPanel = defineComponent({
             icon: I.MEDIA_LIBRARY,
             iconClass: 'ml-state-icon',
             title: '正在匹配海报与简介',
-            description: `已找到 ${formatCount(total)} 个视频。可以边看边等。`,
+            description: `已找到 ${formatCount(snap.counts.presentFiles)} 个视频。可以边看边等。`,
           }
         }
         if (state === 'paused') {
@@ -456,13 +476,31 @@ export const MediaLibraryPanel = defineComponent({
       })()
 
       return (
-        <div class="flex flex-col" data-ml-view={state}>
+        <div class="flex flex-col" data-ml-view={state} data-ml-phase={isScanning ? 'scanning' : state}>
           <div class="pt-4 pb-6">
             <div class={heroMeta.iconClass} aria-hidden="true">
               <Icon name={heroMeta.icon} size="lg" />
             </div>
             <h1 class="mt-3 mb-1.5 text-[23px] font-bold tracking-[-0.5px]">{heroMeta.title}</h1>
             <p class="ui-text-muted text-sm leading-relaxed">{heroMeta.description}</p>
+
+            {isScanning && (
+              <>
+                <div
+                  class="ml-progress-track"
+                  role="progressbar"
+                  aria-label="正在扫描网盘视频目录"
+                  aria-valuemin={0}
+                  aria-valuemax={totalHintVideos ?? undefined}
+                  aria-valuenow={totalHintVideos !== undefined ? discoveredVideos : undefined}
+                >
+                  <b class="ml-progress-fill ml-progress-fill--indeterminate" />
+                </div>
+                <div class="ui-text-muted flex items-center justify-between text-xs">
+                  <span data-ml-scan-count="">{scanCountText}</span>
+                </div>
+              </>
+            )}
 
             {showProgress && (
               <>
@@ -483,13 +521,13 @@ export const MediaLibraryPanel = defineComponent({
               </>
             )}
 
-            {state === 'building' && (
+            {state === 'building' && !isScanning && (
               <>
                 <Button
                   variant="soft"
                   class="mt-5 mb-2.5 h-11 w-full gap-2 rounded-xl font-semibold"
                   data-ml-pause-btn=""
-                  disabled={submitting.value}
+                  disabled={actionPending.value}
                   onClick={handlePause}
                 >
                   <Icon name={I.PAUSE} size="sm" aria-hidden="true" />
@@ -509,7 +547,7 @@ export const MediaLibraryPanel = defineComponent({
                 variant="solid"
                 class="mt-5 h-11 w-full gap-2 rounded-xl font-semibold"
                 data-ml-resume-btn=""
-                disabled={submitting.value}
+                disabled={actionPending.value}
                 onClick={handleResume}
               >
                 <Icon name={I.PLAY} size="sm" aria-hidden="true" />
@@ -523,7 +561,7 @@ export const MediaLibraryPanel = defineComponent({
                 variant="solid"
                 class="mt-5 h-11 w-full rounded-xl font-semibold"
                 data-ml-retry-btn=""
-                disabled={submitting.value}
+                disabled={actionPending.value}
                 onClick={handleRetry}
               >
                 {isFolderError ? '重新选择' : '重试'}

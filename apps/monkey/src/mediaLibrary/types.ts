@@ -42,6 +42,13 @@ export interface HostLibraryErrorInfo {
   unavailableFolderIds?: string[]
 }
 
+export interface HostScanProgress {
+  /** 全量目录扫描中已发现的视频条目数（不含 nfo 等侧车文件） */
+  discoveredVideos: number
+  /** 单范围扫描时 115 首屏返回的视频总数提示 */
+  totalHintVideos?: number
+}
+
 /**
  * 宿主影库展示快照：
  * 保持与 `@115master/media-library` `MediaLibrarySnapshot` 完全结构兼容，
@@ -51,6 +58,8 @@ export interface HostMediaLibrarySnapshot extends Omit<MediaLibrarySnapshot, 'er
   uid: string
   scope: LibraryScope
   indexPhase: LibraryIndexPhase
+  /** 仅 indexPhase === 'scanning_full' 时提供，用于独立的扫描中展示 */
+  scanProgress?: HostScanProgress
   lastSyncAt?: number
   error?: HostLibraryErrorInfo
 }
