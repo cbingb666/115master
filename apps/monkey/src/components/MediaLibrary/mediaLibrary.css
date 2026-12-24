@@ -103,55 +103,40 @@
   padding: 10px 24px 24px;
 }
 
-.ml-fan {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 184px;
-  margin: 8px 0 24px;
+.ml-empty-art {
+  width: 100%;
+  max-width: 360px;
+  margin: 6px auto 20px;
 }
 
-.ml-fan::before {
-  position: absolute;
-  inset: 0;
-  content: '';
-  background: radial-gradient(ellipse, color-mix(in oklab, var(--color-primary) 22%, transparent), transparent 70%);
+.ml-empty-art svg {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
-.ml-fan-poster {
-  position: relative;
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  width: 104px;
-  aspect-ratio: 2 / 3;
-  overflow: hidden;
-  border-radius: 10px;
-  padding: 12px 6px;
-  text-align: center;
-  color: #fff;
-  box-shadow: 0 8px 20px rgb(0 0 0 / 32%);
-  outline: 1px solid rgb(255 255 255 / 18%);
-  outline-offset: -1px;
+.ml-empty-art__sparkle {
+  animation: ml-empty-twinkle 5.2s var(--ui-ease-standard) infinite;
 }
 
-.ml-fan-poster:first-child {
-  transform: translate(26px, 9px) rotate(-12deg);
-  background: linear-gradient(155deg, #273752 0%, #101929 55%, #070b12 100%);
+.ml-empty-art__sparkle--late {
+  animation-delay: -2.3s;
 }
 
-.ml-fan-poster:nth-child(2) {
-  z-index: var(--ui-z-raised);
-  width: 120px;
-  background: linear-gradient(155deg, #23588f 0%, #102a4a 55%, #071221 100%);
+@keyframes ml-empty-twinkle {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
-.ml-fan-poster:last-child {
-  transform: translate(-26px, 9px) rotate(12deg);
-  background: linear-gradient(155deg, #4b392b 0%, #241913 55%, #0d0907 100%);
+@variant motion-reduce {
+  .ml-empty-art__sparkle {
+    animation: none;
+  }
 }
 
 .ml-group {
