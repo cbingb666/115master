@@ -29,7 +29,7 @@ import {
   deriveMediaLibraryDisplayState,
 } from '@115master/media-library'
 import { createIdbMediaLibraryStore } from '@115master/media-library/idb'
-import { createDefaultCategorySourceOrders } from '@115master/movie-source'
+import { createCategorySourceEnabledFromIds, createDefaultCategorySourceOrders } from '@115master/movie-source'
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { hostScraperEngine } from '@/adapters/movieSource/scraper'
@@ -218,11 +218,15 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
 
   function buildCurrentPolicy(): ScrapePolicy {
     const perm = gallerySettings.permission
+    const categoryOrders = perm.preferences.categoryOrders ?? createDefaultCategorySourceOrders()
+    const categoryEnabled = perm.preferences.categoryEnabled
+      ?? createCategorySourceEnabledFromIds(categoryOrders, perm.preferences.sites.map(site => site.name))
     return {
       version: perm.policyVersion ?? 0,
       nfoEnabled: perm.preferences.nfo,
       enabledSources: perm.preferences.sites.map(site => site.name),
-      categoryOrders: perm.preferences.categoryOrders ?? createDefaultCategorySourceOrders(),
+      categoryOrders,
+      categoryEnabled,
     }
   }
 

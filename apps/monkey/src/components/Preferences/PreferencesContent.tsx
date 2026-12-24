@@ -94,16 +94,6 @@ const OFFICIAL_BROWSING_ROWS: readonly BrowsingToggleRow[] = [
   },
 ]
 
-const PLAYER_BROWSING_ROWS: readonly BrowsingToggleRow[] = [
-  {
-    key: 'showPlayerMovieInfo',
-    id: 'pref-player-movie-info',
-    label: '展示影片信息',
-    helpTitle: '播放页展示影片信息帮助',
-    helpText: '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。启用 TMDB 后可按片名和年份或电影 ID 查询。\n配置后，StashDB 和 ThePornDB 优先按番号查询。没有番号或未匹配时，再按视频指纹查询。',
-  },
-]
-
 const DRIVE_LIST_MODE_OPTIONS: readonly SelectOption<DriveListMode>[] = [
   { value: 'pagination', label: '分页加载' },
   { value: 'infinite', label: '滚动无限加载' },
@@ -398,9 +388,6 @@ const PreferencesContent = defineComponent({
                         />
                       )}
                     </FieldRow>
-                  </FieldGroup>
-                  <FieldGroup title="播放页" label="播放页">
-                    {renderBrowsingRows(PLAYER_BROWSING_ROWS)}
                   </FieldGroup>
                 </div>
               )}

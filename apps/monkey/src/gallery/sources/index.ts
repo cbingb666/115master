@@ -52,6 +52,7 @@ function toPermissionPort(permission: GalleryPermission): MoviePermissionPort {
       online: permission.preferences.online,
       sources: permission.preferences.sites.map(toConfiguredSource),
       categoryOrders: permission.preferences.categoryOrders,
+      categoryEnabled: permission.preferences.categoryEnabled,
       sourcePolicyVersion: permission.preferences.sourcePolicyVersion,
     },
   }
@@ -192,6 +193,7 @@ export function createGallerySources(options: SourceOptions) {
       online: nextPermission.preferences.online,
       sources: nextPermission.preferences.sites.map(toConfiguredSource),
       categoryOrders: nextPermission.preferences.categoryOrders,
+      categoryEnabled: nextPermission.preferences.categoryEnabled,
       sourcePolicyVersion: nextPermission.preferences.sourcePolicyVersion,
     })
   }

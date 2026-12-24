@@ -468,6 +468,7 @@ export function createMovieBatchSession<
         enableOnline: prefs.online,
         sites,
         categoryOrders: prefs.categoryOrders,
+        categoryEnabled: prefs.categoryEnabled,
         signal: ctx.signal,
         bad: ctx.bad,
         state: row.mergeState,
@@ -495,8 +496,8 @@ export function createMovieBatchSession<
 
   function updatePreferences(next: MoviePermissionPreferences): BatchPreferencesUpdateResult {
     const previous = currentPreferences
-    const prevEnabled = new Set(previous.sources.map(source => source.id))
-    const nextEnabled = new Set(next.sources.map(source => source.id))
+    const prevEnabled = previous.categoryEnabled ?? new Set(previous.sources.map(source => source.id))
+    const nextEnabled = next.categoryEnabled ?? new Set(next.sources.map(source => source.id))
     const prevOrders = effectiveOrdersForPreferences(previous)
     const nextOrders = effectiveOrdersForPreferences(next)
 
@@ -531,7 +532,14 @@ export function createMovieBatchSession<
         row.mergeState.local = undefined
 
       const winningSources = row.resolved?.result?.sources ?? []
-      const usedRevokedSource = winningSources.some(id => id === 'NFO' ? nfoTurnedOff : revokedSet.has(id as MovieSourceId))
+      const nextCategorySources = row.category
+        ? getEffectiveCategorySources(row.category, nextOrders, nextEnabled)
+        : undefined
+      const usedRevokedSource = winningSources.some((id) => {
+        if (id === 'NFO')
+          return nfoTurnedOff
+        return revokedSet.has(id as MovieSourceId) || Boolean(nextCategorySources && !nextCategorySources.includes(id as MovieSourceId))
+      })
       const matched = hasEffectiveMatch(row.resolved)
 
       if (matched && !usedRevokedSource && !row.failure)
@@ -589,8 +597,23 @@ export function createMovieBatchSession<
     if (ctx.retry && !row.pending && (!row.failure?.retryAt || row.failure.retryAt <= Date.now())) {
       row.deadline = clock.now() + rowTimeoutMs
       row.failure = undefined
-      if (row.stage && currentPreferences.sources.some(source => source.id === row.stage)) {
-        const sourceId = row.stage as MovieSourceId
+      const retrySourceId = row.stage as MovieSourceId | undefined
+      const retryEffective = currentPreferences.categoryEnabled
+        ? row.category
+          ? getEffectiveCategorySources(
+              row.category,
+              effectiveOrdersForPreferences(currentPreferences),
+              currentPreferences.categoryEnabled,
+            )
+          : SCRAPABLE_MEDIA_CATEGORIES.some(category =>
+              getEffectiveCategorySources(
+                category,
+                effectiveOrdersForPreferences(currentPreferences),
+                currentPreferences.categoryEnabled!,
+              ).includes(retrySourceId!))
+        : currentPreferences.sources.some(source => source.id === retrySourceId)
+      if (retrySourceId && retryEffective) {
+        const sourceId = retrySourceId
         const cooldown = circuitBreaker.getCooldownUntil(sourceId)
         if (!cooldown || cooldown <= Date.now() || row.failure === undefined) {
           const lastErr = circuitBreaker.getLastError(sourceId)

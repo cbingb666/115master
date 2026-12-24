@@ -125,7 +125,8 @@ it('库密钥改变时终止在途查询，保留其他站点的授权且不再�
   saveThePornDB(tp, { apiKey: 'sample-new' })
   await expect(pending).rejects.toThrow()
   expect(request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
-  expect(settings.permission.preferences.sites.map(site => site.name)).toEqual(['JavBus'])
+  expect(settings.permission.preferences.sites.map(site => site.name)).toEqual(['ThePornDB', 'JavBus'])
+  expect(settings.categoryEnabled.jav_code).toEqual(['ThePornDB', 'JavBus'])
   expect(request).toHaveBeenCalledOnce()
 })
 

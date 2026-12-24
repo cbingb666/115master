@@ -1,11 +1,13 @@
-import type { CategorySourceOrders, MovieSourceId, ScrapableMediaCategory } from '@115master/movie-source'
+import type { CategorySourceEnabled, CategorySourceOrders, MovieSourceId, ScrapableMediaCategory } from '@115master/movie-source'
 import type { InjectionKey } from 'vue'
 import {
+  createCategorySourceEnabledFromIds,
   createDefaultCategorySourceOrders,
   DEFAULT_MOVIE_SOURCE_ORDER,
   flattenCategorySourceOrders,
   isMovieSourceId,
   migrateLegacySourceOrderToCategoryOrders,
+  normalizeCategorySourceEnabled,
   normalizeCategorySourceOrders,
   normalizeMovieSourceOrder,
 } from '@115master/movie-source'
@@ -13,12 +15,13 @@ import { isEqual } from 'lodash'
 
 export type SiteName = MovieSourceId
 export type SourceListId = 'NFO' | SiteName
-export type { CategorySourceOrders, ScrapableMediaCategory }
+export type { CategorySourceEnabled, CategorySourceOrders, ScrapableMediaCategory }
 
 export const tmdbAccessKey: InjectionKey<() => string | undefined> = Symbol('tmdbAccess')
 export const movieSourceOrderKey: InjectionKey<() => SiteName[]> = Symbol('movieSourceOrder')
 export const movieCategoryOrdersKey: InjectionKey<() => CategorySourceOrders> = Symbol('movieCategoryOrders')
 export const movieEnabledSourcesKey: InjectionKey<() => SiteName[]> = Symbol('movieEnabledSources')
+export const movieCategoryEnabledKey: InjectionKey<() => CategorySourceEnabled> = Symbol('movieCategoryEnabled')
 
 export const defaultOrder: SiteName[] = [...DEFAULT_MOVIE_SOURCE_ORDER]
 export const defaultDisplayOrder: SourceListId[] = ['NFO', ...DEFAULT_MOVIE_SOURCE_ORDER]
@@ -35,6 +38,7 @@ export interface StoredGallerySelection {
   sites: GallerySite[]
   order: SiteName[]
   categoryOrders?: CategorySourceOrders
+  categoryEnabled?: CategorySourceEnabled
   nfo: boolean
   displayOrder: SourceListId[]
   orderVersion: number
@@ -88,6 +92,12 @@ export function readSelection(uid: string): StoredGallerySelection | null | unde
   const rawCategoryOrders = stored.categoryOrders && typeof stored.categoryOrders === 'object'
     ? normalizeCategorySourceOrders(stored.categoryOrders as Partial<Record<ScrapableMediaCategory, readonly unknown[]>>)
     : undefined
+  const rawCategoryEnabled = stored.categoryEnabled && typeof stored.categoryEnabled === 'object'
+    ? normalizeCategorySourceEnabled(
+        stored.categoryEnabled as Partial<Record<ScrapableMediaCategory, readonly unknown[]>>,
+        rawCategoryOrders,
+      )
+    : undefined
   const order: SiteName[] = rawCategoryOrders
     ? flattenCategorySourceOrders(rawCategoryOrders)
     : Array.isArray(stored.order)
@@ -106,6 +116,7 @@ export function readSelection(uid: string): StoredGallerySelection | null | unde
     sites,
     order,
     categoryOrders: rawCategoryOrders,
+    categoryEnabled: rawCategoryEnabled,
     nfo,
     displayOrder,
     orderVersion,
@@ -120,6 +131,18 @@ export function resolveStoredCategoryOrders(stored: StoredGallerySelection): Cat
     ? stored.displayOrder.filter((id): id is SiteName => id !== 'NFO')
     : stored.order
   return migrateLegacySourceOrderToCategoryOrders(rawLegacy)
+}
+
+export function resolveStoredCategoryEnabled(
+  stored: StoredGallerySelection,
+  orders: CategorySourceOrders,
+): CategorySourceEnabled {
+  if (stored.orderVersion >= 4 && stored.categoryEnabled)
+    return normalizeCategorySourceEnabled(stored.categoryEnabled, orders)
+  return createCategorySourceEnabledFromIds(
+    orders,
+    stored.sites.map(site => site?.name).filter(isMovieSourceId),
+  )
 }
 
 const PREVIOUS_V3_DEFAULT_CATEGORY_ORDERS: CategorySourceOrders = {

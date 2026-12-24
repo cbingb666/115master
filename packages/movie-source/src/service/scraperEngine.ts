@@ -16,7 +16,7 @@ import type { HedgedCandidate, HedgedCandidateCacheResult, HedgedCandidateRunMet
 import type { ScrapePriority, SourceRateLimiterPool } from '../orchestrator/sourcePool.ts'
 import type { DoubanFallbackCooldownState } from '../providers/douban/client.ts'
 import type { MediaLookupQuery, ProviderLookupQuery } from '../providers/types.ts'
-import type { ScrapableMediaCategory } from '../registry/index.ts'
+import type { CategorySourceEnabled, ScrapableMediaCategory } from '../registry/index.ts'
 import type { MovieSourceClientConfigMap, MovieSourceClientFactory, MovieSourceClientMap } from './clientFactory.ts'
 import type { MovieSourceConfigPort, MovieSourceConfigSnapshot, MovieTransportFactory } from './config.ts'
 import { identifyMedia } from '@115master/movie-code'
@@ -64,6 +64,8 @@ export interface ScrapePolicy {
   nfoEnabled: boolean
   enabledSources: readonly MovieSourceId[]
   categoryOrders: Readonly<Record<ScrapableMediaCategory, readonly MovieSourceId[]>>
+  /** 四分类独立启用来源（缺省时回退到 enabledSources 全局列表） */
+  categoryEnabled?: Readonly<CategorySourceEnabled>
   /** 是否以保守模式执行后台调度（未指定时，P2/P3 自动启用保守对冲） */
   backgroundConservative?: boolean
   /** 单条硬超时上限（毫秒），默认 5000 */
@@ -623,9 +625,15 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     }
 
     const enabledSet = new Set<MovieSourceId>(policy.enabledSources)
+    const effectiveEnabled = policy.categoryEnabled ?? enabledSet
     const effectiveInput: ScrapeInput = { ...input, identity: resolveContextualIdentity(input) }
     const category = resolveEffectiveCategory(effectiveInput.identity)
-    const explicitTmdbOnly = !category && Boolean(effectiveInput.identity.tmdb && enabledSet.has('TMDB'))
+    const tmdbEnabled = policy.categoryEnabled
+      ? (policy.categoryEnabled.movie.includes('TMDB')
+        || policy.categoryEnabled.tv_episode.includes('TMDB')
+        || policy.categoryEnabled.anime.includes('TMDB'))
+      : enabledSet.has('TMDB')
+    const explicitTmdbOnly = !category && Boolean(effectiveInput.identity.tmdb && tmdbEnabled)
     if (!category && !explicitTmdbOnly) {
       return {
         status: 'unmatched',
@@ -636,7 +644,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
 
     const orderedIds: MovieSourceId[] = explicitTmdbOnly
       ? ['TMDB']
-      : getEffectiveCategorySources(category!, policy.categoryOrders, enabledSet)
+      : getEffectiveCategorySources(category!, policy.categoryOrders, effectiveEnabled)
     if (!orderedIds.length) {
       return {
         status: 'unmatched',

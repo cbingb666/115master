@@ -4,7 +4,7 @@ import type { MovieCommentPage } from '../model/comments.ts'
 import type { NfoDocument } from '../model/nfo.ts'
 import type { HtmlDocumentParser, MovieSourceId, MovieSourceResult, TmdbQuery, XmlDocumentParser } from '../model/types.ts'
 import type { MediaLookupQuery, MovieSourceProvider, ProviderConnectionStatus } from '../providers/types.ts'
-import type { CategorySourceOrders, ScrapableMediaCategory } from '../registry/index.ts'
+import type { CategorySourceEnabled, CategorySourceOrders, ScrapableMediaCategory } from '../registry/index.ts'
 import type {
   BatchSessionContext,
   BatchSessionItem,
@@ -86,6 +86,8 @@ export interface SingleLookupOptions {
   categoryOrders?: Readonly<CategorySourceOrders>
   /** 当前已启用的在线源集合（用于免 Key 常规/剧集/动画源与播放页开关同步） */
   enabledSources?: readonly MovieSourceId[] | ReadonlySet<MovieSourceId>
+  /** 按分类独立保存的启用来源；提供时优先于 enabledSources 并过滤全部分类来源 */
+  categoryEnabled?: Readonly<CategorySourceEnabled>
   configSnapshot?: MovieSourceConfigSnapshot
   tmdbConfigId?: string
   oshashController?: FileOshashController
@@ -370,7 +372,21 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
     const enabledSet = options.enabledSources
       ? (options.enabledSources instanceof Set ? options.enabledSources : new Set<MovieSourceId>(options.enabledSources))
       : undefined
-    const allowSource = (id: MovieSourceId) => !allowedSet || allowedSet.has(id)
+    const parsed = identity.parsed
+    const effectiveCategory: ScrapableMediaCategory | undefined = avNumber || parsed.category === 'jav_code'
+      ? 'jav_code'
+      : (parsed.category === 'movie' || parsed.category === 'tv_episode' || parsed.category === 'anime')
+          ? parsed.category
+          : undefined
+    const categoryEnabledSet = options.categoryEnabled && effectiveCategory
+      ? new Set(options.categoryEnabled[effectiveCategory])
+      : undefined
+    const explicitTmdbForJav = effectiveCategory === 'jav_code'
+      && Boolean(identity.parsed.explicitIds?.tmdb)
+      && Boolean(options.categoryEnabled)
+      && (options.categoryEnabled!.movie.includes('TMDB') || options.categoryEnabled!.tv_episode.includes('TMDB') || options.categoryEnabled!.anime.includes('TMDB'))
+    const allowSource = (id: MovieSourceId) => (!allowedSet || allowedSet.has(id))
+      && (!categoryEnabledSet || categoryEnabledSet.has(id) || (id === 'TMDB' && explicitTmdbForJav))
     const allowKeyFreeMediaSource = (id: MovieSourceId) => allowSource(id) && (!enabledSet || enabledSet.has(id))
 
     const oshash = options.oshashController
@@ -436,13 +452,6 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
         })
       }
     }
-
-    const parsed = identity.parsed
-    const effectiveCategory: ScrapableMediaCategory | undefined = avNumber || parsed.category === 'jav_code'
-      ? 'jav_code'
-      : (parsed.category === 'movie' || parsed.category === 'tv_episode' || parsed.category === 'anime')
-          ? parsed.category
-          : undefined
 
     if (!avNumber && effectiveCategory && effectiveCategory !== 'jav_code' && (parsed.title || parsed.explicitIds)) {
       const mediaQuery: MediaLookupQuery = {

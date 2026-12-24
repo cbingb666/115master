@@ -140,7 +140,7 @@ function shouldInjectOshash(
 ): boolean {
   if (!capabilities?.oshash || !isScrapableCategory(category))
     return false
-  const enabledSet = new Set(policy.enabledSources)
+  const enabledSet = policy.categoryEnabled ?? new Set(policy.enabledSources)
   const effectiveSources = getEffectiveCategorySources(category, policy.categoryOrders, enabledSet)
   return effectiveSources.some(id => getMovieSourceMeta(id).capabilities.includes('oshash'))
 }
@@ -498,7 +498,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     healthMap: ReadonlyMap<MovieSourceId, SourceHealthSnapshot>,
     now: number,
   ): { status: 'cooldown', until: number, sourceId?: MovieSourceId } | { status: 'busy' } | { status: 'ready', primarySource?: MovieSourceId } {
-    const enabledSet = new Set<MovieSourceId>(policy.enabledSources)
+    const enabledSet = policy.categoryEnabled ?? new Set<MovieSourceId>(policy.enabledSources)
     const effectiveSources = getEffectiveCategorySources(category, policy.categoryOrders, enabledSet)
 
     if (effectiveSources.length > 0) {
@@ -551,7 +551,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     cooldown?: { category: ScrapableMediaCategory, until: number, sourceId?: MovieSourceId }
   } {
     const now = clock.now()
-    const enabledSet = new Set<MovieSourceId>(policy.enabledSources)
+    const enabledSet = policy.categoryEnabled ?? new Set<MovieSourceId>(policy.enabledSources)
     const queueDedupeCounts = new Map<string, number>()
     for (const queued of bgQueue.values()) {
       const queuedKey = dedupeKeyByUid.get(queued.fileUid)
@@ -2039,7 +2039,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       let fgPrimarySource: MovieSourceId | undefined
       if (fgCategory) {
         const policy = getPolicy()
-        const enabledSet = new Set<MovieSourceId>(policy.enabledSources)
+        const enabledSet = policy.categoryEnabled ?? new Set<MovieSourceId>(policy.enabledSources)
         fgPrimarySource = getEffectiveCategorySources(fgCategory, policy.categoryOrders, enabledSet)[0]
         if (fgPrimarySource)
           activeFgSources.set(fgPrimarySource, (activeFgSources.get(fgPrimarySource) ?? 0) + 1)

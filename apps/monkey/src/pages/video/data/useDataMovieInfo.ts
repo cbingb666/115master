@@ -15,6 +15,7 @@ import {
 } from '@/adapters/movieSource'
 import {
   defaultOrder,
+  movieCategoryEnabledKey,
   movieCategoryOrdersKey,
   movieEnabledSourcesKey,
   movieSourceOrderKey,
@@ -231,6 +232,7 @@ export function createJavSources(
 export function useDataMovieInfo(current: () => MovieFile | undefined) {
   const getOrder = hasInjectionContext() ? inject(movieSourceOrderKey, undefined) : undefined
   const getCategoryOrders = hasInjectionContext() ? inject(movieCategoryOrdersKey, undefined) : undefined
+  const getCategoryEnabled = hasInjectionContext() ? inject(movieCategoryEnabledKey, undefined) : undefined
   const getEnabledSources = hasInjectionContext() ? inject(movieEnabledSourcesKey, undefined) : undefined
   const tmdbAccess = hasInjectionContext() ? inject(tmdbAccessKey, undefined) : undefined
   const activePinia = getActivePinia()
@@ -378,6 +380,7 @@ export function useDataMovieInfo(current: () => MovieFile | undefined) {
     }, {
       sourceOrder: getOrder?.() ?? defaultOrder,
       categoryOrders: getCategoryOrders?.(),
+      categoryEnabled: getCategoryEnabled?.(),
       enabledSources: getEnabledSources?.(),
       tmdbConfigId: tmdbConfigId.value,
       oshashController: fileOshash.value,

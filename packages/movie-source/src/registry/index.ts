@@ -72,6 +72,9 @@ export const JAVDB_IMAGE_ORIGINS = Object.freeze([
 
 export type ScrapableMediaCategory = Exclude<MediaCategory, 'unknown'>
 export type CategorySourceOrders = Record<ScrapableMediaCategory, MovieSourceId[]>
+/** 四分类独立启用的在线来源；顺序始终与该分类的完整顺位（CategorySourceOrders）保持一致。 */
+export type CategorySourceEnabled = Record<ScrapableMediaCategory, MovieSourceId[]>
+export type CategorySourceEnablement = ReadonlySet<MovieSourceId> | Readonly<Partial<Record<ScrapableMediaCategory, readonly MovieSourceId[]>>>
 
 export const SCRAPABLE_MEDIA_CATEGORIES: readonly ScrapableMediaCategory[] = Object.freeze([
   'movie',
@@ -98,7 +101,7 @@ export const DEFAULT_CATEGORY_SOURCE_ORDERS: Readonly<Record<ScrapableMediaCateg
   jav_code: Object.freeze(['JavDB', 'JavBus', 'StashDB', 'ThePornDB'] as const),
 })
 
-/** 各分类默认首选来源（仅当该项处于启用状态且排在该组第 1 位时展示「推荐首选」）。 */
+/** 各分类默认首选来源（供默认顺序与兼容迁移参考）。 */
 export const DEFAULT_CATEGORY_PRIMARY_SOURCE: Readonly<Record<ScrapableMediaCategory, MovieSourceId>> = Object.freeze({
   movie: 'Douban',
   tv_episode: 'Douban',
@@ -387,6 +390,52 @@ export function normalizeCategorySourceOrders(
   }
 }
 
+/**
+ * 归一化四分类启用来源：只保留该分类适用的合法来源、去重，并按该分类完整顺位排序。
+ * 传入 orders 时允许来源以自定义顺序出现在启用列表中；最终仍按 orders 规范化。
+ */
+export function normalizeCategorySourceEnabled(
+  input?: Partial<Record<ScrapableMediaCategory, readonly unknown[]>>,
+  orders: Readonly<Record<ScrapableMediaCategory, readonly MovieSourceId[]>> = DEFAULT_CATEGORY_SOURCE_ORDERS,
+): CategorySourceEnabled {
+  return {
+    movie: normalizeCategoryEnabledFor('movie', input?.movie, orders.movie),
+    tv_episode: normalizeCategoryEnabledFor('tv_episode', input?.tv_episode, orders.tv_episode),
+    anime: normalizeCategoryEnabledFor('anime', input?.anime, orders.anime),
+    jav_code: normalizeCategoryEnabledFor('jav_code', input?.jav_code, orders.jav_code),
+  }
+}
+
+function normalizeCategoryEnabledFor(
+  category: ScrapableMediaCategory,
+  input: readonly unknown[] | undefined,
+  order: readonly MovieSourceId[],
+): MovieSourceId[] {
+  const allowed = new Set<MovieSourceId>(DEFAULT_CATEGORY_SOURCE_ORDERS[category])
+  const requested = new Set<MovieSourceId>(
+    (input ?? []).filter((item): item is MovieSourceId => isMovieSourceId(item) && allowed.has(item)),
+  )
+  const normalizedOrder = normalizeCategorySourceOrder(category, order)
+  return normalizedOrder.filter(id => requested.has(id))
+}
+
+/** 由全局启用来源集合派生四分类独立启用列表（用于旧数据迁移与旧调用兼容）。 */
+export function createCategorySourceEnabledFromIds(
+  orders: Readonly<Record<ScrapableMediaCategory, readonly MovieSourceId[]>>,
+  enabledIds: Iterable<MovieSourceId>,
+): CategorySourceEnabled {
+  const ids = [...enabledIds]
+  return normalizeCategorySourceEnabled(
+    {
+      movie: ids,
+      tv_episode: ids,
+      anime: ids,
+      jav_code: ids,
+    },
+    orders,
+  )
+}
+
 export function areCategorySourceOrdersDefault(
   orders: Readonly<Record<ScrapableMediaCategory, readonly MovieSourceId[]>>,
 ): boolean {
@@ -508,8 +557,11 @@ export function reorderCategoryEnabledSources(
 export function getEffectiveCategorySources(
   category: ScrapableMediaCategory,
   orders: Readonly<Record<ScrapableMediaCategory, readonly MovieSourceId[]>>,
-  enabledIds: ReadonlySet<MovieSourceId>,
+  enabled: CategorySourceEnablement,
 ): MovieSourceId[] {
+  const enabledIds = enabled instanceof Set
+    ? enabled
+    : new Set<MovieSourceId>((enabled as Readonly<Partial<Record<ScrapableMediaCategory, readonly MovieSourceId[]>>>)[category] ?? [])
   return normalizeCategorySourceOrder(category, orders[category]).filter(id => enabledIds.has(id))
 }
 

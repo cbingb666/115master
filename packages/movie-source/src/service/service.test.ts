@@ -630,4 +630,41 @@ describe('createMovieScraperService 统一服务门面', () => {
     })
     expect(bareEpPlan.sources.map(s => s.id)).toEqual(['Douban', 'TVmaze', 'JustWatch'])
   })
+
+  it('planSingleLookup 提供分类启用列表时按分类过滤免 Key、Key 与 Jav 来源', () => {
+    const noop = vi.fn<MovieTransport>(async () => new Response('{}'))
+    const service = createMovieScraperService({
+      config: {
+        getSnapshot: () => createSnapshot({
+          stashDB: { endpoint: DEFAULT_STASHDB_ENDPOINT, apiKey: 'stash-key' },
+          tmdb: { configId: 'tmdb-1', getToken: () => 'tmdb-token' },
+        }),
+      },
+      transports: { anonymous: noop, credential: noop, bounded: noop },
+    })
+    const categoryEnabled = {
+      movie: ['Douban'],
+      tv_episode: ['JustWatch', 'TVmaze'],
+      anime: ['Bangumi'],
+      jav_code: ['JavBus'],
+    }
+
+    const moviePlan = service.planSingleLookup(
+      { filename: '星际穿越 (2014).mp4' },
+      { categoryEnabled, tmdbConfigId: 'tmdb-1' },
+    )
+    expect(moviePlan.sources.map(source => source.id)).toEqual(['Douban'])
+
+    const tvPlan = service.planSingleLookup(
+      { filename: '01.mkv', parentDirNames: ['第1季', '庆余年 (2019)'] },
+      { categoryEnabled, tmdbConfigId: 'tmdb-1' },
+    )
+    expect(tvPlan.sources.map(source => source.id)).toEqual(['TVmaze', 'JustWatch'])
+
+    const javPlan = service.planSingleLookup(
+      { filename: 'ABC-123.mp4' },
+      { categoryEnabled, tmdbConfigId: 'tmdb-1' },
+    )
+    expect(javPlan.sources.map(source => source.id)).toEqual(['JavBus'])
+  })
 })

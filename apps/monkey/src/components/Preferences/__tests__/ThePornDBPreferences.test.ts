@@ -3,7 +3,7 @@
 import type { createHostThePornDBClient } from '@/adapters/movieSource/clients'
 import type { ThePornDBConfig } from '@/preferences/thePornDB'
 import { PopupHost } from '@115master/ui'
-import { findByRole, findByText, fireEvent, getByLabelText, getByRole, getByText, queryByRole } from '@testing-library/dom'
+import { findByRole, fireEvent, getByLabelText, getByRole, queryByRole } from '@testing-library/dom'
 import * as gm from 'vite-plugin-monkey/dist/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
@@ -45,13 +45,29 @@ function edit(root: HTMLElement, value: string) {
   return nextTick()
 }
 
-function click(root: HTMLElement, name: string) {
-  getByRole(root, 'button', { name }).click()
+function openForm(root: HTMLElement) {
+  const button = [...root.querySelectorAll<HTMLButtonElement>('button')]
+    .find(candidate => ['填写 Key', '管理'].includes(candidate.textContent?.trim() ?? ''))
+  expect(button).toBeTruthy()
+  button!.click()
+  return nextTick()
+}
+
+function save(root: HTMLElement) {
+  const button = [...root.querySelectorAll<HTMLButtonElement>('button')]
+    .find(candidate => candidate.type === 'submit')!
+  button.click()
   return nextTick()
 }
 
 function storeKey(value: string) {
   gm.GM_setValue(storageKey, value)
+}
+
+function getByTextContent(root: HTMLElement, text: string) {
+  const matches = [...root.querySelectorAll<HTMLElement>('[role="status"], span, p')].filter(el => el.textContent?.trim() === text)
+  expect(matches.length, `text "${text}"`).toBeGreaterThan(0)
+  return matches[0]!
 }
 
 beforeEach(() => {
@@ -75,113 +91,108 @@ afterEach(() => {
   localStorage.clear()
 })
 
-it('帮助链接指向个人访问令牌页面，未设置时不发起连接', async () => {
+it('默认收起，未设置时不发起连接；展开后可打开帮助链接且不写入配置', async () => {
   const root = mount()
-  expect(getByText(root, '未设置 API Key。')).toBeTruthy()
+  expect(getByTextContent(root, '未配置')).toBeTruthy()
+  expect(queryByRole(root, 'button', { name: '保存并连接' })).toBeNull()
   expect(mocks.testConnection).not.toHaveBeenCalled()
 
+  await openForm(root)
+  expect(getByTextContent(root, '未设置 API Key。')).toBeTruthy()
   const help = '如何获取 ThePornDB API Key'
-  await click(root, help)
+  getByRole(root, 'button', { name: help }).click()
   const panel = await findByRole(document.body, 'dialog', { name: help })
   expect(getByRole(panel, 'link', { name: 'API Tokens' }).getAttribute('href')).toBe('https://theporndb.net/user/api-tokens')
   expect(panel.textContent).toContain('创建只读权限的个人访问令牌')
   expect(readThePornDB()?.apiKey).toBe('')
 })
 
-it('回填时默认遮罩密钥，可切换显隐并保存或清空', async () => {
+it('开发密钥仅在展开表单中预填，可切换显隐并保存或移除', async () => {
   vi.stubEnv('THEPORNDB_API_KEY', 'example-dev-key')
   const root = mount()
+  await openForm(root)
   expect(keyField(root).value).toBe('example-dev-key')
-  await edit(root, ` ${apiKey} `)
   expect(keyField(root).type).toBe('password')
-  await click(root, '显示 API Key')
+  await edit(root, ` ${apiKey} `)
+  getByRole(root, 'button', { name: '显示 API Key' }).click()
+  await nextTick()
   expect(keyField(root).type).toBe('text')
   expect(readThePornDB()?.apiKey).toBe('')
-  await click(root, '隐藏 API Key')
+  getByRole(root, 'button', { name: '隐藏 API Key' }).click()
+  await nextTick()
   expect(keyField(root).type).toBe('password')
 
-  await click(root, '保存')
+  await save(root)
+  await vi.waitFor(() => expect(mocks.testConnection).toHaveBeenCalledOnce())
+  await vi.waitFor(() => expect(getByRole(root, 'button', { name: '管理' })).toBeTruthy())
   expect(readThePornDB()).toEqual({ apiKey })
-  expect(getByRole(root, 'status').textContent).toBe('ThePornDB 配置已保存。')
+  expect(getByTextContent(root, '已连接')).toBeTruthy()
 
   unmount()
   const reopened = mount()
-  const status = await findByText(reopened, '已连接')
-  expect(status.getAttribute('role')).toBe('status')
-  expect(status.parentElement?.contains(getByRole(reopened, 'button', { name: '测试连接' }))).toBe(true)
-  expect(keyField(reopened).value).toBe('')
-  expect(keyField(reopened).placeholder).toContain('••')
-  expect(localStorage.length).toBe(0)
-  await click(reopened, '显示 API Key')
+  await vi.waitFor(() => expect(mocks.testConnection).toHaveBeenCalledTimes(2))
+  await vi.waitFor(() => expect(getByTextContent(reopened, '已连接')).toBeTruthy())
+  await openForm(reopened)
   expect(keyField(reopened).value).toBe(apiKey)
-  await click(reopened, '隐藏 API Key')
   expect(keyField(reopened).type).toBe('password')
+  expect(keyField(reopened).placeholder).toContain('••')
   expect(reopened.innerHTML).not.toContain(apiKey)
-  await click(reopened, '清除 API Key')
-  expect(readThePornDB()).toEqual({ apiKey })
-  await click(reopened, '保存')
-  expect(readThePornDB()).toEqual({ apiKey: '' })
-  expect(keyField(reopened).value).toBe('example-dev-key')
+
+  storeKey(apiKey)
+  mocks.testConnection.mockResolvedValueOnce('connected')
+  getByRole(reopened, 'button', { name: '移除 Key' }).click()
+  await vi.waitFor(() => expect(readThePornDB()).toEqual({ apiKey: '' }))
+  await vi.waitFor(() => expect(getByRole(reopened, 'button', { name: '填写 Key' })).toBeTruthy())
 })
 
-it('同时存在另一个标签页的更新时，保留该密钥并重新遮罩', async () => {
+it('保存后自动连接期间显示连接中，完成后收起', async () => {
+  let resolve!: (result: 'connected') => void
+  mocks.testConnection.mockReturnValue(new Promise(result => resolve = result))
   const root = mount()
+  await openForm(root)
   await edit(root, apiKey)
-  await click(root, '显示 API Key')
+  await save(root)
+
+  expect(getByTextContent(root, '连接中…')).toBeTruthy()
+  const submit = [...root.querySelectorAll<HTMLButtonElement>('button')].find(button => button.type === 'submit')!
+  expect(submit.disabled).toBe(true)
+  expect(submit.textContent).toContain('连接中…')
+  expect(readThePornDB()).toEqual({ apiKey })
+
+  resolve('connected')
+  await vi.waitFor(() => expect(getByRole(root, 'button', { name: '管理' })).toBeTruthy())
+  expect(queryByRole(root, 'button', { name: '保存' })).toBeNull()
+})
+
+it('同时存在另一个标签页的更新时，保留该密钥并提示重新编辑', async () => {
+  const root = mount()
+  await openForm(root)
+  await edit(root, apiKey)
   storeKey('example-theporndb-rotated')
 
-  await click(root, '保存')
+  await save(root)
 
   expect(getByRole(root, 'alert').textContent).toContain('请重新编辑')
   expect(readThePornDB()).toEqual({ apiKey: 'example-theporndb-rotated' })
-  expect(keyField(root).value).toBe('')
-  expect(keyField(root).placeholder).toContain('••')
   expect(keyField(root).type).toBe('password')
 })
 
 it('保存失败后保留输入，重试可以保存', async () => {
   const root = mount()
+  await openForm(root)
   vi.spyOn(gm, 'GM_setValue').mockImplementationOnce(() => {
     throw new Error(apiKey)
   })
   await edit(root, apiKey)
 
-  await click(root, '保存')
+  await save(root)
   expect(getByRole(root, 'alert').textContent).toBe('无法保存 ThePornDB 配置，请重试。')
   expect(root.innerHTML).not.toContain(apiKey)
   expect(keyField(root).value).toBe(apiKey)
   expect(readThePornDB()?.apiKey).toBe('')
 
-  await click(root, '保存')
-  expect(readThePornDB()).toEqual({ apiKey })
-})
-
-it('测试未保存的 API Key，编辑和关闭表单会取消请求', async () => {
-  let resolve!: (result: 'connected') => void
-  mocks.testConnection.mockReturnValue(new Promise(result => resolve = result))
-  const root = mount()
-  await click(root, '测试连接')
-  expect(getByRole(root, 'alert').textContent).toBe('请先填写 API Key。')
-  expect(mocks.testConnection).not.toHaveBeenCalled()
-
-  await edit(root, ` ${apiKey} `)
-  await click(root, '测试连接')
-  expect(mocks.createClient).toHaveBeenLastCalledWith({ apiKey })
-  expect(getByRole(root, 'status').textContent).toBe('检测中')
-  expect(readThePornDB()?.apiKey).toBe('')
-  const [[first]] = mocks.testConnection.mock.calls
-
-  await edit(root, 'example-theporndb-replacement')
-  expect(first.aborted).toBe(true)
-  resolve('connected')
-  await nextTick()
-  expect(queryByRole(root, 'status')).toBeNull()
-
-  mocks.testConnection.mockReturnValue(new Promise(() => {}))
-  await click(root, '测试连接')
-  const [, [second]] = mocks.testConnection.mock.calls
-  unmount()
-  expect(second.aborted).toBe(true)
+  await save(root)
+  await vi.waitFor(() => expect(readThePornDB()).toEqual({ apiKey }))
 })
 
 it.each([
@@ -192,9 +203,12 @@ it.each([
   mocks.testConnection.mockResolvedValue(result)
   storeKey(apiKey)
   const root = mount()
-
-  expect((await findByRole(root, 'alert')).textContent).toContain(message)
+  await vi.waitFor(() => expect(getByTextContent(root, '未连接')).toBeTruthy())
   expect(root.innerHTML).not.toContain(apiKey)
+  if (result === 'unauthorized') {
+    await openForm(root)
+    expect(getByRole(root, 'alert').textContent).toContain(message)
+  }
 })
 
 it('仅从用户脚本存储同步令牌，忽略页面存储，卸载后停止同步', () => {
