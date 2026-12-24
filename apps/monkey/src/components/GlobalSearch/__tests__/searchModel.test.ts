@@ -569,6 +569,55 @@ describe('当前文件夹范围', () => {
     expect(scopeCandidateParentIds(local, '演示', {}, { folder: currentFolder, limit: 1 })).toEqual(['301'])
   })
 
+  it('prioritizes hierarchy-linked candidates for pathless entries and keeps persisted chains in scope', () => {
+    const entries: LocalSearchEntry[] = []
+    for (let index = 0; index < 12; index += 1) {
+      entries.push(localEntry({
+        fid: `out-${index}`,
+        name: `演示外部-${index}.mp4`,
+        parentId: `20${index}`,
+      }))
+    }
+    entries.push(localEntry({
+      fid: 'in-1',
+      name: '演示片段.mkv',
+      parentId: '107',
+    }))
+    const local = snapshot({ entries })
+    expect(scopeCandidateParentIds(local, '演示', { 107: '103' }, { folder: currentFolder })).toEqual([
+      '103',
+      '200',
+      '201',
+    ])
+    expect(scopeCandidateParentIds(local, '演示', { 107: '103' }, { folder: currentFolder, limit: 1 })).toEqual(['103'])
+    /** 完全无路径且没有任何已持久化边时，范围外未知目录仍会占用有界候选名额（已知边界）。 */
+    const unordered = scopeCandidateParentIds(local, '演示', {}, { folder: currentFolder })
+    expect(unordered).toEqual(['200', '201', '202'])
+
+    const linked = snapshot({
+      entries,
+      films: [film({
+        mediaKey: 'movie:demo',
+        title: '演示影片',
+        versions: [{
+          ...film().versions[0]!,
+          fid: '900',
+          fileName: '演示影片.mkv',
+          parentId: '107',
+        }],
+      })],
+      folderParents: { 107: '103', 103: '100' },
+    })
+    const scoped = build({
+      query: '演示',
+      scope: { mode: 'current', folder: currentFolder },
+      local: linked,
+      remotePhase: 'error',
+    })
+    expect(scoped.films.map(item => item.film.mediaKey)).toEqual(['movie:demo'])
+    expect(scoped.files.map(file => file.fid)).toEqual(['in-1'])
+  })
+
   it('filters local films and entries to the current folder or its indexed path', () => {
     const inFolder = film({ mediaKey: 'movie:in', versions: [{ ...film().versions[0]!, parentId: '100' }] })
     const outFolder = film({ mediaKey: 'movie:out', title: '星际远航 2', versions: [{ ...film().versions[0]!, fid: '999', parentId: '200' }] })

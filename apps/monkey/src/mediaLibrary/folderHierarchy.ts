@@ -9,8 +9,10 @@ export const FOLDER_HIERARCHY_REVALIDATE_MS = 5 * 60 * 1000
 /** 单账号最多保留的目录边数量，避免本机存储无界增长。 */
 export const FOLDER_HIERARCHY_MAX_EDGES = 1000
 const EMPTY: Readonly<Record<string, string>> = Object.freeze({})
+const EMPTY_CHECKED: Readonly<Record<string, number>> = Object.freeze({})
 const state = reactive<Record<string, Record<string, string>>>({})
 const seen: Record<string, Record<string, number>> = {}
+const checked: Record<string, Record<string, number>> = {}
 const loaded = new Set<string>()
 
 function storageKey(sourceId: string): string {
@@ -66,10 +68,12 @@ function persist(sourceId: string) {
     const edges: Record<string, { parent: string, seenAt: number }> = {}
     for (const [child, parent] of Object.entries(parents))
       edges[child] = { parent, seenAt: stamps[child] ?? Date.now() }
+    const checks = checked[sourceId] ?? {}
     localStorage.setItem(storageKey(sourceId), JSON.stringify({
       version: STORAGE_VERSION,
       updatedAtMs: Date.now(),
       edges,
+      ...(Object.keys(checks).length ? { checked: checks } : {}),
     }))
   }
   catch {
@@ -83,14 +87,23 @@ function ensureLoaded(sourceId: string) {
   loaded.add(sourceId)
   const parents: Record<string, string> = {}
   const stamps: Record<string, number> = {}
+  const checks: Record<string, number> = {}
   const now = Date.now()
   try {
     const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(storageKey(sourceId))
     const parsed = raw ? JSON.parse(raw) as unknown : undefined
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       const envelope = parsed as {
+        checked?: unknown
         edges?: unknown
         version?: unknown
+      }
+      if (envelope.checked && typeof envelope.checked === 'object' && !Array.isArray(envelope.checked)) {
+        for (const [rawCid, rawCheckedAt] of Object.entries(envelope.checked as Record<string, unknown>)) {
+          const cid = normalizeId(rawCid)
+          if (cid && typeof rawCheckedAt === 'number' && Number.isFinite(rawCheckedAt))
+            checks[cid] = rawCheckedAt
+        }
       }
       if (envelope.edges && typeof envelope.edges === 'object' && !Array.isArray(envelope.edges)) {
         for (const [rawChild, rawEdge] of Object.entries(envelope.edges as Record<string, unknown>)) {
@@ -126,6 +139,7 @@ function ensureLoaded(sourceId: string) {
   }
   state[sourceId] = parents
   seen[sourceId] = stamps
+  checked[sourceId] = checks
   if (pruneSource(sourceId, now))
     persist(sourceId)
 }
@@ -154,6 +168,49 @@ export function folderParentsFor(sourceId: string): Readonly<Record<string, stri
   if (pruneSource(sourceId, Date.now()))
     persist(sourceId)
   return state[sourceId] ?? EMPTY
+}
+
+/** 返回某账号来源各目录最近一次扫描校准的单调时间戳（未知目录不在表中）。 */
+export function folderLastCheckedFor(sourceId: string): Readonly<Record<string, number>> {
+  if (!sourceId)
+    return EMPTY_CHECKED
+  ensureLoaded(sourceId)
+  return checked[sourceId] ?? EMPTY_CHECKED
+}
+
+/**
+ * 记录一批目录刚被扫描校准/尝试过，时间戳保持单调递增，使超过单次上限的目录能按最久未校验轮转。
+ * 仅用于扫描排序，不参与范围判定；同样受单账号容量上限约束。
+ */
+export function rememberFolderChecks(sourceId: string, cids: readonly string[], checkedAt = Date.now()) {
+  if (!sourceId || !cids.length)
+    return
+  ensureLoaded(sourceId)
+  const map = checked[sourceId] ?? (checked[sourceId] = {})
+  const unique: string[] = []
+  for (const rawCid of cids) {
+    const cid = normalizeId(rawCid)
+    if (cid && cid !== '0' && !unique.includes(cid))
+      unique.push(cid)
+  }
+  if (!unique.length)
+    return
+  let maxExisting = 0
+  for (const value of Object.values(map)) {
+    if (typeof value === 'number' && Number.isFinite(value) && value > maxExisting)
+      maxExisting = value
+  }
+  const base = Math.max(Math.floor(checkedAt), maxExisting + 1)
+  for (let index = 0; index < unique.length; index += 1)
+    map[unique[index]!] = base + index
+  const entries = Object.entries(map)
+  if (entries.length > FOLDER_HIERARCHY_MAX_EDGES) {
+    entries.sort((a, b) => a[1] - b[1])
+    const overflow = entries.length - FOLDER_HIERARCHY_MAX_EDGES
+    for (let index = 0; index < overflow; index += 1)
+      delete map[entries[index]![0]]
+  }
+  persist(sourceId)
 }
 
 /** 记录若干目录父子边（新值覆盖旧值，同时刷新校准时间），供当前文件夹范围离线判断子树。 */
@@ -226,6 +283,7 @@ export function clearFolderHierarchy(sourceId?: string) {
   const clearOne = (id: string) => {
     delete state[id]
     delete seen[id]
+    delete checked[id]
     loaded.delete(id)
     try {
       if (typeof localStorage !== 'undefined')
@@ -244,5 +302,7 @@ export function clearFolderHierarchy(sourceId?: string) {
   for (const id of [...loaded])
     clearOne(id)
   for (const id of Object.keys(seen))
+    clearOne(id)
+  for (const id of Object.keys(checked))
     clearOne(id)
 }

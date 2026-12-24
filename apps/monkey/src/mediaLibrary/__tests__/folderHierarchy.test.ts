@@ -6,8 +6,10 @@ import {
   FOLDER_HIERARCHY_MAX_EDGES,
   FOLDER_HIERARCHY_REVALIDATE_MS,
   FOLDER_HIERARCHY_TTL_MS,
+  folderLastCheckedFor,
   folderParentsFor,
   isFolderEdgeFresh,
+  rememberFolderChecks,
   rememberFolderEdges,
   rememberFolderMetaIds,
   rememberFolderPathIds,
@@ -96,6 +98,30 @@ describe('folderHierarchy', () => {
     rememberFolderMetaIds(sourceA, '107', ['0', '200'], '200')
     expect(folderParentsFor(sourceA)['107']).toBe('200')
     expect(folderParentsFor(sourceA)['107']).not.toBe('103')
+  })
+
+  it('records monotonic scan calibration timestamps and caps checked folders', () => {
+    vi.useFakeTimers()
+    const start = new Date('2026-01-01T00:00:00Z').getTime()
+    vi.setSystemTime(start)
+    rememberFolderChecks(sourceA, ['101', '102'], start - 1000)
+    const first = folderLastCheckedFor(sourceA)
+    expect(first['101']).toBe(start - 1000)
+    expect(first['102']).toBe(start - 999)
+    /** 即使传入更早的墙上时间，校准时间戳也单调递增，保证轮转顺序稳定。 */
+    rememberFolderChecks(sourceA, ['103'], start - 5000)
+    const second = folderLastCheckedFor(sourceA)
+    expect(second['103']).toBe(start - 998)
+    const parsed = JSON.parse(localStorage.getItem(`115Master_folder_parents_${sourceA}`)!) as { checked?: Record<string, number> }
+    expect(parsed.checked?.['103']).toBe(start - 998)
+
+    const checkedCids = Array.from({ length: FOLDER_HIERARCHY_MAX_EDGES + 5 }, (_, index) => `f${index + 1}`)
+    rememberFolderChecks(sourceA, checkedCids, start + 1000)
+    const capped = folderLastCheckedFor(sourceA)
+    expect(Object.keys(capped)).toHaveLength(FOLDER_HIERARCHY_MAX_EDGES)
+    expect(capped['101']).toBeUndefined()
+    expect(capped.f1).toBeUndefined()
+    expect(capped[`f${FOLDER_HIERARCHY_MAX_EDGES + 5}`]).toBeDefined()
   })
 
   it('isolates accounts and clears only the requested source on cleanup', () => {

@@ -27,8 +27,10 @@ interface PathNode {
 }
 
 export interface SearchFolderMetaSyncOptions {
-  /** 允许重新尝试上次失败的目录（新的查询/范围/用户重试）；默认 true。 */
+  /** 显式允许重新尝试上次失败的目录（新查询/范围变化/用户重试）；默认 false。 */
   retryFailed?: boolean
+  /** 行集合或依赖上下文标识；变化时允许失败目录再尝试一次。 */
+  demandKey?: string
 }
 
 function finiteCount(raw: unknown): number | undefined {
@@ -123,7 +125,8 @@ export interface UseSearchFolderMetaOptions {
  *
  * - 由调用方传入仍缺元信息的目录 ID（同目录去重、排队不重复）；
  * - 所有请求经搜索请求闸门串行排队，可被查询变化/关闭取消；
- * - 失败不永久缓存且不会在当前队列里自动重入队，后续新查询/同步可再次尝试；
+ * - 自身信息（含 count）与祖先路径缓存分开记录，祖先缓存不阻止补拉自身项数；
+ * - 失败不永久缓存且不会在当前队列里自动重入队，出现新的行/依赖需求或切查询/重试时可再次尝试；
  * - 元信息缓存与目录关系落盘均按 sourceId 隔离，切换账号会取消旧队列并丢弃旧响应；
  * - 接口返回的祖先路径同时缓存，并记录目录父子关系供当前文件夹范围离线过滤。
  */
@@ -131,11 +134,14 @@ export function useSearchFolderMeta(options: UseSearchFolderMetaOptions) {
   const { active, gate, sourceId } = options
   const metas = shallowReactive(new Map<string, SearchFolderMeta>())
   const metasBySource = new Map<string, Map<string, SearchFolderMeta>>()
+  const selfMetasBySource = new Map<string, Set<string>>()
   const controllers = new Map<string, AbortController>()
   const queue: string[] = []
   const queued = new Set<string>()
   const desired = new Set<string>()
   const failed = new Set<string>()
+  let lastWanted = new Set<string>()
+  let lastDemandKey: string | undefined
   let activeSource = ''
   let activeCid: string | undefined
   let disposed = false
@@ -166,12 +172,43 @@ export function useSearchFolderMeta(options: UseSearchFolderMetaOptions) {
     return map
   }
 
-  function setMeta(sid: string, cid: string, meta: SearchFolderMeta) {
+  function sourceSelfMetas(sid: string): Set<string> {
+    let set = selfMetasBySource.get(sid)
+    if (!set) {
+      set = new Set()
+      selfMetasBySource.set(sid, set)
+    }
+    return set
+  }
+
+  /** 自身目录信息是否已成功读取（祖先路径缓存不算，仍可补拉自身项数）。 */
+  function hasSelfMeta(rawCid: string): boolean {
+    const cid = normalizeId(rawCid)
+    if (!cid || cid === '0')
+      return false
+    /** 读取活跃缓存以让依赖界面在自身信息到达后重新计算所需集合。 */
+    void metas.get(cid)
+    return selfMetasBySource.get(activeSource)?.has(cid) ?? false
+  }
+
+  function setMeta(sid: string, cid: string, meta: SearchFolderMeta, options: { self?: boolean } = {}) {
     const map = sourceMetas(sid)
-    if (!map.has(cid))
-      map.set(cid, meta)
+    const selfSet = sourceSelfMetas(sid)
+    const previous = map.get(cid)
+    let nextMeta: SearchFolderMeta
+    if (options.self) {
+      selfSet.add(cid)
+      nextMeta = previous ? { ...previous, ...meta } : meta
+    }
+    else {
+      /** 祖先路径缓存不覆盖已读取的自身信息（含项数）。 */
+      if (selfSet.has(cid))
+        return
+      nextMeta = meta
+    }
+    map.set(cid, nextMeta)
     if (sid === activeSource)
-      metas.set(cid, meta)
+      metas.set(cid, nextMeta)
   }
 
   function forget(cid: string, controller: AbortController) {
@@ -197,11 +234,9 @@ export function useSearchFolderMeta(options: UseSearchFolderMetaOptions) {
         throw new Error('目录信息不可用')
       const data = result.data as FolderInfoData
       const parsed = parseFolderInfo(cid, data)
-      setMeta(requestSource, cid, parsed.meta)
-      for (const [ancestorId, ancestorMeta] of parsed.ancestors) {
-        if (!metas.has(ancestorId))
-          setMeta(requestSource, ancestorId, ancestorMeta)
-      }
+      setMeta(requestSource, cid, parsed.meta, { self: true })
+      for (const [ancestorId, ancestorMeta] of parsed.ancestors)
+        setMeta(requestSource, ancestorId, ancestorMeta)
       rememberFolderMetaIds(requestSource, cid, parsed.pathIds, data.parent_id)
       failed.delete(cid)
     }
@@ -223,7 +258,7 @@ export function useSearchFolderMeta(options: UseSearchFolderMetaOptions) {
     while (queue.length) {
       const cid = queue.shift()!
       queued.delete(cid)
-      if (!desired.has(cid) || metas.has(cid) || failed.has(cid))
+      if (!desired.has(cid) || hasSelfMeta(cid) || failed.has(cid))
         continue
       const controller = new AbortController()
       controllers.set(cid, controller)
@@ -236,6 +271,8 @@ export function useSearchFolderMeta(options: UseSearchFolderMetaOptions) {
   function cancelAll() {
     desired.clear()
     failed.clear()
+    lastWanted = new Set()
+    lastDemandKey = undefined
     queue.length = 0
     queued.clear()
     const pending = [...controllers.values()]
@@ -254,18 +291,29 @@ export function useSearchFolderMeta(options: UseSearchFolderMetaOptions) {
       cancelAll()
       return
     }
-    /** 只有显式的新查询/范围变化/用户重试才清除失败记录；同上下文重复 sync 不自动重试。 */
-    if (syncOptions.retryFailed === true)
-      failed.clear()
     desired.clear()
     const wanted = new Set<string>()
+    let hasNewWanted = false
     for (const rawCid of cids) {
       const cid = normalizeId(rawCid)
-      if (!cid || cid === '0' || metas.has(cid))
+      if (!cid || cid === '0' || hasSelfMeta(cid))
         continue
       wanted.add(cid)
+      if (!lastWanted.has(cid))
+        hasNewWanted = true
       desired.add(cid)
     }
+    const demandKey = syncOptions.demandKey
+    const demandChanged = demandKey !== undefined && lastDemandKey !== undefined && demandKey !== lastDemandKey
+    /**
+     * 显式的新查询/范围变化、用户重试或出现新的行/依赖需求时，允许失败目录再试一次；
+     * 同一需求集合内重复 sync 仍不会自动重试，避免形成请求循环。
+     */
+    if (syncOptions.retryFailed === true || demandChanged || hasNewWanted)
+      failed.clear()
+    lastWanted = new Set(wanted)
+    if (demandKey !== undefined)
+      lastDemandKey = demandKey
     for (let index = queue.length - 1; index >= 0; index -= 1) {
       const queuedCid = queue[index]!
       if (!wanted.has(queuedCid)) {
@@ -273,7 +321,7 @@ export function useSearchFolderMeta(options: UseSearchFolderMetaOptions) {
         queue.splice(index, 1)
       }
     }
-    if (activeCid && !wanted.has(activeCid) && !metas.has(activeCid)) {
+    if (activeCid && !wanted.has(activeCid) && !hasSelfMeta(activeCid)) {
       const controller = controllers.get(activeCid)
       if (controller) {
         forget(activeCid, controller)
@@ -293,6 +341,7 @@ export function useSearchFolderMeta(options: UseSearchFolderMetaOptions) {
     cancelAll()
     metas.clear()
     metasBySource.clear()
+    selfMetasBySource.clear()
   }
 
   watch(active, (value) => {
@@ -319,7 +368,8 @@ export function useSearchFolderMeta(options: UseSearchFolderMetaOptions) {
     disposed = true
     cancelAll()
     metasBySource.clear()
+    selfMetasBySource.clear()
   })
 
-  return { metas, sync, reset }
+  return { metas, hasSelfMeta, sync, reset }
 }

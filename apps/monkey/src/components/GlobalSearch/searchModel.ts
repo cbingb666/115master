@@ -696,32 +696,68 @@ export function scopeCandidateParentIds(
   const limit = Math.max(0, Math.floor(options.limit ?? MAX_SCOPE_CANDIDATE_PARENT_IDS))
   if (limit === 0)
     return []
-  const candidates = new Map<string, { priority: number, order: number }>()
+  /** 同一目录在部分条目上带 path 时，可帮助同目录无 path 的真实条目判断范围关系。 */
+  const pathHintsByParent = new Map<string, string>()
+  const rememberPathHint = (parentId: string | undefined, path: string | undefined) => {
+    if (parentId && path && !pathHintsByParent.has(parentId))
+      pathHintsByParent.set(parentId, path)
+  }
+  for (const entry of local.entries)
+    rememberPathHint(entry.parentId, entry.path)
+  for (const film of local.films) {
+    for (const version of film.versions)
+      rememberPathHint(version.parentId, version.path)
+  }
+  /** 已持久化目录图中的节点可见度：能连出已知边的候选或已有已知子目录的父目录更可能是范围相关目录。 */
+  const knownFolders = new Set<string>()
+  const knownParents = new Set<string>()
+  const incomingEdgeCount = new Map<string, number>()
+  for (const [child, parent] of Object.entries(folderParents)) {
+    if (!child || !parent || parent === '0')
+      continue
+    knownFolders.add(child)
+    knownParents.add(parent)
+    incomingEdgeCount.set(parent, (incomingEdgeCount.get(parent) ?? 0) + 1)
+  }
+  const candidates = new Map<string, { priority: number, links: number, order: number }>()
   let order = 0
   const add = (parentId: string | undefined, path: string | undefined) => {
     if (!parentId || parentId === '0')
       return
-    const relation = pathScopeRelation(path, folder)
+    const relation = pathScopeRelation(path ?? pathHintsByParent.get(parentId), folder)
     if (relation === 'out')
       return
-    const priority = relation === 'in' ? 0 : 1
     const visited = new Set<string>()
     let current: string | undefined = parentId
+    let knownLinks = 0
     while (current && !visited.has(current)) {
       if (folder && current === folder.cid)
         return
       visited.add(current)
       const next: string | undefined = folderParents[current]
       if (next === undefined) {
+        const graphLinked = knownLinks > 0 || knownFolders.has(current) || knownParents.has(current)
+        let priority: number
+        if (relation === 'in')
+          priority = 0
+        else if (folder && graphLinked)
+          priority = 1
+        else
+          priority = folder ? 2 : 1
+        const links = knownLinks + (incomingEdgeCount.get(current) ?? 0)
         const existing = candidates.get(current)
-        if (!existing)
-          candidates.set(current, { priority, order: order++ })
-        else if (priority < existing.priority)
-          existing.priority = priority
+        if (!existing) {
+          candidates.set(current, { priority, links, order: order++ })
+        }
+        else {
+          existing.priority = Math.min(existing.priority, priority)
+          existing.links = Math.max(existing.links, links)
+        }
         return
       }
       if (next === '0')
         return
+      knownLinks += 1
       current = next
     }
   }
@@ -738,7 +774,7 @@ export function scopeCandidateParentIds(
       add(version.parentId, version.path)
   }
   return [...candidates.entries()]
-    .sort((a, b) => a[1].priority - b[1].priority || a[1].order - b[1].order)
+    .sort((a, b) => a[1].priority - b[1].priority || b[1].links - a[1].links || a[1].order - b[1].order)
     .slice(0, limit)
     .map(([cid]) => cid)
 }

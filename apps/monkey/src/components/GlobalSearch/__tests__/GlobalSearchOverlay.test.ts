@@ -1040,6 +1040,101 @@ describe('键盘、IME 与历史', () => {
     expect(firstRow.querySelector('.gso-row-sub')?.textContent).toContain('6 项')
   })
 
+  it('fills item counts for a folder after a descendant lookup cached only its ancestor path', async () => {
+    mountOverlay()
+    mocks.searchFiles.mockImplementation(async (request: DriveListRequest) => {
+      if (request.keyword === '子目录')
+        return emptyPage([remoteFolder('502', '子目录', '100')])
+      return emptyPage([remoteFolder('501', '父目录', '100')])
+    })
+    mocks.getFileInfo.mockImplementation(async ({ cid }: { cid: string }) => {
+      if (cid === '502') {
+        return {
+          state: true,
+          data: {
+            file_id: '502',
+            parent_id: '501',
+            file_name: '子目录',
+            paths: [
+              { file_id: '0', file_name: '全部文件' },
+              { file_id: '501', file_name: '父目录' },
+            ],
+            count: 4,
+            folder_count: 1,
+          },
+        }
+      }
+      return {
+        state: true,
+        data: {
+          file_id: '501',
+          parent_id: '100',
+          file_name: '父目录',
+          paths: [
+            { file_id: '0', file_name: '全部文件' },
+            { file_id: '100', file_name: '视频与字幕' },
+          ],
+          count: 8,
+          folder_count: 1,
+        },
+      }
+    })
+    await openOverlay()
+    await typeQuery('子目录')
+    const childRow = await waitForRow('子目录')
+    await vi.waitFor(() => expect(childRow.textContent).toContain('5 项'))
+    expect(mocks.getFileInfo.mock.calls.map(call => call[0])).toEqual([{ cid: '502' }])
+
+    await typeQuery('父目录')
+    const parentRow = await waitForRow('父目录')
+    await vi.waitFor(() => expect(mocks.getFileInfo).toHaveBeenCalledTimes(2), { timeout: 4000 })
+    expect(mocks.getFileInfo.mock.calls.map(call => call[0])).toEqual([
+      { cid: '502' },
+      { cid: '501' },
+    ])
+    await vi.waitFor(() => expect(parentRow.textContent).toContain('9 项'))
+  })
+
+  it('retries a failed folder meta once when a new result row changes the demand set', async () => {
+    let notify: ((next: LocalSearchSnapshot) => void) | undefined
+    mocks.mediaState.subscribeLocalSearchSnapshot.mockImplementation((listener: (next: LocalSearchSnapshot) => void) => {
+      notify = listener
+      return () => {}
+    })
+    mountOverlay()
+    mocks.searchFiles.mockResolvedValue(emptyPage([remoteFolder('105', '星际目录', '100')]))
+    let attempts = 0
+    mocks.getFileInfo.mockImplementation(async () => {
+      attempts += 1
+      if (attempts === 1)
+        throw new Error('temporary failure')
+      return {
+        state: true,
+        data: {
+          file_id: '105',
+          parent_id: '100',
+          file_name: '星际目录',
+          paths: [
+            { file_id: '0', file_name: '全部文件' },
+            { file_id: '100', file_name: '视频与字幕' },
+          ],
+          count: 7,
+          folder_count: 1,
+        },
+      }
+    })
+    await openOverlay()
+    await typeQuery('星际')
+    const folderRow = await waitForRow('星际目录')
+    await vi.waitFor(() => expect(mocks.getFileInfo).toHaveBeenCalledTimes(1), { timeout: 4000 })
+
+    await vi.waitFor(() => expect(notify).toBeTypeOf('function'))
+    notify!(snapshot([], [film()]))
+    await waitForRow('星际远航')
+    await vi.waitFor(() => expect(mocks.getFileInfo).toHaveBeenCalledTimes(2), { timeout: 4000 })
+    await vi.waitFor(() => expect(folderRow.textContent).toContain('8 项'))
+  })
+
   it('keeps nested local films and nfo visible offline when scan persisted folder edges', async () => {
     rememberFolderEdges(sourceId, [['103', '100'], ['107', '103']])
     mountOverlay(firstFolder)

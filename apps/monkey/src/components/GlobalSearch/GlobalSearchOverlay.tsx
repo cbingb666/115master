@@ -789,8 +789,11 @@ export default defineComponent({
       if (!search.show.value || !keyword)
         return []
       const ids = new Set<string>()
-      const add = (cid: string | undefined, options: { ignoreKnownPath?: boolean } = {}) => {
-        if (!cid || cid === '0' || folderMeta.metas.has(cid))
+      const add = (cid: string | undefined, options: { ignoreKnownPath?: boolean, requireSelfMeta?: boolean } = {}) => {
+        if (!cid || cid === '0')
+          return
+        const resolved = options.requireSelfMeta ? folderMeta.hasSelfMeta(cid) : folderMeta.metas.has(cid)
+        if (resolved)
           return
         if (!options.ignoreKnownPath && knownFolderPath(cid))
           return
@@ -798,8 +801,9 @@ export default defineComponent({
       }
       for (const row of rows.value) {
         if (row.type === 'folder') {
-          // 可见文件夹按需取自身元信息以展示项数，最多 3 行（shownFolders 上限）。
-          add(row.result.cid, { ignoreKnownPath: true })
+          // 可见文件夹按需取自身元信息以展示项数，最多 3 行（shownFolders 上限）；
+          // 仅祖先路径缓存不算自身信息，仍需补拉 count。
+          add(row.result.cid, { ignoreKnownPath: true, requireSelfMeta: true })
         }
         else if (row.type === 'file') {
           add(row.result.parentId)
@@ -814,16 +818,18 @@ export default defineComponent({
       return [...ids].sort()
     })
 
+    const folderDemandKey = computed(() => rows.value.map(row => row.key).join('\u0000'))
     let folderMetaContext = ''
     watch(
       [
         desiredFolderParentIds,
         () => `${searchSourceId.value}|${scope.value.mode === 'current' ? scope.value.folder.cid : 'all'}|${query.value.trim()}|${folderMetaRetryToken.value}`,
+        folderDemandKey,
       ],
-      ([ids, context]) => {
+      ([ids, context, demandKey]) => {
         const retryFailed = context !== folderMetaContext
         folderMetaContext = context
-        folderMeta.sync(ids, { retryFailed })
+        folderMeta.sync(ids, { retryFailed, demandKey })
       },
       { flush: 'sync', immediate: true },
     )

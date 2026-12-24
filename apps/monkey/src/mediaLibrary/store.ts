@@ -45,7 +45,14 @@ import {
   encodeDrive115DeltaCursor,
   extractDrive115Ext,
 } from './driveAdapter'
-import { clearFolderHierarchy, folderParentsFor, isFolderEdgeFresh, rememberFolderEdges } from './folderHierarchy'
+import {
+  clearFolderHierarchy,
+  folderLastCheckedFor,
+  folderParentsFor,
+  isFolderEdgeFresh,
+  rememberFolderChecks,
+  rememberFolderEdges,
+} from './folderHierarchy'
 import { buildLocalSearchSnapshot, emptyLocalSearchSnapshot, queryLocalEntries } from './localSearch'
 import { normalizeLibraryScope } from './types'
 
@@ -463,37 +470,47 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     }
     if (edges.length)
       rememberFolderEdges(active.sourceId, edges)
+    const lastChecked = folderLastCheckedFor(active.sourceId)
+    const orderedParentIds = [...parentIds].sort((a, b) => (lastChecked[a] ?? 0) - (lastChecked[b] ?? 0))
     let lookups = 0
-    for (const startId of parentIds) {
-      let current: string | undefined = startId
-      const visited = new Set<string>()
-      while (current && current !== '0' && !visited.has(current) && lookups < MAX_SCAN_FOLDER_HIERARCHY_LOOKUPS) {
-        if (signal.aborted || runtime !== active)
-          return
-        visited.add(current)
-        if (isFolderEdgeFresh(active.sourceId, current)) {
-          const knownParent: string | undefined = folderParentsFor(active.sourceId)[current]
-          if (!knownParent || knownParent === current || knownParent === '0')
-            break
-          current = knownParent
-          continue
+    const attempted: string[] = []
+    try {
+      for (const startId of orderedParentIds) {
+        let current: string | undefined = startId
+        const visited = new Set<string>()
+        while (current && current !== '0' && !visited.has(current) && lookups < MAX_SCAN_FOLDER_HIERARCHY_LOOKUPS) {
+          if (signal.aborted || runtime !== active)
+            return
+          visited.add(current)
+          if (isFolderEdgeFresh(active.sourceId, current)) {
+            const knownParent: string | undefined = folderParentsFor(active.sourceId)[current]
+            if (!knownParent || knownParent === current || knownParent === '0')
+              break
+            current = knownParent
+            continue
+          }
+          attempted.push(current)
+          try {
+            const info = await active.driveSource.getFolderInfoPaced(current, signal)
+            lookups += 1
+            if (!info?.available)
+              break
+            const parent: string | undefined = folderParentsFor(active.sourceId)[current]
+            if (!parent || parent === current || parent === '0')
+              break
+            current = parent
+          }
+          catch {
+            return
+          }
         }
-        try {
-          const info = await active.driveSource.getFolderInfoPaced(current, signal)
-          lookups += 1
-          if (!info?.available)
-            break
-          const parent: string | undefined = folderParentsFor(active.sourceId)[current]
-          if (!parent || parent === current || parent === '0')
-            break
-          current = parent
-        }
-        catch {
-          return
-        }
+        if (lookups >= MAX_SCAN_FOLDER_HIERARCHY_LOOKUPS)
+          break
       }
-      if (lookups >= MAX_SCAN_FOLDER_HIERARCHY_LOOKUPS)
-        break
+    }
+    finally {
+      if (attempted.length)
+        rememberFolderChecks(active.sourceId, attempted)
     }
   }
 
@@ -556,11 +573,23 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         await persistDeltaCursorAfterFullSync(active, summary.scopeIds, Date.now())
       }
       else {
+        let fellBackToFull = false
         for (const scope of scopes) {
           signal.throwIfAborted()
           const summary = await active.fileIndexEngine.syncDelta(scope, { signal })
-          if (summary.mode === 'delta_fallback_full')
+          if (summary.mode === 'delta_fallback_full') {
+            fellBackToFull = true
             await persistDeltaCursorAfterFullSync(active, summary.scopeIds, Date.now())
+          }
+        }
+        if (fellBackToFull) {
+          signal.throwIfAborted()
+          if (runtime !== active)
+            return
+          await refreshFolderHierarchyFromIndex(active, signal)
+          signal.throwIfAborted()
+          if (runtime !== active)
+            return
         }
       }
 

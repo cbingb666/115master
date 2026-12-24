@@ -167,6 +167,146 @@ describe('搜索目录元信息队列', () => {
     gate.dispose()
   })
 
+  it('fetches own meta and count when an ancestor folder was cached only as a path', async () => {
+    mocks.getFileInfo.mockImplementation(async ({ cid }: { cid: string }) => {
+      if (cid === '502') {
+        return {
+          state: true,
+          data: {
+            file_id: '502',
+            parent_id: '501',
+            file_name: '子目录',
+            paths: [
+              { file_id: '0', file_name: '全部文件' },
+              { file_id: '501', file_name: '父目录' },
+            ],
+            count: 5,
+            folder_count: 2,
+          },
+        }
+      }
+      if (cid === '503') {
+        return {
+          state: true,
+          data: {
+            file_id: '503',
+            parent_id: '501',
+            file_name: '另一个子目录',
+            paths: [
+              { file_id: '0', file_name: '全部文件' },
+              { file_id: '501', file_name: '父目录' },
+            ],
+            count: 1,
+            folder_count: 0,
+          },
+        }
+      }
+      return {
+        state: true,
+        data: {
+          file_id: '501',
+          parent_id: '0',
+          file_name: '父目录',
+          paths: [{ file_id: '0', file_name: '全部文件' }],
+          count: 7,
+          folder_count: 1,
+        },
+      }
+    })
+    const gate = createSearchRequestGate({ minIntervalMs: 200 })
+    const scope = effectScope()
+    const meta = scope.run(() => useSearchFolderMeta({
+      active: () => true,
+      gate,
+      sourceId: () => SOURCE_ID,
+    }))!
+
+    meta.sync(['502'])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(meta.metas.get('502')?.count).toBe(7)
+    expect(meta.metas.get('501')).toEqual({
+      path: '全部文件 / 父目录',
+      parentPath: '全部文件',
+    })
+    expect(meta.hasSelfMeta('501')).toBe(false)
+
+    meta.sync(['501'])
+    await vi.advanceTimersByTimeAsync(200)
+    expect(mocks.getFileInfo.mock.calls.map(call => call[0])).toEqual([
+      { cid: '502' },
+      { cid: '501' },
+    ])
+    expect(meta.metas.get('501')).toEqual({
+      path: '全部文件 / 父目录',
+      parentPath: '全部文件',
+      count: 8,
+    })
+    expect(meta.hasSelfMeta('501')).toBe(true)
+
+    meta.sync(['503'])
+    await vi.advanceTimersByTimeAsync(200)
+    expect(meta.metas.get('501')).toEqual({
+      path: '全部文件 / 父目录',
+      parentPath: '全部文件',
+      count: 8,
+    })
+    expect(mocks.getFileInfo).toHaveBeenCalledTimes(3)
+    meta.sync([])
+    scope.stop()
+    gate.dispose()
+  })
+
+  it('retries a failed folder once for a new demand set or dependency without looping', async () => {
+    let available = false
+    mocks.getFileInfo.mockImplementation(async ({ cid }: { cid: string }) => {
+      if (!available)
+        throw new Error('temporary failure')
+      return {
+        state: true,
+        data: {
+          file_id: cid,
+          file_name: `Folder-${cid}`,
+          paths: [{ file_id: '0', file_name: '全部文件' }],
+          count: 3,
+          folder_count: 1,
+        },
+      }
+    })
+    const gate = createSearchRequestGate({ minIntervalMs: 200 })
+    const scope = effectScope()
+    const meta = scope.run(() => useSearchFolderMeta({
+      active: () => true,
+      gate,
+      sourceId: () => SOURCE_ID,
+    }))!
+
+    meta.sync(['105'], { demandKey: 'rows-1' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.getFileInfo).toHaveBeenCalledTimes(1)
+
+    meta.sync(['105'], { demandKey: 'rows-1' })
+    await vi.advanceTimersByTimeAsync(400)
+    expect(mocks.getFileInfo).toHaveBeenCalledTimes(1)
+
+    meta.sync(['105'], { demandKey: 'rows-2' })
+    await vi.advanceTimersByTimeAsync(200)
+    expect(mocks.getFileInfo).toHaveBeenCalledTimes(2)
+
+    meta.sync(['105'], { demandKey: 'rows-2' })
+    await vi.advanceTimersByTimeAsync(400)
+    expect(mocks.getFileInfo).toHaveBeenCalledTimes(2)
+
+    available = true
+    meta.sync(['105', '106'], { demandKey: 'rows-2' })
+    await vi.advanceTimersByTimeAsync(400)
+    expect(mocks.getFileInfo).toHaveBeenCalledTimes(4)
+    expect(meta.metas.get('105')?.count).toBe(4)
+    expect(meta.metas.get('106')?.count).toBe(4)
+    meta.sync([])
+    scope.stop()
+    gate.dispose()
+  })
+
   it('cancels pending work when the overlay becomes inactive', async () => {
     const active = ref(true)
     const pending = deferred<unknown>()

@@ -15,7 +15,7 @@ import {
   Drive115SourceError,
   encodeDrive115DeltaCursor,
 } from '../driveAdapter'
-import { clearFolderHierarchy, folderParentsFor, rememberFolderEdges } from '../folderHierarchy'
+import { clearFolderHierarchy, FOLDER_HIERARCHY_REVALIDATE_MS, folderParentsFor, rememberFolderEdges } from '../folderHierarchy'
 
 const testCtx = vi.hoisted(() => {
   const fileIndexStores = new Map<string, FileIndexStore & { closeSpy: ReturnType<typeof vi.fn>, dbName: string }>()
@@ -1288,6 +1288,115 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     })
     expect(scoped.films.map(item => item.film.title)).toEqual(['星际远航'])
     expect(scoped.files).toEqual([])
+    clearFolderHierarchy()
+  })
+
+  it('rotates folder hierarchy calibration across more than 16 parent folders', async () => {
+    const parentIds = Array.from({ length: 17 }, (_, index) => String(601 + index))
+    testCtx.mockDriveFiles.set('1001', parentIds.map((cid, index) =>
+      makeFileItem(String(900 + index), `示例影片-${index}.mp4`, cid, 1794873600 + index),
+    ))
+    const { drive115 } = await import('@/utils/drive115Instance')
+    const getFileInfo = vi.mocked(drive115.file.getFileInfo)
+    getFileInfo.mockImplementation(async ({ cid }: { cid: string }) => ({
+      state: true,
+      code: 0,
+      message: '',
+      data: {
+        file_id: cid,
+        file_name: `目录-${cid}`,
+        parent_id: '0',
+        availability_state: 0,
+        file_category: 0,
+        paths: [],
+      },
+    }))
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.indexPhase).toBe('idle'))
+
+    /** 等启用阶段所有自动同步收尾后，用虚拟时钟从空层级开始验证有界校准与轮转顺序。 */
+    clearFolderHierarchy()
+    getFileInfo.mockClear()
+    vi.useFakeTimers()
+    try {
+      const first = store.triggerIncrementalSync({ force: true })
+      await vi.advanceTimersByTimeAsync(10_000)
+      await first
+      expect(getFileInfo).toHaveBeenCalledTimes(16)
+      expect(Object.keys(folderParentsFor('115:1001'))).toHaveLength(16)
+
+      getFileInfo.mockClear()
+      const second = store.triggerIncrementalSync({ force: true })
+      await vi.advanceTimersByTimeAsync(10_000)
+      await second
+      expect(getFileInfo).toHaveBeenCalledTimes(1)
+      expect(Object.keys(folderParentsFor('115:1001'))).toHaveLength(17)
+
+      getFileInfo.mockClear()
+      vi.setSystemTime(Date.now() + FOLDER_HIERARCHY_REVALIDATE_MS + 1_000)
+      const third = store.triggerIncrementalSync({ force: true })
+      await vi.advanceTimersByTimeAsync(10_000)
+      await third
+      /** 过期后按最久未校验优先轮转，本轮仍只校准 16 个，最近刚校准过的目录不被重复占用名额。 */
+      expect(getFileInfo).toHaveBeenCalledTimes(16)
+      expect(Object.keys(folderParentsFor('115:1001'))).toHaveLength(17)
+    }
+    finally {
+      vi.useRealTimers()
+    }
+    clearFolderHierarchy()
+  })
+
+  it('calibrates folder hierarchy after a delta sync falls back to full scan', async () => {
+    testCtx.mockDriveFiles.set('1001', [
+      makeFileItem('260', '星际远航.2024.1080P.mkv', '107', 1794873600),
+    ])
+    const { drive115 } = await import('@/utils/drive115Instance')
+    const getFileInfo = vi.mocked(drive115.file.getFileInfo)
+    getFileInfo.mockImplementation(async ({ cid }: { cid: string }) => ({
+      state: true,
+      code: 0,
+      message: '',
+      data: {
+        file_id: cid,
+        file_name: cid === '107' ? '拍摄素材' : '多格式样例',
+        parent_id: cid === '107' ? '103' : '0',
+        availability_state: 0,
+        file_category: 0,
+        paths: cid === '107'
+          ? [
+              { file_id: '0', file_name: '全部文件' },
+              { file_id: '100', file_name: '视频与字幕' },
+              { file_id: '103', file_name: '多格式样例' },
+            ]
+          : [{ file_id: '0', file_name: '全部文件' }],
+      },
+    }))
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.indexPhase).toBe('idle'))
+    expect(folderParentsFor('115:1001')).toMatchObject({ 103: '100', 107: '103' })
+
+    clearFolderHierarchy()
+    expect(folderParentsFor('115:1001')).toEqual({})
+    const fileIndexStore = testCtx.fileIndexStores.get('115master_file_index_1001')!
+    const storedScopes = await fileIndexStore.listScopeStates('115:1001' as SourceId)
+    expect(storedScopes.length).toBeGreaterThan(0)
+    for (const state of storedScopes) {
+      const { deltaCursor: _removedCursor, ...withoutCursor } = state
+      await fileIndexStore.saveScopeState(withoutCursor)
+    }
+    getFileInfo.mockClear()
+
+    /** 缺少增量游标时 syncDelta 会回退全量，回退后仍需补做目录层级校准。 */
+    await store.triggerIncrementalSync()
+    await vi.waitFor(() => expect(folderParentsFor('115:1001')).toMatchObject({ 103: '100', 107: '103' }))
+    expect(getFileInfo).toHaveBeenCalled()
     clearFolderHierarchy()
   })
 
