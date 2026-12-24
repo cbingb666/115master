@@ -9,9 +9,7 @@ import {
   IMDB_WEB_ORIGIN,
 } from '../../registry/index.ts'
 import {
-  extractSequelNumber,
   hasSufficientTitleEvidence,
-  isLowInformationQuery,
   scoreTitleMatch,
   stripHtmlSummary,
   toProviderHttpError,
@@ -111,12 +109,9 @@ function pickBestSearchItem(
   if (!queryTitles.length)
     return undefined
 
-  const hasAsciiQuery = queryTitles.some(title => /[a-z]/i.test(title))
-  const lowInformation = isLowInformationQuery(query)
-  const querySequel = queryTitles.map(title => extractSequelNumber(title)).find(sequel => sequel !== undefined)
   let best: { item: z.infer<typeof searchItemSchema>, score: number } | undefined
 
-  for (const [index, item] of items.entries()) {
+  for (const item of items) {
     if (!/^tt\d+$/i.test(item.id))
       continue
     if (query.explicitIds?.imdb && item.id.toLowerCase() === query.explicitIds.imdb.toLowerCase())
@@ -126,15 +121,6 @@ function pickBestSearchItem(
       continue
 
     let score = scoreTitleMatch([item.name], queryTitles)
-    // 中文查询命中时 Cinemeta 返回英文主标题：无英文副标题且非低信息量查询时，仅当查询带年份且候选年份与查询年份一致才允许采纳首位候选
-    if (score === 0 && !lowInformation && !hasAsciiQuery && index === 0) {
-      const candidateSequel = extractSequelNumber(item.name)
-      if ((querySequel !== undefined && candidateSequel !== querySequel) || (querySequel === undefined && candidateSequel !== undefined))
-        continue
-      if (query.year === undefined || candidateYear !== query.year)
-        continue
-      score = 70
-    }
     if (!hasSufficientTitleEvidence(score, query))
       continue
 

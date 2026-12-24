@@ -109,41 +109,44 @@ describe('cinemeta provider', () => {
     })
   })
 
-  it('accepts the top English result for a Chinese query only with matching year and enough title evidence', async () => {
+  it('rejects a top English result with no title evidence even when the year matches, and accepts an exact title alias', async () => {
     const transport: MovieTransport = async (url) => {
-      if (url === `${SEARCH_BASE}/movie/top/search=${encodeURIComponent('星际穿越')}.json`) {
+      if (url === `${SEARCH_BASE}/movie/top/search=${encodeURIComponent('示例电影')}.json`) {
         return Response.json({
           metas: [
-            { id: 'tt0816692', type: 'movie', name: 'Interstellar', releaseInfo: '2014' },
-            { id: 'tt13986278', type: 'movie', name: 'The Ordinaries', releaseInfo: '2022' },
+            { id: 'tt9000001', type: 'movie', name: 'Localized Film', releaseInfo: '2024' },
+            { id: 'tt9000002', type: 'movie', name: 'Unrelated Film', releaseInfo: '2022' },
           ],
         })
       }
-      if (url === `${META_BASE}/movie/tt0816692.json`)
-        return Response.json({ meta: { imdb_id: 'tt0816692', name: 'Interstellar', released: '2014-11-07T00:00:00.000Z' } })
+      if (url === `${SEARCH_BASE}/movie/top/search=${encodeURIComponent('Localized Film')}.json`)
+        return Response.json({ metas: [{ id: 'tt9000001', type: 'movie', name: 'Localized Film', releaseInfo: '2024' }] })
+      if (url === `${META_BASE}/movie/tt9000001.json`)
+        return Response.json({ meta: { imdb_id: 'tt9000001', name: 'Localized Film', released: '2024-03-01T00:00:00.000Z' } })
       throw new Error(`unexpected request ${url}`)
     }
     const client = createCinemetaClient({ transport })
 
-    const hit = await client.lookup(
-      { media: { category: 'movie', title: '星际穿越', year: 2014 } },
+    const withoutEvidence = await client.lookup(
+      { media: { category: 'movie', title: '示例电影', year: 2024 } },
       { signal: mediaSignal() },
     )
-    expect(hit?.movie.title).toBe('Interstellar')
-    expect(hit?.movie.uniqueIds).toEqual([{ type: 'imdb', value: 'tt0816692', default: true }])
+    expect(withoutEvidence).toBeUndefined()
 
-    await expect(client.lookup(
-      { media: { category: 'movie', title: '星际穿越', year: 2010 } },
+    const byAlias = await client.lookup(
+      { media: { category: 'movie', title: '示例电影', altTitle: 'Localized Film', year: 2024 } },
       { signal: mediaSignal() },
-    )).resolves.toBeUndefined()
+    )
+    expect(byAlias?.movie.title).toBe('Localized Film')
+    expect(byAlias?.movie.uniqueIds).toEqual([{ type: 'imdb', value: 'tt9000001', default: true }])
 
     const requested: string[] = []
     const lowInfoTransport: MovieTransport = async (url) => {
       requested.push(url)
-      return Response.json({ metas: [{ id: 'tt0816692', type: 'movie', name: 'Interstellar', releaseInfo: '2014' }] })
+      return Response.json({ metas: [{ id: 'tt9000001', type: 'movie', name: 'Localized Film', releaseInfo: '2024' }] })
     }
     const lowInfo = await createCinemetaClient({ transport: lowInfoTransport }).lookup(
-      { media: { category: 'movie', title: '电影', year: 2014 } },
+      { media: { category: 'movie', title: '电影', year: 2024 } },
       { signal: mediaSignal() },
     )
     expect(lowInfo).toBeUndefined()
@@ -253,14 +256,14 @@ describe('cinemeta provider', () => {
     const client = createCinemetaClient({ transport })
 
     const movie = await client.lookup(
-      { media: { category: 'movie', title: '初映年份', year: 2016 } },
+      { media: { category: 'movie', title: '初映年份', altTitle: 'Festival Cut', year: 2016 } },
       { signal: mediaSignal() },
     )
     expect(movie?.movie.year).toBe('2016')
     expect(movie?.movie.premiered).toBeUndefined()
 
     const series = await client.lookup(
-      { media: { category: 'tv_episode', title: '初映剧集', year: 2008, season: 1, episode: 1 } },
+      { media: { category: 'tv_episode', title: '初映剧集', altTitle: 'Festival Show', year: 2008, season: 1, episode: 1 } },
       { signal: mediaSignal() },
     )
     expect(series?.movie.year).toBe('2008')
@@ -305,34 +308,27 @@ describe('cinemeta provider', () => {
     expect(calls).toBe(2)
   })
 
-  it('keeps Chinese sequel queries aligned with the sequel number returned by Cinemeta', async () => {
+  it('does not accept a different-titled sequel candidate without title evidence', async () => {
+    const requests: string[] = []
     const transport: MovieTransport = async (url) => {
-      if (url === `${SEARCH_BASE}/movie/top/search=${encodeURIComponent('沙丘2')}.json`) {
-        return Response.json({
-          metas: [{ id: 'tt15239678', type: 'movie', name: 'Dune: Part Two', releaseInfo: '2024' }],
-        })
-      }
-      if (url === `${META_BASE}/movie/tt15239678.json`)
-        return Response.json({ meta: { imdb_id: 'tt15239678', name: 'Dune: Part Two', released: '2024-02-27T00:00:00.000Z' } })
-      if (url === `${SEARCH_BASE}/movie/top/search=${encodeURIComponent('沙丘')}.json`) {
-        return Response.json({
-          metas: [{ id: 'tt15239678', type: 'movie', name: 'Dune: Part Two', releaseInfo: '2024' }],
-        })
-      }
+      requests.push(url)
+      if (url === `${SEARCH_BASE}/movie/top/search=${encodeURIComponent('示例电影2')}.json`)
+        return Response.json({ metas: [{ id: 'tt9000010', type: 'movie', name: 'Example Film: Part Two', releaseInfo: '2024' }] })
+      if (url === `${SEARCH_BASE}/movie/top/search=${encodeURIComponent('示例电影')}.json`)
+        return Response.json({ metas: [{ id: 'tt9000010', type: 'movie', name: 'Example Film: Part Two', releaseInfo: '2024' }] })
       throw new Error(`unexpected request ${url}`)
     }
     const client = createCinemetaClient({ transport })
 
-    const sequel = await client.lookup(
-      { media: { category: 'movie', title: '沙丘2', year: 2024 } },
-      { signal: mediaSignal() },
-    )
-    expect(sequel?.movie.title).toBe('Dune: Part Two')
-
     await expect(client.lookup(
-      { media: { category: 'movie', title: '沙丘' } },
+      { media: { category: 'movie', title: '示例电影2', year: 2024 } },
       { signal: mediaSignal() },
     )).resolves.toBeUndefined()
+    await expect(client.lookup(
+      { media: { category: 'movie', title: '示例电影' } },
+      { signal: mediaSignal() },
+    )).resolves.toBeUndefined()
+    expect(requests.some(url => url.startsWith(META_BASE))).toBe(false)
   })
 
   it('falls back to altTitle when the primary title search returns no match', async () => {

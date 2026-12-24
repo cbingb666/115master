@@ -56,25 +56,25 @@ describe('季号、年份与候选筛选规则', () => {
       const decoded = decodeURIComponent(url)
       requested.push(decoded)
       if (url.includes('subject_suggest')) {
-        if (decoded.includes('q=TianDao')) {
+        if (decoded.includes('q=ExampleShow')) {
           return json([
-            { id: 'wrong-year', title: 'TianDao', sub_title: '', year: '2010', type: 'tv', episode: '' },
+            { id: 'wrong-year', title: 'ExampleShow', sub_title: '', year: '2010', type: 'tv', episode: '' },
           ])
         }
-        if (decoded.includes('q=天道')) {
+        if (decoded.includes('q=示例剧')) {
           return json([
-            { id: 'td', title: '天道', sub_title: 'Tian Dao', year: '2006', type: 'tv', episode: '' },
+            { id: 'show', title: '示例剧', sub_title: 'Example Show', year: '2006', type: 'tv', episode: '' },
           ])
         }
         return json([])
       }
       if (url.includes('/photos'))
         return json({ photos: [] })
-      if (url.includes('/rexxar/api/v2/tv/td')) {
+      if (url.includes('/rexxar/api/v2/tv/show')) {
         return json({
-          id: 'td',
-          title: '天道',
-          original_title: 'Tian Dao',
+          id: 'show',
+          title: '示例剧',
+          original_title: 'Example Show',
           year: '2006',
           type: 'tv',
           episodes_count: 24,
@@ -84,12 +84,12 @@ describe('季号、年份与候选筛选规则', () => {
     }
 
     const result = await createDoubanClient({ transport }).lookup(
-      { media: { category: 'tv_episode', title: 'TianDao', altTitle: '天道', year: 2006, season: 1, episode: 1 } },
+      { media: { category: 'tv_episode', title: 'ExampleShow', altTitle: '示例剧', year: 2006, season: 1, episode: 1 } },
       { signal: new AbortController().signal },
     )
-    expect(result?.movie).toMatchObject({ title: '天道', kind: 'tvshow', season: 1 })
-    expect(requested.some(url => url.includes('q=TianDao'))).toBe(true)
-    expect(requested.some(url => url.includes('q=天道'))).toBe(true)
+    expect(result?.movie).toMatchObject({ title: '示例剧', kind: 'tvshow', season: 1 })
+    expect(requested.some(url => url.includes('q=ExampleShow'))).toBe(true)
+    expect(requested.some(url => url.includes('q=示例剧'))).toBe(true)
     expect(requested.some(url => url.includes('wrong-year'))).toBe(false)
   })
 
@@ -372,7 +372,7 @@ describe('季号、年份与候选筛选规则', () => {
     expect(rejected).toBeUndefined()
   })
 
-  it('justWatch 接受电视剧同季年差，且无年份时不凭人气接受零分候选', async () => {
+  it('justWatch 接受电视剧同季年差，但零标题证据时不凭热度或年份接受候选', async () => {
     const makeTransport = (payload: unknown): MovieTransport => async () => json(payload)
 
     const tv = await createJustWatchClient({
@@ -426,7 +426,13 @@ describe('季号、年份与候选筛选规则', () => {
       { media: { category: 'movie', title: '样例影片', year: 2024 } },
       { signal: new AbortController().signal },
     )
-    expect(withYear?.movie.title).toBe('样例译名')
+    expect(withYear).toBeUndefined()
+
+    const byAlias = await createJustWatchClient({ transport: makeTransport(candidatePayload) }).lookup(
+      { media: { category: 'movie', title: '样例影片', altTitle: 'Sample Film', year: 2024 } },
+      { signal: new AbortController().signal },
+    )
+    expect(byAlias?.movie.title).toBe('样例译名')
   })
 
   it('justWatch 首个关键词无结果时改用 altTitle 搜索', async () => {
@@ -890,26 +896,17 @@ describe('季号、年份与候选筛选规则', () => {
     expect(bangumiWeakYearless).toBeUndefined()
   })
 
-  it('bangumi 仅在 CJK 异译名门控满足且类型年份兼容时兜底命中剧集候选', async () => {
+  it('bangumi 只接受精确标题证据，拒绝共享长前缀的无关异译名', async () => {
     const signal = new AbortController().signal
-    const query = { category: 'tv_episode' as const, title: '吉尔莫·德尔·托罗之珍奇柜', season: 1 }
-    const cabinet = {
-      id: 396417,
+    const query = { category: 'tv_episode' as const, title: '示例频道周末之珍奇夜谈', season: 1 }
+    const exact = {
+      id: 900001,
       type: 6,
-      name: 'Guillermo del Toro\'s Cabinet of Curiosities',
-      name_cn: '吉尔莫·德尔·托罗的奇思妙想',
+      name: 'Example Channel Weekend Talk',
+      name_cn: '示例频道周末之珍奇夜谈',
       date: '2022-10-25',
       eps: 8,
       total_episodes: 8,
-    }
-    const pinocchio = {
-      id: 410944,
-      type: 2,
-      name: 'Guillermo del Toro\'s Pinocchio',
-      name_cn: '吉尔莫·德尔·托罗的匹诺曹',
-      date: '2022-11-11',
-      eps: 1,
-      total_episodes: 1,
     }
     const lookup = (items: unknown[], media: MediaLookupQuery = query) =>
       createBangumiClient({ transport: async () => json({ data: items }) }).lookup(
@@ -917,32 +914,28 @@ describe('季号、年份与候选筛选规则', () => {
         { signal },
       )
 
-    const accepted = await lookup([pinocchio, cabinet])
+    const accepted = await lookup([exact])
     expect(accepted?.movie).toMatchObject({
-      title: '吉尔莫·德尔·托罗的奇思妙想',
-      originalTitle: 'Guillermo del Toro\'s Cabinet of Curiosities',
+      title: '示例频道周末之珍奇夜谈',
+      originalTitle: 'Example Channel Weekend Talk',
       kind: 'tvshow',
       season: 1,
       year: '2022',
     })
-    expect(accepted?.movie.uniqueIds).toContainEqual(expect.objectContaining({ value: '396417' }))
+    expect(accepted?.movie.uniqueIds).toContainEqual(expect.objectContaining({ value: '900001' }))
 
-    // 同前缀其他译名电影（Jaccard < 0.5 且类型不符）拒绝
-    expect(await lookup([pinocchio])).toBeUndefined()
-    // 共享前缀但字符集合相似度不足的无关剧集拒绝
+    // 共享长前缀且字符集合高度重合的无关异译名不得匹配
     expect(await lookup([{
-      ...cabinet,
-      id: 500001,
-      name_cn: '吉尔莫·德尔·托罗的午夜怪谈',
+      ...exact,
+      id: 900002,
+      name: 'Example Channel Weekend Mystery',
+      name_cn: '示例频道周末之奇妙物语',
     }])).toBeUndefined()
-    // 年份冲突仍按严格年份拒绝
-    expect(await lookup([cabinet], { ...query, year: 2023 })).toBeUndefined()
-    // 类别/类型不兼容或类型缺失不得走模糊
-    expect(await lookup([{ ...cabinet, type: 2 }])).toBeUndefined()
-    expect(await lookup([{ ...cabinet, type: undefined }])).toBeUndefined()
-    expect(await lookup([cabinet], { category: 'movie', title: query.title })).toBeUndefined()
-    // 候选年份缺失不得走模糊
-    expect(await lookup([{ ...cabinet, date: null }])).toBeUndefined()
+
+    // 年份冲突、季号冲突与超出集数仍按结构化字段拒绝
+    expect(await lookup([exact], { ...query, year: 2023 })).toBeUndefined()
+    expect(await lookup([{ ...exact, name_cn: '示例频道周末之珍奇夜谈 第二季' }])).toBeUndefined()
+    expect(await lookup([exact], { ...query, episode: 9 })).toBeUndefined()
   })
 
   it('imdb 严格年份与季号下保留正确的英文副标题匹配', async () => {

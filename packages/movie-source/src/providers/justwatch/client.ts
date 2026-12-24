@@ -162,21 +162,9 @@ function pickBestNode(
 
     let score = scoreTitleMatch([content.title, content.originalTitle], queryTitles)
     const votes = content.scoring?.imdbVotes ?? 0
-    const popularity = content.scoring?.tmdbPopularity ?? 0
     const hasYearMatch = isExactYearMatch(content.originalReleaseYear, query.year)
     const isTopCandidate = index === 0
 
-    // 港译/繁简主标题场景（如简中搜「星际穿越」返回首位「星際啟示錄」+ originalTitle「Interstellar」）：
-    // 仅在首位候选年份精确吻合时允许跨语言基分，禁止仅凭人气接受任意年份候选。
-    if (score === 0) {
-      if (isTopCandidate && hasYearMatch) {
-        const hasHighPopularity = votes >= 10_000 || popularity >= 30
-        score = hasHighPopularity ? 84 : 72
-      }
-      else {
-        continue
-      }
-    }
     if (!hasSufficientCandidateEvidence(score, query, content.originalReleaseYear))
       continue
 

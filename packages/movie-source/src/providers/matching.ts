@@ -49,6 +49,9 @@ export function extractSequelNumber(text: string | null | undefined): number | u
     const map: Record<string, number> = { ii: 2, iii: 3, iv: 4, v: 5 }
     return map[romanMatch[1]!.toLowerCase()]
   }
+  // 明确季号后缀（如 "Show Season 2" / "Show Series 2"）不是续集序号
+  if (/(?:^|[^a-z\d])(?:season|series)[\s._-]*[2-9]$/i.test(normalized))
+    return undefined
   const trailingDigit = normalized.match(/(?:^|[\p{Script=Han}\s:-])([2-9])$/u)
   if (trailingDigit)
     return Number(trailingDigit[1])
@@ -186,7 +189,7 @@ function parseCandidateYear(candidateYear: number | string | undefined | null): 
   return Number.isInteger(parsed) && parsed >= 1900 && parsed <= 2099 ? parsed : undefined
 }
 
-/** 候选年份是否精确等于查询年份（用于加分与零分兜底）。 */
+/** 候选年份是否精确等于查询年份（用于年份加分）。 */
 export function isExactYearMatch(
   candidateYear: number | string | undefined | null,
   queryYear: number | undefined,
@@ -235,11 +238,6 @@ export function scoreTitleMatch(
   if (!normalizedCandidates.length || !normalizedQueries.length)
     return 0
 
-  const querySequels = queryTitles.map(extractSequelNumber).filter((n): n is number => n !== undefined)
-  const candidateSequels = candidateTitles.map(extractSequelNumber).filter((n): n is number => n !== undefined)
-  const querySequelMismatch = querySequels.length > 0 && !querySequels.some(n => candidateSequels.includes(n))
-  const candidateHasExtraSequel = querySequels.length === 0 && candidateSequels.length > 0
-
   let best = 0
   for (const query of normalizedQueries) {
     for (const candidate of normalizedCandidates) {
@@ -257,71 +255,8 @@ export function scoreTitleMatch(
       }
     }
   }
-  if (best > 0 && querySequelMismatch)
+  if (best > 0 && hasSequelMismatch(candidateTitles, queryTitles))
     return 0
-  if (best > 0 && candidateHasExtraSequel)
-    best = Math.max(0, best - 30)
-  return best
-}
-
-const CJK_TITLE_CHAR_PATTERN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
-
-function countCjkTitleChars(text: string): number {
-  let count = 0
-  for (const char of text) {
-    if (CJK_TITLE_CHAR_PATTERN.test(char))
-      count++
-  }
-  return count
-}
-
-function getSharedPrefixLength(first: string, second: string): number {
-  const limit = Math.min(first.length, second.length)
-  let length = 0
-  while (length < limit && first[length] === second[length])
-    length++
-  return length
-}
-
-/**
- * 受控 CJK 中文异译名标题证据：仅当两侧均有 ≥8 个 CJK 字符、去标点后共享 ≥6 字符前缀，
- * 且规范化字符集合 Jaccard ≥0.5 时给出低于精确/包含匹配的兜底分（阈值 80）。
- * 仅用于 Bangumi 等对异译名需要兜底的场景，不改变原有严格标题匹配结果。
- */
-export function scoreCjkLocalizedTitleMatch(
-  candidateTitles: readonly (string | null | undefined)[],
-  queryTitles: readonly (string | null | undefined)[],
-): number {
-  const normalizedCandidates = candidateTitles.map(normalizeTitleForMatch).filter(Boolean)
-  const normalizedQueries = queryTitles.map(normalizeTitleForMatch).filter(Boolean)
-  if (!normalizedCandidates.length || !normalizedQueries.length || hasSequelMismatch(candidateTitles, queryTitles))
-    return 0
-
-  let best = 0
-  for (const query of normalizedQueries) {
-    if (countCjkTitleChars(query) < 8)
-      continue
-    const queryChars = new Set([...query])
-    for (const candidate of normalizedCandidates) {
-      if (countCjkTitleChars(candidate) < 8)
-        continue
-      if (getSharedPrefixLength(query, candidate) < 6)
-        continue
-      const candidateChars = new Set([...candidate])
-      let intersection = 0
-      for (const char of queryChars) {
-        if (candidateChars.has(char))
-          intersection++
-      }
-      const union = queryChars.size + candidateChars.size - intersection
-      if (!union)
-        continue
-      const similarity = intersection / union
-      if (similarity < 0.5)
-        continue
-      best = Math.max(best, Math.round(70 + similarity * 20))
-    }
-  }
   return best
 }
 
