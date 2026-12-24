@@ -542,7 +542,7 @@ export const MediaLibraryAuditView = defineComponent({
               )}
         {result.value.total > 0 && (
           <nav
-            class="border-base-content/10 bg-base-200/95 sticky bottom-0 z-10 -mx-6 flex flex-wrap items-center justify-between gap-2 border-t px-6 py-2 backdrop-blur"
+            class="border-base-content/10 bg-base-200/95 ui-z-elevated sticky bottom-0 -mx-6 flex flex-wrap items-center justify-between gap-2 border-t px-6 py-2 backdrop-blur"
             aria-label="匹配记录分页"
           >
             <span class="ui-text-muted text-xs" data-ml-audit-summary="">{`共 ${result.value.total} 条`}</span>
