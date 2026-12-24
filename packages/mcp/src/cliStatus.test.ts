@@ -52,17 +52,22 @@ it.each([
 })
 
 it('shows deferred verification during cooldown without reporting logout', async () => {
-  const lane = { phase: 'normal', active: 0, maxConcurrent: 1, intervalMs: 0, rateStrikes: 0, wafStrikes: 0 }
+  const lane = { phase: 'normal', active: 0, maxConcurrent: 1 as const, intervalMs: 1000, writeIntervalMs: 1000 }
   const requestControl = {
-    business: { ...lane, phase: 'rate', intervalMs: 1500, writeIntervalMs: 3000, retryAfterSeconds: 60, resumeAt: '2030-01-01T00:01:00.000Z' },
-    auth: { ...lane, intervalMs: 2000 },
-    oss: { ...lane, maxConcurrent: 2 },
-    media: { ...lane, maxConcurrent: 4 },
+    business: { ...lane, phase: 'rate', retryAfterSeconds: 2700, resumeAt: '2030-01-01T00:01:00.000Z' },
+    auth: { ...lane },
+    oss: { ...lane },
+    media: { ...lane },
+    globalActive: 0,
+    authentication: null,
+    ratePerSecond: 1,
+    minIntervalMs: 1000,
+    dailyBudget: { used: 0, limit: 10000, remaining: 10000, day: '2030-01-01', resetsAt: '2030-01-02T00:00:00.000Z' },
   }
   const session = { status: async () => ({ authenticated: null, verification: 'deferred' as const, requestControl }) }
   const text = await cliStatus(session, options)
   expect(text.output).toContain('暂缓')
   expect(text.output).not.toContain('登录已失效')
-  expect(text.output).toContain('1500')
+  expect(text.output).toContain('1000')
   expect(JSON.parse((await cliStatus(session, { ...options, json: true })).output)).toMatchObject({ authenticated: null, verification: 'deferred', requestControl })
 })

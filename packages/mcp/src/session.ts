@@ -1,5 +1,5 @@
 import type { SessionFormat, SessionStore } from '@115master/node-runtime/sessionStore'
-import type { RequestClock } from './runtime/requestControl.ts'
+import type { RequestClock, RequestControlOptions } from './runtime/requestControl.ts'
 import { Crypto115, Drive115 } from '@115master/drive115'
 import { createSessionStore, SessionWriteCancelledError } from '@115master/node-runtime/sessionStore'
 import { CookieJar } from 'tough-cookie'
@@ -39,9 +39,9 @@ export class Session {
   drive: Drive115
   private readonly queue = new SerialQueue()
 
-  constructor(readonly dataDir: string, format: SessionFormat = 'plain', clock?: RequestClock) {
+  constructor(readonly dataDir: string, format: SessionFormat = 'plain', clock?: RequestClock, controlOptions?: RequestControlOptions) {
     this.store = createSessionStore(dataDir, format)
-    this.control = new RequestControl(dataDir, clock)
+    this.control = new RequestControl(dataDir, clock, controlOptions)
     this.drive = createDrive(this.jar, undefined, this.control).drive
   }
 

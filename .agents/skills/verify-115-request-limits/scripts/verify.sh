@@ -44,28 +44,13 @@ tla_exit=0
 run_tla() {
   local cfg=$1
   local log="$output/$cfg.log"
-  local raw="$log"
-  if [[ "$cfg" == ref_daily ]]; then
-    raw="$metadir/$cfg.log"
-  fi
   mkdir -p "$metadir/$cfg"
   set +e
-  timeout 120 "$java_bin" -XX:+UseParallelGC -cp "$tla_jar" tlc2.TLC \
+  timeout 180 "$java_bin" -XX:+UseParallelGC -cp "$tla_jar" tlc2.TLC \
     -workers 1 -config "$tla_dir/configs/$cfg.cfg" -metadir "$metadir/$cfg" \
-    "$tla_dir/RequestLimits.tla" >"$raw" 2>&1
+    "$tla_dir/RequestLimits.tla" >"$log" 2>&1
   tla_exit=$?
   set -e
-  if [[ "$cfg" == ref_daily && "$tla_exit" -eq 12 ]]; then
-    local total
-    total=$(wc -l <"$raw")
-    {
-      head -n 60 "$raw"
-      printf '\n-- 中间省略 %d 行线性重复的 Acquire/Complete 轨迹；完整运行见上方状态数 --\n\n' "$((total - 120))"
-      tail -n 60 "$raw"
-    } >"$log"
-  elif [[ "$cfg" == ref_daily ]]; then
-    cp "$raw" "$log"
-  fi
 }
 
 status=0
@@ -97,14 +82,14 @@ do
   inv=${entry#*:}
   run_tla "$cfg"
   log="$output/$cfg.log"
-  if [[ "$tla_exit" -eq 12 ]] && grep -Fq "Error: Invariant $inv is violated." "$log"; then
-    echo "FINDING 参考 $cfg：$inv 被违反"
-  elif [[ "$tla_exit" -eq 0 ]] && grep -q 'No error has been found' "$log"; then
-    echo "CHANGED 参考 $cfg：$inv 现在通过（原发现可能已修复，请复核模型并更新 skill）"
-    if [[ "$status" -eq 0 ]]; then status=2; fi
+  if [[ "$tla_exit" -eq 0 ]] && grep -q 'No error has been found' "$log"; then
+    echo "PASS 参考 $cfg：$inv"
+  elif [[ "$tla_exit" -eq 12 ]] && grep -Fq "Error: Invariant $inv is violated." "$log"; then
+    echo "FAIL 参考 $cfg：$inv 被违反（参考限制退化，日志 $log）" >&2
+    status=1
   elif grep -q 'Error: Invariant' "$log"; then
     other=$(grep -m1 -oE 'Invariant [A-Za-z0-9_]+' "$log" || true)
-    echo "FAIL 参考 $cfg：预期 $inv 被违反，实际为 ${other:-未知不变量}（日志 $log）" >&2
+    echo "FAIL 参考 $cfg：预期 $inv 通过，实际为 ${other:-未知不变量}（日志 $log）" >&2
     status=1
   else
     echo "FAIL 参考 $cfg：TLC 未正常完成（exit=$tla_exit，日志 $log）" >&2
@@ -133,11 +118,30 @@ else
   status=1
 fi
 
-if [[ "$status" -eq 0 ]]; then
-  echo "完成：契约全通过，参考限制发现均存在；日志 $output"
-elif [[ "$status" -eq 2 ]]; then
-  echo "注意：存在已不再复现的参考发现，请复核并更新 skill；日志 $output" >&2
+echo '== 运行 Playwright 调试入口闸门测试'
+if pnpm --filter @115master/playwright115 exec vitest run src/requestGate.test.ts >"$output/playwright-gate.log" 2>&1; then
+  echo 'PASS Playwright 调试入口闸门'
 else
-  echo "失败：存在契约违反或检查错误；日志 $output" >&2
+  echo "FAIL Playwright 调试入口闸门（日志 $output/playwright-gate.log）" >&2
+  tail -n 30 "$output/playwright-gate.log" >&2
+  status=1
+fi
+
+echo '== 运行 Monkey 账号级闸门测试'
+if pnpm --filter @115master/monkey exec vitest run --project=unit \
+  src/utils/request/__tests__/accountGate.test.ts \
+  src/utils/request/__tests__/gmRequestGate.test.ts \
+  src/utils/request/__tests__/gateCoverage.test.ts >"$output/monkey-gate.log" 2>&1; then
+  echo 'PASS Monkey 账号级闸门'
+else
+  echo "FAIL Monkey 账号级闸门（日志 $output/monkey-gate.log）" >&2
+  tail -n 30 "$output/monkey-gate.log" >&2
+  status=1
+fi
+
+if [[ "$status" -eq 0 ]]; then
+  echo "完成：契约与 11 个参考限制配置全部通过，MCP/Playwright/Monkey 闸门测试通过；日志 $output"
+else
+  echo "失败：存在契约违反、参考限制退化或检查错误；日志 $output" >&2
 fi
 exit "$status"

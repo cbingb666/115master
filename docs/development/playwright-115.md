@@ -94,6 +94,7 @@ pnpm clean:artifacts
 - **冷启动零手工操作**：`initPage` 在首次上下文初始化时会自动以幂等方式通过 CDP 为 `https://115.com` 与 `https://dl.115cdn.net` 授予 `loopback-network` 权限（兼容 Chromium 151 Local Network Access）、等待已加载扩展 Service Worker 的 `chrome.userScripts.getScripts()` 就绪（管理器无关），并关闭残余脚本猫欢迎页，确保首次 `open` 即可直接挂载 115Master UI。
 - **自动注入 `HttpOnly` Cookie 与免重启刷新**：`initPage` 在 Playwright CLI 的 Node daemon 内直接读取 `0600` 权限的 `~/.config/115master/credentials.env`（或 `MASTER_115_CREDENTIALS_FILE`）中的 `MASTER_115_COOKIE` 并写入上下文 `HttpOnly` `.115.com` Cookie，零临时文件、不进前端 JS、不回显明文。中途重新运行 `pnpm dev:setup cookie` 更新文件后，执行 `pnpm playwright:115-debug tab-new 'https://115.com/web/lixian/master/#/drive'` 即可重新触发注入。
 - **默认防误写护栏**：`initPage` 会自动拦截 115 网盘写接口（新建、移动、重命名、删除、回收站、离线写、上传、转码提交与 OSS 写入）并返回 HTTP 403；仅在明确需要写操作调试时显式设置 `MASTER_115_ALLOW_WRITES=1`。
+- **账号级请求闸门**：`initPage`、`PlaywrightBrowser` 与 `debugSetup` 会在上下文安装 `installPlaywrightRequestGate`，所有受控的 115 API/媒体/OSS 请求共享默认 1 req/s 串行、每日预算、45 分钟 429/770004/405 冷却、911/登录阻塞与 4×→2×→1× 恢复曲线；状态保存在 `~/.config/115master/playwright-request-gate.json`（`0600`）。该状态与 MCP/Monkey 分开，边界与残余风险见[请求限制闸门](request-limit-gate.md)。
 
 ### 安全约束
 

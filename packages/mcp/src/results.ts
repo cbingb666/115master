@@ -34,6 +34,7 @@ export function publicError(cause: unknown) {
       VERIFICATION_REQUIRED: '需要安全验证，请调用 auth_verify 并在浏览器完成验证。',
       RELOGIN_REQUIRED: '登录已失效，请调用 auth_login 重新登录。',
       RECOVERY_PENDING: '等待一个只读请求确认恢复；写操作暂不执行。',
+      DAILY_BUDGET_EXCEEDED: '今日请求预算已用尽，请在 UTC 次日重置后再试。',
       REQUEST_QUEUE_TIMEOUT: '请求排队已超时，请稍后再试。',
       REQUEST_INTERRUPTED: '排队期间发生请求暂停，本次操作已取消，请核对状态后重新发起。',
       TOOL_QUEUE_TIMEOUT: '工具排队已超时，请稍后再试。',

@@ -1,5 +1,6 @@
 import type { SessionFormat } from '@115master/node-runtime/sessionStore'
 import type { ServerContext } from '@modelcontextprotocol/server'
+import type { RequestControlOptions } from './runtime/requestControl.ts'
 import { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { version } from '../package.json'
@@ -22,10 +23,15 @@ export interface ServerOptions {
   readOnly: boolean
   bridgeHost?: string
   bridgePort?: string
+  ratePerSecond?: number
+  dailyBudget?: number
 }
 
 export function createApplication(options: ServerOptions) {
-  const session = new Session(options.dataDir, options.sessionFormat)
+  const session = new Session(options.dataDir, options.sessionFormat, undefined, {
+    ratePerSecond: options.ratePerSecond,
+    dailyBudget: options.dailyBudget,
+  } satisfies RequestControlOptions)
   const local = new LocalServer(session, undefined, parseBridgeOptions(options.bridgeHost, options.bridgePort))
   const uploads = new Uploads(session, options.uploadRoots)
   const downloads = new Downloads(options.dataDir, options.downloadRoots ?? [], (pickcode, signal) => prepareDownload(session, pickcode, signal))

@@ -192,8 +192,10 @@ export function payloadOutcome(payload: unknown, policy: EndpointPolicy, outcome
   })
   if (codes.includes(Core.Drive115ErrorCode.CaptchaRequired))
     return { kind: 'verify', statusCode: outcome.statusCode }
-  if (codes.includes(Core.Drive115ErrorCode.SessionExpired))
+  if (codes.includes(Core.Drive115ErrorCode.SessionExpired) || (state === false && codes.includes(99)))
     return { kind: 'relogin', statusCode: outcome.statusCode }
+  if (codes.includes(770004))
+    return { kind: 'rate', statusCode: outcome.statusCode, retryAfterMs: retryAfter(response.headers.get('retry-after')) }
   const { error, error_msg, message } = payload as Record<string, unknown>
   const frequent = state === false && [error, error_msg, message].some(value => typeof value === 'string' && /操作(?:太|过于)频繁/.test(value))
   if ((policy.shareReceive && codes.includes(190044)) || (policy.knownBusiness && codes.includes(590075) && frequent))

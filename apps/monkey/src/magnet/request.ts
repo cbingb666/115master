@@ -1,5 +1,6 @@
 import type { IRequest, RequestOptions, ResponseType } from '@115master/shared'
 import { buildRequestUrl, InfraError, preparePost } from '@115master/shared'
+import { withAccountGate } from '@/utils/request/accountGate'
 import { createNullObject, getNatives } from './natives'
 
 const ORIGIN_115 = 'https://115.com'
@@ -110,7 +111,7 @@ export class MagnetDirectRequest implements IRequest {
       data = options.body
     }
 
-    return new Promise<ResponseType>((resolve, reject) => {
+    const perform = () => new Promise<ResponseType>((resolve, reject) => {
       const signal = options.signal
       let settled = false
       let handle: { abort: () => void } | undefined
@@ -234,6 +235,11 @@ export class MagnetDirectRequest implements IRequest {
 
       handle = gmXhr(xhrDetails as unknown as Parameters<typeof gmXhr>[0])
     })
+    return withAccountGate(target.href, {
+      method,
+      signal: options.signal ?? undefined,
+      timeout: options.timeout,
+    }, perform)
   }
 
   get(url: string, options?: RequestOptions): Promise<ResponseType> {

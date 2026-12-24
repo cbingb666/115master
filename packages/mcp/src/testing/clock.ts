@@ -1,5 +1,5 @@
 import type { SessionFormat } from '@115master/node-runtime/sessionStore'
-import type { RequestClock } from '../runtime/requestControl.ts'
+import type { RequestClock, RequestControlOptions } from '../runtime/requestControl.ts'
 import { clearImmediate as nativeClearImmediate, setImmediate as nativeSetImmediate } from 'node:timers'
 import { RequestControl } from '../runtime/requestControl.ts'
 import { Session } from '../session.ts'
@@ -29,10 +29,10 @@ export function createVirtualClock(initialNow?: number): RequestClock {
   }
 }
 
-export function createTestControl(dataDir: string, clock = createVirtualClock()): RequestControl {
-  return new RequestControl(dataDir, clock)
+export function createTestControl(dataDir: string, clock = createVirtualClock(), options?: RequestControlOptions): RequestControl {
+  return new RequestControl(dataDir, clock, options)
 }
 
-export function createTestSession(dataDir: string, format: SessionFormat = 'plain', clock = createVirtualClock()): Session {
-  return new Session(dataDir, format, clock)
+export function createTestSession(dataDir: string, format: SessionFormat = 'plain', clock = createVirtualClock(), options?: RequestControlOptions): Session {
+  return new Session(dataDir, format, clock, options)
 }

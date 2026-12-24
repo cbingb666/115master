@@ -1,6 +1,7 @@
 import type { GuardableContext } from './writeGuard.ts'
 import { setTimeout } from 'node:timers/promises'
 import { loadLiveCookies } from './cookieEnv.ts'
+import { installPlaywrightRequestGate } from './requestGate.ts'
 import { installWriteGuard } from './writeGuard.ts'
 
 export const LOOPBACK_PERMISSION_ORIGINS = [
@@ -226,6 +227,7 @@ export async function waitForExtensionUserScripts(
 export async function initLiveDebugPage(page: LiveInitPage, options?: LiveInitOptions): Promise<void> {
   const context = page.context()
   await installWriteGuard(context)
+  await installPlaywrightRequestGate(context)
 
   const loaded = await loadLiveCookies()
   if (!loaded.ok)

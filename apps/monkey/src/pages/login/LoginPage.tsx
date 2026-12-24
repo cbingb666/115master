@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { resolveLoginRedirect } from '@/app/login'
 import logo from '@/assets/logo.svg?url'
 import { drive115 } from '@/utils/drive115Instance'
+import { clearGateAuthentication } from '@/utils/request/accountGate'
 
 export default defineComponent({
   name: 'LoginPage',
@@ -20,6 +21,7 @@ export default defineComponent({
     onBeforeUnmount(() => clearTimeout(reload))
 
     function finish(outcome: LoginOutcome) {
+      void clearGateAuthentication()
       for (const [name, value] of Object.entries(outcome.cookies ?? {}))
         document.cookie = `${name}=${encodeURIComponent(value)}; path=/; domain=.115.com; Secure; SameSite=Lax`
 

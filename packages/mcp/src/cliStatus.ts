@@ -43,8 +43,11 @@ export async function cliStatus(session: Pick<Session, 'status'>, options: { dat
       ...(control
         ? [
             `  请求控制  ${phases[control.phase]}`,
-            `  请求间隔  ${control.intervalMs}ms；写请求 ${control.writeIntervalMs}ms`,
+            `  请求间隔  ${control.intervalMs}ms（全部通道共享）`,
             `  在途请求  ${control.active}/${control.maxConcurrent}`,
+            ...(status.requestControl?.dailyBudget
+              ? [`  每日预算  ${status.requestControl.dailyBudget.used}/${status.requestControl.dailyBudget.limit}（UTC 日重置）`]
+              : []),
             ...(control.resumeAt ? [`  冷却结束  ${control.resumeAt}（剩余 ${control.retryAfterSeconds} 秒）`] : []),
           ]
         : []),

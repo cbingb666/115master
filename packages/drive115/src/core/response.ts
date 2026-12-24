@@ -151,7 +151,7 @@ export function normalizeResponse<T>(
     .find((value): value is string => typeof value === 'string' && value.length > 0) ?? ''
 
   // 通用错误码检查
-  if (code === Drive115ErrorCode.SessionExpired) {
+  if (code === Drive115ErrorCode.SessionExpired || code === 99) {
     throw new Drive115Error('登录已过期，请重新登录', Drive115ErrorCode.SessionExpired)
   }
 
@@ -163,7 +163,7 @@ export function normalizeResponse<T>(
     )
   }
 
-  if (!state && (code === Drive115ErrorCode.RateLimited || RATE_LIMIT_MESSAGE_PATTERN.test(message))) {
+  if (!state && (code === Drive115ErrorCode.RateLimited || code === 770004 || RATE_LIMIT_MESSAGE_PATTERN.test(message))) {
     throw new Drive115Error(
       message || '操作过于频繁，请稍后再试',
       Drive115ErrorCode.RateLimited,

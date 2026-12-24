@@ -25,7 +25,7 @@ it('reloads and verifies a session saved by another instance, including a host-o
     })
     vi.stubGlobal('fetch', fetch)
 
-    expect(await session.status()).toMatchObject({ authenticated: true, userId: '123456', requestControl: { business: { active: 0, intervalMs: 1500 } } })
+    expect(await session.status()).toMatchObject({ authenticated: true, userId: '123456', requestControl: { business: { active: 0, intervalMs: 1000 } } })
     await writer.logout()
     expect(await session.status()).toMatchObject({ authenticated: false })
     expect(fetch).toHaveBeenCalledOnce()

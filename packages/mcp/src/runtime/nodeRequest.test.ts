@@ -169,9 +169,9 @@ describe('controlled requests', () => {
   })
 
   it.each([
-    { status: 429, body: 'fake private upstream response', code: 'RATE_LIMITED', minimum: 120, phase: 'rate' },
-    { status: 405, body: 'fake private upstream response', code: 'WAF_BLOCKED', minimum: 300, phase: 'waf' },
-    { status: 403, body: '<html><title>Request blocked by WAF</title>', code: 'WAF_BLOCKED', minimum: 300, phase: 'waf' },
+    { status: 429, body: 'fake private upstream response', code: 'RATE_LIMITED', minimum: 2700, phase: 'rate' },
+    { status: 405, body: 'fake private upstream response', code: 'WAF_BLOCKED', minimum: 2700, phase: 'waf' },
+    { status: 403, body: '<html><title>Request blocked by WAF</title>', code: 'WAF_BLOCKED', minimum: 2700, phase: 'waf' },
   ])('classifies HTTP $status before client JSON decoding', async ({ status, body, code, minimum, phase }) => {
     const { control, request } = await create()
     const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(body, {
@@ -195,7 +195,7 @@ describe('controlled requests', () => {
     const { control, request } = await create()
     vi.stubGlobal('fetch', vi.fn(async () => new Response('<html><title>Access denied</title>', { status })))
     await expect(request.get('https://webapi.115.com/files')).rejects.toMatchObject({ code: 'REQUEST_FAILED', statusCode: status })
-    expect((await control.status()).business).toMatchObject({ phase: 'normal', active: 0, wafStrikes: 0, rateStrikes: 0 })
+    expect((await control.status()).business).toMatchObject({ phase: 'normal', active: 0 })
   })
 
   it.each([

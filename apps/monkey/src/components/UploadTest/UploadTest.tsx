@@ -6,6 +6,7 @@ import { computed, defineComponent, ref } from 'vue'
 import { I, Icon } from '@/icons'
 import { useUserAqStore } from '@/store/userAq'
 import { drive115 } from '@/utils/drive115Instance'
+import { withAccountGate } from '@/utils/request/accountGate'
 
 type UploadStatus = 'idle' | 'uploading' | 'completed' | 'error'
 
@@ -77,20 +78,23 @@ const UploadTest = defineComponent({
         form.append('signature', info.signature)
         form.append('file', f, f.name)
 
-        await new Promise<void>((resolve, reject) => {
+        await withAccountGate(info.host, { method: 'POST', timeout: 5 * 60 * 1000 }, () => new Promise<Response>((resolve, reject) => {
           GM_xmlhttpRequest({
             method: 'POST',
             url: info.host,
             data: form,
             timeout: 5 * 60 * 1000,
+            responseType: 'blob',
             onload: (r) => {
-              if (r.status === 200)
-                resolve()
-              else reject(new Error(`OSS ${r.status}: ${r.responseText.substring(0, 300)}`))
+              const body = r.response instanceof Blob ? r.response : new Blob([r.response ?? r.responseText ?? ''])
+              resolve(new Response(body, { status: r.status, headers: { 'content-type': r.responseHeaders?.match(/^content-type:\s*([^\r\n]+)/im)?.[1]?.trim() ?? '' } }))
             },
             onerror: e => reject(new Error(`请求失败: ${e.error}`)),
             ontimeout: () => reject(new Error('上传超时')),
           })
+        })).then((response) => {
+          if (response.status !== 200)
+            throw new Error(`OSS ${response.status}`)
         })
 
         status.value = 'completed'

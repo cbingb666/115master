@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util'
 import { defaultDataDir } from '@115master/node-runtime/sessionStore'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'
 import { version } from '../package.json'
+import { CliConfigError, requestLimitCliOptions } from './cliArgs.ts'
 import { cliStatus } from './cliStatus.ts'
 import { BridgeConfigError } from './lanBridge.ts'
 import { createApplication } from './server.ts'
@@ -16,6 +17,8 @@ const help = `115master-mcp [serve|login|status|logout]
   --upload-root PATH     可上传目录，可重复指定
   --download-root PATH   可下载保存目录，可重复指定
   --read-only            仅提供只读网盘业务工具
+  --rate-per-second N    账号级请求速率 1 或 2（默认 1，也可用 MASTER_115_RATE_PER_SECOND）
+  --daily-budget N       每日请求预算 1-15000（默认 10000，永 V 可配 15000，也可用 MASTER_115_DAILY_BUDGET）
   --no-open              登录时只显示链接，不自动打开浏览器
   --bridge-host HOST     bridge 地址：auto（默认）、loopback 或私网 IPv4
   --bridge-port PORT     可选的局域网固定端口（默认自动分配）
@@ -48,6 +51,8 @@ async function main() {
     'upload-root': { type: 'string', multiple: true, default: [] },
     'download-root': { type: 'string', multiple: true, default: [] },
     'read-only': { type: 'boolean', default: false },
+    'rate-per-second': { type: 'string' },
+    'daily-budget': { type: 'string' },
     'no-open': { type: 'boolean', default: false },
     'bridge-host': { type: 'string' },
     'bridge-port': { type: 'string' },
@@ -75,6 +80,7 @@ async function main() {
     throw new BridgeConfigError('--session-format 仅支持 plain 或 encrypted。')
   if (command === 'login' && values.method !== 'bridge' && (values['bridge-host'] !== undefined || values['bridge-port'] !== undefined))
     throw new BridgeConfigError('局域网登录仅支持 bridge，请使用 login --method bridge --bridge-host IPv4。')
+  const { ratePerSecond, dailyBudget } = requestLimitCliOptions(values, process.env)
   const app = createApplication({
     dataDir: values['data-dir'] || defaultDataDir(sessionFormat),
     sessionFormat,
@@ -83,6 +89,8 @@ async function main() {
     readOnly: values['read-only'],
     bridgeHost: values['bridge-host'],
     bridgePort: values['bridge-port'],
+    ratePerSecond,
+    dailyBudget,
   })
   if (command === 'serve') {
     const handle = serveStdio(app.createServer, { onerror: () => process.stderr.write('MCP 协议请求失败。\n') })
@@ -140,6 +148,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  process.stderr.write(error instanceof BridgeConfigError ? `${error.message}\n` : '115master-mcp 未能完成操作。请运行 --help 检查命令，并检查数据目录权限、网络及登录状态。\n')
+  process.stderr.write(error instanceof BridgeConfigError || error instanceof CliConfigError ? `${error.message}\n` : '115master-mcp 未能完成操作。请运行 --help 检查命令，并检查数据目录权限、网络及登录状态。\n')
   process.exitCode = 1
 })

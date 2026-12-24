@@ -42,5 +42,25 @@ export { Logger } from './logger/index.ts'
 export type { ILogger, LogEntry, LogLevel, LogMethod } from './logger/index.ts'
 
 // 请求
-export { buildRequestUrl, FetchRequest, preparePost } from './request/index.ts'
-export type { IRequest, IRequestCache, RequestOptions, ResponseType } from './request/index.ts'
+export {
+  budgetDayKey,
+  buildRequestUrl,
+  classify115Payload,
+  classifyRequestLane,
+  FetchRequest,
+  is115Hostname,
+  is115OssHostname,
+  is115RequestHostname,
+  is115RequestUrl,
+  isWafPageText,
+  minIntervalMsForRate,
+  nextBudgetResetAt,
+  normalizeDailyBudget,
+  normalizeRatePerSecond,
+  preparePost,
+  recoveryMultiplier,
+  REQUEST_LIMIT_LANES,
+  REQUEST_LIMITS,
+  REQUEST_RECOVERY_MULTIPLIERS,
+} from './request/index.ts'
+export type { IRequest, IRequestCache, RequestLimitLane, RequestLimitOutcome, RequestOptions, ResponseType } from './request/index.ts'

@@ -4,6 +4,7 @@ import { FetchRequest } from '@115master/shared'
 import { showCaptcha } from '@/app/captcha'
 import { showLogin } from '@/app/login'
 import { appLogger } from '@/utils/logger'
+import { clearGateAuthentication } from '@/utils/request/accountGate'
 import { GMRequest } from '@/utils/request/gmRequest'
 
 let captchaApi: Parameters<typeof showCaptcha>[0] | undefined
@@ -16,6 +17,10 @@ export function handleDrive115Error(result: Core.ErrorResult) {
   if (result.action === 'verify' && captchaApi) {
     try {
       void showCaptcha(captchaApi)
+        .then((verified) => {
+          if (verified)
+            return clearGateAuthentication()
+        })
         .catch(e => appLogger.error('[drive115] 人机验证弹窗失败:', e))
     }
     catch (e) {

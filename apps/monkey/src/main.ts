@@ -1,7 +1,9 @@
 import { captureNatives } from './magnet/natives'
 import { is115AppRoute, is115Site, isOffsiteMagnetDocument } from './magnet/origin'
+import { installMonkeyAccountGate } from './utils/request/installMonkeyAccountGate'
 
 export function bootstrapEntry(): void {
+  installMonkeyAccountGate()
   if (is115Site(location)) {
     if (is115AppRoute(location))
       void import('./bootstrap115')

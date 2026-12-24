@@ -6,6 +6,15 @@ import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { setTimeout } from 'node:timers/promises'
 import { hasCode, isLockConflict, isProcessAlive, removeEmptyLock } from '@115master/node-runtime/fileLock'
+import {
+  budgetDayKey,
+  minIntervalMsForRate,
+  nextBudgetResetAt,
+  normalizeDailyBudget,
+  normalizeRatePerSecond,
+  recoveryMultiplier,
+  REQUEST_LIMITS,
+} from '@115master/shared'
 import { z } from 'zod'
 
 export type RequestLane = 'business' | 'auth' | 'oss' | 'media'
@@ -25,6 +34,13 @@ export interface RequestPermit {
   complete: (outcome?: RequestOutcome) => Promise<void>
 }
 
+export interface RequestControlOptions {
+  /** Requests per second; default 1, configurable up to 2, never above the hard cap of 5. */
+  ratePerSecond?: number
+  /** Daily requests; default 10,000, configurable up to 15,000. */
+  dailyBudget?: number
+}
+
 const businessRevisionContext = new AsyncLocalStorage<number>()
 
 export function runWithBusinessRevision<T>(revision: number, fn: () => T): T {
@@ -40,18 +56,10 @@ const realClock: RequestClock = {
   now: Date.now,
   sleep: (ms, signal) => setTimeout(ms, undefined, { signal }),
 }
-const queueWaitMs = 30_000
-const recoveryMs = 600_000
-const cleanMs = 1_800_000
-const windows = { rate: [60, 300, 900, 1800], waf: [300, 900, 1800] }
+const queueWaitMs = REQUEST_LIMITS.queueWaitMs
+const breakerMs = REQUEST_LIMITS.breakerMs
+const recoveryTotalMs = REQUEST_LIMITS.recoveryTotalMs
 const lanes = ['business', 'auth', 'oss', 'media'] as const
-const laneConfig = {
-  business: { maxConcurrent: 1, intervalMs: 1500 },
-  auth: { maxConcurrent: 1, intervalMs: 2000 },
-  oss: { maxConcurrent: 2, intervalMs: 0 },
-  media: { maxConcurrent: 4, intervalMs: 0 },
-}
-const writeIntervalMs = 3000
 type RequestAction = 'wait' | 'verify' | 'relogin' | 'retry' | 'none'
 
 const codes = {
@@ -60,6 +68,7 @@ const codes = {
   verify: ['VERIFICATION_REQUIRED', '115 requires browser verification', 'verify', false],
   relogin: ['RELOGIN_REQUIRED', '115 requires a new login', 'relogin', false],
   recovery: ['RECOVERY_PENDING', '115 is waiting for a read-only recovery request', 'wait', true],
+  budget: ['DAILY_BUDGET_EXCEEDED', '115 daily request budget exhausted', 'wait', false],
   interrupted: ['REQUEST_INTERRUPTED', '115 request was interrupted while waiting', 'retry', true],
   timeout: ['REQUEST_QUEUE_TIMEOUT', '115 request queue timed out', 'retry', true],
   unavailable: ['REQUEST_CONTROL_UNAVAILABLE', 'Cannot access local 115 request control state', 'none', false],
@@ -115,7 +124,7 @@ export function requestOutcomeError(outcome: RequestOutcome): RequestControlErro
     return
   const now = Date.now()
   const until = kind === 'rate' || kind === 'waf'
-    ? Math.max(now + windows[kind][0] * 1000, retryDeadline(now, retryAfterMs))
+    ? retryDeadline(now, Math.max(breakerMs, retryAfterMs ?? 0))
     : undefined
   return controlError(kind, { requestSent: true, statusCode, now, until })
 }
@@ -127,35 +136,28 @@ const permitSchema = z.strictObject({
   lane: z.enum(lanes),
   probe: z.boolean(),
 })
-const laneStateSchema = z.strictObject({
-  strikes: z.strictObject({ rate: z.number().int().min(0).max(4), waf: z.number().int().min(0).max(3) }),
-  cooldown: z.strictObject({
-    kind: z.enum(['rate', 'waf']),
-    until: timestamp,
-    duration: timestamp.positive(),
-  }).optional(),
-  recoveredAt: timestamp.optional(),
+const cooldownSchema = z.strictObject({
+  kind: z.enum(['rate', 'waf']),
+  until: timestamp,
+  duration: timestamp.positive(),
 })
 const stateSchema = z.strictObject({
-  version: z.literal(1),
-  active: z.array(permitSchema).max(8),
-  lastBusiness: timestamp.optional(),
-  lastWrite: timestamp.optional(),
-  lastAuth: timestamp.optional(),
-  lanes: z.record(z.enum(lanes), laneStateSchema),
+  version: z.literal(2),
+  active: z.array(permitSchema).max(REQUEST_LIMITS.maxConcurrent),
+  lastStart: timestamp.optional(),
+  cooldown: cooldownSchema.optional(),
+  recoveredAt: timestamp.optional(),
   authentication: z.enum(['verify', 'relogin']).optional(),
   authenticationRevision: z.number().int().nonnegative().default(0),
   businessRevision: z.number().int().nonnegative().default(0),
+  budgetDay: z.string().optional(),
+  dailyUsed: z.number().int().nonnegative().default(0),
 }).refine((state) => {
   return new Set(state.active.map(permit => permit.id)).size === state.active.length
-    && state.active.every(permit => !permit.probe || state.lanes[permit.lane].cooldown)
-    && lanes.every((lane) => {
-      const permits = state.active.filter(permit => permit.lane === lane)
-      return permits.length <= laneConfig[lane].maxConcurrent && permits.filter(permit => permit.probe).length <= 1
-    })
+    && state.active.length <= REQUEST_LIMITS.maxConcurrent
+    && state.active.every(permit => !permit.probe || state.cooldown)
+    && state.active.filter(permit => permit.probe).length <= 1
 })
-
-type LaneState = z.infer<typeof laneStateSchema>
 
 type State = z.infer<typeof stateSchema>
 
@@ -166,126 +168,88 @@ function retryDeadline(now: number, delay?: number): number {
 }
 
 function normalize(state: State, now: number): void {
-  state.active = state.active.filter((permit) => {
-    if (isProcessAlive(permit.pid))
-      return true
-    const cooldown = state.lanes[permit.lane].cooldown
-    if (permit.probe && cooldown)
-      cooldown.until = Math.max(cooldown.until, retryDeadline(now, cooldown.duration))
-    return false
-  })
-  for (const lane of lanes) {
-    const laneState = state.lanes[lane]
-    if (laneState.recoveredAt !== undefined && now - laneState.recoveredAt >= cleanMs) {
-      laneState.strikes = { rate: 0, waf: 0 }
-      delete laneState.recoveredAt
-    }
+  state.active = state.active.filter(permit => isProcessAlive(permit.pid))
+  if (state.recoveredAt !== undefined && now - state.recoveredAt >= recoveryTotalMs)
+    delete state.recoveredAt
+  const day = budgetDayKey(now)
+  if (state.budgetDay !== day) {
+    state.budgetDay = day
+    state.dailyUsed = 0
   }
 }
 
-function activeCount(state: State, lane: RequestLane): number {
-  return state.active.filter(permit => permit.lane === lane).length
-}
-
-function recovering(lane: LaneState, now: number): boolean {
-  return lane.recoveredAt !== undefined && now - lane.recoveredAt < recoveryMs
-}
-
-function admissionTime(state: State, policy: RequestPolicy, now: number): number {
-  if (policy.lane === 'auth')
-    return state.lastAuth === undefined ? now : state.lastAuth + laneConfig.auth.intervalMs
-  if (policy.lane !== 'business')
-    return now
-  const slowdown = recovering(state.lanes.business, now) ? 2 : 1
-  const businessAt = state.lastBusiness === undefined ? now : state.lastBusiness + laneConfig.business.intervalMs * slowdown
-  const writeAt = !policy.write || state.lastWrite === undefined ? now : state.lastWrite + writeIntervalMs * slowdown
-  return Math.max(businessAt, writeAt)
-}
-
-function checkLane(state: State, policy: RequestPolicy, now: number, expectedRevision?: number): void {
-  const business = policy.lane === 'business'
-  if (business && state.authentication)
+function checkBlock(
+  state: State,
+  policy: RequestPolicy,
+  now: number,
+  dailyBudget: number,
+  expectedRevision?: number,
+): void {
+  if (state.authentication && policy.lane !== 'auth')
     throw controlError(state.authentication)
-  const { cooldown } = state.lanes[policy.lane]
-  if (cooldown) {
-    if (now < cooldown.until)
-      throw controlError(cooldown.kind, { now, until: cooldown.until })
-    if ((business && policy.write) || activeCount(state, policy.lane) > 0)
+  if (state.cooldown) {
+    if (now < state.cooldown.until)
+      throw controlError(state.cooldown.kind, { now, until: state.cooldown.until })
+    if (policy.write)
       throw controlError('recovery')
   }
-  if (business && expectedRevision !== undefined && expectedRevision !== state.businessRevision)
+  if (state.dailyUsed >= dailyBudget)
+    throw controlError('budget', { now, until: nextBudgetResetAt(now) })
+  if (expectedRevision !== undefined && expectedRevision !== state.businessRevision)
     throw controlError('interrupted')
 }
 
 function recordOutcome(state: State, permit: z.infer<typeof permitSchema>, outcome: RequestOutcome, now: number): void {
   const { kind, retryAfterMs } = outcome
-  const lane = state.lanes[permit.lane]
   if (kind === 'verify' || kind === 'relogin') {
     state.authentication = kind
     state.authenticationRevision++
     state.businessRevision++
+    delete state.cooldown
+    delete state.recoveredAt
+    return
   }
   if (kind === 'rate' || kind === 'waf') {
-    if (permit.lane === 'business')
-      state.businessRevision++
-    const strike = Math.min(lane.strikes[kind] + 1, windows[kind].length)
-    lane.strikes[kind] = strike
-    const until = Math.max(retryDeadline(now, windows[kind][strike - 1] * 1000), retryDeadline(now, retryAfterMs))
-    if (!lane.cooldown || until >= lane.cooldown.until)
-      lane.cooldown = { kind, until, duration: until - now }
-    delete lane.recoveredAt
+    state.businessRevision++
+    const duration = Math.max(
+      breakerMs,
+      kind === 'waf' ? REQUEST_LIMITS.wafMinStopMs : 0,
+      retryAfterMs !== undefined && Number.isFinite(retryAfterMs) ? retryAfterMs : 0,
+    )
+    const until = retryDeadline(now, duration)
+    state.cooldown = { kind, until, duration: until - now }
+    delete state.recoveredAt
+    return
   }
-  else if (permit.probe && lane.cooldown) {
+  if (permit.probe && state.cooldown) {
     if (kind === 'success') {
-      delete lane.cooldown
-      lane.recoveredAt = now
+      delete state.cooldown
+      state.recoveredAt = now
     }
     else {
-      lane.cooldown.until = Math.max(lane.cooldown.until, retryDeadline(now, lane.cooldown.duration))
+      const until = Math.max(state.cooldown.until, retryDeadline(now, state.cooldown.duration))
+      state.cooldown = { kind: state.cooldown.kind, until, duration: state.cooldown.duration }
     }
-  }
-}
-
-function laneStatus(state: State, lane: RequestLane, now: number) {
-  const laneState = state.lanes[lane]
-  const { cooldown, recoveredAt } = laneState
-  const authentication = lane === 'business' ? state.authentication : undefined
-  const active = activeCount(state, lane)
-  const inRecovery = recovering(laneState, now)
-  const phase = authentication ?? (cooldown
-    ? now < cooldown.until ? cooldown.kind : state.active.some(permit => permit.lane === lane && permit.probe) ? 'probing' : 'probe_required'
-    : inRecovery ? 'recovering' : 'normal')
-  const { maxConcurrent, intervalMs } = laneConfig[lane]
-  return {
-    phase,
-    active,
-    maxConcurrent,
-    intervalMs: lane === 'business' && inRecovery ? intervalMs * 2 : intervalMs,
-    ...(cooldown && now < cooldown.until
-      ? {
-          retryAfterSeconds: Math.ceil((cooldown.until - now) / 1000),
-          resumeAt: new Date(cooldown.until).toISOString(),
-        }
-      : {}),
-    ...(inRecovery && recoveredAt !== undefined
-      ? { recoveryUntil: new Date(recoveredAt + recoveryMs).toISOString() }
-      : {}),
-    rateStrikes: laneState.strikes.rate,
-    wafStrikes: laneState.strikes.waf,
   }
 }
 
 export class RequestControl {
+  readonly ratePerSecond: number
   private readonly dir: string
   private readonly path: string
   private readonly lockPath: string
   private readonly clock: RequestClock
+  private readonly minIntervalMs: number
+  private readonly dailyBudget: number
 
-  constructor(dataDir: string, clock: RequestClock = realClock) {
+  constructor(dataDir: string, clock: RequestClock = realClock, options: RequestControlOptions = {}) {
     this.clock = clock
     this.dir = resolve(dataDir)
     this.path = join(this.dir, 'request-control-state.json')
     this.lockPath = join(this.dir, 'request-control.lock')
+    this.ratePerSecond = normalizeRatePerSecond(options.ratePerSecond)
+    this.minIntervalMs = minIntervalMsForRate(this.ratePerSecond)
+    this.dailyBudget = normalizeDailyBudget(options.dailyBudget)
   }
 
   async acquire(policy: RequestPolicy, signal?: AbortSignal): Promise<RequestPermit> {
@@ -294,18 +258,15 @@ export class RequestControl {
     const revision = businessRevisionContext.getStore()
     while (true) {
       const result = await this.withState((state, now) => {
-        checkLane(state, policy, now, revision)
-        const nextAt = admissionTime(state, policy, now)
-        if (activeCount(state, policy.lane) >= laneConfig[policy.lane].maxConcurrent || nextAt > now)
+        checkBlock(state, policy, now, this.dailyBudget, revision)
+        if (state.active.length >= REQUEST_LIMITS.maxConcurrent)
           return false
-        if (policy.lane === 'business') {
-          state.lastBusiness = now
-          if (policy.write)
-            state.lastWrite = now
-        }
-        if (policy.lane === 'auth')
-          state.lastAuth = now
-        state.active.push({ id, pid: process.pid, lane: policy.lane, probe: Boolean(state.lanes[policy.lane].cooldown) })
+        if (this.nextAdmissionTime(state, now) > now)
+          return false
+        const probe = Boolean(state.cooldown)
+        state.active.push({ id, pid: process.pid, lane: policy.lane, probe })
+        state.lastStart = now
+        state.dailyUsed++
         return true
       }, deadline, signal)
       if (result)
@@ -343,7 +304,7 @@ export class RequestControl {
 
   async checkBusiness(write: boolean, expectedRevision?: number): Promise<number> {
     return this.withState((state, now) => {
-      checkLane(state, { lane: 'business', write }, now, expectedRevision)
+      checkBlock(state, { lane: 'business', write }, now, this.dailyBudget, expectedRevision)
       return state.businessRevision
     })
   }
@@ -362,15 +323,59 @@ export class RequestControl {
   }
 
   async status() {
-    return this.withState((state, now) => ({
-      business: {
-        ...laneStatus(state, 'business', now),
-        writeIntervalMs: recovering(state.lanes.business, now) ? writeIntervalMs * 2 : writeIntervalMs,
-      },
-      auth: laneStatus(state, 'auth', now),
-      oss: laneStatus(state, 'oss', now),
-      media: laneStatus(state, 'media', now),
-    }))
+    return this.withState((state, now) => {
+      const intervalMs = this.minIntervalMs * recoveryMultiplier(now, state.recoveredAt)
+      const laneStatus = (lane: RequestLane) => {
+        const authentication = lane === 'auth' ? undefined : state.authentication
+        const cooldown = state.cooldown
+        const recoveringNow = state.recoveredAt !== undefined && now - state.recoveredAt < recoveryTotalMs
+        const phase = authentication ?? (cooldown
+          ? now < cooldown.until
+            ? cooldown.kind
+            : state.active.some(permit => permit.probe) ? 'probing' : 'probe_required'
+          : recoveringNow ? 'recovering' : 'normal')
+        const active = state.active.filter(permit => permit.lane === lane).length
+        return {
+          phase,
+          active,
+          maxConcurrent: REQUEST_LIMITS.maxConcurrent,
+          intervalMs,
+          writeIntervalMs: intervalMs,
+          ...(cooldown && now < cooldown.until
+            ? {
+                retryAfterSeconds: Math.ceil((cooldown.until - now) / 1000),
+                resumeAt: new Date(cooldown.until).toISOString(),
+              }
+            : {}),
+          ...(recoveringNow && state.recoveredAt !== undefined
+            ? { recoveryUntil: new Date(state.recoveredAt + recoveryTotalMs).toISOString() }
+            : {}),
+        }
+      }
+      return {
+        business: laneStatus('business'),
+        auth: laneStatus('auth'),
+        oss: laneStatus('oss'),
+        media: laneStatus('media'),
+        globalActive: state.active.length,
+        authentication: state.authentication ?? null,
+        ratePerSecond: this.ratePerSecond,
+        minIntervalMs: this.minIntervalMs,
+        dailyBudget: {
+          used: state.dailyUsed,
+          limit: this.dailyBudget,
+          remaining: Math.max(0, this.dailyBudget - state.dailyUsed),
+          day: state.budgetDay,
+          resetsAt: new Date(nextBudgetResetAt(now)).toISOString(),
+        },
+      }
+    })
+  }
+
+  private nextAdmissionTime(state: State, now: number): number {
+    if (state.lastStart === undefined)
+      return now
+    return state.lastStart + this.minIntervalMs * recoveryMultiplier(now, state.recoveredAt)
   }
 
   private async withState<T>(
@@ -451,16 +456,11 @@ export class RequestControl {
       })
     if (!handle) {
       return {
-        version: 1,
+        version: 2,
         authenticationRevision: 0,
         businessRevision: 0,
         active: [],
-        lanes: {
-          business: { strikes: { rate: 0, waf: 0 } },
-          auth: { strikes: { rate: 0, waf: 0 } },
-          oss: { strikes: { rate: 0, waf: 0 } },
-          media: { strikes: { rate: 0, waf: 0 } },
-        },
+        dailyUsed: 0,
       }
     }
     try {
@@ -519,6 +519,6 @@ export class RequestControl {
   }
 }
 
-function privateMode(actual: number, expected: number): boolean {
-  return process.platform === 'win32' || (actual & 0o777) === expected
+function privateMode(mode: number, expected: number): boolean {
+  return process.platform === 'win32' || (mode & 0o777) === expected
 }

@@ -54,6 +54,8 @@ pnpm dev:setup --check                          # 验证所有已配置项（格
 
 旧版仓库内 `.env.local`、`~/.config/115master/live-cookie.env`、`MASTER_115_COOKIE_FILE` 与 `pnpm playwright:115-debug:cookie` 已移除且不再读取，请直接重新运行 `pnpm dev:setup` 配置。
 
+同一系统账号下的 Agent 或进程仍可能直接读取凭据文件；仓库只保证自身入口经账号级请求闸门（MCP 共享数据目录状态、Monkey 跨标签 GM storage 闸门、Playwright 调试上下文闸门）。真正隔离需独立 OS 用户/权限与网络出口限制，清单和边界见[请求限制闸门与出口边界](docs/development/request-limit-gate.md)。
+
 请勿给密钥加上 `VITE_` 前缀。`pnpm dev` 下，偏好设置、长廊/影库与播放器优先使用用户脚本管理器中已保存的密钥，缺少时自动回退使用 `credentials.env` 或进程环境中的 `STASHDB_API_KEY`、`THEPORNDB_API_KEY` 与 `TMDB_API_KEY`（StashDB 的 Endpoint 须与配置一致）。启用开发密钥后，开发服务仅监听 `127.0.0.1` 并限制 CORS 原点为 `https://115.com` 和 `https://dl.115cdn.net`。
 
 ## libmedia 播放内核

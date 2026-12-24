@@ -1,7 +1,7 @@
-import type { RequestClock } from './requestControl.ts'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { REQUEST_LIMITS } from '@115master/shared'
 import { describe, expect, it } from 'vitest'
 import { createTestControl } from '../testing/clock.ts'
 import { httpOutcome, payloadOutcome, requestPolicy } from './requestPolicy.ts'
@@ -10,230 +10,194 @@ const read = { lane: 'business', write: false } as const
 const write = { lane: 'business', write: true } as const
 const auth = { lane: 'auth', write: false } as const
 const media = { lane: 'media', write: false } as const
-const oss = { lane: 'oss', write: true } as const
 const success = { kind: 'success' } as const
-const failure = { kind: 'failure' } as const
 
-function manualClock(initial = 1_000_000, advance = (ms: number) => ms) {
+function manualClock(initial = 1_000_000) {
   let now = initial
-  const clock: RequestClock = {
-    now: () => now,
-    sleep: async (ms, signal) => {
-      signal?.throwIfAborted()
-      now += advance(ms)
-    },
-  }
   return {
-    clock,
-    add: (ms: number) => {
-      now += ms
+    clock: {
+      now: () => now,
+      sleep: async (ms: number, signal?: AbortSignal) => {
+        signal?.throwIfAborted()
+        now += ms
+      },
     },
+    add: (ms: number) => { now += ms },
     read: () => now,
   }
 }
 
 async function withControl(
   run: (control: ReturnType<typeof createTestControl>, time: ReturnType<typeof manualClock>) => Promise<void>,
-  advance?: (ms: number) => number,
+  options: { initial?: number, ratePerSecond?: number, dailyBudget?: number } = {},
 ) {
   const dir = await mkdtemp(join(tmpdir(), '115master-request-limits-'))
   try {
-    const time = manualClock(1_000_000, advance)
-    await run(createTestControl(dir, time.clock), time)
+    const time = manualClock(options.initial)
+    await run(createTestControl(dir, time.clock, options), time)
   }
   finally {
     await rm(dir, { recursive: true, force: true })
   }
 }
 
-function numberFrom(source: string, pattern: RegExp, label: string): number {
-  const match = pattern.exec(source)
-  if (!match)
-    throw new Error(`missing ${label}`)
-  return Number(match[1].replaceAll('_', ''))
-}
-
-function tlaInteger(source: string, name: string): number {
-  const match = new RegExp(`^${name} == (\\d+) \\\\div 500`, 'm').exec(source)
-  if (!match)
-    throw new Error(`missing TLA constant ${name}`)
-  return Number(match[1])
-}
-
-function tlaWindow(source: string, name: string): number[] {
-  const match = new RegExp(`^${name} == <<([^>]+)>>`, 'm').exec(source)
-  if (!match)
-    throw new Error(`missing TLA window ${name}`)
-  return [...match[1].matchAll(/(\d+) \* 2/g)].map(item => Number(item[1]) * 2)
-}
-
 function tlaPlainInt(source: string, name: string): number {
-  const match = new RegExp(`^${name} == (\\d+)$`, 'm').exec(source)
+  const match = new RegExp(`^${name} == (\\d+)(?:\\s|$)`, 'm').exec(source)
   if (!match)
     throw new Error(`missing TLA constant ${name}`)
   return Number(match[1])
-}
-
-function tlaLaneCap(source: string, lane: string, fallback: number): number {
-  const match = new RegExp(`l = "${lane}" -> (\\d+)`).exec(source)
-  return match ? Number(match[1]) : fallback
 }
 
 describe('request limits conformance', () => {
-  it('源码常量与 TLA+ 模型常量同步（tick = 500ms）', async () => {
-    const code = await readFile(new URL('./requestControl.ts', import.meta.url), 'utf8')
+  it('shared 限额常量与 TLA+ 模型常量同步（tick = 100ms）', async () => {
     const tla = await readFile(new URL('../../../../.agents/skills/verify-115-request-limits/tla/RequestLimits.tla', import.meta.url), 'utf8')
+    const control = await readFile(new URL('./requestControl.ts', import.meta.url), 'utf8')
 
-    const businessIntervalMs = numberFrom(code, /business: \{ maxConcurrent: \d+, intervalMs: (\d+) \}/, 'business interval')
-    const authIntervalMs = numberFrom(code, /auth: \{ maxConcurrent: \d+, intervalMs: (\d+) \}/, 'auth interval')
-    const writeIntervalMs = numberFrom(code, /const writeIntervalMs = ([\d_]+)/, 'write interval')
-    const recoveryMs = numberFrom(code, /const recoveryMs = ([\d_]+)/, 'recovery')
-    const cleanMs = numberFrom(code, /const cleanMs = ([\d_]+)/, 'clean')
+    expect(REQUEST_LIMITS).toMatchObject({
+      baseIntervalMs: 1_000,
+      maxConfiguredRatePerSecond: 2,
+      hardMaxRatePerSecond: 5,
+      hardMinIntervalMs: 200,
+      maxConcurrent: 1,
+      breakerMs: 45 * 60 * 1_000,
+      wafMinStopMs: 60 * 1_000,
+      recoveryPhaseAMs: 30 * 60 * 1_000,
+      recoveryPhaseBMs: 30 * 60 * 1_000,
+      recoveryTotalMs: 60 * 60 * 1_000,
+      dailyBudgetDefault: 10_000,
+      dailyBudgetMax: 15_000,
+    })
+    expect(REQUEST_LIMITS.hardMinIntervalMs).toBe(1_000 / REQUEST_LIMITS.hardMaxRatePerSecond)
 
-    expect(tlaInteger(tla, 'businessInterval')).toBe(businessIntervalMs)
-    expect(tlaInteger(tla, 'authInterval')).toBe(authIntervalMs)
-    expect(tlaInteger(tla, 'writeInterval')).toBe(writeIntervalMs)
-    expect(tlaInteger(tla, 'recovery')).toBe(recoveryMs)
-    expect(tlaInteger(tla, 'clean')).toBe(cleanMs)
-    expect(tlaInteger(tla, 'businessInterval') % 500).toBe(0)
-    expect(tlaInteger(tla, 'authInterval') % 500).toBe(0)
-    expect(tlaInteger(tla, 'writeInterval') % 500).toBe(0)
-    expect(tlaInteger(tla, 'recovery') % 500).toBe(0)
-    expect(tlaInteger(tla, 'clean') % 500).toBe(0)
+    expect(tlaPlainInt(tla, 'BaseInterval')).toBe(REQUEST_LIMITS.baseIntervalMs / 100)
+    expect(tlaPlainInt(tla, 'HardMinInterval')).toBe(REQUEST_LIMITS.hardMinIntervalMs / 100)
+    expect(tlaPlainInt(tla, 'MaxConcurrent')).toBe(REQUEST_LIMITS.maxConcurrent)
+    expect(tlaPlainInt(tla, 'BreakerTicks')).toBe(REQUEST_LIMITS.breakerMs / 100)
+    expect(tlaPlainInt(tla, 'WafMinStop')).toBe(REQUEST_LIMITS.wafMinStopMs / 100)
+    expect(tlaPlainInt(tla, 'RefQuiet')).toBe(REQUEST_LIMITS.breakerMs / 100)
+    expect(tlaPlainInt(tla, 'RefWafStop')).toBe(REQUEST_LIMITS.wafMinStopMs / 100)
+    expect(tlaPlainInt(tla, 'RefPhaseA')).toBe(REQUEST_LIMITS.recoveryPhaseAMs / 100)
+    expect(tlaPlainInt(tla, 'RefPhaseB')).toBe((REQUEST_LIMITS.recoveryPhaseAMs + REQUEST_LIMITS.recoveryPhaseBMs) / 100)
+    expect(tlaPlainInt(tla, 'DailyBudgetLimit')).toBe(REQUEST_LIMITS.dailyBudgetDefault)
+    expect(tlaPlainInt(tla, 'DayTicks')).toBe(86_400_000 / 100)
 
-    const windows = /const windows = \{ rate: \[([^\]]+)\], waf: \[([^\]]+)\] \}/.exec(code)
-    expect(windows).not.toBeNull()
-    const rateSeconds = windows![1].split(',').map(value => Number(value.trim()))
-    const wafSeconds = windows![2].split(',').map(value => Number(value.trim()))
-    expect(tlaWindow(tla, 'rateWindows')).toEqual(rateSeconds.map(seconds => seconds * 2))
-    expect(tlaWindow(tla, 'wafWindows')).toEqual(wafSeconds.map(seconds => seconds * 2))
-    expect(tlaPlainInt(tla, 'rateMaxStrike')).toBe(rateSeconds.length)
-    expect(tlaPlainInt(tla, 'wafMaxStrike')).toBe(wafSeconds.length)
-
-    for (const [lane, fallback] of [['business', 0], ['auth', 0], ['oss', 2], ['media', 4]] as const) {
-      const maxConcurrent = numberFrom(code, new RegExp(`${lane}: \\{ maxConcurrent: (\\d+), intervalMs: \\d+ \\}`), `${lane} maxConcurrent`)
-      expect(tlaLaneCap(tla, lane, fallback)).toBe(maxConcurrent)
-    }
-
-    expect(tla).toMatch(/^RefQuiet == 45 \* 60 \* 2/m)
-    expect(tla).toMatch(/^RefWafStop == 60 \* 2/m)
-    expect(tla).toMatch(/^RefPhaseA == 30 \* 60 \* 2/m)
-    expect(tla).toMatch(/^RefPhaseB == 60 \* 60 \* 2/m)
-    expect(tla).toMatch(/^DailyBudgetLimit == 10000/m)
+    for (const name of ['baseIntervalMs', 'hardMinIntervalMs', 'breakerMs', 'recoveryPhaseAMs', 'recoveryPhaseBMs', 'dailyBudgetDefault'])
+      expect(REQUEST_LIMITS[name as keyof typeof REQUEST_LIMITS] % 100).toBe(0)
+    expect(control).toContain('REQUEST_LIMITS')
+    expect(control).toContain('minIntervalMsForRate')
+    expect(control).toContain('recoveryMultiplier')
   })
 
-  it('业务读写与认证请求保持代码规定的并发和起点间隔（ContractLaneCap/Spacing/WriteSpacing）', async () => {
+  it('所有通道共享 1 req/s 串行准入，不再按通道分别计算并发与间隔', async () => {
     await withControl(async (control, time) => {
       const start = time.read()
-      await (await control.acquire(read)).complete(success)
-      expect(time.read()).toBe(start)
-
-      await (await control.acquire(read)).complete(success)
-      expect(time.read()).toBe(start + 1_500)
-
-      await (await control.acquire(write)).complete(success)
-      expect(time.read()).toBe(start + 3_000)
-
-      await (await control.acquire(write)).complete(success)
-      expect(time.read()).toBe(start + 6_000)
-
-      await (await control.acquire(auth)).complete(success)
-      expect(time.read()).toBe(start + 6_000)
-      await (await control.acquire(auth)).complete(success)
-      expect(time.read()).toBe(start + 8_000)
+      for (const policy of [read, auth, media, write]) {
+        const permit = await control.acquire(policy)
+        await permit.complete(success)
+      }
+      expect(time.read()).toBe(start + 3 * 1_000)
+      expect((await control.status()).business).toMatchObject({ maxConcurrent: 1, intervalMs: 1_000 })
+      expect((await control.status()).auth).toMatchObject({ maxConcurrent: 1, intervalMs: 1_000 })
+      expect((await control.status()).media).toMatchObject({ maxConcurrent: 1, intervalMs: 1_000 })
     })
   })
 
-  it('同一通道并发不超过 maxConcurrent，额外请求排队到超时（ContractLaneCap/CapacityGate）', async () => {
+  it('全局并发上限为 1，第二请求无法与媒体/上传/业务并发', async () => {
     await withControl(async (control) => {
-      const heldBusiness = await control.acquire(read)
-      await expect(control.acquire(read)).rejects.toMatchObject({ code: 'REQUEST_QUEUE_TIMEOUT', requestSent: false })
-      await heldBusiness.complete(success)
-    }, () => 30_000)
-
-    await withControl(async (control) => {
-      const heldMedia = []
-      for (let index = 0; index < 4; index++)
-        heldMedia.push(await control.acquire(media))
-      await expect(control.acquire(media)).rejects.toMatchObject({ code: 'REQUEST_QUEUE_TIMEOUT' })
-      for (const permit of heldMedia)
-        await permit.complete(success)
-    }, () => 30_000)
-
-    await withControl(async (control) => {
-      const heldOss = []
-      for (let index = 0; index < 2; index++)
-        heldOss.push(await control.acquire(oss))
-      await expect(control.acquire(oss)).rejects.toMatchObject({ code: 'REQUEST_QUEUE_TIMEOUT' })
-      for (const permit of heldOss)
-        await permit.complete(success)
-    }, () => 30_000)
+      const held = await control.acquire(media)
+      await expect(control.acquire(auth)).rejects.toMatchObject({ code: 'REQUEST_QUEUE_TIMEOUT' })
+      await held.complete(success)
+    })
   })
 
-  it('限流后阻断、只允许单个探针、失败延长冷却并按恢复期降速（ContractCooldownGate/Probe/Floor/Spacing）', async () => {
+  it('429/770004/405 触发 45 分钟全局熔断；到期只读探针失败延长，成功进入 4x→2x→基础间隔', async () => {
     await withControl(async (control, time) => {
       const first = await control.acquire(read)
-      await first.complete({ kind: 'rate' })
-      expect((await control.status()).business).toMatchObject({ phase: 'rate', rateStrikes: 1, retryAfterSeconds: 60 })
-      await expect(control.acquire(read)).rejects.toMatchObject({ code: 'RATE_LIMITED', requestSent: false, statusCode: undefined })
+      await first.complete({ kind: 'rate', statusCode: 770004 })
+      expect((await control.status()).business).toMatchObject({ phase: 'rate', retryAfterSeconds: 2700 })
+      await expect(control.acquire(media)).rejects.toMatchObject({ code: 'RATE_LIMITED', action: 'wait', requestSent: false })
+      await expect(control.acquire(write)).rejects.toMatchObject({ code: 'RATE_LIMITED' })
 
-      time.add(60_000)
-      await expect(control.acquire(write)).rejects.toMatchObject({ code: 'RECOVERY_PENDING', requestSent: false })
+      time.add(REQUEST_LIMITS.breakerMs)
+      await expect(control.acquire(write)).rejects.toMatchObject({ code: 'RECOVERY_PENDING' })
+      const failedProbe = await control.acquire(read)
+      await failedProbe.complete({ kind: 'failure' })
+      expect((await control.status()).business).toMatchObject({ phase: 'rate', retryAfterSeconds: 2700 })
+
+      time.add(REQUEST_LIMITS.breakerMs)
+      const probeAt = time.read()
       const probe = await control.acquire(read)
-      await expect(control.acquire(read)).rejects.toMatchObject({ code: 'RECOVERY_PENDING' })
-      await probe.complete(failure)
-      expect((await control.status()).business).toMatchObject({ phase: 'rate', retryAfterSeconds: 60 })
+      await probe.complete(success)
+      expect((await control.status()).business).toMatchObject({ phase: 'recovering', intervalMs: 4_000 })
 
-      time.add(60_000)
-      const recoveredAt = time.read()
-      const probeRetry = await control.acquire(read)
-      await probeRetry.complete(success)
-      expect((await control.status()).business).toMatchObject({
-        phase: 'recovering',
-        intervalMs: 3_000,
-        writeIntervalMs: 6_000,
-        rateStrikes: 1,
-      })
+      const nextTime = time.read()
+      const next = await control.acquire(auth)
+      expect(time.read()).toBe(nextTime + 4_000)
+      expect(time.read()).toBe(probeAt + 4_000)
+      await next.complete(success)
 
-      time.add(1_500)
-      await (await control.acquire(read)).complete(success)
-      expect(time.read()).toBe(recoveredAt + 3_000)
-
-      time.add(1_800_000)
-      expect((await control.status()).business).toMatchObject({ phase: 'normal', intervalMs: 1_500, rateStrikes: 0 })
+      time.add(REQUEST_LIMITS.recoveryPhaseAMs)
+      expect((await control.status()).business.intervalMs).toBe(2_000)
+      time.add(REQUEST_LIMITS.recoveryPhaseBMs)
+      expect((await control.status()).business).toMatchObject({ phase: 'normal', intervalMs: 1_000 })
     })
   })
 
-  it('验证/重登录只阻断业务通道，清除认证门控后恢复（ContractAuthGate/BusinessAdmitAuth）', async () => {
+  it('911 阻断业务/上传/媒体所有任务通道，认证通道保留；人工清除后恢复', async () => {
     await withControl(async (control) => {
       const stale = await control.authenticationRevision()
       await (await control.acquire(auth)).complete({ kind: 'verify' })
       expect((await control.status()).business).toMatchObject({ phase: 'verify' })
-      await expect(control.acquire(read)).rejects.toMatchObject({ code: 'VERIFICATION_REQUIRED', action: 'verify', requestSent: false })
+      expect((await control.status()).oss).toMatchObject({ phase: 'verify' })
+      expect((await control.status()).media).toMatchObject({ phase: 'verify' })
+      await expect(control.acquire(read)).rejects.toMatchObject({ code: 'VERIFICATION_REQUIRED', action: 'verify' })
+      await expect(control.acquire({ lane: 'oss', write: false })).rejects.toMatchObject({ code: 'VERIFICATION_REQUIRED' })
 
+      await (await control.acquire(auth)).complete(success)
       await control.clearAuthentication(stale)
       await expect(control.acquire(read)).rejects.toMatchObject({ code: 'VERIFICATION_REQUIRED' })
-      const current = await control.authenticationRevision()
-      await control.clearAuthentication(current)
+      await control.clearAuthentication(await control.authenticationRevision())
       await (await control.acquire(read)).complete(success)
     })
   })
 
-  it('响应分类把 429/405/911 映射为限流或验证，但 770004 仅按失败处理', async () => {
+  it('日预算默认 10000、可配 15000、UTC 日切换重置，且跨进程共享', async () => {
+    const dir = await mkdtemp(join(tmpdir(), '115master-request-budget-'))
+    try {
+      const time = manualClock(Date.UTC(2030, 4, 1, 23, 59, 55))
+      const control = createTestControl(dir, time.clock, { dailyBudget: 2 })
+      for (let index = 0; index < 2; index++)
+        await (await control.acquire(index ? auth : read)).complete(success)
+      await expect(control.acquire(media)).rejects.toMatchObject({ code: 'DAILY_BUDGET_EXCEEDED', action: 'wait', retryable: false })
+      expect((await control.status()).dailyBudget).toMatchObject({ used: 2, limit: 2, remaining: 0 })
+      const other = createTestControl(dir, time.clock, { dailyBudget: 2 })
+      expect((await other.status()).dailyBudget.used).toBe(2)
+      await expect(other.acquire(read)).rejects.toMatchObject({ code: 'DAILY_BUDGET_EXCEEDED' })
+      time.add(10_000)
+      await (await control.acquire(read)).complete(success)
+      expect((await control.status()).dailyBudget.used).toBe(1)
+    }
+    finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('响应分类识别 770004/429/405/911/99/990001', async () => {
     const businessPolicy = requestPolicy(new URL('https://webapi.115.com/files'), 'GET', {})
     expect(businessPolicy).toMatchObject({ lane: 'business', write: false })
-
-    const shared = { errno: 770004, error: '操作过于频繁', state: false }
-    expect(payloadOutcome(shared, businessPolicy, { kind: 'success' }, new Response(''))).toMatchObject({ kind: 'failure' })
+    expect(payloadOutcome({ errno: 770004, error: '操作过于频繁', state: false }, businessPolicy, { kind: 'success' }, new Response('')))
+      .toMatchObject({ kind: 'rate' })
     expect(payloadOutcome({ errno: 590075, error: '操作过于频繁', state: false }, businessPolicy, { kind: 'success' }, new Response('')))
       .toMatchObject({ kind: 'rate' })
     expect(payloadOutcome({ errno: 911 }, businessPolicy, { kind: 'success' }, new Response('')))
       .toMatchObject({ kind: 'verify' })
     expect(payloadOutcome({ errno: 990001 }, businessPolicy, { kind: 'success' }, new Response('')))
       .toMatchObject({ kind: 'relogin' })
-
+    expect(payloadOutcome({ errno: 99, state: false }, businessPolicy, { kind: 'success' }, new Response('')))
+      .toMatchObject({ kind: 'relogin' })
     const policy = requestPolicy(new URL('https://webapi.115.com/files'), 'GET', {})
     expect(httpOutcome(new Response(null, { status: 429 }), policy)).toMatchObject({ kind: 'rate', statusCode: 429 })
     expect(httpOutcome(new Response(null, { status: 405 }), policy)).toMatchObject({ kind: 'waf', statusCode: 405 })
+    expect(httpOutcome(new Response(null, { status: 401 }), policy)).toMatchObject({ kind: 'relogin', statusCode: 401 })
   })
 })

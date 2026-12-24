@@ -94,6 +94,7 @@ pnpm --filter @115master/monkey verify:cdn
 
 - [本地调试 MASTER 页面](development/local-mock.md)：`pnpm dev:mock` 场景参数、模拟数据、Playwright 冒烟校验与素材生成脚本。
 - [用 Playwright 测试真实 115Master 文件页](development/playwright-115.md)：使用 `pnpm playwright:115-live` 基于只读 MCP 会话验证，或经由 `pnpm dev:setup cookie` 与 `pnpm playwright:115-debug` 交互式调试真实账号页面。
+- [115 请求限制闸门、凭据位置与绕过边界](development/request-limit-gate.md)：查看 MCP/Monkey/Playwright 的强制限流点、Agent 可触达的凭据与出口清单，以及需要 OS/网络隔离配合的残余风险。
 - [在本地调试 StashDB](development/stashdb.md)：通过 `pnpm dev:setup stashdb` 配置全局凭据，使用 `pnpm --silent stashdb` 发送授权 GraphQL 请求并在 `pnpm dev` 中自动复用。
 - [在本地调试 ThePornDB](development/theporndb.md)：通过 `pnpm dev:setup theporndb` 配置全局凭据，使用 `pnpm --silent theporndb` 验证令牌或按视频指纹查询，并在 `pnpm dev` 中自动复用。
 - [验证解复用器](development/demuxer.md)：`@115master/demuxer` 兼容测试与性能基准对比。

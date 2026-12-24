@@ -236,7 +236,7 @@ describe('installWriteGuard, liveInit & initLiveCookies.cjs', () => {
     await initLiveCookies({ page: { context: () => sharedContext } })
     await initLiveCookies({ page: { context: () => sharedContext } })
 
-    expect(route).toHaveBeenCalledTimes(1)
+    expect(route).toHaveBeenCalledTimes(2)
     expect(newCDPSession).toHaveBeenCalledTimes(1)
     expect(evaluate).toHaveBeenCalledTimes(1)
     expect(welcomeClose).toHaveBeenCalledTimes(1)

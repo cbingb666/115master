@@ -116,7 +116,7 @@ const CHALLENGE_STRICT = Object.freeze([403, 418] as const)
 const CHALLENGE_REDIRECT = Object.freeze([403, 418, 302] as const)
 
 const DRIVE115_RATE_LIMIT_STATUSES = Object.freeze([429, 405] as const)
-const DRIVE115_RATE_LIMIT_CODES = Object.freeze([590075, 'RATE_LIMITED'] as const)
+const DRIVE115_RATE_LIMIT_CODES = Object.freeze([590075, 770004, 'RATE_LIMITED'] as const)
 const DRIVE115_CHALLENGE_CODES = Object.freeze([911, 'CAPTCHA_REQUIRED'] as const)
 
 function freezePolicy<Id extends FlowMemberId>(policy: MemberFlowPolicy<Id>): MemberFlowPolicy<Id> {

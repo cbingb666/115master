@@ -15,6 +15,7 @@ afterEach(() => {
 function context() {
   return {
     addCookies: vi.fn().mockResolvedValue(undefined),
+    route: vi.fn().mockResolvedValue(undefined),
     close: vi.fn().mockResolvedValue(undefined),
     once: vi.fn(),
   }

@@ -30,7 +30,7 @@ it.concurrent.each(['legacy', 'auto'] as const)('serves %s MCP over clean stdio 
     expect(tools.some(tool => tool.name === 'auth_login')).toBe(true)
     expect(tools.find(tool => tool.name === 'request_status')?.annotations?.readOnlyHint).toBe(true)
     const frequency = await client.callTool({ name: 'request_status', arguments: {} })
-    expect(frequency.structuredContent).toMatchObject({ result: { business: { phase: 'normal', active: 0, intervalMs: 1500, writeIntervalMs: 3000 }, auth: { intervalMs: 2000 } } })
+    expect(frequency.structuredContent).toMatchObject({ result: { business: { phase: 'normal', active: 0, intervalMs: 1000, writeIntervalMs: 1000 }, auth: { intervalMs: 1000 } } })
     const status = await client.callTool({ name: 'auth_status', arguments: {} })
     expect(status.structuredContent).toMatchObject({ result: { authenticated: false, requestControl: { business: { phase: 'normal' } } } })
     const unspecified = await client.callTool({ name: 'auth_login', arguments: {} })

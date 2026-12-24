@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { loadLiveCookies } from './cookieEnv.ts'
 import { closeStrayWelcomeTabs } from './liveInit.ts'
+import { installPlaywrightRequestGate } from './requestGate.ts'
 import {
   buildPlaywrightCliConfig,
   DEFAULT_SCRIPT_MANAGER,
@@ -122,6 +123,7 @@ async function warmPersistentProfile(options: {
   signal.addEventListener('abort', closeProfile, { once: true })
   try {
     signal.throwIfAborted()
+    await installPlaywrightRequestGate(profile)
     const worker = profile.serviceWorkers().find(item => item.url().startsWith('chrome-extension://'))
       ?? await profile.waitForEvent('serviceworker', {
         predicate: item => item.url().startsWith('chrome-extension://'),

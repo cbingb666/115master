@@ -2,6 +2,7 @@ import type { IRequest, IRequestCache, RequestOptions, ResponseType } from '@115
 import { buildRequestUrl, InfraError, preparePost } from '@115master/shared'
 import { GM_info, GM_xmlhttpRequest } from 'vite-plugin-monkey/dist/client'
 import { httpRequestCache } from '@/utils/cache/httpCache'
+import { withAccountGate } from './accountGate'
 
 type GMRequestOptions = RequestOptions & { maxResponseBytes?: number, cookie?: string, managerRedirect?: boolean }
 
@@ -53,7 +54,7 @@ export class GMRequest implements IRequest {
       }
     }
 
-    return new Promise((resolve, reject) => {
+    const perform = () => new Promise<ResponseType>((resolve, reject) => {
       const signal = options.signal
       let settled = false
       let request: ReturnType<typeof GM_xmlhttpRequest> | undefined
@@ -174,6 +175,11 @@ export class GMRequest implements IRequest {
         onabort: () => fail(new DOMException('请求已取消', 'AbortError')),
       })
     })
+    return withAccountGate(requestUrl, {
+      method: options.method || 'GET',
+      signal: options.signal ?? undefined,
+      timeout: options.timeout,
+    }, perform)
   }
 
   get(url: string, options?: GMRequestOptions): Promise<ResponseType> {

@@ -1,21 +1,36 @@
 import { fork } from 'node:child_process'
 import { on, once } from 'node:events'
-import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
-// eslint-disable-next-line no-restricted-imports -- 跨进程锁持有与实时队列测试需要真实墙钟等待。
+// eslint-disable-next-line no-restricted-imports -- 跨进程锁持有与恢复测试需要真实墙钟等待。
 import { setTimeout } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import { REQUEST_LIMITS } from '@115master/shared'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { RequestControl, runWithBusinessRevision } from './requestControl'
+import { createTestControl } from '../testing/clock.ts'
 
 const read = { lane: 'business', write: false } as const
 const write = { lane: 'business', write: true } as const
 const auth = { lane: 'auth', write: false } as const
-const oss = { lane: 'oss', write: true } as const
 const media = { lane: 'media', write: false } as const
 const success = { kind: 'success' } as const
+
+function manualClock(initial = 1_000_000) {
+  let now = initial
+  return {
+    clock: {
+      now: () => now,
+      sleep: async (ms: number, signal?: AbortSignal) => {
+        signal?.throwIfAborted()
+        now += ms
+      },
+    },
+    add: (ms: number) => { now += ms },
+    read: () => now,
+  }
+}
 
 function startChild(dir: string) {
   const path = fileURLToPath(new URL('./fixtures/requestControlChild.ts', import.meta.url))
@@ -24,153 +39,166 @@ function startChild(dir: string) {
 
 describe('request control', () => {
   let dir: string
-  let now: number
-  let control: RequestControl
+  let time: ReturnType<typeof manualClock>
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), '115master-request-control-'))
-    now = 1_000_000
-    control = new RequestControl(dir, {
-      now: () => now,
-      sleep: async (ms, signal) => {
-        signal?.throwIfAborted()
-        now += ms
-      },
-    })
+    time = manualClock()
   })
 
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  it('spaces starts and serializes writes without accumulating capacity', async () => {
-    await (await control.acquire(write)).complete(success)
-    await (await control.acquire(read)).complete(success)
-    expect(now).toBe(1_001_500)
-    await (await control.acquire(write)).complete(success)
-    expect(now).toBe(1_003_000)
-    await (await control.acquire(write)).complete(success)
-    expect(now).toBe(1_006_000)
-    await (await control.acquire(auth)).complete(success)
-    await (await control.acquire(auth)).complete(success)
-    expect(now).toBe(1_008_000)
-  })
-
-  it('blocks queued writes immediately on cooldown and observes cancellation and queue deadlines', async () => {
-    // eslint-disable-next-line no-restricted-syntax -- 该用例直接验证 RequestControl 默认真实时钟下的并发排队与取消。
-    const realtime = new RequestControl(dir)
-    const active = await realtime.acquire(read)
-    const cancelled = new AbortController()
-    const cancelledWrite = expect(realtime.acquire(write, cancelled.signal)).rejects.toMatchObject({ name: 'AbortError' })
-    const deniedWrite = expect(realtime.acquire(write)).rejects.toMatchObject({ code: 'RATE_LIMITED', requestSent: false })
-    await setTimeout(100)
-    cancelled.abort()
-    await active.complete({ kind: 'rate' })
-    await Promise.all([cancelledWrite, deniedWrite])
-
-    const login = await control.acquire(auth)
-    const queuedLogin = expect(control.acquire(auth)).rejects.toMatchObject({ code: 'REQUEST_QUEUE_TIMEOUT' })
-    await queuedLogin
-    expect(now).toBe(1_030_000)
-    await login.complete(success)
-  })
-
-  it('persists escalating cooldowns, a single read-only probe, and slower business recovery', async () => {
-    const initial = await control.acquire(read)
-    await initial.complete({ kind: 'rate', retryAfterMs: 90_000 })
-    await initial.complete({ kind: 'rate' })
-    expect((await control.status()).business).toMatchObject({ phase: 'rate', rateStrikes: 1, retryAfterSeconds: 90 })
-    await expect(control.acquire(write)).rejects.toMatchObject({ code: 'RATE_LIMITED' })
-    now += 90_000
-    await expect(control.acquire(write)).rejects.toMatchObject({ code: 'RECOVERY_PENDING' })
-    const probe = await control.acquire(read)
-    await expect(control.acquire(read)).rejects.toMatchObject({ code: 'RECOVERY_PENDING' })
-    await probe.complete({ kind: 'failure' })
-    expect((await control.status()).business.retryAfterSeconds).toBe(90)
-    now += 90_000
-    await (await control.acquire(read)).complete({ kind: 'rate' })
-    expect((await control.status()).business).toMatchObject({ rateStrikes: 2, retryAfterSeconds: 300 })
-    now += 300_000
-    const recoveredAt = now
-    await (await control.acquire(read)).complete(success)
-    expect((await control.status()).business).toMatchObject({ phase: 'recovering', intervalMs: 3000, writeIntervalMs: 6000 })
-    await (await control.acquire(write)).complete(success)
-    expect(now).toBe(recoveredAt + 3000)
-    await (await control.acquire(write)).complete(success)
-    expect(now).toBe(recoveredAt + 9000)
-    now = recoveredAt + 1_800_000
-    expect((await control.status()).business).toMatchObject({ phase: 'normal', intervalMs: 1500, rateStrikes: 0 })
-  })
-
-  it('keeps data lane cooldowns independent and clears only the business authentication gate', async () => {
-    const firstOss = await control.acquire(oss)
-    const secondOss = await control.acquire(oss)
-    expect((await control.status()).oss.active).toBe(2)
-    await firstOss.complete({ kind: 'rate' })
-    await secondOss.complete(success)
-    await (await control.acquire(media)).complete({ kind: 'waf' })
-    await (await control.acquire(read)).complete({ kind: 'rate' })
-    await (await control.acquire(auth)).complete({ kind: 'verify' })
-    await expect(control.acquire(read)).rejects.toMatchObject({ code: 'VERIFICATION_REQUIRED', action: 'verify' })
-    await (await control.acquire(auth)).complete({ kind: 'waf' })
-    await control.clearAuthentication()
+  it('serializes all lanes account-wide with one request per second and no burst', async () => {
+    const control = createTestControl(dir, time.clock)
+    const start = time.read()
+    const first = await control.acquire(read)
     expect(await control.status()).toMatchObject({
-      business: { phase: 'rate', retryAfterSeconds: 58 },
-      auth: { phase: 'waf', retryAfterSeconds: 300 },
-      oss: { phase: 'rate', retryAfterSeconds: 58 },
-      media: { phase: 'waf', retryAfterSeconds: 298 },
+      globalActive: 1,
+      ratePerSecond: 1,
+      minIntervalMs: 1_000,
+      business: { maxConcurrent: 1, active: 1, intervalMs: 1_000 },
     })
-    now += 58_000
-    await (await control.acquire(read)).complete(success)
-    const ossProbe = await control.acquire(oss)
-    await expect(control.acquire(oss)).rejects.toMatchObject({ code: 'RECOVERY_PENDING' })
-    await ossProbe.complete(success)
-    expect(await control.status()).toMatchObject({ business: { phase: 'recovering' }, oss: { phase: 'recovering' }, auth: { phase: 'waf' }, media: { phase: 'waf' } })
+
+    const queued = control.acquire(media)
+    await first.complete(success)
+    const second = await queued
+    const secondAt = time.read()
+    expect(secondAt).toBeGreaterThanOrEqual(start + 1_000)
+    expect((await control.status()).business.active).toBe(0)
+    expect((await control.status()).media.active).toBe(1)
+    await second.complete(success)
+
+    const third = await control.acquire(auth)
+    expect(time.read()).toBe(secondAt + 1_000)
+    await third.complete(success)
+    const fourth = await control.acquire(read)
+    await fourth.complete(success)
+    const fifth = await control.acquire(write)
+    await fifth.complete(success)
+    expect(time.read()).toBe(secondAt + 3_000)
   })
 
-  it('rejects queued writes after a business interruption even after recovery', async () => {
+  it('rejects queued requests after the 30 second queue deadline', async () => {
+    const control = createTestControl(dir, time.clock)
+    const held = await control.acquire(read)
+    await expect(control.acquire(auth)).rejects.toMatchObject({ code: 'REQUEST_QUEUE_TIMEOUT', requestSent: false })
+    await held.complete(success)
+  })
+
+  it('applies a global 45 minute breaker to 429/770004/405, requires one read probe, and recovers at 4x then 2x', async () => {
+    const control = createTestControl(dir, time.clock)
+    const first = await control.acquire(read)
+    await first.complete({ kind: 'rate', statusCode: 429, retryAfterMs: 60_000 })
+    expect((await control.status()).business).toMatchObject({ phase: 'rate', retryAfterSeconds: 2700 })
+    expect((await control.status()).auth).toMatchObject({ phase: 'rate', retryAfterSeconds: 2700 })
+    await expect(control.acquire(auth)).rejects.toMatchObject({ code: 'RATE_LIMITED', action: 'wait', requestSent: false })
+
+    time.add(REQUEST_LIMITS.breakerMs)
+    await expect(control.acquire(write)).rejects.toMatchObject({ code: 'RECOVERY_PENDING', requestSent: false })
+    const probe = await control.acquire(read)
+    expect(await control.status()).toMatchObject({ business: { phase: 'probing' }, globalActive: 1 })
+    await probe.complete({ kind: 'failure' })
+    expect((await control.status()).business).toMatchObject({ phase: 'rate', retryAfterSeconds: 2700 })
+
+    time.add(REQUEST_LIMITS.breakerMs)
+    const recoveredAt = time.read()
+    const retryProbe = await control.acquire(read)
+    await retryProbe.complete(success)
+    expect((await control.status()).business).toMatchObject({ phase: 'recovering', intervalMs: 4_000 })
+    expect((await control.status()).media).toMatchObject({ phase: 'recovering', intervalMs: 4_000 })
+
+    await (await control.acquire(read)).complete(success)
+    expect(time.read()).toBe(recoveredAt + 4_000)
+    time.add(REQUEST_LIMITS.recoveryPhaseAMs)
+    expect((await control.status()).business).toMatchObject({ phase: 'recovering', intervalMs: 2_000 })
+    time.add(REQUEST_LIMITS.recoveryPhaseBMs)
+    expect((await control.status()).business).toMatchObject({ phase: 'normal', intervalMs: 1_000 })
+  })
+
+  it('treats 405 as a global at-least-60s WAF stop and honors longer Retry-After', async () => {
+    const control = createTestControl(dir, time.clock)
+    const first = await control.acquire(read)
+    await first.complete({ kind: 'waf', statusCode: 405, retryAfterMs: 3_600_000 })
+    expect((await control.status()).business.retryAfterSeconds).toBe(3600)
+    await expect(control.acquire(auth)).rejects.toMatchObject({ code: 'WAF_BLOCKED' })
+    time.add(3_600_000)
+    await expect(control.acquire(write)).rejects.toMatchObject({ code: 'RECOVERY_PENDING' })
+    await (await control.acquire(read)).complete(success)
+  })
+
+  it('stops every task lane on 911/relogin until manual verification clears the exact revision, without timeout', async () => {
+    const control = createTestControl(dir, time.clock)
+    const stale = await control.authenticationRevision()
+    const authPermit = await control.acquire(auth)
+    await authPermit.complete({ kind: 'verify' })
+    expect(await control.status()).toMatchObject({
+      authentication: 'verify',
+      business: { phase: 'verify' },
+      oss: { phase: 'verify' },
+      media: { phase: 'verify' },
+      auth: { phase: 'normal' },
+    })
+    expect(await control.authenticationRevision()).toBe(stale + 1)
+    for (const policy of [read, write, media, { lane: 'oss', write: false } as const])
+      await expect(control.acquire(policy)).rejects.toMatchObject({ code: 'VERIFICATION_REQUIRED', action: 'verify', requestSent: false })
+    await expect(control.checkBusiness(false)).rejects.toMatchObject({ code: 'VERIFICATION_REQUIRED' })
+
+    time.add(86_400_000)
+    expect((await control.status()).business.phase).toBe('verify')
+    await (await control.acquire(auth)).complete(success)
+
+    await control.clearAuthentication(stale)
+    await expect(control.acquire(read)).rejects.toMatchObject({ code: 'VERIFICATION_REQUIRED' })
+    const current = await control.authenticationRevision()
+    await control.clearAuthentication(current)
+    await (await control.acquire(read)).complete(success)
+
+    const relogin = await control.acquire(auth)
+    await relogin.complete({ kind: 'relogin' })
+    await expect(control.acquire(read)).rejects.toMatchObject({ code: 'RELOGIN_REQUIRED', action: 'relogin' })
+    await control.clearAuthentication()
+    await (await control.acquire(read)).complete(success)
+  })
+
+  it('enforces a shared persisted daily budget and resets at UTC midnight', async () => {
+    const control = createTestControl(dir, time.clock, { dailyBudget: 3 })
+    for (let index = 0; index < 3; index++)
+      await (await control.acquire(index === 1 ? auth : read)).complete(success)
+    expect((await control.status()).dailyBudget).toMatchObject({ used: 3, limit: 3, remaining: 0 })
+    const other = createTestControl(dir, time.clock, { dailyBudget: 3 })
+    await expect(other.acquire(media)).rejects.toMatchObject({ code: 'DAILY_BUDGET_EXCEEDED', action: 'wait', retryable: false })
+    expect(time.read()).toBe(1_002_000)
+    time.add(Date.UTC(1970, 0, 2) - time.read())
+    await (await control.acquire(read)).complete(success)
+    expect((await control.status()).dailyBudget.used).toBe(1)
+  })
+
+  it('supports 2 requests/second configuration and clamps configuration to hard limits', async () => {
+    const fast = createTestControl(dir, time.clock, { ratePerSecond: 2, dailyBudget: 99_999 })
+    expect(await fast.status()).toMatchObject({ ratePerSecond: 2, minIntervalMs: 500, dailyBudget: { limit: 15_000 } })
+    const start = time.read()
+    await (await fast.acquire(read)).complete(success)
+    await (await fast.acquire(auth)).complete(success)
+    expect(time.read()).toBe(start + 500)
+    const uncapped = createTestControl(dir, time.clock, { ratePerSecond: 50 })
+    expect(await uncapped.status()).toMatchObject({ ratePerSecond: 2, minIntervalMs: 500 })
+    expect(REQUEST_LIMITS.hardMaxRatePerSecond).toBe(5)
+    expect(REQUEST_LIMITS.hardMinIntervalMs).toBe(200)
+  })
+
+  it('gates business writes on the revision captured before queueing', async () => {
+    const control = createTestControl(dir, time.clock)
     const queuedRevision = await control.checkBusiness(true)
+    await expect(control.checkBusiness(true, queuedRevision + 1)).rejects.toMatchObject({ code: 'REQUEST_INTERRUPTED', requestSent: false })
     await (await control.acquire(read)).complete({ kind: 'rate' })
     await expect(control.checkBusiness(true, queuedRevision)).rejects.toMatchObject({ code: 'RATE_LIMITED' })
-    now += 60_000
-    await expect(control.checkBusiness(true)).rejects.toMatchObject({ code: 'RECOVERY_PENDING' })
-    expect(await control.checkBusiness(false)).toBe(queuedRevision + 1)
-    await (await control.acquire(read)).complete(success)
-    await expect(control.checkBusiness(true, queuedRevision)).rejects.toMatchObject({ code: 'REQUEST_INTERRUPTED', requestSent: false })
-    expect(await control.checkBusiness(true)).toBe(queuedRevision + 1)
-  })
-
-  it('rejects business admission for a running operation whose revision changed before sending', async () => {
-    const revision = await control.checkBusiness(true)
-    await runWithBusinessRevision(revision, async () => {
-      await (await control.acquire(read)).complete({ kind: 'rate' })
-      now += 60_000
-      const current = revision + 1
-      await runWithBusinessRevision(current, async () => {
-        await (await control.acquire(read)).complete(success)
-      })
-      await expect(control.acquire(write)).rejects.toMatchObject({ code: 'REQUEST_INTERRUPTED', requestSent: false })
-    })
-    const current = await control.checkBusiness(true)
-    await runWithBusinessRevision(current, async () => {
-      await (await control.acquire(write)).complete(success)
-    })
-  })
-
-  it('clears the authentication gate only for the revision that was verified', async () => {
-    await (await control.acquire(auth)).complete({ kind: 'verify' })
-    const stale = await control.authenticationRevision()
-    await (await control.acquire(auth)).complete({ kind: 'verify' })
-    await control.clearAuthentication(stale)
-    await expect(control.checkBusiness(false)).rejects.toMatchObject({ code: 'VERIFICATION_REQUIRED' })
-    const current = await control.authenticationRevision()
-    expect(current).toBe(stale + 1)
-    await control.clearAuthentication(current)
-    expect(await control.authenticationRevision()).toBe(current + 1)
-    expect(await control.checkBusiness(false)).toBe(2)
+    await expect(control.checkBusiness(true)).rejects.toMatchObject({ code: 'RATE_LIMITED' })
   })
 
   it('fails closed on invalid state and atomically stores private state', async () => {
+    const control = createTestControl(dir, time.clock)
     await (await control.acquire(read)).complete(success)
     const path = join(dir, 'request-control-state.json')
     if (process.platform !== 'win32') {
@@ -207,9 +235,9 @@ describe('request control', () => {
       const exit = once(second, 'exit')
       second.send('rate')
       await expect(exit).resolves.toEqual([0, null])
-      // eslint-disable-next-line no-restricted-syntax -- 跨进程子进程使用真实时钟写入冷却状态，此处以默认时钟回读校验。
-      const afterExit = new RequestControl(dir)
-      expect((await afterExit.status()).business).toMatchObject({ active: 0, phase: 'rate', rateStrikes: 1 })
+
+      const afterExit = createTestControl(dir)
+      expect((await afterExit.status()).business).toMatchObject({ active: 0, phase: 'rate' })
       await expect(afterExit.acquire(read)).rejects.toMatchObject({ code: 'RATE_LIMITED', requestSent: false })
     }
     finally {
@@ -224,8 +252,10 @@ describe('request control', () => {
     child.kill('SIGKILL')
     await dead
     const lock = join(dir, 'request-control.lock')
+    const mkdir = (await import('node:fs/promises')).mkdir
     await mkdir(lock, { mode: 0o700 })
     await writeFile(join(lock, `${child.pid}-12345678-1234-4123-8123-123456789abc`), '', { mode: 0o600 })
+    const control = createTestControl(dir, time.clock)
     expect((await control.status()).business.active).toBe(0)
   })
 })

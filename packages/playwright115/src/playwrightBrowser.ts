@@ -3,6 +3,7 @@ import type { CookieJar } from 'tough-cookie'
 import process from 'node:process'
 import { isJsDelivrHost } from '@115master/shared/cdn'
 import { Cookie } from 'tough-cookie'
+import { installPlaywrightRequestGate } from './requestGate.ts'
 
 export interface PlaywrightBrowserOptions {
   profileDir: string
@@ -79,6 +80,7 @@ export class PlaywrightBrowser {
       if (!cookies.length || !valid())
         throw new Error('Browser session unavailable')
       candidate = await browser.newContext({ acceptDownloads: false })
+      await installPlaywrightRequestGate(candidate)
       await candidate.addCookies(cookies)
       if (this.closed || !valid())
         throw new Error('Browser session unavailable')
@@ -204,6 +206,7 @@ export class PlaywrightBrowser {
       ],
     })
     try {
+      await installPlaywrightRequestGate(profile)
       const existing = await profile.cookies(['https://115.com/', 'https://my.115.com/'])
       if (existing.some(cookie => loginNames.has(cookie.name)))
         throw new Error('Persistent profile contains a 115 session')
