@@ -924,7 +924,6 @@ describe('季号、年份与候选筛选规则', () => {
     })
     expect(accepted?.movie.uniqueIds).toContainEqual(expect.objectContaining({ value: '900001' }))
 
-    // 共享长前缀且字符集合高度重合的无关异译名不得匹配
     expect(await lookup([{
       ...exact,
       id: 900002,
@@ -932,7 +931,6 @@ describe('季号、年份与候选筛选规则', () => {
       name_cn: '示例频道周末之奇妙物语',
     }])).toBeUndefined()
 
-    // 年份冲突、季号冲突与超出集数仍按结构化字段拒绝
     expect(await lookup([exact], { ...query, year: 2023 })).toBeUndefined()
     expect(await lookup([{ ...exact, name_cn: '示例频道周末之珍奇夜谈 第二季' }])).toBeUndefined()
     expect(await lookup([exact], { ...query, episode: 9 })).toBeUndefined()

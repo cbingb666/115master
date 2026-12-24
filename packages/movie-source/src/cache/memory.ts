@@ -76,7 +76,6 @@ export function createMemoryKeyValueCache(options: MemoryKeyValueCacheOptions = 
       return undefined
     }
 
-    // LRU 提升：删除再插入移至末尾
     entries.delete(fullKey)
     entries.set(fullKey, entry)
     return entry as MemoryEntry<T>

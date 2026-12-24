@@ -283,7 +283,6 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
       expect(counts.matched).toBe(2)
     })
 
-    // 清空影库数据后：影库 bindings / records / cursors 全部清零，文件索引库完整保留！
     await store.clearLibraryData()
 
     expect(store.snapshot.enabled).toBe(false)
@@ -307,25 +306,20 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     const lib1001 = testCtx.libraryStores.get('115master_media_library_1001')!
     await vi.waitFor(async () => expect((await lib1001.getCounts('115:1001' as SourceId)).matched).toBe(2))
 
-    // 切换账号至 2002
     gallerySettings.permission.uid = '2002'
     await store.whenReady()
 
-    // 旧账号两个连接均被显式 close()
     expect(index1001.closeSpy).toHaveBeenCalledTimes(1)
     expect(lib1001.closeSpy).toHaveBeenCalledTimes(1)
 
-    // 新账号创建独立双库，且与旧账号数据互不干扰
     expect(testCtx.fileIndexStores.has('115master_file_index_2002')).toBe(true)
     expect(testCtx.libraryStores.has('115master_media_library_2002')).toBe(true)
     expect(store.snapshot.uid).toBe('2002')
     expect(store.snapshot.enabled).toBe(false)
 
-    // 旧账号双库数据完整保留未误删
     expect((await index1001.listEntriesBySource('115:1001' as SourceId)).length).toBe(2)
     expect((await lib1001.getCounts('115:1001' as SourceId)).matched).toBe(2)
 
-    // 切回 1001，仍可读取原本地影库记录
     gallerySettings.permission.uid = '1001'
     await store.whenReady()
     expect(store.snapshot.enabled).toBe(true)
@@ -411,7 +405,6 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     expect(nfoPage.items).toHaveLength(1)
     expect(nfoPage.items[0]!.kind).toBe('nfo')
 
-    /** 增量水位线重叠：只产出 >= (maxTimeMs - 60s) 的变更 */
     const cursor = encodeDrive115DeltaCursor(nowMs - 10_000, nowMs)
     const delta = await source.listDelta!({
       cursor,
@@ -423,7 +416,6 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     expect(delta.hasMore).toBe(false)
     expect(delta.events.map(e => e.nativeId)).toEqual(['301'])
 
-    // 超过 24 小时后返回 resetRequired: true 触发全量对账
     currentTimeMs = nowMs + 25 * 60 * 60 * 1000
     const expiredDelta = await source.listDelta!({
       cursor,
@@ -433,7 +425,6 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     })
     expect(expiredDelta.resetRequired).toBe(true)
 
-    /** 验证 Drive115Capabilities sidecar.readBytes */
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(new Uint8Array([60, 109, 111, 118, 105, 101, 62]), {
         status: 200,
@@ -461,12 +452,10 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
   it('aligns listDelta watermark with user_ptime (raw.t), skips zero timestamps across pages, and dedupes multi-level ancestor folders', async () => {
     const nowMs = 1_800_000_000_000
     const watermarkMs = nowMs - 120_000
-    /** 第 1 页：页末是 t=0 的异常文件，不能触发提前终止；且第 1 条 t 较新但 tu 较旧，不能被 tu 误判提前停止 */
     const page1 = [
       { ...makeFileItem('401', '最新影片.2026.mkv', '100', Math.floor(nowMs / 1000)), tu: Math.floor((watermarkMs - 500_000) / 1000) },
       { ...makeFileItem('402', '页末零时间戳.2026.mkv', '100', 0), tu: Math.floor(nowMs / 1000) },
     ]
-    /** 第 2 页：包含新文件 403 与旧文件 404（tu 被改名刷新但 t 仍在水位线前），应由 404 的 raw.t 触发终止 */
     const page2 = [
       { ...makeFileItem('403', '第二页新片.2026.mkv', '100', Math.floor((nowMs - 30_000) / 1000)), tu: Math.floor((nowMs - 30_000) / 1000) },
       { ...makeFileItem('404', '旧文件改名.2019.mkv', '100', Math.floor((watermarkMs - 300_000) / 1000)), tu: Math.floor(nowMs / 1000) },
@@ -523,7 +512,6 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
       rootNativeId: '0',
       signal: new AbortController().signal,
     })
-    // 第 1 页页末 t=0 不触发截断，必须继续翻页
     expect(first.events.map(e => e.nativeId)).toEqual(['401'])
     expect(first.hasMore).toBe(true)
 
@@ -533,11 +521,9 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
       rootNativeId: '0',
       signal: new AbortController().signal,
     })
-    // 第 2 页收集 403，404 虽然 tu 新但 t 在水位线前，正确触发终止
     expect(second.events.map(e => e.nativeId)).toEqual(['403'])
     expect(second.hasMore).toBe(false)
 
-    /** 祖父 + 孙目录去重：grandchild 的 paths 包含 gp，应自动被剔除仅保留 gp */
     const validated = await source.validateAndDedupeFolders({
       mode: 'folders',
       folders: [
@@ -560,7 +546,6 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
     expect(store.snapshot.totalKnown).toBe(true)
 
-    // 切到 folders 模式（仅选中目录 100），通知无关目录 999 时不应触发网盘拉取
     await store.updateScope({ mode: 'folders', folders: [{ cid: '100', name: '电影' }] })
     const getFilesSpy = vi.mocked(drive115.file.getFiles)
     getFilesSpy.mockClear()
@@ -568,16 +553,13 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     expect(ignored).toBe(0)
     expect(getFilesSpy).not.toHaveBeenCalled()
 
-    // 通知范围内目录 100 时触发增量刷新
     await store.notifyOfflineCompleted({ dirId: '100' })
     expect(getFilesSpy).toHaveBeenCalled()
 
-    // 清空影库后 totalKnown 必须复位为 false，不残留历史已扫描态
     await store.clearLibraryData()
     expect(store.snapshot.totalKnown).toBe(false)
     expect(store.recentMatched).toEqual([])
 
-    // 退出登录（uid 变空）时 whenReady() 不应卡死等待
     gallerySettings.permission.uid = undefined
     await expect(store.whenReady()).resolves.toBeUndefined()
     expect(store.snapshot.uid).toBe('')
@@ -626,7 +608,6 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
 
       vi.useFakeTimers()
       const remoteChannel = new FakeBroadcastChannel('115master-media-library-1001')
-      // 突发 5 条来自其他标签页的 record-updated 广播 -> 120ms 内仅防抖合并刷新 1 次
       for (let i = 0; i < 5; i++) {
         remoteChannel.postMessage({
           uid: '1001',
@@ -639,7 +620,6 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
       await vi.advanceTimersByTimeAsync(130)
       expect(getCountsSpy).toHaveBeenCalledTimes(1)
 
-      // 模拟其他标签页清空影库并发出 cleared 广播 -> 防抖刷新后清空 recentMatched 且复位 totalKnown
       await libraryStore.resetDerivedState({ keepManualOverrides: false })
       remoteChannel.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'cleared' })
       expect(store.recentMatched).toEqual([])
@@ -648,7 +628,6 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
       expect(store.snapshot.totalKnown).toBe(false)
       expect(store.recentMatched).toEqual([])
 
-      // 模拟其他标签页更新策略并发出 policy-updated 广播 -> 同步刷新不报错
       remoteChannel.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'policy-updated' })
       await vi.advanceTimersByTimeAsync(130)
       expect(store.snapshot.totalKnown).toBe(false)
@@ -914,7 +893,6 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
       expect(store.snapshot.enabled).toBe(true)
       expect(store.snapshot.syncing).toBe(true)
 
-      // 标签页中途关闭/刷新也要释放远端 syncing，不能让其他标签页永久停在构建中
       window.dispatchEvent(new Event('pagehide'))
       expect(seen).toContainEqual(expect.objectContaining({ type: 'state-changed', syncing: false }))
 
@@ -987,7 +965,6 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
       expect(store.snapshot.counts.failed).toBe(1)
       expect(store.displayState).toBe('retrying')
 
-      // 远端重试成功：广播后只读标签页收敛回完全就绪
       await libraryStore.upsertBindings([original])
       remote.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'record-updated', fileUid: original.fileUid })
       await vi.waitFor(() => expect(store.snapshot.counts.retrying).toBe(0))
@@ -1031,7 +1008,6 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
       const notify = store.notifyOfflineCompleted({ dirId: '100' })
       await cursorStarted
       const clear = store.clearLibraryData()
-      /** 让旧的“清空不等待在途同步”实现有机会先跑完 */
       for (let i = 0; i < 120; i += 1)
         await Promise.resolve()
       await new Promise(resolve => setTimeout(resolve, 0))

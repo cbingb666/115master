@@ -46,7 +46,6 @@ export function decodeNfoCp437(bytes: Uint8Array): string | undefined {
     previous = byte
   }
 
-  // 传统字符画的高字节集中在框线和色块，常出现连续笔画或渐变。
   if (!hasDrawingRun || !variedDrawing || drawingBytes < 8 || drawingBytes < highBytes * 0.9 || canDecode(bytes, 'utf-8'))
     return undefined
 
@@ -54,7 +53,6 @@ export function decodeNfoCp437(bytes: Uint8Array): string | undefined {
   for (const byte of bytes)
     text += byte < 0x80 ? String.fromCharCode(byte) : CP437_HIGH_BYTES[byte - 0x80]
 
-  /** 偶数长度的框线也可能恰好是合法的汉字节序列。 */
   const hasFrame = (/┌─{4,}┐/u.test(text) && /└─{4,}┘/u.test(text))
     || (/╔═{4,}╗/u.test(text) && /╚═{4,}╝/u.test(text))
   if (!hasFrame && (canDecode(bytes, 'gb18030') || canDecode(bytes, 'big5')))

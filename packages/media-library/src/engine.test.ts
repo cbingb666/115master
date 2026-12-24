@@ -191,18 +191,15 @@ describe('@115master/media-library v2 engine & scheduler', () => {
       autoSyncOnChanges: false,
     })
 
-    // First sync crashes right before saveCursor (binding already written!)
     await expect(library.syncFromIndex(srcId)).rejects.toThrow(/Simulated crash/)
     expect(await rawLibStore.getCursor(srcId)).toBeUndefined()
     expect(await rawLibStore.getBinding(createFileUid(srcId, 'v1'))).toBeDefined()
 
-    /** Replay converges cleanly with identical state and saves cursor */
     const res1 = await library.syncFromIndex(srcId)
     expect(res1.mode).toBe('reconcile')
     expect(res1.reason).toBe('no_cursor')
     expect((await rawLibStore.getCursor(srcId))?.lastSeq).toBe(res1.headSeq)
 
-    // Incremental addition
     setItems([
       makeVideoInput('v1', 'Inception.2010.mkv'),
       makeVideoInput('v2', 'Interstellar.2014.mkv'),
@@ -240,7 +237,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     const initSync = await library.syncFromIndex(srcId)
     expect(initSync.mode).toBe('reconcile')
 
-    // Emit multiple changes and prune change_log to force compaction gap
     setItems([
       makeVideoInput('v1', 'Dune.2021.mkv'),
       makeVideoInput('v2', 'Arrival.2016.mkv'),
@@ -255,7 +251,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(gapSync.reason).toBe('compaction_gap')
     expect(await libStore.listBindingUidsBySource(srcId)).toHaveLength(4)
 
-    // Clear index store -> storeIncarnation changes and seq resets to 0
     await indexEngine.clearSource()
     setItems([makeVideoInput('v1', 'Dune.2021.mkv')])
     await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
@@ -331,11 +326,9 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     const v2Uid = createFileUid(srcId, 'v2')
     expect((await library.getLocalRecordForFile(v1Uid)).binding?.matchedSource).toBe('JustWatch')
 
-    /** Lock v2 via manual override */
     const pinnedKey = createMediaKey('tmdb:movie:9999')
     await library.setManualOverride(v2Uid, { mode: 'pinned_media', mediaKey: pinnedKey, lockedAtMs: clock.now() })
 
-    // Add sidecar .nfo for BOTH v1 and v2
     setItems([
       makeVideoInput('v1', 'Alpha.2024.mkv', { parentNativeId: 'dir_a' }),
       makeVideoInput('v2', 'Beta.2024.mkv', { parentNativeId: 'dir_a' }),
@@ -361,7 +354,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_a' })
     const sidecarSync = await library.syncFromIndex(srcId)
 
-    // Only unlocked v1 is requeued; pinned v2 is skipped
     expect(sidecarSync.sidecarRequeued).toBe(1)
     await clock.advance(200)
 
@@ -373,7 +365,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(v2After.binding?.mediaKey).toBe(pinnedKey)
     expect(v2After.binding?.matchedSource).toBe('Manual')
 
-    // Verify fileUid is never leaked onto ScrapeInput
     for (const input of seenInputs)
       expect('fileUid' in input).toBe(false)
 
@@ -433,7 +424,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     const uidB = createFileUid(srcId, '/a/MovieB.2024.mkv')
     expect(uidA).toBeTruthy()
 
-    /** Pin MovieB & seed a derived oshash cache on it */
     const pinnedKey = createMediaKey('tmdb:movie:555')
     await library.setManualOverride(uidB, { mode: 'pinned_media', mediaKey: pinnedKey, lockedAtMs: clock.now() })
     const bBefore = (await libStore.getBinding(uidB))!
@@ -450,7 +440,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
 
     const callsBefore = scrapeSpy.mock.calls.length
 
-    // 1. Rename MovieA keeping same core identity (just adding HDR tag) + path-move MovieB + move bare episode
     setItems([
       makeVideoInput('/a/MovieA.2024.1080p.HDR.mkv', 'MovieA.2024.1080p.HDR.mkv', {
         parentNativeId: '/a',
@@ -475,21 +464,16 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     const uidBNew = createFileUid(srcId, '/b/MovieB.2024.mkv')
     const uidEpNew = createFileUid(srcId, '/ShowTwo/S01E01.mkv')
 
-    // MovieA same core identity -> stays matched without re-scraping
     expect((await libStore.getBinding(uidANew))?.status).toBe('matched')
-    // MovieB path-moved -> binding AND manual_override migrated atomically to uidBNew
     expect(await libStore.getBinding(uidB)).toBeUndefined()
     expect((await libStore.getBinding(uidBNew))?.mediaKey).toBe(pinnedKey)
     expect(await libStore.getOverride(uidB)).toBeUndefined()
     expect(await libStore.getOverride(uidBNew)).toMatchObject({ mode: 'pinned_media', mediaKey: pinnedKey })
-    // Bare episode moved -> reset to pending!
     expect((await libStore.getBinding(uidEpNew))?.status).toBe('pending')
 
     await clock.advance(200)
-    // Only the moved bare episode triggered a new scrape
     expect(scrapeSpy.mock.calls.length).toBe(callsBefore + 1)
 
-    // 2. Replace (upgrade) MovieB in place -> keeps pinned_media, sets contentChangedWarning=true, clears derived cache!
     setItems([
       makeVideoInput('/a/MovieA.2024.1080p.HDR.mkv', 'MovieA.2024.1080p.HDR.mkv', {
         parentNativeId: '/a',
@@ -543,7 +527,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
 
     const scraper = createStubScraper(async ({ input, signal }) => {
       if (input.identity.parsed.category === 'tv_episode') {
-        // Must NOT inject computeOshash for regular TV so ScraperEngine dedupe stays active!
         expect(input.computeOshash).toBeUndefined()
         tvScrapeSpy()
         return {
@@ -553,7 +536,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
           elapsedMs: 25,
         }
       }
-      // For jav_code when StashDB is enabled, computeOshash IS injected
       expect(input.computeOshash).toBeDefined()
       const hash = await input.computeOshash!(signal)
       javScrapeSpy(hash)
@@ -579,14 +561,12 @@ describe('@115master/media-library v2 engine & scheduler', () => {
 
     await library.syncFromIndex(srcId)
 
-    /** 40 concurrent foreground requests for the same TV show -> strictly 1 external scrape call! */
     const results = await Promise.all(
       episodes.map(ep => library.requestForeground(createFileUid(srcId, ep.nativeId), 0)),
     )
     expect(tvScrapeSpy).toHaveBeenCalledTimes(1)
     expect(results.every(r => r.record?.title === '庆余年')).toBe(true)
 
-    /** Now scrape jav_1 -> computes OSHASH once, caches in MediaBinding.derived, NEVER mutates FileIndexStore! */
     const javUid = createFileUid(srcId, 'jav_1')
     const javRes = await library.requestForeground(javUid, 0)
     expect(javRes.hit).toBe('scraped')
@@ -596,12 +576,10 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     const javBinding = await libStore.getBinding(javUid)
     expect(javBinding?.derived?.oshash?.value).toBe('fedcba9876543210')
 
-    /** Verify FileIndexStore was NOT written back! */
     const indexEntry = await indexStore.getEntry(javUid)
     expect(indexEntry?.contentHash?.algo).toBe('sha1')
     expect(indexEntry?.ext).toBeUndefined()
 
-    // Trigger manual retry -> OSHASH cache hits without recomputing!
     await library.enable()
     await library.retryItems([javUid])
     await clock.advance(200)
@@ -658,7 +636,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     const allGroups = await library.listVersionGroups({ sourceId: srcId })
     expect(allGroups).toHaveLength(1)
 
-    // Delete all 3 -> soft-marked missing; re-add v1 within grace -> immediately restored!
     setItems([])
     await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
     await library.syncFromIndex(srcId)
@@ -672,7 +649,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect((await libStore.getBinding(createFileUid(srcId, 'v1')))?.presence).toBe('present')
     expect((await libStore.getBinding(createFileUid(srcId, 'v1')))?.missingAtMs).toBeUndefined()
 
-    // Delete v1 again and advance past missingGrace + orphanGrace -> two-phase GC cleans everything
     setItems([])
     await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
     await library.syncFromIndex(srcId)
@@ -759,20 +735,17 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     const c1Uid = createFileUid(srcId, 'c1')
     const f1Uid = createFileUid(srcId, 'f1')
 
-    /** All-sources cooldown 落盘可观察失败态与 retryNotBeforeMs，但不累加文件 retryCount */
     const c1Binding = await libStore.getBinding(c1Uid)
     expect(c1Binding?.status).toBe('failed')
     expect(c1Binding?.failureReason).toBe('全源冷却中')
     expect(c1Binding?.retryNotBeforeMs).toBeGreaterThan(clock.now())
     expect(c1Binding?.retryCount).toBe(0)
 
-    /** Single-file transient failure increments retryCount and persists absolute retryNotBeforeMs! */
     const f1Binding = await libStore.getBinding(f1Uid)
     expect(f1Binding?.status).toBe('failed')
     expect(f1Binding?.retryCount).toBe(1)
     expect(f1Binding?.retryNotBeforeMs).toBeGreaterThan(clock.now())
 
-    // Simulate process restart: dispose engine1 and boot engine2 on the same store!
     engine1.dispose()
     expect(clock.activeTimers()).toBe(0)
 
@@ -791,12 +764,10 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     })
 
     await engine2.init()
-    // Advance 10s: c1 succeeds immediately (pending), while f1 MUST still wait for its 60s persisted retryNotBeforeMs!
     await clock.advance(10_000)
     expect((await libStore.getBinding(c1Uid))?.status).toBe('matched')
     expect(attempts.f1).toBe(1)
 
-    // Advance past 60s -> f1 retries automatically and matches!
     await clock.advance(55_000)
     expect(attempts.f1).toBe(2)
     expect((await libStore.getBinding(f1Uid))?.status).toBe('matched')
@@ -855,7 +826,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(engine1.getSnapshot().counts).toMatchObject({ failed: 1, pending: 0, pendingRetry: 0, retrying: 1 })
     expect(deriveMediaLibraryDisplayState(engine1.getSnapshot())).toBe('retrying')
 
-    /** 模拟刷新：retryCount 已达 maxAutoRetries 的最后一次已排程重试仍须恢复并执行 */
     engine1.dispose()
     const engine2 = makeEngine()
     await engine2.init()
@@ -979,23 +949,19 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     await library.enable()
     await library.syncFromIndex(srcId)
     await clock.advance(200)
-    // Follower must NOT run background scrapes
     expect(library.getSnapshot().isLeader).toBe(false)
     expect(scrapeSpy).toHaveBeenCalledTimes(0)
 
-    // Pause background and verify foreground P0 still works
     await library.pauseBackground()
     const fg = await library.requestForeground(createFileUid(srcId, 'v1'), 0)
     expect(fg.hit).toBe('scraped')
     expect(fg.record?.title).toBe('降临')
     expect(library.getSnapshot().backgroundPaused).toBe(true)
 
-    /** Second foreground hit is local 0ms */
     const fg2 = await library.requestForeground(createFileUid(srcId, 'v1'), 0)
     expect(fg2.hit).toBe('local')
     expect(scrapeSpy).toHaveBeenCalledTimes(1)
 
-    // Granting leadership updates snapshot without leaking
     grantLeader?.()
     await clock.advance(50)
     expect(library.getSnapshot().isLeader).toBe(true)
@@ -1095,7 +1061,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(httpCalls).toBe(1)
     expect(results.every(r => r.record?.title === 'Breaking Bad')).toBe(true)
 
-    // Add single-video movie.nfo -> triggers P2 sidecar match
     setItems([
       ...episodes,
       singleVideo,
@@ -1119,7 +1084,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(soloRes.binding?.matchedSource).toBe('NFO')
     expect(soloRes.record?.title).toBe('单视频目录NFO')
 
-    // Set custom_query override on solo_1 and verify content replace keeps custom_query & requeues pending
     await library.setManualOverride(soloUid, {
       mode: 'custom_query',
       customTitle: 'Breaking Bad',
@@ -1169,7 +1133,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
         if (interceptActive) {
           pageCalls += 1
           if (pageCalls === 1) {
-            // Simulate index DB clear & rebuild with new storeIncarnation before page 2 is fetched
             await indexEngine.clearSource()
             setItems([makeVideoInput('v_rebuilt', 'Rebuilt.2025.mkv')])
             await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
@@ -1188,10 +1151,8 @@ describe('@115master/media-library v2 engine & scheduler', () => {
       autoSyncOnChanges: false,
     })
 
-    // Initial sync establishes cursor on inc_v1
     await library.syncFromIndex(srcId)
 
-    // Produce 2 incremental events so batchSize=1 requires 2 pages
     setItems([
       makeVideoInput('v1', 'Movie1.2021.mkv'),
       makeVideoInput('v2', 'Movie2.2022.mkv'),
@@ -1255,7 +1216,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     const pinnedFgKey = createMediaKey('tmdb:movie:8888')
     const pinnedBgKey = createMediaKey('tmdb:movie:7777')
 
-    /** 1. Foreground scrape in-flight while user pins manual override */
     const fgPromise = library.requestForeground(fgUid, 0)
     await Promise.resolve()
     await Promise.resolve()
@@ -1276,7 +1236,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(fgBinding?.mediaKey).toBe(pinnedFgKey)
     expect(fgBinding?.matchedSource).toBe('Manual')
 
-    // 2. Background scrape in-flight -> setManualOverride cancels active background signal and preserves lock
     await library.enable()
     await clock.advance(20)
     expect(bgSignal).toBeDefined()
@@ -1343,7 +1302,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     const p2 = library.requestForeground(ep2Uid, 0)
     await clock.advance(0)
 
-    // Leader aborts while ep2 is already subscribed as a shared waiter
     leaderController.abort(new Error('leader cancelled'))
     await expect(p1).rejects.toThrow(/leader cancelled/)
 
@@ -1358,7 +1316,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(scrapeCalls).toBe(1)
     expect(res2.hit).toBe('scraped')
     expect(res2.binding?.mediaKey).toBe(createMediaKey('tmdb:tv:95396'))
-    /** Record MUST exist in store (no dangling mediaKey!) */
     const persistedRecord = await libStore.getRecord(res2.binding!.mediaKey!)
     expect(persistedRecord?.title).toBe('人生切割术')
 
@@ -1376,7 +1333,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
     await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
 
-    /** 1. Guard stale OSHASH cache write-back when file is replaced while computeOshash is suspended */
     let resolveOshash!: (hash: string) => void
     const capabilities: FileCapabilitiesPort = {
       oshash: {
@@ -1412,7 +1368,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     for (let i = 0; i < 6; i += 1)
       await Promise.resolve()
 
-    // Replace file in index & library while computeOshash is still pending
     setItems([makeVideoInput('j1', 'SSIS-009.mp4', { sizeBytes: 2_000, modifiedAtMs: 2_000, contentHash: { algo: 'sha1', value: 'sha_v2' } })])
     await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
     await library.syncFromIndex(srcId)
@@ -1425,7 +1380,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(j1After?.derived?.oshash).toBeUndefined()
     expect(j1After?.status).toBe('pending')
 
-    /** 2. resetDerivedState waits for an in-flight syncFromIndex before resetting and re-syncing */
     let releaseReadChanges!: () => void
     let blockNextRead = true
     const baseReader = indexEngine.asReader()
@@ -1558,7 +1512,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     await library.enable()
     await library.syncFromIndex(srcId)
 
-    // 1. 电影全源冷却 60s 时，跳过全部 12 条电影（0 次电影 scrapeOne 调用），动画与番号在同一轮立刻并行启动！
     await clock.advance(10)
     expect(movieScrapeCalls).toBe(0)
     expect(maxParallel).toBe(2)
@@ -1579,16 +1532,13 @@ describe('@115master/media-library v2 engine & scheduler', () => {
 
     expect((await libStore.getBinding(createFileUid(srcId, 'a_1')))?.status).toBe('matched')
     expect((await libStore.getBinding(createFileUid(srcId, 'j_1')))?.status).toBe('matched')
-    // 电影全源冷却期间即使推进 5s 也不应以 50ms 间隔空转调用电影刮削
     await clock.advance(5_000)
     expect(movieScrapeCalls).toBe(0)
 
-    // 2. 前台 P0 活跃阻塞在电影期间，空闲源（番号）的后台任务依然持续推进
     movieCooldownUntil = 0
     const fgPromise = library.requestForeground(createFileUid(srcId, 'fg_1'), 0)
     await clock.advance(5)
 
-    // 重新将 j_1 标为待重试，在 fg_1 阻塞 3000ms 期间，番号后台应直接启动并完成
     await library.retryItems([createFileUid(srcId, 'j_1')])
     await clock.advance(100)
     expect(resolveJav).toBeDefined()
@@ -1725,7 +1675,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     const b1 = await libStore.getBinding(j1Uid)
     const b2 = await libStore.getBinding(j2Uid)
 
-    /** 首个任务 403 全源冷却：自身与同分类排队任务立即落盘失败态 + 共享 retryNotBeforeMs，不滞留 pending */
     expect(scrapeCalls).toBe(1)
     expect(b1?.status).toBe('failed')
     expect(b1?.failureReason).toBe('JavDB触发风控冷却')
@@ -1742,13 +1691,11 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(deriveMediaLibraryDisplayState(snapshot)).toBe('retrying')
     expect(computeMediaLibraryPercent(snapshot)).toBe(100)
 
-    /** 冷却期内零新请求，不出现重试风暴 */
     const retryAt = b1!.retryNotBeforeMs!
     await clock.advance(Math.max(0, retryAt - clock.now() - 1))
     expect(scrapeCalls).toBe(1)
     expect((await libStore.getBinding(j2Uid))?.status).toBe('failed')
 
-    /** retryNotBeforeMs 到期后实际重新请求并恢复匹配 */
     await clock.advance(1 + 100)
     expect(scrapeCalls).toBe(3)
     expect((await libStore.getBinding(j1Uid))?.status).toBe('matched')
@@ -1892,7 +1839,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     const fiveMinuteRetryAt = first!.retryNotBeforeMs!
     expect(fiveMinuteRetryAt).toBeGreaterThanOrEqual(clock.now() + 299_000)
 
-    /** 5 分钟后重试命中全源冷却：不累加 retryCount、不写假“超时 5s”，按冷却时长等待 */
     await clock.advance(fiveMinuteRetryAt - clock.now() + 20)
     const second = await libStore.getBinding(uid)
     expect(scrapeCalls).toBe(2)
@@ -1907,11 +1853,9 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(cooldownRetryAt - clock.now()).toBeGreaterThan(110_000)
     expect(cooldownRetryAt - clock.now()).toBeLessThanOrEqual(120_000)
 
-    /** 冷却窗口内不产生额外请求 */
     await clock.advance(cooldownRetryAt - clock.now() - 100)
     expect(scrapeCalls).toBe(2)
 
-    /** 冷却到期后再次实际请求并恢复匹配 */
     await clock.advance(100 + 50)
     expect(scrapeCalls).toBe(3)
     const finalBinding = await libStore.getBinding(uid)
@@ -1973,7 +1917,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     await library.syncFromIndex(srcId)
     await clock.advance(30)
 
-    // 豆瓣为主源但声明 queueOverflow：调度器不再把所有电影/剧集键串行在 1 个并发上
     expect(maxActive).toBe(3)
     for (const resolve of pending.splice(0))
       resolve()
@@ -2036,7 +1979,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     await library.syncFromIndex(srcId)
     await clock.advance(30)
 
-    // JavDB 单并发且无 queueOverflow：同分类同时只放 1 个任务进入，其余留在调度队列等待
     expect(calls).toBe(1)
     expect(maxActive).toBe(1)
     pending.splice(0).forEach(resolve => resolve())
@@ -2093,7 +2035,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     await library.syncFromIndex(srcId)
     await clock.advance(30)
 
-    // 两个槽位分别给 tv 领头者与另一部电影，而不是被同一 dedupe key 的 E02 占满
     expect(pending).toHaveLength(2)
     expect(startedCategories.sort()).toEqual(['movie', 'tv_episode'])
 
@@ -2101,7 +2042,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
       resolve()
     await clock.advance(80)
 
-    // E02 由本地 record 命中结算（0 次在线刮削）
     expect(startedCategories.filter(category => category === 'tv_episode')).toHaveLength(1)
     expect((await libStore.getBinding(createFileUid(srcId, 'tv1')))?.status).toBe('matched')
     expect((await libStore.getBinding(createFileUid(srcId, 'tv2')))?.status).toBe('matched')
@@ -2175,7 +2115,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     await library.syncFromIndex(srcId)
     await clock.advance(200)
 
-    /** 单源冷却只推迟前两个文件自身；第三文件必须继续处理，不能被整分类冷却标记失败或长期滞留 */
     expect(scrapeCalls).toBe(3)
     const bindings = await Promise.all(
       ['c1', 'c2', 'c3'].map(nativeId => libStore.getBinding(createFileUid(srcId, nativeId))),
@@ -2286,7 +2225,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(movie?.parsedIdentity).toMatchObject({ title: '雾港来信', year: 2019 })
     expect(movie?.dedupeQueryKey).toBe('movie:雾港来信:2019')
 
-    /** 文件名已有年份时无需额外解析父目录，也不应触发 115 查询 */
     expect(seenInputs.get('已有年份.2021.mkv')?.identity.parsed).toMatchObject({ title: '已有年份', year: 2021 })
     expect(resolverCalls).not.toContain('folder_with_year')
     expect(resolverCalls).toEqual(expect.arrayContaining(['folder_tv_year', 'folder_tv_season', 'folder_movie_year']))
@@ -2349,7 +2287,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     await library.syncFromIndex(srcId)
     await clock.advance(500)
 
-    /** 同形文件名 + 无年份父目录：unknown + season/episode 证据应解析父目录并识别为剧集 */
     expect(resolverCalls).toContain('folder_trunk')
     for (const [nativeId, episode] of [['trunk_1', 1], ['trunk_2', 2]] as const) {
       const binding = await libStore.getBinding(createFileUid(srcId, nativeId))
@@ -2367,12 +2304,10 @@ describe('@115master/media-library v2 engine & scheduler', () => {
       const record = binding?.mediaKey ? await libStore.getRecord(binding.mediaKey) : undefined
       expect(record?.year).toBe(2024)
     }
-    /** 记录保留无年份键供同剧缺年份文件兜底命中；binding 持久化补齐年份后的完整季级键 */
     const persisted = await libStore.findRecordByDedupeKey('tv:一箱情缘::s1')
     expect(persisted).toBeDefined()
     expect(persisted?.year).toBe(2024)
 
-    /** 仅有「第3集」集号证据（无季号）也应按需解析父目录补齐片名并补年 */
     const cnEp = await libStore.getBinding(createFileUid(srcId, 'cn_ep'))
     expect(cnEp?.status).toBe('matched')
     expect(cnEp?.parsedIdentity).toMatchObject({
@@ -2383,7 +2318,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     })
     expect(cnEp?.episode).toBe(3)
 
-    /** 无关 unknown（纯数字无集号/相机/录屏/纯数字文件名）不触发父目录解析，也不外发查询 */
     for (const folder of ['folder_bare', 'folder_camera', 'folder_screen', 'folder_digits'])
       expect(resolverCalls).not.toContain(folder)
     for (const nativeId of ['bare_number', 'camera', 'screen_record', 'digits_only']) {
@@ -2451,7 +2385,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     for (const binding of bindings)
       expect(binding?.dedupeQueryKey).toBe('tv:示例剧:2006:s1')
 
-    /** 同季 23 集共享同一 dedupe key：首集带 altTitle 完成查询后，其余集 0ms 本地记录命中 */
     expect(scrapedInputs).toHaveLength(1)
     expect(scrapedInputs[0]?.identity.parsed).toMatchObject({
       category: 'tv_episode',
@@ -2503,7 +2436,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
       scraper,
       resolveParentDirNames: async () => {
         resolverCalls += 1
-        /** 首轮父目录解析失败（两次尝试均空），后续解析才拿到与同目录一致的年份上下文 */
         return resolverCalls <= 2 ? [] : ['示例剧 (2006)']
       },
       initialPolicy: makePolicy(),
@@ -2522,7 +2454,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(failedFirst?.failureReason).toBe('请求超时')
     expect(failedFirst?.dedupeQueryKey).toBe('tv:exampleshow::s1')
 
-    /** 其余 22 集同时启动：共享父目录解析与同一在线查询，命中后生成带年份记录并回填治愈首集 */
     const episodes = Array.from({ length: 22 }, (_, index) => index + 2)
     setItems([epInput(1), ...episodes.map(ep => epInput(ep))])
     await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
@@ -2612,7 +2543,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(fillBinding?.dedupeQueryKey).toBe('movie:无年份电影:2024')
     const fillRecord = await libStore.getRecord(fillBinding!.mediaKey!)
     expect(fillRecord?.year).toBe(2024)
-    /** 记录保留原无年份去重键，后续缺年份同片文件仍可 0 请求命中本地缓存 */
     expect(fillRecord?.dedupeQueryKey).toBe('movie:无年份电影:')
 
     for (const nativeId of ['fill_dup', 'fill_with_year']) {
@@ -2696,7 +2626,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     await library.syncFromIndex(srcId)
     await clock.advance(300)
 
-    /** S05 与 S06 各执行一次在线 lookup；同季 E02 走本地记录命中，不复用另一季记录 */
     expect([...onlineSeasons].sort()).toEqual([5, 6])
     expect(onlineSeasons).toHaveLength(2)
 
@@ -2804,7 +2733,6 @@ describe('@115master/media-library v2 engine & scheduler', () => {
       expect(library.getSnapshot().hasPendingWork).toBe(false)
       expect(emittedSyncing.at(-1)).toBe(false)
 
-      // 无变更的后续增量同步也必须以 syncing=false 收口
       await library.syncFromIndex(srcId)
       expect(library.getSnapshot().syncing).toBe(false)
       expect(emittedSyncing.at(-1)).toBe(false)

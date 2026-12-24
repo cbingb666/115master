@@ -127,15 +127,10 @@ interface SourceBucket {
   blockedUntil: number
   adaptiveIntervalMs?: number
   consecutiveSuccesses: number
-  /** 软限流让行截止时间戳（到期后允许探测恢复） */
   yieldUntil: number
-  /** 当前连续快速空结果计数 */
   yieldMissStreak: number
-  /** 已触发的让行次数（用于指数退避） */
   yieldBackoffStreak: number
-  /** 真实网络耗时 EWMA（用于估算饱和源的下一次可用槽位） */
   latencyEwmaMs: number
-  /** 单次候选完整执行耗时 EWMA（含多跳 HTTP 的本地节拍等待） */
   lookupEwmaMs: number
   timer?: ReturnType<typeof setTimeout>
   timerTargetAt?: number
@@ -421,7 +416,6 @@ export function createSourceRateLimiterPool(
       bucket.yieldMissStreak = 0
       return
     }
-    // 让行冷却到期后的首次探测若仍是快速空结果，立即按指数退避再次让行，避免反复消耗冷却周期
     if (bucket.yieldUntil > 0 && current >= bucket.yieldUntil) {
       bucket.yieldMissStreak = 0
       bucket.yieldBackoffStreak += 1
@@ -436,7 +430,6 @@ export function createSourceRateLimiterPool(
     bucket.yieldUntil = current + computeYieldCooldownMs(config, bucket.yieldBackoffStreak)
   }
 
-  /** 单次查询耗时估算：优先使用观测到的 lookup 墙钟 EWMA，无观测时按声明式策略保守回退 */
   function estimateLookupMs(sourceId: FlowMemberId, priority: ScrapePriority = 0): number {
     const bucket = buckets.get(sourceId)
     const policy = getFlowPolicy(sourceId)
@@ -448,11 +441,6 @@ export function createSourceRateLimiterPool(
       : Math.max(400, interval)
   }
 
-  /**
-   * 估算此刻提交一个任务时，真正开始执行前需要等待的毫秒数：
-   * 并发槽饱和时，前面既有正在执行的查询余量，也有队列中每个等待者各自的查询生命周期；
-   * 与「最小发包间隔剩余」「惩罚剩余」「已有排队条目 × 间隔」取最大值，避免只看节拍低估整段多跳查询排队。
-   */
   function estimateWaitMs(sourceId: FlowMemberId, priority: ScrapePriority = 0): number {
     const bucket = buckets.get(sourceId)
     if (!bucket)
@@ -474,7 +462,6 @@ export function createSourceRateLimiterPool(
       delay = Math.max(delay, wavesAhead * lookupEstimate)
     }
     else if (bucket.queue.length > 0) {
-      // 仍有空槽但队列非空通常只是节拍等待窗口，按节拍间距累计即可
       delay += Math.ceil(bucket.queue.length / maxConcurrency) * estimateLookupMs(sourceId, priority)
     }
     return Math.max(0, Math.round(delay))
@@ -516,7 +503,6 @@ export function createSourceRateLimiterPool(
         ? Math.max(1, Math.round(bucket.lookupEwmaMs * 0.7 + lookupElapsedMs * 0.3))
         : Math.max(1, Math.round(lookupElapsedMs))
     }
-    // 仅真实拿到非空结果才说明源并非软限流，清零让行状态；HTTP 200 但空结果不重置
     if (outcomeOptions.matched === true)
       clearYield(bucket)
     if (!adaptive)
@@ -549,7 +535,6 @@ export function createSourceRateLimiterPool(
       return
     }
 
-    // 乘性减（Multiplicative Decrease）：拉长动态间隔并重置成功连击
     bucket.consecutiveSuccesses = 0
     const base = getBaseIntervalMs(policy, priority)
     const maxIntervalMs = Math.max(base, adaptive.maxIntervalMs)

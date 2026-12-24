@@ -437,7 +437,6 @@ export function createMovieScraperService(deps: MovieScraperServiceDeps): MovieS
       }
     }
 
-    /** 常规电影 / 剧集 / 动画：按识别分类全面接入 6 个免 Key 数据源（豆瓣/JustWatch/IMDb/TVmaze/Bangumi/AniList） */
     const parsed = identity.parsed
     const effectiveCategory: ScrapableMediaCategory | undefined = avNumber || parsed.category === 'jav_code'
       ? 'jav_code'

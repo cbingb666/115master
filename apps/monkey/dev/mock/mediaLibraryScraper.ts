@@ -41,11 +41,6 @@ function hashText(text: string): number {
   return hash
 }
 
-/**
- * 本地演示模式（dev:mock）专用的离线影库 ScraperEngine：
- * - 优先执行本地侧车 NFO 回调（验证 `Drive115Capabilities.sidecar.readBytes` 与本地 NFO 解析）
- * - 100% 离线、零外网请求，遵循当前分类源顺序并共享全局 `hostCircuitBreaker` 状态
- */
 export function createMockScraperEngine(): ScraperEngine {
   const localNfoHelpers = {
     parseNfo: (raw: string) => parseNfo(raw),

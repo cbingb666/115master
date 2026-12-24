@@ -178,7 +178,6 @@ export async function runHedgedCandidates<T>(
   const startedAt = now()
   let fallback: { value: T, sourceId: MovieSourceId } | undefined
 
-  /** 阶段 0（R5）：缓存前置查询——在进限流桶与熔断检查之前直接旁路命中正/负缓存 */
   const uncachedCandidates: HedgedCandidate<T>[] = []
   for (const candidate of candidates) {
     if (signal.aborted)
@@ -219,7 +218,6 @@ export async function runHedgedCandidates<T>(
     }
   }
 
-  /** 在线阶段硬超时预算从缓存前置检查完成后开始计时，避免本地缓存抖动吞掉请求预算 */
   const onlineStartedAt = now()
   let deadlineAt = onlineStartedAt + hardDeadlineMs
   const deadlineController = new AbortController()
@@ -288,7 +286,6 @@ export async function runHedgedCandidates<T>(
     const flowPolicy = rateLimiter.getFlowPolicy(candidate.id)
     const queuedAt = now()
     const remainingBeforeQueue = Math.max(0, deadlineAt - now())
-    /** 溢出源排队等待按实际时长顺延硬截止，因此排队计时以源自身 queueBudget 为准，不提前吞掉请求预算 */
     const queueBudgetMs = extendDeadlineForQueueWait
       ? flowPolicy.timeout.queueBudgetMs
       : Math.min(flowPolicy.timeout.queueBudgetMs, remainingBeforeQueue)
@@ -326,7 +323,6 @@ export async function runHedgedCandidates<T>(
     const executeRun = async (activeSignal?: AbortSignal, taskContext?: ScheduledTaskContext): Promise<T | undefined> => {
       clearQueueTimer()
       if (extendDeadlineForQueueWait) {
-        /** 源内排队属于本地背压，不占用本次刮削的请求硬超时预算：按实际排队时长延后硬截止 */
         const queueWaitMs = Math.max(0, now() - queuedAt)
         if (queueWaitMs > 0) {
           deadlineAt += queueWaitMs
@@ -420,7 +416,6 @@ export async function runHedgedCandidates<T>(
       if (attemptController.signal.aborted && !queueTimeoutFired && !requestTimeoutFired && !deadlineController.signal.aborted)
         return { sourceId: candidate.id, status: 'empty' }
 
-      /** 未拿到执行槽即超时或被硬超时截断 -> 归类 queue_timeout，严禁计入源熔断 */
       if (!executed || queueTimeoutFired || isScraperError(error, 'queue_timeout')) {
         const qtError = isScraperError(error, 'queue_timeout')
           ? error
@@ -475,9 +470,7 @@ export async function runHedgedCandidates<T>(
       const allowOverflowSkip = readyDispatch.allowQueueOverflowSkip !== false
       const ensureAttempt = readyDispatch.ensureAttempt
       const remaining = [...eligible]
-      /** 仅当整次查询从一开始就只有让行源可用时才保留探测；若曾有其他可用源且全部未命中，不再回头打扰让行源 */
       const onlyYieldedAtStart = eligible.every(candidate => rateLimiter.isYielding(candidate.id))
-      /** 被队列溢出跳过一次的高优先源，在后续候选未命中后优先回头尝试，再继续降到更低优先源 */
       const deferredOverflow = new Set<MovieSourceId>()
       const launchedIds = new Set<MovieSourceId>()
       while (remaining.length && !combinedSignal.aborted) {
@@ -491,7 +484,6 @@ export async function runHedgedCandidates<T>(
         if (!remaining.length)
           break
 
-        /** 让行期内的源默认跳过，避免软限流期持续消耗请求；仅当整次查询只有让行源时探测 */
         let active = remaining.filter(candidate => !rateLimiter.isYielding(candidate.id))
         if (!active.length) {
           if (!onlyYieldedAtStart)
@@ -507,7 +499,6 @@ export async function runHedgedCandidates<T>(
               chosen = candidate
               break
             }
-            /** 受保护关键溢出主源延后到其它候选全部尝试后再补一次，避免占用队列/阻塞回退 */
             if (ensureAttempt?.(candidate.id))
               continue
             const waitMs = rateLimiter.estimateWaitMs(candidate.id, priority)
@@ -515,19 +506,15 @@ export async function runHedgedCandidates<T>(
             const flowPolicy = rateLimiter.getFlowPolicy(candidate.id)
             const lookupMs = rateLimiter.estimateLookupMs(candidate.id, priority)
             const marginMs = 250
-            /** 源内排队等待会通过硬截止顺延归还，因此只需确认扣除排队后仍容得下本次查询 */
             const lookupFits = lookupMs + marginMs <= remainingMs
             if (waitMs <= overflow.thresholdMs) {
               if (lookupFits) {
                 chosen = candidate
                 break
               }
-              // 即使当前排队很短，整次查询已来不及在硬超时内完成时也不应再排队/启动，避免假超时
               continue
             }
             if (deferredOverflow.has(candidate.id)) {
-              // 已被让过一次：只要排队在源排队预算内且扣除排队后仍容得下本次查询，就优先回头尝试主源，
-              // 避免把慢主源查询排进队列后在硬超时/本地排队时限处截断成假超时
               if (waitMs <= flowPolicy.timeout.queueBudgetMs + marginMs && lookupFits) {
                 chosen = candidate
                 break
@@ -542,8 +529,6 @@ export async function runHedgedCandidates<T>(
         }
 
         if (!chosen) {
-          // 所有活跃候选都处于队列溢出状态：仅当预计等待 + 最小请求余量仍能落在硬超时内才排队，
-          /** 否则提前结束本键，避免把剩余预算耗成硬超时 / 本地排队超时 */
           let fastest: HedgedCandidate<T> | undefined
           let bestWait = Number.POSITIVE_INFINITY
           for (const candidate of active) {
@@ -589,7 +574,6 @@ export async function runHedgedCandidates<T>(
         recordOutcome(outcome)
       }
 
-      /** 关键来源兜底：即使此前因让行/溢出估算被跳过，也在其它候选均未命中后至少尝试一次 */
       if (ensureAttempt) {
         for (const candidate of eligible) {
           if (launchedIds.has(candidate.id) || !ensureAttempt(candidate.id))

@@ -151,7 +151,6 @@ interface AccountRuntime {
   scope: LibraryScope
   indexPhase: LibraryIndexPhase
   totalKnown: boolean
-  /** 本轮全量对账完成后冻结的匹配进度分母 */
   progressTotal?: number
   scanDiscoveredVideos: number
   scanTotalHintVideos?: number
@@ -175,7 +174,6 @@ interface AccountRuntime {
   pendingBroadcastCleared: boolean
   pendingBroadcastPolicy: boolean
   remoteSyncing: boolean
-  /** 远端标签页已明确广播 totalKnown=false（如扫描/改范围），在重新确认前不得用旧计数恢复 */
   remoteTotalKnownInvalidated: boolean
   activeSyncController?: AbortController
   unsubscribeSnapshot?: () => void
@@ -284,7 +282,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     const next = composeSnapshot(base ?? active.libraryEngine.getSnapshot(), active)
     snapshot.value = next
     if (next.enabled && next.counts.matched > 0) {
-      /** 最近匹配仅在「首页」可见时按需加载，后台刮削不再驱动隐藏区域反复读库 */
       if (panelOpen.value && panelView.value === 'home')
         scheduleRecentMatchedRefresh()
     }
@@ -331,7 +328,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       return
     const prev = runtime
     runtime = null
-    /** 退出或切换账号时立刻唤醒等待旧账号就绪的调用方，避免 readyPromise 永久挂起 */
     prev.markReady()
     if (prev.broadcastRefreshTimer !== undefined) {
       clearTimeout(prev.broadcastRefreshTimer)
@@ -353,11 +349,9 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     prev.fileIndexEngine.dispose()
     prev.coordinator.dispose()
     prev.driveSource.clearCaches()
-    // 显式关闭两个独立 IndexedDB 连接，严格保留旧账号本地数据不删除
     void prev.fileIndexStore.close()
     void prev.libraryStore.close()
     recentMatched.value = []
-    /** 账号切换后关闭面板并复位视图，避免旧账号的目录选择、范围草稿或审计列表泄漏到新账号 */
     panelOpen.value = false
     panelView.value = 'home'
     returnFocusTarget.value = null
@@ -463,11 +457,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         await persistDeltaCursorAfterFullSync(active, summary.scopeIds, Date.now())
       }
       else {
-        /**
-         * 逐作用域执行 delta（缺游标时由引擎安全回退为单作用域全量）：
-         * 每个作用域落盘后立即触发增量入队，避免整轮 syncScopes 等全部作用域拉完才起跑；
-         * 不再追加整轮 syncScopes，保证每个作用域只发一轮网盘请求。
-         */
         for (const scope of scopes) {
           signal.throwIfAborted()
           const summary = await active.fileIndexEngine.syncDelta(scope, { signal })
@@ -524,7 +513,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       snapshot.value = createEmptySnapshot('')
       panelOpen.value = false
       panelView.value = 'home'
-      // 退出登录时立即唤醒等待账号就绪的调用方，避免白等超时
       notifyAccountWaiters()
       return
     }
@@ -611,7 +599,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         ...(event.mediaKey ? { mediaKey: event.mediaKey } : {}),
         ...(fid !== undefined ? { fid } : {}),
       })
-      /** 合并同一批次内的连续刮削完成事件为一次响应式版本推进，同时保留每条事件给订阅方 */
       if (nextRuntime.recordFlushTimer !== undefined)
         return
       nextRuntime.recordFlushTimer = setTimeout(() => {
@@ -650,7 +637,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       }, 120)
     }
 
-    /** 单飞合并远端广播刷新：重叠消息排队到当前一轮结束后再读，避免旧 init 结果晚返回覆盖新快照 */
     async function runFollowerBroadcastRefresh(active: AccountRuntime) {
       if (runtime !== active || active.broadcastRefreshInFlight)
         return
@@ -792,7 +778,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       publishSnapshot(nextRuntime, initial)
       resolveReady()
       if (initial.enabled) {
-        // 仅 leader 标签页在挂载时执行增量同步，避免非 leader 标签页提前调用网盘校验接口
         if (initial.isLeader && !nextRuntime.initialOpenSyncTriggered) {
           nextRuntime.initialOpenSyncTriggered = true
           void triggerIncrementalSync({ reason: 'open' })
@@ -842,7 +827,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   const isEnabled = computed(() => snapshot.value.enabled)
   const isAccountReady = computed(() => Boolean(gallerySettings.permission.uid))
 
-  /** 供统一「影片外部源」页面顶部动态展示影库联动提示 */
   const sourcePolicyHint = computed<string | undefined>(() => {
     if (!snapshot.value.enabled)
       return undefined
@@ -903,8 +887,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       return
     writeStoredEnabledHint(active.uid, true)
     publishSnapshot(active)
-    // PR-3 约定：MediaLibraryEngine.enable() 不主动同步索引，由宿主驱动 FileIndexEngine 后再 syncFromIndex；
-    // runIndexSync 开始时即广播 syncing=true，其他标签页不会停在未开启或短暂误判为已就绪
     await runIndexSync(active, { mode: 'full' })
   }
 
@@ -935,7 +917,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     active.scanDiscoveredVideos = 0
     active.scanTotalHintVideos = undefined
     publishSnapshot(active)
-    /** 范围写入须立刻广播，让其他标签页同步范围，即使影库未开启或后续同步失败 */
     active.coordinator.broadcast({ type: 'state-changed', totalKnown: false })
     if (active.libraryEngine.getSnapshot().enabled)
       await runIndexSync(active, { mode: 'full', forcePrune: true })
@@ -1002,10 +983,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     publishSnapshot(active)
   }
 
-  /**
-   * 清空影库数据：仅清空 `115master_media_library_${uid}` 中的派生状态与手工记录，
-   * 保留已选扫描目录范围，严禁清空独立文件索引库 `115master_file_index_${uid}`。
-   */
   async function clearLibraryData() {
     if (!runtime)
       return
@@ -1014,11 +991,9 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     await active.libraryEngine.disable()
     if (runtime !== active)
       return
-    /** 经引擎等待在途 syncFromIndex 收尾后再清空，避免旧同步在清空后回写绑定与游标 */
     await active.libraryEngine.resetDerivedState({ keepManualOverrides: false, resync: false })
     if (runtime !== active)
       return
-    /** 只清派生数据，不重置已选扫描目录：重新启用时继续按原目录范围同步，避免意外全盘扫描 */
     writeStoredEnabledHint(active.uid, false)
     active.indexPhase = 'idle'
     active.totalKnown = false
@@ -1046,7 +1021,6 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     const active = runtime
     const controller = new AbortController()
     try {
-      // 选定目录模式下按已选范围过滤，仅扫描落在已选目录或其子目录中的离线落盘目录
       if (active.scope.mode === 'folders' && active.scope.folders.length > 0) {
         const selectedIds = new Set(active.scope.folders.map(folder => folder.cid))
         if (!selectedIds.has(dirId)) {

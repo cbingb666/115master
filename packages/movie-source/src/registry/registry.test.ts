@@ -152,7 +152,6 @@ describe('registry', () => {
     })
     expect(areCategorySourceOrdersDefault(createDefaultCategorySourceOrders())).toBe(true)
 
-    /** 旧版默认顺序及自动追加序列直接映射到新版四分类默认顺序 */
     const fromOldDefault = migrateLegacySourceOrderToCategoryOrders([
       'JavBus',
       'JavDB',
@@ -168,14 +167,12 @@ describe('registry', () => {
     ])
     expect(areCategorySourceOrdersDefault(fromOldDefault)).toBe(true)
 
-    /** 显式手调顺序按各组适用集合投影且不颠倒用户手调次序 */
     const fromCustom = migrateLegacySourceOrderToCategoryOrders(['JavBus', 'StashDB', 'JavDB', 'JustWatch', 'Douban'])
     expect(fromCustom.jav_code).toEqual(['JavBus', 'StashDB', 'JavDB', 'ThePornDB'])
     expect(fromCustom.movie).toEqual(['JustWatch', 'Cinemeta', 'IMDb', 'Bangumi', 'Douban', 'TMDB'])
     expect(fromCustom.anime).toEqual(['Bangumi', 'AniList', 'JustWatch', 'Douban', 'IMDb', 'TMDB'])
     expect(areCategorySourceOrdersDefault(fromCustom)).toBe(false)
 
-    /** 关闭 JustWatch 后把 IMDb 移到首位，重开后 JustWatch 回到记忆位置（第 2 位） */
     const full = ['Douban', 'JustWatch', 'IMDb', 'Bangumi', 'TMDB'] as const
     const enabled = new Set<'Douban' | 'IMDb' | 'Bangumi'>(['Douban', 'IMDb', 'Bangumi'])
     const reordered = reorderCategoryEnabledSources(full, enabled, ['IMDb', 'Douban', 'Bangumi'])

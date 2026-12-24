@@ -257,7 +257,6 @@ describe('key-free media providers', () => {
     ]))
 
     const client = createTvMazeClient({ transport })
-    // 电影类别不应触发 TVmaze 请求
     expect(await client.lookup({ media: { category: 'movie', title: 'Breaking Bad' } }, { signal: new AbortController().signal })).toBeUndefined()
     expect(transport).not.toHaveBeenCalled()
 
@@ -313,7 +312,6 @@ describe('key-free media providers', () => {
     }))
 
     const client = createAniListClient({ transport, onRateLimit })
-    // 纯中文名跳过无效请求
     expect(await client.lookup({ media: { category: 'anime', title: '葬送的芙莉莲' } }, { signal: new AbortController().signal })).toBeUndefined()
     expect(transport).not.toHaveBeenCalled()
 
@@ -539,7 +537,6 @@ describe('key-free media providers', () => {
 
     const client = createDoubanClient({ transport })
 
-    /** 1. 未命中 subject_suggest -> weixin 返回 403：不抛错、返回 undefined 并冷却 weixin 子端点 */
     const miss1Promise = client.lookup(
       { media: { category: 'movie', title: '冷门片甲', year: 2024 } },
       { signal: new AbortController().signal },
@@ -548,7 +545,6 @@ describe('key-free media providers', () => {
     expect(await miss1Promise).toBeUndefined()
     expect(weixinCalls).toBe(1)
 
-    /** 2. 冷却期内再次未命中：跳过 weixin 子端点（0 次请求） */
     const miss2Promise = client.lookup(
       { media: { category: 'movie', title: '冷门片乙', year: 2024 } },
       { signal: new AbortController().signal },
@@ -557,7 +553,6 @@ describe('key-free media providers', () => {
     expect(await miss2Promise).toBeUndefined()
     expect(weixinCalls).toBe(1)
 
-    /** 3. 紧随其后主路径 subject_suggest 命中：正常串行请求 detail -> photos 且 maxInFlight === 1 */
     const hitPromise = client.lookup(
       { media: { category: 'movie', title: '星际穿越', year: 2014 } },
       { signal: new AbortController().signal },
@@ -568,7 +563,6 @@ describe('key-free media providers', () => {
     expect(hit?.movie.art?.fanart).toHaveLength(1)
     expect(maxInFlight).toBe(1)
 
-    // 4. 冷却到期后重新允许探测 weixin 子端点
     vi.advanceTimersByTime(DOUBAN_WEIXIN_FALLBACK_COOLDOWN_MS)
     const miss3Promise = client.lookup(
       { media: { category: 'movie', title: '冷门片丙', year: 2024 } },

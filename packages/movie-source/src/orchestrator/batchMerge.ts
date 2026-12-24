@@ -188,28 +188,24 @@ function resolveSiteQuery(
 ): BatchMergeQuery | undefined {
   const { parsed } = identity
 
-  // 未知/无意义文件名（如 IMG_20250101_123456.mp4 等）除非携带显式 TMDB ID，否则一律 0 网络请求
   if (parsed.category === 'unknown' && !strictCode) {
     if (siteId === 'TMDB' && parsed.explicitIds?.tmdb && identity.tmdb)
       return identity.tmdb
     return undefined
   }
 
-  // TMDB 显式 ID 优先（兼容如 ABC-123 [tmdb-42].mp4 场景）
   if (siteId === 'TMDB') {
     if (identity.tmdb)
       return identity.tmdb
     return undefined
   }
 
-  // 番号类仅打番号源，绝不打豆瓣/JustWatch/Bangumi/TVmaze
   if (strictCode || parsed.category === 'jav_code') {
     if (!isSourceSupportedForCategory(siteId, 'jav_code'))
       return undefined
     return strictCode ?? parsed.javCode
   }
 
-  // 常规电影/剧集/动画按内容类型精准路由
   if (parsed.category === 'unknown' || !isSourceSupportedForCategory(siteId, parsed.category))
     return undefined
 
@@ -299,7 +295,6 @@ export async function resolveBatchMerge<Ctx>(
       signal.throwIfAborted()
     }
     else {
-      // 大目录未查全场景：并行启动本地 NFO 探查，避免 10s 分页列举卡死在线刮削
       pendingLocal = loadLocal().then(
         (payload) => {
           state.local = payload
@@ -341,7 +336,6 @@ export async function resolveBatchMerge<Ctx>(
   const effectiveCategory = resolveEffectiveCategory(identity, strictCode)
   state.category = effectiveCategory
 
-  /** 若传入四分类独立顺位，则严格按该分类的顺位排列可用站点（如动画优先 Bangumi → AniList → 豆瓣）；若文件名显式带 [tmdb-ID]，TMDB 优先于番号回退 */
   const orderedSites = (() => {
     if (!categoryOrders || !effectiveCategory)
       return sites
@@ -355,7 +349,6 @@ export async function resolveBatchMerge<Ctx>(
     })
   })()
 
-  /** 构建经内容类型路由筛选的候选源列表：已缓存的源 0ms 复用，未缓存的源才进限流/对冲编排 */
   let cachedFallback: { sourceId: MovieSourceId, payload: BatchMergeSitePayload<Ctx> } | undefined
   const candidateEntries: Array<{ site: BatchMergeSite<Ctx>, query: BatchMergeQuery }> = []
   for (const site of orderedSites) {
@@ -395,7 +388,6 @@ export async function resolveBatchMerge<Ctx>(
     return getLocal()
   }
 
-  /** 若本地 NFO 正在并行运行，先启动在线编排，并设置 600ms 本地优先窗口 */
   const onlineController = new AbortController()
   const onlineSignal = AbortSignal.any([signal, onlineController.signal])
 
@@ -421,10 +413,8 @@ export async function resolveBatchMerge<Ctx>(
     clock,
     isAccepted: (payload, sourceId) => isAcceptedRemotePayload(sourceId, payload, bad),
   })
-  /** 防止在等待本地窗口期间外部 signal 提前取消导致未捕获拒绝 */
   void hedgedPromise.catch(() => {})
 
-  /** 若存在并行本地 NFO：给本地 600ms 优先窗口；窗口内命中且自带剧照直接短路，否则与在线合并或立即吐出在线结果 */
   let localFailure: unknown
   if (pendingLocal) {
     let windowTimer: ReturnType<typeof setTimeout> | undefined
@@ -476,7 +466,6 @@ export async function resolveBatchMerge<Ctx>(
       return combinePayloads(local, filteredRemote)
   }
 
-  // 若在途候选出错但有之前缓存的降级结果：有错误时仍优先暴露错误（如坏图切源遭遇 429），无错误时返回缓存降级
   if (onlineResult.firstError) {
     state.stage = onlineResult.firstError.sourceId
     throw onlineResult.firstError.error
@@ -487,7 +476,6 @@ export async function resolveBatchMerge<Ctx>(
     return combinePayloads(local, cachedFallback.payload)
   }
 
-  // 在线未命中且本地 NFO 存在有效结果时返回本地
   if (local.result || local.stills.length || local.poster)
     return local
 

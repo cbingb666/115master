@@ -155,13 +155,10 @@ it('三层舱壁隔离：图片池单域名并发 3 / 总并发 6、与外部元
   const fetcher = vi.fn(() => requests[index++]!.promise)
   const decode = vi.fn(() => requests[0]!.promise)
   vi.stubGlobal('fetch', fetcher)
-  /** 同域名 4 张图片受单域名上限 3 限制 */
   const sameOrigin = Array.from({ length: 4 }, () => pool.read({ url, kind: 'still' }, 'one', signal))
   expect(fetcher).toHaveBeenCalledTimes(3)
-  /** 跨域名图片可继续用到总图片上限 6 */
   const secondOrigin = Array.from({ length: 4 }, () => pool.read({ url: 'https://cdn2.example.test/file', kind: 'still' }, 'two', signal))
   expect(fetcher).toHaveBeenCalledTimes(6)
-  /** 元数据池独立于图片池，不受图片池满槽阻塞 */
   const metaTask = pool.read({ url: 'https://api.example.test/meta', kind: 'metadata' }, 'three', signal)
   expect(fetcher).toHaveBeenCalledTimes(7)
   const frames = [0, 1, 2].map(() => pool.decode(signal, decode))
@@ -273,7 +270,6 @@ it('在线资料请求采用 manual 不跟随重定向并携带 Location，图�
     expect(get.mock.calls[1]?.[1]).toMatchObject({ credentials: 'omit', redirect: 'error' })
     expect(get.mock.calls[1]?.[1]?.headers).toBeUndefined()
 
-    // 豆瓣等防盗链图床携带 Referer 时经 GM_xmlhttpRequest 匿名注入
     get.mockResolvedValueOnce(new Response('douban-img'))
     await pool.read({
       kind: 'poster',

@@ -1,11 +1,3 @@
-/**
- * 离线确定性吞吐基准（不访问外网）：用假时钟 + 合成传输层驱动真实的
- * MediaLibrary 调度器 + ScraperEngine，复现 143 文件回归样本的尾延迟与源请求数。
- *
- * 仅在 BENCH_SCRAPE=1 时运行；CI 默认跳过。
- * 用法：
- *   BENCH_SCRAPE=1 BENCH_MODE=soft pnpm --filter @115master/media-library exec vitest run src/__bench__/scrape-throughput.bench.test.ts
- */
 import type { FileSourcePort, SourceEntryInput } from '@115master/file-index'
 import type { MovieTransport } from '@115master/movie-source'
 import type { MediaLibraryStore } from '../types.ts'
@@ -673,7 +665,6 @@ async function runBench(): Promise<RunSummary> {
       if (processedAtMs < 0)
         processedAtMs = Date.now() - startMs
       if (counts.matched === lastMatched && step > 0) {
-        // 稳定窗口无需再等，直接收尾
         break
       }
     }

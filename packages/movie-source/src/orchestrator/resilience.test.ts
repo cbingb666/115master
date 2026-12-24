@@ -31,7 +31,6 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     const order: string[] = []
     let releaseFirst!: () => void
 
-    /** 豆瓣最大并发=1, 最小间隔=900ms；JustWatch 与豆瓣完全隔离并行 */
     const douban1 = pool.schedule('Douban', async () => {
       order.push('douban-1')
       await new Promise<void>((resolve) => {
@@ -50,7 +49,6 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
       return 'd0'
     }, { priority: 0 })
 
-    /** JustWatch 不被豆瓣占用阻塞，立即执行 */
     const jw = pool.schedule('JustWatch', async () => {
       order.push('justwatch-1')
       return 'jw1'
@@ -61,14 +59,12 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
 
     releaseFirst()
     await douban1
-    // 豆瓣前台 P0 遵守 HTTP 级 foregroundMinIntervalMs=400ms
     await vi.advanceTimersByTimeAsync(399)
     expect(order).toEqual(['douban-1', 'justwatch-1'])
     await vi.advanceTimersByTimeAsync(1)
     expect(await doubanHigh).toBe('d0')
     expect(order).toEqual(['douban-1', 'justwatch-1', 'douban-p0'])
 
-    // 豆瓣后台 P3 自动遵守声明式 backgroundMinIntervalMs=800ms
     await vi.advanceTimersByTimeAsync(799)
     expect(order).toEqual(['douban-1', 'justwatch-1', 'douban-p0'])
     await vi.advanceTimersByTimeAsync(1)
@@ -81,7 +77,6 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     vi.useFakeTimers()
     const breaker = createSourceCircuitBreaker()
 
-    // JavBus 遇 driver-verify 立即熔断 15 分钟
     breaker.recordFailure('JavBus', new ScraperError('challenge', 'verify', { kind: 'verification' }))
     expect(breaker.canAttempt('JavBus')).toBe(false)
     expect(breaker.getHealth('JavBus')).toMatchObject({ state: 'open', health: 'cooldown' })
@@ -90,24 +85,20 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     vi.advanceTimersByTime(15 * 60_000 - 1)
     expect(breaker.canAttempt('JavBus')).toBe(false)
 
-    // 冷却期满转 half_open，仅放行 1 个探针
     vi.advanceTimersByTime(1)
     expect(breaker.canAttempt('JavBus')).toBe(true)
     breaker.beginAttempt('JavBus')
     expect(breaker.canAttempt('JavBus')).toBe(false)
 
-    // 探针失败指数拉长至 30 分钟
     breaker.recordFailure('JavBus', new ScraperError('challenge', 'still blocked', { kind: 'verification' }))
     expect(breaker.getCooldownUntil('JavBus')).toBe(Date.now() + 30 * 60_000)
 
-    // 冷却期满探针成功恢复 closed
     vi.advanceTimersByTime(30 * 60_000)
     expect(breaker.canAttempt('JavBus')).toBe(true)
     breaker.beginAttempt('JavBus')
     breaker.recordSuccess('JavBus', 320)
     expect(breaker.getHealth('JavBus')).toMatchObject({ state: 'closed', health: 'healthy', ewmaLatencyMs: 320 })
 
-    // 豆瓣 418 立即熔断 5 分钟，连续失败探针拉长至 10 分钟
     breaker.recordFailure('Douban', new ScraperError('challenge', '418', { httpStatus: 418 }))
     expect(breaker.getCooldownUntil('Douban')).toBe(Date.now() + 5 * 60_000)
   })
@@ -164,7 +155,6 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     expect(win.elapsedMs).toBeLessThanOrEqual(1_300)
     expect(primaryAborted).toBe(true)
 
-    /** 多源持续卡死时严格在 5000ms 硬超时结束，绝不累积到 10–20s */
     const hang = (signal: AbortSignal) => new Promise<string>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
     const hardTimeout = runHedgedCandidates<string>({
       candidates: [
@@ -208,10 +198,8 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
       state,
       rateLimiter: pool,
       circuitBreaker: breaker,
-      /** 模拟大目录分页长时间未完成的本地 NFO */
       loadLocal: () => new Promise(() => {}),
       sites: [
-        // 剧集不应打 JavDB
         {
           id: 'JavDB',
           resolve: async () => {
@@ -219,7 +207,6 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
             return payloadFor('JavDB', '错')
           },
         },
-        // 豆瓣遇 503 必须立刻切源 JustWatch，绝不抛错中断链
         {
           id: 'Douban',
           resolve: async () => {
@@ -237,14 +224,12 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
       ],
     }, {})
 
-    // 600ms 窗口到期后立即吐出在线结果，无需等 8000ms 本地分页
     await vi.advanceTimersByTimeAsync(600)
     const resolved = await promise
     expect(called).toEqual(['Douban', 'JustWatch'])
     expect(resolved.result?.sources).toEqual(['JustWatch'])
     expect(resolved.result?.movie.title).toBe('庆余年')
 
-    // 无意义拍摄名 IMG_20250101_123456.mp4 即使开启 TMDB 也触发 0 次外部请求
     called.length = 0
     const unknownState: BatchMergeState<unknown> = { stage: 'NFO', online: new Map() }
     const unknownRes = await resolveBatchMerge({
@@ -281,7 +266,6 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     expect(called).toEqual([])
     expect(unknownRes.result).toBeUndefined()
 
-    // 四分类独立顺序：即使 sites 扁平列表把 Douban 排在前面，动画仍按 categoryOrders.anime 优先调用 Bangumi
     called.length = 0
     const animeState: BatchMergeState<unknown> = { stage: 'NFO', online: new Map() }
     const animeRes = await resolveBatchMerge({
@@ -367,13 +351,11 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     const matched = results.filter(r => r.value !== undefined)
     const queueTimedOut = results.filter(r => r.queueTimedOut)
 
-    // 豆瓣并发 1、间隔 1200ms、queueBudgetMs 3500ms：前 3 个在 0/1200/2400ms 发包成功，后 7 个在本地排队阶段超时
     expect(executedCount).toBe(3)
     expect(matched).toHaveLength(3)
     expect(queueTimedOut).toHaveLength(7)
     expect(queueTimedOut.every(r => isScraperError(r.firstError?.error, 'queue_timeout'))).toBe(true)
 
-    // 排队超时绝不触发 recordFailure，豆瓣保持 closed，EWMA 仅反映真实网络耗时（120ms），不含 1200ms/2400ms 排队耗时
     expect(recordFailureSpy).not.toHaveBeenCalled()
     const health = breaker.getHealth('Douban')
     expect(health.state).toBe('closed')
@@ -397,7 +379,6 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     const breaker = createSourceCircuitBreaker()
     const scheduleSpy = vi.spyOn(pool, 'schedule')
 
-    // 将豆瓣直接打入 open 熔断冷却态
     breaker.recordFailure('Douban', new ScraperError('challenge', '418', { httpStatus: 418 }))
     expect(breaker.canAttempt('Douban')).toBe(false)
     const initialLastStartedAt = pool.getLastStartedAt('Douban')
@@ -424,7 +405,6 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     expect(networkRun).not.toHaveBeenCalled()
     expect(pool.getLastStartedAt('Douban')).toBe(initialLastStartedAt)
 
-    /** 有效负缓存同样 0ms 跳过，不占限流槽、不改 lastStartedAt */
     const negativeResult = await runHedgedCandidates<string>({
       candidates: [
         {
@@ -462,23 +442,18 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     expect(pool.getLastStartedAt('Douban')).toBe(Date.now())
     expect(pool.isIdle('Douban')).toBe(false)
 
-    // resetSource 显式重置最小间隔，无需时钟偏移 hack
     pool.resetSource('Douban')
     expect(pool.getLastStartedAt('Douban')).toBe(0)
     expect(pool.isIdle('Douban')).toBe(true)
 
-    /** circuitBreaker 对 explicitRetryAt 夹紧至 retryAfterClampMs 并叠加正向抖动，且按 isolationGroup 隔离 */
     const breaker = createSourceCircuitBreaker({ policyRegistry: registry, random: () => 0.5 })
     const now = Date.now()
-    // 过短 Retry-After (1s) 被夹紧到 TMDB minClamp (10s) + 0.1 * 0.5 = 10.5s
     breaker.recordFailure('TMDB', new ScraperError('rate_limited', '429', { httpStatus: 429, retryAt: now + 1_000 }))
     expect(breaker.getCooldownUntil('TMDB')).toBe(now + 10_500)
 
-    // 过长 Retry-After (1h) 被夹紧到 JavDB maxClamp (5m = 300s)
     breaker.recordFailure('JavDB', new ScraperError('rate_limited', '429', { httpStatus: 429, retryAt: now + 3_600_000 }))
     expect(breaker.getCooldownUntil('JavDB')).toBe(now + 5 * 60_000)
 
-    // drive115:oshash 熔断隔离在 drive115:background，绝不影响 drive115:playback
     breaker.recordFailure('drive115:oshash', new ScraperError('rate_limited', '590075', { httpStatus: 429 }))
     expect(breaker.canAttempt('drive115:oshash')).toBe(false)
     expect(breaker.canAttempt('drive115:list')).toBe(false)
@@ -490,7 +465,6 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
 
-    // 验证 Phase 2 声明式策略：Douban/Bangumi/JavDB 开启 adaptive，IMDb 适度提速且保持静态
     expect(DEFAULT_MEMBER_FLOW_POLICIES.Douban.pacing.scope).toBe('http')
     expect(DEFAULT_MEMBER_FLOW_POLICIES.Douban.pacing.adaptive).toBeDefined()
     expect(DEFAULT_MEMBER_FLOW_POLICIES.Bangumi.pacing.adaptive).toBeDefined()
@@ -519,7 +493,6 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
       },
     })
 
-    // 1. 乘性减（429 / 延迟劣化）按 backoffFactor 拉长并被 maxIntervalMs 夹紧
     expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(500)
     pool.recordOutcome('Bangumi', 'rate_limited')
     expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(1_000)
@@ -528,17 +501,14 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     pool.recordOutcome('Bangumi', 'challenge')
     expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(2_000)
 
-    // 2. 未达 recoverAfterSuccesses 时保持当前间隔；中途遇延迟劣化重置连击
     pool.recordOutcome('Bangumi', 'success', { elapsedMs: 200 })
     pool.recordOutcome('Bangumi', 'success', { elapsedMs: 200 })
     expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(2_000)
-    // 成功但 elapsedMs > degradedLatencyMs 自动归类延迟劣化并重置连击
     pool.recordOutcome('Bangumi', 'success', { elapsedMs: 1_800 })
     expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(2_000)
     pool.recordOutcome('Bangumi', 'success', { elapsedMs: 200 })
     expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(2_000)
 
-    // 3. 连续成功达 recoverAfterSuccesses=3 次后按 recoverStepRatio=0.25 逐步缩短，最终夹紧至基础 500ms
     pool.recordOutcome('Bangumi', 'success', { elapsedMs: 200 })
     pool.recordOutcome('Bangumi', 'success', { elapsedMs: 200 })
     expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(1_500)
@@ -550,13 +520,11 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     }
     expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(500)
 
-    // 4. resetSource 同步清空 AIMD 动态状态，并立即恢复静态基础节拍
     pool.recordOutcome('Bangumi', 'rate_limited')
     expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(1_000)
     pool.resetSource('Bangumi')
     expect(pool.getEffectiveIntervalMs('Bangumi')).toBe(500)
 
-    // 5. 未配置 adaptive 的成员（如 IMDb）在任何信号下均保持静态节拍不变
     expect(pool.getEffectiveIntervalMs('IMDb', 3)).toBe(30)
     pool.recordOutcome('IMDb', 'rate_limited', { priority: 3 })
     pool.recordOutcome('IMDb', 'latency_degraded', { priority: 3 })
@@ -571,7 +539,6 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     const pool = createSourceRateLimiterPool()
     const breaker = createSourceCircuitBreaker()
 
-    /** 1. Bangumi 挂死超过 requestBudgetMs (2800ms) 后自动中止，并在 5000ms 硬超时内迅速顺延给 IMDb 成功返回 */
     const called: string[] = []
     const runPromise = runHedgedCandidates<string>({
       candidates: [
@@ -606,10 +573,8 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     expect(outcome.timedOut).toBe(false)
     expect(outcome.elapsedMs).toBeLessThan(3_500)
 
-    // Bangumi 超时应向 AIMD 反馈 latency_degraded，将动态间隔从 100ms 乘性拉长至 150ms
     expect(pool.getEffectiveIntervalMs('Bangumi', 3)).toBe(150)
 
-    /** 2. pacing.scope='http' 在单次调度内串行化并按动态间隔发包，且本地节拍等待不污染真实网络耗时 */
     const httpStarts: number[] = []
     let inFlight = 0
     let maxInFlight = 0
@@ -626,7 +591,6 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
               inFlight--
               return 'ok'
             }, signal)
-            // 即使调用方并发 Promise.all，paceHttp 也必须严格串行并按 400ms 间隔发包
             await Promise.all([callHttp(), callHttp(), callHttp()])
             return 'douban-ok'
           },
@@ -645,7 +609,6 @@ describe('independent rate limiter, circuit breaker, staggered hedging & 5s hard
     expect(doubanRes.value).toBe('douban-ok')
     expect(maxInFlight).toBe(1)
     expect(httpStarts.map(t => t - httpStarts[0]!)).toEqual([0, 400, 800])
-    // 3 次 60ms 网络请求，本地节拍等待被扣除，EWMA 反映真实网络耗时而非总时长
     expect(breaker.getHealth('Douban').ewmaLatencyMs).toBeLessThan(300)
     expect(pool.getEffectiveIntervalMs('Douban', 0)).toBe(400)
     pool.dispose()

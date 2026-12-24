@@ -97,7 +97,6 @@ export function createForegroundConcurrencyGate(
   }
 }
 
-/** 撤权后只展示已加载且仍获许可的内容，旧索引和加载闭包一律丢弃。 */
 function retainedGalleryState(state: State, preferences: GalleryPreferences): State | undefined {
   const retained = retainAllowedMovieSnapshot(state, {
     nfo: preferences.nfo,
@@ -162,7 +161,6 @@ function createPage() {
     circuitBreaker.reset()
   }, { flush: 'sync' })
   watch(permission, (next) => {
-    // 刮削阶段平滑动态调序 / 新增启用：绝不清屏重刮，保留已完成行、正缓存与目录快照，仅对受影响分类的未匹配/失败行补排
     if (next.changeKind === 'reordered' || next.changeKind === 'expanded') {
       for (const entry of directories.values()) {
         for (const source of entry.sources.values())
@@ -269,7 +267,6 @@ function mapTerminalForegroundToGalleryResult(fg: ForegroundLookupResult): Galle
   }
 }
 
-/** 独立于目录页面实例的影库优先解析函数，确保缓存行不持有页面 store 引用导致内存泄漏。 */
 export function bindLibraryAwareResolve(
   mediaLibrary: Pick<
     ReturnType<typeof useMediaLibraryStore>,
@@ -386,7 +383,6 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
           pickCode: video?.pc,
           sha1: video?.sha,
           duration: video?.play_long,
-          // 返回目录时复用缓存行，只绑定资料源和视频，避免保留旧页面。
           resolve: !ahead && video && source
             ? bindLibraryAwareResolve(mediaLibrary, source, video, ahead, parentDirNames, foregroundGate)
             : undefined,

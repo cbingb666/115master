@@ -1,10 +1,3 @@
-/**
- * @115master/movie-source
- *
- * 统一影片识别、NFO 解析引擎、在线刮削数据源与编排器。
- * 全部数据源统一输出标准 NFO 字段模型（NfoMovie）。
- */
-
 export { createMemoryKeyValueCache } from './cache/memory.ts'
 export { lookupMovieCacheEntry } from './cache/middleware.ts'
 export type { MovieCacheLookupStatus } from './cache/middleware.ts'

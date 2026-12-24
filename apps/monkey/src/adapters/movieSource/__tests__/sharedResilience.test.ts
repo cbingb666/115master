@@ -77,18 +77,15 @@ describe('shared host ScraperEngine & resilience singletons', () => {
     expect(hostCircuitBreaker.canAttempt('JavDB')).toBe(true)
     expect(hostRateLimiter.isIdle('Douban')).toBe(true)
 
-    // 模拟影库后台或长廊在豆瓣触发 418 风控熔断
     hostCircuitBreaker.recordFailure(
       'Douban',
       new ScraperError('challenge', '豆瓣触发风控冷却', { httpStatus: 418, kind: 'verification' }),
     )
 
-    /** 1. ScraperEngine（影库后台）立即反映豆瓣冷却态 */
     const doubanHealth = hostScraperEngine.getSourceHealth().find(item => item.id === 'Douban')
     expect(doubanHealth?.health).toBe('cooldown')
     expect(doubanHealth?.state).toBe('open')
 
-    /** 2. 播放页 planSingleLookup 立即命中共享熔断，直接拒绝而不发起外部网络请求 */
     const plan = hostMovieService.planSingleLookup(
       { filename: 'Interstellar.2014.mkv' },
       { includeSources: ['Douban'], enabledSources: ['Douban'] },
@@ -96,7 +93,6 @@ describe('shared host ScraperEngine & resilience singletons', () => {
     expect(plan.sources).toHaveLength(1)
     await expect(plan.sources[0]!.load(new AbortController().signal)).rejects.toThrow(/豆瓣触发风控冷却/)
 
-    // 3. 旧列表 lookupFallback 在 JavDB 与 JavBus 均冷却时 0 请求直接返回 undefined
     hostCircuitBreaker.recordFailure('JavDB', new ScraperError('rate_limited', 'JavDB 429', { httpStatus: 429 }))
     hostCircuitBreaker.recordFailure('JavBus', new ScraperError('challenge', 'JavBus verify', { kind: 'verification' }))
     const fallbackResult = await hostMovieService.lookupFallback({ avNumber: 'ABC-123' })
@@ -104,7 +100,6 @@ describe('shared host ScraperEngine & resilience singletons', () => {
     expect(mocks.javDBLookup).not.toHaveBeenCalled()
     expect(mocks.javBusLookup).not.toHaveBeenCalled()
 
-    /** 4. 长廊与影库共享同一 hostRateLimiter 实例 */
     const taskStarted = vi.fn()
     await hostRateLimiter.schedule('JustWatch', async () => {
       taskStarted()
@@ -115,10 +110,6 @@ describe('shared host ScraperEngine & resilience singletons', () => {
   it('shares hostOriginVerification and hostRateLimiter between planSingleLookup, lookupFallback, and hostScraperEngine', async () => {
     const scheduleSpy = vi.spyOn(hostRateLimiter, 'schedule')
 
-    /**
-     * 1. 共享 hostOriginVerification：在 hostOriginVerification 标记 JavBus 域名进入人机验证冷却后，
-     * 播放页 planSingleLookup 与后台 hostScraperEngine 注入的是同一份 hostChallengeGuard，立即拦截 0 网络请求
-     */
     const blockedOrigin = 'https://www.javbus.com'
     hostOriginVerification.blocked.set(blockedOrigin, Date.now() + 60_000)
 
@@ -132,7 +123,6 @@ describe('shared host ScraperEngine & resilience singletons', () => {
     expect(scheduleSpy).toHaveBeenCalledWith('JavBus', expect.any(Function), expect.objectContaining({ priority: 0 }))
     expect(mocks.javBusOptions[0]?.challengeGuard?.state).toBe(hostOriginVerification)
 
-    // 验证 planSingleLookup 注入的 challengeGuard 与 hostScraperEngine 使用的 challengeGuard 引用一致
     resetHostResilienceState()
     mocks.javBusOptions.length = 0
     mocks.javBusLookup.mockResolvedValue({
@@ -172,7 +162,6 @@ describe('shared host ScraperEngine & resilience singletons', () => {
     expect(mocks.javBusOptions[0]!.challengeGuard).toBeDefined()
     expect(mocks.javBusOptions[0]!.challengeGuard).toBe(mocks.javBusOptions[1]!.challengeGuard)
 
-    // 2. 验证 lookupFallback 同样经由 hostRateLimiter.schedule(..., { priority: 0 }) 统一限流
     resetHostResilienceState()
     scheduleSpy.mockClear()
     mocks.javDBLookup.mockResolvedValueOnce({

@@ -187,13 +187,6 @@ export class GalleryPool {
       start()
   }
 
-  /**
-   * 三层舱壁隔离：
-   * - 解码池：并发 ≤ 2
-   * - 舱壁 A（115 网盘 I/O 池：directory / nfo / source / playlist / segment）：总并发 ≤ 4，directory ≤ 2，nfo ≤ 2，segment ≤ 2 且同视频互斥
-   * - 舱壁 B（外部元数据池：metadata）：与网盘 I/O 和图片池彻底隔离，由上层分源限流桶控制各源速率，总上限 8
-   * - 舱壁 C（图片加载池：poster / still）：总并发 ≤ 6，单域名图床 ≤ 3
-   */
   private hasSlot({ kind, video, origin }: Job) {
     const running = [...this.running]
     if (kind === 'decode')
@@ -301,7 +294,6 @@ export class GalleryPool {
       }
       signal.throwIfAborted()
       const expected = expectedLength(response, request, limit)
-      /** 限长资源用指定大小的缓冲区读取，避免收到超长尾块。 */
       let received = 0
       const body = response.body!
       let next: () => Promise<ReadableStreamReadResult<Uint8Array>>

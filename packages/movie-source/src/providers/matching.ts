@@ -4,7 +4,6 @@ import { ScraperError } from '../model/errors.ts'
 import { getMemberFlowPolicy } from '../orchestrator/flowPolicy.ts'
 import { parseRetryAfter } from '../service/failure.ts'
 
-/** 常见影视繁简字符映射表（零依赖，提升豆瓣/JustWatch 港台繁简标题消歧准确率） */
 const TRADITIONAL_TO_SIMPLIFIED_PAIRS = '際际啟启錄录間间諜谍進进擊击劇剧電电夢梦盜盗謎谜殺杀國国愛爱風风雲云龍龙無无雙双語语華华義义戰战場场滅灭劍剑鍊炼術术師师獨独搖摇滾滚馬马麗丽亞亚歐欧來来時时開开關关門门頭头記记實实機机體体點点線线號号聲声樂乐畫画書书話话與与為为這这個个們们後后從从對对會会說说還还過过達达運运遠远選选邊边響响驚惊俠侠傳传紀纪終终絕绝紅红藍蓝銀银鐵铁鋼钢車车軍军醫医藥药聖圣將将園园島岛嶺岭峽峡灣湾漢汉廣广東东長长萬万億亿飛飞鳥鸟魚鱼獸兽貓猫獅狮鷹鹰櫻樱蘭兰葉叶樹树陽阳陰阴晝昼歲岁歷历舊旧殘残傷伤淚泪宮宫飯饭館馆廳厅樓楼橋桥鎮镇鄉乡臺台尋寻環环遊游權权戲戏偵侦蓮莲輝辉讓让賽赛緣缘靈灵膽胆輕轻瘋疯動动飆飙隱隐覺觉榮荣魷鱿獵猎變变檔档復复聯联歸归數数碼码寶宝貝贝學学總总員员監监獄狱贖赎麥麦'
 
 const TRADITIONAL_TO_SIMPLIFIED: ReadonlyMap<string, string> = (() => {
@@ -21,7 +20,6 @@ function toSimplifiedChars(text: string): string {
   return out
 }
 
-/** 归一化标题用于跨源消歧比较（忽略空白、常见标点、全角半角、大小写及常见繁简差异）。 */
 export function normalizeTitleForMatch(text: string | null | undefined): string {
   if (!text)
     return ''
@@ -31,12 +29,10 @@ export function normalizeTitleForMatch(text: string | null | undefined): string 
     .trim()
 }
 
-/** 提取片名尾部的明确续集序号（如 "流浪地球2" / "沙丘2" / "Dune Part Two" / "Matrix II"），排除 4 位年份。 */
 export function extractSequelNumber(text: string | null | undefined): number | undefined {
   if (!text)
     return undefined
   const normalized = text.normalize('NFKC').trim()
-  // 排除 4 位年份片名本身（如 1917 / 请回答1988 / 2001太空漫游）
   if (/(?:19|20)\d{2}$/.test(normalized))
     return undefined
   const partMatch = normalized.match(/(?:part|vol\.?|chapter)\s*(two|three|four|five|ii|iii|iv|[2-9v])$/i)
@@ -49,7 +45,6 @@ export function extractSequelNumber(text: string | null | undefined): number | u
     const map: Record<string, number> = { ii: 2, iii: 3, iv: 4, v: 5 }
     return map[romanMatch[1]!.toLowerCase()]
   }
-  // 明确季号后缀（如 "Show Season 2" / "Show Series 2"）不是续集序号
   if (/(?:^|[^a-z\d])(?:season|series)[\s._-]*[2-9]$/i.test(normalized))
     return undefined
   const trailingDigit = normalized.match(/(?:^|[\p{Script=Han}\s:-])([2-9])$/u)
@@ -58,7 +53,6 @@ export function extractSequelNumber(text: string | null | undefined): number | u
   return undefined
 }
 
-/** 比较候选年份与查询年份（默认容差 ±1 年）。 */
 export function isYearCompatible(
   candidateYear: number | string | undefined | null,
   queryYear: number | undefined,
@@ -74,7 +68,6 @@ export function isYearCompatible(
   return Math.abs(parsed - queryYear) <= tolerance
 }
 
-/** 从片名中提取明确季号（如「第二季」「Season 2」「S02」「2nd Season」）。 */
 const SEASON_PATTERNS: readonly { pattern: RegExp, kind: 'number' | 'ordinal' }[] = [
   { pattern: /第\s*([零〇一二两三四五六七八九十\d]{1,3})\s*季/u, kind: 'number' },
   { pattern: /(?:^|[^a-z\d])(?:season|series)[\s.:_-]*(\d{1,2})(?![a-z\d])/i, kind: 'number' },
@@ -150,12 +143,10 @@ export function extractSeasonNumber(...titles: readonly (string | null | undefin
 
 export type SeasonLookupQuery = Pick<MediaLookupQuery, 'category' | 'season' | 'title' | 'altTitle'>
 
-/** 解析查询应匹配的季号：优先显式 season，其次标题中的明确季号。 */
 export function resolveQuerySeason(query: Pick<MediaLookupQuery, 'season' | 'title' | 'altTitle'>): number | undefined {
   return query.season ?? extractSeasonNumber(query.title, query.altTitle)
 }
 
-/** 校验候选标题中的明确季号是否与查询兼容；未指定季号时不接受后季记录。 */
 export function isSeasonCompatible(
   candidateTitles: readonly (string | null | undefined)[],
   query: SeasonLookupQuery,
@@ -171,7 +162,6 @@ export function isSeasonCompatible(
   return candidateSeason === querySeason
 }
 
-/** 候选标题明确命中查询季号时返回加分，未指定季号或未注明季节不加分。 */
 export function seasonMatchBonus(
   candidateTitles: readonly (string | null | undefined)[],
   query: SeasonLookupQuery,
@@ -189,7 +179,6 @@ function parseCandidateYear(candidateYear: number | string | undefined | null): 
   return Number.isInteger(parsed) && parsed >= 1900 && parsed <= 2099 ? parsed : undefined
 }
 
-/** 候选年份是否精确等于查询年份（用于年份加分）。 */
 export function isExactYearMatch(
   candidateYear: number | string | undefined | null,
   queryYear: number | undefined,
@@ -199,11 +188,6 @@ export function isExactYearMatch(
 
 export type YearLookupQuery = Pick<MediaLookupQuery, 'category' | 'year' | 'season' | 'title' | 'altTitle'>
 
-/**
- * 按查询类别校验年份：电影与剧集/动画都要求候选年份精确一致；唯一例外是候选标题
- * 显式携带与查询相同的季号标记（季记录使用季首播年而非剧集首播年）。
- * 候选缺少年份时不在年份层拒绝，由 {@link hasSufficientCandidateEvidence} 要求强标题证据。
- */
 export function isYearCompatibleForQuery(
   candidateYear: number | string | undefined | null,
   query: YearLookupQuery,
@@ -228,7 +212,6 @@ export function isYearCompatibleForQuery(
   return parsed === query.year
 }
 
-/** 计算候选标题列表与目标查询词列表的匹配分（0 = 不匹配，最高 100）。 */
 export function scoreTitleMatch(
   candidateTitles: readonly (string | null | undefined)[],
   queryTitles: readonly (string | null | undefined)[],
@@ -260,7 +243,6 @@ export function scoreTitleMatch(
   return best
 }
 
-/** 常见通用剪辑/片段/花絮词，不携带可唯一识别影片的信息 */
 const GENERIC_CJK_TITLE_TERMS = [
   '导演剪辑版',
   '剪辑版',
@@ -360,7 +342,6 @@ const TITLE_GLUE_TERMS = new Set([
   'top',
 ])
 
-/** 判断片名是否仅为通用媒体词、剪辑词、连接词或单字（无法据此唯一锁定影片）。 */
 export function isLowInformationTitle(title: string | null | undefined): boolean {
   const trimmed = title?.trim()
   if (!trimmed)
@@ -380,16 +361,12 @@ export function isLowInformationTitle(title: string | null | undefined): boolean
 
 export type TitleEvidenceQuery = Pick<MediaLookupQuery, 'title' | 'altTitle' | 'explicitIds' | 'year'>
 
-/** 低信息量/泛化片名要求的候选标题证据分：必须精确命中归一化片名，不能依赖排名兜底或模糊包含。 */
 export const LOW_INFORMATION_TITLE_MIN_SCORE = 100
 
-/** 查询缺少年份时必须达到的最小标题证据分，避免仅凭排名/低分包含接受任意年份候选。 */
 export const NO_YEAR_TITLE_MIN_SCORE = 80
 
-/** 查询有年份但候选缺少年份时要求的强标题证据分。 */
 export const MISSING_YEAR_CANDIDATE_TITLE_MIN_SCORE = 80
 
-/** 查询是否缺少可区分影片的片名信息（所有查询标题均为通用/单字且无显式外部 ID）。 */
 export function isLowInformationQuery(query: TitleEvidenceQuery): boolean {
   if (query.explicitIds && (query.explicitIds.imdb || query.explicitIds.tmdb || query.explicitIds.douban))
     return false
@@ -401,7 +378,6 @@ export function isLowInformationQuery(query: TitleEvidenceQuery): boolean {
   return titles.every(title => isLowInformationTitle(title))
 }
 
-/** 检查候选标题分是否达到采纳门槛：低信息量查询必须精确命中；无年份查询要求较强标题证据。 */
 export function hasSufficientTitleEvidence(titleScore: number, query: TitleEvidenceQuery): boolean {
   if (titleScore <= 0)
     return false
@@ -412,7 +388,6 @@ export function hasSufficientTitleEvidence(titleScore: number, query: TitleEvide
   return true
 }
 
-/** 结合候选年份检查标题证据：查询有年份而候选缺年份时仍须达到强标题证据门槛。 */
 export function hasSufficientCandidateEvidence(
   titleScore: number,
   query: TitleEvidenceQuery,
@@ -425,7 +400,6 @@ export function hasSufficientCandidateEvidence(
   return true
 }
 
-/** 候选与查询是否存在明确续集序号冲突（查询序号缺失或候选多出序号）。 */
 export function hasSequelMismatch(
   candidateTitles: readonly (string | null | undefined)[],
   queryTitles: readonly (string | null | undefined)[],
@@ -437,7 +411,6 @@ export function hasSequelMismatch(
   return candidateSequels.length > 0
 }
 
-/** 去除简介中的轻量 HTML 标签与实体。 */
 export function stripHtmlSummary(raw: string | null | undefined): string | undefined {
   if (!raw)
     return undefined
@@ -475,7 +448,6 @@ function parseClampedRetryAt(
   return now + clamped
 }
 
-/** 统一将外部数据源的非 200 响应转换为分类明确的 ScraperError，保留 httpStatus 与按声明表夹紧后的 retryAt。 */
 export function toProviderHttpError(
   sourceName: string,
   response: Response,

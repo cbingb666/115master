@@ -93,7 +93,6 @@ export function readSelection(uid: string): StoredGallerySelection | null | unde
     : Array.isArray(stored.order)
       ? stored.order
       : sites.map(site => site?.name)
-  /** 老版本（orderVersion < 2）不限制 NFO，v2 及以后忠实保留用户的显式 NFO 开关 */
   const nfo = orderVersion >= 2 && typeof stored.preferences?.nfo === 'boolean'
     ? stored.preferences.nfo
     : true
@@ -137,7 +136,6 @@ export function isPreviousV3DefaultCategoryOrders(orders: CategorySourceOrders):
       const previous = PREVIOUS_V3_DEFAULT_CATEGORY_ORDERS[category]
       const previousSet = new Set(previous)
       const current = orders[category]
-      /** normalizeCategorySourceOrders 会把新增源追加到末尾，比较时忽略这些尾部新增项 */
       const retained = current.filter(id => previousSet.has(id))
       return retained.length === previous.length && retained.every((id, index) => id === previous[index])
     })

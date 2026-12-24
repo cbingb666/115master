@@ -63,29 +63,24 @@ it('四分类独立排序、关闭记忆槽位插回、平滑动态调序不中�
   const store = useGallerySettings()
   const initialSignal = store.permission.signal
 
-  // 1. 电影组关闭 JustWatch（全局同步），再将 IMDb 拖至第 1 位，重开 JustWatch 回到记忆第 5 位
   expect(store.toggleSource('JustWatch', false).saved).toBe(true)
   expect(store.permission.revoked).toBe(true)
   expect(initialSignal.aborted).toBe(true)
 
   const afterDisableSignal = store.permission.signal
   expect(store.setCategoryOrder('movie', ['IMDb', 'Douban', 'Bangumi', 'Cinemeta']).saved).toBe(true)
-  // 纯调序：不中断 signal，changeKind 为 reordered，仅影响 movie 分类
   expect(afterDisableSignal.aborted).toBe(false)
   expect(store.permission.changeKind).toBe('reordered')
   expect(store.permission.affectedCategories).toEqual(['movie'])
   expect(store.categoryOrders.movie).toEqual(['IMDb', 'Douban', 'Bangumi', 'Cinemeta', 'JustWatch', 'TMDB'])
-  // 动画组不受电影组调序影响
   expect(store.categoryOrders.anime).toEqual(['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb', 'TMDB'])
   expect(store.isDefaultOrder).toBe(false)
 
-  // 重开 JustWatch（expanded）：不中断 signal，JustWatch 回到记忆第 4 位
   expect(store.toggleSource('JustWatch', true).saved).toBe(true)
   expect(afterDisableSignal.aborted).toBe(false)
   expect(store.permission.changeKind).toBe('expanded')
   expect(store.categoryOrders.movie).toEqual(['IMDb', 'Douban', 'Bangumi', 'Cinemeta', 'JustWatch', 'TMDB'])
 
-  // 关闭 NFO 与 JavBus，再点击「恢复全部默认排序」：仅恢复四组顺序，开关与 NFO 原样保留
   expect(store.setNfo(false).saved).toBe(true)
   expect(store.toggleSource('JavBus', false).saved).toBe(true)
   const resetResult = store.resetAllOrders()
@@ -94,7 +89,6 @@ it('四分类独立排序、关闭记忆槽位插回、平滑动态调序不中�
   expect(store.permission.preferences.nfo).toBe(false)
   expect(store.permission.preferences.sites.map(site => site.name)).not.toContain('JavBus')
 
-  /** 持久化后重启校验 */
   const next = restart()
   expect(next.isDefaultOrder).toBe(true)
   expect(next.permission.preferences.nfo).toBe(false)
@@ -108,12 +102,10 @@ it('旧版总开关（无版本号 v0）不限制 NFO，自动迁移到四分类
   const db = store.available.find(site => site.name === 'JavDB')!
   const bus = store.available.find(site => site.name === 'JavBus')!
 
-  // 空列表：尊重用户全关在线源，不复活
   localStorage.setItem(key, JSON.stringify({ policy, preferences: { nfo: false, online: false, sites: [] } }))
   window.dispatchEvent(new StorageEvent('storage', { key }))
   expect(store.permission.preferences).toMatchObject({ nfo: true, online: false, sites: [] })
 
-  // v0 仅保存了 JavDB（关闭了 JavBus）：保留 JavBus 关闭，补开 6 个新增免 Key 源
   localStorage.setItem(key, JSON.stringify({ policy, preferences: { nfo: false, online: true, sites: [db] } }))
   const migratedV0 = restart()
   expect(migratedV0.permission.preferences.nfo).toBe(true)
@@ -123,7 +115,6 @@ it('旧版总开关（无版本号 v0）不限制 NFO，自动迁移到四分类
     expect.arrayContaining(['Douban', 'JustWatch', 'Cinemeta', 'IMDb', 'TVmaze', 'Bangumi', 'AniList']),
   )
 
-  // v1 历史默认 JavBus -> JavDB（含旧版 2 项 images 白名单）-> 3 个关闭项：直接切到新版四分类默认顺序且保留 JavDB 授权
   localStorage.setItem(key, JSON.stringify({
     policy,
     orderVersion: 1,

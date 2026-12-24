@@ -1,10 +1,3 @@
-/**
- * @115master/media-library
- *
- * 存储无关、来源无关、宿主无关的独立影库编排引擎。
- * 内置 MemoryMediaLibraryStore，另通过 ./idb 与 ./sqlite 子路径提供持久化存储适配器。
- */
-
 export { createMediaLibraryEngine } from './engine.ts'
 export { createMemoryMediaLibraryStore, MemoryMediaLibraryStore } from './memoryStore.ts'
 export {

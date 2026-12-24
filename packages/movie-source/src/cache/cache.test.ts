@@ -144,7 +144,6 @@ describe('@115master/movie-source/cache', () => {
     ])
     expect(first?.movie.title).toBe('示例影片')
     expect(second?.movie.title).toBe('示例影片')
-    // 并发合并只执行一次 search + detail 两次请求
     expect(dbTransport).toHaveBeenCalledTimes(2)
   })
 
@@ -154,7 +153,6 @@ describe('@115master/movie-source/cache', () => {
     const lookupHelper = createCachedMovieLookup({ cache, ttlMs: 60_000, negativeTtlMs: 5_000 })
     const signal = new AbortController().signal
 
-    /** StashDB (by code & negative cache on empty match) */
     const stashTransport = vi.fn()
       .mockResolvedValueOnce(Response.json({ data: { queryScenes: { scenes: [] }, byTitle: { scenes: [] } } }))
       .mockResolvedValueOnce(Response.json({
@@ -170,14 +168,12 @@ describe('@115master/movie-source/cache', () => {
       }))
     const stash = lookupHelper.wrap(createStashDBClient({ endpoint: 'https://stashdb.org/graphql', apiKey: 'key' }, stashTransport))
     expect(await stash.findMovieByCode('ABC-123', signal)).toBeUndefined()
-    // 命中短负缓存不再请求网络
     expect(await stash.findMovieByCode('ABC-123', signal)).toBeUndefined()
     expect(stashTransport).toHaveBeenCalledTimes(1)
     expect((await stash.findMovieByOshash('0123456789abcdef', signal))?.movie.title).toBe('指纹片')
     expect((await stash.findMovieByOshash('0123456789abcdef', signal))?.movie.title).toBe('指纹片')
     expect(stashTransport).toHaveBeenCalledTimes(2)
 
-    /** ThePornDB */
     const tpTransport = vi.fn().mockResolvedValueOnce(Response.json({
       data: [{ id: 'tp1', code: 'ABC-123', sku: 'ABC-123', title: 'TP 片', duration: 120 }],
     }))
@@ -186,7 +182,6 @@ describe('@115master/movie-source/cache', () => {
     expect((await tp.findMovieByCode('ABC-123', signal, 120))?.movie.title).toBe('TP 片')
     expect(tpTransport).toHaveBeenCalledOnce()
 
-    /** TMDB */
     const tmdbTransport = vi.fn().mockResolvedValueOnce(Response.json({
       id: 550,
       title: '搏击俱乐部',
@@ -197,7 +192,6 @@ describe('@115master/movie-source/cache', () => {
     expect((await tmdb.findMovie({ id: 550 }, signal))?.movie.title).toBe('搏击俱乐部')
     expect(tmdbTransport).toHaveBeenCalledOnce()
 
-    // 负缓存过期后重新查询
     clock += 6_000
     stashTransport.mockResolvedValueOnce(Response.json({ data: { queryScenes: { scenes: [] }, byTitle: { scenes: [] } } }))
     expect(await stash.findMovieByCode('ABC-123', signal)).toBeUndefined()
@@ -214,17 +208,14 @@ describe('@115master/movie-source/cache', () => {
     const bus = withMovieCache(createJavBusClient({ transport: busTransport }), { cache, negativeTtlMs: 60_000 })
     const signal = new AbortController().signal
 
-    // 404 -> 负缓存返回 undefined，第二次不请求
     expect(await bus.lookup({ code: 'MISS-1' }, { signal })).toBeUndefined()
     expect(await bus.lookup({ code: 'MISS-1' }, { signal })).toBeUndefined()
     expect(busTransport).toHaveBeenCalledTimes(1)
 
-    // 500 -> 不缓存并抛出异常；再次请求命中真实结果
     await expect(bus.lookup({ code: 'TST-123' }, { signal })).rejects.toThrow(ScraperError)
     expect((await bus.lookup({ code: 'TST-123' }, { signal }))?.movie.title).toBe('示例影片')
     expect(busTransport).toHaveBeenCalledTimes(3)
 
-    /** lookupWithCacheFallback 先读缓存命中 */
     const emptyLookup = vi.fn<() => Promise<MovieSourceResult | undefined>>().mockResolvedValue(undefined)
     const emptyProvider = withMovieCache({
       id: 'JavDB' as const,
@@ -247,7 +238,6 @@ describe('@115master/movie-source/cache', () => {
     expect(transport).toHaveBeenCalledOnce()
 
     controller.abort()
-    // 撤权后内存缓存立即可见为空，后续写入被忽略
     await bus.lookup({ code: 'TST-123' }, { signal: new AbortController().signal, strict: true })
     expect(transport).toHaveBeenCalledTimes(2)
   })

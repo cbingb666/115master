@@ -54,7 +54,6 @@ try {
     assert.match(file, /^(?:segment-0[0-2]|liquid-spectrum-360p-0)\.mpegts$/)
     let body = await readFile(new URL(file, single ? assets : fixtures))
     if (kind === 'prefetch') {
-      /** 填充 TS 空包，让 4 秒帧落在第一块末尾，解码完成时第二块还在预读。 */
       const packet = Buffer.alloc(188, 0xFF)
       packet.set([0x47, 0x1F, 0xFF, 0x10])
       body = Buffer.concat([Buffer.alloc(188 * 475, packet), body])

@@ -124,7 +124,6 @@ describe('javDB provider', () => {
       && error.retryAt === Date.now() + 45_000
     ))
 
-    // 过短 Retry-After (5s) 夹紧至 JavDB minClamp (15s)
     await expect(db.getInfoByAvNumber('TST-123')).rejects.toSatisfy((error: unknown) => (
       isScraperError(error, 'rate_limited')
       && error.httpStatus === 429

@@ -30,7 +30,6 @@ function isHttpForbidden(error: unknown) {
   return !!error && typeof error === 'object' && 'status' in error && error.status === 403
 }
 
-/** 资料查询在 meta 中返回退避时间，图片与视频读取则直接抛出错误。 */
 function retryDeadline(value: unknown) {
   if (value && typeof value === 'object' && 'retryAt' in value && typeof value.retryAt === 'number')
     return value.retryAt
@@ -123,7 +122,6 @@ export class PreviewRow<Meta> {
       this.targets = undefined
     }
     this.source = { ...this.source, stills: this.source.stills.filter(image => image.id !== id) }
-    // 已拿到影片元数据时绝不清空整行 source 触发整行重刮，仅跳过坏图
     if (!this.items.length && !this.source.stills.length && !this.source.meta)
       this.source = undefined
     if (this.status === 'done')
@@ -198,7 +196,6 @@ export class PreviewRow<Meta> {
         }
         catch (error) {
           signal.throwIfAborted()
-          // 进入视口后仍可加载剧照，只有需要补帧时才报告取流失败。
           this.firstError = { error }
         }
       }
@@ -225,14 +222,12 @@ export class PreviewRow<Meta> {
       this.source = { ...result, stills }
       if (this.source.status)
         this.retryAt ??= retryDeadline(this.source.meta)
-      // P0 渐进渲染：拿到元数据后立即退出当前 Turn 刷新 UI（标题/评分/简介先出屏），再加载主海报与 P1 剧照
       if (this.source.meta)
         return
     }
     const { poster, stills, status } = this.source
     if (status)
       this.retryAt ??= retryDeadline(this.source.meta)
-    // 刮削获取正式主海报时优先拉取并替换 115 默认视频截图（无海报或加载失败时由 GalleryRow 兜底展示 file.u）
     if (!this.imageFailure && poster && !this.poster && !this.bad.has(poster.id)) {
       const loaded = await this.load(poster, ctx)
       signal.throwIfAborted()
@@ -249,7 +244,6 @@ export class PreviewRow<Meta> {
       }
       return
     }
-    /** P1 演员头像并行拉取（最多 3 并发），单张失败仅跳过该图 */
     const pendingPortraits = (this.source.portraits ?? [])
       .filter(image => !this.portraits.has(image.id) && !this.bad.has(image.id))
       .slice(0, P1_PORTRAIT_CONCURRENCY)
@@ -275,7 +269,6 @@ export class PreviewRow<Meta> {
       signal.throwIfAborted()
       return
     }
-    /** P1 剧照加载：首图单张快速出屏，后续最多 3 张并发拉取；单张坏图或 403 仅跳过该图，绝不清空元数据重刮 */
     const loadedStillCount = this.items.filter(item => item.time === undefined).length
     const neededStills = Math.max(0, 5 - loadedStillCount)
     const remainingStills = stills.filter(still => !this.items.some(item => item.id === still.id) && !this.bad.has(still.id))
@@ -326,7 +319,6 @@ export class PreviewRow<Meta> {
       }
       else if (dropped.size) {
         this.source = { ...this.source, stills: stills.filter(item => !dropped.has(item)) }
-        // 仅在无任何元数据时才允许回退重查，绝不清空已确认元数据
         if (!this.items.length && !this.source.stills.length && !this.source.meta)
           this.source = undefined
       }

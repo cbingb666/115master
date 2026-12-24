@@ -266,7 +266,6 @@ export class MemoryMediaLibraryStore implements MediaLibraryStore {
     let markedOrphans = 0
     let purgedRecords = 0
 
-    // 阶段 1：清理超过宽限期的 missing bindings 及其失效 manual_overrides
     for (const [uid, binding] of [...this.bindings.entries()]) {
       if (
         binding.presence === 'missing'
@@ -280,7 +279,6 @@ export class MemoryMediaLibraryStore implements MediaLibraryStore {
       }
     }
 
-    /** 阶段 2：两阶段孤儿 records GC */
     const referenced = collectReferencedMediaKeys(this.bindings.values(), this.overrides.values())
     for (const [mediaKey, record] of [...this.records.entries()]) {
       if (referenced.has(mediaKey)) {

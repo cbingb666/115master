@@ -107,7 +107,6 @@ function createFakeIdbEnv(options?: { deferOpen?: boolean }) {
     return value[keyPath]
   }
 
-  /** 与真实 IndexedDB 一致：复合键缺组件或含非法类型（如 boolean）时，该记录不进入索引 */
   function indexKeyFor(value: Record<string, unknown>, keyPath: string | string[]): unknown {
     const raw = extractKey(value, keyPath)
     if (Array.isArray(keyPath)) {
@@ -419,7 +418,6 @@ function createFakeIdbEnv(options?: { deferOpen?: boolean }) {
                     unique: Boolean(idxOptions?.unique),
                   })
                 },
-                /** 升级事务内模拟可批量读取/回写；onsuccess 赋值即同步触发，等价于真实 IDB 在事务完成前执行请求 */
                 getAll: (range?: FakeRange, limit?: number) => {
                   const rows = [...storeData.records.values()]
                     .filter(entry => isInRange(entry.key, range))
@@ -592,7 +590,6 @@ function defineStoreContractSuite(
         expect((await store.listBindingsByMediaKey(rec.mediaKey)).map(x => x.fileUid)).toEqual([b1.fileUid, b2.fileUid])
         expect((await store.findRecordByDedupeKey('movie:duneparttwo:2024'))?.title).toBe('沙丘2')
 
-        /** Manual override + migration + replay idempotency */
         const movedUid = createFileUid(srcA, 'f2-moved')
         await store.upsertOverride(b2.fileUid, srcA, {
           mode: 'pinned_media',
@@ -602,17 +599,14 @@ function defineStoreContractSuite(
         expect(await store.migrateOverrideUid(b2.fileUid, movedUid, srcA)).toBe(true)
         expect(await store.getOverride(b2.fileUid)).toBeUndefined()
         expect(await store.getOverride(movedUid)).toMatchObject({ mode: 'pinned_media', mediaKey: rec.mediaKey })
-        // Idempotent replay
         expect(await store.migrateOverrideUid(b2.fileUid, movedUid, srcA)).toBe(false)
         expect(await store.getOverride(movedUid)).toMatchObject({ mode: 'pinned_media', mediaKey: rec.mediaKey })
 
-        // Cursor & Settings
         await store.saveCursor({ sourceId: srcA, storeIncarnation: 'inc-1', lastSeq: 42, updatedAtMs: 5_000 })
         expect(await store.getCursor(srcA)).toMatchObject({ sourceId: srcA, storeIncarnation: 'inc-1', lastSeq: 42 })
         await store.saveSettings({ key: 'config', enabled: true, backgroundPaused: false, policyVersion: 2, updatedAtMs: 5_000 })
         expect(await store.getSettings()).toMatchObject({ enabled: true, policyVersion: 2 })
 
-        /** Paginated audit & filters */
         const page1 = await store.queryAudit({ offset: 0, limit: 2 })
         expect(page1.total).toBe(3)
         expect(page1.rows).toHaveLength(2)
@@ -668,24 +662,20 @@ function defineStoreContractSuite(
         })
 
         const DAY = 24 * 60 * 60 * 1000
-        /** Before 7-day missing grace: nothing purged */
         const gcEarly = await store.gcMissingAndOrphans(1_000 + 6 * DAY, 7 * DAY, DAY)
         expect(gcEarly).toEqual({ purgedBindings: 0, purgedOverrides: 0, markedOrphans: 0, purgedRecords: 0 })
 
-        /** Past 7-day missing grace: purges missing binding + its override, and phase-1 marks orphan record */
         const gcMark = await store.gcMissingAndOrphans(1_000 + 7 * DAY, 7 * DAY, DAY)
         expect(gcMark).toEqual({ purgedBindings: 1, purgedOverrides: 1, markedOrphans: 1, purgedRecords: 0 })
         expect(await store.getBinding(bMissing.fileUid)).toBeUndefined()
         expect(await store.getOverride(bMissing.fileUid)).toBeUndefined()
         expect((await store.getRecord(recOrphan.mediaKey))?.unreferencedSinceMs).toBe(1_000 + 7 * DAY)
 
-        /** Past 24-hour orphan grace: phase-2 physically deletes orphan record */
         const gcPurge = await store.gcMissingAndOrphans(1_000 + 8 * DAY, 7 * DAY, DAY)
         expect(gcPurge).toEqual({ purgedBindings: 0, purgedOverrides: 0, markedOrphans: 0, purgedRecords: 1 })
         expect(await store.getRecord(recOrphan.mediaKey)).toBeUndefined()
         expect(await store.getRecord(recKept.mediaKey)).toBeDefined()
 
-        /** Add another unpinned record & cursor, then resetDerivedState({ keepManualOverrides: true }) */
         const recExtra = makeRecord('tmdb:movie:300', '未锁定影片')
         const bExtra = makeBinding(src, 'e1', 'Extra.2024.mkv', { status: 'matched', mediaKey: recExtra.mediaKey })
         await store.commitMatch(recExtra, [bExtra])
@@ -698,7 +688,6 @@ function defineStoreContractSuite(
         expect(await store.getRecord(recKept.mediaKey)).toBeDefined()
         expect(await store.getRecord(recExtra.mediaKey)).toBeUndefined()
 
-        // Full reset clears overrides & records too
         await store.resetDerivedState({ keepManualOverrides: false })
         expect(await store.listAllOverrides()).toHaveLength(0)
         expect(await store.listAllRecords()).toHaveLength(0)
@@ -775,7 +764,6 @@ function defineStoreContractSuite(
           scrapedAtMs: 3_000,
           updatedAtMs: 3_000,
         })
-        /** 旧绑定缺 scrapedAtMs：排序需回退 updatedAtMs，且不能因二级索引缺项被漏掉 */
         const bNoTime = makeBinding(srcA, 'a3', 'NoTime.2022.mkv', {
           status: 'matched',
           mediaKey: recNoTime.mediaKey,
@@ -965,7 +953,6 @@ function defineStoreContractSuite(
         expect(await store.getCounts(src)).toMatchObject({ failed: 4, pendingRetry: 1, retrying: 2 })
         expect(await store.getCounts(other)).toMatchObject({ failed: 1, pendingRetry: 0, retrying: 1 })
 
-        /** 冷却项成功匹配后自动重试计数归零，不残留 */
         await store.upsertBindings([{
           ...cooldown,
           status: 'matched',
@@ -975,7 +962,6 @@ function defineStoreContractSuite(
         }])
         expect(await store.getCounts(src)).toMatchObject({ matched: 1, failed: 3, pendingRetry: 1, retrying: 1 })
 
-        /** 退避耗尽清空 retryNotBeforeMs 后不再显示等待自动重试 */
         await store.upsertBindings([{ ...failedRetry, retryCount: 2, retryNotBeforeMs: undefined }])
         expect(await store.getCounts(src)).toMatchObject({ failed: 3, pendingRetry: 1, retrying: 0 })
 
@@ -1136,7 +1122,6 @@ describe('idbMediaLibraryStore specific invariants', () => {
     const pendingRead = store.getBinding(uid as FileUid)
     store.close()
 
-    // Flush the deferred IDB open callback after close()
     for (const finish of env.stats.pendingOpens)
       finish()
 

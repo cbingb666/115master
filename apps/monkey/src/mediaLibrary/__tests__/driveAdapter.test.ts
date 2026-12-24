@@ -21,7 +21,6 @@ describe('drive115 adapter rate-limit classification, pacing & ancestor dedupe',
     expect(classified429.retryable).toBe(true)
     expect(classified429.retryAfterMs).toBe(12_000)
 
-    /** 过短 retryAfterMs (500ms) 夹紧至声明的 minClamp (5s)；过长 (1h) 夹紧至 maxClamp (5m) */
     const short429 = classifyDrive115Error(new Core.Drive115Error(
       '限流',
       Core.Drive115ErrorCode.RateLimited,
@@ -37,7 +36,6 @@ describe('drive115 adapter rate-limit classification, pacing & ancestor dedupe',
     expect(long405.rateLimited).toBe(true)
     expect(long405.retryAfterMs).toBe(5 * 60_000)
 
-    /** 911 人机验证必须不可重试，防止继续撞风控 */
     const captcha911 = classifyDrive115Error(new Core.Drive115Error(
       '请通过人机验证',
       Core.Drive115ErrorCode.CaptchaRequired,
@@ -63,7 +61,6 @@ describe('drive115 adapter rate-limit classification, pacing & ancestor dedupe',
     })).rejects.toMatchObject({ captchaRequired: true, retryable: false })
     expect(getFiles).toHaveBeenCalledTimes(1)
 
-    /** 验证全量翻页页间节流（默认 200ms） */
     const timestamps: number[] = []
     getFiles.mockReset().mockImplementation(async ({ offset }: { offset: number }) => {
       timestamps.push(Date.now())

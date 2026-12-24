@@ -184,12 +184,10 @@ export const MediaLibraryAuditView = defineComponent({
         try {
           const next = await mediaLibrary.queryAudit({
             status: tab,
-            // 只列出仍在库中的绑定，与 counts 的状态字段口径一致
             presence: 'present',
             offset: 0,
             limit: 200,
           })
-          /** 仅应用当前筛选/账号下的响应，旧筛选或旧账号的晚到结果不覆盖新状态 */
           if (!unmounted && seq === refreshSeq && activeTab.value === tab && mediaLibrary.snapshot.uid === uid)
             result.value = next
         }
@@ -218,7 +216,6 @@ export const MediaLibraryAuditView = defineComponent({
       return refreshInFlight
     }
 
-    /** 连续刮削完成会密集推送 recordRevision：合并为节流刷新，避免每条记录全量查询与并发覆盖 */
     function scheduleRevisionRefresh() {
       if (refreshTimer !== undefined)
         return
@@ -229,7 +226,6 @@ export const MediaLibraryAuditView = defineComponent({
     }
 
     watch(activeTab, () => {
-      // 切换筛选先清空旧行并补刷；在途旧请求的结果由 runRefresh 的筛选校验丢弃
       result.value = { ...result.value, rows: [], total: 0 }
       void refresh()
     }, { immediate: true })

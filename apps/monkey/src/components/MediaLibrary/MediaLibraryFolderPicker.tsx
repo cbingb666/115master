@@ -123,7 +123,6 @@ export const MediaLibraryFolderPicker = defineComponent({
         path,
         ancestorIds: [...currentAncestorIds.value],
       }
-      /** 选父自动归并已选子项 */
       const merged = props.draft.filter(existing => !isDescendantOf(existing, nextItem))
       props.onUpdateDraft([...merged, nextItem])
     }

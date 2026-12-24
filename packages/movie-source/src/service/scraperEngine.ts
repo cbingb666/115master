@@ -189,7 +189,6 @@ function buildDedupeQueryKey(
   if (!title && !altTitle && !explicitIds && !tmdbPart)
     return undefined
 
-  // 剧集/动画按剧名+年份+季维度合并并发，避免同剧多集重复外发在线请求
   return `v${policyVersion}|${category}|${sourcesPart}|${title}|${altTitle}|${parsed.year ?? ''}|${parsed.season ?? ''}|${explicitIds}|${tmdbPart}`
 }
 
@@ -225,7 +224,6 @@ function formatScrapeFailureReason(
   return '查询未能完成'
 }
 
-/** 全源冷却跳过时不得把熔断器里陈旧的上一次超时复用为当前“超时 5s”失败原因。 */
 function formatCooldownFailureReason(sourceId: MovieSourceId | undefined, error: unknown): string {
   if (isScraperError(error) && (error.code === 'challenge' || error.code === 'rate_limited'))
     return formatScrapeFailureReason(sourceId, error)
@@ -241,10 +239,6 @@ function resolveEffectiveCategory(identity: MediaIdentity): ScrapableMediaCatego
   return undefined
 }
 
-/**
- * 纯中文标题且无拉丁文副标题： Douban/Bangumi 是核心命中源，
- * 不能被队列溢出估算或让行回退永久跳过（成功路径仍不重复外发请求）。
- */
 function isPureChineseQuery(identity: MediaIdentity): boolean {
   const { title, altTitle } = identity.parsed
   const primary = title ?? altTitle ?? ''
@@ -273,7 +267,6 @@ function buildMediaQuery(category: ScrapableMediaCategory, identity: MediaIdenti
   }
 }
 
-/** 调用方只提供父目录上下文时，按同一文件名补算年份/季号/标题，保留原始身份中的番号与覆盖字段。 */
 function resolveContextualIdentity(input: ScrapeInput): MediaIdentity {
   const parentDirs = input.parentDirNames?.filter(dir => dir.trim()) ?? []
   if (!parentDirs.length)
@@ -820,7 +813,6 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
           inFlight.delete(dedupeKey)
       }),
     }
-    // 防止所有调用方提前取消时底层 shared promise 产生 unhandledRejection
     void entry.promise.catch(() => {})
     inFlight.set(dedupeKey, entry)
 
