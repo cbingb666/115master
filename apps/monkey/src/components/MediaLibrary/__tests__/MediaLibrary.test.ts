@@ -650,6 +650,66 @@ describe('mediaLibrary UI components', () => {
     await vi.waitFor(() => expect(retryBtn.disabled).toBe(false))
   })
 
+  it('resets the scope draft to the preserved folder scope after clearing', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    const folderScope = { mode: 'folders' as const, folders: [{ cid: '10', name: '电影' }] }
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      scope: folderScope,
+      counts: { totalFiles: 2, presentFiles: 2, missingFiles: 0, matched: 2, unmatched: 0, failed: 0, pending: 0, processed: 2, pendingRetry: 0 },
+      lastSyncAt: Date.now(),
+    })
+    store.openPanel('scope')
+    await nextTick()
+    host.querySelector<HTMLInputElement>('[data-ml-scope-choice] input[value="all"]')!.click()
+    await nextTick()
+    mockState.clearLibraryData.mockImplementationOnce(async () => {
+      store.snapshot = makeSnapshot({
+        enabled: false,
+        scope: folderScope,
+        counts: { totalFiles: 0, presentFiles: 0, missingFiles: 0, matched: 0, unmatched: 0, failed: 0, pending: 0, processed: 0, pendingRetry: 0 },
+      })
+    })
+    host.querySelector<HTMLButtonElement>('[data-ml-clear-btn]')!.click()
+    await vi.waitFor(() => expect(store.panelView).toBe('home'))
+    await nextTick()
+    expect(host.querySelector('[data-ml-view="first"]')).toBeTruthy()
+    host.querySelector<HTMLButtonElement>('[data-ml-enable-btn]')!.click()
+    await nextTick()
+    expect(mockState.enable).toHaveBeenCalledWith(folderScope)
+  })
+
+  it('syncs the scope draft back to preserved folders when a remote clear disables the library', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    const folderScope = { mode: 'folders' as const, folders: [{ cid: '10', name: '电影' }] }
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      scope: folderScope,
+      counts: { totalFiles: 2, presentFiles: 2, missingFiles: 0, matched: 2, unmatched: 0, failed: 0, pending: 0, processed: 2, pendingRetry: 0 },
+      lastSyncAt: Date.now(),
+    })
+    store.openPanel('scope')
+    await nextTick()
+    host.querySelector<HTMLInputElement>('[data-ml-scope-choice] input[value="all"]')!.click()
+    await nextTick()
+    expect(host.querySelector<HTMLInputElement>('[data-ml-scope-choice] input[value="all"]')!.checked).toBe(true)
+
+    store.snapshot = makeSnapshot({
+      enabled: false,
+      scope: folderScope,
+      counts: { totalFiles: 0, presentFiles: 0, missingFiles: 0, matched: 0, unmatched: 0, failed: 0, pending: 0, processed: 0, pendingRetry: 0 },
+    })
+    await nextTick()
+    expect(host.querySelector<HTMLInputElement>('[data-ml-scope-choice] input[value="folders"]')!.checked).toBe(true)
+    expect(host.querySelector('[data-ml-pick-folders]')?.textContent).toContain('电影')
+  })
+
   it('ignores repeated clear clicks while clearing is pending', async () => {
     const { useMediaLibraryStore } = await import('@/mediaLibrary')
     await mountBoth()

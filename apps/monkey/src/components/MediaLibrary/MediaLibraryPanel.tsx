@@ -83,9 +83,9 @@ export const MediaLibraryPanel = defineComponent({
       },
     )
 
-    /** 真实范围（如初始化读取或跨标签页更新）落地后同步草稿，避免旧草稿覆盖新范围 */
+    /** 真实范围（如初始化读取、跨标签页更新或清空保留范围）落地后同步草稿，避免旧草稿覆盖新范围 */
     watch(
-      () => mediaLibrary.snapshot.scope,
+      [() => mediaLibrary.snapshot.enabled, () => mediaLibrary.snapshot.scope],
       () => {
         if (!mediaLibrary.panelOpen || mediaLibrary.panelView === 'pick')
           return
@@ -280,6 +280,8 @@ export const MediaLibraryPanel = defineComponent({
       submitting.value = true
       try {
         await mediaLibrary.clearLibraryData()
+        /** 清空保留已选范围；丢弃未应用的草稿，重新开启必须沿用快照中的真实范围 */
+        syncDraftFromSnapshot()
         mediaLibrary.setPanelView('home')
       }
       finally {

@@ -621,6 +621,45 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     }
   })
 
+  it('preserves stored folder scope when another tab broadcasts cleared', async () => {
+    const { FakeBroadcastChannel } = installFakeBroadcastChannel()
+    try {
+      const { useMediaLibraryStore } = await import('../store')
+      const store = useMediaLibraryStore()
+      await store.whenReady()
+      const scope = { mode: 'folders' as const, folders: [{ cid: '100', name: '电影' }] }
+      await store.updateScope(scope)
+      await store.enable()
+      await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+      expect(store.snapshot.totalKnown).toBe(true)
+
+      const libraryStore = testCtx.libraryStores.get('115master_media_library_1001')!
+      const settings = await libraryStore.getSettings()
+      if (settings)
+        await libraryStore.saveSettings({ ...settings, enabled: false })
+      await libraryStore.resetDerivedState({ keepManualOverrides: false })
+      const remote = new FakeBroadcastChannel('115master-media-library-1001')
+      vi.useFakeTimers()
+      try {
+        remote.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'cleared' })
+        await vi.advanceTimersByTimeAsync(140)
+        for (let i = 0; i < 40; i += 1)
+          await Promise.resolve()
+
+        expect(store.snapshot.counts.totalFiles).toBe(0)
+        expect(store.snapshot.totalKnown).toBe(false)
+        expect(store.snapshot.scope).toEqual(scope)
+        expect(JSON.parse(localStorage.getItem('115Master_media_library_scope_1001') ?? 'null')).toEqual(scope)
+      }
+      finally {
+        vi.useRealTimers()
+      }
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('resolves pending whenReady callers and closes the panel when the account logs out during init', async () => {
     let releaseSettings!: () => void
     testCtx.state.settingsGate = new Promise<void>((resolve) => {
@@ -776,6 +815,41 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it('preserves selected folder scope across clear and re-enables only that folder', async () => {
+    testCtx.mockDriveFiles.clear()
+    testCtx.mockDriveFiles.set('1001:0', [makeFileItem('root-1', '根目录影片.2024.mkv', '0')])
+    testCtx.mockDriveFiles.set('1001:100', [
+      makeFileItem('200', '星际穿越.2014.4K.mkv', '100'),
+      makeFileItem('201', '沙丘2.2024.1080P.mkv', '100'),
+    ])
+    const { drive115 } = await import('@/utils/drive115Instance')
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    const scope = { mode: 'folders' as const, folders: [{ cid: '100', name: '电影' }] }
+    await store.updateScope(scope)
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+    expect(store.snapshot.counts.totalFiles).toBe(2)
+
+    await store.clearLibraryData()
+    expect(store.snapshot.enabled).toBe(false)
+    expect(store.snapshot.totalKnown).toBe(false)
+    expect(store.snapshot.counts.totalFiles).toBe(0)
+    expect(store.snapshot.scope).toEqual(scope)
+    expect(JSON.parse(localStorage.getItem('115Master_media_library_scope_1001') ?? 'null')).toEqual(scope)
+
+    const getFilesSpy = vi.mocked(drive115.file.getFiles)
+    getFilesSpy.mockClear()
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+    expect(store.snapshot.counts.totalFiles).toBe(2)
+    expect(store.snapshot.scope).toEqual(scope)
+    const requestedCids = getFilesSpy.mock.calls.map(([params]) => params.cid ?? '0')
+    expect(requestedCids).toContain('100')
+    expect(requestedCids).not.toContain('0')
   })
 
   it('broadcasts enabled state before the initial index sync settles', async () => {

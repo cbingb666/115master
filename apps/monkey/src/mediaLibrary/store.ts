@@ -117,17 +117,6 @@ function writeStoredScope(uid: string, scope: LibraryScope): void {
   }
 }
 
-function removeStoredScope(uid: string): void {
-  if (!uid || typeof localStorage === 'undefined')
-    return
-  try {
-    localStorage.removeItem(`${SCOPE_STORAGE_PREFIX}${uid}`)
-  }
-  catch {
-    // Ignore
-  }
-}
-
 function createEmptySnapshot(uid = ''): HostMediaLibrarySnapshot {
   return {
     uid,
@@ -926,7 +915,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
 
   /**
    * 清空影库数据：仅清空 `115master_media_library_${uid}` 中的派生状态与手工记录，
-   * 严禁清空独立文件索引库 `115master_file_index_${uid}`。
+   * 保留已选扫描目录范围，严禁清空独立文件索引库 `115master_file_index_${uid}`。
    */
   async function clearLibraryData() {
     if (!runtime)
@@ -940,8 +929,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     await active.libraryEngine.resetDerivedState({ keepManualOverrides: false, resync: false })
     if (runtime !== active)
       return
-    active.scope = { mode: 'all', folders: [] }
-    removeStoredScope(active.uid)
+    /** 只清派生数据，不重置已选扫描目录：重新启用时继续按原目录范围同步，避免意外全盘扫描 */
     writeStoredEnabledHint(active.uid, false)
     active.indexPhase = 'idle'
     active.totalKnown = false
