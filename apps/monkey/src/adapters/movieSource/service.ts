@@ -90,7 +90,6 @@ export const hostDoubanFallbackCooldown = createDoubanFallbackCooldownState()
 
 const hostChallengeGuard = createOriginChallengeGuard(hostOriginVerification, 15 * 60_000)
 
-/** 用户切换 JavDB / JavBus 主站地址时，清除旧域名的熔断冷却与最小发包间隔，避免新站点被旧域名阻塞。 */
 userSettings.watch('javOrigins', (next, prev) => {
   if (!prev || next.JavDB !== prev.JavDB) {
     hostCircuitBreaker.reset('JavDB')
@@ -112,7 +111,6 @@ export function resetHostResilienceState(): void {
   hostOriginVerification.pending.clear()
 }
 
-/** 同一登录会话内的官方旧列表预览共享一次账号核验。 */
 const sessionAccountUid = computed(() => readUid(historySessionSignal.value).catch(() => undefined))
 
 async function readAccountSourceOrder(): Promise<MovieSourceId[]> {
@@ -186,11 +184,6 @@ const hostTransports = {
   bounded: gmBoundedTransport,
 } as const
 
-/**
- * 经由 `@/adapters/movieSource/clients` 路由单文件 / 旧列表 / 连接测试 / 影库客户端创建，
- * 保证 `vite.mock.config.ts` 的 mock alias 与现有测试替身继续无缝生效，
- * 并强制对 JavBus 注入全局唯一 `hostChallengeGuard`（覆盖 `createMovieScraperService` 内部私有 guard）。
- */
 const hostClientFactory: MovieSourceClientFactory = <Id extends MovieSourceId>(
   sourceId: Id,
   config: MovieSourceClientConfigMap[Id],

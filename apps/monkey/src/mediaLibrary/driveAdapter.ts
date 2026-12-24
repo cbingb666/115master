@@ -357,7 +357,6 @@ export function createDrive115FileSource(
 
   let lastPageRequestAt = 0
   let currentPageIntervalMs = basePageIntervalMs
-  /** 串行化并发作用域/页面共享的请求节拍，避免并发请求同时读到旧 lastPageRequestAt 后一齐发出 */
   let paceQueue: Promise<void> = Promise.resolve()
 
   async function pacePageRequest(signal: AbortSignal): Promise<void> {
@@ -571,7 +570,6 @@ export function createDrive115FileSource(
       catch (error) {
         if (req.signal.aborted)
           throw error
-        // 侧车 .nfo 递归搜索为增强能力，失败不阻断视频主索引
         return { items: [] }
       }
     }

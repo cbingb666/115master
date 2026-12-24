@@ -142,7 +142,6 @@ describe('配置归一化与可用来源计算', () => {
     expect(normalized.order.slice(0, 3)).toEqual(['TMDB', 'JavDB', 'JavBus'])
     expect(normalized.preferences.nfo).toBe(true)
     expect(normalized.preferences.online).toBe(true)
-    // http:// 的 JavBus 被排除，仅保留 HTTPS 的 TMDB 与 JavDB
     expect(normalized.preferences.sources.map(item => item.id)).toEqual(['TMDB', 'JavDB'])
   })
 })
@@ -337,7 +336,6 @@ describe('createMovieScraperService 统一服务门面', () => {
       ['JavDB', false],
       ['JavBus', false],
     ])
-    // 有编号时默认不选排首位的 StashDB（避免外发指纹），应选 TMDB；TMDB 失败后回退到首个 eager 源 JavDB
     expect(plan.selectPrimarySource({})).toBe('TMDB')
     expect(selectPrimaryMovieSource({
       sources: [
@@ -363,7 +361,6 @@ describe('createMovieScraperService 统一服务门面', () => {
     expect(stashByOshash).toHaveBeenCalledWith('0000000000001234', expect.any(AbortSignal))
     expect(stashResult?.movie.title).toBe('指纹命中')
 
-    /** 预热超过 1s 窗口后不阻塞且晚到信号不再触发指纹计算 */
     const slowCompute = vi.fn(async () => '1111111111111111')
     const oshashCtrl = createFileOshashController({ fileKey: 'file-2', size: 200000 }, { compute: slowCompute })
     let resolveReady!: () => void
@@ -527,19 +524,16 @@ describe('createMovieScraperService 统一服务门面', () => {
     const item = { key: 'row-1', filename: 'ABC-123.mp4', duration: 120 }
     const ctx = { signal: new AbortController().signal }
 
-    /** JavBus 触发 302 冷却门闸并回退到 JavDB */
     const first = await session.resolve(item, ctx)
     expect(first.confirmed).toBe(true)
     expect(first.payload.result?.sources).toEqual(['JavDB'])
     expect(first.payload.stills).toHaveLength(1)
 
-    /** 同行重复调用直接复用缓存，不产生额外网络请求 */
     const countBefore = htmlCalls.length
     const second = await session.resolve(item, ctx)
     expect(second.payload.result?.movie.title).toBe('站点标题')
     expect(htmlCalls.length).toBe(countBefore)
 
-    /** 标记 JavDB 图为坏图后切源到 StashDB：首次 429 冷却，冷却期内 retry 不发请求，冷却后重试成功 */
     const bad = new Set([first.payload.stills[0]!.id])
     const rateLimited = await session.resolve(item, ctx, { bad })
     expect(rateLimited.confirmed).toBe(false)
@@ -556,7 +550,6 @@ describe('createMovieScraperService 统一服务门面', () => {
     expect(recovered.payload.result?.sources).toEqual(['StashDB'])
     expect(recovered.payload.stills[0]?.id).toBe('StashDB:https://stash.example.test/scene.jpg')
 
-    // 撤权信号触发后会话立即中止
     permissionController.abort()
     await expect(session.resolve(item, ctx)).rejects.toThrow()
   })
@@ -624,7 +617,6 @@ describe('createMovieScraperService 统一服务门面', () => {
       expect(await service.testConnection(id, {}, signal), id).toBe('connected')
     expect(anonymous).toHaveBeenCalledTimes(6)
 
-    /** 裸集文件名通过 parentDirNames 上溯提取剧名后，planSingleLookup 必须正常生成剧集候选源 */
     const bareEpPlan = service.planSingleLookup(
       { filename: '01.mkv', parentDirNames: ['第1季', '庆余年 (2019)'] },
       { enabledSources: ['Douban', 'JustWatch', 'TVmaze'] },

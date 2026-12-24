@@ -174,7 +174,6 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
       transports: { anonymous: transport, credential: transport, bounded: transport },
     })
 
-    /** AniList 自动跳过纯中文无副标题查询（0 网络请求） */
     const pureCjkAnime = await engine.scrapeOne({
       input: {
         identity: identifyMedia({ filename: '[ANi] 葬送的芙莉莲 - 01.mp4' }),
@@ -187,7 +186,6 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     expect(pureCjkAnime.status).toBe('unmatched')
     expect(calls).toEqual([])
 
-    /** Douban 首次遇 418 立即触发熔断并标记全源冷却 + retryAfterMs */
     const firstDouban = await engine.scrapeOne({
       input: {
         identity: identifyMedia({ filename: '星际穿越.2014.mkv' }),
@@ -207,7 +205,6 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     const health = engine.getSourceHealth().find(item => item.id === 'Douban')
     expect(health).toMatchObject({ id: 'Douban', state: 'open', health: 'cooldown' })
 
-    // 冷却期内再次请求 0ms 跳过不发网络请求，并返回剩余 retryAfterMs
     vi.advanceTimersByTime(60_000)
     const secondDouban = await engine.scrapeOne({
       input: {
@@ -272,7 +269,6 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
 
     expect(transport).toHaveBeenCalledOnce()
 
-    // 取消 A 不应中断 B 和 C 共用的在途请求
     abortA.abort(new DOMException('caller A aborted', 'AbortError'))
     await expect(reqA).rejects.toThrow()
 
@@ -345,7 +341,6 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     if (result6.status === 'matched')
       expect(result6.result.movie.title).toBe('风骚律师 第6季')
 
-    /** 同季不同集共享同一条缓存结果；跨季不共享 */
     const episode2 = await scrape('风骚律师.S05E02.2015.mkv')
     expect(episode2.status).toBe('matched')
     if (episode2.status === 'matched')
@@ -455,7 +450,6 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
       signal: new AbortController().signal,
     })
 
-    // Douban pacing.scope='http', backgroundMinIntervalMs=800：subject_suggest(0) -> detail(800) -> photos(1600)
     await vi.advanceTimersByTimeAsync(1_700)
     const first = await firstPromise
     expect(first.status).toBe('matched')
@@ -471,7 +465,6 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
       signal: new AbortController().signal,
     })
 
-    // 距离上一笔 HTTP 请求 (1600ms) 未满 800ms（当前 1700ms，还需 700ms）前不应发包
     await vi.advanceTimersByTimeAsync(699)
     expect(requestTimestamps).toHaveLength(3)
 
@@ -525,7 +518,6 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
       circuitBreaker,
     })
 
-    /** 1. 仅启豆瓣时，subject_suggest 未命中 + weixin 403 返回 unmatched，绝不熔断 Douban */
     const onlyDoubanPromise = engine.scrapeOne({
       input: { identity: identifyMedia({ filename: '冷门片.2024.mkv' }), fileName: '冷门片.2024.mkv' },
       policy: createPolicy({ enabledSources: ['Douban'] }),
@@ -538,7 +530,6 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     expect(weixinCalls).toBe(1)
     expect(circuitBreaker.getHealth('Douban').state).toBe('closed')
 
-    // 2. 紧随其后的下一条影片仍可正常命中豆瓣 subject_suggest 返回 200
     await vi.advanceTimersByTimeAsync(1_000)
     const nextMoviePromise = engine.scrapeOne({
       input: { identity: identifyMedia({ filename: '星际穿越.2014.mkv' }), fileName: '星际穿越.2014.mkv' },
@@ -555,7 +546,6 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     }
     expect(circuitBreaker.getHealth('Douban').state).toBe('closed')
 
-    // 3. 冷却期内再遇未命中，直接跳过 weixin 并交由默认顺位第 2 的 IMDb 命中（无需经过 403 的 JustWatch）
     await vi.advanceTimersByTimeAsync(1_000)
     const fallbackToImdbPromise = engine.scrapeOne({
       input: { identity: identifyMedia({ filename: 'Unlisted Film.2024.mkv' }), fileName: 'Unlisted Film.2024.mkv' },
@@ -611,7 +601,6 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     expect(transport).toHaveBeenCalledTimes(1)
     expect(scheduleSpy).toHaveBeenCalledTimes(1)
 
-    // 强制将 Bangumi 熔断为 open，并记录 lastStartedAt
     circuitBreaker.recordFailure('Bangumi', { httpStatus: 429 })
     expect(circuitBreaker.canAttempt('Bangumi')).toBe(false)
     const lastStartedBefore = rateLimiter.getLastStartedAt('Bangumi')
@@ -700,7 +689,6 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     expect(circuitBreaker.getHealth('Bangumi').state).toBe('open')
     expect(circuitBreaker.canAttempt('Bangumi')).toBe(false)
 
-    /** 重试时健康源命中负缓存，未缓存源处于熔断冷却：0 请求但必须归类全源冷却，而非 0ms 假“超时 5s” */
     const transportCallsBefore = transport.mock.calls.length
     const bangumiCallsBefore = bangumiCalls
     const skippedPromise = engine.scrapeOne(makeRequest('A'))
@@ -718,7 +706,6 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     expect(transport.mock.calls.length).toBe(transportCallsBefore)
     expect(bangumiCalls).toBe(bangumiCallsBefore)
 
-    /** 冷却到期后真实探测一次并恢复，不再长期 pending */
     bangumiMode = 'ok'
     const cooldownUntil = circuitBreaker.getCooldownUntil('Bangumi')!
     expect(cooldownUntil).toBeGreaterThan(Date.now())
@@ -821,7 +808,6 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     expect(imdbCalls).toBe(1)
     expect(circuitBreaker.getHealth('Douban').state).toBe('open')
 
-    /** 第二季是不同 dedupe key：不能被第一季的单源 403 连同负缓存判成全源冷却失败 */
     const secondPending = scrape('Show A.S02E01.mkv')
     await vi.advanceTimersByTimeAsync(1_000)
     const second = await secondPending
@@ -900,7 +886,6 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
       expect(duringCooldown.retryAfterMs).toBeGreaterThan(0)
     }
 
-    /** 首次冷却到期只放行一次 JavDB 半开探针；JavBus 仍处于 15 分钟冷却，不发起请求 */
     const firstCooldownEnd = circuitBreaker.getCooldownUntil('JavDB')!
     await vi.advanceTimersByTimeAsync(firstCooldownEnd - Date.now() + 1)
     const javdbBeforeProbe = calls.filter(url => url.includes('javdb.com')).length
@@ -917,7 +902,6 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     expect(calls.filter(url => url.includes('javbus.com')).length).toBe(javbusBeforeProbe)
     expect(circuitBreaker.getHealth('JavDB').state).toBe('open')
 
-    /** 第二次冷却内同样 0 请求 */
     const callsBeforeSecondCooldown = calls.length
     const duringSecondCooldown = await scrape('SSIS-003')
     expect(calls.length).toBe(callsBeforeSecondCooldown)
@@ -925,7 +909,6 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     if (duringSecondCooldown.status === 'failed')
       expect(duringSecondCooldown.allSourcesCooldown).toBe(true)
 
-    /** 冷却到期后 JavDB 恢复 200，探针成功并关闭熔断 */
     const secondCooldownEnd = circuitBreaker.getCooldownUntil('JavDB')!
     await vi.advanceTimersByTimeAsync(secondCooldownEnd - Date.now() + 1)
     javdbMode = 'ok'

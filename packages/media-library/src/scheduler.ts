@@ -64,7 +64,6 @@ interface ActiveBackgroundTask {
   controller: AbortController
   category?: ScrapableMediaCategory
   primarySource?: MovieSourceId
-  /** 同剧多集 / 同片多版本去重键，用于避免重复文件占满并发槽 */
   dedupeKey?: string
 }
 
@@ -134,10 +133,6 @@ function isScrapableCategory(category: string): category is ScrapableMediaCatego
   return category === 'movie' || category === 'tv_episode' || category === 'anime' || category === 'jav_code'
 }
 
-/**
- * 仅在当前分类有效启用的数据源包含支持 `oshash` 能力的来源且来源提供 `oshash` 能力时才注入 `computeOshash`。
- * 常规电影/剧集/动画不注入 `computeOshash`，从而保留 `ScraperEngine` 内存 in-flight 同剧去重合并。
- */
 function shouldInjectOshash(
   category: string,
   policy: ScrapePolicy,
@@ -182,7 +177,6 @@ function isValidRecordYear(year: number | undefined): year is number {
 
 function needsParentDirContext(identity: MediaIdentity['parsed'], fileName?: string): boolean {
   if (identity.category === 'unknown') {
-    /** 仅当文件名已给出明确季/集证据（S01E01 / 第1集 / EP01 等）时才按需解析父目录补片名；纯数字/相机/录屏等无关 unknown 不触发 */
     if (identity.title)
       return false
     return identity.season !== undefined
@@ -357,7 +351,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     return false
   }
 
-  /** 将带年份键折叠成同片名的兼容桶，用于愈合等待队列按桶检索，避免每次命中全量扫描 failedWait。 */
   function dedupeCompatibilityBucket(key: string | undefined): string | undefined {
     if (!key)
       return undefined
@@ -413,7 +406,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       } | undefined
       const promise = (async (): Promise<readonly string[] | undefined> => {
         try {
-          /** 首轮父目录查询失败/空结果时在同一次共享 in-flight 内重试一次，避免同目录任务共同落入无年份键 */
           for (let attempt = 0; attempt < 2; attempt += 1) {
             try {
               const names = await resolveParentDirNames(sourceId, parentNativeId, controller.signal)
@@ -655,7 +647,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       else if (rankDiff === 0) {
         let prefer = item.enqueuedAt < best.item.enqueuedAt
         if (category === 'jav_code' && best.category === 'jav_code') {
-          /** JAV 受源配额窗口约束：优先处理同番号多文件分组，让一次成功查询覆盖尽可能多绑定 */
           const itemGroup = itemDedupeKey ? (queueDedupeCounts.get(itemDedupeKey) ?? 1) : 1
           const bestKey = dedupeKeyByUid.get(best.item.fileUid)
           const bestGroup = bestKey ? (queueDedupeCounts.get(bestKey) ?? 1) : 1
@@ -798,7 +789,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     const now = clock.now()
     const mergedDerived = guard.latest.derived ?? binding.derived
     const parsedIdentity = structuredClone(binding.parsedIdentity)
-    /** 文件名与祖先目录均无年份时，以已命中记录的有效 4 位年份补齐身份；已有年份绝不覆盖 */
     const filledYear = parsedIdentity.year === undefined && isValidRecordYear(record.year)
     if (filledYear)
       parsedIdentity.year = record.year
@@ -826,7 +816,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     }
     if (dedupeQueryKey)
       dedupeKeyByUid.set(updated.fileUid, dedupeQueryKey)
-    /** 记录原 dedupeQueryKey 保持可被同剧缺年份的其他绑定命中，避免补齐年份后本地去重缓存失效 */
     if (commitRecord || record.unreferencedSinceMs !== undefined)
       await store.commitMatch(record, [updated])
     else
@@ -931,10 +920,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     return { binding: updated, nextRetryAtMs, stale: false }
   }
 
-  /**
-   * 全源冷却落盘为可观察失败态但不消耗文件级 retryCount：
-   * 保留自动恢复机会（retryNotBeforeMs 到期由后台重试），同时让计数/面板与审计看到真实失败原因与等待截止时间。
-   */
   async function settleBindingCooldown(
     binding: MediaBinding,
     failureReason: string,
@@ -986,7 +971,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     return { binding: updated, stale: false }
   }
 
-  /** 同分类所有排队中任务共享同一源级冷却窗口，立即落盘 wait 状态避免静默 pending 长时间滞留。 */
   async function propagateCategoryCooldown(
     category: ScrapableMediaCategory,
     retryAtMs: number,
@@ -1048,7 +1032,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       ) {
         continue
       }
-      /** resolveWritableBinding 对任意已存在的手工纠错都判 stale */
       if (overrides.get(uid))
         continue
       const resolvedDedupeKey = current.dedupeQueryKey
@@ -1131,7 +1114,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     const policy = getPolicy()
     const binding = cloneBinding(initialBinding)
 
-    /** 1. 遵循 manual_overrides 单真相源 */
     const override = await store.getOverride(binding.fileUid)
     const initialOverrideLockedAtMs = override?.lockedAtMs
     if (override?.mode === 'pinned_media') {
@@ -1187,7 +1169,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       return { hit: 'unmatched', binding: updated, elapsedMs: 0, failureReason: '已手动忽略' }
     }
 
-    /** 2. 补查父目录名（常规电影/剧集/动画缺片名、年份或剧集缺季号时按需解析，供识别器补齐身份） */
     let resolvedParents = parentDirNames?.length
       ? parentDirNames
       : extractPathParentNames(binding.fileSnapshot.path)
@@ -1211,7 +1192,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
 
     const capabilities = capabilitiesFor?.(binding.sourceId)
 
-    /** 3. 检测同目录匹配侧车 .nfo（存在时优先本地 NFO，跳过在线去重缓存） */
     const matchingNfo = policy.nfoEnabled && capabilities?.sidecar
       ? await findMatchingSidecarNfo(indexReader, {
           fileUid: binding.fileUid,
@@ -1222,10 +1202,8 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       : undefined
     signal.throwIfAborted()
 
-    /** 4. 计算是否需要注入 OSHASH（仅在当前分类启用源包含支持 oshash 的源且能力存在时注入） */
     const injectOshash = shouldInjectOshash(identity.parsed.category, policy, capabilities)
 
-    // 5. 未识别且无侧车 NFO、无 OSHASH、无自定义查询时直接 0 请求落盘 unmatched
     if (
       identity.parsed.category === 'unknown'
       && !identity.tmdb
@@ -1249,11 +1227,9 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       || override?.mode === 'custom_query'
       || Boolean(binding.pendingRetry)
 
-    // 6. 本地 records 去重命中（0ms / 0 次外部请求）
     if (dedupeKey && !bypassLocalRecordCache) {
       let existingRecord = await store.findRecordByDedupeKey(dedupeKey)
       if (!existingRecord && identity.parsed.year !== undefined) {
-        /** 命中记录补年改写过 binding 键后，再按无年份键兜底查找同剧记录（需年份兼容） */
         const withoutYearKey = buildDedupeQueryKey({ ...identity.parsed, year: undefined })
         if (withoutYearKey && withoutYearKey !== dedupeKey) {
           const candidate = await store.findRecordByDedupeKey(withoutYearKey)
@@ -1262,7 +1238,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         }
       }
       if (!existingRecord && identity.parsed.year === undefined) {
-        /** 父目录首轮解析失败导致缺年份键时，按可补年份的同剧键回查已落盘记录（索引前缀范围，不扫全表） */
         const prefix = buildDedupeLookupPrefix(identity.parsed)
         if (prefix) {
           const candidates = store.listRecordsByDedupeKeyPrefix
@@ -1302,7 +1277,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       }
     }
 
-    /** 7. 同剧多集 / 同片多版本内存 in-flight 并发合并（非 OSHASH、非本地 NFO、非 custom_query） */
     const canDedupeInFlight = Boolean(dedupeKey) && !matchingNfo && !injectOshash && override?.mode !== 'custom_query'
     if (canDedupeInFlight && dedupeKey) {
       const active = inFlightByDedupeKey.get(dedupeKey)
@@ -1310,7 +1284,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         const shared = await awaitSharedRun(active, signal)
         const elapsedMs = Math.max(shared.outcome.elapsedMs ?? 0, Math.max(0, clock.now() - startedAt))
         if (shared.outcome.status === 'matched' && shared.record) {
-          /** 统一原子提交 record + binding，避免领头方提前取消导致等待方留下悬空 mediaKey */
           const settled = await settleBindingWithRecord(
             binding,
             shared.record,
@@ -1392,7 +1365,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       }
     }
 
-    /** 8. 构造无状态 ScrapeInput（不传 fileUid 给刮削器；派生缓存保存在 binding.derived 且绝不回写索引库） */
     const buildInput = (): ScrapeInput => {
       const input: ScrapeInput = {
         identity,
@@ -1540,7 +1512,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       return { hit: 'scraped', binding: settled.binding, record, elapsedMs }
     }
 
-    // 全源熔断冷却：落盘可观察失败 + retryNotBeforeMs，保持 retryCount 不累加并等待冷却到期自动恢复
     if (outcome.status === 'failed' && outcome.allSourcesCooldown) {
       const sleepMs = Math.max(
         MIN_COOLDOWN_SLEEP_MS,
@@ -1688,7 +1659,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         if (activeCategory) {
           const healthMap = getHealthMap()
           const catState = resolveCategorySchedulingState(activeCategory, getPolicy(), healthMap, clock.now())
-          /** 仅当该分类所有启用有效源都处于冷却（或全源健康冷却）时才共享整分类冷却；单源冷却只影响当前文件，允许回退健康源 */
           if (catState.status === 'cooldown') {
             categoryCooldownUntil.set(activeCategory, Math.max(categoryCooldownUntil.get(activeCategory) ?? 0, wakeAt))
             await propagateCategoryCooldown(
@@ -1726,7 +1696,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     finally {
       if (activeBgTasks.get(next.fileUid)?.controller === controller)
         activeBgTasks.delete(next.fileUid)
-      /** 释放槽位后以 0ms 续泵，避免串行补位/同剧缓存命中逐条等待默认 50ms 背景节拍 */
       if (!disposed && !bgPaused && isBackgroundAllowed() && bgQueue.size > 0)
         scheduleNextBgTick(0)
     }
@@ -2041,7 +2010,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     const startedAt = clock.now()
     const generation = foregroundGeneration
 
-    /** 1. 优先 0ms 命中本地 records（即使后台已暂停也照常返回） */
     const existing = await store.getBinding(binding.fileUid)
     if (disposed || generation !== foregroundGeneration)
       return createForegroundCancelledResult(startedAt)
@@ -2059,12 +2027,10 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       }
     }
 
-    /** 2. 合并同一 fileUid 的并发前台请求 */
     const activePromise = inFlightByUid.get(binding.fileUid)
     if (activePromise)
       return activePromise
 
-    /** 3. P0/P1 前台抢占：无视 backgroundPaused，受 foregroundTimeoutMs 硬超时保护 */
     const promise = (async (): Promise<ForegroundLookupResult> => {
       fgActiveCount += 1
       const fgCategory = isScrapableCategory(binding.parsedIdentity.category)

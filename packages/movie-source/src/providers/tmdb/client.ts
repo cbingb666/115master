@@ -217,7 +217,6 @@ function matchesItem(
     return false
   if (!titles.some(value => value && candidates.includes(normalizeTitle(value))))
     return false
-  /** 候选缺少年份时仅在归一化标题精确命中时放行 */
   return !query.year || !item.date || isYearCompatibleForQuery(item.date, context, titles)
 }
 
@@ -299,7 +298,6 @@ export async function findTmdbMovie(
       const yearParam = isTv ? 'first_air_date_year' : 'primary_release_year'
       const searchTitles = [query.title, query.englishTitle].filter((value): value is string => Boolean(value))
 
-      /** 按标题检索并精确校验标题/年份/季号；返回 aborted 表示令牌缺失、分页过多或同题多解，不再重试。 */
       const searchPass = async (includeYear: boolean): Promise<{ id?: number, aborted?: boolean }> => {
         const ids = new Set<number>()
         for (const title of searchTitles) {
@@ -332,7 +330,6 @@ export async function findTmdbMovie(
 
           if (ids.size > 1)
             return { aborted: true }
-          // 首跳标题检索已唯一命中时，跳过无谓的双语第二跳串行请求
           if (ids.size === 1)
             return { id: [...ids][0] }
         }
@@ -344,7 +341,6 @@ export async function findTmdbMovie(
         return undefined
       let matchedId = primary.id
       if (matchedId === undefined && query.year) {
-        /** 年份过滤可能把剧集首播年与季记录年错开，仅在标题证据精确命中时无年份重试。 */
         const retry = await searchPass(false)
         if (retry.aborted)
           return undefined

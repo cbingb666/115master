@@ -168,7 +168,6 @@ describe('mediaLibrary browser coordination', () => {
     expect(tabBLeader).toBe(false)
     expect(locks.activeHolders.get(tabA.mediaLibraryLockKey)).toBe(1)
 
-    // 关闭 Tab A 后，锁立刻释放并由 Tab B 接管
     tabA.dispose()
     await vi.waitFor(() => expect(tabBLeader).toBe(true))
     expect(tabALeader).toBe(false)
@@ -213,7 +212,6 @@ describe('mediaLibrary browser coordination', () => {
     expect(bus.getActiveCount(getMediaLibraryChannelName('u100'))).toBe(0)
     expect(bus.getActiveCount(getMediaLibraryChannelName('u200'))).toBe(0)
 
-    // dispose 后再次广播不会抛错也不会投递
     tabA.broadcast({ type: 'cleared' })
     expect(seenB).toHaveBeenCalledTimes(1)
   })

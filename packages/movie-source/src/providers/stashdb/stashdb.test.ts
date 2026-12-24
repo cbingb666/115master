@@ -129,7 +129,6 @@ describe('stashDB provider', () => {
       && error.retryAt === Date.now() + 45_000
     ))
 
-    // 过短 Retry-After (2s) 夹紧至 StashDB minClamp (10s)
     await expect(client.findMovieByCode('SEA-123', new AbortController().signal)).rejects.toSatisfy((error: unknown) => (
       isScraperError(error, 'rate_limited')
       && error.httpStatus === 429

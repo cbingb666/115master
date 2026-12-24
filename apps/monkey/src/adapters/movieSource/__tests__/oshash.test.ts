@@ -334,12 +334,10 @@ it('后台 OSHASH 遇 115 限流或人机验证时不写前台 playback 冷却�
     .rejects
     .toMatchObject({ code: Core.Drive115ErrorCode.RateLimited })
 
-  // 严禁污染前台看片 60s 全局冷却键，也不得触发全局错误弹窗或降级 webApiFilesDownload
   expect(storage.get('115_master_video_source_cooldown_until')).toBeUndefined()
   expect(boundary.handleError).not.toHaveBeenCalled()
   expect(boundary.resolveWeb).not.toHaveBeenCalled()
 
-  // 前台看片 playback 仍能立刻正常获取片源，不受后台 OSHASH 冷却影响
   boundary.resolve.mockResolvedValueOnce({ file_size: String(size), url: { url: downloadUrl } })
   const playbackRes = await originalSourceRequests.get(item.pickCode, 'playback', new AbortController().signal)
   expect(playbackRes.url.url).toBe(downloadUrl)

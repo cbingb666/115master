@@ -148,7 +148,6 @@ describe('dual independent node:sqlite integration (file-index.sqlite + media-li
         autoSyncOnChanges: false,
       })
 
-      // 1. Sync both sources into file-index.sqlite and consume into media-library.sqlite
       await localIndex.syncFull({ id: 'local-root', sourceId: localSrcId, rootNativeId: '/' })
       await davIndex.syncFull({ id: 'dav-root', sourceId: davSrcId, rootNativeId: '/dav' })
       await library.syncFromIndex(localSrcId)
@@ -162,11 +161,9 @@ describe('dual independent node:sqlite integration (file-index.sqlite + media-li
       await library.requestForeground(javUid, 0)
       await library.requestForeground(arrivalUid, 0)
 
-      // Derived OSHASH cached in media-library.sqlite, NEVER written back to file-index.sqlite
       expect((await libStore.getBinding(javUid))?.derived?.oshash?.value).toBe('1122334455667788')
       expect((await indexStore.getEntry(javUid))?.contentHash).toBeUndefined()
 
-      /** 2. Pin manual override on Dune & run resetDerivedState({ keepManualOverrides: true }) -> zero disk rescan! */
       const pinnedKey = createMediaKey('tmdb:movie:693134')
       await library.setManualOverride(duneUid, {
         mode: 'pinned_media',
@@ -180,20 +177,16 @@ describe('dual independent node:sqlite integration (file-index.sqlite + media-li
 
       await library.resetDerivedState({ keepManualOverrides: true })
 
-      // Zero source rescan!
       expect((localSource.listEntries as ReturnType<typeof vi.fn>).mock.calls.length).toBe(localScanCallsBefore)
       expect((davSource.listEntries as ReturnType<typeof vi.fn>).mock.calls.length).toBe(davScanCallsBefore)
 
-      /** Pinned override & its record survived and immediately re-attached! */
       const duneAfterReset = await library.getLocalRecordForFile(duneUid)
       expect(duneAfterReset.binding?.status).toBe('matched')
       expect(duneAfterReset.binding?.mediaKey).toBe(pinnedKey)
       expect(duneAfterReset.record?.mediaKey).toBe(pinnedKey)
       expect(await library.getManualOverride(duneUid)).toMatchObject({ mode: 'pinned_media', mediaKey: pinnedKey })
-      // Non-pinned bindings rebuilt as pending ready for re-scrape
       expect((await libStore.getBinding(arrivalUid))?.status).toBe('pending')
 
-      // 3. Recreate file-index.sqlite from scratch (new storeIncarnation) -> library auto-reconciles & keeps overrides!
       localIndex.dispose()
       davIndex.dispose()
       indexStore.close()
@@ -219,7 +212,6 @@ describe('dual independent node:sqlite integration (file-index.sqlite + media-li
       expect((await libStore.getBinding(duneUid))?.mediaKey).toBe(pinnedKey)
       expect((await libStore.getBinding(javUid))?.presence).toBe('missing')
 
-      // 4. Physically delete media-library.sqlite -> fresh empty DB rebuilds automatic matches from untouched file-index.sqlite!
       library.dispose()
       libStore.close()
       rmSync(libraryDbPath, { force: true })

@@ -154,7 +154,6 @@ function pickBestNode(
     if (!isYearCompatibleForQuery(content.originalReleaseYear, query, [content.title, content.originalTitle]))
       continue
 
-    // 显式 IMDb / TMDB ID 精确命中优先
     if (query.explicitIds?.imdb && content.externalIds?.imdbId?.toLowerCase() === query.explicitIds.imdb.toLowerCase())
       return node
     if (query.explicitIds?.tmdb && content.externalIds?.tmdbId === query.explicitIds.tmdb)
@@ -168,11 +167,9 @@ function pickBestNode(
     if (!hasSufficientCandidateEvidence(score, query, content.originalReleaseYear))
       continue
 
-    // 避免衍生纪录片/花絮凭标题包含关键字抢走正片（如《星际穿越中的科学》抢走《星際啟示錄》）
     if (!queryWantsDerivative && (DERIVATIVE_TITLE_PATTERN.test(content.title) || DERIVATIVE_TITLE_PATTERN.test(content.originalTitle ?? '')))
       score -= 28
 
-    // 未指定第 2+ 季时，避免《葬送的芙莉莲 第二季》抢走本体/第一季
     if (!queryWantsLaterSeason && (LATER_SEASON_PATTERN.test(content.title) || LATER_SEASON_PATTERN.test(content.originalTitle ?? '')))
       score -= 24
 

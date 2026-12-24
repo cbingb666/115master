@@ -180,7 +180,6 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       listener(next)
   }
 
-  /** 批量刮削结算会连续回调进度：合并为「至多一个在途 + 一次补刷新」，避免全表计数请求与快照风暴 */
   function scheduleProgressRefresh(): void {
     if (disposed)
       return
@@ -222,7 +221,6 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     return next
   }
 
-  /** 串行化计数读取与快照发布：旧读请求晚返回时只用于已完成的那一轮，绝不覆盖更晚一轮的快照 */
   function refreshSnapshot(): Promise<MediaLibrarySnapshot> {
     if (disposed)
       return Promise.resolve(cachedSnapshot)
@@ -355,7 +353,6 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
         delete nextBinding.partIndex
     }
 
-    // 规则 1：内容替换（洗版）
     if (replaced) {
       delete nextBinding.derived
       if (override?.mode === 'pinned_media') {
@@ -387,7 +384,6 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       return { binding: fresh, shouldEnqueue: true, enqueuePriority: 3 }
     }
 
-    // 规则 2：存在手工纠错时，改名或移动仅更新快照，严格保留锁定
     if (override) {
       if (override.mode === 'pinned_media') {
         nextBinding.status = 'matched'
@@ -401,7 +397,6 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
         nextBinding.failureReason = '已手动忽略'
         return { binding: nextBinding, shouldEnqueue: false, enqueuePriority: 3 }
       }
-      // custom_query：若尚未匹配则排队
       return {
         binding: nextBinding,
         shouldEnqueue: nextBinding.status === 'pending' || Boolean(nextBinding.pendingRetry),
@@ -409,7 +404,6 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       }
     }
 
-    // 规则 3：无覆盖改名 -> 重算核心身份，未变保留 matched，变化重置 pending
     if (renamed) {
       const parentNames = extractPathParentNames(entry.path)
       const reParsed = identifyMedia({
@@ -442,7 +436,6 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       return { binding: nextBinding, shouldEnqueue: true, enqueuePriority: 3 }
     }
 
-    // 规则 4：无覆盖移动 -> 纯集数文件或目标目录侧车 NFO 变化置 pending，否则保留原匹配
     if (moved) {
       const bareEpisode = isBareEpisodeFilename(entry.name)
       if (bareEpisode || options?.nfoChangedOnMove) {
@@ -470,7 +463,6 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       }
     }
 
-    // 规则 5：从 missing 恢复或普通元数据更新
     return {
       binding: nextBinding,
       shouldEnqueue: (wasMissing || nextBinding.status === 'pending' || Boolean(nextBinding.pendingRetry))
@@ -616,7 +608,6 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     if (toDequeue.length)
       scheduler.removeFromBackground(toDequeue)
 
-    // 先幂等落盘全部绑定变更，最后才保存游标，确保中途崩溃重放结果一致
     if (toUpsert.length)
       await store.upsertBindings(toUpsert)
 
@@ -675,7 +666,6 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     const now = clock.now()
     const eventKind = event.entry?.kind ?? event.previousEntry?.kind
 
-    // 侧车 .nfo / 图片变更联动同目录未锁定视频
     if (isSidecarKind(eventKind)) {
       const refEntry = event.entry ?? event.previousEntry
       if (!refEntry)
@@ -712,7 +702,6 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       return
     }
 
-    // 删除事件：软标记 missing + missingAtMs，停止排队，宽限期内保留 manual_overrides
     if (event.kind === 'deleted') {
       const existing = await store.getBinding(event.uid)
       if (!existing)
@@ -735,7 +724,6 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     if (!entry || entry.kind !== 'video')
       return
 
-    /** 路径型来源移动（stableNativeId=false）携带 previousUid：幂等迁移 binding 与 manual_overrides */
     const hasUidMigration = Boolean(event.previousUid && event.previousUid !== event.uid)
     const prevBinding = hasUidMigration ? await store.getBinding(event.previousUid!) : undefined
     const currBinding = await store.getBinding(event.uid)
@@ -899,7 +887,6 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
       if (dequeueUids.size > 0)
         scheduler.removeFromBackground([...dequeueUids])
 
-      // 所有事件已幂等落盘后，最后提交游标
       if (processedEvents > 0 || currentSeq !== cursor!.lastSeq) {
         await store.saveCursor({
           sourceId,
@@ -938,7 +925,6 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     }
     finally {
       activeSyncCount = Math.max(0, activeSyncCount - 1)
-      /** 计数器归零后必须再发一次快照：空索引或无变更同步若只靠结束前的读取，会把 syncing 永久留在 true */
       if (!disposed)
         await refreshSnapshot().catch(() => undefined)
     }
@@ -1097,14 +1083,12 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     scheduler.clearQueues()
 
     try {
-      /** 等待在途前台刮削与索引同步收尾，避免旧写入在清空后回写脏绑定或旧游标 */
       await scheduler.waitForForeground()
       while (syncInFlightBySource.size > 0)
         await Promise.allSettled([...syncInFlightBySource.values()])
 
       let sourcesToResync: Set<SourceId> | undefined
       if (shouldResync) {
-        /** 收集需要零重扫重建绑定的来源列表 */
         sourcesToResync = new Set<SourceId>(knownSources)
         if (resetOptions?.resyncSources) {
           for (const s of resetOptions.resyncSources)

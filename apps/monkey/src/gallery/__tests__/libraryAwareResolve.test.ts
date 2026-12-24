@@ -81,14 +81,12 @@ describe('bindLibraryAwareResolve & foreground fan-out concurrency gate', () => 
       undefined,
     )
 
-    /** 1. unmatched 终态直接短路，不回落 source.resolve */
     const unmatched = await resolver(makeCtx())
     expect(unmatched.confirmed).toBe(true)
     expect(unmatched.meta.status).toBe('ready')
     expect(unmatched.meta.detail).toBe('无命中来源')
     expect(fallbackResolve).not.toHaveBeenCalled()
 
-    /** 2. allSourcesCooldown 终态直接映射为 unavailable + retryAt，不回落 source.resolve */
     const cooled = await resolver(makeCtx())
     expect(cooled.confirmed).toBe(false)
     expect(cooled.status).toBe('unavailable')
@@ -96,14 +94,12 @@ describe('bindLibraryAwareResolve & foreground fan-out concurrency gate', () => 
     expect(cooled.meta.retryAt).toBeGreaterThan(Date.now())
     expect(fallbackResolve).not.toHaveBeenCalled()
 
-    /** 3. 已完成线上源查询但失败（如超时 5s）也不再触发二次重刮 */
     const failed = await resolver(makeCtx())
     expect(failed.confirmed).toBe(false)
     expect(failed.status).toBe('unavailable')
     expect(failed.meta.detail).toBe('超时 5s')
     expect(fallbackResolve).not.toHaveBeenCalled()
 
-    /** 仅当坏图换源（ctx.bad 非空）时才允许回落到长廊 source.resolve */
     const badCtx: SourceContext = { ...makeCtx(), bad: new Set(['img-1']) }
     await resolver(badCtx)
     expect(fallbackResolve).toHaveBeenCalledTimes(1)
@@ -148,13 +144,11 @@ describe('bindLibraryAwareResolve & foreground fan-out concurrency gate', () => 
       return resolveRow(makeCtx())
     })
 
-    // 等待前 5 个进入执行
     for (let i = 0; i < 6; i += 1)
       await Promise.resolve()
     expect(maxActive).toBe(5)
     expect(gate.getActiveCount()).toBe(5)
 
-    /** 逐批放行全部 12 个请求，最大并发始终 <= 5 */
     let completed = 0
     while (completed < 12) {
       if (resolvers.length > 0) {

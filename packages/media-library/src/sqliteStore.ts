@@ -723,7 +723,6 @@ export class SqliteMediaLibraryStore implements MediaLibraryStore {
       let markedOrphans = 0
       let purgedRecords = 0
 
-      /** 阶段 1：删除超过宽限期的 missing bindings 及其失效 manual_overrides */
       const expiredRows = this.stmtListExpiredMissingUids.all(nowMs, missingGraceMs) as SqliteUidRow[]
       for (const row of expiredRows) {
         this.stmtDeleteBinding.run(row.file_uid)
@@ -735,7 +734,6 @@ export class SqliteMediaLibraryStore implements MediaLibraryStore {
         }
       }
 
-      /** 阶段 2：两阶段孤儿 records GC */
       const refRows = this.stmtListReferencedMediaKeys.all() as Array<{ media_key: string }>
       const referenced = new Set<string>(refRows.map(r => r.media_key))
       const allRecords = this.stmtListRecordsForGc.all() as SqliteRecordGcRow[]

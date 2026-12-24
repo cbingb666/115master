@@ -18,7 +18,6 @@ export function frameTargets(duration: number, missing: number) {
   return percentages(missing).map(percent => duration * percent / 100)
 }
 
-/** 文件时长决定缓存键，清单时长决定解码位置。仅首帧沿用卡片的整秒键。 */
 export function frameRequests(duration: number, missing: number) {
   return percentages(missing).map(percent => ({
     percent,
@@ -81,7 +80,6 @@ async function transcode(master: string, read: GalleryRead, signal: AbortSignal,
   return playbackUrl(lowest.url, url)
 }
 
-/** 分片只在可见行的取样期间复用。交给解复用器的副本可能被转移。 */
 class GalleryHlsIO extends HlsIO {
   private lengths = new Map<string, number>()
   private ranges = new Map<string, Promise<GalleryResponse>>()
@@ -100,7 +98,6 @@ class GalleryHlsIO extends HlsIO {
     const key = JSON.stringify([url, start])
     let pending = this.ranges.get(key)
     if (!pending) {
-      /** 解码器拿到目标帧会取消预读。只撤掉还在读的块，保留已完成的响应和 HTTP 错误。 */
       const discard = () => this.ranges.delete(key)
       pending = this.read({ url: playbackUrl(url, this.info.url), signal, range: { start, end }, kind: 'segment' })
         .finally(() => signal?.removeEventListener('abort', discard))
@@ -134,7 +131,6 @@ class GalleryHlsIO extends HlsIO {
   }
 }
 
-/** 长片直接读目标分片首帧。短片的多个时点落在同一分片时再精确定位。 */
 async function captureAt(clipper: M3U8ClipperNew, time: number, signal: AbortSignal, firstFrame: boolean) {
   const io = clipper.hlsIo
   if (firstFrame)

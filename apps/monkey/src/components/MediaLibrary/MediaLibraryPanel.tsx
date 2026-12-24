@@ -65,7 +65,6 @@ export const MediaLibraryPanel = defineComponent({
     const previousDraftMode = ref<'all' | 'folders'>('all')
     const previousDraftFolders = ref<DraftScopeFolder[]>([])
     const submitting = ref(false)
-    /** 暂停/继续/重试仅对自身请求防重入，不阻塞全量扫描期间的按钮交互 */
     const actionPending = ref(false)
     const enableError = ref('')
     const liveMessage = ref('')
@@ -94,7 +93,6 @@ export const MediaLibraryPanel = defineComponent({
       },
     )
 
-    /** 真实范围（如初始化读取、跨标签页更新或清空保留范围）落地后同步草稿，避免旧草稿覆盖新范围 */
     watch(
       [() => mediaLibrary.snapshot.enabled, () => mediaLibrary.snapshot.scope],
       () => {
@@ -104,7 +102,6 @@ export const MediaLibraryPanel = defineComponent({
       },
     )
 
-    // 关闭「影片外部源」偏好设置弹窗后，若影库面板仍处于打开状态，把焦点温和还给面板内的「影片外部源」行
     watch(
       () => preferencesState.visible.value,
       (visible, wasVisible) => {
@@ -152,7 +149,6 @@ export const MediaLibraryPanel = defineComponent({
     function handleBack() {
       const view = mediaLibrary.panelView
       if (view === 'pick') {
-        // 返回还原上一次范围草稿，绝不把空选解释为全盘
         draftMode.value = previousDraftMode.value
         draftFolders.value = previousDraftFolders.value.map(item => ({ ...item }))
         mediaLibrary.setPanelView(mediaLibrary.displayState === 'unopened' ? 'home' : 'scope')
@@ -300,7 +296,6 @@ export const MediaLibraryPanel = defineComponent({
       submitting.value = true
       try {
         await mediaLibrary.clearLibraryData()
-        /** 清空保留已选范围；丢弃未应用的草稿，重新开启必须沿用快照中的真实范围 */
         syncDraftFromSnapshot()
         mediaLibrary.setPanelView('home')
       }

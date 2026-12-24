@@ -444,8 +444,6 @@ export function migrateLegacySourceOrderToCategoryOrders(
       continue
     }
     const presentSet = new Set<MovieSourceId>(present)
-    // 若自定义序列里明确将某项置顶（如旧版手动把 TMDB 拖到第 1 位），保留其置顶意图；
-    // 否则按默认槽位构造，将已有自定义项依次填入其原有槽位以保留相对次序，缺项按默认位置插入。
     if (present.length === 1 && cleaned[0] === present[0]) {
       result[category] = normalizeCategorySourceOrder(category, [...present, ...defaults])
       continue

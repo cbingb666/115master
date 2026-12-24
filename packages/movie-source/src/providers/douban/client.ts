@@ -449,7 +449,6 @@ export async function findDoubanMedia(
   const detailUrl = `${DOUBAN_REXXAR_ORIGIN}/rexxar/api/v2/${rexxarType}/${subjectId}`
   const photosUrl = `${DOUBAN_REXXAR_ORIGIN}/rexxar/api/v2/${rexxarType}/${subjectId}/photos?start=0&count=5`
 
-  /** 严格串行请求 detail -> photos，消除单次 lookup 内 maxInFlight=2 并行突刺，且 detail 失败时不浪费 photos 请求 */
   const detailResp = await transport(detailUrl, {
     method: 'GET',
     headers: {

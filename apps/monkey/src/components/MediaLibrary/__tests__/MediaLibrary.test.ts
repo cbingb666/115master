@@ -276,7 +276,6 @@ describe('mediaLibrary UI components', () => {
     expect(btn.textContent).toContain('未开启')
     expect(btn.getAttribute('aria-label')).toBe('影库，未开启，打开管理面板')
 
-    // Click opens onboarding panel without calling enable()
     btn.click()
     await nextTick()
     expect(mockState.enable).not.toHaveBeenCalled()
@@ -286,12 +285,10 @@ describe('mediaLibrary UI components', () => {
     expect(illustration?.getAttribute('aria-hidden')).toBe('true')
     expect(illustration?.querySelector('svg')).toBeTruthy()
 
-    // Building without totalKnown -> 扫描中
     store.snapshot = makeSnapshot({ enabled: true, indexPhase: 'scanning_full', syncing: true, totalKnown: false })
     await nextTick()
     expect(btn.querySelector('[data-media-library-sider-status]')?.textContent).toBe('扫描中')
 
-    // Building with totalKnown -> 62%
     store.snapshot = makeSnapshot({
       enabled: true,
       indexPhase: 'idle',
@@ -302,17 +299,14 @@ describe('mediaLibrary UI components', () => {
     await nextTick()
     expect(btn.querySelector('[data-media-library-sider-status]')?.textContent).toBe('62%')
 
-    // Paused -> 已暂停
     store.snapshot = makeSnapshot({ ...store.snapshot, backgroundPaused: true })
     await nextTick()
     expect(btn.querySelector('[data-media-library-sider-status]')?.textContent).toBe('已暂停')
 
-    // Error overrides Paused -> 需处理
     store.snapshot = makeSnapshot({ ...store.snapshot, error: { kind: 'network', message: '网络异常' } })
     await nextTick()
     expect(btn.querySelector('[data-media-library-sider-status]')?.textContent).toBe('需处理')
 
-    // Retrying -> 明确提示等待自动重试，不伪装已就绪
     store.snapshot = makeSnapshot({
       enabled: true,
       indexPhase: 'idle',
@@ -325,7 +319,6 @@ describe('mediaLibrary UI components', () => {
     expect(btn.querySelector('[data-media-library-sider-status]')?.textContent).toBe('1 项重试')
     expect(btn.getAttribute('aria-label')).toBe('影库，1 项等待自动重试，打开管理面板')
 
-    // Ready -> empty right text, accessible aria-label says 已就绪
     store.snapshot = makeSnapshot({
       enabled: true,
       indexPhase: 'idle',
@@ -344,17 +337,14 @@ describe('mediaLibrary UI components', () => {
     host.querySelector<HTMLButtonElement>('[data-media-library-sider]')!.click()
     await nextTick()
 
-    /** Switch to 仅选定目录 -> enters folder picker */
     const foldersRadio = host.querySelector<HTMLInputElement>('[data-ml-scope-choice] input[value="folders"]')!
     foldersRadio.click()
     await nextTick()
     await vi.waitFor(() => expect(host.querySelector('[data-ml-folder-row="10"]')).toBeTruthy())
 
-    /** Confirm button disabled when 0 selected */
     const confirmBtn = host.querySelector<HTMLButtonElement>('[data-ml-folder-confirm]')!
     expect(confirmBtn.disabled).toBe(true)
 
-    // Drill into 电影 (10) and select 科幻 (11)
     host.querySelector<HTMLButtonElement>('[data-ml-folder-enter="10"]')!.click()
     await vi.waitFor(() => expect(host.querySelector('[data-ml-folder-checkbox="11"]')).toBeTruthy())
     const sciFiCheckbox = host.querySelector<HTMLInputElement>('[data-ml-folder-checkbox="11"]')!
@@ -362,21 +352,18 @@ describe('mediaLibrary UI components', () => {
     await nextTick()
     expect(host.querySelector('[data-ml-selected-count]')?.textContent).toBe('已选 1 个目录')
 
-    // Go up to 全部文件 and check parent 电影 (10) -> auto-merges 科幻 into 电影 (still 1 folder!)
     host.querySelector<HTMLButtonElement>('[data-ml-folder-up]')!.click()
     await vi.waitFor(() => expect(host.querySelector('[data-ml-folder-checkbox="10"]')).toBeTruthy())
     host.querySelector<HTMLInputElement>('[data-ml-folder-checkbox="10"]')!.click()
     await nextTick()
     expect(host.querySelector('[data-ml-selected-count]')?.textContent).toBe('已选 1 个目录')
 
-    // Re-enter 电影 -> 科幻 is checked AND disabled (inherited)
     host.querySelector<HTMLButtonElement>('[data-ml-folder-enter="10"]')!.click()
     await vi.waitFor(() => expect(host.querySelector('[data-ml-folder-checkbox="11"]')).toBeTruthy())
     const inheritedCheckbox = host.querySelector<HTMLInputElement>('[data-ml-folder-checkbox="11"]')!
     expect(inheritedCheckbox.checked).toBe(true)
     expect(inheritedCheckbox.disabled).toBe(true)
 
-    // Confirm returns to onboarding with 电影 selected, then clicking 开启 passes folder scope
     host.querySelector<HTMLButtonElement>('[data-ml-folder-confirm]')!.click()
     await nextTick()
     host.querySelector<HTMLButtonElement>('[data-ml-enable-btn]')!.click()
@@ -440,7 +427,6 @@ describe('mediaLibrary UI components', () => {
     expect(host.querySelector('[data-ml-audit-row="2"]')?.textContent).toContain('未识别片名')
     expect(host.querySelector('[data-ml-audit-row="2"]')?.textContent).toContain('无命中来源')
 
-    // Switch to 失败 tab -> shows ONLY failed row + 重试失败项 button
     host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="failed"]')!.click()
     await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(1))
     const retryBtn = host.querySelector<HTMLButtonElement>('[data-ml-retry-failed]')!
@@ -904,7 +890,6 @@ describe('mediaLibrary UI components', () => {
     expect(home.querySelector('[data-ml-pause-btn]')).toBeNull()
     expect(home.querySelector('[role="progressbar"]')?.getAttribute('aria-label')).toBe('正在扫描网盘视频目录')
 
-    /** 全量扫描 reconcile 完成后才展示真实分母；后续长廊新增前台绑定不改变冻结分母 */
     store.snapshot = makeSnapshot({
       enabled: true,
       indexPhase: 'idle',
@@ -1033,7 +1018,6 @@ describe('mediaLibrary UI components', () => {
     expect(readySummary).toContain('已处理 5 个')
     expect(readySummary).toContain('失败 2 个')
 
-    /** 摘要的「已处理」必须以 processed 为准，不能把 presentFiles 当作已处理数量 */
     store.snapshot = makeSnapshot({
       enabled: true,
       totalKnown: true,

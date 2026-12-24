@@ -276,7 +276,6 @@ export function isAutoRetryScheduled(
     && canScheduleAutoRetry(binding.retryCount, maxAutoRetries)
 }
 
-/** 统计口径不依赖引擎 maxAutoRetries 配置：失败且在库、非 pendingRetry、已写入 retryNotBeforeMs 的项 */
 function countsAsRetrying(binding: MediaBinding): boolean {
   return binding.presence === 'present'
     && binding.status === 'failed'

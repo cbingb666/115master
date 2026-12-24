@@ -119,7 +119,6 @@ function defaultEnabledSites(available: readonly GallerySite[]): GallerySite[] {
   return available.filter((site) => {
     if (!KEY_FREE_DEFAULTS.has(site.name))
       return false
-    // 自定义 JavBus / JavDB 镜像域名仍需显式授权，默认仅自动启用官方默认地址与内置免 Key 源
     if (site.name === 'JavBus' || site.name === 'JavDB')
       return site.origin === DEFAULT_JAV_ORIGINS[site.name]
     return true
@@ -227,9 +226,6 @@ function load(uid: string | undefined, available: GallerySite[], sync = false): 
           migrated = true
         }
 
-        // 已保存配置平滑迁移（覆盖无版本、v0、v1、v2、v3）：
-        // 1) 同 name + origin + configId 的已授权内置源同步最新受信任图床子域（如 JavDB 扩展 c1/c2/tp.jdbstatic.com、Cinemeta 迁至 live.metahub.space），防止静默掉授权；
-        // 2) 显式关闭优先；仅对从未记录过的新免 Key 来源补开（若用户已全部关闭在线源则尊重关闭），缺凭据源绝不自动开启。
         selected = selected.map((existing) => {
           const matched = available.find(site =>
             site.name === existing.name
@@ -242,10 +238,6 @@ function load(uid: string | undefined, available: GallerySite[], sync = false): 
           }
           return existing
         })
-        /**
-         * v3 记录保存了 knownSources：新版本新增的免 Key 源若不在 knownSources 中则补开一次；
-         * 无 knownSources 的 v3 旧记录无法区分用户显式关闭，保持原样。
-         */
         const knownSet = stored.knownSources
           ? new Set<SiteName>(stored.knownSources)
           : stored.orderVersion < 3 ? LEGACY_V1_SOURCES : undefined
@@ -373,7 +365,6 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
           ? 'expanded'
           : 'reordered'
 
-    /** 仅在切换账号或撤权时中止旧长廊信号；平滑调序与新增启用保持旧 signal 存活，不清空已完成行！ */
     const shouldAbortOld = !sameAccount || revoked
     const nextPolicyVersion = (previousPermission.policyVersion ?? 0) + 1
     const nextPreferences: GalleryPreferences = {
@@ -399,7 +390,6 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
       old.abort()
     }
     else {
-      // 平滑动态调序 / 新增启用：保持 revision 与 signal 不变，递增 policyVersion 通知长廊增量更新
       permission.value = {
         ...previousPermission,
         policyVersion: nextPolicyVersion,

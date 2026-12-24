@@ -165,7 +165,6 @@ export function createGalleryScheduler<Meta = unknown>({ update, sources, source
     }
   }
 
-  /** 部分撤权只保留调用方确认仍有权限的可见内容，不触发替代查询。 */
   function revoke(keep?: (id: string, state: GalleryState<Meta>) => GalleryState<Meta> | undefined) {
     current = undefined
     directory.abort()

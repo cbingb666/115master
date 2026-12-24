@@ -523,7 +523,6 @@ export function createMovieBatchSession<
 
     const invalidatedKeys: string[] = []
     for (const [key, row] of rows) {
-      // 清除已被撤销来源的在线缓存
       if (revokedSet.size) {
         for (const sourceId of revokedSet)
           row.mergeState.online.delete(sourceId)
@@ -535,7 +534,6 @@ export function createMovieBatchSession<
       const usedRevokedSource = winningSources.some(id => id === 'NFO' ? nfoTurnedOff : revokedSet.has(id as MovieSourceId))
       const matched = hasEffectiveMatch(row.resolved)
 
-      // 已完成且有效命中且来源仍获许可的行：绝对保留，零重复请求
       if (matched && !usedRevokedSource && !row.failure)
         continue
 
@@ -543,7 +541,6 @@ export function createMovieBatchSession<
       if (!usedRevokedSource && !categoryAffected)
         continue
 
-      // 未匹配 / 失败 / 已撤销行：清理空/失效状态，保留其他来源正缓存供新顺序复用
       row.resolved = undefined
       row.failure = undefined
       row.deadline = clock.now() + rowTimeoutMs
@@ -592,7 +589,6 @@ export function createMovieBatchSession<
     if (ctx.retry && !row.pending && (!row.failure?.retryAt || row.failure.retryAt <= Date.now())) {
       row.deadline = clock.now() + rowTimeoutMs
       row.failure = undefined
-      // 用户主动点击重试且无冷却截止时间（非 429/验证冷却）时，允许单次探针恢复
       if (row.stage && currentPreferences.sources.some(source => source.id === row.stage)) {
         const sourceId = row.stage as MovieSourceId
         const cooldown = circuitBreaker.getCooldownUntil(sourceId)
@@ -618,7 +614,6 @@ export function createMovieBatchSession<
     const promise = clock.within(row.deadline, signal, active => lookup(item, { ...ctx, signal: active }, row))
       .then((payload) => {
         signal.throwIfAborted()
-        // 防止迟到的旧版本空结果覆盖新版调序后的状态
         if (attemptVersion === currentPolicyVersion || hasEffectiveMatch(payload)) {
           row.resolved = payload
           row.policyVersion = attemptVersion

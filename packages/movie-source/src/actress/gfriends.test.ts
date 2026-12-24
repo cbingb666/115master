@@ -51,7 +51,6 @@ describe('gfriendsActressDB', () => {
       },
       { ttlMs: dayMs },
     )
-    // 让缓存项在缓存中也过期，验证 includeExpired 仍能保底
     clock += 2 * dayMs
 
     const staleDb = new GfriendsActressDB({

@@ -138,7 +138,6 @@ export class GfriendsActressDB {
       )
       const cachedData = entry && !entry.negative ? entry.value : null
       if (cachedData) {
-        // 过期只触发更新，下载失败时仍保留可用头像。
         this.imageMap = new Map(cachedData.imageMap)
         this.lastUpdateTime = cachedData.timestamp
         return true

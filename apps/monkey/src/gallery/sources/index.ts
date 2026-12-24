@@ -88,7 +88,6 @@ function toGalleryResult(result: BatchSessionResult<SourceContext>): GalleryResu
   }
 }
 
-/** Space 长廊 115 目录/文件 IO 壳：所有批量刮削编排委托给 `@115master/movie-source/service`。 */
 export function createGallerySources(options: SourceOptions) {
   const { permission, cid } = options
   const clock = sourceClock()
@@ -123,7 +122,6 @@ export function createGallerySources(options: SourceOptions) {
     async loadLocal({ video }, ctx) {
       const files = await directory.get(ctx)
       ctx.signal.throwIfAborted()
-      /** 播放历史缺少文件更新时间。只接受父目录中标识与播放码都吻合的当前文件。 */
       const current = options.history
         ? files.find(file => file.fid === video.fid && file.pc === video.pc && file.n === video.n && (!video.sha || video.sha === file.sha))
         : video

@@ -4,7 +4,6 @@
   --ml-panel-width: clamp(366px, 30vw, 438px);
 }
 
-/* 宽屏（> 1120px）右侧并排，主内容区同步让出宽度，长廊仍可正常浏览与操作 */
 @media (min-width: 1121px) {
   .app-media-library-open .drive-page,
   .app-media-library-open main {

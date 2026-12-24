@@ -57,7 +57,6 @@ const INDEX_STATUS = 'status'
 const INDEX_PRESENCE = 'presence'
 const INDEX_DEDUPE_QUERY_KEY = 'dedupeQueryKey'
 
-/** 计数与分页查询专用复合索引，避免全表反序列化 */
 const INDEX_PRESENCE_STATUS = 'presenceStatus'
 const INDEX_SOURCE_PRESENCE_STATUS = 'sourcePresenceStatus'
 const INDEX_PENDING_RETRY = 'pendingRetry'
@@ -72,7 +71,6 @@ const PENDING_RETRY_FLAG_FIELD = '_pendingRetryFlag'
 type IdbBindingRow = MediaBinding & { _pendingRetryFlag?: 0 | 1 }
 
 function toIdbBindingRow(binding: MediaBinding): IdbBindingRow {
-  /** 仅 pendingRetry=true 的绑定写入数值标记进入索引，false 时不写字段避免给全表建立无用索引项 */
   return binding.pendingRetry
     ? { ...binding, _pendingRetryFlag: 1 }
     : binding
@@ -95,7 +93,6 @@ function emptySummary(): BindingSummary {
   return { key: SUMMARY_KEY, counts: computeCountsFromBindings([]), bySource: new Map() }
 }
 
-/** 兼容旧版本 summary 缺省新计数（如 retrying）时的读写与增量结算 */
 function normalizeSummary(raw: BindingSummary | undefined): BindingSummary {
   if (!raw)
     return emptySummary()
@@ -136,7 +133,6 @@ function summaryRequest(tx: IDBTransaction) {
   return tx.objectStore(IDB_STORE_SETTINGS).get(SUMMARY_KEY) as IDBRequest<BindingSummary | undefined>
 }
 
-/** 读旧值、写新值和更新计数都在同一写事务中，重复 UID 按请求顺序覆盖。 */
 function writeBindings(tx: IDBTransaction, changes: readonly (MediaBinding | FileUid)[]) {
   if (!changes.length)
     return
@@ -591,7 +587,6 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
       const index = status ? INDEX_SOURCE_PRESENCE_STATUS_SCRAPED : INDEX_SOURCE_PRESENCE_SCRAPED
       const range = this.requireKeyRange().bound([...prefix, 0], [...prefix, MAX_NUMERIC_KEY], true)
       const page = await this.collectScrapedBindingsPage(tx, index, range, prefix.length, offset, limit)
-      // 缺失时间与 0 同排在最后。只有当前页确实跨入该区间时才需要补全排序。
       if (page.length === Math.min(limit, total - offset)) {
         const rows = await this.fetchAuditRowsForBindings(tx, page)
         return { rows, total, counts }
@@ -1006,7 +1001,6 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
       let group: IdbBindingRow[] = []
       const flush = () => {
         if (group.length > skip) {
-          // 同名同时间按主键升序，和无时间尾页的 getAll 顺序一致。
           if (group.length > 1)
             group.reverse().sort((a, b) => a.fileSnapshot.name.localeCompare(b.fileSnapshot.name))
           for (let i = skip; i < group.length && page.length < limit; i++)
@@ -1212,7 +1206,6 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
           createNewIndexes()
           return
         }
-        /** v5 按主键分批回填并重建含 retrying 的 summary，沿用 v2 的 pendingRetry 修复，不把整库同时放入 JS 堆。 */
         const summary = emptySummary()
         const batchSize = 2000
         const load = (range?: IDBKeyRange) => {

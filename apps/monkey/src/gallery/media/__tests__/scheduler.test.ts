@@ -160,7 +160,6 @@ it('默认不发请求。慢行有首图前别行不得补图，首图之后 P1 
   expect(events).toEqual(['a0'])
   release()
   await vi.advanceTimersByTimeAsync(0)
-  // a0、b0 均优先出首图，随后 P1 并发批量补齐剩余剧照（最多 3 并发）
   expect(events.slice(0, 2)).toEqual(['a0', 'b0'])
   expect(events).toHaveLength(10)
   expect(state('a')?.items).toHaveLength(5)
