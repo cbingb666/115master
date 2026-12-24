@@ -2721,6 +2721,55 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(clock.activeTimers()).toBe(0)
   })
 
+  it('coalesces concurrent init and enable initialization so they share one settings read', async () => {
+    const srcId = createSourceId('local', 'init-coalesce')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock()
+    const { source } = createMutableSource(srcId, [])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    let settingsCalls = 0
+    let releaseSettings!: () => void
+    const settingsGate = new Promise<void>((resolve) => {
+      releaseSettings = resolve
+    })
+    const originalGetSettings = libStore.getSettings.bind(libStore)
+    const getSettingsSpy = vi.spyOn(libStore, 'getSettings').mockImplementation(async () => {
+      settingsCalls += 1
+      await settingsGate
+      return originalGetSettings()
+    })
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper: createStubScraper(async () => ({ status: 'unmatched', elapsedMs: 0 })),
+      initialPolicy: makePolicy(),
+      clock,
+      autoSyncOnChanges: false,
+    })
+    try {
+      const initPromise = library.init()
+      for (let i = 0; i < 5; i += 1)
+        await Promise.resolve()
+      expect(settingsCalls).toBe(1)
+
+      const enablePromise = library.enable()
+      for (let i = 0; i < 5; i += 1)
+        await Promise.resolve()
+      expect(settingsCalls).toBe(1)
+
+      releaseSettings()
+      await Promise.all([initPromise, enablePromise])
+      expect(settingsCalls).toBe(1)
+      expect(library.getSnapshot().enabled).toBe(true)
+      expect(await libStore.getSettings()).toMatchObject({ enabled: true, backgroundPaused: false })
+    }
+    finally {
+      getSettingsSpy.mockRestore()
+      library.dispose()
+    }
+  })
+
   it('serializes snapshot reads so an older counts read cannot overwrite a newer update', async () => {
     const srcId = createSourceId('local', 'snapshot-order')
     const indexStore = createMemoryFileIndexStore()

@@ -28,6 +28,12 @@ function formatScopeSummary(scope: LibraryScope): string {
   return `${scope.folders.length} 个目录`
 }
 
+function formatEnableError(error: unknown): string {
+  if (error instanceof Error && /[\u4E00-\u9FFF]/.test(error.message))
+    return error.message
+  return '开启影库失败，请稍后重试'
+}
+
 function formatUpdatedRelative(timestampMs: number | undefined): string {
   if (!timestampMs)
     return '刚刚更新'
@@ -61,6 +67,7 @@ export const MediaLibraryPanel = defineComponent({
     const submitting = ref(false)
     /** 暂停/继续/重试仅对自身请求防重入，不阻塞全量扫描期间的按钮交互 */
     const actionPending = ref(false)
+    const enableError = ref('')
     const liveMessage = ref('')
 
     function syncDraftFromSnapshot() {
@@ -73,6 +80,7 @@ export const MediaLibraryPanel = defineComponent({
       () => mediaLibrary.panelOpen,
       (open, wasOpen) => {
         if (open) {
+          enableError.value = ''
           syncDraftFromSnapshot()
           void nextTick(() => {
             panelRef.value?.focus({ preventScroll: true })
@@ -159,6 +167,7 @@ export const MediaLibraryPanel = defineComponent({
     }
 
     function openFolderPicker() {
+      enableError.value = ''
       previousDraftMode.value = draftMode.value
       previousDraftFolders.value = draftFolders.value.map(item => ({ ...item }))
       draftMode.value = 'folders'
@@ -166,6 +175,7 @@ export const MediaLibraryPanel = defineComponent({
     }
 
     function handleScopeModeChange(mode: 'all' | 'folders') {
+      enableError.value = ''
       if (mode === 'folders') {
         openFolderPicker()
         return
@@ -176,6 +186,7 @@ export const MediaLibraryPanel = defineComponent({
     function handleFolderPickerConfirm() {
       if (draftFolders.value.length === 0)
         return
+      enableError.value = ''
       draftMode.value = 'folders'
       mediaLibrary.setPanelView(mediaLibrary.displayState === 'unopened' ? 'home' : 'scope')
     }
@@ -186,6 +197,7 @@ export const MediaLibraryPanel = defineComponent({
       if (draftMode.value === 'folders' && draftFolders.value.length === 0)
         return
       submitting.value = true
+      enableError.value = ''
       try {
         const nextScope: LibraryScope = draftMode.value === 'all'
           ? { mode: 'all', folders: [] }
@@ -195,6 +207,9 @@ export const MediaLibraryPanel = defineComponent({
             }
         await mediaLibrary.enable(nextScope)
         mediaLibrary.setPanelView('home')
+      }
+      catch (error) {
+        enableError.value = formatEnableError(error)
       }
       finally {
         submitting.value = false
@@ -371,11 +386,22 @@ export const MediaLibraryPanel = defineComponent({
             variant="solid"
             class="mt-5 mb-4 h-11 w-full rounded-xl font-semibold"
             disabled={disabled}
+            loading={submitting.value}
             data-ml-enable-btn=""
             onClick={handleEnable}
           >
             开启
           </Button>
+
+          {enableError.value && (
+            <p
+              class="text-error -mt-2 mb-3 text-center text-xs"
+              role="alert"
+              data-ml-enable-error=""
+            >
+              {enableError.value}
+            </p>
+          )}
 
           <button
             ref={sourcesRowRef}

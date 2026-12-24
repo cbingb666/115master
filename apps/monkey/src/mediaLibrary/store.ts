@@ -34,6 +34,7 @@ import { defineStore } from 'pinia'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { hostScraperEngine } from '@/adapters/movieSource/scraper'
 import { useGallerySettings } from '@/gallery/preferences'
+import { useUserAqStore } from '@/store/userAq'
 import { drive115 } from '@/utils/drive115Instance'
 import { createBrowserMediaLibraryCoordinator } from './coordination'
 import {
@@ -48,6 +49,8 @@ import { normalizeLibraryScope } from './types'
 export type MediaLibraryPanelView = 'home' | 'scope' | 'pick' | 'results'
 
 const OPEN_SYNC_MIN_INTERVAL_MS = 2 * 60 * 1000
+/** 首次点击开启时账号信息可能仍在异步加载，最多等待该时长后明确报错，而不能静默丢弃点击 */
+const ACCOUNT_RUNTIME_WAIT_MS = 10_000
 const RECENT_MATCHED_REFRESH_DELAY_MS = 120
 const RECORD_EVENT_FLUSH_DELAY_MS = 120
 const SCOPE_STORAGE_PREFIX = '115Master_media_library_scope_'
@@ -192,6 +195,7 @@ function isAbortLike(error: unknown, signal?: AbortSignal): boolean {
 
 export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   const gallerySettings = useGallerySettings()
+  const userAq = useUserAqStore()
   const driveCapabilities = createDrive115Capabilities(drive115)
 
   const snapshot = shallowRef<HostMediaLibrarySnapshot>(createEmptySnapshot())
@@ -890,10 +894,39 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       invalidateRecentMatchedRefresh()
   }
 
+  /** 等待当前账号运行时就绪；账号尚未加载或此前加载失败时触发一次补拉，超时返回 null 由调用方明确报错 */
+  async function waitForAccountRuntime(): Promise<AccountRuntime | null> {
+    if (runtime)
+      return runtime
+    const wait = new Promise<void>((resolve) => {
+      let settled = false
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const done = () => {
+        if (settled)
+          return
+        settled = true
+        if (timer !== undefined)
+          clearTimeout(timer)
+        accountWaiters.delete(done)
+        resolve()
+      }
+      timer = setTimeout(done, ACCOUNT_RUNTIME_WAIT_MS)
+      accountWaiters.add(done)
+    })
+    if (!userAq.isLoading && !runtime) {
+      try {
+        void userAq.execute().catch(() => {})
+      }
+      catch {}
+    }
+    await wait
+    return runtime
+  }
+
   async function enable(scope?: LibraryScope) {
-    if (!runtime)
-      return
-    const active = runtime
+    const active = await waitForAccountRuntime()
+    if (!active)
+      throw new Error('账号信息尚未就绪，请稍后重试')
     if (scope) {
       active.scope = normalizeLibraryScope(scope)
       writeStoredScope(active.uid, active.scope)

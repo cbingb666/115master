@@ -387,6 +387,38 @@ describe('mediaLibrary UI components', () => {
     })
   })
 
+  it('shows loading while enabling and surfaces enable failures instead of silently ignoring the click', async () => {
+    await mountBoth()
+    host.querySelector<HTMLButtonElement>('[data-media-library-sider]')!.click()
+    await nextTick()
+
+    const pending = createDeferred<void>()
+    mockState.enable.mockImplementationOnce(() => pending.promise)
+    const btn = host.querySelector<HTMLButtonElement>('[data-ml-enable-btn]')!
+    btn.click()
+    await nextTick()
+
+    expect(btn.disabled).toBe(true)
+    expect(btn.getAttribute('aria-busy')).toBe('true')
+    expect(btn.querySelector('.loading')).toBeTruthy()
+
+    pending.reject(new Error('账号信息尚未就绪，请稍后重试'))
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-enable-error]')?.textContent).toBe('账号信息尚未就绪，请稍后重试'))
+    expect(btn.disabled).toBe(false)
+    expect(btn.getAttribute('aria-busy')).toBeNull()
+
+    // 切换扫描范围时清除旧错误；非中文技术错误以通用提示兜底
+    host.querySelector<HTMLInputElement>('[data-ml-scope-choice] input[value="folders"]')!.click()
+    await nextTick()
+    expect(host.querySelector('[data-ml-enable-error]')).toBeNull()
+    host.querySelector<HTMLButtonElement>('[data-ml-back-btn]')!.click()
+    await nextTick()
+
+    mockState.enable.mockRejectedValueOnce(new Error('Failed to open IndexedDB'))
+    host.querySelector<HTMLButtonElement>('[data-ml-enable-btn]')!.click()
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-enable-error]')?.textContent).toBe('开启影库失败，请稍后重试'))
+  })
+
   it('displays 4-tab audit records and shows retry button only on failed tab', async () => {
     const { useMediaLibraryStore } = await import('@/mediaLibrary')
     await mountBoth()

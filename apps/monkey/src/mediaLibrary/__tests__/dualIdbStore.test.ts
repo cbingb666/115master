@@ -28,6 +28,7 @@ const testCtx = vi.hoisted(() => {
     syncScopesCalls: 0,
     syncDeltaCalls: 0,
     driveErrors: [] as unknown[],
+    refreshAccount: vi.fn(async () => {}),
   }
   const permissionState = {
     uid: '1001' as string | undefined,
@@ -119,6 +120,14 @@ vi.mock('@/gallery/preferences', () => {
     useGallerySettings: () => ({ permission: perm }),
   }
 })
+
+vi.mock('@/store/userAq', () => ({
+  useUserAqStore: () => ({
+    state: null,
+    isLoading: false,
+    execute: testCtx.state.refreshAccount,
+  }),
+}))
 
 vi.mock('@/utils/drive115Instance', () => ({
   drive115: {
@@ -246,6 +255,8 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     testCtx.state.syncScopesCalls = 0
     testCtx.state.syncDeltaCalls = 0
     testCtx.state.driveErrors = []
+    testCtx.state.refreshAccount.mockReset()
+    testCtx.state.refreshAccount.mockResolvedValue(undefined)
     testCtx.permissionState.uid = '1001'
     testCtx.mockDriveFiles.set('1001', [
       makeFileItem('200', '星际穿越.2014.4K.mkv', '100'),
@@ -259,6 +270,91 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
 
   afterEach(() => {
     localStorage.clear()
+  })
+
+  it('waits for a delayed account runtime and starts scanning when enable is clicked', async () => {
+    testCtx.permissionState.uid = undefined
+    const { useGallerySettings } = await import('@/gallery/preferences')
+    const { useMediaLibraryStore } = await import('../store')
+    const gallerySettings = useGallerySettings()
+    const store = useMediaLibraryStore()
+    const scope = { mode: 'all' as const, folders: [] }
+    let settled = false
+    const enabling = store.enable(scope).finally(() => {
+      settled = true
+    })
+
+    await new Promise<void>(resolve => setTimeout(resolve, 0))
+    expect(testCtx.state.refreshAccount).toHaveBeenCalledTimes(1)
+    expect(settled).toBe(false)
+    expect(store.snapshot.enabled).toBe(false)
+
+    gallerySettings.permission.uid = '1001'
+    await enabling
+    expect(store.snapshot.enabled).toBe(true)
+    expect(store.snapshot.scope).toEqual(scope)
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+  })
+
+  it('refreshes account info on click and starts scanning once a previously failed uid resolves', async () => {
+    testCtx.permissionState.uid = undefined
+    const { useGallerySettings } = await import('@/gallery/preferences')
+    const { useMediaLibraryStore } = await import('../store')
+    const gallerySettings = useGallerySettings()
+    const store = useMediaLibraryStore()
+    testCtx.state.refreshAccount.mockImplementationOnce(async () => {
+      gallerySettings.permission.uid = '1001'
+    })
+
+    await store.enable({ mode: 'all', folders: [] })
+    expect(testCtx.state.refreshAccount).toHaveBeenCalledTimes(1)
+    expect(store.snapshot.enabled).toBe(true)
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+  })
+
+  it('rejects enable with a clear error when the account runtime never becomes ready', async () => {
+    testCtx.permissionState.uid = undefined
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    vi.useFakeTimers()
+    try {
+      const enabling = store.enable()
+      const assertion = expect(enabling).rejects.toThrow('账号信息尚未就绪，请稍后重试')
+      await vi.advanceTimersByTimeAsync(10_000)
+      await assertion
+      expect(testCtx.state.refreshAccount).toHaveBeenCalledTimes(1)
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('starts scanning when enable is clicked while mount initialization is still reading settings', async () => {
+    let releaseSettings!: () => void
+    testCtx.state.settingsGate = new Promise<void>((resolve) => {
+      releaseSettings = resolve
+    })
+    try {
+      const { useMediaLibraryStore } = await import('../store')
+      const store = useMediaLibraryStore()
+      const libraryStore = testCtx.libraryStores.get('115master_media_library_1001')!
+      const getSettingsSpy = vi.spyOn(libraryStore, 'getSettings')
+      const enabling = store.enable({ mode: 'all', folders: [] })
+
+      await new Promise<void>(resolve => setTimeout(resolve, 0))
+      expect(store.snapshot.enabled).toBe(false)
+      expect(getSettingsSpy).not.toHaveBeenCalled()
+
+      releaseSettings()
+      testCtx.state.settingsGate = undefined
+      await enabling
+      expect(store.snapshot.enabled).toBe(true)
+      await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+    }
+    finally {
+      releaseSettings?.()
+      testCtx.state.settingsGate = undefined
+    }
   })
 
   it('mounts two independent IDB databases per account and clearLibraryData preserves file index store', async () => {

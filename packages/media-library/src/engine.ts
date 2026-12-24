@@ -127,6 +127,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
   let progressRefreshInFlight = false
   let progressRefreshQueued = false
   let snapshotRefreshInFlight: Promise<MediaLibrarySnapshot> | undefined
+  let initInFlight: Promise<MediaLibrarySnapshot> | undefined
   let snapshotRefreshQueued: Promise<MediaLibrarySnapshot> | undefined
 
   const lifecycleController = new AbortController()
@@ -962,9 +963,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     }
   }
 
-  async function init(): Promise<MediaLibrarySnapshot> {
-    if (disposed)
-      return cachedSnapshot
+  async function performInit(): Promise<MediaLibrarySnapshot> {
     const storedSettings = await store.getSettings()
     settings = storedSettings ?? createDefaultSettings(currentPolicy.version, clock.now())
     if (settings.backgroundPaused)
@@ -980,6 +979,20 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     }
 
     return await refreshSnapshot()
+  }
+
+  /** 合并挂载初始化与立即开启等并发调用，避免旧配置读取或重复初始化覆盖状态 */
+  function init(): Promise<MediaLibrarySnapshot> {
+    if (disposed)
+      return Promise.resolve(cachedSnapshot)
+    if (!initInFlight) {
+      const run = performInit().finally(() => {
+        if (initInFlight === run)
+          initInFlight = undefined
+      })
+      initInFlight = run
+    }
+    return initInFlight
   }
 
   async function ensureInitialized() {
