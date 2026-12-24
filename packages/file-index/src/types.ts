@@ -219,6 +219,8 @@ export interface SyncPageFetchedInfo {
   pageIndex: number
   pageCount: number
   fetchedTotal: number
+  /** 本次同步累计已拉取的视频条目数（不含 nfo 等侧车文件），供扫描期发现数展示 */
+  fetchedVideoTotal: number
   totalHint?: number
 }
 

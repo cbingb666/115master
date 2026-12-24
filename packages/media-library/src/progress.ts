@@ -30,11 +30,11 @@ export function deriveMediaLibraryDisplayState(snapshot: MediaLibrarySnapshot): 
 /**
  * 进度百分比计算：
  * - 总量未知或无在库视频返回 undefined
- * - 分子 = processed（matched + unmatched + failed），分母 = presentFiles
+ * - 分子 = processed（matched + unmatched + failed），分母优先使用冻结的 progressTotal，缺省回退 presentFiles
  * - 未全部收尾（同步中 / pending / pendingRetry）时最高 99%，全部收尾后为 100%
  */
 export function computeMediaLibraryPercent(snapshot: MediaLibrarySnapshot): number | undefined {
-  const denominator = snapshot.counts.presentFiles
+  const denominator = snapshot.progressTotal ?? snapshot.counts.presentFiles
   if (!snapshot.totalKnown || denominator <= 0)
     return undefined
   const raw = Math.floor((snapshot.counts.processed / denominator) * 100)

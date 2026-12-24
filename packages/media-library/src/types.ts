@@ -266,6 +266,8 @@ export interface MediaLibrarySnapshot {
   backgroundPaused: boolean
   syncing: boolean
   totalKnown: boolean
+  /** 一轮完整索引对齐后冻结的匹配进度分母；缺省回退 counts.presentFiles */
+  progressTotal?: number
   counts: LibraryCounts
   hasPendingWork: boolean
   activeSources: SourceHealthSnapshot[]

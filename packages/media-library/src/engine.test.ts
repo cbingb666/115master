@@ -2674,4 +2674,128 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     }
     expect(clock.activeTimers()).toBe(0)
   })
+
+  it('keeps totalKnown false for foreground-only bindings until full index sync completes and supports frozen progress denominators', async () => {
+    const srcId = createSourceId('local', 'progress-known')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock()
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('v1', 'Inception.2010.mkv'),
+      makeVideoInput('v2', 'Interstellar.2014.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper: createStubScraper(async ({ input }) => ({
+        status: 'matched',
+        result: makeResult(input.fileName.replace(/\.[^.]+$/, ''), { tmdbId: '1234' }),
+        matchedSource: 'JustWatch',
+        elapsedMs: 10,
+      })),
+      initialPolicy: makePolicy(),
+      clock,
+      autoSyncOnChanges: false,
+    })
+    try {
+      await library.init()
+      const fg = await library.requestForeground(createFileUid(srcId, 'v1'), 0)
+      expect(fg.hit).toBe('scraped')
+
+      const before = await library.init()
+      expect(before.counts.presentFiles).toBe(1)
+      expect(before.totalKnown).toBe(false)
+      expect(computeMediaLibraryPercent(before)).toBeUndefined()
+
+      await library.syncFromIndex(srcId)
+      const after = library.getSnapshot()
+      expect(after.totalKnown).toBe(true)
+      expect(after.counts.presentFiles).toBe(2)
+      expect(computeMediaLibraryPercent(after)).toBe(50)
+
+      const frozen: typeof after = {
+        ...after,
+        progressTotal: 4,
+        counts: { ...after.counts, totalFiles: 4, presentFiles: 4 },
+      }
+      expect(computeMediaLibraryPercent(frozen)).toBe(25)
+    }
+    finally {
+      library.dispose()
+    }
+    expect(clock.activeTimers()).toBe(0)
+  })
+
+  it('cancels and waits for in-flight foreground scrapes during resetDerivedState so late results cannot repopulate the library', async () => {
+    const srcId = createSourceId('local', 'reset-foreground')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock()
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('v1', 'Dune.2021.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    let resolveScrape!: (outcome: ScrapeOutcome) => void
+    let markStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    let scrapeSignal: AbortSignal | undefined
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper: createStubScraper(async ({ signal }) => {
+        scrapeSignal = signal
+        markStarted()
+        return await new Promise<ScrapeOutcome>((resolve) => {
+          resolveScrape = resolve
+        })
+      }),
+      initialPolicy: makePolicy(),
+      clock,
+      autoSyncOnChanges: false,
+    })
+    try {
+      await library.init()
+      await library.syncFromIndex(srcId)
+      const v1Uid = createFileUid(srcId, 'v1')
+      const fgPromise = library.requestForeground(v1Uid, 0)
+      await started
+
+      let resetDone = false
+      const resetPromise = library.resetDerivedState({ keepManualOverrides: false, resync: false })
+      void resetPromise.then(() => {
+        resetDone = true
+      })
+      for (let i = 0; i < 8; i += 1)
+        await Promise.resolve()
+      expect(scrapeSignal?.aborted).toBe(true)
+      expect(resetDone).toBe(false)
+
+      const blocked = await library.requestForeground(v1Uid, 0)
+      expect(blocked.hit).toBe('failed')
+
+      resolveScrape({
+        status: 'matched',
+        result: makeResult('Dune', { tmdbId: '438631' }),
+        matchedSource: 'JustWatch',
+        elapsedMs: 20,
+      })
+      const [fgResult] = await Promise.all([fgPromise, resetPromise])
+      expect(fgResult.hit).toBe('failed')
+      expect(fgResult.failureReason).toBe('影库已更新')
+      expect(await libStore.listAllBindings()).toEqual([])
+      expect(await libStore.listAllRecords()).toEqual([])
+      expect(library.getSnapshot().totalKnown).toBe(false)
+    }
+    finally {
+      library.dispose()
+    }
+    expect(clock.activeTimers()).toBe(0)
+  })
 })

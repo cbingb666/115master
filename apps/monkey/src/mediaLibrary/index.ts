@@ -44,6 +44,7 @@ export type {
   DriveFolderInfo,
   HostLibraryErrorInfo,
   HostMediaLibrarySnapshot,
+  HostScanProgress,
   LibraryErrorKind,
   LibraryIndexPhase,
   LibraryScope,

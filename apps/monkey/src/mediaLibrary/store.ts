@@ -150,6 +150,10 @@ interface AccountRuntime {
   scope: LibraryScope
   indexPhase: LibraryIndexPhase
   totalKnown: boolean
+  /** 本轮全量对账完成后冻结的匹配进度分母 */
+  progressTotal?: number
+  scanDiscoveredVideos: number
+  scanTotalHintVideos?: number
   lastSyncAtMs?: number
   hostError?: HostLibraryErrorInfo
   driveSource: Drive115FileSource
@@ -170,6 +174,8 @@ interface AccountRuntime {
   pendingBroadcastCleared: boolean
   pendingBroadcastPolicy: boolean
   remoteSyncing: boolean
+  /** 远端标签页已明确广播 totalKnown=false（如扫描/改范围），在重新确认前不得用旧计数恢复 */
+  remoteTotalKnownInvalidated: boolean
   activeSyncController?: AbortController
   unsubscribeSnapshot?: () => void
   unsubscribeRecord?: () => void
@@ -226,17 +232,42 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     const error: HostLibraryErrorInfo | undefined = active.hostError
       ?? (baseError ? { kind: 'network', message: baseError.message } : undefined)
     const lastSyncAtMs = active.lastSyncAtMs ?? baseRest.lastSyncAtMs
+    const scanningFull = !error && active.indexPhase === 'scanning_full'
     return {
       ...baseRest,
       uid: active.uid,
       scope: active.scope,
       indexPhase: error ? 'error' : active.indexPhase,
       syncing,
-      totalKnown: active.totalKnown || baseRest.counts.totalFiles > 0,
+      totalKnown: scanningFull ? false : active.totalKnown,
+      ...(active.progressTotal !== undefined ? { progressTotal: active.progressTotal } : {}),
+      ...(scanningFull
+        ? {
+            scanProgress: {
+              discoveredVideos: active.scanDiscoveredVideos,
+              ...(active.scanTotalHintVideos !== undefined
+                ? { totalHintVideos: active.scanTotalHintVideos }
+                : {}),
+            },
+          }
+        : {}),
       hasPendingWork: syncing || baseRest.hasPendingWork,
       ...(lastSyncAtMs !== undefined ? { lastSyncAtMs, lastSyncAt: lastSyncAtMs } : {}),
       ...(error ? { error } : {}),
     }
+  }
+
+  function restoreKnownStateFromExisting(
+    active: AccountRuntime,
+    counts: Pick<MediaLibrarySnapshot['counts'], 'totalFiles' | 'presentFiles'>,
+  ) {
+    if (active.indexPhase === 'scanning_full' || active.remoteTotalKnownInvalidated)
+      return
+    if (counts.totalFiles <= 0)
+      return
+    active.totalKnown = true
+    if (active.progressTotal === undefined && counts.presentFiles > 0)
+      active.progressTotal = counts.presentFiles
   }
 
   function shouldRefreshRecentMatched(): boolean {
@@ -391,8 +422,17 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
 
     active.hostError = undefined
     active.indexPhase = options.mode === 'full' ? 'scanning_full' : 'syncing_incremental'
+    if (options.mode === 'full') {
+      active.scanDiscoveredVideos = 0
+      active.scanTotalHintVideos = undefined
+      active.progressTotal = undefined
+    }
     publishSnapshot(active)
-    active.coordinator.broadcast({ type: 'state-changed', syncing: true })
+    active.coordinator.broadcast({
+      type: 'state-changed',
+      syncing: true,
+      ...(options.mode === 'full' ? { totalKnown: false } : {}),
+    })
 
     try {
       const scopes = await resolveSyncScopes(active, signal)
@@ -407,10 +447,15 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
           onPageFetched(info) {
             if (runtime !== active)
               return
-            if (info.totalHint !== undefined && !active.totalKnown) {
-              active.totalKnown = true
-              publishSnapshot(active)
-            }
+            const nextDiscovered = Math.max(active.scanDiscoveredVideos, info.fetchedVideoTotal)
+            const nextTotalHint = scopes.length === 1 && info.totalHint !== undefined
+              ? info.totalHint
+              : active.scanTotalHintVideos
+            if (nextDiscovered === active.scanDiscoveredVideos && nextTotalHint === active.scanTotalHintVideos)
+              return
+            active.scanDiscoveredVideos = nextDiscovered
+            active.scanTotalHintVideos = nextTotalHint
+            publishSnapshot(active)
           },
         })
         signal.throwIfAborted()
@@ -438,12 +483,20 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       if (runtime !== active)
         return
 
+      const syncedSnapshot = active.libraryEngine.getSnapshot()
       active.totalKnown = true
+      if (options.mode === 'full' || active.progressTotal === undefined) {
+        active.progressTotal = syncedSnapshot.counts.presentFiles > 0
+          ? syncedSnapshot.counts.presentFiles
+          : undefined
+      }
+      active.scanDiscoveredVideos = 0
+      active.scanTotalHintVideos = undefined
       active.lastSyncAtMs = Date.now()
       active.indexPhase = 'idle'
       active.hostError = undefined
       publishSnapshot(active)
-      active.coordinator.broadcast({ type: 'state-changed', syncing: false })
+      active.coordinator.broadcast({ type: 'state-changed', syncing: false, totalKnown: true })
     }
     catch (error) {
       if (isAbortLike(error, signal) || runtime !== active)
@@ -513,6 +566,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       scope: readStoredScope(uid),
       indexPhase: 'idle',
       totalKnown: false,
+      scanDiscoveredVideos: 0,
       driveSource,
       fileIndexStore,
       libraryStore,
@@ -528,6 +582,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       pendingBroadcastCleared: false,
       pendingBroadcastPolicy: false,
       remoteSyncing: false,
+      remoteTotalKnownInvalidated: false,
     }
     runtime = nextRuntime
     notifyAccountWaiters()
@@ -628,10 +683,20 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
           cleared = false
           if (wasCleared) {
             active.totalKnown = false
+            active.progressTotal = undefined
+            active.scanDiscoveredVideos = 0
+            active.scanTotalHintVideos = undefined
             recentMatched.value = []
           }
-          else if (snap.counts.totalFiles > 0) {
-            active.totalKnown = true
+          else {
+            restoreKnownStateFromExisting(active, snap.counts)
+            if (active.totalKnown) {
+              if (active.progressTotal === undefined && snap.counts.presentFiles > 0)
+                active.progressTotal = snap.counts.presentFiles
+            }
+            else {
+              active.progressTotal = undefined
+            }
           }
           publishSnapshot(active, snap)
           if (!snap.enabled || wasCleared)
@@ -672,10 +737,14 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       nextRuntime.scope = readStoredScope(uid)
       if (message.type === 'cleared') {
         nextRuntime.totalKnown = false
+        nextRuntime.progressTotal = undefined
+        nextRuntime.scanDiscoveredVideos = 0
+        nextRuntime.scanTotalHintVideos = undefined
         nextRuntime.lastSyncAtMs = undefined
         nextRuntime.hostError = undefined
         nextRuntime.indexPhase = 'idle'
         nextRuntime.remoteSyncing = false
+        nextRuntime.remoteTotalKnownInvalidated = false
         nextRuntime.pendingBroadcastCleared = true
         invalidateRecentMatchedRefresh()
         recentMatched.value = []
@@ -684,8 +753,20 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       else if (message.type === 'policy-updated') {
         nextRuntime.pendingBroadcastPolicy = true
       }
-      else if (typeof message.syncing === 'boolean') {
-        nextRuntime.remoteSyncing = message.syncing
+      else {
+        if (typeof message.syncing === 'boolean')
+          nextRuntime.remoteSyncing = message.syncing
+        if (typeof message.totalKnown === 'boolean') {
+          nextRuntime.totalKnown = message.totalKnown
+          if (message.totalKnown) {
+            nextRuntime.remoteTotalKnownInvalidated = false
+          }
+          else {
+            nextRuntime.progressTotal = undefined
+            if (message.syncing === true)
+              nextRuntime.remoteTotalKnownInvalidated = true
+          }
+        }
       }
       scheduleFollowerBroadcastRefresh(nextRuntime)
     })
@@ -706,8 +787,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         return
       writeStoredEnabledHint(uid, initial.enabled)
       nextRuntime.wasLeader = initial.isLeader
-      if (initial.counts.totalFiles > 0)
-        nextRuntime.totalKnown = true
+      restoreKnownStateFromExisting(nextRuntime, initial.counts)
       publishSnapshot(nextRuntime, initial)
       resolveReady()
       if (initial.enabled) {
@@ -753,7 +833,11 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   })
 
   const displayState = computed<MediaLibraryDisplayState>(() => deriveMediaLibraryDisplayState(snapshot.value))
-  const percent = computed<number | undefined>(() => computeMediaLibraryPercent(snapshot.value))
+  const percent = computed<number | undefined>(() =>
+    snapshot.value.indexPhase === 'scanning_full'
+      ? undefined
+      : computeMediaLibraryPercent(snapshot.value),
+  )
   const isEnabled = computed(() => snapshot.value.enabled)
   const isAccountReady = computed(() => Boolean(gallerySettings.permission.uid))
 
@@ -846,9 +930,12 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     active.scope = normalizeLibraryScope(scope)
     writeStoredScope(active.uid, active.scope)
     active.totalKnown = false
+    active.progressTotal = undefined
+    active.scanDiscoveredVideos = 0
+    active.scanTotalHintVideos = undefined
     publishSnapshot(active)
     /** 范围写入须立刻广播，让其他标签页同步范围，即使影库未开启或后续同步失败 */
-    active.coordinator.broadcast({ type: 'state-changed' })
+    active.coordinator.broadcast({ type: 'state-changed', totalKnown: false })
     if (active.libraryEngine.getSnapshot().enabled)
       await runIndexSync(active, { mode: 'full', forcePrune: true })
   }
@@ -875,8 +962,9 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       return
     publishSnapshot(active)
     active.coordinator.broadcast({ type: 'state-changed' })
-    if (engineHadError || active.indexPhase === 'error' || !active.totalKnown)
-      await runIndexSync(active, { mode: 'full' })
+    const syncInFlight = active.indexPhase === 'scanning_full' || active.indexPhase === 'syncing_incremental'
+    if (!syncInFlight && (engineHadError || active.indexPhase === 'error' || !active.totalKnown))
+      await runIndexSync(active, { mode: 'delta' })
   }
 
   async function triggerIncrementalSync(options?: { force?: boolean, reason?: 'open' | 'idle' | 'manual' }) {
@@ -933,6 +1021,9 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     writeStoredEnabledHint(active.uid, false)
     active.indexPhase = 'idle'
     active.totalKnown = false
+    active.progressTotal = undefined
+    active.scanDiscoveredVideos = 0
+    active.scanTotalHintVideos = undefined
     active.lastSyncAtMs = undefined
     active.hostError = undefined
     invalidateRecentMatchedRefresh()

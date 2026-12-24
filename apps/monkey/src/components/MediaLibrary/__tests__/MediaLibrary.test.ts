@@ -117,7 +117,11 @@ vi.mock('@/mediaLibrary', async () => {
     const recordRevision = shallowRef(0)
 
     const displayState = computed(() => deriveMediaLibraryDisplayState(snapshot.value))
-    const percent = computed(() => computeMediaLibraryPercent(snapshot.value))
+    const percent = computed(() =>
+      snapshot.value.indexPhase === 'scanning_full'
+        ? undefined
+        : computeMediaLibraryPercent(snapshot.value),
+    )
 
     return {
       snapshot,
@@ -824,5 +828,118 @@ describe('mediaLibrary UI components', () => {
     })
     await vi.waitFor(() => expect(host.querySelector('[data-ml-pick-folders]')?.textContent).toContain('电影'))
     expect(host.querySelector('[data-ml-pick-folders]')?.textContent).toContain('更改')
+  })
+
+  it('renders a dedicated scanning state without matching percent and shows monotonic frozen progress after reconcile', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      indexPhase: 'scanning_full',
+      syncing: true,
+      totalKnown: true,
+      counts: { totalFiles: 5, presentFiles: 5, missingFiles: 0, matched: 5, unmatched: 0, failed: 0, pending: 0, processed: 5, pendingRetry: 0 },
+      scanProgress: { discoveredVideos: 5, totalHintVideos: 5 },
+    })
+    store.openPanel('home')
+    await nextTick()
+
+    expect(host.querySelector('[data-media-library-sider-status]')?.textContent).toBe('扫描中')
+    const home = host.querySelector<HTMLElement>('[data-ml-view="building"]')!
+    expect(home.getAttribute('data-ml-phase')).toBe('scanning')
+    expect(home.textContent).toContain('正在扫描网盘视频目录')
+    expect(home.querySelector('[data-ml-scan-count]')?.textContent).toBe('已发现 5 / 5 个视频')
+    expect(home.querySelector('[data-ml-progress-pct]')).toBeNull()
+    expect(home.querySelector('[data-ml-progress-count]')).toBeNull()
+    expect(home.querySelector('[data-ml-pause-btn]')).toBeNull()
+    expect(home.querySelector('[role="progressbar"]')?.getAttribute('aria-label')).toBe('正在扫描网盘视频目录')
+
+    /** 全量扫描 reconcile 完成后才展示真实分母；后续长廊新增前台绑定不改变冻结分母 */
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      indexPhase: 'idle',
+      syncing: true,
+      totalKnown: true,
+      progressTotal: 15765,
+      counts: { totalFiles: 15765, presentFiles: 15765, missingFiles: 0, matched: 2813, unmatched: 0, failed: 0, pending: 12952, processed: 2813, pendingRetry: 0 },
+    })
+    await nextTick()
+    expect(home.textContent).toContain('正在匹配海报与简介')
+    expect(home.querySelector('[data-ml-progress-count]')?.textContent).toBe('已处理 2,813 / 15,765 个视频')
+    expect(home.querySelector('[data-ml-progress-pct]')?.textContent).toBe('17%')
+    expect(home.querySelector('[data-ml-pause-btn]')).toBeTruthy()
+
+    store.snapshot = makeSnapshot({
+      ...store.snapshot,
+      counts: { ...store.snapshot.counts, totalFiles: 15800, presentFiles: 15800 },
+    })
+    await nextTick()
+    expect(home.querySelector('[data-ml-progress-count]')?.textContent).toBe('已处理 2,813 / 15,765 个视频')
+    expect(home.querySelector('[data-ml-progress-pct]')?.textContent).toBe('17%')
+  })
+
+  it('hides pause while full scanning and lets pause run once matching starts even while enable is still submitting', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.openPanel('home')
+    await nextTick()
+
+    const enablePending = createDeferred<void>()
+    mockState.enable.mockImplementationOnce(async () => {
+      store.snapshot = makeSnapshot({
+        enabled: true,
+        indexPhase: 'scanning_full',
+        syncing: true,
+        totalKnown: false,
+        scanProgress: { discoveredVideos: 5 },
+      })
+      await enablePending.promise
+    })
+    host.querySelector<HTMLButtonElement>('[data-ml-enable-btn]')!.click()
+    await nextTick()
+    await nextTick()
+    expect(host.querySelector('[data-ml-phase="scanning"]')).toBeTruthy()
+    expect(host.querySelector('[data-ml-pause-btn]')).toBeNull()
+
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      indexPhase: 'idle',
+      syncing: true,
+      totalKnown: true,
+      progressTotal: 100,
+      counts: { totalFiles: 100, presentFiles: 100, missingFiles: 0, matched: 10, unmatched: 0, failed: 0, pending: 90, processed: 10, pendingRetry: 0 },
+    })
+    await nextTick()
+    const pauseBtn = host.querySelector<HTMLButtonElement>('[data-ml-pause-btn]')!
+    expect(pauseBtn).toBeTruthy()
+    expect(pauseBtn.disabled).toBe(false)
+    pauseBtn.click()
+    await vi.waitFor(() => expect(mockState.pauseBackground).toHaveBeenCalledTimes(1))
+
+    enablePending.resolve()
+    await vi.waitFor(() => expect(mockState.pauseBackground).toHaveBeenCalledTimes(1))
+  })
+
+  it('retries a paused error with incremental sync instead of forcing a full scan', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      backgroundPaused: true,
+      totalKnown: true,
+      counts: { totalFiles: 10, presentFiles: 10, missingFiles: 0, matched: 5, unmatched: 0, failed: 0, pending: 5, processed: 5, pendingRetry: 0 },
+      error: { kind: 'network', message: '网盘请求被拦截 (405)' },
+      lastSyncAt: Date.now(),
+    })
+    store.openPanel('home')
+    await nextTick()
+
+    host.querySelector<HTMLButtonElement>('[data-ml-retry-btn]')!.click()
+    await vi.waitFor(() => expect(mockState.triggerIncrementalSync).toHaveBeenCalledTimes(1))
+    expect(mockState.triggerIncrementalSync).toHaveBeenCalledWith({ reason: 'manual' })
+    expect(mockState.resumeBackground).not.toHaveBeenCalled()
   })
 })

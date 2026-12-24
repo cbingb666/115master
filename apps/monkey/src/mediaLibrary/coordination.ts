@@ -9,6 +9,8 @@ export interface LibraryBroadcastMessage {
   policyVersion?: number
   /** 仅由正在执行索引同步的标签页附带，避免其他标签页把「尚未同步」误判为已就绪 */
   syncing?: boolean
+  /** 全量索引对账完成后广播权威总量已确定，供其他标签页同步 totalKnown */
+  totalKnown?: boolean
 }
 
 export interface LibraryBroadcastPort {

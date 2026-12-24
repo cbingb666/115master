@@ -117,6 +117,8 @@ export interface MediaScrapeScheduler {
     priority: Extract<ScrapePriority, 0 | 1>,
     options?: { parentDirNames?: readonly string[], signal?: AbortSignal },
   ) => Promise<ForegroundLookupResult>
+  /** 等待当前在途前台刮削全部结束（不会自动取消；供清空影库前配合 clearQueues 使用） */
+  waitForForeground: () => Promise<void>
   clearQueues: () => void
   dispose: () => void
 }
@@ -284,6 +286,9 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
   const activeFgSources = new Map<MovieSourceId, number>()
   const inFlightByDedupeKey = new Map<string, SharedDedupeRun>()
   const inFlightByUid = new Map<FileUid, Promise<ForegroundLookupResult>>()
+  const foregroundControllers = new Map<FileUid, AbortController>()
+  const FOREGROUND_CANCELLED = Symbol('media-library-foreground-cancelled')
+  let foregroundGeneration = 0
   const resolvedParentNamesByDir = new Map<string, readonly string[]>()
   const parentDirInFlight = new Map<string, {
     controller: AbortController
@@ -1997,6 +2002,31 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     return retryItems(failedUids, 2)
   }
 
+  function createForegroundCancelledResult(startedAt: number): ForegroundLookupResult {
+    return {
+      hit: 'failed',
+      elapsedMs: Math.max(0, clock.now() - startedAt),
+      failureReason: '影库已更新',
+    }
+  }
+
+  function cancelForeground(): void {
+    foregroundGeneration += 1
+    const controllers = [...foregroundControllers.values()]
+    foregroundControllers.clear()
+    for (const controller of controllers) {
+      if (!controller.signal.aborted)
+        controller.abort(FOREGROUND_CANCELLED)
+    }
+  }
+
+  async function waitForForeground(): Promise<void> {
+    while (inFlightByUid.size > 0) {
+      await Promise.allSettled([...inFlightByUid.values()])
+      await Promise.resolve()
+    }
+  }
+
   async function requestForeground(
     binding: MediaBinding,
     priority: Extract<ScrapePriority, 0 | 1>,
@@ -2006,11 +2036,16 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       return { hit: 'failed', elapsedMs: 0, failureReason: '影库已关闭' }
 
     const startedAt = clock.now()
+    const generation = foregroundGeneration
 
     /** 1. 优先 0ms 命中本地 records（即使后台已暂停也照常返回） */
     const existing = await store.getBinding(binding.fileUid)
+    if (disposed || generation !== foregroundGeneration)
+      return createForegroundCancelledResult(startedAt)
     if (existing?.status === 'matched' && existing.mediaKey && !existing.pendingRetry) {
       const record = await store.getRecord(existing.mediaKey)
+      if (disposed || generation !== foregroundGeneration)
+        return createForegroundCancelledResult(startedAt)
       if (record) {
         return {
           hit: 'local',
@@ -2042,6 +2077,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       }
 
       const timeoutController = new AbortController()
+      foregroundControllers.set(binding.fileUid, timeoutController)
       const timer = clock.setTimeout(() => {
         timeoutController.abort(createAbortError('前台刮削超时 5 秒'))
       }, foregroundTimeoutMs)
@@ -2055,9 +2091,13 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       }
 
       try {
+        if (disposed || generation !== foregroundGeneration)
+          return createForegroundCancelledResult(startedAt)
         const storedBinding = existing ?? binding
         if (!existing)
           await store.upsertBindings([storedBinding])
+        if (disposed || generation !== foregroundGeneration)
+          return createForegroundCancelledResult(startedAt)
 
         bgQueue.delete(storedBinding.fileUid)
         const result = await executeScrapeForBinding(
@@ -2066,6 +2106,8 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
           timeoutController.signal,
           reqOptions?.parentDirNames,
         )
+        if (disposed || generation !== foregroundGeneration)
+          return createForegroundCancelledResult(startedAt)
         return {
           hit: result.hit,
           ...(result.binding ? { binding: result.binding } : {}),
@@ -2080,6 +2122,13 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       catch (error) {
         if (reqOptions?.signal?.aborted)
           throw error
+        if (
+          timeoutController.signal.reason === FOREGROUND_CANCELLED
+          || disposed
+          || generation !== foregroundGeneration
+        ) {
+          return createForegroundCancelledResult(startedAt)
+        }
         const elapsedMs = Math.max(0, clock.now() - startedAt)
         const isTimeout = timeoutController.signal.aborted
         const reason = isTimeout ? '超时 5s' : (error instanceof Error ? error.message : '刮削失败')
@@ -2097,6 +2146,8 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       finally {
         clock.clearTimeout(timer)
         reqOptions?.signal?.removeEventListener('abort', onExternalAbort)
+        if (foregroundControllers.get(binding.fileUid) === timeoutController)
+          foregroundControllers.delete(binding.fileUid)
         if (fgPrimarySource) {
           const remaining = (activeFgSources.get(fgPrimarySource) ?? 1) - 1
           if (remaining <= 0)
@@ -2131,11 +2182,13 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     retryItems,
     retryAllFailed,
     requestForeground,
+    waitForForeground,
     clearQueues() {
       bgQueue.clear()
       categoryCooldownUntil.clear()
       clearBgTimer()
       abortAllActiveBg('Queues cleared')
+      cancelForeground()
     },
     dispose() {
       disposed = true
@@ -2145,6 +2198,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       categoryByUid.clear()
       dedupeKeyByUid.clear()
       categoryCooldownUntil.clear()
+      cancelForeground()
       for (const shared of inFlightByDedupeKey.values())
         shared.controller.abort(createAbortError('Scheduler disposed'))
       inFlightByDedupeKey.clear()

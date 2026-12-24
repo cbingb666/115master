@@ -12,6 +12,7 @@ import {
   classifyDrive115Error,
   createDrive115Capabilities,
   createDrive115FileSource,
+  Drive115SourceError,
   encodeDrive115DeltaCursor,
 } from '../driveAdapter'
 
@@ -22,6 +23,11 @@ const testCtx = vi.hoisted(() => {
   const state = {
     settingsGate: undefined as Promise<void> | undefined,
     filesGate: undefined as Promise<void> | undefined,
+    scrapeGate: undefined as Promise<void> | undefined,
+    scrapeCalls: 0,
+    syncScopesCalls: 0,
+    syncDeltaCalls: 0,
+    driveErrors: [] as unknown[],
   }
   const permissionState = {
     uid: '1001' as string | undefined,
@@ -44,6 +50,27 @@ const testCtx = vi.hoisted(() => {
     },
   }
   return { fileIndexStores, libraryStores, mockDriveFiles, permissionState, state }
+})
+
+vi.mock('@115master/file-index', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@115master/file-index')>()
+  return {
+    ...actual,
+    createFileIndexEngine: (...args: Parameters<typeof actual.createFileIndexEngine>) => {
+      const engine = actual.createFileIndexEngine(...args)
+      return {
+        ...engine,
+        syncScopes: (...scopeArgs: Parameters<typeof engine.syncScopes>) => {
+          testCtx.state.syncScopesCalls += 1
+          return engine.syncScopes(...scopeArgs)
+        },
+        syncDelta: (...deltaArgs: Parameters<typeof engine.syncDelta>) => {
+          testCtx.state.syncDeltaCalls += 1
+          return engine.syncDelta(...deltaArgs)
+        },
+      }
+    },
+  }
 })
 
 vi.mock('@115master/file-index/idb', () => ({
@@ -97,6 +124,9 @@ vi.mock('@/utils/drive115Instance', () => ({
   drive115: {
     file: {
       getFiles: vi.fn(async (params: { cid?: string }) => {
+        const driveError = testCtx.state.driveErrors.shift()
+        if (driveError)
+          throw driveError
         if (testCtx.state.filesGate)
           await testCtx.state.filesGate
         const uid = testCtx.permissionState.uid ?? '1001'
@@ -128,6 +158,9 @@ vi.mock('@/adapters/movieSource/scraper', () => {
     parseNfo: () => ({ raw: '', movie: {} }),
     dispose() {},
     async scrapeOne({ input }) {
+      testCtx.state.scrapeCalls += 1
+      if (testCtx.state.scrapeGate)
+        await testCtx.state.scrapeGate
       const title = input.identity.parsed.title || input.fileName.replace(/\.[^.]+$/, '')
       return {
         status: 'matched',
@@ -208,6 +241,11 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     testCtx.mockDriveFiles.clear()
     testCtx.state.settingsGate = undefined
     testCtx.state.filesGate = undefined
+    testCtx.state.scrapeGate = undefined
+    testCtx.state.scrapeCalls = 0
+    testCtx.state.syncScopesCalls = 0
+    testCtx.state.syncDeltaCalls = 0
+    testCtx.state.driveErrors = []
     testCtx.permissionState.uid = '1001'
     testCtx.mockDriveFiles.set('1001', [
       makeFileItem('200', '星际穿越.2014.4K.mkv', '100'),
@@ -957,6 +995,251 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     }
     finally {
       getCursorSpy.mockRestore()
+    }
+  })
+
+  it('keeps scan progress separate from matching progress and freezes the denominator after full reconcile', async () => {
+    const files = Array.from({ length: 8 }, (_, index) =>
+      makeFileItem(`${210 + index}`, `影片${index + 1}.2024.mkv`, '100'))
+    testCtx.mockDriveFiles.set('1001', files)
+    let releaseFiles!: () => void
+    testCtx.state.filesGate = new Promise<void>((resolve) => {
+      releaseFiles = resolve
+    })
+    const { useMediaLibraryStore, filesItemToIndexedEntry } = await import('@/mediaLibrary')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    const seenSnapshots: Array<{ indexPhase: string, totalKnown: boolean, discoveredVideos?: number, progressTotal?: number, percent?: number }> = []
+    const stopSubscribe = store.$subscribe(() => {
+      seenSnapshots.push({
+        indexPhase: store.snapshot.indexPhase,
+        totalKnown: store.snapshot.totalKnown,
+        discoveredVideos: store.snapshot.scanProgress?.discoveredVideos,
+        progressTotal: store.snapshot.progressTotal,
+        percent: store.percent,
+      })
+    }, { flush: 'sync' })
+    try {
+      const enabling = store.enable()
+      await vi.waitFor(() => expect(store.snapshot.indexPhase).toBe('scanning_full'))
+      expect(store.snapshot.enabled).toBe(true)
+      expect(store.snapshot.totalKnown).toBe(false)
+      expect(store.percent).toBeUndefined()
+      expect(store.snapshot.scanProgress?.discoveredVideos).toBe(0)
+
+      const sourceId = store.getCurrentSourceId()!
+      const foregroundEntries = files.slice(0, 5).map(item =>
+        filesItemToIndexedEntry(item as unknown as Share.Entity.FilesItem, sourceId))
+      const foregroundResults = await Promise.all(foregroundEntries.map(entry => store.requestForeground(entry, 0)))
+      expect(foregroundResults.every(result => result?.hit === 'scraped')).toBe(true)
+
+      await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(5))
+      expect(store.snapshot.totalKnown).toBe(false)
+      expect(store.snapshot.progressTotal).toBeUndefined()
+      expect(store.percent).toBeUndefined()
+
+      releaseFiles()
+      await enabling
+      expect(store.snapshot.indexPhase).toBe('idle')
+      expect(store.snapshot.totalKnown).toBe(true)
+      expect(store.snapshot.progressTotal).toBe(8)
+      expect(seenSnapshots.some(snapshot =>
+        snapshot.indexPhase === 'scanning_full'
+        && snapshot.totalKnown === false
+        && snapshot.discoveredVideos === 8,
+      )).toBe(true)
+
+      const extraEntry = filesItemToIndexedEntry(
+        makeFileItem('299', '新片.2025.mkv', '100') as unknown as Share.Entity.FilesItem,
+        sourceId,
+      )
+      const extraResult = await store.requestForeground(extraEntry, 0)
+      expect(extraResult?.hit).toBe('scraped')
+      await vi.waitFor(() => expect(store.snapshot.counts.presentFiles).toBe(9))
+      expect(store.snapshot.progressTotal).toBe(8)
+    }
+    finally {
+      stopSubscribe()
+      releaseFiles()
+      testCtx.state.filesGate = undefined
+    }
+  })
+
+  it('cancels and waits for in-flight foreground scrapes before clearing so late results cannot write back', async () => {
+    let releaseScrape!: () => void
+    testCtx.state.scrapeGate = new Promise<void>((resolve) => {
+      releaseScrape = resolve
+    })
+    const { useMediaLibraryStore, filesItemToIndexedEntry } = await import('@/mediaLibrary')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    try {
+      await store.enable()
+      expect(store.snapshot.totalKnown).toBe(true)
+      await vi.waitFor(() => expect(testCtx.state.scrapeCalls).toBeGreaterThanOrEqual(1))
+
+      const sourceId = store.getCurrentSourceId()!
+      const entry = filesItemToIndexedEntry(
+        testCtx.mockDriveFiles.get('1001')![0] as unknown as Share.Entity.FilesItem,
+        sourceId,
+      )
+      const foregroundCallsBefore = testCtx.state.scrapeCalls
+      const foreground = store.requestForeground(entry, 0)
+      await vi.waitFor(() => expect(testCtx.state.scrapeCalls).toBeGreaterThan(foregroundCallsBefore))
+
+      let clearDone = false
+      const clearing = store.clearLibraryData().then(() => {
+        clearDone = true
+      })
+      for (let i = 0; i < 20; i += 1)
+        await Promise.resolve()
+      expect(clearDone).toBe(false)
+
+      releaseScrape()
+      await clearing
+      const foregroundResult = await foreground
+      expect(foregroundResult?.hit).toBe('failed')
+
+      const libraryStore = testCtx.libraryStores.get('115master_media_library_1001')!
+      expect(await libraryStore.listAllBindings()).toEqual([])
+      expect(await libraryStore.listAllRecords()).toEqual([])
+      expect(store.snapshot.enabled).toBe(false)
+      expect(store.snapshot.totalKnown).toBe(false)
+      expect(store.percent).toBeUndefined()
+
+      await new Promise(resolve => setTimeout(resolve, 0))
+      expect(await libraryStore.listAllBindings()).toEqual([])
+      expect(await libraryStore.listAllRecords()).toEqual([])
+    }
+    finally {
+      releaseScrape()
+      testCtx.state.scrapeGate = undefined
+    }
+  })
+
+  it('restores totalKnown after reload and keeps pause/resume during incremental sync delta-only', async () => {
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+    expect(store.snapshot.totalKnown).toBe(true)
+
+    const sourceId = '115:1001' as SourceId
+    const fileIndexStore = testCtx.fileIndexStores.get('115master_file_index_1001')!
+    const persistedStates = await fileIndexStore.listScopeStates(sourceId)
+    expect(persistedStates.some(state => Boolean(state.deltaCursor))).toBe(true)
+
+    store.$dispose()
+    setActivePinia(createPinia())
+    const remounted = useMediaLibraryStore()
+    testCtx.state.syncScopesCalls = 0
+    testCtx.state.syncDeltaCalls = 0
+    let releaseFiles!: () => void
+    testCtx.state.filesGate = new Promise<void>((resolve) => {
+      releaseFiles = resolve
+    })
+    try {
+      await remounted.whenReady()
+      expect(remounted.snapshot.totalKnown).toBe(true)
+      expect(remounted.snapshot.progressTotal).toBe(2)
+
+      await vi.waitFor(() => expect(remounted.snapshot.indexPhase).toBe('syncing_incremental'))
+      expect(testCtx.state.syncDeltaCalls).toBe(1)
+      expect(testCtx.state.syncScopesCalls).toBe(0)
+
+      await remounted.pauseBackground()
+      expect(remounted.snapshot.backgroundPaused).toBe(true)
+      await remounted.resumeBackground()
+      expect(remounted.snapshot.backgroundPaused).toBe(false)
+      expect(remounted.snapshot.indexPhase).toBe('syncing_incremental')
+      expect(testCtx.state.syncDeltaCalls).toBe(1)
+      expect(testCtx.state.syncScopesCalls).toBe(0)
+
+      releaseFiles()
+      await vi.waitFor(() => expect(remounted.snapshot.indexPhase).toBe('idle'))
+      expect(remounted.snapshot.totalKnown).toBe(true)
+      expect(remounted.snapshot.progressTotal).toBe(2)
+      expect(testCtx.state.syncDeltaCalls).toBe(1)
+      expect(testCtx.state.syncScopesCalls).toBe(0)
+    }
+    finally {
+      releaseFiles()
+      testCtx.state.filesGate = undefined
+    }
+  })
+
+  it('retries a failed incremental sync with delta instead of escalating to full scan', async () => {
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+    expect(store.snapshot.totalKnown).toBe(true)
+
+    store.$dispose()
+    setActivePinia(createPinia())
+    const remounted = useMediaLibraryStore()
+    testCtx.state.syncScopesCalls = 0
+    testCtx.state.syncDeltaCalls = 0
+    testCtx.state.driveErrors.push(new Drive115SourceError(
+      'network',
+      '网盘请求被拦截 (405)',
+      undefined,
+      undefined,
+      { retryable: false, rateLimited: true, code: 405 },
+    ))
+
+    await remounted.whenReady()
+    await vi.waitFor(() => expect(remounted.snapshot.indexPhase).toBe('error'))
+    expect(remounted.snapshot.totalKnown).toBe(true)
+    expect(remounted.displayState).toBe('error')
+    expect(testCtx.state.driveErrors).toEqual([])
+    expect(testCtx.state.syncDeltaCalls).toBe(1)
+    expect(testCtx.state.syncScopesCalls).toBe(0)
+
+    await remounted.resumeBackground()
+    await vi.waitFor(() => expect(remounted.snapshot.indexPhase).toBe('idle'))
+    expect(remounted.snapshot.totalKnown).toBe(true)
+    expect(remounted.snapshot.counts.matched).toBe(2)
+    expect(testCtx.state.syncDeltaCalls).toBe(2)
+    expect(testCtx.state.syncScopesCalls).toBe(0)
+  })
+
+  it('restores totalKnown on follower refresh and resumes without full scan', async () => {
+    const { FakeBroadcastChannel } = installFakeBroadcastChannel()
+    try {
+      const { useMediaLibraryStore } = await import('../store')
+      const store = useMediaLibraryStore()
+      await store.whenReady()
+      await store.enable()
+      await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+      testCtx.state.syncScopesCalls = 0
+      testCtx.state.syncDeltaCalls = 0
+
+      vi.useFakeTimers()
+      try {
+        const remote = new FakeBroadcastChannel('115master-media-library-1001')
+        remote.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'cleared' })
+        await vi.advanceTimersByTimeAsync(130)
+        expect(store.snapshot.counts.totalFiles).toBe(2)
+        expect(store.snapshot.totalKnown).toBe(false)
+
+        remote.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'record-updated', fileUid: '115:1001::200' })
+        await vi.advanceTimersByTimeAsync(130)
+        expect(store.snapshot.totalKnown).toBe(true)
+        expect(store.snapshot.progressTotal).toBe(2)
+      }
+      finally {
+        vi.useRealTimers()
+      }
+
+      await store.resumeBackground()
+      expect(testCtx.state.syncScopesCalls).toBe(0)
+      expect(testCtx.state.syncDeltaCalls).toBe(0)
+    }
+    finally {
+      vi.unstubAllGlobals()
     }
   })
 })
