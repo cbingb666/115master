@@ -82,10 +82,23 @@ function parseRating(raw: string | number | null | undefined): number | undefine
   return Number.isFinite(value) && value > 0 && value <= 10 ? value : undefined
 }
 
+const CINEMETA_LEGACY_IMAGE_ORIGIN = 'https://images.metahub.space'
+
 function upgradePosterUrl(raw: string | null | undefined): string | undefined {
   if (!raw?.trim())
     return undefined
   return raw.trim().replace(/(\/poster\/)(?:small|medium)(?=\/)/, '$1large')
+}
+
+function normalizeTrustedImageUrl(raw: string | null | undefined, upgradePoster = false): string | undefined {
+  const value = upgradePoster ? upgradePosterUrl(raw) : raw?.trim()
+  if (!value || !URL.canParse(value))
+    return undefined
+  const url = new URL(value)
+  // Cinemeta 图床已迁至 live.metahub.space；兼容旧缓存响应里遗留的 images.metahub.space 地址
+  if (url.origin === CINEMETA_LEGACY_IMAGE_ORIGIN)
+    url.host = new URL(CINEMETA_IMAGE_ORIGIN).host
+  return filterTrustedImageOriginUrl(url.href, [CINEMETA_IMAGE_ORIGIN])
 }
 
 function trimStrings(items: readonly string[] | undefined): string[] {
@@ -156,8 +169,8 @@ function toResult(
   if (meta.tvdb_id !== undefined && meta.tvdb_id !== null && /^\d+$/.test(String(meta.tvdb_id)))
     uniqueIds.push({ type: 'tvdb', value: String(meta.tvdb_id), default: false })
 
-  const posterUrl = filterTrustedImageOriginUrl(upgradePosterUrl(meta.poster) ?? undefined, [CINEMETA_IMAGE_ORIGIN])
-  const backgroundUrl = filterTrustedImageOriginUrl(meta.background ?? undefined, [CINEMETA_IMAGE_ORIGIN])
+  const posterUrl = normalizeTrustedImageUrl(meta.poster, true)
+  const backgroundUrl = normalizeTrustedImageUrl(meta.background)
   const ratingValue = parseRating(meta.imdbRating)
   const genres = trimStrings(meta.genre ?? meta.genres).map(name => ({ name }))
   const directors = trimStrings(meta.director).map(name => ({ name }))
@@ -246,7 +259,8 @@ async function fetchResponse(
     method: 'GET',
     headers: { Accept: 'application/json' },
     credentials: 'omit',
-    redirect: 'error',
+    // Cinemeta 元数据缓存未命中时会 307 到 cinemeta-live 同服务端点，匿名请求需跟随
+    redirect: 'follow',
     cache: 'no-cache',
     signal,
   }), signal)

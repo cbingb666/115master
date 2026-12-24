@@ -41,7 +41,7 @@ export const JUSTWATCH_IMAGE_ORIGIN = 'https://images.justwatch.com'
 
 export const CINEMETA_API_ORIGIN = 'https://v3-cinemeta.strem.io'
 export const CINEMETA_WEB_ORIGIN = 'https://www.stremio.com'
-export const CINEMETA_IMAGE_ORIGIN = 'https://images.metahub.space'
+export const CINEMETA_IMAGE_ORIGIN = 'https://live.metahub.space'
 
 export const IMDB_SUGGEST_ORIGIN = 'https://v3.sg.media-imdb.com'
 export const IMDB_WEB_ORIGIN = 'https://www.imdb.com'

@@ -70,7 +70,7 @@ describe('cinemeta provider', () => {
     )
 
     expect(calls).toHaveLength(2)
-    expect(calls.every(call => call.init?.credentials === 'omit' && call.init?.redirect === 'error')).toBe(true)
+    expect(calls.every(call => call.init?.credentials === 'omit' && call.init?.redirect === 'follow')).toBe(true)
     expect(result).toMatchObject({
       provider: {
         id: 'Cinemeta',
@@ -101,11 +101,53 @@ describe('cinemeta provider', () => {
           { type: 'tmdb', value: '157336', default: false },
         ],
         art: {
-          poster: { url: 'https://images.metahub.space/poster/large/tt0816692/img' },
-          landscape: { url: 'https://images.metahub.space/background/medium/tt0816692/img' },
-          fanart: [{ url: 'https://images.metahub.space/background/medium/tt0816692/img' }],
+          poster: { url: 'https://live.metahub.space/poster/large/tt0816692/img' },
+          landscape: { url: 'https://live.metahub.space/background/medium/tt0816692/img' },
+          fanart: [{ url: 'https://live.metahub.space/background/medium/tt0816692/img' }],
         },
       },
+    })
+  })
+
+  it('follows anonymous search/meta redirects and accepts live metahub artwork with search year fallback', async () => {
+    const calls: Array<{ url: string, init?: RequestInit }> = []
+    const transport: MovieTransport = async (url, init) => {
+      calls.push({ url, init })
+      if (url === `${SEARCH_BASE}/series/top/search=Example%20Show.json`) {
+        return Response.json({
+          metas: [{ id: 'tt9000001', type: 'series', name: 'Example Show', releaseInfo: '2024' }],
+        })
+      }
+      if (url === `${META_BASE}/series/tt9000001.json`) {
+        const response = Response.json({
+          meta: {
+            imdb_id: 'tt9000001',
+            name: 'Example Show',
+            poster: 'https://live.metahub.space/poster/small/tt9000001/img',
+            background: 'https://live.metahub.space/background/medium/tt9000001/img',
+            videos: [{ season: 1, number: 1 }],
+          },
+        })
+        Object.defineProperty(response, 'url', {
+          value: 'https://cinemeta-live.strem.io/meta/series/tt9000001.json',
+        })
+        return response
+      }
+      throw new Error(`unexpected request ${url}`)
+    }
+
+    const result = await createCinemetaClient({ transport }).lookup(
+      { media: { category: 'tv_episode', title: 'Example Show', year: 2024, season: 1, episode: 1 } },
+      { signal: mediaSignal() },
+    )
+
+    expect(calls.map(call => call.init?.redirect)).toEqual(['follow', 'follow'])
+    expect(calls.every(call => call.init?.credentials === 'omit')).toBe(true)
+    expect(result?.movie.year).toBe('2024')
+    expect(result?.movie.art).toEqual({
+      poster: { url: 'https://live.metahub.space/poster/large/tt9000001/img' },
+      landscape: { url: 'https://live.metahub.space/background/medium/tt9000001/img' },
+      fanart: [{ url: 'https://live.metahub.space/background/medium/tt9000001/img' }],
     })
   })
 
@@ -533,8 +575,8 @@ describe('cinemeta provider', () => {
     }
     const withBackground = await client.lookup(query, { signal: mediaSignal() })
     expect(withBackground?.movie.art).toEqual({
-      landscape: { url: 'https://images.metahub.space/background/medium/tt0816692/img' },
-      fanart: [{ url: 'https://images.metahub.space/background/medium/tt0816692/img' }],
+      landscape: { url: 'https://live.metahub.space/background/medium/tt0816692/img' },
+      fanart: [{ url: 'https://live.metahub.space/background/medium/tt0816692/img' }],
     })
   })
 
@@ -756,6 +798,6 @@ describe('cinemeta registration and policy', () => {
     const client = createMovieSourceClient('Cinemeta', {}, transport)
     expect(client.id).toBe('Cinemeta')
     expect(client.baseUrl).toBe(CINEMETA_API_ORIGIN)
-    expect(CINEMETA_IMAGE_ORIGIN).toBe('https://images.metahub.space')
+    expect(CINEMETA_IMAGE_ORIGIN).toBe('https://live.metahub.space')
   })
 })
