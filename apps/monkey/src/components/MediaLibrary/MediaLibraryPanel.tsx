@@ -360,7 +360,7 @@ export const MediaLibraryPanel = defineComponent({
           <div class="mb-6 text-center">
             <h1 class="text-[23px] font-bold tracking-[-0.5px]">开启影库</h1>
             <p class="ui-text-muted mx-auto mt-2.5 max-w-[23em] text-sm leading-relaxed">
-              开启后会扫描网盘视频，自动匹配海报与简介，优先在长廊中展示。
+              开启后会扫描网盘视频，自动匹配海报与简介。
             </p>
           </div>
 

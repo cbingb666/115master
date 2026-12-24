@@ -281,7 +281,7 @@ describe('mediaLibrary UI components', () => {
     await nextTick()
     expect(mockState.enable).not.toHaveBeenCalled()
     expect(host.querySelector('[data-ml-view="first"]')?.textContent).toContain('开启影库')
-    expect(host.querySelector('[data-ml-view="first"]')?.textContent).toContain('开启后会扫描网盘视频，自动匹配海报与简介，优先在长廊中展示。')
+    expect(host.querySelector('[data-ml-view="first"]')?.textContent).toContain('开启后会扫描网盘视频，自动匹配海报与简介。')
     const illustration = host.querySelector('[data-ml-empty-art]')
     expect(illustration?.getAttribute('aria-hidden')).toBe('true')
     expect(illustration?.querySelector('svg')).toBeTruthy()
