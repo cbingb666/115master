@@ -3,6 +3,8 @@ import {
   ANILIST_IMAGE_ORIGIN,
   areCategorySourceOrdersDefault,
   BANGUMI_IMAGE_ORIGIN,
+  CINEMETA_API_ORIGIN,
+  CINEMETA_IMAGE_ORIGIN,
   createDefaultCategorySourceOrders,
   DEFAULT_CATEGORY_PRIMARY_SOURCE,
   DEFAULT_CATEGORY_SOURCE_ORDERS,
@@ -34,12 +36,13 @@ import {
 } from './index.ts'
 
 describe('registry', () => {
-  it('declares all 11 online sources with key-free first default order and metadata', () => {
+  it('declares all 12 online sources with key-free first default order and metadata', () => {
     expect(DEFAULT_MOVIE_SOURCE_ORDER).toEqual([
       'JavDB',
       'JavBus',
       'Douban',
       'JustWatch',
+      'Cinemeta',
       'IMDb',
       'TVmaze',
       'Bangumi',
@@ -48,12 +51,13 @@ describe('registry', () => {
       'StashDB',
       'ThePornDB',
     ])
-    expect(MOVIE_SOURCE_REGISTRY).toHaveLength(11)
+    expect(MOVIE_SOURCE_REGISTRY).toHaveLength(12)
     expect(DEFAULT_KEY_FREE_MOVIE_SOURCES).toEqual([
       'JavDB',
       'JavBus',
       'Douban',
       'JustWatch',
+      'Cinemeta',
       'IMDb',
       'TVmaze',
       'Bangumi',
@@ -66,6 +70,13 @@ describe('registry', () => {
     expect(getMovieSourceMeta('ThePornDB').defaultEnabledInGallery).toBe(false)
     expect(getMovieSourceMeta('Douban').backgroundMinIntervalMs).toBe(800)
     expect(getMovieSourceMeta('Douban').tripOnHttpStatuses).toEqual([403, 418, 429, 302])
+    expect(getMovieSourceMeta('Cinemeta')).toMatchObject({
+      defaultOrigin: CINEMETA_API_ORIGIN,
+      authType: 'none',
+      defaultEnabledInGallery: true,
+      categories: ['movie', 'tv_episode'],
+      tripOnHttpStatuses: [403, 418, 429],
+    })
     expect(getMovieSourceMeta('AniList').skipPureCjkTitle).toBe(true)
     expect(shouldSkipSourceForTitle('AniList', '葬送的芙莉莲')).toBe(true)
     expect(shouldSkipSourceForTitle('AniList', '葬送的芙莉莲', 'Sousou no Frieren')).toBe(false)
@@ -81,8 +92,8 @@ describe('registry', () => {
     expect(isSourceSupportedForCategory('TVmaze', 'tv_episode')).toBe(true)
     expect(isSourceSupportedForCategory('AniList', 'anime')).toBe(true)
     expect(filterSourcesForCategory(DEFAULT_MOVIE_SOURCE_ORDER, 'jav_code')).toEqual(['JavDB', 'JavBus', 'StashDB', 'ThePornDB'])
-    expect(filterSourcesForCategory(DEFAULT_MOVIE_SOURCE_ORDER, 'movie')).toEqual(['Douban', 'JustWatch', 'IMDb', 'Bangumi', 'TMDB'])
-    expect(filterSourcesForCategory(DEFAULT_MOVIE_SOURCE_ORDER, 'tv_episode')).toEqual(['Douban', 'JustWatch', 'IMDb', 'TVmaze', 'Bangumi', 'TMDB'])
+    expect(filterSourcesForCategory(DEFAULT_MOVIE_SOURCE_ORDER, 'movie')).toEqual(['Douban', 'JustWatch', 'Cinemeta', 'IMDb', 'Bangumi', 'TMDB'])
+    expect(filterSourcesForCategory(DEFAULT_MOVIE_SOURCE_ORDER, 'tv_episode')).toEqual(['Douban', 'JustWatch', 'Cinemeta', 'IMDb', 'TVmaze', 'Bangumi', 'TMDB'])
     expect(filterSourcesForCategory(DEFAULT_MOVIE_SOURCE_ORDER, 'anime')).toEqual(['Douban', 'JustWatch', 'IMDb', 'Bangumi', 'AniList', 'TMDB'])
     expect(filterSourcesForCategory(DEFAULT_MOVIE_SOURCE_ORDER, 'unknown')).toEqual([])
   })
@@ -94,6 +105,7 @@ describe('registry', () => {
       'JavBus',
       'Douban',
       'JustWatch',
+      'Cinemeta',
       'IMDb',
       'TVmaze',
       'Bangumi',
@@ -116,6 +128,7 @@ describe('registry', () => {
     expect(resolveSourceImageOrigins('JavDB', 'https://db.example.test')).toEqual(['https://db.example.test', ...JAVDB_IMAGE_ORIGINS])
     expect(resolveSourceImageOrigins('Douban', 'https://m.douban.com')).toEqual([...DOUBAN_IMAGE_ORIGINS])
     expect(resolveSourceImageOrigins('JustWatch', 'https://apis.justwatch.com')).toEqual([JUSTWATCH_IMAGE_ORIGIN])
+    expect(resolveSourceImageOrigins('Cinemeta', CINEMETA_API_ORIGIN)).toEqual([CINEMETA_IMAGE_ORIGIN])
     expect(resolveSourceImageOrigins('IMDb', 'https://v3.sg.media-imdb.com')).toEqual([...IMDB_IMAGE_ORIGINS])
     expect(resolveSourceImageOrigins('TVmaze', 'https://api.tvmaze.com')).toEqual([TVMAZE_IMAGE_ORIGIN])
     expect(resolveSourceImageOrigins('Bangumi', 'https://api.bgm.tv')).toEqual([BANGUMI_IMAGE_ORIGIN])
@@ -127,8 +140,8 @@ describe('registry', () => {
   })
 
   it('defines four-category default orders, primary sources, legacy migration, and remembered-slot reordering', () => {
-    expect(DEFAULT_CATEGORY_SOURCE_ORDERS.movie).toEqual(['Douban', 'IMDb', 'Bangumi', 'JustWatch', 'TMDB'])
-    expect(DEFAULT_CATEGORY_SOURCE_ORDERS.tv_episode).toEqual(['Douban', 'IMDb', 'TVmaze', 'Bangumi', 'JustWatch', 'TMDB'])
+    expect(DEFAULT_CATEGORY_SOURCE_ORDERS.movie).toEqual(['Douban', 'Cinemeta', 'IMDb', 'Bangumi', 'JustWatch', 'TMDB'])
+    expect(DEFAULT_CATEGORY_SOURCE_ORDERS.tv_episode).toEqual(['Douban', 'Cinemeta', 'IMDb', 'TVmaze', 'Bangumi', 'JustWatch', 'TMDB'])
     expect(DEFAULT_CATEGORY_SOURCE_ORDERS.anime).toEqual(['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb', 'TMDB'])
     expect(DEFAULT_CATEGORY_SOURCE_ORDERS.jav_code).toEqual(['JavDB', 'JavBus', 'StashDB', 'ThePornDB'])
     expect(DEFAULT_CATEGORY_PRIMARY_SOURCE).toEqual({
@@ -158,7 +171,7 @@ describe('registry', () => {
     /** 显式手调顺序按各组适用集合投影且不颠倒用户手调次序 */
     const fromCustom = migrateLegacySourceOrderToCategoryOrders(['JavBus', 'StashDB', 'JavDB', 'JustWatch', 'Douban'])
     expect(fromCustom.jav_code).toEqual(['JavBus', 'StashDB', 'JavDB', 'ThePornDB'])
-    expect(fromCustom.movie).toEqual(['JustWatch', 'IMDb', 'Bangumi', 'Douban', 'TMDB'])
+    expect(fromCustom.movie).toEqual(['JustWatch', 'Cinemeta', 'IMDb', 'Bangumi', 'Douban', 'TMDB'])
     expect(fromCustom.anime).toEqual(['Bangumi', 'AniList', 'JustWatch', 'Douban', 'IMDb', 'TMDB'])
     expect(areCategorySourceOrdersDefault(fromCustom)).toBe(false)
 

@@ -206,6 +206,8 @@ export { createAniListClient, findAniListAnime } from './providers/anilist/clien
 export type { AniListClientOptions, AniListRateLimitInfo } from './providers/anilist/client.ts'
 export { createBangumiClient, DEFAULT_BANGUMI_USER_AGENT, findBangumiMedia } from './providers/bangumi/client.ts'
 export type { BangumiClientOptions } from './providers/bangumi/client.ts'
+export { createCinemetaClient, findCinemetaMedia } from './providers/cinemeta/client.ts'
+export type { CinemetaClientOptions } from './providers/cinemeta/client.ts'
 export {
   createDoubanClient,
   createDoubanFallbackCooldownState,
@@ -284,6 +286,9 @@ export {
   BANGUMI_API_ORIGIN,
   BANGUMI_IMAGE_ORIGIN,
   BANGUMI_WEB_ORIGIN,
+  CINEMETA_API_ORIGIN,
+  CINEMETA_IMAGE_ORIGIN,
+  CINEMETA_WEB_ORIGIN,
   createDefaultCategorySourceOrders,
   DEFAULT_CATEGORY_PRIMARY_SOURCE,
   DEFAULT_CATEGORY_SOURCE_ORDERS,

@@ -107,6 +107,41 @@ describe('drive115 adapter rate-limit classification, pacing & ancestor dedupe',
     expect(timestamps[1]! - timestamps[0]!).toBeGreaterThanOrEqual(200)
   })
 
+  it('serializes concurrent scope pacing so parallel discovery requests never start together', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    const timestamps: number[] = []
+    const getFiles = vi.fn(async () => {
+      timestamps.push(Date.now())
+      return { state: true, count: 0, data: [] }
+    })
+    const drive = { file: { getFiles } } as unknown as Drive115
+    const source = createDrive115FileSource(drive, 'u3')
+
+    const first = source.listEntries({
+      rootNativeId: 'scope-a',
+      recursive: true,
+      kinds: ['video'],
+      signal: new AbortController().signal,
+    })
+    const second = source.listEntries({
+      rootNativeId: 'scope-b',
+      recursive: true,
+      kinds: ['video'],
+      signal: new AbortController().signal,
+    })
+
+    await vi.advanceTimersByTimeAsync(0)
+    expect(timestamps).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(199)
+    expect(timestamps).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await Promise.all([first, second])
+    expect(timestamps).toHaveLength(2)
+    expect(timestamps[1]! - timestamps[0]!).toBeGreaterThanOrEqual(200)
+  })
+
   it('deduplicates concurrent in-flight getAncestorNames calls for the same directory', async () => {
     let resolveInfo!: (value: unknown) => void
     const getFileInfo = vi.fn(() => new Promise((resolve) => {

@@ -7,7 +7,16 @@ import {
   BANGUMI_IMAGE_ORIGIN,
   BANGUMI_WEB_ORIGIN,
 } from '../../registry/index.ts'
-import { hasSufficientTitleEvidence, isYearCompatible, scoreTitleMatch, toProviderHttpError } from '../matching.ts'
+import {
+  hasSufficientCandidateEvidence,
+  isSeasonCompatible,
+  isYearCompatibleForQuery,
+  resolveQuerySeason,
+  scoreCjkLocalizedTitleMatch,
+  scoreTitleMatch,
+  seasonMatchBonus,
+  toProviderHttpError,
+} from '../matching.ts'
 import { filterTrustedImageOriginUrl } from '../shared.ts'
 
 export const DEFAULT_BANGUMI_USER_AGENT = 'MovieSourceScraper/1.0'
@@ -19,6 +28,8 @@ const subjectSchema = z.object({
   name_cn: z.string().nullish(),
   summary: z.string().nullish(),
   date: z.string().nullish(),
+  eps: z.number().int().positive().nullish(),
+  total_episodes: z.number().int().positive().nullish(),
   score: z.number().nullish(),
   rating: z.object({
     score: z.number().nullish(),
@@ -42,6 +53,20 @@ export interface BangumiClientOptions {
   userAgent?: string
 }
 
+const BANGUMI_FUZZY_TYPES: Readonly<Record<MediaLookupQuery['category'], readonly number[]>> = {
+  movie: [2],
+  tv_episode: [6],
+  anime: [2],
+}
+
+function isFuzzyTypeCompatible(category: MediaLookupQuery['category'], type: number | undefined): boolean {
+  return type !== undefined && BANGUMI_FUZZY_TYPES[category].includes(type)
+}
+
+function hasKnownReleaseYear(date: string | null | undefined): boolean {
+  return Boolean(date && /^(?:19|20)\d{2}(?=$|-)/.test(date.trim()))
+}
+
 function pickBestSubject(
   items: readonly z.infer<typeof subjectSchema>[],
   query: MediaLookupQuery,
@@ -50,28 +75,42 @@ function pickBestSubject(
   let best: { item: z.infer<typeof subjectSchema>, score: number } | undefined
 
   for (const item of items) {
-    if (!isYearCompatible(item.date, query.year, 1))
+    if (!isSeasonCompatible([item.name_cn, item.name], query))
+      continue
+    if (!isYearCompatibleForQuery(item.date, query, [item.name_cn, item.name]))
+      continue
+    if (query.category !== 'movie' && query.episode !== undefined) {
+      const totalEpisodes = item.total_episodes ?? item.eps
+      if (totalEpisodes !== undefined && totalEpisodes !== null && query.episode > totalEpisodes)
+        continue
+    }
+
+    const strictScore = scoreTitleMatch([item.name_cn, item.name], queryTitles)
+    const fuzzyScore = strictScore === 0
+      && hasKnownReleaseYear(item.date)
+      && isFuzzyTypeCompatible(query.category, item.type)
+      ? scoreCjkLocalizedTitleMatch([item.name_cn, item.name], queryTitles)
+      : 0
+    const score = strictScore > 0 ? strictScore : fuzzyScore
+    if (!hasSufficientCandidateEvidence(score, query, item.date))
       continue
 
-    let score = scoreTitleMatch([item.name_cn, item.name], queryTitles)
-    if (!hasSufficientTitleEvidence(score, query))
-      continue
-
+    let finalScore = score + seasonMatchBonus([item.name_cn, item.name], query)
     if (query.category === 'anime' && item.type === 2)
-      score += 10
+      finalScore += 10
     if (query.category !== 'anime' && item.type === 6)
-      score += 10
+      finalScore += 10
     if (query.year !== undefined && item.date?.startsWith(String(query.year)))
-      score += 15
+      finalScore += 15
 
-    if (!best || score > best.score)
-      best = { item, score }
+    if (!best || finalScore > best.score)
+      best = { item, score: finalScore }
   }
 
   return best && best.score >= 55 ? best.item : undefined
 }
 
-function toResult(item: z.infer<typeof subjectSchema>, category: MediaLookupQuery['category']): MovieSourceResult {
+function toResult(item: z.infer<typeof subjectSchema>, category: MediaLookupQuery['category'], query: MediaLookupQuery): MovieSourceResult {
   const rawCover = item.images?.large ?? item.images?.common ?? item.images?.medium ?? item.image
   const coverUrl = filterTrustedImageOriginUrl(rawCover, [BANGUMI_IMAGE_ORIGIN])
   const scoreValue = item.rating?.score ?? item.score
@@ -79,6 +118,7 @@ function toResult(item: z.infer<typeof subjectSchema>, category: MediaLookupQuer
   const originalTitle = item.name !== title ? item.name : undefined
   const premiered = item.date && /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? item.date : undefined
   const year = item.date?.slice(0, 4)
+  const season = category === 'movie' ? undefined : resolveQuerySeason(query)
 
   const movie: NfoMovie = {
     kind: category === 'movie' ? 'movie' : 'tvshow',
@@ -88,6 +128,7 @@ function toResult(item: z.infer<typeof subjectSchema>, category: MediaLookupQuer
     plot: item.summary?.trim() || undefined,
     premiered,
     year: year && /^\d{4}$/.test(year) ? year : undefined,
+    ...(season !== undefined ? { season } : {}),
     ratings: scoreValue && scoreValue > 0
       ? [{
           name: 'Bangumi',
@@ -118,49 +159,53 @@ export async function findBangumiMedia(
   signal: AbortSignal,
   options: BangumiClientOptions,
 ): Promise<MovieSourceResult | undefined> {
-  const keyword = query.title.trim() || query.altTitle?.trim()
-  if (!keyword)
+  const keywords = [query.title.trim(), query.altTitle?.trim()].filter((value, index, arr): value is string => Boolean(value) && arr.indexOf(value) === index)
+  if (!keywords.length)
     return undefined
 
   const filterTypes = query.category === 'anime' ? [2] : [6, 2]
-  const response = await options.transport(`${BANGUMI_API_ORIGIN}/v0/search/subjects?limit=5`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Accept': 'application/json',
-      'User-Agent': options.userAgent ?? DEFAULT_BANGUMI_USER_AGENT,
-    },
-    body: JSON.stringify({
-      keyword,
-      sort: 'match',
-      filter: {
-        type: filterTypes,
+  for (const keyword of keywords) {
+    const response = await options.transport(`${BANGUMI_API_ORIGIN}/v0/search/subjects?limit=5`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'User-Agent': options.userAgent ?? DEFAULT_BANGUMI_USER_AGENT,
       },
-    }),
-    credentials: 'omit',
-    redirect: 'error',
-    cache: 'no-cache',
-    signal,
-  })
-  signal.throwIfAborted()
+      body: JSON.stringify({
+        keyword,
+        sort: 'match',
+        filter: {
+          type: filterTypes,
+        },
+      }),
+      credentials: 'omit',
+      redirect: 'error',
+      cache: 'no-cache',
+      signal,
+    })
+    signal.throwIfAborted()
 
-  if (!response.ok)
-    throw toProviderHttpError('Bangumi', response)
+    if (!response.ok)
+      throw toProviderHttpError('Bangumi', response)
 
-  const raw = await response.json().catch(() => null)
-  const parsed = searchResponseSchema.safeParse(raw)
-  if (!parsed.success || !parsed.data.data.length)
-    return undefined
+    const raw = await response.json().catch(() => null)
+    const parsed = searchResponseSchema.safeParse(raw)
+    if (!parsed.success || !parsed.data.data.length)
+      continue
 
-  const subjects = parsed.data.data
-    .map(item => subjectSchema.safeParse(item))
-    .filter(result => result.success)
-    .map(result => result.data)
-  if (!subjects.length)
-    return undefined
+    const subjects = parsed.data.data
+      .map(item => subjectSchema.safeParse(item))
+      .filter(result => result.success)
+      .map(result => result.data)
+    if (!subjects.length)
+      continue
 
-  const matched = pickBestSubject(subjects, query)
-  return matched ? toResult(matched, query.category) : undefined
+    const matched = pickBestSubject(subjects, query)
+    if (matched)
+      return toResult(matched, query.category, query)
+  }
+  return undefined
 }
 
 export function createBangumiClient(options: BangumiClientOptions): MovieSourceProvider & {

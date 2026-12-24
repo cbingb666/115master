@@ -384,18 +384,16 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         await persistDeltaCursorAfterFullSync(active, summary.scopeIds, Date.now())
       }
       else {
-        let fellBackToFull = false
+        /**
+         * 逐作用域执行 delta（缺游标时由引擎安全回退为单作用域全量）：
+         * 每个作用域落盘后立即触发增量入队，避免整轮 syncScopes 等全部作用域拉完才起跑；
+         * 不再追加整轮 syncScopes，保证每个作用域只发一轮网盘请求。
+         */
         for (const scope of scopes) {
           signal.throwIfAborted()
           const summary = await active.fileIndexEngine.syncDelta(scope, { signal })
-          if (summary.mode === 'delta_fallback_full') {
-            fellBackToFull = true
+          if (summary.mode === 'delta_fallback_full')
             await persistDeltaCursorAfterFullSync(active, summary.scopeIds, Date.now())
-          }
-        }
-        if (fellBackToFull && scopes.length > 1) {
-          const summary = await active.fileIndexEngine.syncScopes(scopes, { signal })
-          await persistDeltaCursorAfterFullSync(active, summary.scopeIds, Date.now())
         }
       }
 

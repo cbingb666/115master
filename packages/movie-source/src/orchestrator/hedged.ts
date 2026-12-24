@@ -34,6 +34,21 @@ export interface HedgedRunOptions<T> {
   hardDeadlineMs?: number
   /** 阶梯对冲延迟（毫秒），默认 1000ms（800–1200ms 区间） */
   hedgeDelayMs?: number
+  /**
+   * 队列感知派发（替代纯顺序等待）：保持候选用例的优先级顺序，但当声明了
+   * `flowPolicy.queueOverflow` 的高优先源预计排队超过阈值时，本次查询允许先尝试后续候选；
+   * 被跳过的源仍保留在剩余候选中，后续候选未命中时继续回退。软限流让行期内的源会被暂时跳过。
+   */
+  readyDispatch?: {
+    /** 设为 false 可关闭队列溢出跳过（默认开启） */
+    allowQueueOverflowSkip?: boolean
+    /**
+     * 必须至少尝试一次的关键来源判定（如纯中文无英文副标题查询的 Douban/Bangumi）：
+     * 溢出主源延后到其它候选全部尝试后再补一次（即使排队估算不满足普通回退条件），
+     * 不在成功路径上抢先外发请求，仍受源级排队预算/熔断/节流约束。
+     */
+    ensureAttempt?: (sourceId: MovieSourceId) => boolean
+  }
   /** 任务优先级（P0=0 最高） */
   priority?: ScrapePriority
   /** 判定结果是否有效（满足即可胜出并取消对冲备路） */
@@ -206,16 +221,29 @@ export async function runHedgedCandidates<T>(
 
   /** 在线阶段硬超时预算从缓存前置检查完成后开始计时，避免本地缓存抖动吞掉请求预算 */
   const onlineStartedAt = now()
-  const deadlineAt = onlineStartedAt + hardDeadlineMs
+  let deadlineAt = onlineStartedAt + hardDeadlineMs
   const deadlineController = new AbortController()
   let timedOut = false
   let deadlineTimer: ReturnType<typeof setTimeout> | undefined
-  if (!clock) {
+  function armDeadlineTimer() {
+    if (clock)
+      return
+    if (deadlineTimer !== undefined) {
+      clearTimeout(deadlineTimer)
+      deadlineTimer = undefined
+    }
+    const remaining = deadlineAt - now()
+    if (remaining <= 0) {
+      timedOut = true
+      deadlineController.abort(new DOMException('单条刮削超时', 'TimeoutError'))
+      return
+    }
     deadlineTimer = setTimeout(() => {
       timedOut = true
       deadlineController.abort(new DOMException('单条刮削超时', 'TimeoutError'))
-    }, hardDeadlineMs)
+    }, remaining)
   }
+  armDeadlineTimer()
 
   const combinedSignal = AbortSignal.any([signal, deadlineController.signal])
 
@@ -253,13 +281,17 @@ export async function runHedgedCandidates<T>(
     }
   }
 
-  function launchCandidate(candidate: HedgedCandidate<T>): {
+  function launchCandidate(candidate: HedgedCandidate<T>, extendDeadlineForQueueWait = false): {
     controller: AbortController
     promise: Promise<AttemptOutcome>
   } {
     const flowPolicy = rateLimiter.getFlowPolicy(candidate.id)
+    const queuedAt = now()
     const remainingBeforeQueue = Math.max(0, deadlineAt - now())
-    const queueBudgetMs = Math.min(flowPolicy.timeout.queueBudgetMs, remainingBeforeQueue)
+    /** 溢出源排队等待按实际时长顺延硬截止，因此排队计时以源自身 queueBudget 为准，不提前吞掉请求预算 */
+    const queueBudgetMs = extendDeadlineForQueueWait
+      ? flowPolicy.timeout.queueBudgetMs
+      : Math.min(flowPolicy.timeout.queueBudgetMs, remainingBeforeQueue)
     const attemptController = new AbortController()
     const attemptSignal = AbortSignal.any([combinedSignal, attemptController.signal])
 
@@ -293,6 +325,14 @@ export async function runHedgedCandidates<T>(
 
     const executeRun = async (activeSignal?: AbortSignal, taskContext?: ScheduledTaskContext): Promise<T | undefined> => {
       clearQueueTimer()
+      if (extendDeadlineForQueueWait) {
+        /** 源内排队属于本地背压，不占用本次刮削的请求硬超时预算：按实际排队时长延后硬截止 */
+        const queueWaitMs = Math.max(0, now() - queuedAt)
+        if (queueWaitMs > 0) {
+          deadlineAt += queueWaitMs
+          armDeadlineTimer()
+        }
+      }
       activeTaskContext = taskContext
       const effectiveSignal = activeSignal ?? attemptSignal
       if (effectiveSignal.aborted)
@@ -361,11 +401,17 @@ export async function runHedgedCandidates<T>(
       const adaptiveSignal: AdaptivePacingSignal = networkElapsed > flowPolicy.circuitBreaker.degradedLatencyMs
         ? 'latency_degraded'
         : 'success'
-      rateLimiter.recordOutcome(candidate.id, adaptiveSignal, { elapsedMs: networkElapsed, priority })
+      rateLimiter.recordOutcome(candidate.id, adaptiveSignal, {
+        elapsedMs: networkElapsed,
+        lookupElapsedMs: rawElapsed,
+        priority,
+        matched: value !== undefined,
+      })
       if (isAccepted(value, candidate.id))
         return { sourceId: candidate.id, status: 'accepted', value }
       if (value !== undefined)
         return { sourceId: candidate.id, status: 'fallback', value }
+      rateLimiter.recordEmptyResult?.(candidate.id, networkElapsed)
       return { sourceId: candidate.id, status: 'empty' }
     }, (error): AttemptOutcome => {
       if (signal.aborted)
@@ -399,7 +445,7 @@ export async function runHedgedCandidates<T>(
           requestTimeoutFired || deadlineController.signal.aborted,
         )
         if (adaptiveSignal)
-          rateLimiter.recordOutcome(candidate.id, adaptiveSignal, { elapsedMs: networkElapsed, priority })
+          rateLimiter.recordOutcome(candidate.id, adaptiveSignal, { elapsedMs: networkElapsed, lookupElapsedMs: rawElapsed, priority })
       }
       onCandidateError?.(candidate.id, normalizedError)
       return { sourceId: candidate.id, status: 'error', error: normalizedError }
@@ -422,6 +468,168 @@ export async function runHedgedCandidates<T>(
         continue
       }
       eligible.push(candidate)
+    }
+
+    const readyDispatch = options.readyDispatch
+    if (readyDispatch && eligible.length) {
+      const allowOverflowSkip = readyDispatch.allowQueueOverflowSkip !== false
+      const ensureAttempt = readyDispatch.ensureAttempt
+      const remaining = [...eligible]
+      /** 仅当整次查询从一开始就只有让行源可用时才保留探测；若曾有其他可用源且全部未命中，不再回头打扰让行源 */
+      const onlyYieldedAtStart = eligible.every(candidate => rateLimiter.isYielding(candidate.id))
+      /** 被队列溢出跳过一次的高优先源，在后续候选未命中后优先回头尝试，再继续降到更低优先源 */
+      const deferredOverflow = new Set<MovieSourceId>()
+      const launchedIds = new Set<MovieSourceId>()
+      while (remaining.length && !combinedSignal.aborted) {
+        for (let i = remaining.length - 1; i >= 0; i -= 1) {
+          const candidate = remaining[i]!
+          if (!circuitBreaker.canAttempt(candidate.id)) {
+            remaining.splice(i, 1)
+            noteCooldownSkip(candidate.id)
+          }
+        }
+        if (!remaining.length)
+          break
+
+        /** 让行期内的源默认跳过，避免软限流期持续消耗请求；仅当整次查询只有让行源时探测 */
+        let active = remaining.filter(candidate => !rateLimiter.isYielding(candidate.id))
+        if (!active.length) {
+          if (!onlyYieldedAtStart)
+            break
+          active = [remaining[0]!]
+        }
+
+        let chosen: HedgedCandidate<T> | undefined
+        if (allowOverflowSkip) {
+          for (const candidate of active) {
+            const overflow = rateLimiter.getFlowPolicy(candidate.id).queueOverflow
+            if (!overflow) {
+              chosen = candidate
+              break
+            }
+            /** 受保护关键溢出主源延后到其它候选全部尝试后再补一次，避免占用队列/阻塞回退 */
+            if (ensureAttempt?.(candidate.id))
+              continue
+            const waitMs = rateLimiter.estimateWaitMs(candidate.id, priority)
+            const remainingMs = Math.max(0, deadlineAt - now())
+            const flowPolicy = rateLimiter.getFlowPolicy(candidate.id)
+            const lookupMs = rateLimiter.estimateLookupMs(candidate.id, priority)
+            const marginMs = 250
+            /** 源内排队等待会通过硬截止顺延归还，因此只需确认扣除排队后仍容得下本次查询 */
+            const lookupFits = lookupMs + marginMs <= remainingMs
+            if (waitMs <= overflow.thresholdMs) {
+              if (lookupFits) {
+                chosen = candidate
+                break
+              }
+              // 即使当前排队很短，整次查询已来不及在硬超时内完成时也不应再排队/启动，避免假超时
+              continue
+            }
+            if (deferredOverflow.has(candidate.id)) {
+              // 已被让过一次：只要排队在源排队预算内且扣除排队后仍容得下本次查询，就优先回头尝试主源，
+              // 避免把慢主源查询排进队列后在硬超时/本地排队时限处截断成假超时
+              if (waitMs <= flowPolicy.timeout.queueBudgetMs + marginMs && lookupFits) {
+                chosen = candidate
+                break
+              }
+              continue
+            }
+            deferredOverflow.add(candidate.id)
+          }
+        }
+        else {
+          chosen = active[0]
+        }
+
+        if (!chosen) {
+          // 所有活跃候选都处于队列溢出状态：仅当预计等待 + 最小请求余量仍能落在硬超时内才排队，
+          /** 否则提前结束本键，避免把剩余预算耗成硬超时 / 本地排队超时 */
+          let fastest: HedgedCandidate<T> | undefined
+          let bestWait = Number.POSITIVE_INFINITY
+          for (const candidate of active) {
+            const waitMs = rateLimiter.estimateWaitMs(candidate.id, priority)
+            if (waitMs < bestWait) {
+              bestWait = waitMs
+              fastest = candidate
+            }
+          }
+          if (fastest) {
+            const remainingMs = Math.max(0, deadlineAt - now())
+            const flowPolicy = rateLimiter.getFlowPolicy(fastest.id)
+            const lookupMs = rateLimiter.estimateLookupMs(fastest.id, priority)
+            if (
+              bestWait <= flowPolicy.timeout.queueBudgetMs + 250
+              && lookupMs + 250 <= remainingMs
+            ) {
+              chosen = fastest
+            }
+          }
+        }
+        if (!chosen)
+          break
+
+        remaining.splice(remaining.indexOf(chosen), 1)
+        if (ensureAttempt?.(chosen.id))
+          launchedIds.add(chosen.id)
+        const outcome = await launchCandidate(
+          chosen,
+          rateLimiter.getFlowPolicy(chosen.id).queueOverflow !== undefined,
+        ).promise
+        if (outcome.status === 'accepted') {
+          return {
+            value: outcome.value,
+            sourceId: outcome.sourceId,
+            firstError: firstError ?? firstQueueError,
+            allSkippedCooldown: false,
+            timedOut,
+            queueTimedOut,
+            elapsedMs: Math.max(0, now() - startedAt),
+          }
+        }
+        recordOutcome(outcome)
+      }
+
+      /** 关键来源兜底：即使此前因让行/溢出估算被跳过，也在其它候选均未命中后至少尝试一次 */
+      if (ensureAttempt) {
+        for (const candidate of eligible) {
+          if (launchedIds.has(candidate.id) || !ensureAttempt(candidate.id))
+            continue
+          if (combinedSignal.aborted || !circuitBreaker.canAttempt(candidate.id))
+            continue
+          launchedIds.add(candidate.id)
+          const outcome = await launchCandidate(
+            candidate,
+            rateLimiter.getFlowPolicy(candidate.id).queueOverflow !== undefined,
+          ).promise
+          if (outcome.status === 'accepted') {
+            return {
+              value: outcome.value,
+              sourceId: outcome.sourceId,
+              firstError: firstError ?? firstQueueError,
+              allSkippedCooldown: false,
+              timedOut,
+              queueTimedOut,
+              elapsedMs: Math.max(0, now() - startedAt),
+            }
+          }
+          recordOutcome(outcome)
+        }
+      }
+
+      if (signal.aborted)
+        throw signal.reason
+
+      return {
+        value: fallback?.value,
+        sourceId: fallback?.sourceId,
+        fallback,
+        firstError: firstError ?? firstQueueError,
+        ...(firstCooldown !== undefined ? { cooldown: firstCooldown } : {}),
+        allSkippedCooldown: attemptedCount === 0 && !queueTimedOut && skippedCooldownCount > 0,
+        timedOut,
+        queueTimedOut,
+        elapsedMs: Math.max(0, now() - startedAt),
+      }
     }
 
     let index = 0

@@ -7,7 +7,16 @@ import {
   ANILIST_IMAGE_ORIGIN,
   ANILIST_WEB_ORIGIN,
 } from '../../registry/index.ts'
-import { hasSufficientTitleEvidence, isYearCompatible, scoreTitleMatch, stripHtmlSummary, toProviderHttpError } from '../matching.ts'
+import {
+  hasSufficientCandidateEvidence,
+  isSeasonCompatible,
+  isYearCompatibleForQuery,
+  resolveQuerySeason,
+  scoreTitleMatch,
+  seasonMatchBonus,
+  stripHtmlSummary,
+  toProviderHttpError,
+} from '../matching.ts'
 import { filterTrustedImageOriginUrl } from '../shared.ts'
 
 const ANILIST_SEARCH_QUERY = `
@@ -102,30 +111,37 @@ function pickBestAnime(
   let best: { item: z.infer<typeof mediaSchema>, score: number } | undefined
 
   for (const item of items) {
-    if (!isYearCompatible(item.startDate?.year, query.year, 1))
+    const titles = [item.title.romaji, item.title.english, item.title.native]
+    if (!isSeasonCompatible(titles, query))
+      continue
+    if (!isYearCompatibleForQuery(item.startDate?.year, query, titles))
+      continue
+    if (query.episode !== undefined && item.episodes !== undefined && item.episodes !== null && query.episode > item.episodes)
       continue
 
-    let score = scoreTitleMatch([item.title.romaji, item.title.english, item.title.native], queryTitles)
-    if (!hasSufficientTitleEvidence(score, query))
+    const score = scoreTitleMatch(titles, queryTitles)
+    if (!hasSufficientCandidateEvidence(score, query, item.startDate?.year))
       continue
 
+    let finalScore = score + seasonMatchBonus(titles, query)
     if (query.year !== undefined && item.startDate?.year === query.year)
-      score += 15
+      finalScore += 15
     if (item.averageScore && item.averageScore > 0)
-      score += 3
+      finalScore += 3
 
-    if (!best || score > best.score)
-      best = { item, score }
+    if (!best || finalScore > best.score)
+      best = { item, score: finalScore }
   }
 
   return best && best.score >= 55 ? best.item : undefined
 }
 
-function toResult(item: z.infer<typeof mediaSchema>): MovieSourceResult {
+function toResult(item: z.infer<typeof mediaSchema>, query: MediaLookupQuery): MovieSourceResult {
   const posterUrl = filterTrustedImageOriginUrl(item.coverImage?.extraLarge ?? item.coverImage?.large, [ANILIST_IMAGE_ORIGIN])
   const bannerUrl = filterTrustedImageOriginUrl(item.bannerImage, [ANILIST_IMAGE_ORIGIN])
   const title = item.title.english || item.title.romaji || item.title.native || String(item.id)
   const originalTitle = item.title.native && item.title.native !== title ? item.title.native : undefined
+  const season = item.format === 'MOVIE' ? undefined : resolveQuerySeason(query)
 
   const movie: NfoMovie = {
     kind: item.format === 'MOVIE' ? 'movie' : 'tvshow',
@@ -135,6 +151,7 @@ function toResult(item: z.infer<typeof mediaSchema>): MovieSourceResult {
     plot: stripHtmlSummary(item.description),
     premiered: formatDate(item.startDate),
     year: item.startDate?.year ? String(item.startDate.year) : undefined,
+    ...(season !== undefined ? { season } : {}),
     runtime: item.duration ?? undefined,
     ratings: item.averageScore && item.averageScore > 0
       ? [{ name: 'AniList', value: Number((item.averageScore / 10).toFixed(1)), max: 10, default: true }]
@@ -169,54 +186,59 @@ export async function findAniListAnime(
     return undefined
 
   /** AniList 不支持简中搜索：优先英文/罗马音副标题，若主标题不含英文/日文假名则跳过无效请求 */
-  const candidate = [query.altTitle?.trim(), query.title.trim()].find(text =>
-    text && (/[a-z]/i.test(text) || /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)),
+  const scriptCandidates = [query.altTitle?.trim(), query.title.trim()].flatMap(text =>
+    text && (/[a-z]/i.test(text) || /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) ? [text] : [],
   )
-  if (!candidate)
+  const candidates = scriptCandidates.filter((text, index, arr) => arr.indexOf(text) === index)
+  if (!candidates.length)
     return undefined
 
-  const response = await options.transport(ANILIST_API_ORIGIN, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Accept': 'application/json',
-    },
-    body: JSON.stringify({
-      query: ANILIST_SEARCH_QUERY,
-      variables: { search: candidate },
-    }),
-    credentials: 'omit',
-    redirect: 'error',
-    cache: 'no-cache',
-    signal,
-  })
-  signal.throwIfAborted()
-
-  const limitHeader = response.headers.get('x-ratelimit-limit')
-  const remainingHeader = response.headers.get('x-ratelimit-remaining')
-  const resetHeader = response.headers.get('x-ratelimit-reset')
-  if (options.onRateLimit && (limitHeader || remainingHeader || resetHeader)) {
-    options.onRateLimit({
-      limit: limitHeader ? Number(limitHeader) : undefined,
-      remaining: remainingHeader ? Number(remainingHeader) : undefined,
-      resetAt: resetHeader ? Number(resetHeader) * 1000 : undefined,
+  for (const candidate of candidates) {
+    const response = await options.transport(ANILIST_API_ORIGIN, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: JSON.stringify({
+        query: ANILIST_SEARCH_QUERY,
+        variables: { search: candidate },
+      }),
+      credentials: 'omit',
+      redirect: 'error',
+      cache: 'no-cache',
+      signal,
     })
+    signal.throwIfAborted()
+
+    const limitHeader = response.headers.get('x-ratelimit-limit')
+    const remainingHeader = response.headers.get('x-ratelimit-remaining')
+    const resetHeader = response.headers.get('x-ratelimit-reset')
+    if (options.onRateLimit && (limitHeader || remainingHeader || resetHeader)) {
+      options.onRateLimit({
+        limit: limitHeader ? Number(limitHeader) : undefined,
+        remaining: remainingHeader ? Number(remainingHeader) : undefined,
+        resetAt: resetHeader ? Number(resetHeader) * 1000 : undefined,
+      })
+    }
+
+    if (!response.ok)
+      throw toProviderHttpError('AniList', response)
+
+    const raw = await response.json().catch(() => null)
+    const parsed = responseSchema.safeParse(raw)
+    if (!parsed.success)
+      continue
+
+    const media = parsed.data.data?.Page?.media ?? []
+    if (!media.length)
+      continue
+
+    const matched = pickBestAnime(media, query)
+    if (matched)
+      return toResult(matched, query)
   }
-
-  if (!response.ok)
-    throw toProviderHttpError('AniList', response)
-
-  const raw = await response.json().catch(() => null)
-  const parsed = responseSchema.safeParse(raw)
-  if (!parsed.success)
-    return undefined
-
-  const media = parsed.data.data?.Page?.media ?? []
-  if (!media.length)
-    return undefined
-
-  const matched = pickBestAnime(media, query)
-  return matched ? toResult(matched) : undefined
+  return undefined
 }
 
 export function createAniListClient(options: AniListClientOptions): MovieSourceProvider & {

@@ -1783,4 +1783,801 @@ describe('@115master/media-library v2 engine & scheduler', () => {
 
     library.dispose()
   })
+
+  it('runs distinct movie keys concurrently instead of serializing behind the primary lookup source', async () => {
+    const srcId = createSourceId('local', 'parallel-movies')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(5_000_000)
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('m1', 'MovieAlpha.2024.mkv'),
+      makeVideoInput('m2', 'MovieBeta.2024.mkv'),
+      makeVideoInput('m3', 'MovieGamma.2024.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    let active = 0
+    let maxActive = 0
+    const pending: Array<() => void> = []
+    const scraper = createStubScraper(async ({ input }) => {
+      active += 1
+      maxActive = Math.max(maxActive, active)
+      try {
+        await new Promise<void>((resolve) => {
+          pending.push(resolve)
+        })
+        return {
+          status: 'matched',
+          result: makeResult(input.identity.parsed.title ?? input.fileName, { tmdbId: input.fileName.length.toString() }),
+          matchedSource: 'IMDb',
+          elapsedMs: 30,
+        }
+      }
+      finally {
+        active -= 1
+      }
+    })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 10,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(30)
+
+    // 豆瓣为主源但声明 queueOverflow：调度器不再把所有电影/剧集键串行在 1 个并发上
+    expect(maxActive).toBe(3)
+    for (const resolve of pending.splice(0))
+      resolve()
+    await clock.advance(50)
+
+    expect((await libStore.getBinding(createFileUid(srcId, 'm1')))?.status).toBe('matched')
+    expect((await libStore.getBinding(createFileUid(srcId, 'm2')))?.status).toBe('matched')
+    expect((await libStore.getBinding(createFileUid(srcId, 'm3')))?.status).toBe('matched')
+    library.dispose()
+  })
+
+  it('caps non-overflow primary categories at their source concurrency so slow-paced sources do not pile up', async () => {
+    const srcId = createSourceId('local', 'jav-category-cap')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(6_000_000)
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('j1', 'SSIS-001.mp4'),
+      makeVideoInput('j2', 'SSIS-002.mp4'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    let calls = 0
+    let active = 0
+    let maxActive = 0
+    const pending: Array<() => void> = []
+    const scraper = createStubScraper(async ({ input }) => {
+      calls += 1
+      active += 1
+      maxActive = Math.max(maxActive, active)
+      try {
+        await new Promise<void>((resolve) => {
+          pending.push(resolve)
+        })
+        const code = input.fileName.includes('SSIS-001') ? 'SSIS-001' : 'SSIS-002'
+        return {
+          status: 'matched',
+          result: makeResult(code, { javCode: code }),
+          matchedSource: 'JavDB',
+          elapsedMs: 20,
+        }
+      }
+      finally {
+        active -= 1
+      }
+    })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 10,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(30)
+
+    // JavDB 单并发且无 queueOverflow：同分类同时只放 1 个任务进入，其余留在调度队列等待
+    expect(calls).toBe(1)
+    expect(maxActive).toBe(1)
+    pending.splice(0).forEach(resolve => resolve())
+    await clock.advance(50)
+    expect(calls).toBe(2)
+    expect(maxActive).toBe(1)
+    pending.splice(0).forEach(resolve => resolve())
+    await clock.advance(50)
+    expect((await libStore.getBinding(createFileUid(srcId, 'j1')))?.status).toBe('matched')
+    expect((await libStore.getBinding(createFileUid(srcId, 'j2')))?.status).toBe('matched')
+    library.dispose()
+  })
+
+  it('defers duplicate dedupe-key files so they do not occupy background slots while the leader lookup runs', async () => {
+    const srcId = createSourceId('local', 'dedupe-slot-sharing')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(7_000_000)
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('tv1', 'Same.Show.S01E01.2020.mkv'),
+      makeVideoInput('tv2', 'Same.Show.S01E02.2020.mkv'),
+      makeVideoInput('m1', 'Other.Movie.2020.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    const startedCategories: string[] = []
+    const pending: Array<() => void> = []
+    const scraper = createStubScraper(async ({ input }) => {
+      startedCategories.push(input.identity.parsed.category)
+      await new Promise<void>((resolve) => {
+        pending.push(resolve)
+      })
+      return {
+        status: 'matched',
+        result: makeResult(input.identity.parsed.title ?? input.fileName, { tmdbId: '12345' }),
+        matchedSource: 'IMDb',
+        elapsedMs: 25,
+      }
+    })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 10,
+      maxBackgroundConcurrency: 2,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(30)
+
+    // 两个槽位分别给 tv 领头者与另一部电影，而不是被同一 dedupe key 的 E02 占满
+    expect(pending).toHaveLength(2)
+    expect(startedCategories.sort()).toEqual(['movie', 'tv_episode'])
+
+    for (const resolve of pending.splice(0))
+      resolve()
+    await clock.advance(80)
+
+    // E02 由本地 record 命中结算（0 次在线刮削）
+    expect(startedCategories.filter(category => category === 'tv_episode')).toHaveLength(1)
+    expect((await libStore.getBinding(createFileUid(srcId, 'tv1')))?.status).toBe('matched')
+    expect((await libStore.getBinding(createFileUid(srcId, 'tv2')))?.status).toBe('matched')
+    expect((await libStore.getBinding(createFileUid(srcId, 'm1')))?.status).toBe('matched')
+    library.dispose()
+  })
+
+  it('keeps single-source cooldown per file when another enabled source is healthy so remaining bindings still process', async () => {
+    const srcId = createSourceId('local', 'single-source-cooldown')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(6_000_000)
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('c1', 'CooldownOne.2024.mkv'),
+      makeVideoInput('c2', 'CooldownTwo.2024.mkv'),
+      makeVideoInput('c3', 'HealthyFallback.2024.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    const cooldownUntil = clock.now() + 60_000
+    let scrapeCalls = 0
+    const scraper: ScraperEngine = {
+      ...createStubScraper(async ({ input }) => {
+        scrapeCalls += 1
+        if (scrapeCalls <= 2) {
+          return {
+            status: 'failed',
+            failureReason: 'JustWatch冷却中，稍后重试',
+            allSourcesCooldown: true,
+            retryAfterMs: 60_000,
+            elapsedMs: 2,
+          }
+        }
+        return {
+          status: 'matched',
+          result: makeResult(input.identity.parsed.title ?? input.fileName, { tmdbId: '333' }),
+          matchedSource: 'JustWatch',
+          elapsedMs: 5,
+        }
+      }),
+      getSourceHealth: () => [
+        {
+          id: 'Douban',
+          state: 'open',
+          health: 'cooldown',
+          cooldownUntil,
+          consecutiveFailures: 3,
+        },
+        {
+          id: 'JustWatch',
+          state: 'closed',
+          health: 'healthy',
+          consecutiveFailures: 0,
+        },
+      ],
+    }
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(1, { enabledSources: ['Douban', 'JustWatch'] }),
+      clock,
+      backgroundTickDelayMs: 5,
+      maxBackgroundConcurrency: 1,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(200)
+
+    /** 单源冷却只推迟前两个文件自身；第三文件必须继续处理，不能被整分类冷却标记失败或长期滞留 */
+    expect(scrapeCalls).toBe(3)
+    const bindings = await Promise.all(
+      ['c1', 'c2', 'c3'].map(nativeId => libStore.getBinding(createFileUid(srcId, nativeId))),
+    )
+    expect(bindings.filter(binding => binding?.status === 'matched')).toHaveLength(1)
+    const failed = bindings.filter(binding => binding?.status === 'failed')
+    expect(failed).toHaveLength(2)
+    for (const binding of failed) {
+      expect(binding?.failureReason).toBe('JustWatch冷却中，稍后重试')
+      expect(binding?.retryCount).toBe(0)
+      expect((binding?.retryNotBeforeMs ?? 0) - clock.now()).toBeGreaterThan(50_000)
+    }
+
+    library.dispose()
+    expect(clock.activeTimers()).toBe(0)
+  })
+
+  it('resolves parent directory names for movie/tv/anime identities missing year, season, or title and persists the enriched identity', async () => {
+    const srcId = createSourceId('local', 'parent-dir-identity')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(6_500_000)
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('tv_no_year', '一箱情缘.S01E01.mkv', { parentNativeId: 'folder_tv_year' }),
+      makeVideoInput('tv_no_season', '星港纪事 - EP01 - 1080p.mkv', { parentNativeId: 'folder_tv_season' }),
+      makeVideoInput('movie_no_year', '雾港来信.mkv', { parentNativeId: 'folder_movie_year' }),
+      makeVideoInput('movie_with_year', '已有年份.2021.mkv', { parentNativeId: 'folder_with_year' }),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    const parentsByNativeId: Record<string, readonly string[] | undefined> = {
+      folder_tv_year: ['www.98T.la@一箱情缘 (2024)'],
+      folder_tv_season: ['Season 5', '星港纪事 (2015)'],
+      folder_movie_year: ['雾港来信 (2019)'],
+      folder_with_year: ['已有年份 (2021)'],
+    }
+    const resolverCalls: string[] = []
+    const seenInputs = new Map<string, ScrapeInput>()
+    const scraper = createStubScraper(async ({ input }) => {
+      seenInputs.set(input.fileName, input)
+      const base = makeResult(input.identity.parsed.title ?? input.fileName)
+      return {
+        status: 'matched',
+        result: {
+          ...base,
+          movie: {
+            ...base.movie,
+            ...(input.identity.parsed.year !== undefined ? { year: String(input.identity.parsed.year) } : {}),
+          },
+        },
+        matchedSource: 'JustWatch',
+        elapsedMs: 8,
+      }
+    })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      resolveParentDirNames: async (_sourceId, parentNativeId) => {
+        resolverCalls.push(parentNativeId)
+        return parentsByNativeId[parentNativeId]
+      },
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 5,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(300)
+
+    const tvYearInput = seenInputs.get('一箱情缘.S01E01.mkv')
+    expect(tvYearInput?.parentDirNames).toEqual(['www.98T.la@一箱情缘 (2024)'])
+    expect(tvYearInput?.identity.parsed).toMatchObject({
+      category: 'tv_episode',
+      title: '一箱情缘',
+      year: 2024,
+      season: 1,
+      episode: 1,
+    })
+    const tvYear = await libStore.getBinding(createFileUid(srcId, 'tv_no_year'))
+    expect(tvYear?.status).toBe('matched')
+    expect(tvYear?.parsedIdentity).toMatchObject({ title: '一箱情缘', year: 2024, season: 1, episode: 1 })
+    expect(tvYear?.dedupeQueryKey).toBe('tv:一箱情缘:2024:s1')
+
+    const tvSeasonInput = seenInputs.get('星港纪事 - EP01 - 1080p.mkv')
+    expect(tvSeasonInput?.parentDirNames).toEqual(['Season 5', '星港纪事 (2015)'])
+    expect(tvSeasonInput?.identity.parsed).toMatchObject({
+      category: 'tv_episode',
+      title: '星港纪事',
+      year: 2015,
+      season: 5,
+      episode: 1,
+    })
+    const tvSeason = await libStore.getBinding(createFileUid(srcId, 'tv_no_season'))
+    expect(tvSeason?.status).toBe('matched')
+    expect(tvSeason?.parsedIdentity).toMatchObject({ year: 2015, season: 5, episode: 1 })
+    expect(tvSeason?.dedupeQueryKey).toBe('tv:星港纪事:2015:s5')
+
+    const movieInput = seenInputs.get('雾港来信.mkv')
+    expect(movieInput?.parentDirNames).toEqual(['雾港来信 (2019)'])
+    expect(movieInput?.identity.parsed).toMatchObject({ category: 'movie', title: '雾港来信', year: 2019 })
+    const movie = await libStore.getBinding(createFileUid(srcId, 'movie_no_year'))
+    expect(movie?.status).toBe('matched')
+    expect(movie?.parsedIdentity).toMatchObject({ title: '雾港来信', year: 2019 })
+    expect(movie?.dedupeQueryKey).toBe('movie:雾港来信:2019')
+
+    /** 文件名已有年份时无需额外解析父目录，也不应触发 115 查询 */
+    expect(seenInputs.get('已有年份.2021.mkv')?.identity.parsed).toMatchObject({ title: '已有年份', year: 2021 })
+    expect(resolverCalls).not.toContain('folder_with_year')
+    expect(resolverCalls).toEqual(expect.arrayContaining(['folder_tv_year', 'folder_tv_season', 'folder_movie_year']))
+
+    library.dispose()
+    expect(clock.activeTimers()).toBe(0)
+  })
+
+  it('resolves parent directory for unknown episodic filenames while skipping unrelated unknown files, then year-fills the matched record', async () => {
+    const srcId = createSourceId('local', 'unknown-episodic-parent')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(6_700_000)
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('trunk_1', 'www.98T.la@1 (1).mp4', { parentNativeId: 'folder_trunk' }),
+      makeVideoInput('trunk_2', 'www.98T.la@1 (2).mp4', { parentNativeId: 'folder_trunk' }),
+      makeVideoInput('cn_ep', '第3集.mp4', { parentNativeId: 'folder_trunk' }),
+      makeVideoInput('bare_number', '1.mp4', { parentNativeId: 'folder_bare', path: '/1.mp4' }),
+      makeVideoInput('camera', 'IMG_20240101_123456.mp4', { parentNativeId: 'folder_camera' }),
+      makeVideoInput('screen_record', '录屏2024.mp4', { parentNativeId: 'folder_screen' }),
+      makeVideoInput('digits_only', '12345.mp4', { parentNativeId: 'folder_digits' }),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    const parentsByNativeId: Record<string, readonly string[] | undefined> = {
+      folder_trunk: ['www.98T.la@一箱情缘'],
+      folder_bare: ['www.98T.la@一箱情缘'],
+      folder_camera: ['Camera'],
+      folder_screen: ['ScreenRecord'],
+      folder_digits: ['李式剧集'],
+    }
+    const resolverCalls: string[] = []
+    const scrapedInputs: ScrapeInput[] = []
+    const scraper = createStubScraper(async ({ input }) => {
+      scrapedInputs.push(input)
+      return {
+        status: 'matched',
+        result: makeResult(input.identity.parsed.title ?? input.fileName),
+        matchedSource: 'JustWatch',
+        elapsedMs: 5,
+      }
+    })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      resolveParentDirNames: async (_sourceId, parentNativeId) => {
+        resolverCalls.push(parentNativeId)
+        return parentsByNativeId[parentNativeId]
+      },
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 5,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(500)
+
+    /** 同形文件名 + 无年份父目录：unknown + season/episode 证据应解析父目录并识别为剧集 */
+    expect(resolverCalls).toContain('folder_trunk')
+    for (const [nativeId, episode] of [['trunk_1', 1], ['trunk_2', 2]] as const) {
+      const binding = await libStore.getBinding(createFileUid(srcId, nativeId))
+      expect(binding?.status).toBe('matched')
+      expect(binding?.parsedIdentity).toMatchObject({
+        category: 'tv_episode',
+        title: '一箱情缘',
+        year: 2024,
+        season: 1,
+        episode,
+      })
+      expect(binding?.season).toBe(1)
+      expect(binding?.episode).toBe(episode)
+      expect(binding?.dedupeQueryKey).toBe('tv:一箱情缘:2024:s1')
+      const record = binding?.mediaKey ? await libStore.getRecord(binding.mediaKey) : undefined
+      expect(record?.year).toBe(2024)
+    }
+    /** 记录保留无年份键供同剧缺年份文件兜底命中；binding 持久化补齐年份后的完整季级键 */
+    const persisted = await libStore.findRecordByDedupeKey('tv:一箱情缘::s1')
+    expect(persisted).toBeDefined()
+    expect(persisted?.year).toBe(2024)
+
+    /** 仅有「第3集」集号证据（无季号）也应按需解析父目录补齐片名并补年 */
+    const cnEp = await libStore.getBinding(createFileUid(srcId, 'cn_ep'))
+    expect(cnEp?.status).toBe('matched')
+    expect(cnEp?.parsedIdentity).toMatchObject({
+      category: 'tv_episode',
+      title: '一箱情缘',
+      year: 2024,
+      episode: 3,
+    })
+    expect(cnEp?.episode).toBe(3)
+
+    /** 无关 unknown（纯数字无集号/相机/录屏/纯数字文件名）不触发父目录解析，也不外发查询 */
+    for (const folder of ['folder_bare', 'folder_camera', 'folder_screen', 'folder_digits'])
+      expect(resolverCalls).not.toContain(folder)
+    for (const nativeId of ['bare_number', 'camera', 'screen_record', 'digits_only']) {
+      const binding = await libStore.getBinding(createFileUid(srcId, nativeId))
+      expect(binding?.parsedIdentity.category).toBe('unknown')
+      expect(binding?.status).toBe('unmatched')
+    }
+    expect(scrapedInputs).toHaveLength(2)
+
+    library.dispose()
+    expect(clock.activeTimers()).toBe(0)
+  })
+
+  it('matches all TianDao episodes through one shared altTitle lookup without producing cooldown failures', async () => {
+    const srcId = createSourceId('local', 'tiandao-alt-title')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(6_800_000)
+    const episodes = Array.from({ length: 23 }, (_, index) => index + 1)
+    const { source } = createMutableSource(
+      srcId,
+      episodes.map(ep => makeVideoInput(
+        `td_${ep}`,
+        `天道.TianDao.EP${String(ep).padStart(2, '0')}.mkv`,
+        { parentNativeId: 'folder_tiandao' },
+      )),
+    )
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    const scrapedInputs: ScrapeInput[] = []
+    const scraper = createStubScraper(async ({ input }) => {
+      scrapedInputs.push(input)
+      return {
+        status: 'matched',
+        result: makeResult('天道'),
+        matchedSource: 'Douban',
+        elapsedMs: 5,
+      }
+    })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      resolveParentDirNames: async () => ['天道 (2006)'],
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 5,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    for (let i = 0; i < 40; i += 1)
+      await clock.advance(25)
+
+    const bindings = await Promise.all(episodes.map(ep => libStore.getBinding(createFileUid(srcId, `td_${ep}`))))
+    expect(bindings.filter(binding => binding?.status === 'matched')).toHaveLength(23)
+    expect(bindings.filter(binding => binding?.status === 'failed')).toHaveLength(0)
+    const cooldownFailed = bindings.filter(binding =>
+      binding?.status === 'failed' && /冷却|风控/.test(binding.failureReason ?? ''),
+    )
+    expect(cooldownFailed).toHaveLength(0)
+    for (const binding of bindings)
+      expect(binding?.dedupeQueryKey).toBe('tv:天道:2006:s1')
+
+    /** 同季 23 集共享同一 dedupe key：首集带 altTitle 完成查询后，其余集 0ms 本地记录命中 */
+    expect(scrapedInputs).toHaveLength(1)
+    expect(scrapedInputs[0]?.identity.parsed).toMatchObject({
+      category: 'tv_episode',
+      title: '天道',
+      altTitle: 'TianDao',
+      year: 2006,
+      season: 1,
+    })
+
+    library.dispose()
+    expect(clock.activeTimers()).toBe(0)
+  })
+
+  it('recovers a failed no-year TianDao episode once siblings resolve parent context and match a year record', async () => {
+    const srcId = createSourceId('local', 'tiandao-late-parent')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(6_900_000)
+    const epInput = (ep: number) => makeVideoInput(
+      `td_late_${ep}`,
+      `TianDaoEP${String(ep).padStart(2, '0')}.mkv`,
+      { parentNativeId: 'folder_tiandao_late' },
+    )
+    const { source, setItems } = createMutableSource(srcId, [epInput(1)])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    let resolverCalls = 0
+    const scrapedInputs: ScrapeInput[] = []
+    const scraper = createStubScraper(async ({ input }) => {
+      scrapedInputs.push(input)
+      if (input.fileName === 'TianDaoEP01.mkv' && scrapedInputs.length === 1) {
+        return { status: 'failed', failureReason: '请求超时', matchedSource: 'IMDb', elapsedMs: 5000 }
+      }
+      return {
+        status: 'matched',
+        result: {
+          ...makeResult('天道'),
+          movie: { ...makeResult('天道').movie, year: '2006' },
+        },
+        matchedSource: 'Bangumi',
+        elapsedMs: 5,
+      }
+    })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      resolveParentDirNames: async () => {
+        resolverCalls += 1
+        /** 首轮父目录解析失败（两次尝试均空），后续解析才拿到与同目录一致的年份上下文 */
+        return resolverCalls <= 2 ? [] : ['天道 (2006)']
+      },
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 5,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    for (let i = 0; i < 40; i += 1)
+      await clock.advance(25)
+
+    const failedFirst = await libStore.getBinding(createFileUid(srcId, 'td_late_1'))
+    expect(failedFirst?.status).toBe('failed')
+    expect(failedFirst?.failureReason).toBe('请求超时')
+    expect(failedFirst?.dedupeQueryKey).toBe('tv:tiandao::s1')
+
+    /** 其余 22 集同时启动：共享父目录解析与同一在线查询，命中后生成带年份记录并回填治愈首集 */
+    const episodes = Array.from({ length: 22 }, (_, index) => index + 2)
+    setItems([epInput(1), ...episodes.map(ep => epInput(ep))])
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+    await library.syncFromIndex(srcId)
+    for (let i = 0; i < 120; i += 1)
+      await clock.advance(25)
+
+    expect(resolverCalls).toBe(3)
+    const bindings = await Promise.all(
+      [1, ...episodes].map(ep => libStore.getBinding(createFileUid(srcId, `td_late_${ep}`))),
+    )
+    expect(bindings.filter(binding => binding?.status === 'matched')).toHaveLength(23)
+    expect(bindings.filter(binding => binding?.status === 'failed')).toHaveLength(0)
+    expect(bindings.filter(binding => /冷却|风控/.test(binding?.failureReason ?? ''))).toHaveLength(0)
+    for (const binding of bindings) {
+      expect(binding?.parsedIdentity).toMatchObject({ category: 'tv_episode', title: 'TianDao', year: 2006, season: 1 })
+      expect(binding?.dedupeQueryKey).toBe('tv:tiandao:2006:s1')
+    }
+    expect(scrapedInputs).toHaveLength(2)
+
+    library.dispose()
+    expect(clock.activeTimers()).toBe(0)
+  })
+
+  it('fills missing parsedIdentity.year from a matched 4-digit record year and keeps dedupeQueryKey consistent', async () => {
+    const srcId = createSourceId('local', 'matched-year-fill')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(8_000_000)
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('fill', '无年份电影.mkv'),
+      makeVideoInput('fill_dup', '无年份电影.1080p.mkv'),
+      makeVideoInput('fill_with_year', '无年份电影.2024.mkv'),
+      makeVideoInput('keep', '核准年份.2021.mkv'),
+      makeVideoInput('unmatched', '未命中电影.mkv'),
+      makeVideoInput('failed', '失败电影.mkv'),
+      makeVideoInput('invalid_year', '无效年份电影.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    const onlineTitles: string[] = []
+    const scraper = createStubScraper(async ({ input }) => {
+      onlineTitles.push(input.fileName)
+      if (input.fileName.startsWith('未命中电影'))
+        return { status: 'unmatched', failureReason: '无命中来源', elapsedMs: 3 }
+      if (input.fileName.startsWith('失败电影'))
+        return { status: 'failed', failureReason: '网络错误', elapsedMs: 3 }
+      if (input.fileName.startsWith('无效年份电影')) {
+        return {
+          status: 'matched',
+          result: {
+            ...makeResult('无效年份电影'),
+            movie: { title: '无效年份电影', year: '24' },
+          },
+          matchedSource: 'JustWatch',
+          elapsedMs: 4,
+        }
+      }
+      return {
+        status: 'matched',
+        result: makeResult(input.identity.parsed.title ?? input.fileName),
+        matchedSource: 'JustWatch',
+        elapsedMs: 4,
+      }
+    })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 5,
+      maxBackgroundConcurrency: 1,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(300)
+
+    const fillUid = createFileUid(srcId, 'fill')
+    const fillBinding = await libStore.getBinding(fillUid)
+    expect(fillBinding?.status).toBe('matched')
+    expect(fillBinding?.parsedIdentity.year).toBe(2024)
+    expect(fillBinding?.dedupeQueryKey).toBe('movie:无年份电影:2024')
+    const fillRecord = await libStore.getRecord(fillBinding!.mediaKey!)
+    expect(fillRecord?.year).toBe(2024)
+    /** 记录保留原无年份去重键，后续缺年份同片文件仍可 0 请求命中本地缓存 */
+    expect(fillRecord?.dedupeQueryKey).toBe('movie:无年份电影:')
+
+    for (const nativeId of ['fill_dup', 'fill_with_year']) {
+      const duplicate = await libStore.getBinding(createFileUid(srcId, nativeId))
+      expect(duplicate?.status).toBe('matched')
+      expect(duplicate?.parsedIdentity.year).toBe(2024)
+      expect(duplicate?.dedupeQueryKey).toBe('movie:无年份电影:2024')
+      expect(duplicate?.mediaKey).toBe(fillBinding?.mediaKey)
+    }
+    expect(onlineTitles.filter(name => name.startsWith('无年份电影'))).toHaveLength(1)
+
+    const keepBinding = await libStore.getBinding(createFileUid(srcId, 'keep'))
+    expect(keepBinding?.status).toBe('matched')
+    expect(keepBinding?.parsedIdentity.year).toBe(2021)
+    expect(keepBinding?.dedupeQueryKey).toBe('movie:核准年份:2021')
+
+    const unmatchedBinding = await libStore.getBinding(createFileUid(srcId, 'unmatched'))
+    expect(unmatchedBinding?.status).toBe('unmatched')
+    expect(unmatchedBinding?.parsedIdentity.year).toBeUndefined()
+    expect(unmatchedBinding?.dedupeQueryKey).toBe('movie:未命中电影:')
+
+    const failedBinding = await libStore.getBinding(createFileUid(srcId, 'failed'))
+    expect(failedBinding?.status).toBe('failed')
+    expect(failedBinding?.parsedIdentity.year).toBeUndefined()
+    expect(failedBinding?.dedupeQueryKey).toBe('movie:失败电影:')
+
+    const invalidBinding = await libStore.getBinding(createFileUid(srcId, 'invalid_year'))
+    expect(invalidBinding?.status).toBe('matched')
+    expect(invalidBinding?.parsedIdentity.year).toBeUndefined()
+
+    library.dispose()
+    expect(clock.activeTimers()).toBe(0)
+  })
+
+  it('isolates dedupe keys and records across seasons while sharing same-season episode lookups', async () => {
+    const srcId = createSourceId('local', 'season-dedupe-isolation')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(7_500_000)
+    const { source } = createMutableSource(srcId, [
+      makeVideoInput('s5e1', '风骚律师.S05E01.2015.mkv'),
+      makeVideoInput('s5e2', '风骚律师.S05E02.2015.mkv'),
+      makeVideoInput('s6e1', '风骚律师.S06E01.2015.mkv'),
+      makeVideoInput('s6e2', '风骚律师.S06E02.2015.mkv'),
+    ])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    await indexEngine.syncFull({ id: 'root', sourceId: srcId, rootNativeId: 'dir_1' })
+
+    const onlineSeasons: number[] = []
+    const scraper = createStubScraper(async ({ input }) => {
+      const season = input.identity.parsed.season ?? 0
+      onlineSeasons.push(season)
+      return {
+        status: 'matched',
+        result: {
+          provider: { id: 'JustWatch', name: 'JustWatch' },
+          sources: ['JustWatch'],
+          movie: {
+            title: `风骚律师 第${season}季`,
+            year: '2015',
+            uniqueIds: [{ type: 'douban', value: `900${season}` }],
+          },
+        },
+        matchedSource: 'JustWatch',
+        elapsedMs: 10,
+      }
+    })
+
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper,
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 5,
+      maxBackgroundConcurrency: 1,
+      autoSyncOnChanges: false,
+    })
+
+    await library.enable()
+    await library.syncFromIndex(srcId)
+    await clock.advance(300)
+
+    /** S05 与 S06 各执行一次在线 lookup；同季 E02 走本地记录命中，不复用另一季记录 */
+    expect([...onlineSeasons].sort()).toEqual([5, 6])
+    expect(onlineSeasons).toHaveLength(2)
+
+    const s5e1 = await libStore.getBinding(createFileUid(srcId, 's5e1'))
+    const s5e2 = await libStore.getBinding(createFileUid(srcId, 's5e2'))
+    const s6e1 = await libStore.getBinding(createFileUid(srcId, 's6e1'))
+    const s6e2 = await libStore.getBinding(createFileUid(srcId, 's6e2'))
+    expect(s5e1?.dedupeQueryKey).toBe('tv:风骚律师:2015:s5')
+    expect(s5e2?.dedupeQueryKey).toBe('tv:风骚律师:2015:s5')
+    expect(s6e1?.dedupeQueryKey).toBe('tv:风骚律师:2015:s6')
+    expect(s6e2?.dedupeQueryKey).toBe('tv:风骚律师:2015:s6')
+    expect(s5e1?.mediaKey).toBe(createMediaKey('douban:9005'))
+    expect(s5e2?.mediaKey).toBe(createMediaKey('douban:9005'))
+    expect(s6e1?.mediaKey).toBe(createMediaKey('douban:9006'))
+    expect(s6e2?.mediaKey).toBe(createMediaKey('douban:9006'))
+    expect(s5e1?.mediaKey).not.toBe(s6e1?.mediaKey)
+
+    expect((await libStore.getRecord(createMediaKey('douban:9005')))?.title).toBe('风骚律师 第5季')
+    expect((await libStore.getRecord(createMediaKey('douban:9006')))?.title).toBe('风骚律师 第6季')
+
+    library.dispose()
+    expect(clock.activeTimers()).toBe(0)
+  })
 })

@@ -62,7 +62,7 @@ const LEADING_SITE_PREFIX_PATTERNS = [
   new RegExp(String.raw`^(?:[\w-]+@)?${SITE_DOMAIN_PATTERN}@\s*`, 'iu'),
   new RegExp(String.raw`^${SITE_DOMAIN_PATTERN}[-_]\s*`, 'iu'),
 ]
-const TRAILING_SITE_WATERMARK_PATTERN = /[\s._-][A-Za-z0-9]{1,24}@[A-Za-z0-9]{1,24}$/u
+const TRAILING_SITE_WATERMARK_PATTERN = /[^\p{L}\p{N}_][A-Za-z0-9]{1,24}@[A-Za-z0-9]{1,24}$/u
 
 /** 剥离已知站点/域名前缀与尾部带 @ 的发布组站点水印；剩余 @ 仍按无效文件名保护。 */
 export function stripKnownSiteDecorations(input: string): string {
@@ -91,6 +91,87 @@ const MEANINGLESS_TITLE_PATTERN = /^(?:\d{1,14}|(?:19|20)\d{2}[-_.]?(?:0[1-9]|1[
 
 /** 影视片段剪辑/合集类文件名不代表单一作品，避免拼接内容误匹配具体影片 */
 const CLIP_COMPILATION_TITLE_PATTERN = /片段剪辑|精彩片段|影视剪辑|电影剪辑|混剪|大合集|精华合集|^剪辑$/u
+
+/** 父目录标题作为 altTitle 时，仅接受含 CJK 字符的有效片名，避免未知英文目录污染查询 */
+const CJK_SCRIPT_PATTERN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+
+/** 父目录/祖目录中不代表单部作品的通用目录名（规范化去除空格/标点后比较） */
+const GENERIC_PARENT_DIR_NAMES = new Set([
+  '最近接收',
+  '最近添加',
+  '最近',
+  '接收',
+  '下载',
+  '已下载',
+  '下载中',
+  '下载目录',
+  '下载文件夹',
+  '电影',
+  '电影库',
+  '影片',
+  '影片库',
+  '影视',
+  '视频',
+  '电视剧',
+  '剧集',
+  '剧集库',
+  '动漫',
+  '动画',
+  '番剧',
+  '综艺',
+  '纪录片',
+  '未分类',
+  '分类',
+  '其他',
+  '其它',
+  '默认',
+  '共享',
+  '共享文件夹',
+  '文件',
+  '文件夹',
+  '新建文件夹',
+  '临时',
+  '待整理',
+  '整理',
+  '资源',
+  '资源库',
+  '网盘',
+  '媒体库',
+  '收藏',
+  '收藏夹',
+  '已完成',
+  '完成',
+  '花絮',
+  '预告',
+  '预告片',
+  '特辑',
+  '片段',
+  '合集',
+  'extras',
+  'bonus',
+  'trailer',
+  'trailers',
+  'featurette',
+  'featurettes',
+  'download',
+  'downloads',
+  'movie',
+  'movies',
+  'tv',
+  'tvshows',
+  'show',
+  'shows',
+  'video',
+  'videos',
+  'inbox',
+  'recent',
+  'newfolder',
+  'temp',
+  'tmp',
+])
+
+const PARENT_DIR_YEAR_PATTERN = /^(?:19|20)\d{2}年?$/u
+const PARENT_TITLE_PUNCTUATION_PATTERN = /[\s·•:：\-—–_.,，。!?！？'"“”‘’()（）[\]【】《》/\\|×]+/g
 
 /** 3–4 位经典纯数字电影名（如 1917 / 2012 / 300 / 1984 / 2046），仅当带独立发行年份或影视发行标签时放行 */
 const CLASSIC_NUMERIC_TITLE_PATTERN = /^[1-9]\d{2,3}$/
@@ -270,6 +351,14 @@ export function extractExplicitIds(
   return (result.tmdb || result.imdb || result.douban) ? result : undefined
 }
 
+const EPISODE_SUFFIX_PATTERN = String.raw`(?:v\d|end|fin|fix)?`
+const EPISODE_END_PATTERN = String.raw`(?=$|[\P{ASCII}\s._)\-\][])`
+const EPISODE_BOUNDARY_PATTERN = new RegExp(String.raw`(?:^|[\s._[(-])(ep|e|ova|oad|sp)[\s._-]?(\d{1,4})${EPISODE_SUFFIX_PATTERN}${EPISODE_END_PATTERN}`, 'iu')
+/** 紧贴标题的集数标记（如 ShowEP01 / 剧名EP01）；拉丁标题后只接受大写 E 开头的标记，避免 Sleep/Keep/Step 等词尾 ep 误判 */
+const EPISODE_GLUED_CJK_PATTERN = new RegExp(String.raw`(?<=\p{Script=Han})(ep|e|ova|oad|sp)[\s._-]?(\d{1,4})${EPISODE_SUFFIX_PATTERN}${EPISODE_END_PATTERN}`, 'iu')
+const EPISODE_GLUED_LATIN_PATTERN = new RegExp(String.raw`(?<=[A-Za-z])(EP|Ep|OVA|OAD|SP)[\s._-]?(\d{1,4})(?:[vV]\d|[Ee][Nn][Dd]|[Ff][Ii][Nn]|[Ff][Ii][Xx])?${EPISODE_END_PATTERN}`, 'u')
+const EPISODE_GLUED_UPPER_E_PATTERN = new RegExp(String.raw`(?<=[a-z])E[\s._-]?(\d{1,4})(?:[vV]\d|[Ee][Nn][Dd]|[Ff][Ii][Nn]|[Ff][Ii][Xx])?${EPISODE_END_PATTERN}`, 'u')
+
 function isPlausibleEpisodeNumber(num: number): boolean {
   if (!Number.isInteger(num) || num < 0 || num > 1999)
     return false
@@ -320,9 +409,24 @@ export function extractEpisodeInfo(stem: string): EpisodeParseResult | undefined
     }
   }
 
-  /** 4. 第02集 / 第02话 / 无"第"字的 "02集" / "02话"（排除 "全46集"） */
-  const cnEp = stem.match(/第\s*(\d{1,4}|[零〇一二两三四五六七八九十]{1,3})\s*[集话話回]/u)
-    ?? stem.match(/(?:^|[\s._[(-])(\d{1,4})\s*[集话話回](?=$|[\s._)\]\P{ASCII}-])/u)
+  /** 3b. 第3季01 / 第三季03：季标记后紧贴或分隔的纯数字集号 */
+  const cnSeasonAttachedEp = stem.match(/第\s*([零〇一二两三四五六七八九十\d]+)\s*季[\s._-]*(?:第\s*)?(\d{1,3})[集话話回]?(?=$|[\s._-])/u)
+  if (cnSeasonAttachedEp && cnSeasonAttachedEp.index !== undefined) {
+    const season = parseChineseOrArabicNumber(cnSeasonAttachedEp[1]!)
+    const episode = Number(cnSeasonAttachedEp[2])
+    if (season !== undefined && episode >= 1 && isPlausibleEpisodeNumber(episode)) {
+      return {
+        season,
+        episode,
+        matchIndex: cnSeasonAttachedEp.index,
+        isBracketEpisode: false,
+      }
+    }
+  }
+
+  /** 4. 第02集 / 第02话 / 无"第"字的 "02集" / "02话"（排除 "全46集" 与 "12回合"） */
+  const cnEp = stem.match(/第\s*(\d{1,4}|[零〇一二两三四五六七八九十]{1,3})\s*[集话話回](?=$|[^\p{L}\p{N}])/u)
+    ?? stem.match(/(?:^|[\s._[(-])(\d{1,4})\s*[集话話回](?=$|[^\p{L}\p{N}])/u)
   if (cnEp && cnEp.index !== undefined) {
     const episode = parseChineseOrArabicNumber(cnEp[1]!)
     if (episode !== undefined && isPlausibleEpisodeNumber(episode)) {
@@ -338,20 +442,39 @@ export function extractEpisodeInfo(stem: string): EpisodeParseResult | undefined
     }
   }
 
-  /** 5. EP01 / E01 / OVA01 / OAD01 / SP01（排除独立词中嵌套）；无季标记的 EPxx 默认第 1 季 */
-  const epOnly = stem.match(/(?:^|[\s._[(-])(ep|e|ova|oad|sp)[\s._-]?(\d{1,4})(?:v\d)?(?=$|[\s._)\]-]|[^\p{ASCII}])/iu)
-  if (epOnly && epOnly.index !== undefined) {
-    const episode = Number(epOnly[2])
+  /** 5. EP01 / E01 / OVA01 / OAD01 / SP01（排除独立词中嵌套）以及紧贴标题的 EP01/EP01-02 变体；无季标记的 EPxx 默认第 1 季 */
+  const epBoundary = stem.match(EPISODE_BOUNDARY_PATTERN)
+  let epMatch: { marker: string, digits: string, index: number } | undefined
+  if (epBoundary && epBoundary.index !== undefined) {
+    epMatch = { marker: (epBoundary[1] ?? '').toLowerCase(), digits: epBoundary[2]!, index: epBoundary.index }
+  }
+  else {
+    const cjkGlued = stem.match(EPISODE_GLUED_CJK_PATTERN)
+    const latinGlued = cjkGlued ?? stem.match(EPISODE_GLUED_LATIN_PATTERN)
+    if (cjkGlued && cjkGlued.index !== undefined) {
+      epMatch = { marker: (cjkGlued[1] ?? '').toLowerCase(), digits: cjkGlued[2]!, index: cjkGlued.index }
+    }
+    else if (latinGlued && latinGlued.index !== undefined) {
+      epMatch = { marker: (latinGlued[1] ?? '').toLowerCase(), digits: latinGlued[2]!, index: latinGlued.index }
+    }
+    else {
+      const upperE = stem.match(EPISODE_GLUED_UPPER_E_PATTERN)
+      if (upperE && upperE.index !== undefined)
+        epMatch = { marker: 'e', digits: upperE[1]!, index: upperE.index }
+    }
+  }
+  if (epMatch) {
+    const episode = Number(epMatch.digits)
     if (isPlausibleEpisodeNumber(episode)) {
       const seasonMatch = stem.match(/(?:^|[^a-z\d])(?:s|season[\s._-]*)(\d{1,2})(?![a-z\d])/i)
         ?? stem.match(/第\s*([零〇一二两三四五六七八九十\d]+)\s*季/u)
       const season = seasonMatch
         ? parseChineseOrArabicNumber(seasonMatch[1]!)
-        : (epOnly[1]?.toLowerCase() === 'ep' ? 1 : undefined)
+        : (epMatch.marker === 'ep' ? 1 : undefined)
       return {
         season,
         episode,
-        matchIndex: Math.min(epOnly.index, seasonMatch?.index ?? epOnly.index),
+        matchIndex: Math.min(epMatch.index, seasonMatch?.index ?? epMatch.index),
         isBracketEpisode: false,
       }
     }
@@ -517,6 +640,27 @@ function isLikelyReleaseGroupToken(value: string): boolean {
   return /^(?:\d{2,4}[a-z]{1,5}|[a-z]{1,5}\d{2,4})$/i.test(value)
 }
 
+function cleanTitlePart(value: string): string {
+  return value.trim().replace(/^[-–—\s]+|[-–—\s]+$/gu, '')
+}
+
+function isCrossScriptPair(left: string, right: string): boolean {
+  const leftHan = HAN_SCRIPT_PATTERN.test(left)
+  const rightHan = HAN_SCRIPT_PATTERN.test(right)
+  const leftLatin = LATIN_SCRIPT_PATTERN.test(left)
+  const rightLatin = LATIN_SCRIPT_PATTERN.test(right)
+  const leftCyrillic = CYRILLIC_SCRIPT_PATTERN.test(left)
+  const rightCyrillic = CYRILLIC_SCRIPT_PATTERN.test(right)
+  const leftPureHan = leftHan && !leftLatin && !leftCyrillic
+  const rightPureHan = rightHan && !rightLatin && !rightCyrillic
+  const leftPureCyrillic = leftCyrillic && !leftLatin && !leftHan
+  const rightPureCyrillic = rightCyrillic && !rightLatin && !rightHan
+  return (leftPureHan && !rightHan)
+    || (rightPureHan && !leftHan)
+    || (leftPureCyrillic && !rightCyrillic)
+    || (rightPureCyrillic && !leftCyrillic)
+}
+
 function splitBilingualTitle(cleaned: string): { title: string, altTitle?: string } {
   /** 形式 1: "葬送的芙莉莲 / Sousou no Frieren" 或 "流浪地球 ／ The Wandering Earth" */
   const slashParts = cleaned.split(/\s*[/／｜|]\s*/).map(part => part.trim()).filter(Boolean)
@@ -527,9 +671,17 @@ function splitBilingualTitle(cleaned: string): { title: string, altTitle?: strin
   }
 
   /** 形式 2: 破折号连接的双语标题，如 "Малена--Malèna" / "Title — Alt" */
-  const dashParts = cleaned.split(/\s*(?:-{2,}|[—–])\s*/u).map(part => part.trim()).filter(Boolean)
+  const dashParts = cleaned.split(/\s*(?:-{2,}|[—–])\s*/u).map(cleanTitlePart).filter(Boolean)
   if (dashParts.length >= 2) {
     const chosen = chooseTitleSides(dashParts[0]!, dashParts[1]!)
+    if (chosen)
+      return chosen
+  }
+
+  /** 形式 2b: 空格连接的单破折号双语标题（如 "Название - Title" / "片名 - English Title"），仅跨语种拆分，避免拆开英文副标题 */
+  const spacedDashParts = cleaned.split(/\s+[-—–]\s+/u).map(cleanTitlePart).filter(Boolean)
+  if (spacedDashParts.length >= 2 && isCrossScriptPair(spacedDashParts[0]!, spacedDashParts[1]!)) {
+    const chosen = chooseTitleSides(spacedDashParts[0]!, spacedDashParts[1]!)
     if (chosen)
       return chosen
   }
@@ -576,6 +728,7 @@ function cleanTitleFromText(rawText: string, cutIndex?: number): ExtractedTitleF
   let yearIndex: number | undefined
   let yearMatchedPrefix = ''
   const yearRegex = /(?:^|[\s.,_([-])((?:19|20)\d{2})(?=$|[\s.,_)\]-])/g
+  const releaseMarkerIndex = body.match(RELEASE_MARKER_PATTERN)?.index ?? body.length
   for (const match of body.matchAll(yearRegex)) {
     const candidateStr = match[1]!
     const candidateYear = Number(candidateStr)
@@ -585,6 +738,9 @@ function cleanTitleFromText(rawText: string, cutIndex?: number): ExtractedTitleF
     // 若年份在字符串最开头（如 "1917.2019.1080p"），先继续向后找真正的发行年份
     if (idx === 0)
       continue
+    /** 画质/发布标签之后的数字不属于发行年份 */
+    if (idx >= releaseMarkerIndex)
+      continue
     /** 若前文片名本身已自带同一个 4 位数字（如 "请回答1988.Reply.1988"、"银翼杀手2049.Blade.Runner.2049.2017"），跳过副标题重复数字 */
     const beforeCandidate = body.slice(0, idx)
     if (beforeCandidate.includes(candidateStr))
@@ -593,10 +749,10 @@ function cleanTitleFromText(rawText: string, cutIndex?: number): ExtractedTitleF
     const afterCandidate = body.slice(idx + match[0].length)
     if (/^[-_.]?(?:0[1-9]|1[0-2])[-_.]?(?:0[1-9]|[12]\d|3[01])(?=$|\D)/.test(afterCandidate))
       continue
+    /** 取画质标签前最后一个年份作为发行年（如 "The Story of 1984.1998.BluRay" 取 1998，片名保留 1984） */
     year = candidateYear
     yearIndex = idx
     yearMatchedPrefix = match[0]
-    break
   }
 
   /** 紧贴中文片名的末尾年份（如 "外出2005" / "外出2005.1080p"），避免无分隔符时整段当片名 */
@@ -620,6 +776,9 @@ function cleanTitleFromText(rawText: string, cutIndex?: number): ExtractedTitleF
 
   let prefix = body.slice(0, sliceEnd)
 
+  /** 去掉紧邻中文片名的发布组字母数字前缀（如 "AB12-片名" / "AB12.片名"） */
+  prefix = prefix.replace(/^(?:[A-Za-z]{1,5}\d{1,4}|\d{2,4}[A-Za-z]{1,5})[\s._-]+(?=\p{Script=Han})/u, '')
+
   /** 去掉画质/压制信息后缀 */
   const releaseMatch = prefix.match(RELEASE_MARKER_PATTERN)
   const commaSeparated = yearMatchedPrefix.startsWith(',') || Boolean(releaseMatch?.[0].startsWith(','))
@@ -627,7 +786,7 @@ function cleanTitleFromText(rawText: string, cutIndex?: number): ExtractedTitleF
     prefix = prefix.slice(0, releaseMatch.index)
 
   /** 若整个前缀是纯括号包裹的片名（如 "[ANi] [葬送的芙莉莲]"），先去掉前置字幕组括号，但保留方括号中的片名仅当剩余为空 */
-  const withoutBrackets = prefix.replace(/\[[^\]]*\]|【[^】]*】/g, ' ')
+  const withoutBrackets = prefix.replace(/\[[^\]]*\]|【[^】]*】/g, ' ').replace(/[[【\]】]/gu, ' ')
   let cleaned = withoutBrackets
     .replace(/\(\s*\)|（\s*）/g, ' ')
     .replace(commaSeparated ? /[.,_]+/g : /[._]+/g, ' ')
@@ -678,16 +837,65 @@ function cleanTitleFromText(rawText: string, cutIndex?: number): ExtractedTitleF
   if (!cleaned || cleaned.length > 100 || CLIP_COMPILATION_TITLE_PATTERN.test(cleaned) || (!isProtectedNumericTitle && MEANINGLESS_TITLE_PATTERN.test(cleaned)))
     return { year }
 
-  const { title, altTitle } = splitBilingualTitle(cleaned)
+  const split = splitBilingualTitle(cleaned)
+  let title = split.title
+  let altTitle = split.altTitle
   const isProtectedPrimaryNumeric = CLASSIC_NUMERIC_TITLE_PATTERN.test(title)
     && (
       (year !== undefined && String(year) !== title)
       || STRONG_MEDIA_RELEASE_SIGNAL_PATTERN.test(normalized)
     )
-  if (!title || CLIP_COMPILATION_TITLE_PATTERN.test(title) || (!isProtectedPrimaryNumeric && MEANINGLESS_TITLE_PATTERN.test(title)))
+  /** 主标题为剪辑/通用词或无意义词时，若副标题是有效片名则回退到副标题，避免只命中 altTitle 时丢失片名 */
+  if (title && altTitle && (CLIP_COMPILATION_TITLE_PATTERN.test(title) || (!isProtectedPrimaryNumeric && MEANINGLESS_TITLE_PATTERN.test(title)))) {
+    const altProtected = CLASSIC_NUMERIC_TITLE_PATTERN.test(altTitle)
+      && ((year !== undefined && String(year) !== altTitle) || STRONG_MEDIA_RELEASE_SIGNAL_PATTERN.test(normalized))
+    if (!CLIP_COMPILATION_TITLE_PATTERN.test(altTitle) && (altProtected || !MEANINGLESS_TITLE_PATTERN.test(altTitle))) {
+      title = altTitle
+      altTitle = undefined
+    }
+  }
+  const isProtectedFinalTitle = CLASSIC_NUMERIC_TITLE_PATTERN.test(title)
+    && (
+      (year !== undefined && String(year) !== title)
+      || STRONG_MEDIA_RELEASE_SIGNAL_PATTERN.test(normalized)
+    )
+  if (!title || CLIP_COMPILATION_TITLE_PATTERN.test(title) || (!isProtectedFinalTitle && MEANINGLESS_TITLE_PATTERN.test(title)))
     return { year }
 
   return { title, altTitle, year }
+}
+
+function normalizeParentTitleForCompare(text: string): string {
+  return text.normalize('NFKC').toLowerCase().replace(PARENT_TITLE_PUNCTUATION_PATTERN, '').trim()
+}
+
+function isGenericParentDirectoryTitle(title: string): boolean {
+  const normalized = title.normalize('NFKC').trim().toLowerCase()
+  const compact = normalized.replace(/[\s._\-/\\]+/u, '')
+  if (GENERIC_PARENT_DIR_NAMES.has(compact))
+    return true
+  const tokens = normalized.split(/[\s._\-/\\]+/u).filter(Boolean)
+  return tokens.length > 1 && tokens.every(token => GENERIC_PARENT_DIR_NAMES.has(token))
+}
+
+/** 文件名已有有效标题时，判断父目录标题是否可作为互补的 CJK altTitle 注入查询。 */
+function isUsableParentAltTitle(parentTitle: string, currentTitle: string): boolean {
+  const trimmed = parentTitle.trim()
+  if (!trimmed || trimmed.length < 2 || trimmed.length > 100)
+    return false
+  if (!CJK_SCRIPT_PATTERN.test(trimmed) || PARENT_DIR_YEAR_PATTERN.test(trimmed))
+    return false
+  if (SEASON_DIR_PATTERN.test(trimmed))
+    return false
+  if (CLIP_COMPILATION_TITLE_PATTERN.test(trimmed) || MEANINGLESS_TITLE_PATTERN.test(trimmed))
+    return false
+  if (isGenericParentDirectoryTitle(trimmed))
+    return false
+  const parentNorm = normalizeParentTitleForCompare(trimmed)
+  const currentNorm = normalizeParentTitleForCompare(currentTitle)
+  if (!parentNorm || !currentNorm || parentNorm === currentNorm)
+    return false
+  return true
 }
 
 function collectParentDirs(options?: MediaContextOptions): string[] {
@@ -704,10 +912,19 @@ function collectParentDirs(options?: MediaContextOptions): string[] {
   return dirs
 }
 
-function fallbackTitleFromParentDirs(
-  dirs: readonly string[],
-): { title?: string, altTitle?: string, year?: number, season?: number } {
+interface ParentDirectoryContext {
+  title?: string
+  altTitle?: string
+  year?: number
+  season?: number
+}
+
+/** 提取父/祖目录中的剧名、年份与季号：跳过纯季目录，继续上溯以补齐年份与标题。 */
+function extractParentDirectoryContext(dirs: readonly string[]): ParentDirectoryContext {
   let inheritedSeason: number | undefined
+  let title: string | undefined
+  let altTitle: string | undefined
+  let year: number | undefined
   for (const dir of dirs) {
     const trimmed = stripKnownSiteDecorations(dir.trim())
     if (!trimmed)
@@ -720,14 +937,21 @@ function fallbackTitleFromParentDirs(
     if (epInDir?.season !== undefined)
       inheritedSeason ??= epInDir.season
     const extracted = cleanTitleFromText(trimmed, epInDir?.matchIndex)
-    if (extracted.title) {
-      return {
-        ...extracted,
-        season: inheritedSeason,
-      }
+    if (year === undefined && extracted.year !== undefined)
+      year = extracted.year
+    if (!title && extracted.title) {
+      title = extracted.title
+      altTitle = extracted.altTitle
     }
   }
-  return { season: inheritedSeason }
+  return { title, altTitle, year, season: inheritedSeason }
+}
+
+/** 文件名是否显式声明了季号；EP01/方括号集数默认第 1 季可被父目录季号覆盖。 */
+function hasExplicitSeasonMarker(stem: string): boolean {
+  return /(?:^|[^a-z\d])(?:s\d{1,2}(?![a-z\d])|season[\s._-]*\d{1,2})/i.test(stem)
+    || /(?:^|[^a-z\d])\d{1,2}x\d{1,3}(?![a-z\d])/i.test(stem)
+    || /第\s*[零〇一二两三四五六七八九十\d]+\s*季/u.test(stem)
 }
 
 export interface ParseMediaIdentityOptions extends MediaContextOptions {
@@ -821,18 +1045,25 @@ export function parseMediaIdentity(
   let season = episodeInfo?.season
   const episode = episodeInfo?.episode
 
-  /** 若文件名未提取出剧名（如 S01E01.mkv / 01.mkv / EP03.mp4），尝试从父目录名回退提取 */
+  /** 从父/祖目录补齐年份、季号；若文件名未提取出剧名（如 S01E01.mkv / 01.mkv / EP03.mp4），再从父目录回退提取剧名 */
   const parentDirs = collectParentDirs(options)
+  const parentContext = parentDirs.length ? extractParentDirectoryContext(parentDirs) : {}
+  if (year === undefined && parentContext.year !== undefined)
+    year = parentContext.year
+  if (season === undefined)
+    season = parentContext.season
+  else if (!hasExplicitSeasonMarker(stem) && parentContext.season !== undefined)
+    season = parentContext.season
+
   let usedParentFallback = false
-  if (!title && episodeInfo && parentDirs.length) {
-    const fallback = fallbackTitleFromParentDirs(parentDirs)
-    if (fallback.title) {
-      title = fallback.title
-      altTitle ??= fallback.altTitle
-      year ??= fallback.year
-      season ??= fallback.season
-      usedParentFallback = true
-    }
+  if (!title && parentContext.title) {
+    title = parentContext.title
+    altTitle ??= parentContext.altTitle
+    usedParentFallback = true
+  }
+  else if (!altTitle && title && parentContext.title && isUsableParentAltTitle(parentContext.title, title)) {
+    // 文件名是拉丁/ASCII 标题而父目录是中文片名时（如 TianDaoEP01.mkv + 天道 (2006)），保留原查询并补充中文 altTitle
+    altTitle = parentContext.title
   }
 
   // 若仍无有效片名且无显式外部 ID → unknown（0 网络请求）

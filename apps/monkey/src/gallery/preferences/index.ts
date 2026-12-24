@@ -32,6 +32,7 @@ import { userSettings } from '@/utils/userSettings'
 import {
   defaultDisplayOrder,
   extractOnlineOrder,
+  isPreviousV3DefaultCategoryOrders,
   key,
   normalizeDisplayOrder,
   policy,
@@ -215,7 +216,16 @@ function load(uid: string | undefined, available: GallerySite[], sync = false): 
       if (stored) {
         let selected = stored.sites
         let migrated = stored.orderVersion < 3
-        const categoryOrders = resolveStoredCategoryOrders(stored)
+        let categoryOrders = resolveStoredCategoryOrders(stored)
+        if (
+          stored.orderVersion >= 3
+          && stored.categoryOrders
+          && !areCategorySourceOrdersDefault(categoryOrders)
+          && isPreviousV3DefaultCategoryOrders(categoryOrders)
+        ) {
+          categoryOrders = createDefaultCategorySourceOrders()
+          migrated = true
+        }
 
         // 老账号平滑迁移（覆盖无版本、v0、v1、v2）：
         // 1) 同 name + origin + configId 的已授权内置源同步最新受信任图床子域（如 JavDB 扩展 c1/c2/tp.jdbstatic.com），防止静默掉授权；
@@ -233,18 +243,26 @@ function load(uid: string | undefined, available: GallerySite[], sync = false): 
             }
             return existing
           })
-          const knownSet = stored.knownSources ? new Set<SiteName>(stored.knownSources) : LEGACY_V1_SOURCES
-          if (stored.sites.length > 0) {
-            const added = available.filter(site =>
-              KEY_FREE_DEFAULTS.has(site.name)
-              && !knownSet.has(site.name)
-              && (NEW_KEY_FREE_SOURCES.includes(site.name) || !LEGACY_V1_SOURCES.has(site.name))
-              && !selected.some(existing => existing.name === site.name),
-            )
-            if (added.length) {
-              selected = [...selected, ...added]
-              migrated = true
-            }
+        }
+        /**
+         * v3 记录保存了 knownSources：新版本新增的免 Key 源若不在 knownSources 中则补开一次；
+         * 无 knownSources 的 v3 旧记录无法区分用户显式关闭，保持原样。
+         */
+        const knownSet = stored.knownSources
+          ? new Set<SiteName>(stored.knownSources)
+          : stored.orderVersion < 3 ? LEGACY_V1_SOURCES : undefined
+        if (knownSet && stored.sites.length > 0) {
+          const added = available.filter(site =>
+            KEY_FREE_DEFAULTS.has(site.name)
+            && !knownSet.has(site.name)
+            && (stored.orderVersion >= 3
+              || NEW_KEY_FREE_SOURCES.includes(site.name)
+              || !LEGACY_V1_SOURCES.has(site.name))
+            && !selected.some(existing => existing.name === site.name),
+          )
+          if (added.length) {
+            selected = [...selected, ...added]
+            migrated = true
           }
         }
 

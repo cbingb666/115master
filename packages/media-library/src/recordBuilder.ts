@@ -40,8 +40,8 @@ export function normalizeDedupeText(value: string | undefined): string {
 /**
  * 为视频文件生成同剧多集 / 同片多版本去重查询键：
  * - 番号类：`jav:SSIS-001`
- * - 剧集类：`tv:{normalizedTitle}:{year}`
- * - 动画类：`anime:{normalizedTitle}:{year}`
+ * - 剧集类：`tv:{normalizedTitle}:{year}`，已解析季号时追加 `:s{season}`
+ * - 动画类：`anime:{normalizedTitle}:{year}`，已解析季号时追加 `:s{season}`
  * - 电影类：`movie:{normalizedTitle}:{year}`
  * - 未识别：`undefined`
  */
@@ -52,13 +52,15 @@ export function buildDedupeQueryKey(identity: ParsedMediaIdentity): string | und
     const code = identity.javCode?.trim().toUpperCase()
     return code ? `jav:${code}` : undefined
   }
+  const episodic = identity.category === 'tv_episode' || identity.category === 'anime'
+  const withSeason = (key: string) => episodic && identity.season !== undefined ? `${key}:s${identity.season}` : key
   if (identity.explicitIds?.douban)
-    return `id:douban:${identity.explicitIds.douban}`
+    return withSeason(`id:douban:${identity.explicitIds.douban}`)
   if (identity.explicitIds?.imdb)
-    return `id:imdb:${identity.explicitIds.imdb.toLowerCase()}`
+    return withSeason(`id:imdb:${identity.explicitIds.imdb.toLowerCase()}`)
   if (identity.explicitIds?.tmdb) {
     const kind = identity.category === 'tv_episode' ? 'tv' : 'movie'
-    return `id:tmdb:${kind}:${identity.explicitIds.tmdb}`
+    return withSeason(`id:tmdb:${kind}:${identity.explicitIds.tmdb}`)
   }
   const titleKey = normalizeDedupeText(identity.title || identity.altTitle)
   if (!titleKey)
@@ -68,7 +70,7 @@ export function buildDedupeQueryKey(identity: ParsedMediaIdentity): string | und
     : identity.category === 'anime'
       ? 'anime'
       : 'movie'
-  return `${prefix}:${titleKey}:${identity.year ?? ''}`
+  return withSeason(`${prefix}:${titleKey}:${identity.year ?? ''}`)
 }
 
 /** 仅允许无时效签名的稳定图床 URL 落库（防止带过期签名的图片 URL 落盘失效） */

@@ -551,5 +551,309 @@ describe('filename identity parsing regressions', () => {
     expect(matchMovieCode('GANA-1986', [
       { id: 'title-prefixed', scene: {}, codes: [], titles: ['261GANA-1986'], fingerprintDurations: [] },
     ])?.id).toBe('title-prefixed')
+
+    const candidate = (id: string, code: string) => ({ id, scene: {}, codes: [code], titles: [], fingerprintDurations: [] })
+    expect(matchMovieCode('100ABC123', [candidate('same', '100ABC-123')])?.id).toBe('same')
+    expect(matchMovieCode('100ABC123', [candidate('short', 'ABC-123')])?.id).toBe('short')
+    expect(matchMovieCode('100ABC123', [candidate('other-prefix', '200ABC-123')])).toBeUndefined()
+    expect(matchMovieCode('100ABC-123', [candidate('other-prefix', '200ABC-123')])).toBeUndefined()
+    expect(matchMovieCode('100ABC-123', [candidate('other-compact', '200ABC123')])).toBeUndefined()
+    expect(matchMovieCode('200GANA1986', [candidate('same', '200GANA-1986')])?.id).toBe('same')
+    expect(matchMovieCode('200GANA1986', [candidate('other-prefix', '261GANA-1986')])).toBeUndefined()
+    expect(matchMovieCode('200GANA-1986', [
+      { id: 'other-title-prefix', scene: {}, codes: [], titles: ['Title 261GANA-1986'], fingerprintDurations: [] },
+    ])).toBeUndefined()
+  })
+})
+
+describe('glued episode markers and parent directory context', () => {
+  it('parses glued EP markers after letter/CJK titles inside release-tag noise', () => {
+    expect(parseMediaIdentity('SampleShowEP01.mkv')).toMatchObject({
+      category: 'tv_episode',
+      title: 'SampleShow',
+      season: 1,
+      episode: 1,
+    })
+    expect(parseMediaIdentity('SampleShowEP24.1080p.WEB-DL.mkv')).toMatchObject({
+      category: 'tv_episode',
+      title: 'SampleShow',
+      episode: 24,
+    })
+    expect(parseMediaIdentity('[Group]SampleShowEP05[1080p].mkv')).toMatchObject({
+      title: 'SampleShow',
+      episode: 5,
+      qualityTags: ['1080P'],
+    })
+    expect(parseMediaIdentity('[Group][SampleShowEP07][1080p].mkv')).toMatchObject({
+      title: 'SampleShow',
+      episode: 7,
+    })
+    expect(parseMediaIdentity('site99.la@SampleShowEP09.1080p.mkv')).toMatchObject({
+      category: 'tv_episode',
+      title: 'SampleShow',
+      episode: 9,
+    })
+    expect(parseMediaIdentity('星港EP01.mkv')).toMatchObject({
+      category: 'tv_episode',
+      title: '星港',
+      season: 1,
+      episode: 1,
+    })
+    expect(parseMediaIdentity('星港ep02.mkv')).toMatchObject({
+      category: 'tv_episode',
+      title: '星港',
+      episode: 2,
+    })
+    expect(parseMediaIdentity('SampleShowEp03.mkv')).toMatchObject({ title: 'SampleShow', episode: 3 })
+    expect(parseMediaIdentity('SampleShowE04.mkv')).toMatchObject({ title: 'SampleShow', episode: 4 })
+    expect(parseMediaIdentity('SampleShowEP01-02.mkv')).toMatchObject({ title: 'SampleShow', episode: 1 })
+    expect(parseMediaIdentity('SampleShowEP01v2.mkv')).toMatchObject({ title: 'SampleShow', episode: 1 })
+
+    const identified = identifyMedia({ filename: 'SampleShowEP01.mkv' })
+    expect(identified.isEpisodic).toBe(true)
+    expect(identified.tmdb).toEqual({ title: 'SampleShow', mediaType: 'tv', season: 1, episode: 1 })
+    expect(tmdbQuery('SampleShowEP01.mkv')).toEqual({ title: 'SampleShow', mediaType: 'tv', season: 1, episode: 1 })
+    expect(EPISODE_PATTERN.test('SampleShowEP01.mkv')).toBe(true)
+    expect(isEpisodicFilename('SampleShowEP01.mkv')).toBe(true)
+  })
+
+  it('does not turn ordinary words ending in ep into episode markers', () => {
+    expect(parseMediaIdentity('Sleep.2023.1080p.mkv')).toMatchObject({ category: 'movie', title: 'Sleep', year: 2023 })
+    expect(parseMediaIdentity('Keep.mp4')).toMatchObject({ category: 'movie', title: 'Keep' })
+    for (const stem of ['Sleep01', 'Keep01', 'Step01', 'GONE01']) {
+      const parsed = parseMediaIdentity(`${stem}.mkv`)
+      expect(parsed.title, stem).toBe(stem)
+      expect(parsed.episode, stem).toBeUndefined()
+    }
+    expect(EPISODE_PATTERN.test('Sleep.mkv')).toBe(false)
+    expect(EPISODE_PATTERN.test('Keep01.mkv')).toBe(false)
+  })
+
+  it('propagates parent directory year, season, and title into identity and TMDB query', () => {
+    const parentDirNames = ['Season 5', '星港纪事 (2015)']
+    expect(parseMediaIdentity('星港纪事 - S05E01 - 1080p.mkv', { parentDirName: '星港纪事 (2015)' })).toMatchObject({
+      category: 'tv_episode',
+      title: '星港纪事',
+      year: 2015,
+      season: 5,
+      episode: 1,
+    })
+    expect(parseMediaIdentity('星港纪事 - S05E01 - 1080p.mkv', { parentDirName: 'Season 5', parentDirNames })).toMatchObject({
+      title: '星港纪事',
+      year: 2015,
+      season: 5,
+      episode: 1,
+    })
+    expect(parseMediaIdentity('星港纪事 - EP01 - 1080p.mkv', { parentDirNames })).toMatchObject({
+      category: 'tv_episode',
+      title: '星港纪事',
+      year: 2015,
+      season: 5,
+      episode: 1,
+    })
+    expect(parseMediaIdentity('S05E01.mkv', { parentDirNames })).toMatchObject({
+      category: 'tv_episode',
+      title: '星港纪事',
+      year: 2015,
+      season: 5,
+      episode: 1,
+    })
+    expect(parseMediaIdentity('星港纪事 - S05E01 - 2020.mkv', { parentDirNames })).toMatchObject({
+      title: '星港纪事',
+      year: 2020,
+      season: 5,
+      episode: 1,
+    })
+
+    const identified = identifyMedia({
+      filename: '星港纪事 - S05E01 - 1080p.mkv',
+      parentDirName: 'Season 5',
+      parentDirNames,
+    })
+    expect(identified.parsed).toMatchObject({ title: '星港纪事', year: 2015, season: 5, episode: 1 })
+    expect(identified.tmdb).toEqual({
+      title: '星港纪事',
+      mediaType: 'tv',
+      year: '2015',
+      season: 5,
+      episode: 1,
+    })
+    expect(tmdbQuery('星港纪事 - S05E01 - 1080p.mkv', [], { parentDirNames })).toEqual({
+      title: '星港纪事',
+      mediaType: 'tv',
+      year: '2015',
+      season: 5,
+      episode: 1,
+    })
+  })
+
+  it('falls back to valid CJK parent directory title as altTitle while blocking generic directories', () => {
+    const expected = {
+      category: 'tv_episode',
+      title: 'TianDao',
+      altTitle: '天道',
+      year: 2006,
+      season: 1,
+      episode: 1,
+    }
+    expect(parseMediaIdentity('TianDaoEP01.mkv', { parentDirName: '天道 (2006)' })).toMatchObject(expected)
+    expect(parseMediaIdentity('TianDaoEP01.mkv', { parentDirNames: ['天道 (2006)'] })).toMatchObject(expected)
+    expect(parseMediaIdentity('TianDaoEP01.mkv', { parentDirNames: ['Season 1', '天道 (2006)'] })).toMatchObject(expected)
+    expect(identifyMedia({ filename: 'TianDaoEP01.mkv', parentDirName: '天道 (2006)' }).parsed).toMatchObject(expected)
+
+    for (const parent of ['最近接收', '电影', '下载', '2006年', 'Season 1', 'Extras', 'Downloads']) {
+      const parsed = parseMediaIdentity('SampleShowEP01.mkv', { parentDirName: parent })
+      expect(parsed.altTitle, parent).toBeUndefined()
+    }
+    expect(parseMediaIdentity('SampleShowEP01.mkv', { parentDirName: '最近接收 2024' }).altTitle).toBeUndefined()
+    expect(parseMediaIdentity('SampleShowEP01.mkv', { parentDirName: '电影 下载' }).altTitle).toBeUndefined()
+
+    // 已有双语 altTitle 或规范化后与主标题相同时不重复注入
+    expect(parseMediaIdentity('SampleShow.示例频道.S01E01.mkv', { parentDirName: '另一片名 (2020)' }).altTitle).toBe('SampleShow')
+    expect(parseMediaIdentity('天道.S01E01.mkv', { parentDirName: '天道 (2006)' }).altTitle).toBeUndefined()
+    expect(parseMediaIdentity('示例频道外传.S01E01.mkv', { parentDirName: '示例频道 (2020)' }).altTitle).toBe('示例频道')
+  })
+
+  it('parses attached episode digits after Chinese season markers without misreading year/quality', () => {
+    expect(parseMediaIdentity('示例剧第三季01.rmvb')).toMatchObject({
+      category: 'tv_episode',
+      title: '示例剧',
+      season: 3,
+      episode: 1,
+    })
+    expect(parseMediaIdentity('示例剧第三季03.rmvb')).toMatchObject({
+      category: 'tv_episode',
+      title: '示例剧',
+      season: 3,
+      episode: 3,
+    })
+    expect(parseMediaIdentity('示例剧第三季01集.mkv')).toMatchObject({
+      category: 'tv_episode',
+      title: '示例剧',
+      season: 3,
+      episode: 1,
+    })
+    const yearAfterSeason = parseMediaIdentity('示例剧第三季2024.mkv')
+    expect(yearAfterSeason).toMatchObject({ season: 3 })
+    expect(yearAfterSeason.episode).toBeUndefined()
+    const qualityAfterSeason = parseMediaIdentity('示例剧第三季1080p.mkv')
+    expect(qualityAfterSeason).toMatchObject({ season: 3, qualityTags: ['1080P'] })
+    expect(qualityAfterSeason.episode).toBeUndefined()
+    const ordinaryWord = parseMediaIdentity('示例剧 第12回合.mp4')
+    expect(ordinaryWord.category).toBe('movie')
+    expect(ordinaryWord.episode).toBeUndefined()
+  })
+
+  it('parses titles starting with digits plus CJK and keeps title years before release year', () => {
+    expect(parseMediaIdentity('12回声.12 Echoes (2009) - 1080p.mkv')).toMatchObject({
+      category: 'movie',
+      title: '12回声',
+      altTitle: '12 Echoes',
+      year: 2009,
+    })
+    expect(parseMediaIdentity('12回声.2009.1080p.mkv')).toMatchObject({
+      category: 'movie',
+      title: '12回声',
+      year: 2009,
+    })
+    expect(parseMediaIdentity('The.Story.of.1984.1998.BluRay.1080p.mkv')).toMatchObject({
+      category: 'movie',
+      title: 'The Story of 1984',
+      year: 1998,
+    })
+    expect(parseMediaIdentity('Studio.Film.2001.2020.1080p.mkv')).toMatchObject({
+      category: 'movie',
+      title: 'Studio Film 2001',
+      year: 2020,
+    })
+    expect(parseMediaIdentity('Sample.Film.1998.1080p.mkv')).toMatchObject({
+      category: 'movie',
+      title: 'Sample Film',
+      year: 1998,
+    })
+  })
+
+  it('strips release-group watermarks with non-ASCII separators while keeping invalid @ filenames rejected', () => {
+    expect(parseMediaIdentity('The.Sample.Files.S04E24.1996.1080p.Blu-ray.x265.10bit.AC3￡cXcY@FRDS.mkv')).toMatchObject({
+      category: 'tv_episode',
+      title: 'The Sample Files',
+      year: 1996,
+      season: 4,
+      episode: 24,
+    })
+    expect(parseMediaIdentity('演示@站点.mp4').category).toBe('unknown')
+    expect(parseMediaIdentity('Demo@Site.mp4').category).toBe('unknown')
+  })
+
+  it('splits Chinese and ASCII titles at the first script boundary without breaking internal English dashes', () => {
+    expect(parseMediaIdentity('示例片：终章（上）.Sample Film - The Final Chapter (2023) - 2160p.Remux.mkv')).toMatchObject({
+      category: 'movie',
+      title: '示例片:终章(上)',
+      altTitle: 'Sample Film - The Final Chapter',
+      year: 2023,
+    })
+    expect(parseMediaIdentity('示例片.Example Film (2023) - 1080p.mkv')).toMatchObject({
+      category: 'movie',
+      title: '示例片',
+      altTitle: 'Example Film',
+      year: 2023,
+    })
+    expect(parseMediaIdentity('Sample Film - The Final Chapter (2023).mkv')).toMatchObject({
+      category: 'movie',
+      title: 'Sample Film - The Final Chapter',
+      year: 2023,
+    })
+  })
+
+  it('normalizes single-dash bilingual titles, release-group prefixes, and promotions from altTitle', () => {
+    expect(parseMediaIdentity('Пример - Example.2000.1080p.mkv')).toMatchObject({
+      category: 'movie',
+      title: 'Example',
+      altTitle: 'Пример',
+      year: 2000,
+    })
+    expect(parseMediaIdentity('示例电影 - Sample Movie (2011).mkv')).toMatchObject({
+      category: 'movie',
+      title: '示例电影',
+      altTitle: 'Sample Movie',
+      year: 2011,
+    })
+    expect(parseMediaIdentity('12AB-星港纪事.2015.1080p.mkv')).toMatchObject({
+      category: 'movie',
+      title: '星港纪事',
+      year: 2015,
+    })
+    expect(parseMediaIdentity('12AB 星港纪事.2015.1080p.mkv')).toMatchObject({
+      title: '星港纪事',
+      year: 2015,
+    })
+    expect(parseMediaIdentity('site99.la@星港纪事2005.mp4')).toMatchObject({
+      title: '星港纪事',
+      year: 2005,
+    })
+    expect(parseMediaIdentity('[Demo.Cc]1991_旧梦.mkv')).toMatchObject({
+      title: '旧梦',
+      year: 1991,
+    })
+    expect(parseMediaIdentity('剪辑--Sample.Movie.2021.1080p.mkv')).toMatchObject({
+      category: 'movie',
+      title: 'Sample Movie',
+      year: 2021,
+    })
+    expect(tmdbQuery('12AB-星港纪事.2015.1080p.mkv')).toEqual({ title: '星港纪事', year: '2015' })
+  })
+
+  it('rejects generic clip titles while keeping titles containing broad media words', () => {
+    for (const generic of ['剪辑.mp4', '精彩片段.mp4', '片段剪辑.mp4', '影视剪辑.mp4', '大合集.mp4', '精华合集.mp4'])
+      expect(parseMediaIdentity(generic).category, generic).toBe('unknown')
+    for (const [filename, title] of [
+      ['电影少女.2020.1080p.mkv', '电影少女'],
+      ['记忆片段.2020.1080p.mkv', '记忆片段'],
+      ['作品合集.2020.1080p.mkv', '作品合集'],
+      ['一部电影的诞生.2020.1080p.mkv', '一部电影的诞生'],
+      ['电视剧集.2020.1080p.mkv', '电视剧集'],
+    ] as const) {
+      expect(parseMediaIdentity(filename), filename).toMatchObject({ category: 'movie', title })
+    }
   })
 })

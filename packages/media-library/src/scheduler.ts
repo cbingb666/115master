@@ -20,7 +20,7 @@ import type {
   MediaLibraryStore,
   MediaRecordRow,
 } from './types.ts'
-import { identifyMedia } from '@115master/movie-code'
+import { EPISODE_PATTERN, identifyMedia } from '@115master/movie-code'
 import {
   fileStem,
   getEffectiveCategorySources,
@@ -36,7 +36,7 @@ import {
 import { cloneBinding, createAbortError, extractPathParentNames, isSameContentHash } from './utils.ts'
 
 export const DEFAULT_BACKGROUND_TICK_DELAY_MS = 50
-export const DEFAULT_MAX_BACKGROUND_CONCURRENCY = 4
+export const DEFAULT_MAX_BACKGROUND_CONCURRENCY = 24
 export const DEFAULT_FOREGROUND_TIMEOUT_MS = 5000
 const MIN_COOLDOWN_SLEEP_MS = 1000
 const MAX_COOLDOWN_SLEEP_MS = 10 * 60_000
@@ -57,6 +57,8 @@ interface ActiveBackgroundTask {
   controller: AbortController
   category?: ScrapableMediaCategory
   primarySource?: MovieSourceId
+  /** 同剧多集 / 同片多版本去重键，用于避免重复文件占满并发槽 */
+  dedupeKey?: string
 }
 
 interface SharedDedupeRun {
@@ -96,7 +98,11 @@ export interface MediaScrapeScheduler {
   enqueueBackground: (
     fileUids: readonly FileUid[],
     priority: Extract<ScrapePriority, 2 | 3>,
-    options?: { notBeforeMs?: number, categories?: ReadonlyMap<FileUid, ScrapableMediaCategory> },
+    options?: {
+      notBeforeMs?: number
+      categories?: ReadonlyMap<FileUid, ScrapableMediaCategory>
+      dedupeKeys?: ReadonlyMap<FileUid, string>
+    },
   ) => void
   removeFromBackground: (fileUids: readonly FileUid[]) => void
   loadPendingFromStore: () => Promise<number>
@@ -154,6 +160,29 @@ export async function findMatchingSidecarNfo(
   if (videos.length === 1 && videos[0]?.uid === target.fileUid)
     return nfos.find(item => item.name.toLowerCase() === 'movie.nfo')
   return undefined
+}
+
+function isValidRecordYear(year: number | undefined): year is number {
+  return typeof year === 'number' && Number.isInteger(year) && year >= 1000 && year <= 9999
+}
+
+function needsParentDirContext(identity: MediaIdentity['parsed'], fileName?: string): boolean {
+  if (identity.category === 'unknown') {
+    /** 仅当文件名已给出明确季/集证据（S01E01 / 第1集 / EP01 等）时才按需解析父目录补片名；纯数字/相机/录屏等无关 unknown 不触发 */
+    if (identity.title)
+      return false
+    return identity.season !== undefined
+      || (identity.episode !== undefined && Boolean(fileName && EPISODE_PATTERN.test(fileName)))
+  }
+  if (identity.category !== 'movie' && identity.category !== 'tv_episode' && identity.category !== 'anime')
+    return false
+  if (!identity.title)
+    return true
+  if (identity.year === undefined)
+    return true
+  const episodic = identity.category === 'tv_episode'
+    || (identity.category === 'anime' && identity.episode !== undefined)
+  return episodic && identity.season === undefined
 }
 
 function buildScrapeIdentity(
@@ -244,12 +273,123 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
 
   const bgQueue = new Map<FileUid, BackgroundQueueItem>()
   const categoryByUid = new Map<FileUid, MediaCategory>()
+  const dedupeKeyByUid = new Map<FileUid, string>()
   const categoryCooldownUntil = new Map<ScrapableMediaCategory, number>()
-  const categoryCooldownStreak = new Map<ScrapableMediaCategory, number>()
   const activeBgTasks = new Map<FileUid, ActiveBackgroundTask>()
   const activeFgSources = new Map<MovieSourceId, number>()
   const inFlightByDedupeKey = new Map<string, SharedDedupeRun>()
   const inFlightByUid = new Map<FileUid, Promise<ForegroundLookupResult>>()
+  const resolvedParentNamesByDir = new Map<string, readonly string[]>()
+  const parentDirInFlight = new Map<string, {
+    controller: AbortController
+    subscribers: Set<AbortSignal>
+    promise: Promise<readonly string[] | undefined>
+  }>()
+  const failedWaitKeyByUid = new Map<FileUid, string>()
+
+  function recordCompatibleWithIdentity(
+    record: MediaRecordRow,
+    identity: MediaIdentity['parsed'],
+  ): boolean {
+    const recordKey = record.dedupeQueryKey
+    if (!recordKey)
+      return false
+    const directKey = buildDedupeQueryKey(identity)
+    if (directKey && directKey === recordKey)
+      return true
+    if (identity.year === undefined && isValidRecordYear(record.year)) {
+      const yearKey = buildDedupeQueryKey({ ...identity, year: record.year })
+      if (yearKey && yearKey === recordKey)
+        return true
+    }
+    if (identity.year !== undefined) {
+      const withoutYearKey = buildDedupeQueryKey({ ...identity, year: undefined })
+      if (withoutYearKey && withoutYearKey === recordKey)
+        return true
+    }
+    return false
+  }
+
+  function resolveParentDirNamesShared(
+    sourceId: SourceId,
+    parentNativeId: string,
+    signal: AbortSignal,
+  ): Promise<readonly string[] | undefined> {
+    if (!resolveParentDirNames)
+      return Promise.resolve(undefined)
+    const cacheKey = `${sourceId}\0${parentNativeId}`
+    const cached = resolvedParentNamesByDir.get(cacheKey)
+    if (cached?.length)
+      return Promise.resolve(cached)
+    let shared = parentDirInFlight.get(cacheKey)
+    if (!shared) {
+      const controller = new AbortController()
+      let entry: {
+        controller: AbortController
+        subscribers: Set<AbortSignal>
+        promise: Promise<readonly string[] | undefined>
+      } | undefined
+      const promise = (async (): Promise<readonly string[] | undefined> => {
+        try {
+          /** 首轮父目录查询失败/空结果时在同一次共享 in-flight 内重试一次，避免同目录任务共同落入无年份键 */
+          for (let attempt = 0; attempt < 2; attempt += 1) {
+            try {
+              const names = await resolveParentDirNames(sourceId, parentNativeId, controller.signal)
+              if (names?.length) {
+                resolvedParentNamesByDir.set(cacheKey, names)
+                return names
+              }
+            }
+            catch {
+              // 单次失败不缓存，交给下一次重试或后续调用重新解析
+            }
+            if (controller.signal.aborted)
+              return undefined
+          }
+          return undefined
+        }
+        finally {
+          if (entry && parentDirInFlight.get(cacheKey) === entry)
+            parentDirInFlight.delete(cacheKey)
+        }
+      })()
+      entry = { controller, subscribers: new Set<AbortSignal>(), promise }
+      void promise.catch(() => {})
+      parentDirInFlight.set(cacheKey, entry)
+      shared = entry
+    }
+    const active = shared
+    if (signal.aborted)
+      return Promise.reject(createAbortError(signal.reason))
+    active.subscribers.add(signal)
+    return new Promise<readonly string[] | undefined>((resolve, reject) => {
+      const cleanup = () => {
+        signal.removeEventListener('abort', onAbort)
+        active.subscribers.delete(signal)
+      }
+      function onAbort() {
+        cleanup()
+        if (active.subscribers.size === 0)
+          active.controller.abort(signal.reason)
+        reject(createAbortError(signal.reason))
+      }
+      signal.addEventListener('abort', onAbort, { once: true })
+      active.promise.then(
+        (names) => {
+          cleanup()
+          if (signal.aborted) {
+            reject(createAbortError(signal.reason))
+            return
+          }
+          resolve(names)
+        },
+        (error) => {
+          cleanup()
+          reject(error)
+        },
+      )
+    })
+  }
 
   let disposed = false
   let bgPaused = false
@@ -278,20 +418,41 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     return map
   }
 
-  function getActiveCountForSource(sourceId: MovieSourceId): number {
-    let count = activeFgSources.get(sourceId) ?? 0
+  function isDedupeKeyActive(dedupeKey: string): boolean {
     for (const task of activeBgTasks.values()) {
-      if (task.primarySource === sourceId)
+      if (task.dedupeKey === dedupeKey)
+        return true
+    }
+    return false
+  }
+
+  function getActiveCategoryCount(category: ScrapableMediaCategory): number {
+    let count = 0
+    for (const task of activeBgTasks.values()) {
+      const taskCategory = task.category ?? categoryByUid.get(task.item.fileUid)
+      if (taskCategory === category)
         count += 1
     }
     return count
   }
 
-  function getSourceBgLimit(sourceId: MovieSourceId): number {
-    const flowPolicy = getMemberFlowPolicy(sourceId)
-    if (flowPolicy.concurrency.foregroundReserve !== undefined && flowPolicy.concurrency.foregroundReserve > 0)
-      return Math.max(1, flowPolicy.concurrency.max - flowPolicy.concurrency.foregroundReserve)
-    return Math.max(1, flowPolicy.concurrency.max)
+  /**
+   * 分类后台准入上限：
+   * - 主源声明了 queueOverflow（如 Douban）时不限制，让引擎把排队较久的键导向后续可用源；
+   * - 否则限制为「主源后台并发上限」，避免同分类任务在慢节拍源上堆积成队列超时，同时保持源级并发语义
+   *   （例如 JavDB 单并发时，仅 1 个同分类任务处于执行/排队中，其余留在调度队列）。
+   */
+  function getCategoryActiveCap(category: ScrapableMediaCategory, policy: ScrapePolicy): number | undefined {
+    const enabledSet = new Set<MovieSourceId>(policy.enabledSources)
+    const effectiveSources = getEffectiveCategorySources(category, policy.categoryOrders, enabledSet)
+    const primarySource = effectiveSources[0]
+    if (!primarySource)
+      return undefined
+    const flowPolicy = getMemberFlowPolicy(primarySource)
+    if (flowPolicy.queueOverflow)
+      return undefined
+    const reserve = flowPolicy.concurrency.foregroundReserve ?? 0
+    return Math.max(1, flowPolicy.concurrency.max - reserve)
   }
 
   function resolveCategorySchedulingState(
@@ -339,9 +500,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       return !health || health.state !== 'open' || (health.cooldownUntil !== undefined && health.cooldownUntil <= now)
     }) ?? effectiveSources[0]
 
-    if (primarySource && getActiveCountForSource(primarySource) >= getSourceBgLimit(primarySource))
-      return { status: 'busy' }
-
     return { status: 'ready', primarySource }
   }
 
@@ -356,12 +514,25 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     cooldown?: { category: ScrapableMediaCategory, until: number, sourceId?: MovieSourceId }
   } {
     const now = clock.now()
+    const queueDedupeCounts = new Map<string, number>()
+    for (const queued of bgQueue.values()) {
+      const queuedKey = dedupeKeyByUid.get(queued.fileUid)
+      if (queuedKey)
+        queueDedupeCounts.set(queuedKey, (queueDedupeCounts.get(queuedKey) ?? 0) + 1)
+    }
+    for (const task of activeBgTasks.values()) {
+      if (task.dedupeKey)
+        queueDedupeCounts.set(task.dedupeKey, (queueDedupeCounts.get(task.dedupeKey) ?? 0) + 1)
+    }
     let best: { item: BackgroundQueueItem, category?: ScrapableMediaCategory, primarySource?: MovieSourceId } | undefined
     let earliestFuture = Number.POSITIVE_INFINITY
     let earliestCooldown: { category: ScrapableMediaCategory, until: number, sourceId?: MovieSourceId } | undefined
 
     for (const item of bgQueue.values()) {
       if (activeBgTasks.has(item.fileUid))
+        continue
+      const itemDedupeKey = dedupeKeyByUid.get(item.fileUid)
+      if (itemDedupeKey && isDedupeKeyActive(itemDedupeKey))
         continue
       if (item.notBeforeMs !== undefined && item.notBeforeMs > now) {
         if (item.notBeforeMs < earliestFuture)
@@ -373,6 +544,9 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       const category = rawCategory && isScrapableCategory(rawCategory) ? rawCategory : undefined
       let primarySource: MovieSourceId | undefined
       if (category) {
+        const activeCap = getCategoryActiveCap(category, policy)
+        if (activeCap !== undefined && getActiveCategoryCount(category) >= activeCap)
+          continue
         const state = resolveCategorySchedulingState(category, policy, healthMap, now)
         if (state.status === 'cooldown') {
           if (state.until < earliestFuture)
@@ -396,8 +570,22 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         continue
       }
       const rankDiff = item.priority - best.item.priority
-      if (rankDiff < 0 || (rankDiff === 0 && item.enqueuedAt < best.item.enqueuedAt))
+      if (rankDiff < 0) {
         best = { item, category, primarySource }
+      }
+      else if (rankDiff === 0) {
+        let prefer = item.enqueuedAt < best.item.enqueuedAt
+        if (category === 'jav_code' && best.category === 'jav_code') {
+          /** JAV 受源配额窗口约束：优先处理同番号多文件分组，让一次成功查询覆盖尽可能多绑定 */
+          const itemGroup = itemDedupeKey ? (queueDedupeCounts.get(itemDedupeKey) ?? 1) : 1
+          const bestKey = dedupeKeyByUid.get(best.item.fileUid)
+          const bestGroup = bestKey ? (queueDedupeCounts.get(bestKey) ?? 1) : 1
+          if (itemGroup !== bestGroup)
+            prefer = itemGroup > bestGroup
+        }
+        if (prefer)
+          best = { item, category, primarySource }
+      }
     }
 
     if (best) {
@@ -455,6 +643,42 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     return { latest, stale: false, override }
   }
 
+  async function healWaitingBindingsForRecord(record: MediaRecordRow, excludeUid?: FileUid): Promise<void> {
+    if (!record.dedupeQueryKey || failedWaitKeyByUid.size === 0)
+      return
+    const entries = [...failedWaitKeyByUid.keys()]
+    for (const uid of entries) {
+      if (uid === excludeUid)
+        continue
+      const current = await store.getBinding(uid)
+      if (!current || current.presence !== 'present')
+        continue
+      if (current.status === 'matched' || current.status === 'unmatched')
+        continue
+      if (!recordCompatibleWithIdentity(record, current.parsedIdentity))
+        continue
+      const override = await store.getOverride(uid)
+      if (override?.mode === 'pinned_media' || override?.mode === 'ignored' || override?.mode === 'custom_query')
+        continue
+      const now = clock.now()
+      const settled = await settleBindingWithRecord(
+        current,
+        record,
+        record.sources[0] || 'LocalCache',
+        Math.max(0, now - (current.scrapedAtMs ?? now)),
+        getPolicy().version,
+        false,
+        undefined,
+        false,
+      )
+      if (!settled.stale) {
+        failedWaitKeyByUid.delete(uid)
+        bgQueue.delete(uid)
+        onProgressChanged?.()
+      }
+    }
+  }
+
   async function settleBindingWithRecord(
     binding: MediaBinding,
     record: MediaRecordRow,
@@ -463,6 +687,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     policyVersion: number,
     commitRecord: boolean,
     initialOverrideLockedAtMs?: number,
+    healSiblings = true,
   ): Promise<{ binding: MediaBinding, stale: boolean, override?: ManualOverride }> {
     const guard = await resolveWritableBinding(binding, initialOverrideLockedAtMs)
     if (guard.stale)
@@ -470,14 +695,22 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
 
     const now = clock.now()
     const mergedDerived = guard.latest.derived ?? binding.derived
+    const parsedIdentity = structuredClone(binding.parsedIdentity)
+    /** 文件名与祖先目录均无年份时，以已命中记录的有效 4 位年份补齐身份；已有年份绝不覆盖 */
+    const filledYear = parsedIdentity.year === undefined && isValidRecordYear(record.year)
+    if (filledYear)
+      parsedIdentity.year = record.year
+    const dedupeQueryKey = filledYear
+      ? (buildDedupeQueryKey(parsedIdentity) ?? binding.dedupeQueryKey ?? record.dedupeQueryKey)
+      : (binding.dedupeQueryKey ?? record.dedupeQueryKey ?? buildDedupeQueryKey(parsedIdentity))
     const updated: MediaBinding = {
       ...cloneBinding(guard.latest),
-      parsedIdentity: structuredClone(binding.parsedIdentity),
+      parsedIdentity,
       ...(binding.season !== undefined ? { season: binding.season } : {}),
       ...(binding.episode !== undefined ? { episode: binding.episode } : {}),
       ...(mergedDerived !== undefined ? { derived: mergedDerived } : {}),
       mediaKey: record.mediaKey,
-      dedupeQueryKey: binding.dedupeQueryKey ?? record.dedupeQueryKey ?? buildDedupeQueryKey(binding.parsedIdentity),
+      dedupeQueryKey,
       status: 'matched',
       matchedSource,
       elapsedMs,
@@ -489,12 +722,18 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       updatedAtMs: now,
       policyVersion,
     }
+    if (dedupeQueryKey)
+      dedupeKeyByUid.set(updated.fileUid, dedupeQueryKey)
+    /** 记录原 dedupeQueryKey 保持可被同剧缺年份的其他绑定命中，避免补齐年份后本地去重缓存失效 */
     if (commitRecord || record.unreferencedSinceMs !== undefined)
       await store.commitMatch(record, [updated])
     else
       await store.upsertBindings([updated])
+    failedWaitKeyByUid.delete(updated.fileUid)
     onRecordUpdated?.({ fileUid: updated.fileUid, mediaKey: record.mediaKey })
     onProgressChanged?.()
+    if (healSiblings)
+      await healWaitingBindingsForRecord(record, updated.fileUid)
     return { binding: updated, stale: false, override: guard.override }
   }
 
@@ -511,10 +750,14 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
 
     const now = clock.now()
     const mergedDerived = guard.latest.derived ?? binding.derived
+    const resolvedDedupeKey = binding.dedupeQueryKey
+      ?? buildDedupeQueryKey(binding.parsedIdentity)
+      ?? guard.latest.dedupeQueryKey
     const updated: MediaBinding = {
       ...cloneBinding(guard.latest),
       parsedIdentity: structuredClone(binding.parsedIdentity),
       ...(mergedDerived !== undefined ? { derived: mergedDerived } : {}),
+      ...(resolvedDedupeKey ? { dedupeQueryKey: resolvedDedupeKey } : {}),
       mediaKey: undefined,
       matchedSource: undefined,
       status: 'unmatched',
@@ -528,6 +771,8 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       policyVersion,
     }
     await store.upsertBindings([updated])
+    if (resolvedDedupeKey)
+      dedupeKeyByUid.set(updated.fileUid, resolvedDedupeKey)
     onRecordUpdated?.({ fileUid: updated.fileUid })
     onProgressChanged?.()
     return { binding: updated, stale: false }
@@ -554,10 +799,14 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     const nextRetryAtMs = nextRetryCount <= maxAutoRetries ? now + backoffDelay : undefined
     const mergedDerived = guard.latest.derived ?? binding.derived
 
+    const resolvedDedupeKey = binding.dedupeQueryKey
+      ?? buildDedupeQueryKey(binding.parsedIdentity)
+      ?? guard.latest.dedupeQueryKey
     const updated: MediaBinding = {
       ...cloneBinding(guard.latest),
       parsedIdentity: structuredClone(binding.parsedIdentity),
       ...(mergedDerived !== undefined ? { derived: mergedDerived } : {}),
+      ...(resolvedDedupeKey ? { dedupeQueryKey: resolvedDedupeKey } : {}),
       status: 'failed',
       ...(matchedSource ? { matchedSource } : {}),
       elapsedMs,
@@ -570,6 +819,10 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       policyVersion,
     }
     await store.upsertBindings([updated])
+    if (resolvedDedupeKey) {
+      dedupeKeyByUid.set(updated.fileUid, resolvedDedupeKey)
+      failedWaitKeyByUid.set(updated.fileUid, resolvedDedupeKey)
+    }
     onRecordUpdated?.({ fileUid: updated.fileUid })
     onProgressChanged?.()
     return { binding: updated, nextRetryAtMs, stale: false }
@@ -598,10 +851,14 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
 
     const now = clock.now()
     const mergedDerived = latest.derived ?? binding.derived
+    const resolvedDedupeKey = binding.dedupeQueryKey
+      ?? buildDedupeQueryKey(binding.parsedIdentity)
+      ?? latest.dedupeQueryKey
     const updated: MediaBinding = {
       ...cloneBinding(latest),
       parsedIdentity: structuredClone(binding.parsedIdentity),
       ...(mergedDerived !== undefined ? { derived: mergedDerived } : {}),
+      ...(resolvedDedupeKey ? { dedupeQueryKey: resolvedDedupeKey } : {}),
       status: 'failed',
       ...(matchedSource ? { matchedSource } : {}),
       failureReason,
@@ -617,6 +874,10 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     else
       delete updated.elapsedMs
     await store.upsertBindings([updated])
+    if (resolvedDedupeKey) {
+      dedupeKeyByUid.set(updated.fileUid, resolvedDedupeKey)
+      failedWaitKeyByUid.set(updated.fileUid, resolvedDedupeKey)
+    }
     onRecordUpdated?.({ fileUid: updated.fileUid })
     onProgressChanged?.()
     return { binding: updated, stale: false }
@@ -770,17 +1031,16 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       return { hit: 'unmatched', binding: updated, elapsedMs: 0, failureReason: '已手动忽略' }
     }
 
-    /** 2. 补查父目录名（仅无剧名纯集数文件或缺少目录上下文时按需解析） */
+    /** 2. 补查父目录名（常规电影/剧集/动画缺片名、年份或剧集缺季号时按需解析，供识别器补齐身份） */
     let resolvedParents = parentDirNames?.length
       ? parentDirNames
       : extractPathParentNames(binding.fileSnapshot.path)
     if (
-      !resolvedParents?.length
-      && resolveParentDirNames
-      && !binding.parsedIdentity.title
+      resolveParentDirNames
       && binding.fileSnapshot.parentNativeId
+      && needsParentDirContext(binding.parsedIdentity, binding.fileSnapshot.name)
     ) {
-      const fetched = await resolveParentDirNames(binding.sourceId, binding.fileSnapshot.parentNativeId, signal)
+      const fetched = await resolveParentDirNamesShared(binding.sourceId, binding.fileSnapshot.parentNativeId, signal)
       signal.throwIfAborted()
       if (fetched?.length)
         resolvedParents = fetched
@@ -824,8 +1084,10 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     const dedupeKey = override?.mode === 'custom_query'
       ? undefined
       : (buildDedupeQueryKey(identity.parsed) ?? binding.dedupeQueryKey)
-    if (dedupeKey)
+    if (dedupeKey) {
       binding.dedupeQueryKey = dedupeKey
+      dedupeKeyByUid.set(binding.fileUid, dedupeKey)
+    }
 
     const bypassLocalRecordCache = Boolean(matchingNfo)
       || override?.mode === 'custom_query'
@@ -833,7 +1095,22 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
 
     // 6. 本地 records 去重命中（0ms / 0 次外部请求）
     if (dedupeKey && !bypassLocalRecordCache) {
-      const existingRecord = await store.findRecordByDedupeKey(dedupeKey)
+      let existingRecord = await store.findRecordByDedupeKey(dedupeKey)
+      if (!existingRecord && identity.parsed.year !== undefined) {
+        /** 命中记录补年改写过 binding 键后，再按无年份键兜底查找同剧记录（需年份兼容） */
+        const withoutYearKey = buildDedupeQueryKey({ ...identity.parsed, year: undefined })
+        if (withoutYearKey && withoutYearKey !== dedupeKey) {
+          const candidate = await store.findRecordByDedupeKey(withoutYearKey)
+          if (candidate && (candidate.year === undefined || candidate.year === identity.parsed.year))
+            existingRecord = candidate
+        }
+      }
+      if (!existingRecord && identity.parsed.year === undefined) {
+        /** 父目录首轮解析失败导致缺年份键时，按可补年份的同剧键回查已落盘记录 */
+        const records = await store.listAllRecords()
+        existingRecord = records.find(candidate => isValidRecordYear(candidate.year)
+          && recordCompatibleWithIdentity(candidate, identity.parsed))
+      }
       if (existingRecord) {
         const settled = await settleBindingWithRecord(
           binding,
@@ -1181,11 +1458,13 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     initialPrimarySource: MovieSourceId | undefined,
   ) {
     const controller = new AbortController()
+    const queuedDedupeKey = dedupeKeyByUid.get(next.fileUid)
     const taskState: ActiveBackgroundTask = {
       item: next,
       controller,
       category: initialCategory,
       primarySource: initialPrimarySource,
+      ...(queuedDedupeKey ? { dedupeKey: queuedDedupeKey } : {}),
     }
     activeBgTasks.set(next.fileUid, taskState)
     const taskStartedAt = clock.now()
@@ -1196,6 +1475,11 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         return
 
       categoryByUid.set(next.fileUid, binding.parsedIdentity.category)
+      const resolvedDedupeKey = binding.dedupeQueryKey ?? buildDedupeQueryKey(binding.parsedIdentity)
+      if (resolvedDedupeKey) {
+        taskState.dedupeKey = resolvedDedupeKey
+        dedupeKeyByUid.set(next.fileUid, resolvedDedupeKey)
+      }
       const resolvedCategory = isScrapableCategory(binding.parsedIdentity.category)
         ? binding.parsedIdentity.category
         : undefined
@@ -1241,11 +1525,11 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         const wakeAt = result.nextRetryAtMs ?? (clock.now() + result.cooldownSleepMs)
         bgQueue.set(next.fileUid, { ...next, notBeforeMs: wakeAt })
         if (activeCategory) {
-          const streak = (categoryCooldownStreak.get(activeCategory) ?? 0) + 1
-          categoryCooldownStreak.set(activeCategory, streak)
           const healthMap = getHealthMap()
           const catState = resolveCategorySchedulingState(activeCategory, getPolicy(), healthMap, clock.now())
+          /** 仅当该分类所有启用有效源都处于冷却（或全源健康冷却）时才共享整分类冷却；单源冷却只影响当前文件，允许回退健康源 */
           if (catState.status === 'cooldown') {
+            categoryCooldownUntil.set(activeCategory, Math.max(categoryCooldownUntil.get(activeCategory) ?? 0, wakeAt))
             await propagateCategoryCooldown(
               activeCategory,
               wakeAt,
@@ -1253,15 +1537,11 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
               next.fileUid,
             )
           }
-          if (catState.status === 'cooldown' || streak >= 2)
-            categoryCooldownUntil.set(activeCategory, Math.max(categoryCooldownUntil.get(activeCategory) ?? 0, wakeAt))
         }
       }
       else {
-        if (activeCategory) {
-          categoryCooldownStreak.delete(activeCategory)
+        if (activeCategory)
           categoryCooldownUntil.delete(activeCategory)
-        }
         if (result.nextRetryAtMs !== undefined && !controller.signal.aborted && !disposed)
           bgQueue.set(next.fileUid, { ...next, priority: 3, notBeforeMs: result.nextRetryAtMs })
       }
@@ -1285,8 +1565,9 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     finally {
       if (activeBgTasks.get(next.fileUid)?.controller === controller)
         activeBgTasks.delete(next.fileUid)
+      /** 释放槽位后以 0ms 续泵，避免串行补位/同剧缓存命中逐条等待默认 50ms 背景节拍 */
       if (!disposed && !bgPaused && isBackgroundAllowed() && bgQueue.size > 0)
-        scheduleNextBgTick(backgroundTickDelayMs)
+        scheduleNextBgTick(0)
     }
   }
 
@@ -1322,7 +1603,11 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
   function enqueueBackground(
     fileUids: readonly FileUid[],
     priority: Extract<ScrapePriority, 2 | 3>,
-    enqueueOptions?: { notBeforeMs?: number, categories?: ReadonlyMap<FileUid, ScrapableMediaCategory> },
+    enqueueOptions?: {
+      notBeforeMs?: number
+      categories?: ReadonlyMap<FileUid, ScrapableMediaCategory>
+      dedupeKeys?: ReadonlyMap<FileUid, string>
+    },
   ) {
     if (disposed || !fileUids.length)
       return
@@ -1331,6 +1616,9 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       const providedCategory = enqueueOptions?.categories?.get(fileUid)
       if (providedCategory)
         categoryByUid.set(fileUid, providedCategory)
+      const providedDedupeKey = enqueueOptions?.dedupeKeys?.get(fileUid)
+      if (providedDedupeKey)
+        dedupeKeyByUid.set(fileUid, providedDedupeKey)
       const existing = bgQueue.get(fileUid)
       const shouldReplace = !existing
         || priority < existing.priority
@@ -1368,6 +1656,9 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       if (binding.presence !== 'present')
         continue
       categoryByUid.set(binding.fileUid, binding.parsedIdentity.category)
+      const pendingDedupeKey = binding.dedupeQueryKey ?? buildDedupeQueryKey(binding.parsedIdentity)
+      if (pendingDedupeKey)
+        dedupeKeyByUid.set(binding.fileUid, pendingDedupeKey)
       if (binding.status === 'pending' || binding.pendingRetry) {
         const existing = bgQueue.get(binding.fileUid)
         if (!existing) {
@@ -1431,7 +1722,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       return 0
     for (const category of affectedCategories) {
       categoryCooldownUntil.delete(category)
-      categoryCooldownStreak.delete(category)
     }
     const affectedSet = new Set<string>(affectedCategories)
     const allBindings = await store.listAllBindings()
@@ -1501,6 +1791,9 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       const override = await store.getOverride(fileUid)
       if (override?.mode === 'ignored' || override?.mode === 'pinned_media')
         continue
+      const retryDedupeKey = binding.dedupeQueryKey ?? buildDedupeQueryKey(binding.parsedIdentity)
+      if (retryDedupeKey)
+        dedupeKeyByUid.set(fileUid, retryDedupeKey)
       toUpdate.push({
         ...binding,
         pendingRetry: true,
@@ -1663,7 +1956,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     clearQueues() {
       bgQueue.clear()
       categoryCooldownUntil.clear()
-      categoryCooldownStreak.clear()
       clearBgTimer()
       abortAllActiveBg('Queues cleared')
     },
@@ -1673,12 +1965,15 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       clearBgTimer()
       bgQueue.clear()
       categoryByUid.clear()
+      dedupeKeyByUid.clear()
       categoryCooldownUntil.clear()
-      categoryCooldownStreak.clear()
       for (const shared of inFlightByDedupeKey.values())
         shared.controller.abort(createAbortError('Scheduler disposed'))
       inFlightByDedupeKey.clear()
       inFlightByUid.clear()
+      resolvedParentNamesByDir.clear()
+      parentDirInFlight.clear()
+      failedWaitKeyByUid.clear()
       abortAllActiveBg('Scheduler disposed')
     },
   }

@@ -122,3 +122,23 @@ export function resolveStoredCategoryOrders(stored: StoredGallerySelection): Cat
     : stored.order
   return migrateLegacySourceOrderToCategoryOrders(rawLegacy)
 }
+
+const PREVIOUS_V3_DEFAULT_CATEGORY_ORDERS: CategorySourceOrders = {
+  movie: ['Douban', 'IMDb', 'Bangumi', 'JustWatch', 'TMDB'],
+  tv_episode: ['Douban', 'IMDb', 'TVmaze', 'Bangumi', 'JustWatch', 'TMDB'],
+  anime: ['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb', 'TMDB'],
+  jav_code: ['JavDB', 'JavBus', 'StashDB', 'ThePornDB'],
+}
+
+/** v3 默认顺位（新增免 Key 源前）；命中时可直接升级到新默认顺位而非把新源追加到末尾。 */
+export function isPreviousV3DefaultCategoryOrders(orders: CategorySourceOrders): boolean {
+  return (Object.keys(PREVIOUS_V3_DEFAULT_CATEGORY_ORDERS) as (keyof CategorySourceOrders)[])
+    .every((category) => {
+      const previous = PREVIOUS_V3_DEFAULT_CATEGORY_ORDERS[category]
+      const previousSet = new Set(previous)
+      const current = orders[category]
+      /** normalizeCategorySourceOrders 会把新增源追加到末尾，比较时忽略这些尾部新增项 */
+      const retained = current.filter(id => previousSet.has(id))
+      return retained.length === previous.length && retained.every((id, index) => id === previous[index])
+    })
+}

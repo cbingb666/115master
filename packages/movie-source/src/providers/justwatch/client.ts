@@ -7,7 +7,16 @@ import {
   JUSTWATCH_IMAGE_ORIGIN,
   JUSTWATCH_WEB_ORIGIN,
 } from '../../registry/index.ts'
-import { isLowInformationQuery, isYearCompatible, LOW_INFORMATION_TITLE_MIN_SCORE, scoreTitleMatch, toProviderHttpError } from '../matching.ts'
+import {
+  hasSufficientCandidateEvidence,
+  isExactYearMatch,
+  isSeasonCompatible,
+  isYearCompatibleForQuery,
+  resolveQuerySeason,
+  scoreTitleMatch,
+  seasonMatchBonus,
+  toProviderHttpError,
+} from '../matching.ts'
 import { filterTrustedImageOriginUrl } from '../shared.ts'
 
 const JUSTWATCH_SEARCH_QUERY = `
@@ -128,10 +137,11 @@ function pickBestNode(
 ): z.infer<typeof edgeSchema>['node'] | undefined {
   const queryTitles = [query.title, query.altTitle].filter(Boolean)
   const normalizedQueryAll = queryTitles.join(' ')
+  const querySeason = resolveQuerySeason(query)
   const queryWantsDerivative = DERIVATIVE_TITLE_PATTERN.test(normalizedQueryAll)
-  const queryWantsLaterSeason = (query.season !== undefined && query.season >= 2) || LATER_SEASON_PATTERN.test(normalizedQueryAll)
-  const lowInformation = isLowInformationQuery(query)
+  const queryWantsLaterSeason = (querySeason !== undefined && querySeason >= 2) || LATER_SEASON_PATTERN.test(normalizedQueryAll)
   const expectedType = query.category === 'movie' ? 'MOVIE' : query.category === 'tv_episode' ? 'SHOW' : undefined
+  const isSeriesQuery = query.category !== 'movie'
   const maxVotes = Math.max(0, ...edges.map(edge => edge.node.content.scoring?.imdbVotes ?? 0))
   let best: { node: z.infer<typeof edgeSchema>['node'], score: number } | undefined
 
@@ -139,7 +149,9 @@ function pickBestNode(
     const { content } = node
     if (expectedType && node.objectType !== expectedType)
       continue
-    if (!isYearCompatible(content.originalReleaseYear, query.year, 1))
+    if (isSeriesQuery && !isSeasonCompatible([content.title, content.originalTitle], query))
+      continue
+    if (!isYearCompatibleForQuery(content.originalReleaseYear, query, [content.title, content.originalTitle]))
       continue
 
     // 显式 IMDb / TMDB ID 精确命中优先
@@ -149,23 +161,24 @@ function pickBestNode(
       return node
 
     let score = scoreTitleMatch([content.title, content.originalTitle], queryTitles)
-    if (lowInformation && score < LOW_INFORMATION_TITLE_MIN_SCORE)
-      continue
     const votes = content.scoring?.imdbVotes ?? 0
     const popularity = content.scoring?.tmdbPopularity ?? 0
-    const hasYearMatch = query.year !== undefined && content.originalReleaseYear === query.year
+    const hasYearMatch = isExactYearMatch(content.originalReleaseYear, query.year)
     const isTopCandidate = index === 0
 
     // 港译/繁简主标题场景（如简中搜「星际穿越」返回首位「星際啟示錄」+ originalTitle「Interstellar」）：
-    // JustWatch 相关性首位且年份吻合或具备显著人气/投票数时，给予与字面匹配竞争的合理基分，避免被衍生纪录片抢分
+    // 仅在首位候选年份精确吻合时允许跨语言基分，禁止仅凭人气接受任意年份候选。
     if (score === 0) {
-      const hasHighPopularity = votes >= 10_000 || popularity >= 30
-      const hasPopularity = votes >= 1_000 || popularity >= 15
-      if (isTopCandidate && (hasYearMatch || hasPopularity))
-        score = hasYearMatch && hasHighPopularity ? 84 : hasYearMatch ? 72 : hasHighPopularity ? 74 : 58
-      else
+      if (isTopCandidate && hasYearMatch) {
+        const hasHighPopularity = votes >= 10_000 || popularity >= 30
+        score = hasHighPopularity ? 84 : 72
+      }
+      else {
         continue
+      }
     }
+    if (!hasSufficientCandidateEvidence(score, query, content.originalReleaseYear))
+      continue
 
     // 避免衍生纪录片/花絮凭标题包含关键字抢走正片（如《星际穿越中的科学》抢走《星際啟示錄》）
     if (!queryWantsDerivative && (DERIVATIVE_TITLE_PATTERN.test(content.title) || DERIVATIVE_TITLE_PATTERN.test(content.originalTitle ?? '')))
@@ -175,6 +188,7 @@ function pickBestNode(
     if (!queryWantsLaterSeason && (LATER_SEASON_PATTERN.test(content.title) || LATER_SEASON_PATTERN.test(content.originalTitle ?? '')))
       score -= 24
 
+    score += seasonMatchBonus([content.title, content.originalTitle], query)
     if (hasYearMatch)
       score += 15
     if (isTopCandidate)
@@ -191,7 +205,7 @@ function pickBestNode(
   return best && best.score >= 55 ? best.node : undefined
 }
 
-function toResult(node: z.infer<typeof edgeSchema>['node']): MovieSourceResult {
+function toResult(node: z.infer<typeof edgeSchema>['node'], query: MediaLookupQuery): MovieSourceResult {
   const { content } = node
   const uniqueIds: UniqueId[] = []
   if (content.externalIds?.imdbId)
@@ -249,6 +263,7 @@ function toResult(node: z.infer<typeof edgeSchema>['node']): MovieSourceResult {
     ? `${JUSTWATCH_WEB_ORIGIN}${content.fullPath.startsWith('/') ? '' : '/'}${content.fullPath}`
     : undefined
 
+  const season = node.objectType === 'SHOW' ? resolveQuerySeason(query) : undefined
   const movie: NfoMovie = {
     kind: node.objectType === 'SHOW' ? 'tvshow' : 'movie',
     uniqueIds: uniqueIds.length ? uniqueIds : undefined,
@@ -256,6 +271,7 @@ function toResult(node: z.infer<typeof edgeSchema>['node']): MovieSourceResult {
     originalTitle: content.originalTitle && content.originalTitle !== content.title ? content.originalTitle : undefined,
     plot: content.shortDescription?.trim() || undefined,
     year: content.originalReleaseYear ? String(content.originalReleaseYear) : undefined,
+    ...(season !== undefined ? { season } : {}),
     runtime: content.runtime && content.runtime > 0 ? content.runtime : undefined,
     ratings: ratings.length ? ratings : undefined,
     genres: genres?.length ? genres : undefined,
@@ -286,8 +302,8 @@ export async function findJustWatchMedia(
   signal: AbortSignal,
   options: JustWatchClientOptions,
 ): Promise<MovieSourceResult | undefined> {
-  const keyword = query.title.trim() || query.altTitle?.trim()
-  if (!keyword)
+  const keywords = [query.title.trim(), query.altTitle?.trim()].filter((value, index, arr): value is string => Boolean(value) && arr.indexOf(value) === index)
+  if (!keywords.length)
     return undefined
 
   const objectTypes = query.category === 'movie'
@@ -296,50 +312,54 @@ export async function findJustWatchMedia(
       ? ['SHOW']
       : ['SHOW', 'MOVIE']
 
-  const response = await options.transport(`${JUSTWATCH_API_ORIGIN}/graphql`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Accept': 'application/json',
-    },
-    body: JSON.stringify({
-      operationName: 'GetSearchTitles',
-      variables: {
-        country: options.country ?? 'HK',
-        language: options.language ?? 'zh',
-        first: 5,
-        filter: {
-          searchQuery: keyword,
-          objectTypes,
-        },
+  for (const keyword of keywords) {
+    const response = await options.transport(`${JUSTWATCH_API_ORIGIN}/graphql`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
       },
-      query: JUSTWATCH_SEARCH_QUERY,
-    }),
-    credentials: 'omit',
-    redirect: 'error',
-    cache: 'no-cache',
-    signal,
-  })
-  signal.throwIfAborted()
+      body: JSON.stringify({
+        operationName: 'GetSearchTitles',
+        variables: {
+          country: options.country ?? 'HK',
+          language: options.language ?? 'zh',
+          first: 5,
+          filter: {
+            searchQuery: keyword,
+            objectTypes,
+          },
+        },
+        query: JUSTWATCH_SEARCH_QUERY,
+      }),
+      credentials: 'omit',
+      redirect: 'error',
+      cache: 'no-cache',
+      signal,
+    })
+    signal.throwIfAborted()
 
-  if (!response.ok)
-    throw toProviderHttpError('JustWatch', response, { challengeStatuses: [403] })
+    if (!response.ok)
+      throw toProviderHttpError('JustWatch', response, { challengeStatuses: [403] })
 
-  const raw = await response.json().catch(() => null)
-  const parsed = responseSchema.safeParse(raw)
-  if (!parsed.success)
-    return undefined
+    const raw = await response.json().catch(() => null)
+    const parsed = responseSchema.safeParse(raw)
+    if (!parsed.success)
+      continue
 
-  const rawEdges = parsed.data.data?.popularTitles?.edges ?? []
-  const edges = rawEdges
-    .map(item => edgeSchema.safeParse(item))
-    .filter(result => result.success)
-    .map(result => result.data)
-  if (!edges.length)
-    return undefined
+    const rawEdges = parsed.data.data?.popularTitles?.edges ?? []
+    const edges = rawEdges
+      .map(item => edgeSchema.safeParse(item))
+      .filter(result => result.success)
+      .map(result => result.data)
+    if (!edges.length)
+      continue
 
-  const matched = pickBestNode(edges, query)
-  return matched ? toResult(matched) : undefined
+    const matched = pickBestNode(edges, query)
+    if (matched)
+      return toResult(matched, query)
+  }
+  return undefined
 }
 
 export function createJustWatchClient(options: JustWatchClientOptions): MovieSourceProvider & {

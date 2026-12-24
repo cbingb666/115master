@@ -7,7 +7,18 @@ import {
   IMDB_SUGGEST_ORIGIN,
   IMDB_WEB_ORIGIN,
 } from '../../registry/index.ts'
-import { isLowInformationQuery, isYearCompatible, LOW_INFORMATION_TITLE_MIN_SCORE, scoreTitleMatch, toProviderHttpError } from '../matching.ts'
+import {
+  hasSequelMismatch,
+  hasSufficientCandidateEvidence,
+  isLowInformationQuery,
+  isSeasonCompatible,
+  isYearCompatibleForQuery,
+  LOW_INFORMATION_TITLE_MIN_SCORE,
+  resolveQuerySeason,
+  scoreTitleMatch,
+  seasonMatchBonus,
+  toProviderHttpError,
+} from '../matching.ts'
 import { filterTrustedImageOriginUrl } from '../shared.ts'
 
 const suggestionItemSchema = z.object({
@@ -48,6 +59,8 @@ function isTvQid(qid: string | null | undefined): boolean {
   return /tv|series|mini/i.test(qid)
 }
 
+const DERIVATIVE_SUGGESTION_PATTERN = /\b(?:making of|behind the scenes|featurettes?|documentary|specials?|bloopers?|outtakes?|cast interviews?|trailers?|teasers?|previews?|recaps?|reactions?|extras?|bonus)\b|幕后|特辑|花絮|纪录片|制作特辑|番外|特别篇|预告|解说/i
+
 function pickBestSuggestion(
   items: readonly z.infer<typeof suggestionItemSchema>[],
   query: MediaLookupQuery,
@@ -59,13 +72,14 @@ function pickBestSuggestion(
   const queryTitles = [query.title, query.altTitle].filter(Boolean)
   const hasAsciiQuery = queryTitles.some(text => text && /[a-z]/i.test(text))
   const lowInformation = isLowInformationQuery(query)
-  const expectTv = query.category === 'tv_episode'
+  const expectTv = query.category !== 'movie'
   let best: { item: z.infer<typeof suggestionItemSchema>, score: number } | undefined
+  let expectedTypeTopIndex: number | undefined
 
   for (const [index, item] of titleItems.entries()) {
     if (query.explicitIds?.imdb && item.id.toLowerCase() === query.explicitIds.imdb.toLowerCase())
       return item
-    if (!isYearCompatible(item.y, query.year, 1))
+    if (!isYearCompatibleForQuery(item.y, query, [item.l]))
       continue
 
     const tv = isTvQid(item.qid)
@@ -73,20 +87,41 @@ function pickBestSuggestion(
       continue
     if (expectTv && item.qid && !tv)
       continue
+    if (expectTv && !isSeasonCompatible([item.l], query))
+      continue
+    const matchesExpectedType = expectTv ? tv : !tv
+    if (matchesExpectedType)
+      expectedTypeTopIndex ??= index
 
     let score = scoreTitleMatch([item.l], queryTitles)
+    let crossLanguageFallback = false
     if (lowInformation) {
       // 低信息量/泛化片名只能由候选标题精确命中，禁用排首位兜底与模糊包含
       if (score < LOW_INFORMATION_TITLE_MIN_SCORE)
         continue
     }
-    else if (score === 0 && !hasAsciiQuery && index === 0) {
-      // IMDb 简中检索会返回对应英文主标题：无英文副标题时允许采纳排首位的同类型/同年候选
-      score = query.year !== undefined && item.y === query.year ? 70 : 58
+    else if (score === 0) {
+      // 有年份时允许任意脚本查询命中首位同类型同年候选；无年份仅保留非 ASCII 查询的安全兜底
+      if (index !== expectedTypeTopIndex || !matchesExpectedType)
+        continue
+      if (DERIVATIVE_SUGGESTION_PATTERN.test(item.l) || hasSequelMismatch([item.l], queryTitles))
+        continue
+      if (query.year !== undefined) {
+        if (item.y !== query.year)
+          continue
+        score = 70
+      }
+      else {
+        if (hasAsciiQuery)
+          continue
+        score = 58
+      }
+      crossLanguageFallback = true
     }
-    if (score === 0)
+    if (!crossLanguageFallback && !hasSufficientCandidateEvidence(score, query, item.y))
       continue
 
+    score += seasonMatchBonus([item.l], query)
     if (query.year !== undefined && item.y === query.year)
       score += 15
     if (item.i?.imageUrl)
@@ -99,19 +134,22 @@ function pickBestSuggestion(
   return best && best.score >= 55 ? best.item : undefined
 }
 
-function toResult(item: z.infer<typeof suggestionItemSchema>): MovieSourceResult {
+function toResult(item: z.infer<typeof suggestionItemSchema>, query: MediaLookupQuery): MovieSourceResult {
   const posterUrl = resizeImdbPosterUrl(item.i?.imageUrl)
   const actors = item.s
     ?.split(',')
     .map(name => name.trim())
     .filter(Boolean)
     .map((name, index) => ({ name, order: index }))
+  const tv = isTvQid(item.qid) || query.category !== 'movie'
+  const season = tv ? resolveQuerySeason(query) : undefined
 
   const movie: NfoMovie = {
     kind: isTvQid(item.qid) ? 'tvshow' : 'movie',
     uniqueIds: [{ type: 'imdb', value: item.id, default: true }],
     title: item.l,
     year: item.y ? String(item.y) : undefined,
+    ...(season !== undefined ? { season } : {}),
     actors: actors?.length ? actors : undefined,
     art: posterUrl ? { poster: { url: posterUrl } } : undefined,
   }
@@ -133,34 +171,40 @@ export async function findImdbMedia(
   signal: AbortSignal,
   options: ImdbClientOptions,
 ): Promise<MovieSourceResult | undefined> {
-  const keyword = query.explicitIds?.imdb || query.altTitle?.trim() || query.title.trim()
-  if (!keyword)
+  const keywords = query.explicitIds?.imdb
+    ? [query.explicitIds.imdb]
+    : [query.altTitle?.trim(), query.title.trim()].filter((value, index, arr): value is string => Boolean(value) && arr.indexOf(value) === index)
+  if (!keywords.length)
     return undefined
 
-  const bucket = resolveSuggestionBucket(keyword)
-  const url = `${IMDB_SUGGEST_ORIGIN}/suggestion/${bucket}/${encodeURIComponent(keyword)}.json`
-  const response = await options.transport(url, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-    credentials: 'omit',
-    redirect: 'error',
-    cache: 'no-cache',
-    signal,
-  })
-  signal.throwIfAborted()
+  for (const keyword of keywords) {
+    const bucket = resolveSuggestionBucket(keyword)
+    const url = `${IMDB_SUGGEST_ORIGIN}/suggestion/${bucket}/${encodeURIComponent(keyword)}.json`
+    const response = await options.transport(url, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'omit',
+      redirect: 'error',
+      cache: 'no-cache',
+      signal,
+    })
+    signal.throwIfAborted()
 
-  if (response.status === 404)
-    return undefined
-  if (!response.ok)
-    throw toProviderHttpError('IMDb', response, { challengeStatuses: [403] })
+    if (response.status === 404)
+      continue
+    if (!response.ok)
+      throw toProviderHttpError('IMDb', response, { challengeStatuses: [403] })
 
-  const raw = await response.json().catch(() => null)
-  const parsed = suggestionResponseSchema.safeParse(raw)
-  if (!parsed.success || !parsed.data.d?.length)
-    return undefined
+    const raw = await response.json().catch(() => null)
+    const parsed = suggestionResponseSchema.safeParse(raw)
+    if (!parsed.success || !parsed.data.d?.length)
+      continue
 
-  const matched = pickBestSuggestion(parsed.data.d, query)
-  return matched ? toResult(matched) : undefined
+    const matched = pickBestSuggestion(parsed.data.d, query)
+    if (matched)
+      return toResult(matched, query)
+  }
+  return undefined
 }
 
 export function createImdbClient(options: ImdbClientOptions): MovieSourceProvider & {

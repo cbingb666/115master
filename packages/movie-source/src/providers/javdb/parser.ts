@@ -23,6 +23,20 @@ export interface ParseJavDBSearchOptions {
   parseHtml?: HtmlDocumentParser
 }
 
+function itemCode(item: Element): string | undefined {
+  return item.querySelector('.video-title strong, .video-title .uid, .uid')?.textContent.trim() || undefined
+}
+
+function resolveListDetailUrl(item: Element | null | undefined, baseUrl: string): string | undefined {
+  const page = parseUrl(item?.querySelector('a')?.getAttribute('href'), baseUrl)
+  if (!page)
+    return undefined
+  const url = new URL(page)
+  return url.origin === baseUrl || url.hostname === JAVDB_DEFAULT_HOST
+    ? `${baseUrl}${url.pathname}${url.search}${url.hash}`
+    : undefined
+}
+
 export function parseJavDBSearchDetailUrl(html: string, options: ParseJavDBSearchOptions): string | undefined {
   const dom = parseHtml(html, options.parseHtml)
   const { baseUrl, strict = false, expectedCode } = options
@@ -32,7 +46,7 @@ export function parseJavDBSearchDetailUrl(html: string, options: ParseJavDBSearc
       throw new ScraperError('invalid_data', 'incomplete', { kind: 'incomplete' })
     const items = Array.from(dom.querySelectorAll('.movie-list .item'))
     const matches = items.filter((item) => {
-      const id = item.querySelector('.video-title strong, .video-title .uid, .uid')?.textContent.trim()
+      const id = itemCode(item)
       if (!id)
         throw new ScraperError('ambiguous', '无法确认唯一匹配的影片编号')
       return areMovieCodesEquivalent(parseMovieCode(id), expectedCode)
@@ -45,13 +59,16 @@ export function parseJavDBSearchDetailUrl(html: string, options: ParseJavDBSearc
     return new URL(href, baseUrl).href
   }
 
-  const page = parseUrl(dom.querySelector('.movie-list .item a')?.getAttribute('href'), baseUrl)
-  if (!page)
-    return undefined
-  const url = new URL(page)
-  return url.origin === baseUrl || url.hostname === JAVDB_DEFAULT_HOST
-    ? `${baseUrl}${url.pathname}${url.search}${url.hash}`
-    : undefined
+  const items = Array.from(dom.querySelectorAll('.movie-list .item'))
+  if (expectedCode && items.length) {
+    const matches = items.filter((item) => {
+      const id = itemCode(item)
+      return Boolean(id) && areMovieCodesEquivalent(parseMovieCode(id), expectedCode)
+    })
+    if (matches.length)
+      return resolveListDetailUrl(matches[0], baseUrl)
+  }
+  return resolveListDetailUrl(items[0] ?? dom.querySelector('.movie-list .item'), baseUrl)
 }
 
 export interface ParseJavDBDetailOptions {

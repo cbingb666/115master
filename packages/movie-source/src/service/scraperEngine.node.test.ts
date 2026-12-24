@@ -1,11 +1,14 @@
 // @vitest-environment node
-import type { MovieTransport } from '../model/types.ts'
+import type { WithMovieCacheOptions } from '../cache/index.ts'
+import type { MovieSourceId, MovieSourceResult, MovieTransport } from '../model/types.ts'
+import type { ProviderLookupQuery } from '../providers/types.ts'
+import type { MovieSourceClientFactory } from './clientFactory.ts'
 import type { MovieSourceConfigSnapshot } from './config.ts'
 import type { ScrapePolicy } from './scraperEngine.ts'
 import { identifyMedia } from '@115master/movie-code'
 import { JSDOM } from 'jsdom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createMemoryKeyValueCache } from '../cache/memory.ts'
+import { createMemoryKeyValueCache, withMovieCache } from '../cache/index.ts'
 import { createSourceCircuitBreaker } from '../orchestrator/circuitBreaker.ts'
 import { createSourceRateLimiterPool } from '../orchestrator/sourcePool.ts'
 import {
@@ -287,6 +290,71 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     expect(resB.status).toBe('matched')
     expect(resC.status).toBe('matched')
     expect(transport).toHaveBeenCalledOnce()
+    engine.dispose()
+  })
+
+  it('isolates in-flight and cached scrapes across seasons while sharing same-season episode lookups', async () => {
+    const cache = createMemoryKeyValueCache()
+    const pending = new Map<number, () => void>()
+    const lookup = vi.fn((query: ProviderLookupQuery) => {
+      const season = query.media?.season ?? 0
+      return new Promise<MovieSourceResult>((resolve) => {
+        pending.set(season, () => resolve({
+          provider: { id: 'Cinemeta', name: 'Cinemeta' },
+          sources: ['Cinemeta'],
+          movie: { title: `风骚律师 第${season}季`, year: '2015' },
+        }))
+      })
+    })
+    const createClient = ((
+      sourceId: MovieSourceId,
+      _config: unknown,
+      _transport: MovieTransport,
+      cacheOptions?: WithMovieCacheOptions,
+    ) => withMovieCache({
+      id: sourceId,
+      baseUrl: 'https://cinemeta.example.test',
+      lookup: (query: ProviderLookupQuery) => lookup(query),
+    }, { cache: cacheOptions?.cache ?? cache })) as unknown as MovieSourceClientFactory
+    const transport = vi.fn<MovieTransport>(async () => new Response('', { status: 500 }))
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+      cache: { cache },
+      createClient,
+    })
+    const policy = createPolicy({ enabledSources: ['Cinemeta'] })
+    const scrape = (fileName: string) => engine.scrapeOne({
+      input: { identity: identifyMedia({ filename: fileName }), fileName },
+      policy,
+      priority: 0,
+      signal: new AbortController().signal,
+    })
+
+    const season5 = scrape('风骚律师.S05E01.2015.mkv')
+    const season6 = scrape('风骚律师.S06E01.2015.mkv')
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalledTimes(2))
+    expect(lookup.mock.calls.map(([query]) => query.media?.season).sort()).toEqual([5, 6])
+    pending.get(5)!()
+    pending.get(6)!()
+    const [result5, result6] = await Promise.all([season5, season6])
+    expect(result5.status).toBe('matched')
+    expect(result6.status).toBe('matched')
+    if (result5.status === 'matched')
+      expect(result5.result.movie.title).toBe('风骚律师 第5季')
+    if (result6.status === 'matched')
+      expect(result6.result.movie.title).toBe('风骚律师 第6季')
+
+    /** 同季不同集共享同一条缓存结果；跨季不共享 */
+    const episode2 = await scrape('风骚律师.S05E02.2015.mkv')
+    expect(episode2.status).toBe('matched')
+    if (episode2.status === 'matched')
+      expect(episode2.result.movie.title).toBe('风骚律师 第5季')
+    const season6Episode2 = await scrape('风骚律师.S06E02.2015.mkv')
+    expect(season6Episode2.status).toBe('matched')
+    if (season6Episode2.status === 'matched')
+      expect(season6Episode2.result.movie.title).toBe('风骚律师 第6季')
+    expect(lookup).toHaveBeenCalledTimes(2)
     engine.dispose()
   })
 
@@ -666,6 +734,107 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
     engine.dispose()
   })
 
+  it('attempts both Douban and Bangumi once for a pure Chinese title without amplifying successful paths', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    const calls: string[] = []
+    const transport = vi.fn<MovieTransport>(async (url) => {
+      calls.push(url)
+      if (url.includes('movie.douban.com'))
+        return Response.json([])
+      if (url.includes('m.douban.com'))
+        return Response.json({ items: [] })
+      if (url.includes('api.bgm.tv'))
+        return Response.json({ data: [] })
+      throw new Error(`unexpected transport url: ${url}`)
+    })
+
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+    })
+    const fileName = '吉尔莫·德尔·托罗之珍奇柜.S01E01.mkv'
+    const pending = engine.scrapeOne({
+      input: { identity: identifyMedia({ filename: fileName }), fileName },
+      policy: createPolicy({ enabledSources: ['Douban', 'Bangumi'] }),
+      priority: 3,
+      signal: new AbortController().signal,
+    })
+    for (let i = 0; i < 40; i += 1)
+      await vi.advanceTimersByTimeAsync(100)
+    const outcome = await pending
+    expect(outcome.status).toBe('unmatched')
+    expect(calls.filter(url => url.includes('movie.douban.com/j/subject_suggest'))).toHaveLength(1)
+    expect(calls.filter(url => url.includes('api.bgm.tv'))).toHaveLength(1)
+
+    engine.dispose()
+  })
+
+  it('does not let a single-source 403 cooldown block another season of the same show with a distinct dedupe key', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+
+    const cache = createMemoryKeyValueCache({ now: () => Date.now() })
+    const circuitBreaker = createSourceCircuitBreaker({ random: () => 0 })
+    let imdbCalls = 0
+    let doubanCalls = 0
+    const transport = vi.fn<MovieTransport>(async (url) => {
+      if (url.includes('douban.com')) {
+        doubanCalls += 1
+        return new Response('', { status: 403 })
+      }
+      if (url.includes('v3.sg.media-imdb.com')) {
+        imdbCalls += 1
+        if (imdbCalls === 1)
+          return Response.json({ d: [] })
+        return Response.json({
+          d: [{ id: 'tt1000001', l: 'Show A', qid: 'tvSeries', y: 2024 }],
+        })
+      }
+      throw new Error(`unexpected transport url: ${url}`)
+    })
+
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+      cache: { cache },
+      circuitBreaker,
+    })
+    const policy = createPolicy({ enabledSources: ['Douban', 'IMDb'] })
+    const scrape = (fileName: string) => engine.scrapeOne({
+      input: { identity: identifyMedia({ filename: fileName }), fileName },
+      policy,
+      priority: 0,
+      signal: new AbortController().signal,
+    })
+
+    const firstPending = scrape('Show A.S01E01.mkv')
+    await vi.advanceTimersByTimeAsync(1_000)
+    const first = await firstPending
+    expect(first.status).toBe('failed')
+    if (first.status === 'failed') {
+      expect(first.failureReason).toBe('豆瓣触发风控冷却')
+      expect(first.allSourcesCooldown).toBeUndefined()
+    }
+    expect(doubanCalls).toBe(1)
+    expect(imdbCalls).toBe(1)
+    expect(circuitBreaker.getHealth('Douban').state).toBe('open')
+
+    /** 第二季是不同 dedupe key：不能被第一季的单源 403 连同负缓存判成全源冷却失败 */
+    const secondPending = scrape('Show A.S02E01.mkv')
+    await vi.advanceTimersByTimeAsync(1_000)
+    const second = await secondPending
+    expect(second.status).toBe('matched')
+    if (second.status === 'matched') {
+      expect(second.matchedSource).toBe('IMDb')
+      expect(second.result.movie.title).toBe('Show A')
+    }
+    expect(imdbCalls).toBe(2)
+    expect(doubanCalls).toBe(1)
+    engine.dispose()
+  })
+
   it('chains JavDB 403 into circuit cooldown with bounded half-open probes, never treats 403 as success, and recovers after cooldown', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
@@ -914,6 +1083,54 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
         year: '2015',
       })
     }
+    engine.dispose()
+  })
+
+  it('applies parent directory year/season context when the caller only passes parentDirNames with a stale identity', async () => {
+    const requested: string[] = []
+    const transport = vi.fn<MovieTransport>(async (url) => {
+      requested.push(url)
+      if (url.includes('subject_suggest')) {
+        return Response.json([
+          { id: '1', title: '星港纪事 第五季', sub_title: 'Better Call Saul', year: '1988', type: 'movie', episode: '' },
+          { id: '2', title: '星港纪事 第五季', sub_title: 'Better Call Saul', year: '2015', type: 'movie', episode: '' },
+        ])
+      }
+      if (url.includes('/photos'))
+        return Response.json({ photos: [] })
+      if (url.includes('/tv/2')) {
+        return Response.json({
+          id: '2',
+          title: '星港纪事 第五季',
+          original_title: 'Better Call Saul',
+          year: '2015',
+          type: 'tv',
+          episodes_count: 10,
+          pic: { large: 'https://img3.doubanio.com/view/photo/s_ratio_poster/public/p2250000002.jpg' },
+        })
+      }
+      return Response.json({ id: '1', title: '星港纪事 第五季', year: '1988', type: 'tv' })
+    })
+
+    const engine = createScraperEngine({
+      config: { getSnapshot: () => createSnapshot() },
+      transports: { anonymous: transport, credential: transport, bounded: transport },
+    })
+    const fileName = '星港纪事 - S05E01 - 1080p.mkv'
+    const outcome = await engine.scrapeOne({
+      input: {
+        identity: identifyMedia({ filename: fileName }),
+        fileName,
+        parentDirNames: ['Season 5', '星港纪事 (2015)'],
+      },
+      policy: createPolicy({ enabledSources: ['Douban'] }),
+      priority: 0,
+      signal: new AbortController().signal,
+    })
+    expect(outcome.status).toBe('matched')
+    expect(requested.some(url => url.includes('/tv/2'))).toBe(true)
+    if (outcome.status === 'matched')
+      expect(outcome.result.movie.title).toBe('星港纪事 第五季')
     engine.dispose()
   })
 })

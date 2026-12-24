@@ -71,6 +71,160 @@ export function isYearCompatible(
   return Math.abs(parsed - queryYear) <= tolerance
 }
 
+/** 从片名中提取明确季号（如「第二季」「Season 2」「S02」「2nd Season」）。 */
+const SEASON_PATTERNS: readonly { pattern: RegExp, kind: 'number' | 'ordinal' }[] = [
+  { pattern: /第\s*([零〇一二两三四五六七八九十\d]{1,3})\s*季/u, kind: 'number' },
+  { pattern: /(?:^|[^a-z\d])(?:season|series)[\s.:_-]*(\d{1,2})(?![a-z\d])/i, kind: 'number' },
+  { pattern: /\b(\d{1,2})(?:st|nd|rd|th)\s+season\b/i, kind: 'number' },
+  { pattern: /\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+season\b/i, kind: 'ordinal' },
+  { pattern: /(?:^|[^a-z\d])s0?(\d{1,2})(?![a-z\d])/i, kind: 'number' },
+]
+
+const ENGLISH_SEASON_ORDINALS: Record<string, number> = {
+  first: 1,
+  second: 2,
+  third: 3,
+  fourth: 4,
+  fifth: 5,
+  sixth: 6,
+  seventh: 7,
+  eighth: 8,
+  ninth: 9,
+  tenth: 10,
+}
+
+const CHINESE_DIGITS: Record<string, number> = {
+  零: 0,
+  〇: 0,
+  一: 1,
+  二: 2,
+  两: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  七: 7,
+  八: 8,
+  九: 9,
+}
+
+function parseChineseNumber(raw: string): number | undefined {
+  if (/^\d+$/.test(raw))
+    return Number(raw)
+  if (raw === '十')
+    return 10
+  if (raw.includes('十')) {
+    const [tensPart, onesPart = ''] = raw.split('十')
+    const tens = tensPart ? CHINESE_DIGITS[tensPart] : 1
+    const ones = onesPart ? CHINESE_DIGITS[onesPart] : 0
+    if (tens === undefined || ones === undefined)
+      return undefined
+    return tens * 10 + ones
+  }
+  if (raw.length !== 1)
+    return undefined
+  return CHINESE_DIGITS[raw]
+}
+
+export function extractSeasonNumber(...titles: readonly (string | null | undefined)[]): number | undefined {
+  for (const title of titles) {
+    if (!title)
+      continue
+    const normalized = title.normalize('NFKC')
+    for (const { pattern, kind } of SEASON_PATTERNS) {
+      const match = normalized.match(pattern)
+      if (!match?.[1])
+        continue
+      const season = kind === 'ordinal'
+        ? ENGLISH_SEASON_ORDINALS[match[1].toLowerCase()]
+        : parseChineseNumber(match[1])
+      if (season !== undefined && season >= 1 && season <= 99)
+        return season
+    }
+  }
+  return undefined
+}
+
+export type SeasonLookupQuery = Pick<MediaLookupQuery, 'category' | 'season' | 'title' | 'altTitle'>
+
+/** 解析查询应匹配的季号：优先显式 season，其次标题中的明确季号。 */
+export function resolveQuerySeason(query: Pick<MediaLookupQuery, 'season' | 'title' | 'altTitle'>): number | undefined {
+  return query.season ?? extractSeasonNumber(query.title, query.altTitle)
+}
+
+/** 校验候选标题中的明确季号是否与查询兼容；未指定季号时不接受后季记录。 */
+export function isSeasonCompatible(
+  candidateTitles: readonly (string | null | undefined)[],
+  query: SeasonLookupQuery,
+): boolean {
+  if (query.category === 'movie')
+    return true
+  const querySeason = resolveQuerySeason(query)
+  const candidateSeason = extractSeasonNumber(...candidateTitles)
+  if (candidateSeason === undefined)
+    return true
+  if (querySeason === undefined)
+    return candidateSeason === 1
+  return candidateSeason === querySeason
+}
+
+/** 候选标题明确命中查询季号时返回加分，未指定季号或未注明季节不加分。 */
+export function seasonMatchBonus(
+  candidateTitles: readonly (string | null | undefined)[],
+  query: SeasonLookupQuery,
+): number {
+  const querySeason = resolveQuerySeason(query)
+  if (querySeason === undefined)
+    return 0
+  return extractSeasonNumber(...candidateTitles) === querySeason ? 18 : 0
+}
+
+function parseCandidateYear(candidateYear: number | string | undefined | null): number | undefined {
+  if (candidateYear === undefined || candidateYear === null)
+    return undefined
+  const parsed = typeof candidateYear === 'number' ? candidateYear : Number(String(candidateYear).slice(0, 4))
+  return Number.isInteger(parsed) && parsed >= 1900 && parsed <= 2099 ? parsed : undefined
+}
+
+/** 候选年份是否精确等于查询年份（用于加分与零分兜底）。 */
+export function isExactYearMatch(
+  candidateYear: number | string | undefined | null,
+  queryYear: number | undefined,
+): boolean {
+  return queryYear !== undefined && parseCandidateYear(candidateYear) === queryYear
+}
+
+export type YearLookupQuery = Pick<MediaLookupQuery, 'category' | 'year' | 'season' | 'title' | 'altTitle'>
+
+/**
+ * 按查询类别校验年份：电影与剧集/动画都要求候选年份精确一致；唯一例外是候选标题
+ * 显式携带与查询相同的季号标记（季记录使用季首播年而非剧集首播年）。
+ * 候选缺少年份时不在年份层拒绝，由 {@link hasSufficientCandidateEvidence} 要求强标题证据。
+ */
+export function isYearCompatibleForQuery(
+  candidateYear: number | string | undefined | null,
+  query: YearLookupQuery,
+  candidateTitles: readonly (string | null | undefined)[] = [],
+): boolean {
+  if (query.year === undefined)
+    return true
+  const parsed = parseCandidateYear(candidateYear)
+  if (parsed === undefined)
+    return true
+  if (query.category === 'movie')
+    return parsed === query.year
+
+  const querySeason = resolveQuerySeason(query)
+  if (querySeason !== undefined) {
+    const candidateSeason = extractSeasonNumber(...candidateTitles)
+    if (candidateSeason === querySeason)
+      return true
+    if (candidateSeason !== undefined)
+      return false
+  }
+  return parsed === query.year
+}
+
 /** 计算候选标题列表与目标查询词列表的匹配分（0 = 不匹配，最高 100）。 */
 export function scoreTitleMatch(
   candidateTitles: readonly (string | null | undefined)[],
@@ -83,8 +237,8 @@ export function scoreTitleMatch(
 
   const querySequels = queryTitles.map(extractSequelNumber).filter((n): n is number => n !== undefined)
   const candidateSequels = candidateTitles.map(extractSequelNumber).filter((n): n is number => n !== undefined)
-  const sequelMismatch = (querySequels.length > 0 && !querySequels.some(n => candidateSequels.includes(n)))
-    || (querySequels.length === 0 && candidateSequels.length > 0)
+  const querySequelMismatch = querySequels.length > 0 && !querySequels.some(n => candidateSequels.includes(n))
+  const candidateHasExtraSequel = querySequels.length === 0 && candidateSequels.length > 0
 
   let best = 0
   for (const query of normalizedQueries) {
@@ -103,8 +257,71 @@ export function scoreTitleMatch(
       }
     }
   }
-  if (best > 0 && sequelMismatch)
+  if (best > 0 && querySequelMismatch)
+    return 0
+  if (best > 0 && candidateHasExtraSequel)
     best = Math.max(0, best - 30)
+  return best
+}
+
+const CJK_TITLE_CHAR_PATTERN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+
+function countCjkTitleChars(text: string): number {
+  let count = 0
+  for (const char of text) {
+    if (CJK_TITLE_CHAR_PATTERN.test(char))
+      count++
+  }
+  return count
+}
+
+function getSharedPrefixLength(first: string, second: string): number {
+  const limit = Math.min(first.length, second.length)
+  let length = 0
+  while (length < limit && first[length] === second[length])
+    length++
+  return length
+}
+
+/**
+ * 受控 CJK 中文异译名标题证据：仅当两侧均有 ≥8 个 CJK 字符、去标点后共享 ≥6 字符前缀，
+ * 且规范化字符集合 Jaccard ≥0.5 时给出低于精确/包含匹配的兜底分（阈值 80）。
+ * 仅用于 Bangumi 等对异译名需要兜底的场景，不改变原有严格标题匹配结果。
+ */
+export function scoreCjkLocalizedTitleMatch(
+  candidateTitles: readonly (string | null | undefined)[],
+  queryTitles: readonly (string | null | undefined)[],
+): number {
+  const normalizedCandidates = candidateTitles.map(normalizeTitleForMatch).filter(Boolean)
+  const normalizedQueries = queryTitles.map(normalizeTitleForMatch).filter(Boolean)
+  if (!normalizedCandidates.length || !normalizedQueries.length || hasSequelMismatch(candidateTitles, queryTitles))
+    return 0
+
+  let best = 0
+  for (const query of normalizedQueries) {
+    if (countCjkTitleChars(query) < 8)
+      continue
+    const queryChars = new Set([...query])
+    for (const candidate of normalizedCandidates) {
+      if (countCjkTitleChars(candidate) < 8)
+        continue
+      if (getSharedPrefixLength(query, candidate) < 6)
+        continue
+      const candidateChars = new Set([...candidate])
+      let intersection = 0
+      for (const char of queryChars) {
+        if (candidateChars.has(char))
+          intersection++
+      }
+      const union = queryChars.size + candidateChars.size - intersection
+      if (!union)
+        continue
+      const similarity = intersection / union
+      if (similarity < 0.5)
+        continue
+      best = Math.max(best, Math.round(70 + similarity * 20))
+    }
+  }
   return best
 }
 
@@ -136,6 +353,7 @@ const GENERIC_CJK_TITLE_TERMS = [
   '短片',
   '电影',
   '影视',
+  '剧集',
   '电视剧',
   '完整版',
   '未删减',
@@ -225,10 +443,16 @@ export function isLowInformationTitle(title: string | null | undefined): boolean
   return [...residual].length <= 1
 }
 
-export type TitleEvidenceQuery = Pick<MediaLookupQuery, 'title' | 'altTitle' | 'explicitIds'>
+export type TitleEvidenceQuery = Pick<MediaLookupQuery, 'title' | 'altTitle' | 'explicitIds' | 'year'>
 
 /** 低信息量/泛化片名要求的候选标题证据分：必须精确命中归一化片名，不能依赖排名兜底或模糊包含。 */
 export const LOW_INFORMATION_TITLE_MIN_SCORE = 100
+
+/** 查询缺少年份时必须达到的最小标题证据分，避免仅凭排名/低分包含接受任意年份候选。 */
+export const NO_YEAR_TITLE_MIN_SCORE = 80
+
+/** 查询有年份但候选缺少年份时要求的强标题证据分。 */
+export const MISSING_YEAR_CANDIDATE_TITLE_MIN_SCORE = 80
 
 /** 查询是否缺少可区分影片的片名信息（所有查询标题均为通用/单字且无显式外部 ID）。 */
 export function isLowInformationQuery(query: TitleEvidenceQuery): boolean {
@@ -242,11 +466,40 @@ export function isLowInformationQuery(query: TitleEvidenceQuery): boolean {
   return titles.every(title => isLowInformationTitle(title))
 }
 
-/** 检查候选标题分是否达到采纳门槛：非低信息量查询允许常规零分兜底，低信息量查询必须精确命中。 */
+/** 检查候选标题分是否达到采纳门槛：低信息量查询必须精确命中；无年份查询要求较强标题证据。 */
 export function hasSufficientTitleEvidence(titleScore: number, query: TitleEvidenceQuery): boolean {
   if (titleScore <= 0)
     return false
-  return !isLowInformationQuery(query) || titleScore >= LOW_INFORMATION_TITLE_MIN_SCORE
+  if (isLowInformationQuery(query))
+    return titleScore >= LOW_INFORMATION_TITLE_MIN_SCORE
+  if (query.year === undefined)
+    return titleScore >= NO_YEAR_TITLE_MIN_SCORE
+  return true
+}
+
+/** 结合候选年份检查标题证据：查询有年份而候选缺年份时仍须达到强标题证据门槛。 */
+export function hasSufficientCandidateEvidence(
+  titleScore: number,
+  query: TitleEvidenceQuery,
+  candidateYear: number | string | undefined | null,
+): boolean {
+  if (!hasSufficientTitleEvidence(titleScore, query))
+    return false
+  if (query.year !== undefined && parseCandidateYear(candidateYear) === undefined)
+    return titleScore >= MISSING_YEAR_CANDIDATE_TITLE_MIN_SCORE
+  return true
+}
+
+/** 候选与查询是否存在明确续集序号冲突（查询序号缺失或候选多出序号）。 */
+export function hasSequelMismatch(
+  candidateTitles: readonly (string | null | undefined)[],
+  queryTitles: readonly (string | null | undefined)[],
+): boolean {
+  const querySequels = queryTitles.map(extractSequelNumber).filter((n): n is number => n !== undefined)
+  const candidateSequels = candidateTitles.map(extractSequelNumber).filter((n): n is number => n !== undefined)
+  if (querySequels.length > 0)
+    return !querySequels.some(n => candidateSequels.includes(n))
+  return candidateSequels.length > 0
 }
 
 /** 去除简介中的轻量 HTML 标签与实体。 */

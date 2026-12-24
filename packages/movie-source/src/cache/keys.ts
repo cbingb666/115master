@@ -3,6 +3,7 @@ import type { ProviderLookupQuery } from '../providers/types.ts'
 import {
   ANILIST_API_ORIGIN,
   BANGUMI_API_ORIGIN,
+  CINEMETA_API_ORIGIN,
   DEFAULT_JAV_ORIGINS,
   DEFAULT_STASHDB_ORIGIN,
   DOUBAN_REXXAR_ORIGIN,
@@ -22,6 +23,7 @@ const DEFAULT_ORIGINS: Record<MovieSourceId, string> = {
   JavDB: DEFAULT_JAV_ORIGINS.JavDB,
   Douban: DOUBAN_REXXAR_ORIGIN,
   JustWatch: JUSTWATCH_API_ORIGIN,
+  Cinemeta: CINEMETA_API_ORIGIN,
   IMDb: IMDB_SUGGEST_ORIGIN,
   TVmaze: TVMAZE_API_ORIGIN,
   Bangumi: BANGUMI_API_ORIGIN,
@@ -90,6 +92,8 @@ export function getMovieCacheKey(
       query.tmdb.year ?? '',
     ])
     prefix.push(`${query.tmdb.mediaType === 'tv' ? 'tmdb-tv-title' : 'tmdb-title'}=${titleKey}`)
+    if (query.tmdb.mediaType === 'tv' && query.tmdb.season !== undefined)
+      prefix.push(`season=s${query.tmdb.season}`)
     return prefix.join('|')
   }
 
@@ -104,6 +108,8 @@ export function getMovieCacheKey(
       query.media.explicitIds?.tmdb ?? '',
     ])
     prefix.push(`media=${mediaKey}`)
+    if ((query.media.category === 'tv_episode' || query.media.category === 'anime') && query.media.season !== undefined)
+      prefix.push(`season=s${query.media.season}`)
     return prefix.join('|')
   }
 

@@ -4,7 +4,7 @@ import type { MediaLookupQuery, MovieSourceProvider, ProviderLookupOptions, Prov
 import { z } from 'zod'
 import { isScraperError } from '../../model/errors.ts'
 import { TMDB_API_ORIGIN, TMDB_IMAGE_ORIGIN, TMDB_WEB_ORIGIN } from '../../registry/index.ts'
-import { toProviderHttpError } from '../matching.ts'
+import { isSeasonCompatible, isYearCompatibleForQuery, resolveQuerySeason, toProviderHttpError } from '../matching.ts'
 
 const movieSchema = z.object({
   id: z.number().int().positive(),
@@ -13,11 +13,18 @@ const movieSchema = z.object({
   release_date: z.string().nullish(),
 })
 
+const tvSeasonSchema = z.object({
+  season_number: z.number().int(),
+  episode_count: z.number().int().nonnegative().nullish(),
+})
+
 const tvSchema = z.object({
   id: z.number().int().positive(),
   name: z.string().trim().min(1),
   original_name: z.string().nullish(),
   first_air_date: z.string().nullish(),
+  number_of_episodes: z.number().int().nonnegative().nullish(),
+  seasons: z.array(tvSeasonSchema).optional(),
 })
 
 const namedSchema = z.object({ name: z.string().trim().min(1) })
@@ -121,7 +128,7 @@ function toMovieResult(data: z.infer<typeof detailSchema>): MovieSourceResult {
   }
 }
 
-function toTvResult(data: z.infer<typeof tvDetailSchema>): MovieSourceResult {
+function toTvResult(data: z.infer<typeof tvDetailSchema>, query: TmdbQuery): MovieSourceResult {
   const backdrops = new Set([data.backdrop_path, ...data.images?.backdrops.map(item => item.file_path) ?? []])
   const uniqueIds: UniqueId[] = [{ type: 'tmdb', value: String(data.id), default: true }]
   if (data.external_ids?.imdb_id)
@@ -130,6 +137,9 @@ function toTvResult(data: z.infer<typeof tvDetailSchema>): MovieSourceResult {
   const directors = data.created_by?.length
     ? data.created_by.map(({ name }) => ({ name }))
     : data.credits?.crew?.filter(item => item.job === 'Director').map(({ name }) => ({ name }))
+  const season = 'title' in query && query.mediaType === 'tv'
+    ? resolveQuerySeason({ title: query.title, altTitle: query.englishTitle, season: query.season })
+    : undefined
 
   const movie: NfoMovie = {
     kind: 'tvshow',
@@ -139,6 +149,7 @@ function toTvResult(data: z.infer<typeof tvDetailSchema>): MovieSourceResult {
     plot: data.overview || undefined,
     premiered: data.first_air_date || undefined,
     year: data.first_air_date?.slice(0, 4),
+    ...(season !== undefined ? { season } : {}),
     runtime: data.episode_run_time?.[0],
     ratings: data.vote_average && data.vote_count !== 0
       ? [{ name: 'TMDB', max: 10, value: Number(data.vote_average.toFixed(1)) }]
@@ -171,6 +182,18 @@ function normalizeTitle(title: string) {
   return title.normalize('NFKC').toLowerCase().replace(/[\s._-]+/g, '')
 }
 
+function toLookupContext(query: Extract<TmdbQuery, { title: string }>): MediaLookupQuery {
+  const year = query.year && /^\d{4}$/.test(query.year) ? Number(query.year) : undefined
+  return {
+    category: query.mediaType === 'tv' ? 'tv_episode' : 'movie',
+    title: query.title,
+    ...(query.englishTitle ? { altTitle: query.englishTitle } : {}),
+    ...(year !== undefined ? { year } : {}),
+    ...(query.season !== undefined ? { season: query.season } : {}),
+    ...(query.episode !== undefined ? { episode: query.episode } : {}),
+  }
+}
+
 function matchesItem(
   query: Extract<TmdbQuery, { title: string }>,
   item: {
@@ -180,8 +203,6 @@ function matchesItem(
     translations?: z.infer<typeof translationsSchema>
   },
 ) {
-  if (query.year && item.date?.slice(0, 4) !== query.year)
-    return false
   const titles = [item.title, item.originalTitle]
   const candidates = [normalizeTitle(query.title)]
   if (query.englishTitle) {
@@ -191,7 +212,34 @@ function matchesItem(
         titles.push(translation.data.title ?? translation.data.name)
     }
   }
-  return titles.some(value => value && candidates.includes(normalizeTitle(value)))
+  const context = toLookupContext(query)
+  if (query.mediaType === 'tv' && !isSeasonCompatible(titles, context))
+    return false
+  if (!titles.some(value => value && candidates.includes(normalizeTitle(value))))
+    return false
+  /** 候选缺少年份时仅在归一化标题精确命中时放行 */
+  return !query.year || !item.date || isYearCompatibleForQuery(item.date, context, titles)
+}
+
+function matchesTvDetail(query: TmdbQuery, data: z.infer<typeof tvDetailSchema>): boolean {
+  const titles = [data.name, data.original_name]
+  if ('title' in query) {
+    const context = toLookupContext(query)
+    if (!isSeasonCompatible(titles, context))
+      return false
+  }
+  const season = query.mediaType === 'tv' && 'season' in query ? query.season : undefined
+  const episode = 'episode' in query ? query.episode : undefined
+  if (season !== undefined && data.seasons?.length) {
+    const matchedSeason = data.seasons.find(item => item.season_number === season)
+    if (!matchedSeason)
+      return false
+    if (episode !== undefined && matchedSeason.episode_count !== undefined && matchedSeason.episode_count !== null && episode > matchedSeason.episode_count)
+      return false
+  }
+  if (episode !== undefined && data.number_of_episodes !== undefined && data.number_of_episodes !== null && episode > data.number_of_episodes)
+    return false
+  return true
 }
 
 function mediaQueryToTmdbQuery(media: MediaLookupQuery): TmdbQuery {
@@ -247,48 +295,64 @@ export async function findTmdbMovie(
       id = query.id
     }
     else {
-      const ids = new Set<number>()
+      const searchPath = isTv ? 'search/tv' : 'search/movie'
+      const yearParam = isTv ? 'first_air_date_year' : 'primary_release_year'
       const searchTitles = [query.title, query.englishTitle].filter((value): value is string => Boolean(value))
-      for (const title of searchTitles) {
-        const searchPath = isTv ? 'search/tv' : 'search/movie'
-        const yearParam = isTv ? 'first_air_date_year' : 'primary_release_year'
-        const payload = await get(searchPath, {
-          query: title,
-          language: title === query.englishTitle ? 'en-US' : 'zh-CN',
-          ...(query.year && { [yearParam]: query.year }),
-        })
-        if (!payload)
-          return undefined
 
-        if (isTv) {
-          const result = tvSearchResultSchema.parse(payload)
-          if ((result.total_pages ?? 1) > 1 && result.results.length > 20)
-            return undefined
-          for (const item of result.results) {
-            if (matchesItem(query, { title: item.name, originalTitle: item.original_name, date: item.first_air_date }))
-              ids.add(item.id)
-          }
-        }
-        else {
-          const result = searchResultSchema.parse(payload)
-          if ((result.total_pages ?? 1) > 1)
-            return undefined
-          for (const item of result.results) {
-            if (matchesItem(query, { title: item.title, originalTitle: item.original_title, date: item.release_date }))
-              ids.add(item.id)
-          }
-        }
+      /** 按标题检索并精确校验标题/年份/季号；返回 aborted 表示令牌缺失、分页过多或同题多解，不再重试。 */
+      const searchPass = async (includeYear: boolean): Promise<{ id?: number, aborted?: boolean }> => {
+        const ids = new Set<number>()
+        for (const title of searchTitles) {
+          const payload = await get(searchPath, {
+            query: title,
+            language: title === query.englishTitle ? 'en-US' : 'zh-CN',
+            ...(includeYear && query.year ? { [yearParam]: query.year } : {}),
+          })
+          if (!payload)
+            return { aborted: true }
 
-        if (ids.size > 1)
-          return undefined
-        // 首跳标题检索已唯一命中时，跳过无谓的双语第二跳串行请求
-        if (ids.size === 1)
-          break
+          if (isTv) {
+            const result = tvSearchResultSchema.parse(payload)
+            if ((result.total_pages ?? 1) > 1 && result.results.length > 20)
+              return { aborted: true }
+            for (const item of result.results) {
+              if (matchesItem(query, { title: item.name, originalTitle: item.original_name, date: item.first_air_date }))
+                ids.add(item.id)
+            }
+          }
+          else {
+            const result = searchResultSchema.parse(payload)
+            if ((result.total_pages ?? 1) > 1)
+              return { aborted: true }
+            for (const item of result.results) {
+              if (matchesItem(query, { title: item.title, originalTitle: item.original_title, date: item.release_date }))
+                ids.add(item.id)
+            }
+          }
+
+          if (ids.size > 1)
+            return { aborted: true }
+          // 首跳标题检索已唯一命中时，跳过无谓的双语第二跳串行请求
+          if (ids.size === 1)
+            return { id: [...ids][0] }
+        }
+        return {}
       }
-      const [match] = ids
-      if (!match)
+
+      const primary = await searchPass(true)
+      if (primary.aborted)
         return undefined
-      id = match
+      let matchedId = primary.id
+      if (matchedId === undefined && query.year) {
+        /** 年份过滤可能把剧集首播年与季记录年错开，仅在标题证据精确命中时无年份重试。 */
+        const retry = await searchPass(false)
+        if (retry.aborted)
+          return undefined
+        matchedId = retry.id
+      }
+      if (matchedId === undefined)
+        return undefined
+      id = matchedId
     }
 
     const append = 'englishTitle' in query
@@ -308,8 +372,8 @@ export async function findTmdbMovie(
         originalTitle: data.original_name,
         date: data.first_air_date,
         translations: data.translations,
-      }))) {
-        return toTvResult(data)
+      })) && matchesTvDetail(query, data)) {
+        return toTvResult(data, query)
       }
       return undefined
     }

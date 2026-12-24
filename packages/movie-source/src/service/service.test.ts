@@ -93,6 +93,7 @@ describe('配置归一化与可用来源计算', () => {
       'JavBus',
       'Douban',
       'JustWatch',
+      'Cinemeta',
       'IMDb',
       'TVmaze',
       'Bangumi',
@@ -106,6 +107,11 @@ describe('配置归一化与可用来源计算', () => {
       origin: 'https://db.example.test',
       allowedImageOrigins: ['https://db.example.test', ...JAVDB_IMAGE_ORIGINS],
       configId: 'cfg-db',
+    })
+    expect(sources.find(item => item.id === 'Cinemeta')).toEqual({
+      id: 'Cinemeta',
+      origin: 'https://v3-cinemeta.strem.io',
+      allowedImageOrigins: ['https://images.metahub.space'],
     })
     expect(sources.find(item => item.id === 'StashDB')).toEqual({
       id: 'StashDB',

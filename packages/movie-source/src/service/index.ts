@@ -18,6 +18,7 @@ export { createMovieSourceClient } from './clientFactory.ts'
 export type {
   AniListProviderConfig,
   BangumiProviderConfig,
+  CinemetaProviderConfig,
   DoubanProviderConfig,
   ImdbProviderConfig,
   JavBusProviderConfig,
