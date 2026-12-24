@@ -754,7 +754,7 @@ describe('createScraperEngine (pure Node environment without DOMParser or DB)', 
       config: { getSnapshot: () => createSnapshot() },
       transports: { anonymous: transport, credential: transport, bounded: transport },
     })
-    const fileName = '吉尔莫·德尔·托罗之珍奇柜.S01E01.mkv'
+    const fileName = '示例剧集.S01E01.mkv'
     const pending = engine.scrapeOne({
       input: { identity: identifyMedia({ filename: fileName }), fileName },
       policy: createPolicy({ enabledSources: ['Douban', 'Bangumi'] }),
