@@ -2637,4 +2637,41 @@ describe('@115master/media-library v2 engine & scheduler', () => {
       library.dispose()
     }
   })
+
+  it('emits syncing false after an empty file-index sync completes', async () => {
+    const srcId = createSourceId('local', 'empty-sync')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock()
+    const { source } = createMutableSource(srcId, [])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper: createStubScraper(async () => ({ status: 'unmatched', elapsedMs: 0 })),
+      initialPolicy: makePolicy(),
+      clock,
+      autoSyncOnChanges: false,
+    })
+    const emittedSyncing: boolean[] = []
+    library.subscribe((snapshot) => {
+      emittedSyncing.push(snapshot.syncing)
+    })
+    try {
+      await library.init()
+      await library.syncFromIndex(srcId)
+      expect(library.getSnapshot().syncing).toBe(false)
+      expect(library.getSnapshot().hasPendingWork).toBe(false)
+      expect(emittedSyncing.at(-1)).toBe(false)
+
+      // 无变更的后续增量同步也必须以 syncing=false 收口
+      await library.syncFromIndex(srcId)
+      expect(library.getSnapshot().syncing).toBe(false)
+      expect(emittedSyncing.at(-1)).toBe(false)
+    }
+    finally {
+      library.dispose()
+    }
+    expect(clock.activeTimers()).toBe(0)
+  })
 })

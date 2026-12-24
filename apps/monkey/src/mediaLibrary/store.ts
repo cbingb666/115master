@@ -180,10 +180,12 @@ interface AccountRuntime {
   pendingRecordEvents?: Array<{ fileUid?: FileUid, mediaKey?: string, fid?: string }>
   pendingBroadcastCleared: boolean
   pendingBroadcastPolicy: boolean
+  remoteSyncing: boolean
   activeSyncController?: AbortController
   unsubscribeSnapshot?: () => void
   unsubscribeRecord?: () => void
   unsubscribeBroadcast?: () => void
+  unsubscribePageHide?: () => void
 }
 
 function isAbortLike(error: unknown, signal?: AbortSignal): boolean {
@@ -229,6 +231,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   function composeSnapshot(base: MediaLibrarySnapshot, active: AccountRuntime): HostMediaLibrarySnapshot {
     const { error: baseError, ...baseRest } = base
     const syncing = baseRest.syncing
+      || active.remoteSyncing
       || active.indexPhase === 'scanning_full'
       || active.indexPhase === 'syncing_incremental'
     const error: HostLibraryErrorInfo | undefined = active.hostError
@@ -324,6 +327,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     prev.unsubscribeSnapshot?.()
     prev.unsubscribeRecord?.()
     prev.unsubscribeBroadcast?.()
+    prev.unsubscribePageHide?.()
     prev.libraryEngine.dispose()
     prev.fileIndexEngine.dispose()
     prev.coordinator.dispose()
@@ -399,6 +403,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     active.hostError = undefined
     active.indexPhase = options.mode === 'full' ? 'scanning_full' : 'syncing_incremental'
     publishSnapshot(active)
+    active.coordinator.broadcast({ type: 'state-changed', syncing: true })
 
     try {
       const scopes = await resolveSyncScopes(active, signal)
@@ -449,7 +454,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       active.indexPhase = 'idle'
       active.hostError = undefined
       publishSnapshot(active)
-      active.coordinator.broadcast({ type: 'state-changed' })
+      active.coordinator.broadcast({ type: 'state-changed', syncing: false })
     }
     catch (error) {
       if (isAbortLike(error, signal) || runtime !== active)
@@ -462,7 +467,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       }
       active.indexPhase = 'error'
       publishSnapshot(active)
-      active.coordinator.broadcast({ type: 'state-changed' })
+      active.coordinator.broadcast({ type: 'state-changed', syncing: false })
     }
     finally {
       if (active.activeSyncController === controller)
@@ -533,6 +538,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       broadcastRefreshPending: false,
       pendingBroadcastCleared: false,
       pendingBroadcastPolicy: false,
+      remoteSyncing: false,
     }
     runtime = nextRuntime
     notifyAccountWaiters()
@@ -680,6 +686,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
         nextRuntime.lastSyncAtMs = undefined
         nextRuntime.hostError = undefined
         nextRuntime.indexPhase = 'idle'
+        nextRuntime.remoteSyncing = false
         nextRuntime.pendingBroadcastCleared = true
         invalidateRecentMatchedRefresh()
         recentMatched.value = []
@@ -688,8 +695,22 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       else if (message.type === 'policy-updated') {
         nextRuntime.pendingBroadcastPolicy = true
       }
+      else if (typeof message.syncing === 'boolean') {
+        nextRuntime.remoteSyncing = message.syncing
+      }
       scheduleFollowerBroadcastRefresh(nextRuntime)
     })
+
+    if (typeof window !== 'undefined') {
+      const onPageHide = () => {
+        if (runtime !== nextRuntime)
+          return
+        if (nextRuntime.indexPhase === 'scanning_full' || nextRuntime.indexPhase === 'syncing_incremental')
+          nextRuntime.coordinator.broadcast({ type: 'state-changed', syncing: false })
+      }
+      window.addEventListener('pagehide', onPageHide)
+      nextRuntime.unsubscribePageHide = () => window.removeEventListener('pagehide', onPageHide)
+    }
 
     void libraryEngine.init().then(async (initial) => {
       if (runtime !== nextRuntime)
@@ -808,7 +829,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       return
     writeStoredEnabledHint(active.uid, true)
     publishSnapshot(active)
-    // PR-3 约定：MediaLibraryEngine.enable() 不主动同步索引，由宿主驱动 FileIndexEngine 后再 syncFromIndex
+    // PR-3 约定：MediaLibraryEngine.enable() 不主动同步索引，由宿主驱动 FileIndexEngine 后再 syncFromIndex；
+    // runIndexSync 开始时即广播 syncing=true，其他标签页不会停在未开启或短暂误判为已就绪
     await runIndexSync(active, { mode: 'full' })
   }
 
@@ -822,9 +844,10 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     await active.libraryEngine.disable()
     if (runtime !== active)
       return
+    active.remoteSyncing = false
     writeStoredEnabledHint(active.uid, false)
     publishSnapshot(active)
-    active.coordinator.broadcast({ type: 'state-changed' })
+    active.coordinator.broadcast({ type: 'state-changed', syncing: false })
   }
 
   async function updateScope(scope: LibraryScope) {

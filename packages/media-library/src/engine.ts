@@ -931,12 +931,14 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
         errorInfo = {
           message: error instanceof Error ? error.message : '同步文件索引失败',
         }
-        await refreshSnapshot()
       }
       throw error
     }
     finally {
       activeSyncCount = Math.max(0, activeSyncCount - 1)
+      /** 计数器归零后必须再发一次快照：空索引或无变更同步若只靠结束前的读取，会把 syncing 永久留在 true */
+      if (!disposed)
+        await refreshSnapshot().catch(() => undefined)
     }
   }
 

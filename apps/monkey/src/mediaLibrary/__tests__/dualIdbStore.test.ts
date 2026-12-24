@@ -19,7 +19,10 @@ const testCtx = vi.hoisted(() => {
   const fileIndexStores = new Map<string, FileIndexStore & { closeSpy: ReturnType<typeof vi.fn>, dbName: string }>()
   const libraryStores = new Map<string, MediaLibraryStore & { closeSpy: ReturnType<typeof vi.fn>, dbName: string }>()
   const mockDriveFiles = new Map<string, Share.Entity.FileItem[]>()
-  const state = { settingsGate: undefined as Promise<void> | undefined }
+  const state = {
+    settingsGate: undefined as Promise<void> | undefined,
+    filesGate: undefined as Promise<void> | undefined,
+  }
   const permissionState = {
     uid: '1001' as string | undefined,
     revision: 1,
@@ -94,6 +97,8 @@ vi.mock('@/utils/drive115Instance', () => ({
   drive115: {
     file: {
       getFiles: vi.fn(async (params: { cid?: string }) => {
+        if (testCtx.state.filesGate)
+          await testCtx.state.filesGate
         const uid = testCtx.permissionState.uid ?? '1001'
         const list = testCtx.mockDriveFiles.get(`${uid}:${params.cid ?? '0'}`) ?? testCtx.mockDriveFiles.get(uid) ?? []
         return {
@@ -202,6 +207,7 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     testCtx.libraryStores.clear()
     testCtx.mockDriveFiles.clear()
     testCtx.state.settingsGate = undefined
+    testCtx.state.filesGate = undefined
     testCtx.permissionState.uid = '1001'
     testCtx.mockDriveFiles.set('1001', [
       makeFileItem('200', '星际穿越.2014.4K.mkv', '100'),
@@ -766,6 +772,69 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
         mode: 'folders',
         folders: [{ cid: '100', name: '电影' }],
       })
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('broadcasts enabled state before the initial index sync settles', async () => {
+    const { FakeBroadcastChannel } = installFakeBroadcastChannel()
+    let releaseFiles!: () => void
+    testCtx.state.filesGate = new Promise<void>((resolve) => {
+      releaseFiles = resolve
+    })
+    try {
+      const { useMediaLibraryStore } = await import('../store')
+      const store = useMediaLibraryStore()
+      await store.whenReady()
+      const remote = new FakeBroadcastChannel('115master-media-library-1001')
+      const seen: unknown[] = []
+      remote.addEventListener('message', (event) => {
+        seen.push(event.data)
+      })
+
+      const enabling = store.enable()
+      await vi.waitFor(() => {
+        expect(seen).toContainEqual(expect.objectContaining({ type: 'state-changed', syncing: true }))
+      }, { timeout: 500 })
+      expect(store.snapshot.enabled).toBe(true)
+      expect(store.snapshot.syncing).toBe(true)
+
+      // 标签页中途关闭/刷新也要释放远端 syncing，不能让其他标签页永久停在构建中
+      window.dispatchEvent(new Event('pagehide'))
+      expect(seen).toContainEqual(expect.objectContaining({ type: 'state-changed', syncing: false }))
+
+      releaseFiles()
+      await enabling
+      expect(seen).toContainEqual(expect.objectContaining({ type: 'state-changed', syncing: false }))
+    }
+    finally {
+      releaseFiles()
+      testCtx.state.filesGate = undefined
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('reflects another tab sync as building until it finishes instead of faking idle', async () => {
+    const { FakeBroadcastChannel } = installFakeBroadcastChannel()
+    try {
+      const { useMediaLibraryStore } = await import('../store')
+      const store = useMediaLibraryStore()
+      await store.whenReady()
+      await store.enable()
+      await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+      expect(store.snapshot.syncing).toBe(false)
+      expect(store.displayState).toBe('ready')
+
+      const remote = new FakeBroadcastChannel('115master-media-library-1001')
+      remote.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'state-changed', syncing: true })
+      await vi.waitFor(() => expect(store.snapshot.syncing).toBe(true))
+      expect(store.displayState).toBe('building')
+
+      remote.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'state-changed', syncing: false })
+      await vi.waitFor(() => expect(store.snapshot.syncing).toBe(false))
+      expect(store.displayState).toBe('ready')
     }
     finally {
       vi.unstubAllGlobals()
