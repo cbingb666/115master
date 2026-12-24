@@ -90,6 +90,16 @@ export class MemoryMediaLibraryStore implements MediaLibraryStore {
     return [...this.bindings.values()].map(cloneBinding)
   }
 
+  async listFailedBindingUids(): Promise<FileUid[]> {
+    const result: FileUid[] = []
+    for (const binding of this.bindings.values()) {
+      if (binding.presence === 'present' && binding.status === 'failed')
+        result.push(binding.fileUid)
+    }
+    result.sort()
+    return result
+  }
+
   async listPendingBindings(): Promise<MediaBinding[]> {
     const result: MediaBinding[] = []
     for (const binding of this.bindings.values()) {
@@ -109,6 +119,23 @@ export class MemoryMediaLibraryStore implements MediaLibraryStore {
   async getOverride(fileUid: FileUid): Promise<ManualOverride | undefined> {
     const found = this.overrides.get(fileUid)
     return found ? cloneOverride(found.override) : undefined
+  }
+
+  async getOverrides(fileUids: readonly FileUid[]): Promise<Map<FileUid, ManualOverride>> {
+    const result = new Map<FileUid, ManualOverride>()
+    for (const uid of fileUids) {
+      const found = this.overrides.get(uid)
+      if (found)
+        result.set(uid, cloneOverride(found.override))
+    }
+    return result
+  }
+
+  async listBindingSourceIds(): Promise<SourceId[]> {
+    const sources = new Set<SourceId>()
+    for (const binding of this.bindings.values())
+      sources.add(binding.sourceId)
+    return [...sources].sort()
   }
 
   async listOverridesBySource(sourceId: SourceId): Promise<ManualOverrideRow[]> {
@@ -194,6 +221,17 @@ export class MemoryMediaLibraryStore implements MediaLibraryStore {
 
   async listAllRecords(): Promise<MediaRecordRow[]> {
     return [...this.records.values()].map(cloneRecord)
+  }
+
+  async listRecordsByDedupeKeyPrefix(prefix: string): Promise<MediaRecordRow[]> {
+    if (!prefix)
+      return []
+    const result: MediaRecordRow[] = []
+    for (const record of this.records.values()) {
+      if (record.dedupeQueryKey?.startsWith(prefix))
+        result.push(cloneRecord(record))
+    }
+    return result
   }
 
   async getCounts(sourceId?: SourceId): Promise<LibraryCounts> {

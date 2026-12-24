@@ -123,6 +123,8 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
   let totalKnown = false
   let lastSyncAtMs: number | undefined
   let errorInfo: { message: string } | undefined
+  let progressRefreshInFlight = false
+  let progressRefreshQueued = false
 
   const lifecycleController = new AbortController()
   let releaseLeader: (() => void) | undefined
@@ -155,7 +157,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     resolveParentDirNames,
     isBackgroundAllowed: () => !disposed && settings.enabled && !settings.backgroundPaused && isLeader,
     onProgressChanged: () => {
-      void refreshSnapshot()
+      scheduleProgressRefresh()
     },
     onRecordUpdated: (event) => {
       for (const listener of [...recordListeners])
@@ -172,6 +174,24 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     cachedSnapshot = next
     for (const listener of [...snapshotListeners])
       listener(next)
+  }
+
+  /** 批量刮削结算会连续回调进度：合并为「至多一个在途 + 一次补刷新」，避免全表计数请求与快照风暴 */
+  function scheduleProgressRefresh(): void {
+    if (disposed)
+      return
+    if (progressRefreshInFlight) {
+      progressRefreshQueued = true
+      return
+    }
+    progressRefreshInFlight = true
+    void refreshSnapshot().finally(() => {
+      progressRefreshInFlight = false
+      if (progressRefreshQueued && !disposed) {
+        progressRefreshQueued = false
+        scheduleProgressRefresh()
+      }
+    })
   }
 
   async function refreshSnapshot(): Promise<MediaLibrarySnapshot> {
@@ -920,12 +940,6 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     if (settings.backgroundPaused)
       scheduler.pauseBackground()
 
-    const bindings = await store.listAllBindings()
-    for (const b of bindings)
-      knownSources.add(b.sourceId)
-    if (bindings.length > 0)
-      totalKnown = true
-
     initialized = true
     ensureIndexSubscription()
 
@@ -935,7 +949,10 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
         await scheduler.loadPendingFromStore()
     }
 
-    return refreshSnapshot()
+    const snapshot = await refreshSnapshot()
+    if (snapshot.counts.totalFiles > 0)
+      totalKnown = true
+    return snapshot
   }
 
   async function ensureInitialized() {
@@ -1048,8 +1065,14 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
         for (const s of resetOptions.resyncSources)
           sourcesToResync.add(s)
       }
-      for (const b of await store.listAllBindings())
-        sourcesToResync.add(b.sourceId)
+      if (store.listBindingSourceIds) {
+        for (const sourceId of await store.listBindingSourceIds())
+          sourcesToResync.add(sourceId)
+      }
+      else {
+        for (const b of await store.listAllBindings())
+          sourcesToResync.add(b.sourceId)
+      }
       for (const o of await store.listAllOverrides())
         sourcesToResync.add(o.sourceId)
 

@@ -2,10 +2,12 @@ import type { AuditQueryResult, AuditRow, LibraryCounts } from '@115master/media
 import { parseFileUid } from '@115master/file-index'
 import { getMovieSourceMeta, isMovieSourceId } from '@115master/movie-source'
 import { Button, Loading, SegmentedControl, useToast } from '@115master/ui'
-import { computed, defineComponent, ref, shallowRef, watch } from 'vue'
+import { computed, defineComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+
+const AUDIT_REFRESH_THROTTLE_MS = 120
 
 const AUDIT_TABS = [
   { value: 'all', label: '全部', counts: ['matched', 'unmatched', 'failed', 'pending'] },
@@ -156,30 +158,74 @@ export const MediaLibraryAuditView = defineComponent({
     })
     const loading = ref(false)
     const retrying = ref(false)
+    let refreshSeq = 0
+    let refreshInFlight = false
+    let refreshQueued = false
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined
+
+    function clearScheduledRefresh() {
+      if (refreshTimer !== undefined) {
+        clearTimeout(refreshTimer)
+        refreshTimer = undefined
+      }
+    }
 
     async function refresh() {
+      clearScheduledRefresh()
+      if (refreshInFlight) {
+        refreshSeq += 1
+        refreshQueued = true
+        return
+      }
+      refreshInFlight = true
+      const seq = ++refreshSeq
       loading.value = true
       try {
-        result.value = await mediaLibrary.queryAudit({
+        const next = await mediaLibrary.queryAudit({
           status: activeTab.value,
           // 只列出仍在库中的绑定，与 counts 的状态字段口径一致
           presence: 'present',
           offset: 0,
           limit: 200,
         })
+        if (seq !== refreshSeq)
+          return
+        result.value = next
       }
       finally {
-        loading.value = false
+        refreshInFlight = false
+        if (seq === refreshSeq)
+          loading.value = false
+        if (refreshQueued) {
+          refreshQueued = false
+          void refresh()
+        }
       }
     }
 
-    watch(
-      [activeTab, () => mediaLibrary.recordRevision],
-      () => {
+    /** 连续刮削完成会密集推送 recordRevision：合并为节流刷新，避免每条记录全量查询与并发覆盖 */
+    function scheduleRevisionRefresh() {
+      if (refreshTimer !== undefined)
+        return
+      refreshTimer = setTimeout(() => {
+        refreshTimer = undefined
         void refresh()
-      },
-      { immediate: true },
-    )
+      }, AUDIT_REFRESH_THROTTLE_MS)
+    }
+
+    watch(activeTab, () => {
+      void refresh()
+    }, { immediate: true })
+
+    watch(() => mediaLibrary.recordRevision, () => {
+      scheduleRevisionRefresh()
+    })
+
+    onBeforeUnmount(() => {
+      refreshSeq += 1
+      refreshQueued = false
+      clearScheduledRefresh()
+    })
 
     const canRetryFailed = computed(() =>
       activeTab.value === 'failed' && result.value.counts.failed > 0 && !retrying.value,

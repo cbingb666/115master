@@ -398,9 +398,15 @@ export interface MediaLibraryStore {
   listBindingsBySource: (sourceId: SourceId) => Promise<MediaBinding[]>
   listBindingsByMediaKey: (mediaKey: MediaKey) => Promise<MediaBinding[]>
   listAllBindings: () => Promise<MediaBinding[]>
+  /** 仅返回在库且状态为 failed 的绑定 uid（重试全部失败项时避免反序列化整张表）。 */
+  listFailedBindingUids?: () => Promise<FileUid[]>
   listPendingBindings: () => Promise<MediaBinding[]>
+  /** 轻量读取已落盘的来源 ID 列表（用于引擎初始化，不反序列化整张 bindings 表）。 */
+  listBindingSourceIds?: () => Promise<SourceId[]>
 
   getOverride: (fileUid: FileUid) => Promise<ManualOverride | undefined>
+  /** 批量读取手工纠错记录；可选实现用于批量调度/愈合场景。 */
+  getOverrides?: (fileUids: readonly FileUid[]) => Promise<Map<FileUid, ManualOverride>>
   listOverridesBySource: (sourceId: SourceId) => Promise<ManualOverrideRow[]>
   listAllOverrides: () => Promise<ManualOverrideRow[]>
   upsertOverride: (fileUid: FileUid, sourceId: SourceId, override: ManualOverride) => Promise<void>
@@ -413,6 +419,8 @@ export interface MediaLibraryStore {
   /** 单事务原子提交影片实体与关联绑定 */
   commitMatch: (record: MediaRecordRow, bindings: readonly MediaBinding[]) => Promise<void>
   listAllRecords: () => Promise<MediaRecordRow[]>
+  /** 按 dedupeQueryKey 前缀范围查找记录，替代缺年份兜底时扫全表 records。 */
+  listRecordsByDedupeKeyPrefix?: (prefix: string) => Promise<MediaRecordRow[]>
 
   getCounts: (sourceId?: SourceId) => Promise<LibraryCounts>
   queryAudit: (query: AuditQuery) => Promise<AuditQueryResult>

@@ -58,10 +58,11 @@ function isInRange(key: unknown, range?: FakeRange): boolean {
 
 function createFakeIdbEnv(options?: { deferOpen?: boolean }) {
   const databases = new Map<string, {
+    version: number
     stores: Map<string, {
-      keyPath: string
-      records: Map<string, Record<string, unknown>>
-      indexes: Map<string, { keyPath: string }>
+      keyPath: string | string[]
+      records: Map<string, { key: unknown, value: Record<string, unknown> }>
+      indexes: Map<string, { keyPath: string | string[], unique: boolean }>
     }>
   }>()
 
@@ -77,6 +78,43 @@ function createFakeIdbEnv(options?: { deferOpen?: boolean }) {
     only: value => ({ lower: value, upper: value, lowerOpen: false, upperOpen: false }) as unknown as IDBKeyRange,
     bound: (lower, upper, lowerOpen = false, upperOpen = false) =>
       ({ lower, upper, lowerOpen, upperOpen }) as unknown as IDBKeyRange,
+  }
+
+  function isValidIdbKey(key: unknown): boolean {
+    if (typeof key === 'number')
+      return Number.isFinite(key)
+    if (typeof key === 'string')
+      return true
+    if (key instanceof Date)
+      return !Number.isNaN(key.getTime())
+    if (key instanceof ArrayBuffer || ArrayBuffer.isView(key))
+      return true
+    if (Array.isArray(key))
+      return key.every(isValidIdbKey)
+    return false
+  }
+
+  function extractKey(value: Record<string, unknown>, keyPath: string | string[]): unknown {
+    if (Array.isArray(keyPath)) {
+      const parts = keyPath.map(key => value[key])
+      return parts
+    }
+    return value[keyPath]
+  }
+
+  /** 与真实 IndexedDB 一致：复合键缺组件或含非法类型（如 boolean）时，该记录不进入索引 */
+  function indexKeyFor(value: Record<string, unknown>, keyPath: string | string[]): unknown {
+    const raw = extractKey(value, keyPath)
+    if (Array.isArray(keyPath)) {
+      if (raw.some(part => part === undefined || !isValidIdbKey(part)))
+        return undefined
+      return raw
+    }
+    return raw !== undefined && isValidIdbKey(raw) ? raw : undefined
+  }
+
+  function serializeKey(key: unknown): string {
+    return JSON.stringify(key)
   }
 
   function makeReq<T>(exec: () => T, onDone?: () => void): IDBRequest<T> {
@@ -104,24 +142,36 @@ function createFakeIdbEnv(options?: { deferOpen?: boolean }) {
 
   function createDbHandle(name: string, dbData: NonNullable<ReturnType<typeof databases.get>>) {
     let closed = false
+
+    const makeStoreHandle = (storeData: NonNullable<ReturnType<typeof dbData.stores.get>>) => ({
+      createIndex: (idxName: string, idxKeyPath: string | string[], idxOptions?: { unique?: boolean }) => {
+        const idx = { keyPath: idxKeyPath, unique: Boolean(idxOptions?.unique) }
+        storeData.indexes.set(idxName, idx)
+        return idx as unknown as IDBIndex
+      },
+      indexNames: {
+        contains: (idxName: string) => storeData.indexes.has(idxName),
+      },
+    })
+
     const handle = {
       name,
+      version: dbData.version,
       onversionchange: null as (() => void) | null,
       objectStoreNames: {
         contains: (storeName: string) => dbData.stores.has(storeName),
       },
-      createObjectStore: (storeName: string, opts: { keyPath: string }) => {
+      createObjectStore: (storeName: string, opts: { keyPath: string | string[] }) => {
         const storeData = {
           keyPath: opts.keyPath,
-          records: new Map<string, Record<string, unknown>>(),
-          indexes: new Map<string, { keyPath: string }>(),
+          records: new Map<string, { key: unknown, value: Record<string, unknown> }>(),
+          indexes: new Map<string, { keyPath: string | string[], unique: boolean }>(),
         }
         dbData.stores.set(storeName, storeData)
-        return {
-          createIndex: (idxName: string, idxKeyPath: string) => {
-            storeData.indexes.set(idxName, { keyPath: idxKeyPath })
-          },
-        }
+        return makeStoreHandle(storeData)
+      },
+      deleteObjectStore: (storeName: string) => {
+        dbData.stores.delete(storeName)
       },
       close: () => {
         if (!closed) {
@@ -169,48 +219,147 @@ function createFakeIdbEnv(options?: { deferOpen?: boolean }) {
               })
             }
 
-            return {
+            const sortedIndexEntries = (idxDef: { keyPath: string | string[] }) => {
+              const entries: Array<{ pk: unknown, indexKey: unknown, value: Record<string, unknown> }> = []
+              for (const entry of storeData.records.values()) {
+                const indexKey = indexKeyFor(entry.value, idxDef.keyPath)
+                if (indexKey === undefined)
+                  continue
+                entries.push({ pk: entry.key, indexKey, value: entry.value })
+              }
+              entries.sort((a, b) => compareKeys(a.indexKey, b.indexKey) || compareKeys(a.pk, b.pk))
+              return entries
+            }
+
+            const makeCursorRequest = (
+              entries: Array<{ pk: unknown, indexKey: unknown, value: Record<string, unknown> }>,
+              range: FakeRange | undefined,
+              direction: IDBCursorDirection | undefined,
+              withValue: boolean,
+            ): IDBRequest<IDBCursorWithValue | IDBCursor | null> => {
+              const filtered = entries
+                .filter(item => isInRange(item.indexKey, range))
+              if (direction === 'prev' || direction === 'prevunique')
+                filtered.reverse()
+              let index = 0
+              let finished = false
+              const req = {
+                result: null as unknown,
+                error: null as DOMException | null,
+                onsuccess: null as ((ev: Event) => void) | null,
+                onerror: null as ((ev: Event) => void) | null,
+              }
+              pendingOps += 1
+              const finish = () => {
+                if (finished)
+                  return
+                finished = true
+                pendingOps -= 1
+                if (pendingOps === 0)
+                  checkComplete()
+              }
+              const emit = () => {
+                queueMicrotask(() => {
+                  if (finished)
+                    return
+                  if (index >= filtered.length) {
+                    req.result = null
+                    req.onsuccess?.({ target: req } as unknown as Event)
+                    finish()
+                    return
+                  }
+                  const current = filtered[index]!
+                  let continued = false
+                  const cursor: Record<string, unknown> = {
+                    key: structuredClone(current.indexKey),
+                    primaryKey: structuredClone(current.pk),
+                    continue: () => {
+                      continued = true
+                      index += 1
+                      emit()
+                    },
+                  }
+                  if (withValue)
+                    cursor.value = structuredClone(current.value)
+                  req.result = cursor
+                  req.onsuccess?.({ target: req } as unknown as Event)
+                  if (!continued)
+                    finish()
+                })
+              }
+              emit()
+              return req as unknown as IDBRequest<IDBCursorWithValue | IDBCursor | null>
+            }
+
+            const storeHandle = {
+              ...makeStoreHandle(storeData),
               get: (key: unknown) => track(() => {
-                const found = storeData.records.get(String(key))
-                return found ? structuredClone(found) : undefined
+                const found = storeData.records.get(serializeKey(key))
+                return found ? structuredClone(found.value) : undefined
               }),
               getAll: (range?: FakeRange) => track(() => {
-                const values: Record<string, unknown>[] = []
-                for (const record of storeData.records.values()) {
-                  const key = record[storeData.keyPath]
-                  if (isInRange(key, range))
-                    values.push(structuredClone(record))
+                const entries = [...storeData.records.values()]
+                  .filter(entry => isInRange(entry.key, range))
+                  .sort((a, b) => compareKeys(a.key, b.key))
+                return entries.map(entry => structuredClone(entry.value))
+              }),
+              getAllKeys: (range?: FakeRange) => track(() => {
+                const keys = [...storeData.records.values()]
+                  .filter(entry => isInRange(entry.key, range))
+                  .sort((a, b) => compareKeys(a.key, b.key))
+                  .map(entry => structuredClone(entry.key))
+                return keys
+              }),
+              count: (range?: FakeRange) => track(() => {
+                if (!range)
+                  return storeData.records.size
+                let count = 0
+                for (const entry of storeData.records.values()) {
+                  if (isInRange(entry.key, range))
+                    count += 1
                 }
-                return values
+                return count
               }),
               put: (value: Record<string, unknown>) => track(() => {
-                const key = String(value[storeData.keyPath])
-                storeData.records.set(key, structuredClone(value))
+                const key = extractKey(value, storeData.keyPath)
+                storeData.records.set(serializeKey(key), { key, value: structuredClone(value) })
                 return key
               }),
               delete: (key: unknown) => track(() => {
-                storeData.records.delete(String(key))
+                storeData.records.delete(serializeKey(key))
               }),
               clear: () => track(() => {
                 storeData.records.clear()
               }),
               index: (idxName: string) => {
-                const idx = storeData.indexes.get(idxName)
-                if (!idx)
+                const idxDef = storeData.indexes.get(idxName)
+                if (!idxDef)
                   throw new Error(`Unknown fake index "${idxName}".`)
                 return {
+                  indexDef: idxDef,
                   getAll: (range?: FakeRange) => track(() => {
-                    const values: Record<string, unknown>[] = []
-                    for (const record of storeData.records.values()) {
-                      const val = record[idx.keyPath]
-                      if (val !== undefined && isInRange(val, range))
-                        values.push(structuredClone(record))
-                    }
-                    return values
+                    return sortedIndexEntries(idxDef)
+                      .filter(item => isInRange(item.indexKey, range))
+                      .map(item => structuredClone(item.value))
                   }),
+                  getAllKeys: (range?: FakeRange) => track(() => {
+                    return sortedIndexEntries(idxDef)
+                      .filter(item => isInRange(item.indexKey, range))
+                      .map(item => structuredClone(item.pk))
+                  }),
+                  count: (range?: FakeRange) => track(() => {
+                    return sortedIndexEntries(idxDef)
+                      .filter(item => isInRange(item.indexKey, range))
+                      .length
+                  }),
+                  openCursor: (range?: FakeRange, direction?: IDBCursorDirection) =>
+                    makeCursorRequest(sortedIndexEntries(idxDef), range, direction, true),
+                  openKeyCursor: (range?: FakeRange, direction?: IDBCursorDirection) =>
+                    makeCursorRequest(sortedIndexEntries(idxDef), range, direction, false),
                 }
               },
             }
+            return storeHandle
           },
         }
         return tx as unknown as IDBTransaction
@@ -220,23 +369,72 @@ function createFakeIdbEnv(options?: { deferOpen?: boolean }) {
   }
 
   const factory = {
-    open: (dbName: string) => {
+    open: (dbName: string, version = 1) => {
       stats.openCount += 1
       const req = {
         result: undefined as unknown as IDBDatabase,
         error: null as DOMException | null,
+        transaction: null as IDBTransaction | null,
         onupgradeneeded: null as ((ev: IDBVersionChangeEvent) => void) | null,
         onsuccess: null as ((ev: Event) => void) | null,
         onerror: null as ((ev: Event) => void) | null,
       }
       const finishOpen = () => {
-        const isNew = !databases.has(dbName)
-        if (isNew)
-          databases.set(dbName, { stores: new Map() })
-        const handle = createDbHandle(dbName, databases.get(dbName)!)
+        let dbData = databases.get(dbName)
+        let needsUpgrade = false
+        let oldVersion = 0
+        if (!dbData) {
+          dbData = { version, stores: new Map() }
+          databases.set(dbName, dbData)
+          needsUpgrade = true
+        }
+        else if (version > dbData.version) {
+          oldVersion = dbData.version
+          dbData.version = version
+          needsUpgrade = true
+        }
+        const handle = createDbHandle(dbName, dbData)
         req.result = handle
-        if (isNew)
-          req.onupgradeneeded?.({ target: req } as unknown as IDBVersionChangeEvent)
+        if (needsUpgrade) {
+          const upgradeTx = {
+            objectStore: (storeName: string) => {
+              const storeData = dbData!.stores.get(storeName)
+              if (!storeData)
+                throw new Error(`Unknown fake store "${storeName}" during upgrade.`)
+              return {
+                indexNames: { contains: (idxName: string) => storeData.indexes.has(idxName) },
+                createIndex: (idxName: string, idxKeyPath: string | string[], idxOptions?: { unique?: boolean }) => {
+                  storeData.indexes.set(idxName, {
+                    keyPath: idxKeyPath,
+                    unique: Boolean(idxOptions?.unique),
+                  })
+                },
+                /** 升级事务内模拟可批量读取/回写；onsuccess 赋值即同步触发，等价于真实 IDB 在事务完成前执行请求 */
+                getAll: () => {
+                  const rows = [...storeData.records.values()]
+                    .sort((a, b) => compareKeys(a.key, b.key))
+                    .map(entry => structuredClone(entry.value))
+                  const req: Record<string, unknown> = { result: rows, error: null, onerror: null }
+                  Object.defineProperty(req, 'onsuccess', {
+                    configurable: true,
+                    get: () => null,
+                    set(handler: (ev: Event) => void) {
+                      handler({ target: req } as unknown as Event)
+                    },
+                  })
+                  return req
+                },
+                put: (value: Record<string, unknown>) => {
+                  const key = extractKey(value, storeData.keyPath)
+                  storeData.records.set(serializeKey(key), { key, value: structuredClone(value) })
+                  return key
+                },
+              }
+            },
+          } as unknown as IDBTransaction
+          req.transaction = upgradeTx
+          req.onupgradeneeded?.({ target: req, oldVersion, newVersion: version } as unknown as IDBVersionChangeEvent)
+        }
         req.onsuccess?.({ target: req } as unknown as Event)
       }
       if (options?.deferOpen)
@@ -247,11 +445,42 @@ function createFakeIdbEnv(options?: { deferOpen?: boolean }) {
     },
   } as unknown as NonNullable<IdbMediaLibraryStoreOptions['idbFactory']>
 
+  function seedDatabase(
+    dbName: string,
+    version: number,
+    stores: Record<string, {
+      keyPath: string | string[]
+      indexes?: Record<string, string | string[]>
+      records: Array<Record<string, unknown>>
+    }>,
+  ) {
+    const storeMap = new Map<string, {
+      keyPath: string | string[]
+      records: Map<string, { key: unknown, value: Record<string, unknown> }>
+      indexes: Map<string, { keyPath: string | string[], unique: boolean }>
+    }>()
+    for (const [storeName, def] of Object.entries(stores)) {
+      const records = new Map<string, { key: unknown, value: Record<string, unknown> }>()
+      for (const record of def.records) {
+        const key = extractKey(record, def.keyPath)
+        records.set(serializeKey(key), { key, value: structuredClone(record) })
+      }
+      const indexes = new Map<string, { keyPath: string | string[], unique: boolean }>()
+      for (const [indexName, keyPath] of Object.entries(def.indexes ?? {}))
+        indexes.set(indexName, { keyPath, unique: false })
+      storeMap.set(storeName, { keyPath: def.keyPath, records, indexes })
+    }
+    databases.set(dbName, { version, stores: storeMap })
+  }
+
   return {
     factory,
     keyRange,
     stats,
+    seedDatabase,
     getStoreNames: (dbName: string) => [...(databases.get(dbName)?.stores.keys() ?? [])].sort(),
+    getIndexNames: (dbName: string, storeName: string) =>
+      [...(databases.get(dbName)?.stores.get(storeName)?.indexes.keys() ?? [])].sort(),
   }
 }
 
@@ -504,6 +733,177 @@ function defineStoreContractSuite(
 
         const recent = await store.getRecentMatched(3)
         expect(recent.map(item => item.title)).toEqual(['四十集新剧', '旧电影乙', '旧电影甲'])
+        const sourceRecent = await store.getRecentMatched(3, src)
+        expect(sourceRecent.map(item => item.title)).toEqual(['四十集新剧', '旧电影乙', '旧电影甲'])
+      }
+      finally {
+        cleanup()
+      }
+    })
+
+    it('keeps scoped audit/recent pages, pending-retry discovery, batch overrides and fallback ordering consistent', async () => {
+      const { store, cleanup } = createStore()
+      try {
+        const srcA = createSourceId('local', 'scope-a')
+        const srcB = createSourceId('local', 'scope-b')
+        const recOld = makeRecord('tmdb:movie:11', '旧片')
+        const recNew = makeRecord('tmdb:movie:12', '新片')
+        const recNoTime = { ...makeRecord('tmdb:movie:13', '缺时间片'), scrapedAtMs: 7_777 }
+        const recOther = makeRecord('tmdb:movie:14', '他源片')
+
+        const bOld = makeBinding(srcA, 'a1', 'Old.2020.mkv', {
+          status: 'matched',
+          mediaKey: recOld.mediaKey,
+          scrapedAtMs: 1_000,
+          updatedAtMs: 1_000,
+        })
+        const bNew = makeBinding(srcA, 'a2', 'New.2021.mkv', {
+          status: 'matched',
+          mediaKey: recNew.mediaKey,
+          scrapedAtMs: 3_000,
+          updatedAtMs: 3_000,
+        })
+        /** 旧绑定缺 scrapedAtMs：排序需回退 updatedAtMs，且不能因二级索引缺项被漏掉 */
+        const bNoTime = makeBinding(srcA, 'a3', 'NoTime.2022.mkv', {
+          status: 'matched',
+          mediaKey: recNoTime.mediaKey,
+          updatedAtMs: 9_000,
+        })
+        const bFailedRetryable = makeBinding(srcA, 'a4', 'Retry.2023.mkv', {
+          status: 'failed',
+          retryCount: 1,
+          retryNotBeforeMs: 5_000,
+          scrapedAtMs: 2_000,
+          updatedAtMs: 2_000,
+        })
+        const bFailedPendingRetry = makeBinding(srcA, 'a5', 'Pending.2023.mkv', {
+          status: 'failed',
+          pendingRetry: true,
+          scrapedAtMs: 2_500,
+          updatedAtMs: 2_500,
+        })
+        const bPlainPending = makeBinding(srcA, 'a6', 'Queued.2024.mkv', {
+          status: 'pending',
+          scrapedAtMs: 4_000,
+          updatedAtMs: 4_000,
+        })
+        const bFailedPlain = makeBinding(srcA, 'a7', 'Dead.2024.mkv', {
+          status: 'failed',
+          updatedAtMs: 4_000,
+        })
+        const bMissing = makeBinding(srcA, 'a8', 'Missing.2024.mkv', {
+          presence: 'missing',
+          status: 'failed',
+          retryNotBeforeMs: 1_000,
+        })
+        const bOther = makeBinding(srcB, 'b1', 'Other.2024.mkv', {
+          status: 'matched',
+          mediaKey: recOther.mediaKey,
+          scrapedAtMs: 8_000,
+          updatedAtMs: 8_000,
+        })
+
+        await store.commitMatch(recOld, [bOld])
+        await store.commitMatch(recNew, [bNew])
+        await store.commitMatch(recNoTime, [bNoTime])
+        await store.commitMatch(recOther, [bOther])
+        await store.upsertBindings([bFailedRetryable, bFailedPendingRetry, bPlainPending, bFailedPlain, bMissing])
+        await store.upsertOverride(bOld.fileUid, srcA, {
+          mode: 'ignored',
+          lockedAtMs: 1_500,
+        })
+
+        const pending = await store.listPendingBindings()
+        expect(pending.map(binding => binding.fileUid).sort()).toEqual([
+          bFailedPendingRetry.fileUid,
+          bFailedRetryable.fileUid,
+          bPlainPending.fileUid,
+        ].sort())
+        expect((await store.listFailedBindingUids?.() ?? []).sort()).toEqual([
+          bFailedPendingRetry.fileUid,
+          bFailedPlain.fileUid,
+          bFailedRetryable.fileUid,
+        ].sort())
+
+        const overrides = await store.getOverrides?.([bOld.fileUid, bNew.fileUid])
+        expect(overrides?.get(bOld.fileUid)).toMatchObject({ mode: 'ignored', lockedAtMs: 1_500 })
+        expect(overrides?.has(bNew.fileUid)).toBe(false)
+
+        const counts = await store.getCounts(srcA)
+        expect(counts).toMatchObject({
+          totalFiles: 8,
+          presentFiles: 7,
+          matched: 3,
+          failed: 3,
+          pending: 1,
+          pendingRetry: 1,
+        })
+
+        const matchedPage = await store.queryAudit({
+          sourceId: srcA,
+          presence: 'present',
+          status: 'matched',
+          offset: 0,
+          limit: 2,
+        })
+        expect(matchedPage.total).toBe(3)
+        expect(matchedPage.rows.map(row => row.fileUid)).toEqual([bNew.fileUid, bOld.fileUid])
+
+        const matchedTail = await store.queryAudit({
+          sourceId: srcA,
+          presence: 'present',
+          status: 'matched',
+          offset: 2,
+          limit: 2,
+        })
+        expect(matchedTail.rows.map(row => row.fileUid)).toEqual([bNoTime.fileUid])
+        expect(matchedTail.rows[0]?.overrideMode).toBeUndefined()
+
+        const oldOverride = await store.queryAudit({
+          sourceId: srcA,
+          presence: 'present',
+          status: 'matched',
+          offset: 1,
+          limit: 1,
+        })
+        expect(oldOverride.rows[0]?.overrideMode).toBe('ignored')
+
+        const failedPage = await store.queryAudit({
+          sourceId: srcA,
+          presence: 'present',
+          status: 'failed',
+          offset: 0,
+          limit: 10,
+        })
+        expect(failedPage.total).toBe(3)
+        expect(failedPage.rows.map(row => row.fileUid)).toEqual([
+          bFailedPendingRetry.fileUid,
+          bFailedRetryable.fileUid,
+          bFailedPlain.fileUid,
+        ])
+
+        const allPresent = await store.queryAudit({
+          sourceId: srcA,
+          presence: 'present',
+          offset: 0,
+          limit: 10,
+        })
+        expect(allPresent.total).toBe(7)
+        expect(allPresent.rows.map(row => row.fileUid)).toEqual([
+          bPlainPending.fileUid,
+          bNew.fileUid,
+          bFailedPendingRetry.fileUid,
+          bFailedRetryable.fileUid,
+          bOld.fileUid,
+          bFailedPlain.fileUid,
+          bNoTime.fileUid,
+        ])
+
+        const recentScoped = await store.getRecentMatched(2, srcA)
+        expect(recentScoped.map(item => item.title)).toEqual(['缺时间片', '新片'])
+        expect(recentScoped[0]?.scrapedAtMs).toBe(7_777)
+        const recentOther = await store.getRecentMatched(5, srcB)
+        expect(recentOther.map(item => item.title)).toEqual(['他源片'])
       }
       finally {
         cleanup()
@@ -583,5 +983,87 @@ describe('idbMediaLibraryStore specific invariants', () => {
 
     await expect(pendingRead).rejects.toThrow(/closed before IndexedDB finished opening/)
     expect(env.stats.closeCount).toBe(1)
+  })
+
+  it('upgrades existing v2 IndexedDB rows: migrates pendingRetry index field and serves indexed queries', async () => {
+    const env = createFakeIdbEnv()
+    const src = createSourceId('local', 'upgrade')
+    const rec = makeRecord('tmdb:movie:77', '升级影片')
+    const bRetry = makeBinding(src, 'u1', 'Upgrade.Retry.2024.mkv', {
+      status: 'failed',
+      pendingRetry: true,
+      updatedAtMs: 3_000,
+    })
+    const bFailedRetry = makeBinding(src, 'u2', 'Upgrade.Failed.2024.mkv', {
+      status: 'failed',
+      retryCount: 1,
+      retryNotBeforeMs: 5_000,
+      scrapedAtMs: 2_000,
+      updatedAtMs: 2_000,
+    })
+    const bMatched = makeBinding(src, 'u3', 'Upgrade.Matched.2024.mkv', {
+      status: 'matched',
+      mediaKey: rec.mediaKey,
+      scrapedAtMs: 4_000,
+      updatedAtMs: 4_000,
+    })
+    env.seedDatabase('upgrade_test', 2, {
+      bindings: {
+        keyPath: 'fileUid',
+        indexes: {
+          sourceId: 'sourceId',
+          mediaKey: 'mediaKey',
+          status: 'status',
+          presence: 'presence',
+        },
+        records: [bRetry, bFailedRetry, bMatched] as unknown as Array<Record<string, unknown>>,
+      },
+      records: {
+        keyPath: 'mediaKey',
+        records: [rec] as unknown as Array<Record<string, unknown>>,
+      },
+      manual_overrides: {
+        keyPath: 'fileUid',
+        records: [],
+      },
+      cursors: { keyPath: 'sourceId', records: [] },
+      settings: { keyPath: 'key', records: [] },
+    })
+
+    const store = createIdbMediaLibraryStore({
+      dbName: 'upgrade_test',
+      idbFactory: env.factory,
+      keyRange: env.keyRange,
+    })
+    try {
+      const counts = await store.getCounts(src)
+      expect(counts).toMatchObject({
+        totalFiles: 3,
+        presentFiles: 3,
+        matched: 1,
+        failed: 2,
+        pending: 0,
+        pendingRetry: 1,
+      })
+      expect((await store.listPendingBindings()).map(binding => binding.fileUid).sort()).toEqual([
+        bFailedRetry.fileUid,
+        bRetry.fileUid,
+      ].sort())
+      expect(await store.getBinding(bRetry.fileUid)).toEqual(bRetry)
+      expect((await store.getRecentMatched(3, src)).map(item => item.title)).toEqual(['升级影片'])
+      const audit = await store.queryAudit({
+        sourceId: src,
+        presence: 'present',
+        status: 'matched',
+        offset: 0,
+        limit: 10,
+      })
+      expect(audit.total).toBe(1)
+      expect(audit.rows[0]?.fileUid).toBe(bMatched.fileUid)
+      expect(await store.getBinding(bMatched.fileUid)).toEqual(bMatched)
+    }
+    finally {
+      store.close()
+    }
   })
 })

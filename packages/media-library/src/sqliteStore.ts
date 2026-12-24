@@ -206,6 +206,8 @@ export class SqliteMediaLibraryStore implements MediaLibraryStore {
   private readonly stmtListBindingsByMediaKey: SqliteStatementLike
   private readonly stmtListAllBindings: SqliteStatementLike
   private readonly stmtListPendingBindings: SqliteStatementLike
+  private readonly stmtListFailedBindingUids: SqliteStatementLike
+  private readonly stmtListBindingSourceIds: SqliteStatementLike
   private readonly stmtCountsAll: SqliteStatementLike
   private readonly stmtCountsBySource: SqliteStatementLike
 
@@ -220,6 +222,7 @@ export class SqliteMediaLibraryStore implements MediaLibraryStore {
   private readonly stmtUpsertRecord: SqliteStatementLike
   private readonly stmtDeleteRecord: SqliteStatementLike
   private readonly stmtListAllRecords: SqliteStatementLike
+  private readonly stmtListRecordsByDedupePrefix: SqliteStatementLike
   private readonly stmtListRecordsForGc: SqliteStatementLike
 
   private readonly stmtListExpiredMissingUids: SqliteStatementLike
@@ -295,6 +298,12 @@ export class SqliteMediaLibraryStore implements MediaLibraryStore {
           OR (status = 'failed' AND retry_not_before_ms IS NOT NULL)
         )
     `)
+    this.stmtListFailedBindingUids = this.db.prepare(
+      'SELECT file_uid FROM bindings WHERE presence = \'present\' AND status = \'failed\' ORDER BY file_uid ASC',
+    )
+    this.stmtListBindingSourceIds = this.db.prepare(
+      'SELECT DISTINCT source_id FROM bindings ORDER BY source_id ASC',
+    )
 
     const countsSelect = `
       SELECT
@@ -348,6 +357,9 @@ export class SqliteMediaLibraryStore implements MediaLibraryStore {
     `)
     this.stmtDeleteRecord = this.db.prepare('DELETE FROM records WHERE media_key = ?')
     this.stmtListAllRecords = this.db.prepare('SELECT data_json FROM records')
+    this.stmtListRecordsByDedupePrefix = this.db.prepare(
+      'SELECT data_json FROM records WHERE dedupe_query_key >= ? AND dedupe_query_key < ?',
+    )
     this.stmtListRecordsForGc = this.db.prepare('SELECT media_key, unreferenced_since_ms, data_json FROM records')
 
     this.stmtListExpiredMissingUids = this.db.prepare(`
@@ -438,6 +450,11 @@ export class SqliteMediaLibraryStore implements MediaLibraryStore {
     return rows.map(row => parseBinding(row.data_json))
   }
 
+  async listFailedBindingUids(): Promise<FileUid[]> {
+    const rows = this.stmtListFailedBindingUids.all() as SqliteUidRow[]
+    return rows.map(row => row.file_uid as FileUid)
+  }
+
   async listPendingBindings(): Promise<MediaBinding[]> {
     const rows = this.stmtListPendingBindings.all() as SqliteJsonRow[]
     return rows.map(row => parseBinding(row.data_json))
@@ -446,6 +463,21 @@ export class SqliteMediaLibraryStore implements MediaLibraryStore {
   async getOverride(fileUid: FileUid): Promise<ManualOverride | undefined> {
     const row = this.stmtGetOverride.get(fileUid) as SqliteJsonRow | undefined
     return row ? parseOverride(row.data_json) : undefined
+  }
+
+  async getOverrides(fileUids: readonly FileUid[]): Promise<Map<FileUid, ManualOverride>> {
+    const result = new Map<FileUid, ManualOverride>()
+    for (const uid of fileUids) {
+      const row = this.stmtGetOverride.get(uid) as SqliteJsonRow | undefined
+      if (row)
+        result.set(uid, parseOverride(row.data_json))
+    }
+    return result
+  }
+
+  async listBindingSourceIds(): Promise<SourceId[]> {
+    const rows = this.stmtListBindingSourceIds.all() as Array<{ source_id: string }>
+    return rows.map(row => row.source_id as SourceId)
   }
 
   async listOverridesBySource(sourceId: SourceId): Promise<ManualOverrideRow[]> {
@@ -523,6 +555,13 @@ export class SqliteMediaLibraryStore implements MediaLibraryStore {
 
   async listAllRecords(): Promise<MediaRecordRow[]> {
     const rows = this.stmtListAllRecords.all() as SqliteJsonRow[]
+    return rows.map(row => parseRecord(row.data_json))
+  }
+
+  async listRecordsByDedupeKeyPrefix(prefix: string): Promise<MediaRecordRow[]> {
+    if (!prefix)
+      return []
+    const rows = this.stmtListRecordsByDedupePrefix.all(prefix, `${prefix}\uFFFF`) as SqliteJsonRow[]
     return rows.map(row => parseRecord(row.data_json))
   }
 

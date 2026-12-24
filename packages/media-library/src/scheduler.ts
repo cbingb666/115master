@@ -145,20 +145,25 @@ export async function findMatchingSidecarNfo(
   indexReader: FileIndexReader,
   target: Pick<MediaBinding, 'fileUid' | 'sourceId'> & { fileName: string, parentNativeId: string | null },
 ): Promise<IndexedEntry | undefined> {
-  const siblings = await indexReader.listSiblings(
+  const nfos = await indexReader.listSiblings(
     { sourceId: target.sourceId, parentNativeId: target.parentNativeId },
-    ['video', 'nfo'],
+    ['nfo'],
   )
-  const nfos = siblings.filter(item => item.kind === 'nfo')
   if (!nfos.length)
     return undefined
   const targetStem = fileStem(target.fileName)
   const exact = nfos.find(item => fileStem(item.name) === targetStem)
   if (exact)
     return exact
-  const videos = siblings.filter(item => item.kind === 'video')
+  const movieNfo = nfos.find(item => item.name.toLowerCase() === 'movie.nfo')
+  if (!movieNfo)
+    return undefined
+  const videos = await indexReader.listSiblings(
+    { sourceId: target.sourceId, parentNativeId: target.parentNativeId },
+    ['video'],
+  )
   if (videos.length === 1 && videos[0]?.uid === target.fileUid)
-    return nfos.find(item => item.name.toLowerCase() === 'movie.nfo')
+    return movieNfo
   return undefined
 }
 
@@ -286,6 +291,36 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     promise: Promise<readonly string[] | undefined>
   }>()
   const failedWaitKeyByUid = new Map<FileUid, string>()
+  const failedUidsByBucket = new Map<string, Set<FileUid>>()
+
+  function addFailedWait(uid: FileUid, key: string): void {
+    failedWaitKeyByUid.set(uid, key)
+    const bucket = dedupeCompatibilityBucket(key)
+    if (!bucket)
+      return
+    let set = failedUidsByBucket.get(bucket)
+    if (!set) {
+      set = new Set<FileUid>()
+      failedUidsByBucket.set(bucket, set)
+    }
+    set.add(uid)
+  }
+
+  function removeFailedWait(uid: FileUid): void {
+    const key = failedWaitKeyByUid.get(uid)
+    if (key === undefined)
+      return
+    failedWaitKeyByUid.delete(uid)
+    const bucket = dedupeCompatibilityBucket(key)
+    if (!bucket)
+      return
+    const set = failedUidsByBucket.get(bucket)
+    if (!set)
+      return
+    set.delete(uid)
+    if (set.size === 0)
+      failedUidsByBucket.delete(bucket)
+  }
 
   function recordCompatibleWithIdentity(
     record: MediaRecordRow,
@@ -308,6 +343,41 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         return true
     }
     return false
+  }
+
+  /** 将带年份键折叠成同片名的兼容桶，用于愈合等待队列按桶检索，避免每次命中全量扫描 failedWait。 */
+  function dedupeCompatibilityBucket(key: string | undefined): string | undefined {
+    if (!key)
+      return undefined
+    if (!key.startsWith('movie:') && !key.startsWith('tv:') && !key.startsWith('anime:'))
+      return key
+    let rest = key
+    let seasonSuffix = ''
+    const seasonMatch = /:s\d+$/.exec(rest)
+    if (seasonMatch) {
+      seasonSuffix = seasonMatch[0]
+      rest = rest.slice(0, -seasonSuffix.length)
+    }
+    const lastColon = rest.lastIndexOf(':')
+    if (lastColon >= 0) {
+      const yearPart = rest.slice(lastColon + 1)
+      if (yearPart === '' || /^\d{4}$/.test(yearPart))
+        rest = rest.slice(0, lastColon)
+    }
+    return `${rest}${seasonSuffix}`
+  }
+
+  function buildDedupeLookupPrefix(identity: MediaIdentity['parsed']): string | undefined {
+    if (identity.year !== undefined)
+      return undefined
+    if (identity.explicitIds?.douban || identity.explicitIds?.imdb || identity.explicitIds?.tmdb)
+      return undefined
+    if (identity.category === 'jav_code')
+      return undefined
+    const key = buildDedupeQueryKey({ ...identity, year: undefined })
+    if (!key || key.startsWith('id:') || key.startsWith('jav:'))
+      return undefined
+    return key.replace(/:s\d+$/, '')
   }
 
   function resolveParentDirNamesShared(
@@ -418,43 +488,6 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     return map
   }
 
-  function isDedupeKeyActive(dedupeKey: string): boolean {
-    for (const task of activeBgTasks.values()) {
-      if (task.dedupeKey === dedupeKey)
-        return true
-    }
-    return false
-  }
-
-  function getActiveCategoryCount(category: ScrapableMediaCategory): number {
-    let count = 0
-    for (const task of activeBgTasks.values()) {
-      const taskCategory = task.category ?? categoryByUid.get(task.item.fileUid)
-      if (taskCategory === category)
-        count += 1
-    }
-    return count
-  }
-
-  /**
-   * 分类后台准入上限：
-   * - 主源声明了 queueOverflow（如 Douban）时不限制，让引擎把排队较久的键导向后续可用源；
-   * - 否则限制为「主源后台并发上限」，避免同分类任务在慢节拍源上堆积成队列超时，同时保持源级并发语义
-   *   （例如 JavDB 单并发时，仅 1 个同分类任务处于执行/排队中，其余留在调度队列）。
-   */
-  function getCategoryActiveCap(category: ScrapableMediaCategory, policy: ScrapePolicy): number | undefined {
-    const enabledSet = new Set<MovieSourceId>(policy.enabledSources)
-    const effectiveSources = getEffectiveCategorySources(category, policy.categoryOrders, enabledSet)
-    const primarySource = effectiveSources[0]
-    if (!primarySource)
-      return undefined
-    const flowPolicy = getMemberFlowPolicy(primarySource)
-    if (flowPolicy.queueOverflow)
-      return undefined
-    const reserve = flowPolicy.concurrency.foregroundReserve ?? 0
-    return Math.max(1, flowPolicy.concurrency.max - reserve)
-  }
-
   function resolveCategorySchedulingState(
     category: ScrapableMediaCategory,
     policy: ScrapePolicy,
@@ -514,15 +547,49 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     cooldown?: { category: ScrapableMediaCategory, until: number, sourceId?: MovieSourceId }
   } {
     const now = clock.now()
+    const enabledSet = new Set<MovieSourceId>(policy.enabledSources)
     const queueDedupeCounts = new Map<string, number>()
     for (const queued of bgQueue.values()) {
       const queuedKey = dedupeKeyByUid.get(queued.fileUid)
       if (queuedKey)
         queueDedupeCounts.set(queuedKey, (queueDedupeCounts.get(queuedKey) ?? 0) + 1)
     }
+    const activeDedupeKeys = new Set<string>()
+    const activeCategoryCounts = new Map<ScrapableMediaCategory, number>()
     for (const task of activeBgTasks.values()) {
-      if (task.dedupeKey)
+      if (task.dedupeKey) {
+        activeDedupeKeys.add(task.dedupeKey)
         queueDedupeCounts.set(task.dedupeKey, (queueDedupeCounts.get(task.dedupeKey) ?? 0) + 1)
+      }
+      const taskCategory = task.category ?? categoryByUid.get(task.item.fileUid)
+      if (taskCategory && isScrapableCategory(taskCategory))
+        activeCategoryCounts.set(taskCategory, (activeCategoryCounts.get(taskCategory) ?? 0) + 1)
+    }
+    const categoryCaps = new Map<ScrapableMediaCategory, number | undefined>()
+    const categoryStates = new Map<ScrapableMediaCategory, ReturnType<typeof resolveCategorySchedulingState>>()
+    const categoryCapFor = (category: ScrapableMediaCategory): number | undefined => {
+      if (categoryCaps.has(category))
+        return categoryCaps.get(category)
+      const effectiveSources = getEffectiveCategorySources(category, policy.categoryOrders, enabledSet)
+      const primarySource = effectiveSources[0]
+      let cap: number | undefined
+      if (primarySource) {
+        const flowPolicy = getMemberFlowPolicy(primarySource)
+        if (!flowPolicy.queueOverflow) {
+          const reserve = flowPolicy.concurrency.foregroundReserve ?? 0
+          cap = Math.max(1, flowPolicy.concurrency.max - reserve)
+        }
+      }
+      categoryCaps.set(category, cap)
+      return cap
+    }
+    const categoryStateFor = (category: ScrapableMediaCategory): ReturnType<typeof resolveCategorySchedulingState> => {
+      const cached = categoryStates.get(category)
+      if (cached)
+        return cached
+      const state = resolveCategorySchedulingState(category, policy, healthMap, now)
+      categoryStates.set(category, state)
+      return state
     }
     let best: { item: BackgroundQueueItem, category?: ScrapableMediaCategory, primarySource?: MovieSourceId } | undefined
     let earliestFuture = Number.POSITIVE_INFINITY
@@ -532,7 +599,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       if (activeBgTasks.has(item.fileUid))
         continue
       const itemDedupeKey = dedupeKeyByUid.get(item.fileUid)
-      if (itemDedupeKey && isDedupeKeyActive(itemDedupeKey))
+      if (itemDedupeKey && activeDedupeKeys.has(itemDedupeKey))
         continue
       if (item.notBeforeMs !== undefined && item.notBeforeMs > now) {
         if (item.notBeforeMs < earliestFuture)
@@ -544,10 +611,10 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       const category = rawCategory && isScrapableCategory(rawCategory) ? rawCategory : undefined
       let primarySource: MovieSourceId | undefined
       if (category) {
-        const activeCap = getCategoryActiveCap(category, policy)
-        if (activeCap !== undefined && getActiveCategoryCount(category) >= activeCap)
+        const activeCap = categoryCapFor(category)
+        if (activeCap !== undefined && (activeCategoryCounts.get(category) ?? 0) >= activeCap)
           continue
-        const state = resolveCategorySchedulingState(category, policy, healthMap, now)
+        const state = categoryStateFor(category)
         if (state.status === 'cooldown') {
           if (state.until < earliestFuture)
             earliestFuture = state.until
@@ -646,18 +713,37 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
   async function healWaitingBindingsForRecord(record: MediaRecordRow, excludeUid?: FileUid): Promise<void> {
     if (!record.dedupeQueryKey || failedWaitKeyByUid.size === 0)
       return
-    const entries = [...failedWaitKeyByUid.keys()]
-    for (const uid of entries) {
-      if (uid === excludeUid)
-        continue
-      const current = await store.getBinding(uid)
+    const bucket = dedupeCompatibilityBucket(record.dedupeQueryKey)
+    if (!bucket)
+      return
+    const bucketUids = failedUidsByBucket.get(bucket)
+    if (!bucketUids || bucketUids.size === 0)
+      return
+    const candidateUids = [...bucketUids].filter(uid => uid !== excludeUid)
+    if (!candidateUids.length)
+      return
+    const loaded = await store.getBindings(candidateUids)
+    const loadedByUid = new Map(loaded.map(binding => [binding.fileUid, binding]))
+    let overrides: Map<FileUid, ManualOverride | undefined>
+    if (store.getOverrides) {
+      overrides = await store.getOverrides(candidateUids)
+    }
+    else {
+      const fallback = new Map<FileUid, ManualOverride | undefined>()
+      const values = await Promise.all(candidateUids.map(uid => store.getOverride(uid)))
+      candidateUids.forEach((uid, index) => fallback.set(uid, values[index]))
+      overrides = fallback
+    }
+    let healed = 0
+    for (const uid of candidateUids) {
+      const current = loadedByUid.get(uid)
       if (!current || current.presence !== 'present')
         continue
       if (current.status === 'matched' || current.status === 'unmatched')
         continue
       if (!recordCompatibleWithIdentity(record, current.parsedIdentity))
         continue
-      const override = await store.getOverride(uid)
+      const override = overrides.get(uid)
       if (override?.mode === 'pinned_media' || override?.mode === 'ignored' || override?.mode === 'custom_query')
         continue
       const now = clock.now()
@@ -670,13 +756,16 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         false,
         undefined,
         false,
+        true,
       )
       if (!settled.stale) {
-        failedWaitKeyByUid.delete(uid)
+        removeFailedWait(uid)
         bgQueue.delete(uid)
-        onProgressChanged?.()
+        healed += 1
       }
     }
+    if (healed > 0)
+      onProgressChanged?.()
   }
 
   async function settleBindingWithRecord(
@@ -688,6 +777,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     commitRecord: boolean,
     initialOverrideLockedAtMs?: number,
     healSiblings = true,
+    suppressProgress = false,
   ): Promise<{ binding: MediaBinding, stale: boolean, override?: ManualOverride }> {
     const guard = await resolveWritableBinding(binding, initialOverrideLockedAtMs)
     if (guard.stale)
@@ -729,9 +819,10 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       await store.commitMatch(record, [updated])
     else
       await store.upsertBindings([updated])
-    failedWaitKeyByUid.delete(updated.fileUid)
+    removeFailedWait(updated.fileUid)
     onRecordUpdated?.({ fileUid: updated.fileUid, mediaKey: record.mediaKey })
-    onProgressChanged?.()
+    if (!suppressProgress)
+      onProgressChanged?.()
     if (healSiblings)
       await healWaitingBindingsForRecord(record, updated.fileUid)
     return { binding: updated, stale: false, override: guard.override }
@@ -821,7 +912,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     await store.upsertBindings([updated])
     if (resolvedDedupeKey) {
       dedupeKeyByUid.set(updated.fileUid, resolvedDedupeKey)
-      failedWaitKeyByUid.set(updated.fileUid, resolvedDedupeKey)
+      addFailedWait(updated.fileUid, resolvedDedupeKey)
     }
     onRecordUpdated?.({ fileUid: updated.fileUid })
     onProgressChanged?.()
@@ -876,7 +967,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     await store.upsertBindings([updated])
     if (resolvedDedupeKey) {
       dedupeKeyByUid.set(updated.fileUid, resolvedDedupeKey)
-      failedWaitKeyByUid.set(updated.fileUid, resolvedDedupeKey)
+      addFailedWait(updated.fileUid, resolvedDedupeKey)
     }
     onRecordUpdated?.({ fileUid: updated.fileUid })
     onProgressChanged?.()
@@ -906,26 +997,79 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       return
 
     const policyVersion = getPolicy().version
-    await Promise.all(targets.map(async (uid) => {
-      if (disposed)
-        return
-      const current = await store.getBinding(uid)
+    const loaded = await store.getBindings(targets)
+    if (disposed || !loaded.length)
+      return
+    const loadedByUid = new Map(loaded.map(binding => [binding.fileUid, binding]))
+    let overrides: Map<FileUid, ManualOverride>
+    if (store.getOverrides) {
+      overrides = await store.getOverrides(targets)
+    }
+    else {
+      const fallback = new Map<FileUid, ManualOverride>()
+      const values = await Promise.all(targets.map(uid => store.getOverride(uid)))
+      targets.forEach((uid, index) => {
+        const override = values[index]
+        if (override)
+          fallback.set(uid, override)
+      })
+      overrides = fallback
+    }
+    if (disposed)
+      return
+    const now = clock.now()
+    const updatedList: MediaBinding[] = []
+    const resolvedKeys = new Map<FileUid, string>()
+    for (const uid of targets) {
+      const current = loadedByUid.get(uid)
       if (!current || current.presence !== 'present')
-        return
+        continue
       if (current.parsedIdentity.category !== category)
-        return
+        continue
       if (current.status === 'matched' || current.status === 'unmatched')
-        return
+        continue
       if (
         current.status === 'failed'
         && !current.pendingRetry
         && current.retryNotBeforeMs === retryAtMs
         && current.failureReason === failureReason
       ) {
-        return
+        continue
       }
-      await settleBindingCooldown(current, failureReason, retryAtMs, undefined, policyVersion)
-    }))
+      /** resolveWritableBinding 对任意已存在的手工纠错都判 stale */
+      if (overrides.get(uid))
+        continue
+      const resolvedDedupeKey = current.dedupeQueryKey
+        ?? buildDedupeQueryKey(current.parsedIdentity)
+      const updated: MediaBinding = {
+        ...cloneBinding(current),
+        ...(resolvedDedupeKey ? { dedupeQueryKey: resolvedDedupeKey } : {}),
+        status: 'failed',
+        failureReason,
+        pendingRetry: false,
+        retryCount: current.retryCount ?? 0,
+        retryNotBeforeMs: retryAtMs,
+        scrapedAtMs: now,
+        updatedAtMs: now,
+        policyVersion,
+      }
+      delete updated.elapsedMs
+      updatedList.push(updated)
+      if (resolvedDedupeKey)
+        resolvedKeys.set(uid, resolvedDedupeKey)
+    }
+    if (!updatedList.length)
+      return
+    await store.upsertBindings(updatedList)
+    for (const updated of updatedList) {
+      const resolvedKey = resolvedKeys.get(updated.fileUid)
+      if (resolvedKey) {
+        dedupeKeyByUid.set(updated.fileUid, resolvedKey)
+        addFailedWait(updated.fileUid, resolvedKey)
+      }
+      onRecordUpdated?.({ fileUid: updated.fileUid })
+    }
+    onProgressChanged?.()
   }
 
   function awaitSharedRun(
@@ -1106,10 +1250,15 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
         }
       }
       if (!existingRecord && identity.parsed.year === undefined) {
-        /** 父目录首轮解析失败导致缺年份键时，按可补年份的同剧键回查已落盘记录 */
-        const records = await store.listAllRecords()
-        existingRecord = records.find(candidate => isValidRecordYear(candidate.year)
-          && recordCompatibleWithIdentity(candidate, identity.parsed))
+        /** 父目录首轮解析失败导致缺年份键时，按可补年份的同剧键回查已落盘记录（索引前缀范围，不扫全表） */
+        const prefix = buildDedupeLookupPrefix(identity.parsed)
+        if (prefix) {
+          const candidates = store.listRecordsByDedupeKeyPrefix
+            ? await store.listRecordsByDedupeKeyPrefix(prefix)
+            : await store.listAllRecords()
+          existingRecord = candidates.find(candidate => isValidRecordYear(candidate.year)
+            && recordCompatibleWithIdentity(candidate, identity.parsed))
+        }
       }
       if (existingRecord) {
         const settled = await settleBindingWithRecord(
@@ -1782,13 +1931,41 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
     if (disposed || !fileUids.length)
       return 0
     const now = clock.now()
+    const bindings = await store.getBindings(fileUids)
+    if (disposed || !bindings.length)
+      return 0
+    const bindingByUid = new Map(bindings.map(binding => [binding.fileUid, binding]))
+    const presentUids: FileUid[] = []
+    for (const fileUid of fileUids) {
+      const binding = bindingByUid.get(fileUid)
+      if (binding?.presence === 'present')
+        presentUids.push(fileUid)
+    }
+    if (!presentUids.length)
+      return 0
+    let overrides: Map<FileUid, ManualOverride>
+    if (store.getOverrides) {
+      overrides = await store.getOverrides(presentUids)
+    }
+    else {
+      const fallback = new Map<FileUid, ManualOverride>()
+      const values = await Promise.all(presentUids.map(uid => store.getOverride(uid)))
+      presentUids.forEach((uid, index) => {
+        const override = values[index]
+        if (override)
+          fallback.set(uid, override)
+      })
+      overrides = fallback
+    }
+    if (disposed)
+      return 0
     const toUpdate: MediaBinding[] = []
     const queued: FileUid[] = []
-    for (const fileUid of fileUids) {
-      const binding = await store.getBinding(fileUid)
+    for (const fileUid of presentUids) {
+      const binding = bindingByUid.get(fileUid)
       if (!binding || binding.presence !== 'present')
         continue
-      const override = await store.getOverride(fileUid)
+      const override = overrides.get(fileUid)
       if (override?.mode === 'ignored' || override?.mode === 'pinned_media')
         continue
       const retryDedupeKey = binding.dedupeQueryKey ?? buildDedupeQueryKey(binding.parsedIdentity)
@@ -1812,10 +1989,11 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
   }
 
   async function retryAllFailed(): Promise<number> {
-    const allBindings = await store.listAllBindings()
-    const failedUids = allBindings
-      .filter(binding => binding.presence === 'present' && binding.status === 'failed')
-      .map(binding => binding.fileUid)
+    const failedUids = store.listFailedBindingUids
+      ? await store.listFailedBindingUids()
+      : (await store.listAllBindings())
+          .filter(binding => binding.presence === 'present' && binding.status === 'failed')
+          .map(binding => binding.fileUid)
     return retryItems(failedUids, 2)
   }
 
@@ -1974,6 +2152,7 @@ export function createMediaScrapeScheduler(options: MediaScrapeSchedulerOptions)
       resolvedParentNamesByDir.clear()
       parentDirInFlight.clear()
       failedWaitKeyByUid.clear()
+      failedUidsByBucket.clear()
       abortAllActiveBg('Scheduler disposed')
     },
   }
