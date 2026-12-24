@@ -15,6 +15,7 @@ import {
   Drive115SourceError,
   encodeDrive115DeltaCursor,
 } from '../driveAdapter'
+import { clearFolderHierarchy, folderParentsFor, rememberFolderEdges } from '../folderHierarchy'
 
 const testCtx = vi.hoisted(() => {
   const fileIndexStores = new Map<string, FileIndexStore & { closeSpy: ReturnType<typeof vi.fn>, dbName: string }>()
@@ -1199,8 +1200,9 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
       await vi.waitFor(() => expect(testCtx.state.scrapeCalls).toBeGreaterThanOrEqual(1))
 
       const sourceId = store.getCurrentSourceId()!
+      /** 用不在后台扫描列表里的独立条目，避免与后台抓取同文件单飞合并而在门控释放前误判未发起前景抓取。 */
       const entry = filesItemToIndexedEntry(
-        testCtx.mockDriveFiles.get('1001')![0] as unknown as Share.Entity.FilesItem,
+        makeFileItem('299', '前景请求.2025.mkv', '100') as unknown as Share.Entity.FilesItem,
         sourceId,
       )
       const foregroundCallsBefore = testCtx.state.scrapeCalls
@@ -1235,6 +1237,73 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
       releaseScrape()
       testCtx.state.scrapeGate = undefined
     }
+  })
+
+  it('persists folder hierarchy during scan so nested local files resolve in current scope offline', async () => {
+    testCtx.mockDriveFiles.set('1001', [
+      makeFileItem('260', '星际远航.2024.1080P.mkv', '107', 1794873600),
+    ])
+    const { drive115 } = await import('@/utils/drive115Instance')
+    vi.mocked(drive115.file.getFileInfo).mockImplementationOnce(async ({ cid }: { cid: string }) => ({
+      state: true,
+      code: 0,
+      message: '',
+      data: {
+        file_id: cid,
+        file_name: '拍摄素材',
+        parent_id: '103',
+        availability_state: 0,
+        file_category: 0,
+        paths: [
+          { file_id: '0', file_name: '全部文件' },
+          { file_id: '100', file_name: '视频与字幕' },
+          { file_id: '103', file_name: '多格式样例' },
+        ],
+      },
+    }))
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.indexPhase).toBe('idle'))
+    expect(folderParentsFor('115:1001')).toMatchObject({ 103: '100', 107: '103' })
+
+    const local = await store.loadLocalSearchSnapshot()
+    expect(local.entries.some(entry => entry.fid === '260' && entry.parentId === '107')).toBe(true)
+    const { buildSearchResults } = await import('@/components/GlobalSearch/searchModel')
+    const scoped = buildSearchResults({
+      query: '星际',
+      scope: {
+        mode: 'current',
+        folder: {
+          cid: '100',
+          name: '视频与字幕',
+          path: '全部文件 / 视频与字幕',
+          fsPath: '/视频与字幕',
+        },
+      },
+      local,
+      folderParents: folderParentsFor('115:1001'),
+      remotePhase: 'error',
+    })
+    expect(scoped.films.map(item => item.film.title)).toEqual(['星际远航'])
+    expect(scoped.files).toEqual([])
+    clearFolderHierarchy()
+  })
+
+  it('clears folder hierarchy of the previous account when permission uid changes', async () => {
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    const { useGallerySettings } = await import('@/gallery/preferences')
+    const gallerySettings = useGallerySettings()
+    rememberFolderEdges('115:1001', [['103', '100'], ['107', '103']])
+    rememberFolderEdges('115:2002', [['103', '100']])
+    expect(folderParentsFor('115:1001')).toMatchObject({ 103: '100', 107: '103' })
+    gallerySettings.permission.uid = '2002'
+    await vi.waitFor(() => expect(folderParentsFor('115:1001')).toEqual({}))
+    expect(folderParentsFor('115:2002')).toMatchObject({ 103: '100' })
+    clearFolderHierarchy()
   })
 
   it('restores totalKnown after reload and keeps pause/resume during incremental sync delta-only', async () => {
@@ -1416,6 +1485,10 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
       const fileIndexStore = testCtx.fileIndexStores.get('115master_file_index_1001')!
       const originalQuery = fileIndexStore.queryEntries.bind(fileIndexStore)
       const querySpy = vi.spyOn(fileIndexStore, 'queryEntries').mockImplementation(query => originalQuery(query))
+      const updates: Array<{ films: number, entries: number }> = []
+      const unsubscribe = store.subscribeLocalSearchSnapshot((snapshot) => {
+        updates.push({ films: snapshot.films.length, entries: snapshot.entries.length })
+      })
 
       const duringScan = await store.loadLocalSearchSnapshot()
       expect(querySpy).toHaveBeenCalledTimes(1)
@@ -1429,17 +1502,57 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
       await enabling
       await vi.waitFor(() => expect(store.snapshot.indexPhase).toBe('idle'))
       await vi.waitFor(() => expect(querySpy).toHaveBeenCalledTimes(2))
+      await vi.waitFor(() => expect(updates.some(update => update.films === 2 && update.entries === 2)).toBe(true))
 
       const fresh = await store.loadLocalSearchSnapshot()
       expect(querySpy).toHaveBeenCalledTimes(2)
       expect(fresh.films).toHaveLength(2)
       expect(fresh.entries).toHaveLength(2)
+      expect(updates[updates.length - 1]).toEqual({ films: 2, entries: 2 })
+      unsubscribe()
       querySpy.mockRestore()
     }
     finally {
       releaseFiles()
       testCtx.state.filesGate = undefined
     }
+  })
+
+  it('starts a fresh local search when an old in-flight load is invalidated by a key change', async () => {
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+
+    const fileIndexStore = testCtx.fileIndexStores.get('115master_file_index_1001')!
+    const originalQuery = fileIndexStore.queryEntries.bind(fileIndexStore)
+    let releaseOld!: () => void
+    const oldGate = new Promise<void>((resolve) => {
+      releaseOld = resolve
+    })
+    let calls = 0
+    const querySpy = vi.spyOn(fileIndexStore, 'queryEntries').mockImplementation(async (query) => {
+      calls += 1
+      if (calls === 1)
+        await oldGate
+      return originalQuery(query)
+    })
+
+    const stale = store.loadLocalSearchSnapshot()
+    expect(querySpy).toHaveBeenCalledTimes(1)
+    await store.updateScope(store.snapshot.scope)
+    const fresh = store.loadLocalSearchSnapshot()
+    expect(querySpy).toHaveBeenCalledTimes(2)
+    const freshResult = await fresh
+    expect(freshResult.films).toHaveLength(2)
+    expect(freshResult.entries).toHaveLength(2)
+
+    releaseOld()
+    const staleResult = await stale
+    expect(staleResult.films).toEqual([])
+    expect(staleResult.entries).toEqual([])
+    querySpy.mockRestore()
   })
 
   it('discards an in-flight local search result after cache invalidation', async () => {

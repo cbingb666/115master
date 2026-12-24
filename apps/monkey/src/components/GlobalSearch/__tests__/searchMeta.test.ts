@@ -158,7 +158,7 @@ describe('搜索目录元信息队列', () => {
     expect(meta.metas.get('200')).toBeUndefined()
 
     await vi.advanceTimersByTimeAsync(200)
-    meta.sync(['200'])
+    meta.sync(['200'], { retryFailed: true })
     await vi.advanceTimersByTimeAsync(0)
     expect(meta.metas.get('200')?.path).toBe('全部文件 / 恢复目录')
     expect(mocks.getFileInfo).toHaveBeenCalledTimes(2)
@@ -192,6 +192,111 @@ describe('搜索目录元信息队列', () => {
     await vi.advanceTimersByTimeAsync(1000)
     expect(mocks.getFileInfo).toHaveBeenCalledTimes(1)
     pending.resolve({ state: true, data: { file_name: '忽略', paths: [] } })
+    scope.stop()
+    gate.dispose()
+  })
+
+  it('does not duplicate queued folders across repeated syncs and does not auto-retry failures', async () => {
+    const signals: Record<string, AbortSignal | undefined> = {}
+    mocks.getFileInfo.mockImplementation(({ cid }: { cid: string }, signal?: AbortSignal) => {
+      signals[cid] = signal
+      if (cid === '200')
+        return Promise.reject(new Error('folder meta failed'))
+      return Promise.resolve({
+        state: true,
+        data: {
+          file_id: cid,
+          file_name: `Folder ${cid}`,
+          paths: [{ file_id: '0', file_name: '全部文件' }],
+          count: 1,
+        },
+      })
+    })
+    const gate = createSearchRequestGate({ minIntervalMs: 200 })
+    const scope = effectScope()
+    const meta = scope.run(() => useSearchFolderMeta({
+      active: () => true,
+      gate,
+      sourceId: () => SOURCE_ID,
+    }))!
+    meta.sync(['200', '201'])
+    meta.sync(['200', '201'])
+    meta.sync(['200', '201'])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.getFileInfo).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(200)
+    expect(mocks.getFileInfo).toHaveBeenCalledTimes(2)
+
+    meta.sync(['200', '201'])
+    meta.sync(['200', '201'])
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(mocks.getFileInfo).toHaveBeenCalledTimes(2)
+    expect(meta.metas.has('200')).toBe(false)
+    expect(meta.metas.has('201')).toBe(true)
+
+    meta.sync(['200'], { retryFailed: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.getFileInfo).toHaveBeenCalledTimes(3)
+    meta.sync([])
+    scope.stop()
+    gate.dispose()
+  })
+
+  it('isolates cached folder metadata and in-flight responses by sourceId on account switch', async () => {
+    const sourceA = ref('115:account-a')
+    const pending = deferred<unknown>()
+    let pendingUsed = false
+    mocks.getFileInfo.mockImplementation(({ cid }: { cid: string }) => {
+      if (!pendingUsed && sourceA.value === '115:account-a' && cid === '300') {
+        pendingUsed = true
+        return pending.promise
+      }
+      return Promise.resolve({
+        state: true,
+        data: {
+          file_id: cid,
+          file_name: `${sourceA.value}-${cid}`,
+          paths: [{ file_id: '0', file_name: '全部文件' }],
+          count: 1,
+        },
+      })
+    })
+    const gate = createSearchRequestGate({ minIntervalMs: 0 })
+    const scope = effectScope()
+    const meta = scope.run(() => useSearchFolderMeta({
+      active: () => true,
+      gate,
+      sourceId: () => sourceA.value,
+    }))!
+    meta.sync(['300'])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.getFileInfo).toHaveBeenCalledTimes(1)
+
+    sourceA.value = '115:account-b'
+    await vi.advanceTimersByTimeAsync(0)
+    expect(meta.metas.has('300')).toBe(false)
+    pending.resolve({
+      state: true,
+      data: { file_id: '300', file_name: '账号A目录', paths: [{ file_id: '0', file_name: '全部文件' }], count: 9 },
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(meta.metas.has('300')).toBe(false)
+
+    meta.sync(['300'])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(meta.metas.get('300')?.path).toBe('全部文件 / 115:account-b-300')
+    expect(meta.metas.get('300')?.count).toBe(1)
+    expect(folderParentsFor('115:account-b')).toMatchObject({ 300: '0' })
+
+    sourceA.value = '115:account-a'
+    await vi.advanceTimersByTimeAsync(0)
+    expect(meta.metas.has('300')).toBe(false)
+    meta.sync(['300'])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.getFileInfo).toHaveBeenCalledTimes(3)
+    expect(meta.metas.get('300')?.path).toBe('全部文件 / 115:account-a-300')
+    meta.sync([])
     scope.stop()
     gate.dispose()
   })

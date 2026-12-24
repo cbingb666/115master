@@ -25,6 +25,7 @@ import { calculateDriveOshash } from '@/adapters/movieSource/oshash'
 import { getFilesItemId, getFilesItemParent } from '@/utils/filesItem'
 import { GMRequestInstance } from '@/utils/request/gmRequest'
 import { parseResourceUrl } from '@/utils/resourceUrl'
+import { rememberFolderEdges, rememberFolderMetaIds } from './folderHierarchy'
 import { normalizeLibraryScope } from './types'
 
 export const DRIVE115_PAGE_LIMIT = 1150
@@ -316,6 +317,8 @@ async function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
 export interface Drive115FileSource extends FileSourcePort {
   listSubfolders: (cid: string, signal: AbortSignal) => Promise<DriveDirectoryEntry[]>
   getFolderInfo: (cid: string, signal: AbortSignal) => Promise<DriveFolderInfo | undefined>
+  /** 经页面节拍串行执行的目录信息查询，供扫描补全目录关系等连续调用场景使用。 */
+  getFolderInfoPaced: (cid: string, signal: AbortSignal) => Promise<DriveFolderInfo | undefined>
   validateAndDedupeFolders: (scope: LibraryScope, signal: AbortSignal) => Promise<string[]>
   clearCaches: () => void
 }
@@ -343,6 +346,16 @@ export function createDrive115FileSource(
   const listPolicy = getMemberFlowPolicy('drive115:list')
   const basePageIntervalMs = Math.max(0, options.pageIntervalMs ?? listPolicy.pacing.backgroundMinIntervalMs)
   const maxPageIntervalMs = Math.max(basePageIntervalMs, 2_000)
+
+  /** 目录列表/扫描响应中出现的目录项都会持久化父子关系，供当前文件夹范围离线判断。 */
+  function rememberListedDirectory(raw: Share.Entity.FilesItem) {
+    if (raw.fc !== 0)
+      return
+    const child = getFilesItemId(raw)
+    const parent = getFilesItemParent(raw)
+    if (child && parent && child !== parent)
+      rememberFolderEdges(sourceId, [[child, parent]])
+  }
   const capabilities: Readonly<FileSourceCapabilities> = Object.freeze({
     incrementalDelta: true,
     recursiveListing: true,
@@ -455,6 +468,7 @@ export function createDrive115FileSource(
       const rawItems = response.data ?? []
       const items: SourceEntryInput[] = []
       for (const raw of rawItems) {
+        rememberListedDirectory(raw)
         const entry = filesItemToSourceEntryInput(raw)
         if (kindSet && !kindSet.has(entry.kind))
           continue
@@ -499,6 +513,7 @@ export function createDrive115FileSource(
       const rawItems = response.data ?? []
       const items: SourceEntryInput[] = []
       for (const raw of rawItems) {
+        rememberListedDirectory(raw)
         if (raw.fc !== 1)
           continue
         items.push(filesItemToSourceEntryInput(raw))
@@ -549,6 +564,7 @@ export function createDrive115FileSource(
         const rawItems = response.data ?? []
         const items: SourceEntryInput[] = []
         for (const raw of rawItems) {
+          rememberListedDirectory(raw)
           if (raw.fc !== 1)
             continue
           const entry = filesItemToSourceEntryInput(raw)
@@ -615,6 +631,7 @@ export function createDrive115FileSource(
     let lastValidPtimeMs: number | undefined
 
     for (const raw of rawItems) {
+      rememberListedDirectory(raw)
       if (raw.fc !== 1)
         continue
       const entry = filesItemToSourceEntryInput(raw)
@@ -688,15 +705,21 @@ export function createDrive115FileSource(
       assertDriveResponseOk(response, '无法加载目录列表')
 
       const pageItems = response.data ?? []
+      const folderEdges: Array<readonly [string, string]> = []
       for (const item of pageItems) {
         if (item.fc === 0) {
+          const parentId = item.pid || cid
           result.push({
             cid: item.cid,
-            parentId: item.pid || cid,
+            parentId,
             name: item.n,
           })
+          if (item.cid && parentId && item.cid !== parentId)
+            folderEdges.push([item.cid, parentId])
         }
       }
+      if (folderEdges.length)
+        rememberFolderEdges(sourceId, folderEdges)
       offset += pageItems.length
       const total = typeof response.count === 'number' ? response.count : undefined
       if (!pageItems.length || (total !== undefined && offset >= total) || pageItems.length < DRIVE115_PAGE_LIMIT)
@@ -722,14 +745,19 @@ export function createDrive115FileSource(
       .map(node => node.file_name)
       .filter((name): name is string => Boolean(name && name !== '全部文件'))
     const ancestorSet = new Set<string>()
+    const pathIds: string[] = []
     for (const node of paths) {
       const nodeId = node?.file_id !== undefined && node?.file_id !== null ? String(node.file_id).trim() : ''
+      if (nodeId)
+        pathIds.push(nodeId)
       if (nodeId && nodeId !== '0' && nodeId !== resolvedCid)
         ancestorSet.add(nodeId)
     }
     const parentId = data.parent_id ? String(data.parent_id).trim() : undefined
     if (parentId && parentId !== '0' && parentId !== resolvedCid)
       ancestorSet.add(parentId)
+    if (available)
+      rememberFolderMetaIds(sourceId, resolvedCid, pathIds, data.parent_id)
     return {
       cid: resolvedCid,
       name: data.file_name || cid,
@@ -738,6 +766,13 @@ export function createDrive115FileSource(
       parentNames,
       available,
     }
+  }
+
+  async function getFolderInfoPaced(cid: string, signal: AbortSignal): Promise<DriveFolderInfo | undefined> {
+    if (!cid || cid === '0')
+      return getFolderInfo(cid, signal)
+    await pacePageRequest(signal)
+    return getFolderInfo(cid, signal)
   }
 
   async function getAncestorNames(nativeId: string, signal: AbortSignal): Promise<readonly string[]> {
@@ -876,6 +911,7 @@ export function createDrive115FileSource(
     getAncestorNames,
     listSubfolders,
     getFolderInfo,
+    getFolderInfoPaced,
     validateAndDedupeFolders,
     clearCaches() {
       ancestorCache.clear()

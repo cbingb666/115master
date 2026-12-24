@@ -26,6 +26,11 @@ interface PathNode {
   name: string
 }
 
+export interface SearchFolderMetaSyncOptions {
+  /** 允许重新尝试上次失败的目录（新的查询/范围/用户重试）；默认 true。 */
+  retryFailed?: boolean
+}
+
 function finiteCount(raw: unknown): number | undefined {
   if (raw === null || raw === undefined || raw === '')
     return undefined
@@ -116,24 +121,64 @@ export interface UseSearchFolderMetaOptions {
 /**
  * 按需读取结果行父目录的路径与项数。
  *
- * - 由调用方传入仍缺路径的目录 ID（同一父目录只请求一次，不逐行请求）；
+ * - 由调用方传入仍缺元信息的目录 ID（同目录去重、排队不重复）；
  * - 所有请求经搜索请求闸门串行排队，可被查询变化/关闭取消；
- * - 失败不永久缓存，后续重新需要时可再次尝试；
+ * - 失败不永久缓存且不会在当前队列里自动重入队，后续新查询/同步可再次尝试；
+ * - 元信息缓存与目录关系落盘均按 sourceId 隔离，切换账号会取消旧队列并丢弃旧响应；
  * - 接口返回的祖先路径同时缓存，并记录目录父子关系供当前文件夹范围离线过滤。
  */
 export function useSearchFolderMeta(options: UseSearchFolderMetaOptions) {
   const { active, gate, sourceId } = options
   const metas = shallowReactive(new Map<string, SearchFolderMeta>())
+  const metasBySource = new Map<string, Map<string, SearchFolderMeta>>()
   const controllers = new Map<string, AbortController>()
   const queue: string[] = []
+  const queued = new Set<string>()
   const desired = new Set<string>()
+  const failed = new Set<string>()
+  let activeSource = ''
   let activeCid: string | undefined
   let disposed = false
+
+  function currentSource(): string {
+    return sourceId?.() ?? ''
+  }
+
+  function bindSource(nextSource: string) {
+    if (nextSource === activeSource)
+      return
+    cancelAll()
+    activeSource = nextSource
+    metas.clear()
+    const cached = metasBySource.get(nextSource)
+    if (cached) {
+      for (const [cid, meta] of cached)
+        metas.set(cid, meta)
+    }
+  }
+
+  function sourceMetas(sid: string): Map<string, SearchFolderMeta> {
+    let map = metasBySource.get(sid)
+    if (!map) {
+      map = new Map()
+      metasBySource.set(sid, map)
+    }
+    return map
+  }
+
+  function setMeta(sid: string, cid: string, meta: SearchFolderMeta) {
+    const map = sourceMetas(sid)
+    if (!map.has(cid))
+      map.set(cid, meta)
+    if (sid === activeSource)
+      metas.set(cid, meta)
+  }
 
   function forget(cid: string, controller: AbortController) {
     if (controllers.get(cid) !== controller)
       return
     controllers.delete(cid)
+    queued.delete(cid)
     const index = queue.indexOf(cid)
     if (index >= 0)
       queue.splice(index, 1)
@@ -141,26 +186,29 @@ export function useSearchFolderMeta(options: UseSearchFolderMetaOptions) {
       activeCid = undefined
   }
 
-  async function load(cid: string, controller: AbortController) {
+  async function load(cid: string, controller: AbortController, requestSource: string) {
     try {
       const result = await gate.run(controller.signal, () => drive115.file.getFileInfo({ cid }, controller.signal))
       if (controller.signal.aborted || disposed)
+        return
+      if (requestSource !== activeSource || currentSource() !== requestSource)
         return
       if (!result?.state || !result.data)
         throw new Error('目录信息不可用')
       const data = result.data as FolderInfoData
       const parsed = parseFolderInfo(cid, data)
-      metas.set(cid, parsed.meta)
+      setMeta(requestSource, cid, parsed.meta)
       for (const [ancestorId, ancestorMeta] of parsed.ancestors) {
         if (!metas.has(ancestorId))
-          metas.set(ancestorId, ancestorMeta)
+          setMeta(requestSource, ancestorId, ancestorMeta)
       }
-      const sid = sourceId?.()
-      if (sid)
-        rememberFolderMetaIds(sid, cid, parsed.pathIds, data.parent_id)
+      rememberFolderMetaIds(requestSource, cid, parsed.pathIds, data.parent_id)
+      failed.delete(cid)
     }
     catch {
-      // 限流、网络或接口失败不写入永久失败缓存；保留已有缓存并允许下次重新请求。
+      // 限流、网络或接口失败不写入永久失败缓存；也不在当前队列里自动重试，等下一次同步/查询触发。
+      if (!controller.signal.aborted && !disposed && requestSource === activeSource)
+        failed.add(cid)
     }
     finally {
       forget(cid, controller)
@@ -174,19 +222,22 @@ export function useSearchFolderMeta(options: UseSearchFolderMetaOptions) {
       return
     while (queue.length) {
       const cid = queue.shift()!
-      if (!desired.has(cid) || metas.has(cid))
+      queued.delete(cid)
+      if (!desired.has(cid) || metas.has(cid) || failed.has(cid))
         continue
       const controller = new AbortController()
       controllers.set(cid, controller)
       activeCid = cid
-      void load(cid, controller)
+      void load(cid, controller, activeSource)
       return
     }
   }
 
   function cancelAll() {
     desired.clear()
+    failed.clear()
     queue.length = 0
+    queued.clear()
     const pending = [...controllers.values()]
     controllers.clear()
     activeCid = undefined
@@ -194,14 +245,18 @@ export function useSearchFolderMeta(options: UseSearchFolderMetaOptions) {
       controller.abort()
   }
 
-  /** 声明当前界面仍需要的父目录 ID 集合；未在集合中的排队或进行中请求会被取消。 */
-  function sync(cids: readonly string[]) {
+  /** 声明当前界面仍需要的目录 ID 集合；未在集合中的排队或进行中请求会被取消。 */
+  function sync(cids: readonly string[], syncOptions: SearchFolderMetaSyncOptions = {}) {
     if (disposed)
       return
+    bindSource(currentSource())
     if (!active()) {
       cancelAll()
       return
     }
+    /** 只有显式的新查询/范围变化/用户重试才清除失败记录；同上下文重复 sync 不自动重试。 */
+    if (syncOptions.retryFailed === true)
+      failed.clear()
     desired.clear()
     const wanted = new Set<string>()
     for (const rawCid of cids) {
@@ -212,8 +267,11 @@ export function useSearchFolderMeta(options: UseSearchFolderMetaOptions) {
       desired.add(cid)
     }
     for (let index = queue.length - 1; index >= 0; index -= 1) {
-      if (!wanted.has(queue[index]!))
+      const queuedCid = queue[index]!
+      if (!wanted.has(queuedCid)) {
+        queued.delete(queuedCid)
         queue.splice(index, 1)
+      }
     }
     if (activeCid && !wanted.has(activeCid) && !metas.has(activeCid)) {
       const controller = controllers.get(activeCid)
@@ -223,23 +281,45 @@ export function useSearchFolderMeta(options: UseSearchFolderMetaOptions) {
       }
     }
     for (const cid of wanted) {
-      if (!controllers.has(cid))
-        queue.push(cid)
+      if (failed.has(cid) || controllers.has(cid) || queued.has(cid))
+        continue
+      queue.push(cid)
+      queued.add(cid)
     }
     drain()
   }
 
+  function reset() {
+    cancelAll()
+    metas.clear()
+    metasBySource.clear()
+  }
+
   watch(active, (value) => {
-    if (!value)
+    if (!value) {
       cancelAll()
-    else
+    }
+    else {
+      bindSource(currentSource())
       drain()
+    }
   }, { flush: 'sync' })
+
+  if (sourceId) {
+    watch(() => sourceId() ?? '', () => {
+      if (disposed)
+        return
+      bindSource(currentSource())
+      if (active())
+        drain()
+    }, { flush: 'sync' })
+  }
 
   onScopeDispose(() => {
     disposed = true
     cancelAll()
+    metasBySource.clear()
   })
 
-  return { metas, sync }
+  return { metas, sync, reset }
 }

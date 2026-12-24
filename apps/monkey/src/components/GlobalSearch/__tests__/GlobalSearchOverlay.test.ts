@@ -10,7 +10,9 @@ import { createApp, h, nextTick } from 'vue'
 import { router as applicationRouter } from '@/app/router'
 import { useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { useSearchPreferences } from '@/hooks/useSearchPreferences'
-import { clearFolderHierarchy, folderParentsFor } from '@/mediaLibrary/folderHierarchy'
+import { useMediaLibraryStore } from '@/mediaLibrary'
+import { Drive115SourceError } from '@/mediaLibrary/driveAdapter'
+import { clearFolderHierarchy, folderParentsFor, rememberFolderEdges } from '@/mediaLibrary/folderHierarchy'
 import { userSettings } from '@/utils/userSettings'
 import GlobalSearchOverlay from '../GlobalSearchOverlay'
 import { currentFolderScope } from '../scopeContext'
@@ -32,8 +34,10 @@ const mocks = vi.hoisted(() => ({
       },
     },
     recordRevision: 1,
+    currentSourceId: '115:100000001',
     loadLocalSearchSnapshot: vi.fn(),
-    getCurrentSourceId: () => '115:100000001',
+    subscribeLocalSearchSnapshot: vi.fn(),
+    getCurrentSourceId: () => mocks.mediaState.currentSourceId,
   },
 }))
 
@@ -316,6 +320,9 @@ beforeEach(async () => {
   mocks.mediaState.loadLocalSearchSnapshot.mockReset()
   mocks.mediaState.loadLocalSearchSnapshot.mockResolvedValue(snapshot())
   mocks.mediaState.recordRevision = 1
+  mocks.mediaState.currentSourceId = '115:100000001'
+  mocks.mediaState.subscribeLocalSearchSnapshot.mockReset()
+  mocks.mediaState.subscribeLocalSearchSnapshot.mockReturnValue(() => {})
   mocks.mediaState.snapshot = {
     enabled: true,
     indexPhase: 'idle',
@@ -995,5 +1002,111 @@ describe('键盘、IME 与历史', () => {
     expect(document.body.textContent).toContain('搜索影片、文件或标签')
     expect(document.body.textContent).toContain('输入片名、文件名、演员、类型或年份的一部分。')
     expect(document.body.textContent).not.toContain('历史词')
+  })
+
+  it('fetches item counts only for up to three visible folder rows and deduplicates/caches them', async () => {
+    mountOverlay()
+    mocks.searchFiles.mockResolvedValue(emptyPage([
+      remoteFolder('501', '多格式样例', '100'),
+      remoteFolder('502', '多格式样例 二', '100'),
+      remoteFolder('503', '多格式样例 三', '100'),
+      remoteFolder('504', '多格式样例 四', '100'),
+    ]))
+    mocks.getFileInfo.mockImplementation(async ({ cid }: { cid: string }) => ({
+      state: true,
+      data: {
+        file_id: cid,
+        file_name: '多格式样例',
+        parent_id: '100',
+        count: 4,
+        folder_count: 2,
+        paths: [
+          { file_id: '0', file_name: '全部文件' },
+          { file_id: '100', file_name: '视频与字幕' },
+        ],
+      },
+    }))
+    await openOverlay()
+    await typeQuery('多格式样例')
+    const firstRow = await waitForRow('多格式样例')
+    await vi.waitFor(() => expect(firstRow.textContent).toContain('6 项'))
+    await vi.waitFor(() => expect(mocks.getFileInfo).toHaveBeenCalledTimes(3), { timeout: 4000 })
+    expect(mocks.getFileInfo.mock.calls.map(call => call[0])).toEqual([
+      { cid: '501' },
+      { cid: '502' },
+      { cid: '503' },
+    ])
+    expect(rowByText('多格式样例 四')).toBeUndefined()
+    expect(firstRow.querySelector('.gso-row-sub')?.textContent).toContain('6 项')
+  })
+
+  it('keeps nested local films and nfo visible offline when scan persisted folder edges', async () => {
+    rememberFolderEdges(sourceId, [['103', '100'], ['107', '103']])
+    mountOverlay(firstFolder)
+    mocks.mediaState.loadLocalSearchSnapshot.mockResolvedValue(snapshot([
+      localEntry({ fid: '267', name: '星际花絮.nfo', kind: 'nfo', parentId: '107' }),
+    ], [film({
+      mediaKey: 'movie:nested',
+      versions: [{
+        fid: '260',
+        pickCode: 'pc-1080',
+        fileName: '星际远航.2024.1080P.mkv',
+        sizeBytes: 1_000,
+        parentId: '107',
+        qualityTags: ['1080P'],
+      }],
+    })]))
+    mocks.searchFiles.mockRejectedValue(new Error('offline'))
+    pressWindowShortcut(true)
+    await vi.waitFor(() => expect(getDialog()?.open).toBe(true))
+    await typeQuery('星际')
+    await waitForRow('星际远航')
+    await waitForRow('星际花絮.nfo')
+    expect(rowByText('星际远航')).toBeTruthy()
+  })
+
+  it('updates open search results when a background local snapshot refresh completes', async () => {
+    let notify: ((next: LocalSearchSnapshot) => void) | undefined
+    mocks.mediaState.subscribeLocalSearchSnapshot.mockImplementation((listener: (next: LocalSearchSnapshot) => void) => {
+      notify = listener
+      return () => {}
+    })
+    mountOverlay()
+    await openOverlay()
+    await typeQuery('星际')
+    await vi.waitFor(() => expect(notify).toBeTypeOf('function'))
+    expect(rowByText('星际远航')).toBeUndefined()
+    notify!(snapshot([], [film()]))
+    await waitForRow('星际远航')
+  })
+
+  it('shows a rate-limit message, keeps retry usable during cooldown and resets after account switch', async () => {
+    mocks.searchFiles.mockRejectedValueOnce(new Drive115SourceError(
+      'network',
+      '网盘请求过于频繁',
+      undefined,
+      60_000,
+      { rateLimited: true, retryable: true },
+    ))
+    mountOverlay()
+    await openOverlay()
+    await typeQuery('演示')
+    const retryRow = await waitForRow('请求过于频繁')
+    expect(mocks.searchFiles).toHaveBeenCalledTimes(1)
+    expect(retryRow.textContent).toContain('请求过于频繁，稍后再试')
+    expect(retryRow.textContent).toContain('稍后按 Enter 重试')
+
+    retryRow.click()
+    await nextTick()
+    await sleep(20)
+    expect(mocks.searchFiles).toHaveBeenCalledTimes(1)
+    expect(rowByText('请求过于频繁')?.textContent).toContain('请求过于频繁，稍后再试')
+
+    mocks.searchFiles.mockResolvedValue(emptyPage([remoteFile('900', '新账号演示.txt', '0')]))
+    const mediaState = useMediaLibraryStore() as unknown as typeof mocks.mediaState
+    mediaState.currentSourceId = '115:100000002'
+    mediaState.recordRevision = 2
+    await vi.waitFor(() => expect(mocks.searchFiles).toHaveBeenCalledTimes(2))
+    await waitForRow('新账号演示.txt')
   })
 })

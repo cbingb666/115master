@@ -45,7 +45,7 @@ import {
   encodeDrive115DeltaCursor,
   extractDrive115Ext,
 } from './driveAdapter'
-import { folderParentsFor } from './folderHierarchy'
+import { clearFolderHierarchy, folderParentsFor, isFolderEdgeFresh, rememberFolderEdges } from './folderHierarchy'
 import { buildLocalSearchSnapshot, emptyLocalSearchSnapshot, queryLocalEntries } from './localSearch'
 import { normalizeLibraryScope } from './types'
 
@@ -217,6 +217,16 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   let recentMatchedSeq = 0
   const accountWaiters = new Set<() => void>()
   const externalRecordListeners = new Set<(event: { fid?: string, fileUid?: FileUid, mediaKey?: string }) => void>()
+  const localSearchSnapshotListeners = new Set<(snapshot: LocalSearchSnapshot) => void>()
+
+  function notifyLocalSearchSnapshot(snapshot: LocalSearchSnapshot) {
+    for (const listener of [...localSearchSnapshotListeners]) {
+      try {
+        listener(snapshot)
+      }
+      catch {}
+    }
+  }
 
   function notifyAccountWaiters() {
     for (const resolve of [...accountWaiters])
@@ -424,6 +434,69 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     }
   }
 
+  const MAX_SCAN_FOLDER_HIERARCHY_LOOKUPS = 16
+
+  /**
+   * 扫描末尾记录索引中的目录边，并对少量未知父目录做有界、串行、可取消的目录信息校准，
+   * 让当前文件夹范围在断网/限流时仍能凭已持久化的父子链过滤子树。失败即停止，不影响扫描结果。
+   */
+  async function refreshFolderHierarchyFromIndex(active: AccountRuntime, signal: AbortSignal) {
+    let entries: readonly IndexedEntry[] = []
+    try {
+      entries = await active.fileIndexStore.listEntriesBySource(active.sourceId)
+    }
+    catch {
+      return
+    }
+    if (signal.aborted || runtime !== active)
+      return
+    const edges: Array<readonly [string, string]> = []
+    const parentIds = new Set<string>()
+    for (const entry of entries) {
+      if (entry.kind === 'directory' && entry.parentNativeId) {
+        if (entry.nativeId !== entry.parentNativeId)
+          edges.push([entry.nativeId, entry.parentNativeId])
+        continue
+      }
+      if (entry.parentNativeId && entry.parentNativeId !== '0')
+        parentIds.add(entry.parentNativeId)
+    }
+    if (edges.length)
+      rememberFolderEdges(active.sourceId, edges)
+    let lookups = 0
+    for (const startId of parentIds) {
+      let current: string | undefined = startId
+      const visited = new Set<string>()
+      while (current && current !== '0' && !visited.has(current) && lookups < MAX_SCAN_FOLDER_HIERARCHY_LOOKUPS) {
+        if (signal.aborted || runtime !== active)
+          return
+        visited.add(current)
+        if (isFolderEdgeFresh(active.sourceId, current)) {
+          const knownParent: string | undefined = folderParentsFor(active.sourceId)[current]
+          if (!knownParent || knownParent === current || knownParent === '0')
+            break
+          current = knownParent
+          continue
+        }
+        try {
+          const info = await active.driveSource.getFolderInfoPaced(current, signal)
+          lookups += 1
+          if (!info?.available)
+            break
+          const parent: string | undefined = folderParentsFor(active.sourceId)[current]
+          if (!parent || parent === current || parent === '0')
+            break
+          current = parent
+        }
+        catch {
+          return
+        }
+      }
+      if (lookups >= MAX_SCAN_FOLDER_HIERARCHY_LOOKUPS)
+        break
+    }
+  }
+
   async function runIndexSync(
     active: AccountRuntime,
     options: { mode: 'full' | 'delta', forcePrune?: boolean },
@@ -474,6 +547,12 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
           },
         })
         signal.throwIfAborted()
+        if (runtime !== active)
+          return
+        await refreshFolderHierarchyFromIndex(active, signal)
+        signal.throwIfAborted()
+        if (runtime !== active)
+          return
         await persistDeltaCursorAfterFullSync(active, summary.scopeIds, Date.now())
       }
       else {
@@ -810,7 +889,9 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
 
   watch(
     () => gallerySettings.permission.uid,
-    (uid) => {
+    (uid, previous) => {
+      if (previous && previous !== uid)
+        clearFolderHierarchy(createSourceId('115', previous))
       mountEngineForAccount(uid)
     },
     { immediate: true, flush: 'sync' },
@@ -836,6 +917,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     teardownRuntime()
     notifyAccountWaiters()
     externalRecordListeners.clear()
+    localSearchSnapshotListeners.clear()
   })
 
   const displayState = computed<MediaLibraryDisplayState>(() => deriveMediaLibraryDisplayState(snapshot.value))
@@ -1039,6 +1121,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     if (!runtime)
       return
     invalidateLocalSearchCache()
+    clearFolderHierarchy(runtime.sourceId)
     const active = runtime
     abortActiveSync(active)
     await active.libraryEngine.disable()
@@ -1113,6 +1196,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     localSearchGeneration += 1
     localSearchDirty = false
     localSearchCache = undefined
+    localSearchInFlight = undefined
     if (localSearchRefreshTimer !== undefined) {
       clearTimeout(localSearchRefreshTimer)
       localSearchRefreshTimer = undefined
@@ -1168,9 +1252,16 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     const busy = isLocalSearchIndexBusy(active)
     const key = localSearchKey(active)
     if (localSearchInFlight) {
-      if (busy || localSearchInFlight.key !== key)
+      if (localSearchInFlight.generation === localSearchGeneration && localSearchInFlight.key === key) {
+        if (busy)
+          localSearchDirty = true
+        return localSearchInFlight.promise
+      }
+      // 键或代际已变化：作废旧 in-flight，不能把过期 promise/结果交给新调用。
+      localSearchGeneration += 1
+      localSearchInFlight = undefined
+      if (busy)
         localSearchDirty = true
-      return localSearchInFlight.promise
     }
     if (busy) {
       localSearchDirty = true
@@ -1192,22 +1283,31 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       ])
       if (runtime !== active || generation !== localSearchGeneration)
         return emptyLocalSearchSnapshot(active.sourceId)
+      const directoryEdges: Array<readonly [string, string]> = []
+      for (const entry of entriesResult.items) {
+        if (entry.kind === 'directory' && entry.parentNativeId && entry.nativeId !== entry.parentNativeId)
+          directoryEdges.push([entry.nativeId, entry.parentNativeId])
+      }
+      if (directoryEdges.length)
+        rememberFolderEdges(active.sourceId, directoryEdges)
       const result = buildLocalSearchSnapshot(
         active.sourceId,
         entriesResult.items,
         groups,
         folderParentsFor(active.sourceId),
       )
-      if (generation !== localSearchGeneration)
-        return result
+      if (runtime !== active || generation !== localSearchGeneration)
+        return emptyLocalSearchSnapshot(active.sourceId)
       const afterBusy = isLocalSearchIndexBusy(active)
       const afterKey = localSearchKey(active)
       if (!afterBusy && afterKey === key && !localSearchDirty) {
         localSearchCache = { key: afterKey, snapshot: result }
+        notifyLocalSearchSnapshot(result)
         return result
       }
       localSearchCache = { key: afterBusy ? afterKey : key, snapshot: result }
       localSearchDirty = true
+      notifyLocalSearchSnapshot(result)
       if (!afterBusy)
         scheduleLocalSearchRefresh(active)
       return result
@@ -1219,6 +1319,14 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     finally {
       if (localSearchInFlight?.promise === promise)
         localSearchInFlight = undefined
+    }
+  }
+
+  /** 订阅新构建的本机搜索快照（例如扫描结束后台刷新完成），返回取消订阅函数。 */
+  function subscribeLocalSearchSnapshot(listener: (snapshot: LocalSearchSnapshot) => void) {
+    localSearchSnapshotListeners.add(listener)
+    return () => {
+      localSearchSnapshotListeners.delete(listener)
     }
   }
 
@@ -1330,6 +1438,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     clearLibraryData,
     notifyOfflineCompleted,
     loadLocalSearchSnapshot,
+    subscribeLocalSearchSnapshot,
     queryLocalSearchEntries,
     getLocalRecordForFile,
     requestForeground,

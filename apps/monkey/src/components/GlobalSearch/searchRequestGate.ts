@@ -11,6 +11,8 @@ export const GLOBAL_SEARCH_REQUEST_INTERVAL_MS = Math.max(
 
 export interface SearchRequestGate {
   run: <T>(signal: AbortSignal | undefined, fn: () => Promise<T>) => Promise<T>
+  /** 账号/来源切换时清空冷却与队列，并取消仍在途的旧请求（调用方同时 Abort 其信号）。 */
+  reset: () => void
   dispose: () => void
 }
 
@@ -192,6 +194,33 @@ export function createSearchRequestGate(options: SearchRequestGateOptions = {}):
         queue.push(task)
         drain()
       })
+    },
+    reset() {
+      if (disposed)
+        return
+      cooldownUntil = 0
+      lastStartedAt = 0
+      if (timer !== undefined) {
+        clearTimeout(timer)
+        timer = undefined
+      }
+      const abortError = () => new DOMException('请求已取消', 'AbortError')
+      const queued = queue.splice(0)
+      for (const task of queued) {
+        if (task.cancelled)
+          continue
+        task.cancelled = true
+        task.fail(abortError())
+      }
+      if (activeTask) {
+        const task = activeTask
+        activeTask = undefined
+        inFlight = false
+        if (!task.cancelled) {
+          task.cancelled = true
+          task.fail(abortError())
+        }
+      }
     },
     dispose() {
       if (disposed)

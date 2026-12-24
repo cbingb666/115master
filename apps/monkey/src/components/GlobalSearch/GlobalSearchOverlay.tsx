@@ -21,6 +21,7 @@ import { useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { useSearchPreferences } from '@/hooks/useSearchPreferences'
 import { I, Icon } from '@/icons'
 import { emptyLocalSearchSnapshot, useMediaLibraryStore } from '@/mediaLibrary'
+import { classifyDrive115Error } from '@/mediaLibrary/driveAdapter'
 import { folderParentsFor } from '@/mediaLibrary/folderHierarchy'
 import { useTagStore } from '@/store/tagList'
 import { encodeTagIds } from '@/utils/tagFilter'
@@ -59,6 +60,12 @@ interface RetryRow {
   type: 'retry'
   key: 'retry'
   hasLocal: boolean
+}
+
+interface RemoteFailure {
+  kind: 'rate_limited' | 'network'
+  message: string
+  retryAfterMs?: number
 }
 
 interface DisplayGroup {
@@ -126,13 +133,26 @@ export default defineComponent({
     const remoteItems = shallowRef<Share.Entity.FilesItem[]>([])
     const remoteTotal = ref(0)
     const remotePhase = ref<'idle' | 'loading' | 'done' | 'error'>('idle')
+    const remoteFailure = ref<RemoteFailure>()
+    const folderMetaRetryToken = ref(0)
     const requestGate = createSearchRequestGate()
-    const searchSourceId = () => localSnapshot.value.sourceId || (mediaLibrary.getCurrentSourceId?.() ?? '')
-    const folderParents = computed(() => folderParentsFor(searchSourceId()))
+    const mediaSourceId = computed(() => {
+      void mediaLibrary.snapshot
+      void mediaLibrary.recordRevision
+      return mediaLibrary.getCurrentSourceId?.() ?? ''
+    })
+    const searchSourceId = computed(() => {
+      const localId = localSnapshot.value.sourceId
+      const storeId = mediaSourceId.value
+      if (!localId)
+        return storeId
+      return storeId && storeId !== localId ? storeId : localId
+    })
+    const folderParents = computed(() => folderParentsFor(searchSourceId.value))
     const folderMeta = useSearchFolderMeta({
       active: () => search.show.value,
       gate: requestGate,
-      sourceId: searchSourceId,
+      sourceId: () => searchSourceId.value,
     })
 
     let pendingScope: ScopeMode = 'all'
@@ -319,11 +339,22 @@ export default defineComponent({
           return
         remoteItems.value = page.items
         remoteTotal.value = page.total
+        remoteFailure.value = undefined
         remotePhase.value = 'done'
       }
-      catch {
+      catch (error) {
         if (generation !== remoteGeneration || controller.signal.aborted || !search.show.value)
           return
+        if (error instanceof DOMException && error.name === 'AbortError')
+          return
+        const classified = classifyDrive115Error(error)
+        remoteFailure.value = classified.rateLimited
+          ? {
+              kind: 'rate_limited',
+              message: '请求过于频繁，请稍后再试',
+              ...(classified.retryAfterMs !== undefined ? { retryAfterMs: classified.retryAfterMs } : {}),
+            }
+          : { kind: 'network', message: '网盘搜索没有响应' }
         remotePhase.value = 'error'
       }
       finally {
@@ -337,6 +368,7 @@ export default defineComponent({
       cancelRemote()
       remoteItems.value = []
       remoteTotal.value = 0
+      remoteFailure.value = undefined
       if (!keyword) {
         remotePhase.value = 'idle'
         return
@@ -392,6 +424,7 @@ export default defineComponent({
       cancelRemote()
       remoteItems.value = []
       remoteTotal.value = 0
+      remoteFailure.value = undefined
       remotePhase.value = 'idle'
       ensureSelection(true)
     }
@@ -436,6 +469,7 @@ export default defineComponent({
     function retryRemote() {
       if (!query.value.trim())
         return
+      folderMetaRetryToken.value += 1
       scheduleRemote({ immediate: true })
       focusInput()
     }
@@ -655,6 +689,7 @@ export default defineComponent({
         selectedKey.value = undefined
         remoteItems.value = []
         remoteTotal.value = 0
+        remoteFailure.value = undefined
         cancelRemote()
         remotePhase.value = 'idle'
         scopeMode.value = nextScope === 'current' && currentFolderScope.value ? 'current' : 'all'
@@ -672,6 +707,7 @@ export default defineComponent({
         selectedKey.value = undefined
         remoteItems.value = []
         remoteTotal.value = 0
+        remoteFailure.value = undefined
         remotePhase.value = 'idle'
         composing.value = false
       }
@@ -680,6 +716,7 @@ export default defineComponent({
     const localStoreKey = computed(() => {
       const snapshot = mediaLibrary.snapshot
       return [
+        mediaSourceId.value,
         mediaLibrary.recordRevision,
         snapshot.enabled,
         snapshot.indexPhase,
@@ -694,6 +731,16 @@ export default defineComponent({
     watch(localStoreKey, () => {
       if (search.show.value)
         refreshLocal()
+    })
+
+    const unsubscribeLocalSearch = mediaLibrary.subscribeLocalSearchSnapshot?.((snapshot) => {
+      if (!search.show.value)
+        return
+      const current = mediaSourceId.value
+      if (current && snapshot.sourceId !== current)
+        return
+      localRequest += 1
+      localSnapshot.value = snapshot
     })
 
     watch(() => currentFolderScope.value?.cid, (cid, previous) => {
@@ -714,28 +761,52 @@ export default defineComponent({
       }
     })
 
+    watch(searchSourceId, (next, previous) => {
+      if (next === previous)
+        return
+      cancelRemote()
+      folderMeta.reset()
+      requestGate.reset()
+      remoteItems.value = []
+      remoteTotal.value = 0
+      remotePhase.value = 'idle'
+      remoteFailure.value = undefined
+      selectionPinned = false
+      selectedKey.value = undefined
+      if (localSnapshot.value.sourceId && localSnapshot.value.sourceId !== next)
+        localSnapshot.value = emptyLocalSearchSnapshot(next)
+      if (!search.show.value)
+        return
+      refreshLocal()
+      if (query.value.trim())
+        scheduleRemote({ immediate: true })
+      ensureSelection(true)
+    }, { flush: 'sync' })
+
     const desiredFolderParentIds = computed(() => {
       const keyword = query.value.trim()
+      void searchSourceId.value
       if (!search.show.value || !keyword)
         return []
       const ids = new Set<string>()
-      const add = (cid: string | undefined) => {
-        if (!cid || cid === '0' || knownFolderPath(cid))
+      const add = (cid: string | undefined, options: { ignoreKnownPath?: boolean } = {}) => {
+        if (!cid || cid === '0' || folderMeta.metas.has(cid))
+          return
+        if (!options.ignoreKnownPath && knownFolderPath(cid))
           return
         ids.add(cid)
       }
       for (const row of rows.value) {
         if (row.type === 'folder') {
-          if (folderMeta.metas.has(row.result.cid))
-            continue
-          add(row.result.parentId)
+          // 可见文件夹按需取自身元信息以展示项数，最多 3 行（shownFolders 上限）。
+          add(row.result.cid, { ignoreKnownPath: true })
         }
         else if (row.type === 'file') {
           add(row.result.parentId)
         }
       }
       if (scope.value.mode === 'current') {
-        for (const cid of scopeCandidateParentIds(localSnapshot.value, query.value, folderParents.value)) {
+        for (const cid of scopeCandidateParentIds(localSnapshot.value, query.value, folderParents.value, { folder: scope.value.folder })) {
           if (cid !== scope.value.folder.cid)
             add(cid)
         }
@@ -743,13 +814,24 @@ export default defineComponent({
       return [...ids].sort()
     })
 
-    watch(desiredFolderParentIds, (ids) => {
-      folderMeta.sync(ids)
-    }, { flush: 'sync', immediate: true })
+    let folderMetaContext = ''
+    watch(
+      [
+        desiredFolderParentIds,
+        () => `${searchSourceId.value}|${scope.value.mode === 'current' ? scope.value.folder.cid : 'all'}|${query.value.trim()}|${folderMetaRetryToken.value}`,
+      ],
+      ([ids, context]) => {
+        const retryFailed = context !== folderMetaContext
+        folderMetaContext = context
+        folderMeta.sync(ids, { retryFailed })
+      },
+      { flush: 'sync', immediate: true },
+    )
 
     onScopeDispose(() => {
       cancelRemote()
       requestGate.dispose()
+      unsubscribeLocalSearch?.()
       localRequest++
     })
 
@@ -997,16 +1079,21 @@ export default defineComponent({
               </div>
             </>
           )
-        case 'retry':
+        case 'retry': {
+          const rateLimited = remoteFailure.value?.kind === 'rate_limited'
           return (
             <>
               <div class="gso-icon-box gso-icon-box--error">
                 <Icon name={I.STATUS_ERROR} size="sm" aria-hidden="true" />
               </div>
               <div class="gso-row-main">
-                <div class="gso-row-title">重新搜索整个网盘</div>
+                <div class="gso-row-title">
+                  {rateLimited ? '请求过于频繁，稍后再试' : '重新搜索整个网盘'}
+                </div>
                 <div class="gso-row-sub">
-                  {row.hasLocal ? '网盘搜索没有响应，本机结果仍然可用' : '上一次请求没有响应'}
+                  {rateLimited
+                    ? (row.hasLocal ? '本机结果仍然可用；稍后按 Enter 重试' : '网盘暂时限流；稍后按 Enter 重试')
+                    : (row.hasLocal ? '网盘搜索没有响应，本机结果仍然可用' : '上一次请求没有响应')}
                 </div>
               </div>
               <div class="gso-row-side">
@@ -1014,6 +1101,7 @@ export default defineComponent({
               </div>
             </>
           )
+        }
         case 'history':
           return (
             <>
@@ -1131,13 +1219,16 @@ export default defineComponent({
       if (remotePhase.value === 'loading' || remotePhase.value === 'idle')
         return renderLoadingState()
       if (remotePhase.value === 'error') {
+        const rateLimited = remoteFailure.value?.kind === 'rate_limited'
         return (
           <>
             {renderEmptyMessage({
               icon: I.STATUS_ERROR,
               error: true,
-              title: '网盘搜索没有响应',
-              desc: '本机索引里也没有命中。可以重试，或换一个更短的关键词。',
+              title: rateLimited ? '请求过于频繁，稍后再试' : '网盘搜索没有响应',
+              desc: rateLimited
+                ? '115 暂时限制了搜索请求。可以稍后按 Enter 重试，或换一个更短的关键词。'
+                : '本机索引里也没有命中。可以重试，或换一个更短的关键词。',
             })}
             {renderGroups()}
           </>

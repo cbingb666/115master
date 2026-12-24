@@ -437,14 +437,15 @@ function mergeFiles(
         continue
       }
       const fid = item.fid !== undefined ? String(item.fid) : undefined
-      const parentId = getFilesItemParent(item) || '0'
-      const pathKey = remoteFilePath(parentId, name)!
-      const existingKey = (fid ? byFid.get(fid) : undefined) ?? byPath.get(pathKey)
+      const remoteParentId = getFilesItemParent(item)
+      const lookupParentId = remoteParentId || '0'
+      const pathKey = remoteFilePath(lookupParentId, name)!
+      const existingKey = (fid ? byFid.get(fid) : undefined) ?? (remoteParentId ? byPath.get(pathKey) : undefined)
       const remote: SearchFileResult = {
-        key: existingKey ?? localFileKey(parentId, name, fid),
+        key: existingKey ?? localFileKey(lookupParentId, name, fid),
         ...(fid ? { fid } : {}),
         name,
-        parentId,
+        parentId: lookupParentId,
         ...(item.pc ? { pickCode: item.pc } : {}),
         sizeBytes: Number(item.s) > 0 ? Number(item.s) : 0,
         modifiedAtMs: remoteModifiedAt(item),
@@ -465,7 +466,7 @@ function mergeFiles(
           ...(remote.fid ? { fid: remote.fid } : {}),
           name: remote.name || existing.name,
           pickCode: remote.pickCode ?? existing.pickCode,
-          parentId: remote.parentId || existing.parentId,
+          parentId: remoteParentId || existing.parentId,
           sizeBytes: remote.sizeBytes || existing.sizeBytes,
           modifiedAtMs: remote.modifiedAtMs || existing.modifiedAtMs,
           kind,
@@ -478,7 +479,7 @@ function mergeFiles(
         files.set(existingKey, merged)
         if (merged.fid)
           byFid.set(merged.fid, existingKey)
-        byPath.set(pathKey, existingKey)
+        byPath.set(remoteFilePath(merged.parentId, merged.name) ?? pathKey, existingKey)
       }
       else {
         files.set(remote.key, remote)
@@ -590,15 +591,18 @@ export function buildSearchResults(input: BuildSearchResultsInput): SearchResult
 
   const shownFolders = folderList.slice(0, 3)
   const shownFiles = fileList.slice(0, 6)
-  const mergedFileTotal = folderList.length + fileList.length + hiddenVersionCount
-  const remoteTotal = remoteReady && typeof input.remoteTotal === 'number' && Number.isFinite(input.remoteTotal)
+  /** 只统计当前可见的文件/文件夹；隐藏的影片版本不得进入分组计数或「还有 N」行。 */
+  const visibleFileTotal = folderList.length + fileList.length
+  const remoteRawTotal = remoteReady && typeof input.remoteTotal === 'number' && Number.isFinite(input.remoteTotal)
     ? Math.max(0, Math.floor(input.remoteTotal))
     : 0
-  /** 文件/文件夹分组与「查看全部」使用远端原始命中总数，同时保留被隐藏影片版本对应的文件命中。 */
-  const fileTotal = Math.max(mergedFileTotal, remoteTotal)
+  /** 远端原始命中总数扣除被隐藏的影片版本，剩余可见命中用于总数与剩余提示。 */
+  const remoteVisibleTotal = Math.max(0, remoteRawTotal - hiddenVersionCount)
+  const fileTotal = Math.max(visibleFileTotal, remoteVisibleTotal)
   const remaining = Math.max(0, fileTotal - shownFolders.length - shownFiles.length)
   const total = films.length + fileTotal + tags.length
-  const canViewAll = fileTotal > 0
+  /** 可见命中或远端原始命中可查看全部；仅标题命中的影片保留入口，但隐藏版本不制造文件分组或剩余行。 */
+  const canViewAll = fileTotal > 0 || remoteRawTotal > 0 || hiddenVersionCount > 0
 
   const groups: SearchGroup[] = []
   if (films.length) {
@@ -648,29 +652,72 @@ export function buildSearchResults(input: BuildSearchResultsInput): SearchResult
   }
 }
 
+export const MAX_SCOPE_CANDIDATE_PARENT_IDS = 3
+
+export interface ScopeCandidateOptions {
+  /** 当前文件夹范围：用于排除明确在该范围外的路径，并优先解析范围内候选。 */
+  folder?: CurrentFolderScope
+  /** 单次最多解析的未知父目录数量，避免常见词把全库目录都排进串行请求。 */
+  limit?: number
+}
+
+function isCurrentFolderScope(value: ScopeCandidateOptions | CurrentFolderScope): value is CurrentFolderScope {
+  return typeof (value as CurrentFolderScope).cid === 'string' && 'fsPath' in value
+}
+
+function pathScopeRelation(path: string | undefined, folder: CurrentFolderScope | undefined): 'in' | 'out' | 'unknown' {
+  if (!path || !folder)
+    return 'unknown'
+  const normalizedPath = path.replace(/\\/g, '/').replace(/\/+$/, '')
+  const fsPath = folder.fsPath.replace(/\\/g, '/').replace(/\/+$/, '')
+  if (!fsPath || !normalizedPath)
+    return 'unknown'
+  return normalizedPath === fsPath || normalizedPath.startsWith(`${fsPath}/`) ? 'in' : 'out'
+}
+
 /**
  * 当前文件夹范围下，本机匹配项所在目录尚未连到已知祖先链时，返回需要按需解析的目录 ID。
  * 若只已知部分父子边，返回链上最靠近未知祖先的目录；已连到根或当前范围的目录不再请求。
+ * 传入当前文件夹范围时，明确在范围外的路径不会入队，并按路径相关度 + 上限截断，避免全库扇出。
  */
 export function scopeCandidateParentIds(
   local: LocalSearchSnapshot | undefined,
   query: string,
   folderParents: Readonly<Record<string, string>> = {},
+  optionsOrFolder: ScopeCandidateOptions | CurrentFolderScope = {},
 ): string[] {
   const tokens = queryTokens(query)
   if (!tokens.length || !local)
     return []
-  const result = new Set<string>()
-  const add = (parentId: string | undefined) => {
+  const options: ScopeCandidateOptions = isCurrentFolderScope(optionsOrFolder)
+    ? { folder: optionsOrFolder }
+    : optionsOrFolder
+  const folder = options.folder
+  const limit = Math.max(0, Math.floor(options.limit ?? MAX_SCOPE_CANDIDATE_PARENT_IDS))
+  if (limit === 0)
+    return []
+  const candidates = new Map<string, { priority: number, order: number }>()
+  let order = 0
+  const add = (parentId: string | undefined, path: string | undefined) => {
     if (!parentId || parentId === '0')
       return
+    const relation = pathScopeRelation(path, folder)
+    if (relation === 'out')
+      return
+    const priority = relation === 'in' ? 0 : 1
     const visited = new Set<string>()
     let current: string | undefined = parentId
     while (current && !visited.has(current)) {
+      if (folder && current === folder.cid)
+        return
       visited.add(current)
       const next: string | undefined = folderParents[current]
       if (next === undefined) {
-        result.add(current)
+        const existing = candidates.get(current)
+        if (!existing)
+          candidates.set(current, { priority, order: order++ })
+        else if (priority < existing.priority)
+          existing.priority = priority
         return
       }
       if (next === '0')
@@ -681,16 +728,19 @@ export function scopeCandidateParentIds(
   for (const entry of local.entries) {
     const name = normalizeSearchText(entry.name)
     if (tokens.every(token => name.includes(token.lower)))
-      add(entry.parentId)
+      add(entry.parentId, entry.path)
   }
   for (const film of local.films) {
     const haystack = filmHaystack(film)
     if (!tokens.every(token => haystack.includes(token.lower)))
       continue
     for (const version of film.versions)
-      add(version.parentId)
+      add(version.parentId, version.path)
   }
-  return [...result]
+  return [...candidates.entries()]
+    .sort((a, b) => a[1].priority - b[1].priority || a[1].order - b[1].order)
+    .slice(0, limit)
+    .map(([cid]) => cid)
 }
 
 export function fileDisplayPath(path: string | undefined): string {

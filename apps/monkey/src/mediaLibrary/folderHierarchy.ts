@@ -1,8 +1,16 @@
 import { reactive } from 'vue'
 
 const STORAGE_PREFIX = '115Master_folder_parents_'
+const STORAGE_VERSION = 2
+/** 目录父子关系缓存有效期：过期后视为未知，由目录列表/扫描或搜索按需重新校准。 */
+export const FOLDER_HIERARCHY_TTL_MS = 7 * 24 * 60 * 60 * 1000
+/** 同一目录边在该时间窗口内视为刚校准过，扫描无需重复请求目录信息。 */
+export const FOLDER_HIERARCHY_REVALIDATE_MS = 5 * 60 * 1000
+/** 单账号最多保留的目录边数量，避免本机存储无界增长。 */
+export const FOLDER_HIERARCHY_MAX_EDGES = 1000
 const EMPTY: Readonly<Record<string, string>> = Object.freeze({})
 const state = reactive<Record<string, Record<string, string>>>({})
+const seen: Record<string, Record<string, number>> = {}
 const loaded = new Set<string>()
 
 function storageKey(sourceId: string): string {
@@ -16,38 +24,126 @@ function normalizeId(raw: unknown): string | undefined {
   return value || undefined
 }
 
-function ensureLoaded(sourceId: string) {
-  if (!sourceId || loaded.has(sourceId))
-    return
-  loaded.add(sourceId)
-  const map: Record<string, string> = {}
-  try {
-    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(storageKey(sourceId))
-    const parsed = raw ? JSON.parse(raw) as unknown : undefined
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      for (const [child, parent] of Object.entries(parsed as Record<string, unknown>)) {
-        const normalizedChild = normalizeId(child)
-        const normalizedParent = normalizeId(parent)
-        if (normalizedChild && normalizedParent && normalizedChild !== normalizedParent && normalizedChild !== '0')
-          map[normalizedChild] = normalizedParent
-      }
+function validEdge(child: string | undefined, parent: string | undefined): boolean {
+  return Boolean(child && parent && child !== parent && child !== '0')
+}
+
+function pruneSource(sourceId: string, now: number): boolean {
+  const parents = state[sourceId]
+  const stamps = seen[sourceId]
+  if (!parents || !stamps)
+    return false
+  let changed = false
+  for (const child of Object.keys(parents)) {
+    const parent = parents[child]
+    const seenAt = stamps[child]
+    if (!validEdge(child, parent) || typeof seenAt !== 'number' || now - seenAt > FOLDER_HIERARCHY_TTL_MS) {
+      delete parents[child]
+      delete stamps[child]
+      changed = true
     }
   }
-  catch {
-    // 本地缓存损坏时按未知处理，后续目录信息会重新补齐。
+  const entries = Object.entries(stamps)
+  if (entries.length > FOLDER_HIERARCHY_MAX_EDGES) {
+    entries.sort((a, b) => a[1] - b[1])
+    const overflow = entries.length - FOLDER_HIERARCHY_MAX_EDGES
+    for (let index = 0; index < overflow; index += 1) {
+      const child = entries[index]![0]
+      delete parents[child]
+      delete stamps[child]
+      changed = true
+    }
   }
-  state[sourceId] = map
+  return changed
 }
 
 function persist(sourceId: string) {
   try {
     if (typeof localStorage === 'undefined')
       return
-    localStorage.setItem(storageKey(sourceId), JSON.stringify(state[sourceId] ?? {}))
+    const parents = state[sourceId] ?? {}
+    const stamps = seen[sourceId] ?? {}
+    const edges: Record<string, { parent: string, seenAt: number }> = {}
+    for (const [child, parent] of Object.entries(parents))
+      edges[child] = { parent, seenAt: stamps[child] ?? Date.now() }
+    localStorage.setItem(storageKey(sourceId), JSON.stringify({
+      version: STORAGE_VERSION,
+      updatedAtMs: Date.now(),
+      edges,
+    }))
   }
   catch {
     // 忽略隐私模式或配额错误，内存缓存仍然有效。
   }
+}
+
+function ensureLoaded(sourceId: string) {
+  if (!sourceId || loaded.has(sourceId))
+    return
+  loaded.add(sourceId)
+  const parents: Record<string, string> = {}
+  const stamps: Record<string, number> = {}
+  const now = Date.now()
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(storageKey(sourceId))
+    const parsed = raw ? JSON.parse(raw) as unknown : undefined
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const envelope = parsed as {
+        edges?: unknown
+        version?: unknown
+      }
+      if (envelope.edges && typeof envelope.edges === 'object' && !Array.isArray(envelope.edges)) {
+        for (const [rawChild, rawEdge] of Object.entries(envelope.edges as Record<string, unknown>)) {
+          const child = normalizeId(rawChild)
+          if (!child || !rawEdge || typeof rawEdge !== 'object')
+            continue
+          const edge = rawEdge as { parent?: unknown, seenAt?: unknown }
+          const parent = normalizeId(edge.parent)
+          const seenAt = typeof edge.seenAt === 'number' && Number.isFinite(edge.seenAt)
+            ? edge.seenAt
+            : now
+          if (validEdge(child, parent)) {
+            parents[child!] = parent!
+            stamps[child!] = seenAt
+          }
+        }
+      }
+      else {
+        // 兼容旧版纯 `{ child: parent }` 缓存，视作当前时间刚校准。
+        for (const [rawChild, rawParent] of Object.entries(parsed as Record<string, unknown>)) {
+          const child = normalizeId(rawChild)
+          const parent = normalizeId(rawParent)
+          if (validEdge(child, parent)) {
+            parents[child!] = parent!
+            stamps[child!] = now
+          }
+        }
+      }
+    }
+  }
+  catch {
+    // 本地缓存损坏时按未知处理，后续目录信息会重新补齐。
+  }
+  state[sourceId] = parents
+  seen[sourceId] = stamps
+  if (pruneSource(sourceId, now))
+    persist(sourceId)
+}
+
+/** 判断某条目录边是否在有效窗口内刚被校准过。 */
+export function isFolderEdgeFresh(
+  sourceId: string,
+  child: string,
+  maxAgeMs = FOLDER_HIERARCHY_REVALIDATE_MS,
+): boolean {
+  if (!sourceId || !child)
+    return false
+  ensureLoaded(sourceId)
+  if (pruneSource(sourceId, Date.now()))
+    persist(sourceId)
+  const parent = state[sourceId]?.[child]
+  const seenAt = seen[sourceId]?.[child]
+  return Boolean(parent && typeof seenAt === 'number' && Date.now() - seenAt <= maxAgeMs)
 }
 
 /** 读取某账号来源已知的目录父子关系（nativeId -> parentNativeId）。 */
@@ -55,28 +151,40 @@ export function folderParentsFor(sourceId: string): Readonly<Record<string, stri
   if (!sourceId)
     return EMPTY
   ensureLoaded(sourceId)
+  if (pruneSource(sourceId, Date.now()))
+    persist(sourceId)
   return state[sourceId] ?? EMPTY
 }
 
-/** 记录若干目录父子边，供当前文件夹范围按 nativeId 关系判断子树。 */
-export function rememberFolderEdges(sourceId: string, edges: readonly (readonly [string, string])[]) {
+/** 记录若干目录父子边（新值覆盖旧值，同时刷新校准时间），供当前文件夹范围离线判断子树。 */
+export function rememberFolderEdges(
+  sourceId: string,
+  edges: readonly (readonly [string, string])[],
+  options: { seenAt?: number } = {},
+) {
   if (!sourceId || !edges.length)
     return
   ensureLoaded(sourceId)
   const map = state[sourceId] ?? (state[sourceId] = {})
+  const stamps = seen[sourceId] ?? (seen[sourceId] = {})
+  const observedAt = options.seenAt ?? Date.now()
   let changed = false
   for (const [rawChild, rawParent] of edges) {
     const child = normalizeId(rawChild)
     const parent = normalizeId(rawParent)
-    if (!child || !parent || child === parent || child === '0')
+    if (!validEdge(child, parent))
       continue
-    if (map[child] !== parent) {
-      map[child] = parent
+    if (map[child!] !== parent || stamps[child!] !== observedAt) {
+      // 先写校准时间再写响应式边，避免同步 watcher 在两者之间读到无时间戳的新边并误清理。
+      stamps[child!] = observedAt
+      map[child!] = parent!
       changed = true
     }
   }
-  if (changed)
-    persist(sourceId)
+  if (!changed)
+    return
+  pruneSource(sourceId, observedAt)
+  persist(sourceId)
 }
 
 /** 记录一条根到当前目录的路径（如 `0 -> 100 -> 103`）中相邻目录的父子边。 */
@@ -92,7 +200,7 @@ export function rememberFolderPathIds(sourceId: string, pathIds: readonly unknow
 
 /**
  * 从 `getFileInfo` 返回的 `paths`（根在前）与自身 cid 推导目录父子边。
- * 兼容 paths 含或不含自身目录两种响应形状。
+ * 兼容 paths 含或不含自身目录两种响应形状；成功响应会用最新 parent_id / 路径链校准旧边。
  */
 export function rememberFolderMetaIds(sourceId: string, cid: string, pathIds: readonly unknown[], parentId?: unknown) {
   if (!sourceId)
@@ -103,11 +211,9 @@ export function rememberFolderMetaIds(sourceId: string, cid: string, pathIds: re
   for (let index = 1; index < clean.length; index += 1)
     edges.push([clean[index]!, clean[index - 1]!])
   if (own) {
-    if (clean[clean.length - 1] === own) {
-      // paths 已包含自身，相邻边已覆盖。
-    }
-    else {
-      const parent = normalizeId(parentId) || clean[clean.length - 1]
+    const last = clean[clean.length - 1]
+    if (last !== own) {
+      const parent = normalizeId(parentId) || last
       if (parent && parent !== own)
         edges.push([own, parent])
     }
@@ -119,6 +225,7 @@ export function rememberFolderMetaIds(sourceId: string, cid: string, pathIds: re
 export function clearFolderHierarchy(sourceId?: string) {
   const clearOne = (id: string) => {
     delete state[id]
+    delete seen[id]
     loaded.delete(id)
     try {
       if (typeof localStorage !== 'undefined')
@@ -135,5 +242,7 @@ export function clearFolderHierarchy(sourceId?: string) {
   for (const id of Object.keys(state))
     clearOne(id)
   for (const id of [...loaded])
+    clearOne(id)
+  for (const id of Object.keys(seen))
     clearOne(id)
 }

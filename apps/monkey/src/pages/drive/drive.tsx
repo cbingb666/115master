@@ -58,7 +58,7 @@ import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
 import { createSearch, useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { useRestoreDriveScroll } from '@/hooks/useRestoreDriveScroll'
 import { I, Icon } from '@/icons'
-import { rememberFolderPathIds } from '@/mediaLibrary/folderHierarchy'
+import { rememberFolderEdges, rememberFolderPathIds } from '@/mediaLibrary/folderHierarchy'
 import { locateMovedFile } from '@/pages/recent/folder'
 import { historySessionSignal } from '@/pages/video/data/historyAccount'
 import { subtitleSourceLabel } from '@/pages/video/data/subtitleSourceLabel'
@@ -350,6 +350,23 @@ const Drive = defineComponent({
         if (currentFolderScope.value === scope)
           currentFolderScope.value = undefined
       })
+    })
+    // 列目录时持久化子文件夹的父子边，供全局搜索当前文件夹范围离线判断子树。
+    watchEffect(() => {
+      const uid = account.value
+      if (!uid || !store.active || store.nav.area !== 'all' || store.query.tags)
+        return
+      const edges: Array<readonly [string, string]> = []
+      for (const item of items.value) {
+        if (item.fc !== 0)
+          continue
+        const child = getFilesItemId(item)
+        const parent = getFilesItemParent(item)
+        if (child && parent && child !== parent)
+          edges.push([child, parent])
+      }
+      if (edges.length)
+        rememberFolderEdges(`115:${uid}`, edges)
     })
     const toast = useToast()
     const action = useDriveAction()

@@ -276,6 +276,59 @@ describe('影片与文件组合', () => {
     expect(merged.path).toBeUndefined()
   })
 
+  it('preserves local parentId when remote items lack cid and pid', () => {
+    const result = build({
+      query: '演示',
+      local: snapshot({
+        entries: [localEntry({
+          fid: '200',
+          name: '演示素材.mp4',
+          parentId: '100',
+          pickCode: 'local-pc',
+        })],
+      }),
+      remoteItems: [
+        remoteFile('200', '演示素材.mp4', '', { cid: undefined, pid: undefined, pc: 'remote-pc' }),
+      ],
+    })
+    expect(result.files).toHaveLength(1)
+    expect(result.files[0]).toMatchObject({
+      fid: '200',
+      parentId: '100',
+      name: '演示素材.mp4',
+      source: 'both',
+    })
+  })
+
+  it('keeps hidden film versions out of scoped file counts without creating a remaining row', () => {
+    const versions: LocalFilm['versions'] = [
+      { fid: '210', pickCode: 'pc-210', fileName: '演示.1080P.mkv', sizeBytes: 2_000, parentId: '100', qualityTags: ['1080P'] },
+      { fid: '211', pickCode: 'pc-211', fileName: '演示.4K.mkv', sizeBytes: 4_000, parentId: '100', qualityTags: ['4K'] },
+    ]
+    const multi = film({
+      mediaKey: 'movie:demo-scope',
+      title: '演示',
+      versions,
+    })
+    const local = snapshot({
+      entries: [
+        localEntry({ fid: '270', name: '演示.ass', kind: 'nfo', parentId: '100' }),
+        localEntry({ fid: '271', name: '演示.vtt', kind: 'nfo', parentId: '100' }),
+      ],
+      films: [multi],
+    })
+    const result = build({
+      query: '演示',
+      scope: { mode: 'current', folder: currentFolder },
+      local,
+      remotePhase: 'error',
+    })
+    expect(result.films).toHaveLength(1)
+    expect(result.fileTotal).toBe(2)
+    expect(result.remaining).toBe(0)
+    expect(result.groups.find(group => group.kind === 'files')!.rows.map(row => row.type)).toEqual(['file', 'file'])
+  })
+
   it('uses remoteTotal for the file group count and the remaining files hint', () => {
     const files = Array.from({ length: 100 }, (_, index) => {
       return remoteFile(String(600 + index), `演示文件 ${String(index).padStart(3, '0')}.txt`, '105')
@@ -290,20 +343,44 @@ describe('影片与文件组合', () => {
     expect(more).toMatchObject({ type: 'more-files', count: 119 })
   })
 
-  it('counts hidden film versions as file hits for view-all without exposing film-only metadata queries', () => {
+  it('keeps hidden film versions out of file counts and remaining rows while retaining view-all', () => {
     const versions: LocalFilm['versions'] = [
       { fid: '210', pickCode: 'pc-210', fileName: '多格式演示.1080P.mkv', sizeBytes: 2_000, parentId: '103', qualityTags: ['1080P'] },
       { fid: '211', pickCode: 'pc-211', fileName: '多格式演示.4K.mkv', sizeBytes: 4_000, parentId: '103', qualityTags: ['4K'] },
       { fid: '212', pickCode: 'pc-212', fileName: '多格式演示.REMUX.mkv', sizeBytes: 8_000, parentId: '103', qualityTags: ['4K', 'REMUX'] },
     ]
     const multi = film({ mediaKey: 'movie:multi', title: '多格式演示', versions })
-    const hidden = build({ query: '多格式演示', local: snapshot({ films: [multi] }) })
+    const localEntries = [
+      localEntry({ fid: '270', name: '多格式演示.ass', kind: 'nfo', parentId: '103' }),
+      localEntry({ fid: '271', name: '多格式演示.vtt', kind: 'nfo', parentId: '103' }),
+    ]
+    const hidden = build({
+      query: '多格式演示',
+      local: snapshot({ entries: localEntries, films: [multi] }),
+    })
     expect(hidden.films).toHaveLength(1)
-    expect(hidden.files).toHaveLength(0)
-    expect(hidden.fileTotal).toBe(3)
+    expect(hidden.files.map(file => file.name)).toEqual(['多格式演示.ass', '多格式演示.vtt'])
+    expect(hidden.fileTotal).toBe(2)
+    expect(hidden.remaining).toBe(0)
     expect(hidden.canViewAll).toBe(true)
-    expect(hidden.groups.map(group => group.kind)).toEqual(['films', 'actions'])
-    expect(hidden.groups[hidden.groups.length - 1]!.rows.map(row => row.type)).toEqual(['view-all'])
+    const hiddenFilesGroup = hidden.groups.find(group => group.kind === 'files')!
+    expect(hiddenFilesGroup.count).toBe(2)
+    expect(hiddenFilesGroup.rows.map(row => row.type)).toEqual(['file', 'file'])
+    expect(hidden.remaining).toBe(0)
+
+    const multiQuery = build({
+      query: '多格式',
+      local: snapshot({ entries: localEntries, films: [multi] }),
+      remoteItems: [remoteFolder('103', '多格式样例', '100')],
+      remoteTotal: 6,
+    })
+    expect(multiQuery.films).toHaveLength(1)
+    expect(multiQuery.fileTotal).toBe(3)
+    expect(multiQuery.remaining).toBe(0)
+    expect(multiQuery.canViewAll).toBe(true)
+    const multiGroup = multiQuery.groups.find(group => group.kind === 'files')!
+    expect(multiGroup.count).toBe(3)
+    expect(multiGroup.rows.map(row => row.type)).toEqual(['folder', 'file', 'file'])
 
     const actorOnly = build({ query: '林夏', local: snapshot({ films: [film()] }) })
     expect(actorOnly.films).toHaveLength(1)
@@ -450,6 +527,48 @@ describe('当前文件夹范围', () => {
     expect(scopeCandidateParentIds(local, '')).toEqual([])
   })
 
+  it('bounds on-demand folder resolution candidates and skips paths outside the current scope', () => {
+    const entries: LocalSearchEntry[] = []
+    for (let index = 0; index < 12; index += 1) {
+      entries.push(localEntry({
+        fid: `out-${index}`,
+        name: `演示外部-${index}.txt`,
+        parentId: `20${index}`,
+        path: `/其他目录/演示-${index}.txt`,
+      }))
+    }
+    entries.push(localEntry({
+      fid: 'in-1',
+      name: '演示片段-1.txt',
+      parentId: '301',
+      path: '/视频与字幕/子目录/演示片段-1.txt',
+    }))
+    entries.push(localEntry({
+      fid: 'in-2',
+      name: '演示片段-2.txt',
+      parentId: '302',
+      path: '/视频与字幕/子目录/演示片段-2.txt',
+    }))
+    entries.push(localEntry({
+      fid: 'in-3',
+      name: '演示片段-3.txt',
+      parentId: '303',
+      path: '/视频与字幕/子目录/演示片段-3.txt',
+    }))
+    entries.push(localEntry({
+      fid: 'in-4',
+      name: '演示片段-4.txt',
+      parentId: '304',
+      path: '/视频与字幕/子目录/演示片段-4.txt',
+    }))
+    const local = snapshot({ entries })
+    const all = scopeCandidateParentIds(local, '演示', {}, { folder: currentFolder })
+    expect(all).toHaveLength(3)
+    expect(all).toEqual(['301', '302', '303'])
+    expect(all).not.toContain('200')
+    expect(scopeCandidateParentIds(local, '演示', {}, { folder: currentFolder, limit: 1 })).toEqual(['301'])
+  })
+
   it('filters local films and entries to the current folder or its indexed path', () => {
     const inFolder = film({ mediaKey: 'movie:in', versions: [{ ...film().versions[0]!, parentId: '100' }] })
     const outFolder = film({ mediaKey: 'movie:out', title: '星际远航 2', versions: [{ ...film().versions[0]!, fid: '999', parentId: '200' }] })
@@ -525,8 +644,8 @@ describe('exported row shapes', () => {
       query: '星际',
       local: snapshot({ entries: [localEntry({ fid: '260', name: '星际远航.mkv', parentId: '100' })], films: [film()] }),
     })
-    expect(result.total).toBe(2)
-    expect(result.fileTotal).toBe(1)
+    expect(result.total).toBe(1)
+    expect(result.fileTotal).toBe(0)
     expect(result.canViewAll).toBe(true)
     const folderResult: SearchFolderResult = { key: 'folder:1', cid: '1', name: '星际', parentId: '0' }
     expect(folderResult.key).toBe('folder:1')

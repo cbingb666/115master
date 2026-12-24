@@ -3,6 +3,7 @@ import type { Drive115 } from '@115master/drive115'
 import { Core } from '@115master/drive115'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { classifyDrive115Error, createDrive115FileSource } from '../driveAdapter'
+import { clearFolderHierarchy, folderParentsFor } from '../folderHierarchy'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -169,5 +170,58 @@ describe('drive115 adapter rate-limit classification, pacing & ancestor dedupe',
     expect(r2).toEqual(['Season 1', 'Breaking Bad'])
     expect(r3).toEqual(['Season 1', 'Breaking Bad'])
     expect(getFileInfo).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('folder hierarchy persistence', () => {
+  afterEach(() => {
+    clearFolderHierarchy()
+  })
+
+  it('records directory edges from directory listings and successful folder meta calibration', async () => {
+    const getFiles = vi.fn(async ({ cid }: { cid?: string }) => {
+      if (cid === '100') {
+        return {
+          state: true,
+          count: 2,
+          data: [
+            { fc: 0, cid: '103', pid: '100', n: '多格式样例' },
+            { fc: 0, cid: '104', pid: '100', n: '补丁与字幕' },
+          ],
+        }
+      }
+      if (cid === '103')
+        return { state: true, count: 1, data: [{ fc: 0, cid: '107', pid: '103', n: '拍摄素材' }] }
+      return { state: true, count: 0, data: [] }
+    })
+    const getFileInfo = vi.fn(async ({ cid }: { cid: string }) => ({
+      state: true,
+      data: {
+        file_id: cid,
+        file_name: '拍摄素材',
+        parent_id: '103',
+        availability_state: 0,
+        file_category: 0,
+        paths: [
+          { file_id: '0', file_name: '全部文件' },
+          { file_id: '100', file_name: '视频与字幕' },
+          { file_id: '103', file_name: '多格式样例' },
+        ],
+      },
+    }))
+    const drive = { file: { getFiles, getFileInfo } } as unknown as Drive115
+    const source = createDrive115FileSource(drive, 'scan-user', { pageIntervalMs: 0 })
+    const sourceId = '115:scan-user'
+
+    await source.listSubfolders('100', new AbortController().signal)
+    expect(folderParentsFor(sourceId)).toMatchObject({ 103: '100', 104: '100' })
+
+    await source.listSubfolders('103', new AbortController().signal)
+    expect(folderParentsFor(sourceId)).toMatchObject({ 107: '103' })
+
+    clearFolderHierarchy(sourceId)
+    const info = await source.getFolderInfo('107', new AbortController().signal)
+    expect(info?.available).toBe(true)
+    expect(folderParentsFor(sourceId)).toMatchObject({ 100: '0', 103: '100', 107: '103' })
   })
 })
