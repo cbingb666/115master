@@ -1,6 +1,6 @@
 import type { ArtworkHandle, MovieSourceArtwork, MovieSourceId, MovieSourceResult, TmdbQuery } from '../model/types.ts'
 import type { MediaLookupQuery } from '../providers/types.ts'
-import type { CategorySourceOrders, ScrapableMediaCategory } from '../registry/index.ts'
+import type { CategorySourceEnabled, CategorySourceOrders, ScrapableMediaCategory } from '../registry/index.ts'
 import type { SourceCircuitBreaker } from './circuitBreaker.ts'
 import type { HedgedCandidateRunMeta } from './hedged.ts'
 import type { ScrapePriority, SourceRateLimiterPool } from './sourcePool.ts'
@@ -112,6 +112,8 @@ export interface BatchMergeOptions<Ctx> {
   sites: readonly BatchMergeSite<Ctx>[]
   /** 四分类独立顺位表（传入时调度严格按识别分类的独立顺序执行） */
   categoryOrders?: Readonly<CategorySourceOrders>
+  /** 四分类独立启用来源（传入时仅调用该分类实际启用的来源） */
+  categoryEnabled?: Readonly<CategorySourceEnabled>
   signal: AbortSignal
   bad?: ReadonlySet<string>
   state: BatchMergeState<Ctx>
@@ -268,6 +270,7 @@ export async function resolveBatchMerge<Ctx>(
     enableOnline,
     sites,
     categoryOrders,
+    categoryEnabled,
     signal,
     bad,
     state,
@@ -336,13 +339,20 @@ export async function resolveBatchMerge<Ctx>(
   const effectiveCategory = resolveEffectiveCategory(identity, strictCode)
   state.category = effectiveCategory
 
+  /** 显式 [tmdb-ID] 时，只要 TMDB 在任一媒体分类启用，就允许参与番号回退。 */
+  const explicitTmdbForJav = Boolean(identity.parsed.explicitIds?.tmdb)
+    && Boolean(categoryEnabled)
+    && (categoryEnabled!.movie.includes('TMDB') || categoryEnabled!.tv_episode.includes('TMDB') || categoryEnabled!.anime.includes('TMDB'))
+  const categorySites = categoryEnabled && effectiveCategory
+    ? sites.filter(site => categoryEnabled[effectiveCategory].includes(site.id) || (site.id === 'TMDB' && explicitTmdbForJav))
+    : sites
   const orderedSites = (() => {
     if (!categoryOrders || !effectiveCategory)
-      return sites
+      return categorySites
     const categoryOrder = normalizeCategorySourceOrder(effectiveCategory, categoryOrders[effectiveCategory])
     const rank = new Map(categoryOrder.map((id, index) => [id, index]))
     const explicitTmdbFirst = Boolean(identity.parsed.explicitIds?.tmdb && !rank.has('TMDB'))
-    return [...sites].sort((a, b) => {
+    return [...categorySites].sort((a, b) => {
       const rankA = a.id === 'TMDB' && explicitTmdbFirst ? -1 : (rank.get(a.id) ?? categoryOrder.length)
       const rankB = b.id === 'TMDB' && explicitTmdbFirst ? -1 : (rank.get(b.id) ?? categoryOrder.length)
       return rankA - rankB

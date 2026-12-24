@@ -56,6 +56,32 @@ export function GM_unregisterMenuCommand(_captionOrId: string | number) {}
 export function GM_xmlhttpRequest(details: Parameters<typeof Request>[0]) {
   const controller = new AbortController()
   const url = new URL(details.url, location.href)
+  if (url.origin === 'https://api.themoviedb.org' && url.pathname === '/3/authentication') {
+    const timer = setTimeout(() => {
+      if (controller.signal.aborted)
+        return
+      const body = '{"success":true}'
+      const event = {
+        status: 200,
+        statusText: 'OK',
+        response: body,
+        responseText: body,
+        responseXML: null,
+        responseHeaders: `content-type: application/json\r\ncontent-length: ${body.length}`,
+        finalUrl: url.href,
+        readyState: 4,
+        context: details.context,
+      } satisfies Parameters<NonNullable<typeof details.onload>>[0]
+      details.onload?.call(event, event)
+    }, 0)
+    return {
+      abort: () => {
+        clearTimeout(timer)
+        controller.abort()
+        details.onabort?.()
+      },
+    }
+  }
   if (url.origin !== location.origin && url.protocol !== 'blob:')
     throw new Error(`本地演示未实现请求 ${details.method ?? 'GET'} ${url.origin}${url.pathname}`)
   const timeout = details.timeout ? setTimeout(() => controller.abort(new DOMException('本地请求超时', 'TimeoutError')), details.timeout) : undefined

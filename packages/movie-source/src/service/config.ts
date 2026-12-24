@@ -1,5 +1,5 @@
 import type { MovieSourceId, MovieTransport } from '../model/types.ts'
-import type { CategorySourceOrders, JavOrigins } from '../registry/index.ts'
+import type { CategorySourceEnabled, CategorySourceOrders, JavOrigins } from '../registry/index.ts'
 import {
   DEFAULT_JAV_ORIGINS,
   DEFAULT_STASHDB_ENDPOINT,
@@ -53,9 +53,12 @@ export interface MovieSourceConfigPort {
 export interface MoviePermissionPreferences {
   nfo: boolean
   online: boolean
+  /** 当前账号已授权/已配置的来源（含主站、图床白名单与配置版本）；启用状态按分类另行记录 */
   sources: readonly ConfiguredMovieSource[]
   /** 四分类独立顺位（不传时按 sources 顺序兜底） */
   categoryOrders?: Readonly<CategorySourceOrders>
+  /** 四分类独立启用来源（不传时回退到 sources 全局启用，兼容旧调用） */
+  categoryEnabled?: Readonly<CategorySourceEnabled>
   /** 策略版本号（供长廊与 M2 后台刮削平滑动态调序与去重） */
   sourcePolicyVersion?: number
 }

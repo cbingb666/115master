@@ -253,17 +253,24 @@ export function createHostJavBusClient(baseUrl: string = DEFAULT_JAV_ORIGINS.Jav
   }
 }
 
+function mockConnection(signal: AbortSignal) {
+  return Promise.resolve(signal.aborted ? 'unreachable' as const : 'connected' as const)
+}
+
 export function createHostStashDBClient(config: Readonly<StashDBClientConfig>) {
-  return createStashDBClient(config, gmRequestTransport)
+  return { ...createStashDBClient(config, gmRequestTransport), testConnection: mockConnection }
 }
 
 export function createHostThePornDBClient({ apiKey }: Readonly<ThePornDBConfig>) {
-  return createThePornDBClient(apiKey, gmRequestTransport)
+  return { ...createThePornDBClient(apiKey, gmRequestTransport), testConnection: mockConnection }
 }
 
 export function createHostTmdbClient(configId: string) {
-  return createTmdbClient({
-    getToken: () => tmdbToken(configId),
-    transport: gmBoundedTransport,
-  })
+  return {
+    ...createTmdbClient({
+      getToken: () => tmdbToken(configId),
+      transport: gmBoundedTransport,
+    }),
+    testConnection: mockConnection,
+  }
 }

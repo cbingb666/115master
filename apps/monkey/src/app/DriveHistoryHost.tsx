@@ -5,6 +5,7 @@ import { computed, defineAsyncComponent, defineComponent, onScopeDispose, provid
 import { RouterView, useRouter } from 'vue-router'
 import { useGallerySettings } from '@/gallery/preferences'
 import {
+  movieCategoryEnabledKey,
   movieCategoryOrdersKey,
   movieEnabledSourcesKey,
   movieSourceOrderKey,
@@ -81,7 +82,8 @@ export default defineComponent({
     const settings = useGallerySettings()
     provide(movieSourceOrderKey, () => settings.order)
     provide(movieCategoryOrdersKey, () => settings.categoryOrders)
-    provide(movieEnabledSourcesKey, () => settings.permission.preferences.sites.map(site => site.name))
+    provide(movieCategoryEnabledKey, () => settings.categoryEnabled)
+    provide(movieEnabledSourcesKey, () => [...new Set(Object.values(settings.categoryEnabled).flat())])
     provide(tmdbAccessKey, () => settings.permission.preferences.sites.find(site => site.name === 'TMDB')?.configId)
     const user = useUserAqStore()
     watch(() => user.state?.data.uid, (_, previous) => {

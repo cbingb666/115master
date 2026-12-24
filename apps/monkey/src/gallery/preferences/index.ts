@@ -1,15 +1,18 @@
-import type { CategorySourceOrders, ScrapableMediaCategory } from '@115master/movie-source'
+import type { CategorySourceEnabled, CategorySourceOrders, ScrapableMediaCategory } from '@115master/movie-source'
 import type { ConfiguredMovieSource } from '@115master/movie-source/service'
 import type { GallerySite, SiteName, SourceListId } from './order'
 import {
   areCategorySourceOrdersDefault,
+  createCategorySourceEnabledFromIds,
   createDefaultCategorySourceOrders,
+  DEFAULT_CATEGORY_SOURCE_ORDERS,
   DEFAULT_JAV_ORIGINS,
   DEFAULT_KEY_FREE_MOVIE_SOURCES,
   DEFAULT_MOVIE_SOURCE_ORDER,
   flattenCategorySourceOrders,
   getEffectiveCategorySources,
   migrateLegacySourceOrderToCategoryOrders,
+  normalizeCategorySourceEnabled,
   normalizeCategorySourceOrders,
   reorderCategoryEnabledSources,
   SCRAPABLE_MEDIA_CATEGORIES,
@@ -37,10 +40,11 @@ import {
   normalizeDisplayOrder,
   policy,
   readSelection,
+  resolveStoredCategoryEnabled,
   resolveStoredCategoryOrders,
 } from './order'
 
-export type { CategorySourceOrders, GallerySite, ScrapableMediaCategory, SourceListId } from './order'
+export type { CategorySourceEnabled, CategorySourceOrders, GallerySite, ScrapableMediaCategory, SourceListId } from './order'
 
 export type GalleryPermissionChangeKind = 'init' | 'account' | 'revoked' | 'reordered' | 'expanded'
 
@@ -49,6 +53,7 @@ export interface GalleryPreferences {
   online: boolean
   sites: GallerySite[]
   categoryOrders?: CategorySourceOrders
+  categoryEnabled?: CategorySourceEnabled
   sourcePolicyVersion?: number
 }
 
@@ -68,6 +73,7 @@ export interface GalleryApplyOptions {
   nfo?: boolean
   displayOrder?: SourceListId[]
   categoryOrders?: CategorySourceOrders
+  categoryEnabled?: CategorySourceEnabled
 }
 
 export interface GalleryOrderChangeResult {
@@ -77,6 +83,7 @@ export interface GalleryOrderChangeResult {
 
 const configPrefix = '115Master_gallery_config_'
 const NON_TMDB_SITES: readonly SiteName[] = ['JavBus', 'JavDB', 'StashDB', 'ThePornDB']
+const KEY_SOURCE_NAMES: readonly SiteName[] = ['TMDB', 'StashDB', 'ThePornDB']
 const KEY_FREE_DEFAULTS = new Set<SiteName>(DEFAULT_KEY_FREE_MOVIE_SOURCES)
 const LEGACY_V1_SOURCES = new Set<SiteName>(['JavBus', 'JavDB', 'StashDB', 'ThePornDB', 'TMDB'])
 const NEW_KEY_FREE_SOURCES: readonly SiteName[] = DEFAULT_KEY_FREE_MOVIE_SOURCES.filter(id => !LEGACY_V1_SOURCES.has(id))
@@ -117,26 +124,60 @@ export function supportedSite(site: GallerySite) {
 
 function defaultEnabledSites(available: readonly GallerySite[]): GallerySite[] {
   return available.filter((site) => {
+    // 已配置 Key 的来源默认加入对应分类并启用
     if (!KEY_FREE_DEFAULTS.has(site.name))
-      return false
+      return true
+    // 自定义 JavBus / JavDB 镜像域名仍需显式授权，默认仅自动启用官方默认地址与内置免 Key 源
     if (site.name === 'JavBus' || site.name === 'JavDB')
       return site.origin === DEFAULT_JAV_ORIGINS[site.name]
     return true
   })
 }
 
+function addSourceToAllCategories(
+  enabled: CategorySourceEnabled,
+  orders: CategorySourceOrders,
+  id: SiteName,
+): CategorySourceEnabled {
+  const next = { ...enabled } as CategorySourceEnabled
+  for (const category of SCRAPABLE_MEDIA_CATEGORIES)
+    next[category] = next[category].includes(id) ? next[category] : [...next[category], id]
+  return normalizeCategorySourceEnabled(next, orders)
+}
+
+function removeSourceFromAllCategories(
+  enabled: CategorySourceEnabled,
+  orders: CategorySourceOrders,
+  id: SiteName,
+): CategorySourceEnabled {
+  const next = { ...enabled } as CategorySourceEnabled
+  for (const category of SCRAPABLE_MEDIA_CATEGORIES)
+    next[category] = next[category].filter(sourceId => sourceId !== id)
+  return normalizeCategorySourceEnabled(next, orders)
+}
+
+function sanitizeCategoryEnabled(
+  enabled: CategorySourceEnabled,
+  orders: CategorySourceOrders,
+  authorizedIds: ReadonlySet<SiteName>,
+): CategorySourceEnabled {
+  const normalized = normalizeCategorySourceEnabled(enabled, orders)
+  const sanitized = {} as CategorySourceEnabled
+  for (const category of SCRAPABLE_MEDIA_CATEGORIES)
+    sanitized[category] = normalized[category].filter(id => authorizedIds.has(id))
+  return sanitized
+}
+
 function computeAffectedCategories(
-  prevSites: readonly GallerySite[],
   prevOrders: Readonly<CategorySourceOrders>,
+  prevEnabled: CategorySourceEnabled,
   prevNfo: boolean,
-  nextSites: readonly GallerySite[],
   nextOrders: Readonly<CategorySourceOrders>,
+  nextEnabled: CategorySourceEnabled,
   nextNfo: boolean,
 ): ScrapableMediaCategory[] {
   if (prevNfo !== nextNfo)
     return [...SCRAPABLE_MEDIA_CATEGORIES]
-  const prevEnabled = new Set(prevSites.map(site => site.name))
-  const nextEnabled = new Set(nextSites.map(site => site.name))
   return SCRAPABLE_MEDIA_CATEGORIES.filter((category) => {
     const before = getEffectiveCategorySources(category, prevOrders, prevEnabled)
     const after = getEffectiveCategorySources(category, nextOrders, nextEnabled)
@@ -148,6 +189,7 @@ function normalize(
   available: GallerySite[],
   selected: GallerySite[],
   categoryOrders: CategorySourceOrders,
+  categoryEnabled: CategorySourceEnabled,
   nfo: boolean,
   displayOrder?: SourceListId[],
   sourcePolicyVersion = 0,
@@ -160,18 +202,27 @@ function normalize(
     flatOrder,
     nfo,
   )
+  const sites = normalized.preferences.sources.map(toGallerySite)
+  const normalizedCategoryEnabled = sanitizeCategoryEnabled(
+    categoryEnabled,
+    normalizedCategoryOrders,
+    new Set(sites.map(site => site.name)),
+  )
+  const online = SCRAPABLE_MEDIA_CATEGORIES.some(category => normalizedCategoryEnabled[category].length > 0)
   const nextDisplayOrder = displayOrder
     ? normalizeDisplayOrder(displayOrder, normalized.order)
     : normalizeDisplayOrder(['NFO', ...normalized.order], normalized.order)
   return {
     order: normalized.order,
     categoryOrders: normalizedCategoryOrders,
+    categoryEnabled: normalizedCategoryEnabled,
     displayOrder: nextDisplayOrder,
     preferences: {
       nfo: normalized.preferences.nfo,
-      online: normalized.preferences.online,
-      sites: normalized.preferences.sources.map(toGallerySite),
+      online,
+      sites,
       categoryOrders: normalizedCategoryOrders,
+      categoryEnabled: normalizedCategoryEnabled,
       sourcePolicyVersion,
     },
   }
@@ -185,13 +236,14 @@ function save(uid: string, selection: Selection) {
       policy,
       order: selection.order,
       categoryOrders: selection.categoryOrders,
+      categoryEnabled: selection.categoryEnabled,
       displayOrder: selection.displayOrder,
       preferences: {
         nfo: selection.preferences.nfo,
         online: selection.preferences.online,
         sites: selection.preferences.sites,
       },
-      orderVersion: 3,
+      orderVersion: 4,
       knownSources: [...DEFAULT_MOVIE_SOURCE_ORDER],
     }))
     return true
@@ -207,17 +259,27 @@ function load(uid: string | undefined, available: GallerySite[], sync = false): 
       const stored = readSelection(uid)
       if (stored === null) {
         const defaults = defaultEnabledSites(available)
-        const selection = normalize(available, sync ? [] : defaults, createDefaultCategorySourceOrders(), true, defaultDisplayOrder)
+        const defaultOrders = createDefaultCategorySourceOrders()
+        const defaultEnabled = createCategorySourceEnabledFromIds(defaultOrders, defaults.map(site => site.name))
+        const selection = normalize(
+          available,
+          sync ? [] : defaults,
+          defaultOrders,
+          sync ? normalizeCategorySourceEnabled(undefined, defaultOrders) : defaultEnabled,
+          true,
+          defaultDisplayOrder,
+        )
         if (sync)
           save(uid, selection)
         return selection
       }
       if (stored) {
         let selected = stored.sites
-        let migrated = stored.orderVersion < 3
+        let migrated = stored.orderVersion < 4
         let categoryOrders = resolveStoredCategoryOrders(stored)
         if (
           stored.orderVersion >= 3
+          && stored.orderVersion < 4
           && stored.categoryOrders
           && !areCategorySourceOrdersDefault(categoryOrders)
           && isPreviousV3DefaultCategoryOrders(categoryOrders)
@@ -225,6 +287,7 @@ function load(uid: string | undefined, available: GallerySite[], sync = false): 
           categoryOrders = createDefaultCategorySourceOrders()
           migrated = true
         }
+        let categoryEnabled = resolveStoredCategoryEnabled(stored, categoryOrders)
 
         selected = selected.map((existing) => {
           const matched = available.find(site =>
@@ -252,19 +315,34 @@ function load(uid: string | undefined, available: GallerySite[], sync = false): 
           )
           if (added.length) {
             selected = [...selected, ...added]
+            for (const site of added)
+              categoryEnabled = addSourceToAllCategories(categoryEnabled, categoryOrders, site.name)
             migrated = true
           }
         }
 
-        const selection = normalize(available, selected, categoryOrders, stored.nfo)
-        if (migrated || !isEqual(stored.sites, selection.preferences.sites))
+        const selection = normalize(available, selected, categoryOrders, categoryEnabled, stored.nfo)
+        if (
+          migrated
+          || !isEqual(stored.sites, selection.preferences.sites)
+          || !isEqual(stored.categoryEnabled, selection.categoryEnabled)
+        ) {
           save(uid, selection)
+        }
         return selection
       }
     }
     catch {}
   }
-  return normalize(available, [], createDefaultCategorySourceOrders(), !!uid, defaultDisplayOrder)
+  const emptyOrders = createDefaultCategorySourceOrders()
+  return normalize(
+    available,
+    [],
+    emptyOrders,
+    normalizeCategorySourceEnabled(undefined, emptyOrders),
+    !!uid,
+    defaultDisplayOrder,
+  )
 }
 
 export const useGallerySettings = defineStore('gallerySettings', () => {
@@ -300,6 +378,14 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
     preferences: initial.preferences,
     invalidate: invalidateFor(controller.signal),
   })
+  const categoryEnabled = computed<CategorySourceEnabled>(() => {
+    if (permission.value.preferences.categoryEnabled)
+      return permission.value.preferences.categoryEnabled
+    return createCategorySourceEnabledFromIds(
+      categoryOrders.value,
+      permission.value.preferences.sites.map(site => site.name),
+    )
+  })
 
   function invalidateFor(signal: AbortSignal) {
     return (origin: string) => {
@@ -311,6 +397,7 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
         available.value,
         sites,
         categoryOrders.value,
+        categoryEnabled.value,
         previous.nfo && sites.length !== previous.sites.length,
         displayOrder.value,
         (permission.value.policyVersion ?? 0) + 1,
@@ -325,18 +412,23 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
     const previousPermission = permission.value
     const previous = previousPermission.preferences
     const prevCategoryOrders = previous.categoryOrders ?? createDefaultCategorySourceOrders()
+    const prevCategoryEnabled = previous.categoryEnabled ?? createCategorySourceEnabledFromIds(
+      prevCategoryOrders,
+      previous.sites.map(site => site.name),
+    )
     const sameAccount = uid.value === previousPermission.uid
     const nextCategoryOrders = selection.categoryOrders
+    const nextCategoryEnabled = selection.categoryEnabled
     categoryOrders.value = nextCategoryOrders
     displayOrder.value = selection.displayOrder
 
     const affectedCategories = sameAccount
       ? computeAffectedCategories(
-          previous.sites,
           prevCategoryOrders,
+          prevCategoryEnabled,
           previous.nfo,
-          selection.preferences.sites,
           nextCategoryOrders,
+          nextCategoryEnabled,
           selection.preferences.nfo,
         )
       : [...SCRAPABLE_MEDIA_CATEGORIES]
@@ -344,8 +436,9 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
     const sitesChanged = !isEqual(previous.sites, selection.preferences.sites)
     const nfoChanged = previous.nfo !== selection.preferences.nfo
     const ordersChanged = !isEqual(prevCategoryOrders, nextCategoryOrders)
+    const enabledChanged = !isEqual(prevCategoryEnabled, nextCategoryEnabled)
 
-    if (sameAccount && !sitesChanged && !nfoChanged && !ordersChanged)
+    if (sameAccount && !sitesChanged && !nfoChanged && !ordersChanged && !enabledChanged)
       return []
 
     const revoked = sameAccount && (
@@ -422,10 +515,13 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
       if (flatNames && !isEqual(flatNames, order.value))
         nextCategoryOrders = migrateLegacySourceOrderToCategoryOrders(flatNames, { preserveExplicit: true })
     }
+    const nextCategoryEnabled = options.categoryEnabled
+      ?? createCategorySourceEnabledFromIds(nextCategoryOrders, sites.map(site => site.name))
     const next = normalize(
       available.value,
       sites,
       nextCategoryOrders,
+      nextCategoryEnabled,
       nextNfo,
       options.displayOrder,
       (permission.value.policyVersion ?? 0) + 1,
@@ -436,23 +532,22 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
     return true
   }
 
-  function setCategoryOrder(
-    category: ScrapableMediaCategory,
-    nextEnabledOrder: readonly SiteName[],
+  function commit(
+    nextSites: GallerySite[],
+    nextOrders: CategorySourceOrders,
+    nextEnabled: CategorySourceEnabled,
+    nextNfo: boolean,
+    nextDisplayOrder?: SourceListId[],
   ): GalleryOrderChangeResult {
     if (!uid.value)
       return { saved: false, affectedCategories: [] }
-    const enabledSet = new Set(permission.value.preferences.sites.map(site => site.name))
-    const nextCategoryOrders: CategorySourceOrders = {
-      ...categoryOrders.value,
-      [category]: reorderCategoryEnabledSources(categoryOrders.value[category], enabledSet, nextEnabledOrder),
-    }
     const next = normalize(
       available.value,
-      permission.value.preferences.sites,
-      nextCategoryOrders,
-      permission.value.preferences.nfo,
-      undefined,
+      nextSites,
+      nextOrders,
+      nextEnabled,
+      nextNfo,
+      nextDisplayOrder,
       (permission.value.policyVersion ?? 0) + 1,
     )
     if (!save(uid.value, next))
@@ -461,6 +556,76 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
     return { saved: true, affectedCategories }
   }
 
+  function setCategoryOrder(
+    category: ScrapableMediaCategory,
+    nextEnabledOrder: readonly SiteName[],
+  ): GalleryOrderChangeResult {
+    if (!uid.value)
+      return { saved: false, affectedCategories: [] }
+    const enabledSet = new Set(categoryEnabled.value[category])
+    const nextCategoryOrders: CategorySourceOrders = {
+      ...categoryOrders.value,
+      [category]: reorderCategoryEnabledSources(categoryOrders.value[category], enabledSet, nextEnabledOrder),
+    }
+    return commit(
+      permission.value.preferences.sites,
+      nextCategoryOrders,
+      categoryEnabled.value,
+      permission.value.preferences.nfo,
+    )
+  }
+
+  function resetCategoryOrder(category: ScrapableMediaCategory): GalleryOrderChangeResult {
+    const nextCategoryOrders: CategorySourceOrders = {
+      ...categoryOrders.value,
+      [category]: [...DEFAULT_CATEGORY_SOURCE_ORDERS[category]],
+    }
+    return commit(
+      permission.value.preferences.sites,
+      nextCategoryOrders,
+      categoryEnabled.value,
+      permission.value.preferences.nfo,
+    )
+  }
+
+  function isCategoryOrderDefault(category: ScrapableMediaCategory) {
+    const current = categoryOrders.value[category]
+    const fallback = DEFAULT_CATEGORY_SOURCE_ORDERS[category]
+    return current.length === fallback.length && current.every((id, index) => id === fallback[index])
+  }
+
+  function toggleCategorySource(
+    category: ScrapableMediaCategory,
+    id: SiteName,
+    enabled: boolean,
+  ): GalleryOrderChangeResult {
+    if (!uid.value)
+      return { saved: false, affectedCategories: [] }
+    const site = available.value.find(item => item.name === id)
+    if (!site || !supportedSite(site))
+      return { saved: false, affectedCategories: [] }
+    const currentSites = permission.value.preferences.sites
+    const nextSites = enabled
+      ? (currentSites.some(item => item.name === id) ? currentSites : [...currentSites, site])
+      : currentSites
+    const nextEnabled = normalizeCategorySourceEnabled(
+      {
+        ...categoryEnabled.value,
+        [category]: enabled
+          ? [...categoryEnabled.value[category], id]
+          : categoryEnabled.value[category].filter(sourceId => sourceId !== id),
+      },
+      categoryOrders.value,
+    )
+    return commit(
+      nextSites,
+      categoryOrders.value,
+      nextEnabled,
+      permission.value.preferences.nfo,
+    )
+  }
+
+  /** 兼容旧调用的全局开关：同时修改所有适用分类并维护站点授权，新 UI 使用 toggleCategorySource。 */
   function toggleSource(id: SiteName, enabled: boolean): GalleryOrderChangeResult {
     if (!uid.value)
       return { saved: false, affectedCategories: [] }
@@ -471,52 +636,28 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
     const nextSites = enabled
       ? (current.some(item => item.name === id) ? current : [...current, site!])
       : current.filter(item => item.name !== id)
-    const next = normalize(
-      available.value,
-      nextSites,
-      categoryOrders.value,
-      permission.value.preferences.nfo,
-      undefined,
-      (permission.value.policyVersion ?? 0) + 1,
-    )
-    if (!save(uid.value, next))
-      return { saved: false, affectedCategories: [] }
-    const affectedCategories = replace(next)
-    return { saved: true, affectedCategories }
+    const nextEnabled = enabled
+      ? addSourceToAllCategories(categoryEnabled.value, categoryOrders.value, id)
+      : removeSourceFromAllCategories(categoryEnabled.value, categoryOrders.value, id)
+    return commit(nextSites, categoryOrders.value, nextEnabled, permission.value.preferences.nfo)
   }
 
   function setNfo(enabled: boolean): GalleryOrderChangeResult {
-    if (!uid.value)
-      return { saved: false, affectedCategories: [] }
-    const next = normalize(
-      available.value,
+    return commit(
       permission.value.preferences.sites,
       categoryOrders.value,
+      categoryEnabled.value,
       enabled,
-      undefined,
-      (permission.value.policyVersion ?? 0) + 1,
     )
-    if (!save(uid.value, next))
-      return { saved: false, affectedCategories: [] }
-    const affectedCategories = replace(next)
-    return { saved: true, affectedCategories }
   }
 
   function resetAllOrders(): GalleryOrderChangeResult {
-    if (!uid.value)
-      return { saved: false, affectedCategories: [] }
-    const next = normalize(
-      available.value,
+    return commit(
       permission.value.preferences.sites,
       createDefaultCategorySourceOrders(),
+      categoryEnabled.value,
       permission.value.preferences.nfo,
-      defaultDisplayOrder,
-      (permission.value.policyVersion ?? 0) + 1,
     )
-    if (!save(uid.value, next))
-      return { saved: false, affectedCategories: [] }
-    const affectedCategories = replace(next)
-    return { saved: true, affectedCategories }
   }
 
   watch(uid, id => replace(load(id, available.value)), { flush: 'sync' })
@@ -528,15 +669,42 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
     catch {}
     available.value = configuredSites()
     const previous = permission.value.preferences
+    const previousEnabled = categoryEnabled.value
+    let nextSites = previous.sites
+    let nextEnabled = previousEnabled
+    for (const name of changed) {
+      const nextSite = available.value.find(site => site.name === name && supportedSite(site))
+      if (KEY_SOURCE_NAMES.includes(name)) {
+        if (nextSite) {
+          const wasAuthorized = nextSites.some(site => site.name === name)
+          nextSites = [...nextSites.filter(site => site.name !== name), nextSite]
+          if (!wasAuthorized)
+            nextEnabled = addSourceToAllCategories(nextEnabled, categoryOrders.value, name)
+        }
+        else {
+          nextSites = nextSites.filter(site => site.name !== name)
+          nextEnabled = removeSourceFromAllCategories(nextEnabled, categoryOrders.value, name)
+        }
+      }
+      else {
+        // JavDB / JavBus 主站变更使旧地址授权失效，新地址需用户重新显式启用
+        nextSites = nextSites.filter(site => site.name !== name)
+        nextEnabled = removeSourceFromAllCategories(nextEnabled, categoryOrders.value, name)
+      }
+    }
     const next = normalize(
-      available.value.filter(site => !changed.includes(site.name)),
-      previous.sites,
+      available.value,
+      nextSites,
       categoryOrders.value,
+      nextEnabled,
       previous.nfo,
       displayOrder.value,
       (permission.value.policyVersion ?? 0) + 1,
     )
-    if (uid.value && !isEqual(next.preferences.sites, previous.sites)) {
+    if (uid.value && (
+      !isEqual(next.preferences.sites, previous.sites)
+      || !isEqual(next.preferences.categoryEnabled, previousEnabled)
+    )) {
       save(uid.value, next)
       replace(next)
     }
@@ -549,7 +717,7 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
       refresh('StashDB')
   }))
   onScopeDispose(watchThePornDB(() => refresh('ThePornDB')))
-  onScopeDispose(watchTmdb(() => refresh()))
+  onScopeDispose(watchTmdb(() => refresh('TMDB')))
   function sync(event: StorageEvent) {
     if (event.key?.startsWith(configPrefix))
       refresh()
@@ -566,10 +734,14 @@ export const useGallerySettings = defineStore('gallerySettings', () => {
     available,
     order,
     categoryOrders,
+    categoryEnabled,
     displayOrder,
     isDefaultOrder,
+    isCategoryOrderDefault,
     apply,
     setCategoryOrder,
+    resetCategoryOrder,
+    toggleCategorySource,
     toggleSource,
     setNfo,
     resetAllOrders,

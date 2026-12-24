@@ -1,155 +1,144 @@
 import type { GallerySite, ScrapableMediaCategory } from '@/gallery/preferences'
 import {
-  DEFAULT_CATEGORY_PRIMARY_SOURCE,
-  DEFAULT_CATEGORY_SOURCE_ORDERS,
-  DEFAULT_MOVIE_SOURCE_ORDER,
+  DEFAULT_JAV_ORIGINS,
   getMovieSourceMeta,
   MEDIA_CATEGORY_LABELS,
   SCRAPABLE_MEDIA_CATEGORIES,
 } from '@115master/movie-source'
-import { Button, FieldGroup, SegmentedControl, Switch } from '@115master/ui'
+import { Button, FieldGroup, Switch } from '@115master/ui'
 import { getActivePinia } from 'pinia'
 import { computed, defineComponent, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { useGalleryMatchingActive } from '@/gallery/matchingState'
 import { supportedSite, useGallerySettings } from '@/gallery/preferences'
+import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { useListSort } from '@/hooks/useListSort'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
-import { DEFAULT_JAV_ORIGINS } from '@/preferences/jav'
 import MovieSourcePreferences from './MovieSourcePreferences'
+import { PreferenceHelp } from './PreferenceHelp'
 import StashDBPreferences from './StashDBPreferences'
 import ThePornDBPreferences from './ThePornDBPreferences'
 import TmdbPreferences from './TmdbPreferences'
 
 type Name = GallerySite['name']
-type ConfigurableName = 'JavDB' | 'JavBus' | 'TMDB' | 'StashDB' | 'ThePornDB'
+type KeySourceName = 'TMDB' | 'StashDB' | 'ThePornDB'
 
-const CONFIGURABLE_SOURCES: readonly ConfigurableName[] = ['JavDB', 'JavBus', 'TMDB', 'StashDB', 'ThePornDB']
-const CONFIGURABLE_SET = new Set<Name>(CONFIGURABLE_SOURCES)
+const KEY_SOURCES: readonly KeySourceName[] = ['TMDB', 'StashDB', 'ThePornDB']
 
-const CATEGORY_OPTIONS = SCRAPABLE_MEDIA_CATEGORIES.map(value => ({
-  value,
-  label: MEDIA_CATEGORY_LABELS[value],
-}))
+const MOVIE_INFO_HELP = '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。启用 TMDB 后可按片名和年份或电影 ID 查询。\n配置后，StashDB 和 ThePornDB 优先按番号查询。没有番号或未匹配时，再按视频指纹查询。'
 
-function isConfigurableSource(name: Name): name is ConfigurableName {
-  return CONFIGURABLE_SET.has(name)
+function isJavSource(id: Name): id is 'JavDB' | 'JavBus' {
+  return id === 'JavDB' || id === 'JavBus'
 }
 
-function renderForm(name: ConfigurableName) {
+function keyComponent(name: KeySourceName) {
   if (name === 'TMDB')
-    return <TmdbPreferences key={name} data-source-config={name} />
+    return TmdbPreferences
   if (name === 'StashDB')
-    return <StashDBPreferences key={name} data-source-config={name} />
-  if (name === 'ThePornDB')
-    return <ThePornDBPreferences key={name} data-source-config={name} />
-  return <MovieSourcePreferences key={name} source={name} data-source-config={name} />
+    return StashDBPreferences
+  return ThePornDBPreferences
 }
 
 export default defineComponent({
   name: 'GalleryPreferences',
+
   setup() {
     if (!getActivePinia()) {
-      const fallbackOrder = DEFAULT_MOVIE_SOURCE_ORDER.filter(isConfigurableSource)
-      return () => <div class="flex flex-col gap-7">{fallbackOrder.map(renderForm)}</div>
+      return () => (
+        <div class="flex flex-col gap-7">
+          <FieldGroup
+            title="需要 Key"
+            v-slots={{
+              default: () => KEY_SOURCES.map((name) => {
+                const Component = keyComponent(name)
+                return <Component key={name} />
+              }),
+              footer: () => (
+                <p class="ui-text-muted px-1 pt-2 text-xs">填好 Key 就加入对应分类并启用，之后可在「调整」里改顺序或关闭。</p>
+              ),
+            }}
+          />
+        </div>
+      )
     }
 
     const settings = useGallerySettings()
     const mediaLibrary = useMediaLibraryStore()
-    const matchingActive = useGalleryMatchingActive()
-    const activeGroup = ref<ScrapableMediaCategory>('movie')
-    const inactiveExpanded = ref(false)
-    const feedback = ref('')
-    const failed = ref(false)
-    let feedbackTimer: ReturnType<typeof setTimeout> | undefined
+    const browsing = useBrowsingPreferences()
+    const loggedIn = computed(() => !!settings.permission.uid)
+    const expandedCategory = ref<ScrapableMediaCategory>()
+    const expandedKey = ref<KeySourceName>()
+    const advancedSource = ref<'JavDB' | 'JavBus'>()
+    const orderError = ref('')
+    const rootRef = ref<HTMLElement>()
 
-    const enabled = computed(() => !!settings.permission.uid)
-    const enabledSiteSet = computed(() => new Set(settings.permission.preferences.sites.map(site => site.name)))
-
-    /** 当前分组的启用项（按该分组独立顺位连续编号） */
+    const availableNames = computed(() => new Set(settings.available.map(site => site.name)))
     const activeSources = computed<Name[]>(() => {
-      const full = settings.categoryOrders[activeGroup.value]
-      const onSet = enabledSiteSet.value
-      return full.filter(id => onSet.has(id))
+      if (!expandedCategory.value)
+        return []
+      return settings.categoryEnabled[expandedCategory.value].filter(id => availableNames.value.has(id))
     })
-
-    /** 当前分组的未启用项（按该分组默认固定次序展示，无编号/手柄/徽章） */
+    const activeSourceSet = computed(() => new Set(activeSources.value))
+    const categorySources = computed<Name[]>(() => {
+      if (!expandedCategory.value)
+        return []
+      return settings.categoryOrders[expandedCategory.value].filter(id => availableNames.value.has(id))
+    })
     const inactiveSources = computed<Name[]>(() => {
-      const onSet = enabledSiteSet.value
-      return DEFAULT_CATEGORY_SOURCE_ORDERS[activeGroup.value].filter(id => !onSet.has(id))
+      const active = activeSourceSet.value
+      return categorySources.value.filter(id => !active.has(id))
     })
 
     const sort = useListSort({
       ids: () => activeSources.value,
-      expanded: computed(() => enabled.value && activeSources.value.length > 1),
-      move: (source, target) => move(
-        activeSources.value.findIndex(id => id === source),
-        activeSources.value.findIndex(id => id === target),
-      ),
+      expanded: computed(() => Boolean(expandedCategory.value && loggedIn.value && activeSources.value.length > 1)),
+      move: (source, target) => moveSource(source, target),
     })
 
     watch(() => settings.permission.uid, () => {
       sort.cancel()
-      clearFeedback()
+      expandedCategory.value = undefined
+      expandedKey.value = undefined
+      advancedSource.value = undefined
+      orderError.value = ''
     }, { flush: 'sync' })
 
-    watch(activeGroup, () => {
+    watch(activeSources, (ids) => {
+      if (advancedSource.value && !ids.includes(advancedSource.value))
+        advancedSource.value = undefined
+    }, { flush: 'sync' })
+
+    onBeforeUnmount(() => sort.cancel())
+
+    function focusSwitch(category: ScrapableMediaCategory, id: Name) {
+      void nextTick(() => {
+        rootRef.value?.querySelector<HTMLInputElement>(
+          `[data-switch-source="${id}"][data-switch-cat="${category}"]`,
+        )?.focus({ preventScroll: true })
+      })
+    }
+
+    function toggleCategory(category: ScrapableMediaCategory) {
+      if (!loggedIn.value)
+        return
       sort.cancel()
-      inactiveExpanded.value = false
-    }, { flush: 'sync' })
-
-    function clearFeedback() {
-      if (feedbackTimer !== undefined) {
-        clearTimeout(feedbackTimer)
-        feedbackTimer = undefined
-      }
-      feedback.value = ''
-      failed.value = false
+      advancedSource.value = undefined
+      orderError.value = ''
+      expandedCategory.value = expandedCategory.value === category ? undefined : category
     }
 
-    function showFeedback(message: string, isError = false) {
-      if (feedbackTimer !== undefined)
-        clearTimeout(feedbackTimer)
-      feedback.value = message
-      failed.value = isError
-      if (!isError) {
-        feedbackTimer = setTimeout(() => {
-          feedback.value = ''
-          feedbackTimer = undefined
-        }, 2000)
-      }
-    }
-
-    onBeforeUnmount(() => {
-      if (feedbackTimer !== undefined)
-        clearTimeout(feedbackTimer)
-    })
-
-    function formatOrderSuffix(affectedCount: number): string {
-      if (!affectedCount)
-        return ''
-      if (mediaLibrary.sourceOrderToastSuffix)
-        return mediaLibrary.sourceOrderToastSuffix
-      if (matchingActive.value)
-        return '，后续匹配按新顺序进行'
-      return ''
-    }
-
-    function move(from: number, to: number) {
+    function moveSource(source: string, target: string) {
+      const category = expandedCategory.value
+      if (!category)
+        return
       const current = [...activeSources.value]
-      const id = current[from]
-      if (!id || to < 0 || to >= current.length || from === to)
+      const from = current.indexOf(source as Name)
+      const to = current.indexOf(target as Name)
+      if (from < 0 || to < 0 || from === to)
         return
       current.splice(from, 1)
-      current.splice(to, 0, id)
-      const result = settings.setCategoryOrder(activeGroup.value, current)
-      if (!result.saved) {
-        showFeedback('排序未保存，请重试', true)
-        return
-      }
-      const groupLabel = MEDIA_CATEGORY_LABELS[activeGroup.value]
-      const sourceLabel = getMovieSourceMeta(id).name
-      showFeedback(`${groupLabel} · ${sourceLabel} 已移至第 ${to + 1} 位${formatOrderSuffix(result.affectedCategories.length)}`)
+      current.splice(to, 0, source as Name)
+      const result = settings.setCategoryOrder(category, current)
+      orderError.value = result.saved ? '' : '排序未保存，请重试'
     }
 
     function reorder(event: KeyboardEvent, index: number) {
@@ -159,12 +148,16 @@ export default defineComponent({
       if (target < 0 || target >= activeSources.value.length)
         return
       event.preventDefault()
+      const source = activeSources.value[index]
+      const targetId = activeSources.value[target]
+      if (!source || !targetId)
+        return
       const handle = event.currentTarget as HTMLButtonElement
-      move(index, target)
+      moveSource(source, targetId)
       void nextTick(() => handle.focus())
     }
 
-    function start(index: number, event: PointerEvent) {
+    function startDrag(index: number, event: PointerEvent) {
       if (activeSources.value.length <= 1)
         return
       let parent = sort.list.value?.parentElement
@@ -175,63 +168,106 @@ export default defineComponent({
     }
 
     function handleToggleNfo(checked: boolean) {
-      const result = settings.setNfo(checked)
-      if (!result.saved) {
-        showFeedback('保存失败，请重试', true)
-        return
-      }
-      showFeedback(`优先读取本地 NFO 已${checked ? '开启' : '关闭'}`)
+      orderError.value = settings.setNfo(checked).saved ? '' : '保存失败，请重试'
     }
 
-    function handleToggleSource(id: Name, checked: boolean) {
-      const result = settings.toggleSource(id, checked)
-      if (!result.saved) {
-        showFeedback('保存失败，请重试', true)
-        return
-      }
-      if (!checked)
-        inactiveExpanded.value = true
-      const meta = getMovieSourceMeta(id)
-      const sharedAcrossGroups = meta.categories.length > 1
-      showFeedback(`${meta.name} 已${checked ? '开启' : '关闭'}${sharedAcrossGroups ? '，各分类已同步' : ''}`)
+    function handleResetCategory(category: ScrapableMediaCategory) {
+      sort.cancel()
+      advancedSource.value = undefined
+      orderError.value = settings.resetCategoryOrder(category).saved ? '' : '排序未保存，请重试'
     }
 
-    function handleResetAllOrders() {
-      const result = settings.resetAllOrders()
-      if (!result.saved) {
-        showFeedback('排序未保存，请重试', true)
-        return
-      }
-      showFeedback(`已恢复全部默认排序${formatOrderSuffix(result.affectedCategories.length)}`)
-      void nextTick(() => {
-        const activeRadio = document.querySelector<HTMLInputElement>(
-          `[data-source-group-tabs] input[type="radio"][value="${activeGroup.value}"]`,
+    function handleToggleSource(category: ScrapableMediaCategory, id: Name, checked: boolean) {
+      const result = settings.toggleCategorySource(category, id, checked)
+      orderError.value = result.saved ? '' : '保存失败，请重试'
+      if (!checked && advancedSource.value === id)
+        advancedSource.value = undefined
+      if (result.saved)
+        focusSwitch(category, id)
+    }
+
+    function handleExpandedKey(name: KeySourceName, expanded: boolean) {
+      if (expanded)
+        expandedKey.value = name
+      else if (expandedKey.value === name)
+        expandedKey.value = undefined
+    }
+
+    function renderState() {
+      return (
+        <FieldGroup title="播放页">
+          <div class="flex min-h-12 items-center justify-between gap-4 py-2.5">
+            <div class="flex min-w-0 flex-col gap-0.5">
+              <div class="flex items-center gap-1">
+                <span class="text-sm font-medium">展示影片信息</span>
+                <PreferenceHelp title="播放页展示影片信息帮助">
+                  <p class="ui-text-muted p-3 text-sm whitespace-pre-line sm:max-w-72">{MOVIE_INFO_HELP}</p>
+                </PreferenceHelp>
+              </div>
+              <span class="ui-text-muted text-xs">关闭后播放页不再显示影片信息。</span>
+            </div>
+            <Switch
+              size="sm"
+              aria-label="播放页展示影片信息"
+              modelValue={browsing.showPlayerMovieInfo.value}
+              onUpdate:modelValue={checked => browsing.showPlayerMovieInfo.value = checked}
+            />
+          </div>
+        </FieldGroup>
+      )
+    }
+
+    function renderCategories() {
+      return SCRAPABLE_MEDIA_CATEGORIES.map((category) => {
+        const label = MEDIA_CATEGORY_LABELS[category]
+        const expanded = expandedCategory.value === category
+        const enabledIds = settings.categoryEnabled[category].filter(id => availableNames.value.has(id))
+        const preview = category === expandedCategory.value ? activeSources.value : enabledIds
+        const canAdjust = loggedIn.value && !(expanded && preview.length === 0 && categorySources.value.length === 0)
+
+        return (
+          <div key={category} data-cat-block={category}>
+            <div class="flex min-h-11 items-center gap-3 py-2">
+              <span class="w-10 shrink-0 text-sm font-medium">{label}</span>
+              <div data-cat-chain={category} class="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
+                {preview.length
+                  ? preview.map((id, index) => (
+                      <span key={id} class="inline-flex items-center gap-1.5">
+                        {index > 0 && <span aria-hidden="true" class="ui-text-muted">→</span>}
+                        <span class="truncate">{getMovieSourceMeta(id).name}</span>
+                      </span>
+                    ))
+                  : <span class="ui-text-muted text-xs">未启用来源</span>}
+              </div>
+              <Button
+                size="xs"
+                type="button"
+                variant="ghost"
+                color="primary"
+                class="shrink-0"
+                aria-expanded={expanded}
+                disabled={!canAdjust}
+                onClick={() => toggleCategory(category)}
+              >
+                {expanded ? '收起' : '调整'}
+              </Button>
+            </div>
+            {expanded && renderEditPanel(category, label)}
+          </div>
         )
-        activeRadio?.focus({ preventScroll: true })
       })
     }
 
-    function focusSourceConfig(name: ConfigurableName) {
-      const container = document.querySelector<HTMLElement>(`[data-source-config="${name}"]`)
-      if (!container)
-        return
-      container.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-      const input = container.querySelector<HTMLInputElement>('input')
-      input?.focus()
-    }
-
-    function renderActiveRow(id: Name, index: number) {
+    function renderActiveRow(id: Name, index: number, category: ScrapableMediaCategory, categoryLabel: string) {
       const meta = getMovieSourceMeta(id)
-      const groupLabel = MEDIA_CATEGORY_LABELS[activeGroup.value]
       const site = settings.available.find(item => item.name === id)
-      const isPrimaryRecommended = index === 0 && id === DEFAULT_CATEGORY_PRIMARY_SOURCE[activeGroup.value]
+      const isJav = isJavSource(id)
+      const customOrigin = isJav && site && site.origin !== DEFAULT_JAV_ORIGINS[id] ? site.origin : ''
       const needsHttps = Boolean(site) && !supportedSite(site!)
-      const customOrigin = (id === 'JavBus' || id === 'JavDB') && site && site.origin !== DEFAULT_JAV_ORIGINS[id]
-        ? site.origin
-        : ''
       const preview = sort.row(index)
       const moving = preview?.offset !== undefined
-      const canDrag = enabled.value && activeSources.value.length > 1
+      const canDrag = loggedIn.value && activeSources.value.length > 1
+      const advancedOpen = advancedSource.value === id
 
       return (
         <li
@@ -242,7 +278,7 @@ export default defineComponent({
         >
           <div
             class={[
-              'bg-base-100 relative flex min-h-11.5 items-center gap-2 rounded-lg py-1.5 pr-3 text-sm',
+              'bg-base-100 relative flex min-h-11 items-center gap-2 rounded-lg py-1.5 pr-2 text-sm',
               moving && preview.source && 'ui-z-raised ring-primary text-primary shadow-md ring-2',
               moving && (!preview.source || sort.phase.value === 'settling') && 'motion-safe:transition-transform',
             ]}
@@ -251,15 +287,15 @@ export default defineComponent({
             <button
               type="button"
               class={[
-                'ui-text-muted -mr-1 flex size-10 shrink-0 touch-none items-center justify-center rounded-lg',
+                'ui-text-muted -mr-1 flex size-9 shrink-0 touch-none items-center justify-center rounded-lg',
                 canDrag ? 'hover:bg-base-content/5 cursor-grab active:cursor-grabbing' : 'cursor-not-allowed opacity-35',
               ]}
               disabled={!canDrag}
-              aria-label={`${groupLabel}，${meta.name}，第 ${index + 1} 位，拖动排序`}
+              aria-label={`${categoryLabel}，${meta.name}，第 ${index + 1} 位，拖动排序`}
               aria-description="拖动调整顺序，按 Esc 取消。也可按 Alt 加上、下方向键调整位置"
               aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
               title={canDrag ? '拖动排序，或按 Alt + ↑ / ↓' : '仅启用一项时无需调整顺序'}
-              onPointerdown={event => start(index, event)}
+              onPointerdown={event => startDrag(index, event)}
               onPointermove={sort.move}
               onPointerup={sort.drop}
               onPointercancel={sort.cancel}
@@ -272,92 +308,121 @@ export default defineComponent({
             <div class="mr-auto flex min-w-0 flex-col">
               <div class="flex items-center gap-1.5">
                 <span class="truncate font-medium">{meta.name}</span>
-                {isPrimaryRecommended && (
-                  <span class="badge badge-xs badge-primary badge-soft shrink-0">推荐首选</span>
+                {isJav && (
+                  <button
+                    type="button"
+                    class="ui-text-primary shrink-0 cursor-pointer text-xs hover:underline"
+                    aria-expanded={advancedOpen}
+                    onClick={() => advancedSource.value = advancedOpen ? undefined : id}
+                  >
+                    高级
+                  </button>
+                )}
+                {id === 'AniList' && (
+                  <span class="ui-text-muted shrink-0 text-xs">跳过纯中文</span>
                 )}
               </div>
               {customOrigin && (
                 <span class="ui-text-muted truncate text-xs" title={customOrigin}>{customOrigin}</span>
               )}
             </div>
-            {id === 'AniList' && (
-              <span class="ui-text-muted shrink-0 text-xs">跳过纯中文</span>
-            )}
             {needsHttps && <span class="ui-text-muted shrink-0 text-xs">需 HTTPS</span>}
             <Switch
               size="sm"
-              aria-label={id === 'TMDB' ? '长廊和播放器使用 TMDB' : `长廊使用 ${meta.name}`}
-              disabled={!enabled.value || !site || !supportedSite(site)}
+              aria-label={`启用 ${meta.name}`}
+              data-switch-source={id}
+              data-switch-cat={category}
+              disabled={!loggedIn.value || !site || !supportedSite(site)}
               modelValue={true}
-              onUpdate:modelValue={checked => handleToggleSource(id, checked)}
+              onUpdate:modelValue={checked => handleToggleSource(category, id, checked)}
+            />
+          </div>
+          {advancedOpen && isJav && <MovieSourcePreferences source={id} />}
+        </li>
+      )
+    }
+
+    function renderInactiveRow(id: Name, category: ScrapableMediaCategory) {
+      const meta = getMovieSourceMeta(id)
+      const site = settings.available.find(item => item.name === id)
+      const needsHttps = Boolean(site) && !supportedSite(site!)
+      return (
+        <li key={id} data-source-id={id} data-source-active="false">
+          <div class="bg-base-100 flex min-h-11 items-center gap-2 rounded-lg py-1.5 pr-2 text-sm opacity-80">
+            <span class="size-9 shrink-0" aria-hidden="true" />
+            <span class="w-5 shrink-0" aria-hidden="true" />
+            <div class="mr-auto flex min-w-0 items-center gap-1.5">
+              <span class="truncate font-medium">{meta.name}</span>
+              {id === 'AniList' && (
+                <span class="ui-text-muted shrink-0 text-xs">跳过纯中文</span>
+              )}
+            </div>
+            {needsHttps && <span class="ui-text-muted shrink-0 text-xs">需 HTTPS</span>}
+            <Switch
+              size="sm"
+              aria-label={`启用 ${meta.name}`}
+              data-switch-source={id}
+              data-switch-cat={category}
+              disabled={!loggedIn.value || !site || !supportedSite(site)}
+              modelValue={false}
+              onUpdate:modelValue={checked => handleToggleSource(category, id, checked)}
             />
           </div>
         </li>
       )
     }
 
-    function renderInactiveRow(id: Name) {
-      const meta = getMovieSourceMeta(id)
-      const site = settings.available.find(item => item.name === id)
-      const requiresKey = meta.authType !== 'none'
-      const needsKeyConfig = requiresKey && !site
-      const needsHttps = Boolean(site) && !supportedSite(site!)
-
+    function renderEditPanel(category: ScrapableMediaCategory, categoryLabel: string) {
+      const inactive = inactiveSources.value
       return (
         <div
-          key={id}
-          data-source-id={id}
-          data-source-active="false"
-          class="border-base-content/6 flex min-h-11 items-center gap-2 border-t px-3 py-1.5 text-sm"
+          role="region"
+          aria-label={`${categoryLabel}来源顺序`}
+          data-source-panel={category}
+          class="border-base-content/10 bg-base-200/40 mb-2 rounded-xl border p-2.5"
         >
-          <span class="mr-auto truncate font-medium opacity-80">{meta.name}</span>
-          {id === 'AniList' && (
-            <span class="ui-text-muted shrink-0 text-xs">跳过纯中文</span>
-          )}
-          {needsHttps && <span class="ui-text-muted shrink-0 text-xs">需 HTTPS</span>}
-          {needsKeyConfig && isConfigurableSource(id)
+          <div class="flex items-start justify-between gap-2 px-1 pb-2">
+            <div class="flex flex-col gap-0.5">
+              <span class="text-xs font-medium">调整顺序</span>
+              <span class="ui-text-muted text-xs">拖动左侧手柄排序。</span>
+            </div>
+            <Button
+              size="xs"
+              type="button"
+              variant="ghost"
+              disabled={!loggedIn.value || settings.isCategoryOrderDefault(category)}
+              onClick={() => handleResetCategory(category)}
+            >
+              恢复默认
+            </Button>
+          </div>
+          {orderError.value && <p role="alert" class="text-error px-1 pb-1 text-xs">{orderError.value}</p>}
+          {activeSources.value.length
             ? (
-                <Button
-                  size="xs"
-                  type="button"
-                  variant="soft"
-                  class="shrink-0"
-                  onClick={() => focusSourceConfig(id)}
+                <ul
+                  ref={sort.list}
+                  role="list"
+                  aria-label="已启用来源"
+                  class="isolate flex flex-col gap-0.5 p-0.5"
                 >
-                  配置 API Key
-                </Button>
+                  {activeSources.value.map((id, index) => renderActiveRow(id, index, category, categoryLabel))}
+                </ul>
               )
-            : (
-                <Switch
-                  size="sm"
-                  aria-label={id === 'TMDB' ? '长廊和播放器使用 TMDB' : `长廊使用 ${meta.name}`}
-                  disabled={!enabled.value || !site || !supportedSite(site)}
-                  modelValue={false}
-                  onUpdate:modelValue={checked => handleToggleSource(id, checked)}
-                />
-              )}
+            : <p class="ui-text-muted px-1 py-2 text-xs">未启用来源</p>}
+          {inactive.length > 0 && (
+            <>
+              <div class="ui-text-muted px-1 pt-2 pb-1 text-xs">已关闭</div>
+              <ul role="list" aria-label="已关闭来源" class="flex flex-col gap-0.5 p-0.5">
+                {inactive.map(id => renderInactiveRow(id, category))}
+              </ul>
+            </>
+          )}
         </div>
       )
     }
 
-    const inactiveSummary = computed(() => {
-      const list = inactiveSources.value
-      const names = list.map(id => getMovieSourceMeta(id).name)
-      return names.length <= 2
-        ? `未启用 · ${list.length}　${names.join('、')}`
-        : `未启用 · ${list.length}`
-    })
-
-    const policyHint = computed(() => {
-      if (!enabled.value)
-        return '账号尚未确认，长廊不会查询资料。'
-      if (!mediaLibrary.sourcePolicyHint && matchingActive.value)
-        return '长廊匹配中。调序后保留已有封面，未匹配和失败项自动重试。'
-      return '排序适用于长廊和影库。播放页仅支持部分来源。'
-    })
-
     return () => (
-      <div class="flex flex-col gap-7">
+      <div ref={rootRef} class="flex flex-col gap-7">
         {mediaLibrary.sourcePolicyHint && (
           <div
             aria-live="polite"
@@ -368,108 +433,41 @@ export default defineComponent({
             <span>{mediaLibrary.sourcePolicyHint}</span>
           </div>
         )}
-        <FieldGroup label="优先读取本地 NFO">
-          <div class="flex min-h-14 items-center justify-between gap-4 py-2.5">
+        {renderState()}
+        <FieldGroup title="来源顺序">
+          <div class="flex min-h-12 items-center justify-between gap-4 py-2.5">
             <div class="flex min-w-0 flex-col gap-0.5">
               <span class="text-sm font-medium">优先读取本地 NFO</span>
-              <span class="ui-text-muted text-xs">先读同目录的同名资料，缺失时再联网。</span>
+              <span class="ui-text-muted text-xs">同目录同名资料先读，缺失时再联网。</span>
             </div>
             <Switch
               size="sm"
-              aria-label="启用本地 NFO"
-              disabled={!enabled.value}
+              aria-label="优先读取本地 NFO"
+              disabled={!loggedIn.value}
               modelValue={settings.permission.preferences.nfo}
               onUpdate:modelValue={handleToggleNfo}
             />
           </div>
+          {renderCategories()}
         </FieldGroup>
-
         <FieldGroup
-          title="在线来源顺序"
-          label="在线来源顺序"
+          title="需要 Key"
           v-slots={{
-            actions: () => (
-              <Button
-                size="xs"
-                type="button"
-                variant="ghost"
-                color="primary"
-                disabled={!enabled.value || settings.isDefaultOrder}
-                title="仅恢复四类顺序，保留开关、密钥和主站地址"
-                aria-description="仅恢复四类顺序，保留开关、密钥和主站地址"
-                onClick={handleResetAllOrders}
-              >
-                恢复全部默认排序
-              </Button>
-            ),
+            default: () => KEY_SOURCES.map((name) => {
+              const Component = keyComponent(name)
+              return (
+                <Component
+                  key={name}
+                  expanded={expandedKey.value === name}
+                  onUpdate:expanded={(value: boolean) => handleExpandedKey(name, value)}
+                />
+              )
+            }),
             footer: () => (
-              <div class="mt-2 px-1">
-                <p class="ui-text-muted text-xs">{policyHint.value}</p>
-              </div>
+              <p class="ui-text-muted px-1 pt-2 text-xs">填好 Key 就加入对应分类并启用，之后可在「调整」里改顺序或关闭。</p>
             ),
           }}
-        >
-          <div class="flex flex-col gap-3 py-3">
-            <p class="ui-text-muted text-xs">分类独立排序，开关共享。恢复时保留开关和配置。</p>
-            <SegmentedControl
-              data-source-group-tabs=""
-              class="w-full"
-              size="sm"
-              aria-label="影片类型"
-              options={CATEGORY_OPTIONS}
-              modelValue={activeGroup.value}
-              onUpdate:modelValue={value => activeGroup.value = value}
-            />
-            <div class="border-base-content/10 overflow-hidden rounded-xl border">
-              {activeSources.value.length
-                ? (
-                    <ul
-                      ref={sort.list}
-                      role="list"
-                      aria-label={`${MEDIA_CATEGORY_LABELS[activeGroup.value]}查询顺序`}
-                      class="isolate flex flex-col gap-0.5 p-1"
-                    >
-                      {activeSources.value.map(renderActiveRow)}
-                    </ul>
-                  )
-                : (
-                    <p class="ui-text-muted px-3 py-3 text-sm">未启用在线来源</p>
-                  )}
-              {inactiveSources.value.length > 0 && (
-                <details
-                  class="bg-base-200/40 border-base-content/8 border-t"
-                  open={inactiveExpanded.value || !activeSources.value.length}
-                  onToggle={(event) => {
-                    inactiveExpanded.value = (event.currentTarget as HTMLDetailsElement).open
-                  }}
-                >
-                  <summary class="ui-text-muted hover:text-base-content cursor-pointer px-3 py-2 text-xs select-none">
-                    {inactiveSummary.value}
-                  </summary>
-                  <div class="flex flex-col">
-                    {inactiveSources.value.map(renderInactiveRow)}
-                  </div>
-                </details>
-              )}
-            </div>
-          </div>
-        </FieldGroup>
-
-        <div
-          role="status"
-          aria-live="polite"
-          data-source-feedback-toast=""
-          class={feedback.value
-            ? [
-                'ui-z-toast pointer-events-none fixed bottom-7 left-1/2 max-w-[90vw] -translate-x-1/2 rounded-full px-4.5 py-2 text-xs font-medium whitespace-nowrap shadow-lg',
-                failed.value ? 'bg-error text-error-content' : 'bg-base-content text-base-100',
-              ]
-            : 'sr-only'}
-        >
-          {feedback.value}
-        </div>
-
-        {CONFIGURABLE_SOURCES.map(renderForm)}
+        />
       </div>
     )
   },

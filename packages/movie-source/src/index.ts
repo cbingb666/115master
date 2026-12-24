@@ -282,6 +282,7 @@ export {
   CINEMETA_API_ORIGIN,
   CINEMETA_IMAGE_ORIGIN,
   CINEMETA_WEB_ORIGIN,
+  createCategorySourceEnabledFromIds,
   createDefaultCategorySourceOrders,
   DEFAULT_CATEGORY_PRIMARY_SOURCE,
   DEFAULT_CATEGORY_SOURCE_ORDERS,
@@ -311,6 +312,7 @@ export {
   MEDIA_CATEGORY_LABELS,
   migrateLegacySourceOrderToCategoryOrders,
   MOVIE_SOURCE_REGISTRY,
+  normalizeCategorySourceEnabled,
   normalizeCategorySourceOrder,
   normalizeCategorySourceOrders,
   normalizeMovieSourceOrder,
@@ -332,6 +334,8 @@ export {
   TVMAZE_WEB_ORIGIN,
 } from './registry/index.ts'
 export type {
+  CategorySourceEnabled,
+  CategorySourceEnablement,
   CategorySourceOrders,
   JavOrigins,
   JavSourceId,
