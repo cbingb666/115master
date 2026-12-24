@@ -21,6 +21,7 @@ import { useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { useSearchPreferences } from '@/hooks/useSearchPreferences'
 import { I, Icon } from '@/icons'
 import { emptyLocalSearchSnapshot, useMediaLibraryStore } from '@/mediaLibrary'
+import { folderParentsFor } from '@/mediaLibrary/folderHierarchy'
 import { useTagStore } from '@/store/tagList'
 import { encodeTagIds } from '@/utils/tagFilter'
 import { currentFolderScope } from './scopeContext'
@@ -28,9 +29,11 @@ import { useSearchFolderMeta } from './searchMeta'
 import {
   buildSearchResults,
   fileDisplayPath,
+  scopeCandidateParentIds,
   splitFileNameForDisplay,
   splitHighlight,
 } from './searchModel'
+import { createSearchRequestGate } from './searchRequestGate'
 import './GlobalSearchOverlay.css'
 
 export const GLOBAL_SEARCH_DEBOUNCE_MS = 250
@@ -123,7 +126,14 @@ export default defineComponent({
     const remoteItems = shallowRef<Share.Entity.FilesItem[]>([])
     const remoteTotal = ref(0)
     const remotePhase = ref<'idle' | 'loading' | 'done' | 'error'>('idle')
-    const folderMeta = useSearchFolderMeta(() => search.show.value)
+    const requestGate = createSearchRequestGate()
+    const searchSourceId = () => localSnapshot.value.sourceId || (mediaLibrary.getCurrentSourceId?.() ?? '')
+    const folderParents = computed(() => folderParentsFor(searchSourceId()))
+    const folderMeta = useSearchFolderMeta({
+      active: () => search.show.value,
+      gate: requestGate,
+      sourceId: searchSourceId,
+    })
 
     let pendingScope: ScopeMode = 'all'
     let remoteTimer: ReturnType<typeof setTimeout> | undefined
@@ -131,6 +141,7 @@ export default defineComponent({
     let remoteGeneration = 0
     let localRequest = 0
     let tagsRequested = false
+    let selectionPinned = false
 
     const scope = computed(() => {
       const folder = currentFolderScope.value
@@ -161,6 +172,7 @@ export default defineComponent({
       query: query.value,
       scope: scope.value,
       local: localSnapshot.value,
+      folderParents: folderParents.value,
       remoteItems: remoteItems.value,
       remoteTotal: remoteTotal.value,
       remotePhase: remotePhase.value,
@@ -208,16 +220,34 @@ export default defineComponent({
     const selectedRow = computed<OverlayRow | undefined>(() => selectedIndex.value >= 0 ? rows.value[selectedIndex.value] : undefined)
 
     function ensureSelection(forceFirst = false) {
+      if (forceFirst)
+        selectionPinned = false
       const listRows = rows.value
       if (!listRows.length) {
         selectedKey.value = undefined
         return
       }
-      if (forceFirst || !selectedKey.value || !listRows.some(row => row.key === selectedKey.value))
-        selectedKey.value = listRows[0]!.key
+      const first = listRows[0]!
+      if (!selectionPinned) {
+        if (selectedKey.value !== first.key)
+          selectedKey.value = first.key
+        return
+      }
+      if (!selectedKey.value || !listRows.some(row => row.key === selectedKey.value)) {
+        selectionPinned = false
+        selectedKey.value = first.key
+      }
     }
 
-    watch(() => rows.value.map(row => row.key).join('\u0000'), () => {
+    const scopeSelectionSignature = computed(() =>
+      scope.value.mode === 'current' ? `current:${scope.value.folder.cid}` : 'all',
+    )
+
+    watch([
+      () => rows.value.map(row => row.key).join('\u0000'),
+      scopeSelectionSignature,
+      selectedKey,
+    ], () => {
       ensureSelection()
     }, { flush: 'sync' })
 
@@ -242,6 +272,7 @@ export default defineComponent({
       index = index < 0
         ? (delta > 0 ? 0 : listRows.length - 1)
         : (index + delta + listRows.length) % listRows.length
+      selectionPinned = true
       selectedKey.value = listRows[index]!.key
       scrollSelectedIntoView()
     }
@@ -266,7 +297,7 @@ export default defineComponent({
       const folder = currentFolderScope.value
       const cid = scopeMode.value === 'current' && folder ? folder.cid : '0'
       try {
-        const page = await fetchDriveListPage({
+        const page = await requestGate.run(controller.signal, () => fetchDriveListPage({
           area: 'all',
           cid,
           page: 1,
@@ -283,7 +314,7 @@ export default defineComponent({
           order: '',
           asc: 0,
           fcMix: 0,
-        }, controller.signal)
+        }, controller.signal))
         if (generation !== remoteGeneration || controller.signal.aborted || !search.show.value)
           return
         remoteItems.value = page.items
@@ -356,6 +387,7 @@ export default defineComponent({
 
     function clearQuery() {
       query.value = ''
+      selectionPinned = false
       selectedKey.value = undefined
       cancelRemote()
       remoteItems.value = []
@@ -368,22 +400,25 @@ export default defineComponent({
       if (query.value === value)
         return
       query.value = value
+      selectionPinned = false
+      selectedKey.value = undefined
       if (!value.trim()) {
         clearQuery()
         return
       }
       scheduleRemote()
+      ensureSelection(true)
     }
 
     function toggleScope() {
       if (!currentFolderScope.value)
         return
       scopeMode.value = scopeMode.value === 'all' ? 'current' : 'all'
+      selectionPinned = false
       selectedKey.value = undefined
       if (query.value.trim())
         scheduleRemote({ immediate: true })
-      else
-        ensureSelection(true)
+      ensureSelection(true)
       focusInput()
     }
 
@@ -391,8 +426,10 @@ export default defineComponent({
       if (scopeMode.value !== 'current')
         return
       scopeMode.value = 'all'
+      selectionPinned = false
       selectedKey.value = undefined
       scheduleRemote({ immediate: true })
+      ensureSelection(true)
       focusInput()
     }
 
@@ -406,6 +443,7 @@ export default defineComponent({
     function pickHistory(row: HistoryRow) {
       query.value = row.query
       rememberQuery(row.query)
+      selectionPinned = false
       selectedKey.value = undefined
       scheduleRemote({ immediate: true })
       void nextTick(() => {
@@ -421,7 +459,7 @@ export default defineComponent({
 
     function openViewAll() {
       const keyword = query.value.trim()
-      if (!keyword)
+      if (!keyword || !results.value.canViewAll)
         return
       const cid = scope.value.mode === 'current' ? scope.value.folder.cid : '0'
       rememberQuery(keyword)
@@ -576,7 +614,8 @@ export default defineComponent({
           return
         event.preventDefault()
         if (event.metaKey || event.ctrlKey) {
-          openViewAll()
+          if (results.value.canViewAll)
+            openViewAll()
           return
         }
         const row = selectedRow.value
@@ -611,6 +650,7 @@ export default defineComponent({
         const nextScope = pendingScope
         pendingScope = 'all'
         composing.value = false
+        selectionPinned = false
         query.value = ''
         selectedKey.value = undefined
         remoteItems.value = []
@@ -627,6 +667,7 @@ export default defineComponent({
       }
       else {
         cancelRemote()
+        selectionPinned = false
         query.value = ''
         selectedKey.value = undefined
         remoteItems.value = []
@@ -660,33 +701,55 @@ export default defineComponent({
         return
       if (!cid) {
         scopeMode.value = 'all'
+        selectionPinned = false
         selectedKey.value = undefined
         scheduleRemote({ immediate: true })
+        ensureSelection(true)
       }
       else if (previous && cid !== previous) {
+        selectionPinned = false
         selectedKey.value = undefined
         scheduleRemote({ immediate: true })
+        ensureSelection(true)
       }
     })
 
-    watch([() => search.show.value, rows], ([open, listRows]) => {
-      if (!open)
-        return
-      for (const row of listRows) {
+    const desiredFolderParentIds = computed(() => {
+      const keyword = query.value.trim()
+      if (!search.show.value || !keyword)
+        return []
+      const ids = new Set<string>()
+      const add = (cid: string | undefined) => {
+        if (!cid || cid === '0' || knownFolderPath(cid))
+          return
+        ids.add(cid)
+      }
+      for (const row of rows.value) {
         if (row.type === 'folder') {
-          folderMeta.resolve(row.result.cid)
-          continue
+          if (folderMeta.metas.has(row.result.cid))
+            continue
+          add(row.result.parentId)
         }
-        if (row.type === 'file') {
-          const parentId = row.result.parentId
-          if (parentId && parentId !== '0' && parentId !== currentFolderScope.value?.cid)
-            folderMeta.resolve(parentId)
+        else if (row.type === 'file') {
+          add(row.result.parentId)
         }
       }
-    }, { immediate: true })
+      if (scope.value.mode === 'current') {
+        for (const cid of scopeCandidateParentIds(localSnapshot.value, query.value, folderParents.value)) {
+          if (cid !== scope.value.folder.cid)
+            add(cid)
+        }
+      }
+      return [...ids].sort()
+    })
+
+    watch(desiredFolderParentIds, (ids) => {
+      folderMeta.sync(ids)
+    }, { flush: 'sync', immediate: true })
 
     onScopeDispose(() => {
       cancelRemote()
+      requestGate.dispose()
       localRequest++
     })
 
@@ -777,7 +840,7 @@ export default defineComponent({
     function renderFolderContent(row: FolderRow) {
       const folder = row.result
       const meta = folderMeta.metas.get(folder.cid)
-      const parentPath = meta?.parentPath ?? knownFolderPath(folder.parentId)
+      const parentPath = knownFolderPath(folder.parentId) ?? meta?.parentPath
       const parts: MetaPart[] = []
       if (meta?.count !== undefined)
         parts.push({ text: `${meta.count} 项` })
@@ -881,10 +944,7 @@ export default defineComponent({
               </div>
               <div class="gso-row-main">
                 <div class="gso-row-title">
-                  还有
-                  {row.count}
-                  {' '}
-                  个匹配文件
+                  {`还有 ${row.count} 个匹配文件`}
                 </div>
                 <div class="gso-row-sub">在全部结果里查看完整列表</div>
               </div>
@@ -985,6 +1045,7 @@ export default defineComponent({
           class={['gso-row', selected && 'gso-row--selected']}
           onMousedown={(event: MouseEvent) => event.preventDefault()}
           onMousemove={() => {
+            selectionPinned = true
             if (selectedKey.value !== row.key)
               selectedKey.value = row.key
           }}
@@ -1105,7 +1166,7 @@ export default defineComponent({
         case 'film':
           return '播放'
         case 'file':
-          return row.result.kind === 'video' ? '播放' : '定位'
+          return row.result.kind === 'video' && row.result.pickCode ? '播放' : '定位'
         case 'folder':
           return '进入'
         case 'tag':
@@ -1141,6 +1202,8 @@ export default defineComponent({
             placeholder="搜索影片、文件名、演员、类型或标签…"
             value={query.value}
             onInput={(event) => {
+              if (composing.value || (event as InputEvent).isComposing)
+                return
               setQuery((event.target as HTMLInputElement).value)
             }}
             onCompositionstart={() => {
@@ -1196,7 +1259,9 @@ export default defineComponent({
       const enterLabel = enterHintLabel(row)
       if (enterLabel)
         hints.push({ key: '↵', label: enterLabel })
-      if (row && (row.type === 'film' || row.type === 'file' || row.type === 'folder'))
+      const filePrimaryLocates = row?.type === 'file'
+        && (row.result.kind !== 'video' || !row.result.pickCode)
+      if (row && (row.type === 'film' || row.type === 'folder' || (row.type === 'file' && !filePrimaryLocates)))
         hints.push({ key: '⇧↵', label: '定位' })
       if (currentFolderScope.value)
         hints.push({ key: 'Tab', label: scopeMode.value === 'all' ? '当前文件夹' : '全部文件' })

@@ -45,6 +45,7 @@ import {
   encodeDrive115DeltaCursor,
   extractDrive115Ext,
 } from './driveAdapter'
+import { folderParentsFor } from './folderHierarchy'
 import { buildLocalSearchSnapshot, emptyLocalSearchSnapshot, queryLocalEntries } from './localSearch'
 import { normalizeLibraryScope } from './types'
 
@@ -208,7 +209,10 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
 
   let runtime: AccountRuntime | null = null
   let localSearchCache: { key: string, snapshot: LocalSearchSnapshot } | undefined
-  let localSearchInFlight: { key: string, promise: Promise<LocalSearchSnapshot> } | undefined
+  let localSearchInFlight: { key: string, generation: number, promise: Promise<LocalSearchSnapshot> } | undefined
+  let localSearchDirty = false
+  let localSearchGeneration = 0
+  let localSearchRefreshTimer: ReturnType<typeof setTimeout> | undefined
   let recentRefreshTimer: ReturnType<typeof setTimeout> | undefined
   let recentMatchedSeq = 0
   const accountWaiters = new Set<() => void>()
@@ -293,6 +297,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       return
     const next = composeSnapshot(base ?? active.libraryEngine.getSnapshot(), active)
     snapshot.value = next
+    if (next.enabled && localSearchDirty && !isLocalSearchIndexBusy(active))
+      scheduleLocalSearchRefresh(active)
     if (next.enabled && next.counts.matched > 0) {
       if (panelOpen.value && panelView.value === 'home')
         scheduleRecentMatchedRefresh()
@@ -336,7 +342,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
 
   function teardownRuntime() {
     invalidateRecentMatchedRefresh()
-    localSearchCache = undefined
+    invalidateLocalSearchCache()
     localSearchInFlight = undefined
     if (!runtime)
       return
@@ -921,6 +927,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     const active = await waitForAccountRuntime()
     if (!active)
       throw new Error('账号信息尚未就绪，请稍后重试')
+    invalidateLocalSearchCache()
     if (scope) {
       active.scope = normalizeLibraryScope(scope)
       writeStoredScope(active.uid, active.scope)
@@ -937,6 +944,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     if (!runtime)
       return
     const active = runtime
+    invalidateLocalSearchCache()
     abortActiveSync(active)
     active.indexPhase = 'idle'
     active.hostError = undefined
@@ -953,6 +961,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     if (!runtime)
       return
     const active = runtime
+    invalidateLocalSearchCache()
     active.scope = normalizeLibraryScope(scope)
     writeStoredScope(active.uid, active.scope)
     active.totalKnown = false
@@ -1029,6 +1038,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   async function clearLibraryData() {
     if (!runtime)
       return
+    invalidateLocalSearchCache()
     const active = runtime
     abortActiveSync(active)
     await active.libraryEngine.disable()
@@ -1099,6 +1109,20 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     }
   }
 
+  function invalidateLocalSearchCache() {
+    localSearchGeneration += 1
+    localSearchDirty = false
+    localSearchCache = undefined
+    if (localSearchRefreshTimer !== undefined) {
+      clearTimeout(localSearchRefreshTimer)
+      localSearchRefreshTimer = undefined
+    }
+  }
+
+  function isLocalSearchIndexBusy(active: AccountRuntime): boolean {
+    return active.indexPhase === 'scanning_full' || active.indexPhase === 'syncing_incremental'
+  }
+
   function localSearchKey(active: AccountRuntime): string {
     const counts = snapshot.value.counts
     return [
@@ -1114,35 +1138,81 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     ].join('|')
   }
 
+  function scheduleLocalSearchRefresh(active: AccountRuntime) {
+    if (localSearchRefreshTimer !== undefined || runtime !== active || !snapshot.value.enabled)
+      return
+    const generation = localSearchGeneration
+    localSearchRefreshTimer = setTimeout(() => {
+      localSearchRefreshTimer = undefined
+      if (runtime !== active || generation !== localSearchGeneration || !snapshot.value.enabled)
+        return
+      if (isLocalSearchIndexBusy(active)) {
+        localSearchDirty = true
+        return
+      }
+      void loadLocalSearchSnapshot().catch(() => {})
+    }, 0)
+  }
+
   /**
-   * 读取本机搜索快照（影库扫描范围内的 video / nfo 与已匹配影片）。
+   * 读取本机搜索快照（影库扫描范围内的 video / nfo / directory 与已匹配影片）。
    *
-   * 快照按账号、记录版本与索引计数缓存；输入期间只查内存，不重复扫描 IndexedDB。
+   * 快照按账号、记录版本与索引计数缓存；同一时刻最多一次全表读取。
+   * 扫描/同步期间只复用已有快照并标记待刷新，结束后自动再刷新一次；
+   * 写入缓存前校验代际与账号，避免旧查询覆盖新结果。
    */
   async function loadLocalSearchSnapshot(): Promise<LocalSearchSnapshot> {
     const active = runtime
     if (!active || !snapshot.value.enabled)
       return emptyLocalSearchSnapshot(active?.sourceId)
+    const busy = isLocalSearchIndexBusy(active)
     const key = localSearchKey(active)
-    if (localSearchCache?.key === key)
-      return localSearchCache.snapshot
-    if (localSearchInFlight?.key === key)
+    if (localSearchInFlight) {
+      if (busy || localSearchInFlight.key !== key)
+        localSearchDirty = true
       return localSearchInFlight.promise
+    }
+    if (busy) {
+      localSearchDirty = true
+      if (localSearchCache)
+        return localSearchCache.snapshot
+    }
+    else if (!localSearchDirty && localSearchCache?.key === key) {
+      return localSearchCache.snapshot
+    }
+    const generation = ++localSearchGeneration
+    localSearchDirty = false
     const promise = (async () => {
       const [entriesResult, groups] = await Promise.all([
         active.fileIndexEngine.queryEntries({
           sourceId: active.sourceId,
-          kinds: ['video', 'nfo'],
+          kinds: ['video', 'nfo', 'directory'],
         }),
         active.libraryEngine.listVersionGroups({ sourceId: active.sourceId }),
       ])
-      if (runtime !== active)
+      if (runtime !== active || generation !== localSearchGeneration)
         return emptyLocalSearchSnapshot(active.sourceId)
-      const result = buildLocalSearchSnapshot(active.sourceId, entriesResult.items, groups)
-      localSearchCache = { key, snapshot: result }
+      const result = buildLocalSearchSnapshot(
+        active.sourceId,
+        entriesResult.items,
+        groups,
+        folderParentsFor(active.sourceId),
+      )
+      if (generation !== localSearchGeneration)
+        return result
+      const afterBusy = isLocalSearchIndexBusy(active)
+      const afterKey = localSearchKey(active)
+      if (!afterBusy && afterKey === key && !localSearchDirty) {
+        localSearchCache = { key: afterKey, snapshot: result }
+        return result
+      }
+      localSearchCache = { key: afterBusy ? afterKey : key, snapshot: result }
+      localSearchDirty = true
+      if (!afterBusy)
+        scheduleLocalSearchRefresh(active)
       return result
     })()
-    localSearchInFlight = { key, promise }
+    localSearchInFlight = { key, generation, promise }
     try {
       return await promise
     }

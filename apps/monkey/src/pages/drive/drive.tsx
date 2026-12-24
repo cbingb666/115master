@@ -58,6 +58,7 @@ import { useFixedHeaderHeight } from '@/hooks/useFixedHeaderHeight'
 import { createSearch, useGlobalSearch } from '@/hooks/useGlobalSearch'
 import { useRestoreDriveScroll } from '@/hooks/useRestoreDriveScroll'
 import { I, Icon } from '@/icons'
+import { rememberFolderPathIds } from '@/mediaLibrary/folderHierarchy'
 import { locateMovedFile } from '@/pages/recent/folder'
 import { historySessionSignal } from '@/pages/video/data/historyAccount'
 import { subtitleSourceLabel } from '@/pages/video/data/subtitleSourceLabel'
@@ -328,6 +329,8 @@ const Drive = defineComponent({
       if (!store.active || store.nav.area !== 'all' || store.nav.cid === '0' || store.query.tags)
         return
       const entries = path.value
+      if (account.value)
+        rememberFolderPathIds(`115:${account.value}`, entries.map(item => item.cid))
       const index = entries.findIndex(item => item.cid === store.nav.cid)
       const names = entries
         .slice(0, index >= 0 ? index + 1 : entries.length)

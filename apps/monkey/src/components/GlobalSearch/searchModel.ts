@@ -122,6 +122,8 @@ export interface BuildSearchResultsInput {
   query: string
   scope: SearchScope
   local?: LocalSearchSnapshot
+  /** 覆盖或补充本机快照里的目录父子关系，供当前文件夹范围判断子树。 */
+  folderParents?: Readonly<Record<string, string>>
   remoteItems?: readonly Share.Entity.FilesItem[]
   remoteTotal?: number
   remotePhase?: RemoteSearchPhase
@@ -150,16 +152,33 @@ export interface HighlightPart {
   match: boolean
 }
 
+const HIGHLIGHT_CACHE_LIMIT = 8
+const highlightCache = new Map<string, { tokens: string[], pattern?: RegExp }>()
+
+function compileHighlight(query: string): { tokens: string[], pattern?: RegExp } {
+  const cached = highlightCache.get(query)
+  if (cached)
+    return cached
+  const tokens = [...new Set(query.trim().split(/\s+/).filter(Boolean))]
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRegExp)
+  const compiled = {
+    tokens,
+    ...(tokens.length ? { pattern: new RegExp(`(${tokens.join('|')})`, 'gi') } : {}),
+  }
+  if (highlightCache.size >= HIGHLIGHT_CACHE_LIMIT)
+    highlightCache.delete(highlightCache.keys().next().value!)
+  highlightCache.set(query, compiled)
+  return compiled
+}
+
 /** 将文本按查询词（空格分词、忽略大小写）拆分，供标题/文件名高亮使用。 */
 export function splitHighlight(text: string, query: string): HighlightPart[] {
   if (!text)
     return []
-  const tokens = [...new Set(query.trim().split(/\s+/).filter(Boolean))]
-    .sort((a, b) => b.length - a.length)
-    .map(escapeRegExp)
-  if (!tokens.length)
+  const { pattern } = compileHighlight(query)
+  if (!pattern)
     return [{ text, match: false }]
-  const pattern = new RegExp(`(${tokens.join('|')})`, 'gi')
   return text.split(pattern)
     .map((piece, index) => ({ text: piece, match: index % 2 === 1 }))
     .filter(part => part.text !== '')
@@ -201,9 +220,22 @@ function classifySearchFile(name: string, isVideo: boolean): SearchFileKind {
 function isScopedToFolder(
   target: { parentId?: string, path?: string },
   folder: CurrentFolderScope,
+  folderParents: Readonly<Record<string, string>> = {},
 ): boolean {
+  if (folder.cid === '0')
+    return true
   if (target.parentId === folder.cid)
     return true
+  if (target.parentId) {
+    const visited = new Set<string>()
+    let current: string | undefined = target.parentId
+    while (current && !visited.has(current)) {
+      visited.add(current)
+      if (current === folder.cid)
+        return true
+      current = folderParents[current]
+    }
+  }
   if (!target.path)
     return false
   const path = target.path.replace(/\\/g, '/').replace(/\/+$/, '')
@@ -213,9 +245,14 @@ function isScopedToFolder(
   return path === fsPath || path.startsWith(`${fsPath}/`)
 }
 
-function filmInScope(film: LocalFilm, folder: CurrentFolderScope, remoteFids: ReadonlySet<string>): boolean {
+function filmInScope(
+  film: LocalFilm,
+  folder: CurrentFolderScope,
+  remoteFids: ReadonlySet<string>,
+  folderParents: Readonly<Record<string, string>>,
+): boolean {
   return film.versions.some(version =>
-    isScopedToFolder({ parentId: version.parentId, path: version.path }, folder)
+    isScopedToFolder({ parentId: version.parentId, path: version.path }, folder, folderParents)
     || (!!version.fid && remoteFids.has(version.fid)),
   )
 }
@@ -258,11 +295,12 @@ function matchFilms(
   query: string,
   scope: SearchScope,
   remoteFids: ReadonlySet<string>,
+  folderParents: Readonly<Record<string, string>>,
 ): SearchFilmResult[] {
   const q = normalizeSearchText(query.trim())
   const results: SearchFilmResult[] = []
   for (const film of films) {
-    if (scope.mode === 'current' && !filmInScope(film, scope.folder, remoteFids))
+    if (scope.mode === 'current' && !filmInScope(film, scope.folder, remoteFids, folderParents))
       continue
     const haystack = filmHaystack(film)
     if (!tokens.every(token => haystack.includes(token.lower)))
@@ -345,6 +383,7 @@ function mergeFiles(
   tokens: readonly QueryToken[],
   remoteItems: readonly Share.Entity.FilesItem[] | undefined,
   remoteReady: boolean,
+  folderParents: Readonly<Record<string, string>>,
 ) {
   const folders = new Map<string, SearchFolderResult>()
   const files = new Map<string, SearchFileResult>()
@@ -352,7 +391,7 @@ function mergeFiles(
   const byPath = new Map<string, string>()
 
   for (const entry of localSnapshot?.entries ?? []) {
-    if (scope.mode === 'current' && !isScopedToFolder({ parentId: entry.parentId, path: entry.path }, scope.folder))
+    if (scope.mode === 'current' && !isScopedToFolder({ parentId: entry.parentId, path: entry.path }, scope.folder, folderParents))
       continue
     const name = normalizeSearchText(entry.name)
     if (!tokens.every(token => name.includes(token.lower)))
@@ -426,14 +465,16 @@ function mergeFiles(
           ...(remote.fid ? { fid: remote.fid } : {}),
           name: remote.name || existing.name,
           pickCode: remote.pickCode ?? existing.pickCode,
-          parentId: existing.parentId || remote.parentId,
+          parentId: remote.parentId || existing.parentId,
           sizeBytes: remote.sizeBytes || existing.sizeBytes,
           modifiedAtMs: remote.modifiedAtMs || existing.modifiedAtMs,
           kind,
           ext: remote.ext || existing.ext,
-          qualityTags: existing.qualityTags.length ? existing.qualityTags : remote.qualityTags,
+          qualityTags: remote.qualityTags.length ? remote.qualityTags : existing.qualityTags,
           source: 'both',
         }
+        if (merged.parentId !== existing.parentId || merged.name !== existing.name)
+          delete merged.path
         files.set(existingKey, merged)
         if (merged.fid)
           byFid.set(merged.fid, existingKey)
@@ -479,31 +520,45 @@ export function buildSearchResults(input: BuildSearchResultsInput): SearchResult
     ? input.remoteItems !== undefined
     : input.remotePhase === 'done'
   const remoteItems = remoteReady ? input.remoteItems : undefined
-  /**
-   * 当前文件夹范围下，本机索引没有完整路径；远端搜索结果里的文件 ID 可以确认
-   * 影片版本位于该文件夹的子树中，从而让嵌套影片在远端返回后归入「影片」组。
-   */
+  const folderParents: Record<string, string> = {
+    ...input.local?.folderParents,
+    ...input.folderParents,
+  }
   const remoteFids = new Set<string>()
   for (const item of remoteItems ?? []) {
     if (item.fc !== 0 && 'fid' in item && item.fid !== undefined)
       remoteFids.add(String(item.fid))
   }
-  const films = matchFilms(input.local?.films ?? [], tokens, query, input.scope, remoteFids)
+  const films = matchFilms(input.local?.films ?? [], tokens, query, input.scope, remoteFids, folderParents)
   const tags = matchTags(input.tags ?? [], tokens, input.scope)
-  const { folders, files } = mergeFiles(input.local, input.scope, tokens, remoteItems, remoteReady)
+  const { folders, files } = mergeFiles(input.local, input.scope, tokens, remoteItems, remoteReady, folderParents)
 
   let fileList = [...files.values()]
   const specificQuery = /[./]/.test(query)
+  let hiddenVersionCount = 0
   if (!specificQuery && films.length) {
     const hiddenFids = new Set<string>()
     const hiddenNames = new Set<string>()
+    const hiddenMatchedVersions = new Set<string>()
     for (const film of films) {
       for (const version of film.film.versions) {
         if (version.fid)
           hiddenFids.add(version.fid)
         hiddenNames.add(normalizeSearchText(version.fileName))
+        const matchesQuery = tokens.every(token => normalizeSearchText(version.fileName).includes(token.lower))
+        if (!matchesQuery)
+          continue
+        if (input.scope.mode === 'current' && !isScopedToFolder(
+          { parentId: version.parentId, path: version.path },
+          input.scope.folder,
+          folderParents,
+        ) && !(version.fid && remoteFids.has(version.fid))) {
+          continue
+        }
+        hiddenMatchedVersions.add(version.fid || `${version.parentId}:${normalizeSearchText(version.fileName)}`)
       }
     }
+    hiddenVersionCount = hiddenMatchedVersions.size
     fileList = fileList.filter((file) => {
       if (file.kind !== 'video')
         return true
@@ -535,9 +590,15 @@ export function buildSearchResults(input: BuildSearchResultsInput): SearchResult
 
   const shownFolders = folderList.slice(0, 3)
   const shownFiles = fileList.slice(0, 6)
-  const remaining = Math.max(0, folderList.length - shownFolders.length) + Math.max(0, fileList.length - shownFiles.length)
-  const fileTotal = folderList.length + fileList.length
+  const mergedFileTotal = folderList.length + fileList.length + hiddenVersionCount
+  const remoteTotal = remoteReady && typeof input.remoteTotal === 'number' && Number.isFinite(input.remoteTotal)
+    ? Math.max(0, Math.floor(input.remoteTotal))
+    : 0
+  /** 文件/文件夹分组与「查看全部」使用远端原始命中总数，同时保留被隐藏影片版本对应的文件命中。 */
+  const fileTotal = Math.max(mergedFileTotal, remoteTotal)
+  const remaining = Math.max(0, fileTotal - shownFolders.length - shownFiles.length)
   const total = films.length + fileTotal + tags.length
+  const canViewAll = fileTotal > 0
 
   const groups: SearchGroup[] = []
   if (films.length) {
@@ -564,8 +625,7 @@ export function buildSearchResults(input: BuildSearchResultsInput): SearchResult
       rows: tags.slice(0, 3).map(result => ({ type: 'tag', key: `tag:${result.id}`, result })),
     })
   }
-  const canViewAll = total > 0 || input.remotePhase === 'loading' || input.remotePhase === 'error'
-  if (total > 0) {
+  if (canViewAll) {
     groups.push({
       kind: 'actions',
       rows: [{ type: 'view-all', key: 'view-all' }],
@@ -586,6 +646,51 @@ export function buildSearchResults(input: BuildSearchResultsInput): SearchResult
     canViewAll,
     specificQuery,
   }
+}
+
+/**
+ * 当前文件夹范围下，本机匹配项所在目录尚未连到已知祖先链时，返回需要按需解析的目录 ID。
+ * 若只已知部分父子边，返回链上最靠近未知祖先的目录；已连到根或当前范围的目录不再请求。
+ */
+export function scopeCandidateParentIds(
+  local: LocalSearchSnapshot | undefined,
+  query: string,
+  folderParents: Readonly<Record<string, string>> = {},
+): string[] {
+  const tokens = queryTokens(query)
+  if (!tokens.length || !local)
+    return []
+  const result = new Set<string>()
+  const add = (parentId: string | undefined) => {
+    if (!parentId || parentId === '0')
+      return
+    const visited = new Set<string>()
+    let current: string | undefined = parentId
+    while (current && !visited.has(current)) {
+      visited.add(current)
+      const next: string | undefined = folderParents[current]
+      if (next === undefined) {
+        result.add(current)
+        return
+      }
+      if (next === '0')
+        return
+      current = next
+    }
+  }
+  for (const entry of local.entries) {
+    const name = normalizeSearchText(entry.name)
+    if (tokens.every(token => name.includes(token.lower)))
+      add(entry.parentId)
+  }
+  for (const film of local.films) {
+    const haystack = filmHaystack(film)
+    if (!tokens.every(token => haystack.includes(token.lower)))
+      continue
+    for (const version of film.versions)
+      add(version.parentId)
+  }
+  return [...result]
 }
 
 export function fileDisplayPath(path: string | undefined): string {

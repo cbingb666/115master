@@ -1362,4 +1362,115 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
       vi.unstubAllGlobals()
     }
   })
+
+  it('merges concurrent local search loads into one full-index query and reuses the cache', async () => {
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+
+    const fileIndexStore = testCtx.fileIndexStores.get('115master_file_index_1001')!
+    const originalQuery = fileIndexStore.queryEntries.bind(fileIndexStore)
+    let release!: () => void
+    const pending = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const querySpy = vi.spyOn(fileIndexStore, 'queryEntries').mockImplementation(async (query) => {
+      await pending
+      return originalQuery(query)
+    })
+
+    const first = store.loadLocalSearchSnapshot()
+    const second = store.loadLocalSearchSnapshot()
+    expect(querySpy).toHaveBeenCalledTimes(1)
+    expect(querySpy.mock.calls[0]![0]).toMatchObject({ kinds: ['video', 'nfo', 'directory'] })
+    const third = store.loadLocalSearchSnapshot()
+    expect(querySpy).toHaveBeenCalledTimes(1)
+
+    release()
+    const [firstResult, secondResult, thirdResult] = await Promise.all([first, second, third])
+    expect(firstResult).toBe(secondResult)
+    expect(secondResult).toBe(thirdResult)
+    expect(firstResult.films).toHaveLength(2)
+    expect(firstResult.entries.map(entry => entry.fid).sort()).toEqual(['200', '201'])
+
+    const cached = await store.loadLocalSearchSnapshot()
+    expect(cached).toBe(firstResult)
+    expect(querySpy).toHaveBeenCalledTimes(1)
+    querySpy.mockRestore()
+  })
+
+  it('marks the local search cache dirty while scanning and refreshes once after the scan ends', async () => {
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    let releaseFiles!: () => void
+    testCtx.state.filesGate = new Promise<void>((resolve) => {
+      releaseFiles = resolve
+    })
+    try {
+      const enabling = store.enable()
+      await vi.waitFor(() => expect(store.snapshot.indexPhase).toBe('scanning_full'))
+
+      const fileIndexStore = testCtx.fileIndexStores.get('115master_file_index_1001')!
+      const originalQuery = fileIndexStore.queryEntries.bind(fileIndexStore)
+      const querySpy = vi.spyOn(fileIndexStore, 'queryEntries').mockImplementation(query => originalQuery(query))
+
+      const duringScan = await store.loadLocalSearchSnapshot()
+      expect(querySpy).toHaveBeenCalledTimes(1)
+      const secondDuringScan = await store.loadLocalSearchSnapshot()
+      const thirdDuringScan = await store.loadLocalSearchSnapshot()
+      expect(querySpy).toHaveBeenCalledTimes(1)
+      expect(secondDuringScan).toBe(duringScan)
+      expect(thirdDuringScan).toBe(duringScan)
+
+      releaseFiles()
+      await enabling
+      await vi.waitFor(() => expect(store.snapshot.indexPhase).toBe('idle'))
+      await vi.waitFor(() => expect(querySpy).toHaveBeenCalledTimes(2))
+
+      const fresh = await store.loadLocalSearchSnapshot()
+      expect(querySpy).toHaveBeenCalledTimes(2)
+      expect(fresh.films).toHaveLength(2)
+      expect(fresh.entries).toHaveLength(2)
+      querySpy.mockRestore()
+    }
+    finally {
+      releaseFiles()
+      testCtx.state.filesGate = undefined
+    }
+  })
+
+  it('discards an in-flight local search result after cache invalidation', async () => {
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+
+    const fileIndexStore = testCtx.fileIndexStores.get('115master_file_index_1001')!
+    const originalQuery = fileIndexStore.queryEntries.bind(fileIndexStore)
+    let release!: () => void
+    const pending = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const querySpy = vi.spyOn(fileIndexStore, 'queryEntries').mockImplementation(async (query) => {
+      await pending
+      return originalQuery(query)
+    })
+
+    const stale = store.loadLocalSearchSnapshot()
+    expect(querySpy).toHaveBeenCalledTimes(1)
+    await store.updateScope(store.snapshot.scope)
+    release()
+    const staleResult = await stale
+    expect(staleResult.films).toEqual([])
+    expect(staleResult.entries).toEqual([])
+
+    const fresh = await store.loadLocalSearchSnapshot()
+    expect(querySpy).toHaveBeenCalledTimes(2)
+    expect(fresh.films).toHaveLength(2)
+    querySpy.mockRestore()
+  })
 })

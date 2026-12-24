@@ -19,7 +19,6 @@ function entry(overrides: Record<string, unknown> = {}): IndexedEntry {
     kind: 'video',
     sizeBytes: 2_000,
     modifiedAtMs: 1_700_000_000_000,
-    path: '/视频与字幕/星际远航.2024.mkv',
     ext: { pickCode: 'pc-260' },
     ...overrides,
   } as unknown as IndexedEntry
@@ -71,7 +70,7 @@ describe('本机搜索快照', () => {
       entry({ uid: '115:100000001::261', nativeId: '261', name: 'movie.nfo', kind: 'nfo', ext: undefined }),
       entry({ uid: '115:100000001::263', nativeId: '263', name: '字幕.ass', kind: 'subtitle' }),
       entry({ uid: '115:100000001::264', nativeId: '264', name: '说明.txt', kind: 'document' }),
-      entry({ uid: '115:100000001::265', nativeId: '265', name: '文件夹', kind: 'folder' }),
+      entry({ uid: '115:100000001::265', nativeId: '265', name: '文件夹', kind: 'directory' }),
     ], [])
     expect(snapshot.entries).toEqual([
       {
@@ -82,7 +81,6 @@ describe('本机搜索快照', () => {
         sizeBytes: 2_000,
         modifiedAtMs: 1_700_000_000_000,
         pickCode: 'pc-260',
-        path: '/视频与字幕/星际远航.2024.mkv',
       },
       {
         fid: '261',
@@ -91,9 +89,32 @@ describe('本机搜索快照', () => {
         kind: 'nfo',
         sizeBytes: 2_000,
         modifiedAtMs: 1_700_000_000_000,
-        path: '/视频与字幕/星际远航.2024.mkv',
       },
     ])
+    expect(snapshot.folderParents).toEqual({ 265: '100' })
+  })
+
+  it('builds ancestor folder relations from directory entries and merges known parents', () => {
+    const snapshot = buildLocalSearchSnapshot(
+      '115:100000001',
+      [
+        entry({ uid: '115:100000001::103', nativeId: '103', parentNativeId: '100', name: '多格式样例', kind: 'directory' }),
+        entry({ uid: '115:100000001::107', nativeId: '107', parentNativeId: '103', name: '拍摄素材', kind: 'directory' }),
+        entry({ uid: '115:100000001::104', nativeId: '104', parentNativeId: '0', name: '根目录文件夹', kind: 'directory' }),
+        entry({ uid: '115:100000001::260', nativeId: '260', parentNativeId: '107', name: '星际远航.mkv' }),
+      ],
+      [],
+      { 100: '0', 103: '999' },
+    )
+    expect(snapshot.entries.map(item => [item.fid, item.parentId])).toEqual([['260', '107']])
+    expect(snapshot.folderParents).toEqual({
+      100: '0',
+      103: '100',
+      107: '103',
+      104: '0',
+    })
+    const noDirectories = buildLocalSearchSnapshot('115:100000001', [entry()], [])
+    expect(noDirectories.folderParents).toBeUndefined()
   })
 
   it('builds films with merged metadata, present versions and default version', () => {

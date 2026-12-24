@@ -8,6 +8,7 @@ import {
   fileDisplayPath,
   fileExtension,
   queryTokens,
+  scopeCandidateParentIds,
   splitFileNameForDisplay,
   splitHighlight,
 } from '../searchModel'
@@ -241,6 +242,85 @@ describe('影片与文件组合', () => {
     expect(result.files.map(file => file.name)).toEqual(['演示素材.mp4', '演示脚本.txt'])
   })
 
+  it('prefers latest remote fields when merging by fid and clears stale local path', () => {
+    const result = build({
+      query: '演示',
+      local: snapshot({
+        entries: [
+          localEntry({
+            fid: '200',
+            name: '演示素材.mp4',
+            parentId: '100',
+            pickCode: 'local-pc',
+            path: '/视频与字幕/演示素材.mp4',
+          }),
+        ],
+      }),
+      remoteItems: [
+        remoteFile('200', '演示素材.新版.mp4', '200', { pc: 'remote-pc', s: '4096', tu: '1700000300' }),
+      ],
+    })
+    expect(result.files).toHaveLength(1)
+    const merged = result.files[0]!
+    expect(merged).toMatchObject({
+      key: 'file:200',
+      fid: '200',
+      name: '演示素材.新版.mp4',
+      parentId: '200',
+      pickCode: 'remote-pc',
+      sizeBytes: 4096,
+      source: 'both',
+      kind: 'video',
+    })
+    expect(merged.modifiedAtMs).toBe(1_700_000_300_000)
+    expect(merged.path).toBeUndefined()
+  })
+
+  it('uses remoteTotal for the file group count and the remaining files hint', () => {
+    const files = Array.from({ length: 100 }, (_, index) => {
+      return remoteFile(String(600 + index), `演示文件 ${String(index).padStart(3, '0')}.txt`, '105')
+    })
+    const result = build({ query: '演示', remoteItems: files, remoteTotal: 125 })
+    expect(result.fileTotal).toBe(125)
+    expect(result.remaining).toBe(119)
+    expect(result.canViewAll).toBe(true)
+    const filesGroup = result.groups.find(group => group.kind === 'files')!
+    expect(filesGroup.count).toBe(125)
+    const more = filesGroup.rows.find(row => row.type === 'more-files')
+    expect(more).toMatchObject({ type: 'more-files', count: 119 })
+  })
+
+  it('counts hidden film versions as file hits for view-all without exposing film-only metadata queries', () => {
+    const versions: LocalFilm['versions'] = [
+      { fid: '210', pickCode: 'pc-210', fileName: '多格式演示.1080P.mkv', sizeBytes: 2_000, parentId: '103', qualityTags: ['1080P'] },
+      { fid: '211', pickCode: 'pc-211', fileName: '多格式演示.4K.mkv', sizeBytes: 4_000, parentId: '103', qualityTags: ['4K'] },
+      { fid: '212', pickCode: 'pc-212', fileName: '多格式演示.REMUX.mkv', sizeBytes: 8_000, parentId: '103', qualityTags: ['4K', 'REMUX'] },
+    ]
+    const multi = film({ mediaKey: 'movie:multi', title: '多格式演示', versions })
+    const hidden = build({ query: '多格式演示', local: snapshot({ films: [multi] }) })
+    expect(hidden.films).toHaveLength(1)
+    expect(hidden.files).toHaveLength(0)
+    expect(hidden.fileTotal).toBe(3)
+    expect(hidden.canViewAll).toBe(true)
+    expect(hidden.groups.map(group => group.kind)).toEqual(['films', 'actions'])
+    expect(hidden.groups[hidden.groups.length - 1]!.rows.map(row => row.type)).toEqual(['view-all'])
+
+    const actorOnly = build({ query: '林夏', local: snapshot({ films: [film()] }) })
+    expect(actorOnly.films).toHaveLength(1)
+    expect(actorOnly.fileTotal).toBe(0)
+    expect(actorOnly.canViewAll).toBe(false)
+    expect(actorOnly.groups.map(group => group.kind)).toEqual(['films'])
+
+    const tagOnly = build({
+      query: '演示素材',
+      tags: [{ id: '1', name: '演示素材', count: 3 }],
+    })
+    expect(tagOnly.tags).toHaveLength(1)
+    expect(tagOnly.fileTotal).toBe(0)
+    expect(tagOnly.canViewAll).toBe(false)
+    expect(tagOnly.groups.map(group => group.kind)).toEqual(['tags'])
+  })
+
   it('deduplicates folders by cid and limits display to three folders and six files', () => {
     const folders = Array.from({ length: 4 }, (_, index) => remoteFolder(String(500 + index), `演示文件夹 ${index}`))
     const files = Array.from({ length: 8 }, (_, index) => remoteFile(String(600 + index), `演示文件 ${index}.txt`, '105'))
@@ -266,18 +346,19 @@ describe('影片与文件组合', () => {
     expect(more).toMatchObject({ type: 'more-files', count: 3 })
   })
 
-  it('keeps remote results hidden while loading or showing previous items not ready', () => {
+  it('does not offer view-all while remote results are loading or failed without file hits', () => {
     const loading = build({
       query: '演示',
       remoteItems: [remoteFile('261', '演示脚本.txt', '107')],
       remotePhase: 'loading',
     })
     expect(loading.files).toHaveLength(0)
-    expect(loading.canViewAll).toBe(true)
+    expect(loading.canViewAll).toBe(false)
+    expect(loading.groups.map(group => group.kind)).toEqual([])
 
     const error = build({ query: '演示', remotePhase: 'error' })
     expect(error.total).toBe(0)
-    expect(error.canViewAll).toBe(true)
+    expect(error.canViewAll).toBe(false)
     expect(error.groups).toEqual([])
   })
 
@@ -296,6 +377,79 @@ describe('影片与文件组合', () => {
 })
 
 describe('当前文件夹范围', () => {
+  it('filters entries and films without path using native parent relations and survives remote failure', () => {
+    const local = snapshot({
+      entries: [
+        localEntry({ fid: '267', name: '星际花絮.nfo', kind: 'nfo', parentId: '107' }),
+        localEntry({ fid: '2', name: '星际外部.txt', kind: 'nfo', parentId: '200' }),
+      ],
+      films: [
+        film({
+          mediaKey: 'movie:nested',
+          versions: [{
+            fid: '260',
+            pickCode: 'pc-260',
+            fileName: '星际远航.2024.1080P.mkv',
+            sizeBytes: 2_000,
+            parentId: '107',
+            qualityTags: ['1080P'],
+          }],
+        }),
+        film({
+          mediaKey: 'movie:outside',
+          title: '星际远航 2',
+          versions: [{
+            fid: '999',
+            pickCode: 'pc-999',
+            fileName: '星际远航 2.mkv',
+            sizeBytes: 2_000,
+            parentId: '200',
+            qualityTags: [],
+          }],
+        }),
+      ],
+      folderParents: { 107: '103', 103: '100' },
+    })
+    const actorHit = build({
+      query: '林夏',
+      scope: { mode: 'current', folder: currentFolder },
+      local,
+      remotePhase: 'error',
+    })
+    expect(actorHit.films.map(item => item.film.mediaKey)).toEqual(['movie:nested'])
+    expect(actorHit.files).toHaveLength(0)
+
+    const fileHit = build({
+      query: '星际',
+      scope: { mode: 'current', folder: currentFolder },
+      local,
+      remotePhase: 'error',
+    })
+    expect(fileHit.films.map(item => item.film.mediaKey)).toEqual(['movie:nested'])
+    expect(fileHit.files.map(file => file.fid)).toEqual(['267'])
+  })
+
+  it('returns only unresolved ancestor ids for on-demand folder meta resolution', () => {
+    const local = snapshot({
+      entries: [localEntry({ fid: '267', name: '星际花絮.nfo', kind: 'nfo', parentId: '107' })],
+      films: [film({
+        versions: [{
+          fid: '260',
+          pickCode: 'pc-260',
+          fileName: '星际远航.1080P.mkv',
+          sizeBytes: 2_000,
+          parentId: '108',
+          qualityTags: [],
+        }],
+      })],
+    })
+    expect(scopeCandidateParentIds(local, '林夏')).toEqual(['108'])
+    expect(scopeCandidateParentIds(local, '林夏', { 108: '103' })).toEqual(['103'])
+    expect(scopeCandidateParentIds(local, '林夏', { 108: '103', 103: '0' })).toEqual([])
+    expect(scopeCandidateParentIds(local, '花絮', { 107: '103' })).toEqual(['103'])
+    expect(scopeCandidateParentIds(local, '')).toEqual([])
+  })
+
   it('filters local films and entries to the current folder or its indexed path', () => {
     const inFolder = film({ mediaKey: 'movie:in', versions: [{ ...film().versions[0]!, parentId: '100' }] })
     const outFolder = film({ mediaKey: 'movie:out', title: '星际远航 2', versions: [{ ...film().versions[0]!, fid: '999', parentId: '200' }] })
@@ -371,8 +525,9 @@ describe('exported row shapes', () => {
       query: '星际',
       local: snapshot({ entries: [localEntry({ fid: '260', name: '星际远航.mkv', parentId: '100' })], films: [film()] }),
     })
-    expect(result.total).toBe(1)
-    expect(result.fileTotal).toBe(0)
+    expect(result.total).toBe(2)
+    expect(result.fileTotal).toBe(1)
+    expect(result.canViewAll).toBe(true)
     const folderResult: SearchFolderResult = { key: 'folder:1', cid: '1', name: '星际', parentId: '0' }
     expect(folderResult.key).toBe('folder:1')
     const file: SearchFileResult = {

@@ -53,6 +53,8 @@ export interface LocalSearchSnapshot {
   sourceId: string
   entries: LocalSearchEntry[]
   films: LocalFilm[]
+  /** 已知目录父子关系（nativeId -> parentNativeId），用于离线判断当前文件夹子树。 */
+  folderParents?: Readonly<Record<string, string>>
 }
 
 export interface LocalSearchEntryQuery {
@@ -167,11 +169,19 @@ export function buildLocalSearchSnapshot(
   sourceId: SourceId | string,
   entries: readonly IndexedEntry[],
   groups: readonly MediaVersionGroup[],
+  knownFolderParents?: Readonly<Record<string, string>>,
 ): LocalSearchSnapshot {
   const indexedEntries: LocalSearchEntry[] = []
   const entryByUid = new Map<string, IndexedEntry>()
+  const folderParents: Record<string, string> = { ...knownFolderParents }
   for (const entry of entries) {
     entryByUid.set(entry.uid, entry)
+    if (entry.kind === 'directory' && entry.nativeId) {
+      const parentId = entry.parentNativeId ?? '0'
+      if (parentId && parentId !== entry.nativeId)
+        folderParents[entry.nativeId] = parentId
+      continue
+    }
     if (!isSearchableEntryKind(entry.kind))
       continue
     const pickCode = pickCodeOf(entry)
@@ -226,6 +236,7 @@ export function buildLocalSearchSnapshot(
     sourceId: String(sourceId),
     entries: indexedEntries,
     films,
+    ...(Object.keys(folderParents).length ? { folderParents } : {}),
   }
 }
 
