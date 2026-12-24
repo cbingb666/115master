@@ -201,7 +201,7 @@ describe('key-free media providers', () => {
     expect(seenAgents[1]).toBe('CustomHost/2.0')
   })
 
-  it('imdb Suggestion supports Chinese query, resizes poster URL, and extracts tt ID', async () => {
+  it('imdb Suggestion resolves an explicit English alias, resizes poster URL, and extracts tt ID', async () => {
     const transport: MovieTransport = async (url, init) => {
       expect(init?.credentials).toBe('omit')
       expect(url).toContain('v3.sg.media-imdb.com/suggestion/')
@@ -221,7 +221,7 @@ describe('key-free media providers', () => {
 
     const client = createImdbClient({ transport })
     const result = await client.lookup(
-      { media: { category: 'movie', title: '星际穿越', year: 2014 } },
+      { media: { category: 'movie', title: '星际穿越', altTitle: 'Interstellar', year: 2014 } },
       { signal: new AbortController().signal },
     )
     expect(result).toMatchObject({
@@ -368,7 +368,7 @@ describe('key-free media providers', () => {
       },
     })
     const movieResult = await createJustWatchClient({ transport: movieTransport }).lookup(
-      { media: { category: 'movie', title: '星际穿越', year: 2014 } },
+      { media: { category: 'movie', title: '星际穿越', altTitle: 'Interstellar', year: 2014 } },
       { signal: new AbortController().signal, strict: true },
     )
     expect(movieResult?.movie.title).toBe('星際啟示錄')

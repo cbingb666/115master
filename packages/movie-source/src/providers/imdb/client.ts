@@ -8,12 +8,9 @@ import {
   IMDB_WEB_ORIGIN,
 } from '../../registry/index.ts'
 import {
-  hasSequelMismatch,
   hasSufficientCandidateEvidence,
-  isLowInformationQuery,
   isSeasonCompatible,
   isYearCompatibleForQuery,
-  LOW_INFORMATION_TITLE_MIN_SCORE,
   resolveQuerySeason,
   scoreTitleMatch,
   seasonMatchBonus,
@@ -59,8 +56,6 @@ function isTvQid(qid: string | null | undefined): boolean {
   return /tv|series|mini/i.test(qid)
 }
 
-const DERIVATIVE_SUGGESTION_PATTERN = /\b(?:making of|behind the scenes|featurettes?|documentary|specials?|bloopers?|outtakes?|cast interviews?|trailers?|teasers?|previews?|recaps?|reactions?|extras?|bonus)\b|幕后|特辑|花絮|纪录片|制作特辑|番外|特别篇|预告|解说/i
-
 function pickBestSuggestion(
   items: readonly z.infer<typeof suggestionItemSchema>[],
   query: MediaLookupQuery,
@@ -70,13 +65,10 @@ function pickBestSuggestion(
     return undefined
 
   const queryTitles = [query.title, query.altTitle].filter(Boolean)
-  const hasAsciiQuery = queryTitles.some(text => text && /[a-z]/i.test(text))
-  const lowInformation = isLowInformationQuery(query)
   const expectTv = query.category !== 'movie'
   let best: { item: z.infer<typeof suggestionItemSchema>, score: number } | undefined
-  let expectedTypeTopIndex: number | undefined
 
-  for (const [index, item] of titleItems.entries()) {
+  for (const item of titleItems) {
     if (query.explicitIds?.imdb && item.id.toLowerCase() === query.explicitIds.imdb.toLowerCase())
       return item
     if (!isYearCompatibleForQuery(item.y, query, [item.l]))
@@ -89,36 +81,9 @@ function pickBestSuggestion(
       continue
     if (expectTv && !isSeasonCompatible([item.l], query))
       continue
-    const matchesExpectedType = expectTv ? tv : !tv
-    if (matchesExpectedType)
-      expectedTypeTopIndex ??= index
 
     let score = scoreTitleMatch([item.l], queryTitles)
-    let crossLanguageFallback = false
-    if (lowInformation) {
-      // 低信息量/泛化片名只能由候选标题精确命中，禁用排首位兜底与模糊包含
-      if (score < LOW_INFORMATION_TITLE_MIN_SCORE)
-        continue
-    }
-    else if (score === 0) {
-      // 有年份时允许任意脚本查询命中首位同类型同年候选；无年份仅保留非 ASCII 查询的安全兜底
-      if (index !== expectedTypeTopIndex || !matchesExpectedType)
-        continue
-      if (DERIVATIVE_SUGGESTION_PATTERN.test(item.l) || hasSequelMismatch([item.l], queryTitles))
-        continue
-      if (query.year !== undefined) {
-        if (item.y !== query.year)
-          continue
-        score = 70
-      }
-      else {
-        if (hasAsciiQuery)
-          continue
-        score = 58
-      }
-      crossLanguageFallback = true
-    }
-    if (!crossLanguageFallback && !hasSufficientCandidateEvidence(score, query, item.y))
+    if (!hasSufficientCandidateEvidence(score, query, item.y))
       continue
 
     score += seasonMatchBonus([item.l], query)
