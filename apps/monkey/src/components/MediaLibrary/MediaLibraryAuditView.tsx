@@ -173,7 +173,6 @@ export const MediaLibraryAuditView = defineComponent({
     async function refresh() {
       clearScheduledRefresh()
       if (refreshInFlight) {
-        refreshSeq += 1
         refreshQueued = true
         return
       }
@@ -214,6 +213,9 @@ export const MediaLibraryAuditView = defineComponent({
     }
 
     watch(activeTab, () => {
+      // 只有切换筛选才作废在途结果。连续刮削只排队补刷，避免首屏一直等不到结果。
+      refreshSeq += 1
+      result.value = { ...result.value, rows: [], total: 0 }
       void refresh()
     }, { immediate: true })
 

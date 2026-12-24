@@ -259,48 +259,37 @@ export function isContentReplaced(prev: BindingFileSnapshot, next: BindingFileSn
   return prev.modifiedAtMs !== next.modifiedAtMs
 }
 
+export function adjustBindingCounts(counts: LibraryCounts, binding: MediaBinding, delta: 1 | -1): void {
+  counts.totalFiles += delta
+  if (binding.presence === 'missing') {
+    counts.missingFiles += delta
+    return
+  }
+  counts.presentFiles += delta
+  counts[binding.status] += delta
+  if (binding.status !== 'pending')
+    counts.processed += delta
+  if (binding.pendingRetry)
+    counts.pendingRetry += delta
+}
+
 export function computeCountsFromBindings(bindings: Iterable<MediaBinding>, sourceId?: string): LibraryCounts {
-  let totalFiles = 0
-  let presentFiles = 0
-  let missingFiles = 0
-  let matched = 0
-  let unmatched = 0
-  let failed = 0
-  let pending = 0
-  let pendingRetry = 0
-
+  const counts: LibraryCounts = {
+    totalFiles: 0,
+    presentFiles: 0,
+    missingFiles: 0,
+    matched: 0,
+    unmatched: 0,
+    failed: 0,
+    pending: 0,
+    processed: 0,
+    pendingRetry: 0,
+  }
   for (const binding of bindings) {
-    if (sourceId !== undefined && binding.sourceId !== sourceId)
-      continue
-    totalFiles += 1
-    if (binding.presence === 'missing') {
-      missingFiles += 1
-      continue
-    }
-    presentFiles += 1
-    if (binding.status === 'matched')
-      matched += 1
-    else if (binding.status === 'unmatched')
-      unmatched += 1
-    else if (binding.status === 'failed')
-      failed += 1
-    else
-      pending += 1
-    if (binding.pendingRetry)
-      pendingRetry += 1
+    if (sourceId === undefined || binding.sourceId === sourceId)
+      adjustBindingCounts(counts, binding, 1)
   }
-
-  return {
-    totalFiles,
-    presentFiles,
-    missingFiles,
-    matched,
-    unmatched,
-    failed,
-    pending,
-    processed: matched + unmatched + failed,
-    pendingRetry,
-  }
+  return counts
 }
 
 export function buildAuditRow(

@@ -16,11 +16,13 @@ import type {
   RecentMatchedItem,
 } from './types.ts'
 import {
+  adjustBindingCounts,
   buildAuditRow,
   buildRecentMatchedFromBindings,
   cloneOverride,
   cloneRecord,
   collectReferencedMediaKeys,
+  computeCountsFromBindings,
 } from './utils.ts'
 
 export interface IdbKeyRangeFactory {
@@ -39,7 +41,7 @@ export interface IdbMediaLibraryStoreOptions {
   keyRange?: IdbKeyRangeFactory
 }
 
-const DB_VERSION = 3
+const DB_VERSION = 4
 const DEFAULT_DB_PREFIX = '115master_media_library'
 
 export const IDB_STORE_BINDINGS = 'bindings'
@@ -78,6 +80,75 @@ function toIdbBindingRow(binding: MediaBinding): IdbBindingRow {
 function fromIdbBindingRow(row: IdbBindingRow): MediaBinding {
   const { _pendingRetryFlag: _flag, ...binding } = row
   return binding
+}
+
+const SUMMARY_KEY = 'bindingSummary'
+
+interface BindingSummary {
+  key: typeof SUMMARY_KEY
+  counts: LibraryCounts
+  bySource: Map<SourceId, { counts: LibraryCounts, unindexedRecent: number }>
+}
+
+function emptySummary(): BindingSummary {
+  return { key: SUMMARY_KEY, counts: computeCountsFromBindings([]), bySource: new Map() }
+}
+
+function adjustSummary(summary: BindingSummary, binding: MediaBinding, delta: 1 | -1) {
+  let source = summary.bySource.get(binding.sourceId)
+  if (!source) {
+    source = { counts: computeCountsFromBindings([]), unindexedRecent: 0 }
+    summary.bySource.set(binding.sourceId, source)
+  }
+  adjustBindingCounts(summary.counts, binding, delta)
+  adjustBindingCounts(source.counts, binding, delta)
+  const time = binding.scrapedAtMs
+  const indexed = binding.mediaKey && time !== undefined && time >= 0 && time <= MAX_NUMERIC_KEY
+  if (binding.status === 'matched' && binding.presence === 'present' && !indexed)
+    source.unindexedRecent += delta
+  if (!source.counts.totalFiles)
+    summary.bySource.delete(binding.sourceId)
+}
+
+function summaryRequest(tx: IDBTransaction) {
+  return tx.objectStore(IDB_STORE_SETTINGS).get(SUMMARY_KEY) as IDBRequest<BindingSummary | undefined>
+}
+
+/** 读旧值、写新值和更新计数都在同一写事务中，重复 UID 按请求顺序覆盖。 */
+function writeBindings(tx: IDBTransaction, changes: readonly (MediaBinding | FileUid)[]) {
+  if (!changes.length)
+    return
+  const store = tx.objectStore(IDB_STORE_BINDINGS)
+  const summary = summaryRequest(tx)
+  let current: BindingSummary
+  summary.onsuccess = () => {
+    current = summary.result ?? emptySummary()
+  }
+  let remaining = changes.length
+  try {
+    for (const change of changes) {
+      const uid = typeof change === 'string' ? change : change.fileUid
+      const next = typeof change === 'string' ? undefined : { ...change }
+      const previous = store.get(uid) as IDBRequest<MediaBinding | undefined>
+      previous.onsuccess = () => {
+        if (previous.result)
+          adjustSummary(current, previous.result, -1)
+        if (next)
+          adjustSummary(current, next, 1)
+        if (--remaining === 0)
+          tx.objectStore(IDB_STORE_SETTINGS).put(current)
+      }
+      if (next)
+        store.put(toIdbBindingRow(next))
+      else
+        store.delete(uid)
+    }
+  }
+  catch (error) {
+    // put 遇到不可克隆的数据会同步抛错，必须撤销已排队的写入和计数。
+    tx.abort()
+    throw error
+  }
 }
 
 interface IdbOverrideRow {
@@ -174,10 +245,8 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
     if (bindings.length === 0)
       return
     const db = await this.getDb()
-    const tx = db.transaction([IDB_STORE_BINDINGS], 'readwrite')
-    const store = tx.objectStore(IDB_STORE_BINDINGS)
-    for (const binding of bindings)
-      store.put(toIdbBindingRow(binding))
+    const tx = db.transaction([IDB_STORE_BINDINGS, IDB_STORE_SETTINGS], 'readwrite')
+    writeBindings(tx, bindings)
     await waitTransactionComplete(tx, 'Failed to upsert bindings to IndexedDB.')
   }
 
@@ -185,10 +254,8 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
     if (fileUids.length === 0)
       return
     const db = await this.getDb()
-    const tx = db.transaction([IDB_STORE_BINDINGS], 'readwrite')
-    const store = tx.objectStore(IDB_STORE_BINDINGS)
-    for (const uid of fileUids)
-      store.delete(uid)
+    const tx = db.transaction([IDB_STORE_BINDINGS, IDB_STORE_SETTINGS], 'readwrite')
+    writeBindings(tx, fileUids)
     await waitTransactionComplete(tx, 'Failed to delete bindings from IndexedDB.')
   }
 
@@ -464,13 +531,11 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
 
   async commitMatch(record: MediaRecordRow, bindings: readonly MediaBinding[]): Promise<void> {
     const db = await this.getDb()
-    const tx = db.transaction([IDB_STORE_RECORDS, IDB_STORE_BINDINGS], 'readwrite')
+    const tx = db.transaction([IDB_STORE_RECORDS, IDB_STORE_BINDINGS, IDB_STORE_SETTINGS], 'readwrite')
     const nextRecord = cloneRecord(record)
     delete nextRecord.unreferencedSinceMs
     tx.objectStore(IDB_STORE_RECORDS).put(nextRecord)
-    const bindingsStore = tx.objectStore(IDB_STORE_BINDINGS)
-    for (const binding of bindings)
-      bindingsStore.put(toIdbBindingRow(binding))
+    writeBindings(tx, bindings)
     await waitTransactionComplete(tx, `Failed to atomically commit match "${record.mediaKey}" in IndexedDB.`)
   }
 
@@ -485,140 +550,32 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
 
   async getCounts(sourceId?: SourceId): Promise<LibraryCounts> {
     const db = await this.getDb()
-    return await this.readCounts(db, sourceId)
+    return this.readCounts(db.transaction(IDB_STORE_SETTINGS), sourceId)
   }
 
   async queryAudit(query: AuditQuery): Promise<AuditQueryResult> {
     const db = await this.getDb()
-    const keyRange = this.requireKeyRange()
-    const counts = await this.readCounts(db, query.sourceId)
+    const tx = db.transaction([IDB_STORE_BINDINGS, IDB_STORE_SETTINGS, IDB_STORE_RECORDS, IDB_STORE_MANUAL_OVERRIDES])
+    const counts = await this.readCounts(tx, query.sourceId)
     const offset = Math.max(0, Math.floor(query.offset || 0))
     const limit = Math.max(1, Math.floor(query.limit || 50))
     const keyword = query.keyword?.trim().toLowerCase() ?? ''
-    const statusFilter = query.status && query.status !== 'all' ? query.status : undefined
-    const canUsePresentIndex = query.sourceId !== undefined
-      && query.presence === 'present'
-      && !keyword
-      && !query.mediaType
-      && !query.contentChangedOnly
-      && (statusFilter === undefined || statusFilter === 'matched' || statusFilter === 'unmatched' || statusFilter === 'failed')
-
-    if (canUsePresentIndex) {
-      const sourceId = query.sourceId as SourceId
-      try {
-        if (statusFilter !== undefined) {
-          const total = statusFilter === 'matched'
-            ? counts.matched
-            : statusFilter === 'unmatched' ? counts.unmatched : counts.failed
-          const range = keyRange.bound(
-            [sourceId, 'present', statusFilter, 0],
-            [sourceId, 'present', statusFilter, MAX_NUMERIC_KEY],
-          )
-          const countTx = db.transaction([IDB_STORE_BINDINGS], 'readonly')
-          const indexedCount = await requestToPromise(
-            countTx.objectStore(IDB_STORE_BINDINGS)
-              .index(INDEX_SOURCE_PRESENCE_STATUS_SCRAPED)
-              .count(range) as IDBRequest<number>,
-            'Failed to count audit bindings from IndexedDB.',
-          )
-          if (indexedCount === total) {
-            const pageBindings = total === 0
-              ? []
-              : await this.collectScrapedBindingsPage(
-                  db,
-                  INDEX_SOURCE_PRESENCE_STATUS_SCRAPED,
-                  range,
-                  3,
-                  offset,
-                  limit,
-                )
-            const rows = await this.fetchAuditRowsForBindings(db, pageBindings, sourceId)
-            return { rows, total, counts }
-          }
-        }
-        else {
-          const total = counts.presentFiles
-          const allRange = keyRange.bound(
-            [sourceId, 'present', 0],
-            [sourceId, 'present', MAX_NUMERIC_KEY],
-          )
-          const statusRange = (status: 'matched' | 'unmatched' | 'failed') => keyRange.bound(
-            [sourceId, 'present', status, 0],
-            [sourceId, 'present', status, MAX_NUMERIC_KEY],
-          )
-          const countTx = db.transaction([IDB_STORE_BINDINGS], 'readonly')
-          const bindingsStore = countTx.objectStore(IDB_STORE_BINDINGS)
-          const [scrapedCount, matchedIndexed, unmatchedIndexed, failedIndexed] = await Promise.all([
-            requestToPromise(
-              bindingsStore.index(INDEX_SOURCE_PRESENCE_SCRAPED).count(allRange) as IDBRequest<number>,
-              'Failed to count scraped bindings from IndexedDB.',
-            ),
-            requestToPromise(
-              bindingsStore.index(INDEX_SOURCE_PRESENCE_STATUS_SCRAPED).count(statusRange('matched')) as IDBRequest<number>,
-              'Failed to count matched bindings from IndexedDB.',
-            ),
-            requestToPromise(
-              bindingsStore.index(INDEX_SOURCE_PRESENCE_STATUS_SCRAPED).count(statusRange('unmatched')) as IDBRequest<number>,
-              'Failed to count unmatched bindings from IndexedDB.',
-            ),
-            requestToPromise(
-              bindingsStore.index(INDEX_SOURCE_PRESENCE_STATUS_SCRAPED).count(statusRange('failed')) as IDBRequest<number>,
-              'Failed to count failed bindings from IndexedDB.',
-            ),
-          ])
-          if (
-            matchedIndexed === counts.matched
-            && unmatchedIndexed === counts.unmatched
-            && failedIndexed === counts.failed
-            && scrapedCount <= total
-          ) {
-            let missingPending: MediaBinding[] = []
-            if (total > scrapedCount) {
-              const pendingTx = db.transaction([IDB_STORE_BINDINGS], 'readonly')
-              const pendingRows = await requestToPromise(
-                pendingTx.objectStore(IDB_STORE_BINDINGS)
-                  .index(INDEX_SOURCE_PRESENCE_STATUS)
-                  .getAll(keyRange.only([sourceId, 'present', 'pending'])) as IDBRequest<IdbBindingRow[]>,
-                'Failed to read pending bindings for audit from IndexedDB.',
-              )
-              missingPending = pendingRows
-                .map(fromIdbBindingRow)
-                .filter(binding => binding.scrapedAtMs === undefined)
-                .sort((a, b) => a.fileSnapshot.name.localeCompare(b.fileSnapshot.name))
-              if (missingPending.length !== total - scrapedCount)
-                missingPending = []
-            }
-            if (missingPending.length === total - scrapedCount) {
-              let pageBindings: MediaBinding[] = []
-              if (offset < scrapedCount) {
-                const takeScraped = Math.min(limit, scrapedCount - offset)
-                pageBindings = await this.collectScrapedBindingsPage(
-                  db,
-                  INDEX_SOURCE_PRESENCE_SCRAPED,
-                  allRange,
-                  2,
-                  offset,
-                  takeScraped,
-                )
-                const remaining = limit - pageBindings.length
-                if (remaining > 0 && offset + takeScraped >= scrapedCount)
-                  pageBindings = pageBindings.concat(missingPending.slice(0, remaining))
-              }
-              else if (offset < total) {
-                pageBindings = missingPending.slice(offset - scrapedCount, offset - scrapedCount + limit)
-              }
-              const rows = await this.fetchAuditRowsForBindings(db, pageBindings, sourceId)
-              return { rows, total, counts }
-            }
-          }
-        }
-      }
-      catch {
-        // 任意索引异常都回退到通用查询，保证行为一致
+    const status = query.status && query.status !== 'all' ? query.status : undefined
+    if (query.sourceId !== undefined && query.presence === 'present' && !keyword && !query.mediaType && !query.contentChangedOnly) {
+      const total = status ? counts[status] : counts.presentFiles
+      if (offset >= total)
+        return { rows: [], total, counts }
+      const prefix = status ? [query.sourceId, 'present', status] : [query.sourceId, 'present']
+      const index = status ? INDEX_SOURCE_PRESENCE_STATUS_SCRAPED : INDEX_SOURCE_PRESENCE_SCRAPED
+      const range = this.requireKeyRange().bound([...prefix, 0], [...prefix, MAX_NUMERIC_KEY], true)
+      const page = await this.collectScrapedBindingsPage(tx, index, range, prefix.length, offset, limit)
+      // 缺失时间与 0 同排在最后。只有当前页确实跨入该区间时才需要补全排序。
+      if (page.length === Math.min(limit, total - offset)) {
+        const rows = await this.fetchAuditRowsForBindings(tx, page)
+        return { rows, total, counts }
       }
     }
-
-    return await this.queryAuditGeneral(db, query, counts, offset, limit, keyword)
+    return this.queryAuditGeneral(tx, query, counts, offset, limit, keyword)
   }
 
   async getRecentMatched(limit = 3, sourceId?: SourceId): Promise<RecentMatchedItem[]> {
@@ -639,23 +596,8 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
     const prefix: unknown[] = [sourceId, 'matched', 'present']
     const lowerLimit: unknown[] = [...prefix, 0, '']
     const upperLimit: unknown[] = [...prefix, MAX_NUMERIC_KEY, MAX_STRING_KEY]
-    const checkTx = db.transaction([IDB_STORE_BINDINGS], 'readonly')
-    const checkStore = checkTx.objectStore(IDB_STORE_BINDINGS)
-    const [matchedTotal, indexedTotal] = await Promise.all([
-      requestToPromise(
-        checkStore.index(INDEX_SOURCE_PRESENCE_STATUS).count(
-          keyRange.only([sourceId, 'present', 'matched']),
-        ) as IDBRequest<number>,
-        'Failed to count matched bindings from IndexedDB.',
-      ),
-      requestToPromise(
-        checkStore.index(INDEX_RECENT_SOURCE).count(
-          keyRange.bound(lowerLimit, upperLimit),
-        ) as IDBRequest<number>,
-        'Failed to count indexed recent bindings from IndexedDB.',
-      ),
-    ])
-    if (matchedTotal !== indexedTotal) {
+    const summary = await requestToPromise(summaryRequest(db.transaction(IDB_STORE_SETTINGS)), 'Failed to read recent coverage.')
+    if (summary?.bySource.get(sourceId)?.unindexedRecent) {
       const fallbackTx = db.transaction([IDB_STORE_BINDINGS], 'readonly')
       const rows = await requestToPromise(
         fallbackTx.objectStore(IDB_STORE_BINDINGS).index(INDEX_SOURCE_ID).getAll(
@@ -725,7 +667,7 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
       })
 
       if (batch.items.length > 0) {
-        const records = await this.fetchRecordsByKeys(db, batch.items.map(item => item.mediaKey))
+        const records = await this.fetchRecordsByKeys(db.transaction(IDB_STORE_RECORDS), batch.items.map(item => item.mediaKey))
         for (const candidate of batch.items) {
           const record = records.get(candidate.mediaKey)
           if (!record)
@@ -761,7 +703,7 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
     const db = await this.getDb()
     return await new Promise<GcResult>((resolve, reject) => {
       const tx = db.transaction(
-        [IDB_STORE_BINDINGS, IDB_STORE_MANUAL_OVERRIDES, IDB_STORE_RECORDS],
+        [IDB_STORE_BINDINGS, IDB_STORE_MANUAL_OVERRIDES, IDB_STORE_RECORDS, IDB_STORE_SETTINGS],
         'readwrite',
       )
       const bindingsStore = tx.objectStore(IDB_STORE_BINDINGS)
@@ -806,6 +748,12 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
           }
         }
 
+        if (result.purgedBindings) {
+          const summary = emptySummary()
+          for (const binding of survivingBindings)
+            adjustSummary(summary, binding, 1)
+          tx.objectStore(IDB_STORE_SETTINGS).put(summary)
+        }
         const survivingOverrides = [...overrideMap.values()].map(fromIdbOverrideRow)
         const referenced = collectReferencedMediaKeys(survivingBindings, survivingOverrides)
 
@@ -901,7 +849,7 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
     const db = await this.getDb()
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(
-        [IDB_STORE_BINDINGS, IDB_STORE_MANUAL_OVERRIDES, IDB_STORE_RECORDS, IDB_STORE_CURSORS],
+        [IDB_STORE_BINDINGS, IDB_STORE_MANUAL_OVERRIDES, IDB_STORE_RECORDS, IDB_STORE_CURSORS, IDB_STORE_SETTINGS],
         'readwrite',
       )
       const bindingsStore = tx.objectStore(IDB_STORE_BINDINGS)
@@ -914,6 +862,7 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
       tx.onabort = () => reject(toError(tx.error, 'IndexedDB resetDerivedState transaction aborted.'))
 
       bindingsStore.clear()
+      tx.objectStore(IDB_STORE_SETTINGS).delete(SUMMARY_KEY)
       cursorsStore.clear()
 
       if (!options.keepManualOverrides) {
@@ -972,82 +921,19 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
     this.dbPromise = undefined
   }
 
-  private async readCounts(db: IDBDatabase, sourceId?: SourceId): Promise<LibraryCounts> {
-    const keyRange = this.requireKeyRange()
-    const tx = db.transaction([IDB_STORE_BINDINGS], 'readonly')
-    const store = tx.objectStore(IDB_STORE_BINDINGS)
-    const countReq = (req: IDBRequest<number>) => requestToPromise(req, 'Failed to count bindings in IndexedDB.')
-    let totalReq: IDBRequest<number>
-    let missingReq: IDBRequest<number>
-    let matchedReq: IDBRequest<number>
-    let unmatchedReq: IDBRequest<number>
-    let failedReq: IDBRequest<number>
-    let pendingRetryReq: IDBRequest<number>
-    if (sourceId !== undefined) {
-      totalReq = store.index(INDEX_SOURCE_ID).count(keyRange.only(sourceId)) as IDBRequest<number>
-      missingReq = store.index(INDEX_SOURCE_PRESENCE_STATUS).count(
-        keyRange.bound([sourceId, 'missing', ''], [sourceId, 'missing', MAX_STRING_KEY]),
-      ) as IDBRequest<number>
-      matchedReq = store.index(INDEX_SOURCE_PRESENCE_STATUS).count(
-        keyRange.only([sourceId, 'present', 'matched']),
-      ) as IDBRequest<number>
-      unmatchedReq = store.index(INDEX_SOURCE_PRESENCE_STATUS).count(
-        keyRange.only([sourceId, 'present', 'unmatched']),
-      ) as IDBRequest<number>
-      failedReq = store.index(INDEX_SOURCE_PRESENCE_STATUS).count(
-        keyRange.only([sourceId, 'present', 'failed']),
-      ) as IDBRequest<number>
-      pendingRetryReq = store.index(INDEX_PENDING_RETRY).count(
-        keyRange.only(['present', sourceId, 1]),
-      ) as IDBRequest<number>
-    }
-    else {
-      totalReq = store.count() as IDBRequest<number>
-      missingReq = store.index(INDEX_PRESENCE).count(keyRange.only('missing')) as IDBRequest<number>
-      matchedReq = store.index(INDEX_PRESENCE_STATUS).count(
-        keyRange.only(['present', 'matched']),
-      ) as IDBRequest<number>
-      unmatchedReq = store.index(INDEX_PRESENCE_STATUS).count(
-        keyRange.only(['present', 'unmatched']),
-      ) as IDBRequest<number>
-      failedReq = store.index(INDEX_PRESENCE_STATUS).count(
-        keyRange.only(['present', 'failed']),
-      ) as IDBRequest<number>
-      pendingRetryReq = store.index(INDEX_PENDING_RETRY).count(
-        keyRange.bound(['present', '', 1], ['present', MAX_STRING_KEY, 1]),
-      ) as IDBRequest<number>
-    }
-    const [totalFiles, missingFiles, matched, unmatched, failed, pendingRetry] = await Promise.all([
-      countReq(totalReq),
-      countReq(missingReq),
-      countReq(matchedReq),
-      countReq(unmatchedReq),
-      countReq(failedReq),
-      countReq(pendingRetryReq),
-    ])
-    const presentFiles = Math.max(0, totalFiles - missingFiles)
-    const pending = Math.max(0, presentFiles - matched - unmatched - failed)
-    return {
-      totalFiles,
-      presentFiles,
-      missingFiles,
-      matched,
-      unmatched,
-      failed,
-      pending,
-      processed: matched + unmatched + failed,
-      pendingRetry,
-    }
+  private async readCounts(tx: IDBTransaction, sourceId?: SourceId): Promise<LibraryCounts> {
+    const summary = await requestToPromise(summaryRequest(tx), 'Failed to read binding counts from IndexedDB.')
+    const counts = sourceId === undefined ? summary?.counts : summary?.bySource.get(sourceId)?.counts
+    return counts ?? computeCountsFromBindings([])
   }
 
   private async fetchRecordsByKeys(
-    db: IDBDatabase,
+    tx: IDBTransaction,
     keys: readonly MediaKey[],
   ): Promise<Map<MediaKey, MediaRecordRow>> {
     const result = new Map<MediaKey, MediaRecordRow>()
     if (keys.length === 0)
       return result
-    const tx = db.transaction([IDB_STORE_RECORDS], 'readonly')
     const store = tx.objectStore(IDB_STORE_RECORDS)
     const rows = await Promise.all(
       keys.map(key =>
@@ -1064,121 +950,74 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
     return result
   }
 
-  private async fetchAuditRowsForBindings(
-    db: IDBDatabase,
-    bindings: readonly MediaBinding[],
-    sourceId?: SourceId,
-  ): Promise<AuditRow[]> {
-    if (bindings.length === 0)
-      return []
-    const keys = [...new Set(
-      bindings
-        .map(binding => binding.mediaKey)
-        .filter((key): key is MediaKey => Boolean(key)),
-    )]
-    const tx = db.transaction([IDB_STORE_RECORDS, IDB_STORE_MANUAL_OVERRIDES], 'readonly')
-    const recordsStore = tx.objectStore(IDB_STORE_RECORDS)
-    const overridesStore = tx.objectStore(IDB_STORE_MANUAL_OVERRIDES)
-    const keyRange = this.requireKeyRange()
-    const overrideRowsReq = sourceId !== undefined
-      ? overridesStore.index(INDEX_SOURCE_ID).getAll(keyRange.only(sourceId))
-      : overridesStore.getAll()
-    const [recordRows, overrideRows] = await Promise.all([
-      Promise.all(keys.map(key => requestToPromise(
-        recordsStore.get(key) as IDBRequest<MediaRecordRow | undefined>,
-        `Failed to read media record "${key}" for audit from IndexedDB.`,
+  private async fetchAuditRowsForBindings(tx: IDBTransaction, bindings: readonly MediaBinding[]): Promise<AuditRow[]> {
+    const keys = [...new Set(bindings.map(binding => binding.mediaKey).filter((key): key is MediaKey => Boolean(key)))]
+    const overrides = tx.objectStore(IDB_STORE_MANUAL_OVERRIDES)
+    const [records, manual] = await Promise.all([
+      this.fetchRecordsByKeys(tx, keys),
+      Promise.all(bindings.map(binding => requestToPromise(
+        overrides.get(binding.fileUid) as IDBRequest<IdbOverrideRow | undefined>,
+        'Failed to read manual override for audit from IndexedDB.',
       ))),
-      requestToPromise(
-        overrideRowsReq as IDBRequest<IdbOverrideRow[]>,
-        'Failed to read manual overrides for audit from IndexedDB.',
-      ),
     ])
-    const recordMap = new Map<MediaKey, MediaRecordRow>()
-    for (const row of recordRows) {
-      if (row)
-        recordMap.set(row.mediaKey, row)
-    }
-    const overrideMap = new Map<FileUid, ManualOverride>()
-    for (const row of overrideRows)
-      overrideMap.set(row.fileUid, row.override)
-    return bindings.map(binding =>
-      buildAuditRow(
-        binding,
-        binding.mediaKey ? recordMap.get(binding.mediaKey) : undefined,
-        overrideMap.get(binding.fileUid),
-      ),
-    )
+    return bindings.map((binding, i) => buildAuditRow(
+      binding,
+      binding.mediaKey ? records.get(binding.mediaKey) : undefined,
+      manual[i]?.sourceId === binding.sourceId ? manual[i]?.override : undefined,
+    ))
   }
 
   private async collectScrapedBindingsPage(
-    db: IDBDatabase,
+    tx: IDBTransaction,
     indexName: string,
     range: IDBKeyRange,
     scrapedAtKeyIndex: number,
     offset: number,
     limit: number,
   ): Promise<MediaBinding[]> {
-    if (limit <= 0)
-      return []
-    return await new Promise<MediaBinding[]>((resolve, reject) => {
-      const tx = db.transaction([IDB_STORE_BINDINGS], 'readonly')
+    return new Promise<MediaBinding[]>((resolve, reject) => {
       const index = tx.objectStore(IDB_STORE_BINDINGS).index(indexName)
       const req = index.openCursor(range, 'prev')
-      const ordered: MediaBinding[] = []
-      let groupTimestamp: number | undefined
-      let group: MediaBinding[] = []
-      let settled = false
+      const page: MediaBinding[] = []
+      let skip = offset
+      let timestamp: number | undefined
+      let group: IdbBindingRow[] = []
       const flush = () => {
-        if (!group.length)
-          return
-        if (group.length > 1)
-          group.sort((a, b) => a.fileSnapshot.name.localeCompare(b.fileSnapshot.name))
-        for (const binding of group)
-          ordered.push(binding)
+        if (group.length > skip) {
+          // 同名同时间按主键升序，和无时间尾页的 getAll 顺序一致。
+          if (group.length > 1)
+            group.reverse().sort((a, b) => a.fileSnapshot.name.localeCompare(b.fileSnapshot.name))
+          for (let i = skip; i < group.length && page.length < limit; i++)
+            page.push(fromIdbBindingRow(group[i]!))
+        }
+        skip = Math.max(0, skip - group.length)
         group = []
       }
-      const finish = () => {
-        if (settled)
-          return
-        settled = true
-        flush()
-        resolve(ordered.slice(offset, offset + limit))
-      }
       req.onsuccess = () => {
-        if (settled)
-          return
         const cursor = req.result
         if (!cursor) {
-          finish()
+          flush()
+          resolve(page)
           return
         }
-        const key = cursor.key as unknown as unknown[]
-        const ts = Number(key[scrapedAtKeyIndex] ?? 0)
-        if (groupTimestamp === undefined)
-          groupTimestamp = ts
-        if (ts !== groupTimestamp) {
+        const time = Number((cursor.key as IDBValidKey[])[scrapedAtKeyIndex])
+        if (timestamp !== time) {
           flush()
-          groupTimestamp = ts
-          if (ordered.length >= offset + limit) {
-            settled = true
-            resolve(ordered.slice(offset, offset + limit))
+          timestamp = time
+          if (page.length === limit) {
+            resolve(page)
             return
           }
         }
-        group.push(fromIdbBindingRow(cursor.value as IdbBindingRow))
+        group.push(cursor.value as IdbBindingRow)
         cursor.continue()
       }
-      req.onerror = () => {
-        if (!settled) {
-          settled = true
-          reject(toError(req.error, 'Failed to scan audit bindings from IndexedDB.'))
-        }
-      }
+      req.onerror = () => reject(toError(req.error, 'Failed to scan audit bindings from IndexedDB.'))
     })
   }
 
   private async queryAuditGeneral(
-    db: IDBDatabase,
+    tx: IDBTransaction,
     query: AuditQuery,
     counts: LibraryCounts,
     offset: number,
@@ -1186,15 +1025,15 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
     keyword: string,
   ): Promise<AuditQueryResult> {
     const keyRange = this.requireKeyRange()
-    const tx = db.transaction([IDB_STORE_BINDINGS], 'readonly')
     const store = tx.objectStore(IDB_STORE_BINDINGS)
-    const bindingRows = await requestToPromise(
-      query.sourceId !== undefined
-        ? store.index(INDEX_SOURCE_ID).getAll(keyRange.only(query.sourceId)) as IDBRequest<IdbBindingRow[]>
-        : store.getAll() as IDBRequest<IdbBindingRow[]>,
-      'Failed to read bindings for audit from IndexedDB.',
-    )
-    const bindings = bindingRows.map(fromIdbBindingRow)
+    let request: IDBRequest<IdbBindingRow[]>
+    if (query.sourceId !== undefined && query.presence === 'present' && query.status && query.status !== 'all')
+      request = store.index(INDEX_SOURCE_PRESENCE_STATUS).getAll(keyRange.only([query.sourceId, 'present', query.status]))
+    else if (query.sourceId !== undefined)
+      request = store.index(INDEX_SOURCE_ID).getAll(keyRange.only(query.sourceId))
+    else
+      request = store.getAll()
+    const bindings = await requestToPromise(request, 'Failed to read bindings for audit from IndexedDB.')
 
     const filtered: MediaBinding[] = []
     for (const binding of bindings) {
@@ -1218,7 +1057,7 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
           .map(binding => binding.mediaKey)
           .filter((key): key is MediaKey => Boolean(key)),
       )]
-      const recordMap = await this.fetchRecordsByKeys(db, keys)
+      const recordMap = await this.fetchRecordsByKeys(tx, keys)
       finalFiltered = filtered.filter((binding) => {
         const record = binding.mediaKey ? recordMap.get(binding.mediaKey) : undefined
         const hay = [
@@ -1240,7 +1079,7 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
     )
     const total = finalFiltered.length
     const page = finalFiltered.slice(offset, offset + limit)
-    const rows = await this.fetchAuditRowsForBindings(db, page, query.sourceId)
+    const rows = await this.fetchAuditRowsForBindings(tx, page)
     return { rows, total, counts }
   }
 
@@ -1264,7 +1103,7 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
     const allKeys = [...keys]
     const batchSize = Math.max(16, want * 4)
     for (let index = 0; index < allKeys.length; index += batchSize) {
-      const records = await this.fetchRecordsByKeys(db, allKeys.slice(index, index + batchSize))
+      const records = await this.fetchRecordsByKeys(db.transaction(IDB_STORE_RECORDS), allKeys.slice(index, index + batchSize))
       for (const [key, record] of records)
         recordMap.set(key, record)
     }
@@ -1347,44 +1186,31 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
           ensureIndex(recordsStore, INDEX_DEDUPE_QUERY_KEY, 'dedupeQueryKey')
         }
 
-        /** v2 -> v3：旧绑定没有数值型 pendingRetry 索引字段，用单次 getAll 批量补标记，避免逐行游标事件拖慢升级 */
-        const needsPendingMigration = oldVersion > 0 && oldVersion < 3
-          && bindingsStore !== undefined
-          && typeof bindingsStore.getAll === 'function'
-        if (needsPendingMigration) {
-          let indexesCreated = false
-          const createIndexesOnce = () => {
-            if (indexesCreated)
+        if (!oldVersion || !bindingsStore || !upgradeTx) {
+          createNewIndexes()
+          return
+        }
+        /** v4 按主键分批回填，沿用 v2 的 pendingRetry 修复，不把整库同时放入 JS 堆。 */
+        const summary = emptySummary()
+        const batchSize = 2000
+        const load = (range?: IDBKeyRange) => {
+          const request = bindingsStore.getAll(range, batchSize) as IDBRequest<IdbBindingRow[]>
+          request.onsuccess = () => {
+            for (const row of request.result) {
+              adjustSummary(summary, row, 1)
+              if (oldVersion < 3 && row.pendingRetry && row._pendingRetryFlag !== 1)
+                bindingsStore.put(toIdbBindingRow(row))
+            }
+            if (request.result.length === batchSize) {
+              const last = request.result[batchSize - 1]!
+              load(this.requireKeyRange().bound(last.fileUid, [], true))
               return
-            indexesCreated = true
+            }
+            upgradeTx.objectStore(IDB_STORE_SETTINGS).put(summary)
             createNewIndexes()
           }
-          try {
-            const allReq = bindingsStore!.getAll() as IDBRequest<IdbBindingRow[]>
-            allReq.onsuccess = () => {
-              const rows = allReq.result
-              for (const row of rows) {
-                if (row.pendingRetry && row._pendingRetryFlag !== 1)
-                  bindingsStore!.put({ ...row, _pendingRetryFlag: 1 })
-              }
-              createIndexesOnce()
-            }
-            allReq.onerror = () => {
-              try {
-                createIndexesOnce()
-              }
-              catch {
-                // ignore
-              }
-            }
-          }
-          catch {
-            createIndexesOnce()
-          }
         }
-        else {
-          createNewIndexes()
-        }
+        load()
       }
       openReq.onsuccess = () => {
         const db = openReq.result
