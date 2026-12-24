@@ -72,7 +72,7 @@ export const I = {
   TOAST_INFO: 'ion:information-circle',
   TOAST_CLOSE: 'ion:close',
   STATUS_ERROR: 'ion:alert-circle-outline',
-  MEDIA_LIBRARY: 'ion:speedometer-outline',
+  MEDIA_LIBRARY: 'custom:media-library',
   MEDIA_LIBRARY_WARN: 'ion:warning-outline',
   SUBDIRECTORY: 'ion:return-down-forward-outline',
 
