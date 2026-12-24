@@ -7,7 +7,7 @@ description: 用 TLA+ 模型与虚拟时钟一致性测试验证 115Master 的 1
 
 详细模型范围、边界、参考限制映射、证据与残余风险在 [features/request-limits.md](features/request-limits.md)。先读它再改模型。
 
-**同步 commit**：`bae4cdeb`（验证、模型与产品实现已在当前 `main` 基线 `40320959` 之上的提交上核对；实际实施提交见 PR，仅文档更新后需按文末流程前进；日期 2026-12-24）。
+**同步 commit**：`8ebf02004c904c871359a3a2d50b866b55b3779f`（`feat(request-limits): enforce account-wide 115 request gates`，基于 `main` `40320959`；此后的文档/说明更新不改变模型与实现，若代码变动必须按文末流程重新核对并前进；日期 2026-12-24）。
 
 ## 覆盖的文件和函数
 

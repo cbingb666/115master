@@ -1,6 +1,6 @@
 # 115 接口限流/风控准入验证记录
 
-本页记录 `verify-115-request-limits` skill 的模型范围、参考限制映射、当前基线结果、抗绕过测试、假设与残余风险。代码覆盖确认提交（sync commit）：`bae4cdeb`（2026-12-24；实施变更位于 `cbingb666/enforce-115-request-limits` 分支，同步 commit 在 PR 中更新到对应提交）。
+本页记录 `verify-115-request-limits` skill 的模型范围、参考限制映射、当前基线结果、抗绕过测试、假设与残余风险。代码覆盖确认提交（sync commit）：`8ebf02004c904c871359a3a2d50b866b55b3779f`（`feat(request-limits): enforce account-wide 115 request gates`，2026-12-24；基于 `main` `40320959`，分支 `cbingb666/enforce-115-request-limits`）。
 
 > 参考限制来自任务说明：单账号默认 1 req/s、可配置至 2 req/s、硬上限 5 QPS、burst=1、全局并发 1、每个 115 请求计数、每日预算默认 10,000 / 可配 15,000（永 V）、429/770004 静默约 45 分钟、405/阻断至少 60 秒（本实现统一取 45 分钟与 Retry-After 更长值）、911 与登录失效全局停止任务直到人工处理、冷却后 1 小时内先 4× 30 分钟再 2× 30 分钟。这些仍是保守客户端约束，不是 115 官方阈值。
 
