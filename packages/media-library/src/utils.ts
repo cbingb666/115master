@@ -397,7 +397,11 @@ export function buildAuditRowsAndFilter(
     filtered.push(buildAuditRow(binding, record, override))
   }
 
-  filtered.sort((a, b) => (b.scrapedAtMs ?? 0) - (a.scrapedAtMs ?? 0) || a.fileName.localeCompare(b.fileName))
+  filtered.sort((a, b) =>
+    (b.scrapedAtMs ?? 0) - (a.scrapedAtMs ?? 0)
+    || a.fileName.localeCompare(b.fileName)
+    || (a.fileUid < b.fileUid ? -1 : a.fileUid > b.fileUid ? 1 : 0),
+  )
 
   const offset = Math.max(0, Math.floor(query.offset || 0))
   const limit = Math.max(1, Math.floor(query.limit || 50))

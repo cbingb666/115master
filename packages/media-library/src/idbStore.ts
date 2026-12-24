@@ -1001,8 +1001,12 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
       let group: IdbBindingRow[] = []
       const flush = () => {
         if (group.length > skip) {
-          if (group.length > 1)
-            group.reverse().sort((a, b) => a.fileSnapshot.name.localeCompare(b.fileSnapshot.name))
+          if (group.length > 1) {
+            group.sort((a, b) =>
+              a.fileSnapshot.name.localeCompare(b.fileSnapshot.name)
+              || (a.fileUid < b.fileUid ? -1 : a.fileUid > b.fileUid ? 1 : 0),
+            )
+          }
           for (let i = skip; i < group.length && page.length < limit; i++)
             page.push(fromIdbBindingRow(group[i]!))
         }
@@ -1091,7 +1095,8 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
 
     finalFiltered.sort((a, b) =>
       (b.scrapedAtMs ?? 0) - (a.scrapedAtMs ?? 0)
-      || a.fileSnapshot.name.localeCompare(b.fileSnapshot.name),
+      || a.fileSnapshot.name.localeCompare(b.fileSnapshot.name)
+      || (a.fileUid < b.fileUid ? -1 : a.fileUid > b.fileUid ? 1 : 0),
     )
     const total = finalFiltered.length
     const page = finalFiltered.slice(offset, offset + limit)

@@ -1,6 +1,6 @@
 import type { FileUid, SourceId } from '@115master/file-index'
 import type { IdbKeyRangeFactory, IdbMediaLibraryStoreOptions } from './idbStore.ts'
-import type { MediaBinding, MediaLibraryStore, MediaRecordRow } from './types.ts'
+import type { AuditQuery, MediaBinding, MediaLibraryStore, MediaRecordRow } from './types.ts'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -622,6 +622,97 @@ function defineStoreContractSuite(
         const recent = await store.getRecentMatched(5)
         expect(recent).toHaveLength(1)
         expect(recent[0]?.title).toBe('沙丘2')
+      }
+      finally {
+        cleanup()
+      }
+    })
+
+    it('paginates audit listings deterministically and keeps filtered totals consistent', async () => {
+      const { store, cleanup } = createStore()
+      try {
+        const src = createSourceId('local', 'paging')
+        const bindings: MediaBinding[] = []
+        const records: MediaRecordRow[] = []
+        for (let i = 0; i < 53; i += 1) {
+          const status: MediaBinding['status'] = i % 4 === 0 ? 'failed' : i % 4 === 1 ? 'unmatched' : 'matched'
+          const mediaKey = status === 'matched' ? createMediaKey(`tmdb:movie:${i}`) : undefined
+          const duplicatedName = i === 50 || i === 51
+          const name = duplicatedName
+            ? '普通重复影片.mkv'
+            : i % 6 === 0
+              ? `沙丘.${String(i).padStart(2, '0')}.mkv`
+              : `普通影片-${String(i).padStart(2, '0')}.mkv`
+          bindings.push(makeBinding(src, `paging-${i}`, name, {
+            status,
+            ...(mediaKey ? { mediaKey } : {}),
+            ...(status === 'failed' ? { failureReason: '网络超时' } : {}),
+            scrapedAtMs: duplicatedName ? 1_500 : i % 5 === 0 ? 2_000 : 2_000 - i,
+          }))
+          if (mediaKey) {
+            const title = i === 2 ? '独特片名' : i === 6 ? '别的片名' : i % 6 === 0 ? `沙丘${i}` : `片名${i}`
+            records.push(makeRecord(mediaKey, title))
+          }
+        }
+        await store.upsertBindings(bindings)
+        for (const record of records)
+          await store.upsertRecord(record)
+
+        const base: AuditQuery = { sourceId: src, presence: 'present' }
+        const all = await store.queryAudit({ ...base, status: 'all', offset: 0, limit: 10 })
+        const expectedCounts = { matched: 26, unmatched: 13, failed: 14 }
+        expect(all.total).toBe(53)
+        expect(all.counts).toMatchObject({ presentFiles: 53, ...expectedCounts })
+
+        const seen: string[] = []
+        for (let offset = 0; offset < 53; offset += 10) {
+          const page = await store.queryAudit({ ...base, status: 'all', offset, limit: 10 })
+          expect(page.total).toBe(53)
+          expect(page.counts).toEqual(all.counts)
+          expect(page.rows).toHaveLength(Math.min(10, 53 - offset))
+          seen.push(...page.rows.map(row => row.fileUid))
+        }
+        expect(new Set(seen).size).toBe(53)
+
+        const duplicateUids = [bindings[50]!.fileUid, bindings[51]!.fileUid]
+        const pairStart = Math.min(...duplicateUids.map(uid => seen.indexOf(uid)))
+        expect(Math.abs(seen.indexOf(duplicateUids[0]!) - seen.indexOf(duplicateUids[1]!))).toBe(1)
+        const tiePage = await store.queryAudit({ ...base, status: 'all', offset: pairStart, limit: 2 })
+        expect(tiePage.rows.map(row => row.fileUid)).toEqual(seen.slice(pairStart, pairStart + 2))
+
+        const empty = await store.queryAudit({ ...base, status: 'all', offset: 53, limit: 10 })
+        expect(empty).toMatchObject({ rows: [], total: 53 })
+        expect(empty.counts).toEqual(all.counts)
+
+        for (const status of ['matched', 'unmatched', 'failed'] as const) {
+          const page = await store.queryAudit({ ...base, status, offset: 0, limit: 100 })
+          expect(page.total).toBe(expectedCounts[status])
+          expect(page.rows.every(row => row.status === status)).toBe(true)
+        }
+
+        const expectedKeywordTotal = 9
+        const keywordRows: string[] = []
+        for (let offset = 0; offset < expectedKeywordTotal; offset += 2) {
+          const page = await store.queryAudit({ ...base, status: 'all', keyword: '沙丘', offset, limit: 2 })
+          expect(page.total).toBe(expectedKeywordTotal)
+          expect(page.rows.every(row => row.fileName.includes('沙丘') || row.matchedTitle?.includes('沙丘'))).toBe(true)
+          keywordRows.push(...page.rows.map(row => row.fileUid))
+        }
+        expect(new Set(keywordRows).size).toBe(expectedKeywordTotal)
+
+        const byTitle = await store.queryAudit({ ...base, status: 'all', keyword: '独特片名', offset: 0, limit: 10 })
+        expect(byTitle.total).toBe(1)
+        expect(byTitle.rows[0]?.fileUid).toBe(bindings[2]!.fileUid)
+        expect(byTitle.rows[0]?.fileName).toContain('普通影片-02')
+
+        const expectedPrefixCount = bindings.filter(binding => binding.fileSnapshot.name.includes('普通影片-0')).length
+        const byPrefix = await store.queryAudit({ ...base, status: 'all', keyword: '普通影片-0', offset: 0, limit: 100 })
+        expect(byPrefix.total).toBe(expectedPrefixCount)
+        expect(byPrefix.rows).toHaveLength(expectedPrefixCount)
+
+        const failedKeyword = await store.queryAudit({ ...base, status: 'failed', keyword: '沙丘', offset: 0, limit: 10 })
+        expect(failedKeyword.total).toBe(5)
+        expect(failedKeyword.rows.every(row => row.status === 'failed')).toBe(true)
       }
       finally {
         cleanup()

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { AuditQueryResult, AuditRow, RecentMatchedItem } from '@115master/media-library'
+import type { AuditQuery, AuditQueryResult, AuditRow, RecentMatchedItem } from '@115master/media-library'
 import type { ToastService } from '@115master/ui'
 import type { Router } from 'vue-router'
 import type { HostMediaLibrarySnapshot } from '@/mediaLibrary'
@@ -25,10 +25,31 @@ const mockState = {
   retryAllFailed: vi.fn(async () => {}),
   clearLibraryData: vi.fn(async () => {}),
   openPreferences: vi.fn(),
-  queryAudit: vi.fn(async (query: { status?: string }) => {
-    const all = mockState.auditResult.rows
-    const rows = !query.status || query.status === 'all' ? all : all.filter(r => r.status === query.status)
-    return { rows, total: rows.length, counts: mockState.auditResult.counts }
+  queryAudit: vi.fn(async (query: AuditQuery) => {
+    const keyword = query.keyword?.trim().toLowerCase() ?? ''
+    const filtered = mockState.auditResult.rows.filter((row) => {
+      if (query.status && query.status !== 'all' && row.status !== query.status)
+        return false
+      if (!keyword)
+        return true
+      const haystack = [
+        row.fileName,
+        row.path ?? '',
+        row.parsedIdentity.title ?? '',
+        row.parsedIdentity.javCode ?? '',
+        row.matchedTitle ?? '',
+        row.failureReason ?? '',
+        row.edition ?? '',
+      ].join(' ').toLowerCase()
+      return haystack.includes(keyword)
+    })
+    const offset = Math.max(0, Math.floor(query.offset || 0))
+    const limit = Math.max(1, Math.floor(query.limit || 50))
+    return {
+      rows: filtered.slice(offset, offset + limit),
+      total: filtered.length,
+      counts: mockState.auditResult.counts,
+    }
   }),
   toastInfo: vi.fn(),
   toastError: vi.fn(),
@@ -61,6 +82,22 @@ function createDeferred<T>() {
     reject = rej
   })
   return { promise, resolve, reject }
+}
+
+function makeCounts(overrides: Partial<HostMediaLibrarySnapshot['counts']> = {}): HostMediaLibrarySnapshot['counts'] {
+  return {
+    totalFiles: 0,
+    presentFiles: 0,
+    missingFiles: 0,
+    matched: 0,
+    unmatched: 0,
+    failed: 0,
+    pending: 0,
+    processed: 0,
+    pendingRetry: 0,
+    retrying: 0,
+    ...overrides,
+  }
 }
 
 function makeSnapshot(overrides: Partial<HostMediaLibrarySnapshot> = {}): HostMediaLibrarySnapshot {
@@ -838,6 +875,179 @@ describe('mediaLibrary UI components', () => {
     filtered.resolve({ rows: failedRows, total: failedRows.length, counts: mockState.auditResult.counts })
     await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(1))
     expect(host.querySelector('[data-ml-audit-row="3"]')).toBeTruthy()
+  })
+
+  it('paginates audit rows across pages without dropping or repeating records', async () => {
+    const total = 205
+    const rows = Array.from({ length: total }, (_, index) => makeAuditRow(String(index + 1), {
+      status: 'matched',
+      scrapedAtMs: total - index,
+    }))
+    mockState.auditResult = {
+      rows,
+      total,
+      counts: makeCounts({ totalFiles: total, presentFiles: total, matched: total, processed: total }),
+    }
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({ enabled: true, totalKnown: true, counts: mockState.auditResult.counts, lastSyncAt: Date.now() })
+    store.openPanel('results')
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(200))
+
+    expect(host.querySelector('[data-ml-audit-count="all"]')?.textContent).toBe('205')
+    expect(host.querySelector('[data-ml-audit-summary]')?.textContent).toBe('共 205 条')
+    const firstPageIds = Array.from(host.querySelectorAll<HTMLElement>('[data-ml-audit-row]'))
+      .map(element => element.dataset.mlAuditRow)
+    expect(firstPageIds).toHaveLength(200)
+    expect(firstPageIds[0]).toBe('1')
+    expect(firstPageIds[199]).toBe('200')
+    expect(mockState.queryAudit).toHaveBeenLastCalledWith(expect.objectContaining({
+      status: 'all',
+      presence: 'present',
+      offset: 0,
+      limit: 200,
+    }))
+
+    host.querySelector<HTMLButtonElement>('nav[aria-label="匹配记录分页"] button[aria-label="下一页"]')!.click()
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(5))
+    const secondPageIds = Array.from(host.querySelectorAll<HTMLElement>('[data-ml-audit-row]'))
+      .map(element => element.dataset.mlAuditRow)
+    expect(secondPageIds).toEqual(['201', '202', '203', '204', '205'])
+    expect(new Set([...firstPageIds, ...secondPageIds]).size).toBe(total)
+    expect(mockState.queryAudit).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 200, limit: 200 }))
+    expect(host.querySelector<HTMLButtonElement>('nav[aria-label="匹配记录分页"] button[aria-label="下一页"]')?.disabled).toBe(true)
+
+    host.querySelector<HTMLButtonElement>('nav[aria-label="匹配记录分页"] button[aria-label="上一页"]')!.click()
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(200))
+    expect(host.querySelector<HTMLElement>('[data-ml-audit-row="1"]')).toBeTruthy()
+    expect(mockState.queryAudit).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0, limit: 200 }))
+
+    const pageSizeSelect = host.querySelector<HTMLSelectElement>('nav[aria-label="匹配记录分页"] select[aria-label="每页数量"]')!
+    pageSizeSelect.value = '50'
+    pageSizeSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(50))
+    expect(mockState.queryAudit).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0, limit: 50 }))
+  })
+
+  it('resets pagination on filter and search changes and searches filenames and matched titles', async () => {
+    const matchedRows = Array.from({ length: 230 }, (_, index) => makeAuditRow(String(index + 1), {
+      status: 'matched',
+      fileName: index < 6 ? `沙丘.${index + 1}.mkv` : `普通影片-${index + 1}.mkv`,
+      matchedTitle: index === 4 ? '沙丘' : index === 5 ? '独特片名' : `影片${index + 1}`,
+    }))
+    const failedRows = Array.from({ length: 40 }, (_, index) => makeAuditRow(String(300 + index), {
+      status: 'failed',
+      fileName: `失败影片-${index + 1}.mkv`,
+      matchedTitle: `失败影片${index + 1}`,
+      failureReason: '网络超时',
+    }))
+    const rows = [...matchedRows, ...failedRows]
+    mockState.auditResult = {
+      rows,
+      total: rows.length,
+      counts: makeCounts({ totalFiles: 270, presentFiles: 270, matched: 230, failed: 40, processed: 270 }),
+    }
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({ enabled: true, totalKnown: true, counts: mockState.auditResult.counts, lastSyncAt: Date.now() })
+    store.openPanel('results')
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(200))
+
+    host.querySelector<HTMLButtonElement>('nav[aria-label="匹配记录分页"] button[aria-label="下一页"]')!.click()
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(70))
+    expect(host.querySelector('[data-ml-audit-summary]')?.textContent).toBe('共 270 条')
+
+    host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="failed"]')!.click()
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(40))
+    expect(mockState.queryAudit).toHaveBeenLastCalledWith(expect.objectContaining({
+      status: 'failed',
+      offset: 0,
+      limit: 200,
+    }))
+    expect(host.querySelector('[data-ml-audit-summary]')?.textContent).toBe('共 40 条')
+    expect(host.querySelector('[data-ml-audit-count="failed"]')?.textContent).toBe('40')
+
+    host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="all"]')!.click()
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(200))
+    host.querySelector<HTMLButtonElement>('nav[aria-label="匹配记录分页"] button[aria-label="下一页"]')!.click()
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(70))
+
+    const search = host.querySelector<HTMLInputElement>('[data-ml-audit-search]')!
+    search.value = '沙丘'
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(6))
+    expect(mockState.queryAudit).toHaveBeenLastCalledWith(expect.objectContaining({
+      status: 'all',
+      keyword: '沙丘',
+      offset: 0,
+      limit: 200,
+    }))
+    expect(host.querySelector('[data-ml-audit-summary]')?.textContent).toBe('共 6 条')
+
+    search.value = '独特片名'
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]')).toHaveLength(1))
+    expect(host.querySelector('[data-ml-audit-row="6"]')).toBeTruthy()
+
+    search.value = '不存在'
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-audit-empty]')?.textContent).toBe('没有找到匹配“不存在”的记录'))
+    expect(host.querySelectorAll('[data-ml-audit-row]')).toHaveLength(0)
+    expect(host.querySelector('[data-ml-audit-summary]')).toBeNull()
+
+    host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="failed"]')!.click()
+    await vi.waitFor(() => expect(mockState.queryAudit).toHaveBeenLastCalledWith(expect.objectContaining({
+      status: 'failed',
+      keyword: '不存在',
+      offset: 0,
+    })))
+    expect(host.querySelector('[data-ml-audit-empty]')?.textContent).toBe('没有找到匹配“不存在”的记录')
+
+    host.querySelector<HTMLButtonElement>('[data-ml-audit-search-clear]')!.click()
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(40))
+    expect(search.value).toBe('')
+    expect(host.querySelector('[data-ml-audit-summary]')?.textContent).toBe('共 40 条')
+    const lastQuery = mockState.queryAudit.mock.calls[mockState.queryAudit.mock.calls.length - 1]?.[0] as AuditQuery | undefined
+    expect(lastQuery).toMatchObject({ status: 'failed', offset: 0, limit: 200 })
+    expect(lastQuery?.keyword).toBeUndefined()
+  })
+
+  it('clamps back to the last available page when records shrink during a refresh', async () => {
+    const rows = Array.from({ length: 205 }, (_, index) => makeAuditRow(String(index + 1), {
+      status: 'matched',
+      scrapedAtMs: 205 - index,
+    }))
+    mockState.auditResult = {
+      rows,
+      total: rows.length,
+      counts: makeCounts({ totalFiles: 205, presentFiles: 205, matched: 205, processed: 205 }),
+    }
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({ enabled: true, totalKnown: true, counts: mockState.auditResult.counts, lastSyncAt: Date.now() })
+    store.openPanel('results')
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(200))
+
+    host.querySelector<HTMLButtonElement>('nav[aria-label="匹配记录分页"] button[aria-label="下一页"]')!.click()
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(5))
+
+    const remaining = rows.slice(0, 3)
+    mockState.auditResult = {
+      rows: remaining,
+      total: remaining.length,
+      counts: makeCounts({ totalFiles: 3, presentFiles: 3, matched: 3, processed: 3 }),
+    }
+    store.recordRevision++
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(3))
+    expect(host.querySelector('[data-ml-audit-summary]')?.textContent).toBe('共 3 条')
+    expect(host.querySelector<HTMLElement>('[data-ml-audit-row="1"]')).toBeTruthy()
+    const offsets = mockState.queryAudit.mock.calls.map(call => (call[0] as AuditQuery).offset)
+    expect(offsets).toContain(200)
+    expect(offsets[offsets.length - 1]).toBe(0)
+    expect(host.querySelector<HTMLButtonElement>('nav[aria-label="匹配记录分页"] button[aria-label="上一页"]')?.disabled).toBe(true)
   })
 
   it('syncs the scope draft when the stored scope resolves after the panel opened', async () => {
