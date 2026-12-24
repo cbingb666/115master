@@ -191,6 +191,20 @@ it('v3 旧记录仅补开从未记录过的新免 Key 源并升级原默认顺�
   expect(reloaded.permission.preferences.sites.map(site => site.name)).not.toContain('Cinemeta')
 })
 
+it('v3 已授权来源同步最新受信任图床域名，同时保留显式关闭项', () => {
+  const store = useGallerySettings()
+  store.apply(store.available, store.permission.revision)
+  const saved = JSON.parse(localStorage.getItem(key)!)
+  const cinemeta = saved.preferences.sites.find((site: { name: string }) => site.name === 'Cinemeta')
+  cinemeta.images = ['https://images.metahub.space']
+  saved.preferences.sites = saved.preferences.sites.filter((site: { name: string }) => site.name !== 'TVmaze')
+  localStorage.setItem(key, JSON.stringify(saved))
+
+  const migrated = restart()
+  expect(migrated.permission.preferences.sites.find(site => site.name === 'Cinemeta')?.images).toEqual(['https://live.metahub.space'])
+  expect(migrated.permission.preferences.sites.map(site => site.name)).not.toContain('TVmaze')
+})
+
 it('坏数据或未知策略不启用在线站点', () => {
   for (const raw of ['{', 'null', '{"policy":{}}']) {
     localStorage.setItem(key, raw)

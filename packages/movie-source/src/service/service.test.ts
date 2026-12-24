@@ -111,7 +111,7 @@ describe('配置归一化与可用来源计算', () => {
     expect(sources.find(item => item.id === 'Cinemeta')).toEqual({
       id: 'Cinemeta',
       origin: 'https://v3-cinemeta.strem.io',
-      allowedImageOrigins: ['https://images.metahub.space'],
+      allowedImageOrigins: ['https://live.metahub.space'],
     })
     expect(sources.find(item => item.id === 'StashDB')).toEqual({
       id: 'StashDB',

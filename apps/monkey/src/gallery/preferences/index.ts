@@ -227,23 +227,21 @@ function load(uid: string | undefined, available: GallerySite[], sync = false): 
           migrated = true
         }
 
-        // 老账号平滑迁移（覆盖无版本、v0、v1、v2）：
-        // 1) 同 name + origin + configId 的已授权内置源同步最新受信任图床子域（如 JavDB 扩展 c1/c2/tp.jdbstatic.com），防止静默掉授权；
+        // 已保存配置平滑迁移（覆盖无版本、v0、v1、v2、v3）：
+        // 1) 同 name + origin + configId 的已授权内置源同步最新受信任图床子域（如 JavDB 扩展 c1/c2/tp.jdbstatic.com、Cinemeta 迁至 live.metahub.space），防止静默掉授权；
         // 2) 显式关闭优先；仅对从未记录过的新免 Key 来源补开（若用户已全部关闭在线源则尊重关闭），缺凭据源绝不自动开启。
-        if (stored.orderVersion < 3) {
-          selected = selected.map((existing) => {
-            const matched = available.find(site =>
-              site.name === existing.name
-              && site.origin === existing.origin
-              && site.configId === existing.configId,
-            )
-            if (matched && !isEqual(existing.images, matched.images)) {
-              migrated = true
-              return matched
-            }
-            return existing
-          })
-        }
+        selected = selected.map((existing) => {
+          const matched = available.find(site =>
+            site.name === existing.name
+            && site.origin === existing.origin
+            && site.configId === existing.configId,
+          )
+          if (matched && !isEqual(existing.images, matched.images)) {
+            migrated = true
+            return matched
+          }
+          return existing
+        })
         /**
          * v3 记录保存了 knownSources：新版本新增的免 Key 源若不在 knownSources 中则补开一次；
          * 无 knownSources 的 v3 旧记录无法区分用户显式关闭，保持原样。
