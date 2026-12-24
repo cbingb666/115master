@@ -83,6 +83,16 @@ export const MediaLibraryPanel = defineComponent({
       },
     )
 
+    /** 真实范围（如初始化读取、跨标签页更新或清空保留范围）落地后同步草稿，避免旧草稿覆盖新范围 */
+    watch(
+      [() => mediaLibrary.snapshot.enabled, () => mediaLibrary.snapshot.scope],
+      () => {
+        if (!mediaLibrary.panelOpen || mediaLibrary.panelView === 'pick')
+          return
+        syncDraftFromSnapshot()
+      },
+    )
+
     // 关闭「影片外部源」偏好设置弹窗后，若影库面板仍处于打开状态，把焦点温和还给面板内的「影片外部源」行
     watch(
       () => preferencesState.visible.value,
@@ -208,15 +218,75 @@ export const MediaLibraryPanel = defineComponent({
     }
 
     async function handleRetry() {
+      if (submitting.value)
+        return
       if (mediaLibrary.snapshot.error?.kind === 'folder_unavailable') {
         syncDraftFromSnapshot()
         openFolderPicker()
         return
       }
-      if (mediaLibrary.snapshot.backgroundPaused)
-        await mediaLibrary.triggerIncrementalSync({ force: true, reason: 'manual' })
-      else
+      submitting.value = true
+      try {
+        if (mediaLibrary.snapshot.backgroundPaused)
+          await mediaLibrary.triggerIncrementalSync({ force: true, reason: 'manual' })
+        else
+          await mediaLibrary.resumeBackground()
+      }
+      finally {
+        submitting.value = false
+      }
+    }
+
+    async function handlePause() {
+      if (submitting.value)
+        return
+      submitting.value = true
+      try {
+        await mediaLibrary.pauseBackground()
+      }
+      finally {
+        submitting.value = false
+      }
+    }
+
+    async function handleResume() {
+      if (submitting.value)
+        return
+      submitting.value = true
+      try {
         await mediaLibrary.resumeBackground()
+      }
+      finally {
+        submitting.value = false
+      }
+    }
+
+    async function handleDisable() {
+      if (submitting.value)
+        return
+      submitting.value = true
+      try {
+        await mediaLibrary.disable()
+        mediaLibrary.setPanelView('home')
+      }
+      finally {
+        submitting.value = false
+      }
+    }
+
+    async function handleClear() {
+      if (submitting.value)
+        return
+      submitting.value = true
+      try {
+        await mediaLibrary.clearLibraryData()
+        /** 清空保留已选范围；丢弃未应用的草稿，重新开启必须沿用快照中的真实范围 */
+        syncDraftFromSnapshot()
+        mediaLibrary.setPanelView('home')
+      }
+      finally {
+        submitting.value = false
+      }
     }
 
     function openSources() {
@@ -419,7 +489,8 @@ export const MediaLibraryPanel = defineComponent({
                   variant="soft"
                   class="mt-5 mb-2.5 h-11 w-full gap-2 rounded-xl font-semibold"
                   data-ml-pause-btn=""
-                  onClick={() => mediaLibrary.pauseBackground()}
+                  disabled={submitting.value}
+                  onClick={handlePause}
                 >
                   <Icon name={I.PAUSE} size="sm" aria-hidden="true" />
                   <span>暂停</span>
@@ -438,7 +509,8 @@ export const MediaLibraryPanel = defineComponent({
                 variant="solid"
                 class="mt-5 h-11 w-full gap-2 rounded-xl font-semibold"
                 data-ml-resume-btn=""
-                onClick={() => mediaLibrary.resumeBackground()}
+                disabled={submitting.value}
+                onClick={handleResume}
               >
                 <Icon name={I.PLAY} size="sm" aria-hidden="true" />
                 <span>继续</span>
@@ -451,6 +523,7 @@ export const MediaLibraryPanel = defineComponent({
                 variant="solid"
                 class="mt-5 h-11 w-full rounded-xl font-semibold"
                 data-ml-retry-btn=""
+                disabled={submitting.value}
                 onClick={handleRetry}
               >
                 {isFolderError ? '重新选择' : '重试'}
@@ -565,23 +638,19 @@ export const MediaLibraryPanel = defineComponent({
           <div class="mt-6 flex items-center justify-center gap-4 text-xs">
             <button
               type="button"
-              class="ui-text-muted hover:text-base-content cursor-pointer py-1"
+              class="ui-text-muted hover:text-base-content cursor-pointer py-1 disabled:cursor-not-allowed disabled:opacity-50"
               data-ml-disable-btn=""
-              onClick={async () => {
-                await mediaLibrary.disable()
-                mediaLibrary.setPanelView('home')
-              }}
+              disabled={submitting.value}
+              onClick={handleDisable}
             >
               关闭影库
             </button>
             <button
               type="button"
-              class="ui-text-muted hover:text-error cursor-pointer py-1"
+              class="ui-text-muted hover:text-error cursor-pointer py-1 disabled:cursor-not-allowed disabled:opacity-50"
               data-ml-clear-btn=""
-              onClick={async () => {
-                await mediaLibrary.clearLibraryData()
-                mediaLibrary.setPanelView('home')
-              }}
+              disabled={submitting.value}
+              onClick={handleClear}
             >
               清空影库数据
             </button>

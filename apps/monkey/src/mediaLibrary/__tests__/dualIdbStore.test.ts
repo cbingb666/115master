@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { Drive115, Share } from '@115master/drive115'
 import type { FileIndexStore, SourceId } from '@115master/file-index'
-import type { MediaLibraryStore } from '@115master/media-library'
+import type { LibraryCounts, MediaLibraryStore, RecentMatchedItem } from '@115master/media-library'
 import type { ScraperEngine } from '@115master/movie-source'
 import { createMemoryFileIndexStore } from '@115master/file-index'
 import { createMemoryMediaLibraryStore } from '@115master/media-library'
@@ -19,6 +19,10 @@ const testCtx = vi.hoisted(() => {
   const fileIndexStores = new Map<string, FileIndexStore & { closeSpy: ReturnType<typeof vi.fn>, dbName: string }>()
   const libraryStores = new Map<string, MediaLibraryStore & { closeSpy: ReturnType<typeof vi.fn>, dbName: string }>()
   const mockDriveFiles = new Map<string, Share.Entity.FileItem[]>()
+  const state = {
+    settingsGate: undefined as Promise<void> | undefined,
+    filesGate: undefined as Promise<void> | undefined,
+  }
   const permissionState = {
     uid: '1001' as string | undefined,
     revision: 1,
@@ -39,7 +43,7 @@ const testCtx = vi.hoisted(() => {
       },
     },
   }
-  return { fileIndexStores, libraryStores, mockDriveFiles, permissionState }
+  return { fileIndexStores, libraryStores, mockDriveFiles, permissionState, state }
 })
 
 vi.mock('@115master/file-index/idb', () => ({
@@ -65,8 +69,18 @@ vi.mock('@115master/media-library/idb', () => ({
       return existing
     const mem = createMemoryMediaLibraryStore()
     const origClose = mem.close.bind(mem)
+    const origGetSettings = mem.getSettings.bind(mem)
     const closeSpy = vi.fn(() => origClose())
-    const wrapped = Object.assign(mem, { close: closeSpy, closeSpy, dbName })
+    const wrapped = Object.assign(mem, {
+      close: closeSpy,
+      closeSpy,
+      dbName,
+      async getSettings() {
+        if (testCtx.state.settingsGate)
+          await testCtx.state.settingsGate
+        return origGetSettings()
+      },
+    })
     testCtx.libraryStores.set(dbName, wrapped)
     return wrapped
   },
@@ -83,6 +97,8 @@ vi.mock('@/utils/drive115Instance', () => ({
   drive115: {
     file: {
       getFiles: vi.fn(async (params: { cid?: string }) => {
+        if (testCtx.state.filesGate)
+          await testCtx.state.filesGate
         const uid = testCtx.permissionState.uid ?? '1001'
         const list = testCtx.mockDriveFiles.get(`${uid}:${params.cid ?? '0'}`) ?? testCtx.mockDriveFiles.get(uid) ?? []
         return {
@@ -152,6 +168,37 @@ function makeFileItem(fid: string, name: string, cid = '100', ts = 1794873600): 
   } as unknown as Share.Entity.FileItem
 }
 
+function installFakeBroadcastChannel() {
+  const listenersByChannel = new Map<string, Set<(event: { data: unknown }) => void>>()
+  class FakeBroadcastChannel {
+    readonly name: string
+    constructor(name: string) {
+      this.name = name
+      if (!listenersByChannel.has(name))
+        listenersByChannel.set(name, new Set())
+    }
+
+    addEventListener(type: string, listener: (event: { data: unknown }) => void) {
+      if (type === 'message')
+        listenersByChannel.get(this.name)?.add(listener)
+    }
+
+    removeEventListener(type: string, listener: (event: { data: unknown }) => void) {
+      if (type === 'message')
+        listenersByChannel.get(this.name)?.delete(listener)
+    }
+
+    postMessage(data: unknown) {
+      for (const listener of [...(listenersByChannel.get(this.name) ?? [])])
+        listener({ data })
+    }
+
+    close() {}
+  }
+  vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel)
+  return { FakeBroadcastChannel }
+}
+
 describe('dual independent IDB media library store & Drive115FileSource', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -159,6 +206,8 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     testCtx.fileIndexStores.clear()
     testCtx.libraryStores.clear()
     testCtx.mockDriveFiles.clear()
+    testCtx.state.settingsGate = undefined
+    testCtx.state.filesGate = undefined
     testCtx.permissionState.uid = '1001'
     testCtx.mockDriveFiles.set('1001', [
       makeFileItem('200', '星际穿越.2014.4K.mkv', '100'),
@@ -569,6 +618,345 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     finally {
       vi.useRealTimers()
       vi.unstubAllGlobals()
+    }
+  })
+
+  it('preserves stored folder scope when another tab broadcasts cleared', async () => {
+    const { FakeBroadcastChannel } = installFakeBroadcastChannel()
+    try {
+      const { useMediaLibraryStore } = await import('../store')
+      const store = useMediaLibraryStore()
+      await store.whenReady()
+      const scope = { mode: 'folders' as const, folders: [{ cid: '100', name: '电影' }] }
+      await store.updateScope(scope)
+      await store.enable()
+      await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+      expect(store.snapshot.totalKnown).toBe(true)
+
+      const libraryStore = testCtx.libraryStores.get('115master_media_library_1001')!
+      const settings = await libraryStore.getSettings()
+      if (settings)
+        await libraryStore.saveSettings({ ...settings, enabled: false })
+      await libraryStore.resetDerivedState({ keepManualOverrides: false })
+      const remote = new FakeBroadcastChannel('115master-media-library-1001')
+      vi.useFakeTimers()
+      try {
+        remote.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'cleared' })
+        await vi.advanceTimersByTimeAsync(140)
+        for (let i = 0; i < 40; i += 1)
+          await Promise.resolve()
+
+        expect(store.snapshot.counts.totalFiles).toBe(0)
+        expect(store.snapshot.totalKnown).toBe(false)
+        expect(store.snapshot.scope).toEqual(scope)
+        expect(JSON.parse(localStorage.getItem('115Master_media_library_scope_1001') ?? 'null')).toEqual(scope)
+      }
+      finally {
+        vi.useRealTimers()
+      }
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('resolves pending whenReady callers and closes the panel when the account logs out during init', async () => {
+    let releaseSettings!: () => void
+    testCtx.state.settingsGate = new Promise<void>((resolve) => {
+      releaseSettings = resolve
+    })
+    const { useGallerySettings } = await import('@/gallery/preferences')
+    const { useMediaLibraryStore } = await import('../store')
+    const gallerySettings = useGallerySettings()
+    const store = useMediaLibraryStore()
+    const ready = store.whenReady()
+    let readyResolved = false
+    void ready.then(() => {
+      readyResolved = true
+    })
+    store.openPanel('pick')
+
+    gallerySettings.permission.uid = undefined
+    await vi.waitFor(() => expect(readyResolved).toBe(true))
+    expect(store.panelOpen).toBe(false)
+    expect(store.panelView).toBe('home')
+    releaseSettings()
+    await ready
+    expect(store.snapshot.uid).toBe('')
+  })
+
+  it('ignores stale recentMatched responses when a newer panel refresh resolves first', async () => {
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+    const libraryStore = testCtx.libraryStores.get('115master_media_library_1001')!
+    const resolvers: Array<(items: RecentMatchedItem[]) => void> = []
+    const getRecentSpy = vi.spyOn(libraryStore, 'getRecentMatched').mockImplementation(() =>
+      new Promise<RecentMatchedItem[]>((resolve) => {
+        resolvers.push(resolve)
+      }),
+    )
+    try {
+      vi.useFakeTimers()
+      store.openPanel('home')
+      await vi.advanceTimersByTimeAsync(130)
+      expect(resolvers).toHaveLength(1)
+
+      store.setPanelView('home')
+      await vi.advanceTimersByTimeAsync(130)
+      expect(resolvers).toHaveLength(2)
+
+      const newer = [{ mediaKey: 'k-new', title: '新片' }] as unknown as RecentMatchedItem[]
+      const older = [{ mediaKey: 'k-old', title: '旧片' }] as unknown as RecentMatchedItem[]
+      resolvers[1]!(newer)
+      for (let i = 0; i < 5; i += 1)
+        await Promise.resolve()
+      expect(store.recentMatched).toEqual(newer)
+
+      resolvers[0]!(older)
+      for (let i = 0; i < 5; i += 1)
+        await Promise.resolve()
+      expect(store.recentMatched).toEqual(newer)
+    }
+    finally {
+      getRecentSpy.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('serializes follower broadcast refreshes so a late stale snapshot cannot overwrite a remote clear', async () => {
+    const { FakeBroadcastChannel } = installFakeBroadcastChannel()
+    try {
+      const { useMediaLibraryStore } = await import('../store')
+      const store = useMediaLibraryStore()
+      await store.whenReady()
+      await store.enable()
+      await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+      expect(store.snapshot.totalKnown).toBe(true)
+
+      const libraryStore = testCtx.libraryStores.get('115master_media_library_1001')!
+      const staleCounts = await libraryStore.getCounts()
+      const clearedCounts: LibraryCounts = {
+        ...staleCounts,
+        totalFiles: 0,
+        presentFiles: 0,
+        missingFiles: 0,
+        matched: 0,
+        unmatched: 0,
+        failed: 0,
+        pending: 0,
+        processed: 0,
+        pendingRetry: 0,
+      }
+      let resolveFirst!: (counts: LibraryCounts) => void
+      let countCalls = 0
+      const getCountsSpy = vi.spyOn(libraryStore, 'getCounts').mockImplementation(() => {
+        countCalls += 1
+        if (countCalls === 1) {
+          return new Promise<LibraryCounts>((resolve) => {
+            resolveFirst = resolve
+          })
+        }
+        return Promise.resolve(clearedCounts)
+      })
+      vi.useFakeTimers()
+      try {
+        const remote = new FakeBroadcastChannel('115master-media-library-1001')
+        remote.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'state-changed' })
+        await vi.advanceTimersByTimeAsync(130)
+        expect(countCalls).toBe(1)
+
+        remote.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'cleared' })
+        await vi.advanceTimersByTimeAsync(130)
+        for (let i = 0; i < 80; i += 1)
+          await Promise.resolve()
+
+        resolveFirst(staleCounts)
+        for (let i = 0; i < 80; i += 1)
+          await Promise.resolve()
+        await vi.advanceTimersByTimeAsync(0)
+
+        expect(store.snapshot.counts.totalFiles).toBe(0)
+        expect(store.snapshot.counts.matched).toBe(0)
+        expect(store.snapshot.totalKnown).toBe(false)
+        expect(store.recentMatched).toEqual([])
+      }
+      finally {
+        getCountsSpy.mockRestore()
+        vi.useRealTimers()
+      }
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('broadcasts stored scope changes even when the library is disabled so other tabs converge', async () => {
+    const { FakeBroadcastChannel } = installFakeBroadcastChannel()
+    try {
+      const { useMediaLibraryStore } = await import('../store')
+      const store = useMediaLibraryStore()
+      await store.whenReady()
+      const remote = new FakeBroadcastChannel('115master-media-library-1001')
+      const seen: unknown[] = []
+      remote.addEventListener('message', (event) => {
+        seen.push(event.data)
+      })
+
+      await store.updateScope({ mode: 'folders', folders: [{ cid: '100', name: '电影' }] })
+      expect(seen).toContainEqual(expect.objectContaining({ type: 'state-changed' }))
+      expect(JSON.parse(localStorage.getItem('115Master_media_library_scope_1001') ?? 'null')).toEqual({
+        mode: 'folders',
+        folders: [{ cid: '100', name: '电影' }],
+      })
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('preserves selected folder scope across clear and re-enables only that folder', async () => {
+    testCtx.mockDriveFiles.clear()
+    testCtx.mockDriveFiles.set('1001:0', [makeFileItem('root-1', '根目录影片.2024.mkv', '0')])
+    testCtx.mockDriveFiles.set('1001:100', [
+      makeFileItem('200', '星际穿越.2014.4K.mkv', '100'),
+      makeFileItem('201', '沙丘2.2024.1080P.mkv', '100'),
+    ])
+    const { drive115 } = await import('@/utils/drive115Instance')
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    const scope = { mode: 'folders' as const, folders: [{ cid: '100', name: '电影' }] }
+    await store.updateScope(scope)
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+    expect(store.snapshot.counts.totalFiles).toBe(2)
+
+    await store.clearLibraryData()
+    expect(store.snapshot.enabled).toBe(false)
+    expect(store.snapshot.totalKnown).toBe(false)
+    expect(store.snapshot.counts.totalFiles).toBe(0)
+    expect(store.snapshot.scope).toEqual(scope)
+    expect(JSON.parse(localStorage.getItem('115Master_media_library_scope_1001') ?? 'null')).toEqual(scope)
+
+    const getFilesSpy = vi.mocked(drive115.file.getFiles)
+    getFilesSpy.mockClear()
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+    expect(store.snapshot.counts.totalFiles).toBe(2)
+    expect(store.snapshot.scope).toEqual(scope)
+    const requestedCids = getFilesSpy.mock.calls.map(([params]) => params.cid ?? '0')
+    expect(requestedCids).toContain('100')
+    expect(requestedCids).not.toContain('0')
+  })
+
+  it('broadcasts enabled state before the initial index sync settles', async () => {
+    const { FakeBroadcastChannel } = installFakeBroadcastChannel()
+    let releaseFiles!: () => void
+    testCtx.state.filesGate = new Promise<void>((resolve) => {
+      releaseFiles = resolve
+    })
+    try {
+      const { useMediaLibraryStore } = await import('../store')
+      const store = useMediaLibraryStore()
+      await store.whenReady()
+      const remote = new FakeBroadcastChannel('115master-media-library-1001')
+      const seen: unknown[] = []
+      remote.addEventListener('message', (event) => {
+        seen.push(event.data)
+      })
+
+      const enabling = store.enable()
+      await vi.waitFor(() => {
+        expect(seen).toContainEqual(expect.objectContaining({ type: 'state-changed', syncing: true }))
+      }, { timeout: 500 })
+      expect(store.snapshot.enabled).toBe(true)
+      expect(store.snapshot.syncing).toBe(true)
+
+      // 标签页中途关闭/刷新也要释放远端 syncing，不能让其他标签页永久停在构建中
+      window.dispatchEvent(new Event('pagehide'))
+      expect(seen).toContainEqual(expect.objectContaining({ type: 'state-changed', syncing: false }))
+
+      releaseFiles()
+      await enabling
+      expect(seen).toContainEqual(expect.objectContaining({ type: 'state-changed', syncing: false }))
+    }
+    finally {
+      releaseFiles()
+      testCtx.state.filesGate = undefined
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('reflects another tab sync as building until it finishes instead of faking idle', async () => {
+    const { FakeBroadcastChannel } = installFakeBroadcastChannel()
+    try {
+      const { useMediaLibraryStore } = await import('../store')
+      const store = useMediaLibraryStore()
+      await store.whenReady()
+      await store.enable()
+      await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+      expect(store.snapshot.syncing).toBe(false)
+      expect(store.displayState).toBe('ready')
+
+      const remote = new FakeBroadcastChannel('115master-media-library-1001')
+      remote.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'state-changed', syncing: true })
+      await vi.waitFor(() => expect(store.snapshot.syncing).toBe(true))
+      expect(store.displayState).toBe('building')
+
+      remote.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'state-changed', syncing: false })
+      await vi.waitFor(() => expect(store.snapshot.syncing).toBe(false))
+      expect(store.displayState).toBe('ready')
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('waits for an in-flight engine sync before clearing so stale writes cannot repopulate the library', async () => {
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+    const libraryStore = testCtx.libraryStores.get('115master_media_library_1001')!
+    const sourceId = '115:1001' as SourceId
+
+    let releaseCursor!: () => void
+    let cursorBlocked = false
+    let markCursorStarted!: () => void
+    const cursorStarted = new Promise<void>((resolve) => {
+      markCursorStarted = resolve
+    })
+    const origGetCursor = libraryStore.getCursor.bind(libraryStore)
+    const getCursorSpy = vi.spyOn(libraryStore, 'getCursor').mockImplementation(async (sid) => {
+      if (!cursorBlocked) {
+        cursorBlocked = true
+        markCursorStarted()
+        await new Promise<void>((resolve) => {
+          releaseCursor = resolve
+        })
+      }
+      return origGetCursor(sid)
+    })
+    try {
+      const notify = store.notifyOfflineCompleted({ dirId: '100' })
+      await cursorStarted
+      const clear = store.clearLibraryData()
+      /** 让旧的“清空不等待在途同步”实现有机会先跑完 */
+      for (let i = 0; i < 120; i += 1)
+        await Promise.resolve()
+      await new Promise(resolve => setTimeout(resolve, 0))
+      releaseCursor()
+      await Promise.all([notify, clear])
+
+      expect((await libraryStore.getCounts(sourceId)).totalFiles).toBe(0)
+      expect(await libraryStore.listAllBindings()).toEqual([])
+    }
+    finally {
+      getCursorSpy.mockRestore()
     }
   })
 })

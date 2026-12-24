@@ -498,6 +498,8 @@ export interface MediaLibraryEngine {
   resetDerivedState: (options?: {
     keepManualOverrides?: boolean
     resyncSources?: readonly SourceId[]
+    /** 是否在清空后立即按来源从文件索引重建；清空影库数据时传 false 只保留空库 */
+    resync?: boolean
   }) => Promise<void>
 
   /** 手工纠错（独立 manual_overrides 表单真相源） */

@@ -158,10 +158,12 @@ export const MediaLibraryAuditView = defineComponent({
     })
     const loading = ref(false)
     const retrying = ref(false)
+    const locating = ref(false)
     let refreshSeq = 0
-    let refreshInFlight = false
-    let refreshQueued = false
+    let refreshRequested = false
+    let refreshInFlight: Promise<void> | undefined
     let refreshTimer: ReturnType<typeof setTimeout> | undefined
+    let unmounted = false
 
     function clearScheduledRefresh() {
       if (refreshTimer !== undefined) {
@@ -170,36 +172,50 @@ export const MediaLibraryAuditView = defineComponent({
       }
     }
 
-    async function refresh() {
-      clearScheduledRefresh()
-      if (refreshInFlight) {
-        refreshQueued = true
-        return
-      }
-      refreshInFlight = true
-      const seq = ++refreshSeq
-      loading.value = true
-      try {
-        const next = await mediaLibrary.queryAudit({
-          status: activeTab.value,
-          // 只列出仍在库中的绑定，与 counts 的状态字段口径一致
-          presence: 'present',
-          offset: 0,
-          limit: 200,
-        })
-        if (seq !== refreshSeq)
-          return
-        result.value = next
-      }
-      finally {
-        refreshInFlight = false
-        if (seq === refreshSeq)
-          loading.value = false
-        if (refreshQueued) {
-          refreshQueued = false
-          void refresh()
+    async function runRefresh() {
+      let keepRefreshing = !unmounted
+      while (keepRefreshing) {
+        refreshRequested = false
+        clearScheduledRefresh()
+        const seq = ++refreshSeq
+        const tab = activeTab.value
+        const uid = mediaLibrary.snapshot.uid
+        loading.value = true
+        try {
+          const next = await mediaLibrary.queryAudit({
+            status: tab,
+            // 只列出仍在库中的绑定，与 counts 的状态字段口径一致
+            presence: 'present',
+            offset: 0,
+            limit: 200,
+          })
+          /** 仅应用当前筛选/账号下的响应，旧筛选或旧账号的晚到结果不覆盖新状态 */
+          if (!unmounted && seq === refreshSeq && activeTab.value === tab && mediaLibrary.snapshot.uid === uid)
+            result.value = next
         }
+        catch {
+          // 查询失败保留上一份可见结果，等待下一次记录或筛选变化重试
+        }
+        finally {
+          if (!unmounted && seq === refreshSeq)
+            loading.value = false
+        }
+        keepRefreshing = refreshRequested && !unmounted
       }
+    }
+
+    function refresh(): Promise<void> {
+      if (unmounted)
+        return Promise.resolve()
+      refreshRequested = true
+      if (!refreshInFlight) {
+        const run = runRefresh().finally(() => {
+          if (refreshInFlight === run)
+            refreshInFlight = undefined
+        })
+        refreshInFlight = run
+      }
+      return refreshInFlight
     }
 
     /** 连续刮削完成会密集推送 recordRevision：合并为节流刷新，避免每条记录全量查询与并发覆盖 */
@@ -213,19 +229,24 @@ export const MediaLibraryAuditView = defineComponent({
     }
 
     watch(activeTab, () => {
-      // 只有切换筛选才作废在途结果。连续刮削只排队补刷，避免首屏一直等不到结果。
-      refreshSeq += 1
+      // 切换筛选先清空旧行并补刷；在途旧请求的结果由 runRefresh 的筛选校验丢弃
       result.value = { ...result.value, rows: [], total: 0 }
       void refresh()
     }, { immediate: true })
+
+    watch(() => mediaLibrary.snapshot.uid, () => {
+      result.value = { rows: [], total: 0, counts: mediaLibrary.snapshot.counts }
+      void refresh()
+    })
 
     watch(() => mediaLibrary.recordRevision, () => {
       scheduleRevisionRefresh()
     })
 
     onBeforeUnmount(() => {
+      unmounted = true
       refreshSeq += 1
-      refreshQueued = false
+      refreshRequested = false
       clearScheduledRefresh()
     })
 
@@ -247,16 +268,22 @@ export const MediaLibraryAuditView = defineComponent({
     }
 
     async function activateRow(target: AuditLocateTarget) {
+      if (locating.value)
+        return
       if (!target.ok) {
         toast.info(target.reason)
         return
       }
+      locating.value = true
       mediaLibrary.closePanel()
       try {
         await router.push({ path: `/drive/${target.parentId}`, query: { locate: target.fileId } })
       }
       catch {
         toast.error('无法打开文件所在目录，请重试')
+      }
+      finally {
+        locating.value = false
       }
     }
 
