@@ -7,6 +7,7 @@ import { usePreferencesDialog, usePreferencesDialogState } from '@/components/Pr
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import MediaLibraryAuditView from './MediaLibraryAuditView'
+import MediaLibraryEmptyIllustration from './MediaLibraryEmptyIllustration'
 import MediaLibraryFolderPicker from './MediaLibraryFolderPicker'
 import './mediaLibrary.css'
 
@@ -354,20 +355,7 @@ export const MediaLibraryPanel = defineComponent({
       const disabled = submitting.value || (draftMode.value === 'folders' && draftFolders.value.length === 0)
       return (
         <div class="flex flex-col" data-ml-view="first">
-          <div class="ml-fan" aria-hidden="true">
-            <div class="ml-fan-poster">
-              <span class="text-[11px] font-semibold tracking-wider opacity-90">潮汐来信</span>
-              <span class="text-[8px] tracking-widest opacity-60">TIDE LETTER</span>
-            </div>
-            <div class="ml-fan-poster">
-              <span class="text-xs font-bold tracking-wider">星际远航</span>
-              <span class="text-[8px] tracking-widest opacity-70">STAR VOYAGE</span>
-            </div>
-            <div class="ml-fan-poster">
-              <span class="text-[11px] font-semibold tracking-wider opacity-90">环星纪</span>
-              <span class="text-[8px] tracking-widest opacity-60">CHRONICLE</span>
-            </div>
-          </div>
+          <MediaLibraryEmptyIllustration />
 
           <div class="mb-6 text-center">
             <h1 class="text-[23px] font-bold tracking-[-0.5px]">开启影库</h1>
