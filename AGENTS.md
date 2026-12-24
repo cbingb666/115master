@@ -24,3 +24,14 @@
 - **检索与校验节奏**：用 `rg` 和 `rg --files` 检索。迭代先跑相关单测或 `pnpm lint:changed`，收口前做全量检查。
 - **Issue 与 PR 流程**：[Issues](https://github.com/cbingb666/115master/issues) 先查重，一事一单；缺陷写明复现步骤、实际与预期、证据和验收条件。
 - **PR 标题与正文**：遵循 pstack opening-a-pr 规范，按 [`.github/pull_request_template.md`](.github/pull_request_template.md) 填写，由 [`.github/workflows/pr-format.yml`](.github/workflows/pr-format.yml) 校验；提交前用 `node .github/scripts/check-pr-format.mjs --event <事件 JSON>` 或 `--title`、`--body-file` 在本地自检，格式说明见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+## 115 接口风控与调试约束
+
+115 按账号维度限制高频请求，多入口叠加、突发并发、失败重试或忽视风控信号会触发静默冷却、人机验证或登录失效。以下数值是仓库的保守约束，不是 115 官方阈值；接口语义与现有门控见 [MCP 请求频控](packages/mcp/docs/request-control.md)、[Playwright 真实页调试](docs/development/playwright-115.md) 与 [本地模拟调试](docs/development/local-mock.md)。
+
+- **默认离线验证**：优先写单测（虚拟时钟、mock 响应、临时目录、虚构凭据）或使用 `pnpm dev:mock`（场景见 [local-mock.md](docs/development/local-mock.md)）。真实 115 只在用户明确授权下做最小必要验证；禁止压测、批量抓取、循环刷新或故意触发风控。
+- **账号级硬上限**：开发/调试实际发出的 115 请求不得突破以下账号级预算（当前入口未强制时也须自律）：默认 1 req/s（最多配置到 2 req/s，间隔硬下限 200 ms），全局 burst=1、同时仅 1 个在途，每个请求计入 UTC 每日预算（默认 10,000，最高 15,000）。不得为提速调低间隔、放大 burst/并发或新增并发入口。
+- **风控信号立即停**：HTTP 429、405（含 WAF 拦截页）、418 及业务码 590075/770004 视为限流或拦截，立即停止当前批次，至少等待 45 分钟或 `Retry-After` 的较长值；911 全局停止任务并走人工点选验证；99/990001/401 全局停任务并走人工登录。不要自动重试、切换工具、改 `--data-dir` 或重新登录绕过；冷却结束后 1 小时内先按 4×（30 分钟）再按 2×（30 分钟）间隔恢复，之后为 1×。
+- **只走既有门控入口**：MCP 请求经 `packages/mcp/src/runtime/requestControl.ts`（同一 `--data-dir` 共享间隔、占用与冷却；开始前查 `request_status`，遵守 `retryAfterSeconds`/`resumeAt`；调试优先 `--read-only`）。影库/长廊 115 请求经 `packages/movie-source/src/orchestrator/flowPolicy.ts` 的 `drive115:list/meta/sidecar/oshash/playback` 通道、`@115master/drive115` 与 `apps/monkey/src/mediaLibrary/driveAdapter.ts` 的错误分类，保持 `playback`/`background` 冷却域隔离。真实页面调试只走 `pnpm playwright:115-live` 或 `pnpm playwright:115-debug`。
+- **写保护与凭据边界**：Playwright 调试默认由 `packages/playwright115/src/writeGuard.ts` 拦截 115/OSS 写请求并返回 403，仅在用户明确要求写操作时设 `MASTER_115_ALLOW_WRITES=1`。Cookie 只由用户经 `pnpm dev:setup cookie` 写入仓库外 `~/.config/115master/credentials.env`（`0600`），MCP 登录由用户按客户端提示选择 `page`/`bridge` 并完成授权；禁止向用户索取明文凭据，禁止读取或回显 Cookie，禁止把凭据、签名链接或含账号信息的截图、日志写入仓库、fixture 或 PR，调试后运行 `pnpm clean:artifacts`。
+- **禁止绕过与新增直连**：不得为调试新增 `curl`、`fetch`、`GM_xmlhttpRequest` 等直连 115 API、媒体或 OSS 的脚本与入口，不得删除或篡改 `request-control-state.json` 等冷却状态、Cookie 快照或调试 Profile，不得换用另一入口、浏览器或设备叠加请求。改动限流、并发、写保护或 115 请求路径时，同步虚拟时钟单测与相关文档。
