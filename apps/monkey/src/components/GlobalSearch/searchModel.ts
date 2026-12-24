@@ -1,0 +1,600 @@
+import type { Share } from '@115master/drive115'
+import type { CurrentFolderScope } from './scopeContext'
+import type { LocalFilm, LocalFilmVersion, LocalSearchSnapshot } from '@/mediaLibrary/localSearch'
+import { classifyEntryKind } from '@115master/file-index'
+import { extractQualityTags } from '@115master/movie-code'
+import { ALL_FILES_LABEL } from '@/constants'
+import { pickDefaultFilmVersion } from '@/mediaLibrary/localSearch'
+import { getFilesItemParent } from '@/utils/filesItem'
+
+export type SearchScope
+  = | { mode: 'all' }
+    | { mode: 'current', folder: CurrentFolderScope }
+
+export type RemoteSearchPhase = 'idle' | 'loading' | 'done' | 'error'
+
+export interface SearchTagInput {
+  id: string
+  name: string
+  count?: number
+}
+
+export type SearchFileKind = 'video' | 'subtitle' | 'nfo' | 'archive' | 'image' | 'audio' | 'document'
+
+export interface SearchFilmResult {
+  film: LocalFilm
+  reason: string
+  titleMatched: boolean
+  rating?: number
+  source: string
+  versionCount: number
+  defaultVersion?: LocalFilmVersion
+}
+
+export interface SearchFolderResult {
+  key: string
+  cid: string
+  name: string
+  parentId: string
+}
+
+export interface SearchFileResult {
+  key: string
+  fid?: string
+  name: string
+  parentId: string
+  pickCode?: string
+  sizeBytes: number
+  modifiedAtMs: number
+  kind: SearchFileKind
+  ext: string
+  qualityTags: string[]
+  source: 'local' | 'remote' | 'both'
+  path?: string
+}
+
+export interface SearchTagResult {
+  id: string
+  name: string
+  count?: number
+}
+
+export interface FilmRow {
+  type: 'film'
+  key: string
+  result: SearchFilmResult
+}
+
+export interface FolderRow {
+  type: 'folder'
+  key: string
+  result: SearchFolderResult
+}
+
+export interface FileRow {
+  type: 'file'
+  key: string
+  result: SearchFileResult
+}
+
+export interface TagRow {
+  type: 'tag'
+  key: string
+  result: SearchTagResult
+}
+
+export interface MoreFilesRow {
+  type: 'more-files'
+  key: 'more-files'
+  count: number
+}
+
+export interface ViewAllRow {
+  type: 'view-all'
+  key: 'view-all'
+}
+
+export type SearchRow = FilmRow | FolderRow | FileRow | TagRow | MoreFilesRow | ViewAllRow
+
+export interface SearchGroup {
+  kind: 'films' | 'files' | 'tags' | 'actions'
+  label?: string
+  count?: number
+  rows: SearchRow[]
+}
+
+export interface SearchResults {
+  query: string
+  films: SearchFilmResult[]
+  folders: SearchFolderResult[]
+  files: SearchFileResult[]
+  tags: SearchTagResult[]
+  groups: SearchGroup[]
+  rows: SearchRow[]
+  total: number
+  fileTotal: number
+  remaining: number
+  canViewAll: boolean
+  specificQuery: boolean
+}
+
+export interface BuildSearchResultsInput {
+  query: string
+  scope: SearchScope
+  local?: LocalSearchSnapshot
+  remoteItems?: readonly Share.Entity.FilesItem[]
+  remoteTotal?: number
+  remotePhase?: RemoteSearchPhase
+  tags?: readonly SearchTagInput[]
+}
+
+export function normalizeSearchText(value: string): string {
+  return value.normalize('NFKC').toLowerCase()
+}
+
+export interface QueryToken {
+  raw: string
+  lower: string
+}
+
+export function queryTokens(query: string): QueryToken[] {
+  return query.trim().split(/\s+/).filter(Boolean).map(raw => ({ raw, lower: normalizeSearchText(raw) }))
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+export interface HighlightPart {
+  text: string
+  match: boolean
+}
+
+/** 将文本按查询词（空格分词、忽略大小写）拆分，供标题/文件名高亮使用。 */
+export function splitHighlight(text: string, query: string): HighlightPart[] {
+  if (!text)
+    return []
+  const tokens = [...new Set(query.trim().split(/\s+/).filter(Boolean))]
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRegExp)
+  if (!tokens.length)
+    return [{ text, match: false }]
+  const pattern = new RegExp(`(${tokens.join('|')})`, 'gi')
+  return text.split(pattern)
+    .map((piece, index) => ({ text: piece, match: index % 2 === 1 }))
+    .filter(part => part.text !== '')
+}
+
+export function fileExtension(name: string): string {
+  const index = name.lastIndexOf('.')
+  return index > 0 && index < name.length - 1 ? name.slice(index + 1).toLowerCase() : ''
+}
+
+function splitNameExtension(name: string): { base: string, ext: string } {
+  const index = name.lastIndexOf('.')
+  if (index <= 0 || index >= name.length - 1)
+    return { base: name, ext: '' }
+  return { base: name.slice(0, index), ext: name.slice(index) }
+}
+
+export function splitFileNameForDisplay(name: string): { base: string, ext: string } {
+  return splitNameExtension(name)
+}
+
+const ARCHIVE_EXTENSIONS = new Set(['zip', 'rar', '7z', 'tar', 'gz', 'part', 'iso'])
+const AUDIO_EXTENSIONS = new Set(['mp3', 'wav', 'flac', 'm4a', 'ogg', 'aac', 'ape', 'wma'])
+
+function classifySearchFile(name: string, isVideo: boolean): SearchFileKind {
+  if (isVideo)
+    return 'video'
+  const kind = classifyEntryKind(name)
+  if (kind === 'video' || kind === 'subtitle' || kind === 'nfo' || kind === 'image')
+    return kind
+  const ext = fileExtension(name)
+  if (ARCHIVE_EXTENSIONS.has(ext))
+    return 'archive'
+  if (AUDIO_EXTENSIONS.has(ext))
+    return 'audio'
+  return 'document'
+}
+
+function isScopedToFolder(
+  target: { parentId?: string, path?: string },
+  folder: CurrentFolderScope,
+): boolean {
+  if (target.parentId === folder.cid)
+    return true
+  if (!target.path)
+    return false
+  const path = target.path.replace(/\\/g, '/').replace(/\/+$/, '')
+  const fsPath = folder.fsPath.replace(/\\/g, '/').replace(/\/+$/, '')
+  if (!fsPath)
+    return false
+  return path === fsPath || path.startsWith(`${fsPath}/`)
+}
+
+function filmInScope(film: LocalFilm, folder: CurrentFolderScope, remoteFids: ReadonlySet<string>): boolean {
+  return film.versions.some(version =>
+    isScopedToFolder({ parentId: version.parentId, path: version.path }, folder)
+    || (!!version.fid && remoteFids.has(version.fid)),
+  )
+}
+
+function filmTitleText(film: LocalFilm): string {
+  return normalizeSearchText([film.title, film.originalTitle ?? '', ...film.aliases].join(' '))
+}
+
+function filmHaystack(film: LocalFilm): string {
+  return normalizeSearchText([
+    film.title,
+    film.originalTitle ?? '',
+    ...film.aliases,
+    film.year !== undefined ? String(film.year) : '',
+    ...film.genres,
+    ...film.actorNames,
+    ...film.directors,
+  ].join(' '))
+}
+
+function filmReason(film: LocalFilm, tokens: readonly QueryToken[], titleMatched: boolean): string {
+  if (titleMatched)
+    return ''
+  for (const token of tokens) {
+    if (film.actorNames.some(name => normalizeSearchText(name).includes(token.lower)))
+      return `主演 ${token.raw}`
+    if (film.directors.some(name => normalizeSearchText(name).includes(token.lower)))
+      return `导演 ${token.raw}`
+    if (film.genres.some(genre => normalizeSearchText(genre).includes(token.lower)))
+      return `类型 ${token.raw}`
+    if (film.year !== undefined && String(film.year).includes(token.lower))
+      return `${film.year} 年`
+  }
+  return ''
+}
+
+function matchFilms(
+  films: readonly LocalFilm[],
+  tokens: readonly QueryToken[],
+  query: string,
+  scope: SearchScope,
+  remoteFids: ReadonlySet<string>,
+): SearchFilmResult[] {
+  const q = normalizeSearchText(query.trim())
+  const results: SearchFilmResult[] = []
+  for (const film of films) {
+    if (scope.mode === 'current' && !filmInScope(film, scope.folder, remoteFids))
+      continue
+    const haystack = filmHaystack(film)
+    if (!tokens.every(token => haystack.includes(token.lower)))
+      continue
+    const titleMatched = !!q && filmTitleText(film).includes(q)
+    const defaultVersion = film.defaultVersion ?? pickDefaultFilmVersion(film.versions)
+    results.push({
+      film,
+      reason: filmReason(film, tokens, titleMatched),
+      titleMatched,
+      ...(film.rating !== undefined ? { rating: film.rating } : {}),
+      source: film.source ?? '',
+      versionCount: film.versions.length,
+      ...(defaultVersion ? { defaultVersion } : {}),
+    })
+  }
+  results.sort((a, b) => {
+    if (a.titleMatched !== b.titleMatched)
+      return a.titleMatched ? -1 : 1
+    const ratingDiff = (b.rating ?? 0) - (a.rating ?? 0)
+    if (ratingDiff)
+      return ratingDiff
+    return a.film.title.localeCompare(b.film.title)
+  })
+  return results
+}
+
+function matchTags(
+  tags: readonly SearchTagInput[],
+  tokens: readonly QueryToken[],
+  scope: SearchScope,
+): SearchTagResult[] {
+  if (scope.mode === 'current')
+    return []
+  const result: SearchTagResult[] = []
+  for (const tag of tags) {
+    const name = normalizeSearchText(tag.name)
+    if (!tokens.every(token => name.includes(token.lower)))
+      continue
+    result.push({
+      id: tag.id,
+      name: tag.name,
+      ...(tag.count !== undefined ? { count: tag.count } : {}),
+    })
+  }
+  return result
+}
+
+function parseTimestampMs(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value))
+    return value > 0 && value < 100_000_000_000 ? Math.floor(value * 1000) : Math.floor(value)
+  if (typeof value === 'string' && value.trim()) {
+    const trimmed = value.trim()
+    if (/^\d+$/.test(trimmed)) {
+      const numeric = Number(trimmed)
+      return numeric > 0 && numeric < 100_000_000_000 ? numeric * 1000 : numeric
+    }
+    const parsed = Date.parse(trimmed)
+    if (Number.isFinite(parsed))
+      return parsed
+  }
+  return 0
+}
+
+function remoteModifiedAt(item: Share.Entity.FilesItem): number {
+  return parseTimestampMs(item.tu) || parseTimestampMs(item.t)
+}
+
+function remoteFilePath(parentId: string, name: string): string | undefined {
+  return parentId ? `${parentId}/${normalizeSearchText(name)}` : normalizeSearchText(name)
+}
+
+function localFileKey(parentId: string, name: string, fid?: string): string {
+  return fid ? `file:${fid}` : `file:${parentId}/${name}`
+}
+
+function mergeFiles(
+  localSnapshot: LocalSearchSnapshot | undefined,
+  scope: SearchScope,
+  tokens: readonly QueryToken[],
+  remoteItems: readonly Share.Entity.FilesItem[] | undefined,
+  remoteReady: boolean,
+) {
+  const folders = new Map<string, SearchFolderResult>()
+  const files = new Map<string, SearchFileResult>()
+  const byFid = new Map<string, string>()
+  const byPath = new Map<string, string>()
+
+  for (const entry of localSnapshot?.entries ?? []) {
+    if (scope.mode === 'current' && !isScopedToFolder({ parentId: entry.parentId, path: entry.path }, scope.folder))
+      continue
+    const name = normalizeSearchText(entry.name)
+    if (!tokens.every(token => name.includes(token.lower)))
+      continue
+    const key = localFileKey(entry.parentId, entry.name, entry.fid)
+    const result: SearchFileResult = {
+      key,
+      fid: entry.fid,
+      name: entry.name,
+      parentId: entry.parentId,
+      ...(entry.pickCode ? { pickCode: entry.pickCode } : {}),
+      sizeBytes: entry.sizeBytes,
+      modifiedAtMs: entry.modifiedAtMs,
+      kind: entry.kind === 'video' ? 'video' : 'nfo',
+      ext: fileExtension(entry.name),
+      qualityTags: entry.kind === 'video' ? extractQualityTags(entry.name) : [],
+      source: 'local',
+      ...(entry.path ? { path: entry.path } : {}),
+    }
+    files.set(key, result)
+    byFid.set(entry.fid, key)
+    byPath.set(remoteFilePath(entry.parentId, entry.name)!, key)
+  }
+
+  if (remoteItems && remoteReady) {
+    for (const item of remoteItems) {
+      const name = item.n || ''
+      if (!name)
+        continue
+      if (item.fc === 0) {
+        const cid = String(item.cid ?? '')
+        if (!cid)
+          continue
+        const key = `folder:${cid}`
+        if (!folders.has(key)) {
+          folders.set(key, {
+            key,
+            cid,
+            name,
+            parentId: getFilesItemParent(item) || '0',
+          })
+        }
+        continue
+      }
+      const fid = item.fid !== undefined ? String(item.fid) : undefined
+      const parentId = getFilesItemParent(item) || '0'
+      const pathKey = remoteFilePath(parentId, name)!
+      const existingKey = (fid ? byFid.get(fid) : undefined) ?? byPath.get(pathKey)
+      const remote: SearchFileResult = {
+        key: existingKey ?? localFileKey(parentId, name, fid),
+        ...(fid ? { fid } : {}),
+        name,
+        parentId,
+        ...(item.pc ? { pickCode: item.pc } : {}),
+        sizeBytes: Number(item.s) > 0 ? Number(item.s) : 0,
+        modifiedAtMs: remoteModifiedAt(item),
+        kind: classifySearchFile(name, item.iv === 1),
+        ext: fileExtension(name) || (item.ico ?? '').toLowerCase(),
+        qualityTags: item.iv === 1 ? extractQualityTags(name) : [],
+        source: 'remote',
+      }
+      if (existingKey) {
+        const existing = files.get(existingKey)!
+        const kind = existing.kind === 'video' || remote.kind === 'video'
+          ? 'video'
+          : existing.kind === 'nfo' || remote.kind === 'nfo'
+            ? 'nfo'
+            : remote.kind
+        const merged: SearchFileResult = {
+          ...existing,
+          ...(remote.fid ? { fid: remote.fid } : {}),
+          name: remote.name || existing.name,
+          pickCode: remote.pickCode ?? existing.pickCode,
+          parentId: existing.parentId || remote.parentId,
+          sizeBytes: remote.sizeBytes || existing.sizeBytes,
+          modifiedAtMs: remote.modifiedAtMs || existing.modifiedAtMs,
+          kind,
+          ext: remote.ext || existing.ext,
+          qualityTags: existing.qualityTags.length ? existing.qualityTags : remote.qualityTags,
+          source: 'both',
+        }
+        files.set(existingKey, merged)
+        if (merged.fid)
+          byFid.set(merged.fid, existingKey)
+        byPath.set(pathKey, existingKey)
+      }
+      else {
+        files.set(remote.key, remote)
+        if (fid)
+          byFid.set(fid, remote.key)
+        byPath.set(pathKey, remote.key)
+      }
+    }
+  }
+
+  return { folders, files }
+}
+
+function isVideoFile(result: SearchFileResult): boolean {
+  return result.kind === 'video'
+}
+
+export function buildSearchResults(input: BuildSearchResultsInput): SearchResults {
+  const query = input.query.trim()
+  const tokens = queryTokens(query)
+  const empty: SearchResults = {
+    query,
+    films: [],
+    folders: [],
+    files: [],
+    tags: [],
+    groups: [],
+    rows: [],
+    total: 0,
+    fileTotal: 0,
+    remaining: 0,
+    canViewAll: false,
+    specificQuery: /[./]/.test(query),
+  }
+  if (!tokens.length)
+    return empty
+
+  const remoteReady = input.remotePhase === undefined
+    ? input.remoteItems !== undefined
+    : input.remotePhase === 'done'
+  const remoteItems = remoteReady ? input.remoteItems : undefined
+  /**
+   * 当前文件夹范围下，本机索引没有完整路径；远端搜索结果里的文件 ID 可以确认
+   * 影片版本位于该文件夹的子树中，从而让嵌套影片在远端返回后归入「影片」组。
+   */
+  const remoteFids = new Set<string>()
+  for (const item of remoteItems ?? []) {
+    if (item.fc !== 0 && 'fid' in item && item.fid !== undefined)
+      remoteFids.add(String(item.fid))
+  }
+  const films = matchFilms(input.local?.films ?? [], tokens, query, input.scope, remoteFids)
+  const tags = matchTags(input.tags ?? [], tokens, input.scope)
+  const { folders, files } = mergeFiles(input.local, input.scope, tokens, remoteItems, remoteReady)
+
+  let fileList = [...files.values()]
+  const specificQuery = /[./]/.test(query)
+  if (!specificQuery && films.length) {
+    const hiddenFids = new Set<string>()
+    const hiddenNames = new Set<string>()
+    for (const film of films) {
+      for (const version of film.film.versions) {
+        if (version.fid)
+          hiddenFids.add(version.fid)
+        hiddenNames.add(normalizeSearchText(version.fileName))
+      }
+    }
+    fileList = fileList.filter((file) => {
+      if (file.kind !== 'video')
+        return true
+      if (file.fid && hiddenFids.has(file.fid))
+        return false
+      if (hiddenNames.has(normalizeSearchText(file.name)))
+        return false
+      return true
+    })
+  }
+
+  const q = normalizeSearchText(query)
+  const folderList = [...folders.values()].sort((a, b) => {
+    const aStarts = normalizeSearchText(a.name).startsWith(q) ? 0 : 1
+    const bStarts = normalizeSearchText(b.name).startsWith(q) ? 0 : 1
+    return aStarts - bStarts || a.name.localeCompare(b.name) || a.cid.localeCompare(b.cid)
+  })
+  fileList.sort((a, b) => {
+    const aVideo = isVideoFile(a) ? 0 : 1
+    const bVideo = isVideoFile(b) ? 0 : 1
+    if (aVideo !== bVideo)
+      return aVideo - bVideo
+    const aStarts = normalizeSearchText(a.name).startsWith(q) ? 0 : 1
+    const bStarts = normalizeSearchText(b.name).startsWith(q) ? 0 : 1
+    if (aStarts !== bStarts)
+      return aStarts - bStarts
+    return b.modifiedAtMs - a.modifiedAtMs || a.name.localeCompare(b.name)
+  })
+
+  const shownFolders = folderList.slice(0, 3)
+  const shownFiles = fileList.slice(0, 6)
+  const remaining = Math.max(0, folderList.length - shownFolders.length) + Math.max(0, fileList.length - shownFiles.length)
+  const fileTotal = folderList.length + fileList.length
+  const total = films.length + fileTotal + tags.length
+
+  const groups: SearchGroup[] = []
+  if (films.length) {
+    groups.push({
+      kind: 'films',
+      label: '影片',
+      count: films.length,
+      rows: films.map(result => ({ type: 'film', key: `film:${result.film.mediaKey}`, result })),
+    })
+  }
+  if (shownFolders.length || shownFiles.length) {
+    const rows: SearchRow[] = [
+      ...shownFolders.map(result => ({ type: 'folder' as const, key: result.key, result })),
+      ...shownFiles.map(result => ({ type: 'file' as const, key: result.key, result })),
+      ...(remaining > 0 ? [{ type: 'more-files' as const, key: 'more-files' as const, count: remaining }] : []),
+    ]
+    groups.push({ kind: 'files', label: '文件与文件夹', count: fileTotal, rows })
+  }
+  if (tags.length) {
+    groups.push({
+      kind: 'tags',
+      label: '标签',
+      count: tags.length,
+      rows: tags.slice(0, 3).map(result => ({ type: 'tag', key: `tag:${result.id}`, result })),
+    })
+  }
+  const canViewAll = total > 0 || input.remotePhase === 'loading' || input.remotePhase === 'error'
+  if (total > 0) {
+    groups.push({
+      kind: 'actions',
+      rows: [{ type: 'view-all', key: 'view-all' }],
+    })
+  }
+
+  return {
+    query,
+    films,
+    folders: folderList,
+    files: fileList,
+    tags,
+    groups,
+    rows: groups.flatMap(group => group.rows),
+    total,
+    fileTotal,
+    remaining,
+    canViewAll,
+    specificQuery,
+  }
+}
+
+export function fileDisplayPath(path: string | undefined): string {
+  if (!path)
+    return ALL_FILES_LABEL
+  const cleaned = path.replace(/^全部文件\s*\/\s*/, '').replace(/^\/+/, '')
+  return cleaned || ALL_FILES_LABEL
+}
+
+export function isVideoSearchFile(result: SearchFileResult): boolean {
+  return result.kind === 'video'
+}

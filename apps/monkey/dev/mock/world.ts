@@ -77,6 +77,7 @@ export class MockWorld {
     this.addFolder('100', '多格式样例', '103')
     this.addFolder('0', '音频', '104')
     this.addFolder('0', '文档与其他', '105')
+    this.addFolder('105', '拍摄素材', '107')
     this.addFolder('0', '压缩包', '106')
     this.addFile({ id: '200', parentId: '100', name: '本地演示.mp4', pickcode: 'mock-video', url: '/mock-assets/demo.mp4', size: 18297 })
     this.addFile({ id: '204', parentId: '100', name: 'DEMO-001 影片信息演示.mp4', pickcode: 'mock-movie-video', url: '/mock-assets/demo.mp4', size: 18297 })
@@ -102,6 +103,10 @@ export class MockWorld {
     this.addFile({ id: '208', parentId: '103', name: '潮汐来信-fanart.svg', url: '/mock-assets/tide-fanart.svg', size: 1222 })
     this.addFile({ id: '209', parentId: '103', name: '发行说明.NFO', url: '/mock-assets/readme.txt', size: 291 })
     this.addFile({ id: '250', parentId: '103', name: '潮汐来信.mp4', pickcode: 'mock-tide', url: '/mock-assets/demo.mp4', size: 18297 })
+    this.addFile({ id: '260', parentId: '105', name: '星际远航.2024.mkv', pickcode: 'mock-interstellar', url: '/mock-assets/demo.mkv', size: 17817 })
+    this.addFile({ id: '263', parentId: '105', name: '星际远航.zh.ass', pickcode: 'mock-interstellar-ass', url: '/mock-assets/demo.ass', size: 598 })
+    this.addFile({ id: '261', parentId: '107', name: '拍摄脚本.txt', pickcode: 'mock-shoot-script', url: '/mock-assets/readme.txt', size: 291 })
+    this.addFile({ id: '262', parentId: '105', name: '雪夜归途.txt', pickcode: 'mock-snowy-night', url: '/mock-assets/readme.txt', size: 291 })
     fixtures.forEach(file => this.addFile(file))
     this.get('200').labels = ['1']
     this.get('200').starred = true

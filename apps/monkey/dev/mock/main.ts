@@ -26,6 +26,40 @@ function ensureMockUserSettings() {
   }
 }
 
+const MOCK_ACCOUNT_UID = '100000001'
+const MOCK_MEDIA_LIBRARY_SEED_KEY = '115Master_mock_media_library_seeded'
+
+/**
+ * 本地演示首次打开时启用影库，让全局搜索能直接展示本机影片与已索引文件。
+ * 只写入一次；之后用户在影库开关中的选择会正常持久化。
+ */
+async function ensureMockMediaLibrary() {
+  if (localStorage.getItem(MOCK_MEDIA_LIBRARY_SEED_KEY))
+    return
+  const { createIdbMediaLibraryStore } = await import('@115master/media-library/idb')
+  const store = createIdbMediaLibraryStore({ namespace: MOCK_ACCOUNT_UID })
+  try {
+    const existing = await store.getSettings()
+    if (!existing?.enabled) {
+      await store.saveSettings({
+        key: 'config',
+        enabled: true,
+        backgroundPaused: false,
+        policyVersion: 0,
+        updatedAtMs: Date.now(),
+      })
+    }
+    localStorage.setItem(`115Master_media_library_enabled_${MOCK_ACCOUNT_UID}`, '1')
+    localStorage.setItem(MOCK_MEDIA_LIBRARY_SEED_KEY, '1')
+  }
+  catch (error) {
+    console.warn('[mock] 初始化本地影库失败', error)
+  }
+  finally {
+    store.close()
+  }
+}
+
 async function main() {
   addCollection(icons)
 
@@ -50,6 +84,7 @@ async function main() {
     history.replaceState(null, '', url)
   }
   ensureMockUserSettings()
+  await ensureMockMediaLibrary()
 
   const nativeFetch = window.fetch.bind(window)
   window.fetch = (input, init) => {

@@ -33,6 +33,18 @@ export type {
 } from './driveAdapter'
 export { mediaRecordToGalleryResult } from './galleryBridge'
 export {
+  emptyLocalSearchSnapshot,
+  pickDefaultFilmVersion,
+  queryLocalEntries,
+} from './localSearch'
+export type {
+  LocalFilm,
+  LocalFilmVersion,
+  LocalSearchEntry,
+  LocalSearchEntryQuery,
+  LocalSearchSnapshot,
+} from './localSearch'
+export {
   hasAnyStoredMediaLibraryEnabledHint,
   hasStoredMediaLibraryEnabledHint,
   useMediaLibraryStore,

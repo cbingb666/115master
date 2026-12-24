@@ -25,6 +25,8 @@ export interface Tag {
   sort: number
   createTime?: number
   updateTime?: number
+  /** 部分来源（如本地演示）会返回标签下文件数；115 线上标签列表不提供时省略。 */
+  count?: number
 }
 
 /** 批量删除中单个失败项 */
@@ -53,6 +55,9 @@ function toTag(raw: unknown): Tag | null {
     tag.createTime = r.create_time
   if (typeof r.update_time === 'number')
     tag.updateTime = r.update_time
+  const countRaw = r.file_count ?? r.count
+  if (typeof countRaw === 'number' && Number.isFinite(countRaw) && countRaw >= 0)
+    tag.count = Math.floor(countRaw)
   return tag
 }
 

@@ -9,7 +9,7 @@ import type { UploadDestination } from '@/uploads/destination'
 import { SubtitlePreview } from '@115master/player-ui'
 import { ActionMenu, ActionRow, Button, Dialog, DndMonitor, Drawer, Empty, errorFeedback, FieldGroup, FieldRow, FileName, FloatingDock, Header, HeaderEnd, HeaderStart, Loading, NavigationStack, Pagination, ResponsivePanel, scrollbar, SegmentedControl, SelectionHeader, StatusFeedback, Tooltip, useModalMonitor, useToast } from '@115master/ui'
 import { createSharedComposable, useMediaQuery } from '@vueuse/core'
-import { computed, defineComponent, inject, nextTick, onUnmounted, ref, shallowRef, Teleport, watch } from 'vue'
+import { computed, defineComponent, inject, nextTick, onUnmounted, ref, shallowRef, Teleport, watch, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
 import { driveHistoryKey } from '@/app/driveHistory'
 import { useSiderFileActions } from '@/app/DriveLayout'
@@ -41,6 +41,7 @@ import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDia
 import FilePageSizeField from '@/components/FilePageSizeField'
 import { FAVORITE_ONLY_LABEL, getFileFilterPresentation } from '@/components/FileSortSelector/config'
 import DriveLayoutMenu from '@/components/FileViewType/DriveLayoutMenu'
+import { currentFolderScope } from '@/components/GlobalSearch/scopeContext'
 import SearchPalette from '@/components/GlobalSearch/SearchPalette'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import LocationRefresh from '@/components/LocationCapsule/LocationRefresh'
@@ -321,6 +322,31 @@ const Drive = defineComponent({
       if (store.nav.area !== 'all' || store.query.tags || path.value[path.value.length - 1]?.cid !== store.nav.cid)
         return
       return path.value[path.value.length - 2]?.cid
+    })
+    // 把当前目录上下文发布给全局搜索浮层；失活或离开目录页时撤回。
+    watchEffect((onCleanup) => {
+      if (!store.active || store.nav.area !== 'all' || store.nav.cid === '0' || store.query.tags)
+        return
+      const entries = path.value
+      const index = entries.findIndex(item => item.cid === store.nav.cid)
+      const names = entries
+        .slice(0, index >= 0 ? index + 1 : entries.length)
+        .filter(item => item.cid !== '0')
+        .map(item => item.name?.trim())
+        .filter((name): name is string => !!name && name !== ALL_FILES_LABEL)
+      const current = index >= 0 ? entries[index] : undefined
+      const name = current?.name?.trim() || `目录 ${store.nav.cid}`
+      const scope = {
+        cid: store.nav.cid,
+        name,
+        path: [ALL_FILES_LABEL, ...names].join(' / '),
+        fsPath: names.length ? `/${names.join('/')}` : '/',
+      }
+      currentFolderScope.value = scope
+      onCleanup(() => {
+        if (currentFolderScope.value === scope)
+          currentFolderScope.value = undefined
+      })
     })
     const toast = useToast()
     const action = useDriveAction()

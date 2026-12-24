@@ -216,12 +216,16 @@ export function createMockDrive115(world: MockWorld, onError?: Drive115Deps['onE
     const list = world.subtitles(params.pickcode)
     return success({ data: { autoload: list[0] ?? null, list } })
   })
+  const labelsWithCounts = () => [...world.tags.values()].map(label => ({
+    ...label,
+    file_count: [...world.nodes.values()].filter(node => node.kind === 'file' && !world.isDeleted(node) && node.labels.includes(label.id)).length,
+  }))
   api.tag.getLabels = params => perform(() => {
-    const labels = [...world.tags.values()]
+    const labels = labelsWithCounts()
     return success({ data: { total: labels.length, list: labels.slice(params.offset, params.offset + params.limit), sort: params.sort ?? 'sort', order: params.order ?? 'asc' } })
   })
   api.tag.searchLabels = params => perform(() => {
-    const labels = [...world.tags.values()].filter(label => label.name.includes(params.keyword))
+    const labels = labelsWithCounts().filter(label => label.name.includes(params.keyword))
     return success({ data: { total: labels.length, list: labels.slice(params.offset, params.offset + params.limit) } })
   })
   api.tag.addLabels = labels => perform(() => success({ data: labels.map((label) => {

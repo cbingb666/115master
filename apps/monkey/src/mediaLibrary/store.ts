@@ -13,6 +13,7 @@ import type { IdbMediaLibraryStore } from '@115master/media-library/idb'
 import type { ScrapePolicy, ScrapePriority } from '@115master/movie-source'
 import type { BrowserMediaLibraryCoordinator } from './coordination'
 import type { Drive115FileSource } from './driveAdapter'
+import type { LocalSearchEntryQuery, LocalSearchSnapshot } from './localSearch'
 import type {
   DriveDirectoryEntry,
   HostLibraryErrorInfo,
@@ -44,6 +45,7 @@ import {
   encodeDrive115DeltaCursor,
   extractDrive115Ext,
 } from './driveAdapter'
+import { buildLocalSearchSnapshot, emptyLocalSearchSnapshot, queryLocalEntries } from './localSearch'
 import { normalizeLibraryScope } from './types'
 
 export type MediaLibraryPanelView = 'home' | 'scope' | 'pick' | 'results'
@@ -205,6 +207,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   const lastUpdatedFid = shallowRef<string | undefined>()
 
   let runtime: AccountRuntime | null = null
+  let localSearchCache: { key: string, snapshot: LocalSearchSnapshot } | undefined
+  let localSearchInFlight: { key: string, promise: Promise<LocalSearchSnapshot> } | undefined
   let recentRefreshTimer: ReturnType<typeof setTimeout> | undefined
   let recentMatchedSeq = 0
   const accountWaiters = new Set<() => void>()
@@ -332,6 +336,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
 
   function teardownRuntime() {
     invalidateRecentMatchedRefresh()
+    localSearchCache = undefined
+    localSearchInFlight = undefined
     if (!runtime)
       return
     const prev = runtime
@@ -1093,6 +1099,64 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     }
   }
 
+  function localSearchKey(active: AccountRuntime): string {
+    const counts = snapshot.value.counts
+    return [
+      active.sourceId,
+      recordRevision.value,
+      counts.totalFiles,
+      counts.presentFiles,
+      counts.matched,
+      counts.unmatched,
+      counts.failed,
+      active.indexPhase,
+      active.lastSyncAtMs ?? '',
+    ].join('|')
+  }
+
+  /**
+   * 读取本机搜索快照（影库扫描范围内的 video / nfo 与已匹配影片）。
+   *
+   * 快照按账号、记录版本与索引计数缓存；输入期间只查内存，不重复扫描 IndexedDB。
+   */
+  async function loadLocalSearchSnapshot(): Promise<LocalSearchSnapshot> {
+    const active = runtime
+    if (!active || !snapshot.value.enabled)
+      return emptyLocalSearchSnapshot(active?.sourceId)
+    const key = localSearchKey(active)
+    if (localSearchCache?.key === key)
+      return localSearchCache.snapshot
+    if (localSearchInFlight?.key === key)
+      return localSearchInFlight.promise
+    const promise = (async () => {
+      const [entriesResult, groups] = await Promise.all([
+        active.fileIndexEngine.queryEntries({
+          sourceId: active.sourceId,
+          kinds: ['video', 'nfo'],
+        }),
+        active.libraryEngine.listVersionGroups({ sourceId: active.sourceId }),
+      ])
+      if (runtime !== active)
+        return emptyLocalSearchSnapshot(active.sourceId)
+      const result = buildLocalSearchSnapshot(active.sourceId, entriesResult.items, groups)
+      localSearchCache = { key, snapshot: result }
+      return result
+    })()
+    localSearchInFlight = { key, promise }
+    try {
+      return await promise
+    }
+    finally {
+      if (localSearchInFlight?.promise === promise)
+        localSearchInFlight = undefined
+    }
+  }
+
+  /** 只读封装：在已加载的本机快照上按名称、类型、路径或直接父目录过滤。 */
+  function queryLocalSearchEntries(query: LocalSearchEntryQuery) {
+    return queryLocalEntries(localSearchCache?.snapshot.entries ?? [], query)
+  }
+
   async function getLocalRecordForFile(fid: string | number) {
     const normalized = String(fid ?? '').trim()
     if (!runtime || !snapshot.value.enabled || !normalized)
@@ -1195,6 +1259,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     retryAllFailed,
     clearLibraryData,
     notifyOfflineCompleted,
+    loadLocalSearchSnapshot,
+    queryLocalSearchEntries,
     getLocalRecordForFile,
     requestForeground,
     queryAudit,

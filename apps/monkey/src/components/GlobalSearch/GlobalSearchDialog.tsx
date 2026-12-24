@@ -1,13 +1,9 @@
-import { defineComponent, inject } from 'vue'
-import { routerKey } from 'vue-router'
-import { router as applicationRouter } from '@/app/router'
-import { useGlobalSearch } from '@/hooks/useGlobalSearch'
-import SearchPalette from './SearchPalette'
+import { defineComponent } from 'vue'
+import GlobalSearchOverlay from './GlobalSearchOverlay'
 
 export default defineComponent({
   name: 'GlobalSearchDialog',
   setup() {
-    const search = useGlobalSearch(inject(routerKey, applicationRouter))
-    return () => <SearchPalette search={search} />
+    return () => <GlobalSearchOverlay />
   },
 })

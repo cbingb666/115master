@@ -7,6 +7,7 @@ import type {
 } from '@115master/movie-source'
 import {
   decodeNfoDocument,
+  DEFAULT_JAV_ORIGINS,
   DEFAULT_MOVIE_SOURCE_ORDER,
   getEffectiveCategorySources,
   getMovieSourceMeta,
@@ -124,7 +125,7 @@ export function createMockScraperEngine(): ScraperEngine {
       const sourceName = getMovieSourceMeta(firstSource).name
       const lower = input.fileName.toLowerCase()
 
-      if (lower.includes('180p') || lower.includes('test-clip') || lower.endsWith('.mov')) {
+      if (lower.includes('180p') || lower.includes('test-clip')) {
         return {
           status: 'unmatched',
           failureReason: '无命中来源',
@@ -139,9 +140,17 @@ export function createMockScraperEngine(): ScraperEngine {
       const hash = hashText(`${input.fileName}:${input.sizeBytes ?? 0}`)
       const poster = localUrl(MOCK_POSTERS[hash % MOCK_POSTERS.length]!)
       const backdrop = localUrl(MOCK_STILLS[hash % MOCK_STILLS.length]!)
+      const origin = typeof location === 'undefined' ? 'http://localhost' : location.origin
+      const displayCode = javCode || 'DEMO-001'
       const uniqueIds = category === 'jav_code'
-        ? [{ type: 'jav', value: javCode || 'DEMO-001', default: true }]
+        ? [{ type: 'jav', value: displayCode, default: true }]
         : [{ type: 'douban', value: `mock_${hash}`, default: true }]
+      /** 补齐来源详情地址，使本地影库记录与在线客户端的评论/原始链接能力保持一致。 */
+      const detailUrl = category === 'jav_code'
+        ? firstSource === 'JavBus'
+          ? `${DEFAULT_JAV_ORIGINS.JavBus}/${encodeURIComponent(displayCode)}`
+          : `${DEFAULT_JAV_ORIGINS.JavDB}/v/mock-${displayCode.toLowerCase()}`
+        : undefined
 
       return {
         status: 'matched',
@@ -151,7 +160,8 @@ export function createMockScraperEngine(): ScraperEngine {
           provider: {
             id: firstSource,
             name: sourceName,
-            baseUrl: typeof location === 'undefined' ? 'http://localhost' : location.origin,
+            baseUrl: origin,
+            ...(detailUrl ? { detailUrl } : {}),
           },
           sources: [sourceName],
           movie: {
@@ -164,7 +174,8 @@ export function createMockScraperEngine(): ScraperEngine {
             directors: [{ name: '林野' }],
             actors: [
               { name: '周野', role: '主角', order: 0, thumb: localUrl('/mock-assets/avatar.svg') },
-              { name: '林栖', role: '搭档', order: 1, thumb: localUrl('/mock-assets/avatar.svg') },
+              { name: '林夏', role: '主角', order: 1, thumb: localUrl('/mock-assets/avatar.svg') },
+              { name: '林栖', role: '搭档', order: 2, thumb: localUrl('/mock-assets/avatar.svg') },
             ],
             ratings: [{ name: sourceName, value: 8.7, max: 10, votes: 18420, default: true }],
             uniqueIds,

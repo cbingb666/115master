@@ -1,0 +1,809 @@
+// @vitest-environment jsdom
+
+import type { Share } from '@115master/drive115'
+import type { DriveListPage, DriveListRequest } from '@/hooks/useDriveList/query'
+import type { LocalFilm, LocalSearchEntry, LocalSearchSnapshot } from '@/mediaLibrary/localSearch'
+import { createModalService, ModalHost } from '@115master/ui'
+import { createPinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createApp, h, nextTick } from 'vue'
+import { router as applicationRouter } from '@/app/router'
+import { useGlobalSearch } from '@/hooks/useGlobalSearch'
+import { useSearchPreferences } from '@/hooks/useSearchPreferences'
+import { userSettings } from '@/utils/userSettings'
+import GlobalSearchOverlay from '../GlobalSearchOverlay'
+import { currentFolderScope } from '../scopeContext'
+
+const mocks = vi.hoisted(() => ({
+  searchFiles: vi.fn(),
+  getFileInfo: vi.fn(),
+  getLabels: vi.fn(),
+  mediaState: {
+    snapshot: {
+      enabled: true,
+      indexPhase: 'idle',
+      counts: {
+        totalFiles: 2,
+        presentFiles: 2,
+        matched: 1,
+        unmatched: 0,
+        failed: 0,
+      },
+    },
+    recordRevision: 1,
+    loadLocalSearchSnapshot: vi.fn(),
+  },
+}))
+
+vi.mock('@/hooks/useDriveList/query', () => ({
+  fetchDriveListPage: mocks.searchFiles,
+}))
+
+vi.mock('@/utils/drive115Instance', () => ({
+  drive115: {
+    file: {
+      getFileInfo: mocks.getFileInfo,
+    },
+    tag: {
+      getLabels: mocks.getLabels,
+    },
+  },
+}))
+
+vi.mock('@/mediaLibrary', async () => {
+  const { reactive } = await import('vue')
+  const state = reactive(mocks.mediaState)
+  return {
+    emptyLocalSearchSnapshot: (sourceId = '') => ({ sourceId, entries: [], films: [] }),
+    useMediaLibraryStore: () => state,
+  }
+})
+
+vi.mock('@/app/router', async () => {
+  const { createMemoryHistory, createRouter } = await import('vue-router')
+  return {
+    router: createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { name: 'drive', path: '/drive/:area?/:cid?', component: {} },
+        { name: 'video', path: '/video/:pickCode', component: {} },
+      ],
+    }),
+  }
+})
+
+const search = useGlobalSearch(applicationRouter)
+const preferences = useSearchPreferences()
+const sourceId = '115:100000001'
+const firstFolder = { cid: '100', name: '视频与字幕', path: '全部文件 / 视频与字幕', fsPath: '/视频与字幕' }
+
+let app: ReturnType<typeof createApp> | undefined
+let container: HTMLDivElement | undefined
+
+function emptyPage(items: Share.Entity.FilesItem[] = [], total = items.length): DriveListPage {
+  return {
+    items,
+    total,
+    path: [],
+    page: 1,
+    size: 100,
+    order: 'user_ptime',
+    asc: 0,
+    fcMix: 0,
+  } as DriveListPage
+}
+
+function remoteFile(id: string, name: string, parentId: string, extra: Record<string, unknown> = {}): Share.Entity.FilesItem {
+  return {
+    fc: 1,
+    fid: id,
+    cid: parentId,
+    pid: parentId,
+    n: name,
+    ns: name,
+    pc: `pc-${id}`,
+    s: '1024',
+    t: 1_700_000_000,
+    tu: 1_700_000_000,
+    ico: name.split('.').pop() ?? 'bin',
+    iv: /\.(?:mp4|mkv)$/i.test(name) ? 1 : 0,
+    ...extra,
+  } as unknown as Share.Entity.FilesItem
+}
+
+function remoteFolder(cid: string, name: string, parentId = '0'): Share.Entity.FilesItem {
+  return {
+    fc: 0,
+    cid,
+    pid: parentId,
+    n: name,
+    ns: name,
+  } as unknown as Share.Entity.FilesItem
+}
+
+function localEntry(overrides: Partial<LocalSearchEntry> = {}): LocalSearchEntry {
+  return {
+    fid: '260',
+    parentId: '100',
+    name: '星际远航.2024.1080P.mkv',
+    kind: 'video',
+    sizeBytes: 2_000,
+    modifiedAtMs: 1_700_000_000_000,
+    pickCode: 'pc-1080',
+    ...overrides,
+  }
+}
+
+function film(overrides: Partial<LocalFilm> = {}): LocalFilm {
+  return {
+    mediaKey: 'movie:interstellar:2024',
+    title: '星际远航',
+    originalTitle: 'Star Voyage',
+    aliases: [],
+    year: 2024,
+    genres: ['科幻', '冒险'],
+    actorNames: ['林夏'],
+    directors: ['沈星河'],
+    rating: 8.6,
+    source: 'TMDB',
+    posterUrl: '/poster.jpg',
+    versions: [
+      {
+        fid: '260',
+        pickCode: 'pc-1080',
+        fileName: '星际远航.2024.1080P.mkv',
+        sizeBytes: 1_000,
+        parentId: '100',
+        qualityTags: ['1080P'],
+      },
+      {
+        fid: '266',
+        pickCode: 'pc-4k',
+        fileName: '星际远航.2024.4K.HDR.mkv',
+        sizeBytes: 4_000,
+        parentId: '100',
+        qualityTags: ['4K', 'HDR'],
+      },
+    ],
+    ...overrides,
+  }
+}
+
+function snapshot(entries: LocalSearchEntry[] = [], films: LocalFilm[] = []): LocalSearchSnapshot {
+  return { sourceId, entries, films }
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+const modalService = createModalService({
+  messages: { confirm: 'OK', cancel: 'Cancel', inputLabel: 'Input', requiredError: 'Required' },
+  onError: () => {},
+})
+
+function mountOverlay(folder = firstFolder) {
+  currentFolderScope.value = folder
+  container = document.createElement('div')
+  document.body.append(container)
+  const pinia = createPinia()
+  app = createApp({
+    setup: () => () => h(ModalHost, { service: modalService }, {
+      default: () => h(GlobalSearchOverlay),
+    }),
+  })
+  app.use(pinia)
+  app.use(applicationRouter)
+  app.mount(container)
+  return { pinia }
+}
+
+function getInput() {
+  return document.querySelector<HTMLInputElement>('input[aria-label="全局搜索"]')!
+}
+
+function getDialog() {
+  return document.querySelector<HTMLDialogElement>('dialog')!
+}
+
+async function openOverlay() {
+  search.open()
+  await vi.waitFor(() => expect(getDialog()?.open).toBe(true))
+  await nextTick()
+  return getInput()
+}
+
+async function typeQuery(value: string) {
+  const input = getInput()
+  input.value = value
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+}
+
+function pressKey(key: string, options: KeyboardEventInit & { keyCode?: number } = {}) {
+  const target = getInput() ?? document
+  const event = new KeyboardEvent('keydown', {
+    key,
+    bubbles: true,
+    cancelable: true,
+    ...options,
+  })
+  if (options.keyCode !== undefined)
+    Object.defineProperty(event, 'keyCode', { value: options.keyCode })
+  target.dispatchEvent(event)
+  return event
+}
+
+function pressWindowShortcut(shiftKey = false) {
+  window.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'k',
+    ctrlKey: true,
+    shiftKey,
+    bubbles: true,
+    cancelable: true,
+  }))
+}
+
+function rows() {
+  return [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+}
+
+function rowTexts() {
+  return rows().map(row => row.textContent?.replace(/\s+/g, ' ').trim() ?? '')
+}
+
+function rowByText(text: string) {
+  return rows().find(row => row.textContent?.includes(text))
+}
+
+function selectedRow() {
+  return document.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')
+}
+
+async function waitForRow(text: string) {
+  await vi.waitFor(() => expect(rowByText(text)?.textContent).toContain(text))
+  return rowByText(text)!
+}
+
+async function sleep(ms: number) {
+  await new Promise(resolve => setTimeout(resolve, ms))
+}
+
+beforeEach(async () => {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: {
+      configurable: true,
+      value(this: HTMLDialogElement) { this.open = true },
+    },
+    close: {
+      configurable: true,
+      value(this: HTMLDialogElement) { this.open = false },
+    },
+  })
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  })
+  document.body.replaceChildren()
+  search.close()
+  currentFolderScope.value = undefined
+  userSettings.value.searchHistory = []
+  userSettings.value.searchHistoryLimit = 10
+
+  mocks.searchFiles.mockReset()
+  mocks.searchFiles.mockResolvedValue(emptyPage())
+  mocks.getFileInfo.mockReset()
+  mocks.getFileInfo.mockResolvedValue({ state: false })
+  mocks.getLabels.mockReset()
+  mocks.getLabels.mockResolvedValue({
+    state: true,
+    data: { list: [{ id: 'tag-1', name: '演示素材', file_count: 3 }] },
+  })
+  mocks.mediaState.loadLocalSearchSnapshot.mockReset()
+  mocks.mediaState.loadLocalSearchSnapshot.mockResolvedValue(snapshot())
+  mocks.mediaState.recordRevision = 1
+  mocks.mediaState.snapshot = {
+    enabled: true,
+    indexPhase: 'idle',
+    counts: {
+      totalFiles: 2,
+      presentFiles: 2,
+      matched: 1,
+      unmatched: 0,
+      failed: 0,
+    },
+  }
+  await applicationRouter.push('/drive/100')
+})
+
+afterEach(async () => {
+  app?.unmount()
+  app = undefined
+  container = undefined
+  search.close()
+  currentFolderScope.value = undefined
+  document.body.replaceChildren()
+  Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal')
+  Reflect.deleteProperty(HTMLDialogElement.prototype, 'close')
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('入口与范围', () => {
+  it('opens and closes with Mod+K and opens current-folder scope with Shift+Mod+K only when a folder is active', async () => {
+    mountOverlay(firstFolder)
+    pressWindowShortcut()
+    await vi.waitFor(() => expect(getDialog()?.open).toBe(true))
+    expect(document.querySelector('.gso-scope')?.textContent).toContain('全部文件')
+    expect(document.querySelector('.gso-scope')?.textContent).not.toContain('当前：')
+
+    pressWindowShortcut()
+    await vi.waitFor(() => expect(getDialog()?.open).toBe(false))
+
+    pressWindowShortcut(true)
+    await vi.waitFor(() => expect(getDialog()?.open).toBe(true))
+    expect(document.querySelector('.gso-scope')?.textContent).toContain('当前：视频与字幕')
+
+    pressWindowShortcut()
+    await vi.waitFor(() => expect(getDialog()?.open).toBe(false))
+
+    currentFolderScope.value = undefined
+    pressWindowShortcut(true)
+    await vi.waitFor(() => expect(getDialog()?.open).toBe(true))
+    expect(document.querySelector('.gso-scope')).toBeNull()
+    expect(document.body.textContent).not.toContain('当前：')
+  })
+
+  it('toggles scope with Tab and immediately re-searches, and shows no scope pill without a current folder', async () => {
+    mountOverlay(firstFolder)
+    mocks.searchFiles.mockImplementation(async (request: DriveListRequest) => emptyPage(
+      request.cid === '100' ? [remoteFile('261', '演示脚本.txt', '107')] : [remoteFile('262', '全部演示.txt', '0')],
+    ))
+    await openOverlay()
+    expect(document.querySelector('.gso-scope')?.textContent).toContain('全部文件')
+
+    await typeQuery('演示')
+    await vi.waitFor(() => expect(mocks.searchFiles).toHaveBeenCalledTimes(1))
+    expect(mocks.searchFiles.mock.calls[0]![0]).toMatchObject({ cid: '0', keyword: '演示', search: true })
+    await waitForRow('全部演示.txt')
+
+    pressKey('Tab')
+    await nextTick()
+    expect(document.querySelector('.gso-scope')?.textContent).toContain('当前：视频与字幕')
+    // Tab 切换后立即重搜，不等 250ms 防抖。
+    await vi.waitFor(() => expect(mocks.searchFiles).toHaveBeenCalledTimes(2))
+    expect(mocks.searchFiles.mock.calls[1]![0]).toMatchObject({ cid: '100', keyword: '演示' })
+    await waitForRow('演示脚本.txt')
+    expect(rowByText('全部演示.txt')).toBeUndefined()
+  })
+})
+
+describe('本地即时结果与远端合并', () => {
+  it('shows local films and nfo immediately, hides duplicate film versions, then merges remote folders/files and tags', async () => {
+    mountOverlay()
+    const remote = deferred<DriveListPage>()
+    mocks.searchFiles.mockReturnValue(remote.promise)
+    mocks.getFileInfo.mockImplementation(async ({ cid }: { cid: string }) => {
+      if (cid === '501') {
+        return {
+          state: true,
+          data: {
+            file_name: '演示目录',
+            paths: [
+              { file_id: '0', file_name: '全部文件' },
+              { file_id: '100', file_name: '视频与字幕' },
+            ],
+            count: 4,
+            folder_count: 1,
+          },
+        }
+      }
+      if (cid === '105') {
+        return {
+          state: true,
+          data: {
+            file_name: '拍摄素材',
+            paths: [
+              { file_id: '0', file_name: '全部文件' },
+              { file_id: '100', file_name: '视频与字幕' },
+            ],
+            count: 2,
+            folder_count: 0,
+          },
+        }
+      }
+      return { state: true, data: { file_name: '脚本', paths: [{ file_id: '0', file_name: '全部文件' }], count: 1 } }
+    })
+    mocks.mediaState.loadLocalSearchSnapshot.mockResolvedValue(snapshot(
+      [
+        localEntry({ fid: '260', name: '演示影片.1080P.mkv', pickCode: 'pc-1080' }),
+        localEntry({ fid: '266', name: '演示影片.4K.HDR.mkv', pickCode: 'pc-4k' }),
+        localEntry({ fid: '267', name: '演示影片.nfo', kind: 'nfo', parentId: '105' }),
+      ],
+      [film({ mediaKey: 'movie:demo', title: '演示影片' })],
+    ))
+
+    await openOverlay()
+    await typeQuery('演示')
+    /** 本地快照无需等远端搜索：立即可见影片与被收录的 NFO，视频版本不重复。 */
+    const filmRow = await waitForRow('演示影片')
+    expect(filmRow.textContent).toContain('2024')
+    expect(filmRow.textContent).toContain('科幻 / 冒险')
+    expect(filmRow.textContent).toContain('2 个版本')
+    expect(filmRow.textContent).toContain('8.6')
+    expect(filmRow.textContent).toContain('TMDB')
+    expect(rowByText('演示影片.nfo')).toBeTruthy()
+    expect(rowByText('演示影片.1080P.mkv')).toBeUndefined()
+    expect(rowByText('演示影片.4K.HDR.mkv')).toBeUndefined()
+    // 有本机结果时只显示底部状态，不显示骨架加载态。
+    expect(document.querySelector('.gso-skeleton')).toBeNull()
+    expect(document.querySelector('.gso-status')?.textContent).toContain('正在搜索整个网盘')
+    expect(mocks.searchFiles).not.toHaveBeenCalled()
+
+    await vi.waitFor(() => expect(mocks.searchFiles).toHaveBeenCalledTimes(1))
+    remote.resolve(emptyPage([
+      remoteFolder('501', '演示目录', '100'),
+      remoteFile('267', '演示影片.nfo', '105', { s: '2048' }),
+      remoteFile('261', '演示脚本.txt', '105', { s: '512' }),
+    ], 3))
+    await waitForRow('演示脚本.txt')
+    await vi.waitFor(() => expect(mocks.getLabels).toHaveBeenCalled())
+    await waitForRow('#演示素材')
+
+    expect(document.querySelector('[data-group="films"]')?.textContent).toContain('演示影片')
+    expect(document.querySelector('[data-group="files"]')?.textContent).toContain('文件与文件夹')
+    expect(document.querySelector('[data-group="tags"]')?.textContent).toContain('标签')
+    expect(document.body.textContent).not.toContain('正在搜索整个网盘')
+    expect(rowByText('演示影片.nfo')?.textContent).toContain('NFO')
+    expect(rowTexts().filter(text => text.includes('演示影片.nfo'))).toHaveLength(1)
+    await vi.waitFor(() => expect(rowByText('演示目录')?.textContent).toContain('5 项'))
+    expect(rowByText('演示目录')?.textContent).toContain('全部文件 / 视频与字幕')
+    await vi.waitFor(() => expect(rowByText('演示脚本.txt')?.textContent).toContain('全部文件 / 视频与字幕 / 拍摄素材'))
+    expect(rowByText('演示脚本.txt')?.textContent).toContain('TXT')
+    expect(rowByText('#演示素材')?.textContent).toContain('3 个文件')
+    expect(rows()[rows().length - 1]?.textContent).toContain('查看全部文件结果')
+  })
+
+  it('shows the loading skeleton only when there are no local hits', async () => {
+    mountOverlay()
+    const remote = deferred<DriveListPage>()
+    mocks.searchFiles.mockReturnValue(remote.promise)
+    await openOverlay()
+    await typeQuery('abcxyz')
+    await vi.waitFor(() => expect(document.querySelector('.gso-skeleton')).toBeTruthy())
+    expect(document.body.textContent).toContain('正在搜索整个网盘')
+    expect(rows()).toHaveLength(0)
+
+    remote.resolve(emptyPage())
+    await vi.waitFor(() => expect(document.body.textContent).toContain('没有找到「abcxyz」'))
+    expect(document.body.textContent).toContain('换个更短的关键词，或只输入片名、文件名的一部分。')
+    expect(document.querySelector('.gso-skeleton')).toBeNull()
+    // 全部文件范围零结果只给一个下一步，不追加范围恢复入口。
+    expect(document.querySelector('[data-type="recovery-scope"]')).toBeNull()
+    expect(document.querySelector('[data-type="view-all"]')).toBeNull()
+    expect(rows()).toHaveLength(0)
+  })
+
+  it('debounces 250ms and aborts the previous remote request when the query changes', async () => {
+    mountOverlay()
+    const calls: { request: DriveListRequest, signal?: AbortSignal, deferred: ReturnType<typeof deferred<DriveListPage>> }[] = []
+    mocks.searchFiles.mockImplementation((request: DriveListRequest, signal?: AbortSignal) => {
+      const pending = deferred<DriveListPage>()
+      calls.push({ request, signal, deferred: pending })
+      return pending.promise
+    })
+    await openOverlay()
+
+    await typeQuery('星')
+    await sleep(80)
+    await typeQuery('星际')
+    await sleep(80)
+    expect(calls).toHaveLength(0)
+    await vi.waitFor(() => expect(calls).toHaveLength(1), { timeout: 800 })
+    expect(calls[0]!.request.keyword).toBe('星际')
+    expect(calls[0]!.signal?.aborted).toBe(false)
+
+    await typeQuery('星际远')
+    await vi.waitFor(() => expect(calls).toHaveLength(2), { timeout: 800 })
+    expect(calls[0]!.signal?.aborted).toBe(true)
+    expect(calls[1]!.request.keyword).toBe('星际远')
+
+    calls[1]!.deferred.resolve(emptyPage([]))
+    await vi.waitFor(() => expect(document.body.textContent).toContain('没有找到「星际远」'))
+  })
+})
+
+describe('错误与零结果恢复', () => {
+  it('keeps local results on remote failure and lets keyboard select and retry the retry row', async () => {
+    mountOverlay()
+    mocks.mediaState.loadLocalSearchSnapshot.mockResolvedValue(snapshot([], [film()]))
+    mocks.searchFiles
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValueOnce(emptyPage([remoteFile('261', '星际脚本.txt', '105')]))
+
+    await openOverlay()
+    await typeQuery('星际')
+    await waitForRow('星际远航')
+    await vi.waitFor(() => expect(document.querySelector('[data-type="retry"]')).toBeTruthy())
+    // 本机结果仍保留，且重试行在底部。
+    expect(rowByText('星际远航')).toBeTruthy()
+    expect(rows()[rows().length - 1]?.getAttribute('data-type')).toBe('retry')
+    expect(rowByText('重新搜索整个网盘')).toBeTruthy()
+
+    // ↑ 从首项回绕到末尾的重试行，Enter 重试并恢复远端结果。
+    pressKey('ArrowUp')
+    await nextTick()
+    expect(selectedRow()?.getAttribute('data-type')).toBe('retry')
+    pressKey('Enter')
+    await vi.waitFor(() => expect(mocks.searchFiles).toHaveBeenCalledTimes(2))
+    await waitForRow('星际脚本.txt')
+    expect(document.querySelector('[data-type="retry"]')).toBeNull()
+    expect(rowByText('星际远航')).toBeTruthy()
+    expect(getDialog().open).toBe(true)
+  })
+
+  it('shows error empty state with a keyboard-selectable retry row when there are no local hits', async () => {
+    mountOverlay()
+    mocks.searchFiles
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(emptyPage([remoteFile('270', 'abcxyz 文档.txt', '105')]))
+
+    await openOverlay()
+    await typeQuery('abcxyz')
+    await vi.waitFor(() => expect(document.body.textContent).toContain('网盘搜索没有响应'))
+    expect(document.body.textContent).toContain('本机索引里也没有命中。可以重试，或换一个更短的关键词。')
+    const retry = document.querySelector<HTMLElement>('[data-type="retry"]')!
+    expect(retry).toBeTruthy()
+    await vi.waitFor(() => expect(selectedRow()).toBe(retry))
+
+    pressKey('Enter')
+    await vi.waitFor(() => expect(mocks.searchFiles).toHaveBeenCalledTimes(2))
+    await waitForRow('abcxyz 文档.txt')
+    expect(document.querySelector('[data-type="retry"]')).toBeNull()
+  })
+
+  it('offers a recovery row in current-folder scope and searches all files on Enter', async () => {
+    mountOverlay(firstFolder)
+    mocks.searchFiles.mockImplementation(async (request: DriveListRequest) => request.cid === '0'
+      ? emptyPage([remoteFile('261', 'abcxyz 文档.txt', '107')])
+      : emptyPage())
+    pressWindowShortcut(true)
+    await vi.waitFor(() => expect(getDialog()?.open).toBe(true))
+    await nextTick()
+    expect(document.querySelector('.gso-scope')?.textContent).toContain('当前：视频与字幕')
+
+    await typeQuery('abcxyz')
+    await vi.waitFor(() => expect(mocks.searchFiles).toHaveBeenCalledTimes(1))
+    expect(mocks.searchFiles.mock.calls[0]![0]).toMatchObject({ cid: '100', keyword: 'abcxyz' })
+
+    await waitForRow('在全部文件中搜索「abcxyz」')
+    expect(document.body.textContent).toContain('当前只搜了「视频与字幕」及子文件夹')
+    expect(document.body.textContent).toContain('现在只搜了「视频与字幕」及子文件夹。')
+    expect(selectedRow()?.getAttribute('data-type')).toBe('recovery-scope')
+
+    pressKey('Enter')
+    // 切换到全部文件范围并立即重搜，不再等防抖。
+    await vi.waitFor(() => expect(mocks.searchFiles).toHaveBeenCalledTimes(2))
+    expect(mocks.searchFiles.mock.calls[1]![0]).toMatchObject({ cid: '0', keyword: 'abcxyz' })
+    expect(document.querySelector('.gso-scope')?.textContent).toContain('全部文件')
+    await waitForRow('abcxyz 文档.txt')
+    expect(document.querySelector('[data-type="recovery-scope"]')).toBeNull()
+  })
+})
+
+describe('键盘、IME 与历史', () => {
+  it('moves selection with arrows, activates with Enter and locates with Shift+Enter', async () => {
+    mountOverlay()
+    mocks.mediaState.loadLocalSearchSnapshot.mockResolvedValue(snapshot([], [film()]))
+    await openOverlay()
+    await typeQuery('星际')
+    const filmRow = await waitForRow('星际远航')
+    await vi.waitFor(() => expect(selectedRow()).toBe(filmRow))
+
+    pressKey('ArrowDown')
+    await nextTick()
+    expect(selectedRow()?.getAttribute('data-type')).toBe('view-all')
+    pressKey('ArrowDown')
+    await nextTick()
+    expect(selectedRow()).toBe(filmRow)
+    pressKey('ArrowUp')
+    await nextTick()
+    expect(selectedRow()?.getAttribute('data-type')).toBe('view-all')
+
+    pressKey('ArrowUp')
+    await nextTick()
+    expect(selectedRow()).toBe(filmRow)
+    pressKey('Enter', { shiftKey: true })
+    await vi.waitFor(() => expect(applicationRouter.currentRoute.value.query).toEqual({ locate: '266' }))
+    expect(applicationRouter.currentRoute.value.path).toBe('/drive/100')
+    expect(getDialog().open).toBe(false)
+    expect(preferences.history.value).toEqual(['星际'])
+  })
+
+  it('plays the default film version on Enter and uses mouse click for the primary action', async () => {
+    mountOverlay()
+    mocks.mediaState.loadLocalSearchSnapshot.mockResolvedValue(snapshot([], [film()]))
+    await openOverlay()
+    await typeQuery('星际')
+    const filmRow = await waitForRow('星际远航')
+    await vi.waitFor(() => expect(selectedRow()).toBe(filmRow))
+
+    pressKey('Enter')
+    await vi.waitFor(() => expect(applicationRouter.currentRoute.value.path).toBe('/video/pc-4k'))
+    expect(getDialog().open).toBe(false)
+    expect(preferences.history.value).toEqual(['星际'])
+
+    await applicationRouter.push('/drive/100')
+    await openOverlay()
+    await typeQuery('星际')
+    const again = await waitForRow('星际远航')
+    await vi.waitFor(() => expect(selectedRow()).toBe(again))
+    again.click()
+    await vi.waitFor(() => expect(applicationRouter.currentRoute.value.path).toBe('/video/pc-4k'))
+  })
+
+  it('handles folder, video, document, tag and view-all actions and remembers unique history', async () => {
+    mountOverlay()
+    userSettings.value.searchHistory = ['演示', '旧词']
+    mocks.mediaState.loadLocalSearchSnapshot.mockResolvedValue(snapshot([
+      localEntry({ fid: '270', name: '演示视频.mp4', parentId: '105', pickCode: 'pc-vid' }),
+      localEntry({ fid: '267', name: '演示说明.nfo', kind: 'nfo', parentId: '105' }),
+    ]))
+    mocks.searchFiles.mockResolvedValue(emptyPage([
+      remoteFolder('501', '演示目录', '100'),
+      remoteFile('261', '演示脚本.txt', '105'),
+    ], 3))
+
+    await openOverlay()
+    await typeQuery('演示')
+    await vi.waitFor(() => expect(mocks.searchFiles).toHaveBeenCalledTimes(1))
+    await waitForRow('演示目录')
+    await waitForRow('#演示素材')
+
+    // 文件夹 Enter 进入目录。
+    rowByText('演示目录')!.click()
+    await vi.waitFor(() => expect(applicationRouter.currentRoute.value.path).toBe('/drive/501'))
+    expect(preferences.history.value).toEqual(['演示', '旧词'])
+
+    // 视频文件 Enter 播放；NFO 文档 Enter 定位到所在目录。
+    await openOverlay()
+    await typeQuery('演示')
+    await vi.waitFor(() => expect(mocks.searchFiles).toHaveBeenCalledTimes(2))
+    await waitForRow('演示视频.mp4')
+    const videoRow = rowByText('演示视频.mp4')!
+    videoRow.click()
+    await vi.waitFor(() => expect(applicationRouter.currentRoute.value.path).toBe('/video/pc-vid'))
+
+    await openOverlay()
+    await typeQuery('演示')
+    await vi.waitFor(() => expect(mocks.searchFiles).toHaveBeenCalledTimes(3))
+    await waitForRow('演示说明.nfo')
+    rowByText('演示说明.nfo')!.click()
+    await vi.waitFor(() => expect(applicationRouter.currentRoute.value.path).toBe('/drive/105'))
+    expect(applicationRouter.currentRoute.value.query).toEqual({ locate: '267' })
+
+    // 标签 Enter 按标签搜索。
+    await openOverlay()
+    await typeQuery('演示')
+    await vi.waitFor(() => expect(mocks.searchFiles).toHaveBeenCalledTimes(4))
+    const tagRow = await waitForRow('#演示素材')
+    tagRow.click()
+    await vi.waitFor(() => expect(applicationRouter.currentRoute.value.path).toBe('/drive/search/0'))
+    expect(applicationRouter.currentRoute.value.query).toEqual({ tags: 'tag-1', page: '1' })
+
+    // Cmd/Ctrl+Enter 打开全部结果页。
+    await applicationRouter.push('/drive/100')
+    await openOverlay()
+    await typeQuery('演示')
+    await vi.waitFor(() => expect(mocks.searchFiles).toHaveBeenCalledTimes(5))
+    await waitForRow('演示目录')
+    pressKey('Enter', { ctrlKey: true })
+    await vi.waitFor(() => expect(applicationRouter.currentRoute.value.path).toBe('/drive/search/0'))
+    expect(applicationRouter.currentRoute.value.query).toEqual({ keyword: '演示', page: '1' })
+    expect(preferences.history.value).toEqual(['演示', '旧词'])
+  })
+
+  it('opens the view-all results page with the current folder cid when scoped', async () => {
+    mountOverlay(firstFolder)
+    mocks.mediaState.loadLocalSearchSnapshot.mockResolvedValue(snapshot([], [film({ mediaKey: 'movie:demo', title: '演示影片' })]))
+    pressWindowShortcut(true)
+    await vi.waitFor(() => expect(getDialog()?.open).toBe(true))
+    await typeQuery('演示')
+    const filmRow = await waitForRow('演示影片')
+    await vi.waitFor(() => expect(selectedRow()).toBe(filmRow))
+    pressKey('Enter', { metaKey: true })
+    await vi.waitFor(() => expect(applicationRouter.currentRoute.value.path).toBe('/drive/search/100'))
+    expect(applicationRouter.currentRoute.value.query).toEqual({ keyword: '演示', page: '1' })
+  })
+
+  it('ignores Enter during IME composition and commits only after composition ends', async () => {
+    mountOverlay()
+    mocks.mediaState.loadLocalSearchSnapshot.mockResolvedValue(snapshot([], [film()]))
+    await openOverlay()
+    await typeQuery('星际')
+    const filmRow = await waitForRow('星际远航')
+    await vi.waitFor(() => expect(selectedRow()).toBe(filmRow))
+
+    const input = getInput()
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    const composingEnter = pressKey('Enter')
+    expect(composingEnter.defaultPrevented).toBe(false)
+    await nextTick()
+    expect(applicationRouter.currentRoute.value.path).toBe('/drive/100')
+    expect(getDialog().open).toBe(true)
+
+    input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    const keyCodeEnter = pressKey('Enter', { keyCode: 229 })
+    expect(keyCodeEnter.defaultPrevented).toBe(false)
+    await nextTick()
+    expect(applicationRouter.currentRoute.value.path).toBe('/drive/100')
+    expect(getDialog().open).toBe(true)
+
+    pressKey('Enter')
+    await vi.waitFor(() => expect(applicationRouter.currentRoute.value.path).toBe('/video/pc-4k'))
+  })
+
+  it('clears the query on the first Escape and closes on the second', async () => {
+    mountOverlay()
+    mocks.mediaState.loadLocalSearchSnapshot.mockResolvedValue(snapshot([], [film()]))
+    await openOverlay()
+    await typeQuery('星际')
+    await waitForRow('星际远航')
+
+    pressKey('Escape')
+    await nextTick()
+    expect(getInput().value).toBe('')
+    expect(getDialog().open).toBe(true)
+    expect(rows().length).toBe(0)
+    expect(preferences.history.value).toEqual([])
+
+    pressKey('Escape')
+    await vi.waitFor(() => expect(getDialog()?.open).toBe(false))
+  })
+
+  it('shows at most five recent searches on an empty query and re-searches on Enter or click', async () => {
+    mountOverlay()
+    userSettings.value.searchHistory = ['一', '二', '三', '四', '五', '六']
+    await openOverlay()
+    await vi.waitFor(() => expect(rows()).toHaveLength(5))
+    expect(rows().map(row => row.querySelector('.gso-row-title')?.textContent)).toEqual(['一', '二', '三', '四', '五'])
+    expect(document.body.textContent).toContain('最近搜索')
+    expect(document.body.textContent).not.toContain('六')
+
+    pressKey('ArrowDown')
+    await nextTick()
+    expect(selectedRow()?.textContent).toContain('二')
+    pressKey('Enter')
+    await vi.waitFor(() => expect(getInput().value).toBe('二'))
+    expect(preferences.history.value).toEqual(['二', '一', '三', '四', '五', '六'])
+    await vi.waitFor(() => expect(mocks.searchFiles).toHaveBeenCalledTimes(1))
+    expect(mocks.searchFiles.mock.calls[0]![0].keyword).toBe('二')
+
+    pressKey('Escape')
+    await nextTick()
+    const clickRow = await waitForRow('一')
+    clickRow.click()
+    await vi.waitFor(() => expect(getInput().value).toBe('一'))
+    expect(preferences.history.value).toEqual(['一', '二', '三', '四', '五', '六'])
+    await vi.waitFor(() => expect(mocks.searchFiles).toHaveBeenCalledTimes(2))
+    expect(mocks.searchFiles.mock.calls[1]![0].keyword).toBe('一')
+  })
+
+  it('hides recent searches when the history limit is zero and shows the empty prompt', async () => {
+    mountOverlay()
+    userSettings.value.searchHistoryLimit = 0
+    userSettings.value.searchHistory = ['历史词']
+    await openOverlay()
+    expect(rows()).toHaveLength(0)
+    expect(document.body.textContent).toContain('搜索影片、文件或标签')
+    expect(document.body.textContent).toContain('输入片名、文件名、演员、类型或年份的一部分。')
+    expect(document.body.textContent).not.toContain('历史词')
+  })
+})
