@@ -631,7 +631,7 @@ export class SqliteMediaLibraryStore implements MediaLibraryStore {
       LEFT JOIN records r ON r.media_key = b.media_key
       LEFT JOIN manual_overrides o ON o.file_uid = b.file_uid
       ${whereClause}
-      ORDER BY COALESCE(b.scraped_at_ms, 0) DESC, b.file_name ASC
+      ORDER BY COALESCE(b.scraped_at_ms, 0) DESC, b.file_name ASC, b.file_uid ASC
       LIMIT ? OFFSET ?
     `
     const joinedRows = this.db.prepare(rowsSql).all(...params, limit, offset) as SqliteAuditJoinedRow[]

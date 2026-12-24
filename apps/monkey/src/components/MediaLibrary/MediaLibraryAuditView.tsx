@@ -1,13 +1,16 @@
 import type { AuditQueryResult, AuditRow, LibraryCounts } from '@115master/media-library'
 import { parseFileUid } from '@115master/file-index'
 import { getMovieSourceMeta, isMovieSourceId } from '@115master/movie-source'
-import { Button, Loading, SegmentedControl, useToast } from '@115master/ui'
+import { Button, Input, Loading, Pagination, SegmentedControl, useToast } from '@115master/ui'
 import { computed, defineComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 
 const AUDIT_REFRESH_THROTTLE_MS = 120
+const AUDIT_SEARCH_DEBOUNCE_MS = 250
+const AUDIT_PAGE_SIZE_DEFAULT = 200
 
 const AUDIT_TABS = [
   { value: 'all', label: '全部', counts: ['matched', 'unmatched', 'failed', 'pending'] },
@@ -134,7 +137,9 @@ function formatRightStatus(row: AuditRow): { label: string, tone: string } {
   return { label: '待处理', tone: 'ui-text-muted' }
 }
 
-function emptyTextForTab(tab: AuditFilterTab): string {
+function emptyTextForTab(tab: AuditFilterTab, keyword: string): string {
+  if (keyword)
+    return `没有找到匹配“${keyword}”的记录`
   if (tab === 'matched')
     return '暂无已匹配记录'
   if (tab === 'unmatched')
@@ -151,6 +156,10 @@ export const MediaLibraryAuditView = defineComponent({
     const router = useRouter()
     const toast = useToast()
     const activeTab = ref<AuditFilterTab>('all')
+    const searchInput = ref('')
+    const keyword = ref('')
+    const page = ref(1)
+    const pageSize = ref(AUDIT_PAGE_SIZE_DEFAULT)
     const result = shallowRef<AuditQueryResult>({
       rows: [],
       total: 0,
@@ -163,12 +172,21 @@ export const MediaLibraryAuditView = defineComponent({
     let refreshRequested = false
     let refreshInFlight: Promise<void> | undefined
     let refreshTimer: ReturnType<typeof setTimeout> | undefined
+    let searchTimer: ReturnType<typeof setTimeout> | undefined
+    let searchComposing = false
     let unmounted = false
 
     function clearScheduledRefresh() {
       if (refreshTimer !== undefined) {
         clearTimeout(refreshTimer)
         refreshTimer = undefined
+      }
+    }
+
+    function clearSearchTimer() {
+      if (searchTimer !== undefined) {
+        clearTimeout(searchTimer)
+        searchTimer = undefined
       }
     }
 
@@ -179,24 +197,45 @@ export const MediaLibraryAuditView = defineComponent({
         clearScheduledRefresh()
         const seq = ++refreshSeq
         const tab = activeTab.value
+        const currentKeyword = keyword.value
+        const currentPage = page.value
+        const currentPageSize = pageSize.value
         const uid = mediaLibrary.snapshot.uid
         loading.value = true
+        let next: AuditQueryResult | undefined
         try {
-          const next = await mediaLibrary.queryAudit({
+          next = await mediaLibrary.queryAudit({
             status: tab,
             presence: 'present',
-            offset: 0,
-            limit: 200,
+            ...(currentKeyword ? { keyword: currentKeyword } : {}),
+            offset: (currentPage - 1) * currentPageSize,
+            limit: currentPageSize,
           })
-          if (!unmounted && seq === refreshSeq && activeTab.value === tab && mediaLibrary.snapshot.uid === uid)
-            result.value = next
         }
         catch {
-          // 查询失败保留上一份可见结果，等待下一次记录或筛选变化重试
+          // 查询失败时不替换结果，等待下一次记录或筛选变化重试
         }
         finally {
           if (!unmounted && seq === refreshSeq)
             loading.value = false
+        }
+        const stillCurrent = next !== undefined
+          && !unmounted
+          && seq === refreshSeq
+          && activeTab.value === tab
+          && keyword.value === currentKeyword
+          && page.value === currentPage
+          && pageSize.value === currentPageSize
+          && mediaLibrary.snapshot.uid === uid
+        if (stillCurrent && next !== undefined) {
+          const lastPage = Math.max(1, Math.ceil(next.total / currentPageSize))
+          if (currentPage > lastPage) {
+            page.value = lastPage
+            refreshRequested = true
+          }
+          else {
+            result.value = next
+          }
         }
         keepRefreshing = refreshRequested && !unmounted
       }
@@ -225,12 +264,92 @@ export const MediaLibraryAuditView = defineComponent({
       }, AUDIT_REFRESH_THROTTLE_MS)
     }
 
+    function applyKeyword(raw: string) {
+      const nextKeyword = raw.trim()
+      if (nextKeyword === keyword.value)
+        return
+      keyword.value = nextKeyword
+      page.value = 1
+      result.value = { ...result.value, rows: [], total: 0 }
+      void refresh()
+    }
+
+    function scheduleKeywordApply(raw: string) {
+      clearSearchTimer()
+      if (searchComposing)
+        return
+      searchTimer = setTimeout(() => {
+        searchTimer = undefined
+        applyKeyword(raw)
+      }, AUDIT_SEARCH_DEBOUNCE_MS)
+    }
+
+    function handleSearchInput(raw: string) {
+      searchInput.value = raw
+      scheduleKeywordApply(raw)
+    }
+
+    function handleSearchCompositionStart() {
+      searchComposing = true
+      clearSearchTimer()
+    }
+
+    function handleSearchCompositionEnd(raw: string) {
+      searchComposing = false
+      searchInput.value = raw
+      scheduleKeywordApply(raw)
+    }
+
+    function handleSearchKeydown(event: KeyboardEvent) {
+      if (event.isComposing || searchComposing)
+        return
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        clearSearchTimer()
+        applyKeyword(searchInput.value)
+        return
+      }
+      if (event.key === 'Escape' && searchInput.value) {
+        event.preventDefault()
+        clearSearch()
+      }
+    }
+
+    function clearSearch() {
+      clearSearchTimer()
+      searchInput.value = ''
+      applyKeyword('')
+    }
+
+    function handlePageChange(nextPage: number) {
+      if (nextPage === page.value)
+        return
+      page.value = nextPage
+      result.value = { ...result.value, rows: [] }
+      void refresh()
+    }
+
+    function handlePageSizeChange(rawSize: number) {
+      const nextSize = Math.max(1, Math.floor(rawSize))
+      if (nextSize === pageSize.value)
+        return
+      pageSize.value = nextSize
+      page.value = 1
+      result.value = { ...result.value, rows: [] }
+      void refresh()
+    }
+
     watch(activeTab, () => {
+      page.value = 1
       result.value = { ...result.value, rows: [], total: 0 }
       void refresh()
     }, { immediate: true })
 
     watch(() => mediaLibrary.snapshot.uid, () => {
+      clearSearchTimer()
+      searchInput.value = ''
+      keyword.value = ''
+      page.value = 1
       result.value = { rows: [], total: 0, counts: mediaLibrary.snapshot.counts }
       void refresh()
     })
@@ -244,6 +363,7 @@ export const MediaLibraryAuditView = defineComponent({
       refreshSeq += 1
       refreshRequested = false
       clearScheduledRefresh()
+      clearSearchTimer()
     })
 
     const canRetryFailed = computed(() =>
@@ -302,6 +422,38 @@ export const MediaLibraryAuditView = defineComponent({
 
     return () => (
       <div class="flex flex-col gap-3" data-media-library-audit="">
+        <Input
+          data-ml-audit-search=""
+          class="w-full"
+          size="sm"
+          shape="pill"
+          type="text"
+          placeholder="搜索文件名或片名"
+          aria-label="搜索文件名或片名"
+          value={searchInput.value}
+          onInput={(event: Event) => handleSearchInput((event.target as HTMLInputElement).value)}
+          onCompositionstart={handleSearchCompositionStart}
+          onCompositionend={(event: CompositionEvent) => handleSearchCompositionEnd((event.target as HTMLInputElement).value)}
+          onKeydown={handleSearchKeydown}
+          v-slots={{
+            prefix: () => <Icon class="ui-text-muted text-base" name={I.SEARCH} aria-hidden="true" />,
+            suffix: () => searchInput.value
+              ? (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    shape="circle"
+                    aria-label="清空搜索"
+                    title="清空搜索"
+                    data-ml-audit-search-clear=""
+                    onClick={clearSearch}
+                  >
+                    <Icon class="ui-text-muted text-sm" name={I.CLOSE} aria-hidden="true" />
+                  </Button>
+                )
+              : null,
+          }}
+        />
         <SegmentedControl<AuditFilterTab, AuditTab>
           data-ml-audit-tabs=""
           class="ml-audit-tabs w-full"
@@ -345,8 +497,8 @@ export const MediaLibraryAuditView = defineComponent({
             )
           : result.value.rows.length === 0
             ? (
-                <p class="ui-text-muted py-12 text-center text-sm" data-ml-audit-empty="">
-                  {emptyTextForTab(activeTab.value)}
+                <p class="ui-text-muted py-12 text-center text-sm break-words" data-ml-audit-empty="">
+                  {emptyTextForTab(activeTab.value, keyword.value)}
                 </p>
               )
             : (
@@ -388,6 +540,26 @@ export const MediaLibraryAuditView = defineComponent({
                   })}
                 </div>
               )}
+        {result.value.total > 0 && (
+          <nav
+            class="border-base-content/10 bg-base-200/95 sticky bottom-0 z-10 -mx-6 flex flex-wrap items-center justify-between gap-2 border-t px-6 py-2 backdrop-blur"
+            aria-label="匹配记录分页"
+          >
+            <span class="ui-text-muted text-xs" data-ml-audit-summary="">{`共 ${result.value.total} 条`}</span>
+            <Pagination
+              compact
+              size="sm"
+              currentPage={page.value}
+              currentPageSize={pageSize.value}
+              total={result.value.total}
+              labels={PAGINATION_LABELS}
+              pageSizeOptions={PAGINATION_PAGE_SIZE_OPTIONS}
+              disabled={loading.value}
+              onCurrentPageChange={handlePageChange}
+              onCurrentPageSizeChange={handlePageSizeChange}
+            />
+          </nav>
+        )}
       </div>
     )
   },
