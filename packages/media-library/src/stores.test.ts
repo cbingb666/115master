@@ -37,6 +37,8 @@ function compareKeys(a: unknown, b: unknown): number {
     }
     return a.length - b.length
   }
+  if (Array.isArray(a) || Array.isArray(b))
+    return Array.isArray(a) ? 1 : -1
   if (typeof a === 'number' && typeof b === 'number')
     return a - b
   const sa = String(a)
@@ -71,6 +73,9 @@ function createFakeIdbEnv(options?: { deferOpen?: boolean }) {
     closeCount: 0,
     readwriteTx: 0,
     readonlyTx: 0,
+    countCalls: 0,
+    bulkReads: 0,
+    cursorRows: 0,
     pendingOpens: [] as Array<() => void>,
   }
 
@@ -268,6 +273,7 @@ function createFakeIdbEnv(options?: { deferOpen?: boolean }) {
                     finish()
                     return
                   }
+                  stats.cursorRows += 1
                   const current = filtered[index]!
                   let continued = false
                   const cursor: Record<string, unknown> = {
@@ -298,6 +304,7 @@ function createFakeIdbEnv(options?: { deferOpen?: boolean }) {
                 return found ? structuredClone(found.value) : undefined
               }),
               getAll: (range?: FakeRange) => track(() => {
+                stats.bulkReads += 1
                 const entries = [...storeData.records.values()]
                   .filter(entry => isInRange(entry.key, range))
                   .sort((a, b) => compareKeys(a.key, b.key))
@@ -311,6 +318,7 @@ function createFakeIdbEnv(options?: { deferOpen?: boolean }) {
                 return keys
               }),
               count: (range?: FakeRange) => track(() => {
+                stats.countCalls += 1
                 if (!range)
                   return storeData.records.size
                 let count = 0
@@ -338,6 +346,7 @@ function createFakeIdbEnv(options?: { deferOpen?: boolean }) {
                 return {
                   indexDef: idxDef,
                   getAll: (range?: FakeRange) => track(() => {
+                    stats.bulkReads += 1
                     return sortedIndexEntries(idxDef)
                       .filter(item => isInRange(item.indexKey, range))
                       .map(item => structuredClone(item.value))
@@ -348,6 +357,7 @@ function createFakeIdbEnv(options?: { deferOpen?: boolean }) {
                       .map(item => structuredClone(item.pk))
                   }),
                   count: (range?: FakeRange) => track(() => {
+                    stats.countCalls += 1
                     return sortedIndexEntries(idxDef)
                       .filter(item => isInRange(item.indexKey, range))
                       .length
@@ -410,9 +420,11 @@ function createFakeIdbEnv(options?: { deferOpen?: boolean }) {
                   })
                 },
                 /** 升级事务内模拟可批量读取/回写；onsuccess 赋值即同步触发，等价于真实 IDB 在事务完成前执行请求 */
-                getAll: () => {
+                getAll: (range?: FakeRange, limit?: number) => {
                   const rows = [...storeData.records.values()]
+                    .filter(entry => isInRange(entry.key, range))
                     .sort((a, b) => compareKeys(a.key, b.key))
+                    .slice(0, limit)
                     .map(entry => structuredClone(entry.value))
                   const req: Record<string, unknown> = { result: rows, error: null, onerror: null }
                   Object.defineProperty(req, 'onsuccess', {
@@ -962,6 +974,85 @@ describe('idbMediaLibraryStore specific invariants', () => {
       IDB_STORE_SETTINGS,
     ].sort())
     expect(env.stats.readwriteTx).toBe(1)
+    store.close()
+  })
+
+  it('migrates a multi-batch v3 library and reads only the requested page during scraping', async () => {
+    const env = createFakeIdbEnv()
+    const sourceId = createSourceId('local', 'large')
+    const bindings = Array.from({ length: 2010 }, (_, i) => {
+      const match: Partial<MediaBinding> = i < 1700 ? {} : { status: 'matched', scrapedAtMs: i, mediaKey: createMediaKey(`movie:${i}`) }
+      return makeBinding(sourceId, String(i), `Movie-${i}.mkv`, match)
+    })
+    env.seedDatabase('large', 3, {
+      bindings: { keyPath: 'fileUid', records: bindings as unknown as Array<Record<string, unknown>> },
+      settings: { keyPath: 'key', records: [] },
+    })
+    const store = createIdbMediaLibraryStore({ dbName: 'large', idbFactory: env.factory, keyRange: env.keyRange })
+    const query = { sourceId, presence: 'present', offset: 0, limit: 200 } as const
+    const first = await store.queryAudit(query)
+    expect(first.counts).toMatchObject({ presentFiles: 2010, pending: 1700, matched: 310 })
+    expect(first.rows.map(row => row.fileUid)).toEqual(bindings.slice(-200).reverse().map(row => row.fileUid))
+    expect(env.stats).toMatchObject({ countCalls: 0, bulkReads: 0, cursorRows: 201, readonlyTx: 1 })
+
+    const changed = { ...bindings[0]!, status: 'matched' as const, scrapedAtMs: 3000, mediaKey: createMediaKey('movie:0') }
+    await store.commitMatch(makeRecord(changed.mediaKey, 'New'), [changed])
+    const filtered = await store.queryAudit({ ...query, status: 'matched' })
+    expect(filtered.total).toBe(311)
+    expect(filtered.rows[0]).toMatchObject({ fileUid: changed.fileUid, matchedTitle: 'New' })
+    expect(await store.getCounts()).toMatchObject({ matched: 311, pending: 1699 })
+    await store.getRecentMatched(3, sourceId)
+    expect(env.stats).toMatchObject({ countCalls: 0, bulkReads: 0 })
+    store.close()
+  })
+
+  it('keeps source and global counts exact across duplicate keys, retries, GC and reset', async () => {
+    const env = createFakeIdbEnv()
+    const options = { dbName: 'counts', idbFactory: env.factory, keyRange: env.keyRange }
+    const writer = createIdbMediaLibraryStore(options)
+    const reader = createIdbMediaLibraryStore(options)
+    const source = createSourceId('local', 'a')
+    const other = createSourceId('local', 'b')
+    const a = makeBinding(source, '1', 'a.mkv', { status: 'failed', pendingRetry: true })
+    const b = makeBinding(other, '1', 'b.mkv', { status: 'unmatched' })
+    await writer.upsertBindings([a, b, a])
+    expect(await reader.getCounts()).toMatchObject({ totalFiles: 2, failed: 1, unmatched: 1, pendingRetry: 1 })
+    await writer.upsertBindings([{ ...a, status: 'matched' }, { ...a, presence: 'missing', missingAtMs: 1 }])
+    expect(await reader.getCounts(source)).toMatchObject({ totalFiles: 1, missingFiles: 1, processed: 0, pendingRetry: 0 })
+    await writer.gcMissingAndOrphans(10, 1, 1)
+    expect(await reader.getCounts(source)).toMatchObject({ totalFiles: 0, missingFiles: 0 })
+    expect(await reader.getCounts()).toEqual(await reader.getCounts(other))
+    await writer.deleteBindings([b.fileUid, b.fileUid])
+    expect(await reader.getCounts()).toMatchObject({ totalFiles: 0, processed: 0 })
+    await writer.upsertBindings([a, b])
+    await writer.resetDerivedState({ keepManualOverrides: true })
+    expect(await reader.getCounts()).toMatchObject({ totalFiles: 0, pendingRetry: 0 })
+    writer.close()
+    reader.close()
+  })
+
+  it('keeps filename order across tied timestamps, zero and undated page boundaries', async () => {
+    const env = createFakeIdbEnv()
+    const store = createIdbMediaLibraryStore({ idbFactory: env.factory, keyRange: env.keyRange })
+    const sourceId = createSourceId('local', 'ties')
+    await store.upsertBindings([
+      makeBinding(sourceId, '1', 'C.mkv', { status: 'failed', scrapedAtMs: 0 }),
+      makeBinding(sourceId, '2', 'B.mkv', { status: 'failed', scrapedAtMs: 2 }),
+      makeBinding(sourceId, '3', 'A.mkv', { status: 'failed', scrapedAtMs: 2 }),
+      makeBinding(sourceId, '4', 'D.mkv', { status: 'failed' }),
+    ])
+    const query = { sourceId, status: 'failed', presence: 'present', limit: 2 } as const
+    for (const [offset, names] of [['A.mkv', 'B.mkv'], ['B.mkv', 'C.mkv'], ['C.mkv', 'D.mkv'], ['D.mkv'], []].entries()) {
+      const result = await store.queryAudit({ ...query, offset })
+      expect(result.total).toBe(4)
+      expect(result.rows.map(row => row.fileName)).toEqual(names)
+    }
+    const sameName = makeBinding(sourceId, '5', 'B.mkv', { status: 'failed', scrapedAtMs: 2 })
+    await store.upsertBindings([sameName])
+    const previous = await store.queryAudit({ ...query, offset: 0 })
+    const next = await store.queryAudit({ ...query, offset: 2 })
+    expect(previous.rows[1]?.fileUid).toBe(createFileUid(sourceId, '2'))
+    expect(next.rows[0]?.fileUid).toBe(sameName.fileUid)
     store.close()
   })
 

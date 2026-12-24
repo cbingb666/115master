@@ -387,6 +387,43 @@ describe('mediaLibrary UI components', () => {
     expect(mockState.retryAllFailed).toHaveBeenCalledTimes(1)
   })
 
+  it('renders in-flight results during frequent updates but never shows a previous filter', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({ enabled: true, totalKnown: true, counts: mockState.auditResult.counts })
+    let finishFirst!: (result: AuditQueryResult) => void
+    let finishRefresh!: (result: AuditQueryResult) => void
+    mockState.queryAudit
+      .mockImplementationOnce(() => new Promise((resolve) => { finishFirst = resolve }))
+      .mockImplementationOnce(() => new Promise((resolve) => { finishRefresh = resolve }))
+    vi.useFakeTimers()
+    try {
+      store.openPanel('results')
+      await nextTick()
+      for (let i = 0; i < 3; i++) {
+        store.recordRevision++
+        await nextTick()
+        await vi.advanceTimersByTimeAsync(120)
+      }
+      expect(mockState.queryAudit).toHaveBeenCalledTimes(1)
+      finishFirst(mockState.auditResult)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(host.querySelectorAll('[data-ml-audit-row]')).toHaveLength(3)
+      expect(mockState.queryAudit).toHaveBeenCalledTimes(2)
+      host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="failed"]')!.click()
+      await nextTick()
+      expect(host.querySelectorAll('[data-ml-audit-row]')).toHaveLength(0)
+      finishRefresh(mockState.auditResult)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(host.querySelectorAll('[data-ml-audit-row]')).toHaveLength(1)
+      expect(host.querySelector('[data-ml-audit-row="3"]')).toBeTruthy()
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('shows per-tab counts that include pending in 全部 and match the filtered rows', async () => {
     const rows = [
       makeAuditRow('1', { status: 'matched' }),
