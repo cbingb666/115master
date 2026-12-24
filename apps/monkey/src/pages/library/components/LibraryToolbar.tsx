@@ -28,6 +28,7 @@ export default defineComponent({
     const openPreferences = usePreferencesDialog()
 
     const enabled = computed(() => mediaLibrary.snapshot.enabled)
+    const onboardingPreview = computed(() => enabled.value && libraryUi.onboardingPreview)
     const scanning = computed(() => {
       const snapshot = mediaLibrary.snapshot
       return snapshot.enabled && (
@@ -116,7 +117,7 @@ export default defineComponent({
                 )}
           </div>
           <div class="lib-toolbar__spacer" />
-          {props.mode === 'home' && enabled.value && (
+          {props.mode === 'home' && enabled.value && !onboardingPreview.value && (
             <>
               <label class="lib-search">
                 <Icon name={I.SEARCH} size="sm" class="lib-search__icon" aria-hidden="true" />
@@ -181,7 +182,7 @@ export default defineComponent({
             data-action="open-prefs"
             aria-label="偏好设置"
             title="偏好设置"
-            onClick={() => openPreferences()}
+            onClick={() => openPreferences(['library'])}
           >
             <Icon name={I.SETTINGS} />
           </button>

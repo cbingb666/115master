@@ -8,6 +8,7 @@ export type PreferenceSection = (
   | readonly ['magnet']
   | readonly ['player']
   | readonly ['player', PlayerPreferenceSection]
+  | readonly ['library']
   | readonly ['sources']
   | readonly ['releases']
   | readonly ['about']
@@ -29,6 +30,7 @@ export const PREFERENCE_SECTIONS: readonly PreferenceSectionItem[] = [
   { id: 'cache', label: '缓存空间', target: ['cache'] },
   { id: 'magnet', label: '磁力下载', target: ['magnet'] },
   { id: 'player', label: '播放器', target: ['player'], desktop: ['player', 'play'] },
+  { id: 'library', label: '影库', target: ['library'] },
   { id: 'sources', label: '影片外部源', target: ['sources'] },
   { id: 'releases', label: '发布日志', target: ['releases'] },
   { id: 'about', label: '关于', target: ['about'] },

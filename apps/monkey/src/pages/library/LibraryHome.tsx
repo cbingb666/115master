@@ -1,11 +1,11 @@
 import type { LibraryFilm } from './model'
-import { Button } from '@115master/ui'
-import { computed, defineComponent, onMounted, watch } from 'vue'
+import { computed, defineComponent, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Main } from '@/components'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import { FilmPosterCard } from './components/FilmCard'
+import LibraryOnboarding from './components/LibraryOnboarding'
 import LibraryRail from './components/LibraryRail'
 import LibraryToolbar from './components/LibraryToolbar'
 import LibraryCinema from './LibraryCinema'
@@ -25,7 +25,7 @@ import {
   resolveStartTime,
   sortLibraryFilms,
 } from './model'
-import { clearLibraryFilters, closeLibraryCinema, libraryUi, openLibraryCinema } from './state'
+import { clearLibraryFilters, closeLibraryCinema, closeLibraryOnboardingPreview, libraryUi, openLibraryCinema } from './state'
 import { useLibraryDataStore } from './store'
 
 export function matchingPercent(snapshot: { counts: { processed: number, presentFiles: number }, progressTotal?: number }, fallback?: number): number | undefined {
@@ -49,6 +49,7 @@ export default defineComponent({
     })
 
     const enabled = computed(() => mediaLibrary.snapshot.enabled)
+    const onboardingPreview = computed(() => enabled.value && libraryUi.onboardingPreview)
     const scanning = computed(() => {
       const snapshot = mediaLibrary.snapshot
       return snapshot.enabled && (
@@ -89,6 +90,15 @@ export default defineComponent({
     const tags = computed(() => getTagOptions(data.films, data.tagsById))
     const folderSummaries = computed(() => buildFolderSummaries(data.films, data.audits))
 
+    watch(enabled, (value) => {
+      if (!value)
+        closeLibraryOnboardingPreview()
+    })
+
+    onBeforeUnmount(() => {
+      closeLibraryOnboardingPreview()
+    })
+
     watch(
       [
         () => folderSummaries.value.slice(0, 6).map(folder => folder.cid).join(','),
@@ -128,53 +138,6 @@ export default defineComponent({
 
     function openFolder(cid: string) {
       void router.push(cid === '0' ? '/drive' : `/drive/${cid}`)
-    }
-
-    function renderOnboarding() {
-      return (
-        <div class="lib-onboarding" data-app-library-onboarding="">
-          <section class="lib-onb-hero">
-            <div class="lib-onb-glow" aria-hidden="true" />
-            <div class="lib-onb-copy">
-              <span class="lib-onb-kicker">
-                <Icon name={I.MEDIA_LIBRARY} size="sm" aria-hidden="true" />
-                {' '}
-                115Master 影库
-              </span>
-              <h1>把网盘里的视频，整理成一座影库</h1>
-              <p>自动识别影片、聚合同一部的多个版本，补上海报、简介、评分和演职员。原来的网盘文件和文件夹保持原样。</p>
-              <ul class="lib-onb-points">
-                <li>
-                  <Icon name={I.CHECK} size="sm" aria-hidden="true" />
-                  {' '}
-                  按影片聚合，不重复堆放版本
-                </li>
-                <li>
-                  <Icon name={I.CHECK} size="sm" aria-hidden="true" />
-                  {' '}
-                  影库与网盘双向定位，文件还在原目录
-                </li>
-                <li>
-                  <Icon name={I.CHECK} size="sm" aria-hidden="true" />
-                  {' '}
-                  沿用已有外部影片源与本地匹配面板
-                </li>
-              </ul>
-              <div class="lib-onb-actions">
-                <Button color="primary" size="lg" data-action="open-panel" onClick={() => mediaLibrary.openPanel('home')}>
-                  开启影库
-                </Button>
-                <span class="lib-onb-hint">开启前可在面板里选择扫描范围</span>
-              </div>
-            </div>
-            <div class="lib-onb-preview" aria-hidden="true">
-              <span class="lib-onb-mini lib-onb-mini--a" />
-              <span class="lib-onb-mini lib-onb-mini--b" />
-              <span class="lib-onb-mini lib-onb-mini--c" />
-            </div>
-          </section>
-        </div>
-      )
     }
 
     function renderBanners() {
@@ -510,8 +473,8 @@ export default defineComponent({
         <div class="lib-page" data-app-library-home="">
           <LibraryToolbar mode="home" />
           <div class="lib-page__scroll" data-app-library-scroll="">
-            {!enabled.value
-              ? renderOnboarding()
+            {!enabled.value || onboardingPreview.value
+              ? <LibraryOnboarding preview={onboardingPreview.value} />
               : (
                   <div class="lib-page__body">
                     {showHero.value && activeHero.value && renderHero(activeHero.value)}

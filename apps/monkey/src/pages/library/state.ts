@@ -16,6 +16,7 @@ export const libraryUi = reactive({
   sort: 'added' as LibrarySort,
   heroId: undefined as string | undefined,
   cinema: null as LibraryCinemaState | null,
+  onboardingPreview: false,
 })
 
 export function toggleLibraryImmersive() {
@@ -35,4 +36,12 @@ export function openLibraryCinema(state: LibraryCinemaState) {
 
 export function closeLibraryCinema() {
   libraryUi.cinema = null
+}
+
+export function openLibraryOnboardingPreview() {
+  libraryUi.onboardingPreview = true
+}
+
+export function closeLibraryOnboardingPreview() {
+  libraryUi.onboardingPreview = false
 }

@@ -167,6 +167,23 @@ const FIXED_FILMS: Record<string, MockFixedFilm> = {
     backdrop: '/mock-assets/films/planet4.jpg',
     code: 'DEMO-001',
   },
+  '雪夜列车': {
+    key: 'snow_train',
+    title: '雪夜列车',
+    originalTitle: 'Snowbound Express',
+    year: 2024,
+    rating: 8.0,
+    runtimeMin: 108,
+    genres: ['剧情', '悬疑'],
+    plot: '一列因暴雪停驶的夜班列车，让七位素不相识的乘客在车厢里等到天亮，也等来了各自想说却没说出口的话。',
+    directors: ['陆声'],
+    actors: [
+      { name: '顾遥', role: '列车员' },
+      { name: '沈芦', role: '乘客' },
+    ],
+    poster: '/mock-assets/films/tide.jpg',
+    backdrop: '/mock-assets/films/planet6.jpg',
+  },
 }
 
 function mockScrapeDelay(): number | undefined {
@@ -179,12 +196,15 @@ function mockScrapeDelay(): number | undefined {
   return Number.isFinite(value) && value > 0 && value <= 5000 ? value : undefined
 }
 
-function fixedOutcomeFor(fileName: string): MockFixedOutcome | undefined {
+function fixedOutcomeFor(fileName: string, priority: number): MockFixedOutcome | undefined {
   const base = fileName.replace(/\.[^.]+$/, '').trim().toLowerCase()
   if (base === '家庭录像 2024')
     return { kind: 'unmatched' }
-  if (base === '雪夜列车')
-    return { kind: 'failed' }
+  if (base === '雪夜列车') {
+    /** 首次后台匹配失败，手动重试（priority 2）时成功，用来验证失败重试流程 */
+    const film = FIXED_FILMS[base]
+    return priority <= 2 && film ? { kind: 'matched', film } : { kind: 'failed' }
+  }
   const film = FIXED_FILMS[base]
   return film ? { kind: 'matched', film } : undefined
 }
@@ -257,7 +277,7 @@ export function createMockScraperEngine(): ScraperEngine {
         signal.addEventListener('abort', onAbort, { once: true })
       })
 
-      const fixed = fixedOutcomeFor(input.fileName)
+      const fixed = fixedOutcomeFor(input.fileName, priority)
       if (fixed?.kind === 'unmatched') {
         return {
           status: 'unmatched',

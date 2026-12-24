@@ -35,6 +35,7 @@ import { defineStore } from 'pinia'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { hostScraperEngine } from '@/adapters/movieSource/scraper'
 import { useGallerySettings } from '@/gallery/preferences'
+import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { useUserAqStore } from '@/store/userAq'
 import { drive115 } from '@/utils/drive115Instance'
 import { createBrowserMediaLibraryCoordinator } from './coordination'
@@ -194,6 +195,7 @@ function isAbortLike(error: unknown, signal?: AbortSignal): boolean {
 
 export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   const gallerySettings = useGallerySettings()
+  const browsing = useBrowsingPreferences()
   const userAq = useUserAqStore()
   const driveCapabilities = createDrive115Capabilities(drive115)
 
@@ -593,7 +595,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       publishSnapshot(nextRuntime, next)
       if (becameLeader && next.enabled && !nextRuntime.initialOpenSyncTriggered) {
         nextRuntime.initialOpenSyncTriggered = true
-        void triggerIncrementalSync({ reason: 'open' })
+        if (browsing.autoMatchNewVideos.value)
+          void triggerIncrementalSync({ reason: 'open' })
       }
     })
 
@@ -789,7 +792,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       if (initial.enabled) {
         if (initial.isLeader && !nextRuntime.initialOpenSyncTriggered) {
           nextRuntime.initialOpenSyncTriggered = true
-          void triggerIncrementalSync({ reason: 'open' })
+          if (browsing.autoMatchNewVideos.value)
+            void triggerIncrementalSync({ reason: 'open' })
         }
       }
     }).catch(() => {
@@ -990,6 +994,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   async function triggerIncrementalSync(options?: { force?: boolean, reason?: 'open' | 'idle' | 'manual' }) {
     if (!runtime || !snapshot.value.enabled)
       return
+    if (options?.reason !== 'manual' && !browsing.autoMatchNewVideos.value)
+      return
     const active = runtime
     if (!options?.force && options?.reason === 'open' && active.lastSyncAtMs !== undefined) {
       if ((Date.now() - active.lastSyncAtMs) < OPEN_SYNC_MIN_INTERVAL_MS)
@@ -1026,6 +1032,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       return
     const active = runtime
     abortActiveSync(active)
+    active.scope = { mode: 'all', folders: [] }
+    writeStoredScope(active.uid, active.scope)
     await active.libraryEngine.disable()
     if (runtime !== active)
       return
@@ -1051,7 +1059,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   }
 
   async function notifyOfflineCompleted(notice: OfflineCompletedNotice): Promise<number> {
-    if (!runtime || !snapshot.value.enabled)
+    if (!runtime || !snapshot.value.enabled || !browsing.autoMatchNewVideos.value)
       return 0
     const dirId = notice.dirId?.trim()
     if (!dirId)

@@ -310,11 +310,16 @@
 }
 
 .ml-log-row-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   border-bottom: 1px solid color-mix(in oklab, var(--color-base-content) 10%, transparent);
 }
 
 .ml-log-row {
   display: grid;
+  flex: 1;
+  min-width: 0;
   gap: 6px;
   margin: 0 -10px;
   padding: 16px 10px;

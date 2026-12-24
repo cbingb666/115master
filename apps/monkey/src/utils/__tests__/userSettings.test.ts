@@ -25,6 +25,7 @@ const defaults = {
   showOfficialActressAvatar: false,
   showDriveActressAvatar: false,
   showPlayerMovieInfo: false,
+  autoMatchNewVideos: true,
   imageClickZoom: 3,
   searchHistoryLimit: 10,
   searchHistory: [],
@@ -463,6 +464,16 @@ it.each(['system', 'reduce', 'standard'] as const)('保存并恢复动画偏好 
 it.each([undefined, null, true, 'invalid', {}, []].map(motion => ({ motion })))('缺失或无效动画偏好 $motion 回退到跟随系统', ({ motion }) => {
   localStorage.setItem(storageKey, JSON.stringify({ motion }))
   expect(new UserSettings().value.motion).toBe('system')
+})
+
+it('保存并恢复自动匹配新视频偏好，非法值回退到开启', () => {
+  expect(new UserSettings().value.autoMatchNewVideos).toBe(true)
+  const settings = new UserSettings()
+  settings.value.autoMatchNewVideos = false
+  expect(new UserSettings().value.autoMatchNewVideos).toBe(false)
+  settings.destroy()
+  localStorage.setItem(storageKey, JSON.stringify({ autoMatchNewVideos: 'false' }))
+  expect(new UserSettings().value.autoMatchNewVideos).toBe(true)
 })
 
 describe('browsing and movie display preferences', () => {

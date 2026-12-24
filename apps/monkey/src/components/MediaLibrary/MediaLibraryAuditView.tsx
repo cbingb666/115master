@@ -24,9 +24,10 @@ type AuditFilterTab = AuditTab['value']
 
 const NUMERIC_ID_RE = /^\d+$/
 
-type AuditLocateTarget
-  = | { ok: true, parentId: string, fileId: string }
-    | { ok: false, reason: string }
+type AuditRowAction
+  = | { kind: 'detail', mediaKey: string }
+    | { kind: 'locate', parentId: string, fileId: string }
+    | { kind: 'none', reason: string }
 
 function countForTab(tab: AuditTab, counts: LibraryCounts): number {
   return tab.counts.reduce((sum, key) => sum + counts[key], 0)
@@ -42,16 +43,18 @@ function resolveNativeFileId(fileUid: string): string | undefined {
   }
 }
 
-function resolveAuditLocateTarget(row: AuditRow): AuditLocateTarget {
+function resolveAuditRowAction(row: AuditRow): AuditRowAction {
   if (row.presence === 'missing')
-    return { ok: false, reason: '文件已不存在，无法定位' }
+    return { kind: 'none', reason: '文件已不存在，无法定位' }
+  if (row.status === 'matched' && row.mediaKey)
+    return { kind: 'detail', mediaKey: row.mediaKey }
   const parentId = typeof row.parentNativeId === 'string' ? row.parentNativeId.trim() : ''
   if (!parentId || !NUMERIC_ID_RE.test(parentId))
-    return { ok: false, reason: '无法确认文件所在目录' }
+    return { kind: 'none', reason: '无法确认文件所在目录' }
   const fileId = resolveNativeFileId(row.fileUid)
   if (!fileId)
-    return { ok: false, reason: '无法识别文件位置' }
-  return { ok: true, parentId, fileId }
+    return { kind: 'none', reason: '无法识别文件位置' }
+  return { kind: 'locate', parentId, fileId }
 }
 
 function hasTextSelectionWithin(element: HTMLElement): boolean {
@@ -168,6 +171,7 @@ export const MediaLibraryAuditView = defineComponent({
     const loading = ref(false)
     const retrying = ref(false)
     const locating = ref(false)
+    const retryingRows = ref<string[]>([])
     let refreshSeq = 0
     let refreshRequested = false
     let refreshInFlight: Promise<void> | undefined
@@ -383,41 +387,68 @@ export const MediaLibraryAuditView = defineComponent({
       }
     }
 
-    async function activateRow(target: AuditLocateTarget) {
+    async function activateRow(action: AuditRowAction) {
       if (locating.value)
         return
-      if (!target.ok) {
-        toast.info(target.reason)
+      if (action.kind === 'none') {
+        toast.info(action.reason)
         return
       }
       locating.value = true
       mediaLibrary.closePanel()
       try {
-        await router.push({ path: `/drive/${target.parentId}`, query: { locate: target.fileId } })
+        if (action.kind === 'detail') {
+          await router.push({ name: 'library-film', params: { mediaKey: action.mediaKey } })
+        }
+        else {
+          await router.push({
+            path: `/drive/${action.parentId}`,
+            query: { locate: action.fileId, from: 'library', return: '/library' },
+          })
+        }
       }
       catch {
-        toast.error('无法打开文件所在目录，请重试')
+        toast.error(action.kind === 'detail' ? '无法打开影片详情，请重试' : '无法打开文件所在目录，请重试')
       }
       finally {
         locating.value = false
       }
     }
 
-    function handleRowClick(target: AuditLocateTarget, event: MouseEvent) {
+    async function handleRetryRow(row: AuditRow, event: MouseEvent) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (retryingRows.value.includes(row.fileUid))
+        return
+      retryingRows.value = [...retryingRows.value, row.fileUid]
+      try {
+        await mediaLibrary.retryItems([row.fileUid])
+        toast.info('已重新加入匹配队列')
+        await refresh()
+      }
+      catch {
+        toast.error('重试失败，请稍后再试')
+      }
+      finally {
+        retryingRows.value = retryingRows.value.filter(uid => uid !== row.fileUid)
+      }
+    }
+
+    function handleRowClick(action: AuditRowAction, event: MouseEvent) {
       if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
         return
       if (event.currentTarget instanceof HTMLElement && hasTextSelectionWithin(event.currentTarget))
         return
-      void activateRow(target)
+      void activateRow(action)
     }
 
-    function handleRowKeydown(target: AuditLocateTarget, event: KeyboardEvent) {
+    function handleRowKeydown(action: AuditRowAction, event: KeyboardEvent) {
       if (event.target !== event.currentTarget || event.repeat)
         return
       if (event.key !== 'Enter' && event.key !== ' ')
         return
       event.preventDefault()
-      void activateRow(target)
+      void activateRow(action)
     }
 
     return () => (
@@ -428,8 +459,8 @@ export const MediaLibraryAuditView = defineComponent({
           size="sm"
           shape="pill"
           type="text"
-          placeholder="搜索文件名或片名"
-          aria-label="搜索文件名或片名"
+          placeholder="搜索文件名、片名或来源"
+          aria-label="搜索匹配记录"
           value={searchInput.value}
           onInput={(event: Event) => handleSearchInput((event.target as HTMLInputElement).value)}
           onCompositionstart={handleSearchCompositionStart}
@@ -505,8 +536,9 @@ export const MediaLibraryAuditView = defineComponent({
                 <div role="list" aria-label="匹配记录列表">
                   {result.value.rows.map((row) => {
                     const right = formatRightStatus(row)
-                    const target = resolveAuditLocateTarget(row)
+                    const action = resolveAuditRowAction(row)
                     const rowId = resolveNativeFileId(row.fileUid) ?? row.fileUid
+                    const canRetry = row.status === 'failed' && row.presence !== 'missing'
                     return (
                       <div key={row.fileUid} role="listitem" class="ml-log-row-item">
                         <div
@@ -514,11 +546,14 @@ export const MediaLibraryAuditView = defineComponent({
                           tabindex={0}
                           class="ml-log-row"
                           data-ml-audit-row={rowId}
-                          data-ml-audit-locatable={target.ok ? 'true' : 'false'}
-                          aria-disabled={target.ok ? undefined : 'true'}
-                          title={target.ok ? undefined : target.reason}
-                          onClick={(event: MouseEvent) => handleRowClick(target, event)}
-                          onKeydown={(event: KeyboardEvent) => handleRowKeydown(target, event)}
+                          data-ml-audit-action={action.kind}
+                          data-ml-audit-locatable={action.kind === 'none' ? 'false' : 'true'}
+                          aria-disabled={action.kind === 'none' ? 'true' : undefined}
+                          title={action.kind === 'none'
+                            ? action.reason
+                            : action.kind === 'detail' ? '打开影片详情' : '定位文件'}
+                          onClick={(event: MouseEvent) => handleRowClick(action, event)}
+                          onKeydown={(event: KeyboardEvent) => handleRowKeydown(action, event)}
                         >
                           <div class="ui-text-muted text-[13px] select-text">{row.fileName}</div>
                           <div class="flex items-center gap-1.5 text-sm">
@@ -529,12 +564,25 @@ export const MediaLibraryAuditView = defineComponent({
                             <span class="ui-text-muted truncate">{formatLeftMeta(row)}</span>
                             <span class={['shrink-0', right.tone]}>{right.label}</span>
                           </div>
-                          {!target.ok && (
+                          {action.kind === 'none' && (
                             <div class="ui-text-muted text-xs" data-ml-audit-locate-hint="">
-                              {target.reason}
+                              {action.reason}
                             </div>
                           )}
                         </div>
+                        {canRetry && (
+                          <Button
+                            size="xs"
+                            variant="soft"
+                            color="primary"
+                            class="shrink-0"
+                            data-ml-retry-row={rowId}
+                            disabled={retryingRows.value.includes(row.fileUid)}
+                            onClick={(event: MouseEvent) => void handleRetryRow(row, event)}
+                          >
+                            重试
+                          </Button>
+                        )}
                       </div>
                     )
                   })}
