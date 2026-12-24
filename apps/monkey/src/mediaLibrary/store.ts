@@ -136,6 +136,7 @@ function createEmptySnapshot(uid = ''): HostMediaLibrarySnapshot {
       pending: 0,
       processed: 0,
       pendingRetry: 0,
+      retrying: 0,
     },
     hasPendingWork: false,
     activeSources: [],

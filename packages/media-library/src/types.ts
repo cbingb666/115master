@@ -255,6 +255,8 @@ export interface LibraryCounts {
   processed: number
   /** 动态重排或侧车触发的待重刮文件数 */
   pendingRetry: number
+  /** 已排程自动重试（退避失败或全源冷却）的在库文件数，不含 pendingRetry */
+  retrying: number
 }
 
 export interface LibraryErrorInfo {

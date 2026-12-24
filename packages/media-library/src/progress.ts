@@ -1,14 +1,15 @@
 import type { MediaLibrarySnapshot } from './types.ts'
 
-export type MediaLibraryDisplayState = 'unopened' | 'error' | 'paused' | 'building' | 'ready'
+export type MediaLibraryDisplayState = 'unopened' | 'error' | 'paused' | 'building' | 'retrying' | 'ready'
 
 /**
- * 五态优先级推导影库展示状态：
+ * 六态优先级推导影库展示状态：
  * 1. 未开启 -> unopened
  * 2. 需处理（影响整体且自动恢复失败，可盖过暂停） -> error
  * 3. 已暂停（前台加载封面不改此状态） -> paused
- * 4. 构建中（同步中或仍有待处理/待重试项） -> building
- * 5. 已就绪 -> ready
+ * 4. 构建中（同步中或仍有待处理/待重刮项） -> building
+ * 5. 等待自动重试（首轮与普通待处理已收尾，仅剩退避/冷却中的失败项） -> retrying
+ * 6. 已就绪（无任何后台重试） -> ready
  */
 export function deriveMediaLibraryDisplayState(snapshot: MediaLibrarySnapshot): MediaLibraryDisplayState {
   if (!snapshot.enabled)
@@ -24,6 +25,8 @@ export function deriveMediaLibraryDisplayState(snapshot: MediaLibrarySnapshot): 
   ) {
     return 'building'
   }
+  if (snapshot.counts.retrying > 0)
+    return 'retrying'
   return 'ready'
 }
 

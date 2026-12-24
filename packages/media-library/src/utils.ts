@@ -259,6 +259,46 @@ export function isContentReplaced(prev: BindingFileSnapshot, next: BindingFileSn
   return prev.modifiedAtMs !== next.modifiedAtMs
 }
 
+/** 自动重试次数是否仍在允许范围内（含达到上限的「最后一次已排程重试」） */
+export function canScheduleAutoRetry(retryCount: number, maxAutoRetries: number): boolean {
+  return retryCount <= maxAutoRetries
+}
+
+/** 失败且在库的绑定是否仍有一次已排程的自动重试（退避失败或全源冷却） */
+export function isAutoRetryScheduled(
+  binding: Pick<MediaBinding, 'presence' | 'status' | 'pendingRetry' | 'retryCount' | 'retryNotBeforeMs'>,
+  maxAutoRetries: number,
+): boolean {
+  return binding.presence === 'present'
+    && binding.status === 'failed'
+    && !binding.pendingRetry
+    && binding.retryNotBeforeMs !== undefined
+    && canScheduleAutoRetry(binding.retryCount, maxAutoRetries)
+}
+
+/** 统计口径不依赖引擎 maxAutoRetries 配置：失败且在库、非 pendingRetry、已写入 retryNotBeforeMs 的项 */
+function countsAsRetrying(binding: MediaBinding): boolean {
+  return binding.presence === 'present'
+    && binding.status === 'failed'
+    && !binding.pendingRetry
+    && binding.retryNotBeforeMs !== undefined
+}
+
+export function normalizeLibraryCounts(counts?: Partial<LibraryCounts> | null): LibraryCounts {
+  return {
+    totalFiles: counts?.totalFiles ?? 0,
+    presentFiles: counts?.presentFiles ?? 0,
+    missingFiles: counts?.missingFiles ?? 0,
+    matched: counts?.matched ?? 0,
+    unmatched: counts?.unmatched ?? 0,
+    failed: counts?.failed ?? 0,
+    pending: counts?.pending ?? 0,
+    processed: counts?.processed ?? 0,
+    pendingRetry: counts?.pendingRetry ?? 0,
+    retrying: counts?.retrying ?? 0,
+  }
+}
+
 export function adjustBindingCounts(counts: LibraryCounts, binding: MediaBinding, delta: 1 | -1): void {
   counts.totalFiles += delta
   if (binding.presence === 'missing') {
@@ -271,20 +311,12 @@ export function adjustBindingCounts(counts: LibraryCounts, binding: MediaBinding
     counts.processed += delta
   if (binding.pendingRetry)
     counts.pendingRetry += delta
+  if (countsAsRetrying(binding))
+    counts.retrying += delta
 }
 
 export function computeCountsFromBindings(bindings: Iterable<MediaBinding>, sourceId?: string): LibraryCounts {
-  const counts: LibraryCounts = {
-    totalFiles: 0,
-    presentFiles: 0,
-    missingFiles: 0,
-    matched: 0,
-    unmatched: 0,
-    failed: 0,
-    pending: 0,
-    processed: 0,
-    pendingRetry: 0,
-  }
+  const counts: LibraryCounts = normalizeLibraryCounts()
   for (const binding of bindings) {
     if (sourceId === undefined || binding.sourceId === sourceId)
       adjustBindingCounts(counts, binding, 1)

@@ -5,8 +5,8 @@ import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 
 /**
- * 侧栏固定五态「影库」管理行（位于网盘容量卡上方，桌面侧栏与移动抽屉共用）：
- * 五态严格优先级：未开启 → 需处理 → 已暂停 → 构建中（扫描中 → 整数百分比）→ 已就绪（右侧留空仅保留尾箭头）
+ * 侧栏固定六态「影库」管理行（位于网盘容量卡上方，桌面侧栏与移动抽屉共用）：
+ * 六态严格优先级：未开启 → 需处理 → 已暂停 → 构建中（扫描中 → 整数百分比）→ 等待自动重试 → 已就绪（右侧留空仅保留尾箭头）
  */
 export const MediaLibrarySiderRow = defineComponent({
   name: 'MediaLibrarySiderRow',
@@ -32,6 +32,11 @@ export const MediaLibrarySiderRow = defineComponent({
         const pct = mediaLibrary.percent
         const label = pct !== undefined ? `${pct}%` : '扫描中'
         return { text: label, spoken: label, tone: 'primary' as const, icon: undefined }
+      }
+      if (state === 'retrying') {
+        const retrying = mediaLibrary.snapshot.counts.retrying
+        const label = `${retrying} 项重试`
+        return { text: label, spoken: `${retrying} 项等待自动重试`, tone: 'primary' as const, icon: I.RESTART }
       }
       return { text: '', spoken: '已就绪', tone: 'muted' as const, icon: undefined }
     })

@@ -787,6 +787,7 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
         pending: 0,
         processed: 0,
         pendingRetry: 0,
+        retrying: 0,
       }
       let resolveFirst!: (counts: LibraryCounts) => void
       let countCalls = 0
@@ -947,6 +948,53 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
       remote.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'state-changed', syncing: false })
       await vi.waitFor(() => expect(store.snapshot.syncing).toBe(false))
       expect(store.displayState).toBe('ready')
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('aggregates retrying counts from another tab broadcast and converges back to ready', async () => {
+    const { FakeBroadcastChannel } = installFakeBroadcastChannel()
+    try {
+      const { useMediaLibraryStore } = await import('../store')
+      const store = useMediaLibraryStore()
+      await store.whenReady()
+      await store.enable()
+      await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+      expect(store.displayState).toBe('ready')
+
+      const libraryStore = testCtx.libraryStores.get('115master_media_library_1001')!
+      const sourceId = '115:1001' as SourceId
+      const bindings = await libraryStore.listBindingsBySource(sourceId)
+      expect(bindings).toHaveLength(2)
+      const original = bindings[0]!
+      const retryingBinding = {
+        ...original,
+        status: 'failed' as const,
+        mediaKey: undefined,
+        matchedSource: undefined,
+        failureReason: '网络超时',
+        retryCount: 1,
+        retryNotBeforeMs: Date.now() + 60_000,
+        updatedAtMs: Date.now(),
+      }
+      await libraryStore.upsertBindings([retryingBinding])
+
+      const remote = new FakeBroadcastChannel('115master-media-library-1001')
+      remote.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'record-updated', fileUid: original.fileUid })
+      await vi.waitFor(() => expect(store.snapshot.counts.retrying).toBe(1))
+      expect(store.snapshot.counts.failed).toBe(1)
+      expect(store.displayState).toBe('retrying')
+
+      // 远端重试成功：广播后只读标签页收敛回完全就绪
+      await libraryStore.upsertBindings([original])
+      remote.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'record-updated', fileUid: original.fileUid })
+      await vi.waitFor(() => expect(store.snapshot.counts.retrying).toBe(0))
+      await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+      expect(store.displayState).toBe('ready')
+
+      await store.disable()
     }
     finally {
       vi.unstubAllGlobals()

@@ -114,6 +114,8 @@ export const MediaLibraryPanel = defineComponent({
           return
         if (state === 'ready')
           liveMessage.value = '影库已就绪'
+        else if (state === 'retrying')
+          liveMessage.value = `${mediaLibrary.snapshot.counts.retrying} 项等待自动重试`
         else if (state === 'paused')
           liveMessage.value = '影库后台已暂停'
         else if (state === 'error')
@@ -411,7 +413,11 @@ export const MediaLibraryPanel = defineComponent({
       const processed = snap.counts.processed
       const discoveredVideos = snap.scanProgress?.discoveredVideos ?? 0
       const totalHintVideos = snap.scanProgress?.totalHintVideos
-      const showProgress = !isScanning && state !== 'ready' && snap.totalKnown && total > 0 && pct !== undefined
+      const failed = snap.counts.failed
+      const retrying = snap.counts.retrying
+      const updatedRelative = formatUpdatedRelative(snap.lastSyncAt)
+      const countSummary = `${updatedRelative} · 共 ${formatCount(snap.counts.presentFiles)} 个视频 · 已处理 ${formatCount(processed)} 个${failed > 0 ? ` · 失败 ${formatCount(failed)} 个` : ''}`
+      const showProgress = !isScanning && state !== 'ready' && state !== 'retrying' && snap.totalKnown && total > 0 && pct !== undefined
       const isEmptyReady = state === 'ready' && snap.counts.presentFiles === 0
       const isFolderError = state === 'error' && snap.error?.kind === 'folder_unavailable'
       const scanCountText = discoveredVideos > 0
@@ -445,6 +451,14 @@ export const MediaLibraryPanel = defineComponent({
             iconClass: 'ml-state-icon',
             title: '正在匹配海报与简介',
             description: `已找到 ${formatCount(snap.counts.presentFiles)} 个视频。可以边看边等。`,
+          }
+        }
+        if (state === 'retrying') {
+          return {
+            icon: I.RESTART,
+            iconClass: 'ml-state-icon',
+            title: `${formatCount(retrying)} 项等待自动重试`,
+            description: '其余影片已可查看；到期后会自动重试，匹配记录会继续更新。',
           }
         }
         if (state === 'paused') {
@@ -582,9 +596,15 @@ export const MediaLibraryPanel = defineComponent({
               </Button>
             )}
 
+            {state === 'retrying' && (
+              <p class="ui-text-muted mt-2.5 text-xs" data-ml-retrying-summary="">
+                {`${countSummary} · ${formatCount(retrying)} 项等待自动重试`}
+              </p>
+            )}
+
             {state === 'ready' && !isEmptyReady && (
               <p class="ui-text-muted mt-2.5 text-xs" data-ml-ready-summary="">
-                {`${formatUpdatedRelative(snap.lastSyncAt)} · 已处理 ${formatCount(total)} 个视频`}
+                {countSummary}
               </p>
             )}
           </div>

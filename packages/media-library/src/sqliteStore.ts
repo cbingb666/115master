@@ -66,6 +66,7 @@ interface SqliteCountsRow {
   failed: number | bigint | null
   pending: number | bigint | null
   pending_retry: number | bigint | null
+  retrying: number | bigint | null
 }
 
 interface SqliteAuditJoinedRow {
@@ -191,6 +192,7 @@ function mapCountsRow(row: SqliteCountsRow | undefined): LibraryCounts {
     pending: Number(row?.pending ?? 0),
     processed: matched + unmatched + failed,
     pendingRetry: Number(row?.pending_retry ?? 0),
+    retrying: Number(row?.retrying ?? 0),
   }
 }
 
@@ -314,7 +316,8 @@ export class SqliteMediaLibraryStore implements MediaLibraryStore {
         SUM(CASE WHEN presence = 'present' AND status = 'unmatched' THEN 1 ELSE 0 END) AS unmatched,
         SUM(CASE WHEN presence = 'present' AND status = 'failed' THEN 1 ELSE 0 END) AS failed,
         SUM(CASE WHEN presence = 'present' AND status = 'pending' THEN 1 ELSE 0 END) AS pending,
-        SUM(CASE WHEN presence = 'present' AND pending_retry = 1 THEN 1 ELSE 0 END) AS pending_retry
+        SUM(CASE WHEN presence = 'present' AND pending_retry = 1 THEN 1 ELSE 0 END) AS pending_retry,
+        SUM(CASE WHEN presence = 'present' AND status = 'failed' AND pending_retry = 0 AND retry_not_before_ms IS NOT NULL THEN 1 ELSE 0 END) AS retrying
       FROM bindings
     `
     this.stmtCountsAll = this.db.prepare(countsSelect)

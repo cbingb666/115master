@@ -80,9 +80,11 @@ export type {
 export {
   buildMediaBindingFromEntry,
   buildMediaVersionGroup,
+  canScheduleAutoRetry,
   computeCountsFromBindings,
   extractEdition,
   extractPartIndex,
+  isAutoRetryScheduled,
   isBareEpisodeFilename,
   isContentReplaced,
   isSameCoreIdentity,

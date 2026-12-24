@@ -23,6 +23,7 @@ import {
   cloneRecord,
   collectReferencedMediaKeys,
   computeCountsFromBindings,
+  normalizeLibraryCounts,
 } from './utils.ts'
 
 export interface IdbKeyRangeFactory {
@@ -41,7 +42,7 @@ export interface IdbMediaLibraryStoreOptions {
   keyRange?: IdbKeyRangeFactory
 }
 
-const DB_VERSION = 4
+const DB_VERSION = 5
 const DEFAULT_DB_PREFIX = '115master_media_library'
 
 export const IDB_STORE_BINDINGS = 'bindings'
@@ -94,6 +95,27 @@ function emptySummary(): BindingSummary {
   return { key: SUMMARY_KEY, counts: computeCountsFromBindings([]), bySource: new Map() }
 }
 
+/** 兼容旧版本 summary 缺省新计数（如 retrying）时的读写与增量结算 */
+function normalizeSummary(raw: BindingSummary | undefined): BindingSummary {
+  if (!raw)
+    return emptySummary()
+  const bySource = new Map<SourceId, { counts: LibraryCounts, unindexedRecent: number }>()
+  const rawBySource = raw.bySource
+  if (rawBySource instanceof Map) {
+    for (const [sourceId, entry] of rawBySource) {
+      bySource.set(sourceId, {
+        counts: normalizeLibraryCounts(entry?.counts),
+        unindexedRecent: entry?.unindexedRecent ?? 0,
+      })
+    }
+  }
+  return {
+    key: SUMMARY_KEY,
+    counts: normalizeLibraryCounts(raw.counts),
+    bySource,
+  }
+}
+
 function adjustSummary(summary: BindingSummary, binding: MediaBinding, delta: 1 | -1) {
   let source = summary.bySource.get(binding.sourceId)
   if (!source) {
@@ -122,7 +144,7 @@ function writeBindings(tx: IDBTransaction, changes: readonly (MediaBinding | Fil
   const summary = summaryRequest(tx)
   let current: BindingSummary
   summary.onsuccess = () => {
-    current = summary.result ?? emptySummary()
+    current = normalizeSummary(summary.result)
   }
   let remaining = changes.length
   try {
@@ -924,7 +946,7 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
   private async readCounts(tx: IDBTransaction, sourceId?: SourceId): Promise<LibraryCounts> {
     const summary = await requestToPromise(summaryRequest(tx), 'Failed to read binding counts from IndexedDB.')
     const counts = sourceId === undefined ? summary?.counts : summary?.bySource.get(sourceId)?.counts
-    return counts ?? computeCountsFromBindings([])
+    return normalizeLibraryCounts(counts)
   }
 
   private async fetchRecordsByKeys(
@@ -1190,7 +1212,7 @@ export class IdbMediaLibraryStore implements MediaLibraryStore {
           createNewIndexes()
           return
         }
-        /** v4 按主键分批回填，沿用 v2 的 pendingRetry 修复，不把整库同时放入 JS 堆。 */
+        /** v5 按主键分批回填并重建含 retrying 的 summary，沿用 v2 的 pendingRetry 修复，不把整库同时放入 JS 堆。 */
         const summary = emptySummary()
         const batchSize = 2000
         const load = (range?: IDBKeyRange) => {
