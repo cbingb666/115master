@@ -31,6 +31,7 @@ export function createMockRecent(world: MockWorld) {
         size: 15745836,
         video: { width: 1920, height: 1080, duration: 34 },
       })
+      node.historyOnly = true
       node.labels = [String(i % 2 + 1)]
       node.starred = i % 3 === 0
       node.score = i === 0 ? 5 : i === 1 ? 4 : i % 6 === 0 ? 3 : 0
@@ -41,7 +42,7 @@ export function createMockRecent(world: MockWorld) {
         date.setHours(22, 45 - i, 0, 0)
       }
       stamps.set(pickcode, Math.floor(date.getTime() / 1000) - (i < 5 ? i : 0))
-      world.history.set(pickcode, i === 1 ? 34 : i === 2 ? 0 : i === 4 ? 31 : 8 + i % 18)
+      world.history.set(pickcode, i === 1 ? 34 : i === 2 ? 0 : i === 16 ? 1 : i === 4 ? 31 : 8 + i % 18)
     }
   }
 

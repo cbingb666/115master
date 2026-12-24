@@ -7,6 +7,7 @@ import type {
   MediaLibraryDisplayState,
   MediaLibraryEngine,
   MediaLibrarySnapshot,
+  MediaVersionGroup,
   RecentMatchedItem,
 } from '@115master/media-library'
 import type { IdbMediaLibraryStore } from '@115master/media-library/idb'
@@ -1093,6 +1094,41 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     }
   }
 
+  async function listVersionGroups(options?: { includeMissing?: boolean }): Promise<MediaVersionGroup[]> {
+    if (!runtime || !snapshot.value.enabled)
+      return []
+    return runtime.libraryEngine.listVersionGroups({
+      sourceId: runtime.sourceId,
+      ...(options?.includeMissing ? { includeMissing: true } : {}),
+    })
+  }
+
+  async function getIndexedEntries(fileUids: readonly FileUid[]): Promise<IndexedEntry[]> {
+    if (!runtime || !fileUids.length)
+      return []
+    return runtime.fileIndexStore.getEntries(fileUids)
+  }
+
+  async function getFolderFileLabels(cid: string, signal?: AbortSignal) {
+    if (!runtime || !cid)
+      return []
+    return runtime.driveSource.getFolderFileLabels(cid, signal ?? new AbortController().signal)
+  }
+
+  function invalidateFolderLabels(cid?: string) {
+    runtime?.driveSource.invalidateFolderLabels(cid)
+  }
+
+  async function getFolderInfo(cid: string, signal?: AbortSignal) {
+    if (!cid || cid === '0')
+      return { cid: '0', name: '全部文件', parentId: '0', ancestorIds: [], parentNames: [], available: true }
+    const activeSignal = signal ?? new AbortController().signal
+    if (runtime)
+      return runtime.driveSource.getFolderInfo(cid, activeSignal)
+    const fallbackUid = gallerySettings.permission.uid || 'guest'
+    return createDrive115FileSource(drive115, fallbackUid).getFolderInfo(cid, activeSignal)
+  }
+
   async function getLocalRecordForFile(fid: string | number) {
     const normalized = String(fid ?? '').trim()
     if (!runtime || !snapshot.value.enabled || !normalized)
@@ -1195,6 +1231,11 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     retryAllFailed,
     clearLibraryData,
     notifyOfflineCompleted,
+    listVersionGroups,
+    getIndexedEntries,
+    getFolderFileLabels,
+    invalidateFolderLabels,
+    getFolderInfo,
     getLocalRecordForFile,
     requestForeground,
     queryAudit,

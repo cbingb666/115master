@@ -1,11 +1,13 @@
 import type { Share } from '@115master/drive115'
 import type { InjectionKey, ShallowRef } from 'vue'
 import { getActivePinia } from 'pinia'
-import { defineComponent, inject, provide, shallowRef, watchEffect } from 'vue'
-import { RouterView } from 'vue-router'
+import { computed, defineComponent, inject, onBeforeUnmount, provide, shallowRef, watchEffect } from 'vue'
+import { RouterView, useRoute } from 'vue-router'
 import { Layout, Sider, SiderContent } from '@/components'
 import { MediaLibraryPanel } from '@/components/MediaLibrary'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+import { libraryUi } from '@/pages/library/state'
+import '@/pages/library/library.css'
 
 interface SiderFileActions {
   move: (cid: string, items: Share.Entity.FilesItem[]) => void
@@ -34,14 +36,31 @@ export default defineComponent({
   name: 'DriveLayout',
   setup(_, { slots }) {
     const actions = shallowRef<SiderFileActions>()
+    const route = useRoute()
     const mediaLibrary = getActivePinia() ? useMediaLibraryStore() : undefined
     provide(fileActions, actions)
+    const immersive = computed(() => (
+      (route?.name === 'library' || route?.name === 'library-film') && libraryUi.immersive
+    ))
+    watchEffect(() => {
+      if (typeof document === 'undefined')
+        return
+      if (immersive.value)
+        document.documentElement.dataset.appImmersive = '1'
+      else
+        delete document.documentElement.dataset.appImmersive
+    })
+    onBeforeUnmount(() => {
+      if (typeof document !== 'undefined')
+        delete document.documentElement.dataset.appImmersive
+    })
 
     return () => (
       <div
         class={[
           'flex h-full flex-col [--main-content-gutter:calc(var(--spacing)*4)] [--ui-header-gutter:calc(var(--spacing)*2)] [--ui-header-offset:0px]',
           mediaLibrary?.panelOpen && 'app-media-library-open',
+          immersive.value && 'app-library-immersive',
         ]}
       >
         <Layout>

@@ -37,6 +37,15 @@ export interface RouteNamedMap {
       cid: string
     }
   >
+  /** 影库首页 */
+  'library': RouteRecordInfo<'library', '/library', Record<never, never>, Record<never, never>>
+  /** 影片详情 */
+  'library-film': RouteRecordInfo<
+    'library-film',
+    '/library/film/:mediaKey',
+    { mediaKey: string },
+    { mediaKey: string }
+  >
   /** 播放页 */
   'video': RouteRecordInfo<
     'video',

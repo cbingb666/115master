@@ -19,6 +19,12 @@ export const MENU_CONFIG: MenuItem[] = [
     },
   },
   {
+    id: 'library',
+    icon: I.MEDIA_LIBRARY,
+    name: '影库',
+    to: '/library',
+  },
+  {
     id: 'star',
     icon: I.BOOKMARK,
     name: '收藏',

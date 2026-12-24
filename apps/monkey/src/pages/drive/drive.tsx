@@ -445,6 +445,21 @@ const Drive = defineComponent({
       if (index >= 0 && !request.signal.aborted)
         listRef.value?.scrollToItem(index)
     }, { immediate: true, flush: 'post' })
+    const libraryReturn = computed(() => {
+      if (store.route.query.from !== 'library' || !locatedId.value)
+        return undefined
+      const item = items.value.find(entry => entry.fc === 1 && entry.fid === locatedId.value)
+      const target = typeof store.route.query.return === 'string'
+        && (store.route.query.return === '/library' || store.route.query.return.startsWith('/library/'))
+        ? store.route.query.return
+        : '/library'
+      return { name: item?.n, target }
+    })
+    function backToLibrary() {
+      const target = libraryReturn.value?.target
+      if (target)
+        void router.push(target)
+    }
     const headerHeight = useFixedHeaderHeight(headerRef, () => store.active)
     useRestoreDriveScroll({
       entry: () => props.entry,
@@ -1620,6 +1635,24 @@ const Drive = defineComponent({
               onFiles={dropFiles}
             >
               <div ref={headerRef} class="drive-page__header" data-mobile-gallery={mobileGallery.value || undefined}>
+                {libraryReturn.value && (
+                  <div class="drive-library-return" data-app-drive-library-return="">
+                    <span class="drive-library-return__text">
+                      <Icon name={I.MEDIA_LIBRARY} size="sm" aria-hidden="true" />
+                      已从影库定位
+                      {libraryReturn.value.name ? `：${libraryReturn.value.name}` : ''}
+                    </span>
+                    <button
+                      type="button"
+                      class="drive-library-return__btn"
+                      data-action="back-to-library"
+                      onClick={backToLibrary}
+                    >
+                      <Icon name={I.BACK_DIR_ARROW} size="sm" aria-hidden="true" />
+                      返回影库
+                    </button>
+                  </div>
+                )}
                 {renderHeader(store.active && active)}
               </div>
               <div

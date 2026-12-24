@@ -1,0 +1,83 @@
+import type { PropType } from 'vue'
+import type { LibraryFilm } from '../model'
+import { defineComponent, ref } from 'vue'
+import { I, Icon } from '@/icons'
+import { FilmLandscapeCard, FilmPosterCard } from './FilmCard'
+
+export default defineComponent({
+  name: 'LibraryRail',
+  props: {
+    railId: { type: String, required: true },
+    title: { type: String, required: true },
+    subtitle: { type: String, default: '' },
+    films: { type: Array as PropType<LibraryFilm[]>, required: true },
+    kind: { type: String as PropType<'poster' | 'landscape'>, default: 'poster' },
+    onOpen: { type: Function as PropType<(film: LibraryFilm) => void>, required: true },
+    onPlay: { type: Function as PropType<(film: LibraryFilm) => void>, default: undefined },
+  },
+  setup(props) {
+    const track = ref<HTMLElement | null>(null)
+
+    function scroll(direction: -1 | 1) {
+      track.value?.scrollBy({ left: direction * Math.min(620, Math.max(260, track.value.clientWidth * 0.72)), behavior: 'smooth' })
+    }
+
+    return () => {
+      if (!props.films.length)
+        return null
+      return (
+        <section class="lib-rail-sec" data-rail-sec={props.railId}>
+          <div class="lib-sec-head">
+            <h2>{props.title}</h2>
+            <span class="lib-sec-cnt">
+              {props.films.length}
+              {' '}
+              部
+            </span>
+            {props.subtitle && <span class="lib-sec-sub">{props.subtitle}</span>}
+            <div class="lib-rail-nav">
+              <button
+                type="button"
+                data-action="rail-scroll"
+                data-rail={props.railId}
+                data-dir="-1"
+                aria-label={`${props.title}向左滚动`}
+                onClick={() => scroll(-1)}
+              >
+                <Icon name={I.CHEVRON_LEFT} size="xs" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                data-action="rail-scroll"
+                data-rail={props.railId}
+                data-dir="1"
+                aria-label={`${props.title}向右滚动`}
+                onClick={() => scroll(1)}
+              >
+                <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          <div class={['lib-rail', props.kind === 'landscape' && 'lib-rail--landscape']} id={`rail-${props.railId}`} data-rail-id={props.railId} ref={track}>
+            {props.films.map(film => props.kind === 'landscape'
+              ? (
+                  <FilmLandscapeCard
+                    key={film.mediaKey}
+                    film={film}
+                    onPlay={props.onPlay ?? props.onOpen}
+                    onOpen={props.onOpen}
+                  />
+                )
+              : (
+                  <FilmPosterCard
+                    key={film.mediaKey}
+                    film={film}
+                    onOpen={props.onOpen}
+                  />
+                ))}
+          </div>
+        </section>
+      )
+    }
+  },
+})

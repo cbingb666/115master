@@ -1,9 +1,33 @@
 import type { SlotsType } from 'vue'
 import type { MenuItem } from './Menu.types'
-import { defineComponent } from 'vue'
+import { getActivePinia } from 'pinia'
+import { computed, defineComponent } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { Icon } from '@/icons'
+import { useMediaLibraryStore } from '@/mediaLibrary'
 import { MENU_CONFIG } from './config'
+
+function scanPercentLabel(snapshot: {
+  enabled: boolean
+  syncing: boolean
+  indexPhase?: string
+  progressTotal?: number
+  counts: { presentFiles: number, processed: number }
+}, percent?: number): string | undefined {
+  if (!snapshot.enabled)
+    return undefined
+  const scanning = snapshot.syncing
+    || snapshot.indexPhase === 'scanning_full'
+    || snapshot.indexPhase === 'syncing_incremental'
+  if (!scanning)
+    return undefined
+  if (percent !== undefined)
+    return `${percent}%`
+  const total = snapshot.progressTotal ?? snapshot.counts.presentFiles
+  if (total <= 0)
+    return '扫描中'
+  return `${Math.max(0, Math.min(99, Math.floor((snapshot.counts.processed / total) * 100)))}%`
+}
 
 const Menu = defineComponent({
   name: 'Menu',
@@ -18,6 +42,21 @@ const Menu = defineComponent({
   }>,
   setup: (props) => {
     const route = useRoute()
+    const mediaLibrary = getActivePinia() ? useMediaLibraryStore() : undefined
+
+    const libraryBadge = computed(() => {
+      const store = mediaLibrary
+      if (!store)
+        return ''
+      const snapshot = store.snapshot
+      if (!snapshot.enabled)
+        return ''
+      const scanning = scanPercentLabel(snapshot, store.percent)
+      if (scanning)
+        return scanning
+      const pending = snapshot.counts.unmatched + snapshot.counts.failed
+      return pending > 0 ? String(pending) : ''
+    })
 
     function isActive(menu: MenuItem) {
       if (menu.id === 'files' && props.personalLocationActive)
@@ -75,6 +114,14 @@ const Menu = defineComponent({
                     aria-hidden="true"
                   />
                   {menu.name}
+                  {menu.id === 'library' && libraryBadge.value && (
+                    <span
+                      class="bg-base-content/10 ui-text-muted ml-auto rounded-full px-1.5 py-0.5 text-xs leading-none tabular-nums"
+                      data-app-menu-library-badge=""
+                    >
+                      {libraryBadge.value}
+                    </span>
+                  )}
                 </RouterLink>
               </li>
             )

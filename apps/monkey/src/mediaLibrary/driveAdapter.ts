@@ -313,9 +313,16 @@ async function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
   })
 }
 
+export interface DriveFolderFileLabels {
+  fid: string
+  labels: Array<{ id: string, name: string, color: string }>
+}
+
 export interface Drive115FileSource extends FileSourcePort {
   listSubfolders: (cid: string, signal: AbortSignal) => Promise<DriveDirectoryEntry[]>
   getFolderInfo: (cid: string, signal: AbortSignal) => Promise<DriveFolderInfo | undefined>
+  getFolderFileLabels: (cid: string, signal: AbortSignal) => Promise<DriveFolderFileLabels[]>
+  invalidateFolderLabels: (cid?: string) => void
   validateAndDedupeFolders: (scope: LibraryScope, signal: AbortSignal) => Promise<string[]>
   clearCaches: () => void
 }
@@ -354,6 +361,7 @@ export function createDrive115FileSource(
     subscribers: Set<AbortSignal>
     promise: Promise<readonly string[]>
   }>()
+  const fileLabelCache = new Map<string, DriveFolderFileLabels[]>()
 
   let lastPageRequestAt = 0
   let currentPageIntervalMs = basePageIntervalMs
@@ -811,6 +819,47 @@ export function createDrive115FileSource(
     })
   }
 
+  async function getFolderFileLabels(cid: string, signal: AbortSignal): Promise<DriveFolderFileLabels[]> {
+    signal.throwIfAborted()
+    if (!cid)
+      return []
+    const cached = fileLabelCache.get(cid)
+    if (cached)
+      return cached
+    await pacePageRequest(signal)
+    signal.throwIfAborted()
+    const response = await drive.file.getFiles({
+      aid: 1,
+      cid,
+      offset: 0,
+      limit: DRIVE115_PAGE_LIMIT,
+      show_dir: 0,
+      cur: 1,
+      fc_mix: 1,
+      o: 'file_name',
+      asc: 1,
+      custom_order: 1,
+    }, signal)
+    assertDriveResponseOk(response, '无法加载目录标签')
+    const labels = (response.data ?? []).flatMap((item): DriveFolderFileLabels[] => {
+      if (item.fc !== 1)
+        return []
+      const fid = item.fid !== undefined ? String(item.fid) : ''
+      if (!fid)
+        return []
+      const fl = Array.isArray(item.fl)
+        ? item.fl.map(tag => ({
+            id: String(tag.id ?? ''),
+            name: String(tag.name ?? ''),
+            color: String(tag.color ?? ''),
+          })).filter(tag => tag.id && tag.name)
+        : []
+      return [{ fid, labels: fl }]
+    })
+    fileLabelCache.set(cid, labels)
+    return labels
+  }
+
   async function validateAndDedupeFolders(scope: LibraryScope, signal: AbortSignal): Promise<string[]> {
     const normalized = normalizeLibraryScope(scope)
     const folderIds = normalized.folders.map(item => item.cid)
@@ -876,8 +925,16 @@ export function createDrive115FileSource(
     getAncestorNames,
     listSubfolders,
     getFolderInfo,
+    getFolderFileLabels,
+    invalidateFolderLabels(cid?: string) {
+      if (cid)
+        fileLabelCache.delete(cid)
+      else
+        fileLabelCache.clear()
+    },
     validateAndDedupeFolders,
     clearCaches() {
+      fileLabelCache.clear()
       ancestorCache.clear()
       for (const shared of ancestorInFlight.values())
         shared.controller.abort(new DOMException('Cleared', 'AbortError'))
