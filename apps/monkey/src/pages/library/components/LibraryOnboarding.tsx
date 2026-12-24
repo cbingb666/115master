@@ -130,7 +130,10 @@ export default defineComponent({
           <div class="lib-onb-hero__shade" aria-hidden="true" />
           <div class="lib-onb-copy">
             <span class="lib-onb-kicker">115MASTER 影库 · 开场</span>
-            <h1>把网盘里的视频，整理成一座影库</h1>
+            <h1>
+              <span>把网盘里的视频，</span>
+              <span>整理成一座影库</span>
+            </h1>
             <p>扫描网盘视频，自动匹配海报、评分与简介。文件仍在 115 网盘，播放与定位都回到原文件。</p>
           </div>
           <div class="lib-onb-preview" aria-hidden="true">

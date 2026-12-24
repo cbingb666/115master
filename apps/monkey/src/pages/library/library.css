@@ -276,6 +276,7 @@ html[data-app-immersive] [data-app-task-entry] {
   color: #fff;
   box-shadow: none;
   backdrop-filter: blur(14px);
+  transition: none;
 }
 
 .app-library-immersive .lib-pill__icon,
@@ -308,8 +309,8 @@ html[data-app-immersive] [data-app-task-entry] {
 }
 
 .app-library-immersive .lib-tb-btn.is-on {
-  border-color: rgba(255, 255, 255, 0.32);
-  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.14);
   color: #fff;
 }
 
@@ -445,12 +446,15 @@ html[data-app-immersive] [data-app-task-entry] {
 }
 
 .lib-onb-copy h1 {
-  max-width: 640px;
   margin: 0;
-  font-size: clamp(30px, 3.8vw, 46px);
+  font-size: clamp(28px, 2.4vw, 34px);
   font-weight: 750;
   letter-spacing: -0.02em;
-  line-height: 1.18;
+  line-height: 1.22;
+}
+
+.lib-onb-copy h1 > span {
+  white-space: nowrap;
 }
 
 .lib-onb-copy p {
