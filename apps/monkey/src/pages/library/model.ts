@@ -1,6 +1,7 @@
 import type { IndexedEntry } from '@115master/file-index'
 import type { AuditRow, MediaRecordRow, MediaVersionGroup, MediaVersionItem } from '@115master/media-library'
 import type { RecentItem } from '@/pages/recent/model'
+import { getAvNumber } from '@115master/movie-code'
 
 export interface LibraryFileLabel {
   id: string
@@ -59,6 +60,7 @@ export interface LibraryFilm {
   record?: MediaRecordRow
   title: string
   originalTitle?: string
+  code?: string
   aliases: string[]
   year?: number
   mediaType: MediaRecordRow['mediaType']
@@ -189,6 +191,27 @@ function finiteNumber(value: unknown): number | undefined {
 
 function nonEmpty(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
+}
+
+const TITLE_CODE_SEPARATOR_RE = /^[\s·:：\-_—–./\\|]+/
+
+export function filmCode(value: unknown): string | undefined {
+  if (typeof value !== 'string')
+    return undefined
+  const code = value.trim().toUpperCase()
+  return code && getAvNumber(code) === code ? code : undefined
+}
+
+export function filmDisplayTitle(film: Pick<LibraryFilm, 'title' | 'code'>): string {
+  if (!film.code)
+    return film.title
+  const title = film.title.trimStart()
+  if (title.length <= film.code.length || title.slice(0, film.code.length).toUpperCase() !== film.code)
+    return film.title
+  const rest = title.slice(film.code.length)
+  if (/^[A-Z0-9]/i.test(rest))
+    return film.title
+  return rest.replace(TITLE_CODE_SEPARATOR_RE, '') || film.title
 }
 
 export function stripExtension(name: string): string {
@@ -573,6 +596,7 @@ function sameFilmContent(a: LibraryFilm, b: LibraryFilm): boolean {
   return a.mediaKey === b.mediaKey
     && a.title === b.title
     && a.originalTitle === b.originalTitle
+    && a.code === b.code
     && sameStringList(a.aliases, b.aliases)
     && a.year === b.year
     && a.mediaType === b.mediaType
@@ -618,6 +642,7 @@ export function buildLibraryFilms(input: {
     const record = group.record
     const primaryVersion = versions.find(version => version.presence === 'present') ?? versions[0]!
     const title = record?.title?.trim() || stripExtension(primaryVersion.fileName)
+    const code = filmCode(record?.ids?.javCode)
     const mediaType = record?.mediaType ?? 'movie'
     const primaryRating = typeof record?.primaryRating === 'number' && Number.isFinite(record.primaryRating)
       ? record.primaryRating
@@ -636,6 +661,7 @@ export function buildLibraryFilms(input: {
       ...(record ? { record } : {}),
       title,
       ...(record?.originalTitle ? { originalTitle: record.originalTitle } : {}),
+      ...(code ? { code } : {}),
       aliases: record?.aliases ?? [],
       ...(record?.year !== undefined ? { year: record.year } : {}),
       mediaType,

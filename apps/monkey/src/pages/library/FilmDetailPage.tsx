@@ -7,6 +7,7 @@ import LibraryRail from './components/LibraryRail'
 import LibraryToolbar from './components/LibraryToolbar'
 import VersionCard from './components/VersionCard'
 import {
+  filmDisplayTitle,
   formatRating,
   formatRuntime,
   relatedFilms,
@@ -164,6 +165,7 @@ export default defineComponent({
       const primaryVersion = current.progress?.version ?? current.defaultVersion
       const runtime = formatRuntime(current.durationSec)
       const remaining = remainingMinutes(current)
+      const showKicker = Boolean(current.code || current.categoryLabel !== '番号' || current.originalTitle)
       return (
         <Main class="relative h-dvh min-h-0 overflow-hidden">
           <div class="lib-page lib-page--detail" data-app-library-detail="" data-film={current.mediaKey}>
@@ -182,17 +184,16 @@ export default defineComponent({
                       ? <img src={current.posterUrl} alt={`${current.title} 海报`} onError={(event) => { (event.currentTarget as HTMLImageElement).style.opacity = '0' }} />
                       : <span class="lib-dt-poster__fallback"><Icon name={I.FILE_VIDEO} size="lg" aria-hidden="true" /></span>}
                   </div>
-                  <div class="lib-dt-info">
-                    <div class="lib-dt-kicker">
-                      <span>{current.categoryLabel}</span>
-                      {current.originalTitle && (
-                        <>
-                          <i aria-hidden="true" />
-                          <span>{current.originalTitle}</span>
-                        </>
-                      )}
-                    </div>
-                    <h1>{current.title}</h1>
+                  <div class={['lib-dt-info', !showKicker && 'no-kicker']}>
+                    {showKicker && (
+                      <div class="lib-dt-kicker">
+                        <span>
+                          {current.code ? <span class="lib-dt-code">{current.code}</span> : current.categoryLabel}
+                          {current.originalTitle ? ` · ${current.originalTitle}` : ''}
+                        </span>
+                      </div>
+                    )}
+                    <h1>{filmDisplayTitle(current)}</h1>
                     <div class="lib-dt-meta">
                       {current.year && <span>{current.year}</span>}
                       {runtime && (
