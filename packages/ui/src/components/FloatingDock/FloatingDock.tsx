@@ -12,6 +12,7 @@ import {
   Transition,
   watch,
 } from 'vue'
+import { useReducedMotion } from '../../motion'
 import { Pill } from '../Pill/Pill'
 
 export type FloatingDockContentKey = string | number
@@ -54,6 +55,7 @@ export const FloatingDock = defineComponent({
   setup(props, { slots }) {
     const content = shallowRef<HTMLElement>()
     const size = shallowRef<{ height: number, width: number }>()
+    const reducedMotion = useReducedMotion()
     let observer: ResizeObserver | undefined
 
     watch(content, (element) => {
@@ -82,8 +84,37 @@ export const FloatingDock = defineComponent({
         }
       : undefined)
 
+    function finishAfterAnimation(el: Element, className: string, duration: number, done?: () => void) {
+      el.classList.add(className)
+      const finish = () => {
+        el.classList.remove(className)
+        done?.()
+      }
+      if (typeof (el as HTMLElement).animate !== 'function' || reducedMotion.value)
+        requestAnimationFrame(finish)
+      else
+        setTimeout(finish, duration)
+    }
+    function enterSurface(el: Element) {
+      finishAfterAnimation(el, 'ui-floating-dock-enter', 180)
+    }
+    function leaveSurface(el: Element, done: () => void) {
+      finishAfterAnimation(el, 'ui-floating-dock-leave', 140, done)
+    }
+    function enterContent(el: Element) {
+      finishAfterAnimation(el, 'ui-floating-dock-content-enter', 180)
+    }
+    function leaveContent(el: Element, done: () => void) {
+      finishAfterAnimation(el, 'ui-floating-dock-content-leave', 140, done)
+    }
+
     return () => (
-      <Transition name="ui-floating-dock" onAfterLeave={() => { size.value = undefined }}>
+      <Transition
+        css={false}
+        onEnter={enterSurface}
+        onLeave={leaveSurface}
+        onAfterLeave={() => { size.value = undefined }}
+      >
         {props.contentKey !== null && (
           <Pill
             key="surface"
@@ -97,7 +128,11 @@ export const FloatingDock = defineComponent({
             style={style.value}
             data-ui-floating-dock=""
           >
-            <Transition name="ui-floating-dock-content" css={props.animateContent}>
+            <Transition
+              css={false}
+              onEnter={props.animateContent ? enterContent : undefined}
+              onLeave={props.animateContent ? leaveContent : undefined}
+            >
               <div
                 ref={content}
                 key={props.contentKey}

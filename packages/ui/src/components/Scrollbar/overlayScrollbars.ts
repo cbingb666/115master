@@ -229,13 +229,14 @@ export function installOverlayScrollbars(doc: Document) {
   function canShow(target: HTMLElement) {
     if (target.hasAttribute('data-ui-scrollbar-hidden') || target.closest('[inert]'))
       return false
-    const x = scrollRange(target, 'x')
-    const y = scrollRange(target, 'y')
-    if (x <= 0 && y <= 0)
-      return false
+    const isRoot = target === root
     const style = getComputedStyle(target)
-    return (x > 0 && allowsScrollbars(style.overflowX, target === root))
-      || (y > 0 && allowsScrollbars(style.overflowY, target === root))
+    const allowX = allowsScrollbars(style.overflowX, isRoot)
+    const allowY = allowsScrollbars(style.overflowY, isRoot)
+    if (!allowX && !allowY)
+      return false
+    return (allowX && scrollRange(target, 'x') > 0)
+      || (allowY && scrollRange(target, 'y') > 0)
   }
 
   function closestScroller(start: EventTarget | null) {

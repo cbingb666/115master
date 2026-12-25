@@ -27,6 +27,7 @@ function attach(element: HTMLElement, value?: ScrollFade) {
   let start: number | undefined
   let end: number | undefined
 
+  let frame = 0
   function clearMask() {
     element.removeAttribute(attribute)
     element.style.removeProperty(startProperty)
@@ -62,6 +63,16 @@ function attach(element: HTMLElement, value?: ScrollFade) {
   }
 
   const view = element.ownerDocument.defaultView
+  function scheduleUpdate() {
+    if (frame)
+      return
+    frame = view?.requestAnimationFrame?.(() => {
+      frame = 0
+      update()
+    }) ?? 0
+    if (!frame)
+      update()
+  }
   const resize = view?.ResizeObserver ? new view.ResizeObserver(update) : undefined
   const mutations = view?.MutationObserver
     ? new view.MutationObserver((records) => {
@@ -75,7 +86,7 @@ function attach(element: HTMLElement, value?: ScrollFade) {
               resize?.observe(node, { box: 'border-box' })
           })
         }
-        update()
+        scheduleUpdate()
       })
     : undefined
   resize?.observe(element)
@@ -87,6 +98,8 @@ function attach(element: HTMLElement, value?: ScrollFade) {
 
   instances.set(element, () => {
     element.removeEventListener('scroll', update)
+    if (frame)
+      view?.cancelAnimationFrame(frame)
     resize?.disconnect()
     mutations?.disconnect()
     clearMask()
