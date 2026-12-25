@@ -1,0 +1,299 @@
+// @vitest-environment jsdom
+import type { LibraryFilm, LibraryVersion } from '../model'
+import { PopupHost } from '@115master/ui'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createApp, h, nextTick } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import FilmDetailPage from '../FilmDetailPage'
+import { libraryUi } from '../state'
+
+function makeVersion(overrides: Partial<LibraryVersion> = {}): LibraryVersion {
+  return {
+    fileUid: 'uid-a',
+    fid: '100',
+    sourceId: '115:1',
+    fileName: '星际远航.2024.4K.mkv',
+    extension: 'mkv',
+    formatLabel: 'MKV',
+    sizeBytes: 4_000_000_000,
+    parentNativeId: '10',
+    pickCode: 'pick-a',
+    durationSec: 7200,
+    qualityTags: ['4K'],
+    presence: 'present',
+    ...overrides,
+  }
+}
+
+const versionA = makeVersion()
+const versionB = makeVersion({
+  fileUid: 'uid-b',
+  fid: '200',
+  fileName: '星际远航.2024.1080P.mp4',
+  extension: 'mp4',
+  formatLabel: 'MP4',
+  pickCode: 'pick-b',
+  parentNativeId: '20',
+  qualityTags: ['1080P'],
+})
+const filmA: LibraryFilm = {
+  mediaKey: 'douban:1',
+  title: '星际远航',
+  originalTitle: 'Voyage Beyond',
+  aliases: [],
+  year: 2024,
+  mediaType: 'movie',
+  categoryLabel: '电影',
+  rating: 7.6,
+  ratingSource: '豆瓣',
+  genres: ['科幻', '冒险'],
+  recordTags: ['4K HDR'],
+  plot: '一艘飞船驶向未知星系。',
+  posterUrl: 'https://example.invalid/poster-a.jpg',
+  backdropUrl: 'https://example.invalid/backdrop-a.jpg',
+  directors: ['导演甲'],
+  actors: [{ name: '演员甲' }, { name: '演员乙' }],
+  versions: [versionA, versionB],
+  defaultVersion: versionA,
+  progress: {
+    percent: 42,
+    seconds: 2520,
+    duration: 7200,
+    recent: {} as never,
+    version: versionA,
+  },
+  labelIds: ['1'],
+  addedAtMs: 100,
+  durationSec: 7200,
+}
+const filmB: LibraryFilm = {
+  mediaKey: 'douban:2',
+  title: '潮汐来信',
+  aliases: [],
+  year: 2023,
+  mediaType: 'movie',
+  categoryLabel: '电影',
+  rating: 8.1,
+  genres: ['科幻'],
+  recordTags: [],
+  directors: ['导演乙'],
+  actors: [{ name: '演员丙' }],
+  versions: [makeVersion({ fileUid: 'uid-c', fid: '300', pickCode: 'pick-c', fileName: '潮汐来信.mkv' })],
+  defaultVersion: makeVersion({ fileUid: 'uid-c', fid: '300', pickCode: 'pick-c', fileName: '潮汐来信.mkv' }),
+  labelIds: [],
+  addedAtMs: 200,
+  durationSec: 6000,
+}
+
+const mocks = vi.hoisted(() => ({
+  media: {
+    snapshot: {
+      enabled: true,
+      syncing: false,
+      indexPhase: 'idle',
+      scope: { mode: 'all', folders: [] },
+      counts: { presentFiles: 2, processed: 2, unmatched: 0, failed: 0 },
+    },
+    displayState: 'ready',
+    percent: undefined as number | undefined,
+    openPanel: vi.fn(),
+    closePanel: vi.fn(),
+    triggerIncrementalSync: vi.fn(async () => {}),
+  },
+  data: {
+    initialized: true,
+    loading: false,
+    films: [] as LibraryFilm[],
+    audits: [],
+    tagsById: {
+      1: { id: '1', name: '科幻收藏', color: '#2670FC' },
+    } as Record<string, { id: string, name: string, color: string }>,
+    labelsByFid: { 100: [{ id: '1', name: '科幻收藏', color: '#2670FC' }] } as Record<string, unknown[]>,
+    folderNames: { 10: '科幻片', 20: '电影合集' } as Record<string, string>,
+    ensureLoaded: vi.fn(async () => {}),
+    ensureFolderNames: vi.fn(async () => {}),
+    ensureFolderLabels: vi.fn(async () => {}),
+    refresh: vi.fn(async () => {}),
+    reloadFolderLabels: vi.fn(async () => {}),
+    findFilm: vi.fn(),
+    loadFilm: vi.fn(),
+    ensureFilmLabels: vi.fn(async () => {}),
+  },
+  driveActions: {
+    showItemInfo: vi.fn(),
+    renameItem: vi.fn(),
+    tagBatch: vi.fn(),
+    starBatch: vi.fn(),
+    moveBatch: vi.fn(),
+    deleteBatch: vi.fn(),
+  },
+}))
+
+vi.mock('@/mediaLibrary', async () => {
+  const { reactive } = await import('vue')
+  return { useMediaLibraryStore: () => reactive(mocks.media) }
+})
+
+vi.mock('@/pages/library/store', async () => {
+  const { reactive } = await import('vue')
+  return { useLibraryDataStore: () => reactive(mocks.data) }
+})
+
+vi.mock('@/hooks/useDriveAction', () => ({
+  useDriveAction: () => mocks.driveActions,
+}))
+
+async function settle() {
+  await nextTick()
+  await new Promise(resolve => setTimeout(resolve, 0))
+}
+
+async function mountDetail() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/library', name: 'library', component: { render: () => null } },
+      { path: '/library/film/:mediaKey', name: 'library-film', component: { render: () => null } },
+      { path: '/video/:pickCode', name: 'video', component: { render: () => null } },
+      { path: '/drive', name: 'drive', component: { render: () => null } },
+      { path: '/drive/:cid', name: 'drive-folder', component: { render: () => null } },
+    ],
+  })
+  await router.push('/library/film/douban%3A1')
+  await router.isReady()
+  const root = document.createElement('div')
+  document.body.append(root)
+  const app = createApp({ render: () => h(PopupHost, null, { default: () => h(FilmDetailPage) }) })
+  app.use(router)
+  app.mount(root)
+  await settle()
+  return {
+    root,
+    router,
+    dispose: () => {
+      app.unmount()
+      root.remove()
+    },
+  }
+}
+
+describe('library film detail page', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    libraryUi.immersive = false
+    libraryUi.onboardingPreview = false
+    mocks.data.films = [filmA, filmB]
+    mocks.data.findFilm.mockImplementation((key: string) => mocks.data.films.find(film => film.mediaKey === key))
+    mocks.data.loadFilm.mockImplementation(async (key: string) => mocks.data.films.find(film => film.mediaKey === key))
+    document.body.replaceChildren()
+  })
+
+  it('renders the breadcrumb pill, single title, one year, rating without stars and a masked background', async () => {
+    const view = await mountDetail()
+    const pill = view.root.querySelector('[data-app-library-toolbar] .lib-pill')!
+    expect(pill.querySelector('[data-action="back-home"]')?.getAttribute('aria-label')).toBe('返回影库')
+    expect(pill.querySelector('.lib-pill__title')?.textContent).toBe('星际远航')
+    const info = view.root.querySelector<HTMLElement>('.lib-dt-info')!
+    expect(info.querySelector('h1')?.textContent).toBe('星际远航')
+    expect(info.querySelector('.lib-dt-kicker')?.textContent).toContain('电影')
+    expect(info.querySelector('.lib-dt-kicker')?.textContent).toContain('Voyage Beyond')
+    expect(info.textContent).not.toContain('★')
+    const meta = info.querySelector('.lib-dt-meta')!
+    expect(meta.textContent).toContain('2024')
+    expect(meta.textContent).toContain('7.6 分 · 豆瓣')
+    expect(meta.querySelector('.lib-dt-rate')?.textContent).toBe('7.6 分 · 豆瓣')
+    expect(meta.querySelector('.lib-dt-tag')?.textContent).toBe('4K HDR')
+    expect((meta.textContent ?? '').match(/2024/g)).toHaveLength(1)
+    expect(info.querySelector('.lib-dt-plot')?.textContent).toBe('一艘飞船驶向未知星系。')
+    expect(info.querySelector('.lib-dt-credits')?.textContent).toContain('导演甲')
+    expect(info.querySelector('.lib-dt-credits')?.textContent).toContain('演员甲 / 演员乙')
+    expect(view.root.querySelector('.lib-dt-hero__bg')?.getAttribute('style')).toContain('backdrop-a.jpg')
+    expect(view.root.querySelector('.lib-dt-hero__shade')).toBeTruthy()
+    expect(view.root.querySelector('[data-action="detail-play"]')?.textContent).toContain('继续播放 42%')
+    const progress = view.root.querySelector('[data-app-detail-progress]')!
+    expect(progress.textContent).toContain('已看 42%')
+    expect(progress.textContent).toContain('还剩 78 分钟')
+    expect(view.root.querySelector('.lib-cinema')).toBeNull()
+    view.dispose()
+  })
+
+  it('renders borderless version rows with circle play buttons, hover actions and a plain footer', async () => {
+    const view = await mountDetail()
+    const files = view.root.querySelector<HTMLElement>('.lib-dt-files')!
+    expect(files.querySelector('.lib-dt-files-head')?.textContent).toContain('文件与版本')
+    expect(files.querySelector('.lib-dt-files-head .lib-sec-cnt')?.textContent).toBe('2')
+    const rows = [...files.querySelectorAll<HTMLElement>('.ver-row')]
+    expect(rows).toHaveLength(2)
+    expect(rows[0]!.querySelector('[data-action="play-file"]')?.getAttribute('aria-label')).toBe('播放 星际远航.2024.4K.mkv')
+    expect(rows[0]!.querySelector('[data-default-version]')?.textContent).toBe('默认')
+    expect(rows[1]!.querySelector('[data-default-version]')).toBeNull()
+    expect(rows[0]!.querySelector('.ver-meta')?.textContent).toContain('科幻片')
+    expect(rows[0]!.querySelector('.ver-meta__progress')?.textContent).toBe('已看 42%')
+    expect(rows[0]!.querySelectorAll('.ver-act')).toHaveLength(2)
+    expect(rows[0]!.querySelector('[data-action="locate"]')?.textContent).toContain('定位')
+    expect(rows[0]!.querySelector('[data-action="manage-file"]')?.textContent).toContain('管理')
+
+    const foot = view.root.querySelector<HTMLElement>('[data-app-detail-foot]')!
+    expect(foot.textContent).toContain('所在目录')
+    expect(foot.textContent).toContain('科幻片 / 电影合集')
+    expect(foot.textContent).toContain('115 标签')
+    expect(foot.textContent).toContain('科幻收藏')
+    expect(files.querySelector('.ml-group')).toBeNull()
+    view.dispose()
+  })
+
+  it('hands version play, locate and drive open actions to the existing player and drive routes', async () => {
+    const view = await mountDetail()
+    const rows = [...view.root.querySelectorAll<HTMLElement>('.ver-row')]
+    rows[0]!.querySelector<HTMLButtonElement>('[data-action="play-file"]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.name).toBe('video')
+    expect((view.router.currentRoute.value.params as { pickCode?: string }).pickCode).toBe('pick-a')
+    expect(view.router.currentRoute.value.query.t).toBe('2520')
+
+    await view.router.push('/library/film/douban%3A1')
+    await settle()
+    view.root.querySelectorAll<HTMLButtonElement>('.ver-row [data-action="play-file"]')[1]!.click()
+    await settle()
+    expect(view.router.currentRoute.value.name).toBe('video')
+    expect((view.router.currentRoute.value.params as { pickCode?: string }).pickCode).toBe('pick-b')
+    expect(view.router.currentRoute.value.query.t).toBeUndefined()
+
+    await view.router.push('/library/film/douban%3A1')
+    await settle()
+    view.root.querySelector<HTMLButtonElement>('.ver-row [data-action="locate"]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.fullPath).toContain('/drive/10')
+    expect(view.router.currentRoute.value.query).toMatchObject({
+      locate: '100',
+      from: 'library',
+      return: '/library/film/douban%3A1',
+    })
+
+    await view.router.push('/library/film/douban%3A1')
+    await settle()
+    view.root.querySelector<HTMLButtonElement>('[data-action="open-in-drive"]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.fullPath).toBe('/drive/10')
+    view.dispose()
+  })
+
+  it('renders related films from shared genres and lets card and play buttons route independently', async () => {
+    const view = await mountDetail()
+    const related = view.root.querySelector('[data-rail-sec="related"]')!
+    expect(related.textContent).toContain('相关影片')
+    expect(related.textContent).toContain('潮汐来信')
+    related.querySelector<HTMLElement>('.lib-pcard')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.name).toBe('library-film')
+    expect((view.router.currentRoute.value.params as { mediaKey?: string }).mediaKey).toBe('douban:2')
+
+    await view.router.push('/library/film/douban%3A1')
+    await settle()
+    view.root.querySelector<HTMLButtonElement>('[data-rail-sec="related"] .lib-card-play')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.name).toBe('video')
+    expect((view.router.currentRoute.value.params as { pickCode?: string }).pickCode).toBe('pick-c')
+    view.dispose()
+  })
+})

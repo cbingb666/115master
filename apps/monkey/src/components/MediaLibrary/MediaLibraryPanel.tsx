@@ -412,7 +412,8 @@ export const MediaLibraryPanel = defineComponent({
       const failed = snap.counts.failed
       const retrying = snap.counts.retrying
       const updatedRelative = formatUpdatedRelative(snap.lastSyncAt)
-      const countSummary = `${updatedRelative} · 共 ${formatCount(snap.counts.presentFiles)} 个视频 · 已处理 ${formatCount(processed)} 个${failed > 0 ? ` · 失败 ${formatCount(failed)} 个` : ''}`
+      const pendingIssues = snap.counts.unmatched + failed
+      const countSummary = `${updatedRelative} · 共 ${formatCount(snap.counts.presentFiles)} 个视频 · 已处理 ${formatCount(processed)} 个`
       const showProgress = !isScanning && state !== 'ready' && state !== 'retrying' && snap.totalKnown && total > 0 && pct !== undefined
       const isEmptyReady = state === 'ready' && snap.counts.presentFiles === 0
       const isFolderError = state === 'error' && snap.error?.kind === 'folder_unavailable'
@@ -478,7 +479,7 @@ export const MediaLibraryPanel = defineComponent({
         return {
           icon: I.CHECK,
           iconClass: 'ml-state-icon ml-state-icon--ok',
-          title: '影库已就绪',
+          title: '影库已更新',
           description: isEmptyReady
             ? '这个范围里还没有视频。添加后会自动匹配。'
             : '新视频会自动匹配海报与简介。',
@@ -626,6 +627,21 @@ export const MediaLibraryPanel = defineComponent({
                   完成
                 </Button>
               </div>
+            )}
+
+            {(state === 'ready' || state === 'retrying') && pendingIssues > 0 && (
+              <button
+                type="button"
+                class="ml-issue-strip"
+                data-ml-issue-strip=""
+                onClick={() => mediaLibrary.setPanelView('results')}
+              >
+                <Icon name={I.MEDIA_LIBRARY_WARN} size="sm" aria-hidden="true" />
+                <span class="min-w-0 flex-1 text-left">
+                  {`${formatCount(pendingIssues)} 项待处理 · ${formatCount(snap.counts.unmatched)} 个未匹配 · ${formatCount(failed)} 个失败`}
+                </span>
+                <Icon name={I.RIGHT} size="xs" aria-hidden="true" />
+              </button>
             )}
           </div>
 

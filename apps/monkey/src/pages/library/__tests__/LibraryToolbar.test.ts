@@ -1,0 +1,226 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createApp, h, nextTick } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import LibraryToolbar from '../components/LibraryToolbar'
+import { libraryUi } from '../state'
+
+const mocks = vi.hoisted(() => ({
+  mediaStore: {
+    snapshot: {
+      enabled: true,
+      syncing: false,
+      indexPhase: 'idle',
+      counts: { presentFiles: 10, processed: 10, unmatched: 0, failed: 0 },
+    },
+    percent: undefined as number | undefined,
+    displayState: 'ready',
+    openPanel: vi.fn(),
+  },
+  openPreferences: vi.fn(),
+}))
+
+vi.mock('@/mediaLibrary', async () => {
+  const { reactive } = await import('vue')
+  return { useMediaLibraryStore: () => reactive(mocks.mediaStore) }
+})
+
+vi.mock('@/components/Preferences/dialog', () => ({
+  usePreferencesDialog: () => mocks.openPreferences,
+}))
+
+async function settle() {
+  await nextTick()
+  await new Promise(resolve => setTimeout(resolve, 0))
+}
+
+async function mountToolbar(props: { mode?: 'home' | 'detail' | 'onboarding', title?: string } = {}) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/library', name: 'library', component: { render: () => null } },
+      { path: '/library/film/:mediaKey', name: 'library-film', component: { render: () => null } },
+    ],
+  })
+  await router.push('/library')
+  await router.isReady()
+  const root = document.createElement('div')
+  document.body.append(root)
+  const app = createApp({ render: () => h(LibraryToolbar, props) })
+  app.use(router)
+  app.mount(root)
+  await settle()
+  return {
+    root,
+    router,
+    dispose: () => {
+      app.unmount()
+      root.remove()
+    },
+  }
+}
+
+describe('library toolbar', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    Object.assign(libraryUi, {
+      immersive: false,
+      query: '',
+      category: 'all',
+      genre: 'all',
+      tag: 'all',
+      sort: 'added',
+      heroId: undefined,
+      onboardingPreview: false,
+    })
+    mocks.mediaStore.snapshot = {
+      enabled: true,
+      syncing: false,
+      indexPhase: 'idle',
+      counts: { presentFiles: 10, processed: 10, unmatched: 0, failed: 0 },
+    }
+    mocks.mediaStore.percent = undefined
+    mocks.mediaStore.displayState = 'ready'
+    document.body.replaceChildren()
+  })
+
+  it('renders a plain title, search field and three round icon actions without a gear', async () => {
+    const view = await mountToolbar()
+    const toolbar = view.root.querySelector<HTMLElement>('[data-app-library-toolbar]')!
+    expect(toolbar.getAttribute('data-mode')).toBe('home')
+    expect(toolbar.querySelector('.lib-toolbar__title')?.textContent).toBe('影库')
+    const search = toolbar.querySelector<HTMLInputElement>('#libSearchInput')!
+    expect(search.getAttribute('aria-label')).toBe('搜索影库')
+    expect(toolbar.querySelectorAll('.lib-toolbar__actions > *')).toHaveLength(3)
+    expect(toolbar.querySelector('[data-action="lib-sort-menu"]')?.getAttribute('aria-label')).toBe('排序：最近加入')
+    expect(toolbar.querySelector('[data-action="toggle-immersive"]')?.getAttribute('title')).toContain('沉浸模式')
+    expect(toolbar.querySelector('[data-action="open-panel"]')?.getAttribute('title')).toBe('扫描与匹配')
+    expect(toolbar.querySelector('.lib-tb-dot')?.className).toContain('is-ok')
+    expect(toolbar.querySelector('[data-action="open-prefs"]')).toBeNull()
+    view.dispose()
+  })
+
+  it('updates search and shows a clear button only when a query exists', async () => {
+    const view = await mountToolbar()
+    const input = view.root.querySelector<HTMLInputElement>('#libSearchInput')!
+    input.value = '星际'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await settle()
+    expect(libraryUi.query).toBe('星际')
+    const clear = view.root.querySelector<HTMLButtonElement>('.lib-search__clear')!
+    expect(clear.getAttribute('aria-label')).toBe('清除搜索')
+    clear.click()
+    await settle()
+    expect(libraryUi.query).toBe('')
+    expect(view.root.querySelector('.lib-search__clear')).toBeNull()
+    view.dispose()
+  })
+
+  it('opens the sort listbox, marks the current option, applies a choice and closes on Escape or outside click', async () => {
+    const view = await mountToolbar()
+    const sortButton = view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort-menu"]')!
+    sortButton.click()
+    await settle()
+    const pop = view.root.querySelector<HTMLElement>('[role="listbox"][aria-label="排序"]')!
+    expect(pop).toBeTruthy()
+    expect([...pop.querySelectorAll('[role="option"]')].map(option => option.textContent?.replace(/\s+/g, ''))).toEqual([
+      '最近加入',
+      '评分最高',
+      '年份最新',
+      '标题',
+    ])
+    expect(pop.querySelector('[data-val="added"]')?.classList.contains('is-on')).toBe(true)
+    expect(pop.querySelector('[data-val="added"]')?.getAttribute('aria-selected')).toBe('true')
+
+    pop.querySelector<HTMLButtonElement>('[data-val="year"]')!.click()
+    await settle()
+    expect(libraryUi.sort).toBe('year')
+    expect(view.root.querySelector('[role="listbox"]')).toBeNull()
+    expect(sortButton.getAttribute('aria-label')).toBe('排序：年份最新')
+
+    sortButton.click()
+    await settle()
+    expect(view.root.querySelector('.lib-flt-opt.is-on')?.textContent).toContain('年份最新')
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await settle()
+    expect(view.root.querySelector('[role="listbox"]')).toBeNull()
+
+    sortButton.click()
+    await settle()
+    expect(view.root.querySelector('[role="listbox"]')).toBeTruthy()
+    document.body.click()
+    await settle()
+    expect(view.root.querySelector('[role="listbox"]')).toBeNull()
+    view.dispose()
+  })
+
+  it('shows pending state on the scan icon and exposes the count in label and tooltip', async () => {
+    mocks.mediaStore.snapshot.counts.unmatched = 1
+    mocks.mediaStore.snapshot.counts.failed = 2
+    const view = await mountToolbar()
+    const scan = view.root.querySelector<HTMLButtonElement>('[data-action="open-panel"]')!
+    expect(scan.getAttribute('aria-label')).toBe('扫描与匹配 · 3 个视频待处理')
+    expect(scan.getAttribute('title')).toBe('扫描与匹配 · 3 个视频待处理')
+    expect(scan.querySelector('.lib-tb-dot')?.classList.contains('is-warn')).toBe(true)
+    scan.click()
+    expect(mocks.mediaStore.openPanel).toHaveBeenCalledWith('home')
+    view.dispose()
+  })
+
+  it('shows scan progress with a busy dot and keeps the percent in tooltip and aria label', async () => {
+    mocks.mediaStore.snapshot.syncing = true
+    mocks.mediaStore.snapshot.counts.unmatched = 2
+    mocks.mediaStore.percent = 42
+    const view = await mountToolbar()
+    const scan = view.root.querySelector<HTMLButtonElement>('[data-action="open-panel"]')!
+    expect(scan.getAttribute('aria-label')).toBe('扫描与匹配，匹配中 42%')
+    expect(scan.getAttribute('title')).toBe('扫描与匹配 · 匹配中 42%')
+    expect(scan.querySelector('.lib-tb-dot')?.classList.contains('is-busy')).toBe(true)
+    view.dispose()
+  })
+
+  it('hides search, sort and scan before the library is enabled', async () => {
+    mocks.mediaStore.snapshot.enabled = false
+    const view = await mountToolbar()
+    expect(view.root.querySelector('#libSearchInput')).toBeNull()
+    expect(view.root.querySelector('[data-action="lib-sort-menu"]')).toBeNull()
+    expect(view.root.querySelector('[data-action="open-panel"]')).toBeNull()
+    expect(view.root.querySelector('[data-action="toggle-immersive"]')).toBeTruthy()
+    view.dispose()
+  })
+
+  it('shows the same gear only in immersive mode and opens the library preferences section', async () => {
+    libraryUi.immersive = true
+    const view = await mountToolbar()
+    const gear = view.root.querySelector<HTMLButtonElement>('[data-action="open-prefs"]')!
+    expect(gear.getAttribute('aria-label')).toBe('偏好设置')
+    gear.click()
+    expect(mocks.openPreferences).toHaveBeenCalledWith(['library'])
+    expect(view.root.querySelector('[data-action="toggle-immersive"]')?.getAttribute('aria-label')).toBe('退出沉浸模式')
+    view.dispose()
+  })
+
+  it('renders the detail breadcrumb pill and returns home from it', async () => {
+    const view = await mountToolbar({ mode: 'detail', title: '星际远航' })
+    const back = view.root.querySelector<HTMLButtonElement>('[data-action="back-home"]')!
+    expect(back.getAttribute('aria-label')).toBe('返回影库')
+    expect(back.textContent).toContain('影库')
+    expect(view.root.querySelector('.lib-pill__title')?.textContent).toBe('星际远航')
+    expect(view.root.querySelector('[data-action="lib-sort-menu"]')).toBeNull()
+    back.click()
+    await settle()
+    expect(view.router.currentRoute.value.name).toBe('library')
+    view.dispose()
+  })
+
+  it('shows the preview note in the onboarding toolbar only during preview', async () => {
+    mocks.mediaStore.snapshot.enabled = true
+    libraryUi.onboardingPreview = true
+    const view = await mountToolbar({ mode: 'onboarding' })
+    const note = view.root.querySelector('[data-app-lib-preview-note]')
+    expect(note?.textContent).toContain('正在预览开启引导 · 不会改动影库状态')
+    expect(view.root.querySelector('.lib-toolbar__actions')).toBeNull()
+    expect(view.root.querySelector('[data-action="open-prefs"]')).toBeNull()
+    view.dispose()
+  })
+})

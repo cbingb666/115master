@@ -305,7 +305,13 @@ describe('library sorting and filtering', () => {
 
   it('生成分类、类型和 115 标签筛选项计数', () => {
     const films = sampleFilms()
-    expect(categoryOptions(films)).toEqual([{ value: 'all', label: '全部', count: 4 }, { value: 'movie', label: '电影', count: 4 }])
+    expect(categoryOptions(films)).toEqual([
+      { value: 'all', label: '全部', count: 4 },
+      { value: 'movie', label: '电影', count: 4 },
+      { value: 'tv', label: '剧集', count: 0 },
+      { value: 'anime', label: '动画', count: 0 },
+      { value: 'jav', label: '番号', count: 0 },
+    ])
     expect(genreOptions(films).find(option => option.value === '剧情')).toMatchObject({ count: 3 })
     expect(genreOptions(films).find(option => option.value === '科幻')).toMatchObject({ count: 1 })
     expect(tagOptions(films, {

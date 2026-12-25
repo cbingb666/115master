@@ -1,5 +1,6 @@
 import type { LibraryFilm } from './model'
-import { computed, defineComponent, onBeforeUnmount, onMounted, watch } from 'vue'
+import { onClickOutside, useEventListener } from '@vueuse/core'
+import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Main } from '@/components'
 import { I, Icon } from '@/icons'
@@ -8,7 +9,6 @@ import { FilmPosterCard } from './components/FilmCard'
 import LibraryOnboarding from './components/LibraryOnboarding'
 import LibraryRail from './components/LibraryRail'
 import LibraryToolbar from './components/LibraryToolbar'
-import LibraryCinema from './LibraryCinema'
 import {
   buildFolderSummaries,
   continueWatchingFilms,
@@ -21,12 +21,13 @@ import {
   hasActiveLibraryFilter,
   heroCandidates,
   highRatedFilms,
-  librarySortLabel,
-  resolveStartTime,
   sortLibraryFilms,
 } from './model'
-import { clearLibraryFilters, closeLibraryCinema, closeLibraryOnboardingPreview, libraryUi, openLibraryCinema } from './state'
+import { playLibraryFilm } from './playback'
+import { clearLibraryFilters, closeLibraryOnboardingPreview, libraryUi } from './state'
 import { useLibraryDataStore } from './store'
+
+type FilterMenu = 'cat' | 'genre' | 'tag'
 
 export function matchingPercent(snapshot: { counts: { processed: number, presentFiles: number }, progressTotal?: number }, fallback?: number): number | undefined {
   if (fallback !== undefined)
@@ -43,6 +44,8 @@ export default defineComponent({
     const router = useRouter()
     const mediaLibrary = useMediaLibraryStore()
     const data = useLibraryDataStore()
+    const filterMenu = ref<FilterMenu | null>(null)
+    const filtersRef = ref<HTMLElement | null>(null)
 
     onMounted(() => {
       void data.ensureLoaded()
@@ -50,6 +53,7 @@ export default defineComponent({
 
     const enabled = computed(() => mediaLibrary.snapshot.enabled)
     const onboardingPreview = computed(() => enabled.value && libraryUi.onboardingPreview)
+    const onboardingMode = computed(() => !enabled.value || onboardingPreview.value)
     const scanning = computed(() => {
       const snapshot = mediaLibrary.snapshot
       return snapshot.enabled && (
@@ -60,10 +64,6 @@ export default defineComponent({
       )
     })
     const scanPercent = computed(() => matchingPercent(mediaLibrary.snapshot, mediaLibrary.percent))
-    const pendingCount = computed(() => {
-      const counts = mediaLibrary.snapshot.counts
-      return counts.unmatched + counts.failed
-    })
     const filtersActive = computed(() => hasActiveLibraryFilter({
       query: libraryUi.query,
       category: libraryUi.category,
@@ -84,15 +84,28 @@ export default defineComponent({
     const highRated = computed(() => highRatedFilms(data.films))
     const showTopRail = computed(() => libraryUi.sort !== 'rating' && highRated.value.length > 0)
     const allRailTitle = computed(() => libraryUi.sort === 'added' ? '最近加入' : '全部影片')
-    const allRailSubtitle = computed(() => libraryUi.sort === 'added' ? '新加入的排在前面' : `当前排序 · ${librarySortLabel(libraryUi.sort)}`)
     const categories = computed(() => getCategoryOptions(data.films))
     const genres = computed(() => getGenreOptions(data.films))
     const tags = computed(() => getTagOptions(data.films, data.tagsById))
     const folderSummaries = computed(() => buildFolderSummaries(data.films, data.audits))
 
+    const categoryLabel = computed(() => categories.value.find(option => option.value === libraryUi.category)?.label ?? '全部')
+    const genreLabel = computed(() => libraryUi.genre === 'all' ? '全部' : libraryUi.genre)
+    const tagLabel = computed(() => tags.value.find(option => option.value === libraryUi.tag)?.label ?? '全部')
+
+    onClickOutside(filtersRef, () => {
+      filterMenu.value = null
+    })
+    useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && filterMenu.value)
+        filterMenu.value = null
+    })
+
     watch(enabled, (value) => {
-      if (!value)
+      if (!value) {
         closeLibraryOnboardingPreview()
+        filterMenu.value = null
+      }
     })
 
     onBeforeUnmount(() => {
@@ -119,135 +132,125 @@ export default defineComponent({
     )
 
     function openFilm(film: LibraryFilm) {
-      void router.push({ name: 'library-film', params: { mediaKey: film.mediaKey } })
+      void router.push({ name: 'library-film', params: { mediaKey: film.mediaKey } }).catch(() => {})
     }
 
-    function playFilm(film: LibraryFilm, useProgress = false) {
-      const version = useProgress
-        ? (film.progress?.version ?? film.defaultVersion)
-        : film.defaultVersion
-      const startTime = useProgress ? resolveStartTime(film.progress, version) : undefined
-      if (libraryUi.cinema)
-        closeLibraryCinema()
-      openLibraryCinema({
-        filmKey: film.mediaKey,
-        ...(version ? { versionUid: version.fileUid } : {}),
-        ...(startTime !== undefined ? { startTime } : {}),
-      })
+    function playFilm(film: LibraryFilm) {
+      playLibraryFilm(router, film, true)
     }
 
     function openFolder(cid: string) {
-      void router.push(cid === '0' ? '/drive' : `/drive/${cid}`)
+      void router.push(cid === '0' ? '/drive' : `/drive/${cid}`).catch(() => {})
     }
 
-    function renderBanners() {
-      const snapshot = mediaLibrary.snapshot
+    function toggleFilterMenu(menu: FilterMenu) {
+      filterMenu.value = filterMenu.value === menu ? null : menu
+    }
+
+    function pickFilter(menu: FilterMenu, value: string) {
+      if (menu === 'cat')
+        libraryUi.category = value
+      else if (menu === 'genre')
+        libraryUi.genre = value
+      else
+        libraryUi.tag = value
+      filterMenu.value = null
+    }
+
+    function renderFilterMenu(
+      key: FilterMenu,
+      label: string,
+      currentText: string,
+      isSet: boolean,
+      value: string,
+      options: Array<{ value: string, label: string, count: number }>,
+      listLabel: string,
+    ) {
+      const open = filterMenu.value === key
       return (
-        <div class="lib-banners">
-          {scanning.value && (
-            <div class="lib-banner lib-banner--scan" data-app-lib-scan-banner="">
-              <span class="lib-banner__dot is-busy" aria-hidden="true" />
-              <span>
-                正在匹配海报与简介
-                {scanPercent.value !== undefined ? ` · ${scanPercent.value}%` : ''}
-              </span>
-              <button type="button" class="lib-banner__btn" onClick={() => mediaLibrary.openPanel('home')}>
-                查看进度
-              </button>
-            </div>
-          )}
-          {!scanning.value && snapshot.error && (
-            <div class="lib-banner lib-banner--warn">
-              <Icon name={I.MEDIA_LIBRARY_WARN} size="sm" aria-hidden="true" />
-              <span>
-                影库需要处理：
-                {snapshot.error.message}
-              </span>
-              <button type="button" class="lib-banner__btn" onClick={() => mediaLibrary.openPanel('home')}>
-                查看详情
-              </button>
-            </div>
-          )}
-          {!scanning.value && !snapshot.error && snapshot.backgroundPaused && (
-            <div class="lib-banner lib-banner--warn">
-              <Icon name={I.PAUSE} size="sm" aria-hidden="true" />
-              <span>影库后台已暂停</span>
-              <button type="button" class="lib-banner__btn" onClick={() => mediaLibrary.openPanel('home')}>
-                继续
-              </button>
-            </div>
-          )}
-          {!scanning.value && !snapshot.error && !snapshot.backgroundPaused && pendingCount.value > 0 && (
-            <div class="lib-banner lib-banner--warn" data-app-lib-pending-banner="">
-              <Icon name={I.MEDIA_LIBRARY_WARN} size="sm" aria-hidden="true" />
-              <span>{`${pendingCount.value} 个视频还没匹配，不影响已整理影片观看`}</span>
-              <button type="button" class="lib-banner__btn" onClick={() => mediaLibrary.openPanel('results')}>
-                查看匹配记录
-              </button>
+        <div class="lib-flt" key={key}>
+          <button
+            type="button"
+            class={['lib-flt-btn', isSet && 'is-set']}
+            data-action="lib-filter-menu"
+            data-menu={key}
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            onClick={() => toggleFilterMenu(key)}
+          >
+            <span class="lib-flt-btn__label">{label}</span>
+            <span class="lib-flt-btn__value">{currentText}</span>
+            <Icon name={I.EXPAND} size="xs" class="lib-flt-btn__chev" aria-hidden="true" />
+          </button>
+          {open && (
+            <div class="lib-flt-pop" role="listbox" aria-label={listLabel}>
+              {options.map(option => (
+                <button
+                  type="button"
+                  key={option.value}
+                  class={['lib-flt-opt', option.value === value && 'is-on']}
+                  role="option"
+                  aria-selected={option.value === value}
+                  data-action={`lib-${key}`}
+                  data-val={option.value}
+                  onClick={() => pickFilter(key, option.value)}
+                >
+                  <Icon name={I.APPLY} size="xs" aria-hidden="true" />
+                  <span>{option.label}</span>
+                  <span class="lib-flt-opt__n">{option.count}</span>
+                </button>
+              ))}
             </div>
           )}
         </div>
       )
     }
 
-    function renderChips() {
+    function renderFilters() {
       return (
-        <section class="lib-chips" aria-label="影库筛选">
-          <div class="lib-chip-row">
-            <span class="lib-cr-label">分类</span>
-            {categories.value.map(option => (
-              <button
-                type="button"
-                key={`cat:${option.value}`}
-                class={['lib-chip', libraryUi.category === option.value && 'is-on']}
-                data-action="lib-cat"
-                data-val={option.value}
-                aria-pressed={libraryUi.category === option.value}
-                onClick={() => libraryUi.category = option.value}
-              >
-                {option.label}
-                <span class="lib-chip__n">{option.count}</span>
-              </button>
-            ))}
-            <span class="lib-cr-sep" aria-hidden="true" />
-            <span class="lib-cr-label">类型</span>
-            {genres.value.map(option => (
-              <button
-                type="button"
-                key={`genre:${option.value}`}
-                class={['lib-chip', libraryUi.genre === option.value && 'is-on']}
-                data-action="lib-genre"
-                data-val={option.value}
-                aria-pressed={libraryUi.genre === option.value}
-                onClick={() => libraryUi.genre = option.value}
-              >
-                {option.label}
-                <span class="lib-chip__n">{option.count}</span>
-              </button>
-            ))}
-            <span class="lib-cr-sep" aria-hidden="true" />
-            <span class="lib-cr-label">115 标签</span>
-            {tags.value.map(option => (
-              <button
-                type="button"
-                key={`tag:${option.value}`}
-                class={['lib-chip', libraryUi.tag === option.value && 'is-on']}
-                data-action="lib-tag"
-                data-val={option.value}
-                aria-pressed={libraryUi.tag === option.value}
-                onClick={() => libraryUi.tag = option.value}
-              >
-                {option.label}
-                <span class="lib-chip__n">{option.count}</span>
-              </button>
-            ))}
+        <section class="lib-filters" aria-label="影库筛选" ref={filtersRef}>
+          <div class="lib-flt-row">
+            {renderFilterMenu('cat', '分类', categoryLabel.value, libraryUi.category !== 'all', libraryUi.category, categories.value, '按分类筛选')}
+            {renderFilterMenu('genre', '类型', genreLabel.value, libraryUi.genre !== 'all', libraryUi.genre, genres.value, '按类型筛选')}
+            {renderFilterMenu('tag', '115 标签', tagLabel.value, libraryUi.tag !== 'all', libraryUi.tag, tags.value, '按 115 标签筛选')}
             {filtersActive.value && (
-              <button type="button" class="lib-chip lib-chip--clear" data-action="clear-filters" onClick={clearLibraryFilters}>
-                清除筛选
-              </button>
+              <span class="lib-flt-tail">
+                <button type="button" class="lib-flt-clear" data-action="clear-filters" onClick={clearLibraryFilters}>
+                  清除筛选
+                </button>
+              </span>
             )}
           </div>
         </section>
+      )
+    }
+
+    function renderScanBanner() {
+      const snapshot = mediaLibrary.snapshot
+      const scanningFull = snapshot.indexPhase === 'scanning_full'
+      const discovered = snapshot.scanProgress?.discoveredVideos ?? 0
+      const total = snapshot.progressTotal ?? snapshot.counts.presentFiles
+      const processed = snapshot.counts.processed
+      const meta = scanningFull
+        ? discovered > 0 ? `已发现 ${discovered} 个视频` : '正在统计视频总数'
+        : total > 0 ? `已处理 ${processed} / ${total} 个视频` : '正在统计视频总数'
+      const percent = scanPercent.value
+      return (
+        <div class="lib-banner lib-banner--scan" data-app-lib-scan-banner="">
+          <div class="lib-banner__main">
+            <Icon name={I.RESTART} size="sm" aria-hidden="true" />
+            <span class="lib-banner__title">{scanningFull ? '正在扫描网盘视频目录' : '正在匹配海报与简介'}</span>
+            <span class="lib-banner__meta">{meta}</span>
+          </div>
+          <span class={['lib-banner__bar', percent === undefined && 'is-indeterminate']} aria-hidden="true">
+            <i style={percent !== undefined ? { width: `${percent}%` } : undefined} />
+          </span>
+          <div class="lib-banner__actions">
+            <button type="button" class="lib-banner__btn" onClick={() => mediaLibrary.openPanel('home')}>
+              查看进度
+            </button>
+          </div>
+        </div>
       )
     }
 
@@ -295,13 +298,15 @@ export default defineComponent({
               {film.rating !== undefined && (
                 <>
                   <i class="lib-dot-sep" aria-hidden="true" />
-                  <span class="lib-hero__rate">
-                    ★
-                    {formatRating(film.rating)}
-                  </span>
+                  <span class="lib-hero__rate">{`${formatRating(film.rating)} 分`}</span>
                 </>
               )}
-              {film.originalTitle && <span class="lib-hero__original">{film.originalTitle}</span>}
+              {film.originalTitle && (
+                <>
+                  <i class="lib-dot-sep" aria-hidden="true" />
+                  <span class="lib-hero__original">{film.originalTitle}</span>
+                </>
+              )}
             </div>
             {film.plot && <p class="lib-hero__syn">{film.plot}</p>}
             <div class="lib-hero__actions">
@@ -309,7 +314,7 @@ export default defineComponent({
                 type="button"
                 class="lib-btn lib-btn--hero"
                 data-action="hero-play"
-                onClick={() => playFilm(film, true)}
+                onClick={() => playFilm(film)}
               >
                 <Icon name={I.PLAY} size="sm" aria-hidden="true" />
                 {film.progress ? `继续播放 ${film.progress.percent}%` : '立即播放'}
@@ -374,7 +379,12 @@ export default defineComponent({
               ? (
                   <div class="lib-poster-grid">
                     {visibleFilms.value.map(film => (
-                      <FilmPosterCard key={film.mediaKey} film={film} onOpen={openFilm} />
+                      <FilmPosterCard
+                        key={film.mediaKey}
+                        film={film}
+                        onOpen={openFilm}
+                        onPlay={playFilm}
+                      />
                     ))}
                   </div>
                 )
@@ -397,18 +407,17 @@ export default defineComponent({
               <LibraryRail
                 railId="cw"
                 title="继续观看"
-                subtitle="接着上次的进度"
                 films={continueWatching.value}
                 kind="landscape"
                 onOpen={openFilm}
-                onPlay={film => playFilm(film, true)}
+                onPlay={playFilm}
               />
               <LibraryRail
                 railId="all"
                 title={allRailTitle.value}
-                subtitle={allRailSubtitle.value}
                 films={sortedFilms.value}
                 onOpen={openFilm}
+                onPlay={playFilm}
               />
               {showTopRail.value && (
                 <LibraryRail
@@ -417,6 +426,7 @@ export default defineComponent({
                   subtitle="8 分以上"
                   films={highRated.value}
                   onOpen={openFilm}
+                  onPlay={playFilm}
                 />
               )}
             </>
@@ -457,7 +467,7 @@ export default defineComponent({
                 <span class="lib-folder-card__body">
                   <span class="lib-folder-card__name">{data.folderNames[folder.cid] || (folder.cid === '0' ? '全部文件' : `目录 ${folder.cid}`)}</span>
                   <span class="lib-folder-card__meta">
-                    {`${folder.filmKeys.length} 部影片 · ${folder.videoCount} 个视频${folder.pendingCount > 0 ? ` · ${folder.pendingCount} 个待匹配` : ''}`}
+                    {`${folder.filmKeys.length} 部影片 · ${folder.videoCount} 个视频`}
                   </span>
                 </span>
                 <Icon name={I.CHEVRON_RIGHT} size="sm" class="lib-folder-card__arrow" aria-hidden="true" />
@@ -471,21 +481,20 @@ export default defineComponent({
     return () => (
       <Main class="relative h-dvh min-h-0 overflow-hidden">
         <div class="lib-page" data-app-library-home="">
-          <LibraryToolbar mode="home" />
+          <LibraryToolbar mode={onboardingMode.value ? 'onboarding' : 'home'} />
           <div class="lib-page__scroll" data-app-library-scroll="">
-            {!enabled.value || onboardingPreview.value
+            {onboardingMode.value
               ? <LibraryOnboarding preview={onboardingPreview.value} />
               : (
                   <div class="lib-page__body">
+                    {scanning.value && renderScanBanner()}
                     {showHero.value && activeHero.value && renderHero(activeHero.value)}
-                    {renderBanners()}
-                    {renderChips()}
+                    {renderFilters()}
                     {renderContent()}
                     {renderFolders()}
                   </div>
                 )}
           </div>
-          <LibraryCinema />
         </div>
       </Main>
     )

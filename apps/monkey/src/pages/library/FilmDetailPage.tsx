@@ -3,18 +3,16 @@ import { computed, defineComponent, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Main } from '@/components'
 import { I, Icon } from '@/icons'
-import { useMediaLibraryStore } from '@/mediaLibrary'
 import LibraryRail from './components/LibraryRail'
 import LibraryToolbar from './components/LibraryToolbar'
 import VersionCard from './components/VersionCard'
-import LibraryCinema from './LibraryCinema'
 import {
   formatRating,
   formatRuntime,
   relatedFilms,
-  resolveStartTime,
+  remainingMinutes,
 } from './model'
-import { closeLibraryCinema, libraryUi, openLibraryCinema } from './state'
+import { playLibraryFilm, playLibraryVersion } from './playback'
 import { useLibraryDataStore } from './store'
 
 export default defineComponent({
@@ -22,7 +20,6 @@ export default defineComponent({
   setup() {
     const route = useRoute()
     const router = useRouter()
-    const mediaLibrary = useMediaLibraryStore()
     const data = useLibraryDataStore()
     const scrollRef = ref<HTMLElement | null>(null)
 
@@ -32,15 +29,21 @@ export default defineComponent({
     })
     const film = computed<LibraryFilm | undefined>(() => data.findFilm(mediaKey.value))
     const related = computed(() => film.value ? relatedFilms(film.value, data.films) : [])
-
-    const scanning = computed(() => {
-      const snapshot = mediaLibrary.snapshot
-      return snapshot.enabled && (
-        snapshot.syncing
-        || snapshot.indexPhase === 'scanning_full'
-        || snapshot.indexPhase === 'syncing_incremental'
-        || mediaLibrary.displayState === 'building'
-      )
+    const folderNamesText = computed(() => {
+      const current = film.value
+      if (!current)
+        return ''
+      const names = [...new Set(current.versions.map(version => (
+        data.folderNames[version.parentNativeId] || (version.parentNativeId === '0' ? '全部文件' : '')
+      )).filter(Boolean))]
+      return names.join(' / ') || '—'
+    })
+    const tagNamesText = computed(() => {
+      const current = film.value
+      if (!current)
+        return '无'
+      const names = [...new Set(current.labelIds.map(id => data.tagsById[id]?.name).filter(Boolean))]
+      return names.length ? names.join(' · ') : '无'
     })
 
     function loadCurrent() {
@@ -59,8 +62,8 @@ export default defineComponent({
       if (!key)
         return
       loadCurrent()
-      if (previous)
-        scrollRef.value?.scrollTo({ top: 0 })
+      if (previous && typeof scrollRef.value?.scrollTo === 'function')
+        scrollRef.value.scrollTo({ top: 0 })
     }, { immediate: true })
 
     watch(
@@ -75,26 +78,15 @@ export default defineComponent({
       { immediate: true },
     )
 
-    function playVersion(version: LibraryVersion, useProgress = false) {
+    function playVersion(version: LibraryVersion) {
       const current = film.value
-      if (!current || !version.pickCode)
+      if (!current)
         return
-      if (libraryUi.cinema)
-        closeLibraryCinema()
-      const progress = useProgress && current.progress && current.progress.version?.fileUid === version.fileUid
-        ? current.progress
-        : undefined
-      const startTime = resolveStartTime(progress, version)
-      openLibraryCinema({
-        filmKey: current.mediaKey,
-        versionUid: version.fileUid,
-        ...(startTime !== undefined ? { startTime } : {}),
-      })
+      playLibraryVersion(router, current, version, true)
     }
 
     function locateVersion(version: LibraryVersion) {
       const returnPath = route.fullPath
-      closeLibraryCinema()
       void router.push({
         path: `/drive/${version.parentNativeId || '0'}`,
         query: {
@@ -102,15 +94,21 @@ export default defineComponent({
           from: 'library',
           return: returnPath,
         },
-      })
+      }).catch(() => {})
     }
 
-    function openFolder(version: LibraryVersion) {
-      void router.push(version.parentNativeId && version.parentNativeId !== '0' ? `/drive/${version.parentNativeId}` : '/drive')
+    function openFolder(version: LibraryVersion | undefined) {
+      if (!version)
+        return
+      void router.push(version.parentNativeId && version.parentNativeId !== '0' ? `/drive/${version.parentNativeId}` : '/drive').catch(() => {})
     }
 
     function openFilm(target: LibraryFilm) {
-      void router.push({ name: 'library-film', params: { mediaKey: target.mediaKey } })
+      void router.push({ name: 'library-film', params: { mediaKey: target.mediaKey } }).catch(() => {})
+    }
+
+    function playRelated(target: LibraryFilm) {
+      playLibraryFilm(router, target, true)
     }
 
     function primaryPlay() {
@@ -118,8 +116,7 @@ export default defineComponent({
       if (!current)
         return
       const version = current.progress?.version ?? current.defaultVersion
-      if (version)
-        playVersion(version, Boolean(current.progress))
+      playLibraryVersion(router, current, version, Boolean(current.progress))
     }
 
     function primaryLocate() {
@@ -158,7 +155,6 @@ export default defineComponent({
                     )
                   : renderNotFound()}
               </div>
-              <LibraryCinema />
             </div>
           </Main>
         )
@@ -166,7 +162,7 @@ export default defineComponent({
       const backdrop = current.backdropUrl || current.posterUrl
       const primaryVersion = current.progress?.version ?? current.defaultVersion
       const runtime = formatRuntime(current.durationSec)
-      const tagsById = data.tagsById
+      const remaining = remainingMinutes(current)
       return (
         <Main class="relative h-dvh min-h-0 overflow-hidden">
           <div class="lib-page lib-page--detail" data-app-library-detail="" data-film={current.mediaKey}>
@@ -188,58 +184,60 @@ export default defineComponent({
                   <div class="lib-dt-info">
                     <div class="lib-dt-kicker">
                       <span>{current.categoryLabel}</span>
-                      {current.ratingSource && (
+                      {current.originalTitle && (
                         <>
                           <i aria-hidden="true" />
-                          <span>{current.ratingSource}</span>
+                          <span>{current.originalTitle}</span>
                         </>
                       )}
                     </div>
                     <h1>{current.title}</h1>
-                    {current.originalTitle && <p class="lib-dt-original">{current.originalTitle}</p>}
                     <div class="lib-dt-meta">
                       {current.year && <span>{current.year}</span>}
-                      {runtime && <span>{runtime}</span>}
-                      {current.rating !== undefined && (
-                        <span class="lib-dt-rate">
-                          ★
-                          {formatRating(current.rating)}
-                        </span>
+                      {runtime && (
+                        <>
+                          {current.year && <i class="lib-dt-dot" aria-hidden="true" />}
+                          <span>{runtime}</span>
+                        </>
                       )}
-                      {current.genres.map(genre => <span class="lib-dt-genre" key={genre}>{genre}</span>)}
+                      {current.genres.length > 0 && (
+                        <>
+                          {(current.year || runtime) && <i class="lib-dt-dot" aria-hidden="true" />}
+                          <span>{current.genres.join(' / ')}</span>
+                        </>
+                      )}
+                      {current.rating !== undefined && (
+                        <>
+                          {(current.year || runtime || current.genres.length > 0) && <i class="lib-dt-dot" aria-hidden="true" />}
+                          <span class="lib-dt-rate">
+                            {`${formatRating(current.rating)} 分${current.ratingSource ? ` · ${current.ratingSource}` : ''}`}
+                          </span>
+                        </>
+                      )}
                       {current.recordTags.map(tag => <span class="lib-dt-tag" key={`record:${tag}`}>{tag}</span>)}
                     </div>
                     {current.plot && <p class="lib-dt-plot">{current.plot}</p>}
-                    <dl class="lib-dt-credits">
-                      {current.directors.length > 0 && (
-                        <>
-                          <dt>导演</dt>
-                          <dd>{current.directors.join(' / ')}</dd>
-                        </>
-                      )}
-                      {current.actors.length > 0 && (
-                        <>
-                          <dt>主演</dt>
-                          <dd>{current.actors.slice(0, 8).map(actor => actor.name).join(' / ')}</dd>
-                        </>
-                      )}
-                      {current.labelIds.length > 0 && (
-                        <>
-                          <dt>115 标签</dt>
-                          <dd class="lib-dt-taglist">
-                            {current.labelIds.map(id => (
-                              <span key={id} class="lib-file-tag" style={tagsById[id]?.color ? { '--tag-color': tagsById[id]!.color } : undefined}>
-                                {tagsById[id]?.name ?? id}
-                              </span>
-                            ))}
-                          </dd>
-                        </>
-                      )}
-                    </dl>
+                    {(current.directors.length > 0 || current.actors.length > 0) && (
+                      <dl class="lib-dt-credits">
+                        {current.directors.length > 0 && (
+                          <>
+                            <dt>导演</dt>
+                            <dd>{current.directors.join(' / ')}</dd>
+                          </>
+                        )}
+                        {current.actors.length > 0 && (
+                          <>
+                            <dt>主演</dt>
+                            <dd>{current.actors.slice(0, 8).map(actor => actor.name).join(' / ')}</dd>
+                          </>
+                        )}
+                      </dl>
+                    )}
                     {current.progress && (
                       <div class="lib-dt-progress" data-app-detail-progress="">
                         <span class="lib-dt-progline">{`已看 ${current.progress.percent}%`}</span>
                         <span class="lib-dt-progbar" aria-hidden="true"><i style={{ width: `${current.progress.percent}%` }} /></span>
+                        {remaining !== undefined && <span>{`还剩 ${remaining} 分钟`}</span>}
                       </div>
                     )}
                     <div class="lib-dt-actions">
@@ -251,7 +249,7 @@ export default defineComponent({
                         onClick={primaryPlay}
                       >
                         <Icon name={I.PLAY} size="sm" aria-hidden="true" />
-                        {current.progress ? `继续播放 ${current.progress.percent}%` : '进入影厅'}
+                        {current.progress ? `继续播放 ${current.progress.percent}%` : '播放'}
                       </button>
                       <button
                         type="button"
@@ -268,20 +266,22 @@ export default defineComponent({
                 </div>
               </section>
               <div class="lib-detail-body">
-                {scanning.value && (
-                  <div class="lib-banner lib-banner--scan">
-                    <span class="lib-banner__dot is-busy" aria-hidden="true" />
-                    <span>影库正在扫描与匹配，新版本会自动出现在这里</span>
-                    <button type="button" class="lib-banner__btn" onClick={() => mediaLibrary.openPanel('home')}>查看进度</button>
-                  </div>
-                )}
                 <section class="lib-dt-files">
-                  <div class="lib-sec-head">
+                  <div class="lib-sec-head lib-dt-files-head">
                     <h2>文件与版本</h2>
-                    <span class="lib-sec-cnt">{`${current.versions.length} 个版本`}</span>
-                    <span class="lib-sec-sub">同一部影片的不同文件会聚合在一起</span>
+                    <span class="lib-sec-cnt">{current.versions.length}</span>
+                    <button
+                      type="button"
+                      class="lib-dt-files-link"
+                      data-action="open-in-drive"
+                      disabled={!primaryVersion}
+                      onClick={() => openFolder(primaryVersion)}
+                    >
+                      在网盘中打开
+                      <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
+                    </button>
                   </div>
-                  <div class="lib-file-list">
+                  <div class="ver-list">
                     {current.versions.map((version, index) => (
                       <VersionCard
                         key={version.fileUid}
@@ -292,11 +292,22 @@ export default defineComponent({
                         labels={data.labelsByFid[version.fid] ?? []}
                         folderName={data.folderNames[version.parentNativeId] ?? (version.parentNativeId === '0' ? '全部文件' : '')}
                         progressPercent={current.progress?.version?.fileUid === version.fileUid ? current.progress.percent : undefined}
-                        onPlay={version => playVersion(version, true)}
+                        onPlay={playVersion}
                         onLocate={locateVersion}
-                        onOpenFolder={openFolder}
                       />
                     ))}
+                  </div>
+                  <div class="ver-foot" data-app-detail-foot="">
+                    <span class="ver-foot__item">
+                      <Icon name={I.LIBRARY_FOLDER} size="sm" aria-hidden="true" />
+                      <span>所在目录</span>
+                      <b>{folderNamesText.value}</b>
+                    </span>
+                    <span class="ver-foot__item">
+                      <Icon name={I.TAG} size="sm" aria-hidden="true" />
+                      <span>115 标签</span>
+                      <b>{tagNamesText.value}</b>
+                    </span>
                   </div>
                 </section>
                 {related.value.length > 0 && (
@@ -307,12 +318,12 @@ export default defineComponent({
                       subtitle="相似题材与演职员"
                       films={related.value}
                       onOpen={openFilm}
+                      onPlay={playRelated}
                     />
                   </section>
                 )}
               </div>
             </div>
-            <LibraryCinema />
           </div>
         </Main>
       )

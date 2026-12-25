@@ -1,18 +1,17 @@
-import { useToast } from '@115master/ui'
-import { computed, defineComponent } from 'vue'
+import { onClickOutside, useEventListener } from '@vueuse/core'
+import { computed, defineComponent, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePreferencesDialog } from '@/components/Preferences/dialog'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
-import { librarySortLabel, nextLibrarySort } from '../model'
+import { LIBRARY_SORT_OPTIONS, librarySortLabel } from '../model'
 import { libraryUi, toggleLibraryImmersive } from '../state'
-import { useLibraryDataStore } from '../store'
 
 export default defineComponent({
   name: 'LibraryToolbar',
   props: {
     mode: {
-      type: String as () => 'home' | 'detail',
+      type: String as () => 'home' | 'detail' | 'onboarding',
       default: 'home',
     },
     title: {
@@ -22,10 +21,10 @@ export default defineComponent({
   },
   setup(props) {
     const router = useRouter()
-    const toast = useToast()
     const mediaLibrary = useMediaLibraryStore()
-    const data = useLibraryDataStore()
     const openPreferences = usePreferencesDialog()
+    const sortOpen = ref(false)
+    const sortWrapRef = ref<HTMLElement | null>(null)
 
     const enabled = computed(() => mediaLibrary.snapshot.enabled)
     const onboardingPreview = computed(() => enabled.value && libraryUi.onboardingPreview)
@@ -48,144 +47,208 @@ export default defineComponent({
         return undefined
       return Math.max(0, Math.min(99, Math.floor((snapshot.counts.processed / denominator) * 100)))
     })
+    const pendingCount = computed(() => mediaLibrary.snapshot.counts.unmatched + mediaLibrary.snapshot.counts.failed)
     const scanLabel = computed(() => {
       if (!enabled.value)
         return '扫描与匹配'
       if (scanning.value) {
         const percent = scanPercent.value
-        return percent !== undefined ? `匹配中 ${percent}%` : '匹配中'
+        return percent !== undefined ? `扫描与匹配，匹配中 ${percent}%` : '扫描与匹配，匹配中'
       }
-      return '扫描与匹配'
+      return pendingCount.value > 0
+        ? `扫描与匹配 · ${pendingCount.value} 个视频待处理`
+        : '扫描与匹配'
     })
+    const scanTitle = computed(() => {
+      if (scanning.value) {
+        const percent = scanPercent.value
+        return percent !== undefined ? `扫描与匹配 · 匹配中 ${percent}%` : '扫描与匹配 · 匹配中'
+      }
+      return pendingCount.value > 0 ? `扫描与匹配 · ${pendingCount.value} 个视频待处理` : '扫描与匹配'
+    })
+    const sortLabel = computed(() => librarySortLabel(libraryUi.sort))
 
     function goHome() {
-      void router.push({ name: 'library' })
+      void router.push({ name: 'library' }).catch(() => {})
     }
 
     function openScanPanel() {
       mediaLibrary.openPanel('home')
     }
 
-    async function refreshLibrary() {
-      mediaLibrary.triggerIncrementalSync({ reason: 'manual' }).catch(() => {})
-      await data.refresh()
-      toast.info('已刷新影库')
+    function closeSort() {
+      sortOpen.value = false
+    }
+
+    onClickOutside(sortWrapRef, closeSort)
+    useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && sortOpen.value)
+        closeSort()
+    })
+
+    function renderSort() {
+      return (
+        <div class="lib-flt lib-sortwrap" ref={sortWrapRef}>
+          <button
+            type="button"
+            class={['lib-icon-btn lib-sortbtn', sortOpen.value && 'is-open']}
+            data-action="lib-sort-menu"
+            data-menu="sort"
+            aria-haspopup="listbox"
+            aria-expanded={sortOpen.value}
+            aria-label={`排序：${sortLabel.value}`}
+            title={`排序：${sortLabel.value}`}
+            onClick={() => sortOpen.value = !sortOpen.value}
+          >
+            <Icon name={I.SORT} size="sm" aria-hidden="true" />
+          </button>
+          {sortOpen.value && (
+            <div class="lib-flt-pop lib-flt-pop--right" role="listbox" aria-label="排序">
+              {LIBRARY_SORT_OPTIONS.map(option => (
+                <button
+                  type="button"
+                  key={option.value}
+                  class={['lib-flt-opt', libraryUi.sort === option.value && 'is-on']}
+                  role="option"
+                  aria-selected={libraryUi.sort === option.value}
+                  data-action="lib-sort"
+                  data-val={option.value}
+                  onClick={() => {
+                    libraryUi.sort = option.value
+                    sortOpen.value = false
+                  }}
+                >
+                  <Icon name={I.APPLY} size="xs" aria-hidden="true" />
+                  <span>{option.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )
+    }
+
+    function renderImmersive() {
+      return (
+        <button
+          type="button"
+          class={['lib-icon-btn lib-immersive', libraryUi.immersive && 'is-on']}
+          data-action="toggle-immersive"
+          aria-label={libraryUi.immersive ? '退出沉浸模式' : '进入沉浸模式'}
+          aria-pressed={libraryUi.immersive}
+          title={libraryUi.immersive ? '退出沉浸模式：恢复侧栏' : '沉浸模式：隐藏侧栏，整屏逛影库'}
+          onClick={toggleLibraryImmersive}
+        >
+          <Icon name={libraryUi.immersive ? I.LIBRARY_EXIT_IMMERSIVE : I.LIBRARY_IMMERSIVE} size="sm" aria-hidden="true" />
+        </button>
+      )
+    }
+
+    function renderScan() {
+      return (
+        <button
+          type="button"
+          class={['lib-icon-btn lib-scan', scanning.value && 'is-busy']}
+          data-action="open-panel"
+          aria-label={scanLabel.value}
+          title={scanTitle.value}
+          onClick={openScanPanel}
+        >
+          <Icon name={I.RESTART} size="sm" aria-hidden="true" />
+          <span
+            class={[
+              'lib-tb-dot',
+              scanning.value
+                ? 'is-busy'
+                : pendingCount.value > 0
+                  ? 'is-warn'
+                  : enabled.value ? 'is-ok' : 'is-off',
+            ]}
+            aria-hidden="true"
+          />
+        </button>
+      )
+    }
+
+    function renderGear() {
+      return (
+        <button
+          type="button"
+          class="lib-icon-btn"
+          data-action="open-prefs"
+          aria-label="偏好设置"
+          title="偏好设置"
+          onClick={() => openPreferences(['library'])}
+        >
+          <Icon name={I.SETTINGS} size="sm" aria-hidden="true" />
+        </button>
+      )
     }
 
     return () => (
       <header class="lib-toolbar" data-app-library-toolbar="" data-mode={props.mode}>
         <div class="lib-toolbar__inner">
-          {props.mode === 'detail' && (
-            <button
-              type="button"
-              class="lib-icon-btn"
-              data-action="back-home"
-              aria-label="返回影库"
-              title="返回影库"
-              onClick={goHome}
-            >
-              <Icon name={I.CHEVRON_LEFT} />
-            </button>
-          )}
-          <div class="lib-pill">
-            <Icon name={I.MEDIA_LIBRARY} class="lib-pill__icon" aria-hidden="true" />
-            {props.mode === 'detail'
-              ? (
-                  <>
-                    <button type="button" class="lib-pill__link" onClick={goHome}>影库</button>
-                    <Icon name={I.CHEVRON_RIGHT} size="xs" class="lib-pill__chev" aria-hidden="true" />
-                    <b class="lib-pill__title" title={props.title}>{props.title}</b>
-                  </>
-                )
-              : (
-                  <>
-                    <b>影库</b>
-                    {enabled.value && (
-                      <button
-                        type="button"
-                        class="lib-pill__refresh"
-                        data-action="refresh-library"
-                        aria-label="刷新影库"
-                        title="刷新影库"
-                        disabled={data.refreshing}
-                        onClick={() => void refreshLibrary()}
-                      >
-                        <Icon name={I.RESTART} size="xs" class={data.refreshing ? 'animate-spin' : undefined} aria-hidden="true" />
-                      </button>
-                    )}
-                  </>
-                )}
-          </div>
-          <div class="lib-toolbar__spacer" />
-          {props.mode === 'home' && enabled.value && !onboardingPreview.value && (
-            <>
-              <label class="lib-search">
-                <Icon name={I.SEARCH} size="sm" class="lib-search__icon" aria-hidden="true" />
-                <input
-                  id="libSearchInput"
-                  type="search"
-                  value={libraryUi.query}
-                  placeholder="搜索影片、演员、文件名"
-                  autocomplete="off"
-                  spellcheck={false}
-                  aria-label="搜索影库"
-                  onInput={(event: Event) => libraryUi.query = (event.target as HTMLInputElement).value}
-                />
-                {libraryUi.query && (
+          {props.mode === 'detail'
+            ? (
+                <div class="lib-pill">
                   <button
                     type="button"
-                    class="lib-search__clear"
-                    aria-label="清除搜索"
-                    onClick={() => libraryUi.query = ''}
+                    class="lib-pill__back"
+                    data-action="back-home"
+                    aria-label="返回影库"
+                    title="返回影库"
+                    onClick={goHome}
                   >
-                    <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
+                    <Icon name={I.MEDIA_LIBRARY} size="sm" class="lib-pill__icon" aria-hidden="true" />
+                    <span>影库</span>
+                    <Icon name={I.CHEVRON_RIGHT} size="xs" class="lib-pill__chev" aria-hidden="true" />
                   </button>
-                )}
-              </label>
-              <button
-                type="button"
-                class="lib-tb-btn"
-                data-action="cycle-sort"
-                title="切换排序"
-                aria-label={`切换排序，当前：${librarySortLabel(libraryUi.sort)}`}
-                onClick={() => libraryUi.sort = nextLibrarySort(libraryUi.sort)}
-              >
-                <Icon name={I.SORT} size="sm" aria-hidden="true" />
-                <span>{librarySortLabel(libraryUi.sort)}</span>
-              </button>
-            </>
+                  <b class="lib-pill__title" title={props.title}>{props.title}</b>
+                </div>
+              )
+            : (
+                <span class="lib-toolbar__title">影库</span>
+              )}
+          {props.mode === 'onboarding' && onboardingPreview.value && (
+            <span class="lib-onb-preview-note" data-app-lib-preview-note="" role="status">
+              <Icon name={I.TOAST_INFO} size="sm" aria-hidden="true" />
+              <span>正在预览开启引导 · 不会改动影库状态</span>
+            </span>
           )}
-          <button
-            type="button"
-            class={['lib-tb-btn', libraryUi.immersive && 'is-on']}
-            data-action="toggle-immersive"
-            title={libraryUi.immersive ? '退出沉浸模式' : '隐藏侧栏，用整屏逛影库'}
-            aria-pressed={libraryUi.immersive}
-            onClick={toggleLibraryImmersive}
-          >
-            <Icon name={libraryUi.immersive ? I.LIBRARY_EXIT_IMMERSIVE : I.LIBRARY_IMMERSIVE} size="sm" aria-hidden="true" />
-            <span>{libraryUi.immersive ? '退出沉浸' : '沉浸模式'}</span>
-          </button>
-          <button
-            type="button"
-            class={['lib-tb-btn', scanning.value && 'is-busy']}
-            data-action="open-panel"
-            aria-label={scanLabel.value}
-            onClick={openScanPanel}
-          >
-            <span class={['lib-dot', scanning.value ? 'is-busy' : 'is-ok']} aria-hidden="true" />
-            <span>{scanLabel.value}</span>
-          </button>
-          <button
-            type="button"
-            class="lib-icon-btn"
-            data-action="open-prefs"
-            aria-label="偏好设置"
-            title="偏好设置"
-            onClick={() => openPreferences(['library'])}
-          >
-            <Icon name={I.SETTINGS} />
-          </button>
+          <div class="lib-toolbar__spacer" />
+          {props.mode === 'home' && enabled.value && (
+            <label class="lib-search">
+              <Icon name={I.SEARCH} size="sm" class="lib-search__icon" aria-hidden="true" />
+              <input
+                id="libSearchInput"
+                type="search"
+                value={libraryUi.query}
+                placeholder="搜索影片、演员、文件名"
+                autocomplete="off"
+                spellcheck={false}
+                aria-label="搜索影库"
+                onInput={(event: Event) => libraryUi.query = (event.target as HTMLInputElement).value}
+              />
+              {libraryUi.query && (
+                <button
+                  type="button"
+                  class="lib-search__clear"
+                  aria-label="清除搜索"
+                  onClick={() => libraryUi.query = ''}
+                >
+                  <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
+                </button>
+              )}
+            </label>
+          )}
+          {props.mode !== 'onboarding' && (
+            <div class="lib-toolbar__actions">
+              {props.mode === 'home' && enabled.value && renderSort()}
+              {renderImmersive()}
+              {enabled.value && renderScan()}
+              {libraryUi.immersive && renderGear()}
+            </div>
+          )}
         </div>
       </header>
     )

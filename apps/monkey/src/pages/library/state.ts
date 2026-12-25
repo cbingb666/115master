@@ -1,12 +1,6 @@
 import type { LibrarySort } from './model'
 import { reactive } from 'vue'
 
-export interface LibraryCinemaState {
-  filmKey: string
-  versionUid?: string
-  startTime?: number
-}
-
 export const libraryUi = reactive({
   immersive: false,
   query: '',
@@ -15,7 +9,6 @@ export const libraryUi = reactive({
   tag: 'all',
   sort: 'added' as LibrarySort,
   heroId: undefined as string | undefined,
-  cinema: null as LibraryCinemaState | null,
   onboardingPreview: false,
 })
 
@@ -28,14 +21,6 @@ export function clearLibraryFilters() {
   libraryUi.category = 'all'
   libraryUi.genre = 'all'
   libraryUi.tag = 'all'
-}
-
-export function openLibraryCinema(state: LibraryCinemaState) {
-  libraryUi.cinema = { ...state }
-}
-
-export function closeLibraryCinema() {
-  libraryUi.cinema = null
 }
 
 export function openLibraryOnboardingPreview() {

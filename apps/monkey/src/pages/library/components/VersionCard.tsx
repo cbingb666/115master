@@ -7,7 +7,7 @@ import { computed, defineComponent, ref } from 'vue'
 import { useDriveAction } from '@/hooks/useDriveAction'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
-import { formatFileSize, versionSpec } from '../model'
+import { versionSpec } from '../model'
 import { useLibraryDataStore } from '../store'
 
 export default defineComponent({
@@ -22,7 +22,6 @@ export default defineComponent({
     progressPercent: { type: Number, default: undefined },
     onPlay: { type: Function as PropType<(version: LibraryVersion) => void>, required: true },
     onLocate: { type: Function as PropType<(version: LibraryVersion) => void>, required: true },
-    onOpenFolder: { type: Function as PropType<(version: LibraryVersion) => void>, required: true },
   },
   setup(props) {
     const mediaLibrary = useMediaLibraryStore()
@@ -178,81 +177,66 @@ export default defineComponent({
     return () => {
       const version = props.version
       const missing = version.presence !== 'present'
+      const folderLabel = props.folderName || (version.parentNativeId === '0' ? '全部文件' : '')
       return (
-        <article class={['lib-file-row', missing && 'is-missing']} data-file-uid={version.fileUid}>
-          <div class="lib-file-row__main">
-            <div class="lib-file-row__head">
-              <div class="lib-file-row__name-wrap">
-                <span class="lib-file-row__format">{version.formatLabel}</span>
-                <span class="lib-file-row__name" title={version.fileName}>{version.fileName}</span>
-                {props.isDefault && <span class="lib-def-tag" data-default-version="">默认</span>}
-                {version.contentChangedWarning && <span class="lib-warn-tag">文件已变化</span>}
-                {missing && <span class="lib-warn-tag">文件缺失</span>}
-              </div>
-              <span class="lib-file-row__size app-font-file-size">{formatFileSize(version.sizeBytes)}</span>
+        <article class={['ver-row', missing && 'is-missing']} data-file-uid={version.fileUid}>
+          <button
+            type="button"
+            class="ver-play"
+            data-action="play-file"
+            disabled={missing || !version.pickCode}
+            aria-label={`播放 ${version.fileName}`}
+            title={!version.pickCode ? '缺少播放地址' : missing ? '文件缺失' : `播放 ${version.fileName}`}
+            onClick={() => props.onPlay(version)}
+          >
+            <Icon name={I.PLAY} size="sm" aria-hidden="true" />
+          </button>
+          <div class="ver-main">
+            <div class="ver-name">
+              <b title={version.fileName}>{version.fileName}</b>
+              {props.isDefault && <span class="def-tag" data-default-version="">默认</span>}
+              {version.contentChangedWarning && <span class="ver-warning">文件已变化</span>}
+              {missing && <span class="ver-warning">文件缺失</span>}
             </div>
-            <div class="lib-file-row__meta">
+            <div class="ver-meta">
+              {folderLabel && (
+                <>
+                  <span class="ver-meta__path">{folderLabel}</span>
+                  <i class="ver-meta__dot" aria-hidden="true" />
+                </>
+              )}
               <span>{specs.value}</span>
               {typeof props.progressPercent === 'number' && (
-                <span class="lib-file-row__progress">{`已看 ${props.progressPercent}%`}</span>
+                <>
+                  <i class="ver-meta__dot" aria-hidden="true" />
+                  <span class="ver-meta__progress">{`已看 ${props.progressPercent}%`}</span>
+                </>
               )}
             </div>
-            <div class="lib-file-row__tags">
-              <button
-                type="button"
-                class="lib-dir-chip"
-                data-action="open-in-drive"
-                title="打开所在目录"
-                onClick={() => props.onOpenFolder(version)}
-              >
-                <Icon name={I.LIBRARY_FOLDER} size="xs" aria-hidden="true" />
-                {props.folderName || '全部文件'}
-              </button>
-              {props.labels.map(label => (
-                <span
-                  key={label.id}
-                  class="lib-file-tag"
-                  style={label.color ? { '--tag-color': label.color } : undefined}
-                >
-                  {label.name}
-                </span>
-              ))}
-            </div>
           </div>
-          <div class="lib-file-row__actions">
+          <div class="ver-actions">
             <button
               type="button"
-              class="lib-btn lib-btn--soft lib-btn--sm"
-              data-action="play-file"
-              disabled={missing || !version.pickCode}
-              title={!version.pickCode ? '缺少播放地址' : missing ? '文件缺失' : '播放此版本'}
-              onClick={() => props.onPlay(version)}
-            >
-              <Icon name={I.PLAY} size="xs" aria-hidden="true" />
-              播放
-            </button>
-            <button
-              type="button"
-              class="lib-btn lib-btn--soft lib-btn--sm"
+              class="ver-act"
               data-action="locate"
               disabled={missing}
               title="定位到网盘"
               onClick={() => props.onLocate(version)}
             >
-              <Icon name={I.LIBRARY_LOCATE} size="xs" aria-hidden="true" />
-              定位
+              <Icon name={I.LIBRARY_LOCATE} size="sm" aria-hidden="true" />
+              <span>定位</span>
             </button>
             <button
               ref={manageRef}
               type="button"
-              class="lib-btn lib-btn--soft lib-btn--sm"
+              class="ver-act"
               data-action="manage-file"
               aria-haspopup="menu"
               aria-expanded={menuOpen.value}
               onClick={() => menuOpen.value = !menuOpen.value}
             >
-              <Icon name={I.LIBRARY_MANAGE} size="xs" aria-hidden="true" />
-              管理
+              <Icon name={I.LIBRARY_MANAGE} size="sm" aria-hidden="true" />
+              <span>管理</span>
             </button>
             <ActionMenu
               aria-label="文件管理"

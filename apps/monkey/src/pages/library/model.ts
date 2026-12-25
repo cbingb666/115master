@@ -104,6 +104,8 @@ const CATEGORY_LABELS: Record<MediaRecordRow['mediaType'], string> = {
 
 const CATEGORY_ORDER: MediaRecordRow['mediaType'][] = ['movie', 'tv', 'anime', 'jav']
 
+const GENRE_ORDER = ['科幻', '悬疑', '剧情', '冒险', '动作', '喜剧', '爱情', '犯罪', '动画', '奇幻', '战争', '历史', '音乐', '家庭', '纪录片', '恐怖', '惊悚']
+
 function rawExt(entry: IndexedEntry | undefined): Record<string, unknown> {
   if (!entry || !entry.ext || typeof entry.ext !== 'object')
     return {}
@@ -396,7 +398,7 @@ export function categoryOptions(films: readonly LibraryFilm[]): Array<{ value: s
     counts.set(film.mediaType, (counts.get(film.mediaType) ?? 0) + 1)
   return [
     { value: 'all', label: '全部', count: films.length },
-    ...CATEGORY_ORDER.filter(type => counts.has(type)).map(type => ({
+    ...CATEGORY_ORDER.map(type => ({
       value: type,
       label: CATEGORY_LABELS[type],
       count: counts.get(type) ?? 0,
@@ -410,10 +412,16 @@ export function genreOptions(films: readonly LibraryFilm[]): Array<{ value: stri
     for (const genre of film.genres)
       counts.set(genre, (counts.get(genre) ?? 0) + 1)
   }
-  const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN'))
+  const extras = [...counts.keys()]
+    .filter(genre => !GENRE_ORDER.includes(genre))
+    .sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || a.localeCompare(b, 'zh-CN'))
   return [
     { value: 'all', label: '全部', count: films.length },
-    ...sorted.map(([genre, count]) => ({ value: genre, label: genre, count })),
+    ...[...GENRE_ORDER, ...extras].map(genre => ({
+      value: genre,
+      label: genre,
+      count: counts.get(genre) ?? 0,
+    })),
   ]
 }
 
@@ -564,4 +572,14 @@ export function resolveStartTime(progress: LibraryPlaybackProgress | undefined, 
   if (duration && duration > 0 && progress.seconds >= duration)
     return undefined
   return progress.seconds
+}
+
+export function remainingMinutes(film: LibraryFilm): number | undefined {
+  if (!film.progress)
+    return undefined
+  const duration = film.progress.duration || film.durationSec
+  if (!duration || !Number.isFinite(duration) || duration <= 0)
+    return undefined
+  const remaining = Math.max(0, duration - film.progress.seconds)
+  return Math.max(1, Math.round(remaining / 60))
 }

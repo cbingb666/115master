@@ -9,7 +9,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { MediaLibraryPanel, MediaLibrarySiderRow } from '../index'
+import { MediaLibraryPanel } from '../index'
 
 const mockState = {
   snapshot: null as unknown as HostMediaLibrarySnapshot,
@@ -292,7 +292,7 @@ describe('mediaLibrary UI components', () => {
 
   async function mountBoth() {
     const app = createApp({
-      render: () => h('div', [h(MediaLibrarySiderRow), h(MediaLibraryPanel)]),
+      render: () => h('div', [h(MediaLibraryPanel)]),
     })
     app.use(pinia)
     app.use(router)
@@ -306,75 +306,25 @@ describe('mediaLibrary UI components', () => {
     unmount = () => app.unmount()
   }
 
-  it('renders exact 6 sidebar states in priority order and opens first-time onboarding without auto-starting', async () => {
+  it('opens first-time onboarding from an unopened snapshot without auto-starting', async () => {
     const { useMediaLibraryStore } = await import('@/mediaLibrary')
     await mountBoth()
     const store = useMediaLibraryStore()
-
-    const btn = host.querySelector<HTMLButtonElement>('[data-media-library-sider]')!
-    expect(btn.textContent).toContain('影库')
-    expect(btn.textContent).toContain('未开启')
-    expect(btn.getAttribute('aria-label')).toBe('影库，未开启，打开管理面板')
-
-    btn.click()
+    store.openPanel('home')
     await nextTick()
+
     expect(mockState.enable).not.toHaveBeenCalled()
     expect(host.querySelector('[data-ml-view="first"]')?.textContent).toContain('开启影库')
     expect(host.querySelector('[data-ml-view="first"]')?.textContent).toContain('开启后会扫描网盘视频，自动匹配海报与简介')
     const illustration = host.querySelector('[data-ml-empty-art]')
     expect(illustration?.getAttribute('aria-hidden')).toBe('true')
     expect(illustration?.querySelector('svg')).toBeTruthy()
-
-    store.snapshot = makeSnapshot({ enabled: true, indexPhase: 'scanning_full', syncing: true, totalKnown: false })
-    await nextTick()
-    expect(btn.querySelector('[data-media-library-sider-status]')?.textContent).toBe('扫描中')
-
-    store.snapshot = makeSnapshot({
-      enabled: true,
-      indexPhase: 'idle',
-      syncing: false,
-      totalKnown: true,
-      counts: { totalFiles: 100, presentFiles: 100, missingFiles: 0, matched: 60, unmatched: 2, failed: 0, pending: 38, processed: 62, pendingRetry: 0, retrying: 0 },
-    })
-    await nextTick()
-    expect(btn.querySelector('[data-media-library-sider-status]')?.textContent).toBe('62%')
-
-    store.snapshot = makeSnapshot({ ...store.snapshot, backgroundPaused: true })
-    await nextTick()
-    expect(btn.querySelector('[data-media-library-sider-status]')?.textContent).toBe('已暂停')
-
-    store.snapshot = makeSnapshot({ ...store.snapshot, error: { kind: 'network', message: '网络异常' } })
-    await nextTick()
-    expect(btn.querySelector('[data-media-library-sider-status]')?.textContent).toBe('需处理')
-
-    store.snapshot = makeSnapshot({
-      enabled: true,
-      indexPhase: 'idle',
-      syncing: false,
-      totalKnown: true,
-      counts: { totalFiles: 2, presentFiles: 2, missingFiles: 0, matched: 1, unmatched: 0, failed: 1, pending: 0, processed: 2, pendingRetry: 0, retrying: 1 },
-      lastSyncAt: Date.now(),
-    })
-    await nextTick()
-    expect(btn.querySelector('[data-media-library-sider-status]')?.textContent).toBe('1 项重试')
-    expect(btn.getAttribute('aria-label')).toBe('影库，1 项等待自动重试，打开管理面板')
-
-    store.snapshot = makeSnapshot({
-      enabled: true,
-      indexPhase: 'idle',
-      syncing: false,
-      totalKnown: true,
-      counts: { totalFiles: 100, presentFiles: 100, missingFiles: 0, matched: 98, unmatched: 2, failed: 0, pending: 0, processed: 100, pendingRetry: 0, retrying: 0 },
-      lastSyncAt: Date.now(),
-    })
-    await nextTick()
-    expect(btn.querySelector('[data-media-library-sider-status]')?.textContent).toBe('')
-    expect(btn.getAttribute('aria-label')).toBe('影库，已就绪，打开管理面板')
   })
 
   it('merges parent/child folders in folder picker, disables confirm when empty, and restores scope on back', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
     await mountBoth()
-    host.querySelector<HTMLButtonElement>('[data-media-library-sider]')!.click()
+    useMediaLibraryStore().openPanel('home')
     await nextTick()
 
     const foldersRadio = host.querySelector<HTMLInputElement>('[data-ml-scope-choice] input[value="folders"]')!
@@ -415,8 +365,9 @@ describe('mediaLibrary UI components', () => {
   })
 
   it('shows loading while enabling and surfaces enable failures instead of silently ignoring the click', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
     await mountBoth()
-    host.querySelector<HTMLButtonElement>('[data-media-library-sider]')!.click()
+    useMediaLibraryStore().openPanel('home')
     await nextTick()
 
     const pending = createDeferred<void>()
@@ -1149,7 +1100,6 @@ describe('mediaLibrary UI components', () => {
     store.openPanel('home')
     await nextTick()
 
-    expect(host.querySelector('[data-media-library-sider-status]')?.textContent).toBe('扫描中')
     const home = host.querySelector<HTMLElement>('[data-ml-view="building"]')!
     expect(home.getAttribute('data-ml-phase')).toBe('scanning')
     expect(home.textContent).toContain('正在扫描网盘视频目录')
@@ -1267,7 +1217,8 @@ describe('mediaLibrary UI components', () => {
     const retryingSummary = host.querySelector('[data-ml-retrying-summary]')?.textContent ?? ''
     expect(retryingSummary).toContain('共 5 个视频')
     expect(retryingSummary).toContain('已处理 5 个')
-    expect(retryingSummary).toContain('失败 2 个')
+    expect(retryingSummary).not.toContain('失败')
+    expect(host.querySelector('[data-ml-issue-strip]')?.textContent).toContain('2 项待处理 · 0 个未匹配 · 2 个失败')
     expect(retryingSummary).toContain('2 项等待自动重试')
     expect(host.querySelector('[data-ml-progress-count]')).toBeNull()
     expect(host.querySelector('[data-ml-sync-now-btn]')).toBeTruthy()
@@ -1286,12 +1237,21 @@ describe('mediaLibrary UI components', () => {
     await nextTick()
     const readyView = host.querySelector('[data-ml-view="ready"]')
     expect(readyView).toBeTruthy()
-    expect(readyView?.textContent).toContain('影库已就绪')
+    expect(readyView?.textContent).toContain('影库已更新')
     expect(readyView?.textContent).not.toContain('等待自动重试')
     const readySummary = host.querySelector('[data-ml-ready-summary]')?.textContent ?? ''
     expect(readySummary).toContain('共 5 个视频')
     expect(readySummary).toContain('已处理 5 个')
-    expect(readySummary).toContain('失败 2 个')
+    expect(readySummary).not.toContain('失败')
+    const issueStrip = host.querySelector<HTMLButtonElement>('[data-ml-issue-strip]')!
+    expect(issueStrip.textContent).toContain('2 项待处理 · 0 个未匹配 · 2 个失败')
+    issueStrip.click()
+    await nextTick()
+    expect(host.querySelector('[data-ml-view="first"]')).toBeNull()
+    expect(host.querySelector('[data-ml-audit-tabs]')).toBeTruthy()
+    store.closePanel()
+    store.openPanel('home')
+    await nextTick()
 
     store.snapshot = makeSnapshot({
       enabled: true,

@@ -16,7 +16,6 @@ const state = vi.hoisted(() => ({
   listSubfolders: vi.fn(async (cid: string) => cid === '0'
     ? [{ cid: '100', parentId: '0', name: '视频与字幕' }]
     : []),
-  openPreferences: vi.fn(),
 }))
 
 vi.mock('@/mediaLibrary', () => ({
@@ -27,23 +26,6 @@ vi.mock('@/mediaLibrary', () => ({
     closePanel: state.closePanel,
     listSubfolders: state.listSubfolders,
   }),
-}))
-
-vi.mock('@/gallery/preferences', () => ({
-  useGallerySettings: () => ({
-    available: ['Douban', 'Cinemeta', 'IMDb', 'Bangumi', 'JustWatch', 'TVmaze', 'AniList', 'JavDB', 'JavBus']
-      .map(name => ({ name })),
-    categoryEnabled: {
-      movie: ['Douban', 'Cinemeta', 'IMDb', 'Bangumi', 'JustWatch'],
-      tv_episode: ['Douban', 'Cinemeta', 'IMDb', 'TVmaze', 'Bangumi', 'JustWatch'],
-      anime: ['Bangumi', 'AniList', 'Douban', 'JustWatch', 'IMDb'],
-      jav_code: ['JavDB', 'JavBus'],
-    },
-  }),
-}))
-
-vi.mock('@/components/Preferences/dialog', () => ({
-  usePreferencesDialog: () => state.openPreferences,
 }))
 
 const apps: ReturnType<typeof createApp>[] = []
@@ -82,20 +64,30 @@ afterEach(() => {
 })
 
 describe('library onboarding', () => {
-  it('renders the full hero, three mini cards, three points and four source chains with folder-scope validation', async () => {
+  it('renders the v4 hero, three steps, read-only note and three fan posters without source chains', () => {
     const root = mountOnboarding()
-    expect(root.querySelectorAll('.lib-onb-mini')).toHaveLength(3)
-    expect(root.querySelectorAll('.lib-onb-points li')).toHaveLength(3)
-    expect(root.querySelector('[data-app-lib-onb-points]')?.textContent).toContain('不改动网盘')
-    expect(root.querySelector('[data-app-lib-onb-points]')?.textContent).toContain('来源可调')
-    expect(root.querySelector('[data-app-lib-onb-points]')?.textContent).toContain('随时可停')
-    expect(root.querySelectorAll('[data-onb-src-cat]')).toHaveLength(4)
-    expect(root.querySelector('[data-onb-src-cat="movie"]')?.textContent).toContain('豆瓣')
-    expect(root.querySelector('[data-onb-src-cat="movie"]')?.textContent).toContain('JustWatch')
-    expect(root.querySelector('[data-onb-src-cat="jav_code"]')?.textContent).toContain('JavDB')
+    expect(root.querySelector('.lib-onb-eyebrow')?.textContent).toBe('影库 · 第一次开启')
+    expect(root.querySelector('h1')?.getAttribute('aria-label')).toBe('网盘里的视频，自动变成一座影库')
+    const steps = [...root.querySelectorAll<HTMLElement>('.lib-onb-steps li')]
+    expect(steps).toHaveLength(3)
+    expect(steps.map(item => item.textContent?.replace(/\s+/g, ''))).toEqual([
+      '01扫描网盘里的视频',
+      '02匹配海报、评分与简介',
+      '03在影库里看到它们',
+    ])
+    expect(root.querySelector('.lib-onb-note')?.textContent).toContain('只读取文件，不移动、不重命名。')
+    expect(root.querySelectorAll('.lib-onb-fan')).toHaveLength(3)
+    expect(root.querySelector('.lib-onb-mini')).toBeNull()
+    expect(root.querySelector('[data-onb-src-cat]')).toBeNull()
+    expect(root.querySelector('[data-action="onb-sources"]')).toBeNull()
+    expect(root.querySelector('[data-ml-sources-btn]')).toBeNull()
+  })
 
+  it('validates folder scope before enabling and submits the selected folders', async () => {
+    const root = mountOnboarding()
     const enableBtn = root.querySelector<HTMLButtonElement>('[data-action="onb-enable"]')!
     expect(enableBtn.disabled).toBe(false)
+    expect(root.querySelector('[data-app-lib-onb-scope-hint]')?.textContent).toContain('偏好设置 → 影库')
 
     root.querySelector<HTMLInputElement>('[data-app-lib-onb-scope-choice] input[value="folders"]')!.click()
     await nextTick()
@@ -107,6 +99,7 @@ describe('library onboarding', () => {
     await nextTick()
     expect(enableBtn.disabled).toBe(false)
     expect(root.querySelector('[data-app-lib-onb-selected]')?.textContent).toBe('已选 1 个目录')
+    expect(root.querySelector('[data-ml-folder-confirm]')).toBeNull()
 
     const enabling = createDeferred<void>()
     state.enable.mockImplementationOnce(() => enabling.promise)
@@ -129,20 +122,16 @@ describe('library onboarding', () => {
     await vi.waitFor(() => expect(root.querySelector('[data-app-lib-onb-error]')?.textContent).toBe('开启影库失败，请稍后重试'))
     expect(state.enable).toHaveBeenCalledWith({ mode: 'all', folders: [] })
     expect(state.closePanel).toHaveBeenCalledTimes(1)
+    expect(root.querySelector('[data-app-lib-onb-error]')?.getAttribute('role')).toBe('alert')
   })
 
-  it('opens the sources preferences from the onboarding points', () => {
-    const root = mountOnboarding()
-    root.querySelector<HTMLButtonElement>('[data-action="onb-sources"]')!.click()
-    expect(state.openPreferences).toHaveBeenCalledWith(['sources'])
-  })
-
-  it('shows a preview note and a return action without changing library state or enabling', async () => {
+  it('shows a return action without enabling or opening the scan panel in preview mode', async () => {
     libraryUi.onboardingPreview = true
     libraryUi.immersive = true
     const root = mountOnboarding({ preview: true })
-    expect(root.querySelector('[data-app-lib-preview-note]')?.textContent).toContain('这是开启引导的预览')
+    expect(root.querySelector('[data-app-library-onboarding]')?.getAttribute('data-preview')).toBe('true')
     expect(root.querySelector('[data-action="onb-enable"]')).toBeNull()
+    expect(root.querySelector('[data-app-lib-onb-error]')).toBeNull()
     const back = root.querySelector<HTMLButtonElement>('[data-action="preview-return"]')!
     expect(back.textContent).toContain('返回影库')
     back.click()

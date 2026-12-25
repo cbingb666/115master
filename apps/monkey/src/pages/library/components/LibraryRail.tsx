@@ -73,6 +73,7 @@ export default defineComponent({
                     key={film.mediaKey}
                     film={film}
                     onOpen={props.onOpen}
+                    onPlay={props.onPlay ?? props.onOpen}
                   />
                 ))}
           </div>

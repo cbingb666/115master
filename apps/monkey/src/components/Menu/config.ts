@@ -2,7 +2,7 @@ import type { MenuItem } from './Menu.types'
 import { ALL_FILES_LABEL } from '@/constants'
 import { I } from '@/icons'
 
-export const MENU_CONFIG: MenuItem[] = [
+export const FILE_MENU_CONFIG: MenuItem[] = [
   {
     id: 'files',
     icon: I.ALL_FILE,
@@ -17,12 +17,6 @@ export const MENU_CONFIG: MenuItem[] = [
       name: 'drive',
       notParams: { area: ['star', 'recent', 'trash', 'share', 'search'] },
     },
-  },
-  {
-    id: 'library',
-    icon: I.MEDIA_LIBRARY,
-    name: '影库',
-    to: '/library',
   },
   {
     id: 'star',
@@ -48,4 +42,18 @@ export const MENU_CONFIG: MenuItem[] = [
     to: { name: 'trash' },
     activeMatch: { name: 'trash' },
   },
+]
+
+export const LIBRARY_MENU_CONFIG: MenuItem[] = [
+  {
+    id: 'library',
+    icon: I.MEDIA_LIBRARY,
+    name: '影库',
+    to: '/library',
+  },
+]
+
+export const MENU_CONFIG: MenuItem[] = [
+  ...FILE_MENU_CONFIG,
+  ...LIBRARY_MENU_CONFIG,
 ]
