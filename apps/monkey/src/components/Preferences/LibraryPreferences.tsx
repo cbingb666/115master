@@ -4,11 +4,18 @@ import type { DraftScopeFolder } from '@/components/MediaLibrary/MediaLibraryFol
 import type { LibraryScope } from '@/mediaLibrary'
 import { MEDIA_CATEGORY_LABELS, SCRAPABLE_MEDIA_CATEGORIES } from '@115master/movie-source'
 import { Button, Dialog, FieldGroup, FieldRow, SegmentedControl, Switch, useToast } from '@115master/ui'
+import { useMediaQuery } from '@vueuse/core'
 import { getActivePinia } from 'pinia'
-import { computed, defineComponent, ref, Teleport } from 'vue'
+import { computed, defineComponent, nextTick, ref, Teleport, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { MediaLibraryFolderPicker } from '@/components/MediaLibrary'
-import { closePreferencesDialog, selectPreferenceSection } from '@/components/Preferences/dialog'
+import {
+  closeLibraryScopeSubpage,
+  closePreferencesDialog,
+  openLibraryScopeSubpage,
+  selectPreferenceSection,
+  useLibraryScopeSubpage,
+} from '@/components/Preferences/dialog'
 import { useGallerySettings } from '@/gallery/preferences'
 import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { I, Icon } from '@/icons'
@@ -46,7 +53,10 @@ export default defineComponent({
     const toast = useToast()
     const router = useRouter()
 
-    const scopeSubpage = ref(false)
+    const scopeSubpage = useLibraryScopeSubpage()
+    const desktop = useMediaQuery('(min-width: 640px)')
+    const scopeTitleRef = ref<HTMLElement | null>(null)
+    const scopeOpenBtnRef = ref<{ $el?: unknown } | null>(null)
     const scopeMode = ref<LibraryScope['mode']>(mediaLibrary.snapshot.scope.mode)
     const draftFolders = ref<DraftScopeFolder[]>(mediaLibrary.snapshot.scope.folders.map(item => ({ ...item })))
     const confirm = ref<ConfirmKind>(null)
@@ -80,13 +90,34 @@ export default defineComponent({
       draftFolders.value = scope.folders.map(item => ({ ...item }))
     }
 
+    async function focusScopeOpenButton() {
+      await nextTick()
+      await nextTick()
+      const element = scopeOpenBtnRef.value?.$el
+      if (element instanceof HTMLElement)
+        element.focus({ preventScroll: true })
+    }
+
+    async function focusScopeTitle() {
+      await nextTick()
+      await nextTick()
+      scopeTitleRef.value?.focus({ preventScroll: true })
+    }
+
+    watch(scopeSubpage, (open, wasOpen) => {
+      if (open)
+        void focusScopeTitle()
+      else if (wasOpen)
+        void focusScopeOpenButton()
+    }, { immediate: true })
+
     function openScopeSubpage() {
       syncScopeDraft()
-      scopeSubpage.value = true
+      openLibraryScopeSubpage()
     }
 
     function cancelScope() {
-      scopeSubpage.value = false
+      closeLibraryScopeSubpage()
     }
 
     function saveScope() {
@@ -96,9 +127,15 @@ export default defineComponent({
         ? { mode: 'all', folders: [] }
         : {
             mode: 'folders',
-            folders: draftFolders.value.map(({ cid, name, path }) => ({ cid, name, ...(path ? { path } : {}) })),
+            folders: draftFolders.value.map(({ cid, name, path, ancestorIds, pathSegments }) => ({
+              cid,
+              name,
+              ...(path ? { path } : {}),
+              ...(ancestorIds ? { ancestorIds } : {}),
+              ...(pathSegments?.length ? { pathSegments } : {}),
+            })),
           }
-      scopeSubpage.value = false
+      closeLibraryScopeSubpage()
       toast.success('扫描范围已保存')
       void mediaLibrary.updateScope(next).catch(() => {
         toast.error('更新扫描范围失败，请稍后重试')
@@ -181,16 +218,25 @@ export default defineComponent({
       return (
         <div class="flex flex-col gap-5" data-pref-library-scope="">
           <div class="flex flex-col gap-2">
-            <button
-              type="button"
-              class="ui-text-muted hover:text-base-content inline-flex w-fit cursor-pointer items-center gap-1 rounded-lg py-1 text-sm"
-              data-action="pref-scope-back"
-              onClick={cancelScope}
+            {desktop.value && (
+              <button
+                type="button"
+                class="ui-text-muted hover:text-base-content inline-flex w-fit cursor-pointer items-center gap-1 rounded-lg py-1 text-sm"
+                data-action="pref-scope-back"
+                onClick={cancelScope}
+              >
+                <Icon name={I.LEFT} size="sm" aria-hidden="true" />
+                <span>影库</span>
+              </button>
+            )}
+            <h2
+              ref={scopeTitleRef}
+              class="text-base-content m-0 text-xl font-bold tracking-tight outline-none"
+              data-pref-scope-title=""
+              tabindex={-1}
             >
-              <Icon name={I.LEFT} size="sm" aria-hidden="true" />
-              <span>影库</span>
-            </button>
-            <h2 class="text-base-content m-0 text-xl font-bold tracking-tight" data-pref-scope-title="">扫描范围</h2>
+              扫描范围
+            </h2>
             <p class="ui-text-muted m-0 text-sm leading-relaxed">
               选择影库要扫描的网盘目录。没选的目录不会出现在影库里，也不会发起匹配请求。
             </p>
@@ -270,6 +316,7 @@ export default defineComponent({
                     {scopeSummary.value}
                   </span>
                   <Button
+                    ref={scopeOpenBtnRef}
                     size="xs"
                     variant="soft"
                     data-action="pref-scope-open"

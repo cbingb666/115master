@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
     : []),
   closePreferencesDialog: vi.fn(),
   selectPreferenceSection: vi.fn(),
+  scopeSubpage: null as { value: boolean } | null,
   toast: {
     success: vi.fn(),
     error: vi.fn(),
@@ -103,10 +104,18 @@ vi.mock('@/hooks/useBrowsingPreferences', async () => {
   }
 })
 
-vi.mock('@/components/Preferences/dialog', () => ({
-  closePreferencesDialog: state.closePreferencesDialog,
-  selectPreferenceSection: state.selectPreferenceSection,
-}))
+vi.mock('@/components/Preferences/dialog', async () => {
+  const { ref } = await import('vue')
+  const scopeSubpage = ref(false)
+  state.scopeSubpage = scopeSubpage
+  return {
+    closePreferencesDialog: state.closePreferencesDialog,
+    selectPreferenceSection: state.selectPreferenceSection,
+    useLibraryScopeSubpage: () => scopeSubpage,
+    openLibraryScopeSubpage: () => { scopeSubpage.value = true },
+    closeLibraryScopeSubpage: () => { scopeSubpage.value = false },
+  }
+})
 
 const apps: ReturnType<typeof createApp>[] = []
 const dialogMethods = (['showModal', 'close'] as const).map(name => ({
@@ -157,6 +166,8 @@ beforeEach(() => {
   libraryUi.onboardingPreview = false
   libraryUi.immersive = false
   state.autoMatch = true
+  if (state.scopeSubpage)
+    state.scopeSubpage.value = false
   state.updateScope.mockImplementation(async (scope) => {
     state.snapshotRef!.scope = scope
   })
@@ -288,7 +299,7 @@ describe('library preferences', () => {
     expect(state.toast.success).toHaveBeenCalledWith('扫描范围已保存')
     expect(state.updateScope).toHaveBeenCalledWith({
       mode: 'folders',
-      folders: [{ cid: '100', name: '视频与字幕', path: '视频与字幕' }],
+      folders: [{ cid: '100', name: '视频与字幕', path: '视频与字幕', ancestorIds: [], pathSegments: ['视频与字幕'] }],
     })
     expect(root.querySelector('[data-pref-library-scope-summary]')?.textContent).toBe('已选 1 个目录')
     updating.resolve()
