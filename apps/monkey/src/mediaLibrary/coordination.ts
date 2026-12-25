@@ -1,7 +1,8 @@
 import type { LeaderGuardPort } from '@115master/file-index'
+import type { HostLibraryErrorInfo, LibraryIndexPhase } from './types'
 
 export interface LibraryBroadcastMessage {
-  type: 'record-updated' | 'state-changed' | 'policy-updated' | 'cleared'
+  type: 'record-updated' | 'state-changed' | 'policy-updated' | 'cleared' | 'retry-requested'
   uid: string
   senderId: string
   fileUid?: string
@@ -11,6 +12,10 @@ export interface LibraryBroadcastMessage {
   syncing?: boolean
   /** 全量索引对账完成后广播权威总量已确定，供其他标签页同步 totalKnown */
   totalKnown?: boolean
+  /** 同步错误（含类型、说明与不可用目录）；null 表示已恢复并清除其他标签页的错误态 */
+  error?: HostLibraryErrorInfo | null
+  /** 发起同步标签页的索引阶段，随错误/恢复一起同步 */
+  indexPhase?: LibraryIndexPhase
 }
 
 export interface LibraryBroadcastPort {

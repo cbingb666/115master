@@ -118,7 +118,7 @@ export function classifyDrive115Error(error: unknown): Drive115SourceError {
     || (!Number.isNaN(numericCode) && Boolean(policy.errorSignals.challengeCodes?.includes(numericCode)))
   if (isCaptcha) {
     return new Drive115SourceError(
-      'network',
+      'captcha',
       err?.message || '网盘操作过于频繁，请完成人机验证后重试。',
       undefined,
       undefined,
@@ -145,7 +145,7 @@ export function classifyDrive115Error(error: unknown): Drive115SourceError {
     ))
   if (isRateLimited) {
     return new Drive115SourceError(
-      'network',
+      'rate_limit',
       '网盘请求过于频繁，请稍后重试。',
       undefined,
       clampDrive115RetryAfterMs(err?.retryAfterMs),

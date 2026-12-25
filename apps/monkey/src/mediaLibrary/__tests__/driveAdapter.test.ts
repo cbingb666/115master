@@ -16,7 +16,8 @@ describe('drive115 adapter rate-limit classification, pacing & ancestor dedupe',
       { statusCode: 429, retryAfterMs: 12_000, retryable: true },
     )
     const classified429 = classifyDrive115Error(rateLimited)
-    expect(classified429.kind).toBe('network')
+    expect(classified429.kind).toBe('rate_limit')
+    expect(classified429.message).toBe('网盘请求过于频繁，请稍后重试。')
     expect(classified429.rateLimited).toBe(true)
     expect(classified429.retryable).toBe(true)
     expect(classified429.retryAfterMs).toBe(12_000)
@@ -40,9 +41,15 @@ describe('drive115 adapter rate-limit classification, pacing & ancestor dedupe',
       '请通过人机验证',
       Core.Drive115ErrorCode.CaptchaRequired,
     ))
+    expect(captcha911.kind).toBe('captcha')
+    expect(captcha911.message).toBe('请通过人机验证')
     expect(captcha911.captchaRequired).toBe(true)
     expect(captcha911.retryable).toBe(false)
     expect(captcha911.code).toBe(Core.Drive115ErrorCode.CaptchaRequired)
+
+    const auth = classifyDrive115Error({ action: 'relogin', message: '会话过期' })
+    expect(auth.kind).toBe('auth')
+    expect(auth.message).toBe('登录状态已失效，请重新登录后重试。')
   })
 
   it('stops retrying immediately on 911 captcha error and paces multi-page listEntries requests', async () => {

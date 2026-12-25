@@ -1356,6 +1356,146 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     expect(testCtx.state.syncScopesCalls).toBe(0)
   })
 
+  it('broadcasts retry requests and runs retried bindings after a follower request reaches the leader', async () => {
+    const { FakeBroadcastChannel } = installFakeBroadcastChannel()
+    try {
+      const { useMediaLibraryStore } = await import('../store')
+      const store = useMediaLibraryStore()
+      await store.whenReady()
+      await store.enable()
+      await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+
+      const messages: unknown[] = []
+      const remote = new FakeBroadcastChannel('115master-media-library-1001')
+      remote.addEventListener('message', (event: { data: unknown }) => messages.push(event.data))
+      await store.retryItems(['200'])
+      expect(messages).toContainEqual(expect.objectContaining({ type: 'retry-requested', uid: '1001' }))
+      await vi.waitFor(() => expect(testCtx.state.scrapeCalls).toBeGreaterThanOrEqual(3))
+
+      const libraryStore = testCtx.libraryStores.get('115master_media_library_1001')!
+      const sourceId = '115:1001' as SourceId
+      const bindings = await libraryStore.listBindingsBySource(sourceId)
+      const target = bindings.find(binding => binding.fileSnapshot.name.includes('沙丘2'))!
+      await libraryStore.upsertBindings([{
+        ...target,
+        status: 'failed',
+        pendingRetry: true,
+        retryNotBeforeMs: undefined,
+        failureReason: '等待重试',
+      }])
+      const before = testCtx.state.scrapeCalls
+      remote.postMessage({ uid: '1001', senderId: 'remote-tab', type: 'retry-requested' })
+      await vi.waitFor(() => expect(testCtx.state.scrapeCalls).toBeGreaterThan(before))
+      const refreshed = await libraryStore.getBinding(target.fileUid)
+      expect(refreshed?.status).toBe('matched')
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('propagates sync errors to other tabs, persists them across remount, and clears after recovery', async () => {
+    const { FakeBroadcastChannel } = installFakeBroadcastChannel()
+    const { userSettings } = await import('@/utils/userSettings')
+    const previousAutoMatch = userSettings.value.autoMatchNewVideos
+    userSettings.value.autoMatchNewVideos = false
+    try {
+      const { useMediaLibraryStore } = await import('../store')
+      const store = useMediaLibraryStore()
+      await store.whenReady()
+      await store.enable()
+      await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+
+      const messages: unknown[] = []
+      const remote = new FakeBroadcastChannel('115master-media-library-1001')
+      remote.addEventListener('message', (event: { data: unknown }) => messages.push(event.data))
+      testCtx.state.driveErrors.push(new Drive115SourceError(
+        'rate_limit',
+        '网盘请求过于频繁，请稍后重试。',
+        undefined,
+        12_000,
+        { retryable: false, rateLimited: true, code: 429 },
+      ))
+      await store.triggerIncrementalSync({ reason: 'manual' })
+      await vi.waitFor(() => expect(store.snapshot.indexPhase).toBe('error'))
+      expect(store.snapshot.error).toMatchObject({
+        kind: 'rate_limit',
+        message: '网盘请求过于频繁，请稍后重试。',
+        retryAfterMs: 12_000,
+      })
+      expect(messages).toContainEqual(expect.objectContaining({
+        type: 'state-changed',
+        error: expect.objectContaining({ kind: 'rate_limit' }),
+        indexPhase: 'error',
+      }))
+      expect(localStorage.getItem('115Master_media_library_error_1001')).toContain('rate_limit')
+
+      store.$dispose()
+      setActivePinia(createPinia())
+      const follower = useMediaLibraryStore()
+      await follower.whenReady()
+      expect(follower.snapshot.error).toMatchObject({ kind: 'rate_limit' })
+      expect(follower.snapshot.indexPhase).toBe('error')
+      expect(follower.displayState).toBe('error')
+
+      remote.postMessage({
+        uid: '1001',
+        senderId: 'remote-tab',
+        type: 'state-changed',
+        syncing: false,
+        error: { kind: 'auth', message: '登录状态已失效，请重新登录后重试。' },
+        indexPhase: 'error',
+      })
+      await vi.waitFor(() => expect(follower.snapshot.error?.kind).toBe('auth'))
+      expect(follower.snapshot.indexPhase).toBe('error')
+      expect(follower.displayState).toBe('error')
+
+      remote.postMessage({
+        uid: '1001',
+        senderId: 'remote-tab',
+        type: 'state-changed',
+        syncing: false,
+        totalKnown: true,
+        error: null,
+        indexPhase: 'idle',
+      })
+      await vi.waitFor(() => expect(follower.snapshot.error).toBeUndefined())
+      expect(follower.snapshot.indexPhase).toBe('idle')
+      expect(localStorage.getItem('115Master_media_library_error_1001')).toBeNull()
+    }
+    finally {
+      userSettings.value.autoMatchNewVideos = previousAutoMatch
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('runs due GC on leader init and exposes the cleanup summary', async () => {
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+
+    const libraryStore = testCtx.libraryStores.get('115master_media_library_1001')!
+    const sourceId = '115:1001' as SourceId
+    const bindings = await libraryStore.listBindingsBySource(sourceId)
+    const target = bindings.find(binding => binding.fileSnapshot.name.includes('星际穿越'))!
+    await libraryStore.upsertBindings([{
+      ...target,
+      presence: 'missing',
+      missingAtMs: Date.now() - 8 * 24 * 60 * 60 * 1000,
+    }])
+    const settings = await libraryStore.getSettings()
+    await libraryStore.saveSettings({ ...settings!, lastGcAtMs: 0 })
+
+    store.$dispose()
+    setActivePinia(createPinia())
+    const remounted = useMediaLibraryStore()
+    await remounted.whenReady()
+    await vi.waitFor(() => expect(remounted.snapshot.lastGcResult?.purgedBindings).toBe(1))
+    expect(await libraryStore.getBinding(target.fileUid)).toBeUndefined()
+  })
+
   it('restores totalKnown on follower refresh and resumes without full scan', async () => {
     const { FakeBroadcastChannel } = installFakeBroadcastChannel()
     try {

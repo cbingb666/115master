@@ -389,6 +389,19 @@ export const MediaLibraryAuditView = defineComponent({
     const canRetryFailed = computed(() =>
       activeTab.value === 'failed' && result.value.counts.failed > 0 && !retrying.value,
     )
+    const gcResultText = computed(() => {
+      const gc = mediaLibrary.snapshot.lastGcResult
+      if (!gc)
+        return ''
+      const parts: string[] = []
+      if (gc.purgedBindings > 0)
+        parts.push(`${gc.purgedBindings} 条失效记录`)
+      if (gc.purgedOverrides > 0)
+        parts.push(`${gc.purgedOverrides} 条纠错记录`)
+      if (gc.purgedRecords > 0)
+        parts.push(`${gc.purgedRecords} 条孤立影片`)
+      return parts.length ? `上次清理已移除 ${parts.join('、')}` : ''
+    })
 
     async function handleRetryFailed() {
       if (!canRetryFailed.value)
@@ -519,6 +532,12 @@ export const MediaLibraryAuditView = defineComponent({
             ),
           }}
         />
+
+        {gcResultText.value && (
+          <p class="ui-text-muted text-xs" data-ml-audit-gc="">
+            {gcResultText.value}
+          </p>
+        )}
 
         {activeTab.value === 'failed' && result.value.counts.failed > 0 && (
           <div class="flex items-center justify-end pt-1">
