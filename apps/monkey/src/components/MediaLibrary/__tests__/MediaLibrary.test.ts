@@ -217,6 +217,7 @@ describe('mediaLibrary UI components', () => {
       routes: [
         { path: '/', component: { render: () => null } },
         { path: '/drive/:area?/:cid?', name: 'drive', component: { render: () => null } },
+        { path: '/library', name: 'library', component: { render: () => null } },
         { path: '/library/film/:mediaKey', name: 'library-film', component: { render: () => null } },
       ],
     })
@@ -290,7 +291,7 @@ describe('mediaLibrary UI components', () => {
     host.remove()
   })
 
-  async function mountBoth() {
+  async function mountBoth(initialPath = '/') {
     const app = createApp({
       render: () => h('div', [h(MediaLibraryPanel)]),
     })
@@ -300,9 +301,16 @@ describe('mediaLibrary UI components', () => {
       info: mockState.toastInfo,
       error: mockState.toastError,
     } as unknown as ToastService)
-    app.mount(host)
-    await router.push('/')
-    await router.isReady()
+    if (initialPath !== '/') {
+      await router.push(initialPath)
+      await router.isReady()
+      app.mount(host)
+    }
+    else {
+      app.mount(host)
+      await router.push('/')
+      await router.isReady()
+    }
     unmount = () => app.unmount()
   }
 
@@ -580,9 +588,10 @@ describe('mediaLibrary UI components', () => {
       anchorNode: filename.firstChild,
     } as unknown as Selection
     const getSelection = vi.spyOn(window, 'getSelection').mockReturnValue(selection)
+    const beforeUrl = router.currentRoute.value.fullPath
     row.click()
     await nextTick()
-    expect(router.currentRoute.value.fullPath).toBe('/')
+    expect(router.currentRoute.value.fullPath).toBe(beforeUrl)
     expect(store.panelOpen).toBe(true)
     getSelection.mockRestore()
 
@@ -816,7 +825,7 @@ describe('mediaLibrary UI components', () => {
     unmatched.dispatchEvent(space)
     expect(space.defaultPrevented).toBe(true)
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/20'))
-    expect(router.currentRoute.value.query).toMatchObject({ locate: '2', from: 'library', return: '/library' })
+    expect(router.currentRoute.value.query).toEqual({ locate: '2', from: 'library', return: '/library' })
     expect(store.panelOpen).toBe(false)
   })
 
@@ -904,6 +913,7 @@ describe('mediaLibrary UI components', () => {
     store.snapshot = makeSnapshot({ enabled: true, totalKnown: true, counts: mockState.auditResult.counts, lastSyncAt: Date.now() })
     store.openPanel('results')
     await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(200))
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ panel: 'results' }))
 
     expect(host.querySelector('[data-ml-audit-count="all"]')?.textContent).toBe('205')
     expect(host.querySelector('[data-ml-audit-summary]')?.textContent).toBe('共 205 条')
@@ -921,6 +931,7 @@ describe('mediaLibrary UI components', () => {
 
     host.querySelector<HTMLButtonElement>('nav[aria-label="匹配记录分页"] button[aria-label="下一页"]')!.click()
     await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(5))
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ panel: 'results', panelPage: '2' }))
     const secondPageIds = Array.from(host.querySelectorAll<HTMLElement>('[data-ml-audit-row]'))
       .map(element => element.dataset.mlAuditRow)
     expect(secondPageIds).toEqual(['201', '202', '203', '204', '205'])
@@ -930,6 +941,7 @@ describe('mediaLibrary UI components', () => {
 
     host.querySelector<HTMLButtonElement>('nav[aria-label="匹配记录分页"] button[aria-label="上一页"]')!.click()
     await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(200))
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ panel: 'results' }))
     expect(host.querySelector<HTMLElement>('[data-ml-audit-row="1"]')).toBeTruthy()
     expect(mockState.queryAudit).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0, limit: 200 }))
 
@@ -937,6 +949,7 @@ describe('mediaLibrary UI components', () => {
     pageSizeSelect.value = '50'
     pageSizeSelect.dispatchEvent(new Event('change', { bubbles: true }))
     await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(50))
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ panel: 'results', panelSize: '50' }))
     expect(mockState.queryAudit).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0, limit: 50 }))
   })
 
@@ -1043,6 +1056,7 @@ describe('mediaLibrary UI components', () => {
 
     host.querySelector<HTMLButtonElement>('nav[aria-label="匹配记录分页"] button[aria-label="下一页"]')!.click()
     await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(5))
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ panel: 'results', panelPage: '2' }))
 
     const remaining = rows.slice(0, 3)
     mockState.auditResult = {
@@ -1052,6 +1066,7 @@ describe('mediaLibrary UI components', () => {
     }
     store.recordRevision++
     await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(3))
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ panel: 'results' }))
     expect(host.querySelector('[data-ml-audit-summary]')?.textContent).toBe('共 3 条')
     expect(host.querySelector<HTMLElement>('[data-ml-audit-row="1"]')).toBeTruthy()
     const offsets = mockState.queryAudit.mock.calls.map(call => (call[0] as AuditQuery).offset)
@@ -1264,5 +1279,346 @@ describe('mediaLibrary UI components', () => {
     expect(driftedSummary).toContain('共 5 个视频')
     expect(driftedSummary).toContain('已处理 3 个')
     expect(driftedSummary).not.toContain('已处理 5 个')
+  })
+  it('restores panel and audit state from deep-link query parameters', async () => {
+    const rows = Array.from({ length: 60 }, (_, index) => makeAuditRow(String(index + 1), {
+      status: 'failed',
+      fileName: `星际-${index + 1}.mkv`,
+      matchedTitle: '星际',
+      failureReason: '网络超时',
+    }))
+    mockState.auditResult = {
+      rows,
+      total: rows.length,
+      counts: makeCounts({ totalFiles: 60, presentFiles: 60, failed: 60, processed: 60 }),
+    }
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth('/library?panel=results&panelTab=failed&panelQ=%E6%98%9F%E9%99%85&panelPage=2&panelSize=50&q=%E6%B2%99%E4%B8%98')
+    const store = useMediaLibraryStore()
+    expect(store.panelOpen).toBe(true)
+    expect(store.panelView).toBe('results')
+    expect(router.currentRoute.value.path).toBe('/library')
+    expect(router.currentRoute.value.query).toMatchObject({
+      panel: 'results',
+      panelTab: 'failed',
+      panelQ: '星际',
+      panelPage: '2',
+      panelSize: '50',
+      q: '沙丘',
+    })
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(10))
+    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="failed"]')!.checked).toBe(true)
+    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-search]')!.value).toBe('星际')
+    expect(mockState.queryAudit).toHaveBeenLastCalledWith(expect.objectContaining({
+      status: 'failed',
+      keyword: '星际',
+      offset: 50,
+      limit: 50,
+    }))
+  })
+
+  it('writes panel and audit query keys from UI actions without defaults and preserves unrelated keys', async () => {
+    const rows = Array.from({ length: 12 }, (_, index) => makeAuditRow(String(index + 1), {
+      status: 'matched',
+      fileName: `影片-${index + 1}.mkv`,
+      matchedTitle: `影片${index + 1}`,
+    }))
+    mockState.auditResult = {
+      rows,
+      total: rows.length,
+      counts: makeCounts({ totalFiles: 12, presentFiles: 12, matched: 12, processed: 12 }),
+    }
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    const unrelatedQuery = {
+      q: '沙丘',
+      cat: 'movie',
+      genre: 'sci',
+      tag: 't1',
+      sort: 'rating',
+      view: 'grid',
+      _modal: 'foo',
+      fb_cid: '5',
+      locate: '9',
+      from: 'library',
+      return: '/library',
+    }
+    await mountBoth('/library?q=%E6%B2%99%E4%B8%98&cat=movie&genre=sci&tag=t1&sort=rating&view=grid&_modal=foo&fb_cid=5&locate=9&from=library&return=%2Flibrary')
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts: mockState.auditResult.counts,
+      lastSyncAt: Date.now(),
+    })
+    await nextTick()
+
+    store.openPanel('home')
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ ...unrelatedQuery, panel: 'home' }))
+
+    host.querySelector<HTMLButtonElement>('[data-ml-results-btn]')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ ...unrelatedQuery, panel: 'results' }))
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(12))
+
+    host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="failed"]')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({
+      ...unrelatedQuery,
+      panel: 'results',
+      panelTab: 'failed',
+    }))
+
+    const search = host.querySelector<HTMLInputElement>('[data-ml-audit-search]')!
+    search.value = '星际'
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({
+      ...unrelatedQuery,
+      panel: 'results',
+      panelTab: 'failed',
+      panelQ: '星际',
+    }))
+
+    host.querySelector<HTMLButtonElement>('[data-ml-audit-search-clear]')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({
+      ...unrelatedQuery,
+      panel: 'results',
+      panelTab: 'failed',
+    }))
+    expect(search.value).toBe('')
+  })
+
+  it('pushes history when opening, replaces on subview changes, and lets Back close the panel', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth('/library?q=keep')
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts: makeCounts({ totalFiles: 2, presentFiles: 2, matched: 2, processed: 2 }),
+      lastSyncAt: Date.now(),
+    })
+    await nextTick()
+
+    store.openPanel('home')
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ q: 'keep', panel: 'home' }))
+
+    host.querySelector<HTMLButtonElement>('[data-ml-results-btn]')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ q: 'keep', panel: 'results' }))
+
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ q: 'keep' }))
+    await vi.waitFor(() => expect(store.panelOpen).toBe(false))
+    expect(router.currentRoute.value.path).toBe('/library')
+    expect(host.querySelector('[data-media-library-panel]')).toBeNull()
+  })
+
+  it('closes the panel by replacing the URL with every panel key removed', async () => {
+    const rows = Array.from({ length: 60 }, (_, index) => makeAuditRow(String(index + 1), {
+      status: 'failed',
+      fileName: `xx-${index + 1}.mkv`,
+      matchedTitle: 'xx',
+      failureReason: '网络超时',
+    }))
+    mockState.auditResult = {
+      rows,
+      total: rows.length,
+      counts: makeCounts({ totalFiles: 60, presentFiles: 60, failed: 60, processed: 60 }),
+    }
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    await router.push('/library?panel=results&panelTab=failed&panelQ=xx&panelPage=2&panelSize=50&q=keep')
+    const store = useMediaLibraryStore()
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(10))
+    expect(router.currentRoute.value.query).toEqual({
+      panel: 'results',
+      panelTab: 'failed',
+      panelQ: 'xx',
+      panelPage: '2',
+      panelSize: '50',
+      q: 'keep',
+    })
+
+    host.querySelector<HTMLButtonElement>('[data-ml-close-btn]')!.click()
+    await vi.waitFor(() => expect(store.panelOpen).toBe(false))
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ q: 'keep' }))
+    for (const key of ['panel', 'panelTab', 'panelQ', 'panelPage', 'panelSize'])
+      expect(router.currentRoute.value.query[key]).toBeUndefined()
+
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/'))
+    expect(store.panelOpen).toBe(false)
+    expect(router.currentRoute.value.query.panel).toBeUndefined()
+
+    store.openPanel('results')
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ panel: 'results' }))
+    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="all"]')!.checked).toBe(true)
+    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-search]')!.value).toBe('')
+  })
+
+  it('keeps the panel closed for an unknown panel value and clears invalid keys when opening', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth('/library?panel=bogus&panelTab=failed&panelQ=xx&panelPage=0&panelSize=-5&q=keep')
+    const store = useMediaLibraryStore()
+    expect(store.panelOpen).toBe(false)
+    expect(host.querySelector('[data-media-library-panel]')).toBeNull()
+
+    store.openPanel('results')
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ panel: 'results', q: 'keep' }))
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(3))
+    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="all"]')!.checked).toBe(true)
+    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-search]')!.value).toBe('')
+    const query = mockState.queryAudit.mock.calls[mockState.queryAudit.mock.calls.length - 1]?.[0] as AuditQuery
+    expect(query).toMatchObject({ status: 'all', offset: 0, limit: 200 })
+    expect(query.keyword).toBeUndefined()
+  })
+
+  it('falls back to default audit filters when deep-link values are invalid', async () => {
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth('/library?panel=results&panelTab=bogus&panelQ=%20%20&panelPage=0&panelSize=abc')
+    const store = useMediaLibraryStore()
+    expect(store.panelOpen).toBe(true)
+    expect(store.panelView).toBe('results')
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ panel: 'results' }))
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(3))
+    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="all"]')!.checked).toBe(true)
+    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-search]')!.value).toBe('')
+    const query = mockState.queryAudit.mock.calls[mockState.queryAudit.mock.calls.length - 1]?.[0] as AuditQuery
+    expect(query).toMatchObject({ status: 'all', offset: 0, limit: 200 })
+    expect(query.keyword).toBeUndefined()
+  })
+
+  it('syncs tab, search, page and page size from browser Back and Forward and re-queries', async () => {
+    const matchedRows = Array.from({ length: 12 }, (_, index) => makeAuditRow(String(index + 1), {
+      status: 'matched',
+      fileName: `影片-${index + 1}.mkv`,
+      matchedTitle: '影片',
+    }))
+    const failedRows = Array.from({ length: 4 }, (_, index) => makeAuditRow(String(100 + index), {
+      status: 'failed',
+      fileName: `失败-${index + 1}.mkv`,
+      matchedTitle: '失败',
+      failureReason: '网络超时',
+    }))
+    const rows = [...matchedRows, ...failedRows]
+    mockState.auditResult = {
+      rows,
+      total: rows.length,
+      counts: makeCounts({ totalFiles: 16, presentFiles: 16, matched: 12, failed: 4, processed: 16 }),
+    }
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth()
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts: mockState.auditResult.counts,
+      lastSyncAt: Date.now(),
+    })
+    const firstUrl = '/library?panel=results&panelTab=matched&panelQ=%E5%BD%B1%E7%89%87&panelPage=2&panelSize=5&q=keep'
+    const secondUrl = '/library?panel=results&panelTab=failed&panelQ=%E5%A4%B1%E8%B4%A5&panelPage=1&panelSize=10&q=keep'
+
+    await router.push(firstUrl)
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(5))
+    expect(host.querySelector('[data-ml-audit-summary]')?.textContent).toBe('共 12 条')
+    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="matched"]')!.checked).toBe(true)
+    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-search]')!.value).toBe('影片')
+    expect(mockState.queryAudit).toHaveBeenLastCalledWith(expect.objectContaining({
+      status: 'matched',
+      keyword: '影片',
+      offset: 5,
+      limit: 5,
+    }))
+
+    await router.push(secondUrl)
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(4))
+    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="failed"]')!.checked).toBe(true)
+    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-search]')!.value).toBe('失败')
+    expect(mockState.queryAudit).toHaveBeenLastCalledWith(expect.objectContaining({
+      status: 'failed',
+      keyword: '失败',
+      offset: 0,
+      limit: 10,
+    }))
+
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toMatchObject({
+      panelTab: 'matched',
+      panelQ: '影片',
+      panelPage: '2',
+      panelSize: '5',
+    }))
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(5))
+    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="matched"]')!.checked).toBe(true)
+    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-search]')!.value).toBe('影片')
+    expect(mockState.queryAudit).toHaveBeenLastCalledWith(expect.objectContaining({
+      status: 'matched',
+      keyword: '影片',
+      offset: 5,
+      limit: 5,
+    }))
+
+    router.forward()
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toMatchObject({
+      panelTab: 'failed',
+      panelQ: '失败',
+      panelSize: '10',
+    }))
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-ml-audit-row]').length).toBe(4))
+    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="failed"]')!.checked).toBe(true)
+    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-search]')!.value).toBe('失败')
+    expect(mockState.queryAudit).toHaveBeenLastCalledWith(expect.objectContaining({
+      status: 'failed',
+      keyword: '失败',
+      offset: 0,
+      limit: 10,
+    }))
+  })
+
+  it('leaves the prior panel URL restorable after navigating a matched row to film detail', async () => {
+    mockState.auditResult = {
+      rows: [
+        makeAuditRow('1', {
+          status: 'matched',
+          mediaKey: 'douban:mock_interstellar' as AuditRow['mediaKey'],
+          fileName: '影片-1.mkv',
+          matchedTitle: '影片',
+        }),
+      ],
+      total: 1,
+      counts: makeCounts({ totalFiles: 1, presentFiles: 1, matched: 1, processed: 1 }),
+    }
+    const { useMediaLibraryStore } = await import('@/mediaLibrary')
+    await mountBoth('/library?q=keep&panel=results&panelTab=matched&panelQ=%E5%BD%B1%E7%89%87')
+    const store = useMediaLibraryStore()
+    store.snapshot = makeSnapshot({
+      enabled: true,
+      totalKnown: true,
+      counts: mockState.auditResult.counts,
+      lastSyncAt: Date.now(),
+    })
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-audit-row="1"]')).toBeTruthy())
+    expect(store.panelOpen).toBe(true)
+
+    host.querySelector<HTMLElement>('[data-ml-audit-row="1"]')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('library-film'))
+    expect(store.panelOpen).toBe(false)
+
+    router.back()
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/library'))
+    await vi.waitFor(() => expect(store.panelOpen).toBe(true))
+    expect(store.panelView).toBe('results')
+    expect(router.currentRoute.value.query).toMatchObject({
+      panel: 'results',
+      panelTab: 'matched',
+      panelQ: '影片',
+      q: 'keep',
+    })
+    await vi.waitFor(() => expect(host.querySelector('[data-ml-audit-row="1"]')).toBeTruthy())
+    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-tabs] input[value="matched"]')!.checked).toBe(true)
+    expect(host.querySelector<HTMLInputElement>('[data-ml-audit-search]')!.value).toBe('影片')
+    expect(mockState.queryAudit).toHaveBeenLastCalledWith(expect.objectContaining({
+      status: 'matched',
+      keyword: '影片',
+      offset: 0,
+      limit: 200,
+    }))
   })
 })
