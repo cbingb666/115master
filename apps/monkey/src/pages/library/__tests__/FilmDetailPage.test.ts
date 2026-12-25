@@ -297,6 +297,61 @@ describe('library film detail page', () => {
     view.dispose()
   })
 
+  it('shows the valid code in the detail kicker, strips a duplicate title prefix and omits 番号', async () => {
+    const javFilm: LibraryFilm = {
+      ...filmA,
+      mediaKey: 'jav:RBD-827',
+      title: 'RBD-827 奴隷ソープに堕とされた人妻16',
+      originalTitle: 'Original Title',
+      code: 'RBD-827',
+      mediaType: 'jav',
+      categoryLabel: '番号',
+    }
+    mocks.data.films = [javFilm]
+    const view = await mountDetail('/library/film/jav%3ARBD-827')
+    const info = view.root.querySelector<HTMLElement>('.lib-dt-info')!
+    expect(info.querySelector('.lib-dt-kicker')?.textContent).toBe('RBD-827 · Original Title')
+    expect(info.textContent).not.toContain('番号')
+    expect(info.querySelector('h1')?.textContent).toBe('奴隷ソープに堕とされた人妻16')
+    expect(info.querySelector('.lib-dt-code')?.textContent).toBe('RBD-827')
+    view.dispose()
+  })
+
+  it('falls back to 番号 with an original title and omits the kicker row when there is neither', async () => {
+    const withOriginal: LibraryFilm = {
+      ...filmA,
+      mediaKey: 'jav:missing-original',
+      title: '午後の人妻 ～ 未匹配',
+      originalTitle: '未匹配原标题',
+      mediaType: 'jav',
+      categoryLabel: '番号',
+    }
+    mocks.data.films = [withOriginal]
+    let view = await mountDetail('/library/film/jav%3Amissing-original')
+    let info = view.root.querySelector<HTMLElement>('.lib-dt-info')!
+    expect(info.querySelector('.lib-dt-kicker')?.textContent).toBe('番号 · 未匹配原标题')
+    expect(info.querySelector('.lib-dt-code')).toBeNull()
+    expect(info.classList.contains('no-kicker')).toBe(false)
+    view.dispose()
+
+    const withoutOriginal: LibraryFilm = {
+      ...filmA,
+      mediaKey: 'jav:missing',
+      title: '温泉宿の記録',
+      originalTitle: undefined,
+      mediaType: 'jav',
+      categoryLabel: '番号',
+    }
+    mocks.data.films = [withoutOriginal]
+    view = await mountDetail('/library/film/jav%3Amissing')
+    info = view.root.querySelector<HTMLElement>('.lib-dt-info')!
+    expect(info.querySelector('.lib-dt-kicker')).toBeNull()
+    expect(info.classList.contains('no-kicker')).toBe(true)
+    expect(info.querySelector('h1')?.textContent).toBe('温泉宿の記録')
+    expect(info.textContent).not.toContain('暂无番号')
+    view.dispose()
+  })
+
   it('renders the shared route empty state for a missing film while keeping the library shell', async () => {
     mocks.data.films = []
     const view = await mountDetail('/library/film/missing')

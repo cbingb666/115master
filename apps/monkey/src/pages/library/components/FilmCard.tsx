@@ -2,7 +2,7 @@ import type { PropType } from 'vue'
 import type { LibraryFilm } from '../model'
 import { defineComponent, withMemo } from 'vue'
 import { I, Icon } from '@/icons'
-import { formatRating, remainingMinutes } from '../model'
+import { filmDisplayTitle, formatRating, remainingMinutes } from '../model'
 
 function imageFallback(event: Event) {
   const image = event.currentTarget as HTMLImageElement | null
@@ -14,11 +14,17 @@ function filmMeta(film: LibraryFilm): string {
   const parts: string[] = []
   if (film.year)
     parts.push(String(film.year))
-  if (film.categoryLabel)
+  if (!film.code && film.categoryLabel)
     parts.push(film.categoryLabel)
   if (film.genres.length)
     parts.push(film.genres.join(' / '))
   return parts.join(' · ')
+}
+
+function cardAriaLabel(film: LibraryFilm): string {
+  const title = filmDisplayTitle(film)
+  const prefix = film.code && title.toUpperCase() !== film.code ? `${film.code} ` : ''
+  return `${prefix}${title}，查看详情`
 }
 
 function handleCardKeydown(event: KeyboardEvent, action: () => void) {
@@ -60,7 +66,7 @@ export const FilmPosterCard = defineComponent({
             tabindex={0}
             data-action="open-film"
             data-film={film.mediaKey}
-            aria-label={`${film.title}，查看详情`}
+            aria-label={cardAriaLabel(film)}
             onClick={open}
             onKeydown={(event: KeyboardEvent) => handleCardKeydown(event, open)}
           >
@@ -101,7 +107,11 @@ export const FilmPosterCard = defineComponent({
               </button>
             </span>
             <span class="lib-pcard__info">
-              <span class="lib-pcard__title">{film.title}</span>
+              <span class="lib-pcard__title">
+                {film.code && <span class="lib-card-code">{film.code}</span>}
+                {film.code ? ' ' : ''}
+                {filmDisplayTitle(film)}
+              </span>
               <span class="lib-pcard__meta">{filmMeta(film)}</span>
             </span>
           </div>
@@ -146,7 +156,7 @@ export const FilmLandscapeCard = defineComponent({
             tabindex={0}
             data-action="open-film"
             data-film={film.mediaKey}
-            aria-label={`${film.title}，查看详情`}
+            aria-label={cardAriaLabel(film)}
             onClick={open}
             onKeydown={(event: KeyboardEvent) => handleCardKeydown(event, open)}
           >
@@ -168,7 +178,11 @@ export const FilmLandscapeCard = defineComponent({
               </button>
             </span>
             <span class="lib-cwcard__info">
-              <b class="lib-cwcard__title">{film.title}</b>
+              <b class="lib-cwcard__title">
+                {film.code && <span class="lib-card-code">{film.code}</span>}
+                {film.code ? ' ' : ''}
+                {filmDisplayTitle(film)}
+              </b>
               <span class="lib-cwcard__meta">
                 <span>{`已看 ${percent}%`}</span>
                 {remaining !== undefined && <span>{`还剩 ${remaining} 分钟`}</span>}

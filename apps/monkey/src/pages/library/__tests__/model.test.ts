@@ -7,6 +7,8 @@ import {
   buildLibraryFilms,
   categoryOptions,
   continueWatchingFilms,
+  filmCode,
+  filmDisplayTitle,
   filterLibraryFilms,
   formatClock,
   formatFileSize,
@@ -271,6 +273,42 @@ describe('buildLibraryFilms', () => {
     expect(films.find(film => film.title === '全部缺失')?.defaultVersion?.fileUid).toBe('drive::3')
     expect(films.find(film => film.title === '全部缺失')?.progress).toBeUndefined()
     expect(films.find(film => film.title === '已完成')?.progress).toBeUndefined()
+  })
+
+  it('仅将通过 movie-code 校验的番号映射到展示用 code，原始记录不变', () => {
+    const films = buildLibraryFilms({
+      groups: [
+        group('jav:rbd', { title: 'RBD-827 标题', mediaType: 'jav', ids: { javCode: ' rbd-827 ' } }, [version('drive::1', 'www.98T.la@RBD-827.mp4', 100)]),
+        group('jav:space', { title: '空格番号', mediaType: 'jav', ids: { javCode: 'RBD 827' } }, [version('drive::2', 'RBD 827.mp4', 100)]),
+        group('jav:digits', { title: '纯数字', mediaType: 'jav', ids: { javCode: '123456' } }, [version('drive::3', '123456.mp4', 100)]),
+        group('jav:invalid', { title: '无效番号', mediaType: 'jav', ids: { javCode: 'invalid' } }, [version('drive::4', 'invalid.mp4', 100)]),
+        group('jav:none', { title: '无番号', mediaType: 'jav' }, [version('drive::5', '无番号.mp4', 100)]),
+      ],
+      entries: [],
+      recent: [],
+    })
+    const byKey = new Map(films.map(film => [film.mediaKey, film]))
+    expect(byKey.get('jav:rbd')?.code).toBe('RBD-827')
+    expect(byKey.get('jav:rbd')?.record?.ids.javCode).toBe(' rbd-827 ')
+    expect(byKey.get('jav:rbd')?.title).toBe('RBD-827 标题')
+    for (const key of ['jav:space', 'jav:digits', 'jav:invalid', 'jav:none'])
+      expect(byKey.get(key)?.code).toBeUndefined()
+  })
+
+  it('校验番号展示值并去掉标题中重复的番号前缀', () => {
+    expect(filmCode(' rbd-827 ')).toBe('RBD-827')
+    expect(filmCode('SSIS-001')).toBe('SSIS-001')
+    expect(filmCode('123456')).toBeUndefined()
+    expect(filmCode('RBD 827')).toBeUndefined()
+    expect(filmCode('invalid')).toBeUndefined()
+    expect(filmCode(undefined)).toBeUndefined()
+
+    expect(filmDisplayTitle({ title: 'RBD-827 奴隷ソープに堕とされた人妻16', code: 'RBD-827' })).toBe('奴隷ソープに堕とされた人妻16')
+    expect(filmDisplayTitle({ title: 'rbd-827：标题', code: 'RBD-827' })).toBe('标题')
+    expect(filmDisplayTitle({ title: '静かな雨の夜に', code: 'SSIS-001' })).toBe('静かな雨の夜に')
+    expect(filmDisplayTitle({ title: 'RBD-8270 标题', code: 'RBD-827' })).toBe('RBD-8270 标题')
+    expect(filmDisplayTitle({ title: 'RBD-827', code: 'RBD-827' })).toBe('RBD-827')
+    expect(filmDisplayTitle({ title: '标题', code: undefined })).toBe('标题')
   })
 
   it('复用未变化影片对象并缓存排序与无筛选结果', () => {

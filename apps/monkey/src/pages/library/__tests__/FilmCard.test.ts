@@ -136,6 +136,94 @@ describe('film card memoization', () => {
     root.remove()
   })
 
+  it('places a valid code inline before card titles, omits the category in meta and includes it in aria-label', async () => {
+    const film = {
+      ...makeFilm(),
+      mediaKey: 'jav:RBD-827',
+      title: 'RBD-827 奴隷ソープに堕とされた人妻16',
+      code: 'RBD-827',
+      mediaType: 'jav' as const,
+      categoryLabel: '番号',
+      genres: ['剧情'],
+    }
+    const root = document.createElement('div')
+    document.body.append(root)
+    const app = createApp({
+      render: () => h(FilmPosterCard, { film, onOpen: vi.fn() }),
+    })
+    app.mount(root)
+    await nextTick()
+    const card = root.querySelector<HTMLElement>('.lib-pcard')!
+    expect(card.getAttribute('aria-label')).toBe('RBD-827 奴隷ソープに堕とされた人妻16，查看详情')
+    expect(card.querySelector('.lib-card-code')?.textContent).toBe('RBD-827')
+    expect(card.querySelector('.lib-pcard__title')?.textContent).toBe('RBD-827 奴隷ソープに堕とされた人妻16')
+    expect(card.querySelector('.lib-pcard__meta')?.textContent).toBe('2024 · 剧情')
+    app.unmount()
+    root.remove()
+
+    const landscapeRoot = document.createElement('div')
+    document.body.append(landscapeRoot)
+    const landscapeApp = createApp({
+      render: () => h(FilmLandscapeCard, { film, onOpen: vi.fn(), onPlay: vi.fn() }),
+    })
+    landscapeApp.mount(landscapeRoot)
+    await nextTick()
+    const landscape = landscapeRoot.querySelector<HTMLElement>('.lib-cwcard')!
+    expect(landscape.getAttribute('aria-label')).toBe('RBD-827 奴隷ソープに堕とされた人妻16，查看详情')
+    expect(landscape.querySelector('.lib-card-code')?.textContent).toBe('RBD-827')
+    expect(landscape.querySelector('.lib-cwcard__title')?.textContent).toBe('RBD-827 奴隷ソープに堕とされた人妻16')
+    landscapeApp.unmount()
+    landscapeRoot.remove()
+  })
+
+  it('prepends a code when the title does not contain it and keeps 番号 in meta without a code', async () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    const film = {
+      ...makeFilm(),
+      mediaKey: 'jav:SSIS-001',
+      title: '静かな雨の夜に',
+      code: 'SSIS-001',
+      mediaType: 'jav' as const,
+      categoryLabel: '番号',
+      genres: ['剧情'],
+    }
+    const app = createApp({
+      render: () => h(FilmPosterCard, { film, onOpen: vi.fn() }),
+    })
+    app.mount(root)
+    await nextTick()
+    const card = root.querySelector<HTMLElement>('.lib-pcard')!
+    expect(card.getAttribute('aria-label')).toBe('SSIS-001 静かな雨の夜に，查看详情')
+    expect(card.querySelector('.lib-pcard__title')?.textContent).toBe('SSIS-001 静かな雨の夜に')
+    app.unmount()
+    root.remove()
+
+    const missingRoot = document.createElement('div')
+    document.body.append(missingRoot)
+    const missingFilm = {
+      ...makeFilm(),
+      mediaKey: 'jav:missing',
+      title: '温泉宿の記録',
+      code: undefined,
+      mediaType: 'jav' as const,
+      categoryLabel: '番号',
+      genres: ['剧情'],
+    }
+    const missingApp = createApp({
+      render: () => h(FilmPosterCard, { film: missingFilm, onOpen: vi.fn() }),
+    })
+    missingApp.mount(missingRoot)
+    await nextTick()
+    const missingCard = missingRoot.querySelector<HTMLElement>('.lib-pcard')!
+    expect(missingCard.querySelector('.lib-card-code')).toBeNull()
+    expect(missingCard.querySelector('.lib-pcard__title')?.textContent).toBe('温泉宿の記録')
+    expect(missingCard.querySelector('.lib-pcard__meta')?.textContent).toBe('2024 · 番号 · 剧情')
+    expect(missingCard.getAttribute('aria-label')).toBe('温泉宿の記録，查看详情')
+    missingApp.unmount()
+    missingRoot.remove()
+  })
+
   it('omits the rating badge and meta rating when a film has no rating', async () => {
     const film = { ...makeFilm(), rating: undefined }
     const root = document.createElement('div')

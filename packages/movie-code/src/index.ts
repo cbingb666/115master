@@ -4,7 +4,7 @@
  * 零依赖影片代码识别、TMDB 查询提取与 OSHASH 指纹算法包。
  */
 
-export { areMovieCodesEquivalent, findMovieCodesInText, getSeries, normalizeMovieCodeKey } from './code/index.ts'
+export { areMovieCodesEquivalent, findMovieCodesInText, getAvNumber, getSeries, normalizeMovieCodeKey } from './code/index.ts'
 export type { MovieCodeMatch, MovieCodeSeries } from './code/index.ts'
 
 export {

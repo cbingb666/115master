@@ -91,6 +91,7 @@ html[data-app-immersive] [data-app-task-entry] {
   --lib-overlay-divider: color-mix(in oklab, var(--color-base-content) 18%, transparent);
   --lib-overlay-progress-fill: var(--color-primary);
   --lib-overlay-title-shadow: 0 2px 18px rgb(255 255 255 / 55%);
+  --lib-code-color: color-mix(in oklab, var(--color-base-content) 62%, transparent);
   --lib-ghost-bg: color-mix(in oklab, var(--color-base-100) 78%, transparent);
   --lib-ghost-bg-hover: color-mix(in oklab, var(--color-base-100) 94%, transparent);
   --lib-ghost-border: color-mix(in oklab, var(--color-base-content) 16%, transparent);
@@ -220,6 +221,7 @@ html[data-app-immersive] [data-app-task-entry] {
   --lib-overlay-divider: rgb(255 255 255 / 20%);
   --lib-overlay-progress-fill: #fff;
   --lib-overlay-title-shadow: 0 4px 30px rgb(0 0 0 / 42%);
+  --lib-code-color: rgb(255 255 255 / 68%);
   --lib-ghost-bg: rgb(255 255 255 / 18%);
   --lib-ghost-bg-hover: rgb(255 255 255 / 24%);
   --lib-ghost-border: rgb(255 255 255 / 24%);
@@ -1358,6 +1360,11 @@ html[data-app-immersive] [data-app-task-entry] {
   background: var(--lib-overlay-dot);
 }
 
+.lib-hero__code {
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
 .lib-hero h1 {
   margin: 10px 0 9px;
   color: var(--lib-overlay-strong);
@@ -1863,6 +1870,16 @@ html[data-app-immersive] [data-app-task-entry] {
   line-height: 1.35;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+.lib-card-code {
+  margin-right: 0.36em;
+  color: var(--lib-code-color);
+  font-size: 0.78em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
 }
 
 .lib-pcard__meta {
@@ -2474,6 +2491,12 @@ html[data-app-immersive] [data-app-task-entry] {
   background: var(--lib-overlay-dot);
 }
 
+.lib-dt-code {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.1em;
+}
+
 .lib-dt-info h1 {
   margin: 5px 0 0;
   color: var(--lib-overlay-strong);
@@ -2482,6 +2505,10 @@ html[data-app-immersive] [data-app-task-entry] {
   letter-spacing: -0.02em;
   line-height: 1.12;
   text-shadow: var(--lib-overlay-title-shadow);
+}
+
+.lib-dt-info.no-kicker h1 {
+  margin-top: 0;
 }
 
 .lib-dt-meta {

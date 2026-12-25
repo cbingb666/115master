@@ -871,4 +871,83 @@ describe('library home', () => {
     expect(preview.root.querySelector('.lib-onb-actions')?.textContent).toContain('返回影库')
     preview.dispose()
   })
+
+  it('shows valid codes in the hero kicker and card titles and falls back to 番号 when missing', async () => {
+    const javVersion = makeVersion({
+      fileUid: 'uid-jav',
+      fid: 'j1',
+      fileName: 'www.98T.la@RBD-827.mp4',
+      pickCode: 'pick-j',
+    })
+    const missingVersion = makeVersion({
+      fileUid: 'uid-missing',
+      fid: 'm1',
+      fileName: '午後の人妻.mp4',
+      pickCode: 'pick-m',
+    })
+    const javFilm = makeFilm({
+      mediaKey: 'jav:RBD-827',
+      title: 'RBD-827 奴隷ソープに堕とされた人妻16',
+      code: 'RBD-827',
+      mediaType: 'jav',
+      categoryLabel: '番号',
+      ratingSource: 'JavDB',
+      genres: ['剧情'],
+      versions: [javVersion],
+      defaultVersion: javVersion,
+      progress: {
+        percent: 90,
+        seconds: 6480,
+        duration: 7200,
+        recent: {} as never,
+        version: javVersion,
+      },
+      backdropUrl: 'https://example.invalid/backdrop-j.jpg',
+    })
+    const missingFilm = makeFilm({
+      mediaKey: 'jav:missing',
+      title: '午後の人妻 ～ 未匹配',
+      mediaType: 'jav',
+      categoryLabel: '番号',
+      rating: 7.1,
+      ratingSource: 'JavDB',
+      genres: ['剧情'],
+      progress: undefined,
+      versions: [missingVersion],
+      defaultVersion: missingVersion,
+      addedAtMs: 50,
+    })
+    mocks.data.films = [javFilm, missingFilm]
+    const view = await mountHome()
+    const hero = view.root.querySelector<HTMLElement>('[data-app-lib-hero]')!
+    const heroKicker = hero.querySelector('.lib-hero__kicker')!
+    expect(heroKicker.textContent).toContain('RBD-827 · JavDB')
+    expect(heroKicker.textContent).not.toContain('番号')
+    expect(heroKicker.querySelector('.lib-hero__code')?.textContent).toBe('RBD-827')
+    expect(hero.querySelector('h1')?.textContent).toBe('奴隷ソープに堕とされた人妻16')
+
+    const poster = view.root.querySelector<HTMLElement>('.lib-pcard[data-film="jav:RBD-827"]')!
+    expect(poster.querySelector('.lib-card-code')?.textContent).toBe('RBD-827')
+    expect(poster.querySelector('.lib-pcard__title')?.textContent).toBe('RBD-827 奴隷ソープに堕とされた人妻16')
+    expect(poster.querySelector('.lib-pcard__meta')?.textContent).toBe('2024 · 剧情')
+    expect(poster.getAttribute('aria-label')).toBe('RBD-827 奴隷ソープに堕とされた人妻16，查看详情')
+
+    const missingPoster = view.root.querySelector<HTMLElement>('.lib-pcard[data-film="jav:missing"]')!
+    expect(missingPoster.querySelector('.lib-card-code')).toBeNull()
+    expect(missingPoster.querySelector('.lib-pcard__title')?.textContent).toBe('午後の人妻 ～ 未匹配')
+    expect(missingPoster.querySelector('.lib-pcard__meta')?.textContent).toContain('番号')
+    expect(missingPoster.getAttribute('aria-label')).toBe('午後の人妻 ～ 未匹配，查看详情')
+
+    const cw = view.root.querySelector<HTMLElement>('[data-rail-sec="cw"]')!
+    expect(cw.querySelector('.lib-cwcard__title .lib-card-code')?.textContent).toBe('RBD-827')
+    expect(cw.querySelector('.lib-cwcard__title')?.textContent).toBe('RBD-827 奴隷ソープに堕とされた人妻16')
+
+    libraryUi.heroId = 'jav:missing'
+    await settle()
+    const fallbackHero = view.root.querySelector<HTMLElement>('[data-app-lib-hero]')!
+    expect(fallbackHero.getAttribute('data-hero-film')).toBe('jav:missing')
+    expect(fallbackHero.querySelector('.lib-hero__kicker')?.textContent).toContain('番号 · JavDB')
+    expect(fallbackHero.querySelector('h1')?.textContent).toBe('午後の人妻 ～ 未匹配')
+    view.dispose()
+  })
 })

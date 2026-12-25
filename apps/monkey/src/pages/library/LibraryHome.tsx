@@ -13,6 +13,7 @@ import { heroPalette } from './heroPalette'
 import {
   buildFolderSummaries,
   continueWatchingFilms,
+  filmDisplayTitle,
   filterLibraryFilms,
   formatRating,
   formatRuntime,
@@ -449,13 +450,13 @@ export default defineComponent({
           <div class="lib-hero__body">
             <div class="lib-hero__kicker">
               <span>
-                {film.categoryLabel}
+                {film.code ? <span class="lib-hero__code">{film.code}</span> : film.categoryLabel}
                 {film.ratingSource ? ` · ${film.ratingSource}` : ''}
               </span>
               <i aria-hidden="true" />
               <span>本期主推</span>
             </div>
-            <h1>{film.title}</h1>
+            <h1>{filmDisplayTitle(film)}</h1>
             <div class="lib-hero__meta">
               {film.year && <span>{film.year}</span>}
               {runtime && (
