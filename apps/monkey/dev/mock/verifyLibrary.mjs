@@ -58,7 +58,7 @@ async function verifyOnboardingAndScan(page, origin, capture) {
 
   assert.deepEqual((await fileNav(page).getByRole('link').allTextContents()).map(text => text.replace(/\s+/g, ' ').trim()), ['全部文件', '收藏', '最近播放', '回收站'], '文件组顺序应固定')
   assert.deepEqual((await libraryNav(page).getByRole('link').allTextContents()).map(text => text.replace(/\s+/g, ' ').trim()), ['影库'], '影库应单独成组')
-  assert.equal(await page.locator('[data-app-library-toolbar] .lib-toolbar__title').textContent(), '影库')
+  assert.equal(await page.locator('[data-app-library-toolbar] [data-app-location-capsule] h1').textContent(), '影库')
   assert.equal(await page.locator('[data-app-library-toolbar]').textContent().then(text => text?.trim()), '影库')
   assert.equal(await page.locator('#libSearchInput').count(), 0, '未开启影库时不显示搜索框')
   assert.equal(await page.locator('[data-app-library-toolbar] [data-action="lib-sort-menu"]').count(), 0)
@@ -163,14 +163,118 @@ async function verifyHomeContent(page, origin, capture) {
   assert.equal(await hero.getByRole('button', { name: '立即播放', exact: true }).count(), 1)
   assert.equal(await hero.getByRole('button', { name: /查看详情/ }).count(), 1)
   assert.match(await hero.locator('.lib-hero__bg').evaluate(el => getComputedStyle(el).backgroundImage), /\/mock-assets\/films\//, 'hero 应有全幅背景图')
-  assert.ok(await hero.evaluate(el => el.getBoundingClientRect().height >= 360), '首屏 hero 应有足够高度')
+  const heroMetrics = await hero.evaluate((el) => {
+    const rect = el.getBoundingClientRect()
+    const pageRect = el.closest('.lib-page')?.getBoundingClientRect()
+    const bg = el.querySelector('.lib-hero__bg')
+    const ambient = el.closest('.hero-wrap')?.querySelector('.lib-hero__ambient')
+    const bgStyle = getComputedStyle(bg)
+    const ambientStyle = ambient ? getComputedStyle(ambient) : null
+    return {
+      height: rect.height,
+      x: rect.x,
+      width: rect.width,
+      pageX: pageRect?.x ?? 0,
+      pageWidth: pageRect?.width ?? 0,
+      radius: getComputedStyle(el).borderRadius,
+      bgHeight: bg.getBoundingClientRect().height,
+      bgSize: bgStyle.backgroundSize,
+      bgImage: bgStyle.backgroundImage,
+      bgMask: bgStyle.maskImage || bgStyle.webkitMaskImage,
+      ambientDisplay: ambientStyle?.display,
+      ambientFilter: ambientStyle?.filter,
+      ambientImage: ambientStyle?.backgroundImage,
+    }
+  })
+  assert.equal(Math.round(heroMetrics.height), 380, '首页 hero 默认高度应为 380px')
+  assert.equal(Math.round(heroMetrics.x), Math.round(heroMetrics.pageX), '首页 hero 应全幅无侧边距')
+  assert.ok(heroMetrics.width >= heroMetrics.pageWidth - 1, `首页 hero 应铺满内容区，实际 ${heroMetrics.width}/${heroMetrics.pageWidth}`)
+  assert.equal(heroMetrics.radius, '0px', '首页 hero 不应有圆角')
+  assert.ok(heroMetrics.bgHeight >= 619, `hero 背景层应延伸到 hero 下方 240px，实际 ${heroMetrics.bgHeight}`)
+  assert.match(heroMetrics.bgSize, /auto/, 'hero 背景层应按高度比例铺排')
+  assert.match(heroMetrics.bgMask, /linear-gradient/, 'hero 背景应使用长渐隐遮罩')
+  assert.notEqual(heroMetrics.ambientDisplay, 'none', 'hero 下方应显示环境光层')
+  assert.match(heroMetrics.ambientFilter, /blur\(36px\)/, '环境光层应模糊同一主图')
+  assert.match(heroMetrics.ambientImage, /\/mock-assets\/films\//, '环境光层应引用主图作为色调来源')
+
+  const toolbar = page.locator('[data-app-library-toolbar]')
+  assert.equal(await toolbar.locator('.ui-header__content').count(), 1, '工具栏应复用 Header 结构')
+  assert.equal(await toolbar.locator('[data-app-location-capsule]').count(), 1, '左侧应使用 LocationCapsule')
+  const toolbarMetrics = await toolbar.evaluate((el) => {
+    const capsule = el.querySelector('[data-app-location-capsule]')?.getBoundingClientRect()
+    const search = el.querySelector('.lib-search')?.getBoundingClientRect()
+    const actions = el.querySelector('.lib-toolbar__actions')
+    const buttons = [...(actions?.children ?? [])].map(child => child.getBoundingClientRect())
+    const icons = [...el.querySelectorAll('.lib-toolbar__actions svg')].map(svg => svg.getBoundingClientRect())
+    return {
+      capsule: capsule && { height: capsule.height },
+      search: search && { height: search.height, width: search.width },
+      gap: actions ? getComputedStyle(actions).gap : '',
+      buttons: buttons.map(rect => ({ height: rect.height, width: rect.width })),
+      icons: icons.map(rect => ({ height: rect.height, width: rect.width })),
+    }
+  })
+  assert.equal(Math.round(toolbarMetrics.capsule.height), 40, 'LocationCapsule 应为 40px 高')
+  assert.equal(Math.round(toolbarMetrics.search.height), 40, '搜索框应为 40px 高')
+  assert.equal(Math.round(toolbarMetrics.search.width), 300, '搜索框应为 300px 宽')
+  assert.equal(toolbarMetrics.gap, '4px', '操作按钮间距应为 4px')
+  assert.equal(toolbarMetrics.buttons.length, 3)
+  assert.ok(toolbarMetrics.buttons.every(rect => Math.round(rect.width) === 40 && Math.round(rect.height) === 40), '操作按钮应为 40px 圆形')
+  assert.ok(toolbarMetrics.icons.every(rect => Math.round(rect.width) === 20 && Math.round(rect.height) === 20), '操作图标应为 20px')
+  assert.equal(await toolbar.locator('[data-action="open-panel"] svg.iconify').evaluate(el => el.getAttribute('class')?.includes('iconify--ion')), true, '扫描图标应渲染 ion 图标')
+  const defaultImmersiveIcon = await toolbar.locator('[data-action="toggle-immersive"] svg').evaluate(el => el.innerHTML)
+  assert.ok(defaultImmersiveIcon.length > 0, '沉浸图标应渲染')
 
   const rails = page.locator('[data-rail-sec]')
   assert.equal(await rails.count(), 3, '首页应展示继续观看、最近加入、高分推荐三条轨道')
   assert.deepEqual(await rails.locator('.lib-sec-head h2').allTextContents(), ['继续观看', '最近加入', '高分推荐'])
   assert.equal(await page.locator('[data-rail-sec="cw"] .lib-sec-sub').count(), 0, '继续观看不应带重复副标题')
   assert.equal(await page.locator('[data-rail-sec="all"] .lib-sec-sub').count(), 0, '最近加入不应带重复副标题')
-  assert.equal(await page.locator('[data-rail-sec="top"] .lib-sec-sub').textContent(), '8 分以上')
+  assert.equal(await page.locator('[data-rail-sec="top"] .lib-sec-sub').count(), 0, '高分推荐不应再显示 8 分以上')
+  const sectionHeadMetrics = await page.locator('[data-rail-sec="top"] .lib-sec-head').evaluate((el) => {
+    const title = el.querySelector('h2')
+    const count = el.querySelector('.lib-sec-cnt')
+    const nav = el.querySelector('.lib-rail-nav button')
+    return {
+      fontSize: getComputedStyle(title).fontSize,
+      fontWeight: getComputedStyle(title).fontWeight,
+      countHeight: count?.getBoundingClientRect().height,
+      countRadius: count ? getComputedStyle(count).borderRadius : '',
+      navWidth: nav?.getBoundingClientRect().width,
+      navHeight: nav?.getBoundingClientRect().height,
+    }
+  })
+  assert.equal(sectionHeadMetrics.fontSize, '18px')
+  assert.equal(sectionHeadMetrics.fontWeight, '650')
+  assert.equal(Math.round(sectionHeadMetrics.countHeight), 22, '数量胶囊高度应为 22px')
+  assert.equal(sectionHeadMetrics.countRadius, '999px')
+  assert.equal(Math.round(sectionHeadMetrics.navWidth), 30, '轨道箭头应为 30px')
+  assert.equal(Math.round(sectionHeadMetrics.navHeight), 30, '轨道箭头应为 30px')
+  const firstPoster = page.locator('#rail-all .lib-pcard').first()
+  const posterMetrics = await firstPoster.evaluate((el) => {
+    const title = el.querySelector('.lib-pcard__title')
+    const meta = el.querySelector('.lib-pcard__meta')
+    const rate = el.querySelector('.lib-pcard__rate')
+    const art = el.querySelector('.lib-pcard__art')
+    const titleStyle = getComputedStyle(title)
+    const rateRect = rate?.getBoundingClientRect()
+    const artRect = art?.getBoundingClientRect()
+    return {
+      rateText: rate?.textContent?.replace(/\s+/g, ''),
+      rateOpacity: rate ? getComputedStyle(rate).opacity : '',
+      rateInsideArt: Boolean(rateRect && artRect && rateRect.top >= artRect.top && rateRect.right <= artRect.right),
+      metaText: meta?.textContent ?? '',
+      lineClamp: titleStyle.webkitLineClamp,
+      lineHeight: Number.parseFloat(titleStyle.lineHeight),
+      titleHeight: title.getBoundingClientRect().height,
+    }
+  })
+  assert.match(posterMetrics.rateText ?? '', /^\d\.\d分$/, '海报右上角应显示评分章')
+  assert.equal(posterMetrics.rateOpacity, '1', '评分章应始终可见')
+  assert.equal(posterMetrics.rateInsideArt, true, '评分章应固定在海报内右上角')
+  assert.equal(posterMetrics.metaText.includes('分'), false, '单行 meta 不应再混入评分')
+  assert.equal(posterMetrics.lineClamp, '2', '海报标题应限制两行')
+  assert.ok(posterMetrics.titleHeight <= posterMetrics.lineHeight * 2 + 1, '海报标题高度应保持两行以内')
   const cwCard = page.locator('#rail-cw .lib-cwcard').first()
   await cwCard.waitFor()
   assert.match(await cwCard.locator('.lib-cwcard__meta').textContent() ?? '', /已看 3%/)
@@ -215,6 +319,11 @@ async function verifyHomeContent(page, origin, capture) {
   await hero.getByRole('heading', { name: '环星纪', exact: true }).waitFor()
   assert.equal(await hero.getAttribute('data-hero-film'), 'douban:mock_orbital_chronicle', '点击缩略图应切换 hero')
   assert.equal(await picks.nth(1).getAttribute('aria-pressed'), 'true')
+  await page.waitForFunction(() => document.querySelectorAll('.lib-hero__bg').length === 1 && document.querySelectorAll('.lib-hero__ambient').length === 1)
+  const switchedArt = await page.locator('.lib-hero__bg').evaluate(el => getComputedStyle(el).backgroundImage)
+  assert.notEqual(switchedArt, heroMetrics.bgImage, '切换 hero 后背景图应更新')
+  assert.match(await page.locator('.lib-hero__ambient').evaluate(el => getComputedStyle(el).backgroundImage), /\/mock-assets\/films\//, '切换 hero 后环境光应跟随新主图')
+  assert.match(await page.locator('.lib-hero__ambient').evaluate(el => getComputedStyle(el).webkitMaskImage || getComputedStyle(el).maskImage), /linear-gradient/, '环境光层应有长渐隐遮罩')
   assert.match(await hero.textContent() ?? '', /8\.9 分/)
   await picks.first().click()
   await hero.getByRole('heading', { name: '星际远航', exact: true }).waitFor()
@@ -237,15 +346,36 @@ async function verifyHomeContent(page, origin, capture) {
 
   await catButton.click()
   await catPop.waitFor()
-  await page.locator('[data-app-library-toolbar] .lib-toolbar__title').click()
+  await page.locator('[data-app-library-toolbar] [data-app-location-capsule] h1').click()
   await catPop.waitFor({ state: 'detached' })
 
   await catButton.click()
   await catPop.locator('[data-val="tv"]').click()
   await page.locator('.lib-results').waitFor()
   assert.equal(await page.locator('[data-app-lib-hero]').count(), 0, '筛选时收起 hero')
-  assert.match(await page.locator('.lib-results').textContent() ?? '', /没有符合条件的影片/)
+  const emptyState = page.locator('.lib-results .lib-empty-state')
+  await emptyState.waitFor()
+  assert.equal(await emptyState.locator('.empty-eyebrow').textContent(), '筛选结果')
+  assert.equal(await emptyState.locator('h3').textContent(), '没有符合条件的影片')
+  assert.equal(await emptyState.locator('.empty-poster').count(), 3, '空态应展示三张海报扇形')
+  assert.equal(await emptyState.locator('.empty-art__icon').count(), 1, '空态应展示图标圆章')
+  assert.match(await emptyState.locator('[data-chip="cat"]').textContent() ?? '', /分类：剧集/)
+  assert.equal(await emptyState.locator('.empty-actions [data-action="clear-filters"]').textContent().then(text => text?.trim()), '清除筛选')
+  const emptyMetrics = await emptyState.evaluate((el) => {
+    const style = getComputedStyle(el)
+    return { radius: style.borderTopLeftRadius, border: style.borderTopWidth, overflow: style.overflow, background: style.backgroundImage }
+  })
+  assert.ok(Number.parseFloat(emptyMetrics.radius) >= 20, '空态玻璃面板应使用大圆角')
+  assert.equal(emptyMetrics.border, '1px', '空态面板应有发丝描边')
+  assert.equal(emptyMetrics.overflow, 'hidden')
+  assert.notEqual(emptyMetrics.background, 'none')
+  await capture?.('library-filter-empty')
   assert.equal(await page.locator('.lib-filters .lib-flt-btn.is-set').count(), 1)
+  await emptyState.locator('[data-chip="cat"]').click()
+  await page.locator('[data-app-lib-hero]').waitFor()
+  await catButton.click()
+  await catPop.locator('[data-val="tv"]').click()
+  await emptyState.waitFor()
   await page.locator('.lib-result-head [data-action="clear-filters"]').click()
   await page.locator('[data-app-lib-hero]').waitFor()
   assert.equal(await page.locator('#rail-all .lib-pcard').count(), 7)
@@ -329,6 +459,8 @@ async function verifyHomeContent(page, origin, capture) {
   const folderMeta = await folderCards.first().textContent() ?? ''
   assert.match(folderMeta, /部影片 · \d+ 个视频/, '目录卡片应展示影片与视频数量')
   assert.equal(/待匹配|未匹配/.test(folderMeta), false, '目录卡片不展示待处理数量')
+  assert.equal(await page.locator('.lib-folders .lib-sec-head h2').textContent(), '按网盘目录')
+  assert.equal(await page.locator('.lib-folders .lib-sec-sub').textContent(), '文件归文件夹管，影片归影库管，两边互通')
   await capture?.('library-home')
   process.stdout.write('v4 首页 hero、卡片、筛选、搜索、排序与目录卡片通过。\n')
 
@@ -340,9 +472,29 @@ async function verifyHomeContent(page, origin, capture) {
   assert.equal(await page.locator('[data-app-library-toolbar]').evaluate(el => getComputedStyle(el).position), 'absolute', '沉浸模式工具栏悬浮在内容上')
   assert.equal(await page.locator('[data-action="toggle-immersive"]').getAttribute('aria-pressed'), 'true')
   assert.equal(await page.locator('[data-action="toggle-immersive"]').getAttribute('aria-label'), '退出沉浸模式')
+  const immersiveIcon = await page.locator('[data-action="toggle-immersive"] svg').evaluate(el => el.innerHTML)
+  assert.notEqual(immersiveIcon, defaultImmersiveIcon, '沉浸开启后图标应切换为实心眼镜')
+  assert.equal(await page.locator('[data-action="toggle-immersive"]').evaluate(el => el.classList.contains('is-on')), true, '沉浸开启后按钮应高亮')
   assert.equal(await page.locator('[data-app-library-toolbar] [data-action="open-prefs"]').count(), 1, '沉浸模式工具栏应补上设置图标')
-  const immersiveHero = await page.locator('[data-app-lib-hero]').evaluate(el => el.getBoundingClientRect())
-  assert.ok(immersiveHero.height >= 500 && Math.round(immersiveHero.x) === 0, `沉浸 hero 应全幅铺开，实际 ${JSON.stringify(immersiveHero)}`)
+  const immersiveHero = await page.locator('[data-app-lib-hero]').evaluate((el) => {
+    const rect = el.getBoundingClientRect()
+    const pageRect = el.closest('.lib-page')?.getBoundingClientRect()
+    const bg = el.querySelector('.lib-hero__bg')
+    return {
+      height: rect.height,
+      x: rect.x,
+      width: rect.width,
+      pageX: pageRect?.x ?? 0,
+      pageWidth: pageRect?.width ?? 0,
+      radius: getComputedStyle(el).borderRadius,
+      bgHeight: bg.getBoundingClientRect().height,
+    }
+  })
+  assert.equal(Math.round(immersiveHero.height), 420, '沉浸 hero 默认高度应为 420px')
+  assert.equal(Math.round(immersiveHero.x), Math.round(immersiveHero.pageX), '沉浸 hero 应全幅无侧边距')
+  assert.ok(immersiveHero.width >= immersiveHero.pageWidth - 1, `沉浸 hero 应铺满内容区，实际 ${immersiveHero.width}/${immersiveHero.pageWidth}`)
+  assert.equal(immersiveHero.radius, '0px', '沉浸 hero 不应有圆角')
+  assert.ok(immersiveHero.bgHeight >= 659, `沉浸 hero 背景层应延伸 240px，实际 ${immersiveHero.bgHeight}`)
   assert.ok(await page.locator('[data-app-library-toolbar]').evaluate(el => getComputedStyle(el).color === 'rgb(255, 255, 255)'))
   await capture?.('library-immersive-home')
 
@@ -358,6 +510,7 @@ async function verifyHomeContent(page, origin, capture) {
   assert.equal(await page.locator('html').getAttribute('data-app-immersive'), null)
   assert.equal(await page.locator('[data-app-sider]').isVisible(), true, '退出沉浸模式后恢复侧栏')
   assert.equal(await page.locator('[data-app-library-toolbar] [data-action="open-prefs"]').count(), 0)
+  assert.equal(await page.locator('[data-action="toggle-immersive"]').evaluate(el => el.classList.contains('is-on')), false)
   process.stdout.write('沉浸模式切换、工具栏设置与侧栏恢复通过。\n')
 }
 
@@ -396,9 +549,32 @@ async function verifyDetailAndLocate(page, origin, capture) {
   assert.equal(await detail.locator('.lib-cinema, [data-app-library-cinema]').count(), 0, '详情不再包含影厅')
 
   const files = detail.locator('.lib-dt-files')
-  assert.match(await files.locator('.lib-dt-files-head').textContent() ?? '', /文件与版本/)
-  assert.equal(await files.locator('.lib-dt-files-head .lib-sec-cnt').textContent(), '3')
-  assert.equal(await files.locator('.lib-dt-files-link').getAttribute('data-action'), 'open-in-drive')
+  const filesHead = files.locator('.lib-dt-files-head')
+  assert.match(await filesHead.textContent() ?? '', /文件与版本/)
+  assert.equal(await filesHead.locator('.lib-sec-cnt').textContent(), '3')
+  assert.equal(await filesHead.locator('.lib-dt-files-link').getAttribute('data-action'), 'open-in-drive')
+  const filesHeadMetrics = await filesHead.evaluate((el) => {
+    const title = el.querySelector('h2')
+    const count = el.querySelector('.lib-sec-cnt')
+    const link = el.querySelector('.lib-dt-files-link')
+    return {
+      fontSize: getComputedStyle(title).fontSize,
+      fontWeight: getComputedStyle(title).fontWeight,
+      countHeight: count?.getBoundingClientRect().height,
+      linkHeight: link?.getBoundingClientRect().height,
+      linkRadius: link ? getComputedStyle(link).borderRadius : '',
+    }
+  })
+  assert.equal(filesHeadMetrics.fontSize, '18px')
+  assert.equal(filesHeadMetrics.fontWeight, '650')
+  assert.equal(Math.round(filesHeadMetrics.countHeight), 22)
+  assert.equal(Math.round(filesHeadMetrics.linkHeight), 30)
+  assert.equal(filesHeadMetrics.linkRadius, '999px')
+  const relatedRail = detail.locator('[data-rail-sec="related"]')
+  if (await relatedRail.count()) {
+    assert.equal(await relatedRail.locator('.lib-sec-sub').count(), 0, '相关影片不应带旧副标题')
+    assert.equal(await relatedRail.locator('.lib-pcard__rate').count() > 0, true, '相关影片海报应保留评分章')
+  }
   const rows = files.locator('.ver-row')
   assert.equal(await rows.count(), 3, '多格式演示应聚合 3 个版本')
   assert.equal(await files.locator('[data-default-version]').count(), 1, '默认版本只标记一个')

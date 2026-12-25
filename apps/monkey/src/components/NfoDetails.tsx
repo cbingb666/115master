@@ -1,7 +1,8 @@
 import type { PropType } from 'vue'
 import type { DriveNfoDetailsData, NfoArtwork } from '@/adapters/movieSource'
-import { defineComponent, shallowRef } from 'vue'
+import { defineComponent, ref, shallowRef } from 'vue'
 import { useImagePreviewer } from '@/components/ImagePreviewer'
+import { useDragScroll } from '@/hooks/useDragScroll'
 import { Utils115 } from '@/utils/utils115'
 
 const artLabels = { poster: '海报', thumb: '缩略图', fanart: '剧照' }
@@ -14,6 +15,8 @@ export const NfoDetails = defineComponent({
   setup(props) {
     const viewer = useImagePreviewer()
     const brokenImages = shallowRef(new Set<string>())
+    const relatedRef = ref<HTMLElement | null>(null)
+    useDragScroll(relatedRef, { ignoreInteractive: false })
 
     function renderArtwork(image: NfoArtwork, artwork: NfoArtwork[], cover = false) {
       const { file } = image
@@ -89,7 +92,7 @@ export const NfoDetails = defineComponent({
               </section>
             )}
             {other.length > 0 && (
-              <div class="flex items-center gap-3 overflow-x-auto pb-1" aria-label="相关图片">
+              <div ref={relatedRef} class="drag-scroll flex items-center gap-3 overflow-x-auto pb-1" aria-label="相关图片">
                 {other.map(image => renderArtwork(image, artwork))}
               </div>
             )}

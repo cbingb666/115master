@@ -269,18 +269,22 @@ export default defineComponent({
               <div class="lib-detail-body">
                 <section class="lib-dt-files">
                   <div class="lib-sec-head lib-dt-files-head">
-                    <h2>文件与版本</h2>
-                    <span class="lib-sec-cnt">{current.versions.length}</span>
-                    <button
-                      type="button"
-                      class="lib-dt-files-link"
-                      data-action="open-in-drive"
-                      disabled={!primaryVersion}
-                      onClick={() => openFolder(primaryVersion)}
-                    >
-                      在网盘中打开
-                      <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
-                    </button>
+                    <div class="lib-sec-head__lead">
+                      <h2>文件与版本</h2>
+                      <span class="lib-sec-cnt">{current.versions.length}</span>
+                    </div>
+                    <div class="lib-sec-head__tools">
+                      <button
+                        type="button"
+                        class="lib-dt-files-link"
+                        data-action="open-in-drive"
+                        disabled={!primaryVersion}
+                        onClick={() => openFolder(primaryVersion)}
+                      >
+                        在网盘中打开
+                        <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
                   <div class="ver-list">
                     {current.versions.map((version, index) => (
@@ -316,7 +320,6 @@ export default defineComponent({
                     <LibraryRail
                       railId="related"
                       title="相关影片"
-                      subtitle="相似题材与演职员"
                       films={related.value}
                       onOpen={openFilm}
                       onPlay={playRelated}

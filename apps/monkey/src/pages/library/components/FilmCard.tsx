@@ -14,9 +14,10 @@ function filmMeta(film: LibraryFilm): string {
   const parts: string[] = []
   if (film.year)
     parts.push(String(film.year))
-  parts.push(film.genres[0] ?? film.categoryLabel)
-  if (film.rating !== undefined)
-    parts.push(`${formatRating(film.rating)} 分`)
+  if (film.categoryLabel)
+    parts.push(film.categoryLabel)
+  if (film.genres.length)
+    parts.push(film.genres.join(' / '))
   return parts.join(' · ')
 }
 
@@ -75,6 +76,12 @@ export const FilmPosterCard = defineComponent({
               )}
               {film.versions.length > 1 && (
                 <span class="lib-pcard__badge">{`${film.versions.length} 个版本`}</span>
+              )}
+              {film.rating !== undefined && (
+                <span class="lib-pcard__rate" data-pcard-rate="">
+                  <b>{formatRating(film.rating)}</b>
+                  <span>分</span>
+                </span>
               )}
               {film.progress && (
                 <span class="lib-pcard__prog" aria-hidden="true">

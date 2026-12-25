@@ -88,12 +88,13 @@ describe('library toolbar', () => {
     const view = await mountToolbar()
     const toolbar = view.root.querySelector<HTMLElement>('[data-app-library-toolbar]')!
     expect(toolbar.getAttribute('data-mode')).toBe('home')
-    expect(toolbar.querySelector('.lib-toolbar__title')?.textContent).toBe('影库')
+    expect(toolbar.querySelector('[data-app-location-capsule] h1')?.textContent).toBe('影库')
     const search = toolbar.querySelector<HTMLInputElement>('#libSearchInput')!
     expect(search.getAttribute('aria-label')).toBe('搜索影库')
     expect(toolbar.querySelectorAll('.lib-toolbar__actions > *')).toHaveLength(3)
     expect(toolbar.querySelector('[data-action="lib-sort-menu"]')?.getAttribute('aria-label')).toBe('排序：最近加入')
     expect(toolbar.querySelector('[data-action="toggle-immersive"]')?.getAttribute('title')).toContain('沉浸模式')
+    expect(toolbar.querySelector('[data-action="toggle-immersive"]')?.getAttribute('aria-pressed')).toBe('false')
     expect(toolbar.querySelector('[data-action="open-panel"]')?.getAttribute('title')).toBe('扫描与匹配')
     expect(toolbar.querySelector('.lib-tb-dot')?.className).toContain('is-ok')
     expect(toolbar.querySelector('[data-action="open-prefs"]')).toBeNull()

@@ -1,6 +1,8 @@
+import { Header, HeaderEnd, HeaderStart } from '@115master/ui'
 import { onClickOutside, useEventListener } from '@vueuse/core'
 import { computed, defineComponent, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import { usePreferencesDialog } from '@/components/Preferences/dialog'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
@@ -100,7 +102,7 @@ export default defineComponent({
             title={`排序：${sortLabel.value}`}
             onClick={() => sortOpen.value = !sortOpen.value}
           >
-            <Icon name={I.SORT} size="sm" aria-hidden="true" />
+            <Icon name={I.SORT} size="md" aria-hidden="true" />
           </button>
           {sortOpen.value && (
             <div class="lib-flt-pop lib-flt-pop--right" role="listbox" aria-label="排序">
@@ -139,7 +141,7 @@ export default defineComponent({
           title={libraryUi.immersive ? '退出沉浸模式：恢复侧栏' : '沉浸模式：隐藏侧栏，整屏逛影库'}
           onClick={toggleLibraryImmersive}
         >
-          <Icon name={libraryUi.immersive ? I.LIBRARY_EXIT_IMMERSIVE : I.LIBRARY_IMMERSIVE} size="sm" aria-hidden="true" />
+          <Icon name={libraryUi.immersive ? I.LIBRARY_EXIT_IMMERSIVE : I.LIBRARY_IMMERSIVE} size="md" aria-hidden="true" />
         </button>
       )
     }
@@ -154,7 +156,7 @@ export default defineComponent({
           title={scanTitle.value}
           onClick={openScanPanel}
         >
-          <Icon name={I.RESTART} size="sm" aria-hidden="true" />
+          <Icon name={I.LIBRARY_SCAN} size="md" aria-hidden="true" />
           <span
             class={[
               'lib-tb-dot',
@@ -180,14 +182,14 @@ export default defineComponent({
           title="偏好设置"
           onClick={() => openPreferences(['library'])}
         >
-          <Icon name={I.SETTINGS} size="sm" aria-hidden="true" />
+          <Icon name={I.SETTINGS} size="md" aria-hidden="true" />
         </button>
       )
     }
 
     return () => (
-      <header class="lib-toolbar" data-app-library-toolbar="" data-mode={props.mode}>
-        <div class="lib-toolbar__inner">
+      <Header class="lib-toolbar" data-app-library-toolbar="" data-mode={props.mode}>
+        <HeaderStart>
           {props.mode === 'detail'
             ? (
                 <div class="lib-pill">
@@ -207,7 +209,12 @@ export default defineComponent({
                 </div>
               )
             : (
-                <span class="lib-toolbar__title">影库</span>
+                <LocationCapsule>
+                  <div class="flex min-h-8 min-w-0 items-center gap-2 pr-1.5 pl-2 pointer-coarse:pr-0">
+                    <Icon name={I.MEDIA_LIBRARY} size="md" class="ui-text-muted shrink-0 max-[360px]:hidden" aria-hidden="true" />
+                    <h1 class="truncate text-sm font-medium">影库</h1>
+                  </div>
+                </LocationCapsule>
               )}
           {props.mode === 'onboarding' && onboardingPreview.value && (
             <span class="lib-onb-preview-note" data-app-lib-preview-note="" role="status">
@@ -215,42 +222,43 @@ export default defineComponent({
               <span>正在预览开启引导 · 不会改动影库状态</span>
             </span>
           )}
-          <div class="lib-toolbar__spacer" />
-          {props.mode === 'home' && enabled.value && (
-            <label class="lib-search">
-              <Icon name={I.SEARCH} size="sm" class="lib-search__icon" aria-hidden="true" />
-              <input
-                id="libSearchInput"
-                type="search"
-                value={libraryUi.query}
-                placeholder="搜索影片、演员、文件名"
-                autocomplete="off"
-                spellcheck={false}
-                aria-label="搜索影库"
-                onInput={(event: Event) => libraryUi.query = (event.target as HTMLInputElement).value}
-              />
-              {libraryUi.query && (
-                <button
-                  type="button"
-                  class="lib-search__clear"
-                  aria-label="清除搜索"
-                  onClick={() => libraryUi.query = ''}
-                >
-                  <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
-                </button>
-              )}
-            </label>
-          )}
-          {props.mode !== 'onboarding' && (
+        </HeaderStart>
+        {props.mode === 'home' && enabled.value && (
+          <label class="lib-search">
+            <Icon name={I.SEARCH} size="sm" class="lib-search__icon" aria-hidden="true" />
+            <input
+              id="libSearchInput"
+              type="search"
+              value={libraryUi.query}
+              placeholder="搜索影片、演员、文件名"
+              autocomplete="off"
+              spellcheck={false}
+              aria-label="搜索影库"
+              onInput={(event: Event) => libraryUi.query = (event.target as HTMLInputElement).value}
+            />
+            {libraryUi.query && (
+              <button
+                type="button"
+                class="lib-search__clear"
+                aria-label="清除搜索"
+                onClick={() => libraryUi.query = ''}
+              >
+                <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
+              </button>
+            )}
+          </label>
+        )}
+        {props.mode !== 'onboarding' && (
+          <HeaderEnd class="lib-toolbar__end">
             <div class="lib-toolbar__actions">
               {props.mode === 'home' && enabled.value && renderSort()}
               {renderImmersive()}
               {enabled.value && renderScan()}
               {libraryUi.immersive && renderGear()}
             </div>
-          )}
-        </div>
-      </header>
+          </HeaderEnd>
+        )}
+      </Header>
     )
   },
 })
