@@ -1,7 +1,7 @@
 import type { LibraryFilm } from './model'
 import { onClickOutside, useEventListener } from '@vueuse/core'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref, Transition, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { Main } from '@/components'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
@@ -25,11 +25,17 @@ import {
   sortLibraryFilms,
 } from './model'
 import { playLibraryFilm } from './playback'
-import { clearLibraryFilters, closeLibraryOnboardingPreview, libraryUi } from './state'
+import {
+  clearLibraryRouteFilters,
+  closeLibraryRouteViewAll,
+  openLibraryRouteViewAll,
+  readLibraryRouteState,
+  setLibraryRouteFilter,
+} from './routeState'
+import { closeLibraryOnboardingPreview, libraryUi } from './state'
 import { useLibraryDataStore } from './store'
 
 type FilterMenu = 'cat' | 'genre' | 'tag'
-type ViewAllRail = 'cw' | 'all' | 'top'
 
 export const LIBRARY_GRID_PAGE_SIZE = 48
 export const LIBRARY_RAIL_PREVIEW_LIMIT = 20
@@ -48,12 +54,28 @@ export default defineComponent({
   name: 'LibraryHome',
   setup() {
     const router = useRouter()
+    const route = useRoute()
     const mediaLibrary = useMediaLibraryStore()
     const data = useLibraryDataStore()
     const filterMenu = ref<FilterMenu | null>(null)
     const filtersRef = ref<HTMLElement | null>(null)
-    const viewAllRail = ref<ViewAllRail | null>(null)
     const resultLimit = ref(LIBRARY_GRID_PAGE_SIZE)
+    const routeState = computed(() => readLibraryRouteState(route))
+    const categories = computed(() => getCategoryOptions(data.films))
+    const genres = computed(() => getGenreOptions(data.films))
+    const tags = computed(() => getTagOptions(data.films, data.tagsById))
+    const query = computed(() => routeState.value.query)
+    const category = computed(() => routeState.value.category)
+    const genre = computed(() => {
+      const value = routeState.value.genre
+      return value !== 'all' && genres.value.some(option => option.value === value) ? value : 'all'
+    })
+    const tag = computed(() => {
+      const value = routeState.value.tag
+      return value !== 'all' && tags.value.some(option => option.value === value) ? value : 'all'
+    })
+    const sort = computed(() => routeState.value.sort)
+    const viewAllRail = computed(() => routeState.value.view)
 
     onMounted(() => {
       void data.ensureLoaded()
@@ -73,12 +95,12 @@ export default defineComponent({
     })
     const scanPercent = computed(() => matchingPercent(mediaLibrary.snapshot, mediaLibrary.percent))
     const filtersActive = computed(() => hasActiveLibraryFilter({
-      query: libraryUi.query,
-      category: libraryUi.category,
-      genre: libraryUi.genre,
-      tag: libraryUi.tag,
+      query: query.value,
+      category: category.value,
+      genre: genre.value,
+      tag: tag.value,
     }))
-    const sortedFilms = computed(() => sortLibraryFilms(data.films, libraryUi.sort))
+    const sortedFilms = computed(() => sortLibraryFilms(data.films, sort.value))
     const emptyPosters = computed(() => {
       const urls = sortedFilms.value
         .map(film => film.posterUrl || film.backdropUrl)
@@ -86,18 +108,18 @@ export default defineComponent({
       return [0, 1, 2].map(index => urls.length ? urls[index % urls.length] : undefined)
     })
     const visibleFilms = computed(() => filterLibraryFilms(data.films, {
-      query: libraryUi.query,
-      category: libraryUi.category,
-      genre: libraryUi.genre,
-      tag: libraryUi.tag,
-    }, libraryUi.sort, data.tagsById))
+      query: query.value,
+      category: category.value,
+      genre: genre.value,
+      tag: tag.value,
+    }, sort.value, data.tagsById))
     const heroList = computed(() => heroCandidates(data.films, 3))
     const activeHero = computed(() => heroList.value.find(film => film.mediaKey === libraryUi.heroId) ?? heroList.value[0])
     const showHero = computed(() => !scanning.value && !filtersActive.value && !viewAllRail.value && heroList.value.length > 0)
     const continueWatching = computed(() => continueWatchingFilms(data.films))
     const highRated = computed(() => highRatedFilms(data.films))
-    const showTopRail = computed(() => libraryUi.sort !== 'rating' && highRated.value.length > 0)
-    const allRailTitle = computed(() => libraryUi.sort === 'added' ? '最近加入' : '全部影片')
+    const showTopRail = computed(() => sort.value !== 'rating' && highRated.value.length > 0)
+    const allRailTitle = computed(() => sort.value === 'added' ? '最近加入' : '全部影片')
     const viewAllTitle = computed(() => {
       if (viewAllRail.value === 'cw')
         return '继续观看'
@@ -117,15 +139,12 @@ export default defineComponent({
     const activeGridFilms = computed(() => filtersActive.value ? visibleFilms.value : viewAllFilms.value)
     const windowedFilms = computed(() => activeGridFilms.value.slice(0, resultLimit.value))
     const hasMoreGrid = computed(() => activeGridFilms.value.length > windowedFilms.value.length)
-    const categories = computed(() => getCategoryOptions(data.films))
-    const genres = computed(() => getGenreOptions(data.films))
-    const tags = computed(() => getTagOptions(data.films, data.tagsById))
     const folderSummaries = computed(() => buildFolderSummaries(data.films, data.audits))
     const visibleFolders = computed(() => folderSummaries.value.slice(0, FOLDER_CARD_LIMIT))
 
-    const categoryLabel = computed(() => categories.value.find(option => option.value === libraryUi.category)?.label ?? '全部')
-    const genreLabel = computed(() => libraryUi.genre === 'all' ? '全部' : libraryUi.genre)
-    const tagLabel = computed(() => tags.value.find(option => option.value === libraryUi.tag)?.label ?? '全部')
+    const categoryLabel = computed(() => categories.value.find(option => option.value === category.value)?.label ?? '全部')
+    const genreLabel = computed(() => genre.value === 'all' ? '全部' : genre.value)
+    const tagLabel = computed(() => tags.value.find(option => option.value === tag.value)?.label ?? '全部')
 
     onClickOutside(filtersRef, () => {
       filterMenu.value = null
@@ -139,21 +158,15 @@ export default defineComponent({
       if (!value) {
         closeLibraryOnboardingPreview()
         filterMenu.value = null
-        viewAllRail.value = null
       }
     })
 
     watch(
-      () => [libraryUi.query, libraryUi.category, libraryUi.genre, libraryUi.tag, viewAllRail.value].join('\u0000'),
+      () => [routeState.value.query, routeState.value.category, routeState.value.genre, routeState.value.tag, routeState.value.sort, routeState.value.view].join('\u0000'),
       () => {
         resultLimit.value = LIBRARY_GRID_PAGE_SIZE
       },
     )
-
-    watch(filtersActive, (active) => {
-      if (active)
-        viewAllRail.value = null
-    })
 
     onBeforeUnmount(() => {
       closeLibraryOnboardingPreview()
@@ -192,13 +205,12 @@ export default defineComponent({
     function openViewAll(railId: string) {
       if (railId === 'cw' || railId === 'all' || railId === 'top') {
         filterMenu.value = null
-        resultLimit.value = LIBRARY_GRID_PAGE_SIZE
-        viewAllRail.value = railId
+        void openLibraryRouteViewAll(router, railId)
       }
     }
 
     function closeViewAll() {
-      viewAllRail.value = null
+      void closeLibraryRouteViewAll(router)
     }
 
     function loadMoreResults() {
@@ -211,13 +223,13 @@ export default defineComponent({
     }
 
     function pickFilter(menu: FilterMenu, value: string) {
-      if (menu === 'cat')
-        libraryUi.category = value
-      else if (menu === 'genre')
-        libraryUi.genre = value
-      else
-        libraryUi.tag = value
       filterMenu.value = null
+      const patch = menu === 'cat'
+        ? { category: value }
+        : menu === 'genre'
+          ? { genre: value }
+          : { tag: value }
+      void setLibraryRouteFilter(router, patch)
     }
 
     function renderFilterMenu(
@@ -271,15 +283,15 @@ export default defineComponent({
 
     function activeFilterChips() {
       const chips: Array<{ key: string, label: string, clear: () => void }> = []
-      const query = libraryUi.query.trim()
-      if (query)
-        chips.push({ key: 'query', label: `搜索：${query}`, clear: () => { libraryUi.query = '' } })
-      if (libraryUi.category !== 'all')
-        chips.push({ key: 'cat', label: `分类：${categoryLabel.value}`, clear: () => { libraryUi.category = 'all' } })
-      if (libraryUi.genre !== 'all')
-        chips.push({ key: 'genre', label: `类型：${genreLabel.value}`, clear: () => { libraryUi.genre = 'all' } })
-      if (libraryUi.tag !== 'all')
-        chips.push({ key: 'tag', label: `标签：${tagLabel.value}`, clear: () => { libraryUi.tag = 'all' } })
+      const trimmedQuery = query.value.trim()
+      if (trimmedQuery)
+        chips.push({ key: 'query', label: `搜索：${trimmedQuery}`, clear: () => { void setLibraryRouteFilter(router, { query: '' }) } })
+      if (category.value !== 'all')
+        chips.push({ key: 'cat', label: `分类：${categoryLabel.value}`, clear: () => { void setLibraryRouteFilter(router, { category: 'all' }) } })
+      if (genre.value !== 'all')
+        chips.push({ key: 'genre', label: `类型：${genreLabel.value}`, clear: () => { void setLibraryRouteFilter(router, { genre: 'all' }) } })
+      if (tag.value !== 'all')
+        chips.push({ key: 'tag', label: `标签：${tagLabel.value}`, clear: () => { void setLibraryRouteFilter(router, { tag: 'all' }) } })
       return chips
     }
 
@@ -323,10 +335,10 @@ export default defineComponent({
             </div>
           )}
           <div class="empty-actions">
-            <button type="button" class="lib-btn lib-btn--primary" data-action="clear-filters" onClick={clearLibraryFilters}>
+            <button type="button" class="lib-btn lib-btn--primary" data-action="clear-filters" onClick={() => void clearLibraryRouteFilters(router)}>
               清除筛选
             </button>
-            <button type="button" class="lib-btn lib-btn--soft" data-action="back-home" onClick={clearLibraryFilters}>
+            <button type="button" class="lib-btn lib-btn--soft" data-action="back-home" onClick={() => void clearLibraryRouteFilters(router)}>
               返回影库
             </button>
           </div>
@@ -338,12 +350,12 @@ export default defineComponent({
       return (
         <section class="lib-filters" aria-label="影库筛选" ref={filtersRef}>
           <div class="lib-flt-row">
-            {renderFilterMenu('cat', '分类', categoryLabel.value, libraryUi.category !== 'all', libraryUi.category, categories.value, '按分类筛选')}
-            {renderFilterMenu('genre', '类型', genreLabel.value, libraryUi.genre !== 'all', libraryUi.genre, genres.value, '按类型筛选')}
-            {renderFilterMenu('tag', '115 标签', tagLabel.value, libraryUi.tag !== 'all', libraryUi.tag, tags.value, '按 115 标签筛选')}
+            {renderFilterMenu('cat', '分类', categoryLabel.value, category.value !== 'all', category.value, categories.value, '按分类筛选')}
+            {renderFilterMenu('genre', '类型', genreLabel.value, genre.value !== 'all', genre.value, genres.value, '按类型筛选')}
+            {renderFilterMenu('tag', '115 标签', tagLabel.value, tag.value !== 'all', tag.value, tags.value, '按 115 标签筛选')}
             {filtersActive.value && (
               <span class="lib-flt-tail">
-                <button type="button" class="lib-flt-clear" data-action="clear-filters" onClick={clearLibraryFilters}>
+                <button type="button" class="lib-flt-clear" data-action="clear-filters" onClick={() => void clearLibraryRouteFilters(router)}>
                   清除筛选
                 </button>
               </span>
@@ -557,10 +569,10 @@ export default defineComponent({
             <div class="lib-result-head">
               <h2>筛选结果</h2>
               <span class="lib-result-cnt">{`${visibleFilms.value.length} 部`}</span>
-              {libraryUi.query.trim() && (
-                <span class="lib-result-sub">{`搜索「${libraryUi.query.trim()}」`}</span>
+              {query.value.trim() && (
+                <span class="lib-result-sub">{`搜索「${query.value.trim()}」`}</span>
               )}
-              <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" data-action="clear-filters" onClick={clearLibraryFilters}>
+              <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" data-action="clear-filters" onClick={() => void clearLibraryRouteFilters(router)}>
                 清除筛选
               </button>
             </div>

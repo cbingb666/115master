@@ -1,12 +1,13 @@
 import { Header, HeaderEnd, HeaderStart } from '@115master/ui'
 import { onClickOutside, useEventListener } from '@vueuse/core'
 import { computed, defineComponent, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import LocationCapsule from '@/components/LocationCapsule/LocationCapsule'
 import { usePreferencesDialog } from '@/components/Preferences/dialog'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import { LIBRARY_SORT_OPTIONS, librarySortLabel } from '../model'
+import { readLibraryRouteState, setLibraryRouteSearch, setLibraryRouteSort } from '../routeState'
 import { libraryUi, toggleLibraryImmersive } from '../state'
 
 export default defineComponent({
@@ -23,6 +24,7 @@ export default defineComponent({
   },
   setup(props) {
     const router = useRouter()
+    const route = useRoute()
     const mediaLibrary = useMediaLibraryStore()
     const openPreferences = usePreferencesDialog()
     const sortOpen = ref(false)
@@ -68,7 +70,8 @@ export default defineComponent({
       }
       return pendingCount.value > 0 ? `扫描与匹配 · ${pendingCount.value} 个视频待处理` : '扫描与匹配'
     })
-    const sortLabel = computed(() => librarySortLabel(libraryUi.sort))
+    const routeState = computed(() => readLibraryRouteState(route))
+    const sortLabel = computed(() => librarySortLabel(routeState.value.sort))
 
     function goHome() {
       void router.push({ name: 'library' }).catch(() => {})
@@ -110,13 +113,13 @@ export default defineComponent({
                 <button
                   type="button"
                   key={option.value}
-                  class={['lib-flt-opt', libraryUi.sort === option.value && 'is-on']}
+                  class={['lib-flt-opt', routeState.value.sort === option.value && 'is-on']}
                   role="option"
-                  aria-selected={libraryUi.sort === option.value}
+                  aria-selected={routeState.value.sort === option.value}
                   data-action="lib-sort"
                   data-val={option.value}
                   onClick={() => {
-                    libraryUi.sort = option.value
+                    void setLibraryRouteSort(router, option.value)
                     sortOpen.value = false
                   }}
                 >
@@ -229,19 +232,19 @@ export default defineComponent({
             <input
               id="libSearchInput"
               type="search"
-              value={libraryUi.query}
+              value={routeState.value.query}
               placeholder="搜索影片、演员、文件名"
               autocomplete="off"
               spellcheck={false}
               aria-label="搜索影库"
-              onInput={(event: Event) => libraryUi.query = (event.target as HTMLInputElement).value}
+              onInput={(event: Event) => void setLibraryRouteSearch(router, (event.target as HTMLInputElement).value)}
             />
-            {libraryUi.query && (
+            {routeState.value.query && (
               <button
                 type="button"
                 class="lib-search__clear"
                 aria-label="清除搜索"
-                onClick={() => libraryUi.query = ''}
+                onClick={() => void setLibraryRouteSearch(router, '')}
               >
                 <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
               </button>

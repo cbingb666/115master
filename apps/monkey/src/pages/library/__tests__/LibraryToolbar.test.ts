@@ -34,7 +34,10 @@ async function settle() {
   await new Promise(resolve => setTimeout(resolve, 0))
 }
 
-async function mountToolbar(props: { mode?: 'home' | 'detail' | 'onboarding', title?: string } = {}) {
+async function mountToolbar(
+  props: { mode?: 'home' | 'detail' | 'onboarding', title?: string } = {},
+  query: Record<string, string> = {},
+) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -42,7 +45,7 @@ async function mountToolbar(props: { mode?: 'home' | 'detail' | 'onboarding', ti
       { path: '/library/film/:mediaKey', name: 'library-film', component: { render: () => null } },
     ],
   })
-  await router.push('/library')
+  await router.push({ path: '/library', query })
   await router.isReady()
   const root = document.createElement('div')
   document.body.append(root)
@@ -65,12 +68,6 @@ describe('library toolbar', () => {
     vi.clearAllMocks()
     Object.assign(libraryUi, {
       immersive: false,
-      query: '',
-      category: 'all',
-      genre: 'all',
-      tag: 'all',
-      sort: 'added',
-      heroId: undefined,
       onboardingPreview: false,
     })
     mocks.mediaStore.snapshot = {
@@ -107,13 +104,60 @@ describe('library toolbar', () => {
     input.value = '星际'
     input.dispatchEvent(new Event('input', { bubbles: true }))
     await settle()
-    expect(libraryUi.query).toBe('星际')
+    expect(view.router.currentRoute.value.query.q).toBe('星际')
     const clear = view.root.querySelector<HTMLButtonElement>('.lib-search__clear')!
     expect(clear.getAttribute('aria-label')).toBe('清除搜索')
     clear.click()
     await settle()
-    expect(libraryUi.query).toBe('')
+    expect(view.router.currentRoute.value.query.q).toBeUndefined()
     expect(view.root.querySelector('.lib-search__clear')).toBeNull()
+    view.dispose()
+  })
+
+  it('restores search and sort from the route query and preserves unrelated keys', async () => {
+    const view = await mountToolbar({}, { q: '星际', sort: 'rating', panel: 'library', panelPage: '2', _modal: 'lib' })
+    const input = view.root.querySelector<HTMLInputElement>('#libSearchInput')!
+    expect(input.value).toBe('星际')
+    expect(view.root.querySelector('[data-action="lib-sort-menu"]')?.getAttribute('aria-label')).toBe('排序：评分最高')
+    const replace = vi.spyOn(view.router, 'replace')
+    const push = vi.spyOn(view.router, 'push')
+
+    input.value = '潮汐'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await settle()
+    expect(replace).toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
+    expect(view.router.currentRoute.value.query.q).toBe('潮汐')
+    expect(view.router.currentRoute.value.query.sort).toBe('rating')
+    expect(view.router.currentRoute.value.query.panel).toBe('library')
+    expect(view.router.currentRoute.value.query.panelPage).toBe('2')
+    expect(view.router.currentRoute.value.query._modal).toBe('lib')
+
+    view.root.querySelector<HTMLButtonElement>('.lib-search__clear')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.query.q).toBeUndefined()
+    expect(view.router.currentRoute.value.query.sort).toBe('rating')
+    expect(view.router.currentRoute.value.query.panel).toBe('library')
+
+    replace.mockClear()
+    push.mockClear()
+    view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort-menu"]')!.click()
+    await settle()
+    view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort"][data-val="title"]')!.click()
+    await settle()
+    expect(push).toHaveBeenCalledTimes(1)
+    expect(replace).not.toHaveBeenCalled()
+    expect(view.router.currentRoute.value.query.sort).toBe('title')
+    expect(view.router.currentRoute.value.query.panel).toBe('library')
+    expect(view.router.currentRoute.value.query.panelPage).toBe('2')
+    expect(view.router.currentRoute.value.query._modal).toBe('lib')
+
+    view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort-menu"]')!.click()
+    await settle()
+    view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort"][data-val="added"]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.query.sort).toBeUndefined()
+    expect(view.router.currentRoute.value.query.panel).toBe('library')
     view.dispose()
   })
 
@@ -135,7 +179,7 @@ describe('library toolbar', () => {
 
     pop.querySelector<HTMLButtonElement>('[data-val="year"]')!.click()
     await settle()
-    expect(libraryUi.sort).toBe('year')
+    expect(view.router.currentRoute.value.query.sort).toBe('year')
     expect(view.root.querySelector('[role="listbox"]')).toBeNull()
     expect(sortButton.getAttribute('aria-label')).toBe('排序：年份最新')
 

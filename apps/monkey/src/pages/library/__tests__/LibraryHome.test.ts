@@ -168,7 +168,7 @@ async function settle() {
   await new Promise(resolve => setTimeout(resolve, 0))
 }
 
-async function mountHome() {
+async function mountHome(query: Record<string, string | string[]> = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -179,7 +179,7 @@ async function mountHome() {
       { path: '/drive/:cid', component: { render: () => null } },
     ],
   })
-  await router.push('/library')
+  await router.push({ path: '/library', query })
   await router.isReady()
   const root = document.createElement('div')
   document.body.append(root)
@@ -237,11 +237,6 @@ function resetState() {
   mocks.data.loading = false
   Object.assign(libraryUi, {
     immersive: false,
-    query: '',
-    category: 'all',
-    genre: 'all',
-    tag: 'all',
-    sort: 'added',
     heroId: undefined,
     onboardingPreview: false,
   })
@@ -317,11 +312,7 @@ describe('library home', () => {
   })
 
   it('shows the glass filter empty state with individually removable chips and restores the library', async () => {
-    libraryUi.query = '不存在'
-    libraryUi.category = 'tv'
-    libraryUi.genre = '悬疑'
-    libraryUi.tag = '2'
-    const view = await mountHome()
+    const view = await mountHome({ q: '不存在', cat: 'tv', genre: '悬疑', tag: '2' })
     const empty = view.root.querySelector<HTMLElement>('.lib-empty-state')!
     expect(empty).toBeTruthy()
     expect(empty.querySelector('.empty-eyebrow')?.textContent).toBe('筛选结果')
@@ -334,33 +325,32 @@ describe('library home', () => {
 
     empty.querySelector<HTMLElement>('[data-chip="query"]')!.click()
     await settle()
-    expect(libraryUi.query).toBe('')
-    expect(libraryUi.category).toBe('tv')
+    expect(view.router.currentRoute.value.query.q).toBeUndefined()
+    expect(view.router.currentRoute.value.query.cat).toBe('tv')
     expect(view.root.querySelector('.lib-empty-state')).toBeTruthy()
     view.root.querySelector<HTMLElement>('[data-chip="cat"]')!.click()
     await settle()
-    expect(libraryUi.category).toBe('all')
-    expect(libraryUi.genre).toBe('悬疑')
+    expect(view.router.currentRoute.value.query.cat).toBeUndefined()
+    expect(view.router.currentRoute.value.query.genre).toBe('悬疑')
     view.root.querySelector<HTMLElement>('[data-chip="tag"]')!.click()
     await settle()
-    expect(libraryUi.tag).toBe('all')
-    expect(libraryUi.genre).toBe('悬疑')
+    expect(view.router.currentRoute.value.query.tag).toBeUndefined()
+    expect(view.router.currentRoute.value.query.genre).toBe('悬疑')
     expect(view.root.querySelector('.lib-empty-state')).toBeTruthy()
     view.root.querySelector<HTMLElement>('[data-chip="genre"]')!.click()
     await settle()
-    expect(libraryUi.genre).toBe('all')
+    expect(view.router.currentRoute.value.query.genre).toBeUndefined()
     expect(view.root.querySelector('.lib-empty-state')).toBeNull()
     expect(view.root.querySelector('#rail-all .lib-pcard')).toBeTruthy()
     view.dispose()
   })
 
   it('returns home from the empty state via its secondary action', async () => {
-    libraryUi.category = 'tv'
-    const view = await mountHome()
+    const view = await mountHome({ cat: 'tv' })
     expect(view.root.querySelector('.lib-empty-state')).toBeTruthy()
     view.root.querySelector<HTMLButtonElement>('.lib-empty-state [data-action="back-home"]')!.click()
     await settle()
-    expect(libraryUi.category).toBe('all')
+    expect(view.router.currentRoute.value.query.cat).toBeUndefined()
     expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
     view.dispose()
   })
@@ -504,7 +494,7 @@ describe('library home', () => {
     expect(pop.querySelector('[data-val="all"]')?.classList.contains('is-on')).toBe(true)
     pop.querySelector<HTMLButtonElement>('[data-val="tv"]')!.click()
     await settle()
-    expect(libraryUi.category).toBe('tv')
+    expect(view.router.currentRoute.value.query.cat).toBe('tv')
     expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
     const empty = view.root.querySelector<HTMLElement>('.lib-results .lib-empty-state')!
     expect(empty.textContent).toContain('没有符合条件的影片')
@@ -513,7 +503,7 @@ describe('library home', () => {
 
     view.root.querySelector<HTMLButtonElement>('.lib-flt-clear')!.click()
     await settle()
-    expect(libraryUi.category).toBe('all')
+    expect(view.router.currentRoute.value.query.cat).toBeUndefined()
     expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
 
     view.root.querySelector<HTMLButtonElement>('[data-action="lib-filter-menu"][data-menu="genre"]')!.click()
@@ -524,7 +514,7 @@ describe('library home', () => {
     expect(genrePop.querySelector('[data-val="悬疑"]')?.textContent).toContain('0')
     genrePop.querySelector<HTMLButtonElement>('[data-val="剧情"]')!.click()
     await settle()
-    expect(libraryUi.genre).toBe('剧情')
+    expect(view.router.currentRoute.value.query.genre).toBe('剧情')
     expect(view.root.querySelectorAll('.lib-pcard')).toHaveLength(1)
     expect(view.root.querySelector('.lib-result-head')?.textContent).toContain('1 部')
 
@@ -536,7 +526,7 @@ describe('library home', () => {
     expect(tagPop.querySelector('[data-val="2"]')?.textContent).toContain('剧情精选')
     tagPop.querySelector<HTMLButtonElement>('[data-val="1"]')!.click()
     await settle()
-    expect(libraryUi.tag).toBe('1')
+    expect(view.router.currentRoute.value.query.tag).toBe('1')
     expect(view.root.querySelector('section.lib-filters .lib-flt-btn.is-set')).toBeTruthy()
     view.dispose()
   })
@@ -561,12 +551,14 @@ describe('library home', () => {
     const input = view.root.querySelector<HTMLInputElement>('#libSearchInput')!
     setInput(input, '潮汐')
     await settle()
+    expect(view.router.currentRoute.value.query.q).toBe('潮汐')
     expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
     expect(view.root.querySelector('.lib-results')?.textContent).toContain('搜索「潮汐」')
     expect(view.root.querySelectorAll('.lib-pcard')).toHaveLength(1)
     expect(view.root.querySelector('.lib-pcard__title')?.textContent).toBe('潮汐来信')
     view.root.querySelector<HTMLButtonElement>('.lib-search__clear')!.click()
     await settle()
+    expect(view.router.currentRoute.value.query.q).toBeUndefined()
     expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
     view.dispose()
   })
@@ -591,8 +583,7 @@ describe('library home', () => {
   it('windows filtered poster grids in pages and keeps rendered cards mounted when loading more', async () => {
     const films = makeManyFilms(LIBRARY_GRID_PAGE_SIZE + 7)
     mocks.data.films = films
-    libraryUi.query = '影片'
-    const view = await mountHome()
+    const view = await mountHome({ q: '影片' })
     const initialCards = view.root.querySelectorAll<HTMLElement>('.lib-poster-grid .lib-pcard')
     expect(initialCards).toHaveLength(LIBRARY_GRID_PAGE_SIZE)
     const firstCard = initialCards[0]
@@ -616,6 +607,7 @@ describe('library home', () => {
     expect(viewAll.textContent).toContain('查看全部')
     viewAll.click()
     await settle()
+    expect(view.router.currentRoute.value.query.view).toBe('all')
     const section = view.root.querySelector<HTMLElement>('[data-app-lib-view-all="all"]')!
     expect(section).toBeTruthy()
     expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
@@ -623,6 +615,7 @@ describe('library home', () => {
     expect(section.querySelectorAll('.lib-poster-grid .lib-pcard')).toHaveLength(LIBRARY_RAIL_PREVIEW_LIMIT + 5)
     section.querySelector<HTMLButtonElement>('[data-action="back-home"]')!.click()
     await settle()
+    expect(view.router.currentRoute.value.query.view).toBeUndefined()
     expect(view.root.querySelector('[data-app-lib-view-all]')).toBeNull()
     expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
     expect(view.root.querySelectorAll('#rail-all .lib-pcard')).toHaveLength(LIBRARY_RAIL_PREVIEW_LIMIT)
@@ -650,6 +643,214 @@ describe('library home', () => {
     expect(mocks.data.ensureFolderNames).toHaveBeenCalledWith(expected)
     expect(mocks.data.ensureFolderLabels).toHaveBeenCalledWith(expected)
     expect(view.root.querySelectorAll('.lib-folder-card')).toHaveLength(6)
+    view.dispose()
+  })
+
+  it('restores filter, sort and view-all state from the route query with filters taking precedence', async () => {
+    const filtered = await mountHome({ q: '潮汐', cat: 'movie', genre: '剧情', tag: '2', sort: 'year', view: 'all' })
+    expect(filtered.root.querySelector('[data-app-lib-view-all]')).toBeNull()
+    expect(filtered.root.querySelector('.lib-results')?.textContent).toContain('搜索「潮汐」')
+    expect(filtered.root.querySelectorAll('.lib-results .lib-pcard')).toHaveLength(1)
+    expect(filtered.root.querySelector('.lib-pcard__title')?.textContent).toBe('潮汐来信')
+    expect(filtered.root.querySelector('[data-app-lib-hero]')).toBeNull()
+    expect(filtered.root.querySelector('section.lib-filters .lib-flt-btn.is-set')).toBeTruthy()
+    filtered.dispose()
+
+    mocks.data.films = [filmA, filmB]
+    const sorted = await mountHome({ sort: 'rating' })
+    expect(sorted.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
+    expect(sorted.root.querySelector('#rail-top')).toBeNull()
+    expect(sorted.root.querySelector('[data-rail-sec="all"] .lib-sec-head h2')?.textContent).toBe('全部影片')
+    sorted.dispose()
+
+    const viewAll = await mountHome({ view: 'cw' })
+    expect(viewAll.root.querySelector('[data-app-lib-view-all="cw"]')?.textContent).toContain('继续观看')
+    expect(viewAll.root.querySelector('[data-app-lib-hero]')).toBeNull()
+    viewAll.dispose()
+  })
+
+  it('writes filter, sort and view-all actions to the route query and preserves unrelated keys', async () => {
+    mocks.data.films = makeManyFilms(LIBRARY_RAIL_PREVIEW_LIMIT + 5, { labelIds: ['2'] })
+    const unrelated = {
+      panel: 'library',
+      panelTab: 'unmatched',
+      panelQ: 'dune',
+      panelPage: '2',
+      panelSize: '30',
+      _modal: 'lib',
+      fb_cid: '100',
+      locator: 'zone-a',
+    }
+    const view = await mountHome({ ...unrelated, cat: 'tv' })
+    function expectUnrelated() {
+      for (const [key, value] of Object.entries(unrelated))
+        expect(view.router.currentRoute.value.query[key]).toBe(value)
+    }
+    const replace = vi.spyOn(view.router, 'replace')
+    const push = vi.spyOn(view.router, 'push')
+    expect(view.router.currentRoute.value.query.cat).toBe('tv')
+    expectUnrelated()
+
+    const input = view.root.querySelector<HTMLInputElement>('#libSearchInput')!
+    setInput(input, '星际')
+    await settle()
+    expect(replace).toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
+    expect(view.router.currentRoute.value.query.q).toBe('星际')
+    expect(view.router.currentRoute.value.query.cat).toBe('tv')
+    expectUnrelated()
+
+    replace.mockClear()
+    push.mockClear()
+    view.root.querySelector<HTMLButtonElement>('.lib-results [data-action="clear-filters"]')!.click()
+    await settle()
+    expect(replace).toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
+    expect(view.router.currentRoute.value.query.q).toBeUndefined()
+    expect(view.router.currentRoute.value.query.cat).toBeUndefined()
+    expect(view.router.currentRoute.value.query.genre).toBeUndefined()
+    expect(view.router.currentRoute.value.query.tag).toBeUndefined()
+    expectUnrelated()
+
+    push.mockClear()
+    view.root.querySelector<HTMLButtonElement>('[data-action="lib-filter-menu"][data-menu="cat"]')!.click()
+    await settle()
+    view.root.querySelector<HTMLButtonElement>('[data-action="lib-cat"][data-val="tv"]')!.click()
+    await settle()
+    expect(push).toHaveBeenCalledTimes(1)
+    expect(view.router.currentRoute.value.query.cat).toBe('tv')
+    expectUnrelated()
+
+    view.root.querySelector<HTMLButtonElement>('[data-action="lib-filter-menu"][data-menu="genre"]')!.click()
+    await settle()
+    view.root.querySelector<HTMLButtonElement>('[data-action="lib-genre"][data-val="剧情"]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.query.genre).toBe('剧情')
+    expectUnrelated()
+
+    view.root.querySelector<HTMLButtonElement>('[data-action="lib-filter-menu"][data-menu="tag"]')!.click()
+    await settle()
+    view.root.querySelector<HTMLButtonElement>('[data-action="lib-tag"][data-val="2"]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.query.tag).toBe('2')
+    expectUnrelated()
+
+    view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort-menu"]')!.click()
+    await settle()
+    view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort"][data-val="title"]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.query.sort).toBe('title')
+    expectUnrelated()
+
+    view.root.querySelector<HTMLButtonElement>('.lib-results [data-action="clear-filters"]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.query.q).toBeUndefined()
+    expect(view.router.currentRoute.value.query.cat).toBeUndefined()
+    expect(view.router.currentRoute.value.query.genre).toBeUndefined()
+    expect(view.router.currentRoute.value.query.tag).toBeUndefined()
+    expect(view.router.currentRoute.value.query.sort).toBe('title')
+
+    push.mockClear()
+    view.root.querySelector<HTMLButtonElement>('[data-action="rail-view-all"][data-rail="all"]')!.click()
+    await settle()
+    expect(push).toHaveBeenCalled()
+    expect(view.router.currentRoute.value.query.view).toBe('all')
+    expect(view.router.currentRoute.value.query.sort).toBe('title')
+    expectUnrelated()
+
+    view.root.querySelector<HTMLButtonElement>('[data-app-lib-view-all] [data-action="back-home"]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.query.view).toBeUndefined()
+    expect(view.router.currentRoute.value.query.sort).toBe('title')
+    expectUnrelated()
+
+    view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort-menu"]')!.click()
+    await settle()
+    view.root.querySelector<HTMLButtonElement>('[data-action="lib-sort"][data-val="added"]')!.click()
+    await settle()
+    expect(view.router.currentRoute.value.query.sort).toBeUndefined()
+    expectUnrelated()
+    view.dispose()
+  })
+
+  it('clears only filter values and the view-all rail from the route query', async () => {
+    const view = await mountHome({
+      q: '潮汐',
+      cat: 'movie',
+      genre: '剧情',
+      tag: '2',
+      sort: 'year',
+      view: 'cw',
+      panel: 'library',
+      panelPage: '2',
+    })
+    expect(view.root.querySelector('[data-app-lib-view-all]')).toBeNull()
+    view.root.querySelector<HTMLButtonElement>('.lib-results [data-action="clear-filters"]')!.click()
+    await settle()
+    const query = view.router.currentRoute.value.query
+    expect(query.q).toBeUndefined()
+    expect(query.cat).toBeUndefined()
+    expect(query.genre).toBeUndefined()
+    expect(query.tag).toBeUndefined()
+    expect(query.view).toBeUndefined()
+    expect(query.sort).toBe('year')
+    expect(query.panel).toBe('library')
+    expect(query.panelPage).toBe('2')
+    expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
+    expect(view.root.querySelector('[data-rail-sec="all"] .lib-sec-head h2')?.textContent).toBe('全部影片')
+    view.dispose()
+  })
+
+  it('falls back to defaults for invalid or duplicate route query values', async () => {
+    const view = await mountHome({
+      cat: 'bogus',
+      sort: 'bogus',
+      view: 'bogus',
+      q: ['a', 'b'],
+      genre: 'bogus',
+      tag: 'bogus',
+    })
+    expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
+    expect(view.root.querySelector('.lib-results')).toBeNull()
+    expect(view.root.querySelector('[data-app-lib-view-all]')).toBeNull()
+    expect(view.root.querySelector<HTMLInputElement>('#libSearchInput')?.value).toBe('')
+    expect(view.root.querySelector('#rail-top')).toBeTruthy()
+    expect(view.root.querySelector('[data-rail-sec="all"] .lib-sec-head h2')?.textContent).toBe('最近加入')
+    view.dispose()
+  })
+
+  it('round-trips view-all and filter changes through browser history', async () => {
+    mocks.data.films = makeManyFilms(LIBRARY_RAIL_PREVIEW_LIMIT + 5)
+    const view = await mountHome({ sort: 'year' })
+    view.root.querySelector<HTMLButtonElement>('[data-action="rail-view-all"][data-rail="all"]')!.click()
+    await vi.waitFor(() => expect(view.router.currentRoute.value.query.view).toBe('all'))
+    await settle()
+    expect(view.root.querySelector('[data-app-lib-view-all="all"] .lib-result-head h2')?.textContent).toBe('全部影片')
+    view.root.querySelector<HTMLButtonElement>('[data-app-lib-view-all] [data-action="back-home"]')!.click()
+    await vi.waitFor(() => expect(view.router.currentRoute.value.query.view).toBeUndefined())
+    await settle()
+    expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
+    expect(view.root.querySelector('#rail-all .lib-pcard')).toBeTruthy()
+
+    view.router.back()
+    await vi.waitFor(() => expect(view.router.currentRoute.value.query.view).toBe('all'))
+    await settle()
+    expect(view.root.querySelector('[data-app-lib-view-all="all"]')).toBeTruthy()
+    view.router.back()
+    await vi.waitFor(() => expect(view.router.currentRoute.value.query.view).toBeUndefined())
+    await settle()
+    expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
+
+    view.root.querySelector<HTMLButtonElement>('[data-action="lib-filter-menu"][data-menu="cat"]')!.click()
+    await settle()
+    view.root.querySelector<HTMLButtonElement>('[data-action="lib-cat"][data-val="tv"]')!.click()
+    await vi.waitFor(() => expect(view.router.currentRoute.value.query.cat).toBe('tv'))
+    await settle()
+    expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
+    view.router.back()
+    await vi.waitFor(() => expect(view.router.currentRoute.value.query.cat).toBeUndefined())
+    await settle()
+    expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
     view.dispose()
   })
 

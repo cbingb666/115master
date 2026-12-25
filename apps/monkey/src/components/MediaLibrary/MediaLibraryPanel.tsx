@@ -9,6 +9,7 @@ import { useMediaLibraryStore } from '@/mediaLibrary'
 import MediaLibraryAuditView from './MediaLibraryAuditView'
 import MediaLibraryEmptyIllustration from './MediaLibraryEmptyIllustration'
 import MediaLibraryFolderPicker from './MediaLibraryFolderPicker'
+import { createMediaLibraryAuditQueryState, provideMediaLibraryAuditQueryState, useMediaLibraryPanelRoute } from './panelRoute'
 import './mediaLibrary.css'
 
 const SCOPE_OPTIONS = [
@@ -55,6 +56,9 @@ export const MediaLibraryPanel = defineComponent({
       return () => null
 
     const mediaLibrary = useMediaLibraryStore()
+    const auditQueryState = createMediaLibraryAuditQueryState()
+    provideMediaLibraryAuditQueryState(auditQueryState)
+    useMediaLibraryPanelRoute(mediaLibrary, auditQueryState)
     const toast = useToast()
     const openPreferences = usePreferencesDialog()
     const preferencesState = usePreferencesDialogState()

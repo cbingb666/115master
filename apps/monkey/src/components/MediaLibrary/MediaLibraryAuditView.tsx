@@ -1,4 +1,5 @@
 import type { AuditQueryResult, AuditRow, LibraryCounts } from '@115master/media-library'
+import type { MediaLibraryAuditTab } from './panelRoute'
 import { parseFileUid } from '@115master/file-index'
 import { getMovieSourceMeta, isMovieSourceId } from '@115master/movie-source'
 import { Button, Input, Loading, Pagination, SegmentedControl, useToast } from '@115master/ui'
@@ -7,10 +8,10 @@ import { useRouter } from 'vue-router'
 import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
+import { useMediaLibraryAuditQueryState } from './panelRoute'
 
 const AUDIT_REFRESH_THROTTLE_MS = 120
 const AUDIT_SEARCH_DEBOUNCE_MS = 250
-const AUDIT_PAGE_SIZE_DEFAULT = 200
 
 const AUDIT_TABS = [
   { value: 'all', label: '全部', counts: ['matched', 'unmatched', 'failed', 'pending'] },
@@ -20,7 +21,7 @@ const AUDIT_TABS = [
 ] as const
 
 type AuditTab = (typeof AUDIT_TABS)[number]
-type AuditFilterTab = AuditTab['value']
+type AuditFilterTab = MediaLibraryAuditTab
 
 const NUMERIC_ID_RE = /^\d+$/
 
@@ -158,11 +159,12 @@ export const MediaLibraryAuditView = defineComponent({
     const mediaLibrary = useMediaLibraryStore()
     const router = useRouter()
     const toast = useToast()
-    const activeTab = ref<AuditFilterTab>('all')
-    const searchInput = ref('')
-    const keyword = ref('')
-    const page = ref(1)
-    const pageSize = ref(AUDIT_PAGE_SIZE_DEFAULT)
+    const auditQueryState = useMediaLibraryAuditQueryState()
+    const activeTab = auditQueryState.tab
+    const searchInput = auditQueryState.searchInput
+    const keyword = auditQueryState.keyword
+    const page = auditQueryState.page
+    const pageSize = auditQueryState.pageSize
     const result = shallowRef<AuditQueryResult>({
       rows: [],
       total: 0,
@@ -325,6 +327,18 @@ export const MediaLibraryAuditView = defineComponent({
       applyKeyword('')
     }
 
+    let seenRouteTabRevision = auditQueryState.routeTabRevision.value
+
+    watch(activeTab, () => {
+      if (auditQueryState.routeTabRevision.value !== seenRouteTabRevision) {
+        seenRouteTabRevision = auditQueryState.routeTabRevision.value
+        return
+      }
+      page.value = 1
+      result.value = { ...result.value, rows: [], total: 0 }
+      void refresh()
+    })
+
     function handlePageChange(nextPage: number) {
       if (nextPage === page.value)
         return
@@ -343,11 +357,11 @@ export const MediaLibraryAuditView = defineComponent({
       void refresh()
     }
 
-    watch(activeTab, () => {
-      page.value = 1
+    watch(() => auditQueryState.routeRevision.value, () => {
+      clearSearchTimer()
       result.value = { ...result.value, rows: [], total: 0 }
       void refresh()
-    }, { immediate: true })
+    })
 
     watch(() => mediaLibrary.snapshot.uid, () => {
       clearSearchTimer()
@@ -361,6 +375,8 @@ export const MediaLibraryAuditView = defineComponent({
     watch(() => mediaLibrary.recordRevision, () => {
       scheduleRevisionRefresh()
     })
+
+    void refresh()
 
     onBeforeUnmount(() => {
       unmounted = true
@@ -395,7 +411,6 @@ export const MediaLibraryAuditView = defineComponent({
         return
       }
       locating.value = true
-      mediaLibrary.closePanel()
       try {
         if (action.kind === 'detail') {
           await router.push({ name: 'library-film', params: { mediaKey: action.mediaKey } })
