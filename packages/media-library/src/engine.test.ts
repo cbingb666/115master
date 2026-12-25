@@ -1,6 +1,6 @@
 import type { ChangeBatch, FileIndexReader, FileSourcePort, LeaderGuardPort, SourceEntryInput, SourceId } from '@115master/file-index'
 import type { MovieSourceResult, ScrapeInput, ScrapeOutcome, ScrapePolicy, ScraperEngine } from '@115master/movie-source'
-import type { FileCapabilitiesPort, LibraryClockPort, LibraryCounts, MediaLibraryStore } from './types.ts'
+import type { FileCapabilitiesPort, LibraryClockPort, LibraryCounts, MediaBinding, MediaLibraryStore } from './types.ts'
 import { createFileIndexEngine, createFileUid, createMemoryFileIndexStore, createSourceId } from '@115master/file-index'
 import { createDefaultCategorySourceOrders, createScraperEngine, decodeNfoDocument, DEFAULT_KEY_FREE_MOVIE_SOURCES, parseNfo } from '@115master/movie-source'
 import { JSDOM } from 'jsdom'
@@ -662,6 +662,79 @@ describe('@115master/media-library v2 engine & scheduler', () => {
     expect(gc2.purgedRecords).toBe(1)
     expect(await libStore.getRecord(key)).toBeUndefined()
 
+    library.dispose()
+  })
+
+  it('aggregates folder summaries across all bindings beyond audit pagination limits', async () => {
+    const srcId = createSourceId('local', 'folder-summary')
+    const otherSrcId = createSourceId('local', 'folder-summary-other')
+    const indexStore = createMemoryFileIndexStore()
+    const libStore = createMemoryMediaLibraryStore()
+    const clock = createVirtualClock(1_000_000)
+    const { source } = createMutableSource(srcId, [])
+    const indexEngine = createFileIndexEngine({ source, store: indexStore, now: clock.now })
+    const library = createMediaLibraryEngine({
+      indexReader: indexEngine.asReader(),
+      store: libStore,
+      scraper: createStubScraper(async () => ({ status: 'unmatched', elapsedMs: 1 })),
+      initialPolicy: makePolicy(),
+      clock,
+      backgroundTickDelayMs: 5,
+      autoSyncOnChanges: false,
+    })
+    const binding = (
+      sourceId: SourceId,
+      id: string,
+      parentNativeId: string,
+      status: 'matched' | 'pending' | 'failed',
+      mediaKey?: string,
+    ): MediaBinding => ({
+      fileUid: createFileUid(sourceId, id),
+      sourceId,
+      fileSnapshot: {
+        name: `${id}.mkv`,
+        parentNativeId,
+        path: `/${parentNativeId}/${id}.mkv`,
+        sizeBytes: 1_000,
+        modifiedAtMs: 1,
+      },
+      presence: 'present',
+      parsedIdentity: { category: 'unknown', qualityTags: [], confidence: 'low' },
+      qualityTags: [],
+      status,
+      ...(mediaKey ? { mediaKey: createMediaKey(mediaKey) } : {}),
+      policyVersion: 1,
+      retryCount: 0,
+      updatedAtMs: 1,
+    }) as unknown as MediaBinding
+    const bindings: MediaBinding[] = []
+    for (let i = 0; i < 505; i += 1) {
+      const matched = i < 503
+      bindings.push(binding(srcId, `big-${i}`, 'dir-big', matched ? 'matched' : 'pending', matched ? `tmdb:movie:${i % 4}` : undefined))
+    }
+    bindings.push(binding(srcId, 'small-matched', 'dir-small', 'matched', 'tmdb:movie:99'))
+    bindings.push(binding(srcId, 'small-pending', 'dir-small', 'failed'))
+    bindings.push(binding(otherSrcId, 'other-1', 'dir-other', 'matched', 'tmdb:movie:100'))
+    await libStore.upsertBindings(bindings)
+
+    const summaries = await library.listFolderSummaries({ sourceId: srcId })
+    expect(summaries).toEqual([
+      {
+        parentNativeId: 'dir-big',
+        videoCount: 505,
+        matchedCount: 503,
+        pendingCount: 2,
+        mediaKeys: ['tmdb:movie:0', 'tmdb:movie:1', 'tmdb:movie:2', 'tmdb:movie:3'].map(key => createMediaKey(key)),
+      },
+      {
+        parentNativeId: 'dir-small',
+        videoCount: 2,
+        matchedCount: 1,
+        pendingCount: 1,
+        mediaKeys: [createMediaKey('tmdb:movie:99')],
+      },
+    ])
+    expect((await library.listFolderSummaries()).map(item => item.parentNativeId)).toContain('dir-other')
     library.dispose()
   })
 

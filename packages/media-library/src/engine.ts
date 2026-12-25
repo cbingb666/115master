@@ -3,6 +3,7 @@ import type { ScrapableMediaCategory, ScrapePolicy, ScrapePriority } from '@115m
 import type {
   AuditQuery,
   AuditQueryResult,
+  FolderBindingSummary,
   ForegroundLookupResult,
   GcResult,
   LibraryCounts,
@@ -1345,6 +1346,50 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     return groups
   }
 
+  async function listFolderSummaries(
+    groupOptions?: { sourceId?: SourceId },
+  ): Promise<FolderBindingSummary[]> {
+    const bindings = groupOptions?.sourceId !== undefined
+      ? await store.listBindingsBySource(groupOptions.sourceId)
+      : await store.listAllBindings()
+    const folders = new Map<string, {
+      videoCount: number
+      matchedCount: number
+      pendingCount: number
+      mediaKeys: Set<MediaKey>
+    }>()
+    for (const binding of bindings) {
+      const parentNativeId = binding.fileSnapshot.parentNativeId || '0'
+      let folder = folders.get(parentNativeId)
+      if (!folder) {
+        folder = { videoCount: 0, matchedCount: 0, pendingCount: 0, mediaKeys: new Set() }
+        folders.set(parentNativeId, folder)
+      }
+      folder.videoCount += 1
+      if (binding.status === 'matched') {
+        folder.matchedCount += 1
+        if (binding.mediaKey)
+          folder.mediaKeys.add(binding.mediaKey)
+      }
+      else {
+        folder.pendingCount += 1
+      }
+    }
+    return [...folders.entries()]
+      .map(([parentNativeId, folder]) => ({
+        parentNativeId,
+        videoCount: folder.videoCount,
+        matchedCount: folder.matchedCount,
+        pendingCount: folder.pendingCount,
+        mediaKeys: [...folder.mediaKeys].sort(),
+      }))
+      .sort((a, b) => (
+        b.videoCount - a.videoCount
+        || b.matchedCount - a.matchedCount
+        || a.parentNativeId.localeCompare(b.parentNativeId)
+      ))
+  }
+
   function dispose() {
     if (disposed)
       return
@@ -1394,6 +1439,7 @@ export function createMediaLibraryEngine(options: MediaLibraryEngineOptions): Me
     getRecentMatched,
     getMediaVersions,
     listVersionGroups,
+    listFolderSummaries,
     dispose,
   }
 }

@@ -3,6 +3,7 @@ import type { IdbFileIndexStore } from '@115master/file-index/idb'
 import type {
   AuditQuery,
   AuditQueryResult,
+  FolderBindingSummary,
   ForegroundLookupResult,
   MediaLibraryDisplayState,
   MediaLibraryEngine,
@@ -1111,6 +1112,12 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     })
   }
 
+  async function listFolderSummaries(): Promise<FolderBindingSummary[]> {
+    if (!runtime || !snapshot.value.enabled)
+      return []
+    return runtime.libraryEngine.listFolderSummaries({ sourceId: runtime.sourceId })
+  }
+
   async function getIndexedEntries(fileUids: readonly FileUid[]): Promise<IndexedEntry[]> {
     if (!runtime || !fileUids.length)
       return []
@@ -1240,6 +1247,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     clearLibraryData,
     notifyOfflineCompleted,
     listVersionGroups,
+    listFolderSummaries,
     getIndexedEntries,
     getFolderFileLabels,
     invalidateFolderLabels,
