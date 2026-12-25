@@ -429,6 +429,12 @@ html[data-app-immersive] [data-app-task-entry] {
   font-size: 13px;
 }
 
+@media (pointer: coarse) {
+  .lib-search input {
+    font-size: 16px;
+  }
+}
+
 .lib-search input::placeholder {
   color: color-mix(in oklab, var(--color-base-content) 42%, transparent);
 }
@@ -1075,7 +1081,9 @@ html[data-app-immersive] [data-app-task-entry] {
   top: calc(100% + 6px);
   left: 0;
   z-index: var(--ui-z-dropdown);
+  box-sizing: border-box;
   min-width: 236px;
+  max-width: min(320px, calc(100vw - 28px));
   max-height: 310px;
   padding: 5px;
   overflow-y: auto;
@@ -1096,6 +1104,7 @@ html[data-app-immersive] [data-app-task-entry] {
 .lib-flt-opt {
   display: flex;
   width: 100%;
+  max-width: 100%;
   height: 34px;
   align-items: center;
   gap: 8px;
@@ -1107,6 +1116,13 @@ html[data-app-immersive] [data-app-task-entry] {
   font-size: 12.5px;
   text-align: left;
   white-space: nowrap;
+}
+
+.lib-flt-opt__label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .lib-flt-opt:hover {
@@ -1130,6 +1146,7 @@ html[data-app-immersive] [data-app-task-entry] {
 }
 
 .lib-flt-opt__n {
+  flex: none;
   margin-left: auto;
   padding-left: 18px;
   color: color-mix(in oklab, var(--color-base-content) 42%, transparent);
@@ -1165,7 +1182,7 @@ html[data-app-immersive] [data-app-task-entry] {
   position: relative;
   z-index: var(--ui-z-cover);
   display: flex;
-  height: var(--hero-h);
+  min-height: var(--hero-h);
   align-items: flex-end;
   overflow: visible;
   margin: 0;
@@ -1176,7 +1193,7 @@ html[data-app-immersive] [data-app-task-entry] {
 }
 
 .app-library-immersive .lib-hero {
-  height: var(--hero-h-immersive);
+  min-height: var(--hero-h-immersive);
 }
 
 .lib-hero__bg {
@@ -1186,7 +1203,7 @@ html[data-app-immersive] [data-app-task-entry] {
   right: 0;
   bottom: auto;
   left: 0;
-  height: calc(var(--hero-h-current) + var(--poster-fall));
+  height: calc(100% + var(--poster-fall));
   background-color: var(--lib-hero-fallback);
   background-position: 50% 100%;
   background-repeat: no-repeat;
@@ -3156,9 +3173,24 @@ html[data-app-immersive] [data-app-task-entry] {
     scroll-padding-left: 14px;
   }
 
+  .lib-filters .lib-flt {
+    position: static;
+  }
+
+  .lib-filters .lib-flt-pop {
+    right: 0;
+    left: 0;
+    min-width: 0;
+    max-width: none;
+  }
+
   .lib-hero__body,
   .app-library-immersive .lib-hero__body {
-    padding: 0 18px 64px;
+    padding: 28px 18px 56px;
+  }
+
+  .lib-hero h1 {
+    font-size: clamp(28px, 8.5vw, 36px);
   }
 
   .lib-sec-head {
