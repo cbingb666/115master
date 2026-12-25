@@ -1,6 +1,7 @@
 import type { DraftScopeFolder } from './MediaLibraryFolderPicker'
 import type { LibraryScope } from '@/mediaLibrary'
-import { Button, SegmentedControl, useToast } from '@115master/ui'
+import { Button, Loading, SegmentedControl, useToast } from '@115master/ui'
+import { useMediaQuery } from '@vueuse/core'
 import { getActivePinia } from 'pinia'
 import { computed, defineComponent, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { usePreferencesDialog, usePreferencesDialogState } from '@/components/Preferences/dialog'
@@ -35,6 +36,16 @@ function formatEnableError(error: unknown): string {
   return '开启影库失败，请稍后重试'
 }
 
+function toScopeFolders(folders: readonly DraftScopeFolder[]) {
+  return folders.map(({ cid, name, path, ancestorIds, pathSegments }) => ({
+    cid,
+    name,
+    ...(path ? { path } : {}),
+    ...(ancestorIds ? { ancestorIds } : {}),
+    ...(pathSegments?.length ? { pathSegments } : {}),
+  }))
+}
+
 function formatUpdatedRelative(timestampMs: number | undefined): string {
   if (!timestampMs)
     return '刚刚更新'
@@ -58,12 +69,16 @@ export const MediaLibraryPanel = defineComponent({
     const mediaLibrary = useMediaLibraryStore()
     const auditQueryState = createMediaLibraryAuditQueryState()
     provideMediaLibraryAuditQueryState(auditQueryState)
-    useMediaLibraryPanelRoute(mediaLibrary, auditQueryState)
+    useMediaLibraryPanelRoute(mediaLibrary, auditQueryState, () => handleBack())
     const toast = useToast()
     const openPreferences = usePreferencesDialog()
     const preferencesState = usePreferencesDialogState()
     const panelRef = ref<HTMLElement | null>(null)
+    const titleRef = ref<HTMLElement | null>(null)
     const sourcesRowRef = ref<HTMLButtonElement | null>(null)
+    const isModal = useMediaQuery('(max-width: 1120px)')
+    let inertElements: HTMLElement[] = []
+    let outsidePointerDown = false
 
     const draftMode = ref<'all' | 'folders'>('all')
     const draftFolders = ref<DraftScopeFolder[]>([])
@@ -76,9 +91,52 @@ export const MediaLibraryPanel = defineComponent({
 
     function syncDraftFromSnapshot() {
       const scope = mediaLibrary.snapshot.scope
-      draftMode.value = scope.mode
-      draftFolders.value = scope.folders.map(item => ({ ...item }))
+      const mode = scope.mode
+      const folders = scope.folders.map(item => ({ ...item }))
+      draftMode.value = mode
+      draftFolders.value = folders.map(item => ({ ...item }))
+      previousDraftMode.value = mode
+      previousDraftFolders.value = folders.map(item => ({ ...item }))
     }
+
+    syncDraftFromSnapshot()
+
+    const enableBusy = computed(() => Boolean(mediaLibrary.enabling) || submitting.value)
+    const modalActive = computed(() => mediaLibrary.panelOpen && isModal.value)
+
+    function clearInertBackground() {
+      for (const element of inertElements)
+        element.removeAttribute('inert')
+      inertElements = []
+    }
+
+    function applyInertBackground() {
+      clearInertBackground()
+      const panel = panelRef.value
+      const parent = panel?.parentElement
+      if (!panel || !parent)
+        return
+      for (const child of Array.from(parent.children)) {
+        if (child === panel || child.getAttribute('data-ml-backdrop') !== null)
+          continue
+        if (!(child instanceof HTMLElement) || child.hasAttribute('inert'))
+          continue
+        child.setAttribute('inert', '')
+        inertElements.push(child)
+      }
+    }
+
+    watch(
+      [modalActive, () => mediaLibrary.panelOpen],
+      async (active) => {
+        await nextTick()
+        if (active)
+          applyInertBackground()
+        else
+          clearInertBackground()
+      },
+      { flush: 'post' },
+    )
 
     watch(
       () => mediaLibrary.panelOpen,
@@ -92,8 +150,9 @@ export const MediaLibraryPanel = defineComponent({
         }
         else if (wasOpen) {
           const target = mediaLibrary.returnFocusTarget
-            ?? document.getElementById('app-media-library-sider-btn')
-          target?.focus({ preventScroll: true })
+          mediaLibrary.returnFocusTarget = null
+          if (target?.isConnected)
+            target.focus({ preventScroll: true })
         }
       },
     )
@@ -101,7 +160,7 @@ export const MediaLibraryPanel = defineComponent({
     watch(
       [() => mediaLibrary.snapshot.enabled, () => mediaLibrary.snapshot.scope],
       () => {
-        if (!mediaLibrary.panelOpen || mediaLibrary.panelView === 'pick')
+        if (!mediaLibrary.panelOpen)
           return
         syncDraftFromSnapshot()
       },
@@ -134,21 +193,92 @@ export const MediaLibraryPanel = defineComponent({
       },
     )
 
+    function focusableInPanel(): HTMLElement[] {
+      const panel = panelRef.value
+      if (!panel)
+        return []
+      return Array.from(panel.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      )).filter(element => !element.hasAttribute('inert') && element.getAttribute('aria-hidden') !== 'true')
+    }
+
+    function trapModalFocus(event: KeyboardEvent) {
+      const panel = panelRef.value
+      if (!panel)
+        return
+      const focusables = focusableInPanel()
+      if (!focusables.length) {
+        event.preventDefault()
+        panel.focus({ preventScroll: true })
+        return
+      }
+      const first = focusables[0]!
+      const last = focusables[focusables.length - 1]!
+      const active = document.activeElement
+      const inside = active instanceof Node && panel.contains(active)
+      if (event.shiftKey) {
+        if (!inside || active === first) {
+          event.preventDefault()
+          last.focus({ preventScroll: true })
+        }
+      }
+      else if (!inside || active === last) {
+        event.preventDefault()
+        first.focus({ preventScroll: true })
+      }
+    }
+
     function handleKeydown(event: KeyboardEvent) {
       if (!mediaLibrary.panelOpen || preferencesState.visible.value)
         return
-      if (event.key !== 'Escape')
+      if (event.key === 'Tab' && isModal.value) {
+        trapModalFocus(event)
+        return
+      }
+      if (event.key !== 'Escape' || event.defaultPrevented)
         return
       event.preventDefault()
       handleBack()
     }
 
+    function handleDocumentPointerDown(event: PointerEvent) {
+      if (!mediaLibrary.panelOpen || isModal.value || preferencesState.visible.value) {
+        outsidePointerDown = false
+        return
+      }
+      const target = event.target
+      outsidePointerDown = !(target instanceof Node && panelRef.value?.contains(target))
+    }
+
+    function handleDocumentClick(event: MouseEvent) {
+      if (!mediaLibrary.panelOpen || isModal.value || preferencesState.visible.value) {
+        outsidePointerDown = false
+        return
+      }
+      if (!outsidePointerDown)
+        return
+      outsidePointerDown = false
+      const target = event.target
+      if (target instanceof Node && panelRef.value?.contains(target))
+        return
+      handleBack()
+    }
+
     if (typeof window !== 'undefined')
       window.addEventListener('keydown', handleKeydown)
+    if (typeof document !== 'undefined') {
+      document.addEventListener('pointerdown', handleDocumentPointerDown, true)
+      document.addEventListener('click', handleDocumentClick, true)
+    }
 
     onBeforeUnmount(() => {
+      clearInertBackground()
       if (typeof window !== 'undefined')
         window.removeEventListener('keydown', handleKeydown)
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('pointerdown', handleDocumentPointerDown, true)
+        document.removeEventListener('click', handleDocumentClick, true)
+      }
     })
 
     function handleBack() {
@@ -167,8 +297,22 @@ export const MediaLibraryPanel = defineComponent({
       mediaLibrary.closePanel()
     }
 
+    function dropUnavailableDraftFolders(): DraftScopeFolder[] {
+      const error = mediaLibrary.snapshot.error
+      if (error?.kind !== 'folder_unavailable' || !error.unavailableFolderIds?.length)
+        return []
+      const unavailable = new Set(error.unavailableFolderIds)
+      const removed = draftFolders.value.filter(item => unavailable.has(item.cid))
+      if (removed.length)
+        draftFolders.value = draftFolders.value.filter(item => !unavailable.has(item.cid))
+      return removed
+    }
+
     function openFolderPicker() {
       enableError.value = ''
+      const removed = dropUnavailableDraftFolders()
+      if (removed.length)
+        toast.info(`已移除不可用目录：${removed.map(item => item.name).join('、')}`)
       previousDraftMode.value = draftMode.value
       previousDraftFolders.value = draftFolders.value.map(item => ({ ...item }))
       draftMode.value = 'folders'
@@ -204,7 +348,7 @@ export const MediaLibraryPanel = defineComponent({
           ? { mode: 'all', folders: [] }
           : {
               mode: 'folders',
-              folders: draftFolders.value.map(({ cid, name, path }) => ({ cid, name, ...(path ? { path } : {}) })),
+              folders: toScopeFolders(draftFolders.value),
             }
         await mediaLibrary.enable(nextScope)
         mediaLibrary.setPanelView('home')
@@ -217,21 +361,27 @@ export const MediaLibraryPanel = defineComponent({
       }
     }
 
-    async function handleApplyScope() {
+    function handleApplyScope() {
       if (submitting.value)
         return
       if (draftMode.value === 'folders' && draftFolders.value.length === 0)
         return
       submitting.value = true
+      const nextScope: LibraryScope = draftMode.value === 'all'
+        ? { mode: 'all', folders: [] }
+        : {
+            mode: 'folders',
+            folders: toScopeFolders(draftFolders.value),
+          }
       try {
-        const nextScope: LibraryScope = draftMode.value === 'all'
-          ? { mode: 'all', folders: [] }
-          : {
-              mode: 'folders',
-              folders: draftFolders.value.map(({ cid, name, path }) => ({ cid, name, ...(path ? { path } : {}) })),
-            }
-        await mediaLibrary.updateScope(nextScope)
+        const pending = mediaLibrary.updateScope(nextScope)
         mediaLibrary.setPanelView('home')
+        void Promise.resolve(pending).catch(() => {
+          toast.error('更新扫描范围失败，请稍后重试')
+        })
+      }
+      catch {
+        toast.error('更新扫描范围失败，请稍后重试')
       }
       finally {
         submitting.value = false
@@ -308,6 +458,27 @@ export const MediaLibraryPanel = defineComponent({
       }
     })
 
+    watch(
+      () => mediaLibrary.panelView,
+      () => {
+        if (!mediaLibrary.panelOpen)
+          return
+        liveMessage.value = panelTitle.value
+        void nextTick(() => {
+          titleRef.value?.focus({ preventScroll: true })
+        })
+      },
+    )
+
+    function openPendingIssues() {
+      const counts = mediaLibrary.snapshot.counts
+      auditQueryState.tab.value = counts.failed > 0 ? 'failed' : 'unmatched'
+      auditQueryState.keyword.value = ''
+      auditQueryState.searchInput.value = ''
+      auditQueryState.page.value = 1
+      mediaLibrary.setPanelView('results')
+    }
+
     function renderScopeSelector() {
       const selectedSummary = draftFolders.value.length
         ? formatScopeSummary({ mode: 'folders', folders: draftFolders.value })
@@ -348,6 +519,23 @@ export const MediaLibraryPanel = defineComponent({
               <p class="ui-text-muted text-xs leading-relaxed">{pathHint}</p>
             </>
           )}
+        </div>
+      )
+    }
+
+    function renderEnablingState() {
+      return (
+        <div class="flex flex-col" data-ml-view="enabling" role="status" aria-live="polite">
+          <MediaLibraryEmptyIllustration />
+          <div class="mb-6 text-center">
+            <h1 class="text-[23px] font-bold tracking-[-0.5px]">正在开启影库</h1>
+            <p class="ui-text-muted mx-auto mt-2.5 max-w-[23em] text-sm leading-relaxed">
+              正在准备账号信息，完成后会自动开始扫描网盘视频。
+            </p>
+          </div>
+          <div class="flex items-center justify-center py-3">
+            <Loading size="sm" />
+          </div>
         </div>
       )
     }
@@ -638,7 +826,7 @@ export const MediaLibraryPanel = defineComponent({
                 type="button"
                 class="ml-issue-strip"
                 data-ml-issue-strip=""
-                onClick={() => mediaLibrary.setPanelView('results')}
+                onClick={openPendingIssues}
               >
                 <Icon name={I.MEDIA_LIBRARY_WARN} size="sm" aria-hidden="true" />
                 <span class="min-w-0 flex-1 text-left">
@@ -742,6 +930,7 @@ export const MediaLibraryPanel = defineComponent({
             variant="solid"
             class="mt-5 h-11 w-full rounded-xl font-semibold"
             disabled={disabled}
+            loading={submitting.value}
             data-ml-apply-scope-btn=""
             onClick={handleApplyScope}
           >
@@ -769,16 +958,19 @@ export const MediaLibraryPanel = defineComponent({
           <div
             class="ml-backdrop"
             aria-hidden="true"
-            onClick={() => mediaLibrary.closePanel()}
+            data-ml-backdrop=""
+            onClick={handleBack}
           />
           <section
             id="app-media-library-panel"
             ref={panelRef}
             class="ml-panel"
-            role="region"
+            role={isModal.value ? 'dialog' : 'region'}
+            aria-modal={isModal.value ? 'true' : undefined}
             aria-labelledby="app-media-library-panel-title"
             tabindex={-1}
             data-media-library-panel=""
+            data-ml-modal={isModal.value ? 'true' : undefined}
           >
             <header class="ml-head">
               {view !== 'home' && (
@@ -793,7 +985,12 @@ export const MediaLibraryPanel = defineComponent({
                   <Icon name={I.LEFT} size="md" aria-hidden="true" />
                 </Button>
               )}
-              <h2 id="app-media-library-panel-title" class="text-[17px] font-semibold">
+              <h2
+                id="app-media-library-panel-title"
+                ref={titleRef}
+                class="text-[17px] font-semibold outline-none"
+                tabindex={-1}
+              >
                 {panelTitle.value}
               </h2>
               <div class="ml-auto">
@@ -811,7 +1008,9 @@ export const MediaLibraryPanel = defineComponent({
             </header>
 
             <div class="ml-body">
-              {view === 'home' && (mediaLibrary.displayState === 'unopened' ? renderFirstOnboarding() : renderActiveHome())}
+              {view === 'home' && (mediaLibrary.displayState === 'unopened'
+                ? (enableBusy.value ? renderEnablingState() : renderFirstOnboarding())
+                : renderActiveHome())}
               {view === 'scope' && renderScopeView()}
               {view === 'pick' && (
                 <MediaLibraryFolderPicker

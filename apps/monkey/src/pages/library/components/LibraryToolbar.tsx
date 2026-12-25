@@ -77,8 +77,9 @@ export default defineComponent({
       void router.push({ name: 'library' }).catch(() => {})
     }
 
-    function openScanPanel() {
-      mediaLibrary.openPanel('home')
+    function openScanPanel(event?: MouseEvent) {
+      const trigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : undefined
+      mediaLibrary.openPanel('home', trigger)
     }
 
     function closeSort() {
@@ -157,7 +158,7 @@ export default defineComponent({
           data-action="open-panel"
           aria-label={scanLabel.value}
           title={scanTitle.value}
-          onClick={openScanPanel}
+          onClick={(event: MouseEvent) => openScanPanel(event)}
         >
           <Icon name={I.LIBRARY_SCAN} size="md" aria-hidden="true" />
           <span

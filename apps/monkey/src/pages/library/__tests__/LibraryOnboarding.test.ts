@@ -104,10 +104,10 @@ describe('library onboarding', () => {
     const enabling = createDeferred<void>()
     state.enable.mockImplementationOnce(() => enabling.promise)
     enableBtn.click()
-    expect(state.openPanel).toHaveBeenCalledWith('home')
+    expect(state.openPanel).toHaveBeenCalledWith('home', enableBtn)
     expect(state.enable).toHaveBeenCalledWith({
       mode: 'folders',
-      folders: [{ cid: '100', name: '视频与字幕', path: '视频与字幕' }],
+      folders: [{ cid: '100', name: '视频与字幕', path: '视频与字幕', ancestorIds: [], pathSegments: ['视频与字幕'] }],
     })
     await nextTick()
     expect(enableBtn.disabled).toBe(true)

@@ -208,7 +208,7 @@ describe('library toolbar', () => {
     expect(scan.getAttribute('title')).toBe('扫描与匹配 · 3 个视频待处理')
     expect(scan.querySelector('.lib-tb-dot')?.classList.contains('is-warn')).toBe(true)
     scan.click()
-    expect(mocks.mediaStore.openPanel).toHaveBeenCalledWith('home')
+    expect(mocks.mediaStore.openPanel).toHaveBeenCalledWith('home', scan)
     view.dispose()
   })
 

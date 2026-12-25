@@ -1157,6 +1157,10 @@ async function verifyRecordsAndRetry(page, capture) {
   await issue.waitFor()
   await issue.click()
   await panel.getByRole('heading', { name: '匹配记录', exact: true }).waitFor()
+  await panel.locator('[data-ml-audit-tabs] input[value="failed"]').waitFor()
+  assert.equal(await panel.locator('[data-ml-audit-tabs] input[value="failed"]').isChecked(), true, '待处理条应直接落到失败筛选')
+  await page.waitForFunction(() => document.querySelectorAll('[data-ml-audit-row]').length === 1, undefined, { timeout: 15_000 })
+  await panel.locator('[data-ml-audit-tabs] input[value="all"]').click()
   await panel.locator('[data-ml-audit-count="matched"]').waitFor()
   await page.waitForFunction(() => document.querySelectorAll('[data-ml-audit-row]').length === 11, undefined, { timeout: 15_000 })
   assert.equal((await panel.locator('[data-ml-audit-count="matched"]').textContent() ?? '').trim(), '9')
@@ -1226,6 +1230,61 @@ async function verifyRecordsAndRetry(page, capture) {
   await page.locator('[data-app-lib-hero]').waitFor()
   assert.equal(await activeNavText(page), '影库')
   process.stdout.write('v4 扫描面板待处理条、匹配记录搜索/重试与未匹配定位通过。\n')
+}
+
+async function verifyPanelOverlayAndOutsideClick(page, capture) {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const panel = page.locator('[data-media-library-panel]')
+  const scanButton = page.locator('[data-app-library-toolbar] [data-action="open-panel"]')
+  const measurePage = selector => page.evaluate((target) => {
+    const pageElement = document.querySelector(target)
+    const main = document.querySelector('main')
+    const rect = pageElement.getBoundingClientRect()
+    return {
+      paddingRight: main ? getComputedStyle(main).paddingRight : '',
+      left: Math.round(rect.left),
+      right: Math.round(rect.right),
+      width: Math.round(rect.width),
+    }
+  }, selector)
+
+  await page.locator('[data-app-library-home]').waitFor()
+  const homeBefore = await measurePage('[data-app-library-home]')
+  await scanButton.click()
+  await panel.waitFor()
+  await panel.locator('[data-ml-view="ready"], [data-ml-view="retrying"]').waitFor({ timeout: HOME_READY_TIMEOUT })
+  assert.equal(await panel.getAttribute('role'), 'region', '宽屏面板应为非模态区域')
+  const homeDuring = await measurePage('[data-app-library-home]')
+  assert.deepEqual(homeDuring, homeBefore, '宽屏打开扫描面板不应让影库首页让位')
+  await capture?.('library-wide-home-panel')
+  await page.evaluate(() => {
+    const target = document.querySelector('[data-app-lib-hero] .lib-hero__syn')
+    target.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    target.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  })
+  await panel.waitFor({ state: 'hidden' })
+
+  await page.locator('[data-action="hero-detail"]').click()
+  await page.waitForURL(/#\/library\/film\//)
+  await page.locator('[data-app-library-detail]').waitFor()
+  const detailBefore = await measurePage('[data-app-library-detail]')
+  await scanButton.click()
+  await panel.waitFor()
+  await panel.locator('[data-ml-view="ready"], [data-ml-view="retrying"]').waitFor({ timeout: HOME_READY_TIMEOUT })
+  const detailDuring = await measurePage('[data-app-library-detail]')
+  assert.deepEqual(detailDuring, detailBefore, '宽屏打开扫描面板不应让影库详情让位')
+  await capture?.('library-wide-detail-panel')
+  await page.evaluate(() => {
+    const target = document.querySelector('[data-app-library-detail] .lib-dt-info h1')
+    target.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    target.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  })
+  await panel.waitFor({ state: 'hidden' })
+
+  await page.locator('[data-action="back-home"]').click()
+  await page.waitForURL(/#\/library$/)
+  await page.locator('[data-app-library-home]').waitFor()
+  process.stdout.write('宽屏影库首页与详情不让位、点击面板外关闭通过。\n')
 }
 
 async function verifyPreferencesAndLifecycle(page, capture) {
@@ -1411,5 +1470,6 @@ export async function verifyLibrary(page, _context, origin, capture) {
   await verifyThemeFollowsGlobal(page, capture)
   await verifyDetailAndLocate(page, origin, capture)
   await verifyRecordsAndRetry(page, capture)
+  await verifyPanelOverlayAndOutsideClick(page, capture)
   await verifyPreferencesAndLifecycle(page, capture)
 }

@@ -296,6 +296,26 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
   })
 
+  it('coalesces repeated enable clicks into one pending task and exposes enabling state', async () => {
+    testCtx.permissionState.uid = undefined
+    const { useGallerySettings } = await import('@/gallery/preferences')
+    const { useMediaLibraryStore } = await import('../store')
+    const gallerySettings = useGallerySettings()
+    const store = useMediaLibraryStore()
+    const first = store.enable({ mode: 'all', folders: [] })
+    const second = store.enable({ mode: 'all', folders: [] })
+    expect(store.enabling).toBe(true)
+    await new Promise<void>(resolve => setTimeout(resolve, 0))
+    expect(testCtx.state.refreshAccount).toHaveBeenCalledTimes(1)
+    expect(store.snapshot.enabled).toBe(false)
+
+    gallerySettings.permission.uid = '1001'
+    await Promise.all([first, second])
+    expect(store.enabling).toBe(false)
+    expect(store.snapshot.enabled).toBe(true)
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+  })
+
   it('refreshes account info on click and starts scanning once a previously failed uid resolves', async () => {
     testCtx.permissionState.uid = undefined
     const { useGallerySettings } = await import('@/gallery/preferences')
@@ -1213,6 +1233,25 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
       releaseFiles()
       testCtx.state.filesGate = undefined
     }
+  })
+
+  it('updates the progress denominator after an incremental delta discovers new videos', async () => {
+    const { useMediaLibraryStore } = await import('../store')
+    const store = useMediaLibraryStore()
+    await store.whenReady()
+    await store.enable()
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+    expect(store.snapshot.progressTotal).toBe(2)
+
+    const nowSec = Math.floor(Date.now() / 1000)
+    testCtx.mockDriveFiles.set('1001', [
+      makeFileItem('200', '星际穿越.2014.4K.mkv', '100'),
+      makeFileItem('201', '沙丘2.2024.1080P.mkv', '100'),
+      makeFileItem('202', '新片.2025.mkv', '100', nowSec),
+    ])
+    await store.triggerIncrementalSync({ reason: 'manual' })
+    await vi.waitFor(() => expect(store.snapshot.counts.presentFiles).toBe(3))
+    expect(store.snapshot.progressTotal).toBe(3)
   })
 
   it('cancels and waits for in-flight foreground scrapes before clearing so late results cannot write back', async () => {

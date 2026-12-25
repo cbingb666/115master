@@ -129,13 +129,35 @@ function formatLeftMeta(row: AuditRow): string {
   return '排队等待中'
 }
 
-function formatRightStatus(row: AuditRow): { label: string, tone: string } {
+function formatRetryTime(timestampMs: number): string {
+  const date = new Date(timestampMs)
+  if (Number.isNaN(date.getTime()))
+    return ''
+  const now = new Date()
+  const hh = String(date.getHours()).padStart(2, '0')
+  const mm = String(date.getMinutes()).padStart(2, '0')
+  if (date.toDateString() === now.toDateString())
+    return `${hh}:${mm}`
+  return `${date.getMonth() + 1}月${date.getDate()}日 ${hh}:${mm}`
+}
+
+function formatRightStatus(row: AuditRow): { label: string, tone: string, title?: string } {
   if (row.status === 'matched')
     return { label: '已匹配', tone: 'ml-status-matched' }
   if (row.status === 'unmatched')
     return { label: '未匹配', tone: 'ui-text-muted' }
   if (row.status === 'failed') {
     const reason = row.failureReason?.trim()
+    if (row.pendingRetry)
+      return { label: '已排队重试', tone: 'ml-status-warn', ...(reason ? { title: `失败原因：${reason}` } : {}) }
+    if (row.retryNotBeforeMs !== undefined) {
+      const time = formatRetryTime(row.retryNotBeforeMs)
+      return {
+        label: time ? `等待自动重试 · 预计 ${time}` : '等待自动重试',
+        tone: 'ml-status-warn',
+        ...(reason ? { title: `失败原因：${reason}` } : {}),
+      }
+    }
     return { label: reason ? `失败 · ${reason}` : '失败', tone: 'ml-status-failed' }
   }
   return { label: '待处理', tone: 'ui-text-muted' }
@@ -171,6 +193,7 @@ export const MediaLibraryAuditView = defineComponent({
       counts: mediaLibrary.snapshot.counts,
     })
     const loading = ref(false)
+    const queryError = ref('')
     const retrying = ref(false)
     const locating = ref(false)
     const retryingRows = ref<string[]>([])
@@ -208,6 +231,7 @@ export const MediaLibraryAuditView = defineComponent({
         const currentPageSize = pageSize.value
         const uid = mediaLibrary.snapshot.uid
         loading.value = true
+        queryError.value = ''
         let next: AuditQueryResult | undefined
         try {
           next = await mediaLibrary.queryAudit({
@@ -218,8 +242,12 @@ export const MediaLibraryAuditView = defineComponent({
             limit: currentPageSize,
           })
         }
-        catch {
-          // 查询失败时不替换结果，等待下一次记录或筛选变化重试
+        catch (cause) {
+          if (!unmounted && seq === refreshSeq) {
+            queryError.value = cause instanceof Error && cause.message
+              ? cause.message
+              : '匹配记录加载失败，请重试'
+          }
         }
         finally {
           if (!unmounted && seq === refreshSeq)
@@ -317,6 +345,7 @@ export const MediaLibraryAuditView = defineComponent({
       }
       if (event.key === 'Escape' && searchInput.value) {
         event.preventDefault()
+        event.stopPropagation()
         clearSearch()
       }
     }
@@ -386,8 +415,11 @@ export const MediaLibraryAuditView = defineComponent({
       clearSearchTimer()
     })
 
+    const failedCount = computed(() =>
+      keyword.value ? result.value.total : result.value.counts.failed,
+    )
     const canRetryFailed = computed(() =>
-      activeTab.value === 'failed' && result.value.counts.failed > 0 && !retrying.value,
+      activeTab.value === 'failed' && !queryError.value && failedCount.value > 0 && !retrying.value,
     )
 
     async function handleRetryFailed() {
@@ -395,8 +427,26 @@ export const MediaLibraryAuditView = defineComponent({
         return
       retrying.value = true
       try {
-        await mediaLibrary.retryAllFailed()
+        let queued = 0
+        const search = keyword.value
+        if (search) {
+          const matched = await mediaLibrary.queryAudit({
+            status: 'failed',
+            presence: 'present',
+            keyword: search,
+            offset: 0,
+            limit: Math.max(1, result.value.total),
+          })
+          queued = await mediaLibrary.retryItems(matched.rows.map(row => row.fileUid))
+        }
+        else {
+          queued = await mediaLibrary.retryAllFailed()
+        }
+        toast.info(queued > 0 ? `已重新加入匹配队列 ${queued} 项` : '没有可重试的失败项')
         await refresh()
+      }
+      catch {
+        toast.error('重试失败，请稍后再试')
       }
       finally {
         retrying.value = false
@@ -437,8 +487,8 @@ export const MediaLibraryAuditView = defineComponent({
         return
       retryingRows.value = [...retryingRows.value, row.fileUid]
       try {
-        await mediaLibrary.retryItems([row.fileUid])
-        toast.info('已重新加入匹配队列')
+        const queued = await mediaLibrary.retryItems([row.fileUid])
+        toast.info(queued > 0 ? '已重新加入匹配队列' : '没有可重试的失败项')
         await refresh()
       }
       catch {
@@ -515,95 +565,115 @@ export const MediaLibraryAuditView = defineComponent({
                 <span class="ml-audit-tab__count" data-ml-audit-count={option.value}>
                   {countForTab(option, result.value.counts)}
                 </span>
+                {option.value === 'failed' && result.value.counts.retrying > 0 && (
+                  <span
+                    class="ml-audit-tab__retrying"
+                    data-ml-audit-retry-count=""
+                    title={`其中 ${result.value.counts.retrying} 项等待自动重试`}
+                  >
+                    {`· ${result.value.counts.retrying} 重试中`}
+                  </span>
+                )}
               </span>
             ),
           }}
         />
 
-        {activeTab.value === 'failed' && result.value.counts.failed > 0 && (
+        {activeTab.value === 'failed' && failedCount.value > 0 && (
           <div class="flex items-center justify-end pt-1">
             <Button
               size="xs"
               variant="soft"
               color="primary"
-              disabled={retrying.value}
+              disabled={retrying.value || !canRetryFailed.value}
+              loading={retrying.value}
               data-ml-retry-failed=""
               onClick={handleRetryFailed}
             >
-              重试失败项
+              {`重试失败项（${failedCount.value} 项）`}
             </Button>
           </div>
         )}
 
-        {loading.value && result.value.rows.length === 0
+        {queryError.value
           ? (
-              <div class="flex items-center justify-center py-10" role="status">
-                <Loading size="sm" />
+              <div class="flex flex-col items-center gap-2 py-10 text-center" role="alert" data-ml-audit-error="">
+                <p class="ui-text-muted text-sm break-words">{queryError.value}</p>
+                <Button size="xs" variant="soft" data-ml-audit-retry-query="" onClick={() => void refresh()}>
+                  重试
+                </Button>
               </div>
             )
-          : result.value.rows.length === 0
+          : loading.value && result.value.rows.length === 0
             ? (
-                <p class="ui-text-muted py-12 text-center text-sm break-words" data-ml-audit-empty="">
-                  {emptyTextForTab(activeTab.value, keyword.value)}
-                </p>
+                <div class="flex items-center justify-center py-10" role="status">
+                  <Loading size="sm" />
+                </div>
               )
-            : (
-                <div role="list" aria-label="匹配记录列表">
-                  {result.value.rows.map((row) => {
-                    const right = formatRightStatus(row)
-                    const action = resolveAuditRowAction(row)
-                    const rowId = resolveNativeFileId(row.fileUid) ?? row.fileUid
-                    const canRetry = row.status === 'failed' && row.presence !== 'missing'
-                    return (
-                      <div key={row.fileUid} role="listitem" class="ml-log-row-item">
-                        <div
-                          role="button"
-                          tabindex={0}
-                          class="ml-log-row"
-                          data-ml-audit-row={rowId}
-                          data-ml-audit-action={action.kind}
-                          data-ml-audit-locatable={action.kind === 'none' ? 'false' : 'true'}
-                          aria-disabled={action.kind === 'none' ? 'true' : undefined}
-                          title={action.kind === 'none'
-                            ? action.reason
-                            : action.kind === 'detail' ? '打开影片详情' : '定位文件'}
-                          onClick={(event: MouseEvent) => handleRowClick(action, event)}
-                          onKeydown={(event: KeyboardEvent) => handleRowKeydown(action, event)}
-                        >
-                          <div class="ui-text-muted text-[13px] select-text">{row.fileName}</div>
-                          <div class="flex items-center gap-1.5 text-sm">
-                            <Icon name={I.SUBDIRECTORY} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
-                            <b class="font-semibold">{formatRecognitionLine(row)}</b>
-                          </div>
-                          <div class="flex items-center justify-between gap-2 text-xs">
-                            <span class="ui-text-muted truncate">{formatLeftMeta(row)}</span>
-                            <span class={['shrink-0', right.tone]}>{right.label}</span>
-                          </div>
-                          {action.kind === 'none' && (
-                            <div class="ui-text-muted text-xs" data-ml-audit-locate-hint="">
-                              {action.reason}
+            : result.value.rows.length === 0
+              ? (
+                  <p class="ui-text-muted py-12 text-center text-sm break-words" data-ml-audit-empty="">
+                    {emptyTextForTab(activeTab.value, keyword.value)}
+                  </p>
+                )
+              : (
+                  <div role="list" aria-label="匹配记录列表">
+                    {result.value.rows.map((row) => {
+                      const right = formatRightStatus(row)
+                      const action = resolveAuditRowAction(row)
+                      const rowId = resolveNativeFileId(row.fileUid) ?? row.fileUid
+                      const isWaitingRetry = row.status === 'failed' && !row.pendingRetry && row.retryNotBeforeMs !== undefined
+                      const canRetry = row.status === 'failed' && row.presence !== 'missing' && !row.pendingRetry
+                      return (
+                        <div key={row.fileUid} role="listitem" class="ml-log-row-item">
+                          <div
+                            role="button"
+                            tabindex={0}
+                            class="ml-log-row"
+                            data-ml-audit-row={rowId}
+                            data-ml-audit-action={action.kind}
+                            data-ml-audit-locatable={action.kind === 'none' ? 'false' : 'true'}
+                            aria-disabled={action.kind === 'none' ? 'true' : undefined}
+                            title={action.kind === 'none'
+                              ? action.reason
+                              : action.kind === 'detail' ? '打开影片详情' : '定位文件'}
+                            onClick={(event: MouseEvent) => handleRowClick(action, event)}
+                            onKeydown={(event: KeyboardEvent) => handleRowKeydown(action, event)}
+                          >
+                            <div class="ui-text-muted text-[13px] select-text">{row.fileName}</div>
+                            <div class="flex items-center gap-1.5 text-sm">
+                              <Icon name={I.SUBDIRECTORY} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
+                              <b class="font-semibold">{formatRecognitionLine(row)}</b>
                             </div>
+                            <div class="flex items-center justify-between gap-2 text-xs">
+                              <span class="ui-text-muted truncate">{formatLeftMeta(row)}</span>
+                              <span class={['shrink-0', right.tone]} title={right.title}>{right.label}</span>
+                            </div>
+                            {action.kind === 'none' && (
+                              <div class="ui-text-muted text-xs" data-ml-audit-locate-hint="">
+                                {action.reason}
+                              </div>
+                            )}
+                          </div>
+                          {canRetry && (
+                            <Button
+                              size="xs"
+                              variant="soft"
+                              color="primary"
+                              class="shrink-0"
+                              data-ml-retry-row={rowId}
+                              disabled={retryingRows.value.includes(row.fileUid)}
+                              onClick={(event: MouseEvent) => void handleRetryRow(row, event)}
+                            >
+                              {isWaitingRetry ? '立即重试' : '重试'}
+                            </Button>
                           )}
                         </div>
-                        {canRetry && (
-                          <Button
-                            size="xs"
-                            variant="soft"
-                            color="primary"
-                            class="shrink-0"
-                            data-ml-retry-row={rowId}
-                            disabled={retryingRows.value.includes(row.fileUid)}
-                            onClick={(event: MouseEvent) => void handleRetryRow(row, event)}
-                          >
-                            重试
-                          </Button>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-        {result.value.total > 0 && (
+                      )
+                    })}
+                  </div>
+                )}
+        {!queryError.value && result.value.total > 0 && (
           <nav
             class="border-base-content/10 bg-base-200/95 ui-z-elevated sticky bottom-0 -mx-6 flex flex-wrap items-center justify-between gap-2 border-t px-6 py-2 backdrop-blur"
             aria-label="匹配记录分页"

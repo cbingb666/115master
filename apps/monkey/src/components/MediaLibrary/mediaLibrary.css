@@ -4,13 +4,6 @@
   --ml-panel-width: clamp(366px, 30vw, 438px);
 }
 
-@media (min-width: 1121px) {
-  .app-media-library-open .drive-page,
-  .app-media-library-open main {
-    padding-right: calc(var(--ml-panel-width) + 1rem);
-  }
-}
-
 .ml-backdrop {
   position: fixed;
   inset: 0;
@@ -40,13 +33,8 @@
   background-color: var(--color-base-200);
   color: var(--color-base-content);
   font-variant-numeric: tabular-nums;
+  box-shadow: 0 10px 36px rgb(0 0 0 / 28%);
   animation: ml-panel-slide 220ms ease-out;
-}
-
-@media (max-width: 1120px) {
-  .ml-panel {
-    box-shadow: 0 10px 36px rgb(0 0 0 / 28%);
-  }
 }
 
 @media (max-width: 639px), (max-width: 895px) and (orientation: portrait) {
@@ -304,6 +292,15 @@
   color: var(--color-primary);
 }
 
+.ml-audit-tab__retrying {
+  flex: none;
+  color: var(--ml-warn);
+  font-size: 0.625rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
 @media (max-width: 639px) {
   .ml-audit-tabs .ui-segmented__option {
     padding-inline: 0.25rem;
@@ -331,6 +328,10 @@
 
   .ml-audit-tab__count {
     font-size: 0.5625rem;
+  }
+
+  .ml-audit-tab__retrying {
+    display: none;
   }
 }
 

@@ -15,20 +15,31 @@ interface Crumb {
   name: string
 }
 
-function formatFolderPath(crumbs: readonly Crumb[], name: string): string {
+function formatFolderSegments(crumbs: readonly Crumb[], name: string): string[] {
   const parts = crumbs.filter(c => c.cid !== '0').map(c => c.name)
   parts.push(name)
-  return parts.join(' / ')
+  return parts
+}
+
+function pathSegmentsOf(folder: DraftScopeFolder): string[] | undefined {
+  if (folder.pathSegments?.length)
+    return folder.pathSegments
+  if (!folder.path)
+    return undefined
+  return folder.path.split(' / ')
 }
 
 function isDescendantOf(candidate: DraftScopeFolder, ancestor: DraftScopeFolder): boolean {
   if (candidate.cid === ancestor.cid)
     return false
-  if (candidate.ancestorIds?.includes(ancestor.cid))
-    return true
-  if (candidate.path && ancestor.path && candidate.path.startsWith(`${ancestor.path} / `))
-    return true
-  return false
+  // ancestorIds 存在时是唯一依据；不同分支下同名目录不能靠展示路径误判
+  if (candidate.ancestorIds !== undefined)
+    return candidate.ancestorIds.includes(ancestor.cid)
+  const candidateParts = pathSegmentsOf(candidate)
+  const ancestorParts = pathSegmentsOf(ancestor)
+  if (!candidateParts || !ancestorParts || ancestorParts.length >= candidateParts.length)
+    return false
+  return ancestorParts.every((part, index) => candidateParts[index] === part)
 }
 
 export const MediaLibraryFolderPicker = defineComponent({
@@ -111,7 +122,8 @@ export const MediaLibraryFolderPicker = defineComponent({
     }
 
     function toggleFolder(entry: DriveDirectoryEntry) {
-      const path = formatFolderPath(crumbs.value, entry.name)
+      const pathSegments = formatFolderSegments(crumbs.value, entry.name)
+      const path = pathSegments.join(' / ')
       if (isInheritedByAncestor(entry.cid, path))
         return
       if (selectedSet.value.has(entry.cid)) {
@@ -123,6 +135,7 @@ export const MediaLibraryFolderPicker = defineComponent({
         name: entry.name,
         path,
         ancestorIds: [...currentAncestorIds.value],
+        pathSegments,
       }
       const merged = props.draft.filter(existing => !isDescendantOf(existing, nextItem))
       props.onUpdateDraft([...merged, nextItem])
@@ -197,34 +210,40 @@ export const MediaLibraryFolderPicker = defineComponent({
                 : (
                     <div role="list" aria-label="目录列表">
                       {folders.value.map((entry) => {
-                        const path = formatFolderPath(crumbs.value, entry.name)
-                        const inherited = isInheritedByAncestor(entry.cid, path)
+                        const inherited = isInheritedByAncestor(entry.cid, formatFolderSegments(crumbs.value, entry.name).join(' / '))
                         const checked = inherited || selectedSet.value.has(entry.cid)
                         return (
                           <div
                             key={entry.cid}
                             role="listitem"
                             data-ml-folder-row={entry.cid}
-                            class="border-base-content/10 flex min-h-12 items-center gap-2.5 border-t py-1.5 first:border-t-0"
+                            class="border-base-content/10 flex min-h-12 items-center gap-1 border-t first:border-t-0"
                           >
-                            <input
-                              type="checkbox"
-                              class="checkbox checkbox-sm checkbox-primary shrink-0"
-                              checked={checked}
-                              disabled={inherited}
-                              aria-label={inherited ? `${entry.name}（已由上级目录包含）` : `选择 ${entry.name}`}
-                              data-ml-folder-checkbox={entry.cid}
-                              onChange={() => toggleFolder(entry)}
-                            />
+                            <label
+                              class="hover:text-primary flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-1.5 text-left text-sm"
+                              data-ml-folder-select={entry.cid}
+                            >
+                              <input
+                                type="checkbox"
+                                class="checkbox checkbox-sm checkbox-primary shrink-0"
+                                checked={checked}
+                                disabled={inherited}
+                                aria-label={inherited ? `${entry.name}（已由上级目录包含）` : `选择 ${entry.name}`}
+                                data-ml-folder-checkbox={entry.cid}
+                                onChange={() => toggleFolder(entry)}
+                              />
+                              <Icon name={I.FILE_FOLDER} size="md" class="ui-text-muted shrink-0" aria-hidden="true" />
+                              <span class="min-w-0 flex-1 truncate">{entry.name}</span>
+                            </label>
                             <button
                               type="button"
-                              class="hover:text-primary flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1 text-left text-sm"
+                              class="hover:text-primary flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg"
+                              aria-label={`进入 ${entry.name}`}
+                              title={`进入 ${entry.name}`}
                               data-ml-folder-enter={entry.cid}
                               onClick={() => drillInto(entry)}
                             >
-                              <Icon name={I.FILE_FOLDER} size="md" class="ui-text-muted shrink-0" aria-hidden="true" />
-                              <span class="min-w-0 flex-1 truncate">{entry.name}</span>
-                              <Icon name={I.RIGHT} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
+                              <Icon name={I.RIGHT} size="sm" class="ui-text-muted shrink-0" aria-hidden="true" />
                             </button>
                           </div>
                         )

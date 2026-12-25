@@ -575,8 +575,9 @@ describe('library home', () => {
     expect(banner.textContent).toContain('已处理 25 / 100 个视频')
     expect(banner.querySelector('.lib-banner__bar i')?.getAttribute('style')).toContain('width: 25%')
     expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
-    banner.querySelector<HTMLButtonElement>('.lib-banner__btn')!.click()
-    expect(mocks.media.openPanel).toHaveBeenCalledWith('home')
+    const bannerBtn = banner.querySelector<HTMLButtonElement>('.lib-banner__btn')!
+    bannerBtn.click()
+    expect(mocks.media.openPanel).toHaveBeenCalledWith('home', bannerBtn)
     view.dispose()
   })
 
