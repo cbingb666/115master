@@ -933,9 +933,9 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   }
 
   async function disable() {
-    if (!runtime)
-      return
-    const active = runtime
+    const active = await waitForAccountRuntime()
+    if (!active)
+      throw new Error('账号信息尚未就绪，请稍后重试')
     abortActiveSync(active)
     active.indexPhase = 'idle'
     active.hostError = undefined
@@ -949,9 +949,9 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   }
 
   async function updateScope(scope: LibraryScope) {
-    if (!runtime)
-      return
-    const active = runtime
+    const active = await waitForAccountRuntime()
+    if (!active)
+      throw new Error('账号信息尚未就绪，请稍后重试')
     active.scope = normalizeLibraryScope(scope)
     writeStoredScope(active.uid, active.scope)
     active.totalKnown = false
@@ -960,8 +960,11 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     active.scanTotalHintVideos = undefined
     publishSnapshot(active)
     active.coordinator.broadcast({ type: 'state-changed', totalKnown: false })
-    if (active.libraryEngine.getSnapshot().enabled)
+    if (active.libraryEngine.getSnapshot().enabled) {
       await runIndexSync(active, { mode: 'full', forcePrune: true })
+      if (runtime === active && active.hostError)
+        throw new Error(active.hostError.message || '更新扫描范围失败，请稍后重试')
+    }
   }
 
   async function pauseBackground() {
@@ -991,7 +994,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       await runIndexSync(active, { mode: 'delta' })
   }
 
-  async function triggerIncrementalSync(options?: { force?: boolean, reason?: 'open' | 'idle' | 'manual' }) {
+  async function triggerIncrementalSync(options?: { force?: boolean, reason?: 'open' | 'idle' | 'background' | 'manual' }) {
     if (!runtime || !snapshot.value.enabled)
       return
     if (options?.reason !== 'manual' && !browsing.autoMatchNewVideos.value)
@@ -1028,9 +1031,9 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   }
 
   async function clearLibraryData() {
-    if (!runtime)
-      return
-    const active = runtime
+    const active = await waitForAccountRuntime()
+    if (!active)
+      throw new Error('账号信息尚未就绪，请稍后重试')
     abortActiveSync(active)
     active.scope = { mode: 'all', folders: [] }
     writeStoredScope(active.uid, active.scope)

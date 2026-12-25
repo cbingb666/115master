@@ -34,9 +34,9 @@ export default defineComponent({
 
     watch(tasks.activeCount, (value, previous) => {
       offlineActiveCount.value = value
-      // 活动离线任务数量减少时（代表有任务刚落盘），若影库已开启则轻量触发一次检查
+      // 活动离线任务数量减少时（代表有任务刚落盘），若影库已开启则按后台自动匹配开关轻量触发一次检查
       if (previous !== undefined && value < previous && mediaLibrary?.isEnabled)
-        void mediaLibrary.triggerIncrementalSync({ reason: 'manual' })
+        void mediaLibrary.triggerIncrementalSync({ reason: 'background' })
     }, { immediate: true })
     watch(tasks.read, (readState) => {
       if (readState.kind !== 'ready' || !mediaLibrary?.isEnabled)

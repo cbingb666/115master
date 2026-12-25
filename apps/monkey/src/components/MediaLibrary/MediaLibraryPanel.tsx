@@ -4,6 +4,7 @@ import { Button, SegmentedControl, useToast } from '@115master/ui'
 import { getActivePinia } from 'pinia'
 import { computed, defineComponent, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { usePreferencesDialog, usePreferencesDialogState } from '@/components/Preferences/dialog'
+import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import MediaLibraryAuditView from './MediaLibraryAuditView'
@@ -56,6 +57,7 @@ export const MediaLibraryPanel = defineComponent({
       return () => null
 
     const mediaLibrary = useMediaLibraryStore()
+    const browsing = useBrowsingPreferences()
     const auditQueryState = createMediaLibraryAuditQueryState()
     provideMediaLibraryAuditQueryState(auditQueryState)
     useMediaLibraryPanelRoute(mediaLibrary, auditQueryState)
@@ -232,6 +234,11 @@ export const MediaLibraryPanel = defineComponent({
             }
         await mediaLibrary.updateScope(nextScope)
         mediaLibrary.setPanelView('home')
+      }
+      catch (error) {
+        toast.error(error instanceof Error && /[\u4E00-\u9FFF]/.test(error.message)
+          ? error.message
+          : '更新扫描范围失败，请稍后重试')
       }
       finally {
         submitting.value = false
@@ -427,6 +434,7 @@ export const MediaLibraryPanel = defineComponent({
           : `已发现 ${formatCount(discoveredVideos)} 个视频`
         : '正在统计视频总数'
 
+      const autoMatchEnabled = browsing.autoMatchNewVideos.value
       const heroMeta = (() => {
         if (state === 'building') {
           if (isScanning) {
@@ -434,9 +442,11 @@ export const MediaLibraryPanel = defineComponent({
               icon: I.MEDIA_LIBRARY,
               iconClass: 'ml-state-icon',
               title: '正在扫描网盘视频目录',
-              description: discoveredVideos > 0
-                ? '扫描完成后会自动匹配海报与简介。'
-                : '正在统计视频总数，扫描完成后会自动匹配海报与简介。',
+              description: autoMatchEnabled
+                ? discoveredVideos > 0
+                  ? '扫描完成后会自动匹配海报与简介。'
+                  : '正在统计视频总数，扫描完成后会自动匹配海报与简介。'
+                : '自动匹配已关闭，扫描完成后可手动立即同步。',
             }
           }
           if (!snap.totalKnown) {
@@ -485,8 +495,12 @@ export const MediaLibraryPanel = defineComponent({
           iconClass: 'ml-state-icon ml-state-icon--ok',
           title: '影库已更新',
           description: isEmptyReady
-            ? '这个范围里还没有视频。添加后会自动匹配。'
-            : '新视频会自动匹配海报与简介。',
+            ? autoMatchEnabled
+              ? '这个范围里还没有视频。添加后会自动匹配。'
+              : '这个范围里还没有视频。添加后可手动立即同步。'
+            : autoMatchEnabled
+              ? '新视频会自动匹配海报与简介。'
+              : '自动匹配已关闭，可手动立即同步。',
         }
       })()
 

@@ -146,6 +146,7 @@ async function mountPreferences(props: { onOpenSources?: () => void } = {}) {
 }
 
 async function openPrefs(overrides: Partial<HostMediaLibrarySnapshot> = {}) {
+  delete state.snapshotRef!.error
   Object.assign(state.snapshotRef!, makeSnapshot(overrides))
   const root = await mountPreferences()
   return root
@@ -171,7 +172,9 @@ beforeEach(() => {
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: { render: () => null } },
+      { path: '/drive', name: 'drive', component: { render: () => null } },
       { path: '/library', name: 'library', component: { render: () => null } },
+      { path: '/library/film/:mediaKey', name: 'library-film', component: { render: () => null } },
     ],
   })
   HTMLDialogElement.prototype.showModal = function () {
@@ -250,10 +253,10 @@ describe('library preferences', () => {
     expect(libraryUi.onboardingPreview).toBe(true)
   })
 
-  it('disables replay onboarding when the library is off and falls back to switching to sources', async () => {
+  it('disables replay onboarding when the library is off and explains pending items need re-enabling', async () => {
     const root = await openPrefs({ enabled: false, scope: { mode: 'all', folders: [] } })
     expect(root.querySelector<HTMLButtonElement>('[data-action="replay-onboarding"]')!.disabled).toBe(true)
-    expect(root.querySelector('[data-pref-library-pending]')?.textContent).toContain('当前有 2 项待处理')
+    expect(root.querySelector('[data-pref-library-pending]')?.textContent).toBe('当前有 2 项待处理，重新开启影库后可处理。')
     root.querySelector<HTMLButtonElement>('[data-action="pref-goto-sources"]')!.click()
     expect(state.selectPreferenceSection).toHaveBeenCalledWith(['sources'])
   })
@@ -285,14 +288,16 @@ describe('library preferences', () => {
     })
     save.click()
     await nextTick()
-    expect(state.toast.success).toHaveBeenCalledWith('扫描范围已保存')
+    expect(state.toast.success).not.toHaveBeenCalledWith('扫描范围已保存')
     expect(state.updateScope).toHaveBeenCalledWith({
       mode: 'folders',
       folders: [{ cid: '100', name: '视频与字幕', path: '视频与字幕' }],
     })
-    expect(root.querySelector('[data-pref-library-scope-summary]')?.textContent).toBe('已选 1 个目录')
+    expect(root.querySelector('[data-pref-scope-title]')?.textContent).toBe('扫描范围')
+    expect(root.querySelector<HTMLButtonElement>('[data-action="pref-scope-save"]')!.disabled).toBe(true)
     updating.resolve()
-    await nextTick()
+    await vi.waitFor(() => expect(state.toast.success).toHaveBeenCalledWith('扫描范围已保存'))
+    await vi.waitFor(() => expect(root.querySelector('[data-pref-library-scope-summary]')?.textContent).toBe('已选 1 个目录'))
     expect(state.toast.error).not.toHaveBeenCalled()
 
     root.querySelector<HTMLButtonElement>('[data-action="pref-scope-open"]')!.click()
@@ -306,7 +311,8 @@ describe('library preferences', () => {
     expect(state.updateScope).toHaveBeenCalledTimes(1)
   })
 
-  it('confirms before disabling the library and keeps data when the confirmation is cancelled', async () => {
+  it('confirms before disabling the library, describes keeping the entry and leaves the library onboarding page', async () => {
+    await router.push('/library')
     const root = await openPrefs()
     root.querySelector<HTMLButtonElement>('[data-action="open-library-disable-modal"]')!.click()
     await vi.waitFor(() => expect(document.body.querySelector('[data-pref-confirm-body="disable"]')).toBeTruthy())
@@ -315,6 +321,7 @@ describe('library preferences', () => {
     expect(body).toContain('已匹配的影片与海报')
     expect(body).toContain('停止')
     expect(body).toContain('扫描范围')
+    expect(body).not.toContain('隐藏')
     document.body.querySelector<HTMLButtonElement>('[data-action="pref-modal-cancel"]')!.click()
     await nextTick()
     expect(state.disable).not.toHaveBeenCalled()
@@ -327,7 +334,7 @@ describe('library preferences', () => {
     await vi.waitFor(() => expect(state.toast.success).toHaveBeenCalledWith('影库已关闭，数据保留'))
     expect(state.closePreferencesDialog).toHaveBeenCalledTimes(1)
     expect(state.closePanel).toHaveBeenCalledTimes(1)
-    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('library'))
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('drive'))
   })
 
   it('confirms before clearing library data, explains what is kept and resets to the library page', async () => {
@@ -357,7 +364,7 @@ describe('library preferences', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('library'))
   })
 
-  it('reports failures when disabling or clearing fails', async () => {
+  it('reports failures when disabling or clearing fails and keeps the confirmation open for retry', async () => {
     const root = await openPrefs()
     state.disable.mockRejectedValueOnce(new Error('blocked'))
     root.querySelector<HTMLButtonElement>('[data-action="open-library-disable-modal"]')!.click()
@@ -365,13 +372,79 @@ describe('library preferences', () => {
     document.body.querySelector<HTMLButtonElement>('[data-action="pref-modal-confirm"]')!.click()
     await vi.waitFor(() => expect(state.toast.error).toHaveBeenCalledWith('关闭影库失败，请重试'))
     expect(state.closePreferencesDialog).not.toHaveBeenCalled()
+    expect(document.body.querySelector('[data-pref-confirm-body="disable"]')).toBeTruthy()
 
     document.body.querySelector<HTMLButtonElement>('[data-action="pref-modal-cancel"]')!.click()
     await nextTick()
+    root.querySelector<HTMLButtonElement>('[data-action="open-library-disable-modal"]')!.click()
+    await vi.waitFor(() => expect(document.body.querySelector('[data-pref-confirm-body="disable"]')).toBeTruthy())
+    state.disable.mockRejectedValueOnce(new Error('账号信息尚未就绪，请稍后重试'))
+    document.body.querySelector<HTMLButtonElement>('[data-action="pref-modal-confirm"]')!.click()
+    await vi.waitFor(() => expect(state.toast.error).toHaveBeenCalledWith('账号信息尚未就绪，请稍后重试'))
+    document.body.querySelector<HTMLButtonElement>('[data-action="pref-modal-cancel"]')!.click()
+    await nextTick()
+
     root.querySelector<HTMLButtonElement>('[data-action="open-library-clear-modal"]')!.click()
     await vi.waitFor(() => expect(document.body.querySelector('[data-pref-confirm-body="clear"]')).toBeTruthy())
     state.clearLibraryData.mockRejectedValueOnce(new Error('blocked'))
     document.body.querySelector<HTMLButtonElement>('[data-action="pref-modal-confirm"]')!.click()
     await vi.waitFor(() => expect(state.toast.error).toHaveBeenCalledWith('清空影库数据失败，请重试'))
+  })
+
+  it('keeps the scope draft and shows a retryable error when saving the range fails', async () => {
+    const root = await openPrefs({ scope: { mode: 'all', folders: [] } })
+    root.querySelector<HTMLButtonElement>('[data-action="pref-scope-open"]')!.click()
+    await nextTick()
+    root.querySelector<HTMLInputElement>('[data-pref-scope-mode] input[value="folders"]')!.click()
+    await nextTick()
+    await vi.waitFor(() => expect(root.querySelector('[data-ml-folder-checkbox="100"]')).toBeTruthy())
+    root.querySelector<HTMLInputElement>('[data-ml-folder-checkbox="100"]')!.click()
+    await nextTick()
+
+    state.updateScope.mockRejectedValueOnce(new Error('所选目录已不可用，请重新选择目录。'))
+    root.querySelector<HTMLButtonElement>('[data-action="pref-scope-save"]')!.click()
+    await vi.waitFor(() => expect(root.querySelector('[data-pref-scope-error]')?.textContent).toBe('所选目录已不可用，请重新选择目录。'))
+    expect(state.toast.error).toHaveBeenCalledWith('所选目录已不可用，请重新选择目录。')
+    expect(root.querySelector('[data-pref-scope-title]')?.textContent).toBe('扫描范围')
+    expect(root.querySelector('[data-pref-library-scope-summary]')).toBeNull()
+    expect(root.querySelector<HTMLInputElement>('[data-ml-folder-checkbox="100"]')!.checked).toBe(true)
+    expect(root.querySelector<HTMLButtonElement>('[data-action="pref-scope-save"]')?.textContent).toContain('重试保存')
+
+    state.updateScope.mockImplementationOnce((scope) => {
+      state.snapshotRef!.scope = scope
+      return Promise.resolve()
+    })
+    root.querySelector<HTMLButtonElement>('[data-action="pref-scope-save"]')!.click()
+    await vi.waitFor(() => expect(root.querySelector('[data-pref-library-scope-summary]')?.textContent).toBe('已选 1 个目录'))
+    expect(state.toast.success).toHaveBeenCalledWith('扫描范围已保存')
+  })
+
+  it('shows host sync errors in the overview with retry and scope adjustment actions', async () => {
+    const root = await openPrefs({
+      error: { kind: 'network', message: '暂时无法连接网盘，请稍后重试。' },
+    })
+    expect(root.querySelector('[data-pref-library-error]')?.textContent).toContain('暂时无法连接网盘，请稍后重试。')
+    const retry = root.querySelector<HTMLButtonElement>('[data-action="pref-library-error-retry"]')!
+    expect(retry.textContent).toContain('重试')
+    retry.click()
+    await vi.waitFor(() => expect(state.updateScope).toHaveBeenCalledWith({ mode: 'all', folders: [] }))
+    await vi.waitFor(() => expect(state.toast.success).toHaveBeenCalledWith('已重新开始扫描'))
+
+    state.snapshotRef!.error = { kind: 'folder_unavailable', message: '所选目录已不可用，请重新选择目录。' }
+    await nextTick()
+    const adjust = root.querySelector<HTMLButtonElement>('[data-action="pref-library-error-retry"]')!
+    expect(adjust.textContent).toContain('调整范围')
+    adjust.click()
+    await nextTick()
+    expect(root.querySelector('[data-pref-scope-title]')?.textContent).toBe('扫描范围')
+    expect(state.updateScope).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells the user an in-progress task continues when auto-match is turned off mid-run', async () => {
+    const root = await openPrefs({ syncing: true, indexPhase: 'syncing_incremental' })
+    root.querySelector<HTMLInputElement>('[data-pref-auto-match]')!.click()
+    await nextTick()
+    expect(state.autoMatch).toBe(false)
+    expect(state.toast.success).toHaveBeenCalledWith('已关闭自动匹配新视频，当前任务会继续')
   })
 })
