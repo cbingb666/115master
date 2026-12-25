@@ -514,6 +514,157 @@ async function verifyHomeContent(page, origin, capture) {
   process.stdout.write('沉浸模式切换、工具栏设置与侧栏恢复通过。\n')
 }
 
+async function setLibraryTheme(page, mode) {
+  const settings = await openSiderPreferences(page)
+  const nav = settings.getByRole('navigation', { name: '偏好设置分类' })
+  await nav.getByRole('button', { name: '浏览', exact: true }).click()
+  await settings.getByLabel('主题', { exact: true }).selectOption(mode)
+  const expected = mode === 'system'
+    ? await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    : mode
+  await page.waitForFunction(expectedTheme => (
+    document.documentElement.getAttribute('data-theme') === expectedTheme
+    && document.getElementById('my-app')?.getAttribute('data-theme') === expectedTheme
+  ), expected)
+  await settings.getByRole('button', { name: '关闭偏好设置', exact: true }).click()
+  await settings.waitFor({ state: 'hidden' })
+}
+
+async function collectLibraryThemeSnapshot(page) {
+  return await page.evaluate(() => {
+    const read = (selector) => {
+      const el = document.querySelector(selector)
+      if (!el)
+        return null
+      const style = getComputedStyle(el)
+      return {
+        color: style.color,
+        background: style.backgroundColor,
+        backgroundImage: style.backgroundImage,
+        borderColor: style.borderColor,
+        colorScheme: style.colorScheme,
+      }
+    }
+    const hero = document.querySelector('[data-app-lib-hero]')
+    return {
+      page: read('.lib-page'),
+      toolbar: read('[data-app-library-toolbar]'),
+      heroBg: read('.lib-hero__bg'),
+      heroShade: read('.lib-hero__shade'),
+      heroTitle: read('.lib-hero h1'),
+      heroGhost: read('.lib-hero .lib-btn--ghost'),
+      heroCta: read('.lib-hero .lib-btn--hero'),
+      heroHeight: hero ? Math.round(hero.getBoundingClientRect().height) : null,
+      posterArt: read('#rail-all .lib-pcard__art'),
+      posterRate: read('#rail-all .lib-pcard__rate'),
+      cwCard: read('#rail-cw .lib-cwcard'),
+      cwMeta: read('#rail-cw .lib-cwcard__meta'),
+      emptyState: read('.lib-empty-state'),
+      emptyIcon: read('.lib-empty-state .empty-art__icon'),
+      emptyChip: read('.lib-empty-state .empty-chip'),
+    }
+  })
+}
+
+async function openFilterEmptyState(page) {
+  await page.locator('[data-action="lib-filter-menu"][data-menu="cat"]').click()
+  await page.locator('.lib-filters [role="listbox"][aria-label="按分类筛选"] [data-val="tv"]').click()
+  const empty = page.locator('.lib-results .lib-empty-state')
+  await empty.waitFor()
+  return empty
+}
+
+async function clearFilterEmptyState(page) {
+  await page.locator('.lib-result-head [data-action="clear-filters"]').click()
+  await page.locator('[data-app-lib-hero]').waitFor()
+  await page.locator('.lib-empty-state').waitFor({ state: 'detached' })
+}
+
+async function verifyThemeFollowsGlobal(page, capture) {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const snapshots = {}
+  for (const mode of ['light', 'dark']) {
+    await setLibraryTheme(page, mode)
+    await page.waitForFunction(expected => getComputedStyle(document.querySelector('.lib-page')).colorScheme === expected, mode)
+    const home = await collectLibraryThemeSnapshot(page)
+    snapshots[mode] = { home }
+    assert.equal(home.page.colorScheme, mode, `${mode} 主题下普通影库应跟随全局 color-scheme`)
+    assert.equal(home.heroHeight, 380, `${mode} 主题 hero 高度应保持 380px`)
+    await capture?.(`theme-${mode}-home`)
+
+    await page.locator('[data-action="hero-pick"]').nth(1).click()
+    await page.getByRole('heading', { name: '环星纪', exact: true }).waitFor()
+    await page.waitForFunction(() => document.querySelectorAll('.lib-hero__bg').length === 1 && document.querySelectorAll('.lib-hero__ambient').length === 1)
+    await capture?.(`theme-${mode}-hero-switch`)
+    await page.locator('[data-action="hero-pick"]').first().click()
+    await page.getByRole('heading', { name: '星际远航', exact: true }).waitFor()
+    await page.waitForFunction(() => document.querySelectorAll('.lib-hero__bg').length === 1)
+
+    await openFilterEmptyState(page)
+    snapshots[mode].empty = await collectLibraryThemeSnapshot(page)
+    await capture?.(`theme-${mode}-filter-empty`)
+    await clearFilterEmptyState(page)
+
+    await page.locator('#rail-all .lib-pcard').first().click()
+    await page.waitForURL(/#\/library\/film\//)
+    await page.locator('[data-app-library-detail] .lib-dt-hero').waitFor()
+    await page.waitForFunction(() => {
+      const bg = document.querySelector('.lib-dt-hero__bg')
+      return bg && getComputedStyle(bg).backgroundImage.includes('/mock-assets/')
+    })
+    await capture?.(`theme-${mode}-detail`)
+    await page.goBack()
+    await page.waitForURL(/#\/library$/)
+    await page.locator('[data-app-lib-hero]').waitFor()
+    await page.waitForFunction(() => document.querySelectorAll('#rail-all .lib-pcard').length === 7)
+
+    await page.locator('[data-action="toggle-immersive"]').click()
+    await page.waitForFunction(() => Boolean(document.querySelector('.app-library-immersive')))
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.lib-page')).colorScheme === 'dark')
+    snapshots[mode].immersive = await collectLibraryThemeSnapshot(page)
+    assert.equal(snapshots[mode].immersive.page.background, 'rgb(11, 13, 20)', `${mode} 主题下沉浸模式应固定深色背景`)
+    assert.equal(snapshots[mode].immersive.heroHeight, 420, `${mode} 主题下沉浸 hero 高度应保持 420px`)
+    await capture?.(`theme-${mode}-immersive`)
+    await page.locator('[data-action="toggle-immersive"]').click()
+    await page.waitForFunction(() => !document.querySelector('.app-library-immersive'))
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.evaluate(() => {
+      const scroll = document.querySelector('.lib-page__scroll')
+      if (scroll)
+        scroll.scrollTop = 0
+    })
+    await capture?.(`theme-${mode}-narrow-home`)
+    await openFilterEmptyState(page)
+    await capture?.(`theme-${mode}-narrow-filter-empty`)
+    await clearFilterEmptyState(page)
+    await page.locator('[data-action="toggle-immersive"]').click()
+    await page.waitForFunction(() => Boolean(document.querySelector('.app-library-immersive')))
+    await capture?.(`theme-${mode}-narrow-immersive`)
+    await page.locator('[data-action="toggle-immersive"]').click()
+    await page.waitForFunction(() => !document.querySelector('.app-library-immersive'))
+    await page.setViewportSize({ width: 1440, height: 900 })
+  }
+
+  assert.notEqual(snapshots.light.home.page.background, snapshots.dark.home.page.background, '普通影库背景应随主题切换')
+  assert.notEqual(snapshots.light.home.page.background, 'rgb(11, 13, 20)', '浅色主题普通影库不应锁死深色背景')
+  assert.notEqual(snapshots.light.home.heroTitle.color, snapshots.dark.home.heroTitle.color, 'Hero 标题应随主题切换颜色')
+  assert.notEqual(snapshots.light.home.heroTitle.color, 'rgb(255, 255, 255)', '浅色主题 Hero 标题不应恒为白色')
+  assert.notEqual(snapshots.light.home.heroGhost.background, snapshots.dark.home.heroGhost.background, 'Hero 次按钮应随主题适配')
+  assert.notEqual(snapshots.light.home.posterRate.color, snapshots.dark.home.posterRate.color, '评分徽章文字应随主题适配')
+  assert.notEqual(snapshots.light.home.posterArt.backgroundImage, snapshots.dark.home.posterArt.backgroundImage, '竖版卡片占位底色应随主题适配')
+  assert.notEqual(snapshots.light.home.cwCard.background, snapshots.dark.home.cwCard.background, '继续观看轨道卡片应随主题适配')
+  assert.notEqual(snapshots.light.home.cwMeta.color, snapshots.dark.home.cwMeta.color, '继续观看轨道文字应随主题适配')
+  assert.notEqual(snapshots.light.empty.emptyState.backgroundImage, snapshots.dark.empty.emptyState.backgroundImage, '筛选空态面板应随主题适配')
+  assert.notEqual(snapshots.light.empty.emptyIcon.background, snapshots.dark.empty.emptyIcon.background, '筛选空态图标圆章应随主题适配')
+  assert.notEqual(snapshots.light.empty.emptyChip.color, snapshots.dark.empty.emptyChip.color, '筛选空态条件胶囊应随主题适配')
+  for (const key of ['page', 'heroTitle', 'posterRate'])
+    assert.deepEqual(snapshots.light.immersive[key], snapshots.dark.immersive[key], `沉浸模式 ${key} 在全局浅/深色下应保持深色一致`)
+
+  await setLibraryTheme(page, 'system')
+  process.stdout.write('影库普通模式跟随全局浅/深色、沉浸模式固定深色双主题验证通过。\n')
+}
+
 async function verifyDetailAndLocate(page, origin, capture) {
   await page.locator('#rail-all .lib-pcard[data-film="douban:mock_multi_format"]').click()
   await page.waitForURL(/#\/library\/film\/douban:mock_multi_format$/)
@@ -947,6 +1098,7 @@ async function verifyPreferencesAndLifecycle(page, capture) {
 export async function verifyLibrary(page, _context, origin, capture) {
   await verifyOnboardingAndScan(page, origin, capture)
   await verifyHomeContent(page, origin, capture)
+  await verifyThemeFollowsGlobal(page, capture)
   await verifyDetailAndLocate(page, origin, capture)
   await verifyRecordsAndRetry(page, capture)
   await verifyPreferencesAndLifecycle(page, capture)
