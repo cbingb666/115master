@@ -101,6 +101,7 @@ export const I = {
   SPONSOR: 'ion:cafe',
 
   // === 通用 ===
+  COMPASS: 'ion:compass-outline',
   SEARCH: 'ion:search-outline',
   SEARCH_EMPTY: 'custom:search-empty',
   HISTORY: 'ion:time-outline',

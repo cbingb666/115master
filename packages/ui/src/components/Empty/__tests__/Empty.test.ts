@@ -12,6 +12,8 @@ function mount(
   props: EmptyProps & Record<string, unknown>,
   slots?: {
     icon?: () => VNodeChild
+    title?: () => VNodeChild
+    default?: () => VNodeChild
     actions?: () => VNodeChild
   },
 ) {
@@ -63,6 +65,28 @@ describe('empty', () => {
       .querySelector('[data-custom-icon]')
 
     expect(icon?.closest('[aria-hidden="true"]')).not.toBeNull()
+  })
+
+  it('lets callers provide a heading and details between the copy and actions', () => {
+    const root = mount(
+      { layout: 'page', title: 'No route', description: 'Check the address' },
+      {
+        title: () => h('h1', { tabindex: -1 }, 'No route'),
+        default: () => h('code', { 'data-detail': '' }, '#/missing'),
+        actions: () => h('button', 'Go home'),
+      },
+    )
+
+    const heading = root.querySelector('h1')
+    const detail = root.querySelector('[data-detail]')
+    const button = root.querySelector('button')
+
+    expect(heading?.textContent).toBe('No route')
+    expect(heading?.getAttribute('tabindex')).toBe('-1')
+    expect(detail?.textContent).toBe('#/missing')
+    expect(root.querySelectorAll('p')).toHaveLength(1)
+    expect(heading!.compareDocumentPosition(detail!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(detail!.compareDocumentPosition(button!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('keeps compact layouts icon-free while preserving text and actions', () => {

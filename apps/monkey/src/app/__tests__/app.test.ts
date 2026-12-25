@@ -281,7 +281,7 @@ it.each(['drive', 'video'])('mounts the offline task center on the %s page', (na
   expect(!!host.querySelector('[data-task-entry-dock]')).toBe(name !== 'video')
 })
 
-it.each(['mcp', 'login'])('does not show task entries or task windows on the %s page', (name) => {
+it.each(['mcp', 'login', 'not-found'])('does not show task entries or task windows on the %s page', (name) => {
   mocks.route.name = name
   const host = document.createElement('div')
   const app = createApp(App)

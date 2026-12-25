@@ -7,25 +7,25 @@ import type { RouteRecordInfo } from 'vue-router'
 
 export interface RouteNamedMap {
   /** MCP 配对授权页 */
-  mcp: RouteRecordInfo<'mcp', '/mcp', Record<never, never>, Record<never, never>>
+  'mcp': RouteRecordInfo<'mcp', '/mcp', Record<never, never>, Record<never, never>>
   /** 登录页 */
-  login: RouteRecordInfo<
+  'login': RouteRecordInfo<
     'login',
     '/login',
     Record<never, never>,
     Record<never, never>
   >
   /** 标签页 */
-  tags: RouteRecordInfo<'tags', '/tags', Record<never, never>, Record<never, never>>
+  'tags': RouteRecordInfo<'tags', '/tags', Record<never, never>, Record<never, never>>
   /** 回收站 */
-  trash: RouteRecordInfo<
+  'trash': RouteRecordInfo<
     'trash',
     '/drive/trash',
     Record<never, never>,
     Record<never, never>
   >
   /** 网盘页 */
-  drive: RouteRecordInfo<
+  'drive': RouteRecordInfo<
     'drive',
     '/drive/:area?/:cid?',
     {
@@ -38,7 +38,7 @@ export interface RouteNamedMap {
     }
   >
   /** 播放页 */
-  video: RouteRecordInfo<
+  'video': RouteRecordInfo<
     'video',
     '/video/:pickCode',
     {
@@ -49,11 +49,11 @@ export interface RouteNamedMap {
     }
   >
   /** 404 */
-  notFound: RouteRecordInfo<
+  'not-found': RouteRecordInfo<
     'not-found',
-    '/:path(.*)',
-    { path: string },
-    { path: string },
+    '/:pathMatch(.*)*',
+    { pathMatch: string[] },
+    { pathMatch: string[] },
     never
   >
 }

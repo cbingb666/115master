@@ -55,6 +55,8 @@ export const Empty = defineComponent({
 
   slots: Object as SlotsType<{
     icon?: () => VNodeChild
+    title?: () => VNodeChild
+    default?: () => VNodeChild
     actions?: () => VNodeChild
   }>,
 
@@ -76,11 +78,15 @@ export const Empty = defineComponent({
         )}
 
         <div class="flex max-w-md min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
-          <p class={['m-0 font-medium text-balance', feedbackTitle[props.layout]]}>{props.title}</p>
+          {slots.title?.() ?? (
+            <p class={['m-0 font-medium text-balance', feedbackTitle[props.layout]]}>{props.title}</p>
+          )}
           {props.description && (
             <p class={['ui-text-muted m-0', feedbackDescription[props.layout]]}>{props.description}</p>
           )}
         </div>
+
+        {slots.default?.()}
 
         {slots.actions && (
           <div class="flex max-w-full flex-wrap items-center justify-center gap-2 empty:hidden">

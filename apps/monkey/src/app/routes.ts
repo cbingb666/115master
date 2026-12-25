@@ -78,4 +78,10 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('../pages/test/TestPage'),
       }]
     : []),
+
+  {
+    name: 'not-found',
+    path: '/:pathMatch(.*)*',
+    component: () => import('../pages/not-found/NotFoundPage'),
+  },
 ]
