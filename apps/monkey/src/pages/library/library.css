@@ -279,6 +279,46 @@ html[data-app-immersive] [data-app-task-entry] {
   color: #fff;
 }
 
+.app-library-immersive .lib-flt-btn,
+.app-library-immersive .lib-sec-more,
+.app-library-immersive .lib-rail-nav button,
+.app-library-immersive .lib-empty-state .empty-chip,
+.app-library-immersive .lib-dt-files-link,
+.app-library-immersive .ver-row {
+  transition: none;
+}
+
+@variant motion-safe {
+  .app-library-immersive .lib-btn {
+    transition:
+      filter 140ms ease,
+      transform 140ms ease;
+  }
+
+  .app-library-immersive .lib-hero-pick,
+  .app-library-immersive .lib-card-play {
+    transition:
+      opacity 160ms ease,
+      transform 160ms ease;
+  }
+
+  .app-library-immersive .lib-pcard__art {
+    transition: transform 200ms ease;
+  }
+
+  .app-library-immersive .lib-cwcard {
+    transition: transform 170ms ease;
+  }
+
+  .app-library-immersive .lib-folder-card {
+    transition: transform 140ms ease;
+  }
+
+  .app-library-immersive .ver-play {
+    transition: transform 120ms ease;
+  }
+}
+
 .lib-toolbar {
   --ui-header-gutter: 24px;
   --ui-header-offset: 0px;

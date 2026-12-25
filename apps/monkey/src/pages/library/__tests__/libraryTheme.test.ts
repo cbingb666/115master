@@ -48,4 +48,21 @@ describe('library theme styles', () => {
     expect(css).toContain('background: var(--lib-empty-bg)')
     expect(css).toContain('background: var(--lib-glass-bg)')
   })
+
+  it('进入沉浸模式时不播放主题色过渡，避免浅色样式短暂残留', () => {
+    const instant = block('.app-library-immersive .lib-flt-btn,', '@variant motion-safe {')
+    expect(instant).toContain('.app-library-immersive .lib-flt-btn')
+    expect(instant).toContain('.app-library-immersive .lib-sec-more')
+    expect(instant).toContain('.app-library-immersive .lib-rail-nav button')
+    expect(instant).toContain('.app-library-immersive .lib-empty-state .empty-chip')
+    expect(instant).toContain('.app-library-immersive .lib-dt-files-link')
+    expect(instant).toContain('.app-library-immersive .ver-row')
+    expect(instant).toContain('transition: none')
+
+    const motion = block('@variant motion-safe {', '.lib-toolbar {')
+    expect(motion).not.toMatch(/\.app-library-immersive \.lib-cwcard \{[^}]*background/)
+    expect(motion).toMatch(/\.app-library-immersive \.lib-cwcard \{\s*transition:\s*transform 170ms ease;/)
+    expect(motion).toMatch(/\.app-library-immersive \.lib-folder-card \{\s*transition:\s*transform 140ms ease;/)
+    expect(motion).toMatch(/\.app-library-immersive \.lib-btn \{\s*transition:\s*filter 140ms ease,\s*transform 140ms ease;/)
+  })
 })

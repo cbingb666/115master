@@ -532,36 +532,120 @@ async function setLibraryTheme(page, mode) {
 
 async function collectLibraryThemeSnapshot(page) {
   return await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1
+    canvas.height = 1
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    const toRgba = (color) => {
+      ctx.clearRect(0, 0, 1, 1)
+      ctx.fillStyle = '#000'
+      ctx.fillStyle = color
+      ctx.fillRect(0, 0, 1, 1)
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data
+      return { r, g, b, a: a / 255 }
+    }
+    const blend = (over, under) => ({
+      r: over.r * over.a + under.r * (1 - over.a),
+      g: over.g * over.a + under.g * (1 - over.a),
+      b: over.b * over.a + under.b * (1 - over.a),
+      a: 1,
+    })
+    const luminance = ({ r, g, b }) => {
+      const [red, green, blue] = [r, g, b].map((value) => {
+        const channel = value / 255
+        return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    }
+    const contrastRatio = (fg, bg) => {
+      const [lighter, darker] = [luminance(fg), luminance(bg)].sort((a, b) => b - a)
+      return (lighter + 0.05) / (darker + 0.05)
+    }
+    const pageEl = document.querySelector('.lib-page')
+    const pageBase = pageEl ? toRgba(getComputedStyle(pageEl).backgroundColor) : { r: 0, g: 0, b: 0, a: 1 }
+    const effectiveBackground = (el) => {
+      const stack = []
+      for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
+        stack.push(node)
+        if (node === pageEl)
+          break
+      }
+      let background = pageBase
+      for (const node of stack.reverse()) {
+        const color = toRgba(getComputedStyle(node).backgroundColor)
+        if (color.a > 0)
+          background = blend(color, background)
+      }
+      return background
+    }
     const read = (selector) => {
       const el = document.querySelector(selector)
       if (!el)
         return null
       const style = getComputedStyle(el)
+      const background = effectiveBackground(el)
+      const foreground = blend(toRgba(style.color), background)
       return {
         color: style.color,
         background: style.backgroundColor,
         backgroundImage: style.backgroundImage,
         borderColor: style.borderColor,
         colorScheme: style.colorScheme,
+        backgroundLuminance: Number(luminance(background).toFixed(4)),
+        contrast: Number(contrastRatio(foreground, background).toFixed(2)),
       }
     }
     const hero = document.querySelector('[data-app-lib-hero]')
     return {
       page: read('.lib-page'),
       toolbar: read('[data-app-library-toolbar]'),
+      search: read('.lib-search'),
+      searchInput: read('#libSearchInput'),
+      fltBtn: read('.lib-filters .lib-flt-btn'),
+      fltLabel: read('.lib-filters .lib-flt-btn__label'),
+      fltValue: read('.lib-filters .lib-flt-btn__value'),
+      fltPop: read('.lib-filters .lib-flt-pop'),
+      fltOption: read('.lib-filters .lib-flt-opt.is-on'),
+      sortBtn: read('[data-action="lib-sort-menu"]'),
+      sortPop: read('.lib-sortwrap .lib-flt-pop'),
+      sortOption: read('.lib-sortwrap .lib-flt-opt.is-on'),
+      gearBtn: read('[data-action="open-prefs"]'),
+      immersiveBtn: read('[data-action="toggle-immersive"]'),
       heroBg: read('.lib-hero__bg'),
       heroShade: read('.lib-hero__shade'),
       heroTitle: read('.lib-hero h1'),
       heroGhost: read('.lib-hero .lib-btn--ghost'),
       heroCta: read('.lib-hero .lib-btn--hero'),
       heroHeight: hero ? Math.round(hero.getBoundingClientRect().height) : null,
+      secTitle: read('[data-rail-sec="cw"] .lib-sec-head h2'),
+      secCount: read('[data-rail-sec="cw"] .lib-sec-cnt'),
+      railNav: read('[data-rail-sec="cw"] [data-action="rail-scroll"]'),
       posterArt: read('#rail-all .lib-pcard__art'),
+      posterBadge: read('#rail-all .lib-pcard__badge'),
       posterRate: read('#rail-all .lib-pcard__rate'),
       cwCard: read('#rail-cw .lib-cwcard'),
+      cwInfo: read('#rail-cw .lib-cwcard__info'),
+      cwTitle: read('#rail-cw .lib-cwcard__title'),
       cwMeta: read('#rail-cw .lib-cwcard__meta'),
+      cwProg: read('#rail-cw .lib-cwcard__prog'),
+      folderCard: read('.lib-folder-card'),
+      folderMeta: read('.lib-folder-card__meta'),
       emptyState: read('.lib-empty-state'),
       emptyIcon: read('.lib-empty-state .empty-art__icon'),
       emptyChip: read('.lib-empty-state .empty-chip'),
+      detailPill: read('[data-app-library-detail] .lib-pill'),
+      detailTitle: read('[data-app-library-detail] .lib-dt-info h1'),
+      detailKicker: read('[data-app-library-detail] .lib-dt-kicker'),
+      detailMeta: read('[data-app-library-detail] .lib-dt-meta'),
+      detailTag: read('[data-app-library-detail] .lib-dt-tag'),
+      detailPlot: read('[data-app-library-detail] .lib-dt-plot'),
+      detailPlay: read('[data-app-library-detail] [data-action="detail-play"]'),
+      detailLocate: read('[data-app-library-detail] [data-action="locate"]'),
+      detailPoster: read('[data-app-library-detail] .lib-dt-poster'),
+      detailFilesLink: read('[data-app-library-detail] .lib-dt-files-link'),
+      verRow: read('[data-app-library-detail] .ver-row'),
+      verPlay: read('[data-app-library-detail] .ver-play'),
+      verMeta: read('[data-app-library-detail] .ver-meta'),
     }
   })
 }
@@ -625,6 +709,34 @@ async function verifyThemeFollowsGlobal(page, capture) {
     assert.equal(snapshots[mode].immersive.page.background, 'rgb(11, 13, 20)', `${mode} 主题下沉浸模式应固定深色背景`)
     assert.equal(snapshots[mode].immersive.heroHeight, 420, `${mode} 主题下沉浸 hero 高度应保持 420px`)
     await capture?.(`theme-${mode}-immersive`)
+
+    await page.locator('[data-action="lib-sort-menu"]').click()
+    await page.locator('.lib-sortwrap .lib-flt-pop').waitFor()
+    snapshots[mode].immersiveSort = await collectLibraryThemeSnapshot(page)
+    await page.keyboard.press('Escape')
+    await page.locator('.lib-sortwrap .lib-flt-pop').waitFor({ state: 'detached' })
+
+    await page.locator('[data-action="lib-filter-menu"][data-menu="cat"]').click()
+    await page.locator('.lib-filters .lib-flt-pop').waitFor()
+    snapshots[mode].immersiveFilter = await collectLibraryThemeSnapshot(page)
+    await page.keyboard.press('Escape')
+    await page.locator('.lib-filters .lib-flt-pop').waitFor({ state: 'detached' })
+
+    await page.locator('#rail-all .lib-pcard').first().click()
+    await page.waitForURL(/#\/library\/film\//)
+    await page.locator('[data-app-library-detail] .lib-dt-hero').waitFor()
+    await page.waitForFunction(() => {
+      const bg = document.querySelector('.lib-dt-hero__bg')
+      return bg && getComputedStyle(bg).backgroundImage.includes('/mock-assets/')
+    })
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.lib-page')).colorScheme === 'dark')
+    snapshots[mode].detailImmersive = await collectLibraryThemeSnapshot(page)
+    await capture?.(`theme-${mode}-detail-immersive`)
+    await page.goBack()
+    await page.waitForURL(/#\/library$/)
+    await page.locator('[data-app-lib-hero]').waitFor()
+    await page.waitForFunction(() => document.querySelectorAll('#rail-all .lib-pcard').length === 7)
+    await page.waitForFunction(() => Boolean(document.querySelector('.app-library-immersive')))
     await page.locator('[data-action="toggle-immersive"]').click()
     await page.waitForFunction(() => !document.querySelector('.app-library-immersive'))
 
@@ -640,6 +752,8 @@ async function verifyThemeFollowsGlobal(page, capture) {
     await clearFilterEmptyState(page)
     await page.locator('[data-action="toggle-immersive"]').click()
     await page.waitForFunction(() => Boolean(document.querySelector('.app-library-immersive')))
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.lib-page')).colorScheme === 'dark')
+    snapshots[mode].narrowImmersive = await collectLibraryThemeSnapshot(page)
     await capture?.(`theme-${mode}-narrow-immersive`)
     await page.locator('[data-action="toggle-immersive"]').click()
     await page.waitForFunction(() => !document.querySelector('.app-library-immersive'))
@@ -658,10 +772,75 @@ async function verifyThemeFollowsGlobal(page, capture) {
   assert.notEqual(snapshots.light.empty.emptyState.backgroundImage, snapshots.dark.empty.emptyState.backgroundImage, '筛选空态面板应随主题适配')
   assert.notEqual(snapshots.light.empty.emptyIcon.background, snapshots.dark.empty.emptyIcon.background, '筛选空态图标圆章应随主题适配')
   assert.notEqual(snapshots.light.empty.emptyChip.color, snapshots.dark.empty.emptyChip.color, '筛选空态条件胶囊应随主题适配')
-  for (const key of ['page', 'heroTitle', 'posterRate'])
-    assert.deepEqual(snapshots.light.immersive[key], snapshots.dark.immersive[key], `沉浸模式 ${key} 在全局浅/深色下应保持深色一致`)
+  const lightImmersive = snapshots.light.immersive
+  assert.equal(lightImmersive.page.colorScheme, 'dark', '全局浅色进入沉浸模式应立即切到深色 scheme')
+  const immersiveDarkKeys = ['fltBtn', 'fltLabel', 'fltValue', 'sortBtn', 'gearBtn', 'search', 'searchInput', 'secTitle', 'secCount', 'railNav', 'posterRate', 'posterBadge', 'cwCard', 'cwInfo', 'cwTitle', 'cwMeta', 'cwProg', 'folderCard', 'folderMeta', 'heroTitle', 'heroGhost', 'immersiveBtn', 'toolbar']
+  for (const key of immersiveDarkKeys) {
+    assert.ok(lightImmersive[key], `沉浸首页应采集到 ${key}`)
+    assert.equal(lightImmersive[key].colorScheme, 'dark', `浅色全局沉浸模式 ${key} 应为深色 scheme`)
+    assert.ok(lightImmersive[key].backgroundLuminance < 0.06, `浅色全局沉浸模式 ${key} 背景应保持深色，实际亮度 ${lightImmersive[key].backgroundLuminance}`)
+    assert.deepEqual(lightImmersive[key], snapshots.dark.immersive[key], `沉浸模式 ${key} 在全局浅/深色下应保持深色一致`)
+  }
+  assert.equal(lightImmersive.heroCta.colorScheme, 'dark', '浅色全局沉浸主按钮应为深色 scheme')
+  assert.deepEqual(lightImmersive.heroCta, snapshots.dark.immersive.heroCta, '沉浸主按钮在全局浅/深色下应保持深色一致')
+  assert.ok(lightImmersive.heroCta.contrast >= 4.5, `浅色全局沉浸主按钮对比应达 4.5，实际 ${lightImmersive.heroCta.contrast}`)
+  assert.ok(lightImmersive.heroGhost.contrast >= 4.5, `浅色全局沉浸次按钮对比应达 4.5，实际 ${lightImmersive.heroGhost.contrast}`)
+  assert.ok(lightImmersive.fltBtn.contrast >= 4.5, `浅色全局沉浸筛选胶囊文字对比应达 4.5，实际 ${lightImmersive.fltBtn.contrast}`)
+  assert.ok(lightImmersive.cwTitle.contrast >= 4.5, `浅色全局沉浸继续观看卡标题对比应达 4.5，实际 ${lightImmersive.cwTitle.contrast}`)
+  assert.ok(lightImmersive.cwMeta.contrast >= 4.5, `浅色全局沉浸继续观看卡底部信息对比应达 4.5，实际 ${lightImmersive.cwMeta.contrast}`)
+  assert.ok(lightImmersive.secTitle.contrast >= 4.5, `浅色全局沉浸分区标题对比应达 4.5，实际 ${lightImmersive.secTitle.contrast}`)
+  assert.ok(lightImmersive.posterRate.contrast >= 4.5, `浅色全局沉浸评分徽章对比应达 4.5，实际 ${lightImmersive.posterRate.contrast}`)
+
+  for (const [name, snap] of [['排序菜单', snapshots.light.immersiveSort], ['筛选菜单', snapshots.light.immersiveFilter]]) {
+    for (const key of ['sortBtn', 'gearBtn', name === '排序菜单' ? 'sortPop' : 'fltPop', name === '排序菜单' ? 'sortOption' : 'fltOption']) {
+      if (!snap[key])
+        continue
+      assert.equal(snap[key].colorScheme, 'dark', `浅色全局沉浸${name} ${key} 应为深色 scheme`)
+      assert.ok(snap[key].backgroundLuminance < 0.06, `浅色全局沉浸${name} ${key} 背景应保持深色`)
+      assert.deepEqual(snap[key], (name === '排序菜单' ? snapshots.dark.immersiveSort : snapshots.dark.immersiveFilter)[key], `沉浸${name} ${key} 在全局浅/深色下应保持一致`)
+    }
+  }
+  assert.ok(snapshots.light.immersiveSort.sortPop && snapshots.light.immersiveSort.sortPop.contrast >= 4.5, '浅色全局沉浸排序菜单对比应清晰')
+  assert.ok(snapshots.light.immersiveFilter.fltPop && snapshots.light.immersiveFilter.fltPop.contrast >= 4.5, '浅色全局沉浸筛选菜单对比应清晰')
+
+  const lightDetail = snapshots.light.detailImmersive
+  assert.equal(lightDetail.page.colorScheme, 'dark', '全局浅色进入沉浸详情应立即切到深色 scheme')
+  for (const key of ['page', 'detailPill', 'detailTitle', 'detailKicker', 'detailMeta', 'detailTag', 'detailPlot', 'detailPoster', 'detailFilesLink', 'verRow', 'verPlay', 'verMeta', 'cwCard', 'fltBtn']) {
+    if (!lightDetail[key])
+      continue
+    assert.equal(lightDetail[key].colorScheme, 'dark', `浅色全局沉浸详情 ${key} 应为深色 scheme`)
+    assert.ok(lightDetail[key].backgroundLuminance < 0.06, `浅色全局沉浸详情 ${key} 背景应保持深色`)
+    assert.deepEqual(lightDetail[key], snapshots.dark.detailImmersive[key], `沉浸详情 ${key} 在全局浅/深色下应保持一致`)
+  }
+  assert.ok(lightDetail.detailTitle.contrast >= 4.5, `浅色全局沉浸详情标题对比应达 4.5，实际 ${lightDetail.detailTitle.contrast}`)
+  assert.ok(lightDetail.detailMeta.contrast >= 4.5, `浅色全局沉浸详情 meta 对比应达 4.5，实际 ${lightDetail.detailMeta.contrast}`)
+  for (const key of ['detailPlay', 'detailLocate']) {
+    assert.ok(lightDetail[key], `沉浸详情应采集到 ${key}`)
+    assert.equal(lightDetail[key].colorScheme, 'dark', `浅色全局沉浸详情 ${key} 应为深色 scheme`)
+    assert.deepEqual(lightDetail[key], snapshots.dark.detailImmersive[key], `沉浸详情 ${key} 在全局浅/深色下应保持一致`)
+  }
+
+  for (const mode of ['light', 'dark']) {
+    const narrow = snapshots[mode].narrowImmersive
+    assert.equal(narrow.page.colorScheme, 'dark', `${mode} 全局窄屏沉浸应为深色 scheme`)
+    assert.ok(narrow.fltBtn && narrow.fltBtn.backgroundLuminance < 0.06, `${mode} 全局窄屏沉浸筛选胶囊应为深色底`)
+    assert.ok(narrow.cwTitle && narrow.cwTitle.backgroundLuminance < 0.06, `${mode} 全局窄屏沉浸继续观看卡应为深色底`)
+    assert.deepEqual(narrow.fltBtn, snapshots.light.immersive.fltBtn, `${mode} 全局窄屏沉浸筛选胶囊应与桌面沉浸一致`)
+  }
 
   await setLibraryTheme(page, 'system')
+  const resolvedSystem = await page.evaluate(() => document.documentElement.getAttribute('data-theme'))
+  await page.locator('[data-action="toggle-immersive"]').click()
+  await page.waitForFunction(() => Boolean(document.querySelector('.app-library-immersive')))
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.lib-page')).colorScheme === 'dark')
+  const systemImmersive = await collectLibraryThemeSnapshot(page)
+  assert.equal(systemImmersive.page.background, 'rgb(11, 13, 20)', 'system 主题下沉浸模式应固定深色背景')
+  assert.equal(systemImmersive.page.colorScheme, 'dark', 'system 主题下沉浸模式应为深色 scheme')
+  assert.ok(systemImmersive.fltBtn.backgroundLuminance < 0.06, 'system 主题下沉浸筛选胶囊应为深色底')
+  assert.ok(systemImmersive.cwTitle.backgroundLuminance < 0.06, 'system 主题下沉浸继续观看卡应为深色底')
+  assert.deepEqual(systemImmersive.fltBtn, snapshots[resolvedSystem].immersive.fltBtn, `system（${resolvedSystem}）沉浸筛选胶囊应与对应主题一致`)
+  await page.locator('[data-action="toggle-immersive"]').click()
+  await page.waitForFunction(() => !document.querySelector('.app-library-immersive'))
   process.stdout.write('影库普通模式跟随全局浅/深色、沉浸模式固定深色双主题验证通过。\n')
 }
 
