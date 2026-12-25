@@ -217,7 +217,7 @@ export function useCloudDownloadAction() {
 
           const invalid = lines.findIndex(url => url.length > 0 && !isDownloadLink(url))
           if (invalid !== -1) {
-            linkError.value = `第 ${invalid + 1} 行下载链接格式不正确`
+            linkError.value = `第 ${invalid + 1} 行链接格式不对`
             reportError(linkError.value)
             return false
           }
@@ -233,7 +233,7 @@ export function useCloudDownloadAction() {
               notifyOfflineTasksChanged()
               flyOfflineBadge(1)
               torrent.select()
-              notifySuccess('成功添加 1 个离线任务')
+              notifySuccess('已添加 1 个离线任务')
               void quota.execute()
             }
             if (parsed.length > 0) {
@@ -253,7 +253,7 @@ export function useCloudDownloadAction() {
                 input.value = result.urls.join('\n')
                 return false
               }
-              notifySuccess(`成功添加 ${result.count} 个离线任务`)
+              notifySuccess(`已添加 ${result.count} 个离线任务`)
             }
             if (resolved)
               return

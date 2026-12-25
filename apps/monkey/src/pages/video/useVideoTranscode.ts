@@ -71,7 +71,7 @@ export function useVideoTranscode(options: UseVideoTranscodeOptions) {
   const sourceErrorAction = computed(() => untranscoded.value
     ? {
         label: actionLabel.value,
-        description: '视频尚未转码，加速转码后可切换转码流播放。',
+        description: '还未转码，加速转码后可播放。',
         onClick: () => void accelerate(),
       }
     : undefined)

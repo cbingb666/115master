@@ -42,8 +42,8 @@ const ExtractActions = defineComponent({
           disabled: !props.password,
         }, () => '解压')}
         {props.state.phase === 'ready' && (
-          <Button variant="soft" class="max-sm:order-last max-sm:w-full" title="解压到当前" disabled={props.state.loading || props.picking || !props.state.items.length} loading={props.picking && props.quick} onClick={() => emit('quick')}>
-            解压到当前
+          <Button variant="soft" class="max-sm:order-last max-sm:w-full" title="解压到当前目录" disabled={props.state.loading || props.picking || !props.state.items.length} loading={props.picking && props.quick} onClick={() => emit('quick')}>
+            解压到当前目录
           </Button>
         )}
         {props.state.phase === 'ready' && (

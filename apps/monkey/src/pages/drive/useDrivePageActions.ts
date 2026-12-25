@@ -237,7 +237,7 @@ export function useDrivePageActions(
     },
     improve: {
       id: 'improve',
-      label: '提到上级',
+      label: '移到上级',
       leading: actionIcon(I.FILE_IMPROVE),
       visible: computed(() => previous.value !== undefined),
       onSelect: improve,

@@ -127,7 +127,7 @@ export default defineComponent({
           >
             <div class="flex items-center gap-2">
               <Icon name={I.ERROR} class="text-error" />
-              {'获取文件信息失败 '}
+              文件信息加载失败
             </div>
             <div>{toDisplayString(props.fileInfo.error)}</div>
           </div>

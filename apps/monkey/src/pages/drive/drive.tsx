@@ -280,7 +280,7 @@ const Drive = defineComponent({
     const moreOpen = ref(false)
     const tagDraft = ref<string[]>([])
     const moreTitle = computed(() => ({
-      layout: '切换布局',
+      layout: '切换视图',
       filter: '筛选',
       menu: '更多操作',
       sort: '排序',
@@ -372,7 +372,7 @@ const Drive = defineComponent({
       ? pathActions.menuGroups
       : [[{
           id: 'path-status',
-          label: pathMenu.value?.status === 'error' ? '读取失败，请重新右键重试' : '正在读取文件夹信息…',
+          label: pathMenu.value?.status === 'error' ? '读取失败，请重试' : '正在读取文件夹信息…',
           disabled: true,
           onSelect: () => {},
         }]])
@@ -698,7 +698,7 @@ const Drive = defineComponent({
     const scope = computed(() => store.nav.cid === '0' ? ALL_FILES_LABEL : `${directory.value}（含子目录）`)
     const summary = computed(() => {
       if (issue.value)
-        return '请调整搜索条件'
+        return '换个条件试试'
       if (store.loading)
         return '正在搜索…'
       if (store.error)
@@ -827,9 +827,9 @@ const Drive = defineComponent({
               <FieldGroup>
                 <ActionRow
                   label="标签筛选"
-                  description={directoryStar.value ? '关闭收藏筛选后可用' : undefined}
+                  description={directoryStar.value ? '先关闭收藏筛选' : undefined}
                   disabled={directoryStar.value}
-                  aria-label={directoryStar.value ? '标签筛选，关闭收藏筛选后可用' : `标签筛选，${store.tagIds.length > 0 ? `已选${store.tagIds.length}个` : '未选择'}`}
+                  aria-label={directoryStar.value ? '标签筛选，先关闭收藏筛选' : `标签筛选，${store.tagIds.length > 0 ? `已选${store.tagIds.length}个` : '未选择'}`}
                   onClick={() => {
                     if (directoryStar.value)
                       return
@@ -873,7 +873,7 @@ const Drive = defineComponent({
               <FieldGroup>
                 {available.value
                   ? (
-                      <ActionRow label="切换布局" onClick={() => more.value = 'layout'}>
+                      <ActionRow label="切换视图" onClick={() => more.value = 'layout'}>
                         {{ leading: actionIcon(currentView.value.icon), trailing: () => currentView.value.label }}
                       </ActionRow>
                     )
@@ -1253,7 +1253,7 @@ const Drive = defineComponent({
                     {canUpload.value && renderUploadButton()}
                     <FileNewFolderButton variant="ghost" onClick={actions.newFolder} />
                     <div class="hidden @[480px]:inline-flex">
-                      <TagFilterSelector disabledReason={directoryStar.value ? '关闭收藏筛选后可用' : ''} variant="ghost" value={store.tagIds} onApply={store.changeTags} onManage={() => router.push('/tags')} />
+                      <TagFilterSelector disabledReason={directoryStar.value ? '先关闭收藏筛选' : ''} variant="ghost" value={store.tagIds} onApply={store.changeTags} onManage={() => router.push('/tags')} />
                     </div>
                     <div class="hidden @[480px]:inline-flex">
                       <FileFilterSelector {...starOptions.value} variant="ghost" value={store.query.type} onFilter={store.changeType} />
@@ -1387,13 +1387,13 @@ const Drive = defineComponent({
         <StatusFeedback
           status="error"
           layout="page"
-          message="暂时无法加载文件，请稍后重试"
+          message="加载失败，请重试"
           retryLabel="重试"
           retryDisabled={store.loading || store.refreshing}
           retryLoading={store.loading || store.refreshing}
           onRetry={() => void store.refresh()}
-          detailLabel="技术详情"
-          onDetail={() => modal.alert({ title: '错误详情', content: feedback.message })}
+          detailLabel="详情"
+          onDetail={() => modal.alert({ title: '错误信息', content: feedback.message })}
         />
       )
     }
@@ -1537,7 +1537,7 @@ const Drive = defineComponent({
           loadMoreError={store.moreError}
           error={store.error ?? undefined}
           empty={!store.loading && store.total === 0}
-          emptyTitle={onlyStar.value ? '当前目录暂无已收藏的文件' : filtered.value ? '没有符合条件的文件' : '暂无文件'}
+          emptyTitle={onlyStar.value ? '当前目录没有收藏的文件' : filtered.value ? '没有符合条件的文件' : '暂无文件'}
           emptyDescription={store.nav.area === 'all' && !filtered.value && !compact.value ? '拖入文件上传' : undefined}
           onLoadMore={store.loadMore}
         >

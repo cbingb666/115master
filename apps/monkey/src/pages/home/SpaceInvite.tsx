@@ -195,7 +195,7 @@ const SpaceInvite = defineComponent({
                       <span class="text-xl leading-none" aria-hidden="true">×</span>
                     </Button>
                   </div>
-                  <p id={descriptionId} class="ui-text-muted mt-3 leading-relaxed">管理网盘文件，播放视频。</p>
+                  <p id={descriptionId} class="ui-text-muted mt-3 leading-relaxed">管理文件，播放视频。</p>
                   <a
                     class="btn btn-primary btn-sm ui-button mt-4"
                     href={masterDriveUrl}

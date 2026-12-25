@@ -393,7 +393,7 @@ export const MediaLibraryPanel = defineComponent({
             onClick={openSources}
           >
             <Icon name={I.SETTINGS} size="sm" aria-hidden="true" />
-            <span>影片外部源</span>
+            <span>影片来源</span>
             <Icon name={I.RIGHT} size="xs" aria-hidden="true" />
           </button>
         </div>
@@ -682,7 +682,7 @@ export const MediaLibraryPanel = defineComponent({
               onClick={openSources}
             >
               <Icon name={I.SETTINGS} size="md" class="ui-text-muted shrink-0" aria-hidden="true" />
-              <span class="min-w-0 flex-1 truncate">影片外部源</span>
+              <span class="min-w-0 flex-1 truncate">影片来源</span>
               <Icon name={I.RIGHT} size="xs" class="ui-text-muted shrink-0" aria-hidden="true" />
             </button>
           </div>

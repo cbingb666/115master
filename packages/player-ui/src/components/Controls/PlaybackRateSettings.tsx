@@ -24,7 +24,7 @@ export default defineComponent({
     return () => (
       <div class="flex flex-col gap-2">
         <label for={id} class="flex items-center justify-between gap-3 text-sm">
-          {'播放倍速 '}
+          播放倍速
           <span class="tabular-nums" aria-hidden="true">
             {playbackRate.current.value}
             ×

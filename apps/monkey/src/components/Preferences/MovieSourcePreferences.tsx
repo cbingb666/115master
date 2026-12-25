@@ -29,7 +29,7 @@ export default defineComponent({
     function commit(value: string) {
       const target = normalizeJavOrigin(value)
       if (!target) {
-        originError.value = '请输入完整的 HTTP 或 HTTPS 主站地址（仅协议、主机和可选端口）。'
+        originError.value = '请输入 http(s):// 开头的网址。'
         feedback.value = undefined
         return
       }
@@ -89,7 +89,7 @@ export default defineComponent({
             role={feedback.value === 'failed' ? 'alert' : 'status'}
             class={['mt-1.5 text-xs', feedback.value === 'failed' ? 'text-error' : 'ui-text-muted']}
           >
-            {feedback.value === 'saved' ? '主站地址已保存。' : '无法保存主站地址，请重试。'}
+            {feedback.value === 'saved' ? '已保存' : '保存失败，请重试'}
           </p>
         )}
       </form>

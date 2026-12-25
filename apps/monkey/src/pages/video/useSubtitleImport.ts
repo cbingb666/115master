@@ -36,12 +36,12 @@ export function useSubtitleImport(options: { initialCid?: MaybeRefOrGetter<strin
       if (!format || !extensions.includes(format))
         throw new Error('请选择 SRT、VTT、ASS 或 SSA 字幕文件')
       if (Number(file.s) > maxFileSize)
-        throw new Error('字幕文件不能超过 5 MiB，请选择较小的文件')
+        throw new Error('字幕不能超过 5 MB')
 
       files.value = [file]
       const raw = await preview.load(getFilesItemId(file), current.signal)
       if (raw.size > maxFileSize)
-        throw new Error('字幕文件不能超过 5 MiB，请选择较小的文件')
+        throw new Error('字幕不能超过 5 MB')
       current.signal.throwIfAborted()
       return {
         id: `drive-subtitle:${file.fid}`,
@@ -56,7 +56,7 @@ export function useSubtitleImport(options: { initialCid?: MaybeRefOrGetter<strin
     catch (error) {
       if (current.signal.aborted)
         return null
-      if (error instanceof Error && /^(?:请选择 SRT|字幕文件不能超过|未找到字幕文件|缺少文件提取码|字幕链接无效|字幕加载失败)/.test(error.message))
+      if (error instanceof Error && /^(?:请选择 SRT|字幕不能超过|未找到字幕文件|缺少文件提取码|字幕链接无效|字幕加载失败)/.test(error.message))
         throw error
       throw new Error('网盘字幕加载失败，请重试')
     }

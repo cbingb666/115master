@@ -60,7 +60,7 @@ const Tags = defineComponent({
       }
       const confirmed = await modal.confirm({
         title: '批量删除标签',
-        content: `将删除 ${ids.length} 个标签，并从所有关联文件移除，且不可恢复。`,
+        content: `删除 ${ids.length} 个标签？会从所有文件移除，无法恢复。`,
         confirmText: '删除',
         confirmColor: 'error',
         cancelText: '取消',
@@ -223,11 +223,11 @@ const Tags = defineComponent({
             <StatusFeedback
               status="error"
               layout="page"
-              message="暂时无法加载标签，请稍后重试"
+              message="加载失败，请重试"
               retryLabel="重试"
               onRetry={() => store.load()}
-              detailLabel="技术详情"
-              onDetail={() => modal.alert({ title: '错误详情', content: feedback.message })}
+              detailLabel="详情"
+              onDetail={() => modal.alert({ title: '错误信息', content: feedback.message })}
             />
           </div>
         )
@@ -258,8 +258,8 @@ const Tags = defineComponent({
             <div class="flex flex-1 flex-col items-center justify-center pt-2">
               <Empty
                 layout="page"
-                title={store.keyword ? '无匹配标签' : '暂无标签'}
-                description={store.keyword ? undefined : '点击右上角「新建标签」'}
+                title={store.keyword ? '没有匹配的标签' : '暂无标签'}
+                description={store.keyword ? undefined : '点右上角「新建标签」'}
                 v-slots={{ icon: () => <Icon name={I.TAG} size="custom" /> }}
               />
             </div>

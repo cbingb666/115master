@@ -168,7 +168,7 @@ export function useDriveListCore(options: UseDriveListCoreOptions) {
 
   function createImagePreviewSource(startItem: Share.Entity.FilesItem) {
     if (disposed || !enabled.value || !options.createPreview)
-      throw new Error('当前文件列表已关闭')
+      throw new Error('列表已关闭，请重新打开')
     const source = options.createPreview({
       request: { ...request.value, order: order.value ?? request.value.order, asc: asc.value ?? request.value.asc, fcMix: fcMix.value ?? request.value.fcMix },
       pages: mode.value === 'infinite' ? pages.value : page.value ? [page.value] : [],

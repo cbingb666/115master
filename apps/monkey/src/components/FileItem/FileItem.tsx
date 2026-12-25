@@ -168,7 +168,7 @@ const FileItem = defineComponent({
     })
     const parent = computed(() => getFilesItemParent(props.data))
     const locationPath = computed(() => props.location?.path || (parent.value === '0' ? ALL_FILES_LABEL : undefined))
-    const location = computed(() => locationPath.value ?? (parent.value ? '所在文件夹' : '所在目录未知'))
+    const location = computed(() => locationPath.value ?? (parent.value ? '所在文件夹' : '位置未知'))
     const locationSegments = computed(() => location.value.split(' / '))
     const emptyAvatar = shallowRef<string | undefined>(undefined)
     const avatar = media?.useActressAvatar(() => props.search && inViewport.value && parent.value && parent.value !== '0' ? props.location?.name : undefined) ?? emptyAvatar
@@ -276,7 +276,7 @@ const FileItem = defineComponent({
             type="button"
             data-video-accelerate=""
             aria-label={`加速转码：${props.data.n}`}
-            title="未转码，点击加速转码"
+            title="点击加速转码"
             class={[
               'hover:text-primary focus-visible:outline-primary inline-flex cursor-pointer items-center gap-1.5 rounded-sm text-xs font-normal transition-colors ease-[var(--ui-ease-standard)] focus:outline-none focus-visible:outline-2 motion-reduce:transition-none',
               props.search

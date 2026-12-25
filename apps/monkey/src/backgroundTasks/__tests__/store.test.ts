@@ -102,7 +102,7 @@ describe('createBackgroundTaskStore', () => {
     const store = createBackgroundTaskStore()
     const task = store.create({
       kind: 'improve',
-      title: '提到上级',
+      title: '移到上级',
       initialProgress: { type: 'percent', percent: Number.NaN },
     })
 

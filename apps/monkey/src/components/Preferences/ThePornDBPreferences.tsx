@@ -104,7 +104,7 @@ export default defineComponent({
         clearConnection()
       const result = saveThePornDB(saved.value, { apiKey: apiKey.value })
       if (result.status === 'failed') {
-        feedback.value = { message: '无法保存 ThePornDB 配置，请重试。', error: true }
+        feedback.value = { message: '保存失败，请重试', error: true }
         return
       }
       if (result.status === 'changed') {
@@ -112,7 +112,7 @@ export default defineComponent({
         saved.value = result.config
         apiKey.value = getEffectiveThePornDBConfig(result.config).apiKey
         showKey.value = false
-        feedback.value = { message: '其他标签页已更新 ThePornDB 配置。已显示最新配置，请重新编辑。', error: true }
+        feedback.value = { message: '其他页面更新了配置，请重新编辑。', error: true }
         return
       }
       saved.value = result.config
@@ -142,7 +142,7 @@ export default defineComponent({
       if (result.status === 'changed') {
         saved.value = result.config
         apiKey.value = getEffectiveThePornDBConfig(result.config).apiKey
-        feedback.value = { message: '其他标签页已更新 ThePornDB 配置。已显示最新配置，请重新编辑。', error: true }
+        feedback.value = { message: '其他页面更新了配置，请重新编辑。', error: true }
         return
       }
       saved.value = result.config

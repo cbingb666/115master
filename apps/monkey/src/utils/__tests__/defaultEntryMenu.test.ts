@@ -53,7 +53,7 @@ describe('registerDefaultEntryMenu', () => {
     })
     expect(menuMocks.unregister).toHaveBeenCalledExactlyOnceWith('cmd-1')
     expect(menuMocks.register).toHaveBeenCalledTimes(2)
-    expect(menuMocks.register.mock.calls[1]?.[0]).toBe('默认进入 115Master：已开启')
+    expect(menuMocks.register.mock.calls[1]?.[0]).toBe('打开即进 115Master')
 
     dispose()
     expect(menuMocks.unregister).toHaveBeenLastCalledWith('cmd-2')
@@ -76,7 +76,7 @@ describe('registerDefaultEntryMenu', () => {
 
     expect(menuMocks.unregister).toHaveBeenCalledExactlyOnceWith('cmd-1')
     expect(menuMocks.register).toHaveBeenCalledTimes(2)
-    expect(menuMocks.register.mock.calls[1]?.[0]).toBe('默认进入 115Master：已开启')
+    expect(menuMocks.register.mock.calls[1]?.[0]).toBe('打开即进 115Master')
 
     dispose()
   })

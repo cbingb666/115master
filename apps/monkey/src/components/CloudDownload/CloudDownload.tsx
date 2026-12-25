@@ -50,12 +50,12 @@ const CloudDownload = defineComponent({
       try {
         const text = await navigator.clipboard.readText()
         if (!text.trim()) {
-          toast.error('剪贴板中没有文本', { compact: true })
+          toast.error('剪贴板里没有内容', { compact: true })
           return
         }
         const links = text.split(/\s+/).filter(isDownloadLink)
         if (links.length === 0) {
-          toast.error('未识别到支持的下载链接', { compact: true })
+          toast.error('没识别到下载链接', { compact: true })
           return
         }
         const existing = new Set(props.inputValue.split('\n').map(value => value.trim()).filter(Boolean))

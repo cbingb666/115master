@@ -166,7 +166,7 @@ it('退出登录前请求用户确认', async () => {
 
   expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({
     cancelText: '取消',
-    content: '确定要退出账号吗？',
+    content: '退出后需重新登录。',
     confirmText: '确定',
   }))
 })

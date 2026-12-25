@@ -237,7 +237,7 @@ export function createOriginalImageLoader(options: { maxCacheBytes?: number } = 
     }
     if (cachedBytes + bytes > limit) {
       releaseOriginal(result)
-      return fallback(item, '为限制内存占用，暂用预览图')
+      return fallback(item, '原图太大，暂看预览图')
     }
     cache.set(key, { result, expires: Date.now() + CACHE_TTL, bytes })
     cachedBytes += bytes
@@ -250,14 +250,14 @@ export function createOriginalImageLoader(options: { maxCacheBytes?: number } = 
     signal.throwIfAborted()
     const extension = item.n.split('.').pop()?.toLowerCase()
     if (!extension || !['jpg', 'jpeg', 'png', 'webp'].includes(extension))
-      return preview('当前格式使用兼容预览')
+      return preview('此格式暂用兼容预览')
     const size = Number(item.s)
     if (!Number.isFinite(size) || size <= 0 || size > MAX_BYTES)
       return preview('原图较大')
     if (!hasBudget(key, request.estimatedBytes, size))
-      return preview('为限制内存占用，暂用预览图', false)
+      return preview('原图太大，暂看预览图', false)
     if (!item.pc || paused || Date.now() < pausedUntil)
-      return preview('原图请求已暂停')
+      return preview('原图加载已暂停')
     let download
     try {
       download = await schedulePreviewRequest(
@@ -274,12 +274,12 @@ export function createOriginalImageLoader(options: { maxCacheBytes?: number } = 
     }
     signal.throwIfAborted()
     if (!hasBudget(key, request.estimatedBytes, size))
-      return preview('为限制内存占用，暂用预览图', false)
+      return preview('原图太大，暂看预览图', false)
     let src: string | undefined
     try {
       const href = new URL(download.url.url)
       if (!['http:', 'https:'].includes(href.protocol))
-        return preview('原图链接不可用')
+        return preview('原图地址已失效')
       const transfer = AbortSignal.any([signal, AbortSignal.timeout(8000)])
       let response: Response
       try {
@@ -298,7 +298,7 @@ export function createOriginalImageLoader(options: { maxCacheBytes?: number } = 
           const image = await loadJPEG(href.href, transfer)
           transfer.throwIfAborted()
           if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth * image.naturalHeight > MAX_PIXELS)
-            return preview('原图尺寸超出安全范围')
+            return preview('原图尺寸过大')
           return { result: { src: href.href, image, original: true }, bytes: size, cacheable: true }
         }
         response = await GMRequestInstance.get(href.href, {
@@ -329,11 +329,11 @@ export function createOriginalImageLoader(options: { maxCacheBytes?: number } = 
         return preview('原图较大')
       const metadata = imageMetadata(bytes)
       if (!metadata)
-        return preview('当前格式或动图使用兼容预览')
+        return preview('动图暂用兼容预览')
       if (!metadata.width || !metadata.height || metadata.width * metadata.height > MAX_PIXELS)
-        return preview('原图尺寸超出安全范围')
+        return preview('原图尺寸过大')
       if (!hasBudget(key, bytes.byteLength, size))
-        return preview('为限制内存占用，暂用预览图', false)
+        return preview('原图太大，暂看预览图', false)
       src = URL.createObjectURL(new Blob([bytes], { type: metadata.mime }))
       return { result: { src, original: true }, bytes: bytes.byteLength, cacheable: true }
     }
@@ -346,7 +346,7 @@ export function createOriginalImageLoader(options: { maxCacheBytes?: number } = 
         paused = true
         pausedUntil = Date.now() + API_COOLDOWN
       }
-      return preview('原图加载较慢或无法显示')
+      return preview('原图加载较慢')
     }
   }
 
@@ -416,7 +416,7 @@ export function createOriginalImageLoader(options: { maxCacheBytes?: number } = 
           // 仅替换仍属于此次加载的缓存；过期回调不能撤销后来的原图。
           if (cache.get(key)?.result === result) {
             evict(key)
-            remember(key, item, { result: fallback(item, '当前设备无法流畅显示原图'), bytes: 0, cacheable: true })
+            remember(key, item, { result: fallback(item, '设备性能不足，暂看预览图'), bytes: 0, cacheable: true })
           }
         }
       }

@@ -224,7 +224,7 @@ describe('offsite magnet dialog reusing native FileBrowserDialog & CloudDownload
     expect(capturedShadow!.querySelector('button[aria-label="搜索"]')).not.toBeNull()
     expect(capturedShadow!.querySelector('button[aria-label="新建文件夹"]')).not.toBeNull()
     expect(capturedShadow!.querySelector('button[aria-label^="当前排序："]')).not.toBeNull()
-    expect(capturedShadow!.querySelector('button[aria-label^="切换布局"]')).not.toBeNull()
+    expect(capturedShadow!.querySelector('button[aria-label^="切换视图"]')).not.toBeNull()
 
     // 严守零样式污染与零第三方 localStorage 读写
     expect(document.head.querySelectorAll('style')).toHaveLength(0)

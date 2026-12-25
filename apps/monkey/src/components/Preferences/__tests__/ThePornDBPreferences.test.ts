@@ -186,7 +186,7 @@ it('保存失败后保留输入，重试可以保存', async () => {
   await edit(root, apiKey)
 
   await save(root)
-  expect(getByRole(root, 'alert').textContent).toBe('无法保存 ThePornDB 配置，请重试。')
+  expect(getByRole(root, 'alert').textContent).toBe('保存失败，请重试')
   expect(root.innerHTML).not.toContain(apiKey)
   expect(keyField(root).value).toBe(apiKey)
   expect(readThePornDB()?.apiKey).toBe('')

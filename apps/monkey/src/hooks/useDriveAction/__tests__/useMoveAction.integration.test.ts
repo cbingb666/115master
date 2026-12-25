@@ -153,9 +153,9 @@ it('移动选择器默认打开当前目录，并在取消后重新打开时回�
 it('直接打开非根目录也能返回上级，到根目录后禁用且不关闭选择器', async () => {
   const screen = await mount('20')
   await screen.findByRole('button', { name: '查看路径，当前：其他目录' })
-  screen.getByRole('button', { name: '返回上级目录' }).click()
+  screen.getByRole('button', { name: '返回上一级' }).click()
   await screen.findByRole('group', { name: '当前位置：全部文件' })
-  expect(screen.getByRole('button', { name: '返回上级目录' })).toHaveProperty('disabled', true)
+  expect(screen.getByRole('button', { name: '返回上一级' })).toHaveProperty('disabled', true)
   expect(screen.queryByRole('button', { name: '前进' })).toBeNull()
   expect(screen.queryByRole('button', { name: '后退' })).toBeNull()
   expect(screen.getByRole('dialog')).toHaveProperty('open', true)
@@ -166,7 +166,7 @@ it.each(['选择目标', '确认清单'])('长廊移动在%s时失去账号，�
   const controller = new AbortController()
   const screen = await mount('20', controller.signal)
   if (step === '确认清单') {
-    screen.getByRole('button', { name: '返回上级目录' }).click()
+    screen.getByRole('button', { name: '返回上一级' }).click()
     await screen.findByRole('group', { name: '当前位置：全部文件' })
     screen.getByRole('button', { name: '移动到此目录' }).click()
     await screen.findByRole('dialog', { name: '确认移动' })

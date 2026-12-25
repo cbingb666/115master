@@ -24,7 +24,7 @@ function getStatusMeta(state: TranscodeSingleState): StatusMeta {
   if (state.phase === 'done') {
     return {
       key: 'pushing',
-      hint: '已提交加速转码，完成后可刷新播放或预览封面。',
+      hint: '已提交加速转码，完成后可播放或预览封面。',
     }
   }
   if (state.serverStatus === 'pushing') {

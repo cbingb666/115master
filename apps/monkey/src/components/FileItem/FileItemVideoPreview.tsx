@@ -447,8 +447,8 @@ const FileItemVideoPreview = defineComponent({
                   ]}
                   data-video-preview-control=""
                   data-gallery-control={props.gallery ? 'play' : undefined}
-                  aria-label={`播放视频快览：${props.filename}`}
-                  title="播放视频快览"
+                  aria-label={`播放预览：${props.filename}`}
+                  title="播放预览"
                   onClick={() => void start('manual')}
                 >
                   <Icon name={I.PLAY} size="xs" aria-hidden="true" />
@@ -456,7 +456,7 @@ const FileItemVideoPreview = defineComponent({
               )}
               {(manual || (props.gallery && current.kind === 'unavailable')) && !ready && (!positionPending.value || current.kind === 'unavailable') && (
                 <span role="status" class={[timeBadge, 'bottom-8 left-10 pointer-coarse:bottom-12 pointer-coarse:left-14']}>
-                  {active ? '正在加载快览' : '快览暂不可用'}
+                  {active ? '正在加载预览' : '预览暂不可用'}
                 </span>
               )}
               {current.kind === 'ready' && (
@@ -468,7 +468,7 @@ const FileItemVideoPreview = defineComponent({
                   aria-label="快览声音"
                   data-gallery-control={props.gallery ? 'sound' : undefined}
                   aria-pressed={!muted.value}
-                  title={!muted.value ? '关闭快览声音' : '开启快览声音'}
+                  title={!muted.value ? '关闭声音' : '开启声音'}
                   onClick={() => player?.setMute(!muted.value)}
                 >
                   <Icon name={!muted.value ? I.VOLUME_UP : I.VOLUME_MUTE} size="xs" aria-hidden="true" />

@@ -560,7 +560,7 @@ describe('videoColorPipeline', () => {
     expect(last(h.statuses)).toEqual({
       kind: 'unavailable',
       reason: 'cross-origin',
-      message: '当前视频源跨域受限，无法应用色彩处理，已恢复原画',
+      message: '此片源不支持画面调节，已恢复原画',
     })
     expect(h.renderers[0].dispose).toHaveBeenCalledTimes(1)
     expect(h.host.querySelectorAll('canvas')).toHaveLength(0)

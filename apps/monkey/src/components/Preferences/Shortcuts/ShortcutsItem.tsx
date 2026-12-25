@@ -94,12 +94,12 @@ export default defineComponent({
       const messages: string[] = []
 
       if (hasSelfConflict) {
-        messages.push('快捷键重复')
+        messages.push('快捷键冲突')
       }
 
       if (otherConflictNames.size > 0) {
         const names = Array.from(otherConflictNames).map(n => `「${n}」`).join('、')
-        messages.push(`与${names}冲突`)
+        messages.push(`与${names}重复`)
       }
 
       return messages.join('，')

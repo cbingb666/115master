@@ -19,11 +19,11 @@ describe('field layout components (node runtime)', () => {
   it('enforces FieldGroup landmark naming priority and header reset behavior', async () => {
     const labelledHtml = await renderToString(h(FieldGroup, {
       title: '显示',
-      label: '显示与浏览',
+      label: '浏览',
     }, {
       default: () => h('div', 'row'),
     }))
-    expect(labelledHtml).toContain('aria-label="显示与浏览"')
+    expect(labelledHtml).toContain('aria-label="浏览"')
     expect(labelledHtml).not.toContain('aria-labelledby=')
     expect(labelledHtml).toContain('>显示</h3>')
 
@@ -116,7 +116,7 @@ describe('field layout components (node runtime)', () => {
         h(FieldRow, {
           label: '倒计时',
           description: '结束后自动切换下一集',
-          error: '请输入 1–60 的整数秒',
+          error: '请输入 1–60 秒',
           indent: true,
         }, {
           default: ({ id, describedBy, invalid }: FieldRowSlotProps) => h('input', {

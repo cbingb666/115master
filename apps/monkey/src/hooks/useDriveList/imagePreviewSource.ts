@@ -205,7 +205,7 @@ export function createImagePreviewSource(options: ImagePreviewSourceOptions) {
         if (total !== expectedTotal) {
           indexInvalidated = true
           positions = undefined
-          throw new Error('图片列表已变化，请重新打开预览')
+          throw new Error('图片列表已更新，请重新打开')
         }
       }
       for (let number = 1; number <= batches; number++) {

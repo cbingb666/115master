@@ -85,7 +85,7 @@ export function useMoveAction() {
       await moveGetProgress(move_proid, onProgress, 100, signal)
     }
     catch {
-      throw new Error('移动超时，请稍后刷新确认')
+      throw new Error('移动超时，稍后刷新查看')
     }
   }
 
@@ -210,18 +210,18 @@ export function useMoveAction() {
     onConfirm?: () => void,
   ) {
     const confirmed = await modal.confirm({
-      title: '确认移动',
+      title: '移到目标文件夹',
       content: originItems.length === 1
         ? () => (
             <div class="max-h-32 overflow-y-auto">
               <p>
-                确定将“
+                将“
                 <bdi class="app-file-name-wrap">{originItems[0].n}</bdi>
-                ”移动到目标文件夹吗？
+                ”移到目标文件夹？
               </p>
             </div>
           )
-        : `确定将选中的 ${originItems.length} 项移动到目标文件夹吗？`,
+        : `将选中的 ${originItems.length} 项移到目标文件夹？`,
       confirmText: '移动',
     })
     if (!confirmed)
@@ -246,10 +246,10 @@ export function useMoveAction() {
     const disabled = !folder?.name || folder.cid === '0' || folder.cid === prevLevelId || special
     const remove = ref(!disabled)
     const confirmed = await modal.confirm({
-      title: '提到上级',
+      title: '移到上级',
       content: () => (
         <div class="space-y-5">
-          <p class="text-base-content/80">将所选文件提升到上级目录，确定提升吗？</p>
+          <p class="text-base-content/80">把所选文件移到上级目录？</p>
           <div class="border-base-content/10 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 border-t pt-4">
             <label class="contents">
               <input
@@ -260,13 +260,13 @@ export function useMoveAction() {
                 onChange={event => remove.value = (event.target as HTMLInputElement).checked}
               />
               <span class="min-w-0 space-y-1">
-                <span class="block font-medium">提升成功后删除原文件夹</span>
+                <span class="block font-medium">完成后删除原文件夹</span>
                 {folder?.name && <span dir="auto" class="text-base-content/60 app-file-name-wrap block max-h-32 overflow-y-auto text-sm">{folder.name}</span>}
               </span>
             </label>
             {disabled
-              ? <p class="text-base-content/50 col-start-2 text-xs leading-relaxed">{special ? '115 特殊文件夹不允许自动删除。' : '无法确认可删除的原文件夹，已禁用自动删除。'}</p>
-              : <p class="text-warning col-start-2 text-xs leading-relaxed">勾选后，原文件夹及其中的剩余内容将一并移入回收站。</p>}
+              ? <p class="text-base-content/50 col-start-2 text-xs leading-relaxed">{special ? '115 特殊文件夹不能自动删除。' : '无法确认原文件夹，已关闭自动删除。'}</p>
+              : <p class="text-warning col-start-2 text-xs leading-relaxed">原文件夹和剩余内容会一起移到回收站。</p>}
           </div>
         </div>
       ),
@@ -288,7 +288,7 @@ export function useMoveAction() {
     const improveSteps = ['移动文件到上级目录', '删除原文件夹'] as const
     const task = backgroundTasks.create({
       kind: 'improve',
-      title: formatMoveTitle('提到上级', items),
+      title: formatMoveTitle('移到上级', items),
       initialProgress: willRemove
         ? { type: 'steps', current: 0, steps: improveSteps, stepPercent: 0 }
         : { type: 'percent', percent: 0 },
@@ -309,7 +309,7 @@ export function useMoveAction() {
       return { success: false, removed: false }
 
     if (!willRemove || !folder) {
-      task.succeed('已提到上级目录', {
+      task.succeed('已移到上级', {
         action: createDestinationAction(task, prevLevelId),
       })
       return { success: true, removed: false }
@@ -319,14 +319,14 @@ export function useMoveAction() {
     const removed = await drive115.file.deleteFiles({ 'pid': prevLevelId, 'fid[0]': folder.cid })
       .then(result => result.state, () => false)
     if (!removed) {
-      toast.error('文件已提到上级，但原文件夹删除失败，请刷新确认')
-      task.partial('文件已提到上级，但原文件夹删除失败', {
+      toast.error('已移到上级，但原文件夹没删掉，请刷新确认')
+      task.partial('已移到上级，但原文件夹没删掉', {
         detail: '请刷新后确认原文件夹状态',
       })
     }
     if (removed) {
       await moved?.({ items: [], destination: prevLevelId, removed: folder.cid })
-      task.succeed('已提到上级并删除原文件夹', {
+      task.succeed('已移到上级并删除原文件夹', {
         action: createDestinationAction(task, prevLevelId),
       })
     }

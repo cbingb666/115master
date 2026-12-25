@@ -87,7 +87,7 @@ export function useDeleteAction({ keepPreviousVisible = false } = {}) {
     onConfirm?: () => void,
   ): Promise<boolean> {
     const targets = items.map(item => ({ id: getFilesItemId(item), name: item.n }))
-    const confirm = await deleteConfirm(`确定删除所选的 ${targets.length} 项吗？`)
+    const confirm = await deleteConfirm(`删除所选的 ${targets.length} 项？`)
     if (!confirm) {
       return false
     }

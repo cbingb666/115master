@@ -329,9 +329,9 @@ it('shows restart success and panel action failures in Toasts and coalesces repe
 
   button(taskWindow(), '重新上传').click()
   await vi.waitFor(() => expect(document.querySelectorAll('[data-ui-toast][data-ui-toast-type="success"]')).toHaveLength(1))
-  expect(document.querySelector('[data-ui-toast][data-ui-toast-type="success"]')?.textContent).toContain('已创建新的上传任务，目标目录保持不变。')
+  expect(document.querySelector('[data-ui-toast][data-ui-toast-type="success"]')?.textContent).toContain('已新建上传任务，目录不变。')
   expect(taskWindow().querySelector('[data-app-upload-panel] p[role="status"]')).toBeNull()
-  expect(taskWindow().querySelector('[data-app-upload-panel]')?.textContent).not.toContain('已创建新的上传任务，目标目录保持不变。')
+  expect(taskWindow().querySelector('[data-app-upload-panel]')?.textContent).not.toContain('已新建上传任务，目录不变。')
 
   button(taskWindow(), '重新上传').click()
   await vi.waitFor(() => expect(document.querySelector('[data-ui-toast][data-ui-toast-type="success"]')?.getAttribute('data-ui-toast-count')).toBe('2'))

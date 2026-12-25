@@ -90,7 +90,7 @@ export default defineComponent({
       try {
         const format = current.format.trim().toLowerCase()
         if (!['srt', 'vtt', 'ass', 'ssa'].includes(format))
-          throw new Error('暂不支持这份字幕的格式')
+          throw new Error('不支持这种字幕格式')
 
         let raw = current.raw
         if (!raw && current.url) {

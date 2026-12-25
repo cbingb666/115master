@@ -199,8 +199,8 @@ export default defineComponent({
           <div class="flex min-h-12 items-center justify-between gap-4 py-2.5">
             <div class="flex min-w-0 flex-col gap-0.5">
               <div class="flex items-center gap-1">
-                <span class="text-sm font-medium">展示影片信息</span>
-                <PreferenceHelp title="播放页展示影片信息帮助">
+                <span class="text-sm font-medium">显示影片信息</span>
+                <PreferenceHelp title="播放页显示影片信息帮助">
                   <p class="ui-text-muted p-3 text-sm whitespace-pre-line sm:max-w-72">{MOVIE_INFO_HELP}</p>
                 </PreferenceHelp>
               </div>
@@ -208,7 +208,7 @@ export default defineComponent({
             </div>
             <Switch
               size="sm"
-              aria-label="播放页展示影片信息"
+              aria-label="播放页显示影片信息"
               modelValue={browsing.showPlayerMovieInfo.value}
               onUpdate:modelValue={checked => browsing.showPlayerMovieInfo.value = checked}
             />

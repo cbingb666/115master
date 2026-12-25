@@ -105,7 +105,7 @@ export function useTorrentDownload({ onError }: { onError: (message: string) => 
     }
     const name = state.savepath.trim()
     if (!name || name === '.' || name === '..' || /[/\\]/.test(name)) {
-      onError('请输入有效的文件夹名称，不能包含路径分隔符')
+      onError('文件夹名不能包含 / 等符号')
       return false
     }
     state.phase = 'submitting'

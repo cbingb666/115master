@@ -116,7 +116,7 @@ describe('网盘文件下载', () => {
       expect.objectContaining({ active: false }),
     ))
     expect(boundary.resolve).toHaveBeenCalledWith('pick-1')
-    await vi.waitFor(() => expect(document.body.textContent).toContain('已交给浏览器'))
+    await vi.waitFor(() => expect(document.body.textContent).toContain('已开始下载'))
     expect(root.textContent).toContain('已选 1 项')
     expect(store.beginRefresh).not.toHaveBeenCalled()
   })
@@ -166,7 +166,7 @@ describe('网盘文件下载', () => {
     const { store } = mount([folder, file(), file()])
     button('下载').click()
 
-    await vi.waitFor(() => expect(document.body.textContent).toContain('已跳过 1 个文件夹'))
+    await vi.waitFor(() => expect(document.body.textContent).toContain('已跳过 1 个文件夹（暂不支持）'))
     await vi.waitFor(() => expect(boundary.send).toHaveBeenCalledTimes(1))
     button('关闭').click()
     await vi.waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
@@ -217,8 +217,8 @@ describe('网盘文件下载', () => {
   })
 
   it.each([
-    [Core.Drive115ErrorCode.CaptchaRequired, '请完成安全验证后重试'],
-    [Core.Drive115ErrorCode.SessionExpired, '请重新登录后重试'],
+    [Core.Drive115ErrorCode.CaptchaRequired, '请先完成验证'],
+    [Core.Drive115ErrorCode.SessionExpired, '请重新登录'],
   ])('认证异常 %s 暂停批量任务，恢复后仅重试未完成项', async (code, message) => {
     const { service } = mount([file(), file('2', '字幕.srt'), file('3', '封面.jpg')])
     boundary.resolve

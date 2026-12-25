@@ -41,7 +41,7 @@ const FileDownload = defineComponent({
             await props.download(row.item, controller.signal)
             if (stopped())
               return
-            row.message = '已交给浏览器'
+            row.message = '已开始下载'
           }
           catch (error) {
             if (stopped())
@@ -50,7 +50,7 @@ const FileDownload = defineComponent({
             row.message = error instanceof Error ? error.message : '下载失败，请重试'
             const action = error instanceof Core.Drive115Error ? error.action : 'none'
             if (action === 'verify' || action === 'relogin') {
-              row.message = action === 'verify' ? '请完成安全验证后重试' : '请重新登录后重试'
+              row.message = action === 'verify' ? '请先完成验证' : '请重新登录'
               items.slice(items.indexOf(row) + 1).forEach((waiting) => {
                 waiting.failed = true
                 waiting.message = row.message
@@ -70,10 +70,10 @@ const FileDownload = defineComponent({
 
     return () => (
       <div class="space-y-4">
-        <p class="text-base-content/70 text-sm">下载进度请在浏览器的下载列表中查看。关闭窗口将停止尚未发起的下载。</p>
+        <p class="text-base-content/70 text-sm">进度在浏览器「下载」里看。关闭窗口会取消未开始的下载。</p>
         {!!props.skipped && (
           <p class="text-base-content/70 text-sm">
-            {`已跳过 ${props.skipped} 个文件夹，暂不支持文件夹下载。`}
+            {`已跳过 ${props.skipped} 个文件夹（暂不支持）`}
           </p>
         )}
         <ul class="divide-base-content/10 divide-y" aria-label="下载文件" aria-busy={busy.value}>

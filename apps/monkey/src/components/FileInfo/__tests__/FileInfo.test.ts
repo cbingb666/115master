@@ -33,7 +33,7 @@ it('shows exact zero bytes, authoritative names and parent paths without inventi
     paths: [{ file_id: '0', file_name: '根目录' }, { file_id: '2', file_name: '旅行' }],
   } } })
   expect(host.textContent).toContain('最新.txt')
-  expect(host.textContent).toContain('0 KB（0 字节）')
+  expect(host.textContent).toContain('0 KB')
   expect(host.textContent).toContain('/旅行')
   expect(host.textContent).toContain('未知')
   host.querySelector<HTMLButtonElement>('[aria-label="复制完整路径"]')!.click()
@@ -109,7 +109,7 @@ it('shows file primary loading skeletons matching ordinary, video, and image row
   expect(ordinary.querySelector('[aria-label="复制完整路径"]')).toBeNull()
   expect(ordinary.querySelector('[aria-label="复制提取码"]')).toBeNull()
   expect(ordinary.querySelector('[aria-label="复制 SHA1"]')).toBeNull()
-  expect(ordinary.textContent).not.toContain('像素尺寸')
+  expect(ordinary.textContent).not.toContain('分辨率')
   expect(ordinary.textContent).not.toContain('视频时长')
 
   const videoPending = mount({ item: { id: '3', n: '旅行.mp4', fc: 1, ico: 'mp4', iv: 1 }, state: { loading: true, video: { loading: false } } })
@@ -118,7 +118,7 @@ it('shows file primary loading skeletons matching ordinary, video, and image row
   expect(videoPending.querySelectorAll('[data-ui-skeleton]')).toHaveLength(10)
 
   const imagePending = mount({ item: { id: '4', n: '照片.jpg', fc: 1, ico: 'jpg' }, state: { loading: true, image: { loading: false } } })
-  expect(rowValueCell(imagePending, '像素尺寸')?.querySelector('[data-ui-skeleton]')).not.toBeNull()
+  expect(rowValueCell(imagePending, '分辨率')?.querySelector('[data-ui-skeleton]')).not.toBeNull()
   expect(imagePending.querySelectorAll('[data-ui-skeleton]')).toHaveLength(9)
 })
 
@@ -126,7 +126,7 @@ it('reports clipboard failure without closing the information', async () => {
   vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } })
   const host = mount({ item, state: { loading: false } })
   host.querySelector<HTMLButtonElement>('[aria-label="复制名称"]')!.click()
-  await vi.waitFor(() => expect(host.querySelector('[data-ui-toast][data-ui-toast-type="error"]')?.textContent).toContain('复制失败，请手动选择文本复制'))
+  await vi.waitFor(() => expect(host.querySelector('[data-ui-toast][data-ui-toast-type="error"]')?.textContent).toContain('复制失败，请手动复制'))
   expect(host.textContent).toContain('旅行.txt')
 })
 
@@ -187,7 +187,7 @@ it('shows inline skeleton during image loading and resolves to dimensions or ret
   expect(pending.textContent).toContain('照片.jpg')
   expect(pending.textContent).toContain('2 KB')
   expect(pending.textContent).not.toContain('读取中…')
-  const skeleton = rowValueCell(pending, '像素尺寸')?.querySelector('[data-ui-skeleton]')
+  const skeleton = rowValueCell(pending, '分辨率')?.querySelector('[data-ui-skeleton]')
   expect(skeleton?.getAttribute('data-shape')).toBe('line')
   expect(skeleton?.getAttribute('aria-hidden')).toBe('true')
   expect(pending.querySelectorAll('[data-ui-skeleton]')).toHaveLength(1)
@@ -195,12 +195,12 @@ it('shows inline skeleton during image loading and resolves to dimensions or ret
   const resolved = mount({ item: imageItem, state: { loading: false, data: { file_category: 1, file_size: '2048' }, image: { loading: false, data: { width: 1920, height: 1080 } } } })
   expect(resolved.querySelector('section')?.getAttribute('aria-busy')).toBe('false')
   expect(resolved.querySelectorAll('[data-ui-skeleton]')).toHaveLength(0)
-  expect(resolved.querySelector('[data-app-file-info-field="像素尺寸"]')?.textContent).toBe('1920 × 1080 px')
+  expect(resolved.querySelector('[data-app-file-info-field="分辨率"]')?.textContent).toBe('1920 × 1080 px')
 
   const retry = vi.fn()
   const failed = mount({ item: imageItem, state: { loading: false, data: { file_category: 1 }, image: { loading: false, error: '无法读取原图' } }, onRetryImage: retry })
   expect(failed.querySelectorAll('[data-ui-skeleton]')).toHaveLength(0)
-  expect(failed.querySelector('[data-app-file-info-field="像素尺寸"]')?.textContent).toBe('未知')
+  expect(failed.querySelector('[data-app-file-info-field="分辨率"]')?.textContent).toBe('未知')
   expect(failed.textContent).toContain('无法读取原图')
   failed.querySelector<HTMLButtonElement>('[aria-label="重试读取图片信息"]')!.click()
   expect(retry).toHaveBeenCalledOnce()

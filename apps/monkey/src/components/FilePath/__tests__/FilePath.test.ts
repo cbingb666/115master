@@ -272,7 +272,7 @@ describe('filePath', () => {
       await nextTick()
       expect(onNavigate).not.toHaveBeenCalled()
 
-      const backButton = container.querySelector<HTMLButtonElement>('button[aria-label="返回上级目录"]')!
+      const backButton = container.querySelector<HTMLButtonElement>('button[aria-label="返回上一级"]')!
       backButton.click()
       expect(onNavigate).toHaveBeenCalledExactlyOnceWith('10')
 

@@ -195,11 +195,11 @@ it('展示 WebGL 异常与恢复反馈，按分组展示画面调节、人像与
     status.value = {
       kind: 'unavailable',
       reason: 'no-webgl2',
-      message: '当前浏览器不支持 WebGL2，无法应用色彩处理，已恢复原画',
+      message: '浏览器不支持画面调节，已恢复原画',
     }
     await nextTick()
     const unavailableAlert = host.querySelector('[role="status"]')!
-    expect(unavailableAlert.textContent).toContain('当前浏览器不支持 WebGL2，无法应用色彩处理，已恢复原画')
+    expect(unavailableAlert.textContent).toContain('浏览器不支持画面调节，已恢复原画')
     expect(unavailableAlert.compareDocumentPosition(pictureSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(portraitSection).getByLabelText<HTMLInputElement>('磨皮').matches(':disabled')).toBe(false)
   }

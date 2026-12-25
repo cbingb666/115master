@@ -85,7 +85,7 @@ export default defineComponent({
       const confirmed = await modal.confirm({
         title: '重置全部快捷键',
         keepPreviousVisible: true,
-        content: '所有自定义快捷键将恢复为默认设置。',
+        content: '所有自定义快捷键都会恢复默认。',
         confirmText: '恢复默认',
         cancelText: '取消',
       })
@@ -178,8 +178,8 @@ export default defineComponent({
 
           {groups.value.length === 0 && (
             <div class="flex flex-col items-center gap-2 py-10 text-center">
-              <p class="text-sm font-medium">未找到匹配的快捷键</p>
-              <p class="ui-text-muted text-xs">试试其他操作名或快捷键</p>
+              <p class="text-sm font-medium">没有匹配的快捷键</p>
+              <p class="ui-text-muted text-xs">换个操作名或按键试试</p>
               <Button variant="ghost" size="sm" aria-label="清空搜索并显示全部" onClick={clearSearch}>
                 清空搜索
               </Button>

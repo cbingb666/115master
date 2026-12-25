@@ -203,8 +203,8 @@ export default defineComponent({
             class="mx-auto my-20"
             layout="page"
             error={info.error.value}
-            title="影片信息错误"
-            detailLabel="查看影片信息错误"
+            title="影片信息加载失败"
+            detailLabel="查看详情"
             onRetry={info.load}
           />
         )
@@ -239,7 +239,7 @@ export default defineComponent({
 
       const online = info?.state.value
       if (!nfo)
-        return <Empty layout="page" title="未找到影片信息" />
+        return <Empty layout="page" title="暂无影片信息" />
 
       const { title, summary, movie: details } = nfo
       const code = details.code || getMovieAvNumber(details)

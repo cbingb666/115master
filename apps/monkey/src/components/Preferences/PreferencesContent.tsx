@@ -58,8 +58,8 @@ const PLAYER_ICONS = {
 } satisfies Record<PlayerPreferenceSection, IconValue>
 
 const DESKTOP_MQ = '(min-width: 640px)'
-const MOVIE_INFO_HELP = '根据文件命名匹配影片信息\n支持：JavDB、JavBus'
-const ACTRESS_AVATAR_HELP = '根据文件夹名称预览演员头像'
+const MOVIE_INFO_HELP = '按文件名匹配影片信息（JavDB、JavBus）'
+const ACTRESS_AVATAR_HELP = '按文件夹名显示演员头像'
 
 interface BrowsingToggleRow {
   key: BrowsingPreferenceKey
@@ -73,8 +73,8 @@ const DRIVE_BROWSING_ROWS: readonly BrowsingToggleRow[] = [
   {
     key: 'showDriveActressAvatar',
     id: 'pref-drive-actress-avatar',
-    label: '预览演员头像',
-    helpTitle: '文件浏览预览演员头像帮助',
+    label: '显示演员头像',
+    helpTitle: 'Space 列表显示演员头像帮助',
     helpText: ACTRESS_AVATAR_HELP,
   },
 ]
@@ -83,22 +83,22 @@ const OFFICIAL_BROWSING_ROWS: readonly BrowsingToggleRow[] = [
   {
     key: 'showOfficialMoviePreview',
     id: 'pref-official-movie-preview',
-    label: '预览影片资料',
-    helpTitle: '官方文件浏览预览影片资料帮助',
+    label: '显示影片资料',
+    helpTitle: '115 原生列表显示影片资料帮助',
     helpText: MOVIE_INFO_HELP,
   },
   {
     key: 'showOfficialActressAvatar',
     id: 'pref-official-actress-avatar',
-    label: '预览演员头像',
-    helpTitle: '官方文件浏览预览演员头像帮助',
+    label: '显示演员头像',
+    helpTitle: '115 原生列表显示演员头像帮助',
     helpText: ACTRESS_AVATAR_HELP,
   },
 ]
 
 const DRIVE_LIST_MODE_OPTIONS: readonly SelectOption<DriveListMode>[] = [
-  { value: 'pagination', label: '分页加载' },
-  { value: 'infinite', label: '滚动无限加载' },
+  { value: 'pagination', label: '翻页' },
+  { value: 'infinite', label: '滚动加载' },
 ]
 
 const IMAGE_CLICK_ZOOM_OPTIONS = IMAGE_CLICK_ZOOM_VALUES.map(value => ({
@@ -327,17 +327,17 @@ const PreferencesContent = defineComponent({
             >
               {display.value === 'display' && (
                 <div class="flex flex-col gap-7">
-                  <FieldGroup title="入口" label="入口">
+                  <FieldGroup title="启动" label="启动">
                     {renderToggleRow({
                       id: 'pref-default-open-master',
-                      label: '打开 115 网盘默认进入 115Master',
-                      helpTitle: '默认进入 115Master 帮助',
-                      helpText: '仅对 115 网盘主页生效，不影响活动页、设置页等其他页面。可随时从侧栏左下角返回官方页。',
+                      label: '打开即进 115Master Space',
+                      helpTitle: '打开即进 115Master Space 帮助',
+                      helpText: '只在 115 网盘主页生效。侧栏左下角可随时返回官方页面。',
                       checked: defaultOpenMaster.value,
                       onChange: checked => defaultOpenMaster.value = checked,
                     })}
                   </FieldGroup>
-                  <FieldGroup title="显示" label="显示与浏览">
+                  <FieldGroup title="外观" label="浏览">
                     <FieldRow label="主题">
                       {({ id }: FieldRowSlotProps) => (
                         <span class="w-40 max-w-3/5 shrink-0">
@@ -353,7 +353,7 @@ const PreferencesContent = defineComponent({
                       )}
                     </FieldRow>
                   </FieldGroup>
-                  <FieldGroup title="文件浏览" label="文件浏览">
+                  <FieldGroup title="Space 列表" label="Space 列表">
                     <FieldRow label="加载方式" htmlFor="drive-list-load-mode">
                       {({ id }: FieldRowSlotProps) => (
                         <Select<DriveListMode>
@@ -369,14 +369,14 @@ const PreferencesContent = defineComponent({
                     </FieldRow>
                     {renderBrowsingRows(DRIVE_BROWSING_ROWS)}
                   </FieldGroup>
-                  <FieldGroup title="官方文件浏览" label="官方文件浏览">
+                  <FieldGroup title="115 原生列表" label="115 原生列表">
                     {renderBrowsingRows(OFFICIAL_BROWSING_ROWS)}
                   </FieldGroup>
                   <FieldGroup title="图片浏览" label="图片浏览">
                     <FieldRow
-                      label="图片单击放大倍率"
+                      label="单击放大倍数"
                       htmlFor="image-click-zoom"
-                      description="以图片的初始显示尺寸为基准。"
+                      description="按图片初始大小计算。"
                     >
                       {({ id, describedBy }: FieldRowSlotProps) => (
                         <Select<ImageClickZoom>
@@ -402,7 +402,7 @@ const PreferencesContent = defineComponent({
                         labelAddon: () => (
                           <PreferenceHelp
                             title="搜索历史帮助"
-                            text="设为 0 不保留搜索历史。减少条数会删除较早的记录。"
+                            text="设为 0 不保存；减少条数会删掉较早记录。"
                           />
                         ),
                         default: ({ id }: FieldRowSlotProps) => (
@@ -465,7 +465,7 @@ const PreferencesContent = defineComponent({
 
               {display.value === 'about' && (
                 <div class="flex flex-col gap-7">
-                  <FieldGroup title="应用" label="应用信息">
+                  <FieldGroup title="应用" label="应用">
                     <ActionRow
                       label={scriptName}
                       href={ABOUT_RELEASES.href}
@@ -537,7 +537,7 @@ const PreferencesContent = defineComponent({
                       }}
                     </FieldRow>
                   </FieldGroup>
-                  <FieldGroup title="播放内核" label="播放内核" as="dl">
+                  <FieldGroup title="播放引擎" label="播放引擎" as="dl">
                     <FieldRow label="Native" class="flex-wrap">
                       {() => (
                         <span class="ui-text-muted block text-right text-xs">
@@ -554,7 +554,7 @@ const PreferencesContent = defineComponent({
                               {core.version}
                             </div>
                             <div class="mt-1 flex flex-wrap items-baseline justify-end gap-x-1.5 gap-y-1">
-                              <span>{core.upstream ? '上游提交' : 'Commit'}</span>
+                              <span>{core.upstream ? '提交' : 'Commit'}</span>
                               {core.commitUrl
                                 ? (
                                     <a
@@ -562,7 +562,7 @@ const PreferencesContent = defineComponent({
                                       href={core.commitUrl}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      aria-label={`${core.name} ${core.upstream ? '上游提交' : 'Commit'} ${core.commit.slice(0, 7)}`}
+                                      aria-label={`${core.name} ${core.upstream ? '提交' : 'Commit'} ${core.commit.slice(0, 7)}`}
                                     >
                                       {core.commit.slice(0, 7)}
                                     </a>

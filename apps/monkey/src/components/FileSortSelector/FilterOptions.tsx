@@ -28,7 +28,7 @@ const FilterOptions = defineComponent({
     const desktop = useMediaQuery('(min-width: 40rem)')
     const modal = useModal()
     const title = () => props.recent ? '播放状态' : '文件类型'
-    const help = () => props.recent ? '仅显示当前播放记录中已收藏的视频。' : '仅查看当前目录，不含子目录'
+    const help = () => props.recent ? '仅显示当前播放记录中已收藏的视频。' : '不包含子目录'
 
     return () => (
       <section class="w-full px-4 py-3 sm:w-96" aria-labelledby={label}>
@@ -104,7 +104,7 @@ const FilterOptions = defineComponent({
                 onUpdate:modelValue={enabled => props.onStar?.(enabled)}
               />
             </div>
-            {props.starDisabled && <p id={`${label}-star-help`} class="ui-text-muted pb-1 text-sm">清除标签筛选后可用</p>}
+            {props.starDisabled && <p id={`${label}-star-help`} class="ui-text-muted pb-1 text-sm">先清除标签筛选</p>}
           </div>
         )}
       </section>

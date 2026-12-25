@@ -66,7 +66,7 @@ function pendingCooldown(isolationGroup: IsolationDomain = 'drive115:playback') 
   const until = isolationGroup === 'drive115:background' ? backgroundCooldownUntil : readPlaybackCooldown()
   const remaining = until - Date.now()
   if (remaining > 0) {
-    return new Core.Drive115Error('视频片源请求过于频繁，请稍后再试', Core.Drive115ErrorCode.RateLimited, {
+    return new Core.Drive115Error('请求太频繁，稍后再试', Core.Drive115ErrorCode.RateLimited, {
       retryAfterMs: remaining,
       retryable: true,
     })
@@ -114,7 +114,7 @@ function createSourceRequests<T>(
 
   function prepareOpen(pickCode: string) {
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(new DOMException('获取视频片源超时', 'TimeoutError')), REQUEST_TIMEOUT)
+    const timer = setTimeout(() => controller.abort(new DOMException('获取片源超时', 'TimeoutError')), REQUEST_TIMEOUT)
     const result = get(pickCode, 'playback', controller.signal).finally(() => clearTimeout(timer))
     opening = { pickCode, result, expiresAt: Date.now() + REQUEST_TIMEOUT }
     void result.catch(() => {})
@@ -173,7 +173,7 @@ function createSourceRequests<T>(
     const controller = new AbortController()
     const keepAlive = !isBackground && (prefetch || !signal)
     const timeout = keepAlive
-      ? setTimeout(() => controller.abort(new DOMException('获取视频片源超时', 'TimeoutError')), REQUEST_TIMEOUT)
+      ? setTimeout(() => controller.abort(new DOMException('获取片源超时', 'TimeoutError')), REQUEST_TIMEOUT)
       : undefined
     const request: SourceRequest<T> = {
       controller,

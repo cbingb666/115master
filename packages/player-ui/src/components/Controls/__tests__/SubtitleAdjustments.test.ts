@@ -181,7 +181,7 @@ it('时间偏移步进器在 -10 与 +10 秒边界禁用并展示上限提示，
   expect(adjustDelay).toHaveBeenCalledWith(-0.5)
   expect(earlierButton.disabled).toBe(true)
   expect(laterButton.disabled).toBe(false)
-  expect(delaySection.querySelector('[role="status"]')?.textContent).toContain('已达到提前上限（10 秒）。')
+  expect(delaySection.querySelector('[role="status"]')?.textContent).toContain('最多提前 10 秒')
 
   delay.value = 9.5
   await nextTick()
@@ -191,7 +191,7 @@ it('时间偏移步进器在 -10 与 +10 秒边界禁用并展示上限提示，
   expect(adjustDelay).toHaveBeenLastCalledWith(0.5)
   expect(laterButton.disabled).toBe(true)
   expect(earlierButton.disabled).toBe(false)
-  expect(delaySection.querySelector('[role="status"]')?.textContent).toContain('已达到延后上限（10 秒）。')
+  expect(delaySection.querySelector('[role="status"]')?.textContent).toContain('最多延后 10 秒')
 
   resetButton.focus()
   resetButton.click()

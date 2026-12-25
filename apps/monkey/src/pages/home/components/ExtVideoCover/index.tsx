@@ -69,7 +69,7 @@ export default defineComponent({
           <div class="flex flex-1 items-center justify-center">
             <ErrorStatusFeedback
               error={videoCover.error}
-              title="视频封面加载失败"
+              title="封面加载失败"
               layout="compact"
               padded={false}
               detailLabel="查看视频封面加载错误"

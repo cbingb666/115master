@@ -119,8 +119,8 @@ const Playlist = defineComponent({
         return (
           <ErrorStatusFeedback
             error={props.playlist.error}
-            title="播放列表错误"
-            detailLabel="查看播放列表错误"
+            title="播放列表加载失败"
+            detailLabel="查看详情"
           />
         )
       }

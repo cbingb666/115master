@@ -8,7 +8,7 @@ function describeError(error: unknown): string {
     return error.stack || formatError(error)
   if (typeof MediaError !== 'undefined' && error instanceof MediaError)
     return [formatError(error), error.message].filter(Boolean).join('\n')
-  return formatError(error) || '未知播放错误'
+  return formatError(error) || '播放出错了'
 }
 
 export default defineComponent({
@@ -68,7 +68,7 @@ export default defineComponent({
             )}
             <details class="border-base-content/10 mt-3 border-t">
               <summary class="ui-text-muted hover:text-base-content focus-visible:outline-primary cursor-pointer rounded py-2 text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 pointer-coarse:py-3">
-                错误详情
+                详情
               </summary>
               <pre class="ui-text-muted m-0 max-h-40 overflow-auto pt-1 pb-2 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap select-text">{describeError(props.error)}</pre>
             </details>

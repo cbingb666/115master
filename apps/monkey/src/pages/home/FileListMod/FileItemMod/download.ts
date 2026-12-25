@@ -38,7 +38,7 @@ export class FileItemModDownload extends FileItemModBase {
         e.stopImmediatePropagation()
         e.preventDefault()
 
-        getHostToast().warning('当前未支持文件夹下载')
+        getHostToast().warning('暂不支持下载文件夹')
       }
     }
 

@@ -416,7 +416,7 @@ async function verifyPreviewMedia(page, origin, capture) {
   await page.getByRole('button', { name: '更多', exact: true }).click()
   await page.getByRole('button', { name: '打开字幕列表', exact: true }).click()
   const subtitlePanel = page.getByRole('complementary', { name: '字幕', exact: true })
-  const uploadedSubtitle = subtitlePanel.getByRole('listitem').filter({ hasText: '网盘字幕' })
+  const uploadedSubtitle = subtitlePanel.getByRole('listitem').filter({ hasText: '网盘' })
   await uploadedSubtitle.getByRole('button', { name: '使用 本地演示', exact: true }).waitFor()
   await uploadedSubtitle.getByRole('button', { name: '查看 本地演示', exact: true }).click()
   const subtitlePreview = page.getByRole('complementary', { name: '字幕预览', exact: true })
@@ -433,26 +433,26 @@ async function verifyPreferences(page, origin, capture) {
   const settings = page.getByRole('dialog', { name: '偏好设置', exact: true })
   await settings.getByRole('navigation', { name: '偏好设置分类' }).getByRole('button', { name: '账号', exact: true }).click()
   await settings.getByText('本地演示账户', { exact: true }).waitFor()
-  await settings.getByRole('navigation', { name: '偏好设置分类' }).getByRole('button', { name: '显示与浏览', exact: true }).click()
+  await settings.getByRole('navigation', { name: '偏好设置分类' }).getByRole('button', { name: '浏览', exact: true }).click()
   await settings.getByRole('combobox', { name: '加载方式', exact: true }).selectOption('pagination')
 
   assert.equal(await settings.getByRole('region', { name: '长廊预览' }).count(), 0)
-  const driveSection = settings.getByRole('region', { name: '文件浏览', exact: true })
-  const officialSection = settings.getByRole('region', { name: '官方文件浏览', exact: true })
-  assert.equal(await settings.getByRole('region', { name: '播放页', exact: true }).count(), 0, '显示与浏览不再包含播放页开关')
+  const driveSection = settings.getByRole('region', { name: 'Space 列表', exact: true })
+  const officialSection = settings.getByRole('region', { name: '115 原生列表', exact: true })
+  assert.equal(await settings.getByRole('region', { name: '播放页', exact: true }).count(), 0, '浏览不再包含播放页开关')
 
-  const driveAvatarToggle = driveSection.getByRole('switch', { name: '预览演员头像', exact: true })
-  const officialMovieToggle = officialSection.getByRole('switch', { name: '预览影片资料', exact: true })
-  const officialAvatarToggle = officialSection.getByRole('switch', { name: '预览演员头像', exact: true })
+  const driveAvatarToggle = driveSection.getByRole('switch', { name: '显示演员头像', exact: true })
+  const officialMovieToggle = officialSection.getByRole('switch', { name: '显示影片资料', exact: true })
+  const officialAvatarToggle = officialSection.getByRole('switch', { name: '显示演员头像', exact: true })
 
-  assert.equal(await driveAvatarToggle.isChecked(), false, '文件浏览默认关闭预览演员头像')
-  assert.equal(await officialMovieToggle.isChecked(), false, '官方文件浏览默认关闭预览影片资料')
-  assert.equal(await officialAvatarToggle.isChecked(), false, '官方文件浏览默认关闭预览演员头像')
+  assert.equal(await driveAvatarToggle.isChecked(), false, 'Space 列表默认关闭显示演员头像')
+  assert.equal(await officialMovieToggle.isChecked(), false, '115 原生列表默认关闭显示影片资料')
+  assert.equal(await officialAvatarToggle.isChecked(), false, '115 原生列表默认关闭显示演员头像')
 
   for (const [section, title, text] of [
-    [driveSection, '文件浏览预览演员头像帮助', '根据文件夹名称预览演员头像'],
-    [officialSection, '官方文件浏览预览影片资料帮助', '根据文件命名匹配影片信息\n支持：JavDB、JavBus'],
-    [officialSection, '官方文件浏览预览演员头像帮助', '根据文件夹名称预览演员头像'],
+    [driveSection, 'Space 列表显示演员头像帮助', '按文件夹名显示演员头像'],
+    [officialSection, '115 原生列表显示影片资料帮助', '按文件名匹配影片信息（JavDB、JavBus）'],
+    [officialSection, '115 原生列表显示演员头像帮助', '按文件夹名显示演员头像'],
   ]) {
     const helpBtn = section.getByRole('button', { name: title, exact: true })
     await helpBtn.click()
@@ -476,26 +476,26 @@ async function verifyPreferences(page, origin, capture) {
 
   await page.reload()
   await page.getByRole('button', { name: '偏好设置', exact: true }).click()
-  await settings.getByRole('navigation', { name: '偏好设置分类' }).getByRole('button', { name: '显示与浏览', exact: true }).click()
-  assert.equal(await driveAvatarToggle.isChecked(), true, '刷新后应保持文件浏览演员头像开启')
-  assert.equal(await officialMovieToggle.isChecked(), true, '刷新后应保持官方预览影片资料开启')
-  assert.equal(await officialAvatarToggle.isChecked(), true, '刷新后应保持官方预览演员头像开启')
+  await settings.getByRole('navigation', { name: '偏好设置分类' }).getByRole('button', { name: '浏览', exact: true }).click()
+  assert.equal(await driveAvatarToggle.isChecked(), true, '刷新后应保持 Space 列表演员头像开启')
+  assert.equal(await officialMovieToggle.isChecked(), true, '刷新后应保持 115 原生列表显示影片资料开启')
+  assert.equal(await officialAvatarToggle.isChecked(), true, '刷新后应保持 115 原生列表显示演员头像开启')
   await driveAvatarToggle.uncheck()
   await officialMovieToggle.uncheck()
   await officialAvatarToggle.uncheck()
 
-  await settings.getByRole('button', { name: '影片外部源', exact: true }).click()
+  await settings.getByRole('button', { name: '影片来源', exact: true }).click()
   const playerSection = settings.getByRole('region', { name: '播放页', exact: true })
-  const playerMovieToggle = playerSection.getByRole('switch', { name: '播放页展示影片信息', exact: true })
-  assert.equal(await playerMovieToggle.isChecked(), true, '本地演示默认开启播放页展示影片信息')
-  const playerHelp = playerSection.getByRole('button', { name: '播放页展示影片信息帮助', exact: true })
+  const playerMovieToggle = playerSection.getByRole('switch', { name: '播放页显示影片信息', exact: true })
+  assert.equal(await playerMovieToggle.isChecked(), true, '本地演示默认开启播放页显示影片信息')
+  const playerHelp = playerSection.getByRole('button', { name: '播放页显示影片信息帮助', exact: true })
   await playerHelp.click()
-  const movieHelpCopy = page.getByRole('dialog', { name: '播放页展示影片信息帮助', exact: true }).locator('p')
+  const movieHelpCopy = page.getByRole('dialog', { name: '播放页显示影片信息帮助', exact: true }).locator('p')
   await movieHelpCopy.waitFor()
   assert.equal(
     await movieHelpCopy.textContent(),
     '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。启用 TMDB 后可按片名和年份或电影 ID 查询。\n配置后，StashDB 和 ThePornDB 优先按番号查询。没有番号或未匹配时，再按视频指纹查询。',
-    '播放页展示影片信息帮助',
+    '播放页显示影片信息帮助',
   )
   assert.equal(await movieHelpCopy.evaluate(element => getComputedStyle(element).whiteSpace), 'pre-line')
   await playerHelp.click()
@@ -595,8 +595,8 @@ async function verifyPreferences(page, origin, capture) {
 
   await page.reload()
   await page.getByRole('button', { name: '偏好设置', exact: true }).click()
-  await settings.getByRole('button', { name: '影片外部源', exact: true }).click()
-  assert.equal(await playerMovieToggle.isChecked(), false, '刷新后应保持播放页展示影片信息关闭')
+  await settings.getByRole('button', { name: '影片来源', exact: true }).click()
+  assert.equal(await playerMovieToggle.isChecked(), false, '刷新后应保持播放页显示影片信息关闭')
   await playerMovieToggle.check()
   await waitChain('movie', 'Cinemeta→豆瓣→IMDb→Bangumi→JustWatch')
   const persistedMoviePanel = await openAdjust('movie', '电影')
@@ -779,9 +779,9 @@ async function scrollDrive(page, target) {
 async function switchDriveView(page, nextView) {
   const from = nextView === 'list' ? '卡片' : '列表'
   const to = nextView === 'list' ? '列表' : '卡片'
-  await page.getByRole('button', { name: `切换布局，当前${from}`, exact: true }).click()
+  await page.getByRole('button', { name: `切换视图，当前${from}`, exact: true }).click()
   await page.getByRole('menuitem', { name: to, exact: true }).click()
-  await page.getByRole('button', { name: `切换布局，当前${to}`, exact: true }).waitFor()
+  await page.getByRole('button', { name: `切换视图，当前${to}`, exact: true }).waitFor()
   await page.locator(`[data-app-drive-active="true"] [data-view-type="${nextView}"]`).first().waitFor()
 }
 
@@ -924,7 +924,7 @@ async function verifyAll(page, context, origin, capture) {
   const delivered = readDelivery(context, page)
   await page.getByRole('menuitem', { name: '下载', exact: true }).click()
   const download = page.getByRole('dialog', { name: '下载文件', exact: true })
-  await download.getByText('已交给浏览器', { exact: true }).waitFor()
+  await download.getByText('已开始下载', { exact: true }).waitFor()
   assert.equal(await delivered, '本地冒烟上传内容', '真实下载界面交付的文件内容应与上传内容相同')
   await download.getByRole('button', { name: '关闭', exact: true }).click()
   await page.getByRole('button', { name: '退出多选', exact: true }).click()
@@ -964,9 +964,9 @@ async function verifyAll(page, context, origin, capture) {
   await page.getByRole('button', { name: '下一页', exact: true }).click()
   await page.getByRole('link', { name: '示例文档 031.txt', exact: true }).waitFor()
   await page.getByRole('button', { name: /^当前排序：/ }).click()
-  await page.getByRole('radio', { name: '最大优先', exact: true }).click()
+  await page.getByRole('radio', { name: '从大到小', exact: true }).click()
   await page.getByRole('link', { name: '示例文档 125.txt', exact: true }).waitFor()
-  await page.getByRole('button', { name: '当前排序：最大优先', exact: true }).waitFor()
+  await page.getByRole('button', { name: '当前排序：从大到小', exact: true }).waitFor()
   assert.match(await page.getByRole('list', { name: '文件列表', exact: true }).getByRole('listitem').first().textContent(), /示例文档 125.txt/)
   await page.getByRole('button', { name: '搜索', exact: true }).click()
   const search = page.getByRole('combobox', { name: '搜索文件', exact: true })
@@ -988,7 +988,7 @@ async function verifyAll(page, context, origin, capture) {
   await page.goto(`${origin}/?scenario=slow`)
   await page.getByText('欢迎使用本地演示.txt', { exact: true }).waitFor()
   await page.goto(`${origin}/?scenario=error`)
-  await page.getByText('暂时无法加载文件，请稍后重试', { exact: true }).waitFor()
+  await page.getByText('加载失败，请重试', { exact: true }).waitFor()
   await page.getByRole('button', { name: '重试', exact: true }).waitFor()
   await page.goto(`${origin}/?scenario=expired`)
   await page.waitForURL(/#\/login/)

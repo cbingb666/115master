@@ -99,7 +99,7 @@ describe('回收站页面：选择、菜单与还原交互', () => {
     const menu = document.querySelector('[role="menu"][aria-label="回收站操作"]')!
     button('还原', menu).click()
     const confirmation = await dialog()
-    expect(confirmation.textContent).toContain('将 2 项还原')
+    expect(confirmation.textContent).toContain('还原 2 项')
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true }))
     expect(checkbox('选择 正在还原的目录').checked).toBe(false)
     expect(checkbox('选择 未选择的文件.txt').checked).toBe(false)
@@ -131,7 +131,7 @@ describe('回收站页面：选择、菜单与还原交互', () => {
     button('确认还原', confirmation).click()
     await vi.waitFor(() => expect(root.textContent).not.toContain('旅行笔记.txt'))
     expect(api.restoreRbFiles).toHaveBeenCalledWith({ 'rid[0]': 'rb-1', 'rid[1]': 'rb-2' })
-    expect(root.textContent).toContain('已提交还原 2 项')
+    expect(root.textContent).toContain('已提交还原')
     expect(root.querySelector('[aria-label="退出多选"]')).toBeNull()
   })
 
@@ -155,7 +155,7 @@ describe('回收站页面：选择、菜单与还原交互', () => {
     api.getRbList.mockRejectedValueOnce(new Error('刷新失败'))
     complete({ state: true })
     await vi.waitFor(() => expect(root.textContent).toContain('刷新失败'))
-    expect(root.textContent).toContain('已提交还原 1 项')
+    expect(root.textContent).toContain('已提交还原')
     api.getRbList.mockResolvedValue(response(files.slice(1)))
     button('重试').click()
     await vi.waitFor(() => expect(root.textContent).not.toContain('旅行笔记.txt'))
@@ -176,7 +176,7 @@ describe('回收站页面：选择、菜单与还原交互', () => {
     const menu = document.querySelector('[role="menu"][aria-label="回收站操作"]')!
     button('还原', menu).click()
     const restoreDialog = await dialog()
-    expect(restoreDialog.textContent).toContain('将 1 项还原')
+    expect(restoreDialog.textContent).toContain('还原 1 项')
     expect(restoreDialog.textContent).toContain('旅行笔记.txt')
     button('取消', restoreDialog).click()
     await vi.waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
@@ -185,7 +185,7 @@ describe('回收站页面：选择、菜单与还原交互', () => {
     await vi.waitFor(() => expect(document.querySelector('[role="menu"][aria-label="回收站操作"]')).not.toBeNull())
     button('彻底删除', document.querySelector('[role="menu"][aria-label="回收站操作"]')!).click()
     const deleteDialog = await dialog()
-    expect(deleteDialog.textContent).toContain('将彻底删除 1 项')
+    expect(deleteDialog.textContent).toContain('彻底删除 1 项')
     expect(deleteDialog.textContent).toContain('旅行笔记.txt')
   })
 
@@ -226,7 +226,7 @@ describe('回收站页面：选择、菜单与还原交互', () => {
 
     button('退出多选').click()
     await nextTick()
-    button('切换布局，当前列表').click()
+    button('切换视图，当前列表').click()
     await nextTick()
     const cardFirst = row('旅行笔记.txt')
     expect(cardFirst.dataset.viewType).toBe('card')

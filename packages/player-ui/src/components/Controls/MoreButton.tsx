@@ -49,8 +49,8 @@ export default defineComponent({
     const options = computed(() => ({
       audio: { label: '音轨', icon: I.AUDIO_TRACK, disabled: !canSwitchAudioTrack(ctx.playerCore.value), detail: '', dotClass: undefined },
       rate: { label: '倍速', icon: I.PLAYBACK_RATE, disabled: !ctx.playerCore.value?.canplay, detail: `${ctx.playbackRate.current.value}×`, dotClass: undefined },
-      transform: { label: '画面变换', icon: I.TRANSFORM, disabled: false, detail: '', dotClass: undefined },
-      color: { label: '视频色彩', icon: I.COLOR_ADJUST, disabled: false, detail: '', dotClass: undefined },
+      transform: { label: '旋转与翻转', icon: I.TRANSFORM, disabled: false, detail: '', dotClass: undefined },
+      color: { label: '画面调节', icon: I.COLOR_ADJUST, disabled: false, detail: '', dotClass: undefined },
       capture: {
         label: '截取',
         icon: I.CAMERA,
@@ -58,7 +58,7 @@ export default defineComponent({
         detail: captureStatus.value.detail,
         dotClass: captureStatus.value.dotClass,
       },
-      preferences: { label: '播放偏好', icon: I.SETTINGS, disabled: false, detail: '', dotClass: undefined },
+      preferences: { label: '播放设置', icon: I.SETTINGS, disabled: false, detail: '', dotClass: undefined },
     }))
     type MenuItem = keyof typeof options.value
     const page = shallowRef<Exclude<MenuItem, 'color' | 'preferences'> | 'more'>('more')

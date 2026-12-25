@@ -608,7 +608,7 @@ export class UploadQueue {
       }
       catch (error) {
         task.status = this.intent.get(task.id) ?? (error instanceof DOMException && error.name === 'NotAllowedError' ? 'needs-permission' : 'needs-file')
-        task.error = task.status === 'needs-file' ? '本地来源不可用，文件可能已移动、删除或无法读取。' : undefined
+        task.error = task.status === 'needs-file' ? '本地文件不可用，文件可能已移动、删除或无法读取。' : undefined
         this.invalidateTask(task.id)
       }
     })()

@@ -494,7 +494,7 @@ it('只为可播放卡片提供快览，悬停出画后可切换声音，普通�
 
 it('手动快览与长按多选互斥，离开卡片或滚动时停止，长按不会打开视频', async () => {
   const { recent, item, card, poster, enter, load } = await mountPreview()
-  const control = button('播放视频快览：山脊.mkv')
+  const control = button('播放预览：山脊.mkv')
   fireEvent.pointerDown(control, { pointerType: 'touch' })
   await vi.advanceTimersByTimeAsync(250)
   fireEvent.pointerUp(control)
@@ -633,7 +633,7 @@ it('opens covers and names through the standard player for every progress state'
   expect(screen.queryByRole('button', { name: /^(播放|重播|继续播放)/ })).toBeNull()
   expect((button('打开 视频文件') as HTMLButtonElement).disabled).toBe(true)
   expect(screen.getByText('无权访问')).toBeTruthy()
-  button('切换布局，当前卡片').click()
+  button('切换视图，当前卡片').click()
   ;(await screen.findByRole('menuitem', { name: '列表' })).click()
   await nextTick()
   expect(recent.view.value).toBe('list')
@@ -1001,7 +1001,7 @@ it('shows only playback filters and watch-time order without a create action', a
   button('筛选，当前全部').click()
   const filter = within(await screen.findByRole('dialog', { name: '筛选' }))
   expect(filter.getAllByRole('radio').map(node => node.textContent)).toEqual(['全部', '未看完', '已看完'])
-  filter.getByText('仅显示已收藏').click()
+  filter.getByText('只看收藏').click()
   await nextTick()
   expect(recent.starred.value).toBe(true)
   filter.getByRole('radio', { name: '已看完' }).click()
@@ -1215,7 +1215,7 @@ it('单选与多选右键菜单支持收藏、评分与打标签，含受限项�
 
 it('长廊沿用最近播放的续播和选区，受限记录只允许选择', async () => {
   const { recent } = await mount()
-  button('切换布局，当前卡片').click()
+  button('切换视图，当前卡片').click()
   ;(await screen.findByRole('menuitem', { name: '长廊' })).click()
   await nextTick()
   const rows = document.querySelectorAll<HTMLElement>('.gallery-row')

@@ -357,12 +357,12 @@ export function useImagePreviewer(options: {
             break
         }
         message = buffer.hasMore(direction)
-          ? '相邻页没有图片，点击上一张或下一张继续查找'
+          ? '附近没有更多图片'
           : direction === 1 ? '已到列表末尾' : '已到列表开头'
       }
       catch {
         if (!request.signal.aborted && !session.signal.aborted)
-          errorMessage = '相邻页加载失败，请稍后点击上一张或下一张重试'
+          errorMessage = '加载失败，再点一次试试'
       }
       finally {
         if (!session.signal.aborted && navigation === request) {

@@ -29,13 +29,13 @@ it('点击警告按钮后可同时查看播放恢复、字幕、音频和预览�
     ...warnings.value,
     { kind: 'subtitle', message: '字幕渲染失败', cause: undefined },
     { kind: 'audio', message: '音轨切换失败', cause: undefined },
-    { kind: 'thumbnail', message: '视频未转码，不支持悬停与拖拽预览图' },
+    { kind: 'thumbnail', message: '未转码，暂无预览图' },
   ]
   await nextTick()
   expect(host.textContent).toContain('字幕渲染失败')
   expect(host.textContent).toContain('音轨切换失败')
   expect(host.textContent).toContain('预览图')
-  expect(host.textContent).toContain('视频未转码，不支持悬停与拖拽预览图')
+  expect(host.textContent).toContain('未转码，暂无预览图')
   const items = [...host.querySelectorAll('li')]
   expect(items).toHaveLength(4)
   expect(items[3]?.querySelectorAll('p')).toHaveLength(2)
@@ -54,7 +54,7 @@ it('警告附带操作按钮时可触发回调并收起弹层', async () => {
   const warnings = ref<PlayerWarning[]>([
     {
       kind: 'thumbnail',
-      message: '视频未转码，不支持悬停与拖拽预览图',
+      message: '未转码，暂无预览图',
       action: { label: '加速转码', onClick: onAction },
     },
   ])

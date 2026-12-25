@@ -380,7 +380,7 @@ describe('fileItem', () => {
   it('未知父目录不伪装根目录；已知根目录可定位，文件夹结果定位其父级', () => {
     const missing = mountItem({ search: true })
     expect(missing.querySelector('[aria-label^="打开所在文件夹"]')).toBeNull()
-    expect(missing.textContent).toContain('所在目录未知')
+    expect(missing.textContent).toContain('位置未知')
     const folder = mountItem({
       search: true,
       data: { fc: 0, cid: '42', pid: '0', n: '旅行归档' } as Share.Entity.FilesItem,

@@ -84,7 +84,7 @@ it('directs users to the favorites sidebar when search includes a favorites filt
   search.filters.value.star = true
   expect(await search.submit()).toBe(false)
   expect(search.show.value).toBe(true)
-  expect(search.error.value).toContain('侧栏「收藏」入口')
+  expect(search.error.value).toContain('请从侧栏「收藏」查看收藏文件')
   expect(search.history.value).toEqual([])
 })
 

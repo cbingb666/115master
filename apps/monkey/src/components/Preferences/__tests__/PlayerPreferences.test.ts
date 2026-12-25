@@ -96,7 +96,7 @@ afterEach(() => {
 describe('player preferences', () => {
   it('exposes accessible landmark region names for all groups', () => {
     const playRoot = mountPlayerPreferences('play')
-    expect(getSectionNames(playRoot)).toEqual(['控制', '播放核心', '预览图', '截图 / 截取'])
+    expect(getSectionNames(playRoot)).toEqual(['控制', '播放方式', '预览图', '截图 / 截取'])
 
     const controlsRoot = mountPlayerPreferences('controls')
     expect(getSectionNames(controlsRoot)).toEqual(['控制栏'])
@@ -136,7 +136,7 @@ describe('player preferences', () => {
     expect(document.querySelector('[role="dialog"][aria-label="自动播放帮助"]')?.textContent).toContain('进入播放页后自动开始播放')
     expect(userSettings.value.player.autoPlay).toBe(autoPlayBeforeHelp)
 
-    const core = getControlByLabel<HTMLSelectElement>(playRoot, '首选播放核心')
+    const core = getControlByLabel<HTMLSelectElement>(playRoot, '首选播放方式')
     expect(core.label.htmlFor).toBe(core.control.id)
     core.control.value = PlayerCoreType.Native
     core.control.dispatchEvent(new Event('change', { bubbles: true }))
@@ -150,7 +150,7 @@ describe('player preferences', () => {
     await nextTick()
     expect(userSettings.value.player.thumbnailQuality).toBe('high')
 
-    const sampling = getControlByLabel<HTMLSelectElement>(playRoot, '最大采样间隔')
+    const sampling = getControlByLabel<HTMLSelectElement>(playRoot, '预览图间隔')
     expect(sampling.label.htmlFor).toBe(sampling.control.id)
     sampling.control.value = '120'
     sampling.control.dispatchEvent(new Event('change', { bubbles: true }))
@@ -166,8 +166,8 @@ describe('player preferences', () => {
 
     const controlsRoot = mountPlayerPreferences('controls')
     const controlSwitches = [
-      { label: '显示搜索', key: 'showSearch' },
-      { label: '显示离线下载入口', key: 'showMagnetDownload' },
+      { label: '显示搜索按钮', key: 'showSearch' },
+      { label: '显示离线下载', key: 'showMagnetDownload' },
       { label: '显示上传任务', key: 'showUploadTasks' },
     ] as const
 
@@ -241,7 +241,7 @@ describe('player preferences', () => {
     expect(control.getAttribute('aria-invalid')).toBe('true')
     const describedBy = control.getAttribute('aria-describedby')
     expect(describedBy).toBeTruthy()
-    expect(document.getElementById(describedBy!)?.textContent?.trim()).toBe('请输入 1–60 的整数秒')
+    expect(document.getElementById(describedBy!)?.textContent?.trim()).toBe('请输入 1–60 秒')
 
     control.value = '12'
     control.dispatchEvent(new Event('change', { bubbles: true }))
@@ -254,19 +254,19 @@ describe('player preferences', () => {
 
   it('orders preferred core options with AvPlayer after auto and updates help text per selected core', async () => {
     const root = mountPlayerPreferences('play')
-    const { control } = getControlByLabel<HTMLSelectElement>(root, '首选播放核心')
+    const { control } = getControlByLabel<HTMLSelectElement>(root, '首选播放方式')
 
     expect([...control.options].map(option => ({
       value: option.value,
       label: option.textContent?.trim(),
     }))).toEqual([
-      { value: 'auto', label: '自动（推荐）' },
+      { value: 'auto', label: '自动' },
       { value: PlayerCoreType.AvPlayer, label: 'AvPlayer' },
-      { value: PlayerCoreType.Mp4, label: 'xgplayer-mp4' },
-      { value: PlayerCoreType.Native, label: 'Native' },
+      { value: PlayerCoreType.Mp4, label: 'xgplayer' },
+      { value: PlayerCoreType.Native, label: '浏览器原生' },
     ])
 
-    const helpButton = root.querySelector<HTMLButtonElement>('button[aria-label="播放核心帮助"]')
+    const helpButton = root.querySelector<HTMLButtonElement>('button[aria-label="播放方式帮助"]')
     expect(helpButton).not.toBeNull()
     helpButton!.click()
     await nextTick()
@@ -277,22 +277,22 @@ describe('player preferences', () => {
       await nextTick()
     }
 
-    const dialog = () => document.querySelector('[role="dialog"][aria-label="播放核心帮助"]')?.textContent ?? ''
-    expect(dialog()).toContain('原画优先使用所选核心，不适用或播放失败时自动切换。下次加载视频时生效。')
-    expect(dialog()).toContain('原画默认优先使用 AvPlayer（MP4、MOV、MKV、AVI、RM、RMVB、WMV、ASF、ISO），其余格式使用浏览器原生播放。')
-    expect(dialog()).toContain('播放转码流（HLS）时优先使用 HLS.js，浏览器支持原生 HLS 时可回退。原画无法播放时会尝试可用的转码流。')
+    const dialog = () => document.querySelector('[role="dialog"][aria-label="播放方式帮助"]')?.textContent ?? ''
+    expect(dialog()).toContain('原画优先用所选方式，不行会自动切换。下次加载生效。')
+    expect(dialog()).toContain('原画优先用 AvPlayer，其余格式用浏览器播放。')
+    expect(dialog()).toContain('转码流优先用 HLS.js；原画播不了时自动试转码流。')
 
     await selectCore(PlayerCoreType.Mp4)
-    expect(dialog()).toContain('适用于 MP4 和部分 MOV 文件。')
-    expect(dialog()).not.toContain('默认优先使用 AvPlayer')
+    expect(dialog()).toContain('适用于 MP4 和部分 MOV。')
+    expect(dialog()).not.toContain('原画优先用 AvPlayer')
 
     await selectCore(PlayerCoreType.AvPlayer)
-    expect(dialog()).toContain('目前适用于 MP4、MOV、MKV、AVI、RM、RMVB、WMV、ASF、ISO；ISO 支持未加密蓝光/DVD 的默认标题播放，不支持光盘菜单。')
+    expect(dialog()).toContain('适用于 MP4、MOV、MKV、AVI、RM、RMVB、WMV、ASF、ISO；ISO 只播默认标题，不含菜单。')
 
     await selectCore(PlayerCoreType.Native)
-    expect(dialog()).toContain('原画优先使用所选核心，不适用或播放失败时自动切换。下次加载视频时生效。')
-    expect(dialog()).toContain('播放转码流（HLS）时优先使用 HLS.js')
-    expect(dialog()).not.toContain('目前适用于')
-    expect(dialog()).not.toContain('默认优先使用 AvPlayer')
+    expect(dialog()).toContain('原画优先用所选方式，不行会自动切换。下次加载生效。')
+    expect(dialog()).toContain('转码流优先用 HLS.js')
+    expect(dialog()).not.toContain('ISO 只播默认标题')
+    expect(dialog()).not.toContain('原画优先用 AvPlayer')
   })
 })

@@ -179,7 +179,7 @@ export default defineComponent({
         )}
         {status.value === 'complete' && (
           <p class="text-base-content/70 text-sm" role="status">
-            {comments.value.length ? '评论已加载完毕' : '暂无评论'}
+            {comments.value.length ? '没有更多评论' : '暂无评论'}
           </p>
         )}
       </section>

@@ -81,7 +81,7 @@ export const Overview = meta.story({
       const countdownError = computed(() => {
         const value = Number(countdown.value)
         return countdown.value.trim() === '' || !Number.isInteger(value) || value < 1 || value > 60
-          ? '请输入 1–60 的整数秒'
+          ? '请输入 1–60 秒'
           : undefined
       })
 
@@ -111,7 +111,7 @@ export const Overview = meta.story({
     },
     template: `
       <div class="grid max-w-xl gap-7 p-6">
-        <FieldGroup title="显示" label="显示与浏览">
+        <FieldGroup title="外观" label="浏览">
           <FieldRow label="主题">
             <template #default="{ id }">
               <Select :id="id" v-model="theme" size="sm" class="w-40 max-w-3/5 shrink-0" :options="themeOptions" />
@@ -297,7 +297,7 @@ export const Behavior = meta.story({
               />
             </template>
           </FieldRow>
-          <FieldRow label="倒计时" indent error="请输入 1–60 的整数秒">
+          <FieldRow label="倒计时" indent error="请输入 1–60 秒">
             <template #default="{ id, describedBy, invalid }">
               <Input
                 :id="id"
@@ -399,7 +399,7 @@ Behavior.test('verifies frameless borders, label/addon isolation, slider reset f
   const parentRow = parentLabel.closest<HTMLElement>('.ui-field-row')!
   const indentLabel = canvas.getByText('倒计时')
   const indentRow = indentLabel.closest<HTMLElement>('.ui-field-row')!
-  const indentError = canvas.getByText('请输入 1–60 的整数秒')
+  const indentError = canvas.getByText('请输入 1–60 秒')
   const nextLabel = canvas.getByText('自动播放')
   const nextRow = nextLabel.closest<HTMLElement>('.ui-field-row')!
 

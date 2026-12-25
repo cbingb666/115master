@@ -80,18 +80,18 @@ export function createStashDBClient(
 
   async function queryMovie(document: string, signal: AbortSignal, variables: Record<string, unknown>) {
     if (!apiKey)
-      throw new Error('请先在「影片外部源」中配置 StashDB')
+      throw new Error('请先在「影片来源」中配置 StashDB')
 
     const { data, error, scraperError } = await query<Record<string, unknown>>(document, signal, variables)
     signal.throwIfAborted()
     if (scraperError)
       throw scraperError
     if (error === 'unauthorized')
-      throw new Error('StashDB 身份验证失败，请检查「影片外部源」中的 API Key')
+      throw new Error('StashDB 身份验证失败，请检查「影片来源」中的 API Key')
     if (error === 'unreachable')
       throw new Error('无法连接到 StashDB')
     if (error)
-      throw new Error('StashDB 响应异常，请检查「影片外部源」中的配置')
+      throw new Error('StashDB 响应异常，请检查「影片来源」中的配置')
     return data
   }
 

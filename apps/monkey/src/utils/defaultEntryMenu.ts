@@ -2,7 +2,7 @@ import { GM_registerMenuCommand, GM_unregisterMenuCommand } from '$'
 import { userSettings } from './userSettings'
 
 function getMenuCaption(enabled: boolean): string {
-  return enabled ? '默认进入 115Master：已开启' : '默认进入 115Master：已关闭'
+  return enabled ? '打开即进 115Master' : '默认进入 115Master：已关闭'
 }
 
 export function registerDefaultEntryMenu(): () => void {

@@ -43,7 +43,7 @@ export default defineComponent({
                     {stream.id}
                     .
                     {' '}
-                    {stream.metadata.title ?? 'Untitled'}
+                    {stream.metadata.title ?? '未命名音轨'}
                   </span>
                   <span class="shrink-0 text-xs opacity-60 group-disabled:opacity-100">{stream.metadata.language}</span>
                 </Button>

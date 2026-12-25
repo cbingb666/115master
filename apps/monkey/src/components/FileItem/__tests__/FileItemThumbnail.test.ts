@@ -160,7 +160,7 @@ describe('fileItemThumbnail', () => {
 
     expect(mocks.confirm).toHaveBeenCalledOnce()
     expect(mocks.confirm.mock.calls[0]?.[0]).toEqual(expect.objectContaining({
-      title: '视频封面加载失败',
+      title: '封面加载失败',
       confirmText: '重试加载',
       cancelText: '关闭',
     }))

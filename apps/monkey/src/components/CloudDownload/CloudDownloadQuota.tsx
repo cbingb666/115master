@@ -135,8 +135,8 @@ const CloudDownloadQuota = defineComponent({
           class="flex flex-col items-start gap-1.5 px-3 py-2 text-xs sm:text-sm"
           onClose={() => close(document.activeElement === purchaseLink.value)}
         >
-          <span>{`本月配额：剩 ${props.surplus ?? '—'} / 总 ${props.count ?? '—'} 个`}</span>
-          <a ref={purchaseLink} class="link link-primary" href="https://vip.115.com/?c=601" target="_blank" rel="noopener noreferrer" onKeydown={tabFromPurchase}>购买配额</a>
+          <span>{`本月剩余 ${props.surplus ?? '—'} / ${props.count ?? '—'} 个`}</span>
+          <a ref={purchaseLink} class="link link-primary" href="https://vip.115.com/?c=601" target="_blank" rel="noopener noreferrer" onKeydown={tabFromPurchase}>购买</a>
         </Popup>
       </>
     )

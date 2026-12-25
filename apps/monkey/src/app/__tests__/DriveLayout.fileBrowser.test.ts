@@ -126,7 +126,7 @@ it.each(['list', 'card'])('文件浏览器 %s 从更多菜单重命名时保留�
     const requested = api.getFilesWithFallback.mock.calls.length
     expect(dialog.querySelector('button[aria-label="前进"]')).toBeNull()
     expect(dialog.querySelector('button[aria-label="后退"]')).toBeNull()
-    dialog.querySelector<HTMLButtonElement>('[data-app-file-browser-active="true"] button[aria-label="返回上级目录"]')!.click()
+    dialog.querySelector<HTMLButtonElement>('[data-app-file-browser-active="true"] button[aria-label="返回上一级"]')!.click()
     await vi.waitFor(() => expect(router.currentRoute.value.query.fb_cid).toBe('42'))
     await nextTick()
     expect(dialog.querySelector('[data-file-browser-scroll]')).toBe(scroll)

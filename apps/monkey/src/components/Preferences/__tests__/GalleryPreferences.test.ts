@@ -97,8 +97,8 @@ describe('新版 GalleryPreferences 交互', () => {
     expect(root.querySelector('details')).toBeNull()
     expect(root.querySelector('summary')).toBeNull()
 
-    /** 播放页展示影片信息开关位于顶部「播放页」组 */
-    const playerToggle = getByRole<HTMLInputElement>(root, 'switch', { name: '播放页展示影片信息' })
+    /** 播放页显示影片信息开关位于顶部「播放页」组 */
+    const playerToggle = getByRole<HTMLInputElement>(root, 'switch', { name: '播放页显示影片信息' })
     expect(playerToggle.checked).toBe(false)
     playerToggle.click()
     await nextTick()

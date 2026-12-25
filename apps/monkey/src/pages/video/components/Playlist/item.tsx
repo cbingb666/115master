@@ -70,7 +70,7 @@ const PlaylistItem = defineComponent({
                 <ErrorStatusFeedback
                   class="relative! text-white"
                   error={videoCover.error}
-                  title="视频封面加载失败"
+                  title="封面加载失败"
                   layout="compact"
                   padded={false}
                   detailLabel="查看视频封面加载错误"

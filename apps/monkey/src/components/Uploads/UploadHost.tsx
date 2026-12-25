@@ -241,7 +241,7 @@ const UploadHost = defineComponent({
     async function restart(id: string, acknowledged?: boolean) {
       const result = await act(() => uploads.restart(id, acknowledged))
       if (result?.value)
-        notify(panelFeedback, 'success', '已创建新的上传任务，目标目录保持不变。')
+        notify(panelFeedback, 'success', '已新建上传任务，目录不变。')
     }
 
     return () => (

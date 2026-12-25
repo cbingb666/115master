@@ -180,7 +180,7 @@ const CaptchaChallenge = defineComponent({
         return
       }
       if (selected.value.length !== selectionSlots.length) {
-        error.value = '请按提示顺序选择 4 个文字'
+        error.value = '请按顺序选 4 个字'
         return
       }
 
@@ -196,7 +196,7 @@ const CaptchaChallenge = defineComponent({
           return
         }
 
-        await refresh(result.message || '验证未通过，请重新选择')
+        await refresh(result.message || '没选对，再试一次')
       }
       catch (cause) {
         error.value = errorMessage(cause, '验证提交失败，请重试')
@@ -235,7 +235,7 @@ const CaptchaChallenge = defineComponent({
                 {loadFailed ? '重试' : '换一组'}
               </Button>
             </div>
-            <p class="ui-text-muted m-0 text-sm">按题图从左到右，依次选择 4 个字</p>
+            <p class="ui-text-muted m-0 text-sm">按图片提示，依次点 4 个字</p>
           </header>
 
           <div class="flex flex-col gap-2 sm:gap-2.5" data-captcha-loading-layout={current ? undefined : ''}>

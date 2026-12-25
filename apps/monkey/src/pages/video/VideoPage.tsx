@@ -247,10 +247,10 @@ export default defineComponent({
     const ratingBusy = computed(() => fileId.value !== undefined && ratingInProgress.has(fileId.value))
     const ratingDisabledReason = computed(() => {
       if (ratingBusy.value)
-        return '评分操作进行中'
+        return '评分中…'
       if (canRate.value)
         return undefined
-      return fileReady.value ? '正在读取评分' : '文件信息未就绪'
+      return fileReady.value ? '评分加载中' : '文件信息加载中'
     })
     const rating = computed(() => {
       const id = fileId.value
@@ -499,7 +499,7 @@ export default defineComponent({
       {
         id: 'improve',
         disabled: !playlistReady.value,
-        label: '提到上级',
+        label: '移到上级',
         leading: actionIcon(I.FILE_IMPROVE),
         onAction: async () => {
           const path = DataPlaylist.state?.path ?? []
@@ -510,7 +510,7 @@ export default defineComponent({
           if (!result.success)
             return
           await refreshFile()
-          showHud({ key: 'improve', title: '已提到上级', icon: <Icon name={I.FILE_IMPROVE} /> })
+          showHud({ key: 'improve', title: '已移到上级', icon: <Icon name={I.FILE_IMPROVE} /> })
         },
       },
       {
@@ -567,7 +567,7 @@ export default defineComponent({
     const FileActionGroups = computed(() => groupFileActions(
       FileActions.value.map(action => ({
         ...action,
-        disabledReason: action.disabled ? (action.disabledReason ?? (fileReady.value ? '播放列表未就绪' : '文件信息未就绪')) : undefined,
+        disabledReason: action.disabled ? (action.disabledReason ?? (fileReady.value ? '播放列表加载中' : '文件信息加载中')) : undefined,
       })),
       (DataPlaylist.state?.path.length ?? 0) > 1,
     ))
@@ -739,7 +739,7 @@ export default defineComponent({
         return undefined
 
       return {
-        message: '视频未转码，不支持悬停与拖拽预览图',
+        message: '未转码，暂无预览图',
         action: transcode.untranscoded.value
           ? {
               label: transcode.actionLabel.value,

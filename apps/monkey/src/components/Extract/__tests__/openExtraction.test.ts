@@ -86,7 +86,7 @@ it.each([
   await vi.waitFor(() => expect(document.querySelector('a[aria-label="选择文件 说明.txt"]')).not.toBeNull())
   const footer = document.querySelector('[role="group"][aria-label="解压操作"]')!
   expect(footer).not.toBeNull()
-  expect(Array.from(footer.querySelectorAll('button')).map(button => button.textContent?.trim())).toEqual(['关闭', '解压到当前', '全部解压'])
+  expect(Array.from(footer.querySelectorAll('button')).map(button => button.textContent?.trim())).toEqual(['关闭', '解压到当前目录', '全部解压'])
   expect(footer.querySelector('[role="status"]')?.textContent).toContain('共 1 项')
   expect(document.querySelector('[aria-label="压缩包内容"]')?.querySelector('button[aria-label="解压到…"]')).toBeNull()
   expect(document.querySelector<HTMLButtonElement>('button[aria-label="全部解压"]')!.disabled).toBe(false)
@@ -159,7 +159,7 @@ it('一键在压缩包所在目录创建同名文件夹并保存整个压缩包'
   await nextTick()
   document.querySelector<HTMLInputElement>('input[aria-label="选择 文档"]')!.click()
   await nextTick()
-  const button = Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前')
+  const button = Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前目录')
   expect(button).toBeDefined()
   button!.click()
   await expect(task.outcome).resolves.toBe(true)
@@ -171,7 +171,7 @@ it('一键在压缩包所在目录创建同名文件夹并保存整个压缩包'
 it('创建目录失败后可重新点击，保存被拒绝后重用已创建的文件夹', async () => {
   const task = await quick({ cid: '0', n: '项目.tar.gz' })
   task.folders.addFolder.mockResolvedValueOnce({ state: false, message: '目录创建失败' })
-  const button = () => Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前')!
+  const button = () => Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前目录')!
   button().click()
   await vi.waitFor(() => expect(document.body.textContent).toContain('目录创建失败'))
   expect(task.api.addExtractFile).not.toHaveBeenCalled()
@@ -192,7 +192,7 @@ it('浏览子目录后快捷解压仍保存根目录全部分页内容', async (
   task.api.getExtractInfo
     .mockResolvedValueOnce({ state: true, data: { list: [{ file_category: 0, file_name: '资料' }], has_file: 'true', next_marker: 'next' } })
     .mockResolvedValueOnce({ state: true, data: { list: [{ file_category: 1, file_name: '末页.txt' }], has_file: 'false', next_marker: '' } })
-  Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前')!.click()
+  Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前目录')!.click()
   await expect(task.outcome).resolves.toBe(true)
   expect(task.api.addExtractFile).toHaveBeenCalledWith(expect.objectContaining({ paths: '文件', to_pid: '30', extract_file: ['末页.txt'], extract_dir: ['资料'] }))
 })
@@ -203,7 +203,7 @@ it('目录创建期间重复点击不会重复创建，关闭窗口后不提交�
   task.folders.addFolder.mockReturnValueOnce(new Promise((done) => {
     resolve = done
   }))
-  const button = Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前')!
+  const button = Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前目录')!
   button.click()
   button.click()
   await vi.waitFor(() => expect(task.folders.addFolder).toHaveBeenCalledTimes(1))
@@ -219,7 +219,7 @@ it('根目录仅含与压缩包同名的文件夹时不重复嵌套', async () =
   task.api.getExtractInfo
     .mockResolvedValueOnce({ state: true, data: { list: [{ file_category: 0, file_name: '资料' }], has_file: 'false', next_marker: '' } })
     .mockResolvedValueOnce({ state: true, data: { list: [{ file_category: 1, file_name: '正文.txt' }], has_file: 'false', next_marker: '' } })
-  Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前')!.click()
+  Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前目录')!.click()
   await expect(task.outcome).resolves.toBe(true)
   expect(task.folders.addFolder).toHaveBeenCalledWith({ pid: '10', cname: '资料' })
   expect(task.api.addExtractFile).toHaveBeenCalledWith(expect.objectContaining({ paths: '文件/资料', to_pid: '30', extract_file: ['正文.txt'], extract_dir: [] }))
@@ -230,7 +230,7 @@ it('当前目录已有同名文件夹时跨分页递增序号', async () => {
   task.folders.getFilesWithFallback
     .mockResolvedValueOnce({ state: true, count: 2, data: [{ fc: 0, n: '资料' }] })
     .mockResolvedValueOnce({ state: true, count: 2, data: [{ fc: 0, n: '资料 (1)' }] })
-  Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前')!.click()
+  Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前目录')!.click()
   await expect(task.outcome).resolves.toBe(true)
   expect(task.folders.addFolder).toHaveBeenCalledExactlyOnceWith({ pid: '10', cname: '资料 (2)' })
   expect(task.folders.getFilesWithFallback).toHaveBeenLastCalledWith(expect.objectContaining({ cid: '10', offset: 1 }))
@@ -243,7 +243,7 @@ it('创建时发生重名冲突会重新读取目录并递增序号', async () =
     .mockResolvedValueOnce({ state: true, count: 0, data: [] })
     .mockResolvedValueOnce({ state: true, count: 1, data: [{ fc: 0, n: '资料' }] })
   task.folders.addFolder.mockResolvedValueOnce({ state: false, message: '文件夹已存在' })
-  Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前')!.click()
+  Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前目录')!.click()
   await vi.waitFor(() => expect(task.folders.addFolder).toHaveBeenLastCalledWith({ pid: '10', cname: '资料 (1)' }))
   await expect(task.outcome).resolves.toBe(true)
   expect(task.folders.addFolder).toHaveBeenCalledTimes(2)
@@ -256,7 +256,7 @@ it('同名空文件夹创建失败后仍可重试且不会生成嵌套目录', a
     data: { list: file_name ? [] : [{ file_category: 0, file_name: '资料' }], has_file: 'false', next_marker: '' },
   }))
   task.folders.addFolder.mockResolvedValueOnce({ state: false, message: '目录创建失败' })
-  const button = () => Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前')!
+  const button = () => Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前目录')!
   button().click()
   await vi.waitFor(() => expect(document.body.textContent).toContain('目录创建失败'))
   expect(button().disabled).toBe(false)
@@ -283,7 +283,7 @@ it('取消目录选择后立即快捷解压不会重新打开保存到弹窗', a
   await vi.waitFor(() => expect(document.querySelector('dialog[open][aria-label="保存到"]')).not.toBeNull())
   const picker = document.querySelector('dialog[aria-label="保存到"]')!
   Array.from(picker.querySelectorAll('button')).find(button => button.textContent?.trim() === '取消')!.click()
-  const shortcut = () => Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前')!
+  const shortcut = () => Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前目录')!
   await vi.waitFor(() => expect(shortcut().disabled).toBe(false))
   shortcut().click()
   await expect(task.outcome).resolves.toBe(true)
@@ -301,7 +301,7 @@ it('快捷解压准备期间保持当前列表，不闪过同名子目录且仅�
   task.folders.addFolder.mockReturnValueOnce(new Promise((done) => {
     resolve = done
   }))
-  const button = Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前')!
+  const button = Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '解压到当前目录')!
   button.click()
   await vi.waitFor(() => expect(task.folders.addFolder).toHaveBeenCalledTimes(1))
   expect(document.querySelector('[aria-label="当前位置：资料.zip"]')).not.toBeNull()
@@ -314,7 +314,7 @@ it('快捷解压准备期间保持当前列表，不闪过同名子目录且仅�
   expect(task.api.addExtractFile).toHaveBeenCalledWith(expect.objectContaining({ paths: '文件/资料', extract_file: ['内部.txt'], to_pid: '30' }))
 })
 
-it('包内右键菜单可直接解压到当前，无需选择保存目录', async () => {
+it('包内右键菜单可直接解压到当前目录，无需选择保存目录', async () => {
   const task = await quick()
   const descriptor = Object.getOwnPropertyDescriptor(document, 'elementFromPoint')
   Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => document.querySelector('a[aria-label="选择文件 说明.txt"]') })
@@ -322,7 +322,7 @@ it('包内右键菜单可直接解压到当前，无需选择保存目录', asyn
     document.querySelector('a[aria-label="选择文件 说明.txt"]')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
     await nextTick()
     const menu = document.querySelector('[role="menu"][aria-label="解压文件操作"]')!
-    const item = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(item => item.textContent?.trim() === '解压到当前')
+    const item = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(item => item.textContent?.trim() === '解压到当前目录')
     expect(item).toBeDefined()
     item!.click()
     await expect(task.outcome).resolves.toBe(true)
