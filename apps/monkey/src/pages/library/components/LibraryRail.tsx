@@ -1,6 +1,6 @@
 import type { PropType } from 'vue'
 import type { LibraryFilm } from '../model'
-import { computed, defineComponent, ref } from 'vue'
+import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useDragScroll } from '@/hooks/useDragScroll'
 import { I, Icon } from '@/icons'
 import { FilmLandscapeCard, FilmPosterCard } from './FilmCard'
@@ -25,12 +25,62 @@ export default defineComponent({
       ? props.films.slice(0, props.limit)
       : props.films)
     const hasMore = computed(() => Boolean(props.onViewAll) && props.films.length > visibleFilms.value.length)
+    const overflowing = ref(false)
+    const canScrollLeft = ref(false)
+    const canScrollRight = ref(false)
+    let resizeObserver: ResizeObserver | undefined
 
     useDragScroll(track, { enabled: () => props.dragScroll })
 
-    function scroll(direction: -1 | 1) {
-      track.value?.scrollBy({ left: direction * Math.min(620, Math.max(260, track.value.clientWidth * 0.72)), behavior: 'smooth' })
+    function updateScrollState() {
+      const el = track.value
+      if (!el) {
+        overflowing.value = false
+        canScrollLeft.value = false
+        canScrollRight.value = false
+        return
+      }
+      const maxScrollLeft = Math.max(0, el.scrollWidth - el.clientWidth)
+      overflowing.value = maxScrollLeft > 1
+      canScrollLeft.value = el.scrollLeft > 1
+      canScrollRight.value = el.scrollLeft < maxScrollLeft - 1
     }
+
+    function scroll(direction: -1 | 1) {
+      if ((direction < 0 && !canScrollLeft.value) || (direction > 0 && !canScrollRight.value))
+        return
+      track.value?.scrollBy({ left: direction * Math.min(620, Math.max(260, track.value.clientWidth * 0.72)), behavior: 'smooth' })
+      updateScrollState()
+    }
+
+    watch(track, (el, previous) => {
+      if (previous)
+        previous.removeEventListener('scroll', updateScrollState)
+      if (!el)
+        return
+      el.addEventListener('scroll', updateScrollState, { passive: true })
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver?.disconnect()
+        resizeObserver = new ResizeObserver(updateScrollState)
+        resizeObserver.observe(el)
+      }
+      void nextTick(updateScrollState)
+    }, { flush: 'post' })
+
+    watch(visibleFilms, () => {
+      void nextTick(updateScrollState)
+    })
+
+    onMounted(() => {
+      window.addEventListener('resize', updateScrollState)
+      updateScrollState()
+    })
+
+    onBeforeUnmount(() => {
+      track.value?.removeEventListener('scroll', updateScrollState)
+      resizeObserver?.disconnect()
+      window.removeEventListener('resize', updateScrollState)
+    })
 
     return () => {
       if (!props.films.length)
@@ -60,28 +110,36 @@ export default defineComponent({
                   <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
                 </button>
               )}
-              <div class="lib-rail-nav">
-                <button
-                  type="button"
-                  data-action="rail-scroll"
-                  data-rail={props.railId}
-                  data-dir="-1"
-                  aria-label={`${props.title}向左滚动`}
-                  onClick={() => scroll(-1)}
-                >
-                  <Icon name={I.CHEVRON_LEFT} size="xs" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  data-action="rail-scroll"
-                  data-rail={props.railId}
-                  data-dir="1"
-                  aria-label={`${props.title}向右滚动`}
-                  onClick={() => scroll(1)}
-                >
-                  <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
-                </button>
-              </div>
+              {overflowing.value && (
+                <div class="lib-rail-nav">
+                  <button
+                    type="button"
+                    data-action="rail-scroll"
+                    data-rail={props.railId}
+                    data-dir="-1"
+                    disabled={!canScrollLeft.value}
+                    aria-disabled={!canScrollLeft.value}
+                    aria-label={`${props.title}向左滚动`}
+                    title={canScrollLeft.value ? '向左滚动' : '已到最左'}
+                    onClick={() => scroll(-1)}
+                  >
+                    <Icon name={I.CHEVRON_LEFT} size="xs" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    data-action="rail-scroll"
+                    data-rail={props.railId}
+                    data-dir="1"
+                    disabled={!canScrollRight.value}
+                    aria-disabled={!canScrollRight.value}
+                    aria-label={`${props.title}向右滚动`}
+                    title={canScrollRight.value ? '向右滚动' : '已到最右'}
+                    onClick={() => scroll(1)}
+                  >
+                    <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
             </div>
           </div>
           <div

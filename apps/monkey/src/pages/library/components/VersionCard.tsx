@@ -7,7 +7,7 @@ import { computed, defineComponent, ref } from 'vue'
 import { useDriveAction } from '@/hooks/useDriveAction'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
-import { versionSpec } from '../model'
+import { isLocatableVersion, isPlayableVersion, versionSpec } from '../model'
 import { useLibraryDataStore } from '../store'
 
 export default defineComponent({
@@ -22,14 +22,20 @@ export default defineComponent({
     progressPercent: { type: Number, default: undefined },
     onPlay: { type: Function as PropType<(version: LibraryVersion) => void>, required: true },
     onLocate: { type: Function as PropType<(version: LibraryVersion) => void>, required: true },
+    onOpenFolder: { type: Function as PropType<(version: LibraryVersion) => void>, default: undefined },
   },
   setup(props) {
     const mediaLibrary = useMediaLibraryStore()
     const data = useLibraryDataStore()
-    const actions = useDriveAction()
+    const actions = useDriveAction({
+      onTagApplied: async () => {
+        await data.reloadFolderLabels([props.version.parentNativeId])
+        await data.refresh()
+      },
+    })
     const manageRef = ref<HTMLButtonElement | null>(null)
     const menuOpen = ref(false)
-    const starred = ref(false)
+    const starred = computed(() => props.version.starred === true)
 
     const driveItem = computed<Share.Entity.FilesItem>(() => {
       const version = props.version
@@ -85,25 +91,19 @@ export default defineComponent({
       await data.refresh()
     }
 
-    function scheduleLabelReload() {
-      if (typeof window === 'undefined')
-        return
-      window.setTimeout(() => {
-        void data.reloadFolderLabels([props.version.parentNativeId])
-      }, 1200)
-    }
-
     const menuGroups = computed<ActionMenuGroup[]>(() => [
       [
         {
           id: 'play',
           label: '播放此版本',
+          disabled: () => !isPlayableVersion(props.version),
           leading: () => <Icon name={I.PLAY} size="sm" />,
           onSelect: () => props.onPlay(props.version),
         },
         {
           id: 'locate',
           label: '定位到网盘',
+          disabled: () => !isLocatableVersion(props.version),
           leading: () => <Icon name={I.LIBRARY_LOCATE} size="sm" />,
           onSelect: () => props.onLocate(props.version),
         },
@@ -111,7 +111,7 @@ export default defineComponent({
           id: 'open-drive',
           label: '在网盘打开',
           leading: () => <Icon name={I.LIBRARY_FOLDER} size="sm" />,
-          onSelect: () => props.onLocate(props.version),
+          onSelect: () => (props.onOpenFolder ?? props.onLocate)(props.version),
         },
         {
           id: 'info',
@@ -137,7 +137,6 @@ export default defineComponent({
           leading: () => <Icon name={I.TAG} size="sm" />,
           onSelect: () => {
             void actions.tagBatch([driveItem.value])
-            scheduleLabelReload()
           },
         },
         {
@@ -145,10 +144,9 @@ export default defineComponent({
           label: starred.value ? '取消收藏' : '收藏',
           leading: () => <Icon name={starred.value ? I.BOOKMARK_FILL : I.BOOKMARK} size="sm" />,
           onSelect: async () => {
-            if (await actions.starBatch([driveItem.value])) {
-              starred.value = !starred.value
-              await data.refresh()
-            }
+            const nextStarred = !starred.value
+            if (await actions.starBatch([driveItem.value]))
+              data.setVersionStarred(props.version.fileUid, nextStarred)
           },
         },
         {
@@ -177,6 +175,8 @@ export default defineComponent({
     return () => {
       const version = props.version
       const missing = version.presence !== 'present'
+      const playable = isPlayableVersion(version)
+      const locatable = isLocatableVersion(version)
       const folderLabel = props.folderName || (version.parentNativeId === '0' ? '全部文件' : '')
       return (
         <article class={['ver-row', missing && 'is-missing']} data-file-uid={version.fileUid}>
@@ -184,9 +184,9 @@ export default defineComponent({
             type="button"
             class="ver-play"
             data-action="play-file"
-            disabled={missing || !version.pickCode}
+            disabled={!playable}
             aria-label={`播放 ${version.fileName}`}
-            title={!version.pickCode ? '缺少播放地址' : missing ? '文件缺失' : `播放 ${version.fileName}`}
+            title={missing ? '文件缺失' : !playable ? '缺少播放地址' : `播放 ${version.fileName}`}
             onClick={() => props.onPlay(version)}
           >
             <Icon name={I.PLAY} size="sm" aria-hidden="true" />
@@ -219,8 +219,8 @@ export default defineComponent({
               type="button"
               class="ver-act"
               data-action="locate"
-              disabled={missing}
-              title="定位到网盘"
+              disabled={!locatable}
+              title={missing ? '文件缺失' : !locatable ? '缺少播放地址' : '定位到网盘'}
               onClick={() => props.onLocate(version)}
             >
               <Icon name={I.LIBRARY_LOCATE} size="sm" aria-hidden="true" />

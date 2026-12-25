@@ -73,4 +73,29 @@ describe('library theme styles', () => {
     }
     expect(css).not.toContain('@variant motion-safe {\n  .app-library-immersive')
   })
+
+  it('除沉浸式无 hero 时工具栏回到文档流，并补齐卡片覆盖按钮与轨道禁用样式', () => {
+    const flowRule = block(
+      '.app-library-immersive .lib-page--immersive-flow .lib-toolbar {',
+      '.app-library-immersive .lib-page--immersive-flow .lib-toolbar [data-app-location-capsule]',
+    )
+    expect(flowRule).toContain('position: relative')
+    expect(flowRule).toContain('inset: auto')
+    expect(flowRule).toContain('background: color-mix')
+    expect(flowRule).toContain('color: var(--color-base-content)')
+    expect(css).toContain('.app-library-immersive .lib-page--immersive-flow .lib-toolbar .ui-header__content')
+    expect(css).toContain('@media (max-width: 680px)')
+    expect(css).toMatch(/\.app-library-immersive \.lib-page--immersive-flow \.lib-toolbar \.ui-header__content \{[^}]*flex-wrap: wrap/)
+
+    const openButton = block('.lib-pcard__open,\n.lib-cwcard__open {\n  position: absolute', '\n.lib-pcard__art {')
+    expect(openButton).toContain('position: absolute')
+    expect(openButton).toContain('inset: 0')
+    expect(openButton).toContain('z-index: var(--ui-z-cover)')
+    expect(css).toMatch(/\.lib-card-play \{[^}]*z-index: var\(--ui-z-elevated\)/)
+    expect(css).toMatch(/\.lib-card-play:disabled \{[^}]*opacity: 0\.45/)
+
+    expect(css).toContain('.lib-rail-nav button:disabled')
+    expect(css).toMatch(/@media \(hover: none\) \{[\s\S]*?\.lib-rail-nav \{\s*display: none;/)
+    expect(css).toMatch(/@media \(pointer: coarse\) \{\s*\.lib-rail-nav \{\s*display: none;\s*\}\s*\}/)
+  })
 })

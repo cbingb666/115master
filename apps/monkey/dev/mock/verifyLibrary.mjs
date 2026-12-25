@@ -376,7 +376,7 @@ async function verifyHomeContent(page, origin, capture) {
   await catButton.click()
   await catPop.locator('[data-val="tv"]').click()
   await emptyState.waitFor()
-  await page.locator('.lib-result-head [data-action="clear-filters"]').click()
+  await page.locator('.lib-filters [data-action="clear-filters"]').click()
   await page.locator('[data-app-lib-hero]').waitFor()
   assert.equal(await page.locator('#rail-all .lib-pcard').count(), 7)
 
@@ -413,7 +413,7 @@ async function verifyHomeContent(page, origin, capture) {
   assert.match(await page.locator('.lib-result-head').textContent() ?? '', /筛选结果/)
   assert.match(await page.locator('.lib-result-head').textContent() ?? '', /1 部/)
   assert.match(await page.locator('.lib-result-head').textContent() ?? '', /搜索「潮汐」/)
-  assert.match(await page.locator('.lib-result-head').textContent() ?? '', /清除筛选/)
+  assert.equal(await page.locator('.lib-filters .lib-flt-clear').count(), 1)
   assert.deepEqual(await page.locator('.lib-poster-grid .lib-pcard__title').allTextContents(), ['潮汐来信'])
   await page.getByRole('button', { name: '清除搜索', exact: true }).click()
   await page.locator('[data-app-lib-hero]').waitFor()
@@ -503,6 +503,24 @@ async function verifyHomeContent(page, origin, capture) {
   else
     assert.notEqual(toolbarColor, 'rgb(255, 255, 255)', '浅色沉浸工具栏文字应随主题变深')
   await capture?.('library-immersive-home')
+
+  await catButton.click()
+  await catPop.locator('[data-val="tv"]').click()
+  await page.locator('.lib-results').waitFor()
+  assert.equal(await page.locator('[data-app-lib-hero]').count(), 0, '沉浸筛选无结果时应收起 hero')
+  assert.equal(await page.locator('.lib-page').evaluate(el => el.classList.contains('lib-page--immersive-flow')), true, '沉浸无 hero 时页面应进入流式工具栏布局')
+  assert.equal(await page.locator('[data-app-library-toolbar]').evaluate(el => getComputedStyle(el).position), 'relative', '沉浸无 hero 时工具栏应回到文档流')
+  const flowMetrics = await page.evaluate(() => {
+    const toolbar = document.querySelector('[data-app-library-toolbar]')?.getBoundingClientRect()
+    const filters = document.querySelector('.lib-filters')?.getBoundingClientRect()
+    return { toolbarBottom: toolbar?.bottom ?? 0, filtersTop: filters?.top ?? 0 }
+  })
+  assert.ok(flowMetrics.filtersTop >= flowMetrics.toolbarBottom - 1, `沉浸筛选栏不应被工具栏遮挡：${flowMetrics.filtersTop}/${flowMetrics.toolbarBottom}`)
+  await capture?.('library-immersive-flow')
+  await page.locator('.lib-filters [data-action="clear-filters"]').click()
+  await page.locator('[data-app-lib-hero]').waitFor()
+  assert.equal(await page.locator('.lib-page').evaluate(el => el.classList.contains('lib-page--immersive-flow')), false, '恢复 hero 后应退出沉浸流式布局')
+  assert.equal(await page.locator('[data-app-library-toolbar]').evaluate(el => getComputedStyle(el).position), 'absolute', '沉浸 hero 恢复后工具栏应重新悬浮')
 
   await page.locator('[data-app-library-toolbar] [data-action="open-prefs"]').click()
   const settings = page.getByRole('dialog', { name: '偏好设置', exact: true })
@@ -642,7 +660,7 @@ async function collectLibraryThemeSnapshot(page) {
       heroHeight: hero ? Math.round(hero.getBoundingClientRect().height) : null,
       secTitle: read('[data-rail-sec="cw"] .lib-sec-head h2'),
       secCount: read('[data-rail-sec="cw"] .lib-sec-cnt'),
-      railNav: read('[data-rail-sec="cw"] [data-action="rail-scroll"]'),
+      railNav: read('[data-rail-sec="all"] [data-action="rail-scroll"][data-dir="1"]'),
       posterArt: read('#rail-all .lib-pcard__art'),
       posterBadge: read('#rail-all .lib-pcard__badge'),
       posterRate: read('#rail-all .lib-pcard__rate'),
@@ -682,7 +700,7 @@ async function openFilterEmptyState(page) {
 }
 
 async function clearFilterEmptyState(page) {
-  await page.locator('.lib-result-head [data-action="clear-filters"]').click()
+  await page.locator('.lib-filters [data-action="clear-filters"]').click()
   await page.locator('[data-app-lib-hero]').waitFor()
   await page.locator('.lib-empty-state').waitFor({ state: 'detached' })
 }
@@ -977,7 +995,7 @@ async function verifyThemeFollowsGlobal(page, capture) {
 
 async function verifyDetailAndLocate(page, origin, capture) {
   await page.locator('#rail-all .lib-pcard[data-film="douban:mock_multi_format"]').click()
-  await page.waitForURL(/#\/library\/film\/douban:mock_multi_format$/)
+  await page.waitForURL(/#\/library\/film\/douban:mock_multi_format(?:\?|$)/)
   const detail = page.locator('[data-app-library-detail][data-film="douban:mock_multi_format"]')
   await detail.waitFor()
   await detail.locator('.lib-dt-info h1').filter({ hasText: '多格式演示' }).waitFor()
@@ -1133,7 +1151,7 @@ async function verifyDetailAndLocate(page, origin, capture) {
   assert.equal(await page.locator('[data-app-sider]').isVisible(), true)
 
   await page.locator('[data-action="hero-detail"]').click()
-  await page.waitForURL(/#\/library\/film\/douban:mock_interstellar$/)
+  await page.waitForURL(/#\/library\/film\/douban:mock_interstellar(?:\?|$)/)
   const single = page.locator('[data-app-library-detail][data-film="douban:mock_interstellar"]')
   await single.waitFor()
   await single.locator('.lib-dt-info h1').filter({ hasText: '星际远航' }).waitFor()

@@ -2,7 +2,7 @@ import type { PropType } from 'vue'
 import type { LibraryFilm } from '../model'
 import { defineComponent, withMemo } from 'vue'
 import { I, Icon } from '@/icons'
-import { filmDisplayTitle, formatRating, remainingMinutes } from '../model'
+import { filmDisplayTitle, formatRating, remainingMinutes, resolveLibraryPlayback } from '../model'
 
 function imageFallback(event: Event) {
   const image = event.currentTarget as HTMLImageElement | null
@@ -24,16 +24,11 @@ function filmMeta(film: LibraryFilm): string {
 function cardAriaLabel(film: LibraryFilm): string {
   const title = filmDisplayTitle(film)
   const prefix = film.code && title.toUpperCase() !== film.code ? `${film.code} ` : ''
-  return `${prefix}${title}，查看详情`
-}
-
-function handleCardKeydown(event: KeyboardEvent, action: () => void) {
-  if (event.target !== event.currentTarget)
-    return
-  if (event.key !== 'Enter' && event.key !== ' ')
-    return
-  event.preventDefault()
-  action()
+  const details = [filmMeta(film)]
+  if (film.rating !== undefined)
+    details.push(`${formatRating(film.rating)} 分`)
+  const detailText = details.filter(Boolean).join('，')
+  return `${prefix}${title}${detailText ? `，${detailText}` : ''}，查看详情`
 }
 
 export const FilmPosterCard = defineComponent({
@@ -59,48 +54,44 @@ export const FilmPosterCard = defineComponent({
       [props.film, props.onOpen, props.onPlay],
       () => {
         const film = props.film
+        const playback = resolveLibraryPlayback(film)
+        const progress = playback?.progress
         return (
-          <div
-            class="lib-pcard"
-            role="button"
-            tabindex={0}
-            data-action="open-film"
-            data-film={film.mediaKey}
-            aria-label={cardAriaLabel(film)}
-            onClick={open}
-            onKeydown={(event: KeyboardEvent) => handleCardKeydown(event, open)}
-          >
-            <span class="lib-pcard__art">
-              {film.posterUrl && (
-                <img
-                  src={film.posterUrl}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  onError={imageFallback}
-                />
-              )}
-              {film.versions.length > 1 && (
-                <span class="lib-pcard__badge">{`${film.versions.length} 个版本`}</span>
-              )}
-              {film.rating !== undefined && (
-                <span class="lib-pcard__rate" data-pcard-rate="">
-                  <b>{formatRating(film.rating)}</b>
-                  <span>分</span>
-                </span>
-              )}
-              {film.progress && (
-                <span class="lib-pcard__prog" aria-hidden="true">
-                  <i style={{ width: `${film.progress.percent}%` }} />
-                </span>
-              )}
+          <div class="lib-pcard" data-film={film.mediaKey}>
+            <span class="lib-pcard__media">
+              <span class="lib-pcard__art">
+                {film.posterUrl && (
+                  <img
+                    src={film.posterUrl}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    onError={imageFallback}
+                  />
+                )}
+                {film.versions.length > 1 && (
+                  <span class="lib-pcard__badge">{`${film.versions.length} 个版本`}</span>
+                )}
+                {film.rating !== undefined && (
+                  <span class="lib-pcard__rate" data-pcard-rate="">
+                    <b>{formatRating(film.rating)}</b>
+                    <span>分</span>
+                  </span>
+                )}
+                {progress && (
+                  <span class="lib-pcard__prog" aria-hidden="true">
+                    <i style={{ width: `${progress.percent}%` }} />
+                  </span>
+                )}
+              </span>
               <button
                 type="button"
                 class="lib-card-play"
                 data-action="play-film"
                 data-film={film.mediaKey}
                 aria-label={`播放 ${film.title}`}
-                title="播放"
+                title={playback ? '播放' : '暂无可播放版本'}
+                disabled={!playback}
                 onClick={play}
               >
                 <Icon name={I.PLAY} size="sm" aria-hidden="true" />
@@ -114,6 +105,14 @@ export const FilmPosterCard = defineComponent({
               </span>
               <span class="lib-pcard__meta">{filmMeta(film)}</span>
             </span>
+            <button
+              type="button"
+              class="lib-pcard__open"
+              data-action="open-film"
+              data-film={film.mediaKey}
+              aria-label={cardAriaLabel(film)}
+              onClick={open}
+            />
           </div>
         )
       },
@@ -147,31 +146,27 @@ export const FilmLandscapeCard = defineComponent({
       () => {
         const film = props.film
         const image = film.backdropUrl || film.posterUrl
-        const percent = film.progress?.percent ?? 0
-        const remaining = remainingMinutes(film)
+        const playback = resolveLibraryPlayback(film)
+        const progress = playback?.progress
+        const percent = progress?.percent ?? 0
+        const remaining = progress ? remainingMinutes(film) : undefined
         return (
-          <div
-            class="lib-cwcard"
-            role="button"
-            tabindex={0}
-            data-action="open-film"
-            data-film={film.mediaKey}
-            aria-label={cardAriaLabel(film)}
-            onClick={open}
-            onKeydown={(event: KeyboardEvent) => handleCardKeydown(event, open)}
-          >
-            <span class="lib-cwcard__art">
-              {image && (
-                <img src={image} alt="" loading="lazy" decoding="async" onError={imageFallback} />
-              )}
-              <span class="lib-cwcard__shade" aria-hidden="true" />
+          <div class="lib-cwcard" data-film={film.mediaKey}>
+            <span class="lib-cwcard__media">
+              <span class="lib-cwcard__art">
+                {image && (
+                  <img src={image} alt="" loading="lazy" decoding="async" onError={imageFallback} />
+                )}
+                <span class="lib-cwcard__shade" aria-hidden="true" />
+              </span>
               <button
                 type="button"
                 class="lib-card-play"
                 data-action="play-film"
                 data-film={film.mediaKey}
                 aria-label={`播放 ${film.title}`}
-                title="继续播放"
+                title={progress ? '继续播放' : playback ? '播放' : '暂无可播放版本'}
+                disabled={!playback}
                 onClick={play}
               >
                 <Icon name={I.PLAY} size="sm" aria-hidden="true" />
@@ -191,6 +186,14 @@ export const FilmLandscapeCard = defineComponent({
                 <i style={{ width: `${percent}%` }} />
               </span>
             </span>
+            <button
+              type="button"
+              class="lib-pcard__open lib-cwcard__open"
+              data-action="open-film"
+              data-film={film.mediaKey}
+              aria-label={cardAriaLabel(film)}
+              onClick={open}
+            />
           </div>
         )
       },

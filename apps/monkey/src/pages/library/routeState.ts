@@ -110,9 +110,12 @@ export function setLibraryRouteSort(router: Router, sort: LibrarySort): Promise<
   return commitLibraryRoute(router, next, 'push')
 }
 
-export function openLibraryRouteViewAll(router: Router, rail: string): Promise<void> {
+const viewAllNavigations = new WeakMap<Router, { source: string, openedPath: string }>()
+
+export async function openLibraryRouteViewAll(router: Router, rail: string): Promise<void> {
   if (!LIBRARY_VIEW_ALL_RAILS.has(rail))
-    return Promise.resolve()
+    return
+  const source = router.currentRoute.value.fullPath
   const next: LibraryRouteState = {
     ...currentLibraryRouteState(router),
     query: DEFAULT_LIBRARY_ROUTE_STATE.query,
@@ -121,12 +124,49 @@ export function openLibraryRouteViewAll(router: Router, rail: string): Promise<v
     tag: DEFAULT_LIBRARY_ROUTE_STATE.tag,
     view: rail as LibraryViewAllRail,
   }
-  return commitLibraryRoute(router, next, 'push')
+  await commitLibraryRoute(router, next, 'push')
+  viewAllNavigations.set(router, {
+    source,
+    openedPath: router.currentRoute.value.fullPath,
+  })
+}
+
+export function isLibraryReturnPath(value: unknown): value is string {
+  if (typeof value !== 'string' || !value.startsWith('/'))
+    return false
+  const path = value.split('#')[0]!.split('?')[0]!
+  return path === '/library' || path.startsWith('/library/')
+}
+
+export function isLibraryHomePath(value: unknown): value is string {
+  if (typeof value !== 'string' || !value.startsWith('/'))
+    return false
+  const path = value.split('#')[0]!.split('?')[0]!
+  return path === '/library'
+}
+
+function libraryPathHasView(value: string): boolean {
+  const query = value.split('#')[0]!.split('?')[1] ?? ''
+  return new URLSearchParams(query).has('view')
 }
 
 export function closeLibraryRouteViewAll(router: Router): Promise<void> {
+  const back = (router.options.history.state as { back?: unknown } | undefined)?.back
+  if (isLibraryHomePath(back) && !libraryPathHasView(back)) {
+    viewAllNavigations.delete(router)
+    router.back()
+    return Promise.resolve()
+  }
+  /** Memory history in tests does not expose a `back` pointer; only reuse back when the view-all route is still exactly the entry opened from library home. */
+  const tracked = viewAllNavigations.get(router)
+  if (!back && tracked && router.currentRoute.value.fullPath === tracked.openedPath && isLibraryHomePath(tracked.source)) {
+    viewAllNavigations.delete(router)
+    router.back()
+    return Promise.resolve()
+  }
+  viewAllNavigations.delete(router)
   const next: LibraryRouteState = { ...currentLibraryRouteState(router), view: null }
-  return commitLibraryRoute(router, next, 'push')
+  return commitLibraryRoute(router, next, 'replace')
 }
 
 export function clearLibraryRouteFilters(router: Router): Promise<void> {

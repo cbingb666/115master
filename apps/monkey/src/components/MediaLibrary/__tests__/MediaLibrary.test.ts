@@ -825,7 +825,11 @@ describe('mediaLibrary UI components', () => {
     unmatched.dispatchEvent(space)
     expect(space.defaultPrevented).toBe(true)
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/drive/20'))
-    expect(router.currentRoute.value.query).toEqual({ locate: '2', from: 'library', return: '/library' })
+    expect(router.currentRoute.value.query).toEqual({
+      locate: '2',
+      from: 'library',
+      return: '/library/film/douban:mock_interstellar?from=/',
+    })
     expect(store.panelOpen).toBe(false)
   })
 

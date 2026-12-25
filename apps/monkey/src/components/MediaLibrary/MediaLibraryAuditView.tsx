@@ -4,7 +4,7 @@ import { parseFileUid } from '@115master/file-index'
 import { getMovieSourceMeta, isMovieSourceId } from '@115master/movie-source'
 import { Button, Input, Loading, Pagination, SegmentedControl, useToast } from '@115master/ui'
 import { computed, defineComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { PAGINATION_LABELS, PAGINATION_PAGE_SIZE_OPTIONS } from '@/constants'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
@@ -12,6 +12,7 @@ import { useMediaLibraryAuditQueryState } from './panelRoute'
 
 const AUDIT_REFRESH_THROTTLE_MS = 120
 const AUDIT_SEARCH_DEBOUNCE_MS = 250
+const PANEL_QUERY_KEY_SET = new Set(['panel', 'panelTab', 'panelQ', 'panelPage', 'panelSize'])
 
 const AUDIT_TABS = [
   { value: 'all', label: '全部', counts: ['matched', 'unmatched', 'failed', 'pending'] },
@@ -157,6 +158,7 @@ export const MediaLibraryAuditView = defineComponent({
   name: 'MediaLibraryAuditView',
   setup() {
     const mediaLibrary = useMediaLibraryStore()
+    const route = useRoute()
     const router = useRouter()
     const toast = useToast()
     const auditQueryState = useMediaLibraryAuditQueryState()
@@ -403,6 +405,23 @@ export const MediaLibraryAuditView = defineComponent({
       }
     }
 
+    function currentReturnPath(): string {
+      const query: Record<string, string | string[]> = {}
+      for (const [key, value] of Object.entries(route.query)) {
+        if (PANEL_QUERY_KEY_SET.has(key) || value === null || value === undefined)
+          continue
+        if (typeof value === 'string') {
+          query[key] = value
+        }
+        else if (Array.isArray(value)) {
+          const values = value.filter((item): item is string => typeof item === 'string')
+          if (values.length)
+            query[key] = values
+        }
+      }
+      return router.resolve({ path: route.path, query, hash: route.hash }).fullPath
+    }
+
     async function activateRow(action: AuditRowAction) {
       if (locating.value)
         return
@@ -412,13 +431,18 @@ export const MediaLibraryAuditView = defineComponent({
       }
       locating.value = true
       try {
+        const returnPath = currentReturnPath()
         if (action.kind === 'detail') {
-          await router.push({ name: 'library-film', params: { mediaKey: action.mediaKey } })
+          await router.push({
+            name: 'library-film',
+            params: { mediaKey: action.mediaKey },
+            query: { from: returnPath },
+          })
         }
         else {
           await router.push({
             path: `/drive/${action.parentId}`,
-            query: { locate: action.fileId, from: 'library', return: '/library' },
+            query: { locate: action.fileId, from: 'library', return: returnPath },
           })
         }
       }
