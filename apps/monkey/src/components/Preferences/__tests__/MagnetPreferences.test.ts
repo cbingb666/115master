@@ -413,7 +413,7 @@ describe('magnet preferences', () => {
     getByRole(root, 'button', { name: /停用的网站/ }).click()
     await nextTick()
     expect(root.querySelector('[data-pref-magnet-blocked]')).not.toBeNull()
-    getByRole(nav, 'button', { name: '显示与浏览' }).click()
+    getByRole(nav, 'button', { name: '浏览' }).click()
     await nextTick()
     expect(section.value).toEqual(['display'])
     expect(root.querySelector('[data-pref-magnet-blocked]')).toBeNull()
