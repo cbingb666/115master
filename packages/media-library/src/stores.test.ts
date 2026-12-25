@@ -1066,6 +1066,42 @@ function defineStoreContractSuite(
         cleanup()
       }
     })
+
+    it('matches audit keywords by source id and display name and exposes queued retry flags', async () => {
+      const { store, cleanup } = createStore()
+      try {
+        const src = createSourceId('local', 'source-search')
+        const matched = makeBinding(src, 's1', 'Dune.2024.mkv', {
+          status: 'matched',
+          mediaKey: createMediaKey('douban:movie:1'),
+          matchedSource: 'Douban',
+        })
+        const failed = makeBinding(src, 's2', 'Failed.2024.mkv', {
+          status: 'failed',
+          matchedSource: 'JavBus',
+          failureReason: '超时',
+          pendingRetry: true,
+          retryNotBeforeMs: 12_000,
+        })
+        await store.commitMatch(makeRecord('douban:movie:1', '沙丘'), [matched])
+        await store.upsertBindings([failed])
+
+        const byId = await store.queryAudit({ keyword: 'javbus', offset: 0, limit: 10 })
+        expect(byId.rows.map(row => row.fileUid)).toEqual([failed.fileUid])
+        expect(byId.rows[0]?.pendingRetry).toBe(true)
+        expect(byId.rows[0]?.retryNotBeforeMs).toBe(12_000)
+
+        const byDisplayName = await store.queryAudit({ keyword: '豆瓣', offset: 0, limit: 10 })
+        expect(byDisplayName.rows.map(row => row.fileUid)).toEqual([matched.fileUid])
+        expect(byDisplayName.rows[0]?.pendingRetry).toBeUndefined()
+
+        const bySourceId = await store.queryAudit({ keyword: 'douban', offset: 0, limit: 10 })
+        expect(bySourceId.rows.map(row => row.fileUid)).toEqual([matched.fileUid])
+      }
+      finally {
+        cleanup()
+      }
+    })
   })
 }
 

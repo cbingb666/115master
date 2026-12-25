@@ -15,7 +15,7 @@ import type {
   MediaRecordRow,
   RecentMatchedItem,
 } from './types.ts'
-import { cloneRecord } from './utils.ts'
+import { buildAuditSearchText, cloneRecord } from './utils.ts'
 
 export type SqliteParam = string | number | bigint | Uint8Array | null
 
@@ -156,14 +156,7 @@ function escapeSqlLikePattern(raw: string): string {
 }
 
 function buildSearchText(binding: MediaBinding): string {
-  return [
-    binding.fileSnapshot.name,
-    binding.fileSnapshot.path ?? '',
-    binding.parsedIdentity.title ?? '',
-    binding.parsedIdentity.javCode ?? '',
-    binding.failureReason ?? '',
-    binding.edition ?? '',
-  ].join(' ').toLowerCase()
+  return buildAuditSearchText(binding)
 }
 
 function parseBinding(json: string): MediaBinding {
@@ -605,8 +598,8 @@ export class SqliteMediaLibraryStore implements MediaLibraryStore {
     const keyword = query.keyword?.trim().toLowerCase() ?? ''
     if (keyword) {
       const pattern = `%${escapeSqlLikePattern(keyword)}%`
-      conditions.push('(b.search_text LIKE ? ESCAPE \'\\\' OR LOWER(COALESCE(r.title, \'\')) LIKE ? ESCAPE \'\\\')')
-      params.push(pattern, pattern)
+      conditions.push('(b.search_text LIKE ? ESCAPE \'\\\' OR LOWER(COALESCE(r.title, \'\')) LIKE ? ESCAPE \'\\\' OR LOWER(COALESCE(b.matched_source, \'\')) LIKE ? ESCAPE \'\\\')')
+      params.push(pattern, pattern, pattern)
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
@@ -661,6 +654,7 @@ export class SqliteMediaLibraryStore implements MediaLibraryStore {
         ...(row.override_mode ? { overrideMode: row.override_mode as ManualOverride['mode'] } : {}),
         retryCount: binding.retryCount,
         ...(binding.retryNotBeforeMs !== undefined ? { retryNotBeforeMs: binding.retryNotBeforeMs } : {}),
+        ...(binding.pendingRetry ? { pendingRetry: true } : {}),
       }
     })
 
