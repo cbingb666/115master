@@ -2263,23 +2263,9 @@ html[data-app-immersive] [data-app-task-entry] {
 
 .lib-detail-missing {
   display: flex;
-  flex-direction: column;
+  min-height: 100%;
   align-items: center;
-  gap: 10px;
-  padding: 72px 24px;
-  color: color-mix(in oklab, var(--color-base-content) 64%, transparent);
-  text-align: center;
-}
-
-.lib-detail-missing h1 {
-  margin: 4px 0 0;
-  color: var(--color-base-content);
-  font-size: 20px;
-}
-
-.lib-detail-missing p {
-  margin: 0 0 6px;
-  font-size: 13px;
+  justify-content: center;
 }
 
 .drive-library-return {

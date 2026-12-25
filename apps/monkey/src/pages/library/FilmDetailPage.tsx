@@ -1,7 +1,7 @@
 import type { LibraryFilm, LibraryVersion } from './model'
 import { computed, defineComponent, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Main } from '@/components'
+import { Main, RouteEmptyState } from '@/components'
 import { I, Icon } from '@/icons'
 import LibraryRail from './components/LibraryRail'
 import LibraryToolbar from './components/LibraryToolbar'
@@ -131,12 +131,13 @@ export default defineComponent({
     function renderNotFound() {
       return (
         <div class="lib-detail-missing">
-          <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
-          <h1>影片尚未载入</h1>
-          <p>这条影片记录可能已被移除，或影库还在扫描中。</p>
-          <button type="button" class="lib-btn lib-btn--soft" onClick={() => void router.push({ name: 'library' })}>
-            返回影库
-          </button>
+          <RouteEmptyState
+            icon={I.MEDIA_LIBRARY}
+            title="这部影片不在影库里"
+            description="链接里的记录可能已移出影库，或者还在匹配中。"
+            primaryLabel="返回影库"
+            onPrimary={() => router.push({ name: 'library' })}
+          />
         </div>
       )
     }

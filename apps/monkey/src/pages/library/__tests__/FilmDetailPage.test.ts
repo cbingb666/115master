@@ -148,7 +148,7 @@ async function settle() {
   await new Promise(resolve => setTimeout(resolve, 0))
 }
 
-async function mountDetail() {
+async function mountDetail(path = '/library/film/douban%3A1') {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -159,7 +159,7 @@ async function mountDetail() {
       { path: '/drive/:cid', name: 'drive-folder', component: { render: () => null } },
     ],
   })
-  await router.push('/library/film/douban%3A1')
+  await router.push(path)
   await router.isReady()
   const root = document.createElement('div')
   document.body.append(root)
@@ -294,6 +294,26 @@ describe('library film detail page', () => {
     await settle()
     expect(view.router.currentRoute.value.name).toBe('video')
     expect((view.router.currentRoute.value.params as { pickCode?: string }).pickCode).toBe('pick-c')
+    view.dispose()
+  })
+
+  it('renders the shared route empty state for a missing film while keeping the library shell', async () => {
+    mocks.data.films = []
+    const view = await mountDetail('/library/film/missing')
+    const detail = view.root.querySelector('[data-app-library-detail]')!
+    const empty = detail.querySelector<HTMLElement>('[data-ui-empty][data-layout="page"]')!
+    expect(empty).toBeTruthy()
+    expect(empty.querySelector('h1')?.textContent).toBe('这部影片不在影库里')
+    expect(empty.querySelector('p')?.textContent).toContain('链接里的记录可能已移出影库，或者还在匹配中。')
+    expect(empty.querySelector('code')).toBeNull()
+    expect(detail.querySelector('[data-app-library-toolbar] .lib-pill__title')?.textContent).toBe('影片详情')
+    expect(detail.querySelectorAll('.lib-detail-missing')).toHaveLength(1)
+    const buttons = [...empty.querySelectorAll<HTMLButtonElement>('button')]
+    expect(buttons.map(button => button.textContent)).toEqual(['返回影库'])
+    expect(document.activeElement).toBe(empty.querySelector('h1'))
+    buttons[0]!.click()
+    await settle()
+    expect(view.router.currentRoute.value.name).toBe('library')
     view.dispose()
   })
 })
