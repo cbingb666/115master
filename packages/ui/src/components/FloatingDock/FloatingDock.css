@@ -4,45 +4,79 @@
     height 180ms var(--ui-ease-move);
 }
 
-.ui-floating-dock-enter-active {
-  transition:
-    transform 180ms var(--ui-ease-enter),
-    opacity 180ms var(--ui-ease-enter);
+@keyframes ui-floating-dock-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
-.ui-floating-dock-enter-from,
-.ui-floating-dock-leave-to {
-  opacity: 0;
-  transform: scale(0.98);
+@keyframes ui-floating-dock-leave {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
 }
 
-.ui-floating-dock-leave-active {
+.ui-floating-dock-enter {
+  animation: ui-floating-dock-enter 180ms var(--ui-ease-enter);
+}
+
+.ui-floating-dock-leave {
   pointer-events: none;
-  transition:
-    transform 140ms var(--ui-ease-exit),
-    opacity 140ms var(--ui-ease-exit);
+  animation: ui-floating-dock-leave 140ms var(--ui-ease-exit) both;
 }
 
-.ui-floating-dock-content-enter-active {
-  transition: opacity 180ms var(--ui-ease-enter);
+@keyframes ui-floating-dock-content-enter {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
-.ui-floating-dock-content-enter-from,
-.ui-floating-dock-content-leave-to {
-  opacity: 0;
+@keyframes ui-floating-dock-content-leave {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
 }
 
-.ui-floating-dock-content-leave-active {
+.ui-floating-dock-content-enter {
+  animation: ui-floating-dock-content-enter 180ms var(--ui-ease-enter);
+}
+
+.ui-floating-dock-content-leave {
   pointer-events: none;
-  transition: opacity 140ms var(--ui-ease-exit);
+  animation: ui-floating-dock-content-leave 140ms var(--ui-ease-exit) both;
 }
 
 @variant motion-reduce {
   .ui-floating-dock,
-  .ui-floating-dock-enter-active,
-  .ui-floating-dock-leave-active,
-  .ui-floating-dock-content-enter-active,
-  .ui-floating-dock-content-leave-active {
-    transition: none;
+  .ui-floating-dock-enter,
+  .ui-floating-dock-leave,
+  .ui-floating-dock-content-enter,
+  .ui-floating-dock-content-leave {
+    animation: none;
+  }
+
+  .ui-floating-dock-leave,
+  .ui-floating-dock-content-leave {
+    opacity: 0;
   }
 }

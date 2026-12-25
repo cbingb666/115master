@@ -87,6 +87,9 @@ const FileListViewport = defineComponent({
     const paused = shallowRef(!props.active)
     let offset = 0
     let lastScrollOffset = 0
+    let viewportScrollTop = 0
+    let viewportScrollTopValid = false
+    let scrollPadding: { start: number, end: number } | undefined
     let restoring = false
     let restoredTop: number | undefined
     const gap = computed(() => {
@@ -108,7 +111,9 @@ const FileListViewport = defineComponent({
       return sections.value ? sections.value.rowByItem[index] : Math.floor(index / columns.value)
     }
 
+    let viewportDirty = true
     watch(() => props.active, (active) => {
+      viewportDirty = true
       if (active) {
         void nextTick(updateMargin)
         return
@@ -175,6 +180,11 @@ const FileListViewport = defineComponent({
     function updateMargin() {
       if (!props.active)
         return { marginChanged: false, layoutChanged: false }
+      const scroll = props.getScrollElement?.()
+      if (scroll) {
+        viewportScrollTop = scroll.scrollTop
+        viewportScrollTopValid = true
+      }
       const prevColumns = columns.value
       const prevGap = gap.value
 
@@ -193,8 +203,10 @@ const FileListViewport = defineComponent({
       }
 
       const marginChanged = margin.value !== nextMargin
-      if (marginChanged)
+      if (marginChanged) {
         margin.value = nextMargin
+        scrollPadding = undefined
+      }
       return {
         marginChanged,
         layoutChanged: marginChanged || columns.value !== prevColumns || gap.value !== prevGap,
@@ -267,7 +279,10 @@ const FileListViewport = defineComponent({
     /** 起步时先停用快览和扫光，稍后再补齐屏外卡片。 */
     const deferOverscan = shallowRef(false)
     watch(scrolling, (moving, _, cleanup) => {
-      if (!moving || restoring || columns.value < 2)
+      if (!moving)
+        return
+      scrollPadding = undefined
+      if (restoring || columns.value < 2)
         return
       deferOverscan.value = true
       const timer = setTimeout(() => {
@@ -369,18 +384,23 @@ const FileListViewport = defineComponent({
         })
       }
     })
-    function viewportBounds(scroll: HTMLElement) {
-      const style = getComputedStyle(scroll)
-      const start = Number.parseFloat(style.scrollPaddingTop) || 0
-      const end = Number.parseFloat(style.scrollPaddingBottom) || 0
-      return { start, height: Math.max(0, scroll.clientHeight - start - end) }
+    function viewportBounds(scroll: HTMLElement, height: number) {
+      if (!scrollPadding) {
+        const style = getComputedStyle(scroll)
+        scrollPadding = {
+          start: Number.parseFloat(style.scrollPaddingTop) || 0,
+          end: Number.parseFloat(style.scrollPaddingBottom) || 0,
+        }
+      }
+      const { start, end } = scrollPadding
+      return { start, height: Math.max(0, height - start - end) }
     }
 
     function captureAnchor(previous = keys.value) {
       const scroll = props.getScrollElement?.()
       if (!scroll || !track.value)
         return
-      const { start, height } = viewportBounds(scroll)
+      const { start, height } = viewportBounds(scroll, scroll.clientHeight)
       const top = scroll.getBoundingClientRect().top + start
       return readAnchor(track.value, top, top + height, previous)
     }
@@ -427,13 +447,15 @@ const FileListViewport = defineComponent({
           const row = list.measurementsCache[rowOf(index)]
           if (!row)
             return
-          const { start } = viewportBounds(scroll)
+          const { start } = viewportBounds(scroll, scroll.clientHeight)
           const offset = Math.max(1 - row.size, anchor.offset)
           const cell = track.value.querySelector<HTMLElement>(`[data-file-cell="${index}"]`)
           const target = cell
             ? scroll.scrollTop + cell.getBoundingClientRect().top - scroll.getBoundingClientRect().top
             : row.start
           scroll.scrollTop = target - start - offset
+          viewportScrollTop = scroll.scrollTop
+          viewportScrollTopValid = true
           // 紧接的按下事件可能先取消还原，再收到这次定位的 scroll 事件。
           if (initialList.value)
             lastScrollOffset = scroll.scrollTop
@@ -498,11 +520,15 @@ const FileListViewport = defineComponent({
         if (scroll.scrollTop !== 0)
           scroll.scrollTo({ top: 0, behavior: 'auto' })
         lastScrollOffset = 0
+        viewportScrollTop = 0
+        viewportScrollTopValid = true
         return
       }
       if (window.scrollY !== 0)
         window.scrollTo({ top: 0, behavior: 'auto' })
       lastScrollOffset = 0
+      viewportScrollTop = 0
+      viewportScrollTopValid = true
     }
 
     async function reset() {
@@ -565,7 +591,8 @@ const FileListViewport = defineComponent({
       if (nextWidth !== undefined)
         setWidth(nextWidth)
     })
-    const viewportHeight = shallowRef(window.innerHeight)
+    const viewportHeight = shallowRef(0)
+    let viewportHeightSource: HTMLElement | undefined
     const windowRange = shallowRef<FileViewport>()
     let previousTop = 0
     let direction = 1
@@ -586,11 +613,19 @@ const FileListViewport = defineComponent({
       const scroll = props.getScrollElement?.()
       if (!scroll || !props.active)
         return
-      viewportHeight.value = scroll.clientHeight
+      if (viewportDirty || viewportHeightSource !== scroll) {
+        viewportHeightSource = scroll
+        viewportHeight.value = scroll.clientHeight
+        viewportDirty = false
+      }
       if (!props.onViewport || !track.value)
         return
-      const bounds = viewportBounds(scroll)
-      const { scrollTop } = scroll
+      const bounds = viewportBounds(scroll, viewportHeight.value)
+      if (!viewportScrollTopValid) {
+        viewportScrollTop = scroll.scrollTop
+        viewportScrollTopValid = true
+      }
+      const scrollTop = viewportScrollTop
       const top = scrollTop + bounds.start
       const bottom = top + bounds.height
       const groups = sections.value
@@ -630,13 +665,21 @@ const FileListViewport = defineComponent({
       windowRange.value = view
       props.onViewport(view)
     }
+    watch(() => props.bottomBar, () => {
+      if (props.viewType === 'gallery')
+        scrollPadding = undefined
+    })
     watch([track, () => props.viewType, () => props.active], () => {
       direction = 1
       lastMove = 0
+      viewportDirty = true
+      viewportScrollTopValid = false
+      scrollPadding = undefined
       windowRange.value = undefined
     })
     watch([track, scrolling, margin, galleryHeight, visible, () => props.bottomBar, () => props.active, () => props.items.length, () => props.onViewport], () => publishViewport(), { flush: 'post' })
     useResizeObserver(scrollElement, () => {
+      viewportDirty = true
       updateMargin()
       publishViewport()
     })
@@ -652,6 +695,8 @@ const FileListViewport = defineComponent({
       const currentOffset = virtualizer().scrollOffset ?? props.getScrollElement?.()?.scrollTop ?? window.scrollY
       const moved = currentOffset !== lastScrollOffset
       lastScrollOffset = currentOffset
+      viewportScrollTop = currentOffset
+      viewportScrollTopValid = true
       if (restoredTop !== undefined && currentOffset > restoredTop)
         restoredTop = undefined
       publishViewport()

@@ -8,7 +8,7 @@ import type { FileListViewportHandle } from '@/components/FileList/FileListViewp
 import { ActionMenu, Button, Dialog, Empty, FloatingDock, Loading, Pagination, SelectionHeader, StatusFeedback, useCollectionSelection, useModalMonitor } from '@115master/ui'
 import { format } from '@115master/utils'
 import { onLongPress, useEventListener, useResizeObserver } from '@vueuse/core'
-import { computed, defineComponent, h, ref, shallowRef, watch } from 'vue'
+import { computed, defineComponent, h, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSpaceReady } from '@/app/spaceReady'
 import FileListSkeleton from '@/components/FileList/FileListSkeleton'
@@ -160,15 +160,32 @@ export default defineComponent({
     }, { flush: 'sync' })
 
     function nearEnd() {
+      if (locked.value || !recent.hasMore.value || modal.active.value || menu.value || blankMenu.value)
+        return
       const el = scroll.value
-      if (el && el.clientHeight && recent.hasMore.value && !locked.value && !modal.active.value
-        && !menu.value && !blankMenu.value && el.scrollHeight - el.scrollTop - el.clientHeight <= 480) {
+      if (el && el.clientHeight && el.scrollHeight - el.scrollTop - el.clientHeight <= 480)
         recent.loadMore()
-      }
     }
+    let nearEndFrame = 0
+    let nearEndInnerFrame = 0
+    function scheduleNearEnd() {
+      if (nearEndFrame || nearEndInnerFrame)
+        return
+      nearEndFrame = requestAnimationFrame(() => {
+        nearEndFrame = 0
+        nearEndInnerFrame = requestAnimationFrame(() => {
+          nearEndInnerFrame = 0
+          nearEnd()
+        })
+      })
+    }
+    onBeforeUnmount(() => {
+      cancelAnimationFrame(nearEndFrame)
+      cancelAnimationFrame(nearEndInnerFrame)
+    })
     useEventListener(scroll, 'scroll', nearEnd, { passive: true })
     useResizeObserver(scroll, nearEnd)
-    watch([groups, locked, modal.active, recent.hasMore, view], nearEnd, { flush: 'post' })
+    watch([groups, locked, modal.active, recent.hasMore, view], scheduleNearEnd, { flush: 'post' })
 
     let anchor: string | undefined
     let held: string | undefined
