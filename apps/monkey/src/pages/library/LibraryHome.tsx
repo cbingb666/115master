@@ -1,6 +1,6 @@
 import type { LibraryFilm } from './model'
 import { onClickOutside, useEventListener } from '@vueuse/core'
-import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineComponent, onBeforeUnmount, onMounted, ref, Transition, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Main } from '@/components'
 import { I, Icon } from '@/icons'
@@ -9,6 +9,7 @@ import { FilmPosterCard } from './components/FilmCard'
 import LibraryOnboarding from './components/LibraryOnboarding'
 import LibraryRail from './components/LibraryRail'
 import LibraryToolbar from './components/LibraryToolbar'
+import { heroPalette } from './heroPalette'
 import {
   buildFolderSummaries,
   continueWatchingFilms,
@@ -78,6 +79,12 @@ export default defineComponent({
       tag: libraryUi.tag,
     }))
     const sortedFilms = computed(() => sortLibraryFilms(data.films, libraryUi.sort))
+    const emptyPosters = computed(() => {
+      const urls = sortedFilms.value
+        .map(film => film.posterUrl || film.backdropUrl)
+        .filter((url): url is string => Boolean(url))
+      return [0, 1, 2].map(index => urls.length ? urls[index % urls.length] : undefined)
+    })
     const visibleFilms = computed(() => filterLibraryFilms(data.films, {
       query: libraryUi.query,
       category: libraryUi.category,
@@ -262,6 +269,71 @@ export default defineComponent({
       )
     }
 
+    function activeFilterChips() {
+      const chips: Array<{ key: string, label: string, clear: () => void }> = []
+      const query = libraryUi.query.trim()
+      if (query)
+        chips.push({ key: 'query', label: `搜索：${query}`, clear: () => { libraryUi.query = '' } })
+      if (libraryUi.category !== 'all')
+        chips.push({ key: 'cat', label: `分类：${categoryLabel.value}`, clear: () => { libraryUi.category = 'all' } })
+      if (libraryUi.genre !== 'all')
+        chips.push({ key: 'genre', label: `类型：${genreLabel.value}`, clear: () => { libraryUi.genre = 'all' } })
+      if (libraryUi.tag !== 'all')
+        chips.push({ key: 'tag', label: `标签：${tagLabel.value}`, clear: () => { libraryUi.tag = 'all' } })
+      return chips
+    }
+
+    function renderEmptyState() {
+      const chips = activeFilterChips()
+      return (
+        <div class="lib-empty-state" data-app-lib-empty="" data-empty-kind="filter">
+          <div class="empty-art" aria-hidden="true">
+            <div class="empty-art__glow" />
+            <div class="empty-art__cards">
+              {emptyPosters.value.map((url, index) => (
+                <span class={`empty-poster empty-poster--${index === 0 ? 'a' : index === 1 ? 'b' : 'c'}`} key={index}>
+                  {url && <img src={url} alt="" loading="lazy" decoding="async" draggable={false} />}
+                </span>
+              ))}
+            </div>
+            <div class="empty-art__icon">
+              <Icon name={I.SEARCH_EMPTY} size="lg" aria-hidden="true" />
+            </div>
+          </div>
+          <div class="empty-copy">
+            <span class="empty-eyebrow">筛选结果</span>
+            <h3>没有符合条件的影片</h3>
+            <p>当前筛选条件下暂时没有匹配的影片。可以清除筛选，或换一个关键词再找找。</p>
+          </div>
+          {chips.length > 0 && (
+            <div class="empty-chips" aria-label="当前筛选条件">
+              {chips.map(chip => (
+                <button
+                  type="button"
+                  key={chip.key}
+                  class="empty-chip"
+                  data-action="lib-chip-clear"
+                  data-chip={chip.key}
+                  onClick={chip.clear}
+                >
+                  {chip.label}
+                  <Icon name={I.CLOSE} size="xs" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          )}
+          <div class="empty-actions">
+            <button type="button" class="lib-btn lib-btn--primary" data-action="clear-filters" onClick={clearLibraryFilters}>
+              清除筛选
+            </button>
+            <button type="button" class="lib-btn lib-btn--soft" data-action="back-home" onClick={clearLibraryFilters}>
+              返回影库
+            </button>
+          </div>
+        </div>
+      )
+    }
+
     function renderFilters() {
       return (
         <section class="lib-filters" aria-label="影库筛选" ref={filtersRef}>
@@ -310,17 +382,52 @@ export default defineComponent({
       )
     }
 
+    function heroAmbientStyle(film: LibraryFilm) {
+      const palette = heroPalette(film)
+      const backdrop = film.backdropUrl || film.posterUrl
+      return {
+        '--glow-a': palette.a,
+        '--glow-b': palette.b,
+        '--glow-c': palette.c,
+        '--glow-a-pos': palette.aPos,
+        '--glow-b-pos': palette.bPos,
+        ...(backdrop ? { '--hero-art': `url("${backdrop}")` } : {}),
+      }
+    }
+
+    function renderHeroArea() {
+      const film = activeHero.value
+      if (!showHero.value || !film)
+        return null
+      return (
+        <div class="hero-wrap">
+          {renderHero(film)}
+          <Transition name="lib-hero-crossfade">
+            <div
+              key={film.mediaKey}
+              class="lib-hero__ambient"
+              style={heroAmbientStyle(film)}
+              aria-hidden="true"
+            />
+          </Transition>
+        </div>
+      )
+    }
+
     function renderHero(film: LibraryFilm) {
       const picks = heroList.value
       const backdrop = film.backdropUrl || film.posterUrl
       const runtime = formatRuntime(film.durationSec)
       return (
         <section class="lib-hero" data-app-lib-hero="" data-hero-film={film.mediaKey}>
-          <div
-            class="lib-hero__bg"
-            style={backdrop ? { backgroundImage: `url("${backdrop}")` } : undefined}
-            aria-hidden="true"
-          />
+          <Transition name="lib-hero-crossfade">
+            <div
+              key={film.mediaKey}
+              class="lib-hero__bg"
+              style={backdrop ? { backgroundImage: `url("${backdrop}")` } : undefined}
+              aria-hidden="true"
+            />
+          </Transition>
           <div class="lib-hero__shade" aria-hidden="true" />
           {film.progress && (
             <span class="lib-hero__prog" aria-hidden="true">
@@ -459,14 +566,7 @@ export default defineComponent({
             </div>
             {visibleFilms.value.length
               ? renderGrid()
-              : (
-                  <div class="lib-empty-card">
-                    <p>{scanning.value ? '正在匹配第一批影片，马上就会出现。' : '没有符合条件的影片。'}</p>
-                    <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" data-action="clear-filters" onClick={clearLibraryFilters}>
-                      清除筛选
-                    </button>
-                  </div>
-                )}
+              : renderEmptyState()}
           </section>
         )
       }
@@ -504,6 +604,7 @@ export default defineComponent({
                 films={continueWatching.value}
                 kind="landscape"
                 limit={LIBRARY_RAIL_PREVIEW_LIMIT}
+                dragScroll
                 onOpen={openFilm}
                 onPlay={playFilm}
                 onViewAll={openViewAll}
@@ -521,7 +622,6 @@ export default defineComponent({
                 <LibraryRail
                   railId="top"
                   title="高分推荐"
-                  subtitle="8 分以上"
                   films={highRated.value}
                   limit={LIBRARY_RAIL_PREVIEW_LIMIT}
                   onOpen={openFilm}
@@ -532,7 +632,7 @@ export default defineComponent({
             </>
           )}
           {!hasFilms && (
-            <div class="lib-empty-card" data-app-lib-empty="">
+            <div class="lib-empty-card" data-app-lib-empty="" data-empty-kind="library">
               <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
               <p>{scanning.value ? '正在扫描网盘，匹配到的影片会实时出现。' : '还没有匹配到影片。可以重新扫描或查看匹配记录。'}</p>
               <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" onClick={() => mediaLibrary.openPanel(scanning.value ? 'home' : 'results')}>
@@ -550,8 +650,10 @@ export default defineComponent({
       return (
         <section class="lib-folders">
           <div class="lib-sec-head">
-            <h2>按网盘目录</h2>
-            <span class="lib-sec-sub">文件归文件夹管，影片归影库管，两边互通</span>
+            <div class="lib-sec-head__lead">
+              <h2>按网盘目录</h2>
+              <span class="lib-sec-sub">文件归文件夹管，影片归影库管，两边互通</span>
+            </div>
           </div>
           <div class="lib-folder-grid">
             {visibleFolders.value.map(folder => (
@@ -587,11 +689,13 @@ export default defineComponent({
               ? <LibraryOnboarding preview={onboardingPreview.value} />
               : (
                   <div class="lib-page__body">
-                    {scanning.value && renderScanBanner()}
-                    {showHero.value && activeHero.value && renderHero(activeHero.value)}
-                    {renderFilters()}
-                    {renderContent()}
-                    {renderFolders()}
+                    {renderHeroArea()}
+                    <div class="lib-content">
+                      {scanning.value && renderScanBanner()}
+                      {renderFilters()}
+                      {renderContent()}
+                      {renderFolders()}
+                    </div>
                   </div>
                 )}
           </div>

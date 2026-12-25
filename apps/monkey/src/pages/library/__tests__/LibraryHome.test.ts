@@ -105,6 +105,8 @@ const filmB = makeFilm({
   year: 2023,
   rating: 7.6,
   genres: ['剧情'],
+  posterUrl: 'https://example.invalid/poster-b.jpg',
+  backdropUrl: 'https://example.invalid/backdrop-b.jpg',
   versions: [versionB],
   defaultVersion: versionB,
   labelIds: ['2'],
@@ -200,6 +202,24 @@ function setInput(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
+function dispatchPointer(
+  target: EventTarget,
+  type: string,
+  clientX: number,
+  options: { button?: number, pointerType?: string, pointerId?: number } = {},
+) {
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    clientX,
+    button: options.button ?? 0,
+  })
+  Object.defineProperty(event, 'pointerType', { value: options.pointerType ?? 'mouse' })
+  Object.defineProperty(event, 'pointerId', { value: options.pointerId ?? 1 })
+  target.dispatchEvent(event)
+  return event
+}
+
 function resetState() {
   mocks.media.snapshot = {
     enabled: true,
@@ -252,11 +272,182 @@ describe('library home', () => {
     const all = view.root.querySelector<HTMLElement>('[data-rail-sec="all"]')!
     expect(all.textContent).toContain('最近加入')
     expect(all.textContent).not.toContain('新加入的排在前面')
-    expect([...all.querySelectorAll('.lib-pcard__meta')].map(meta => meta.textContent)).toContain('2024 · 科幻 · 8.6 分')
+    const metas = [...all.querySelectorAll('.lib-pcard__meta')].map(meta => meta.textContent)
+    expect(metas).toContain('2024 · 电影 · 科幻 / 冒险')
+    expect(metas.some(meta => meta?.includes('8.6'))).toBe(false)
+    const firstPoster = all.querySelector<HTMLElement>('.lib-pcard[data-film="douban:1"]')!
+    expect(firstPoster.querySelector('.lib-pcard__rate')?.textContent?.replace(/\s+/g, '')).toBe('8.6分')
     expect(all.textContent).not.toContain('★')
-    expect(view.root.querySelector('[data-rail-sec="top"]')?.textContent).toContain('8 分以上')
+    const top = view.root.querySelector<HTMLElement>('[data-rail-sec="top"]')!
+    expect(top.querySelector('.lib-sec-sub')).toBeNull()
+    expect(top.textContent).not.toContain('8 分以上')
+    expect(top.querySelector('.lib-sec-cnt')?.textContent).toContain('部')
     expect(view.root.querySelector('[data-app-lib-scan-banner]')).toBeNull()
     expect(view.root.textContent).not.toContain('待处理')
+    view.dispose()
+  })
+
+  it('renders the full-bleed hero layers with a deterministic palette and swaps them with the film', async () => {
+    const view = await mountHome()
+    const wrap = view.root.querySelector<HTMLElement>('.hero-wrap')!
+    const hero = wrap.querySelector<HTMLElement>('[data-app-lib-hero]')!
+    const bg = hero.querySelector<HTMLElement>('.lib-hero__bg')!
+    const ambient = wrap.querySelector<HTMLElement>('.lib-hero__ambient')!
+    expect(hero.getAttribute('data-hero-film')).toBe('douban:1')
+    expect(bg.style.backgroundImage).toContain('backdrop-a.jpg')
+    expect(ambient.style.getPropertyValue('--hero-art')).toContain('backdrop-a.jpg')
+    expect(ambient.style.getPropertyValue('--glow-a')).toBeTruthy()
+    expect(ambient.getAttribute('aria-hidden')).toBe('true')
+
+    libraryUi.heroId = 'douban:2'
+    await settle()
+    expect(wrap.querySelector('[data-app-lib-hero]')?.getAttribute('data-hero-film')).toBe('douban:2')
+    await vi.waitFor(() => {
+      expect(wrap.querySelectorAll('.lib-hero__bg')).toHaveLength(1)
+      expect(wrap.querySelectorAll('.lib-hero__ambient')).toHaveLength(1)
+    })
+    const backgrounds = wrap.querySelectorAll<HTMLElement>('.lib-hero__bg')
+    expect(backgrounds).toHaveLength(1)
+    expect(backgrounds[0]!.style.backgroundImage).toContain('backdrop-b.jpg')
+    const ambients = wrap.querySelectorAll<HTMLElement>('.lib-hero__ambient')
+    expect(ambients).toHaveLength(1)
+    expect(ambients[0]!.style.getPropertyValue('--hero-art')).toContain('backdrop-b.jpg')
+    expect(ambients[0]!.style.getPropertyValue('--glow-a')).toBeTruthy()
+    view.dispose()
+  })
+
+  it('shows the glass filter empty state with individually removable chips and restores the library', async () => {
+    libraryUi.query = '不存在'
+    libraryUi.category = 'tv'
+    libraryUi.genre = '悬疑'
+    libraryUi.tag = '2'
+    const view = await mountHome()
+    const empty = view.root.querySelector<HTMLElement>('.lib-empty-state')!
+    expect(empty).toBeTruthy()
+    expect(empty.querySelector('.empty-eyebrow')?.textContent).toBe('筛选结果')
+    expect(empty.querySelector('h3')?.textContent).toBe('没有符合条件的影片')
+    expect(empty.querySelector('.empty-art__icon')).toBeTruthy()
+    expect(empty.querySelectorAll('.empty-poster')).toHaveLength(3)
+    expect(empty.querySelector('.empty-actions .lib-btn--primary')?.textContent).toBe('清除筛选')
+    const chipKeys = [...empty.querySelectorAll<HTMLElement>('[data-chip]')].map(chip => chip.getAttribute('data-chip'))
+    expect(chipKeys).toEqual(['query', 'cat', 'genre', 'tag'])
+
+    empty.querySelector<HTMLElement>('[data-chip="query"]')!.click()
+    await settle()
+    expect(libraryUi.query).toBe('')
+    expect(libraryUi.category).toBe('tv')
+    expect(view.root.querySelector('.lib-empty-state')).toBeTruthy()
+    view.root.querySelector<HTMLElement>('[data-chip="cat"]')!.click()
+    await settle()
+    expect(libraryUi.category).toBe('all')
+    expect(libraryUi.genre).toBe('悬疑')
+    view.root.querySelector<HTMLElement>('[data-chip="tag"]')!.click()
+    await settle()
+    expect(libraryUi.tag).toBe('all')
+    expect(libraryUi.genre).toBe('悬疑')
+    expect(view.root.querySelector('.lib-empty-state')).toBeTruthy()
+    view.root.querySelector<HTMLElement>('[data-chip="genre"]')!.click()
+    await settle()
+    expect(libraryUi.genre).toBe('all')
+    expect(view.root.querySelector('.lib-empty-state')).toBeNull()
+    expect(view.root.querySelector('#rail-all .lib-pcard')).toBeTruthy()
+    view.dispose()
+  })
+
+  it('returns home from the empty state via its secondary action', async () => {
+    libraryUi.category = 'tv'
+    const view = await mountHome()
+    expect(view.root.querySelector('.lib-empty-state')).toBeTruthy()
+    view.root.querySelector<HTMLButtonElement>('.lib-empty-state [data-action="back-home"]')!.click()
+    await settle()
+    expect(libraryUi.category).toBe('all')
+    expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
+    view.dispose()
+  })
+
+  it('drags only the continue-watching rail and keeps other rails and clicks intact', async () => {
+    const view = await mountHome()
+    const cw = view.root.querySelector<HTMLElement>('#rail-cw')!
+    const all = view.root.querySelector<HTMLElement>('#rail-all')!
+    expect(cw.classList.contains('drag-scroll')).toBe(true)
+    expect(cw.getAttribute('data-drag')).toBe('true')
+    expect(all.classList.contains('drag-scroll')).toBe(false)
+    expect(all.getAttribute('data-drag')).toBe('false')
+
+    Object.defineProperty(cw, 'scrollWidth', { configurable: true, value: 900 })
+    Object.defineProperty(cw, 'clientWidth', { configurable: true, value: 300 })
+    Object.defineProperty(all, 'scrollWidth', { configurable: true, value: 900 })
+    Object.defineProperty(all, 'clientWidth', { configurable: true, value: 300 })
+    let cwScroll = 120
+    let allScroll = 60
+    Object.defineProperty(cw, 'scrollLeft', {
+      configurable: true,
+      get: () => cwScroll,
+      set: (value) => {
+        cwScroll = value
+      },
+    })
+    Object.defineProperty(all, 'scrollLeft', {
+      configurable: true,
+      get: () => allScroll,
+      set: (value) => {
+        allScroll = value
+      },
+    })
+
+    let cwClicks = 0
+    let allClicks = 0
+    const cwCard = cw.querySelector<HTMLElement>('.lib-cwcard')!
+    const allCard = all.querySelector<HTMLElement>('.lib-pcard')!
+    cwCard.addEventListener('click', () => {
+      cwClicks += 1
+    })
+    allCard.addEventListener('click', () => {
+      allClicks += 1
+    })
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
+
+    dispatchPointer(cwCard, 'pointerdown', 300)
+    dispatchPointer(window, 'pointermove', 260)
+    expect(cwScroll).toBe(160)
+    expect(cw.classList.contains('is-dragging')).toBe(true)
+    expect(document.body.classList.contains('is-drag-scrolling')).toBe(true)
+    dispatchPointer(window, 'pointerup', 260)
+    expect(cw.classList.contains('is-dragging')).toBe(false)
+    expect(document.body.classList.contains('is-drag-scrolling')).toBe(false)
+    cwCard.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(cwClicks).toBe(0)
+
+    now.mockReturnValue(1200)
+    cwCard.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(cwClicks).toBe(1)
+
+    dispatchPointer(cwCard, 'pointerdown', 300)
+    dispatchPointer(window, 'pointermove', 297)
+    dispatchPointer(window, 'pointerup', 297)
+    expect(cwScroll).toBe(160)
+    cwCard.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(cwClicks).toBe(2)
+
+    const play = cw.querySelector<HTMLElement>('.lib-card-play')!
+    dispatchPointer(play, 'pointerdown', 300)
+    dispatchPointer(window, 'pointermove', 220)
+    dispatchPointer(window, 'pointerup', 220)
+    expect(cwScroll).toBe(160)
+
+    dispatchPointer(cwCard, 'pointerdown', 300, { button: 2 })
+    dispatchPointer(window, 'pointermove', 220)
+    dispatchPointer(window, 'pointerup', 220)
+    expect(cwScroll).toBe(160)
+
+    dispatchPointer(allCard, 'pointerdown', 300)
+    dispatchPointer(window, 'pointermove', 260)
+    dispatchPointer(window, 'pointerup', 260)
+    expect(allScroll).toBe(60)
+    expect(all.classList.contains('is-dragging')).toBe(false)
+    allCard.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(allClicks).toBe(1)
+    now.mockRestore()
     view.dispose()
   })
 
@@ -315,7 +506,9 @@ describe('library home', () => {
     await settle()
     expect(libraryUi.category).toBe('tv')
     expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
-    expect(view.root.querySelector('.lib-results')?.textContent).toContain('没有符合条件的影片。')
+    const empty = view.root.querySelector<HTMLElement>('.lib-results .lib-empty-state')!
+    expect(empty.textContent).toContain('没有符合条件的影片')
+    expect(empty.querySelector('[data-chip="cat"]')?.textContent).toContain('分类：剧集')
     expect(view.root.querySelector('.lib-flt-clear')).toBeTruthy()
 
     view.root.querySelector<HTMLButtonElement>('.lib-flt-clear')!.click()

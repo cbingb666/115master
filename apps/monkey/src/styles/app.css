@@ -290,3 +290,21 @@
     }
   }
 }
+
+.drag-scroll {
+  cursor: grab;
+}
+
+.drag-scroll.is-dragging {
+  cursor: grabbing;
+  scroll-snap-type: none;
+}
+
+.drag-scroll.is-dragging * {
+  user-select: none;
+}
+
+body.is-drag-scrolling {
+  cursor: grabbing;
+  user-select: none;
+}

@@ -110,4 +110,44 @@ describe('film card memoization', () => {
     app.unmount()
     root.remove()
   })
+
+  it('renders the rating as a poster badge and keeps it out of the single-line meta', async () => {
+    const film = {
+      ...makeFilm(),
+      title: '一个非常长的电影标题用来确认两行标题不会挤压海报右上角的评分章',
+      rating: 9.1,
+      genres: ['科幻', '冒险', '悬疑'],
+    }
+    const root = document.createElement('div')
+    document.body.append(root)
+    const app = createApp({
+      render: () => h(FilmPosterCard, { film, onOpen: vi.fn() }),
+    })
+    app.mount(root)
+    await nextTick()
+    const card = root.querySelector<HTMLElement>('.lib-pcard')!
+    expect(card.getAttribute('role')).toBe('button')
+    expect(card.getAttribute('aria-label')).toBe(`${film.title}，查看详情`)
+    expect(card.querySelector('.lib-pcard__rate')?.textContent?.replace(/\s+/g, '')).toBe('9.1分')
+    expect(card.querySelector('.lib-pcard__title')?.textContent).toBe(film.title)
+    expect(card.querySelector('.lib-pcard__meta')?.textContent).toBe('2024 · 电影 · 科幻 / 冒险 / 悬疑')
+    expect(card.querySelector('.lib-pcard__meta')?.textContent).not.toContain('9.1')
+    app.unmount()
+    root.remove()
+  })
+
+  it('omits the rating badge and meta rating when a film has no rating', async () => {
+    const film = { ...makeFilm(), rating: undefined }
+    const root = document.createElement('div')
+    document.body.append(root)
+    const app = createApp({
+      render: () => h(FilmPosterCard, { film, onOpen: vi.fn() }),
+    })
+    app.mount(root)
+    await nextTick()
+    expect(root.querySelector('.lib-pcard__rate')).toBeNull()
+    expect(root.querySelector('.lib-pcard__meta')?.textContent).toBe('2024 · 电影 · 科幻')
+    app.unmount()
+    root.remove()
+  })
 })

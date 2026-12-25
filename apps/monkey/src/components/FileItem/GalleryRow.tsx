@@ -12,6 +12,7 @@ import { useFileBrowserRuntime } from '@/components/FileBroswer/runtime'
 import FileIcon from '@/components/FileIcon/FileIcon'
 import FileRating from '@/components/FileRating/FileRating'
 import { FileTag } from '@/components/FileTag'
+import { useDragScroll } from '@/hooks/useDragScroll'
 import { I, Icon } from '@/icons'
 import { isUntranscodedVideo } from '@/transcode/videoState'
 import { normalizeFileScore } from '@/utils/fileScore'
@@ -67,6 +68,7 @@ export default defineComponent({
       .map(actor => actor.name) ?? []) ?? emptyAvatars
     const failedCover = shallowRef<string[]>([])
     const strip = shallowRef<HTMLElement>()
+    useDragScroll(strip, { ignoreInteractive: false })
     const retrying = shallowRef(false)
     const retryPrefix = shallowRef<string[]>()
     const press = shallowRef<{ pointerId: number, order: string[], target: HTMLElement }>()
@@ -325,6 +327,7 @@ export default defineComponent({
       return (
         <div
           ref={strip}
+          class="drag-scroll"
           onPointerdown={startPress}
           onPointercancel={endPress}
           onPointerup={waitForClick}
