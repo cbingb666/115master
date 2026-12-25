@@ -1,7 +1,11 @@
 import type { FieldRowSlotProps } from '@115master/ui'
-import { Button, FieldGroup, FieldRow, Input, Switch, useToast } from '@115master/ui'
+import type { PropType } from 'vue'
+import type { PreferenceSection } from './sections'
+import { ActionRow, Button, FieldGroup, FieldRow, Input, Switch, useToast } from '@115master/ui'
+import { useMediaQuery } from '@vueuse/core'
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useFileBrowserDialog } from '@/components/FileBroswer/useFileBrowserDialog'
+import { I, Icon } from '@/icons'
 import {
   addExcludedHost,
   failClosedMagnetSettings,
@@ -15,7 +19,8 @@ import {
   validUid,
 } from '@/magnet/settings'
 import { drive115 } from '@/utils/drive115Instance'
-import { PreferenceHelp } from './PreferenceHelp'
+
+const DESKTOP_MQ = '(min-width: 640px)'
 
 async function fetchCurrentUid(): Promise<string | undefined> {
   const result = await drive115.user.getUserAq().catch(() => null)
@@ -25,9 +30,22 @@ async function fetchCurrentUid(): Promise<string | undefined> {
 
 export default defineComponent({
   name: 'MagnetPreferences',
-  setup() {
+
+  props: {
+    section: {
+      type: Array as unknown as PropType<PreferenceSection | null>,
+      default: null,
+    },
+  },
+
+  emits: {
+    navigate: (_section: PreferenceSection) => true,
+  },
+
+  setup(props, { emit }) {
     const picker = useFileBrowserDialog()
     const toast = useToast()
+    const isDesktop = useMediaQuery(DESKTOP_MQ)
 
     const settings = ref(readMagnetSettings())
     const uid = ref<string | undefined>(undefined)
@@ -41,6 +59,8 @@ export default defineComponent({
     let unsubscribe: (() => void) | undefined
 
     const customCid = computed(() => (uid.value ? getQuickFolder(uid.value, settings.value) : null))
+    const folderDisabled = computed(() => folderBusy.value || !uid.value)
+    const blockedOpen = computed(() => props.section?.[0] === 'magnet' && props.section[1] === 'blocked')
 
     async function refreshFolder() {
       const seq = ++generation
@@ -54,7 +74,7 @@ export default defineComponent({
       }
       const cid = getQuickFolder(currentUid, settings.value)
       if (cid === null) {
-        folderLabel.value = '跟随当前账号的云下载目录'
+        folderLabel.value = '云下载目录'
         return
       }
       folderLabel.value = '正在核对目录…'
@@ -127,6 +147,14 @@ export default defineComponent({
       hostAnnouncement.value = `已恢复 ${rule}`
     }
 
+    function openBlockedPage() {
+      emit('navigate', ['magnet', 'blocked'])
+    }
+
+    function closeBlockedPage() {
+      emit('navigate', ['magnet'])
+    }
+
     onMounted(() => {
       unsubscribe = subscribeMagnetSettings((next) => {
         if (!next) {
@@ -148,22 +176,16 @@ export default defineComponent({
       unsubscribe = undefined
     })
 
-    return () => (
-      <div class="flex flex-col gap-7">
-        <FieldGroup title="站外检测" label="站外磁力检测">
-          <FieldRow
-            label="点击磁力/电驴（ED2K）链接一键离线"
-            htmlFor="pref-magnet-enabled"
-            description="关闭后链接交回浏览器或默认应用处理"
-          >
-            {{
-              labelAddon: () => (
-                <PreferenceHelp
-                  title="站外磁力检测帮助"
-                  text={'开启后，在站外网页点击磁力、电驴（ED2K）链接或正文裸哈希时，由 115Master 拦截并打开浮层，可一键下载或选择位置下载。\n关闭后不再拦截站外磁力、电驴链接和裸哈希点击，也不弹浮层，交回浏览器或默认应用处理；裸哈希识别同时停用。'}
-                />
-              ),
-              default: ({ id, describedBy }: FieldRowSlotProps) => (
+    function renderMainPage() {
+      return (
+        <div class="flex flex-col gap-7" data-pref-magnet="">
+          <FieldGroup label="磁力下载">
+            <FieldRow
+              label="磁力、ed2k 链接直接存到 115"
+              htmlFor="pref-magnet-enabled"
+              description="关闭后交给浏览器处理"
+            >
+              {({ id, describedBy }: FieldRowSlotProps) => (
                 <Switch
                   id={id}
                   aria-describedby={describedBy}
@@ -171,23 +193,15 @@ export default defineComponent({
                   modelValue={settings.value.enabled}
                   onUpdate:modelValue={toggleEnabled}
                 />
-              ),
-            }}
-          </FieldRow>
+              )}
+            </FieldRow>
 
-          <FieldRow
-            label="识别正文中的哈希值"
-            htmlFor="pref-magnet-bare-hash"
-            description="可能误识别提交号或校验值"
-          >
-            {{
-              labelAddon: () => (
-                <PreferenceHelp
-                  title="哈希识别"
-                  text="识别独立的 40 位十六进制或 32 位 Base32 字符串，关闭不影响磁力和电驴（ED2K）链接"
-                />
-              ),
-              default: ({ id, describedBy }: FieldRowSlotProps) => (
+            <FieldRow
+              label="识别正文里的哈希值"
+              htmlFor="pref-magnet-bare-hash"
+              description="可能把提交号、校验值误认成哈希"
+            >
+              {({ id, describedBy }: FieldRowSlotProps) => (
                 <Switch
                   id={id}
                   aria-describedby={describedBy}
@@ -196,131 +210,175 @@ export default defineComponent({
                   modelValue={settings.value.detectBareHash}
                   onUpdate:modelValue={toggleBareHash}
                 />
-              ),
-            }}
-          </FieldRow>
-        </FieldGroup>
+              )}
+            </FieldRow>
 
-        <FieldGroup title="一键下载目录" label="一键下载目录">
-          <FieldRow
-            label="默认保存位置"
-            htmlFor={false}
-            description={folderLabel.value}
-            class="wrap-anywhere [&>div]:flex-wrap [&>div]:gap-y-2"
-          >
-            {() => (
-              <div class="flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="soft"
-                  disabled={folderBusy.value || !uid.value}
-                  onClick={() => void changeFolder(false)}
-                >
-                  选择目录
-                </Button>
-                {customCid.value !== null && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={folderBusy.value || !uid.value}
-                    onClick={() => void changeFolder(true)}
-                  >
-                    恢复默认
-                  </Button>
-                )}
-              </div>
-            )}
-          </FieldRow>
-        </FieldGroup>
-
-        <FieldGroup title="已停用网站" label="已停用网站">
-          <div class="flex flex-col gap-3 py-3">
-            <p class="ui-text-muted text-xs leading-relaxed">
-              <code class="font-mono">example.com</code>
-              {' 仅匹配该域名，'}
-              <code class="font-mono">*.example.com</code>
-              {' 还包含其子域名'}
-            </p>
-
-            <form class="flex items-center gap-2" onSubmit={handleAddHost}>
-              <Input
-                size="sm"
-                class="min-w-0 flex-1"
-                aria-label="添加已停用网站"
-                placeholder="输入域名或通配符"
-                value={hostInput.value}
-                onInput={(event) => {
-                  hostInput.value = (event.target as HTMLInputElement).value
-                  if (hostFeedback.value)
-                    hostFeedback.value = null
-                }}
-              />
-              <Button type="submit" size="sm" variant="soft" disabled={!hostInput.value.trim()}>
-                添加
-              </Button>
-            </form>
-
-            {hostFeedback.value && (
-              <p
-                role={hostFeedback.value.error ? 'alert' : 'status'}
-                class={['text-xs wrap-anywhere', hostFeedback.value.error ? 'text-error' : 'ui-text-muted']}
+            <div class="-mx-3 flex items-center" data-pref-magnet-folder-row="">
+              <button
+                type="button"
+                class="text-base-content hover:bg-base-content/5 focus-visible:outline-primary flex min-h-[3.25rem] min-w-0 flex-1 cursor-pointer items-center justify-between gap-4 border-0 bg-transparent px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                data-action="magnet-open-folder"
+                disabled={folderDisabled.value}
+                onClick={() => void changeFolder(false)}
               >
-                {hostFeedback.value.text}
-              </p>
-            )}
+                <span class="ui-field-row__label shrink-0">一键下载保存到</span>
+                <span class="ui-text-muted flex min-w-0 items-center gap-1 text-xs">
+                  <span class="truncate" title={folderLabel.value} data-pref-magnet-folder-value="">
+                    {folderLabel.value}
+                  </span>
+                  <Icon name={I.RIGHT} size="sm" class="shrink-0" aria-hidden="true" />
+                </span>
+              </button>
+              {customCid.value !== null && (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  class="mr-1 shrink-0"
+                  data-action="magnet-reset-folder"
+                  disabled={folderDisabled.value}
+                  onClick={() => void changeFolder(true)}
+                >
+                  恢复默认
+                </Button>
+              )}
+            </div>
 
-            <p role="status" class="sr-only">
-              {hostAnnouncement.value}
-            </p>
+            <ActionRow
+              label="停用的网站"
+              data-action="magnet-open-blocked"
+              onClick={openBlockedPage}
+            >
+              {{
+                trailing: () => (
+                  <span class="text-sm tabular-nums" data-pref-magnet-blocked-count="">
+                    {settings.value.excludedHosts.length > 0
+                      ? `${settings.value.excludedHosts.length} 个`
+                      : '未设置'}
+                  </span>
+                ),
+              }}
+            </ActionRow>
+          </FieldGroup>
+        </div>
+      )
+    }
 
-            {settings.value.excludedHosts.length > 0 && (
-              <ul aria-label="已停用网站列表" class="divide-base-content/10 border-base-content/10 divide-y rounded-lg border">
-                {settings.value.excludedHosts.map(host => (
-                  <li key={host} class="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                    <span class="min-w-0 flex-1 truncate font-mono text-xs" title={host}>{host}</span>
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      class="shrink-0"
-                      aria-label={`移除 ${host}`}
-                      onClick={() => handleRemoveHost(host)}
+    function renderBlockedPage() {
+      const hosts = settings.value.excludedHosts
+      return (
+        <div class="flex flex-col gap-5" data-pref-magnet-blocked="">
+          {isDesktop.value && (
+            <header class="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                shape="circle"
+                size="sm"
+                aria-label="返回"
+                title="返回磁力下载"
+                data-action="magnet-blocked-back"
+                onClick={closeBlockedPage}
+              >
+                <Icon name={I.LEFT} size="md" aria-hidden="true" />
+              </Button>
+              <h2 class="text-base-content m-0 text-xl font-bold tracking-tight">停用的网站</h2>
+            </header>
+          )}
+
+          <p class="ui-text-muted m-0 text-sm leading-relaxed">
+            这些网站上，115Master 不会运行。
+          </p>
+
+          {hosts.length > 0
+            ? (
+                <ul aria-label="已停用网站列表" class="m-0 flex list-none flex-wrap gap-2 p-0">
+                  {hosts.map(host => (
+                    <li
+                      key={host}
+                      class="bg-base-content/5 text-base-content inline-flex max-w-full items-center gap-0.5 rounded-lg py-1 pr-1 pl-2.5 text-sm font-medium"
                     >
-                      移除
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            <details class="bg-base-200/50 rounded-lg px-3 py-2 text-xs">
-              <summary class="ui-text-muted hover:text-base-content cursor-pointer font-medium select-none">
-                如何禁止脚本在这些网站运行
-              </summary>
-              <div class="ui-text-muted mt-2 space-y-1.5 leading-relaxed">
-                <p>
-                  {'在脚本管理器排除规则中添加 '}
-                  <code class="font-mono">*://example.com/*</code>
-                  ：
-                </p>
-                <ul class="list-disc space-y-1 pl-4">
-                  <li>
-                    <strong class="text-base-content font-medium">ScriptCat</strong>
-                    ：脚本列表 → 115Master → 设置 → 用户排除
-                  </li>
-                  <li>
-                    <strong class="text-base-content font-medium">Tampermonkey</strong>
-                    ：管理面板 → 115Master → 设置 → 用户排除（User excludes）
-                  </li>
-                  <li>
-                    <strong class="text-base-content font-medium">Violentmonkey</strong>
-                    ：编辑 115Master → 设置 → 自定义排除规则
-                  </li>
+                      <span class="min-w-0 truncate font-mono text-xs" title={host}>{host}</span>
+                      <button
+                        type="button"
+                        aria-label={`移除 ${host}`}
+                        class="ui-text-muted hover:bg-base-content/10 hover:text-base-content focus-visible:outline-primary inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-base leading-none focus-visible:outline-2 focus-visible:outline-offset-2"
+                        onClick={() => handleRemoveHost(host)}
+                      >
+                        <span aria-hidden="true">×</span>
+                      </button>
+                    </li>
+                  ))}
                 </ul>
-              </div>
-            </details>
-          </div>
-        </FieldGroup>
-      </div>
-    )
+              )
+            : <p class="ui-text-muted m-0 text-sm">还没有停用的网站</p>}
+
+          <form class="flex items-center gap-2" onSubmit={handleAddHost}>
+            <Input
+              size="sm"
+              class="min-w-0 flex-1"
+              aria-label="添加已停用网站"
+              placeholder="输入域名，如 example.com"
+              value={hostInput.value}
+              onInput={(event) => {
+                hostInput.value = (event.target as HTMLInputElement).value
+                if (hostFeedback.value)
+                  hostFeedback.value = null
+              }}
+            />
+            <Button type="submit" size="sm" color="primary" disabled={!hostInput.value.trim()}>
+              添加
+            </Button>
+          </form>
+
+          {hostFeedback.value && (
+            <p
+              role={hostFeedback.value.error ? 'alert' : 'status'}
+              class={['m-0 text-xs wrap-anywhere', hostFeedback.value.error ? 'text-error' : 'ui-text-muted']}
+            >
+              {hostFeedback.value.text}
+            </p>
+          )}
+
+          <p class="ui-text-muted m-0 text-xs leading-relaxed wrap-anywhere">
+            <code class="bg-base-content/5 rounded px-1 py-0.5 font-mono">example.com</code>
+            {' 只停用这个域名，'}
+            <code class="bg-base-content/5 rounded px-1 py-0.5 font-mono">*.example.com</code>
+            {' 连同子域名一起停用。'}
+          </p>
+
+          <details class="bg-base-200/50 rounded-lg px-3 py-2 text-xs">
+            <summary class="ui-text-muted hover:text-base-content cursor-pointer font-medium select-none">
+              如何禁止脚本在这些网站运行
+            </summary>
+            <div class="ui-text-muted mt-2 space-y-1.5 leading-relaxed">
+              <p>
+                {'在脚本管理器排除规则中添加 '}
+                <code class="font-mono">*://example.com/*</code>
+                ：
+              </p>
+              <ul class="list-disc space-y-1 pl-4">
+                <li>
+                  <strong class="text-base-content font-medium">ScriptCat</strong>
+                  ：脚本列表 → 115Master → 设置 → 用户排除
+                </li>
+                <li>
+                  <strong class="text-base-content font-medium">Tampermonkey</strong>
+                  ：管理面板 → 115Master → 设置 → 用户排除（User excludes）
+                </li>
+                <li>
+                  <strong class="text-base-content font-medium">Violentmonkey</strong>
+                  ：编辑 115Master → 设置 → 自定义排除规则
+                </li>
+              </ul>
+            </div>
+          </details>
+
+          <p role="status" class="sr-only">
+            {hostAnnouncement.value}
+          </p>
+        </div>
+      )
+    }
+
+    return () => (blockedOpen.value ? renderBlockedPage() : renderMainPage())
   },
 })

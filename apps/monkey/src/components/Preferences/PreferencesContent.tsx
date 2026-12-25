@@ -431,7 +431,9 @@ const PreferencesContent = defineComponent({
 
               {display.value === 'cache' && <CachePreferences />}
 
-              {display.value === 'magnet' && <MagnetPreferences />}
+              {display.value === 'magnet' && (
+                <MagnetPreferences section={props.section} onNavigate={pick} />
+              )}
 
               {display.value === 'account' && (
                 <AccountPreferences onLoggedOut={() => emit('loggedOut')} />
