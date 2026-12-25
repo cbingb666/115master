@@ -140,7 +140,7 @@ async function verifyOnboardingAndScan(page, origin, capture) {
   await page.locator('[data-app-lib-hero]').waitFor({ timeout: HOME_READY_TIMEOUT })
   await page.waitForFunction(() => document.querySelectorAll('#rail-all .lib-pcard').length === 7, undefined, { timeout: HOME_READY_TIMEOUT })
   assert.equal(await page.locator('[data-app-lib-pending-banner]').count(), 0, '通栏待匹配警告条应已移除')
-  assert.equal(await libraryBadgeText(page), '2', '侧栏待处理数量应为 2')
+  assert.equal(await libraryBadgeText(page), '2 项待处理', '侧栏待处理数量应为 2 项待处理')
   const pendingScan = page.locator('[data-app-library-toolbar] [data-action="open-panel"]')
   assert.equal(await pendingScan.getAttribute('aria-label'), '扫描与匹配 · 2 个视频待处理')
   assert.equal(await pendingScan.getAttribute('title'), '扫描与匹配 · 2 个视频待处理')
@@ -687,6 +687,119 @@ async function clearFilterEmptyState(page) {
   await page.locator('.lib-empty-state').waitFor({ state: 'detached' })
 }
 
+async function verifyResponsivePolish(page, origin, capture) {
+  for (const width of [450, 400, 360, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.locator('.lib-page__scroll').evaluate((el) => {
+      el.scrollTop = 0
+    })
+    await page.locator('[data-action="lib-filter-menu"][data-menu="tag"]').click()
+    const pop = page.locator('.lib-filters [role="listbox"][aria-label="按 115 标签筛选"]')
+    await pop.waitFor()
+    const metrics = await pop.evaluate((el) => {
+      const label = el.querySelector('.lib-flt-opt__label')
+      if (label)
+        label.textContent = 'LONG_LABEL_'.repeat(20)
+      const rect = el.getBoundingClientRect()
+      const scroll = document.querySelector('.lib-page__scroll')
+      return {
+        left: rect.left,
+        right: rect.right,
+        scrollScrollWidth: scroll?.scrollWidth ?? 0,
+        scrollClientWidth: scroll?.clientWidth ?? 0,
+        labelScrollWidth: label?.scrollWidth ?? 0,
+        labelClientWidth: label?.clientWidth ?? 0,
+        textOverflow: label ? getComputedStyle(label).textOverflow : '',
+      }
+    })
+    assert.ok(metrics.left >= -0.5, `筛选弹层 ${width}px 下不应超出左边界，实际 ${metrics.left}`)
+    assert.ok(metrics.right <= width + 0.5, `筛选弹层 ${width}px 下不应超出右边界，实际 ${metrics.right}`)
+    assert.ok(metrics.scrollScrollWidth <= metrics.scrollClientWidth + 1, `筛选弹层 ${width}px 下不应横向溢出`)
+    assert.equal(metrics.textOverflow, 'ellipsis', '筛选长选项应省略号截断')
+    assert.ok(metrics.labelScrollWidth > metrics.labelClientWidth, '筛选长选项应被截断')
+    await capture?.(`responsive-filter-${width}`)
+    await page.keyboard.press('Escape')
+    await pop.waitFor({ state: 'detached' })
+  }
+
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 780 })
+    await page.locator('.lib-page__scroll').evaluate((el) => {
+      el.scrollTop = 0
+    })
+    const metrics = await page.evaluate(() => {
+      const hero = document.querySelector('[data-app-lib-hero]')
+      const h1 = hero.querySelector('h1')
+      h1.textContent = '超长影片标题'.repeat(6)
+      const meta = hero.querySelector('.lib-hero__meta')
+      for (let i = 0; i < 4; i += 1) {
+        const span = document.createElement('span')
+        span.textContent = '补充信息'
+        meta.append(span)
+      }
+      const scroll = document.querySelector('.lib-page__scroll')
+      scroll.scrollTop = 0
+      const heroRect = hero.getBoundingClientRect()
+      const bodyRect = hero.querySelector('.lib-hero__body').getBoundingClientRect()
+      const kickerRect = hero.querySelector('.lib-hero__kicker').getBoundingClientRect()
+      const h1Rect = h1.getBoundingClientRect()
+      const scrollRect = scroll.getBoundingClientRect()
+      return {
+        heroTop: heroRect.top,
+        heroHeight: heroRect.height,
+        bodyTop: bodyRect.top,
+        kickerTop: kickerRect.top,
+        h1Top: h1Rect.top,
+        scrollTop: scrollRect.top,
+      }
+    })
+    assert.ok(metrics.kickerTop >= metrics.scrollTop - 0.5, `hero ${width}px 下 kicker 不应被顶部裁切`)
+    assert.ok(metrics.h1Top >= metrics.heroTop - 0.5, `hero ${width}px 下标题不应超出 hero`)
+    assert.ok(metrics.bodyTop >= metrics.heroTop - 0.5, `hero ${width}px 下正文不应超出 hero`)
+    assert.ok(metrics.heroHeight > 380, `hero ${width}px 下长内容应撑高，实际 ${metrics.heroHeight}`)
+    await capture?.(`responsive-hero-${width}`)
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.locator('[data-app-lib-hero]').waitFor({ timeout: HOME_READY_TIMEOUT })
+  }
+
+  const browser = page.context().browser()
+  assert.ok(browser, '需要浏览器实例验证触屏字号')
+  const touchContext = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  try {
+    const touchPage = await touchContext.newPage()
+    await touchPage.goto(`${origin}/?mlDelay=600#/library`)
+    const onboarding = touchPage.locator('[data-app-library-onboarding]')
+    await onboarding.waitFor({ timeout: HOME_READY_TIMEOUT })
+    await onboarding.locator('[data-action="onb-enable"]').click()
+    const panel = touchPage.locator('[data-media-library-panel]')
+    await panel.waitFor()
+    await panel.locator('[data-ml-view="ready"], [data-ml-view="retrying"]').waitFor({ timeout: HOME_READY_TIMEOUT })
+    const close = panel.locator('[data-ml-close-btn]')
+    if (await close.isVisible())
+      await close.click()
+    await panel.waitFor({ state: 'hidden' })
+    await touchPage.locator('[data-app-lib-hero]').waitFor({ timeout: HOME_READY_TIMEOUT })
+    assert.equal(await touchPage.evaluate(() => matchMedia('(pointer: coarse)').matches), true, '触屏上下文应命中 pointer: coarse')
+    const searchFont = await touchPage.locator('#libSearchInput').evaluate(el => getComputedStyle(el).fontSize)
+    assert.equal(searchFont, '16px', `触屏搜索框字号应为 16px，实际 ${searchFont}`)
+    await touchPage.locator('[data-app-library-toolbar] [data-action="open-panel"]').click()
+    await touchPage.locator('[data-media-library-panel]').waitFor()
+    await touchPage.locator('[data-ml-results-btn]').click()
+    const auditInput = touchPage.locator('input[data-ml-audit-search]')
+    await auditInput.waitFor()
+    const auditFont = await auditInput.evaluate(el => getComputedStyle(el).fontSize)
+    assert.equal(auditFont, '16px', `触屏匹配记录搜索框字号应为 16px，实际 ${auditFont}`)
+  }
+  finally {
+    await touchContext.close()
+  }
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const desktopSearchFont = await page.locator('#libSearchInput').evaluate(el => getComputedStyle(el).fontSize)
+  assert.equal(desktopSearchFont, '13px', `桌面搜索框应保持 13px，实际 ${desktopSearchFont}`)
+  process.stdout.write('窄屏筛选弹层、长标题 hero 自适应与触屏 16px 字号通过。\n')
+}
+
 async function verifyThemeFollowsGlobal(page, capture) {
   await page.setViewportSize({ width: 1440, height: 900 })
   const snapshots = {}
@@ -1187,7 +1300,7 @@ async function verifyRecordsAndRetry(page, capture) {
   await panel.waitFor({ state: 'hidden' })
 
   await page.waitForFunction(() => document.querySelectorAll('#rail-all .lib-pcard').length === 8, undefined, { timeout: 15_000 })
-  assert.equal(await libraryBadgeText(page), '1', '失败重试成功后侧栏只应剩 1 项未匹配')
+  assert.equal(await libraryBadgeText(page), '1 项待处理', '失败重试成功后侧栏只应剩 1 项未匹配')
   const scanButton = page.locator('[data-app-library-toolbar] [data-action="open-panel"]')
   assert.equal(await scanButton.getAttribute('aria-label'), '扫描与匹配 · 1 个视频待处理')
   assert.match(await scanButton.locator('.lib-tb-dot').getAttribute('class') ?? '', /is-warn/)
@@ -1305,13 +1418,16 @@ async function verifyPreferencesAndLifecycle(page, capture) {
   assert.match(await previewNote.textContent() ?? '', /正在预览开启引导 · 不会改动影库状态/)
   assert.equal(await page.locator('[data-app-library-toolbar] #libSearchInput').count(), 0, '预览态不应显示搜索框')
   assert.equal(await preview.locator('[data-action="onb-enable"]').count(), 0)
+  assert.equal(await preview.locator('[data-app-lib-onb-scope-choice]').count(), 0, '预览态不应操作扫描范围')
+  assert.equal(await preview.locator('[data-ml-folder-picker]').count(), 0, '预览态不应加载目录选择器')
+  assert.equal(await preview.locator('[data-app-lib-onb-scope-summary]').textContent(), '当前范围：已选 1 个目录')
   const previewReturn = preview.locator('[data-action="preview-return"]')
   assert.match(await previewReturn.textContent() ?? '', /返回影库/)
   await capture?.('library-onboarding-preview')
   await previewReturn.click()
   await preview.waitFor({ state: 'detached' })
   await page.locator('[data-app-lib-hero]').waitFor()
-  assert.equal(await libraryBadgeText(page), '1', '重新查看开启引导不应改动影库或待处理状态')
+  assert.equal(await libraryBadgeText(page), '1 项待处理', '重新查看开启引导不应改动影库或待处理状态')
   assert.equal(await page.locator('#rail-all .lib-pcard').count(), 8)
 
   await openSiderPreferences(page)
@@ -1358,6 +1474,10 @@ async function verifyPreferencesAndLifecycle(page, capture) {
   await disableDialog.locator('[data-action="pref-modal-confirm"]').click()
   await settings.waitFor({ state: 'hidden' })
   await waitForToast(page, '影库已关闭，数据保留')
+  await page.waitForURL(/#\/drive\/?$/)
+  assert.equal(await page.locator('[data-app-library-onboarding]').count(), 0, '关闭影库后不应把用户留在首次开启引导页')
+  await libraryNav(page).getByRole('link', { name: '影库', exact: true }).click()
+  await page.waitForURL(/#\/library$/)
   let onboarding = page.locator('[data-app-library-onboarding]')
   await onboarding.waitFor()
   assert.equal(await onboarding.getAttribute('data-preview'), null)
@@ -1408,6 +1528,7 @@ async function verifyPreferencesAndLifecycle(page, capture) {
 export async function verifyLibrary(page, _context, origin, capture) {
   await verifyOnboardingAndScan(page, origin, capture)
   await verifyHomeContent(page, origin, capture)
+  await verifyResponsivePolish(page, origin, capture)
   await verifyThemeFollowsGlobal(page, capture)
   await verifyDetailAndLocate(page, origin, capture)
   await verifyRecordsAndRetry(page, capture)
