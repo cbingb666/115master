@@ -222,6 +222,31 @@
   color: var(--ml-warn);
 }
 
+.ml-issue-strip {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 7px;
+  margin-top: 8px;
+  padding: 9px 11px;
+  border: 1px solid color-mix(in oklab, var(--color-warning) 34%, transparent);
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--color-warning) 12%, transparent);
+  color: color-mix(in oklab, var(--color-warning) 72%, var(--color-base-content));
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+.ml-issue-strip:hover {
+  background: color-mix(in oklab, var(--color-warning) 18%, transparent);
+}
+
+.ml-issue-strip > svg:last-child {
+  flex: none;
+  opacity: 0.72;
+}
+
 .ml-recent-poster {
   position: relative;
   display: flex;
@@ -310,11 +335,16 @@
 }
 
 .ml-log-row-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   border-bottom: 1px solid color-mix(in oklab, var(--color-base-content) 10%, transparent);
 }
 
 .ml-log-row {
   display: grid;
+  flex: 1;
+  min-width: 0;
   gap: 6px;
   margin: 0 -10px;
   padding: 16px 10px;

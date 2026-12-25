@@ -31,6 +31,7 @@ import { ABOUT_LINKS, ABOUT_RELEASES, ABOUT_SPONSOR, ABOUT_STABLE_INSTALL } from
 import AccountPreferences from './AccountPreferences'
 import CachePreferences from './CachePreferences'
 import GalleryPreferences from './GalleryPreferences'
+import LibraryPreferences from './LibraryPreferences'
 import MagnetPreferences from './MagnetPreferences'
 import { MotionPreferenceSelect } from './MotionPreferenceSelect'
 import PlayerPreferences from './PlayerPreferences'
@@ -44,6 +45,7 @@ const ICONS = {
   cache: I.CACHE,
   magnet: I.DOWNLOAD,
   player: I.PLAY,
+  library: I.MEDIA_LIBRARY,
   sources: I.LINK,
   releases: I.DOCUMENT,
   about: I.ABOUT,
@@ -451,6 +453,10 @@ const PreferencesContent = defineComponent({
                 <PlayerPreferences
                   tab={props.section?.[0] === 'player' ? (props.section[1] ?? 'play') : 'play'}
                 />
+              )}
+
+              {display.value === 'library' && (
+                <LibraryPreferences onOpenSources={() => pick(['sources'])} />
               )}
 
               {display.value === 'sources' && <GalleryPreferences />}

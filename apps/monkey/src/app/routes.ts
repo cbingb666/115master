@@ -1,7 +1,7 @@
 import type { RouteLocationNormalized, RouteRecordRaw } from 'vue-router'
 
 export function isSpaceRoute(name: RouteLocationNormalized['name']) {
-  return name === 'drive' || name === 'tags' || name === 'trash'
+  return name === 'drive' || name === 'tags' || name === 'trash' || name === 'library' || name === 'library-film'
 }
 
 const loadVideoPage = () => import('../pages/video/VideoPage')
@@ -43,6 +43,16 @@ export const routes: RouteRecordRaw[] = [
     name: 'tags',
     path: '/tags',
     component: () => import('../pages/tags/tags'),
+  },
+  {
+    name: 'library',
+    path: '/library',
+    component: () => import('../pages/library/LibraryHome'),
+  },
+  {
+    name: 'library-film',
+    path: '/library/film/:mediaKey',
+    component: () => import('../pages/library/FilmDetailPage'),
   },
 
   {

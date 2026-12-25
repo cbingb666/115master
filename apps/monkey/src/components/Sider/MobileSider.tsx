@@ -51,6 +51,7 @@ const MobileSider = defineComponent({
         <Teleport to={galleryHeader.value?.sider ?? 'body'} disabled={!galleryHeader.value?.sider}>
           <Pill
             as="div"
+            data-app-mobile-sider-trigger=""
             variant="floating"
             size="lg"
             class={galleryHeader.value?.sider ? 'contents!' : 'ui-z-fab app-sider-collapsed:inline-flex app-compact:top-auto app-compact:right-[max(1rem,env(safe-area-inset-right))] app-compact:bottom-[calc(5rem+env(safe-area-inset-bottom))] app-compact:left-auto fixed top-2 left-2 hidden p-0'}

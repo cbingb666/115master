@@ -12,6 +12,7 @@ const DesktopSider = defineComponent({
   setup(_, { slots }) {
     return () => (
       <div
+        data-app-sider=""
         class="
           bg-base-200
           border-base-content/10

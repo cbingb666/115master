@@ -1,0 +1,427 @@
+import type { IndexedEntry } from '@115master/file-index'
+import type { AuditRow, MediaRecordRow, MediaVersionGroup, MediaVersionItem } from '@115master/media-library'
+import type { RecentItem } from '@/pages/recent/model'
+import { describe, expect, it } from 'vitest'
+import {
+  buildFolderSummaries,
+  buildLibraryFilms,
+  categoryOptions,
+  continueWatchingFilms,
+  filterLibraryFilms,
+  formatClock,
+  formatFileSize,
+  formatRating,
+  formatRuntime,
+  genreOptions,
+  hasActiveLibraryFilter,
+  heroCandidates,
+  highRatedFilms,
+  librarySortLabel,
+  matchesLibraryFilters,
+  nextLibrarySort,
+  progressPercent,
+  relatedFilms,
+  resolveStartTime,
+  sortLibraryFilms,
+  stripExtension,
+  tagOptions,
+  toLibraryVersion,
+  versionSpec,
+} from '../model'
+
+function version(fileUid: string, fileName: string, sizeBytes: number, overrides: Partial<MediaVersionItem> = {}): MediaVersionItem {
+  return {
+    fileUid,
+    sourceId: 'drive',
+    fileName,
+    sizeBytes,
+    presence: 'present',
+    qualityTags: [],
+    ...overrides,
+  } as MediaVersionItem
+}
+
+function group(mediaKey: string, record: Partial<MediaRecordRow> | undefined, versions: MediaVersionItem[]): MediaVersionGroup {
+  return {
+    mediaKey,
+    ...(record ? { record: { mediaKey, mediaType: 'movie', title: '未命名', aliases: [], genres: [], tags: [], countries: [], languages: [], ratings: [], directors: [], actors: [], actorNames: [], stills: [], sources: [], ...record } as unknown as MediaRecordRow } : {}),
+    versions,
+    totalCount: versions.length,
+    presentCount: versions.filter(item => item.presence === 'present').length,
+  } as MediaVersionGroup
+}
+
+function entry(uid: string, overrides: Partial<IndexedEntry> & { ext?: Record<string, unknown> } = {}): IndexedEntry {
+  return {
+    uid,
+    parentNativeId: '103',
+    modifiedAtMs: 1_000,
+    ...overrides,
+    ext: { pickCode: `pick-${uid.split('::').pop()}`, durationSec: 3600, vdi: 1, ...overrides.ext },
+  } as unknown as IndexedEntry
+}
+
+function recent(overrides: Partial<RecentItem> = {}): RecentItem {
+  return {
+    eventId: overrides.eventId ?? 'event-1',
+    name: '影片.mp4',
+    tags: [],
+    ...overrides,
+  }
+}
+
+function audit(fileUid: string, parentNativeId: string | null, status: AuditRow['status'], mediaKey?: string): AuditRow {
+  return {
+    fileUid,
+    sourceId: 'drive',
+    parentNativeId,
+    fileName: 'file.mp4',
+    presence: 'present',
+    parsedIdentity: {} as AuditRow['parsedIdentity'],
+    status,
+    ...(mediaKey ? { mediaKey } : {}),
+    retryCount: 0,
+  } as AuditRow
+}
+
+function sampleFilms() {
+  const recordByKey: Record<string, Partial<MediaRecordRow>> = {
+    'douban:mock_multi': {
+      title: '多格式演示',
+      originalTitle: 'Multi Format Demo',
+      year: 2024,
+      primaryRating: 8.5,
+      ratings: [{ source: '豆瓣', score: 8.5, max: 10, votes: 100 }],
+      genres: ['剧情', '实验'],
+      tags: ['demo'],
+      directors: [{ name: '陈知远' }],
+      actors: [{ name: '周野', role: '摄影师', order: 0 }, { name: '林栖', order: 1 }],
+      actorNames: ['周野', '林栖'],
+    },
+    'douban:mock_interstellar': {
+      title: '星际远航',
+      originalTitle: 'Voyage Beyond',
+      year: 2026,
+      primaryRating: 9.1,
+      ratings: [{ source: '豆瓣', score: 9.1, max: 10, votes: 100 }],
+      genres: ['科幻', '冒险'],
+      tags: [],
+      directors: [{ name: '林野' }],
+      actors: [{ name: '林栖', order: 0 }],
+      actorNames: ['林栖'],
+    },
+    'nfo:tide': {
+      title: '潮汐来信',
+      originalTitle: 'Letters from the Tide',
+      year: 2025,
+      primaryRating: 8.6,
+      ratings: [{ source: 'NFO', score: 8.6, max: 10, votes: 1 }],
+      genres: ['剧情', '悬疑'],
+      tags: [],
+      directors: [{ name: '沈声' }],
+      actors: [{ name: '沈芦', order: 0 }],
+      actorNames: ['沈芦'],
+    },
+    'douban:mock_local': {
+      title: '本地演示',
+      year: 2024,
+      primaryRating: 7.9,
+      ratings: [{ source: '豆瓣', score: 7.9, max: 10, votes: 1 }],
+      genres: ['剧情', '家庭'],
+      tags: [],
+      directors: [{ name: '陈知远' }],
+      actors: [],
+      actorNames: [],
+    },
+  }
+  return buildLibraryFilms({
+    groups: [
+      group('douban:mock_multi', { ...recordByKey['douban:mock_multi'], updatedAtMs: 400 }, [
+        version('drive::212', '多格式演示.webm', 28050),
+        version('drive::211', '多格式演示.mov', 18244),
+        version('drive::210', '多格式演示.mkv', 17817),
+      ]),
+      group('douban:mock_interstellar', { ...recordByKey['douban:mock_interstellar'], scrapedAtMs: 500 }, [
+        version('drive::260', '星际远航.mkv', 2_147_483_648),
+      ]),
+      group('nfo:tide', recordByKey['nfo:tide'], [
+        version('drive::250', '潮汐来信.mp4', 18297),
+      ]),
+      group('douban:mock_local', recordByKey['douban:mock_local'], [
+        version('drive::200', '本地演示.mp4', 18297),
+      ]),
+    ],
+    entries: [
+      entry('drive::212', { parentNativeId: '103', modifiedAtMs: 300, ext: { pickCode: 'mock-demo-webm', durationSec: 60, vdi: 3 } }),
+      entry('drive::211', { parentNativeId: '103', modifiedAtMs: 200, ext: { pickCode: 'mock-demo-mov', durationSec: 60, vdi: 2 } }),
+      entry('drive::210', { parentNativeId: '103', modifiedAtMs: 100, ext: { pickCode: 'mock-demo-mkv', durationSec: 60, vdi: 1 } }),
+      entry('drive::260', { parentNativeId: '107', modifiedAtMs: 900, ext: { pickCode: 'mock-interstellar', durationSec: 7200 } }),
+      entry('drive::250', { parentNativeId: '103', modifiedAtMs: 50, ext: { pickCode: 'mock-tide', durationSec: 34 } }),
+      entry('drive::200', { parentNativeId: '100', modifiedAtMs: 10, ext: { pickCode: 'mock-video', durationSec: 60 } }),
+    ],
+    recent: [
+      recent({ eventId: 'tide-1', name: '潮汐来信 1080p.mp4', seconds: 1, duration: 34, watchedAt: 100 }),
+      recent({ eventId: 'multi-1', fid: '211', name: '多格式演示（蓝光）.mov', seconds: 30, duration: 60, watchedAt: 200, tags: ['最近'] }),
+      recent({ eventId: 'blocked', name: '星际远航.mkv', seconds: 30, duration: 60, watchedAt: 300, blocked: 'deleted' }),
+    ],
+    labelsByFid: {
+      212: [{ id: '1', name: '演示素材', color: '#2670FC' }],
+      211: [{ id: '1', name: '演示素材', color: '#2670FC' }, { id: '2', name: '待整理', color: '#F78C26' }],
+    },
+  })
+}
+
+describe('library model formatting', () => {
+  it('格式化时钟、体积、评分与时长', () => {
+    expect(formatClock(undefined as unknown as number)).toBe('00:00')
+    expect(formatClock(-3)).toBe('00:00')
+    expect(formatClock(65)).toBe('01:05')
+    expect(formatClock(3725)).toBe('1:02:05')
+    expect(formatFileSize(0)).toBe('0 B')
+    expect(formatFileSize(1024)).toBe('1 KB')
+    expect(formatFileSize(2_147_483_648)).toBe('2.0 GB')
+    expect(formatFileSize(18297)).toBe('18 KB')
+    expect(formatRating(8.5)).toBe('8.5')
+    expect(formatRating(undefined)).toBe('--')
+    expect(formatRuntime(undefined)).toBeUndefined()
+    expect(formatRuntime(30)).toBe('1 分钟')
+    expect(formatRuntime(7200)).toBe('2 小时')
+    expect(formatRuntime(4500)).toBe('1 小时 15 分钟')
+  })
+
+  it('只把未看完的进度转换为百分比', () => {
+    expect(progressPercent(undefined, 100)).toBeUndefined()
+    expect(progressPercent(0, 100)).toBeUndefined()
+    expect(progressPercent(100, 100)).toBeUndefined()
+    expect(progressPercent(120, 100)).toBeUndefined()
+    expect(progressPercent(1, 34)).toBe(3)
+    expect(progressPercent(50, 200)).toBe(25)
+  })
+
+  it('从 fileUid 与索引条目组装版本信息', () => {
+    const result = toLibraryVersion(
+      version('drive::212', '多格式演示.webm', 28050, { qualityTags: ['4K'] }),
+      entry('drive::212', { parentNativeId: '103', modifiedAtMs: 123, ext: { pickCode: ' mock-demo-webm ', durationSec: 60, vdi: 2 } }),
+    )
+    expect(result).toMatchObject({
+      fileUid: 'drive::212',
+      fid: '212',
+      sourceId: 'drive',
+      fileName: '多格式演示.webm',
+      extension: 'webm',
+      formatLabel: 'WEBM',
+      pickCode: 'mock-demo-webm',
+      durationSec: 60,
+      vdi: 2,
+      parentNativeId: '103',
+      modifiedAtMs: 123,
+      qualityTags: ['4K'],
+    })
+    expect(versionSpec(result)).toBe('WEBM · 27 KB · 1 分钟')
+    expect(stripExtension('多格式演示.mkv')).toBe('多格式演示')
+  })
+})
+
+describe('buildLibraryFilms', () => {
+  it('聚合影片元数据、默认可用版本、进度与 115 标签', () => {
+    const films = sampleFilms()
+    expect(films.map(film => film.title)).toEqual(['星际远航', '多格式演示', '潮汐来信', '本地演示'])
+
+    const multi = films.find(film => film.mediaKey === 'douban:mock_multi')!
+    expect(multi.versions.map(item => item.fileName)).toEqual(['多格式演示.webm', '多格式演示.mov', '多格式演示.mkv'])
+    expect(multi.defaultVersion?.fileUid).toBe('drive::212')
+    expect(multi.ratingSource).toBe('豆瓣')
+    expect(multi.categoryLabel).toBe('电影')
+    expect(multi.addedAtMs).toBe(400)
+    expect(multi.progress).toMatchObject({ percent: 50, seconds: 30, version: { fileUid: 'drive::211' } })
+    expect(multi.labelIds).toEqual(['1', '2', '最近'])
+    expect(multi.directors).toEqual(['陈知远'])
+    expect(multi.actors).toEqual([{ name: '周野', role: '摄影师' }, { name: '林栖' }])
+
+    const tide = films.find(film => film.mediaKey === 'nfo:tide')!
+    expect(tide.progress).toMatchObject({ percent: 3, seconds: 1, version: { fileUid: 'drive::250' } })
+    expect(resolveStartTime(tide.progress, tide.defaultVersion)).toBe(1)
+
+    const interstellar = films.find(film => film.mediaKey === 'douban:mock_interstellar')!
+    expect(interstellar.progress).toBeUndefined()
+    expect(interstellar.addedAtMs).toBe(900)
+  })
+
+  it('优先选择存在的版本，缺失时回退首个版本，并忽略已完成或过短的进度', () => {
+    const films = buildLibraryFilms({
+      groups: [
+        group('douban:missing-first', { title: '缺失回退', primaryRating: 8 }, [
+          version('drive::1', '缺失.mp4', 100, { presence: 'missing' }),
+          version('drive::2', '存在.mp4', 100),
+        ]),
+        group('douban:only-missing', { title: '全部缺失' }, [
+          version('drive::3', '全部缺失.mp4', 100, { presence: 'missing' }),
+        ]),
+        group('douban:done', { title: '已完成' }, [version('drive::4', '已完成.mp4', 100)]),
+      ],
+      entries: [],
+      recent: [
+        recent({ eventId: 'done', name: '已完成.mp4', seconds: 100, duration: 100, done: true }),
+        recent({ eventId: 'zero', name: '全部缺失.mp4', seconds: 0, duration: 100 }),
+      ],
+    })
+    const fallback = films.find(film => film.title === '缺失回退')!
+    expect(fallback.defaultVersion?.fileUid).toBe('drive::2')
+    expect(fallback.versions[0]?.presence).toBe('missing')
+    expect(films.find(film => film.title === '全部缺失')?.defaultVersion?.fileUid).toBe('drive::3')
+    expect(films.find(film => film.title === '全部缺失')?.progress).toBeUndefined()
+    expect(films.find(film => film.title === '已完成')?.progress).toBeUndefined()
+  })
+
+  it('复用未变化影片对象并缓存排序与无筛选结果', () => {
+    const makeInput = () => ({
+      groups: [
+        group('douban:a', { title: '影片甲', updatedAtMs: 1 }, [version('drive::1', '影片甲.mkv', 100)]),
+        group('douban:b', { title: '影片乙', updatedAtMs: 2 }, [version('drive::2', '影片乙.mkv', 100)]),
+      ],
+      entries: [],
+      recent: [],
+    })
+    const first = buildLibraryFilms(makeInput())
+    const second = buildLibraryFilms({ ...makeInput(), previous: first })
+    expect(second.map(film => film.mediaKey)).toEqual(['douban:b', 'douban:a'])
+    for (const key of ['douban:a', 'douban:b'])
+      expect(second.find(film => film.mediaKey === key)).toBe(first.find(film => film.mediaKey === key))
+
+    const changedInput = makeInput()
+    changedInput.groups[0]!.record = { ...changedInput.groups[0]!.record!, title: '影片甲改' }
+    const changed = buildLibraryFilms({ ...changedInput, previous: second })
+    const changedA = changed.find(film => film.mediaKey === 'douban:a')!
+    const changedB = changed.find(film => film.mediaKey === 'douban:b')!
+    expect(changedA.title).toBe('影片甲改')
+    expect(changedA).not.toBe(second.find(film => film.mediaKey === 'douban:a'))
+    expect(changedB).toBe(second.find(film => film.mediaKey === 'douban:b'))
+
+    const sorted = sortLibraryFilms(second, 'rating')
+    expect(sortLibraryFilms(second, 'rating')).toBe(sorted)
+    expect(filterLibraryFilms(second, { query: '', category: 'all', genre: 'all', tag: 'all' }, 'rating')).toBe(sorted)
+  })
+
+  it('无元数据记录时回退文件名，并跳过空版本组', () => {
+    const films = buildLibraryFilms({
+      groups: [
+        group('unknown:key', undefined, [version('drive::9', '家庭录像.mp4', 100)]),
+        group('empty:key', undefined, []),
+      ],
+      entries: [],
+      recent: [],
+    })
+    expect(films).toHaveLength(1)
+    expect(films[0]).toMatchObject({ title: '家庭录像', mediaType: 'movie', categoryLabel: '电影' })
+  })
+})
+
+describe('library sorting and filtering', () => {
+  it('按加入时间、评分、年份和标题排序，并循环切换排序标签', () => {
+    const films = sampleFilms()
+    expect(sortLibraryFilms(films, 'rating').map(film => film.title)).toEqual(['星际远航', '潮汐来信', '多格式演示', '本地演示'])
+    expect(sortLibraryFilms(films, 'year')[0]?.title).toBe('星际远航')
+    expect(sortLibraryFilms(films, 'title').map(film => film.title)).toEqual(['本地演示', '潮汐来信', '多格式演示', '星际远航'])
+    expect(sortLibraryFilms(films, 'added')[0]?.title).toBe('星际远航')
+
+    expect(nextLibrarySort('added')).toBe('rating')
+    expect(nextLibrarySort('rating')).toBe('year')
+    expect(nextLibrarySort('year')).toBe('title')
+    expect(nextLibrarySort('title')).toBe('added')
+    expect(librarySortLabel('year')).toBe('年份最新')
+    expect(librarySortLabel('unknown' as never)).toBe('最近加入')
+  })
+
+  it('生成分类、类型和 115 标签筛选项计数', () => {
+    const films = sampleFilms()
+    expect(categoryOptions(films)).toEqual([
+      { value: 'all', label: '全部', count: 4 },
+      { value: 'movie', label: '电影', count: 4 },
+      { value: 'tv', label: '剧集', count: 0 },
+      { value: 'anime', label: '动画', count: 0 },
+      { value: 'jav', label: '番号', count: 0 },
+    ])
+    expect(genreOptions(films).find(option => option.value === '剧情')).toMatchObject({ count: 3 })
+    expect(genreOptions(films).find(option => option.value === '科幻')).toMatchObject({ count: 1 })
+    expect(tagOptions(films, {
+      1: { id: '1', name: '演示素材', color: '#2670FC' },
+      2: { id: '2', name: '待整理', color: '#F78C26' },
+      最近: { id: '最近', name: '最近', color: '#999' },
+    })).toEqual([
+      { value: 'all', label: '全部', count: 4 },
+      { value: '2', label: '待整理', count: 1 },
+      { value: '1', label: '演示素材', count: 1 },
+      { value: '最近', label: '最近', count: 1 },
+    ])
+  })
+
+  it('搜索覆盖片名、别名、类型、演职员、文件名和标签名，并组合筛选', () => {
+    const films = sampleFilms()
+    const tags = {
+      1: { id: '1', name: '演示素材', color: '#2670FC' },
+      2: { id: '2', name: '待整理', color: '#F78C26' },
+    }
+    const query = (keyword: string) => films.filter(film => matchesLibraryFilters(film, { query: keyword, category: 'all', genre: 'all', tag: 'all' }, tags)).map(film => film.title)
+    expect(query('voyage')).toEqual(['星际远航'])
+    expect(query('沈芦')).toEqual(['潮汐来信'])
+    expect(query('陈知远')).toEqual(['多格式演示', '本地演示'])
+    expect(query('多格式演示.mov')).toEqual(['多格式演示'])
+    expect(query('演示素材')).toEqual(['多格式演示'])
+    expect(query(' 星 际 ')).toEqual(['星际远航'])
+    expect(query('')).toHaveLength(4)
+
+    expect(filterLibraryFilms(films, { query: '', category: 'movie', genre: '剧情', tag: '2' }, 'rating', tags).map(film => film.title)).toEqual(['多格式演示'])
+    expect(filterLibraryFilms(films, { query: '沈芦', category: 'movie', genre: '科幻', tag: 'all' }, 'added', tags)).toEqual([])
+    expect(hasActiveLibraryFilter({ query: '  ', category: 'all', genre: 'all', tag: 'all' })).toBe(false)
+    expect(hasActiveLibraryFilter({ query: '', category: 'all', genre: '剧情', tag: 'all' })).toBe(true)
+  })
+})
+
+describe('library shelves and folders', () => {
+  it('hero 取评分最高前 3，高分推荐取 8 分以上，继续观看按进度排序', () => {
+    const films = sampleFilms()
+    expect(heroCandidates(films).map(film => film.title)).toEqual(['星际远航', '潮汐来信', '多格式演示'])
+    expect(heroCandidates(films, 1).map(film => film.title)).toEqual(['星际远航'])
+    expect(highRatedFilms(films).map(film => film.title)).toEqual(['星际远航', '潮汐来信', '多格式演示'])
+    expect(highRatedFilms(films, 8.6).map(film => film.title)).toEqual(['星际远航', '潮汐来信'])
+    expect(continueWatchingFilms(films).map(film => film.title)).toEqual(['多格式演示', '潮汐来信'])
+  })
+
+  it('相关影片按共同类型与演职员打分，排除自身并限制数量', () => {
+    const films = sampleFilms()
+    const target = films.find(film => film.title === '星际远航')!
+    expect(relatedFilms(target, films).map(film => film.title)).toEqual(['多格式演示'])
+    expect(relatedFilms(target, films, 1).map(film => film.title)).toEqual(['多格式演示'])
+    expect(relatedFilms(films.find(film => film.title === '多格式演示')!, films).map(film => film.title)).toEqual(['本地演示', '潮汐来信', '星际远航'])
+  })
+
+  it('按网盘目录汇总影片、视频与待匹配数量', () => {
+    const films = sampleFilms()
+    const summaries = buildFolderSummaries(films, [
+      audit('drive::212', '103', 'matched', 'douban:mock_multi'),
+      audit('drive::211', '103', 'matched', 'douban:mock_multi'),
+      audit('drive::210', '103', 'matched', 'douban:mock_multi'),
+      audit('drive::250', '103', 'matched', 'nfo:tide'),
+      audit('drive::264', '107', 'unmatched'),
+      audit('drive::260', '107', 'matched', 'douban:mock_interstellar'),
+      audit('drive::999', null, 'failed'),
+      audit('drive::900', '109', 'matched', 'unknown:film'),
+    ])
+    expect(summaries).toEqual([
+      { cid: '103', videoCount: 4, matchedCount: 4, pendingCount: 0, filmKeys: ['douban:mock_multi', 'nfo:tide'] },
+      { cid: '107', videoCount: 2, matchedCount: 1, pendingCount: 1, filmKeys: ['douban:mock_interstellar'] },
+      { cid: '109', videoCount: 1, matchedCount: 1, pendingCount: 0, filmKeys: ['unknown:film'] },
+      { cid: '0', videoCount: 1, matchedCount: 0, pendingCount: 1, filmKeys: [] },
+    ])
+  })
+
+  it('恢复播放时不从进度末尾开始', () => {
+    const films = sampleFilms()
+    const tide = films.find(film => film.title === '潮汐来信')!
+    const progress = tide.progress!
+    expect(resolveStartTime(undefined, tide.defaultVersion)).toBeUndefined()
+    expect(resolveStartTime(progress, tide.defaultVersion)).toBe(1)
+    expect(resolveStartTime(progress, { ...tide.defaultVersion!, durationSec: 1 })).toBeUndefined()
+    expect(resolveStartTime(progress, { ...tide.defaultVersion!, durationSec: undefined })).toBe(1)
+  })
+})

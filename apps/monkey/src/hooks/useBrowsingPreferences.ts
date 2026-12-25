@@ -6,6 +6,7 @@ export type BrowsingPreferenceKey
     | 'showOfficialActressAvatar'
     | 'showDriveActressAvatar'
     | 'showPlayerMovieInfo'
+    | 'autoMatchNewVideos'
 
 function createPreference<K extends BrowsingPreferenceKey | 'imageClickZoom'>(key: K) {
   const value = shallowRef(userSettings.value[key])
@@ -21,6 +22,7 @@ let preferences: {
   showOfficialActressAvatar: ReturnType<typeof createPreference<'showOfficialActressAvatar'>>
   showDriveActressAvatar: ReturnType<typeof createPreference<'showDriveActressAvatar'>>
   showPlayerMovieInfo: ReturnType<typeof createPreference<'showPlayerMovieInfo'>>
+  autoMatchNewVideos: ReturnType<typeof createPreference<'autoMatchNewVideos'>>
   imageClickZoom: ReturnType<typeof createPreference<'imageClickZoom'>>
 } | undefined
 
@@ -30,6 +32,7 @@ export function useBrowsingPreferences() {
     showOfficialActressAvatar: createPreference('showOfficialActressAvatar'),
     showDriveActressAvatar: createPreference('showDriveActressAvatar'),
     showPlayerMovieInfo: createPreference('showPlayerMovieInfo'),
+    autoMatchNewVideos: createPreference('autoMatchNewVideos'),
     imageClickZoom: createPreference('imageClickZoom'),
   }
   return preferences

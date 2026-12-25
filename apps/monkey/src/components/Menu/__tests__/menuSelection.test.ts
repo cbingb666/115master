@@ -36,11 +36,15 @@ async function mountMenu(location: RouteLocationRaw, personalActive = false) {
   }
 }
 
-it('opens recent playback between favorites and trash', async () => {
+it('keeps files and library in separate sidebar groups and opens recent playback between favorites and trash', async () => {
   const menu = await mountMenu('/drive')
   try {
-    expect([...menu.root.querySelectorAll('a')].map(link => link.textContent?.trim()))
+    expect([...menu.root.querySelectorAll('nav[aria-label="文件与播放"] a')].map(link => link.textContent?.trim()))
       .toEqual(['全部文件', '收藏', '最近播放', '回收站'])
+    expect([...menu.root.querySelectorAll('nav[aria-label="影库"] a')].map(link => link.textContent?.trim()))
+      .toEqual(['影库'])
+    expect(menu.root.querySelectorAll('nav + div[aria-hidden="true"]')).toHaveLength(1)
+    expect(menu.root.querySelector('nav[aria-label="影库"] a')?.getAttribute('href')).toBe('/library')
     menu.root.querySelector<HTMLAnchorElement>('a[href="/drive/recent"]')!.click()
     await vi.waitFor(() => expect(menu.current()).toEqual(['最近播放']))
   }

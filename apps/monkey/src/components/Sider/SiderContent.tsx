@@ -27,7 +27,6 @@ import { uploads } from '@/uploads/runtime'
 import { actionIcon } from '@/utils/action'
 import { FileDndTarget } from '../FileDnd'
 import LocationIcon from '../LocationIcon/LocationIcon'
-import { MediaLibrarySiderRow } from '../MediaLibrary'
 import { siderDrawerCloseKey } from './drawerClose'
 
 const { LabelColor } = Api.TagApi.Req
@@ -483,7 +482,6 @@ const SiderContent = defineComponent({
             </nav>
           </div>
         </div>
-        <MediaLibrarySiderRow />
         {spaceInfo.state?.state === true
           ? (
               <button

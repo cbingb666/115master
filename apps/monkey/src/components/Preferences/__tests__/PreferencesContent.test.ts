@@ -313,7 +313,7 @@ describe('preferences navigation rows', () => {
 
     expect(nav.querySelector('.ui-field-group')).not.toBeNull()
     const rows = [...nav.querySelectorAll<HTMLButtonElement>('button.ui-action-row')]
-    expect(rowLabels(nav)).toEqual(['账号', '显示与浏览', '搜索', '缓存空间', '磁力下载', '播放器', '影片外部源', '发布日志', '关于'])
+    expect(rowLabels(nav)).toEqual(['账号', '显示与浏览', '搜索', '缓存空间', '磁力下载', '播放器', '影库', '影片外部源', '发布日志', '关于'])
     expect(rows.every(row => row.closest('.ui-field-group__body'))).toBe(true)
 
     rows.forEach(row => row.click())
@@ -324,6 +324,7 @@ describe('preferences navigation rows', () => {
       ['cache'],
       ['magnet'],
       ['player'],
+      ['library'],
       ['sources'],
       ['releases'],
       ['about'],
@@ -495,6 +496,7 @@ describe('preferences navigation rows', () => {
       '播放',
       '控制栏',
       '快捷键',
+      '影库',
       '影片外部源',
       '发布日志',
       '关于',
@@ -506,7 +508,7 @@ describe('preferences navigation rows', () => {
     buttons[1]!.click()
     player.click()
     buttons[8]!.click()
-    buttons[9]!.click()
+    buttons[10]!.click()
     expect(onUpdate.mock.calls.map(([section]) => section)).toEqual([
       ['display'],
       ['player', 'play'],

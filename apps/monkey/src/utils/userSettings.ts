@@ -29,6 +29,8 @@ interface Settings {
   imageClickZoom: ImageClickZoom
   /** 播放页展示影片信息 */
   showPlayerMovieInfo: boolean
+  /** 新视频后台自动匹配 */
+  autoMatchNewVideos: boolean
   /** 主题模式：跟随系统 / 浅色 / 深色 */
   theme: ThemeMode
   motion: MotionPreference
@@ -49,6 +51,7 @@ const DEFAULT_SETTINGS: Settings = {
   showDriveActressAvatar: false,
   imageClickZoom: 3,
   showPlayerMovieInfo: false,
+  autoMatchNewVideos: true,
   theme: 'system',
   motion: 'system',
   debugMode: false,
@@ -69,6 +72,7 @@ const SYNCED_STORAGE_KEYS = [
   'showDriveActressAvatar',
   'imageClickZoom',
   'showPlayerMovieInfo',
+  'autoMatchNewVideos',
   'stashDB',
   'javOrigins',
 ] as const
@@ -115,6 +119,8 @@ function normalizeSettings(value: unknown): Settings {
     settings.imageClickZoom = normalizeImageClickZoom(value.imageClickZoom)
   if ('showPlayerMovieInfo' in value && typeof value.showPlayerMovieInfo === 'boolean')
     settings.showPlayerMovieInfo = value.showPlayerMovieInfo
+  if ('autoMatchNewVideos' in value && typeof value.autoMatchNewVideos === 'boolean')
+    settings.autoMatchNewVideos = value.autoMatchNewVideos
   if ('theme' in value && (value.theme === 'system' || value.theme === 'light' || value.theme === 'dark'))
     settings.theme = value.theme
   if ('motion' in value && (value.motion === 'system' || value.motion === 'reduce' || value.motion === 'standard'))

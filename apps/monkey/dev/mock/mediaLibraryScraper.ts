@@ -41,6 +41,174 @@ function hashText(text: string): number {
   return hash
 }
 
+interface MockFixedFilm {
+  key: string
+  title: string
+  originalTitle: string
+  year: number
+  rating: number
+  runtimeMin: number
+  genres: string[]
+  plot: string
+  directors: string[]
+  actors: Array<{ name: string, role: string }>
+  poster: string
+  backdrop: string
+  code?: string
+}
+
+type MockFixedOutcome
+  = | { kind: 'matched', film: MockFixedFilm }
+    | { kind: 'unmatched' }
+    | { kind: 'failed' }
+
+const FIXED_FILMS: Record<string, MockFixedFilm> = {
+  '星际远航': {
+    key: 'interstellar',
+    title: '星际远航',
+    originalTitle: 'Voyage Beyond',
+    year: 2026,
+    rating: 9.1,
+    runtimeMin: 128,
+    genres: ['科幻', '冒险'],
+    plot: '一支深空勘测队在返航途中收到来自未知星域的旧信标，他们必须在燃料耗尽前找到信标的源头。',
+    directors: ['林野'],
+    actors: [
+      { name: '周野', role: '舰长' },
+      { name: '林栖', role: '领航员' },
+      { name: '顾遥', role: '通信官' },
+    ],
+    poster: '/mock-assets/films/orbit.jpg',
+    backdrop: '/mock-assets/films/planet4.jpg',
+  },
+  '环星纪': {
+    key: 'orbital_chronicle',
+    title: '环星纪',
+    originalTitle: 'Orbital Chronicle',
+    year: 2025,
+    rating: 8.9,
+    runtimeMin: 116,
+    genres: ['科幻', '剧情'],
+    plot: '空间站值守员在日复一日的轨道观测中，发现了一段被所有人忽略的城市灯光记录。',
+    directors: ['许澄'],
+    actors: [
+      { name: '沈芦', role: '值守员' },
+      { name: '陆青屿', role: '调度员' },
+    ],
+    poster: '/mock-assets/films/planet4.jpg',
+    backdrop: '/mock-assets/films/planet6.jpg',
+  },
+  '多格式演示': {
+    key: 'multi_format',
+    title: '多格式演示',
+    originalTitle: 'Multi Format Demo',
+    year: 2024,
+    rating: 8.5,
+    runtimeMin: 102,
+    genres: ['剧情', '实验'],
+    plot: '同一部影片保存为 MKV、MOV 与 WEBM 三种格式，用于验证影库的版本聚合与切换能力。',
+    directors: ['陈知远'],
+    actors: [
+      { name: '周野', role: '档案员' },
+      { name: '林栖', role: '放映员' },
+    ],
+    poster: '/mock-assets/films/planet6.jpg',
+    backdrop: '/mock-assets/films/planet3.jpg',
+  },
+  '液态频谱': {
+    key: 'liquid_spectrum',
+    title: '液态频谱',
+    originalTitle: 'Liquid Spectrum',
+    year: 2025,
+    rating: 8.4,
+    runtimeMin: 94,
+    genres: ['科幻', '纪录'],
+    plot: '用高帧率镜头记录光在液体中的流动，把一段无声的物理实验拍成了一场视觉旅程。',
+    directors: ['顾遥'],
+    actors: [
+      { name: '林栖', role: '旁白' },
+      { name: '许澄', role: '实验设计' },
+    ],
+    poster: '/mock-assets/films/planet3.jpg',
+    backdrop: '/mock-assets/films/planet5.jpg',
+  },
+  '本地演示': {
+    key: 'local_demo',
+    title: '本地演示',
+    originalTitle: 'Local Demo',
+    year: 2024,
+    rating: 7.9,
+    runtimeMin: 88,
+    genres: ['剧情', '家庭'],
+    plot: '一段发生在港口的短篇故事，用来演示本地影库的影片详情、文件版本与播放流程。',
+    directors: ['陈知远'],
+    actors: [
+      { name: '周野', role: '摄影师' },
+      { name: '林栖', role: '来访者' },
+    ],
+    poster: '/mock-assets/films/dawn.jpg',
+    backdrop: '/mock-assets/films/planet6.jpg',
+  },
+  'demo-001 影片信息演示': {
+    key: 'demo_001',
+    title: '夜色信号',
+    originalTitle: 'DEMO-001',
+    year: 2024,
+    rating: 8.2,
+    runtimeMin: 110,
+    genres: ['悬疑', '剧情'],
+    plot: '深夜电台主持人收到一段来自明天的求救电话，她必须在节目结束前找出声音的主人。',
+    directors: ['余汐'],
+    actors: [
+      { name: '沈芦', role: '主持人' },
+      { name: '顾遥', role: '听众' },
+    ],
+    poster: '/mock-assets/films/planet5.jpg',
+    backdrop: '/mock-assets/films/planet4.jpg',
+    code: 'DEMO-001',
+  },
+  '雪夜列车': {
+    key: 'snow_train',
+    title: '雪夜列车',
+    originalTitle: 'Snowbound Express',
+    year: 2024,
+    rating: 8.0,
+    runtimeMin: 108,
+    genres: ['剧情', '悬疑'],
+    plot: '一列因暴雪停驶的夜班列车，让七位素不相识的乘客在车厢里等到天亮，也等来了各自想说却没说出口的话。',
+    directors: ['陆声'],
+    actors: [
+      { name: '顾遥', role: '列车员' },
+      { name: '沈芦', role: '乘客' },
+    ],
+    poster: '/mock-assets/films/tide.jpg',
+    backdrop: '/mock-assets/films/planet6.jpg',
+  },
+}
+
+function mockScrapeDelay(): number | undefined {
+  if (typeof location === 'undefined')
+    return undefined
+  const raw = new URLSearchParams(location.search).get('mlDelay')
+  if (!raw)
+    return undefined
+  const value = Number(raw)
+  return Number.isFinite(value) && value > 0 && value <= 5000 ? value : undefined
+}
+
+function fixedOutcomeFor(fileName: string, priority: number): MockFixedOutcome | undefined {
+  const base = fileName.replace(/\.[^.]+$/, '').trim().toLowerCase()
+  if (base === '家庭录像 2024')
+    return { kind: 'unmatched' }
+  if (base === '雪夜列车') {
+    /** 首次后台匹配失败，手动重试（priority 2）时成功，用来验证失败重试流程 */
+    const film = FIXED_FILMS[base]
+    return priority <= 2 && film ? { kind: 'matched', film } : { kind: 'failed' }
+  }
+  const film = FIXED_FILMS[base]
+  return film ? { kind: 'matched', film } : undefined
+}
+
 export function createMockScraperEngine(): ScraperEngine {
   const localNfoHelpers = {
     parseNfo: (raw: string) => parseNfo(raw),
@@ -65,12 +233,25 @@ export function createMockScraperEngine(): ScraperEngine {
         const localMovie = await input.loadLocalNfo(signal, localNfoHelpers)
         signal.throwIfAborted()
         if (localMovie?.title) {
+          const movie = localMovie.title === '潮汐来信'
+            ? {
+                ...localMovie,
+                art: {
+                  ...localMovie.art,
+                  poster: { url: localUrl('/mock-assets/tide-poster.svg') },
+                  landscape: { url: localUrl('/mock-assets/tide-fanart.svg') },
+                  fanart: [
+                    { url: localUrl('/mock-assets/tide-fanart.svg'), preview: localUrl('/mock-assets/tide-fanart.svg') },
+                  ],
+                },
+              }
+            : localMovie
           return {
             status: 'matched',
             matchedSource: 'NFO',
             elapsedMs: Math.max(0, Date.now() - startedAt),
             result: {
-              movie: localMovie,
+              movie,
               provider: { id: 'NFO', name: 'NFO' },
               sources: ['NFO'],
             },
@@ -78,7 +259,7 @@ export function createMockScraperEngine(): ScraperEngine {
         }
       }
 
-      const delayMs = priority <= 1 ? 80 : 120
+      const delayMs = mockScrapeDelay() ?? (priority <= 1 ? 80 : 120)
       await new Promise<void>((resolve, reject) => {
         if (signal.aborted) {
           reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
@@ -96,12 +277,22 @@ export function createMockScraperEngine(): ScraperEngine {
         signal.addEventListener('abort', onAbort, { once: true })
       })
 
+      const fixed = fixedOutcomeFor(input.fileName, priority)
+      if (fixed?.kind === 'unmatched') {
+        return {
+          status: 'unmatched',
+          failureReason: '未识别出影片名称或番号',
+          elapsedMs: Math.max(0, Date.now() - startedAt),
+        }
+      }
+
       const id = input.identity.parsed
-      const category = input.identity.code || id.category === 'jav_code'
+      const detectedCategory = input.identity.code || id.category === 'jav_code'
         ? 'jav_code'
         : isScrapableCategory(id.category)
           ? id.category
           : undefined
+      const category = detectedCategory ?? (fixed ? 'movie' : undefined)
       if (!category) {
         return {
           status: 'unmatched',
@@ -123,6 +314,62 @@ export function createMockScraperEngine(): ScraperEngine {
 
       const sourceName = getMovieSourceMeta(firstSource).name
       const lower = input.fileName.toLowerCase()
+
+      if (fixed?.kind === 'failed') {
+        return {
+          status: 'failed',
+          matchedSource: firstSource,
+          failureReason: '示例来源返回了无法解析的数据',
+          errorCode: 'invalid_data',
+          elapsedMs: Math.max(0, Date.now() - startedAt),
+        }
+      }
+
+      if (fixed?.kind === 'matched') {
+        const film = fixed.film
+        const uniqueIds = film.code
+          ? [{ type: 'jav', value: film.code, default: true }]
+          : [{ type: 'douban', value: `mock_${film.key}`, default: true }]
+        return {
+          status: 'matched',
+          matchedSource: firstSource,
+          elapsedMs: Math.max(0, Date.now() - startedAt),
+          result: {
+            provider: {
+              id: firstSource,
+              name: sourceName,
+              baseUrl: typeof location === 'undefined' ? 'http://localhost' : location.origin,
+            },
+            sources: [sourceName],
+            movie: {
+              title: film.title,
+              originalTitle: film.originalTitle,
+              year: String(film.year),
+              premiered: `${film.year}-06-15`,
+              runtime: film.runtimeMin,
+              plot: film.plot,
+              genres: film.genres.map(name => ({ name })),
+              directors: film.directors.map(name => ({ name })),
+              actors: film.actors.map((actor, order) => ({
+                name: actor.name,
+                role: actor.role,
+                order,
+                thumb: localUrl('/mock-assets/avatar.svg'),
+              })),
+              ratings: [{ name: sourceName, value: film.rating, max: 10, votes: 18420, default: true }],
+              uniqueIds,
+              art: {
+                poster: { url: localUrl(film.poster) },
+                landscape: { url: localUrl(film.backdrop) },
+                fanart: [
+                  { url: localUrl(film.backdrop), preview: localUrl(film.backdrop) },
+                  { url: localUrl(film.poster), preview: localUrl(film.poster) },
+                ],
+              },
+            },
+          },
+        }
+      }
 
       if (lower.includes('180p') || lower.includes('test-clip') || lower.endsWith('.mov')) {
         return {

@@ -16,6 +16,7 @@ interface NodeBase {
   top: boolean
   score: number
   deleted: number | null
+  historyOnly?: boolean
 }
 
 interface MockVideoMetadata {
@@ -102,10 +103,24 @@ export class MockWorld {
     this.addFile({ id: '208', parentId: '103', name: '潮汐来信-fanart.svg', url: '/mock-assets/tide-fanart.svg', size: 1222 })
     this.addFile({ id: '209', parentId: '103', name: '发行说明.NFO', url: '/mock-assets/readme.txt', size: 291 })
     this.addFile({ id: '250', parentId: '103', name: '潮汐来信.mp4', pickcode: 'mock-tide', url: '/mock-assets/demo.mp4', size: 18297 })
+    this.addFolder('103', '示例影片', '107')
+    this.addFile({ id: '260', parentId: '107', name: '星际远航.mkv', pickcode: 'mock-interstellar', url: '/mock-assets/demo.mkv', size: 2147483648 })
+    this.addFile({ id: '261', parentId: '107', name: '环星纪.mp4', pickcode: 'mock-orbital', url: '/mock-assets/demo.mp4', size: 1610612736 })
+    this.addFile({ id: '264', parentId: '107', name: '家庭录像 2024.mp4', pickcode: 'mock-home-video', url: '/mock-assets/demo.mp4', size: 335544320 })
+    this.addFile({ id: '265', parentId: '107', name: '雪夜列车.mkv', pickcode: 'mock-snow-train', url: '/mock-assets/demo.mkv', size: 2952790016 })
     fixtures.forEach(file => this.addFile(file))
     this.get('200').labels = ['1']
     this.get('200').starred = true
     this.get('202').labels = ['1', '2']
+    this.get('205').labels = ['2']
+    this.get('250').labels = ['1']
+    this.get('210').labels = ['1', '2']
+    this.get('211').labels = ['1', '2']
+    this.get('212').labels = ['1', '2']
+    this.get('260').labels = ['1']
+    this.get('261').labels = ['1']
+    this.get('264').labels = ['2']
+    this.get('265').labels = ['2']
     this.shortcuts.set('100', 0)
     for (let index = 1; index <= 125; index++)
       this.addFile({ id: String(300 + index), parentId: '102', name: `示例文档 ${String(index).padStart(3, '0')}.txt`, pickcode: `mock-document-${index}`, url: '/mock-assets/readme.txt', size: index * 512 })
@@ -302,6 +317,8 @@ export class MockWorld {
     const labels = params.file_label?.split(',').filter(Boolean) ?? []
     let nodes = [...this.nodes.values()].filter(node => !this.isDeleted(node) && (recursive ? this.isWithin(node, cid) : node.parentId === cid))
     nodes = nodes.filter((node) => {
+      if (params.type === 4 && !params.cur && params.show_dir === 0 && node.kind === 'file' && node.historyOnly)
+        return false
       const item = this.item(node)
       if (params.star && !node.starred)
         return false

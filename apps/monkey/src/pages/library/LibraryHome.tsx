@@ -1,0 +1,602 @@
+import type { LibraryFilm } from './model'
+import { onClickOutside, useEventListener } from '@vueuse/core'
+import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { Main } from '@/components'
+import { I, Icon } from '@/icons'
+import { useMediaLibraryStore } from '@/mediaLibrary'
+import { FilmPosterCard } from './components/FilmCard'
+import LibraryOnboarding from './components/LibraryOnboarding'
+import LibraryRail from './components/LibraryRail'
+import LibraryToolbar from './components/LibraryToolbar'
+import {
+  buildFolderSummaries,
+  continueWatchingFilms,
+  filterLibraryFilms,
+  formatRating,
+  formatRuntime,
+  categoryOptions as getCategoryOptions,
+  genreOptions as getGenreOptions,
+  tagOptions as getTagOptions,
+  hasActiveLibraryFilter,
+  heroCandidates,
+  highRatedFilms,
+  sortLibraryFilms,
+} from './model'
+import { playLibraryFilm } from './playback'
+import { clearLibraryFilters, closeLibraryOnboardingPreview, libraryUi } from './state'
+import { useLibraryDataStore } from './store'
+
+type FilterMenu = 'cat' | 'genre' | 'tag'
+type ViewAllRail = 'cw' | 'all' | 'top'
+
+export const LIBRARY_GRID_PAGE_SIZE = 48
+export const LIBRARY_RAIL_PREVIEW_LIMIT = 20
+const FOLDER_CARD_LIMIT = 6
+
+export function matchingPercent(snapshot: { counts: { processed: number, presentFiles: number }, progressTotal?: number }, fallback?: number): number | undefined {
+  if (fallback !== undefined)
+    return fallback
+  const denominator = snapshot.progressTotal ?? snapshot.counts.presentFiles
+  if (denominator <= 0)
+    return undefined
+  return Math.max(0, Math.min(99, Math.floor((snapshot.counts.processed / denominator) * 100)))
+}
+
+export default defineComponent({
+  name: 'LibraryHome',
+  setup() {
+    const router = useRouter()
+    const mediaLibrary = useMediaLibraryStore()
+    const data = useLibraryDataStore()
+    const filterMenu = ref<FilterMenu | null>(null)
+    const filtersRef = ref<HTMLElement | null>(null)
+    const viewAllRail = ref<ViewAllRail | null>(null)
+    const resultLimit = ref(LIBRARY_GRID_PAGE_SIZE)
+
+    onMounted(() => {
+      void data.ensureLoaded()
+    })
+
+    const enabled = computed(() => mediaLibrary.snapshot.enabled)
+    const onboardingPreview = computed(() => enabled.value && libraryUi.onboardingPreview)
+    const onboardingMode = computed(() => !enabled.value || onboardingPreview.value)
+    const scanning = computed(() => {
+      const snapshot = mediaLibrary.snapshot
+      return snapshot.enabled && (
+        snapshot.syncing
+        || snapshot.indexPhase === 'scanning_full'
+        || snapshot.indexPhase === 'syncing_incremental'
+        || mediaLibrary.displayState === 'building'
+      )
+    })
+    const scanPercent = computed(() => matchingPercent(mediaLibrary.snapshot, mediaLibrary.percent))
+    const filtersActive = computed(() => hasActiveLibraryFilter({
+      query: libraryUi.query,
+      category: libraryUi.category,
+      genre: libraryUi.genre,
+      tag: libraryUi.tag,
+    }))
+    const sortedFilms = computed(() => sortLibraryFilms(data.films, libraryUi.sort))
+    const visibleFilms = computed(() => filterLibraryFilms(data.films, {
+      query: libraryUi.query,
+      category: libraryUi.category,
+      genre: libraryUi.genre,
+      tag: libraryUi.tag,
+    }, libraryUi.sort, data.tagsById))
+    const heroList = computed(() => heroCandidates(data.films, 3))
+    const activeHero = computed(() => heroList.value.find(film => film.mediaKey === libraryUi.heroId) ?? heroList.value[0])
+    const showHero = computed(() => !scanning.value && !filtersActive.value && !viewAllRail.value && heroList.value.length > 0)
+    const continueWatching = computed(() => continueWatchingFilms(data.films))
+    const highRated = computed(() => highRatedFilms(data.films))
+    const showTopRail = computed(() => libraryUi.sort !== 'rating' && highRated.value.length > 0)
+    const allRailTitle = computed(() => libraryUi.sort === 'added' ? '最近加入' : '全部影片')
+    const viewAllTitle = computed(() => {
+      if (viewAllRail.value === 'cw')
+        return '继续观看'
+      if (viewAllRail.value === 'top')
+        return '高分推荐'
+      return allRailTitle.value
+    })
+    const viewAllFilms = computed(() => {
+      if (viewAllRail.value === 'cw')
+        return continueWatching.value
+      if (viewAllRail.value === 'top')
+        return highRated.value
+      if (viewAllRail.value === 'all')
+        return sortedFilms.value
+      return []
+    })
+    const activeGridFilms = computed(() => filtersActive.value ? visibleFilms.value : viewAllFilms.value)
+    const windowedFilms = computed(() => activeGridFilms.value.slice(0, resultLimit.value))
+    const hasMoreGrid = computed(() => activeGridFilms.value.length > windowedFilms.value.length)
+    const categories = computed(() => getCategoryOptions(data.films))
+    const genres = computed(() => getGenreOptions(data.films))
+    const tags = computed(() => getTagOptions(data.films, data.tagsById))
+    const folderSummaries = computed(() => buildFolderSummaries(data.films, data.audits))
+    const visibleFolders = computed(() => folderSummaries.value.slice(0, FOLDER_CARD_LIMIT))
+
+    const categoryLabel = computed(() => categories.value.find(option => option.value === libraryUi.category)?.label ?? '全部')
+    const genreLabel = computed(() => libraryUi.genre === 'all' ? '全部' : libraryUi.genre)
+    const tagLabel = computed(() => tags.value.find(option => option.value === libraryUi.tag)?.label ?? '全部')
+
+    onClickOutside(filtersRef, () => {
+      filterMenu.value = null
+    })
+    useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && filterMenu.value)
+        filterMenu.value = null
+    })
+
+    watch(enabled, (value) => {
+      if (!value) {
+        closeLibraryOnboardingPreview()
+        filterMenu.value = null
+        viewAllRail.value = null
+      }
+    })
+
+    watch(
+      () => [libraryUi.query, libraryUi.category, libraryUi.genre, libraryUi.tag, viewAllRail.value].join('\u0000'),
+      () => {
+        resultLimit.value = LIBRARY_GRID_PAGE_SIZE
+      },
+    )
+
+    watch(filtersActive, (active) => {
+      if (active)
+        viewAllRail.value = null
+    })
+
+    onBeforeUnmount(() => {
+      closeLibraryOnboardingPreview()
+    })
+
+    watch(
+      [
+        () => visibleFolders.value.map(folder => `${folder.cid}:${folder.matchedCount > 0 ? 1 : 0}`).join(','),
+        scanning,
+        enabled,
+      ],
+      () => {
+        if (!enabled.value || scanning.value)
+          return
+        const namedCids = visibleFolders.value.map(folder => folder.cid).filter(Boolean)
+        const labelCids = visibleFolders.value.filter(folder => folder.matchedCount > 0).map(folder => folder.cid).filter(Boolean)
+        if (!namedCids.length && !labelCids.length)
+          return
+        void data.ensureFolderNames(namedCids).then(() => data.ensureFolderLabels(labelCids)).catch(() => {})
+      },
+      { immediate: true },
+    )
+
+    function openFilm(film: LibraryFilm) {
+      void router.push({ name: 'library-film', params: { mediaKey: film.mediaKey } }).catch(() => {})
+    }
+
+    function playFilm(film: LibraryFilm) {
+      playLibraryFilm(router, film, true)
+    }
+
+    function openFolder(cid: string) {
+      void router.push(cid === '0' ? '/drive' : `/drive/${cid}`).catch(() => {})
+    }
+
+    function openViewAll(railId: string) {
+      if (railId === 'cw' || railId === 'all' || railId === 'top') {
+        filterMenu.value = null
+        resultLimit.value = LIBRARY_GRID_PAGE_SIZE
+        viewAllRail.value = railId
+      }
+    }
+
+    function closeViewAll() {
+      viewAllRail.value = null
+    }
+
+    function loadMoreResults() {
+      if (hasMoreGrid.value)
+        resultLimit.value += LIBRARY_GRID_PAGE_SIZE
+    }
+
+    function toggleFilterMenu(menu: FilterMenu) {
+      filterMenu.value = filterMenu.value === menu ? null : menu
+    }
+
+    function pickFilter(menu: FilterMenu, value: string) {
+      if (menu === 'cat')
+        libraryUi.category = value
+      else if (menu === 'genre')
+        libraryUi.genre = value
+      else
+        libraryUi.tag = value
+      filterMenu.value = null
+    }
+
+    function renderFilterMenu(
+      key: FilterMenu,
+      label: string,
+      currentText: string,
+      isSet: boolean,
+      value: string,
+      options: Array<{ value: string, label: string, count: number }>,
+      listLabel: string,
+    ) {
+      const open = filterMenu.value === key
+      return (
+        <div class="lib-flt" key={key}>
+          <button
+            type="button"
+            class={['lib-flt-btn', isSet && 'is-set']}
+            data-action="lib-filter-menu"
+            data-menu={key}
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            onClick={() => toggleFilterMenu(key)}
+          >
+            <span class="lib-flt-btn__label">{label}</span>
+            <span class="lib-flt-btn__value">{currentText}</span>
+            <Icon name={I.EXPAND} size="xs" class="lib-flt-btn__chev" aria-hidden="true" />
+          </button>
+          {open && (
+            <div class="lib-flt-pop" role="listbox" aria-label={listLabel}>
+              {options.map(option => (
+                <button
+                  type="button"
+                  key={option.value}
+                  class={['lib-flt-opt', option.value === value && 'is-on']}
+                  role="option"
+                  aria-selected={option.value === value}
+                  data-action={`lib-${key}`}
+                  data-val={option.value}
+                  onClick={() => pickFilter(key, option.value)}
+                >
+                  <Icon name={I.APPLY} size="xs" aria-hidden="true" />
+                  <span>{option.label}</span>
+                  <span class="lib-flt-opt__n">{option.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )
+    }
+
+    function renderFilters() {
+      return (
+        <section class="lib-filters" aria-label="影库筛选" ref={filtersRef}>
+          <div class="lib-flt-row">
+            {renderFilterMenu('cat', '分类', categoryLabel.value, libraryUi.category !== 'all', libraryUi.category, categories.value, '按分类筛选')}
+            {renderFilterMenu('genre', '类型', genreLabel.value, libraryUi.genre !== 'all', libraryUi.genre, genres.value, '按类型筛选')}
+            {renderFilterMenu('tag', '115 标签', tagLabel.value, libraryUi.tag !== 'all', libraryUi.tag, tags.value, '按 115 标签筛选')}
+            {filtersActive.value && (
+              <span class="lib-flt-tail">
+                <button type="button" class="lib-flt-clear" data-action="clear-filters" onClick={clearLibraryFilters}>
+                  清除筛选
+                </button>
+              </span>
+            )}
+          </div>
+        </section>
+      )
+    }
+
+    function renderScanBanner() {
+      const snapshot = mediaLibrary.snapshot
+      const scanningFull = snapshot.indexPhase === 'scanning_full'
+      const discovered = snapshot.scanProgress?.discoveredVideos ?? 0
+      const total = snapshot.progressTotal ?? snapshot.counts.presentFiles
+      const processed = snapshot.counts.processed
+      const meta = scanningFull
+        ? discovered > 0 ? `已发现 ${discovered} 个视频` : '正在统计视频总数'
+        : total > 0 ? `已处理 ${processed} / ${total} 个视频` : '正在统计视频总数'
+      const percent = scanPercent.value
+      return (
+        <div class="lib-banner lib-banner--scan" data-app-lib-scan-banner="">
+          <div class="lib-banner__main">
+            <Icon name={I.RESTART} size="sm" aria-hidden="true" />
+            <span class="lib-banner__title">{scanningFull ? '正在扫描网盘视频目录' : '正在匹配海报与简介'}</span>
+            <span class="lib-banner__meta">{meta}</span>
+          </div>
+          <span class={['lib-banner__bar', percent === undefined && 'is-indeterminate']} aria-hidden="true">
+            <i style={percent !== undefined ? { width: `${percent}%` } : undefined} />
+          </span>
+          <div class="lib-banner__actions">
+            <button type="button" class="lib-banner__btn" onClick={() => mediaLibrary.openPanel('home')}>
+              查看进度
+            </button>
+          </div>
+        </div>
+      )
+    }
+
+    function renderHero(film: LibraryFilm) {
+      const picks = heroList.value
+      const backdrop = film.backdropUrl || film.posterUrl
+      const runtime = formatRuntime(film.durationSec)
+      return (
+        <section class="lib-hero" data-app-lib-hero="" data-hero-film={film.mediaKey}>
+          <div
+            class="lib-hero__bg"
+            style={backdrop ? { backgroundImage: `url("${backdrop}")` } : undefined}
+            aria-hidden="true"
+          />
+          <div class="lib-hero__shade" aria-hidden="true" />
+          {film.progress && (
+            <span class="lib-hero__prog" aria-hidden="true">
+              <i style={{ width: `${film.progress.percent}%` }} />
+            </span>
+          )}
+          <div class="lib-hero__body">
+            <div class="lib-hero__kicker">
+              <span>
+                {film.categoryLabel}
+                {film.ratingSource ? ` · ${film.ratingSource}` : ''}
+              </span>
+              <i aria-hidden="true" />
+              <span>本期主推</span>
+            </div>
+            <h1>{film.title}</h1>
+            <div class="lib-hero__meta">
+              {film.year && <span>{film.year}</span>}
+              {runtime && (
+                <>
+                  <i class="lib-dot-sep" aria-hidden="true" />
+                  <span>{runtime}</span>
+                </>
+              )}
+              {film.genres.length > 0 && (
+                <>
+                  <i class="lib-dot-sep" aria-hidden="true" />
+                  <span>{film.genres.slice(0, 3).join(' / ')}</span>
+                </>
+              )}
+              {film.rating !== undefined && (
+                <>
+                  <i class="lib-dot-sep" aria-hidden="true" />
+                  <span class="lib-hero__rate">{`${formatRating(film.rating)} 分`}</span>
+                </>
+              )}
+              {film.originalTitle && (
+                <>
+                  <i class="lib-dot-sep" aria-hidden="true" />
+                  <span class="lib-hero__original">{film.originalTitle}</span>
+                </>
+              )}
+            </div>
+            {film.plot && <p class="lib-hero__syn">{film.plot}</p>}
+            <div class="lib-hero__actions">
+              <button
+                type="button"
+                class="lib-btn lib-btn--hero"
+                data-action="hero-play"
+                onClick={() => playFilm(film)}
+              >
+                <Icon name={I.PLAY} size="sm" aria-hidden="true" />
+                {film.progress ? `继续播放 ${film.progress.percent}%` : '立即播放'}
+              </button>
+              <button
+                type="button"
+                class="lib-btn lib-btn--ghost"
+                data-action="hero-detail"
+                onClick={() => openFilm(film)}
+              >
+                查看详情
+                <Icon name={I.CHEVRON_RIGHT} size="xs" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          {picks.length > 1 && (
+            <div class="lib-hero__picks" aria-label="主推影片">
+              {picks.map(pick => (
+                <button
+                  type="button"
+                  key={pick.mediaKey}
+                  class={['lib-hero-pick', pick.mediaKey === film.mediaKey && 'is-on']}
+                  data-action="hero-pick"
+                  data-film={pick.mediaKey}
+                  aria-label={pick.title}
+                  aria-pressed={pick.mediaKey === film.mediaKey}
+                  style={(pick.backdropUrl || pick.posterUrl) ? { backgroundImage: `url("${pick.backdropUrl || pick.posterUrl}")` } : undefined}
+                  onClick={() => libraryUi.heroId = pick.mediaKey}
+                >
+                  <span>{pick.title}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      )
+    }
+
+    function renderGrid() {
+      const total = activeGridFilms.value.length
+      const shown = windowedFilms.value.length
+      return (
+        <>
+          <div class="lib-poster-grid">
+            {windowedFilms.value.map(film => (
+              <FilmPosterCard
+                key={film.mediaKey}
+                film={film}
+                onOpen={openFilm}
+                onPlay={playFilm}
+              />
+            ))}
+          </div>
+          {hasMoreGrid.value && (
+            <div class="lib-grid-more">
+              <button type="button" class="lib-btn lib-btn--soft" data-action="load-more-results" onClick={loadMoreResults}>
+                {`加载更多（剩余 ${total - shown} 部）`}
+              </button>
+            </div>
+          )}
+        </>
+      )
+    }
+
+    function renderContent() {
+      if (!data.initialized && data.loading) {
+        return (
+          <div class="lib-empty-card">
+            <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
+            <p>正在加载影库…</p>
+          </div>
+        )
+      }
+      if (filtersActive.value) {
+        return (
+          <section class="lib-results">
+            <div class="lib-result-head">
+              <h2>筛选结果</h2>
+              <span class="lib-result-cnt">{`${visibleFilms.value.length} 部`}</span>
+              {libraryUi.query.trim() && (
+                <span class="lib-result-sub">{`搜索「${libraryUi.query.trim()}」`}</span>
+              )}
+              <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" data-action="clear-filters" onClick={clearLibraryFilters}>
+                清除筛选
+              </button>
+            </div>
+            {visibleFilms.value.length
+              ? renderGrid()
+              : (
+                  <div class="lib-empty-card">
+                    <p>{scanning.value ? '正在匹配第一批影片，马上就会出现。' : '没有符合条件的影片。'}</p>
+                    <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" data-action="clear-filters" onClick={clearLibraryFilters}>
+                      清除筛选
+                    </button>
+                  </div>
+                )}
+          </section>
+        )
+      }
+      if (viewAllRail.value) {
+        return (
+          <section class="lib-results lib-results--view-all" data-app-lib-view-all={viewAllRail.value}>
+            <div class="lib-result-head">
+              <h2>{viewAllTitle.value}</h2>
+              <span class="lib-result-cnt">{`${viewAllFilms.value.length} 部`}</span>
+              <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" data-action="back-home" onClick={closeViewAll}>
+                返回影库
+              </button>
+            </div>
+            {viewAllFilms.value.length
+              ? renderGrid()
+              : (
+                  <div class="lib-empty-card">
+                    <p>没有符合条件的影片。</p>
+                    <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" data-action="back-home" onClick={closeViewAll}>
+                      返回影库
+                    </button>
+                  </div>
+                )}
+          </section>
+        )
+      }
+      const hasFilms = sortedFilms.value.length > 0
+      return (
+        <>
+          {hasFilms && (
+            <>
+              <LibraryRail
+                railId="cw"
+                title="继续观看"
+                films={continueWatching.value}
+                kind="landscape"
+                limit={LIBRARY_RAIL_PREVIEW_LIMIT}
+                onOpen={openFilm}
+                onPlay={playFilm}
+                onViewAll={openViewAll}
+              />
+              <LibraryRail
+                railId="all"
+                title={allRailTitle.value}
+                films={sortedFilms.value}
+                limit={LIBRARY_RAIL_PREVIEW_LIMIT}
+                onOpen={openFilm}
+                onPlay={playFilm}
+                onViewAll={openViewAll}
+              />
+              {showTopRail.value && (
+                <LibraryRail
+                  railId="top"
+                  title="高分推荐"
+                  subtitle="8 分以上"
+                  films={highRated.value}
+                  limit={LIBRARY_RAIL_PREVIEW_LIMIT}
+                  onOpen={openFilm}
+                  onPlay={playFilm}
+                  onViewAll={openViewAll}
+                />
+              )}
+            </>
+          )}
+          {!hasFilms && (
+            <div class="lib-empty-card" data-app-lib-empty="">
+              <Icon name={I.MEDIA_LIBRARY} size="lg" aria-hidden="true" />
+              <p>{scanning.value ? '正在扫描网盘，匹配到的影片会实时出现。' : '还没有匹配到影片。可以重新扫描或查看匹配记录。'}</p>
+              <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" onClick={() => mediaLibrary.openPanel(scanning.value ? 'home' : 'results')}>
+                {scanning.value ? '查看扫描进度' : '打开影库面板'}
+              </button>
+            </div>
+          )}
+        </>
+      )
+    }
+
+    function renderFolders() {
+      if (!visibleFolders.value.length)
+        return null
+      return (
+        <section class="lib-folders">
+          <div class="lib-sec-head">
+            <h2>按网盘目录</h2>
+            <span class="lib-sec-sub">文件归文件夹管，影片归影库管，两边互通</span>
+          </div>
+          <div class="lib-folder-grid">
+            {visibleFolders.value.map(folder => (
+              <button
+                type="button"
+                key={folder.cid}
+                class="lib-folder-card"
+                data-action="open-folder"
+                data-cid={folder.cid}
+                onClick={() => openFolder(folder.cid)}
+              >
+                <span class="lib-folder-card__icon"><Icon name={I.LIBRARY_FOLDER} size="md" aria-hidden="true" /></span>
+                <span class="lib-folder-card__body">
+                  <span class="lib-folder-card__name">{data.folderNames[folder.cid] || (folder.cid === '0' ? '全部文件' : `目录 ${folder.cid}`)}</span>
+                  <span class="lib-folder-card__meta">
+                    {`${folder.filmKeys.length} 部影片 · ${folder.videoCount} 个视频`}
+                  </span>
+                </span>
+                <Icon name={I.CHEVRON_RIGHT} size="sm" class="lib-folder-card__arrow" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </section>
+      )
+    }
+
+    return () => (
+      <Main class="relative h-dvh min-h-0 overflow-hidden">
+        <div class="lib-page" data-app-library-home="">
+          <LibraryToolbar mode={onboardingMode.value ? 'onboarding' : 'home'} />
+          <div class="lib-page__scroll" data-app-library-scroll="">
+            {onboardingMode.value
+              ? <LibraryOnboarding preview={onboardingPreview.value} />
+              : (
+                  <div class="lib-page__body">
+                    {scanning.value && renderScanBanner()}
+                    {showHero.value && activeHero.value && renderHero(activeHero.value)}
+                    {renderFilters()}
+                    {renderContent()}
+                    {renderFolders()}
+                  </div>
+                )}
+          </div>
+        </div>
+      </Main>
+    )
+  },
+})

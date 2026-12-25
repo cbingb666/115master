@@ -7,6 +7,7 @@ import type {
   MediaLibraryDisplayState,
   MediaLibraryEngine,
   MediaLibrarySnapshot,
+  MediaVersionGroup,
   RecentMatchedItem,
 } from '@115master/media-library'
 import type { IdbMediaLibraryStore } from '@115master/media-library/idb'
@@ -34,6 +35,7 @@ import { defineStore } from 'pinia'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { hostScraperEngine } from '@/adapters/movieSource/scraper'
 import { useGallerySettings } from '@/gallery/preferences'
+import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { useUserAqStore } from '@/store/userAq'
 import { drive115 } from '@/utils/drive115Instance'
 import { createBrowserMediaLibraryCoordinator } from './coordination'
@@ -193,6 +195,7 @@ function isAbortLike(error: unknown, signal?: AbortSignal): boolean {
 
 export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   const gallerySettings = useGallerySettings()
+  const browsing = useBrowsingPreferences()
   const userAq = useUserAqStore()
   const driveCapabilities = createDrive115Capabilities(drive115)
 
@@ -592,7 +595,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       publishSnapshot(nextRuntime, next)
       if (becameLeader && next.enabled && !nextRuntime.initialOpenSyncTriggered) {
         nextRuntime.initialOpenSyncTriggered = true
-        void triggerIncrementalSync({ reason: 'open' })
+        if (browsing.autoMatchNewVideos.value)
+          void triggerIncrementalSync({ reason: 'open' })
       }
     })
 
@@ -788,7 +792,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       if (initial.enabled) {
         if (initial.isLeader && !nextRuntime.initialOpenSyncTriggered) {
           nextRuntime.initialOpenSyncTriggered = true
-          void triggerIncrementalSync({ reason: 'open' })
+          if (browsing.autoMatchNewVideos.value)
+            void triggerIncrementalSync({ reason: 'open' })
         }
       }
     }).catch(() => {
@@ -989,6 +994,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   async function triggerIncrementalSync(options?: { force?: boolean, reason?: 'open' | 'idle' | 'manual' }) {
     if (!runtime || !snapshot.value.enabled)
       return
+    if (options?.reason !== 'manual' && !browsing.autoMatchNewVideos.value)
+      return
     const active = runtime
     if (!options?.force && options?.reason === 'open' && active.lastSyncAtMs !== undefined) {
       if ((Date.now() - active.lastSyncAtMs) < OPEN_SYNC_MIN_INTERVAL_MS)
@@ -1025,6 +1032,8 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
       return
     const active = runtime
     abortActiveSync(active)
+    active.scope = { mode: 'all', folders: [] }
+    writeStoredScope(active.uid, active.scope)
     await active.libraryEngine.disable()
     if (runtime !== active)
       return
@@ -1050,7 +1059,7 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
   }
 
   async function notifyOfflineCompleted(notice: OfflineCompletedNotice): Promise<number> {
-    if (!runtime || !snapshot.value.enabled)
+    if (!runtime || !snapshot.value.enabled || !browsing.autoMatchNewVideos.value)
       return 0
     const dirId = notice.dirId?.trim()
     if (!dirId)
@@ -1091,6 +1100,41 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     catch {
       return 0
     }
+  }
+
+  async function listVersionGroups(options?: { includeMissing?: boolean }): Promise<MediaVersionGroup[]> {
+    if (!runtime || !snapshot.value.enabled)
+      return []
+    return runtime.libraryEngine.listVersionGroups({
+      sourceId: runtime.sourceId,
+      ...(options?.includeMissing ? { includeMissing: true } : {}),
+    })
+  }
+
+  async function getIndexedEntries(fileUids: readonly FileUid[]): Promise<IndexedEntry[]> {
+    if (!runtime || !fileUids.length)
+      return []
+    return runtime.fileIndexStore.getEntries(fileUids)
+  }
+
+  async function getFolderFileLabels(cid: string, signal?: AbortSignal) {
+    if (!runtime || !cid)
+      return []
+    return runtime.driveSource.getFolderFileLabels(cid, signal ?? new AbortController().signal)
+  }
+
+  function invalidateFolderLabels(cid?: string) {
+    runtime?.driveSource.invalidateFolderLabels(cid)
+  }
+
+  async function getFolderInfo(cid: string, signal?: AbortSignal) {
+    if (!cid || cid === '0')
+      return { cid: '0', name: '全部文件', parentId: '0', ancestorIds: [], parentNames: [], available: true }
+    const activeSignal = signal ?? new AbortController().signal
+    if (runtime)
+      return runtime.driveSource.getFolderInfo(cid, activeSignal)
+    const fallbackUid = gallerySettings.permission.uid || 'guest'
+    return createDrive115FileSource(drive115, fallbackUid).getFolderInfo(cid, activeSignal)
   }
 
   async function getLocalRecordForFile(fid: string | number) {
@@ -1195,6 +1239,11 @@ export const useMediaLibraryStore = defineStore('mediaLibrary', () => {
     retryAllFailed,
     clearLibraryData,
     notifyOfflineCompleted,
+    listVersionGroups,
+    getIndexedEntries,
+    getFolderFileLabels,
+    invalidateFolderLabels,
+    getFolderInfo,
     getLocalRecordForFile,
     requestForeground,
     queryAudit,

@@ -1,6 +1,7 @@
 import type { PropType } from 'vue'
 import { Button, Tooltip } from '@115master/ui'
 import { defineComponent } from 'vue'
+import { useRoute } from 'vue-router'
 import { usePreferencesDialog } from '@/components/Preferences'
 import { I, Icon } from '@/icons'
 
@@ -14,10 +15,11 @@ const SiderMenuButton = defineComponent({
   },
   setup(props) {
     const open = usePreferencesDialog()
+    const route = useRoute()
 
     async function show() {
       await props.beforeOpen?.()
-      open()
+      open(route?.name === 'library' || route?.name === 'library-film' ? ['library'] : null)
     }
 
     return () => (

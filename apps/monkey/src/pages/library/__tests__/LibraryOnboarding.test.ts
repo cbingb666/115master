@@ -1,0 +1,144 @@
+// @vitest-environment jsdom
+import type { LibraryScope } from '@/mediaLibrary'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createApp, h, nextTick } from 'vue'
+import LibraryOnboarding from '../components/LibraryOnboarding'
+import { libraryUi } from '../state'
+
+const state = vi.hoisted(() => ({
+  snapshot: {
+    enabled: false,
+    scope: { mode: 'all', folders: [] } as LibraryScope,
+  },
+  enable: vi.fn<(scope?: LibraryScope) => Promise<void>>(),
+  openPanel: vi.fn(),
+  closePanel: vi.fn(),
+  listSubfolders: vi.fn(async (cid: string) => cid === '0'
+    ? [{ cid: '100', parentId: '0', name: '视频与字幕' }]
+    : []),
+}))
+
+vi.mock('@/mediaLibrary', () => ({
+  useMediaLibraryStore: () => ({
+    snapshot: state.snapshot,
+    enable: state.enable,
+    openPanel: state.openPanel,
+    closePanel: state.closePanel,
+    listSubfolders: state.listSubfolders,
+  }),
+}))
+
+const apps: ReturnType<typeof createApp>[] = []
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((res) => {
+    resolve = res
+  })
+  return { promise, resolve }
+}
+
+function mountOnboarding(props: { preview?: boolean } = {}) {
+  const root = document.createElement('div')
+  document.body.append(root)
+  const app = createApp({ render: () => h(LibraryOnboarding, props) })
+  app.mount(root)
+  apps.push(app)
+  return root
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  state.snapshot = { enabled: false, scope: { mode: 'all', folders: [] } }
+  state.enable.mockResolvedValue(undefined)
+  state.listSubfolders.mockImplementation(async (cid: string) => cid === '0'
+    ? [{ cid: '100', parentId: '0', name: '视频与字幕' }]
+    : [])
+  libraryUi.onboardingPreview = false
+})
+
+afterEach(() => {
+  apps.splice(0).forEach(app => app.unmount())
+  document.body.replaceChildren()
+  libraryUi.onboardingPreview = false
+})
+
+describe('library onboarding', () => {
+  it('renders the v4 hero, three steps, read-only note and three fan posters without source chains', () => {
+    const root = mountOnboarding()
+    expect(root.querySelector('.lib-onb-eyebrow')?.textContent).toBe('影库 · 第一次开启')
+    expect(root.querySelector('h1')?.getAttribute('aria-label')).toBe('网盘里的视频，自动变成一座影库')
+    const steps = [...root.querySelectorAll<HTMLElement>('.lib-onb-steps li')]
+    expect(steps).toHaveLength(3)
+    expect(steps.map(item => item.textContent?.replace(/\s+/g, ''))).toEqual([
+      '01扫描网盘里的视频',
+      '02匹配海报、评分与简介',
+      '03在影库里看到它们',
+    ])
+    expect(root.querySelector('.lib-onb-note')?.textContent).toContain('只读取文件，不移动、不重命名。')
+    expect(root.querySelectorAll('.lib-onb-fan')).toHaveLength(3)
+    expect(root.querySelector('.lib-onb-mini')).toBeNull()
+    expect(root.querySelector('[data-onb-src-cat]')).toBeNull()
+    expect(root.querySelector('[data-action="onb-sources"]')).toBeNull()
+    expect(root.querySelector('[data-ml-sources-btn]')).toBeNull()
+  })
+
+  it('validates folder scope before enabling and submits the selected folders', async () => {
+    const root = mountOnboarding()
+    const enableBtn = root.querySelector<HTMLButtonElement>('[data-action="onb-enable"]')!
+    expect(enableBtn.disabled).toBe(false)
+    expect(root.querySelector('[data-app-lib-onb-scope-hint]')?.textContent).toContain('偏好设置 → 影库')
+
+    root.querySelector<HTMLInputElement>('[data-app-lib-onb-scope-choice] input[value="folders"]')!.click()
+    await nextTick()
+    expect(enableBtn.disabled).toBe(true)
+    expect(root.querySelector('[data-app-lib-onb-selected]')?.textContent).toContain('至少选择一个目录')
+    await vi.waitFor(() => expect(root.querySelector('[data-ml-folder-checkbox="100"]')).toBeTruthy())
+
+    root.querySelector<HTMLInputElement>('[data-ml-folder-checkbox="100"]')!.click()
+    await nextTick()
+    expect(enableBtn.disabled).toBe(false)
+    expect(root.querySelector('[data-app-lib-onb-selected]')?.textContent).toBe('已选 1 个目录')
+    expect(root.querySelector('[data-ml-folder-confirm]')).toBeNull()
+
+    const enabling = createDeferred<void>()
+    state.enable.mockImplementationOnce(() => enabling.promise)
+    enableBtn.click()
+    expect(state.openPanel).toHaveBeenCalledWith('home')
+    expect(state.enable).toHaveBeenCalledWith({
+      mode: 'folders',
+      folders: [{ cid: '100', name: '视频与字幕', path: '视频与字幕' }],
+    })
+    await nextTick()
+    expect(enableBtn.disabled).toBe(true)
+    enabling.resolve()
+    await vi.waitFor(() => expect(enableBtn.disabled).toBe(false))
+  })
+
+  it('enables the whole drive by default and shows an inline error while closing the panel on failure', async () => {
+    state.enable.mockRejectedValueOnce(new Error('Failed to open IndexedDB'))
+    const root = mountOnboarding()
+    root.querySelector<HTMLButtonElement>('[data-action="onb-enable"]')!.click()
+    await vi.waitFor(() => expect(root.querySelector('[data-app-lib-onb-error]')?.textContent).toBe('开启影库失败，请稍后重试'))
+    expect(state.enable).toHaveBeenCalledWith({ mode: 'all', folders: [] })
+    expect(state.closePanel).toHaveBeenCalledTimes(1)
+    expect(root.querySelector('[data-app-lib-onb-error]')?.getAttribute('role')).toBe('alert')
+  })
+
+  it('shows a return action without enabling or opening the scan panel in preview mode', async () => {
+    libraryUi.onboardingPreview = true
+    libraryUi.immersive = true
+    const root = mountOnboarding({ preview: true })
+    expect(root.querySelector('[data-app-library-onboarding]')?.getAttribute('data-preview')).toBe('true')
+    expect(root.querySelector('[data-action="onb-enable"]')).toBeNull()
+    expect(root.querySelector('[data-app-lib-onb-error]')).toBeNull()
+    const back = root.querySelector<HTMLButtonElement>('[data-action="preview-return"]')!
+    expect(back.textContent).toContain('返回影库')
+    back.click()
+    await nextTick()
+    expect(libraryUi.onboardingPreview).toBe(false)
+    expect(libraryUi.immersive).toBe(true)
+    expect(state.enable).not.toHaveBeenCalled()
+    expect(state.openPanel).not.toHaveBeenCalled()
+  })
+})

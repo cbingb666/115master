@@ -42,6 +42,7 @@ export const MediaLibraryFolderPicker = defineComponent({
       type: String,
       default: '完成',
     },
+    hideConfirm: Boolean,
     onUpdateDraft: {
       type: Function as PropType<(next: DraftScopeFolder[]) => void>,
       required: true,
@@ -254,16 +255,18 @@ export const MediaLibraryFolderPicker = defineComponent({
           </div>
         )}
 
-        <Button
-          color="primary"
-          variant="solid"
-          class="mt-3 h-11 w-full rounded-xl"
-          disabled={props.draft.length === 0}
-          data-ml-folder-confirm=""
-          onClick={props.onConfirm}
-        >
-          {props.confirmLabel}
-        </Button>
+        {!props.hideConfirm && (
+          <Button
+            color="primary"
+            variant="solid"
+            class="mt-3 h-11 w-full rounded-xl"
+            disabled={props.draft.length === 0}
+            data-ml-folder-confirm=""
+            onClick={props.onConfirm}
+          >
+            {props.confirmLabel}
+          </Button>
+        )}
       </div>
     )
   },

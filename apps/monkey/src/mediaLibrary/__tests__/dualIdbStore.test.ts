@@ -907,6 +907,36 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     }
   })
 
+  it('skips automatic syncs and offline matching when auto-match new videos is off, but keeps manual sync', async () => {
+    const { userSettings } = await import('@/utils/userSettings')
+    const { useMediaLibraryStore } = await import('../store')
+    const { drive115 } = await import('@/utils/drive115Instance')
+    const previous = userSettings.value.autoMatchNewVideos
+    userSettings.value.autoMatchNewVideos = false
+    try {
+      const store = useMediaLibraryStore()
+      await store.whenReady()
+      await store.enable()
+      await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
+      const deltaBefore = testCtx.state.syncDeltaCalls
+      await store.triggerIncrementalSync({ reason: 'open' })
+      await store.triggerIncrementalSync({ reason: 'idle' })
+      await store.triggerIncrementalSync({ reason: 'open', force: true })
+      expect(testCtx.state.syncDeltaCalls).toBe(deltaBefore)
+
+      const getFilesSpy = vi.mocked(drive115.file.getFiles)
+      getFilesSpy.mockClear()
+      expect(await store.notifyOfflineCompleted({ dirId: '100' })).toBe(0)
+      expect(getFilesSpy).not.toHaveBeenCalled()
+
+      await store.triggerIncrementalSync({ reason: 'manual' })
+      expect(testCtx.state.syncDeltaCalls).toBeGreaterThan(deltaBefore)
+    }
+    finally {
+      userSettings.value.autoMatchNewVideos = previous
+    }
+  })
+
   it('broadcasts stored scope changes even when the library is disabled so other tabs converge', async () => {
     const { FakeBroadcastChannel } = installFakeBroadcastChannel()
     try {
@@ -931,7 +961,7 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     }
   })
 
-  it('preserves selected folder scope across clear and re-enables only that folder', async () => {
+  it('resets selected folder scope to the whole drive across clear and re-enables the root drive', async () => {
     testCtx.mockDriveFiles.clear()
     testCtx.mockDriveFiles.set('1001:0', [makeFileItem('root-1', '根目录影片.2024.mkv', '0')])
     testCtx.mockDriveFiles.set('1001:100', [
@@ -943,6 +973,7 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     const store = useMediaLibraryStore()
     await store.whenReady()
     const scope = { mode: 'folders' as const, folders: [{ cid: '100', name: '电影' }] }
+    const allScope = { mode: 'all' as const, folders: [] }
     await store.updateScope(scope)
     await store.enable()
     await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
@@ -952,18 +983,17 @@ describe('dual independent IDB media library store & Drive115FileSource', () => 
     expect(store.snapshot.enabled).toBe(false)
     expect(store.snapshot.totalKnown).toBe(false)
     expect(store.snapshot.counts.totalFiles).toBe(0)
-    expect(store.snapshot.scope).toEqual(scope)
-    expect(JSON.parse(localStorage.getItem('115Master_media_library_scope_1001') ?? 'null')).toEqual(scope)
+    expect(store.snapshot.scope).toEqual(allScope)
+    expect(JSON.parse(localStorage.getItem('115Master_media_library_scope_1001') ?? 'null')).toEqual(allScope)
 
     const getFilesSpy = vi.mocked(drive115.file.getFiles)
     getFilesSpy.mockClear()
     await store.enable()
-    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(2))
-    expect(store.snapshot.counts.totalFiles).toBe(2)
-    expect(store.snapshot.scope).toEqual(scope)
+    await vi.waitFor(() => expect(store.snapshot.counts.matched).toBe(1))
+    expect(store.snapshot.counts.totalFiles).toBe(1)
+    expect(store.snapshot.scope).toEqual(allScope)
     const requestedCids = getFilesSpy.mock.calls.map(([params]) => params.cid ?? '0')
-    expect(requestedCids).toContain('100')
-    expect(requestedCids).not.toContain('0')
+    expect(requestedCids).toContain('0')
   })
 
   it('broadcasts enabled state before the initial index sync settles', async () => {

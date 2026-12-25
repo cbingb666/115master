@@ -1,6 +1,6 @@
 import type { DraftScopeFolder } from './MediaLibraryFolderPicker'
 import type { LibraryScope } from '@/mediaLibrary'
-import { Button, SegmentedControl } from '@115master/ui'
+import { Button, SegmentedControl, useToast } from '@115master/ui'
 import { getActivePinia } from 'pinia'
 import { computed, defineComponent, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { usePreferencesDialog, usePreferencesDialogState } from '@/components/Preferences/dialog'
@@ -55,6 +55,7 @@ export const MediaLibraryPanel = defineComponent({
       return () => null
 
     const mediaLibrary = useMediaLibraryStore()
+    const toast = useToast()
     const openPreferences = usePreferencesDialog()
     const preferencesState = usePreferencesDialogState()
     const panelRef = ref<HTMLElement | null>(null)
@@ -277,30 +278,16 @@ export const MediaLibraryPanel = defineComponent({
       }
     }
 
-    async function handleDisable() {
-      if (submitting.value)
+    async function handleSyncNow() {
+      if (actionPending.value)
         return
-      submitting.value = true
+      actionPending.value = true
+      toast.info('已开始同步，正在检查新增视频')
       try {
-        await mediaLibrary.disable()
-        mediaLibrary.setPanelView('home')
+        await mediaLibrary.triggerIncrementalSync({ reason: 'manual' })
       }
       finally {
-        submitting.value = false
-      }
-    }
-
-    async function handleClear() {
-      if (submitting.value)
-        return
-      submitting.value = true
-      try {
-        await mediaLibrary.clearLibraryData()
-        syncDraftFromSnapshot()
-        mediaLibrary.setPanelView('home')
-      }
-      finally {
-        submitting.value = false
+        actionPending.value = false
       }
     }
 
@@ -313,7 +300,7 @@ export const MediaLibraryPanel = defineComponent({
         case 'scope': return '扫描范围'
         case 'pick': return '选择目录'
         case 'results': return '匹配记录'
-        default: return '影库'
+        default: return mediaLibrary.snapshot.enabled ? '扫描与匹配' : '影库'
       }
     })
 
@@ -425,7 +412,8 @@ export const MediaLibraryPanel = defineComponent({
       const failed = snap.counts.failed
       const retrying = snap.counts.retrying
       const updatedRelative = formatUpdatedRelative(snap.lastSyncAt)
-      const countSummary = `${updatedRelative} · 共 ${formatCount(snap.counts.presentFiles)} 个视频 · 已处理 ${formatCount(processed)} 个${failed > 0 ? ` · 失败 ${formatCount(failed)} 个` : ''}`
+      const pendingIssues = snap.counts.unmatched + failed
+      const countSummary = `${updatedRelative} · 共 ${formatCount(snap.counts.presentFiles)} 个视频 · 已处理 ${formatCount(processed)} 个`
       const showProgress = !isScanning && state !== 'ready' && state !== 'retrying' && snap.totalKnown && total > 0 && pct !== undefined
       const isEmptyReady = state === 'ready' && snap.counts.presentFiles === 0
       const isFolderError = state === 'error' && snap.error?.kind === 'folder_unavailable'
@@ -491,7 +479,7 @@ export const MediaLibraryPanel = defineComponent({
         return {
           icon: I.CHECK,
           iconClass: 'ml-state-icon ml-state-icon--ok',
-          title: '影库已就绪',
+          title: '影库已更新',
           description: isEmptyReady
             ? '这个范围里还没有视频。添加后会自动匹配。'
             : '新视频会自动匹配海报与简介。',
@@ -616,6 +604,45 @@ export const MediaLibraryPanel = defineComponent({
                 {countSummary}
               </p>
             )}
+
+            {(state === 'ready' || state === 'retrying') && (
+              <div class="mt-5 flex gap-2">
+                <Button
+                  variant="soft"
+                  class="h-11 flex-1 rounded-xl font-semibold"
+                  data-ml-sync-now-btn=""
+                  disabled={actionPending.value}
+                  onClick={() => void handleSyncNow()}
+                >
+                  <Icon name={I.RESTART} size="sm" aria-hidden="true" />
+                  <span>立即同步</span>
+                </Button>
+                <Button
+                  color="primary"
+                  variant="solid"
+                  class="h-11 flex-1 rounded-xl font-semibold"
+                  data-ml-done-btn=""
+                  onClick={() => mediaLibrary.closePanel()}
+                >
+                  完成
+                </Button>
+              </div>
+            )}
+
+            {(state === 'ready' || state === 'retrying') && pendingIssues > 0 && (
+              <button
+                type="button"
+                class="ml-issue-strip"
+                data-ml-issue-strip=""
+                onClick={() => mediaLibrary.setPanelView('results')}
+              >
+                <Icon name={I.MEDIA_LIBRARY_WARN} size="sm" aria-hidden="true" />
+                <span class="min-w-0 flex-1 text-left">
+                  {`${formatCount(pendingIssues)} 项待处理 · ${formatCount(snap.counts.unmatched)} 个未匹配 · ${formatCount(failed)} 个失败`}
+                </span>
+                <Icon name={I.RIGHT} size="xs" aria-hidden="true" />
+              </button>
+            )}
           </div>
 
           <div class="ml-group">
@@ -683,6 +710,20 @@ export const MediaLibraryPanel = defineComponent({
               </div>
             </div>
           )}
+
+          <p class="ui-text-muted mt-6 text-center text-xs leading-relaxed" data-ml-prefs-hint="">
+            关闭或清空影库在
+            {' '}
+            <button
+              type="button"
+              class="text-primary cursor-pointer font-medium hover:underline"
+              data-ml-prefs-link=""
+              onClick={() => openPreferences(['library'])}
+            >
+              偏好设置 → 影库
+            </button>
+            。
+          </p>
         </div>
       )
     }
@@ -702,26 +743,14 @@ export const MediaLibraryPanel = defineComponent({
           >
             应用
           </Button>
-          <div class="mt-6 flex items-center justify-center gap-4 text-xs">
-            <button
-              type="button"
-              class="ui-text-muted hover:text-base-content cursor-pointer py-1 disabled:cursor-not-allowed disabled:opacity-50"
-              data-ml-disable-btn=""
-              disabled={submitting.value}
-              onClick={handleDisable}
-            >
-              关闭影库
-            </button>
-            <button
-              type="button"
-              class="ui-text-muted hover:text-error cursor-pointer py-1 disabled:cursor-not-allowed disabled:opacity-50"
-              data-ml-clear-btn=""
-              disabled={submitting.value}
-              onClick={handleClear}
-            >
-              清空影库数据
-            </button>
-          </div>
+          <button
+            type="button"
+            class="ui-text-muted hover:text-base-content mt-6 cursor-pointer self-center py-1 text-xs"
+            data-ml-prefs-link=""
+            onClick={() => openPreferences(['library'])}
+          >
+            偏好设置 → 影库
+          </button>
         </div>
       )
     }

@@ -133,6 +133,17 @@ export const I = {
   SORT_NAME: 'ion:text-outline',
   SORT_SIZE_MIN: 'custom:sort-file-size-min',
   SORT_SIZE_MAX: 'custom:sort-file-size-max',
+
+  // === 影库 ===
+  LIBRARY_IMMERSIVE: 'ion:expand-outline',
+  LIBRARY_EXIT_IMMERSIVE: 'ion:contract-outline',
+  LIBRARY_LOCATE: 'ion:locate-outline',
+  LIBRARY_SCAN: 'ion:scan-outline',
+  LIBRARY_FOLDER: 'ion:folder-open-outline',
+  LIBRARY_MANAGE: 'ion:options-outline',
+  LIBRARY_PLAY_CIRCLE: 'ion:play-circle',
+  CHEVRON_LEFT: 'ion:chevron-back',
+  CHEVRON_RIGHT: 'ion:chevron-forward',
 } as const
 
 export type IconValue = (typeof I)[keyof typeof I]
