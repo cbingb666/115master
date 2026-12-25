@@ -52,8 +52,7 @@ html[data-app-immersive] [data-app-task-entry] {
   z-index: var(--ui-z-elevated);
   flex: none;
   border-bottom: 1px solid color-mix(in oklab, var(--color-base-content) 8%, transparent);
-  background: color-mix(in oklab, var(--color-base-200) 86%, transparent);
-  backdrop-filter: blur(16px);
+  background: color-mix(in oklab, var(--color-base-200) 94%, transparent);
 }
 
 .lib-toolbar__inner {
@@ -274,7 +273,6 @@ html[data-app-immersive] [data-app-task-entry] {
   border-bottom-color: transparent;
   background: linear-gradient(180deg, rgb(6 8 14 / 80%), rgb(6 8 14 / 0%));
   color: #fff;
-  backdrop-filter: none;
 }
 
 .app-library-immersive .lib-toolbar__inner {
@@ -287,11 +285,10 @@ html[data-app-immersive] [data-app-task-entry] {
 }
 
 .app-library-immersive .lib-pill {
-  border-color: rgb(255 255 255 / 16%);
-  background: rgb(255 255 255 / 10%);
+  border-color: rgb(255 255 255 / 18%);
+  background: rgb(14 18 28 / 58%);
   color: #fff;
   box-shadow: none;
-  backdrop-filter: blur(14px);
   transition: none;
 }
 
@@ -1161,9 +1158,8 @@ html[data-app-immersive] [data-app-task-entry] {
 
 .lib-btn--ghost {
   border-color: rgb(255 255 255 / 24%);
-  background: rgb(255 255 255 / 14%);
+  background: rgb(255 255 255 / 18%);
   color: #fff;
-  backdrop-filter: blur(10px);
 }
 
 .lib-btn--ghost:hover:not(:disabled) {
@@ -1205,6 +1201,30 @@ html[data-app-immersive] [data-app-task-entry] {
 .lib-sec-sub {
   color: color-mix(in oklab, var(--color-base-content) 48%, transparent);
   font-size: 12px;
+}
+
+.lib-sec-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.lib-sec-more:hover {
+  background: color-mix(in oklab, var(--color-primary) 10%, transparent);
+}
+
+.app-library-immersive .lib-sec-more {
+  color: #cfe0ff;
+}
+
+.app-library-immersive .lib-sec-more:hover {
+  background: rgb(255 255 255 / 12%);
 }
 
 .lib-rail-sec {
@@ -1343,11 +1363,10 @@ html[data-app-immersive] [data-app-task-entry] {
   left: 6px;
   padding: 2px 6px;
   border-radius: 6px;
-  background: rgb(20 22 30 / 72%);
+  background: rgb(20 22 30 / 84%);
   color: #fff;
   font-size: 10px;
   font-weight: 600;
-  backdrop-filter: blur(4px);
 }
 
 .lib-pcard__prog {
@@ -1575,6 +1594,12 @@ html[data-app-immersive] [data-app-task-entry] {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
   gap: 22px 16px;
+}
+
+.lib-grid-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 18px;
 }
 
 .lib-poster-grid .lib-pcard {

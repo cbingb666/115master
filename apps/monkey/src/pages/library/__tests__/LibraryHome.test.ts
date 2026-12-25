@@ -3,7 +3,7 @@ import type { LibraryFilm, LibraryVersion } from '../model'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import LibraryHome from '../LibraryHome'
+import LibraryHome, { LIBRARY_GRID_PAGE_SIZE, LIBRARY_RAIL_PREVIEW_LIMIT } from '../LibraryHome'
 import { libraryUi } from '../state'
 
 function makeVersion(overrides: Partial<LibraryVersion> = {}): LibraryVersion {
@@ -22,6 +22,33 @@ function makeVersion(overrides: Partial<LibraryVersion> = {}): LibraryVersion {
     presence: 'present',
     ...overrides,
   }
+}
+
+function makeManyFilms(count: number, overrides: Partial<LibraryFilm> = {}): LibraryFilm[] {
+  return Array.from({ length: count }, (_, index) => {
+    const version = makeVersion({
+      fileUid: `uid-${index}`,
+      fid: `fid-${index}`,
+      fileName: `影片${index}.mkv`,
+      pickCode: `pick-${index}`,
+      parentNativeId: String(10 + index),
+    })
+    return makeFilm({
+      mediaKey: `douban:many-${index}`,
+      title: `影片${index}`,
+      year: 2024,
+      rating: 8.6,
+      ratingSource: '豆瓣',
+      genres: ['科幻'],
+      directors: [],
+      actors: [],
+      versions: [version],
+      defaultVersion: version,
+      labelIds: [],
+      addedAtMs: index + 1,
+      ...overrides,
+    })
+  })
 }
 
 function makeFilm(overrides: Partial<LibraryFilm> = {}): LibraryFilm {
@@ -365,6 +392,71 @@ describe('library home', () => {
     expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
     banner.querySelector<HTMLButtonElement>('.lib-banner__btn')!.click()
     expect(mocks.media.openPanel).toHaveBeenCalledWith('home')
+    view.dispose()
+  })
+
+  it('windows filtered poster grids in pages and keeps rendered cards mounted when loading more', async () => {
+    const films = makeManyFilms(LIBRARY_GRID_PAGE_SIZE + 7)
+    mocks.data.films = films
+    libraryUi.query = '影片'
+    const view = await mountHome()
+    const initialCards = view.root.querySelectorAll<HTMLElement>('.lib-poster-grid .lib-pcard')
+    expect(initialCards).toHaveLength(LIBRARY_GRID_PAGE_SIZE)
+    const firstCard = initialCards[0]
+    const more = view.root.querySelector<HTMLButtonElement>('[data-action="load-more-results"]')!
+    expect(more.textContent).toContain(`剩余 7 部`)
+    more.click()
+    await settle()
+    const allCards = view.root.querySelectorAll<HTMLElement>('.lib-poster-grid .lib-pcard')
+    expect(allCards).toHaveLength(films.length)
+    expect(allCards[0]).toBe(firstCard)
+    expect(view.root.querySelector('[data-action="load-more-results"]')).toBeNull()
+    view.dispose()
+  })
+
+  it('caps rail previews, offers view all and returns to the rails', async () => {
+    mocks.data.films = makeManyFilms(LIBRARY_RAIL_PREVIEW_LIMIT + 5)
+    const view = await mountHome()
+    expect(view.root.querySelectorAll('#rail-all .lib-pcard')).toHaveLength(LIBRARY_RAIL_PREVIEW_LIMIT)
+    expect(view.root.querySelectorAll('#rail-top .lib-pcard')).toHaveLength(LIBRARY_RAIL_PREVIEW_LIMIT)
+    const viewAll = view.root.querySelector<HTMLButtonElement>('[data-action="rail-view-all"][data-rail="all"]')!
+    expect(viewAll.textContent).toContain('查看全部')
+    viewAll.click()
+    await settle()
+    const section = view.root.querySelector<HTMLElement>('[data-app-lib-view-all="all"]')!
+    expect(section).toBeTruthy()
+    expect(view.root.querySelector('[data-app-lib-hero]')).toBeNull()
+    expect(section.querySelector('.lib-result-head h2')?.textContent).toBe('最近加入')
+    expect(section.querySelectorAll('.lib-poster-grid .lib-pcard')).toHaveLength(LIBRARY_RAIL_PREVIEW_LIMIT + 5)
+    section.querySelector<HTMLButtonElement>('[data-action="back-home"]')!.click()
+    await settle()
+    expect(view.root.querySelector('[data-app-lib-view-all]')).toBeNull()
+    expect(view.root.querySelector('[data-app-lib-hero]')).toBeTruthy()
+    expect(view.root.querySelectorAll('#rail-all .lib-pcard')).toHaveLength(LIBRARY_RAIL_PREVIEW_LIMIT)
+    view.dispose()
+  })
+
+  it('loads folder names and labels only for the visible folder cards', async () => {
+    const films = makeManyFilms(8)
+    mocks.data.films = films
+    mocks.data.audits = films.map((film, index) => ({
+      fileUid: film.versions[0]!.fileUid,
+      sourceId: '115:1',
+      parentNativeId: String(10 + index),
+      fileName: film.versions[0]!.fileName,
+      presence: 'present',
+      parsedIdentity: {},
+      status: 'matched',
+      mediaKey: film.mediaKey,
+      retryCount: 0,
+    })) as never
+    const view = await mountHome()
+    await settle()
+    await vi.waitFor(() => expect(mocks.data.ensureFolderLabels).toHaveBeenCalled())
+    const expected = ['10', '11', '12', '13', '14', '15']
+    expect(mocks.data.ensureFolderNames).toHaveBeenCalledWith(expected)
+    expect(mocks.data.ensureFolderLabels).toHaveBeenCalledWith(expected)
+    expect(view.root.querySelectorAll('.lib-folder-card')).toHaveLength(6)
     view.dispose()
   })
 

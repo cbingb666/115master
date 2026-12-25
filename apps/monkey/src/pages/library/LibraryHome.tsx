@@ -28,6 +28,11 @@ import { clearLibraryFilters, closeLibraryOnboardingPreview, libraryUi } from '.
 import { useLibraryDataStore } from './store'
 
 type FilterMenu = 'cat' | 'genre' | 'tag'
+type ViewAllRail = 'cw' | 'all' | 'top'
+
+export const LIBRARY_GRID_PAGE_SIZE = 48
+export const LIBRARY_RAIL_PREVIEW_LIMIT = 20
+const FOLDER_CARD_LIMIT = 6
 
 export function matchingPercent(snapshot: { counts: { processed: number, presentFiles: number }, progressTotal?: number }, fallback?: number): number | undefined {
   if (fallback !== undefined)
@@ -46,6 +51,8 @@ export default defineComponent({
     const data = useLibraryDataStore()
     const filterMenu = ref<FilterMenu | null>(null)
     const filtersRef = ref<HTMLElement | null>(null)
+    const viewAllRail = ref<ViewAllRail | null>(null)
+    const resultLimit = ref(LIBRARY_GRID_PAGE_SIZE)
 
     onMounted(() => {
       void data.ensureLoaded()
@@ -79,15 +86,35 @@ export default defineComponent({
     }, libraryUi.sort, data.tagsById))
     const heroList = computed(() => heroCandidates(data.films, 3))
     const activeHero = computed(() => heroList.value.find(film => film.mediaKey === libraryUi.heroId) ?? heroList.value[0])
-    const showHero = computed(() => !scanning.value && !filtersActive.value && heroList.value.length > 0)
+    const showHero = computed(() => !scanning.value && !filtersActive.value && !viewAllRail.value && heroList.value.length > 0)
     const continueWatching = computed(() => continueWatchingFilms(data.films))
     const highRated = computed(() => highRatedFilms(data.films))
     const showTopRail = computed(() => libraryUi.sort !== 'rating' && highRated.value.length > 0)
     const allRailTitle = computed(() => libraryUi.sort === 'added' ? '最近加入' : '全部影片')
+    const viewAllTitle = computed(() => {
+      if (viewAllRail.value === 'cw')
+        return '继续观看'
+      if (viewAllRail.value === 'top')
+        return '高分推荐'
+      return allRailTitle.value
+    })
+    const viewAllFilms = computed(() => {
+      if (viewAllRail.value === 'cw')
+        return continueWatching.value
+      if (viewAllRail.value === 'top')
+        return highRated.value
+      if (viewAllRail.value === 'all')
+        return sortedFilms.value
+      return []
+    })
+    const activeGridFilms = computed(() => filtersActive.value ? visibleFilms.value : viewAllFilms.value)
+    const windowedFilms = computed(() => activeGridFilms.value.slice(0, resultLimit.value))
+    const hasMoreGrid = computed(() => activeGridFilms.value.length > windowedFilms.value.length)
     const categories = computed(() => getCategoryOptions(data.films))
     const genres = computed(() => getGenreOptions(data.films))
     const tags = computed(() => getTagOptions(data.films, data.tagsById))
     const folderSummaries = computed(() => buildFolderSummaries(data.films, data.audits))
+    const visibleFolders = computed(() => folderSummaries.value.slice(0, FOLDER_CARD_LIMIT))
 
     const categoryLabel = computed(() => categories.value.find(option => option.value === libraryUi.category)?.label ?? '全部')
     const genreLabel = computed(() => libraryUi.genre === 'all' ? '全部' : libraryUi.genre)
@@ -105,7 +132,20 @@ export default defineComponent({
       if (!value) {
         closeLibraryOnboardingPreview()
         filterMenu.value = null
+        viewAllRail.value = null
       }
+    })
+
+    watch(
+      () => [libraryUi.query, libraryUi.category, libraryUi.genre, libraryUi.tag, viewAllRail.value].join('\u0000'),
+      () => {
+        resultLimit.value = LIBRARY_GRID_PAGE_SIZE
+      },
+    )
+
+    watch(filtersActive, (active) => {
+      if (active)
+        viewAllRail.value = null
     })
 
     onBeforeUnmount(() => {
@@ -114,16 +154,15 @@ export default defineComponent({
 
     watch(
       [
-        () => folderSummaries.value.slice(0, 6).map(folder => folder.cid).join(','),
-        () => folderSummaries.value.filter(folder => folder.matchedCount > 0).map(folder => folder.cid).join(','),
+        () => visibleFolders.value.map(folder => `${folder.cid}:${folder.matchedCount > 0 ? 1 : 0}`).join(','),
         scanning,
         enabled,
       ],
       () => {
         if (!enabled.value || scanning.value)
           return
-        const namedCids = folderSummaries.value.slice(0, 6).map(folder => folder.cid).filter(Boolean)
-        const labelCids = folderSummaries.value.filter(folder => folder.matchedCount > 0).map(folder => folder.cid).filter(Boolean)
+        const namedCids = visibleFolders.value.map(folder => folder.cid).filter(Boolean)
+        const labelCids = visibleFolders.value.filter(folder => folder.matchedCount > 0).map(folder => folder.cid).filter(Boolean)
         if (!namedCids.length && !labelCids.length)
           return
         void data.ensureFolderNames(namedCids).then(() => data.ensureFolderLabels(labelCids)).catch(() => {})
@@ -141,6 +180,23 @@ export default defineComponent({
 
     function openFolder(cid: string) {
       void router.push(cid === '0' ? '/drive' : `/drive/${cid}`).catch(() => {})
+    }
+
+    function openViewAll(railId: string) {
+      if (railId === 'cw' || railId === 'all' || railId === 'top') {
+        filterMenu.value = null
+        resultLimit.value = LIBRARY_GRID_PAGE_SIZE
+        viewAllRail.value = railId
+      }
+    }
+
+    function closeViewAll() {
+      viewAllRail.value = null
+    }
+
+    function loadMoreResults() {
+      if (hasMoreGrid.value)
+        resultLimit.value += LIBRARY_GRID_PAGE_SIZE
     }
 
     function toggleFilterMenu(menu: FilterMenu) {
@@ -353,6 +409,32 @@ export default defineComponent({
       )
     }
 
+    function renderGrid() {
+      const total = activeGridFilms.value.length
+      const shown = windowedFilms.value.length
+      return (
+        <>
+          <div class="lib-poster-grid">
+            {windowedFilms.value.map(film => (
+              <FilmPosterCard
+                key={film.mediaKey}
+                film={film}
+                onOpen={openFilm}
+                onPlay={playFilm}
+              />
+            ))}
+          </div>
+          {hasMoreGrid.value && (
+            <div class="lib-grid-more">
+              <button type="button" class="lib-btn lib-btn--soft" data-action="load-more-results" onClick={loadMoreResults}>
+                {`加载更多（剩余 ${total - shown} 部）`}
+              </button>
+            </div>
+          )}
+        </>
+      )
+    }
+
     function renderContent() {
       if (!data.initialized && data.loading) {
         return (
@@ -376,23 +458,35 @@ export default defineComponent({
               </button>
             </div>
             {visibleFilms.value.length
-              ? (
-                  <div class="lib-poster-grid">
-                    {visibleFilms.value.map(film => (
-                      <FilmPosterCard
-                        key={film.mediaKey}
-                        film={film}
-                        onOpen={openFilm}
-                        onPlay={playFilm}
-                      />
-                    ))}
-                  </div>
-                )
+              ? renderGrid()
               : (
                   <div class="lib-empty-card">
                     <p>{scanning.value ? '正在匹配第一批影片，马上就会出现。' : '没有符合条件的影片。'}</p>
                     <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" data-action="clear-filters" onClick={clearLibraryFilters}>
                       清除筛选
+                    </button>
+                  </div>
+                )}
+          </section>
+        )
+      }
+      if (viewAllRail.value) {
+        return (
+          <section class="lib-results lib-results--view-all" data-app-lib-view-all={viewAllRail.value}>
+            <div class="lib-result-head">
+              <h2>{viewAllTitle.value}</h2>
+              <span class="lib-result-cnt">{`${viewAllFilms.value.length} 部`}</span>
+              <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" data-action="back-home" onClick={closeViewAll}>
+                返回影库
+              </button>
+            </div>
+            {viewAllFilms.value.length
+              ? renderGrid()
+              : (
+                  <div class="lib-empty-card">
+                    <p>没有符合条件的影片。</p>
+                    <button type="button" class="lib-btn lib-btn--soft lib-btn--sm" data-action="back-home" onClick={closeViewAll}>
+                      返回影库
                     </button>
                   </div>
                 )}
@@ -409,15 +503,19 @@ export default defineComponent({
                 title="继续观看"
                 films={continueWatching.value}
                 kind="landscape"
+                limit={LIBRARY_RAIL_PREVIEW_LIMIT}
                 onOpen={openFilm}
                 onPlay={playFilm}
+                onViewAll={openViewAll}
               />
               <LibraryRail
                 railId="all"
                 title={allRailTitle.value}
                 films={sortedFilms.value}
+                limit={LIBRARY_RAIL_PREVIEW_LIMIT}
                 onOpen={openFilm}
                 onPlay={playFilm}
+                onViewAll={openViewAll}
               />
               {showTopRail.value && (
                 <LibraryRail
@@ -425,8 +523,10 @@ export default defineComponent({
                   title="高分推荐"
                   subtitle="8 分以上"
                   films={highRated.value}
+                  limit={LIBRARY_RAIL_PREVIEW_LIMIT}
                   onOpen={openFilm}
                   onPlay={playFilm}
+                  onViewAll={openViewAll}
                 />
               )}
             </>
@@ -445,7 +545,7 @@ export default defineComponent({
     }
 
     function renderFolders() {
-      if (!folderSummaries.value.length)
+      if (!visibleFolders.value.length)
         return null
       return (
         <section class="lib-folders">
@@ -454,7 +554,7 @@ export default defineComponent({
             <span class="lib-sec-sub">文件归文件夹管，影片归影库管，两边互通</span>
           </div>
           <div class="lib-folder-grid">
-            {folderSummaries.value.slice(0, 6).map(folder => (
+            {visibleFolders.value.map(folder => (
               <button
                 type="button"
                 key={folder.cid}

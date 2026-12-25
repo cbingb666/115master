@@ -13,6 +13,7 @@ import { buildLibraryFilms } from './model'
 const AUDIT_LIMIT = 500
 const RECENT_LIMIT = 100
 const REFRESH_DEBOUNCE_MS = 160
+const SCANNING_REFRESH_DEBOUNCE_MS = 700
 
 function mergeLabels(
   current: Record<string, LibraryFileLabel[]>,
@@ -44,10 +45,13 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
 
   let refreshSeq = 0
   let refreshTimer: ReturnType<typeof setTimeout> | undefined
+  let refreshQueued = false
   let recentRequest: AbortController | undefined
-  const labelFoldersInFlight = new Set<string>()
   const labelFoldersLoaded = new Set<string>()
-  const folderNameInFlight = new Set<string>()
+  const labelFolderRequests = new Map<string, Promise<void>>()
+  const folderNameRequests = new Map<string, Promise<string | undefined>>()
+  let folderMetaQueue: Promise<void> = Promise.resolve()
+  let previousFilms: LibraryFilm[] = []
 
   const tagsById = computed<Record<string, LibraryFileLabel>>(() => {
     const map: Record<string, LibraryFileLabel> = {}
@@ -60,15 +64,21 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     return map
   })
 
-  const films = computed<LibraryFilm[]>(() => buildLibraryFilms({
-    groups: groups.value,
-    entries: entries.value,
-    recent: recent.value,
-    labelsByFid: labelsByFid.value,
-  }))
+  const films = computed<LibraryFilm[]>(() => {
+    const next = buildLibraryFilms({
+      groups: groups.value,
+      entries: entries.value,
+      recent: recent.value,
+      labelsByFid: labelsByFid.value,
+      previous: previousFilms,
+    })
+    previousFilms = next
+    return next
+  })
 
   function clearData() {
     refreshSeq += 1
+    refreshQueued = false
     recentRequest?.abort()
     recentRequest = undefined
     groups.value = []
@@ -81,8 +91,9 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     loading.value = false
     refreshing.value = false
     labelFoldersLoaded.clear()
-    labelFoldersInFlight.clear()
-    folderNameInFlight.clear()
+    labelFolderRequests.clear()
+    folderNameRequests.clear()
+    previousFilms = []
   }
 
   function cancelScheduled() {
@@ -161,16 +172,39 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
         loading.value = false
         refreshing.value = false
         initialized.value = true
+        if (refreshQueued) {
+          refreshQueued = false
+          scheduleRefresh()
+        }
       }
     }
   }
 
-  function scheduleRefresh(delay = REFRESH_DEBOUNCE_MS) {
+  function isScanning(): boolean {
+    const snapshot = mediaLibrary.snapshot
+    return snapshot.enabled && (
+      snapshot.syncing
+      || snapshot.indexPhase === 'scanning_full'
+      || snapshot.indexPhase === 'syncing_incremental'
+      || mediaLibrary.displayState === 'building'
+    )
+  }
+
+  function scheduleRefresh(delay?: number) {
+    if (refreshing.value) {
+      refreshQueued = true
+      return
+    }
     cancelScheduled()
+    const wait = delay ?? (isScanning() ? SCANNING_REFRESH_DEBOUNCE_MS : REFRESH_DEBOUNCE_MS)
     refreshTimer = setTimeout(() => {
       refreshTimer = undefined
+      if (refreshing.value) {
+        refreshQueued = true
+        return
+      }
       void refresh()
-    }, delay)
+    }, wait)
   }
 
   async function ensureLoaded() {
@@ -194,45 +228,49 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     folderNames.value = { ...folderNames.value, [cid]: name }
   }
 
+  function enqueueFolderMeta<T>(task: () => Promise<T>): Promise<T> {
+    const result = folderMetaQueue.then(task, task)
+    folderMetaQueue = result.then(() => undefined, () => undefined)
+    return result
+  }
+
   async function ensureFolderName(cid: string): Promise<string | undefined> {
     if (!cid || cid === '0')
       return '全部文件'
     const cached = folderNames.value[cid]
     if (cached)
       return cached
-    if (folderNameInFlight.has(cid))
-      return undefined
-    folderNameInFlight.add(cid)
-    try {
-      const info = await mediaLibrary.getFolderInfo(cid)
-      if (info?.name) {
-        rememberFolderName(cid, info.name)
-        return info.name
+    const existing = folderNameRequests.get(cid)
+    if (existing)
+      return existing
+    const request = enqueueFolderMeta(async () => {
+      const current = folderNames.value[cid]
+      if (current)
+        return current
+      try {
+        const info = await mediaLibrary.getFolderInfo(cid)
+        if (info?.name) {
+          rememberFolderName(cid, info.name)
+          return info.name
+        }
       }
-    }
-    catch {}
-    finally {
-      folderNameInFlight.delete(cid)
-    }
-    return undefined
+      catch {}
+      return undefined
+    }).finally(() => {
+      if (folderNameRequests.get(cid) === request)
+        folderNameRequests.delete(cid)
+    })
+    folderNameRequests.set(cid, request)
+    return request
   }
 
   async function ensureFolderNames(cids: readonly string[]) {
     for (const cid of new Set(cids)) {
-      if (cid === '0')
+      if (!cid || cid === '0')
         continue
-      if (folderNames.value[cid] || labelFoldersInFlight.has(`name:${cid}`))
+      if (folderNames.value[cid])
         continue
-      labelFoldersInFlight.add(`name:${cid}`)
-      try {
-        const info = await mediaLibrary.getFolderInfo(cid)
-        if (info?.name)
-          rememberFolderName(cid, info.name)
-      }
-      catch {}
-      finally {
-        labelFoldersInFlight.delete(`name:${cid}`)
-      }
+      await ensureFolderName(cid)
     }
   }
 
@@ -240,20 +278,30 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
     for (const cid of new Set(cids)) {
       if (!cid)
         continue
-      if (labelFoldersLoaded.has(cid) || labelFoldersInFlight.has(cid))
+      if (labelFoldersLoaded.has(cid))
         continue
-      labelFoldersInFlight.add(cid)
-      try {
-        const rows = await mediaLibrary.getFolderFileLabels(cid)
-        labelsByFid.value = mergeLabels(labelsByFid.value, rows)
-        labelFoldersLoaded.add(cid)
+      const existing = labelFolderRequests.get(cid)
+      if (existing) {
+        await existing
+        continue
       }
-      catch {
-        // 标签读取失败不影响版本卡片展示
-      }
-      finally {
-        labelFoldersInFlight.delete(cid)
-      }
+      const request = enqueueFolderMeta(async () => {
+        if (labelFoldersLoaded.has(cid))
+          return
+        try {
+          const rows = await mediaLibrary.getFolderFileLabels(cid)
+          labelsByFid.value = mergeLabels(labelsByFid.value, rows)
+          labelFoldersLoaded.add(cid)
+        }
+        catch {
+          // 标签读取失败不影响版本卡片展示
+        }
+      }).finally(() => {
+        if (labelFolderRequests.get(cid) === request)
+          labelFolderRequests.delete(cid)
+      })
+      labelFolderRequests.set(cid, request)
+      await request
     }
   }
 
@@ -262,13 +310,19 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
   }
 
   async function reloadFolderLabels(cids: readonly string[]) {
-    for (const cid of new Set(cids)) {
-      if (!cid)
-        continue
+    const unique = [...new Set(cids.filter(Boolean))]
+    for (const cid of unique) {
       labelFoldersLoaded.delete(cid)
       mediaLibrary.invalidateFolderLabels(cid)
     }
-    await ensureFolderLabels(cids)
+    const pending = unique
+      .map(cid => labelFolderRequests.get(cid))
+      .filter((request): request is Promise<void> => Boolean(request))
+    if (pending.length)
+      await Promise.all(pending)
+    for (const cid of unique)
+      mediaLibrary.invalidateFolderLabels(cid)
+    await ensureFolderLabels(unique)
   }
 
   function findFilm(mediaKey: string): LibraryFilm | undefined {
@@ -291,12 +345,15 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
       return [
         snapshot.uid,
         snapshot.enabled,
-        snapshot.syncing,
+        snapshot.scope.mode,
+        snapshot.scope.folders.map(folder => folder.cid).join(','),
         snapshot.counts.matched,
         snapshot.counts.unmatched,
         snapshot.counts.failed,
         snapshot.counts.pending,
         snapshot.counts.pendingRetry,
+        snapshot.lastSyncAtMs ?? 0,
+        snapshot.policyVersion ?? 0,
         mediaLibrary.recordRevision,
       ].join('|')
     },
@@ -311,6 +368,16 @@ export const useLibraryDataStore = defineStore('libraryData', () => {
         void refresh()
       else
         scheduleRefresh()
+    },
+    { flush: 'post' },
+  )
+
+  watch(
+    () => isScanning(),
+    (scanning, previous) => {
+      if (!previous || scanning || !initialized.value || !mediaLibrary.snapshot.enabled)
+        return
+      scheduleRefresh(REFRESH_DEBOUNCE_MS)
     },
     { flush: 'post' },
   )

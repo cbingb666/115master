@@ -273,6 +273,35 @@ describe('buildLibraryFilms', () => {
     expect(films.find(film => film.title === '已完成')?.progress).toBeUndefined()
   })
 
+  it('复用未变化影片对象并缓存排序与无筛选结果', () => {
+    const makeInput = () => ({
+      groups: [
+        group('douban:a', { title: '影片甲', updatedAtMs: 1 }, [version('drive::1', '影片甲.mkv', 100)]),
+        group('douban:b', { title: '影片乙', updatedAtMs: 2 }, [version('drive::2', '影片乙.mkv', 100)]),
+      ],
+      entries: [],
+      recent: [],
+    })
+    const first = buildLibraryFilms(makeInput())
+    const second = buildLibraryFilms({ ...makeInput(), previous: first })
+    expect(second.map(film => film.mediaKey)).toEqual(['douban:b', 'douban:a'])
+    for (const key of ['douban:a', 'douban:b'])
+      expect(second.find(film => film.mediaKey === key)).toBe(first.find(film => film.mediaKey === key))
+
+    const changedInput = makeInput()
+    changedInput.groups[0]!.record = { ...changedInput.groups[0]!.record!, title: '影片甲改' }
+    const changed = buildLibraryFilms({ ...changedInput, previous: second })
+    const changedA = changed.find(film => film.mediaKey === 'douban:a')!
+    const changedB = changed.find(film => film.mediaKey === 'douban:b')!
+    expect(changedA.title).toBe('影片甲改')
+    expect(changedA).not.toBe(second.find(film => film.mediaKey === 'douban:a'))
+    expect(changedB).toBe(second.find(film => film.mediaKey === 'douban:b'))
+
+    const sorted = sortLibraryFilms(second, 'rating')
+    expect(sortLibraryFilms(second, 'rating')).toBe(sorted)
+    expect(filterLibraryFilms(second, { query: '', category: 'all', genre: 'all', tag: 'all' }, 'rating')).toBe(sorted)
+  })
+
   it('无元数据记录时回退文件名，并跳过空版本组', () => {
     const films = buildLibraryFilms({
       groups: [
