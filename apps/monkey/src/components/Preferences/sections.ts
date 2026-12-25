@@ -1,4 +1,5 @@
 export type PlayerPreferenceSection = 'play' | 'controls' | 'shortcuts'
+export type MagnetPreferenceSection = 'blocked'
 
 export type PreferenceSection = (
   | readonly ['account']
@@ -6,6 +7,7 @@ export type PreferenceSection = (
   | readonly ['search']
   | readonly ['cache']
   | readonly ['magnet']
+  | readonly ['magnet', MagnetPreferenceSection]
   | readonly ['player']
   | readonly ['player', PlayerPreferenceSection]
   | readonly ['library']
@@ -51,11 +53,13 @@ export const PLAYER_PREFERENCE_SECTIONS: readonly PlayerPreferenceSectionItem[] 
 export function preferenceSectionLabel(section: PreferenceSection) {
   if (section.length === 1)
     return PREFERENCE_SECTIONS.find(item => item.id === section[0])?.label ?? '偏好设置'
+  if (section[0] === 'magnet')
+    return section[1] === 'blocked' ? '停用的网站' : '磁力下载'
   return PLAYER_PREFERENCE_SECTIONS.find(item => item.id === section[1])?.label ?? '播放器'
 }
 
 export function parentPreferenceSection(section: PreferenceSection): PreferenceSection | null {
   if (section.length === 1)
     return null
-  return ['player']
+  return section[0] === 'magnet' ? ['magnet'] : ['player']
 }

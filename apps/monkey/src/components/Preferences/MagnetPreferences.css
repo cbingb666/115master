@@ -1,0 +1,26 @@
+[data-pref-magnet-blocked] .magnet-blocked-help summary {
+  list-style: none;
+}
+
+[data-pref-magnet-blocked] .magnet-blocked-help summary::-webkit-details-marker {
+  display: none;
+}
+
+[data-pref-magnet-blocked] .magnet-blocked-help summary::after {
+  content: '›';
+  flex: none;
+  margin-inline-start: 0.5rem;
+  color: var(--ui-content-muted);
+  font-size: 1.0625rem;
+  font-weight: 400;
+  line-height: 1;
+}
+
+[data-pref-magnet-blocked] .magnet-blocked-help[open] summary::after {
+  transform: rotate(90deg);
+}
+
+[data-pref-magnet-blocked] .magnet-blocked-add {
+  font-size: 13px;
+  letter-spacing: normal;
+}
