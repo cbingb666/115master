@@ -52,10 +52,20 @@ const Menu = defineComponent({
       if (!snapshot.enabled)
         return undefined
       const scanning = scanPercentLabel(snapshot, store.percent)
-      if (scanning)
-        return { text: scanning, tone: 'scanning' as const }
+      if (scanning) {
+        const ariaLabel = scanning === '扫描中' ? '扫描中' : `扫描中 ${scanning}`
+        return { text: scanning, tone: 'scanning' as const, ariaLabel, title: `影库${ariaLabel}` }
+      }
       const pending = snapshot.counts.unmatched + snapshot.counts.failed
-      return pending > 0 ? { text: String(pending), tone: 'pending' as const } : undefined
+      if (pending <= 0)
+        return undefined
+      const label = `${pending} 项待处理`
+      return {
+        text: label,
+        tone: 'pending' as const,
+        ariaLabel: label,
+        title: `影库有 ${pending} 项待处理，点击查看匹配记录`,
+      }
     })
 
     function isActive(menu: MenuItem) {
@@ -89,6 +99,9 @@ const Menu = defineComponent({
     function renderLink(menu: MenuItem) {
       const active = isActive(menu)
       const badge = menu.id === 'library' ? libraryBadge.value : undefined
+      const target = menu.id === 'library' && badge?.tone === 'pending'
+        ? { path: '/library', query: { panel: 'results' } }
+        : menu.to
       return (
         <li key={menu.id}>
           <RouterLink
@@ -100,7 +113,7 @@ const Menu = defineComponent({
             exactActiveClass=""
             ariaCurrentValue="false"
             aria-current={active ? 'page' : undefined}
-            to={menu.to}
+            to={target}
           >
             <Icon
               size="custom"
@@ -114,11 +127,13 @@ const Menu = defineComponent({
                 class={[
                   'ml-auto rounded-full px-1.5 py-0.5 text-xs leading-none font-semibold tabular-nums',
                   badge.tone === 'pending'
-                    ? 'bg-warning/15 text-warning'
+                    ? 'bg-warning/15 text-warning ring-warning/30 ring-1'
                     : 'bg-primary/10 text-primary',
                 ]}
                 data-app-menu-library-badge=""
                 data-badge-tone={badge.tone}
+                aria-label={badge.ariaLabel}
+                title={badge.title}
               >
                 {badge.text}
               </span>
