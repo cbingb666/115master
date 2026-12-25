@@ -37,6 +37,7 @@ export interface Drive115EntryExt {
   vdi?: number
   /** 115 `user_ptime`（毫秒），与 `o: 'user_ptime'` 倒序增量水位线严格同源 */
   ptimeMs?: number
+  starred?: boolean
 }
 
 export interface Drive115SourceErrorMeta {
@@ -176,6 +177,7 @@ export function extractDrive115Ext(entry: Pick<IndexedEntry, 'ext'>): Drive115En
     ...(typeof raw.durationSec === 'number' && Number.isFinite(raw.durationSec) ? { durationSec: raw.durationSec } : {}),
     ...(typeof raw.vdi === 'number' && Number.isFinite(raw.vdi) ? { vdi: raw.vdi } : {}),
     ...(typeof raw.ptimeMs === 'number' && Number.isFinite(raw.ptimeMs) && raw.ptimeMs > 0 ? { ptimeMs: raw.ptimeMs } : {}),
+    ...(raw.starred === true ? { starred: true } : {}),
   }
 }
 
@@ -197,6 +199,7 @@ export function filesItemToSourceEntryInput(item: Share.Entity.FilesItem): Sourc
         ...(typeof item.play_long === 'number' && item.play_long > 0 ? { durationSec: item.play_long } : {}),
         ...(typeof item.vdi === 'number' ? { vdi: item.vdi } : {}),
         ...(ptimeMs > 0 ? { ptimeMs } : {}),
+        ...(Number(item.m) === 1 ? { starred: true } : {}),
       }
 
   const modifiedAtMs = Math.max(ptimeMs, utimeMs)

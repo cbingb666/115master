@@ -2,7 +2,7 @@
 import type { Drive115 } from '@115master/drive115'
 import { Core } from '@115master/drive115'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { classifyDrive115Error, createDrive115FileSource } from '../driveAdapter'
+import { classifyDrive115Error, createDrive115FileSource, extractDrive115Ext, filesItemToSourceEntryInput } from '../driveAdapter'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -169,5 +169,14 @@ describe('drive115 adapter rate-limit classification, pacing & ancestor dedupe',
     expect(r2).toEqual(['Season 1', 'Breaking Bad'])
     expect(r3).toEqual(['Season 1', 'Breaking Bad'])
     expect(getFileInfo).toHaveBeenCalledTimes(1)
+  })
+
+  it('persists the starred flag from files items and extracts it from indexed entries', () => {
+    const item = { fc: 1, fid: '1', cid: '10', n: '示例.mkv', iv: 1, pc: 'pc-1', m: 1 }
+    const input = filesItemToSourceEntryInput(item as never)
+    expect(input.ext).toMatchObject({ pickCode: 'pc-1', starred: true })
+    expect(extractDrive115Ext({ ext: input.ext })).toMatchObject({ starred: true })
+    const unstarred = filesItemToSourceEntryInput({ ...item, m: 0 } as never)
+    expect(unstarred.ext && 'starred' in unstarred.ext).toBe(false)
   })
 })
