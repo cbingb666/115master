@@ -191,6 +191,11 @@ const PreferencesContent = defineComponent({
       return isDesktop.value ? PREFERENCE_SECTIONS[0].id : null
     })
 
+    /** 桌面端停用网站二级页接管整个内容区（隐藏默认 header 与关闭按钮） */
+    const blockedDesktop = computed(() => isDesktop.value
+      && props.section?.[0] === 'magnet'
+      && props.section[1] === 'blocked')
+
     const filter = ref('')
     const sections = computed(() => {
       const query = filter.value.trim().toLowerCase()
@@ -315,14 +320,16 @@ const PreferencesContent = defineComponent({
               showMenu ? 'hidden' : 'flex',
             ]}
           >
-            {slots.header?.()}
+            {!blockedDesktop.value && slots.header?.()}
             <div
-              v-scroll-fade={isDesktop.value && display.value !== 'player'}
+              v-scroll-fade={isDesktop.value && display.value !== 'player' && !blockedDesktop.value}
               class={[
-                'flex flex-1 flex-col sm:block sm:min-h-0',
-                display.value === 'player'
-                  ? 'sm:overflow-hidden'
-                  : 'sm:overflow-y-auto sm:overscroll-y-none sm:p-6',
+                'flex flex-1 flex-col sm:min-h-0',
+                blockedDesktop.value
+                  ? 'sm:flex sm:overflow-hidden'
+                  : display.value === 'player'
+                    ? 'sm:block sm:overflow-hidden'
+                    : 'sm:block sm:overflow-y-auto sm:overscroll-y-none sm:p-6',
               ]}
             >
               {display.value === 'display' && (

@@ -419,6 +419,52 @@ describe('magnet preferences', () => {
     expect(root.querySelector('[data-pref-magnet-blocked]')).toBeNull()
   })
 
+  it('takes over the desktop content header on the blocked subpage and hides the default close button', async () => {
+    stubDialogMethods()
+    vi.spyOn(drive115.user, 'getUserAq').mockResolvedValue({ state: true, data: { uid: 4242 } } as never)
+    const root = document.createElement('div')
+    document.body.append(root)
+    const service = createLocalizedModalService()
+    const app = createApp({
+      setup() {
+        return () => h(PopupHost, null, {
+          default: () => h(ModalHost, { service }, { default: () => h(PreferencesDialog) }),
+        })
+      },
+    })
+    usePreferencesDialog()(['magnet'])
+    app.mount(root)
+    apps.push(app)
+
+    const dialog = await findByRole(root, 'dialog', { name: '偏好设置' })
+    await vi.waitFor(() => {
+      expect(folderTrigger(dialog).textContent).toContain('云下载目录')
+    })
+    expect(queryByRole(dialog, 'button', { name: '关闭偏好设置' })).not.toBeNull()
+
+    getByRole(dialog, 'button', { name: /停用的网站/ }).click()
+    await nextTick()
+    expect(dialog.querySelector('[data-pref-magnet-blocked]')).not.toBeNull()
+    expect(queryByRole(dialog, 'button', { name: '关闭偏好设置' })).toBeNull()
+    expect(dialog.querySelectorAll('header')).toHaveLength(1)
+    expect(dialog.querySelector('[data-pref-magnet-blocked-header]')).not.toBeNull()
+    expect(getByRole(dialog, 'button', { name: '返回' })).toBeTruthy()
+
+    getByRole(dialog, 'button', { name: '返回' }).click()
+    await nextTick()
+    expect(dialog.querySelector('[data-pref-magnet-blocked]')).toBeNull()
+    expect(queryByRole(dialog, 'button', { name: '关闭偏好设置' })).not.toBeNull()
+    expect(folderTrigger(dialog)).toBeTruthy()
+
+    getByRole(dialog, 'button', { name: /停用的网站/ }).click()
+    await nextTick()
+    const nav = dialog.querySelector<HTMLElement>('nav[aria-label="偏好设置分类"]')!
+    getByRole(nav, 'button', { name: '浏览' }).click()
+    await nextTick()
+    expect(dialog.querySelector('[data-pref-magnet-blocked]')).toBeNull()
+    expect(queryByRole(dialog, 'button', { name: '关闭偏好设置' })).not.toBeNull()
+  })
+
   it('uses the mobile NavigationStack page for the blocked subpage', async () => {
     stubViewport(false)
     stubDialogMethods()
