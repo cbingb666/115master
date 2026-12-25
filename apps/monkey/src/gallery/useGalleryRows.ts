@@ -319,7 +319,12 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
   const preview = shallowRef<string>()
   const revoked = shallowRef(false)
   const enabled = computed(() => directory.active.value && !!permission.value.uid && permission.value.uid === directory.account.value)
-  const scope = computed(() => JSON.stringify([directory.version.value, permission.value.revision, mediaLibrary?.isEnabled ? 1 : 0]))
+  const scope = computed(() => JSON.stringify([
+    directory.version.value,
+    permission.value.revision,
+    mediaLibrary?.isEnabled ? 1 : 0,
+    mediaLibrary?.isEnabled ? (mediaLibrary.recordRevision ?? 0) : 0,
+  ]))
   const paused = computed(() => directory.paused.value || !!preview.value)
   const signal = computed(() => AbortSignal.any([directory.signal.value, permission.value.signal]))
   watch(permission, next => revoked.value = store.active && next.revoked, { flush: 'sync' })
@@ -378,7 +383,16 @@ export function useGalleryRows(store: GalleryList, directory: Directory, filmOpe
           id: getFilesItemId(file),
           ahead,
           parentId: cid,
-          version: JSON.stringify([cid, file.n, file.sha, file.tu, file.s, file.pc, video?.play_long]),
+          version: JSON.stringify([
+            cid,
+            file.n,
+            file.sha,
+            file.tu,
+            file.s,
+            file.pc,
+            video?.play_long,
+            mediaLibrary?.isEnabled ? (mediaLibrary.recordRevision ?? 0) : 0,
+          ]),
           hasCover: Boolean(file.u),
           pickCode: video?.pc,
           sha1: video?.sha,
