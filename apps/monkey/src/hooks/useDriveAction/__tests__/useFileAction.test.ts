@@ -146,7 +146,7 @@ it('混合评分未经编辑时不写入，点击清除可为整组取消评分'
   const screen = mount({ batchRating: { ids, label: '已选 2 项', initialScore: undefined } })
   const open = screen.getByRole('button', { name: '批量评分' })
   open.click()
-  expect(await screen.findByText('评分不同')).toBeDefined()
+  expect(await screen.findByText('所选文件评分不同')).toBeDefined()
   expect(screen.getAllByRole<HTMLInputElement>('radio').every(radio => !radio.checked)).toBe(true)
   screen.getByRole('button', { name: '保存' }).click()
   await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: '评分' })).toBeNull())
@@ -308,7 +308,7 @@ it('换行原位校验，网络异常保留输入并可重试', async () => {
   input.value = '旅行\n日落'
   input.dispatchEvent(new Event('input', { bubbles: true }))
   screen.getByRole('button', { name: '保存' }).click()
-  await vi.waitFor(() => expect(screen.getByRole('alert').textContent).toContain('不能包含换行'))
+  await vi.waitFor(() => expect(screen.getByRole('alert').textContent).toContain('名称不能换行'))
   expect(api.batchRenameFiles).not.toHaveBeenCalled()
   input.value = '旅行'
   input.dispatchEvent(new Event('input', { bubbles: true }))

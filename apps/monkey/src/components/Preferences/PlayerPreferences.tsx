@@ -44,23 +44,23 @@ const NUMBERS: Array<{
 ]
 
 const PREFERRED_CORE_OPTIONS: readonly SelectOption<PreferredPlayerCore>[] = [
-  { value: 'auto', label: '自动（推荐）' },
+  { value: 'auto', label: '自动' },
   { value: PlayerCoreType.AvPlayer, label: 'AvPlayer' },
-  { value: PlayerCoreType.Mp4, label: 'xgplayer-mp4' },
-  { value: PlayerCoreType.Native, label: 'Native' },
+  { value: PlayerCoreType.Mp4, label: 'xgplayer' },
+  { value: PlayerCoreType.Native, label: '浏览器原生' },
 ]
 
 const AVPLAYER_FORMATS = AVPLAYER_ENABLED_EXTENSIONS.map(ext => ext.toUpperCase()).join('、')
 
 const PREFERRED_CORE_HINT: Partial<Record<PreferredPlayerCore, string>> = {
-  auto: `原画默认优先使用 AvPlayer（${AVPLAYER_FORMATS}），其余格式使用浏览器原生播放。`,
-  [PlayerCoreType.Mp4]: '适用于 MP4 和部分 MOV 文件。',
-  [PlayerCoreType.AvPlayer]: `目前适用于 ${AVPLAYER_FORMATS}；ISO 支持未加密蓝光/DVD 的默认标题播放，不支持光盘菜单。`,
+  auto: '原画优先用 AvPlayer，其余格式用浏览器播放。',
+  [PlayerCoreType.Mp4]: '适用于 MP4 和部分 MOV。',
+  [PlayerCoreType.AvPlayer]: `适用于 ${AVPLAYER_FORMATS}；ISO 只播默认标题，不含菜单。`,
 }
 
 const THUMBNAIL_SAMPLING_INTERVAL_OPTIONS: readonly SelectOption<number>[] = [30, 60, 120].map(value => ({
   value,
-  label: `${value} S`,
+  label: `${value} 秒`,
 }))
 
 const PROGRESS_BAR_LAYOUT_OPTIONS: readonly SelectOption<'separate' | 'compact'>[] = [
@@ -74,8 +74,8 @@ const GIF_QUALITY_OPTIONS: readonly SelectOption<GifQualityPreset>[] = GIF_QUALI
 }))
 
 const CONTROL_TOGGLES = [
-  { key: 'showSearch', label: '显示搜索' },
-  { key: 'showMagnetDownload', label: '显示离线下载入口' },
+  { key: 'showSearch', label: '显示搜索按钮' },
+  { key: 'showMagnetDownload', label: '显示离线下载' },
   { key: 'showUploadTasks', label: '显示上传任务' },
 ] as const
 
@@ -153,7 +153,7 @@ const PlayerPreferences = defineComponent({
               <FieldRow
                 label="倒计时"
                 indent
-                error={countdownError.value ? '请输入 1–60 的整数秒' : undefined}
+                error={countdownError.value ? '请输入 1–60 秒' : undefined}
               >
                 {({ id, describedBy, invalid }: FieldRowSlotProps) => (
                   <Input
@@ -208,17 +208,17 @@ const PlayerPreferences = defineComponent({
               ))}
             </FieldGroup>
 
-            <FieldGroup title="播放核心">
-              <FieldRow label="首选播放核心">
+            <FieldGroup title="播放方式">
+              <FieldRow label="首选播放方式">
                 {{
                   labelAddon: () => (
-                    <PreferenceHelp title="播放核心帮助">
+                    <PreferenceHelp title="播放方式帮助">
                       <div class="ui-text-muted space-y-2 p-3 text-sm sm:max-w-72">
-                        <p>原画优先使用所选核心，不适用或播放失败时自动切换。下次加载视频时生效。</p>
+                        <p>原画优先用所选方式，不行会自动切换。下次加载生效。</p>
                         {PREFERRED_CORE_HINT[preferences.value.preferredCore] && (
                           <p>{PREFERRED_CORE_HINT[preferences.value.preferredCore]}</p>
                         )}
-                        <p>播放转码流（HLS）时优先使用 HLS.js，浏览器支持原生 HLS 时可回退。原画无法播放时会尝试可用的转码流。</p>
+                        <p>转码流优先用 HLS.js；原画播不了时自动试转码流。</p>
                       </div>
                     </PreferenceHelp>
                   ),
@@ -266,7 +266,7 @@ const PlayerPreferences = defineComponent({
                 )}
               </FieldRow>
 
-              <FieldRow label="最大采样间隔">
+              <FieldRow label="预览图间隔">
                 {({ id }: FieldRowSlotProps) => (
                   <Select<number>
                     id={id}

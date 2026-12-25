@@ -104,7 +104,7 @@ export default defineComponent({
     function readDraft() {
       const target = normalizeStashDBEndpoint(endpoint.value)
       if (!target) {
-        endpointError.value = '请输入不含用户名或密码的完整 HTTP 或 HTTPS 地址。'
+        endpointError.value = '地址里不能带用户名和密码。'
         advancedOpen.value = true
         return
       }
@@ -150,12 +150,12 @@ export default defineComponent({
         return
       const result = userSettings.saveStashDB(saved.value, draft)
       if (result.status === 'failed') {
-        feedback.value = { message: '无法保存 StashDB 配置，请重试。', error: true }
+        feedback.value = { message: '保存失败，请重试', error: true }
         return
       }
       if (result.status === 'changed') {
         showSaved(result.config)
-        feedback.value = { message: 'StashDB 配置已变更，本次修改未保存。已显示最新配置，请重新编辑。', error: true }
+        feedback.value = { message: '配置已在别处更新，请重新编辑。', error: true }
         return
       }
       showSaved(result.config)
@@ -183,7 +183,7 @@ export default defineComponent({
       }
       if (result.status === 'changed') {
         showSaved(result.config)
-        feedback.value = { message: 'StashDB 配置已变更，本次修改未保存。已显示最新配置，请重新编辑。', error: true }
+        feedback.value = { message: '配置已在别处更新，请重新编辑。', error: true }
         return
       }
       showSaved(result.config)

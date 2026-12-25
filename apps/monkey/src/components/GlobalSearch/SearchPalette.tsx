@@ -147,7 +147,7 @@ const SearchPalette = defineComponent({
     function custom(key: 'date' | 'suffix', value: string) {
       const result = key === 'date' ? searchDate(value) : searchSuffix(value)
       if (!result) {
-        error.value = key === 'date' ? '请输入有效的日期，例如 2026、2026-10 或 2026-10-22' : '请输入一个扩展名，例如 mp4；不含路径或逗号'
+        error.value = key === 'date' ? '日期格式如 2026、2026-10、2026-10-22' : '只填扩展名，例如 mp4'
         return
       }
       apply(key, result)
@@ -498,7 +498,7 @@ const SearchPalette = defineComponent({
           aria-invalid={!!(error.value || search.error.value)}
           autocomplete="off"
           spellcheck={false}
-          placeholder={mode.value === 'search' ? `搜索文件${focused.value ? '，输入 @ 筛选或 # 选择标签' : ''}` : mode.value === 'commands' ? '输入筛选命令…' : '搜索标签'}
+          placeholder={mode.value === 'search' ? `搜索文件${focused.value ? '，@ 筛选，# 标签' : ''}` : mode.value === 'commands' ? '输入筛选命令…' : '搜索标签'}
           value={value.value}
           onFocus={() => {
             focused.value = true
@@ -594,7 +594,7 @@ const SearchPalette = defineComponent({
               已选
               {draft.value.length}
               {' '}
-              个 同时包含
+              个，同时包含
             </p>
           )}
           <PanelScrollArea ref={list} density="compact" inset="none" scrollable={!props.inline} class={['pb-2', props.inline ? 'shrink-0' : 'flex-1', compact.value && 'hidden']}>

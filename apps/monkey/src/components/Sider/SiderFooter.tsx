@@ -35,13 +35,13 @@ const SiderFooter = defineComponent({
 
     return () => (
       <div class="flex flex-none items-center justify-between gap-1">
-        <Tooltip content="返回 115 官方页面" placement="top">
+        <Tooltip content="返回 115 官方页" placement="top">
           <a
             class="btn ui-button btn-ghost btn-sm ui-text-muted gap-1 px-2 text-xs [@media(pointer:coarse)]:min-h-11"
             href={buildOfficialDriveUrl()}
             target="_self"
             onClick={handleReturnClick}
-            aria-label="返回 115 官方页面"
+            aria-label="返回 115 官方页"
           >
             <Icon name={I.LEFT} size="sm" class="shrink-0" aria-hidden="true" />
           </a>

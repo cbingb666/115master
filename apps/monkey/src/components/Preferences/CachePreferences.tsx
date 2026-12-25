@@ -112,7 +112,7 @@ const CachePreferences = defineComponent({
         const confirmed = await modal.confirm({
           title: layer ? `清除${layer.label}` : '清除全部缓存',
           keepPreviousVisible: true,
-          content: `将清除${scope}${layer?.label ?? '全部缓存'}。后续使用时会重新下载或生成。`,
+          content: `将清除${scope}${layer?.label ?? '全部缓存'}，用时会重新下载。`,
           confirmText: '清除缓存',
           confirmColor: 'error',
           confirmOnEnter: false,
@@ -134,10 +134,10 @@ const CachePreferences = defineComponent({
               .map(result => CACHE_LAYER_INFO[result.id].label)
             failed.value = failedLayers.length > 0
             feedback.value = failedLayers.length === results.length
-              ? '全部缓存清除失败，请重试。'
+              ? '清除失败，请重试'
               : failedLayers.length
-                ? `以下缓存清除失败：${failedLayers.join('、')}。请重试。`
-                : '全部缓存已清除'
+                ? `这几类没清掉：${failedLayers.join('、')}，请重试`
+                : '缓存已清空'
           }
         }
         catch {
@@ -163,7 +163,7 @@ const CachePreferences = defineComponent({
               <div class="flex min-h-13 flex-wrap items-center justify-between gap-4 py-2.5">
                 <div class="text-base-content min-w-0 flex-1 text-sm">
                   <div>
-                    估算总大小
+                    总大小
                     {incomplete.value && !loading.value ? '（部分）' : ''}
                   </div>
                   {loading.value
@@ -196,7 +196,7 @@ const CachePreferences = defineComponent({
                   {loading.value
                     ? <div class="mt-1 flex"><Loading variant="text" size="xs" label="正在统计…" announce={false} /></div>
                     : state?.error
-                      ? <div role="alert" class="text-error mt-1 text-xs">统计失败</div>
+                      ? <div role="alert" class="text-error mt-1 text-xs">读取失败</div>
                       : (
                           <div class="ui-text-muted mt-1 text-xs">
                             {`约 ${size(state?.stats?.estimatedSize ?? 0)} ${state?.stats?.itemCount ?? 0} 条`}

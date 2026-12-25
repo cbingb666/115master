@@ -80,7 +80,7 @@ async function readSource(kind: SourceKind, pickCode: string, signal: AbortSigna
       throw new Error('原画文件与当前视频不符')
     }
     if (!download.url.url)
-      throw new Error('原画地址为空')
+      throw new Error('没有原画地址')
     if (download.url.auth_cookie) {
       await setVideoCookie({
         name: download.url.auth_cookie.name,
@@ -108,7 +108,7 @@ async function readSource(kind: SourceKind, pickCode: string, signal: AbortSigna
 function combineSources(original: SourceResult, hls: SourceResult) {
   const list = [...original.list, ...hls.list]
   const failures = [original.failure, hls.failure].filter(Boolean)
-  const error = list.length ? undefined : new Error(['未能获取可用的视频地址', ...failures.map(formatError).filter(Boolean)].join('\n'))
+  const error = list.length ? undefined : new Error(['没拿到可播放的地址', ...failures.map(formatError).filter(Boolean)].join('\n'))
   return { list, error }
 }
 

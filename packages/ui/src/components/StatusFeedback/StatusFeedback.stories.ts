@@ -43,7 +43,7 @@ const meta = preview.meta({
     docs: {
       description: {
         component:
-          'StatusFeedback 是居中的语义状态反馈，与 Empty 共用 page / panel / compact 三档场景尺度。主操作采用冷静的恢复按钮，技术详情以次级链接呈现；调用方提供文案、回调或自定义动作与详情插槽。',
+          'StatusFeedback 是居中的语义状态反馈，与 Empty 共用 page / panel / compact 三档场景尺度。主操作采用冷静的恢复按钮，详情以次级链接呈现；调用方提供文案、回调或自定义动作与详情插槽。',
       },
     },
   },
@@ -98,7 +98,7 @@ export const Layouts = meta.story({
             description="暂时无法加载内容，请稍后重试"
             retry-label="重试"
             :on-retry="action"
-            detail-label="技术详情"
+            detail-label="详情"
             :on-detail="action"
           />
         </div>
@@ -120,10 +120,10 @@ export const Actions = meta.story({
         <StatusFeedback
           status="error"
           layout="page"
-          message="暂时无法加载文件，请稍后重试"
+          message="加载失败，请重试"
           retry-label="重试"
           :on-retry="action"
-          detail-label="技术详情"
+          detail-label="详情"
           :on-detail="action"
         />
         <StatusFeedback

@@ -100,15 +100,15 @@ it('restores defaults and returns keyboard focus to the first binding', async ()
 
 it('shows conflict feedback alongside the visible binding', () => {
   const { host } = mount(['Space'])
-  expect(host.textContent).toContain('冲突')
+  expect(host.textContent).toContain('重复')
   expect(host.textContent).toContain('播放/暂停')
-  expect(host.textContent).not.toContain('快捷键重复')
+  expect(host.textContent).not.toContain('快捷键冲突')
   expect(host.querySelector('[aria-label="测试动作：Space"]')?.getAttribute('aria-invalid')).toBe('true')
 })
 
 it('identifies a repeated binding within the same action', () => {
   const { host } = mount(['k', 'k'])
-  expect(host.textContent).toContain('快捷键重复')
+  expect(host.textContent).toContain('快捷键冲突')
 })
 
 it('focuses the new binding when adding it reaches the maximum and removes the add control', async () => {

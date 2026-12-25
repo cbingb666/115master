@@ -448,11 +448,11 @@ it('shows success and error feedback in Toasts without inline text, and keeps �
   await nextTick()
   expect([...host.querySelectorAll('button')].find(item => item.textContent?.trim() === '重新检查')).toBeUndefined()
 
-  feedback.value = { id: 2, type: 'success', message: '已创建新的上传任务，目标目录保持不变。' }
+  feedback.value = { id: 2, type: 'success', message: '已新建上传任务，目录不变。' }
   await nextTick()
   expect(host.querySelectorAll('[data-ui-toast][data-ui-toast-type="success"]')).toHaveLength(1)
-  expect(host.querySelector('[data-ui-toast][data-ui-toast-type="success"]')?.textContent).toContain('已创建新的上传任务，目标目录保持不变。')
-  expect(host.querySelector('[data-app-upload-panel]')?.textContent).not.toContain('已创建新的上传任务，目标目录保持不变。')
+  expect(host.querySelector('[data-ui-toast][data-ui-toast-type="success"]')?.textContent).toContain('已新建上传任务，目录不变。')
+  expect(host.querySelector('[data-app-upload-panel]')?.textContent).not.toContain('已新建上传任务，目录不变。')
   expect(host.querySelector('[data-app-upload-panel] p[role="status"]')).toBeNull()
 })
 
@@ -460,7 +460,7 @@ it.each([
   { status: 'uploading', label: '上传中', tone: 'primary', tag: 'SPAN' },
   { status: 'completed', instant: true, label: '已完成', tone: 'success', tag: 'SPAN' },
   { status: 'completed', label: '已完成', tone: 'success', tag: 'SPAN' },
-  { status: 'needs-permission', label: '等待授权', tone: 'warning', tag: 'SPAN' },
+  { status: 'needs-permission', label: '等待访问授权', tone: 'warning', tag: 'SPAN' },
   { status: 'failed', label: '失败', tone: 'error', tag: 'BUTTON' },
   { status: 'paused', label: '已暂停', tone: 'neutral', tag: 'SPAN' },
   { status: 'cancelled', label: '已取消', tone: 'neutral', tag: 'SPAN' },

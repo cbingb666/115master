@@ -24,7 +24,7 @@ type KeySourceName = 'TMDB' | 'StashDB' | 'ThePornDB'
 
 const KEY_SOURCES: readonly KeySourceName[] = ['TMDB', 'StashDB', 'ThePornDB']
 
-const MOVIE_INFO_HELP = '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。启用 TMDB 后可按片名和年份或电影 ID 查询。\n配置后，StashDB 和 ThePornDB 优先按番号查询。没有番号或未匹配时，再按视频指纹查询。'
+const MOVIE_INFO_HELP = '优先读同目录的 NFO；没有时按文件名或番号到影片来源查。'
 
 function isJavSource(id: Name): id is 'JavDB' | 'JavBus' {
   return id === 'JavDB' || id === 'JavBus'
@@ -199,8 +199,8 @@ export default defineComponent({
           <div class="flex min-h-12 items-center justify-between gap-4 py-2.5">
             <div class="flex min-w-0 flex-col gap-0.5">
               <div class="flex items-center gap-1">
-                <span class="text-sm font-medium">展示影片信息</span>
-                <PreferenceHelp title="播放页展示影片信息帮助">
+                <span class="text-sm font-medium">显示影片信息</span>
+                <PreferenceHelp title="播放页显示影片信息帮助">
                   <p class="ui-text-muted p-3 text-sm whitespace-pre-line sm:max-w-72">{MOVIE_INFO_HELP}</p>
                 </PreferenceHelp>
               </div>
@@ -208,7 +208,7 @@ export default defineComponent({
             </div>
             <Switch
               size="sm"
-              aria-label="播放页展示影片信息"
+              aria-label="播放页显示影片信息"
               modelValue={browsing.showPlayerMovieInfo.value}
               onUpdate:modelValue={checked => browsing.showPlayerMovieInfo.value = checked}
             />

@@ -797,7 +797,7 @@ const FileBrowserView = defineComponent({
                 <StatusFeedback
                   status="error"
                   layout="page"
-                  message="暂时无法加载文件，请稍后重试"
+                  message="加载失败，请重试"
                   retryLabel="重试"
                   retryDisabled={!props.active || explorer.loading.value || explorer.refreshing.value}
                   retryLoading={explorer.loading.value || explorer.refreshing.value}
@@ -805,9 +805,9 @@ const FileBrowserView = defineComponent({
                     if (props.active)
                       void explorer.refresh()
                   }}
-                  detailLabel="技术详情"
+                  detailLabel="详情"
                   onDetail={() => modal.alert({
-                    title: '错误详情',
+                    title: '错误信息',
                     content: formatError(error),
                     keepPreviousVisible: true,
                   })}

@@ -73,7 +73,7 @@ it('ignores preview-only URLs for dimensions and retries only image information'
   await vi.waitFor(() => expect(views[0]!.textContent).toContain('未提供原图地址'))
   expect(images).toHaveLength(0)
   expect(views[0]!.querySelector('img')).toBeNull()
-  expect(views[0]!.querySelector('[data-app-file-info-field="像素尺寸"]')?.textContent).toBe('未知')
+  expect(views[0]!.querySelector('[data-app-file-info-field="分辨率"]')?.textContent).toBe('未知')
   views[0]!.querySelector<HTMLButtonElement>('[aria-label="重试读取图片信息"]')!.click()
   await vi.waitFor(() => expect(images).toHaveLength(1))
   finishImage(images[0]!)
@@ -126,7 +126,7 @@ it('keeps basic image attributes when the pickcode is missing', async () => {
   action.showInfo({ id: '1', n: '照片.jpg', fc: 1 })
   await vi.waitFor(() => expect(views[0]!.textContent).toContain('缺少图片提取码'))
   expect(views[0]!.textContent).toContain('1 KB')
-  expect(views[0]!.querySelector('[data-app-file-info-field="像素尺寸"]')?.textContent).toBe('未知')
+  expect(views[0]!.querySelector('[data-app-file-info-field="分辨率"]')?.textContent).toBe('未知')
   expect(mocks.getFilesImage).not.toHaveBeenCalled()
 })
 
@@ -161,9 +161,10 @@ it.each([
   mocks.getFileInfo.mockResolvedValue({ state: true, data: { file_category: item.fc } })
   const { action } = setup()
   action.showInfo(item)
-  await vi.waitFor(() => expect(views[0]!.textContent).toContain(item.fc === 0 ? '文件夹 ID' : '文件 ID'))
+  await vi.waitFor(() => expect(views[0]!.querySelector('section[aria-label="文件属性"]')?.getAttribute('aria-busy')).not.toBe('true'))
+  expect(views[0]!.textContent).toContain(item.fc === 0 ? '文件夹 ID' : '文件 ID')
   expect(mocks.getFilesImage).not.toHaveBeenCalled()
-  expect(views[0]!.textContent).not.toContain('像素尺寸')
+  expect(views[0]!.querySelectorAll('[data-app-file-info-field="分辨率"]')).toHaveLength(item.n === '视频.mp4' ? 1 : 0)
 })
 
 function setup() {

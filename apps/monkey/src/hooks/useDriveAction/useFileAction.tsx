@@ -126,7 +126,7 @@ export function useFileAction({ keepPreviousVisible = false } = {}) {
       content: () => (
         <div class="flex min-w-0 flex-col items-center gap-2">
           <p class="ui-text-muted max-w-full truncate text-sm" title={label}>{label}</p>
-          {draft.value === undefined && <p class="ui-text-muted text-sm">评分不同</p>}
+          {draft.value === undefined && <p class="ui-text-muted text-sm">所选文件评分不同</p>}
           <FileRating editable score={draft.value} size="lg" disabled={busy.value} onChange={edit} />
           {ids.length > 1 && (
             <Button variant="ghost" size="sm" disabled={busy.value || draft.value === 0} onClick={() => edit(0)}>清除评分</Button>
@@ -180,7 +180,7 @@ export function useFileAction({ keepPreviousVisible = false } = {}) {
         invalid.value = true
         error.value = !input.value.trim()
           ? (item.fc === 0 ? '文件夹名称不能为空' : '文件名不能为空')
-          : '名称不能包含换行。'
+          : '名称不能换行'
         editor.value?.element?.focus()
         return false
       }

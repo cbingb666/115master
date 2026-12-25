@@ -62,9 +62,9 @@ const FileViewType = defineComponent({
     }
 
     return () => (
-      <Tooltip content="切换布局">
+      <Tooltip content="切换视图">
         <Button
-          aria-label={`切换布局，当前${currentOption.value.label}`}
+          aria-label={`切换视图，当前${currentOption.value.label}`}
           variant={props.variant}
           shape="circle"
           onClick={handleCycle}

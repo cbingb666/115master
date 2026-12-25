@@ -106,7 +106,7 @@ const ExtractContent = defineComponent({
     })
     const actions = computed<ActionMenuGroup[]>(() => [[{
       id: 'quick',
-      label: '解压到当前',
+      label: '解压到当前目录',
       leading: actionIcon(I.DOWNLOAD),
       disabled: busy.value || !props.state.selected.size,
       onSelect: () => emit('quick'),
@@ -226,7 +226,7 @@ const ExtractContent = defineComponent({
                 {props.state.phase !== 'idle' && props.state.phase !== 'checking' && ` ${props.state.progress}%`}
               </p>
               <progress class="progress progress-primary w-full" aria-label={label.value} value={props.state.phase === 'checking' || props.state.phase === 'idle' ? undefined : props.state.progress} max={100} />
-              <p class="text-base-content/70 text-center text-sm">隐藏窗口会停止进度查询，已提交的云端任务仍会继续。</p>
+              <p class="text-base-content/70 text-center text-sm">隐藏窗口后看不到进度，解压会继续。</p>
             </div>
           )}
           {props.state.phase === 'done' && <p role="status" class="py-8 text-center font-medium">已保存到网盘</p>}
@@ -243,7 +243,7 @@ const ExtractContent = defineComponent({
               class={view.value === 'list' ? '-mx-4 w-auto! sm:-mx-6' : undefined}
               loading={props.state.loading && !props.state.items.length}
               empty={!props.state.items.length}
-              emptyTitle="此目录为空"
+              emptyTitle="目录为空"
               infinite={props.state.more || (props.state.loading && !!props.state.items.length)}
               hasMore={props.state.more && !props.picking}
               loadingMore={props.state.loading}

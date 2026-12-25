@@ -185,11 +185,11 @@ it('不支持美颜的内核仅渲染色彩模式、帧率与渲染提交，且�
     mockVideoColor.status.value = {
       kind: 'unavailable',
       reason: 'cross-origin',
-      message: '当前视频源跨域受限，无法应用色彩处理，已恢复原画',
+      message: '此片源不支持画面调节，已恢复原画',
     }
     await nextTick()
     expect(panel?.textContent).toContain('不可用')
-    expect(panel?.textContent).toContain('当前视频源跨域受限，无法应用色彩处理，已恢复原画')
+    expect(panel?.textContent).toContain('此片源不支持画面调节，已恢复原画')
   }
   finally {
     app.unmount()

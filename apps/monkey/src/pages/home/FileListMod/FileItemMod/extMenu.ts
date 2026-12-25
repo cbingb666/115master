@@ -39,7 +39,7 @@ export class FileItemModExtMenu extends FileItemModBase {
     return [
       {
         class: '115-player',
-        title: '使用【115官方播放器】',
+        title: '官方播放',
         text: '官方播放',
         visible: this.itemInfo.attributes.iv === IvType.Yes,
         click: () => {
@@ -56,7 +56,7 @@ export class FileItemModExtMenu extends FileItemModBase {
         ? [
             {
               class: 'iina-player',
-              title: '使用【iina】',
+              title: 'IINA 播放',
               text: 'IINA',
               icon: iinaIcon,
               visible: this.itemInfo.attributes.iv === IvType.Yes,
@@ -76,7 +76,7 @@ export class FileItemModExtMenu extends FileItemModBase {
         : []),
       {
         class: 'master-player',
-        title: '使用【Master播放器】',
+        title: 'Master 播放',
         text: 'Master 播放',
         visible: this.itemInfo.attributes.iv === IvType.Yes,
         click: () => {

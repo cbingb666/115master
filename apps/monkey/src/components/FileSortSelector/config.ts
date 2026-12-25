@@ -1,7 +1,7 @@
 import type { Filter, Sort } from './FileSortSelector.types'
 import { I } from '@/icons'
 
-export const FAVORITE_ONLY_LABEL = '仅显示已收藏'
+export const FAVORITE_ONLY_LABEL = '只看收藏'
 
 const ALL_FILES_FILTER: Filter = { name: '全部', value: '', icon: I.ALL_FILE }
 
@@ -90,13 +90,13 @@ export const SORT_OPTIONS: Sort[] = [
     typeIcon: I.SORT_NAME,
   },
   {
-    name: '最小优先',
+    name: '从小到大',
     order: 'file_size',
     asc: 1,
     typeIcon: I.SORT_SIZE_MIN,
   },
   {
-    name: '最大优先',
+    name: '从大到小',
     order: 'file_size',
     asc: 0,
     typeIcon: I.SORT_SIZE_MAX,

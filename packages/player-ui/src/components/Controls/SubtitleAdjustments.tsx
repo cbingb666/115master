@@ -167,7 +167,7 @@ export default defineComponent({
                       {delayLabel.value}
                     </output>
                     {Math.abs(subtitles.delay.value) === 10 && (
-                      <p role="status" class="ui-text-muted text-xs">{subtitles.delay.value > 0 ? '已达到延后上限（10 秒）。' : '已达到提前上限（10 秒）。'}</p>
+                      <p role="status" class="ui-text-muted text-xs">{subtitles.delay.value > 0 ? '最多延后 10 秒' : '最多提前 10 秒'}</p>
                     )}
                   </div>
                 </div>
@@ -185,7 +185,7 @@ export default defineComponent({
         >
           <FieldRow
             label="统一样式"
-            description="使用下方外观设置，不保留字幕原有的排版和特效。"
+            description="忽略字幕自带样式，统一用下方设置。"
           >
             {{
               default: ({ id: controlId, describedBy }: FieldRowSlotProps) => (

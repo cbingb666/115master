@@ -133,7 +133,7 @@ it('上传种子后选择原清单中的文件并下载到指定目录', async (
     badge: '[data-task-badge]',
     count: 1,
   }))
-  expect(document.body.textContent).toContain('成功添加 1 个离线任务')
+  expect(document.body.textContent).toContain('已添加 1 个离线任务')
 })
 
 it.each(['取消', '移除并重新选择种子'])('%s后不继续解析旧上传结果', async (action) => {
@@ -236,7 +236,7 @@ it.each(['清空选择', '空目录名', '父级路径'])('提交前校验%s并�
     input.dispatchEvent(new Event('input', { bubbles: true }))
   }
   button('开始下载').click()
-  await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain(scenario === '清空选择' ? '至少选择一个文件' : '文件夹名称'))
+  await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain(scenario === '清空选择' ? '至少选择一个文件' : '文件夹名不能包含 / 等符号'))
   expect(document.body.textContent).toContain('字幕.srt')
   expect(http.post.mock.calls.some(([, options]) => options.data?.ac === 'add_task_bt')).toBe(false)
 })
@@ -331,7 +331,7 @@ it('旧签名及提交路由返回 undefined action 时，仍通过当前云下�
   textarea.dispatchEvent(new Event('input', { bubbles: true }))
   button('开始下载').click()
   await vi.waitFor(() => expect(document.querySelector('output')?.textContent).toBe('true'))
-  expect(document.body.textContent).toContain('成功添加 1 个离线任务')
+  expect(document.body.textContent).toContain('已添加 1 个离线任务')
   expect(http.post).toHaveBeenCalledExactlyOnceWith('https://clouddownload.115.com/web/', {
     data: {
       'url[0]': 'magnet:?xt=urn:btih:existing&dn=测试文件',
@@ -427,10 +427,10 @@ it.each([
   input.value = value
   input.dispatchEvent(new Event('input', { bubbles: true }))
   button('开始下载').click()
-  await vi.waitFor(() => expect(document.querySelector('[data-ui-toast][role="alert"]')?.textContent).toContain('下载链接格式不正确'))
+  await vi.waitFor(() => expect(document.querySelector('[data-ui-toast][role="alert"]')?.textContent).toContain('链接格式不对'))
   expect(input.value).toBe(value)
   expect(input.getAttribute('aria-invalid')).toBe('true')
-  expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toContain('下载链接格式不正确')
+  expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toContain('链接格式不对')
   expect(http.post).not.toHaveBeenCalled()
   expect(http.get.mock.calls.some(([url]) => url.includes('/space'))).toBe(false)
   input.value = 'https://example.com/corrected'
@@ -447,7 +447,7 @@ it('格式错误的位置保留原始输入行号，包括空行', async () => {
   input.value = 'https://example.com/valid\n\nnot-a-download-link'
   input.dispatchEvent(new Event('input', { bubbles: true }))
   button('开始下载').click()
-  await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain('第 3 行下载链接格式不正确'))
+  await vi.waitFor(() => expect(document.querySelector('[role=alert]')?.textContent).toContain('第 3 行链接格式不对'))
   expect(http.post).not.toHaveBeenCalled()
 })
 
@@ -522,7 +522,7 @@ it('底部操作栏显示剩余配额百分比，展开后可查看数量和购�
   await vi.waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('true'))
   const panel = dialog.querySelector('[role="dialog"][aria-label="本月配额"]')!
   const link = panel.querySelector('a')!
-  expect(panel.textContent).toContain('本月配额：剩 10 / 总 21 个')
+  expect(panel.textContent).toContain('本月剩余 10 / 21 个')
   expect(document.activeElement).toBe(input)
   expect(link.href).toBe('https://vip.115.com/?c=601')
   expect(link.target).toBe('_blank')

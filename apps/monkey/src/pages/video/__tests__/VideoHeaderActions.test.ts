@@ -439,7 +439,7 @@ it('移除顶部文件操作栏并保留完整右键文件操作', async () => {
   const groups = state.contextMenuGroups!()
   expect(groups.map(group => group.map(action => action.label))).toEqual([
     ['置顶', '收藏', '评分', '打标签'],
-    ['移动', '提到上级', '重命名'],
+    ['移动', '移到上级', '重命名'],
     ['下载', '文件信息'],
     ['反馈错误'],
     ['删除'],
@@ -756,14 +756,14 @@ it('未转码视频在右键菜单、预览图警告与播放错误兜底中提�
     const groups = state.contextMenuGroups!()
     expect(groups.map(group => group.map(action => action.label))).toEqual([
       ['置顶', '收藏', '评分', '打标签'],
-      ['移动', '提到上级', '重命名'],
+      ['移动', '移到上级', '重命名'],
       ['下载', '加速转码', '文件信息'],
       ['反馈错误'],
       ['删除'],
     ])
     expect(state.sourceErrorAction?.label).toBe('加速转码')
-    expect(state.sourceErrorAction?.description).toContain('视频尚未转码')
-    expect(state.thumbnailWarning?.message).toBe('视频未转码，不支持悬停与拖拽预览图')
+    expect(state.sourceErrorAction?.description).toContain('还未转码')
+    expect(state.thumbnailWarning?.message).toBe('未转码，暂无预览图')
     expect(state.thumbnailWarning?.action?.label).toBe('加速转码')
 
     const accelerate = groups.flat().find(action => action.id === 'accelerate')!

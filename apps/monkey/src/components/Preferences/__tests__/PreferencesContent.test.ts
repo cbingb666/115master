@@ -151,16 +151,16 @@ describe('preferences display and browsing toggles', () => {
     const root = mountDisplayPreferences()
     const sections = [...root.querySelectorAll<HTMLElement>('section[aria-label]')]
     const sectionLabels = sections.map(section => section.getAttribute('aria-label'))
-    expect(sectionLabels.indexOf('入口')).toBe(0)
-    expect(sectionLabels.indexOf('显示与浏览')).toBe(1)
+    expect(sectionLabels.indexOf('启动')).toBe(0)
+    expect(sectionLabels.indexOf('浏览')).toBe(1)
 
-    const entrySection = getSection(root, '入口')
-    const toggle = getCheckboxInSection(entrySection, '打开 115 网盘默认进入 115Master')
+    const entrySection = getSection(root, '启动')
+    const toggle = getCheckboxInSection(entrySection, '打开即进 115Master Space')
     expect(toggle.id).toBe('pref-default-open-master')
     expect(toggle.checked).toBe(false)
 
-    const help = { name: '默认进入 115Master 帮助' }
-    const helpText = '仅对 115 网盘主页生效，不影响活动页、设置页等其他页面。可随时从侧栏左下角返回官方页。'
+    const help = { name: '打开即进 115Master Space 帮助' }
+    const helpText = '只在 115 网盘主页生效。侧栏左下角可随时返回官方页面。'
     expect(entrySection.textContent).not.toContain(helpText)
     expect(queryByRole(document.body, 'dialog', help)).toBeNull()
 
@@ -183,7 +183,7 @@ describe('preferences display and browsing toggles', () => {
 
     const remounted = mountDisplayPreferences()
     expect(
-      getCheckboxInSection(getSection(remounted, '入口'), '打开 115 网盘默认进入 115Master').checked,
+      getCheckboxInSection(getSection(remounted, '启动'), '打开即进 115Master Space').checked,
     ).toBe(true)
   })
 
@@ -192,25 +192,25 @@ describe('preferences display and browsing toggles', () => {
     stubDialogMethods()
     usePreferencesDialog()(['display'])
     const root = mountContent(() => h(PreferencesDialog))
-    const preferences = await findByRole(root, 'dialog', { name: '显示与浏览' })
-    const help = { name: '默认进入 115Master 帮助' }
+    const preferences = await findByRole(root, 'dialog', { name: '浏览' })
+    const help = { name: '打开即进 115Master Space 帮助' }
 
     getByRole(preferences, 'button', help).click()
     const panel = await findByRole(root, 'dialog', help)
-    expect(panel.textContent).toContain('仅对 115 网盘主页生效')
+    expect(panel.textContent).toContain('只在 115 网盘主页生效')
   })
 
   it('renders the scoped switches and help, and no longer keeps player info in display preferences', async () => {
     const root = mountDisplayPreferences()
-    const drive = getSection(root, '文件浏览')
-    const official = getSection(root, '官方文件浏览')
+    const drive = getSection(root, 'Space 列表')
+    const official = getSection(root, '115 原生列表')
     expect(root.querySelector('section[aria-label="播放页"]')).toBeNull()
 
     expect(drive.querySelector('select#drive-list-load-mode')).not.toBeNull()
 
-    const driveAvatar = getCheckboxInSection(drive, '预览演员头像')
-    const officialMovie = getCheckboxInSection(official, '预览影片资料')
-    const officialAvatar = getCheckboxInSection(official, '预览演员头像')
+    const driveAvatar = getCheckboxInSection(drive, '显示演员头像')
+    const officialMovie = getCheckboxInSection(official, '显示影片资料')
+    const officialAvatar = getCheckboxInSection(official, '显示演员头像')
 
     expect(new Set([driveAvatar.id, officialMovie.id, officialAvatar.id]).size).toBe(3)
     expect(driveAvatar.checked).toBe(false)
@@ -218,9 +218,9 @@ describe('preferences display and browsing toggles', () => {
     expect(officialAvatar.checked).toBe(false)
 
     const helpCases = [
-      { section: drive, title: '文件浏览预览演员头像帮助', text: '根据文件夹名称预览演员头像' },
-      { section: official, title: '官方文件浏览预览影片资料帮助', text: '根据文件命名匹配影片信息\n支持：JavDB、JavBus' },
-      { section: official, title: '官方文件浏览预览演员头像帮助', text: '根据文件夹名称预览演员头像' },
+      { section: drive, title: 'Space 列表显示演员头像帮助', text: '按文件夹名显示演员头像' },
+      { section: official, title: '115 原生列表显示影片资料帮助', text: '按文件名匹配影片信息（JavDB、JavBus）' },
+      { section: official, title: '115 原生列表显示演员头像帮助', text: '按文件夹名显示演员头像' },
     ]
 
     for (const item of helpCases) {
@@ -238,12 +238,12 @@ describe('preferences display and browsing toggles', () => {
 
   it('toggles each switch independently and persists across remounts', async () => {
     const root = mountDisplayPreferences()
-    const drive = getSection(root, '文件浏览')
-    const official = getSection(root, '官方文件浏览')
+    const drive = getSection(root, 'Space 列表')
+    const official = getSection(root, '115 原生列表')
 
-    const driveAvatar = getCheckboxInSection(drive, '预览演员头像')
-    const officialMovie = getCheckboxInSection(official, '预览影片资料')
-    const officialAvatar = getCheckboxInSection(official, '预览演员头像')
+    const driveAvatar = getCheckboxInSection(drive, '显示演员头像')
+    const officialMovie = getCheckboxInSection(official, '显示影片资料')
+    const officialAvatar = getCheckboxInSection(official, '显示演员头像')
 
     function setChecked(input: HTMLInputElement, checked: boolean) {
       input.checked = checked
@@ -276,9 +276,9 @@ describe('preferences display and browsing toggles', () => {
     document.body.replaceChildren()
 
     const remounted = mountDisplayPreferences()
-    expect(getCheckboxInSection(getSection(remounted, '文件浏览'), '预览演员头像').checked).toBe(true)
-    expect(getCheckboxInSection(getSection(remounted, '官方文件浏览'), '预览影片资料').checked).toBe(true)
-    expect(getCheckboxInSection(getSection(remounted, '官方文件浏览'), '预览演员头像').checked).toBe(true)
+    expect(getCheckboxInSection(getSection(remounted, 'Space 列表'), '显示演员头像').checked).toBe(true)
+    expect(getCheckboxInSection(getSection(remounted, '115 原生列表'), '显示影片资料').checked).toBe(true)
+    expect(getCheckboxInSection(getSection(remounted, '115 原生列表'), '显示演员头像').checked).toBe(true)
   })
 
   it('在图片浏览分组设置单击放大倍率', async () => {
@@ -313,7 +313,7 @@ describe('preferences navigation rows', () => {
 
     expect(nav.querySelector('.ui-field-group')).not.toBeNull()
     const rows = [...nav.querySelectorAll<HTMLButtonElement>('button.ui-action-row')]
-    expect(rowLabels(nav)).toEqual(['账号', '显示与浏览', '搜索', '缓存空间', '磁力下载', '播放器', '影库', '影片外部源', '发布日志', '关于'])
+    expect(rowLabels(nav)).toEqual(['账号', '浏览', '搜索', '缓存', '磁力下载', '播放器', '影库', '影片来源', '发布日志', '关于'])
     expect(rows.every(row => row.closest('.ui-field-group__body'))).toBe(true)
 
     rows.forEach(row => row.click())
@@ -351,7 +351,7 @@ describe('preferences navigation rows', () => {
 
   it('点击应用版本行在新标签页查看所有发布版本', () => {
     const root = mountPreferences({ section: ['about'] })
-    const link = getByRole(getSection(root, '应用信息'), 'link', { name: /查看所有版本/ })
+    const link = getByRole(getSection(root, '应用'), 'link', { name: /查看所有版本/ })
     const href = `${PKG.homepage}/releases`
 
     expect(link.textContent).toContain(`v${PKG.version}`)
@@ -366,7 +366,7 @@ describe('preferences navigation rows', () => {
   it('关于页优先展示运行时的 GM_info 脚本版本号', () => {
     userscript.version = '2.2.2-pr.481.522'
     const root = mountPreferences({ section: ['about'] })
-    const section = getSection(root, '应用信息')
+    const section = getSection(root, '应用')
     const link = getByRole(section, 'link', {
       name: '115Master v2.2.2-pr.481.522，查看所有版本',
     })
@@ -379,7 +379,7 @@ describe('preferences navigation rows', () => {
   it('正式版关于页不展示预览版通道提示和切回正式版入口', () => {
     userscript.version = '2.3.1'
     const root = mountPreferences({ section: ['about'] })
-    const section = getSection(root, '应用信息')
+    const section = getSection(root, '应用')
 
     expect(queryByRole(section, 'link', { name: /切回正式版/ })).toBeNull()
     expect(section.textContent).not.toContain('当前处于预览版通道')
@@ -388,7 +388,7 @@ describe('preferences navigation rows', () => {
   it('预览版关于页展示通道状态并提供切回正式版直链', () => {
     userscript.version = '2.3.2-canary.42'
     const root = mountPreferences({ section: ['about'] })
-    const section = getSection(root, '应用信息')
+    const section = getSection(root, '应用')
     const stableHref = `${PKG.homepage}/releases/latest/download/115master.user.js`
 
     expect(section.textContent).toContain('v2.3.2-canary.42')
@@ -488,16 +488,16 @@ describe('preferences navigation rows', () => {
     const buttons = [...nav.querySelectorAll<HTMLButtonElement>('button')]
     expect(buttons.map(button => button.textContent?.trim())).toEqual([
       '账号',
-      '显示与浏览',
+      '浏览',
       '搜索',
-      '缓存空间',
+      '缓存',
       '磁力下载',
       '播放器',
       '播放',
       '控制栏',
       '快捷键',
       '影库',
-      '影片外部源',
+      '影片来源',
       '发布日志',
       '关于',
     ])

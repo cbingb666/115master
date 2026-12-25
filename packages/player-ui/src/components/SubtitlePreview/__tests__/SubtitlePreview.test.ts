@@ -298,8 +298,8 @@ it('仅点击台词播放按钮请求播放，操作名称说明是否会启用�
   const playButton = host.querySelector<HTMLButtonElement>('li button')!
   expect(playButton.textContent?.trim()).toBe('')
   expect(playButton.querySelector('svg')).not.toBeNull()
-  expect(playButton.getAttribute('aria-label')).toBe('使用此字幕并从 00:00:01.000 播放')
-  expect(playButton.title).toBe('使用此字幕并从 00:00:01.000 播放')
+  expect(playButton.getAttribute('aria-label')).toBe('从 00:00:01.000 开始，使用此字幕')
+  expect(playButton.title).toBe('从 00:00:01.000 开始，使用此字幕')
   playButton.focus()
   expect(document.activeElement).toBe(playButton)
   playButton.click()

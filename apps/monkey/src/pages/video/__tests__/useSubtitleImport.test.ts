@@ -94,11 +94,11 @@ it.each(['txt', 'mp4'])('拒绝不支持的 %s 文件，不开始下载', async 
   expect(boundary.resolve).not.toHaveBeenCalled()
 })
 
-it('已知文件超过 5 MiB 时在下载前提示', async () => {
+it('已知文件超过 5 MB 时在下载前提示', async () => {
   boundary.pick.mockResolvedValueOnce(file({ s: String(5 * 1024 * 1024 + 1) }))
   const { importer } = setup()
 
-  await expect(importer.pick()).rejects.toThrow('字幕文件不能超过 5 MiB')
+  await expect(importer.pick()).rejects.toThrow('字幕不能超过 5 MB')
   expect(boundary.resolve).not.toHaveBeenCalled()
 })
 
@@ -106,7 +106,7 @@ it('再次检查实际下载字节，避免遗漏不准确的文件大小', asyn
   boundary.request.mockImplementationOnce(async () => new Response(new Uint8Array(5 * 1024 * 1024 + 1)))
   const { importer } = setup()
 
-  await expect(importer.pick()).rejects.toThrow('字幕文件不能超过 5 MiB')
+  await expect(importer.pick()).rejects.toThrow('字幕不能超过 5 MB')
 })
 
 it('下载失败和无效直链显示可理解的错误，之后可以重新选择', async () => {

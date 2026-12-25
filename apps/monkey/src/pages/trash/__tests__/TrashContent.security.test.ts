@@ -49,8 +49,8 @@ describe('回收站页面：安全校验与删除清空', () => {
   })
 
   it.each([
-    { is_set: true, message: '安全密钥需要升级', url: 'https://115.com/?nav=safe&mode=my_set&open=forgot_superpwd' },
-    { is_set: false, message: '尚未设置安全密钥', url: 'https://115.com/?nav=safe&child=user&mode=my_set&type=superpwd' },
+    { is_set: true, message: '请先在 115 升级安全密钥', url: 'https://115.com/?nav=safe&mode=my_set&open=forgot_superpwd' },
+    { is_set: false, message: '请先在 115 设置安全密钥', url: 'https://115.com/?nav=safe&child=user&mode=my_set&type=superpwd' },
   ])('按当前密钥状态引导：$message，完成后重新检查', async ({ is_set, message, url }) => {
     api.getRbList.mockResolvedValue({ ...response(), rb_pass: is_set ? 1 : 0 })
     api.getSecurityKeyStatus.mockResolvedValueOnce({ state: true, data: { is_new: false, is_set } })
@@ -64,7 +64,7 @@ describe('回收站页面：安全校验与删除清空', () => {
     expect(confirmation.querySelector('input[type="password"]')).toBeNull()
     expect(confirmation.querySelector('a')?.getAttribute('href')).toBe(url)
     expect(api.cleanRbFiles).not.toHaveBeenCalled()
-    button('我已完成，重新检查', confirmation).click()
+    button('已完成，刷新状态', confirmation).click()
     await vi.waitFor(() => expect(confirmation.querySelector('input[type="password"]')).not.toBeNull())
     expect(api.cleanRbFiles).not.toHaveBeenCalled()
   })
@@ -77,7 +77,7 @@ describe('回收站页面：安全校验与删除清空', () => {
     button('彻底删除').click()
     const confirmation = await dialog()
     button('确定', confirmation).click()
-    await vi.waitFor(() => expect(confirmation.textContent).toContain('安全密钥需要升级'))
+    await vi.waitFor(() => expect(confirmation.textContent).toContain('请先在 115 升级安全密钥'))
     expect(confirmation.querySelector('a')?.getAttribute('href')).toBe('https://115.com/?nav=safe&mode=my_set&open=forgot_superpwd')
     expect(confirmation.querySelector('input[type="password"]')).toBeNull()
   })
@@ -156,7 +156,7 @@ describe('回收站页面：安全校验与删除清空', () => {
     complete({ state: true, data: { is_new: false, is_set: true } })
     await nextTick()
     expect(document.querySelector('input[aria-label="安全密钥"]')).not.toBeNull()
-    expect(document.body.textContent).not.toContain('安全密钥需要升级')
+    expect(document.body.textContent).not.toContain('请先在 115 升级安全密钥')
     expect(api.cleanRbFiles).not.toHaveBeenCalled()
   })
 
@@ -213,7 +213,7 @@ describe('回收站页面：安全校验与删除清空', () => {
     await globalAction('清空回收站')
     const confirmation = await dialog()
     expect(confirmation.textContent).toContain('全部 257 项')
-    expect(confirmation.textContent).toContain('包括其他页面')
+    expect(confirmation.textContent).toContain('清空回收站的全部')
     expect(confirmation.textContent).toContain('无法恢复')
     await password('012345')
     api.cleanAllRbFiles.mockResolvedValue({ state: true })
@@ -286,7 +286,7 @@ describe('回收站页面：安全校验与删除清空', () => {
     await act(action)
     const confirmation = await dialog()
     button(action === '清空回收站' ? '继续验证' : '确定', confirmation).click()
-    await vi.waitFor(() => expect(confirmation.textContent).toContain('尚未设置安全密钥'))
+    await vi.waitFor(() => expect(confirmation.textContent).toContain('请先在 115 设置安全密钥'))
     expect(confirmation.querySelector('input[type="password"]')).toBeNull()
     expect(confirmation.textContent).not.toContain(action === '清空回收站' ? '确认清空' : '确认彻底删除')
     expect(confirmation.querySelector('a')?.getAttribute('href')).toBe('https://115.com/?nav=safe&child=user&mode=my_set&type=superpwd')

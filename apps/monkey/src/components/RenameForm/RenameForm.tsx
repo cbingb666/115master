@@ -237,7 +237,7 @@ export default defineComponent({
             </div>
             <div id={hintId} class="rename-editor__hint text-base-content/65 text-xs leading-relaxed" aria-hidden={editor.replacing.value || !!editor.ranges.value.length} inert={editor.replacing.value || !!editor.ranges.value.length}>
               <div class="rename-editor__pointer-hint">
-                {`双击选段，拖动选字，${modifier}＋拖动追加选区`}
+                双击选段，拖动选字
               </div>
               <div class="rename-editor__touch-hint">长按选择文字，可删除或替换</div>
             </div>

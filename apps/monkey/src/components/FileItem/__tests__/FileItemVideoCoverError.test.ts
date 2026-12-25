@@ -139,7 +139,7 @@ describe('fileItem video cover error', () => {
     await nextTick()
 
     const options = mocks.confirm.mock.calls[0]![0] as DialogConfirmOptions
-    expect(options).toMatchObject({ title: '视频封面加载失败', confirmText: '重试加载', cancelText: '关闭', confirmOnEnter: false })
+    expect(options).toMatchObject({ title: '封面加载失败', confirmText: '重试加载', cancelText: '关闭', confirmOnEnter: false })
     const content = (options.content as () => ReturnType<typeof h>)()
     const target = document.createElement('div')
     document.body.appendChild(target)

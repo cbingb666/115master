@@ -82,7 +82,7 @@ export default defineComponent({
         items['播放帧率'] = `${Number(framerate.toFixed(2))} 帧/秒`
       if (playbackDetails.value)
         addNumber(items, '播放帧率（估算）', playbackDetails.value.playback.estimatedFramerate, '帧/秒', true)
-      items['播放内核'] = playerCoreType.value
+      items['播放引擎'] = playerCoreType.value
       items['类型'] = current?.type === 'hls' ? 'HLS' : '自动识别'
       return items
     })
@@ -158,8 +158,8 @@ export default defineComponent({
       if (hasFatalError.value && !hasMediaInfo.value) {
         return {
           kind: 'error',
-          title: '视频没能打开',
-          description: '关闭面板后可尝试切换视频源。',
+          title: '视频打不开',
+          description: '关掉面板后试试切换视频源。',
         }
       }
       if (!source.current.value) {
@@ -239,7 +239,7 @@ export default defineComponent({
             {feedback.kind === 'error'
               ? (
                   <details class="w-full max-w-md text-sm">
-                    <summary class="text-base-content/80 hover:text-base-content focus-visible:outline-primary mx-auto w-fit cursor-pointer rounded py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2">错误详情</summary>
+                    <summary class="text-base-content/80 hover:text-base-content focus-visible:outline-primary mx-auto w-fit cursor-pointer rounded py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2">详情</summary>
                     <div class="mt-3 space-y-2 [overflow-wrap:anywhere]">
                       {source.current.value?.name
                         ? (
@@ -274,9 +274,9 @@ export default defineComponent({
                   class="border-error/40 border-l-2 pl-4"
                 >
                   <h3 class="m-0 font-medium">播放遇到问题</h3>
-                  <p class="text-base-content/70 mt-1 mb-2">关闭面板后可尝试切换视频源。</p>
+                  <p class="text-base-content/70 mt-1 mb-2">关掉面板后试试切换视频源。</p>
                   <details>
-                    <summary class="text-base-content/80 hover:text-base-content focus-visible:outline-primary cursor-pointer rounded py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2">错误详情</summary>
+                    <summary class="text-base-content/80 hover:text-base-content focus-visible:outline-primary cursor-pointer rounded py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2">详情</summary>
                     <pre class="mt-2 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap">{errorMessage.value}</pre>
                   </details>
                 </section>

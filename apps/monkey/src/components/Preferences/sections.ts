@@ -25,13 +25,13 @@ interface PreferenceSectionItem {
 
 export const PREFERENCE_SECTIONS: readonly PreferenceSectionItem[] = [
   { id: 'account', label: '账号', target: ['account'] },
-  { id: 'display', label: '显示与浏览', target: ['display'] },
+  { id: 'display', label: '浏览', target: ['display'] },
   { id: 'search', label: '搜索', target: ['search'] },
-  { id: 'cache', label: '缓存空间', target: ['cache'] },
+  { id: 'cache', label: '缓存', target: ['cache'] },
   { id: 'magnet', label: '磁力下载', target: ['magnet'] },
   { id: 'player', label: '播放器', target: ['player'], desktop: ['player', 'play'] },
   { id: 'library', label: '影库', target: ['library'] },
-  { id: 'sources', label: '影片外部源', target: ['sources'] },
+  { id: 'sources', label: '影片来源', target: ['sources'] },
   { id: 'releases', label: '发布日志', target: ['releases'] },
   { id: 'about', label: '关于', target: ['about'] },
 ]

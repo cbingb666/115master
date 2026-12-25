@@ -90,7 +90,7 @@ describe('useMoveAction dragMove', () => {
     await expect(useMoveAction().dragMove('20', [item('1', '电影.mp4')], onConfirm)).resolves.toBe(false)
 
     expect(mocks.confirm).toHaveBeenCalledWith({
-      title: '确认移动',
+      title: '移到目标文件夹',
       content: expect.any(Function),
       confirmText: '移动',
     })
@@ -99,7 +99,7 @@ describe('useMoveAction dragMove', () => {
     const app = createApp({ render: content })
     app.mount(element)
     try {
-      expect(element.textContent).toBe('确定将“电影.mp4”移动到目标文件夹吗？')
+      expect(element.textContent).toBe('将“电影.mp4”移到目标文件夹？')
       expect(element.querySelector('bdi.app-file-name-wrap')?.textContent).toBe('电影.mp4')
     }
     finally {
@@ -116,8 +116,8 @@ describe('useMoveAction dragMove', () => {
     await expect(useMoveAction().dragMove('20', items, onConfirm)).resolves.toBe(true)
 
     expect(mocks.confirm).toHaveBeenCalledWith({
-      title: '确认移动',
-      content: '确定将选中的 2 项移动到目标文件夹吗？',
+      title: '移到目标文件夹',
+      content: '将选中的 2 项移到目标文件夹？',
       confirmText: '移动',
     })
     expect(onConfirm).toHaveBeenCalledTimes(1)
@@ -188,7 +188,7 @@ describe('useMoveAction improve', () => {
     await expect(useMoveAction().improve([item('1', '电影.mp4')], '5', folder))
       .resolves
       .toEqual({ success: true, removed: false })
-    expect(mocks.toastError).toHaveBeenCalledWith('文件已提到上级，但原文件夹删除失败，请刷新确认')
+    expect(mocks.toastError).toHaveBeenCalledWith('已移到上级，但原文件夹没删掉，请刷新确认')
   })
 
   it('没有选中项时不移动或删除原目录', async () => {
@@ -315,7 +315,7 @@ describe('useMoveAction improve', () => {
     await expect(pending).resolves.toEqual({ success: true, removed: false })
     expect(backgroundTasks.visibleTasks.value[0]?.state).toMatchObject({
       status: 'partial',
-      summary: '文件已提到上级，但原文件夹删除失败',
+      summary: '已移到上级，但原文件夹没删掉',
     })
   })
 

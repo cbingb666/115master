@@ -435,9 +435,9 @@ describe('toast service & ToastHost', () => {
     expect(second).toBe(first)
     expect(first.shadowRoot.querySelector('[data-theme="dark"]')).toBeTruthy()
 
-    svc.warning('当前未支持文件夹下载')
+    svc.warning('暂不支持下载文件夹')
     await nextTick()
-    expect(first.shadowRoot.querySelector('[data-ui-toast]')?.textContent).toContain('当前未支持文件夹下载')
+    expect(first.shadowRoot.querySelector('[data-ui-toast]')?.textContent).toContain('暂不支持下载文件夹')
 
     first.unmount()
     expect(document.getElementById('test-shadow-toast-host')).toBeNull()

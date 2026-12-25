@@ -51,7 +51,7 @@ const FileInfo = defineComponent({
       const data = props.state.data
       const bytes = data?.file_size
       if (bytes !== undefined && String(bytes).trim() && Number.isFinite(Number(bytes)) && Number(bytes) >= 0)
-        return Number(bytes) === 0 ? '0 KB（0 字节）' : `${format.fileSize(Number(bytes))}（${bytes} 字节）`
+        return Number(bytes) === 0 ? '0 KB' : format.fileSize(Number(bytes))
       return data?.size || undefined
     })
 
@@ -81,7 +81,7 @@ const FileInfo = defineComponent({
           return baseRows
         return [
           ...baseRows,
-          ...(image.value ? [{ label: '像素尺寸', skeleton: 'w-24' }] : []),
+          ...(image.value ? [{ label: '分辨率', skeleton: 'w-24' }] : []),
           { label: '大小', skeleton: folder.value ? 'w-24' : 'w-36' },
           ...(!folder.value && video
             ? [
@@ -109,7 +109,7 @@ const FileInfo = defineComponent({
         ...baseRows,
         ...(image.value
           ? [{
-              label: '像素尺寸',
+              label: '分辨率',
               value: image.value.loading ? undefined : imageSize.value,
               skeleton: image.value.loading ? 'w-24' : undefined,
             }]
@@ -152,7 +152,7 @@ const FileInfo = defineComponent({
         toast.success(`已复制${label}`)
       }
       catch {
-        toast.error('复制失败，请手动选择文本复制')
+        toast.error('复制失败，请手动复制')
       }
     }
 

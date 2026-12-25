@@ -318,7 +318,7 @@ export default defineComponent({
 
           <FieldGroup title="影片来源" label="影片来源">
             <FieldRow
-              label="影片外部源"
+              label="影片来源"
               htmlFor={false}
               description={`影库和播放页共用；优先读取本地 NFO ${nfoEnabled.value ? '已开启' : '已关闭'}。`}
             >
@@ -410,7 +410,7 @@ export default defineComponent({
                     <div class="border-base-content/10 bg-base-200/60 rounded-xl border px-3 py-2.5 text-xs leading-relaxed">
                       <p class="m-0">
                         <b class="text-base-content">保留</b>
-                        {' 已匹配的影片与海报 · 扫描范围 · 影片外部源设置'}
+                        {' 已匹配的影片与海报 · 扫描范围 · 影片来源设置'}
                       </p>
                       <p class="m-0">
                         <b class="text-base-content">停止</b>

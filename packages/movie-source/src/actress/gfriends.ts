@@ -81,7 +81,7 @@ export class GfriendsActressDB {
     try {
       if (!this.filetreeUrls.length)
         throw new Error('未配置头像索引数据源地址')
-      this.options.notify?.('️正在更新头像数据库...')
+      this.options.notify?.('正在更新头像库…')
       for (const [index, url] of this.filetreeUrls.entries()) {
         try {
           const response = await this.options.transport(url, {
@@ -94,7 +94,7 @@ export class GfriendsActressDB {
             throw new Error(`HTTP ${response.status}`)
           const data: ActressImageInfo = await response.json()
           await this.processAndSaveData(data)
-          this.options.notify?.('头像数据库更新完成')
+          this.options.notify?.('头像库已更新')
           return
         }
         catch (error) {
@@ -105,7 +105,7 @@ export class GfriendsActressDB {
       }
     }
     catch (error) {
-      this.options.notify?.(`更新头像数据库失败 ${error instanceof Error ? error.message : '未知错误'}`)
+      this.options.notify?.('头像库更新失败')
       this.options.logger?.error('更新头像数据库失败:', error)
       throw error
     }
@@ -171,7 +171,7 @@ export class GfriendsActressDB {
     })
 
     if (!newMap.size)
-      throw new Error('头像数据库为空')
+      throw new Error('暂无头像数据')
 
     const timestamp = Date.now()
     await this.options.cache?.set<ActressFaceCacheData>(

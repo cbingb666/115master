@@ -203,9 +203,9 @@ describe('回收站页面：列表加载与分页', () => {
   it('保留布局偏好，更多操作不提供每页数量选择', async () => {
     const root = mount()
     await vi.waitFor(() => expect(root.textContent).toContain('旅行笔记.txt'))
-    button('切换布局，当前卡片').click()
+    button('切换视图，当前卡片').click()
     await nextTick()
-    expect(button('切换布局，当前列表')).toBeDefined()
+    expect(button('切换视图，当前列表')).toBeDefined()
     button('更多操作').click()
     await vi.waitFor(() => expect(document.querySelector('[role="menu"][aria-label="更多操作"]')).not.toBeNull())
     expect(document.querySelector('[role="menu"][aria-label="更多操作"] select[aria-label="每页数量"]')).toBeNull()

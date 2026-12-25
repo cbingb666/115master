@@ -26,7 +26,7 @@ const AccountPreferences = defineComponent({
       const confirmed = await modal.confirm({
         title: '退出登录',
         keepPreviousVisible: true,
-        content: '确定要退出账号吗？',
+        content: '退出后需重新登录。',
         confirmText: '确定',
         cancelText: '取消',
       })
@@ -39,10 +39,10 @@ const AccountPreferences = defineComponent({
       try {
         await drive115.auth.logout()
         emit('loggedOut')
-        await showLogin('已退出登录，请重新登录。')
+        await showLogin('已退出，请重新登录。')
       }
       catch (cause) {
-        error.value = cause instanceof Error ? cause.message : '退出登录失败，请稍后重试'
+        error.value = cause instanceof Error ? cause.message : '退出失败，请重试'
       }
       finally {
         busy.value = false

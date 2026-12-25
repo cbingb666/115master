@@ -20,7 +20,7 @@ const CloudDownload = defineComponent({
     linkError: String,
     placeholder: {
       type: String,
-      default: '支持HTTP、HTTPS、FTP、磁力链和电驴（ED2K）链接，换行可添加多个',
+      default: '支持 HTTP、HTTPS、FTP、磁力链和电驴链接，一行一个',
     },
     textareaClass: String,
     notice: Object as PropType<CloudDownloadNotice>,
@@ -50,12 +50,12 @@ const CloudDownload = defineComponent({
       try {
         const text = await navigator.clipboard.readText()
         if (!text.trim()) {
-          toast.error('剪贴板中没有文本', { compact: true })
+          toast.error('剪贴板里没有内容', { compact: true })
           return
         }
         const links = text.split(/\s+/).filter(isDownloadLink)
         if (links.length === 0) {
-          toast.error('未识别到支持的下载链接', { compact: true })
+          toast.error('没识别到下载链接', { compact: true })
           return
         }
         const existing = new Set(props.inputValue.split('\n').map(value => value.trim()).filter(Boolean))

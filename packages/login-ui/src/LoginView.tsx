@@ -112,7 +112,7 @@ export const LoginView = defineComponent({
     const title = computed(() => {
       switch (step.value) {
         case 'captcha':
-          return '安全验证码'
+          return '安全验证'
         case 'sms':
           return '短信验证'
         case 'two-factor':
@@ -289,11 +289,11 @@ export const LoginView = defineComponent({
             return
           }
           if (outcome.field === 'code' && loginCaptcha.value) {
-            await openCaptcha('login', outcome, outcome.message || '验证码错误，请重新输入')
+            await openCaptcha('login', outcome, outcome.message || '验证码不对，请重试')
             return
           }
           step.value = 'main'
-          error.value = outcome.message || '登录失败，请检查账号和密码'
+          error.value = outcome.message || '账号或密码不对'
       }
     }
 
@@ -315,18 +315,18 @@ export const LoginView = defineComponent({
         goto: props.goto,
         captcha: loginCaptcha.value,
         smsCode: sms || undefined,
-      }), outcome => handle(outcome, origin), '登录请求失败')
+      }), outcome => handle(outcome, origin), '登录失败，请重试')
     }
 
     async function verifySessionCaptcha(captcha: Captcha) {
       if (selected.value.length !== 4) {
-        error.value = '请按顺序选择四个文字'
+        error.value = '请按顺序选 4 个字'
         return
       }
 
       await request(() => props.auth.verifyCaptcha(captcha), async (result) => {
         if (!result.state) {
-          await openCaptcha('session', challenge.value, result.message || '验证码错误，请重新输入')
+          await openCaptcha('session', challenge.value, result.message || '验证码不对，请重试')
           return
         }
         await props.onVerified?.(result)
@@ -668,7 +668,7 @@ export const LoginView = defineComponent({
       const round = captchaNonce.value
       return (
         <div class="flex flex-col gap-4">
-          <p class="text-base-content/65 text-sm">请观察图片提示，并按顺序点击下方对应文字。</p>
+          <p class="text-base-content/65 text-sm">按图片提示，依次点下方文字。</p>
           <div class="border-base-content/10 bg-base-100 flex min-h-20 items-center justify-center rounded-xl border p-3">
             {captchaSign.value && (
               <img
@@ -798,7 +798,7 @@ export const LoginView = defineComponent({
     function BindMobile() {
       return (
         <div class="flex flex-col gap-4">
-          <p class="text-base-content/65 text-sm">需要先绑定手机。绑定完成后，请返回这里继续登录。</p>
+          <p class="text-base-content/65 text-sm">请先绑定手机，完成后回到这里登录。</p>
           {binding.value?.inline && (
             <iframe
               class="border-base-content/10 h-80 w-full rounded-xl border bg-white"
@@ -820,7 +820,7 @@ export const LoginView = defineComponent({
       return (
         <div class="flex flex-col gap-5">
           <div class="bg-warning/10 text-warning rounded-xl p-4 text-sm">
-            {challenge.value?.message || '该账号正在注销流程中，需要先撤销注销申请才能继续登录。'}
+            {challenge.value?.message || '账号正在注销，需先撤销申请。'}
           </div>
           <Alert />
           <div class="grid grid-cols-2 gap-3">
@@ -835,7 +835,7 @@ export const LoginView = defineComponent({
       return (
         <div class="flex flex-col gap-5">
           <div class="bg-error/10 text-error rounded-xl p-4 text-sm">
-            {challenge.value?.message || '账号当前无法登录，请完成安全处理后重试。'}
+            {challenge.value?.message || '账号被限制登录，请先完成安全处理。'}
           </div>
           <div class="grid grid-cols-2 gap-3">
             <Button variant="soft" onClick={back}>返回</Button>

@@ -41,7 +41,7 @@ it('两路失败后没有可用源，再次获取成功后提供原画和 HLS', 
   expect(sources.error.value).toBeUndefined()
   await pending
   expect(sources.list.value).toEqual([])
-  expect(sources.error.value?.message).toContain('未能获取可用的视频地址')
+  expect(sources.error.value?.message).toContain('没拿到可播放的地址')
   invalidateVideoSources('A')
   await sources.fetch('A')
   expect(sources.list.value.map(source => source.type)).toEqual(['auto', 'hls'])

@@ -499,7 +499,7 @@ const OfflineTaskPanel = defineComponent({
                 disabled={props.busy || updating.value}
                 onCurrentPageChange={props.onPage}
               />
-              {paginated.value.pageCount === null && <p class="ui-text-muted text-center text-xs">总页数暂不可用，暂不能跳转下一页。</p>}
+              {paginated.value.pageCount === null && <p class="ui-text-muted text-center text-xs">拿不到总页数，暂不能翻页。</p>}
             </nav>
           </PanelFooter>
         )}

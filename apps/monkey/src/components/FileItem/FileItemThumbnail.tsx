@@ -151,7 +151,7 @@ const FileItemThumbnail = defineComponent({
               }}
               onError={() => {
                 if (cover.img === props.videoCover?.img)
-                  imageError.value = new Error('视频封面图片加载失败')
+                  imageError.value = new Error('封面加载失败')
               }}
             />
           )}
@@ -176,7 +176,7 @@ const FileItemThumbnail = defineComponent({
       return (
         <ErrorStatusFeedback
           error={error}
-          title="视频封面加载失败"
+          title="封面加载失败"
           iconOnly={!inline}
           inlineLabel={inline ? (isNotTranscoded(error) ? '未转码' : '封面加载失败') : undefined}
           layout="compact"

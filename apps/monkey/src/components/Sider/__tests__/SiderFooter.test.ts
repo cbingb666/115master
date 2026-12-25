@@ -52,7 +52,7 @@ describe('siderFooter return to official link', () => {
   it('stays on the official drive even if the site strips the return parameter', () => {
     localStorage.setItem(USER_SETTINGS_STORAGE_KEY, JSON.stringify({ defaultOpenMaster: true }))
     const root = mountFooter()
-    const link = root.querySelector<HTMLAnchorElement>('a[aria-label="返回 115 官方页面"]')!
+    const link = root.querySelector<HTMLAnchorElement>('a[aria-label="返回 115 官方页"]')!
     root.addEventListener('click', event => event.preventDefault())
 
     link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }))
@@ -71,7 +71,7 @@ describe('siderFooter return to official link', () => {
 
   it('defaults to classic official drive URL with one-time official intent', () => {
     const root = mountFooter()
-    const link = root.querySelector<HTMLAnchorElement>('a[aria-label="返回 115 官方页面"]')
+    const link = root.querySelector<HTMLAnchorElement>('a[aria-label="返回 115 官方页"]')
 
     expect(link).not.toBeNull()
     expect(link?.getAttribute('href')).toBe(
@@ -83,7 +83,7 @@ describe('siderFooter return to official link', () => {
   it('uses remembered modern official drive URL when last official entry is modern', () => {
     setLastOfficialEntry('modern')
     const root = mountFooter()
-    const link = root.querySelector<HTMLAnchorElement>('a[aria-label="返回 115 官方页面"]')
+    const link = root.querySelector<HTMLAnchorElement>('a[aria-label="返回 115 官方页"]')
 
     expect(link?.getAttribute('href')).toBe(
       `https://115.com/storage/allfiles?cid=0&mode=wangpan&${OFFICIAL_INTENT_PARAM}=1`,

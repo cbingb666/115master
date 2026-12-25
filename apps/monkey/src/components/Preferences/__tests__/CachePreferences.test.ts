@@ -74,12 +74,12 @@ it('展示两层缓存（数据缓存与图像缓存），并在统计失败时�
   expect(root.textContent).toContain('图像缓存')
   expect(root.textContent).toContain('正在统计')
   await settle()
-  expect(root.textContent).toContain('统计失败')
+  expect(root.textContent).toContain('读取失败')
   expect(root.textContent).toContain('0 KB')
   button(root, '重试数据缓存统计').click()
   await settle()
   expect(mocks.one).toHaveBeenCalledWith('data', expect.any(AbortSignal))
-  expect(root.textContent).not.toContain('统计失败')
+  expect(root.textContent).not.toContain('读取失败')
   button(root, '刷新').click()
   await settle()
   expect(mocks.all).toHaveBeenCalledTimes(2)
@@ -130,7 +130,7 @@ it('全部清除可取消，确认成功后显示结果', async () => {
   button(root, '全部清除').click()
   await settle()
   expect(mocks.clearAll).toHaveBeenCalledOnce()
-  expect(root.querySelector('[role="status"]')?.textContent).toContain('全部缓存已清除')
+  expect(root.querySelector('[role="status"]')?.textContent).toContain('缓存已清空')
 })
 
 it('单层清除失败时仍重新统计并显示错误', async () => {

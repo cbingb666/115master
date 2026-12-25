@@ -421,7 +421,7 @@ export function createMovieBatchSession<
     else if (source.id === 'StashDB') {
       const config = snapshot.stashDB
       if (!config.apiKey || !isSupportedHttpsOrigin(source.origin) || !URL.canParse(config.endpoint) || new URL(config.endpoint).origin !== source.origin)
-        throw new LookupError('unavailable', { reason: '请在「影片外部源」检查配置并重新启用此来源' })
+        throw new LookupError('unavailable', { reason: '请在「影片来源」检查配置并重新启用此来源' })
       if (typeof query !== 'string')
         return undefined
       const client = createMovieSourceClient('StashDB', config, transport, cacheOptions)
@@ -430,7 +430,7 @@ export function createMovieBatchSession<
     else if (source.id === 'ThePornDB') {
       const config = snapshot.thePornDB
       if (!config.apiKey)
-        throw new LookupError('unavailable', { reason: '请在「影片外部源」检查配置并重新启用此来源' })
+        throw new LookupError('unavailable', { reason: '请在「影片来源」检查配置并重新启用此来源' })
       if (typeof query !== 'string')
         return undefined
       const client = createMovieSourceClient('ThePornDB', config, transport, cacheOptions)
@@ -442,7 +442,7 @@ export function createMovieBatchSession<
 
     const data = await lookupPromise.catch(() => {
       ctx.signal.throwIfAborted()
-      throw failure ?? new LookupError('unavailable', { reason: '未能解析返回的资料，请检查「影片外部源」中的配置' })
+      throw failure ?? new LookupError('unavailable', { reason: '未能解析返回的资料，请检查「影片来源」中的配置' })
     })
     return data ? wrapOnlineArtwork(source, data) : undefined
   }

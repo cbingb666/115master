@@ -140,7 +140,7 @@ it('从账号登录错误进入点选验证码，并携带选择结果重试', a
   root.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
   await settle()
 
-  expect(root.querySelector('[data-title]')?.textContent).toBe('安全验证码')
+  expect(root.querySelector('[data-title]')?.textContent).toBe('安全验证')
   expect(root.querySelector('[title^="选择候选文字"]')).toBeNull()
   root.querySelector('img[alt="验证码题目"]')!.dispatchEvent(new Event('load'))
   await nextTick()

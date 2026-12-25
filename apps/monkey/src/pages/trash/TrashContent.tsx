@@ -328,7 +328,7 @@ const TrashContent = defineComponent({
         if (!result.state)
           throw new Error(result.message || '操作失败，请重试。')
         notice.value = kind.value === 'restore'
-          ? `已提交还原 ${targets.value.length} 项，部分文件夹可能需要稍后刷新查看。`
+          ? `已提交还原，文件夹可能稍后显示。`
           : ''
         open.value = false
         password.value = ''
@@ -570,8 +570,8 @@ const TrashContent = defineComponent({
               >
                 <p>
                   {kind.value === 'clear'
-                    ? `将彻底删除回收站中的全部 ${total.value} 项，包括其他页面，删除后无法恢复。`
-                    : destructive.value ? `将彻底删除 ${targets.value.length} 项，删除后无法恢复。` : `将 ${targets.value.length} 项还原到原位置。`}
+                    ? `清空回收站的全部 ${total.value} 项，无法恢复。`
+                    : destructive.value ? `彻底删除 ${targets.value.length} 项，无法恢复。` : `还原 ${targets.value.length} 项到原位置。`}
                 </p>
                 {targets.value.length > 0 && (
                   <ul class="text-base-content/70 max-h-40 list-inside list-disc overflow-y-auto text-sm">
@@ -586,7 +586,7 @@ const TrashContent = defineComponent({
                 {destructive.value && (stage.value === 'setup' || stage.value === 'upgrade') && (
                   <div class="space-y-3">
                     <p role="status" class="text-base-content/70 text-sm">
-                      {stage.value === 'upgrade' ? '安全密钥需要升级，请先在 115 完成升级后继续。' : '尚未设置安全密钥，请先在 115 完成设置后继续。'}
+                      {stage.value === 'upgrade' ? '请先在 115 升级安全密钥。' : '请先在 115 设置安全密钥。'}
                     </p>
                     <a
                       class="link text-primary text-sm"
@@ -596,7 +596,7 @@ const TrashContent = defineComponent({
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      {stage.value === 'upgrade' ? '前往升级安全密钥' : '前往设置安全密钥'}
+                      {stage.value === 'upgrade' ? '去升级' : '去设置'}
                     </a>
                   </div>
                 )}
@@ -639,7 +639,7 @@ const TrashContent = defineComponent({
                 <Button variant="ghost" size="sm" disabled={busy.value} onClick={close}>取消</Button>
                 <Button variant="solid" size="sm" color={destructive.value ? 'error' : 'primary'} type="submit" {...{ form }} disabled={destructive.value && stage.value === 'password' && !valid.value} loading={busy.value || stage.value === 'checking'}>
                   {destructive.value && stage.value !== 'password'
-                    ? { confirm: kind.value === 'delete' ? '确定' : '继续验证', checking: '检查中', setup: '我已完成，重新检查', upgrade: '我已完成，重新检查', error: '重试验证' }[stage.value]
+                    ? { confirm: kind.value === 'delete' ? '确定' : '继续验证', checking: '检查中', setup: '已完成，刷新状态', upgrade: '已完成，刷新状态', error: '重试验证' }[stage.value]
                     : { restore: '确认还原', delete: '确认彻底删除', clear: '确认清空' }[kind.value]}
                 </Button>
               </>

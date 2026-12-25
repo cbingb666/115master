@@ -118,7 +118,7 @@ async function verifyGalleryCover(page, row) {
     }
   })
   try {
-    await page.getByRole('button', { name: /切换布局，当前/ }).click()
+    await page.getByRole('button', { name: /切换视图，当前/ }).click()
     await page.getByRole('menuitem', { name: '长廊', exact: true }).click()
     await row.locator('.gallery-cover').scrollIntoViewIfNeeded()
     await row.locator('[data-gallery-strip] .skeleton').first().waitFor()
@@ -228,7 +228,7 @@ export async function verifyRecent(page, origin, capture) {
   assert.equal(await video.count(), 0)
   await scrollToEdge(page, false)
   await verifyRecentViewport(page)
-  await button('切换布局，当前卡片').click()
+  await button('切换视图，当前卡片').click()
   await page.getByRole('menuitem', { name: '列表', exact: true }).click()
   await page.locator('[data-file-list-total="30"]').waitFor()
   await item(0).locator('[data-video-progress]').waitFor()
@@ -277,7 +277,7 @@ export async function verifyRecent(page, origin, capture) {
   assert(size.x + size.width <= time.x && time.x + time.width <= 320, '窄屏末行的大小与观看时间应对齐')
   await scrollToEdge(page, false)
   await page.setViewportSize(originalSize)
-  await button('切换布局，当前列表').click()
+  await button('切换视图，当前列表').click()
   await page.getByRole('menuitem', { name: '卡片', exact: true }).click()
   await button('下一页').click()
   await page.getByText('接上页', { exact: true }).waitFor()

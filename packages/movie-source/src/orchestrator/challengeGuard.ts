@@ -2,7 +2,7 @@ import type { MovieSourceId } from '../model/types.ts'
 import { ScraperError } from '../model/errors.ts'
 
 export const VERIFICATION_COOLDOWN_MS = 30_000
-export const VERIFICATION_REASON = '站点要求完成验证，长廊匿名请求无法通过。仅跳转验证页不会生效，可在「影片外部源」启用其他来源'
+export const VERIFICATION_REASON = '站点要求完成验证，长廊匿名请求无法通过。仅跳转验证页不会生效，可在「影片来源」启用其他来源'
 const JAVBUS_VERIFY_PATH = /^\/(?:[a-z]{2}\/)?doc\/driver-verify\/?$/i
 
 export interface OriginVerificationState {

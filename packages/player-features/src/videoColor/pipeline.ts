@@ -30,12 +30,12 @@ export const CONTEXT_LOSS_WINDOW_MS = 10_000
 export const MAX_CONTEXT_LOSSES_IN_WINDOW = 2
 export const PRESENTATION_HANDOFF_TIMEOUT_MS = 750
 
-const CROSS_ORIGIN_MESSAGE = '当前视频源跨域受限，无法应用色彩处理，已恢复原画'
-const NO_WEBGL2_MESSAGE = '当前浏览器不支持 WebGL2，无法应用色彩处理，已恢复原画'
+const CROSS_ORIGIN_MESSAGE = '此片源不支持画面调节，已恢复原画'
+const NO_WEBGL2_MESSAGE = '浏览器不支持画面调节，已恢复原画'
 const CONTEXT_LOST_MESSAGE = 'WebGL2 上下文反复丢失，已恢复原画'
 const CONTEXT_RESTORE_FAILED_MESSAGE = 'WebGL2 上下文恢复失败，已恢复原画'
 const TEXTURE_TOO_LARGE_MESSAGE = '当前视频分辨率超出 WebGL2 纹理限制，已恢复原画'
-const RENDER_ERROR_MESSAGE = '视频色彩渲染异常，已恢复原画'
+const RENDER_ERROR_MESSAGE = '画面调节出错，已恢复原画'
 const INIT_ERROR_MESSAGE = '无法初始化色彩渲染器，已恢复原画'
 
 const LAYER_CANVAS_CLASS = 'pointer-events-none absolute inset-0 h-full w-full bg-black object-contain'

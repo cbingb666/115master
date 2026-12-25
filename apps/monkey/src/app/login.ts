@@ -19,7 +19,7 @@ export function isLoginNavigation() {
 }
 
 /** 并发会话失效收敛到同一个登录路由，并保留登录后的回跳位置。 */
-export async function showLogin(message = '登录状态已失效，请重新登录后继续使用。') {
+export async function showLogin(message = '登录已过期，请重新登录。') {
   const current = router.currentRoute.value
 
   if (current.name === 'login' || navigating)

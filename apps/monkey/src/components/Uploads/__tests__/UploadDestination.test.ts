@@ -96,12 +96,12 @@ it.each(['needs-file', 'needs-permission'] as const)('offers only the appropriat
   expect(host.textContent).not.toMatch(/选择原文件|重新拖入|等待选择|重新上传/)
   const buttons = Array.from(host.querySelectorAll('button'))
   if (status === 'needs-permission') {
-    expect(host.textContent).toContain('等待授权')
+    expect(host.textContent).toContain('等待访问授权')
     buttons.find(button => button.textContent?.trim() === '继续')!.click()
     expect(authorize).toHaveBeenCalledWith('trip', 'photo')
     return
   }
-  expect(host.textContent).toContain('本地来源不可用')
+  expect(host.textContent).toContain('本地文件不可用')
   expect(buttons.some(button => button.textContent?.trim() === '继续')).toBe(false)
   host.querySelector<HTMLButtonElement>('[aria-label="更多操作：照片.jpg"]')!.click()
   await vi.waitFor(() => expect(document.querySelector('[role="menuitem"]')?.textContent?.trim()).toBe('取消'))

@@ -21,8 +21,8 @@ const labels: Record<TaskStatus, string> = {
   'uploading': '上传中',
   'registering': '正在保存到网盘',
   'paused': '已暂停',
-  'needs-file': '本地来源不可用',
-  'needs-permission': '等待授权',
+  'needs-file': '本地文件不可用',
+  'needs-permission': '等待访问授权',
   'failed': '已失败',
   'completed': '已完成',
   'cancelled': '已取消',
@@ -429,7 +429,7 @@ const UploadPanel = defineComponent({
         return null
       return (
         <div id={`${id}-decision`} tabindex={-1} role="group" aria-label="上传结果确认" class="bg-base-200 mt-2.5 rounded-lg p-3 text-sm">
-          <p>网盘中可能已有文件。重新上传可能产生重复文件；不再核对不会删除网盘文件。</p>
+          <p>重新上传可能产生重复文件。不再核对不会删除网盘文件。</p>
           <div class="mt-2 flex gap-2">
             <Button class="sm:rounded-lg" variant="solid" color={decision.value.mode === 'restart' ? 'primary' : 'error'} size="sm" disabled={props.busy} onClick={() => decided(taskId)}>{decision.value.mode === 'restart' ? '确认重新上传' : '确认不再核对'}</Button>
             <Button class="sm:rounded-lg" variant="soft" size="sm" onClick={() => decision.value = null}>返回</Button>
@@ -676,7 +676,7 @@ const UploadPanel = defineComponent({
                             )}
                             {!group.single && group.items.some(item => item.status === 'needs-file') && (
                               <p class="text-warning mt-2 text-sm">
-                                {`本批有 ${group.items.filter(item => item.status === 'needs-file').length} 项本地来源不可用，无法继续。可展开查看原因或取消任务。`}
+                                {`本批有 ${group.items.filter(item => item.status === 'needs-file').length} 项本地文件读不到了。可展开查看或取消任务。`}
                               </p>
                             )}
                             {task && (

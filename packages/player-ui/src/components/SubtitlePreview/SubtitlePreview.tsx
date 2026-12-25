@@ -317,7 +317,7 @@ const SubtitlePreview = defineComponent({
     }
 
     function seekLabel(time: string) {
-      return seekEnablesSubtitle.value ? `使用此字幕并从 ${time} 播放` : `从 ${time} 播放`
+      return seekEnablesSubtitle.value ? `从 ${time} 开始，使用此字幕` : `从 ${time} 播放`
     }
 
     async function openSearch() {
@@ -658,7 +658,7 @@ const SubtitlePreview = defineComponent({
               ? <StatusFeedback status="error" layout="panel" message={error.value} class="h-full min-h-24 [overflow-wrap:anywhere]" retryLabel="重试" onRetry={reload} />
               : !text.value.trim()
                   ? h(Empty, {
-                      title: '字幕没有内容',
+                      title: '字幕是空的',
                       class: 'h-full min-h-24',
                       ...({ role: 'status' } as Record<string, string>),
                     }, { icon: () => h(Icon, { 'name': I.SUBTITLES, 'size': 'custom', 'aria-hidden': 'true' }) })

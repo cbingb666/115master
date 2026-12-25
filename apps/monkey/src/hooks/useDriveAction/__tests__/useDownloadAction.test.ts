@@ -66,7 +66,7 @@ describe('下载资源 URL', () => {
   ])('把 HTTP(S) 或严格同源 Blob 交给浏览器：%s', async (url) => {
     startDownload(url)
 
-    await vi.waitFor(() => expect(view.textContent).toContain('已交给浏览器'))
+    await vi.waitFor(() => expect(view.textContent).toContain('已开始下载'))
 
     expect(mocks.openInTab).toHaveBeenCalledExactlyOnceWith(url, { active: false, insert: true })
   })

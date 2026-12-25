@@ -223,7 +223,7 @@ it('无效 Endpoint 保留已保存配置并显示字段错误', async () => {
   await edit(root, 'Endpoint', '/graphql')
   await save(root)
   expect(field(root, 'Endpoint').getAttribute('aria-invalid')).toBe('true')
-  expect(root.textContent).toContain('完整 HTTP 或 HTTPS 地址')
+  expect(root.textContent).toContain('地址里不能带用户名和密码。')
   expect(readConfig()).toEqual(config)
 })
 
@@ -240,7 +240,7 @@ it('其他标签页变更配置后，在旧表单保存会显示最新配置并�
   await save(root)
 
   expect(readConfig()).toEqual(updated)
-  expect(getByRole(root, 'alert').textContent).toContain('配置已变更')
+  expect(getByRole(root, 'alert').textContent).toContain('配置已在别处更新')
   expect(field(root, 'API Key').value).toBe(updated.apiKey)
   expect(field(root, 'API Key').type).toBe('password')
 })
@@ -254,7 +254,7 @@ it('存储异常时显示失败提示并允许重试', async () => {
     throw new Error(savedKey)
   })
   await save(root)
-  expect(getByRole(root, 'alert').textContent).toContain('无法保存')
+  expect(getByRole(root, 'alert').textContent).toContain('保存失败，请重试')
   expect(root.innerHTML).not.toContain(savedKey)
   expect(readConfig()).toBeUndefined()
   expect(userSettings.value.stashDB).toEqual(previous)

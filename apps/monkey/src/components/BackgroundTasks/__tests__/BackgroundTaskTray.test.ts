@@ -105,7 +105,7 @@ describe('backgroundTaskTray', () => {
     })
     store.create({
       kind: 'improve',
-      title: '提到上级 2 项',
+      title: '移到上级 2 项',
       initialProgress: { type: 'steps', current: 1, steps: ['移动文件到上级目录', '删除原文件夹'] },
     })
     store.create({

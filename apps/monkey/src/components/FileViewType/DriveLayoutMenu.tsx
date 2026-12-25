@@ -23,13 +23,13 @@ export default defineComponent({
     watch(layoutAnchor, anchor => props.onOpenChange?.(!!anchor))
     return () => (
       <>
-        <Tooltip content="切换布局">
-          <Button variant="ghost" shape="circle" aria-label={`切换布局，当前${currentView.value.label}`} aria-haspopup="menu" aria-expanded={!!layoutAnchor.value} onClick={event => layoutAnchor.value = event.currentTarget as HTMLElement}>
+        <Tooltip content="切换视图">
+          <Button variant="ghost" shape="circle" aria-label={`切换视图，当前${currentView.value.label}`} aria-haspopup="menu" aria-expanded={!!layoutAnchor.value} onClick={event => layoutAnchor.value = event.currentTarget as HTMLElement}>
             <Icon class="text-xl" name={currentView.value.icon} />
           </Button>
         </Tooltip>
         <ActionMenu
-          aria-label="切换布局"
+          aria-label="切换视图"
           anchor={layoutAnchor.value}
           placement="bottom-end"
           open={!!layoutAnchor.value}

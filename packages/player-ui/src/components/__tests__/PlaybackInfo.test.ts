@@ -220,7 +220,7 @@ it('xgplayer-mp4 完整 playbackDetails 在内核信息中按媒体、播放、�
   expect(overviewMap['视频编码']).toBe('avc1.640028')
   expect(overviewMap['音频编码']).toBe('mp4a.40.2')
   expect(overviewMap['播放帧率（估算）']).toBe('23.98 帧/秒')
-  expect(overviewMap['播放内核']).toBe(PlayerCoreType.Mp4)
+  expect(overviewMap['播放引擎']).toBe(PlayerCoreType.Mp4)
   expect(overviewMap['类型']).toBe('自动识别')
 
   const streamsSection = document.querySelector('section[aria-label="媒体流"]')

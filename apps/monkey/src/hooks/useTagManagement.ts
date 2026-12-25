@@ -58,7 +58,7 @@ export function useTagManagement() {
     const confirmed = await modal.confirm({
       title: '删除标签',
       keepPreviousVisible: true,
-      content: `确定删除「${tag.name}」吗？该标签会从所有关联文件移除，且不可恢复。`,
+      content: `删除「${tag.name}」？会从所有文件移除，无法恢复。`,
       confirmText: '删除',
       confirmColor: 'error',
       cancelText: '取消',

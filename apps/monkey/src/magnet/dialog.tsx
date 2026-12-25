@@ -291,7 +291,7 @@ export function openMagnetDialog(raw: string, options: OpenDialogOptions = {}): 
             disabled={busy.value}
             notice={notice.value}
             linkError={linkError.value}
-            placeholder="每行一个链接，支持磁力、电驴（ED2K）、HTTP、HTTPS 和 FTP"
+            placeholder="支持 HTTP、HTTPS、FTP、磁力链和电驴链接，一行一个"
             textareaClass="font-mono break-all text-xs leading-relaxed"
             inputValue={input.value}
             onInput={(value) => {

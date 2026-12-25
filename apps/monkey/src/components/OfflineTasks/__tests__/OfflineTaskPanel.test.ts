@@ -314,7 +314,7 @@ it('shows the current page and allows returning when the total page count is unk
   })
   const nav = paginator()
   expect(nav.getByText('2')).toBeTruthy()
-  expect(nav.getByText('总页数暂不可用，暂不能跳转下一页。')).toBeTruthy()
+  expect(nav.getByText('拿不到总页数，暂不能翻页。')).toBeTruthy()
   expect(nav.queryByRole('textbox')).toBeNull()
   const next = nav.getByRole('button', { name: '下一页' })
   expect(next.hasAttribute('disabled')).toBe(true)

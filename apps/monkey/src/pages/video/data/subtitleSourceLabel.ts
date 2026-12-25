@@ -1,6 +1,6 @@
 const sourceLabels: Record<string, string> = {
-  'Built-in': '115 提供',
-  'Upload': '网盘字幕',
+  'Built-in': '网盘',
+  'Upload': '网盘',
   'Thunder': '迅雷',
 }
 

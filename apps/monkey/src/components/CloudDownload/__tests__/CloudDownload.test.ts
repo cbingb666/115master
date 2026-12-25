@@ -186,8 +186,8 @@ it.each(['拒绝授权', '不支持剪贴板'])('读取失败时保留原内容�
 })
 
 it.each([
-  { text: ' \n ', message: '剪贴板中没有文本' },
-  { text: '这是一段普通文字 javascript:alert(1)', message: '未识别到支持的下载链接' },
+  { text: ' \n ', message: '剪贴板里没有内容' },
+  { text: '这是一段普通文字 javascript:alert(1)', message: '没识别到下载链接' },
 ])('没有可添加链接时保留原输入：$message', async ({ text, message }) => {
   read.mockResolvedValue(text)
   const dialog = await mount('https://example.com/original')

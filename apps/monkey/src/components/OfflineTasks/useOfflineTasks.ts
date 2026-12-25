@@ -143,18 +143,18 @@ function parsePage(value: unknown, requestedPage: number, category: OfflineCateg
   const raw = success(value, '未能加载离线任务，请重试')
   const page = integer(raw.page)
   if (page === null || page < 1 || page !== requestedPage || !Array.isArray(raw.tasks))
-    throw new Error('离线任务分页信息无法确认，请刷新后重试')
+    throw new Error('列表数据异常，请刷新重试')
   const pages = raw.page_count === undefined || raw.page_count === null ? null : integer(raw.page_count)
   if ((raw.page_count !== undefined && raw.page_count !== null && pages === null) || (pages !== null && pages < 0))
-    throw new Error('离线任务分页信息无法确认，请刷新后重试')
+    throw new Error('列表数据异常，请刷新重试')
   const tasks = raw.tasks.map(parseTask)
   if (new Set(tasks.map(task => task.hash)).size !== tasks.length)
     throw new Error('离线任务标识重复，请刷新后重试')
   if (pages === 0 && tasks.length)
-    throw new Error('离线任务分页信息无法确认，请刷新后重试')
+    throw new Error('列表数据异常，请刷新重试')
   const count = integer(raw.count)
   if (!tasks.length && count !== null && count > 0 && (pages === null || page <= Math.max(1, pages)))
-    throw new Error(`第 ${page} 页未返回任务，与接口分页信息不一致。请刷新后重试。`)
+    throw new Error(`数据对不上，请刷新重试。`)
   return {
     category,
     page,
@@ -257,7 +257,7 @@ export function useOfflineTasks({ account, enabled, offline }: {
         return false
       if (result.pageCount !== null && result.page > result.pageCount) {
         if (result.tasks.length)
-          throw new Error('离线任务分页信息无法确认，请刷新后重试')
+          throw new Error('列表数据异常，请刷新重试')
         const lastPage = Math.max(1, result.pageCount)
         targetPage = lastPage
         result = parsePage(await offline.getOfflineTaskLists(query(lastPage)), lastPage, selection)
@@ -286,7 +286,7 @@ export function useOfflineTasks({ account, enabled, offline }: {
           requestedPage: targetPage,
           previous,
           message: afterMutation
-            ? '任务操作已提交，但列表刷新失败，请重新加载。'
+            ? '操作已提交，请重新加载列表。'
             : message(failure, '未能加载离线任务，请重试'),
           stale: dirty,
         }

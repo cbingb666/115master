@@ -360,9 +360,9 @@ export default defineComponent({
 
     function back(hovering = false) {
       return (
-        <Tooltip content="返回上级目录">
+        <Tooltip content="返回上一级">
           <Button
-            aria-label="返回上级目录"
+            aria-label="返回上一级"
             variant={props.variant}
             shape="circle"
             class="data-[drop-zone=true]:bg-primary/10 data-[drop-zone=true]:ring-primary shrink-0 data-[drop-zone=true]:ring-2 data-[drop-zone=true]:ring-inset"

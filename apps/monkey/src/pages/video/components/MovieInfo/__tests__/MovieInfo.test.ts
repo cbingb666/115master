@@ -261,7 +261,7 @@ it('影片信息加载失败时通过应用 Dialog 显示错误详情', async ()
   expect(mocks.confirm).toHaveBeenCalledOnce()
   const options = mocks.confirm.mock.calls[0]![0] as DialogConfirmOptions
   expect(options).toEqual(expect.objectContaining({
-    title: '影片信息错误',
+    title: '影片信息加载失败',
     cancelText: '关闭',
     confirmOnEnter: false,
   }))
@@ -345,7 +345,7 @@ it('在预览图下方自动加载评论，滚动翻页失败后重试同一页�
   expect(comments?.querySelectorAll('li')).toHaveLength(39)
   expect(mocks.getComments).toHaveBeenCalledTimes(3)
   showFollowingPage(true)
-  await vi.waitFor(() => expect(comments?.querySelector('[role="status"]')?.textContent).toBe('评论已加载完毕'))
+  await vi.waitFor(() => expect(comments?.querySelector('[role="status"]')?.textContent).toBe('没有更多评论'))
   expect(comments?.querySelectorAll('li')).toHaveLength(40)
   expect(comments?.textContent).toContain(lastPage[0]?.content)
   expect(comments?.querySelector('strong')).toBeNull()
@@ -543,7 +543,7 @@ it('默认显示 NFO，更新详情时保留用户选择的在线来源', async 
   expect(root.textContent).toContain('雨停了。')
   tabs()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
   await nextTick()
-  expect(root.textContent).toContain('影片信息错误')
+  expect(root.textContent).toContain('在线来源不可用')
   nfo.value = getDriveNfoDetails({ title: '河岸', plot: '雨停了。', year: '2025' }, [])
   await nextTick()
   expect(tabs()[1]?.getAttribute('aria-selected')).toBe('true')
@@ -859,13 +859,13 @@ it.each(['开发环境', '已保存'])('使用%s密钥时两个来源复用同�
   expect(mocks.stash).not.toHaveBeenCalled()
   expect(mocks.thePornDB).not.toHaveBeenCalled()
   finishHash(hash)
-  await vi.waitFor(() => expect(root.textContent).toContain('影片信息错误'))
+  await vi.waitFor(() => expect(root.textContent).toContain('查询失败'))
   expect(mocks.client).toHaveBeenCalledWith(source === '已保存' ? config : { ...DEFAULT_STASHDB_CONFIG, apiKey: 'example-dev-stash' })
   expect(mocks.thePornDBClient).toHaveBeenCalledWith(source === '已保存' ? thePornDBConfig : { apiKey: 'example-dev-tpdb' })
   expect(mocks.stash).toHaveBeenCalledExactlyOnceWith(hash, expect.any(AbortSignal))
   expect(mocks.thePornDB).toHaveBeenCalledExactlyOnceWith(hash, expect.any(AbortSignal))
 
-  const detail = [...root.querySelectorAll('button')].find(button => button.textContent === '查看影片信息错误')
+  const detail = [...root.querySelectorAll('button')].find(button => button.textContent === '查看详情')
   expect(detail).toBeDefined()
   detail?.click()
   expect(mocks.confirm).toHaveBeenCalledOnce()

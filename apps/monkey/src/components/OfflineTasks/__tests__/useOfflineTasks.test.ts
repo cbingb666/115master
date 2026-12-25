@@ -194,7 +194,7 @@ it('keeps the accepted page when a reported nonempty last page returns no tasks'
   await center.goToPage(3)
   expect(center.read.value).toMatchObject({ kind: 'error', requestedPage: 3, previous: accepted })
   if (center.read.value.kind === 'error')
-    expect(center.read.value.message).toContain('分页')
+    expect(center.read.value.message).toContain('数据对不上')
   expect(previous(center)).toBe(accepted)
 })
 
@@ -516,7 +516,7 @@ it('marks the page stale when retry succeeds but the reload fails', async () => 
   const snapshot = await failedTask(center)
   center.offline.getOfflineTaskLists.mockRejectedValueOnce(new Error('示例刷新失败'))
   expect(await center.retry(snapshot, 'failed-task')).toBe(true)
-  expect(center.read.value).toMatchObject({ kind: 'error', stale: true, previous: snapshot, message: '任务操作已提交，但列表刷新失败，请重新加载。' })
+  expect(center.read.value).toMatchObject({ kind: 'error', stale: true, previous: snapshot, message: '操作已提交，请重新加载列表。' })
   expect(await center.retry(snapshot, 'failed-task')).toBe(false)
 })
 

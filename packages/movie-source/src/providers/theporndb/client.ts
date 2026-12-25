@@ -8,7 +8,7 @@ import { parseThePornDBMovie, parseThePornDBMovieByCode, THE_PORN_DB_CATEGORIES,
 
 const REQUEST_TIMEOUT = 10000
 const REQUEST_ERRORS = {
-  unauthorized: 'ThePornDB 身份验证失败，请检查「影片外部源」中的 API Key',
+  unauthorized: 'ThePornDB 身份验证失败，请检查「影片来源」中的 API Key',
   invalid: 'ThePornDB 响应格式无效',
   unreachable: '无法连接到 ThePornDB',
 }
@@ -103,7 +103,7 @@ export function createThePornDBClient(
     if (!/^[\da-f]{16}$/.test(hash))
       throw new Error('ThePornDB 查询需要有效的 OSHASH')
     if (!apiKey.trim())
-      throw new Error('请先在「影片外部源」中配置 ThePornDB')
+      throw new Error('请先在「影片来源」中配置 ThePornDB')
 
     for (const category of THE_PORN_DB_CATEGORIES) {
       const result = await request(`/${category}/hash/${hash}?type=OSHASH`, signal)
@@ -126,7 +126,7 @@ export function createThePornDBClient(
     signal.throwIfAborted()
     const search = requireMovieCode(code)
     if (!apiKey.trim())
-      throw new Error('请先在「影片外部源」中配置 ThePornDB')
+      throw new Error('请先在「影片来源」中配置 ThePornDB')
 
     const result = await request(`/jav?q=${encodeURIComponent(search)}&per_page=15`, signal)
     signal.throwIfAborted()

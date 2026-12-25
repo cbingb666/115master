@@ -21,7 +21,7 @@ export function checkUserAgent() {
       window.addEventListener('DOMContentLoaded', showNotice, { once: true })
 
     throw new Error(
-      '115Master脚本启动失败: 现在不需要修改【User-Agent】请删除插件~',
+      '启动失败：请删除 User-Agent 插件',
     )
   }
 }

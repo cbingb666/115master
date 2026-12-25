@@ -205,14 +205,14 @@ export function describeBatchStatus(allItems: readonly UploadTask[], summary = s
   }
   if (allItems.some(task => task.status === 'needs-permission')) {
     return {
-      label: '等待授权',
+      label: '等待访问授权',
       tone: 'warning',
       detail: `${progressBase}${issues ? `，待处理 ${issues} 项` : ''}`,
     }
   }
   if (allItems.some(task => task.status === 'needs-file')) {
     return {
-      label: '本地来源不可用',
+      label: '本地文件不可用',
       tone: 'warning',
       detail: `${progressBase}${issues ? `，待处理 ${issues} 项` : ''}`,
     }

@@ -55,14 +55,14 @@ export function resolvePipCapability({
   videoPipEnabled: boolean
 }): PipCapability {
   if (!hasCore || !renderElement)
-    return { kind: 'unsupported', reason: '当前暂无可播放画面' }
+    return { kind: 'unsupported', reason: '暂无可播放画面' }
   if (documentPip && typeof documentPip.requestWindow === 'function' && mediaHost)
     return { kind: 'document', api: documentPip }
   if (videoPipEnabled && renderElement instanceof HTMLVideoElement)
     return { kind: 'video' }
   return {
     kind: 'unsupported',
-    reason: renderElement instanceof HTMLCanvasElement ? '当前浏览器不支持该播放方式画中画' : '当前浏览器不支持画中画',
+    reason: renderElement instanceof HTMLCanvasElement ? '当前浏览器不支持这种画中画' : '当前浏览器不支持画中画',
   }
 }
 

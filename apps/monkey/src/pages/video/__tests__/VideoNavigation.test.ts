@@ -728,7 +728,7 @@ it('播放列表未就绪时仍可从顶部菜单下载当前视频原文件', a
     { active: false, insert: true },
   ))
   expect(document.querySelector('dialog[open]')?.textContent).toContain('A.mp4')
-  expect(document.querySelector('dialog[open]')?.textContent).toContain('已交给浏览器')
+  expect(document.querySelector('dialog[open]')?.textContent).toContain('已开始下载')
   expect(root.querySelector('video')?.src).toBe('https://video.example/A.mp4')
 })
 
@@ -985,7 +985,7 @@ it.each(['empty', 'rejected'] as const)('未转码视频（HLS %s）显示预览
   warningButton.click()
   await vi.waitFor(() => {
     expect(root.textContent).toContain('预览图')
-    expect(root.textContent).toContain('视频未转码，不支持悬停与拖拽预览图')
+    expect(root.textContent).toContain('未转码，暂无预览图')
   })
   warningButton.click()
   await vi.waitFor(() => expect(warningButton.getAttribute('aria-expanded')).toBe('false'))
