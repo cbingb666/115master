@@ -14,7 +14,6 @@ import { useBrowsingPreferences } from '@/hooks/useBrowsingPreferences'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 import {
-  clearLibraryFilters,
   closeLibraryOnboardingPreview,
   libraryUi,
   openLibraryOnboardingPreview,
@@ -165,7 +164,6 @@ export default defineComponent({
         closeLibraryOnboardingPreview()
         mediaLibrary.closePanel()
         libraryUi.immersive = false
-        clearLibraryFilters()
         confirm.value = null
         closePreferencesDialog()
         toast.success('影库数据已清空，网盘文件未受影响')
