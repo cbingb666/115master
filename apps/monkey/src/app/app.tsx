@@ -29,7 +29,7 @@ const App = defineComponent({
       if (!login)
         onCleanup(startPendingHistoryBootSync())
     }, { immediate: true, flush: 'sync' })
-    const showTasks = computed(() => route.name !== 'login' && route.name !== 'mcp')
+    const showTasks = computed(() => route.name !== 'login' && route.name !== 'mcp' && route.name !== 'not-found')
     const scriptName = GM_info?.script?.name
 
     onErrorCaptured((cause, _instance, info) => {
