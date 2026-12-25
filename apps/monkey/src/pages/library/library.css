@@ -1,6 +1,6 @@
 @reference '../../styles/main.css';
 
-.app-library-immersive {
+[data-theme='dark'] .app-library-immersive {
   --color-base-100: #0b0d14;
   --color-base-200: #10131c;
   --color-base-300: #1b2030;
@@ -161,7 +161,6 @@ html[data-app-immersive] [data-app-task-entry] {
   color: var(--color-base-content);
 }
 
-.app-library-immersive .lib-page,
 [data-theme='dark'] .lib-page {
   --lib-primary-soft: #cfe0ff;
   --lib-hairline: color-mix(in oklab, var(--color-base-content) 10%, transparent);
@@ -272,51 +271,11 @@ html[data-app-immersive] [data-app-task-entry] {
   --lib-onb-fan-shadow: 0 22px 46px rgb(14 18 34 / 28%);
 }
 
-.app-library-immersive .lib-page {
+[data-theme='dark'] .app-library-immersive .lib-page {
   background:
     radial-gradient(1100px 500px at 24% -10%, rgba(62, 100, 214, 0.34), transparent 62%),
     radial-gradient(900px 420px at 88% -6%, rgba(214, 122, 70, 0.15), transparent 60%), #0b0d14;
   color: #fff;
-}
-
-.app-library-immersive .lib-flt-btn,
-.app-library-immersive .lib-sec-more,
-.app-library-immersive .lib-rail-nav button,
-.app-library-immersive .lib-empty-state .empty-chip,
-.app-library-immersive .lib-dt-files-link,
-.app-library-immersive .ver-row {
-  transition: none;
-}
-
-@variant motion-safe {
-  .app-library-immersive .lib-btn {
-    transition:
-      filter 140ms ease,
-      transform 140ms ease;
-  }
-
-  .app-library-immersive .lib-hero-pick,
-  .app-library-immersive .lib-card-play {
-    transition:
-      opacity 160ms ease,
-      transform 160ms ease;
-  }
-
-  .app-library-immersive .lib-pcard__art {
-    transition: transform 200ms ease;
-  }
-
-  .app-library-immersive .lib-cwcard {
-    transition: transform 170ms ease;
-  }
-
-  .app-library-immersive .lib-folder-card {
-    transition: transform 140ms ease;
-  }
-
-  .app-library-immersive .ver-play {
-    transition: transform 120ms ease;
-  }
 }
 
 .lib-toolbar {
@@ -560,6 +519,14 @@ html[data-app-immersive] [data-app-task-entry] {
   position: absolute;
   inset: 0 0 auto;
   border-bottom-color: transparent;
+}
+
+[data-theme='light'] .app-library-immersive .lib-toolbar {
+  border-bottom-color: var(--lib-hairline);
+  background: color-mix(in oklab, var(--color-base-100) 86%, transparent);
+}
+
+[data-theme='dark'] .app-library-immersive .lib-toolbar {
   background: linear-gradient(180deg, rgb(5 7 13 / 82%), rgb(5 7 13 / 42%) 54%, rgb(5 7 13 / 0%));
   color: #fff;
   backdrop-filter: none;
@@ -570,72 +537,69 @@ html[data-app-immersive] [data-app-task-entry] {
   padding: 0 32px;
 }
 
-.app-library-immersive .lib-toolbar [data-app-location-capsule] {
+[data-theme='dark'] .app-library-immersive .lib-toolbar [data-app-location-capsule] {
   border-color: rgb(255 255 255 / 18%);
   background: rgb(14 18 28 / 58%);
   box-shadow: none;
   backdrop-filter: blur(14px) saturate(1.2);
 }
 
-.app-library-immersive .lib-toolbar [data-app-location-capsule]:hover {
+[data-theme='dark'] .app-library-immersive .lib-toolbar [data-app-location-capsule]:hover {
   background: rgb(20 25 38 / 70%);
 }
 
-.app-library-immersive .lib-toolbar [data-app-location-capsule] h1 {
+[data-theme='dark'] .app-library-immersive .lib-toolbar [data-app-location-capsule] h1 {
   color: #fff;
 }
 
-.app-library-immersive .lib-pill {
+[data-theme='dark'] .app-library-immersive .lib-pill {
   border-color: rgb(255 255 255 / 18%);
   background: rgb(14 18 28 / 58%);
   color: #fff;
   box-shadow: none;
-  transition: none;
 }
 
-.app-library-immersive .lib-pill__back {
+[data-theme='dark'] .app-library-immersive .lib-pill__back {
   color: #fff;
 }
 
-.app-library-immersive .lib-pill__icon,
-.app-library-immersive .lib-pill__chev {
+[data-theme='dark'] .app-library-immersive .lib-pill__icon,
+[data-theme='dark'] .app-library-immersive .lib-pill__chev {
   color: rgb(255 255 255 / 78%);
 }
 
-.app-library-immersive .lib-search {
+[data-theme='dark'] .app-library-immersive .lib-search {
   border-color: rgb(255 255 255 / 14%);
   background: rgb(255 255 255 / 10%);
   color: #fff;
-  transition: none;
 }
 
-.app-library-immersive .lib-search input {
+[data-theme='dark'] .app-library-immersive .lib-search input {
   color: #fff;
 }
 
-.app-library-immersive .lib-search input::placeholder {
+[data-theme='dark'] .app-library-immersive .lib-search input::placeholder {
   color: rgb(255 255 255 / 55%);
 }
 
-.app-library-immersive .lib-search__icon {
+[data-theme='dark'] .app-library-immersive .lib-search__icon {
   color: rgb(255 255 255 / 72%);
 }
 
-.app-library-immersive .lib-search__clear {
+[data-theme='dark'] .app-library-immersive .lib-search__clear {
   color: rgb(255 255 255 / 70%);
 }
 
-.app-library-immersive .lib-icon-btn {
+[data-theme='dark'] .app-library-immersive .lib-icon-btn {
   color: rgb(255 255 255 / 82%);
-  transition: none;
 }
 
-.app-library-immersive .lib-icon-btn:hover {
+[data-theme='dark'] .app-library-immersive .lib-icon-btn:hover {
   background: rgb(255 255 255 / 12%);
   color: #fff;
 }
 
-.app-library-immersive .lib-immersive.is-on {
+[data-theme='dark'] .app-library-immersive .lib-immersive.is-on {
   background: rgb(120 156 255 / 26%);
   color: #dbe5ff;
 }
@@ -907,11 +871,11 @@ html[data-app-immersive] [data-app-task-entry] {
   font-size: 13px;
 }
 
-.app-library-immersive .lib-onb-art::before {
+[data-theme='dark'] .app-library-immersive .lib-onb-art::before {
   background: radial-gradient(closest-side, rgb(99 145 255 / 30%), transparent);
 }
 
-.app-library-immersive .lib-onb-fan {
+[data-theme='dark'] .app-library-immersive .lib-onb-fan {
   border-color: rgb(255 255 255 / 10%);
   box-shadow: 0 24px 50px rgb(0 0 0 / 50%);
 }
@@ -994,13 +958,13 @@ html[data-app-immersive] [data-app-task-entry] {
   background: color-mix(in oklab, currentcolor 20%, transparent);
 }
 
-.app-library-immersive .lib-banner--scan {
+[data-theme='dark'] .app-library-immersive .lib-banner--scan {
   border-color: rgb(99 145 255 / 28%);
   background: rgb(99 145 255 / 16%);
   color: #cfe0ff;
 }
 
-.app-library-immersive .lib-banner__meta {
+[data-theme='dark'] .app-library-immersive .lib-banner__meta {
   color: rgb(220 230 255 / 68%);
 }
 
@@ -2864,57 +2828,57 @@ html[data-app-immersive] [data-app-task-entry] {
   margin-right: 0;
 }
 
-.app-library-immersive .ver-row {
+[data-theme='dark'] .app-library-immersive .ver-row {
   border-bottom-color: rgb(255 255 255 / 8%);
 }
 
-.app-library-immersive .ver-row:first-child {
+[data-theme='dark'] .app-library-immersive .ver-row:first-child {
   border-top-color: rgb(255 255 255 / 8%);
 }
 
-.app-library-immersive .ver-row:hover {
+[data-theme='dark'] .app-library-immersive .ver-row:hover {
   background: rgb(255 255 255 / 4%);
 }
 
-.app-library-immersive .ver-play {
+[data-theme='dark'] .app-library-immersive .ver-play {
   background: rgb(99 145 255 / 16%);
   color: #cfe0ff;
 }
 
-.app-library-immersive .ver-play:hover:not(:disabled) {
+[data-theme='dark'] .app-library-immersive .ver-play:hover:not(:disabled) {
   background: var(--color-primary);
   color: #fff;
 }
 
-.app-library-immersive .ver-meta,
-.app-library-immersive .ver-foot,
-.app-library-immersive .ver-act {
+[data-theme='dark'] .app-library-immersive .ver-meta,
+[data-theme='dark'] .app-library-immersive .ver-foot,
+[data-theme='dark'] .app-library-immersive .ver-act {
   color: rgb(255 255 255 / 62%);
 }
 
-.app-library-immersive .ver-meta__path,
-.app-library-immersive .ver-meta__dot {
+[data-theme='dark'] .app-library-immersive .ver-meta__path,
+[data-theme='dark'] .app-library-immersive .ver-meta__dot {
   color: rgb(255 255 255 / 42%);
 }
 
-.app-library-immersive .ver-meta__dot {
+[data-theme='dark'] .app-library-immersive .ver-meta__dot {
   background: rgb(255 255 255 / 32%);
 }
 
-.app-library-immersive .ver-meta__progress {
+[data-theme='dark'] .app-library-immersive .ver-meta__progress {
   color: #cfe0ff;
 }
 
-.app-library-immersive .ver-act:hover:not(:disabled) {
+[data-theme='dark'] .app-library-immersive .ver-act:hover:not(:disabled) {
   background: rgb(255 255 255 / 10%);
   color: #fff;
 }
 
-.app-library-immersive .ver-foot__item b {
+[data-theme='dark'] .app-library-immersive .ver-foot__item b {
   color: #fff;
 }
 
-.app-library-immersive .ver-foot__item svg {
+[data-theme='dark'] .app-library-immersive .ver-foot__item svg {
   color: rgb(255 255 255 / 42%);
 }
 
@@ -2929,7 +2893,7 @@ html[data-app-immersive] [data-app-task-entry] {
   background-position: 50% 38%;
 }
 
-.app-library-immersive .lib-dt-hero__shade {
+[data-theme='dark'] .app-library-immersive .lib-dt-hero__shade {
   background: linear-gradient(
     90deg,
     rgb(5 7 13 / 92%) 0%,

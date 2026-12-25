@@ -495,7 +495,13 @@ async function verifyHomeContent(page, origin, capture) {
   assert.ok(immersiveHero.width >= immersiveHero.pageWidth - 1, `沉浸 hero 应铺满内容区，实际 ${immersiveHero.width}/${immersiveHero.pageWidth}`)
   assert.equal(immersiveHero.radius, '0px', '沉浸 hero 不应有圆角')
   assert.ok(immersiveHero.bgHeight >= 659, `沉浸 hero 背景层应延伸 240px，实际 ${immersiveHero.bgHeight}`)
-  assert.ok(await page.locator('[data-app-library-toolbar]').evaluate(el => getComputedStyle(el).color === 'rgb(255, 255, 255)'))
+  const immersiveTheme = await page.locator('html').getAttribute('data-theme')
+  assert.equal(await page.locator('.lib-page').evaluate(el => getComputedStyle(el).colorScheme), immersiveTheme, '沉浸模式应跟随当前全局主题')
+  const toolbarColor = await page.locator('[data-app-library-toolbar]').evaluate(el => getComputedStyle(el).color)
+  if (immersiveTheme === 'dark')
+    assert.equal(toolbarColor, 'rgb(255, 255, 255)', '深色沉浸工具栏文字应为白色')
+  else
+    assert.notEqual(toolbarColor, 'rgb(255, 255, 255)', '浅色沉浸工具栏文字应随主题变深')
   await capture?.('library-immersive-home')
 
   await page.locator('[data-app-library-toolbar] [data-action="open-prefs"]').click()
@@ -528,6 +534,23 @@ async function setLibraryTheme(page, mode) {
   ), expected)
   await settings.getByRole('button', { name: '关闭偏好设置', exact: true }).click()
   await settings.waitFor({ state: 'hidden' })
+  await page.waitForTimeout(250)
+}
+
+async function setImmersiveLibraryTheme(page, mode) {
+  const settings = page.getByRole('dialog', { name: '偏好设置', exact: true })
+  await page.locator('[data-app-library-toolbar] [data-action="open-prefs"]').click()
+  await settings.waitFor()
+  const nav = settings.getByRole('navigation', { name: '偏好设置分类' })
+  await nav.getByRole('button', { name: '浏览', exact: true }).click()
+  await settings.getByLabel('主题', { exact: true }).selectOption(mode)
+  await page.waitForFunction(expectedTheme => (
+    document.documentElement.getAttribute('data-theme') === expectedTheme
+    && document.getElementById('my-app')?.getAttribute('data-theme') === expectedTheme
+  ), mode)
+  await settings.getByRole('button', { name: '关闭偏好设置', exact: true }).click()
+  await settings.waitFor({ state: 'hidden' })
+  await page.waitForTimeout(300)
 }
 
 async function collectLibraryThemeSnapshot(page) {
@@ -670,10 +693,16 @@ async function verifyThemeFollowsGlobal(page, capture) {
   for (const mode of ['light', 'dark']) {
     await setLibraryTheme(page, mode)
     await page.waitForFunction(expected => getComputedStyle(document.querySelector('.lib-page')).colorScheme === expected, mode)
+    await page.mouse.move(0, 0)
+    await page.waitForTimeout(250)
     const home = await collectLibraryThemeSnapshot(page)
     snapshots[mode] = { home }
     assert.equal(home.page.colorScheme, mode, `${mode} 主题下普通影库应跟随全局 color-scheme`)
     assert.equal(home.heroHeight, 380, `${mode} 主题 hero 高度应保持 380px`)
+    if (mode === 'light')
+      assert.ok(home.page.backgroundLuminance > 0.8, `浅色普通影库页面背景应为浅色，实际亮度 ${home.page.backgroundLuminance}`)
+    else
+      assert.ok(home.page.backgroundLuminance < 0.06, `深色普通影库页面背景应为深色，实际亮度 ${home.page.backgroundLuminance}`)
     await capture?.(`theme-${mode}-home`)
 
     await page.locator('[data-action="hero-pick"]').nth(1).click()
@@ -704,10 +733,20 @@ async function verifyThemeFollowsGlobal(page, capture) {
 
     await page.locator('[data-action="toggle-immersive"]').click()
     await page.waitForFunction(() => Boolean(document.querySelector('.app-library-immersive')))
-    await page.waitForFunction(() => getComputedStyle(document.querySelector('.lib-page')).colorScheme === 'dark')
+    await page.waitForFunction(expected => getComputedStyle(document.querySelector('.lib-page')).colorScheme === expected, mode)
+    await page.mouse.move(0, 0)
+    await page.waitForTimeout(250)
     snapshots[mode].immersive = await collectLibraryThemeSnapshot(page)
-    assert.equal(snapshots[mode].immersive.page.background, 'rgb(11, 13, 20)', `${mode} 主题下沉浸模式应固定深色背景`)
+    assert.equal(snapshots[mode].immersive.page.colorScheme, mode, `${mode} 主题下沉浸模式应跟随全局 color-scheme`)
     assert.equal(snapshots[mode].immersive.heroHeight, 420, `${mode} 主题下沉浸 hero 高度应保持 420px`)
+    if (mode === 'light')
+      assert.ok(snapshots[mode].immersive.page.backgroundLuminance > 0.8, `浅色沉浸模式页面背景应为浅色，实际亮度 ${snapshots[mode].immersive.page.backgroundLuminance}`)
+    else
+      assert.equal(snapshots[mode].immersive.page.background, 'rgb(11, 13, 20)', '深色主题下沉浸模式应保留深蓝黑背景')
+    const cwTransition = await page.locator('#rail-cw .lib-cwcard').evaluate(el => getComputedStyle(el).transitionProperty)
+    const fltTransition = await page.locator('.lib-filters .lib-flt-btn').first().evaluate(el => getComputedStyle(el).transitionProperty)
+    assert.match(cwTransition, /background/, '沉浸模式继续观看卡应保留主题色过渡')
+    assert.match(fltTransition, /background/, '沉浸模式筛选胶囊应保留主题色过渡')
     await capture?.(`theme-${mode}-immersive`)
 
     await page.locator('[data-action="lib-sort-menu"]').click()
@@ -729,7 +768,7 @@ async function verifyThemeFollowsGlobal(page, capture) {
       const bg = document.querySelector('.lib-dt-hero__bg')
       return bg && getComputedStyle(bg).backgroundImage.includes('/mock-assets/')
     })
-    await page.waitForFunction(() => getComputedStyle(document.querySelector('.lib-page')).colorScheme === 'dark')
+    await page.waitForFunction(expected => getComputedStyle(document.querySelector('.lib-page')).colorScheme === expected, mode)
     snapshots[mode].detailImmersive = await collectLibraryThemeSnapshot(page)
     await capture?.(`theme-${mode}-detail-immersive`)
     await page.goBack()
@@ -746,13 +785,19 @@ async function verifyThemeFollowsGlobal(page, capture) {
       if (scroll)
         scroll.scrollTop = 0
     })
+    await page.mouse.move(0, 0)
+    await page.waitForTimeout(250)
     await capture?.(`theme-${mode}-narrow-home`)
     await openFilterEmptyState(page)
     await capture?.(`theme-${mode}-narrow-filter-empty`)
     await clearFilterEmptyState(page)
+    await page.mouse.move(0, 0)
+    await page.waitForTimeout(250)
     await page.locator('[data-action="toggle-immersive"]').click()
     await page.waitForFunction(() => Boolean(document.querySelector('.app-library-immersive')))
-    await page.waitForFunction(() => getComputedStyle(document.querySelector('.lib-page')).colorScheme === 'dark')
+    await page.waitForFunction(expected => getComputedStyle(document.querySelector('.lib-page')).colorScheme === expected, mode)
+    await page.mouse.move(0, 0)
+    await page.waitForTimeout(250)
     snapshots[mode].narrowImmersive = await collectLibraryThemeSnapshot(page)
     await capture?.(`theme-${mode}-narrow-immersive`)
     await page.locator('[data-action="toggle-immersive"]').click()
@@ -772,76 +817,162 @@ async function verifyThemeFollowsGlobal(page, capture) {
   assert.notEqual(snapshots.light.empty.emptyState.backgroundImage, snapshots.dark.empty.emptyState.backgroundImage, '筛选空态面板应随主题适配')
   assert.notEqual(snapshots.light.empty.emptyIcon.background, snapshots.dark.empty.emptyIcon.background, '筛选空态图标圆章应随主题适配')
   assert.notEqual(snapshots.light.empty.emptyChip.color, snapshots.dark.empty.emptyChip.color, '筛选空态条件胶囊应随主题适配')
+
   const lightImmersive = snapshots.light.immersive
-  assert.equal(lightImmersive.page.colorScheme, 'dark', '全局浅色进入沉浸模式应立即切到深色 scheme')
-  const immersiveDarkKeys = ['fltBtn', 'fltLabel', 'fltValue', 'sortBtn', 'gearBtn', 'search', 'searchInput', 'secTitle', 'secCount', 'railNav', 'posterRate', 'posterBadge', 'cwCard', 'cwInfo', 'cwTitle', 'cwMeta', 'cwProg', 'folderCard', 'folderMeta', 'heroTitle', 'heroGhost', 'immersiveBtn', 'toolbar']
-  for (const key of immersiveDarkKeys) {
-    assert.ok(lightImmersive[key], `沉浸首页应采集到 ${key}`)
-    assert.equal(lightImmersive[key].colorScheme, 'dark', `浅色全局沉浸模式 ${key} 应为深色 scheme`)
-    assert.ok(lightImmersive[key].backgroundLuminance < 0.06, `浅色全局沉浸模式 ${key} 背景应保持深色，实际亮度 ${lightImmersive[key].backgroundLuminance}`)
-    assert.deepEqual(lightImmersive[key], snapshots.dark.immersive[key], `沉浸模式 ${key} 在全局浅/深色下应保持深色一致`)
-  }
-  assert.equal(lightImmersive.heroCta.colorScheme, 'dark', '浅色全局沉浸主按钮应为深色 scheme')
-  assert.deepEqual(lightImmersive.heroCta, snapshots.dark.immersive.heroCta, '沉浸主按钮在全局浅/深色下应保持深色一致')
-  assert.ok(lightImmersive.heroCta.contrast >= 4.5, `浅色全局沉浸主按钮对比应达 4.5，实际 ${lightImmersive.heroCta.contrast}`)
-  assert.ok(lightImmersive.heroGhost.contrast >= 4.5, `浅色全局沉浸次按钮对比应达 4.5，实际 ${lightImmersive.heroGhost.contrast}`)
-  assert.ok(lightImmersive.fltBtn.contrast >= 4.5, `浅色全局沉浸筛选胶囊文字对比应达 4.5，实际 ${lightImmersive.fltBtn.contrast}`)
-  assert.ok(lightImmersive.cwTitle.contrast >= 4.5, `浅色全局沉浸继续观看卡标题对比应达 4.5，实际 ${lightImmersive.cwTitle.contrast}`)
-  assert.ok(lightImmersive.cwMeta.contrast >= 4.5, `浅色全局沉浸继续观看卡底部信息对比应达 4.5，实际 ${lightImmersive.cwMeta.contrast}`)
-  assert.ok(lightImmersive.secTitle.contrast >= 4.5, `浅色全局沉浸分区标题对比应达 4.5，实际 ${lightImmersive.secTitle.contrast}`)
-  assert.ok(lightImmersive.posterRate.contrast >= 4.5, `浅色全局沉浸评分徽章对比应达 4.5，实际 ${lightImmersive.posterRate.contrast}`)
+  const darkImmersive = snapshots.dark.immersive
+  assert.equal(lightImmersive.page.colorScheme, 'light', '全局浅色进入沉浸模式应保持 light scheme')
+  assert.notEqual(lightImmersive.page.background, 'rgb(11, 13, 20)', '浅色沉浸模式不应锁死深蓝黑背景')
+  assert.ok(lightImmersive.page.backgroundLuminance > 0.8, '浅色沉浸模式页面底应为浅色')
+  assert.notEqual(lightImmersive.fltBtn.colorScheme, 'dark', '浅色沉浸筛选胶囊不应为深色 scheme')
+  assert.ok(lightImmersive.fltBtn.backgroundLuminance > 0.5, `浅色沉浸筛选胶囊应为浅色玻璃底，实际亮度 ${lightImmersive.fltBtn.backgroundLuminance}`)
+  assert.ok(lightImmersive.cwCard.backgroundLuminance > 0.5, `浅色沉浸继续观看卡应为浅色底，实际亮度 ${lightImmersive.cwCard.backgroundLuminance}`)
+  assert.ok(lightImmersive.posterRate.backgroundLuminance > 0.5, `浅色沉浸评分徽章应为浅色玻璃底，实际亮度 ${lightImmersive.posterRate.backgroundLuminance}`)
 
-  for (const [name, snap] of [['排序菜单', snapshots.light.immersiveSort], ['筛选菜单', snapshots.light.immersiveFilter]]) {
-    for (const key of ['sortBtn', 'gearBtn', name === '排序菜单' ? 'sortPop' : 'fltPop', name === '排序菜单' ? 'sortOption' : 'fltOption']) {
-      if (!snap[key])
-        continue
-      assert.equal(snap[key].colorScheme, 'dark', `浅色全局沉浸${name} ${key} 应为深色 scheme`)
-      assert.ok(snap[key].backgroundLuminance < 0.06, `浅色全局沉浸${name} ${key} 背景应保持深色`)
-      assert.deepEqual(snap[key], (name === '排序菜单' ? snapshots.dark.immersiveSort : snapshots.dark.immersiveFilter)[key], `沉浸${name} ${key} 在全局浅/深色下应保持一致`)
+  const themeColor = sample => ({ color: sample.color, background: sample.background, backgroundImage: sample.backgroundImage, colorScheme: sample.colorScheme })
+  for (const key of ['page', 'search', 'searchInput', 'fltBtn', 'fltLabel', 'fltValue', 'sortBtn', 'heroTitle', 'heroGhost', 'heroCta', 'secTitle', 'secCount', 'railNav', 'posterArt', 'posterBadge', 'posterRate', 'cwCard', 'cwInfo', 'cwTitle', 'cwMeta', 'cwProg', 'folderCard', 'folderMeta'])
+    assert.deepEqual(themeColor(lightImmersive[key]), themeColor(snapshots.light.home[key]), `浅色沉浸 ${key} 应与浅色普通模式使用同一套浅色主题色`)
+  assert.notEqual(lightImmersive.page.background, darkImmersive.page.background, '沉浸模式背景应随浅/深主题变化')
+  assert.notEqual(lightImmersive.fltBtn.background, darkImmersive.fltBtn.background, '沉浸模式筛选胶囊应随浅/深主题变化')
+  assert.notEqual(lightImmersive.cwCard.background, darkImmersive.cwCard.background, '沉浸模式继续观看卡应随浅/深主题变化')
+  assert.notEqual(lightImmersive.cwTitle.color, darkImmersive.cwTitle.color, '沉浸模式卡片文字应随浅/深主题变化')
+  assert.notEqual(lightImmersive.posterRate.color, darkImmersive.posterRate.color, '沉浸模式评分徽章文字应随浅/深主题变化')
+  assert.notEqual(lightImmersive.heroTitle.color, darkImmersive.heroTitle.color, '沉浸模式 Hero 标题应随浅/深主题变化')
+  assert.notEqual(lightImmersive.heroCta.background, darkImmersive.heroCta.background, '沉浸模式 Hero 主按钮应随浅/深主题变化')
+  assert.notEqual(lightImmersive.toolbar.backgroundImage, darkImmersive.toolbar.backgroundImage, '沉浸模式工具栏应随浅/深主题变化')
+
+  const lightPalette = ['fltBtn', 'fltValue', 'searchInput', 'secTitle', 'posterRate', 'posterBadge', 'cwTitle', 'heroTitle', 'heroGhost', 'railNav']
+  for (const key of lightPalette) {
+    assert.ok(lightImmersive[key], `浅色沉浸首页应采集到 ${key}`)
+    assert.equal(lightImmersive[key].colorScheme, 'light', `浅色沉浸 ${key} 应为 light scheme`)
+    assert.ok(lightImmersive[key].backgroundLuminance > 0.5, `浅色沉浸 ${key} 背景应为浅色，实际亮度 ${lightImmersive[key].backgroundLuminance}`)
+    assert.ok(lightImmersive[key].contrast >= 4.5, `浅色沉浸 ${key} 对比应达 4.5，实际 ${lightImmersive[key].contrast}`)
+  }
+  assert.equal(lightImmersive.heroCta.colorScheme, 'light', '浅色沉浸主按钮应为 light scheme')
+  assert.ok(lightImmersive.heroCta.contrast >= 4.4, `浅色沉浸主按钮对比应达 4.4，实际 ${lightImmersive.heroCta.contrast}`)
+  assert.ok(lightImmersive.cwMeta.contrast >= 3.5, `浅色沉浸继续观看卡底部信息对比应达 3.5，实际 ${lightImmersive.cwMeta.contrast}`)
+  assert.ok(lightImmersive.secCount.contrast >= 3.5, `浅色沉浸分区数量对比应达 3.5，实际 ${lightImmersive.secCount.contrast}`)
+  assert.ok(lightImmersive.fltLabel.contrast >= 3, `浅色沉浸筛选标签对比应达 3，实际 ${lightImmersive.fltLabel.contrast}`)
+  assert.ok(lightImmersive.search.backgroundLuminance > 0.5, '浅色沉浸搜索框应为浅色玻璃底')
+  assert.ok(lightImmersive.gearBtn && lightImmersive.gearBtn.colorScheme === 'light', '浅色沉浸偏好齿轮应可见且为浅色 scheme')
+
+  const darkImmersiveKeys = ['fltBtn', 'fltLabel', 'fltValue', 'sortBtn', 'gearBtn', 'search', 'searchInput', 'secTitle', 'secCount', 'railNav', 'posterRate', 'posterBadge', 'cwCard', 'cwInfo', 'cwTitle', 'cwMeta', 'cwProg', 'folderCard', 'folderMeta', 'heroTitle', 'heroGhost', 'immersiveBtn', 'toolbar']
+  for (const key of darkImmersiveKeys) {
+    assert.ok(darkImmersive[key], `深色沉浸首页应采集到 ${key}`)
+    assert.equal(darkImmersive[key].colorScheme, 'dark', `深色沉浸 ${key} 应为 dark scheme`)
+    assert.ok(darkImmersive[key].backgroundLuminance < 0.06, `深色沉浸 ${key} 背景应保持深色，实际亮度 ${darkImmersive[key].backgroundLuminance}`)
+  }
+  assert.equal(darkImmersive.page.background, 'rgb(11, 13, 20)', '深色沉浸页面应保留深蓝黑背景')
+  for (const key of ['fltBtn', 'fltValue', 'searchInput', 'secTitle', 'posterRate', 'posterBadge', 'cwTitle', 'heroTitle', 'heroGhost', 'heroCta', 'railNav'])
+    assert.ok(darkImmersive[key].contrast >= 4.5, `深色沉浸 ${key} 对比应达 4.5，实际 ${darkImmersive[key].contrast}`)
+  assert.ok(darkImmersive.cwMeta.contrast >= 4.5, `深色沉浸继续观看卡底部信息对比应达 4.5，实际 ${darkImmersive.cwMeta.contrast}`)
+
+  for (const [name, snapKey] of [['排序菜单', 'immersiveSort'], ['筛选菜单', 'immersiveFilter']]) {
+    const lightMenu = snapshots.light[snapKey]
+    const darkMenu = snapshots.dark[snapKey]
+    const popKey = name === '排序菜单' ? 'sortPop' : 'fltPop'
+    const optionKey = name === '排序菜单' ? 'sortOption' : 'fltOption'
+    for (const key of [popKey, optionKey]) {
+      assert.ok(lightMenu[key], `浅色沉浸${name}应采集到 ${key}`)
+      assert.equal(lightMenu[key].colorScheme, 'light', `浅色沉浸${name} ${key} 应为 light scheme`)
+      assert.ok(lightMenu[key].backgroundLuminance > 0.5, `浅色沉浸${name} ${key} 背景应为浅色，实际亮度 ${lightMenu[key].backgroundLuminance}`)
+      assert.ok(darkMenu[key].colorScheme === 'dark', `深色沉浸${name} ${key} 应为 dark scheme`)
+      assert.ok(darkMenu[key].backgroundLuminance < 0.06, `深色沉浸${name} ${key} 背景应为深色，实际亮度 ${darkMenu[key].backgroundLuminance}`)
+      assert.notEqual(lightMenu[key].background, darkMenu[key].background, `沉浸${name} ${key} 应随主题变化`)
     }
+    assert.ok(lightMenu[popKey].contrast >= 4.5, `浅色沉浸${name}面板对比应达 4.5，实际 ${lightMenu[popKey].contrast}`)
+    assert.ok(lightMenu[optionKey].contrast >= 3.5, `浅色沉浸${name}选项对比应达 3.5，实际 ${lightMenu[optionKey].contrast}`)
+    assert.ok(darkMenu[popKey].contrast >= 4.5, `深色沉浸${name}面板对比应达 4.5，实际 ${darkMenu[popKey].contrast}`)
   }
-  assert.ok(snapshots.light.immersiveSort.sortPop && snapshots.light.immersiveSort.sortPop.contrast >= 4.5, '浅色全局沉浸排序菜单对比应清晰')
-  assert.ok(snapshots.light.immersiveFilter.fltPop && snapshots.light.immersiveFilter.fltPop.contrast >= 4.5, '浅色全局沉浸筛选菜单对比应清晰')
-
   const lightDetail = snapshots.light.detailImmersive
-  assert.equal(lightDetail.page.colorScheme, 'dark', '全局浅色进入沉浸详情应立即切到深色 scheme')
-  for (const key of ['page', 'detailPill', 'detailTitle', 'detailKicker', 'detailMeta', 'detailTag', 'detailPlot', 'detailPoster', 'detailFilesLink', 'verRow', 'verPlay', 'verMeta', 'cwCard', 'fltBtn']) {
+  const darkDetail = snapshots.dark.detailImmersive
+  assert.equal(lightDetail.page.colorScheme, 'light', '浅色全局沉浸详情应为 light scheme')
+  assert.ok(lightDetail.page.backgroundLuminance > 0.8, `浅色沉浸详情页面背景应为浅色，实际亮度 ${lightDetail.page.backgroundLuminance}`)
+  assert.notEqual(lightDetail.page.background, 'rgb(11, 13, 20)', '浅色沉浸详情不应锁死深蓝黑背景')
+  for (const key of ['detailTitle', 'detailKicker', 'detailMeta', 'detailTag', 'detailPlot', 'detailPoster', 'detailFilesLink', 'verRow', 'verPlay', 'verMeta']) {
     if (!lightDetail[key])
       continue
-    assert.equal(lightDetail[key].colorScheme, 'dark', `浅色全局沉浸详情 ${key} 应为深色 scheme`)
-    assert.ok(lightDetail[key].backgroundLuminance < 0.06, `浅色全局沉浸详情 ${key} 背景应保持深色`)
-    assert.deepEqual(lightDetail[key], snapshots.dark.detailImmersive[key], `沉浸详情 ${key} 在全局浅/深色下应保持一致`)
+    assert.equal(lightDetail[key].colorScheme, 'light', `浅色沉浸详情 ${key} 应为 light scheme`)
   }
-  assert.ok(lightDetail.detailTitle.contrast >= 4.5, `浅色全局沉浸详情标题对比应达 4.5，实际 ${lightDetail.detailTitle.contrast}`)
-  assert.ok(lightDetail.detailMeta.contrast >= 4.5, `浅色全局沉浸详情 meta 对比应达 4.5，实际 ${lightDetail.detailMeta.contrast}`)
+  assert.ok(lightDetail.detailTitle.contrast >= 4.5, `浅色沉浸详情标题对比应达 4.5，实际 ${lightDetail.detailTitle.contrast}`)
+  assert.ok(lightDetail.detailMeta.contrast >= 3.5, `浅色沉浸详情 meta 对比应达 3.5，实际 ${lightDetail.detailMeta.contrast}`)
+  assert.notEqual(lightDetail.detailTitle.color, darkDetail.detailTitle.color, '沉浸详情标题应随主题变化')
+  assert.notEqual(lightDetail.page.background, darkDetail.page.background, '沉浸详情背景应随主题变化')
+  assert.equal(darkDetail.page.background, 'rgb(11, 13, 20)', '深色沉浸详情应保留深蓝黑背景')
+  for (const key of ['page', 'detailPill', 'detailTitle', 'detailKicker', 'detailMeta', 'detailTag', 'detailPlot', 'detailPoster', 'detailFilesLink', 'verRow', 'verPlay', 'verMeta']) {
+    if (!darkDetail[key])
+      continue
+    assert.equal(darkDetail[key].colorScheme, 'dark', `深色沉浸详情 ${key} 应为 dark scheme`)
+    assert.ok(darkDetail[key].backgroundLuminance < 0.06, `深色沉浸详情 ${key} 背景应保持深色，实际亮度 ${darkDetail[key].backgroundLuminance}`)
+  }
+  assert.ok(darkDetail.detailTitle.contrast >= 4.5, `深色沉浸详情标题对比应达 4.5，实际 ${darkDetail.detailTitle.contrast}`)
+  assert.ok(darkDetail.detailMeta.contrast >= 4.5, `深色沉浸详情 meta 对比应达 4.5，实际 ${darkDetail.detailMeta.contrast}`)
   for (const key of ['detailPlay', 'detailLocate']) {
-    assert.ok(lightDetail[key], `沉浸详情应采集到 ${key}`)
-    assert.equal(lightDetail[key].colorScheme, 'dark', `浅色全局沉浸详情 ${key} 应为深色 scheme`)
-    assert.deepEqual(lightDetail[key], snapshots.dark.detailImmersive[key], `沉浸详情 ${key} 在全局浅/深色下应保持一致`)
+    assert.ok(lightDetail[key], `浅色沉浸详情应采集到 ${key}`)
+    assert.equal(lightDetail[key].colorScheme, 'light', `浅色沉浸详情 ${key} 应为 light scheme`)
+    assert.equal(darkDetail[key].colorScheme, 'dark', `深色沉浸详情 ${key} 应为 dark scheme`)
+    assert.notEqual(lightDetail[key].background, darkDetail[key].background, `沉浸详情 ${key} 应随主题变化`)
   }
 
   for (const mode of ['light', 'dark']) {
     const narrow = snapshots[mode].narrowImmersive
-    assert.equal(narrow.page.colorScheme, 'dark', `${mode} 全局窄屏沉浸应为深色 scheme`)
-    assert.ok(narrow.fltBtn && narrow.fltBtn.backgroundLuminance < 0.06, `${mode} 全局窄屏沉浸筛选胶囊应为深色底`)
-    assert.ok(narrow.cwTitle && narrow.cwTitle.backgroundLuminance < 0.06, `${mode} 全局窄屏沉浸继续观看卡应为深色底`)
-    assert.deepEqual(narrow.fltBtn, snapshots.light.immersive.fltBtn, `${mode} 全局窄屏沉浸筛选胶囊应与桌面沉浸一致`)
+    assert.equal(narrow.page.colorScheme, mode, `${mode} 全局窄屏沉浸应为 ${mode} scheme`)
+    assert.deepEqual(narrow.fltBtn, snapshots[mode].immersive.fltBtn, `${mode} 全局窄屏沉浸筛选胶囊应与桌面沉浸一致`)
+    if (mode === 'light') {
+      assert.ok(narrow.page.backgroundLuminance > 0.8, '浅色全局窄屏沉浸页面应为浅色')
+      assert.ok(narrow.fltBtn.backgroundLuminance > 0.5, '浅色全局窄屏沉浸筛选胶囊应为浅色玻璃底')
+      assert.ok(narrow.cwTitle.contrast >= 4.5, `浅色全局窄屏沉浸卡片标题对比应达 4.5，实际 ${narrow.cwTitle.contrast}`)
+    }
+    else {
+      assert.equal(narrow.page.background, 'rgb(11, 13, 20)', '深色全局窄屏沉浸应保留深蓝黑背景')
+      assert.ok(narrow.fltBtn.backgroundLuminance < 0.06, '深色全局窄屏沉浸筛选胶囊应为深色底')
+      assert.ok(narrow.cwTitle.backgroundLuminance < 0.06, '深色全局窄屏沉浸继续观看卡应为深色底')
+    }
   }
+
+  await page.locator('[data-action="toggle-immersive"]').click()
+  await page.waitForFunction(() => Boolean(document.querySelector('.app-library-immersive')))
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.lib-page')).colorScheme === 'dark')
+  await page.waitForTimeout(300)
+  await setImmersiveLibraryTheme(page, 'light')
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.lib-page')).colorScheme === 'light')
+  const switchedLight = await collectLibraryThemeSnapshot(page)
+  assert.equal(switchedLight.page.colorScheme, 'light', '沉浸模式内切到浅色后 scheme 应更新')
+  assert.ok(switchedLight.page.backgroundLuminance > 0.8, '沉浸模式内切到浅色后页面应为浅底')
+  assert.notEqual(switchedLight.page.background, 'rgb(11, 13, 20)', '沉浸模式内切到浅色后不应残留深色背景')
+  assert.ok(switchedLight.fltBtn.backgroundLuminance > 0.5, '沉浸模式内切到浅色后筛选胶囊应为浅底')
+  assert.ok(switchedLight.cwCard.backgroundLuminance > 0.5, '沉浸模式内切到浅色后继续观看卡应为浅底')
+  assert.ok(switchedLight.cwTitle.contrast >= 4.5, '沉浸模式内切到浅色后卡片标题应清晰')
+  await setImmersiveLibraryTheme(page, 'dark')
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.lib-page')).colorScheme === 'dark')
+  const switchedDark = await collectLibraryThemeSnapshot(page)
+  assert.equal(switchedDark.page.colorScheme, 'dark', '沉浸模式内切回深色后 scheme 应更新')
+  assert.equal(switchedDark.page.background, 'rgb(11, 13, 20)', '沉浸模式内切回深色后应恢复深蓝黑背景')
+  assert.ok(switchedDark.fltBtn.backgroundLuminance < 0.06, '沉浸模式内切回深色后筛选胶囊应为深底')
+  assert.ok(switchedDark.cwCard.backgroundLuminance < 0.06, '沉浸模式内切回深色后继续观看卡应为深底')
+  assert.ok(switchedDark.cwTitle.contrast >= 4.5, '沉浸模式内切回深色后卡片标题应清晰')
+  await page.locator('[data-action="toggle-immersive"]').click()
+  await page.waitForFunction(() => !document.querySelector('.app-library-immersive'))
 
   await setLibraryTheme(page, 'system')
   const resolvedSystem = await page.evaluate(() => document.documentElement.getAttribute('data-theme'))
   await page.locator('[data-action="toggle-immersive"]').click()
   await page.waitForFunction(() => Boolean(document.querySelector('.app-library-immersive')))
-  await page.waitForFunction(() => getComputedStyle(document.querySelector('.lib-page')).colorScheme === 'dark')
+  await page.waitForFunction(expected => getComputedStyle(document.querySelector('.lib-page')).colorScheme === expected, resolvedSystem)
   const systemImmersive = await collectLibraryThemeSnapshot(page)
-  assert.equal(systemImmersive.page.background, 'rgb(11, 13, 20)', 'system 主题下沉浸模式应固定深色背景')
-  assert.equal(systemImmersive.page.colorScheme, 'dark', 'system 主题下沉浸模式应为深色 scheme')
-  assert.ok(systemImmersive.fltBtn.backgroundLuminance < 0.06, 'system 主题下沉浸筛选胶囊应为深色底')
-  assert.ok(systemImmersive.cwTitle.backgroundLuminance < 0.06, 'system 主题下沉浸继续观看卡应为深色底')
+  assert.equal(systemImmersive.page.colorScheme, resolvedSystem, `system（${resolvedSystem}）沉浸模式应跟随解析后的主题`)
+  assert.deepEqual(systemImmersive.page, snapshots[resolvedSystem].immersive.page, `system（${resolvedSystem}）沉浸页面应与对应主题一致`)
   assert.deepEqual(systemImmersive.fltBtn, snapshots[resolvedSystem].immersive.fltBtn, `system（${resolvedSystem}）沉浸筛选胶囊应与对应主题一致`)
+  assert.deepEqual(systemImmersive.cwCard, snapshots[resolvedSystem].immersive.cwCard, `system（${resolvedSystem}）沉浸继续观看卡应与对应主题一致`)
+  if (resolvedSystem === 'light') {
+    assert.ok(systemImmersive.page.backgroundLuminance > 0.8, 'system 解析为浅色时沉浸应为浅底')
+    assert.ok(systemImmersive.fltBtn.backgroundLuminance > 0.5, 'system 解析为浅色时沉浸筛选胶囊应为浅底')
+  }
+  else {
+    assert.equal(systemImmersive.page.background, 'rgb(11, 13, 20)', 'system 解析为深色时沉浸应保留深蓝黑背景')
+  }
   await page.locator('[data-action="toggle-immersive"]').click()
   await page.waitForFunction(() => !document.querySelector('.app-library-immersive'))
-  process.stdout.write('影库普通模式跟随全局浅/深色、沉浸模式固定深色双主题验证通过。\n')
+  process.stdout.write('影库普通与沉浸模式均跟随全局浅/深色主题，双主题四组合与沉浸内切换验证通过。\n')
 }
 
 async function verifyDetailAndLocate(page, origin, capture) {
