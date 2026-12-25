@@ -19,6 +19,7 @@ import {
   validUid,
 } from '@/magnet/settings'
 import { drive115 } from '@/utils/drive115Instance'
+import './MagnetPreferences.css'
 
 const DESKTOP_MQ = '(min-width: 640px)'
 
@@ -266,115 +267,126 @@ export default defineComponent({
     function renderBlockedPage() {
       const hosts = settings.value.excludedHosts
       return (
-        <div class="flex flex-col gap-5" data-pref-magnet-blocked="">
+        <div class="flex flex-col" data-pref-magnet-blocked="">
           {isDesktop.value && (
-            <header class="flex items-center gap-1">
+            <header class="-mx-6 flex h-[58px] shrink-0 items-center gap-1.5 px-3.5" data-pref-magnet-blocked-header="">
               <Button
                 variant="ghost"
                 shape="circle"
                 size="sm"
+                class="size-8 shrink-0"
                 aria-label="返回"
                 title="返回磁力下载"
                 data-action="magnet-blocked-back"
                 onClick={closeBlockedPage}
               >
-                <Icon name={I.LEFT} size="md" aria-hidden="true" />
+                <svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true">
+                  <path d="M8.4 1.6 1.8 8l6.6 6.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
               </Button>
-              <h2 class="text-base-content m-0 text-xl font-bold tracking-tight">停用的网站</h2>
+              <h2 class="text-base-content m-0 text-[16.5px] leading-tight font-semibold tracking-normal">停用的网站</h2>
             </header>
           )}
 
-          <p class="ui-text-muted m-0 text-sm leading-relaxed">
-            这些网站上，115Master 不会运行。
-          </p>
-
-          {hosts.length > 0
-            ? (
-                <ul aria-label="已停用网站列表" class="m-0 flex list-none flex-wrap gap-2 p-0">
-                  {hosts.map(host => (
-                    <li
-                      key={host}
-                      class="bg-base-content/5 text-base-content inline-flex max-w-full items-center gap-0.5 rounded-lg py-1 pr-1 pl-2.5 text-sm font-medium"
-                    >
-                      <span class="min-w-0 truncate font-mono text-xs" title={host}>{host}</span>
-                      <button
-                        type="button"
-                        aria-label={`移除 ${host}`}
-                        class="ui-text-muted hover:bg-base-content/10 hover:text-base-content focus-visible:outline-primary inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-base leading-none focus-visible:outline-2 focus-visible:outline-offset-2"
-                        onClick={() => handleRemoveHost(host)}
-                      >
-                        <span aria-hidden="true">×</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )
-            : <p class="ui-text-muted m-0 text-sm">还没有停用的网站</p>}
-
-          <form class="flex items-center gap-2" onSubmit={handleAddHost}>
-            <Input
-              size="sm"
-              class="min-w-0 flex-1"
-              aria-label="添加已停用网站"
-              placeholder="输入域名，如 example.com"
-              value={hostInput.value}
-              onInput={(event) => {
-                hostInput.value = (event.target as HTMLInputElement).value
-                if (hostFeedback.value)
-                  hostFeedback.value = null
-              }}
-            />
-            <Button type="submit" size="sm" color="primary" disabled={!hostInput.value.trim()}>
-              添加
-            </Button>
-          </form>
-
-          {hostFeedback.value && (
-            <p
-              role={hostFeedback.value.error ? 'alert' : 'status'}
-              class={['m-0 text-xs wrap-anywhere', hostFeedback.value.error ? 'text-error' : 'ui-text-muted']}
-            >
-              {hostFeedback.value.text}
+          <div class={isDesktop.value ? 'px-1.5 pt-2' : ''}>
+            <p class="ui-text-muted m-0 mb-3.5 text-[13px] leading-[1.5]">
+              这些网站上，115Master 不会运行。
             </p>
-          )}
 
-          <p class="ui-text-muted m-0 text-xs leading-relaxed wrap-anywhere">
-            <code class="bg-base-content/5 rounded px-1 py-0.5 font-mono">example.com</code>
-            {' 只停用这个域名，'}
-            <code class="bg-base-content/5 rounded px-1 py-0.5 font-mono">*.example.com</code>
-            {' 连同子域名一起停用。'}
-          </p>
+            {hosts.length > 0
+              ? (
+                  <ul aria-label="已停用网站列表" class="m-0 mb-3 flex min-h-[34px] list-none flex-wrap gap-2 p-0">
+                    {hosts.map(host => (
+                      <li
+                        key={host}
+                        class="bg-base-content/5 text-base-content inline-flex min-h-[34px] max-w-full items-center gap-1 rounded-[10px] py-[5px] pr-1.5 pl-[11px] text-[13px] leading-none font-medium"
+                      >
+                        <span class="min-w-0 truncate font-mono text-[12.5px] leading-none" title={host}>{host}</span>
+                        <button
+                          type="button"
+                          aria-label={`移除 ${host}`}
+                          class="ui-text-muted hover:bg-base-content/10 hover:text-base-content focus-visible:outline-primary inline-flex size-[22px] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-[15px] leading-none focus-visible:outline-2 focus-visible:outline-offset-2"
+                          onClick={() => handleRemoveHost(host)}
+                        >
+                          <span aria-hidden="true">×</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              : <p class="ui-text-muted m-0 mb-3 text-[13px] leading-[1.5]">还没有停用的网站</p>}
 
-          <details class="bg-base-200/50 rounded-lg px-3 py-2 text-xs">
-            <summary class="ui-text-muted hover:text-base-content cursor-pointer font-medium select-none">
-              如何禁止脚本在这些网站运行
-            </summary>
-            <div class="ui-text-muted mt-2 space-y-1.5 leading-relaxed">
-              <p>
-                {'在脚本管理器排除规则中添加 '}
-                <code class="font-mono">*://example.com/*</code>
-                ：
+            <form class="m-0 mb-2.5 flex items-stretch gap-2" onSubmit={handleAddHost}>
+              <Input
+                size="sm"
+                class="h-9 min-w-0 flex-1 rounded-[9px] px-[11px] text-[13.5px]"
+                aria-label="添加已停用网站"
+                placeholder="输入域名，如 example.com"
+                value={hostInput.value}
+                onInput={(event) => {
+                  hostInput.value = (event.target as HTMLInputElement).value
+                  if (hostFeedback.value)
+                    hostFeedback.value = null
+                }}
+              />
+              <Button
+                type="submit"
+                size="sm"
+                color="primary"
+                class="magnet-blocked-add h-9 shrink-0 rounded-[9px] px-[15px] text-[13px] font-medium"
+                disabled={!hostInput.value.trim()}
+              >
+                添加
+              </Button>
+            </form>
+
+            {hostFeedback.value && (
+              <p
+                role={hostFeedback.value.error ? 'alert' : 'status'}
+                class={['m-0 mb-2.5 text-[12px] leading-[1.55] wrap-anywhere', hostFeedback.value.error ? 'text-error' : 'ui-text-muted']}
+              >
+                {hostFeedback.value.text}
               </p>
-              <ul class="list-disc space-y-1 pl-4">
-                <li>
-                  <strong class="text-base-content font-medium">ScriptCat</strong>
-                  ：脚本列表 → 115Master → 设置 → 用户排除
-                </li>
-                <li>
-                  <strong class="text-base-content font-medium">Tampermonkey</strong>
-                  ：管理面板 → 115Master → 设置 → 用户排除（User excludes）
-                </li>
-                <li>
-                  <strong class="text-base-content font-medium">Violentmonkey</strong>
-                  ：编辑 115Master → 设置 → 自定义排除规则
-                </li>
-              </ul>
-            </div>
-          </details>
+            )}
 
-          <p role="status" class="sr-only">
-            {hostAnnouncement.value}
-          </p>
+            <p class="ui-text-muted m-0 mb-3.5 text-[12px] leading-[1.55] wrap-anywhere">
+              <code class="bg-base-content/5 rounded-[4px] px-1 py-px font-mono text-[11.5px]">example.com</code>
+              {' 只停用这个域名，'}
+              <code class="bg-base-content/5 rounded-[4px] px-1 py-px font-mono text-[11.5px]">*.example.com</code>
+              {' 连同子域名一起停用。'}
+            </p>
+
+            <details class="magnet-blocked-help border-base-content/10 m-0 mt-1 border-t pt-1 text-[12px]">
+              <summary class="text-base-content flex cursor-pointer items-center justify-between px-0.5 py-[11px] text-[13px] leading-normal font-semibold select-none">
+                如何禁止脚本在这些网站运行
+              </summary>
+              <div class="ui-text-muted space-y-1.5 pb-2 text-[12px] leading-[1.55]">
+                <p>
+                  {'在脚本管理器排除规则中添加 '}
+                  <code class="bg-base-content/5 rounded-[4px] px-1 py-px font-mono text-[11.5px]">*://example.com/*</code>
+                  ：
+                </p>
+                <ul class="list-disc space-y-1 pl-4">
+                  <li>
+                    <strong class="text-base-content font-medium">ScriptCat</strong>
+                    ：脚本列表 → 115Master → 设置 → 用户排除
+                  </li>
+                  <li>
+                    <strong class="text-base-content font-medium">Tampermonkey</strong>
+                    ：管理面板 → 115Master → 设置 → 用户排除（User excludes）
+                  </li>
+                  <li>
+                    <strong class="text-base-content font-medium">Violentmonkey</strong>
+                    ：编辑 115Master → 设置 → 自定义排除规则
+                  </li>
+                </ul>
+              </div>
+            </details>
+
+            <p role="status" class="sr-only">
+              {hostAnnouncement.value}
+            </p>
+          </div>
         </div>
       )
     }
