@@ -95,8 +95,7 @@ it('点击磁力下载打开离线下载弹窗，默认保存到当前视频目�
   await vi.waitFor(() => {
     const dialog = document.querySelector('dialog[open]')
     expect(dialog?.textContent).toContain('离线下载')
-    expect(dialog?.querySelector('textarea')?.placeholder).toContain('磁力链')
-    expect(dialog?.querySelector('textarea')?.placeholder).toContain('电驴（ED2K）')
+    expect(dialog?.querySelector('textarea')?.placeholder).toBe('支持 HTTP、HTTPS、FTP、磁力链和电驴链接，一行一个')
     expect(dialog?.querySelector('button[aria-label="选择保存目录，当前：旅行视频"]')).not.toBeNull()
   })
 })

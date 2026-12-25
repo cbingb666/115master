@@ -494,7 +494,7 @@ async function verifyPreferences(page, origin, capture) {
   await movieHelpCopy.waitFor()
   assert.equal(
     await movieHelpCopy.textContent(),
-    '优先显示同目录的同名 NFO，单视频目录也支持 movie.nfo。\n可按文件名匹配 JavDB、JavBus。启用 TMDB 后可按片名和年份或电影 ID 查询。\n配置后，StashDB 和 ThePornDB 优先按番号查询。没有番号或未匹配时，再按视频指纹查询。',
+    '优先读同目录的 NFO；没有时按文件名或番号到影片来源查。',
     '播放页显示影片信息帮助',
   )
   assert.equal(await movieHelpCopy.evaluate(element => getComputedStyle(element).whiteSpace), 'pre-line')

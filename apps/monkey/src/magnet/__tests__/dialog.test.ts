@@ -262,7 +262,7 @@ describe('offsite magnet dialog reusing native FileBrowserDialog & CloudDownload
       expect(capturedShadow!.querySelector('textarea')).not.toBeNull()
       expect(capturedShadow!.textContent).toContain('离线下载')
       expect(capturedShadow!.textContent).toContain('电影收藏')
-      expect(capturedShadow!.querySelector('textarea')?.placeholder).toContain('电驴（ED2K）')
+      expect(capturedShadow!.querySelector('textarea')?.placeholder).toBe('支持 HTTP、HTTPS、FTP、磁力链和电驴链接，一行一个')
     })
 
     /** 批量输入 3 条（1 新添加 + 1 已存在 + 1 失败）-> 只保留失败链接，不保留已存在链接 */

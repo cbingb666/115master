@@ -60,7 +60,7 @@ const PREFERRED_CORE_HINT: Partial<Record<PreferredPlayerCore, string>> = {
 
 const THUMBNAIL_SAMPLING_INTERVAL_OPTIONS: readonly SelectOption<number>[] = [30, 60, 120].map(value => ({
   value,
-  label: `${value} S`,
+  label: `${value} 秒`,
 }))
 
 const PROGRESS_BAR_LAYOUT_OPTIONS: readonly SelectOption<'separate' | 'compact'>[] = [
