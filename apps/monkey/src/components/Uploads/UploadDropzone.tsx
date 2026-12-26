@@ -1,6 +1,7 @@
 import type { PropType, SlotsType } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import { defineComponent, ref } from 'vue'
+import FileIcon from '@/components/FileIcon/FileIcon'
 import { I, Icon } from '@/icons'
 
 const UploadDropzone = defineComponent({
@@ -78,7 +79,7 @@ const UploadDropzone = defineComponent({
                 <p class="text-base-content max-w-full text-xl font-semibold wrap-anywhere">{props.prompt}</p>
                 {props.path && props.path.length > 0 && (
                   <span class="ui-text-muted bg-base-200/80 inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full px-3 py-1 text-sm">
-                    <Icon name={I.FILE_FOLDER} size="sm" class="text-primary/80 shrink-0" aria-hidden="true" />
+                    <FileIcon data={{ fc: 0 }} context="location" muted size="sm" class="text-primary/80 shrink-0" aria-hidden="true" />
                     <span class="min-w-0 truncate" dir="auto">{props.path.join(' / ')}</span>
                   </span>
                 )}

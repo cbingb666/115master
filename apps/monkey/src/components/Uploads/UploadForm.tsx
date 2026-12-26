@@ -4,6 +4,7 @@ import type { UploadDraftItem } from '@/uploads/entries'
 import { Button, FileName, scrollbar } from '@115master/ui'
 import { defaultRangeExtractor, observeElementRect, useVirtualizer } from '@tanstack/vue-virtual'
 import { computed, defineComponent, shallowRef, watch } from 'vue'
+import FileIcon from '@/components/FileIcon/FileIcon'
 import FilePathSummary from '@/components/FilePath/FilePathSummary'
 import { I, Icon } from '@/icons'
 import { splitDestinationPath } from '@/uploads/destination'
@@ -107,7 +108,7 @@ const UploadForm = defineComponent({
             disabled={props.busy}
             onClick={() => emit('target')}
           >
-            <Icon name={I.FILE_FOLDER} size="lg" class={['shrink-0 drop-shadow-md', destinationParts.value ? 'text-primary/80' : 'ui-text-muted']} aria-hidden="true" />
+            <FileIcon context="upload" data={{ fc: 0 }} muted={!destinationParts.value} aria-hidden="true" />
             <span class="flex min-w-0 flex-1 flex-col">
               {destinationParts.value
                 ? (
@@ -168,7 +169,7 @@ const UploadForm = defineComponent({
                       class="rounded-field absolute top-0 left-0 flex w-full min-w-0 items-center gap-3 bg-(--ui-field-surface) py-2 ps-3 pe-2 sm:rounded-lg"
                       style={{ transform: `translateY(${row.start}px)` }}
                     >
-                      <Icon name={item.directory ? I.FILE_FOLDER : I.DOCUMENT} size="lg" class={['shrink-0 drop-shadow-md', item.directory ? 'text-primary/80' : 'ui-text-muted']} aria-hidden="true" />
+                      <FileIcon context="upload" data={{ fc: item.directory ? 0 : 1, n: item.name }} aria-hidden="true" />
                       <FileName class="min-w-0 flex-1 text-sm font-medium" name={item.name} directory={item.directory} />
                       <Button
                         class="ui-text-muted enabled:hover:text-base-content shrink-0"

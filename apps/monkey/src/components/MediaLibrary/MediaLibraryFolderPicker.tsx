@@ -2,6 +2,7 @@ import type { PropType } from 'vue'
 import type { DriveDirectoryEntry, LibraryScopeFolder } from '@/mediaLibrary'
 import { Button, Loading } from '@115master/ui'
 import { computed, defineComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import FileIcon from '@/components/FileIcon/FileIcon'
 import { I, Icon } from '@/icons'
 import { useMediaLibraryStore } from '@/mediaLibrary'
 
@@ -232,7 +233,7 @@ export const MediaLibraryFolderPicker = defineComponent({
                                 data-ml-folder-checkbox={entry.cid}
                                 onChange={() => toggleFolder(entry)}
                               />
-                              <Icon name={I.FILE_FOLDER} size="md" class="ui-text-muted shrink-0" aria-hidden="true" />
+                              <FileIcon data={{ fc: 0 }} context="location" muted size="md" class="ui-text-muted shrink-0" aria-hidden="true" />
                               <span class="min-w-0 flex-1 truncate">{entry.name}</span>
                             </label>
                             <button

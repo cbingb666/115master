@@ -7,6 +7,7 @@ import { ActionMenu, Button, DialogHeader, FileName, Input, scrollbar, useCollec
 import { format } from '@115master/utils'
 import { useElementSize, useEventListener } from '@vueuse/core'
 import { computed, defineComponent, ref, shallowRef, Transition, useModel, watch } from 'vue'
+import FileIcon from '@/components/FileIcon/FileIcon'
 import { appearance } from '@/components/FileItem/appearance'
 import FileListViewport from '@/components/FileList/FileListViewport'
 import FilePath from '@/components/FilePath/FilePath'
@@ -14,7 +15,6 @@ import FileViewType from '@/components/FileViewType/FileViewType'
 import { extractKey } from '@/hooks/useExtraction'
 import { I, Icon } from '@/icons'
 import { actionIcon } from '@/utils/action'
-import { Utils115 } from '@/utils/utils115'
 
 const ExtractContent = defineComponent({
   name: 'ExtractContent',
@@ -60,17 +60,6 @@ const ExtractContent = defineComponent({
       fv: '',
       fvs: '',
     })))
-
-    function icon(item: Api.ExtractApi.Res.ExtractFileItem) {
-      if (item.file_category === 0)
-        return I.FILE_FOLDER
-      const extension = item.file_name.split('.').pop()?.toLowerCase() ?? ''
-      if (Utils115.isImage(extension))
-        return I.FILE_IMAGE
-      if (['mp4', 'mkv', 'avi', 'mov', 'wmv', 'webm', 'ts', 'm4v'].includes(extension))
-        return Utils115.getVideoIcon(0)
-      return Utils115.getFileExtensionIcon(extension)
-    }
 
     function navigate(depth: string) {
       if (!props.picking)
@@ -165,7 +154,7 @@ const ExtractContent = defineComponent({
             <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 sm:px-6">
               <h2 class="col-span-2 flex h-15 min-w-0 items-center truncate text-lg font-semibold">解压缩</h2>
               {ready.value && (
-                <FilePath class="col-start-1 row-start-2 min-w-0 pb-3" path={path.value} parent={props.state.path.length ? String(props.state.path.length - 1) : undefined} icon={props.state.path.length ? I.FILE_FOLDER : I.FILE_ARCHIVE} onNavigate={navigate}>
+                <FilePath class="col-start-1 row-start-2 min-w-0 pb-3" path={path.value} parent={props.state.path.length ? String(props.state.path.length - 1) : undefined} icon={props.state.path.length ? undefined : I.FILE_ARCHIVE} onNavigate={navigate}>
                   {{ current: (name: string) => <FileName name={name} directory={props.state.path.length > 0} /> }}
                 </FilePath>
               )}
@@ -253,7 +242,6 @@ const ExtractContent = defineComponent({
                 item: ({ item, index }: { item: object, index: number }) => {
                   const file = item as Api.ExtractApi.Res.ExtractFileItem
                   const itemProps = selection.itemProps(file)
-                  const itemIcon = icon(file)
                   return (
                     <div
                       role="listitem"
@@ -286,7 +274,7 @@ const ExtractContent = defineComponent({
                         }}
                       >
                         <span class={['relative flex shrink-0 items-center justify-center', view.value === 'card' ? 'bg-base-content/3 aspect-video w-full rounded-lg' : 'size-14']}>
-                          {String(itemIcon).startsWith('https://') ? <img src={String(itemIcon)} draggable={false} alt="" class={['object-contain drop-shadow-md', view.value === 'card' ? 'absolute h-3/5 w-3/5' : 'size-12']} /> : <Icon name={(file.file_category === 0 ? I.FILE_FOLDER : I.FILE_IMAGE)} size="custom" class={['text-primary/80 drop-shadow-md', view.value === 'card' ? 'absolute h-3/5 w-3/5' : 'size-12']} />}
+                          <FileIcon data={{ fc: file.file_category, n: file.file_name }} context="extract" />
                         </span>
                         <span class={['flex min-w-0 flex-1 gap-2', view.value === 'card' ? 'w-full flex-col p-3' : 'flex-col justify-center gap-0.5 sm:flex-row sm:items-center sm:gap-4']}>
                           <FileName name={file.file_name} directory={file.file_category === 0} lines={view.value === 'card' ? 4 : 1} title={false} class={['min-w-0 flex-1 text-sm', view.value === 'card' && 'font-medium']} />

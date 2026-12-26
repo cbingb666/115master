@@ -38,7 +38,8 @@ export default defineComponent({
     const iconData = computed(() => ({
       fc: (isFolder.value ? 0 : 1) as 0 | 1,
       iv: props.item.iv ?? 0,
-      ico: (props.item.ico || props.item.file_name.split('.').pop() || '').toLowerCase(),
+      ico: props.item.ico,
+      n: props.item.file_name,
       vdi: props.item.vdi,
     }))
     const deletedIso = computed(() => {
@@ -81,10 +82,10 @@ export default defineComponent({
                   fit="cover"
                   lazy
                   draggable={false}
-                  fallback={() => <FileIcon data={iconData.value} fill grab={false} aria-hidden="true" />}
+                  fallback={() => <FileIcon context="trash" data={iconData.value} fill grab={false} aria-hidden="true" />}
                 />
               )
-            : <FileIcon data={iconData.value} grab={false} aria-hidden="true" />}
+            : <FileIcon context="trash" data={iconData.value} grab={false} aria-hidden="true" />}
         </span>
       )
     }

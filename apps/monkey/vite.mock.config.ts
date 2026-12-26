@@ -21,6 +21,7 @@ export default defineConfig({
   define: { 'import.meta.env.VITE_LIBMEDIA_BASE_URL': JSON.stringify(libmediaBaseUrl) },
   resolve: {
     alias: [
+      { find: '@/components/FileIcon/officialIcons', replacement: resolve(mock, 'officialFileIcons.ts') },
       { find: '@/utils/drive115Instance', replacement: resolve(mock, 'drive115Instance.ts') },
       { find: '@/adapters/movieSource/actress', replacement: resolve(mock, 'actressFaceDB.ts') },
       { find: '@/adapters/movieSource/clients', replacement: resolve(mock, 'jav.ts') },

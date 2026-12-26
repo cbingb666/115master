@@ -15,12 +15,6 @@ vi.mock('@/app/modalContext', () => ({
   useAppModal: () => ({ confirm: mocks.confirm }),
 }))
 
-vi.mock('@/utils/utils115', () => ({
-  Utils115: {
-    getFileIcon: () => 'ion:film',
-  },
-}))
-
 const apps: ReturnType<typeof createApp>[] = []
 const data = {
   fc: 1,
@@ -206,7 +200,7 @@ it.each([
   [1, 'jpg', 'image'],
   [1, 'bin', 'unknown'],
 ] as const)('普通目录使用本地 %s / %s 类型图标', (fc, ico, kind) => {
-  const root = mount({ data: { ...data, fc, iv: 0, ico }, isVideo: false, driveIcons: true })
+  const root = mount({ data: { ...data, fc, iv: 0, ico }, isVideo: false, context: 'directory' })
   const icon = root.querySelector<HTMLElement>('[data-file-kind]')
   expect(icon?.dataset.fileKind).toBe(kind)
   expect(icon?.style.backgroundImage).toContain('data:image/svg+xml')
