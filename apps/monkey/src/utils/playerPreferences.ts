@@ -1,7 +1,8 @@
-import type { GifQualityPreset, ShortcutsPreference, SubtitleAppearance } from '@115master/player-features'
+import type { GifQualityPreset, SubtitleAppearance } from '@115master/player-features'
 import type { PreferredPlayerCore } from '@115master/player-session'
+import type { ShortcutsPreference } from '@115master/shared/shortcuts'
 import type { ThumbnailQuality } from '@/preferences/thumbnailQuality'
-import { DEFAULT_CAPTURE_PREFERENCES, DEFAULT_SUBTITLE_APPEARANCE, normalizeGifQualityPreset, normalizeShortcutsPreference, subtitleOutlineStyle } from '@115master/player-features'
+import { DEFAULT_CAPTURE_PREFERENCES, DEFAULT_SUBTITLE_APPEARANCE, normalizeGifQualityPreset, normalizePlayerShortcutsPreference, subtitleOutlineStyle } from '@115master/player-features'
 import { PlayerCoreType } from '@115master/player-session'
 import { isPlainObject, merge, pick } from 'lodash'
 import { normalizeThumbnailQuality } from '@/preferences/thumbnailQuality'
@@ -93,7 +94,7 @@ export function normalizePlayerPreferences(value?: unknown): PlayerPreferences {
     && Number.isInteger(countdown) && countdown >= minSeconds && countdown <= maxSeconds
     ? countdown
     : defaultSeconds
-  preferences.shortcutsPreference = normalizeShortcutsPreference(storage.shortcutsPreference)
+  preferences.shortcutsPreference = normalizePlayerShortcutsPreference(storage.shortcutsPreference)
   const saved = isPlainObject(storage.subtitleAppearance) ? storage.subtitleAppearance : undefined
   preferences.subtitleAppearance = merge({}, DEFAULT_SUBTITLE_APPEARANCE, saved)
   if (saved && !saved.outlineStyle) {

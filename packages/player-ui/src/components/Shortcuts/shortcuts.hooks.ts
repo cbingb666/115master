@@ -1,7 +1,10 @@
-import type { ActionKeyBindings, ShortcutHandlers, ShortcutRecordingState, ShortcutsModel } from '@115master/player-features'
+import type { ShortcutHandlers } from '@115master/player-features'
+import type { ActionKeyBindings } from '@115master/shared/shortcuts'
+import type { ShortcutRecordingState, ShortcutsModel } from '@115master/ui'
 import type { ComputedRef } from 'vue'
 import type { PlayerContext } from '../../hooks/usePlayerProvide'
-import { DEFAULT_SHORTCUT_HANDLERS, useShortcutListener, useShortcutsModel } from '@115master/player-features'
+import { DEFAULT_SHORTCUT_HANDLERS, getPlayerShortcutsCatalog, useShortcutListener } from '@115master/player-features'
+import { useShortcutsModel } from '@115master/ui'
 import { computed } from 'vue'
 
 type ShortcutContext = Omit<PlayerContext, 'shortcuts' | 'contextMenu'>
@@ -18,7 +21,7 @@ export function useShortcutsActionListener(
 ): ShortcutActionListener {
   return useShortcutListener({
     controls: ctx,
-    recordState,
+    isRecording: recordState.isRecording,
     handlers,
     keyBindings,
     acceptKey(event) {
@@ -35,7 +38,7 @@ export function useShortcutsActionListener(
 export function useShortcuts(ctx: ShortcutContext): ShortcutsModel & { actionListener: ShortcutActionListener } {
   const model = useShortcutsModel(
     ctx.rootPropsVm.shortcutsPreference,
-    () => ctx.rootProps.shortcutsExt?.catalog,
+    () => getPlayerShortcutsCatalog(ctx.rootProps.shortcutsExt?.catalog),
   )
 
   const handlers = computed<ShortcutHandlers>(() => {

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { useRecordState } from '@115master/player-features'
+import { useRecordState } from '@115master/ui'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 import KeyRecorder from '../KeyRecorder'

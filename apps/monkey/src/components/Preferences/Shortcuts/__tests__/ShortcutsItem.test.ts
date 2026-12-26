@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import type { ShortcutsPreference } from '@115master/player-features'
-import { useShortcutsModel } from '@115master/player-features'
+import type { ShortcutsPreference } from '@115master/shared/shortcuts'
+import { useShortcutsModel } from '@115master/ui'
 import { afterEach, expect, it } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 import ShortcutsItem from '../ShortcutsItem'
@@ -21,8 +21,8 @@ function mount(bindings: string[], customBindings?: string[], maxShortcuts?: num
     actionKeyBindings: customBindings ? { test: customBindings } : {},
   })
   const model = useShortcutsModel(preference, () => ({
-    actionMap: { test: action },
-    actionKeyBindings: { test: bindings },
+    actionMap: { test: action, openFolder: { name: '打开文件夹' } },
+    actionKeyBindings: { test: bindings, openFolder: ['Space'] },
   }))
   app = createApp({
     setup: () => () => h(ShortcutsItem, {
@@ -101,7 +101,7 @@ it('restores defaults and returns keyboard focus to the first binding', async ()
 it('shows conflict feedback alongside the visible binding', () => {
   const { host } = mount(['Space'])
   expect(host.textContent).toContain('重复')
-  expect(host.textContent).toContain('播放/暂停')
+  expect(host.textContent).toContain('打开文件夹')
   expect(host.textContent).not.toContain('快捷键冲突')
   expect(host.querySelector('[aria-label="测试动作：Space"]')?.getAttribute('aria-invalid')).toBe('true')
 })

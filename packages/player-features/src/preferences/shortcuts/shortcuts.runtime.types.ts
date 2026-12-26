@@ -1,8 +1,8 @@
 import type { PlaybackCore, VideoSource } from '@115master/player-session'
+import type { ActionKey, ActionMatch, ShortcutsCatalog } from '@115master/shared/shortcuts'
 import type { RequireAtLeastOne } from 'type-fest'
 import type { Ref } from 'vue'
 import type { ColorGradingKey } from '../../videoColor/engine/params.js'
-import type { ActionKey, ActionMatch, ShortcutsCatalog } from './shortcuts.types.js'
 
 type Readable<T> = Readonly<Ref<T>>
 

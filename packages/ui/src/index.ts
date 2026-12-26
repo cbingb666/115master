@@ -269,4 +269,7 @@ export { bindMotionRoot, setMotionPreference, useReducedMotion } from './motion'
 export type { MotionPreference } from './motion'
 export { vScrollFade } from './scrollFade'
 export type { ScrollFade } from './scrollFade'
+export { useRecordState, useShortcutsModel } from './shortcuts/useShortcutsModel'
+
+export type { ShortcutRecordingState, ShortcutsModel } from './shortcuts/useShortcutsModel'
 export { normalizeShadowCss } from './styles/shadow'

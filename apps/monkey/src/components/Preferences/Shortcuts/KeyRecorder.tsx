@@ -1,10 +1,11 @@
-import type { KeyBindingStr, ShortcutRecordingState } from '@115master/player-features'
+import type { KeyBindingStr } from '@115master/shared/shortcuts'
+import type { ShortcutRecordingState } from '@115master/ui'
 import type { PropType } from 'vue'
 import {
   formatKeyDisplay,
   getKeyBindingStringFromEvent,
   isOnlyModifier,
-} from '@115master/player-features'
+} from '@115master/shared/shortcuts'
 import { computed, defineComponent, nextTick, onBeforeUnmount, shallowRef, useId } from 'vue'
 import { I, Icon } from '@/icons'
 import scopedStyles from './KeyRecorder.module.css'

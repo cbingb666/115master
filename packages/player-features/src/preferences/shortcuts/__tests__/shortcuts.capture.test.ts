@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 
 import type { ShortcutControls } from '../shortcuts.runtime.types.js'
+import { calculateAllConflicts, formatKeyDisplay, isEditableElement, matchAction } from '@115master/shared/shortcuts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { computed, effectScope, ref, shallowRef } from 'vue'
 import { DEFAULT_SHORTCUT_HANDLERS } from '../shortcuts.actions.js'
 import { DEFAULT_ACTION_CATALOG } from '../shortcuts.catalog.js'
 import { ACTION_GROUPS, DEFAULT_ACTION_KEY_BINDINGS } from '../shortcuts.const.js'
-import { calculateAllConflicts, formatKeyDisplay, isEditableElement, matchAction } from '../shortcuts.utils.js'
 import { useShortcutListener } from '../useShortcutListener.js'
 
 function createCaptureControls(clipModeActive = false) {
@@ -149,7 +149,7 @@ describe('capture shortcuts', () => {
     scope.run(() => {
       useShortcutListener({
         controls,
-        recordState: { isRecording: ref(false), startRecording: vi.fn(), stopRecording: vi.fn() },
+        isRecording: ref(false),
         handlers: computed(() => DEFAULT_SHORTCUT_HANDLERS),
         keyBindings: computed(() => DEFAULT_ACTION_KEY_BINDINGS),
         acceptKey: () => true,

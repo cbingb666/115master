@@ -79,7 +79,7 @@ export interface ActionMetadata {
   tip?: string
 }
 
-/** 无需播放器运行时即可展示的动作目录。 */
+/** 快捷键动作目录。 */
 export type ActionCatalog = Record<ActionKey, ActionMetadata>
 
 /**

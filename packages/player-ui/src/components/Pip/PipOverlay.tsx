@@ -1,5 +1,6 @@
 import type { ShortcutHandlers } from '@115master/player-features'
-import { DEFAULT_SHORTCUT_HANDLERS, matchAction } from '@115master/player-features'
+import { DEFAULT_SHORTCUT_HANDLERS } from '@115master/player-features'
+import { matchAction } from '@115master/shared/shortcuts'
 import { useEventListener } from '@vueuse/core'
 import { computed, defineComponent, onScopeDispose, shallowRef, Transition, watch } from 'vue'
 import { EVENTS } from '../../events'

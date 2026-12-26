@@ -32,6 +32,10 @@
     "./mcpBridge": {
       "types": "./dist/mcpBridge.d.ts",
       "default": "./dist/mcpBridge.js"
+    },
+    "./shortcuts": {
+      "types": "./dist/shortcuts/index.d.ts",
+      "default": "./dist/shortcuts/index.js"
     }
   },
   "main": "./dist/index.js",

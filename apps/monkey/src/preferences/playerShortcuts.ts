@@ -1,4 +1,4 @@
-import type { ShortcutsCatalog } from '@115master/player-features'
+import type { ShortcutsCatalog } from '@115master/shared/shortcuts'
 import { ACTION_GROUPS } from '@115master/player-features'
 
 /** Monkey 视频页为播放器扩展的快捷键目录。 */
