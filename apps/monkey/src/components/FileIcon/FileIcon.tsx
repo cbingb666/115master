@@ -1,6 +1,7 @@
 import type { PropType } from 'vue'
 import type { FileIconData } from './resolveFileIcon'
 import { computed, defineComponent } from 'vue'
+import { useFileBrowserRuntime } from '@/components/FileBroswer/runtime'
 import { icons } from './kinds'
 import { resolveFileIcon } from './resolveFileIcon'
 
@@ -27,6 +28,8 @@ export default defineComponent({
   },
   setup(props) {
     const id = nextIconId++
+    const offsite = useFileBrowserRuntime()?.offsite
+    const offsiteGallery = computed(() => props.context === 'gallery' && offsite)
     const kind = computed(() => resolveFileIcon(props.data))
     /** Only bundled SVG markup enters the DOM. Scope gradient IDs to this instance. */
     const markup = computed(() => icons[`./${kind.value}.svg`].replace(/\bfg-/g, `master-file-icon-${id}-`))
@@ -37,15 +40,15 @@ export default defineComponent({
         draggable={false}
         data-file-kind={kind.value}
         class={[
-          'block aspect-square [&>svg]:size-full',
-          props.context === 'gallery' && (props.history || kind.value === 'video') && 'gallery-video-icon',
+          'relative block aspect-square [&>svg]:absolute [&>svg]:inset-0 [&>svg]:size-full',
+          props.context === 'gallery' && !offsiteGallery.value && (props.history || kind.value === 'video') && 'gallery-video-icon',
           props.size
             ? sizes[props.size]
             : props.context === 'extract'
               ? 'drop-shadow-md group-data-[view-type=card]:absolute group-data-[view-type=card]:h-3/5 group-data-[view-type=card]:w-3/5 group-data-[view-type=list]:size-12'
               : [
-                  props.grab && 'cursor-grab',
-                  props.fill ? 'size-full' : 'group-data-[view-type=card]:h-[61%] group-data-[view-type=list]:size-[var(--file-thumbnail-size,3.5rem)]',
+                  props.grab && !offsiteGallery.value && 'cursor-grab',
+                  props.fill || offsiteGallery.value ? 'size-full' : 'group-data-[view-type=card]:h-[61%] group-data-[view-type=list]:size-[var(--file-thumbnail-size,3.5rem)]',
                 ],
         ]}
         innerHTML={markup.value}

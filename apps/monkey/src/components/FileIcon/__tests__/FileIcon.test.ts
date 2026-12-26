@@ -79,6 +79,8 @@ it('站外长廊渲染本地 SVG，每个实例的渐变引用独立', () => {
 
   const icons = [...root.querySelectorAll('[data-file-kind="video"] svg')]
   const ids = icons.map(svg => svg.querySelector('linearGradient')?.id)
+  expect(root.querySelectorAll('[data-file-kind].size-full')).toHaveLength(2)
+  expect(root.querySelector('.gallery-video-icon')).toBeNull()
   expect(icons).toHaveLength(2)
   expect(new Set(ids).size).toBe(2)
   icons.forEach((svg, index) => expect(svg.querySelector('rect')?.getAttribute('fill')).toBe(`url(#${ids[index]})`))
