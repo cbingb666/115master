@@ -1,6 +1,7 @@
 import type { Router } from 'vue-router'
 import { computed, ref } from 'vue'
 import { isNavigationFailure, NavigationFailureType } from 'vue-router'
+import { requestDriveListFocus } from '@/app/driveListFocus'
 import { router as applicationRouter } from '@/app/router'
 import { useSearchPreferences } from '@/hooks/useSearchPreferences'
 import { searchFilters, searchIssue } from '@/utils/searchFilters'
@@ -79,6 +80,7 @@ function bind(state: ReturnType<typeof editor>, router: Router) {
       if (value)
         history.value = [value, ...history.value.filter(item => item !== value)]
       close()
+      requestDriveListFocus(router.currentRoute.value.fullPath)
       return true
     }
     catch {

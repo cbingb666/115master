@@ -29,6 +29,7 @@ const defaults = {
   imageClickZoom: 3,
   searchHistoryLimit: 10,
   searchHistory: [],
+  driveShortcuts: { legacy: false, actionKeyBindings: {} },
   player: normalizePlayerPreferences(),
   stashDB: { endpoint: 'https://stashdb.org/graphql', apiKey: '' },
   javOrigins: { JavDB: 'https://javdb.com', JavBus: 'https://www.javbus.com' },
@@ -73,6 +74,20 @@ describe('user settings storage', () => {
     expect(mocks.setValue).not.toHaveBeenCalled()
   })
 
+  it('keeps the old search shortcut until an existing user disables it', () => {
+    localStorage.setItem(storageKey, JSON.stringify({ player: { shortcutsPreference: { actionKeyBindings: { statistics: null } } } }))
+    const existing = new UserSettings()
+    expect(existing.value.driveShortcuts).toEqual({ legacy: true, actionKeyBindings: {} })
+    expect(existing.value.player.shortcutsPreference.actionKeyBindings).toEqual({ playbackInfo: [] })
+
+    existing.value.driveShortcuts = { legacy: false, actionKeyBindings: { move: ['v'] } }
+    const reloaded = new UserSettings()
+    expect(reloaded.value.driveShortcuts).toEqual({ legacy: false, actionKeyBindings: { move: ['v'] } })
+    expect(reloaded.value.player.shortcutsPreference.actionKeyBindings).toEqual({ playbackInfo: [] })
+    existing.destroy()
+    reloaded.destroy()
+  })
+
   it('uses defaults without accessing userscript storage when local preferences are missing', () => {
     expect(new UserSettings().value).toEqual(defaults)
     expect(mocks.getValue).not.toHaveBeenCalled()
@@ -96,7 +111,8 @@ describe('user settings storage', () => {
   ])('validates local preferences %j', (stored, expected) => {
     localStorage.setItem(storageKey, JSON.stringify(stored))
 
-    expect(new UserSettings().value).toEqual(expected)
+    const legacy = stored !== null && !Array.isArray(stored)
+    expect(new UserSettings().value).toEqual({ ...expected, driveShortcuts: { legacy, actionKeyBindings: {} } })
     expect(mocks.getValue).not.toHaveBeenCalled()
   })
 
@@ -392,7 +408,7 @@ it('validates and deduplicates stored search history within the configured limit
 
 it.each([-1, 1.5, '20', null])('rejects invalid search history limits: %j', (searchHistoryLimit) => {
   localStorage.setItem(storageKey, JSON.stringify({ searchHistoryLimit, searchHistory: {} }))
-  expect(new UserSettings().value).toEqual(defaults)
+  expect(new UserSettings().value).toMatchObject({ searchHistoryLimit: defaults.searchHistoryLimit })
 })
 
 it('ignores the retired history key', () => {

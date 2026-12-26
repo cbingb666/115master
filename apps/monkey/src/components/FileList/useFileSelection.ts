@@ -6,6 +6,7 @@ import { getFilesItemId } from '@/utils/filesItem'
 
 export interface FileSelectionOptions {
   items: Share.Entity.FilesItem[]
+  keyboard?: boolean
   selected: Set<Share.Entity.FilesItem>
   set: (item: Share.Entity.FilesItem, selected: boolean) => void
   clear: () => void
@@ -33,6 +34,7 @@ export function useFileSelection(options: FileSelectionOptions) {
       return modal.active.value && (!element || !modal.element.value?.contains(element)) ? undefined : element
     },
     onActivate: options.onActivate,
+    keyboard: options.keyboard,
     queryKeysInRect: options.queryKeysInRect,
   })
 

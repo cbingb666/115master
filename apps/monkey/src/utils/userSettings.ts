@@ -1,10 +1,12 @@
 import type { MotionPreference } from '@115master/ui'
 import type { PlayerPreferences } from './playerPreferences'
 import type { ThemeMode } from './theme'
+import type { DriveShortcutsPreference } from '@/preferences/driveShortcuts'
 import type { JavOrigins } from '@/preferences/jav'
 import type { StashDBConfig } from '@/preferences/stashDB'
 import { normalizeJavOriginsConfig } from '@115master/movie-source/service'
 import { isEqual, pick } from 'lodash'
+import { normalizeDriveShortcuts } from '@/preferences/driveShortcuts'
 import { DEFAULT_JAV_ORIGINS, normalizeJavOrigin } from '@/preferences/jav'
 import { normalizeStashDBConfig } from '@/preferences/stashDB'
 import { USER_SETTINGS_STORAGE_KEY } from './defaultEntry'
@@ -37,6 +39,7 @@ interface Settings {
   debugMode: boolean
   searchHistoryLimit: number
   searchHistory: string[]
+  driveShortcuts: DriveShortcutsPreference
   player: PlayerPreferences
   stashDB: Readonly<StashDBConfig>
   javOrigins: Readonly<JavOrigins>
@@ -57,6 +60,7 @@ const DEFAULT_SETTINGS: Settings = {
   debugMode: false,
   searchHistoryLimit: 10,
   searchHistory: [],
+  driveShortcuts: normalizeDriveShortcuts(undefined),
   player: normalizePlayerPreferences(),
   stashDB: normalizeStashDBConfig(),
   javOrigins: DEFAULT_JAV_ORIGINS,
@@ -75,6 +79,7 @@ const SYNCED_STORAGE_KEYS = [
   'autoMatchNewVideos',
   'stashDB',
   'javOrigins',
+  'driveShortcuts',
 ] as const
 
 function getSafeStorage(): Storage | undefined {
@@ -102,7 +107,7 @@ function getSafeStorage(): Storage | undefined {
 /** 本地设置由站点共享，只接收已知字段的有效值。 */
 function normalizeSettings(value: unknown): Settings {
   const settings: Settings = { ...DEFAULT_SETTINGS, searchHistory: [], player: normalizePlayerPreferences(), stashDB: normalizeStashDBConfig() }
-  if (typeof value !== 'object' || value === null)
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
     return settings
 
   if ('defaultOpenMaster' in value && typeof value.defaultOpenMaster === 'boolean')
@@ -131,6 +136,7 @@ function normalizeSettings(value: unknown): Settings {
     settings.searchHistoryLimit = normalizeHistoryLimit(value.searchHistoryLimit)
   if ('searchHistory' in value)
     settings.searchHistory = normalizeHistory(value.searchHistory, settings.searchHistoryLimit)
+  settings.driveShortcuts = normalizeDriveShortcuts('driveShortcuts' in value ? value.driveShortcuts : undefined, true)
   if ('player' in value)
     settings.player = normalizePlayerPreferences(value.player)
   if ('stashDB' in value)
@@ -386,6 +392,8 @@ export class UserSettings {
     try {
       const legacy = storage.getItem(LEGACY_PLAYER_KEY)
       if (legacy !== null) {
+        if (stored === undefined)
+          settings.driveShortcuts = normalizeDriveShortcuts(undefined, true)
         const hasPlayer = typeof stored === 'object' && stored !== null && 'player' in stored
         if (!hasPlayer)
           settings.player = normalizePlayerPreferences(JSON.parse(legacy))

@@ -7,6 +7,7 @@ import { randomUUID } from '../../src/utils/randomUUID'
 
 const DEFAULT_MOCK_SETTINGS = {
   showPlayerMovieInfo: true,
+  driveShortcuts: { legacy: false, actionKeyBindings: {} },
   player: { preferredCore: 'Native', autoLoadThumbnails: false, autoPlayNext: false },
 }
 

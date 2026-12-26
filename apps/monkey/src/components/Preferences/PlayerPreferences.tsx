@@ -12,13 +12,12 @@ import { usePlayerPreferences } from '@/hooks/usePlayerPreferences'
 import { THUMBNAIL_QUALITY_OPTIONS } from '@/preferences/thumbnailQuality'
 import { AUTO_PLAY_NEXT_COUNTDOWN } from '@/utils/playerPreferences'
 import { usePreferencesDialog } from './dialog'
-import PlayerShortcutsPreferences from './PlayerShortcutsPreferences'
 import { PreferenceHelp } from './PreferenceHelp'
 
 export function usePlayerPreferencesDialog() {
   const open = usePreferencesDialog()
   return (tab: PlayerPreferenceSection = 'play') => {
-    open(['player', tab])
+    open(tab === 'shortcuts' ? ['shortcuts', 'player'] : ['player', tab])
   }
 }
 
@@ -351,7 +350,6 @@ const PlayerPreferences = defineComponent({
           </div>
         )}
 
-        {props.tab === 'shortcuts' && <PlayerShortcutsPreferences />}
       </div>
     )
   },

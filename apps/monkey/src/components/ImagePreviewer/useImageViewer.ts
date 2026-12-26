@@ -1,6 +1,8 @@
 import type { LightboxInstance, LightboxOptions, LightboxOriginalState, LightboxSlide } from '@115master/ui'
+import { isEditableElement, isUnresolvedShortcut } from '@115master/shared/shortcuts'
 import { openLightbox, PopupHost, renderFileNameToElement, Tooltip, useModalAdapter } from '@115master/ui'
 import { h, render } from 'vue'
+import { PREVIEW_ACTIONS } from '@/preferences/driveShortcuts'
 import { userSettings } from '@/utils/userSettings'
 import './imagePreviewer.css'
 
@@ -170,9 +172,11 @@ export function useImageViewer() {
     }
 
     function keydown(event: KeyboardEvent) {
-      if (api?.element.hidden || event.altKey || event.ctrlKey || event.metaKey || event.target instanceof HTMLInputElement)
+      if (!api || api.element.hidden || event.defaultPrevented || isUnresolvedShortcut(event)
+        || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || isEditableElement(event.composedPath()[0])) {
         return
-      const direction = ['ArrowLeft', 'ArrowUp', 'PageUp'].includes(event.key) ? -1 : ['ArrowRight', 'ArrowDown', 'PageDown'].includes(event.key) ? 1 : 0
+      }
+      const direction = PREVIEW_ACTIONS.prevImage.keys.includes(event.key) ? -1 : PREVIEW_ACTIONS.nextImage.keys.includes(event.key) ? 1 : 0
       if (!direction)
         return
       event.preventDefault()

@@ -14,7 +14,7 @@ it('uses a multi-level section as the complete preference location', () => {
   const state = usePreferencesDialogState()
 
   expect(state.visible.value).toBe(true)
-  expect(state.section.value).toEqual(['player', 'shortcuts'])
+  expect(state.section.value).toEqual(['shortcuts', 'player'])
 })
 
 it('exposes preference state without a writable bypass', () => {

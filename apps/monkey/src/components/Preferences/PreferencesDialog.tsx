@@ -27,7 +27,7 @@ export const PreferencesDialog = defineComponent({
     const stack = shallowRef<InstanceType<typeof NavigationStack> | null>(null)
     const inSources = computed(() => state.section.value?.[0] === 'library' && state.section.value[1] === 'sources')
     const scopeSubpage = useLibraryScopeSubpage()
-    const isShortcuts = computed(() => state.section.value?.[0] === 'player' && state.section.value[1] === 'shortcuts')
+    const isShortcuts = computed(() => state.section.value?.[0] === 'shortcuts')
     const inScopeSubpage = computed(() => state.section.value?.[0] === 'library' && scopeSubpage.value)
     provide(PreferencesSearchTargetKey, computed(() => desktop.value && isShortcuts.value ? headerSearchElement.value : null))
     const title = computed(() => {
@@ -47,7 +47,7 @@ export const PreferencesDialog = defineComponent({
     const pageKey = computed(() => desktop.value
       ? 'desktop'
       : (state.section.value?.join('/') ?? 'root'))
-    const depth = computed(() => desktop.value ? 0 : (state.section.value?.length ?? 0) + (inScopeSubpage.value ? 1 : 0))
+    const depth = computed(() => desktop.value ? 0 : (isShortcuts.value ? 1 : state.section.value?.length ?? 0) + (inScopeSubpage.value ? 1 : 0))
 
     function scrollPane(element: Element) {
       return element.closest<HTMLElement>(desktop.value ? '[data-preferences-scroll-pane]' : '.ui-navigation-stack__content')
@@ -118,6 +118,7 @@ export const PreferencesDialog = defineComponent({
       <NavigationStack
         ref={stack}
         immersive={!desktop.value}
+        contentLayout={isShortcuts.value ? 'page' : 'scroll'}
         edgeFade={!desktop.value && !isShortcuts.value}
         showHeader={!desktop.value}
         title={title.value}
@@ -184,7 +185,7 @@ export const PreferencesDialog = defineComponent({
 
     return () => (
       <Dialog
-        class="app-preferences-dialog"
+        class={['app-preferences-dialog', isShortcuts.value && 'app-preferences-dialog--shortcuts']}
         open={state.visible.value}
         label={title.value}
         size="lg"

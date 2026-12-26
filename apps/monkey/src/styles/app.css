@@ -255,6 +255,10 @@
   }
 
   @media (width < 40rem) {
+    .app-preferences-dialog--shortcuts {
+      --app-preferences-height: 92dvh;
+    }
+
     .app-preferences-dialog .ui-navigation-stack__header {
       min-height: calc(3.5rem + var(--ui-dialog-handle-size) + env(safe-area-inset-top));
       padding-block-start: calc(var(--ui-dialog-handle-size) + env(safe-area-inset-top));
@@ -265,6 +269,13 @@
       flex-direction: column;
       padding-block-start: calc(4.75rem + var(--ui-dialog-handle-size) + env(safe-area-inset-top)) !important;
       padding-block-end: max(1.25rem, env(safe-area-inset-bottom)) !important;
+    }
+
+    .app-preferences-dialog.app-preferences-dialog--shortcuts
+      .ui-navigation-stack__content
+      > .ui-navigation-stack__page {
+      padding-block-start: calc(3.75rem + var(--ui-dialog-handle-size) + env(safe-area-inset-top)) !important;
+      padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
     }
   }
 
