@@ -4,6 +4,8 @@ import { defineComponent, withMemo } from 'vue'
 import { I, Icon } from '@/icons'
 import { filmDisplayTitle, formatRating, remainingMinutes, resolveLibraryPlayback } from '../model'
 
+import FilmCover from './FilmCover'
+
 function revealArtwork(event: Event) {
   const image = event.currentTarget as HTMLImageElement | null
   image?.classList.add('is-loaded')
@@ -59,16 +61,7 @@ export const FilmPosterCard = defineComponent({
           <div class="lib-pcard" data-film={film.mediaKey}>
             <span class="lib-pcard__media">
               <span class="lib-pcard__art">
-                {film.posterUrl && (
-                  <img
-                    key={film.posterUrl}
-                    src={film.posterUrl}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    onLoad={revealArtwork}
-                  />
-                )}
+                <FilmCover film={film} />
                 {film.versions.length > 1 && (
                   <span class="lib-pcard__badge">{`${film.versions.length} 个版本`}</span>
                 )}

@@ -45,3 +45,7 @@
 ### 其他素材
 
 本地演示提供原画播放、液态频谱的 HLS 播放和模拟离线任务，不验证真实登录、OSS 上传、云转码、MCP 会话授权或第三方抓取。未实现的请求会明确报错，开发页禁止外部网络资源。素材均为虚构数据。`demo.mp4` 复用仓库 [FFmpeg 测试生成脚本](../../apps/monkey/src/utils/clipper/__tests__/fixtures/timeline/generate.mjs) 生成的样本。`fixtures.json` 及其中列出的素材通过 `python3 apps/monkey/dev/mock/generate-assets.py` 生成，需要 Pillow 和 FFmpeg，可通过 `FFMPEG_BIN` 指定 FFmpeg 路径。
+
+### 影库封面
+
+影片详情和竖版海报卡片先显示本地设计封面。刮削海报缺失或加载失败后，可见条目才会复用长廊截帧器，按视频版本共享请求。每次只处理一部影片，视频源、播放列表和分片读取至少间隔一秒；不合格的画面保留设计封面。截帧使用后台片源通道，和主动播放的冷却状态隔离。测试环境应使用本地 HLS 片段，真实账号按项目的只读和账号级频控约束调试。
