@@ -1823,7 +1823,14 @@ html[data-app-immersive] [data-app-task-entry] {
 .lib-rail-sec,
 .lib-grid-sec {
   position: relative;
+}
+
+.lib-grid-sec {
   margin-bottom: 32px;
+}
+
+.lib-rail-sec {
+  margin-bottom: 16px;
 }
 
 .lib-sec-head {
@@ -1950,11 +1957,10 @@ html[data-app-immersive] [data-app-task-entry] {
   display: flex;
   gap: 16px;
   overflow-x: auto;
-  margin: -4px -40px -14px;
-  padding: 4px 40px 14px;
+  margin: -4px -40px 0;
+  padding: 4px 40px 24px;
   scroll-padding-right: 40px;
   scroll-padding-left: 40px;
-  scrollbar-width: none;
   overscroll-behavior-x: contain;
 }
 
@@ -1971,15 +1977,6 @@ html[data-app-immersive] [data-app-task-entry] {
   padding-left: 44px;
   scroll-padding-right: 44px;
   scroll-padding-left: 44px;
-}
-
-.lib-rail[data-rail-id='cw'] {
-  margin-bottom: -56px;
-  padding-bottom: 56px;
-}
-
-.lib-rail::-webkit-scrollbar {
-  display: none;
 }
 
 .lib-rail.drag-scroll :is(.lib-pcard, .lib-cwcard, .lib-pcard__open) {
