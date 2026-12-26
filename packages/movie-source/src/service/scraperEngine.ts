@@ -38,6 +38,7 @@ import {
   getMovieSourceMeta,
   shouldSkipSourceForTitle,
 } from '../registry/index.ts'
+import { checkCandidateEvidence, checkCodeMatch } from './candidateEvidence.ts'
 import { createMovieSourceClient } from './clientFactory.ts'
 import { createPauseableClock } from './clock.ts'
 
@@ -535,7 +536,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
             avNumber,
             duration: input.durationSec,
             signal,
-            findByCode: (code, active, length) => client.findMovieByCode(code, active, length),
+            findByCode: async (code, active, length) => checkCodeMatch(code, await client.findMovieByCode(code, active, length)),
             findByOshash: (hash, active) => hash ? client.findMovieByOshash(hash, active) : Promise.resolve(undefined),
             loadOshash: async () => (await loadOshash(signal)) ?? '',
           })
@@ -562,7 +563,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
             avNumber,
             duration: input.durationSec,
             signal,
-            findByCode: (code, active, length) => client.findMovieByCode(code, active, length),
+            findByCode: async (code, active, length) => checkCodeMatch(code, await client.findMovieByCode(code, active, length)),
             findByOshash: (hash, active) => hash ? client.findMovieByOshash(hash, active) : Promise.resolve(undefined),
             loadOshash: async () => (await loadOshash(signal)) ?? '',
           })
@@ -716,8 +717,10 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
       if (!hasAnimeId && shouldSkipSourceForTitle(id, effectiveInput.identity.parsed.title, effectiveInput.identity.parsed.altTitle))
         continue
       const candidate = createCandidate(id, snapshot, effectiveInput, mediaQuery, loadOshash)
-      if (candidate)
-        candidates.push(candidate)
+      if (candidate) {
+        const checksCodeBeforeHash = Boolean(input.computeOshash && (id === 'StashDB' || id === 'ThePornDB'))
+        candidates.push(checkCandidateEvidence(candidate, effectiveInput.identity, mediaQuery, checksCodeBeforeHash))
+      }
     }
 
     if (!candidates.length) {
@@ -856,6 +859,10 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
     }
 
     const primary = await share(dedupeKey, signal, startedAt, executeOnline)
+    if (primary.status === 'matched' && mediaQuery?.episode !== undefined
+      && primary.result.movie.episode !== undefined && primary.result.movie.episode !== mediaQuery.episode) {
+      return withElapsed(await executeOnline(signal))
+    }
     if (primary.status !== 'unmatched' || (!deferTitleIdentity && priority < 2) || !options.titleIdentity?.wikidata || !titleIdentity
       || !mediaQuery || mediaQuery.category === 'anime' || mediaQuery.year === undefined || mediaQuery.explicitIds) {
       return primary
@@ -888,7 +895,7 @@ export function createScraperEngine(options: ScraperEngineOptions): ScraperEngin
             if (!candidate)
               return { outcome: primary }
             const { value } = await runHedgedCandidates({
-              candidates: [candidate],
+              candidates: [checkCandidateEvidence(candidate, effectiveInput.identity, query)],
               signal: sharedSignal,
               hardDeadlineMs,
               hedgeDelayMs: hardDeadlineMs,
