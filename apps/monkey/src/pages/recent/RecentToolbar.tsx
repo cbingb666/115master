@@ -385,11 +385,6 @@ export default defineComponent({
       return (
         <Header class="drive-header">
           <HeaderStart>
-            {history?.canBack.value && (
-              <Button aria-label="返回上一页" variant="ghost" shape="circle" class="size-10 shrink-0" onClick={() => history.back()}>
-                <Icon name={I.LEFT} size="sm" aria-hidden="true" />
-              </Button>
-            )}
             <LocationCapsule
               v-slots={{
                 actions: () => (
