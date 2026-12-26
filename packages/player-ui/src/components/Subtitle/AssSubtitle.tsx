@@ -1,3 +1,4 @@
+import { normalizeAss } from '@115master/player-features'
 import ASS from 'assjs'
 import { defineComponent, shallowRef, watch } from 'vue'
 import { EVENTS } from '../../events'
@@ -53,7 +54,7 @@ export default defineComponent({
       })
 
       try {
-        renderer = new ASS(content, clock, { container: host })
+        renderer = new ASS(normalizeAss(content), clock, { container: host })
         // 新台词的动画由库创建；在下一帧前应用当前倍速。
         observer.observe(host, { childList: true, subtree: true })
         stops.push(watch(() => core.playbackRate, syncRate, { immediate: true }))

@@ -437,34 +437,6 @@ it.each(['ass', 'ssa'])('switches %s between original and unified styles without
   expect(await current.value?.raw?.text()).toBe(text)
 })
 
-it('retains authored ASS positions and motion alongside unified bilingual dialogue', async () => {
-  const text = [
-    '[Script Info]',
-    'ScriptType: v4.00+',
-    'PlayResX: 640',
-    'PlayResY: 360',
-    '[Events]',
-    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
-    'Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,台词\\NDialogue',
-    'Dialogue: 1,0:00:01.00,0:00:04.00,Default,,0,0,0,,{\\move(700,64,-60,64)}滚动弹幕',
-    'Dialogue: 1,0:00:01.00,0:00:04.00,Default,,0,0,0,,{\\an8\\pos(320,64)}固定弹幕',
-  ].join('\n')
-  const { host, appearance } = await mount(track(text, 'ass'))
-  appearance.unifiedStyle = true
-
-  const unified = () => host.querySelector('button[aria-label="查看字幕时间轴"]')
-  await vi.waitFor(() => expect(unified()?.textContent).toBe('台词\nDialogue'))
-  await vi.waitFor(() => expect(host.textContent).toContain('{\\move(700,64,-60,64)}滚动弹幕'))
-  expect(host.textContent).toContain('{\\an8\\pos(320,64)}固定弹幕')
-  expect(host.textContent).not.toContain('台词\\NDialogue')
-
-  appearance.unifiedStyle = false
-  await nextTick()
-  expect(unified()).toBeNull()
-  expect(host.textContent).toContain('台词\\NDialogue')
-  expect(host.textContent).toContain('{\\move(700,64,-60,64)}滚动弹幕')
-})
-
 it.each(['srt', 'vtt'])('applies custom appearance to %s only while unified styling is enabled', async (format) => {
   const text = format === 'srt' ? srt('统一样式测试') : 'WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n统一样式测试'
   const { host, appearance } = await mount(track(text, format))

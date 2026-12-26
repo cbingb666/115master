@@ -1,4 +1,4 @@
-import { decodeSubtitleText, DEFAULT_SUBTITLE_APPEARANCE, normalizeAss, parseAssSubtitle, parseSubtitlePreview, splitAssSubtitleForPlayback } from '@115master/player-features'
+import { decodeSubtitleText, DEFAULT_SUBTITLE_APPEARANCE, parseAssSubtitle, parseSubtitlePreview } from '@115master/player-features'
 import { time as timeUtils } from '@115master/utils'
 import { computed, defineAsyncComponent, defineComponent, shallowRef, Teleport, watch } from 'vue'
 import { EVENTS } from '../../events'
@@ -32,12 +32,6 @@ export default defineComponent({
     const authoredFormat = computed(() => !!loaded.value && ['ass', 'ssa'].includes(loaded.value.format))
     const usesOriginalStyle = computed(() => authoredFormat.value && !(rootProps.subtitleAppearance?.unifiedStyle ?? DEFAULT_SUBTITLE_APPEARANCE.unifiedStyle))
     const subtitleHost = computed(() => pictureInPicture?.mode.value === 'document' ? pictureInPicture.subtitleHost.value : null)
-    const splitAss = computed(() => loaded.value && authoredFormat.value ? splitAssSubtitleForPlayback(loaded.value.text) : null)
-    const authoredContent = computed(() => {
-      if (!loaded.value || !authoredFormat.value || subtitleHost.value)
-        return null
-      return usesOriginalStyle.value ? normalizeAss(loaded.value.text) : splitAss.value?.positioned
-    })
     const pipFontSize = computed(() => {
       const { height, width } = transform.mediaFrameSize.value
       const ratio = pictureInPicture?.videoAspectRatio?.value
@@ -53,8 +47,7 @@ export default defineComponent({
         return []
       if (authoredFormat.value) {
         const seen = new Set<string>()
-        const assCues = subtitleHost.value ? parseAssSubtitle(loaded.value.text) : splitAss.value?.cues ?? []
-        return assCues.filter((cue) => {
+        return parseAssSubtitle(loaded.value.text).filter((cue) => {
           if (!cue.text)
             return false
           /** 只合并时间与正文完全相同的特效层，不删除不同时间的重复对白。 */
@@ -139,27 +132,28 @@ export default defineComponent({
       ? renderDocumentSubtitle(subtitleHost.value)
       : (
           <div v-show={!progressBar.isDragging.value && !progressBar.isSeeking.value} class="pointer-events-none absolute inset-0">
-            {authoredContent.value && <AssSubtitle content={authoredContent.value} onError={reportAssError} />}
-            {currentText.value
-              ? (
-                  <button
-                    type="button"
-                    class="pointer-events-auto absolute left-1/2 mx-auto max-w-[80%] cursor-pointer rounded-xl px-6 text-center whitespace-pre-wrap text-white transition-transform duration-200 ease-[var(--ui-ease-move)] hover:underline focus-visible:outline-2 focus-visible:outline-white motion-reduce:transition-none"
-                    style={{ fontSize: fontSize.value, bottom: `${position.value}px`, transform: `translate(-50%, calc(0px - ${safeAreaBottom.value}))` }}
-                    aria-label="查看字幕时间轴"
-                    title="查看字幕时间轴"
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      openTimeline()
-                    }}
-                    onDblclick={event => event.stopPropagation()}
-                    onKeydown={event => event.stopPropagation()}
-                    onKeyup={event => event.stopPropagation()}
-                  >
-                    <SubtitleText text={currentText.value} appearance={appearance.value} class="relative inline-block rounded-lg px-[0.3em] py-[0.05em]" />
-                  </button>
-                )
-              : null}
+            {loaded.value && usesOriginalStyle.value
+              ? <AssSubtitle content={loaded.value.text} onError={reportAssError} />
+              : currentText.value
+                ? (
+                    <button
+                      type="button"
+                      class="pointer-events-auto absolute left-1/2 mx-auto max-w-[80%] cursor-pointer rounded-xl px-6 text-center whitespace-pre-wrap text-white transition-transform duration-200 ease-[var(--ui-ease-move)] hover:underline focus-visible:outline-2 focus-visible:outline-white motion-reduce:transition-none"
+                      style={{ fontSize: fontSize.value, bottom: `${position.value}px`, transform: `translate(-50%, calc(0px - ${safeAreaBottom.value}))` }}
+                      aria-label="查看字幕时间轴"
+                      title="查看字幕时间轴"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        openTimeline()
+                      }}
+                      onDblclick={event => event.stopPropagation()}
+                      onKeydown={event => event.stopPropagation()}
+                      onKeyup={event => event.stopPropagation()}
+                    >
+                      <SubtitleText text={currentText.value} appearance={appearance.value} class="relative inline-block rounded-lg px-[0.3em] py-[0.05em]" />
+                    </button>
+                  )
+                : null}
           </div>
         )
   },
