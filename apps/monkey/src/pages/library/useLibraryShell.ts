@@ -37,14 +37,14 @@ export function useLibraryShell(shell: Ref<HTMLElement | undefined>, enabled: ()
           }
         }
       }
-      root.style.setProperty('--lib-sider-art', art)
-      root.style.setProperty('--lib-sider-art-offset', `${artOffset}px`)
-      root.toggleAttribute('data-library-spill', Boolean(art && art !== 'none'))
-
       const rect = dock?.getBoundingClientRect()
       const inset = rect?.width && bounds && rect.top < bounds.bottom
         ? Math.ceil(bounds.bottom - rect.top + 8)
         : 0
+
+      root.style.setProperty('--lib-sider-art', art)
+      root.style.setProperty('--lib-sider-art-offset', `${artOffset}px`)
+      root.toggleAttribute('data-library-spill', Boolean(art && art !== 'none'))
       root.style.setProperty('--lib-task-scroll-inset', `${inset}px`)
       root.toggleAttribute('data-library-task-visible', inset > 0)
     }
