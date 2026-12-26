@@ -22,3 +22,24 @@
 - C 要降低排队超时或无发包即结束，同时提高或维持 20 秒内正确完成。报告 5 秒内完成、全体 P95 和请求数。取消、前台优先、同来源节流与并发约束需要在各方案下可查。
 
 对每一方案重复至少五轮，轮换运行顺序。虚拟时钟刻度为 25 毫秒。分别报告从到达到完成的延迟和本机运行开销。模拟器可判定队列时间变化，真实环境的请求和时间仍待观测。
+
+## 复跑八种组合
+
+在保留下面四个提交的检出中运行。先运行 `pnpm install --frozen-lockfile` 准备本机依赖缓存。脚本用一个临时工作树还原基准，再按组合逐个应用生产提交。每轮交替把基线放在开头或结尾，其余方案轮换位置。
+
+```bash
+run_dir=$(mktemp -d)
+node scripts/scrape-replay/matrix.mjs "$run_dir" 150e788e 45e71b36 d0fa1c51 095c93c2
+node scripts/scrape-replay/report.mjs "$run_dir"
+```
+
+有授权的封存快照时，在第一条 Node 命令末尾追加本机快照目录。脚本只保存聚合计数。构造用例跑六轮，历史候选每种组合重放一轮。只查线上来源的金丝雀或更新真实库需要另行授权。
+
+见[脱敏对照表](scrape-replay-results.md)。补跑单组时，把需替换的旧结果移到另一目录，再在矩阵命令前设置 `SCRAPE_REPLAY_ARMS=AB`。
+
+组合 A 包括严格片名证据，组合 B 开启 `ScraperEngineOptions.imdbYearFallback`。默认设置采用 A 的明确冲突校验和 C。要单独验证当前检出的默认设置，运行：
+
+```bash
+pnpm exec turbo run build --filter=@115master/media-library
+SCRAPE_REPLAY_DEFAULTS=1 node scripts/scrape-replay/run.mjs . all
+```

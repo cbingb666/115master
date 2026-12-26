@@ -35,6 +35,7 @@ function noNetwork() {
 }
 const sourceId = index.createSourceId('bisync', 'fixture')
 const categories = ['movie', 'tv_episode', 'anime', 'jav_code']
+const defaults = process.env.SCRAPE_REPLAY_DEFAULTS === '1'
 function variants(selected) {
   return {
     version: 1,
@@ -52,7 +53,8 @@ function engine(transport = noNetwork, createClient) {
       thePornDB: service.DEFAULT_THEPORNDB_CONFIG,
     }) },
     transports: { anonymous: transport, credential: transport, bounded: transport },
-    imdbYearFallback: true,
+    imdbYearFallback: !defaults,
+    strictCandidateTitleEvidence: !defaults,
     createClient,
   })
 }
@@ -203,13 +205,14 @@ async function runQueue(scenario) {
     await method(...args)
     for (const binding of args.at(-1)) {
       if (binding.status !== 'pending')
-        resultByUid.set(binding.fileUid, binding)
+        resultByUid.set(binding.fileUid, { binding, completedAt: time() })
     }
   }
   store.commitMatch = tracked(store.commitMatch.bind(store))
   store.upsertBindings = tracked(store.upsertBindings.bind(store))
 
   async function arrive(row) {
+    assert.equal(time(), row.arrival, 'Arrival dispatched outside its scheduled virtual time')
     const fileName = `${row.title}.2020${row.episodic ? '.S01E02' : ''}.mkv`
     const parsed = code.identifyMedia({ filename: fileName }).parsed
     assert(parsed.title, row.id)
@@ -246,7 +249,7 @@ async function runQueue(scenario) {
         id: String(i),
         arrival: i * scenario.interval,
         duration: (scenario.tail && i % 4 === 0 ? scenario.tail : scenario.duration) + (i % 4) * 75,
-        title: `Replay ${String.fromCharCode(65 + i)} Harbor`,
+        title: `Replay ${scenario.id.replaceAll('-', ' ')} ${String.fromCharCode(65 + i)} Harbor`,
         expected: empty || conflict ? null : `tt800${i}`,
         empty,
         conflict,
@@ -254,12 +257,16 @@ async function runQueue(scenario) {
       })
     }
     if (scenario.foreground !== undefined)
-      rows.push({ id: '999', arrival: scenario.foreground, duration: 150, title: 'Replay Foreground Harbor', expected: 'tt800999', foreground: true })
-    const arrivals = rows.map(row => new Promise((resolve, reject) => {
-      setTimeout(() => {
-        void arrive(row).then(resolve, reject)
-      }, row.arrival)
-    }))
+      rows.push({ id: '999', arrival: scenario.foreground, duration: 150, title: `Replay ${scenario.id.replaceAll('-', ' ')} Foreground Harbor`, expected: 'tt800999', foreground: true })
+    const arrivals = rows.map((row) => {
+      if (row.arrival === 0)
+        return arrive(row)
+      return new Promise((resolve, reject) => {
+        setTimeout(() => {
+          void arrive(row).then(resolve, reject)
+        }, row.arrival)
+      })
+    })
     if (scenario.cancel !== undefined) {
       const row = rows[scenario.cancel]
       row.cancelled = true
@@ -281,7 +288,8 @@ async function runQueue(scenario) {
     assert(!events.some(event => rows.find(row => row.id === event.row).cancelled), 'Cancelled queued item made a request')
 
     return rows.map((row) => {
-      const binding = resultByUid.get(row.uid)
+      const completed = resultByUid.get(row.uid)
+      const binding = completed?.binding
       const requests = events.filter(event => event.row === row.id).length
       return {
         id: `${scenario.id}-${row.id}`,
@@ -297,7 +305,7 @@ async function runQueue(scenario) {
             : /超时/.test(binding?.failureReason)
               ? 'timeout'
               : binding?.status === 'unmatched' && !requests ? 'not_started' : binding?.status ?? 'pending',
-        elapsedMs: binding?.scrapedAtMs === undefined ? null : binding.scrapedAtMs - epoch - row.arrival,
+        elapsedMs: completed === undefined ? null : completed.completedAt - row.arrival,
         persistedMs: binding?.elapsedMs ?? null,
         requests,
       }
